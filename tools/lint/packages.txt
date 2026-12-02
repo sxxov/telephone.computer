@@ -2,12 +2,11 @@
 # # starts a comment. A compound is never listed: it is a missing directory level (shared/searchtext is
 # shared/search/text). A name a product or a protocol gives says why beside it.
 
-agent
 accessibility
 account
+agent
 alert
 analyze
-analyzers
 api
 app
 audit
@@ -94,10 +93,11 @@ network
 networks
 nightly
 oidc
+opaque
 packages
 panics
-places
 phone
+places
 privacy
 procedure
 prose
@@ -112,6 +112,7 @@ reimpl
 replay
 replica
 review
+rules
 scheduler
 scope
 search
@@ -138,6 +139,7 @@ sync
 synthetic
 tables
 tap
+tasks
 templates
 tenant
 tickets
@@ -145,7 +147,6 @@ tidy
 timeline
 tokenizer
 tokens
-tools
 traceback
 uncached
 upstream
@@ -164,7 +165,11 @@ git
 llm # the large language model the server's AI calls
 mise # the task runner, mise-en-place, whose config tools/internal/mise reads
 sentry # the error reporter
-swiftlint # Realm's Swift linter, whose config tools/codegen/swiftlint writes
+swiftlint # Realm's Swift linter, whose config tools/lint/swiftlint writes
+swiftformat # Apple's Swift formatter, swift format, whose config tools/lint/swiftformat holds to its fixture
+ktlint # Pinterest's Kotlin linter, whose config tools/lint/ktlint holds to its fixture
+kotlin # the Android app's language, whose rules in android/lint tools/lint/kotlin holds to their fixtures
+golangci # golangci-lint, the Go linter, whose config tools/lint/golangci holds to its fixture
 whatsapp # the network
 libsignal # Signal's protocol library, whose logger core/networks/whatsapp/libsignal routes
 sqlc # the generator that types Go from SQL, whose config tools/internal/sqlc reads

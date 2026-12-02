@@ -2,10 +2,10 @@
 version: v2
 modules:
   - path: schema
-  # Test input that imports schema/'s options, never a product API, so tools/breaking compares schema/ alone: the
-  # codegen plugin's fixture, and tools/sensitivity's good and bad schemas.
-  - path: tools/codegen/fixture/proto
-  - path: tools/sensitivity/testdata
+  # Test input that imports schema/'s options, never a product API, so tools/cmd/breaking compares schema/ alone: the
+  # codegen plugin's fixture, and tools/cmd/sensitivity's good and bad schemas.
+  - path: tools/cmd/codegen/fixture/proto
+  - path: tools/cmd/sensitivity/testdata
 # protovalidate's rules (buf.validate), which the server's Connect interceptor runs on every request (RFC §8.3). buf.lock
 # pins the commit; `buf dep update` moves it.
 deps:

@@ -25,10 +25,10 @@ description: Write a test of product code, named for the behaviour and placed by
    - kill -9: `killer.Crash(t, path, child)` re-runs the test and kills it after `child`; one death per test;
    - C21: send `sink.Sentinel` as the content; log to `sink.New(t)`, made before the server, so it is checked
      again once the server closes. Check each answer with `sink.FindSentinel`, the log with `sink.Clean(t, w, line)`.
-3. Go output the apps consume: a Go test writes it to `tools/codegen/testdata/<name>.txt` with `-update` (a case per
+3. Go output the apps consume: a Go test writes it to `tools/cmd/codegen/testdata/<name>.txt` with `-update` (a case per
    line, its values in `EncodeHex`) and fails on drift; the apps' tests apply each case with their own code, never a Go
    copy of it. A vector only the apps check gets `name value` lines added by hand
-   (`tools/codegen/testdata/deeplinks.txt`).
+   (`tools/cmd/codegen/testdata/deeplinks.txt`).
    A generator's output is no golden: `mise run gen` writes its fixture's, and `mise run check:gen` holds it.
 4. Kotlin: JUnit 5 (4 under Robolectric); code `delay`s on a given dispatcher, `runTest`'s in tests; flows: Turbine.
 5. Swift: Swift Testing's `@Test` and `#expect`. Code that waits takes a `Clock`; its test passes a test clock.
@@ -53,7 +53,7 @@ description: Write a test of product code, named for the behaviour and placed by
   `server/harness/bucket`.
 - `android/core-client/src/test/kotlin/computer/telephone/core/client/WireTest.kt#observedChangesApplyInOrder` (JUnit 5,
   Turbine) and `ios/Packages/CoreClient/Tests/CoreClientTests/WireTests.swift#sendDecodesTheCoresAnswer` (Swift Testing)
-  read what `tools/codegen/dispatch_test.go#TestWireBytesTheAppsDecode` and
+  read what `tools/cmd/codegen/dispatch_test.go#TestWireBytesTheAppsDecode` and
   `core/store/diff_test.go#TestTheGoldenHoldsEachDiffTheAppsApply` write.
 
 ## Done when

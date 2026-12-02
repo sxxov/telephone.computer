@@ -1,6 +1,6 @@
-// Command audit counts the audit's metrics (tools/audit, RFC 11.5) over every module go.work uses, tests included, in
-// each build workspace.Configurations names. It fails on a finding tools/baselines/audit.txt does not hold, and on an entry there found less often than it says,
-// and prints the carried-patch count.
+// Command audit counts the audit's metrics (rules.Metrics, RFC 11.5) over every module go.work uses, tests included, in
+// each build workspace.Configurations names. It fails on a finding tools/baselines/audit.txt does not hold, and on an
+// entry there found less often than it says, and prints the carried-patch count.
 //
 //	audit [-dry-run] [-verbose] [-shrink [-yes]] [-diff [-base main]] [patterns...]
 //
@@ -14,11 +14,11 @@ import (
 	"fmt"
 	"os"
 
-	"telephone.computer/tools/audit"
 	"telephone.computer/tools/internal/findings"
 	"telephone.computer/tools/internal/git"
+	"telephone.computer/tools/internal/rules"
 	"telephone.computer/tools/internal/scope"
-	"telephone.computer/tools/workspace"
+	"telephone.computer/tools/internal/workspace"
 )
 
 var check = findings.Check{
@@ -27,7 +27,7 @@ var check = findings.Check{
 	Header: `The audit's baseline (tools/baselines, RFC 11.5): what each metric counts today. It only shrinks.
 mise run audit fails on a finding not listed here and on an entry found less often than it says;
 go run ./tools/cmd/audit -shrink -yes lowers stale entries. Format: see tools/baselines.`,
-	Analyzers:      audit.All,
+	Analyzers:      rules.Metrics,
 	Configurations: workspace.Configurations,
 	Section:        "audit",
 }

@@ -24,7 +24,7 @@ each app's dependency lock files are the record of exact revisions. This file co
 builds the inventory from what each build links, never from one `go.mod` alone. The apps' Go is `./core/api`, which
 gomobile binds in workspace mode, where the highest version any v3 module requires wins. `mise run check:tidy` fails
 when `go work sync` would make a module require another version than the workspace builds it with, so `core/go.mod`
-names what the apps link (`tools/tidy/sync.go`); the listing below stays the record. The inventory is the output of
+names what the apps link (`tools/cmd/tidy/sync.go`); the listing below stays the record. The inventory is the output of
 `go list -deps -f '{{with .Module}}{{.Path}} {{.Version}}{{end}}' ./core/api`. It runs from the repository root, with
 the bind's `GOFLAGS`, once with `GOOS=ios` and once with `GOOS=android`. To that output it adds gomobile's bind runtime
 (`golang.org/x/mobile`, at `core/go.mod`'s pin). The server's inventory is listed the same way from `./server/...`.
@@ -90,7 +90,7 @@ ship under other terms, provided they do not limit those source rights (§3.2(b)
 - The server's build imports no GPL-family module. If it did, AGPL-3.0 §13 would oblige us to offer the server's source
   to everyone who uses it over the network. This is how the architecture already stands, so keeping it changes nothing
   (L07). `mise run check:licence` enforces it on the server's exact import graph; the forbidden modules are listed in
-  `licence.Server`, in [`tools/licence`](../tools/licence/licence.go).
+  `licence.Server`, in [`tools/lint/licence`](../tools/lint/licence/licence.go).
 
 ## Release check, before any external distribution
 

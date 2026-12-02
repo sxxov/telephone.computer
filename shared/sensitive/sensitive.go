@@ -20,7 +20,7 @@
 //   - RevealText and RevealMedia are used only in the content path, and RevealSecret only in the packages that check or
 //     use a credential, which tools/internal/scope lists as ContentPath and SecretReaders (and each here, by
 //     CountBytes);
-//   - every error that leaves the content path and was made outside it is an Err (tools/analyzers/sensitive/errs.go,
+//   - every error that leaves the content path and was made outside it is an Err (tools/lint/sensitive/errs.go,
 //     a first cut that names what it misses);
 //   - first-party code under server/ and shared/ uses no unsafe, reflect.NewAt, reflect.Value.UnsafePointer or
 //     reflect.Value.UnsafeAddr. With them, a caller can read a value's closure field and call it, unsafe import or not.

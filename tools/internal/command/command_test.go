@@ -19,10 +19,10 @@ import (
 func TestLineIsWhatAShellReadsBack(t *testing.T) {
 	t.Parallel()
 	words := []string{"GOWORK=go.work", "go", "test", "-run", "^(TestA|TestB)$", "", "a b", "it's", `a"b`, "$HOME",
-		"*", "./tools/audit/reimpl"}
+		"*", "./tools/lint/reimpl"}
 	line := command.FormatLine(words...)
 	if want := "GOWORK=go.work go test -run '^(TestA|TestB)$' '' 'a b' 'it'\\''s' 'a\"b' '$HOME' '*' " +
-		"./tools/audit/reimpl"; line != want {
+		"./tools/lint/reimpl"; line != want {
 		t.Errorf("Line = %s; want %s", line, want)
 	}
 	out, err := command.CaptureOutput(t.Context(), command.Spec{}, "sh", "-c", `printf '%s\0' `+line)

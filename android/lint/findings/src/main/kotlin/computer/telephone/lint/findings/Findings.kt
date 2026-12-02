@@ -8,9 +8,9 @@ import kotlin.test.assertEquals
 // What a rule set's RulesTest proves over its src/test/fixtures, from its Findings. Gradle runs a module's tests in its
 // folder, so the paths below are the rule set's own.
 
-// assertListed: the rules found what src/test/findings.txt lists, and tools/kotlinrules_test.go holds that list to the
-// fixtures' marks. A rule or fixture that changes what is found changes the list in the same commit: build/findings.txt
-// holds what they found, to review and copy over it.
+// assertListed: the rules found what src/test/findings.txt lists, and tools/lint/kotlin/kotlin_test.go holds that list
+// to the fixtures' marks. A rule or fixture that changes what is found changes the list in the same commit:
+// build/findings.txt holds what they found, to review and copy over it.
 fun assertListed(found: List<Finding>) {
     val text = found.map(Finding::toString).sorted().joinToString("\n", postfix = "\n")
     Path.of("build/findings.txt").writeText(text)

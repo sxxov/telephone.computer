@@ -1,0 +1,24 @@
+# A project for tools/lint/tasks/tasks_test.go, marked as mise.toml is: a want mark on a line names what the check must report
+# there.
+name: Telephone
+settings:
+  base:
+    TELEPHONE_SERVER: http://192.168.1.22:8787 # want "sets TELEPHONE_SERVER, which mise\.toml's \[env\] and a dev task alone set"
+targets:
+  Telephone:
+    info:
+      properties:
+        TelephoneServer: $(TELEPHONE_SERVER)
+  Quoted:
+    info:
+      properties:
+        TelephoneServer: "$(TELEPHONE_SERVER)"
+  Lan:
+    info:
+      properties:
+        TelephoneServer: http://192.168.1.22:8787 # want "sets TelephoneServer to http://192\.168\.1\.22:8787: an app takes it from \$\(TELEPHONE_SERVER\) alone"
+targetTemplates:
+  Braced:
+    info:
+      properties:
+        TelephoneServer: ${TELEPHONE_SERVER} # want "sets TelephoneServer to \$\{TELEPHONE_SERVER\}"

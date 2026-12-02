@@ -52,7 +52,7 @@ var IdentifierReaders = listPlacePackages("identifier-readers")
 var SecretFields = listPlacePackages("secret-fields")
 
 // A schema package's generated Go has two packages beside its own, named for it with a suffix: its Connect code, as
-// protoc-gen-connect-go names it, and its server's side, as tools/codegen's go-server writes it (apiv1connect and
+// protoc-gen-connect-go names it, and its server's side, as tools/cmd/codegen's go-server writes it (apiv1connect and
 // apiv1server for api.v1).
 const (
 	ConnectSuffix = "connect"

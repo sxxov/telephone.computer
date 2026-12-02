@@ -6,8 +6,8 @@ import (
 	"regexp"
 	"testing"
 
-	"telephone.computer/tools/baselines"
-	"telephone.computer/tools/driver"
+	"telephone.computer/tools/internal/baselines"
+	"telephone.computer/tools/internal/driver"
 )
 
 // Lint holds a linter's rules to the marks in the files of the folder dir, as driver.ReadMarks reads mark (such as

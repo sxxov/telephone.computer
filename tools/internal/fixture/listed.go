@@ -18,7 +18,7 @@ import (
 // and modification time. go list reads in a process of its own: a test that hands it dir alone, as analysistest.Run,
 // driver.Run and workspace.ListPackages do, would pass from its cache after an edit only go list reads, such as an
 // import in a fixture, or a file added to a package it loads. So a test names each folder it hands them through
-// PrepareListed, as tools/analyzers/listed holds it to. go list reads past dir too, where a go.mod's replace or a
+// PrepareListed, as tools/lint/listed holds it to. go list reads past dir too, where a go.mod's replace or a
 // go.work's use or replace names a folder: PrepareListed follows each such folder in the test's module, as it follows
 // dir. It leaves out one that holds the test's own folder, such as a go.work's use of the module itself, which would
 // walk the whole module. A t.TempDir folder, outside the module, is no input go test keys on, so it needs no

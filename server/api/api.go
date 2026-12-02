@@ -9,7 +9,7 @@
 //   - panic recovery, which logs the procedure, the value's type and the frames without their arguments, never the
 //     value, and answers Internal with a fixed message;
 //   - protovalidate, the one place the schema's rules run (RFC §8.3), which refuses a bad request with
-//     InvalidArgument before its handler sees it. A CONTENT field's rules bound only its size (tools/sensitivity),
+//     InvalidArgument before its handler sees it. A CONTENT field's rules bound only its size (tools/cmd/sensitivity),
 //     so a refusal never quotes content.
 //
 // A plain route that panics is recovered by net/http, whose message logging.WrapHTTPErrors reduces to the frames.

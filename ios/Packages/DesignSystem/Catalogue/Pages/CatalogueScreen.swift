@@ -17,8 +17,8 @@ struct CatalogueScreen: Identifiable {
         self.view = AnyView(view)
     }
 
-    /// Each feature screen's previews, by screen and state, in the order a person meets them. tools/catalogue fails
-    /// on a preview in ios/Packages/Features that this list leaves out.
+    /// Each feature screen's previews, by screen and state, in the order a person meets them. tools/lint/catalogue
+    /// fails on a preview in ios/Packages/Features that this list leaves out.
     static let all = [
         CatalogueScreen("InboxList", "TwoChats", InboxListTwoChats()),
         CatalogueScreen("InboxList", "Failed", InboxListFailed()),

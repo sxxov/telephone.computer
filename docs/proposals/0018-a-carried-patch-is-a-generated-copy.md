@@ -1,13 +1,14 @@
 # 0018 · A carried patch builds through a generated copy of its module
 
 **Status.** Amended by the chief architect 2026-11-15, built with it. **Author.** mautrix engineer, for the chief
-architect; the tooling engineer owns `tools/generate` and `tools/workspace`. **Ticket.** V2-77, the first carried patch.
+architect; the tooling engineer owns `tools/cmd/generate` and `tools/internal/workspace`. **Ticket.** V2-77, the first
+carried patch.
 
 ## Problem
 
 V2-28's note carries an upstream fix "in `third_party/patches/` through a `go.mod` replace to a local patched copy".
 Nothing says where the copy lives, what proves it is upstream plus the patch, or whether our checks read it. The
-workspace rule names this proposal for that (`tools/workspace/list.go#listed.ours`).
+workspace rule names this proposal for that (`tools/internal/workspace/list.go#listed.ours`).
 
 ## Proposal
 

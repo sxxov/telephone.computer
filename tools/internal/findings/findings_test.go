@@ -10,10 +10,10 @@ import (
 
 	"golang.org/x/tools/go/analysis"
 
-	"telephone.computer/tools/baselines"
+	"telephone.computer/tools/internal/baselines"
 	"telephone.computer/tools/internal/findings"
 	"telephone.computer/tools/internal/fixture"
-	"telephone.computer/tools/workspace"
+	"telephone.computer/tools/internal/workspace"
 )
 
 func makeFinding(rule, file, scope string) baselines.Finding {

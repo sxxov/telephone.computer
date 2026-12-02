@@ -6,7 +6,7 @@
 
 // What the server keeps for itself in control.db, which no client sends or reads. It is generated under server/ alone,
 // never into shared/gen, so the core links none of it. Its stored names and payloads outlive the binary that wrote
-// them, so buf breaking holds it as it does the server API. It is a queue's, so tools/sensitivity refuses content and
+// them, so buf breaking holds it as it does the server API. It is a queue's, so tools/cmd/sensitivity refuses content and
 // secrets here (C21).
 
 package serverv1

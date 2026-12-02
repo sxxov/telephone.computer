@@ -13,8 +13,8 @@ import (
 	"slices"
 
 	"telephone.computer/tools/internal/command"
-	"telephone.computer/tools/licence"
-	"telephone.computer/tools/workspace"
+	"telephone.computer/tools/internal/workspace"
+	"telephone.computer/tools/lint/licence"
 )
 
 func main() {

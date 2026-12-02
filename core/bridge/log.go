@@ -28,7 +28,7 @@ var levels = []struct {
 // encode message ids, senders and emoji (ids.go); whatsmeow formats JIDs into its messages, so a message is no
 // constant either; and any field can hold an error's text. An event below the least level logger takes is never
 // built. bridgev2's logger is built here alone, never with zeroconfig's Compile, which writes files and journald, nor
-// given a hook, which would take each event's message: tools/analyzers/logging (zerolog.go) refuses, in product code
+// given a hook, which would take each event's message: tools/lint/logging (zerolog.go) refuses, in product code
 // but tests, a zerolog logger given a writer anywhere else, or a hook anywhere.
 func WrapLog(logger *slog.Logger) zerolog.Logger {
 	least := zerolog.ErrorLevel

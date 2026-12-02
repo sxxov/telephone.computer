@@ -1236,7 +1236,8 @@ buf.yaml, buf.gen.yaml
   (any level but `NONE`): Connect also serves such a method over GET, with the request in the URL, which proxy and
   access logs record. A read that carries one is marked `IDEMPOTENT`, which Connect serves over POST only.
 
-**Core API (Go ↔ Swift/Kotlin, in process).** One plugin of our own (`tools/codegen`, about 1,500 lines of Go) emits:
+**Core API (Go ↔ Swift/Kotlin, in process).** One plugin of our own (`tools/cmd/codegen`, about 1,500 lines of Go)
+emits:
 - the Go dispatcher;
 - **idiomatic** Swift structs and enums;
 - Kotlin data and sealed classes, with **closed** enums and Compose-stable types;
@@ -1605,7 +1606,7 @@ names no longer exists.**
 | `add-screen` (an iOS and Android pair) | Chats (list), Conversation (composer flow), Link a network (multi-step) |
 | `add-design-component` | Bubble |
 | `add-test` | One template per tier (§9.4) |
-| `add-tool-test` | An analyzer's marked test (`nosleep`) and an arch test (`tools/migrations`) |
+| `add-tool-test` | An analyzer's marked test (`nosleep`) and an arch test (`tools/lint/migrations`) |
 | `change-prompt-or-model` | An extraction prompt revision with evals |
 | `add-lint-rule` | The `sensitive` analyzer |
 | `refactor-proposal` | A template of at most 40 lines: the duplicate or friction (`path:line`), its owner, the steps, the audit delta |
@@ -1628,7 +1629,7 @@ reference silently: it is the trigger for that proposal.
 
 ### 11.5 Review, audit and coherence
 
-- **The audit** (`tools/audit`, a tested Go tool, run in the gate) counts:
+- **The audit** (`tools/cmd/audit`, a tested Go tool, run in the gate) counts:
   - literals of generated enums, routes and limits outside `gen/`;
   - validation calls outside boundary packages;
   - hand mappers between generated types, other than §8.2's compositions;
@@ -1747,8 +1748,8 @@ plan/tickets/             one file per ticket and owner step, open or closed; `m
 
 **Nothing built or stored is committed.** `check:binaries` refuses, in any file git lists and whatever its name,
 compiled code, archives, and a SQLite database or write-ahead log, which holds what a device or the server stored (T8);
-`tools/binaries.Formats` lists the formats. Build output goes under the ignored `.build/`; a file the repository must
-hold comes by its own proposal into `tools/binaries.Allowed`, which starts empty.
+`tools/cmd/binaries.Formats` lists the formats. Build output goes under the ignored `.build/`; a file the repository
+must hold comes by its own proposal into `tools/cmd/binaries.Allowed`, which starts empty.
 
 ---
 

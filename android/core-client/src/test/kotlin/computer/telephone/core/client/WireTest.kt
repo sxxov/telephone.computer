@@ -14,12 +14,12 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-// The golden files in tools/codegen/testdata, which the Swift tests read too: lines of a name and its values. wire.txt
-// holds the bytes the Go core encodes, as tools/codegen/dispatch_test.go checks; deeplinks.txt holds path segments, in
-// UTF-8 hex, with their escaped form; diff.txt holds the core's diffs, as core/store/diff_test.go writes them. Gradle
-// runs the tests in this module's folder.
+// The golden files in tools/cmd/codegen/testdata, which the Swift tests read too: lines of a name and its values.
+// wire.txt holds the bytes the Go core encodes, as tools/cmd/codegen/dispatch_test.go checks; deeplinks.txt holds path
+// segments, in UTF-8 hex, with their escaped form; diff.txt holds the core's diffs, as core/store/diff_test.go writes
+// them. Gradle runs the tests in this module's folder.
 private fun readLines(file: String) =
-    File("../../tools/codegen/testdata/$file")
+    File("../../tools/cmd/codegen/testdata/$file")
         .readLines()
         .map { it.split(' ') }
 

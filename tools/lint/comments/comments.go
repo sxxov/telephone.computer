@@ -12,8 +12,8 @@ import (
 	"golang.org/x/tools/go/analysis"
 
 	"telephone.computer/tools/internal/scope"
+	"telephone.computer/tools/internal/tickets/id"
 	"telephone.computer/tools/lint"
-	"telephone.computer/tools/tickets/id"
 )
 
 // Analyzer reports a comment that names a ticket, notes a status, marks work with no reason, restates a value of the

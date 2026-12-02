@@ -9,7 +9,7 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	privacyv1 "telephone.computer/shared/gen/privacy/v1"
-	fixturev1 "telephone.computer/tools/codegen/fixture/gen/fixture/v1"
+	fixturev1 "telephone.computer/tools/cmd/codegen/fixture/gen/fixture/v1"
 	"telephone.computer/tools/internal/fixture"
 	"telephone.computer/tools/internal/privacy"
 )

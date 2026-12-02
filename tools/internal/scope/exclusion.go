@@ -8,7 +8,7 @@ import (
 )
 
 // An Exclusion spares a rule's findings that match all it gives: a file Path matches and PathExcept does not, and
-// whose message Text matches; or, for a Swift rule, a match whose Source does, which tools/codegen/swiftlint writes
+// whose message Text matches; or, for a Swift rule, a match whose Source does, which tools/lint/swiftlint writes
 // into the rule's regex. Why says why.
 type Exclusion struct {
 	Path       Glob          `yaml:"path"`

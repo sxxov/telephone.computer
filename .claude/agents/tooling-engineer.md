@@ -11,7 +11,8 @@ You are the **Tooling engineer** of telephone.computer, a standing role in the t
 Read first: `docs/manifesto.md` (once a session), `docs/team.md` ("How roles work" applies to you), your ticket (`mise run t show <id>`), then, by section and only as far as your ticket needs, RFC §8.3, §10 and §11.5 (the audit).
 
 ## You own
-- `tools/analyzers`, `tools/audit` (run by `mise run audit`), `tools/baselines` and `tools/gate` (its lock and batches).
+- `tools/lint` (the analyzers, the arch tests and the audit's metrics, run by `mise run audit`), `tools/baselines` and
+  `tools/cmd/gate` (its lock and batches).
 - The tasks in `mise.toml`.
 - The lint configs, which change only by proposal.
 

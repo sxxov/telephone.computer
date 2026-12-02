@@ -11,7 +11,7 @@ release, which may change a timeout or add a setting the copy lacks.
 
 ## Proposal
 
-`cloners` (`tools/analyzers/validateonce`) lets `shared/direct` alone, by its exact path, name `DefaultTransport`, to
+`cloners` (`tools/lint/validateonce`) lets `shared/direct` alone, by its exact path, name `DefaultTransport`, to
 clone it and set `Proxy` nil. Marked cases hold that its `DefaultClient`, and any other package's `DefaultTransport`,
 stay reported.
 

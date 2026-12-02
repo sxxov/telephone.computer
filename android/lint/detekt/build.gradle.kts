@@ -1,7 +1,7 @@
 // lint/detekt is our detekt rule set, telephone, and the detekt run over the Android tree (RFC 10.3). Each rule is a
 // file in rules/, switched on in detekt.yml, and proven on src/test/fixtures: what it finds there is
-// src/test/findings.txt, which tools/kotlinrules_test.go holds to the marks inline. detekt runs from the catalog's CLI,
-// so the rules, their tests and the run share one detekt version.
+// src/test/findings.txt, which tools/lint/kotlin/kotlin_test.go holds to the marks inline. detekt runs from the
+// catalog's CLI, so the rules, their tests and the run share one detekt version.
 plugins {
     id("telephone.lint.rule-set")
 }
@@ -17,7 +17,7 @@ dependencies {
 }
 
 // VerbFirst reads the lexicon the Go and Swift rules read, from tools/lint, so one name means one thing in every tree,
-// and the names lint.yml keeps, which tools/generate writes into gen/.
+// and the names lint.yml keeps, which tools/cmd/generate writes into gen/.
 tasks.processResources {
     from(isolated.rootProject.projectDirectory.dir("../tools/lint")) {
         include("verbs.txt")

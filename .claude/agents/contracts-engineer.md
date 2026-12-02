@@ -12,7 +12,7 @@ Read first: `docs/manifesto.md` (once a session), `docs/team.md` ("How roles wor
 
 ## You own
 - `schema/`, `buf.yaml` and `buf.gen.yaml`.
-- `tools/codegen`: our plugin and its golden tests.
+- `tools/cmd/codegen`: our plugin and its golden tests.
 - Everything under `gen/`, which is generated and never hand-edited.
 - The migration runner, and the enum CHECK generation with its arch test.
 

@@ -1,4 +1,4 @@
-# golangci-lint for the v3 Go workspace, run by `mise run check`. Our own rules are analyzers in tools/analyzers.
+# golangci-lint for the v3 Go workspace, run by `mise run check`. Our own rules are analyzers in tools/lint.
 # This file changes only through a proposal (docs/proposals/), never to get past a finding.
 version: "2"
 
@@ -38,7 +38,7 @@ linters:
               desc: log with log/slog
         # bridgev2's logger is bridge.WrapLog's alone, which drops each event's text and fields (C21). Product code, tests
         # aside, imports neither zerolog/log, whose global logger writes to stderr, nor zeroconfig, which compiles loggers
-        # and writers to files and journald. tools/analyzers/logging refuses the rest: zerolog.New outside Zerolog, and
+        # and writers to files and journald. tools/lint/logging refuses the rest: zerolog.New outside Zerolog, and
         # the methods that give a logger a writer or a hook, however code reaches them.
         zerolog:
           files:
@@ -200,7 +200,7 @@ linters:
           pkg: ^(syscall|golang\.org/x/sys/unix)$
           msg: *relative-path
         # Product code, in core/, server/ and shared/, logs through the *slog.Logger it is given; in server/ and shared/,
-        # tools/analyzers/logging holds its messages constant. slog's own Debug, Info, Warn, Error, Log and LogAttrs,
+        # tools/lint/logging holds its messages constant. slog's own Debug, Info, Warn, Error, Log and LogAttrs,
         # and Default's logger, log through the default instead, which logging.SetDefault reduces to one constant line
         # only once it has run; and logging.SetDefault is the one place that sets it (RFC §7.4). The exclusions below
         # hold both to product code, tests aside.

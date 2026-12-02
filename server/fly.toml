@@ -1,7 +1,7 @@
 # staging-v3 (RFC §7.10): one app, one machine, one volume, one bucket. Deploy with `mise run deploy:staging`, which
-# builds main's commit, as committed, on Fly's remote builder: from an export of the repository's root (tools/deploy;
-# the Go workspace; Dockerfile.dockerignore keeps the context small), its image labelled with the commit, so
-# `fly releases --image` names what each release shipped.
+# builds main's commit, as committed, on Fly's remote builder: from an export of the repository's root
+# (tools/cmd/deploy; the Go workspace; Dockerfile.dockerignore keeps the context small), its image labelled with the
+# commit, so `fly releases --image` names what each release shipped.
 #
 # First-time setup, from the repository root: `fly apps create telephone-computer-staging-v3 --org personal`, then
 # `mise run deploy:staging`, whose first run creates the machine and its volume in primary_region. Then

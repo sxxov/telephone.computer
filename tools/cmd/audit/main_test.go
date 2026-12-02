@@ -4,10 +4,10 @@ import (
 	"path/filepath"
 	"testing"
 
-	"telephone.computer/tools/baselines"
-	"telephone.computer/tools/driver"
+	"telephone.computer/tools/internal/baselines"
+	"telephone.computer/tools/internal/driver"
 	"telephone.computer/tools/internal/fixture"
-	"telephone.computer/tools/workspace"
+	"telephone.computer/tools/internal/workspace"
 )
 
 // The audit counts in every build check:analyzers loads: catchall's recover() in a file only the server's Linux build

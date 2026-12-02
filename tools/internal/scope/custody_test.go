@@ -30,7 +30,7 @@ func TestIsCustodyFile(t *testing.T) {
 		{"server/ingestion/x.go", false},
 		{"core/bridge/intent.go", false},
 		{"core/go.sum", false},
-		{"tools/tickets/main.go", false},
+		{"tools/cmd/tickets/main.go", false},
 		{"android/gradle/libs.versions.toml", false},
 	} {
 		if got := scope.IsCustodyFile(tc.file); got != tc.want {

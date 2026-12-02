@@ -3,7 +3,7 @@ package digest
 // Domain names one kind of identity and its version, so two kinds never share a digest and a new version of a kind is
 // a new domain. Every domain is a constant here, once, declared in the commit that first hashes it: a second hash of
 // the same identity cannot be written under a name of its own, and a test fails two constants with one value. The
-// core and the server pass these constants to Sum and nothing else (tools/audit/reimpl).
+// core and the server pass these constants to Sum and nothing else (tools/lint/reimpl).
 type Domain string
 
 const (

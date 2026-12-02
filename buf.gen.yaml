@@ -1,7 +1,7 @@
 # The gen/ directories of the server API and the options, generated from schema/; buf.gen.core.yaml generates the core
 # API's and the route table's. protoc-gen-go and protoc-gen-connect-go are the `tool` lines in shared/go.mod, so they
 # build from the same module versions the generated code imports, and never fetch at run time. protoc-gen-telephone is
-# ours, tools/codegen. Run it through `mise run gen`, which builds it first.
+# ours, tools/cmd/codegen. Run it through `mise run gen`, which builds it first.
 version: v2
 clean: true
 managed:
@@ -13,7 +13,7 @@ managed:
     - file_option: go_package_prefix
       value: telephone.computer/shared/gen
 # The product's code comes from schema/ alone. The workspace also holds test schemas, and a type filter takes in every
-# extension of a type it keeps: tools/sensitivity's predefined rules extend buf.validate's, which api.v1 imports.
+# extension of a type it keeps: tools/cmd/sensitivity's predefined rules extend buf.validate's, which api.v1 imports.
 inputs:
   - directory: schema
 plugins:
@@ -36,7 +36,7 @@ plugins:
     opt: [lang=go-server, go_package_prefix=telephone.computer/server/api/gen]
     types: [api.v1]
   # Each enum's stored names (Value and Scan, which sqlc's rows use) and its CHECK, for the migrations of the database
-  # that stores it, beside the enum's Go types (tools/migrations compares them). privacy.v1 is only options, never
+  # that stores it, beside the enum's Go types (tools/lint/migrations compares them). privacy.v1 is only options, never
   # stored; buf would otherwise generate it too, as a file the API imports.
   - local: protoc-gen-telephone
     out: shared/gen
@@ -74,4 +74,4 @@ plugins:
     types: [api.v1]
     exclude_types: [privacy.v1]
   # The core API and the apps' clients have their own template, buf.gen.core.yaml, and so does the plugin's fixture,
-  # tools/codegen/fixture/buf.gen.yaml.
+  # tools/cmd/codegen/fixture/buf.gen.yaml.

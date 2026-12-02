@@ -20,7 +20,7 @@ import (
 // the rows before, the update and the rows after, each an encoded ObserveTimelineResponse in hex, the rows as
 // snapshots. WireTests.swift and WireTest.kt apply each update to the rows before with the apps' own Observed and
 // expect the rows after, so Diff is held to the code that applies it, not to a copy of it.
-const diffGolden = "../../tools/codegen/testdata/diff.txt"
+const diffGolden = "../../tools/cmd/codegen/testdata/diff.txt"
 
 // makeRow returns a timeline row with a key and text, and the time, status, quote and memory mark every row
 // carries.

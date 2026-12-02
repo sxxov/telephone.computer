@@ -23,7 +23,7 @@ CREATE TABLE deferred_new (
   -- How many times its handler has failed, which spaces its retries.
   attempts INTEGER NOT NULL DEFAULT 0,
   -- The kind's payload: the server.v1 message named as the kind is, in deterministic protobuf binary. Never raw
-  -- content (C21): tools/sensitivity refuses CONTENT and SECRET fields in server.v1.
+  -- content (C21): tools/cmd/sensitivity refuses CONTENT and SECRET fields in server.v1.
   payload BLOB NOT NULL,
   UNIQUE (kind, key)
 ) STRICT;

@@ -7,7 +7,7 @@ import (
 	"slices"
 	"strings"
 
-	"telephone.computer/tools/baselines"
+	"telephone.computer/tools/internal/baselines"
 	"telephone.computer/tools/internal/scope"
 	"telephone.computer/tools/internal/sqlc"
 	"telephone.computer/tools/lint"

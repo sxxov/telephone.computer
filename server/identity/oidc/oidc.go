@@ -296,7 +296,7 @@ func SignDevWith(key []byte, subject, email, nonce string, now time.Time) (strin
 
 // SignInDev returns a sign-in as subject through the dev provider: a token SignDev signs with key, issued now,
 // carrying a random nonce. The caller sets the Device it signs in from; taking it here would make this a hand mapper
-// from one generated type to another (tools/audit/mappers).
+// from one generated type to another (tools/lint/mappers).
 func SignInDev(key []byte, subject string) (*apiv1.SignInRequest, error) {
 	nonce := rand.Text()
 	token, err := SignDev(key, subject, nonce, time.Now())

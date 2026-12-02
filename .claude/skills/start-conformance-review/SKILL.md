@@ -7,11 +7,11 @@ description: Start the one review a `review-me` ticket gets before its gate when
 
 ## Steps
 1. Take `review-me` branches in the order `mise run t drive` gives, each to the reviewer its Review column names
-   (`tools/tickets/review.go#chooseReviewer`); one it names none for goes straight to step 5. A branch its author reports
-   as a step of its ticket (the ticket's Done when does not yet hold): write step 2's files and the drive's Review
-   cell to `<dir>/<branch>.reviewer`, start no reviewer, gate it (step 5, but `mise run t set <id>
-   status=in-progress`, never `done`). At the ticket's last branch, its reviewer is the strongest any step's or its
-   own cell names (security, then conformance), and step 3's fields name every step's file, oldest first.
+   (`tools/cmd/tickets/review.go#chooseReviewer`); one it names none for goes straight to step 5. A branch its author
+   reports as a step of its ticket (the ticket's Done when does not yet hold): write step 2's files and the drive's
+   Review cell to `<dir>/<branch>.reviewer`, start no reviewer, gate it (step 5, but `mise run t set <id>
+   status=in-progress`, never `done`). At the ticket's last branch, its reviewer is the strongest any step's or its own
+   cell names (security, then conformance), and step 3's fields name every step's file, oldest first.
 2. Once `git -C <worktree> status --short` prints nothing, write the inputs, unread, to a folder `<dir>`, leaving out
    the generated copies, which `mise run check:gen` holds to upstream plus the patches the diff keeps:
    `git diff main...<branch> --output=<dir>/<branch>.diff -- . ':!third_party/gen'`,
@@ -44,7 +44,7 @@ nothing at the steward pass; none blocks. An item S finding becomes a ticket.
 ## Reference
 - `.claude/skills/review-conformance/SKILL.md`: its steps 1, 6, 7 and 11 read step 3's and step 4's fields; change
   both in one commit.
-- `tools/tickets/review.go#chooseReviewer`: who step 1 starts, from the branch's files and its ticket.
+- `tools/cmd/tickets/review.go#chooseReviewer`: who step 1 starts, from the branch's files and its ticket.
 - `.claude/agents/conformance-reviewer.md`: the role step 3 starts.
 - `docs/team.md`: "Running a role" (what is reviewed, merging, the sweep); proposals 0021 and 0028 (why).
 - `docs/architecture/rfc-v3.md`: §11.5 (the reviewer's inputs).

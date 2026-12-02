@@ -2,9 +2,9 @@
 # is its migrations directory (server/store/control, server/store/tenant, core/store) plus shared/database/schema.sql,
 # its queries are queries.sql beside them, and its output is gen/ there. sqlc refuses an entry without queries. Each
 # column whose CHECK names an enum is overridden to the enum's Go type, which stores it by name, so the rows carry the
-# enum (tools/migrations checks both lists agree). control.db has a second entry, server/authz's own: the queries that
+# enum (tools/lint/migrations checks both lists agree). control.db has a second entry, server/authz's own: the queries that
 # read space_members or space_assignments, generated into server/authz/internal/gen, so Go's internal rule lets no
-# package outside server/authz call them (RFC §7.6, tools/door). It shares controldb's overrides through a YAML
+# package outside server/authz call them (RFC §7.6, tools/lint/door). It shares controldb's overrides through a YAML
 # anchor, and omits the table structs its queries do not return.
 version: "2"
 sql:

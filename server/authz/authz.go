@@ -6,7 +6,7 @@
 //
 // No other package reads or writes space_members or space_assignments: the queries that touch them are this package's
 // own (queries.sql), generated into internal/gen, so Go's internal rule lets no other package call them; and
-// tools/door asks SQLite which tables each other control.db query reads. Every write to them is a function here
+// tools/lint/door asks SQLite which tables each other control.db query reads. Every write to them is a function here
 // that takes the Grant of the action it carries out (writes.go). A Grant holds its decision by a pointer only Check
 // sets, so the zero Grant, the only one another package can write, holds none: no package but this one can grant.
 //

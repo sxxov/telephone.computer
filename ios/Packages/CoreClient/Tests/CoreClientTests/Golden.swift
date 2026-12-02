@@ -1,12 +1,12 @@
 import Foundation
 
-/// The golden files in tools/codegen/testdata, which the Kotlin tests read too: lines of a name and its values.
-/// wire.txt holds the bytes the Go core encodes, as tools/codegen/dispatch_test.go checks; deeplinks.txt holds path
+/// The golden files in tools/cmd/codegen/testdata, which the Kotlin tests read too: lines of a name and its values.
+/// wire.txt holds the bytes the Go core encodes, as tools/cmd/codegen/dispatch_test.go checks; deeplinks.txt holds path
 /// segments, in UTF-8 hex, with their escaped form; diff.txt holds the core's diffs, as core/store/diff_test.go writes
 /// them.
 enum Golden {
     static func readLines(_ file: String) throws -> [[String]] {
-        let url = URL(filePath: #filePath).appending(path: "../../../../../../tools/codegen/testdata/" + file)
+        let url = URL(filePath: #filePath).appending(path: "../../../../../../tools/cmd/codegen/testdata/" + file)
         return try String(contentsOf: url.standardizedFileURL, encoding: .utf8).split(separator: "\n").map { line in
             line.split(separator: " ").map(String.init)
         }

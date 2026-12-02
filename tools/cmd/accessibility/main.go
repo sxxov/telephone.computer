@@ -1,10 +1,10 @@
 // Command accessibility holds the iOS accessibility audit's findings to tools/baselines/iosaudit.txt. The audit
 // (ios/Packages/DesignSystem/Catalogue/Audit) writes one report a page and variant into a folder, as test:ios-l3 has
 // it do; each finding counts under its audit type, in the file and declaration of the view its page shows
-// (tools/catalogue's Pages). It fails on a finding the baseline does not hold, on an entry found less often than it
-// says, and on a run that left a page out or audited one in other variants than the rest. Contrast, Dynamic Type and
-// clipped text are not judged (the lead's ruling, 2026-11-21): it prints how they moved from their entries, which
-// stay exact.
+// (tools/lint/catalogue's Pages). It fails on a finding the baseline does not hold, on an entry found less often than
+// it says, and on a run that left a page out or audited one in other variants than the rest. Contrast, Dynamic Type and
+// clipped text are not judged (the lead's ruling, 2026-11-21): it prints how they moved from their entries, which stay
+// exact.
 //
 //	accessibility [-dry-run] [-verbose] [-shrink [-yes]] [-diff [-base main]] [-findings folder]
 //
@@ -22,11 +22,11 @@ import (
 	"slices"
 	"strings"
 
-	"telephone.computer/tools/baselines"
-	"telephone.computer/tools/catalogue"
+	"telephone.computer/tools/internal/baselines"
 	"telephone.computer/tools/internal/findings"
 	"telephone.computer/tools/internal/git"
 	"telephone.computer/tools/internal/scope"
+	"telephone.computer/tools/lint/catalogue"
 )
 
 // folder is where test:ios-l3 has the audit write its reports, from the repository's root.

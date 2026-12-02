@@ -27,7 +27,7 @@ A role is defined in `.claude/agents/<slug>.md`, and that file is the brief a se
 | **Quality, tooling and devices** | Test architect (`test-architect`) | tiers and budgets (RFC §9), harness pieces, `core/replay` (player, recorder framework, scrubber) and goldens, L4 race and L5 system tests, the flake policy, the `add-test` and `add-tool-test` recipes | — |
 | | App test engineer (`app-test-engineer`) | L3 snapshots from previews, accessibility audits, L6 device journeys, two-device e2e scenarios | — |
 | | Device lab engineer (`device-lab-engineer`) | emulators and simulators, the WhatsApp primary emulator and its companion slots, build and install scripts (the tooling engineer owns `mise.toml`), signing, installs on the owner's phone, host disk and load, release builds | — |
-| | Tooling engineer (`tooling-engineer`) | Go analyzers, SwiftLint, detekt and Konsist rules, meta-tests, `tools/audit` and baselines, `mise` tasks, the gate and its lock | — |
+| | Tooling engineer (`tooling-engineer`) | Go analyzers, SwiftLint, detekt and Konsist rules, meta-tests, the audit and baselines, `mise` tasks, the gate and its lock | — |
 | | Systems debugger (`systems-debugger`) | hard bugs across process, OS and runtime boundaries: deadlocks, SQLite locks, `0xdead10cc`, gomobile and cgo, memory budgets, sockets, Fly machines; profiling and diagnostics tools | — |
 | | Agent efficiency consultant (`agent-efficiency-consultant`) | `agents.md`, this file, the manifesto, recipe format and the names-exist test, role definitions, token and wall-clock budgets per ticket, doc size caps, memory hygiene | — |
 

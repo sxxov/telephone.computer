@@ -56,7 +56,7 @@ description: Review a branch before it merges for a bug, a second implementation
 ## Reference
 - `docs/architecture/rfc-v3.md`: §11.5 (the items), §8.1 and §8.3 (commit order), §8.3 (boundaries), §8.4 (owners).
 - `shared/canon/canon.go#FormatChatKey`: an owner as item 2 expects one, a derived value computed once for core and server.
-- `tools/audit/reimpl/reimpl.go#Analyzer`: what the audit already counts against `shared/`; the review finds the rest.
+- `tools/lint/reimpl/reimpl.go#Analyzer`: what the audit already counts against `shared/`; the review finds the rest.
 
 ## Done when
 - The verdict file's first line is `PASS` or `BLOCK`, and each blocking finding names item C, S, 2, 3 or 4, a

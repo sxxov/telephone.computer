@@ -7,7 +7,7 @@ Server engineer. **Ticket.** V2-16, MemoryService.
 
 `api.v1.Memory.content` is a memory's text, marked CONTENT. MemoryService's List and BySources must return it to
 the memory's owner (ME-6, ME-7), and V2-19's search to a Space's members. The content analyzer forbids server code
-any use of a content field, "a response carries none" (`tools/analyzers/content/content.go`), so today the
+any use of a content field, "a response carries none" (`tools/lint/content/content.go`), so today the
 server builds every Memory with its content unset. Nothing sanctioned writes a content field of a response.
 
 ## Proposal

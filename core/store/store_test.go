@@ -191,7 +191,7 @@ func receiveNext[U proto.Message](updates <-chan observed[U]) (U, error) {
 var errNoUpdate = errors.New("no update within 5 s")
 
 // checkAppsDecode returns why the apps' generated decoders would refuse m once it crosses the wire, or nil. They
-// require what tools/codegen's kotlinCodec and its Swift twin do: every singular message field not marked optional
+// require what tools/cmd/codegen's kotlinCodec and its Swift twin do: every singular message field not marked optional
 // and every enum field present (proto3 omits a nil message and an enum's zero), and a case of every oneof, in every
 // message m holds.
 func checkAppsDecode(m proto.Message) error {

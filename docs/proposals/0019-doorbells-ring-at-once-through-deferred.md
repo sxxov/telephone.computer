@@ -21,9 +21,9 @@ commits loses it.
    keeps failing still ages into §7.10's alert. Three statements, no network, no state in memory.
 3. **`DeferredKind`** (the contracts engineer's ruling, who owns its gen entries, pairing check and arch test):
    `schema/server/v1/deferred.proto`, generated only into `server/gen/server/v1`, never `shared/gen`; buf lint and
-   breaking hold it, and `tools/sensitivity` refuses CONTENT and SECRET there. Each kind's payload is its own message,
-   paired by name, in deterministic binary (`Doorbell {device_id, login}`, both IDENTIFIER). `deferred.New` fails
-   unless every kind has a handler, so `errNoHandler` goes.
+   breaking hold it, and `tools/cmd/sensitivity` refuses CONTENT and SECRET there. Each kind's payload is its own
+   message, paired by name, in deterministic binary (`Doorbell {device_id, login}`, both IDENTIFIER). `deferred.New`
+   fails unless every kind has a handler, so `errNoHandler` goes.
 4. **Control migration 0010** rebuilds `deferred` with the CHECK; **0012**, `push_registrations` with `rung_at`, without
    `secret` (none is proven); `push_logins (device_id, login, secret UNIQUE, rung_at)` holds each login's endpoint.
 5. **Challenges stay in memory**, as `SetPushRegistration`'s comment promises, for a minute, one per 10 s per token,

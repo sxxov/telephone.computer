@@ -4,7 +4,7 @@ import (
 	"slices"
 	"testing"
 
-	"telephone.computer/tools/baselines"
+	"telephone.computer/tools/internal/baselines"
 	"telephone.computer/tools/internal/fixture"
 	"telephone.computer/tools/internal/scope"
 	"telephone.computer/tools/lint"

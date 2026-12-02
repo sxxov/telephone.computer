@@ -7,8 +7,8 @@ import (
 	"testing"
 
 	"telephone.computer/shared/harness/sink"
-	"telephone.computer/tools/baselines"
-	"telephone.computer/tools/driver"
+	"telephone.computer/tools/internal/baselines"
+	"telephone.computer/tools/internal/driver"
 	"telephone.computer/tools/internal/fixture"
 )
 

@@ -11,7 +11,7 @@ tickets are deleted, so "how far along is the sprint" took a script over the pla
 
 ## Proposal
 
-`tools/tickets` (Go, tested by `add-tool-test`), run as `mise run t <verb>`:
+`tools/cmd/tickets` (Go, tested by `add-tool-test`), run as `mise run t <verb>`:
 - **Storage.** One Markdown file per ticket or owner step in `plan/tickets/<id>.md`. Frontmatter: id, title, kind
   (ticket, gate or owner), sprint, role, with, needs, gate, risk (high), status (todo, in-progress, review-me,
   blocked, done, dropped; an owner step is open or done), rank (the plan's order), branch, verdict path, opened,

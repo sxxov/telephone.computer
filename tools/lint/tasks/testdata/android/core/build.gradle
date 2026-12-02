@@ -1,0 +1,2 @@
+// A Groovy script for tools/lint/tasks/tasks_test.go, marked as android/settings.gradle.kts is: Gradle runs it like a .kts.
+System.setProperty("org.gradle.dependency.verification", "off") // # want "switches dependency verification in build code \(org\.gradle\.dependency\.verification\)"

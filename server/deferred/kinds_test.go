@@ -11,8 +11,8 @@ import (
 )
 
 // findPayloadName returns the name of the payload message a kind names: the kind's name without its enum's prefix (the
-// enum's name in UPPER_SNAKE, as tools/codegen's caseName drops it), in the message's case, as DEFERRED_KIND_DOORBELL
-// names Doorbell.
+// enum's name in UPPER_SNAKE, as tools/cmd/codegen's caseName drops it), in the message's case, as
+// DEFERRED_KIND_DOORBELL names Doorbell.
 func findPayloadName(kind protoreflect.EnumValueDescriptor) protoreflect.Name {
 	var prefix strings.Builder
 	for i, r := range string(kind.Parent().Name()) {

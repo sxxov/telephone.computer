@@ -16,7 +16,7 @@ import (
 	"slices"
 
 	"telephone.computer/tools/internal/command"
-	"telephone.computer/tools/workspace"
+	"telephone.computer/tools/internal/workspace"
 )
 
 func main() {

@@ -1,6 +1,6 @@
 # The core API's gen/ directories: its Go types and dispatcher in the core, and the apps' clients with the route table,
-# whose Go types tools/codegen reads. Its own template, whose inputs are schema/core, schema/routes and the app-facing
-# Plan. privacy/v1/privacy.proto is an import, as in tools/codegen/fixture/buf.gen.yaml: nothing writes a second
+# whose Go types tools/cmd/codegen reads. Its own template, whose inputs are schema/core, schema/routes and the app-facing
+# Plan. privacy/v1/privacy.proto is an import, as in tools/cmd/codegen/fixture/buf.gen.yaml: nothing writes a second
 # privacy.pb.go, and the core's .pb.go keep the (privacy.v1.sensitivity) options the content analyzer reads. Paths are
 # from the repository root; `mise run gen` runs it after buf.gen.yaml.
 version: v2
@@ -10,11 +10,11 @@ managed:
   override:
     - file_option: go_package_prefix
       value: telephone.computer/shared/gen
-    # The core and the server never import the route table's Go types: only tools/codegen reads them, for its deep
+    # The core and the server never import the route table's Go types: only tools/cmd/codegen reads them, for its deep
     # links, so they sit there.
     - file_option: go_package_prefix
       path: routes
-      value: telephone.computer/tools/codegen/gen
+      value: telephone.computer/tools/cmd/codegen/gen
     - file_option: go_package_prefix
       path: core
       value: telephone.computer/core/api/gen
@@ -57,10 +57,10 @@ plugins:
     opt: [lang=go-linked, go_package_prefix=telephone.computer/core/api/gen]
     strategy: all
     types: [core.v1]
-  # The route table's Go types, for tools/codegen alone. They are written here, where privacy/v1/privacy.proto is an
+  # The route table's Go types, for tools/cmd/codegen alone. They are written here, where privacy/v1/privacy.proto is an
   # import, so nothing writes a second privacy.pb.go.
   - local: [go, tool, protoc-gen-go]
-    out: tools/codegen/gen
+    out: tools/cmd/codegen/gen
     opt: paths=source_relative
     types: [routes.v1]
   # The apps' client of the core API, with the route table and Plan facts. One run sees every file, so it writes one client.

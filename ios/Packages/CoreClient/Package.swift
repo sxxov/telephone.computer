@@ -1,6 +1,6 @@
 // swift-tools-version: 6.2
 // CoreClient is the app's client of the core API: its types, client, fake and route table, all generated from schema/
-// into Sources/CoreClient/gen by tools/codegen. Nothing here imports a protobuf runtime.
+// into Sources/CoreClient/gen by tools/cmd/codegen. Nothing here imports a protobuf runtime.
 import PackageDescription
 
 let package = Package(

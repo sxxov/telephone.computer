@@ -1,8 +1,8 @@
-// Command analyze runs our analyzers (analyzers.All) over every module go.work uses, tests included, in each build
+// Command analyze runs our analyzers (rules.Analyzers) over every module go.work uses, tests included, in each build
 // workspace.Configurations names, checks that those builds read every hand-written file of ours (rule analysed), and
 // judges the names of the sqlc queries (rule verbs).
 // It fails on a finding tools/baselines/analyzers.txt does not hold, and on an entry there found less often than it
-// says. With -v1 it runs analyzers.V1 over v1's connector runtime (packages/go.work) against
+// says. With -v1 it runs rules.V1 over v1's connector runtime (packages/go.work) against
 // tools/baselines/analyzers-v1.txt instead, in the host's build alone.
 //
 //	analyze [-v1] [-dry-run] [-verbose] [-shrink [-yes]] [-diff <commit>] [patterns...]
@@ -17,13 +17,13 @@ import (
 	"fmt"
 	"os"
 
-	"telephone.computer/tools/analyzers"
-	"telephone.computer/tools/baselines"
+	"telephone.computer/tools/internal/baselines"
 	"telephone.computer/tools/internal/findings"
 	"telephone.computer/tools/internal/git"
+	"telephone.computer/tools/internal/rules"
 	"telephone.computer/tools/internal/scope"
+	"telephone.computer/tools/internal/workspace"
 	"telephone.computer/tools/lint/verbs"
-	"telephone.computer/tools/workspace"
 )
 
 var check = findings.Check{
@@ -32,7 +32,7 @@ var check = findings.Check{
 	Header: `The analyzers' baseline (tools/baselines): findings each analyzer tolerates today. It only shrinks.
 mise run check fails on a finding not listed here and on an entry found less often than it says;
 go run ./tools/cmd/analyze -shrink -yes lowers stale entries. Format: see tools/baselines.`,
-	Analyzers:      analyzers.All,
+	Analyzers:      rules.Analyzers,
 	Configurations: workspace.Configurations,
 	Extra:          findOutsideBuilds,
 	Section:        "analyzers",
@@ -93,15 +93,15 @@ func checkLintPaths(root string) error {
 var v1 = findings.Check{
 	Name:     "analyze -v1",
 	Baseline: "tools/baselines/analyzers-v1.txt",
-	Header: `The baseline of the analyzers that also hold v1's connector runtime (analyzers.V1, packages/go.work).
+	Header: `The baseline of the analyzers that also hold v1's connector runtime (rules.V1, packages/go.work).
 It only shrinks; go run ./tools/cmd/analyze -v1 -shrink -yes lowers stale entries. Format: see tools/baselines.`,
-	Analyzers: analyzers.V1,
+	Analyzers: rules.V1,
 	Workspace: "packages/go.work",
 }
 
 func main() {
 	var opts findings.Options
-	onV1 := flag.Bool("v1", false, "run analyzers.V1 over v1's connector runtime (packages/go.work) instead")
+	onV1 := flag.Bool("v1", false, "run rules.V1 over v1's connector runtime (packages/go.work) instead")
 	flag.BoolVar(&opts.DryRun, "dry-run", false, "print the analyzers and patterns, and analyze nothing")
 	flag.BoolVar(&opts.Verbose, "verbose", false, "also print the findings the baseline holds")
 	flag.BoolVar(&opts.Shrink, "shrink", false, "lower stale baseline entries to what is found (writes only with -yes)")

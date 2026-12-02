@@ -13,8 +13,8 @@ description: Snapshot a design system component's board or a feature screen (L3)
    screen's preview is under `@ScreenPreviews` instead, drawing the screen in `TelephoneTheme` on the whole phone.
 3. iOS: in the component's file, under `#if DEBUG`, a `struct <Name>Board: BoardSource` whose `board` is a
    `Board(page:)` of `Sample`s, and on one line `#Preview("<Name>") { <Name>Board() }`. List it in `Catalogue.boards`,
-   in the order a person meets it; `tools/catalogue` fails until you do. A feature screen's preview draws one view of
-   its own, which its snapshot draws too: under `#if DEBUG`, a `public struct <Screen><State>: View` that builds the
+   in the order a person meets it; `tools/lint/catalogue` fails until you do. A feature screen's preview draws one view
+   of its own, which its snapshot draws too: under `#if DEBUG`, a `public struct <Screen><State>: View` that builds the
    screen from the core's generated fake, and `#Preview("<State>") { <Screen><State>() }` on one line, listed in
    `ios/Packages/DesignSystem/Catalogue/Pages/CatalogueScreen.swift#CatalogueScreen.all`.
 4. Record what changed, then run again to verify:
@@ -23,7 +23,8 @@ description: Snapshot a design system component's board or a feature screen (L3)
    - iOS: `TEST_RUNNER_SNAPSHOT_TESTING_RECORD=failed mise run test:ios-l3`, then `mise run test:ios-l3`.
 5. iOS audit: `mise run test:ios-l3` audits each listed page, every screenful in each variant, and fails a finding
    `tools/baselines/iosaudit.txt` does not hold (contrast, dynamicType, textClipped: their diff prints, not judged yet).
-   Fix it at its component; lower its entry in the same commit (`go run ./tools/cmd/accessibility -shrink -yes`). One page:
+   Fix it at its component; lower its entry in the same commit (`go run ./tools/cmd/accessibility -shrink -yes`). One
+   page:
    `TEST_RUNNER_AUDIT_PAGES=<Page> mise run heavy -- xcodebuild test -project ios/Catalogue.xcodeproj -scheme Catalogue -only-testing:CatalogueAudit -destination <Simulator>`.
 6. Look at each changed image, list them in the commit body for the art director, commit them after their change.
 
@@ -42,12 +43,14 @@ description: Snapshot a design system component's board or a feature screen (L3)
   `ios/Packages/DesignSystem/Catalogue/Tests/Snapshots.swift#expectNoImageLeftOver`; `ios/catalogue.yml` builds them.
 - iOS audit: `ios/Packages/DesignSystem/Catalogue/Audit/AccessibilityAuditTests.swift#AccessibilityAuditTests`, a
   page alone (`ios/Packages/DesignSystem/Catalogue/App/CatalogueApp.swift#BoardPage`) a screenful at a time, in shards
-  on clones; `tools/cmd/accessibility/main.go#judge` keys a finding by type and view (`tools/catalogue/catalogue.go#ListPages`).
-- `tools/catalogue/catalogue_test.go#TestEveryPreviewIsListedForASnapshot`: each iOS preview a listed board or screen.
+  on clones; `tools/cmd/accessibility/main.go#judge` keys a finding by type and view
+  (`tools/lint/catalogue/catalogue.go#ListPages`).
+- `tools/lint/catalogue/catalogue_test.go#TestEveryPreviewIsListedForASnapshot`: each iOS preview a listed board or
+  screen.
 
 ## Done when
 - `mise run test:android-l3` and `mise run test:ios-l3` pass, the new images committed.
-- `mise run check` passes, `tools/catalogue` among its tests.
+- `mise run check` passes, `tools/lint/catalogue` among its tests.
 
 ## Anti-patterns
 - A preview of a component outside its board: make the state a sample on the board.

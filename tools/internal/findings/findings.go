@@ -14,11 +14,11 @@ import (
 
 	"golang.org/x/tools/go/analysis"
 
-	"telephone.computer/tools/baselines"
-	"telephone.computer/tools/driver"
+	"telephone.computer/tools/internal/baselines"
+	"telephone.computer/tools/internal/driver"
 	"telephone.computer/tools/internal/git"
 	"telephone.computer/tools/internal/scope"
-	"telephone.computer/tools/workspace"
+	"telephone.computer/tools/internal/workspace"
 )
 
 type Check struct {

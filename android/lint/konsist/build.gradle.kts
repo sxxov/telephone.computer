@@ -1,6 +1,6 @@
 // lint/konsist holds the architecture and naming rules (RFC 10.1), as Konsist tests over the build's sources. Each
 // rule is a function in Rules.kt that one test runs on the real modules, expecting nothing, and one on
-// src/test/fixtures, expecting src/test/findings.txt, which tools/kotlinrules_test.go holds to the marks inline.
+// src/test/fixtures, expecting src/test/findings.txt, which tools/lint/kotlin/kotlin_test.go holds to the marks inline.
 plugins {
     id("telephone.lint.rule-set")
 }

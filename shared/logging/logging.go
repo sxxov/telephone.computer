@@ -4,7 +4,7 @@
 // alike, since a key can be a value passed in the wrong place, and so is one Attr made whose key was renamed; the line
 // says how many it dropped. A shared/sensitive value prints [redacted] wherever it is.
 //
-// Messages are not filtered: they are constant strings, as tools/analyzers/logging holds them, with the Names and the
+// Messages are not filtered: they are constant strings, as tools/lint/logging holds them, with the Names and the
 // procedures Attr logs, and the logger kept from dependencies. Errors are the one free text logged (Attr.LogErr), which
 // holds because errors are built without content: content travels in shared/sensitive values, and the generated
 // handlers' codecs fix their decode errors.
@@ -182,7 +182,7 @@ func Crash(logger *slog.Logger, output []byte) {
 }
 
 // Name is a name the code chooses from its own constants, such as a deferred row's kind: never a request's input, a
-// user or a sender. tools/analyzers/logging refuses a Name converted from what is no constant.
+// user or a sender. tools/lint/logging refuses a Name converted from what is no constant.
 type Name string
 
 // A Reporter sends error reports, such as server/sentry's client: the logger hands it each line logged at Error or

@@ -5,7 +5,7 @@
 **Evidence** (`docs/scratch/review-2026-11-21` and `-22`, the 29 tickets closed 11-21…23):
 - 27 security reviews against 4 conformance reviews; 13 of the 29 tickets have a verdict, so a ticket got several.
   V2-59 alone (the sensitive-analyzer rebuild) had about ten, one per branch.
-- 10 blocked: 5 on a bug in the custody analyzers (`tools/analyzers/sensitive`, `tools/internal/given`), 4 on items
+- 10 blocked: 5 on a bug in the custody analyzers (`tools/lint/sensitive`, `tools/internal/given`), 4 on items
   2–4 only, 1 on a product-code custody bug (no cap on a device's push logins). Most custody lines read "no finding".
 - The trigger was worded in six places and had grown from 0021's four kinds of path to seven.
 - Replaying the new rule over the 27 (26 from their commit files, one from its branch): 20 still go to security,

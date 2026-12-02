@@ -1,0 +1,82 @@
+syntax = "proto3";
+
+// tools/cmd/sensitivity's test input, never an API: every field that can carry text or bytes declares its sensitivity, and
+// content bounds only its size.
+package sensitivity.good.v1;
+
+import "buf/validate/validate.proto";
+import "google/protobuf/timestamp.proto";
+import "privacy/v1/privacy.proto";
+
+// Message holds each shape of field the check looks at.
+message Message {
+  string body = 1 [
+    (privacy.v1.sensitivity) = SENSITIVITY_CONTENT,
+    (buf.validate.field).string = {max_len: 4096, max_bytes: 16384}
+  ];
+  bytes media = 2 [
+    (privacy.v1.sensitivity) = SENSITIVITY_CONTENT,
+    (buf.validate.field).bytes.max_len = 16777216
+  ];
+  // An identifier may be tested: only content is held to size bounds.
+  repeated string participant_ids = 3 [
+    (privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER,
+    (buf.validate.field).repeated.items.string.pattern = "^[a-z0-9]+$"
+  ];
+  map<string, int64> counts = 4 [(privacy.v1.sensitivity) = SENSITIVITY_NONE];
+  // An optional scalar is an optional field, never a wrapper message.
+  optional string caption = 5 [
+    (privacy.v1.sensitivity) = SENSITIVITY_CONTENT,
+    deprecated = true
+  ];
+  int64 sent_at = 6; // a number carries no text
+  map<int64, int64> sizes = 7; // nor does a map of numbers
+  // A message's own fields are checked where it is declared, and a rule may test a message that holds no content.
+  Inner inner = 8 [(buf.validate.field).cel = {
+    id: "inner"
+    expression: "this.label != '' ? '' : 'no label'"
+  }];
+
+  // Inner is a nested message.
+  message Inner {
+    string label = 1 [(privacy.v1.sensitivity) = SENSITIVITY_NONE];
+  }
+
+  oneof reply {
+    string reply_text = 9 [(privacy.v1.sensitivity) = SENSITIVITY_CONTENT];
+  }
+
+  repeated string lines = 10 [
+    (privacy.v1.sensitivity) = SENSITIVITY_CONTENT,
+    (buf.validate.field).required = true,
+    (buf.validate.field).repeated = {
+      max_items: 500
+      items: {
+        string: {min_len: 1, max_len: 4096}
+      }
+    }
+  ];
+  map<int64, string> notes = 11 [
+    (privacy.v1.sensitivity) = SENSITIVITY_CONTENT,
+    (buf.validate.field).map.max_pairs = 8
+  ];
+  // Text keys with message values pass when the keys are identifiers: a violation's path may name one.
+  map<string, Inner> by_label = 12 [(privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER];
+  // An instant is the one message from outside the API a field may hold.
+  google.protobuf.Timestamp edited_at = 13;
+  // A secret bounds its size, as content does.
+  string token = 14 [
+    (privacy.v1.sensitivity) = SENSITIVITY_SECRET,
+    (buf.validate.field).string.max_len = 4096
+  ];
+}
+
+// Labelled's message rule reads a message that holds no content.
+message Labelled {
+  option (buf.validate.message).cel = {
+    id: "labelled"
+    expression: "this.inner.label != '' ? '' : 'no label'"
+  };
+
+  Message.Inner inner = 1;
+}

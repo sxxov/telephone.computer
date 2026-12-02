@@ -33,8 +33,8 @@ ANDROID_MIN_SDK = "24"
 GOFLAGS = "-tags=sqlite_fts5 -trimpath"
 # The server an app build talks to: staging-v3. dev:ios and dev:android point it at the local server instead, which
 # dev:android reaches this Mac's loopback for through adb reverse. The core trusts the URL it is given (RFC 8.3), so
-# each task that builds an app reads the server the build carries with tools/https, which refuses all but this one,
-# over https, and in a dev:* task's build loopback; tools/tasks_test.go holds every app build to it.
+# each task that builds an app reads the server the build carries with tools/cmd/https, which refuses all but this one,
+# over https, and in a dev:* task's build loopback; tools/lint/tasks/tasks_test.go holds every app build to it.
 TELEPHONE_SERVER = "https://telephone-computer-staging-v3.fly.dev"
 # The port the local server (dev:server) listens on, on this Mac.
 DEV_SERVER_PORT = "8787"
@@ -45,8 +45,8 @@ FAKE_TIMELINE = "{{config_root}}/.build/timeline/timeline.pb"
 [vars]
 # build:ios and dev:ios build the one scheme alike. Each run line passes TELEPHONE_SERVER from its environment, since
 # mise expands $VARIABLES here when it loads this file, before [env].
-xcodebuild_ios = "go run ./tools/heavy xcodebuild build -quiet -project ios/Telephone.xcodeproj -scheme Telephone -destination 'generic/platform=iOS Simulator' -derivedDataPath .build/ios"
-# The products whose server tools/https reads: the iOS app's built Info.plist, as xcodebuild_ios builds it, and
+xcodebuild_ios = "go run ./tools/cmd/heavy xcodebuild build -quiet -project ios/Telephone.xcodeproj -scheme Telephone -destination 'generic/platform=iOS Simulator' -derivedDataPath .build/ios"
+# The products whose server tools/cmd/https reads: the iOS app's built Info.plist, as xcodebuild_ios builds it, and
 # the BuildConfig.java of the Android app's debug and benchmark variants. Each task deletes its product before the
 # build writes it, so a build that writes it elsewhere leaves none, and the read refuses, rather than an old one.
 ios_product = ".build/ios/Build/Products/Debug-iphonesimulator/Telephone.app/Info.plist"
@@ -65,11 +65,11 @@ android_jank_id = "computer.telephone.benchmark"
 ios_simulator = "-destination 'platform=iOS Simulator,name=iPhone 17'"
 
 # A heavy job (Gradle, xcodebuild, a gomobile bind, a Swift package's build, an emulator, go test over the workspace)
-# runs through tools/heavy, which waits for one of the machine's slots and for free disk over its floor, and says what
-# it waits for; tools/tasks_test.go holds every task to it. A job a task does not run: mise run heavy -- <command>.
+# runs through tools/cmd/heavy, which waits for one of the machine's slots and for free disk over its floor, and says what
+# it waits for; tools/lint/tasks/tasks_test.go holds every task to it. A job a task does not run: mise run heavy -- <command>.
 [tasks.heavy]
-description = "Run a heavy command in one of the machine's slots, waiting while all are held or free disk is under the floor (tools/heavy): mise run heavy -- gradle -p android :feature:chat:test"
-run = "go run ./tools/heavy"
+description = "Run a heavy command in one of the machine's slots, waiting while all are held or free disk is under the floor (tools/cmd/heavy): mise run heavy -- gradle -p android :feature:chat:test"
+run = "go run ./tools/cmd/heavy"
 
 [tasks.check]
 description = "The per-commit check: every check:* task"
@@ -86,91 +86,91 @@ run = "go vet work"
 # Every go test has -timeout, a stop for hung tests: a test that waits on what never comes fails in minutes, not after
 # go test's default 10. It is no budget; RFC 9.1's budgets are measured. Check's packages take seconds today (the
 # slowest under 2 s), so 2 minutes per package stops only a hang.
-# tools/breaking's and tools/sensitivity's tests run buf over buf.lock's deps, which buf reads from its module cache.
+# tools/cmd/breaking's and tools/cmd/sensitivity's tests run buf over buf.lock's deps, which buf reads from its module cache.
 # check:buf's lint downloads them there, and check runs its tasks unordered, so the Go tests wait for check:buf, here
 # and under the race detector. Both test each build this machine runs (workspace.Tested): the host's, and the core's
 # recorder build, whose taps no other build compiles.
 [tasks."check:test"]
 description = "Test every package in the Go workspace, in each build this machine tests (workspace.Tested), stopping a hung package after 2 minutes (the test cache selects what reruns)"
 depends = ["check:buf"]
-run = "go run ./tools/heavy go run ./tools/cmd/work -tested go test -timeout=2m {patterns}"
+run = "go run ./tools/cmd/heavy go run ./tools/cmd/work -tested go test -timeout=2m {patterns}"
 
 # check:test-loaded waits for check:test, so it takes a slot only once check:test has freed its own, and finds the
 # packages go list builds for it already in the build cache: the slot wait comes before go test, and 2m stays a stop.
 [tasks."check:test-loaded"]
-description = "Rerun uncached each tools test that loads packages through go/packages, which go list reads outside what go test tracks as the test's input, so check:test's cache would keep a pass from before they changed (tools/uncached), stopping a hung package after 2 minutes as check:test does"
+description = "Rerun uncached each tools test that loads packages through go/packages, which go list reads outside what go test tracks as the test's input, so check:test's cache would keep a pass from before they changed (tools/cmd/uncached), stopping a hung package after 2 minutes as check:test does"
 depends = ["check:test"]
-run = "go run ./tools/heavy go run ./tools/uncached -timeout=2m"
+run = "go run ./tools/cmd/heavy go run ./tools/cmd/uncached -timeout=2m"
 
 # Under the race detector, which slows a test 2 to 20 times, the stop for hung tests is 10 minutes per package.
 [tasks."test:race"]
 description = "Test every package in the Go workspace uncached under the race detector, in each build this machine tests (workspace.Tested), as the nightly does, stopping a hung package after 10 minutes"
 depends = ["check:buf"]
-run = "go run ./tools/heavy go run ./tools/cmd/work -tested go test -race -count=1 -timeout=10m {patterns}"
+run = "go run ./tools/cmd/heavy go run ./tools/cmd/work -tested go test -race -count=1 -timeout=10m {patterns}"
 
 [tasks."check:lint"]
 description = "Run golangci-lint (.golangci.yml) over go.work's modules, once per build the checks load (workspace.Configurations), each run waiting for golangci-lint's machine-wide lock while another worktree's holds it"
 run = "go run ./tools/cmd/work -configurations golangci-lint run --allow-serial-runners {patterns}"
 
 [tasks."check:analyzers"]
-description = "Run our own analyzers (tools/analyzers and the rules in tools/lint) over go.work's modules, tests included, in each build the checks load, against tools/baselines/analyzers.txt; it judges the sqlc queries' names too"
+description = "Run our own analyzers (the rules in tools/lint) over go.work's modules, tests included, in each build the checks load, against tools/baselines/analyzers.txt; it judges the sqlc queries' names too"
 run = "go run ./tools/cmd/analyze"
 
 [tasks."check:analyzers-v1"]
-description = "Run the analyzers that also hold v1's connector runtime (analyzers.V1, packages/go.work) against tools/baselines/analyzers-v1.txt"
+description = "Run the analyzers that also hold v1's connector runtime (rules.V1, packages/go.work) against tools/baselines/analyzers-v1.txt"
 run = "go run ./tools/cmd/analyze -v1"
 
 [tasks."check:audit"]
-description = "Run the shrink-only audit (tools/audit, RFC 11.5) against tools/baselines/audit.txt"
+description = "Run the shrink-only audit (tools/cmd/audit, RFC 11.5) against tools/baselines/audit.txt"
 run = "go run ./tools/cmd/audit"
 
 [tasks."check:links"]
-description = "Fail on a relative link in a tracked markdown file that does not resolve (tools/links)"
-run = "go run ./tools/links"
+description = "Fail on a relative link in a tracked markdown file that does not resolve (tools/cmd/links)"
+run = "go run ./tools/cmd/links"
 
 [tasks."check:binaries"]
-description = "Fail on compiled code, an archive or a database in the tree, tracked or new, whatever its name: a Mach-O, ELF or PE executable, an ar or zip archive, a WebAssembly module, or a SQLite database or write-ahead log (tools/binaries)"
-run = "go run ./tools/binaries"
+description = "Fail on compiled code, an archive or a database in the tree, tracked or new, whatever its name: a Mach-O, ELF or PE executable, an ar or zip archive, a WebAssembly module, or a SQLite database or write-ahead log (tools/cmd/binaries)"
+run = "go run ./tools/cmd/binaries"
 
 [tasks."check:suppressions"]
-description = "Fail on what switches a linter off in one place, which the linter cannot refuse itself (tools/suppressions): a SwiftLint command or swift-format-ignore under ios/; @Suppress, @SuppressWarnings, @SuppressLint, tools:ignore, tools:keep or noinspection under android/"
-run = "go run ./tools/suppressions"
+description = "Fail on what switches a linter off in one place, which the linter cannot refuse itself (tools/cmd/suppressions): a SwiftLint command or swift-format-ignore under ios/; @Suppress, @SuppressWarnings, @SuppressLint, tools:ignore, tools:keep or noinspection under android/"
+run = "go run ./tools/cmd/suppressions"
 
 [tasks."check:tidy"]
-description = "Fail when tidy (tools/tidy) would change a workspace module's go.mod or go.sum, go work sync would make a module require a version other than the workspace builds it with (as when a bump in tools moves the core), or go.work.sum lacked a sum"
-run = "go run ./tools/tidy -check"
+description = "Fail when tidy (tools/cmd/tidy) would change a workspace module's go.mod or go.sum, go work sync would make a module require a version other than the workspace builds it with (as when a bump in tools moves the core), or go.work.sum lacked a sum"
+run = "go run ./tools/cmd/tidy -check"
 
 [tasks.tidy]
 description = "Tidy every workspace module (a replace to each workspace module it imports, then go mod tidy), make each require what the workspace builds it with (go work sync), and complete go.work.sum"
-run = "go run ./tools/tidy"
+run = "go run ./tools/cmd/tidy"
 
 [tasks.audit]
 description = "The audit's metrics and carried patches (--diff: what moved since the fork from main; --shrink --yes)"
 run = "go run ./tools/cmd/audit"
 
 [tasks.t]
-description = "The plan's tickets and owner steps, one file each in the main checkout's plan/tickets (tools/tickets): list, ready, show, new, start, review-me, verdict, done, set, drive, progress; -json"
-run = "go run ./tools/tickets"
+description = "The plan's tickets and owner steps, one file each in the main checkout's plan/tickets (tools/cmd/tickets): list, ready, show, new, start, review-me, verdict, done, set, drive, progress; -json"
+run = "go run ./tools/cmd/tickets"
 
 [tasks.gate]
 description = "The merge gate: machine lock, main plus the named branches rebased, check, baselines only shrink, then at once the Go tests uncached and Android L3 (-merge -yes fast-forwards main on green)"
-run = "go run ./tools/gate"
+run = "go run ./tools/cmd/gate"
 
 [tasks.nightly]
-description = "Under the machine lock: Go tests under -race, iOS L3, L5 and L6 (tools/nightly); nothing schedules it"
-run = "go run ./tools/nightly"
+description = "Under the machine lock: Go tests under -race, iOS L3, L5 and L6 (tools/cmd/nightly); nothing schedules it"
+run = "go run ./tools/cmd/nightly"
 
 [tasks."check:licence"]
-description = "Fail if the server's build links a module that tools/licence forbids, such as a GPL-family one"
+description = "Fail if the server's build links a module that tools/lint/licence forbids, such as a GPL-family one"
 run = "go run ./tools/cmd/licence ./server/..."
 
 [tasks."check:sensitivity"]
-description = "Fail on a string or bytes field of the server API, the core API, the route table or the server's own types that declares no sensitivity, and on content or a secret in the server's own types (tools/sensitivity)"
-run = "go run ./tools/sensitivity"
+description = "Fail on a string or bytes field of the server API, the core API, the route table or the server's own types that declares no sensitivity, and on content or a secret in the server's own types (tools/cmd/sensitivity)"
+run = "go run ./tools/cmd/sensitivity"
 
 [tasks."check:recipes"]
 description = "Check the recipes, agents.md and the role files: format, line caps, tools lines, and that every name exists or is pending"
-run = "go run ./tools/recipes"
+run = "go run ./tools/cmd/recipes"
 
 # A paid run, so it needs the owner's approval; -dry-run is free. The runner takes OPENAI_API_KEY from the environment,
 # or else that one line of the checkout's .env, and no other variable (evals/key.go).
@@ -179,34 +179,34 @@ description = "Run one task's evals against OpenAI and hold them to evals/thresh
 run = "go run ./evals"
 
 [tasks."dev:server"]
-description = "Run the server on this Mac at localhost on DEV_SERVER_PORT, over server/.dev/data, replicated to server/.dev/replica, offering the dev provider with the key in server/.dev/dev-sign-in-key (gitignored, kept between runs; tools/seed makes the key) and paying for every Space (PAYMENT_BYPASS); mise run dev:seed gives it the dev user and a Space"
+description = "Run the server on this Mac at localhost on DEV_SERVER_PORT, over server/.dev/data, replicated to server/.dev/replica, offering the dev provider with the key in server/.dev/dev-sign-in-key (gitignored, kept between runs; tools/cmd/seed makes the key) and paying for every Space (PAYMENT_BYPASS); mise run dev:seed gives it the dev user and a Space"
 env = { DATA_DIR = "server/.dev/data", ADDR = "localhost:{{env.DEV_SERVER_PORT}}", REPLICA = "file://{{config_root}}/server/.dev/replica", ENVIRONMENT = "dev", PUBLIC_URL = "http://localhost:{{env.DEV_SERVER_PORT}}", PAYMENT_BYPASS = "true" }
-run = ["mkdir -p server/.dev/data", "go run ./tools/seed key server/.dev/dev-sign-in-key", "DEV_SIGN_IN_KEY=\"$(cat server/.dev/dev-sign-in-key)\" go run ./server/cmd/server"]
+run = ["mkdir -p server/.dev/data", "go run ./tools/cmd/seed key server/.dev/dev-sign-in-key", "DEV_SIGN_IN_KEY=\"$(cat server/.dev/dev-sign-in-key)\" go run ./server/cmd/server"]
 
 [tasks."dev:seed"]
-description = "Give the running mise run dev:server the dev user, signed in with server/.dev/dev-sign-in-key, and their Space Dev, paid for, with Select All on; a second run changes nothing (tools/seed)"
-run = "go run ./tools/seed seed http://localhost:{{env.DEV_SERVER_PORT}} server/.dev/dev-sign-in-key"
+description = "Give the running mise run dev:server the dev user, signed in with server/.dev/dev-sign-in-key, and their Space Dev, paid for, with Select All on; a second run changes nothing (tools/cmd/seed)"
+run = "go run ./tools/cmd/seed seed http://localhost:{{env.DEV_SERVER_PORT}} server/.dev/dev-sign-in-key"
 
 [tasks."deploy:staging"]
-description = "Deploy main's commit as committed to staging-v3 (server/fly.toml), whatever this folder holds: exported to a folder of its own, built on Fly's remote builder, its image labelled with the commit (tools/deploy)"
-run = "go run ./tools/deploy"
+description = "Deploy main's commit as committed to staging-v3 (server/fly.toml), whatever this folder holds: exported to a folder of its own, built on Fly's remote builder, its image labelled with the commit (tools/cmd/deploy)"
+run = "go run ./tools/cmd/deploy"
 
 [tasks."drill:restore"]
-description = "Rehearse losing staging-v3's host on machines, volumes and a bucket prefix of its own: seed synthetic tenants and a deletion log, destroy the host, restore on a new one, verify, measure Fly's proxy limits, and remove what it made (tools/drill)"
-run = "go run ./tools/drill"
+description = "Rehearse losing staging-v3's host on machines, volumes and a bucket prefix of its own: seed synthetic tenants and a deletion log, destroy the host, restore on a new one, verify, measure Fly's proxy limits, and remove what it made (tools/cmd/drill)"
+run = "go run ./tools/cmd/drill"
 
 [tasks.gen]
-description = "Generate every gen/ directory from schema/ (buf), the SQL (sqlc), the design tokens (tools/codegen/tokens), SwiftLint's custom rules (tools/codegen/swiftlint) and the carried patches (third_party/patches, onto their modules); --check writes nothing, fails on drift"
-run = "go run ./tools/generate"
+description = "Generate every gen/ directory from schema/ (buf), the SQL (sqlc), the design tokens (tools/internal/tokens), SwiftLint's custom rules (tools/lint/swiftlint) and the carried patches (third_party/patches, onto their modules); --check writes nothing, fails on drift"
+run = "go run ./tools/cmd/generate"
 
 [tasks."check:gen"]
 description = "Fail when any gen/ directory differs from what schema/, the SQL, the design tokens, SwiftLint's custom rules and the carried patches generate"
-run = "go run ./tools/generate --check"
+run = "go run ./tools/cmd/generate --check"
 
 # The stream both apps' jank harnesses play (RFC 13, track U), where their test targets read it.
 [tasks."build:fake-timeline"]
-description = "Write the fake timeline stream both apps' jank harnesses play (tools/timeline) to FAKE_TIMELINE, at the tool's other defaults: the ObserveTimeline updates of a group chat as core/store writes and observes it, length-delimited"
-run = "go run ./tools/timeline -o $FAKE_TIMELINE"
+description = "Write the fake timeline stream both apps' jank harnesses play (tools/cmd/timeline) to FAKE_TIMELINE, at the tool's other defaults: the ObserveTimeline updates of a group chat as core/store writes and observes it, length-delimited"
+run = "go run ./tools/cmd/timeline -o $FAKE_TIMELINE"
 
 # The iOS jank harness, the timeline benchmark: XcodeGen writes its project into .build/ios-benchmark, and the Release
 # build is measured there. All six measurements take about 15 minutes; pass
@@ -215,12 +215,12 @@ run = "go run ./tools/timeline -o $FAKE_TIMELINE"
 [tasks."test:ios-jank"]
 description = "Measure the timeline benchmark's two candidate lists over the fake stream on the iPhone 17 Simulator (ios/Benchmark): XCTest's scroll, CPU and memory metrics, the app's frame pacer, and its jump meter, on a quiet host"
 depends = ["quiet-host", "build:fake-timeline"]
-run = "mkdir -p .build/ios-benchmark && xcodegen generate --quiet --spec ios/Benchmark/project.yml --project .build/ios-benchmark && go run ./tools/heavy xcodebuild test -project .build/ios-benchmark/Benchmark.xcodeproj -scheme TimelineBenchmark {{vars.ios_simulator}} -derivedDataPath .build/ios-benchmark/derived"
+run = "mkdir -p .build/ios-benchmark && xcodegen generate --quiet --spec ios/Benchmark/project.yml --project .build/ios-benchmark && go run ./tools/cmd/heavy xcodebuild test -project .build/ios-benchmark/Benchmark.xcodeproj -scheme TimelineBenchmark {{vars.ios_simulator}} -derivedDataPath .build/ios-benchmark/derived"
 
 # The generated Swift client's tests. The Kotlin client's run in check:android's Gradle build, so check starts one.
 [tasks."check:core-client-ios"]
 description = "Build the generated Swift client (ios/Packages/CoreClient) with the installed Xcode toolchain, and test it"
-run = "go run ./tools/heavy swift test --package-path ios/Packages/CoreClient"
+run = "go run ./tools/cmd/heavy swift test --package-path ios/Packages/CoreClient"
 
 # The bound core (RFC §5.5): gomobile binds core/api alone, at core/go.mod's x/mobile. gomobile finds gobind on PATH, so
 # both are built from that pin. Each bind passes $GOFLAGS as flags, because gomobile sets its own GOFLAGS for iOS.
@@ -249,7 +249,7 @@ description = "Bind the core into .build/core/Core.xcframework: arm64 for device
 extends = "bind"
 # The xcframework's Info.plist carries the stamp.
 outputs = [".build/core/Core.xcframework/Info.plist"]
-run = "touch .build/core/ios.bind && PATH={{config_root}}/.build/core/bin:$PATH go run ./tools/heavy gomobile bind -target=ios/arm64,iossimulator/arm64 $GOFLAGS -o .build/core/Core.xcframework ./core/api && touch -r .build/core/ios.bind .build/core/Core.xcframework/Info.plist"
+run = "touch .build/core/ios.bind && PATH={{config_root}}/.build/core/bin:$PATH go run ./tools/cmd/heavy gomobile bind -target=ios/arm64,iossimulator/arm64 $GOFLAGS -o .build/core/Core.xcframework ./core/api && touch -r .build/core/ios.bind .build/core/Core.xcframework/Info.plist"
 
 # Android devices with 16 KB memory pages load only a native library whose segments are 16 KB-aligned, and NDK 27's
 # linker aligns them to 4 KB unless asked, so the bind passes it max-page-size through Go's external linker flags.
@@ -260,13 +260,13 @@ description = "Bind the core into .build/core/core.aar: arm64 for phones and the
 extends = "bind"
 outputs = [".build/core/core.aar"]
 env = { ANDROID_NDK_HOME = "{{env.ANDROID_HOME}}/ndk/{{env.ANDROID_NDK_VERSION}}" }
-run = "touch .build/core/android.bind && PATH={{config_root}}/.build/core/bin:$PATH go run ./tools/heavy gomobile bind -target=android/arm64 -androidapi=$ANDROID_MIN_SDK -javapkg=computer.telephone.core $GOFLAGS -ldflags=-extldflags=-Wl,-z,max-page-size=16384 -o .build/core/core.aar ./core/api && touch -r .build/core/android.bind .build/core/core.aar"
+run = "touch .build/core/android.bind && PATH={{config_root}}/.build/core/bin:$PATH go run ./tools/cmd/heavy gomobile bind -target=android/arm64 -androidapi=$ANDROID_MIN_SDK -javapkg=computer.telephone.core $GOFLAGS -ldflags=-extldflags=-Wl,-z,max-page-size=16384 -o .build/core/core.aar ./core/api && touch -r .build/core/android.bind .build/core/core.aar"
 
 [tasks."test:core-binding:ios"]
 description = "Run ios/Packages/CoreBinding's tests on the iPhone 17 Simulator: the Go core through Core.xcframework"
 depends = ["build:core:ios"]
 dir = "ios/Packages/CoreBinding"
-run = "go run {{config_root}}/tools/heavy xcodebuild test -quiet -scheme CoreBinding {{vars.ios_simulator}} -derivedDataPath {{config_root}}/.build/ios-core-binding"
+run = "go run {{config_root}}/tools/cmd/heavy xcodebuild test -quiet -scheme CoreBinding {{vars.ios_simulator}} -derivedDataPath {{config_root}}/.build/ios-core-binding"
 
 # The iOS app (ios/project.yml, RFC 6.2). XcodeGen writes the project, which is never committed, and xcodebuild keeps
 # its derived data in .build/ios.
@@ -275,15 +275,15 @@ description = "Generate ios/Telephone.xcodeproj and its Info.plist from ios/proj
 run = "xcodegen generate --quiet --spec ios/project.yml --use-cache --cache-path .build/ios/xcodegen.cache"
 
 [tasks."build:ios"]
-description = "Build the iOS app for the Simulator, against TELEPHONE_SERVER (staging-v3), then fail unless the built app carries it (tools/https)"
+description = "Build the iOS app for the Simulator, against TELEPHONE_SERVER (staging-v3), then fail unless the built app carries it (tools/cmd/https)"
 depends = ["build:core:ios", "build:ios:project"]
-run = "rm -f {{vars.ios_product}} && {{vars.xcodebuild_ios}} TELEPHONE_SERVER=$TELEPHONE_SERVER && go run ./tools/https {{vars.ios_product}}"
+run = "rm -f {{vars.ios_product}} && {{vars.xcodebuild_ios}} TELEPHONE_SERVER=$TELEPHONE_SERVER && go run ./tools/cmd/https {{vars.ios_product}}"
 
 [tasks."dev:ios"]
-description = "Build the iOS app for the Simulator against the local server, mise run dev:server on DEV_SERVER_PORT, then fail unless the built app carries it or staging-v3 (tools/https -dev)"
+description = "Build the iOS app for the Simulator against the local server, mise run dev:server on DEV_SERVER_PORT, then fail unless the built app carries it or staging-v3 (tools/cmd/https -dev)"
 depends = ["build:core:ios", "build:ios:project"]
 env = { TELEPHONE_SERVER = "http://localhost:{{env.DEV_SERVER_PORT}}" }
-run = "rm -f {{vars.ios_product}} && {{vars.xcodebuild_ios}} TELEPHONE_SERVER=$TELEPHONE_SERVER && go run ./tools/https -dev {{vars.ios_product}}"
+run = "rm -f {{vars.ios_product}} && {{vars.xcodebuild_ios}} TELEPHONE_SERVER=$TELEPHONE_SERVER && go run ./tools/cmd/https -dev {{vars.ios_product}}"
 
 # The design system's catalogue boards as images (RFC 9.3): the catalogue app (ios/catalogue.yml) hosts the tests,
 # since Liquid Glass and the system's controls draw only in an app's window, so they run on the Simulator rather than
@@ -293,7 +293,7 @@ description = "iOS L3 on the iPhone 17 Simulator (RFC 9.1): every design system 
 run = [
   "rm -rf .build/ios-catalogue/audit",
   "xcodegen generate --quiet --spec ios/catalogue.yml --use-cache --cache-path .build/ios-catalogue/xcodegen.cache",
-  "TEST_RUNNER_AUDIT_FINDINGS={{config_root}}/.build/ios-catalogue/audit go run ./tools/heavy xcodebuild test -quiet -project ios/Catalogue.xcodeproj -scheme Catalogue {{vars.ios_simulator}} -derivedDataPath .build/ios-catalogue -parallel-testing-enabled YES -parallel-testing-worker-count 3",
+  "TEST_RUNNER_AUDIT_FINDINGS={{config_root}}/.build/ios-catalogue/audit go run ./tools/cmd/heavy xcodebuild test -quiet -project ios/Catalogue.xcodeproj -scheme Catalogue {{vars.ios_simulator}} -derivedDataPath .build/ios-catalogue -parallel-testing-enabled YES -parallel-testing-worker-count 3",
   "go run ./tools/cmd/accessibility",
 ]
 
@@ -302,7 +302,7 @@ description = "iOS L6 (RFC 9.1) on the Simulator: the core binding through gomob
 depends = ["test:core-binding:ios"]
 
 [tasks."check:swiftlint"]
-description = "Lint the iOS app's Swift (ios/.swiftlint.yml): the stock rules, and the custom rules it reads from ios/gen (tools/codegen/swiftlint)"
+description = "Lint the iOS app's Swift (ios/.swiftlint.yml): the stock rules, and the custom rules it reads from ios/gen (tools/lint/swiftlint)"
 run = "swiftlint lint --strict --quiet --config ios/.swiftlint.yml"
 
 [tasks."check:swift-format"]
@@ -312,39 +312,39 @@ run = "swift format lint --strict --recursive --parallel ios"
 [tasks."test:core-binding:android"]
 description = "Run android/core-binding's tests on the device ANDROID_SERIAL names: the Go core through core.aar"
 depends = ["build:core:android"]
-run = "go run ./tools/heavy gradle --no-daemon -p android :core-binding:connectedDebugAndroidTest"
+run = "go run ./tools/cmd/heavy gradle --no-daemon -p android :core-binding:connectedDebugAndroidTest"
 
 # The Android app (RFC 6.2): one Gradle build in android/ of app, core-client, core-binding, designsystem, feature/*
 # and lint/, every version in android/gradle/libs.versions.toml and the modules' conventions in android/build-logic.
 # Each run is a single-use daemon, so no Gradle process stays resident; the configuration and build caches stay warm.
 [tasks."build:android"]
-description = "Build the debug Android app (android/app) over the core build:core:android binds, against TELEPHONE_SERVER (staging-v3), then fail unless the build carries it (tools/https)"
+description = "Build the debug Android app (android/app) over the core build:core:android binds, against TELEPHONE_SERVER (staging-v3), then fail unless the build carries it (tools/cmd/https)"
 depends = ["build:core:android"]
-run = "rm -f {{vars.android_debug_product}} && go run ./tools/heavy gradle --no-daemon -p android :app:assembleDebug && go run ./tools/https {{vars.android_debug_product}}"
+run = "rm -f {{vars.android_debug_product}} && go run ./tools/cmd/heavy gradle --no-daemon -p android :app:assembleDebug && go run ./tools/cmd/https {{vars.android_debug_product}}"
 
-# Each task that installs an app build reads its server (tools/https) first, so a build that carries a server it
+# Each task that installs an app build reads its server (tools/cmd/https) first, so a build that carries a server it
 # may not never runs. monkey opens the app; with system keys off, as a device without hardware keys has none, it
 # injects the launch rather than aborting.
 [tasks."dev:android"]
-description = "Install the debug Android app on the device ANDROID_SERIAL names and open it, against the local server, mise run dev:server on DEV_SERVER_PORT, which adb reverse carries from the device's loopback to this Mac's; it fails first unless the build carries that or staging-v3 (tools/https -dev)"
+description = "Install the debug Android app on the device ANDROID_SERIAL names and open it, against the local server, mise run dev:server on DEV_SERVER_PORT, which adb reverse carries from the device's loopback to this Mac's; it fails first unless the build carries that or staging-v3 (tools/cmd/https -dev)"
 depends = ["build:core:android"]
 env = { TELEPHONE_SERVER = "http://localhost:{{env.DEV_SERVER_PORT}}" }
-run = "rm -f {{vars.android_debug_product}} {{vars.android_debug_apk}} && go run ./tools/heavy gradle --no-daemon -p android :app:assembleDebug && go run ./tools/https -dev {{vars.android_debug_product}} && adb -s $ANDROID_SERIAL reverse tcp:$DEV_SERVER_PORT tcp:$DEV_SERVER_PORT && adb -s $ANDROID_SERIAL install -r {{vars.android_debug_apk}} && adb -s $ANDROID_SERIAL shell monkey --pct-syskeys 0 -p {{vars.android_debug_id}} -c android.intent.category.LAUNCHER 1"
+run = "rm -f {{vars.android_debug_product}} {{vars.android_debug_apk}} && go run ./tools/cmd/heavy gradle --no-daemon -p android :app:assembleDebug && go run ./tools/cmd/https -dev {{vars.android_debug_product}} && adb -s $ANDROID_SERIAL reverse tcp:$DEV_SERVER_PORT tcp:$DEV_SERVER_PORT && adb -s $ANDROID_SERIAL install -r {{vars.android_debug_apk}} && adb -s $ANDROID_SERIAL shell monkey --pct-syskeys 0 -p {{vars.android_debug_id}} -c android.intent.category.LAUNCHER 1"
 
 [tasks."test:android-l3"]
 description = "Android L3 on the JVM (RFC 9.1): Roborazzi compares the previews of designsystem and every feature module with their src/test/snapshots; gradle -p android recordRoborazziDebug rewrites them"
-run = "go run ./tools/heavy gradle --no-daemon -p android verifyRoborazziDebug"
+run = "go run ./tools/cmd/heavy gradle --no-daemon -p android verifyRoborazziDebug"
 
 # A jank harness refuses a busy host, which would time the host's other work: quiet-host reads the load beside the
 # harness's builds, before their own work adds to it.
 [tasks."quiet-host"]
-description = "Fail, in one line, while this host's one-minute load average is over quiet's limit (tools/quiet)"
-run = "go run ./tools/quiet"
+description = "Fail, in one line, while this host's one-minute load average is over quiet's limit (tools/cmd/quiet)"
+run = "go run ./tools/cmd/quiet"
 
 [tasks."test:android-jank"]
-description = "The timeline jank harness on the device ANDROID_SERIAL names (RFC 9.3): Macrobenchmark's FrameTimingMetric over the app's benchmark build, which plays the fake timeline stream (build:fake-timeline); refuses a host whose load is over quiet's limit (quiet-host), and a build that does not carry TELEPHONE_SERVER (tools/https), which it installs with adb (tools/jank); results in android/benchmark/build/outputs/jank"
+description = "The timeline jank harness on the device ANDROID_SERIAL names (RFC 9.3): Macrobenchmark's FrameTimingMetric over the app's benchmark build, which plays the fake timeline stream (build:fake-timeline); refuses a host whose load is over quiet's limit (quiet-host), and a build that does not carry TELEPHONE_SERVER (tools/cmd/https), which it installs with adb (tools/cmd/jank); results in android/benchmark/build/outputs/jank"
 depends = ["quiet-host", "build:core:android", "build:fake-timeline"]
-run = "go run ./tools/heavy go run ./tools/jank -config {{vars.android_benchmark_product}} -app {{vars.android_benchmark_apk}} -test {{vars.android_jank_apk}} -id {{vars.android_jank_id}} -results android/benchmark/build/outputs/jank"
+run = "go run ./tools/cmd/heavy go run ./tools/cmd/jank -config {{vars.android_benchmark_product}} -app {{vars.android_benchmark_apk}} -test {{vars.android_jank_apk}} -id {{vars.android_jank_id}} -results android/benchmark/build/outputs/jank"
 
 [tasks."test:android-l6"]
 description = "Android L6 on the device ANDROID_SERIAL names (RFC 9.1): the core binding through gomobile's glue; the device journeys join it"
@@ -357,16 +357,16 @@ run = "ktlint --relative 'android/**/*.kt*' '!**/build/**' '!**/gen/**' '!**/fix
 [tasks."check:android"]
 description = "Run detekt and Android Lint over the Android build, the tests of its own detekt and Konsist rules (android/lint), the generated Kotlin client's (android/core-client) and the app's own (android/app); Lint reads the bound core's library too"
 depends = ["build:core:android"]
-run = "go run ./tools/heavy gradle --no-daemon -p android :lint:detekt:detekt :lint:detekt:check :lint:konsist:check :app:lintDebug :core-client:test :app:testDebugUnitTest"
+run = "go run ./tools/cmd/heavy gradle --no-daemon -p android :lint:detekt:detekt :lint:detekt:check :lint:konsist:check :app:lintDebug :core-client:test :app:testDebugUnitTest"
 
 [tasks."check:buf"]
 description = "Lint schema/, then fail on a change that breaks the schema this branch started from"
-run = ["buf lint", "go run ./tools/breaking"]
+run = ["buf lint", "go run ./tools/cmd/breaking"]
 
 # The WhatsApp primary emulator: the device lab engineer's commands from tools/devices/README.md.
 [tasks."wa-primary:start"]
 description = "Start the test number's WhatsApp primary headless on emulator-5584, holding a heavy slot while it runs, as its memory is a build's; it blocks, so run it in the background"
-run = "go run ./tools/heavy emulator -avd telephone-wa-primary -port 5584 -no-snapshot -no-boot-anim -crash-report-mode never -no-window"
+run = "go run ./tools/cmd/heavy emulator -avd telephone-wa-primary -port 5584 -no-snapshot -no-boot-anim -crash-report-mode never -no-window"
 
 [tasks."wa-primary:stop"]
 description = "Shut the WhatsApp primary down cleanly and wait until the emulator exits"

@@ -4,9 +4,9 @@ import (
 	"strings"
 	"testing"
 
-	"telephone.computer/tools/baselines"
-	"telephone.computer/tools/catalogue"
+	"telephone.computer/tools/internal/baselines"
 	"telephone.computer/tools/internal/scope"
+	"telephone.computer/tools/lint/catalogue"
 )
 
 var pages = []catalogue.Page{

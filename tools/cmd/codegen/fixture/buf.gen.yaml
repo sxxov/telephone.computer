@@ -1,0 +1,44 @@
+# The codegen plugin's fixture: a server API with every shape, served in tools/cmd/codegen/fixture's test. Its own template,
+# whose input is the fixture's files alone, so privacy/v1/privacy.proto is an import: nothing writes a second
+# privacy.pb.go, and fixture.pb.go keeps the (privacy.v1.sensitivity) options that tools/internal/privacy's and the
+# content analyzer's tests read. Paths are from the repository root; `mise run gen` runs it after buf.gen.yaml.
+version: v2
+clean: true
+managed:
+  enabled: true
+  # protovalidate's rules keep their own go_package, as in buf.gen.yaml.
+  disable:
+    - module: buf.build/bufbuild/protovalidate
+  override:
+    - file_option: go_package_prefix
+      value: telephone.computer/shared/gen
+    - file_option: go_package_prefix
+      path: fixture
+      value: telephone.computer/tools/cmd/codegen/fixture/gen
+inputs:
+  - directory: tools/cmd/codegen/fixture/proto
+plugins:
+  - local: [go, tool, protoc-gen-go]
+    out: tools/cmd/codegen/fixture/gen
+    opt: paths=source_relative
+  - local: [go, tool, protoc-gen-connect-go]
+    out: tools/cmd/codegen/fixture/gen
+    opt: [paths=source_relative, simple]
+  - local: protoc-gen-telephone
+    out: tools/cmd/codegen/fixture/gen
+    opt: [lang=go-server, go_package_prefix=telephone.computer/tools/cmd/codegen/fixture/gen]
+  # Its enums' stored names and CHECK, as for api.v1, which the stored-name tests use.
+  - local: protoc-gen-telephone
+    out: tools/cmd/codegen/fixture/gen
+    opt: lang=go-stored
+    strategy: all
+  - local: protoc-gen-telephone
+    out: tools/cmd/codegen/fixture/gen
+    opt: lang=sql
+    strategy: all
+  # Its bounds, as for api.v1. BoundedRequest's are the kinds tools/cmd/codegen's bounds test leaves out, and only
+  # `gen --check` holds them.
+  - local: protoc-gen-telephone
+    out: tools/cmd/codegen/fixture/gen
+    opt: lang=go-bounds
+    strategy: all

@@ -23,8 +23,8 @@ type migration struct {
 // Migrate applies the files of migrations, the .sql files at its root, that db has not applied yet: in name order, each in
 // its own transaction with its record. It returns how many it applied. It applies nothing when db holds a migration the
 // files lack (a binary older than its database), or when an applied file has changed. Each database's files are named
-// and numbered from 0001 without a gap, which tools/migrations checks when the code is built, so Migrate numbers them by
-// their order.
+// and numbered from 0001 without a gap, which tools/lint/migrations checks when the code is built, so Migrate numbers
+// them by their order.
 func Migrate(ctx context.Context, db *sql.DB, migrations fs.FS) (int, error) {
 	files, err := read(migrations)
 	if err != nil {
@@ -56,7 +56,7 @@ func Migrate(ctx context.Context, db *sql.DB, migrations fs.FS) (int, error) {
 }
 
 // ListFilesToMigrate returns the record Migrate keeps of each of migrations' .sql files: in name order, numbered from 1, with its
-// digest. tools/migrations holds each file's name to the version recorded here.
+// digest. tools/lint/migrations holds each file's name to the version recorded here.
 func ListFilesToMigrate(migrations fs.FS) ([]migratedb.RecordMigrationParams, error) {
 	files, err := read(migrations)
 	if err != nil {

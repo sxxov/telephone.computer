@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Metadata for tools/lint/tasks/tasks_test.go: a want mark (# want, then a quoted pattern) on a line names the problem the test
+     must report there. The reviewed configuration, plus a trusted-artifacts entry, which trusts any sources jar. -->
+<verification-metadata xmlns="https://schema.gradle.org/dependency-verification">
+   <configuration> <!-- # want "configures dependency verification other than as reviewed" -->
+      <verify-metadata>true</verify-metadata>
+      <verify-signatures>false</verify-signatures>
+      <trusted-artifacts>
+         <trust file=".*-sources[.]jar" regex="true"/>
+      </trusted-artifacts>
+   </configuration>
+   <components/>
+</verification-metadata>

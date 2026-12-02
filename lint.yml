@@ -1,6 +1,6 @@
 # Our own rules (proposal 0032): where each applies, what it spares and the names the owner keeps, as .golangci.yml
 # says it for golangci-lint. tools/internal/scope reads it, for the analyzers (tools/cmd/analyze), the layout's arch
-# tests (tools/layout), the audit (tools/cmd/audit), the Swift rules tools/codegen/swiftlint writes into ios/gen, and
+# tests (tools/lint/layout), the audit (tools/cmd/audit), the Swift rules tools/lint/swiftlint writes into ios/gen, and
 # the iOS accessibility audit (tools/cmd/accessibility). A key, rule or place it doesn't know, or a path that names
 # nothing in the tree, fails the check.
 #
@@ -46,7 +46,7 @@ places:
   content-path: [server/ingest, server/llm]
 
   # Request encoders and consumers of secrets and identifiers. A revealed value may go to these functions
-  # (tools/analyzers/sensitive), whose bodies hand it only to other packages' functions: server/llm's functions that
+  # (tools/lint/sensitive), whose bodies hand it only to other packages' functions: server/llm's functions that
   # write a request's body, whose output holds the content it was given; server/ingest's MatchMemories, Space search's
   # one MATCH step, which binds a target's words into one tenant query and returns only its rows and a wrapped error;
   # and the one function per secret that uses it: the API key into a request's header, the bucket's key into the
@@ -92,7 +92,7 @@ places:
   identifier-readers: [server/push/fcm, core/doorbell]
 
   # The packages that issue or check a credential a schema message carries, so they may use a field that declares
-  # SENSITIVITY_SECRET (tools/analyzers/content): server/identity, which checks a sign-in's ID token and nonce and
+  # SENSITIVITY_SECRET (tools/lint/content): server/identity, which checks a sign-in's ID token and nonce and
   # issues its session token, and issues and checks a Space's invite link. The other secret readers use a key from the
   # server's configuration, never a field.
   secret-fields: [server/identity]
@@ -169,33 +169,33 @@ places:
     - server/harden
     - server/sentry
     - core/replay
-    - tools/analyzers/sensitive
-    - tools/analyzers/content
-    - tools/analyzers/logging
-    - tools/analyzers/disk
+    - tools/lint/sensitive
+    - tools/lint/content
+    - tools/lint/logging
+    - tools/lint/disk
     - tools/internal/scope
     - tools/internal/given
     - tools/internal/privacy
-    - tools/sensitivity
+    - tools/cmd/sensitivity
     - lint.yml
     - android/gradle/verification-metadata.xml
     - mise.lock
 
   # Where the patches we carry to upstream modules live, and their copies (RFC 5.3). Each is a folder per module, named
   # by its module path: patches/<module>/NNNN-<slug>.patch, the pull request's text then its diff, and
-  # patches-applied/<module>/, upstream's module with those patches applied, which tools/generate writes and check:gen
-  # holds to upstream and the patches. The patches are the code of ours there, read in review; no lint or analyzer
-  # reads upstream's code.
+  # patches-applied/<module>/, upstream's module with those patches applied, which tools/cmd/generate writes and
+  # check:gen holds to upstream and the patches. The patches are the code of ours there, read in review; no lint or
+  # analyzer reads upstream's code.
   patches: [third_party/patches]
   patches-applied: [third_party/gen]
 
   # The iOS design system's sources, whose previews each show their component's board, and the feature screens, whose
-  # previews each show one view of their own: tools/catalogue holds both to the catalogue's lists.
+  # previews each show one view of their own: tools/lint/catalogue holds both to the catalogue's lists.
   design-system: [ios/Packages/DesignSystem/Sources/DesignSystem]
   features: &features [ios/Packages/Features]
 
-# The analyzers tools/cmd/analyze runs (tools/analyzers, and tools/lint's rules), by name. A rule not named here reads
-# every package go.work's builds load, tests included.
+# The analyzers tools/cmd/analyze runs (tools/internal/rules.Analyzers, each a rule in tools/lint), by name. A rule not
+# named here reads every package go.work's builds load, tests included.
 analyzers:
   # The product rules read the product modules alone: the tools and the evals never ship.
   boundary:
@@ -243,11 +243,11 @@ analyzers:
     settings:
       # Our functions that run go list over a folder they are given, and the index of that folder's argument.
       listers:
-        - {function: tools/driver.Run, folder: 0}
-        - {function: tools/workspace.ListPackages, folder: 1}
-        - {function: tools/workspace.ListMatchedPackages, folder: 1}
-        - {function: tools/workspace.ListUnanalysedPackages, folder: 1}
-        - {function: tools/uncached.ListLoading, folder: 1}
+        - {function: tools/internal/driver.Run, folder: 0}
+        - {function: tools/internal/workspace.ListPackages, folder: 1}
+        - {function: tools/internal/workspace.ListMatchedPackages, folder: 1}
+        - {function: tools/internal/workspace.ListUnanalysedPackages, folder: 1}
+        - {function: tools/cmd/uncached.ListLoading, folder: 1}
       listed: tools/internal/fixture.PrepareListed
 
   # Only the recorder's tap sets connector.NewMC, in its tap file, under the recorder build tag.
@@ -269,42 +269,36 @@ analyzers:
   # holds the rules' packages and the arch tests; a file a tool reads or writes as its subject (a generator's output,
   # the lists the catalogue checks) stays in code, by an exclude entry here.
   places:
-    paths: [tools/analyzers, tools/lint, tools/audit, tools/internal/scope, tools/codegen/swiftlint, tools/layout,
-      tools/door, tools/migrations, tools/image, tools/catalogue]
+    paths: [tools/lint, tools/internal/scope]
     exclude:
-      - path: tools/analyzers/**/*_test.go
-        why: &fixtures an analyzer's test names the packages of its testdata, which no rule reaches
       - path: tools/lint/**/*_test.go
-        why: *fixtures
-      - path: tools/audit/**/*_test.go
-        why: *fixtures
+        why: a rule's test names the packages of its testdata and the paths of the fixtures it writes, which no rule
+          reaches
       - path: tools/internal/scope/*_test.go
         why: scope's tests name the paths of their own lint.yml and testdata, which no rule reaches
-      - path: tools/codegen/swiftlint/*_test.go
-        why: the generator's tests name the paths of the rules and fixtures they write
-      - path: tools/codegen/swiftlint
+      - path: tools/lint/swiftlint
         text: ^"ios/(gen/custom_rules\.yml)?"
-        why: SwiftLint lints from ios/, where .swiftlint.yml reads the rules tools/generate writes to ios/gen; the
+        why: SwiftLint lints from ios/, where .swiftlint.yml reads the rules tools/cmd/generate writes to ios/gen; the
           generator writes lint.yml's paths from there
-      - path: tools/layout/layout_test.go
+      - path: tools/lint/layout/layout_test.go
         text: ^"(core/flows|server/flows|server/system)"
         why: proposal 0029's homes of behaviour tests, whose tests name no file beside them, are not in the tree yet,
           and lint.yml names only what is; they move here with core/flows (V2-131)
-      - path: tools/layout/layout_test.go
+      - path: tools/lint/layout/layout_test.go
         text: ^"schema/"
         why: protoc names a schema file from schema/, the root mise run gen gives it
-      - path: tools/door/door_test.go
+      - path: tools/lint/door/door_test.go
         text: ^"server/store/control
         why: control.db's migrations and queries file are the package the test imports and migrates,
           server/store/control, and move with that import
-      - path: tools/migrations/migrations_test.go
+      - path: tools/lint/migrations/migrations_test.go
         text: ^"(server/store/control|server/store/tenant|core/store)"
         why: each database's folder is the store package whose migrations the test imports beside it, and moves with
           that import
-      - path: tools/image/image_test.go
+      - path: tools/lint/image/image_test.go
         text: ^"server/Dockerfile\.dockerignore"
         why: the server image's ignore file is what the arch test checks, beside server/Dockerfile, which reads it
-      - path: tools/catalogue/catalogue.go
+      - path: tools/lint/catalogue/catalogue.go
         text: ^"ios/Packages/DesignSystem/.*/Catalogue(Screen)?\.swift"
         why: the catalogue's two lists are what the arch test checks the previews against, and what the snapshot tests
           draw
@@ -359,7 +353,7 @@ analyzers:
           why: tools are for development and never ship
       mount: server/api.Mount
 
-# The Swift rules tools/codegen/swiftlint writes into ios/gen/custom_rules.yml, by their ids. SwiftLint lints from ios/,
+# The Swift rules tools/lint/swiftlint writes into ios/gen/custom_rules.yml, by their ids. SwiftLint lints from ios/,
 # so their paths lie under it; an exclude entry gives a path, or a source: a regex the rule refuses to match at a name.
 # A rule not named here lints all of ios/.
 swiftlint:
@@ -407,7 +401,7 @@ swiftlint:
   question_name:
     exclude: *protocol-methods
 
-# The layout's arch tests (tools/layout, proposal 0029), by rule.
+# The layout's arch tests (tools/lint/layout, proposal 0029), by rule.
 layout:
   # Every service of schema/ is mounted once, through its generated package: the server API's handlers, and the core's
   # dispatcher.
@@ -416,7 +410,7 @@ layout:
       handlers: server/api/gen/api/v1/apiv1server
       dispatcher: core/api/gen/core/v1
 
-# The audit's metrics (tools/audit, RFC 11.5), by name. Each counts in the product modules.
+# The audit's metrics (tools/internal/rules.Metrics, RFC 11.5), by name. Each counts in the product modules.
 audit:
   catchall:
     paths: *products

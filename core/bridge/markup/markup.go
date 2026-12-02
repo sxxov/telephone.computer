@@ -65,7 +65,7 @@ func (h HTML) Value() (driver.Value, error) { return h.html, nil }
 var errNotText = errors.New("markup: the column holds no text")
 
 // Scan reads a row's markup, for database/sql alone: Sanitize wrote it. Outside generated code, where sqlc's code reads
-// rows, tools/analyzers/boundary refuses a call of it, and a *HTML given to database/sql or any interface.
+// rows, tools/lint/boundary refuses a call of it, and a *HTML given to database/sql or any interface.
 func (h *HTML) Scan(src any) error {
 	switch text := src.(type) {
 	case string:
