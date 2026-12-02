@@ -37,7 +37,7 @@ func run(pass *analysis.Pass) (any, error) {
 // test's rule is in its package's other declarations, which the analyzer holds, test files' included.
 func isTestCase(pass *analysis.Pass, file *ast.File, decl ast.Decl) bool {
 	fn, ok := decl.(*ast.FuncDecl)
-	if !ok || fn.Recv != nil || !scope.TestFile(pass, file) {
+	if !ok || fn.Recv != nil || !scope.IsTestFile(pass, file) {
 		return false
 	}
 	return slices.ContainsFunc([]string{"Test", "Benchmark", "Fuzz", "Example"}, func(prefix string) bool {

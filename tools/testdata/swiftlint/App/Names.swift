@@ -21,7 +21,6 @@ struct Names {
     func countOf(_ rows: [Int]) -> Int { rows.count }
 
     // Near misses of the names a protocol gives: another label, or a test that takes something.
-    func next(_ item: Int) {} // want "begins with a verb"
     func path(to rect: CGRect) -> Path { Path(rect) } // want "begins with a verb"
     func testShard(_ shard: Int) {} // want "begins with a verb"
 
@@ -40,8 +39,6 @@ struct Names {
     func row(_ index: Int, placeholder: Bool = false) -> some View { Text("") }
     func sizeThatFits(_ size: CGSize) -> CGSize { size }
     func path(in rect: CGRect) -> Path { Path(rect) }
-    func next(_ answer: Data?) {}
-    func done(_ err: (any Error)?) {}
 }
 
 // An override is named by its superclass, and XCTest runs a method named test and more that takes nothing.

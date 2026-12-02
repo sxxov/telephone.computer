@@ -83,7 +83,7 @@ func findUnanalysed(root string) ([]string, []baselines.Finding, error) {
 
 // checkLintPaths reports each path lint.yml names that names nothing in root's tree, which the check reads every run.
 func checkLintPaths(root string) error {
-	files, err := git.Files(root)
+	files, err := git.ListFiles(root)
 	if err != nil {
 		return err
 	}

@@ -1,7 +1,7 @@
 // Package listed reports a folder that a test hands go list without naming it through fixture.PrepareListed. go list
-// reads the folder in a process of its own, outside what go test keys a cached result on, so without Listed the test
-// would pass from its cache after an edit to a file only go list reads, or a file added to a package it loads. A
-// t.TempDir folder is outside the module, where go test keys on nothing, so it needs no Listed.
+// reads the folder in a process of its own, outside what go test keys a cached result on, so without PrepareListed the
+// test would pass from its cache after an edit to a file only go list reads, or a file added to a package it loads. A
+// t.TempDir folder is outside the module, where go test keys on nothing, so it needs no PrepareListed.
 package listed
 
 import (

@@ -238,7 +238,7 @@ analyzers:
         file: log.go
         function: WrapLog
 
-  # A test that hands go list a folder names it through fixture.Listed, so go test keys the test on its files.
+  # A test that hands go list a folder names it through fixture.PrepareListed, so go test keys the test on its files.
   listed:
     settings:
       # Our functions that run go list over a folder they are given, and the index of that folder's argument.
@@ -247,8 +247,8 @@ analyzers:
         - {function: tools/workspace.ListPackages, folder: 1}
         - {function: tools/workspace.ListMatchedPackages, folder: 1}
         - {function: tools/workspace.ListUnanalysedPackages, folder: 1}
-        - {function: tools/uncached.Loading, folder: 1}
-      listed: tools/internal/fixture.Listed
+        - {function: tools/uncached.ListLoading, folder: 1}
+      listed: tools/internal/fixture.PrepareListed
 
   # Only the recorder's tap sets connector.NewMC, in its tap file, under the recorder build tag.
   tap:
@@ -263,7 +263,7 @@ analyzers:
     paths: [tools]
     exclude:
       - path: tools/internal/fixture
-        why: it implements fixture.Outside and fixture.FindRepositoryRoot, the climbs every other test goes through
+        why: it implements fixture.FindOutside and fixture.FindRepositoryRoot, the climbs every other test goes through
 
   # A rule's code names no path of ours (proposal 0032): where it applies and what it compares are read from here. It
   # holds the rules' packages and the arch tests; a file a tool reads or writes as its subject (a generator's output,
@@ -324,18 +324,18 @@ analyzers:
       - name: OnMatrixEvent
         path: core/networks/whatsapp/recorder_tap.go
         why: the WhatsApp connector calls its metrics hook through upstream's unexported mClient (mautrix-whatsapp's
-          pkg/connector/mclient.go), so the name is upstream's (owner: a name upstream calls is kept)
+          pkg/connector/mclient.go), so the name is upstream's (the owner keeps a name upstream calls)
       - name: OnWhatsAppEvent
         path: core/networks/whatsapp/recorder_tap.go
-        why: the same upstream mClient's other method, which the connector calls (owner: a name upstream calls is kept)
+        why: the same upstream mClient's other method, which the connector calls (the owner keeps a name upstream calls)
       - name: MSend
         path: core/networks/whatsapp/recorder_tap.go
         why: the connector calls its client through upstream's unexported mWAClient (mautrix-whatsapp's
-          pkg/connector/mclient.go), so the name is upstream's (owner: a name upstream calls is kept)
+          pkg/connector/mclient.go), so the name is upstream's (the owner keeps a name upstream calls)
       - name: MSave
         path: core/networks/whatsapp/recorder_tap.go
-        why: the same upstream mWAClient's other method, which the connector calls (owner: a name upstream calls is
-          kept)
+        why: the same upstream mWAClient's other method, which the connector calls (the owner keeps a name upstream
+          calls)
 
   # The layers hold the modules that ship or run paid calls; tools may import any module, as they never ship.
   layers:
@@ -402,10 +402,6 @@ swiftlint:
         why: SwiftUI's Layout names it
       - source: 'path\(in\s'
         why: SwiftUI's Shape names it
-      - source: 'next\(_\s+answer:'
-        why: the core's gomobile Sink, whose methods RFC 5.6 names Next and Done; the Go rule judges them in core/api
-      - source: 'done\(_\s+err:'
-        why: the core's gomobile Sink, whose methods RFC 5.6 names Next and Done; the Go rule judges them in core/api
       - source: 'test[A-Z]\w*\(\)'
         why: XCTest runs an instance method whose name begins with test and that takes nothing
   question_name:

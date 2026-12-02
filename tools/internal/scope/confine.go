@@ -27,7 +27,7 @@ func confine(rules map[string]Rule, a *analysis.Analyzer) *analysis.Analyzer {
 		for _, file := range pass.Files {
 			names = append(names, pass.Fset.Position(file.Package).Filename)
 		}
-		folder := Short(strings.TrimSuffix(pass.Pkg.Path(), "_test"))
+		folder := ShortenPath(strings.TrimSuffix(pass.Pkg.Path(), "_test"))
 		if !slices.ContainsFunc(names, func(name string) bool {
 			return rule.Reaches(path.Join(folder, filepath.Base(name)))
 		}) {

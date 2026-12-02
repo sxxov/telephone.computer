@@ -35,7 +35,7 @@ func TestConfineReadsWhatItsRuleReachesLessWhatItSpares(t *testing.T) {
 			return nil, nil
 		},
 	})
-	analysistest.Run(t, fixture.Listed(t, filepath.Join(analysistest.TestData(), "confine")), probe,
+	analysistest.Run(t, fixture.PrepareListed(t, filepath.Join(analysistest.TestData(), "confine")), probe,
 		"telephone.computer/server/inside", "telephone.computer/core/outside")
 	if _, ok := read.Load("telephone.computer/core/outside"); ok {
 		t.Error("the rule read core/outside, which its paths do not reach")

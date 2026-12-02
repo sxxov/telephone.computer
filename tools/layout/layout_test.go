@@ -198,8 +198,8 @@ func findStrayTests(files []goFile) []baselines.Finding {
 func listSharedPackages(files []goFile) []string {
 	var dirs []string
 	for _, f := range files {
-		if dir := path.Dir(f.path); !f.isTest() && scope.IsWithin(dir, scope.Short(scope.Shared)) && dir != scope.Short(scope.Shared) &&
-			!slices.Contains(dirs, dir) {
+		shared := scope.ShortenPath(scope.Shared)
+		if dir := path.Dir(f.path); !f.isTest() && scope.IsWithin(dir, shared) && dir != shared && !slices.Contains(dirs, dir) {
 			dirs = append(dirs, dir)
 		}
 	}
@@ -222,7 +222,7 @@ func findOneSidedPackages(files []goFile) []baselines.Finding {
 	imported := map[importer]bool{}
 	for _, f := range files {
 		side := strings.Split(f.path, "/")[0]
-		if side == scope.Short(scope.Shared) {
+		if side == scope.ShortenPath(scope.Shared) {
 			continue
 		}
 		for _, spec := range f.syntax.Imports {
@@ -240,7 +240,7 @@ func findOneSidedPackages(files []goFile) []baselines.Finding {
 	var findings []baselines.Finding
 	for _, dir := range packages {
 		for _, side := range sides {
-			if side != scope.Short(scope.Shared) && !imported[importer{side, dir}] {
+			if side != scope.ShortenPath(scope.Shared) && !imported[importer{side, dir}] {
 				findings = append(findings, baselines.Finding{
 					Key: baselines.Key{Rule: "sharedowners", File: dir, Scope: side},
 					Pos: dir,

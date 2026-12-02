@@ -86,7 +86,7 @@ func IsWithin(path string, roots ...string) bool {
 // alike. A //line directive's file stands for the one the go command wrote.
 func FindFile(pass *analysis.Pass, pos token.Pos) string {
 	name := filepath.Base(pass.Fset.Position(pos).Filename)
-	return path.Join(Short(strings.TrimSuffix(pass.Pkg.Path(), "_test")), name)
+	return path.Join(ShortenPath(strings.TrimSuffix(pass.Pkg.Path(), "_test")), name)
 }
 
 // IsTestFile reports whether file is a _test.go file.

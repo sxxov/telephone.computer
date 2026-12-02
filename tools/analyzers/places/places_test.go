@@ -14,5 +14,5 @@ import (
 func TestPathsOfOursAreReportedWhereWritten(t *testing.T) {
 	t.Parallel()
 	unconfined := &analysis.Analyzer{Name: Analyzer.Name, Doc: Analyzer.Doc, Run: run}
-	analysistest.Run(t, fixture.Listed(t, analysistest.TestData()), unconfined, "written")
+	analysistest.Run(t, fixture.PrepareListed(t, analysistest.TestData()), unconfined, "written")
 }
