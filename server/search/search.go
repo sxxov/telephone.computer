@@ -206,7 +206,7 @@ func (s *Searcher) read(ctx context.Context, owner string, chats []string, q Que
 	}
 	for _, c := range found {
 		hits = append(hits, Hit{Chat: suggest.Chat{Owner: owner, Key: c.chat}, Memory: c.id, Content: sensitive.NewText(c.content),
-			Score: vector.Cosine(q.Vector, vector.Decode(c.vector))})
+			Score: vector.MeasureCosine(q.Vector, vector.Decode(c.vector))})
 	}
 	return hits, nil
 }

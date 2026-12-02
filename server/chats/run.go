@@ -274,7 +274,7 @@ func recall(f *database.File, chat string) ingest.ContextFn {
 		near := make([]float64, len(rows))
 		order := make([]int, len(rows))
 		for i, row := range rows {
-			near[i], order[i] = vector.Cosine(query, vector.Decode(row.Vector)), i
+			near[i], order[i] = vector.MeasureCosine(query, vector.Decode(row.Vector)), i
 		}
 		slices.SortStableFunc(order, func(a, b int) int { return cmp.Compare(near[b], near[a]) })
 		priors := make([]ingest.Prior, 0, min(len(order), recallMax))
