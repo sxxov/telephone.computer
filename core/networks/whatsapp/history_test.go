@@ -1,4 +1,4 @@
-package whatsapp_test
+package whatsapp
 
 import (
 	"fmt"
@@ -23,7 +23,6 @@ import (
 	corev1 "telephone.computer/core/api/gen/core/v1"
 	"telephone.computer/core/bridge"
 	"telephone.computer/core/harness/phone"
-	"telephone.computer/core/networks/whatsapp"
 	"telephone.computer/core/networks/whatsapp/config"
 	"telephone.computer/core/replay"
 	coredb "telephone.computer/core/store/gen"
@@ -220,14 +219,14 @@ func runAskedOnce(t *testing.T, naming bool) {
 
 // lose has the phone send chunk, the case's recent history, whose blob the media host no longer keeps. It returns the
 // notification sent and its message's id.
-func (h *history) lose(chunk *waHistorySync.HistorySync) (*waE2E.HistorySyncNotification, types.MessageID) {
+func (h *linkedHistory) lose(chunk *waHistorySync.HistorySync) (*waE2E.HistorySyncNotification, types.MessageID) {
 	kept := h.keep(chunk, h.notice.Message.GetProtocolMessage().GetHistorySyncNotification())
 	h.server.ExpireMedia(kept.GetDirectPath())
 	return kept, h.serve(kept)
 }
 
 // checkAskedOnce checks the connector asked the phone, once, to upload the chunk the message id named again.
-func (h *history) checkAskedOnce(id types.MessageID) {
+func (h *linkedHistory) checkAskedOnce(id types.MessageID) {
 	own := h.client.Client.Store.GetJID().ToNonAD()
 	want := []phone.ReceiptRetry{{ID: id, To: own, Category: "peer", StanzaID: id}}
 	if got := h.server.ListReceiptRetries(); !slices.Equal(got, want) {
@@ -356,9 +355,9 @@ func listHistoryIDs(messages []*waHistorySync.HistorySyncMsg) []string {
 	return ids
 }
 
-// history is the pairing-history case's account, which the connector linked over the fake: the replay's phone
+// linkedHistory is the pairing-history case's account, which the connector linked over the fake: the replay's phone
 // pushes it history.
-type history struct {
+type linkedHistory struct {
 	t       *testing.T
 	server  *phone.Server
 	started started
@@ -369,7 +368,7 @@ type history struct {
 }
 
 // linkHistory links the account that sent notice, by pairing code, as the recording's device of the account.
-func linkHistory(t *testing.T, notice *events.Message) *history {
+func linkHistory(t *testing.T, notice *events.Message) *linkedHistory {
 	server := phone.New(t)
 	account := notice.Info.Sender
 	handset := server.AddPhoneWithLID(user, types.JID{User: account.User, Device: 1, Server: account.Server})
@@ -409,13 +408,13 @@ func linkHistory(t *testing.T, notice *events.Message) *history {
 		t.Fatal(err)
 	}
 	synctest.Wait()
-	return &history{t: t, server: server, started: started, login: ul, client: ul.Client.(*connector.WhatsAppClient),
+	return &linkedHistory{t: t, server: server, started: started, login: ul, client: ul.Client.(*connector.WhatsAppClient),
 		notice: notice}
 }
 
 // push has the phone keep chunk on the media host, the fake's media host fail its first fails fetches, and the phone
 // send its notification of it, notice with what names the blob the fake's. It returns the notification sent.
-func (h *history) push(chunk *waHistorySync.HistorySync, notice *waE2E.HistorySyncNotification,
+func (h *linkedHistory) push(chunk *waHistorySync.HistorySync, notice *waE2E.HistorySyncNotification,
 	fails int) *waE2E.HistorySyncNotification {
 	kept := h.keep(chunk, notice)
 	if fails > 0 {
@@ -426,7 +425,7 @@ func (h *history) push(chunk *waHistorySync.HistorySync, notice *waE2E.HistorySy
 }
 
 // keep has the phone keep chunk on the media host, and returns notice with what names the blob the fake's.
-func (h *history) keep(chunk *waHistorySync.HistorySync,
+func (h *linkedHistory) keep(chunk *waHistorySync.HistorySync,
 	notice *waE2E.HistorySyncNotification) *waE2E.HistorySyncNotification {
 	kept, err := h.server.KeepMediaHistory(chunk, notice)
 	if err != nil {
@@ -436,7 +435,7 @@ func (h *history) keep(chunk *waHistorySync.HistorySync,
 }
 
 // serve has the phone send kept, its notification of a chunk it keeps, in a message of its own, whose id it returns.
-func (h *history) serve(kept *waE2E.HistorySyncNotification) types.MessageID {
+func (h *linkedHistory) serve(kept *waE2E.HistorySyncNotification) types.MessageID {
 	h.pushes++
 	msg := *h.notice
 	msg.Info.ID = fmt.Sprintf("%s%02d", msg.Info.ID[:len(msg.Info.ID)-2], h.pushes)
@@ -451,7 +450,7 @@ func (h *history) serve(kept *waE2E.HistorySyncNotification) types.MessageID {
 	return msg.Info.ID
 }
 
-func (h *history) findPortal(chat types.JID) *bridgev2.Portal {
+func (h *linkedHistory) findPortal(chat types.JID) *bridgev2.Portal {
 	portal, err := h.started.br.GetExistingPortalByKey(h.t.Context(),
 		networkid.PortalKey{ID: waid.MakePortalID(chat), Receiver: h.login.ID})
 	if err != nil || portal == nil {
@@ -461,13 +460,13 @@ func (h *history) findPortal(chat types.JID) *bridgev2.Portal {
 }
 
 // backfill starts one backfill of portal, as a full-sync command does. The queue takes it within queueTurn.
-func (h *history) backfill(portal *bridgev2.Portal) {
+func (h *linkedHistory) backfill(portal *bridgev2.Portal) {
 	h.started.br.WakeupBackfillQueue(&bridgev2.ManualBackfill{Source: h.login, Portal: portal})
 }
 
 // findRequest returns the id of sends' one message, an on-demand history request to the account's phone, which asks for
 // the messages of conv before its oldest the core holds. Its timestamp is in seconds, as whatsmeow sends it.
-func (h *history) findRequest(conv *waHistorySync.Conversation, sends []phone.Send) string {
+func (h *linkedHistory) findRequest(conv *waHistorySync.Conversation, sends []phone.Send) string {
 	if len(sends) != 1 {
 		h.t.Fatalf("the connector sent %d messages; want one on-demand history request", len(sends))
 	}
@@ -487,7 +486,7 @@ func (h *history) findRequest(conv *waHistorySync.Conversation, sends []phone.Se
 }
 
 // listMessageIDs lists the WhatsApp ids of the messages the core holds of chat, in its timeline's order.
-func (h *history) listMessageIDs(chat types.JID) []string {
+func (h *linkedHistory) listMessageIDs(chat types.JID) []string {
 	var ids []string
 	err := h.started.store.Read(h.t.Context(), func(q *coredb.Queries) error {
 		row, err := q.LoadChat(h.t.Context(), h.findKey(chat))
@@ -508,7 +507,7 @@ func (h *history) listMessageIDs(chat types.JID) []string {
 }
 
 // checkTagged checks the pinned chat is pinned and the archived chat archived in the core, and the long chat neither.
-func (h *history) checkTagged(when string) {
+func (h *linkedHistory) checkTagged(when string) {
 	for chat, want := range map[types.JID][2]bool{pinnedChat: {true, false}, archivedChat: {false, true},
 		longChat: {false, false}} {
 		var row coredb.Chat
@@ -526,7 +525,7 @@ func (h *history) checkTagged(when string) {
 }
 
 // findKey finds the core's key of chat's row.
-func (h *history) findKey(chat types.JID) string {
+func (h *linkedHistory) findKey(chat types.JID) string {
 	return canon.FormatChatKey(h.started.network.GetName().NetworkID, string(h.login.ID), string(waid.MakePortalID(chat)))
 }
 
@@ -567,7 +566,7 @@ func TestTheHistoryRingFollowsAFullSyncOfAChatToItsStart(t *testing.T) {
 		ring.checkDraws("in full sync", &corev1.ChatHistory{Total: sent, Loaded: sent, TotalEstimated: true,
 			Sync: corev1.HistorySync_HISTORY_SYNC_FULL})
 		lost := h.findRequest(long, h.server.ListSends())
-		time.Sleep(whatsapp.HistoryStep)
+		time.Sleep(history.Step)
 		asked := h.findRequest(long, h.server.ListSends())
 		if asked == lost {
 			t.Errorf("the full sync asked again with the lost request's id %q", lost)
@@ -620,7 +619,7 @@ type ring struct {
 }
 
 // observeRing lasts until the test ends.
-func (h *history) observeRing(chat types.JID) *ring {
+func (h *linkedHistory) observeRing(chat types.JID) *ring {
 	r := &ring{t: h.t}
 	go func() {
 		_ = h.started.store.ObserveChat(h.t.Context(), &corev1.ObserveChatRequest{ChatKey: h.findKey(chat)}, nil,

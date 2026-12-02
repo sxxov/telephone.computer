@@ -1,4 +1,4 @@
-package whatsapp_test
+package whatsapp
 
 import (
 	"bytes"

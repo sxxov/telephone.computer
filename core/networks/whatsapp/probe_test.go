@@ -1,4 +1,4 @@
-package whatsapp_test
+package whatsapp
 
 import (
 	"context"
@@ -11,7 +11,6 @@ import (
 
 	"telephone.computer/core/bridge"
 	"telephone.computer/core/harness/phone"
-	"telephone.computer/core/networks/whatsapp"
 )
 
 // probeDeadline is the lifecycle's bound on a probe (RFC §5.6), which the case gives it as its context's deadline.
@@ -63,7 +62,7 @@ func TestTheProbeIsAKeepaliveRoundTrip(t *testing.T) {
 				ctx, cancel := context.WithTimeout(t.Context(), probeDeadline)
 				defer cancel()
 				begin := time.Now()
-				err := whatsapp.New().Probe(ctx, ul)
+				err := New().Probe(ctx, ul)
 				if took := time.Since(begin); (err != nil) != test.fails || took != test.took {
 					t.Errorf("the probe returned %v after %s; want failing %t after %s", err, took, test.fails,
 						test.took)
