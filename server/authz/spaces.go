@@ -83,7 +83,7 @@ func ReadSpaces(ctx context.Context, tx *sql.Tx, user string) (SpacesView, error
 			keys = append(keys, row.ChatKey)
 			continue
 		}
-		// the Space's own row: it is paid for now
+		// the Space's own row: the Space is paid, until Until if the row has one
 		paid := &apiv1.Entitlement{}
 		if row.Until.Valid {
 			paid.Until = v.countEnd(row.Until.Int64)
