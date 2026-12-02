@@ -17,7 +17,6 @@ import (
 // Options are heavy's flags.
 type Options struct{ DryRun, Verbose bool }
 
-// Job runs one heavy command in a slot.
 type Job struct {
 	Slots lock.HeavySlots
 	// Out takes heavy's own lines, apart from the command's output.
