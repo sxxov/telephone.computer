@@ -95,7 +95,7 @@ func replyEntries(w Window, messages []folded) ([]replyEntry, []llm.ExtractParti
 	}
 	var owners []llm.ExtractParticipant
 	for _, id := range w.Self {
-		if w.Names[id].Len() > 0 {
+		if w.Names[id].CountBytes() > 0 {
 			owners = append(owners, participants.find(id))
 		}
 	}

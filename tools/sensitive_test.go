@@ -157,8 +157,8 @@ func TestNoSensitiveTypeConvertsIntoAnother(t *testing.T) {
 	}
 }
 
-// No method returns content, so no interface can: every method redacts or, for Len, returns a length. A new method
-// that returned content would be a way out the analyzer misses, as leaky's Peek is.
+// No method returns content, so no interface can: every method redacts or, for CountBytes, returns a length. A new
+// method that returned content would be a way out the analyzer misses, as leaky's Peek is.
 func TestEverySensitiveMethodRedacts(t *testing.T) {
 	t.Parallel()
 	want := map[string][]string{
@@ -168,11 +168,11 @@ func TestEverySensitiveMethodRedacts(t *testing.T) {
 			"Err.MarshalText", "Err.String",
 			"Identifier.Format", "Identifier.GoString", "Identifier.LogValue", "Identifier.MarshalJSON",
 			"Identifier.MarshalText", "Identifier.String",
-			"Media.Format", "Media.GoString", "Media.Len", "Media.LogValue", "Media.MarshalJSON", "Media.MarshalText",
+			"Media.CountBytes", "Media.Format", "Media.GoString", "Media.LogValue", "Media.MarshalJSON", "Media.MarshalText",
 			"Media.String",
-			"Secret.Format", "Secret.GoString", "Secret.Len", "Secret.LogValue", "Secret.MarshalJSON",
+			"Secret.CountBytes", "Secret.Format", "Secret.GoString", "Secret.LogValue", "Secret.MarshalJSON",
 			"Secret.MarshalText", "Secret.String",
-			"Text.Format", "Text.GoString", "Text.Len", "Text.LogValue", "Text.MarshalJSON", "Text.MarshalText",
+			"Text.CountBytes", "Text.Format", "Text.GoString", "Text.LogValue", "Text.MarshalJSON", "Text.MarshalText",
 			"Text.String",
 		},
 		"leaky": {"Err.Error", "Leak.Peek", "Leak.String", "Text.String", "Twin.String"},

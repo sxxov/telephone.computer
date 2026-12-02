@@ -160,7 +160,7 @@ func (s *Service) checkAppleProof(ctx context.Context, proof string, now time.Ti
 	switch {
 	case err != nil:
 		s.logger.WarnContext(ctx, "app store unreachable, its signed transaction decides",
-			logging.Attr.Store(apiv1.Store_STORE_APP_STORE), logging.Attr.Err(err))
+			logging.Attr.Store(apiv1.Store_STORE_APP_STORE), logging.Attr.LogErr(err))
 	case found:
 		f = fresh
 	}
@@ -224,7 +224,7 @@ func buildSubscription(row billingdb.StoreSubscription) *apiv1.Subscription {
 func (s *Service) refuse(ctx context.Context, err error) error {
 	switch {
 	case errors.Is(err, ErrStoreUnavailable):
-		s.logger.WarnContext(ctx, "store out of reach", logging.Attr.Err(err))
+		s.logger.WarnContext(ctx, "store out of reach", logging.Attr.LogErr(err))
 		return connect.NewError(connect.CodeUnavailable, ErrStoreUnavailable)
 	case errors.Is(err, ErrPending):
 		return connect.NewError(connect.CodeFailedPrecondition, ErrPending)

@@ -144,11 +144,11 @@ func New(control *database.File, tenants *store.Tenants, boot time.Time, models 
 
 // DeriveKey returns the window_key the server keys an upload by: shared/window's DeriveKey of what it carries.
 func DeriveKey(req apiv1server.UploadWindowRequest) string {
-	return window.Key(req.ChatKey, req.Kind, window.Sources(req.Messages, readCarried))
+	return window.DeriveKey(req.ChatKey, req.Kind, window.ListSources(req.Messages, readCarried))
 }
 
-// readCarried returns what an uploaded message carries, for window.Sources: its id, its revision and its parts' ids, in
-// order.
+// readCarried returns what an uploaded message carries, for window.ListSources: its id, its revision and its parts'
+// ids, in order.
 func readCarried(m apiv1server.WindowMessage) (id, revision string, parts []string) {
 	for _, part := range m.Parts {
 		parts = append(parts, part.Id)
@@ -367,7 +367,7 @@ func convertMessages(in []apiv1server.WindowMessage) []ingest.Message {
 // releaseFile releases a tenant file the call held, logging a close that failed.
 func (s *Service) releaseFile(ctx context.Context, release func() error) {
 	if err := release(); err != nil {
-		s.logger.ErrorContext(ctx, NotClosed, logging.Attr.Err(err))
+		s.logger.ErrorContext(ctx, NotClosed, logging.Attr.LogErr(err))
 	}
 }
 
@@ -399,7 +399,7 @@ func (s *Service) erase(ctx context.Context, user string, change func(*tenantdb.
 	case ctx.Err() != nil:
 		return ctx.Err()
 	}
-	s.logger.ErrorContext(ctx, NotScrubbed, logging.Attr.Err(err))
+	s.logger.ErrorContext(ctx, NotScrubbed, logging.Attr.LogErr(err))
 	return connect.NewError(connect.CodeUnavailable, ErrNotScrubbed)
 }
 

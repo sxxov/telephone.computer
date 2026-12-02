@@ -135,7 +135,7 @@ func (c *Client) send() {
 	defer close(c.done)
 	for r := range c.queue {
 		if err := c.post(r); err != nil {
-			c.logger.Warn(NotSent, logging.Attr.Err(err))
+			c.logger.Warn(NotSent, logging.Attr.LogErr(err))
 		}
 	}
 }
@@ -187,7 +187,7 @@ func (c *Client) post(r logging.Report) error {
 // formatFingerprint says which reports are alike: the same message, transaction, tags, panic type and innermost frame.
 func formatFingerprint(r logging.Report) string {
 	parts := append([]string{r.Message(), r.Transaction(), r.Exception()}, tagParts(r)...)
-	if frames := r.Frames(); len(frames) > 0 {
+	if frames := r.CloneFrames(); len(frames) > 0 {
 		parts = append(parts, frames[0].String())
 	}
 	return strings.Join(parts, "\x00")
@@ -196,7 +196,7 @@ func formatFingerprint(r logging.Report) string {
 // tagParts are r's tags as key=value, in key order: what tells alike reports apart beside the message, in fingerprint
 // and in the fingerprint Sentry groups events by.
 func tagParts(r logging.Report) []string {
-	tags := r.Tags()
+	tags := r.CloneTags()
 	parts := make([]string, 0, len(tags))
 	for _, k := range slices.Sorted(maps.Keys(tags)) {
 		parts = append(parts, k+"="+tags[k])
@@ -255,10 +255,10 @@ func encodeEnvelope(r logging.Report, environment string) ([]byte, error) {
 	e := event{
 		EventID: hex.EncodeToString(id[:]), Timestamp: r.Time().UTC().Format(time.RFC3339Nano), Platform: "go",
 		Level: "error", Logger: "server", LogEntry: logEntry{r.Message()}, Transaction: r.Transaction(),
-		Environment: environment, Tags: r.Tags(), Extra: r.Extra(),
+		Environment: environment, Tags: r.CloneTags(), Extra: r.CloneExtra(),
 		Fingerprint: append([]string{"{{ default }}", r.Message(), r.Transaction()}, tagParts(r)...),
 	}
-	if frames := r.Frames(); r.Exception() != "" || len(frames) > 0 {
+	if frames := r.CloneFrames(); r.Exception() != "" || len(frames) > 0 {
 		x := exception{Type: r.Exception(), Value: r.Message()}
 		if x.Type == "" {
 			x.Type = r.Message()

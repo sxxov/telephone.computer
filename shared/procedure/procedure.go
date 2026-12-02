@@ -22,16 +22,16 @@ type Procedure struct {
 	Method protoreflect.MethodDescriptor
 }
 
-// All is every method of every service of the API, as the generated package registers them, each named as Connect
-// serves it.
-func All() []Procedure { return slices.Clone(all()) }
+// ListAll returns every method of every service of the API, as the generated package registers them, each named as
+// Connect serves it.
+func ListAll() []Procedure { return slices.Clone(all()) }
 
-// SessionFree reports whether the procedure named needs no session: its method sets api.v1.session_free. Any other
+// IsSessionFree reports whether the procedure named needs no session: its method sets api.v1.session_free. Any other
 // name, one the API does not define among them, needs one.
-func SessionFree(name string) bool { return sessionFree()[name] }
+func IsSessionFree(name string) bool { return sessionFree()[name] }
 
-// Sessionless is the name of every procedure that needs no session (SessionFree), in order.
-func Sessionless() []string { return slices.Sorted(maps.Keys(sessionFree())) }
+// ListSessionless lists the name of every procedure that needs no session (IsSessionFree), in order.
+func ListSessionless() []string { return slices.Sorted(maps.Keys(sessionFree())) }
 
 // all is All, read once from the descriptors of the API's protobuf package.
 var all = sync.OnceValue(func() []Procedure {

@@ -83,7 +83,7 @@ func (s *Service) SetPushRegistration(ctx context.Context, req apiv1server.SetPu
 	*apiv1.SetPushRegistrationResponse, error,
 ) {
 	caller := session.ReadCaller(ctx)
-	echoed := req.Challenge.Len() > 0 && s.challenges.take(req.Gateway, req.Token, req.Challenge)
+	echoed := req.Challenge.CountBytes() > 0 && s.challenges.take(req.Gateway, req.Token, req.Challenge)
 	secret, err := generateToken()
 	if err != nil {
 		return nil, err
@@ -110,7 +110,7 @@ func (s *Service) SetPushRegistration(ctx context.Context, req apiv1server.SetPu
 		return setLogin(ctx, q, caller.Device, req.Login, secret)
 	})
 	switch {
-	case errors.Is(err, errUnproven) && req.Challenge.Len() > 0:
+	case errors.Is(err, errUnproven) && req.Challenge.CountBytes() > 0:
 		return nil, connect.NewError(connect.CodeFailedPrecondition, errStaleChallenge)
 	case errors.Is(err, errUnproven):
 		err = s.challenge(ctx, caller.Device, req.Gateway, req.Token)
@@ -190,8 +190,8 @@ func (s *Service) ReportSetup(ctx context.Context, req apiv1server.ReportSetupRe
 ) {
 	for _, fact := range req.Facts {
 		if fact.Stuck || fact.State == apiv1.SetupState_SETUP_STATE_FAILING {
-			s.logger.WarnContext(ctx, "setup step held up", logging.Attr.Step(fact.Step), logging.Attr.State(fact.State),
-				logging.Attr.Elapsed(time.Since(fact.Since)))
+			s.logger.WarnContext(ctx, "setup step held up", logging.Attr.LogStep(fact.Step), logging.Attr.LogState(fact.State),
+				logging.Attr.LogElapsed(time.Since(fact.Since)))
 		}
 	}
 	return &apiv1.ReportSetupResponse{}, nil

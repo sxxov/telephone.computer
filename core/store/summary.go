@@ -68,7 +68,7 @@ func classifyMedia(mediaJSON string) (media, error) {
 	}
 	var c event.MessageEventContent
 	if err := json.Unmarshal([]byte(mediaJSON), &c); err != nil {
-		return media{}, fmt.Errorf("%w: %w", errMediaJSON, sensitive.NewErr(err))
+		return media{}, fmt.Errorf("%w: %w", errMediaJSON, sensitive.WrapErr(err))
 	}
 	class := c.GetCapMsgType()
 	switch {

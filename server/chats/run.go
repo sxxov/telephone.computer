@@ -52,10 +52,10 @@ func (s *Service) run(ctx context.Context, key admitFlightKey, f *admitFlight, w
 	case err == nil:
 		begun = s.copies.CountPasses()
 	case kind == llm.SpendLimited:
-		s.logger.WarnContext(ctx, WaitsForSpend, logging.Attr.Err(err))
+		s.logger.WarnContext(ctx, WaitsForSpend, logging.Attr.LogErr(err))
 		o = outcome{failed: answerPending(spendRetry)}
 	default:
-		s.logger.ErrorContext(ctx, NotProcessed, logging.Attr.ErrClass(err))
+		s.logger.ErrorContext(ctx, NotProcessed, logging.Attr.LogErrClass(err))
 		o = outcome{failed: answerPending(pendingRetry)}
 	}
 }
@@ -154,7 +154,7 @@ func (s *Service) make(ctx context.Context, f *database.File, w work, g authz.Gr
 		result, err = ingest.RunPipeline(ctx, s.models, w.Window, recall(f, w.ChatKey))
 		switch kind := llm.ReadFailureKind(err); {
 		case kind == llm.Refused || kind == llm.InvalidOutput:
-			s.logger.WarnContext(ctx, FailedForGood, logging.Attr.Err(err))
+			s.logger.WarnContext(ctx, FailedForGood, logging.Attr.LogErr(err))
 			result, failed = ingest.Result{}, true
 		case err != nil:
 			return outcome{}, err

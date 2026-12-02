@@ -5,7 +5,7 @@
 // through sensitive.RevealIdentifier (scope.IdentifierReaders). A reveal anywhere else is reported; any other Reveal
 // function no package may call, until this analyzer names its readers. In those packages, a revealed value may only be
 // wrapped again, given to its encoder or consumer, or reduced to a fact (flow.go); and on the content path an error
-// made outside it may print what it was given, so each must leave it wrapped in sensitive.NewErr (errs.go), and it
+// made outside it may print what it was given, so each must leave it wrapped in sensitive.WrapErr (errs.go), and it
 // holds no generated code, whose errors that rule does not judge. Reflection's way around the values is bypass's to
 // report.
 package sensitive
@@ -49,7 +49,7 @@ var Analyzer = scope.Confine(&analysis.Analyzer{
 		"server/llm, a secret outside the packages that check or use a credential, or an opaque push identifier outside " +
 		"server/push/fcm and core/doorbell; in the content path and secret and identifier readers, a revealed value " +
 		"going elsewhere than a new sensitive value, its encoder or consumer, or a fact; and in server/ingest and " +
-		"server/llm, an error made outside them leaving them without sensitive.NewErr, and generated code",
+		"server/llm, an error made outside them leaving them without sensitive.WrapErr, and generated code",
 	Run:      run,
 	Requires: []*analysis.Analyzer{given.Analyzer},
 })

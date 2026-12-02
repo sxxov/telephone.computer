@@ -179,12 +179,12 @@ func reportAlert(ctx context.Context, a flyApp, out io.Writer) error {
 	}
 	reports.Environment = formatAlertEnvironment(a)
 	var log alertLines
-	client, err := sentry.New(reports, &http.Client{Transport: direct.Transport()}, logging.New(&log))
+	client, err := sentry.New(reports, &http.Client{Transport: direct.NewTransport()}, logging.New(&log))
 	if err != nil {
 		return err // the drill was built without -trimpath, as mise never builds it
 	}
-	logging.NewReporting(&log, client).ErrorContext(ctx, logging.Panicked,
-		logging.Attr.Panic(reflect.TypeFor[forced]()), logging.Attr.Stack())
+	logging.MakeReporting(&log, client).ErrorContext(ctx, logging.Panicked,
+		logging.Attr.LogPanic(reflect.TypeFor[forced]()), logging.Attr.LogStack())
 	closing, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 	err = errors.Join(client.Close(closing), log.checkSent())

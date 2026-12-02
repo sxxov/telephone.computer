@@ -86,7 +86,7 @@ func (s *Sender) Send(ctx context.Context, token, collapse string, bell *apiv1.D
 	switch {
 	case err != nil:
 		// net/http can quote upstream bytes, for example a malformed Location header.
-		return sensitive.NewErr(err)
+		return sensitive.WrapErr(err)
 	case status == http.StatusOK:
 		return nil
 	case status == http.StatusNotFound, status == http.StatusBadRequest && slices.ContainsFunc(readDetails(answer), isAboutToken):

@@ -98,7 +98,7 @@ func TestAFailedCallReachesSentryWithoutItsContent(t *testing.T) {
 					return next(ctx, req)
 				}
 			})
-			ts, client := endpoint.ServeState(logging.NewReporting(log, reports), tc.call,
+			ts, client := endpoint.ServeState(logging.MakeReporting(log, reports), tc.call,
 				connect.WithInterceptors(authorized))
 			if _, err := client.GetState(t.Context(), &apiv1.GetStateRequest{}); err == nil {
 				t.Fatal("the call succeeded")
@@ -123,7 +123,7 @@ func TestAReportLikeOneQueuedWithinEveryIsDropped(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		logger := logging.NewReporting(log, reports)
+		logger := logging.MakeReporting(log, reports)
 		for range 3 {
 			logger.Error("replica pass failed", logging.Attr.Set(store.ControlFile))
 			time.Sleep(time.Minute)
@@ -170,7 +170,7 @@ func TestAfterSentryAsksForNoMoreNothingIsSentUntilItsTime(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				logger := logging.NewReporting(log, reports)
+				logger := logging.MakeReporting(log, reports)
 				logger.Error("deferred work panicked", logging.Attr.Set("refused"))
 				synctest.Wait() // until the client has sent it
 				notSent := 1    // the refused report
@@ -212,7 +212,7 @@ func TestWithoutADSNNothingIsSent(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		logging.NewReporting(io.Discard, reports).Error("server stopped")
+		logging.MakeReporting(io.Discard, reports).Error("server stopped")
 		if err := reports.Close(t.Context()); err != nil || reports.IsOn() {
 			t.Errorf("an unset DSN closed with %v, on: %v; want nil, and off", err, reports.IsOn())
 		}

@@ -37,7 +37,7 @@ func TestEveryServiceOfTheAPIIsMountedBehindTheGate(t *testing.T) {
 		config.Config{PublicURL: "https://server.test"}, push.Gateways{}, logger)
 	ts := endpoint.Serve(mux, logger)
 	t.Cleanup(ts.Close)
-	all := procedure.All()
+	all := procedure.ListAll()
 	if len(all) == 0 {
 		t.Fatal("api.v1 has no service, so the test checks nothing")
 	}

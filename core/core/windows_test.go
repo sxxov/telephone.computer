@@ -62,7 +62,7 @@ func answerStates(n int, failLast bool, sentAt time.Time, answers []*apiv1.Uploa
 		Parts: []*apiv1.WindowPart{{Text: "hi"}}}}
 	history := apiv1.WindowKind_WINDOW_KIND_HISTORY
 	req := &apiv1.UploadWindowRequest{ChatKey: backend.ChatKey, Kind: history, Messages: messages,
-		WindowKey: window.Key(backend.ChatKey, history, window.Sources(messages, window.Uploaded))}
+		WindowKey: window.DeriveKey(backend.ChatKey, history, window.ListSources(messages, window.ReadUploaded))}
 	for _, res := range answers {
 		e, err := backend.Refuse(req, connect.CodeUnavailable, nil)
 		if res != nil {

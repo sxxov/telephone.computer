@@ -16,7 +16,7 @@ func TestTheWaitDoublesWithEachFailureUpToItsMost(t *testing.T) {
 	} {
 		t.Run(strconv.FormatInt(n, 10), func(t *testing.T) {
 			t.Parallel()
-			if got := Doubling(first, most, n); got != want {
+			if got := DeriveDoubling(first, most, n); got != want {
 				t.Errorf("Doubling(%v, %v, %d) = %v, want %v", first, most, n, got, want)
 			}
 		})

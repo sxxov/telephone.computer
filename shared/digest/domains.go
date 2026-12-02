@@ -13,7 +13,7 @@ const (
 	CanonicalChat Domain = "canonical_chat.v1"
 	// AccountKey names one linked account: a login on a network (canon.FormatAccountKey).
 	AccountKey Domain = "account_key.v1"
-	// WindowKey names one window of messages (window.Key).
+	// WindowKey names one window of messages (window.DeriveKey).
 	WindowKey Domain = "window_key.v1"
 	// RememberKey names one Remember this of one message at one revision (server/chats): its run, and the window_key of
 	// the memories it makes, which no window's key equals.

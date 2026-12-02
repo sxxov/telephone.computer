@@ -20,12 +20,12 @@ func MatchMemories(ctx context.Context, db *tenantdb.Queries, words sensitive.Te
 ) {
 	state, err := db.SearchFormats(ctx)
 	if err != nil {
-		return nil, sensitive.NewErr(err)
+		return nil, sensitive.WrapErr(err)
 	}
 	source, target, err := tokenizer.ParseQueryForRanges(state.Source, state.Target, state.Cursor, state.HighWater,
 		sensitive.RevealText(words))
 	if err != nil {
-		return nil, sensitive.NewErr(err)
+		return nil, sensitive.WrapErr(err)
 	}
 	if source.Any == "" && target.Any == "" {
 		return nil, nil
@@ -33,5 +33,5 @@ func MatchMemories(ctx context.Context, db *tenantdb.Queries, words sensitive.Te
 	rows, err := db.ListMatchingMemories(ctx, tenantdb.ListMatchingMemoriesParams{
 		SourceMatch: source.Any, TargetMatch: target.Any, Chats: chats, Limit: limit,
 	})
-	return rows, sensitive.NewErr(err)
+	return rows, sensitive.WrapErr(err)
 }

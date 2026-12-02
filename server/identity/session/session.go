@@ -48,7 +48,7 @@ func ReadCaller(ctx context.Context) Caller {
 }
 
 // Gate returns the gate api.NewMux admits each call through, over control.db: a call to a method that needs no
-// session (procedure.SessionFree, SignIn alone) with none, and every other call with a live one as Authorization:
+// session (procedure.IsSessionFree, SignIn alone) with none, and every other call with a live one as Authorization:
 // Bearer <session token>, which it runs as the session's Caller. It reads the
 // header, deletes it and digests the token first, on every call, SignIn's too, so no interceptor or handler after it
 // sees the token. It reads one row, from the read pool: the digest lookup alone decides, so a token of the wrong
@@ -58,7 +58,7 @@ func Gate(control *database.File) connect.RequestGateFunc {
 		token, bearer := strings.CutPrefix(header.Get("Authorization"), "Bearer ")
 		header.Del("Authorization")
 		sum := digest.Sum(digest.Session, token)
-		if procedure.SessionFree(spec.Procedure) {
+		if procedure.IsSessionFree(spec.Procedure) {
 			return ctx, nil
 		}
 		if !bearer {

@@ -246,7 +246,7 @@ func TestNotModifiedReachesAGetAsA304(t *testing.T) {
 	sink.Clean(t, log, `"msg":"call not modified","procedure":"`+apiv1connect.StateServiceGetStateProcedure+`"`)
 }
 
-// A plain route is not Connect's: net/http recovers its panic, and logging.HTTPErrors keeps only the frames, so the
+// A plain route is not Connect's: net/http recovers its panic, and logging.WrapHTTPErrors keeps only the frames, so the
 // value, the client's address and the URL never reach the log.
 func TestAPanicInAPlainRouteIsLoggedWithoutItsValueOrURL(t *testing.T) {
 	t.Parallel()

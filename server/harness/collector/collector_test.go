@@ -65,7 +65,7 @@ func TestSentTakesAnEventOnlyWhenItHoldsWhatItMustAndNothingItMayNot(t *testing.
 			if err != nil {
 				return err
 			}
-			logging.NewReporting(io.Discard, reports).Error("server stopped")
+			logging.MakeReporting(io.Discard, reports).Error("server stopped")
 			return reports.Close(ctx)
 		}},
 		"an event holding the content": {send: func(ctx context.Context, client *http.Client) error {

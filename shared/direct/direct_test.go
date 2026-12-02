@@ -14,10 +14,10 @@ import (
 // them too, with a dialer of its own; and each is its own: tuning one leaves the next alone.
 func TestATransportTakesNoProxyAndIsItsOwn(t *testing.T) {
 	t.Parallel()
-	first := direct.Transport()
+	first := direct.NewTransport()
 	first.MaxIdleConnsPerHost = 64
-	second := direct.Transport()
-	hasty := direct.Hasty(time.Second)
+	second := direct.NewTransport()
+	hasty := direct.MakeHasty(time.Second)
 	if first.Proxy != nil || second.Proxy != nil || hasty.Proxy != nil {
 		t.Error("a transport takes a proxy")
 	}
@@ -45,19 +45,19 @@ func TestRetryAfterReadsSecondsOrAnHTTPDate(t *testing.T) {
 		value func(now time.Time) string // the header's value; empty: no header
 		want  time.Duration
 	}{
-		"seconds":                              {value: is("2"), want: 2 * time.Second},
-		"an HTTP date":                         {value: date(5 * time.Second), want: 5 * time.Second},
-		"an HTTP date gone":                    {value: date(-5 * time.Second), want: 0},
-		"more than a Duration":                 {value: is("10000000000"), want: longest},
-		"more than a uint64":                   {value: is("99999999999999999999"), want: longest},
-		"more than a uint64, then not a digit": {value: is("99999999999999999999x"), want: -1},
-		"no header":                            {value: is(""), want: -1},
-		"neither":                              {value: is("soon"), want: -1},
-		"negative seconds":                     {value: is("-2"), want: -1},
-		"a signed number":                      {value: is("+2"), want: -1},
-		"a fraction":                           {value: is("1.5"), want: -1},
-		"an exponent past a range":             {value: is("1e300"), want: -1},
-		"infinity":                             {value: is("inf"), want: -1},
+		"seconds":                              {value: sayValue("2"), want: 2 * time.Second},
+		"an HTTP date":                         {value: sayDate(5 * time.Second), want: 5 * time.Second},
+		"an HTTP date gone":                    {value: sayDate(-5 * time.Second), want: 0},
+		"more than a Duration":                 {value: sayValue("10000000000"), want: longest},
+		"more than a uint64":                   {value: sayValue("99999999999999999999"), want: longest},
+		"more than a uint64, then not a digit": {value: sayValue("99999999999999999999x"), want: -1},
+		"no header":                            {value: sayValue(""), want: -1},
+		"neither":                              {value: sayValue("soon"), want: -1},
+		"negative seconds":                     {value: sayValue("-2"), want: -1},
+		"a signed number":                      {value: sayValue("+2"), want: -1},
+		"a fraction":                           {value: sayValue("1.5"), want: -1},
+		"an exponent past a range":             {value: sayValue("1e300"), want: -1},
+		"infinity":                             {value: sayValue("inf"), want: -1},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -74,10 +74,12 @@ func TestRetryAfterReadsSecondsOrAnHTTPDate(t *testing.T) {
 	}
 }
 
-// is is a Retry-After value that is value whenever it is read.
-func is(value string) func(now time.Time) string { return func(time.Time) string { return value } }
+// sayValue returns a Retry-After value that is value whenever it is read.
+func sayValue(value string) func(now time.Time) string {
+	return func(time.Time) string { return value }
+}
 
-// date is a Retry-After value that names the time in after from now as an HTTP date.
-func date(after time.Duration) func(now time.Time) string {
+// sayDate returns a Retry-After value that names the time in after from now as an HTTP date.
+func sayDate(after time.Duration) func(now time.Time) string {
 	return func(now time.Time) string { return now.Add(after).UTC().Format(http.TimeFormat) }
 }

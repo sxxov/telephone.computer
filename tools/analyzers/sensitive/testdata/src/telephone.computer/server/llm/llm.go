@@ -69,14 +69,14 @@ func (g *Gateway) post(ctx context.Context, x exchange) (*http.Response, error) 
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, "https://api.openai.com/v1/"+x.path,
 		bytes.NewReader(x.body))
 	if err != nil {
-		return nil, sensitive.NewErr(err)
+		return nil, sensitive.WrapErr(err)
 	}
 	authorize(req, g.key)
 	if len(x.body) > 1<<30 {
 		return nil, &Failure{Code: string(x.body)} // want `a revealed value goes where it may leave`
 	}
 	resp, err := g.client.Do(req)
-	return resp, sensitive.NewErr(err)
+	return resp, sensitive.WrapErr(err)
 }
 
 // attempt reads the answer, which may echo what the request held.
@@ -94,7 +94,7 @@ func (g *Gateway) attempt(ctx context.Context, x exchange) ([]byte, error) {
 
 func readAll(body io.ReadCloser, limit int64) ([]byte, error) {
 	out, err := io.ReadAll(io.LimitReader(body, limit+1))
-	return out, sensitive.NewErr(errors.Join(err, body.Close()))
+	return out, sensitive.WrapErr(errors.Join(err, body.Close()))
 }
 
 func (g *Gateway) send(ctx context.Context, x exchange) ([]byte, usage, error) {
@@ -150,7 +150,7 @@ func (g *Gateway) Extract(ctx context.Context, t sensitive.Text) (ExtractOutput,
 	}
 	var out ExtractOutput
 	if err := json.Unmarshal(answer, &out); err != nil {
-		return ExtractOutput{}, sensitive.NewErr(err)
+		return ExtractOutput{}, sensitive.WrapErr(err)
 	}
 	return out, nil
 }

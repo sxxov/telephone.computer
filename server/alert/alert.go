@@ -72,9 +72,9 @@ func check(now, start time.Time, percent int, diskErr error, status replica.Stat
 	logger *slog.Logger,
 ) {
 	if diskErr != nil {
-		logger.Error("data volume use unreadable", logging.Attr.Err(diskErr))
+		logger.Error("data volume use unreadable", logging.Attr.LogErr(diskErr))
 	} else if percent > DiskPercent {
-		logger.Error(DiskFull, logging.Attr.Percent(percent))
+		logger.Error(DiskFull, logging.Attr.LogPercent(percent))
 	}
 	for name, p := range status.Passes {
 		limit := TenantsLag
@@ -86,11 +86,11 @@ func check(now, start time.Time, percent int, diskErr error, status replica.Stat
 			since = start
 		}
 		if lag := now.Sub(since); lag > limit {
-			logger.Error(Lags, logging.Attr.Set(name), logging.Attr.Age(lag))
+			logger.Error(Lags, logging.Attr.Set(name), logging.Attr.LogAge(lag))
 		}
 	}
 	if age > DeferredAge {
-		logger.Error(Late, logging.Attr.Age(age))
+		logger.Error(Late, logging.Attr.LogAge(age))
 	}
 }
 

@@ -15,7 +15,7 @@
 //   - the logger goes to no dependency, a module outside the repository and the standard library, which would log text
 //     of its own: no *slog.Logger, slog.Handler or *log.Logger is passed to one or set in its structs' fields. In the
 //     standard library only log/slog and net/http log: slog.NewLogLogger, which turns what it is given into messages,
-//     takes only a handler shared/logging made, such as HTTPErrors for http.Server's ErrorLog, and no *log.Logger
+//     takes only a handler shared/logging made, such as WrapHTTPErrors for http.Server's ErrorLog, and no *log.Logger
 //     method is called.
 //
 // In code the core runs, core/ and shared/ but shared/logging, tests included, it holds an error to being logged by
@@ -48,7 +48,7 @@ var Analyzer = scope.Confine(&analysis.Analyzer{
 	Name: "logging",
 	Doc: "reports, in server/ and shared/, a log message that is no constant, a logging.Name made from a value, a " +
 		"connect.Spec the code built, and the logger handed to a dependency, which logs text of its own; in code " +
-		"the core runs, logging.Attrs.Err selected or reached through an interface, which logs an error's text; and " +
+		"the core runs, logging.Attrs.LogErr selected or reached through an interface, which logs an error's text; and " +
 		"in product code, a zerolog logger given a writer or a hook outside bridge.WrapLog, which drops what " +
 		"bridgev2 logs",
 	Run:      run,
@@ -190,7 +190,7 @@ func (c *checker) checkSelector(sel *ast.SelectorExpr) {
 	}
 	if is(selection.Recv(), "log", "Logger") {
 		c.pass.Reportf(sel.Sel.Pos(), "uses (*log.Logger).%s: the server's one *log.Logger is http.Server's ErrorLog, "+
-			"for net/http's own lines, which logging.HTTPErrors keeps from the message", fn.Name())
+			"for net/http's own lines, which logging.WrapHTTPErrors keeps from the message", fn.Name())
 		return
 	}
 	if _, ok := c.findMessageAt(fn); !ok {
@@ -242,7 +242,7 @@ func (c *checker) checkCall(call *ast.CallExpr) {
 		c.pass.Reportf(call.Args[2].Pos(), "a record's message is a constant")
 	case fn.FullName() == slogPath+".NewLogLogger" && len(call.Args) == 2 && !c.isMadeByLogging(call.Args[0]):
 		c.pass.Reportf(call.Args[0].Pos(), "slog.NewLogLogger turns the text it is given into messages: give it a "+
-			"handler shared/logging made for it, as HTTPErrors")
+			"handler shared/logging made for it, as WrapHTTPErrors")
 	case fn.Pkg() != nil && isDependency(fn.Pkg().Path()):
 		for _, arg := range call.Args {
 			if c.isLoggerType(c.pass.TypesInfo.TypeOf(arg)) {

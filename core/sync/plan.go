@@ -123,7 +123,7 @@ func queue(ctx context.Context, q *coredb.Queries, chat coredb.ListPlannedChatsR
 		return err
 	}
 	return q.InsertUpload(ctx, coredb.InsertUploadParams{
-		WindowKey: window.Key(chat.Key, w.kind, window.Sources(store.BuildWindowMessages(w.rows), window.Uploaded)), ChatID: chat.ID,
+		WindowKey: window.DeriveKey(chat.Key, w.kind, window.ListSources(store.BuildWindowMessages(w.rows), window.ReadUploaded)), ChatID: chat.ID,
 		Kind: w.kind, Rowids: string(b), FirstTs: w.rows[0].SortTs, NextAt: now,
 	})
 }
@@ -177,7 +177,7 @@ func cut(rows []coredb.Message, after int64, liveFrom time.Time, zone *time.Loca
 		}
 		cost := 0
 		for _, part := range message {
-			cost += window.Tokens(part.Text)
+			cost += window.CountTokens(part.Text)
 		}
 		y, m, d := sent.In(zone).Date()
 		on := time.Date(y, m, d, 0, 0, 0, 0, zone)

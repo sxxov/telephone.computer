@@ -22,7 +22,7 @@ import (
 // (.golangci.yml's zerolog list); this rule holds the methods code reaches without naming their package, as bridgev2's
 // config reaches zeroconfig's. It knows them by their objects in the packages the code reaches, however a package is
 // named, and fails when it reaches zerolog or zeroconfig and finds one of them not there, which would leave it refusing
-// nothing. As with Attrs.Err (core.go), each place code can call one counts (reach.ListUses): a selection; a type
+// nothing. As with Attrs.LogErr (core.go), each place code can call one counts (reach.ListUses): a selection; a type
 // argument whose methods or its pointer's include one; and such a value converted to an interface or a type parameter,
 // through which code could call it by another name, as a *zeroconfig.Config reached through bridgeconfig's Logging
 // field. A test may build a logger, to capture what bridgev2 logs, and a tool, outside product code, is no part of the

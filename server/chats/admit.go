@@ -150,12 +150,12 @@ func measureSize(req apiv1server.UploadWindowRequest) int {
 	for _, messages := range [][]apiv1server.WindowMessage{req.Messages, req.Context} {
 		for _, m := range messages {
 			for _, part := range m.Parts {
-				n += part.Text.Len() + part.Media.Data.Len()
+				n += part.Text.CountBytes() + part.Media.Data.CountBytes()
 			}
 		}
 	}
 	for _, p := range req.Participants {
-		n += p.Name.Len()
+		n += p.Name.CountBytes()
 	}
 	return n
 }

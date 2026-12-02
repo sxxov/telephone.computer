@@ -49,7 +49,7 @@ import (
 // function but a sink's may take a revealed value, which a sink, a package variable, a field of the package's struct
 // and an error may not (consume.go). On the content path, it also reports an error made outside it going anywhere but
 // where errs.go follows it (an assignment, a send, a return, a struct of the package's), a destination, a builtin,
-// errors' and fmt's error functions, sensitive.NewErr and the content path's functions; its methods' and fields'
+// errors' and fmt's error functions, sensitive.WrapErr and the content path's functions; its methods' and fields'
 // results are followed as revealed values. Reflection's way around the values is bypass's to report.
 
 // buffers are the in-memory buffer types (given.Buffers), whose methods may take a revealed value, which their value
@@ -345,7 +345,7 @@ func (f *flow) checkNode(root ast.Node, fn *types.Func, consumer bool) {
 				f.pass.Reportf(x.Pos(), "%s", f.formatMessage(m))
 			case m == 0 && f.isForeign(x) && !allowedForeign(x, stack):
 				f.pass.Reportf(x.Pos(), "an error made outside server/ingest and server/llm goes where it may leave the "+
-					"content path, and its text may hold what it was given: wrap it in sensitive.NewErr first")
+					"content path, and its text may hold what it was given: wrap it in sensitive.WrapErr first")
 			}
 		}
 		stack = append(stack, node)
@@ -630,7 +630,7 @@ func (f *flow) takes(call *ast.CallExpr, x ast.Expr, m mark) bool {
 
 // allowsForeign says the foreign error x may go where its parent, the top of stack, takes it: where errs.go follows
 // it (an assignment, a send, a return, a struct of the content path's), to errors' and fmt's error functions, to
-// sensitive.NewErr and to the content path's functions; and its methods and fields, whose results the rule checks.
+// sensitive.WrapErr and to the content path's functions; and its methods and fields, whose results the rule checks.
 func (f *flow) allowsForeign(x ast.Expr, stack []ast.Node) bool {
 	info := f.pass.TypesInfo
 	switch parent := stack[len(stack)-1].(type) {
@@ -649,7 +649,7 @@ func (f *flow) allowsForeign(x ast.Expr, stack []ast.Node) bool {
 			return false
 		}
 		switch fn.FullName() {
-		case "errors.Is", "errors.As", "errors.Join", "errors.Unwrap", "fmt.Errorf", scope.Sensitive + ".NewErr":
+		case "errors.Is", "errors.As", "errors.Join", "errors.Unwrap", "fmt.Errorf", scope.Sensitive + ".WrapErr":
 			return true
 		}
 		return isMine(fn)

@@ -8,5 +8,5 @@ import (
 )
 
 func Errors(logger *slog.Logger, err error) {
-	logger.Error("failed", logging.Attr.Text(err))
+	logger.Error("failed", logging.Attr.LogText(err))
 }

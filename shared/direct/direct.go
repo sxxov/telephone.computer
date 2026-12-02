@@ -15,10 +15,10 @@ import (
 	"time"
 )
 
-// Transport returns a new transport with no proxy, for one client to tune and own: a clone of net/http's
+// NewTransport returns a new transport with no proxy, for one client to tune and own: a clone of net/http's
 // DefaultTransport, whose settings each Go release keeps (proposal 0011), without its Proxy, which takes the proxy
 // from the environment. This is the one package that may name DefaultTransport (tools/analyzers/boundary).
-func Transport() *http.Transport {
+func NewTransport() *http.Transport {
 	t := http.DefaultTransport.(*http.Transport).Clone()
 	t.Proxy = nil
 	return t
@@ -27,11 +27,11 @@ func Transport() *http.Transport {
 // keepAlive is how often a hasty transport's dialer probes an idle connection.
 const keepAlive = 30 * time.Second
 
-// Hasty returns Transport's transport with a dialer of its own, which gives up connecting after connect, for a client
-// whose host must answer fast: OpenAI's gateway. The content path is handed this transport, never a dialer, and sets
-// none (tools/analyzers/disk), so it needs no import of net, which would let it open any socket.
-func Hasty(connect time.Duration) *http.Transport {
-	t := Transport()
+// MakeHasty returns Transport's transport with a dialer of its own, which gives up connecting after connect, for a
+// client whose host must answer fast: OpenAI's gateway. The content path is handed this transport, never a dialer, and
+// sets none (tools/analyzers/disk), so it needs no import of net, which would let it open any socket.
+func MakeHasty(connect time.Duration) *http.Transport {
+	t := NewTransport()
 	t.DialContext = (&net.Dialer{Timeout: connect, KeepAlive: keepAlive}).DialContext
 	return t
 }

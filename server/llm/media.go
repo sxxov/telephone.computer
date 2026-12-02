@@ -13,13 +13,13 @@ import (
 // AudioSecondsMax, seconds being its length as the device reported it or 0 when unknown; or "" for media no model
 // reads. Describe and Transcribe take only media it routes to them.
 func ChooseMediaTask(mediaType string, media sensitive.Media, seconds float64) Task {
-	if media.Len() == 0 {
+	if media.CountBytes() == 0 {
 		return ""
 	}
-	if image := mapImageType(media); image != "" && image == mediaType && media.Len() <= ImageBytesMax {
+	if image := mapImageType(media); image != "" && image == mediaType && media.CountBytes() <= ImageBytesMax {
 		return DescribeMedia
 	}
-	if formatAudioFile(mediaType) != "" && media.Len() <= AudioBytesMax && seconds >= 0 && seconds <= AudioSecondsMax {
+	if formatAudioFile(mediaType) != "" && media.CountBytes() <= AudioBytesMax && seconds >= 0 && seconds <= AudioSecondsMax {
 		return Transcribe
 	}
 	return ""

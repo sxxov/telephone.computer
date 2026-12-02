@@ -57,7 +57,7 @@ func monitorServer(ctx context.Context, args []string, stderr *os.File, logger *
 			select {
 			case s := <-stops:
 				if err := server.Process.Signal(s); err != nil && !errors.Is(err, os.ErrProcessDone) {
-					logger.Warn("stop signal not passed on", logging.Attr.Err(err))
+					logger.Warn("stop signal not passed on", logging.Attr.LogErr(err))
 				}
 			case <-done:
 				return

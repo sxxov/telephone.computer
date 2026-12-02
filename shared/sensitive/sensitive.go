@@ -53,8 +53,8 @@ func RevealText(text Text) string {
 	return text.reveal()
 }
 
-// Len is the text's length in bytes, for bounds checked outside the content path.
-func (text Text) Len() int { return len(RevealText(text)) }
+// CountBytes counts the text's bytes, for bounds checked outside the content path.
+func (text Text) CountBytes() int { return len(RevealText(text)) }
 
 // Media is raw media bytes: an attachment on its way to the model, unparsed. The zero Media is empty.
 type Media struct {
@@ -76,8 +76,8 @@ func RevealMedia(media Media) []byte {
 	return media.reveal()
 }
 
-// Len is the media's size in bytes, so admission can check window.MediaBytesMax without revealing it.
-func (media Media) Len() int { return len(RevealMedia(media)) }
+// CountBytes counts the media's bytes, so admission can check window.MediaBytesMax without revealing it.
+func (media Media) CountBytes() int { return len(RevealMedia(media)) }
 
 // Secret is a credential: an ID token or a nonce a request carries, or a key from the server's configuration. The
 // server never logs or prints one, and keeps one only as its digest (shared/digest). The zero Secret is empty.
@@ -99,8 +99,8 @@ func RevealSecret(secret Secret) string {
 	return secret.credential()
 }
 
-// Len is the credential's length in bytes, so code that may not reveal it can still tell whether one is set.
-func (secret Secret) Len() int { return len(RevealSecret(secret)) }
+// CountBytes counts the credential's bytes, so code that may not reveal it can still tell whether one is set.
+func (secret Secret) CountBytes() int { return len(RevealSecret(secret)) }
 
 // Identifier is an opaque value such as a push doorbell, which also carries a secret when it is a challenge.
 // The zero Identifier is empty.
@@ -133,8 +133,8 @@ type Err struct {
 	wrapped func() error
 }
 
-// NewErr wraps err, which may quote content, or returns nil for a nil err.
-func NewErr(err error) error {
+// WrapErr wraps err, which may quote content, or returns nil for a nil err.
+func WrapErr(err error) error {
 	if err == nil {
 		return nil
 	}
@@ -145,7 +145,7 @@ func NewErr(err error) error {
 func (*Err) Error() string { return Redacted }
 
 // Is reports whether the wrapped error is target, or wraps it, for errors.Is.
-func (e *Err) Is(target error) bool { return errors.Is(e.cause(), target) }
+func (e *Err) Is(target error) bool { return errors.Is(e.readWrapped(), target) }
 
 // As finds the first error in the wrapped error's chain that matches target, for errors.As and errors.AsType, when
 // target, a non-nil pointer as they ensure, points to a concrete type. It refuses a pointer to an interface: that names
@@ -154,11 +154,11 @@ func (e *Err) As(target any) bool {
 	if reflect.TypeOf(target).Elem().Kind() == reflect.Interface {
 		return false
 	}
-	return errors.As(e.cause(), target)
+	return errors.As(e.readWrapped(), target)
 }
 
-// cause is the wrapped error, or nil for the zero Err.
-func (e *Err) cause() error {
+// readWrapped returns the wrapped error, or nil for the zero Err.
+func (e *Err) readWrapped() error {
 	if e.wrapped == nil {
 		return nil
 	}

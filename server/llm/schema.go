@@ -89,11 +89,11 @@ func (o schemaObject) MarshalJSON() ([]byte, error) {
 		}
 		key, err := json.Marshal(m.key)
 		if err != nil {
-			return nil, sensitive.NewErr(err)
+			return nil, sensitive.WrapErr(err)
 		}
 		value, err := json.Marshal(m.value)
 		if err != nil {
-			return nil, sensitive.NewErr(err)
+			return nil, sensitive.WrapErr(err)
 		}
 		out.Write(key)
 		out.WriteByte(':')

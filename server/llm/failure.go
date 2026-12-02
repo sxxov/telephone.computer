@@ -65,7 +65,7 @@ func ReadFailureKind(err error) FailureKind {
 // BuildAbortedFailure is the failure of work its caller gave up on before an answer: a timeout that may pass when the
 // work runs again, whose cause is why, such as the caller's context's error.
 func BuildAbortedFailure(cause error) *Failure {
-	return &Failure{Kind: Timeout, Retryable: true, Code: "aborted", cause: sensitive.NewErr(cause)}
+	return &Failure{Kind: Timeout, Retryable: true, Code: "aborted", cause: sensitive.WrapErr(cause)}
 }
 
 func buildFailure(kind FailureKind, retryable bool, code string) *Failure {

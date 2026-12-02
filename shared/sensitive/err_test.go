@@ -17,7 +17,7 @@ import (
 // interface the Err itself fits takes the Err.
 func TestErrHandsItsErrorOnlyToAConcreteTarget(t *testing.T) {
 	t.Parallel()
-	called := NewErr(&url.Error{Op: "Post", URL: "https://api.example/v1?q=" + textContent, Err: io.ErrUnexpectedEOF})
+	called := WrapErr(&url.Error{Op: "Post", URL: "https://api.example/v1?q=" + textContent, Err: io.ErrUnexpectedEOF})
 	type unwrapper interface {
 		error
 		Unwrap() error

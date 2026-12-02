@@ -87,7 +87,7 @@ const connectTimeout = embedTimeout / 2
 // no proxy, whatever the environment says, giving up connecting after connectTimeout, and with connections enough for
 // the calls it makes at once to one host.
 func NewTransport() *http.Transport {
-	t := direct.Hasty(connectTimeout)
+	t := direct.MakeHasty(connectTimeout)
 	t.MaxIdleConns, t.MaxIdleConnsPerHost = 64, 64
 	return t
 }
@@ -100,7 +100,7 @@ func wait(ctx context.Context, d time.Duration) error {
 	case <-timer.C:
 		return nil
 	case <-ctx.Done():
-		return sensitive.NewErr(context.Cause(ctx))
+		return sensitive.WrapErr(context.Cause(ctx))
 	}
 }
 

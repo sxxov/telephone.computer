@@ -23,16 +23,16 @@ type wrapped struct{ connect.Spec }
 // Specs logs a call's procedure from the Spec Connect gave it, and from Specs the code made.
 func Specs(logger *slog.Logger, req connect.AnyRequest, r *http.Request, m mirror) {
 	spec := req.Spec()
-	logger.Info("call", logging.Attr.Procedure(spec))
-	logger.Info("call", logging.Attr.Procedure(connect.Spec{Procedure: r.URL.Path})) // want `builds a connect.Spec`
-	logger.Info("call", logging.Attr.Procedure(connect.Spec(m)))                     // want `builds a connect.Spec`
-	spec.Procedure = r.URL.Path                                                      // want `builds a connect.Spec`
-	spec.IdempotencyLevel++                                                          // want `builds a connect.Spec`
-	path := &spec.Procedure                                                          // want `builds a connect.Spec`
+	logger.Info("call", logging.Attr.LogProcedure(spec))
+	logger.Info("call", logging.Attr.LogProcedure(connect.Spec{Procedure: r.URL.Path})) // want `builds a connect.Spec`
+	logger.Info("call", logging.Attr.LogProcedure(connect.Spec(m)))                     // want `builds a connect.Spec`
+	spec.Procedure = r.URL.Path                                                         // want `builds a connect.Spec`
+	spec.IdempotencyLevel++                                                             // want `builds a connect.Spec`
+	path := &spec.Procedure                                                             // want `builds a connect.Spec`
 	*path = r.URL.RawQuery
 	w := wrapped{Spec: spec}
 	w.Procedure = r.URL.Path    // want `builds a connect.Spec`
 	specs := []connect.Spec{{}} // want `builds a connect.Spec`
 	var zero connect.Spec
-	logger.Info("call", logging.Attr.Procedure(zero), logging.Attr.Procedure(w.Spec), logging.Attr.Procedure(specs[0]))
+	logger.Info("call", logging.Attr.LogProcedure(zero), logging.Attr.LogProcedure(w.Spec), logging.Attr.LogProcedure(specs[0]))
 }

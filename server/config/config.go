@@ -339,7 +339,7 @@ func Load(getenv func(string) string) (Config, error) {
 				"the server uses reads it itself", name))
 		}
 	}
-	if c.Environment == Production && c.Identity.DevKey.Len() > 0 {
+	if c.Environment == Production && c.Identity.DevKey.CountBytes() > 0 {
 		problems = append(problems, errors.New("DEV_SIGN_IN_KEY is set, which production refuses: it lets anyone "+
 			"holding the key sign in as anyone"))
 	}

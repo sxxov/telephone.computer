@@ -59,7 +59,7 @@ func RebuildSearch(ctx context.Context, tenants *Tenants, users []string, logger
 			return
 		}
 		if err != nil {
-			logger.ErrorContext(ctx, "a memory search rebuild stopped", logging.Attr.ErrClass(err))
+			logger.ErrorContext(ctx, "a memory search rebuild stopped", logging.Attr.LogErrClass(err))
 		}
 	}
 }

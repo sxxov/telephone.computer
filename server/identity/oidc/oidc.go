@@ -136,7 +136,7 @@ func New(cfg config.Identity, restored time.Time, client *http.Client, logger *s
 			issuers: googleIssuers, audiences: cfg.Google, algorithm: jose.RS256, key: c.google.findKey,
 		}
 	}
-	if cfg.DevKey.Len() > 0 {
+	if cfg.DevKey.CountBytes() > 0 {
 		c.providers[apiv1.Provider_PROVIDER_DEV] = provider{
 			issuers: []string{DevIssuer}, audiences: []string{DevAudience}, algorithm: jose.HS256, secret: cfg.DevKey,
 		}

@@ -3,7 +3,7 @@
 // target chat's recent memories, the memories about the same people, and the BM25 candidates of the target's words,
 // which server/ingest's MatchMemories finds, since only the content path may open them. It reranks the candidates
 // exactly by vector and reports its coverage (NF-11). It never opens content: the words stay a sensitive.Text, and
-// every error is wrapped in sensitive.NewErr where it enters.
+// every error is wrapped in sensitive.WrapErr where it enters.
 package search
 
 import (
@@ -125,23 +125,23 @@ func (s *Searcher) grant(ctx context.Context, q Query) (map[string][]string, sug
 	err := s.control.Read(ctx, func(tx *sql.Tx) error {
 		candidates, err := authz.ListCandidates(ctx, tx, q.Space)
 		if err != nil {
-			return sensitive.NewErr(err)
+			return sensitive.WrapErr(err)
 		}
 		var refusal *connect.Error
 		for _, c := range candidates {
 			if _, err := authz.Check(ctx, tx, q.Actor, authz.ReadMemories, c); errors.As(err, &refusal) {
 				continue
 			} else if err != nil {
-				return sensitive.NewErr(err)
+				return sensitive.WrapErr(err)
 			}
 			granted[c.Owner] = append(granted[c.Owner], c.Chat)
 		}
 		if len(granted) == 0 {
-			return sensitive.NewErr(cmp.Or[error](refusal, connect.NewError(connect.CodePermissionDenied,
+			return sensitive.WrapErr(cmp.Or[error](refusal, connect.NewError(connect.CodePermissionDenied,
 				authz.ErrNotShared)))
 		}
 		epochs, err = suggest.ReadEpochs(ctx, tx, q.Space, q.Target, granted)
-		return sensitive.NewErr(err)
+		return sensitive.WrapErr(err)
 	})
 	return granted, epochs, err
 }
@@ -159,16 +159,16 @@ func (s *Searcher) read(ctx context.Context, owner string, chats []string, q Que
 	defer cancel()
 	f, release, err := s.tenants.Open(ctx, owner)
 	if err != nil {
-		return nil, sensitive.NewErr(err)
+		return nil, sensitive.WrapErr(err)
 	}
-	defer func() { err = errors.Join(err, sensitive.NewErr(release())) }()
+	defer func() { err = errors.Join(err, sensitive.WrapErr(release())) }()
 	inChats, err := json.Marshal(chats)
 	if err != nil {
-		return nil, sensitive.NewErr(err)
+		return nil, sensitive.WrapErr(err)
 	}
 	people, err := json.Marshal(q.People)
 	if err != nil {
-		return nil, sensitive.NewErr(err)
+		return nil, sensitive.WrapErr(err)
 	}
 	found := map[string]candidate{}
 	err = f.Read(ctx, func(tx *sql.Tx) error {
@@ -183,7 +183,7 @@ func (s *Searcher) read(ctx context.Context, owner string, chats []string, q Que
 		if q.Target.Owner == owner && slices.Contains(chats, q.Target.Key) {
 			rows, err := db.ListRecentMemories(ctx, tenantdb.ListRecentMemoriesParams{ChatKey: q.Target.Key, Limit: recentMax})
 			if err != nil {
-				return sensitive.NewErr(err)
+				return sensitive.WrapErr(err)
 			}
 			for _, row := range rows {
 				found[row.ID] = candidate{row.ID, row.ChatKey, row.Content, row.Vector}
@@ -193,7 +193,7 @@ func (s *Searcher) read(ctx context.Context, owner string, chats []string, q Que
 			rows, err := db.ListPeopleMemories(ctx, tenantdb.ListPeopleMemoriesParams{Chats: string(inChats),
 				People: string(people), Limit: peopleMax})
 			if err != nil {
-				return sensitive.NewErr(err)
+				return sensitive.WrapErr(err)
 			}
 			for _, row := range rows {
 				found[row.ID] = candidate{row.ID, row.ChatKey, row.Content, row.Vector}
@@ -202,7 +202,7 @@ func (s *Searcher) read(ctx context.Context, owner string, chats []string, q Que
 		return nil
 	})
 	if err != nil {
-		return nil, sensitive.NewErr(err)
+		return nil, sensitive.WrapErr(err)
 	}
 	for _, c := range found {
 		hits = append(hits, Hit{Chat: suggest.Chat{Owner: owner, Key: c.chat}, Memory: c.id, Content: sensitive.NewText(c.content),

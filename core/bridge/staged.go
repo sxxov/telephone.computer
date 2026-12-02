@@ -32,11 +32,11 @@ func (i *intent) DownloadMedia(_ context.Context, uri id.ContentURIString, _ *ev
 	}
 	file, err := openStaged(i.c.media, name)
 	if err != nil {
-		return nil, sensitive.NewErr(err)
+		return nil, sensitive.WrapErr(err)
 	}
 	data, err := io.ReadAll(file)
 	if err := errors.Join(err, file.Close()); err != nil {
-		return nil, sensitive.NewErr(err)
+		return nil, sensitive.WrapErr(err)
 	}
 	return data, nil
 }
@@ -64,7 +64,7 @@ var (
 func (c *Connector) WriteStaged(src io.Reader) (string, error) {
 	root, err := os.OpenRoot(c.media)
 	if err != nil {
-		return "", sensitive.NewErr(err)
+		return "", sensitive.WrapErr(err)
 	}
 	name := rand.Text()
 	if err = stage(root, name, src, c.stageLimit); err != nil {
@@ -73,7 +73,7 @@ func (c *Connector) WriteStaged(src io.Reader) (string, error) {
 		}
 	}
 	if err = errors.Join(err, root.Close()); err != nil {
-		return "", sensitive.NewErr(err)
+		return "", sensitive.WrapErr(err)
 	}
 	return name, nil
 }
@@ -131,7 +131,7 @@ func parseStagedName(media string) (string, error) {
 	var content event.MessageEventContent
 	if err := json.Unmarshal([]byte(media), &content); err != nil {
 		// A decoder's error can quote the media it read.
-		return "", sensitive.NewErr(err)
+		return "", sensitive.WrapErr(err)
 	}
 	name, _ := parseFileURI(content.URL)
 	return name, nil
@@ -152,7 +152,7 @@ func (c *Connector) deleteStaged(ctx context.Context, names ...string) {
 		err = errors.Join(err, root.Close())
 	}
 	if err != nil {
-		c.log.ErrorContext(ctx, "a sent file was not deleted", logging.Attr.ErrClass(err))
+		c.log.ErrorContext(ctx, "a sent file was not deleted", logging.Attr.LogErrClass(err))
 	}
 }
 
@@ -171,14 +171,14 @@ func (c *Connector) sweepStaged(ctx context.Context) {
 	})
 	if err != nil {
 		// Without the names the outbox keeps, no file is known to be let go.
-		c.log.ErrorContext(ctx, "the staged files were not swept", logging.Attr.ErrClass(err))
+		c.log.ErrorContext(ctx, "the staged files were not swept", logging.Attr.LogErrClass(err))
 		return
 	}
 	entries, err := os.ReadDir(c.media)
 	if err != nil {
 		// A media directory not made holds no file to sweep.
 		if !errors.Is(err, fs.ErrNotExist) {
-			c.log.ErrorContext(ctx, "the staged files were not swept", logging.Attr.ErrClass(err))
+			c.log.ErrorContext(ctx, "the staged files were not swept", logging.Attr.LogErrClass(err))
 		}
 		return
 	}

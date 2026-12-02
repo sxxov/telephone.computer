@@ -10,5 +10,5 @@ import (
 )
 
 func Log(logger *slog.Logger, err error) {
-	logger.Error("failed", logging.Attr.Err(err))
+	logger.Error("failed", logging.Attr.LogErr(err))
 }

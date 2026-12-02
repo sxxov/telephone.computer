@@ -16,7 +16,7 @@ import (
 // content path holds no generated code, since the analyzer refuses a generated package there (checkGenerated). An
 // error made outside them may print what it was given, so the rule reports a return of a value that holds an error
 // (holdsError: an error, a type that implements error, an interface that may be one, or a content-path struct with
-// such a field) that may have been made elsewhere, unless sensitive.NewErr wraps it: what another package's function
+// such a field) that may have been made elsewhere, unless sensitive.WrapErr wraps it: what another package's function
 // or method returns, what any interface's method returns (the content path's own interfaces' too, whose
 // implementations may be anyone's), what recover returns, a package variable or a field of another package, an open
 // variable (given.Index.Opened: a parameter of a function literal not called in place or of a function whose callers
@@ -124,7 +124,7 @@ func (e *errs) recordHandBacks(params *ast.FieldList) {
 				if e.holdsError(e.pass.TypesInfo.TypeOf(rhs)) && !e.clean(rhs) {
 					e.pass.Reportf(rhs.Pos(), "hands its caller, through a parameter, an error made outside "+
 						"server/ingest and server/llm, whose text may hold what it was given: wrap it in "+
-						"sensitive.NewErr where it enters")
+						"sensitive.WrapErr where it enters")
 				}
 			}
 		}
@@ -186,7 +186,7 @@ func (e *errs) recordReturns(sig *types.Signature, ftype *ast.FuncType, body *as
 
 func (e *errs) report(at ast.Node) {
 	e.pass.Reportf(at.Pos(), "returns an error made outside server/ingest and server/llm, whose text may hold what it "+
-		"was given: wrap it in sensitive.NewErr where it enters")
+		"was given: wrap it in sensitive.WrapErr where it enters")
 }
 
 // Which values the error rule (errs.go) says hold no error made outside the content path.
@@ -197,7 +197,7 @@ func (e *errs) clean(x ast.Expr) bool { return e.walk.FindUntrusted(x) == nil }
 
 // follow names what the walk follows x through: what an error is made of, or nothing for one that holds no foreign
 // error. A conversion and append are made of their operands, a call of a function value of the function, an error
-// sensitive.NewErr, errors.New of a constant, or the content path's own function makes of nothing, errors.Unwrap of
+// sensitive.WrapErr, errors.New of a constant, or the content path's own function makes of nothing, errors.Unwrap of
 // what it unwraps, and errors.Join, fmt.Errorf and another package's error literal of their errors when they are
 // given nothing else but constants, numbers and bools (made); another literal is made of its elements that may hold
 // an error, a map's keys too, and a function literal of nothing (its returns are checked in turn). A dereference, an
@@ -253,7 +253,7 @@ func (e *errs) listMade(call *ast.CallExpr) ([]ast.Expr, bool) {
 	switch names.FormatFull(fn) {
 	case "":
 		return []ast.Expr{call.Fun}, true
-	case scope.Sensitive + ".NewErr":
+	case scope.Sensitive + ".WrapErr":
 		return nil, true
 	case "errors.New":
 		return nil, info.Types[call.Args[0]].Value != nil

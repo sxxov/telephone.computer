@@ -162,11 +162,11 @@ func estimateUplink(req proto.Message) time.Duration {
 // own deadline. A keychain that holds none (Missing) fails the call with ErrSignedOut before it is sent; one that
 // cannot be read, such as before the device's first unlock, fails it with the host's error, and an answer with no
 // outcome with errNoOutcome. Only Missing signs the device out. A call to a method that needs no session
-// (procedure.SessionFree) carries none, and reads nothing.
+// (procedure.IsSessionFree) carries none, and reads nothing.
 func authorizeSession(host corev1.PlatformHostService) connect.UnaryInterceptorFunc {
 	return func(next connect.UnaryFunc) connect.UnaryFunc {
 		return func(ctx context.Context, req connect.AnyRequest) (connect.AnyResponse, error) {
-			if procedure.SessionFree(req.Spec().Procedure) {
+			if procedure.IsSessionFree(req.Spec().Procedure) {
 				return next(ctx, req)
 			}
 			read, err := host.ReadSecret(ctx, &corev1.ReadSecretRequest{Secret: corev1.Secret_SECRET_SESSION_TOKEN})

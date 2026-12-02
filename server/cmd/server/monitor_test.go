@@ -190,7 +190,7 @@ func TestACrashIsReportedAsItsFramesAlone(t *testing.T) {
 				t.Fatal(err)
 			}
 			code, err := runServer(t.Context(), test, name, t.TempDir(), t.TempDir(), serverLog,
-				logging.NewReporting(log, reports))
+				logging.MakeReporting(log, reports))
 			if err != nil || code != 2 {
 				t.Fatalf("the monitor ended with %d, %v; want the crash's 2. The server's log:\n%s", code, err, serverLog)
 			}
@@ -238,7 +238,7 @@ func TestAStopSignalReachesTheServer(t *testing.T) {
 		}
 	}()
 	code, err := runServer(t.Context(), t.Name(), "a stop signal the monitor passes on", t.TempDir(), t.TempDir(),
-		serverLog, logging.NewReporting(log, reports))
+		serverLog, logging.MakeReporting(log, reports))
 	if err != nil || code != 0 {
 		t.Fatalf("the monitor ended with %d, %v; want the server's 0. The server's log:\n%s", code, err, serverLog)
 	}

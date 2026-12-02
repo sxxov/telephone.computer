@@ -22,12 +22,12 @@ var errLate = errors.New("late")
 // Messages logs constant messages, and others.
 func Messages(ctx context.Context, logger *slog.Logger, err error, id string) {
 	logger.Info("call")
-	logger.Error(Lags, logging.Attr.Err(err))
+	logger.Error(Lags, logging.Attr.LogErr(err))
 	logger.Warn("a " + "joined " + "constant")
 	logger.InfoContext(ctx, string(Quiet))
 	logger.Log(ctx, slog.LevelWarn, Lags)
 	logger.LogAttrs(ctx, slog.LevelInfo, "attrs")
-	logger.With(logging.Attr.Err(err)).Debug("with")
+	logger.With(logging.Attr.LogErr(err)).Debug("with")
 
 	logger.Error(err.Error())                         // want `the message Error logs is no constant`
 	logger.Warn(fmt.Sprintf("refused %s", id))        // want `the message Warn logs is no constant`

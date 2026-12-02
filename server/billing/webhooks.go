@@ -179,8 +179,8 @@ func (s *Service) answer(ctx context.Context, w http.ResponseWriter, store apiv1
 	switch {
 	case status == http.StatusServiceUnavailable && !errors.Is(err, errStoreOff) &&
 		!errors.Is(err, ErrStoreUnavailable) && !errors.Is(err, oidc.ErrUnavailable):
-		s.logger.ErrorContext(ctx, "store notification not recorded", logging.Attr.Store(store), logging.Attr.Err(err))
+		s.logger.ErrorContext(ctx, "store notification not recorded", logging.Attr.Store(store), logging.Attr.LogErr(err))
 	case err != nil:
-		s.logger.WarnContext(ctx, "store notification not applied", logging.Attr.Store(store), logging.Attr.Err(err))
+		s.logger.WarnContext(ctx, "store notification not applied", logging.Attr.Store(store), logging.Attr.LogErr(err))
 	}
 }

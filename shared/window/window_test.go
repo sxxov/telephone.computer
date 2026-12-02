@@ -44,7 +44,7 @@ func TestKeyMatchesVectors(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			if got := Key(groupChat, tc.kind, tc.sources); got != tc.key {
+			if got := DeriveKey(groupChat, tc.kind, tc.sources); got != tc.key {
 				t.Errorf("Key = %s, want %s", got, tc.key)
 			}
 		})
@@ -55,7 +55,7 @@ func TestKeyNamesTheChat(t *testing.T) {
 	t.Parallel()
 	sources := []Source{{MessageID: "3EB0A1"}}
 	other := "1e9c568eb55293109d01478c63655cd3fef8ad76fa5b35f0506b5e03123b029b"
-	if Key(groupChat, live, sources) == Key(other, live, sources) {
+	if DeriveKey(groupChat, live, sources) == DeriveKey(other, live, sources) {
 		t.Error("two chats' windows of the same message ids share a key")
 	}
 }
@@ -70,7 +70,7 @@ func TestSourcesAreEachPartAtItsMessagesRevision(t *testing.T) {
 		{MessageID: "3EB0A1", PartID: "1", Revision: "2"}, {MessageID: "3EB0A1", PartID: "2", Revision: "2"},
 		{MessageID: "3EB0A2"},
 	}
-	if got := Sources(messages, Uploaded); !slices.Equal(got, want) {
+	if got := ListSources(messages, ReadUploaded); !slices.Equal(got, want) {
 		t.Errorf("Sources = %+v, want %+v", got, want)
 	}
 }
@@ -92,7 +92,7 @@ func TestTokensCountsEachScriptFromAbove(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			if got := Tokens(tc.text); got != tc.want {
+			if got := CountTokens(tc.text); got != tc.want {
 				t.Errorf("Tokens(%q) = %d, want %d", tc.text, got, tc.want)
 			}
 		})

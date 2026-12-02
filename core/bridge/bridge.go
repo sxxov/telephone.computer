@@ -181,7 +181,7 @@ func (c *Connector) SendMessageStatus(ctx context.Context, ms *bridgev2.MessageS
 		})
 		if err != nil {
 			// bridgev2 takes no answer: the send's row stays as it was.
-			c.log.ErrorContext(ctx, "a send's outcome was not recorded", logging.Attr.ErrClass(err))
+			c.log.ErrorContext(ctx, "a send's outcome was not recorded", logging.Attr.LogErrClass(err))
 			return
 		}
 		c.deleteStaged(ctx, staged)
@@ -197,7 +197,7 @@ func (c *Connector) SendMessageStatus(ctx context.Context, ms *bridgev2.MessageS
 	})
 	if err != nil {
 		// bridgev2 takes no answer: the part stays sent until the next receipt moves it on.
-		c.log.ErrorContext(ctx, "a delivery receipt was not recorded", logging.Attr.ErrClass(err))
+		c.log.ErrorContext(ctx, "a delivery receipt was not recorded", logging.Attr.LogErrClass(err))
 	}
 }
 
@@ -348,7 +348,7 @@ func (c *Connector) write(ctx context.Context, what string, fn func(*coredb.Quer
 func (c *Connector) erase(ctx context.Context, what string, fn func(*coredb.Queries) error) error {
 	err := c.store.Erase(ctx, fn)
 	if errors.Is(err, store.ErrNotScrubbed) {
-		c.log.ErrorContext(ctx, "a delete's WAL was not truncated", logging.Attr.ErrClass(err))
+		c.log.ErrorContext(ctx, "a delete's WAL was not truncated", logging.Attr.LogErrClass(err))
 		return nil
 	}
 	if err != nil {

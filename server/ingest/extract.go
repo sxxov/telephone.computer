@@ -76,7 +76,7 @@ func recallPriors(ctx context.Context, models *llm.Gateway, w Window, texts []se
 		}
 	}
 	priors, failed := recall(ctx, query)
-	return priors, sensitive.NewErr(failed)
+	return priors, sensitive.WrapErr(failed)
 }
 
 // resolve is a memory the gateway kept, under stored identities: messages at their revisions, senders as sender

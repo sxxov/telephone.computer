@@ -17,7 +17,7 @@ func NewText(text string) Text              { return Text{reveal: func() string 
 func NewMedia(bytes []byte) Media           { return Media{reveal: func() []byte { return bytes }} }
 func NewSecret(secret string) Secret        { return Secret{credential: func() string { return secret }} }
 func (Text) String() string                 { return Redacted }
-func (t Text) Len() int                     { return len(t.reveal()) }
+func (t Text) CountBytes() int              { return len(t.reveal()) }
 func RevealText(text Text) string           { return text.reveal() }
 func RevealMedia(media Media) []byte        { return media.reveal() }
 func RevealSecret(secret Secret) string     { return secret.credential() }
@@ -29,5 +29,5 @@ func length(texts []Text) (n int)           { return len(texts) }
 // Err wraps an error made elsewhere; it prints [redacted].
 type Err struct{ err error }
 
-func NewErr(err error) error { return Err{err: err} }
-func (Err) Error() string    { return Redacted }
+func WrapErr(err error) error { return Err{err: err} }
+func (Err) Error() string     { return Redacted }

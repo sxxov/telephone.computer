@@ -59,8 +59,8 @@ func (s *keySet) findKey(ctx context.Context, kid string) (any, error) {
 		s.tried = now
 		keys, err := s.fetch(ctx)
 		if err != nil {
-			s.logger.WarnContext(ctx, "provider keys out of reach", logging.Attr.Provider(s.provider),
-				logging.Attr.Err(err))
+			s.logger.WarnContext(ctx, "provider keys out of reach", logging.Attr.LogProvider(s.provider),
+				logging.Attr.LogErr(err))
 		} else {
 			s.keys, s.fetched = keys, now
 		}

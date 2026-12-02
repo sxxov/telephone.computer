@@ -18,9 +18,9 @@ import (
 )
 
 // Attrs makes the only attributes the logger keeps, one method per key. No method takes a string, bytes, a request, a
-// URL, a query or a header, or an interface any of them satisfies, so none can carry a request's URL, query string
-// or raw content (TestNoAttrTakesARequestURLOrText holds every method to this). A string the code chooses from its own
-// constants is converted to Name first, in plain sight.
+// LogURL, a query or a header, or an interface any of them satisfies, so none can carry a request's LogURL, query
+// string or raw content (TestNoAttrTakesARequestURLOrText holds every method to this). A string the code chooses from
+// its own constants is converted to Name first, in plain sight.
 type Attrs struct{}
 
 // Attr makes the attributes the logger keeps.
@@ -35,29 +35,29 @@ type madeAttr struct {
 	reported reportPlace
 }
 
-func attr(key string, value slog.Value, reported reportPlace) slog.Attr {
+func buildAttr(key string, value slog.Value, reported reportPlace) slog.Attr {
 	return slog.Any(key, madeAttr{key, value, reported})
 }
 
-// Err is an error, logged whole: errors are built without content. An error that wraps a *url.Error, as an HTTP
-// client's do, is logged as that error's operation and cause, without its URL or anything wrapped around it. An error
-// report never carries it: its text may name a tenant file or an identifier.
-func (Attrs) Err(err error) slog.Attr {
+// LogErr returns an error, logged whole: errors are built without content. An error that wraps a *url.Error, as an HTTP
+// client's do, is logged as that error's operation and cause, without its LogURL or anything wrapped around it. An
+// error report never carries it: its text may name a tenant file or an identifier.
+func (Attrs) LogErr(err error) slog.Attr {
 	var u *url.Error
 	if errors.As(err, &u) {
-		return attr("err", slog.StringValue(u.Op+": "+u.Err.Error()), unreported)
+		return buildAttr("err", slog.StringValue(u.Op+": "+u.Err.Error()), unreported)
 	}
-	return attr("err", slog.StringValue(err.Error()), unreported)
+	return buildAttr("err", slog.StringValue(err.Error()), unreported)
 }
 
-// maxErrClasses bounds the errors ErrClass names, since an error can wrap itself.
+// maxErrClasses bounds the errors LogErrClass names, since an error can wrap itself.
 const maxErrClasses = 16
 
-// ErrClass is an error's class: its type, then each error it wraps, through Unwrap() error or Unwrap() []error, depth
-// first, as reflect.TypeOf names them, up to maxErrClasses. It never calls Error or Format, nor gives an error to fmt:
-// the core's errors wrap its networks', whose text can name a person, as whatsmeow's JIDs do. Under core/ it is the
-// only attribute of an error.
-func (Attrs) ErrClass(err error) slog.Attr {
+// LogErrClass returns an error's class: its type, then each error it wraps, through Unwrap() error or Unwrap() []error,
+// depth first, as reflect.TypeOf names them, up to maxErrClasses. It never calls Error or Format, nor gives an error to
+// fmt: the core's errors wrap its networks', whose text can name a person, as whatsmeow's JIDs do. Under core/ it is
+// the only attribute of an error.
+func (Attrs) LogErrClass(err error) slog.Attr {
 	var classes []string
 	next := []error{err}
 	for len(next) > 0 && len(classes) < maxErrClasses {
@@ -77,123 +77,125 @@ func (Attrs) ErrClass(err error) slog.Attr {
 			}
 		}
 	}
-	return attr("err_class", slog.AnyValue(classes), unreported)
+	return buildAttr("err_class", slog.AnyValue(classes), unreported)
 }
 
-// Procedure is the Connect procedure a call names, such as /api.v1.StateService/GetState: the route the generated
-// handler declares, never the request's URL or query. An error report names its transaction by it.
-func (Attrs) Procedure(spec connect.Spec) slog.Attr {
-	return attr("procedure", slog.StringValue(spec.Procedure), asTransaction)
+// LogProcedure returns the Connect procedure a call names, such as /api.v1.StateService/GetState: the route the
+// generated handler declares, never the request's LogURL or query. An error report names its transaction by it.
+func (Attrs) LogProcedure(spec connect.Spec) slog.Attr {
+	return buildAttr("procedure", slog.StringValue(spec.Procedure), asTransaction)
 }
 
 // Route is a plain route's pattern, such as POST /push/{secret}: the route the code serves, never the request's path,
 // which may carry a secret. An error report names its transaction by it, as by a call's procedure.
 func (Attrs) Route(pattern Name) slog.Attr {
-	return attr("route", slog.StringValue(string(pattern)), asTransaction)
+	return buildAttr("route", slog.StringValue(string(pattern)), asTransaction)
 }
 
-// Status is the HTTP status a plain route answered.
-func (Attrs) Status(code int) slog.Attr { return attr("status", slog.IntValue(code), asExtra) }
+// LogStatus logs the HTTP status a plain route answered.
+func (Attrs) LogStatus(code int) slog.Attr { return buildAttr("status", slog.IntValue(code), asExtra) }
 
-// Code is a Connect error code.
-func (Attrs) Code(code connect.Code) slog.Attr {
-	return attr("code", slog.StringValue(code.String()), asTag)
+// LogCode logs a Connect error code.
+func (Attrs) LogCode(code connect.Code) slog.Attr {
+	return buildAttr("code", slog.StringValue(code.String()), asTag)
 }
 
-// Elapsed is a duration, in milliseconds.
-func (Attrs) Elapsed(d time.Duration) slog.Attr {
-	return attr("ms", slog.Int64Value(d.Milliseconds()), asExtra)
+// LogElapsed logs a duration, in milliseconds.
+func (Attrs) LogElapsed(d time.Duration) slog.Attr {
+	return buildAttr("ms", slog.Int64Value(d.Milliseconds()), asExtra)
 }
 
 // Listen is the address the server listens on.
 func (Attrs) Listen(addr net.Addr) slog.Attr {
-	return attr("addr", slog.StringValue(addr.String()), unreported)
+	return buildAttr("addr", slog.StringValue(addr.String()), unreported)
 }
 
-// Panic is a recovered panic value's type, as reflect.TypeOf gives it: never the value. A recovered value is never
-// nil, since panic(nil) recovers as *runtime.PanicNilError.
-func (Attrs) Panic(t reflect.Type) slog.Attr { return buildExceptionAttr(t.String()) }
+// LogPanic returns a recovered panic value's type, as reflect.TypeOf gives it: never the value. A recovered value is
+// never nil, since panic(nil) recovers as *runtime.PanicNilError.
+func (Attrs) LogPanic(t reflect.Type) slog.Attr { return buildExceptionAttr(t.String()) }
 
 // buildExceptionAttr is the attribute of a panic's type, which an error report names its exception by:
 // Panic's, or Crash's CrashType.
 func buildExceptionAttr(name string) slog.Attr {
-	return attr("panic", slog.StringValue(name), asException)
+	return buildAttr("panic", slog.StringValue(name), asException)
 }
 
-// Stack is the calling goroutine's frames, functions and lines without their arguments. Called while a panic
+// LogStack returns the calling goroutine's frames, functions and lines without their arguments. Called while a panic
 // unwinds, as in a deferred recovery, it includes the frames that panicked.
-func (Attrs) Stack() slog.Attr { return buildFramesAttr(debug.Stack()) }
+func (Attrs) LogStack() slog.Attr { return buildFramesAttr(debug.Stack()) }
 
 // buildFramesAttr is the attribute of the frames of a traceback as Go prints it (traceback.ParseFrames): Stack's, a
-// panic net/http recovered (HTTPErrors), or a crash's (Crash).
+// panic net/http recovered (WrapHTTPErrors), or a crash's (Crash).
 func buildFramesAttr(printed []byte) slog.Attr {
-	return attr("frames", slog.AnyValue(traceback.ParseFrames(printed)), asFrames)
+	return buildAttr("frames", slog.AnyValue(traceback.ParseFrames(printed)), asFrames)
 }
 
-// Files is a count of database files.
-func (Attrs) Files(n int) slog.Attr { return attr("files", slog.IntValue(n), unreported) }
+// LogFiles logs a count of database files.
+func (Attrs) LogFiles(n int) slog.Attr { return buildAttr("files", slog.IntValue(n), unreported) }
 
-// Bytes is a count of bytes, such as files copied.
-func (Attrs) Bytes(n int64) slog.Attr { return attr("bytes", slog.Int64Value(n), unreported) }
+// LogBytes logs a count of bytes, such as files copied.
+func (Attrs) LogBytes(n int64) slog.Attr { return buildAttr("bytes", slog.Int64Value(n), unreported) }
 
-// Erased is a count of deleted users' files erased.
-func (Attrs) Erased(n int) slog.Attr { return attr("erased", slog.IntValue(n), unreported) }
+// LogErased logs a count of deleted users' files erased.
+func (Attrs) LogErased(n int) slog.Attr { return buildAttr("erased", slog.IntValue(n), unreported) }
 
-// Applied is a count of migrations applied.
-func (Attrs) Applied(n int) slog.Attr { return attr("applied", slog.IntValue(n), unreported) }
+// LogApplied logs a count of migrations applied.
+func (Attrs) LogApplied(n int) slog.Attr { return buildAttr("applied", slog.IntValue(n), unreported) }
 
-// Ended is a count of grants with no end that were ended.
-func (Attrs) Ended(n int) slog.Attr { return attr("ended", slog.IntValue(n), unreported) }
+// LogEnded logs a count of grants with no end that were ended.
+func (Attrs) LogEnded(n int) slog.Attr { return buildAttr("ended", slog.IntValue(n), unreported) }
 
-// Kind is a deferred row's kind (server.v1's DeferredKind, which shared/ cannot import), by its enum name as its
-// generated String gives it.
-func (Attrs) Kind(kind interface {
+// LogKind returns a deferred row's kind (server.v1's DeferredKind, which shared/ cannot import), by its enum name as
+// its generated String gives it.
+func (Attrs) LogKind(kind interface {
 	protoreflect.Enum
 	fmt.Stringer
 }) slog.Attr {
-	return attr("kind", slog.StringValue(kind.String()), asTag)
+	return buildAttr("kind", slog.StringValue(kind.String()), asTag)
 }
 
 // Set is the name of files the replica copies together, such as control.db or tenant files.
-func (Attrs) Set(set Name) slog.Attr { return attr("set", slog.StringValue(string(set)), asTag) }
+func (Attrs) Set(set Name) slog.Attr { return buildAttr("set", slog.StringValue(string(set)), asTag) }
 
-// Attempts is how many times deferred work has failed.
-func (Attrs) Attempts(n int64) slog.Attr { return attr("attempts", slog.Int64Value(n), asExtra) }
-
-// Provider is an identity provider, by its enum name.
-func (Attrs) Provider(p apiv1.Provider) slog.Attr {
-	return attr("provider", slog.StringValue(p.String()), asTag)
+// LogAttempts logs how many times deferred work has failed.
+func (Attrs) LogAttempts(n int64) slog.Attr {
+	return buildAttr("attempts", slog.Int64Value(n), asExtra)
 }
 
-// Offered is the identity providers a server offers, by their enum names: a list, which no report's tag or number
-// holds.
-func (Attrs) Offered(providers []apiv1.Provider) slog.Attr {
+// LogProvider logs an identity provider, by its enum name.
+func (Attrs) LogProvider(p apiv1.Provider) slog.Attr {
+	return buildAttr("provider", slog.StringValue(p.String()), asTag)
+}
+
+// LogOffered returns the identity providers a server offers, by their enum names: a list, which no report's tag or
+// number holds.
+func (Attrs) LogOffered(providers []apiv1.Provider) slog.Attr {
 	names := make([]string, 0, len(providers))
 	for _, p := range providers {
 		names = append(names, p.String())
 	}
-	return attr("offered", slog.AnyValue(names), unreported)
+	return buildAttr("offered", slog.AnyValue(names), unreported)
 }
 
 // Store is an app store, by its enum name.
 func (Attrs) Store(s apiv1.Store) slog.Attr {
-	return attr("store", slog.StringValue(s.String()), asTag)
+	return buildAttr("store", slog.StringValue(s.String()), asTag)
 }
 
-// Step is a step of a device's setup, by its enum name.
-func (Attrs) Step(s apiv1.SetupStep) slog.Attr {
-	return attr("step", slog.StringValue(s.String()), asTag)
+// LogStep logs a step of a device's setup, by its enum name.
+func (Attrs) LogStep(s apiv1.SetupStep) slog.Attr {
+	return buildAttr("step", slog.StringValue(s.String()), asTag)
 }
 
-// State is where a step of a device's setup stands, by its enum name.
-func (Attrs) State(s apiv1.SetupState) slog.Attr {
-	return attr("state", slog.StringValue(s.String()), asTag)
+// LogState logs where a step of a device's setup stands, by its enum name.
+func (Attrs) LogState(s apiv1.SetupState) slog.Attr {
+	return buildAttr("state", slog.StringValue(s.String()), asTag)
 }
 
-// Age is how old something is, such as the replica's lag or the deferred queue's oldest work, in whole seconds.
-func (Attrs) Age(d time.Duration) slog.Attr {
-	return attr("age_s", slog.Int64Value(int64(d/time.Second)), asExtra)
+// LogAge returns how old something is, such as the replica's lag or the deferred queue's oldest work, in whole seconds.
+func (Attrs) LogAge(d time.Duration) slog.Attr {
+	return buildAttr("age_s", slog.Int64Value(int64(d/time.Second)), asExtra)
 }
 
-// Percent is a share, such as of the data volume in use, in whole percent.
-func (Attrs) Percent(n int) slog.Attr { return attr("percent", slog.IntValue(n), asExtra) }
+// LogPercent logs a share, such as of the data volume in use, in whole percent.
+func (Attrs) LogPercent(n int) slog.Attr { return buildAttr("percent", slog.IntValue(n), asExtra) }

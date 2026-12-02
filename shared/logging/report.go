@@ -32,17 +32,17 @@ func (r Report) Message() string { return r.message }
 // Transaction is the Connect procedure or the plain route the line was logged in, or empty.
 func (r Report) Transaction() string { return r.transaction }
 
-// Tags are the names the line holds, by key: an error code, a deferred row's kind, a replicated set.
-func (r Report) Tags() map[string]string { return maps.Clone(r.tags) }
+// CloneTags clones the names the line holds, by key: an error code, a deferred row's kind, a replicated set.
+func (r Report) CloneTags() map[string]string { return maps.Clone(r.tags) }
 
-// Extra are the numbers the line holds, by key: a duration, an age, a share of the disk.
-func (r Report) Extra() map[string]int64 { return maps.Clone(r.extra) }
+// CloneExtra clones the numbers the line holds, by key: a duration, an age, a share of the disk.
+func (r Report) CloneExtra() map[string]int64 { return maps.Clone(r.extra) }
 
 // Exception is the type of the panic the line reports, or empty.
 func (r Report) Exception() string { return r.exception }
 
-// Frames are the stack the line holds, innermost first, or none.
-func (r Report) Frames() []traceback.Frame { return slices.Clone(r.frames) }
+// CloneFrames clones the stack the line holds, innermost first, or none.
+func (r Report) CloneFrames() []traceback.Frame { return slices.Clone(r.frames) }
 
 // reportPlace says where an error report keeps an attribute's value, if anywhere. Each Attr method chooses.
 type reportPlace int

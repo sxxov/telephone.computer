@@ -30,8 +30,8 @@ import (
 // The tests that log run in a bubble: logging is synchronous, so a line the log never gets fails sink.Clean at
 // once.
 
-// lines returns each JSON line of out as a map, failing on one that is not JSON.
-func lines(out string) ([]map[string]json.RawMessage, error) {
+// parseLines returns each JSON line of out as a map, failing on one that is not JSON.
+func parseLines(out string) ([]map[string]json.RawMessage, error) {
 	var records []map[string]json.RawMessage
 	for line := range strings.Lines(strings.TrimSpace(out)) {
 		var record map[string]json.RawMessage
@@ -49,13 +49,13 @@ func TestASensitiveValueLogsAsRedacted(t *testing.T) {
 		out := sink.New(t)
 		logger := New(out)
 		text := sensitive.NewText(sink.Sentinel)
-		logger.Error("wrapped", Attr.Err(fmt.Errorf("upstream answered %v", text)))
-		logger.Error("struct", Attr.Err(fmt.Errorf("upstream answered %+v", struct{ Body sensitive.Text }{text})))
-		logger.Error("media", Attr.Err(fmt.Errorf("upload %v", sensitive.NewMedia([]byte(sink.Sentinel)))))
+		logger.Error("wrapped", Attr.LogErr(fmt.Errorf("upstream answered %v", text)))
+		logger.Error("struct", Attr.LogErr(fmt.Errorf("upstream answered %+v", struct{ Body sensitive.Text }{text})))
+		logger.Error("media", Attr.LogErr(fmt.Errorf("upload %v", sensitive.NewMedia([]byte(sink.Sentinel)))))
 		logger.Error("bare", slog.Any("err", text)) // not made by Attr: dropped whatever it holds
 
 		sink.Clean(t, out, `"msg":"bare"`)
-		records, err := lines(out.String())
+		records, err := parseLines(out.String())
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -80,15 +80,15 @@ func TestOnlyAttributesAttrMadeAreKept(t *testing.T) {
 		logger := New(out)
 		logger.Info("request", "procedure", req.URL.Path, "err", req.URL.RawQuery, slog.Any("url", req.URL))
 		logger.Info("whole", slog.Any("err", req), "headers", req.Header)
-		logger.Info("as a key", sink.Sentinel, 1)              // a value passed where a key goes
-		odd := []any{Attr.Files(2), sink.Sentinel}             // vet refuses this written out; slog keys the lone value
-		logger.Info("odd", odd...)                             // !BADKEY
-		logger.Info("group", slog.Group("err", Attr.Files(1))) // Attr makes no groups
-		logger.WithGroup("g").Info("under a group", Attr.Files(1))
-		logger.With("text", sink.Sentinel, Attr.Applied(3)).Info("with", Attr.Files(4))
+		logger.Info("as a key", sink.Sentinel, 1)                 // a value passed where a key goes
+		odd := []any{Attr.LogFiles(2), sink.Sentinel}             // vet refuses this written out; slog keys the lone value
+		logger.Info("odd", odd...)                                // !BADKEY
+		logger.Info("group", slog.Group("err", Attr.LogFiles(1))) // Attr makes no groups
+		logger.WithGroup("g").Info("under a group", Attr.LogFiles(1))
+		logger.With("text", sink.Sentinel, Attr.LogApplied(3)).Info("with", Attr.LogFiles(4))
 		logger.Info("forged", slog.Any("err", madeAttr{key: "err", value: slog.StringValue("ok")}),
 			slog.String("err", sink.Sentinel))
-		renamed := Attr.Files(5)
+		renamed := Attr.LogFiles(5)
 		renamed.Key = sink.Sentinel // a value passed where a key goes, onto an attribute Attr made
 		logger.Info("renamed", renamed)
 		logger.With(renamed).Info("renamed with")
@@ -125,7 +125,7 @@ func TestOtherCodesLinesKeepNoText(t *testing.T) {
 		slog.Default().With("k", sink.Sentinel).WithGroup(sink.Sentinel).Warn(sink.Sentinel, sink.Sentinel, 1)
 
 		sink.Clean(t, out, sink.FormatLine(slog.LevelWarn, otherMessage))
-		records, err := lines(out.String())
+		records, err := parseLines(out.String())
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -156,16 +156,16 @@ func TestAnErrorLineIsReportedWithoutItsErrorText(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		var r reports
 		out := sink.New(t)
-		logger := NewReporting(out, &r).With(Attr.Kind(apiv1.PushGateway_PUSH_GATEWAY_FCM),
+		logger := MakeReporting(out, &r).With(Attr.LogKind(apiv1.PushGateway_PUSH_GATEWAY_FCM),
 			slog.String("user", sink.Sentinel))
 		spec := connect.Spec{Procedure: "/api.v1.StateService/GetState"}
 		const file = "tenants/5f0c9a3e.db" // an error's text the log keeps, which may name a user
-		renamed := Attr.Kind(apiv1.Platform_PLATFORM_IOS)
+		renamed := Attr.LogKind(apiv1.Platform_PLATFORM_IOS)
 		renamed.Key = sink.Sentinel // a value passed where a key goes, onto a tag Attr made
-		logger.Warn("deferred work failed", Attr.Err(errors.New("resend is down")))
-		logger.Error("call failed", Attr.Procedure(spec), Attr.Code(connect.CodeInternal), Attr.Elapsed(1500*time.Millisecond),
-			Attr.Files(5000), Attr.Err(errors.New(file)), "id", sink.Sentinel, renamed)
-		logger.Error(Panicked, Attr.Procedure(spec), Attr.Panic(reflect.TypeFor[*url.Error]()), Attr.Stack())
+		logger.Warn("deferred work failed", Attr.LogErr(errors.New("resend is down")))
+		logger.Error("call failed", Attr.LogProcedure(spec), Attr.LogCode(connect.CodeInternal), Attr.LogElapsed(1500*time.Millisecond),
+			Attr.LogFiles(5000), Attr.LogErr(errors.New(file)), "id", sink.Sentinel, renamed)
+		logger.Error(Panicked, Attr.LogProcedure(spec), Attr.LogPanic(reflect.TypeFor[*url.Error]()), Attr.LogStack())
 		sink.Clean(t, out, `"msg":"`+Panicked+`"`)
 
 		if len(r.got) != 2 {
@@ -173,14 +173,14 @@ func TestAnErrorLineIsReportedWithoutItsErrorText(t *testing.T) {
 		}
 		failed, panicked, fcm := r.got[0], r.got[1], apiv1.PushGateway_PUSH_GATEWAY_FCM.String()
 		if failed.Message() != "call failed" || failed.Transaction() != spec.Procedure ||
-			!maps.Equal(failed.Tags(), map[string]string{"kind": fcm, "code": "internal"}) ||
-			!maps.Equal(failed.Extra(), map[string]int64{"ms": 1500}) || failed.Exception() != "" ||
-			len(failed.Frames()) != 0 || !failed.Time().Equal(time.Now()) {
+			!maps.Equal(failed.CloneTags(), map[string]string{"kind": fcm, "code": "internal"}) ||
+			!maps.Equal(failed.CloneExtra(), map[string]int64{"ms": 1500}) || failed.Exception() != "" ||
+			len(failed.CloneFrames()) != 0 || !failed.Time().Equal(time.Now()) {
 			t.Errorf("the failed call reported %+v", failed)
 		}
-		if panicked.Exception() != "*url.Error" || len(panicked.Frames()) == 0 ||
-			!strings.HasPrefix(panicked.Frames()[0].Function, "runtime/debug.Stack") {
-			t.Errorf("the panic reported %q with frames %v", panicked.Exception(), panicked.Frames())
+		if panicked.Exception() != "*url.Error" || len(panicked.CloneFrames()) == 0 ||
+			!strings.HasPrefix(panicked.CloneFrames()[0].Function, "runtime/debug.Stack") {
+			t.Errorf("the panic reported %q with frames %v", panicked.Exception(), panicked.CloneFrames())
 		}
 		for _, rep := range r.got {
 			if form, holds := sink.FindSentinel(fmt.Sprintf("%+v", rep)); holds || strings.Contains(fmt.Sprintf("%+v", rep), file) {
@@ -197,7 +197,7 @@ func TestAnErrorKeepsNoURL(t *testing.T) {
 		called := &url.Error{Op: "Get", URL: "https://api.example/v1/" + sink.Sentinel + "?key=" + sink.Sentinel,
 			Err: errors.New("connection refused")}
 		out := sink.New(t)
-		New(out).Error("upstream failed", Attr.Err(fmt.Errorf("ask %s: %w", sink.Sentinel, called)))
+		New(out).Error("upstream failed", Attr.LogErr(fmt.Errorf("ask %s: %w", sink.Sentinel, called)))
 		sink.Clean(t, out, `"msg":"upstream failed","err":"Get: connection refused"}`)
 	})
 }
@@ -220,8 +220,8 @@ func TestAnErrorsClassIsItsWrappedTypesAlone(t *testing.T) {
 		joined := errors.Join(fmt.Errorf("one %s: %w", sink.Sentinel, leaf), called)
 		out := sink.New(t)
 		logger := New(out)
-		logger.Error("joined", Attr.ErrClass(fmt.Errorf("at %s: %w", sink.Sentinel, joined)))
-		logger.Error("itself", Attr.ErrClass(&selfWrapping{}))
+		logger.Error("joined", Attr.LogErrClass(fmt.Errorf("at %s: %w", sink.Sentinel, joined)))
+		logger.Error("itself", Attr.LogErrClass(&selfWrapping{}))
 		sink.Clean(t, out, `"msg":"joined","err_class":["*fmt.wrapError","*errors.joinError","*fmt.wrapError",`+
 			`"*errors.errorString","*url.Error","*errors.errorString"]}`,
 			`"msg":"itself","err_class":[`+strings.Repeat(`"*logging.selfWrapping",`, maxErrClasses-1)+
@@ -236,9 +236,9 @@ var forbidden = []reflect.Type{
 	reflect.TypeFor[url.Values](), reflect.TypeFor[http.Header](),
 }
 
-// takesText returns each method of attrs, as "Method param", that takes a forbidden type or an interface one of
+// findTextTakers returns each method of attrs, as "Method param", that takes a forbidden type or an interface one of
 // them satisfies.
-func takesText(attrs reflect.Type) []string {
+func findTextTakers(attrs reflect.Type) []string {
 	var found []string
 	for m := range attrs.Methods() {
 		for p := range m.Type.Ins() {
@@ -256,20 +256,20 @@ func takesText(attrs reflect.Type) []string {
 // badAttrs is what the check refuses: one method per way to take a URL or text.
 type badAttrs struct{}
 
-func (badAttrs) URL(*url.URL) slog.Attr          { return slog.Attr{} }
-func (badAttrs) Path(string) slog.Attr           { return slog.Attr{} }
-func (badAttrs) Request(*http.Request) slog.Attr { return slog.Attr{} }
-func (badAttrs) Value(any) slog.Attr             { return slog.Attr{} }
-func (badAttrs) Text(fmt.Stringer) slog.Attr     { return slog.Attr{} }
-func (badAttrs) Count(int) slog.Attr             { return slog.Attr{} }
+func (badAttrs) LogURL(*url.URL) slog.Attr          { return slog.Attr{} }
+func (badAttrs) LogPath(string) slog.Attr           { return slog.Attr{} }
+func (badAttrs) LogRequest(*http.Request) slog.Attr { return slog.Attr{} }
+func (badAttrs) LogValue(any) slog.Attr             { return slog.Attr{} }
+func (badAttrs) LogText(fmt.Stringer) slog.Attr     { return slog.Attr{} }
+func (badAttrs) Count(int) slog.Attr                { return slog.Attr{} }
 
 func TestNoAttrTakesARequestURLOrText(t *testing.T) {
 	t.Parallel()
-	if found := takesText(reflect.TypeFor[Attrs]()); len(found) > 0 || reflect.TypeFor[Attrs]().NumMethod() == 0 {
+	if found := findTextTakers(reflect.TypeFor[Attrs]()); len(found) > 0 || reflect.TypeFor[Attrs]().NumMethod() == 0 {
 		t.Errorf("Attr's methods take a URL or text: %q", found)
 	}
-	want := []string{"Path string", "Request *http.Request", "Text fmt.Stringer", "URL *url.URL", "Value interface {}"}
-	if found := takesText(reflect.TypeFor[badAttrs]()); !slices.Equal(found, want) {
+	want := []string{"LogPath string", "LogRequest *http.Request", "LogText fmt.Stringer", "LogURL *url.URL", "LogValue interface {}"}
+	if found := findTextTakers(reflect.TypeFor[badAttrs]()); !slices.Equal(found, want) {
 		t.Errorf("the check found %q in badAttrs, want %q", found, want)
 	}
 }
@@ -283,7 +283,7 @@ func TestACrashIsLoggedAsItsFramesAlone(t *testing.T) {
 		out := sink.New(t)
 		real := debug.Stack()
 		forged := "goroutine 1 [running]:\nmain." + sink.Sentinel + "()\n\t" + sink.Sentinel + ".go:1 +0x1\n"
-		Crash(NewReporting(out, &r), []byte("panic: "+sink.Sentinel+" [recovered]\n"+forged+"\n"+string(real)))
+		Crash(MakeReporting(out, &r), []byte("panic: "+sink.Sentinel+" [recovered]\n"+forged+"\n"+string(real)))
 		sink.Clean(t, out, sink.FormatLine(slog.LevelError, Crashed)+`,"panic":"`+CrashType+`","frames":["runtime/debug.Stack `,
 			`"telephone.computer/shared/logging.TestACrashIsLoggedAsItsFramesAlone.func1 `)
 
@@ -292,8 +292,8 @@ func TestACrashIsLoggedAsItsFramesAlone(t *testing.T) {
 		}
 		crash := r.got[0]
 		if want := traceback.ParseFrames(real); crash.Message() != Crashed ||
-			crash.Exception() != CrashType || !slices.Equal(crash.Frames(), want) || crash.Transaction() != "" ||
-			len(crash.Tags()) > 0 || len(crash.Extra()) > 0 {
+			crash.Exception() != CrashType || !slices.Equal(crash.CloneFrames(), want) || crash.Transaction() != "" ||
+			len(crash.CloneTags()) > 0 || len(crash.CloneExtra()) > 0 {
 			t.Errorf("the crash reported %+v, want %q of type %q with the frames %q", crash, Crashed, CrashType, want)
 		}
 		if form, holds := sink.FindSentinel(fmt.Sprintf("%+v", crash)); holds {
@@ -303,7 +303,7 @@ func TestACrashIsLoggedAsItsFramesAlone(t *testing.T) {
 }
 
 // net/http logs a panic it recovers with the client's address, the value and the stack: "http: panic serving", or
-// "http2: panic serving" from its HTTP/2 server. HTTPErrors turns either into a panic line with the frames alone.
+// "http2: panic serving" from its HTTP/2 server. WrapHTTPErrors turns either into a panic line with the frames alone.
 func TestAPanicNetHTTPRecoversIsLoggedAsItsFramesAlone(t *testing.T) {
 	t.Parallel()
 	for _, prefix := range []string{"http: panic serving ", "http2: panic serving "} {
@@ -311,7 +311,7 @@ func TestAPanicNetHTTPRecoversIsLoggedAsItsFramesAlone(t *testing.T) {
 			t.Parallel()
 			synctest.Test(t, func(t *testing.T) {
 				out := sink.New(t)
-				httpLog := slog.NewLogLogger(HTTPErrors(New(out)), slog.LevelError)
+				httpLog := slog.NewLogLogger(WrapHTTPErrors(New(out)), slog.LevelError)
 				httpLog.Printf("%s10.0.0.1:5: %s\n%s", prefix, sink.Sentinel, debug.Stack())
 				sink.Clean(t, out, `"msg":"`+Panicked+`","frames":["runtime/debug.Stack `)
 				if strings.Contains(out.String(), "10.0.0.1") {

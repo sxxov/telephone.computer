@@ -369,7 +369,7 @@ func (i *intent) GetEvent(ctx context.Context, room id.RoomID, evtID id.EventID)
 	c := &event.MessageEventContent{MsgType: event.MsgText}
 	if row.MediaJson != "" {
 		if err := json.Unmarshal([]byte(row.MediaJson), c); err != nil {
-			return nil, fmt.Errorf("get event: %w", sensitive.NewErr(err))
+			return nil, fmt.Errorf("get event: %w", sensitive.WrapErr(err))
 		}
 	}
 	c.Body = cmp.Or(row.Text, c.FileName, c.Body)

@@ -32,7 +32,7 @@ func Decode(data []byte, v any) error {
 }
 
 func DecodeWrapped(data []byte, v any) error {
-	return sensitive.NewErr(json.Unmarshal(data, v))
+	return sensitive.WrapErr(json.Unmarshal(data, v))
 }
 
 func DecodeLater(data []byte, v any) (int, error) {
@@ -108,7 +108,7 @@ func Retried(r io.Reader) error {
 }
 
 // wrapped takes a foreign error and returns its own.
-func wrapped(err error) error { return &Failure{Code: "wrapped", cause: sensitive.NewErr(err)} }
+func wrapped(err error) error { return &Failure{Code: "wrapped", cause: sensitive.WrapErr(err)} }
 
 func Wrapped(r io.Reader) error {
 	_, err := r.Read(nil)
@@ -122,7 +122,7 @@ func Call(cb Callback) error {
 	return cb() // want `returns an error made outside`
 }
 
-func CallWrapped(cb Callback) error { return sensitive.NewErr(cb()) }
+func CallWrapped(cb Callback) error { return sensitive.WrapErr(cb()) }
 
 func Tuple(data []byte) (int, error) {
 	return DecodeLater(data, nil)

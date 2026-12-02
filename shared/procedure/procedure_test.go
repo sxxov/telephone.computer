@@ -12,7 +12,7 @@ import (
 func TestAllNamesEachMethodAsConnectServesIt(t *testing.T) {
 	t.Parallel()
 	named := map[string]string{}
-	for _, p := range All() {
+	for _, p := range ListAll() {
 		named[p.Name] = string(p.Method.FullName())
 	}
 	for name, method := range map[string]string{
@@ -42,12 +42,12 @@ func TestSignInAloneNeedsNoSession(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			if got := SessionFree(name); got != free {
+			if got := IsSessionFree(name); got != free {
 				t.Errorf("SessionFree(%q) = %t, want %t", name, got, free)
 			}
 		})
 	}
-	if got, want := Sessionless(), []string{apiv1connect.AuthServiceSignInProcedure}; !slices.Equal(got, want) {
+	if got, want := ListSessionless(), []string{apiv1connect.AuthServiceSignInProcedure}; !slices.Equal(got, want) {
 		t.Errorf("Sessionless() = %q, want %q", got, want)
 	}
 }

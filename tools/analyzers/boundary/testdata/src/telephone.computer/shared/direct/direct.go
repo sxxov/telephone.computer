@@ -2,8 +2,8 @@ package direct
 
 import "net/http"
 
-// Transport clones the default transport with no proxy: the one package that may name it.
-func Transport() *http.Transport {
+// NewTransport clones the default transport with no proxy: the one package that may name it.
+func NewTransport() *http.Transport {
 	t := http.DefaultTransport.(*http.Transport).Clone()
 	t.Proxy = nil
 	return t

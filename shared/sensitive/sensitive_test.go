@@ -33,7 +33,7 @@ var (
 	secret     = NewSecret(secretContent)
 	identifier = NewIdentifier(identifierContent)
 	// failure is a foreign error that quotes content, as a decoder's can, wrapped.
-	failure = NewErr(fmt.Errorf("invalid character in %q: %w", textContent, io.ErrUnexpectedEOF))
+	failure = WrapErr(fmt.Errorf("invalid character in %q: %w", textContent, io.ErrUnexpectedEOF))
 )
 
 type exported struct {
@@ -88,7 +88,7 @@ var values = []struct {
 	{"an Err wrapped again", fmt.Errorf("upstream: %w", failure), false},
 	{"an Err in a slice", []error{failure}, true},
 	// An error of a value type prints by reflection what it quotes, as xml's does an element's name from its input.
-	{"an Err held by value in an unexported field", struct{ failed Err }{*NewErr(
+	{"an Err held by value in an unexported field", struct{ failed Err }{*WrapErr(
 		xml.UnmarshalError("expected element type <window> but have <" + textContent + ">")).(*Err)}, false},
 }
 
@@ -275,13 +275,13 @@ func TestLenCountsBytesWithoutRevealing(t *testing.T) {
 		name      string
 		got, want int
 	}{
-		{"a Text", text.Len(), len(textContent)},
-		{"the zero Text", Text{}.Len(), 0},
-		{"a Media", media.Len(), len(mediaContent)},
-		{"the zero Media", Media{}.Len(), 0},
-		{"a nil Media", NewMedia(nil).Len(), 0},
-		{"a Secret", secret.Len(), len(secretContent)},
-		{"the zero Secret", Secret{}.Len(), 0},
+		{"a Text", text.CountBytes(), len(textContent)},
+		{"the zero Text", Text{}.CountBytes(), 0},
+		{"a Media", media.CountBytes(), len(mediaContent)},
+		{"the zero Media", Media{}.CountBytes(), 0},
+		{"a nil Media", NewMedia(nil).CountBytes(), 0},
+		{"a Secret", secret.CountBytes(), len(secretContent)},
+		{"the zero Secret", Secret{}.CountBytes(), 0},
 	}
 	for _, tc := range cases {
 		if tc.got != tc.want {
@@ -293,9 +293,9 @@ func TestLenCountsBytesWithoutRevealing(t *testing.T) {
 // An Err hides its text, not its kind: a caller still tells a deadline or a typed upstream failure apart, through
 // errors.Is and errors.As, however deeply it is wrapped.
 func TestErrKeepsIsAndAs(t *testing.T) {
-	deadline := NewErr(fmt.Errorf("reading %q: %w", textContent, context.DeadlineExceeded))
+	deadline := WrapErr(fmt.Errorf("reading %q: %w", textContent, context.DeadlineExceeded))
 	var syntax, none *json.SyntaxError
-	decoded := NewErr(json.Unmarshal([]byte(`{"text":`+textContent), &struct{}{}))
+	decoded := WrapErr(json.Unmarshal([]byte(`{"text":`+textContent), &struct{}{}))
 	cases := []struct {
 		name      string
 		got, want bool
@@ -305,7 +305,7 @@ func TestErrKeepsIsAndAs(t *testing.T) {
 		{"Is refuses another error", errors.Is(deadline, context.Canceled), false},
 		{"As finds the wrapped type", errors.As(fmt.Errorf("llm: %w", decoded), &syntax), true},
 		{"As refuses another type", errors.As(deadline, &none), false},
-		{"nil wraps to nil", NewErr(nil) == nil, true},
+		{"nil wraps to nil", WrapErr(nil) == nil, true},
 		{"the zero Err is no error of any kind", errors.Is(&Err{}, io.EOF), false},
 	}
 	for _, tc := range cases {

@@ -112,7 +112,7 @@ func (c *Connector) SendViaOutbox(ctx context.Context, chat int64, text OutboxTe
 		}
 		if err != nil {
 			// The error can quote the file's path, which can hold its name.
-			return 0, fmt.Errorf("send: %w", sensitive.NewErr(err))
+			return 0, fmt.Errorf("send: %w", sensitive.WrapErr(err))
 		}
 	}
 	pending, waiting := store.ReadOutboxStatuses()
@@ -168,7 +168,7 @@ func buildMessageEvent(chat, rowid int64, body rowContent, replyTo OutboxPart, a
 	if body.media != "" {
 		if err := json.Unmarshal([]byte(body.media), content); err != nil {
 			// A decoder's error can quote the media it read.
-			return nil, fmt.Errorf("send: %w", sensitive.NewErr(err))
+			return nil, fmt.Errorf("send: %w", sensitive.WrapErr(err))
 		}
 		if content.Body = body.text; content.Body == "" {
 			content.Body = content.FileName
@@ -235,7 +235,7 @@ func (c *Connector) flush(ctx context.Context, login networkid.UserLoginID) {
 			})
 			if err != nil {
 				if !errors.Is(err, sql.ErrNoRows) {
-					c.log.ErrorContext(ctx, "a waiting send was not dispatched", logging.Attr.ErrClass(err))
+					c.log.ErrorContext(ctx, "a waiting send was not dispatched", logging.Attr.LogErrClass(err))
 				}
 				return false
 			}
@@ -243,12 +243,12 @@ func (c *Connector) flush(ctx context.Context, login networkid.UserLoginID) {
 				OutboxPart{Message: send.ReplyTo, Part: send.ReplyToPart.String}, time.UnixMilli(send.SortTs))
 			if err != nil {
 				// A row this side wrote that does not read back: no dispatch can send it.
-				c.log.ErrorContext(ctx, "a waiting send was not dispatched", logging.Attr.ErrClass(err))
+				c.log.ErrorContext(ctx, "a waiting send was not dispatched", logging.Attr.LogErrClass(err))
 				return false
 			}
 			res := c.handOver(ctx, evt)
 			if err := c.settle(ctx, send.Rowid, res); err != nil {
-				c.log.ErrorContext(ctx, "a waiting send was not dispatched", logging.Attr.ErrClass(err))
+				c.log.ErrorContext(ctx, "a waiting send was not dispatched", logging.Attr.LogErrClass(err))
 			}
 			more = !errors.Is(res.Error, bridgev2.ErrNotLoggedIn)
 			return true
@@ -325,7 +325,7 @@ func (c *Connector) queueOutbox(ctx context.Context, what string, evt *event.Eve
 func checkHandled(what string, res bridgev2.EventHandlingResult) error {
 	switch {
 	case res.Error != nil:
-		return fmt.Errorf("%s: %w", what, sensitive.NewErr(res.Error))
+		return fmt.Errorf("%s: %w", what, sensitive.WrapErr(res.Error))
 	case isIgnored(res):
 		return fmt.Errorf("%s: %w", what, errNotQueued)
 	}

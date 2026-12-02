@@ -118,7 +118,7 @@ func (g *Gateway) attempt(ctx context.Context, x dispatchExchange, n int) ([]byt
 func (g *Gateway) post(ctx context.Context, x dispatchExchange, n int) (*http.Response, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, baseURL+x.path, bytes.NewReader(x.body))
 	if err != nil {
-		return nil, sensitive.NewErr(err)
+		return nil, sensitive.WrapErr(err)
 	}
 	authorize(req, g.key)
 	req.Header.Set("Content-Type", x.contentType)
@@ -133,16 +133,16 @@ func (g *Gateway) post(ctx context.Context, x dispatchExchange, n int) (*http.Re
 // readAll reads at most limit bytes and one more, so a longer body shows, then closes body.
 func readAll(body io.ReadCloser, limit int64) ([]byte, error) {
 	out, err := io.ReadAll(io.LimitReader(body, limit+1))
-	return out, sensitive.NewErr(errors.Join(err, body.Close()))
+	return out, sensitive.WrapErr(errors.Join(err, body.Close()))
 }
 
 // describeTransportFailure describes a request that failed after it may have been sent: it may have run, so it is never
 // sent again.
 func describeTransportFailure(ctx context.Context, err error) *Failure {
 	if ctx.Err() != nil {
-		return &Failure{Kind: Timeout, Retryable: true, Code: "timeout", cause: sensitive.NewErr(err)}
+		return &Failure{Kind: Timeout, Retryable: true, Code: "timeout", cause: sensitive.WrapErr(err)}
 	}
-	return &Failure{Kind: ProviderError, Retryable: true, Code: "transport", cause: sensitive.NewErr(err)}
+	return &Failure{Kind: ProviderError, Retryable: true, Code: "transport", cause: sensitive.WrapErr(err)}
 }
 
 // readRefusal reads an error answer. A 429 is a rate limit, asked again, unless its body names a spend limit, which no

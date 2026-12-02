@@ -84,7 +84,7 @@ func (t *Ticker) Run(ctx context.Context) {
 	for {
 		commit := t.control.WaitNextCommit()
 		if err := t.Tick(ctx); err != nil && ctx.Err() == nil {
-			t.logger.Error("deferred tick failed", logging.Attr.Err(err))
+			t.logger.Error("deferred tick failed", logging.Attr.LogErr(err))
 		}
 		timer.Reset(t.wait(time.Now()))
 		select {
@@ -173,8 +173,8 @@ func (t *Ticker) run(ctx context.Context, row controldb.ListDueDeferredRow, now 
 		done := context.WithoutCancel(ctx)
 		return t.control.Write(done, func(tx *sql.Tx) error { return controldb.New(tx).FinishDeferred(done, row.ID) })
 	}
-	t.logger.Warn("deferred work failed", logging.Attr.Kind(row.Kind), logging.Attr.Attempts(row.Attempts+1),
-		logging.Attr.Err(err))
+	t.logger.Warn("deferred work failed", logging.Attr.LogKind(row.Kind), logging.Attr.LogAttempts(row.Attempts+1),
+		logging.Attr.LogErr(err))
 	return nil
 }
 
@@ -185,8 +185,8 @@ func (t *Ticker) run(ctx context.Context, row controldb.ListDueDeferredRow, now 
 func (t *Ticker) call(ctx context.Context, handler Handler, row controldb.ListDueDeferredRow) (err error) {
 	defer func() {
 		if value := recover(); value != nil {
-			t.logger.Error("deferred work panicked", logging.Attr.Kind(row.Kind),
-				logging.Attr.Panic(reflect.TypeOf(value)), logging.Attr.Stack())
+			t.logger.Error("deferred work panicked", logging.Attr.LogKind(row.Kind),
+				logging.Attr.LogPanic(reflect.TypeOf(value)), logging.Attr.LogStack())
 			err = errPanicked
 		}
 	}()
@@ -200,5 +200,5 @@ const BackoffMax = time.Hour
 // BackoffMax. It never gives up: work that cannot finish stays visible, and the deferred-queue age alert (RFC §7.10)
 // finds it.
 func DeriveBackoff(failures int64) time.Duration {
-	return backoff.Doubling(Interval, BackoffMax, failures)
+	return backoff.DeriveDoubling(Interval, BackoffMax, failures)
 }

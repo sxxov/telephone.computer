@@ -1,6 +1,6 @@
 // Package logging is the one logger of the server and of the core (RFC §7.4): JSON lines whose attributes are only
 // those the methods of Attr make, one list of keys for both. Each method takes a type that cannot hold raw content, a
-// request, a URL or a query string, and writes it under its own key. Any other attribute is dropped, key and value
+// request, a LogURL or a query string, and writes it under its own key. Any other attribute is dropped, key and value
 // alike, since a key can be a value passed in the wrong place, and so is one Attr made whose key was renamed; the line
 // says how many it dropped. A shared/sensitive value prints [redacted] wherever it is.
 //
@@ -9,11 +9,11 @@
 // holds because errors are built without content: content travels in shared/sensitive values, and the generated
 // handlers' codecs fix their decode errors.
 //
-// net/http logs through HTTPErrors, never the standard logger, and a panic anywhere is logged as frames: functions and
-// lines, without the arguments Go prints beside them. So is a crash, whose output Crash reads. What other code logs
+// net/http logs through WrapHTTPErrors, never the standard logger, and a panic anywhere is logged as frames: functions
+// and lines, without the arguments Go prints beside them. So is a crash, whose output Crash reads. What other code logs
 // through log/slog's default logger or the log package becomes one constant message (SetDefault).
 //
-// A logger NewReporting makes also hands each line at Error or above to a Reporter, as a Report: the line reduced to
+// A logger MakeReporting makes also hands each line at Error or above to a Reporter, as a Report: the line reduced to
 // what an error report may carry (NF-12), each Attr method saying where its value goes, if anywhere.
 package logging
 
@@ -26,11 +26,11 @@ import (
 )
 
 // New returns a logger that writes JSON lines to w.
-func New(w io.Writer) *slog.Logger { return NewReporting(w, nil) }
+func New(w io.Writer) *slog.Logger { return MakeReporting(w, nil) }
 
-// NewReporting returns a logger that writes JSON lines to w and hands each line at Error or above to reports, unless
+// MakeReporting returns a logger that writes JSON lines to w and hands each line at Error or above to reports, unless
 // reports is nil.
-func NewReporting(w io.Writer, reports Reporter) *slog.Logger {
+func MakeReporting(w io.Writer, reports Reporter) *slog.Logger {
 	return slog.New(handler{inner: slog.NewJSONHandler(w, nil), reports: reports})
 }
 
@@ -134,15 +134,15 @@ func (o other) WithAttrs(attrs []slog.Attr) slog.Handler { return other{o.inner.
 
 func (o other) WithGroup(name string) slog.Handler { return other{o.inner.WithGroup(name)} }
 
-// Panicked is the message of a line that logs a recovered panic: a call's (server/api), a plain route's (HTTPErrors),
-// and the restore drill's forced one.
+// Panicked is the message of a line that logs a recovered panic: a call's (server/api), a plain route's
+// (WrapHTTPErrors), and the restore drill's forced one.
 const Panicked = "panic"
 
-// HTTPErrors handles net/http's messages, for http.Server.ErrorLog through slog.NewLogLogger, which hands it each
+// WrapHTTPErrors handles net/http's messages, for http.Server.ErrorLog through slog.NewLogLogger, which hands it each
 // message as a record's text. net/http recovers a panic in a handler and logs it with its value and a stack whose
 // frames show argument words; here it becomes a Panicked line with the frames alone. Its other messages carry code
-// locations, counts and header values, never a URL, and are logged under "line".
-func HTTPErrors(logger *slog.Logger) slog.Handler { return httpErrors{logger} }
+// locations, counts and header values, never a LogURL, and are logged under "line".
+func WrapHTTPErrors(logger *slog.Logger) slog.Handler { return httpErrors{logger} }
 
 type httpErrors struct{ logger *slog.Logger }
 
@@ -156,7 +156,7 @@ func (h httpErrors) Handle(ctx context.Context, r slog.Record) error {
 	if slices.ContainsFunc(panicPrefixes, func(prefix string) bool { return strings.HasPrefix(r.Message, prefix) }) {
 		h.logger.ErrorContext(ctx, Panicked, buildFramesAttr([]byte(r.Message)))
 	} else {
-		h.logger.ErrorContext(ctx, "net/http", attr("line", slog.StringValue(strings.TrimSpace(r.Message)), unreported))
+		h.logger.ErrorContext(ctx, "net/http", buildAttr("line", slog.StringValue(strings.TrimSpace(r.Message)), unreported))
 	}
 	return nil
 }

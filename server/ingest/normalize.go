@@ -70,7 +70,7 @@ func readMediaTexts(ctx context.Context, models *llm.Gateway, w Window) (map[[2]
 	var parts [][2]int
 	for i, m := range w.Messages {
 		for j, part := range m.Parts {
-			if part.Media.Bytes.Len() > 0 {
+			if part.Media.Bytes.CountBytes() > 0 {
 				parts = append(parts, [2]int{i, j})
 			}
 		}

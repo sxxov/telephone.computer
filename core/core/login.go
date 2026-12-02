@@ -112,12 +112,12 @@ func (c *Core) StartLogin(ctx context.Context, req *corev1.StartLoginRequest) (*
 	}
 	user, err := br.GetUserByMXID(ctx, bridge.UserID)
 	if err != nil {
-		c.log.ErrorContext(ctx, "the bridge's user could not be loaded", logging.Attr.ErrClass(err))
+		c.log.ErrorContext(ctx, "the bridge's user could not be loaded", logging.Attr.LogErrClass(err))
 		return nil, errNotCreated
 	}
 	process, err := br.Network.CreateLogin(ctx, user, flowID)
 	if err != nil {
-		c.log.WarnContext(ctx, "the connector could not make a login", logging.Attr.ErrClass(err))
+		c.log.WarnContext(ctx, "the connector could not make a login", logging.Attr.LogErrClass(err))
 		return nil, errNotCreated
 	}
 	lctx, cancel := context.WithTimeout(br.BackgroundCtx, loginLife)
@@ -312,7 +312,7 @@ func (c *Core) driveLogin(l *login) {
 				step, err = nil, l.ctx.Err()
 			}
 		case failed:
-			c.log.WarnContext(l.ctx, "a login failed", logging.Attr.ErrClass(err))
+			c.log.WarnContext(l.ctx, "a login failed", logging.Attr.LogErrClass(err))
 			l.process.Cancel()
 			return
 		case canceled:

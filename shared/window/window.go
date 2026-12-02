@@ -20,11 +20,11 @@ type Source struct {
 	Revision string
 }
 
-// Sources is what a window of messages carries, in window order: each part of each message, at the message's revision.
-// carried reads what one message carries, however its side holds it: Uploaded for the apiv1.WindowMessage the device
-// sends, the server's handler type through its own. The device keys a window by the Sources of the messages it uploads,
-// and the server by those of the messages it receives, so both key it alike.
-func Sources[M any](messages []M, carried func(M) (id, revision string, parts []string)) []Source {
+// ListSources returns what a window of messages carries, in window order: each part of each message, at the message's
+// revision. carried reads what one message carries, however its side holds it: Uploaded for the apiv1.WindowMessage the
+// device sends, the server's handler type through its own. The device keys a window by the Sources of the messages it
+// uploads, and the server by those of the messages it receives, so both key it alike.
+func ListSources[M any](messages []M, carried func(M) (id, revision string, parts []string)) []Source {
 	var sources []Source
 	for _, message := range messages {
 		id, revision, parts := carried(message)
@@ -35,21 +35,21 @@ func Sources[M any](messages []M, carried func(M) (id, revision string, parts []
 	return sources
 }
 
-// Uploaded is what a message the device uploads carries, for Sources: its id, its revision and its parts' ids, in
-// order.
-func Uploaded(message *apiv1.WindowMessage) (id, revision string, parts []string) {
+// ReadUploaded returns what a message the device uploads carries, for Sources: its id, its revision and its parts' ids,
+// in order.
+func ReadUploaded(message *apiv1.WindowMessage) (id, revision string, parts []string) {
 	for _, part := range message.GetParts() {
 		parts = append(parts, part.GetId())
 	}
 	return message.GetId(), message.GetRevision(), parts
 }
 
-// Key is the window_key: the digest of the chat key, the kind by its stored name (api.v1.WindowKind's, as Value
-// returns it) and each source's message, part and revision, in window order. It holds no content and nothing one device alone knows,
-// so a window keeps its key when it is planned again after a restart, the server single-flights and acknowledges
-// uploads by it, and a later edit of a message is a new window. A kind with no stored name, WINDOW_KIND_UNSPECIFIED,
-// is a programming error, and Key panics: the schema's rules refuse it in a request.
-func Key(chatKey string, kind apiv1.WindowKind, sources []Source) string {
+// DeriveKey returns the window_key: the digest of the chat key, the kind by its stored name (api.v1.WindowKind's, as
+// Value returns it) and each source's message, part and revision, in window order. It holds no content and nothing one
+// device alone knows, so a window keeps its key when it is planned again after a restart, the server single-flights and
+// acknowledges uploads by it, and a later edit of a message is a new window. A kind with no stored name,
+// WINDOW_KIND_UNSPECIFIED, is a programming error, and Key panics: the schema's rules refuse it in a request.
+func DeriveKey(chatKey string, kind apiv1.WindowKind, sources []Source) string {
 	name, err := kind.Value()
 	if err != nil {
 		panic(err)
@@ -61,12 +61,12 @@ func Key(chatKey string, kind apiv1.WindowKind, sources []Source) string {
 	return digest.Sum(digest.WindowKey, []any{chatKey, name, ids})
 }
 
-// Tokens is how many tokens text counts against TokensMax: one for every four ASCII bytes, rounded up, and one for
-// every other character. English and Malay run near four characters a token and Chinese near one, so the count is
-// close for both and high for accented Latin, which tokenizers split at about two characters a token. It reads no
+// CountTokens returns how many tokens text counts against TokensMax: one for every four ASCII bytes, rounded up, and
+// one for every other character. English and Malay run near four characters a token and Chinese near one, so the count
+// is close for both and high for accented Latin, which tokenizers split at about two characters a token. It reads no
 // model's tokenizer, so the planner and the server's admission count alike, and an estimate from above never makes a
 // window the server must split.
-func Tokens(text string) int {
+func CountTokens(text string) int {
 	ascii, other := 0, 0
 	for _, char := range text {
 		if char < utf8.RuneSelf {

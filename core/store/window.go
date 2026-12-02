@@ -29,7 +29,7 @@ func GroupWindowMessages(rows []coredb.Message) [][]coredb.Message {
 
 // BuildWindowMessages composes rows, in timeline order, as a memory window carries them: each message's parts together,
 // at the revision of its last edit, its time in milliseconds, or "" as first sent, each part's text shortened to
-// apiv1.WindowPart_TextMaxLen. window.Sources of them keys the window.
+// apiv1.WindowPart_TextMaxLen. window.ListSources of them keys the window.
 func BuildWindowMessages(rows []coredb.Message) []*apiv1.WindowMessage {
 	var out []*apiv1.WindowMessage
 	for _, message := range GroupWindowMessages(rows) {
@@ -77,7 +77,7 @@ func (s *Store) BuildWindowUpload(ctx context.Context, u coredb.ListDueUploadsRo
 		}
 		messages := BuildWindowMessages(rows)
 		req = &apiv1.UploadWindowRequest{
-			WindowKey: window.Key(u.ChatKey, u.Kind, window.Sources(messages, window.Uploaded)), ChatKey: u.ChatKey, Kind: u.Kind,
+			WindowKey: window.DeriveKey(u.ChatKey, u.Kind, window.ListSources(messages, window.ReadUploaded)), ChatKey: u.ChatKey, Kind: u.Kind,
 			Messages: messages, Context: BuildWindowMessages(bundle), Participants: participants, Self: self,
 		}
 		return nil

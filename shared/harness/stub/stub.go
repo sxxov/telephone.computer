@@ -298,7 +298,7 @@ var record = flag.Bool("record", false, "stub: send each cassette's requests to 
 func ReplayCassette(t testing.TB, file string) *http.Client {
 	t.Helper()
 	if *record {
-		live := direct.Transport()
+		live := direct.NewTransport()
 		t.Cleanup(live.CloseIdleConnections)
 		return recordTo(t, file, live)
 	}

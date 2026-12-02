@@ -12,7 +12,7 @@
 //     InvalidArgument before its handler sees it. A CONTENT field's rules bound only its size (tools/sensitivity),
 //     so a refusal never quotes content.
 //
-// A plain route that panics is recovered by net/http, whose message logging.HTTPErrors reduces to the frames.
+// A plain route that panics is recovered by net/http, whose message logging.WrapHTTPErrors reduces to the frames.
 package api
 
 import (
@@ -104,7 +104,7 @@ func (m *Mux) Route(pattern logging.Name, bodyBytesMax int64, h http.Handler) {
 		answered := &status{ResponseWriter: w, code: http.StatusOK}
 		h.ServeHTTP(answered, r)
 		m.logger.InfoContext(r.Context(), "route", logging.Attr.Route(pattern),
-			logging.Attr.Status(answered.code), logging.Attr.Elapsed(time.Since(start)))
+			logging.Attr.LogStatus(answered.code), logging.Attr.LogElapsed(time.Since(start)))
 	}))
 }
 
@@ -123,14 +123,14 @@ func (m *Mux) ServeHTTP(w http.ResponseWriter, r *http.Request) { m.mux.ServeHTT
 
 // NewServer returns the HTTP server for handler, which reads a request's headers within ReadHeaderTimeout and the
 // whole request within ReadTimeout, and refuses a header block over HeaderBytesMax. net/http's own messages, a
-// recovered panic among them, go through logging.HTTPErrors.
+// recovered panic among them, go through logging.WrapHTTPErrors.
 func NewServer(handler http.Handler, logger *slog.Logger) *http.Server {
 	return &http.Server{
 		Handler:           handler,
 		ReadHeaderTimeout: ReadHeaderTimeout,
 		ReadTimeout:       ReadTimeout,
 		MaxHeaderBytes:    HeaderBytesMax,
-		ErrorLog:          slog.NewLogLogger(logging.HTTPErrors(logger), slog.LevelError),
+		ErrorLog:          slog.NewLogLogger(logging.WrapHTTPErrors(logger), slog.LevelError),
 	}
 }
 
@@ -168,7 +168,7 @@ func wrapGate(logger *slog.Logger, gate connect.RequestGateFunc) connect.Request
 
 // logOutcome logs a call's outcome and returns the error its client gets, nil when it succeeded.
 func logOutcome(ctx context.Context, logger *slog.Logger, spec connect.Spec, start time.Time, err error) error {
-	attrs := []any{logging.Attr.Procedure(spec), logging.Attr.Elapsed(time.Since(start))}
+	attrs := []any{logging.Attr.LogProcedure(spec), logging.Attr.LogElapsed(time.Since(start))}
 	switch code := connect.CodeOf(err); {
 	case err == nil:
 		logger.InfoContext(ctx, "call", attrs...)
@@ -177,10 +177,10 @@ func logOutcome(ctx context.Context, logger *slog.Logger, spec connect.Spec, sta
 		logger.InfoContext(ctx, "call not modified", attrs...)
 		return err
 	case code == connect.CodeInternal || code == connect.CodeUnknown || code == connect.CodeDataLoss:
-		logger.ErrorContext(ctx, "call failed", append(attrs, logging.Attr.Code(code), logging.Attr.Err(err))...)
+		logger.ErrorContext(ctx, "call failed", append(attrs, logging.Attr.LogCode(code), logging.Attr.LogErr(err))...)
 		return connect.NewError(code, errInternal)
 	default:
-		logger.InfoContext(ctx, "call refused", append(attrs, logging.Attr.Code(code))...)
+		logger.InfoContext(ctx, "call refused", append(attrs, logging.Attr.LogCode(code))...)
 		return err
 	}
 }
@@ -189,8 +189,8 @@ func logOutcome(ctx context.Context, logger *slog.Logger, spec connect.Spec, sta
 // holds the frames that panicked.
 func logPanic(logger *slog.Logger) func(context.Context, connect.Spec, http.Header, any) error {
 	return func(ctx context.Context, spec connect.Spec, _ http.Header, value any) error {
-		logger.ErrorContext(ctx, logging.Panicked, logging.Attr.Procedure(spec),
-			logging.Attr.Panic(reflect.TypeOf(value)), logging.Attr.Stack())
+		logger.ErrorContext(ctx, logging.Panicked, logging.Attr.LogProcedure(spec),
+			logging.Attr.LogPanic(reflect.TypeOf(value)), logging.Attr.LogStack())
 		return connect.NewError(connect.CodeInternal, errInternal)
 	}
 }
@@ -206,13 +206,13 @@ func ServeHealthz(marker func() ([]byte, error), boot time.Time, replicated func
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		b, err := marker()
 		if err != nil {
-			logger.ErrorContext(r.Context(), "healthz cannot read the volume marker", logging.Attr.Err(err))
+			logger.ErrorContext(r.Context(), "healthz cannot read the volume marker", logging.Attr.LogErr(err))
 			http.Error(w, "volume unreadable", http.StatusServiceUnavailable)
 			return
 		}
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 		if _, err := w.Write(append(append(b, booted...), replicated()...)); err != nil {
-			logger.InfoContext(r.Context(), "healthz client went away", logging.Attr.Err(err))
+			logger.InfoContext(r.Context(), "healthz client went away", logging.Attr.LogErr(err))
 		}
 	})
 }

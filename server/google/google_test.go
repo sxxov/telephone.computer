@@ -222,8 +222,8 @@ func TestAnAnswerWithoutATokenToHoldIsRefusedWhole(t *testing.T) {
 				}
 				tokens := google.New(account, scope, stub.New(t, exchanges...))
 				token, err := tokens.FetchToken(t.Context())
-				if err == nil || token.Len() != 0 {
-					t.Fatalf("Token = %d bytes, %v; want a refusal", token.Len(), err)
+				if err == nil || token.CountBytes() != 0 {
+					t.Fatalf("Token = %d bytes, %v; want a refusal", token.CountBytes(), err)
 				}
 				if form, holds := sink.FindSentinel(err.Error()); holds ||
 					strings.Contains(err.Error(), "PRIVATE KEY") {

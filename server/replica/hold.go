@@ -28,6 +28,6 @@ func (r *Replica) Hold(ctx context.Context, user string) error {
 	case ctx.Err() != nil:
 		return ctx.Err()
 	}
-	r.logger.ErrorContext(ctx, Failed, logging.Attr.Set(TenantsSet), logging.Attr.Err(err))
+	r.logger.ErrorContext(ctx, Failed, logging.Attr.Set(TenantsSet), logging.Attr.LogErr(err))
 	return connect.NewError(connect.CodeUnavailable, ErrNotHeld)
 }

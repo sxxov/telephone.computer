@@ -35,7 +35,7 @@ func quoteText(label string, text sensitive.Text) (sensitive.Text, error) {
 	encoder := json.NewEncoder(&out)
 	encoder.SetEscapeHTML(false)
 	if err := encoder.Encode(sensitive.RevealText(text)); err != nil {
-		return sensitive.Text{}, sensitive.NewErr(err)
+		return sensitive.Text{}, sensitive.WrapErr(err)
 	}
 	return sensitive.NewText("[" + label + "] " + strings.TrimSuffix(out.String(), "\n")), nil
 }

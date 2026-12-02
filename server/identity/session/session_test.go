@@ -155,10 +155,10 @@ func TestNoHandlerSeesTheSessionToken(t *testing.T) {
 // shares.
 func TestEveryCallWithoutASessionHasItsSchemasReadLimit(t *testing.T) {
 	t.Parallel()
-	if len(procedure.Sessionless()) == 0 {
+	if len(procedure.ListSessionless()) == 0 {
 		t.Fatal("no call is admitted without a session, so SignIn cannot be made")
 	}
-	for _, name := range procedure.Sessionless() {
+	for _, name := range procedure.ListSessionless() {
 		n, ok := apiv1server.ReadBytesMax(name)
 		if !ok || n >= api.RequestBytesMax {
 			t.Errorf("%s, admitted without a session, reads %d bytes, bounded %t; want its schema to bound it under %d",

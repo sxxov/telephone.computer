@@ -93,7 +93,7 @@ func (c *Connector) RunHistory(ctx context.Context) {
 		chats, err = q.ListFullSyncs(ctx, corev1.HistorySync_HISTORY_SYNC_FULL)
 		return err
 	}); err != nil {
-		c.log.ErrorContext(ctx, "the full syncs were not resumed", logging.Attr.ErrClass(err))
+		c.log.ErrorContext(ctx, "the full syncs were not resumed", logging.Attr.LogErrClass(err))
 	}
 	for _, chat := range chats {
 		c.startFullSync(chat)
@@ -110,7 +110,7 @@ func (c *Connector) RunHistory(ctx context.Context) {
 		h.mu.Unlock()
 		for chat := range dirty {
 			if _, err := c.refresh(ctx, chat); err != nil {
-				c.log.ErrorContext(ctx, "a chat's history was not refreshed", logging.Attr.ErrClass(err))
+				c.log.ErrorContext(ctx, "a chat's history was not refreshed", logging.Attr.LogErrClass(err))
 			}
 		}
 	}
@@ -128,7 +128,7 @@ func (c *Connector) RefreshHistory(ctx context.Context, key string) {
 	switch {
 	case errors.Is(err, sql.ErrNoRows):
 	case err != nil:
-		c.log.ErrorContext(ctx, "a chat's history was not refreshed", logging.Attr.ErrClass(err))
+		c.log.ErrorContext(ctx, "a chat's history was not refreshed", logging.Attr.LogErrClass(err))
 	default:
 		c.history.markWritten(row.ID)
 	}
@@ -189,7 +189,7 @@ func (c *Connector) drive(ctx context.Context, chat int64) {
 		state, err := c.refresh(ctx, chat)
 		switch {
 		case err != nil:
-			c.log.ErrorContext(ctx, "a full sync could not read its chat", logging.Attr.ErrClass(err))
+			c.log.ErrorContext(ctx, "a full sync could not read its chat", logging.Attr.LogErrClass(err))
 		case !state.full || state.started:
 			return
 		case state.portal == nil: // bridgev2 has not made the chat's room yet
@@ -202,7 +202,7 @@ func (c *Connector) drive(ctx context.Context, chat int64) {
 			if ctx.Err() != nil {
 				return
 			}
-			c.log.ErrorContext(ctx, "a full sync's backfill failed", logging.Attr.ErrClass(err))
+			c.log.ErrorContext(ctx, "a full sync's backfill failed", logging.Attr.LogErrClass(err))
 		}
 		timer := time.NewTimer(deriveBackoff(failures, step))
 		select {

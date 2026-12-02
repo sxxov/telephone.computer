@@ -65,7 +65,7 @@ func probeF04(t sensitive.Text) {
 
 // F05 the copy builtin.
 func probeF05(t sensitive.Text) {
-	dst := make([]byte, t.Len())
+	dst := make([]byte, t.CountBytes())
 	copy(dst, sensitive.RevealText(t))
 	slog.Info("F05", "v", string(dst)) // want `a revealed value goes where it may leave`
 }
@@ -120,7 +120,7 @@ func probeF13(t sensitive.Text) {
 func probeF14(t sensitive.Text) {
 	buf := make([]byte, 0, 64)
 	_ = append(buf[:0], sensitive.RevealText(t)...)
-	slog.Info("F14", "v", string(buf[:t.Len()])) // want `a revealed value goes where it may leave`
+	slog.Info("F14", "v", string(buf[:t.CountBytes()])) // want `a revealed value goes where it may leave`
 }
 
 // F15 a transcript as the provider answered it, before it is wrapped.

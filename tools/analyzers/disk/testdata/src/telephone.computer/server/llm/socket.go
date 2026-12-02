@@ -17,7 +17,7 @@ func Dialed(ctx context.Context) {
 	dial = textproto.Dial                         // want `net/textproto.Dial writes a file or opens a socket`
 	_ = dial
 
-	t := direct.Transport()
+	t := direct.NewTransport()
 	_, _ = t.DialContext(ctx, "unix", "/run/log.sock") // want `t.DialContext \(.*\) is a connection`
 	dialContext := t.DialContext                       // want `t.DialContext \(.*\) is a connection`
 	t.DialContext = dialContext                        // want `t.DialContext \(.*\) is a connection` `dialContext \(.*\) is a connection`
@@ -50,7 +50,7 @@ func Listened() {
 
 // Tuned sends through shared/direct's transport, whose other settings are its own to tune.
 func Tuned() *http.Client {
-	t := direct.Hasty(0)
+	t := direct.MakeHasty(0)
 	t.MaxIdleConns, t.MaxIdleConnsPerHost = 64, 64
 	return &http.Client{Transport: t}
 }

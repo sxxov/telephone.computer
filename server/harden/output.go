@@ -53,7 +53,7 @@ func drop(r *os.File, logger *slog.Logger) {
 	for {
 		n, err := r.Read(buf)
 		if n > 0 {
-			logger.Warn(dropped, logging.Attr.Bytes(int64(n)))
+			logger.Warn(dropped, logging.Attr.LogBytes(int64(n)))
 		}
 		if err != nil {
 			return

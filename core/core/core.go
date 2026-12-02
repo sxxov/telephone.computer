@@ -103,7 +103,7 @@ func (c *Core) Start(ctx context.Context, req *corev1.StartRequest) (*corev1.Sta
 	if c.network != nil {
 		br, matrix, err := c.openNetworkBridge(ctx, req.GetDataDirectory(), s)
 		if err != nil {
-			c.log.ErrorContext(ctx, "the network bridge could not start", logging.Attr.ErrClass(errors.Join(err, s.Close())))
+			c.log.ErrorContext(ctx, "the network bridge could not start", logging.Attr.LogErrClass(errors.Join(err, s.Close())))
 			return nil, errors.New("start: the network bridge could not start")
 		}
 		c.bridge.Store(br)

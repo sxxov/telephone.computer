@@ -21,7 +21,7 @@ import (
 // it.
 func encode(v any) ([]byte, error) {
 	data, err := json.Marshal(v)
-	return data, sensitive.NewErr(err)
+	return data, sensitive.WrapErr(err)
 }
 
 type wire struct{ Text string }

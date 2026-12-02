@@ -47,8 +47,8 @@ func makeGetenv(more map[string]string) func(string) string {
 // here, which may not reveal them, can know of them.
 func stripSecrets(c Config) (Config, []int) {
 	lengths := []int{
-		c.Identity.DevKey.Len(), c.Replica.SecretAccessKey.Len(), c.Billing.AppStore.Key.Len(), c.Billing.Play.Account.Key.Len(),
-		c.FCM.Account.Key.Len(),
+		c.Identity.DevKey.CountBytes(), c.Replica.SecretAccessKey.CountBytes(), c.Billing.AppStore.Key.CountBytes(), c.Billing.Play.Account.Key.CountBytes(),
+		c.FCM.Account.Key.CountBytes(),
 	}
 	c.Identity.DevKey, c.Replica.SecretAccessKey = sensitive.Secret{}, sensitive.Secret{}
 	c.Billing.AppStore.Key, c.Billing.Play.Account.Key, c.FCM.Account.Key = sensitive.Secret{}, sensitive.Secret{},
@@ -392,12 +392,12 @@ func TestProductionRefusesTheDevProvider(t *testing.T) {
 	}
 	for _, env := range []string{"dev", "staging"} {
 		c, err := Load(makeGetenv(map[string]string{"ENVIRONMENT": env, "DEV_SIGN_IN_KEY": sink.Sentinel}))
-		if err != nil || c.Identity.DevKey.Len() == 0 {
+		if err != nil || c.Identity.DevKey.CountBytes() == 0 {
 			t.Errorf("a %s Load with a dev key = %+v, %v, want the dev provider offered", env, c.Identity, err)
 		}
 	}
 	c, err := Load(makeGetenv(map[string]string{"ENVIRONMENT": "production", "GOOGLE_CLIENT_IDS": "1-a.apps"}))
-	if err != nil || c.Identity.DevKey.Len() > 0 {
+	if err != nil || c.Identity.DevKey.CountBytes() > 0 {
 		t.Errorf("a production Load = %+v, %v, want Google alone", c.Identity, err)
 	}
 }
@@ -478,7 +478,7 @@ func TestTheExampleLoadsWithoutADevKey(t *testing.T) {
 		t.Fatalf(".env.example does not list DEV_SIGN_IN_KEY:\n%s", FormatExample())
 	}
 	c, err := Load(func(name string) string { return env[name] })
-	if err != nil || c.Identity.DevKey.Len() > 0 {
+	if err != nil || c.Identity.DevKey.CountBytes() > 0 {
 		t.Fatalf("Load(.env.example) = %+v, %v; want no dev key", c.Identity, err)
 	}
 	if _, port, err := net.SplitHostPort(c.Addr); err != nil || !strings.HasSuffix(c.PublicURL, ":"+port) {

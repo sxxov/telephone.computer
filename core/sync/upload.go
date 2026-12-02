@@ -107,7 +107,7 @@ func (s *Sync) uploadOne(ctx context.Context, u coredb.ListDueUploadsRow, etag s
 	case unserved:
 		wait, named = uploadBackoffMax, true
 	case !named:
-		wait = backoff.Doubling(uploadBackoffMin, uploadBackoffMax, u.Failures+1)
+		wait = backoff.DeriveDoubling(uploadBackoffMin, uploadBackoffMax, u.Failures+1)
 	}
 	if err := s.store.Write(ctx, func(q *coredb.Queries) error {
 		next := time.Now().Add(wait).UnixMilli()

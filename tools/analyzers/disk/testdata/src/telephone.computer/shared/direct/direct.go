@@ -10,10 +10,10 @@ import (
 	"time"
 )
 
-func Transport() *http.Transport { return http.DefaultTransport.(*http.Transport).Clone() }
+func NewTransport() *http.Transport { return http.DefaultTransport.(*http.Transport).Clone() }
 
-func Hasty(connect time.Duration) *http.Transport {
-	t := Transport()
+func MakeHasty(connect time.Duration) *http.Transport {
+	t := NewTransport()
 	t.DialContext = (&net.Dialer{Timeout: connect}).DialContext
 	return t
 }
@@ -25,11 +25,15 @@ func Dial(network, address string) (net.Conn, error) { return net.Dial(network, 
 
 func Listen(network, address string) (net.Listener, error) { return net.Listen(network, address) }
 
-func ListenPacket(network, address string) (net.PacketConn, error) { return net.ListenPacket(network, address) }
+func ListenPacket(network, address string) (net.PacketConn, error) {
+	return net.ListenPacket(network, address)
+}
 
 func DialTLS(network, address string) (*tls.Conn, error) { return tls.Dial(network, address, nil) }
 
-func Dialer() func(context.Context, string, string) (net.Conn, error) { return (&net.Dialer{}).DialContext }
+func Dialer() func(context.Context, string, string) (net.Conn, error) {
+	return (&net.Dialer{}).DialContext
+}
 
 func Conns() []net.Conn { return nil }
 

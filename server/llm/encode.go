@@ -20,7 +20,7 @@ func encode(v any) ([]byte, error) {
 	encoder := json.NewEncoder(&out)
 	encoder.SetEscapeHTML(false)
 	if err := encoder.Encode(v); err != nil {
-		return nil, sensitive.NewErr(err)
+		return nil, sensitive.WrapErr(err)
 	}
 	return bytes.TrimSuffix(out.Bytes(), []byte("\n")), nil
 }
@@ -35,18 +35,18 @@ func encodeForm(fields [][2]string, name, mediaType string, file sensitive.Media
 	header.Set("Content-Type", mediaType)
 	part, err := form.CreatePart(header)
 	if err != nil {
-		return nil, "", sensitive.NewErr(err)
+		return nil, "", sensitive.WrapErr(err)
 	}
 	if _, err := part.Write(sensitive.RevealMedia(file)); err != nil {
-		return nil, "", sensitive.NewErr(err)
+		return nil, "", sensitive.WrapErr(err)
 	}
 	for _, field := range fields {
 		if err := form.WriteField(field[0], field[1]); err != nil {
-			return nil, "", sensitive.NewErr(err)
+			return nil, "", sensitive.WrapErr(err)
 		}
 	}
 	if err := form.Close(); err != nil {
-		return nil, "", sensitive.NewErr(err)
+		return nil, "", sensitive.WrapErr(err)
 	}
 	return out.Bytes(), form.FormDataContentType(), nil
 }

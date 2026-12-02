@@ -21,14 +21,14 @@ import (
 type echo struct{}
 
 func (echo) Echo(_ context.Context, req fixturev1server.EchoRequest) (*v1.EchoResponse, error) {
-	lengths := []uint32{uint32(req.Text.Len()), uint32(req.Media.Len()), uint32(req.Part.Caption.Len())}
+	lengths := []uint32{uint32(req.Text.CountBytes()), uint32(req.Media.CountBytes()), uint32(req.Part.Caption.CountBytes())}
 	for _, p := range req.Parts {
-		lengths = append(lengths, uint32(p.Caption.Len()))
+		lengths = append(lengths, uint32(p.Caption.CountBytes()))
 	}
 	for _, l := range req.Lines {
-		lengths = append(lengths, uint32(l.Len()))
+		lengths = append(lengths, uint32(l.CountBytes()))
 	}
-	lengths = append(lengths, uint32(req.Token.Len()))
+	lengths = append(lengths, uint32(req.Token.CountBytes()))
 	return &v1.EchoResponse{Printed: fmt.Sprintf("%+v", req), Lengths: lengths}, nil
 }
 

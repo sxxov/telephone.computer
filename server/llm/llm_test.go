@@ -345,7 +345,7 @@ func TestFailuresHoldNoContent(t *testing.T) {
 		if form, held := sink.FindSentinel(printed); held {
 			t.Errorf("the error printed the provider's body, %s: %s", form, printed)
 		}
-		logger.Error("the call failed", logging.Attr.Err(err))
+		logger.Error("the call failed", logging.Attr.LogErr(err))
 	}
 	sink.Clean(t, w, "the call failed")
 	if !strings.Contains(w.String(), "llm: provider_error (http_400)") {

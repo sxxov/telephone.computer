@@ -71,7 +71,7 @@ func main() { os.Exit(start(os.Args[1:], os.Getenv, nil)) }
 func start(args []string, getenv func(string) string, ready func(net.Addr)) int {
 	logs, filter, err := harden.RedirectOutput() // only the logger writes to stderr
 	if err != nil {
-		logging.New(os.Stderr).Error("server stopped", logging.Attr.Err(err))
+		logging.New(os.Stderr).Error("server stopped", logging.Attr.LogErr(err))
 		return 1
 	}
 	logger := logging.New(logs)
@@ -90,14 +90,14 @@ func start(args []string, getenv func(string) string, ready func(net.Addr)) int 
 	}
 	var reports *sentry.Client
 	if err == nil {
-		reports, err = sentry.New(cfg.Reports, &http.Client{Transport: direct.Transport()}, logger)
+		reports, err = sentry.New(cfg.Reports, &http.Client{Transport: direct.NewTransport()}, logger)
 	}
 	code, sending := 0, reportsTimeout
 	if err == nil {
 		if !reports.IsOn() && server {
 			logger.Warn("error reports are off: SENTRY_DSN is not set")
 		}
-		logger = logging.NewReporting(logs, reports)
+		logger = logging.MakeReporting(logs, reports)
 		logging.SetDefault(logger)
 		if server {
 			ctx, stop := signal.NotifyContext(context.Background(), stopSignals...)
@@ -109,13 +109,13 @@ func start(args []string, getenv func(string) string, ready func(net.Addr)) int 
 		}
 	}
 	if err != nil {
-		logger.Error("server stopped", logging.Attr.Err(err))
+		logger.Error("server stopped", logging.Attr.LogErr(err))
 		code = max(code, 1)
 	}
 	if reports != nil {
 		ctx, cancel := context.WithTimeout(context.Background(), sending)
 		if closeErr := reports.Close(ctx); closeErr != nil {
-			logger.Warn("error reports not all sent", logging.Attr.Err(closeErr))
+			logger.Warn("error reports not all sent", logging.Attr.LogErr(closeErr))
 		}
 		cancel()
 	}
@@ -132,8 +132,8 @@ func run(ctx context.Context, cfg config.Config, logger *slog.Logger, ready func
 		return fmt.Errorf("restore: %w", err)
 	}
 	if restored.Files > 0 {
-		logger.Info("restored", logging.Attr.Files(restored.Files), logging.Attr.Bytes(restored.Bytes),
-			logging.Attr.Elapsed(restored.Took))
+		logger.Info("restored", logging.Attr.LogFiles(restored.Files), logging.Attr.LogBytes(restored.Bytes),
+			logging.Attr.LogElapsed(restored.Took))
 	}
 	// A restore goes back by up to a pass, losing the nonces the lost host took meanwhile: no ID token issued before it
 	// signs in again.
@@ -146,8 +146,8 @@ func run(ctx context.Context, cfg config.Config, logger *slog.Logger, ready func
 		return err
 	}
 	defer func() { err = errors.Join(err, data.Close()) }()
-	logger.Info("migrated", logging.Attr.Files(data.Migrated), logging.Attr.Applied(data.Applied),
-		logging.Attr.Erased(data.Erased))
+	logger.Info("migrated", logging.Attr.LogFiles(data.Migrated), logging.Attr.LogApplied(data.Applied),
+		logging.Attr.LogErased(data.Erased))
 	// The suggestion cache keeps nothing written before the last restore began: its rows may cite memories newer than
 	// their tenant file's copy (RFC §7.2).
 	if _, err := suggest.Expire(ctx, data.Control, restoredAt); err != nil {
@@ -161,9 +161,9 @@ func run(ctx context.Context, cfg config.Config, logger *slog.Logger, ready func
 	// it to every holder.
 	erasure := identity.NewErasure(data.Control, data.Tenants, copies.Erase)
 
-	client := &http.Client{Transport: direct.Transport()}
+	client := &http.Client{Transport: direct.NewTransport()}
 	tokens := oidc.New(cfg.Identity, restoredAt, client, logger)
-	logger.Info("identity", logging.Attr.Offered(tokens.ListOffered()))
+	logger.Info("identity", logging.Attr.LogOffered(tokens.ListOffered()))
 	bills := billing.New(cfg.Billing, data.Control, tokens, billing.LoadAppleRoots(), client, logger)
 	if !cfg.PaymentBypass {
 		// Whatever the bypass paid for while it was on is paid for as the stores say from now.
@@ -172,7 +172,7 @@ func run(ctx context.Context, cfg config.Config, logger *slog.Logger, ready func
 			return err
 		}
 		if ended > 0 {
-			logger.Info("grants ended", logging.Attr.Ended(ended))
+			logger.Info("grants ended", logging.Attr.LogEnded(ended))
 		}
 	}
 	gateways := configureGateways(cfg)
@@ -242,7 +242,7 @@ func configureGateways(cfg config.Config) push.Gateways {
 	if !cfg.FCM.IsOn() {
 		return push.Gateways{}
 	}
-	return push.Gateways{FCM: fcm.New(cfg.FCM, &http.Client{Transport: direct.Transport()})}
+	return push.Gateways{FCM: fcm.New(cfg.FCM, &http.Client{Transport: direct.NewTransport()})}
 }
 
 // serving is the one argument the monitor starts the server with. Fly starts the binary without it, as the monitor.

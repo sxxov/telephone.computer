@@ -39,12 +39,12 @@ func MatchMemories(ctx context.Context, db *tenantdb.Queries, words sensitive.Te
 	searched.Words = sensitive.RevealText(words)                   // want `a revealed value goes where it may leave`
 	slog.Info("matched", "words", sensitive.RevealText(words))     // want `a revealed value goes where it may leave`
 	_ = fmt.Errorf("no match for %s", sensitive.RevealText(words)) // want `a revealed value goes where it may leave`
-	return rows, sensitive.NewErr(err)
+	return rows, sensitive.WrapErr(err)
 }
 
 // The same reveal, parse and query in a function the scope does not list: its words may leave.
 func matchUnlisted(ctx context.Context, db *tenantdb.Queries, words sensitive.Text) error {
 	plan := tokenizer.ParseQuery(sensitive.RevealText(words)) // want `a revealed value goes where it may leave`
 	_, err := db.MatchingMemories(ctx, tenantdb.MatchingMemoriesParams{Match: plan.Any})
-	return sensitive.NewErr(err)
+	return sensitive.WrapErr(err)
 }

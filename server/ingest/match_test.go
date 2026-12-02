@@ -71,7 +71,7 @@ func TestMatchMemoriesBindsThePlanAndReturnsNoWords(t *testing.T) {
 			}
 			var wrapped *sensitive.Err
 			if err != nil && (!errors.As(err, &wrapped) || strings.Contains(err.Error(), sink.Sentinel)) {
-				t.Errorf("the error says %q, want it wrapped in sensitive.NewErr", err)
+				t.Errorf("the error says %q, want it wrapped in sensitive.WrapErr", err)
 			}
 		})
 	}

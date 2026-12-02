@@ -169,7 +169,7 @@ func F14b(t sensitive.Text) {
 	buf := make([]byte, 0, 64)
 	other := append(buf[:0], sensitive.RevealText(t)...)
 	_ = len(other)
-	slog.Info("F14b", "v", string(buf[:t.Len()])) // want `a revealed value goes where it may leave`
+	slog.Info("F14b", "v", string(buf[:t.CountBytes()])) // want `a revealed value goes where it may leave`
 }
 
 // KeptInLocals hands the helpers above its own locals, and aliases of them, which a request's call alone holds: not
