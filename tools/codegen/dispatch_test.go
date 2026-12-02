@@ -156,7 +156,7 @@ func TestCallDecodesDispatchesAndEncodes(t *testing.T) {
 	}
 }
 
-// A method the core has not built fails, through Call and Subscribe alike, naming its procedure and wrapping
+// A method the core does not define fails, through Call and Subscribe alike, naming its procedure and wrapping
 // errors.ErrUnsupported.
 func TestAnUnbuiltMethodFailsNamingItsProcedure(t *testing.T) {
 	t.Parallel()
