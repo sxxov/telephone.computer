@@ -26,18 +26,18 @@ import (
 	"telephone.computer/shared/window"
 )
 
-// ended closes c, then stops br, its bridge, which disconnects each login as it stops.
-func ended(c *Core, br *network.Bridge) error {
+// endCore closes c, then stops br, its bridge, which disconnects each login as it stops.
+func endCore(c *Core, br *network.Bridge) error {
 	err := c.Close()
 	br.Stop()
 	return err
 }
 
-// states is the server answering n reads of its state: the first with a state at version 1 whose one Space, paid for
-// with no end, assigns backend.ChatKey's chat, and each after it, which names that state's ETag, with Not Modified,
-// but the last when failLast, which fails; then the uploads of seeded("alice", sentAt)'s window, answered in turn from
-// answers, each with its answer, or, when it is nil, as Unavailable.
-func states(n int, failLast bool, sentAt time.Time, answers []*apiv1.UploadWindowResponse) ([]stub.Exchange, error) {
+// answerStates returns the server answering n reads of its state: the first with a state at version 1 whose one Space,
+// paid for with no end, assigns backend.ChatKey's chat, and each after it, which names that state's ETag, with Not
+// Modified, but the last when failLast, which fails; then the uploads of seeded("alice", sentAt)'s window, answered in
+// turn from answers, each with its answer, or, when it is nil, as Unavailable.
+func answerStates(n int, failLast bool, sentAt time.Time, answers []*apiv1.UploadWindowResponse) ([]stub.Exchange, error) {
 	var out []stub.Exchange
 	paid := backend.MakePaidState(1, backend.ChatKey)
 	tag, err := backend.DeriveETag(paid)
@@ -76,10 +76,10 @@ func states(n int, failLast bool, sentAt time.Time, answers []*apiv1.UploadWindo
 	return out, nil
 }
 
-// seeded writes an account, the chat keyed backend.ChatKey, and one message from sender sent at each of at, M1
+// seedHistory writes an account, the chat keyed backend.ChatKey, and one message from sender sent at each of at, M1
 // first, which are history to the chat's first plan. The account's own id is unset, as the core leaves it until its
 // bridge records one, so the window names none (core/sync's tests cover one that does).
-func seeded(sender string, at ...time.Time) func(*coredb.Queries) error {
+func seedHistory(sender string, at ...time.Time) func(*coredb.Queries) error {
 	return func(q *coredb.Queries) error {
 		ctx := context.Background()
 		account, err := q.ReadAccount(ctx, coredb.ReadAccountParams{Network: "testnet", LoginID: "l"})
@@ -111,8 +111,8 @@ type timed struct {
 	run step
 }
 
-// failing is s, which must fail.
-func failing(s step) step {
+// expectFailure wraps s, which must fail.
+func expectFailure(s step) step {
 	return func(c *Core, a, b *client) error {
 		if err := s(c, a, b); err == nil {
 			return errors.New("a step that must fail did not")
@@ -136,12 +136,12 @@ func TestTheLifecycleDrivesTheMemoryWindows(t *testing.T) {
 	}{
 		"a refresh whose read fails uploads nothing on the state the device holds": {
 			reads: 2, failLast: true, answers: []*apiv1.UploadWindowResponse{pending},
-			steps:   []timed{{0, foreground}, {0, background(0)}, {2 * time.Minute, failing(refresh(time.Minute))}},
+			steps:   []timed{{0, sendForeground}, {0, sendBackground(0)}, {2 * time.Minute, expectFailure(refresh(time.Minute))}},
 			uploads: []time.Duration{0},
 		},
 		"Foreground uploads at once, and Background stops the uploads until the next Foreground": {
 			reads: 2, answers: []*apiv1.UploadWindowResponse{pending, backend.Receipt},
-			steps:   []timed{{0, foreground}, {0, background(0)}, {2 * time.Minute, foreground}},
+			steps:   []timed{{0, sendForeground}, {0, sendBackground(0)}, {2 * time.Minute, sendForeground}},
 			uploads: []time.Duration{0, 2 * time.Minute},
 		},
 		"a refresh uploads once its connections are done": {
@@ -151,17 +151,17 @@ func TestTheLifecycleDrivesTheMemoryWindows(t *testing.T) {
 		},
 		"a doorbell uploads once its login's connection is done": {
 			reads: 1, answers: []*apiv1.UploadWindowResponse{backend.Receipt},
-			steps:   []timed{{0, withoutBackgroundSync}, {0, ring(time.Minute)}},
+			steps:   []timed{{0, disableBackgroundSync}, {0, ring(time.Minute)}},
 			uploads: []time.Duration{refreshFor},
 		},
 		"back online, the state is read again, and a window a failed upload holds back uploads at once": {
 			reads: 2, answers: []*apiv1.UploadWindowResponse{nil, backend.Receipt},
-			steps:   []timed{{0, foreground}, {time.Second, reportConnectivity(true)}},
+			steps:   []timed{{0, sendForeground}, {time.Second, reportConnectivity(true)}},
 			uploads: []time.Duration{0, time.Second},
 		},
 		"a core that names no server uploads nothing": {
 			noServer: true,
-			steps:    []timed{{0, foreground}, {0, background(0)}, {0, refresh(time.Minute)}},
+			steps:    []timed{{0, sendForeground}, {0, sendBackground(0)}, {0, refresh(time.Minute)}},
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -169,12 +169,12 @@ func TestTheLifecycleDrivesTheMemoryWindows(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				a, b := newClient(closed), newClient(closed)
 				sentAt := a.start.Add(-time.Hour)
-				exchanges, err := states(tc.reads, tc.failLast, sentAt, tc.answers)
+				exchanges, err := answerStates(tc.reads, tc.failLast, sentAt, tc.answers)
 				if err != nil {
 					t.Fatal(err)
 				}
 				stubbed := stub.New(t, exchanges...)
-				c, br, err := started(templates.Empty.Open(t), app.Host{Token: "t"}.Serve(), stubbed.Transport, a, b)
+				c, br, err := startCore(templates.Empty.Open(t), app.Host{Token: "t"}.Serve(), stubbed.Transport, a, b)
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -183,9 +183,9 @@ func TestTheLifecycleDrivesTheMemoryWindows(t *testing.T) {
 					url = ""
 				}
 				if _, err := c.Start(t.Context(), &corev1.StartRequest{DataDirectory: t.TempDir(), ServerUrl: url}); err != nil {
-					t.Fatal(errors.Join(err, ended(c, br)))
+					t.Fatal(errors.Join(err, endCore(c, br)))
 				}
-				errs := []error{c.store.Load().Write(t.Context(), seeded("alice", sentAt))}
+				errs := []error{c.store.Load().Write(t.Context(), seedHistory("alice", sentAt))}
 				for _, s := range tc.steps {
 					time.Sleep(time.Until(a.start.Add(s.at)))
 					errs = append(errs, s.run(c, a, b))
@@ -197,7 +197,7 @@ func TestTheLifecycleDrivesTheMemoryWindows(t *testing.T) {
 				if errs = append(errs, err); !slices.Equal(got, tc.uploads) {
 					errs = append(errs, fmt.Errorf("the window was uploaded at %v; want %v", got, tc.uploads))
 				}
-				if err := errors.Join(append(errs, ended(c, br))...); err != nil {
+				if err := errors.Join(append(errs, endCore(c, br))...); err != nil {
 					t.Error(err)
 				}
 			})
@@ -212,24 +212,24 @@ func TestAWakesPassLeavesTheTurnFree(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		a, b := newClient(closed), newClient(closed)
 		sentAt := a.start.Add(-time.Hour)
-		exchanges, err := states(1, false, sentAt, []*apiv1.UploadWindowResponse{backend.Receipt})
+		exchanges, err := answerStates(1, false, sentAt, []*apiv1.UploadWindowResponse{backend.Receipt})
 		if err != nil {
 			t.Fatal(err)
 		}
 		exchanges[1] = stub.Hold(exchanges[1])
 		stubbed := stub.New(t, exchanges...)
 		dir := t.TempDir()
-		c, br, err := started(templates.Empty.Open(t), app.Host{Token: "t"}.Serve(), stubbed.Transport, a, b)
+		c, br, err := startCore(templates.Empty.Open(t), app.Host{Token: "t"}.Serve(), stubbed.Transport, a, b)
 		if err != nil {
 			t.Fatal(err)
 		}
 		if _, err := c.Start(t.Context(), &corev1.StartRequest{DataDirectory: dir, ServerUrl: backend.Server}); err != nil {
-			t.Fatal(errors.Join(err, ended(c, br)))
+			t.Fatal(errors.Join(err, endCore(c, br)))
 		}
-		errs := []error{c.store.Load().Write(t.Context(), seeded("alice", sentAt))}
+		errs := []error{c.store.Load().Write(t.Context(), seedHistory("alice", sentAt))}
 		woken := make(chan error, 1)
 		// A doorbell that names no login runs the pass at once.
-		go func() { woken <- wake(c, doorbellPayload(""), time.Minute) }()
+		go func() { woken <- wake(c, formatDoorbellPayload(""), time.Minute) }()
 		synctest.Wait()
 		answered := make(chan error, 1)
 		go func() { answered <- reportConnectivity(true)(c, a, b) }()
@@ -241,7 +241,7 @@ func TestAWakesPassLeavesTheTurnFree(t *testing.T) {
 			errs = append(errs, errors.New("NetworkChanged waited for the Wake's pass"), <-answered)
 		}
 		errs = append(errs, <-woken)
-		if err := errors.Join(append(errs, ended(c, br))...); err != nil {
+		if err := errors.Join(append(errs, endCore(c, br))...); err != nil {
 			t.Error(err)
 		}
 	})

@@ -78,15 +78,15 @@ func (h *historian) FetchMessages(_ context.Context, params bridgev2.FetchMessag
 // errOffline is an offline historian's answer to a fetch that would ask the network.
 var errOffline = errors.New("not connected")
 
-// asked counts the fetches that may ask the network.
-func (h *historian) asked() int {
+// countAsked counts the fetches that may ask the network.
+func (h *historian) countAsked() int {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	return h.slow
 }
 
-// backwards counts the fetches of older history.
-func (h *historian) backwards() int {
+// countBackwards counts the fetches of older history.
+func (h *historian) countBackwards() int {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	n := 0
@@ -119,7 +119,7 @@ func TestTheBackfillQueueFetchesAChatsOlderHistoryOnceTheCoreStarts(t *testing.T
 		}()
 		openChat(t, c)
 		time.Sleep(5 * time.Minute)
-		if n := client.backwards(); n != 1 {
+		if n := client.countBackwards(); n != 1 {
 			t.Errorf("the chat's older history was fetched %d times in its first five minutes; want once", n)
 		}
 	})
@@ -151,7 +151,7 @@ func TestAFullSyncResumesWhenTheCoreStartsAgain(t *testing.T) {
 				}
 			}
 			time.Sleep(turn)
-			if n := client.asked(); n != i+1 {
+			if n := client.countAsked(); n != i+1 {
 				t.Errorf("core %d: the network was asked for the chat's older history %d times; want %d", i, n, i+1)
 			}
 			synctest.Wait()
@@ -242,7 +242,7 @@ func TestAFullSyncBacksOffWhileItsBackfillsFail(t *testing.T) {
 			t.Fatal(err)
 		}
 		time.Sleep(time.Hour - time.Second)
-		if n := client.asked(); n != 6 {
+		if n := client.countAsked(); n != 6 {
 			t.Errorf("the network was asked %d times in the full sync's first hour; want 6", n)
 		}
 		synctest.Wait()

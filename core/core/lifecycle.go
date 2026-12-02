@@ -57,8 +57,8 @@ type lifecycle struct {
 	connected bool
 	// offline is set while the OS reports no usable network.
 	offline bool
-	// uploads runs the memory windows in the foreground. After cancellation the next upload joins server work or reads its
-	// receipt.
+	// uploads runs the memory windows in the foreground. After cancellation the next upload joins server work or reads
+	// its receipt.
 	uploads foregroundLoop
 	// searchRebuild advances the message search index while the core is in the foreground.
 	searchRebuild foregroundLoop
@@ -95,9 +95,9 @@ func (c *Core) TrackLifecycleCall(ctx context.Context, method string) context.Co
 	return ctx
 }
 
-// sent is the count of Foregrounds the app had sent when it sent the call ctx runs, its own included: as
+// countSent returns the count of Foregrounds the app had sent when it sent the call ctx runs, its own included: as
 // TrackLifecycleCall counted it, or counted now for a call made without TrackLifecycleCall.
-func (c *Core) sent(ctx context.Context, foreground bool) uint64 {
+func (c *Core) countSent(ctx context.Context, foreground bool) uint64 {
 	if n, ok := ctx.Value(sentKey{}).(uint64); ok {
 		return n
 	}
@@ -145,7 +145,7 @@ func (l *lifecycle) leave() { <-l.turn }
 // returns once every probe has passed or the reset is done. While the OS reports no network it probes nothing:
 // NetworkChanged resets the connections once the network returns.
 func (c *Core) Foreground(ctx context.Context, _ *corev1.ForegroundRequest) (*corev1.ForegroundResponse, error) {
-	c.sent(ctx, true)
+	c.countSent(ctx, true)
 	c.life.enter(context.Background())
 	defer c.life.leave()
 	c.life.foreground = true
@@ -156,23 +156,23 @@ func (c *Core) Foreground(ctx context.Context, _ *corev1.ForegroundRequest) (*co
 		c.life.connected = true
 		// A connection lives, and reconnects, on its own after Foreground answers, so it keeps ctx's values alone.
 		c.connect(context.WithoutCancel(ctx))
-	case !c.life.offline && c.anyProbeFails(ctx):
+	case !c.life.offline && c.probeLogins(ctx):
 		c.bridge.Load().ResetNetworkConnections()
 	}
 	return &corev1.ForegroundResponse{}, nil
 }
 
-// anyProbeFails probes every login at once, each within probeDeadline, and reports whether one failed or ran out. The
+// probeLogins probes every login at once, each within probeDeadline, and reports whether one failed or ran out. The
 // first failure ends the other probes, since the reset that follows replaces every connection. With no bridge there is
 // no login, so none fails.
-func (c *Core) anyProbeFails(ctx context.Context) bool {
+func (c *Core) probeLogins(ctx context.Context) bool {
 	if c.probe == nil {
 		return false
 	}
 	ctx, cancel := context.WithTimeout(ctx, probeDeadline)
 	defer cancel()
 	var failed atomic.Bool
-	c.eachLogin(func(ul *bridgev2.UserLogin) {
+	c.visitLogins(func(ul *bridgev2.UserLogin) {
 		if c.probe(ctx, ul) != nil {
 			failed.Store(true)
 			cancel()
@@ -190,13 +190,13 @@ func (c *Core) anyProbeFails(ctx context.Context) bool {
 // outbox's flush, the background uploader that takes pending windows, and the gate that holds SQLite transactions
 // until the next Foreground or Wake, are not built.
 func (c *Core) Background(ctx context.Context, req *corev1.BackgroundRequest) (*corev1.BackgroundResponse, error) {
-	ctx, end := c.preemptible(ctx, c.sent(ctx, false), req.GetDeadline().AsTime().Add(-deadlineMargin))
+	ctx, end := c.makePreemptible(ctx, c.countSent(ctx, false), req.GetDeadline().AsTime().Add(-deadlineMargin))
 	defer end()
 	if !c.life.enter(ctx) {
 		return &corev1.BackgroundResponse{}, nil
 	}
 	defer c.life.leave()
-	if c.foregrounded(ctx) {
+	if c.isForegrounded(ctx) {
 		return &corev1.BackgroundResponse{}, nil
 	}
 	c.life.foreground = false
@@ -222,9 +222,9 @@ func (c *Core) Background(ctx context.Context, req *corev1.BackgroundRequest) (*
 // deadline has passed, or passes while it waits for its turn; a missing deadline reads as 1970. The notification pass
 // is not built.
 func (c *Core) Wake(ctx context.Context, req *corev1.WakeRequest) (*corev1.WakeResponse, error) {
-	ctx, end := c.preemptible(ctx, c.sent(ctx, false), req.GetDeadline().AsTime().Add(-deadlineMargin))
+	ctx, end := c.makePreemptible(ctx, c.countSent(ctx, false), req.GetDeadline().AsTime().Add(-deadlineMargin))
 	defer end()
-	synced, woke := c.woken(ctx, sensitive.NewIdentifier(req.GetDoorbell()))
+	synced, woke := c.takeWakeTurn(ctx, sensitive.NewIdentifier(req.GetDoorbell()))
 	if !woke {
 		return &corev1.WakeResponse{}, nil
 	}
@@ -236,15 +236,15 @@ func (c *Core) Wake(ctx context.Context, req *corev1.WakeRequest) (*corev1.WakeR
 	return &corev1.WakeResponse{}, nil
 }
 
-// woken is Wake's turn: it takes the turn, and reports whether the Wake runs, which it counts in passes for the pass
-// that follows the turn, with the background sync's failure, if its doorbell's login had one. A refresh, which has no
-// doorbell, connects every login for refreshFor and then disconnects them.
-func (c *Core) woken(ctx context.Context, payload sensitive.Identifier) (synced error, woke bool) {
+// takeWakeTurn returns Wake's turn: it takes the turn, and reports whether the Wake runs, which it counts in passes for
+// the pass that follows the turn, with the background sync's failure, if its doorbell's login had one. A refresh, which
+// has no doorbell, connects every login for refreshFor and then disconnects them.
+func (c *Core) takeWakeTurn(ctx context.Context, payload sensitive.Identifier) (synced error, woke bool) {
 	if !c.life.enter(ctx) {
 		return nil, false
 	}
 	defer c.life.leave()
-	if c.life.foreground || c.ended(ctx) != nil {
+	if c.life.foreground || c.checkEnded(ctx) != nil {
 		return nil, false
 	}
 	if c.life.connected {
@@ -262,14 +262,14 @@ func (c *Core) woken(ctx context.Context, payload sensitive.Identifier) (synced 
 		c.hold(ctx, refreshFor)
 		return nil, true
 	}
-	if ul := c.login(login); ul != nil {
+	if ul := c.findLogin(login); ul != nil {
 		return pass(ctx, ul, params), true
 	}
 	return nil, true
 }
 
-// login finds a login by its push reference, or returns nil.
-func (c *Core) login(reference string) *bridgev2.UserLogin {
+// findLogin finds a login by its push reference, or returns nil.
+func (c *Core) findLogin(reference string) *bridgev2.UserLogin {
 	if c.named == nil || reference == "" {
 		return nil
 	}
@@ -304,27 +304,29 @@ func (c *Core) hold(ctx context.Context, d time.Duration) {
 	held, cancel := context.WithTimeout(ctx, d)
 	defer cancel()
 	<-held.Done()
-	if !c.foregrounded(ctx) {
+	if !c.isForegrounded(ctx) {
 		c.disconnectLifecycle()
 	}
 }
 
-// ended is why the call ctx runs has ended, or nil while it runs; preemptible made ctx. It waits out a Foreground that
-// is ending calls: one Foreground ends first can hand the turn to one it has yet to end, and this is how the call that
-// takes it finds out.
-func (c *Core) ended(ctx context.Context) error {
+// checkEnded returns why the call ctx runs has ended, or nil while it runs; preemptible made ctx. It waits out a
+// Foreground that is ending calls: one Foreground ends first can hand the turn to one it has yet to end, and this is
+// how the call that takes it finds out.
+func (c *Core) checkEnded(ctx context.Context) error {
 	c.life.sent.Lock()
 	defer c.life.sent.Unlock()
 	return context.Cause(ctx)
 }
 
-// foregrounded reports whether a Foreground ended the call ctx runs, as ended reads it.
-func (c *Core) foregrounded(ctx context.Context) bool { return errors.Is(c.ended(ctx), errForeground) }
+// isForegrounded reports whether a Foreground ended the call ctx runs, as checkEnded reads it.
+func (c *Core) isForegrounded(ctx context.Context) bool {
+	return errors.Is(c.checkEnded(ctx), errForeground)
+}
 
-// preemptible bounds ctx by until, and lets a Foreground end it with errForeground, while the call waits for its turn
-// or runs: at once when the app sent a Foreground after it sent this call, of which sent is the count. The caller calls
-// end once its run is over.
-func (c *Core) preemptible(ctx context.Context, sent uint64, until time.Time) (_ context.Context, end func()) {
+// makePreemptible bounds ctx by until, and lets a Foreground end it with errForeground, while the call waits for its
+// turn or runs: at once when the app sent a Foreground after it sent this call, of which sent is the count. The caller
+// calls end once its run is over.
+func (c *Core) makePreemptible(ctx context.Context, sent uint64, until time.Time) (_ context.Context, end func()) {
 	ctx, cancel := context.WithDeadline(ctx, until)
 	ctx, stop := context.WithCancelCause(ctx)
 	c.life.sent.Lock()
@@ -363,18 +365,18 @@ func (c *Core) NetworkChanged(_ context.Context, req *corev1.NetworkChangedReque
 // connect connects every login's client, as bridgev2's StartLogins does, but starts no backfill queue: StartLogins
 // starts another on every call. The caller has the turn.
 func (c *Core) connect(ctx context.Context) {
-	c.eachLogin(func(ul *bridgev2.UserLogin) { ul.Client.Connect(ul.Log.WithContext(ctx)) })
+	c.visitLogins(func(ul *bridgev2.UserLogin) { ul.Client.Connect(ul.Log.WithContext(ctx)) })
 }
 
 // disconnectLifecycle disconnects every login's client. It calls the client, never UserLogin.Disconnect, which
 // disconnects a login once in its life, so the next Background would leave it connected. The caller has the turn.
 func (c *Core) disconnectLifecycle() {
 	c.life.connected = false
-	c.eachLogin(func(ul *bridgev2.UserLogin) { ul.Client.Disconnect() })
+	c.visitLogins(func(ul *bridgev2.UserLogin) { ul.Client.Disconnect() })
 }
 
-// eachLogin runs fn on every login at once, and returns when every run has. With no bridge there is no login.
-func (c *Core) eachLogin(fn func(*bridgev2.UserLogin)) {
+// visitLogins runs fn on every login at once, and returns when every run has. With no bridge there is no login.
+func (c *Core) visitLogins(fn func(*bridgev2.UserLogin)) {
 	br := c.bridge.Load()
 	if br == nil {
 		return

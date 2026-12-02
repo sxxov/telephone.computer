@@ -83,14 +83,14 @@ func (c *Core) LoginFlows(_ context.Context, _ *corev1.LoginFlowsRequest) (*core
 	name := br.Network.GetName()
 	var flows []*corev1.LoginFlow
 	for _, flow := range br.Network.GetLoginFlows() {
-		flows = append(flows, &corev1.LoginFlow{Key: flowKey(name.NetworkID, flow.ID), NetworkName: name.DisplayName,
+		flows = append(flows, &corev1.LoginFlow{Key: formatFlowKey(name.NetworkID, flow.ID), NetworkName: name.DisplayName,
 			Name: flow.Name, Detail: flow.Description})
 	}
 	return &corev1.LoginFlowsResponse{Flows: flows}, nil
 }
 
-// flowKey is a flow's key: its network's id, then the connector's id for it.
-func flowKey(network, flow string) string { return network + "/" + flow }
+// formatFlowKey returns a flow's key: its network's id, then the connector's id for it.
+func formatFlowKey(network, flow string) string { return network + "/" + flow }
 
 // StartLogin makes the flow's login process through its connector and returns at once; one goroutine then drives the
 // process from its first step (login.drive), which ObserveLogin streams. Starting a flow again cancels the login it
@@ -103,7 +103,7 @@ func (c *Core) StartLogin(ctx context.Context, req *corev1.StartLoginRequest) (*
 	network := br.Network.GetName().NetworkID
 	var flowID string
 	for _, flow := range br.Network.GetLoginFlows() {
-		if flowKey(network, flow.ID) == req.GetFlowKey() {
+		if formatFlowKey(network, flow.ID) == req.GetFlowKey() {
 			flowID = flow.ID
 		}
 	}
@@ -137,7 +137,7 @@ func (c *Core) SubmitLoginStep(_ context.Context, req *corev1.SubmitLoginStepReq
 ) {
 	refused := &corev1.SubmitLoginStepResponse{Outcome: &corev1.SubmitLoginStepResponse_Refused_{
 		Refused: &corev1.SubmitLoginStepResponse_Refused{Reason: corev1.LoginStepRefusal_LOGIN_STEP_REFUSAL_STEP_PASSED}}}
-	l := c.logins.get(req.GetLoginKey())
+	l := c.logins.find(req.GetLoginKey())
 	if l == nil {
 		return refused, nil
 	}
@@ -205,7 +205,7 @@ func (c *Core) CancelLogin(_ context.Context, req *corev1.CancelLoginRequest) (*
 func (c *Core) ObserveLogin(ctx context.Context, req *corev1.ObserveLoginRequest,
 	send func(*corev1.ObserveLoginResponse) error,
 ) error {
-	l := c.logins.get(req.GetLoginKey())
+	l := c.logins.find(req.GetLoginKey())
 	if l == nil {
 		return send(corev1.NewObserveLoginResponse(true, nil, nil))
 	}
@@ -268,8 +268,8 @@ func (ls *logins) put(l *login) {
 	}
 }
 
-// get is the login the key names, or nil.
-func (ls *logins) get(key string) *login {
+// find finds the login the key names, or nil.
+func (ls *logins) find(key string) *login {
 	ls.mu.Lock()
 	defer ls.mu.Unlock()
 	return ls.byKey[key]

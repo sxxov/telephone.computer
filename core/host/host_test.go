@@ -21,7 +21,7 @@ func TestZoneIsTheZoneTheHostNames(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			zone, err := host.Zone(t.Context(), tc.host.Serve())
+			zone, err := host.ReadZone(t.Context(), tc.host.Serve())
 			if err != nil || zone.String() != tc.want {
 				t.Errorf("Zone = %v, %v; want %s", zone, err, tc.want)
 			}
@@ -32,7 +32,7 @@ func TestZoneIsTheZoneTheHostNames(t *testing.T) {
 // Zone fails when the host does not answer, and leaves the fallback to its caller.
 func TestZoneFailsWhenTheHostDoesNotAnswer(t *testing.T) {
 	t.Parallel()
-	if zone, err := host.Zone(t.Context(), app.Host{NoZone: true}.Serve()); !errors.Is(err, app.ErrNoZone) {
+	if zone, err := host.ReadZone(t.Context(), app.Host{NoZone: true}.Serve()); !errors.Is(err, app.ErrNoZone) {
 		t.Errorf("Zone = %v, %v; want app.ErrNoZone", zone, err)
 	}
 }

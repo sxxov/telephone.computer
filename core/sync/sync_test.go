@@ -34,10 +34,10 @@ import (
 func TestAWindowSurvivesARestartOfTheServerAndIsAcknowledgedOnce(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
-		lines := arrived("M1", "M2", "M3")
+		lines := makeArrivals("M1", "M2", "M3")
 		lines[1].sender = self
-		want := sent(keyed(&apiv1.UploadWindowRequest{
-			Kind: apiv1.WindowKind_WINDOW_KIND_LIVE, Messages: wires(lines...), Self: []string{self},
+		want := prepareSent(addKeys(&apiv1.UploadWindowRequest{
+			Kind: apiv1.WindowKind_WINDOW_KIND_LIVE, Messages: buildWires(lines...), Self: []string{self},
 		}))
 		accepted, err1 := backend.Answer(want, backend.AnswerPending(time.Minute))
 		down, err2 := backend.Refuse(want, connect.CodeUnavailable, nil)
@@ -55,7 +55,7 @@ func TestAWindowSurvivesARestartOfTheServerAndIsAcknowledgedOnce(t *testing.T) {
 				t.Error(err)
 			}
 		})
-		if err := s.Write(t.Context(), seeded([]string{backend.ChatKey}, lines...)); err != nil {
+		if err := s.Write(t.Context(), seedChats([]string{backend.ChatKey}, lines...)); err != nil {
 			t.Fatal(err)
 		}
 		start, server := time.Now(), &stub.Restartable{}
@@ -87,7 +87,7 @@ func TestAWindowSurvivesARestartOfTheServerAndIsAcknowledgedOnce(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			next, err := syncOf(s, server, app.Host{Token: "t"}).Pass(t.Context(), assigned(backend.ChatKey), true)
+			next, err := newSync(s, server, app.Host{Token: "t"}).Pass(t.Context(), makeAssigned(backend.ChatKey), true)
 			if want := start.Add(step.next); err != nil || step.next == 0 && !next.IsZero() ||
 				step.next != 0 && !next.Equal(want) {
 				t.Fatalf("%s: Pass = %v, %v; want %v (zero for none)", step.name, next, err, step.next)
@@ -105,13 +105,13 @@ type answered struct {
 
 func (a answered) exchange() (stub.Exchange, error) {
 	if a.res != nil {
-		return backend.Answer(uploaded("M1"), a.res)
+		return backend.Answer(prepareUpload("M1"), a.res)
 	}
-	return backend.Refuse(uploaded("M1"), a.code, a.header)
+	return backend.Refuse(prepareUpload("M1"), a.code, a.header)
 }
 
-// carrying is the answer to an upload of any window that carries the sentinel.
-func (a answered) carrying() (stub.Exchange, error) {
+// answerCarrying returns the answer to an upload of any window that carries the sentinel.
+func (a answered) answerCarrying() (stub.Exchange, error) {
 	e, err := a.exchange()
 	carries := func(_ http.Header, body []byte) error {
 		if !bytes.Contains(body, []byte(sink.Sentinel)) {
@@ -122,8 +122,9 @@ func (a answered) carrying() (stub.Exchange, error) {
 	return stub.Expect(e.Request.Method, e.Request.URL, carries, e.Response), err
 }
 
-// summarised is a pending answer that asks for the window again after after, with the summary of its processing.
-func summarised(after time.Duration) *apiv1.UploadWindowResponse {
+// answerSummarised returns a pending answer that asks for the window again after after, with the summary of its
+// processing.
+func answerSummarised(after time.Duration) *apiv1.UploadWindowResponse {
 	res := backend.AnswerPending(after)
 	res.Summary = &apiv1.WindowSummary{Memories: 2, Replyable: []string{"M1"}}
 	return res
@@ -144,7 +145,7 @@ var answerCases = map[string]struct {
 	},
 	"a window the server finds invalid is forgotten":        {answer: &answered{code: connect.CodeInvalidArgument}},
 	"a window the server refuses in its state is forgotten": {answer: &answered{code: connect.CodeFailedPrecondition}},
-	"a summary without a receipt keeps it for the delay asked": {answer: &answered{res: summarised(30 * time.Second)},
+	"a summary without a receipt keeps it for the delay asked": {answer: &answered{res: answerSummarised(30 * time.Second)},
 		next: 30 * time.Second},
 	"an answer with neither waits a backoff": {answer: &answered{res: unanswered}, next: uploadBackoffMin},
 	"a refusal for quota waits its Retry-After": {answer: &answered{code: connect.CodeResourceExhausted,
@@ -174,15 +175,15 @@ func TestEachAnswerDecidesWhenTheWindowUploadsNext(t *testing.T) {
 					exchanges = append(exchanges, e)
 				}
 				s := coreSQLite.Open(t)
-				if err := s.Write(t.Context(), seeded([]string{backend.ChatKey}, arrived("M1")...)); err != nil {
+				if err := s.Write(t.Context(), seedChats([]string{backend.ChatKey}, makeArrivals("M1")...)); err != nil {
 					t.Fatal(err)
 				}
 				h := tc.host
 				if tc.err == nil {
 					h.Token = "t"
 				}
-				next, err := syncOf(s, stub.New(t, exchanges...).Transport, h).Pass(t.Context(),
-					assigned(backend.ChatKey), true)
+				next, err := newSync(s, stub.New(t, exchanges...).Transport, h).Pass(t.Context(),
+					makeAssigned(backend.ChatKey), true)
 				failed := tc.err != nil || tc.code != 0
 				switch {
 				case tc.err != nil && !errors.Is(err, tc.err), tc.code != 0 && connect.CodeOf(err) != tc.code,
@@ -194,10 +195,10 @@ func TestEachAnswerDecidesWhenTheWindowUploadsNext(t *testing.T) {
 				if tc.held {
 					// A minute later another message arrives, and the next pass sends nothing.
 					time.Sleep(time.Minute)
-					if err := arrive(t.Context(), s, arrived("M1", "M2")[1]); err != nil {
+					if err := arrive(t.Context(), s, makeArrivals("M1", "M2")[1]); err != nil {
 						t.Fatal(err)
 					}
-					next, err := syncOf(s, stub.New(t).Transport, h).Pass(t.Context(), assigned(backend.ChatKey), true)
+					next, err := newSync(s, stub.New(t).Transport, h).Pass(t.Context(), makeAssigned(backend.ChatKey), true)
 					if err != nil || !next.IsZero() {
 						t.Errorf("the next pass = %v, %v; want nothing to upload", next, err)
 					}
@@ -205,13 +206,13 @@ func TestEachAnswerDecidesWhenTheWindowUploadsNext(t *testing.T) {
 				if !failed {
 					return
 				}
-				acknowledged, err := backend.Answer(uploaded("M1"), backend.Receipt)
+				acknowledged, err := backend.Answer(prepareUpload("M1"), backend.Receipt)
 				if err != nil {
 					t.Fatal(err)
 				}
 				// Signed in again, the window uploads at once.
-				next, err = syncOf(s, stub.New(t, acknowledged).Transport, app.Host{Token: "t"}).Pass(t.Context(),
-					assigned(backend.ChatKey), true)
+				next, err = newSync(s, stub.New(t, acknowledged).Transport, app.Host{Token: "t"}).Pass(t.Context(),
+					makeAssigned(backend.ChatKey), true)
 				if err != nil || !next.IsZero() {
 					t.Errorf("the next pass = %v, %v; want the window acknowledged", next, err)
 				}
@@ -240,7 +241,7 @@ func TestNoErrorOfAPassHoldsContentOrTheToken(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				var exchanges []stub.Exchange
 				if tc.answer != nil {
-					e, err := tc.answer.carrying()
+					e, err := tc.answer.answerCarrying()
 					if err != nil {
 						t.Fatal(err)
 					}
@@ -248,7 +249,7 @@ func TestNoErrorOfAPassHoldsContentOrTheToken(t *testing.T) {
 				}
 				s := coreSQLite.Open(t)
 				said := line{id: "M1", at: time.Now(), sender: alice, text: sink.Sentinel}
-				if err := s.Write(t.Context(), seeded([]string{backend.ChatKey}, said)); err != nil {
+				if err := s.Write(t.Context(), seedChats([]string{backend.ChatKey}, said)); err != nil {
 					t.Fatal(err)
 				}
 				if err := s.Write(t.Context(), func(q *coredb.Queries) error {
@@ -261,7 +262,7 @@ func TestNoErrorOfAPassHoldsContentOrTheToken(t *testing.T) {
 				if h.Token != "" || tc.answer != nil {
 					h.Token = "session-" + sink.Sentinel
 				}
-				_, err := syncOf(s, stub.New(t, exchanges...).Transport, h).Pass(t.Context(), assigned(backend.ChatKey), true)
+				_, err := newSync(s, stub.New(t, exchanges...).Transport, h).Pass(t.Context(), makeAssigned(backend.ChatKey), true)
 				if err == nil {
 					return
 				}
@@ -294,24 +295,24 @@ func TestAWindowCarriesItsContextAndWhoIsWho(t *testing.T) {
 		}
 		history := apiv1.WindowKind_WINDOW_KIND_HISTORY
 		// The later day uploads first, with H1, which it quotes, and the eight messages before it.
-		later := &apiv1.UploadWindowRequest{Kind: history, Messages: wires(day2...),
-			Context: wires(append([]line{day1[0]}, day1[2:]...)...)}
-		earlier := &apiv1.UploadWindowRequest{Kind: history, Messages: wires(day1...)}
+		later := &apiv1.UploadWindowRequest{Kind: history, Messages: buildWires(day2...),
+			Context: buildWires(append([]line{day1[0]}, day1[2:]...)...)}
+		earlier := &apiv1.UploadWindowRequest{Kind: history, Messages: buildWires(day1...)}
 		var exchanges []stub.Exchange
-		for _, req := range []*apiv1.UploadWindowRequest{keyed(later), keyed(earlier)} {
+		for _, req := range []*apiv1.UploadWindowRequest{addKeys(later), addKeys(earlier)} {
 			req.Self = []string{self} // The owner's D1 row identifies them in both windows.
-			e, err := backend.Answer(sent(req), backend.Receipt)
+			e, err := backend.Answer(prepareSent(req), backend.Receipt)
 			if err != nil {
 				t.Fatal(err)
 			}
 			exchanges = append(exchanges, e)
 		}
 		s := coreSQLite.Open(t)
-		if err := s.Write(t.Context(), seeded([]string{backend.ChatKey}, append(day1, day2...)...)); err != nil {
+		if err := s.Write(t.Context(), seedChats([]string{backend.ChatKey}, append(day1, day2...)...)); err != nil {
 			t.Fatal(err)
 		}
-		next, err := syncOf(s, stub.New(t, exchanges...).Transport, app.Host{Token: "t"}).Pass(t.Context(),
-			assigned(backend.ChatKey), true)
+		next, err := newSync(s, stub.New(t, exchanges...).Transport, app.Host{Token: "t"}).Pass(t.Context(),
+			makeAssigned(backend.ChatKey), true)
 		if err != nil || !next.IsZero() {
 			t.Errorf("Pass = %v, %v; want both windows acknowledged", next, err)
 		}
@@ -322,7 +323,7 @@ func TestAWindowCarriesItsContextAndWhoIsWho(t *testing.T) {
 // new key; a window whose messages are all gone is forgotten unsent.
 func TestAWindowUploadsItsMessagesAsTheyStand(t *testing.T) {
 	t.Parallel()
-	edit := arrived("M1")[0]
+	edit := makeArrivals("M1")[0]
 	edit.text, edit.edited = "message M1, edited", time.Date(2000, 1, 1, 0, 30, 0, 0, time.UTC)
 	for name, tc := range map[string]struct {
 		change func(context.Context, *coredb.Queries) error // of the window's one row
@@ -333,7 +334,7 @@ func TestAWindowUploadsItsMessagesAsTheyStand(t *testing.T) {
 				return q.EditMessage(ctx, coredb.EditMessageParams{Text: edit.text, EditedTs: edit.edited.UnixMilli(),
 					Rowid: 1})
 			},
-			want: sent(keyed(&apiv1.UploadWindowRequest{Kind: apiv1.WindowKind_WINDOW_KIND_LIVE, Messages: wires(edit)})),
+			want: prepareSent(addKeys(&apiv1.UploadWindowRequest{Kind: apiv1.WindowKind_WINDOW_KIND_LIVE, Messages: buildWires(edit)})),
 		},
 		"a delete": {change: func(ctx context.Context, q *coredb.Queries) error { return q.DeleteMessage(ctx, 1) }},
 	} {
@@ -349,19 +350,19 @@ func TestAWindowUploadsItsMessagesAsTheyStand(t *testing.T) {
 					exchanges = append(exchanges, e)
 				}
 				s := coreSQLite.Open(t)
-				if err := s.Write(t.Context(), seeded([]string{backend.ChatKey}, arrived("M1")...)); err != nil {
+				if err := s.Write(t.Context(), seedChats([]string{backend.ChatKey}, makeArrivals("M1")...)); err != nil {
 					t.Fatal(err)
 				}
 				// The window is cut, then its message changes before it uploads.
-				if err := syncOf(s, stub.New(t).Transport, app.Host{Token: "t"}).plan(t.Context(),
+				if err := newSync(s, stub.New(t).Transport, app.Host{Token: "t"}).plan(t.Context(),
 					`["`+backend.ChatKey+`"]`, `"1"`); err != nil {
 					t.Fatal(err)
 				}
 				if err := s.Write(t.Context(), func(q *coredb.Queries) error { return tc.change(t.Context(), q) }); err != nil {
 					t.Fatal(err)
 				}
-				next, err := syncOf(s, stub.New(t, exchanges...).Transport, app.Host{Token: "t"}).Pass(t.Context(),
-					assigned(backend.ChatKey), true)
+				next, err := newSync(s, stub.New(t, exchanges...).Transport, app.Host{Token: "t"}).Pass(t.Context(),
+					makeAssigned(backend.ChatKey), true)
 				if err != nil || !next.IsZero() {
 					t.Errorf("Pass = %v, %v; want the window gone", next, err)
 				}
@@ -387,19 +388,19 @@ func TestSignOutForgetsEveryWindowAndPlan(t *testing.T) {
 			t.Parallel()
 			synctest.Test(t, func(t *testing.T) {
 				s := coreSQLite.Open(t)
-				if err := s.Write(t.Context(), seeded([]string{backend.ChatKey, other}, arrived("M1")...)); err != nil {
+				if err := s.Write(t.Context(), seedChats([]string{backend.ChatKey, other}, makeArrivals("M1")...)); err != nil {
 					t.Fatal(err)
 				}
 				if err := s.Write(t.Context(), func(q *coredb.Queries) error {
-					_, err := inserted(t.Context(), q, other, line{id: "Q1", at: time.Now(), sender: alice, text: "hi"})
+					_, err := insertLine(t.Context(), q, other, line{id: "Q1", at: time.Now(), sender: alice, text: "hi"})
 					return err
 				}); err != nil {
 					t.Fatal(err)
 				}
-				if err := syncOf(s, stub.New(t).Transport, app.Host{Token: "t"}).plan(t.Context(), keys, `"1"`); err != nil {
+				if err := newSync(s, stub.New(t).Transport, app.Host{Token: "t"}).plan(t.Context(), keys, `"1"`); err != nil {
 					t.Fatal(err)
 				}
-				_, err := syncOf(s, stub.New(t).Transport, tc.host).Pass(t.Context(), assigned(backend.ChatKey, other), true)
+				_, err := newSync(s, stub.New(t).Transport, tc.host).Pass(t.Context(), makeAssigned(backend.ChatKey, other), true)
 				if !errors.Is(err, tc.err) {
 					t.Fatalf("Pass = %v; want %v", err, tc.err)
 				}
@@ -434,7 +435,7 @@ func TestAWindowShortensTextAndNamesToTheAPIsBounds(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		s := coreSQLite.Open(t)
 		long := line{id: "M1", at: time.Now(), sender: alice, text: strings.Repeat("é", textMax+1)}
-		if err := s.Write(t.Context(), seeded([]string{backend.ChatKey}, long)); err != nil {
+		if err := s.Write(t.Context(), seedChats([]string{backend.ChatKey}, long)); err != nil {
 			t.Fatal(err)
 		}
 		if err := s.Write(t.Context(), func(q *coredb.Queries) error {
@@ -455,13 +456,13 @@ func TestAWindowShortensTextAndNamesToTheAPIsBounds(t *testing.T) {
 			}
 			return nil
 		}
-		acknowledged, err := backend.Answer(uploaded("M1"), backend.Receipt)
+		acknowledged, err := backend.Answer(prepareUpload("M1"), backend.Receipt)
 		if err != nil {
 			t.Fatal(err)
 		}
 		stubbed := stub.New(t, stub.Expect(http.MethodPost, backend.Server+apiv1connect.ChatServiceUploadWindowProcedure,
 			bounded, acknowledged.Response))
-		next, err := syncOf(s, stubbed.Transport, app.Host{Token: "t"}).Pass(t.Context(), assigned(backend.ChatKey), true)
+		next, err := newSync(s, stubbed.Transport, app.Host{Token: "t"}).Pass(t.Context(), makeAssigned(backend.ChatKey), true)
 		if err != nil || !next.IsZero() {
 			t.Errorf("Pass = %v, %v; want the window acknowledged", next, err)
 		}
@@ -474,11 +475,11 @@ func TestAWindowCarriesNoRowOfAnotherChat(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		s := coreSQLite.Open(t)
-		if err := s.Write(t.Context(), seeded([]string{backend.ChatKey, other})); err != nil {
+		if err := s.Write(t.Context(), seedChats([]string{backend.ChatKey, other})); err != nil {
 			t.Fatal(err)
 		}
 		if err := s.Write(t.Context(), func(q *coredb.Queries) error {
-			rowid, err := inserted(t.Context(), q, other, line{id: "Q1", at: time.Now(), sender: alice, text: "hi"})
+			rowid, err := insertLine(t.Context(), q, other, line{id: "Q1", at: time.Now(), sender: alice, text: "hi"})
 			if err != nil {
 				return err
 			}
@@ -491,7 +492,7 @@ func TestAWindowCarriesNoRowOfAnotherChat(t *testing.T) {
 		}); err != nil {
 			t.Fatal(err)
 		}
-		next, err := syncOf(s, stub.New(t).Transport, app.Host{Token: "t"}).Pass(t.Context(), assigned(backend.ChatKey), true)
+		next, err := newSync(s, stub.New(t).Transport, app.Host{Token: "t"}).Pass(t.Context(), makeAssigned(backend.ChatKey), true)
 		if err != nil || !next.IsZero() {
 			t.Errorf("Pass = %v, %v; want the window forgotten unsent", next, err)
 		}
@@ -516,11 +517,11 @@ func TestARefusalTheNextWindowWouldMeetEndsThePass(t *testing.T) {
 			t.Parallel()
 			synctest.Test(t, func(t *testing.T) {
 				s := coreSQLite.Open(t)
-				if err := s.Write(t.Context(), seeded([]string{other, backend.ChatKey}, arrived("M1")...)); err != nil {
+				if err := s.Write(t.Context(), seedChats([]string{other, backend.ChatKey}, makeArrivals("M1")...)); err != nil {
 					t.Fatal(err)
 				}
 				if err := s.Write(t.Context(), func(q *coredb.Queries) error {
-					_, err := inserted(t.Context(), q, other, line{id: "Q1", at: time.Now(), sender: alice, text: "hi"})
+					_, err := insertLine(t.Context(), q, other, line{id: "Q1", at: time.Now(), sender: alice, text: "hi"})
 					return err
 				}); err != nil {
 					t.Fatal(err)
@@ -532,8 +533,8 @@ func TestARefusalTheNextWindowWouldMeetEndsThePass(t *testing.T) {
 				anyWindow := func(http.Header, []byte) error { return nil }
 				stubbed := stub.New(t, stub.Expect(http.MethodPost,
 					backend.Server+apiv1connect.ChatServiceUploadWindowProcedure, anyWindow, refusal))
-				next, err := syncOf(s, stubbed.Transport, app.Host{Token: "t"}).Pass(t.Context(),
-					assigned(other, backend.ChatKey), true)
+				next, err := newSync(s, stubbed.Transport, app.Host{Token: "t"}).Pass(t.Context(),
+					makeAssigned(other, backend.ChatKey), true)
 				if sent := len(stub.ListSent(stubbed)); err != nil || sent != 1 || !next.Equal(time.Now().Add(tc.next)) {
 					t.Errorf("Pass = %v, %v after %d uploads; want one upload, and the next pass due in %v", next, err,
 						sent, tc.next)
@@ -549,20 +550,20 @@ func TestAKickLeavesTheWaitOfAServerThatServesNoUploads(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		s := coreSQLite.Open(t)
-		if err := s.Write(t.Context(), seeded([]string{backend.ChatKey}, arrived("M1")...)); err != nil {
+		if err := s.Write(t.Context(), seedChats([]string{backend.ChatKey}, makeArrivals("M1")...)); err != nil {
 			t.Fatal(err)
 		}
-		unserved, err := backend.Refuse(uploaded("M1"), connect.CodeUnimplemented, nil)
+		unserved, err := backend.Refuse(prepareUpload("M1"), connect.CodeUnimplemented, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
 		refused := time.Now()
 		stubbed := stub.New(t, unserved)
-		windows := syncOf(s, stubbed.Transport, app.Host{Token: "t"})
-		_, err1 := windows.Pass(t.Context(), assigned(backend.ChatKey), true)
+		windows := newSync(s, stubbed.Transport, app.Host{Token: "t"})
+		_, err1 := windows.Pass(t.Context(), makeAssigned(backend.ChatKey), true)
 		windows.KickRun()
-		next, err2 := windows.Pass(t.Context(), assigned(backend.ChatKey), true)
-		sent, err3 := uploads(stubbed)
+		next, err2 := windows.Pass(t.Context(), makeAssigned(backend.ChatKey), true)
+		sent, err3 := countUploads(stubbed)
 		if err := errors.Join(err1, err2, err3); err != nil || sent != 1 || !next.Equal(refused.Add(uploadBackoffMax)) {
 			t.Errorf("after a Kick, Pass = %v, %v after %d uploads; want the one upload, and the window due in %v",
 				next, err, sent, uploadBackoffMax)
@@ -577,7 +578,7 @@ func TestWindowsUploadLiveFirstThenTheMostRecentlyActiveChatFirst(t *testing.T) 
 	synctest.Test(t, func(t *testing.T) {
 		quiet := "9f2b4c1d0e8a7b6c5d4e3f2a1b0c9d8e7f6a5b4c3d2e1f0a9b8c7d6e5f4a3b2c"
 		s := coreSQLite.Open(t)
-		if err := s.Write(t.Context(), seeded([]string{quiet, backend.ChatKey})); err != nil {
+		if err := s.Write(t.Context(), seedChats([]string{quiet, backend.ChatKey})); err != nil {
 			t.Fatal(err)
 		}
 		// Each chat has a message on each of four days, each a window of its own, which its rowids name.
@@ -587,7 +588,7 @@ func TestWindowsUploadLiveFirstThenTheMostRecentlyActiveChatFirst(t *testing.T) 
 			if err := s.Write(t.Context(), func(q *coredb.Queries) error {
 				for i, name := range []string{"2 days ago", "yesterday", "today", "tomorrow"} {
 					l := line{id: fmt.Sprintf("%.4s-%d", key, i), at: now.Add(time.Duration(i-2) * day), sender: alice}
-					rowid, err := inserted(t.Context(), q, key, l)
+					rowid, err := insertLine(t.Context(), q, key, l)
 					if err != nil {
 						return err
 					}
@@ -599,7 +600,7 @@ func TestWindowsUploadLiveFirstThenTheMostRecentlyActiveChatFirst(t *testing.T) 
 			}
 		}
 		keys := `["` + quiet + `","` + backend.ChatKey + `"]`
-		if err := syncOf(s, stub.New(t).Transport, app.Host{Token: "t"}).plan(t.Context(), keys, `"1"`); err != nil {
+		if err := newSync(s, stub.New(t).Transport, app.Host{Token: "t"}).plan(t.Context(), keys, `"1"`); err != nil {
 			t.Fatal(err)
 		}
 		var due []coredb.ListDueUploadsRow
@@ -636,7 +637,7 @@ func TestALongHistoryPlansInBatchesEachMessageWhole(t *testing.T) {
 		for i := range planBatch - 1 {
 			lines = append(lines, line{id: fmt.Sprintf("S%d", i), at: before, sender: alice, text: "hi"})
 		}
-		if err := s.Write(t.Context(), seeded([]string{backend.ChatKey}, lines...)); err != nil {
+		if err := s.Write(t.Context(), seedChats([]string{backend.ChatKey}, lines...)); err != nil {
 			t.Fatal(err)
 		}
 		// The album's two parts are rows planBatch and planBatch+1.
@@ -646,7 +647,7 @@ func TestALongHistoryPlansInBatchesEachMessageWhole(t *testing.T) {
 				return err
 			}
 			for _, part := range []string{"1", "2"} {
-				album := line{id: "album", at: before.Add(time.Second), sender: alice}.row(chat.ID)
+				album := line{id: "album", at: before.Add(time.Second), sender: alice}.buildRow(chat.ID)
 				album.Part = part
 				if _, err := q.InsertMessage(t.Context(), album); err != nil {
 					return err
@@ -657,7 +658,7 @@ func TestALongHistoryPlansInBatchesEachMessageWhole(t *testing.T) {
 			t.Fatal(err)
 		}
 		keys := `["` + backend.ChatKey + `"]`
-		if err := syncOf(s, stub.New(t).Transport, app.Host{Token: "t"}).plan(t.Context(), keys, `"1"`); err != nil {
+		if err := newSync(s, stub.New(t).Transport, app.Host{Token: "t"}).plan(t.Context(), keys, `"1"`); err != nil {
 			t.Fatal(err)
 		}
 		var due []coredb.ListDueUploadsRow

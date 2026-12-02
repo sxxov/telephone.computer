@@ -20,7 +20,7 @@ const planBatch = 2000
 // plan cuts the new messages of the chats of keys, the most recently active first, into upload rows, each due at
 // once, as the state under etag assigns them. It reads the time zone first, since no host call waits inside a write.
 func (s *Sync) plan(ctx context.Context, keys, etag string) error {
-	zone, err := host.Zone(ctx, s.host)
+	zone, err := host.ReadZone(ctx, s.host)
 	if err != nil {
 		return err
 	}
@@ -74,7 +74,7 @@ func (s *Sync) planChat(ctx context.Context, chat coredb.ListPlannedChatsRow, zo
 		}
 		full := len(rows) == planBatch
 		if full {
-			rows = whole(rows)
+			rows = trimPartialMessage(rows)
 		}
 		windows, through := cut(rows, after, time.UnixMilli(liveFrom), zone)
 		if started && through == after {
@@ -102,9 +102,9 @@ func (s *Sync) planChat(ctx context.Context, chat coredb.ListPlannedChatsRow, zo
 	}
 }
 
-// whole is rows without the parts of its last message (store.GroupWindowMessages), unless that message is all they
-// hold.
-func whole(rows []coredb.Message) []coredb.Message {
+// trimPartialMessage returns rows without the parts of its last message (store.GroupWindowMessages), unless that
+// message is all they hold.
+func trimPartialMessage(rows []coredb.Message) []coredb.Message {
 	messages := store.GroupWindowMessages(rows)
 	if len(messages) == 1 {
 		return rows

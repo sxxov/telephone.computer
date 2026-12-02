@@ -14,10 +14,10 @@ import (
 // Deadline bounds a call to the host that answers from memory, such as its time zone.
 const Deadline = 5 * time.Second
 
-// Zone is the device's time zone, where the core ends a day: a memory window's, and a timeline run's. host names it
-// within Deadline; call it outside any transaction. A zone the core's database does not know is UTC: it moves where a
-// day ends, and loses nothing.
-func Zone(ctx context.Context, host corev1.PlatformHostService) (*time.Location, error) {
+// ReadZone returns the device's time zone, where the core ends a day: a memory window's, and a timeline run's. host
+// names it within Deadline; call it outside any transaction. A zone the core's database does not know is UTC: it moves
+// where a day ends, and loses nothing.
+func ReadZone(ctx context.Context, host corev1.PlatformHostService) (*time.Location, error) {
 	ctx, cancel := context.WithTimeout(ctx, Deadline)
 	defer cancel()
 	res, err := host.TimeZone(ctx, &corev1.TimeZoneRequest{})

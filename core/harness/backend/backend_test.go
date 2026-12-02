@@ -54,15 +54,15 @@ func TestTheClientReadsTheServersAnswers(t *testing.T) {
 		e.Code() != connect.CodeResourceExhausted || e.Meta().Get("Retry-After") != "120" {
 		t.Errorf("the third upload = %v; want it refused as resource exhausted, with its Retry-After", err)
 	}
-	got, etag, holds, err := client.GetState(t.Context(), "")
+	got, etag, holds, err := client.FetchState(t.Context(), "")
 	if err != nil || !proto.Equal(got, paid) || etag != tag || holds != 90*time.Second {
 		t.Errorf("the first read = %v, %q, %v, %v; want the state under ETag %s for 90s", got, etag, holds, err, tag)
 	}
-	if got, etag, holds, err := client.GetState(t.Context(), etag); err != nil || got != nil || etag != tag ||
+	if got, etag, holds, err := client.FetchState(t.Context(), etag); err != nil || got != nil || etag != tag ||
 		holds != time.Minute {
 		t.Errorf("the second read = %v, %q, %v, %v; want it unchanged for a minute", got, etag, holds, err)
 	}
-	if got, _, _, err := client.GetState(t.Context(), etag); err == nil {
+	if got, _, _, err := client.FetchState(t.Context(), etag); err == nil {
 		t.Errorf("the third read = %v; want it failed", got)
 	}
 }
@@ -82,7 +82,7 @@ func TestSentSaysWhenEachReadAndUploadReachedTheServer(t *testing.T) {
 		client := coresync.NewClient(stubbed.Transport, backend.Server, app.Host{Token: "t"}.Serve())
 		_, err1 = client.UploadWindow(t.Context(), req)
 		time.Sleep(time.Minute)
-		_, _, _, err2 = client.GetState(t.Context(), "")
+		_, _, _, err2 = client.FetchState(t.Context(), "")
 		if err := errors.Join(err1, err2); err != nil {
 			t.Fatal(err)
 		}
@@ -120,7 +120,7 @@ func TestAStateIsAnsweredOnlyToTheETagItNames(t *testing.T) {
 	failed := &sink.T{TB: t}
 	client := coresync.NewClient(stub.New(failed, unchanged).Transport, backend.Server,
 		app.Host{Token: "t"}.Serve())
-	if _, _, _, err := client.GetState(t.Context(), `"6"`); err == nil {
+	if _, _, _, err := client.FetchState(t.Context(), `"6"`); err == nil {
 		t.Error("a read naming another ETag was answered")
 	}
 	if reported := strings.Join(failed.End(), "\n"); !strings.Contains(reported, `If-None-Match is "\"6\"", want "\"7\""`) {

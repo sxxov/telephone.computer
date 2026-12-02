@@ -31,7 +31,7 @@ const (
 	uplinkBytesMin = 125_000
 	// rememberWait is an interactive call's deadline (RFC §7.3): Remember waits for the model, which a retry joins.
 	rememberWait = time.Minute
-	// answerBytesMax bounds the body of an answer the client reads. The longest is GetState's, whose chat keys and
+	// answerBytesMax bounds the body of an answer the client reads. The longest is FetchState's, whose chat keys and
 	// members run to some hundreds of kilobytes for a user with thousands of chats assigned one by one; the bound holds
 	// several times that, and keeps a broken server from making the core read without end.
 	answerBytesMax = 4 << 20
@@ -58,15 +58,15 @@ func NewClient(transport http.RoundTripper, baseURL string, host corev1.Platform
 	hc := &http.Client{Transport: transport, CheckRedirect: func(*http.Request, []*http.Request) error {
 		return http.ErrUseLastResponse
 	}}
-	opts := connect.WithClientOptions(connect.WithInterceptors(session(host)), connect.WithReadMaxBytes(answerBytesMax))
+	opts := connect.WithClientOptions(connect.WithInterceptors(authorizeSession(host)), connect.WithReadMaxBytes(answerBytesMax))
 	return &Client{chat: apiv1connect.NewChatServiceClient(hc, baseURL, opts),
 		state: apiv1connect.NewStateServiceClient(hc, baseURL, opts, connect.WithHTTPGet())}
 }
 
-// GetState reads the server's state (RFC §7.8) with HTTP GET within callOverhead, naming etag, the ETag of the state
+// FetchState reads the server's state (RFC §7.8) with HTTP GET within callOverhead, naming etag, the ETag of the state
 // the device holds ("" for none), in If-None-Match: it returns the state with its ETag, or nil when it is unchanged,
-// and how long the answer holds from its receipt, which a 200 and a 304 alike name (maxAge).
-func (c *Client) GetState(ctx context.Context, etag string) (*apiv1.GetStateResponse, string, time.Duration, error) {
+// and how long the answer holds from its receipt, which a 200 and a 304 alike name (parseMaxAge).
+func (c *Client) FetchState(ctx context.Context, etag string) (*apiv1.GetStateResponse, string, time.Duration, error) {
 	ctx, cancel := context.WithTimeout(ctx, callOverhead)
 	defer cancel()
 	ctx, call := connect.NewClientContext(ctx)
@@ -78,16 +78,17 @@ func (c *Client) GetState(ctx context.Context, etag string) (*apiv1.GetStateResp
 	switch {
 	case connect.IsNotModifiedError(err) && errors.As(err, &unchanged):
 		// Connect hands a 304's headers to its error alone.
-		return nil, etag, maxAge(unchanged.Meta()), nil
+		return nil, etag, parseMaxAge(unchanged.Meta()), nil
 	case err != nil:
 		return nil, "", 0, err
 	}
-	return state, call.ResponseHeader().Get("Etag"), maxAge(call.ResponseHeader()), nil
+	return state, call.ResponseHeader().Get("Etag"), parseMaxAge(call.ResponseHeader()), nil
 }
 
-// maxAge is how long an answer holds, as its Cache-Control's max-age names it (RFC 9111 §5.2.2.1): its delta-seconds,
-// digits only, up to deltaSecondsMax; or 0, read again before the next use, when it names none or no number.
-func maxAge(header http.Header) time.Duration {
+// parseMaxAge returns how long an answer holds, as its Cache-Control's max-age names it (RFC 9111 §5.2.2.1): its
+// delta-seconds, digits only, up to deltaSecondsMax; or 0, read again before the next use, when it names none or no
+// number.
+func parseMaxAge(header http.Header) time.Duration {
 	for _, value := range header.Values("Cache-Control") {
 		for directive := range strings.SplitSeq(value, ",") {
 			name, seconds, _ := strings.Cut(strings.TrimSpace(directive), "=")
@@ -110,7 +111,7 @@ func maxAge(header http.Header) time.Duration {
 func (c *Client) UploadWindow(ctx context.Context, req *apiv1.UploadWindowRequest) (*apiv1.UploadWindowResponse,
 	error,
 ) {
-	deadline := callOverhead + time.Duration(req.GetWaitMs())*time.Millisecond + uplink(req)
+	deadline := callOverhead + time.Duration(req.GetWaitMs())*time.Millisecond + estimateUplink(req)
 	ctx, cancel := context.WithTimeout(ctx, deadline)
 	defer cancel()
 	return c.chat.UploadWindow(ctx, req)
@@ -130,7 +131,7 @@ func (c *Client) RegisterChats(ctx context.Context, req *apiv1.RegisterChatsRequ
 func (c *Client) DeleteSource(ctx context.Context, req *apiv1.DeleteSourceRequest) (*apiv1.DeleteSourceResponse,
 	error,
 ) {
-	ctx, cancel := context.WithTimeout(ctx, callOverhead+uplink(req))
+	ctx, cancel := context.WithTimeout(ctx, callOverhead+estimateUplink(req))
 	defer cancel()
 	return c.chat.DeleteSource(ctx, req)
 }
@@ -138,7 +139,7 @@ func (c *Client) DeleteSource(ctx context.Context, req *apiv1.DeleteSourceReques
 // Remember asks the server to remember one message (ME-5), within callOverhead, rememberWait (an interactive call's
 // deadline, RFC §7.3) and its bytes at uplinkBytesMin.
 func (c *Client) Remember(ctx context.Context, req *apiv1.RememberRequest) (*apiv1.RememberResponse, error) {
-	ctx, cancel := context.WithTimeout(ctx, callOverhead+rememberWait+uplink(req))
+	ctx, cancel := context.WithTimeout(ctx, callOverhead+rememberWait+estimateUplink(req))
 	defer cancel()
 	return c.chat.Remember(ctx, req)
 }
@@ -152,17 +153,17 @@ func (c *Client) ClearMemories(ctx context.Context, req *apiv1.ClearMemoriesRequ
 	return c.chat.ClearMemories(ctx, req)
 }
 
-// uplink is how long req's bytes take at uplinkBytesMin.
-func uplink(req proto.Message) time.Duration {
+// estimateUplink estimates how long req's bytes take at uplinkBytesMin.
+func estimateUplink(req proto.Message) time.Duration {
 	return time.Duration(proto.Size(req)) * time.Second / uplinkBytesMin
 }
 
-// session sets each call's Authorization to the session token, read from the host's keychain within the call's own
-// deadline. A keychain that holds none (Missing) fails the call with ErrSignedOut before it is sent; one that cannot be
-// read, such as before the device's first unlock, fails it with the host's error, and an answer with no outcome with
-// errNoOutcome. Only Missing signs the device out. A call to a method that needs no session (procedure.SessionFree)
-// carries none, and reads nothing.
-func session(host corev1.PlatformHostService) connect.UnaryInterceptorFunc {
+// authorizeSession sets each call's Authorization to the session token, read from the host's keychain within the call's
+// own deadline. A keychain that holds none (Missing) fails the call with ErrSignedOut before it is sent; one that
+// cannot be read, such as before the device's first unlock, fails it with the host's error, and an answer with no
+// outcome with errNoOutcome. Only Missing signs the device out. A call to a method that needs no session
+// (procedure.SessionFree) carries none, and reads nothing.
+func authorizeSession(host corev1.PlatformHostService) connect.UnaryInterceptorFunc {
 	return func(next connect.UnaryFunc) connect.UnaryFunc {
 		return func(ctx context.Context, req connect.AnyRequest) (connect.AnyResponse, error) {
 			if procedure.SessionFree(req.Spec().Procedure) {

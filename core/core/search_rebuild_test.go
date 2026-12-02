@@ -18,13 +18,13 @@ func TestSearchRebuildAdvancesOnlyInTheForeground(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		ctx := t.Context()
-		c, db := startedSearchRebuild(t, 390)
+		c, db := startSearchRebuild(t, 390)
 		assertSearchCursor(t, db, 0)
 		if _, err := c.Foreground(ctx, &corev1.ForegroundRequest{}); err != nil {
 			t.Fatal(err)
 		}
 		assertSearchCursor(t, db, rebuild.Batch)
-		if _, err := c.Background(ctx, &corev1.BackgroundRequest{Deadline: in(time.Second)}); err != nil {
+		if _, err := c.Background(ctx, &corev1.BackgroundRequest{Deadline: stampDeadline(time.Second)}); err != nil {
 			t.Fatal(err)
 		}
 		time.Sleep(time.Second)
@@ -45,7 +45,7 @@ func TestSearchRebuildRetriesOnTheNextForegroundAfterAStepError(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		ctx := t.Context()
-		c, db := startedSearchRebuild(t, 1)
+		c, db := startSearchRebuild(t, 1)
 		// An unknown source format makes SQLite reject the step before its cursor can advance.
 		if _, err := db.ExecContext(ctx, `UPDATE search_rebuild SET source = 0`); err != nil {
 			t.Fatal(err)
@@ -65,7 +65,7 @@ func TestSearchRebuildRetriesOnTheNextForegroundAfterAStepError(t *testing.T) {
 	})
 }
 
-func startedSearchRebuild(t *testing.T, count int) (*Core, *sql.DB) {
+func startSearchRebuild(t *testing.T, count int) (*Core, *sql.DB) {
 	ctx := t.Context()
 	dir := t.TempDir()
 	path := filepath.Join(dir, "core.sqlite")
@@ -73,7 +73,7 @@ func startedSearchRebuild(t *testing.T, count int) (*Core, *sql.DB) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := errors.Join(s.Write(ctx, seeded("alice", make([]time.Time, count)...)), s.Close()); err != nil {
+	if err := errors.Join(s.Write(ctx, seedHistory("alice", make([]time.Time, count)...)), s.Close()); err != nil {
 		t.Fatal(err)
 	}
 

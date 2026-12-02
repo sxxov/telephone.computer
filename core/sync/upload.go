@@ -101,7 +101,7 @@ func (s *Sync) uploadOne(ctx context.Context, u coredb.ListDueUploadsRow, etag s
 	case refused != nil && refused.Code() == connect.CodePermissionDenied:
 		return s.refuseChat(ctx, u.ChatID, etag)
 	}
-	wait, named := asked(res, refused)
+	wait, named := readAskedDelay(res, refused)
 	unserved := refused != nil && refused.Code() == connect.CodeUnimplemented
 	switch {
 	case unserved:
@@ -142,9 +142,10 @@ func (s *Sync) refuseChat(ctx context.Context, chatID int64, etag string) error 
 	return errNotAssigned
 }
 
-// asked is how long the server asked to wait before it is sent the window again, when it named a time: a pending
-// answer's delay, which the schema holds to at least a second, or a quota refusal's Retry-After. Neither is a failure.
-func asked(res *apiv1.UploadWindowResponse, refused *connect.Error) (time.Duration, bool) {
+// readAskedDelay returns how long the server asked to wait before it is sent the window again, when it named a time: a
+// pending answer's delay, which the schema holds to at least a second, or a quota refusal's Retry-After. Neither is a
+// failure.
+func readAskedDelay(res *apiv1.UploadWindowResponse, refused *connect.Error) (time.Duration, bool) {
 	if pending := res.GetPending(); pending != nil {
 		return time.Duration(pending.GetRetryAfterMs()) * time.Millisecond, true
 	}

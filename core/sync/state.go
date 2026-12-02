@@ -13,10 +13,10 @@ import (
 	apiv1 "telephone.computer/shared/gen/api/v1"
 )
 
-// AssignedState is which chats the memory windows plan and upload, as one state of the server's (GetState, RFC §7.8)
+// AssignedState is which chats the memory windows plan and upload, as one state of the server's (FetchState, RFC §7.8)
 // assigns them: those it funds, every chat under Select All. It carries that state's ETag, which a refused chat is
 // held under (refuseChat), and when the answer that named it stops holding, after which Run reads the state again.
-// Only an answer of the server's builds one (assignedBy, through Refresh), so no list of a caller's own reaches the
+// Only an answer of the server's builds one (readAssigned, through Refresh), so no list of a caller's own reaches the
 // planner; the zero AssignedState assigns nothing, and holds for no time.
 type AssignedState struct {
 	etag string
@@ -28,13 +28,14 @@ type AssignedState struct {
 	funded store.Funded
 }
 
-// assignedBy is the chats state, under etag, funds (GetStateResponse.funded), as the server decides each upload at the
-// time it answered, holding until until: the device keeps no rule of its own of what is paid for.
-func assignedBy(state *apiv1.GetStateResponse, etag string, until time.Time) AssignedState {
+// readAssigned returns the chats state, under etag, funds (GetStateResponse.funded), as the server decides each upload
+// at the time it answered, holding until until: the device keeps no rule of its own of what is paid for.
+func readAssigned(state *apiv1.GetStateResponse, etag string, until time.Time) AssignedState {
 	return AssignedState{etag: etag, until: until, funded: store.NewFunded(state)}
 }
 
-// readStateKeys is the chats a assigns, as the planner's queries read them (keySet), every chat's under Select All.
+// readStateKeys is the chats a assigns, as the planner's queries read them (encodeKeySet), every chat's under Select
+// All.
 func (s *Sync) readStateKeys(ctx context.Context, a AssignedState) (string, error) {
 	var keys []string
 	if err := s.store.Read(ctx, func(q *coredb.Queries) (err error) {
@@ -43,13 +44,13 @@ func (s *Sync) readStateKeys(ctx context.Context, a AssignedState) (string, erro
 	}); err != nil {
 		return "", err
 	}
-	return keySet(keys)
+	return encodeKeySet(keys)
 }
 
-// keySet is keys as the queries read a set of chats: a JSON array, [] for none. Never null, which json_each reads as
-// one NULL row, so that key IN it matches nothing and key NOT IN it is true of no chat, and a state that funds none
-// would forget nothing.
-func keySet(keys []string) (string, error) {
+// encodeKeySet returns keys as the queries read a set of chats: a JSON array, [] for none. Never null, which json_each
+// reads as one NULL row, so that key IN it matches nothing and key NOT IN it is true of no chat, and a state that funds
+// none would forget nothing.
+func encodeKeySet(keys []string) (string, error) {
 	if keys == nil {
 		keys = []string{}
 	}
@@ -68,11 +69,11 @@ func keySet(keys []string) (string, error) {
 // session that ends before its write is kept (endSession) keeps nothing, and fails with errSessionEnded.
 func (s *Sync) RefreshState(ctx context.Context) (AssignedState, error) {
 	session := s.session.Load()
-	held, etag, err := s.held(ctx)
+	held, etag, err := s.readHeldState(ctx)
 	if err != nil {
 		return AssignedState{}, err
 	}
-	state, tag, holds, err := s.client.GetState(ctx, etag)
+	state, tag, holds, err := s.client.FetchState(ctx, etag)
 	until := time.Now().Add(holds)
 	switch {
 	case errors.Is(err, ErrSignedOut):
@@ -80,13 +81,13 @@ func (s *Sync) RefreshState(ctx context.Context) (AssignedState, error) {
 	case err != nil:
 		return AssignedState{}, err
 	case state == nil:
-		return assignedBy(held, etag, until), nil
+		return readAssigned(held, etag, until), nil
 	}
 	encoded, err := proto.Marshal(state)
 	if err != nil {
 		return AssignedState{}, err
 	}
-	a := assignedBy(state, tag, until)
+	a := readAssigned(state, tag, until)
 	a.session = session
 	// Before the first read the device holds no user's state, and nothing to forget.
 	another := held.GetUserId() != "" && state.GetUserId() != held.GetUserId()
@@ -114,7 +115,7 @@ func (s *Sync) RefreshState(ctx context.Context) (AssignedState, error) {
 		if err != nil {
 			return err
 		}
-		keys, err := keySet(chats)
+		keys, err := encodeKeySet(chats)
 		if err != nil {
 			return err
 		}
@@ -125,8 +126,8 @@ func (s *Sync) RefreshState(ctx context.Context) (AssignedState, error) {
 	})
 }
 
-// held is the state the device holds, and its ETag, as store.ReadHeldState reads them.
-func (s *Sync) held(ctx context.Context) (state *apiv1.GetStateResponse, etag string, err error) {
+// readHeldState reads the state the device holds, and its ETag.
+func (s *Sync) readHeldState(ctx context.Context) (state *apiv1.GetStateResponse, etag string, err error) {
 	err = s.store.Read(ctx, func(q *coredb.Queries) (err error) {
 		state, etag, err = store.ReadHeldState(ctx, q)
 		return err

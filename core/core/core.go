@@ -155,7 +155,7 @@ func (c *Core) ObserveTimeline(ctx context.Context, req *corev1.ObserveTimelineR
 	if s == nil {
 		return ErrNotStarted
 	}
-	zone, err := host.Zone(ctx, c.host)
+	zone, err := host.ReadZone(ctx, c.host)
 	if err != nil {
 		zone = time.UTC
 	}
@@ -172,7 +172,7 @@ func (c *Core) ObserveInbox(ctx context.Context, req *corev1.ObserveInboxRequest
 	if s == nil {
 		return ErrNotStarted
 	}
-	return s.ObserveInbox(ctx, req, c.networkNames(), send)
+	return s.ObserveInbox(ctx, req, c.listNetworkNames(), send)
 }
 
 // ObserveChat sends the chat's row as its conversation's bar draws it, from core.sqlite, then its keyed changes as
@@ -189,7 +189,7 @@ func (c *Core) ObserveChat(ctx context.Context, req *corev1.ObserveChatRequest,
 	if matrix := c.matrix.Load(); matrix != nil {
 		matrix.RefreshHistory(ctx, req.ChatKey)
 	}
-	return s.ObserveChat(ctx, req, c.networkNames(), send)
+	return s.ObserveChat(ctx, req, c.listNetworkNames(), send)
 }
 
 // SetHistorySync switches the chat to full sync or back to the default, which its ChatRow's history then shows. A
@@ -208,9 +208,9 @@ func (c *Core) SetHistorySync(ctx context.Context, req *corev1.SetHistorySyncReq
 	return &corev1.SetHistorySyncResponse{}, nil
 }
 
-// networkNames is each network the core runs, by its id, named by its connector (bridgev2's BridgeName): the one
-// source of a network's name, which ships with the build. It is empty while the core links no network.
-func (c *Core) networkNames() map[string]string {
+// listNetworkNames returns each network the core runs, by its id, named by its connector (bridgev2's BridgeName): the
+// one source of a network's name, which ships with the build. It is empty while the core links no network.
+func (c *Core) listNetworkNames() map[string]string {
 	br := c.bridge.Load()
 	if br == nil {
 		return nil

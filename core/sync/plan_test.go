@@ -29,7 +29,7 @@ type rowOf struct {
 	gone   bool // deleted for everyone
 }
 
-func (r rowOf) row() coredb.Message {
+func (r rowOf) buildRow() coredb.Message {
 	status := r.status
 	if status == corev1.MessageStatus_MESSAGE_STATUS_UNSPECIFIED {
 		status = corev1.MessageStatus_MESSAGE_STATUS_DELIVERED
@@ -40,9 +40,9 @@ func (r rowOf) row() coredb.Message {
 	}
 }
 
-// received is n messages the chat wrote in turn from seq first, each sent a second after the last from at, saying
-// text.
-func received(first int64, n int, at time.Time, text string) []rowOf {
+// makeReceived returns n messages the chat wrote in turn from seq first, each sent a second after the last from at,
+// saying text.
+func makeReceived(first int64, n int, at time.Time, text string) []rowOf {
 	rows := make([]rowOf, n)
 	for i := range rows {
 		seq := first + int64(i)
@@ -65,8 +65,8 @@ func cutAs(windows []cutWindow) []string {
 	return out
 }
 
-// seqs spells the seqs from first to last, as cutAs writes them.
-func seqs(first, last int) string {
+// spellSeqs spells the seqs from first to last, as cutAs writes them.
+func spellSeqs(first, last int) string {
 	var out []string
 	for seq := first; seq <= last; seq++ {
 		out = append(out, fmt.Sprint(seq))
@@ -84,14 +84,14 @@ type cutCase struct {
 	through int64
 }
 
-// cuts runs each case in a subtest of its own.
-func cuts(t *testing.T, cases map[string]cutCase) {
+// runCuts runs each case in a subtest of its own.
+func runCuts(t *testing.T, cases map[string]cutCase) {
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			var rows []coredb.Message
 			for _, r := range tc.rows {
-				rows = append(rows, r.row())
+				rows = append(rows, r.buildRow())
 			}
 			zone := tc.zone
 			if zone == nil {
@@ -110,44 +110,44 @@ func TestCutCutsByKindDayAndBudget(t *testing.T) {
 	kl := time.FixedZone("+08", 8*60*60)
 	thousand := strings.Repeat("abcd", window.TokensMax/24) // a thousand tokens
 	const most = apiv1.UploadWindowRequest_MessagesMaxItems
-	cuts(t, map[string]cutCase{
+	runCuts(t, map[string]cutCase{
 		"nothing new": {after: 7, want: nil, through: 7},
 		"a day's messages are one live window": {
-			rows: received(1, 3, noon, "hi"), want: []string{"live 1,2,3"}, through: 3,
+			rows: makeReceived(1, 3, noon, "hi"), want: []string{"live 1,2,3"}, through: 3,
 		},
 		"messages from before planning began are history, the rest live": {
-			rows: received(1, 4, noon.Add(-2*time.Second), "hi"),
+			rows: makeReceived(1, 4, noon.Add(-2*time.Second), "hi"),
 			want: []string{"history 1,2", "live 3,4"}, through: 4,
 		},
 		"a midnight in the device's zone cuts two windows, though UTC's day is one": {
-			rows: append(received(1, 1, time.Date(2026, 11, 8, 15, 59, 0, 0, time.UTC), "hi"),
-				received(2, 1, time.Date(2026, 11, 8, 16, 1, 0, 0, time.UTC), "hi")...),
+			rows: append(makeReceived(1, 1, time.Date(2026, 11, 8, 15, 59, 0, 0, time.UTC), "hi"),
+				makeReceived(2, 1, time.Date(2026, 11, 8, 16, 1, 0, 0, time.UTC), "hi")...),
 			zone: kl, want: []string{"live 1", "live 2"}, through: 2,
 		},
 		"older history the network sends later takes its place in the timeline": {
-			rows: append(received(1, 1, noon, "hi"), received(2, 2, noon.Add(-48*time.Hour), "old")...),
+			rows: append(makeReceived(1, 1, noon, "hi"), makeReceived(2, 2, noon.Add(-48*time.Hour), "old")...),
 			want: []string{"history 2,3", "live 1"}, through: 3,
 		},
 		"a busy day is cut at the token budget": {
-			rows: received(1, 30, noon, thousand), want: []string{"live " + seqs(1, 24), "live " + seqs(25, 30)},
+			rows: makeReceived(1, 30, noon, thousand), want: []string{"live " + spellSeqs(1, 24), "live " + spellSeqs(25, 30)},
 			through: 30,
 		},
 		"a day is cut at the message bound": {
-			rows:    received(1, most+1, noon, "ok"),
-			want:    []string{"live " + seqs(1, most), fmt.Sprintf("live %d", most+1)},
+			rows:    makeReceived(1, most+1, noon, "ok"),
+			want:    []string{"live " + spellSeqs(1, most), fmt.Sprintf("live %d", most+1)},
 			through: most + 1,
 		},
 		"a message over the budget alone is a window alone": {
-			rows: append(received(1, 1, noon, strings.Repeat("abcd", window.TokensMax+1)),
-				received(2, 2, noon.Add(time.Minute), "hi")...),
+			rows: append(makeReceived(1, 1, noon, strings.Repeat("abcd", window.TokensMax+1)),
+				makeReceived(2, 2, noon.Add(time.Minute), "hi")...),
 			want: []string{"live 1", "live 2,3"}, through: 3,
 		},
 		"a message's parts count once, and stay together": {
-			rows: append(received(1, most-1, noon, "ok"),
+			rows: append(makeReceived(1, most-1, noon, "ok"),
 				rowOf{seq: most, id: "album", part: "1", at: noon.Add(time.Hour)},
 				rowOf{seq: most + 1, id: "album", part: "2", at: noon.Add(time.Hour)},
 				rowOf{seq: most + 2, id: "after", at: noon.Add(2 * time.Hour)}),
-			want:    []string{"live " + seqs(1, most+1), fmt.Sprintf("live %d", most+2)},
+			want:    []string{"live " + spellSeqs(1, most+1), fmt.Sprintf("live %d", most+2)},
 			through: most + 2,
 		},
 	})
@@ -155,7 +155,7 @@ func TestCutCutsByKindDayAndBudget(t *testing.T) {
 
 func TestCutReadsUpToTheOutboxsSendsAndLeavesOutWhatNoOneCanCite(t *testing.T) {
 	t.Parallel()
-	cuts(t, map[string]cutCase{
+	runCuts(t, map[string]cutCase{
 		"a send the outbox owns holds the plan before it": {
 			rows: []rowOf{
 				{seq: 1, id: "M1", at: noon}, {seq: 2, at: noon.Add(time.Second), status: pending},

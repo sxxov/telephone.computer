@@ -20,8 +20,8 @@ import (
 	"telephone.computer/shared/window"
 )
 
-// bearers is the Authorization each request stub was sent carried.
-func bearers(stubbed *http.Client) []string {
+// listBearers lists the Authorization each request the stub was sent carried.
+func listBearers(stubbed *http.Client) []string {
 	var out []string
 	for _, sent := range stub.ListSent(stubbed) {
 		out = append(out, sent.Authorization)
@@ -77,7 +77,7 @@ func TestTheClientCallsWithTheSessionWithinItsDeadline(t *testing.T) {
 				if took := time.Since(start).Truncate(time.Second); took != tc.took {
 					t.Errorf("the call took %v, want %v", took, tc.took)
 				}
-				if got := bearers(stubbed); !slices.Equal(got, tc.bearers) {
+				if got := listBearers(stubbed); !slices.Equal(got, tc.bearers) {
 					t.Errorf("the requests carried %q, want %q", got, tc.bearers)
 				}
 			})
@@ -103,11 +103,11 @@ func TestACallThatNeedsNoSessionCarriesNone(t *testing.T) {
 		Response: stub.Response{Status: http.StatusOK, Header: http.Header{"Content-Type": {"application/proto"}},
 			Body: answer},
 	})
-	auth := apiv1connect.NewAuthServiceClient(stubbed, backend.Server, connect.WithInterceptors(session(app.Host{}.Serve())))
+	auth := apiv1connect.NewAuthServiceClient(stubbed, backend.Server, connect.WithInterceptors(authorizeSession(app.Host{}.Serve())))
 	if _, err := auth.SignIn(t.Context(), req); err != nil {
 		t.Fatalf("SignIn signed out = %v; want it sent", err)
 	}
-	if got := bearers(stubbed); !slices.Equal(got, []string{""}) {
+	if got := listBearers(stubbed); !slices.Equal(got, []string{""}) {
 		t.Errorf("SignIn carried %q; want no Authorization", got)
 	}
 }
@@ -175,7 +175,7 @@ func TestAnAnswerHoldsForItsMaxAge(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			if got := maxAge(http.Header{"Cache-Control": tc.values}); got != tc.want {
+			if got := parseMaxAge(http.Header{"Cache-Control": tc.values}); got != tc.want {
 				t.Errorf("maxAge(%q) = %v; want %v", tc.values, got, tc.want)
 			}
 		})

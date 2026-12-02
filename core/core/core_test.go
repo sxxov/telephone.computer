@@ -23,7 +23,7 @@ import (
 func TestTheInboxAndTheBarNameEachChatsNetworkByTheConnectorTheCoreRuns(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
-		c, br, err := started(templates.Empty.Open(t), nil, nil)
+		c, br, err := startCore(templates.Empty.Open(t), nil, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -188,7 +188,7 @@ func TestObserveTimelineEndsARunsDayInTheHostsZone(t *testing.T) {
 					t.Error(err)
 				}
 			})
-			if err := s.Write(t.Context(), seeded("bob", midnight.Add(-time.Minute), midnight)); err != nil {
+			if err := s.Write(t.Context(), seedHistory("bob", midnight.Add(-time.Minute), midnight)); err != nil {
 				t.Fatal(err)
 			}
 

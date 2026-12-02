@@ -33,7 +33,7 @@ func (c *Core) ObserveContacts(ctx context.Context, req *corev1.ObserveContactsR
 	}
 	var network string
 	var listed []store.ListedContact
-	if ul := c.account(req.GetAccountKey()); ul != nil {
+	if ul := c.findAccountLogin(req.GetAccountKey()); ul != nil {
 		contacts, err := listContacts(ctx, ul, req.GetQuery())
 		if err != nil {
 			return errors.Join(errNotListed, ctx.Err())
@@ -66,8 +66,8 @@ func listContacts(ctx context.Context, ul *bridgev2.UserLogin, query string) ([]
 	return resp.Results, nil
 }
 
-// account is the login the account key names (canon.FormatAccountKey), or nil for none.
-func (c *Core) account(accountKey string) *bridgev2.UserLogin {
+// findAccountLogin finds the login the account key names (canon.FormatAccountKey), or nil for none.
+func (c *Core) findAccountLogin(accountKey string) *bridgev2.UserLogin {
 	br := c.bridge.Load()
 	if br == nil {
 		return nil
