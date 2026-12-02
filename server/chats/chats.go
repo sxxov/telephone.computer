@@ -2,9 +2,9 @@
 // memories, never losing work or doing it twice.
 //
 // An upload passes, in order:
-//   - its key: the server's own Key of what the upload carries, in place of the window_key the device sent, so no key
-//     a device chooses decides anything here. The upload then becomes ingest's Window, since the content path holds no
-//     generated code;
+//   - its key: the server's own DeriveKey of what the upload carries, in place of the window_key the device sent, so
+//     no key a device chooses decides anything here. The upload then becomes ingest's Window, since the content path
+//     holds no generated code;
 //   - authz.Check(Process), which names the funding Space (C48), and control.db's committed_windows row, if any;
 //   - an answer from the receipt, when both the tenant file's receipt and that row exist;
 //   - admission, in memory: the funding Space's quota for the period, against committed usage and what windows in

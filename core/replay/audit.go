@@ -153,8 +153,8 @@ func (a *audit) checkRealTime(n int64, f field, limit uint64) {
 	}
 }
 
-// visitUnsigned is visitInteger for an unsigned integer, by unsignedRule: one above every signed value is no time, and
-// only a zeroed field's is checked.
+// visitUnsigned checks an unsigned integer as visitInteger checks a signed one, by unsignedRule: one above every signed
+// value is no time, and only a zeroed field's is checked.
 func (a *audit) visitUnsigned(n uint64, f field, limit uint64) uint64 {
 	if n <= math.MaxInt64 {
 		a.visitInteger(int64(n), f, limit)
@@ -218,7 +218,7 @@ func (a *audit) visitJID(jid types.JID, f field) types.JID {
 	return jid
 }
 
-// visitError is an error's kind: a token, never text.
+// visitError checks that an error is a kind: a token, never text.
 func (a *audit) visitError(err error, f field) error {
 	if text := err.Error(); validateRule(keepToken, text) != keepToken {
 		a.reportAnomaly(f.path, "an error that is not a kind", text)

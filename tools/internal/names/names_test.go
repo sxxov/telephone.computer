@@ -64,7 +64,7 @@ func checkSource(t *testing.T) (*types.Package, *types.Info, []ast.Stmt) {
 	return pkg, info, file.Decls[len(file.Decls)-1].(*ast.FuncDecl).Body.List
 }
 
-// Ident names the identifier through parentheses, selectors and an instantiation; a literal names none.
+// FindIdent names the identifier through parentheses, selectors and an instantiation; a literal names none.
 func TestIdent(t *testing.T) {
 	t.Parallel()
 	_, info, body := checkSource(t)
@@ -88,9 +88,9 @@ func TestIdent(t *testing.T) {
 	}
 }
 
-// Full names functions, methods, package-level variables, package-level types and their structs' fields, and nothing
-// else. A field reached through an embedded struct, a type defined from another or an instantiation is the declaring
-// struct's.
+// FormatFull names functions, methods, package-level variables, package-level types and their structs' fields, and
+// nothing else. A field reached through an embedded struct, a type defined from another or an instantiation is the
+// declaring struct's.
 func TestFull(t *testing.T) {
 	t.Parallel()
 	pkg, info, body := checkSource(t)
@@ -133,7 +133,7 @@ func TestFull(t *testing.T) {
 	}
 }
 
-// Boolean and Number look through a named type; a byte and a rune, which may be a character, are no number.
+// IsBoolean and IsNumber look through a named type; a byte and a rune, which may be a character, are no number.
 func TestBooleanAndNumber(t *testing.T) {
 	t.Parallel()
 	pkg, _, _ := checkSource(t)
@@ -168,7 +168,7 @@ func TestBooleanAndNumber(t *testing.T) {
 	}
 }
 
-// Named looks through an alias and a pointer.
+// FindNamed looks through an alias and a pointer.
 func TestNamed(t *testing.T) {
 	t.Parallel()
 	pkg, _, _ := checkSource(t)

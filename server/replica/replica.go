@@ -117,7 +117,7 @@ type Replica struct {
 	// is a channel of one slot, not a sync.Mutex, so a wait for one ends with its context, and a synctest bubble counts
 	// the waiter as durably blocked.
 	locks [64]chan struct{}
-	// nudge asks Run's control.db pass to start at once (Landed). It holds one ask, which covers every caller that
+	// nudge asks Run's control.db pass to start at once (AwaitLanded). It holds one ask, which covers every caller that
 	// finds it full.
 	nudge chan struct{}
 
@@ -144,7 +144,7 @@ func New(c config.Replica, dir string, logger *slog.Logger) *Replica {
 	return r
 }
 
-// Run copies each set's changed files every set.every, the first time at once, and control.db's also when Landed
+// Run copies each set's changed files every set.every, the first time at once, and control.db's also when AwaitLanded
 // asks, until ctx ends.
 func (r *Replica) Run(ctx context.Context) {
 	var wg sync.WaitGroup

@@ -1,6 +1,6 @@
 // Command uncached runs, with -count=1, each test of the tools module that loads packages through go/packages
-// (Loading). go list reads those packages in a process of its own, and go test reruns a cached test only when a file
-// that the test's own process read inside its module has changed (cmd/go's computeTestInputsID). So check:test
+// (ListLoading). go list reads those packages in a process of its own, and go test reruns a cached test only when a
+// file that the test's own process read inside its module has changed (cmd/go's computeTestInputsID). So check:test
 // alone would pass such a test from a result cached before the packages it loads changed. The gate runs every test
 // uncached. The task passes -timeout, go test's stop for a hung package, beside check:test's own.
 //

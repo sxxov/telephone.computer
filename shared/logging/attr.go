@@ -18,7 +18,7 @@ import (
 )
 
 // Attrs makes the only attributes the logger keeps, one method per key. No method takes a string, bytes, a request, a
-// LogURL, a query or a header, or an interface any of them satisfies, so none can carry a request's LogURL, query
+// URL, a query or a header, or an interface any of them satisfies, so none can carry a request's URL, query
 // string or raw content (TestNoAttrTakesARequestURLOrText holds every method to this). A string the code chooses from
 // its own constants is converted to Name first, in plain sight.
 type Attrs struct{}
@@ -40,7 +40,7 @@ func buildAttr(key string, value slog.Value, reported reportPlace) slog.Attr {
 }
 
 // LogErr returns an error, logged whole: errors are built without content. An error that wraps a *url.Error, as an HTTP
-// client's do, is logged as that error's operation and cause, without its LogURL or anything wrapped around it. An
+// client's do, is logged as that error's operation and cause, without its URL or anything wrapped around it. An
 // error report never carries it: its text may name a tenant file or an identifier.
 func (Attrs) LogErr(err error) slog.Attr {
 	var u *url.Error
@@ -81,7 +81,7 @@ func (Attrs) LogErrClass(err error) slog.Attr {
 }
 
 // LogProcedure returns the Connect procedure a call names, such as /api.v1.StateService/GetState: the route the
-// generated handler declares, never the request's LogURL or query. An error report names its transaction by it.
+// generated handler declares, never the request's URL or query. An error report names its transaction by it.
 func (Attrs) LogProcedure(spec connect.Spec) slog.Attr {
 	return buildAttr("procedure", slog.StringValue(spec.Procedure), asTransaction)
 }
@@ -115,7 +115,7 @@ func (Attrs) Listen(addr net.Addr) slog.Attr {
 func (Attrs) LogPanic(t reflect.Type) slog.Attr { return buildExceptionAttr(t.String()) }
 
 // buildExceptionAttr is the attribute of a panic's type, which an error report names its exception by:
-// Panic's, or Crash's CrashType.
+// LogPanic's, or Crash's CrashType.
 func buildExceptionAttr(name string) slog.Attr {
 	return buildAttr("panic", slog.StringValue(name), asException)
 }
@@ -124,7 +124,7 @@ func buildExceptionAttr(name string) slog.Attr {
 // unwinds, as in a deferred recovery, it includes the frames that panicked.
 func (Attrs) LogStack() slog.Attr { return buildFramesAttr(debug.Stack()) }
 
-// buildFramesAttr is the attribute of the frames of a traceback as Go prints it (traceback.ParseFrames): Stack's, a
+// buildFramesAttr is the attribute of the frames of a traceback as Go prints it (traceback.ParseFrames): LogStack's, a
 // panic net/http recovered (WrapHTTPErrors), or a crash's (Crash).
 func buildFramesAttr(printed []byte) slog.Attr {
 	return buildAttr("frames", slog.AnyValue(traceback.ParseFrames(printed)), asFrames)

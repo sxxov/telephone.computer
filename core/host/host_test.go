@@ -8,7 +8,7 @@ import (
 	"telephone.computer/core/host"
 )
 
-// Zone is the zone the host names, and UTC for a name the core's database does not know.
+// ReadZone returns the zone the host names, and UTC for a name the core's database does not know.
 func TestZoneIsTheZoneTheHostNames(t *testing.T) {
 	t.Parallel()
 	for name, tc := range map[string]struct {
@@ -29,7 +29,7 @@ func TestZoneIsTheZoneTheHostNames(t *testing.T) {
 	}
 }
 
-// Zone fails when the host does not answer, and leaves the fallback to its caller.
+// ReadZone fails when the host does not answer, and leaves the fallback to its caller.
 func TestZoneFailsWhenTheHostDoesNotAnswer(t *testing.T) {
 	t.Parallel()
 	if zone, err := host.ReadZone(t.Context(), app.Host{NoZone: true}.Serve()); !errors.Is(err, app.ErrNoZone) {

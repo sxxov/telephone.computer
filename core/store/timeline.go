@@ -164,8 +164,8 @@ func buildTimelineRow(read []coredb.ListTimelineAtOrBeforeRow, i int, zone *time
 		Run: runPosition(i > 0 && isSameRun(read[i-1], row, zone), i+1 < len(read) && isSameRun(row, read[i+1], zone))}, nil
 }
 
-// isSameRun reports whether two rows side by side are in one run, as WhatsApp runs them (C150): one sender sent both, by the
-// network's id for them and never their name, which two people may share, on one day in zone.
+// isSameRun reports whether two rows side by side are in one run, as WhatsApp runs them (C150): one sender sent both,
+// by the network's id for them and never their name, which two people may share, on one day in zone.
 func isSameRun(a, b coredb.ListTimelineAtOrBeforeRow, zone *time.Location) bool {
 	ay, am, ad := time.UnixMilli(a.SortTs).In(zone).Date()
 	by, bm, bd := time.UnixMilli(b.SortTs).In(zone).Date()

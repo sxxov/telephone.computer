@@ -20,9 +20,9 @@ func formatLoad(pkg, spec, body string) string {
 		"var _ testing.T\n\n" + body + "\n"
 }
 
-// module is a module whose tests load packages each way Loading follows, beside tests that load nothing, a test that
-// loads through code outside the test files, which is not followed, and files go list leaves out. Its go/packages is
-// a stand-in, so go list loads it offline.
+// module is a module whose tests load packages each way ListLoading follows, beside tests that load nothing, a test
+// that loads through code outside the test files, which is not followed, and files go list leaves out. Its go/packages
+// is a stand-in, so go list loads it offline.
 var module = map[string]string{
 	"go.mod": "module m\n\ngo 1.27.0\n\nrequire golang.org/x/tools v0.0.0\n\n" +
 		"replace golang.org/x/tools => ./xtools\n",

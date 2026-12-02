@@ -103,7 +103,7 @@ func (t *Tokens) FetchToken(ctx context.Context) (sensitive.Secret, error) {
 	return t.held, nil
 }
 
-// Forget drops the token held, which a call it paid for was refused for, so the next Token exchanges anew. A call
+// Forget drops the token held, which a call it paid for was refused for, so the next FetchToken exchanges anew. A call
 // still in flight with a token another refusal dropped costs one more exchange.
 func (t *Tokens) Forget() {
 	t.mu.Lock()

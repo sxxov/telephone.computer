@@ -1,7 +1,7 @@
-// Package reach answers where code can call a method a rule refuses. Method resolves it from the package that code
-// actually reaches, so a rename fails the rule instead of leaving it to refuse nothing. Uses finds each place a file
-// selects it, gives a generic body a type that has it, or converts a value that has it to a place an assertion could
-// call it from. slots answers which type a place gives a value; reach asks it for the conversions.
+// Package reach answers where code can call a method a rule refuses. FindMethod resolves it from the package that code
+// actually reaches, so a rename fails the rule instead of leaving it to refuse nothing. ListUses finds each place a
+// file selects it, gives a generic body a type that has it, or converts a value that has it to a place an assertion
+// could call it from. slots answers which type a place gives a value; reach asks it for the conversions.
 package reach
 
 import (
@@ -36,7 +36,7 @@ func FindImported(pkg *types.Package, path string) *types.Package {
 	return find(pkg)
 }
 
-// ErrNoMethod ends Method's error when pkg reaches the package but finds no such method there, as after a rename.
+// ErrNoMethod ends FindMethod's error when pkg reaches the package but finds no such method there, as after a rename.
 var ErrNoMethod = errors.New("rename the rule that refuses it with it, or it refuses nothing")
 
 // FindMethod returns typ's method name in the package at path that pkg reaches through its imports, by its Origin: nil,

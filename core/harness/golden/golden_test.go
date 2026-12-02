@@ -17,7 +17,7 @@ import (
 	"telephone.computer/shared/harness/sink"
 )
 
-// makeNumbered is a message whose map holds n fields, which Go ranges over in a new order each time.
+// makeNumbered makes a message whose map holds n fields, which Go ranges over in a new order each time.
 func makeNumbered(n int) *structpb.Struct {
 	s := &structpb.Struct{Fields: map[string]*structpb.Value{}}
 	for i := range n {

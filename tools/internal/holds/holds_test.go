@@ -67,7 +67,7 @@ func TestATypeHoldsWhatItsPartsHold(t *testing.T) {
 	analysistest.Run(t, fixture.PrepareListed(t, analysistest.TestData()), analyzer, "kinds")
 }
 
-// A Finder remembers its answers, so Returning, which changes what it answers, refuses a Finder that has answered.
+// A Finder remembers its answers, so FollowResults, which changes what it answers, refuses a Finder that has answered.
 func TestReturningRefusesAFinderThatAnswered(t *testing.T) {
 	t.Parallel()
 	finder := holds.New(func(types.Type) bool { return false }, holds.MatchEveryField, holds.MatchEveryNamed)

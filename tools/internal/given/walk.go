@@ -8,7 +8,7 @@ import (
 )
 
 // Walk is one analyzer's walk over an Index: it follows a value back through what the index says the value is given, to
-// its leaves, and folds over each (Leaves) or asks the analyzer whether it trusts each (Untrusted).
+// its leaves, and folds over each (VisitLeaves) or asks the analyzer whether it trusts each (FindUntrusted).
 //
 // A constant is a leaf whole, and a comma-ok expression's second value, a bool it makes, holds nothing. At each other
 // value, Follow, when set, may name the operands the walk follows in the value's place, inside the walk's own visiting
@@ -71,10 +71,10 @@ func (w *Walk) VisitLeaves(x ast.Expr, yield func(leaf ast.Expr, result int, hid
 	w.fold(x, filterOnce(yield))
 }
 
-// VisitVarLeaves calls yield with each leaf v reaches, as Leaves does from an expression that names v, the identifier
-// that declares v standing for it (a type switch's binding, for a clause's variable): v is one of a function's
-// variables, or one of the package's fields. Follow is asked nothing about v itself. It yields nothing for another
-// variable.
+// VisitVarLeaves calls yield with each leaf v reaches, as VisitLeaves does from an expression that names v, the
+// identifier that declares v standing for it (a type switch's binding, for a clause's variable): v is one of a
+// function's variables, or one of the package's fields. Follow is asked nothing about v itself. It yields nothing for
+// another variable.
 func (w *Walk) VisitVarLeaves(v *types.Var, yield func(leaf ast.Expr, result int, hidden bool)) {
 	if id := w.declares[v.Origin()]; id != nil && v.Pkg() == w.pkg && (v.IsField() || v.Parent() != w.pkg.Scope()) {
 		w.start()
@@ -82,15 +82,15 @@ func (w *Walk) VisitVarLeaves(v *types.Var, yield func(leaf ast.Expr, result int
 	}
 }
 
-// VisitResultLeaves calls yield with each leaf x's result'th value reaches, as Leaves does from x: a call's result'th
-// result, or a comma-ok expression's value (result 0; its ok, result 1, holds nothing).
+// VisitResultLeaves calls yield with each leaf x's result'th value reaches, as VisitLeaves does from x: a call's
+// result'th result, or a comma-ok expression's value (result 0; its ok, result 1, holds nothing).
 func (w *Walk) VisitResultLeaves(x ast.Expr, result int, yield func(leaf ast.Expr, result int, hidden bool)) {
 	w.start()
 	w.leaves(value{x, result}, filterOnce(yield))
 }
 
-// ReturnLeaves calls yield with each leaf callee's returns reach as its result'th result, as Leaves does from a call
-// the walk follows to it: callee is a function declaration or literal of the index's files. A return no expression
+// ReturnLeaves calls yield with each leaf callee's returns reach as its result'th result, as VisitLeaves does from a
+// call the walk follows to it: callee is a function declaration or literal of the index's files. A return no expression
 // shows yields callee, hidden.
 func (w *Walk) ReturnLeaves(callee ast.Node, result int, yield func(leaf ast.Expr, result int, hidden bool)) {
 	at, ok := callee.(ast.Expr)
@@ -118,8 +118,8 @@ func filterOnce(yield func(leaf ast.Expr, result int, hidden bool)) func(walkLea
 }
 
 // FindUntrusted returns where x reaches a value the walk does not trust, or nil when it reaches none: the first of its
-// leaves (Leaves) that names a value the package does not show, or that Leaf does not trust. Within a cycle, that is
-// the first in the order of the member the walk reached first, so two members of one cycle name the same leaf.
+// leaves (VisitLeaves) that names a value the package does not show, or that Leaf does not trust. Within a cycle, that
+// is the first in the order of the member the walk reached first, so two members of one cycle name the same leaf.
 func (w *Walk) FindUntrusted(x ast.Expr) ast.Expr {
 	var at ast.Expr
 	w.fold(x, func(l walkLeaf) bool {

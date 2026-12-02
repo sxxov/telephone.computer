@@ -1,10 +1,10 @@
-// Package config reads the server's configuration from the environment, once, at boot (RFC §7.10). On Fly the
-// variables are fly.toml's [env] and the app's secrets. Every variable is a row of vars, which both Load and
-// Example read, so .env.example (gen/.env.example, which mise run gen writes) lists exactly what Load reads. Every
-// variable is required, or required when another's value needs it, or optional: Load names each one that is missing
-// and each value that is refused, so a bad deploy fails at its first boot instead of at its first request. Nothing
-// else in the server's code reads the environment; the Go runtime and the server's libraries read a few variables of
-// their own, which Runtime lists and Load refuses outside dev.
+// Package config reads the server's configuration from the environment, once, at boot (RFC §7.10). On Fly the variables
+// are fly.toml's [env] and the app's secrets. Every variable is a row of vars, which both Load and FormatExample read,
+// so .env.example (gen/.env.example, which mise run gen writes) lists exactly what Load reads. Every variable is
+// required, or required when another's value needs it, or optional: Load names each one that is missing and each value
+// that is refused, so a bad deploy fails at its first boot instead of at its first request. Nothing else in the
+// server's code reads the environment; the Go runtime and the server's libraries read a few variables of their own,
+// which Runtime lists and Load refuses outside dev.
 package config
 
 import (

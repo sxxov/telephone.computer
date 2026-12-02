@@ -157,7 +157,7 @@ var Cgo = listPlacePackages("cgo")
 // Harness are the harness trees, which alone hold the tests' shared helpers (lint.yml's place harness).
 var Harness = listPlacePackages("harness")
 
-// Sinks are the packages that print or keep what they are given, each with the packages inside it (Under): fmt, log
+// Sinks are the packages that print or keep what they are given, each with the packages inside it (IsUnder): fmt, log
 // and log/slog; errors, whose errors' text is what they were given; Sentry's client; zerolog, bridgev2's logger,
 // which the core reaches through each login's Log; and exzerolog, mautrix's helpers for zerolog, which fill the arrays
 // and writers an event logs.
@@ -211,15 +211,16 @@ func IsInGen(file string) bool {
 	return slices.Contains(strings.Split(path.Dir(file), "/"), "gen")
 }
 
-// IsGenerated reports whether pkgPath holds generated code: a package under Root whose files lie IsInGen. Its types are
-// the schema's or the database's.
+// IsGenerated reports whether pkgPath holds generated code: a package under Root whose files lie in gen (IsInGen).
+// Its types are the schema's or the database's.
 func IsGenerated(pkgPath string) bool {
-	return IsUnder(pkgPath, Root) && IsInGen(strings.TrimSuffix(pkgPath, "_test")+"/") // its files lie in the folder it names
+	// Its files lie in the folder it names.
+	return IsUnder(pkgPath, Root) && IsInGen(strings.TrimSuffix(pkgPath, "_test")+"/")
 }
 
-// IsGeneratedFile reports whether file is generated, and so no rule's to check: a file with Go's "Code generated ...
-// DO NOT EDIT." header in a Generated package, or a file the go command wrote for the build that stands for none of
-// ours (cgo's _cgo_gotypes.go and _cgo_import.go, go test's main). Outside gen/ the header is a claim that any
+// IsGeneratedFile reports whether file is generated, and so no rule's to check: a file with Go's "Code generated ... DO
+// NOT EDIT." header in a package IsGenerated reports, or a file the go command wrote for the build that stands for none
+// of ours (cgo's _cgo_gotypes.go and _cgo_import.go, go test's main). Outside gen/ the header is a claim that any
 // hand-written file can make, so it decides nothing there, and the file is checked like the rest.
 func IsGeneratedFile(pass *analysis.Pass, file *ast.File) bool {
 	return IsGenerated(pass.Pkg.Path()) && ast.IsGenerated(file) || isWritten(pass, file) && !isRemapped(pass, file)

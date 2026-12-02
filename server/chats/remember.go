@@ -58,7 +58,8 @@ func (s *Service) Remember(ctx context.Context, req apiv1server.RememberRequest)
 }
 
 // RememberKey is the key of a Remember of message in chat: its run's, and the window_key of the memories it makes,
-// apart from every window's (shared/window's Key), so a Remember never joins or answers as a window of the message.
+// apart from every window's (shared/window's DeriveKey), so a Remember never joins or answers as a window of the
+// message.
 func RememberKey(chat string, message apiv1server.WindowMessage) string {
 	return digest.Sum(digest.RememberKey, []any{chat, message.Id, message.Revision})
 }

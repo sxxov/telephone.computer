@@ -474,7 +474,7 @@ type ListUserSpacesRow struct {
 }
 
 // The Spaces a user is a member of, oldest first, each with the user's role and Select All. Which are paid for is
-// Funding's to say.
+// ListFunding's to say.
 func (q *Queries) ListUserSpaces(ctx context.Context, userID string) ([]ListUserSpacesRow, error) {
 	rows, err := q.db.QueryContext(ctx, listUserSpaces, userID)
 	if err != nil {

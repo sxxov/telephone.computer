@@ -12,12 +12,12 @@ import (
 	"telephone.computer/tools/internal/fixture"
 )
 
-// Listed opens each folder at or under its own, and under each folder its go.mod and go.work point go list to, as the
-// log that go test keys a cached result on records it: so an entry edited, added or removed in any of them reruns the
-// test. main's go.mod replaces a module with dep, whose own replaces one with next; its go.work uses used and replaces
-// one with replaced. It leaves out the folder nothing names, a replace by version, the test's own folder (fixture,
-// which holds it) and the repository's root (outside the module). The test runs its own binary with that log, the
-// test.testlogfile flag go test passes, and reads what the binary opened.
+// PrepareListed opens each folder at or under its own, and under each folder its go.mod and go.work point go list to,
+// as the log that go test keys a cached result on records it: so an entry edited, added or removed in any of them
+// reruns the test. main's go.mod replaces a module with dep, whose own replaces one with next; its go.work uses used
+// and replaces one with replaced. It leaves out the folder nothing names, a replace by version, the test's own folder
+// (fixture, which holds it) and the repository's root (outside the module). The test runs its own binary with that log,
+// the test.testlogfile flag go test passes, and reads what the binary opened.
 func TestListedOpensEveryFolderGoListReads(t *testing.T) {
 	dir := filepath.Join("testdata", "listed", "main")
 	if _, ok := killer.ParseChild(t.Name()); ok {

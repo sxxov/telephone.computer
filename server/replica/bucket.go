@@ -151,7 +151,7 @@ func (d dirBucket) list(context.Context) ([]string, error) {
 	return keys, err
 }
 
-// readVersioning is empty: a directory keeps no versions.
+// readVersioning returns nothing: a directory keeps no versions.
 func (dirBucket) readVersioning(context.Context) (string, error) { return "", nil }
 
 func (d dirBucket) remove(_ context.Context, key string) error {

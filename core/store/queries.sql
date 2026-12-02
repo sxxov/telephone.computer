@@ -357,8 +357,8 @@ ORDER BY m.sort_ts, m.seq
 LIMIT @limit;
 
 -- ListQuotedParts returns the parts a reply to each of ids, a JSON array of network ids, may quote in a chat, with
--- the name of their sender: every part of each id's message, deleted or not, by id and then part, so an id's first part, as
--- bridgev2's GetFirstPartByID finds it, comes first. An id whose message the chat lacks has no row.
+-- the name of their sender: every part of each id's message, deleted or not, by id and then part, so an id's first
+-- part, as bridgev2's GetFirstPartByID finds it, comes first. An id whose message the chat lacks has no row.
 -- name: ListQuotedParts :many
 SELECT m.source_id, m.part, m.from_me, m.text, m.media_json, m.deleted, coalesce(p.display_name, '') AS sender_name
 FROM message AS m

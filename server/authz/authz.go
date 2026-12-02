@@ -1,8 +1,8 @@
 // Package authz is the one door of Space authorization (RFC §7.6, §8.4). Check decides every action in a Space, once
 // per request, inside the transaction that acts on the decision, so no change to membership or assignment can slip
-// between them; Spaces is what a user sees of their own, with what is funded of theirs. Each reads the clock once,
-// itself, so no caller hands either an instant, and says which it read: the Grant's At, the View's At. Whether a
-// Space is paid for, and what it funds, is decided once, by the Funding query, which both read at that instant.
+// between them; ReadSpaces returns what a user sees of their own, with what is funded of theirs. Each reads the clock
+// once, itself, so no caller hands either an instant, and says which it read: the Grant's At, the View's At. Whether a
+// Space is paid for, and what it funds, is decided once, by the ListFunding query, which both read at that instant.
 //
 // No other package reads or writes space_members or space_assignments: the queries that touch them are this package's
 // own (queries.sql), generated into internal/gen, so Go's internal rule lets no other package call them; and

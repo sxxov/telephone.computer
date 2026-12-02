@@ -26,14 +26,14 @@ type SpacesView struct {
 	// Until is the earliest instant the view changes with no write: the end of a paid period, an invite or a link it
 	// counts; zero when none it counts has an end.
 	Until time.Time
-	// At is the instant Spaces read the clock at, which the view holds at.
+	// At is the instant ReadSpaces read the clock at, which the view holds at.
 	At time.Time
 }
 
-// ReadSpaces returns what user sees now of the ReadSpaces they are a member of, and the invites to them, reading
-// through tx, at the instant it reads the clock. It decides nothing: a member sees their ReadSpaces' members and their
-// own assignments alone, an owner or admin the invites and requests too, and which ReadSpaces are paid for, and what
-// they fund, are the rows of Funding that Check reads too.
+// ReadSpaces returns what user sees now of the Spaces they are a member of, and the invites to them, reading
+// through tx, at the instant it reads the clock. It decides nothing: a member sees their Spaces' members and their
+// own assignments alone, an owner or admin the invites and requests too, and which Spaces are paid for, and what
+// they fund, are the rows of ListFunding that Check reads too.
 func ReadSpaces(ctx context.Context, tx *sql.Tx, user string) (SpacesView, error) {
 	now := time.Now()
 	q := authzdb.New(tx)

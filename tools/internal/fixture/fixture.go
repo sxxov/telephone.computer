@@ -25,7 +25,7 @@ func Write(t testing.TB, root string, contents map[string]string) {
 }
 
 // FindRepositoryRoot returns the repository's root, the folder that holds go.work, as a path from the test's folder: where
-// a test that walks the repository starts. A file of it the test reads goes through Outside.
+// a test that walks the repository starts. A file of it the test reads goes through FindOutside.
 func FindRepositoryRoot(t testing.TB) string {
 	t.Helper()
 	root, err := findNearest(".", "go.work")

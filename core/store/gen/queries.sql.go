@@ -1364,8 +1364,8 @@ type ListQuotedPartsRow struct {
 }
 
 // ListQuotedParts returns the parts a reply to each of ids, a JSON array of network ids, may quote in a chat, with
-// the name of their sender: every part of each id's message, deleted or not, by id and then part, so an id's first part, as
-// bridgev2's GetFirstPartByID finds it, comes first. An id whose message the chat lacks has no row.
+// the name of their sender: every part of each id's message, deleted or not, by id and then part, so an id's first
+// part, as bridgev2's GetFirstPartByID finds it, comes first. An id whose message the chat lacks has no row.
 func (q *Queries) ListQuotedParts(ctx context.Context, arg ListQuotedPartsParams) ([]ListQuotedPartsRow, error) {
 	rows, err := q.db.QueryContext(ctx, listQuotedParts, arg.ChatKey, arg.Ids)
 	if err != nil {

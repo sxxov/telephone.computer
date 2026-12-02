@@ -62,8 +62,8 @@ func runPasses(ctx context.Context, r *replica.Replica) (stop func()) {
 	return func() { cancel(); wg.Wait() }
 }
 
-// Landed answers once a copy holding the write is in the bucket, which a restore then brings back, and asks for that
-// pass at once: it answers before the next tick would have started one.
+// AwaitLanded answers once a copy holding the write is in the bucket, which a restore then brings back, and asks for
+// that pass at once: it answers before the next tick would have started one.
 func TestLandedAnswersOnceTheBucketHoldsTheWrite(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
@@ -97,9 +97,9 @@ func TestLandedAnswersOnceTheBucketHoldsTheWrite(t *testing.T) {
 	})
 }
 
-// A pass that fails to copy control.db is no landing: Landed refuses with Unavailable once LandedWithin has passed, and
-// the write stands; a caller who gives up sooner gets their own deadline. Once the bucket takes copies again, the retry
-// answers, and the bucket holds the write.
+// A pass that fails to copy control.db is no landing: AwaitLanded refuses with Unavailable once LandedWithin has
+// passed, and the write stands; a caller who gives up sooner gets their own deadline. Once the bucket takes copies
+// again, the retry answers, and the bucket holds the write.
 func TestLandedRefusesWhileTheBucketTakesNoCopy(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {

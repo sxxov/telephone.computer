@@ -14,7 +14,7 @@ type Passes map[logging.Name]int
 
 // CountPasses counts each set's passes begun so far. A pass that begins later reads every file after every write
 // committed before the call, so once Status.Holds says so, the bucket holds them: passes are counted, not timed, as
-// Landed's are, so no clock reading inside a transaction decides it.
+// AwaitLanded's are, so no clock reading inside a transaction decides it.
 func (r *Replica) CountPasses() Passes {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -29,7 +29,7 @@ func (r *Replica) beginPass(name logging.Name) int {
 	return r.begun[name]
 }
 
-// endPass wakes every Landed waiting, as a pass ends.
+// endPass wakes every AwaitLanded waiting, as a pass ends.
 func (r *Replica) endPass() {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -37,8 +37,8 @@ func (r *Replica) endPass() {
 	r.passed = make(chan struct{})
 }
 
-// tickPass waits for the next pass of s: its ticker, or for control.db a Landed asking, until ctx ends, and reports
-// whether to pass.
+// tickPass waits for the next pass of s: its ticker, or for control.db an AwaitLanded asking, until ctx ends, and
+// reports whether to pass.
 func (r *Replica) tickPass(ctx context.Context, s set, ticker *time.Ticker) bool {
 	var asked <-chan struct{}
 	if s.name == store.ControlFile {

@@ -193,7 +193,7 @@ func (t *Ticker) call(ctx context.Context, handler Handler, row controldb.ListDu
 	return handler(ctx, row.Key, row.Payload)
 }
 
-// BackoffMax is the longest Backoff: the wait between the attempts of work that keeps failing.
+// BackoffMax is the longest wait DeriveBackoff gives: the wait between the attempts of work that keeps failing.
 const BackoffMax = time.Hour
 
 // DeriveBackoff returns how long work waits after its nth failure: Interval, doubling with each failure, at most

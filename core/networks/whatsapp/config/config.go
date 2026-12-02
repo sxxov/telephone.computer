@@ -27,8 +27,8 @@ const Displayname = `{{if .FullName}}{{.FullName}}` +
 
 // BuildNetwork returns upstream's example config for the connector, with the device's name, how people are named, and
 // the tags the Matrix side reads pins and archives by set explicitly (RFC §5.3). A chat's older history than the phone
-// sent comes by on-demand requests to the phone (backwards_on_demand), which only a chat's own backfill sends (Bridge).
-// Account-wide full sync stays off by default, as C130 has it.
+// sent comes by on-demand requests to the phone (backwards_on_demand), which only a chat's own backfill sends
+// (BuildBridge). Account-wide full sync stays off by default, as C130 has it.
 func BuildNetwork() connector.Config {
 	var network connector.Config
 	if err := yaml.Unmarshal([]byte(connector.ExampleConfig), &network); err != nil {

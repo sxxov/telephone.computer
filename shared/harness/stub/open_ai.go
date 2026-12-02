@@ -58,7 +58,7 @@ func turn(t testing.TB, model, status string, output []any, more map[string]any)
 	return AnswerOpenAIWithJSON(t, http.StatusOK, body)
 }
 
-// makeMessage is a Responses output item: a completed assistant makeMessage holding content.
+// makeMessage makes a Responses output item: a completed assistant message holding content.
 func makeMessage(content map[string]any) map[string]any {
 	return map[string]any{"type": "message", "role": "assistant", "status": "completed", "content": []any{content}}
 }

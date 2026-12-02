@@ -233,8 +233,8 @@ func TestSpacesFundsWhatPaidSpacesAssignNow(t *testing.T) {
 
 // A paid period holds until a millisecond before its end, and not from it on, for every decision and view alike.
 // While it holds, work's Select All funds processing ana's kept chat and shares its memories, her shared chat is
-// processed for work, where it was assigned first, and Spaces shows work paid for, funding Select All, ending then.
-// From its end, her shared chat is processed for family, and Spaces funds the chats she assigned there one by one.
+// processed for work, where it was assigned first, and ReadSpaces shows work paid for, funding Select All, ending then.
+// From its end, her shared chat is processed for family, and ReadSpaces funds the chats she assigned there one by one.
 func TestAPaidPeriodHoldsUntilItsEnd(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
@@ -295,7 +295,7 @@ func describeGrant(g authz.Grant) grant {
 	return grant{Space: g.Space(), Role: g.Role(), SelectAll: g.SelectAll(), Target: g.Target()}
 }
 
-// Check and Spaces each read the clock themselves, and say the instant they read: an hour into the bubble, the
+// Check and ReadSpaces each read the clock themselves, and say the instant they read: an hour into the bubble, the
 // present.
 func TestADecisionSaysTheInstantItWasMadeAt(t *testing.T) {
 	t.Parallel()

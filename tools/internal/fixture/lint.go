@@ -17,7 +17,7 @@ import (
 // finding meets.
 //
 // A config whose path, as written, lies outside the test's module fails the test before the linter runs: name a config
-// from elsewhere by Outside, so that go test reruns the test when the config changes.
+// from elsewhere by FindOutside, so that go test reruns the test when the config changes.
 func Lint(t testing.TB, dir string, mark *regexp.Regexp, configs []string,
 	lint func(dir string) ([]baselines.Finding, error)) {
 	t.Helper()

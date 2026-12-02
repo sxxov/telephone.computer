@@ -1,7 +1,7 @@
-// Package holds says whether a value of a type is, or holds, a target type: through a pointer's, a slice's, an
-// array's, a channel's or a map's elements (scope.ListElements), a struct's fields, an interface's embedded types and a
-// tuple's parts, and, when asked (Returning), a function's results, at any depth, a named type through its underlying
-// type. An analyzer that asks what a value may carry asks it, with its own target, field rule and named-type rule.
+// Package holds says whether a value of a type is, or holds, a target type: through a pointer's, a slice's, an array's,
+// a channel's or a map's elements (scope.ListElements), a struct's fields, an interface's embedded types and a tuple's
+// parts, and, when asked (FollowResults), a function's results, at any depth, a named type through its underlying type.
+// An analyzer that asks what a value may carry asks it, with its own target, field rule and named-type rule.
 package holds
 
 import (
@@ -16,7 +16,7 @@ type Finder struct {
 	field  func(*types.Var) bool
 	named  func(*types.Named) bool
 	found  map[types.Type]types.Type
-	// results says a function holds what its results hold (Returning).
+	// results says a function holds what its results hold (FollowResults).
 	results bool
 }
 
@@ -59,8 +59,8 @@ func (f *Finder) Find(t types.Type) types.Type {
 	return held
 }
 
-// find returns In below the type it was asked about, over each type once (seen). It remembers only a target it found: a
-// part that came back to a type still being decided may hold a target through it.
+// find returns what Find answers below the type it was asked about, over each type once (seen). It remembers only a
+// target it found: a part that came back to a type still being decided may hold a target through it.
 func (f *Finder) find(t types.Type, seen map[types.Type]bool) types.Type {
 	if found, ok := f.found[t]; ok {
 		return found

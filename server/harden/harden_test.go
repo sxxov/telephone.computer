@@ -11,8 +11,8 @@ import (
 	"telephone.computer/server/store"
 )
 
-// After Process, the files of a database the server creates are its own alone, where SQLite would make them readable
-// to every user, and the process may write no core file. Process changes the whole process, so the test runs alone.
+// After Apply, the files of a database the server creates are its own alone, where SQLite would make them readable
+// to every user, and the process may write no core file. Apply changes the whole process, so the test runs alone.
 // Dropping root runs only as root on Linux: the restore drill shows it on the server's own machine.
 func TestProcessKeepsNewFilesPrivateAndCoreFilesOff(t *testing.T) {
 	dir := t.TempDir()

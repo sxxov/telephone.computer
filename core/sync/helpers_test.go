@@ -93,7 +93,7 @@ func buildWires(lines ...line) []*apiv1.WindowMessage {
 	return out
 }
 
-// addKeys returns req as a window of backend.ChatKey's chat: addKeys as shared/window keys the messages it carries.
+// addKeys returns req as a window of backend.ChatKey's chat: keyed as shared/window keys the messages it carries.
 func addKeys(req *apiv1.UploadWindowRequest) *apiv1.UploadWindowRequest {
 	req.ChatKey = backend.ChatKey
 	req.WindowKey = window.DeriveKey(backend.ChatKey, req.Kind, window.ListSources(req.Messages, window.ReadUploaded))

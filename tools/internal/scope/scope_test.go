@@ -15,8 +15,8 @@ import (
 	"telephone.computer/tools/internal/scope"
 )
 
-// Within matches a path element by element and takes it as it is; Under also folds a _test package into the package it
-// tests.
+// IsWithin matches a path element by element and takes it as it is; IsUnder also folds a _test package into the package
+// it tests.
 func TestWithin(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -221,7 +221,7 @@ func TestRequiresTag(t *testing.T) {
 	}
 }
 
-// Sink names a function of a sink's package or one inside it, and panic, print and println; no other function or
+// FindSink names a function of a sink's package or one inside it, and panic, print and println; no other function or
 // builtin.
 func TestSink(t *testing.T) {
 	t.Parallel()

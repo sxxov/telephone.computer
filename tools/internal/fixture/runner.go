@@ -7,7 +7,7 @@ import (
 	"telephone.computer/tools/internal/command"
 )
 
-// RunnerCall is a command that Runner's runner took instead of running it.
+// RunnerCall is a command that FakeRunner's runner took instead of running it.
 type RunnerCall struct {
 	// Dir is the folder it was to run in; "" is the working directory.
 	Dir string

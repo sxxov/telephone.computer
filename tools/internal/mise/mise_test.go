@@ -11,8 +11,8 @@ import (
 	"telephone.computer/tools/internal/mise"
 )
 
-// Tasks lists what mise reads from the directory itself: tables, a bare [tasks] table, hidden tasks and task folders,
-// each run entry as a script or tasks, and never a parent directory's tasks.
+// ListTasks lists what mise reads from the directory itself: tables, a bare [tasks] table, hidden tasks and task
+// folders, each run entry as a script or tasks, and never a parent directory's tasks.
 func TestTasks(t *testing.T) {
 	root := t.TempDir()
 	fixture.Write(t, root, map[string]string{
@@ -63,7 +63,7 @@ file = "scripts/x.sh"
 	}
 }
 
-// Graph lists what mise run brings in for a task: the task, what its depends reach through each other and a glob,
+// ListGraph lists what mise run brings in for a task: the task, what its depends reach through each other and a glob,
 // hidden or not, and never a task the glob does not match. A task mise does not have is an error.
 func TestGraph(t *testing.T) {
 	root := t.TempDir()
@@ -100,8 +100,8 @@ run = "true"
 	}
 }
 
-// Env is [env] as mise renders it, a template naming an earlier entry included, and a task's Env is its own table as
-// written, its template unrendered.
+// ReadEnv returns [env] as mise renders it, a template naming an earlier entry included, and a task's Env is its own
+// table as written, its template unrendered.
 func TestEnv(t *testing.T) {
 	root := t.TempDir()
 	fixture.Write(t, root, map[string]string{"repo/mise.toml": `[env]
@@ -129,8 +129,8 @@ run = "true"
 	}
 }
 
-// Vars is [vars] as mise renders it, a template naming an earlier var included, and a task's run is as written, its
-// templates unrendered.
+// ReadVars returns [vars] as mise renders it, a template naming an earlier var included, and a task's run is as
+// written, its templates unrendered.
 func TestVars(t *testing.T) {
 	root := t.TempDir()
 	fixture.Write(t, root, map[string]string{"repo/mise.toml": `[vars]
@@ -157,8 +157,8 @@ run = "{{vars.build_local}}"
 	}
 }
 
-// Setting is a key as the one file holds it, whatever a mise.local.toml or a MISE_ENV profile beside it sets, a
-// template unrendered and a table as TOML; a key or a file it lacks is an error.
+// ReadSetting returns a key as the one file holds it, whatever a mise.local.toml or a MISE_ENV profile beside it sets,
+// a template unrendered and a table as TOML; a key or a file it lacks is an error.
 func TestSetting(t *testing.T) {
 	root := t.TempDir()
 	fixture.Write(t, root, map[string]string{
@@ -182,7 +182,8 @@ func TestSetting(t *testing.T) {
 	}
 }
 
-// Isolated is what lets mise read a tree checked out below another configuration: that tree's tasks alone, trusted.
+// MakeIsolated makes what lets mise read a tree checked out below another configuration: that tree's tasks alone,
+// trusted.
 func TestIsolated(t *testing.T) {
 	root := t.TempDir()
 	fixture.Write(t, root, map[string]string{"tree/mise.toml": "[tasks.only]\nrun = \"true\"\n"})

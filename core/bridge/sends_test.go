@@ -18,7 +18,7 @@ import (
 	"telephone.computer/shared/harness/templates"
 )
 
-// sendFromApp is the user sending text from this device at their nth time, through the outbox's door.
+// sendFromApp sends the user's text from this device at their nth time, through the outbox's door.
 func (b *bridged) sendFromApp(ctx context.Context, key networkid.PortalKey, n int, body string) error {
 	before, err := b.read(ctx, key)
 	if err != nil {

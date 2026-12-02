@@ -1,6 +1,6 @@
 // Package markup is a message's formatting as its row stores it and both apps draw it, and the one sanitizer that makes
-// it from a network's Matrix HTML (formatted_body). A row's markup column takes only the HTML type Of returns (sqlc's
-// override), so no markup reaches a row but through the sanitizer.
+// it from a network's Matrix HTML (formatted_body). A row's markup column takes only the HTML type Sanitize returns
+// (sqlc's override), so no markup reaches a row but through the sanitizer.
 package markup
 
 import (
@@ -51,8 +51,8 @@ const (
 	maxListStart = 9999
 )
 
-// HTML is markup Of made: a message row's markup takes no other, so every row's has passed the sanitizer. Its zero
-// value is no markup.
+// HTML is markup Sanitize made: a message row's markup takes no other, so every row's has passed the sanitizer. Its
+// zero value is no markup.
 type HTML struct{ html string }
 
 // String is the markup, as an app draws it.
@@ -64,7 +64,7 @@ func (h HTML) Value() (driver.Value, error) { return h.html, nil }
 // errNotText is a markup column that holds no text.
 var errNotText = errors.New("markup: the column holds no text")
 
-// Scan reads a row's markup, for database/sql alone: Of wrote it. Outside generated code, where sqlc's code reads
+// Scan reads a row's markup, for database/sql alone: Sanitize wrote it. Outside generated code, where sqlc's code reads
 // rows, tools/analyzers/boundary refuses a call of it, and a *HTML given to database/sql or any interface.
 func (h *HTML) Scan(src any) error {
 	switch text := src.(type) {

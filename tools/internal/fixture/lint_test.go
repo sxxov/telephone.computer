@@ -60,7 +60,7 @@ func TestLint(t *testing.T) {
 	}
 }
 
-// A config named from above the test's module fails the test before the linter runs, naming Outside: go test would
+// A config named from above the test's module fails the test before the linter runs, naming FindOutside: go test would
 // leave the test cached after the config changed.
 func TestLintRefusesAConfigOutsideTheModule(t *testing.T) {
 	t.Parallel()

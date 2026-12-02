@@ -21,7 +21,7 @@ import (
 var option = privacyv1.E_Sensitivity.TypeDescriptor().FullName()
 
 // report checks the files under prefixes, the shapes of those under shapesPrefix, and that those under queuedPrefix
-// hold no content or secret (Queued), and says what it found.
+// hold no content or secret (ListQueued), and says what it found.
 func report(set *descriptorpb.FileDescriptorSet, prefixes []string, shapesPrefix, queuedPrefix string, verbose bool,
 	stdout io.Writer,
 ) error {

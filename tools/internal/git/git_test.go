@@ -14,8 +14,8 @@ import (
 	"telephone.computer/tools/internal/git"
 )
 
-// Files lists tracked files and untracked ones git does not ignore, in order and within the pathspecs; Tracked lists
-// the tracked ones alone. Neither lists a tracked file deleted from the work tree, whose deletion is not staged.
+// ListFiles lists tracked files and untracked ones git does not ignore, in order and within the pathspecs; ListTracked
+// lists the tracked ones alone. Neither lists a tracked file deleted from the work tree, whose deletion is not staged.
 func TestFilesAndTracked(t *testing.T) {
 	t.Parallel()
 	repo := fixture.NewRepo(t)

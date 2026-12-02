@@ -21,9 +21,9 @@ type Source struct {
 }
 
 // ListSources returns what a window of messages carries, in window order: each part of each message, at the message's
-// revision. carried reads what one message carries, however its side holds it: Uploaded for the apiv1.WindowMessage the
-// device sends, the server's handler type through its own. The device keys a window by the Sources of the messages it
-// uploads, and the server by those of the messages it receives, so both key it alike.
+// revision. carried reads what one message carries, however its side holds it: ReadUploaded for the apiv1.WindowMessage
+// the device sends, the server's handler type through its own. The device keys a window by ListSources of the messages
+// it uploads, and the server by those of the messages it receives, so both key it alike.
 func ListSources[M any](messages []M, carried func(M) (id, revision string, parts []string)) []Source {
 	var sources []Source
 	for _, message := range messages {
@@ -35,8 +35,8 @@ func ListSources[M any](messages []M, carried func(M) (id, revision string, part
 	return sources
 }
 
-// ReadUploaded returns what a message the device uploads carries, for Sources: its id, its revision and its parts' ids,
-// in order.
+// ReadUploaded returns what a message the device uploads carries, for ListSources: its id, its revision and its parts'
+// ids, in order.
 func ReadUploaded(message *apiv1.WindowMessage) (id, revision string, parts []string) {
 	for _, part := range message.GetParts() {
 		parts = append(parts, part.GetId())
@@ -48,7 +48,7 @@ func ReadUploaded(message *apiv1.WindowMessage) (id, revision string, parts []st
 // Value returns it) and each source's message, part and revision, in window order. It holds no content and nothing one
 // device alone knows, so a window keeps its key when it is planned again after a restart, the server single-flights and
 // acknowledges uploads by it, and a later edit of a message is a new window. A kind with no stored name,
-// WINDOW_KIND_UNSPECIFIED, is a programming error, and Key panics: the schema's rules refuse it in a request.
+// WINDOW_KIND_UNSPECIFIED, is a programming error, and DeriveKey panics: the schema's rules refuse it in a request.
 func DeriveKey(chatKey string, kind apiv1.WindowKind, sources []Source) string {
 	name, err := kind.Value()
 	if err != nil {

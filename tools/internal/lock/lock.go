@@ -66,7 +66,8 @@ func (l *Lock) Release() error {
 // DescribeHolder describes this process for the lock file: its pid, when it took the lock, its folder and its command.
 func DescribeHolder() string { return DescribeCommandHolder(os.Args) }
 
-// DescribeCommandHolder describes this process as Holder does, as running command, such as the job a wrapper runs.
+// DescribeCommandHolder describes this process as DescribeHolder does, as running command, such as the job a wrapper
+// runs.
 func DescribeCommandHolder(command []string) string {
 	dir, err := os.Getwd()
 	if err != nil {

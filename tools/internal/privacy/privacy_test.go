@@ -153,7 +153,7 @@ func TestPrintable(t *testing.T) {
 	}
 }
 
-// Text is whether a field declares a sensitivity, whatever it declares.
+// IsText reports whether a field declares a sensitivity, whatever it declares.
 func TestText(t *testing.T) {
 	t.Parallel()
 	request := (&fixturev1.EchoRequest{}).ProtoReflect().Descriptor()
@@ -225,7 +225,8 @@ func TestFind(t *testing.T) {
 	}
 }
 
-// Message is the message a field holds, whatever it is; Held leaves out a carrier, for which the field declares.
+// FindMessage returns the message a field holds, whatever it is; FindHeld leaves out a carrier, for which the field
+// declares.
 func TestHeld(t *testing.T) {
 	t.Parallel()
 	request := (&fixturev1.EchoRequest{}).ProtoReflect().Descriptor()

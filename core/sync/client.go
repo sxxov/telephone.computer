@@ -31,7 +31,7 @@ const (
 	uplinkBytesMin = 125_000
 	// rememberWait is an interactive call's deadline (RFC §7.3): Remember waits for the model, which a retry joins.
 	rememberWait = time.Minute
-	// answerBytesMax bounds the body of an answer the client reads. The longest is FetchState's, whose chat keys and
+	// answerBytesMax bounds the body of an answer the client reads. The longest is GetState's, whose chat keys and
 	// members run to some hundreds of kilobytes for a user with thousands of chats assigned one by one; the bound holds
 	// several times that, and keeps a broken server from making the core read without end.
 	answerBytesMax = 4 << 20

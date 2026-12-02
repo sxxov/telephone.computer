@@ -46,7 +46,7 @@ func Sum(work string) string { return strings.TrimSuffix(work, ".work") + ".work
 func FormatEnv(gowork string) string { return "GOWORK=" + gowork }
 
 // ReadModules returns the module folders that the go.work file at work (slash-separated, relative to root; Default when
-// empty) uses, relative to root as Modules returns them.
+// empty) uses, relative to root as ListModules returns them.
 func ReadModules(root, work string) ([]string, error) {
 	work = cmp.Or(work, Default)
 	file := filepath.Join(root, filepath.FromSlash(work))
@@ -73,8 +73,8 @@ func ReadModules(root, work string) ([]string, error) {
 }
 
 // FindFolder returns the folder that rel names in the go.mod or go.work file at file (slash-separated, relative to the
-// root), relative to the root as Modules returns them: rel joined to file's folder. It refuses an absolute rel, and one
-// outside the root, which a copy of the repository would find beside itself.
+// root), relative to the root as ListModules returns them: rel joined to file's folder. It refuses an absolute rel, and
+// one outside the root, which a copy of the repository would find beside itself.
 func FindFolder(file, rel string) (string, error) {
 	slashed := filepath.ToSlash(rel)
 	dir := path.Join(path.Dir(file), slashed)
@@ -101,7 +101,7 @@ type Configuration struct {
 	Env  []string
 	// Tags are the build tags it adds to those its GOFLAGS already sets, such as mise's sqlite_fts5.
 	Tags []string
-	// Modules are the module folders it covers, as Modules returns them; nil covers every module.
+	// Modules are the module folders it covers, as ListModules returns them; nil covers every module.
 	Modules []string
 }
 

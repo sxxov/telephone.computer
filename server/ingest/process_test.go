@@ -185,7 +185,7 @@ func TestAWindowItsCallerLeftFailsAsAborted(t *testing.T) {
 	}
 }
 
-// The tenant store's error, which may quote what it read, leaves Process redacted, and still says what it was.
+// The tenant store's error, which may quote what it read, leaves RunPipeline redacted, and still says what it was.
 func TestAContextErrorLeavesProcessRedacted(t *testing.T) {
 	t.Parallel()
 	v1, err := readV1Window()

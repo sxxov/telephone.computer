@@ -46,7 +46,7 @@ func ListFiles(dir string, pathspecs ...string) ([]string, error) {
 	return list(dir, []string{"--cached", "--others", "--exclude-standard"}, pathspecs)
 }
 
-// ListTracked lists, in order, the tracked files in dir's work tree that match pathspecs, as Files does.
+// ListTracked lists, in order, the tracked files in dir's work tree that match pathspecs, as ListFiles does.
 func ListTracked(dir string, pathspecs ...string) ([]string, error) {
 	return list(dir, []string{"--cached"}, pathspecs)
 }

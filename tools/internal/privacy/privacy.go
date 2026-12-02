@@ -22,9 +22,9 @@ func ReadLevel(fd protoreflect.FieldDescriptor) privacyv1.Sensitivity {
 	return level
 }
 
-// IsContent reports whether fd is content: it declares CONTENT, whatever its kind, or it holds text (Text) and declares
-// nothing. check:sensitivity fails the second; until it is fixed, it counts as content. A level this build does not
-// know is no content: Secret holds it.
+// IsContent reports whether fd is content: it declares CONTENT, whatever its kind, or it holds text (IsText) and
+// declares nothing. check:sensitivity fails the second; until it is fixed, it counts as content. A level this build
+// does not know is no content: IsSecret holds it.
 func IsContent(fd protoreflect.FieldDescriptor) bool {
 	switch ReadLevel(fd) {
 	case privacyv1.Sensitivity_SENSITIVITY_CONTENT:
@@ -68,7 +68,7 @@ func IsPrintable(fd protoreflect.FieldDescriptor) bool {
 }
 
 // IsText reports whether fd holds text, so it declares a sensitivity: a string or bytes field, repeated or not; a map
-// whose keys or values hold text; or a field of a Carrier type.
+// whose keys or values hold text; or a field of a type IsCarrier reports.
 func IsText(fd protoreflect.FieldDescriptor) bool {
 	switch {
 	case fd.IsMap():
@@ -91,7 +91,7 @@ var carriers = map[protoreflect.FullName]bool{
 	"google.protobuf.Value": true, "google.protobuf.ListValue": true, "google.protobuf.Any": true,
 }
 
-// FindWithheld returns a field that is content or a secret (Withheld), of md or of a message md holds, or nil when md
+// FindWithheld returns a field that is content or a secret (IsWithheld), of md or of a message md holds, or nil when md
 // holds none (Find): a message that no printer, writer or rule may show whole, nor any store or queue keep.
 func FindWithheld(md protoreflect.MessageDescriptor) protoreflect.FieldDescriptor {
 	return Find(md, IsWithheld)
@@ -138,8 +138,8 @@ func FindMessage(fd protoreflect.FieldDescriptor) protoreflect.MessageDescriptor
 	return fd.Message()
 }
 
-// FindHeld returns the message fd holds (Message) as Find looks into it. It is nil when fd holds no message, or holds a
-// carrier, for which fd declares.
+// FindHeld returns the message fd holds (FindMessage) as Find looks into it. It is nil when fd holds no message, or
+// holds a carrier, for which fd declares.
 func FindHeld(fd protoreflect.FieldDescriptor) protoreflect.MessageDescriptor {
 	held := FindMessage(fd)
 	if held == nil || IsCarrier(held) {

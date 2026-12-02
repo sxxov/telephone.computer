@@ -11,7 +11,7 @@ import (
 )
 
 // NewerProtoLevel is a sensitivity no build knows, as a newer schema could declare. buf builds a schema with this
-// build's levels, so only a file Proto builds can hold one.
+// build's levels, so only a file BuildProto builds can hold one.
 const NewerProtoLevel = privacyv1.Sensitivity(99)
 
 // BuildProto returns a schema file for a test: t/v1/t.proto of package pkg, in proto3 with Go package t/v1, whose

@@ -55,7 +55,7 @@ func TestTheFakeServesPhoneSendsThroughWhatsmeow(t *testing.T) {
 	})
 }
 
-// readRecordedCase is the named seed case's lines.
+// readRecordedCase reads the named seed case's lines.
 func readRecordedCase(t *testing.T, name string) []replay.RecordingEntry {
 	entries, err := replay.ReadRecording(bytes.NewReader(recordings.ReadCase(t, "whatsapp", name)))
 	if err != nil {
@@ -75,7 +75,7 @@ func findFirstMessage(t *testing.T, entries []replay.RecordingEntry) *events.Mes
 	return nil
 }
 
-// findRecordedCompanion is the recording client's own LID, with its device, as the case's first send names it.
+// findRecordedCompanion finds the recording client's own LID, with its device, as the case's first send names it.
 func findRecordedCompanion(t *testing.T, entries []replay.RecordingEntry) types.JID {
 	for _, entry := range entries {
 		if send, ok := entry.Decoded.(*replay.SendResult); ok && send.Response.Sender.Server == types.HiddenUserServer {

@@ -8,7 +8,7 @@ import (
 // ListConverted returns the conversions of node, an expression whose parent is the innermost node of stack, to a place
 // that takes a value of any type (isAnyValue), from which a type assertion or a generic body reaches the value's
 // methods again, or a callee, such as a decoder or database/sql's Rows.Scan, writes through it: given to a place of an
-// interface type (Of), or a conversion's operand.
+// interface type (Find), or a conversion's operand.
 func ListConverted(info *types.Info, node ast.Node, stack []ast.Node) []Slot {
 	expr, ok := node.(ast.Expr)
 	if !ok || len(stack) == 0 {

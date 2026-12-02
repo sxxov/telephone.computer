@@ -85,8 +85,8 @@ func ListTasks(ctx context.Context, dir string, env []string) (map[string]Task, 
 
 // ReadEnv returns the environment dir's configuration sets, [env] among it, by name, as mise renders it (mise env
 // --json): what every task's environment starts from, before the task's own env table. env is added to the environment,
-// as for Tasks. Unlike Tasks, mise env reads parent and global configuration too, so a mise.local.toml or a MISE_ENV
-// profile is part of what it returns. As for Tasks, go test keys a cached result on no file mise reads.
+// as for ListTasks. Unlike ListTasks, mise env reads parent and global configuration too, so a mise.local.toml or a
+// MISE_ENV profile is part of what it returns. As for ListTasks, go test keys a cached result on no file mise reads.
 func ReadEnv(ctx context.Context, dir string, env []string) (map[string]string, error) {
 	return readListed(ctx, dir, env, "env")
 }
@@ -94,7 +94,7 @@ func ReadEnv(ctx context.Context, dir string, env []string) (map[string]string, 
 // ReadSetting returns the value file, a configuration file in dir, gives key, such as env.NAME, as file alone holds it
 // (mise config get -f): whatever a mise.local.toml, a MISE_ENV profile or a parent's configuration sets beside it, and
 // unrendered, a string's text as written and any other value as TOML. A file or a key it lacks fails. env is added to
-// the environment, as for Tasks.
+// the environment, as for ListTasks.
 func ReadSetting(ctx context.Context, dir string, env []string, file, key string) (string, error) {
 	out, err := command.CaptureOutput(ctx, command.Spec{Dir: dir, Env: env}, "mise", "config", "get", "-f", file, key)
 	if err != nil {
@@ -105,7 +105,7 @@ func ReadSetting(ctx context.Context, dir string, env []string, file, key string
 
 // ReadVars returns the vars dir's configuration sets, [vars] among them, by name, as mise renders them (mise vars
 // --json): what a task's {{vars.NAME}} stands for, a var naming an earlier one included. mise renders them before
-// [env], so a var names no env entry. env is added to the environment, and mise reads what it reads for Env.
+// [env], so a var names no env entry. env is added to the environment, and mise reads what it reads for ReadEnv.
 func ReadVars(ctx context.Context, dir string, env []string) (map[string]string, error) {
 	return readListed(ctx, dir, env, "vars")
 }
@@ -129,7 +129,7 @@ var label = regexp.MustCompile(`(?m)^\s*\d+ \[ label = "(.*)"\]$`)
 
 // ListGraph returns the tasks in task's graph as mise tasks deps --dot draws it: task, and every task its depends
 // reach, hidden ones included, with each glob expanded as mise run expands it. A task that a run entry names runs too,
-// but mise draws no edge to it. env is added to the environment, as for Tasks.
+// but mise draws no edge to it. env is added to the environment, as for ListTasks.
 func ListGraph(ctx context.Context, dir string, env []string, task string) ([]string, error) {
 	out, err := command.CaptureOutput(ctx, command.Spec{Dir: dir, Env: env}, "mise", "tasks", "deps", "--dot", task)
 	if err != nil {

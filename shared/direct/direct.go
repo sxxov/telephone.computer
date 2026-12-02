@@ -27,7 +27,7 @@ func NewTransport() *http.Transport {
 // keepAlive is how often a hasty transport's dialer probes an idle connection.
 const keepAlive = 30 * time.Second
 
-// MakeHasty returns Transport's transport with a dialer of its own, which gives up connecting after connect, for a
+// MakeHasty returns NewTransport's transport with a dialer of its own, which gives up connecting after connect, for a
 // client whose host must answer fast: OpenAI's gateway. The content path is handed this transport, never a dialer, and
 // sets none (tools/analyzers/disk), so it needs no import of net, which would let it open any socket.
 func MakeHasty(connect time.Duration) *http.Transport {

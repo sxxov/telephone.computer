@@ -7,7 +7,7 @@ import (
 	"telephone.computer/shared/gen/api/v1/apiv1connect"
 )
 
-// All names each method of the API as Connect serves it, the generated client's constant, with the method's own
+// ListAll names each method of the API as Connect serves it, the generated client's constant, with the method's own
 // descriptor. Each case is a procedure, as Connect names it.
 func TestAllNamesEachMethodAsConnectServesIt(t *testing.T) {
 	t.Parallel()

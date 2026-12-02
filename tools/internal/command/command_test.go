@@ -14,7 +14,7 @@ import (
 	"telephone.computer/tools/internal/fixture"
 )
 
-// A shell reads Line's line back as the words it was given, each that needs it quoted: an empty word, a space, a
+// A shell reads FormatLine's line back as the words it was given, each that needs it quoted: an empty word, a space, a
 // quote, a pipe in a regular expression, a variable and a glob; a plain word and an environment's pair stay bare.
 func TestLineIsWhatAShellReadsBack(t *testing.T) {
 	t.Parallel()

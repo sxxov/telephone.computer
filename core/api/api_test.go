@@ -54,7 +54,7 @@ func encode(m proto.Message) []byte {
 }
 
 // sinkCase asks the core one thing, as an app does, and names the calls the core must make on the Sink: at most one
-// answer, then Done once.
+// answer, then Finish once.
 type sinkCase struct {
 	subscribe bool
 	method    string

@@ -10,12 +10,12 @@ import (
 	"telephone.computer/server/store"
 )
 
-// LandedWithin bounds Landed's wait: the pass it asks for and, should that one fail, the scheduled pass after it.
+// LandedWithin bounds AwaitLanded's wait: the pass it asks for and, should that one fail, the scheduled pass after it.
 const LandedWithin = 2 * ControlEvery
 
-// ErrNotLanded is why Landed refuses: no copy of control.db holding the write landed in the bucket within LandedWithin,
-// which it names in seconds, a number, since a Connect error's text holds only constants of basic types. The change
-// stands, and the retry waits as long again.
+// ErrNotLanded is why AwaitLanded refuses: no copy of control.db holding the write landed in the bucket within
+// LandedWithin, which it names in seconds, a number, since a Connect error's text holds only constants of basic types.
+// The change stands, and the retry waits as long again.
 var ErrNotLanded = fmt.Errorf("the server's backup has not caught up with this change within %d seconds, and the "+
 	"change stands: call again", int64(LandedWithin/time.Second))
 

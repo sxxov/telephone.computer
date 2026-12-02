@@ -9,8 +9,8 @@ import (
 	"telephone.computer/tools/internal/fixture"
 )
 
-// Proto parses a test's schema file under its fixed name and package, and declares each named field's level: one no
-// build knows included, and none for UNSPECIFIED or a field it does not name.
+// BuildProto parses a test's schema file under its fixed name and package, and declares each named field's level: one
+// no build knows included, and none for UNSPECIFIED or a field it does not name.
 func TestProto(t *testing.T) {
 	t.Parallel()
 	f := fixture.BuildProto(t, "t.v1", `message_type { name: "M"`+

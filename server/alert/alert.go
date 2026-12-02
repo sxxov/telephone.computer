@@ -105,7 +105,7 @@ func MeasureDisk(dir string) (int, error) {
 	return use(&st)
 }
 
-// use is the share of st's blocks in use, as Disk counts it.
+// use is the share of st's blocks in use, as MeasureDisk counts it.
 func use(st *unix.Statfs_t) (int, error) {
 	used := st.Blocks - st.Bfree
 	total := used + st.Bavail

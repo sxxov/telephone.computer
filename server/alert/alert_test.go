@@ -153,8 +153,8 @@ func TestRunChecksEveryEveryFromItsStart(t *testing.T) {
 	}
 }
 
-// Disk reads the use of the file system that holds a directory as a whole percent, and fails on a directory that does
-// not exist and on a file system that reports no blocks, as a tmpfs with no size limit does.
+// MeasureDisk reads the use of the file system that holds a directory as a whole percent, and fails on a directory that
+// does not exist and on a file system that reports no blocks, as a tmpfs with no size limit does.
 func TestDiskReadsTheVolumesUse(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()

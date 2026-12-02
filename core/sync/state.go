@@ -13,7 +13,7 @@ import (
 	apiv1 "telephone.computer/shared/gen/api/v1"
 )
 
-// AssignedState is which chats the memory windows plan and upload, as one state of the server's (FetchState, RFC §7.8)
+// AssignedState is which chats the memory windows plan and upload, as one state of the server's (GetState, RFC §7.8)
 // assigns them: those it funds, every chat under Select All. It carries that state's ETag, which a refused chat is
 // held under (refuseChat), and when the answer that named it stops holding, after which Run reads the state again.
 // Only an answer of the server's builds one (readAssigned, through Refresh), so no list of a caller's own reaches the

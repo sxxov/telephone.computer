@@ -154,7 +154,7 @@ func TestConfigurations(t *testing.T) {
 	}
 }
 
-// Across runs each build in turn, counts a finding two builds share once, and names the build that failed.
+// MergeAcross runs each build in turn, counts a finding two builds share once, and names the build that failed.
 func TestAcross(t *testing.T) {
 	t.Parallel()
 	builds := []workspace.Build{{Name: "host"}, {Name: "server"}}

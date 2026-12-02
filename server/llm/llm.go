@@ -70,7 +70,7 @@ type Gateway struct {
 
 // New returns a gateway that sends through a copy of client with the API key, which it reveals only into a request's
 // header (authorize), and records usage to ledger. The copy follows no redirect: OpenAI sends none, and a request body
-// is never resent elsewhere. The client carries its Transport, as boundary holds every client to: Transport's, or
+// is never resent elsewhere. The client carries its Transport, as boundary holds every client to: NewTransport's, or
 // a test's stub.
 func New(client *http.Client, key sensitive.Secret, ledger Ledger) *Gateway {
 	own := *client

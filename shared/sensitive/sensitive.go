@@ -6,19 +6,20 @@
 // fmt, log, log/slog, encoding/json or an encoding.TextMarshaler, directly or inside another value. encoding/gob
 // refuses it.
 //
-// Wrapping is allowed anywhere. The only ways back are RevealText, RevealMedia, RevealSecret and RevealIdentifier. They are functions,
-// not methods, so that no interface or type constraint can reach them: every unwrap names one of them. No method of
-// this package returns what a value holds; Len returns only a length. An Err is the one value that keeps another:
-// errors.Is sees the error it wraps, and errors.As and errors.AsType hand it back only into a target of a concrete
-// type the caller names, such as *url.Error; a target of an interface, which names no type, is refused. A concrete
-// type's error may still quote content, in its text or its fields (a *strconv.NumError keeps its input), and only
-// review keeps code that names one from printing it.
+// Wrapping is allowed anywhere. The only ways back are RevealText, RevealMedia, RevealSecret and RevealIdentifier. They
+// are functions, not methods, so that no interface or type constraint can reach them: every unwrap names one of them.
+// No method of this package returns what a value holds; CountBytes returns only a length. An Err is the one value that
+// keeps another: errors.Is sees the error it wraps, and errors.As and errors.AsType hand it back only into a target of
+// a concrete type the caller names, such as *url.Error; a target of an interface, which names no type, is refused. A
+// concrete type's error may still quote content, in its text or its fields (a *strconv.NumError keeps its input), and
+// only review keeps code that names one from printing it.
 //
 // No two of the types share a shape, so none converts into another: a Text is never a Secret, nor a Secret a Text.
 //
 // The types alone cannot stop a determined caller, so an analyzer enforces the rest:
 //   - RevealText and RevealMedia are used only in the content path, and RevealSecret only in the packages that check or
-//     use a credential, which tools/internal/scope lists as ContentPath and SecretReaders (and each here, by Len);
+//     use a credential, which tools/internal/scope lists as ContentPath and SecretReaders (and each here, by
+//     CountBytes);
 //   - every error that leaves the content path and was made outside it is an Err (tools/analyzers/sensitive/errs.go,
 //     a first cut that names what it misses);
 //   - first-party code under server/ and shared/ uses no unsafe, reflect.NewAt, reflect.Value.UnsafePointer or

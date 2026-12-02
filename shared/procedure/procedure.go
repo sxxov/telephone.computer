@@ -1,5 +1,5 @@
 // Package procedure reads what the schema says of the server API's procedures, by the names Connect gives them
-// ("/api.v1.AuthService/SignIn"): every one there is (All), and which need no session (api.v1.session_free). The
+// ("/api.v1.AuthService/SignIn"): every one there is (ListAll), and which need no session (api.v1.session_free). The
 // server's session gate and the core's client both ask it, and so do the tests that walk the API, so none keeps a
 // list of its own.
 package procedure
@@ -33,7 +33,7 @@ func IsSessionFree(name string) bool { return sessionFree()[name] }
 // ListSessionless lists the name of every procedure that needs no session (IsSessionFree), in order.
 func ListSessionless() []string { return slices.Sorted(maps.Keys(sessionFree())) }
 
-// all is All, read once from the descriptors of the API's protobuf package.
+// all is ListAll's list, read once from the descriptors of the API's protobuf package.
 var all = sync.OnceValue(func() []Procedure {
 	var out []Procedure
 	protoregistry.GlobalFiles.RangeFilesByPackage(apiv1.File_api_v1_options_proto.Package(),

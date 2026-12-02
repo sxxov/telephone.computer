@@ -1,6 +1,6 @@
 // Package logging is the one logger of the server and of the core (RFC §7.4): JSON lines whose attributes are only
 // those the methods of Attr make, one list of keys for both. Each method takes a type that cannot hold raw content, a
-// request, a LogURL or a query string, and writes it under its own key. Any other attribute is dropped, key and value
+// request, a URL or a query string, and writes it under its own key. Any other attribute is dropped, key and value
 // alike, since a key can be a value passed in the wrong place, and so is one Attr made whose key was renamed; the line
 // says how many it dropped. A shared/sensitive value prints [redacted] wherever it is.
 //
@@ -141,7 +141,7 @@ const Panicked = "panic"
 // WrapHTTPErrors handles net/http's messages, for http.Server.ErrorLog through slog.NewLogLogger, which hands it each
 // message as a record's text. net/http recovers a panic in a handler and logs it with its value and a stack whose
 // frames show argument words; here it becomes a Panicked line with the frames alone. Its other messages carry code
-// locations, counts and header values, never a LogURL, and are logged under "line".
+// locations, counts and header values, never a URL, and are logged under "line".
 func WrapHTTPErrors(logger *slog.Logger) slog.Handler { return httpErrors{logger} }
 
 type httpErrors struct{ logger *slog.Logger }

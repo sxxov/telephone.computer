@@ -56,7 +56,7 @@ func TestOf(t *testing.T) {
 	}
 }
 
-// Folder joins a folder a go.mod or go.work names to the file's own, and refuses one outside the repository.
+// FindFolder joins a folder a go.mod or go.work names to the file's own, and refuses one outside the repository.
 func TestFolder(t *testing.T) {
 	cases := []struct {
 		file, rel, want string
@@ -135,7 +135,7 @@ func TestExpand(t *testing.T) {
 	}
 }
 
-// A configuration's environment answers by key, the later entry winning, and With replaces an entry in place.
+// A configuration's environment answers by key, the later entry winning, and Extend replaces an entry in place.
 func TestEnv(t *testing.T) {
 	t.Parallel()
 	c := workspace.Configuration{Env: []string{"GOOS=linux", "CGO_ENABLED=0", "GOOS=ios"}}

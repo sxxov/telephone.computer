@@ -25,7 +25,7 @@ ORDER BY since, space_id;
 
 -- name: ListUserSpaces :many
 -- The Spaces a user is a member of, oldest first, each with the user's role and Select All. Which are paid for is
--- Funding's to say.
+-- ListFunding's to say.
 SELECT s.id, s.name, s.plan, s.color, s.history_paused, s.history_continued_at, m.role, m.select_all_since
 FROM space_members AS m
 JOIN spaces AS s ON s.id = m.space_id

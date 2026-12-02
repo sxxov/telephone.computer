@@ -15,9 +15,9 @@ import (
 	"telephone.computer/shared/logging"
 )
 
-// After Output, the logger's lines reach standard error as written, and what else writes to standard output or error
-// reaches it only as a constant line with its size. Output takes over the process's standard output and error, so the
-// test runs alone, with standard error a pipe it reads, and puts both back before it ends.
+// After RedirectOutput, the logger's lines reach standard error as written, and what else writes to standard output or
+// error reaches it only as a constant line with its size. RedirectOutput takes over the process's standard output and
+// error, so the test runs alone, with standard error a pipe it reads, and puts both back before it ends.
 func TestOutputLeavesStandardErrorToTheLogger(t *testing.T) {
 	var saved [2]int
 	for i, std := range []int{unix.Stdout, unix.Stderr} {

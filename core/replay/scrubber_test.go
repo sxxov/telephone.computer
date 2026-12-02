@@ -548,7 +548,7 @@ func fillAndScrub(shape fillShape, scrubber *Scrubber) (*planter, string, error)
 
 var alphanumericRun = regexp.MustCompile(`[\p{L}\p{N}]+`)
 
-// listTokens are the output's maximal runs of letters and digits.
+// listTokens lists the output's maximal runs of letters and digits.
 func listTokens(out string) map[string]bool {
 	found := map[string]bool{}
 	for _, token := range alphanumericRun.FindAllString(out, -1) {

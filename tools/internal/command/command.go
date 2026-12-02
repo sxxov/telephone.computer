@@ -38,7 +38,7 @@ func ReadEnviron() []string {
 type Spec struct {
 	// Dir is the folder it runs in; "" is the working directory.
 	Dir string
-	// Env is added to Environ; a later entry for a key wins.
+	// Env is added to ReadEnviron's; a later entry for a key wins.
 	Env []string
 	// Stdin is its input; nil is none.
 	Stdin io.Reader
