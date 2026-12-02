@@ -142,7 +142,6 @@ func WrapErr(err error) error {
 	return &Err{wrapped: func() error { return err }}
 }
 
-// Error implements error.
 func (*Err) Error() string { return Redacted }
 
 // Is reports whether the wrapped error is target, or wraps it, for errors.Is.

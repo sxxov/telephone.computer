@@ -23,11 +23,9 @@ func (redacted) Format(state fmt.State, _ rune) {
 	_, _ = io.WriteString(state, Redacted) // fmt's State writes to its own buffer, which never fails; Format returns none.
 }
 
-// MarshalJSON implements json.Marshaler.
 func (redacted) MarshalJSON() ([]byte, error) { return []byte(`"` + Redacted + `"`), nil }
 
 // MarshalText implements encoding.TextMarshaler, for encoders and loggers that prefer it.
 func (redacted) MarshalText() ([]byte, error) { return []byte(Redacted), nil }
 
-// LogValue implements slog.LogValuer.
 func (redacted) LogValue() slog.Value { return slog.StringValue(Redacted) }
