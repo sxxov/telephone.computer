@@ -119,7 +119,6 @@ func checkCgo(pass *analysis.Pass) {
 	}
 }
 
-// importsUnsafe reports whether spec imports unsafe.
 func importsUnsafe(spec *ast.ImportSpec) bool {
 	path, err := strconv.Unquote(spec.Path.Value)
 	return err == nil && path == "unsafe"
