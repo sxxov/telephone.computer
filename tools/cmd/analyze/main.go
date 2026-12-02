@@ -16,6 +16,9 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"slices"
+
+	"golang.org/x/tools/go/analysis"
 
 	"telephone.computer/tools/internal/baselines"
 	"telephone.computer/tools/internal/findings"
@@ -38,31 +41,48 @@ go run ./tools/cmd/analyze -shrink -yes lowers stale entries. Format: see tools/
 	Section:        "analyzers",
 }
 
-// findOutsideBuilds finds what no analyzer reads: the files no build compiles (rule analysed), and the names of the
-// sqlc queries, which rule verbs judges as it judges the methods sqlc makes of them.
+// A finder finds, under its rule, what no analyzer reads: what lies outside the builds the analyzers load.
+type finder struct {
+	rule string
+	find func(root string) ([]baselines.Finding, error)
+}
+
+// finders run beside the analyzers: one finds the files no build compiles (rule analysed), the other judges the names
+// of the sqlc queries as rule verbs judges the methods sqlc makes of them. They are data, so the meta-test holds each
+// finder a rule's package declares to this list, as it holds each analyzer to rules.Analyzers.
+var finders = []finder{
+	{rule: "analysed", find: findUnanalysed},
+	{rule: verbs.Analyzer.Name, find: verbs.CheckQueries},
+}
+
+// findOutsideBuilds runs every finder, and returns what they found and the rules among theirs no analyzer holds.
 func findOutsideBuilds(root string) ([]string, []baselines.Finding, error) {
-	rules, found, err := findUnanalysed(root)
-	if err != nil {
-		return nil, nil, err
+	var own []string
+	var found []baselines.Finding
+	for _, f := range finders {
+		more, err := f.find(root)
+		if err != nil {
+			return nil, nil, err
+		}
+		if !slices.ContainsFunc(rules.Analyzers, func(a *analysis.Analyzer) bool { return a.Name == f.rule }) {
+			own = append(own, f.rule)
+		}
+		found = append(found, more...)
 	}
-	queries, err := verbs.CheckQueries(root)
-	if err != nil {
-		return nil, nil, err
-	}
-	return rules, append(found, queries...), nil
+	return own, found, nil
 }
 
 // findUnanalysed reports each file of ours that the builds the checks load leave unread: a hand-written product file
 // none compiles, and a file one links from a package of ours no pattern matches. Neither the lint nor an analyzer
 // reads it, so every rule would pass it by.
-func findUnanalysed(root string) ([]string, []baselines.Finding, error) {
+func findUnanalysed(root string) ([]baselines.Finding, error) {
 	folders := make([]string, len(scope.Products))
 	for i, product := range scope.Products {
 		folders[i] = scope.ShortenPath(product)
 	}
 	unread, err := workspace.ListUnanalysedPackages(context.Background(), root, workspace.Configurations, folders...)
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
 	found := make([]baselines.Finding, len(unread))
 	for i, file := range unread {
@@ -78,7 +98,7 @@ func findUnanalysed(root string) ([]string, []baselines.Finding, error) {
 			Message: message,
 		}
 	}
-	return []string{"analysed"}, found, nil
+	return found, nil
 }
 
 // checkLintPaths reports each path lint.yml names that names nothing in root's tree, which the check reads every run.
