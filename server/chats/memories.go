@@ -19,8 +19,8 @@ import (
 // own, so a Space's expiry takes none away (ME-7); Space members' reads go through authz (V2-19's search).
 type Memories struct{ s *Service }
 
-// Memories is MemoryService over the Service's tenant files, deleting as ChatService's deletes do.
-func (s *Service) Memories() Memories { return Memories{s} }
+// MakeMemories returns MemoryService over the Service's tenant files, deleting as ChatService's deletes do.
+func (s *Service) MakeMemories() Memories { return Memories{s} }
 
 // List returns a page of the caller's memories of a chat, newest first, after the request's cursor.
 func (m Memories) List(ctx context.Context, req apiv1server.MemoryServiceListRequest) (
@@ -78,9 +78,9 @@ func (m Memories) Delete(ctx context.Context, req apiv1server.MemoryServiceDelet
 }
 
 // buildMemories returns the memories ids name, read through q, as the API shows them, in the order of ids: each with
-// its sources, the memories that superseded it, and its state (stateOf). An id with no memory is left out. Content
-// stays unset: no server response carries a content field yet, and the content analyzer refuses the write, so how a
-// memory's text reaches its owner waits for proposal 0020's ruling.
+// its sources, the memories that superseded it, and its state (classifyState). An id with no memory is left out.
+// Content stays unset: no server response carries a content field yet, and the content analyzer refuses the write, so
+// how a memory's text reaches its owner waits for proposal 0020's ruling.
 func buildMemories(ctx context.Context, q *tenantdb.Queries, ids []string) ([]*apiv1.Memory, error) {
 	if len(ids) == 0 {
 		return nil, nil
@@ -116,7 +116,7 @@ func buildMemories(ctx context.Context, q *tenantdb.Queries, ids []string) ([]*a
 	}
 	for _, row := range rows {
 		m := byID[row.ID]
-		m.State = stateOf(row.Active, len(m.ReplacedBy) > 0)
+		m.State = classifyState(row.Active, len(m.ReplacedBy) > 0)
 	}
 	memories := make([]*apiv1.Memory, 0, len(rows))
 	for _, id := range ids {
@@ -127,10 +127,10 @@ func buildMemories(ctx context.Context, q *tenantdb.Queries, ids []string) ([]*a
 	return memories, nil
 }
 
-// stateOf is the state of a memory that is active or not, and that a memory supersedes or not. An inactive memory
-// nothing supersedes is one an edit invalidated, as nothing else turns a memory inactive; one that is superseded stays
-// so though an edit invalidated it too, so its Replaced by stays shown (ME-2).
-func stateOf(active, superseded bool) apiv1.MemoryState {
+// classifyState returns the state of a memory that is active or not, and that a memory supersedes or not. An inactive
+// memory nothing supersedes is one an edit invalidated, as nothing else turns a memory inactive; one that is superseded
+// stays so though an edit invalidated it too, so its Replaced by stays shown (ME-2).
+func classifyState(active, superseded bool) apiv1.MemoryState {
 	switch {
 	case active:
 		return apiv1.MemoryState_MEMORY_STATE_CURRENT

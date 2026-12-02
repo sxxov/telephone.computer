@@ -142,13 +142,14 @@ func New(control *database.File, tenants *store.Tenants, boot time.Time, models 
 		released: map[string]int{}, landings: map[admitFlightKey]replica.Passes{}}
 }
 
-// Key is the window_key the server keys an upload by: shared/window's Key of what it carries.
-func Key(req apiv1server.UploadWindowRequest) string {
-	return window.Key(req.ChatKey, req.Kind, window.Sources(req.Messages, carried))
+// DeriveKey returns the window_key the server keys an upload by: shared/window's DeriveKey of what it carries.
+func DeriveKey(req apiv1server.UploadWindowRequest) string {
+	return window.Key(req.ChatKey, req.Kind, window.Sources(req.Messages, readCarried))
 }
 
-// carried is what an uploaded message carries, for window.Sources: its id, its revision and its parts' ids, in order.
-func carried(m apiv1server.WindowMessage) (id, revision string, parts []string) {
+// readCarried returns what an uploaded message carries, for window.Sources: its id, its revision and its parts' ids, in
+// order.
+func readCarried(m apiv1server.WindowMessage) (id, revision string, parts []string) {
 	for _, part := range m.Parts {
 		parts = append(parts, part.Id)
 	}
@@ -159,24 +160,24 @@ func carried(m apiv1server.WindowMessage) (id, revision string, parts []string) 
 func (s *Service) UploadWindow(ctx context.Context, req apiv1server.UploadWindowRequest) (
 	*apiv1.UploadWindowResponse, error,
 ) {
-	req.WindowKey = Key(req)
+	req.WindowKey = DeriveKey(req)
 	user := session.CallerOf(ctx).User
 	key := admitFlightKey{user, req.WindowKey}
-	g, committed, err := s.granted(ctx, user, req.ChatKey, req.WindowKey)
+	g, committed, err := s.checkGrant(ctx, user, req.ChatKey, req.WindowKey)
 	if err != nil {
 		return nil, err
 	}
 	if committed > 0 {
-		o, found, err := s.receipt(ctx, user, req.WindowKey)
+		o, found, err := s.readReceipt(ctx, user, req.WindowKey)
 		if err != nil {
 			return nil, err
 		}
 		o.committed = max(o.committed, committed)
-		if found && s.landed(key, o) {
-			return given(o), nil
+		if found && s.hasLanded(key, o) {
+			return answerReceipt(o), nil
 		}
-		if found && s.counted(key) {
-			return summarised(pending(pendingRetry), o), nil
+		if found && s.isCounted(key) {
+			return addSummary(answerPending(pendingRetry), o), nil
 		}
 		// a window whose landing this process does not know runs again: its run finds the receipt and counts one
 	}
@@ -185,7 +186,7 @@ func (s *Service) UploadWindow(ctx context.Context, req apiv1server.UploadWindow
 		return nil, err
 	}
 	if req.WaitMs == 0 {
-		return pending(pendingRetry), nil
+		return answerPending(pendingRetry), nil
 	}
 	timer := time.NewTimer(time.Duration(req.WaitMs) * time.Millisecond)
 	defer timer.Stop()
@@ -193,7 +194,7 @@ func (s *Service) UploadWindow(ctx context.Context, req apiv1server.UploadWindow
 	case <-f.done:
 		return s.answer(key, f.outcome, nil)
 	case <-timer.C:
-		return pending(pendingRetry), nil
+		return answerPending(pendingRetry), nil
 	case <-ctx.Done():
 		return nil, ctx.Err()
 	}
@@ -218,37 +219,39 @@ func (s *Service) answer(key admitFlightKey, o outcome, err error) (*apiv1.Uploa
 		return nil, err
 	case o.failed != nil:
 		return o.failed, nil
-	case s.landed(key, o):
-		return given(o), nil
+	case s.hasLanded(key, o):
+		return answerReceipt(o), nil
 	}
-	return summarised(pending(pendingRetry), o), nil
+	return addSummary(answerPending(pendingRetry), o), nil
 }
 
-// given is the answer that gives o's receipt, with its summary.
-func given(o outcome) *apiv1.UploadWindowResponse {
-	return summarised(&apiv1.UploadWindowResponse{Outcome: &apiv1.UploadWindowResponse_Receipt{
+// answerReceipt returns the answer that gives o's receipt, with its summary.
+func answerReceipt(o outcome) *apiv1.UploadWindowResponse {
+	return addSummary(&apiv1.UploadWindowResponse{Outcome: &apiv1.UploadWindowResponse_Receipt{
 		Receipt: &apiv1.WindowReceipt{},
 	}}, o)
 }
 
-// summarised is res with o's summary.
-func summarised(res *apiv1.UploadWindowResponse, o outcome) *apiv1.UploadWindowResponse {
+// addSummary adds o's summary to res.
+func addSummary(res *apiv1.UploadWindowResponse, o outcome) *apiv1.UploadWindowResponse {
 	res.Summary = o.summary
 	return res
 }
 
-// counted says whether a run since the boot counted the window's landing, which no answer has given the receipt of.
-func (s *Service) counted(key admitFlightKey) bool {
+// isCounted reports whether a run since the boot counted the window's landing, which no answer has given the receipt
+// of.
+func (s *Service) isCounted(key admitFlightKey) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	_, ok := s.landings[key]
 	return ok
 }
 
-// landed says whether the bucket holds the window o's rows: from before the boot, once each set has had a whole pass
-// since; from since, once a pass of each set that began after the run's commits has. Once it does, the window's landing
-// is forgotten, since the device that is told forgets the window; another device's upload of it then runs again.
-func (s *Service) landed(key admitFlightKey, o outcome) bool {
+// hasLanded reports whether the bucket holds the window o's rows: from before the boot, once each set has had a whole
+// pass since; from since, once a pass of each set that began after the run's commits has. Once it does, the window's
+// landing is forgotten, since the device that is told forgets the window; another device's upload of it then runs
+// again.
+func (s *Service) hasLanded(key admitFlightKey, o outcome) bool {
 	status := s.copies.Status()
 	if o.committed < s.boot.UnixMilli() {
 		return status.Holds(nil)
@@ -263,29 +266,29 @@ func (s *Service) landed(key admitFlightKey, o outcome) bool {
 	return false
 }
 
-// pending is the answer that keeps the window on the device for after.
-func pending(after time.Duration) *apiv1.UploadWindowResponse {
+// answerPending returns the answer that keeps the window on the device for after.
+func answerPending(after time.Duration) *apiv1.UploadWindowResponse {
 	return &apiv1.UploadWindowResponse{Outcome: &apiv1.UploadWindowResponse_Pending{Pending: &apiv1.WindowPending{
 		RetryAfterMs: uint32(after / time.Millisecond),
 	}}}
 }
 
-// exhausted is a ResourceExhausted refusal for why, which asks the device to upload again after after.
-func exhausted(why error, after time.Duration) error {
-	return retried(connect.CodeResourceExhausted, why, after)
+// refuseExhausted returns a ResourceExhausted refusal for why, which asks the device to upload again after after.
+func refuseExhausted(why error, after time.Duration) error {
+	return askRetry(connect.CodeResourceExhausted, why, after)
 }
 
-// retried is an error of code for why, which asks the device to call again after after: Retry-After in whole seconds,
-// rounded up, and never under one (direct.RetryAfter is what the core reads it with).
-func retried(code connect.Code, why error, after time.Duration) error {
+// askRetry returns an error of code for why, which asks the device to call again after after: Retry-After in whole
+// seconds, rounded up, and never under one (direct.RetryAfter is what the core reads it with).
+func askRetry(code connect.Code, why error, after time.Duration) error {
 	err := connect.NewError(code, why)
 	err.Meta().Set("Retry-After", strconv.FormatInt(max(1, int64((after+time.Second-1)/time.Second)), 10))
 	return err
 }
 
-// granted is authz.Check's Process grant for user's chat, which names its funding Space (C48), and when control.db
-// applied the effects of user's window keyed key, in Unix milliseconds, or 0 if it has not.
-func (s *Service) granted(ctx context.Context, user, chat, key string) (g authz.Grant, committed int64, err error) {
+// checkGrant returns authz.Check's Process grant for user's chat, which names its funding Space (C48), and when
+// control.db applied the effects of user's window keyed key, in Unix milliseconds, or 0 if it has not.
+func (s *Service) checkGrant(ctx context.Context, user, chat, key string) (g authz.Grant, committed int64, err error) {
 	err = s.control.Read(ctx, func(tx *sql.Tx) (err error) {
 		g, err = authz.Check(ctx, tx, user, authz.Process, authz.Resource{Owner: user, Chat: chat})
 		if err != nil {
@@ -299,14 +302,14 @@ func (s *Service) granted(ctx context.Context, user, chat, key string) (g authz.
 	return g, committed, err
 }
 
-// receipt reads user's receipt of the window keyed key from their tenant file, with what it summarises, and whether
+// readReceipt reads user's receipt of the window keyed key from their tenant file, with what it summarises, and whether
 // there is one.
-func (s *Service) receipt(ctx context.Context, user, key string) (o outcome, found bool, err error) {
+func (s *Service) readReceipt(ctx context.Context, user, key string) (o outcome, found bool, err error) {
 	f, release, err := s.tenants.Open(ctx, user)
 	if err != nil {
 		return outcome{}, false, err
 	}
-	defer s.let(ctx, release)
+	defer s.releaseFile(ctx, release)
 	err = f.Read(ctx, func(tx *sql.Tx) (err error) {
 		o, found, err = readReceipt(ctx, tenantdb.New(tx), key)
 		return err
@@ -336,19 +339,19 @@ type work struct {
 	kind apiv1.WindowKind
 }
 
-// pipelined is the upload as its run reads it, for user: the boundary's one copy of the generated request, since the
-// content path holds no generated code.
-func pipelined(user string, req apiv1server.UploadWindowRequest) work {
-	w := ingest.Window{Tenant: user, Key: req.WindowKey, ChatKey: req.ChatKey, Messages: messages(req.Messages),
-		Context: messages(req.Context), Names: map[string]sensitive.Text{}, Self: req.Self}
+// buildWork returns the upload as its run reads it, for user: the boundary's one copy of the generated request, since
+// the content path holds no generated code.
+func buildWork(user string, req apiv1server.UploadWindowRequest) work {
+	w := ingest.Window{Tenant: user, Key: req.WindowKey, ChatKey: req.ChatKey, Messages: convertMessages(req.Messages),
+		Context: convertMessages(req.Context), Names: map[string]sensitive.Text{}, Self: req.Self}
 	for _, p := range req.Participants {
 		w.Names[p.Id] = p.Name
 	}
 	return work{Window: w, kind: req.Kind}
 }
 
-// messages are the upload's messages as ingest reads them.
-func messages(in []apiv1server.WindowMessage) []ingest.Message {
+// convertMessages converts the upload's messages as ingest reads them.
+func convertMessages(in []apiv1server.WindowMessage) []ingest.Message {
 	out := make([]ingest.Message, len(in))
 	for i, m := range in {
 		out[i] = ingest.Message{ID: m.Id, Revision: m.Revision, SentAt: m.SentAt, Sender: m.Sender, ReplyTo: m.ReplyTo}
@@ -361,8 +364,8 @@ func messages(in []apiv1server.WindowMessage) []ingest.Message {
 	return out
 }
 
-// let releases a tenant file the call held, logging a close that failed.
-func (s *Service) let(ctx context.Context, release func() error) {
+// releaseFile releases a tenant file the call held, logging a close that failed.
+func (s *Service) releaseFile(ctx context.Context, release func() error) {
 	if err := release(); err != nil {
 		s.logger.ErrorContext(ctx, NotClosed, logging.Attr.Err(err))
 	}
@@ -374,7 +377,7 @@ func (s *Service) read(ctx context.Context, user string, fn func(*tenantdb.Queri
 	if err != nil {
 		return err
 	}
-	defer s.let(ctx, release)
+	defer s.releaseFile(ctx, release)
 	return f.Read(ctx, func(tx *sql.Tx) error { return fn(tenantdb.New(tx)) })
 }
 
@@ -386,7 +389,7 @@ func (s *Service) erase(ctx context.Context, user string, change func(*tenantdb.
 	if err != nil {
 		return err
 	}
-	defer s.let(ctx, release)
+	defer s.releaseFile(ctx, release)
 	err = f.Erase(ctx, func(tx *sql.Tx) error { return change(tenantdb.New(tx)) })
 	switch {
 	case err == nil:

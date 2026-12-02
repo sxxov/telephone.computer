@@ -41,7 +41,7 @@ var (
 	chatC = canon.FormatChatKey("testnet", "login", "c") // never assigned
 )
 
-// signedIn adds user to f, signed in through provider, and returns ctx as a call runs as them once the gate has
+// signIn adds user to f, signed in through provider, and returns ctx as a call runs as them once the gate has
 // admitted it.
 func signedIn(ctx context.Context, f *database.File, user string, provider apiv1.Provider) (context.Context, error) {
 	token, _, err := disk.SignIn(ctx, f, user, provider)

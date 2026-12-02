@@ -25,11 +25,11 @@ func (s *Service) Remember(ctx context.Context, req apiv1server.RememberRequest)
 	window := apiv1server.UploadWindowRequest{WindowKey: RememberKey(req.ChatKey, req.Message), ChatKey: req.ChatKey,
 		Kind: apiv1.WindowKind_WINDOW_KIND_LIVE, Messages: []apiv1server.WindowMessage{req.Message},
 		Context: req.Context, Participants: req.Participants, Self: req.Self}
-	g, committed, err := s.granted(ctx, user, req.ChatKey, window.WindowKey)
+	g, committed, err := s.checkGrant(ctx, user, req.ChatKey, window.WindowKey)
 	if err != nil {
 		return nil, err
 	}
-	made, found, err := s.made(ctx, user, window.WindowKey)
+	made, found, err := s.readMade(ctx, user, window.WindowKey)
 	if err != nil {
 		return nil, err
 	}
@@ -44,10 +44,10 @@ func (s *Service) Remember(ctx context.Context, req apiv1server.RememberRequest)
 			return nil, ctx.Err()
 		}
 		if o := f.outcome; o.failed != nil {
-			return nil, retried(connect.CodeUnavailable, ErrNotRemembered,
+			return nil, askRetry(connect.CodeUnavailable, ErrNotRemembered,
 				time.Duration(o.failed.GetPending().GetRetryAfterMs())*time.Millisecond)
 		}
-		if made, _, err = s.made(ctx, user, window.WindowKey); err != nil {
+		if made, _, err = s.readMade(ctx, user, window.WindowKey); err != nil {
 			return nil, err
 		}
 	}
@@ -63,8 +63,8 @@ func RememberKey(chat string, message apiv1server.WindowMessage) string {
 	return digest.Sum(digest.RememberKey, []any{chat, message.Id, message.Revision})
 }
 
-// made is what user's Remember keyed key made, as the API shows it, and whether that answers it (remembered).
-func (s *Service) made(ctx context.Context, user, key string) (made []*apiv1.Memory, found bool, err error) {
+// readMade returns what user's Remember keyed key made, as the API shows it, and whether that answers it (remembered).
+func (s *Service) readMade(ctx context.Context, user, key string) (made []*apiv1.Memory, found bool, err error) {
 	err = s.read(ctx, user, func(q *tenantdb.Queries) error {
 		_, ids, ok, err := checkFreshRemembered(ctx, q, key)
 		if err != nil {

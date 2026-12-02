@@ -35,20 +35,20 @@ import (
 func edit(text, revision string, ids ...string) apiv1server.UploadWindowRequest {
 	req := upload(text, window.WaitMax, ids...)
 	req.Kind, req.Messages[0].Revision = apiv1.WindowKind_WINDOW_KIND_EDIT, revision
-	req.WindowKey = chats.Key(req)
+	req.WindowKey = chats.DeriveKey(req)
 	return req
 }
 
-// history is the test window of text as the memory import cuts it.
-func history(text string) apiv1server.UploadWindowRequest {
+// makeHistory returns the test window of text as the memory import cuts it.
+func makeHistory(text string) apiv1server.UploadWindowRequest {
 	req := upload(text, window.WaitMax)
 	req.Kind = apiv1.WindowKind_WINDOW_KIND_HISTORY
-	req.WindowKey = chats.Key(req)
+	req.WindowKey = chats.DeriveKey(req)
 	return req
 }
 
-// summarisedAs fails t unless uploading req answers a summary of memories memories.
-func summarisedAs(t testing.TB, s *chats.Service, ctx context.Context, req apiv1server.UploadWindowRequest,
+// checkSummarisedAs fails t unless uploading req answers a summary of memories memories.
+func checkSummarisedAs(t testing.TB, s *chats.Service, ctx context.Context, req apiv1server.UploadWindowRequest,
 	memories uint32,
 ) {
 	if res, err := s.UploadWindow(ctx, req); err != nil || res.GetSummary().GetMemories() != memories {
@@ -56,9 +56,9 @@ func summarisedAs(t testing.TB, s *chats.Service, ctx context.Context, req apiv1
 	}
 }
 
-// citing is the test user's memories of the test chat citing message id, through MemoryService.
-func citing(t testing.TB, s *chats.Service, ctx context.Context, id string) []*apiv1.Memory {
-	res, err := s.Memories().BySources(ctx, apiv1server.BySourcesRequest{ChatKey: chat, MessageIds: []string{id}})
+// listCiting lists the test user's memories of the test chat citing message id, through MemoryService.
+func listCiting(t testing.TB, s *chats.Service, ctx context.Context, id string) []*apiv1.Memory {
+	res, err := s.MakeMemories().BySources(ctx, apiv1server.BySourcesRequest{ChatKey: chat, MessageIds: []string{id}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -72,11 +72,11 @@ const (
 	invalidated = apiv1.MemoryState_MEMORY_STATE_INVALIDATED
 )
 
-// states is the state of each of the test chat's memories citing message id, by what it cites (cited).
-func states(t testing.TB, s *chats.Service, ctx context.Context, id string) map[string]apiv1.MemoryState {
+// listStates lists the state of each of the test chat's memories citing message id, by what it cites (listCited).
+func listStates(t testing.TB, s *chats.Service, ctx context.Context, id string) map[string]apiv1.MemoryState {
 	out := map[string]apiv1.MemoryState{}
-	for _, m := range citing(t, s, ctx, id) {
-		out[strings.Join(cited([]*apiv1.Memory{m}), " ")] = m.GetState()
+	for _, m := range listCiting(t, s, ctx, id) {
+		out[strings.Join(listCited([]*apiv1.Memory{m}), " ")] = m.GetState()
 	}
 	return out
 }
@@ -88,9 +88,9 @@ func deleteSource(t testing.TB, s *chats.Service, ctx context.Context, ids ...st
 	}
 }
 
-// cited are the messages the memories cite, each as its id@revision, in order: what tells the tests' memories apart
-// while no response carries a memory's content.
-func cited(memories []*apiv1.Memory) []string {
+// listCited returns the messages the memories cite, each as its id@revision, in order: what tells the tests' memories
+// apart while no response carries a memory's content.
+func listCited(memories []*apiv1.Memory) []string {
 	var out []string
 	for _, m := range memories {
 		for _, source := range m.GetSources() {
@@ -111,42 +111,42 @@ func TestADeletedSourceTakesItsMemoriesFromTheFileAndTheBucket(t *testing.T) {
 		log := sink.New(t)
 		bucket := t.TempDir()
 		h := boot(t, t.TempDir(), bucket)
-		ctx := h.signedIn(t)
-		s := h.serve(stub.New(t, makes(t, "Dinner at Rasa at 7?", "Aisha's code is "+sink.Sentinel, nil)...), log)
+		ctx := h.signIn(t)
+		s := h.serve(stub.New(t, answerMemory(t, "Dinner at Rasa at 7?", "Aisha's code is "+sink.Sentinel, nil)...), log)
 		_, release, err := h.tenants.Open(ctx, user)
 		if err != nil {
 			t.Fatal(err)
 		}
-		summarisedAs(t, s, ctx, upload("Dinner at Rasa at 7?", window.WaitMax), 1)
+		checkSummarisedAs(t, s, ctx, upload("Dinner at Rasa at 7?", window.WaitMax), 1)
 		h.land(t)
-		path, wal, copied := h.files(bucket)
-		holds(t, true, "to begin with", wal, copied)
+		path, wal, copied := h.findFiles(bucket)
+		checkHolds(t, true, "to begin with", wal, copied)
 		deleteSource(t, s, ctx, "m1")
-		holds(t, false, "once DeleteSource answers", path, wal, copied)
+		checkHolds(t, false, "once DeleteSource answers", path, wal, copied)
 		if err := release(); err != nil {
 			t.Fatal(err)
 		}
-		holds(t, false, "once the file is closed", path)
-		if left := citing(t, s, ctx, "m1"); len(left) != 0 {
-			t.Errorf("the deleted message is cited by %v, want none", cited(left))
+		checkHolds(t, false, "once the file is closed", path)
+		if left := listCiting(t, s, ctx, "m1"); len(left) != 0 {
+			t.Errorf("the deleted message is cited by %v, want none", listCited(left))
 		}
-		summarisedAs(t, s, ctx, history("Dinner at Rasa at 7?"), 0)
-		if used := h.usage(t); used != 1 {
+		checkSummarisedAs(t, s, ctx, makeHistory("Dinner at Rasa at 7?"), 0)
+		if used := h.readUsage(t); used != 1 {
 			t.Errorf("the Space funded %d messages, want the first window's one", used)
 		}
 	})
 }
 
-// files are the paths of the test user's tenant file, its WAL, and its copy in bucket.
-func (h *host) files(bucket string) (path, wal, copied string) {
+// findFiles finds the paths of the test user's tenant file, its WAL, and its copy in bucket.
+func (h *host) findFiles(bucket string) (path, wal, copied string) {
 	path = store.FormatTenantFilePath(h.dir, user)
 	wal, _ = store.ListSideFiles(path)
 	return path, wal, filepath.Join(bucket, filepath.FromSlash(replica.TenantKey(user)))
 }
 
-// holds fails t unless each of paths holds the sentinel, in any form, if held, or holds none of it if not, when is
+// checkHolds fails t unless each of paths holds the sentinel, in any form, if held, or holds none of it if not, when is
 // how far the test has got.
-func holds(t testing.TB, held bool, when string, paths ...string) {
+func checkHolds(t testing.TB, held bool, when string, paths ...string) {
 	for _, p := range paths {
 		if form, ok, err := sink.FindSentinelInFile(p); err != nil || ok != held {
 			t.Errorf("%s, %s holds the sentinel: %t (%s), %v; want %t", when, p, ok, form, err, held)
@@ -163,25 +163,25 @@ func TestADeleteTakesAnEditsOldMemoryFromTheFileAndTheBucket(t *testing.T) {
 		log := sink.New(t)
 		bucket := t.TempDir()
 		h := boot(t, t.TempDir(), bucket)
-		ctx := h.signedIn(t)
+		ctx := h.signIn(t)
 		s := h.serve(stub.New(t, slices.Concat(
-			makes(t, "Dinner at Rasa at 7?", "Aisha's code is "+sink.Sentinel, nil),
-			makes(t, "Dinner at Rasa at 8?", "Aisha changed her code.", nil))...), log)
+			answerMemory(t, "Dinner at Rasa at 7?", "Aisha's code is "+sink.Sentinel, nil),
+			answerMemory(t, "Dinner at Rasa at 8?", "Aisha changed her code.", nil))...), log)
 		_, release, err := h.tenants.Open(ctx, user)
 		if err != nil {
 			t.Fatal(err)
 		}
-		summarisedAs(t, s, ctx, upload("Dinner at Rasa at 7?", window.WaitMax), 1)
-		summarisedAs(t, s, ctx, edit("Dinner at Rasa at 8?", "1759483860000"), 1)
+		checkSummarisedAs(t, s, ctx, upload("Dinner at Rasa at 7?", window.WaitMax), 1)
+		checkSummarisedAs(t, s, ctx, edit("Dinner at Rasa at 8?", "1759483860000"), 1)
 		h.land(t)
-		path, wal, copied := h.files(bucket)
-		holds(t, true, "once the edit is in the bucket", wal, copied)
+		path, wal, copied := h.findFiles(bucket)
+		checkHolds(t, true, "once the edit is in the bucket", wal, copied)
 		deleteSource(t, s, ctx, "m1")
-		holds(t, false, "once DeleteSource answers", path, wal, copied)
+		checkHolds(t, false, "once DeleteSource answers", path, wal, copied)
 		if err := release(); err != nil {
 			t.Fatal(err)
 		}
-		holds(t, false, "once the file is closed", path)
+		checkHolds(t, false, "once the file is closed", path)
 	})
 }
 
@@ -194,15 +194,15 @@ func TestADeleteThatCannotTruncateTheWALAnswersUnavailable(t *testing.T) {
 		log := sink.New(t)
 		bucket := t.TempDir()
 		h := boot(t, t.TempDir(), bucket)
-		ctx := h.signedIn(t)
-		s := h.serve(stub.New(t, makes(t, "Dinner at Rasa at 7?", "Aisha's code is "+sink.Sentinel, nil)...),
+		ctx := h.signIn(t)
+		s := h.serve(stub.New(t, answerMemory(t, "Dinner at Rasa at 7?", "Aisha's code is "+sink.Sentinel, nil)...),
 			log)
 		_, release, err := h.tenants.Open(ctx, user)
 		if err != nil {
 			t.Fatal(err)
 		}
-		summarisedAs(t, s, ctx, upload("Dinner at Rasa at 7?", window.WaitMax), 1)
-		path, wal, _ := h.files(bucket)
+		checkSummarisedAs(t, s, ctx, upload("Dinner at Rasa at 7?", window.WaitMax), 1)
+		path, wal, _ := h.findFiles(bucket)
 		reader, err := sql.Open("sqlite", "file:"+path+"?mode=ro")
 		if err != nil {
 			t.Fatal(err)
@@ -223,15 +223,15 @@ func TestADeleteThatCannotTruncateTheWALAnswersUnavailable(t *testing.T) {
 		if !strings.Contains(log.String(), database.ErrNotTruncated.Error()) {
 			t.Error("the checkpoint failure log does not say the delete committed before truncation failed")
 		}
-		if left := citing(t, s, ctx, "m1"); len(left) != 0 {
-			t.Errorf("the deleted message is cited by %v, want none: the change stands", cited(left))
+		if left := listCiting(t, s, ctx, "m1"); len(left) != 0 {
+			t.Errorf("the deleted message is cited by %v, want none: the change stands", listCited(left))
 		}
-		holds(t, true, "while the reader holds the WAL", wal)
+		checkHolds(t, true, "while the reader holds the WAL", wal)
 		if err := errors.Join(tx.Rollback(), reader.Close()); err != nil {
 			t.Fatal(err)
 		}
 		deleteSource(t, s, ctx, "m1")
-		holds(t, false, "once DeleteSource is retried", path, wal)
+		checkHolds(t, false, "once DeleteSource is retried", path, wal)
 		if err := release(); err != nil {
 			t.Fatal(err)
 		}
@@ -263,15 +263,15 @@ func TestADeletedMessageLeavesAWindowsContext(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		log := sink.New(t)
 		h := boot(t, t.TempDir(), t.TempDir())
-		ctx := h.signedIn(t)
-		s := h.serve(&http.Client{Transport: unshown{t, stub.New(t, made(t)...).Transport}}, log)
+		ctx := h.signIn(t)
+		s := h.serve(&http.Client{Transport: unshown{t, stub.New(t, answerOneMemory(t)...).Transport}}, log)
 		deleteSource(t, s, ctx, "m0")
 		req := upload("Dinner at Rasa at 7?", window.WaitMax)
 		req.Context = []apiv1server.WindowMessage{{Id: "m0", Sender: aisha,
 			SentAt: time.Date(2026, 10, 3, 9, 29, 0, 0, time.UTC),
 			Parts:  []apiv1server.WindowPart{{Text: sensitive.NewText("My code is " + sink.Sentinel)}}}}
-		req.WindowKey = chats.Key(req)
-		summarisedAs(t, s, ctx, req, 1)
+		req.WindowKey = chats.DeriveKey(req)
+		checkSummarisedAs(t, s, ctx, req, 1)
 	})
 }
 
@@ -282,7 +282,7 @@ func TestADeleteMakesWhatItsMemoriesSupersededCurrentAgain(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		log := sink.New(t)
 		h := boot(t, t.TempDir(), t.TempDir())
-		ctx := h.signedIn(t)
+		ctx := h.signIn(t)
 		const first = "Dinner at Rasa at 7."
 		shown := func(body []byte) error {
 			if !bytes.Contains(body, []byte(first)) {
@@ -290,21 +290,21 @@ func TestADeleteMakesWhatItsMemoriesSupersededCurrentAgain(t *testing.T) {
 			}
 			return nil
 		}
-		s := h.serve(stub.New(t, slices.Concat(makes(t, "Dinner at Rasa at 7?", first, nil),
-			makes(t, "Moved to 8.", "Dinner at Rasa at 8.", nil, "m1"),
-			makes(t, "Lunch tomorrow?", "Lunch tomorrow.", shown))...), log)
-		summarisedAs(t, s, ctx, upload("Dinner at Rasa at 7?", window.WaitMax, "m1"), 1)
-		summarisedAs(t, s, ctx, upload("Moved to 8.", window.WaitMax, "m2"), 1)
-		if replaced := citing(t, s, ctx, "m1"); len(replaced) != 1 || replaced[0].GetState() != superseded ||
+		s := h.serve(stub.New(t, slices.Concat(answerMemory(t, "Dinner at Rasa at 7?", first, nil),
+			answerMemory(t, "Moved to 8.", "Dinner at Rasa at 8.", nil, "m1"),
+			answerMemory(t, "Lunch tomorrow?", "Lunch tomorrow.", shown))...), log)
+		checkSummarisedAs(t, s, ctx, upload("Dinner at Rasa at 7?", window.WaitMax, "m1"), 1)
+		checkSummarisedAs(t, s, ctx, upload("Moved to 8.", window.WaitMax, "m2"), 1)
+		if replaced := listCiting(t, s, ctx, "m1"); len(replaced) != 1 || replaced[0].GetState() != superseded ||
 			len(replaced[0].GetReplacedBy()) != 1 {
 			t.Fatalf("m1 is cited by %v; want one memory, superseded by the second window's", replaced)
 		}
 		deleteSource(t, s, ctx, "m2")
-		if got := citing(t, s, ctx, "m1"); len(got) != 1 || got[0].GetState() != current ||
+		if got := listCiting(t, s, ctx, "m1"); len(got) != 1 || got[0].GetState() != current ||
 			len(got[0].GetReplacedBy()) != 0 {
 			t.Errorf("m1 is cited by %v; want one memory, current, replaced by nothing", got)
 		}
-		summarisedAs(t, s, ctx, upload("Lunch tomorrow?", window.WaitMax, "m3"), 1)
+		checkSummarisedAs(t, s, ctx, upload("Lunch tomorrow?", window.WaitMax, "m3"), 1)
 	})
 }
 
@@ -315,7 +315,7 @@ func TestAnEditMakesWhatItsOldMemoriesSupersededCurrentAgain(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		log := sink.New(t)
 		h := boot(t, t.TempDir(), t.TempDir())
-		ctx := h.signedIn(t)
+		ctx := h.signIn(t)
 		const first, revision = "Dinner at Rasa at 7.", "1759483860000"
 		shown := func(body []byte) error {
 			if !bytes.Contains(body, []byte(first)) {
@@ -323,17 +323,17 @@ func TestAnEditMakesWhatItsOldMemoriesSupersededCurrentAgain(t *testing.T) {
 			}
 			return nil
 		}
-		s := h.serve(stub.New(t, slices.Concat(makes(t, "Dinner at Rasa at 7?", first, nil),
-			makes(t, "Moved to 8.", "Dinner at Rasa at 8.", nil, "m1"),
-			makes(t, "Moved to 9.", "Dinner at Rasa at 9.", shown))...), log)
-		summarisedAs(t, s, ctx, upload("Dinner at Rasa at 7?", window.WaitMax, "m1"), 1)
-		summarisedAs(t, s, ctx, upload("Moved to 8.", window.WaitMax, "m2"), 1)
-		summarisedAs(t, s, ctx, edit("Moved to 9.", revision, "m2"), 1)
-		if got := citing(t, s, ctx, "m1"); len(got) != 1 || got[0].GetState() != current ||
+		s := h.serve(stub.New(t, slices.Concat(answerMemory(t, "Dinner at Rasa at 7?", first, nil),
+			answerMemory(t, "Moved to 8.", "Dinner at Rasa at 8.", nil, "m1"),
+			answerMemory(t, "Moved to 9.", "Dinner at Rasa at 9.", shown))...), log)
+		checkSummarisedAs(t, s, ctx, upload("Dinner at Rasa at 7?", window.WaitMax, "m1"), 1)
+		checkSummarisedAs(t, s, ctx, upload("Moved to 8.", window.WaitMax, "m2"), 1)
+		checkSummarisedAs(t, s, ctx, edit("Moved to 9.", revision, "m2"), 1)
+		if got := listCiting(t, s, ctx, "m1"); len(got) != 1 || got[0].GetState() != current ||
 			len(got[0].GetReplacedBy()) != 0 {
 			t.Errorf("m1 is cited by %v; want one memory, current, replaced by nothing", got)
 		}
-		got, want := states(t, s, ctx, "m2"), map[string]apiv1.MemoryState{"m2@": invalidated, "m2@" + revision: current}
+		got, want := listStates(t, s, ctx, "m2"), map[string]apiv1.MemoryState{"m2@": invalidated, "m2@" + revision: current}
 		if !maps.Equal(got, want) {
 			t.Errorf("m2's memories, by what they cite, are %v; want %v", got, want)
 		}
@@ -347,33 +347,33 @@ func TestAMemoryAnEditInvalidatedStaysSoPastADelete(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		log := sink.New(t)
 		h := boot(t, t.TempDir(), t.TempDir())
-		ctx := h.signedIn(t)
+		ctx := h.signIn(t)
 		const revision = "1759483860000"
-		s := h.serve(stub.New(t, slices.Concat(makes(t, "Dinner at Rasa at 7?", "Dinner at Rasa at 7.", nil),
-			makes(t, "Moved to 8.", "Dinner at Rasa at 8.", nil, "m1"),
-			makes(t, "Dinner at Rasa at 7:30?", "Dinner at Rasa at 7:30.", nil))...), log)
-		summarisedAs(t, s, ctx, upload("Dinner at Rasa at 7?", window.WaitMax, "m1"), 1)
-		summarisedAs(t, s, ctx, upload("Moved to 8.", window.WaitMax, "m2"), 1)
-		summarisedAs(t, s, ctx, edit("Dinner at Rasa at 7:30?", revision, "m1"), 1)
-		got, want := states(t, s, ctx, "m1"), map[string]apiv1.MemoryState{"m1@": superseded, "m1@" + revision: current}
+		s := h.serve(stub.New(t, slices.Concat(answerMemory(t, "Dinner at Rasa at 7?", "Dinner at Rasa at 7.", nil),
+			answerMemory(t, "Moved to 8.", "Dinner at Rasa at 8.", nil, "m1"),
+			answerMemory(t, "Dinner at Rasa at 7:30?", "Dinner at Rasa at 7:30.", nil))...), log)
+		checkSummarisedAs(t, s, ctx, upload("Dinner at Rasa at 7?", window.WaitMax, "m1"), 1)
+		checkSummarisedAs(t, s, ctx, upload("Moved to 8.", window.WaitMax, "m2"), 1)
+		checkSummarisedAs(t, s, ctx, edit("Dinner at Rasa at 7:30?", revision, "m1"), 1)
+		got, want := listStates(t, s, ctx, "m1"), map[string]apiv1.MemoryState{"m1@": superseded, "m1@" + revision: current}
 		if !maps.Equal(got, want) {
 			t.Errorf("once m1 is edited, its memories, by what they cite, are %v; want %v", got, want)
 		}
-		later := citing(t, s, ctx, "m2")
-		for _, m := range citing(t, s, ctx, "m1") {
+		later := listCiting(t, s, ctx, "m2")
+		for _, m := range listCiting(t, s, ctx, "m1") {
 			if m.GetState() == superseded && (len(later) != 1 ||
 				!slices.Equal(m.GetReplacedBy(), []string{later[0].GetId()})) {
 				t.Errorf("m1's old memory is replaced by %v; want m2's memory, %v", m.GetReplacedBy(), later)
 			}
 		}
 		deleteSource(t, s, ctx, "m2")
-		got, want = states(t, s, ctx, "m1"), map[string]apiv1.MemoryState{"m1@": invalidated, "m1@" + revision: current}
+		got, want = listStates(t, s, ctx, "m1"), map[string]apiv1.MemoryState{"m1@": invalidated, "m1@" + revision: current}
 		if !maps.Equal(got, want) {
 			t.Errorf("once m2 is deleted, m1's memories, by what they cite, are %v; want %v", got, want)
 		}
 		deleteSource(t, s, ctx, "m1")
-		if left := citing(t, s, ctx, "m1"); len(left) != 0 {
-			t.Errorf("the deleted message is cited by %v, want none: the old text's memory too", cited(left))
+		if left := listCiting(t, s, ctx, "m1"); len(left) != 0 {
+			t.Errorf("the deleted message is cited by %v, want none: the old text's memory too", listCited(left))
 		}
 	})
 }
@@ -385,17 +385,17 @@ func TestADeleteRacingAWindowLeavesNoMemoryOfIt(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		log := sink.New(t)
 		h := boot(t, t.TempDir(), t.TempDir())
-		ctx := h.signedIn(t)
+		ctx := h.signIn(t)
 		open := make(chan struct{})
-		s := h.serve(&http.Client{Transport: late{stub.New(t, made(t)...).Transport, open, nil}}, log)
+		s := h.serve(&http.Client{Transport: late{stub.New(t, answerOneMemory(t)...).Transport, open, nil}}, log)
 		var uploads sync.WaitGroup
-		uploads.Go(func() { summarisedAs(t, s, ctx, upload("Dinner at Rasa at 7?", window.WaitMax), 0) })
+		uploads.Go(func() { checkSummarisedAs(t, s, ctx, upload("Dinner at Rasa at 7?", window.WaitMax), 0) })
 		synctest.Wait() // the run has read the file, and waits for the model
 		deleteSource(t, s, ctx, "m1")
 		close(open)
 		uploads.Wait()
-		if left := citing(t, s, ctx, "m1"); len(left) != 0 {
-			t.Errorf("the deleted message is cited by %v, want none", cited(left))
+		if left := listCiting(t, s, ctx, "m1"); len(left) != 0 {
+			t.Errorf("the deleted message is cited by %v, want none", listCited(left))
 		}
 	})
 }
@@ -408,22 +408,22 @@ func TestAMemorySupersedingOneDeletedMeanwhileIsLeftOut(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		log := sink.New(t)
 		h := boot(t, t.TempDir(), t.TempDir())
-		ctx := h.signedIn(t)
-		first := h.serve(stub.New(t, makes(t, "Dinner at Rasa at 7?", "Dinner at Rasa at 7.", nil)...), log)
-		summarisedAs(t, first, ctx, upload("Dinner at Rasa at 7?", window.WaitMax, "m1"), 1)
+		ctx := h.signIn(t)
+		first := h.serve(stub.New(t, answerMemory(t, "Dinner at Rasa at 7?", "Dinner at Rasa at 7.", nil)...), log)
+		checkSummarisedAs(t, first, ctx, upload("Dinner at Rasa at 7?", window.WaitMax, "m1"), 1)
 		open := make(chan struct{})
 		extraction := func(body []byte) bool { return bytes.Contains(body, []byte("sourceRefIds")) } // its output schema
 		s := h.serve(&http.Client{Transport: late{
-			stub.New(t, makes(t, "Moved to 8.", "Dinner at Rasa at 8.", nil, "m1")...).Transport, open, extraction,
+			stub.New(t, answerMemory(t, "Moved to 8.", "Dinner at Rasa at 8.", nil, "m1")...).Transport, open, extraction,
 		}}, log)
 		var uploads sync.WaitGroup
-		uploads.Go(func() { summarisedAs(t, s, ctx, upload("Moved to 8.", window.WaitMax, "m2"), 0) })
+		uploads.Go(func() { checkSummarisedAs(t, s, ctx, upload("Moved to 8.", window.WaitMax, "m2"), 0) })
 		synctest.Wait() // the run has shown the model the first memory, and waits for the extraction
 		deleteSource(t, s, ctx, "m1")
 		close(open)
 		uploads.Wait()
-		if left := citing(t, s, ctx, "m2"); len(left) != 0 {
-			t.Errorf("m2 is cited by %v, want none", cited(left))
+		if left := listCiting(t, s, ctx, "m2"); len(left) != 0 {
+			t.Errorf("m2 is cited by %v, want none", listCited(left))
 		}
 	})
 }
@@ -436,7 +436,7 @@ func TestAnEditMakesItsMemoriesAgainFromTheNewText(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		log := sink.New(t)
 		h := boot(t, t.TempDir(), t.TempDir())
-		ctx := h.signedIn(t)
+		ctx := h.signIn(t)
 		const old, edited, revision = "Aisha invited Daniel to Rasa at 7.", "Aisha invited Daniel to Rasa at 8.",
 			"1759483860000"
 		unshown := func(body []byte) error {
@@ -445,17 +445,17 @@ func TestAnEditMakesItsMemoriesAgainFromTheNewText(t *testing.T) {
 			}
 			return nil
 		}
-		s := h.serve(stub.New(t, slices.Concat(makes(t, "Dinner at Rasa at 7?", old, nil),
-			makes(t, "Dinner at Rasa at 8?", edited, unshown))...), log)
-		summarisedAs(t, s, ctx, upload("Dinner at Rasa at 7?", window.WaitMax), 1)
-		summarisedAs(t, s, ctx, edit("Dinner at Rasa at 8?", revision), 1)
-		summarisedAs(t, s, ctx, history("Dinner at Rasa at 7?"), 0)
-		got := states(t, s, ctx, "m1")
+		s := h.serve(stub.New(t, slices.Concat(answerMemory(t, "Dinner at Rasa at 7?", old, nil),
+			answerMemory(t, "Dinner at Rasa at 8?", edited, unshown))...), log)
+		checkSummarisedAs(t, s, ctx, upload("Dinner at Rasa at 7?", window.WaitMax), 1)
+		checkSummarisedAs(t, s, ctx, edit("Dinner at Rasa at 8?", revision), 1)
+		checkSummarisedAs(t, s, ctx, makeHistory("Dinner at Rasa at 7?"), 0)
+		got := listStates(t, s, ctx, "m1")
 		if want := map[string]apiv1.MemoryState{"m1@": invalidated, "m1@" + revision: current}; !maps.Equal(got, want) {
 			t.Errorf("m1's memories, by what they cite, are %v; want %v: the old text's kept, the edit's current", got,
 				want)
 		}
-		if used := h.usage(t); used != 2 {
+		if used := h.readUsage(t); used != 2 {
 			t.Errorf("the Space funded %d messages, want the window's and the edit's", used)
 		}
 	})
@@ -469,7 +469,7 @@ func TestRememberKeepsAMessageOnceUntilItsMemoryIsDeleted(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		log := sink.New(t)
 		h := boot(t, t.TempDir(), t.TempDir())
-		ctx := h.signedIn(t)
+		ctx := h.signIn(t)
 		const kept = "Daniel is to book Rasa for 7."
 		remembering := func(body []byte) error {
 			if !bytes.Contains(body, []byte(`\"remember\":\"s1\"`)) {
@@ -477,34 +477,34 @@ func TestRememberKeepsAMessageOnceUntilItsMemoryIsDeleted(t *testing.T) {
 			}
 			return nil
 		}
-		s := h.serve(stub.New(t, slices.Concat(made(t), makes(t, "Dinner at Rasa at 7?", kept, remembering),
-			makes(t, "Dinner at Rasa at 7?", kept, remembering))...), log)
-		summarisedAs(t, s, ctx, upload("Dinner at Rasa at 7?", window.WaitMax), 1)
+		s := h.serve(stub.New(t, slices.Concat(answerOneMemory(t), answerMemory(t, "Dinner at Rasa at 7?", kept, remembering),
+			answerMemory(t, "Dinner at Rasa at 7?", kept, remembering))...), log)
+		checkSummarisedAs(t, s, ctx, upload("Dinner at Rasa at 7?", window.WaitMax), 1)
 		w := upload("Dinner at Rasa at 7?", 0)
 		req := apiv1server.RememberRequest{ChatKey: chat, Message: w.Messages[0], Participants: w.Participants,
 			Self: w.Self}
 		first, err := s.Remember(ctx, req)
-		if err != nil || !slices.Equal(cited(first.GetMemories()), []string{"m1@"}) {
+		if err != nil || !slices.Equal(listCited(first.GetMemories()), []string{"m1@"}) {
 			t.Fatalf("Remember = %v, %v; want the memory it was asked for", first, err)
 		}
 		again, err := s.Remember(ctx, req)
 		if err != nil || len(again.GetMemories()) != 1 || again.GetMemories()[0].GetId() != first.GetMemories()[0].GetId() {
 			t.Errorf("Remember again = %v, %v; want the same memory, %s", again, err, first.GetMemories()[0].GetId())
 		}
-		if _, err := s.Memories().Delete(ctx, apiv1server.MemoryServiceDeleteRequest{
+		if _, err := s.MakeMemories().Delete(ctx, apiv1server.MemoryServiceDeleteRequest{
 			Id: first.GetMemories()[0].GetId(),
 		}); err != nil {
 			t.Fatal(err)
 		}
 		undone, err := s.Remember(ctx, req)
-		if err != nil || !slices.Equal(cited(undone.GetMemories()), []string{"m1@"}) ||
+		if err != nil || !slices.Equal(listCited(undone.GetMemories()), []string{"m1@"}) ||
 			undone.GetMemories()[0].GetId() == first.GetMemories()[0].GetId() {
 			t.Errorf("Remember after Undo = %v, %v; want a memory made again", undone, err)
 		}
-		if got := cited(citing(t, s, ctx, "m1")); len(got) != 2 {
+		if got := listCited(listCiting(t, s, ctx, "m1")); len(got) != 2 {
 			t.Errorf("m1 is cited by %v; want the window's memory and Remember's", got)
 		}
-		if used := h.usage(t); used != 2 {
+		if used := h.readUsage(t); used != 2 {
 			t.Errorf("the Space funded %d messages, want the window's and Remember's, each once", used)
 		}
 	})
@@ -517,19 +517,19 @@ func TestARememberOfAnEditedMessagesOldTextMakesNothing(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		log := sink.New(t)
 		h := boot(t, t.TempDir(), t.TempDir())
-		ctx := h.signedIn(t)
+		ctx := h.signIn(t)
 		const revision = "1759483860000"
-		s := h.serve(stub.New(t, slices.Concat(makes(t, "Dinner at Rasa at 7?", "Dinner at 7.", nil),
-			makes(t, "Dinner at Rasa at 8?", "Dinner at 8.", nil))...), log)
-		summarisedAs(t, s, ctx, upload("Dinner at Rasa at 7?", window.WaitMax), 1)
-		summarisedAs(t, s, ctx, edit("Dinner at Rasa at 8?", revision), 1)
+		s := h.serve(stub.New(t, slices.Concat(answerMemory(t, "Dinner at Rasa at 7?", "Dinner at 7.", nil),
+			answerMemory(t, "Dinner at Rasa at 8?", "Dinner at 8.", nil))...), log)
+		checkSummarisedAs(t, s, ctx, upload("Dinner at Rasa at 7?", window.WaitMax), 1)
+		checkSummarisedAs(t, s, ctx, edit("Dinner at Rasa at 8?", revision), 1)
 		w := upload("Dinner at Rasa at 7?", 0)
 		res, err := s.Remember(ctx, apiv1server.RememberRequest{ChatKey: chat, Message: w.Messages[0],
 			Participants: w.Participants, Self: w.Self})
 		if err != nil || len(res.GetMemories()) != 0 {
 			t.Errorf("Remember of the old text = %v, %v; want no memory", res, err)
 		}
-		got := states(t, s, ctx, "m1")
+		got := listStates(t, s, ctx, "m1")
 		if want := map[string]apiv1.MemoryState{"m1@": invalidated, "m1@" + revision: current}; !maps.Equal(got, want) {
 			t.Errorf("m1's memories, by what they cite, are %v; want %v: the edit's alone current", got, want)
 		}
@@ -543,8 +543,8 @@ func TestARememberThatKeptNothingAsksTheModelOnce(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		log := sink.New(t)
 		h := boot(t, t.TempDir(), t.TempDir())
-		ctx := h.signedIn(t)
-		s := h.serve(stub.New(t, makes(t, "", "", nil)...), log)
+		ctx := h.signIn(t)
+		s := h.serve(stub.New(t, answerMemory(t, "", "", nil)...), log)
 		w := upload("Ok.", 0)
 		req := apiv1server.RememberRequest{ChatKey: chat, Message: w.Messages[0], Participants: w.Participants,
 			Self: w.Self}
@@ -553,7 +553,7 @@ func TestARememberThatKeptNothingAsksTheModelOnce(t *testing.T) {
 				t.Fatalf("Remember %d = %v, %v; want no memory", i+1, res, err)
 			}
 		}
-		if used := h.usage(t); used != 1 {
+		if used := h.readUsage(t); used != 1 {
 			t.Errorf("the Space funded %d messages, want the one remembered, once", used)
 		}
 	})
@@ -565,21 +565,21 @@ func TestListPagesThroughAChatsMemoriesUntilTheyAreCleared(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		log := sink.New(t)
 		h := boot(t, t.TempDir(), t.TempDir())
-		ctx := h.signedIn(t)
-		s := h.serve(stub.New(t, slices.Concat(makes(t, "Dinner at Rasa at 7?", "Dinner at Rasa.", nil),
-			makes(t, "Lunch tomorrow?", "Lunch tomorrow.", nil))...), log)
-		summarisedAs(t, s, ctx, upload("Dinner at Rasa at 7?", window.WaitMax, "m1"), 1)
+		ctx := h.signIn(t)
+		s := h.serve(stub.New(t, slices.Concat(answerMemory(t, "Dinner at Rasa at 7?", "Dinner at Rasa.", nil),
+			answerMemory(t, "Lunch tomorrow?", "Lunch tomorrow.", nil))...), log)
+		checkSummarisedAs(t, s, ctx, upload("Dinner at Rasa at 7?", window.WaitMax, "m1"), 1)
 		time.Sleep(time.Second) // a later window, so a later memory
-		summarisedAs(t, s, ctx, upload("Lunch tomorrow?", window.WaitMax, "m2"), 1)
+		checkSummarisedAs(t, s, ctx, upload("Lunch tomorrow?", window.WaitMax, "m2"), 1)
 		var pages [][]string
 		var after apiv1server.MemoryCursor
 		for range 3 {
-			res, err := s.Memories().List(ctx, apiv1server.MemoryServiceListRequest{ChatKey: chat, After: after,
+			res, err := s.MakeMemories().List(ctx, apiv1server.MemoryServiceListRequest{ChatKey: chat, After: after,
 				Limit: 1})
 			if err != nil {
 				t.Fatal(err)
 			}
-			pages = append(pages, cited(res.GetMemories()))
+			pages = append(pages, listCited(res.GetMemories()))
 			if last := res.GetMemories(); len(last) > 0 {
 				after = apiv1server.MemoryCursor{CreatedAt: last[0].GetCreatedAt().AsTime(), Id: last[0].GetId()}
 			}
@@ -591,7 +591,7 @@ func TestListPagesThroughAChatsMemoriesUntilTheyAreCleared(t *testing.T) {
 		if _, err := s.ClearMemories(ctx, apiv1server.ClearMemoriesRequest{ChatKey: chat}); err != nil {
 			t.Fatal(err)
 		}
-		res, err := s.Memories().List(ctx, apiv1server.MemoryServiceListRequest{ChatKey: chat, Limit: 10})
+		res, err := s.MakeMemories().List(ctx, apiv1server.MemoryServiceListRequest{ChatKey: chat, Limit: 10})
 		if err != nil || len(res.GetMemories()) != 0 {
 			t.Errorf("List after ClearMemories = %v, %v; want no memory", res, err)
 		}

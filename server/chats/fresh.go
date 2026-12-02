@@ -42,9 +42,9 @@ func readFresh(ctx context.Context, q *tenantdb.Queries, w ingest.Window) (fresh
 		// a revision processed as late as m's, or for a Remember's message, one later than its own
 		stale := func(p tenantdb.ListProcessedRow) bool {
 			if m.ID == w.Remember {
-				return p.MessageID == m.ID && before(m.Revision, p.Revision)
+				return p.MessageID == m.ID && isEarlier(m.Revision, p.Revision)
 			}
-			return p.MessageID == m.ID && !before(p.Revision, m.Revision)
+			return p.MessageID == m.ID && !isEarlier(p.Revision, m.Revision)
 		}
 		if !slices.Contains(deleted, m.ID) && !slices.ContainsFunc(done, stale) {
 			fresh = append(fresh, m)
@@ -76,17 +76,17 @@ func listFreshSuperseded(ctx context.Context, q *tenantdb.Queries, chat string, 
 	}
 	var stale []string
 	for _, c := range cited {
-		if before(c.Revision, revisions[c.MessageID]) && !slices.Contains(stale, c.MemoryID) {
+		if isEarlier(c.Revision, revisions[c.MessageID]) && !slices.Contains(stale, c.MemoryID) {
 			stale = append(stale, c.MemoryID)
 		}
 	}
 	return stale, nil
 }
 
-// before says whether revision a of a message is earlier than b. A revision is the time of the message's last edit in
-// milliseconds, in decimal, or "" as first sent, which is earliest; so a shorter number is earlier, once any leading
-// zeros go, and one as long compares as text.
-func before(a, b string) bool {
+// isEarlier reports whether revision a of a message is earlier than b. A revision is the time of the message's last
+// edit in milliseconds, in decimal, or "" as first sent, which is earliest; so a shorter number is earlier, once any
+// leading zeros go, and one as long compares as text.
+func isEarlier(a, b string) bool {
 	a, b = strings.TrimLeft(a, "0"), strings.TrimLeft(b, "0")
 	if len(a) != len(b) {
 		return len(a) < len(b)

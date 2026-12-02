@@ -36,7 +36,7 @@ type runLane struct {
 
 // run runs the window w to its end, detached from the call, and ends its flight with what it made.
 func (s *Service) run(ctx context.Context, key admitFlightKey, f *admitFlight, w work, g authz.Grant, r admitReservation) {
-	o := outcome{failed: pending(pendingRetry)}
+	o := outcome{failed: answerPending(pendingRetry)}
 	var begun replica.Passes
 	defer func() { s.endAdmit(key, f, r, o, begun) }()
 	ctx, cancel := context.WithTimeout(ctx, processTimeout)
@@ -44,7 +44,7 @@ func (s *Service) run(ctx context.Context, key admitFlightKey, f *admitFlight, w
 	release, err := s.enter(ctx, runLaneKey{key.user, w.ChatKey})
 	if err == nil {
 		defer release()
-		o, err = s.process(ctx, w, g)
+		o, err = s.runWindow(ctx, w, g)
 	}
 	switch kind := llm.ReadFailureKind(err); {
 	case err == nil && w.Remember != "":
@@ -53,10 +53,10 @@ func (s *Service) run(ctx context.Context, key admitFlightKey, f *admitFlight, w
 		begun = s.copies.CountPasses()
 	case kind == llm.SpendLimited:
 		s.logger.WarnContext(ctx, WaitsForSpend, logging.Attr.Err(err))
-		o = outcome{failed: pending(spendRetry)}
+		o = outcome{failed: answerPending(spendRetry)}
 	default:
 		s.logger.ErrorContext(ctx, NotProcessed, logging.Attr.ErrClass(err))
-		o = outcome{failed: pending(pendingRetry)}
+		o = outcome{failed: answerPending(pendingRetry)}
 	}
 }
 
@@ -86,17 +86,17 @@ func (s *Service) enter(ctx context.Context, k runLaneKey) (func(), error) {
 	}
 }
 
-// process makes the window in its lane: from the receipt, when the tenant file holds one (for a Remember, one that
+// runWindow makes the window in its lane: from the receipt, when the tenant file holds one (for a Remember, one that
 // still answers it: remembered), or else by the pipeline and the tenant transaction; then the control transaction.
 // Before the pipeline, a write invalidates the memories citing an earlier revision of a message the window holds at a
 // later one (an edit, ME-3): they stay, as history, inactive, so extraction is not shown them as priors and makes them
 // again from the new text, and what they alone superseded is current again (invalidate), which it is shown.
-func (s *Service) process(ctx context.Context, w work, g authz.Grant) (outcome, error) {
+func (s *Service) runWindow(ctx context.Context, w work, g authz.Grant) (outcome, error) {
 	f, release, err := s.tenants.Open(ctx, w.Tenant)
 	if err != nil {
 		return outcome{}, err
 	}
-	defer s.let(ctx, release)
+	defer s.releaseFile(ctx, release)
 	var o outcome
 	var found bool
 	var fresh []ingest.Message

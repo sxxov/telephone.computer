@@ -54,17 +54,19 @@ var chat = canon.FormatChatKey("testnet", "login", "a")
 // The model's answer to the test window's replyability: its one message needs a reply.
 const replyable = `{"targets":[{"id":"s1","replyable":true}]}`
 
-// made is what the model is asked, once, for the test window: makes' calls for one memory of its one message.
-func made(t testing.TB) []stub.Exchange {
-	return makes(t, "", "Aisha asked Daniel to dinner at Rasa.", nil)
+// answerOneMemory returns what the model is asked, once, for the test window: makes' calls for one memory of its one
+// message.
+func answerOneMemory(t testing.TB) []stub.Exchange {
+	return answerMemory(t, "", "Aisha asked Daniel to dinner at Rasa.", nil)
 }
 
-// makes is what the model is asked, once, for a window whose messages say said: the query's embedding, an extraction
-// that writes one memory, content, of the window's first message, superseding the prior memories the extraction was
-// shown under the refs supersedes, that memory's embedding, and the replyability. With content "", the extraction
-// writes no memory, and nothing is embedded for it. The extraction is told apart from another window's by holding
-// said, and passes check too unless it is nil; the other calls are alike for every window, and take any window's.
-func makes(t testing.TB, said, content string, check func(body []byte) error, supersedes ...string,
+// answerMemory returns what the model is asked, once, for a window whose messages say said: the query's embedding, an
+// extraction that writes one memory, content, of the window's first message, superseding the prior memories the
+// extraction was shown under the refs supersedes, that memory's embedding, and the replyability. With content "", the
+// extraction writes no memory, and nothing is embedded for it. The extraction is told apart from another window's by
+// holding said, and passes check too unless it is nil; the other calls are alike for every window, and take any
+// window's.
+func answerMemory(t testing.TB, said, content string, check func(body []byte) error, supersedes ...string,
 ) []stub.Exchange {
 	memories := []any{}
 	if content != "" {
@@ -119,7 +121,7 @@ func upload(text string, wait time.Duration, ids ...string) apiv1server.UploadWi
 			SentAt: time.Date(2026, 10, 3, 9, 30+i, 0, 0, time.UTC),
 			Parts:  []apiv1server.WindowPart{{Text: sensitive.NewText(text)}}})
 	}
-	req.WindowKey = chats.Key(req)
+	req.WindowKey = chats.DeriveKey(req)
 	return req
 }
 
@@ -162,9 +164,9 @@ func (h *host) serve(client *http.Client, log *sink.Writer) *chats.Service {
 	return chats.New(h.control, h.tenants, h.booted, models, h.copies, logging.New(log))
 }
 
-// signedIn signs the test user in on a new device, with chat assigned to a paid Personal Space of theirs, and returns
+// signIn signs the test user in on a new device, with chat assigned to a paid Personal Space of theirs, and returns
 // the context an upload of theirs runs in once the gate admits it.
-func (h *host) signedIn(t testing.TB) context.Context {
+func (h *host) signIn(t testing.TB) context.Context {
 	upload, token := h.uploadDevice(t)
 	ctx := context.Background()
 	admitted, err := endpoint.Admit(ctx, h.control, apiv1connect.SpaceServiceCreateProcedure, token)
@@ -193,29 +195,29 @@ func (h *host) uploadDevice(t testing.TB) (context.Context, string) {
 	return admitted, token
 }
 
-// used counts messages the test Space funded this period, as windows before did.
-func (h *host) used(t testing.TB, messages int64) {
+// recordUsage records messages the test Space funded this period, as windows before did.
+func (h *host) recordUsage(t testing.TB, messages int64) {
 	ctx := context.Background()
 	if err := h.control.Write(ctx, func(tx *sql.Tx) error {
 		return controldb.New(tx).CountSpaceUsage(ctx, controldb.CountSpaceUsageParams{SpaceID: space,
-			Period: thisPeriod(), Messages: messages})
+			Period: findPeriodStart(), Messages: messages})
 	}); err != nil {
 		t.Fatal(err)
 	}
 }
 
-// thisPeriod is when the usage period now holds in began, in Unix milliseconds.
-func thisPeriod() int64 {
+// findPeriodStart finds when the usage period now holds in began, in Unix milliseconds.
+func findPeriodStart() int64 {
 	start, _ := chats.FindAdmitPeriod(time.Now())
 	return start.UnixMilli()
 }
 
-// usage is the messages the test Space funded this period.
-func (h *host) usage(t testing.TB) int64 {
+// readUsage reads the messages the test Space funded this period.
+func (h *host) readUsage(t testing.TB) int64 {
 	var used int64
 	if err := h.control.Read(context.Background(), func(tx *sql.Tx) (err error) {
 		used, err = controldb.New(tx).ReadSpaceUsage(context.Background(), controldb.ReadSpaceUsageParams{SpaceID: space,
-			Period: thisPeriod()})
+			Period: findPeriodStart()})
 		return err
 	}); err != nil {
 		t.Fatal(err)
@@ -223,12 +225,12 @@ func (h *host) usage(t testing.TB) int64 {
 	return used
 }
 
-// committed says whether control.db holds the test window's effects as applied.
-func (h *host) committed(t testing.TB) bool {
+// isCommitted reports whether control.db holds the test window's effects as applied.
+func (h *host) isCommitted(t testing.TB) bool {
 	var at int64
 	if err := h.control.Read(context.Background(), func(tx *sql.Tx) (err error) {
 		at, err = controldb.New(tx).ReadWindowCommitted(context.Background(), controldb.ReadWindowCommittedParams{
-			UserID: user, WindowKey: chats.Key(upload("", 0))})
+			UserID: user, WindowKey: chats.DeriveKey(upload("", 0))})
 		return err
 	}); err != nil {
 		t.Fatal(err)
@@ -236,8 +238,8 @@ func (h *host) committed(t testing.TB) bool {
 	return at > 0
 }
 
-// summarised fails t unless res is the test window's: one memory, its message replyable, with the receipt or not.
-func summarised(t testing.TB, res *apiv1.UploadWindowResponse, err error, receipt bool) {
+// checkSummarised fails t unless res is the test window's: one memory, its message replyable, with the receipt or not.
+func checkSummarised(t testing.TB, res *apiv1.UploadWindowResponse, err error, receipt bool) {
 	if err != nil || res.GetSummary().GetMemories() != 1 || len(res.GetSummary().GetReplyable()) != 1 ||
 		res.GetSummary().GetReplyable()[0] != "m1" || (res.GetReceipt() != nil) != receipt ||
 		(!receipt && res.GetPending().GetRetryAfterMs() < apiv1.WindowPending_RetryAfterMsGte) {
@@ -265,20 +267,20 @@ func TestUploadsOfOneWindowMakeItOnce(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				log := sink.New(t)
 				h := boot(t, t.TempDir(), t.TempDir())
-				first := h.signedIn(t)
+				first := h.signIn(t)
 				devices := []context.Context{first}
 				if tc.racing == 2 {
 					second, _ := h.uploadDevice(t)
 					devices = append(devices, second)
 				}
-				h.used(t, tc.used)
+				h.recordUsage(t, tc.used)
 				open := make(chan struct{})
-				s := h.serve(&http.Client{Transport: late{stub.New(t, made(t)...).Transport, open, nil}}, log)
+				s := h.serve(&http.Client{Transport: late{stub.New(t, answerOneMemory(t)...).Transport, open, nil}}, log)
 				var uploads sync.WaitGroup
 				for _, ctx := range devices {
 					uploads.Go(func() {
 						res, err := s.UploadWindow(ctx, upload("Dinner at Rasa at 7?", window.WaitMax))
-						summarised(t, res, err, false)
+						checkSummarised(t, res, err, false)
 					})
 				}
 				synctest.Wait() // every upload is admitted or joined, and waits
@@ -286,8 +288,8 @@ func TestUploadsOfOneWindowMakeItOnce(t *testing.T) {
 				uploads.Wait()
 				h.land(t)
 				res, err := s.UploadWindow(first, upload("Dinner at Rasa at 7?", 0))
-				summarised(t, res, err, true)
-				if used := h.usage(t); used != tc.used+1 {
+				checkSummarised(t, res, err, true)
+				if used := h.readUsage(t); used != tc.used+1 {
 					t.Errorf("the Space funded %d messages, want the window's one more than %d", used, tc.used)
 				}
 			})
@@ -325,8 +327,8 @@ func TestAnUploadThatDoesNotWaitIsPending(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		log := sink.New(t)
 		h := boot(t, t.TempDir(), t.TempDir())
-		ctx := h.signedIn(t)
-		s := h.serve(stub.New(t, made(t)...), log)
+		ctx := h.signIn(t)
+		s := h.serve(stub.New(t, answerOneMemory(t)...), log)
 		res, err := s.UploadWindow(ctx, upload("Dinner at Rasa at 7?", 0))
 		if err != nil || res.GetPending().GetRetryAfterMs() < apiv1.WindowPending_RetryAfterMsGte || res.GetSummary() != nil {
 			t.Errorf("UploadWindow = %v, %v; want pending, a retry the schema allows, and no summary yet", res, err)
@@ -334,7 +336,7 @@ func TestAnUploadThatDoesNotWaitIsPending(t *testing.T) {
 		synctest.Wait()
 		h.land(t)
 		res, err = s.UploadWindow(ctx, upload("Dinner at Rasa at 7?", 0))
-		summarised(t, res, err, true)
+		checkSummarised(t, res, err, true)
 	})
 }
 
@@ -364,8 +366,8 @@ func TestAdmissionRefusesWithWhenToRetry(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				log := sink.New(t)
 				h := boot(t, t.TempDir(), t.TempDir())
-				ctx := h.signedIn(t)
-				h.used(t, tc.used)
+				ctx := h.signIn(t)
+				h.recordUsage(t, tc.used)
 				s := h.serve(stub.New(t), log)
 				req := upload("Dinner at Rasa at 7?", window.WaitMax, "m1", "m2")
 				if tc.change != nil {
@@ -389,7 +391,7 @@ func TestASpendLimitKeepsTheWindow(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		log := sink.New(t)
 		h := boot(t, t.TempDir(), t.TempDir())
-		ctx := h.signedIn(t)
+		ctx := h.signIn(t)
 		s := h.serve(stub.New(t, stub.Expect(http.MethodPost, stub.OpenAIEmbeddingsURL,
 			func(http.Header, []byte) error { return nil },
 			stub.AnswerOpenAIWithJSON(t, http.StatusTooManyRequests, map[string]any{"error": map[string]any{
@@ -400,7 +402,7 @@ func TestASpendLimitKeepsTheWindow(t *testing.T) {
 			t.Errorf("UploadWindow = %v, %v, holding the content %s; want pending for %v, without it", res, err, form,
 				chats.SpendRetry)
 		}
-		if used := h.usage(t); used != 0 {
+		if used := h.readUsage(t); used != 0 {
 			t.Errorf("the Space funded %d messages, want none", used)
 		}
 		sink.Clean(t, log, sink.FormatLine(slog.LevelWarn, chats.WaitsForSpend)+`,"err"`)
@@ -416,7 +418,7 @@ func TestARestartBetweenTheTwoTransactionsAppliesTheReceipt(t *testing.T) {
 	dir, bucket := t.TempDir(), t.TempDir()
 	killer.Crash(t, dir, func(t testing.TB, dir string) {
 		h := boot(t, dir, t.TempDir())
-		ctx := h.signedIn(t)
+		ctx := h.signIn(t)
 		locked, err := sql.Open("sqlite", filepath.Join(dir, store.ControlFile))
 		if err != nil {
 			t.Fatal(err)
@@ -429,24 +431,24 @@ func TestARestartBetweenTheTwoTransactionsAppliesTheReceipt(t *testing.T) {
 			t.Fatal(err)
 		}
 		log := sink.New(t)
-		s := h.serve(stub.New(t, made(t)...), log)
+		s := h.serve(stub.New(t, answerOneMemory(t)...), log)
 		if _, err := s.UploadWindow(ctx, upload("Dinner at Rasa at 7?", 0)); err != nil {
 			t.Fatal(err)
 		}
 		<-log.Watch(sink.FormatLine(slog.LevelError, chats.NotProcessed) + `,"err_class"`)
 	})
 	h := boot(t, dir, bucket)
-	ctx := h.signedIn(t)
-	if !h.hasReceipt(t) || h.committed(t) {
+	ctx := h.signIn(t)
+	if !h.hasReceipt(t) || h.isCommitted(t) {
 		t.Fatal("the child did not die between the tenant transaction and the control one")
 	}
 	s := h.serve(stub.New(t), sink.New(t))
 	res, err := s.UploadWindow(ctx, upload("Dinner at Rasa at 7?", window.WaitMax))
-	summarised(t, res, err, false)
+	checkSummarised(t, res, err, false)
 	h.land(t)
 	res, err = s.UploadWindow(ctx, upload("Dinner at Rasa at 7?", 0))
-	summarised(t, res, err, true)
-	if used := h.usage(t); used != 1 {
+	checkSummarised(t, res, err, true)
+	if used := h.readUsage(t); used != 1 {
 		t.Errorf("the Space funded %d messages, want the window's one", used)
 	}
 
@@ -454,10 +456,10 @@ func TestARestartBetweenTheTwoTransactionsAppliesTheReceipt(t *testing.T) {
 	h.copies = replica.New(config.Replica{Dir: bucket}, dir, logging.New(io.Discard))
 	again := h.serve(stub.New(t), sink.New(t))
 	res, err = again.UploadWindow(ctx, upload("Dinner at Rasa at 7?", window.WaitMax))
-	summarised(t, res, err, false)
+	checkSummarised(t, res, err, false)
 	h.land(t)
 	res, err = again.UploadWindow(ctx, upload("Dinner at Rasa at 7?", 0))
-	summarised(t, res, err, true)
+	checkSummarised(t, res, err, true)
 }
 
 // hasReceipt says whether the test user's tenant file holds the test window's receipt.
@@ -473,7 +475,7 @@ func (h *host) hasReceipt(t testing.TB) bool {
 		}
 	}()
 	err = f.Read(ctx, func(tx *sql.Tx) error {
-		_, err := tenantdb.New(tx).ReadReceipt(ctx, chats.Key(upload("", 0)))
+		_, err := tenantdb.New(tx).ReadReceipt(ctx, chats.DeriveKey(upload("", 0)))
 		return err
 	})
 	if errors.Is(err, sql.ErrNoRows) {
@@ -492,7 +494,7 @@ func TestARestoreOfAnOlderTenantFileMakesTheWindowAgain(t *testing.T) {
 		log := sink.New(t)
 		bucket := t.TempDir()
 		h := boot(t, t.TempDir(), bucket)
-		ctx := h.signedIn(t)
+		ctx := h.signIn(t)
 		h.hasReceipt(t) // the tenant file, made before any window
 		h.land(t)
 		copied := filepath.Join(bucket, filepath.FromSlash(replica.TenantKey(user)))
@@ -500,9 +502,9 @@ func TestARestoreOfAnOlderTenantFileMakesTheWindowAgain(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		s := h.serve(stub.New(t, made(t)...), log)
+		s := h.serve(stub.New(t, answerOneMemory(t)...), log)
 		res, err := s.UploadWindow(ctx, upload("Dinner at Rasa at 7?", window.WaitMax))
-		summarised(t, res, err, false)
+		checkSummarised(t, res, err, false)
 		h.land(t)
 
 		// the host is lost, and the bucket's tenant copy is one from before the window, beside control.db's after it
@@ -514,17 +516,17 @@ func TestARestoreOfAnOlderTenantFileMakesTheWindowAgain(t *testing.T) {
 			t.Fatal(err)
 		}
 		h = boot(t, restored, bucket)
-		ctx = h.signedIn(t)
-		if !h.committed(t) || h.hasReceipt(t) {
+		ctx = h.signIn(t)
+		if !h.isCommitted(t) || h.hasReceipt(t) {
 			t.Fatal("the restore did not bring back control.db with the window and the tenant file without it")
 		}
-		s = h.serve(stub.New(t, made(t)...), log)
+		s = h.serve(stub.New(t, answerOneMemory(t)...), log)
 		res, err = s.UploadWindow(ctx, upload("Dinner at Rasa at 7?", window.WaitMax))
-		summarised(t, res, err, false)
+		checkSummarised(t, res, err, false)
 		h.land(t)
 		res, err = s.UploadWindow(ctx, upload("Dinner at Rasa at 7?", 0))
-		summarised(t, res, err, true)
-		if used := h.usage(t); used != 1 {
+		checkSummarised(t, res, err, true)
+		if used := h.readUsage(t); used != 1 {
 			t.Errorf("the Space funded %d messages, want the window's one, counted once", used)
 		}
 	})

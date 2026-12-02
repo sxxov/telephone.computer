@@ -47,7 +47,7 @@ func (s *Service) admit(ctx context.Context, user string, req apiv1server.Upload
 	g authz.Grant, applied bool,
 ) (*admitFlight, error) {
 	key := admitFlightKey{user, req.WindowKey}
-	r := admitReservation{space: g.Space(), bytes: size(req)}
+	r := admitReservation{space: g.Space(), bytes: measureSize(req)}
 	if !applied {
 		r.messages = int64(len(req.Messages))
 	}
@@ -62,7 +62,7 @@ func (s *Service) admit(ctx context.Context, user string, req apiv1server.Upload
 		var used, quota int64
 		if !applied {
 			var err error
-			if used, quota, err = s.usage(ctx, g.Space(), start); err != nil {
+			if used, quota, err = s.readUsage(ctx, g.Space(), start); err != nil {
 				return nil, err
 			}
 		}
@@ -71,9 +71,9 @@ func (s *Service) admit(ctx context.Context, user string, req apiv1server.Upload
 		case errors.Is(err, errReadAgain):
 			continue
 		case errors.Is(err, ErrQuota):
-			return nil, exhausted(ErrQuota, next.Sub(g.At()))
+			return nil, refuseExhausted(ErrQuota, next.Sub(g.At()))
 		case made:
-			w := pipelined(user, req)
+			w := buildWork(user, req)
 			w.Remember = remember
 			go s.run(context.WithoutCancel(ctx), key, f, w, g, r)
 		}
@@ -81,8 +81,8 @@ func (s *Service) admit(ctx context.Context, user string, req apiv1server.Upload
 	}
 }
 
-// usage is the messages space funded in the period that began at start, and its plan's quota.
-func (s *Service) usage(ctx context.Context, space string, start time.Time) (used, quota int64, err error) {
+// readUsage reads the messages space funded in the period that began at start, and its plan's quota.
+func (s *Service) readUsage(ctx context.Context, space string, start time.Time) (used, quota int64, err error) {
 	err = s.control.Read(ctx, func(tx *sql.Tx) error {
 		q := controldb.New(tx)
 		plan, err := q.ReadSpacePlan(ctx, space)
@@ -114,7 +114,7 @@ func (s *Service) reserve(key admitFlightKey, r admitReservation, seen int, used
 	case s.released[r.space] != seen:
 		return nil, false, errReadAgain
 	case s.held+r.bytes > bytesMax:
-		return nil, false, exhausted(ErrBusy, busyRetry)
+		return nil, false, refuseExhausted(ErrBusy, busyRetry)
 	case r.messages > 0 && used+s.reserved[r.space]+r.messages > quota:
 		return nil, false, ErrQuota
 	}
@@ -144,8 +144,8 @@ func (s *Service) endAdmit(key admitFlightKey, f *admitFlight, r admitReservatio
 	close(f.done)
 }
 
-// size is the content bytes the upload holds in memory: its texts, names and media.
-func size(req apiv1server.UploadWindowRequest) int {
+// measureSize measures the content bytes the upload holds in memory: its texts, names and media.
+func measureSize(req apiv1server.UploadWindowRequest) int {
 	n := 0
 	for _, messages := range [][]apiv1server.WindowMessage{req.Messages, req.Context} {
 		for _, m := range messages {
