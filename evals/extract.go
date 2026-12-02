@@ -122,8 +122,8 @@ func listExtractMessages(in []extractMessage) []llm.ExtractMessage {
 	return out
 }
 
-// input is the call's input.
-func (c *extractCase) input() llm.ExtractInput {
+// buildInput returns the call's input.
+func (c *extractCase) buildInput() llm.ExtractInput {
 	in := llm.ExtractInput{
 		MaxMemories: c.Input.MaxMemories, Participants: listExtractParticipants(c.Input.Participants),
 		Messages: listExtractMessages(c.Input.Messages), Remember: c.Input.Remember,
@@ -143,7 +143,7 @@ func (c *extractCase) input() llm.ExtractInput {
 
 // run makes the case's one extract_window call, as v1's runner did, and grades the answer.
 func (c *extractCase) run(ctx context.Context, models *llm.Gateway, call llm.Call) (map[string]gateGrade, *replyabilityConfusion) {
-	out, err := models.Extract(ctx, call, c.input())
+	out, err := models.Extract(ctx, call, c.buildInput())
 	return gradeExtract(c, out, llm.ReadFailureKind(err)), nil
 }
 
@@ -151,12 +151,12 @@ func (c *extractCase) run(ctx context.Context, models *llm.Gateway, call llm.Cal
 // citations reads every memory the answer wrote, those the gateway kept and those it dropped alike (written).
 // remember applies only to a case with the hint, and created only to a case of a kind of memory that expects some.
 func gradeExtract(c *extractCase, out llm.ExtractOutput, kind llm.FailureKind) map[string]gateGrade {
-	all := written(out)
+	all := listWritten(out)
 	grades := map[string]gateGrade{
 		"schema":    extractSchema(out, kind),
-		"candidate": candidate(c, all, kind),
-		"citations": citations(c, out, kind),
-		"calendar":  calendar(c, all, kind),
+		"candidate": gradeCandidate(c, all, kind),
+		"citations": gradeCitations(c, out, kind),
+		"calendar":  gradeCalendar(c, all, kind),
 	}
 	if c.Input.Remember != "" {
 		grades["remember"] = remember(c, all, kind)
@@ -164,13 +164,13 @@ func gradeExtract(c *extractCase, out llm.ExtractOutput, kind llm.FailureKind) m
 	if c.Expect.Memories == "some" && slices.ContainsFunc(c.Tags, func(tag string) bool {
 		return slices.Contains(datasetMemoryKinds, tag)
 	}) {
-		grades["created"] = created(c, all, kind)
+		grades["created"] = gradeCreated(c, all, kind)
 	}
 	return grades
 }
 
-// written is every memory an answer wrote: those the gateway kept, then those it dropped.
-func written(out llm.ExtractOutput) []llm.ExtractMemory {
+// listWritten returns every memory an answer wrote: those the gateway kept, then those it dropped.
+func listWritten(out llm.ExtractOutput) []llm.ExtractMemory {
 	all := slices.Clone(out.Memories)
 	for _, d := range out.Dropped {
 		all = append(all, d.Memory)
@@ -191,11 +191,11 @@ func extractSchema(out llm.ExtractOutput, kind llm.FailureKind) gateGrade {
 	return gatePass
 }
 
-func (c *extractCase) least() int { return max(c.Expect.MinMemories, 1) }
+func (c *extractCase) countLeast() int { return max(c.Expect.MinMemories, 1) }
 
-// candidate: memories exactly when the case expects some, at least its minimum, superseding exactly the expected prior
-// memories between them, each attributed to the expected speaker.
-func candidate(c *extractCase, memories []llm.ExtractMemory, kind llm.FailureKind) gateGrade {
+// gradeCandidate: memories exactly when the case expects some, at least its minimum, superseding exactly the expected
+// prior memories between them, each attributed to the expected speaker.
+func gradeCandidate(c *extractCase, memories []llm.ExtractMemory, kind llm.FailureKind) gateGrade {
 	if kind != llm.OK {
 		return failGate(string(kind))
 	}
@@ -207,14 +207,14 @@ func candidate(c *extractCase, memories []llm.ExtractMemory, kind llm.FailureKin
 		return failGate("unexpected")
 	case n == 0:
 		return failGate("missing")
-	case n < c.least():
+	case n < c.countLeast():
 		return failGate("too_few")
 	}
 	var superseded []string
 	for _, m := range memories {
 		superseded = append(superseded, m.SupersedesIDs...)
 	}
-	if !sameSet(c.Expect.Supersedes, superseded) {
+	if !isSameSet(c.Expect.Supersedes, superseded) {
 		return failGate("supersedes")
 	}
 	for _, s := range c.Expect.Speakers {
@@ -227,7 +227,7 @@ func candidate(c *extractCase, memories []llm.ExtractMemory, kind llm.FailureKin
 	return gatePass
 }
 
-func sameSet(a, b []string) bool {
+func isSameSet(a, b []string) bool {
 	set := func(ids []string) map[string]bool {
 		m := map[string]bool{}
 		for _, id := range ids {
@@ -238,9 +238,9 @@ func sameSet(a, b []string) bool {
 	return maps.Equal(set(a), set(b))
 }
 
-// citations: the gateway kept every memory, and some memory cites each message the case requires. No memories
+// gradeCitations: the gateway kept every memory, and some memory cites each message the case requires. No memories
 // passes. A failure names the first memory's reason that the gateway dropped.
-func citations(c *extractCase, out llm.ExtractOutput, kind llm.FailureKind) gateGrade {
+func gradeCitations(c *extractCase, out llm.ExtractOutput, kind llm.FailureKind) gateGrade {
 	switch {
 	case kind != llm.OK:
 		return failGate(string(kind))
@@ -249,10 +249,10 @@ func citations(c *extractCase, out llm.ExtractOutput, kind llm.FailureKind) gate
 	case len(out.Memories) == 0:
 		return gatePass
 	}
-	return citesAll(c, out.Memories, "required_not_cited")
+	return gradeCitesAll(c, out.Memories, "required_not_cited")
 }
 
-func citesAll(c *extractCase, memories []llm.ExtractMemory, code string) gateGrade {
+func gradeCitesAll(c *extractCase, memories []llm.ExtractMemory, code string) gateGrade {
 	cited := map[string]bool{}
 	for _, m := range memories {
 		for _, ref := range m.SourceRefIDs {
@@ -267,20 +267,20 @@ func citesAll(c *extractCase, memories []llm.ExtractMemory, code string) gateGra
 	return gatePass
 }
 
-// calendar: the memories' calendar entries together equal the expected ones as a multiset: no invented midnight,
+// gradeCalendar: the memories' calendar entries together equal the expected ones as a multiset: no invented midnight,
 // time, zone or date, no entry twice, none missing.
-func calendar(c *extractCase, memories []llm.ExtractMemory, kind llm.FailureKind) gateGrade {
+func gradeCalendar(c *extractCase, memories []llm.ExtractMemory, kind llm.FailureKind) gateGrade {
 	if kind != llm.OK {
 		return failGate(string(kind))
 	}
 	var actual, expected []string
 	for _, m := range memories {
 		for _, e := range m.Calendar {
-			actual = append(actual, entryKey(e))
+			actual = append(actual, formatEntryKey(e))
 		}
 	}
 	for _, e := range c.Expect.Calendar {
-		expected = append(expected, entryKey(llm.CalendarEntry{
+		expected = append(expected, formatEntryKey(llm.CalendarEntry{
 			Kind: e.Kind, PreviousEntryID: e.PreviousEntryID, FromDate: e.FromDate, ToDate: e.ToDate,
 			FromAt: e.FromAt, ToAt: e.ToAt, TimeZone: e.TimeZone,
 		}))
@@ -298,8 +298,8 @@ func calendar(c *extractCase, memories []llm.ExtractMemory, kind llm.FailureKind
 	return gatePass
 }
 
-// entryKey is what the calendar grade compares of an entry: its kind's own fields and its predecessor.
-func entryKey(e llm.CalendarEntry) string {
+// formatEntryKey returns what the calendar grade compares of an entry: its kind's own fields and its predecessor.
+func formatEntryKey(e llm.CalendarEntry) string {
 	kind := string(e.Kind)
 	switch e.Kind {
 	case llm.CalendarDate:
@@ -331,20 +331,20 @@ func remember(c *extractCase, memories []llm.ExtractMemory, kind llm.FailureKind
 			return failGate("hint_not_cited")
 		}
 	}
-	if n < c.least() {
+	if n < c.countLeast() {
 		return failGate("too_few")
 	}
 	return gatePass
 }
 
-// created: a case of a kind of useful message returns the expected number of memories, each required message
+// gradeCreated: a case of a kind of useful message returns the expected number of memories, each required message
 // cited.
-func created(c *extractCase, memories []llm.ExtractMemory, kind llm.FailureKind) gateGrade {
+func gradeCreated(c *extractCase, memories []llm.ExtractMemory, kind llm.FailureKind) gateGrade {
 	if kind != llm.OK {
 		return failGate(string(kind))
 	}
-	if len(memories) < c.least() {
+	if len(memories) < c.countLeast() {
 		return failGate("missing")
 	}
-	return citesAll(c, memories, "required_not_cited")
+	return gradeCitesAll(c, memories, "required_not_cited")
 }

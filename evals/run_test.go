@@ -26,7 +26,7 @@ func TestThresholdsAreV1s(t *testing.T) {
 		{"a dear baseline", lower, 4800, true, 5000},
 		{"no cost baseline", lower, 0, false, 5000},
 	} {
-		if got := threshold(tc.m, tc.base, tc.recorded); got != tc.want {
+		if got := findThreshold(tc.m, tc.base, tc.recorded); got != tc.want {
 			t.Errorf("%s: threshold = %v; want %v", tc.name, got, tc.want)
 		}
 	}

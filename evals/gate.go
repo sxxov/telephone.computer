@@ -105,9 +105,9 @@ func (b gateBar) readRecorded() map[string]float64 {
 	return b.baseline.Run.Metrics
 }
 
-// threshold is max(baseline - tolerance, floor) when higher is better and min(baseline + tolerance, ceiling) when
-// lower is, so a weak baseline never lowers the bar; without a baseline, the floor or the ceiling.
-func threshold(m metric, base float64, recorded bool) float64 {
+// findThreshold returns max(baseline - tolerance, floor) when higher is better and min(baseline + tolerance, ceiling)
+// when lower is, so a weak baseline never lowers the bar; without a baseline, the floor or the ceiling.
+func findThreshold(m metric, base float64, recorded bool) float64 {
 	if m.Better == "higher" {
 		if !recorded {
 			return roundGateMetric(m.Floor)
@@ -138,7 +138,7 @@ func (b gateBar) gate(values map[string]float64) []line {
 	for _, name := range slices.Sorted(maps.Keys(b.metrics)) {
 		m := b.metrics[name]
 		recorded, ok := base[name]
-		l := line{name: name, higher: m.Better == "higher", threshold: threshold(m, recorded, ok)}
+		l := line{name: name, higher: m.Better == "higher", threshold: findThreshold(m, recorded, ok)}
 		l.value, l.measured = values[name]
 		l.pass = l.measured && (l.higher && l.value >= l.threshold || !l.higher && l.value <= l.threshold)
 		lines = append(lines, l)

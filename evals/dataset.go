@@ -102,7 +102,7 @@ func loadDataset[C any, P interface {
 			all = append(all, c)
 			count++
 		}
-		if err := covered(task, lang, count, tags); err != nil {
+		if err := checkCovered(task, lang, count, tags); err != nil {
 			return dataset{}, err
 		}
 	}
@@ -126,8 +126,8 @@ func decode(line, lang string, c datasetCase) error {
 	return c.check()
 }
 
-// covered says a language's cases of task are enough, and cover every behaviour they must.
-func covered(task, lang string, count int, tags []string) error {
+// checkCovered says a language's cases of task are enough, and cover every behaviour they must.
+func checkCovered(task, lang string, count int, tags []string) error {
 	if count < casesPerLanguage {
 		return fmt.Errorf("%s: %s has %d cases, fewer than %d", task, lang, count, casesPerLanguage)
 	}

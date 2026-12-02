@@ -25,7 +25,7 @@ import (
 )
 
 func main() {
-	key, err := apiKey(os.Getenv(keyName), ".env")
+	key, err := readAPIKey(os.Getenv(keyName), ".env")
 	if err != nil {
 		say(os.Stderr, "%v\n", err)
 		os.Exit(2)

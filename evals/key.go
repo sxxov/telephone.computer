@@ -10,9 +10,10 @@ import (
 // keyName is the one variable the evals take from the environment or the checkout's .env.
 const keyName = "OPENAI_API_KEY"
 
-// apiKey is the key the environment gives, or else the one line of file, a dotenv file such as the checkout's .env,
-// that sets it. No other line becomes a variable, and the key is never written anywhere. A missing file gives none.
-func apiKey(fromEnv, file string) (string, error) {
+// readAPIKey returns the key the environment gives, or else the one line of file, a dotenv file such as the checkout's
+// .env, that sets it. No other line becomes a variable, and the key is never written anywhere. A missing file gives
+// none.
+func readAPIKey(fromEnv, file string) (string, error) {
 	if fromEnv != "" {
 		return fromEnv, nil
 	}

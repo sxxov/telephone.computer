@@ -26,12 +26,12 @@ func TestTheKeyIsTheOneVariableTaken(t *testing.T) {
 			if err := os.WriteFile(file, []byte(tc.file), 0o600); err != nil {
 				t.Fatal(err)
 			}
-			if got, err := apiKey(tc.env, file); err != nil || got != tc.want {
+			if got, err := readAPIKey(tc.env, file); err != nil || got != tc.want {
 				t.Errorf("apiKey = %q, %v; want %q", got, err, tc.want)
 			}
 		})
 	}
-	if got, err := apiKey("", filepath.Join(t.TempDir(), ".env")); err != nil || got != "" {
+	if got, err := readAPIKey("", filepath.Join(t.TempDir(), ".env")); err != nil || got != "" {
 		t.Errorf("no file: apiKey = %q, %v; want none", got, err)
 	}
 }

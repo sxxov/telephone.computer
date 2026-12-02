@@ -73,9 +73,9 @@ func runCase(ctx context.Context, models *llm.Gateway, runID string, c datasetCa
 	return r
 }
 
-// metricsOf is each grade's pass rate; precision, recall and accuracy when the cases classify; and the cost per case
-// in micro-USD.
-func metricsOf(records []record) map[string]float64 {
+// measureMetrics returns each grade's pass rate; precision, recall and accuracy when the cases classify; and the cost
+// per case in micro-USD.
+func measureMetrics(records []record) map[string]float64 {
 	var grades []map[string]gateGrade
 	var matrices []replyabilityConfusion
 	micros := int64(0)
@@ -97,7 +97,7 @@ func metricsOf(records []record) map[string]float64 {
 // summarizeRun writes the run: what it ran against what the baseline ran, each metric against its threshold, what it
 // cost, and each failed grade by case id and code. It holds no content.
 func summarizeRun(out io.Writer, task string, d dataset, b gateBar, records []record, verbose bool) bool {
-	lines := b.gate(metricsOf(records))
+	lines := b.gate(measureMetrics(records))
 	say(out, "metrics against thresholds (baseline %s, model %s, prompt %s)\n", b.baseline.Status,
 		b.baseline.Run.Model, b.baseline.Run.PromptRevision)
 	ok := true
@@ -112,7 +112,7 @@ func summarizeRun(out io.Writer, task string, d dataset, b gateBar, records []re
 	say(out, "cost US$%.6f for %d calls, %d with unknown usage\n", float64(micros)/1e6, calls, unknown)
 	if verbose {
 		for _, lang := range llm.AudioLanguages {
-			metrics := metricsOf(slices.DeleteFunc(slices.Clone(records), func(r record) bool { return r.head.Lang != lang }))
+			metrics := measureMetrics(slices.DeleteFunc(slices.Clone(records), func(r record) bool { return r.head.Lang != lang }))
 			say(out, "%s:", lang)
 			for _, name := range slices.Sorted(maps.Keys(metrics)) {
 				say(out, " %s %v", name, metrics[name])

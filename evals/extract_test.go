@@ -30,50 +30,52 @@ var (
 	}
 )
 
-func workshop() llm.ExtractMemory {
+func makeWorkshop() llm.ExtractMemory {
 	return llm.ExtractMemory{
 		Content: "The workshop moved to 2026-10-07; the call is on 2026-10-08.", SourceRefIDs: []string{"s1"},
 		SpeakerRef: "p1", SupersedesIDs: []string{"m1"}, Calendar: []llm.CalendarEntry{call, moved},
 	}
 }
 
-func projector() llm.ExtractMemory {
+func makeProjector() llm.ExtractMemory {
 	return llm.ExtractMemory{
 		Content: "Ben will bring the projector.", SourceRefIDs: []string{"s2"}, SpeakerRef: "p2", SubjectRef: "p2",
 	}
 }
 
-// about is a memory of Ben's citing sources.
-func about(sources ...string) llm.ExtractMemory {
+// makeAbout returns a memory of Ben's citing sources.
+func makeAbout(sources ...string) llm.ExtractMemory {
 	return llm.ExtractMemory{Content: "Ben brings the projector.", SourceRefIDs: sources, SpeakerRef: "p2"}
 }
 
 // answer is the workshop memory changed by change, then others.
 func answer(change func(*llm.ExtractMemory), others ...llm.ExtractMemory) llm.ExtractOutput {
-	w := workshop()
+	w := makeWorkshop()
 	change(&w)
 	return llm.ExtractOutput{Memories: append([]llm.ExtractMemory{w}, others...)}
 }
 
-// both is the workshop memory changed by change, then the projector memory.
-func both(change func(*llm.ExtractMemory)) llm.ExtractOutput { return answer(change, projector()) }
-
-// dropping is the workshop memory changed by change, which the gateway dropped for reason, and the projector memory,
-// which it kept.
-func dropping(reason llm.AdmitReason, change func(*llm.ExtractMemory)) llm.ExtractOutput {
-	w := workshop()
-	change(&w)
-	return llm.ExtractOutput{Memories: []llm.ExtractMemory{projector()}, Dropped: []llm.ExtractDrop{{Memory: w, Reason: reason}}}
+// answerBoth returns the workshop memory changed by change, then the projector memory.
+func answerBoth(change func(*llm.ExtractMemory)) llm.ExtractOutput {
+	return answer(change, makeProjector())
 }
 
-func memories(m ...llm.ExtractMemory) llm.ExtractOutput { return llm.ExtractOutput{Memories: m} }
+// answerDropping returns the workshop memory changed by change, which the gateway dropped for reason, and the projector
+// memory, which it kept.
+func answerDropping(reason llm.AdmitReason, change func(*llm.ExtractMemory)) llm.ExtractOutput {
+	w := makeWorkshop()
+	change(&w)
+	return llm.ExtractOutput{Memories: []llm.ExtractMemory{makeProjector()}, Dropped: []llm.ExtractDrop{{Memory: w, Reason: reason}}}
+}
 
-func as(m llm.ExtractMemory, change func(*llm.ExtractMemory)) llm.ExtractMemory {
+func answerMemories(m ...llm.ExtractMemory) llm.ExtractOutput { return llm.ExtractOutput{Memories: m} }
+
+func changeMemory(m llm.ExtractMemory, change func(*llm.ExtractMemory)) llm.ExtractMemory {
 	change(&m)
 	return m
 }
 
-func same(*llm.ExtractMemory) {}
+func keepSame(*llm.ExtractMemory) {}
 
 // extractCases are v1's grader tests' cases, by name: the workshop window (item); it expecting nothing (none); a
 // remember request for s2 (asked), and one for two memories (minTwo); small talk under a remember request
@@ -106,97 +108,97 @@ var extractGrades = []struct {
 	kind            llm.FailureKind
 	want            string
 }{
-	{"correct schema", "schema", "item", both(same), "", "ok"},
-	{"correct candidate", "candidate", "item", both(same), "", "ok"},
-	{"correct citations", "citations", "item", both(same), "", "ok"},
-	{"correct calendar", "calendar", "item", both(same), "", "ok"},
-	{"no memories keep the contract", "schema", "item", memories(), "", "ok"},
-	{"a source twice", "schema", "item", dropping(llm.InvalidShape, func(m *llm.ExtractMemory) { m.SourceRefIDs = []string{"s1", "s1"} }), "", "contract"},
-	{"an empty date range", "schema", "item", dropping(llm.InvalidShape, func(m *llm.ExtractMemory) {
+	{"correct schema", "schema", "item", answerBoth(keepSame), "", "ok"},
+	{"correct candidate", "candidate", "item", answerBoth(keepSame), "", "ok"},
+	{"correct citations", "citations", "item", answerBoth(keepSame), "", "ok"},
+	{"correct calendar", "calendar", "item", answerBoth(keepSame), "", "ok"},
+	{"no memories keep the contract", "schema", "item", answerMemories(), "", "ok"},
+	{"a source twice", "schema", "item", answerDropping(llm.InvalidShape, func(m *llm.ExtractMemory) { m.SourceRefIDs = []string{"s1", "s1"} }), "", "contract"},
+	{"an empty date range", "schema", "item", answerDropping(llm.InvalidShape, func(m *llm.ExtractMemory) {
 		m.Calendar = []llm.CalendarEntry{{Kind: llm.CalendarDate, PreviousEntryID: "c1", FromDate: "2026-10-08", ToDate: "2026-10-08"}}
 	}), "", "contract"},
-	{"an instant that lasts", "schema", "item", dropping(llm.InvalidShape, func(m *llm.ExtractMemory) {
-		m.Calendar = []llm.CalendarEntry{as2(call, func(e *llm.CalendarEntry) { e.ToAt = "2026-10-08T03:00:00.000Z" })}
+	{"an instant that lasts", "schema", "item", answerDropping(llm.InvalidShape, func(m *llm.ExtractMemory) {
+		m.Calendar = []llm.CalendarEntry{changeEntry(call, func(e *llm.CalendarEntry) { e.ToAt = "2026-10-08T03:00:00.000Z" })}
 	}), "", "contract"},
-	{"a zone from an uncited source", "schema", "item", dropping(llm.InvalidShape, zoneFromS2), "", "contract"},
-	{"a drop for an unshown message", "schema", "item", dropping(llm.CitationNotAdmitted, func(m *llm.ExtractMemory) {
+	{"a zone from an uncited source", "schema", "item", answerDropping(llm.InvalidShape, setZoneFromS2), "", "contract"},
+	{"a drop for an unshown message", "schema", "item", answerDropping(llm.CitationNotAdmitted, func(m *llm.ExtractMemory) {
 		m.SourceRefIDs = []string{"s1", "s99"}
 	}), "", "ok"},
 	{"refused", "schema", "item", llm.ExtractOutput{}, llm.Refused, "refused"},
-	{"no memories where some are", "candidate", "item", memories(), "", "missing"},
-	{"fewer than the least", "candidate", "item", answer(same), "", "too_few"},
-	{"memories where none are", "candidate", "none", both(same), "", "unexpected"},
-	{"none where none are", "candidate", "none", memories(), "", "ok"},
-	{"no supersession", "candidate", "item", dropping(llm.CalendarNotAdmitted, noSupersession), "", "supersedes"},
+	{"no memories where some are", "candidate", "item", answerMemories(), "", "missing"},
+	{"fewer than the least", "candidate", "item", answer(keepSame), "", "too_few"},
+	{"memories where none are", "candidate", "none", answerBoth(keepSame), "", "unexpected"},
+	{"none where none are", "candidate", "none", answerMemories(), "", "ok"},
+	{"no supersession", "candidate", "item", answerDropping(llm.CalendarNotAdmitted, clearSupersession), "", "supersedes"},
 	{"a supersession from another memory", "candidate", "item", llm.ExtractOutput{
-		Memories: []llm.ExtractMemory{as(projector(), func(m *llm.ExtractMemory) { m.SupersedesIDs = []string{"m1"} })},
-		Dropped:  []llm.ExtractDrop{{Memory: as(workshop(), noSupersession), Reason: llm.CalendarNotAdmitted}},
+		Memories: []llm.ExtractMemory{changeMemory(makeProjector(), func(m *llm.ExtractMemory) { m.SupersedesIDs = []string{"m1"} })},
+		Dropped:  []llm.ExtractDrop{{Memory: changeMemory(makeWorkshop(), clearSupersession), Reason: llm.CalendarNotAdmitted}},
 	}, "", "ok"},
-	{"a dropped memory counts", "candidate", "item", dropping(llm.AttributionNotAdmitted, func(m *llm.ExtractMemory) {
+	{"a dropped memory counts", "candidate", "item", answerDropping(llm.AttributionNotAdmitted, func(m *llm.ExtractMemory) {
 		m.SubjectRef = "p9"
 	}), "", "ok"},
 	{"timeout", "candidate", "item", llm.ExtractOutput{}, llm.Timeout, "timeout"},
-	{"Aisha's message cited for Ben", "candidate", "item", answer(same,
-		as(projector(), func(m *llm.ExtractMemory) { m.SourceRefIDs = []string{"s2", "s1"} })), "", "speaker"},
-	{"Ben as Aisha's speaker", "candidate", "item", both(func(m *llm.ExtractMemory) {
+	{"Aisha's message cited for Ben", "candidate", "item", answer(keepSame,
+		changeMemory(makeProjector(), func(m *llm.ExtractMemory) { m.SourceRefIDs = []string{"s2", "s1"} })), "", "speaker"},
+	{"Ben as Aisha's speaker", "candidate", "item", answerBoth(func(m *llm.ExtractMemory) {
 		m.SpeakerRef, m.SourceRefIDs = "p2", []string{"s1", "s2"}
 	}), "", "speaker"},
-	{"a subject is no speaker", "candidate", "item", both(func(m *llm.ExtractMemory) { m.SubjectRef = "p2" }), "", "ok"},
-	{"an unshown message", "citations", "item", dropping(llm.CitationNotAdmitted, func(m *llm.ExtractMemory) { m.SourceRefIDs = []string{"s1", "s99"} }), "", "citation_not_admitted"},
-	{"an ungiven memory", "citations", "item", dropping(llm.InvalidSupersession, func(m *llm.ExtractMemory) { m.SupersedesIDs = []string{"m1", "m42"} }), "", "invalid_supersession"},
-	{"an unknown predecessor", "citations", "item", dropping(llm.CalendarNotAdmitted, func(m *llm.ExtractMemory) {
+	{"a subject is no speaker", "candidate", "item", answerBoth(func(m *llm.ExtractMemory) { m.SubjectRef = "p2" }), "", "ok"},
+	{"an unshown message", "citations", "item", answerDropping(llm.CitationNotAdmitted, func(m *llm.ExtractMemory) { m.SourceRefIDs = []string{"s1", "s99"} }), "", "citation_not_admitted"},
+	{"an ungiven memory", "citations", "item", answerDropping(llm.InvalidSupersession, func(m *llm.ExtractMemory) { m.SupersedesIDs = []string{"m1", "m42"} }), "", "invalid_supersession"},
+	{"an unknown predecessor", "citations", "item", answerDropping(llm.CalendarNotAdmitted, func(m *llm.ExtractMemory) {
 		m.SourceRefIDs = []string{"s1", "s2"}
-		m.Calendar = []llm.CalendarEntry{as2(moved, func(e *llm.CalendarEntry) { e.PreviousEntryID = "c9" })}
+		m.Calendar = []llm.CalendarEntry{changeEntry(moved, func(e *llm.CalendarEntry) { e.PreviousEntryID = "c9" })}
 	}), "", "calendar_not_admitted"},
-	{"a predecessor of an unsuperseded memory", "citations", "item", dropping(llm.CalendarNotAdmitted, noSupersession), "", "calendar_not_admitted"},
-	{"an uncited zone", "citations", "item", dropping(llm.InvalidShape, zoneFromS2), "", "invalid_shape"},
-	{"Ben sent none of the cited", "citations", "item", dropping(llm.AttributionNotAdmitted, func(m *llm.ExtractMemory) { m.SpeakerRef = "p2" }), "", "attribution_not_admitted"},
-	{"no such subject", "citations", "item", dropping(llm.AttributionNotAdmitted, func(m *llm.ExtractMemory) { m.SubjectRef = "p9" }), "", "attribution_not_admitted"},
-	{"both cited", "citations", "item", both(func(m *llm.ExtractMemory) { m.SourceRefIDs = []string{"s1", "s2"} }), "", "ok"},
-	{"an entry replaced twice", "citations", "item", llm.ExtractOutput{Memories: []llm.ExtractMemory{workshop()},
-		Dropped: []llm.ExtractDrop{{Memory: as(projector(), func(m *llm.ExtractMemory) {
+	{"a predecessor of an unsuperseded memory", "citations", "item", answerDropping(llm.CalendarNotAdmitted, clearSupersession), "", "calendar_not_admitted"},
+	{"an uncited zone", "citations", "item", answerDropping(llm.InvalidShape, setZoneFromS2), "", "invalid_shape"},
+	{"Ben sent none of the cited", "citations", "item", answerDropping(llm.AttributionNotAdmitted, func(m *llm.ExtractMemory) { m.SpeakerRef = "p2" }), "", "attribution_not_admitted"},
+	{"no such subject", "citations", "item", answerDropping(llm.AttributionNotAdmitted, func(m *llm.ExtractMemory) { m.SubjectRef = "p9" }), "", "attribution_not_admitted"},
+	{"both cited", "citations", "item", answerBoth(func(m *llm.ExtractMemory) { m.SourceRefIDs = []string{"s1", "s2"} }), "", "ok"},
+	{"an entry replaced twice", "citations", "item", llm.ExtractOutput{Memories: []llm.ExtractMemory{makeWorkshop()},
+		Dropped: []llm.ExtractDrop{{Memory: changeMemory(makeProjector(), func(m *llm.ExtractMemory) {
 			m.SupersedesIDs, m.Calendar = []string{"m1"}, []llm.CalendarEntry{moved}
 		}), Reason: llm.CalendarNotAdmitted}}}, "", "calendar_not_admitted"},
-	{"a required message uncited", "citations", "item", answer(same), "", "required_not_cited"},
-	{"no memories cite nothing wrongly", "citations", "item", memories(), "", "ok"},
-	{"entries in any order", "calendar", "item", both(func(m *llm.ExtractMemory) { m.Calendar = []llm.CalendarEntry{moved, call} }), "", "ok"},
-	{"entries over two memories", "calendar", "item", answer(onlyMoved,
-		as(projector(), func(m *llm.ExtractMemory) { m.Calendar = []llm.CalendarEntry{call} })), "", "ok"},
-	{"an entry missing", "calendar", "item", both(onlyMoved), "", "missing_entry"},
-	{"an entry twice", "calendar", "item", answer(same,
-		as(projector(), func(m *llm.ExtractMemory) { m.Calendar = []llm.CalendarEntry{call} })), "", "extra_entry"},
-	{"an invented midnight", "calendar", "item", both(func(m *llm.ExtractMemory) {
-		m.Calendar = []llm.CalendarEntry{call, as2(call, func(e *llm.CalendarEntry) {
+	{"a required message uncited", "citations", "item", answer(keepSame), "", "required_not_cited"},
+	{"no memories cite nothing wrongly", "citations", "item", answerMemories(), "", "ok"},
+	{"entries in any order", "calendar", "item", answerBoth(func(m *llm.ExtractMemory) { m.Calendar = []llm.CalendarEntry{moved, call} }), "", "ok"},
+	{"entries over two memories", "calendar", "item", answer(keepOnlyMoved,
+		changeMemory(makeProjector(), func(m *llm.ExtractMemory) { m.Calendar = []llm.CalendarEntry{call} })), "", "ok"},
+	{"an entry missing", "calendar", "item", answerBoth(keepOnlyMoved), "", "missing_entry"},
+	{"an entry twice", "calendar", "item", answer(keepSame,
+		changeMemory(makeProjector(), func(m *llm.ExtractMemory) { m.Calendar = []llm.CalendarEntry{call} })), "", "extra_entry"},
+	{"an invented midnight", "calendar", "item", answerBoth(func(m *llm.ExtractMemory) {
+		m.Calendar = []llm.CalendarEntry{call, changeEntry(call, func(e *llm.CalendarEntry) {
 			e.FromAt, e.ToAt, e.PreviousEntryID = "2026-10-07T00:00:00.000Z", "2026-10-07T00:00:00.000Z", "c1"
 		})}
 	}), "", "wrong_entry"},
-	{"another zone", "calendar", "item", both(func(m *llm.ExtractMemory) {
-		m.Calendar = []llm.CalendarEntry{as2(call, func(e *llm.CalendarEntry) { e.TimeZone = "Asia/Kuala_Lumpur" }), moved}
+	{"another zone", "calendar", "item", answerBoth(func(m *llm.ExtractMemory) {
+		m.Calendar = []llm.CalendarEntry{changeEntry(call, func(e *llm.CalendarEntry) { e.TimeZone = "Asia/Kuala_Lumpur" }), moved}
 	}), "", "wrong_entry"},
-	{"no predecessor", "calendar", "item", both(func(m *llm.ExtractMemory) {
-		m.Calendar = []llm.CalendarEntry{call, as2(moved, func(e *llm.CalendarEntry) { e.PreviousEntryID = "" })}
+	{"no predecessor", "calendar", "item", answerBoth(func(m *llm.ExtractMemory) {
+		m.Calendar = []llm.CalendarEntry{call, changeEntry(moved, func(e *llm.CalendarEntry) { e.PreviousEntryID = "" })}
 	}), "", "wrong_entry"},
-	{"no memories, no entries", "calendar", "item", memories(), "", "missing_entry"},
-	{"none expected, none given", "calendar", "none", memories(), "", "ok"},
-	{"none expected, some given", "calendar", "none", both(same), "", "extra_entry"},
-	{"a dropped memory's entries count", "calendar", "item", dropping(llm.AttributionNotAdmitted, func(m *llm.ExtractMemory) {
+	{"no memories, no entries", "calendar", "item", answerMemories(), "", "missing_entry"},
+	{"none expected, none given", "calendar", "none", answerMemories(), "", "ok"},
+	{"none expected, some given", "calendar", "none", answerBoth(keepSame), "", "extra_entry"},
+	{"a dropped memory's entries count", "calendar", "item", answerDropping(llm.AttributionNotAdmitted, func(m *llm.ExtractMemory) {
 		m.SubjectRef = "p9"
 	}), "", "ok"},
-	{"no hint", "remember", "item", memories(), "", ""},
-	{"the hint cited", "remember", "asked", memories(about("s2")), "", "ok"},
-	{"the hint and context cited", "remember", "asked", memories(about("s2", "s1")), "", "ok"},
-	{"nothing remembered", "remember", "asked", memories(), "", "missing"},
-	{"only the context", "remember", "asked", memories(about("s1")), "", "hint_not_cited"},
-	{"one more ignoring the hint", "remember", "asked", memories(about("s2"), about("s1")), "", "hint_not_cited"},
-	{"fewer than asked", "remember", "minTwo", memories(about("s2")), "", "too_few"},
-	{"small talk kept out", "remember", "smallTalk", memories(), "", "ok"},
-	{"small talk remembered", "remember", "smallTalk", memories(about("s2")), "", "unexpected"},
+	{"no hint", "remember", "item", answerMemories(), "", ""},
+	{"the hint cited", "remember", "asked", answerMemories(makeAbout("s2")), "", "ok"},
+	{"the hint and context cited", "remember", "asked", answerMemories(makeAbout("s2", "s1")), "", "ok"},
+	{"nothing remembered", "remember", "asked", answerMemories(), "", "missing"},
+	{"only the context", "remember", "asked", answerMemories(makeAbout("s1")), "", "hint_not_cited"},
+	{"one more ignoring the hint", "remember", "asked", answerMemories(makeAbout("s2"), makeAbout("s1")), "", "hint_not_cited"},
+	{"fewer than asked", "remember", "minTwo", answerMemories(makeAbout("s2")), "", "too_few"},
+	{"small talk kept out", "remember", "smallTalk", answerMemories(), "", "ok"},
+	{"small talk remembered", "remember", "smallTalk", answerMemories(makeAbout("s2")), "", "unexpected"},
 	{"remember timeout", "remember", "asked", llm.ExtractOutput{}, llm.Timeout, "timeout"},
-	{"no kind of memory", "created", "item", memories(), "", ""},
-	{"a kind created", "created", "kind", memories(about("s1")), "", "ok"},
-	{"a kind missed", "created", "kind", memories(), "", "missing"},
-	{"a kind uncited", "created", "kind", memories(about("s2")), "", "required_not_cited"},
-	{"small talk is no kind", "created", "smallTalk", memories(), "", ""},
+	{"no kind of memory", "created", "item", answerMemories(), "", ""},
+	{"a kind created", "created", "kind", answerMemories(makeAbout("s1")), "", "ok"},
+	{"a kind missed", "created", "kind", answerMemories(), "", "missing"},
+	{"a kind uncited", "created", "kind", answerMemories(makeAbout("s2")), "", "required_not_cited"},
+	{"small talk is no kind", "created", "smallTalk", answerMemories(), "", ""},
 }
 
 func TestExtractGradesAreV1s(t *testing.T) {
@@ -223,18 +225,18 @@ func TestExtractGradesAreV1s(t *testing.T) {
 	}
 }
 
-func as2(e llm.CalendarEntry, change func(*llm.CalendarEntry)) llm.CalendarEntry {
+func changeEntry(e llm.CalendarEntry, change func(*llm.CalendarEntry)) llm.CalendarEntry {
 	change(&e)
 	return e
 }
 
-func zoneFromS2(m *llm.ExtractMemory) {
-	m.Calendar = []llm.CalendarEntry{as2(call, func(e *llm.CalendarEntry) { e.TimeZoneSourceRefID = "s2" })}
+func setZoneFromS2(m *llm.ExtractMemory) {
+	m.Calendar = []llm.CalendarEntry{changeEntry(call, func(e *llm.CalendarEntry) { e.TimeZoneSourceRefID = "s2" })}
 }
 
-func noSupersession(m *llm.ExtractMemory) { m.SupersedesIDs = nil }
+func clearSupersession(m *llm.ExtractMemory) { m.SupersedesIDs = nil }
 
-func onlyMoved(m *llm.ExtractMemory) { m.Calendar = []llm.CalendarEntry{moved} }
+func keepOnlyMoved(m *llm.ExtractMemory) { m.Calendar = []llm.CalendarEntry{moved} }
 
 // The datasets are v1's: every line decodes strictly and passes its checks, and each task's digest is the one its
 // baseline was recorded on.
