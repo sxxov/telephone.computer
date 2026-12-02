@@ -36,7 +36,7 @@ const (
 	// several times that, and keeps a broken server from making the core read without end.
 	answerBytesMax = 4 << 20
 	// deltaSecondsMax is the most delta-seconds, such as a max-age, that a cache counts: RFC 9111 §1.2.2 has it take
-	// 2^31 for any greater value, or one it cannot hold.
+	// this value for any greater one, or one it cannot hold.
 	deltaSecondsMax = 1 << 31
 )
 
