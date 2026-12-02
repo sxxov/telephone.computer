@@ -182,7 +182,7 @@ const (
 )
 
 // UnimplementedAPI implements API with methods that fail with their procedure's name and errors.ErrUnsupported.
-// The core embeds it, so each method it has not built yet fails until it is.
+// The core embeds it, so each method it does not define fails.
 type UnimplementedAPI struct{}
 
 func (UnimplementedAPI) LoginFlows(context.Context, *LoginFlowsRequest) (*LoginFlowsResponse, error) {

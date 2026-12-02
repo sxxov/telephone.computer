@@ -41,7 +41,6 @@ func readWireHex(t *testing.T, name string) string {
 	return ""
 }
 
-// makeRefusal returns a refused send: SendResponse{refused: {reason}}.
 func makeRefusal(reason corev1.SendRefusal) *corev1.SendResponse {
 	return &corev1.SendResponse{Outcome: &corev1.SendResponse_Refused_{Refused: &corev1.SendResponse_Refused{Reason: reason}}}
 }

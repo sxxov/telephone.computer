@@ -212,15 +212,15 @@ func writeInterfaces(g *protogen.GeneratedFile, services []*protogen.Service) (u
 	return unary, streams
 }
 
-// writeUnimplemented writes UnimplementedAPI, which the core embeds so that a method it has not built yet fails with
-// its procedure's name and errors.ErrUnsupported.
+// writeUnimplemented writes UnimplementedAPI, which the core embeds so that a method it does not define fails with its
+// procedure's name and errors.ErrUnsupported.
 func writeUnimplemented(g *protogen.GeneratedFile, services []*protogen.Service) {
 	ctx := g.QualifiedGoIdent(goContext.Ident("Context"))
 	unsupported := g.QualifiedGoIdent(goErrors.Ident("ErrUnsupported"))
 	errorf := g.QualifiedGoIdent(goFmt.Ident("Errorf"))
 	g.P()
 	g.P("// UnimplementedAPI implements API with methods that fail with their procedure's name and errors.ErrUnsupported.")
-	g.P("// The core embeds it, so each method it has not built yet fails until it is.")
+	g.P("// The core embeds it, so each method it does not define fails.")
 	g.P("type UnimplementedAPI struct{}")
 	for _, s := range services {
 		for _, m := range s.Methods {

@@ -66,7 +66,6 @@ func makeSized(n int) (*v1.BoundedRequest, error) {
 	return nil, fmt.Errorf("no padded request is %d bytes", n)
 }
 
-// callBounded calls Bounded on srv with req.
 func callBounded(srv *served, req *v1.BoundedRequest, opts ...connect.ClientOption) error {
 	_, err := fixturev1connect.NewEchoServiceClient(srv.Client(), srv.URL, opts...).Bounded(context.Background(), req)
 	return err
