@@ -1,6 +1,7 @@
 package swiftlint
 
 import (
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -28,7 +29,7 @@ func TestPlaceRuleScopesARuleFromIOS(t *testing.T) {
 		want     string
 	}{
 		{scope.Rule{Paths: []scope.Glob{"android/app"}}, "not under ios/"},
-		{scope.Rule{Exclude: []scope.Exclusion{{Path: "ios/App", Text: "m", Why: "w"}}}, "a path or a source alone"},
+		{scope.Rule{Exclude: []scope.Exclusion{{Path: "ios/App", Text: scope.ExclusionText{Regexp: regexp.MustCompile("m")}, Why: "w"}}}, "a path or a source alone"},
 	} {
 		if err := placeRule(&Rule{}, tc.declared); err == nil || !strings.Contains(err.Error(), tc.want) {
 			t.Errorf("placeRule(%+v) = %v, want an error saying %q", tc.declared, err, tc.want)

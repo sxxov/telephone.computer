@@ -25,12 +25,12 @@ const blockingSecurity = securityReviewer + " (blocking"
 var goModules = []string{"go.mod", "go.sum"}
 
 // reviewer names the one role that reviews t's branch before its gate, given the files the branch changes: the
-// security engineer when one is a custody file (scope.CustodyFile) or t's with line asks for it (blockingSecurity);
+// security engineer when one is a custody file (scope.IsCustodyFile) or t's with line asks for it (blockingSecurity);
 // else the conformance reviewer when t is high-risk or a file is a module's go.mod or go.sum, a bump whatever the
 // ticket says; else none (""), and the branch merges on a green gate.
 func reviewer(t Ticket, changed []string) string {
 	switch {
-	case strings.Contains(t.Fields["with"], blockingSecurity) || slices.ContainsFunc(changed, scope.CustodyFile):
+	case strings.Contains(t.Fields["with"], blockingSecurity) || slices.ContainsFunc(changed, scope.IsCustodyFile):
 		return securityReviewer
 	case t.Fields["risk"] == riskHigh ||
 		slices.ContainsFunc(changed, func(f string) bool { return slices.Contains(goModules, path.Base(f)) }):

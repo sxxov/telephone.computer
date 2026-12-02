@@ -22,7 +22,7 @@ func TestTheCoreRuleFailsWhenSharedLoggingHasNoErr(t *testing.T) {
 	analysistest.Run(run, fixture.Listed(t, filepath.Join(analysistest.TestData(), "noerr")), Analyzer,
 		scope.Root+"/core/client", scope.Root+"/core/alone")
 	reports := run.End()
-	want := loggingPath + " declares no Attrs.Err: " + reach.ErrNoMethod.Error()
+	want := scope.Logging + " declares no Attrs.Err: " + reach.ErrNoMethod.Error()
 	if len(reports) != 1 || !strings.Contains(reports[0], scope.Root+"/core/client: ") ||
 		!strings.HasSuffix(reports[0], want) {
 		t.Errorf("the run over a shared/logging with no Attrs.Err reported %q; want one report, core/client's: %s",

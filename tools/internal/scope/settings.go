@@ -1,17 +1,24 @@
 package scope
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 )
 
 // ReadSettings returns the settings of rules' rule name as a T (Rule.DecodeSettings), and panics with what is wrong
-// when it cannot: a rule that read no settings would pass everything by. A rule reads them as its package starts, in
-// the initializer of a package variable, so every other variable can use them.
+// when it cannot, or when the rule or its settings are missing: a rule that read no settings would pass everything by.
+// A rule reads them as its package starts, in the initializer of a package variable, so every other variable can use
+// them.
 func ReadSettings[T any](rules map[string]Rule, name string) T {
 	var settings T
-	if err := rules[name].DecodeSettings(&settings); err != nil {
+	rule, ok := rules[name]
+	err := rule.DecodeSettings(&settings)
+	if !ok || rule.Settings.IsZero() {
+		err = errors.New("missing")
+	}
+	if err != nil {
 		panic(fmt.Sprintf("%s: %s's settings: %v", LintName, name, err))
 	}
 	return settings

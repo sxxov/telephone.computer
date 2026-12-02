@@ -2,6 +2,7 @@ package scope
 
 import (
 	"path/filepath"
+	"regexp"
 	"sync"
 	"testing"
 
@@ -20,7 +21,7 @@ func TestConfineReadsWhatItsRuleReachesLessWhatItSpares(t *testing.T) {
 		Paths: []Glob{"server"},
 		Exclude: []Exclusion{
 			{Path: "server/inside/spared.go", Why: "a file of its own"},
-			{Text: `^found in quiet\.go$`, Why: "a message of its own"},
+			{Text: ExclusionText{Regexp: regexp.MustCompile(`^found in quiet\.go$`)}, Why: "a message of its own"},
 		},
 	}}
 	probe := confine(rules, &analysis.Analyzer{

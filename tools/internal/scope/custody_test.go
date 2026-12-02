@@ -8,7 +8,7 @@ import (
 
 // A custody file is one under a custody folder or a custody file itself, or one named for erasure anywhere; a folder
 // is matched element by element.
-func TestCustodyFile(t *testing.T) {
+func TestIsCustodyFile(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
 		file string
@@ -22,6 +22,7 @@ func TestCustodyFile(t *testing.T) {
 		{"tools/internal/given/calls.go", true},
 		{"mise.lock", true},
 		{"lint.yml", true},
+		{"tools/internal/scope/confine.go", true},
 		{"android/gradle/verification-metadata.xml", true},
 		{"server/chats/forget.go", true},
 		{"core/store/erase_test.go", true},
@@ -32,8 +33,8 @@ func TestCustodyFile(t *testing.T) {
 		{"tools/tickets/main.go", false},
 		{"android/gradle/libs.versions.toml", false},
 	} {
-		if got := scope.CustodyFile(tc.file); got != tc.want {
-			t.Errorf("CustodyFile(%q) = %v, want %v", tc.file, got, tc.want)
+		if got := scope.IsCustodyFile(tc.file); got != tc.want {
+			t.Errorf("IsCustodyFile(%q) = %v, want %v", tc.file, got, tc.want)
 		}
 	}
 }

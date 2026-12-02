@@ -16,7 +16,7 @@ import (
 )
 
 // Analyzer reports, in a _test.go file, the folder argument of a call to a lister that is neither a call to
-// fixture.Listed or a testing TempDir (keyed) nor a variable that every assignment in the package's test files gives
+// fixture.Listed or a testing TempDir (isKeyed) nor a variable that every assignment in the package's test files gives
 // such a call.
 var Analyzer = scope.Confine(&analysis.Analyzer{
 	Name: "listed",
@@ -32,7 +32,7 @@ type lister struct {
 	Folder   int            `yaml:"folder"`
 }
 
-// options are lint.yml's settings for the rule: our listers, and fixture.Listed, which opens each folder under the one it
+// options are lint.yml's settings for the rule: our listers, and the function that opens each folder under the one it
 // returns, so that go test keys the test on them.
 type options struct {
 	Listers []lister       `yaml:"listers"`
@@ -76,7 +76,7 @@ func run(pass *analysis.Pass) (any, error) {
 			if id, ok := folder.(*ast.Ident); ok && held[pass.TypesInfo.ObjectOf(id)] {
 				return true
 			}
-			if !keyed(pass, folder) {
+			if !isKeyed(pass, folder) {
 				pass.Reportf(folder.Pos(), "name a folder go list reads through fixture.Listed, so that go test reruns "+
 					"the test when a file in it changes")
 			}
@@ -101,7 +101,7 @@ func heldVariables(pass *analysis.Pass, files []*ast.File) map[types.Object]bool
 				continue
 			}
 			was, seen := held[obj]
-			held[obj] = len(lhs) == len(rhs) && keyed(pass, rhs[i]) && (!seen || was)
+			held[obj] = len(lhs) == len(rhs) && isKeyed(pass, rhs[i]) && (!seen || was)
 		}
 	}
 	for _, file := range files {
@@ -124,9 +124,9 @@ func heldVariables(pass *analysis.Pass, files []*ast.File) map[types.Object]bool
 	return held
 }
 
-// keyed reports whether expr is a call to fixture.Listed, or to the TempDir of testing's T, B, F or TB: a folder
+// isKeyed reports whether expr is a call to fixture.Listed, or to the TempDir of testing's T, B, F or TB: a folder
 // outside the module, which go test keys on nothing in.
-func keyed(pass *analysis.Pass, expr ast.Expr) bool {
+func isKeyed(pass *analysis.Pass, expr ast.Expr) bool {
 	call, ok := ast.Unparen(expr).(*ast.CallExpr)
 	if !ok {
 		return false

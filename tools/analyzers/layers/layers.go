@@ -53,15 +53,15 @@ type layer struct {
 // options are lint.yml's settings for the rule: its layers, and the one function that mounts a service.
 type options struct {
 	Modules []layer `yaml:"modules"`
-	// Mount is server/api's Mount, which serves a service with the options every service shares, the session gate
-	// first.
+	// Mount serves a service with the options every service shares, the session gate first, so no service is served
+	// without them.
 	Mount scope.Function `yaml:"mount"`
 }
 
 var settings = scope.ReadSettings[options](scope.Lint.Analyzers, "layers")
 
 func run(pass *analysis.Pass) (any, error) {
-	from := module(pass.Pkg.Path())
+	from := findModule(pass.Pkg.Path())
 	if from < 0 {
 		return nil, nil
 	}
@@ -88,7 +88,7 @@ func checkImports(pass *analysis.Pass, file *ast.File, from int, test bool) {
 		if err != nil {
 			continue
 		}
-		to := module(path)
+		to := findModule(path)
 		if to < 0 && scope.Under(path, scope.Root) {
 			pass.Reportf(spec.Pos(), "%s is in no module the layers know: a new module comes by proposal", path)
 		}
@@ -195,8 +195,8 @@ func serving(fn *types.Func) string {
 	return ""
 }
 
-// module returns the index in settings of the v3 module a package belongs to, or -1 for a package outside the
+// findModule returns the index in settings of the v3 module a package belongs to, or -1 for a package outside the
 // workspace.
-func module(path string) int {
+func findModule(path string) int {
 	return slices.IndexFunc(settings.Modules, func(l layer) bool { return scope.Under(path, string(l.Module)) })
 }

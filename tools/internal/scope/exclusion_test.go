@@ -1,6 +1,7 @@
 package scope_test
 
 import (
+	"regexp"
 	"testing"
 
 	"telephone.computer/tools/internal/scope"
@@ -19,9 +20,9 @@ func TestExclusionSparesWhatMatchesAllItGives(t *testing.T) {
 		{"another path", scope.Exclusion{Path: "core/bridge"}, "core/store/a.go", "m", false},
 		{"by path-except", scope.Exclusion{PathExcept: "core"}, "server/a.go", "m", true},
 		{"inside path-except", scope.Exclusion{PathExcept: "core"}, "core/a.go", "m", false},
-		{"by text", scope.Exclusion{Text: "^a .* b$"}, "core/a.go", "a word b", true},
-		{"another text", scope.Exclusion{Text: "^a .* b$"}, "core/a.go", "a word c", false},
-		{"path and text", scope.Exclusion{Path: "core", Text: "b"}, "server/a.go", "b", false},
+		{"by text", scope.Exclusion{Text: scope.ExclusionText{Regexp: regexp.MustCompile("^a .* b$")}}, "core/a.go", "a word b", true},
+		{"another text", scope.Exclusion{Text: scope.ExclusionText{Regexp: regexp.MustCompile("^a .* b$")}}, "core/a.go", "a word c", false},
+		{"path and text", scope.Exclusion{Path: "core", Text: scope.ExclusionText{Regexp: regexp.MustCompile("b")}}, "server/a.go", "b", false},
 		{"a source", scope.Exclusion{Source: "a"}, "core/a.go", "a", false},
 	} {
 		if got := tc.x.Spares(tc.file, tc.message); got != tc.want {

@@ -72,9 +72,9 @@ func placeRule(r *Rule, declared scope.Rule) error {
 	}
 	for _, x := range declared.Exclude {
 		switch {
-		case x.Path != "" && x.PathExcept == "" && x.Text == "" && x.Source == "":
+		case x.Path != "" && x.PathExcept == "" && x.Text.Regexp == nil && x.Source == "":
 			r.Excluded = append(r.Excluded, convert(x.Path))
-		case x.Source != "" && x.Path == "" && x.PathExcept == "" && x.Text == "":
+		case x.Source != "" && x.Path == "" && x.PathExcept == "" && x.Text.Regexp == nil:
 		default:
 			errs = append(errs, errors.New("a Swift rule's exclude entry gives a path or a source alone"))
 		}

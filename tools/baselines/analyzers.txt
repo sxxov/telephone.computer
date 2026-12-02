@@ -853,11 +853,9 @@ rules: analysed boundary bypass climb content disk interceptors layers listed lo
 1 verbs tools/analyzers/interceptors/interceptors.go#checker.qualifier
 1 verbs tools/analyzers/layers/layers.go#generatedHandler
 1 verbs tools/analyzers/layers/layers.go#handler
-1 verbs tools/analyzers/layers/layers.go#module
 1 verbs tools/analyzers/layers/layers.go#mountable
 1 verbs tools/analyzers/layers/layers.go#serving
 1 verbs tools/analyzers/listed/listed.go#heldVariables
-1 verbs tools/analyzers/listed/listed.go#keyed
 1 verbs tools/analyzers/logging/core.go#coreRuns
 1 verbs tools/analyzers/logging/decoded.go#checker.writable
 1 verbs tools/analyzers/logging/dependencies.go#checker.dependencyField
@@ -865,7 +863,6 @@ rules: analysed boundary bypass climb content disk interceptors layers listed lo
 1 verbs tools/analyzers/logging/logging.go#checker.constant
 1 verbs tools/analyzers/logging/logging.go#checker.field
 1 verbs tools/analyzers/logging/logging.go#checker.messageAt
-1 verbs tools/analyzers/logging/zerolog.go#inZerolog
 1 verbs tools/analyzers/logging/zerolog.go#refusedZerolog
 1 verbs tools/analyzers/sensitive/errs.go#errs.handsBack
 1 verbs tools/analyzers/sensitive/errs.go#errs.returns
@@ -1225,8 +1222,6 @@ rules: analysed boundary bypass climb content disk interceptors layers listed lo
 1 verbs tools/internal/reach/reach.go#Method
 1 verbs tools/internal/reach/reach.go#Uses
 1 verbs tools/internal/reach/reach.go#among
-1 verbs tools/internal/scope/custody.go#CustodyFile
-1 verbs tools/internal/scope/custody.go#folders
 1 verbs tools/internal/scope/patches.go#CarriedPatches
 1 verbs tools/internal/scope/scope.go#CgoCopy
 1 verbs tools/internal/scope/scope.go#CodeFile

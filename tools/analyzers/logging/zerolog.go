@@ -97,7 +97,7 @@ func checkZerolog(pass *analysis.Pass) error {
 			if !ok || refused.newFn == nil || pass.TypesInfo.Uses[id] != refused.newFn {
 				return true
 			}
-			if own := ownFile && inZerolog(stack); !own {
+			if own := ownFile && isInZerologOwner(stack); !own {
 				pass.Reportf(id.Pos(), "%s %s: %s", refused.newFn.FullName(), zerologNew, oneLogger)
 			}
 			return true
@@ -118,8 +118,8 @@ func checkZerolog(pass *analysis.Pass) error {
 	return nil
 }
 
-// inZerolog reports whether stack, the nodes enclosing one, is inside the function Zerolog.
-func inZerolog(stack []ast.Node) bool {
+// isInZerologOwner reports whether stack, the nodes enclosing one, is inside the function Zerolog.
+func isInZerologOwner(stack []ast.Node) bool {
 	for _, node := range stack {
 		if decl, ok := node.(*ast.FuncDecl); ok {
 			return decl.Recv == nil && decl.Name.Name == settings.Zerolog.Function

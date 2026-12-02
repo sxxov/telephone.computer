@@ -159,9 +159,10 @@ places:
 
   # The paths whose change the security engineer reviews before it merges (proposal 0028), besides the content path
   # and the secret and identifier readers: the types, logging and process hardening that hold custody; the recorder and
-  # its scrubber; the analyzers and walks that enforce custody; this file, which lists custody and who may reveal; and
-  # the lockfiles no check verifies, Gradle's verification metadata and mise's (a go.sum is checked against Go's
-  # checksum database). A file named for erasure counts wherever it is (scope.CustodyFile).
+  # its scrubber; the analyzers and walks that enforce custody, and scope, which decides where they read; this file,
+  # which lists custody and who may reveal; and the lockfiles no check verifies, Gradle's verification metadata and
+  # mise's (a go.sum is checked against Go's checksum database). A file named for erasure counts wherever it is
+  # (scope.IsCustodyFile).
   custody:
     - shared/sensitive
     - shared/logging
@@ -172,6 +173,7 @@ places:
     - tools/analyzers/content
     - tools/analyzers/logging
     - tools/analyzers/disk
+    - tools/internal/scope
     - tools/internal/given
     - tools/internal/privacy
     - tools/sensitivity

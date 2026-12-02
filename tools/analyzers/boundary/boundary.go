@@ -83,11 +83,11 @@ type cloner struct {
 	Package scope.Package `yaml:"package"`
 }
 
-// options are lint.yml's settings for the rule: the cloners, and core/bridge/markup, whose HTML.Scan database/sql calls to
-// read a row's markup back.
+// options are lint.yml's settings for the rule.
 type options struct {
-	Cloners []cloner      `yaml:"cloners"`
-	Markup  scope.Package `yaml:"markup"`
+	Cloners []cloner `yaml:"cloners"`
+	// Markup is the package whose HTML.Scan database/sql calls to read a row's markup back.
+	Markup scope.Package `yaml:"markup"`
 }
 
 var settings = scope.ReadSettings[options](scope.Lint.Analyzers, "boundary")

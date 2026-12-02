@@ -57,8 +57,6 @@ var Analyzer = scope.Confine(&analysis.Analyzer{
 
 const slogPath = "log/slog"
 
-var loggingPath = scope.Logging
-
 // messages are the *slog.Logger methods that take a message, each with its message's place among the arguments.
 var messages = map[string]int{
 	"Debug": 0, "Info": 0, "Warn": 0, "Error": 0,
@@ -99,7 +97,7 @@ func run(pass *analysis.Pass) (any, error) {
 		return nil, nil
 	}
 	c := &checker{
-		pass: pass, own: scope.Under(pass.Pkg.Path(), loggingPath), harness: scope.Under(pass.Pkg.Path(), scope.Harness...),
+		pass: pass, own: scope.Under(pass.Pkg.Path(), scope.Logging), harness: scope.Under(pass.Pkg.Path(), scope.Harness...),
 		held: holds.New(isOwned, holds.Reflected, holds.Through), named: holds.New(isName, holds.Reflected, holds.Through),
 	}
 	if slog := reach.Imported(pass.Pkg, slogPath); slog != nil {
@@ -219,7 +217,7 @@ func (c *checker) checkIdent(id *ast.Ident) {
 func (c *checker) checkCall(call *ast.CallExpr) {
 	if tv, ok := c.pass.TypesInfo.Types[call.Fun]; ok && tv.IsType() {
 		switch {
-		case is(tv.Type, loggingPath, "Name") && len(call.Args) == 1 && !c.constant(call.Args[0]):
+		case is(tv.Type, scope.Logging, "Name") && len(call.Args) == 1 && !c.constant(call.Args[0]):
 			c.pass.Reportf(call.Pos(), "logging.Name of a value: a Name is one of the code's own constants, never a "+
 				"user's or a sender's")
 		case is(tv.Type, scope.Connect, "Spec"):
@@ -355,7 +353,7 @@ func isOwned(t types.Type) bool {
 // isName reports whether t is logging.Name, by any alias.
 func isName(t types.Type) bool {
 	named, ok := types.Unalias(t).(*types.Named)
-	return ok && names.Full(named.Obj()) == loggingPath+".Name"
+	return ok && names.Full(named.Obj()) == scope.Logging+".Name"
 }
 
 // isMadeByLogging reports whether expr is what a function of shared/logging returns.
@@ -365,7 +363,7 @@ func (c *checker) isMadeByLogging(expr ast.Expr) bool {
 		return false
 	}
 	fn, ok := typeutil.Callee(c.pass.TypesInfo, call).(*types.Func)
-	return ok && fn.Pkg() != nil && fn.Pkg().Path() == loggingPath
+	return ok && fn.Pkg() != nil && fn.Pkg().Path() == scope.Logging
 }
 
 // isLoggerType reports whether a value of type t logs: a *slog.Logger, a *log.Logger or a slog.Handler.
@@ -380,4 +378,4 @@ func (c *checker) isLoggerType(t types.Type) bool {
 }
 
 // owned are the types whose values are the code's own: what the log keeps as a Name, a procedure or a message.
-var owned = map[string]bool{loggingPath + ".Name": true, scope.Connect + ".Spec": true, slogPath + ".Record": true}
+var owned = map[string]bool{scope.Logging + ".Name": true, scope.Connect + ".Spec": true, slogPath + ".Record": true}

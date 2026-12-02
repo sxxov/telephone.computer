@@ -17,14 +17,14 @@ import (
 
 // coreRuns reports whether a package at path runs in the core (scope.CoreRuns), but shared/logging, which defines Err.
 func coreRuns(path string) bool {
-	return scope.Under(path, scope.CoreRuns...) && !scope.Under(path, loggingPath)
+	return scope.Under(path, scope.CoreRuns...) && !scope.Under(path, scope.Logging)
 }
 
 // checkCoreErrText reports, in pass's files but generated ones, each place code can call logging.Attrs.Err
 // (reach.Uses). It fails when the package reaches shared/logging but finds no Attrs.Err there (reach.Method), which
 // would leave it refusing nothing.
 func checkCoreErrText(pass *analysis.Pass) error {
-	errText, err := reach.Method(pass.Pkg, loggingPath, "Attrs", "Err")
+	errText, err := reach.Method(pass.Pkg, scope.Logging, "Attrs", "Err")
 	if errText == nil {
 		return err
 	}
