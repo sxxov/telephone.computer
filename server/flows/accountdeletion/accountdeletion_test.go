@@ -11,6 +11,7 @@ import (
 	"telephone.computer/server/authz"
 	"telephone.computer/server/harness/disk"
 	"telephone.computer/server/harness/host"
+	"telephone.computer/server/identity/oidc"
 	"telephone.computer/shared/canon"
 	apiv1 "telephone.computer/shared/gen/api/v1"
 	"telephone.computer/shared/gen/api/v1/apiv1connect"
@@ -31,7 +32,7 @@ func TestDeletingAnAccountTakesItOutOfItsSpaces(t *testing.T) {
 	if member := findSpace(seen.GetSpaces(), space).GetMembers(); !hasMember(member, ana[0].id) {
 		t.Fatalf("before the deletion ben's Space lists %v; want ana in it", member)
 	}
-	confirm, err := host.ConfirmDeletion(ana[0].subject)
+	confirm, err := oidc.ConfirmDev([]byte(host.DevKey), ana[0].subject)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -65,7 +66,7 @@ func TestASpaceOwnerCannotDeleteTheirAccount(t *testing.T) {
 	ben := signIn(t, url, "ben")
 	space := makeSpace(t, ana, ben)
 	before := readState(t, ana)
-	confirm, err := host.ConfirmDeletion(ana.subject)
+	confirm, err := oidc.ConfirmDev([]byte(host.DevKey), ana.subject)
 	if err != nil {
 		t.Fatal(err)
 	}

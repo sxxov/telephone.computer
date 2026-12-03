@@ -307,7 +307,9 @@ func SignInDev(key []byte, subject string) (*apiv1.SignInRequest, error) {
 }
 
 // ConfirmDev returns a deletion of subject's account through the dev provider, confirmed as SignInDev signs in: a
-// fresh token SignDev signs with key, issued now, carrying a random nonce.
+// fresh token SignDev signs with key, issued now, carrying a random nonce. It lives here, beside SignInDev, rather
+// than in the tests that delete: the request carries the token and nonce in fields marked SENSITIVITY_SECRET, which
+// only server/identity may fill (lint.yml's secret-fields).
 func ConfirmDev(key []byte, subject string) (*apiv1.DeleteAccountRequest, error) {
 	nonce := rand.Text()
 	token, err := SignDev(key, subject, nonce, time.Now())
