@@ -397,12 +397,16 @@ type Phone struct {
 	lid    types.JID // the LID the companion it links gets: the account's, with the companion's device
 	store  *store.Device
 
-	mu           sync.Mutex
-	appState     *appState
-	transport    *noiseTransport                                    // the pairing companion's socket
-	registration *waWa6.ClientPayload_DevicePairingRegistrationData // the pairing companion's keys
-	refs         []string                                           // the references of the QR codes offered to it
-	sealed       []byte                                             // the companion's ephemeral key, sealed under the code
+	mu       sync.Mutex
+	appState *appState
+	// transport is the pairing companion's socket.
+	transport *noiseTransport
+	// registration is the pairing companion's keys.
+	registration *waWa6.ClientPayload_DevicePairingRegistrationData
+	// refs are the references of the QR codes offered to it.
+	refs []string
+	// sealed is the companion's ephemeral key, sealed under the code.
+	sealed []byte
 	// ref is the pairing's reference, which the phone's answers repeat.
 	ref []byte
 	// shared is what the phone's and the companion's ephemeral keys agree on.

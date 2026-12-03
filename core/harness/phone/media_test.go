@@ -113,7 +113,7 @@ func (p *pairingHistory) addKeys(seq int, line *events.Message) (*events.Message
 			}
 		}
 	case notice.GetDirectPath() != "":
-		kept, err := p.keep(seq, notice)
+		kept, err := p.keepHistoryChunk(seq, notice)
 		if err != nil {
 			return nil, err
 		}
@@ -128,9 +128,10 @@ func (p *pairingHistory) addKeys(seq int, line *events.Message) (*events.Message
 	return &served, nil
 }
 
-// keep has the fake keep the chunk the tap fetched for notice, the notification at seq, and returns the fake's
-// notification of it.
-func (p *pairingHistory) keep(seq int, notice *waE2E.HistorySyncNotification) (*waE2E.HistorySyncNotification, error) {
+// keepHistoryChunk returns the fake's notification of the chunk it keeps.
+func (p *pairingHistory) keepHistoryChunk(seq int, notice *waE2E.HistorySyncNotification) (
+	*waE2E.HistorySyncNotification, error,
+) {
 	for _, entry := range p.entries[seq+1:] {
 		if chunk, ok := entry.Decoded.(*events.HistorySync); ok && proto.Equal(chunk.Notification, notice) {
 			kept, err := p.server.KeepMediaHistory(chunk.Data, notice)
