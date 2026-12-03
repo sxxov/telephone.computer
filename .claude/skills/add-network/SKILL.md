@@ -24,10 +24,10 @@ description: Add a chat network the core reaches through a mautrix bridgev2 conn
 6. Put a process-wide logger the network's libraries set up in a leaf package beside it, routed to the bridge's log
    by the wrapper's `Init`, so no line keeps its text.
 7. List each protocol library the network imports that is not a mautrix connector in
-   `tools/analyzers/upstream/upstream.go#protocolClients`, so only `core/networks` may import it.
+   `tools/lint/upstream/upstream.go#protocolClients`, so only `core/networks` may import it.
 8. A recorder tap, if the connector offers a hook that sees raw events, goes in
    `core/networks/<name>/recorder_tap.go` under `//go:build recorder`. The tap analyzer knows only mautrix-whatsapp's
-   hook (`tools/analyzers/tap/tap.go#Hook`): teach it the new connector's hook in the same change, or nothing checks
+   hook (`tools/lint/tap/tap.go#Hook`): teach it the new connector's hook in the same change, or nothing checks
    that the hook is set only there.
 9. Add the package's word to `tools/lint/packages.txt`. `core/api/api.go#NewCore` is the one place that hands
    `core.New` its network, and `core.New` takes one, so a second network needs it to take several first: a
