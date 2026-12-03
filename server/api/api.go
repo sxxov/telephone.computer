@@ -90,8 +90,14 @@ func Mount[S any](m *Mux, newHandler func(S, ...connect.HandlerOption) (string, 
 	m.mux.Handle(newHandler(srv, m.opts...))
 }
 
-// RouteWithoutBody serves a plain route that reads no body, such as GET /healthz.
-func (m *Mux) RouteWithoutBody(pattern string, h http.Handler) { m.mux.Handle(pattern, h) }
+// RouteWithoutBody serves a plain route that reads no body, such as GET /healthz. h is handed an empty body whatever
+// the request sends, since only RouteWithBody caps what a handler reads.
+func (m *Mux) RouteWithoutBody(pattern string, h http.Handler) {
+	m.mux.Handle(pattern, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		r.Body = http.NoBody
+		h.ServeHTTP(w, r)
+	}))
+}
 
 // RouteWithBody serves a plain route that a request without a session reaches with a body, such as a chat app's web
 // push or a store's webhook: h reads at most bodyBytesMax bytes of it, and each request is logged by pattern, never by

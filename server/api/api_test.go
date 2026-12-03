@@ -282,7 +282,7 @@ func TestASlowBodyIsCutOffAtTheReadTimeout(t *testing.T) {
 		}
 		read := make(chan result)
 		mux := api.NewMux(logging.New(io.Discard), endpoint.Open)
-		mux.RouteWithoutBody("POST /upload", http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		mux.RouteWithBody("POST /upload", 1<<10, http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
 			body, err := io.ReadAll(r.Body)
 			read <- result{string(body), err}
 		}))
@@ -322,6 +322,29 @@ func TestASlowBodyIsCutOffAtTheReadTimeout(t *testing.T) {
 		}
 		clients.Wait()
 	})
+}
+
+// A route that reads no body hands its handler none, whatever the request sends, so no read there goes uncapped.
+func TestARouteWithoutBodyReadsNothingOfASentBody(t *testing.T) {
+	t.Parallel()
+	read := make(chan []byte, 1)
+	mux := api.NewMux(logging.New(io.Discard), endpoint.Open)
+	mux.RouteWithoutBody("POST /", http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		read <- body
+	}))
+	ts := endpoint.Serve(mux, logging.New(io.Discard))
+	defer ts.Close()
+	res, err := ts.Client().Post(ts.URL, "text/plain", strings.NewReader("unread"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := res.Body.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if body := <-read; len(body) != 0 {
+		t.Errorf("the handler read %d bytes of the body, want none", len(body))
+	}
 }
 
 // A header block well over HeaderBytesMax is refused before any handler runs, where net/http's default lets a
