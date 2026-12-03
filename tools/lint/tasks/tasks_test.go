@@ -22,7 +22,7 @@ import (
 	"telephone.computer/tools/internal/mise"
 )
 
-var separator = regexp.MustCompile(`&&|\|\||;|\|`)
+var separatorPattern = regexp.MustCompile(`&&|\|\||;|\|`)
 
 // loadTasks reads the repository's tasks through mise, which reads mise.toml (fixture.FindOutside).
 func loadTasks(t *testing.T) map[string]mise.Task {
@@ -118,7 +118,7 @@ func listScripts(task mise.Task) []string {
 func splitCommands(scripts []string) [][]string {
 	var all [][]string
 	for _, script := range scripts {
-		for _, command := range separator.Split(script, -1) {
+		for _, command := range separatorPattern.Split(script, -1) {
 			words := strings.Fields(command)
 			for len(words) > 0 && strings.Contains(words[0], "=") { // VAR=value before the program
 				words = words[1:]

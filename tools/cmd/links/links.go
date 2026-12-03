@@ -16,11 +16,11 @@ import (
 )
 
 var (
-	inline     = regexp.MustCompile(`\]\(\s*(<[^>]*>|[^)\s]+)`)
-	reference  = regexp.MustCompile(`^\s{0,3}\[[^\]]+\]:\s*(<[^>]*>|\S+)`)
-	codeSpan   = regexp.MustCompile("`+[^`]*`+")
-	hasScheme  = regexp.MustCompile(`^[a-zA-Z][a-zA-Z0-9+.-]*:`)
-	fenceStart = regexp.MustCompile("^\\s{0,3}(```|~~~)")
+	inlinePattern    = regexp.MustCompile(`\]\(\s*(<[^>]*>|[^)\s]+)`)
+	referencePattern = regexp.MustCompile(`^\s{0,3}\[[^\]]+\]:\s*(<[^>]*>|\S+)`)
+	codeSpan         = regexp.MustCompile("`+[^`]*`+")
+	schemePattern    = regexp.MustCompile(`^[a-zA-Z][a-zA-Z0-9+.-]*:`)
+	fenceStart       = regexp.MustCompile("^\\s{0,3}(```|~~~)")
 )
 
 // listMarkdown lists the Markdown files the check reads in the repository at root: tracked ones alone, since a checkout
@@ -111,10 +111,10 @@ func Extract(file, text string) []Link {
 		}
 		content = codeSpan.ReplaceAllString(content, "")
 		var targets []string
-		for _, match := range inline.FindAllStringSubmatch(content, -1) {
+		for _, match := range inlinePattern.FindAllStringSubmatch(content, -1) {
 			targets = append(targets, match[1])
 		}
-		if match := reference.FindStringSubmatch(content); match != nil {
+		if match := referencePattern.FindStringSubmatch(content); match != nil {
 			targets = append(targets, match[1])
 		}
 		for _, target := range targets {
@@ -129,7 +129,7 @@ func Extract(file, text string) []Link {
 // resolveTarget returns the repository path a link target names, and false for a URL, an anchor or an empty target.
 func resolveTarget(dir, target string) (string, bool) {
 	target = strings.TrimSuffix(strings.TrimPrefix(target, "<"), ">")
-	if hasScheme.MatchString(target) || strings.HasPrefix(target, "//") {
+	if schemePattern.MatchString(target) || strings.HasPrefix(target, "//") {
 		return "", false
 	}
 	target, _, _ = strings.Cut(target, "#")

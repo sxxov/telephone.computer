@@ -21,7 +21,7 @@ var requiredSections = []string{"## Steps", "## Reference", "## Done when"}
 // which starts and continues the others.
 var everyTool = []string{"delivery-lead"}
 
-var ticket = regexp.MustCompile(`\bV[0-9]+-[0-9]+\b`)
+var ticketPattern = regexp.MustCompile(`\bV[0-9]+-[0-9]+\b`)
 
 type problem struct {
 	file string
@@ -68,7 +68,7 @@ func newChecker(fsys fs.FS, tasks map[string]mise.Task) (*checker, error) {
 			before = before[:i]
 		}
 		names := extractNames(before, ".")
-		if len(names) > 0 && !ticket.MatchString(before) {
+		if len(names) > 0 && !ticketPattern.MatchString(before) {
 			c.reportProblem(agentsFile, b.line, "a %q item names %s without the ticket that creates it", notBuilt, names[0])
 		}
 		for _, n := range names {

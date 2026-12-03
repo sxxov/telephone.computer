@@ -11,7 +11,7 @@ import (
 	"telephone.computer/tools/internal/fixture"
 )
 
-var want = regexp.MustCompile("// want `([^`]*)`")
+var wantPattern = regexp.MustCompile("// want `([^`]*)`")
 
 // TestFixtures runs the analyzer on each fixture module (v1's runtime, v1's runtime untagged, and v3's core), in the
 // builds with and without the recorder tag, and holds its findings to the `// want` marks in every Go file of the
@@ -22,7 +22,7 @@ func TestTap(t *testing.T) {
 		for _, tags := range []string{"", Tag} {
 			t.Run(module+"/tags="+tags, func(t *testing.T) {
 				dir := fixture.PrepareListed(t, filepath.Join("testdata", module))
-				marks, err := driver.ReadMarks(dir, ".go", want)
+				marks, err := driver.ReadMarks(dir, ".go", wantPattern)
 				if err != nil {
 					t.Fatal(err)
 				}

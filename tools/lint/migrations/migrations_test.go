@@ -154,8 +154,8 @@ func TestMigrationFilesFailWhenMisnamedOrOutOfTurn(t *testing.T) {
 	}
 }
 
-// check is a CHECK (column IN (...)), with the enum its tag names, if any.
-var check = regexp.MustCompile(`(?is)CHECK\s*\(\s*(\w+)\s+IN\s*\(([^)]*)\)\s*(?:/\*\s*enum\s+([\w.]+)\s*\*/\s*)?\)`)
+// checkPattern is a CHECK (column IN (...)), with the enum its tag names, if any.
+var checkPattern = regexp.MustCompile(`(?is)CHECK\s*\(\s*(\w+)\s+IN\s*\(([^)]*)\)\s*(?:/\*\s*enum\s+([\w.]+)\s*\*/\s*)?\)`)
 
 // column is a column whose CHECK lists names: table.column, the names, and the enum its tag names ("" for none).
 type column struct {
@@ -196,7 +196,7 @@ func listStatements(t *testing.T, db *sql.DB) []statement {
 func listEnumColumns(schema []statement) []column {
 	var columns []column
 	for _, s := range schema {
-		for _, m := range check.FindAllStringSubmatch(s.sql, -1) {
+		for _, m := range checkPattern.FindAllStringSubmatch(s.sql, -1) {
 			var listed []string
 			for _, v := range strings.Split(m[2], ",") {
 				listed = append(listed, strings.Trim(strings.TrimSpace(v), "'"))
@@ -207,28 +207,28 @@ func listEnumColumns(schema []statement) []column {
 	return columns
 }
 
-// literal is a name a statement compares with an enum column, tagged with its enum, as a trigger's body does:
+// literalPattern is a name a statement compares with an enum column, tagged with its enum, as a trigger's body does:
 // kind = 'doorbell' /* enum server.v1.DeferredKind */.
-var literal = regexp.MustCompile(`'([^']*)'\s*/\*\s*enum\s+([\w.]+)\s*\*/`)
+var literalPattern = regexp.MustCompile(`'([^']*)'\s*/\*\s*enum\s+([\w.]+)\s*\*/`)
 
-// tag is any enum tag, which a CHECK's list or a literal must hold.
-var tag = regexp.MustCompile(`/\*\s*enum\b`)
+// enumTagPattern is any enum tag, which a CHECK's list or a literal must hold.
+var enumTagPattern = regexp.MustCompile(`/\*\s*enum\b`)
 
 // checkLiterals reports each tagged name of the schema that its enum's generated Value does not store, and each
 // statement holding a tag that follows neither a CHECK's list nor a quoted name, which nothing would compare.
 func checkLiterals(schema []statement) []string {
 	var out []string
 	for _, s := range schema {
-		held := len(literal.FindAllString(s.sql, -1))
-		for _, m := range check.FindAllStringSubmatch(s.sql, -1) {
+		held := len(literalPattern.FindAllString(s.sql, -1))
+		for _, m := range checkPattern.FindAllStringSubmatch(s.sql, -1) {
 			if m[3] != "" {
 				held++
 			}
 		}
-		if held != len(tag.FindAllString(s.sql, -1)) {
+		if held != len(enumTagPattern.FindAllString(s.sql, -1)) {
 			out = append(out, s.name+": an enum tag follows neither a CHECK's list nor a quoted name: tag the name itself")
 		}
-		for _, m := range literal.FindAllStringSubmatch(s.sql, -1) {
+		for _, m := range literalPattern.FindAllStringSubmatch(s.sql, -1) {
 			want, err := listStoredNames(m[2])
 			switch {
 			case err != nil:
@@ -241,10 +241,10 @@ func checkLiterals(schema []statement) []string {
 	return out
 }
 
-// fts5 is a statement that makes an FTS5 table, and the tokenize option it names, if any.
+// fts5Pattern is a statement that makes an FTS5 table, and the tokenize option it names, if any.
 var (
-	fts5     = regexp.MustCompile(`(?is)^CREATE\s+VIRTUAL\s+TABLE\b.*\bUSING\s+fts5\s*\(`)
-	tokenize = regexp.MustCompile(`(?i)\btokenize\s*=\s*'([^']*)'`)
+	fts5Pattern     = regexp.MustCompile(`(?is)^CREATE\s+VIRTUAL\s+TABLE\b.*\bUSING\s+fts5\s*\(`)
+	tokenizePattern = regexp.MustCompile(`(?i)\btokenize\s*=\s*'([^']*)'`)
 )
 
 // checkTokenizers reports each FTS5 table of the schema whose tokenize option is not tokenizer.Tokenizer, which
@@ -252,10 +252,10 @@ var (
 func checkTokenizers(schema []statement) []string {
 	var out []string
 	for _, s := range schema {
-		if !fts5.MatchString(s.sql) {
+		if !fts5Pattern.MatchString(s.sql) {
 			continue
 		}
-		if m := tokenize.FindStringSubmatch(s.sql); m == nil || m[1] != tokenizer.Tokenizer {
+		if m := tokenizePattern.FindStringSubmatch(s.sql); m == nil || m[1] != tokenizer.Tokenizer {
 			out = append(out, fmt.Sprintf("%s: an FTS5 table says tokenize = '%s', as tokenizer.IndexText writes "+
 				"its text for", s.name, tokenizer.Tokenizer))
 		}

@@ -101,7 +101,7 @@ func parseAppSteps(words []string) ([]appStep, string) {
 	var msgs []string
 	for _, arg := range args {
 		switch {
-		case !literal.MatchString(arg):
+		case !literalPattern.MatchString(arg):
 			msgs = append(msgs, "passes "+arg+" to tools/cmd/https, which is not a literal flag or path: write each "+
 				"as it is")
 		case !strings.HasPrefix(arg, "-"):
@@ -122,7 +122,7 @@ func parseAppSteps(words []string) ([]appStep, string) {
 func deleteSteps(args []string) []appStep {
 	var steps []appStep
 	for _, arg := range args {
-		if !strings.HasPrefix(arg, "-") && literal.MatchString(arg) {
+		if !strings.HasPrefix(arg, "-") && literalPattern.MatchString(arg) {
 			steps = append(steps, appStep{product: filepath.Clean(arg), deletes: true})
 		}
 	}
@@ -154,7 +154,7 @@ func parseADBSteps(args []string) ([]appStep, string) {
 
 // literal is a word of a tools/cmd/https read that the shell passes on as it is, a flag or a path: no expansion, glob
 // or quote inside it can turn it into another flag, -dev for one.
-var literal = regexp.MustCompile(`^[\w./=-]+$`)
+var literalPattern = regexp.MustCompile(`^[\w./=-]+$`)
 
 // stripQuotes returns words with the quotes around each trimmed, as the shell passes them on.
 func stripQuotes(words []string) []string {
@@ -248,9 +248,10 @@ func formatAPK(variant string) string {
 	return fmt.Sprintf(apks, variant, variant)
 }
 
-// joiner is what joins two commands in a run line: && runs the next only if the last succeeded, and ||, ;, | and &
-// run it whatever the last did, or what a pipe's last command did. A line of several lines is checkOneLiners' problem.
-var joiner = regexp.MustCompile(`&&|\|\||[;|&]`)
+// joinerPattern is what joins two commands in a run line: && runs the next only if the last succeeded, and ||, ;, | and
+// & run it whatever the last did, or what a pipe's last command did. A line of several lines is checkOneLiners'
+// problem.
+var joinerPattern = regexp.MustCompile(`&&|\|\||[;|&]`)
 
 // reader is the words a read starts with, its program: tools/cmd/https, by go run from the repository's root.
 var reader = []string{"go", "run", "." + serverReader}
@@ -355,12 +356,12 @@ func passesDev(words []string) bool {
 // adb's, of the APK the build the read follows wrote: Gradle's install and launch tasks build the app again, unread
 // (gradleInstall), and so do its connected test runs, the benchmark module's included (connectedRun), which
 // tools/cmd/jank replaces. A run line that deletes, builds, reads or installs a product joins its commands with &&
-// alone (joiner), so a failure stops the rest of it; it names tools/cmd/https only in a read, a command of its own that
-// starts go run ./tools/cmd/https (splitAsWritten); and a step counts only where sh runs it, outside a string or a
-// comment (collectAppCommands). No run line gives one command its own TELEPHONE_SERVER, which the read would not see; a
-// run line may pass $TELEPHONE_SERVER on, as xcodebuild needs. Only a dev:* task passes -dev, which allows loopback,
-// and a read passes no flag but readerFlags. vars is [vars] as mise renders it (mise.ReadVars): a task's {{vars.NAME}}
-// counts as what it names (checkVarsFilledIn).
+// alone (joinerPattern), so a failure stops the rest of it; it names tools/cmd/https only in a read, a command of its
+// own that starts go run ./tools/cmd/https (splitAsWritten); and a step counts only where sh runs it, outside a string
+// or a comment (collectAppCommands). No run line gives one command its own TELEPHONE_SERVER, which the read would not
+// see; a run line may pass $TELEPHONE_SERVER on, as xcodebuild needs. Only a dev:* task passes -dev, which allows
+// loopback, and a read passes no flag but readerFlags. vars is [vars] as mise renders it (mise.ReadVars): a task's
+// {{vars.NAME}} counts as what it names (checkVarsFilledIn).
 func checkAppBuildsReadTheirServer(vars map[string]string, tasks map[string]mise.Task) []problem {
 	var found []problem
 	for name, task := range tasks {
@@ -381,7 +382,7 @@ func checkAppBuildsReadTheirServer(vars map[string]string, tasks map[string]mise
 			for _, msg := range splitAsWritten(line) {
 				found = append(found, problem{name, msg})
 			}
-			joins := joiner.FindAllString(line, -1)
+			joins := joinerPattern.FindAllString(line, -1)
 			at := slices.IndexFunc(joins, func(j string) bool { return j != "&&" })
 			switch {
 			case at < 0:

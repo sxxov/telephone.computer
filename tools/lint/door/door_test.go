@@ -38,8 +38,8 @@ var (
 	named   = tables.Named
 )
 
-// parameter returns a sqlc macro that names a parameter, which SQLite reads as @name.
-var parameter = regexp.MustCompile(`sqlc\.(?:arg|narg|slice)\(\s*'?(\w+)'?\s*\)`)
+// parameterPattern matches a sqlc macro that names a parameter, which SQLite reads as @name.
+var parameterPattern = regexp.MustCompile(`sqlc\.(?:arg|narg|slice)\(\s*'?(\w+)'?\s*\)`)
 
 // access is what SQLite reports of a statement as it prepares it: the tables it reads and writes, whether it holds a
 // SELECT, and whether it returns rows.
@@ -104,7 +104,7 @@ func findReaders(ctx context.Context, db *sql.DB, file string) ([]string, error)
 			end = headers[i+1][0]
 		}
 		name := file[h[2]:h[3]]
-		a, err := prepareStatement(ctx, db, parameter.ReplaceAllString(file[h[0]:end], "@$1"))
+		a, err := prepareStatement(ctx, db, parameterPattern.ReplaceAllString(file[h[0]:end], "@$1"))
 		if err != nil {
 			return nil, fmt.Errorf("prepare %s: %w", name, err)
 		}
