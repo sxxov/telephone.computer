@@ -9,15 +9,14 @@ import (
 )
 
 // The memory contract, ported from v1's MemoryExtractionCandidate (common/contracts/memory.ts): what a memory must be
-// beyond its schema before anything else is checked. The schema shapes and bounds each field, and parseExtract
-// decoded the answer against it; the contract adds that content is not blank and fits in bytes, dates are real,
-// ranges are ordered, zones exist, ids are unique, a timed entry cites the message that states its zone (C84, C86,
-// C87), and the memory's JSON fits the commit.
+// beyond its schema before anything else is checked. The schema shapes and bounds each field, and
+// parseExtractAnswer decoded the answer against it; the contract adds that content is not blank and fits in bytes,
+// dates are real, ranges are ordered, zones exist, ids are unique, a timed entry cites the message that states its
+// zone (C84, C86, C87), and the memory's JSON fits the commit.
 
 // memoryJSONMax bounds a memory's JSON as the answer wrote it, in bytes: the window's commit carries each memory.
 const memoryJSONMax = 64 << 10
 
-// meetsContract says m keeps the memory contract.
 func meetsContract(m writtenAnswer) bool {
 	if strings.TrimSpace(m.Content) == "" || len(m.Content) > MemoryBytesMax || !isUnique(m.SourceRefIDs) ||
 		!isUnique(m.SupersedesIDs) || m.bytes > memoryJSONMax {

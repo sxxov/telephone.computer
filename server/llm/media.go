@@ -11,7 +11,7 @@ import (
 // ChooseMediaTask returns the task that reads an attachment of mediaType: DescribeMedia for an image whose bytes start
 // like its type, within ImageBytesMax; Transcribe for audio of a type transcription takes, within AudioBytesMax and
 // AudioSecondsMax, seconds being its length as the device reported it or 0 when unknown; or "" for media no model
-// reads. Describe and Transcribe take only media it routes to them.
+// reads. DescribeImage and TranscribeAudio take only media it routes to them.
 func ChooseMediaTask(mediaType string, media sensitive.Media, seconds float64) Task {
 	if media.CountBytes() == 0 {
 		return ""

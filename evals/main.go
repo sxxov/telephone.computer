@@ -59,8 +59,8 @@ func run(ctx context.Context, args []string, models *llm.Gateway, keyed bool, ou
 	for _, c := range d.cases {
 		perLang[c.readHeader().Lang]++
 	}
-	counts := make([]string, len(llm.AudioLanguages))
-	for i, lang := range llm.AudioLanguages {
+	counts := make([]string, len(llm.Languages))
+	for i, lang := range llm.Languages {
 		counts[i] = fmt.Sprintf("%s %d", lang, perLang[lang])
 	}
 	say(out, "eval %s: model %s, prompt %s; %d cases (%s), dataset %.12s\n", *task, model, prompt, len(d.cases),

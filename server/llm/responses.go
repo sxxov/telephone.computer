@@ -58,12 +58,12 @@ func (g *Gateway) askStructuredResponse(ctx context.Context, call Call, task Tas
 	})
 	if err == nil {
 		var text []byte
-		text, spent, err = readTurn(answer, config.model, cost)
+		text, spent, err = readResponsesAnswer(answer, config.model, cost)
 		if err == nil && !parse(text) {
 			err = buildFailure(InvalidOutput, true, "schema")
 		}
 	}
-	g.record(ctx, call, task, config.model, ReadFailureKind(err), spent)
+	g.recordUsage(ctx, call, task, config.model, ReadFailureKind(err), spent)
 	return err
 }
 
@@ -103,9 +103,9 @@ type (
 	}
 )
 
-// readTurn reads a Responses answer: its message's text, and its usage, or the reserved cost when the usage is
+// readResponsesAnswer returns the answer's message text, and its usage, or the reserved cost when the usage is
 // missing or inconsistent.
-func readTurn(body []byte, model string, cost int64) ([]byte, costUsage, error) {
+func readResponsesAnswer(body []byte, model string, cost int64) ([]byte, costUsage, error) {
 	var answer responsesAnswer
 	if json.Unmarshal(body, &answer) != nil || answer.Object != "response" || answer.Output == nil ||
 		!isResponseModel(model, answer.Model) {
@@ -177,12 +177,12 @@ func measureResponseUsage(model string, raw json.RawMessage, cost int64) costUsa
 	return countTokenCost(model, costUsage{input: in, cached: cached, cacheWrite: written, output: out, reasoning: thought})
 }
 
-// datedSnapshot is the suffix of a dated snapshot of a model family, which the provider may answer with.
-var datedSnapshot = regexp.MustCompile(`^-\d{4}-\d{2}-\d{2}$`)
+// The provider may answer with a dated snapshot of the model asked for.
+var datedSnapshotSuffix = regexp.MustCompile(`^-\d{4}-\d{2}-\d{2}$`)
 
 // isResponseModel says the answering model is the one asked for, or a dated snapshot of it.
 func isResponseModel(requested, answered string) bool {
 	return answered == requested ||
 		len(answered) > len(requested) && answered[:len(requested)] == requested &&
-			datedSnapshot.MatchString(answered[len(requested):])
+			datedSnapshotSuffix.MatchString(answered[len(requested):])
 }

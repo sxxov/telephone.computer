@@ -9,8 +9,7 @@ import (
 // reasoningModel is the model of every text task (C81).
 const reasoningModel = "gpt-6-luna"
 
-// structured is one structured task: what a call asks for, how long it may take, and the schema its answer keeps to.
-type structured struct {
+type structuredTask struct {
 	model  string
 	effort string
 	// maxOutputTokens caps the answer, reasoning included.
@@ -21,20 +20,19 @@ type structured struct {
 	schema     schemaObject
 }
 
-// findStructuredTask finds a structured task's entry.
-func findStructuredTask(task Task) structured {
+func findStructuredTask(task Task) structuredTask {
 	switch task {
 	case ExtractWindow:
-		return structured{
+		return structuredTask{
 			model: reasoningModel, effort: "low",
 			// Room for a window's memories (about 150 tokens each with citations and dates) and low-effort reasoning.
 			maxOutputTokens: 16_384,
 			// A window's many memories take longer than one memory's 20 s; a slower call fails the window as retryable.
 			timeout:    60 * time.Second,
-			schemaName: "window_memories_v1", schema: extractSchema(),
+			schemaName: "window_memories_v1", schema: buildExtractSchema(),
 		}
 	case ClassifyReplyability:
-		return structured{
+		return structuredTask{
 			model: reasoningModel, effort: "low",
 			// About 12 output tokens per target keeps a call's 100 targets near 1,200, with room for reasoning.
 			maxOutputTokens: 8_192,
@@ -42,7 +40,7 @@ func findStructuredTask(task Task) structured {
 			schemaName:      "window_replyability_v1", schema: buildReplyabilitySchema(),
 		}
 	case DescribeMedia:
-		return structured{
+		return structuredTask{
 			model: reasoningModel, effort: "low",
 			// The printed text of one image.
 			maxOutputTokens: 1_024,
@@ -51,10 +49,9 @@ func findStructuredTask(task Task) structured {
 		}
 	case Embed, Transcribe:
 	}
-	return structured{}
+	return structuredTask{}
 }
 
-// buildTextSchema builds the schema of an answer that is one text.
 func buildTextSchema() schemaObject {
 	return buildClosedSchema(schemaObject{{"text", schemaObject{{"type", "string"}}}})
 }

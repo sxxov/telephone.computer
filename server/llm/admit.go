@@ -27,8 +27,8 @@ const (
 	OverLimit AdmitReason = "over_limit"
 )
 
-// scope is what one call's memories are checked against, by the refs the call showed.
-type scope struct {
+// admitScope is the refs one call showed, which its memories are checked against.
+type admitScope struct {
 	// senders are the shown messages' senders, by ref.
 	senders map[string]string
 	// participants are the listed participants' refs; memories, the given prior memories'.
@@ -39,9 +39,8 @@ type scope struct {
 	maxMemories int
 }
 
-// findAdmitScope is the scope of a call made with input.
-func findAdmitScope(input ExtractInput) scope {
-	s := scope{senders: map[string]string{}, participants: map[string]bool{}, memories: map[string]bool{},
+func buildAdmitScope(input ExtractInput) admitScope {
+	s := admitScope{senders: map[string]string{}, participants: map[string]bool{}, memories: map[string]bool{},
 		heads: map[string]string{}, maxMemories: input.MaxMemories}
 	for _, m := range input.Messages {
 		s.senders[m.ID] = m.Sender
@@ -58,13 +57,13 @@ func findAdmitScope(input ExtractInput) scope {
 	return s
 }
 
-// admit checks one answer's memories in order against s. An entry replaces at most one prior entry, so each memory
-// admitted claims the entries it replaces. Valid memories past s.maxMemories are dropped as OverLimit.
-func admit(answer []writtenAnswer, s scope) ExtractOutput {
+// An entry replaces at most one prior entry, so each memory admitted claims the entries it replaces. Valid memories
+// past s.maxMemories are dropped as OverLimit.
+func admitMemories(answer []writtenAnswer, s admitScope) ExtractOutput {
 	var out ExtractOutput
 	claimed := map[string]bool{}
 	for _, m := range answer {
-		reason := check(m, s, claimed)
+		reason := findDropReason(m, s, claimed)
 		if reason == "" && len(out.Memories) >= s.maxMemories {
 			reason = OverLimit
 		}
@@ -82,8 +81,7 @@ func admit(answer []writtenAnswer, s scope) ExtractOutput {
 	return out
 }
 
-// check is why m is dropped, or "".
-func check(m writtenAnswer, s scope, claimed map[string]bool) AdmitReason {
+func findDropReason(m writtenAnswer, s admitScope, claimed map[string]bool) AdmitReason {
 	if !meetsContract(m) {
 		return InvalidShape
 	}
@@ -108,14 +106,14 @@ func check(m writtenAnswer, s scope, claimed map[string]bool) AdmitReason {
 
 // isAttributed says the speaker is a listed participant who sent one of the memory's cited messages (what one
 // participant reports another said is the reporter's statement), and the subject, if any, is listed too.
-func isAttributed(m ExtractMemory, s scope) bool {
+func isAttributed(m ExtractMemory, s admitScope) bool {
 	sent := slices.ContainsFunc(m.SourceRefIDs, func(ref string) bool { return s.senders[ref] == m.SpeakerRef })
 	return s.participants[m.SpeakerRef] && sent && (m.SubjectRef == "" || s.participants[m.SubjectRef])
 }
 
 // isCalendarAdmitted says each predecessor is a current entry of a prior memory this one supersedes, not already
 // replaced: an entry has at most one successor. That a timed entry cites its zone's source is the contract's (C87).
-func isCalendarAdmitted(m ExtractMemory, s scope, claimed map[string]bool) bool {
+func isCalendarAdmitted(m ExtractMemory, s admitScope, claimed map[string]bool) bool {
 	for _, entry := range m.Calendar {
 		if entry.PreviousEntryID == "" {
 			continue

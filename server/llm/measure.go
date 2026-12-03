@@ -1,9 +1,8 @@
 package llm
 
 import (
-	"unicode/utf8"
-
 	"math"
+	"unicode/utf8"
 
 	"telephone.computer/shared/sensitive"
 )
@@ -24,7 +23,7 @@ func MeasureBody[T ExtractParticipant | ExtractMessage | ExtractPriorMemory](v T
 	return measureTwice(wire)
 }
 
-// Measure is how Cut counts a text's size, the sum of its runes' sizes.
+// Measure is how CutToMeasure counts a text's size, the sum of its runes' sizes.
 type Measure int
 
 // CutToMeasure is text cut at a rune so that it measures at most most, and says whether it was cut.
@@ -66,10 +65,9 @@ func (m Measure) measureText(s string) int {
 	return len(s)
 }
 
-// requestOverhead is what MeasureBody counts for an empty string: its quotes, encoded twice.
+// requestOverhead is what measureTwice counts for an empty string: its quotes, encoded twice.
 const requestOverhead = len(`"\"\""`)
 
-// The measures.
 const (
 	// TextBytes counts a text's UTF-8 bytes, as an embedding input's bound does.
 	TextBytes Measure = iota

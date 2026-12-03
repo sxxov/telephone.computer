@@ -25,7 +25,6 @@ func encode(v any) ([]byte, error) {
 	return bytes.TrimSuffix(out.Bytes(), []byte("\n")), nil
 }
 
-// encodeForm writes a multipart form of fields, in order, and then one file of mediaType named name.
 func encodeForm(fields [][2]string, name, mediaType string, file sensitive.Media) (body []byte, contentType string,
 	err error) {
 	var out bytes.Buffer
@@ -131,7 +130,6 @@ func encodePriors(in []ExtractPriorMemory) []wirePrior {
 	return out
 }
 
-// encodeExtract is extract_window's user message: the input as JSON.
 func encodeExtract(in ExtractInput) (string, error) {
 	encoded, err := encode(wireExtractInput{
 		MaxMemories: in.MaxMemories, Participants: encodeParticipants(in.Participants),
@@ -140,7 +138,6 @@ func encodeExtract(in ExtractInput) (string, error) {
 	return string(encoded), err
 }
 
-// encodeClassify is classify_replyability's user message: the input as JSON.
 func encodeClassify(in ClassifyInput) (string, error) {
 	targets := in.Targets
 	if targets == nil {
@@ -158,7 +155,6 @@ func encodeDescribe(image Image) []wireImage {
 	return []wireImage{{Type: "input_image", ImageURL: "data:" + image.Type + ";base64," + data, Detail: "auto"}}
 }
 
-// encodeEmbed is the embedding request's input.
 func encodeEmbed(texts []sensitive.Text) []string {
 	out := make([]string, len(texts))
 	for i, text := range texts {

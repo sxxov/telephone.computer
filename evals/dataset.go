@@ -64,10 +64,10 @@ type dataset struct {
 	digest string
 }
 
-// loadDataset reads a task's files, one per language the product understands (llm.AudioLanguages), one case a line, as
+// loadDataset reads a task's files, one per language the product understands (llm.Languages), one case a line, as
 // v1's eval-datasets.ts did: each line decodes into the case with no unknown key and passes its check, ids are unique
 // and carry their language, and every language covers what it must. The digest is v1's: SHA-256 over each language's
-// "task/lang\n" and file, in llm.AudioLanguages' order.
+// "task/lang\n" and file, in llm.Languages' order.
 func loadDataset[C any, P interface {
 	*C
 	datasetCase
@@ -75,7 +75,7 @@ func loadDataset[C any, P interface {
 	hash := sha256.New()
 	var all []datasetCase
 	ids := map[string]bool{}
-	for _, lang := range llm.AudioLanguages {
+	for _, lang := range llm.Languages {
 		name := "datasets/" + task + "/" + lang + ".jsonl"
 		data, err := datasetFiles.ReadFile(name)
 		if err != nil {

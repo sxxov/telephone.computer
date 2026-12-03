@@ -48,7 +48,6 @@ type costUsage struct {
 	cost                                         int64
 }
 
-// countTokenCost prices the counts the provider reported.
 func countTokenCost(model string, u costUsage) costUsage {
 	rate := findPrice(model).pickRates(u.input)
 	uncached := u.input - u.cached - u.cacheWrite
@@ -73,7 +72,6 @@ func reserveUnknownCost(reservedCost int64) costUsage { return costUsage{cost: r
 // token rates.
 const transcribePerMinute = 4_500
 
-// estimateAudioCost estimates the cost of seconds of audio, rounded up.
 func estimateAudioCost(seconds float64) int64 {
 	return int64(math.Ceil(seconds * transcribePerMinute / 60))
 }

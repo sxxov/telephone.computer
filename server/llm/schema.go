@@ -45,7 +45,7 @@ func buildCalendarSchema() schemaObject {
 	}}}
 }
 
-func extractSchema() schemaObject {
+func buildExtractSchema() schemaObject {
 	memory := buildClosedSchema(schemaObject{
 		{"content", schemaObject{{"type", "string"}, {"minLength", 1}, {"maxLength", MemoryBytesMax}}},
 		{"sourceRefIds", schemaObject{
@@ -72,14 +72,13 @@ func buildReplyabilitySchema() schemaObject {
 
 // schemaObject is a JSON object whose members keep their order: a structured output's answer follows its schema's
 // order, so content comes before the fields that cite it, as in v1.
-type schemaObject []member
+type schemaObject []schemaMember
 
-type member struct {
+type schemaMember struct {
 	key   string
 	value any
 }
 
-// MarshalJSON writes the members in order.
 func (o schemaObject) MarshalJSON() ([]byte, error) {
 	var out bytes.Buffer
 	out.WriteByte('{')

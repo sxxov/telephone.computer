@@ -93,5 +93,5 @@ func (g *Gateway) Extract(ctx context.Context, call Call, input ExtractInput) (E
 	if err != nil {
 		return ExtractOutput{}, err
 	}
-	return admit(answer, findAdmitScope(input)), nil
+	return admitMemories(answer, buildAdmitScope(input)), nil
 }

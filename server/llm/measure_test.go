@@ -27,7 +27,7 @@ func TestCutCountsEachRuneByItsMeasure(t *testing.T) {
 			t.Parallel()
 			got, cut := CutToMeasure(sensitive.NewText(tc.text), tc.most, tc.measure)
 			if sensitive.RevealText(got) != tc.want || cut != (tc.text != tc.want) {
-				t.Errorf("Cut(%q, %d, %v) = %q, %v; want %q", tc.text, tc.most, tc.measure, sensitive.RevealText(got), cut,
+				t.Errorf("CutToMeasure(%q, %d, %v) = %q, %v; want %q", tc.text, tc.most, tc.measure, sensitive.RevealText(got), cut,
 					tc.want)
 			}
 		})

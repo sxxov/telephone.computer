@@ -111,7 +111,7 @@ func summarizeRun(out io.Writer, task string, d dataset, b gateBar, records []re
 	}
 	say(out, "cost US$%.6f for %d calls, %d with unknown usage\n", float64(micros)/1e6, calls, unknown)
 	if verbose {
-		for _, lang := range llm.AudioLanguages {
+		for _, lang := range llm.Languages {
 			metrics := measureMetrics(slices.DeleteFunc(slices.Clone(records), func(r record) bool { return r.head.Lang != lang }))
 			say(out, "%s:", lang)
 			for _, name := range slices.Sorted(maps.Keys(metrics)) {
