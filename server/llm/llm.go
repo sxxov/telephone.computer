@@ -20,7 +20,6 @@ import (
 // Task names one kind of model call.
 type Task string
 
-// The tasks: the structured ones, each with its prompt, then embeddings and transcription.
 const (
 	ExtractWindow        Task = "extract_window"
 	ClassifyReplyability Task = "classify_replyability"
@@ -28,6 +27,10 @@ const (
 	Embed                Task = "embed"
 	Transcribe           Task = "transcribe"
 )
+
+// Languages are the languages the product understands (C60), as ISO 639-1 codes: what transcription is hinted at, and
+// what the evals' datasets are written in.
+var Languages = []string{"en", "zh", "ms"}
 
 // baseURL is OpenAI's API; tests answer it through shared/harness/stub.
 const baseURL = "https://api.openai.com/v1/"
@@ -92,7 +95,6 @@ func NewTransport() *http.Transport {
 	return t
 }
 
-// wait sleeps for d, or until ctx is done.
 func wait(ctx context.Context, d time.Duration) error {
 	timer := time.NewTimer(d)
 	defer timer.Stop()
@@ -113,8 +115,9 @@ func (g *Gateway) ReadRevision(task Task) (model, prompt string) {
 // DescribeEmbedding returns the model and width every Embed call returns vectors for.
 func (g *Gateway) DescribeEmbedding() (model string, dims int) { return embedModel, g.dims }
 
-// record sends one call's usage to the ledger.
-func (g *Gateway) record(ctx context.Context, call Call, task Task, model string, outcome FailureKind, usage costUsage) {
+func (g *Gateway) recordUsage(ctx context.Context, call Call, task Task, model string, outcome FailureKind,
+	usage costUsage,
+) {
 	g.ledger(ctx, Usage{
 		Tenant: call.Tenant, Task: task, Model: model, Outcome: outcome, Known: usage.known,
 		InputTokens: usage.input, CachedTokens: usage.cached, OutputTokens: usage.output,

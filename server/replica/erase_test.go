@@ -1,4 +1,4 @@
-package replica_test
+package replica
 
 import (
 	"context"
@@ -10,7 +10,6 @@ import (
 	"testing"
 	"testing/synctest"
 
-	"telephone.computer/server/replica"
 	"telephone.computer/server/store"
 )
 
@@ -38,7 +37,7 @@ func TestAnErasureRemovesTheCopyAndTheFile(t *testing.T) {
 		}
 	}
 	keys, err := r.ListKeys(ctx)
-	if err != nil || slices.Contains(keys, replica.FormatTenantKey(users[0])) || len(keys) != len(users) {
+	if err != nil || slices.Contains(keys, FormatTenantKey(users[0])) || len(keys) != len(users) {
 		t.Errorf("the bucket holds %q, %v; want control.db and every tenant file but %s's", keys, err, users[0])
 	}
 	if n, err := countRows(ctx, dir, users[1]); err != nil || n != 1 {
@@ -56,7 +55,7 @@ func TestAnErasureThatCannotRemoveTheCopyKeepsTheFile(t *testing.T) {
 		t.Fatal(err)
 	}
 	// A directory holding a file is no file the bucket can remove.
-	copied := filepath.Join(bucket, filepath.FromSlash(replica.FormatTenantKey(users[0])))
+	copied := filepath.Join(bucket, filepath.FromSlash(FormatTenantKey(users[0])))
 	if err := errors.Join(os.Remove(copied), os.MkdirAll(filepath.Join(copied, "stuck"), 0o700)); err != nil {
 		t.Fatal(err)
 	}
@@ -102,7 +101,7 @@ func TestAnErasureDuringACopyLeavesNoCopy(t *testing.T) {
 		if err := errors.Join(release(), <-passed, <-erased, r.Sync(ctx)); err != nil {
 			t.Fatal(err)
 		}
-		if keys, err := r.ListKeys(ctx); err != nil || slices.Contains(keys, replica.FormatTenantKey(users[2])) {
+		if keys, err := r.ListKeys(ctx); err != nil || slices.Contains(keys, FormatTenantKey(users[2])) {
 			t.Fatalf("the bucket holds %q, %v; want no copy of the erased %s", keys, err, users[2])
 		}
 	})
@@ -146,7 +145,7 @@ func TestAnErasureCutShortWhileACopyHoldsTheFileFinishesNextTime(t *testing.T) {
 		if _, err := os.Stat(file); err != nil {
 			t.Fatalf("the cut erasure removed the file, its witness: %v", err)
 		}
-		if keys, err := r.ListKeys(ctx); err != nil || !slices.Contains(keys, replica.FormatTenantKey(users[2])) {
+		if keys, err := r.ListKeys(ctx); err != nil || !slices.Contains(keys, FormatTenantKey(users[2])) {
 			t.Fatalf("after the cut erasure the bucket holds %q, %v; want the copy still there", keys, err)
 		}
 		if err := r.Erase(ctx, users[2]); err != nil {
@@ -155,7 +154,7 @@ func TestAnErasureCutShortWhileACopyHoldsTheFileFinishesNextTime(t *testing.T) {
 		if _, err := os.Stat(file); !errors.Is(err, fs.ErrNotExist) {
 			t.Fatalf("the file survived the erasure that finished: %v", err)
 		}
-		if keys, err := r.ListKeys(ctx); err != nil || slices.Contains(keys, replica.FormatTenantKey(users[2])) {
+		if keys, err := r.ListKeys(ctx); err != nil || slices.Contains(keys, FormatTenantKey(users[2])) {
 			t.Fatalf("the bucket holds %q, %v; want no copy of the erased %s", keys, err, users[2])
 		}
 	})

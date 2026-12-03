@@ -48,8 +48,8 @@ type dispatchExchange struct {
 	answerMax int64
 }
 
-// refused is an error answer: the provider ran nothing, so the call cost nothing.
-type refused struct {
+// An error answer means the provider ran nothing, so the call cost nothing.
+type errorAnswer struct {
 	failure *Failure
 	// again says the same request may succeed now, after the answer's Retry-After, or after a backoff when after is
 	// -1.
@@ -63,17 +63,17 @@ type refused struct {
 func (g *Gateway) dispatch(ctx context.Context, x dispatchExchange) ([]byte, costUsage, error) {
 	backoff := backoffBase
 	for attempt := 0; ; attempt++ {
-		answer, refusal, err := g.attempt(ctx, x, attempt)
-		if refusal == nil {
+		answer, rejection, err := g.attempt(ctx, x, attempt)
+		if rejection == nil {
 			if err != nil {
 				return nil, reserveUnknownCost(x.reserved), err
 			}
 			return answer, costUsage{}, nil
 		}
-		if !refusal.again || attempt+1 == attempts || refusal.after > retryAfterMax {
-			return nil, costUsage{known: true}, refusal.failure
+		if !rejection.again || attempt+1 == attempts || rejection.after > retryAfterMax {
+			return nil, costUsage{known: true}, rejection.failure
 		}
-		delay := refusal.after
+		delay := rejection.after
 		if delay < 0 {
 			delay = time.Duration(rand.Int64N(int64(backoff)))
 			backoff = min(2*backoff, backoffMax)
@@ -92,7 +92,7 @@ func authorize(req *http.Request, key sensitive.Secret) {
 
 // attempt sends x once. It returns the 200 answer; or the error answer, which the provider did not run; or an error,
 // with neither, for a request that may have run.
-func (g *Gateway) attempt(ctx context.Context, x dispatchExchange, n int) ([]byte, *refused, error) {
+func (g *Gateway) attempt(ctx context.Context, x dispatchExchange, n int) ([]byte, *errorAnswer, error) {
 	ctx, cancel := context.WithTimeout(ctx, x.timeout)
 	defer cancel()
 	resp, err := g.post(ctx, x, n)
@@ -100,9 +100,9 @@ func (g *Gateway) attempt(ctx context.Context, x dispatchExchange, n int) ([]byt
 		return nil, nil, err
 	}
 	if resp.StatusCode != http.StatusOK {
-		return nil, readRefusal(resp), nil
+		return nil, readErrorAnswer(resp), nil
 	}
-	body, err := readAll(resp.Body, x.answerMax)
+	body, err := readPastLimit(resp.Body, x.answerMax)
 	if err != nil {
 		return nil, nil, describeTransportFailure(ctx, err)
 	}
@@ -130,8 +130,8 @@ func (g *Gateway) post(ctx context.Context, x dispatchExchange, n int) (*http.Re
 	return resp, nil
 }
 
-// readAll reads at most limit bytes and one more, so a longer body shows, then closes body.
-func readAll(body io.ReadCloser, limit int64) ([]byte, error) {
+// One byte past limit, so that a longer body shows.
+func readPastLimit(body io.ReadCloser, limit int64) ([]byte, error) {
 	out, err := io.ReadAll(io.LimitReader(body, limit+1))
 	return out, sensitive.WrapErr(errors.Join(err, body.Close()))
 }
@@ -145,10 +145,10 @@ func describeTransportFailure(ctx context.Context, err error) *Failure {
 	return &Failure{Kind: ProviderError, Retryable: true, Code: "transport", cause: sensitive.WrapErr(err)}
 }
 
-// readRefusal reads an error answer. A 429 is a rate limit, asked again, unless its body names a spend limit, which no
-// retry passes; a 5xx is asked again; any other status is final.
-func readRefusal(resp *http.Response) *refused {
-	body, err := readAll(resp.Body, errorBodyMax)
+// A 429 is a rate limit, asked again, unless its body names a spend limit, which no retry passes; a 5xx is asked
+// again; any other status is final.
+func readErrorAnswer(resp *http.Response) *errorAnswer {
+	body, err := readPastLimit(resp.Body, errorBodyMax)
 	if err != nil || len(body) > errorBodyMax {
 		body = nil // a body cut short names no spend limit: the answer stays a rate limit
 	}
@@ -158,16 +158,16 @@ func readRefusal(resp *http.Response) *refused {
 	case status == http.StatusTooManyRequests:
 		if code, ok := findSpendLimit(body); ok {
 			f.Kind, f.Retryable, f.Code = SpendLimited, true, code
-			return &refused{failure: f}
+			return &errorAnswer{failure: f}
 		}
 		f.Kind, f.Retryable = RateLimited, true
 	case status >= http.StatusInternalServerError:
 		f.Kind, f.Retryable = ProviderError, true
 	default:
 		f.Kind = ProviderError
-		return &refused{failure: f}
+		return &errorAnswer{failure: f}
 	}
-	return &refused{failure: f, again: true, after: retryAfter(resp.Header)}
+	return &errorAnswer{failure: f, again: true, after: readRetryAfter(resp.Header)}
 }
 
 // spendCodes are the codes OpenAI answers a limit on spend with, rather than on rate, as its troubleshooting page
@@ -199,9 +199,9 @@ func findSpendLimit(body []byte) (string, bool) {
 	return "", false
 }
 
-// retryAfter is how long an answer asks to wait, from OpenAI's retry-after-ms, or else the standard Retry-After
-// (direct.RetryAfter: seconds, or an HTTP date), or -1.
-func retryAfter(header http.Header) time.Duration {
+// readRetryAfter prefers OpenAI's retry-after-ms to the standard Retry-After (direct.RetryAfter: seconds, or an HTTP
+// date); -1 is neither.
+func readRetryAfter(header http.Header) time.Duration {
 	if ms, err := strconv.ParseFloat(header.Get("Retry-After-Ms"), 64); err == nil && ms >= 0 {
 		return time.Duration(ms * float64(time.Millisecond))
 	}

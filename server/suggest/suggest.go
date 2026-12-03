@@ -1,7 +1,6 @@
-// Package suggest finds and keeps a Space's reply options (RFC §7.5, §7.6). Space search (to come, beside the
-// pipeline in server/ingest) fans out to the tenant files of the Space's members, reading only the chats authz grants,
-// each with a deadline, and reports its coverage (NF-11). The cache keeps the options group-common, valid only while
-// the epochs its generation read still hold, and a write is conditional on them in the same control transaction.
+// Package suggest keeps a Space's reply options (RFC §7.5, §7.6), which Space search's hits (server/search) are
+// generated from. The cache keeps the options group-common, valid only while the epochs its generation read still
+// hold, and a write is conditional on them in the same control transaction.
 package suggest
 
 import (
@@ -68,7 +67,7 @@ func Find(ctx context.Context, tx *sql.Tx, k Key) ([]Option, bool, error) {
 // been granted. It replaces a row of an older generation and leaves a newer one. It reports whether it wrote.
 func Put(ctx context.Context, tx *sql.Tx, e Entry, at time.Time) (bool, error) {
 	db := suggestdb.New(tx)
-	if ok, err := holds(ctx, db, e); err != nil || !ok {
+	if ok, err := isEntryCurrent(ctx, db, e); err != nil || !ok {
 		return false, err
 	}
 	rows, err := db.ListGeneration(ctx, suggestdb.ListGenerationParams{SpaceID: e.Space, OwnerID: e.Target.Owner,
@@ -105,8 +104,7 @@ func Put(ctx context.Context, tx *sql.Tx, e Entry, at time.Time) (bool, error) {
 	return true, nil
 }
 
-// holds reports whether every epoch e's search read is still what it read.
-func holds(ctx context.Context, db *suggestdb.Queries, e Entry) (bool, error) {
+func isEntryCurrent(ctx context.Context, db *suggestdb.Queries, e Entry) (bool, error) {
 	access, err := db.ReadAccessEpoch(ctx, e.Space)
 	if err != nil || access != e.Epochs.Access {
 		return false, err

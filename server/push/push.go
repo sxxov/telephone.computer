@@ -31,20 +31,20 @@ const (
 	CollapseChallenge = "challenge"
 )
 
-// Ring schedules a doorbell for device naming linked, or for the server's own changes when linked is empty, in the
-// caller's transaction, so a restart loses none (proposal 0019). A doorbell not yet claimed absorbs it. Otherwise one
-// is scheduled Pace after the last one's due time, or now, whichever is later, and that time becomes the last one's.
-// A doorbell in flight, or backing off, is replaced by a new row that keeps when it first fell due, so a change
-// committed while one is sent gets one of its own, and one that keeps failing still ages into the deferred-queue
-// alert. A device with no registration, or a linked account with no endpoint on it, has nothing to ring.
-func Ring(ctx context.Context, q *controldb.Queries, device, linked string, now time.Time) error {
+// Ring schedules a doorbell for device naming the linked account reference names, or for the server's own changes when
+// reference is empty, in the caller's transaction, so a restart loses none (proposal 0019). A doorbell not yet claimed
+// absorbs it. Otherwise one is scheduled Pace after the last one's due time, or now, whichever is later, and that time
+// becomes the last one's. A doorbell in flight, or backing off, is replaced by a new row that keeps when it first fell
+// due, so a change committed while one is sent gets one of its own, and one that keeps failing still ages into the
+// deferred-queue alert. A device with no registration, or a linked account with no endpoint on it, has nothing to ring.
+func Ring(ctx context.Context, q *controldb.Queries, device, reference string, now time.Time) error {
 	var rungAt int64
 	var err error
-	if linked == "" {
+	if reference == "" {
 		rungAt, err = q.ReadDeviceRungAt(ctx, device)
 	} else {
 		rungAt, err = q.ReadLinkedAccountRungAt(ctx, controldb.ReadLinkedAccountRungAtParams{
-			DeviceID: device, LinkedAccount: linked,
+			DeviceID: device, LinkedAccount: reference,
 		})
 	}
 	if errors.Is(err, sql.ErrNoRows) {
@@ -53,22 +53,23 @@ func Ring(ctx context.Context, q *controldb.Queries, device, linked string, now 
 	if err != nil {
 		return err
 	}
-	payload, err := proto.MarshalOptions{Deterministic: true}.Marshal(&serverv1.Doorbell{DeviceId: device, Login: linked})
+	bell := &serverv1.Doorbell{DeviceId: device, Login: reference}
+	payload, err := proto.MarshalOptions{Deterministic: true}.Marshal(bell)
 	if err != nil {
 		return err
 	}
 	due := max(now.UnixMilli(), rungAt+Pace.Milliseconds())
 	scheduled, err := q.ScheduleDeferredOnce(ctx, controldb.ScheduleDeferredOnceParams{
-		Kind: serverv1.DeferredKind_DEFERRED_KIND_DOORBELL, Key: device + "/" + linked, DueAt: due, Payload: payload,
+		Kind: serverv1.DeferredKind_DEFERRED_KIND_DOORBELL, Key: device + "/" + reference, DueAt: due, Payload: payload,
 	})
 	if err != nil || scheduled == 0 {
 		return err
 	}
-	if linked == "" {
+	if reference == "" {
 		return q.SetDeviceRungAt(ctx, controldb.SetDeviceRungAtParams{DeviceID: device, RungAt: due})
 	}
 	return q.SetLinkedAccountRungAt(ctx, controldb.SetLinkedAccountRungAtParams{
-		DeviceID: device, LinkedAccount: linked, RungAt: due,
+		DeviceID: device, LinkedAccount: reference, RungAt: due,
 	})
 }
 

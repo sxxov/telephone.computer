@@ -18,11 +18,11 @@ func FormatChatKey(network, accountID, conversationID string) string {
 }
 
 // FormatAccountKey formats the account key: one account on one network, as the core API's account_key names it in the
-// inbox's rows, Unlink and ObserveSyncStatus. It is the digest of [network, loginID] under a domain of its own, so it
+// inbox's rows, Unlink and ObserveSyncStatus. It is the digest of [network, accountID] under a domain of its own, so it
 // is never a chat key. Like a chat key it stays the same through a relink, and a key an app still holds never names
 // another account. It is computed, never stored: the core finds an account by the key of each of its account rows.
-func FormatAccountKey(network, loginID string) string {
-	return digest.Sum(digest.AccountKey, []any{network, loginID})
+func FormatAccountKey(network, accountID string) string {
+	return digest.Sum(digest.AccountKey, []any{network, accountID})
 }
 
 // FormatCanonicalID formats the conversation every participant shares, so members of one group on different accounts share its

@@ -1,4 +1,4 @@
-package chats_test
+package chats
 
 import (
 	"database/sql"
@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"telephone.computer/server/api/gen/api/v1/apiv1server"
-	"telephone.computer/server/chats"
 	"telephone.computer/server/harness/disk"
 	"telephone.computer/server/harness/endpoint"
 	"telephone.computer/server/store"
@@ -27,7 +26,7 @@ func TestRegisteringAChatAgainKeepsItsFirstRegistration(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
 	f := control.Open(t)
-	s := chats.New(f, nil, time.Time{}, nil, nil, nil)
+	s := New(f, nil, time.Time{}, nil, nil, nil)
 	first := canon.FormatCanonicalID("testnet", "linked", "a", false)
 	later := canon.FormatCanonicalID("testnet", "linked", "b", false)
 	for _, call := range []struct{ user, canonical string }{{"ana", first}, {"ana", later}, {"ben", later}} {

@@ -49,7 +49,6 @@ type Audio struct {
 	Seconds float64
 }
 
-// transcriptAnswer is transcription's JSON answer.
 type transcriptAnswer struct {
 	Text  *string `json:"text"`
 	Usage *struct {
@@ -61,9 +60,6 @@ type transcriptAnswer struct {
 	} `json:"usage"`
 }
 
-// AudioLanguages are the languages the product understands (C60), as ISO 639-1 codes.
-var AudioLanguages = []string{"en", "zh", "ms"}
-
 // TranscribeAudio returns a voice note's words, hinted at the languages the product understands (Languages);
 // ChooseMediaTask routes the voice note to it.
 func (g *Gateway) TranscribeAudio(ctx context.Context, call Call, audio Audio) (sensitive.Text, error) {
@@ -72,7 +68,7 @@ func (g *Gateway) TranscribeAudio(ctx context.Context, call Call, audio Audio) (
 		seconds = AudioSecondsMax
 	}
 	fields := [][2]string{{"model", transcribeModel}, {"response_format", "json"}}
-	for _, language := range AudioLanguages {
+	for _, language := range Languages {
 		fields = append(fields, [2]string{"languages[]", language})
 	}
 	body, contentType, err := encodeForm(fields, formatAudioFile(audio.Type), audio.Type, audio.Bytes)
@@ -89,7 +85,7 @@ func (g *Gateway) TranscribeAudio(ctx context.Context, call Call, audio Audio) (
 	if err == nil {
 		text, spent, err = readTranscript(answer, seconds, cost)
 	}
-	g.record(ctx, call, Transcribe, transcribeModel, ReadFailureKind(err), spent)
+	g.recordUsage(ctx, call, Transcribe, transcribeModel, ReadFailureKind(err), spent)
 	return sensitive.NewText(text), err
 }
 

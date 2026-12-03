@@ -1,0 +1,187 @@
+package signin_test
+
+import (
+	"context"
+	"io"
+	"net"
+	"strings"
+	"testing"
+
+	"connectrpc.com/connect"
+
+	"telephone.computer/server/api"
+	"telephone.computer/server/api/gen/api/v1/apiv1server"
+	"telephone.computer/server/harness/host"
+	apiv1 "telephone.computer/shared/gen/api/v1"
+	"telephone.computer/shared/gen/api/v1/apiv1connect"
+	"telephone.computer/shared/harness/sink"
+	"telephone.computer/shared/logging"
+)
+
+// The dev client's path through the composed server: a dev token signs in on a staging server, its session lists
+// the device and signs it out, and then the session is refused before its body is read, as is a made-up session that
+// is the sentinel. Neither the answers nor the log hold the dev key, the token, the account or that session.
+func TestADevSignInIsServedThroughTheGate(t *testing.T) {
+	t.Parallel()
+	log := sink.New(t)
+	url, stop, err := host.Boot(host.BuildEnvironment(t.TempDir(), t.TempDir(), map[string]string{"DEV_SIGN_IN_KEY": sink.Sentinel}), log)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := stop(); err != nil {
+			t.Errorf("the server stopped with %v, want a clean drain", err)
+		}
+	})
+	req, err := host.SignInDev("agent-" + sink.Sentinel)
+	if err != nil {
+		t.Fatal(err)
+	}
+	signedIn, err := apiv1connect.NewAuthServiceClient(host.NewClient(""), url).SignIn(t.Context(), req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	session := host.NewClient(signedIn.GetSessionToken())
+	auth, devices := apiv1connect.NewAuthServiceClient(session, url), apiv1connect.NewDeviceServiceClient(session, url)
+	listed, err := devices.List(t.Context(), &apiv1.DeviceServiceListRequest{})
+	if err != nil || len(listed.GetDevices()) != 1 || !listed.GetDevices()[0].GetCurrent() {
+		t.Fatalf("List = %v, %v; want the device signing in", listed, err)
+	}
+	if _, err := auth.SignOut(t.Context(), &apiv1.SignOutRequest{}); err != nil {
+		t.Fatal(err)
+	}
+	_, err = devices.List(t.Context(), &apiv1.DeviceServiceListRequest{})
+	if connect.CodeOf(err) != connect.CodeUnauthenticated {
+		t.Fatalf("List after SignOut = %v, want Unauthenticated", err)
+	}
+	if form, holds := sink.FindSentinel(err.Error()); holds {
+		t.Errorf("the refusal quotes the session, %s: %v", form, err)
+	}
+	made := host.NewClient(strings.Repeat(sink.Sentinel, 2)[:len(signedIn.GetSessionToken())])
+	_, err = apiv1connect.NewDeviceServiceClient(made, url).List(t.Context(), &apiv1.DeviceServiceListRequest{})
+	if connect.CodeOf(err) != connect.CodeUnauthenticated {
+		t.Fatalf("List with a made-up session = %v, want Unauthenticated", err)
+	}
+	if form, holds := sink.FindSentinel(err.Error()); holds {
+		t.Errorf("the refusal quotes the made-up session, %s: %v", form, err)
+	}
+	sink.Clean(t, log, `"msg":"call","procedure":"`+apiv1connect.AuthServiceSignOutProcedure+`"`,
+		`"msg":"call refused","procedure":"`+apiv1connect.DeviceServiceListProcedure+`"`)
+}
+
+// The dev client's first Space through the composed server: on staging, whose payment bypass server/fly.toml turns
+// on, the Space is paid for at once, GetState over GET shows it under a new ETag, and the same ETag then
+// answers 304.
+func TestTheBypassPaysForTheDevClientsSpaceOnStaging(t *testing.T) {
+	t.Parallel()
+	url, stop, err := host.Boot(host.BuildEnvironment(t.TempDir(), t.TempDir(), map[string]string{
+		"DEV_SIGN_IN_KEY": sink.Sentinel, "PAYMENT_BYPASS": "true",
+	}), io.Discard)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := stop(); err != nil {
+			t.Errorf("the server stopped with %v, want a clean drain", err)
+		}
+	})
+	req, err := host.SignInDev("agent-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	signedIn, err := apiv1connect.NewAuthServiceClient(host.NewClient(""), url).SignIn(t.Context(), req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	session := host.NewClient(signedIn.GetSessionToken())
+	states := apiv1connect.NewStateServiceClient(session, url, connect.WithHTTPGet())
+	const id = "00000000-0000-4000-8000-0000000000a1"
+	if _, err := apiv1connect.NewSpaceServiceClient(session, url).Create(t.Context(), &apiv1.SpaceServiceCreateRequest{
+		SpaceId: id, Name: "Agents", Plan: apiv1.Plan_PLAN_TEAM, SelectAll: true,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	ctx, call := connect.NewClientContext(t.Context())
+	got, err := states.GetState(ctx, &apiv1.GetStateRequest{})
+	if err != nil || len(got.GetSpaces()) != 1 || got.GetSpaces()[0].GetId() != id ||
+		got.GetSpaces()[0].GetEntitlement() == nil || !got.GetSpaces()[0].GetSelectAll() {
+		t.Fatalf("GetState = %v, %v; want the Space, paid for, with Select All on", got, err)
+	}
+	ctx, again := connect.NewClientContext(t.Context())
+	again.RequestHeader().Set("If-None-Match", call.ResponseHeader().Get("Etag"))
+	if _, err := states.GetState(ctx, &apiv1.GetStateRequest{}); !connect.IsNotModifiedError(err) {
+		t.Errorf("GetState with the ETag it answered = %v; want Not Modified", err)
+	}
+}
+
+// SignIn is the one call admitted without a session, so it reads no more of a body than its schema allows
+// (apiv1server.ReadBytesMax): a SignIn whose ID token alone is that long, which the limit every service shares would
+// read whole, is refused with ResourceExhausted.
+func TestASignInOverItsSchemasLimitIsRefused(t *testing.T) {
+	t.Parallel()
+	dev := map[string]string{"DEV_SIGN_IN_KEY": sink.Sentinel}
+	url, stop, err := host.Boot(host.BuildEnvironment(t.TempDir(), t.TempDir(), dev), io.Discard)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := stop(); err != nil {
+			t.Errorf("the server stopped with %v, want a clean drain", err)
+		}
+	})
+	req, err := host.SignInDev("agent-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	limit, ok := apiv1server.ReadBytesMax(apiv1connect.AuthServiceSignInProcedure)
+	if !ok || limit >= api.RequestBytesMax {
+		t.Fatalf("SignIn reads %d bytes, bounded %t; want fewer than the %d every service shares", limit, ok,
+			api.RequestBytesMax)
+	}
+	req.IdToken = strings.Repeat("a", limit)
+	_, err = apiv1connect.NewAuthServiceClient(host.NewClient(""), url).SignIn(t.Context(), req)
+	if connect.CodeOf(err) != connect.CodeResourceExhausted {
+		t.Fatalf("a SignIn of over %d bytes without a session = %v, want ResourceExhausted", limit, err)
+	}
+}
+
+// A production server offers no dev provider: it refuses to boot with a dev key, and without one it says at boot what
+// it offers, and refuses a dev token as a provider it does not offer.
+func TestProductionHasNoDevProvider(t *testing.T) {
+	t.Parallel()
+	production := map[string]string{"ENVIRONMENT": "production", "GOOGLE_CLIENT_IDS": "client-1.apps.googleusercontent.com"}
+	keyed := host.BuildEnvironment(t.TempDir(), t.TempDir(), production)
+	keyed["DEV_SIGN_IN_KEY"] = sink.Sentinel
+	// Should the refusal regress, the server serves: the test fails then, and the server drains at once.
+	ctx, cancel := context.WithCancel(t.Context())
+	err := host.Serve(ctx, keyed, logging.New(io.Discard), func(net.Addr) {
+		t.Error("a production server with a dev key is serving")
+		cancel()
+	})
+	cancel()
+	if err == nil || !strings.Contains(err.Error(), "DEV_SIGN_IN_KEY is set, which production refuses") {
+		t.Fatalf("a production boot with a dev key = %v, want it refused", err)
+	}
+	if form, holds := sink.FindSentinel(err.Error()); holds {
+		t.Errorf("the refusal quotes the key, %s: %v", form, err)
+	}
+	log := sink.New(t)
+	url, stop, err := host.Boot(host.BuildEnvironment(t.TempDir(), t.TempDir(), production), log)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := stop(); err != nil {
+			t.Errorf("the server stopped with %v, want a clean drain", err)
+		}
+	})
+	req, err := host.SignInDev("agent-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = apiv1connect.NewAuthServiceClient(host.NewClient(""), url).SignIn(t.Context(), req)
+	if connect.CodeOf(err) != connect.CodeUnauthenticated || !strings.Contains(err.Error(), "does not offer that provider") {
+		t.Fatalf("a dev sign-in on production = %v, want Unauthenticated: the provider is not offered", err)
+	}
+	sink.Clean(t, log, `"msg":"identity","offered":["`+apiv1.Provider_PROVIDER_GOOGLE.String()+`"]}`)
+}

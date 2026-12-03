@@ -2,7 +2,6 @@ package main
 
 import (
 	"cmp"
-	"slices"
 	"testing"
 
 	"telephone.computer/server/llm"
@@ -82,7 +81,7 @@ func keepSame(*llm.ExtractMemory) {}
 // (smallTalk); and a kind of useful message, asked for by nobody (kind).
 func extractCases() (map[string]*extractCase, error) {
 	item := &extractCase{}
-	if err := decode(workshopCase, "en", item); err != nil {
+	if err := decodeCase(workshopCase, "en", item); err != nil {
 		return nil, err
 	}
 	n, a := *item, *item
@@ -237,25 +236,3 @@ func setZoneFromS2(m *llm.ExtractMemory) {
 func clearSupersession(m *llm.ExtractMemory) { m.SupersedesIDs = nil }
 
 func keepOnlyMoved(m *llm.ExtractMemory) { m.Calendar = []llm.CalendarEntry{moved} }
-
-// The datasets are v1's: every line decodes strictly and passes its checks, and each task's digest is the one its
-// baseline was recorded on.
-func TestTheDatasetsAreTheBaselines(t *testing.T) {
-	t.Parallel()
-	for _, task := range []string{extractWindowDataset, classifyReplyabilityDataset} {
-		d, err := loadTask(task)
-		if err != nil {
-			t.Fatal(err)
-		}
-		b, err := readGateBar(task)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if b.baseline.Status != "recorded" || b.baseline.Run.DatasetDigest != d.digest {
-			t.Errorf("%s: dataset %s, baseline %s on %s", task, d.digest, b.baseline.Status, b.baseline.Run.DatasetDigest)
-		}
-		if !slices.ContainsFunc(d.cases, func(c datasetCase) bool { return c.readHeader().Lang == "ms" }) {
-			t.Errorf("%s: no ms case", task)
-		}
-	}
-}

@@ -26,9 +26,8 @@ type Window struct {
 	// Tenant names the account the work is for, in usage records.
 	Tenant string
 	// Key is the window_key; each model call's idempotency key starts with it.
-	Key     string
-	ChatKey string
-	// Messages are the messages to process.
+	Key      string
+	ChatKey  string
 	Messages []Message
 	// Context is the window's context bundle (C32): the messages before it and the ones it quotes. Replyability reads
 	// them before its targets; nothing is extracted from them, and their media is not read.
@@ -69,9 +68,8 @@ type Media struct {
 
 // Prior is one of the chat's active memories, as the tenant file holds it.
 type Prior struct {
-	ID string
-	// Text is the memory's content.
-	Text string
+	ID      string
+	Content string
 	// SpeakerRef and SubjectRef are stored sender refs (SenderRef), or "" for none.
 	SpeakerRef, SubjectRef string
 	// SourceStart is when its first cited message was sent.
@@ -147,7 +145,7 @@ func RunPipeline(ctx context.Context, models *llm.Gateway, w Window, recall Cont
 		return Result{}, err
 	}
 	result.Counts.MediaSkipped = skipped
-	if err := extract(ctx, models, w, messages, recall, &result); err != nil {
+	if err := extractMemories(ctx, models, w, messages, recall, &result); err != nil {
 		return Result{}, err
 	}
 	if err := classifyReplyability(ctx, models, w, messages, &result); err != nil {
@@ -156,14 +154,14 @@ func RunPipeline(ctx context.Context, models *llm.Gateway, w Window, recall Cont
 	return result, nil
 }
 
-// call names one model call of w.
-func call(w Window, step string) llm.Call { return llm.Call{Tenant: w.Tenant, Key: w.Key + "." + step} }
+func identifyCall(w Window, step string) llm.Call {
+	return llm.Call{Tenant: w.Tenant, Key: w.Key + "." + step}
+}
 
 // attempts is how often an unusable answer (malformed, refused or cut short) is asked for again: a second sample
 // often succeeds, and a second failure fails the window, so a bad window costs at most two calls a step.
 const attempts = 2
 
-// retryCall makes a call until it answers, or fails other than with an unusable answer, or attempts run out.
 func retryCall(do func(attempt int) error) error {
 	var err error
 	for attempt := 1; attempt <= attempts; attempt++ {
@@ -175,8 +173,7 @@ func retryCall(do func(attempt int) error) error {
 	return err
 }
 
-// formatCanonical formats t as a canonical UTC instant.
-func formatCanonical(t time.Time) string { return t.UTC().Format(llm.InstantLayout) }
+func formatInstant(t time.Time) string { return t.UTC().Format(llm.InstantLayout) }
 
 // FormatSenderRef is the stored identity of one sender of a chat: a tenant file holds it rather than a network's sender
 // id, and a memory's speaker and subject name one sender alike in every window of the chat. It is personal data, an
@@ -195,8 +192,7 @@ func isSelf(w Window, sender string) bool {
 	return false
 }
 
-// folded is one message as the steps after normalizing read it.
-type folded struct {
+type foldedMessage struct {
 	id, revision, sender, replyTo string
 	sentAt                        time.Time
 	// text is the parts' text and their media's, a line apart; blank for a message of media that gave none.

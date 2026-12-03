@@ -1,4 +1,4 @@
-package replica_test
+package replica
 
 import (
 	"context"
@@ -13,7 +13,6 @@ import (
 	"time"
 
 	"telephone.computer/server/harness/disk"
-	"telephone.computer/server/replica"
 	"telephone.computer/server/store"
 	"telephone.computer/shared/harness/sink"
 	"telephone.computer/shared/logging"
@@ -71,7 +70,7 @@ func TestAWriteDuringALongPassIsCopiedByTheNext(t *testing.T) {
 		// The pass began at the bubble's now, which moves only while every goroutine waits, so the pass ends later than
 		// it began, once its wait on the held file is over. The write is dated as early as the margin allows, as a
 		// coarse clock may: a pass that ended later than its start must not have moved its marker past it.
-		dated := time.Now().Add(-replica.Margin)
+		dated := time.Now().Add(-margin)
 		written := store.FormatTenantFilePath(dir, users[0])
 		err = errors.Join(disk.AddRow(ctx, written, "during the pass"), os.Chtimes(written, dated, dated))
 		if err != nil {
@@ -98,22 +97,22 @@ func TestAControlPassSlowerThanItsIntervalIsAnError(t *testing.T) {
 		put  time.Duration
 		slow bool
 	}{
-		"within its interval": {replica.ControlEvery - time.Second, false},
-		"slower":              {replica.ControlEvery + time.Second, true},
+		"within its interval": {ControlEvery - time.Second, false},
+		"slower":              {ControlEvery + time.Second, true},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			synctest.Test(t, func(t *testing.T) {
 				dir, log := t.TempDir(), sink.New(t)
-				r := replica.MakeSlowedReplica(t.TempDir(), dir, func() { time.Sleep(tc.put) }, logging.New(log))
+				r := makeSlowedReplica(t.TempDir(), dir, func() { time.Sleep(tc.put) }, logging.New(log))
 				if err := errors.Join(makeVolume(t.Context(), dir), r.Sync(t.Context())); err != nil {
 					t.Fatal(err)
 				}
-				line := sink.FormatLine(slog.LevelError, replica.SlowPass) + fmt.Sprintf(`,"set":%q`, store.ControlFile)
+				line := sink.FormatLine(slog.LevelError, SlowPass) + fmt.Sprintf(`,"set":%q`, store.ControlFile)
 				if got := strings.Count(log.String(), line); got != 1 && tc.slow || got != 0 && !tc.slow {
 					t.Errorf("a pass whose put took %v logged %d slow passes, want slow %t:\n%s", tc.put, got, tc.slow, log)
 				}
-				sink.Clean(t, log, fmt.Sprintf(`"msg":"replicated","set":%q`, replica.TenantsSet))
+				sink.Clean(t, log, fmt.Sprintf(`"msg":"replicated","set":%q`, TenantsSet))
 			})
 		})
 	}
@@ -141,7 +140,7 @@ func TestAChangeAPassCutShortNeverReachedIsCopiedByTheNext(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	changed, dated := store.FormatTenantFilePath(dir, users[0]), time.Now().Add(-replica.Margin)
+	changed, dated := store.FormatTenantFilePath(dir, users[0]), time.Now().Add(-margin)
 	if err := errors.Join(disk.AddRow(ctx, changed, "before the shutdown"), os.Chtimes(changed, dated, dated)); err != nil {
 		t.Fatal(err)
 	}
@@ -178,7 +177,7 @@ func TestAFileAPassFailedToCopyIsCopiedLater(t *testing.T) {
 	if err := errors.Join(mend(), r.Sync(ctx)); err != nil {
 		t.Fatal(err)
 	}
-	if keys, err := r.ListKeys(ctx); err != nil || !slices.Contains(keys, replica.FormatTenantKey(users[1])) {
+	if keys, err := r.ListKeys(ctx); err != nil || !slices.Contains(keys, FormatTenantKey(users[1])) {
 		t.Fatalf("the bucket holds %q, %v; want %s's file, whose first copy failed", keys, err, users[1])
 	}
 }
@@ -190,7 +189,7 @@ func TestAFileThatKeepsFailingHoldsBackNoOther(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
 	bucket, dir := t.TempDir(), t.TempDir()
-	if through, err := replica.ReadStatusThrough(dir); err != nil || !through.IsZero() {
+	if through, err := ReadStatusThrough(dir); err != nil || !through.IsZero() {
 		t.Fatalf("before any pass, the bucket is complete through %v, %v; want no time", through, err)
 	}
 	r := newReplica(bucket, dir)
@@ -198,12 +197,12 @@ func TestAFileThatKeepsFailingHoldsBackNoOther(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Sync's control.db pass comes first, and is the older.
-	complete, err := replica.ReadStatusThrough(dir)
+	complete, err := ReadStatusThrough(dir)
 	if first := r.ReadStatus().Passes[store.ControlFile].Through; err != nil || complete.IsZero() || !complete.Equal(first) {
 		t.Fatalf("after the passes, the bucket is complete through %v, %v; want the older's start, %v", complete, err,
 			first)
 	}
-	tenants := r.ReadStatus().Passes[replica.TenantsSet].Through
+	tenants := r.ReadStatus().Passes[TenantsSet].Through
 	mend, err := fail(dir, users[1])
 	if err != nil {
 		t.Fatal(err)
@@ -217,20 +216,20 @@ func TestAFileThatKeepsFailingHoldsBackNoOther(t *testing.T) {
 	if copied, err := readCopyTime(bucket, users[0]); err != nil || !copied.After(tenants) {
 		t.Errorf("the failing pass copied %s's changed file at %v, %v; want after %v", users[0], copied, err, tenants)
 	}
-	marker, err := os.Stat(replica.ListMarkers(dir)[1])
+	marker, err := os.Stat(listMarkers(dir)[1])
 	if err != nil || !marker.ModTime().After(tenants) {
 		t.Errorf("the failing pass left its marker at %v, %v; want it moved past %v", marker.ModTime(), err, tenants)
 	}
-	if through, err := replica.ReadStatusThrough(dir); err != nil || !through.IsZero() {
+	if through, err := ReadStatusThrough(dir); err != nil || !through.IsZero() {
 		t.Errorf("with a file failing, the bucket is complete through %v, %v; want no time", through, err)
 	}
-	if moved := r.ReadStatus().Passes[replica.TenantsSet].Through; !moved.Equal(tenants) {
+	if moved := r.ReadStatus().Passes[TenantsSet].Through; !moved.Equal(tenants) {
 		t.Errorf("with a file failing, the status moved the tenant files from %v to %v", tenants, moved)
 	}
 	if err := errors.Join(mend(), r.Sync(ctx)); err != nil {
 		t.Fatal(err)
 	}
-	if through, err := replica.ReadStatusThrough(dir); err != nil || !through.After(complete) {
+	if through, err := ReadStatusThrough(dir); err != nil || !through.After(complete) {
 		t.Errorf("once the file is copied, the bucket is complete through %v, %v; want after %v", through, err, complete)
 	}
 }
@@ -246,7 +245,7 @@ func TestAPassWhileTheClockIsBehindItsMarkerCopiesEverything(t *testing.T) {
 		t.Fatal(err)
 	}
 	ahead := time.Now().Add(time.Hour)
-	for _, marker := range replica.ListMarkers(dir) {
+	for _, marker := range listMarkers(dir) {
 		if err := os.Chtimes(marker, ahead, ahead); err != nil {
 			t.Fatal(err)
 		}
@@ -256,7 +255,7 @@ func TestAPassWhileTheClockIsBehindItsMarkerCopiesEverything(t *testing.T) {
 		t.Fatal(err)
 	}
 	passes := restarted.ReadStatus().Passes
-	if passes[replica.TenantsSet].Copied.Files != len(users) || passes[store.ControlFile].Copied.Files != 1 {
+	if passes[TenantsSet].Copied.Files != len(users) || passes[store.ControlFile].Copied.Files != 1 {
 		t.Fatalf("after the clock stepped back, the passes copied %+v; want every file", passes)
 	}
 }

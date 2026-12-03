@@ -12,7 +12,7 @@ import (
 // Embeddings, ported from v1's server/common/llm/embeddings.ts.
 
 const (
-	// embedModel is the embedding model (C81).
+	// C81 chose it.
 	embedModel = "text-embedding-3-small"
 	// EmbedDims is every vector's width: text-embedding-3 shortens natively, and this width keeps a memory's
 	// vector to 2 KB in its tenant file (RFC §7.2).
@@ -22,8 +22,7 @@ const (
 	// EmbedInputBytesMax bounds one text: CJK runs about a token per 3 bytes, so this bound stays under the
 	// model's 8,192-token input.
 	EmbedInputBytesMax = 16 << 10
-	// embedTimeout bounds one request.
-	embedTimeout = 20 * time.Second
+	embedTimeout       = 20 * time.Second
 	// A float coordinate takes at most about 24 characters in JSON with its separator; the rest is the envelope.
 	bytesPerCoordinate  = 32
 	embedAnswerOverhead = 64 << 10
@@ -51,7 +50,7 @@ type (
 	}
 )
 
-// Embed returns a vector of EmbeddingDims for each text, in order: one to EmbedInputsMax texts, none blank or past
+// Embed returns a vector of EmbedDims for each text, in order: one to EmbedInputsMax texts, none blank or past
 // EmbedInputBytesMax, as the caller bounds them.
 func (g *Gateway) Embed(ctx context.Context, call Call, texts []sensitive.Text) ([][]float32, error) {
 	body, err := encode(embedRequest{Model: embedModel, Input: encodeEmbed(texts), Dimensions: g.dims,
@@ -68,7 +67,7 @@ func (g *Gateway) Embed(ctx context.Context, call Call, texts []sensitive.Text) 
 	if err == nil {
 		vectors, spent, err = g.readEmbeddings(answer, len(texts), cost)
 	}
-	g.record(ctx, call, Embed, embedModel, ReadFailureKind(err), spent)
+	g.recordUsage(ctx, call, Embed, embedModel, ReadFailureKind(err), spent)
 	return vectors, err
 }
 

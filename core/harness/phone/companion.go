@@ -29,6 +29,12 @@ type linkedCompanion struct {
 	cipher *signalSession.Cipher
 }
 
+// FindCompanion returns the companion the phone pairs, as WhatsApp names it once paired: the account's number, with
+// the device its LID names. ServePhoneMessage sends to it.
+func (p *Phone) FindCompanion() types.JID {
+	return types.JID{User: p.user, Device: p.lid.Device, Server: types.DefaultUserServer}
+}
+
 // linkCompanion links the companion that is jid, whose LID is p.lid, from bundle, the keys it gave the server: the
 // phone starts its session with the companion from them, and the fake logs the companion in with its LID from then on.
 func (p *Phone) linkCompanion(jid types.JID, bundle *prekey.Bundle) error {

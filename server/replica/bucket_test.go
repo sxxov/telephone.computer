@@ -1,10 +1,9 @@
-package replica_test
+package replica
 
 import (
 	"testing"
 
 	"telephone.computer/server/config"
-	"telephone.computer/server/replica"
 	"telephone.computer/shared/harness/sink"
 	"telephone.computer/shared/sensitive"
 )
@@ -18,7 +17,7 @@ func TestTheBucketSignsWithTheConfiguredKey(t *testing.T) {
 		Bucket: "backups", Prefix: "data", Endpoint: "https://fly.storage.tigris.dev", Region: "auto",
 		AccessKeyID: "tid_example", SecretAccessKey: sensitive.NewSecret(key),
 	}
-	creds, err := replica.ReadCredentials(t.Context(), c)
+	creds, err := readCredentials(t.Context(), c)
 	if err != nil {
 		t.Fatal(err)
 	}

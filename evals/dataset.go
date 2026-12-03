@@ -64,10 +64,20 @@ type dataset struct {
 	digest string
 }
 
-// loadDataset reads a task's files, one per language the product understands (llm.AudioLanguages), one case a line, as
+func loadTaskDataset(task string) (dataset, error) {
+	switch task {
+	case extractWindowDataset:
+		return loadDataset[extractCase](task)
+	case classifyReplyabilityDataset:
+		return loadDataset[replyabilityCase](task)
+	}
+	return dataset{}, fmt.Errorf("-task is %s or %s", extractWindowDataset, classifyReplyabilityDataset)
+}
+
+// loadDataset reads a task's files, one per language the product understands (llm.Languages), one case a line, as
 // v1's eval-datasets.ts did: each line decodes into the case with no unknown key and passes its check, ids are unique
 // and carry their language, and every language covers what it must. The digest is v1's: SHA-256 over each language's
-// "task/lang\n" and file, in llm.AudioLanguages' order.
+// "task/lang\n" and file, in llm.Languages' order.
 func loadDataset[C any, P interface {
 	*C
 	datasetCase
@@ -75,7 +85,7 @@ func loadDataset[C any, P interface {
 	hash := sha256.New()
 	var all []datasetCase
 	ids := map[string]bool{}
-	for _, lang := range llm.AudioLanguages {
+	for _, lang := range llm.Languages {
 		name := "datasets/" + task + "/" + lang + ".jsonl"
 		data, err := datasetFiles.ReadFile(name)
 		if err != nil {
@@ -90,7 +100,7 @@ func loadDataset[C any, P interface {
 				continue
 			}
 			c := P(new(C))
-			if err := decode(line, lang, c); err != nil {
+			if err := decodeCase(line, lang, c); err != nil {
 				return dataset{}, fmt.Errorf("%s:%d: %w", name, i+1, err)
 			}
 			if ids[c.readHeader().ID] {
@@ -108,7 +118,7 @@ func loadDataset[C any, P interface {
 	return dataset{cases: all, digest: hex.EncodeToString(hash.Sum(nil))}, nil
 }
 
-func decode(line, lang string, c datasetCase) error {
+func decodeCase(line, lang string, c datasetCase) error {
 	dec := json.NewDecoder(strings.NewReader(line))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(c); err != nil {
@@ -125,7 +135,6 @@ func decode(line, lang string, c datasetCase) error {
 	return c.check()
 }
 
-// checkCovered says a language's cases of task are enough, and cover every behaviour they must.
 func checkCovered(task, lang string, count int, tags []string) error {
 	if count < casesPerLanguage {
 		return fmt.Errorf("%s: %s has %d cases, fewer than %d", task, lang, count, casesPerLanguage)

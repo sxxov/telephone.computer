@@ -1,17 +1,54 @@
-package whatsapp_test
+package whatsapp
 
 import (
+	"bytes"
+	"context"
+	"database/sql"
+	"encoding/binary"
+	"encoding/json"
+	"errors"
+	"hash/crc32"
+	"image"
+	"image/jpeg"
+	"image/png"
+	"log/slog"
 	"reflect"
+	"runtime/metrics"
+	"slices"
+	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"testing/synctest"
+	"time"
 
 	"github.com/rs/zerolog"
 	signal "go.mau.fi/libsignal/logger"
+	"go.mau.fi/mautrix-whatsapp/pkg/connector"
+	"go.mau.fi/mautrix-whatsapp/pkg/waid"
+	"go.mau.fi/whatsmeow"
+	"go.mau.fi/whatsmeow/proto/waE2E"
+	"go.mau.fi/whatsmeow/types"
+	"go.mau.fi/whatsmeow/types/events"
+	waLog "go.mau.fi/whatsmeow/util/log"
+	"google.golang.org/protobuf/proto"
+	"maunium.net/go/mautrix/bridgev2"
+	"maunium.net/go/mautrix/bridgev2/networkid"
+	"maunium.net/go/mautrix/event"
+	"maunium.net/go/mautrix/id"
 
 	"telephone.computer/core"
 	corev1 "telephone.computer/core/api/gen/core/v1"
-	"telephone.computer/core/networks/whatsapp"
+	"telephone.computer/core/bridge"
+	"telephone.computer/core/harness/network"
+	"telephone.computer/core/harness/phone"
+	"telephone.computer/core/harness/recordings"
 	"telephone.computer/core/networks/whatsapp/libsignal"
+	"telephone.computer/core/replay"
+	"telephone.computer/core/store"
+	"telephone.computer/shared/harness/sink"
+	"telephone.computer/shared/harness/templates"
+	"telephone.computer/shared/logging"
 )
 
 // Once the core has started over the WhatsApp network, libsignal logs to the core's logger, never its own default,
@@ -24,7 +61,7 @@ func TestOnceTheCoreStartsLibsignalLogsToTheCore(t *testing.T) {
 	ours := reflect.TypeOf(signal.Logger)
 	signal.Logger = nil
 	synctest.Test(t, func(t *testing.T) {
-		c := core.New(nil, nil, whatsapp.New())
+		c := core.New(nil, nil, New())
 		if _, err := c.Services.Lifecycle.Start(t.Context(), &corev1.StartRequest{DataDirectory: t.TempDir()}); err != nil {
 			t.Fatal(err)
 		}
@@ -39,4 +76,717 @@ func TestOnceTheCoreStartsLibsignalLogsToTheCore(t *testing.T) {
 			t.Errorf("libsignal logs to %T after Start; want libsignal's logger", signal.Logger)
 		}
 	})
+}
+
+// The templates of a case's databases: core.sqlite, and bridgev2's, where mautrix-whatsapp keeps whatsmeow's device
+// store too, which refuses SQLite without foreign keys.
+var (
+	coreSQLite     = templates.New(store.Open)
+	upstreamSQLite = templates.New(func(_ context.Context, path string) (*sql.DB, error) {
+		return sql.Open("sqlite3", "file:"+path+"?_foreign_keys=on")
+	})
+)
+
+// user is the account the fake's phone pairs the connector to.
+const user = "15550000001"
+
+// mautrix-whatsapp, under bridgev2 and the core's Matrix side, links the account as the app will, by either of its
+// link flows, and the link connects as the account's new device. Nothing in it dials the internet: the bridge dials
+// through the fake alone, and the web client's version, which the connector fetches at its first connect, comes from
+// the fake. The cases run one at a time, since mautrix-whatsapp sets whatsmeow's process-wide device properties and
+// version, which every whatsmeow client reads as it connects.
+func TestTheConnectorLinksTheAccountOverTheFake(t *testing.T) {
+	for name, test := range map[string]struct {
+		flow string
+		link link
+	}{
+		// The user gives the account's number, and the phone's owner types the code the link shows.
+		"by pairing code": {flow: connector.LoginFlowIDPhone, link: linkByCode(nil)},
+		// whatsmeow tells the link that the pairing succeeded from a goroutine of its own, after it has sent the
+		// server the countersigned identity; the server's answer, the 515 that has the companion log in again, comes
+		// in on the socket's. Under load the 515 comes first, and the link still completes.
+		"by pairing code, the 515 before PairSuccess": {flow: connector.LoginFlowIDPhone, link: linkByCode(reconnectFirst)},
+		// The server rotates the secret the QR codes hold while the link shows them, and the owner scans a later
+		// code, which the link shows once its time comes: the link shows the code it showed with the new secret,
+		// then the next, and links under the new secret.
+		"by QR code, rotated while shown": {flow: connector.LoginFlowIDQR, link: linkByQR},
+	} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				server := phone.New(t)
+				handset := server.AddPhone(user)
+				started := startBridge(t, server)
+				u, err := started.br.GetUserByMXID(t.Context(), bridge.UserID)
+				if err != nil {
+					t.Fatal(err)
+				}
+				process, err := started.network.CreateLogin(t.Context(), u, test.flow)
+				if err != nil {
+					t.Fatal(err)
+				}
+				step := test.link(t, process, handset)
+				if step.Type != bridgev2.LoginStepTypeComplete {
+					t.Fatalf("the link ended with %+v; want it complete", step)
+				}
+				synctest.Wait()
+				ul := step.CompleteParams.UserLogin
+				if !ul.Client.IsLoggedIn() || ul.RemoteName != "+"+user {
+					t.Errorf("logged in as %q: %t; want %q, logged in", ul.RemoteName, ul.Client.IsLoggedIn(), "+"+user)
+				}
+				if visits := server.CountWebVisits(); visits != 1 {
+					t.Errorf("the connector fetched the fake's web client page %d times; want once", visits)
+				}
+				if errs := started.logged.String(); errs != "" {
+					t.Errorf("bridgev2 or the connector logged errors: %s", errs)
+				}
+			})
+		})
+	}
+}
+
+// redraws bounds the codes a link shows once the owner has scanned one: each is the same code again, so many mean the
+// link never completes.
+const redraws = 64
+
+// link runs a link from its start to its last step, as the user and the phone's owner do.
+type link func(t *testing.T, process bridgev2.LoginProcess, handset *phone.Phone) *bridgev2.LoginStep
+
+// reconnectFirst holds whatsmeow's goroutine between the two, where it logs the pairing, until everything else in the
+// bubble waits, so the 515 always comes first. It returns the check that the goroutine was held once.
+func reconnectFirst(t *testing.T, client *whatsmeow.Client) func() {
+	held := &pairedLate{Logger: client.Log, t: t}
+	client.Log = held
+	client.AddEventHandler(func(evt any) {
+		if _, ok := evt.(*events.ManualLoginReconnect); ok {
+			held.reconnected.Store(true)
+		}
+	})
+	return func() {
+		if holds := held.holds.Load(); holds != 1 {
+			t.Errorf("whatsmeow's goroutine was held %d times before it told of the pairing; want once", holds)
+		}
+	}
+}
+
+// pairedLate is a pairing link's whatsmeow log. The line whatsmeow logs between sending the countersigned identity
+// and telling the link of PairSuccess waits until every other goroutine in the bubble waits, so the fake's 515 has
+// reached the link by then.
+type pairedLate struct {
+	waLog.Logger
+	t           *testing.T
+	holds       atomic.Int32
+	reconnected atomic.Bool
+}
+
+// paired is the line whatsmeow logs, in the goroutine that then tells of PairSuccess, once the server has the
+// countersigned identity.
+const paired = "Successfully paired %s"
+
+func (l *pairedLate) Infof(msg string, args ...any) {
+	if msg == paired {
+		l.holds.Add(1)
+		synctest.Wait()
+		if !l.reconnected.Load() {
+			l.t.Error("the fake's 515 had not reached the link when whatsmeow went on to tell of PairSuccess")
+		}
+	}
+	l.Logger.Infof(msg, args...)
+}
+
+// started is a bridge startBridge started: bridgev2, the connector under it, the core's store the Matrix side writes,
+// and what bridgev2, the connector and the Matrix side log at error level, such as a failed fetch.
+type started struct {
+	br      *network.Bridge
+	network *connector.WhatsAppConnector
+	store   *store.Store
+	logged  *sink.Writer
+	matrix  *bridge.Connector // the core's Matrix side, which the outbox sends through
+	media   string            // the outbox's media directory, where a file the app sends is staged
+}
+
+// startBridge starts bridgev2 over the product's WhatsApp network and the core's Matrix side, dialing server alone.
+func startBridge(t *testing.T, server *phone.Server) started {
+	product := New()
+	logged := &sink.Writer{}
+	core := coreSQLite.Open(t)
+	media := t.TempDir()
+	connector := bridge.New(core, media, logging.New(logged)).SetDialSettings(server.MakeWebSettings()).
+		SetHistory(product.History)
+	built, err := bridge.Build(upstreamSQLite.Open(t), connector, product.Connector, product.Config,
+		slog.New(slog.NewJSONHandler(logged, &slog.HandlerOptions{Level: slog.LevelError})))
+	if err != nil {
+		t.Fatal(err)
+	}
+	br, err := network.Start(t.Context(), built, bridge.Stop, bridge.UserID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(br.Stop) // before the fake closes, so no account reconnects to a fake that is gone
+	// bridgev2 starts its disappearing-message loop in a goroutine, and a Stop before that goroutine has run misses it,
+	// which then outlives the bubble. Each goroutine the start spawned runs to its first block before the test goes on.
+	synctest.Wait()
+	return started{br: br, network: product.Connector.(whatsApp).WhatsAppConnector, store: core, logged: logged,
+		matrix: connector, media: media}
+}
+
+// linkByCode links by pairing code: the user gives the account's number, and the phone's owner types the code the link
+// shows. prepare, unless nil, gets the link's whatsmeow client before it connects, and returns a check for the end.
+func linkByCode(prepare func(*testing.T, *whatsmeow.Client) func()) link {
+	return func(t *testing.T, process bridgev2.LoginProcess, handset *phone.Phone) *bridgev2.LoginStep {
+		ctx := t.Context()
+		step, err := process.Start(ctx)
+		if err != nil || step.Type != bridgev2.LoginStepTypeUserInput {
+			t.Fatalf("the link started with %+v, %v; want a step asking for the number", step, err)
+		}
+		check := func() {}
+		if prepare != nil {
+			check = prepare(t, process.(*connector.WALogin).Client)
+		}
+		step, err = process.(bridgev2.LoginProcessUserInput).SubmitUserInput(ctx,
+			map[string]string{step.UserInputParams.Fields[0].ID: "+" + user})
+		if err != nil || step.Type != bridgev2.LoginStepTypeDisplayAndWait {
+			t.Fatalf("the number gave %+v, %v; want a code to show", step, err)
+		}
+		if err := handset.EnterPairingCode(step.DisplayAndWaitParams.Data); err != nil {
+			t.Fatal(err)
+		}
+		step, err = process.(bridgev2.LoginProcessDisplayAndWait).Wait(ctx)
+		if err != nil {
+			t.Fatalf("the typed code gave %v; want the link complete", err)
+		}
+		check()
+		return step
+	}
+}
+
+// linkByQR links by QR code, the server rotating the codes' secret while the link shows the first, and the phone's
+// owner scanning the second once the link shows it, a minute on.
+func linkByQR(t *testing.T, process bridgev2.LoginProcess, handset *phone.Phone) *bridgev2.LoginStep {
+	ctx := t.Context()
+	wait := process.(bridgev2.LoginProcessDisplayAndWait)
+	first, err := process.Start(ctx)
+	if err != nil || first.StepID != connector.LoginStepIDQR {
+		t.Fatalf("the link started with %+v, %v; want a QR code", first, err)
+	}
+	if err := handset.RotatePairingQR(); err != nil {
+		t.Fatal(err)
+	}
+	synctest.Wait()
+	rotated, err := wait.Wait(ctx)
+	if err != nil || rotated.StepID != connector.LoginStepIDQR {
+		t.Fatalf("the rotation gave %+v, %v; want the QR code again", rotated, err)
+	}
+	if was, is := readQR(first), readQR(rotated); is == [2]string{} || is[0] != was[0] || is[1] == was[1] {
+		t.Errorf("the rotation showed the code %q after %q; want the same reference with a new secret",
+			rotated.DisplayAndWaitParams.Data, first.DisplayAndWaitParams.Data)
+	}
+	second, err := wait.Wait(ctx)
+	if err != nil || second.StepID != connector.LoginStepIDQR || readQR(second)[0] == readQR(rotated)[0] {
+		t.Fatalf("a minute on, the link gave %+v, %v; want the next QR code", second, err)
+	}
+	if err := handset.ScanPairingQR(second.DisplayAndWaitParams.Data); err != nil {
+		t.Fatal(err)
+	}
+	synctest.Wait()
+	// The app waits again while the link shows a code, as bridgev2's provisioning clients do. The bubble's clock
+	// stands on the code's turn, where the link may show the same code again before it completes.
+	step := second
+	for range redraws {
+		if step, err = wait.Wait(ctx); err != nil || step.StepID != connector.LoginStepIDQR {
+			break
+		}
+	}
+	if err != nil {
+		t.Fatalf("the scanned code gave %v; want the link complete", err)
+	}
+	return step
+}
+
+// readQR returns the reference and the secret a QR code step shows, or nothing if it shows no linking code: its data is
+// whatsmeow's link, whose fragment is the reference, the noise key, the identity key, the secret and the client type.
+func readQR(step *bridgev2.LoginStep) [2]string {
+	_, data, _ := strings.Cut(step.DisplayAndWaitParams.Data, "#")
+	if fields := strings.Split(data, ","); len(fields) == 5 {
+		return [2]string{fields[0], fields[3]}
+	}
+	return [2]string{}
+}
+
+// Account-wide full sync is a link-time option, since WhatsApp fixes it at pairing (RFC §5.3): each of upstream's
+// link flows comes again with it, and only a link by one of those asks the phone for it, in the registration its
+// pairing sends as it connects. The cases run in order, a link each, which the user cancels once the phone has the
+// registration, when the link shows its code: a link by upstream's flow after one with full sync asks for none, so
+// the choice is each link's own.
+func TestOnlyAFullHistoryFlowAsksThePhoneForFullSync(t *testing.T) {
+	for _, test := range []struct {
+		flow string
+		want bool // whether the pairing asks for full sync
+	}{
+		{flow: connector.LoginFlowIDPhone},
+		{flow: connector.LoginFlowIDPhone + "-full-sync", want: true},
+		{flow: connector.LoginFlowIDPhone},
+		{flow: connector.LoginFlowIDQR + "-full-sync", want: true},
+		{flow: connector.LoginFlowIDQR},
+	} {
+		t.Run(test.flow, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				server := phone.New(t)
+				handset := server.AddPhone(user)
+				started := startBridge(t, server)
+				u, err := started.br.GetUserByMXID(t.Context(), bridge.UserID)
+				if err != nil {
+					t.Fatal(err)
+				}
+				offered := map[string]bool{}
+				for _, flow := range started.br.Network.GetLoginFlows() {
+					offered[flow.ID] = true
+				}
+				if !offered[test.flow] {
+					t.Fatalf("the connector offers no flow %q; it offers %v", test.flow, offered)
+				}
+				process, err := started.br.Network.CreateLogin(t.Context(), u, test.flow)
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer process.Cancel()
+				step, err := process.Start(t.Context())
+				if err == nil && step.Type == bridgev2.LoginStepTypeUserInput {
+					step, err = process.(bridgev2.LoginProcessUserInput).SubmitUserInput(t.Context(),
+						map[string]string{step.UserInputParams.Fields[0].ID: "+" + user})
+				}
+				if err != nil || step.Type != bridgev2.LoginStepTypeDisplayAndWait {
+					t.Fatalf("the link gave %+v, %v; want a code to show", step, err)
+				}
+				asked, err := handset.ReadPairingRequest()
+				if err != nil || asked == nil {
+					t.Fatalf("the phone was asked %v, %v; want the pairing's registration", asked, err)
+				}
+				if got := asked.GetRequireFullSync(); got != test.want {
+					t.Errorf("the pairing asked for full sync: %t; want %t", got, test.want)
+				}
+			})
+		})
+	}
+}
+
+// Two links live together, as the core keeps one per flow: one by upstream's phone flow, then one by its full-history
+// flow, both waiting on the number. Each pairing asks for its own link's choice, whichever was created last: the
+// plain one's for no full sync, then the full-history one's for it.
+func TestEachOfTwoLinksTogetherAsksThePhoneForItsOwnChoice(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		server := phone.New(t)
+		handset := server.AddPhone(user)
+		started := startBridge(t, server)
+		u, err := started.br.GetUserByMXID(t.Context(), bridge.UserID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var processes []bridgev2.LoginProcessUserInput
+		for _, flow := range []string{connector.LoginFlowIDPhone, connector.LoginFlowIDPhone + "-full-sync"} {
+			process, err := started.br.Network.CreateLogin(t.Context(), u, flow)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer process.Cancel()
+			if step, err := process.Start(t.Context()); err != nil || step.Type != bridgev2.LoginStepTypeUserInput {
+				t.Fatalf("the %s link gave %+v, %v; want the number step", flow, step, err)
+			}
+			processes = append(processes, process.(bridgev2.LoginProcessUserInput))
+		}
+		for i, want := range []bool{false, true} {
+			step, err := processes[i].SubmitUserInput(t.Context(), map[string]string{"phone_number": "+" + user})
+			if err != nil || step.Type != bridgev2.LoginStepTypeDisplayAndWait {
+				t.Fatalf("link %d gave %+v, %v; want a code to show", i, step, err)
+			}
+			asked, err := handset.ReadPairingRequest()
+			if err != nil || asked == nil {
+				t.Fatalf("the phone was asked %v, %v; want link %d's registration", asked, err, i)
+			}
+			if got := asked.GetRequireFullSync(); got != want {
+				t.Errorf("link %d's pairing asked for full sync: %t; want %t", i, got, want)
+			}
+		}
+	})
+}
+
+// connects records when an account's whatsmeow client connects, from a start the case sets.
+type connects struct {
+	mu    sync.Mutex
+	start time.Time
+	at    []time.Duration
+}
+
+func (c *connects) recordConnected(evt any) {
+	if _, ok := evt.(*events.Connected); ok {
+		c.mu.Lock()
+		defer c.mu.Unlock()
+		c.at = append(c.at, time.Since(c.start))
+	}
+}
+
+func (c *connects) restartAt(start time.Time) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.start, c.at = start, nil
+}
+
+func (c *connects) listTimes() []time.Duration {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return append([]time.Duration(nil), c.at...)
+}
+
+// What WhatsApp's ResetNetworkConnections, which the lifecycle calls when a probe fails or the network returns, does
+// to an account's connection: whatsmeow's ResetConnection replaces an open socket at once. A client the lifecycle
+// disconnected stays disconnected. One whose socket the network took, and which waits to retry, retries at the reset
+// and restarts its backoff, so a resume after a long time offline does not wait for the next retry.
+func TestWhatsAppsResetReconnectsEveryClientTheLifecycleDidNotDisconnect(t *testing.T) {
+	for name, test := range map[string]struct {
+		before  func(*bridgev2.UserLogin)
+		offline time.Duration   // how long the network is away before the reset
+		back    time.Duration   // when the network returns after the reset; 0: just before it
+		want    []time.Duration // the connects after the reset, within the hour that follows it
+	}{
+		"an open socket is replaced at once": {want: []time.Duration{0}},
+		"a client the lifecycle disconnected stays disconnected": {
+			before: func(ul *bridgev2.UserLogin) { ul.Client.Disconnect() }},
+		// whatsmeow retries 2 s later each time: at 0, 2, 6, 12, 20, 30, 42, 56 and 72 s after the drop. The network
+		// returns, and the reset comes, a minute after it; without the reset the client would wait for the 72 s try.
+		"a client whose socket the network took reconnects at the reset": {
+			offline: time.Minute, want: []time.Duration{0}},
+		// The reset's try fails, and the next waits 2 s, as the first retry after a drop does, not 18 s.
+		"a reset restarts the backoff": {
+			offline: time.Minute, back: time.Second, want: []time.Duration{2 * time.Second}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				server := phone.New(t)
+				ul := linkAccount(t, server)
+				seen := &connects{}
+				ul.Client.(*connector.WhatsAppClient).Client.AddEventHandler(seen.recordConnected)
+				if test.before != nil {
+					test.before(ul)
+				}
+				if test.offline > 0 {
+					server.SetOffline(true)
+					time.Sleep(test.offline)
+					if test.back == 0 {
+						server.SetOffline(false)
+					}
+				}
+				synctest.Wait()
+				seen.restartAt(time.Now())
+				ul.Bridge.ResetNetworkConnections()
+				if test.back > 0 {
+					time.Sleep(test.back)
+					server.SetOffline(false)
+				}
+				time.Sleep(time.Hour)
+				if got := seen.listTimes(); !slices.Equal(got, test.want) {
+					t.Errorf("the client connected %v after the reset; want %v", got, test.want)
+				}
+			})
+		})
+	}
+}
+
+// whatsmeow logs through the waLog that mautrix-whatsapp builds on each account's zerolog (connector/client.go's
+// NewClient), formatting JIDs into its messages: through bridge.WrapLog, a line keeps its level and none of them.
+func TestWhatsmeowsLinesKeepNoneOfTheirText(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		out := sink.New(t)
+		log := waLog.Zerolog(bridge.WrapLog(logging.New(out))).Sub("Client")
+		log.Warnf("Failed to decrypt message from %s", sink.Sentinel+"@s.whatsapp.net")
+		log.Errorf("Error handling receipt: %v", errors.New(sink.Sentinel))
+		sink.Clean(t, out, sink.FormatLine(slog.LevelWarn, bridge.UpstreamLogMessage)+"}",
+			sink.FormatLine(slog.LevelError, bridge.UpstreamLogMessage)+"}")
+	})
+}
+
+// absentTarget is the phone-sends case's reply whose target the recording never holds: the reply alone tells what it
+// quotes, as a reply whose target is older than the phone's history does.
+const absentTarget = "00E4036F33ED57546E99BB3B35494857"
+
+// The account's own number and LID, as its device knows them once paired.
+var (
+	ownPN  = types.NewJID("15550100001", types.DefaultUserServer)
+	ownLID = types.NewJID("200000000000001", types.HiddenUserServer)
+)
+
+// findRecordedReply finds the phone-sends case's reply to the message whose id is target.
+func findRecordedReply(t *testing.T, target string) *events.Message {
+	entries, err := replay.ReadRecording(bytes.NewReader(recordings.ReadCase(t, "whatsapp", "phone-sends")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, entry := range entries {
+		msg, ok := entry.Decoded.(*events.Message)
+		if ok && msg.Message.GetExtendedTextMessage().GetContextInfo().GetStanzaID() == target {
+			return msg
+		}
+	}
+	t.Fatalf("the phone-sends case holds no reply to %s", target)
+	return nil
+}
+
+// findQuotedSender returns the user a recorded reply names as its target's sender: a contact, by their LID, as WhatsApp
+// now names senders.
+func findQuotedSender(t *testing.T, recorded *events.Message) networkid.UserID {
+	participant, err := types.ParseJID(recorded.Message.GetExtendedTextMessage().GetContextInfo().GetParticipant())
+	if err != nil || participant.Server != types.HiddenUserServer {
+		t.Fatalf("the recorded reply names its target's sender %v (%v); want a LID", participant, err)
+	}
+	return waid.MakeUserID(participant)
+}
+
+// A WhatsApp reply converts with the copy of its target that it holds, as Matrix content, for bridgev2 to carry to
+// the core with the target's sender, a contact named by their LID as the reply names them, so the core can draw the
+// quote with no target. A text copy keeps its mentions,
+// by the mentioned person's name. A media copy keeps its kind and caption, or its file name, never the media; an empty
+// copy, which the bridge itself sent before upstream filled its quotes, and a kind with no simple form carry none.
+func TestAReplyCarriesItsTargetsQuotedCopy(t *testing.T) {
+	recorded := findRecordedReply(t, absentTarget)
+	quoted := recorded.Message.GetExtendedTextMessage().GetContextInfo().GetQuotedMessage()
+	sender := findQuotedSender(t, recorded)
+	mentioned := types.NewJID("15550100002", types.DefaultUserServer)
+	for name, tc := range map[string]struct {
+		quoted *waE2E.Message
+		want   func(mentioned id.UserID) *event.MessageEventContent
+	}{
+		"text, as recorded": {quoted: quoted, want: func(id.UserID) *event.MessageEventContent {
+			return &event.MessageEventContent{MsgType: event.MsgText, Body: quoted.GetConversation(),
+				Mentions: &event.Mentions{}}
+		}},
+		"text that mentions someone": {
+			quoted: &waE2E.Message{ExtendedTextMessage: &waE2E.ExtendedTextMessage{Text: proto.String("hi @15550100002"),
+				ContextInfo: &waE2E.ContextInfo{MentionedJID: []string{mentioned.String()}}}},
+			want: func(user id.UserID) *event.MessageEventContent {
+				return &event.MessageEventContent{MsgType: event.MsgText, Body: "hi Bob", Format: event.FormatHTML,
+					FormattedBody: `hi <a href="` + user.URI().MatrixToURL() + `">Bob</a>`,
+					Mentions:      &event.Mentions{UserIDs: []id.UserID{user}}}
+			},
+		},
+		"a photo with a caption": {
+			quoted: &waE2E.Message{ImageMessage: &waE2E.ImageMessage{Caption: proto.String(quoted.GetConversation()),
+				Mimetype: proto.String("image/jpeg"), JPEGThumbnail: []byte{0xff, 0xd8}}},
+			want: func(id.UserID) *event.MessageEventContent {
+				return &event.MessageEventContent{MsgType: event.MsgImage, Body: quoted.GetConversation(),
+					FileName: "image.jpg", Info: &event.FileInfo{MimeType: "image/jpeg"}, Mentions: &event.Mentions{}}
+			},
+		},
+		"a voice note": {
+			quoted: &waE2E.Message{AudioMessage: &waE2E.AudioMessage{PTT: proto.Bool(true), Seconds: proto.Uint32(7),
+				Mimetype: proto.String("audio/ogg; codecs=opus")}},
+			want: func(id.UserID) *event.MessageEventContent {
+				return &event.MessageEventContent{MsgType: event.MsgAudio, Body: "Voice message.ogg",
+					FileName: "Voice message.ogg", Info: &event.FileInfo{MimeType: "audio/ogg; codecs=opus",
+						Duration: 7000}, Mentions: &event.Mentions{},
+					MSC1767Audio: &event.MSC1767Audio{Duration: 7000, Waveform: []int{}}, MSC3245Voice: &event.MSC3245Voice{}}
+			},
+		},
+		"a captioned document, wrapped as WhatsApp sends one": {
+			quoted: &waE2E.Message{DocumentWithCaptionMessage: &waE2E.FutureProofMessage{Message: &waE2E.Message{
+				DocumentMessage: &waE2E.DocumentMessage{Caption: proto.String(quoted.GetConversation()),
+					FileName: proto.String("notes.pdf"), Mimetype: proto.String("application/pdf")}}}},
+			want: func(id.UserID) *event.MessageEventContent {
+				return &event.MessageEventContent{MsgType: event.MsgFile, Body: quoted.GetConversation(),
+					FileName: "notes.pdf", Info: &event.FileInfo{MimeType: "application/pdf"}, Mentions: &event.Mentions{}}
+			},
+		},
+		"an empty copy": {quoted: &waE2E.Message{Conversation: proto.String("")}},
+		"a poll":        {quoted: &waE2E.Message{PollCreationMessage: &waE2E.PollCreationMessage{}}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				r := convertReply(t, recorded, tc.quoted, "")
+				ghost, err := r.bridge.GetGhostByID(t.Context(), waid.MakeUserID(mentioned))
+				if err != nil {
+					t.Fatal(err)
+				}
+				ghost.UpdateName(t.Context(), "Bob")
+				converted := r.convert(t)
+				switch {
+				case converted.ReplyTo == nil || len(converted.Parts) != 1:
+					t.Fatalf("converted %+v; want one part replying to its target", converted)
+				case converted.ReplyToUser != sender:
+					t.Errorf("the target's sender is %q; want %q, the contact the reply names", converted.ReplyToUser,
+						sender)
+				case tc.want == nil && converted.ReplyToQuote != nil:
+					t.Errorf("carried %+v; want no copy", converted.ReplyToQuote)
+				case tc.want == nil:
+				case !compareJSON(t, converted.ReplyToQuote, tc.want(ghost.Intent.GetMXID())):
+					t.Errorf("the copy is %+v; want %+v", converted.ReplyToQuote, tc.want(ghost.Intent.GetMXID()))
+				}
+			})
+		})
+	}
+}
+
+// A reply that quotes the user's own message, by their LID as WhatsApp now names its senders, names their account as
+// the target's sender, which bridgev2 resolves to the user: the device knows its own LID's number from pairing.
+func TestAQuoteOfTheUsersOwnMessageNamesTheirAccount(t *testing.T) {
+	recorded := findRecordedReply(t, absentTarget)
+	quoted := recorded.Message.GetExtendedTextMessage().GetContextInfo().GetQuotedMessage()
+	for name, participant := range map[string]types.JID{"by LID": ownLID, "by number": ownPN} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				converted := convertReply(t, recorded, quoted, participant.String()).convert(t)
+				if want := waid.MakeUserLoginID(ownPN); converted.ReplyToLogin != want {
+					t.Errorf("the target's account is %q; want %q, the user's", converted.ReplyToLogin, want)
+				}
+				if converted.ReplyToQuote == nil {
+					t.Error("the reply carries no copy")
+				}
+			})
+		})
+	}
+}
+
+// compareJSON reports whether two contents encode alike, as the core reads them.
+func compareJSON(t *testing.T, got, want *event.MessageEventContent) bool {
+	g, err := json.Marshal(got)
+	if err != nil {
+		t.Fatal(err)
+	}
+	w, err := json.Marshal(want)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return bytes.Equal(g, w)
+}
+
+// reply is a recorded reply, with its quoted copy and participant as a case sets them, ready to convert by
+// mautrix-whatsapp under bridgev2 and the core's Matrix side.
+type reply struct {
+	bridge  *bridgev2.Bridge
+	convert func(t *testing.T) *bridgev2.ConvertedMessage
+}
+
+// convertReply is a recorded reply with quoted as the copy it carries and, unless empty, participant as its target's
+// sender, on a device paired as the account ownPN and ownLID. Its convert fails t if bridgev2 or the connector logged
+// an error.
+func convertReply(t *testing.T, recorded *events.Message, quoted *waE2E.Message, participant string) reply {
+	started := startBridge(t, phone.New(t))
+	br, network := started.br, started.network
+	// bridgev2's loops start in goroutines of their own; once each waits, Stop can end them.
+	synctest.Wait()
+	msg := proto.Clone(recorded.Message).(*waE2E.Message)
+	contextInfo := msg.GetExtendedTextMessage().GetContextInfo()
+	contextInfo.QuotedMessage = quoted
+	if participant != "" {
+		contextInfo.Participant = proto.String(participant)
+	}
+	device := network.DeviceStore.NewDevice()
+	device.LIDs = network.DeviceStore.LIDMap
+	device.ID, device.LID = &ownPN, ownLID
+	convert := func(t *testing.T) *bridgev2.ConvertedMessage {
+		ctx := t.Context()
+		// The mapping pairing stores (whatsmeow's StoreLIDPNMapping).
+		if err := device.LIDs.PutLIDMapping(ctx, ownLID, ownPN); err != nil {
+			t.Fatal(err)
+		}
+		portal, err := br.GetPortalByKey(ctx, networkid.PortalKey{ID: waid.MakePortalID(recorded.Info.Chat)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		converted := network.MsgConv.ToMatrix(ctx, portal, whatsmeow.NewClient(device, nil), br.Bot, msg, msg,
+			&recorded.Info, false, false, nil)
+		if errs := started.logged.String(); errs != "" {
+			t.Errorf("bridgev2 or the connector logged errors: %s", errs)
+		}
+		return converted
+	}
+	return reply{bridge: br.Bridge, convert: convert}
+}
+
+// phoneBudget is the least memory the core runs in on a phone: the iOS notification extension's limit.
+const phoneBudget = 24 << 20
+
+func encodePNG(t *testing.T, width, height int) []byte {
+	var buf bytes.Buffer
+	if err := png.Encode(&buf, image.NewNRGBA(image.Rect(0, 0, width, height))); err != nil {
+		t.Fatal(err)
+	}
+	return buf.Bytes()
+}
+
+// buildDeclaringPNG returns a PNG of one pixel whose header declares it width by height, as a contact's hostile
+// thumbnail can.
+func buildDeclaringPNG(t *testing.T, width, height uint32) []byte {
+	b := encodePNG(t, 1, 1)
+	// The signature (8 bytes), then IHDR: its length (4), type (4), width (4) and height (4), ..., and its CRC at 29.
+	binary.BigEndian.PutUint32(b[16:], width)
+	binary.BigEndian.PutUint32(b[20:], height)
+	binary.BigEndian.PutUint32(b[29:], crc32.ChecksumIEEE(b[12:29]))
+	return b
+}
+
+func measureHeap() uint64 {
+	sample := []metrics.Sample{{Name: "/gc/heap/allocs:bytes"}}
+	metrics.Read(sample)
+	return sample[0].Value.Uint64()
+}
+
+// buildDeclaringJPEG returns a JPEG of one pixel whose frame header declares it width by height.
+func buildDeclaringJPEG(t *testing.T, width, height uint16) []byte {
+	var buf bytes.Buffer
+	if err := jpeg.Encode(&buf, image.NewNRGBA(image.Rect(0, 0, 1, 1)), nil); err != nil {
+		t.Fatal(err)
+	}
+	b := buf.Bytes()
+	// The baseline frame header (SOF0): its marker (2 bytes), length (2), precision (1), height (2) and width (2).
+	sof := bytes.Index(b, []byte{0xff, 0xc0})
+	if sof < 0 {
+		t.Fatal("the encoded JPEG has no baseline frame header")
+	}
+	binary.BigEndian.PutUint16(b[sof+5:], height)
+	binary.BigEndian.PutUint16(b[sof+7:], width)
+	return b
+}
+
+// A contact's link preview whose thumbnail has no size fields converts with its thumbnail's size, read from the
+// thumbnail's header, and within the phone's memory however large a size that header declares. Each case is the
+// phone-sends case's recorded reply, given a link preview with that thumbnail.
+func TestALinkPreviewsThumbnailSizeTakesBoundedMemory(t *testing.T) {
+	recorded := findRecordedReply(t, absentTarget)
+	quoted := recorded.Message.GetExtendedTextMessage().GetContextInfo().GetQuotedMessage()
+	for name, tc := range map[string]struct {
+		thumbnail     []byte
+		width, height event.IntOrString
+	}{
+		"a thumbnail": {thumbnail: encodePNG(t, 2, 1), width: 2, height: 1},
+		// Decoding its pixels would take 256 MiB, ten times the budget, for 75 bytes.
+		"a PNG declaring 8192x8192": {thumbnail: buildDeclaringPNG(t, 8192, 8192), width: 8192, height: 8192},
+		// Decoding its pixels would take 96 MiB.
+		"a JPEG declaring 8192x8192": {thumbnail: buildDeclaringJPEG(t, 8192, 8192), width: 8192, height: 8192},
+	} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				msg := proto.Clone(recorded.Message).(*waE2E.Message)
+				text := msg.GetExtendedTextMessage()
+				text.MatchedText = proto.String("https://example.com/")
+				text.Title = proto.String("Example")
+				text.JPEGThumbnail = tc.thumbnail
+				withPreview := *recorded
+				withPreview.Message = msg
+				r := convertReply(t, &withPreview, quoted, "")
+				// Not parallel, so no other test's allocations join the count.
+				before := measureHeap()
+				converted := r.convert(t).Parts
+				if allocated := measureHeap() - before; allocated > phoneBudget {
+					t.Errorf("converting the preview allocated %d MiB; want at most the phone's %d MiB",
+						allocated>>20, phoneBudget>>20)
+				}
+				if len(converted) != 1 || len(converted[0].Content.BeeperLinkPreviews) != 1 {
+					t.Fatalf("converted %+v; want one part with one preview", converted)
+				}
+				preview := converted[0].Content.BeeperLinkPreviews[0]
+				if preview.ImageWidth != tc.width || preview.ImageHeight != tc.height {
+					t.Errorf("the preview's thumbnail is %vx%v; want %vx%v, as its header declares", preview.ImageWidth,
+						preview.ImageHeight, tc.width, tc.height)
+				}
+			})
+		})
+	}
 }

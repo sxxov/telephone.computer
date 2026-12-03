@@ -29,7 +29,7 @@ extension Snapshots {
                     let controller = UIHostingController(rootView: variant.sized(screen.view))
                     variant.apply(to: &controller.traitOverrides)
                     window.rootViewController = controller
-                    let image = try await captureSettled(controller.view, screen: "\(screen.screen).\(screen.state)")
+                    let image = try await captureSettled(controller.view, screen: screen.id)
                     window.rootViewController = nil
                     let name = "\(screen.state)-\(variant.name)"
                     assertSnapshot(

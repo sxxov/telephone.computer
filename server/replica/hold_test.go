@@ -1,4 +1,4 @@
-package replica_test
+package replica
 
 import (
 	"errors"
@@ -12,7 +12,6 @@ import (
 
 	"telephone.computer/server/config"
 	"telephone.computer/server/harness/disk"
-	"telephone.computer/server/replica"
 	"telephone.computer/server/store"
 	"telephone.computer/shared/harness/sink"
 	"telephone.computer/shared/logging"
@@ -43,25 +42,25 @@ func TestHoldCopiesATenantFileAtOnce(t *testing.T) {
 				t.Fatal(err)
 			}
 			if tc.broken {
-				if err := os.WriteFile(filepath.Join(dir, replica.TmpName), nil, 0o600); err != nil {
+				if err := os.WriteFile(filepath.Join(dir, TmpName), nil, 0o600); err != nil {
 					t.Fatal(err)
 				}
 			}
 			log := sink.New(t)
-			err := replica.New(config.Replica{Dir: bucket}, dir, logging.New(log)).Hold(ctx, tc.user)
+			err := New(config.Replica{Dir: bucket}, dir, logging.New(log)).Hold(ctx, tc.user)
 			if tc.broken {
 				var refused *connect.Error
 				if !errors.As(err, &refused) || refused.Code() != connect.CodeUnavailable ||
-					!errors.Is(err, replica.ErrNotHeld) {
-					t.Errorf("Hold = %v; want Unavailable, %v", err, replica.ErrNotHeld)
+					!errors.Is(err, ErrNotHeld) {
+					t.Errorf("Hold = %v; want Unavailable, %v", err, ErrNotHeld)
 				}
-				sink.Clean(t, log, sink.FormatLine(slog.LevelError, replica.Failed)+`,"set"`)
+				sink.Clean(t, log, sink.FormatLine(slog.LevelError, Failed)+`,"set"`)
 				return
 			}
 			if err != nil {
 				t.Fatal(err)
 			}
-			found, err := disk.ReadRows(ctx, filepath.Join(bucket, filepath.FromSlash(replica.FormatTenantKey(users[0]))))
+			found, err := disk.ReadRows(ctx, filepath.Join(bucket, filepath.FromSlash(FormatTenantKey(users[0]))))
 			held := slices.Contains(found, "held")
 			if tc.user == users[0] && (err != nil || !held) {
 				t.Errorf("the bucket's copy holds %v, %v; want the row written before Hold", found, err)

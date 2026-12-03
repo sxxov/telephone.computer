@@ -152,22 +152,22 @@ func checkProven(ctx context.Context, q *controldb.Queries, device string,
 // can make the server keep and ring only so many endpoints.
 const linkedMax = 3
 
-// setLinkedAccount gives linked on device, whose registration the write has found or set, an endpoint with secret,
-// replacing the one before; a call that names no linked account sets none. A new linked account on a device that keeps
-// linkedMax already replaces the endpoint set longest ago, which stops working, rather than being refused: nothing else
-// removes a linked account's endpoint, so a refusal would leave a device that relinks a chat app with no endpoint until
-// it signs out.
-func setLinkedAccount(ctx context.Context, q *controldb.Queries, device, linked, secret string) error {
-	if linked == "" {
+// setLinkedAccount gives the linked account reference names on device, whose registration the write has found or set,
+// an endpoint with secret, replacing the one before; a call that names no linked account sets none. A new linked
+// account on a device that keeps linkedMax already replaces the endpoint set longest ago, which stops working, rather
+// than being refused: nothing else removes a linked account's endpoint, so a refusal would leave a device that relinks
+// a chat app with no endpoint until it signs out.
+func setLinkedAccount(ctx context.Context, q *controldb.Queries, device, reference, secret string) error {
+	if reference == "" {
 		return nil
 	}
 	if err := q.EvictPushLinkedAccount(ctx, controldb.EvictPushLinkedAccountParams{
-		DeviceID: device, LinkedAccount: linked, Keep: linkedMax - 1,
+		DeviceID: device, LinkedAccount: reference, Keep: linkedMax - 1,
 	}); err != nil {
 		return err
 	}
 	return q.SetPushLinkedAccount(ctx, controldb.SetPushLinkedAccountParams{
-		DeviceID: device, LinkedAccount: linked, Secret: digest.Sum(digest.PushSecret, secret),
+		DeviceID: device, LinkedAccount: reference, Secret: digest.Sum(digest.PushSecret, secret),
 		SetAt: time.Now().UnixMilli(),
 	})
 }

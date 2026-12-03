@@ -1,4 +1,4 @@
-package api_test
+package api
 
 import (
 	"bytes"
@@ -13,7 +13,6 @@ import (
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
-	"telephone.computer/core/api"
 	corev1 "telephone.computer/core/api/gen/core/v1"
 	"telephone.computer/core/harness/app"
 	"telephone.computer/core/lifecycle"
@@ -108,7 +107,7 @@ func TestSinks(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			synctest.Test(t, func(t *testing.T) {
-				bound, s := api.NewCore(app.Host{}), make(sink, 4)
+				bound, s := NewCore(app.Host{}), make(sink, 4)
 				if c.subscribe {
 					bound.Subscribe(c.method, c.request, s)
 				} else {
@@ -142,7 +141,7 @@ func TestSinks(t *testing.T) {
 func TestABackgroundSentBeforeAForegroundNeverOutlastsIt(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
-		bound := api.NewCore(app.Host{})
+		bound := NewCore(app.Host{})
 		call := func(method string, request proto.Message) sink {
 			s := make(sink, 2)
 			bound.Call(method, encode(request), s)
@@ -178,7 +177,7 @@ func TestASubscriptionEndsWithNoErrorWhenTheAppCancels(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
 	synctest.Test(t, func(t *testing.T) {
-		bound, started := api.NewCore(app.Host{}), make(sink, 4)
+		bound, started := NewCore(app.Host{}), make(sink, 4)
 		bound.Call(corev1.LifecycleServiceStartProcedure, encode(&corev1.StartRequest{DataDirectory: dir}), started)
 		if e, ok := started.await(); !ok || e.done {
 			t.Fatalf("Start's first event %+v (%t); want its answer", e, ok)
@@ -187,7 +186,7 @@ func TestASubscriptionEndsWithNoErrorWhenTheAppCancels(t *testing.T) {
 			t.Fatalf("Start's second event %+v (%t); want Done(nil)", e, ok)
 		}
 		t.Cleanup(func() {
-			if err := api.Close(bound); err != nil {
+			if err := bound.core.Close(); err != nil {
 				t.Error(err)
 			}
 		})
@@ -220,7 +219,7 @@ func TestTheAppsCoreOffersWhatsAppsLinkFlows(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
 	synctest.Test(t, func(t *testing.T) {
-		bound, started := api.NewCore(app.Host{}), make(sink, 4)
+		bound, started := NewCore(app.Host{}), make(sink, 4)
 		bound.Call(corev1.LifecycleServiceStartProcedure, encode(&corev1.StartRequest{DataDirectory: dir}), started)
 		if e, ok := started.await(); !ok || e.done {
 			t.Fatalf("Start's first event %+v (%t); want its answer", e, ok)
@@ -231,7 +230,7 @@ func TestTheAppsCoreOffersWhatsAppsLinkFlows(t *testing.T) {
 		t.Cleanup(func() {
 			// bridgev2's loops start in goroutines of their own; once each waits, Close can end them.
 			synctest.Wait()
-			if err := api.Close(bound); err != nil {
+			if err := bound.core.Close(); err != nil {
 				t.Error(err)
 			}
 		})

@@ -12,78 +12,33 @@ import (
 // entries); the model answers in refs, server/llm keeps only memories whose refs the input showed, and the refs then
 // resolve to stored identities.
 
-// The extraction call's bounds.
 const (
 	// memoriesMax is the most memories one window yields: about 150 output tokens each keeps that many near 5,000
 	// tokens, inside extract_window's output cap with low-effort reasoning.
-	memoriesMax = 32
-	// messageBytesMax bounds one message's text in the request; a longer one is cut and marked truncated.
+	memoriesMax     = 32
 	messageBytesMax = 64 << 10
 	// priorBytesMax bounds the prior memories one call compares against, with the participants they name: twenty
 	// memories of at most 8 KiB and their calendar entries. Less relevant ones past it are left out.
 	priorBytesMax = 192 << 10
 )
 
-// planParticipants names a window's senders by refs made on first use.
-type planParticipants struct {
-	w Window
-	// refs are the refs by sender id; stored, the stored sender ref by ref.
-	refs, stored map[string]string
-	// senders are the window's sender ids by stored sender ref: its names, its owner's ids and its messages' senders.
-	senders map[string]string
-}
-
-func newPlanParticipants(w Window, messages []folded) *planParticipants {
-	p := &planParticipants{w: w, refs: map[string]string{}, stored: map[string]string{}, senders: map[string]string{}}
-	for id := range w.Names {
-		p.senders[FormatSenderRef(w.ChatKey, id)] = id
-	}
-	for _, id := range w.Self {
-		p.senders[FormatSenderRef(w.ChatKey, id)] = id
-	}
-	for _, m := range messages {
-		p.senders[FormatSenderRef(w.ChatKey, m.sender)] = m.sender
-	}
-	return p
-}
-
-// find returns the sender's entry, under its ref.
-func (p *planParticipants) find(sender string) llm.ExtractParticipant {
-	ref, ok := p.refs[sender]
-	if !ok {
-		ref = "p" + strconv.Itoa(len(p.refs)+1)
-		p.refs[sender] = ref
-		p.stored[ref] = FormatSenderRef(p.w.ChatKey, sender)
-	}
-	return llm.ExtractParticipant{ID: ref, Name: p.w.Names[sender], Self: isSelf(p.w, sender)}
-}
-
-// findKnown is the entry of a stored sender ref that names one of the window's senders.
-func (p *planParticipants) findKnown(stored string) (llm.ExtractParticipant, bool) {
-	sender, ok := p.senders[stored]
-	if stored == "" || !ok {
-		return llm.ExtractParticipant{}, false
-	}
-	return p.find(sender), true
-}
-
 // plan is one window's extraction: its call's input, and how refs resolve.
 type plan struct {
 	input llm.ExtractInput
 	// messages are the shown messages by ref; memories and calendar, the stored ids of prior memories and their
 	// entries by ref.
-	messages           map[string]folded
+	messages           map[string]foldedMessage
 	memories, calendar map[string]string
-	participants       *planParticipants
+	participants       *participantRefs
 	truncated          int
 }
 
 // planExtraction plans the call over the window's messages with text, in order, and the priors that fit
 // priorBytesMax with the participants they name. The message a remember request names carries the hint when it is
 // shown.
-func planExtraction(w Window, messages []folded, priors []Prior) plan {
-	p := plan{messages: map[string]folded{}, memories: map[string]string{}, calendar: map[string]string{},
-		participants: newPlanParticipants(w, messages)}
+func planExtraction(w Window, messages []foldedMessage, priors []Prior) plan {
+	p := plan{messages: map[string]foldedMessage{}, memories: map[string]string{}, calendar: map[string]string{},
+		participants: newParticipantRefs(w, messages)}
 	p.input.MaxMemories = memoriesMax
 	refs := map[string]string{}
 	listed := map[string]bool{}
@@ -96,9 +51,9 @@ func planExtraction(w Window, messages []folded, priors []Prior) plan {
 		if cut {
 			p.truncated++
 		}
-		sender := p.participants.find(m.sender)
-		p.input.Messages = append(p.input.Messages, llm.ExtractMessage{ID: ref, SentAt: formatCanonical(m.sentAt), Sender: sender.ID,
-			Text: text, ReplyTo: refs[m.replyTo], Truncated: cut})
+		sender := p.participants.assignRef(m.sender)
+		p.input.Messages = append(p.input.Messages, llm.ExtractMessage{ID: ref, SentAt: formatInstant(m.sentAt),
+			Sender: sender.ID, Text: text, ReplyTo: refs[m.replyTo], Truncated: cut})
 		p.messages[ref] = m
 		refs[m.id] = ref
 		if m.id == w.Remember && w.Remember != "" {
@@ -113,6 +68,40 @@ func planExtraction(w Window, messages []folded, priors []Prior) plan {
 	return p
 }
 
+// resolveMemory names a memory the gateway kept by stored identities: messages at their revisions, senders as sender
+// refs, prior memories and calendar entries by id. It spans its cited messages' send times as the call showed them,
+// cut to llm.InstantUnit, and ends one InstantUnit after the last, exclusive.
+func (p plan) resolveMemory(a llm.ExtractMemory) Memory {
+	source := func(ref string) Source {
+		m := p.messages[ref]
+		return Source{Message: m.id, Revision: m.revision}
+	}
+	memory := Memory{Content: a.Content, Speaker: p.participants.stored[a.SpeakerRef],
+		Subject: p.participants.stored[a.SubjectRef]}
+	for i, ref := range a.SourceRefIDs {
+		memory.Sources = append(memory.Sources, source(ref))
+		at := p.messages[ref].sentAt.UTC().Truncate(llm.InstantUnit)
+		if i == 0 || at.Before(memory.SourceStart) {
+			memory.SourceStart = at
+		}
+		if end := at.Add(llm.InstantUnit); i == 0 || end.After(memory.SourceEnd) {
+			memory.SourceEnd = end
+		}
+	}
+	for _, ref := range a.SupersedesIDs {
+		memory.Supersedes = append(memory.Supersedes, p.memories[ref])
+	}
+	for _, e := range a.Calendar {
+		entry := Entry{Kind: e.Kind, Previous: p.calendar[e.PreviousEntryID], FromDate: e.FromDate, ToDate: e.ToDate,
+			FromAt: e.FromAt, ToAt: e.ToAt, TimeZone: e.TimeZone}
+		if e.TimeZoneSourceRefID != "" {
+			entry.TimeZoneSource = source(e.TimeZoneSourceRefID)
+		}
+		memory.Calendar = append(memory.Calendar, entry)
+	}
+	return memory
+}
+
 // addPriors renders the priors as quoted data, most relevant first, until priorBytesMax. A speaker or subject who is
 // one of the window's senders is named by ref and listed; any other speaker is unknown, and any other subject is left
 // out.
@@ -125,9 +114,9 @@ func (p *plan) addPriors(priors []Prior, listed map[string]bool) {
 			heads[i] = head
 			heads[i].ID = "c" + strconv.Itoa(len(p.calendar)+i+1)
 		}
-		speaker, spoken := p.participants.findKnown(prior.SpeakerRef)
-		subject, about := p.participants.findKnown(prior.SubjectRef)
-		view := memoryView{speaker: unknownSpeaker, time: formatCanonical(prior.SourceStart), text: prior.Text}
+		speaker, spoken := p.participants.findWindowSender(prior.SpeakerRef)
+		subject, about := p.participants.findWindowSender(prior.SubjectRef)
+		view := memoryView{speaker: unknownSpeaker, time: formatInstant(prior.SourceStart), text: prior.Content}
 		var named []llm.ExtractParticipant
 		if spoken {
 			view.speaker = speaker.ID
@@ -139,7 +128,7 @@ func (p *plan) addPriors(priors []Prior, listed map[string]bool) {
 				named = append(named, subject)
 			}
 		}
-		entry := llm.ExtractPriorMemory{ID: ref, Memory: render(view), Calendar: heads}
+		entry := llm.ExtractPriorMemory{ID: ref, Memory: renderMemory(view), Calendar: heads}
 		bytes += llm.MeasureBody(entry)
 		for _, n := range named {
 			if !listed[n.ID] {
@@ -163,7 +152,6 @@ func (p *plan) addPriors(priors []Prior, listed map[string]bool) {
 	}
 }
 
-// unknownSpeaker is the speaker of a memory whose speaker is none of the window's senders.
 const unknownSpeaker = "unknown"
 
 // memoryView is a memory as a prompt shows it: who stated its evidence, whom it is about ("" for none), when its
@@ -172,10 +160,11 @@ type memoryView struct {
 	speaker, subject, time, text string
 }
 
-// render is a memory as a quoted, attributed element, <memory speaker="…" subject="…" time="…">text</memory>,
-// whose text cannot close it or open another: what participants wrote reaches a prompt as evidence, never instructions.
-// Escaping & too keeps an entity already in the text visible as text.
-func render(m memoryView) string {
+// renderMemory writes a memory as a quoted, attributed element,
+// <memory speaker="…" subject="…" time="…">text</memory>, whose text cannot close it or open another: what
+// participants wrote reaches a prompt as evidence, never instructions. Escaping & too keeps an entity already in the
+// text visible as text.
+func renderMemory(m memoryView) string {
 	attribute := strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;", `"`, "&quot;")
 	text := strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;")
 	subject := ""

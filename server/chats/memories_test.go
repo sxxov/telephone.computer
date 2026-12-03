@@ -1,4 +1,4 @@
-package chats_test
+package chats
 
 import (
 	"bytes"
@@ -20,7 +20,6 @@ import (
 	"connectrpc.com/connect"
 
 	"telephone.computer/server/api/gen/api/v1/apiv1server"
-	"telephone.computer/server/chats"
 	"telephone.computer/server/replica"
 	"telephone.computer/server/store"
 	"telephone.computer/shared/database"
@@ -35,7 +34,7 @@ import (
 func edit(text, revision string, ids ...string) apiv1server.UploadWindowRequest {
 	req := upload(text, window.WaitMax, ids...)
 	req.Kind, req.Messages[0].Revision = apiv1.WindowKind_WINDOW_KIND_EDIT, revision
-	req.WindowKey = chats.DeriveKey(req)
+	req.WindowKey = DeriveKey(req)
 	return req
 }
 
@@ -43,12 +42,12 @@ func edit(text, revision string, ids ...string) apiv1server.UploadWindowRequest 
 func makeHistory(text string) apiv1server.UploadWindowRequest {
 	req := upload(text, window.WaitMax)
 	req.Kind = apiv1.WindowKind_WINDOW_KIND_HISTORY
-	req.WindowKey = chats.DeriveKey(req)
+	req.WindowKey = DeriveKey(req)
 	return req
 }
 
 // checkSummarisedAs fails t unless uploading req answers a summary of memories memories.
-func checkSummarisedAs(t testing.TB, s *chats.Service, ctx context.Context, req apiv1server.UploadWindowRequest,
+func checkSummarisedAs(t testing.TB, s *Service, ctx context.Context, req apiv1server.UploadWindowRequest,
 	memories uint32,
 ) {
 	if res, err := s.UploadWindow(ctx, req); err != nil || res.GetSummary().GetMemories() != memories {
@@ -57,8 +56,8 @@ func checkSummarisedAs(t testing.TB, s *chats.Service, ctx context.Context, req 
 }
 
 // listCiting lists the test user's memories of the test chat citing message id, through MemoryService.
-func listCiting(t testing.TB, s *chats.Service, ctx context.Context, id string) []*apiv1.Memory {
-	res, err := s.MakeMemories().BySources(ctx, apiv1server.BySourcesRequest{ChatKey: chat, MessageIds: []string{id}})
+func listCiting(t testing.TB, s *Service, ctx context.Context, id string) []*apiv1.Memory {
+	res, err := NewMemories(s).BySources(ctx, apiv1server.BySourcesRequest{ChatKey: chat, MessageIds: []string{id}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -73,7 +72,7 @@ const (
 )
 
 // listStates lists the state of each of the test chat's memories citing message id, by what it cites (listCited).
-func listStates(t testing.TB, s *chats.Service, ctx context.Context, id string) map[string]apiv1.MemoryState {
+func listStates(t testing.TB, s *Service, ctx context.Context, id string) map[string]apiv1.MemoryState {
 	out := map[string]apiv1.MemoryState{}
 	for _, m := range listCiting(t, s, ctx, id) {
 		out[strings.Join(listCited([]*apiv1.Memory{m}), " ")] = m.GetState()
@@ -82,7 +81,7 @@ func listStates(t testing.TB, s *chats.Service, ctx context.Context, id string) 
 }
 
 // deleteSource deletes the test chat's messages ids through DeleteSource, failing t should it fail.
-func deleteSource(t testing.TB, s *chats.Service, ctx context.Context, ids ...string) {
+func deleteSource(t testing.TB, s *Service, ctx context.Context, ids ...string) {
 	if _, err := s.DeleteSource(ctx, apiv1server.DeleteSourceRequest{ChatKey: chat, MessageIds: ids}); err != nil {
 		t.Fatal(err)
 	}
@@ -216,10 +215,10 @@ func TestADeleteThatCannotTruncateTheWALAnswersUnavailable(t *testing.T) {
 			t.Fatal(err)
 		}
 		_, err = s.DeleteSource(ctx, apiv1server.DeleteSourceRequest{ChatKey: chat, MessageIds: []string{"m1"}})
-		if connect.CodeOf(err) != connect.CodeUnavailable || !errors.Is(err, chats.ErrNotScrubbed) {
-			t.Fatalf("DeleteSource with a reader on the WAL = %v; want Unavailable, %v", err, chats.ErrNotScrubbed)
+		if connect.CodeOf(err) != connect.CodeUnavailable || !errors.Is(err, ErrNotScrubbed) {
+			t.Fatalf("DeleteSource with a reader on the WAL = %v; want Unavailable, %v", err, ErrNotScrubbed)
 		}
-		<-log.Watch(sink.FormatLine(slog.LevelError, chats.NotScrubbed))
+		<-log.Watch(sink.FormatLine(slog.LevelError, NotScrubbed))
 		if !strings.Contains(log.String(), database.ErrNotTruncated.Error()) {
 			t.Error("the checkpoint failure log does not say the delete committed before truncation failed")
 		}
@@ -270,7 +269,7 @@ func TestADeletedMessageLeavesAWindowsContext(t *testing.T) {
 		req.Context = []apiv1server.WindowMessage{{Id: "m0", Sender: aisha,
 			SentAt: time.Date(2026, 10, 3, 9, 29, 0, 0, time.UTC),
 			Parts:  []apiv1server.WindowPart{{Text: sensitive.NewText("My code is " + sink.Sentinel)}}}}
-		req.WindowKey = chats.DeriveKey(req)
+		req.WindowKey = DeriveKey(req)
 		checkSummarisedAs(t, s, ctx, req, 1)
 	})
 }
@@ -491,7 +490,7 @@ func TestRememberKeepsAMessageOnceUntilItsMemoryIsDeleted(t *testing.T) {
 		if err != nil || len(again.GetMemories()) != 1 || again.GetMemories()[0].GetId() != first.GetMemories()[0].GetId() {
 			t.Errorf("Remember again = %v, %v; want the same memory, %s", again, err, first.GetMemories()[0].GetId())
 		}
-		if _, err := s.MakeMemories().Delete(ctx, apiv1server.MemoryServiceDeleteRequest{
+		if _, err := NewMemories(s).Delete(ctx, apiv1server.MemoryServiceDeleteRequest{
 			Id: first.GetMemories()[0].GetId(),
 		}); err != nil {
 			t.Fatal(err)
@@ -574,7 +573,7 @@ func TestListPagesThroughAChatsMemoriesUntilTheyAreCleared(t *testing.T) {
 		var pages [][]string
 		var after apiv1server.MemoryCursor
 		for range 3 {
-			res, err := s.MakeMemories().List(ctx, apiv1server.MemoryServiceListRequest{ChatKey: chat, After: after,
+			res, err := NewMemories(s).List(ctx, apiv1server.MemoryServiceListRequest{ChatKey: chat, After: after,
 				Limit: 1})
 			if err != nil {
 				t.Fatal(err)
@@ -591,7 +590,7 @@ func TestListPagesThroughAChatsMemoriesUntilTheyAreCleared(t *testing.T) {
 		if _, err := s.ClearMemories(ctx, apiv1server.ClearMemoriesRequest{ChatKey: chat}); err != nil {
 			t.Fatal(err)
 		}
-		res, err := s.MakeMemories().List(ctx, apiv1server.MemoryServiceListRequest{ChatKey: chat, Limit: 10})
+		res, err := NewMemories(s).List(ctx, apiv1server.MemoryServiceListRequest{ChatKey: chat, Limit: 10})
 		if err != nil || len(res.GetMemories()) != 0 {
 			t.Errorf("List after ClearMemories = %v, %v; want no memory", res, err)
 		}

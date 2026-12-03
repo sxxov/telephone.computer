@@ -24,7 +24,7 @@ var control = templates.New(store.OpenControl)
 
 const family = "space-family"
 
-var chat = canon.FormatChatKey("testnet", "ana's linked account", "a")
+var chat = canon.FormatChatKey("testnet", "ana's account", "a")
 
 // seedShared fills f: ana owns family, which is paid for, and assigned chat to it; eve signed in and is in no Space.
 func seedShared(ctx context.Context, f *database.File) error {

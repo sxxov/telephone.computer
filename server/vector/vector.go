@@ -1,6 +1,6 @@
 // Package vector is how a tenant file holds a memory's embedding, and how near two embeddings are: what a window's
 // extraction ranks its chat's memories by (server/chats), and what Space search reranks its candidates by
-// (server/suggest), exactly (RFC §7.5).
+// (server/search), exactly (RFC §7.5).
 package vector
 
 import (
@@ -17,7 +17,6 @@ func Encode(v []float32) []byte {
 	return b
 }
 
-// Decode is Encode's inverse.
 func Decode(b []byte) []float32 {
 	v := make([]float32, len(b)/4)
 	for i := range v {
@@ -26,8 +25,8 @@ func Decode(b []byte) []float32 {
 	return v
 }
 
-// MeasureCosine returns a and b's cosine similarity, 0 when either is zero. Both are llm.EmbedDims wide: the stored
-// ones were written from the gateway's embeddings, which it checks against that width.
+// MeasureCosine checks no width: both vectors are llm.EmbedDims wide, since the stored ones were written from the
+// gateway's embeddings, which it checks against that width.
 func MeasureCosine(a, b []float32) float64 {
 	var dot, na, nb float64
 	for i := range a {

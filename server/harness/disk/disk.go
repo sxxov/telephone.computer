@@ -159,3 +159,26 @@ func ReadRows(ctx context.Context, path string) ([]string, error) {
 	})
 	return rows, errors.Join(err, db.Close())
 }
+
+// ListUsers returns the users whose tenant files the data directory dir holds.
+func ListUsers(dir string) ([]string, error) { return store.ListTenantFiles(dir) }
+
+// ListDeletedUsers returns the users control.db's deletion log names in the data directory dir, which a server there
+// has stopped using: the accounts whose data its next boot erases.
+func ListDeletedUsers(ctx context.Context, dir string) ([]string, error) {
+	db, err := store.OpenControl(ctx, filepath.Join(dir, store.ControlFile))
+	if err != nil {
+		return nil, err
+	}
+	var users []string
+	err = db.Read(ctx, func(tx *sql.Tx) (err error) {
+		users, err = controldb.New(tx).ListDeletedUsers(ctx)
+		return err
+	})
+	return users, errors.Join(err, db.Close())
+}
+
+// ReadUserRows returns the rows of user's tenant file in the data directory dir, in the order they were added.
+func ReadUserRows(ctx context.Context, dir, user string) ([]string, error) {
+	return ReadRows(ctx, store.FormatTenantFilePath(dir, user))
+}

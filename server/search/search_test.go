@@ -126,8 +126,8 @@ var spaceMemories = []memory{
 	{bobsOther, "o-secret", "Bob's picnic with Cara is a surprise", "cara", "cara", []float32{1, 0}, 4},
 }
 
-// query is ana's search in family for a target in her chat about a picnic with Cara.
-func query(actor string) search.Query {
+// buildQuery returns ana's search in family for a target in her chat about a picnic with Cara.
+func buildQuery(actor string) search.Query {
 	return search.Query{Actor: actor, Space: family,
 		Target: suggest.Target{Chat: anas, Message: "m1"}, Words: sensitive.NewText("Picnic on Saturday?"),
 		People: []string{"cara"}, Vector: []float32{1, 0}, Limit: 10}
@@ -168,7 +168,7 @@ func TestSearchReadsOnlyTheChatsAuthzGrantsRerankedByVector(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			r, err := search.NewSearcher(f, tenants, time.Minute).Search(t.Context(), query("ana"))
+			r, err := search.NewSearcher(f, tenants, time.Minute).Search(t.Context(), buildQuery("ana"))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -191,7 +191,7 @@ func TestSearchReportsTheFilesThatMissedTheDeadline(t *testing.T) {
 	f, tenants := control.Open(t), openTenants(t)
 	fillSpace(t, f)
 	remember(t, tenants, spaceMemories...)
-	r, err := search.NewSearcher(f, tenants, 0).Search(t.Context(), query("ana"))
+	r, err := search.NewSearcher(f, tenants, 0).Search(t.Context(), buildQuery("ana"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -221,7 +221,7 @@ func TestSearchRefusesOneTheSpaceSharesNothingWith(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			_, err := search.NewSearcher(f, tenants, time.Minute).Search(t.Context(), query(tc.actor))
+			_, err := search.NewSearcher(f, tenants, time.Minute).Search(t.Context(), buildQuery(tc.actor))
 			if connect.CodeOf(err) != connect.CodePermissionDenied || !errors.Is(err, authz.ErrNotShared) {
 				t.Errorf("got %v, want PermissionDenied for %v", err, authz.ErrNotShared)
 			}
@@ -245,7 +245,7 @@ func TestADeletedMemoryIsFoundNoMore(t *testing.T) {
 	if err := errors.Join(err, release()); err != nil {
 		t.Fatal(err)
 	}
-	q := query("ana")
+	q := buildQuery("ana")
 	q.People = nil
 	r, err := search.NewSearcher(f, tenants, time.Minute).Search(t.Context(), q)
 	if err != nil {

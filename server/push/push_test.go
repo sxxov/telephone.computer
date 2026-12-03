@@ -40,8 +40,8 @@ var control = templates.New(store.OpenControl)
 // the log fails the test.
 const secret = "secret-" + sink.Sentinel
 
-// linked is the linked account registerDevice gives an endpoint.
-const linked = "linked-a"
+// reference names the linked account registerDevice gives an endpoint.
+const reference = "linked-a"
 
 // answerDelivered answers a send FCM takes, and answerRefused refuses one with status.
 func answerDelivered() stub.Exchange { return firebase.Send(http.StatusOK, firebase.Delivered) }
@@ -49,13 +49,13 @@ func answerDelivered() stub.Exchange { return firebase.Send(http.StatusOK, fireb
 func answerRefused(status int) stub.Exchange { return firebase.Send(status, sink.Sentinel) }
 
 // registerDevice signs user's device in to f and registers it, as a proven SetPushRegistration does: its FCM token is
-// "fcm-" and user, and linked has the endpoint whose secret is secret. It returns the device's id.
+// "fcm-" and user, and reference has the endpoint whose secret is secret. It returns the device's id.
 func registerDevice(t *testing.T, f *database.File, user string) string {
 	device, err := disk.RegisterDevice(t.Context(), f, user, "fcm-"+user)
 	if err == nil {
 		err = f.Write(t.Context(), func(tx *sql.Tx) error {
 			return controldb.New(tx).SetPushLinkedAccount(t.Context(), controldb.SetPushLinkedAccountParams{
-				DeviceID: device, LinkedAccount: linked, Secret: digest.Sum(digest.PushSecret, secret+user),
+				DeviceID: device, LinkedAccount: reference, Secret: digest.Sum(digest.PushSecret, secret+user),
 				SetAt: time.Now().UnixMilli(),
 			})
 		})
@@ -66,10 +66,10 @@ func registerDevice(t *testing.T, f *database.File, user string) string {
 	return device
 }
 
-// ring rings device for linked, or for the server's changes when linked is empty, in a write of its own, as a request
-// does.
-func ring(ctx context.Context, f *database.File, device, linked string) error {
-	return f.Write(ctx, func(tx *sql.Tx) error { return push.Ring(ctx, controldb.New(tx), device, linked, time.Now()) })
+// ring rings device for the linked account reference names, or for the server's changes when reference is empty, in a
+// write of its own, as a request does.
+func ring(ctx context.Context, f *database.File, device, reference string) error {
+	return f.Write(ctx, func(tx *sql.Tx) error { return push.Ring(ctx, controldb.New(tx), device, reference, time.Now()) })
 }
 
 // startRinger returns the server's doorbells over f, sent through a stub of FCM that answers sends in turn, with the
@@ -86,7 +86,7 @@ func startRinger(t *testing.T, f *database.File, log io.Writer, sends ...stub.Ex
 }
 
 // rang is a doorbell FCM rang, as a test compares it: the token, the collapse key and the linked account it names.
-type rang struct{ token, collapse, linked string }
+type rang struct{ token, collapse, reference string }
 
 // listRung lists each doorbell FCM was sent through client, sorted.
 func listRung(t *testing.T, client *http.Client) []rang {
@@ -146,21 +146,21 @@ func TestABurstRingsADeviceOncePerPace(t *testing.T) {
 		_, ticker, fcm := startRinger(t, f, log, answerDelivered(), answerDelivered(), answerDelivered())
 		start := time.Now()
 		for range 5 {
-			for _, l := range []string{linked, ""} {
+			for _, l := range []string{reference, ""} {
 				if err := ring(t.Context(), f, device, l); err != nil {
 					t.Fatal(err)
 				}
 			}
 		}
 		tick(t, ticker)
-		burst := []rang{{"fcm-ana", "linked:" + linked, linked}, {"fcm-ana", "server", ""}}
+		burst := []rang{{"fcm-ana", "linked:" + reference, reference}, {"fcm-ana", "server", ""}}
 		if got := listRung(t, fcm); !slices.Equal(got, burst) {
 			t.Fatalf("the burst rang %v, want %v", got, burst)
 		}
-		if err := ring(t.Context(), f, device, linked); err != nil {
+		if err := ring(t.Context(), f, device, reference); err != nil {
 			t.Fatal(err)
 		}
-		want := map[string][2]int64{device + "/" + linked: {10_000, 10_000}}
+		want := map[string][2]int64{device + "/" + reference: {10_000, 10_000}}
 		if got := listPending(t, f, start); !maps.Equal(got, want) {
 			t.Errorf("after a ring within the pace, control.db holds %v, want %v", got, want)
 		}
@@ -190,7 +190,7 @@ func TestADoorbellSurvivesARestart(t *testing.T) {
 		}
 		device := registerDevice(t, before, "ana")
 		for range 3 {
-			if err := ring(t.Context(), before, device, linked); err != nil {
+			if err := ring(t.Context(), before, device, reference); err != nil {
 				t.Fatal(err)
 			}
 		}
@@ -208,10 +208,10 @@ func TestADoorbellSurvivesARestart(t *testing.T) {
 		})
 		_, ticker, fcm := startRinger(t, after, log, answerDelivered())
 		tick(t, ticker)
-		if got, want := listRung(t, fcm), []rang{{"fcm-ana", "linked:" + linked, linked}}; !slices.Equal(got, want) {
+		if got, want := listRung(t, fcm), []rang{{"fcm-ana", "linked:" + reference, reference}}; !slices.Equal(got, want) {
 			t.Fatalf("after the restart, FCM rang %v, want the one doorbell rung before it", got)
 		}
-		if err := ring(t.Context(), after, device, linked); err != nil {
+		if err := ring(t.Context(), after, device, reference); err != nil {
 			t.Fatal(err)
 		}
 		tick(t, ticker)
@@ -232,18 +232,18 @@ func TestARingDuringASendGetsItsOwnDoorbell(t *testing.T) {
 		bells, _, fcm := startRinger(t, f, log, answerDelivered(), answerDelivered())
 		ticker := scheduler.MakeTicker(t, f, map[serverv1.DeferredKind]deferred.Handler{
 			serverv1.DeferredKind_DEFERRED_KIND_DOORBELL: func(ctx context.Context, key string, payload []byte) error {
-				if err := ring(ctx, f, device, linked); err != nil { // the change, committed during the send
+				if err := ring(ctx, f, device, reference); err != nil { // the change, committed during the send
 					return err
 				}
 				return bells.Send(ctx, key, payload)
 			},
 		}, logging.New(log))
 		start := time.Now()
-		if err := ring(t.Context(), f, device, linked); err != nil {
+		if err := ring(t.Context(), f, device, reference); err != nil {
 			t.Fatal(err)
 		}
 		tick(t, ticker)
-		want := map[string][2]int64{device + "/" + linked: {10_000, 0}}
+		want := map[string][2]int64{device + "/" + reference: {10_000, 0}}
 		if got := listPending(t, f, start); !maps.Equal(got, want) {
 			t.Fatalf("after a ring during the send, control.db holds %v, want a doorbell Pace later that keeps when "+
 				"the first fell due", got)
@@ -291,7 +291,7 @@ func TestATokenNoInstallTakesIsDropped(t *testing.T) {
 		f := control.Open(t)
 		device := registerDevice(t, f, "ana")
 		_, ticker, _ := startRinger(t, f, log, firebase.Send(http.StatusNotFound, firebase.Unregistered))
-		if err := ring(t.Context(), f, device, linked); err != nil {
+		if err := ring(t.Context(), f, device, reference); err != nil {
 			t.Fatal(err)
 		}
 		tick(t, ticker)
@@ -306,7 +306,7 @@ func TestATokenNoInstallTakesIsDropped(t *testing.T) {
 				t.Errorf("%s holds %d rows, %v; want the token's gone", table, n, err)
 			}
 		}
-		if err := ring(t.Context(), f, device, linked); err != nil {
+		if err := ring(t.Context(), f, device, reference); err != nil {
 			t.Fatal(err)
 		}
 		if got := listPending(t, f, time.Now()); len(got) != 0 {
@@ -365,7 +365,7 @@ func TestTheRelayRingsTheLinkedAccountItsEndpointNames(t *testing.T) {
 		if code := post(secret + "ana"); code != http.StatusCreated {
 			t.Fatalf("a push to the endpoint answered %d, want 201", code)
 		}
-		if got := listPending(t, f, time.Now()); len(got) != 1 || got[device+"/"+linked] != [2]int64{0, 0} {
+		if got := listPending(t, f, time.Now()); len(got) != 1 || got[device+"/"+reference] != [2]int64{0, 0} {
 			t.Fatalf("control.db holds %v, want the linked account's doorbell", got)
 		}
 		if code := post(secret + "eve"); code != http.StatusGone {

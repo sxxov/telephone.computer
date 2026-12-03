@@ -37,19 +37,21 @@ type replyEntry struct {
 // span is one call's messages: entries from first to end, after context earlier ones repeated before them.
 type span struct{ context, first, end int }
 
-// classifyReplyability flags the window's incoming messages that need a reply.
-func classifyReplyability(ctx context.Context, models *llm.Gateway, w Window, messages []folded, result *Result) error {
-	entries, owners, withoutText := replyEntries(w, messages)
+func classifyReplyability(ctx context.Context, models *llm.Gateway, w Window, messages []foldedMessage,
+	result *Result,
+) error {
+	entries, owners, withoutText := listReplyEntries(w, messages)
 	result.Counts.WithoutText = withoutText
 	for i, s := range splitSpans(entries, owners) {
-		input, targets := buildCall(entries, owners, s)
+		input, targets := buildClassifyInput(entries, owners, s)
 		if len(targets) == 0 {
 			continue
 		}
 		var answers llm.ClassifyAnswers
 		err := retryCall(func(attempt int) error {
 			var err error
-			answers, err = models.Classify(ctx, call(w, "classify."+strconv.Itoa(i)+"."+strconv.Itoa(attempt)), input)
+			step := "classify." + strconv.Itoa(i) + "." + strconv.Itoa(attempt)
+			answers, err = models.Classify(ctx, identifyCall(w, step), input)
 			return err
 		})
 		if err != nil {
@@ -68,12 +70,12 @@ func classifyReplyability(ctx context.Context, models *llm.Gateway, w Window, me
 	return nil
 }
 
-// replyEntries are the context bundle's and the window's messages with text, in order, and the owner's named
+// listReplyEntries returns the context bundle's and the window's messages with text, in order, and the owner's named
 // identities, which every call lists so the model knows who the owner is even when the owner wrote nothing. It counts
 // the window's incoming messages without text to judge.
-func replyEntries(w Window, messages []folded) ([]replyEntry, []llm.ExtractParticipant, int) {
+func listReplyEntries(w Window, messages []foldedMessage) ([]replyEntry, []llm.ExtractParticipant, int) {
 	var entries []replyEntry
-	participants, refs := newPlanParticipants(w, messages), map[string]string{}
+	participants, refs := newParticipantRefs(w, messages), map[string]string{}
 	withoutText := 0
 	for _, m := range messages {
 		self := isSelf(w, m.sender)
@@ -85,9 +87,9 @@ func replyEntries(w Window, messages []folded) ([]replyEntry, []llm.ExtractParti
 		}
 		ref := "s" + strconv.Itoa(len(entries)+1)
 		text, cut := llm.CutToMeasure(m.text, replyTextBytesMax, llm.BodyBytes)
-		participant := participants.find(m.sender)
+		participant := participants.assignRef(m.sender)
 		entries = append(entries, replyEntry{
-			message: llm.ExtractMessage{ID: ref, SentAt: formatCanonical(m.sentAt), Sender: participant.ID, Text: text,
+			message: llm.ExtractMessage{ID: ref, SentAt: formatInstant(m.sentAt), Sender: participant.ID, Text: text,
 				ReplyTo: refs[m.replyTo], Truncated: cut},
 			participant: participant, id: m.id, target: !self && !m.context,
 		})
@@ -96,7 +98,7 @@ func replyEntries(w Window, messages []folded) ([]replyEntry, []llm.ExtractParti
 	var owners []llm.ExtractParticipant
 	for _, id := range w.Self {
 		if w.Names[id].CountBytes() > 0 {
-			owners = append(owners, participants.find(id))
+			owners = append(owners, participants.assignRef(id))
 		}
 	}
 	return entries, owners, withoutText
@@ -154,8 +156,10 @@ func splitSpans(entries []replyEntry, owners []llm.ExtractParticipant) []span {
 	return out
 }
 
-// buildCall returns one span's input, and its targets' message ids by ref.
-func buildCall(entries []replyEntry, owners []llm.ExtractParticipant, s span) (llm.ClassifyInput, map[string]string) {
+// buildClassifyInput returns one span's input, and its targets' message ids by ref.
+func buildClassifyInput(entries []replyEntry, owners []llm.ExtractParticipant, s span) (llm.ClassifyInput,
+	map[string]string,
+) {
 	var input llm.ClassifyInput
 	targets := map[string]string{}
 	listed := map[string]bool{}

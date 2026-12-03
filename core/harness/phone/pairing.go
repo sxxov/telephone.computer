@@ -222,15 +222,14 @@ func (p *Phone) makePairSuccess(secret, companion []byte) (waBinary.Node, error)
 	if err != nil {
 		return waBinary.Node{}, err
 	}
-	jid := types.JID{User: p.user, Device: p.lid.Device, Server: types.DefaultUserServer}
 	bundle, err := buildRegisteredCompanionBundle(p.registration, p.lid)
 	if err == nil {
-		err = p.linkCompanion(jid, bundle)
+		err = p.linkCompanion(p.FindCompanion(), bundle)
 	}
 	if err != nil {
 		return waBinary.Node{}, err
 	}
-	device := waBinary.Attrs{"jid": jid, "lid": p.lid}
+	device := waBinary.Attrs{"jid": p.FindCompanion(), "lid": p.lid}
 	return waBinary.Node{Tag: "iq", Attrs: waBinary.Attrs{
 		"from": types.ServerJID, "id": "pair-success", "type": "set", "xmlns": "md", "t": formatNow(),
 	}, Content: []waBinary.Node{{Tag: "pair-success", Content: []waBinary.Node{

@@ -145,13 +145,11 @@ func holdToBaseline(t *testing.T, ran []string, found []baselines.Finding) {
 // of outbox.go.
 var testKinds = []string{"kill", "bench", "race"}
 
-// testHomes are the trees whose tests drive behaviour rather than test one file: the flows, through the public API,
-// and the server's L5 system tests. Their tests name no file beside them.
-var testHomes = []string{"core/flows", "server/flows", "server/system"}
-
-// isBesideCode reports a test that sits beside the code it tests, outside testHomes.
+// isBesideCode reports a test that sits beside the code it tests, outside the flows (scope.Flows).
 func isBesideCode(f goFile) bool {
-	return f.isTest() && !scope.IsWithin(path.Dir(f.path), testHomes...)
+	return f.isTest() && !slices.ContainsFunc(scope.Flows, func(flows string) bool {
+		return scope.IsWithin(path.Dir(f.path), scope.ShortenPath(flows))
+	})
 }
 
 // listSubjects returns the stems a test file's stem may name its subject by: itself, and itself less one of testKinds.
@@ -435,7 +433,6 @@ func TestATestBesideCodeFailsWhenItNamesNoFile(t *testing.T) {
 		"a test of a file named a kind":  {"core/store/queue_kill_test.go", "", nil},
 		"a file the go command ignores":  {"core/store/_scratch_test.go", "", nil},
 		"a flow":                         {"core/flows/sending/sending_test.go", "", nil},
-		"a system test":                  {"server/system/system_test.go", "", nil},
 		"a stand-in's own test":          {"core/harness/phone/phone_test.go", "", nil},
 		"a behaviour beside code":        {"core/store/sending_test.go", "", stray("core/store/sending_test.go")},
 		"a stem of a word inside a file": {"core/store/box_test.go", "", stray("core/store/box_test.go")},

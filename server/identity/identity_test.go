@@ -1,4 +1,4 @@
-package identity_test
+package identity
 
 import (
 	"context"
@@ -20,7 +20,6 @@ import (
 	"telephone.computer/server/config"
 	"telephone.computer/server/harness/bucket"
 	"telephone.computer/server/harness/endpoint"
-	"telephone.computer/server/identity"
 	"telephone.computer/server/identity/oidc"
 	"telephone.computer/server/identity/session"
 	"telephone.computer/server/push"
@@ -35,8 +34,8 @@ import (
 	"telephone.computer/shared/sensitive"
 )
 
-// control is control.db as the server opens it.
-var control = templates.New(store.OpenControl)
+// controlFile is control.db as the server opens it.
+var controlFile = templates.New(store.OpenControl)
 
 // devKey signs the tests' dev tokens: the sentinel, so a key that reaches an answer or the log fails the test.
 var devKey = []byte(sink.Sentinel)
@@ -49,16 +48,16 @@ const publicURL = "https://server.test"
 
 // buildService returns identity over f, offering the dev provider, logging to log, over a bucket that holds every write
 // at once. It rings no device: startRinging does.
-func buildService(f *database.File, log io.Writer) *identity.Service {
+func buildService(f *database.File, log io.Writer) *Service {
 	return buildServiceWaitingOn(f, log, (&bucket.Landing{}).Wait, push.Gateways{})
 }
 
 // buildServiceWaitingOn is buildService, waiting on landed for the bucket, and sending challenges through gateways.
 func buildServiceWaitingOn(f *database.File, log io.Writer, landed func(context.Context) error,
 	gateways push.Gateways,
-) *identity.Service {
+) *Service {
 	logger := logging.New(log)
-	return identity.New(f, oidc.New(devIdentity, time.Time{}, nil, logger), landed, publicURL, gateways, logger)
+	return New(f, oidc.New(devIdentity, time.Time{}, nil, logger), landed, publicURL, gateways, logger)
 }
 
 // makeSignInRequest makes the request of a device signing in as the dev account subject, with nonce. The subject holds
@@ -73,7 +72,7 @@ func makeSignInRequest(subject, nonce string) (apiv1server.SignInRequest, error)
 
 func formatNonce(n int) string { return fmt.Sprintf("nonce-%022d", n) }
 
-func signIn(ctx context.Context, s *identity.Service, subject string, n int) (string, error) {
+func signIn(ctx context.Context, s *Service, subject string, n int) (string, error) {
 	req, err := makeSignInRequest(subject, formatNonce(n))
 	if err != nil {
 		return "", err
@@ -86,8 +85,8 @@ func signIn(ctx context.Context, s *identity.Service, subject string, n int) (st
 }
 
 // listDevices lists the devices of the user whose session token is held, with the current one marked.
-func listDevices(ctx context.Context, s *identity.Service, held string) ([]*apiv1.Device, error) {
-	ctx, err := endpoint.Admit(ctx, s.Control(), apiv1connect.DeviceServiceListProcedure, held)
+func listDevices(ctx context.Context, s *Service, held string) ([]*apiv1.Device, error) {
+	ctx, err := endpoint.Admit(ctx, s.control, apiv1connect.DeviceServiceListProcedure, held)
 	if err != nil {
 		return nil, err
 	}
@@ -159,7 +158,7 @@ func TestSignInStartsASessionBoundToANewDevice(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		log := sink.New(t)
-		f := control.Open(t)
+		f := controlFile.Open(t)
 		s := buildService(f, log)
 		ctx := t.Context()
 		phone, err := signIn(ctx, s, "ana", 1)
@@ -185,11 +184,11 @@ func TestSignInStartsASessionBoundToANewDevice(t *testing.T) {
 		if d := listed[0].GetDescription(); d.GetPlatform() != apiv1.Platform_PLATFORM_IOS || d.GetModel() != "iPhone18,1" {
 			t.Errorf("the phone is described as %v, want as it signed in", d)
 		}
-		mine, err := endpoint.Admit(ctx, s.Control(), apiv1connect.DeviceServiceListProcedure, phone)
+		mine, err := endpoint.Admit(ctx, s.control, apiv1connect.DeviceServiceListProcedure, phone)
 		if err != nil {
 			t.Fatal(err)
 		}
-		theirs, err := endpoint.Admit(ctx, s.Control(), apiv1connect.DeviceServiceListProcedure, other)
+		theirs, err := endpoint.Admit(ctx, s.control, apiv1connect.DeviceServiceListProcedure, other)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -220,7 +219,7 @@ func TestATokenSignsInOnce(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		log := sink.New(t)
-		f := control.Open(t)
+		f := controlFile.Open(t)
 		s := buildService(f, log)
 		req, err := makeSignInRequest("ana", formatNonce(1))
 		if err != nil {
@@ -267,7 +266,7 @@ func TestATokenSignsInOnce(t *testing.T) {
 func TestANonceIsForgottenOnceNoTokenCouldCarryIt(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
-		f := control.Open(t)
+		f := controlFile.Open(t)
 		s := buildService(f, sink.New(t))
 		if _, err := signIn(t.Context(), s, "ana", 1); err != nil {
 			t.Fatal(err)
@@ -295,7 +294,7 @@ func TestANonceIsForgottenOnceNoTokenCouldCarryIt(t *testing.T) {
 func TestAReplayWaitingBesideALaterSignInStaysRefused(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
-		f := control.Open(t)
+		f := controlFile.Open(t)
 		s := buildService(f, sink.New(t))
 		ctx := t.Context()
 		for trial := range 20 {
@@ -367,7 +366,7 @@ func TestSignInRefusesATokenThatDoesNotPass(t *testing.T) {
 			t.Parallel()
 			synctest.Test(t, func(t *testing.T) {
 				log := sink.New(t)
-				f := control.Open(t)
+				f := controlFile.Open(t)
 				google := stub.New(t)
 				if tc.code == connect.CodeUnavailable {
 					google = stub.New(t, stub.Exchange{
@@ -379,7 +378,7 @@ func TestSignInRefusesATokenThatDoesNotPass(t *testing.T) {
 				offered := devIdentity
 				offered.Google = []string{"client-1"}
 				tokens := oidc.New(offered, time.Time{}, google, logger)
-				s := identity.New(f, tokens, (&bucket.Landing{}).Wait, publicURL, push.Gateways{}, logger)
+				s := New(f, tokens, (&bucket.Landing{}).Wait, publicURL, push.Gateways{}, logger)
 				req, err := makeSignInRequest("ana", formatNonce(1))
 				if err != nil {
 					t.Fatal(err)
@@ -406,7 +405,7 @@ func TestASessionThatSignedOutIsRefusedAtOnce(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		log := sink.New(t)
-		f := control.Open(t)
+		f := controlFile.Open(t)
 		s := buildService(f, log)
 		ctx := t.Context()
 		live, err := signIn(ctx, s, "ana", 1)
@@ -417,21 +416,21 @@ func TestASessionThatSignedOutIsRefusedAtOnce(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		out, err := endpoint.Admit(ctx, s.Control(), apiv1connect.AuthServiceSignOutProcedure, gone)
+		out, err := endpoint.Admit(ctx, s.control, apiv1connect.AuthServiceSignOutProcedure, gone)
 		if err != nil {
 			t.Fatal(err)
 		}
 		if _, err := s.SignOut(out, apiv1server.SignOutRequest{}); err != nil {
 			t.Fatal(err)
 		}
-		_, err = endpoint.Admit(ctx, s.Control(), apiv1connect.DeviceServiceListProcedure, gone)
+		_, err = endpoint.Admit(ctx, s.control, apiv1connect.DeviceServiceListProcedure, gone)
 		if !errors.Is(err, session.ErrSignIn) {
 			t.Errorf("a session that signed out = %v, want %v", err, session.ErrSignIn)
 		}
 		if form, holds := sink.FindSentinel(err.Error()); holds || strings.Contains(err.Error(), gone) {
 			t.Errorf("the refusal quotes the session %s: %v", form, err)
 		}
-		if _, err := endpoint.Admit(ctx, s.Control(), apiv1connect.DeviceServiceListProcedure, live); err != nil {
+		if _, err := endpoint.Admit(ctx, s.control, apiv1connect.DeviceServiceListProcedure, live); err != nil {
 			t.Errorf("the other session = %v, want it admitted", err)
 		}
 	})
@@ -443,7 +442,7 @@ func TestRevokeSignsADeviceOutAtOnce(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		log := sink.New(t)
-		f := control.Open(t)
+		f := controlFile.Open(t)
 		s, fcm := startRinging(t, f, log, answerDelivered())
 		ctx := t.Context()
 		phone, err := signIn(ctx, s, "ana", 1)
@@ -463,17 +462,17 @@ func TestRevokeSignsADeviceOutAtOnce(t *testing.T) {
 			t.Fatal(err)
 		}
 
-		benCtx, err := endpoint.Admit(ctx, s.Control(), apiv1connect.DeviceServiceRevokeProcedure, ben)
+		benCtx, err := endpoint.Admit(ctx, s.control, apiv1connect.DeviceServiceRevokeProcedure, ben)
 		if err != nil {
 			t.Fatal(err)
 		}
 		if _, err := s.Revoke(benCtx, apiv1server.DeviceServiceRevokeRequest{DeviceId: lostID}); err != nil {
 			t.Fatalf("revoking another user's device = %v, want it to succeed and change nothing", err)
 		}
-		if _, err := endpoint.Admit(ctx, s.Control(), apiv1connect.DeviceServiceListProcedure, lost); err != nil {
+		if _, err := endpoint.Admit(ctx, s.control, apiv1connect.DeviceServiceListProcedure, lost); err != nil {
 			t.Fatalf("another user revoked ana's device: %v", err)
 		}
-		phoneCtx, err := endpoint.Admit(ctx, s.Control(), apiv1connect.DeviceServiceRevokeProcedure, phone)
+		phoneCtx, err := endpoint.Admit(ctx, s.control, apiv1connect.DeviceServiceRevokeProcedure, phone)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -482,7 +481,7 @@ func TestRevokeSignsADeviceOutAtOnce(t *testing.T) {
 				t.Fatalf("Revoke = %v", err)
 			}
 		}
-		_, err = endpoint.Admit(ctx, s.Control(), apiv1connect.DeviceServiceListProcedure, lost)
+		_, err = endpoint.Admit(ctx, s.control, apiv1connect.DeviceServiceListProcedure, lost)
 		if connect.CodeOf(err) != connect.CodeUnauthenticated {
 			t.Errorf("the revoked device's next call = %v, want Unauthenticated", err)
 		}
@@ -504,7 +503,7 @@ func TestARevocationAnswersOnceTheBucketHoldsIt(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		log := sink.New(t)
-		f := control.Open(t)
+		f := controlFile.Open(t)
 		ctx := t.Context()
 		var (
 			landing  bucket.Landing
@@ -513,7 +512,7 @@ func TestARevocationAnswersOnceTheBucketHoldsIt(t *testing.T) {
 		s := buildServiceWaitingOn(f, log, landing.Wait, push.Gateways{})
 		landing.RunDuring(func() {
 			for _, gone := range sessions {
-				_, err := endpoint.Admit(ctx, s.Control(), apiv1connect.DeviceServiceListProcedure, gone)
+				_, err := endpoint.Admit(ctx, s.control, apiv1connect.DeviceServiceListProcedure, gone)
 				if !errors.Is(err, session.ErrSignIn) {
 					t.Errorf("while the call waits for the bucket, its session = %v; want refused from the commit on", err)
 				}
@@ -531,11 +530,11 @@ func TestARevocationAnswersOnceTheBucketHoldsIt(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		lostCtx, err := endpoint.Admit(ctx, s.Control(), apiv1connect.DeviceServiceListProcedure, lost)
+		lostCtx, err := endpoint.Admit(ctx, s.control, apiv1connect.DeviceServiceListProcedure, lost)
 		if err != nil {
 			t.Fatal(err)
 		}
-		phoneCtx, err := endpoint.Admit(ctx, s.Control(), apiv1connect.DeviceServiceRevokeProcedure, phone)
+		phoneCtx, err := endpoint.Admit(ctx, s.control, apiv1connect.DeviceServiceRevokeProcedure, phone)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -550,7 +549,7 @@ func TestARevocationAnswersOnceTheBucketHoldsIt(t *testing.T) {
 		if _, err := s.Revoke(phoneCtx, revoke); err != nil || landing.CountCalls() != 2 {
 			t.Fatalf("revoking again = %v after %d waits; want it to wait again, and answer", err, landing.CountCalls())
 		}
-		out, err := endpoint.Admit(ctx, s.Control(), apiv1connect.AuthServiceSignOutProcedure, laptop)
+		out, err := endpoint.Admit(ctx, s.control, apiv1connect.AuthServiceSignOutProcedure, laptop)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -566,13 +565,13 @@ func TestReportSetupLogsTheStepsHeldUp(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		log := sink.New(t)
-		f := control.Open(t)
+		f := controlFile.Open(t)
 		s := buildService(f, log)
 		held, err := signIn(t.Context(), s, "ana", 1)
 		if err != nil {
 			t.Fatal(err)
 		}
-		ctx, err := endpoint.Admit(t.Context(), s.Control(), apiv1connect.DeviceServiceReportSetupProcedure, held)
+		ctx, err := endpoint.Admit(t.Context(), s.control, apiv1connect.DeviceServiceReportSetupProcedure, held)
 		if err != nil {
 			t.Fatal(err)
 		}

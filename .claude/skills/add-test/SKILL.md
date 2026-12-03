@@ -8,8 +8,14 @@ description: Write a test of product code, named for the behaviour and placed by
 ## Steps
 1. A bug fix starts here: write the test (a replay for a protocol bug) and watch it fail.
 2. Go in `core/`, `server/` or `shared/`. L1 sits beside the one file it tests (`core/bridge/outbox_kill_test.go`
-   tests `core/bridge/outbox.go`); a test that crosses packages or drives a flow goes through the public API in
-   `flows/<flow>/` (agents.md, Not built yet). Tiers and budgets: RFC §9. Write a
+   tests `core/bridge/outbox.go`); a kill, bench or race test adds its kind to the stem, as that one does, and a
+   package's tests read its internals from inside it, never through an export file. A test that crosses product packages,
+   drives a flow or replays a recording is a behaviour test, in a test-only package named for the user-visible flow.
+   It calls only the public API, and imports beyond it and the harness only what the API takes or answers: the
+   network `core.New` is given, read and driven as the network itself does; a recording's reader; an error a
+   refusal is compared to. `core/flows/<flow>/` runs over `core.New`'s `Services` (`core/flows/linking`).
+   `server/flows/<flow>/` runs over the server `server.Run` boots, called through its Connect clients
+   (`server/flows/restore`, booted by `server/harness/host`). Tiers and budgets: RFC §9. Write a
    table of named cases, with `t.Parallel()` in the test and in each case. Then fake only what the case needs:
    - time: run the case in `synctest.Test`, whose clock starts at 2000-01-01 UTC and moves only when every goroutine
      in it waits; a `time.Sleep` there advances it at once. A fake it calls talks over `net.Pipe`, never a socket;
@@ -32,6 +38,7 @@ description: Write a test of product code, named for the behaviour and placed by
    A generator's output is no golden: `mise run gen` writes its fixture's, and `mise run check:gen` holds it.
 4. Kotlin: JUnit 5 (4 under Robolectric); code `delay`s on a given dispatcher, `runTest`'s in tests; flows: Turbine.
 5. Swift: Swift Testing's `@Test` and `#expect`. Code that waits takes a `Clock`; its test passes a test clock.
+   Use XCTest for pure audit logic beside its source in the CatalogueAudit UI-test bundle.
 6. A helper that fakes time, HTTP, a database or the LLM, or that a second package's tests need, goes in a package
    of its side's harness tree, `core/harness/`, `server/harness/` or `shared/harness/` for both
    (`tools/internal/scope/scope.go#Harness`), named in one word for the stand-in it plays, never a product or imported
@@ -42,7 +49,10 @@ description: Write a test of product code, named for the behaviour and placed by
 ## Reference
 - `core/sync/state_test.go#TestANewStateForgetsWhatItNoLongerAssigns`: L1, a table of cases, the clock and the strict
   stub.
-- `server/chats/races_test.go#TestRacingWindowsOfOneChat`: L4, racing uploads. C21:
+- Flows: `core/flows/linking/linking_test.go#TestTheCoreLinksWhatsAppByPairingCodeThroughTheGenericSteps` over
+  `Services` and the fake phone; `server/flows/restore/restore_test.go#TestRemovedAccessStaysRemovedWhenTheHostIsLost`
+  over the booted server and its Connect clients.
+- `server/chats/chats_race_test.go#TestRacingWindowsOfOneChat`: L4, racing uploads. C21:
   `server/chats/chats_test.go#TestASpendLimitKeepsTheWindow`.
 - Code that drives bridgev2, at L1: bridgev2's own Bridge in a test, `core/harness/network/network.go#Start`.
 - The harness: `shared/harness/templates/templates.go#Template` (over `store.OpenControl`),
@@ -55,6 +65,7 @@ description: Write a test of product code, named for the behaviour and placed by
   Turbine) and `ios/Packages/CoreClient/Tests/CoreClientTests/WireTests.swift#sendDecodesTheCoresAnswer` (Swift Testing)
   read what `tools/cmd/codegen/dispatch_test.go#TestWireBytesTheAppsDecode` and
   `core/store/diff_test.go#TestTheGoldenHoldsEachDiffTheAppsApply` write.
+- `ios/Packages/DesignSystem/Catalogue/Audit/PagingTests.swift#PagingTests`: pure logic in the catalogue audit bundle.
 
 ## Done when
 - The test fails without the change and passes with it, and `mise run check` (client tests too) passes within 30 s.

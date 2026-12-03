@@ -9,7 +9,6 @@ Each item goes when its ticket lands. Meanwhile use the nearest current tool and
 - `docs/architecture.md` (V5-04): meanwhile the RFC, which is locked (C152).
 - Most recipes (V3-07): meanwhile, the RFC section your ticket cites.
 - Recorded OpenAI envelopes (V2-35, after O-20): meanwhile `shared/harness/stub/open_ai.go` builds the API docs' shapes.
-- `core/flows/` and `server/flows/` (V2-131): meanwhile a new behaviour test goes beside the package it drives.
 - `core/cmd/devclient` (V2-107), the one recorder: meanwhile no case is recorded.
 
 ## Where truth lives

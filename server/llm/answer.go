@@ -30,7 +30,6 @@ func decodeMembers(raw json.RawMessage, keys ...string) (map[string]json.RawMess
 	return out, true
 }
 
-// decodeText decodes a JSON string of at most most characters, more than least.
 func decodeText(raw json.RawMessage, least, most int) (string, bool) {
 	var out string
 	if json.Unmarshal(raw, &out) != nil || strings.HasPrefix(string(raw), "null") {
@@ -40,7 +39,6 @@ func decodeText(raw json.RawMessage, least, most int) (string, bool) {
 	return out, n >= least && n <= most
 }
 
-// decodeID decodes an id: a string of 1 to IDLengthMax characters.
 func decodeID(raw json.RawMessage) (string, bool) { return decodeText(raw, 1, IDLengthMax) }
 
 func decodeNullableID(raw json.RawMessage) (string, bool) {
@@ -50,7 +48,6 @@ func decodeNullableID(raw json.RawMessage) (string, bool) {
 	return decodeID(raw)
 }
 
-// decodeIDs decodes an array of least to most ids.
 func decodeIDs(raw json.RawMessage, least, most int) ([]string, bool) {
 	var items []json.RawMessage
 	if json.Unmarshal(raw, &items) != nil || items == nil || len(items) < least || len(items) > most {
@@ -77,7 +74,6 @@ type writtenAnswer struct {
 	bytes int
 }
 
-// parseExtractAnswer decodes extract_window's answer: its memories, in its order.
 func parseExtractAnswer(answer []byte) ([]writtenAnswer, bool) {
 	top, ok := decodeMembers(answer, "memories")
 	if !ok {
@@ -118,15 +114,15 @@ func parseMemory(raw json.RawMessage) (ExtractMemory, bool) {
 	}
 	out.Calendar = make([]CalendarEntry, len(entries))
 	for i, entry := range entries {
-		if out.Calendar[i], ok = parseEntry(entry); !ok {
+		if out.Calendar[i], ok = parseCalendarEntry(entry); !ok {
 			return ExtractMemory{}, false
 		}
 	}
 	return out, true
 }
 
-// parseEntry decodes one calendar entry by its kind, each kind with exactly its own keys.
-func parseEntry(raw json.RawMessage) (CalendarEntry, bool) {
+// Each kind of entry has exactly its own keys, as v1's schemas held it.
+func parseCalendarEntry(raw json.RawMessage) (CalendarEntry, bool) {
 	var head struct {
 		Kind CalendarKind `json:"kind"`
 	}
@@ -169,7 +165,6 @@ func parseEntry(raw json.RawMessage) (CalendarEntry, bool) {
 	return out, each == [5]bool{true, true, true, true, true}
 }
 
-// parseClassifyAnswer decodes classify_replyability's answer: one answer per entry, in its order.
 func parseClassifyAnswer(answer []byte) ([]classifyEntry, bool) {
 	top, ok := decodeMembers(answer, "targets")
 	if !ok {
@@ -195,7 +190,6 @@ func parseClassifyAnswer(answer []byte) ([]classifyEntry, bool) {
 	return out, true
 }
 
-// parseTextAnswer decodes a text answer: trimmed, not empty, and at most textLengthMax characters.
 func parseTextAnswer(answer []byte) (string, bool) {
 	m, ok := decodeMembers(answer, "text")
 	if !ok {

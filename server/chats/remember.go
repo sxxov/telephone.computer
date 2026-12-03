@@ -18,8 +18,8 @@ import (
 // processed before (ME-5). It waits for the run, as long as the call may (RFC §7.3's interactive deadline is the
 // client's), and answers the memories it made once the bucket holds them. A Remember writes a receipt, as a window
 // does, so a call again for the message at the same revision joins the run in flight, or answers what it made, none
-// included, without asking the model; only once every memory it made is deleted does it ask again (remembered), and
-// committed_windows counts its message once.
+// included, without asking the model; only once every memory it made is deleted does it ask again
+// (readRememberReceipt), and committed_windows counts its message once.
 func (s *Service) Remember(ctx context.Context, req apiv1server.RememberRequest) (*apiv1.RememberResponse, error) {
 	user := session.ReadCaller(ctx).User
 	window := apiv1server.UploadWindowRequest{WindowKey: RememberKey(req.ChatKey, req.Message), ChatKey: req.ChatKey,
@@ -29,7 +29,7 @@ func (s *Service) Remember(ctx context.Context, req apiv1server.RememberRequest)
 	if err != nil {
 		return nil, err
 	}
-	made, found, err := s.readMade(ctx, user, window.WindowKey)
+	made, found, err := s.readRememberedMemories(ctx, user, window.WindowKey)
 	if err != nil {
 		return nil, err
 	}
@@ -47,7 +47,7 @@ func (s *Service) Remember(ctx context.Context, req apiv1server.RememberRequest)
 			return nil, askRetry(connect.CodeUnavailable, ErrNotRemembered,
 				time.Duration(o.failed.GetPending().GetRetryAfterMs())*time.Millisecond)
 		}
-		if made, _, err = s.readMade(ctx, user, window.WindowKey); err != nil {
+		if made, _, err = s.readRememberedMemories(ctx, user, window.WindowKey); err != nil {
 			return nil, err
 		}
 	}
@@ -64,10 +64,13 @@ func RememberKey(chat string, message apiv1server.WindowMessage) string {
 	return digest.Sum(digest.RememberKey, []any{chat, message.Id, message.Revision})
 }
 
-// readMade returns what user's Remember keyed key made, as the API shows it, and whether that answers it (remembered).
-func (s *Service) readMade(ctx context.Context, user, key string) (made []*apiv1.Memory, found bool, err error) {
-	err = s.read(ctx, user, func(q *tenantdb.Queries) error {
-		_, ids, ok, err := checkFreshRemembered(ctx, q, key)
+// readRememberedMemories returns what user's Remember keyed key made, as the API shows it, and whether that answers
+// it (readRememberReceipt).
+func (s *Service) readRememberedMemories(ctx context.Context, user, key string) (made []*apiv1.Memory, found bool,
+	err error,
+) {
+	err = s.readTenant(ctx, user, func(q *tenantdb.Queries) error {
+		_, ids, ok, err := readRememberReceipt(ctx, q, key)
 		if err != nil {
 			return err
 		}
@@ -76,4 +79,19 @@ func (s *Service) readMade(ctx context.Context, user, key string) (made []*apiv1
 		return err
 	})
 	return made, found, err
+}
+
+// readRememberReceipt reads the receipt of the Remember keyed key through q, with the memories it made, and says
+// whether they answer it: it ran, and made none, or not every one it made is deleted. Once each is (Undo), it runs
+// again.
+func readRememberReceipt(ctx context.Context, q *tenantdb.Queries, key string) (o outcome, made []string, found bool,
+	err error,
+) {
+	if o, found, err = readReceipt(ctx, q, key); err != nil || !found {
+		return o, nil, false, err
+	}
+	if made, err = q.ListWindowMemories(ctx, key); err != nil {
+		return o, nil, false, err
+	}
+	return o, made, o.summary.Memories == 0 || len(made) > 0, nil
 }

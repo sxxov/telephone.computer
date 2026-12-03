@@ -17,7 +17,7 @@ const baselineFolder = "tools/baselines"
 // (where it forks from base): an entry may shrink or go, and none arrives, not even with a new rule.
 func ShrinkOnly(base string) func(tree string) error {
 	return func(tree string) error {
-		fork, err := git.RunOutput(tree, "merge-base", "HEAD", base)
+		fork, err := git.ResolveMergeBase(tree, base)
 		if err != nil {
 			return err
 		}

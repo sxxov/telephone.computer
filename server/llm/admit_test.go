@@ -8,8 +8,8 @@ import (
 
 // callScope is a call that showed s1 (p1's) and s2 (p2's), listed p1 to p3, and gave m1 with its entry c1 and m2 with
 // c2.
-func callScope(maxMemories int) scope {
-	return findAdmitScope(ExtractInput{MaxMemories: maxMemories,
+func callScope(maxMemories int) admitScope {
+	return buildAdmitScope(ExtractInput{MaxMemories: maxMemories,
 		Participants: []ExtractParticipant{{ID: "p1"}, {ID: "p2"}, {ID: "p3"}},
 		Messages: []ExtractMessage{{ID: "s1", SentAt: "2026-10-03T09:30:00.000Z", Sender: "p1"},
 			{ID: "s2", SentAt: "2026-10-03T09:32:00.000Z", Sender: "p2"}},
@@ -124,13 +124,13 @@ func TestAdmitKeepsOnlyWhatTheCallShowed(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			out := admit(tc.answer, callScope(tc.max))
+			out := admitMemories(tc.answer, callScope(tc.max))
 			var dropped []AdmitReason
 			for _, d := range out.Dropped {
 				dropped = append(dropped, d.Reason)
 			}
 			if len(out.Memories) != tc.admitted || fmt.Sprint(dropped) != fmt.Sprint(tc.dropped) {
-				t.Errorf("admit = %d admitted, %v dropped; want %d, %v", len(out.Memories), dropped, tc.admitted,
+				t.Errorf("admitMemories = %d admitted, %v dropped; want %d, %v", len(out.Memories), dropped, tc.admitted,
 					tc.dropped)
 			}
 		})

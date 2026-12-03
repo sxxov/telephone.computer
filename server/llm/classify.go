@@ -44,11 +44,11 @@ func (g *Gateway) Classify(ctx context.Context, call Call, input ClassifyInput) 
 	if err != nil {
 		return ClassifyAnswers{}, err
 	}
-	return checkReplyability(answer, input.Targets), nil
+	return checkClassifyAnswers(answer, input.Targets), nil
 }
 
-// checkReplyability keeps answer's entries for targets, once each, and counts the rest.
-func checkReplyability(answer []classifyEntry, targets []string) ClassifyAnswers {
+// checkClassifyAnswers keeps answer's entries for targets, once each, and counts the rest.
+func checkClassifyAnswers(answer []classifyEntry, targets []string) ClassifyAnswers {
 	answers := ClassifyAnswers{Replyable: map[string]bool{}}
 	asked := map[string]bool{}
 	for _, ref := range targets {

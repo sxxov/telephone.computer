@@ -27,7 +27,7 @@ var (
 
 // addFamily adds family to control.db: what a cache row's access epoch is read from.
 func addFamily(t *testing.T, f *database.File) {
-	write(t, f, func(tx *sql.Tx) error {
+	writeControl(t, f, func(tx *sql.Tx) error {
 		return controldb.New(tx).AddSpace(t.Context(), controldb.AddSpaceParams{ID: family, Name: "Family",
 			Plan: apiv1.Plan_PLAN_TEAM, Color: apiv1.SpaceColor_SPACE_COLOR_BLUE})
 	})
@@ -45,7 +45,7 @@ func buildEntry(text string, began int64, epochs suggest.Epochs) suggest.Entry {
 		Options:      []suggest.Option{{Text: text, Memories: 1}}}
 }
 
-func write(t *testing.T, f *database.File, fn func(*sql.Tx) error) {
+func writeControl(t *testing.T, f *database.File, fn func(*sql.Tx) error) {
 	if err := f.Write(t.Context(), fn); err != nil {
 		t.Fatal(err)
 	}
@@ -107,11 +107,11 @@ func TestTheCacheServesARowOnlyWhileItsEpochsHold(t *testing.T) {
 			f := control.Open(t)
 			addFamily(t, f)
 			if tc.before != nil {
-				write(t, f, tc.before)
+				writeControl(t, f, tc.before)
 			}
 			var wrote bool
 			for _, e := range tc.entries {
-				write(t, f, func(tx *sql.Tx) (err error) {
+				writeControl(t, f, func(tx *sql.Tx) (err error) {
 					wrote, err = suggest.Put(t.Context(), tx, e, time.UnixMilli(10))
 					return err
 				})
@@ -122,7 +122,7 @@ func TestTheCacheServesARowOnlyWhileItsEpochsHold(t *testing.T) {
 				t.Errorf("the last write wrote %v, want %v", wrote, want)
 			}
 			if tc.after != nil {
-				write(t, f, tc.after)
+				writeControl(t, f, tc.after)
 			}
 			if got := readTexts(t, f); !slices.Equal(got, tc.want) {
 				t.Errorf("options %q, want %q", got, tc.want)
@@ -147,7 +147,7 @@ func TestARestoreEmptiesWhatWasWrittenBeforeIt(t *testing.T) {
 			t.Parallel()
 			f := control.Open(t)
 			addFamily(t, f)
-			write(t, f, func(tx *sql.Tx) error {
+			writeControl(t, f, func(tx *sql.Tx) error {
 				_, err := suggest.Put(t.Context(), tx, buildEntry("yes", 1, searched), time.UnixMilli(10))
 				return err
 			})

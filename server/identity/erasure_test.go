@@ -1,4 +1,4 @@
-package identity_test
+package identity
 
 import (
 	"context"
@@ -19,7 +19,6 @@ import (
 	"telephone.computer/server/deferred"
 	serverv1 "telephone.computer/server/gen/server/v1"
 	"telephone.computer/server/harness/scheduler"
-	"telephone.computer/server/identity"
 	"telephone.computer/server/replica"
 	"telephone.computer/server/store"
 	controldb "telephone.computer/server/store/control/gen"
@@ -85,14 +84,14 @@ func readErasure(t *testing.T, f *database.File, user string) (*serverv1.Erasure
 
 // deleteAnasAccount deletes ana's account: through DeleteAccount, or, when logged, as a deletion before erasure was
 // queued did, logging it and deleting her users row alone.
-func deleteAnasAccount(t *testing.T, s *identity.Service, phone, ana string, logged bool) {
+func deleteAnasAccount(t *testing.T, s *Service, phone, ana string, logged bool) {
 	if !logged {
 		if err := deleteAccount(t.Context(), s, phone, "ana", 2); err != nil {
 			t.Fatal(err)
 		}
 		return
 	}
-	if err := s.Control().Write(t.Context(), func(tx *sql.Tx) error {
+	if err := s.control.Write(t.Context(), func(tx *sql.Tx) error {
 		q := controldb.New(tx)
 		if err := q.LogDeletion(t.Context(), controldb.LogDeletionParams{UserID: ana, DeletedAt: 1}); err != nil {
 			return err
@@ -116,7 +115,7 @@ func buildEraser(t *testing.T, f *database.File, tenants *store.Tenants, copies 
 		}
 	}
 	return scheduler.MakeTicker(t, f, map[serverv1.DeferredKind]deferred.Handler{
-		serverv1.DeferredKind_DEFERRED_KIND_ERASURE: identity.NewErasure(f, tenants,
+		serverv1.DeferredKind_DEFERRED_KIND_ERASURE: NewErasure(f, tenants,
 			func(ctx context.Context, user string) error { return erase(ctx, user) }).Run,
 	}, logger)
 }
@@ -132,7 +131,7 @@ func TestADeletedAccountsErasureFinishesThroughEveryFailure(t *testing.T) {
 			t.Parallel()
 			synctest.Test(t, func(t *testing.T) {
 				log := sink.New(t)
-				f := control.Open(t)
+				f := controlFile.Open(t)
 				s := buildService(f, log)
 				dir := t.TempDir()
 				if err := os.Mkdir(filepath.Join(dir, store.TenantFiles), 0o700); err != nil {
@@ -154,7 +153,7 @@ func TestADeletedAccountsErasureFinishesThroughEveryFailure(t *testing.T) {
 					t.Fatal(err)
 				}
 				deleteAnasAccount(t, s, phone, ana, c.logged)
-				if err := identity.RequeueErasure(t.Context(), f, []string{ana}, time.Now()); err != nil {
+				if err := RequeueErasure(t.Context(), f, []string{ana}, time.Now()); err != nil {
 					t.Fatal(err)
 				}
 				want := chatKeys
@@ -200,7 +199,7 @@ func TestADeletedAccountsErasureFinishesThroughEveryFailure(t *testing.T) {
 
 // signUp signs ana in on her phone through s, registers chatKeys for her in f, and returns the phone's session and her
 // id.
-func signUp(t *testing.T, s *identity.Service, f *database.File) (string, string) {
+func signUp(t *testing.T, s *Service, f *database.File) (string, string) {
 	phone, err := signIn(t.Context(), s, "ana", 1)
 	if err != nil {
 		t.Fatal(err)
