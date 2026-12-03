@@ -93,8 +93,8 @@ func (r *linkRun) run(log *slog.Logger) {
 			r.process.Cancel()
 			return
 		case unlinking:
-			// The connector linked the account after the user canceled the link: log it out through bridgev2,
-			// which forgets the device. The chats it wrote meanwhile stay until the core's Unlink erases them too.
+			// The connector linked the account after the user canceled the link: log it out through bridgev2, which forgets the
+			// device. The chats it wrote meanwhile stay until the core's Unlink erases them too.
 			ul := step.CompleteParams.UserLogin
 			if ul == nil {
 				ul = r.bridge.GetCachedUserLoginByID(step.CompleteParams.UserLoginID)
