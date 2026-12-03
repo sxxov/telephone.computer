@@ -15,10 +15,10 @@ import (
 // user is the account the fake's phone pairs the core to.
 const user = "15550000001"
 
-// The core links WhatsApp by pairing code through the generic link steps alone, as the apps' one set of link
-// screens will (app.LinkByCode): the flow comes from LinkFlows, the number goes in through SubmitLinkStep, the code
-// the phone's owner types comes out of ObserveLink, and the link ends as the account's new device, under the key
-// ObserveSyncStatus and the inbox name it by. Nothing names WhatsApp but the flow's own words.
+// The core links WhatsApp by pairing code through the generic link steps alone, as the apps' one set of link screens
+// will (app.LinkByCode): the flow comes from LinkFlows, the number goes in through SubmitLinkStep, the code the phone's
+// owner types comes out of ObserveLink, and the link ends as the account's new device, under the key ObserveSyncStatus
+// and the inbox name it by. Nothing names WhatsApp but the flow's own words.
 func TestTheCoreLinksWhatsAppByPairingCodeThroughTheGenericSteps(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		server := phone.New(t)
