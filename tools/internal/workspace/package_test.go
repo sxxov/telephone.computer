@@ -84,7 +84,7 @@ func TestUnanalysedReplacedOutsideTheRoot(t *testing.T) {
 	fixture.CreateRepo(t, root).RunGit("add", "--all")
 	unread, err := workspace.ListUnanalysedPackages(t.Context(), fixture.PrepareListed(t, root), nil, "core")
 	if want := []workspace.UnreadPackageFile{{File: "../out/out.go", Line: 2, Linked: true}}; err != nil || !slices.Equal(unread, want) {
-		t.Fatalf("Unanalysed = %v, %v; want %v", unread, err, want)
+		t.Fatalf("ListUnanalysedPackages = %v, %v; want %v", unread, err, want)
 	}
 }
 
@@ -116,7 +116,7 @@ func TestUnanalysedLeavesPatchedCopiesOut(t *testing.T) {
 			fixture.CreateRepo(t, root).RunGit("add", "--all")
 			unread, err := workspace.ListUnanalysedPackages(t.Context(), fixture.PrepareListed(t, root), nil, "core")
 			if err != nil || !slices.Equal(unread, test.want) {
-				t.Fatalf("Unanalysed = %v, %v; want %v", unread, err, test.want)
+				t.Fatalf("ListUnanalysedPackages = %v, %v; want %v", unread, err, test.want)
 			}
 		})
 	}
@@ -165,8 +165,8 @@ func collectFindings(unread []workspace.UnreadPackageFile) []baselines.Finding {
 	return found
 }
 
-// List fails on a package go list cannot load, naming it, as check:licence and tidy rely on.
-func TestListFailsOnAnUnloadablePackage(t *testing.T) {
+// ListPackages fails on a package go list cannot load, naming it, as check:licence and tidy rely on.
+func TestListPackagesFailsOnAnUnloadablePackage(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
 	fixture.Write(t, dir, map[string]string{
@@ -175,14 +175,14 @@ func TestListFailsOnAnUnloadablePackage(t *testing.T) {
 	})
 	if packages, err := workspace.ListPackages(t.Context(), dir, driver.MakeFixtureEnv(), false, "."); err == nil ||
 		!strings.Contains(err.Error(), "example.test/broken/missing") {
-		t.Fatalf("List = %v, %v; want an error naming the missing package", packages, err)
+		t.Fatalf("ListPackages = %v, %v; want an error naming the missing package", packages, err)
 	}
 }
 
-// Matched returns the packages the patterns match, and not those they link, each with its test files in this build: a
-// test file for another GOOS, one whose constraint fails, a folder go list skips and a nested module are left out, and
-// a package that does not load is still listed.
-func TestMatched(t *testing.T) {
+// ListMatchedPackages returns the packages the patterns match, and not those they link, each with its test files in
+// this build: a test file for another GOOS, one whose constraint fails, a folder go list skips and a nested module are
+// left out, and a package that does not load is still listed.
+func TestListMatchedPackages(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
 	fixture.Write(t, dir, map[string]string{
@@ -215,16 +215,16 @@ func TestMatched(t *testing.T) {
 		"example.test/m/broken in broken: [broken_test.go] []",
 	}
 	if !slices.Equal(got, want) {
-		t.Errorf("Matched(./...) =\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+		t.Errorf("ListMatchedPackages(./...) =\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
 	}
 	if packages, err := workspace.ListMatchedPackages(t.Context(), dir, driver.MakeFixtureEnv(), "./b"); err != nil ||
 		len(packages) != 1 || packages[0].ImportPath != "example.test/m/b" {
-		t.Errorf("Matched(./b) = %v, %v; want b alone, not the a it links", packages, err)
+		t.Errorf("ListMatchedPackages(./b) = %v, %v; want b alone, not the a it links", packages, err)
 	}
 }
 
-// List returns the build's import graph, and with tests also what the tests link.
-func TestList(t *testing.T) {
+// ListPackages returns the build's import graph, and with tests also what the tests link.
+func TestListPackages(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
 		tests bool

@@ -166,7 +166,7 @@ func TestAcross(t *testing.T) {
 		return []baselines.Finding{shared}, nil
 	})
 	if want := []baselines.Finding{shared, linux}; err != nil || !slices.Equal(got, want) {
-		t.Fatalf("Across = %v, %v; want %v", got, err, want)
+		t.Fatalf("MergeAcross = %v, %v; want %v", got, err, want)
 	}
 	_, err = findings.MergeAcross(builds, func(build workspace.Build) ([]baselines.Finding, error) {
 		return nil, errors.New("no")

@@ -65,7 +65,7 @@ func TestContent(t *testing.T) {
 		{findField(notes, "keys").MapValue(), true},                                           // an entry's value declares nothing
 	} {
 		if got := privacy.IsContent(tc.fd); got != tc.want {
-			t.Errorf("Content(%s) = %v; want %v", tc.fd.FullName(), got, tc.want)
+			t.Errorf("IsContent(%s) = %v; want %v", tc.fd.FullName(), got, tc.want)
 		}
 	}
 }
@@ -93,7 +93,7 @@ func TestSecret(t *testing.T) {
 		{findField(request, "limit"), false},                                                   // a scalar
 	} {
 		if got := privacy.IsSecret(tc.fd); got != tc.want {
-			t.Errorf("Secret(%s) = %v; want %v", tc.fd.FullName(), got, tc.want)
+			t.Errorf("IsSecret(%s) = %v; want %v", tc.fd.FullName(), got, tc.want)
 		}
 	}
 }
@@ -116,7 +116,7 @@ func TestWithheld(t *testing.T) {
 		{findField(request, "limit"), false},                                                  // a scalar
 	} {
 		if got := privacy.IsWithheld(tc.fd); got != tc.want {
-			t.Errorf("Withheld(%s) = %v; want %v", tc.fd.FullName(), got, tc.want)
+			t.Errorf("IsWithheld(%s) = %v; want %v", tc.fd.FullName(), got, tc.want)
 		}
 	}
 }
@@ -148,7 +148,7 @@ func TestPrintable(t *testing.T) {
 		{findField(request, "part"), true},      // a message, which prints its own fields
 	} {
 		if got := privacy.IsPrintable(tc.fd); got != tc.want {
-			t.Errorf("Printable(%s) = %v; want %v", tc.fd.FullName(), got, tc.want)
+			t.Errorf("IsPrintable(%s) = %v; want %v", tc.fd.FullName(), got, tc.want)
 		}
 	}
 }
@@ -175,7 +175,7 @@ func TestText(t *testing.T) {
 		{findField((&fixturev1.Captions{}).ProtoReflect().Descriptor(), "captions"), false}, // a map of messages of ours
 	} {
 		if got := privacy.IsText(tc.fd); got != tc.want {
-			t.Errorf("Text(%s) = %v; want %v", tc.fd.FullName(), got, tc.want)
+			t.Errorf("IsText(%s) = %v; want %v", tc.fd.FullName(), got, tc.want)
 		}
 	}
 }
@@ -206,7 +206,7 @@ func TestHolds(t *testing.T) {
 			got = fd.FullName()
 		}
 		if got != tc.want {
-			t.Errorf("Holds(%s) = %q; want %q", tc.md.FullName(), got, tc.want)
+			t.Errorf("FindWithheld(%s) = %q; want %q", tc.md.FullName(), got, tc.want)
 		}
 	}
 }
@@ -250,10 +250,10 @@ func TestHeld(t *testing.T) {
 			return md.FullName()
 		}
 		if got := name(privacy.FindMessage(tc.fd)); got != tc.message {
-			t.Errorf("Message(%s) = %q; want %q", tc.fd.FullName(), got, tc.message)
+			t.Errorf("FindMessage(%s) = %q; want %q", tc.fd.FullName(), got, tc.message)
 		}
 		if got := name(privacy.FindHeld(tc.fd)); got != tc.held {
-			t.Errorf("Held(%s) = %q; want %q", tc.fd.FullName(), got, tc.held)
+			t.Errorf("FindHeld(%s) = %q; want %q", tc.fd.FullName(), got, tc.held)
 		}
 	}
 }

@@ -23,7 +23,7 @@ func TestLineIsWhatAShellReadsBack(t *testing.T) {
 	line := command.FormatLine(words...)
 	if want := "GOWORK=go.work go test -run '^(TestA|TestB)$' '' 'a b' 'it'\\''s' 'a\"b' '$HOME' '*' " +
 		"./tools/lint/reimpl"; line != want {
-		t.Errorf("Line = %s; want %s", line, want)
+		t.Errorf("FormatLine = %s; want %s", line, want)
 	}
 	out, err := command.CaptureOutput(t.Context(), command.Spec{}, "sh", "-c", `printf '%s\0' `+line)
 	if err != nil {
@@ -110,7 +110,7 @@ func TestOutputReadsStdinInDir(t *testing.T) {
 		"sh", "-c", `printf '%s %s ' "$(cat)" "$X"; pwd -P`)
 	real, _ := filepath.EvalSymlinks(dir)
 	if err != nil || string(out) != "in 1 "+real+"\n" {
-		t.Fatalf("Output = %q, %v", out, err)
+		t.Fatalf("CaptureOutput = %q, %v", out, err)
 	}
 	if !command.IsInstalled("sh") || command.IsInstalled("no-such-program-here") {
 		t.Fatal("Installed is wrong about sh or a missing program")

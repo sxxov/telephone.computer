@@ -43,7 +43,7 @@ func TestFormatChatKeyMatchesTheKeysBothFormerImplementationsAgreedOn(t *testing
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			if got := FormatChatKey(tc.network, tc.accountID, tc.conversationID); got != tc.key {
-				t.Errorf("Of = %s, want %s", got, tc.key)
+				t.Errorf("FormatChatKey = %s, want %s", got, tc.key)
 			}
 		})
 	}
@@ -95,7 +95,7 @@ func TestCanonicalIDSharesOnlyPortalsWithNoReceiver(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			if got := FormatCanonicalID(tc.network, tc.accountID, tc.conversationID, tc.shared); got != tc.canonical {
-				t.Errorf("CanonicalID = %s, want %s", got, tc.canonical)
+				t.Errorf("FormatCanonicalID = %s, want %s", got, tc.canonical)
 			}
 		})
 	}

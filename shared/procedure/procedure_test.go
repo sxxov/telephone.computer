@@ -43,11 +43,11 @@ func TestIsSessionFreeHoldsForSignInAlone(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			if got := IsSessionFree(name); got != free {
-				t.Errorf("SessionFree(%q) = %t, want %t", name, got, free)
+				t.Errorf("IsSessionFree(%q) = %t, want %t", name, got, free)
 			}
 		})
 	}
 	if got, want := ListSessionless(), []string{apiv1connect.AuthServiceSignInProcedure}; !slices.Equal(got, want) {
-		t.Errorf("Sessionless() = %q, want %q", got, want)
+		t.Errorf("ListSessionless() = %q, want %q", got, want)
 	}
 }

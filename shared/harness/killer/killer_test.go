@@ -99,7 +99,7 @@ func TestThePatternMatchesEachLevelOfTheNameAlone(t *testing.T) {
 		"TestX/a.b+c/with_(x)": `^TestX$/^a\.b\+c$/^with_\(x\)$`,
 	} {
 		if got := buildPattern(name); got != want {
-			t.Errorf("pattern(%q) = %q; want %q", name, got, want)
+			t.Errorf("buildPattern(%q) = %q; want %q", name, got, want)
 		}
 	}
 }

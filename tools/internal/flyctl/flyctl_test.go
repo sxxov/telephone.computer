@@ -32,7 +32,7 @@ func TestAReleaseAndARehearsalOfOneCommitTagTheirImagesApart(t *testing.T) {
 		}
 	}
 	if got, want := flyctl.FormatImage("app", flyctl.FormatDrillTag(commit)), "registry.fly.io/app:drill-"+label; got != want {
-		t.Errorf("Image = %q; want %q", got, want)
+		t.Errorf("FormatImage = %q; want %q", got, want)
 	}
 	if flyctl.FormatDrillTag(commit) == flyctl.FormatReleaseTag(commit) {
 		t.Errorf("a rehearsal's tag is the release's, %q", flyctl.FormatReleaseTag(commit))

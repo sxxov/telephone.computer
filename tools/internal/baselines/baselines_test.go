@@ -26,7 +26,7 @@ func TestUnique(t *testing.T) {
 	otherRule.Rule, otherMessage.Message, otherPos.Pos = "catchall", "n", "a.go:2:1"
 	got := baselines.MergeDuplicates([]baselines.Finding{a, otherRule, a, otherMessage, otherPos, otherRule})
 	if want := []baselines.Finding{a, otherRule, otherMessage, otherPos}; !slices.Equal(got, want) {
-		t.Fatalf("Unique = %v, want %v", got, want)
+		t.Fatalf("MergeDuplicates = %v, want %v", got, want)
 	}
 }
 
@@ -108,7 +108,7 @@ func TestGrown(t *testing.T) {
 	}}
 	// b grew and c is new, and d grew too: a rule landing now lands with no entry.
 	if got, want := baselines.FindGrown(prev, next), next.Entries[1:4]; !slices.Equal(got, want) {
-		t.Fatalf("Grown = %v, want %v", got, want)
+		t.Fatalf("FindGrown = %v, want %v", got, want)
 	}
 	shrunk := baselines.File{Rules: prev.Rules, Entries: prev.Entries[:1]}
 	if got := baselines.FindGrown(prev, shrunk); len(got) != 0 {
@@ -120,7 +120,7 @@ func TestRuleProblems(t *testing.T) {
 	file := baselines.File{Rules: []string{"kept", "gone"}}
 	problems := file.CheckRules([]string{"kept", "added"})
 	if len(problems) != 1 || !strings.Contains(problems[0], "gone is") {
-		t.Fatalf("RuleProblems = %q, want one for the gone rule alone: an unlisted rule holds no old finding", problems)
+		t.Fatalf("CheckRules = %q, want one for the gone rule alone: an unlisted rule holds no old finding", problems)
 	}
 }
 

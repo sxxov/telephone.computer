@@ -45,7 +45,7 @@ func TestDeriveKeyMatchesVectors(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			if got := DeriveKey(groupChat, tc.kind, tc.sources); got != tc.key {
-				t.Errorf("Key = %s, want %s", got, tc.key)
+				t.Errorf("DeriveKey = %s, want %s", got, tc.key)
 			}
 		})
 	}
@@ -71,7 +71,7 @@ func TestListSourcesListsEachPartAtItsMessagesRevision(t *testing.T) {
 		{MessageID: "3EB0A2"},
 	}
 	if got := ListSources(messages, ReadUploaded); !slices.Equal(got, want) {
-		t.Errorf("Sources = %+v, want %+v", got, want)
+		t.Errorf("ListSources = %+v, want %+v", got, want)
 	}
 }
 
@@ -93,7 +93,7 @@ func TestCountTokensCountsEachScriptFromAbove(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			if got := CountTokens(tc.text); got != tc.want {
-				t.Errorf("Tokens(%q) = %d, want %d", tc.text, got, tc.want)
+				t.Errorf("CountTokens(%q) = %d, want %d", tc.text, got, tc.want)
 			}
 		})
 	}

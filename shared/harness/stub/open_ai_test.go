@@ -21,7 +21,7 @@ func TestOpenAIAnswersHoldWhatTheTestAsked(t *testing.T) {
 	}
 	if err := json.Unmarshal(AnswerOpenAI(t, "m", `{"a":1}`).Body, &turn); err != nil || turn.Model != "m" ||
 		len(turn.Output) != 2 || turn.Output[1].Type != "message" || turn.Output[1].Content[0].Text != `{"a":1}` {
-		t.Errorf("Answer = %+v, %v", turn, err)
+		t.Errorf("AnswerOpenAI = %+v, %v", turn, err)
 	}
 	var list struct {
 		Data []struct {
@@ -31,7 +31,7 @@ func TestOpenAIAnswersHoldWhatTheTestAsked(t *testing.T) {
 	}
 	if err := json.Unmarshal(AnswerOpenAIEmbeddings(t, "e", 2, 4).Body, &list); err != nil || len(list.Data) != 2 ||
 		list.Data[1].Index != 1 || len(list.Data[1].Embedding) != 4 {
-		t.Errorf("Embeddings = %+v, %v", list, err)
+		t.Errorf("AnswerOpenAIEmbeddings = %+v, %v", list, err)
 	}
 	failing := &sink.T{TB: t}
 	AnswerOpenAIWithJSON(failing, 200, func() {})
@@ -68,11 +68,11 @@ func TestOpenAIUnusableAnswersKeepTheirShapes(t *testing.T) {
 	if err := json.Unmarshal(AnswerOpenAIIncomplete(t, "m", "content_filter").Body, &incomplete); err != nil ||
 		incomplete.Status != "incomplete" || incomplete.IncompleteDetails == nil ||
 		incomplete.IncompleteDetails.Reason != "content_filter" || len(incomplete.Output) != 0 {
-		t.Errorf("Incomplete = %+v, %v", incomplete, err)
+		t.Errorf("AnswerOpenAIIncomplete = %+v, %v", incomplete, err)
 	}
 	if err := json.Unmarshal(AnswerOpenAIFunctionCall(t, "m", "read").Body, &call); err != nil || call.Status != "completed" ||
 		call.Model != "m" || len(call.Output) != 1 || call.Output[0].Type != "function_call" ||
 		call.Output[0].Name != "read" {
-		t.Errorf("FunctionCall = %+v, %v", call, err)
+		t.Errorf("AnswerOpenAIFunctionCall = %+v, %v", call, err)
 	}
 }

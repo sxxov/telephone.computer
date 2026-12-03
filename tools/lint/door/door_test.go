@@ -230,7 +230,7 @@ sql:
 		"server/billing/more", "server/dotted/queries.sql", "server/slashed/queries.sql", "server/baseline/queries.sql",
 	}
 	if err != nil || !slices.Equal(got, want) {
-		t.Errorf("controlQueries = %q, %v; want %q", got, err, want)
+		t.Errorf("listControlQueries = %q, %v; want %q", got, err, want)
 	}
 }
 
@@ -291,7 +291,7 @@ func TestAQueryReadsAGuardedTableUnlessItWritesIt(t *testing.T) {
 			t.Parallel()
 			got, err := findReaders(t.Context(), templates.OpenMigrated(t, schema), tc.sql)
 			if err != nil || !slices.Equal(got, tc.want) {
-				t.Errorf("readers = %q, %v; want %q", got, err, tc.want)
+				t.Errorf("findReaders = %q, %v; want %q", got, err, tc.want)
 			}
 		})
 	}
@@ -351,6 +351,6 @@ CREATE TRIGGER clearing AFTER DELETE ON spaces BEGIN DELETE FROM copy; END;
 		"trigger reading names space_assignments",
 	}
 	if err != nil || !slices.Equal(got, want) {
-		t.Errorf("views = %q, %v; want %q", got, err, want)
+		t.Errorf("listViews = %q, %v; want %q", got, err, want)
 	}
 }

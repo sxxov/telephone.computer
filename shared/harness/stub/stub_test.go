@@ -133,7 +133,7 @@ func TestReadLinesReadsEachBodyAndCountsThem(t *testing.T) {
 		t.Fatal(err)
 	}
 	if lines, err := ReadLines(file, 2); err != nil || !slices.Equal(lines, []string{`{"a":1}`, `{"b":2}`}) {
-		t.Errorf("Lines = %q, %v; want both bodies", lines, err)
+		t.Errorf("ReadLines = %q, %v; want both bodies", lines, err)
 	}
 	if _, err := ReadLines(file, 3); err == nil || !strings.Contains(err.Error(), "has 2 lines, want 3") {
 		t.Errorf("Lines of 3 = %v, want it to say the file has 2", err)
