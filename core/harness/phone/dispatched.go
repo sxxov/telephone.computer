@@ -45,9 +45,9 @@ func (d *Dispatched) Take(recorded any) (any, error) {
 	d.collectSeen()
 	want := reflect.TypeOf(recorded)
 	for {
-		// Of the events of its type, the one equal to recorded, if one is: once a sync key comes, whatsmeow dispatches
-		// each app state collection's full sync completed in the order of appstate.AllPatchNames, which is not the
-		// order pairing-history recorded them in.
+		// Of the events of its type, the one equal to recorded, if one is: once a sync key comes, whatsmeow dispatches each
+		// app state collection's full sync completed in the order of appstate.AllPatchNames, which is not the order
+		// pairing-history recorded them in.
 		taken := -1
 		for i, event := range d.pending {
 			if reflect.TypeOf(event) != want {

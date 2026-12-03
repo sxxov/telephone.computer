@@ -30,8 +30,8 @@ type appState struct {
 	patches map[appstate.WAPatchName][]waBinary.Node
 }
 
-// ShareAppStateKey sends the phone's key to its companion as a Signal-encrypted peer message. Whatsmeow saves
-// the key and fetches the initial versions before later notifications bring incremental patches.
+// ShareAppStateKey sends the phone's key to its companion as a Signal-encrypted peer message. Whatsmeow saves the key
+// and fetches the initial versions before later notifications bring incremental patches.
 func (s *Server) ShareAppStateKey(to types.JID) error {
 	companion, transport := s.findCompanionSocket(to)
 	if transport == nil {

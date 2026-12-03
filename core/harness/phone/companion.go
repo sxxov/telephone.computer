@@ -87,8 +87,8 @@ func (c *linkedCompanion) send(transport *noiseTransport, attrs waBinary.Attrs, 
 	if err != nil {
 		return err
 	}
-	// Until the companion has answered the phone over their session, each message carries the prekey envelope; once
-	// the companion has sent to the phone, it is a plain message.
+	// Until the companion has answered the phone over their session, each message carries the prekey envelope; once the
+	// companion has sent to the phone, it is a plain message.
 	kind := "msg"
 	if sealed.Type() == protocol.PREKEY_TYPE {
 		kind = "pkmsg"

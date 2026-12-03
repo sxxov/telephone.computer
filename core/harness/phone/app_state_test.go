@@ -12,8 +12,8 @@ import (
 	"telephone.computer/shared/harness/sink"
 )
 
-// Each AppState line supplies one mutation. Whatsmeow dispatches that line and, for the mutations it handles,
-// the following typed event. The test takes each dispatch before giving the fake another line.
+// Each AppState line supplies one mutation. Whatsmeow dispatches that line and, for the mutations it handles, the
+// following typed event. The test takes each dispatch before giving the fake another line.
 func TestTheFakeServesChatStateThroughWhatsmeow(t *testing.T) {
 	t.Parallel()
 	entries := readRecordedCase(t, "chat-state")
@@ -59,8 +59,8 @@ func TestTheFakeServesChatStateThroughWhatsmeow(t *testing.T) {
 	})
 }
 
-// The seed starts after the account received its key and initial collection versions. The fake's phone supplies
-// them over the socket before the first recorded change. Take the resulting bootstrap events explicitly.
+// The seed starts after the account received its key and initial collection versions. The fake's phone supplies them
+// over the socket before the first recorded change. Take the resulting bootstrap events explicitly.
 func shareAppStateKey(t *testing.T, server *Server, companion types.JID, seen *Dispatched) {
 	t.Helper()
 	if err := server.ShareAppStateKey(companion); err != nil {

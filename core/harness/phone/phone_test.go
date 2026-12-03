@@ -160,8 +160,8 @@ func showNoProfilePicture(t *testing.T, _ *Server, client *whatsmeow.Client, _ <
 	}
 }
 
-// With WhatsApp's side of the network away, the open socket closes and the client says so; once the network is
-// back, the client reconnects on its own and logs in again.
+// With WhatsApp's side of the network away, the open socket closes and the client says so; once the network is back,
+// the client reconnects on its own and logs in again.
 func reconnectOnceTheNetworkIsBack(t *testing.T, server *Server, client *whatsmeow.Client, seen <-chan any) {
 	server.SetOffline(true)
 	awaitNext[*events.Disconnected](seen)
@@ -172,8 +172,8 @@ func reconnectOnceTheNetworkIsBack(t *testing.T, server *Server, client *whatsme
 	}
 }
 
-// A socket that stays open but goes silent, half-open, fails the client's keepalives one by one; the client gives
-// it up only once they have failed for whatsmeow.KeepAliveMaxFailTime, then reconnects and logs in again.
+// A socket that stays open but goes silent, half-open, fails the client's keepalives one by one; the client gives it up
+// only once they have failed for whatsmeow.KeepAliveMaxFailTime, then reconnects and logs in again.
 func giveUpASilentSocketAndReconnect(t *testing.T, server *Server, client *whatsmeow.Client, seen <-chan any) {
 	server.Silence()
 	silent := time.Now()

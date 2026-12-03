@@ -24,8 +24,8 @@ func TestAFrameStillInFlightAsItsSocketClosesIsDropped(t *testing.T) {
 				return
 			}
 			defer func() { _ = conn.CloseNow() }() // the client may have closed it first
-			// Both frames in one message: once the client has the first, its read pump is past its read and on to
-			// handing over the second.
+			// Both frames in one message: once the client has the first, its read pump is past its read and on to handing over
+			// the second.
 			if err := (&noiseFrameConn{conn: conn, ctx: request.Context()}).write([]byte("first"),
 				[]byte("second")); err != nil {
 				t.Error(err)
