@@ -36,24 +36,29 @@ var (
 
 // WriteStaged writes the file src streams into the outbox's media directory under a name of its own, fresh each time,
 // and returns the name, an OutboxFile's Staged. It is the one way into the directory, so no two sends share a file, and
-// it reads a stream, an open file or a picker's, never a path. A file larger than the limit is refused
-// (errStagedTooLarge), and a file it does not stage leaves nothing there. An error can quote the stream's source, so it
-// is a sensitive.Err.
-func (c *Connector) WriteStaged(src io.Reader) (string, error) {
+// it reads a stream, an open file or a picker's, never a path. A file larger than the limit is not staged, and fits is
+// false: a refusal of the user's file, so a fact and no error, which can quote the stream's source and is a
+// sensitive.Err. A file it does not stage leaves nothing there.
+func (c *Connector) WriteStaged(src io.Reader) (name string, fits bool, err error) {
 	root, err := os.OpenRoot(c.media)
 	if err != nil {
-		return "", sensitive.WrapErr(err)
+		return "", false, sensitive.WrapErr(err)
 	}
-	name := rand.Text()
-	if err = writeStagedFile(root, name, src, c.stagedLimit); err != nil {
+	name = rand.Text()
+	written := writeStagedFile(root, name, src, c.stagedLimit)
+	fits = !errors.Is(written, errStagedTooLarge)
+	if written != nil {
 		if removed := root.Remove(name); !errors.Is(removed, fs.ErrNotExist) {
-			err = errors.Join(err, removed)
+			err = removed
+		}
+		if fits {
+			err = errors.Join(written, err)
 		}
 	}
-	if err = errors.Join(err, root.Close()); err != nil {
-		return "", sensitive.WrapErr(err)
+	if err = errors.Join(err, root.Close()); err != nil || !fits {
+		return "", fits, sensitive.WrapErr(err)
 	}
-	return name, nil
+	return name, true, nil
 }
 
 func writeStagedFile(root *os.Root, name string, src io.Reader, limit int64) error {

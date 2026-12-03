@@ -3,6 +3,7 @@ package chat
 import (
 	"context"
 	"errors"
+	"io"
 	"path/filepath"
 	"slices"
 	"testing"
@@ -15,6 +16,7 @@ import (
 	"telephone.computer/core/store"
 	coredb "telephone.computer/core/store/gen"
 	"telephone.computer/shared/canon"
+	"telephone.computer/shared/logging"
 )
 
 // errNotStarted stands in for the lifecycle's ErrNotStarted, which each read returns before Start.
@@ -34,7 +36,7 @@ func openService(t *testing.T, host app.Host, names map[string]string) (*Service
 	})
 	return New(host.Serve(), func() (*store.Store, error) { return s, nil },
 		func() (*bridge.Connector, error) { return nil, errNotStarted },
-		func() map[string]string { return names }), s
+		func() map[string]string { return names }, logging.New(io.Discard)), s
 }
 
 // Before Start, each method fails as the read it needs does; with no Matrix side, SetHistorySync fails as the Matrix
@@ -43,7 +45,8 @@ func openService(t *testing.T, host app.Host, names map[string]string) (*Service
 func TestEachMethodFailsAsItsReadDoesBeforeStart(t *testing.T) {
 	t.Parallel()
 	unstarted := New(app.Host{}.Serve(), func() (*store.Store, error) { return nil, errNotStarted },
-		func() (*bridge.Connector, error) { return nil, errNotStarted }, func() map[string]string { return nil })
+		func() (*bridge.Connector, error) { return nil, errNotStarted }, func() map[string]string { return nil },
+		logging.New(io.Discard))
 	timeline := &corev1.ObserveTimelineRequest{ChatKey: "c", Limit: 50}
 	if err := unstarted.ObserveTimeline(t.Context(), timeline, nil); !errors.Is(err, errNotStarted) {
 		t.Errorf("ObserveTimeline before Start: %v, want the store's read's error", err)

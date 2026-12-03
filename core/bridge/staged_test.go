@@ -140,8 +140,8 @@ func TestAFileIsStagedUnderANameOfItsOwn(t *testing.T) {
 	c := New(nil, media, nil)
 	var names []string
 	for range 2 {
-		name, err := c.WriteStaged(strings.NewReader(sink.Sentinel))
-		if err != nil {
+		name, fits, err := c.WriteStaged(strings.NewReader(sink.Sentinel))
+		if err != nil || !fits {
 			t.Fatal(err)
 		}
 		names = append(names, name)
@@ -155,8 +155,8 @@ func TestAFileIsStagedUnderANameOfItsOwn(t *testing.T) {
 		}
 	}
 	c.stagedLimit = int64(len(sink.Sentinel)) - 1
-	if name, err := c.WriteStaged(strings.NewReader(sink.Sentinel)); !errors.Is(err, errStagedTooLarge) {
-		t.Errorf("a file over the limit was staged as %q, %v; want it refused", name, err)
+	if name, fits, err := c.WriteStaged(strings.NewReader(sink.Sentinel)); fits || err != nil {
+		t.Errorf("a file over the limit was staged as %q, fitting %t, %v; want it refused", name, fits, err)
 	}
 	if left := listStagedFiles(t, media); !slices.Equal(left, slices.Sorted(slices.Values(names))) {
 		t.Errorf("the media directory holds %q; want the two staged files alone", left)
@@ -184,8 +184,8 @@ func TestAStagedFileGoesWithOneSend(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	name, err := b.matrix.WriteStaged(bytes.NewReader([]byte(sink.Sentinel)))
-	if err != nil {
+	name, fits, err := b.matrix.WriteStaged(bytes.NewReader([]byte(sink.Sentinel)))
+	if err != nil || !fits {
 		t.Fatal(err)
 	}
 	// The first send waits for its login to connect, holding the file.
@@ -222,7 +222,7 @@ func (r *errReader) Read(p []byte) (int, error) {
 func TestAFileWhoseStreamFailsIsNotStaged(t *testing.T) {
 	t.Parallel()
 	media := t.TempDir()
-	if name, err := New(nil, media, nil).WriteStaged(&errReader{}); !errors.Is(err, io.ErrUnexpectedEOF) {
+	if name, _, err := New(nil, media, nil).WriteStaged(&errReader{}); !errors.Is(err, io.ErrUnexpectedEOF) {
 		t.Errorf("the file was staged as %q, %v; want the stream's error", name, err)
 	}
 	if left := listStagedFiles(t, media); len(left) != 0 {

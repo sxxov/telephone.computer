@@ -4,6 +4,7 @@ package chat
 
 import (
 	"context"
+	"log/slog"
 	"time"
 
 	corev1 "telephone.computer/core/api/gen/core/v1"
@@ -25,12 +26,14 @@ type Service struct {
 	loadMatrix func() (*bridge.Connector, error)
 	// listNetworkNames names each network the core runs, by its id.
 	listNetworkNames func() map[string]string
+	log              *slog.Logger
 }
 
 func New(host corev1.PlatformHostService, loadStore func() (*store.Store, error),
-	loadMatrix func() (*bridge.Connector, error), listNetworkNames func() map[string]string,
+	loadMatrix func() (*bridge.Connector, error), listNetworkNames func() map[string]string, log *slog.Logger,
 ) *Service {
-	return &Service{host: host, loadStore: loadStore, loadMatrix: loadMatrix, listNetworkNames: listNetworkNames}
+	return &Service{host: host, loadStore: loadStore, loadMatrix: loadMatrix, listNetworkNames: listNetworkNames,
+		log: log}
 }
 
 // ObserveTimeline sends the complete first snapshot of the chat's window from core.sqlite, then its keyed changes as

@@ -1,0 +1,81 @@
+package chat
+
+import (
+	"context"
+	"errors"
+	"time"
+
+	corev1 "telephone.computer/core/api/gen/core/v1"
+	"telephone.computer/core/bridge"
+	"telephone.computer/core/store"
+)
+
+// errReplyNotHeld is a reply to a row the chat's network does not hold: a send it has not accepted yet, which it has
+// no id of, a message deleted for everyone, or a row of another chat.
+var errReplyNotHeld = errors.New("send: the message replied to is not one the chat's network holds")
+
+// Send writes the user's text as a pending row of the chat its key names, which the outbox sends to its network
+// (bridge's SendViaOutbox), replying to the row reply_to_key names, if any, and answers the row's key. A key that
+// names no chat fails with store.ErrNoChat, and a reply to a row the network does not hold with errReplyNotHeld.
+func (s *Service) Send(ctx context.Context, req *corev1.SendRequest) (*corev1.SendResponse, error) {
+	target, err := s.findSendTarget(ctx, req.GetChatKey(), req.GetReplyToKey())
+	if err != nil {
+		return nil, err
+	}
+	rowid, err := s.sendViaOutbox(ctx, target, bridge.OutboxText{Body: req.GetText(), ReplyTo: target.replyTo,
+		At: time.Now()})
+	if err != nil {
+		return nil, err
+	}
+	return &corev1.SendResponse{Outcome: &corev1.SendResponse_Queued_{Queued: &corev1.SendResponse_Queued{
+		Key: store.FormatTimelineKey(rowid)}}}, nil
+}
+
+// sendTarget is where a send goes: the network's Matrix side, its chat's id, and the part it replies to, or the zero
+// OutboxPart.
+type sendTarget struct {
+	matrix  *bridge.Connector
+	chat    int64
+	replyTo bridge.OutboxPart
+}
+
+// findSendTarget returns where a send to the chat chatKey names goes, replying to the row replyToKey names, or to none
+// for "".
+func (s *Service) findSendTarget(ctx context.Context, chatKey, replyToKey string) (sendTarget, error) {
+	st, err := s.loadStore()
+	if err != nil {
+		return sendTarget{}, err
+	}
+	target := sendTarget{}
+	if target.chat, err = st.FindChatID(ctx, chatKey); err != nil {
+		return sendTarget{}, err
+	}
+	if replyToKey != "" {
+		part, err := st.ReadMessagePart(ctx, replyToKey)
+		if err != nil {
+			return sendTarget{}, err
+		}
+		if part.Message == "" || part.Deleted || part.Chat != target.chat {
+			return sendTarget{}, errReplyNotHeld
+		}
+		target.replyTo = bridge.OutboxPart{Message: part.Message, Part: part.Part}
+	}
+	if target.matrix, err = s.loadMatrix(); err != nil {
+		return sendTarget{}, err
+	}
+	return target, nil
+}
+
+// sendViaOutbox sends text through the target's outbox and returns the rowid of the row it wrote. A row written is
+// the send, pending, as the timeline draws it: when bridgev2 did not take its event at once the row stays pending, so
+// the send is answered as queued, and the log says so; the error is not logged, since it can quote the text.
+func (s *Service) sendViaOutbox(ctx context.Context, target sendTarget, text bridge.OutboxText) (int64, error) {
+	rowid, err := target.matrix.SendViaOutbox(ctx, target.chat, text)
+	if rowid == 0 {
+		return 0, err
+	}
+	if err != nil {
+		s.log.ErrorContext(ctx, "a send's row was written but bridgev2 did not take it")
+	}
+	return rowid, nil
+}
