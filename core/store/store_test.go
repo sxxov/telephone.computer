@@ -111,7 +111,6 @@ func makeNumbered(n int) []coredb.InsertMessageParams {
 	return out
 }
 
-// formatRowKeys formats the rows' keys, in order.
 func formatRowKeys(rowids []int64) []string {
 	out := make([]string, len(rowids))
 	for i, rowid := range rowids {
@@ -155,14 +154,14 @@ func observeUpdates[U any](t testing.TB, run func(ctx context.Context, send func
 	return out
 }
 
-// observe is observeIn on a device in UTC.
-func observe(t testing.TB, s *Store,
+// observeTimeline is observeTimelineIn on a device in UTC.
+func observeTimeline(t testing.TB, s *Store,
 	req *corev1.ObserveTimelineRequest) <-chan observed[*corev1.ObserveTimelineResponse] {
-	return observeIn(t, s, req, time.UTC)
+	return observeTimelineIn(t, s, req, time.UTC)
 }
 
-// observeIn runs ObserveTimeline in zone as observeUpdates does.
-func observeIn(t testing.TB, s *Store, req *corev1.ObserveTimelineRequest,
+// observeTimelineIn observes in zone as observeUpdates does.
+func observeTimelineIn(t testing.TB, s *Store, req *corev1.ObserveTimelineRequest,
 	zone *time.Location) <-chan observed[*corev1.ObserveTimelineResponse] {
 	return observeUpdates(t, func(ctx context.Context, send func(*corev1.ObserveTimelineResponse) error) error {
 		return s.ObserveTimeline(ctx, req, zone, send)
@@ -251,7 +250,7 @@ func TestObserveTimelineSendsTheNewestRowsThenKeyedChangesAsWritesCommit(t *test
 			t.Fatal(err)
 		}
 		two, three, four := rowids[1], rowids[2], rowids[3]
-		updates := observe(t, s, &corev1.ObserveTimelineRequest{ChatKey: seedKey, Limit: 3})
+		updates := observeTimeline(t, s, &corev1.ObserveTimelineRequest{ChatKey: seedKey, Limit: 3})
 
 		snapshot, err := receiveNext(updates)
 		if err != nil {
@@ -351,7 +350,7 @@ func TestObserveTimelineCentresAnAnchoredWindow(t *testing.T) {
 				if err := s.Write(t.Context(), seedMessages(&all, makeNumbered(10)...)); err != nil {
 					t.Fatal(err)
 				}
-				snapshot, err := receiveNext(observe(t, s, &corev1.ObserveTimelineRequest{ChatKey: seedKey,
+				snapshot, err := receiveNext(observeTimeline(t, s, &corev1.ObserveTimelineRequest{ChatKey: seedKey,
 					AnchorKey: tc.anchor(all), Limit: tc.limit}))
 				got, want := listKeys(snapshot.GetRows()), formatRowKeys(all[tc.from:tc.to])
 				if err != nil || !snapshot.GetSnapshot() || !slices.Equal(got, want) {
@@ -370,7 +369,7 @@ func TestObserveTimelineKeepsAnAnchoredWindowWhereItOpenedWhenTheAnchorGoes(t *t
 		if err := s.Write(t.Context(), seedMessages(&all, makeNumbered(8)...)); err != nil {
 			t.Fatal(err)
 		}
-		updates := observe(t, s, &corev1.ObserveTimelineRequest{ChatKey: seedKey, AnchorKey: formatRowKey(all[4]),
+		updates := observeTimeline(t, s, &corev1.ObserveTimelineRequest{ChatKey: seedKey, AnchorKey: formatRowKey(all[4]),
 			Limit: 4})
 		if snapshot, err := receiveNext(updates); err != nil || !slices.Equal(listKeys(snapshot.GetRows()), formatRowKeys(all[3:7])) {
 			t.Fatalf("snapshot %v (%v), want %v", listKeys(snapshot.GetRows()), err, formatRowKeys(all[3:7]))
@@ -462,7 +461,7 @@ func TestObserveTimelineRunsOneSendersMessagesOnOneDay(t *testing.T) {
 				if tc.anchor >= 0 {
 					req.AnchorKey = formatRowKey(rowids[tc.anchor])
 				}
-				snapshot, err := receiveNext(observeIn(t, s, req, tc.zone))
+				snapshot, err := receiveNext(observeTimelineIn(t, s, req, tc.zone))
 				if got := describeRuns(snapshot.GetRows()); err != nil || got != tc.want {
 					t.Errorf("runs %q (%v), want %q", got, err, tc.want)
 				}
@@ -482,7 +481,7 @@ func TestObserveTimelineUpdatesTheRunsBesideARowThatArrivesOrGoes(t *testing.T) 
 			t.Fatal(err)
 		}
 		a, b := formatRowKey(rowids[0]), formatRowKey(rowids[1])
-		updates := observe(t, s, &corev1.ObserveTimelineRequest{ChatKey: seedKey, Limit: 10})
+		updates := observeTimeline(t, s, &corev1.ObserveTimelineRequest{ChatKey: seedKey, Limit: 10})
 		if snapshot, err := receiveNext(updates); err != nil || describeRuns(snapshot.GetRows()) != "first last" {
 			t.Fatalf("snapshot runs %q (%v), want first and last", describeRuns(snapshot.GetRows()), err)
 		}
@@ -510,7 +509,7 @@ func TestObserveTimelineUpdatesTheRunsBesideARowThatArrivesOrGoes(t *testing.T) 
 				t.Errorf("%s: got %q (%v), want %q", step.name, describe(update), err, step.want())
 			}
 			// A window opened now holds the runs the update leaves.
-			snapshot, err := receiveNext(observe(t, s, &corev1.ObserveTimelineRequest{ChatKey: seedKey, Limit: 10}))
+			snapshot, err := receiveNext(observeTimeline(t, s, &corev1.ObserveTimelineRequest{ChatKey: seedKey, Limit: 10}))
 			if got := describeRuns(snapshot.GetRows()); err != nil || got != step.runs {
 				t.Errorf("%s: runs %q (%v), want %q", step.name, got, err, step.runs)
 			}
@@ -526,8 +525,8 @@ func TestEveryCommittedWriteReachesEveryObserverAtOnce(t *testing.T) {
 			t.Fatal(err)
 		}
 		observers := []<-chan observed[*corev1.ObserveTimelineResponse]{
-			observe(t, s, &corev1.ObserveTimelineRequest{ChatKey: seedKey, Limit: 10}),
-			observe(t, s, &corev1.ObserveTimelineRequest{ChatKey: seedKey, Limit: 10}),
+			observeTimeline(t, s, &corev1.ObserveTimelineRequest{ChatKey: seedKey, Limit: 10}),
+			observeTimeline(t, s, &corev1.ObserveTimelineRequest{ChatKey: seedKey, Limit: 10}),
 		}
 		for _, updates := range observers {
 			if update, err := receiveNext(updates); err != nil || !update.GetSnapshot() || len(update.GetRows()) != 0 {
@@ -741,7 +740,7 @@ func TestADeletedMessagesTextLeavesTheFileAndItsWALAsEraseReturns(t *testing.T) 
 				if _, held, err := sink.FindSentinelInFile(path + "-wal"); err != nil || !held {
 					t.Fatalf("the WAL holds none of the message to begin with (%v)", err)
 				}
-				updates := observe(t, s, &corev1.ObserveTimelineRequest{ChatKey: seedKey, Limit: 10})
+				updates := observeTimeline(t, s, &corev1.ObserveTimelineRequest{ChatKey: seedKey, Limit: 10})
 				if _, err := receiveNext(updates); err != nil {
 					t.Fatal(err)
 				}

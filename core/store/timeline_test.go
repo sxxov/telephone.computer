@@ -247,7 +247,7 @@ func TestATimelineRowQuotesTheCopyItsReplyCarriedOrElseThePartAsThePhoneHoldsIt(
 					if anchored {
 						req.AnchorKey = formatRowKey(rowids[0])
 					}
-					updates := observe(t, s, req)
+					updates := observeTimeline(t, s, req)
 					update, err := receiveNext(updates)
 					if err != nil {
 						t.Fatal(err)
@@ -334,7 +334,7 @@ func TestATimelineRowCarriesItsOwnLineForTheReplyStrip(t *testing.T) {
 						t.Fatal(err)
 					}
 				}
-				update, err := receiveNext(observe(t, s, &corev1.ObserveTimelineRequest{ChatKey: seedKey, Limit: 10}))
+				update, err := receiveNext(observeTimeline(t, s, &corev1.ObserveTimelineRequest{ChatKey: seedKey, Limit: 10}))
 				if err != nil {
 					t.Fatal(err)
 				}

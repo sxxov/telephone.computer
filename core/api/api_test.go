@@ -43,8 +43,8 @@ func (s sink) await() (event, bool) {
 	}
 }
 
-// encode marshals a generated message, which cannot fail.
-func encode(m proto.Message) []byte {
+// encodeMessage panics rather than return an error: a generated message cannot fail to marshal.
+func encodeMessage(m proto.Message) []byte {
 	b, err := proto.Marshal(m)
 	if err != nil {
 		panic(err)
@@ -69,12 +69,12 @@ func TestSinks(t *testing.T) {
 	for name, c := range map[string]sinkCase{
 		"a call answers, then ends": {
 			method:  corev1.LifecycleServiceWakeProcedure,
-			request: encode(&corev1.WakeRequest{Doorbell: "a doorbell"}),
+			request: encodeMessage(&corev1.WakeRequest{Doorbell: "a doorbell"}),
 			answer:  &corev1.WakeResponse{},
 		},
 		"an empty answer still reaches Next": {
 			method:  corev1.LifecycleServiceForegroundProcedure,
-			request: encode(&corev1.ForegroundRequest{}),
+			request: encodeMessage(&corev1.ForegroundRequest{}),
 			answer:  &corev1.ForegroundResponse{},
 		},
 		"a call to a streaming method ends with the error": {
@@ -84,7 +84,7 @@ func TestSinks(t *testing.T) {
 		"a subscription before Start ends with the error": {
 			subscribe: true,
 			method:    corev1.ChatServiceObserveTimelineProcedure,
-			request:   encode(&corev1.ObserveTimelineRequest{ChatKey: "c", Limit: 50}),
+			request:   encodeMessage(&corev1.ObserveTimelineRequest{ChatKey: "c", Limit: 50}),
 			err:       lifecycle.ErrNotStarted,
 		},
 		"a subscription to a unary method ends with the error": {
@@ -144,7 +144,7 @@ func TestABackgroundSentBeforeAForegroundNeverOutlastsIt(t *testing.T) {
 		bound := NewCore(app.Host{})
 		call := func(method string, request proto.Message) sink {
 			s := make(sink, 2)
-			bound.Call(method, encode(request), s)
+			bound.Call(method, encodeMessage(request), s)
 			return s
 		}
 		answered := func(name string, s sink) {
@@ -178,7 +178,7 @@ func TestASubscriptionEndsWithNoErrorWhenTheAppCancels(t *testing.T) {
 	dir := t.TempDir()
 	synctest.Test(t, func(t *testing.T) {
 		bound, started := NewCore(app.Host{}), make(sink, 4)
-		bound.Call(corev1.LifecycleServiceStartProcedure, encode(&corev1.StartRequest{DataDirectory: dir}), started)
+		bound.Call(corev1.LifecycleServiceStartProcedure, encodeMessage(&corev1.StartRequest{DataDirectory: dir}), started)
 		if e, ok := started.await(); !ok || e.done {
 			t.Fatalf("Start's first event %+v (%t); want its answer", e, ok)
 		}
@@ -192,7 +192,7 @@ func TestASubscriptionEndsWithNoErrorWhenTheAppCancels(t *testing.T) {
 		})
 
 		s := make(sink, 4)
-		request := encode(&corev1.ObserveTimelineRequest{ChatKey: "c", Limit: 50})
+		request := encodeMessage(&corev1.ObserveTimelineRequest{ChatKey: "c", Limit: 50})
 		subscription := bound.Subscribe(corev1.ChatServiceObserveTimelineProcedure, request, s)
 		for i := range request {
 			request[i] = 0xff
@@ -220,7 +220,7 @@ func TestTheAppsCoreOffersWhatsAppsLoginFlows(t *testing.T) {
 	dir := t.TempDir()
 	synctest.Test(t, func(t *testing.T) {
 		bound, started := NewCore(app.Host{}), make(sink, 4)
-		bound.Call(corev1.LifecycleServiceStartProcedure, encode(&corev1.StartRequest{DataDirectory: dir}), started)
+		bound.Call(corev1.LifecycleServiceStartProcedure, encodeMessage(&corev1.StartRequest{DataDirectory: dir}), started)
 		if e, ok := started.await(); !ok || e.done {
 			t.Fatalf("Start's first event %+v (%t); want its answer", e, ok)
 		}
@@ -236,7 +236,7 @@ func TestTheAppsCoreOffersWhatsAppsLoginFlows(t *testing.T) {
 		})
 
 		s := make(sink, 4)
-		bound.Call(corev1.AccountServiceLoginFlowsProcedure, encode(&corev1.LoginFlowsRequest{}), s)
+		bound.Call(corev1.AccountServiceLoginFlowsProcedure, encodeMessage(&corev1.LoginFlowsRequest{}), s)
 		var flows corev1.LoginFlowsResponse
 		if e, ok := s.await(); !ok || e.done || proto.Unmarshal(e.answer, &flows) != nil {
 			t.Fatalf("LoginFlows' first event %+v (%t); want its answer", e, ok)

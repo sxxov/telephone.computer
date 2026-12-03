@@ -102,14 +102,14 @@ func TestAWindowSurvivesARestartOfTheServerAndIsAcknowledgedOnce(t *testing.T) {
 	})
 }
 
-// answered is an upload of the window uploaded("M1") answered by res, or refused with code, with header.
+// answered is an upload of the window buildLiveUpload("M1") answered by res, or refused with code, with header.
 type answered struct {
 	res    *apiv1.UploadWindowResponse
 	code   connect.Code
 	header http.Header
 }
 
-func (a answered) exchange() (stub.Exchange, error) {
+func (a answered) buildExchange() (stub.Exchange, error) {
 	if a.res != nil {
 		return backend.Answer(prepareUpload("M1"), a.res)
 	}
@@ -118,7 +118,7 @@ func (a answered) exchange() (stub.Exchange, error) {
 
 // answerCarrying returns the answer to an upload of any window that carries the sentinel.
 func (a answered) answerCarrying() (stub.Exchange, error) {
-	e, err := a.exchange()
+	e, err := a.buildExchange()
 	carries := func(_ http.Header, body []byte) error {
 		if !bytes.Contains(body, []byte(sink.Sentinel)) {
 			return errors.New("the window does not carry the sentinel")
@@ -136,7 +136,7 @@ func answerSummarised(after time.Duration) *apiv1.UploadWindowResponse {
 	return res
 }
 
-// answerCases are each answer the server gives an upload of uploaded("M1"), and what each leaves.
+// answerCases are each answer the server gives an upload of buildLiveUpload("M1"), and what each leaves.
 var answerCases = map[string]struct {
 	host   app.Host
 	answer *answered     // nil: nothing is sent
@@ -174,7 +174,7 @@ func TestEachAnswerDecidesWhenTheWindowUploadsNext(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				var exchanges []stub.Exchange
 				if tc.answer != nil {
-					e, err := tc.answer.exchange()
+					e, err := tc.answer.buildExchange()
 					if err != nil {
 						t.Fatal(err)
 					}
@@ -766,7 +766,6 @@ func makeArrivals(ids ...string) []line {
 	return lines
 }
 
-// buildWires builds lines as a window carries them.
 func buildWires(lines ...line) []*apiv1.WindowMessage {
 	var out []*apiv1.WindowMessage
 	for _, l := range lines {
@@ -782,8 +781,8 @@ func addKeys(req *apiv1.UploadWindowRequest) *apiv1.UploadWindowRequest {
 	return req
 }
 
-// upload is the live window of arrived(ids...).
-func upload(ids ...string) *apiv1.UploadWindowRequest {
+// buildLiveUpload builds the live window of makeArrivals(ids...).
+func buildLiveUpload(ids ...string) *apiv1.UploadWindowRequest {
 	return addKeys(&apiv1.UploadWindowRequest{Kind: apiv1.WindowKind_WINDOW_KIND_LIVE, Messages: buildWires(makeArrivals(ids...)...)})
 }
 
@@ -797,11 +796,13 @@ func prepareSent(req *apiv1.UploadWindowRequest) *apiv1.UploadWindowRequest {
 	return req
 }
 
-// prepareUpload returns upload(ids...) as the core sends it in the foreground.
-func prepareUpload(ids ...string) *apiv1.UploadWindowRequest { return prepareSent(upload(ids...)) }
+// prepareUpload returns buildLiveUpload(ids...) as the core sends it in the foreground.
+func prepareUpload(ids ...string) *apiv1.UploadWindowRequest {
+	return prepareSent(buildLiveUpload(ids...))
+}
 
-// seedChats writes a chat of the test account for each key, each more recently active than the one
-// before, and alice and bob, of whom the device has a name for alice alone; then the lines of backend.ChatKey's chat.
+// seedChats writes a chat of the test account for each key, each more recently active than the one before, and alice
+// and bob, of whom the device has a name for alice alone; then the lines of backend.ChatKey's chat.
 func seedChats(keys []string, lines ...line) func(*coredb.Queries) error {
 	return func(q *coredb.Queries) error {
 		ctx := context.Background()
@@ -834,7 +835,6 @@ func seedChats(keys []string, lines ...line) func(*coredb.Queries) error {
 	}
 }
 
-// insertLine writes l as a row of key's chat, and returns its rowid.
 func insertLine(ctx context.Context, q *coredb.Queries, key string, l line) (int64, error) {
 	chat, err := q.LoadChat(ctx, key)
 	if err != nil {

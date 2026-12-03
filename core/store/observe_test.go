@@ -137,7 +137,7 @@ func TestAnObservedQueryEndsBeforeItsStoreCloses(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		s := stalledReads.Open(t)
-		observe(t, s.Store, &corev1.ObserveTimelineRequest{ChatKey: seedKey, Limit: 10})
+		observeTimeline(t, s.Store, &corev1.ObserveTimelineRequest{ChatKey: seedKey, Limit: 10})
 		synctest.Wait() // the observer's first read waits in its reader's connect
 	})
 }

@@ -32,7 +32,7 @@ func listBearers(stubbed *http.Client) []string {
 func TestTheClientCallsWithTheSessionWithinItsDeadline(t *testing.T) {
 	t.Parallel()
 	// A live window in the foreground, which may wait for its summary.
-	req := upload("3EB0A1")
+	req := buildLiveUpload("3EB0A1")
 	req.WaitMs = uint32(liveWait / time.Millisecond)
 	acknowledged, err := backend.Answer(req, backend.Receipt)
 	if err != nil {
@@ -123,7 +123,7 @@ func TestALiveUploadWaitsWithinTheAPIsBound(t *testing.T) {
 
 func TestTheClientReadsNoAnswerOverItsBound(t *testing.T) {
 	t.Parallel()
-	req := upload("3EB0A1")
+	req := buildLiveUpload("3EB0A1")
 	// Bytes no answer decodes from, so a client that read them would fail otherwise.
 	long, err := backend.Upload(req, stub.Response{Status: http.StatusOK,
 		Header: http.Header{"Content-Type": {"application/proto"}}, Body: make([]byte, answerBytesMax+1)})
@@ -138,7 +138,7 @@ func TestTheClientReadsNoAnswerOverItsBound(t *testing.T) {
 
 func TestTheClientFollowsNoRedirect(t *testing.T) {
 	t.Parallel()
-	req := upload("3EB0A1")
+	req := buildLiveUpload("3EB0A1")
 	for _, status := range []int{http.StatusFound, http.StatusTemporaryRedirect, http.StatusPermanentRedirect} {
 		// The server's own host over plain http, to which Go would send the Authorization a redirect carried.
 		moved, err := backend.Upload(req, stub.Response{Status: status,

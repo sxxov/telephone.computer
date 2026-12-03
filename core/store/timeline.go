@@ -160,8 +160,8 @@ func buildTimelineRow(read []coredb.ListTimelineAtOrBeforeRow, i int, zone *time
 	return &corev1.TimelineRow{Key: formatRowKey(row.Rowid),
 		SenderName: findTimelineSenderName(row.SenderName, row.FromMe), FromMe: row.FromMe, Text: row.Text,
 		SentAt: timestamppb.New(time.UnixMilli(row.SortTs)), Status: row.Status, Quote: quote, Deleted: row.Deleted,
-		Memory: corev1.MemoryMark_MEMORY_MARK_NONE, Summary: summary,
-		Run: classifyRunPosition(i > 0 && isSameRun(read[i-1], row, zone), i+1 < len(read) && isSameRun(row, read[i+1], zone))}, nil
+		Memory: corev1.MemoryMark_MEMORY_MARK_NONE, Summary: summary, Run: classifyRunPosition(
+			i > 0 && isSameRun(read[i-1], row, zone), i+1 < len(read) && isSameRun(row, read[i+1], zone))}, nil
 }
 
 // isSameRun reports whether two rows side by side are in one run, as WhatsApp runs them (C150): one sender sent both,
