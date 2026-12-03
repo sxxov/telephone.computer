@@ -9,7 +9,7 @@ import (
 	"telephone.computer/tools/internal/files"
 )
 
-func read(t *testing.T, name string) string {
+func readFile(t *testing.T, name string) string {
 	t.Helper()
 	data, err := os.ReadFile(name)
 	if err != nil {
@@ -25,7 +25,7 @@ func TestWriteMakesFoldersAndReplaces(t *testing.T) {
 		if err := files.Write(name, []byte(content)); err != nil {
 			t.Fatal(err)
 		}
-		if got := read(t, name); got != content {
+		if got := readFile(t, name); got != content {
 			t.Fatalf("after writing %q, the file holds %q", content, got)
 		}
 	}
@@ -40,7 +40,7 @@ func TestCopy(t *testing.T) {
 	if err := files.Copy(from, to); err != nil {
 		t.Fatal(err)
 	}
-	if got := read(t, to); got != "content" {
+	if got := readFile(t, to); got != "content" {
 		t.Fatalf("the copy holds %q", got)
 	}
 }

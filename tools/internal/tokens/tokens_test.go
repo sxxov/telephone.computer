@@ -19,7 +19,7 @@ func checkRefused(src, want string) error {
 	return nil
 }
 
-func run(t *testing.T, cases map[string]struct{ src, want string }) {
+func runCases(t *testing.T, cases map[string]struct{ src, want string }) {
 	t.Helper()
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -36,7 +36,7 @@ func run(t *testing.T, cases map[string]struct{ src, want string }) {
 // group, a second document.
 func TestTokensRefusedNamingTheToken(t *testing.T) {
 	t.Parallel()
-	run(t, map[string]struct{ src, want string }{
+	runCases(t, map[string]struct{ src, want string }{
 		"an unknown family": {
 			"colour: {}", "t.yaml:1: colour: no such family: the families are color, count, layout, motion, radius, share, size, space, typography",
 		},
@@ -86,7 +86,7 @@ func TestTokensRefusedNamingTheToken(t *testing.T) {
 // same way.
 func TestColoursRefusedNamingTheToken(t *testing.T) {
 	t.Parallel()
-	run(t, map[string]struct{ src, want string }{
+	runCases(t, map[string]struct{ src, want string }{
 		"a colour with no light": {"color:\n  a:\n    page: {dark: 0}", "t.yaml:3: color.a.page: light is missing"},
 		"a colour with no dark":  {"color:\n  a:\n    page: {light: 242}", "t.yaml:3: color.a.page: dark is missing"},
 		"a grey past white":      {"color:\n  a:\n    page: {light: 256, dark: 0}", "light: grey level 256 is not from 0 to"},
@@ -138,7 +138,7 @@ func TestColoursRefusedNamingTheToken(t *testing.T) {
 // right path, and a group holding a scalar is refused as a colour.
 func TestGroupsToldFromColoursByTheirValues(t *testing.T) {
 	t.Parallel()
-	run(t, map[string]struct{ src, want string }{
+	runCases(t, map[string]struct{ src, want string }{
 		"a token named as a field": {
 			"color:\n  wash:\n    light: {light: 0, dark: 0}\n    heavy: {light: 0, dark: 0}",
 			"t.yaml:3: color.wash.light: light is a field of a colour",
@@ -162,7 +162,7 @@ func TestGroupsToldFromColoursByTheirValues(t *testing.T) {
 // no output, fails generation the same way.
 func TestTokenValuesRefusedNamingTheToken(t *testing.T) {
 	t.Parallel()
-	run(t, map[string]struct{ src, want string }{
+	runCases(t, map[string]struct{ src, want string }{
 		"an iOS text style SwiftUI lacks": {
 			"typography:\n  body:\n    ios: {style: huge, weight: regular, strong: bold}",
 			`t.yaml:3: typography.body: ios: "huge" is not an iOS text style`,

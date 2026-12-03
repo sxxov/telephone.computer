@@ -102,10 +102,10 @@ func FindWithheld(md protoreflect.MessageDescriptor) protoreflect.FieldDescripto
 // carrier are never looked into: the field that holds one declares for it. A message that holds itself is looked into
 // once.
 func Find(md protoreflect.MessageDescriptor, match func(protoreflect.FieldDescriptor) bool) protoreflect.FieldDescriptor {
-	return find(md, match, map[protoreflect.FullName]bool{})
+	return findUnseen(md, match, map[protoreflect.FullName]bool{})
 }
 
-func find(md protoreflect.MessageDescriptor, match func(protoreflect.FieldDescriptor) bool,
+func findUnseen(md protoreflect.MessageDescriptor, match func(protoreflect.FieldDescriptor) bool,
 	seen map[protoreflect.FullName]bool,
 ) protoreflect.FieldDescriptor {
 	if seen[md.FullName()] {
@@ -122,7 +122,7 @@ func find(md protoreflect.MessageDescriptor, match func(protoreflect.FieldDescri
 		if held == nil {
 			continue
 		}
-		if found := find(held, match, seen); found != nil {
+		if found := findUnseen(held, match, seen); found != nil {
 			return found
 		}
 	}

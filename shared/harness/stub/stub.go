@@ -147,11 +147,11 @@ type Sent struct {
 // ListSent is each request c was sent so far, in order, whether or not an exchange took it. c is a client New or
 // ReplayCassette returned: any other is a programming error, and ListSent panics.
 func ListSent(c *http.Client) []Sent {
-	k, ok := c.Transport.(interface{ list() []Sent })
+	k, ok := c.Transport.(interface{ listSent() []Sent })
 	if !ok {
 		panic("stub: ListSent takes a client New or ReplayCassette returned")
 	}
-	return k.list()
+	return k.listSent()
 }
 
 // keeping keeps what ListSent reads of each request a transport is sent.
@@ -168,7 +168,7 @@ func (k *keeping) keep(req *http.Request, body []byte) {
 	})
 }
 
-func (k *keeping) list() []Sent {
+func (k *keeping) listSent() []Sent {
 	k.keptMu.Lock()
 	defer k.keptMu.Unlock()
 	return slices.Clone(k.sent)

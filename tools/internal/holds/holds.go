@@ -54,14 +54,14 @@ func (f *Finder) Find(t types.Type) types.Type {
 	if found, ok := f.found[t]; ok {
 		return found
 	}
-	held := f.find(t, map[types.Type]bool{})
+	held := f.findUnseen(t, map[types.Type]bool{})
 	f.found[t] = held // the whole walk from t was made, so no part being decided hid a target
 	return held
 }
 
-// find returns what Find answers below the type it was asked about, over each type once (seen). It remembers only a
+// findUnseen returns what Find answers below the type it was asked about, over each type once (seen). It remembers only a
 // target it found: a part that came back to a type still being decided may hold a target through it.
-func (f *Finder) find(t types.Type, seen map[types.Type]bool) types.Type {
+func (f *Finder) findUnseen(t types.Type, seen map[types.Type]bool) types.Type {
 	if found, ok := f.found[t]; ok {
 		return found
 	}
@@ -107,7 +107,7 @@ func (f *Finder) findHeld(t types.Type, seen map[types.Type]bool) types.Type {
 		}
 	}
 	for _, part := range parts {
-		if held := f.find(part, seen); held != nil {
+		if held := f.findUnseen(part, seen); held != nil {
 			return held
 		}
 	}
