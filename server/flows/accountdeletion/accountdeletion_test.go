@@ -9,6 +9,7 @@ import (
 	"connectrpc.com/connect"
 
 	"telephone.computer/server/authz"
+	"telephone.computer/server/harness/disk"
 	"telephone.computer/server/harness/host"
 	"telephone.computer/shared/canon"
 	apiv1 "telephone.computer/shared/gen/api/v1"
@@ -54,8 +55,8 @@ func TestDeletingAnAccountTakesItOutOfItsSpaces(t *testing.T) {
 }
 
 // A Space's owner cannot delete their account until they transfer the Space or delete it (C126): the refusal says
-// why without quoting the token, and the account, its session and its Space stay as they were. Nor is the account
-// logged for deletion, which the next boot would erase: on it, the owner's session still reads their Space.
+// why without quoting the token, and the account, its session and its Space stay as they were. Nor does control.db's
+// deletion log name the account, whose data the next boot would then erase.
 func TestASpaceOwnerCannotDeleteTheirAccount(t *testing.T) {
 	t.Parallel()
 	ctx, log, env := t.Context(), sink.New(t), buildEnvironment(t)
@@ -82,11 +83,8 @@ func TestASpaceOwnerCannotDeleteTheirAccount(t *testing.T) {
 		t.Errorf("after the refusal ana's state = %v; want it unchanged from %v, her Space hers", after, before)
 	}
 	checkStop(t, stop)
-	url, stop = boot(t, env, log)
-	t.Cleanup(func() { checkStop(t, stop) })
-	connectClients(ana, url)
-	if next := readState(t, ana); findSpace(next.GetSpaces(), space).GetRole() != apiv1.Role_ROLE_OWNER {
-		t.Errorf("on the next boot ana's state = %v; want her Space hers, as no erasure was logged", next)
+	if deleted, err := disk.ListDeletedUsers(ctx, env["DATA_DIR"]); err != nil || slices.Contains(deleted, ana.id) {
+		t.Errorf("control.db's deletion log names %v (%v); want ana absent, so no boot erases her", deleted, err)
 	}
 }
 
@@ -94,7 +92,6 @@ func TestASpaceOwnerCannotDeleteTheirAccount(t *testing.T) {
 // state names.
 type person struct {
 	subject string
-	session string
 	id      string
 	auth    apiv1connect.AuthServiceClient
 	devices apiv1connect.DeviceServiceClient
@@ -103,7 +100,7 @@ type person struct {
 }
 
 // buildEnvironment returns the environment of a server that takes dev sign-ins and needs no payment for a Space, over
-// a data directory and a replica of the test's own, which a second boot over it reuses.
+// a data directory and a replica of the test's own, whose DATA_DIR a test reads once the server stops.
 func buildEnvironment(t *testing.T) map[string]string {
 	return host.BuildEnvironment(t.TempDir(), t.TempDir(),
 		map[string]string{"DEV_SIGN_IN_KEY": host.DevKey, "PAYMENT_BYPASS": "true"})
@@ -140,19 +137,13 @@ func signIn(t *testing.T, url, name string) *person {
 	if err != nil {
 		t.Fatal(err)
 	}
-	p.session = signedIn.GetSessionToken()
-	connectClients(p, url)
-	p.id = readState(t, p).GetUserId()
-	return p
-}
-
-// connectClients points p's clients at the server at url, calling with p's session, as the app does after a restart.
-func connectClients(p *person, url string) {
-	client := host.NewClient(p.session)
+	client := host.NewClient(signedIn.GetSessionToken())
 	p.auth = apiv1connect.NewAuthServiceClient(client, url)
 	p.devices = apiv1connect.NewDeviceServiceClient(client, url)
 	p.state = apiv1connect.NewStateServiceClient(client, url)
 	p.spaces = apiv1connect.NewSpaceServiceClient(client, url)
+	p.id = readState(t, p).GetUserId()
+	return p
 }
 
 // makeSpace has owner create a Space and member join it through its invite link, and returns the Space's id.
