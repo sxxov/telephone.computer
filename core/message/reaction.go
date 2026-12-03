@@ -7,7 +7,6 @@ import (
 
 	corev1 "telephone.computer/core/api/gen/core/v1"
 	"telephone.computer/core/bridge"
-	"telephone.computer/core/store"
 )
 
 // errNotHeld is a reaction to a message its chat's network does not hold: a send it has not accepted yet, which it
@@ -26,14 +25,14 @@ func (s *Service) React(ctx context.Context, req *corev1.ReactRequest) (*corev1.
 	if err != nil {
 		return nil, err
 	}
-	if part.Message == "" || part.Deleted {
+	if !part.IsHeld() {
 		return nil, errNotHeld
 	}
 	matrix, err := s.loadMatrix()
 	if err != nil {
 		return nil, err
 	}
-	if err := matrix.ReactViaOutbox(ctx, part.Chat, formatOutboxPart(part), req.GetEmoji(), time.Now()); err != nil {
+	if err := matrix.ReactViaOutbox(ctx, part.Chat, bridge.BuildOutboxPart(part), req.GetEmoji(), time.Now()); err != nil {
 		return nil, err
 	}
 	return &corev1.ReactResponse{Outcome: &corev1.ReactResponse_Queued_{Queued: &corev1.ReactResponse_Queued{}}}, nil
@@ -61,15 +60,10 @@ func (s *Service) Unreact(ctx context.Context, req *corev1.UnreactRequest) (*cor
 	if err != nil {
 		return nil, err
 	}
-	err = matrix.UnreactViaOutbox(ctx, part.Chat, bridge.OutboxReaction{To: formatOutboxPart(part),
+	err = matrix.UnreactViaOutbox(ctx, part.Chat, bridge.OutboxReaction{To: bridge.BuildOutboxPart(part),
 		Sender: reaction.Sender, EmojiID: reaction.EmojiID}, time.Now())
 	if err != nil {
 		return nil, err
 	}
 	return &corev1.UnreactResponse{}, nil
-}
-
-// formatOutboxPart returns the message part as the outbox names one.
-func formatOutboxPart(part store.MessagePart) bridge.OutboxPart {
-	return bridge.OutboxPart{Message: part.Message, Part: part.Part}
 }

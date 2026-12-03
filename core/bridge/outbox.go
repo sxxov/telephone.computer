@@ -86,6 +86,11 @@ type OutboxPart struct {
 	Message, Part string
 }
 
+// BuildOutboxPart returns the message part a timeline row's key names as the outbox names one.
+func BuildOutboxPart(part store.MessagePart) OutboxPart {
+	return OutboxPart{Message: part.Message, Part: part.Part}
+}
+
 // SendViaOutbox writes text as a pending row of chat at once, claimed by the outbox in the same transaction, then
 // queues its message event under the row's event id (formatSendEventID), and returns the row's rowid. The row's status
 // moves as the network answers (writeSendOutcome), which lets the claim go; a claim the process dies holding makes the

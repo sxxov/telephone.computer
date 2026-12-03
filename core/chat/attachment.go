@@ -27,9 +27,9 @@ var errNoKind = errors.New("send attachment: the attachment names no kind")
 
 // SendAttachment sends the file at req's path, as its kind, with its caption, as Send sends text: the outbox stages a
 // copy of it (bridge's WriteStaged), which it sends and then deletes, writes the pending row and answers its key, and
-// the app's file goes once the row is written. A file larger than the outbox stages is refused, and stays where the
-// app wrote it. A photo goes with the size its header declares, as a Matrix client sends one; a header the core cannot
-// read sends it with none, and the network sizes it.
+// the app's file goes once bridgev2 has taken the send; one it did not take stays, as the row stays pending. A file
+// larger than the outbox stages is refused, and stays where the app wrote it. A photo goes with the size its header
+// declares, as a Matrix client sends one; a header the core cannot read sends it with none, and the network sizes it.
 func (s *Service) SendAttachment(ctx context.Context, req *corev1.SendAttachmentRequest) (
 	*corev1.SendAttachmentResponse, error,
 ) {
@@ -49,17 +49,27 @@ func (s *Service) SendAttachment(ctx context.Context, req *corev1.SendAttachment
 			Refused: &corev1.SendAttachmentResponse_Refused{Reason: corev1.SendRefusal_SEND_REFUSAL_TOO_LARGE}}}, nil
 	}
 	// A staged file no row names goes at the bridge's next start (bridge's sweepStaged).
-	rowid, err := s.sendViaOutbox(ctx, target, bridge.OutboxText{Body: req.GetCaption(), File: &file,
+	rowid, taken, err := s.sendViaOutbox(ctx, target, bridge.OutboxText{Body: req.GetCaption(), File: &file,
 		ReplyTo: target.replyTo, At: time.Now()})
 	if err != nil {
 		return nil, err
+	}
+	// A send bridgev2 did not take has had its staged copy let go (bridge's releaseIgnoredSend), so the app's file is
+	// the one copy left to send it again.
+	if !taken {
+		return queueAttachment(rowid), nil
 	}
 	if err := os.Remove(req.GetPath()); err != nil {
 		// The error quotes the path, which can hold the file's name, so the log says only what failed.
 		s.log.ErrorContext(ctx, "a sent attachment's file was not removed")
 	}
+	return queueAttachment(rowid), nil
+}
+
+// queueAttachment answers an attachment's send as queued, by the key of the row it wrote.
+func queueAttachment(rowid int64) *corev1.SendAttachmentResponse {
 	return &corev1.SendAttachmentResponse{Outcome: &corev1.SendAttachmentResponse_Queued_{
-		Queued: &corev1.SendAttachmentResponse_Queued{Key: store.FormatTimelineKey(rowid)}}}, nil
+		Queued: &corev1.SendAttachmentResponse_Queued{Key: store.FormatTimelineKey(rowid)}}}
 }
 
 // describeAttachment returns the file req sends, as the outbox sends one, but for where it is staged and its size.
@@ -78,7 +88,6 @@ func describeAttachment(req *corev1.SendAttachmentRequest) (bridge.OutboxFile, e
 		file.Kind, file.Voice = event.MsgAudio, true
 	case corev1.AttachmentKind_ATTACHMENT_KIND_UNSPECIFIED:
 	}
-	// Unspecified, or a kind of a newer schema than this core's.
 	if file.Kind == "" {
 		return bridge.OutboxFile{}, errNoKind
 	}

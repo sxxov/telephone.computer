@@ -22,10 +22,10 @@ import (
 // errNotStaged is a file the outbox refuses to send: not one regular file in its media directory.
 var errNotStaged = errors.New("not a regular file in the outbox's media directory")
 
-// defaultStagedLimit is the largest file the outbox stages. DownloadMedia reads a staged file whole and the network's
+// StagedLimit is the largest file the outbox stages. DownloadMedia reads a staged file whole and the network's
 // upload copies it, so the limit bounds the memory a send takes; it is under every network's own limit, which bridgev2
 // checks as the file goes.
-const defaultStagedLimit = 100 << 20
+const StagedLimit = 100 << 20
 
 var (
 	// errStagedTooLarge is a file larger than the outbox stages (Connector.stagedLimit).
@@ -37,8 +37,8 @@ var (
 // WriteStaged writes the file src streams into the outbox's media directory under a name of its own, fresh each time,
 // and returns the name, an OutboxFile's Staged. It is the one way into the directory, so no two sends share a file, and
 // it reads a stream, an open file or a picker's, never a path. A file larger than the limit is not staged, and fits is
-// false: a refusal of the user's file, so a fact and no error, which can quote the stream's source and is a
-// sensitive.Err. A file it does not stage leaves nothing there.
+// false with no error: a refusal of the user's file. An error can quote the stream's source, so it is a sensitive.Err.
+// A file it does not stage leaves nothing there.
 func (c *Connector) WriteStaged(src io.Reader) (name string, fits bool, err error) {
 	root, err := os.OpenRoot(c.media)
 	if err != nil {

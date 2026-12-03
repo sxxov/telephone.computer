@@ -51,7 +51,7 @@ type Connector struct {
 	// turn is the outbox's door (runInTurn): it holds when the next send may go, and a dispatch takes it while it runs.
 	turn chan time.Time
 	// media is the directory of the files the user sends from this device (OutboxFile.Staged), and stagedLimit the
-	// largest file WriteStaged writes there: defaultStagedLimit, which a test lowers.
+	// largest file WriteStaged writes there: StagedLimit, which a test lowers.
 	media       string
 	stagedLimit int64
 	// history is the chats' history as their network tells it, which RunHistory keeps (history.go).
@@ -68,7 +68,7 @@ var (
 // bridgev2 expects no error back.
 func New(s *store.Store, media string, log *slog.Logger) *Connector {
 	c := &Connector{store: s, log: log, turn: make(chan time.Time, 1), media: media,
-		stagedLimit: defaultStagedLimit, history: newHistory()}
+		stagedLimit: StagedLimit, history: newHistory()}
 	c.turn <- time.Time{}
 	return c
 }

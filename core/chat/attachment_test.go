@@ -14,7 +14,9 @@ import (
 	corev1 "telephone.computer/core/api/gen/core/v1"
 	"telephone.computer/core/bridge"
 	"telephone.computer/core/harness/app"
+	"telephone.computer/core/harness/network"
 	"telephone.computer/core/store"
+	"telephone.computer/shared/harness/templates"
 	"telephone.computer/shared/logging"
 )
 
@@ -28,23 +30,41 @@ func TestAnAttachmentOfNoKindFails(t *testing.T) {
 	}
 }
 
+// openBridgedService returns the chat service over a core.sqlite seedSendable has written and a started bridge of its
+// own, whose network holds no account and so bridgev2 no portal of any chat, with the outbox's media directory.
+func openBridgedService(t *testing.T) (*Service, sendable, string) {
+	_, s := openService(t, app.Host{}, nil)
+	rows := seedSendable(t, s)
+	media := t.TempDir()
+	log := logging.New(io.Discard)
+	matrix := bridge.New(s, media, log)
+	built, err := bridge.Build(templates.Empty.Open(t), matrix, &network.Connector{ID: "testnet"}, bridge.BuildConfig(),
+		log)
+	if err != nil {
+		t.Fatal(err)
+	}
+	br, err := network.Start(t.Context(), built, bridge.Stop, bridge.UserID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(br.Stop)
+	return New(app.Host{}.Serve(), func() (*store.Store, error) { return s, nil },
+		func() (*bridge.Connector, error) { return matrix, nil }, func() map[string]string { return nil },
+		log), rows, media
+}
+
 // A file larger than the outbox stages is refused as too large, stays where the app wrote it, and leaves nothing in
 // the outbox's media directory.
 func TestAFileLargerThanTheOutboxStagesIsRefusedAndStays(t *testing.T) {
 	t.Parallel()
-	_, s := openService(t, app.Host{}, nil)
-	rows := seedSendable(t, s)
-	media := t.TempDir()
-	c := New(app.Host{}.Serve(), func() (*store.Store, error) { return s, nil },
-		func() (*bridge.Connector, error) { return bridge.New(s, media, logging.New(io.Discard)), nil },
-		func() map[string]string { return nil }, logging.New(io.Discard))
+	c, rows, media := openBridgedService(t)
 	path := filepath.Join(t.TempDir(), "video.mp4")
 	file, err := os.Create(path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Sparse, so the test writes none of its bytes; the outbox's limit is 100 MiB.
-	if err := errors.Join(file.Truncate(100<<20+1), file.Close()); err != nil {
+	// Sparse, so the app's file costs no disk; the outbox's copy still writes the limit before it refuses the file.
+	if err := errors.Join(file.Truncate(bridge.StagedLimit+1), file.Close()); err != nil {
 		t.Fatal(err)
 	}
 	got, err := c.SendAttachment(t.Context(), &corev1.SendAttachmentRequest{ChatKey: rows.chat, Path: path,
@@ -57,6 +77,26 @@ func TestAFileLargerThanTheOutboxStagesIsRefusedAndStays(t *testing.T) {
 	}
 	if staged, err := os.ReadDir(media); err != nil || len(staged) > 0 {
 		t.Errorf("the media directory holds %v, %v; want nothing", staged, err)
+	}
+}
+
+// An attachment bridgev2 takes no action on, as for a chat it holds no portal of, is answered queued, since its row is
+// written and stays pending, and its file stays where the app wrote it: the outbox let its staged copy go, so the
+// app's file is the one left to send it again.
+func TestAnAttachmentBridgev2DoesNotTakeStaysWhereTheAppWroteIt(t *testing.T) {
+	t.Parallel()
+	c, rows, _ := openBridgedService(t)
+	path := filepath.Join(t.TempDir(), "notes.txt")
+	if err := os.WriteFile(path, []byte("notes"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	got, err := c.SendAttachment(t.Context(), &corev1.SendAttachmentRequest{ChatKey: rows.chat, Path: path,
+		Kind: corev1.AttachmentKind_ATTACHMENT_KIND_FILE, MimeType: "text/plain", FileName: "notes.txt"})
+	if err != nil || got.GetQueued().GetKey() == "" {
+		t.Errorf("SendAttachment = %v, %v; want queued, as its row is written", got, err)
+	}
+	if _, err := os.Stat(path); err != nil {
+		t.Errorf("the app's file: %v; want it where the app wrote it", err)
 	}
 }
 

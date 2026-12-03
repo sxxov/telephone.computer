@@ -22,6 +22,12 @@ type MessagePart struct {
 	Deleted bool
 }
 
+// IsHeld reports whether the chat's network holds the message, for the user to reply or react to: a send it has not
+// accepted has no id to name it by, and bridgev2 keeps no message deleted for everyone.
+func (p MessagePart) IsHeld() bool {
+	return p.Message != "" && !p.Deleted
+}
+
 // ReadMessagePart returns the message part the timeline row's key names, or ErrNoMessage.
 func (s *Store) ReadMessagePart(ctx context.Context, key string) (MessagePart, error) {
 	rowid, ok := ParseTimelineRowid(key)
