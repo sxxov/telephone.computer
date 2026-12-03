@@ -1,12 +1,12 @@
 package linking_test
 
 import (
-	"context"
 	"testing"
 	"testing/synctest"
 
 	"telephone.computer/core"
 	corev1 "telephone.computer/core/api/gen/core/v1"
+	"telephone.computer/core/harness/app"
 	"telephone.computer/core/harness/phone"
 	"telephone.computer/core/networks/whatsapp"
 	"telephone.computer/shared/canon"
@@ -16,9 +16,9 @@ import (
 const user = "15550000001"
 
 // The core links WhatsApp by pairing code through the generic login steps alone, as the apps' one set of login
-// screens will: the flow comes from LoginFlows, the number goes in through SubmitLoginStep, the code the phone's owner
-// types comes out of ObserveLogin, and the login ends as the account's new device, under the key ObserveSyncStatus
-// and the inbox name it by. Nothing names WhatsApp but the flow's own words.
+// screens will (app.LinkByCode): the flow comes from LoginFlows, the number goes in through SubmitLoginStep, the code
+// the phone's owner types comes out of ObserveLogin, and the login ends as the account's new device, under the key
+// ObserveSyncStatus and the inbox name it by. Nothing names WhatsApp but the flow's own words.
 func TestTheCoreLinksWhatsAppByPairingCodeThroughTheGenericSteps(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		server := phone.New(t)
@@ -35,70 +35,12 @@ func TestTheCoreLinksWhatsAppByPairingCodeThroughTheGenericSteps(t *testing.T) {
 				t.Error(err)
 			}
 		}()
-		flows, err := c.Services.Account.LoginFlows(t.Context(), &corev1.LoginFlowsRequest{})
-		if err != nil {
-			t.Fatal(err)
-		}
-		var flow string
-		for _, f := range flows.GetFlows() {
-			if f.GetName() == "Pairing code" {
-				flow = f.GetKey()
-			}
-		}
-		started, err := c.Services.Account.StartLogin(t.Context(), &corev1.StartLoginRequest{FlowKey: flow})
-		if err != nil {
-			t.Fatalf("StartLogin of %q from %v: %v", flow, flows, err)
-		}
-		steps := follow(c, started.LoginKey)
-
-		asked := <-steps
-		fields := asked.GetKind().GetUserInput().GetFields()
-		if len(fields) != 1 || fields[0].GetType() != corev1.LoginFieldType_LOGIN_FIELD_TYPE_PHONE_NUMBER {
-			t.Fatalf("the login started with %v; want a step asking for the number", asked)
-		}
-		submitted, err := c.Services.Account.SubmitLoginStep(t.Context(), &corev1.SubmitLoginStepRequest{
-			LoginKey: started.LoginKey, StepKey: asked.GetKey(),
-			Inputs: []*corev1.LoginInput{{Id: fields[0].GetId(), Value: "+" + user}}})
-		if err != nil || submitted.GetAccepted() == nil {
-			t.Fatalf("the number gave %v, %v; want it accepted", submitted, err)
-		}
-
-		code := <-steps
-		shows := code.GetKind().GetDisplayAndWait()
-		if shows.GetDisplay() != corev1.LoginDisplay_LOGIN_DISPLAY_CODE || shows.GetData() == "" {
-			t.Fatalf("the number gave %v; want a code to show", code)
-		}
-		if err := handset.EnterPairingCode(shows.GetData()); err != nil {
-			t.Fatal(err)
-		}
-
-		done := <-steps
+		done := app.LinkByCode(t, c.Services.Account, handset, user)
 		want := canon.FormatAccountKey(network.Connector.GetName().NetworkID, user)
 		if got := done.GetKind().GetComplete().GetAccountKey(); got != want {
-			t.Fatalf("the typed code gave %v; want the login complete as the account", done)
-		}
-		if _, open := <-steps; open {
-			t.Error("ObserveLogin went on after the complete row")
+			t.Fatalf("the typed code gave %v; want the login complete as the account %s", done, want)
 		}
 		// The new login connects on its own once linked, as the connector's login does; the core closes once it has.
 		synctest.Wait()
 	})
-}
-
-// follow streams each row the login's screen shows, as ObserveLogin's updates leave it, and closes once the stream
-// ends.
-func follow(c *core.Core, key string) <-chan *corev1.LoginStep {
-	steps := make(chan *corev1.LoginStep, 8)
-	go func() {
-		defer close(steps)
-		_ = c.Services.Account.ObserveLogin(context.Background(), &corev1.ObserveLoginRequest{LoginKey: key},
-			func(update *corev1.ObserveLoginResponse) error {
-				// The login shows one row at a time, so each update's last row is what the screen shows.
-				if rows := update.GetRows(); len(rows) > 0 {
-					steps <- rows[len(rows)-1]
-				}
-				return nil
-			})
-	}()
-	return steps
 }
