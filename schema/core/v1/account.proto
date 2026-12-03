@@ -5,40 +5,40 @@ package core.v1;
 import "core/v1/observe.proto";
 import "privacy/v1/privacy.proto";
 
-// AccountService links chat apps and reports each login's connection. Logins are bridgev2's, for every network alike,
-// so the apps draw each step type once (RFC 5.3).
+// AccountService links chat apps and reports each account's connection. A link runs as bridgev2's login process, for
+// every network alike, so the apps draw each step type once (RFC 5.3).
 service AccountService {
-  // LoginFlows lists the ways to link a chat app: each network's connector, and each of its login flows. The list is
+  // LinkFlows lists the ways to link a chat app: each network's connector, and each of its link flows. The list is
   // fixed for the build.
-  rpc LoginFlows(LoginFlowsRequest) returns (LoginFlowsResponse);
-  // StartLogin starts a login on a flow, which ObserveLogin then follows. Starting a flow again cancels the login it
+  rpc LinkFlows(LinkFlowsRequest) returns (LinkFlowsResponse);
+  // StartLink starts a link on a flow, which ObserveLink then follows. Starting a flow again cancels the link it
   // had in progress.
-  rpc StartLogin(StartLoginRequest) returns (StartLoginResponse);
-  // SubmitLoginStep answers the login's current step: the user's input, or the values the web view read.
-  rpc SubmitLoginStep(SubmitLoginStepRequest) returns (SubmitLoginStepResponse);
-  // CancelLogin ends a login in progress, which leaves nothing linked.
-  rpc CancelLogin(CancelLoginRequest) returns (CancelLoginResponse);
-  // Logout unlinks a login: the network forgets this device, and its chats and messages leave the phone.
-  rpc Logout(LogoutRequest) returns (LogoutResponse);
-  // ObserveLogin streams a login in progress: its current step, as one row that each new step replaces, until the login
+  rpc StartLink(StartLinkRequest) returns (StartLinkResponse);
+  // SubmitLinkStep answers the link's current step: the user's input, or the values the web view read.
+  rpc SubmitLinkStep(SubmitLinkStepRequest) returns (SubmitLinkStepResponse);
+  // CancelLink ends a link in progress, which leaves nothing linked.
+  rpc CancelLink(CancelLinkRequest) returns (CancelLinkResponse);
+  // Unlink unlinks an account: the network forgets this device, and its chats and messages leave the phone.
+  rpc Unlink(UnlinkRequest) returns (UnlinkResponse);
+  // ObserveLink streams a link in progress: its current step, as one row that each new step replaces, until the link
   // completes or fails, each sent as its last row, or is canceled.
-  rpc ObserveLogin(ObserveLoginRequest) returns (stream ObserveLoginResponse);
-  // ObserveSyncStatus streams each linked login's connection and sync state, in the order the logins were linked.
+  rpc ObserveLink(ObserveLinkRequest) returns (stream ObserveLinkResponse);
+  // ObserveSyncStatus streams each linked account's connection and sync state, in the order the accounts were linked.
   rpc ObserveSyncStatus(ObserveSyncStatusRequest) returns (stream ObserveSyncStatusResponse);
 }
 
-// LoginFlowsRequest is empty.
-message LoginFlowsRequest {}
+// LinkFlowsRequest is empty.
+message LinkFlowsRequest {}
 
-// LoginFlowsResponse is every login flow, by network, in the connectors' own order.
-message LoginFlowsResponse {
+// LinkFlowsResponse is every link flow, by network, in the connectors' own order.
+message LinkFlowsResponse {
   // The flows.
-  repeated LoginFlow flows = 1;
+  repeated LinkFlow flows = 1;
 }
 
-// LoginFlow is one way to link a network.
-message LoginFlow {
-  // The flow's key, which StartLogin takes.
+// LinkFlow is one way to link a network.
+message LinkFlow {
+  // The flow's key, which StartLink takes.
   string key = 1 [(privacy.v1.sensitivity) = SENSITIVITY_NONE];
   // The network's name, as its connector gives it.
   string network_name = 2 [(privacy.v1.sensitivity) = SENSITIVITY_NONE];
@@ -48,30 +48,30 @@ message LoginFlow {
   string detail = 4 [(privacy.v1.sensitivity) = SENSITIVITY_NONE];
 }
 
-// StartLoginRequest names the flow to start.
-message StartLoginRequest {
-  // The flow, as LoginFlows names it.
+// StartLinkRequest names the flow to start.
+message StartLinkRequest {
+  // The flow, as LinkFlows names it.
   string flow_key = 1 [(privacy.v1.sensitivity) = SENSITIVITY_NONE];
 }
 
-// StartLoginResponse names the new login, whose first step ObserveLogin streams.
-message StartLoginResponse {
-  // The login's key.
-  string login_key = 1 [(privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER];
+// StartLinkResponse names the new link, whose first step ObserveLink streams.
+message StartLinkResponse {
+  // The link's key.
+  string link_key = 1 [(privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER];
 }
 
-// SubmitLoginStepRequest answers one step of a login.
-message SubmitLoginStepRequest {
-  // The login.
-  string login_key = 1 [(privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER];
+// SubmitLinkStepRequest answers one step of a link.
+message SubmitLinkStepRequest {
+  // The link.
+  string link_key = 1 [(privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER];
   // The step answered, as its row names it.
   string step_key = 2 [(privacy.v1.sensitivity) = SENSITIVITY_NONE];
   // A value for each of the step's fields.
-  repeated LoginInput inputs = 3;
+  repeated LinkInput inputs = 3;
 }
 
-// LoginInput is one field's value.
-message LoginInput {
+// LinkInput is one field's value.
+message LinkInput {
   // The field's id.
   string id = 1 [(privacy.v1.sensitivity) = SENSITIVITY_NONE];
   // What the user typed (a password, a code, a token, a captcha answer or a chosen option), or what the web view read
@@ -79,11 +79,11 @@ message LoginInput {
   string value = 2 [(privacy.v1.sensitivity) = SENSITIVITY_SECRET];
 }
 
-// SubmitLoginStepResponse is a submission's closed outcome.
-message SubmitLoginStepResponse {
+// SubmitLinkStepResponse is a submission's closed outcome.
+message SubmitLinkStepResponse {
   // What became of the tap.
   oneof outcome {
-    // The connector has the values; the login's next step, or this one with its error, follows in ObserveLogin.
+    // The connector has the values; the link's next step, or this one with its error, follows in ObserveLink.
     Accepted accepted = 1;
     // Nothing was submitted.
     Refused refused = 2;
@@ -95,53 +95,53 @@ message SubmitLoginStepResponse {
   // Refused says why nothing was submitted.
   message Refused {
     // Why.
-    LoginStepRefusal reason = 1;
+    LinkStepRefusal reason = 1;
   }
 }
 
-// LoginStepRefusal is why the core refused a submission.
-enum LoginStepRefusal {
-  LOGIN_STEP_REFUSAL_UNSPECIFIED = 0;
-  // The login has moved past this step, or ended.
-  LOGIN_STEP_REFUSAL_STEP_PASSED = 1;
+// LinkStepRefusal is why the core refused a submission.
+enum LinkStepRefusal {
+  LINK_STEP_REFUSAL_UNSPECIFIED = 0;
+  // The link has moved past this step, or ended.
+  LINK_STEP_REFUSAL_STEP_PASSED = 1;
 }
 
-// CancelLoginRequest names the login to cancel.
-message CancelLoginRequest {
-  // The login.
-  string login_key = 1 [(privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER];
+// CancelLinkRequest names the link to cancel.
+message CancelLinkRequest {
+  // The link.
+  string link_key = 1 [(privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER];
 }
 
-// CancelLoginResponse is empty: the login is over, if it was in progress.
-message CancelLoginResponse {}
+// CancelLinkResponse is empty: the link is over, if it was in progress.
+message CancelLinkResponse {}
 
-// LogoutRequest names the login to unlink.
-message LogoutRequest {
-  // The login, as ObserveSyncStatus names it.
+// UnlinkRequest names the account to unlink.
+message UnlinkRequest {
+  // The account, as ObserveSyncStatus names it.
   string account_key = 1 [(privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER];
 }
 
-// LogoutResponse is empty: the login is unlinked, and its rows are gone.
-message LogoutResponse {}
+// UnlinkResponse is empty: the account is unlinked, and its rows are gone.
+message UnlinkResponse {}
 
-// ObserveLoginRequest names the login in progress.
-message ObserveLoginRequest {
-  // The login, as StartLogin named it.
-  string login_key = 1 [(privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER];
+// ObserveLinkRequest names the link in progress.
+message ObserveLinkRequest {
+  // The link, as StartLink named it.
+  string link_key = 1 [(privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER];
 }
 
-// ObserveLoginResponse is one update to the observed login, in the shape RowChange describes.
-message ObserveLoginResponse {
+// ObserveLinkResponse is one update to the observed link, in the shape RowChange describes.
+message ObserveLinkResponse {
   // Set when rows replace the whole list.
   bool snapshot = 1;
-  // The current step for a snapshot, or none once the login is gone; otherwise the row that changes insert or update.
-  repeated LoginStep rows = 2;
+  // The current step for a snapshot, or none once the link is gone; otherwise the row that changes insert or update.
+  repeated LinkStep rows = 2;
   // The changes, in order. Empty for a snapshot.
   repeated RowChange changes = 3;
 }
 
-// LoginStep is one step of a login, as bridgev2's connector gives it.
-message LoginStep {
+// LinkStep is one step of a link, as bridgev2's connector gives it.
+message LinkStep {
   // The step's id: a new step is a new row, so the screen moves on.
   string key = 1 [(privacy.v1.sensitivity) = SENSITIVITY_NONE];
   // What to tell the user, from the connector. It may hold the phone number being linked.
@@ -149,13 +149,13 @@ message LoginStep {
   // Why the last submission failed, shown on this step, or empty.
   string error = 3 [(privacy.v1.sensitivity) = SENSITIVITY_CONTENT];
   // What the step shows or asks for.
-  LoginStepKind kind = 4;
+  LinkStepKind kind = 4;
 }
 
-// LoginStepKind is a step's type. The apps draw each once, for every network. bridgev2's client_http and webauthn steps
-// have no type here: the core gives a connector no client HTTP, and ends a login that asks for a passkey with Failed,
+// LinkStepKind is a step's type. The apps draw each once, for every network. bridgev2's client_http and webauthn steps
+// have no type here: the core gives a connector no client HTTP, and ends a link that asks for a passkey with Failed,
 // as bridgev2's provisioning does under fail_on_webauthn.
-message LoginStepKind {
+message LinkStepKind {
   // The type.
   oneof kind {
     DisplayAndWait display_and_wait = 1;
@@ -169,30 +169,30 @@ message LoginStepKind {
   // as a new step.
   message DisplayAndWait {
     // What to show.
-    LoginDisplay display = 1;
+    LinkDisplay display = 1;
     // The pairing code, the QR code's text or the emoji, which hold the link's secret; empty when there is nothing to
     // show.
     string data = 2 [(privacy.v1.sensitivity) = SENSITIVITY_SECRET];
   }
 
-  // UserInput asks for fields, which SubmitLoginStep answers.
+  // UserInput asks for fields, which SubmitLinkStep answers.
   message UserInput {
     // The fields, in order.
-    repeated LoginField fields = 1;
+    repeated LinkField fields = 1;
   }
 
-  // Cookies opens the network's own login page in a web view, and reads values from it once the user has signed in
-  // there, which SubmitLoginStep answers by each field's id: bridgev2's LoginCookiesParams.
+  // Cookies opens the network's own page in a web view, and reads values from it once the user has signed in
+  // there, which SubmitLinkStep answers by each field's id: bridgev2's LoginCookiesParams.
   message Cookies {
-    // The login page, which the connector fixes.
+    // The page, which the connector fixes.
     string url = 1 [(privacy.v1.sensitivity) = SENSITIVITY_NONE];
     // The user agent the web view sends, or empty for its own.
     string user_agent = 2 [(privacy.v1.sensitivity) = SENSITIVITY_NONE];
-    // The cookies the web view sets before it loads the page, to go on with a login begun elsewhere, such as a
+    // The cookies the web view sets before it loads the page, to go on with a session begun elsewhere, such as a
     // checkpoint.
-    repeated LoginCookie initial_cookies = 3;
+    repeated LinkCookie initial_cookies = 3;
     // The values to read.
-    repeated LoginCookieField fields = 4;
+    repeated LinkCookieField fields = 4;
     // A script, from the connector, that the web view runs in the page: it evaluates to a promise of an object of
     // some or all of the fields' values, by id, which resolves once they are found. A field it leaves out is read
     // from its sources. Empty for none.
@@ -205,35 +205,35 @@ message LoginStepKind {
     bool hidden = 7;
   }
 
-  // Complete says the login is linked. It is the login's last row.
+  // Complete says the account is linked. It is the link's last row.
   message Complete {
-    // The new login's key, as ObserveSyncStatus and the inbox name it.
+    // The new account's key, as ObserveSyncStatus and the inbox name it.
     string account_key = 1 [(privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER];
   }
 
-  // Failed says the login ended without linking: the connector gave up, or the network refused it. It is the login's
-  // last row, and StartLogin starts again.
+  // Failed says the link ended without linking: the connector gave up, or the network refused it. It is the link's
+  // last row, and StartLink starts again.
   message Failed {
     // The connector's message.
     string message = 1 [(privacy.v1.sensitivity) = SENSITIVITY_CONTENT];
   }
 }
 
-// LoginDisplay is what a display-and-wait step shows.
-enum LoginDisplay {
-  LOGIN_DISPLAY_UNSPECIFIED = 0;
+// LinkDisplay is what a display-and-wait step shows.
+enum LinkDisplay {
+  LINK_DISPLAY_UNSPECIFIED = 0;
   // A code the user types into the network's app: WhatsApp's pairing code.
-  LOGIN_DISPLAY_CODE = 1;
+  LINK_DISPLAY_CODE = 1;
   // A QR code the network's app scans.
-  LOGIN_DISPLAY_QR = 2;
+  LINK_DISPLAY_QR = 2;
   // Nothing: the user confirms in the network's app.
-  LOGIN_DISPLAY_NOTHING = 3;
+  LINK_DISPLAY_NOTHING = 3;
   // Emoji the user matches in the network's app, as the data's characters.
-  LOGIN_DISPLAY_EMOJI = 4;
+  LINK_DISPLAY_EMOJI = 4;
 }
 
-// LoginCookie is a cookie the web view sets before it loads the login page.
-message LoginCookie {
+// LinkCookie is a cookie the web view sets before it loads the network's page.
+message LinkCookie {
   // The cookie's name.
   string name = 1 [(privacy.v1.sensitivity) = SENSITIVITY_NONE];
   // Its value: a session's, so a credential.
@@ -248,22 +248,22 @@ message LoginCookie {
   bool http_only = 6;
 }
 
-// LoginCookieField is one value a cookies step reads from the web view.
-message LoginCookieField {
-  // The field's id, which SubmitLoginStep answers it by.
+// LinkCookieField is one value a cookies step reads from the web view.
+message LinkCookieField {
+  // The field's id, which SubmitLinkStep answers it by.
   string id = 1 [(privacy.v1.sensitivity) = SENSITIVITY_NONE];
   // Set when the step cannot be submitted without it.
   bool required = 2;
   // Where the web view may read it, any one of which gives the value.
-  repeated LoginCookieSource sources = 3;
+  repeated LinkCookieSource sources = 3;
   // A regular expression the value must match, or empty.
   string pattern = 4 [(privacy.v1.sensitivity) = SENSITIVITY_NONE];
 }
 
-// LoginCookieSource is one place in the web view a cookies field's value may be read from.
-message LoginCookieSource {
+// LinkCookieSource is one place in the web view a cookies field's value may be read from.
+message LinkCookieSource {
   // What kind of place.
-  LoginCookieSourceType type = 1;
+  LinkCookieSourceType type = 1;
   // Its name, which the type gives a meaning: the cookie's name, the local storage key, the request header's name, the
   // field's name in a request's parsed body (JSON or multipart form), or the namespaced name of a special value.
   string name = 2 [(privacy.v1.sensitivity) = SENSITIVITY_NONE];
@@ -273,27 +273,27 @@ message LoginCookieSource {
   string cookie_domain = 4 [(privacy.v1.sensitivity) = SENSITIVITY_NONE];
 }
 
-// LoginCookieSourceType is the kind of place a cookies field's value is read from.
-enum LoginCookieSourceType {
-  LOGIN_COOKIE_SOURCE_TYPE_UNSPECIFIED = 0;
+// LinkCookieSourceType is the kind of place a cookies field's value is read from.
+enum LinkCookieSourceType {
+  LINK_COOKIE_SOURCE_TYPE_UNSPECIFIED = 0;
   // A cookie.
-  LOGIN_COOKIE_SOURCE_TYPE_COOKIE = 1;
+  LINK_COOKIE_SOURCE_TYPE_COOKIE = 1;
   // A key in the page's local storage.
-  LOGIN_COOKIE_SOURCE_TYPE_LOCAL_STORAGE = 2;
+  LINK_COOKIE_SOURCE_TYPE_LOCAL_STORAGE = 2;
   // A header of a request the page sends.
-  LOGIN_COOKIE_SOURCE_TYPE_REQUEST_HEADER = 3;
+  LINK_COOKIE_SOURCE_TYPE_REQUEST_HEADER = 3;
   // A field in the body of a request the page sends.
-  LOGIN_COOKIE_SOURCE_TYPE_REQUEST_BODY = 4;
+  LINK_COOKIE_SOURCE_TYPE_REQUEST_BODY = 4;
   // A value the app reads in a way of its own, by the source's namespaced name.
-  LOGIN_COOKIE_SOURCE_TYPE_SPECIAL = 5;
+  LINK_COOKIE_SOURCE_TYPE_SPECIAL = 5;
 }
 
-// LoginField is one value a step asks the user for.
-message LoginField {
-  // The field's id, which SubmitLoginStep answers it by.
+// LinkField is one value a step asks the user for.
+message LinkField {
+  // The field's id, which SubmitLinkStep answers it by.
   string id = 1 [(privacy.v1.sensitivity) = SENSITIVITY_NONE];
   // What kind of value it is, which picks the keyboard.
-  LoginFieldType type = 2;
+  LinkFieldType type = 2;
   // The field's label.
   string name = 3 [(privacy.v1.sensitivity) = SENSITIVITY_NONE];
   // More about the field, or empty.
@@ -303,54 +303,54 @@ message LoginField {
   // Set when the field may be left empty.
   bool optional = 6;
   // For a select field, the values to choose from, in order.
-  repeated LoginOption options = 7;
+  repeated LinkOption options = 7;
 }
 
-// LoginOption is one value a select field offers.
-message LoginOption {
-  // The value, as the connector names it, which is also what SubmitLoginStep sends when it is chosen.
+// LinkOption is one value a select field offers.
+message LinkOption {
+  // The value, as the connector names it, which is also what SubmitLinkStep sends when it is chosen.
   string value = 1 [(privacy.v1.sensitivity) = SENSITIVITY_NONE];
 }
 
-// LoginFieldType is the kind of value a login field holds.
-enum LoginFieldType {
-  LOGIN_FIELD_TYPE_UNSPECIFIED = 0;
+// LinkFieldType is the kind of value a link field holds.
+enum LinkFieldType {
+  LINK_FIELD_TYPE_UNSPECIFIED = 0;
   // A phone number, in international form.
-  LOGIN_FIELD_TYPE_PHONE_NUMBER = 1;
+  LINK_FIELD_TYPE_PHONE_NUMBER = 1;
   // A username.
-  LOGIN_FIELD_TYPE_USERNAME = 2;
+  LINK_FIELD_TYPE_USERNAME = 2;
   // A password.
-  LOGIN_FIELD_TYPE_PASSWORD = 3;
+  LINK_FIELD_TYPE_PASSWORD = 3;
   // An email address.
-  LOGIN_FIELD_TYPE_EMAIL = 4;
+  LINK_FIELD_TYPE_EMAIL = 4;
   // A two-factor code.
-  LOGIN_FIELD_TYPE_CODE = 5;
+  LINK_FIELD_TYPE_CODE = 5;
   // Any other text.
-  LOGIN_FIELD_TYPE_TEXT = 7;
+  LINK_FIELD_TYPE_TEXT = 7;
   // One of the field's options.
-  LOGIN_FIELD_TYPE_SELECT = 8;
+  LINK_FIELD_TYPE_SELECT = 8;
 }
 
-// ObserveSyncStatusRequest is empty: every linked login is observed.
+// ObserveSyncStatusRequest is empty: every linked account is observed.
 message ObserveSyncStatusRequest {}
 
-// ObserveSyncStatusResponse is one update to the observed logins, in the shape RowChange describes.
+// ObserveSyncStatusResponse is one update to the observed accounts, in the shape RowChange describes.
 message ObserveSyncStatusResponse {
   // Set when rows replace the whole list.
   bool snapshot = 1;
-  // The logins for a snapshot; otherwise the rows that changes insert or update.
+  // The accounts for a snapshot; otherwise the rows that changes insert or update.
   repeated SyncStatusRow rows = 2;
   // The changes, in order. Empty for a snapshot.
   repeated RowChange changes = 3;
 }
 
-// SyncStatusRow is one linked login and how its connection stands.
+// SyncStatusRow is one linked account and how its connection stands.
 message SyncStatusRow {
-  // The login's key, which the inbox's rows and Logout name it by.
+  // The account's key, which the inbox's rows and Unlink name it by.
   string key = 1 [(privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER];
   // The network's name, as its connector gives it.
   string network_name = 2 [(privacy.v1.sensitivity) = SENSITIVITY_NONE];
-  // The login's name as the network shows it: a phone number or a username.
+  // The account's name as the network shows it: a phone number or a username.
   string account_name = 3 [(privacy.v1.sensitivity) = SENSITIVITY_CONTENT];
   // How the connection stands.
   SyncState state = 4;
@@ -358,7 +358,7 @@ message SyncStatusRow {
   string message = 5 [(privacy.v1.sensitivity) = SENSITIVITY_CONTENT];
 }
 
-// SyncState is how a login's connection stands, from bridgev2's bridge state.
+// SyncState is how an account's connection stands, from bridgev2's bridge state.
 enum SyncState {
   SYNC_STATE_UNSPECIFIED = 0;
   // Connecting to the network.
@@ -372,7 +372,7 @@ enum SyncState {
   // The connection dropped, and the core is reconnecting.
   SYNC_STATE_RECONNECTING = 5;
   // The network ended the session, or stopped it for a ban or checkpoint: the user links again, by hand (CN-5).
-  SYNC_STATE_LOGGED_OUT = 6;
+  SYNC_STATE_UNLINKED = 6;
   // The app is in the background, so the connection is closed until it returns or a push wakes it.
   SYNC_STATE_PAUSED = 7;
 }

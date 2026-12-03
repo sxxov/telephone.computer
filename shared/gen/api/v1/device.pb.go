@@ -554,9 +554,10 @@ type SetPushRegistrationRequest struct {
 	Gateway PushGateway            `protobuf:"varint,1,opt,name=gateway,proto3,enum=api.v1.PushGateway" json:"gateway,omitempty"`
 	// The device's token at the gateway.
 	Token string `protobuf:"bytes,2,opt,name=token,proto3" json:"token,omitempty"`
-	// The login whose push channel the call gives an endpoint: the reference the core minted at random when it
-	// registered the channel, never the network's account id. Doorbells for that login name it (Doorbell.login). Empty
-	// for a call that only sets where the device is rung.
+	// The linked account whose push channel the call gives an endpoint: the reference the core minted at random when it
+	// registered the channel, never the network's account id. Doorbells for that linked account name it (Doorbell.login).
+	// Empty for a call that only sets where the device is rung. The field keeps its first name, login, since buf breaking
+	// holds the name the wire carries.
 	Login string `protobuf:"bytes,3,opt,name=login,proto3" json:"login,omitempty"`
 	// The challenge a challenge doorbell carried to the token (Doorbell.challenge), echoed to prove the device holds
 	// it. Empty otherwise.
@@ -623,12 +624,12 @@ func (x *SetPushRegistrationRequest) GetChallenge() string {
 	return ""
 }
 
-// SetPushRegistrationResponse says whether the server rings the token yet, and gives the login its endpoint.
+// SetPushRegistrationResponse says whether the server rings the token yet, and gives the linked account its endpoint.
 type SetPushRegistrationResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// The URL through which the login's chat app's web push reaches the device: <server>/push/<secret>. The server keeps
-	// only the secret's digest, and the login's endpoint the call before gave stops working. Empty while the token is
-	// unproven, and for a call that names no login.
+	// The URL through which the linked account's chat app's web push reaches the device: <server>/push/<secret>. The
+	// server keeps only the secret's digest, and the linked account's endpoint the call before gave stops working. Empty
+	// while the token is unproven, and for a call that names no linked account.
 	Endpoint string `protobuf:"bytes,1,opt,name=endpoint,proto3" json:"endpoint,omitempty"`
 	// Whether the device has proven it holds the token. Until it has, the server rings the token with nothing but the
 	// challenge doorbell this call sent, and gives no endpoint.
@@ -681,15 +682,16 @@ func (x *SetPushRegistrationResponse) GetProven() bool {
 	return false
 }
 
-// Doorbell is all a push from the server to a device holds (RFC §7.8, T6): which login's network has news, or nothing
-// for the server's own changes, and never anything of the network's push. It travels base64url-encoded, unpadded, in
-// its binary form, as the value of one key, "doorbell", in both FCM's data and APNs's payload: never the key "data",
-// which mautrix-whatsapp decodes as an object. The core decodes it from the payload the OS delivered.
+// Doorbell is all a push from the server to a device holds (RFC §7.8, T6): which linked account's network has news, or
+// nothing for the server's own changes, and never anything of the network's push. It travels base64url-encoded,
+// unpadded, in its binary form, as the value of one key, "doorbell", in both FCM's data and APNs's payload: never the
+// key "data", which mautrix-whatsapp decodes as an object. The core decodes it from the payload the OS delivered.
 type Doorbell struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// The login whose network pushed, by the reference the device gave it (SetPushRegistrationRequest.login): wake that
-	// login alone. Empty for the server's own changes: read GetState and GetChatState again. Bounded as the reference
-	// the device gave, so the core checks what the OS delivered against the same rules.
+	// The linked account whose network pushed, by the reference the device gave it (SetPushRegistrationRequest.login):
+	// wake that linked account alone. Empty for the server's own changes: read GetState and GetChatState again. Bounded
+	// as the reference the device gave, so the core checks what the OS delivered against the same rules. The field keeps
+	// its first name, login, since buf breaking holds the name the wire carries.
 	Login string `protobuf:"bytes,1,opt,name=login,proto3" json:"login,omitempty"`
 	// Set only on the challenge doorbell that SetPushRegistration sends a token the device has not proven it holds:
 	// call SetPushRegistration again with it. Bounded as SetPushRegistrationRequest.challenge, which echoes it.

@@ -20,19 +20,19 @@ service DeviceService {
   rpc Revoke(DeviceServiceRevokeRequest) returns (DeviceServiceRevokeResponse) {
     option idempotency_level = IDEMPOTENT;
   }
-  // SetPushRegistration sets where the server rings the calling device, and gives the login it names a new web push
-  // endpoint, which replaces that login's endpoint before. The server rings a gateway token only once the device has
-  // proven it holds it: a call with a token the device has not proven sends the token a challenge doorbell and answers
-  // unproven, with no endpoint, and the device calls again with the challenge the doorbell carries. Any device that
-  // echoes a challenge sent to the token proves it, since only the token's install receives it. A token is sent at
-  // most one challenge per server/push's Pace, and a device's calls send at most one per Pace between them, so a call
-  // within Pace of either sends none: a challenge already sent to the token serves, and a device that gets none calls
-  // again after Pace. A proven token rings only the device that proved it last: it leaves any other device that held
-  // it, another account's included, and that device's endpoints stop working. A device keeps endpoints for
-  // server/identity's loginsMax logins at most: a new login past that replaces the endpoint set longest ago, which
-  // stops working. A token the gateway refuses, or one of another sender's project, answers FailedPrecondition, and so
-  // does a challenge that matches none sent to the token within server/identity's challengeFor: a restart forgets
-  // them, and the device calls again without one.
+  // SetPushRegistration sets where the server rings the calling device, and gives the linked account it names a new web
+  // push endpoint, which replaces that linked account's endpoint before. The server rings a gateway token only once the
+  // device has proven it holds it: a call with a token the device has not proven sends the token a challenge doorbell
+  // and answers unproven, with no endpoint, and the device calls again with the challenge the doorbell carries. Any
+  // device that echoes a challenge sent to the token proves it, since only the token's install receives it. A token is
+  // sent at most one challenge per server/push's Pace, and a device's calls send at most one per Pace between them, so
+  // a call within Pace of either sends none: a challenge already sent to the token serves, and a device that gets none
+  // calls again after Pace. A proven token rings only the device that proved it last: it leaves any other device that
+  // held it, another account's included, and that device's endpoints stop working. A device keeps endpoints for
+  // server/identity's linkedMax linked accounts at most: a new one past that replaces the endpoint set longest ago,
+  // which stops working. A token the gateway refuses, or one of another sender's project, answers FailedPrecondition,
+  // and so does a challenge that matches none sent to the token within server/identity's challengeFor: a restart
+  // forgets them, and the device calls again without one.
   rpc SetPushRegistration(SetPushRegistrationRequest) returns (SetPushRegistrationResponse);
   // ReportSetup tells the server how the calling device's setup is going (FR-2), with no content. The server logs each
   // step that is failing or past its time budget.
@@ -123,9 +123,10 @@ message SetPushRegistrationRequest {
       max_len: 4096
     }
   ];
-  // The login whose push channel the call gives an endpoint: the reference the core minted at random when it
-  // registered the channel, never the network's account id. Doorbells for that login name it (Doorbell.login). Empty
-  // for a call that only sets where the device is rung.
+  // The linked account whose push channel the call gives an endpoint: the reference the core minted at random when it
+  // registered the channel, never the network's account id. Doorbells for that linked account name it (Doorbell.login).
+  // Empty for a call that only sets where the device is rung. The field keeps its first name, login, since buf breaking
+  // holds the name the wire carries.
   string login = 3 [
     (privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER,
     (buf.validate.field).string = {
@@ -141,25 +142,26 @@ message SetPushRegistrationRequest {
   ];
 }
 
-// SetPushRegistrationResponse says whether the server rings the token yet, and gives the login its endpoint.
+// SetPushRegistrationResponse says whether the server rings the token yet, and gives the linked account its endpoint.
 message SetPushRegistrationResponse {
-  // The URL through which the login's chat app's web push reaches the device: <server>/push/<secret>. The server keeps
-  // only the secret's digest, and the login's endpoint the call before gave stops working. Empty while the token is
-  // unproven, and for a call that names no login.
+  // The URL through which the linked account's chat app's web push reaches the device: <server>/push/<secret>. The
+  // server keeps only the secret's digest, and the linked account's endpoint the call before gave stops working. Empty
+  // while the token is unproven, and for a call that names no linked account.
   string endpoint = 1 [(privacy.v1.sensitivity) = SENSITIVITY_SECRET];
   // Whether the device has proven it holds the token. Until it has, the server rings the token with nothing but the
   // challenge doorbell this call sent, and gives no endpoint.
   bool proven = 2;
 }
 
-// Doorbell is all a push from the server to a device holds (RFC §7.8, T6): which login's network has news, or nothing
-// for the server's own changes, and never anything of the network's push. It travels base64url-encoded, unpadded, in
-// its binary form, as the value of one key, "doorbell", in both FCM's data and APNs's payload: never the key "data",
-// which mautrix-whatsapp decodes as an object. The core decodes it from the payload the OS delivered.
+// Doorbell is all a push from the server to a device holds (RFC §7.8, T6): which linked account's network has news, or
+// nothing for the server's own changes, and never anything of the network's push. It travels base64url-encoded,
+// unpadded, in its binary form, as the value of one key, "doorbell", in both FCM's data and APNs's payload: never the
+// key "data", which mautrix-whatsapp decodes as an object. The core decodes it from the payload the OS delivered.
 message Doorbell {
-  // The login whose network pushed, by the reference the device gave it (SetPushRegistrationRequest.login): wake that
-  // login alone. Empty for the server's own changes: read GetState and GetChatState again. Bounded as the reference
-  // the device gave, so the core checks what the OS delivered against the same rules.
+  // The linked account whose network pushed, by the reference the device gave it (SetPushRegistrationRequest.login):
+  // wake that linked account alone. Empty for the server's own changes: read GetState and GetChatState again. Bounded
+  // as the reference the device gave, so the core checks what the OS delivered against the same rules. The field keeps
+  // its first name, login, since buf breaking holds the name the wire carries.
   string login = 1 [
     (privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER,
     (buf.validate.field).string = {

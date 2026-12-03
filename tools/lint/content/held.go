@@ -11,8 +11,6 @@ import (
 	"telephone.computer/tools/internal/scope"
 )
 
-// What a sink's or a writer's argument holds of a content or secret field, anywhere in it (checkCall in content.go).
-
 // visitHeld finds what x holds of a content or secret field, anywhere in it: a read of one, a local variable given one
 // (findLocal), or a message that holds one, whole. It calls found with each, and looks no deeper there; a whole message
 // whose type does not say what it holds (opaque) is found whole with a nil fd. It looks into a method's receiver, but
@@ -128,7 +126,6 @@ func (c *checker) isPlainHeldLeaf(x ast.Expr) bool {
 	return fd == nil || c.isRefused(fd)
 }
 
-// listChildren returns the expressions directly inside x.
 func listChildren(x ast.Expr) []ast.Expr {
 	var inside []ast.Expr
 	ast.Inspect(x, func(node ast.Node) bool {

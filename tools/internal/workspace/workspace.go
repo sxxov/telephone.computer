@@ -37,9 +37,9 @@ func Resolve(root, work string) (dir, gowork string, err error) {
 	return dir, filepath.Join(dir, filepath.FromSlash(cmp.Or(work, Default))), nil
 }
 
-// Sum names the go.work.sum file of the go.work file at work, as the go command does: beside it, ".work" replaced by
-// ".work.sum". It keeps work's form, slash-separated or the OS's, relative or absolute.
-func Sum(work string) string { return strings.TrimSuffix(work, ".work") + ".work.sum" }
+// FormatWorkSum names the go.work.sum file of the go.work file at work, as the go command does: beside it, ".work"
+// replaced by ".work.sum". It keeps work's form, slash-separated or the OS's, relative or absolute.
+func FormatWorkSum(work string) string { return strings.TrimSuffix(work, ".work") + ".work.sum" }
 
 // FormatEnv returns the environment entry that makes the go command use the go.work file at gowork, or none when it is
 // "off".

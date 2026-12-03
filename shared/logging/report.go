@@ -56,8 +56,8 @@ const (
 	asFrames                         // a stack's frames, a []traceback.Frame
 )
 
-// add places the value of an attribute Attr made where its method chose, under its key.
-func (r *Report) add(m madeAttr) {
+// addAttr places the value of an attribute Attr made where its method chose, under its key.
+func (r *Report) addAttr(m madeAttr) {
 	switch m.reported {
 	case asTransaction:
 		r.transaction = m.value.String()

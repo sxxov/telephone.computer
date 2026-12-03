@@ -27,8 +27,8 @@ func TestRegisteringAChatAgainKeepsItsFirstRegistration(t *testing.T) {
 	ctx := t.Context()
 	f := control.Open(t)
 	s := New(f, nil, time.Time{}, nil, nil, nil)
-	first := canon.FormatCanonicalID("testnet", "login", "a", false)
-	later := canon.FormatCanonicalID("testnet", "login", "b", false)
+	first := canon.FormatCanonicalID("testnet", "linked", "a", false)
+	later := canon.FormatCanonicalID("testnet", "linked", "b", false)
 	for _, call := range []struct{ user, canonical string }{{"ana", first}, {"ana", later}, {"ben", later}} {
 		token, _, err := disk.SignIn(ctx, f, call.user, apiv1.Provider_PROVIDER_DEV)
 		if err != nil {

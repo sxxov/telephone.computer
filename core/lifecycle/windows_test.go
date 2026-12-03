@@ -22,7 +22,7 @@ import (
 	"telephone.computer/shared/window"
 )
 
-// closeLifecycle closes the lifecycle c, then stops br, its bridge, which disconnects each login as it stops.
+// closeLifecycle closes the lifecycle c, then stops br, its bridge, which disconnects each account as it stops.
 func closeLifecycle(c *Service, br *network.Bridge) error {
 	err := c.Close(func() {})
 	br.Stop()
@@ -122,7 +122,7 @@ func TestTheLifecycleDrivesTheMemoryWindows(t *testing.T) {
 			steps:   []timed{{0, refresh(time.Minute)}},
 			uploads: []time.Duration{refreshFor},
 		},
-		"a doorbell uploads once its login's connection is done": {
+		"a doorbell uploads once its account's connection is done": {
 			reads: 1, answers: []*apiv1.UploadWindowResponse{backend.Receipt},
 			steps:   []timed{{0, disableBackgroundSync}, {0, ring(time.Minute)}},
 			uploads: []time.Duration{refreshFor},
@@ -201,7 +201,7 @@ func TestAWakesPassLeavesTheTurnFree(t *testing.T) {
 		}
 		errs := []error{c.store.Load().Write(t.Context(), backend.SeedHistory("alice", sentAt))}
 		woken := make(chan error, 1)
-		// A doorbell that names no login runs the pass at once.
+		// A doorbell that names no account runs the pass at once.
 		go func() { woken <- wake(c, formatDoorbellPayload(""), time.Minute) }()
 		synctest.Wait()
 		answered := make(chan error, 1)

@@ -11,8 +11,8 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-// The values a token may hold, and how each is read from its node. A reader fails with what is wrong, and walk adds
-// where. Every field a reader takes reaches an output; one that would reach none is refused.
+// The values a token may hold, and how each is read from its node. A reader fails with what is wrong, and walkGroup
+// adds where. Every field a reader takes reaches an output; one that would reach none is refused.
 
 // rgbaValue is a colour: red, green and blue from 0 to 255, at an opacity from 0 to 1.
 type rgbaValue struct {
@@ -80,8 +80,8 @@ func parseFields(n *yaml.Node, s shape) (map[string]*yaml.Node, error) {
 	return got, nil
 }
 
-// holds reports whether a node is a mapping with any of the shape's required keys.
-func holds(n *yaml.Node, s shape) bool {
+// hasRequiredKey reports whether a node is a mapping with any of the shape's required keys.
+func hasRequiredKey(n *yaml.Node, s shape) bool {
 	return n.Kind == yaml.MappingNode && slices.ContainsFunc(listKeys(n), func(key string) bool {
 		return slices.Contains(s.required, key)
 	})
@@ -121,7 +121,7 @@ var iosSystemColours = []string{"label", "secondaryLabel", "tertiaryLabel", "qua
 func ListIOSSystemColourValues() []string { return slices.Clone(iosSystemColours) }
 
 func readColourValue(n *yaml.Node, p platform) (any, error) {
-	if p == ios && holds(n, systemColourShape) {
+	if p == ios && hasRequiredKey(n, systemColourShape) {
 		return readSystemColour(n)
 	}
 	s := iosColourShape
@@ -178,7 +178,7 @@ func readResource(n *yaml.Node) (resource [2]bool, err error) {
 		return resource, fmt.Errorf("%s names no appearance: write [light], [dark] or [light, dark]", describeFound(n))
 	}
 	for _, item := range n.Content {
-		look, err := parseChoice(resolve(item), "an appearance", shapeAppearances)
+		look, err := parseChoice(resolveAlias(item), "an appearance", shapeAppearances)
 		if err != nil {
 			return resource, err
 		}
@@ -201,7 +201,7 @@ func parseLightDark(f map[string]*yaml.Node) (light, dark rgbaValue, err error) 
 	return light, dark, nil
 }
 
-var hex = regexp.MustCompile(`^#[0-9A-F]{6}$`)
+var hexPattern = regexp.MustCompile(`^#[0-9A-F]{6}$`)
 
 // readRGBA reads a colour value: a grey level, "#RRGGBB", or either with an opacity, [value, alpha].
 func readRGBA(n *yaml.Node) (rgbaValue, error) {
@@ -210,11 +210,11 @@ func readRGBA(n *yaml.Node) (rgbaValue, error) {
 		if len(n.Content) != 2 {
 			return rgbaValue{}, errors.New("an opacity is written [colour, alpha]")
 		}
-		a, err := parseNumber(resolve(n.Content[1]))
+		a, err := parseNumber(resolveAlias(n.Content[1]))
 		if err != nil || a < 0 || a > 1 {
-			return rgbaValue{}, fmt.Errorf("alpha %s is not from 0 to 1", describeFound(resolve(n.Content[1])))
+			return rgbaValue{}, fmt.Errorf("alpha %s is not from 0 to 1", describeFound(resolveAlias(n.Content[1])))
 		}
-		alpha, n = a, resolve(n.Content[0])
+		alpha, n = a, resolveAlias(n.Content[0])
 	}
 	switch {
 	case n.Kind == yaml.ScalarNode && n.Tag == "!!int":
@@ -223,8 +223,8 @@ func readRGBA(n *yaml.Node) (rgbaValue, error) {
 			return rgbaValue{}, fmt.Errorf("grey level %s is not from 0 to 255", n.Value)
 		}
 		return rgbaValue{uint8(level), uint8(level), uint8(level), alpha}, nil
-	case n.Kind == yaml.ScalarNode && hex.MatchString(n.Value):
-		v, _ := strconv.ParseUint(n.Value[1:], 16, 32) // six hex digits, as hex matched
+	case n.Kind == yaml.ScalarNode && hexPattern.MatchString(n.Value):
+		v, _ := strconv.ParseUint(n.Value[1:], 16, 32) // six hex digits, as hexPattern matched
 		return rgbaValue{uint8(v >> 16), uint8(v >> 8), uint8(v), alpha}, nil
 	}
 	return rgbaValue{}, fmt.Errorf("%s is not a grey level or #RRGGBB in capitals", describeFound(n))

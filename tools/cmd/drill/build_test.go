@@ -46,7 +46,7 @@ func TestADrillRehearsesHEADsCommitThroughout(t *testing.T) {
 	var ran []fixture.RunnerCall
 	var out strings.Builder
 	run := synthetic.Run{Name: synthetic.Prefix + "test", Tenants: 3, Deleted: 1}
-	got, err := prepare(t.Context(), r.Dir, run, dir, &out, showCommands(t, fixture.FakeRunner(t, &ran)))
+	got, err := prepareDrill(t.Context(), r.Dir, run, dir, &out, showCommands(t, fixture.FakeRunner(t, &ran)))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -65,7 +65,7 @@ func TestADrillRehearsesHEADsCommitThroughout(t *testing.T) {
 		t.Errorf("agent = %q; want %q", got.agent, want)
 	}
 	want := [][]string{
-		append([]string{"fly"}, flyctl.Show()...),
+		append([]string{"fly"}, flyctl.BuildShow()...),
 		append([]string{"fly"}, flyctl.BuildRehearsal(commit)...),
 		{"go", "build", "-ldflags=-s -w", "-o", got.agent, "./tools/cmd/drill/agent"},
 	}
@@ -90,11 +90,11 @@ func TestADrillRehearsesHEADsCommitThroughout(t *testing.T) {
 // closed is a base URL at a port of this machine where nothing listens.
 const closed = "http://127.0.0.1:9"
 
-// showCommands returns record, which also runs flyctl.Show for real, at mise.toml's pin, and offline. Show parses the
-// file alone: run once with the network denied (sandbox-exec, deny network*), it answered in full. It wants a token
-// before it parses, though, so it gets one that is none, in a home of the test's own where no login of this machine's
-// is read, with no update check. Every base URL it reads points at closed, so whatever it might send never leaves the
-// machine.
+// showCommands returns record, which also runs flyctl.BuildShow's command for real, at mise.toml's pin, and offline. It
+// parses the file alone: run once with the network denied (sandbox-exec, deny network*), it answered in full. It wants
+// a token before it parses, though, so it gets one that is none, in a home of the test's own where no login of this
+// machine's is read, with no update check. Every base URL it reads points at closed, so whatever it might send never
+// leaves the machine.
 func showCommands(t *testing.T, record command.Runner) command.Runner {
 	if !command.IsInstalled("fly") {
 		t.Fatal("fly is not on PATH; run the tests through mise")
@@ -102,7 +102,7 @@ func showCommands(t *testing.T, record command.Runner) command.Runner {
 	home := t.TempDir()
 	return func(ctx context.Context, spec command.Spec, name string, args ...string) error {
 		err := record(ctx, spec, name, args...)
-		if err != nil || !slices.Equal(args, flyctl.Show()) {
+		if err != nil || !slices.Equal(args, flyctl.BuildShow()) {
 			return err
 		}
 		spec.Env = append(spec.Env, "HOME="+home, "FLY_ACCESS_TOKEN=not-a-token", "FLY_API_TOKEN=",

@@ -82,7 +82,7 @@ func (s chatService) ClearMemories(ctx context.Context, req *v1.ClearMemoriesReq
 type RegisterChatsRequest struct {
 	// The chats, each once; an account with more registers them over several calls.
 	Chats []RegisteredChat
-	// The account's own id at its network, as bridgev2 names the login: a WhatsApp account's is its phone number in
+	// The account's own id at its network, as bridgev2 names the account: a WhatsApp account's is its phone number in
 	// international form, digits alone. Only a build for a staging server, which the core's build configuration knows,
 	// sends it, for the payment bypass (BI-8); every other build sends it empty, so it never reaches production. A server
 	// reads it only with the bypass on.
@@ -135,7 +135,7 @@ type UploadWindowRequest struct {
 	// Who sent the messages and their context, each sender once, with the name the device shows for them: at most
 	// WhatsApp's group member cap.
 	Participants []Participant
-	// The owner's own sender ids in this chat: their login's, from any of their devices, within the same cap.
+	// The owner's own sender ids in this chat: their linked account's, from any of their devices, within the same cap.
 	Self []string
 	// How long the call may wait for the window's processing to finish, in milliseconds: core/sync's liveWait for a live
 	// window in the foreground, so its answer carries the summary; 0 to be answered once the window is accepted. At most
@@ -276,7 +276,7 @@ type RememberRequest struct {
 	Context []WindowMessage
 	// Who sent the message and its context, each sender once, with the name the device shows for them.
 	Participants []Participant
-	// The owner's own sender ids in this chat: their login's, from any of their devices.
+	// The owner's own sender ids in this chat: their linked account's, from any of their devices.
 	Self []string
 }
 

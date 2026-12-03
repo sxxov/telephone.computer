@@ -62,7 +62,7 @@ func TestStagingShipsMainAsCommitted(t *testing.T) {
 			if !maps.Equal(ran[0].Files, committed) {
 				t.Errorf("shipped %q; want main's %q", ran[0].Files, committed)
 			}
-			if want := append([]string{"fly"}, flyctl.Release(git.Commit{Hash: main})...); !slices.Equal(ran[0].Args, want) {
+			if want := append([]string{"fly"}, flyctl.BuildRelease(git.Commit{Hash: main})...); !slices.Equal(ran[0].Args, want) {
 				t.Errorf("ran %q; want %q", ran[0].Args, want)
 			}
 			if _, err := os.Stat(ran[0].Dir); !errors.Is(err, fs.ErrNotExist) {
@@ -82,7 +82,7 @@ func TestADryRunShipsNothing(t *testing.T) {
 	if err := deploy(t.Context(), r.Dir, Options{DryRun: true}, &out, fixture.FakeRunner(t, &ran)); err != nil || ran != nil {
 		t.Fatalf("deploy -dry-run = %v, and ran %+v", err, ran)
 	}
-	release := "fly " + strings.Join(flyctl.Release(git.Commit{Hash: main}), " ")
+	release := "fly " + strings.Join(flyctl.BuildRelease(git.Commit{Hash: main}), " ")
 	for _, want := range []string{git.FormatCommitLabel(main), "Ship the identity tables", release} {
 		if !strings.Contains(out.String(), want) {
 			t.Errorf("printed %q; want it to name %q", out.String(), want)

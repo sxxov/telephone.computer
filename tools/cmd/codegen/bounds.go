@@ -66,7 +66,7 @@ func collectRuleBounds(f *protogen.Field, rules *validate.FieldRules, prefix, at
 
 // formatCamel returns a snake-case rule in UpperCamel: max_items is MaxItems.
 func formatCamel(rule string) string {
-	s := lowerCamel(rule)
+	s := formatLowerCamel(rule)
 	return strings.ToUpper(s[:1]) + s[1:]
 }
 
@@ -78,9 +78,9 @@ func (b bound) formatDoc() string {
 	return fmt.Sprintf("(buf.validate.field).%s of %s.", b.path, b.field.Desc.Name())
 }
 
-// goBounds writes bounds.codegen.go beside each Go package's messages that state any bound: one untyped constant for
-// each, named for its message, its field and its rule, so a caller compares a length, a count or a value with it.
-func goBounds(gen *protogen.Plugin, files []*protogen.File) {
+// writeGoBounds writes bounds.codegen.go beside each Go package's messages that state any bound: one untyped constant
+// for each, named for its message, its field and its rule, so a caller compares a length, a count or a value with it.
+func writeGoBounds(gen *protogen.Plugin, files []*protogen.File) {
 	written := map[protogen.GoImportPath]*protogen.GeneratedFile{}
 	for _, f := range files {
 		_ = visitMessages(f.Messages, func(m *protogen.Message) error {
@@ -129,7 +129,7 @@ func writeSwiftBounds(b *strings.Builder, m *protogen.Message) {
 }
 
 // writeKotlinBounds writes m's bounds as constants in its companion object: a length or a count as an Int, a range as
-// the field's own type, which kotlinFits checks holds it.
+// the field's own type, which checkKotlinBounds checks holds it.
 func writeKotlinBounds(b *strings.Builder, m *protogen.Message, in string) {
 	bounds := collectBounds(m)
 	for _, x := range bounds {

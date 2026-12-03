@@ -18,7 +18,7 @@ import (
 	"telephone.computer/shared/logging"
 )
 
-// client is a login's client that records the calls bridgev2 makes of it. Any other call reaches the nil NetworkAPI
+// client is an account's client that records the calls bridgev2 makes of it. Any other call reaches the nil NetworkAPI
 // it embeds, and panics.
 type client struct {
 	bridgev2.NetworkAPI
@@ -42,10 +42,10 @@ func (c *client) Connect(context.Context) { c.record("connect") }
 
 func (c *client) Disconnect() { c.record("disconnect") }
 
-// Start starts bridgev2's own Bridge with a login per entry, each with the client the network made for it, and
-// connects none. A reset reaches the network's Reset, and Stop disconnects each login and leaves nothing running: the
+// Start starts bridgev2's own Bridge with an account per entry, each with the client the network made for it, and
+// connects none. A reset reaches the network's Reset, and Stop disconnects each account and leaves nothing running: the
 // bubble ends only once every goroutine the bridge started has.
-func TestABridgeStartsWithItsLoginsUnconnectedAndStopsWhole(t *testing.T) {
+func TestABridgeStartsWithItsAccountsUnconnectedAndStopsWhole(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		clients := map[string]*client{"a": {}, "b": {}}
@@ -63,8 +63,8 @@ func TestABridgeStartsWithItsLoginsUnconnectedAndStopsWhole(t *testing.T) {
 			t.Fatal(err)
 		}
 		for i, id := range []string{"a", "b"} {
-			if ul := b.Logins[i]; ul.ID != networkid.UserLoginID(id) || ul.Client != bridgev2.NetworkAPI(clients[id]) {
-				t.Errorf("login %d is %q with client %p; want %q with %p", i, ul.ID, ul.Client, id, clients[id])
+			if ul := b.Accounts[i]; ul.ID != networkid.UserLoginID(id) || ul.Client != bridgev2.NetworkAPI(clients[id]) {
+				t.Errorf("account %d is %q with client %p; want %q with %p", i, ul.ID, ul.Client, id, clients[id])
 			}
 		}
 		b.ResetNetworkConnections()
@@ -74,7 +74,7 @@ func TestABridgeStartsWithItsLoginsUnconnectedAndStopsWhole(t *testing.T) {
 		}
 		for id, c := range clients {
 			if got := c.listMade(); !slices.Equal(got, []string{"disconnect"}) {
-				t.Errorf("login %s's client took %q; want one disconnect", id, got)
+				t.Errorf("account %s's client took %q; want one disconnect", id, got)
 			}
 		}
 	})

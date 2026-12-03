@@ -111,7 +111,7 @@ func checkImports(pass *analysis.Pass, file *ast.File, from int, test bool) {
 // New…Handler other than as an argument of api.Mount.
 func checkServing(pass *analysis.Pass, file *ast.File) {
 	generated := scope.IsGeneratedFile(pass, file)
-	mounted := mountArguments(pass, file)
+	mounted := listMountArguments(pass, file)
 	ast.Inspect(file, func(node ast.Node) bool {
 		ident, ok := node.(*ast.Ident)
 		if !ok {
@@ -139,8 +139,8 @@ func checkServing(pass *analysis.Pass, file *ast.File) {
 	})
 }
 
-// mountArguments returns the names that file passes straight to api.Mount, as the function it is called with.
-func mountArguments(pass *analysis.Pass, file *ast.File) map[*ast.Ident]bool {
+// listMountArguments returns the names that file passes straight to api.Mount, as the function it is called with.
+func listMountArguments(pass *analysis.Pass, file *ast.File) map[*ast.Ident]bool {
 	mounted := map[*ast.Ident]bool{}
 	ast.Inspect(file, func(node ast.Node) bool {
 		call, ok := node.(*ast.CallExpr)
@@ -180,8 +180,8 @@ func isGeneratedHandler(fn *types.Func, suffix string) bool {
 
 // findServing returns the kind of generated package that alone may use fn: "connect" for connect's own New…Handler
 // functions, which the generated connect packages build their handlers with; "server" for a generated connect package's
-// New…Handler and connect.WithCodec, which the generated server packages mount and decode with. It is "" for any other
-// function.
+// New…Handler and connect.WithCodec, which the generated server packages mount and decode with. It is "" for any
+// other function.
 func findServing(fn *types.Func) string {
 	if fn.Pkg() == nil || fn.Signature().Recv() != nil {
 		return ""

@@ -358,13 +358,13 @@ core/                         Go module telephone.computer/core; its root packag
   api/        generated dispatcher + types from schema/core/*.proto; Call(method, bytes, sink); Subscribe(...)
   lifecycle/  LifecycleService: Start, Foreground, Background, Wake(deadline, doorbell), NetworkChanged; owns what
               Start opens, which the other services read through it
-  account/    AccountService: linking, a link run per login in progress
+  account/    AccountService: linking, a link run per link in progress
   inbox/      InboxService: the chat list
   chat/       ChatService: one chat's bar, timeline and history sync
   contact/    ContactService: the picker's contacts
   store/      core.sqlite: one baseline schema, sqlc queries, one writer + WAL readers, observe → diffs, FTS
   bridge/     our Matrix side: bridgev2's MatrixConnector and MatrixAPI, writing product rows directly; outgoing
-              commands enter through QueueMatrixEvent; the C130 policy; login steps; per-chat capabilities
+              commands enter through QueueMatrixEvent; the C130 policy; link steps; per-chat capabilities
   networks/   one small package per network: the upstream connector, its config overrides (golden-diffed against
               upstream's example config), its liveness probe, its recorder tap and replay cases.
               whatsapp (v1), meta (Instagram and Messenger), then any bridgev2 connector
@@ -399,11 +399,11 @@ shared/                       Go module used by core and server: generated serve
 workarounds. It implements `bridgev2.MatrixConnector` and `MatrixAPI` directly, with no homeserver emulation:
 - `SendMessage` and `BatchSend` (`BatchSending: true`) write `message` rows, one transaction per batch. The event id
   bridgev2 stores is our row key, so no id is translated twice.
-- Room state, ghosts and logins write `chat`, `person` and `account` rows. bridgev2 decides who sent a message: the
-  user's own login (from any device) or a ghost. No code of ours compares ids.
+- Room state, ghosts and accounts write `chat`, `person` and `account` rows. bridgev2 decides who sent a message: the
+  user's own account (from any device) or a ghost. No code of ours compares ids.
 - `TagRoom` sets `pinned_rank` and `archived`; the config sets `pinned_tag` and `archive_tag` explicitly. `MuteRoom`
   and `MarkUnread` set their columns.
-- `MarkRead` writes a receipt row for a ghost. For the user's own login it clears unread: the chat was read on another
+- `MarkRead` writes a receipt row for a ghost. For the user's own account it clears unread: the chat was read on another
   device.
 - `formatted_body` becomes `markup` through one sanitizer. `body` stays as plain text for search.
 - Per-chat capabilities (`event.RoomFeatures`) are stored on the chat and reach the UI through `ObserveChat`. The UI
@@ -431,14 +431,14 @@ messages, edits, redactions, reactions, read receipts, typing and tags. bridgev2
   (§6.4) switch the chat to full sync. For WhatsApp that means repeated on-demand history requests to the phone until
   the chat's start. An account-wide full sync is a link-time option, because WhatsApp fixes it at pairing.
 
-**Login is generic.**
-- bridgev2's login flows reach the apps as steps, through `ObserveLogin` and `SubmitLoginStep`.
+**Linking is generic.**
+- bridgev2's link flows reach the apps as steps, through `ObserveLink` and `SubmitLinkStep`.
 - The apps draw each step type once:
   - display-and-wait: a QR code or a pairing code;
   - user input;
   - cookies, through a web view;
   - complete.
-- A new network adds no login screen.
+- A new network adds no link screen.
 
 **Rules that keep the framework whole** (lint and arch tests, §10.3):
 - No `DangerousInternals`, no SQL against upstream tables, and no transport interception.
@@ -456,7 +456,7 @@ messages, edits, redactions, reactions, read receipts, typing and tags. bridgev2
   The patch count is an audit metric that only shrinks.
 - **Every upstream bump** (whatsmeow, mautrix-go, any connector) re-runs the replays, and its changelog is read.
 
-**Instagram and Messenger** run mautrix-meta through the same Matrix side, with cookie login through the generic step.
+**Instagram and Messenger** run mautrix-meta through the same Matrix side, with cookies read through the generic step.
 They join the replay suite as soon as test accounts exist, so the design never becomes WhatsApp-shaped. They release
 after WhatsApp v1 (D6).
 
@@ -468,10 +468,10 @@ for the owner (§16 D9).
 
 - **`networks/<network>.sqlite`** is upstream's, with no table of ours in it. It holds:
   - the protocol library's store (keys, sessions, contacts, the LID map, app state);
-  - bridgev2's tables (portals, ghosts, the message id map, logins, the backfill queue);
+  - bridgev2's tables (portals, ghosts, the message id map, accounts, the backfill queue);
   - the connector's tables.
 
-  Unlinking logs the login out through bridgev2. The file is deleted with the network's last login.
+  Unlinking logs the account out through bridgev2. The file is deleted with the network's last account.
 - **`core.sqlite`** is the product schema, the single truth for everything a screen shows.
 
 ```text
@@ -521,8 +521,8 @@ handle`, and a `PlatformHost` callback interface.
 | Family | Examples (~60 in all) |
 | --- | --- |
 | Lifecycle (5) | `Start(config)` (the data directory among it), `Foreground()`, `Background(deadline)`, `Wake(deadline, doorbell)`, `NetworkChanged(online)` |
-| Observed queries (~15) | `ObserveInbox(filter)` (all networks merged in the core), `ObserveTimeline(chat, anchor, window)`, `ObserveChat`, `ObserveChatInfo`, `ObserveSetup`, `ObserveSyncStatus`, `ObserveAccount`, `ObserveSpaces`, `ObserveSpace`, `ObserveSuggestions(chat)`, `ObserveMemories`, `ObserveSearch(query, scope)`, `ObserveDraft`, `ObserveGallery`, `ObserveLogin(flow)`, `ObserveContacts(login, query)` |
-| Commands (~35) | send, send attachment, retry, react, star, mark read, forward (one chat), `StartChat(login, contact)`, edit, delete, pin/archive/mute, leave/report/chat admin, link/unlink, `SubmitLoginStep` (any network), Remember this, Ask, memory import pause/resume/cancel/continue, create Space, assign chats, Select All, invite, join, ask to join, accept or decline a join request, role changes, plan actions, settings, erase |
+| Observed queries (~15) | `ObserveInbox(filter)` (all networks merged in the core), `ObserveTimeline(chat, anchor, window)`, `ObserveChat`, `ObserveChatInfo`, `ObserveSetup`, `ObserveSyncStatus`, `ObserveAccount`, `ObserveSpaces`, `ObserveSpace`, `ObserveSuggestions(chat)`, `ObserveMemories`, `ObserveSearch(query, scope)`, `ObserveDraft`, `ObserveGallery`, `ObserveLink(flow)`, `ObserveContacts(account, query)` |
+| Commands (~35) | send, send attachment, retry, react, star, mark read, forward (one chat), `StartChat(account, contact)`, edit, delete, pin/archive/mute, leave/report/chat admin, link/unlink, `SubmitLinkStep` (any network), Remember this, Ask, memory import pause/resume/cancel/continue, create Space, assign chats, Select All, invite, join, ask to join, accept or decline a join request, role changes, plan actions, settings, erase |
 | Platform host (~11, answered by Swift/Kotlin) | keychain, push token, notification post, background scheduling, open file, device security, time zone, store purchase hand-off |
 
 - **Observed queries** return a complete first snapshot (a page read from WAL readers in milliseconds), then keyed
@@ -533,33 +533,33 @@ handle`, and a `PlatformHost` callback interface.
   (in the Matrix side) or from our server.
 - **Limits and capabilities reach the UI from the core** (`ObserveAccount`, `ObserveChat` with the network's per-chat
   capabilities), so no constant and no network name is copied into Swift or Kotlin.
-- **New chat goes through bridgev2** (CH-14). `ObserveContacts` lists a login's contacts from the connector's
+- **New chat goes through bridgev2** (CH-14). `ObserveContacts` lists an account's contacts from the connector's
   `GetContactList` and `SearchUsers`, and `StartChat` calls `ResolveIdentifier` with `createChat`, so no network adds
-  code for it. The compose button shows only for logins whose connector implements them.
+  code for it. The compose button shows only for accounts whose connector implements them.
 
 ### 5.6 Lifecycle and background
 
 | Event | Core call | iOS | Android |
 | --- | --- | --- | --- |
 | Process start | `Start` | `App.init` | `Application.onCreate` |
-| Foreground | `Foreground`: probe each login (the network package's liveness probe, for WhatsApp a keepalive IQ, with a 3 s deadline; reconnect at once on failure), then wake the outbox and sync | `scenePhase == .active` | `ProcessLifecycleOwner` ON_START |
+| Foreground | `Foreground`: probe each account (the network package's liveness probe, for WhatsApp a keepalive IQ, with a 3 s deadline; reconnect at once on failure), then wake the outbox and sync | `scenePhase == .active` | `ProcessLifecycleOwner` ON_START |
 | Background | `Background(deadline)`: flush the outbox, hand pending windows to the background uploader; keep the connections for a grace of at most 30 s, ending before the deadline; then disconnect, let open transactions finish, hold new ones, and answer | inside `beginBackgroundTask`, ended after the answer | ON_STOP |
-| Push doorbell | `Wake(deadline, doorbell)`: connect the one login the doorbell names, wait for its offline sync, run `notify`, plan and queue windows, stop | Notification Service Extension (§5.8) | FCM data message → short foreground service or expedited WorkManager |
-| Catch-up | `Wake(deadline)`: connect every login for at most 20 s, ending before the deadline | `BGAppRefreshTask` | WorkManager |
+| Push doorbell | `Wake(deadline, doorbell)`: connect the one account the doorbell names, wait for its offline sync, run `notify`, plan and queue windows, stop | Notification Service Extension (§5.8) | FCM data message → short foreground service or expedited WorkManager |
+| Catch-up | `Wake(deadline)`: connect every account for at most 20 s, ending before the deadline | `BGAppRefreshTask` | WorkManager |
 | Long import | upload loop | `BGContinuedProcessingTask` (iOS 26) and `BGProcessingTask` while running; a background `URLSession` uploads already-written window files while suspended | WorkManager |
 
 - **One platform adapter** maps OS events to these calls, in order: it awaits each call's answer before it makes the
   next, except `Foreground`, which it sends at once and which ends a running `Background` or `Wake`. It passes on the
   deadline the OS states and never picks one: where the OS states none, as Android's ON_STOP does, it sends none, and
   the core bounds the call by a constant of its own (§8.4). Screens never start or stop machinery.
-- **The lifecycle drives bridgev2's own calls.** Each login's client connects and disconnects. `Wake` with a doorbell
-  runs `ConnectBackground` for the one login the doorbell names, with `RawData` `{}`, or connects that login
-  for at most 20 s when its connector has no background mode. Without a doorbell, `Wake` connects every login for at
+- **The lifecycle drives bridgev2's own calls.** Each account's client connects and disconnects. `Wake` with a doorbell
+  runs `ConnectBackground` for the one account the doorbell names, with `RawData` `{}`, or connects that account
+  for at most 20 s when its connector has no background mode. Without a doorbell, `Wake` connects every account for at
   most 20 s. Those are `RunOnce`'s two branches, 20 s included, but `Wake` does not call it: `RunOnce` serves a process
   that runs the bridge once, so it starts the connectors and stops the whole bridge when it returns, while the core's
   bridge outlives a `Wake`, and a `Foreground` keeps a refresh's connections. A failed probe or a new network calls the
   bridge's `ResetNetworkConnections`. The network package adds only the probe (§5.2).
-- **No lock at suspension.** Outside the foreground, `Background` and `Wake` answer only once no login is connected
+- **No lock at suspension.** Outside the foreground, `Background` and `Wake` answer only once no account is connected
   and no SQLite transaction is open in the data directory. Connections stop before writes do, and the network
   redelivers what was not acknowledged. Outside the foreground the core trusts no connection: its timers stop while
   the OS suspends it.
@@ -598,12 +598,12 @@ The core is the only server client.
 
 The existing design is kept, and it generalizes. bridgev2 already has a push-registration interface
 (`PushableNetworkAPI`), which mautrix-whatsapp and mautrix-meta implement for Beeper.
-1. Each login registers its network's push channel with our endpoint through `PushableNetworkAPI`, WhatsApp included.
+1. Each account registers its network's push channel with our endpoint through `PushableNetworkAPI`, WhatsApp included.
    For WhatsApp that is web push to `https://<server>/push/<secret>`.
 2. The network posts encrypted, opaque pushes to it.
-3. The server rings a content-free APNs or FCM doorbell. It names the login by an opaque reference, which the core
+3. The server rings a content-free APNs or FCM doorbell. It names the account by an opaque reference, which the core
    minted when it registered the channel, and carries nothing of the network's push.
-4. The phone wakes the core, which connects that login alone, fetches and decrypts locally and decides what to show.
+4. The phone wakes the core, which connects that account alone, fetches and decrypts locally and decides what to show.
    mautrix-whatsapp answers a push's `pn` to WhatsApp when it has one; ours never has one, since the relay drops the
    push and the core passes `RawData` `{}` (§5.6), and track N measures whether that costs deliveries.
 
@@ -689,7 +689,7 @@ android/                               one Gradle build
   - Android: type-safe Navigation Compose or Navigation 3, with predictive back.
   - C151's back-gesture rule is one stack-level setting.
 - **New chat (CH-14).** The compose button at the top right of Chats opens the contact picker, a route over
-  `ObserveContacts` for a linked login. Picking a contact sends `StartChat`, whose outcome names the chat the picker
+  `ObserveContacts` for a linked account. Picking a contact sends `StartChat`, whose outcome names the chat the picker
   replaces itself with.
 - **Write outcomes are a closed type per command** (for example `Sent | Refused(code) | Unconfirmed | Denied`). It is
   classified once in the core, and each screen has one exhaustive `switch`/`when` (the sibling's `WriteOutcome`). This
@@ -1121,8 +1121,8 @@ yet" from "no reply needed" (SU-6, S11).
   - The staging-only payment bypass by phone number (BI-8) is a configuration flag absent from production config. It
     checks the account's own id, which `RegisterChats` carries.
 - **Push relay.** `POST /push/<secret>` receives a source's web push, finds the registration, keeps nothing of the push
-  and queues a doorbell for the registration's device, naming its login reference. Revoking a device deletes its
-  registrations in the same transaction.
+  and queues a doorbell for the registration's device, naming its linked account reference. Revoking a device deletes
+  its registrations in the same transaction.
 - **Invite email** goes through Resend, once the owner supplies the account. Failures go to `deferred`.
 
 ### 7.8 How devices learn of server changes
@@ -1142,9 +1142,9 @@ yet" from "no reply needed" (SU-6, S11).
 
   Window commits, invalidations and cache writes bump `chat_version`.
 - **Doorbells are durable and coalesced.**
-  - Writes put doorbell rows in `deferred`, keyed by device and login, so a restart loses none.
-  - Each device gets at most one doorbell per 10 s for each login and one for the server's changes, each with its own
-    collapse id, so one login's pushes never hide another's.
+  - Writes put doorbell rows in `deferred`, keyed by device and linked account, so a restart loses none.
+  - Each device gets at most one doorbell per 10 s for each linked account and one for the server's changes, each with
+    its own collapse id, so one linked account's pushes never hide another's.
   - Chat doorbells go only to devices whose user has that canonical chat: the uploader's other phones (ID-3) and
     members who share the source group (C40).
 - This meets C120's requirement ("devices learn of server changes without polling"). It deletes `change_entries`,
@@ -1290,7 +1290,7 @@ needed, is the one file each rule exempts.
 | --- | --- | --- |
 | Network → server | `server/identity/session`'s `Gate`, on the headers before the body is read: a call to a method that needs a session carries a token, which only its digest's device row admits, and nothing else on it is checked; a refusal quotes nothing. Then the call's read limit: the most bytes its schema's bounds allow (`ReadBytesMax`), or the limit every service shares where a field is unbounded; a call admitted without a session always has its own. Then the generated codecs, which refuse a request that does not decode with one fixed error that never quotes it, and a Connect interceptor running protovalidate | Handlers get typed, valid messages and run as the session's `Caller` |
 | Webhooks | One decoder per store, with signature verification | Typed events |
-| Web push → server | The push relay (`server/push`), a route admitted without a session: the secret in its path, whose digest alone finds an endpoint; its body, read through `http.MaxBytesReader` and dropped unread, and its headers, never read; a refusal quotes nothing, and the route is logged by its pattern, never its path | A doorbell owed to the endpoint's device, naming its login |
+| Web push → server | The push relay (`server/push`), a route admitted without a session: the secret in its path, whose digest alone finds an endpoint; its body, read through `http.MaxBytesReader` and dropped unread, and its headers, never read; a refusal quotes nothing, and the route is logged by its pattern, never its path | A doorbell owed to the endpoint's device, naming its linked account |
 | FCM → server | `server/push/fcm`, FCM's one client, with the access tokens `server/google` gives: a send's status, whose 404, or a 400 whose error detail names the field `message.token` and nothing else of the answer, says the token reaches no install, while any other refusal fails the send for a retry; a refusal quotes nothing | A doorbell rung, or dropped as one no install takes |
 | Google token endpoint → server | `server/google`, the one source of a service account's access tokens: the endpoint's answer, refused whole unless it is a 200 of at most 64 KiB that decodes, holding an access token every byte of which is printable ASCII (0x21 to 0x7E) and a lifetime over a minute; a refusal names the status alone and quotes nothing | A token held until a minute before it ends, an hour at most |
 | Identity providers → server | `server/identity/oidc`: the token's signature against its provider's published keys, then issuer, audience, expiry, issue time and nonce; a refusal quotes nothing | A verified identity; `SignIn` takes its nonce once |
@@ -1300,7 +1300,7 @@ needed, is the one file each rule exempts.
 | OpenAI → server | `server/llm`, the only OpenAI client: each answer against the schema its request sent, refused whole if it breaks it; then each memory against the memory contract, and every ref an answer writes against the refs its call showed, dropping what fails with its reason; a refusal quotes nothing | Typed outputs that hold what passed, and what was dropped with its reason; `server/ingest` resolves their refs and trusts them |
 | Source network → core | The upstream connector converts; the Matrix side maps bridgev2's calls into product rows | Store and queries trust them |
 | Server → core | The generated Connect client (tolerant decode) | Trusted |
-| OS push → core | `core/doorbell` decodes the doorbell from the OS payload and applies the schema's protovalidate rules. A refusal quotes nothing | The core uses the validated login reference and hands the original payload to bridgev2 for that login |
+| OS push → core | `core/doorbell` decodes the doorbell from the OS payload and applies the schema's protovalidate rules. A refusal quotes nothing | The core uses the validated linked account reference and hands the original payload to bridgev2 for that linked account |
 | Core ↔ UI (in process), `Start`'s config included | None: both sides use generated types | Trusted |
 | Database → code | sqlc-typed rows | Trusted |
 | Fixture files → tests | The test harness's own decoders (`tools/internal/scope` lists its packages), which only tests import | Tests get typed fixtures |
@@ -1365,7 +1365,7 @@ gate per batch, so the lock does not queue lanes for hours (the sibling's lesson
    - a whatsmeow handler of ours would run after the connector's, so it would see events the connector already changed
      in place, and none after the connector's handler fails;
    - only the recorder build sets the hook, and the tap never calls its client's `MSend` or `MSave`, which would send
-     stats to WhatsApp or write login metadata.
+     stats to WhatsApp or write account metadata.
 
    A debug-build tag writes type-tagged lines for every inbound event (messages, history chunks, receipts, app state,
    LID mappings) and for outbound results. Replay therefore runs the upstream connector, bridgev2 and our Matrix side,
@@ -1798,7 +1798,7 @@ walkthroughs, not code volume. As an indication only, expect about two months of
 | Track | Scope | Exit criteria |
 | --- | --- | --- |
 | **S: server** | Auth (including the dev provider), devices, state, `UploadWindow` with the ported pipeline, the processed set, memories browse/search/by-sources, deletes, Remember this. Then Spaces and `authz`, Space search, the suggestion cache with epochs, Ask, billing, the push relay, erasure | **G1:** a real WhatsApp message on a test number, received by the new core through `core/cmd/devclient`, becomes a memory on staging-v3. The memory is visible through `MemoryService`, with no shims in the RN app. Also: L4 race tests pass for the window path: two devices uploading one chat, duplicates, and deletes in the lane. The suggestion cache's S06 race tests come with the cache, before G4 |
-| **C: core** | `core.sqlite`; the Matrix side; the WhatsApp network package with history uncapped; outgoing commands through `QueueMatrixEvent`; generic login steps; per-chat capabilities; observed queries with diffs; lifecycle; the generated server client; the upload queue; the replay suite; the history-loop fix upstream | **G2a:** the replay suite shows every walkthrough defect fixed, pins and archives kept, no history cap, lost chunks re-requested, and the resume probe reconnecting a half-open socket. Lint shows no `DangerousInternals`, upstream-table SQL or protocol client outside `networks/` |
+| **C: core** | `core.sqlite`; the Matrix side; the WhatsApp network package with history uncapped; outgoing commands through `QueueMatrixEvent`; generic link steps; per-chat capabilities; observed queries with diffs; lifecycle; the generated server client; the upload queue; the replay suite; the history-loop fix upstream | **G2a:** the replay suite shows every walkthrough defect fixed, pins and archives kept, no history cap, lost chunks re-requested, and the resume probe reconnecting a half-open socket. Lint shows no `DangerousInternals`, upstream-table SQL or protocol client outside `networks/` |
 | **N: notifications without the Apple account** | The wrong-doorbell rate measured on Android; the core's doorbell `Wake` on Android and in the dev client; the extension target built; its memory measured with a desktop harness | A number for the owner's entitlement decision, and a `Wake` path proven on Android. **G2b moves to Phase 4**, after the Apple Developer Program (D7) |
 | **U: UI spikes** (iOS first) | The timeline against a fake diff stream: 10,000 mixed rows, prepends, inserts, sends, keyboard, reply sheet. Tokens and the ~20 components with previews | **G3:** no frame where a visible row moves without an animation; jank within the platform budget; the iOS list implementation chosen. Then a **re-plan checkpoint** (D1 is locked; G3 chooses how, not whether) |
 
@@ -1828,7 +1828,7 @@ walkthroughs, not code volume. As an indication only, expect about two months of
 - Delete `packages/`, `tests/`, `scripts/`, `tooling/`, the Bun workspace and the TS configs.
 
 **Phase 6: Instagram and Messenger to first-class parity, then more networks** (after WhatsApp v1, D6).
-- They run on the same Matrix side, login steps, capabilities and UI from day one, and their replay canaries run from
+- They run on the same Matrix side, link steps, capabilities and UI from day one, and their replay canaries run from
   Phase 2. This phase brings them to the same parity checklist, judged against each source app.
 - Distribution waits on the licence route (D9).
 - Every further bridgev2 network is an `add-network` ticket.
@@ -1932,17 +1932,17 @@ architect's decision on V1-25's review). §6.2 lists both apps' projects as they
 and the lint rules included, and §12 points to it. §7.7 and §7.9 make `SignIn` register the device, whose row holds
 its session, so `DeviceService` has no `Register` (proposal 0006); §8.3 adds identity providers' tokens, verified by
 `server/identity/oidc`. On the chief architect's decisions on V2-06's review, §5.6 has the lifecycle drive
-bridgev2's own calls, with only the probe added; `Background` takes a deadline and answers once no login is connected
+bridgev2's own calls, with only the probe added; `Background` takes a deadline and answers once no account is connected
 and no transaction is open, and `Foreground` ends a running `Background` or `Wake`. §5.5 bounds every host call by its
 caller's deadline. On the chief architect's decisions on V1-12's review, §7.2 makes `server/replica`'s whole-file
 copies the only backup, with Fly's volume snapshots off, and has what a restore loses fail closed: windows are
 acknowledged and access removals answered only once the bucket holds them, versions come from the clock, and a
 restore empties the suggestion cache. §7.7 erases a tenant file's copy before the file, and every boot re-applies the
 deletion log. R4 accepts losing the host and the bucket together. On the chief architect's ruling on V2-06's second
-security review, a doorbell names one login by an opaque reference and carries nothing of the network's push: `Wake`
-runs only that login's `ConnectBackground`, with the doorbell as `RawData`, and a refresh connects every login for at
-most 20 s, as bridgev2's `RunOnce` does. `Wake` takes a deadline and an optional doorbell, with no reason, and
-doorbells coalesce per device and login. §8.3 decides a new boundary on its table first. On the chief architect's
+security review, a doorbell names one account by an opaque reference and carries nothing of the network's push: `Wake`
+runs only that account's `ConnectBackground`, with the doorbell as `RawData`, and a refresh connects every account for
+at most 20 s, as bridgev2's `RunOnce` does. `Wake` takes a deadline and an optional doorbell, with no reason, and
+doorbells coalesce per device and account. §8.3 decides a new boundary on its table first. On the chief architect's
 decision on proposal 0007, §12 has `check:binaries` refuse compiled code and archives anywhere in the tree, with an
 allowlist that grows only by proposal, and §10.3 lists repository checks among the rule kinds. On the chief
 architect's rulings on V2-06's and V1-12's reviews, §5.6 has the platform adapter pass on only the deadline the OS
@@ -2054,7 +2054,7 @@ a real platform. Ids are from `01-requirements.md` §3.1 (to become `docs/produc
 | CH-12 (motion, no jumps) | §6.4, §6.5 | the jank harness, L3, L6 | G3, G4 |
 | CH-13 (event-driven updates) | §5.5 observed queries, §7.8 | L4, L6 | G4 |
 | CH-14 (the home screen, new chat) | §5.5 `StartChat`, §6.3 | L2, L3, L6 | G4 |
-| CN-1…CN-7 (linking any network through generic login steps, identity, policy, multiple accounts, replacement phone) | §5.3, §5.8, §6.6 | L2 protocol, L6, L7 | G5 (Instagram and Messenger parity: Phase 6) |
+| CN-1…CN-7 (linking any network through generic link steps, identity, policy, multiple accounts, replacement phone) | §5.3, §5.8, §6.6 | L2 protocol, L6, L7 | G5 (Instagram and Messenger parity: Phase 6) |
 | HI-1 (phone import, re-requests, progress per app) | §5.3 the backfill queue and per-chat full sync, §5.4 `history`, §6.4 the history ring | L2 | G2a, G5 |
 | HI-2…HI-4 (memory import, quota, gift, share, pause/resume/cancel, coverage) | §5.7, §7.3, §7.8 | L4, L5 | G1, G5 |
 | ME-1…ME-3 (immutable cited memories, supersession, source changes) | §7.2, §7.3, §7.5 | L4, evals | G1 |

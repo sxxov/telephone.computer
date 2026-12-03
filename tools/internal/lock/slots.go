@@ -27,8 +27,8 @@ const (
 	SlotsFloor = 3 << 30
 )
 
-// retell is how long a job waits before it says again what it waits for, when only the numbers changed.
-const retell = 5 * time.Minute
+// retellAfter is how long a job waits before it says again what it waits for, when only the numbers changed.
+const retellAfter = 5 * time.Minute
 
 // SlotVar names the slot a process and everything it starts runs in. A heavy job that finds it set runs in that slot,
 // so the gate's steps, and a task a heavy task starts, never wait for a second slot while holding one.
@@ -44,7 +44,7 @@ type HeavySlots struct {
 	Free func(dir string) (uint64, error)
 	// Poll is how often a waiting job looks again.
 	Poll time.Duration
-	// Held is the slot this process already runs in (HeldVar), or "".
+	// Held is the slot this process already runs in (SlotVar), or "".
 	Held string
 }
 
@@ -56,9 +56,9 @@ func FindMachineSlots(gitDir string) HeavySlots {
 }
 
 // Take takes a slot for holder, waiting while none is free or the disk is under the floor. It calls waiting with what
-// it waits for, a slot or the disk, when that changes, and every 5 minutes while only the holders or the free bytes
-// do. It stops waiting when ctx is done, and returns ctx's error. A process that already runs in a slot (Held) gets
-// that one at once. The lock's Path is the slot, for HeldVar in what the holder starts.
+// it waits for, a slot or the disk, when that changes, and again after retellAfter while only the holders or the free
+// bytes do. It stops waiting when ctx is done, and returns ctx's error. A process that already runs in a slot (Held)
+// gets that one at once. The lock's Path is the slot, for SlotVar in what the holder starts.
 func (h HeavySlots) Take(ctx context.Context, holder string, waiting func(reason string)) (*Lock, error) {
 	if h.Held != "" {
 		return &Lock{Path: h.Held}, nil
@@ -70,7 +70,7 @@ func (h HeavySlots) Take(ctx context.Context, holder string, waiting func(reason
 	var at time.Time
 	unnamedBefore := false
 	for {
-		held, reason, unnamed, err := h.try(holder)
+		held, reason, unnamed, err := h.tryTake(holder)
 		if held != nil || err != nil {
 			return held, err
 		}
@@ -79,7 +79,7 @@ func (h HeavySlots) Take(ctx context.Context, holder string, waiting func(reason
 		hold := unnamed && !unnamedBefore
 		unnamedBefore = unnamed
 		kind, _, _ := strings.Cut(reason, ":")
-		if was, _, _ := strings.Cut(told, ":"); !hold && (kind != was || time.Since(at) >= retell) && waiting != nil {
+		if was, _, _ := strings.Cut(told, ":"); !hold && (kind != was || time.Since(at) >= retellAfter) && waiting != nil {
 			waiting(reason)
 			told, at = reason, time.Now()
 		}
@@ -91,8 +91,8 @@ func (h HeavySlots) Take(ctx context.Context, holder string, waiting func(reason
 	}
 }
 
-// try takes a free slot, or says why it could not, and whether a slot it found held had no holder's name in it.
-func (h HeavySlots) try(holder string) (held *Lock, reason string, unnamed bool, err error) {
+// tryTake takes a free slot, or says why it could not, and whether a slot it found held had no holder's name in it.
+func (h HeavySlots) tryTake(holder string) (held *Lock, reason string, unnamed bool, err error) {
 	free, err := h.Free(h.Dir)
 	if err != nil {
 		return nil, "", false, err

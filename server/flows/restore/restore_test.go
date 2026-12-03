@@ -70,7 +70,7 @@ func TestRemovedAccessStaysRemovedWhenTheHostIsLost(t *testing.T) {
 		return err
 	}
 	const id = "00000000-0000-4000-8000-0000000000a1"
-	chat := canon.FormatChatKey("testnet", "login", "a")
+	chat := canon.FormatChatKey("testnet", "linked", "a")
 	_, err = apiv1connect.NewSpaceServiceClient(phone, url).Create(t.Context(), &apiv1.SpaceServiceCreateRequest{
 		SpaceId: id, Name: "Agents", Plan: apiv1.Plan_PLAN_TEAM, Chats: &apiv1.Chats{Keys: []string{chat}},
 	})

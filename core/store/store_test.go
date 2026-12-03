@@ -29,7 +29,7 @@ var coreSQLite = templates.New(Open)
 const testNetwork = "testnet"
 
 // seedKey is the key of the chat seedChat writes.
-var seedKey = canon.FormatChatKey(testNetwork, "login", "conversation")
+var seedKey = canon.FormatChatKey(testNetwork, "account", "conversation")
 
 // seedChatID is the id of the chat seedChat writes: the first chat of a file.
 const seedChatID = 1
@@ -37,7 +37,7 @@ const seedChatID = 1
 // seedChat writes an account, a chat of it keyed seedKey, and the people in it: two named, one with a number too,
 // and one known only by number.
 func seedChat(q *coredb.Queries) error {
-	account, err := q.ReadAccount(context.Background(), coredb.ReadAccountParams{Network: testNetwork, LoginID: "login"})
+	account, err := q.ReadAccount(context.Background(), coredb.ReadAccountParams{Network: testNetwork, LoginID: "account"})
 	if err != nil {
 		return err
 	}

@@ -16,7 +16,7 @@ import (
 // constant of a basic type passes, whether written out, named, joined from constants or of an alias; a constant of a
 // named type with an Error method is found, as is a value made at run time, an error among them; a test's panic and a
 // panic in a file every build compiles are not the recorder's.
-func TestFixture(t *testing.T) {
+func TestPanics(t *testing.T) {
 	t.Parallel()
 	dir := fixture.PrepareListed(t, filepath.Join("testdata", "core"))
 	marks, err := driver.ReadMarks(dir, ".go", driver.SlashMark)

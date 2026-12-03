@@ -103,7 +103,7 @@ type UploadWindowRequest struct {
 	// Who sent the messages and their context, each sender once, with the name the device shows for them: at most
 	// WhatsApp's group member cap.
 	Participants []*Participant `protobuf:"bytes,6,rep,name=participants,proto3" json:"participants,omitempty"`
-	// The owner's own sender ids in this chat: their login's, from any of their devices, within the same cap.
+	// The owner's own sender ids in this chat: their linked account's, from any of their devices, within the same cap.
 	Self []string `protobuf:"bytes,7,rep,name=self,proto3" json:"self,omitempty"`
 	// How long the call may wait for the window's processing to finish, in milliseconds: core/sync's liveWait for a live
 	// window in the foreground, so its answer carries the summary; 0 to be answered once the window is accepted. At most
@@ -717,7 +717,7 @@ type RegisterChatsRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The chats, each once; an account with more registers them over several calls.
 	Chats []*RegisteredChat `protobuf:"bytes,1,rep,name=chats,proto3" json:"chats,omitempty"`
-	// The account's own id at its network, as bridgev2 names the login: a WhatsApp account's is its phone number in
+	// The account's own id at its network, as bridgev2 names the account: a WhatsApp account's is its phone number in
 	// international form, digits alone. Only a build for a staging server, which the core's build configuration knows,
 	// sends it, for the payment bypass (BI-8); every other build sends it empty, so it never reaches production. A server
 	// reads it only with the bypass on.
@@ -965,7 +965,7 @@ type RememberRequest struct {
 	Context []*WindowMessage `protobuf:"bytes,3,rep,name=context,proto3" json:"context,omitempty"`
 	// Who sent the message and its context, each sender once, with the name the device shows for them.
 	Participants []*Participant `protobuf:"bytes,4,rep,name=participants,proto3" json:"participants,omitempty"`
-	// The owner's own sender ids in this chat: their login's, from any of their devices.
+	// The owner's own sender ids in this chat: their linked account's, from any of their devices.
 	Self          []string `protobuf:"bytes,5,rep,name=self,proto3" json:"self,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache

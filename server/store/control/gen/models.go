@@ -60,12 +60,12 @@ type Entitlement struct {
 	Until   sql.NullInt64
 }
 
-type PushLogin struct {
-	DeviceID string
-	Login    string
-	Secret   string
-	SetAt    int64
-	RungAt   int64
+type PushLinkedAccount struct {
+	DeviceID      string
+	LinkedAccount string
+	Secret        string
+	SetAt         int64
+	RungAt        int64
 }
 
 type PushRegistration struct {

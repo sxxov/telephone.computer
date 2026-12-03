@@ -16,8 +16,8 @@ func listRules(t *testing.T) []Rule {
 	return rules
 }
 
-// read parses a configuration as SwiftLint's custom_rules, keeping their order.
-func read(t *testing.T, config []byte) []Rule {
+// readConfig parses a configuration as SwiftLint's custom_rules, keeping their order.
+func readConfig(t *testing.T, config []byte) []Rule {
 	t.Helper()
 	var doc struct {
 		Custom yaml.Node `yaml:"custom_rules"`
@@ -65,7 +65,7 @@ func TestTheConfigurationReadsBackAsTheRules(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	got := read(t, config)
+	got := readConfig(t, config)
 	if len(got) != len(rules) {
 		t.Fatalf("%d rules read back, want %d:\n%s", len(got), len(rules), config)
 	}

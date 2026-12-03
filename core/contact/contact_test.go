@@ -25,7 +25,7 @@ import (
 	"telephone.computer/shared/logging"
 )
 
-// addressBook is a login's connector that lists its contacts and searches them by name, as mautrix-whatsapp's does
+// addressBook is an account's connector that lists its contacts and searches them by name, as mautrix-whatsapp's does
 // from its store, with bridgev2's ghost of each.
 type addressBook struct {
 	bridgev2.NetworkAPI
@@ -62,11 +62,11 @@ func (a *addressBook) ResolveIdentifier(context.Context, string, bool) (*bridgev
 	return nil, errors.ErrUnsupported
 }
 
-// The picker lists the contacts the login's connector lists through bridgev2's provisioning, people the phone has
+// The picker lists the contacts the account's connector lists through bridgev2's provisioning, people the phone has
 // never chatted with among them, each named as the connector names them, with their letters, and the list writes no
-// row for them; a query lists what the connector's search finds. A key that names no login lists nobody, and before
+// row for them; a query lists what the connector's search finds. A key that names no account lists nobody, and before
 // Start the picker fails as the store's load does.
-func TestThePickerListsALoginsContactsAsItsConnectorNamesThem(t *testing.T) {
+func TestThePickerListsAnAccountsContactsAsItsConnectorNamesThem(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		errNotStarted := errors.New("not started")
@@ -94,7 +94,7 @@ func TestThePickerListsALoginsContactsAsItsConnectorNamesThem(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		br, err := network.Start(t.Context(), built, bridge.Stop, "@user:example.com", database.UserLogin{ID: "login"})
+		br, err := network.Start(t.Context(), built, bridge.Stop, "@user:example.com", database.UserLogin{ID: "account"})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -105,12 +105,12 @@ func TestThePickerListsALoginsContactsAsItsConnectorNamesThem(t *testing.T) {
 			account, query          string
 			names, initials, detail []string
 		}{
-			"the contact list": {account: canon.FormatAccountKey("testnet", "login"),
+			"the contact list": {account: canon.FormatAccountKey("testnet", "account"),
 				names: []string{"Aisyah Rahman", "Bobby"}, initials: []string{"AR", "B"},
 				detail: []string{"+60111", "+60222"}},
-			"a search": {account: canon.FormatAccountKey("testnet", "login"), query: "bob",
+			"a search": {account: canon.FormatAccountKey("testnet", "account"), query: "bob",
 				names: []string{"Bobby"}, initials: []string{"B"}, detail: []string{"+60222"}},
-			"another login": {account: canon.FormatAccountKey("testnet", "other")},
+			"another account": {account: canon.FormatAccountKey("testnet", "other")},
 		} {
 			ctx, cancel := context.WithCancel(t.Context())
 			var rows []*corev1.ContactRow

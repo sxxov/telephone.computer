@@ -13,7 +13,6 @@ import (
 
 var errFailed = errors.New("the unit of work failed")
 
-// countRows counts t's rows.
 func countRows(db *sql.DB) (int, error) {
 	var n int
 	err := db.QueryRow("SELECT count(*) FROM t").Scan(&n)
@@ -57,9 +56,9 @@ func TestAUnitOfWorkCommitsWholeOrNotAtAll(t *testing.T) {
 	}
 }
 
-// The channel NextCommit gives out closes at the next commit, and only then: a write that fails, or a read, leaves it
-// open. Each commit hands out a new one.
-func TestNextCommitClosesAtTheNextCommitOnly(t *testing.T) {
+// The channel WaitNextCommit gives out closes at the next commit, and only then: a write that fails, or a read, leaves
+// it open. Each commit hands out a new one.
+func TestWaitNextCommitClosesAtTheNextCommitOnly(t *testing.T) {
 	t.Parallel()
 	path := filepath.Join(t.TempDir(), "test.db")
 	writer, werr := templates.OpenMattn(t.Context(), path)

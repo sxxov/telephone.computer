@@ -9,7 +9,7 @@ import (
 func TestLinkedImportsEveryPackage(t *testing.T) {
 	t.Parallel()
 	gen := newPlugin(t, `message_type { name: "M" }`)
-	if err := goLinked(gen, listGenerated(gen), "x/gen"); err != nil {
+	if err := writeGoLinked(gen, listGenerated(gen), "x/gen"); err != nil {
 		t.Fatal(err)
 	}
 	files := gen.Response().GetFile()
@@ -21,7 +21,7 @@ func TestLinkedImportsEveryPackage(t *testing.T) {
 			t.Errorf("want %q in\n%s", want, files[0].GetContent())
 		}
 	}
-	if err := goLinked(gen, listGenerated(gen), ""); err == nil {
+	if err := writeGoLinked(gen, listGenerated(gen), ""); err == nil {
 		t.Error("go-linked ran without go_package_prefix")
 	}
 }

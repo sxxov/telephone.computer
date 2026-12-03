@@ -74,11 +74,11 @@ var errStaleChallenge = errors.New("this challenge is not the one sent to this p
 	"set the registration again without it")
 
 // SetPushRegistration sets where the server rings the calling device once the device has proven it holds the gateway
-// token, and gives the login it names a new web push endpoint, whose secret control.db keeps only as a digest. A
-// device that has not proven the token is sent a challenge doorbell, outside any transaction, and answered unproven;
+// token, and gives the linked account it names a new web push endpoint, whose secret control.db keeps only as a digest.
+// A device that has not proven the token is sent a challenge doorbell, outside any transaction, and answered unproven;
 // it proves the token by echoing the challenge. A proven token leaves every other device that held it, another
-// account's included, with their logins' endpoints (RFC §7.7), and a token change keeps the device's endpoints. A
-// device signed out while the call ran gets session.RefuseSignedOut, as the gate answers.
+// account's included, with their linked accounts' endpoints (RFC §7.7), and a token change keeps the device's
+// endpoints. A device signed out while the call ran gets session.RefuseSignedOut, as the gate answers.
 func (s *Service) SetPushRegistration(ctx context.Context, req apiv1server.SetPushRegistrationRequest) (
 	*apiv1.SetPushRegistrationResponse, error,
 ) {
@@ -107,7 +107,7 @@ func (s *Service) SetPushRegistration(ctx context.Context, req apiv1server.SetPu
 		if set == 0 {
 			return session.RefuseSignedOut()
 		}
-		return setLogin(ctx, q, caller.Device, req.Login, secret)
+		return setLinkedAccount(ctx, q, caller.Device, req.Login, secret)
 	})
 	switch {
 	case errors.Is(err, errUnproven) && req.Challenge.CountBytes() > 0:
@@ -126,8 +126,9 @@ func (s *Service) SetPushRegistration(ctx context.Context, req apiv1server.SetPu
 	return &apiv1.SetPushRegistrationResponse{Proven: true, Endpoint: s.pushURL + secret}, nil
 }
 
-// checkProven gives the login a new endpoint when device holds the token already, proven by an earlier call, and
-// returns errUnproven when it does not. A device signed out meanwhile gets session.RefuseSignedOut, and no challenge.
+// checkProven gives the linked account a new endpoint when device holds the token already, proven by an earlier call,
+// and returns errUnproven when it does not. A device signed out meanwhile gets session.RefuseSignedOut, and no
+// challenge.
 func checkProven(ctx context.Context, q *controldb.Queries, device string,
 	req apiv1server.SetPushRegistrationRequest, secret string,
 ) error {
@@ -135,7 +136,7 @@ func checkProven(ctx context.Context, q *controldb.Queries, device string,
 		DeviceID: device, Gateway: req.Gateway, Token: req.Token,
 	})
 	if err != nil || proven {
-		return errors.Join(err, setLogin(ctx, q, device, req.Login, secret))
+		return errors.Join(err, setLinkedAccount(ctx, q, device, req.Login, secret))
 	}
 	signedIn, err := q.CheckDeviceSignedIn(ctx, device)
 	switch {
@@ -147,25 +148,27 @@ func checkProven(ctx context.Context, q *controldb.Queries, device string,
 	return errUnproven
 }
 
-// loginsMax is how many logins' endpoints a device keeps at most (SetPushRegistration's contract): one session can make
-// the server keep and ring only so many endpoints.
-const loginsMax = 3
+// linkedMax is how many linked accounts' endpoints a device keeps at most (SetPushRegistration's contract): one session
+// can make the server keep and ring only so many endpoints.
+const linkedMax = 3
 
-// setLogin gives login on device, whose registration the write has found or set, an endpoint with secret, replacing the
-// one before; a call that names no login sets none. A new login on a device that keeps loginsMax already replaces the
-// endpoint set longest ago, which stops working, rather than being refused: nothing else removes a login's endpoint, so
-// a refusal would leave a device that relinks a chat app with no endpoint until it signs out.
-func setLogin(ctx context.Context, q *controldb.Queries, device, login, secret string) error {
-	if login == "" {
+// setLinkedAccount gives the linked account reference names on device, whose registration the write has found or set,
+// an endpoint with secret, replacing the one before; a call that names no linked account sets none. A new linked
+// account on a device that keeps linkedMax already replaces the endpoint set longest ago, which stops working, rather
+// than being refused: nothing else removes a linked account's endpoint, so a refusal would leave a device that relinks
+// a chat app with no endpoint until it signs out.
+func setLinkedAccount(ctx context.Context, q *controldb.Queries, device, reference, secret string) error {
+	if reference == "" {
 		return nil
 	}
-	if err := q.EvictPushLogin(ctx, controldb.EvictPushLoginParams{
-		DeviceID: device, Login: login, Keep: loginsMax - 1,
+	if err := q.EvictPushLinkedAccount(ctx, controldb.EvictPushLinkedAccountParams{
+		DeviceID: device, LinkedAccount: reference, Keep: linkedMax - 1,
 	}); err != nil {
 		return err
 	}
-	return q.SetPushLogin(ctx, controldb.SetPushLoginParams{
-		DeviceID: device, Login: login, Secret: digest.Sum(digest.PushSecret, secret), SetAt: time.Now().UnixMilli(),
+	return q.SetPushLinkedAccount(ctx, controldb.SetPushLinkedAccountParams{
+		DeviceID: device, LinkedAccount: reference, Secret: digest.Sum(digest.PushSecret, secret),
+		SetAt: time.Now().UnixMilli(),
 	})
 }
 

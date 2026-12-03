@@ -24,8 +24,8 @@ func Write(t testing.TB, root string, contents map[string]string) {
 	}
 }
 
-// FindRepositoryRoot returns the repository's root, the folder that holds go.work, as a path from the test's folder: where
-// a test that walks the repository starts. A file of it the test reads goes through FindOutside.
+// FindRepositoryRoot returns the repository's root, the folder that holds go.work, as a path from the test's folder:
+// where a test that walks the repository starts. A file of it the test reads goes through FindOutside.
 func FindRepositoryRoot(t testing.TB) string {
 	t.Helper()
 	root, err := findNearest(".", "go.work")
@@ -35,8 +35,8 @@ func FindRepositoryRoot(t testing.TB) string {
 	return root
 }
 
-// findNearest returns the nearest folder at or above the folder dir that holds a file named marker: go.mod for the module dir is
-// in, go.work for its repository. It is written from dir, as dir is: ".." from a package's folder, say.
+// findNearest returns the nearest folder at or above the folder dir that holds a file named marker: go.mod for the
+// module dir is in, go.work for its repository. It is written from dir, as dir is: ".." from a package's folder, say.
 func findNearest(dir, marker string) (string, error) {
 	for {
 		if _, err := os.Stat(filepath.Join(dir, marker)); err == nil {
@@ -61,8 +61,8 @@ func isWithin(dir, path string) bool {
 	return dirErr == nil && pathErr == nil && err == nil && filepath.IsLocal(rel)
 }
 
-// ReadFiles returns the files under root, slash-separated paths relative to root mapped to their contents, as Write takes
-// them. It fails the test on any error.
+// ReadFiles returns the files under root, slash-separated paths relative to root mapped to their contents, as Write
+// takes them. It fails the test on any error.
 func ReadFiles(t testing.TB, root string) map[string]string {
 	t.Helper()
 	files := map[string]string{}

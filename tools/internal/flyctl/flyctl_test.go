@@ -18,8 +18,8 @@ func TestAReleaseAndARehearsalOfOneCommitTagTheirImagesApart(t *testing.T) {
 		name      string
 		got, want []string
 	}{
-		{"show", flyctl.Show(), []string{"config", "show", "--local", "--config", "server/fly.toml"}},
-		{"release", flyctl.Release(commit), []string{
+		{"show", flyctl.BuildShow(), []string{"config", "show", "--local", "--config", "server/fly.toml"}},
+		{"release", flyctl.BuildRelease(commit), []string{
 			"deploy", "--config", "server/fly.toml", "--remote-only", "--ha=false", "--image-label", label,
 		}},
 		{"rehearsal", flyctl.BuildRehearsal(commit), []string{
@@ -32,9 +32,9 @@ func TestAReleaseAndARehearsalOfOneCommitTagTheirImagesApart(t *testing.T) {
 		}
 	}
 	if got, want := flyctl.FormatImage("app", flyctl.FormatDrillTag(commit)), "registry.fly.io/app:drill-"+label; got != want {
-		t.Errorf("Image = %q; want %q", got, want)
+		t.Errorf("FormatImage = %q; want %q", got, want)
 	}
-	if flyctl.FormatDrillTag(commit) == flyctl.ReleaseTag(commit) {
-		t.Errorf("a rehearsal's tag is the release's, %q", flyctl.ReleaseTag(commit))
+	if flyctl.FormatDrillTag(commit) == flyctl.FormatReleaseTag(commit) {
+		t.Errorf("a rehearsal's tag is the release's, %q", flyctl.FormatReleaseTag(commit))
 	}
 }

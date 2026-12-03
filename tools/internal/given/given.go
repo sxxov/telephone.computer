@@ -9,7 +9,7 @@
 // x++ give x a value made of x and y, which no constant is.
 //
 // A write through a local into what it refers to (through a pointer, a map, a slice or a channel) is one through each
-// variable, field or element the local was given (Aliases) too: m := c.seen; m[k] = v gives c.seen the key k.
+// variable, field or element the local was given (ListAliased) too: m := c.seen; m[k] = v gives c.seen the key k.
 //
 // A variable whose every value the package does not show is open: one whose address is taken (by & or a method's
 // pointer receiver, but a call of a buffer's method that keeps no pointer to it), a buffer whose write method is taken
@@ -83,7 +83,7 @@ type Index struct {
 	methods map[string][]*types.Func
 	called  map[*ast.Ident]bool // the identifiers that name a call's function, or method
 	inPlace map[*ast.FuncLit]bool
-	kept    map[*ast.UnaryExpr]bool // the &target another package's call writes into (Destination), keeping no pointer
+	kept    map[*ast.UnaryExpr]bool // the &target another package's call writes into (FindCallDestination), keeping no pointer
 	// declares holds the identifier that declares each variable, or a type switch's binding for a clause's.
 	declares map[*types.Var]*ast.Ident
 	funcRuns                 // what runs the functions the package hands on (runs.go)
@@ -119,7 +119,7 @@ func run(pass *analysis.Pass) (any, error) {
 		}
 	}
 	for _, file := range x.files {
-		x.record(file)
+		x.recordFile(file)
 	}
 	x.followFields()
 	x.recordDeclaredRuns()
@@ -154,13 +154,13 @@ func (x *Index) declare(decl *ast.FuncDecl, code bool) {
 		}
 	}
 	for p := range sig.Params().Variables() {
-		x.track(fn, p, fn.Exported())
+		x.trackParam(fn, p, fn.Exported())
 	}
 }
 
-// track notes p as a parameter of key's, given what the package's calls give it, and open too when open: another
+// trackParam notes p as a parameter of key's, given what the package's calls give it, and open too when open: another
 // package may give it anything.
-func (x *Index) track(key any, p *types.Var, open bool) {
+func (x *Index) trackParam(key any, p *types.Var, open bool) {
 	if open {
 		x.open[p] = true
 	}
@@ -218,8 +218,8 @@ func (x *Index) noteBody(key any, sig *types.Signature, ftype *ast.FuncType, bod
 	}
 }
 
-// record notes what file gives each tracked variable, and which are open.
-func (x *Index) record(file *ast.File) {
+// recordFile notes what file gives each tracked variable, and which are open.
+func (x *Index) recordFile(file *ast.File) {
 	ast.Inspect(file, func(node ast.Node) bool {
 		switch node := node.(type) {
 		case *ast.FuncDecl:
@@ -278,7 +278,7 @@ func (x *Index) record(file *ast.File) {
 			x.give(node.X, value{&ast.BinaryExpr{X: node.X, OpPos: node.TokPos, Op: op, Y: one}, -1}, false)
 		case *ast.SendStmt:
 			x.give(node.Chan, value{node.Value, -1}, true)
-			x.reach(node.Chan, node.Value)
+			x.recordReached(node.Chan, node.Value)
 		case *ast.CompositeLit:
 			x.noteLiteral(node)
 		case *ast.UnaryExpr:
@@ -468,7 +468,7 @@ func (x *Index) markLate(body *ast.BlockStmt, ftype *ast.FuncType) {
 	})
 }
 
-// FindRoot is the variable expr names through fields, indexes, slices, dereferences and address-taking, or nil.
+// FindRoot returns the variable expr names through fields, indexes, slices, dereferences and address-taking, or nil.
 func (x *Index) FindRoot(expr ast.Expr) *types.Var {
 	switch expr := ast.Unparen(expr).(type) {
 	case *ast.Ident:
@@ -511,7 +511,7 @@ func (x *Index) handBack() {
 					}
 					reached[[2]ast.Expr{src.expr, w}] = true
 					x.give(src.expr, value{w, -1}, true)
-					x.reach(src.expr, w)
+					x.recordReached(src.expr, w)
 					added = true
 				}
 			}
@@ -565,7 +565,7 @@ func (x *Index) ListWritten(v *types.Var) []ast.Expr { return x.written[v] }
 func (x *Index) IsLate(v *types.Var) bool { return x.late[v] }
 
 // ListReturns are the values lit's returns give, each once, but those of the literals inside it: what a return names, a
-// bare return's named results, and a named result a deferred call may set (Late).
+// bare return's named results, and a named result a deferred call may set (IsLate).
 func (x *Index) ListReturns(lit *ast.FuncLit) []ast.Expr {
 	var all []ast.Expr
 	seen := map[ast.Expr]bool{}
@@ -579,9 +579,6 @@ func (x *Index) ListReturns(lit *ast.FuncLit) []ast.Expr {
 	}
 	return all
 }
-
-// What a write gives the variables and fields it is reached through, and what it reaches through a local that aliases
-// another value.
 
 // give records v given to target: a variable, a field, or what a pointer, slice, map or channel target refers to,
 // which is a write into part of each variable and field it is reached through (part).
@@ -603,25 +600,25 @@ func (x *Index) give(target ast.Expr, v value, part bool) {
 			}
 			x.give(target.X, v, true)
 			if sel.Indirect() {
-				x.reach(target.X, v.expr)
+				x.recordReached(target.X, v.expr)
 			}
 		}
 	case *ast.IndexExpr:
 		if _, isMap := x.info.TypeOf(target.X).Underlying().(*types.Map); isMap {
 			x.give(target.X, value{target.Index, -1}, true)
-			x.reach(target.X, target.Index)
+			x.recordReached(target.X, target.Index)
 		}
 		x.give(target.X, v, true)
 		if IsReference(x.info.TypeOf(target.X)) {
-			x.reach(target.X, v.expr)
+			x.recordReached(target.X, v.expr)
 		}
 	case *ast.StarExpr:
 		x.give(target.X, v, true)
-		x.reach(target.X, v.expr)
+		x.recordReached(target.X, v.expr)
 	case *ast.SliceExpr:
 		x.give(target.X, v, true)
 		if IsReference(x.info.TypeOf(target.X)) {
-			x.reach(target.X, v.expr)
+			x.recordReached(target.X, v.expr)
 		}
 	case *ast.UnaryExpr: // a write through &x writes x
 		if target.Op == token.AND {
@@ -630,8 +627,8 @@ func (x *Index) give(target ast.Expr, v value, part bool) {
 	}
 }
 
-// reach records w written through target, a local, into what it refers to.
-func (x *Index) reach(target ast.Expr, w ast.Expr) {
+// recordReached records w written through target, a local, into what it refers to.
+func (x *Index) recordReached(target ast.Expr, w ast.Expr) {
 	if id, ok := ast.Unparen(target).(*ast.Ident); ok && w != nil {
 		if obj, ok := x.info.ObjectOf(id).(*types.Var); ok && id.Name != "_" && obj.Parent() != x.pkg.Scope() {
 			x.through[obj] = append(x.through[obj], w)
@@ -642,21 +639,21 @@ func (x *Index) reach(target ast.Expr, w ast.Expr) {
 // Buffers are the in-memory buffer types, whose write methods (writesInto) hold what they are given in the buffer.
 var Buffers = []string{"bytes.Buffer", "strings.Builder"}
 
-// writes are the names of a buffer's methods that write what they are given into it, ReadFrom what it reads.
-var writes = []string{"Write", "WriteByte", "WriteRune", "WriteString", "ReadFrom"}
+// writeMethods are the names of a buffer's methods that write what they are given into it, ReadFrom what it reads.
+var writeMethods = []string{"Write", "WriteByte", "WriteRune", "WriteString", "ReadFrom"}
 
-// keeps are the names of a buffer's methods that neither hand out its storage nor hand it to a reader or a writer of
-// the code's, so that one called on a buffer held as a value, which takes its address, keeps no pointer to it: its
-// writes but ReadFrom, Grow, Reset, Truncate, Len, Cap, Available, String and the Read and Unread methods. Bytes,
-// AvailableBuffer and Next hand out a slice that shares the buffer's storage, and ReadFrom and WriteTo hand it to an
-// io.Reader's Read or an io.Writer's Write, which may keep it.
-var keeps = []string{
+// keepingMethods are the names of a buffer's methods that neither hand out its storage nor hand it to a reader or a
+// writer of the code's, so that one called on a buffer held as a value, which takes its address, keeps no pointer to
+// it: its writes but ReadFrom, Grow, Reset, Truncate, Len, Cap, Available, String and the Read and Unread methods.
+// Bytes, AvailableBuffer and Next hand out a slice that shares the buffer's storage, and ReadFrom and WriteTo hand it
+// to an io.Reader's Read or an io.Writer's Write, which may keep it.
+var keepingMethods = []string{
 	"Write", "WriteByte", "WriteRune", "WriteString", "Grow", "Reset", "Truncate", "Len", "Cap", "Available", "String",
 	"Read", "ReadByte", "ReadBytes", "ReadRune", "ReadString", "UnreadByte", "UnreadRune",
 }
 
 // writesInto reports whether fn is one of a buffer's write methods, promoted from an embedded buffer too.
-func writesInto(fn *types.Func) bool { return isOfBuffer(fn, writes) }
+func writesInto(fn *types.Func) bool { return isOfBuffer(fn, writeMethods) }
 
 // isOfBuffer reports whether fn is a buffer's method named one of among, promoted from an embedded buffer too.
 func isOfBuffer(fn *types.Func, among []string) bool {
@@ -668,10 +665,10 @@ func isOfBuffer(fn *types.Func, among []string) bool {
 	return named != nil && slices.Contains(Buffers, names.FormatFull(named.Obj()))
 }
 
-// isKeeping reports whether sel is called, and is a buffer's method that keeps no pointer to it (keeps).
+// isKeeping reports whether sel is called, and is a buffer's method that keeps no pointer to it (keepingMethods).
 func (x *Index) isKeeping(sel *ast.SelectorExpr) bool {
 	fn, ok := x.info.Selections[sel].Obj().(*types.Func)
-	return ok && x.called[sel.Sel] && isOfBuffer(fn, keeps)
+	return ok && x.called[sel.Sel] && isOfBuffer(fn, keepingMethods)
 }
 
 // isWriter reports whether sel is a buffer's write method taken as a value, whose calls write into the buffer what no
@@ -685,11 +682,11 @@ func (x *Index) isWriter(sel *ast.SelectorExpr) bool {
 	return ok && writesInto(fn)
 }
 
-// encode is a JSON encoder's method that writes what it is handed into the writer the encoder was made over.
-const encode = "(*encoding/json.Encoder).Encode"
+// encodeMethod is a JSON encoder's method that writes what it is handed into the writer the encoder was made over.
+const encodeMethod = "(*encoding/json.Encoder).Encode"
 
 // giveEncoded gives, once the files are recorded, the buffer each JSON encoder an Encode call is made on was made over
-// (EncodesInto) each value the call is handed, as a buffer's write method does.
+// (FindEncoderBuffer) each value the call is handed, as a buffer's write method does.
 func (x *Index) giveEncoded() {
 	for _, call := range x.encodes {
 		if buf := x.FindEncoderBuffer(ast.Unparen(call.Fun).(*ast.SelectorExpr).X); buf != nil {
@@ -701,7 +698,7 @@ func (x *Index) giveEncoded() {
 }
 
 // FindEncoderBuffer is the buffer an encoder was made over, or nil: enc is json.NewEncoder(buf) of a buffer (Buffers),
-// or a local the package shows every value of (not Opened) whose sole value is one.
+// or a local the package shows every value of (not IsOpened) whose sole value is one.
 func (x *Index) FindEncoderBuffer(enc ast.Expr) ast.Expr {
 	enc = ast.Unparen(enc)
 	if id, ok := enc.(*ast.Ident); ok {

@@ -49,7 +49,7 @@ func TestShort(t *testing.T) {
 		"go.mau.fi/whatsmeow":              "go.mau.fi/whatsmeow",
 	} {
 		if got := scope.ShortenPath(path); got != want {
-			t.Errorf("Short(%q) = %q, want %q", path, got, want)
+			t.Errorf("ShortenPath(%q) = %q, want %q", path, got, want)
 		}
 	}
 }
@@ -64,7 +64,7 @@ func TestInGen(t *testing.T) {
 		"shared/gen.go":                 false,
 	} {
 		if got := scope.IsInGen(file); got != want {
-			t.Errorf("InGen(%q) = %v, want %v", file, got, want)
+			t.Errorf("IsInGen(%q) = %v, want %v", file, got, want)
 		}
 	}
 	for pkg, want := range map[string]bool{
@@ -75,7 +75,7 @@ func TestInGen(t *testing.T) {
 		"example.com/gen":                   false,
 	} {
 		if got := scope.IsGenerated(pkg); got != want {
-			t.Errorf("Generated(%q) = %v, want %v", pkg, got, want)
+			t.Errorf("IsGenerated(%q) = %v, want %v", pkg, got, want)
 		}
 	}
 }
@@ -129,10 +129,10 @@ func TestGeneratedFileByName(t *testing.T) {
 		}
 		pass := &analysis.Pass{Fset: fset, Pkg: types.NewPackage(scope.Root+"/server/x", "x")}
 		if got := scope.IsGeneratedFile(pass, file); got != tc.generated {
-			t.Errorf("GeneratedFile(%s) = %t; want %t", tc.name, got, tc.generated)
+			t.Errorf("IsGeneratedFile(%s) = %t; want %t", tc.name, got, tc.generated)
 		}
 		if got := scope.IsCgoCopy(pass, file); got != tc.cgoCopy {
-			t.Errorf("CgoCopy(%s) = %t; want %t", tc.name, got, tc.cgoCopy)
+			t.Errorf("IsCgoCopy(%s) = %t; want %t", tc.name, got, tc.cgoCopy)
 		}
 	}
 }
@@ -157,7 +157,7 @@ func TestCodeFile(t *testing.T) {
 		}
 		pass := &analysis.Pass{Fset: fset, Pkg: types.NewPackage(scope.Root+tc.pkg, "x")}
 		if got := scope.IsCodeFile(pass, file); got != tc.code {
-			t.Errorf("CodeFile(%s) = %t; want %t", tc.name, got, tc.code)
+			t.Errorf("IsCodeFile(%s) = %t; want %t", tc.name, got, tc.code)
 		}
 	}
 }
@@ -244,7 +244,7 @@ func TestSink(t *testing.T) {
 		ident := ast.NewIdent(tc.callee.Name())
 		info := &types.Info{Uses: map[*ast.Ident]types.Object{ident: tc.callee}, Types: map[ast.Expr]types.TypeAndValue{}}
 		if got := scope.FindSink(info, &ast.CallExpr{Fun: ident}); got != tc.want {
-			t.Errorf("Sink(%s) = %q; want %q", tc.callee, got, tc.want)
+			t.Errorf("FindSink(%s) = %q; want %q", tc.callee, got, tc.want)
 		}
 	}
 }

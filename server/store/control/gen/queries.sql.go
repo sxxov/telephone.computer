@@ -276,30 +276,30 @@ type DropPushTokenParams struct {
 }
 
 // Drops a device's registration once its gateway takes no install with the token, unless the device has set another
-// since; its logins' endpoints go with it.
+// since; its linked accounts' endpoints go with it.
 func (q *Queries) DropPushToken(ctx context.Context, arg DropPushTokenParams) error {
 	_, err := q.db.ExecContext(ctx, dropPushToken, arg.DeviceID, arg.Gateway, arg.Token)
 	return err
 }
 
-const evictPushLogin = `-- name: EvictPushLogin :exec
-DELETE FROM push_logins WHERE rowid IN (
-  SELECT o.rowid FROM push_logins AS o WHERE o.device_id = ?1 AND o.login != ?2
-  ORDER BY o.set_at DESC, o.login DESC LIMIT -1 OFFSET ?3
+const evictPushLinkedAccount = `-- name: EvictPushLinkedAccount :exec
+DELETE FROM push_linked_accounts WHERE rowid IN (
+  SELECT o.rowid FROM push_linked_accounts AS o WHERE o.device_id = ?1 AND o.linked_account != ?2
+  ORDER BY o.set_at DESC, o.linked_account DESC LIMIT -1 OFFSET ?3
 )
 `
 
-type EvictPushLoginParams struct {
-	DeviceID string
-	Login    string
-	Keep     int64
+type EvictPushLinkedAccountParams struct {
+	DeviceID      string
+	LinkedAccount string
+	Keep          int64
 }
 
-// Deletes a device's endpoints of logins other than this one past the newest keep of them, so that setting this one
-// leaves keep and one at most: a new login on a device at the cap replaces the endpoint set longest ago. Of two set in
-// the same millisecond, the first login in order goes first.
-func (q *Queries) EvictPushLogin(ctx context.Context, arg EvictPushLoginParams) error {
-	_, err := q.db.ExecContext(ctx, evictPushLogin, arg.DeviceID, arg.Login, arg.Keep)
+// Deletes a device's endpoints of linked accounts other than this one past the newest keep of them, so that setting
+// this one leaves keep and one at most: a new linked account on a device at the cap replaces the endpoint set longest
+// ago. Of two set in the same millisecond, the first linked account in order goes first.
+func (q *Queries) EvictPushLinkedAccount(ctx context.Context, arg EvictPushLinkedAccountParams) error {
+	_, err := q.db.ExecContext(ctx, evictPushLinkedAccount, arg.DeviceID, arg.LinkedAccount, arg.Keep)
 	return err
 }
 
@@ -323,20 +323,20 @@ func (q *Queries) FindLiveInvite(ctx context.Context, arg FindLiveInviteParams) 
 	return space_id, err
 }
 
-const findPushLoginBySecret = `-- name: FindPushLoginBySecret :one
-SELECT device_id, login FROM push_logins WHERE secret = ?1
+const findPushLinkedAccountBySecret = `-- name: FindPushLinkedAccountBySecret :one
+SELECT device_id, linked_account FROM push_linked_accounts WHERE secret = ?1
 `
 
-type FindPushLoginBySecretRow struct {
-	DeviceID string
-	Login    string
+type FindPushLinkedAccountBySecretRow struct {
+	DeviceID      string
+	LinkedAccount string
 }
 
-// The login whose web push endpoint's secret has this digest: the push relay's one lookup.
-func (q *Queries) FindPushLoginBySecret(ctx context.Context, secret string) (FindPushLoginBySecretRow, error) {
-	row := q.db.QueryRowContext(ctx, findPushLoginBySecret, secret)
-	var i FindPushLoginBySecretRow
-	err := row.Scan(&i.DeviceID, &i.Login)
+// The linked account whose web push endpoint's secret has this digest: the push relay's one lookup.
+func (q *Queries) FindPushLinkedAccountBySecret(ctx context.Context, secret string) (FindPushLinkedAccountBySecretRow, error) {
+	row := q.db.QueryRowContext(ctx, findPushLinkedAccountBySecret, secret)
+	var i FindPushLinkedAccountBySecretRow
+	err := row.Scan(&i.DeviceID, &i.LinkedAccount)
 	return i, err
 }
 
@@ -762,18 +762,18 @@ func (q *Queries) ReadDeviceRungAt(ctx context.Context, deviceID string) (int64,
 	return rung_at, err
 }
 
-const readLoginRungAt = `-- name: ReadLoginRungAt :one
-SELECT rung_at FROM push_logins WHERE device_id = ?1 AND login = ?2
+const readLinkedAccountRungAt = `-- name: ReadLinkedAccountRungAt :one
+SELECT rung_at FROM push_linked_accounts WHERE device_id = ?1 AND linked_account = ?2
 `
 
-type ReadLoginRungAtParams struct {
-	DeviceID string
-	Login    string
+type ReadLinkedAccountRungAtParams struct {
+	DeviceID      string
+	LinkedAccount string
 }
 
-// When the doorbell for a login on a device was last due.
-func (q *Queries) ReadLoginRungAt(ctx context.Context, arg ReadLoginRungAtParams) (int64, error) {
-	row := q.db.QueryRowContext(ctx, readLoginRungAt, arg.DeviceID, arg.Login)
+// When the doorbell for a linked account on a device was last due.
+func (q *Queries) ReadLinkedAccountRungAt(ctx context.Context, arg ReadLinkedAccountRungAtParams) (int64, error) {
+	row := q.db.QueryRowContext(ctx, readLinkedAccountRungAt, arg.DeviceID, arg.LinkedAccount)
 	var rung_at int64
 	err := row.Scan(&rung_at)
 	return rung_at, err
@@ -1082,40 +1082,41 @@ func (q *Queries) SetLink(ctx context.Context, arg SetLinkParams) error {
 	return err
 }
 
-const setLoginRungAt = `-- name: SetLoginRungAt :exec
-UPDATE push_logins SET rung_at = ?1 WHERE device_id = ?2 AND login = ?3
+const setLinkedAccountRungAt = `-- name: SetLinkedAccountRungAt :exec
+UPDATE push_linked_accounts SET rung_at = ?1 WHERE device_id = ?2 AND linked_account = ?3
 `
 
-type SetLoginRungAtParams struct {
-	RungAt   int64
-	DeviceID string
-	Login    string
+type SetLinkedAccountRungAtParams struct {
+	RungAt        int64
+	DeviceID      string
+	LinkedAccount string
 }
 
-// Records when the doorbell for a login on a device was last due.
-func (q *Queries) SetLoginRungAt(ctx context.Context, arg SetLoginRungAtParams) error {
-	_, err := q.db.ExecContext(ctx, setLoginRungAt, arg.RungAt, arg.DeviceID, arg.Login)
+// Records when the doorbell for a linked account on a device was last due.
+func (q *Queries) SetLinkedAccountRungAt(ctx context.Context, arg SetLinkedAccountRungAtParams) error {
+	_, err := q.db.ExecContext(ctx, setLinkedAccountRungAt, arg.RungAt, arg.DeviceID, arg.LinkedAccount)
 	return err
 }
 
-const setPushLogin = `-- name: SetPushLogin :exec
-INSERT INTO push_logins (device_id, login, secret, set_at) VALUES (?1, ?2, ?3, ?4)
-ON CONFLICT (device_id, login) DO UPDATE SET secret = excluded.secret, set_at = excluded.set_at
+const setPushLinkedAccount = `-- name: SetPushLinkedAccount :exec
+INSERT INTO push_linked_accounts (device_id, linked_account, secret, set_at)
+VALUES (?1, ?2, ?3, ?4)
+ON CONFLICT (device_id, linked_account) DO UPDATE SET secret = excluded.secret, set_at = excluded.set_at
 `
 
-type SetPushLoginParams struct {
-	DeviceID string
-	Login    string
-	Secret   string
-	SetAt    int64
+type SetPushLinkedAccountParams struct {
+	DeviceID      string
+	LinkedAccount string
+	Secret        string
+	SetAt         int64
 }
 
-// Gives a login on a device a new endpoint, replacing the one before. The write that calls it has just found or set
-// the device's registration, and control.db has one writer, so the row it references is there.
-func (q *Queries) SetPushLogin(ctx context.Context, arg SetPushLoginParams) error {
-	_, err := q.db.ExecContext(ctx, setPushLogin,
+// Gives a linked account on a device a new endpoint, replacing the one before. The write that calls it has just found
+// or set the device's registration, and control.db has one writer, so the row it references is there.
+func (q *Queries) SetPushLinkedAccount(ctx context.Context, arg SetPushLinkedAccountParams) error {
+	_, err := q.db.ExecContext(ctx, setPushLinkedAccount,
 		arg.DeviceID,
-		arg.Login,
+		arg.LinkedAccount,
 		arg.Secret,
 		arg.SetAt,
 	)
@@ -1134,8 +1135,8 @@ type SetPushRegistrationParams struct {
 	DeviceID string
 }
 
-// Sets the token a device proved it holds, keeping its logins' endpoints. No row is written when the device has been
-// signed out.
+// Sets the token a device proved it holds, keeping its linked accounts' endpoints. No row is written when the device
+// has been signed out.
 func (q *Queries) SetPushRegistration(ctx context.Context, arg SetPushRegistrationParams) (int64, error) {
 	result, err := q.db.ExecContext(ctx, setPushRegistration, arg.Gateway, arg.Token, arg.DeviceID)
 	if err != nil {
@@ -1189,7 +1190,8 @@ type TakePushTokenParams struct {
 	DeviceID string
 }
 
-// Takes a proven gateway token from every other device that held it, any user's, and their logins' endpoints with it.
+// Takes a proven gateway token from every other device that held it, any user's, and their linked accounts' endpoints
+// with it.
 func (q *Queries) TakePushToken(ctx context.Context, arg TakePushTokenParams) error {
 	_, err := q.db.ExecContext(ctx, takePushToken, arg.Gateway, arg.Token, arg.DeviceID)
 	return err

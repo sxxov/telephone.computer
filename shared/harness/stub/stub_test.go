@@ -21,7 +21,7 @@ import (
 
 const api = "https://api.example.test/v1/items"
 
-func exchange(method, url, body string, status int, answer string) Exchange {
+func buildExchange(method, url, body string, status int, answer string) Exchange {
 	return Exchange{Request: Request{method, url, Body(body)}, Response: Response{Status: status, Body: Body(answer)}}
 }
 
@@ -49,35 +49,35 @@ var stubCases = map[string]struct {
 	errors  []string // what the test is failed with, in order
 }{
 	"an expected request is answered": {
-		expect: []Exchange{exchange("GET", api, "", 200, `{"n":1}`)}, send: []Request{{"GET", api, nil}},
+		expect: []Exchange{buildExchange("GET", api, "", 200, `{"n":1}`)}, send: []Request{{"GET", api, nil}},
 		answers: []string{`200 {"n":1}`},
 	},
 	"a JSON body matches whatever its spacing": {
-		expect: []Exchange{exchange("POST", api, `{"a": 1, "b": [2]}`, 201, "")},
+		expect: []Exchange{buildExchange("POST", api, `{"a": 1, "b": [2]}`, 201, "")},
 		send:   []Request{{"POST", api, Body(`{"a":1,"b":[2]}`)}}, answers: []string{"201 "},
 	},
 	"identical requests are answered in order": {
-		expect:  []Exchange{exchange("GET", api, "", 200, "one"), exchange("GET", api, "", 200, "two")},
+		expect:  []Exchange{buildExchange("GET", api, "", 200, "one"), buildExchange("GET", api, "", 200, "two")},
 		send:    []Request{{"GET", api, nil}, {"GET", api, nil}},
 		answers: []string{"200 one", "200 two"},
 	},
 	"other requests are answered in any order": {
-		expect:  []Exchange{exchange("GET", api+"/1", "", 200, "one"), exchange("GET", api+"/2", "", 200, "two")},
+		expect:  []Exchange{buildExchange("GET", api+"/1", "", 200, "one"), buildExchange("GET", api+"/2", "", 200, "two")},
 		send:    []Request{{"GET", api + "/2", nil}, {"GET", api + "/1", nil}},
 		answers: []string{"200 two", "200 one"},
 	},
 	"an unexpected request fails": {
-		expect: []Exchange{exchange("GET", api, "", 200, "")}, send: []Request{{"DELETE", api, nil}},
+		expect: []Exchange{buildExchange("GET", api, "", 200, "")}, send: []Request{{"DELETE", api, nil}},
 		answers: []string{"error"},
 		errors:  []string{"unexpected DELETE " + api, "expected GET " + api + ", which the test never sent"},
 	},
 	"another body fails, showing both": {
-		expect: []Exchange{exchange("POST", api, `{"a":1}`, 200, "")}, send: []Request{{"POST", api, Body(`{"a":2}`)}},
+		expect: []Exchange{buildExchange("POST", api, `{"a":1}`, 200, "")}, send: []Request{{"POST", api, Body(`{"a":2}`)}},
 		answers: []string{"error"},
 		errors:  []string{"POST " + api + " sent the body\n{\"a\":2}\nbut the stub expects\n{\"a\":1}", "never sent"},
 	},
 	"an exchange is answered once": {
-		expect: []Exchange{exchange("GET", api, "", 200, "")}, send: []Request{{"GET", api, nil}, {"GET", api, nil}},
+		expect: []Exchange{buildExchange("GET", api, "", 200, "")}, send: []Request{{"GET", api, nil}, {"GET", api, nil}},
 		answers: []string{"200 ", "error"}, errors: []string{"unexpected GET " + api},
 	},
 	"a POST that Post builds is answered": {
@@ -85,7 +85,7 @@ var stubCases = map[string]struct {
 		send:   []Request{{"POST", api, Body(`{"a":1}`)}}, answers: []string{"201 made"},
 	},
 	"an exchange never asked for fails at the end": {
-		expect: []Exchange{exchange("GET", api, "", 200, "")},
+		expect: []Exchange{buildExchange("GET", api, "", 200, "")},
 		errors: []string{"expected GET " + api + ", which the test never sent"},
 	},
 	"a checked exchange takes any body its check passes, seeing the header too": {
@@ -112,7 +112,7 @@ var stubCases = map[string]struct {
 		answers: []string{"200 one", "200 two"},
 	},
 	"a body no exchange takes names what each wants": {
-		expect: []Exchange{exchange("POST", api, `{"a":1}`, 200, ""),
+		expect: []Exchange{buildExchange("POST", api, `{"a":1}`, 200, ""),
 			Expect("POST", api, expectHolding(`"b":1`), makeAnswer(200, ""))},
 		send: []Request{{"POST", api, Body(`{"c":1}`)}}, answers: []string{"error"},
 		errors: []string{"POST " + api + " sent the body\n{\"c\":1}\nbut the stub expects\n{\"a\":1}\nand passes no " +
@@ -125,15 +125,15 @@ var stubCases = map[string]struct {
 	},
 }
 
-// Lines reads a file of expected bodies one a line, and refuses one that holds another count.
-func TestLinesReadsEachBodyAndCountsThem(t *testing.T) {
+// ReadLines reads a file of expected bodies one a line, and refuses one that holds another count.
+func TestReadLinesReadsEachBodyAndCountsThem(t *testing.T) {
 	t.Parallel()
 	file := filepath.Join(t.TempDir(), "requests.txt")
 	if err := os.WriteFile(file, []byte("{\"a\":1}\n{\"b\":2}\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if lines, err := ReadLines(file, 2); err != nil || !slices.Equal(lines, []string{`{"a":1}`, `{"b":2}`}) {
-		t.Errorf("Lines = %q, %v; want both bodies", lines, err)
+		t.Errorf("ReadLines = %q, %v; want both bodies", lines, err)
 	}
 	if _, err := ReadLines(file, 3); err == nil || !strings.Contains(err.Error(), "has 2 lines, want 3") {
 		t.Errorf("Lines of 3 = %v, want it to say the file has 2", err)
@@ -162,7 +162,7 @@ func TestTheStubAnswersOnlyWhatTheTestExpects(t *testing.T) {
 					answers = append(answers, "error")
 					continue
 				}
-				body, err := read(resp.Body)
+				body, err := readBody(resp.Body)
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -189,7 +189,7 @@ func TestAHungExchangeWaitsUntilTheRequestEnds(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		stubbed := &sink.T{TB: t}
-		client := New(stubbed, Hold(exchange("GET", api, "", 200, "never")))
+		client := New(stubbed, Hold(buildExchange("GET", api, "", 200, "never")))
 		ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
 		defer cancel()
 		req, err := http.NewRequestWithContext(ctx, "GET", api, nil)
@@ -214,12 +214,12 @@ func TestARestartedServerAnswersFromItsNewStub(t *testing.T) {
 	client := &http.Client{Transport: server}
 	var answers []string
 	for _, answer := range []string{"one", "two"} {
-		server.Restart(New(stubbed, exchange("GET", api, "", 200, answer)))
+		server.Restart(New(stubbed, buildExchange("GET", api, "", 200, answer)))
 		resp, err := client.Get(api)
 		if err != nil {
 			t.Fatal(err)
 		}
-		body, err := read(resp.Body)
+		body, err := readBody(resp.Body)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -239,7 +239,7 @@ func TestTheStubKeepsWhatEachRequestWasSentWith(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		stubbed := &sink.T{TB: t}
-		client := New(stubbed, exchange("POST", api, "one", 200, ""))
+		client := New(stubbed, buildExchange("POST", api, "one", 200, ""))
 		start := time.Now()
 		for _, authorization := range []string{"Bearer one", "", "Bearer two"} {
 			req, err := http.NewRequestWithContext(t.Context(), "POST", api, strings.NewReader("one"))
@@ -250,7 +250,7 @@ func TestTheStubKeepsWhatEachRequestWasSentWith(t *testing.T) {
 				req.Header.Set("Authorization", authorization)
 			}
 			if resp, err := client.Do(req); err == nil {
-				if _, err := read(resp.Body); err != nil {
+				if _, err := readBody(resp.Body); err != nil {
 					t.Fatal(err)
 				}
 			}
@@ -260,7 +260,7 @@ func TestTheStubKeepsWhatEachRequestWasSentWith(t *testing.T) {
 			{At: start.Add(time.Minute), URL: api, Body: "one"},
 			{At: start.Add(2 * time.Minute), URL: api, Authorization: "Bearer two", Body: "one"}}
 		if got := ListSent(client); !slices.Equal(got, want) {
-			t.Errorf("SentTo = %v; want %v", got, want)
+			t.Errorf("ListSent = %v; want %v", got, want)
 		}
 		if failures := stubbed.End(); len(failures) != 2 {
 			t.Errorf("failed with %q; want the two requests no exchange took", failures)
@@ -431,7 +431,7 @@ func TestTheRecorderRefusesAURLThatHoldsACredential(t *testing.T) {
 			refused := tc.refused
 			var network []Exchange // the strict stub fails t for a request it does not expect
 			if !refused {
-				network = append(network, exchange("GET", tc.url, "", 200, "ok"))
+				network = append(network, buildExchange("GET", tc.url, "", 200, "ok"))
 			}
 			recording, cassette := &sink.T{TB: t}, filepath.Join(t.TempDir(), "cassette.json")
 			req, err := http.NewRequestWithContext(t.Context(), "GET", tc.url, nil)

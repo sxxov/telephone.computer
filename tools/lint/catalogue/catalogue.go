@@ -41,15 +41,15 @@ var catalogues = []catalogue{
 }
 
 var (
-	// preview is a preview, and what follows it on its line.
-	preview = regexp.MustCompile(`#Preview\b(.*)`)
-	// onePreview is what follows a preview that shows one view of its own: ("Name") { NameBoard() }.
-	onePreview = regexp.MustCompile(`^\("[^"]*"\)\s*\{\s*(\w+)\(\)\s*\}\s*$`)
-	// listed is a view in a list, by its names and its view: CatalogueBoard("Name", NameBoard()),
+	// previewPattern finds a preview, and what follows it on its line.
+	previewPattern = regexp.MustCompile(`#Preview\b(.*)`)
+	// onePreviewPattern matches what follows a preview that shows one view of its own: ("Name") { NameBoard() }.
+	onePreviewPattern = regexp.MustCompile(`^\("[^"]*"\)\s*\{\s*(\w+)\(\)\s*\}\s*$`)
+	// listedPattern finds a view in a list, by its names and its view: CatalogueBoard("Name", NameBoard()),
 	// CatalogueScreen("Name", "State", NameState()).
-	listed = regexp.MustCompile(`Catalogue(?:Board|Screen)\(((?:"[^"]*",\s*)+)(\w+)\(\)\)`)
-	// quoted is one of a listed view's names.
-	quoted = regexp.MustCompile(`"([^"]*)"`)
+	listedPattern = regexp.MustCompile(`Catalogue(?:Board|Screen)\(((?:"[^"]*",\s*)+)(\w+)\(\)\)`)
+	// quotedPattern finds one of a listed view's names.
+	quotedPattern = regexp.MustCompile(`"([^"]*)"`)
 )
 
 // Page is one page the catalogue app opens, by the name it opens it by (a board's name, or a screen's preview as
@@ -71,9 +71,9 @@ func ListPages(root string) ([]Page, error) {
 		if err != nil {
 			return nil, err
 		}
-		for _, match := range listed.FindAllStringSubmatch(string(list), -1) {
+		for _, match := range listedPattern.FindAllStringSubmatch(string(list), -1) {
 			var names []string
-			for _, name := range quoted.FindAllStringSubmatch(match[1], -1) {
+			for _, name := range quotedPattern.FindAllStringSubmatch(match[1], -1) {
 				names = append(names, name[1])
 			}
 			file, err := findDeclaring(files, match[2])

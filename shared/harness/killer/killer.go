@@ -6,7 +6,7 @@
 // It starts nothing but the test binary itself, re-running only the calling test. No cleanup runs in the child either,
 // so a t.TempDir it makes stays behind: two empty levels a run, as the child writes under the parent's, through arg.
 // A test whose code under test starts the binary itself, as the server's crash monitor does, re-runs itself through
-// ChildArgs and ChildOf, as Killed does.
+// BuildChildArgs and ParseChild, as Crash does.
 package killer
 
 import (
@@ -26,13 +26,14 @@ import (
 // it.
 const marker = "killer.child"
 
-// BuildChildArgs are the arguments that run the test named test again, alone, in its own test binary: a child, which
-// ChildOf knows for that test, handed args.
+// BuildChildArgs returns the arguments that run the test named test again, alone, in its own test binary: a child,
+// which ParseChild knows for that test, handed args.
 func BuildChildArgs(test string, args ...string) []string {
 	return append([]string{"-test.run=" + buildPattern(test), "--", marker, test}, args...)
 }
 
-// ParseChild returns what the parent handed this process, if it is the child ChildArgs runs the test named test as.
+// ParseChild returns what the parent handed this process, if it is the child BuildChildArgs runs the test named test
+// as.
 func ParseChild(test string) (args []string, ok bool) {
 	if args := flag.Args(); len(args) >= 2 && args[0] == marker && args[1] == test {
 		return args[2:], true
@@ -40,9 +41,9 @@ func ParseChild(test string) (args []string, ok bool) {
 	return nil, false
 }
 
-// killed holds each test that has called Killed until it ends: a second call's child would re-run the test from its
+// crashed holds each test that has called Crash until it ends: a second call's child would re-run the test from its
 // start and stop at the first.
-var killed sync.Map
+var crashed sync.Map
 
 // Crash runs the calling test again in a child process, from its start, so anything the child must share with the
 // parent, such as a path, travels in arg. In the child, Crash calls child with arg and then kills the process with
@@ -52,11 +53,11 @@ var killed sync.Map
 // test's deadline, so it runs outside a synctest bubble, whose test has none to give.
 func Crash(t testing.TB, arg string, child func(t testing.TB, arg string)) {
 	t.Helper()
-	if _, again := killed.LoadOrStore(t, true); again {
+	if _, again := crashed.LoadOrStore(t, true); again {
 		t.Errorf("killer: %s dies once; a second death goes in a subtest of its own", t.Name())
 		return
 	}
-	t.Cleanup(func() { killed.Delete(t) })
+	t.Cleanup(func() { crashed.Delete(t) })
 	if args, ok := ParseChild(t.Name()); ok && len(args) == 1 {
 		child(t, args[0])
 		if t.Failed() {
@@ -93,8 +94,8 @@ func CrashNow() error {
 	select {}
 }
 
-// buildPattern is the -test.run buildPattern that matches the test named name alone, each level of a subtest anchored
-// and quoted: go test splits the buildPattern at each slash, as it splits a subtest's name.
+// buildPattern returns the -test.run pattern that matches the test named name alone, each level of a subtest anchored
+// and quoted: go test splits the pattern at each slash, as it splits a subtest's name.
 func buildPattern(name string) string {
 	levels := strings.Split(name, "/")
 	for i, level := range levels {

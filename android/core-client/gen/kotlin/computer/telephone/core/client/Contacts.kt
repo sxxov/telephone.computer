@@ -13,7 +13,7 @@ enum class StartChatRefusal(override val number: Int) : ProtoEnum {
 
 // StartChatRequest is the contact the user picked.
 data class StartChatRequest(
-    // The login to start the chat on.
+    // The account to start the chat on.
     val accountKey: String = "",
     // The contact, as its row names it: their network id, often their phone number, so it is content.
     val contactKey: String = "",
@@ -117,9 +117,9 @@ sealed interface StartChatResponse {
     }
 }
 
-// ObserveContactsRequest names the login and what the user typed.
+// ObserveContactsRequest names the account and what the user typed.
 data class ObserveContactsRequest(
-    // The login whose contacts to list.
+    // The account whose contacts to list.
     val accountKey: String = "",
     // What the user typed into the picker's search field, or empty for every contact.
     val query: String = "",

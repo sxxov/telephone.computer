@@ -143,7 +143,7 @@ struct WireTests {
         let key = "key-sentinel-91d"
         let values: [Any] = [
             WriteSecretRequest(secret: .sessionToken, value: session),
-            SubmitLoginStepRequest(loginKey: key, stepKey: "s", inputs: [LoginInput(id: "code", value: sentinel)]),
+            SubmitLinkStepRequest(linkKey: key, stepKey: "s", inputs: [LinkInput(id: "code", value: sentinel)]),
             ReadSecretResponse.found(.init(value: session)),
             SendRequest(chatKey: key, text: sentinel),
             Route.conversation(.init(chatKey: key)),

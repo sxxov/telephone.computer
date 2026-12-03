@@ -75,8 +75,8 @@ func (e *Error) ReadExitCode() int {
 	return -1
 }
 
-// plain is a word a shell reads as itself, with no quotes.
-var plain = regexp.MustCompile(`^[A-Za-z0-9_./=:,@%+-]+$`)
+// plainPattern matches a word a shell reads as itself, with no quotes.
+var plainPattern = regexp.MustCompile(`^[A-Za-z0-9_./=:,@%+-]+$`)
 
 // FormatLine writes a command's words, an environment's NAME=value pairs before them if any, as one line a shell reads
 // back as those words: each word that is not plain in single quotes. A tool prints it for -dry-run and -verbose.
@@ -84,7 +84,7 @@ func FormatLine(words ...string) string {
 	quoted := make([]string, len(words))
 	for i, word := range words {
 		quoted[i] = word
-		if !plain.MatchString(word) {
+		if !plainPattern.MatchString(word) {
 			quoted[i] = "'" + strings.ReplaceAll(word, "'", `'\''`) + "'"
 		}
 	}

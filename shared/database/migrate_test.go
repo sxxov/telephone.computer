@@ -18,7 +18,7 @@ func buildFiles(names ...string) fstest.MapFS {
 
 const baseline = "-- The baseline: no tables yet.\n"
 
-// step is one Up over files: how many it applies, its error ("" for none), and the tables it leaves.
+// step is one Migrate over files: how many it applies, its error ("" for none), and the tables it leaves.
 type step struct {
 	files   fstest.MapFS
 	applied int
@@ -66,7 +66,7 @@ var cases = map[string][]step{
 	},
 }
 
-func TestUp(t *testing.T) {
+func TestMigrate(t *testing.T) {
 	t.Parallel()
 	for name, steps := range cases {
 		t.Run(name, func(t *testing.T) {

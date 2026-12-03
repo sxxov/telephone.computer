@@ -1,5 +1,5 @@
 // Package app is the app, as the core meets it in the core's tests: through PlatformHost (RFC §5.5), its answers built
-// from the generated types, through the generated client; and through AccountService, its one set of login screens,
+// from the generated types, through the generated client; and through AccountService, its one set of link screens,
 // which link an account by the generic steps alone (link.go).
 package app
 

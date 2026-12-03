@@ -34,11 +34,11 @@ func TestTheInboxNamesEachChatsNetworkAsTheNamesRead(t *testing.T) {
 	})
 	if err := s.Write(t.Context(), func(q *coredb.Queries) error {
 		for _, network := range []string{"testnet", "othernet"} {
-			account, err := q.ReadAccount(t.Context(), coredb.ReadAccountParams{Network: network, LoginID: "login"})
+			account, err := q.ReadAccount(t.Context(), coredb.ReadAccountParams{Network: network, LoginID: "account"})
 			if err != nil {
 				return err
 			}
-			if _, err := q.UpsertChat(t.Context(), coredb.UpsertChatParams{Key: canon.FormatChatKey(network, "login", "c"),
+			if _, err := q.UpsertChat(t.Context(), coredb.UpsertChatParams{Key: canon.FormatChatKey(network, "account", "c"),
 				AccountID: account, Title: network, Capabilities: "{}"}); err != nil {
 				return err
 			}

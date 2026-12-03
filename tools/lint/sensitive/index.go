@@ -13,9 +13,8 @@ import (
 )
 
 // index is what the flow rule reads of one package: the functions it uses other than by calling them, and its
-// non-test parameters, receivers and
-// named results. The error rule reads only its pass, and asks tools/internal/given the rest, the files it judges
-// included. Both ask it which types may hold an error (holdsError).
+// non-test parameters, receivers and named results. The error rule reads only its pass, and asks tools/internal/given
+// the rest, the files it judges included. Both ask it which types may hold an error (holdsError).
 type index struct {
 	pass  *analysis.Pass
 	files []*ast.File
@@ -118,13 +117,13 @@ func (x *index) recordFields(list *ast.FieldList, of param) {
 	}
 }
 
-// open says fn's callers are unknown, so what it hands them leaves: it is exported, or used other than called.
-func (x *index) open(fn *types.Func) bool {
+// isOpen says fn's callers are unknown, so what it hands them leaves: it is exported, or used other than called.
+func (x *index) isOpen(fn *types.Func) bool {
 	return fn == nil || fn.Exported() || x.values[fn.Origin()]
 }
 
 // holdsError says a value of type t may hold an error: an error, a type that implements error, an interface that
 // may hold one (error, any, or one with an Error method), a tuple or what scope.ListElements finds of one, or a struct
-// with such a field, through the content path's named types (tools/internal/holds, with errorLike and ownNamed).
+// with such a field, through the content path's named types (tools/internal/holds, with isErrorLike and isOwnNamed).
 // Another package's struct is not looked into.
 func (x *index) holdsError(t types.Type) bool { return x.errors.Find(t) != nil }

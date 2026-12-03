@@ -71,7 +71,7 @@ func extractNames(text, dir string) []name {
 			}
 		}
 		for _, m := range linkTarget.FindAllStringSubmatch(line, -1) {
-			if n, ok := link(m[1], dir); ok {
+			if n, ok := readLinkTarget(m[1], dir); ok {
 				n.line = i + 1
 				names = append(names, n)
 			}
@@ -105,8 +105,8 @@ func classify(span, after string) (name, bool) {
 	return name{kind: pathName, target: path.Clean(p)}, true
 }
 
-// link reads one link target. Anchors are not checked: a Markdown heading is prose.
-func link(target, dir string) (name, bool) {
+// readLinkTarget reads one link target. Anchors are not checked: a Markdown heading is prose.
+func readLinkTarget(target, dir string) (name, bool) {
 	if strings.Contains(target, "://") || strings.HasPrefix(target, "mailto:") || strings.HasPrefix(target, "#") {
 		return name{}, false
 	}

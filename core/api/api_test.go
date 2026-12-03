@@ -213,9 +213,9 @@ func TestASubscriptionEndsWithNoErrorWhenTheAppCancels(t *testing.T) {
 	})
 }
 
-// The core the apps bind links WhatsApp: once started, it offers mautrix-whatsapp's login flows, in its order, through
-// the generic LoginFlows. Nothing connects until a flow starts.
-func TestTheAppsCoreOffersWhatsAppsLoginFlows(t *testing.T) {
+// The core the apps bind links WhatsApp: once started, it offers mautrix-whatsapp's link flows, in its order, through
+// the generic LinkFlows. Nothing connects until a flow starts.
+func TestTheAppsCoreOffersWhatsAppsLinkFlows(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
 	synctest.Test(t, func(t *testing.T) {
@@ -236,10 +236,10 @@ func TestTheAppsCoreOffersWhatsAppsLoginFlows(t *testing.T) {
 		})
 
 		s := make(sink, 4)
-		bound.Call(corev1.AccountServiceLoginFlowsProcedure, encodeMessage(&corev1.LoginFlowsRequest{}), s)
-		var flows corev1.LoginFlowsResponse
+		bound.Call(corev1.AccountServiceLinkFlowsProcedure, encodeMessage(&corev1.LinkFlowsRequest{}), s)
+		var flows corev1.LinkFlowsResponse
 		if e, ok := s.await(); !ok || e.done || proto.Unmarshal(e.answer, &flows) != nil {
-			t.Fatalf("LoginFlows' first event %+v (%t); want its answer", e, ok)
+			t.Fatalf("LinkFlows' first event %+v (%t); want its answer", e, ok)
 		}
 		var names []string
 		for _, flow := range flows.GetFlows() {
@@ -250,7 +250,7 @@ func TestTheAppsCoreOffersWhatsAppsLoginFlows(t *testing.T) {
 			want = append(want, flow.Name)
 		}
 		if !slices.Equal(names, want) {
-			t.Errorf("the core offers the login flows %q; want WhatsApp's, %q", names, want)
+			t.Errorf("the core offers the link flows %q; want WhatsApp's, %q", names, want)
 		}
 	})
 }

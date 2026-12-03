@@ -26,7 +26,7 @@ var inboxFilters = map[corev1.InboxFilter]coredb.ListInboxParams{
 }
 
 // ObserveInbox streams the chat list req's filter picks, as InboxService.ObserveInbox does: up to inboxLimit chats of
-// every login, the pinned first by their rank and then the rest by last activity, as a snapshot and then keyed
+// every account, the pinned first by their rank and then the rest by last activity, as a snapshot and then keyed
 // changes. networks names each network by its id (account.network), as its connector names it, for the badge. A
 // chat's timed mute ends by the clock, so the list changes then with no write.
 func (s *Store) ObserveInbox(ctx context.Context, req *corev1.ObserveInboxRequest, networks map[string]string,

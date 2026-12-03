@@ -51,7 +51,7 @@ type recorder struct {
 func recordTo(t testing.TB, file string, next http.RoundTripper) *http.Client {
 	r := &recorder{t: t, next: next}
 	t.Cleanup(func() {
-		if err := r.write(file); err != nil {
+		if err := r.writeCassette(file); err != nil {
 			t.Error(err)
 		}
 	})
@@ -59,7 +59,7 @@ func recordTo(t testing.TB, file string, next http.RoundTripper) *http.Client {
 }
 
 func (r *recorder) RoundTrip(req *http.Request) (*http.Response, error) {
-	body, err := read(req.Body)
+	body, err := readBody(req.Body)
 	r.keep(req, body)
 	if err != nil {
 		return nil, err
@@ -76,7 +76,7 @@ func (r *recorder) RoundTrip(req *http.Request) (*http.Response, error) {
 	if err != nil {
 		return nil, err
 	}
-	answer, err := read(resp.Body)
+	answer, err := readBody(resp.Body)
 	if err != nil {
 		return nil, err
 	}
@@ -145,8 +145,8 @@ func unescape(part string) string {
 	return part
 }
 
-// write writes the exchanges to file with every credential replaced, longest first, so none survives in part.
-func (r *recorder) write(file string) error {
+// writeCassette writes the exchanges to file with every credential replaced, longest first, so none survives in part.
+func (r *recorder) writeCassette(file string) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	secrets := slices.Clone(r.secrets)

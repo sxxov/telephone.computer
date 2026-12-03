@@ -124,8 +124,8 @@ func readListed(ctx context.Context, dir string, env []string, sub string) (map[
 	return named, nil
 }
 
-// label is a task's node in mise tasks deps --dot: `    3 [ label = "check:android"]`.
-var label = regexp.MustCompile(`(?m)^\s*\d+ \[ label = "(.*)"\]$`)
+// labelPattern matches a task's node in mise tasks deps --dot: `    3 [ label = "check:android"]`.
+var labelPattern = regexp.MustCompile(`(?m)^\s*\d+ \[ label = "(.*)"\]$`)
 
 // ListGraph returns the tasks in task's graph as mise tasks deps --dot draws it: task, and every task its depends
 // reach, hidden ones included, with each glob expanded as mise run expands it. A task that a run entry names runs too,
@@ -136,7 +136,7 @@ func ListGraph(ctx context.Context, dir string, env []string, task string) ([]st
 		return nil, fmt.Errorf("in %s: %w", dir, err)
 	}
 	var names []string
-	for _, m := range label.FindAllSubmatch(out, -1) {
+	for _, m := range labelPattern.FindAllSubmatch(out, -1) {
 		names = append(names, string(m[1]))
 	}
 	if !slices.Contains(names, task) {

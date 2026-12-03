@@ -39,14 +39,14 @@ func main() {
 			generateStoredNames(gen, files)
 			return nil
 		case "go-bounds":
-			goBounds(gen, files)
+			writeGoBounds(gen, files)
 			return nil
 		case "go-plan":
-			return goPlan(gen, files)
+			return writeGoPlan(gen, files)
 		case "go-server":
 			return writeGoserver(gen, files, *prefix)
 		case "go-linked":
-			return goLinked(gen, files, *prefix)
+			return writeGoLinked(gen, files, *prefix)
 		case "sql":
 			return generateSQLChecks(gen, files)
 		case "swift":
@@ -92,17 +92,17 @@ func emit(gen *protogen.Plugin, files []*protogen.File, lang language) error {
 			return fmt.Errorf("%s and %s both generate %s: rename one", f.Desc.Path(), other, name)
 		}
 		seen[name] = f.Desc.Path()
-		write(gen, name, body)
+		writeFile(gen, name, body)
 	}
 	name, body := lang.generateClient(api)
-	write(gen, name, body)
+	writeFile(gen, name, body)
 	for name, body := range lang.listRuntime() {
-		write(gen, name, body)
+		writeFile(gen, name, body)
 	}
 	return nil
 }
 
-func write(gen *protogen.Plugin, name, body string) {
+func writeFile(gen *protogen.Plugin, name, body string) {
 	g := gen.NewGeneratedFile(name, "")
 	_, _ = g.Write([]byte(strings.TrimLeft(body, "\n")))
 }

@@ -24,7 +24,7 @@ type Package struct {
 	Module     *struct{ Path string }
 }
 
-// PackageFields are Package's fields, as ListArgs takes them.
+// PackageFields are Package's fields, as ListPackageArgs takes them.
 const PackageFields = "ImportPath,Module"
 
 // ListPackageArgs returns the go command's arguments that list every package a build of patterns links, its exact
@@ -45,7 +45,7 @@ func ListPackageArgs(fields string, tests, keepBroken bool, patterns ...string) 
 // ListPackages runs `go list` in dir with env added to the environment, and returns the packages a build of patterns
 // links, with those their tests link when tests is set. It fails, as go list does, on a package that cannot be loaded.
 func ListPackages(ctx context.Context, dir string, env []string, tests bool, patterns ...string) ([]Package, error) {
-	return list[Package](ctx, dir, env, ListPackageArgs(PackageFields, tests, false, patterns...)...)
+	return runGoList[Package](ctx, dir, env, ListPackageArgs(PackageFields, tests, false, patterns...)...)
 }
 
 // MatchedPackage is a package that a pattern matches, as `go list -json` reports it: its import path, its folder, and
@@ -59,7 +59,7 @@ type MatchedPackage struct {
 // each with the test files go test would compile in that build: go list's folder rules, file names, build constraints
 // and module boundaries, applied once. A package that does not load is listed with what go list could read of it.
 func ListMatchedPackages(ctx context.Context, dir string, env []string, patterns ...string) ([]MatchedPackage, error) {
-	packages, err := list[listed](ctx, dir, env, ListPackageArgs(listedFields, false, true, patterns...)...)
+	packages, err := runGoList[listed](ctx, dir, env, ListPackageArgs(listedFields, false, true, patterns...)...)
 	if err != nil {
 		return nil, err
 	}
@@ -100,7 +100,7 @@ func ListUnanalysedPackages(ctx context.Context, root string, configurations []C
 	compiled, linked := map[string]bool{}, map[string]bool{}
 	for _, build := range ListBuilds(configurations, ListPatterns(modules), FormatEnv(gowork)) {
 		// A package that does not load is the lint's to report, at its position; its files are still the build's.
-		packages, err := list[listed](ctx, dir, build.Env, ListPackageArgs(listedFields, true, true, build.Patterns...)...)
+		packages, err := runGoList[listed](ctx, dir, build.Env, ListPackageArgs(listedFields, true, true, build.Patterns...)...)
 		if err != nil {
 			return nil, build.Wrap(err)
 		}
@@ -142,9 +142,9 @@ func ListUnanalysedPackages(ctx context.Context, root string, configurations []C
 	return unread, nil
 }
 
-// listed is what Unanalysed and Matched read of a package `go list -deps` reports: a matched package's view, then
-// the rest. DepOnly is set on a package the build links that no pattern matches; Module.Replace on one of a module a
-// go.mod or go.work replaces, with no Version when it replaces it with a folder.
+// listed is what ListUnanalysedPackages and ListMatchedPackages read of a package `go list -deps` reports: a matched
+// package's view, then the rest. DepOnly is set on a package the build links that no pattern matches; Module.Replace
+// on one of a module a go.mod or go.work replaces, with no Version when it replaces it with a folder.
 type listed struct {
 	MatchedPackage
 	DepOnly bool
@@ -165,7 +165,7 @@ func (p listed) isOurs(root string) bool {
 		p.Module != nil && p.Module.Replace != nil && p.Module.Replace.Version == ""
 }
 
-// listedFields are listed's fields, as ListArgs takes them.
+// listedFields are listed's fields, as ListPackageArgs takes them.
 const listedFields = "ImportPath,Dir,DepOnly,Module,GoFiles,CgoFiles,TestGoFiles,XTestGoFiles"
 
 // parsePackageLine returns the line of the package clause of the Go file at path, or 1 when none can be read.
@@ -178,9 +178,9 @@ func parsePackageLine(path string) int {
 	return fset.Position(file.Package).Line
 }
 
-// list runs the go command with args in dir, env added to the environment, and decodes each JSON object it prints
+// runGoList runs the go command with args in dir, env added to the environment, and decodes each JSON object it prints
 // into a T, as `go list -json` prints one per package.
-func list[T any](ctx context.Context, dir string, env []string, args ...string) ([]T, error) {
+func runGoList[T any](ctx context.Context, dir string, env []string, args ...string) ([]T, error) {
 	out, err := command.CaptureOutput(ctx, command.Spec{Dir: dir, Env: env}, "go", args...)
 	if err != nil {
 		return nil, err

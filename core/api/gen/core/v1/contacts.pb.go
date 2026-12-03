@@ -77,7 +77,7 @@ func (StartChatRefusal) EnumDescriptor() ([]byte, []int) {
 // StartChatRequest is the contact the user picked.
 type StartChatRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// The login to start the chat on.
+	// The account to start the chat on.
 	AccountKey string `protobuf:"bytes,1,opt,name=account_key,json=accountKey,proto3" json:"account_key,omitempty"`
 	// The contact, as its row names it: their network id, often their phone number, so it is content.
 	ContactKey    string `protobuf:"bytes,2,opt,name=contact_key,json=contactKey,proto3" json:"contact_key,omitempty"`
@@ -216,10 +216,10 @@ func (*StartChatResponse_Started_) isStartChatResponse_Outcome() {}
 
 func (*StartChatResponse_Refused_) isStartChatResponse_Outcome() {}
 
-// ObserveContactsRequest names the login and what the user typed.
+// ObserveContactsRequest names the account and what the user typed.
 type ObserveContactsRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// The login whose contacts to list.
+	// The account whose contacts to list.
 	AccountKey string `protobuf:"bytes,1,opt,name=account_key,json=accountKey,proto3" json:"account_key,omitempty"`
 	// What the user typed into the picker's search field, or empty for every contact.
 	Query string `protobuf:"bytes,2,opt,name=query,proto3" json:"query,omitempty"`

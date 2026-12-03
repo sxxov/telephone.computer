@@ -35,7 +35,7 @@ import (
 // OnMatrixEvent reports the connector's result for each Matrix event it handled.
 //
 // Only this file sets the hook (the tap analyzer). The hook is handed the client's MSend and MSave, which would send
-// stats to WhatsApp and write into the login; the tap calls neither (the upstream analyzer). Its one call to WhatsApp
+// stats to WhatsApp and write into the account; the tap calls neither (the upstream analyzer). Its one call to WhatsApp
 // is whatsmeow's public Download, of a history chunk.
 
 // keySize is the size of a recording's key for the scrubber's keyed hash.
@@ -77,7 +77,7 @@ type RecorderTap struct {
 // StartRecorderTap starts recording connector's clients into out: each event whatsmeow dispatches to them and the
 // connector's result for each Matrix event, scrubbed under the recording's own key, which is random and never written,
 // so no mapping can be reversed or linked to another recording. The connector calls the hook as a client connects, so a
-// client is recorded from its next connection: record before the logins connect. A connector records once at a time.
+// client is recorded from its next connection: record before the accounts connect. A connector records once at a time.
 func StartRecorderTap(connector *wa.WhatsAppConnector, out io.Writer) (*RecorderTap, error) {
 	key := make([]byte, keySize)
 	if _, err := rand.Read(key); err != nil {
@@ -137,16 +137,16 @@ func (tap *RecorderTap) observe(kind string, value any, call func()) {
 // own *WhatsAppClient: a client of a connector that records gets a capture of that recording, and any other client a
 // hook that does nothing. Neither ever calls the client's MSend or MSave. The connector calls it on each Connect, and
 // only with a whatsmeow client (Connect returns before without one), so the capture keeps the client that connects: the
-// connector may clear its field later, on a logout, while the client's dispatch still runs.
+// connector may clear its field later, when the account is unlinked, while the client's dispatch still runs.
 func makeRecorderHook(_ json.RawMessage, client mcClient) mcHook {
-	login := client.(*wa.WhatsAppClient)
+	waClient := client.(*wa.WhatsAppClient)
 	taps.Lock()
-	tap := taps.byConnector[login.Main]
+	tap := taps.byConnector[waClient.Main]
 	taps.Unlock()
 	if tap == nil {
 		return idle{}
 	}
-	return capture{tap: tap, client: login.Client}
+	return capture{tap: tap, client: waClient.Client}
 }
 
 // idle is the hook of a client no recording holds.

@@ -31,7 +31,7 @@ const boundsSchema = `message_type { name: "Note" ` +
 func TestEachBoundIsAConstantInEveryLanguage(t *testing.T) {
 	t.Parallel()
 	gen := newPlugin(t, boundsSchema)
-	goBounds(gen, listGenerated(gen))
+	writeGoBounds(gen, listGenerated(gen))
 	var written strings.Builder
 	written.WriteString("== Go\n")
 	for _, f := range gen.Response().File {

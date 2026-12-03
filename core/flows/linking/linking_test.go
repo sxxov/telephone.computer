@@ -15,9 +15,9 @@ import (
 // user is the account the fake's phone pairs the core to.
 const user = "15550000001"
 
-// The core links WhatsApp by pairing code through the generic login steps alone, as the apps' one set of login
-// screens will (app.LinkByCode): the flow comes from LoginFlows, the number goes in through SubmitLoginStep, the code
-// the phone's owner types comes out of ObserveLogin, and the login ends as the account's new device, under the key
+// The core links WhatsApp by pairing code through the generic link steps alone, as the apps' one set of link
+// screens will (app.LinkByCode): the flow comes from LinkFlows, the number goes in through SubmitLinkStep, the code
+// the phone's owner types comes out of ObserveLink, and the link ends as the account's new device, under the key
 // ObserveSyncStatus and the inbox name it by. Nothing names WhatsApp but the flow's own words.
 func TestTheCoreLinksWhatsAppByPairingCodeThroughTheGenericSteps(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
@@ -38,9 +38,10 @@ func TestTheCoreLinksWhatsAppByPairingCodeThroughTheGenericSteps(t *testing.T) {
 		done := app.LinkByCode(t, c.Services.Account, "Pairing code", user, handset.EnterPairingCode)
 		want := canon.FormatAccountKey(network.Connector.GetName().NetworkID, user)
 		if got := done.GetKind().GetComplete().GetAccountKey(); got != want {
-			t.Fatalf("the typed code gave %v; want the login complete as the account %s", done, want)
+			t.Fatalf("the typed code gave %v; want the link complete as the account %s", done, want)
 		}
-		// The new login connects on its own once linked, as the connector's login does; the core closes once it has.
+		// The new account connects on its own once linked, as the connector's login process connects it; the core closes
+		// once it has.
 		synctest.Wait()
 	})
 }

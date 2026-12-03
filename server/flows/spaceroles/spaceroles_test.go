@@ -100,7 +100,7 @@ func newTeam(t *testing.T, url string, n int64) *team {
 	}
 	ana := tm.spaces["ana"]
 	_, err := ana.Create(ctx, &apiv1.SpaceServiceCreateRequest{SpaceId: tm.space, Name: "Agents",
-		Plan: apiv1.Plan_PLAN_TEAM, Chats: &apiv1.Chats{Keys: []string{canon.FormatChatKey("testnet", "login", "a")}}})
+		Plan: apiv1.Plan_PLAN_TEAM, Chats: &apiv1.Chats{Keys: []string{canon.FormatChatKey("testnet", "linked", "a")}}})
 	if err != nil {
 		t.Fatal(err)
 	}

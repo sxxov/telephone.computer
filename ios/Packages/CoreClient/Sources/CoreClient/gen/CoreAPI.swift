@@ -5,24 +5,24 @@ import Foundation
 /// CoreAPI is everything the apps call on the core, in process. CoreAPIClient calls the real core through a
 /// CoreTransport; FakeCoreAPI answers from closures, for previews and tests.
 public protocol CoreAPI: Sendable {
-    /// LoginFlows lists the ways to link a chat app: each network's connector, and each of its login flows. The list is
+    /// LinkFlows lists the ways to link a chat app: each network's connector, and each of its link flows. The list is
     /// fixed for the build.
-    func loginFlows() async throws -> LoginFlowsResponse
-    /// StartLogin starts a login on a flow, which ObserveLogin then follows. Starting a flow again cancels the login it
+    func linkFlows() async throws -> LinkFlowsResponse
+    /// StartLink starts a link on a flow, which ObserveLink then follows. Starting a flow again cancels the link it
     /// had in progress.
-    func startLogin(_ request: StartLoginRequest) async throws -> StartLoginResponse
-    /// SubmitLoginStep answers the login's current step: the user's input, or the values the web view read.
-    func submitLoginStep(_ request: SubmitLoginStepRequest) async throws -> SubmitLoginStepResponse
-    /// CancelLogin ends a login in progress, which leaves nothing linked.
-    func cancelLogin(_ request: CancelLoginRequest) async throws
-    /// Logout unlinks a login: the network forgets this device, and its chats and messages leave the phone.
-    func logout(_ request: LogoutRequest) async throws
-    /// ObserveLogin streams a login in progress: its current step, as one row that each new step replaces, until the login
+    func startLink(_ request: StartLinkRequest) async throws -> StartLinkResponse
+    /// SubmitLinkStep answers the link's current step: the user's input, or the values the web view read.
+    func submitLinkStep(_ request: SubmitLinkStepRequest) async throws -> SubmitLinkStepResponse
+    /// CancelLink ends a link in progress, which leaves nothing linked.
+    func cancelLink(_ request: CancelLinkRequest) async throws
+    /// Unlink unlinks an account: the network forgets this device, and its chats and messages leave the phone.
+    func unlink(_ request: UnlinkRequest) async throws
+    /// ObserveLink streams a link in progress: its current step, as one row that each new step replaces, until the link
     /// completes or fails, each sent as its last row, or is canceled.
-    func observeLogin(_ request: ObserveLoginRequest) -> AsyncThrowingStream<Observed<LoginStep>, any Error>
-    /// ObserveSyncStatus streams each linked login's connection and sync state, in the order the logins were linked.
+    func observeLink(_ request: ObserveLinkRequest) -> AsyncThrowingStream<Observed<LinkStep>, any Error>
+    /// ObserveSyncStatus streams each linked account's connection and sync state, in the order the accounts were linked.
     func observeSyncStatus() -> AsyncThrowingStream<Observed<SyncStatusRow>, any Error>
-    /// ObserveInbox streams the chat list across every login, in the sources' own order: pinned chats first, by their
+    /// ObserveInbox streams the chat list across every account, in the sources' own order: pinned chats first, by their
     /// rank, then the rest by last activity. A snapshot comes first, then keyed diffs as chats change.
     func observeInbox(_ request: ObserveInboxRequest) -> AsyncThrowingStream<Observed<InboxRow>, any Error>
     /// SetPinned pins a chat to the top of the list, or unpins it, in the source too.
@@ -51,7 +51,7 @@ public protocol CoreAPI: Sendable {
     /// SetHistorySync switches the chat between the default sync and full sync (RFC §5.3, HI-5). Full sync asks the
     /// network for older history, again and again, until the chat's start; ChatRow.history shows it move.
     func setHistorySync(_ request: SetHistorySyncRequest) async throws
-    /// ObserveContacts streams a login's contacts that match a query, ordered by name: the connector's contact list for
+    /// ObserveContacts streams an account's contacts that match a query, ordered by name: the connector's contact list for
     /// no query, else its user search.
     func observeContacts(_ request: ObserveContactsRequest) -> AsyncThrowingStream<Observed<ContactRow>, any Error>
     /// StartChat opens the chat with a contact, creating it on the network when there is none yet (bridgev2's
@@ -59,22 +59,22 @@ public protocol CoreAPI: Sendable {
     func startChat(_ request: StartChatRequest) async throws -> StartChatResponse
     /// Start opens the core, once per process and before any other call. It connects nothing: Foreground and Wake do.
     func start(_ request: StartRequest) async throws
-    /// Foreground ends every Background and Wake sent before it. If the logins are not connected, it connects them;
+    /// Foreground ends every Background and Wake sent before it. If the accounts are not connected, it connects them;
     /// otherwise it probes each, within core/lifecycle's probeDeadline, and resets every connection at once if a probe
     /// fails or runs out. It answers once every probe has passed or the reset is done. Not built yet: waking the outbox
     /// and sync after.
     func foreground() async throws
     /// Background keeps the connections for a grace, core/lifecycle's backgroundGrace, ending before the deadline, so a
-    /// quick return keeps them. Then it disconnects every login, and answers once none is connected. Foreground ends the
+    /// quick return keeps them. Then it disconnects every account, and answers once none is connected. Foreground ends the
     /// grace early, and the connections stay. Not built yet: flushing the outbox first, and letting open transactions
     /// finish and holding new ones before it answers.
     func background(_ request: BackgroundRequest) async throws
-    /// Wake runs one bounded pass while the app is away. A doorbell runs the background sync of the one login it names,
-    /// or connects that login for core/lifecycle's refreshFor when its network has no background sync, and nothing when
-    /// it names none the core knows. A refresh, which has no doorbell, connects every login for core/lifecycle's
-    /// refreshFor. It answers before the deadline, once no login is connected. In the foreground the connections are live
-    /// already, so it does nothing. Not built yet: registering push channels, so no doorbell names a login the core knows;
-    /// and answering only once no transaction is open.
+    /// Wake runs one bounded pass while the app is away. A doorbell runs the background sync of the one account it names,
+    /// or connects that account for core/lifecycle's refreshFor when its network has no background sync, and nothing when
+    /// it names none the core knows. A refresh, which has no doorbell, connects every account for core/lifecycle's
+    /// refreshFor. It answers before the deadline, once no account is connected. In the foreground the connections are
+    /// live already, so it does nothing. Not built yet: registering push channels, so no doorbell names an account the
+    /// core knows; and answering only once no transaction is open.
     func wake(_ request: WakeRequest) async throws
     /// NetworkChanged reports the device's connectivity. Back online in the foreground, the core resets every connection
     /// at once, since a connection made on the old network is dead; offline, it waits for the next report.
@@ -104,28 +104,28 @@ public struct CoreAPIClient: CoreAPI {
         self.transport = transport
     }
 
-    public func loginFlows() async throws -> LoginFlowsResponse {
-        try await transport.unary("/core.v1.AccountService/LoginFlows", LoginFlowsRequest(), LoginFlowsResponse.self)
+    public func linkFlows() async throws -> LinkFlowsResponse {
+        try await transport.unary("/core.v1.AccountService/LinkFlows", LinkFlowsRequest(), LinkFlowsResponse.self)
     }
 
-    public func startLogin(_ request: StartLoginRequest) async throws -> StartLoginResponse {
-        try await transport.unary("/core.v1.AccountService/StartLogin", request, StartLoginResponse.self)
+    public func startLink(_ request: StartLinkRequest) async throws -> StartLinkResponse {
+        try await transport.unary("/core.v1.AccountService/StartLink", request, StartLinkResponse.self)
     }
 
-    public func submitLoginStep(_ request: SubmitLoginStepRequest) async throws -> SubmitLoginStepResponse {
-        try await transport.unary("/core.v1.AccountService/SubmitLoginStep", request, SubmitLoginStepResponse.self)
+    public func submitLinkStep(_ request: SubmitLinkStepRequest) async throws -> SubmitLinkStepResponse {
+        try await transport.unary("/core.v1.AccountService/SubmitLinkStep", request, SubmitLinkStepResponse.self)
     }
 
-    public func cancelLogin(_ request: CancelLoginRequest) async throws {
-        _ = try await transport.unary("/core.v1.AccountService/CancelLogin", request, CancelLoginResponse.self)
+    public func cancelLink(_ request: CancelLinkRequest) async throws {
+        _ = try await transport.unary("/core.v1.AccountService/CancelLink", request, CancelLinkResponse.self)
     }
 
-    public func logout(_ request: LogoutRequest) async throws {
-        _ = try await transport.unary("/core.v1.AccountService/Logout", request, LogoutResponse.self)
+    public func unlink(_ request: UnlinkRequest) async throws {
+        _ = try await transport.unary("/core.v1.AccountService/Unlink", request, UnlinkResponse.self)
     }
 
-    public func observeLogin(_ request: ObserveLoginRequest) -> AsyncThrowingStream<Observed<LoginStep>, any Error> {
-        transport.observe("/core.v1.AccountService/ObserveLogin", request, ObserveLoginResponse.self)
+    public func observeLink(_ request: ObserveLinkRequest) -> AsyncThrowingStream<Observed<LinkStep>, any Error> {
+        transport.observe("/core.v1.AccountService/ObserveLink", request, ObserveLinkResponse.self)
     }
 
     public func observeSyncStatus() -> AsyncThrowingStream<Observed<SyncStatusRow>, any Error> {
@@ -241,23 +241,23 @@ public struct CoreAPIClient: CoreAPI {
 public struct FakeCoreAPI: CoreAPI {
     public init() {}
 
-    public var onLoginFlows: @Sendable () async throws -> LoginFlowsResponse = { throw CoreAPIError.unimplemented("loginFlows") }
-    public func loginFlows() async throws -> LoginFlowsResponse { try await onLoginFlows() }
+    public var onLinkFlows: @Sendable () async throws -> LinkFlowsResponse = { throw CoreAPIError.unimplemented("linkFlows") }
+    public func linkFlows() async throws -> LinkFlowsResponse { try await onLinkFlows() }
 
-    public var onStartLogin: @Sendable (StartLoginRequest) async throws -> StartLoginResponse = { _ in throw CoreAPIError.unimplemented("startLogin") }
-    public func startLogin(_ request: StartLoginRequest) async throws -> StartLoginResponse { try await onStartLogin(request) }
+    public var onStartLink: @Sendable (StartLinkRequest) async throws -> StartLinkResponse = { _ in throw CoreAPIError.unimplemented("startLink") }
+    public func startLink(_ request: StartLinkRequest) async throws -> StartLinkResponse { try await onStartLink(request) }
 
-    public var onSubmitLoginStep: @Sendable (SubmitLoginStepRequest) async throws -> SubmitLoginStepResponse = { _ in throw CoreAPIError.unimplemented("submitLoginStep") }
-    public func submitLoginStep(_ request: SubmitLoginStepRequest) async throws -> SubmitLoginStepResponse { try await onSubmitLoginStep(request) }
+    public var onSubmitLinkStep: @Sendable (SubmitLinkStepRequest) async throws -> SubmitLinkStepResponse = { _ in throw CoreAPIError.unimplemented("submitLinkStep") }
+    public func submitLinkStep(_ request: SubmitLinkStepRequest) async throws -> SubmitLinkStepResponse { try await onSubmitLinkStep(request) }
 
-    public var onCancelLogin: @Sendable (CancelLoginRequest) async throws -> Void = { _ in throw CoreAPIError.unimplemented("cancelLogin") }
-    public func cancelLogin(_ request: CancelLoginRequest) async throws { try await onCancelLogin(request) }
+    public var onCancelLink: @Sendable (CancelLinkRequest) async throws -> Void = { _ in throw CoreAPIError.unimplemented("cancelLink") }
+    public func cancelLink(_ request: CancelLinkRequest) async throws { try await onCancelLink(request) }
 
-    public var onLogout: @Sendable (LogoutRequest) async throws -> Void = { _ in throw CoreAPIError.unimplemented("logout") }
-    public func logout(_ request: LogoutRequest) async throws { try await onLogout(request) }
+    public var onUnlink: @Sendable (UnlinkRequest) async throws -> Void = { _ in throw CoreAPIError.unimplemented("unlink") }
+    public func unlink(_ request: UnlinkRequest) async throws { try await onUnlink(request) }
 
-    public var onObserveLogin: @Sendable (ObserveLoginRequest) -> AsyncThrowingStream<Observed<LoginStep>, any Error> = { _ in .failed(CoreAPIError.unimplemented("observeLogin")) }
-    public func observeLogin(_ request: ObserveLoginRequest) -> AsyncThrowingStream<Observed<LoginStep>, any Error> { onObserveLogin(request) }
+    public var onObserveLink: @Sendable (ObserveLinkRequest) -> AsyncThrowingStream<Observed<LinkStep>, any Error> = { _ in .failed(CoreAPIError.unimplemented("observeLink")) }
+    public func observeLink(_ request: ObserveLinkRequest) -> AsyncThrowingStream<Observed<LinkStep>, any Error> { onObserveLink(request) }
 
     public var onObserveSyncStatus: @Sendable () -> AsyncThrowingStream<Observed<SyncStatusRow>, any Error> = { .failed(CoreAPIError.unimplemented("observeSyncStatus")) }
     public func observeSyncStatus() -> AsyncThrowingStream<Observed<SyncStatusRow>, any Error> { onObserveSyncStatus() }

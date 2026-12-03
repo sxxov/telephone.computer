@@ -26,11 +26,11 @@ var history = bridge.History{Pending: countPending,
 // mautrix-whatsapp keeps from the phone's history chunks until the backfill queue takes them, those sent before before,
 // and whether the phone keeps older ones still, as mautrix-whatsapp's FetchMessages reads it (MoreOnPhone). WhatsApp
 // gives no count of a chat's messages.
-func countPending(ctx context.Context, login *bridgev2.UserLogin, portal *bridgev2.Portal, before time.Time) (int, bool,
+func countPending(ctx context.Context, account *bridgev2.UserLogin, portal *bridgev2.Portal, before time.Time) (int, bool,
 	error) {
-	client, ok := login.Client.(*connector.WhatsAppClient)
+	client, ok := account.Client.(*connector.WhatsAppClient)
 	if !ok {
-		return 0, false, fmt.Errorf("history: the login's client is a %T", login.Client)
+		return 0, false, fmt.Errorf("history: the account's client is a %T", account.Client)
 	}
 	chat, err := waid.ParsePortalID(portal.ID)
 	if err != nil {
@@ -40,7 +40,7 @@ func countPending(ctx context.Context, login *bridgev2.UserLogin, portal *bridge
 	if !before.IsZero() {
 		end = &before
 	}
-	messages, err := client.Main.DB.Message.CountBetween(ctx, login.ID, chat, nil, end)
+	messages, err := client.Main.DB.Message.CountBetween(ctx, account.ID, chat, nil, end)
 	if err != nil {
 		return 0, false, err
 	}

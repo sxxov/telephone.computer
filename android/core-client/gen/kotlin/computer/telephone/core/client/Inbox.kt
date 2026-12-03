@@ -7,7 +7,7 @@ import java.time.Instant
 
 // PinRefusal is why the core refused a pin.
 enum class PinRefusal(override val number: Int) : ProtoEnum {
-    // The login already has as many pinned chats as its source allows.
+    // The account already has as many pinned chats as its source allows.
     TOO_MANY(1),
 }
 
@@ -315,7 +315,7 @@ data class InboxRow(
     val title: String = "",
     // The chat's avatar, as a media reference the core resolves, or empty for none.
     val avatar: String = "",
-    // The login the chat belongs to, which tells two accounts on one network apart (CN-6).
+    // The account the chat belongs to, which tells two accounts on one network apart (CN-6).
     val accountKey: String = "",
     // The network's name, as its connector gives it, for the badge.
     val networkName: String = "",

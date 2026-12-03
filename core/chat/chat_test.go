@@ -75,11 +75,11 @@ func TestTheBarNamesItsChatsNetworkAsTheNamesRead(t *testing.T) {
 	c, s := openService(t, app.Host{}, map[string]string{"testnet": "Test Net"})
 	if err := s.Write(t.Context(), func(q *coredb.Queries) error {
 		for _, network := range []string{"testnet", "othernet"} {
-			account, err := q.ReadAccount(t.Context(), coredb.ReadAccountParams{Network: network, LoginID: "login"})
+			account, err := q.ReadAccount(t.Context(), coredb.ReadAccountParams{Network: network, LoginID: "account"})
 			if err != nil {
 				return err
 			}
-			if _, err := q.UpsertChat(t.Context(), coredb.UpsertChatParams{Key: canon.FormatChatKey(network, "login", "c"),
+			if _, err := q.UpsertChat(t.Context(), coredb.UpsertChatParams{Key: canon.FormatChatKey(network, "account", "c"),
 				AccountID: account, Title: network, Capabilities: "{}"}); err != nil {
 				return err
 			}
@@ -91,7 +91,7 @@ func TestTheBarNamesItsChatsNetworkAsTheNamesRead(t *testing.T) {
 	for network, name := range map[string]string{"testnet": "Test Net", "othernet": ""} {
 		ctx, cancel := context.WithCancel(t.Context())
 		var rows []*corev1.ChatRow
-		request := &corev1.ObserveChatRequest{ChatKey: canon.FormatChatKey(network, "login", "c")}
+		request := &corev1.ObserveChatRequest{ChatKey: canon.FormatChatKey(network, "account", "c")}
 		err := c.ObserveChat(ctx, request, func(response *corev1.ObserveChatResponse) error {
 			rows = response.GetRows()
 			cancel()

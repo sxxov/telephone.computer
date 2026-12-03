@@ -27,9 +27,9 @@ import (
 type Exchange struct {
 	Request  Request  `json:"request"`
 	Response Response `json:"response"`
-	// check, in an exchange Checked makes, judges the request's header and body in place of matching its body.
+	// check, in an exchange Expect makes, judges the request's header and body in place of matching its body.
 	check func(header http.Header, body []byte) error
-	// hung, in an exchange Hung makes, never answers.
+	// hung, in an exchange Hold makes, never answers.
 	hung bool
 }
 
@@ -75,7 +75,6 @@ func ReadLines(file string, want int) ([]string, error) {
 	return lines, nil
 }
 
-// Response is the answer.
 type Response struct {
 	Status int         `json:"status"`
 	Header http.Header `json:"header,omitempty"`
@@ -124,10 +123,10 @@ func compact(b []byte) []byte {
 }
 
 // New returns a client whose transport answers exchanges, each once. A request takes the first unanswered exchange
-// with its method, URL and body, or with its method and URL and whose check passes it when Checked made it, so
+// with its method, URL and body, or with its method and URL and whose check passes it when Expect made it, so
 // identical requests are answered in order and others in any order. A request that no exchange takes fails the test,
 // with each body the exchanges for its method and URL expect and each of their checks' reasons, and gets an error; so
-// does, when the test ends, an exchange never asked for. SentTo reads what each request was sent with.
+// does, when the test ends, an exchange never asked for. ListSent reads what each request was sent with.
 func New(t testing.TB, exchanges ...Exchange) *http.Client {
 	t.Helper()
 	s := &stub{t: t, pending: slices.Clone(exchanges)}
@@ -135,8 +134,8 @@ func New(t testing.TB, exchanges ...Exchange) *http.Client {
 	return &http.Client{Transport: s}
 }
 
-// Sent is one request a client of New or Cassette was sent: when, to which URL, its Authorization header, which no
-// exchange matches, so a test reads the credential its code sends here, and its body, so a test reads what its code
+// Sent is one request a client of New or ReplayCassette was sent: when, to which URL, its Authorization header, which
+// no exchange matches, so a test reads the credential its code sends here, and its body, so a test reads what its code
 // sent that differs on every send, such as a random challenge.
 type Sent struct {
 	At            time.Time
@@ -146,16 +145,16 @@ type Sent struct {
 }
 
 // ListSent is each request c was sent so far, in order, whether or not an exchange took it. c is a client New or
-// Cassette returned: any other is a programming error, and ListSent panics.
+// ReplayCassette returned: any other is a programming error, and ListSent panics.
 func ListSent(c *http.Client) []Sent {
-	k, ok := c.Transport.(interface{ list() []Sent })
+	k, ok := c.Transport.(interface{ listSent() []Sent })
 	if !ok {
-		panic("stub: SentTo takes a client New or Cassette returned")
+		panic("stub: ListSent takes a client New or ReplayCassette returned")
 	}
-	return k.list()
+	return k.listSent()
 }
 
-// keeping keeps what SentTo reads of each request a transport is sent.
+// keeping keeps what ListSent reads of each request a transport is sent.
 type keeping struct {
 	keptMu sync.Mutex
 	sent   []Sent
@@ -169,7 +168,7 @@ func (k *keeping) keep(req *http.Request, body []byte) {
 	})
 }
 
-func (k *keeping) list() []Sent {
+func (k *keeping) listSent() []Sent {
 	k.keptMu.Lock()
 	defer k.keptMu.Unlock()
 	return slices.Clone(k.sent)
@@ -183,12 +182,12 @@ type stub struct {
 }
 
 func (s *stub) RoundTrip(req *http.Request) (*http.Response, error) {
-	body, err := read(req.Body)
+	body, err := readBody(req.Body)
 	s.keep(req, body)
 	if err != nil {
 		return nil, err
 	}
-	e, err := s.take(req, body)
+	e, err := s.takeExchange(req, body)
 	if err != nil {
 		return nil, err
 	}
@@ -196,11 +195,12 @@ func (s *stub) RoundTrip(req *http.Request) (*http.Response, error) {
 		<-req.Context().Done()
 		return nil, context.Cause(req.Context())
 	}
-	return e.Response.build(req), nil
+	return e.Response.buildHTTPResponse(req), nil
 }
 
-// take takes the exchange req, sent with body, takes, or fails the test and says why none does.
-func (s *stub) take(req *http.Request, body []byte) (Exchange, error) {
+// takeExchange removes the first pending exchange that takes req, sent with body, or fails the test and says why
+// none does.
+func (s *stub) takeExchange(req *http.Request, body []byte) (Exchange, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	url := req.URL.String()
@@ -267,7 +267,7 @@ func (s *stub) failUnanswered() {
 	}
 }
 
-func (r Response) build(req *http.Request) *http.Response {
+func (r Response) buildHTTPResponse(req *http.Request) *http.Response {
 	header := r.Header.Clone()
 	if header == nil {
 		header = http.Header{}
@@ -279,8 +279,8 @@ func (r Response) build(req *http.Request) *http.Response {
 	}
 }
 
-// read reads and closes a body, as a transport must a request's.
-func read(body io.ReadCloser) ([]byte, error) {
+// readBody reads and closes a body, as a transport must a request's.
+func readBody(body io.ReadCloser) ([]byte, error) {
 	if body == nil {
 		return nil, nil
 	}

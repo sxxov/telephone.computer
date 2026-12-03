@@ -15,7 +15,7 @@ import (
 // errInvalidDoorbell quotes neither the payload nor a decoder's error.
 var errInvalidDoorbell = errors.New("wake: invalid doorbell")
 
-// Decode validates the doorbell at the OS boundary and returns the login it names, with the background sync's params,
+// Decode validates the doorbell at the OS boundary and returns the account it names, with the background sync's params,
 // which hold nothing of the payload: RawData is an empty object, since the doorbell carries nothing of the network's
 // push (RFC §5.6). The payload stays out of it, keys the OS adds included, so no connector reads its own push there:
 // mautrix-whatsapp would send a "data" key's "pn" to WhatsApp, and mautrix-meta decrypts all of it as web push. A

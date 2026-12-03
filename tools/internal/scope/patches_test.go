@@ -28,6 +28,6 @@ func TestCarriedPatchesAreNamedByTheirModulesPath(t *testing.T) {
 		"maunium.net/go/mautrix/0001-read-up-to.patch",
 	}
 	if patches, err := scope.ListCarriedPatches(root); err != nil || !slices.Equal(patches, want) {
-		t.Fatalf("CarriedPatches = %v, %v; want %v", patches, err, want)
+		t.Fatalf("ListCarriedPatches = %v, %v; want %v", patches, err, want)
 	}
 }

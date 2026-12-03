@@ -318,7 +318,7 @@ type ChatRow struct {
 	Title string `protobuf:"bytes,2,opt,name=title,proto3" json:"title,omitempty"`
 	// The chat's avatar, as a media reference the core resolves, or empty for none.
 	Avatar string `protobuf:"bytes,3,opt,name=avatar,proto3" json:"avatar,omitempty"`
-	// The login the chat belongs to.
+	// The account the chat belongs to.
 	AccountKey string `protobuf:"bytes,4,opt,name=account_key,json=accountKey,proto3" json:"account_key,omitempty"`
 	// The network's name, as its connector gives it.
 	NetworkName string `protobuf:"bytes,5,opt,name=network_name,json=networkName,proto3" json:"network_name,omitempty"`

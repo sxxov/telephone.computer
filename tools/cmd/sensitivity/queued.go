@@ -37,7 +37,7 @@ func ListQueued(set *descriptorpb.FileDescriptorSet, prefix string) ([]QueuedMes
 		return nil, nil
 	}
 	var found []QueuedMessage
-	err := visit(set, []string{prefix}, func(file string, message protoreflect.MessageDescriptor) {
+	err := visitSetMessages(set, []string{prefix}, func(file string, message protoreflect.MessageDescriptor) {
 		if fd := privacy.Find(message, isRefused); fd != nil {
 			found = append(found, QueuedMessage{File: file, Name: string(message.FullName()), Field: string(fd.FullName()),
 				Why: describeRefusal(fd)})

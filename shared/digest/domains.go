@@ -11,7 +11,7 @@ const (
 	ChatKey Domain = "chat_key.v1"
 	// CanonicalChat names the conversation every participant shares (canon.FormatCanonicalID).
 	CanonicalChat Domain = "canonical_chat.v1"
-	// AccountKey names one linked account: a login on a network (canon.FormatAccountKey).
+	// AccountKey names one linked account: an account on a network (canon.FormatAccountKey).
 	AccountKey Domain = "account_key.v1"
 	// WindowKey names one window of messages (window.DeriveKey).
 	WindowKey Domain = "window_key.v1"

@@ -20,15 +20,15 @@ func makeFinding(rule, file, scope string) baselines.Finding {
 	return baselines.Finding{Key: baselines.Key{Rule: rule, File: file, Scope: scope}, Pos: file + ":1:1", Message: "m"}
 }
 
-// check returns a check whose findings come from found alone, so no package is loaded.
-func check(found ...baselines.Finding) findings.Check {
+// makeCheck returns a check whose findings come from found alone, so no package is loaded.
+func makeCheck(found ...baselines.Finding) findings.Check {
 	return findings.Check{
 		Name: "audit", Baseline: "baseline.txt", Header: "header",
 		Extra: func(string) ([]string, []baselines.Finding, error) { return []string{"sizes", "catchall"}, found, nil },
 	}
 }
 
-func run(t *testing.T, c findings.Check, baseline string, opts findings.Options) (code int, stdout, stderr, after string) {
+func runCheck(t *testing.T, c findings.Check, baseline string, opts findings.Options) (code int, stdout, stderr, after string) {
 	t.Helper()
 	root := t.TempDir()
 	fixture.Write(t, root, map[string]string{"baseline.txt": baseline})
@@ -62,7 +62,7 @@ func TestRun(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			code, _, stderr, _ := run(t, check(tc.found...), tc.baseline, findings.Options{})
+			code, _, stderr, _ := runCheck(t, makeCheck(tc.found...), tc.baseline, findings.Options{})
 			if code != tc.code || !strings.Contains(stderr, tc.stderr) {
 				t.Fatalf("exit %d, stderr %q; want %d and %q", code, stderr, tc.code, tc.stderr)
 			}
@@ -72,40 +72,40 @@ func TestRun(t *testing.T) {
 
 func TestUnjudgedRulesReportWithoutFailing(t *testing.T) {
 	a, b := makeFinding("sizes", "a.go", "F"), makeFinding("catchall", "b.go", "G")
-	c := check(a, b, b, b, makeFinding("catchall", "c.go", "H"))
+	c := makeCheck(a, b, b, b, makeFinding("catchall", "c.go", "H"))
 	c.Unjudged, c.UnjudgedWhy = []string{"catchall"}, "the ruling"
-	code, stdout, stderr, _ := run(t, c, baseline, findings.Options{})
+	code, stdout, stderr, _ := runCheck(t, c, baseline, findings.Options{})
 	if code != 0 || !strings.Contains(stdout, "catchall not judged yet (the ruling)") ||
 		!strings.Contains(stdout, "catchall: 2 -> 4") || !strings.Contains(stdout, "+1 catchall c.go#H") {
 		t.Fatalf("exit %d, stdout %q, stderr %q; want 0 and the unjudged rule's diff", code, stdout, stderr)
 	}
-	c = check(b)
+	c = makeCheck(b)
 	c.Unjudged = []string{"catchall"}
-	if code, _, stderr, _ := run(t, c, baseline, findings.Options{}); code != 1 || !strings.Contains(stderr, "stale entry sizes") {
+	if code, _, stderr, _ := runCheck(t, c, baseline, findings.Options{}); code != 1 || !strings.Contains(stderr, "stale entry sizes") {
 		t.Fatalf("exit %d, stderr %q; want the judged rule's stale entry to fail", code, stderr)
 	}
-	c = check(a, b)
+	c = makeCheck(a, b)
 	c.Unjudged = []string{"catchall"}
-	if code, _, _, after := run(t, c, baseline, findings.Options{Shrink: true, Yes: true}); code != 0 ||
+	if code, _, _, after := runCheck(t, c, baseline, findings.Options{Shrink: true, Yes: true}); code != 0 ||
 		after != "# header\n"+baseline {
 		t.Fatalf("shrink: exit %d, wrote %q; want the unjudged entry kept", code, after)
 	}
 }
 
 func TestShrink(t *testing.T) {
-	c := check(makeFinding("sizes", "a.go", "F"), makeFinding("catchall", "b.go", "G"))
-	code, stdout, _, after := run(t, c, baseline, findings.Options{Shrink: true})
+	c := makeCheck(makeFinding("sizes", "a.go", "F"), makeFinding("catchall", "b.go", "G"))
+	code, stdout, _, after := runCheck(t, c, baseline, findings.Options{Shrink: true})
 	if code != 0 || after != baseline || !strings.Contains(stdout, "would write") {
 		t.Fatalf("without -yes: exit %d, wrote %q, said %q; want a preview and no write", code, after, stdout)
 	}
-	code, _, _, after = run(t, c, baseline, findings.Options{Shrink: true, Yes: true})
+	code, _, _, after = runCheck(t, c, baseline, findings.Options{Shrink: true, Yes: true})
 	if want := "# header\nrules: catchall sizes\n1 sizes a.go#F\n1 catchall b.go#G\n"; code != 0 || after != want {
 		t.Fatalf("with -yes: exit %d, wrote %q; want %q", code, after, want)
 	}
 }
 
 func TestDryRunReadsNothing(t *testing.T) {
-	code, stdout, _, _ := run(t, check(), "not a baseline", findings.Options{DryRun: true})
+	code, stdout, _, _ := runCheck(t, makeCheck(), "not a baseline", findings.Options{DryRun: true})
 	if code != 0 || !strings.Contains(stdout, "baseline baseline.txt") {
 		t.Fatalf("exit %d, said %q; want a plan and exit 0", code, stdout)
 	}
@@ -166,7 +166,7 @@ func TestAcross(t *testing.T) {
 		return []baselines.Finding{shared}, nil
 	})
 	if want := []baselines.Finding{shared, linux}; err != nil || !slices.Equal(got, want) {
-		t.Fatalf("Across = %v, %v; want %v", got, err, want)
+		t.Fatalf("MergeAcross = %v, %v; want %v", got, err, want)
 	}
 	_, err = findings.MergeAcross(builds, func(build workspace.Build) ([]baselines.Finding, error) {
 		return nil, errors.New("no")

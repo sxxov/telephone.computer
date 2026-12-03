@@ -72,7 +72,7 @@ var errEnough = errors.New("observed enough")
 // UTC.
 func Generate(ctx context.Context, s *store.Store, seed uint64, rows int) ([]Frame, error) {
 	g := newGenerator(s, seed, rows)
-	if err := s.Write(ctx, g.seed(ctx)); err != nil {
+	if err := s.Write(ctx, g.buildSeedWrite(ctx)); err != nil {
 		return nil, err
 	}
 	var frames []Frame
@@ -81,7 +81,7 @@ func Generate(ctx context.Context, s *store.Store, seed uint64, rows int) ([]Fra
 		func(update *corev1.ObserveTimelineResponse) error {
 			frames = append(frames, Frame{kind, update})
 			var more bool
-			if kind, more = g.pick(); !more {
+			if kind, more = g.pickKind(); !more {
 				return errEnough
 			}
 			write, err := g.buildEvent(ctx, kind)
@@ -121,7 +121,7 @@ const (
 	nearRows = 20
 )
 
-// The chat is one account's group: the user, whose login is self on a network of the tool's own, and five people.
+// The chat is one account's group: the user, whose account is self on a network of the tool's own, and five people.
 const (
 	network = "timeline"
 	self    = "me"

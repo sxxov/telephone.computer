@@ -17,22 +17,22 @@ import "privacy/v1/privacy.proto";
 service LifecycleService {
   // Start opens the core, once per process and before any other call. It connects nothing: Foreground and Wake do.
   rpc Start(StartRequest) returns (StartResponse);
-  // Foreground ends every Background and Wake sent before it. If the logins are not connected, it connects them;
+  // Foreground ends every Background and Wake sent before it. If the accounts are not connected, it connects them;
   // otherwise it probes each, within core/lifecycle's probeDeadline, and resets every connection at once if a probe
   // fails or runs out. It answers once every probe has passed or the reset is done. Not built yet: waking the outbox
   // and sync after.
   rpc Foreground(ForegroundRequest) returns (ForegroundResponse);
   // Background keeps the connections for a grace, core/lifecycle's backgroundGrace, ending before the deadline, so a
-  // quick return keeps them. Then it disconnects every login, and answers once none is connected. Foreground ends the
+  // quick return keeps them. Then it disconnects every account, and answers once none is connected. Foreground ends the
   // grace early, and the connections stay. Not built yet: flushing the outbox first, and letting open transactions
   // finish and holding new ones before it answers.
   rpc Background(BackgroundRequest) returns (BackgroundResponse);
-  // Wake runs one bounded pass while the app is away. A doorbell runs the background sync of the one login it names,
-  // or connects that login for core/lifecycle's refreshFor when its network has no background sync, and nothing when
-  // it names none the core knows. A refresh, which has no doorbell, connects every login for core/lifecycle's
-  // refreshFor. It answers before the deadline, once no login is connected. In the foreground the connections are live
-  // already, so it does nothing. Not built yet: registering push channels, so no doorbell names a login the core knows;
-  // and answering only once no transaction is open.
+  // Wake runs one bounded pass while the app is away. A doorbell runs the background sync of the one account it names,
+  // or connects that account for core/lifecycle's refreshFor when its network has no background sync, and nothing when
+  // it names none the core knows. A refresh, which has no doorbell, connects every account for core/lifecycle's
+  // refreshFor. It answers before the deadline, once no account is connected. In the foreground the connections are
+  // live already, so it does nothing. Not built yet: registering push channels, so no doorbell names an account the
+  // core knows; and answering only once no transaction is open.
   rpc Wake(WakeRequest) returns (WakeResponse);
   // NetworkChanged reports the device's connectivity. Back online in the foreground, the core resets every connection
   // at once, since a connection made on the old network is dead; offline, it waits for the next report.
@@ -77,7 +77,7 @@ message WakeRequest {
   // When the OS suspends the app again. The core finishes its pass before then. Required; a Wake without one does
   // nothing.
   google.protobuf.Timestamp deadline = 2;
-  // The doorbell exactly as the OS delivered it, in JSON: APNs's userInfo or FCM's data. It names one login by an
+  // The doorbell exactly as the OS delivered it, in JSON: APNs's userInfo or FCM's data. It names one account by an
   // opaque reference, or none when it is about the server's own changes, and carries nothing of the network's push.
   // The core decodes it; the app never parses it. Empty for a refresh.
   string doorbell = 3 [(privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER];

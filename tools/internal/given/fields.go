@@ -50,13 +50,10 @@ func unwrapStruct(t types.Type) types.Type {
 	return nil
 }
 
-// What runs a function the package writes into a field of its own: a call through the field, when the index sees
-// every write into it (followFields).
-
-// followFields notes the fields whose calls Followed follows, so that every write into one is in view: an unexported
-// function-typed field of the package's struct, not open, used in the index's files only as its calls' function, a
-// write's target or a side of a comparison with nil, whose every value names one of the package's declared functions
-// or methods. The rest's calls run what the index does not show.
+// followFields notes the fields whose calls ListFollowedRuns follows, so that every write into one is in view: an
+// unexported function-typed field of the package's struct, not open, used in the index's files only as its calls'
+// function, a write's target or a side of a comparison with nil, whose every value names one of the package's declared
+// functions or methods. The rest's calls run what the index does not show.
 func (x *Index) followFields() {
 	uses := map[*ast.Ident]bool{} // the field's uses that are its calls' function, a write's target or nil's peer
 	for _, file := range x.files {

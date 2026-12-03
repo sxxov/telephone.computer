@@ -117,8 +117,8 @@ func (p cookiesOnly) SubmitCookies(ctx context.Context, values map[string]string
 
 func (p cookiesOnly) Cancel() { p.s.Cancel() }
 
-// makeRun returns a run of process, a login on the test network's flow over no bridge, whose time runs out
-// loginLife from now.
+// makeRun returns a run of process, a link on the test network's flow over no bridge, whose time runs out
+// linkLife from now.
 func makeRun(t *testing.T, process bridgev2.LoginProcess) *linkRun {
 	r := makeLinkRun(t.Context(), "testnet/code", "testnet", nil, process)
 	t.Cleanup(r.cancel)
@@ -126,7 +126,7 @@ func makeRun(t *testing.T, process bridgev2.LoginProcess) *linkRun {
 }
 
 // readRow returns the run's one row, or nil for none.
-func readRow(r *linkRun) *corev1.LoginStep {
+func readRow(r *linkRun) *corev1.LinkStep {
 	rows, _, _ := r.readRows()
 	if len(rows) == 0 {
 		return nil
@@ -173,7 +173,7 @@ func TestARunFailsWhenItsConnectorCannotGoOn(t *testing.T) {
 				}()
 				if tc.timeout {
 					<-s.calls
-					time.Sleep(loginLife)
+					time.Sleep(linkLife)
 				} else {
 					s.expectCall(t, "start", tc.step, tc.err)
 				}
@@ -187,7 +187,7 @@ func TestARunFailsWhenItsConnectorCannotGoOn(t *testing.T) {
 				if n := s.canceled.Load(); n != 1 {
 					t.Errorf("the failed run's process was canceled %d times; want once", n)
 				}
-				sink.Clean(t, log, sink.FormatLine(slog.LevelWarn, "a login failed"))
+				sink.Clean(t, log, sink.FormatLine(slog.LevelWarn, "a link failed"))
 			})
 		})
 	}
@@ -205,40 +205,40 @@ func TestEachStepShowsAsTheRunsRowAndSaysWhatTheRunDoesNext(t *testing.T) {
 		UserInputParams: &bridgev2.LoginUserInputParams{Fields: []bridgev2.LoginInputDataField{
 			{Type: bridgev2.LoginInputFieldTypePhoneNumber, ID: "phone_number", Name: "Phone number"}}}}
 	cookies := &bridgev2.LoginStep{Type: bridgev2.LoginStepTypeCookies, StepID: "cookies",
-		CookiesParams: &bridgev2.LoginCookiesParams{URL: "https://example.com/login",
+		CookiesParams: &bridgev2.LoginCookiesParams{URL: "https://example.com/sign-in",
 			Fields: []bridgev2.LoginCookieField{{ID: "session"}}}}
 	complete := &bridgev2.LoginStep{Type: bridgev2.LoginStepTypeComplete, StepID: "done",
-		CompleteParams: &bridgev2.LoginCompleteParams{UserLoginID: "login"}}
+		CompleteParams: &bridgev2.LoginCompleteParams{UserLoginID: "account"}}
 	for name, tc := range map[string]struct {
 		process bridgev2.LoginProcess
 		step    *bridgev2.LoginStep
 		ended   func(r *linkRun) // nil for a run still going
 		next    runNext
-		row     func(row *corev1.LoginStep) bool
+		row     func(row *corev1.LinkStep) bool
 		asks    bool
 	}{
-		"a display": {step: display, next: waiting, row: func(row *corev1.LoginStep) bool {
-			return row.GetKind().GetDisplayAndWait().GetDisplay() == corev1.LoginDisplay_LOGIN_DISPLAY_QR &&
+		"a display": {step: display, next: waiting, row: func(row *corev1.LinkStep) bool {
+			return row.GetKind().GetDisplayAndWait().GetDisplay() == corev1.LinkDisplay_LINK_DISPLAY_QR &&
 				row.GetKind().GetDisplayAndWait().GetData() == "qr-1"
 		}},
-		"a user input step": {step: input, next: asking, asks: true, row: func(row *corev1.LoginStep) bool {
-			return row.GetKind().GetUserInput().GetFields()[0].GetType() == corev1.LoginFieldType_LOGIN_FIELD_TYPE_PHONE_NUMBER
+		"a user input step": {step: input, next: asking, asks: true, row: func(row *corev1.LinkStep) bool {
+			return row.GetKind().GetUserInput().GetFields()[0].GetType() == corev1.LinkFieldType_LINK_FIELD_TYPE_PHONE_NUMBER
 		}},
 		"a cookies step": {process: cookiesOnly{newScript()}, step: cookies, next: asking, asks: true,
-			row: func(row *corev1.LoginStep) bool {
-				return row.GetKind().GetCookies().GetUrl() == "https://example.com/login"
+			row: func(row *corev1.LinkStep) bool {
+				return row.GetKind().GetCookies().GetUrl() == "https://example.com/sign-in"
 			}},
 		"a user input step its process cannot answer": {process: cookiesOnly{newScript()}, step: input, next: failed,
-			row: func(row *corev1.LoginStep) bool { return row.GetKind().GetFailed().GetMessage() == failedStep }},
-		"a complete step": {step: complete, next: completed, row: func(row *corev1.LoginStep) bool {
-			return row.GetKind().GetComplete().GetAccountKey() == canon.FormatAccountKey("testnet", "login")
+			row: func(row *corev1.LinkStep) bool { return row.GetKind().GetFailed().GetMessage() == failedStep }},
+		"a complete step": {step: complete, next: completed, row: func(row *corev1.LinkStep) bool {
+			return row.GetKind().GetComplete().GetAccountKey() == canon.FormatAccountKey("testnet", "account")
 		}},
 		"a complete step after the user ended the run": {step: complete, next: unlinking,
-			ended: func(r *linkRun) { r.end(true) }, row: func(row *corev1.LoginStep) bool { return row == nil }},
+			ended: func(r *linkRun) { r.end(true) }, row: func(row *corev1.LinkStep) bool { return row == nil }},
 		"a complete step after Close ended the run": {step: complete, next: completed,
-			ended: func(r *linkRun) { r.end(false) }, row: func(row *corev1.LoginStep) bool { return row == nil }},
+			ended: func(r *linkRun) { r.end(false) }, row: func(row *corev1.LinkStep) bool { return row == nil }},
 		"a display after the run ended": {step: display, next: canceled,
-			ended: func(r *linkRun) { r.end(true) }, row: func(row *corev1.LoginStep) bool { return row == nil }},
+			ended: func(r *linkRun) { r.end(true) }, row: func(row *corev1.LinkStep) bool { return row == nil }},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()

@@ -55,7 +55,7 @@ func TestParseSysctlLoadavg(t *testing.T) {
 			t.Parallel()
 			got, err := parseSysctlLoad(c.b)
 			if (err != nil) != c.fail || got != c.want {
-				t.Errorf("parseSysctlLoadavg = %v, %v; want %v, failing %v", got, err, c.want, c.fail)
+				t.Errorf("parseSysctlLoad = %v, %v; want %v, failing %v", got, err, c.want, c.fail)
 			}
 		})
 	}

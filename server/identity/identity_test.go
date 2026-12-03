@@ -98,7 +98,7 @@ func listDevices(ctx context.Context, s *Service, held string) ([]*apiv1.Device,
 func dump(f *database.File) (string, error) {
 	var b strings.Builder
 	err := f.Read(context.Background(), func(tx *sql.Tx) error {
-		for _, table := range []string{"users", "devices", "push_registrations", "push_logins", "sign_in_nonces"} {
+		for _, table := range []string{"users", "devices", "push_registrations", "push_linked_accounts", "sign_in_nonces"} {
 			if err := dumpTable(&b, tx, table); err != nil {
 				return err
 			}
@@ -457,7 +457,7 @@ func TestRevokeSignsADeviceOutAtOnce(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		lostID, _, err := prove(ctx, t, s, fcm, lost, "fcm-lost", "login-a")
+		lostID, _, err := prove(ctx, t, s, fcm, lost, "fcm-lost", "linked-a")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -491,8 +491,8 @@ func TestRevokeSignsADeviceOutAtOnce(t *testing.T) {
 		if n, err := countRows(f, "push_registrations", "device_id = ?", lostID); err != nil || n != 0 {
 			t.Errorf("the revoked device keeps %d push registrations, %v; want none", n, err)
 		}
-		if n, err := countRows(f, "push_logins", "device_id = ?", lostID); err != nil || n != 0 {
-			t.Errorf("the revoked device keeps %d logins' endpoints, %v; want none", n, err)
+		if n, err := countRows(f, "push_linked_accounts", "device_id = ?", lostID); err != nil || n != 0 {
+			t.Errorf("the revoked device keeps %d linked accounts' endpoints, %v; want none", n, err)
 		}
 	})
 }

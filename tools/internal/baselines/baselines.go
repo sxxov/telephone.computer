@@ -208,7 +208,7 @@ func FindGrown(prev, next File) []Entry {
 	return grown
 }
 
-// FindScope returns the name of the top-level declaration of file that holds pos, for Key.FindScope.
+// FindScope returns the name of the top-level declaration of file that holds pos, for Key.Scope.
 func FindScope(file *ast.File, pos token.Pos) string {
 	for _, decl := range file.Decls {
 		if pos < decl.Pos() || pos >= decl.End() {

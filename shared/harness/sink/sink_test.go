@@ -25,7 +25,7 @@ func isClosed(seen <-chan struct{}) bool {
 	}
 }
 
-func TestSeenClosesOnceThePhraseIsWritten(t *testing.T) {
+func TestWatchClosesOnceThePhraseIsWritten(t *testing.T) {
 	t.Parallel()
 	for name, tc := range map[string]struct {
 		writes []string
@@ -103,7 +103,7 @@ func joinCommas(data []byte) string {
 	return "[" + strings.Join(numbers, ",") + "]"
 }
 
-func TestHoldsFindsTheSentinelInEveryForm(t *testing.T) {
+func TestFindSentinelFindsItInEveryForm(t *testing.T) {
 	t.Parallel()
 	body := []byte("text=" + Sentinel)
 	for name, tc := range map[string]struct {
@@ -146,14 +146,15 @@ func TestHoldsFindsTheSentinelInEveryForm(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			if form, holds := FindSentinel(tc.text); holds != tc.holds {
-				t.Errorf("Holds(%s) = %q, %t; want %t", tc.text, form, holds, tc.holds)
+				t.Errorf("FindSentinel(%s) = %q, %t; want %t", tc.text, form, holds, tc.holds)
 			}
 		})
 	}
 }
 
-// FileHolds finds the sentinel among a file's bytes as Holds finds it in text, and in no file that does not exist.
-func TestFileHoldsReadsTheFilesBytes(t *testing.T) {
+// FindSentinelInFile finds the sentinel among a file's bytes as FindSentinel finds it in text, and in no file that does
+// not exist.
+func TestFindSentinelInFileReadsTheFilesBytes(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
 	for name, tc := range map[string]struct {
@@ -173,7 +174,7 @@ func TestFileHoldsReadsTheFilesBytes(t *testing.T) {
 				}
 			}
 			if form, holds, err := FindSentinelInFile(path); err != nil || holds != tc.holds {
-				t.Errorf("FileHolds = %q, %t, %v; want %t", form, holds, err, tc.holds)
+				t.Errorf("FindSentinelInFile = %q, %t, %v; want %t", form, holds, err, tc.holds)
 			}
 		})
 	}
@@ -196,16 +197,16 @@ func TestCleanWaitsForTheLinesThatProveItsSink(t *testing.T) {
 	})
 }
 
-// Line is what slog's JSON handler writes for a line's level and message, whatever the message holds: quotes, a
+// FormatLine is what slog's JSON handler writes for a line's level and message, whatever the message holds: quotes, a
 // backslash, HTML's <, > and &, a control character and letters beyond ASCII; and at a level between slog's names.
-func TestLineIsWhatSlogsJSONHandlerWrites(t *testing.T) {
+func TestFormatLineIsWhatSlogsJSONHandlerWrites(t *testing.T) {
 	t.Parallel()
 	const msg = "a \"quoted\" \\ <b> & c\n\x01 é 中"
 	for _, level := range []slog.Level{slog.LevelDebug, slog.LevelInfo, slog.LevelWarn, slog.LevelError, slog.LevelError + 2} {
 		var w Writer
 		slog.New(slog.NewJSONHandler(&w, &slog.HandlerOptions{Level: slog.LevelDebug})).Log(t.Context(), level, msg)
 		if line := FormatLine(level, msg); !strings.Contains(w.String(), line+"}") {
-			t.Errorf("Line(%v) = %s; slog wrote %s", level, line, w.String())
+			t.Errorf("FormatLine(%v) = %s; slog wrote %s", level, line, w.String())
 		}
 	}
 }

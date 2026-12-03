@@ -47,8 +47,8 @@ const (
 )
 
 // The tests' chats, one assigned to each Space.
-var chatA, chatB, chatC, chatU = canon.FormatChatKey("testnet", "login", "a"), canon.FormatChatKey("testnet", "login", "b"),
-	canon.FormatChatKey("testnet", "login", "c"), canon.FormatChatKey("testnet", "login", "u")
+var chatA, chatB, chatC, chatU = canon.FormatChatKey("testnet", "linked", "a"), canon.FormatChatKey("testnet", "linked", "b"),
+	canon.FormatChatKey("testnet", "linked", "c"), canon.FormatChatKey("testnet", "linked", "u")
 
 // serving is the configuration the tests' server serves under: no payment bypass, so a test pays for each Space.
 var serving = config.Config{PublicURL: "https://server.test"}

@@ -31,9 +31,9 @@ func TestSpaceColourNamesMustMatch(t *testing.T) {
 			err := generateTokens(t.TempDir())
 			switch {
 			case test.want == "" && err != nil:
-				t.Fatalf("tokensInto() = %v, want nil", err)
+				t.Fatalf("generateTokens() = %v, want nil", err)
 			case test.want != "" && (err == nil || !strings.Contains(err.Error(), test.want)):
-				t.Fatalf("tokensInto() = %v, want it to contain %q", err, test.want)
+				t.Fatalf("generateTokens() = %v, want it to contain %q", err, test.want)
 			}
 		})
 	}

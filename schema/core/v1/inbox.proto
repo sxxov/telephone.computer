@@ -7,9 +7,9 @@ import "core/v1/timeline.proto";
 import "google/protobuf/timestamp.proto";
 import "privacy/v1/privacy.proto";
 
-// InboxService is the chat list: every login's chats, merged by the core.
+// InboxService is the chat list: every account's chats, merged by the core.
 service InboxService {
-  // ObserveInbox streams the chat list across every login, in the sources' own order: pinned chats first, by their
+  // ObserveInbox streams the chat list across every account, in the sources' own order: pinned chats first, by their
   // rank, then the rest by last activity. A snapshot comes first, then keyed diffs as chats change.
   rpc ObserveInbox(ObserveInboxRequest) returns (stream ObserveInboxResponse);
   // SetPinned pins a chat to the top of the list, or unpins it, in the source too.
@@ -53,7 +53,7 @@ message SetPinnedResponse {
 // PinRefusal is why the core refused a pin.
 enum PinRefusal {
   PIN_REFUSAL_UNSPECIFIED = 0;
-  // The login already has as many pinned chats as its source allows.
+  // The account already has as many pinned chats as its source allows.
   PIN_REFUSAL_TOO_MANY = 1;
 }
 
@@ -140,7 +140,7 @@ message InboxRow {
   string title = 2 [(privacy.v1.sensitivity) = SENSITIVITY_CONTENT];
   // The chat's avatar, as a media reference the core resolves, or empty for none.
   string avatar = 3 [(privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER];
-  // The login the chat belongs to, which tells two accounts on one network apart (CN-6).
+  // The account the chat belongs to, which tells two accounts on one network apart (CN-6).
   string account_key = 4 [(privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER];
   // The network's name, as its connector gives it, for the badge.
   string network_name = 5 [(privacy.v1.sensitivity) = SENSITIVITY_NONE];

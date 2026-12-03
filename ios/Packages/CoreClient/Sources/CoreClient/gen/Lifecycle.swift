@@ -58,7 +58,7 @@ public struct WakeRequest: Hashable, Sendable {
     /// When the OS suspends the app again. The core finishes its pass before then. Required; a Wake without one does
     /// nothing.
     public var deadline: Date
-    /// The doorbell exactly as the OS delivered it, in JSON: APNs's userInfo or FCM's data. It names one login by an
+    /// The doorbell exactly as the OS delivered it, in JSON: APNs's userInfo or FCM's data. It names one account by an
     /// opaque reference, or none when it is about the server's own changes, and carries nothing of the network's push.
     /// The core decodes it; the app never parses it. Empty for a refresh.
     public var doorbell: String

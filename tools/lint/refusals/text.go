@@ -123,8 +123,9 @@ func keepsText(t types.Type) bool {
 	return types.NewMethodSet(types.NewPointer(t)).Len() == 0 // a pointer to an interface has no methods
 }
 
-// checkSentinels reports a package-level variable typed error that is declared with what is no constant text, as one
-// of a call's results is. One given a *connect.Error is check's to report; one declared with no value is nil.
+// checkSentinels reports a package-level variable typed error that is declared with what is no constant text, as one of
+// a call's results is. One given a *connect.Error is checkSharedVariables' to report; one declared with no value is
+// nil.
 func (t *texts) checkSentinels(spec *ast.ValueSpec) {
 	for i, name := range spec.Names {
 		if t.findTextSentinel(name) == nil || len(spec.Values) == 0 {

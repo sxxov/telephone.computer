@@ -12,7 +12,6 @@ const Redacted = "[redacted]"
 // redacted gives sensitive values their printing and encoding methods.
 type redacted struct{}
 
-// String implements fmt.Stringer.
 func (redacted) String() string { return Redacted }
 
 // GoString implements fmt.GoStringer, for %#v.

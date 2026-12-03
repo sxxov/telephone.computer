@@ -14,19 +14,19 @@ import (
 //go:embed schema.sql
 var schema string
 
-// migration is one migration file: the record Up keeps of it, and its SQL.
+// migration is one migration file: the record Migrate keeps of it, and its SQL.
 type migration struct {
 	migratedb.RecordMigrationParams
 	body string
 }
 
-// Migrate applies the files of migrations, the .sql files at its root, that db has not applied yet: in name order, each in
-// its own transaction with its record. It returns how many it applied. It applies nothing when db holds a migration the
-// files lack (a binary older than its database), or when an applied file has changed. Each database's files are named
-// and numbered from 0001 without a gap, which tools/lint/migrations checks when the code is built, so Migrate numbers
-// them by their order.
+// Migrate applies the files of migrations, the .sql files at its root, that db has not applied yet: in name order,
+// each in its own transaction with its record. It returns how many it applied. It applies nothing when db holds a
+// migration the files lack (a binary older than its database), or when an applied file has changed. Each database's
+// files are named and numbered from 0001 without a gap, which tools/lint/migrations checks when the code is built, so
+// Migrate numbers them by their order.
 func Migrate(ctx context.Context, db *sql.DB, migrations fs.FS) (int, error) {
-	files, err := read(migrations)
+	files, err := readMigrations(migrations)
 	if err != nil {
 		return 0, err
 	}
@@ -48,17 +48,17 @@ func Migrate(ctx context.Context, db *sql.DB, migrations fs.FS) (int, error) {
 		}
 	}
 	for n, f := range files[len(applied):] {
-		if err := apply(ctx, db, f); err != nil {
+		if err := applyMigration(ctx, db, f); err != nil {
 			return n, fmt.Errorf("%s: %w", f.Name, err)
 		}
 	}
 	return len(files) - len(applied), nil
 }
 
-// ListFilesToMigrate returns the record Migrate keeps of each of migrations' .sql files: in name order, numbered from 1, with its
-// digest. tools/lint/migrations holds each file's name to the version recorded here.
+// ListFilesToMigrate returns the record Migrate keeps of each of migrations' .sql files: in name order, numbered from
+// 1, with its digest. tools/lint/migrations holds each file's name to the version recorded here.
 func ListFilesToMigrate(migrations fs.FS) ([]migratedb.RecordMigrationParams, error) {
-	files, err := read(migrations)
+	files, err := readMigrations(migrations)
 	if err != nil {
 		return nil, err
 	}
@@ -69,8 +69,7 @@ func ListFilesToMigrate(migrations fs.FS) ([]migratedb.RecordMigrationParams, er
 	return records, nil
 }
 
-// read returns the migrations' .sql files in name order, numbered from 1.
-func read(migrations fs.FS) ([]migration, error) {
+func readMigrations(migrations fs.FS) ([]migration, error) {
 	names, err := fs.Glob(migrations, "*.sql")
 	if err != nil {
 		return nil, err
@@ -87,7 +86,7 @@ func read(migrations fs.FS) ([]migration, error) {
 	return files, nil
 }
 
-func apply(ctx context.Context, db *sql.DB, f migration) error {
+func applyMigration(ctx context.Context, db *sql.DB, f migration) error {
 	return Write(ctx, db, func(tx *sql.Tx) error {
 		if _, err := tx.ExecContext(ctx, f.body); err != nil {
 			return err

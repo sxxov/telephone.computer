@@ -207,7 +207,7 @@ func TestSearchKeepsTiedRowsInOrderAcrossRebuildRanges(t *testing.T) {
 		rowids := seedPendingSearch(t, path, messages)
 		before := openSearchFixture(t, path, encoder.CopyMigrations(t, Migrations, searchWithRebuild), encoder.IgnoreFormat)
 		if err := before.Write(ctx, func(q *coredb.Queries) error {
-			account, err := q.ReadAccount(ctx, coredb.ReadAccountParams{Network: testNetwork, LoginID: "login"})
+			account, err := q.ReadAccount(ctx, coredb.ReadAccountParams{Network: testNetwork, LoginID: "account"})
 			if err != nil {
 				return err
 			}

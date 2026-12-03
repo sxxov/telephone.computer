@@ -21,7 +21,6 @@ type api struct {
 	responses map[protoreflect.FullName]*protogen.Message // observed queries' responses, with their rows
 }
 
-// isHost reports the platform host's service.
 func isHost(s *protogen.Service) bool { return s.Desc.Name() == scope.HostService }
 
 // method is one RPC. An observed one streams snapshots and changes of row, in the shape core.v1.RowChange describes.
@@ -41,7 +40,7 @@ func buildAPI(files []*protogen.File) (*api, error) {
 				if m.Desc.IsStreamingClient() {
 					return nil, fmt.Errorf("%s: client streaming is not supported", m.Desc.FullName())
 				}
-				name := lowerCamel(string(m.Desc.Name()))
+				name := formatLowerCamel(string(m.Desc.Name()))
 				x := &method{Method: m, name: name, fake: "on" + strings.ToUpper(name[:1]) + name[1:]}
 				if other, ok := names[x.name]; ok {
 					return nil, fmt.Errorf("%s and %s share the client name %s", m.Desc.FullName(), other, x.name)
@@ -64,7 +63,7 @@ func buildAPI(files []*protogen.File) (*api, error) {
 				a.methods = append(a.methods, x)
 			}
 		}
-		if err := visitMessages(f.Messages, check); err != nil {
+		if err := visitMessages(f.Messages, checkMessage); err != nil {
 			return nil, err
 		}
 	}
@@ -101,11 +100,11 @@ func visitMessages(ms []*protogen.Message, fn func(*protogen.Message) error) err
 	return nil
 }
 
-// check holds a message to the shapes the app languages support: a oneof is a message of its own whose cases are
+// checkMessage holds a message to the shapes the app languages support: a oneof is a message of its own whose cases are
 // messages nested in it, and fields are strings, bools, 32- and 64-bit integers, enums, messages and timestamps, a
 // message or timestamp marked optional when it may be absent. No field takes the name of a Swift printer, which as a
 // stored property would replace the redacting one.
-func check(m *protogen.Message) error {
+func checkMessage(m *protogen.Message) error {
 	for _, f := range m.Fields {
 		if err := checkSupported(f); err != nil {
 			return fmt.Errorf("%s: %w", f.Desc.FullName(), err)
@@ -149,7 +148,7 @@ func checkSupported(f *protogen.Field) error {
 }
 
 // printers are the Swift names of CustomStringConvertible's and CustomDebugStringConvertible's requirements.
-var printers = lang.Set("description debugDescription")
+var printers = lang.SplitWordSet("description debugDescription")
 
 // scalar is how each app language spells a scalar kind; read names the runtime's reader and writer.
 type scalar struct{ swift, kotlin, swiftZero, kotlinZero, read string }
@@ -222,8 +221,8 @@ func formatCaseName(e *protogen.Enum, v *protogen.EnumValue) string {
 	return strings.TrimPrefix(string(v.Desc.Name()), strings.ToUpper(lang.FormatSnake(string(e.Desc.Name())))+"_")
 }
 
-// lowerCamel turns UpperCamel or UPPER_SNAKE into lowerCamel.
-func lowerCamel(s string) string {
+// formatLowerCamel turns UpperCamel or UPPER_SNAKE into lowerCamel.
+func formatLowerCamel(s string) string {
 	if strings.Contains(s, "_") || strings.ToUpper(s) == s {
 		parts := strings.Split(strings.ToLower(s), "_")
 		for i := 1; i < len(parts); i++ {
@@ -247,6 +246,6 @@ func formatHeader(comment string) string {
 // formatPascal names a schema file's output: core/v1/chat.proto is Chat.
 func formatPascal(f *protogen.File) string {
 	path := f.Desc.Path()
-	base := lowerCamel(strings.TrimSuffix(path[strings.LastIndex(path, "/")+1:], ".proto"))
+	base := formatLowerCamel(strings.TrimSuffix(path[strings.LastIndex(path, "/")+1:], ".proto"))
 	return strings.ToUpper(base[:1]) + base[1:]
 }

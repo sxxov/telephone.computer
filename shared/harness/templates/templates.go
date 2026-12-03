@@ -34,8 +34,8 @@ func New[T io.Closer](open func(ctx context.Context, path string) (T, error)) *T
 }
 
 // Seed returns the template of the files open makes, as New does, holding the rows seed then writes to the file once,
-// over Mattn: rows every test of a package needs that no query of the product writes yet, such as a login's own id on
-// its network before the core's bridge records one. A nil seed writes none.
+// over Mattn: rows every test of a package needs that no query of the product writes yet, such as an account's own id
+// on its network before the core's bridge records one. A nil seed writes none.
 func Seed[T io.Closer](open func(ctx context.Context, path string) (T, error),
 	seed func(ctx context.Context, db *sql.DB) error,
 ) *Template[T] {
@@ -86,8 +86,8 @@ func OpenMattn(_ context.Context, path string) (*sql.DB, error) {
 // Empty is the template of Mattn's empty files.
 var Empty = New(OpenMattn)
 
-// OpenMigrated returns one of Empty's files with migrations applied to it, as database.Migrate applies them at start: the
-// schema a tool's test reads, such as an arch test over a store's migrations or its queries.
+// OpenMigrated returns one of Empty's files with migrations applied to it, as database.Migrate applies them at
+// start: the schema a tool's test reads, such as an arch test over a store's migrations or its queries.
 func OpenMigrated(t testing.TB, migrations fs.FS) *sql.DB {
 	t.Helper()
 	db := Empty.Open(t)

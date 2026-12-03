@@ -1,5 +1,5 @@
 // Package account serves AccountService: it links a chat app's account through its network's connector, as bridgev2's
-// login processes run (RFC 5.3), one link run per login in progress. It reads the bridge Start opened through the
+// login processes run (RFC 5.3), one link run per link in progress. It reads the bridge Start opened through the
 // function New is given, so it makes no lifecycle call, and its test hands it a bridge without Start.
 package account
 
@@ -19,7 +19,7 @@ type Service struct {
 	// loadBridge returns the network's bridge, or the lifecycle's ErrNotStarted while there is none.
 	loadBridge func() (*bridgev2.Bridge, error)
 	log        *slog.Logger
-	// runs is the link runs in progress, which StartLogin starts: in memory alone.
+	// runs is the link runs in progress, which StartLink starts: in memory alone.
 	runs linkRuns
 }
 

@@ -12,11 +12,11 @@ description: Add a chat network the core reaches through a mautrix bridgev2 conn
    applies; never a wrapper around it.
 2. Create `core/networks/<name>/<name>.go`: the package doc says which network it is and what sits beside it, and
    `New` returns a `*bridge.Network` with the upstream connector, the bridge's config, the probe and the history. Wrap
-   the connector in a type of the package's own only to add what upstream lacks, such as a login flow.
+   the connector in a type of the package's own only to add what upstream lacks, such as a link flow.
 3. Create `core/networks/<name>/config/config.go`: one function returns upstream's example config for the connector
    with only the values the core needs changed, and `BuildBridge` starts from `bridge.BuildConfig` and adds what the
    network needs. Golden-diff both against upstream's examples in `core/networks/<name>/config/testdata/upstream.diff`.
-4. Write `probe`, a `bridge.Probe`: one round trip the network answers, which fails at once when the login is not
+4. Write `probe`, a `bridge.Probe`: one round trip the network answers, which fails at once when the account is not
    connected and returns once its context ends.
 5. Set the network's `bridge.History` in `core/networks/<name>/history.go` when it hands over messages before
    bridgev2 backfills them, or holds back a second history request while one may still be answered; otherwise leave
@@ -37,7 +37,7 @@ description: Add a chat network the core reaches through a mautrix bridgev2 conn
 
 ## Reference
 - `core/networks/whatsapp/whatsapp.go#New`: the network the core builds; `core/networks/whatsapp/whatsapp.go#whatsApp`
-  wraps the connector to route a logger and add login flows.
+  wraps the connector to route a logger and add link flows.
 - `core/networks/whatsapp/config/config.go#BuildNetwork` and `core/networks/whatsapp/config/config.go#BuildBridge`:
   the overrides; `core/networks/whatsapp/config/config_test.go#TestTheConfigDiffersFromUpstreamsExampleAsTheGoldenShows`
   and `core/networks/whatsapp/config/testdata/upstream.diff`: their golden diff.

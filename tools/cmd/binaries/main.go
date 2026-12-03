@@ -180,12 +180,12 @@ func readFormat(path string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	name, err := match(file)
+	name, err := matchFormat(file)
 	return name, errors.Join(err, file.Close())
 }
 
-// match returns the name of the format in Formats that file starts as, or "".
-func match(file io.ReaderAt) (string, error) {
+// matchFormat returns the name of the format in Formats that file starts as, or "".
+func matchFormat(file io.ReaderAt) (string, error) {
 	size := 0
 	for _, format := range Formats {
 		size = max(size, len(format.Magic))

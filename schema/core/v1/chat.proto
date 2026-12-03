@@ -54,7 +54,7 @@ message ChatRow {
   string title = 2 [(privacy.v1.sensitivity) = SENSITIVITY_CONTENT];
   // The chat's avatar, as a media reference the core resolves, or empty for none.
   string avatar = 3 [(privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER];
-  // The login the chat belongs to.
+  // The account the chat belongs to.
   string account_key = 4 [(privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER];
   // The network's name, as its connector gives it.
   string network_name = 5 [(privacy.v1.sensitivity) = SENSITIVITY_NONE];

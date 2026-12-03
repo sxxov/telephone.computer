@@ -152,7 +152,7 @@ func makeSpace(t *testing.T, owner, member *person) string {
 	ctx := t.Context()
 	const space = "00000000-0000-4000-8000-000000000001"
 	if _, err := owner.spaces.Create(ctx, &apiv1.SpaceServiceCreateRequest{SpaceId: space, Name: "Agents",
-		Plan: apiv1.Plan_PLAN_TEAM, Chats: &apiv1.Chats{Keys: []string{canon.FormatChatKey("testnet", "login", "a")}}}); err != nil {
+		Plan: apiv1.Plan_PLAN_TEAM, Chats: &apiv1.Chats{Keys: []string{canon.FormatChatKey("testnet", "linked", "a")}}}); err != nil {
 		t.Fatal(err)
 	}
 	link, err := owner.spaces.CreateLink(ctx, &apiv1.CreateLinkRequest{SpaceId: space})

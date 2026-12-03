@@ -21,31 +21,31 @@ type Services struct {
 	Suggestion SuggestionService
 }
 
-// AccountService links chat apps and reports each login's connection. Logins are bridgev2's, for every network alike,
-// so the apps draw each step type once (RFC 5.3).
+// AccountService links chat apps and reports each account's connection. A link runs as bridgev2's login process, for
+// every network alike, so the apps draw each step type once (RFC 5.3).
 type AccountService interface {
-	// LoginFlows lists the ways to link a chat app: each network's connector, and each of its login flows. The list is
+	// LinkFlows lists the ways to link a chat app: each network's connector, and each of its link flows. The list is
 	// fixed for the build.
-	LoginFlows(ctx context.Context, req *LoginFlowsRequest) (*LoginFlowsResponse, error)
-	// StartLogin starts a login on a flow, which ObserveLogin then follows. Starting a flow again cancels the login it
+	LinkFlows(ctx context.Context, req *LinkFlowsRequest) (*LinkFlowsResponse, error)
+	// StartLink starts a link on a flow, which ObserveLink then follows. Starting a flow again cancels the link it
 	// had in progress.
-	StartLogin(ctx context.Context, req *StartLoginRequest) (*StartLoginResponse, error)
-	// SubmitLoginStep answers the login's current step: the user's input, or the values the web view read.
-	SubmitLoginStep(ctx context.Context, req *SubmitLoginStepRequest) (*SubmitLoginStepResponse, error)
-	// CancelLogin ends a login in progress, which leaves nothing linked.
-	CancelLogin(ctx context.Context, req *CancelLoginRequest) (*CancelLoginResponse, error)
-	// Logout unlinks a login: the network forgets this device, and its chats and messages leave the phone.
-	Logout(ctx context.Context, req *LogoutRequest) (*LogoutResponse, error)
-	// ObserveLogin streams a login in progress: its current step, as one row that each new step replaces, until the login
+	StartLink(ctx context.Context, req *StartLinkRequest) (*StartLinkResponse, error)
+	// SubmitLinkStep answers the link's current step: the user's input, or the values the web view read.
+	SubmitLinkStep(ctx context.Context, req *SubmitLinkStepRequest) (*SubmitLinkStepResponse, error)
+	// CancelLink ends a link in progress, which leaves nothing linked.
+	CancelLink(ctx context.Context, req *CancelLinkRequest) (*CancelLinkResponse, error)
+	// Unlink unlinks an account: the network forgets this device, and its chats and messages leave the phone.
+	Unlink(ctx context.Context, req *UnlinkRequest) (*UnlinkResponse, error)
+	// ObserveLink streams a link in progress: its current step, as one row that each new step replaces, until the link
 	// completes or fails, each sent as its last row, or is canceled.
-	ObserveLogin(ctx context.Context, req *ObserveLoginRequest, send func(*ObserveLoginResponse) error) error
-	// ObserveSyncStatus streams each linked login's connection and sync state, in the order the logins were linked.
+	ObserveLink(ctx context.Context, req *ObserveLinkRequest, send func(*ObserveLinkResponse) error) error
+	// ObserveSyncStatus streams each linked account's connection and sync state, in the order the accounts were linked.
 	ObserveSyncStatus(ctx context.Context, req *ObserveSyncStatusRequest, send func(*ObserveSyncStatusResponse) error) error
 }
 
-// InboxService is the chat list: every login's chats, merged by the core.
+// InboxService is the chat list: every account's chats, merged by the core.
 type InboxService interface {
-	// ObserveInbox streams the chat list across every login, in the sources' own order: pinned chats first, by their
+	// ObserveInbox streams the chat list across every account, in the sources' own order: pinned chats first, by their
 	// rank, then the rest by last activity. A snapshot comes first, then keyed diffs as chats change.
 	ObserveInbox(ctx context.Context, req *ObserveInboxRequest, send func(*ObserveInboxResponse) error) error
 	// SetPinned pins a chat to the top of the list, or unpins it, in the source too.
@@ -82,7 +82,7 @@ type ChatService interface {
 
 // ContactService starts new chats (CH-14) through bridgev2, so no network adds code for it (RFC 5.5).
 type ContactService interface {
-	// ObserveContacts streams a login's contacts that match a query, ordered by name: the connector's contact list for
+	// ObserveContacts streams an account's contacts that match a query, ordered by name: the connector's contact list for
 	// no query, else its user search.
 	ObserveContacts(ctx context.Context, req *ObserveContactsRequest, send func(*ObserveContactsResponse) error) error
 	// StartChat opens the chat with a contact, creating it on the network when there is none yet (bridgev2's
@@ -99,22 +99,22 @@ type ContactService interface {
 type LifecycleService interface {
 	// Start opens the core, once per process and before any other call. It connects nothing: Foreground and Wake do.
 	Start(ctx context.Context, req *StartRequest) (*StartResponse, error)
-	// Foreground ends every Background and Wake sent before it. If the logins are not connected, it connects them;
+	// Foreground ends every Background and Wake sent before it. If the accounts are not connected, it connects them;
 	// otherwise it probes each, within core/lifecycle's probeDeadline, and resets every connection at once if a probe
 	// fails or runs out. It answers once every probe has passed or the reset is done. Not built yet: waking the outbox
 	// and sync after.
 	Foreground(ctx context.Context, req *ForegroundRequest) (*ForegroundResponse, error)
 	// Background keeps the connections for a grace, core/lifecycle's backgroundGrace, ending before the deadline, so a
-	// quick return keeps them. Then it disconnects every login, and answers once none is connected. Foreground ends the
+	// quick return keeps them. Then it disconnects every account, and answers once none is connected. Foreground ends the
 	// grace early, and the connections stay. Not built yet: flushing the outbox first, and letting open transactions
 	// finish and holding new ones before it answers.
 	Background(ctx context.Context, req *BackgroundRequest) (*BackgroundResponse, error)
-	// Wake runs one bounded pass while the app is away. A doorbell runs the background sync of the one login it names,
-	// or connects that login for core/lifecycle's refreshFor when its network has no background sync, and nothing when
-	// it names none the core knows. A refresh, which has no doorbell, connects every login for core/lifecycle's
-	// refreshFor. It answers before the deadline, once no login is connected. In the foreground the connections are live
-	// already, so it does nothing. Not built yet: registering push channels, so no doorbell names a login the core knows;
-	// and answering only once no transaction is open.
+	// Wake runs one bounded pass while the app is away. A doorbell runs the background sync of the one account it names,
+	// or connects that account for core/lifecycle's refreshFor when its network has no background sync, and nothing when
+	// it names none the core knows. A refresh, which has no doorbell, connects every account for core/lifecycle's
+	// refreshFor. It answers before the deadline, once no account is connected. In the foreground the connections are
+	// live already, so it does nothing. Not built yet: registering push channels, so no doorbell names an account the
+	// core knows; and answering only once no transaction is open.
 	Wake(ctx context.Context, req *WakeRequest) (*WakeResponse, error)
 	// NetworkChanged reports the device's connectivity. Back online in the foreground, the core resets every connection
 	// at once, since a connection made on the old network is dead; offline, it waits for the next report.
@@ -147,12 +147,12 @@ type SuggestionService interface {
 
 // The procedure names of Call and Subscribe, as Connect spells them.
 const (
-	AccountServiceLoginFlowsProcedure            = "/core.v1.AccountService/LoginFlows"
-	AccountServiceStartLoginProcedure            = "/core.v1.AccountService/StartLogin"
-	AccountServiceSubmitLoginStepProcedure       = "/core.v1.AccountService/SubmitLoginStep"
-	AccountServiceCancelLoginProcedure           = "/core.v1.AccountService/CancelLogin"
-	AccountServiceLogoutProcedure                = "/core.v1.AccountService/Logout"
-	AccountServiceObserveLoginProcedure          = "/core.v1.AccountService/ObserveLogin"
+	AccountServiceLinkFlowsProcedure             = "/core.v1.AccountService/LinkFlows"
+	AccountServiceStartLinkProcedure             = "/core.v1.AccountService/StartLink"
+	AccountServiceSubmitLinkStepProcedure        = "/core.v1.AccountService/SubmitLinkStep"
+	AccountServiceCancelLinkProcedure            = "/core.v1.AccountService/CancelLink"
+	AccountServiceUnlinkProcedure                = "/core.v1.AccountService/Unlink"
+	AccountServiceObserveLinkProcedure           = "/core.v1.AccountService/ObserveLink"
 	AccountServiceObserveSyncStatusProcedure     = "/core.v1.AccountService/ObserveSyncStatus"
 	InboxServiceObserveInboxProcedure            = "/core.v1.InboxService/ObserveInbox"
 	InboxServiceSetPinnedProcedure               = "/core.v1.InboxService/SetPinned"
@@ -186,28 +186,28 @@ const (
 // errors.ErrUnsupported. The service's package embeds it, so each method it does not define fails.
 type UnimplementedAccountService struct{}
 
-func (UnimplementedAccountService) LoginFlows(context.Context, *LoginFlowsRequest) (*LoginFlowsResponse, error) {
-	return nil, fmt.Errorf("%s: %w", AccountServiceLoginFlowsProcedure, errors.ErrUnsupported)
+func (UnimplementedAccountService) LinkFlows(context.Context, *LinkFlowsRequest) (*LinkFlowsResponse, error) {
+	return nil, fmt.Errorf("%s: %w", AccountServiceLinkFlowsProcedure, errors.ErrUnsupported)
 }
 
-func (UnimplementedAccountService) StartLogin(context.Context, *StartLoginRequest) (*StartLoginResponse, error) {
-	return nil, fmt.Errorf("%s: %w", AccountServiceStartLoginProcedure, errors.ErrUnsupported)
+func (UnimplementedAccountService) StartLink(context.Context, *StartLinkRequest) (*StartLinkResponse, error) {
+	return nil, fmt.Errorf("%s: %w", AccountServiceStartLinkProcedure, errors.ErrUnsupported)
 }
 
-func (UnimplementedAccountService) SubmitLoginStep(context.Context, *SubmitLoginStepRequest) (*SubmitLoginStepResponse, error) {
-	return nil, fmt.Errorf("%s: %w", AccountServiceSubmitLoginStepProcedure, errors.ErrUnsupported)
+func (UnimplementedAccountService) SubmitLinkStep(context.Context, *SubmitLinkStepRequest) (*SubmitLinkStepResponse, error) {
+	return nil, fmt.Errorf("%s: %w", AccountServiceSubmitLinkStepProcedure, errors.ErrUnsupported)
 }
 
-func (UnimplementedAccountService) CancelLogin(context.Context, *CancelLoginRequest) (*CancelLoginResponse, error) {
-	return nil, fmt.Errorf("%s: %w", AccountServiceCancelLoginProcedure, errors.ErrUnsupported)
+func (UnimplementedAccountService) CancelLink(context.Context, *CancelLinkRequest) (*CancelLinkResponse, error) {
+	return nil, fmt.Errorf("%s: %w", AccountServiceCancelLinkProcedure, errors.ErrUnsupported)
 }
 
-func (UnimplementedAccountService) Logout(context.Context, *LogoutRequest) (*LogoutResponse, error) {
-	return nil, fmt.Errorf("%s: %w", AccountServiceLogoutProcedure, errors.ErrUnsupported)
+func (UnimplementedAccountService) Unlink(context.Context, *UnlinkRequest) (*UnlinkResponse, error) {
+	return nil, fmt.Errorf("%s: %w", AccountServiceUnlinkProcedure, errors.ErrUnsupported)
 }
 
-func (UnimplementedAccountService) ObserveLogin(context.Context, *ObserveLoginRequest, func(*ObserveLoginResponse) error) error {
-	return fmt.Errorf("%s: %w", AccountServiceObserveLoginProcedure, errors.ErrUnsupported)
+func (UnimplementedAccountService) ObserveLink(context.Context, *ObserveLinkRequest, func(*ObserveLinkResponse) error) error {
+	return fmt.Errorf("%s: %w", AccountServiceObserveLinkProcedure, errors.ErrUnsupported)
 }
 
 func (UnimplementedAccountService) ObserveSyncStatus(context.Context, *ObserveSyncStatusRequest, func(*ObserveSyncStatusResponse) error) error {
@@ -348,16 +348,16 @@ var ErrUnknownProcedure = errors.New("unknown procedure")
 // Call runs a unary method of services: it decodes request, calls the method and encodes its answer.
 func Call(ctx context.Context, services *Services, procedure string, request []byte) ([]byte, error) {
 	switch procedure {
-	case AccountServiceLoginFlowsProcedure:
-		return unary(ctx, request, &LoginFlowsRequest{}, services.Account.LoginFlows)
-	case AccountServiceStartLoginProcedure:
-		return unary(ctx, request, &StartLoginRequest{}, services.Account.StartLogin)
-	case AccountServiceSubmitLoginStepProcedure:
-		return unary(ctx, request, &SubmitLoginStepRequest{}, services.Account.SubmitLoginStep)
-	case AccountServiceCancelLoginProcedure:
-		return unary(ctx, request, &CancelLoginRequest{}, services.Account.CancelLogin)
-	case AccountServiceLogoutProcedure:
-		return unary(ctx, request, &LogoutRequest{}, services.Account.Logout)
+	case AccountServiceLinkFlowsProcedure:
+		return unary(ctx, request, &LinkFlowsRequest{}, services.Account.LinkFlows)
+	case AccountServiceStartLinkProcedure:
+		return unary(ctx, request, &StartLinkRequest{}, services.Account.StartLink)
+	case AccountServiceSubmitLinkStepProcedure:
+		return unary(ctx, request, &SubmitLinkStepRequest{}, services.Account.SubmitLinkStep)
+	case AccountServiceCancelLinkProcedure:
+		return unary(ctx, request, &CancelLinkRequest{}, services.Account.CancelLink)
+	case AccountServiceUnlinkProcedure:
+		return unary(ctx, request, &UnlinkRequest{}, services.Account.Unlink)
 	case InboxServiceSetPinnedProcedure:
 		return unary(ctx, request, &SetPinnedRequest{}, services.Inbox.SetPinned)
 	case InboxServiceSetArchivedProcedure:
@@ -408,8 +408,8 @@ func Call(ctx context.Context, services *Services, procedure string, request []b
 // and returns when the method does.
 func Subscribe(ctx context.Context, services *Services, procedure string, request []byte, send func([]byte) error) error {
 	switch procedure {
-	case AccountServiceObserveLoginProcedure:
-		return stream(ctx, request, &ObserveLoginRequest{}, services.Account.ObserveLogin, send)
+	case AccountServiceObserveLinkProcedure:
+		return stream(ctx, request, &ObserveLinkRequest{}, services.Account.ObserveLink, send)
 	case AccountServiceObserveSyncStatusProcedure:
 		return stream(ctx, request, &ObserveSyncStatusRequest{}, services.Account.ObserveSyncStatus, send)
 	case InboxServiceObserveInboxProcedure:
@@ -466,10 +466,10 @@ type ObservedResponse[R ObservedRow] interface {
 	GetChanges() []*RowChange
 }
 
-// NewObserveLoginResponse is an update of ObserveLogin: a snapshot of rows, or changes whose inserts and updates
+// NewObserveLinkResponse is an update of ObserveLink: a snapshot of rows, or changes whose inserts and updates
 // take their row from rows.
-func NewObserveLoginResponse(snapshot bool, rows []*LoginStep, changes []*RowChange) *ObserveLoginResponse {
-	return &ObserveLoginResponse{Snapshot: snapshot, Rows: rows, Changes: changes}
+func NewObserveLinkResponse(snapshot bool, rows []*LinkStep, changes []*RowChange) *ObserveLinkResponse {
+	return &ObserveLinkResponse{Snapshot: snapshot, Rows: rows, Changes: changes}
 }
 
 // NewObserveSyncStatusResponse is an update of ObserveSyncStatus: a snapshot of rows, or changes whose inserts and updates

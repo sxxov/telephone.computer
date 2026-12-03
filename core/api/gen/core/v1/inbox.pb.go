@@ -28,7 +28,7 @@ type PinRefusal int32
 
 const (
 	PinRefusal_PIN_REFUSAL_UNSPECIFIED PinRefusal = 0
-	// The login already has as many pinned chats as its source allows.
+	// The account already has as many pinned chats as its source allows.
 	PinRefusal_PIN_REFUSAL_TOO_MANY PinRefusal = 1
 )
 
@@ -780,7 +780,7 @@ type InboxRow struct {
 	Title string `protobuf:"bytes,2,opt,name=title,proto3" json:"title,omitempty"`
 	// The chat's avatar, as a media reference the core resolves, or empty for none.
 	Avatar string `protobuf:"bytes,3,opt,name=avatar,proto3" json:"avatar,omitempty"`
-	// The login the chat belongs to, which tells two accounts on one network apart (CN-6).
+	// The account the chat belongs to, which tells two accounts on one network apart (CN-6).
 	AccountKey string `protobuf:"bytes,4,opt,name=account_key,json=accountKey,proto3" json:"account_key,omitempty"`
 	// The network's name, as its connector gives it, for the badge.
 	NetworkName string `protobuf:"bytes,5,opt,name=network_name,json=networkName,proto3" json:"network_name,omitempty"`

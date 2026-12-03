@@ -1,4 +1,4 @@
-// Package inbox serves InboxService: the chat list across every login, from core.sqlite. It reads what Start opened
+// Package inbox serves InboxService: the chat list across every account, from core.sqlite. It reads what Start opened
 // through the functions New is given, so it makes no lifecycle call.
 package inbox
 

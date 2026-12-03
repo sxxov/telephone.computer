@@ -37,8 +37,8 @@ func addBranch(r *fixture.Repo, name, file, content string) {
 	r.RunGit("switch", "--quiet", "main")
 }
 
-// gate is a gate of the repository in dir, with one heavy slot of its own and no disk floor.
-func gate(dir string, out *strings.Builder, stepList ...steps.Step) Gate {
+// makeGate makes a Gate of the repository in dir, with one heavy slot of its own and no disk floor.
+func makeGate(dir string, out *strings.Builder, stepList ...steps.Step) Gate {
 	return Gate{
 		Repo: dir,
 		Tree: filepath.Join(dir, ".git", "gate-tree"),
@@ -127,7 +127,7 @@ func TestGreenMergesInTheSameCommand(t *testing.T) {
 		}
 		return nil
 	}}
-	if code := gate(r.Dir, &out, makePassingStep("check"), saw).Run([]string{"one", "two"}, Options{Merge: true, Yes: true}); code != 0 {
+	if code := makeGate(r.Dir, &out, makePassingStep("check"), saw).Run([]string{"one", "two"}, Options{Merge: true, Yes: true}); code != 0 {
 		t.Fatalf("exit %d; want 0:\n%s", code, out.String())
 	}
 	if !matchVerdict("green", "").MatchString(out.String()) {
@@ -151,7 +151,7 @@ func TestRedMergesNothing(t *testing.T) {
 	addBranch(r, "one", "b.txt", "b\n")
 	var out strings.Builder
 	fails := steps.Step{Name: "tests", Args: []string{"sh", "-c", "echo 'a test failed'; exit 1"}}
-	if code := gate(r.Dir, &out, fails, makePassingStep("lint")).Run([]string{"one"}, Options{Merge: true, Yes: true}); code != 1 {
+	if code := makeGate(r.Dir, &out, fails, makePassingStep("lint")).Run([]string{"one"}, Options{Merge: true, Yes: true}); code != 1 {
 		t.Fatalf("exit %d; want 1:\n%s", code, out.String())
 	}
 	if after := r.RunGit("rev-parse", "main"); after != before {
@@ -178,7 +178,7 @@ func TestMergeWithoutYesSaysWhatItWouldDo(t *testing.T) {
 	before := r.RunGit("rev-parse", "main")
 	addBranch(r, "one", "b.txt", "b\n")
 	var out strings.Builder
-	if code := gate(r.Dir, &out, makePassingStep("check")).Run([]string{"one"}, Options{Merge: true}); code != 0 {
+	if code := makeGate(r.Dir, &out, makePassingStep("check")).Run([]string{"one"}, Options{Merge: true}); code != 0 {
 		t.Fatalf("exit %d; want 0:\n%s", code, out.String())
 	}
 	if after := r.RunGit("rev-parse", "main"); after != before || !strings.Contains(out.String(), "add -yes to merge") {
@@ -189,7 +189,7 @@ func TestMergeWithoutYesSaysWhatItWouldDo(t *testing.T) {
 func TestDryRunTouchesNothing(t *testing.T) {
 	t.Parallel()
 	r := makeRepo(t)
-	g := gate(r.Dir, &strings.Builder{}, makePassingStep("check"))
+	g := makeGate(r.Dir, &strings.Builder{}, makePassingStep("check"))
 	var out strings.Builder
 	g.Out = &out
 	if code := g.Run([]string{"one"}, Options{DryRun: true, Merge: true, Yes: true}); code != 0 {
@@ -212,7 +212,7 @@ func TestBranchThatDoesNotApplyIsLeftOut(t *testing.T) {
 	addBranch(r, "fine", "b.txt", "b\n")
 	commit(r, "a.txt", "three\n") // main changed a.txt since clash forked
 	var out strings.Builder
-	code := gate(r.Dir, &out, makePassingStep("check")).Run([]string{"clash", "fine"}, Options{Merge: true, Yes: true})
+	code := makeGate(r.Dir, &out, makePassingStep("check")).Run([]string{"clash", "fine"}, Options{Merge: true, Yes: true})
 	if code != 1 || !strings.Contains(out.String(), "left out, rebase onto main and gate again: clash") {
 		t.Fatalf("exit %d; want 1 naming clash:\n%s", code, out.String())
 	}
@@ -230,7 +230,7 @@ func TestMainMovingDuringTheGateBlocksTheMerge(t *testing.T) {
 		r.Commit("Meanwhile", nil)
 		return nil
 	}}
-	if code := gate(r.Dir, &out, race).Run([]string{"one"}, Options{Merge: true, Yes: true}); code != 1 {
+	if code := makeGate(r.Dir, &out, race).Run([]string{"one"}, Options{Merge: true, Yes: true}); code != 1 {
 		t.Fatalf("exit %d; want 1:\n%s", code, out.String())
 	}
 	if got := r.RunGit("log", "-1", "--format=%s", "main"); got != "Meanwhile" || !strings.Contains(out.String(), "moved") {
@@ -244,7 +244,7 @@ func TestMergesWhenBaseIsNotCheckedOut(t *testing.T) {
 	addBranch(r, "one", "b.txt", "b\n")
 	r.RunGit("switch", "--quiet", "one")
 	var out strings.Builder
-	if code := gate(r.Dir, &out, makePassingStep("check")).Run([]string{"one"}, Options{Merge: true, Yes: true}); code != 0 {
+	if code := makeGate(r.Dir, &out, makePassingStep("check")).Run([]string{"one"}, Options{Merge: true, Yes: true}); code != 0 {
 		t.Fatalf("exit %d:\n%s", code, out.String())
 	}
 	if r.RunGit("rev-parse", "main") != r.RunGit("rev-parse", "one") {
@@ -265,7 +265,7 @@ func TestStepThatWritesFailsTheGate(t *testing.T) {
 		return os.WriteFile(filepath.Join(tree, "a.txt"), []byte("changed\n"), 0o644)
 	}}
 	var out strings.Builder
-	code := gate(r.Dir, &out, writes, steps.Step{Name: "tree unchanged", Check: CheckClean}).Run(nil, Options{})
+	code := makeGate(r.Dir, &out, writes, steps.Step{Name: "tree unchanged", Check: CheckClean}).Run(nil, Options{})
 	for _, want := range []string{"FAILED   tree unchanged", "?? go.work.sum", "M a.txt"} {
 		if !strings.Contains(out.String(), want) {
 			t.Errorf("output lacks %q", want)
@@ -280,7 +280,7 @@ func TestTreeIsReusedAndCleared(t *testing.T) {
 	t.Parallel()
 	r := makeRepo(t)
 	addBranch(r, "one", "b.txt", "b\n")
-	g := gate(r.Dir, &strings.Builder{}, steps.Step{Name: "litter", Check: func(tree string) error {
+	g := makeGate(r.Dir, &strings.Builder{}, steps.Step{Name: "litter", Check: func(tree string) error {
 		return os.WriteFile(filepath.Join(tree, "litter.txt"), nil, 0o644)
 	}})
 	for range 2 {
@@ -309,7 +309,7 @@ func TestNoBranchGatesTheCurrentOneAndNeverMerges(t *testing.T) {
 	before := r.RunGit("rev-parse", "main")
 	r.RunGit("switch", "--quiet", "one")
 	var out strings.Builder
-	if code := gate(r.Dir, &out, makePassingStep("check")).Run(nil, Options{Merge: true, Yes: true}); code != 0 {
+	if code := makeGate(r.Dir, &out, makePassingStep("check")).Run(nil, Options{Merge: true, Yes: true}); code != 0 {
 		t.Fatalf("exit %d:\n%s", code, out.String())
 	}
 	if after := r.RunGit("rev-parse", "main"); after != before || !strings.Contains(out.String(), "plus one") {
@@ -336,9 +336,9 @@ func TestTwoGatesQueue(t *testing.T) {
 	var first strings.Builder
 	waiting := &sink.Writer{}
 	codes := make(chan int, 2)
-	go func() { codes <- gate(r.Dir, &first, hold).Run([]string{"one"}, Options{}) }()
+	go func() { codes <- makeGate(r.Dir, &first, hold).Run([]string{"one"}, Options{}) }()
 	<-entered // the first gate holds the lock and sits in its step
-	later := gate(r.Dir, nil, hold)
+	later := makeGate(r.Dir, nil, hold)
 	later.Out = waiting
 	go func() { codes <- later.Run([]string{"one"}, Options{}) }()
 	<-waiting.Watch("waiting for the machine lock, held by pid") // the second is blocked on the lock
@@ -355,7 +355,7 @@ func TestTheGateRunsItsStepsInAHeavySlot(t *testing.T) {
 	r := makeRepo(t)
 	addBranch(r, "one", "b.txt", "b\n")
 	slot := filepath.Join(r.Dir, ".git", "heavy", "slot-0.lock")
-	g := gate(r.Dir, nil, steps.Step{Name: "in the slot", Args: []string{
+	g := makeGate(r.Dir, nil, steps.Step{Name: "in the slot", Args: []string{
 		"sh", "-c", `test "$` + lock.SlotVar + `" = "` + slot + `"`,
 	}})
 	builder, err := g.Slots.Take(t.Context(), "a builder's gradle", nil)
@@ -399,14 +399,14 @@ func TestAMergeRemovesTheMergedBranchesWorktrees(t *testing.T) {
 	one, two := findWorktree(t, r, "one"), findWorktree(t, r, "two")
 	fixture.Write(t, one, map[string]string{".build/core/core.aar": "built"})
 	var out strings.Builder
-	if code := gate(r.Dir, &out, makePassingStep("check")).Run([]string{"two"}, Options{Merge: true}); code != 0 {
+	if code := makeGate(r.Dir, &out, makePassingStep("check")).Run([]string{"two"}, Options{Merge: true}); code != 0 {
 		t.Fatalf("exit %d:\n%s", code, out.String())
 	}
 	if _, err := os.Stat(two); err != nil {
 		t.Fatalf("a merge without -yes removed two's worktree: %v", err)
 	}
 	out.Reset()
-	if code := gate(r.Dir, &out, makePassingStep("check")).Run([]string{"one"}, Options{Merge: true, Yes: true}); code != 0 {
+	if code := makeGate(r.Dir, &out, makePassingStep("check")).Run([]string{"one"}, Options{Merge: true, Yes: true}); code != 0 {
 		t.Fatalf("exit %d:\n%s", code, out.String())
 	}
 	if _, err := os.Stat(one); !errors.Is(err, os.ErrNotExist) {
@@ -441,7 +441,7 @@ func TestAMergeKeepsTheWorktreesInUse(t *testing.T) {
 		return nil
 	}}
 	var out strings.Builder
-	code := gate(r.Dir, &out, movesOn).Run([]string{"locked", "dirty", "moved", "main-checkout"},
+	code := makeGate(r.Dir, &out, movesOn).Run([]string{"locked", "dirty", "moved", "main-checkout"},
 		Options{Merge: true, Yes: true})
 	if code != 0 {
 		t.Fatalf("exit %d:\n%s", code, out.String())

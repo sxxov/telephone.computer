@@ -26,7 +26,7 @@ import (
 // testNetworks names testNetwork as its connector would, for the badge.
 var testNetworks = map[string]string{testNetwork: "Test Network"}
 
-// inboxChat is a chat of testNetwork's login as an inbox test writes it, keyed by formatInboxKey(id).
+// inboxChat is a chat of testNetwork's account as an inbox test writes it, keyed by formatInboxKey(id).
 type inboxChat struct {
 	id, kind, title, avatar string
 	// messages are written in order, into this chat; the newest's time is the chat's last activity.
@@ -39,13 +39,13 @@ type inboxChat struct {
 	mutedUntil func() time.Time
 }
 
-func formatInboxKey(id string) string { return canon.FormatChatKey(testNetwork, "login", id) }
+func formatInboxKey(id string) string { return canon.FormatChatKey(testNetwork, "account", id) }
 
-// writeChats writes testNetwork's login, the people seedChat names, and the chats, in order.
+// writeChats writes testNetwork's account, the people seedChat names, and the chats, in order.
 func writeChats(chats ...inboxChat) func(*coredb.Queries) error {
 	return func(q *coredb.Queries) error {
 		ctx := context.Background()
-		account, err := q.ReadAccount(ctx, coredb.ReadAccountParams{Network: testNetwork, LoginID: "login"})
+		account, err := q.ReadAccount(ctx, coredb.ReadAccountParams{Network: testNetwork, LoginID: "account"})
 		if err != nil {
 			return err
 		}
@@ -261,7 +261,7 @@ func TestEachInboxRowCarriesWhatItsCellDraws(t *testing.T) {
 					t.Fatal(err)
 				}
 				want := proto.CloneOf(tc.want)
-				want.Key, want.AccountKey = formatInboxKey("chat"), canon.FormatAccountKey(testNetwork, "login")
+				want.Key, want.AccountKey = formatInboxKey("chat"), canon.FormatAccountKey(testNetwork, "account")
 				want.NetworkName = "Test Network"
 				want.Preview = &corev1.InboxPreview{Preview: &corev1.InboxPreview_Empty_{Empty: &corev1.InboxPreview_Empty{}}}
 				if summary := proto.CloneOf(tc.summary); summary != nil {

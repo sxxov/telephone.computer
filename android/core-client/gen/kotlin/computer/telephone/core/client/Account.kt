@@ -3,14 +3,14 @@
 
 package computer.telephone.core.client
 
-// LoginStepRefusal is why the core refused a submission.
-enum class LoginStepRefusal(override val number: Int) : ProtoEnum {
-    // The login has moved past this step, or ended.
+// LinkStepRefusal is why the core refused a submission.
+enum class LinkStepRefusal(override val number: Int) : ProtoEnum {
+    // The link has moved past this step, or ended.
     STEP_PASSED(1),
 }
 
-// LoginDisplay is what a display-and-wait step shows.
-enum class LoginDisplay(override val number: Int) : ProtoEnum {
+// LinkDisplay is what a display-and-wait step shows.
+enum class LinkDisplay(override val number: Int) : ProtoEnum {
     // A code the user types into the network's app: WhatsApp's pairing code.
     CODE(1),
     // A QR code the network's app scans.
@@ -21,8 +21,8 @@ enum class LoginDisplay(override val number: Int) : ProtoEnum {
     EMOJI(4),
 }
 
-// LoginCookieSourceType is the kind of place a cookies field's value is read from.
-enum class LoginCookieSourceType(override val number: Int) : ProtoEnum {
+// LinkCookieSourceType is the kind of place a cookies field's value is read from.
+enum class LinkCookieSourceType(override val number: Int) : ProtoEnum {
     // A cookie.
     COOKIE(1),
     // A key in the page's local storage.
@@ -35,8 +35,8 @@ enum class LoginCookieSourceType(override val number: Int) : ProtoEnum {
     SPECIAL(5),
 }
 
-// LoginFieldType is the kind of value a login field holds.
-enum class LoginFieldType(override val number: Int) : ProtoEnum {
+// LinkFieldType is the kind of value a link field holds.
+enum class LinkFieldType(override val number: Int) : ProtoEnum {
     // A phone number, in international form.
     PHONE_NUMBER(1),
     // A username.
@@ -53,7 +53,7 @@ enum class LoginFieldType(override val number: Int) : ProtoEnum {
     SELECT(8),
 }
 
-// SyncState is how a login's connection stands, from bridgev2's bridge state.
+// SyncState is how an account's connection stands, from bridgev2's bridge state.
 enum class SyncState(override val number: Int) : ProtoEnum {
     // Connecting to the network.
     CONNECTING(1),
@@ -66,48 +66,48 @@ enum class SyncState(override val number: Int) : ProtoEnum {
     // The connection dropped, and the core is reconnecting.
     RECONNECTING(5),
     // The network ended the session, or stopped it for a ban or checkpoint: the user links again, by hand (CN-5).
-    LOGGED_OUT(6),
+    UNLINKED(6),
     // The app is in the background, so the connection is closed until it returns or a push wakes it.
     PAUSED(7),
 }
 
-// LoginFlowsRequest is empty.
-data object LoginFlowsRequest : ProtoCodec<LoginFlowsRequest> {
-    override fun read(r: ProtoReader): LoginFlowsRequest {
+// LinkFlowsRequest is empty.
+data object LinkFlowsRequest : ProtoCodec<LinkFlowsRequest> {
+    override fun read(r: ProtoReader): LinkFlowsRequest {
         while (true) r.skip(r.next() ?: break)
         return this
     }
 
-    override fun write(w: ProtoWriter, value: LoginFlowsRequest) {}
+    override fun write(w: ProtoWriter, value: LinkFlowsRequest) {}
 }
 
-// LoginFlowsResponse is every login flow, by network, in the connectors' own order.
-data class LoginFlowsResponse(
+// LinkFlowsResponse is every link flow, by network, in the connectors' own order.
+data class LinkFlowsResponse(
     // The flows.
-    val flows: List<LoginFlow> = emptyList(),
+    val flows: List<LinkFlow> = emptyList(),
 ) {
-    companion object : ProtoCodec<LoginFlowsResponse> {
-        override fun read(r: ProtoReader): LoginFlowsResponse {
-            val flows = mutableListOf<LoginFlow>()
+    companion object : ProtoCodec<LinkFlowsResponse> {
+        override fun read(r: ProtoReader): LinkFlowsResponse {
+            val flows = mutableListOf<LinkFlow>()
             while (true) {
                 val tag = r.next() ?: break
                 when (tag ushr 3) {
-                    1 -> flows += r.message(LoginFlow)
+                    1 -> flows += r.message(LinkFlow)
                     else -> r.skip(tag)
                 }
             }
-            return LoginFlowsResponse(flows = flows)
+            return LinkFlowsResponse(flows = flows)
         }
 
-        override fun write(w: ProtoWriter, value: LoginFlowsResponse) {
-            for (v in value.flows) w.message(1, v, LoginFlow)
+        override fun write(w: ProtoWriter, value: LinkFlowsResponse) {
+            for (v in value.flows) w.message(1, v, LinkFlow)
         }
     }
 }
 
-// LoginFlow is one way to link a network.
-data class LoginFlow(
-    // The flow's key, which StartLogin takes.
+// LinkFlow is one way to link a network.
+data class LinkFlow(
+    // The flow's key, which StartLink takes.
     val key: String = "",
     // The network's name, as its connector gives it.
     val networkName: String = "",
@@ -116,8 +116,8 @@ data class LoginFlow(
     // What the flow asks of the user, as the connector gives it.
     val detail: String = "",
 ) {
-    companion object : ProtoCodec<LoginFlow> {
-        override fun read(r: ProtoReader): LoginFlow {
+    companion object : ProtoCodec<LinkFlow> {
+        override fun read(r: ProtoReader): LinkFlow {
             var key = ""
             var networkName = ""
             var name = ""
@@ -132,10 +132,10 @@ data class LoginFlow(
                     else -> r.skip(tag)
                 }
             }
-            return LoginFlow(key = key, networkName = networkName, name = name, detail = detail)
+            return LinkFlow(key = key, networkName = networkName, name = name, detail = detail)
         }
 
-        override fun write(w: ProtoWriter, value: LoginFlow) {
+        override fun write(w: ProtoWriter, value: LinkFlow) {
             w.string(1, value.key)
             w.string(2, value.networkName)
             w.string(3, value.name)
@@ -144,13 +144,13 @@ data class LoginFlow(
     }
 }
 
-// StartLoginRequest names the flow to start.
-data class StartLoginRequest(
-    // The flow, as LoginFlows names it.
+// StartLinkRequest names the flow to start.
+data class StartLinkRequest(
+    // The flow, as LinkFlows names it.
     val flowKey: String = "",
 ) {
-    companion object : ProtoCodec<StartLoginRequest> {
-        override fun read(r: ProtoReader): StartLoginRequest {
+    companion object : ProtoCodec<StartLinkRequest> {
+        override fun read(r: ProtoReader): StartLinkRequest {
             var flowKey = ""
             while (true) {
                 val tag = r.next() ?: break
@@ -159,89 +159,89 @@ data class StartLoginRequest(
                     else -> r.skip(tag)
                 }
             }
-            return StartLoginRequest(flowKey = flowKey)
+            return StartLinkRequest(flowKey = flowKey)
         }
 
-        override fun write(w: ProtoWriter, value: StartLoginRequest) {
+        override fun write(w: ProtoWriter, value: StartLinkRequest) {
             w.string(1, value.flowKey)
         }
     }
 }
 
-// StartLoginResponse names the new login, whose first step ObserveLogin streams.
-data class StartLoginResponse(
-    // The login's key.
-    val loginKey: String = "",
+// StartLinkResponse names the new link, whose first step ObserveLink streams.
+data class StartLinkResponse(
+    // The link's key.
+    val linkKey: String = "",
 ) {
-    override fun toString(): String = "StartLoginResponse(loginKey=[redacted])"
+    override fun toString(): String = "StartLinkResponse(linkKey=[redacted])"
 
-    companion object : ProtoCodec<StartLoginResponse> {
-        override fun read(r: ProtoReader): StartLoginResponse {
-            var loginKey = ""
+    companion object : ProtoCodec<StartLinkResponse> {
+        override fun read(r: ProtoReader): StartLinkResponse {
+            var linkKey = ""
             while (true) {
                 val tag = r.next() ?: break
                 when (tag ushr 3) {
-                    1 -> loginKey = r.string()
+                    1 -> linkKey = r.string()
                     else -> r.skip(tag)
                 }
             }
-            return StartLoginResponse(loginKey = loginKey)
+            return StartLinkResponse(linkKey = linkKey)
         }
 
-        override fun write(w: ProtoWriter, value: StartLoginResponse) {
-            w.string(1, value.loginKey)
+        override fun write(w: ProtoWriter, value: StartLinkResponse) {
+            w.string(1, value.linkKey)
         }
     }
 }
 
-// SubmitLoginStepRequest answers one step of a login.
-data class SubmitLoginStepRequest(
-    // The login.
-    val loginKey: String = "",
+// SubmitLinkStepRequest answers one step of a link.
+data class SubmitLinkStepRequest(
+    // The link.
+    val linkKey: String = "",
     // The step answered, as its row names it.
     val stepKey: String = "",
     // A value for each of the step's fields.
-    val inputs: List<LoginInput> = emptyList(),
+    val inputs: List<LinkInput> = emptyList(),
 ) {
-    override fun toString(): String = "SubmitLoginStepRequest(loginKey=[redacted], stepKey=${stepKey}, inputs=${inputs})"
+    override fun toString(): String = "SubmitLinkStepRequest(linkKey=[redacted], stepKey=${stepKey}, inputs=${inputs})"
 
-    companion object : ProtoCodec<SubmitLoginStepRequest> {
-        override fun read(r: ProtoReader): SubmitLoginStepRequest {
-            var loginKey = ""
+    companion object : ProtoCodec<SubmitLinkStepRequest> {
+        override fun read(r: ProtoReader): SubmitLinkStepRequest {
+            var linkKey = ""
             var stepKey = ""
-            val inputs = mutableListOf<LoginInput>()
+            val inputs = mutableListOf<LinkInput>()
             while (true) {
                 val tag = r.next() ?: break
                 when (tag ushr 3) {
-                    1 -> loginKey = r.string()
+                    1 -> linkKey = r.string()
                     2 -> stepKey = r.string()
-                    3 -> inputs += r.message(LoginInput)
+                    3 -> inputs += r.message(LinkInput)
                     else -> r.skip(tag)
                 }
             }
-            return SubmitLoginStepRequest(loginKey = loginKey, stepKey = stepKey, inputs = inputs)
+            return SubmitLinkStepRequest(linkKey = linkKey, stepKey = stepKey, inputs = inputs)
         }
 
-        override fun write(w: ProtoWriter, value: SubmitLoginStepRequest) {
-            w.string(1, value.loginKey)
+        override fun write(w: ProtoWriter, value: SubmitLinkStepRequest) {
+            w.string(1, value.linkKey)
             w.string(2, value.stepKey)
-            for (v in value.inputs) w.message(3, v, LoginInput)
+            for (v in value.inputs) w.message(3, v, LinkInput)
         }
     }
 }
 
-// LoginInput is one field's value.
-data class LoginInput(
+// LinkInput is one field's value.
+data class LinkInput(
     // The field's id.
     val id: String = "",
     // What the user typed (a password, a code, a token, a captcha answer or a chosen option), or what the web view read
     // (a session cookie), so a credential.
     val value: String = "",
 ) {
-    override fun toString(): String = "LoginInput(id=${id}, value=[redacted])"
+    override fun toString(): String = "LinkInput(id=${id}, value=[redacted])"
 
-    companion object : ProtoCodec<LoginInput> {
-        override fun read(r: ProtoReader): LoginInput {
+    companion object : ProtoCodec<LinkInput> {
+        override fun read(r: ProtoReader): LinkInput {
             var id = ""
             var value = ""
             while (true) {
@@ -252,113 +252,113 @@ data class LoginInput(
                     else -> r.skip(tag)
                 }
             }
-            return LoginInput(id = id, value = value)
+            return LinkInput(id = id, value = value)
         }
 
-        override fun write(w: ProtoWriter, value: LoginInput) {
+        override fun write(w: ProtoWriter, value: LinkInput) {
             w.string(1, value.id)
             w.string(2, value.value)
         }
     }
 }
 
-// SubmitLoginStepResponse is a submission's closed outcome.
-sealed interface SubmitLoginStepResponse {
+// SubmitLinkStepResponse is a submission's closed outcome.
+sealed interface SubmitLinkStepResponse {
     // Accepted says the connector has the values.
-    data object Accepted : SubmitLoginStepResponse
+    data object Accepted : SubmitLinkStepResponse
 
     // Refused says why nothing was submitted.
     data class Refused(
         // Why.
-        val reason: LoginStepRefusal,
-    ) : SubmitLoginStepResponse {
-        companion object : ProtoCodec<SubmitLoginStepResponse.Refused> {
-            override fun read(r: ProtoReader): SubmitLoginStepResponse.Refused {
-                var reason: LoginStepRefusal? = null
+        val reason: LinkStepRefusal,
+    ) : SubmitLinkStepResponse {
+        companion object : ProtoCodec<SubmitLinkStepResponse.Refused> {
+            override fun read(r: ProtoReader): SubmitLinkStepResponse.Refused {
+                var reason: LinkStepRefusal? = null
                 while (true) {
                     val tag = r.next() ?: break
                     when (tag ushr 3) {
-                        1 -> reason = r.enumValue(LoginStepRefusal.entries)
+                        1 -> reason = r.enumValue(LinkStepRefusal.entries)
                         else -> r.skip(tag)
                     }
                 }
-                return SubmitLoginStepResponse.Refused(reason = required(reason, "core.v1.SubmitLoginStepResponse.Refused.reason"))
+                return SubmitLinkStepResponse.Refused(reason = required(reason, "core.v1.SubmitLinkStepResponse.Refused.reason"))
             }
 
-            override fun write(w: ProtoWriter, value: SubmitLoginStepResponse.Refused) {
+            override fun write(w: ProtoWriter, value: SubmitLinkStepResponse.Refused) {
                 w.enumValue(1, value.reason)
             }
         }
     }
 
-    companion object : ProtoCodec<SubmitLoginStepResponse> {
-        override fun read(r: ProtoReader): SubmitLoginStepResponse {
-            var value: SubmitLoginStepResponse? = null
+    companion object : ProtoCodec<SubmitLinkStepResponse> {
+        override fun read(r: ProtoReader): SubmitLinkStepResponse {
+            var value: SubmitLinkStepResponse? = null
             while (true) {
                 val tag = r.next() ?: break
                 when (tag ushr 3) {
-                    1 -> { r.skip(tag); value = SubmitLoginStepResponse.Accepted }
-                    2 -> value = r.message(SubmitLoginStepResponse.Refused)
+                    1 -> { r.skip(tag); value = SubmitLinkStepResponse.Accepted }
+                    2 -> value = r.message(SubmitLinkStepResponse.Refused)
                     else -> r.skip(tag)
                 }
             }
-            return required(value, "core.v1.SubmitLoginStepResponse.outcome")
+            return required(value, "core.v1.SubmitLinkStepResponse.outcome")
         }
 
-        override fun write(w: ProtoWriter, value: SubmitLoginStepResponse) {
+        override fun write(w: ProtoWriter, value: SubmitLinkStepResponse) {
             when (value) {
-                SubmitLoginStepResponse.Accepted -> w.empty(1)
-                is SubmitLoginStepResponse.Refused -> w.message(2, value, SubmitLoginStepResponse.Refused)
+                SubmitLinkStepResponse.Accepted -> w.empty(1)
+                is SubmitLinkStepResponse.Refused -> w.message(2, value, SubmitLinkStepResponse.Refused)
             }
         }
     }
 }
 
-// CancelLoginRequest names the login to cancel.
-data class CancelLoginRequest(
-    // The login.
-    val loginKey: String = "",
+// CancelLinkRequest names the link to cancel.
+data class CancelLinkRequest(
+    // The link.
+    val linkKey: String = "",
 ) {
-    override fun toString(): String = "CancelLoginRequest(loginKey=[redacted])"
+    override fun toString(): String = "CancelLinkRequest(linkKey=[redacted])"
 
-    companion object : ProtoCodec<CancelLoginRequest> {
-        override fun read(r: ProtoReader): CancelLoginRequest {
-            var loginKey = ""
+    companion object : ProtoCodec<CancelLinkRequest> {
+        override fun read(r: ProtoReader): CancelLinkRequest {
+            var linkKey = ""
             while (true) {
                 val tag = r.next() ?: break
                 when (tag ushr 3) {
-                    1 -> loginKey = r.string()
+                    1 -> linkKey = r.string()
                     else -> r.skip(tag)
                 }
             }
-            return CancelLoginRequest(loginKey = loginKey)
+            return CancelLinkRequest(linkKey = linkKey)
         }
 
-        override fun write(w: ProtoWriter, value: CancelLoginRequest) {
-            w.string(1, value.loginKey)
+        override fun write(w: ProtoWriter, value: CancelLinkRequest) {
+            w.string(1, value.linkKey)
         }
     }
 }
 
-// CancelLoginResponse is empty: the login is over, if it was in progress.
-data object CancelLoginResponse : ProtoCodec<CancelLoginResponse> {
-    override fun read(r: ProtoReader): CancelLoginResponse {
+// CancelLinkResponse is empty: the link is over, if it was in progress.
+data object CancelLinkResponse : ProtoCodec<CancelLinkResponse> {
+    override fun read(r: ProtoReader): CancelLinkResponse {
         while (true) r.skip(r.next() ?: break)
         return this
     }
 
-    override fun write(w: ProtoWriter, value: CancelLoginResponse) {}
+    override fun write(w: ProtoWriter, value: CancelLinkResponse) {}
 }
 
-// LogoutRequest names the login to unlink.
-data class LogoutRequest(
-    // The login, as ObserveSyncStatus names it.
+// UnlinkRequest names the account to unlink.
+data class UnlinkRequest(
+    // The account, as ObserveSyncStatus names it.
     val accountKey: String = "",
 ) {
-    override fun toString(): String = "LogoutRequest(accountKey=[redacted])"
+    override fun toString(): String = "UnlinkRequest(accountKey=[redacted])"
 
-    companion object : ProtoCodec<LogoutRequest> {
-        override fun read(r: ProtoReader): LogoutRequest {
+    companion object : ProtoCodec<UnlinkRequest> {
+        override fun read(r: ProtoReader): UnlinkRequest {
             var accountKey = ""
             while (true) {
                 val tag = r.next() ?: break
@@ -367,87 +367,87 @@ data class LogoutRequest(
                     else -> r.skip(tag)
                 }
             }
-            return LogoutRequest(accountKey = accountKey)
+            return UnlinkRequest(accountKey = accountKey)
         }
 
-        override fun write(w: ProtoWriter, value: LogoutRequest) {
+        override fun write(w: ProtoWriter, value: UnlinkRequest) {
             w.string(1, value.accountKey)
         }
     }
 }
 
-// LogoutResponse is empty: the login is unlinked, and its rows are gone.
-data object LogoutResponse : ProtoCodec<LogoutResponse> {
-    override fun read(r: ProtoReader): LogoutResponse {
+// UnlinkResponse is empty: the account is unlinked, and its rows are gone.
+data object UnlinkResponse : ProtoCodec<UnlinkResponse> {
+    override fun read(r: ProtoReader): UnlinkResponse {
         while (true) r.skip(r.next() ?: break)
         return this
     }
 
-    override fun write(w: ProtoWriter, value: LogoutResponse) {}
+    override fun write(w: ProtoWriter, value: UnlinkResponse) {}
 }
 
-// ObserveLoginRequest names the login in progress.
-data class ObserveLoginRequest(
-    // The login, as StartLogin named it.
-    val loginKey: String = "",
+// ObserveLinkRequest names the link in progress.
+data class ObserveLinkRequest(
+    // The link, as StartLink named it.
+    val linkKey: String = "",
 ) {
-    override fun toString(): String = "ObserveLoginRequest(loginKey=[redacted])"
+    override fun toString(): String = "ObserveLinkRequest(linkKey=[redacted])"
 
-    companion object : ProtoCodec<ObserveLoginRequest> {
-        override fun read(r: ProtoReader): ObserveLoginRequest {
-            var loginKey = ""
+    companion object : ProtoCodec<ObserveLinkRequest> {
+        override fun read(r: ProtoReader): ObserveLinkRequest {
+            var linkKey = ""
             while (true) {
                 val tag = r.next() ?: break
                 when (tag ushr 3) {
-                    1 -> loginKey = r.string()
+                    1 -> linkKey = r.string()
                     else -> r.skip(tag)
                 }
             }
-            return ObserveLoginRequest(loginKey = loginKey)
+            return ObserveLinkRequest(linkKey = linkKey)
         }
 
-        override fun write(w: ProtoWriter, value: ObserveLoginRequest) {
-            w.string(1, value.loginKey)
+        override fun write(w: ProtoWriter, value: ObserveLinkRequest) {
+            w.string(1, value.linkKey)
         }
     }
 }
 
-// ObserveLoginResponse is one update to the observed login, in the shape RowChange describes.
-data class ObserveLoginResponse(
+// ObserveLinkResponse is one update to the observed link, in the shape RowChange describes.
+data class ObserveLinkResponse(
     // Set when rows replace the whole list.
     override val snapshot: Boolean = false,
-    // The current step for a snapshot, or none once the login is gone; otherwise the row that changes insert or update.
-    override val rows: List<LoginStep> = emptyList(),
+    // The current step for a snapshot, or none once the link is gone; otherwise the row that changes insert or update.
+    override val rows: List<LinkStep> = emptyList(),
     // The changes, in order. Empty for a snapshot.
     override val changes: List<RowChange> = emptyList(),
-) : ObservedResponse<LoginStep> {
-    companion object : ProtoCodec<ObserveLoginResponse> {
-        override fun read(r: ProtoReader): ObserveLoginResponse {
+) : ObservedResponse<LinkStep> {
+    companion object : ProtoCodec<ObserveLinkResponse> {
+        override fun read(r: ProtoReader): ObserveLinkResponse {
             var snapshot = false
-            val rows = mutableListOf<LoginStep>()
+            val rows = mutableListOf<LinkStep>()
             val changes = mutableListOf<RowChange>()
             while (true) {
                 val tag = r.next() ?: break
                 when (tag ushr 3) {
                     1 -> snapshot = r.bool()
-                    2 -> rows += r.message(LoginStep)
+                    2 -> rows += r.message(LinkStep)
                     3 -> changes += r.message(RowChange)
                     else -> r.skip(tag)
                 }
             }
-            return ObserveLoginResponse(snapshot = snapshot, rows = rows, changes = changes)
+            return ObserveLinkResponse(snapshot = snapshot, rows = rows, changes = changes)
         }
 
-        override fun write(w: ProtoWriter, value: ObserveLoginResponse) {
+        override fun write(w: ProtoWriter, value: ObserveLinkResponse) {
             w.bool(1, value.snapshot)
-            for (v in value.rows) w.message(2, v, LoginStep)
+            for (v in value.rows) w.message(2, v, LinkStep)
             for (v in value.changes) w.message(3, v, RowChange)
         }
     }
 }
 
-// LoginStep is one step of a login, as bridgev2's connector gives it.
-data class LoginStep(
+// LinkStep is one step of a link, as bridgev2's connector gives it.
+data class LinkStep(
     // The step's id: a new step is a new row, so the screen moves on.
     override val key: String = "",
     // What to tell the user, from the connector. It may hold the phone number being linked.
@@ -455,111 +455,111 @@ data class LoginStep(
     // Why the last submission failed, shown on this step, or empty.
     val error: String = "",
     // What the step shows or asks for.
-    val kind: LoginStepKind,
+    val kind: LinkStepKind,
 ) : ObservedRow {
-    override fun toString(): String = "LoginStep(key=${key}, instructions=[redacted], error=[redacted], kind=${kind})"
+    override fun toString(): String = "LinkStep(key=${key}, instructions=[redacted], error=[redacted], kind=${kind})"
 
-    companion object : ProtoCodec<LoginStep> {
-        override fun read(r: ProtoReader): LoginStep {
+    companion object : ProtoCodec<LinkStep> {
+        override fun read(r: ProtoReader): LinkStep {
             var key = ""
             var instructions = ""
             var error = ""
-            var kind: LoginStepKind? = null
+            var kind: LinkStepKind? = null
             while (true) {
                 val tag = r.next() ?: break
                 when (tag ushr 3) {
                     1 -> key = r.string()
                     2 -> instructions = r.string()
                     3 -> error = r.string()
-                    4 -> kind = r.message(LoginStepKind)
+                    4 -> kind = r.message(LinkStepKind)
                     else -> r.skip(tag)
                 }
             }
-            return LoginStep(key = key, instructions = instructions, error = error, kind = required(kind, "core.v1.LoginStep.kind"))
+            return LinkStep(key = key, instructions = instructions, error = error, kind = required(kind, "core.v1.LinkStep.kind"))
         }
 
-        override fun write(w: ProtoWriter, value: LoginStep) {
+        override fun write(w: ProtoWriter, value: LinkStep) {
             w.string(1, value.key)
             w.string(2, value.instructions)
             w.string(3, value.error)
-            w.message(4, value.kind, LoginStepKind)
+            w.message(4, value.kind, LinkStepKind)
         }
     }
 }
 
-// LoginStepKind is a step's type. The apps draw each once, for every network. bridgev2's client_http and webauthn steps
-// have no type here: the core gives a connector no client HTTP, and ends a login that asks for a passkey with Failed,
+// LinkStepKind is a step's type. The apps draw each once, for every network. bridgev2's client_http and webauthn steps
+// have no type here: the core gives a connector no client HTTP, and ends a link that asks for a passkey with Failed,
 // as bridgev2's provisioning does under fail_on_webauthn.
-sealed interface LoginStepKind {
+sealed interface LinkStepKind {
     // DisplayAndWait shows something and waits for the network: WhatsApp's pairing code, or a QR code. A new code comes
     // as a new step.
     data class DisplayAndWait(
         // What to show.
-        val display: LoginDisplay,
+        val display: LinkDisplay,
         // The pairing code, the QR code's text or the emoji, which hold the link's secret; empty when there is nothing to
         // show.
         val data: String = "",
-    ) : LoginStepKind {
+    ) : LinkStepKind {
         override fun toString(): String = "DisplayAndWait(display=${display}, data=[redacted])"
 
-        companion object : ProtoCodec<LoginStepKind.DisplayAndWait> {
-            override fun read(r: ProtoReader): LoginStepKind.DisplayAndWait {
-                var display: LoginDisplay? = null
+        companion object : ProtoCodec<LinkStepKind.DisplayAndWait> {
+            override fun read(r: ProtoReader): LinkStepKind.DisplayAndWait {
+                var display: LinkDisplay? = null
                 var data = ""
                 while (true) {
                     val tag = r.next() ?: break
                     when (tag ushr 3) {
-                        1 -> display = r.enumValue(LoginDisplay.entries)
+                        1 -> display = r.enumValue(LinkDisplay.entries)
                         2 -> data = r.string()
                         else -> r.skip(tag)
                     }
                 }
-                return LoginStepKind.DisplayAndWait(display = required(display, "core.v1.LoginStepKind.DisplayAndWait.display"), data = data)
+                return LinkStepKind.DisplayAndWait(display = required(display, "core.v1.LinkStepKind.DisplayAndWait.display"), data = data)
             }
 
-            override fun write(w: ProtoWriter, value: LoginStepKind.DisplayAndWait) {
+            override fun write(w: ProtoWriter, value: LinkStepKind.DisplayAndWait) {
                 w.enumValue(1, value.display)
                 w.string(2, value.data)
             }
         }
     }
 
-    // UserInput asks for fields, which SubmitLoginStep answers.
+    // UserInput asks for fields, which SubmitLinkStep answers.
     data class UserInput(
         // The fields, in order.
-        val fields: List<LoginField> = emptyList(),
-    ) : LoginStepKind {
-        companion object : ProtoCodec<LoginStepKind.UserInput> {
-            override fun read(r: ProtoReader): LoginStepKind.UserInput {
-                val fields = mutableListOf<LoginField>()
+        val fields: List<LinkField> = emptyList(),
+    ) : LinkStepKind {
+        companion object : ProtoCodec<LinkStepKind.UserInput> {
+            override fun read(r: ProtoReader): LinkStepKind.UserInput {
+                val fields = mutableListOf<LinkField>()
                 while (true) {
                     val tag = r.next() ?: break
                     when (tag ushr 3) {
-                        1 -> fields += r.message(LoginField)
+                        1 -> fields += r.message(LinkField)
                         else -> r.skip(tag)
                     }
                 }
-                return LoginStepKind.UserInput(fields = fields)
+                return LinkStepKind.UserInput(fields = fields)
             }
 
-            override fun write(w: ProtoWriter, value: LoginStepKind.UserInput) {
-                for (v in value.fields) w.message(1, v, LoginField)
+            override fun write(w: ProtoWriter, value: LinkStepKind.UserInput) {
+                for (v in value.fields) w.message(1, v, LinkField)
             }
         }
     }
 
-    // Cookies opens the network's own login page in a web view, and reads values from it once the user has signed in
-    // there, which SubmitLoginStep answers by each field's id: bridgev2's LoginCookiesParams.
+    // Cookies opens the network's own page in a web view, and reads values from it once the user has signed in
+    // there, which SubmitLinkStep answers by each field's id: bridgev2's LoginCookiesParams.
     data class Cookies(
-        // The login page, which the connector fixes.
+        // The page, which the connector fixes.
         val url: String = "",
         // The user agent the web view sends, or empty for its own.
         val userAgent: String = "",
-        // The cookies the web view sets before it loads the page, to go on with a login begun elsewhere, such as a
+        // The cookies the web view sets before it loads the page, to go on with a session begun elsewhere, such as a
         // checkpoint.
-        val initialCookies: List<LoginCookie> = emptyList(),
+        val initialCookies: List<LinkCookie> = emptyList(),
         // The values to read.
-        val fields: List<LoginCookieField> = emptyList(),
+        val fields: List<LinkCookieField> = emptyList(),
         // A script, from the connector, that the web view runs in the page: it evaluates to a promise of an object of
         // some or all of the fields' values, by id, which resolves once they are found. A field it leaves out is read
         // from its sources. Empty for none.
@@ -570,13 +570,13 @@ sealed interface LoginStepKind {
         val waitForUrlPattern: String = "",
         // Set when the web view loads the page and runs the script without showing it.
         val hidden: Boolean = false,
-    ) : LoginStepKind {
-        companion object : ProtoCodec<LoginStepKind.Cookies> {
-            override fun read(r: ProtoReader): LoginStepKind.Cookies {
+    ) : LinkStepKind {
+        companion object : ProtoCodec<LinkStepKind.Cookies> {
+            override fun read(r: ProtoReader): LinkStepKind.Cookies {
                 var url = ""
                 var userAgent = ""
-                val initialCookies = mutableListOf<LoginCookie>()
-                val fields = mutableListOf<LoginCookieField>()
+                val initialCookies = mutableListOf<LinkCookie>()
+                val fields = mutableListOf<LinkCookieField>()
                 var extractJs = ""
                 var waitForUrlPattern = ""
                 var hidden = false
@@ -585,22 +585,22 @@ sealed interface LoginStepKind {
                     when (tag ushr 3) {
                         1 -> url = r.string()
                         2 -> userAgent = r.string()
-                        3 -> initialCookies += r.message(LoginCookie)
-                        4 -> fields += r.message(LoginCookieField)
+                        3 -> initialCookies += r.message(LinkCookie)
+                        4 -> fields += r.message(LinkCookieField)
                         5 -> extractJs = r.string()
                         6 -> waitForUrlPattern = r.string()
                         7 -> hidden = r.bool()
                         else -> r.skip(tag)
                     }
                 }
-                return LoginStepKind.Cookies(url = url, userAgent = userAgent, initialCookies = initialCookies, fields = fields, extractJs = extractJs, waitForUrlPattern = waitForUrlPattern, hidden = hidden)
+                return LinkStepKind.Cookies(url = url, userAgent = userAgent, initialCookies = initialCookies, fields = fields, extractJs = extractJs, waitForUrlPattern = waitForUrlPattern, hidden = hidden)
             }
 
-            override fun write(w: ProtoWriter, value: LoginStepKind.Cookies) {
+            override fun write(w: ProtoWriter, value: LinkStepKind.Cookies) {
                 w.string(1, value.url)
                 w.string(2, value.userAgent)
-                for (v in value.initialCookies) w.message(3, v, LoginCookie)
-                for (v in value.fields) w.message(4, v, LoginCookieField)
+                for (v in value.initialCookies) w.message(3, v, LinkCookie)
+                for (v in value.fields) w.message(4, v, LinkCookieField)
                 w.string(5, value.extractJs)
                 w.string(6, value.waitForUrlPattern)
                 w.bool(7, value.hidden)
@@ -608,15 +608,15 @@ sealed interface LoginStepKind {
         }
     }
 
-    // Complete says the login is linked. It is the login's last row.
+    // Complete says the account is linked. It is the link's last row.
     data class Complete(
-        // The new login's key, as ObserveSyncStatus and the inbox name it.
+        // The new account's key, as ObserveSyncStatus and the inbox name it.
         val accountKey: String = "",
-    ) : LoginStepKind {
+    ) : LinkStepKind {
         override fun toString(): String = "Complete(accountKey=[redacted])"
 
-        companion object : ProtoCodec<LoginStepKind.Complete> {
-            override fun read(r: ProtoReader): LoginStepKind.Complete {
+        companion object : ProtoCodec<LinkStepKind.Complete> {
+            override fun read(r: ProtoReader): LinkStepKind.Complete {
                 var accountKey = ""
                 while (true) {
                     val tag = r.next() ?: break
@@ -625,25 +625,25 @@ sealed interface LoginStepKind {
                         else -> r.skip(tag)
                     }
                 }
-                return LoginStepKind.Complete(accountKey = accountKey)
+                return LinkStepKind.Complete(accountKey = accountKey)
             }
 
-            override fun write(w: ProtoWriter, value: LoginStepKind.Complete) {
+            override fun write(w: ProtoWriter, value: LinkStepKind.Complete) {
                 w.string(1, value.accountKey)
             }
         }
     }
 
-    // Failed says the login ended without linking: the connector gave up, or the network refused it. It is the login's
-    // last row, and StartLogin starts again.
+    // Failed says the link ended without linking: the connector gave up, or the network refused it. It is the link's
+    // last row, and StartLink starts again.
     data class Failed(
         // The connector's message.
         val message: String = "",
-    ) : LoginStepKind {
+    ) : LinkStepKind {
         override fun toString(): String = "Failed(message=[redacted])"
 
-        companion object : ProtoCodec<LoginStepKind.Failed> {
-            override fun read(r: ProtoReader): LoginStepKind.Failed {
+        companion object : ProtoCodec<LinkStepKind.Failed> {
+            override fun read(r: ProtoReader): LinkStepKind.Failed {
                 var message = ""
                 while (true) {
                     val tag = r.next() ?: break
@@ -652,46 +652,46 @@ sealed interface LoginStepKind {
                         else -> r.skip(tag)
                     }
                 }
-                return LoginStepKind.Failed(message = message)
+                return LinkStepKind.Failed(message = message)
             }
 
-            override fun write(w: ProtoWriter, value: LoginStepKind.Failed) {
+            override fun write(w: ProtoWriter, value: LinkStepKind.Failed) {
                 w.string(1, value.message)
             }
         }
     }
 
-    companion object : ProtoCodec<LoginStepKind> {
-        override fun read(r: ProtoReader): LoginStepKind {
-            var value: LoginStepKind? = null
+    companion object : ProtoCodec<LinkStepKind> {
+        override fun read(r: ProtoReader): LinkStepKind {
+            var value: LinkStepKind? = null
             while (true) {
                 val tag = r.next() ?: break
                 when (tag ushr 3) {
-                    1 -> value = r.message(LoginStepKind.DisplayAndWait)
-                    2 -> value = r.message(LoginStepKind.UserInput)
-                    3 -> value = r.message(LoginStepKind.Cookies)
-                    4 -> value = r.message(LoginStepKind.Complete)
-                    5 -> value = r.message(LoginStepKind.Failed)
+                    1 -> value = r.message(LinkStepKind.DisplayAndWait)
+                    2 -> value = r.message(LinkStepKind.UserInput)
+                    3 -> value = r.message(LinkStepKind.Cookies)
+                    4 -> value = r.message(LinkStepKind.Complete)
+                    5 -> value = r.message(LinkStepKind.Failed)
                     else -> r.skip(tag)
                 }
             }
-            return required(value, "core.v1.LoginStepKind.kind")
+            return required(value, "core.v1.LinkStepKind.kind")
         }
 
-        override fun write(w: ProtoWriter, value: LoginStepKind) {
+        override fun write(w: ProtoWriter, value: LinkStepKind) {
             when (value) {
-                is LoginStepKind.DisplayAndWait -> w.message(1, value, LoginStepKind.DisplayAndWait)
-                is LoginStepKind.UserInput -> w.message(2, value, LoginStepKind.UserInput)
-                is LoginStepKind.Cookies -> w.message(3, value, LoginStepKind.Cookies)
-                is LoginStepKind.Complete -> w.message(4, value, LoginStepKind.Complete)
-                is LoginStepKind.Failed -> w.message(5, value, LoginStepKind.Failed)
+                is LinkStepKind.DisplayAndWait -> w.message(1, value, LinkStepKind.DisplayAndWait)
+                is LinkStepKind.UserInput -> w.message(2, value, LinkStepKind.UserInput)
+                is LinkStepKind.Cookies -> w.message(3, value, LinkStepKind.Cookies)
+                is LinkStepKind.Complete -> w.message(4, value, LinkStepKind.Complete)
+                is LinkStepKind.Failed -> w.message(5, value, LinkStepKind.Failed)
             }
         }
     }
 }
 
-// LoginCookie is a cookie the web view sets before it loads the login page.
-data class LoginCookie(
+// LinkCookie is a cookie the web view sets before it loads the network's page.
+data class LinkCookie(
     // The cookie's name.
     val name: String = "",
     // Its value: a session's, so a credential.
@@ -705,10 +705,10 @@ data class LoginCookie(
     // Set when the page's scripts cannot read it.
     val httpOnly: Boolean = false,
 ) {
-    override fun toString(): String = "LoginCookie(name=${name}, value=[redacted], domain=${domain}, path=${path}, secure=${secure}, httpOnly=${httpOnly})"
+    override fun toString(): String = "LinkCookie(name=${name}, value=[redacted], domain=${domain}, path=${path}, secure=${secure}, httpOnly=${httpOnly})"
 
-    companion object : ProtoCodec<LoginCookie> {
-        override fun read(r: ProtoReader): LoginCookie {
+    companion object : ProtoCodec<LinkCookie> {
+        override fun read(r: ProtoReader): LinkCookie {
             var name = ""
             var value = ""
             var domain = ""
@@ -727,10 +727,10 @@ data class LoginCookie(
                     else -> r.skip(tag)
                 }
             }
-            return LoginCookie(name = name, value = value, domain = domain, path = path, secure = secure, httpOnly = httpOnly)
+            return LinkCookie(name = name, value = value, domain = domain, path = path, secure = secure, httpOnly = httpOnly)
         }
 
-        override fun write(w: ProtoWriter, value: LoginCookie) {
+        override fun write(w: ProtoWriter, value: LinkCookie) {
             w.string(1, value.name)
             w.string(2, value.value)
             w.string(3, value.domain)
@@ -741,49 +741,49 @@ data class LoginCookie(
     }
 }
 
-// LoginCookieField is one value a cookies step reads from the web view.
-data class LoginCookieField(
-    // The field's id, which SubmitLoginStep answers it by.
+// LinkCookieField is one value a cookies step reads from the web view.
+data class LinkCookieField(
+    // The field's id, which SubmitLinkStep answers it by.
     val id: String = "",
     // Set when the step cannot be submitted without it.
     val required: Boolean = false,
     // Where the web view may read it, any one of which gives the value.
-    val sources: List<LoginCookieSource> = emptyList(),
+    val sources: List<LinkCookieSource> = emptyList(),
     // A regular expression the value must match, or empty.
     val pattern: String = "",
 ) {
-    companion object : ProtoCodec<LoginCookieField> {
-        override fun read(r: ProtoReader): LoginCookieField {
+    companion object : ProtoCodec<LinkCookieField> {
+        override fun read(r: ProtoReader): LinkCookieField {
             var id = ""
             var required = false
-            val sources = mutableListOf<LoginCookieSource>()
+            val sources = mutableListOf<LinkCookieSource>()
             var pattern = ""
             while (true) {
                 val tag = r.next() ?: break
                 when (tag ushr 3) {
                     1 -> id = r.string()
                     2 -> required = r.bool()
-                    3 -> sources += r.message(LoginCookieSource)
+                    3 -> sources += r.message(LinkCookieSource)
                     4 -> pattern = r.string()
                     else -> r.skip(tag)
                 }
             }
-            return LoginCookieField(id = id, required = required, sources = sources, pattern = pattern)
+            return LinkCookieField(id = id, required = required, sources = sources, pattern = pattern)
         }
 
-        override fun write(w: ProtoWriter, value: LoginCookieField) {
+        override fun write(w: ProtoWriter, value: LinkCookieField) {
             w.string(1, value.id)
             w.bool(2, value.required)
-            for (v in value.sources) w.message(3, v, LoginCookieSource)
+            for (v in value.sources) w.message(3, v, LinkCookieSource)
             w.string(4, value.pattern)
         }
     }
 }
 
-// LoginCookieSource is one place in the web view a cookies field's value may be read from.
-data class LoginCookieSource(
+// LinkCookieSource is one place in the web view a cookies field's value may be read from.
+data class LinkCookieSource(
     // What kind of place.
-    val type: LoginCookieSourceType,
+    val type: LinkCookieSourceType,
     // Its name, which the type gives a meaning: the cookie's name, the local storage key, the request header's name, the
     // field's name in a request's parsed body (JSON or multipart form), or the namespaced name of a special value.
     val name: String = "",
@@ -792,26 +792,26 @@ data class LoginCookieSource(
     // For a cookie, the domain it is on, or empty.
     val cookieDomain: String = "",
 ) {
-    companion object : ProtoCodec<LoginCookieSource> {
-        override fun read(r: ProtoReader): LoginCookieSource {
-            var type: LoginCookieSourceType? = null
+    companion object : ProtoCodec<LinkCookieSource> {
+        override fun read(r: ProtoReader): LinkCookieSource {
+            var type: LinkCookieSourceType? = null
             var name = ""
             var requestUrlRegex = ""
             var cookieDomain = ""
             while (true) {
                 val tag = r.next() ?: break
                 when (tag ushr 3) {
-                    1 -> type = r.enumValue(LoginCookieSourceType.entries)
+                    1 -> type = r.enumValue(LinkCookieSourceType.entries)
                     2 -> name = r.string()
                     3 -> requestUrlRegex = r.string()
                     4 -> cookieDomain = r.string()
                     else -> r.skip(tag)
                 }
             }
-            return LoginCookieSource(type = required(type, "core.v1.LoginCookieSource.type"), name = name, requestUrlRegex = requestUrlRegex, cookieDomain = cookieDomain)
+            return LinkCookieSource(type = required(type, "core.v1.LinkCookieSource.type"), name = name, requestUrlRegex = requestUrlRegex, cookieDomain = cookieDomain)
         }
 
-        override fun write(w: ProtoWriter, value: LoginCookieSource) {
+        override fun write(w: ProtoWriter, value: LinkCookieSource) {
             w.enumValue(1, value.type)
             w.string(2, value.name)
             w.string(3, value.requestUrlRegex)
@@ -820,12 +820,12 @@ data class LoginCookieSource(
     }
 }
 
-// LoginField is one value a step asks the user for.
-data class LoginField(
-    // The field's id, which SubmitLoginStep answers it by.
+// LinkField is one value a step asks the user for.
+data class LinkField(
+    // The field's id, which SubmitLinkStep answers it by.
     val id: String = "",
     // What kind of value it is, which picks the keyboard.
-    val type: LoginFieldType,
+    val type: LinkFieldType,
     // The field's label.
     val name: String = "",
     // More about the field, or empty.
@@ -835,52 +835,52 @@ data class LoginField(
     // Set when the field may be left empty.
     val optional: Boolean = false,
     // For a select field, the values to choose from, in order.
-    val options: List<LoginOption> = emptyList(),
+    val options: List<LinkOption> = emptyList(),
 ) {
-    companion object : ProtoCodec<LoginField> {
-        override fun read(r: ProtoReader): LoginField {
+    companion object : ProtoCodec<LinkField> {
+        override fun read(r: ProtoReader): LinkField {
             var id = ""
-            var type: LoginFieldType? = null
+            var type: LinkFieldType? = null
             var name = ""
             var detail = ""
             var pattern = ""
             var optional = false
-            val options = mutableListOf<LoginOption>()
+            val options = mutableListOf<LinkOption>()
             while (true) {
                 val tag = r.next() ?: break
                 when (tag ushr 3) {
                     1 -> id = r.string()
-                    2 -> type = r.enumValue(LoginFieldType.entries)
+                    2 -> type = r.enumValue(LinkFieldType.entries)
                     3 -> name = r.string()
                     4 -> detail = r.string()
                     5 -> pattern = r.string()
                     6 -> optional = r.bool()
-                    7 -> options += r.message(LoginOption)
+                    7 -> options += r.message(LinkOption)
                     else -> r.skip(tag)
                 }
             }
-            return LoginField(id = id, type = required(type, "core.v1.LoginField.type"), name = name, detail = detail, pattern = pattern, optional = optional, options = options)
+            return LinkField(id = id, type = required(type, "core.v1.LinkField.type"), name = name, detail = detail, pattern = pattern, optional = optional, options = options)
         }
 
-        override fun write(w: ProtoWriter, value: LoginField) {
+        override fun write(w: ProtoWriter, value: LinkField) {
             w.string(1, value.id)
             w.enumValue(2, value.type)
             w.string(3, value.name)
             w.string(4, value.detail)
             w.string(5, value.pattern)
             w.bool(6, value.optional)
-            for (v in value.options) w.message(7, v, LoginOption)
+            for (v in value.options) w.message(7, v, LinkOption)
         }
     }
 }
 
-// LoginOption is one value a select field offers.
-data class LoginOption(
-    // The value, as the connector names it, which is also what SubmitLoginStep sends when it is chosen.
+// LinkOption is one value a select field offers.
+data class LinkOption(
+    // The value, as the connector names it, which is also what SubmitLinkStep sends when it is chosen.
     val value: String = "",
 ) {
-    companion object : ProtoCodec<LoginOption> {
-        override fun read(r: ProtoReader): LoginOption {
+    companion object : ProtoCodec<LinkOption> {
+        override fun read(r: ProtoReader): LinkOption {
             var value = ""
             while (true) {
                 val tag = r.next() ?: break
@@ -889,16 +889,16 @@ data class LoginOption(
                     else -> r.skip(tag)
                 }
             }
-            return LoginOption(value = value)
+            return LinkOption(value = value)
         }
 
-        override fun write(w: ProtoWriter, value: LoginOption) {
+        override fun write(w: ProtoWriter, value: LinkOption) {
             w.string(1, value.value)
         }
     }
 }
 
-// ObserveSyncStatusRequest is empty: every linked login is observed.
+// ObserveSyncStatusRequest is empty: every linked account is observed.
 data object ObserveSyncStatusRequest : ProtoCodec<ObserveSyncStatusRequest> {
     override fun read(r: ProtoReader): ObserveSyncStatusRequest {
         while (true) r.skip(r.next() ?: break)
@@ -908,11 +908,11 @@ data object ObserveSyncStatusRequest : ProtoCodec<ObserveSyncStatusRequest> {
     override fun write(w: ProtoWriter, value: ObserveSyncStatusRequest) {}
 }
 
-// ObserveSyncStatusResponse is one update to the observed logins, in the shape RowChange describes.
+// ObserveSyncStatusResponse is one update to the observed accounts, in the shape RowChange describes.
 data class ObserveSyncStatusResponse(
     // Set when rows replace the whole list.
     override val snapshot: Boolean = false,
-    // The logins for a snapshot; otherwise the rows that changes insert or update.
+    // The accounts for a snapshot; otherwise the rows that changes insert or update.
     override val rows: List<SyncStatusRow> = emptyList(),
     // The changes, in order. Empty for a snapshot.
     override val changes: List<RowChange> = emptyList(),
@@ -942,13 +942,13 @@ data class ObserveSyncStatusResponse(
     }
 }
 
-// SyncStatusRow is one linked login and how its connection stands.
+// SyncStatusRow is one linked account and how its connection stands.
 data class SyncStatusRow(
-    // The login's key, which the inbox's rows and Logout name it by.
+    // The account's key, which the inbox's rows and Unlink name it by.
     override val key: String = "",
     // The network's name, as its connector gives it.
     val networkName: String = "",
-    // The login's name as the network shows it: a phone number or a username.
+    // The account's name as the network shows it: a phone number or a username.
     val accountName: String = "",
     // How the connection stands.
     val state: SyncState,

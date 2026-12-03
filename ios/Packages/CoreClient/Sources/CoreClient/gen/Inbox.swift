@@ -5,7 +5,7 @@ import Foundation
 
 /// PinRefusal is why the core refused a pin.
 public enum PinRefusal: Int32, CaseIterable, Hashable, Sendable, ProtoEnum {
-    /// The login already has as many pinned chats as its source allows.
+    /// The account already has as many pinned chats as its source allows.
     case tooMany = 1
 }
 
@@ -160,7 +160,7 @@ public struct InboxRow: ObservedRow {
     public var title: String
     /// The chat's avatar, as a media reference the core resolves, or empty for none.
     public var avatar: String
-    /// The login the chat belongs to, which tells two accounts on one network apart (CN-6).
+    /// The account the chat belongs to, which tells two accounts on one network apart (CN-6).
     public var accountKey: String
     /// The network's name, as its connector gives it, for the badge.
     public var networkName: String

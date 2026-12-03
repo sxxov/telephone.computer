@@ -7,16 +7,16 @@ import (
 	corev1 "telephone.computer/core/api/gen/core/v1"
 )
 
-// LinkByCode links the account whose number is number through account's generic login steps alone, as the apps' one
-// set of login screens will: the flow comes from LoginFlows by the name the caller's network gives it, the number
-// goes in through SubmitLoginStep, and the code ObserveLogin shows is typed through enter, as the phone's owner types
-// it. It returns the step the login completed with. A step other than the one the screen shows next, or a stream that
+// LinkByCode links the account whose number is number through account's generic link steps alone, as the apps' one
+// set of link screens will: the flow comes from LinkFlows by the name the caller's network gives it, the number
+// goes in through SubmitLinkStep, and the code ObserveLink shows is typed through enter, as the phone's owner types
+// it. It returns the step the link completed with. A step other than the one the screen shows next, or a stream that
 // goes on after the complete row, fails t.
 func LinkByCode(t testing.TB, account corev1.AccountService, flow, number string, enter func(code string) error,
-) *corev1.LoginStep {
+) *corev1.LinkStep {
 	t.Helper()
 	ctx := t.Context()
-	flows, err := account.LoginFlows(ctx, &corev1.LoginFlowsRequest{})
+	flows, err := account.LinkFlows(ctx, &corev1.LinkFlowsRequest{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -26,27 +26,27 @@ func LinkByCode(t testing.TB, account corev1.AccountService, flow, number string
 			key = f.GetKey()
 		}
 	}
-	started, err := account.StartLogin(ctx, &corev1.StartLoginRequest{FlowKey: key})
+	started, err := account.StartLink(ctx, &corev1.StartLinkRequest{FlowKey: key})
 	if err != nil {
-		t.Fatalf("StartLogin of %q from %v: %v", flow, flows, err)
+		t.Fatalf("StartLink of %q from %v: %v", flow, flows, err)
 	}
-	steps := followLogin(t, account, started.GetLoginKey())
+	steps := followLink(t, account, started.GetLinkKey())
 
 	asked := <-steps
 	fields := asked.GetKind().GetUserInput().GetFields()
-	if len(fields) != 1 || fields[0].GetType() != corev1.LoginFieldType_LOGIN_FIELD_TYPE_PHONE_NUMBER {
-		t.Fatalf("the login started with %v; want a step asking for the number", asked)
+	if len(fields) != 1 || fields[0].GetType() != corev1.LinkFieldType_LINK_FIELD_TYPE_PHONE_NUMBER {
+		t.Fatalf("the link started with %v; want a step asking for the number", asked)
 	}
-	submitted, err := account.SubmitLoginStep(ctx, &corev1.SubmitLoginStepRequest{
-		LoginKey: started.GetLoginKey(), StepKey: asked.GetKey(),
-		Inputs: []*corev1.LoginInput{{Id: fields[0].GetId(), Value: "+" + number}}})
+	submitted, err := account.SubmitLinkStep(ctx, &corev1.SubmitLinkStepRequest{
+		LinkKey: started.GetLinkKey(), StepKey: asked.GetKey(),
+		Inputs: []*corev1.LinkInput{{Id: fields[0].GetId(), Value: "+" + number}}})
 	if err != nil || submitted.GetAccepted() == nil {
 		t.Fatalf("the number gave %v, %v; want it accepted", submitted, err)
 	}
 
 	code := <-steps
 	shows := code.GetKind().GetDisplayAndWait()
-	if shows.GetDisplay() != corev1.LoginDisplay_LOGIN_DISPLAY_CODE || shows.GetData() == "" {
+	if shows.GetDisplay() != corev1.LinkDisplay_LINK_DISPLAY_CODE || shows.GetData() == "" {
 		t.Fatalf("the number gave %v; want a code to show", code)
 	}
 	if err := enter(shows.GetData()); err != nil {
@@ -55,30 +55,30 @@ func LinkByCode(t testing.TB, account corev1.AccountService, flow, number string
 
 	done := <-steps
 	if done.GetKind().GetComplete() == nil {
-		t.Fatalf("the typed code gave %v; want the login complete", done)
+		t.Fatalf("the typed code gave %v; want the link complete", done)
 	}
 	if _, open := <-steps; open {
-		t.Error("ObserveLogin went on after the complete row")
+		t.Error("ObserveLink went on after the complete row")
 	}
 	return done
 }
 
-// followLogin streams each row the login's screen shows, as ObserveLogin's updates leave it, and closes once the
+// followLink streams each row the link's screen shows, as ObserveLink's updates leave it, and closes once the
 // stream ends; a stream that ends in an error fails t.
-func followLogin(t testing.TB, account corev1.AccountService, key string) <-chan *corev1.LoginStep {
-	steps := make(chan *corev1.LoginStep, 8)
+func followLink(t testing.TB, account corev1.AccountService, key string) <-chan *corev1.LinkStep {
+	steps := make(chan *corev1.LinkStep, 8)
 	go func() {
 		defer close(steps)
-		err := account.ObserveLogin(context.Background(), &corev1.ObserveLoginRequest{LoginKey: key},
-			func(update *corev1.ObserveLoginResponse) error {
-				// The login shows one row at a time, so each update's last row is what the screen shows.
+		err := account.ObserveLink(context.Background(), &corev1.ObserveLinkRequest{LinkKey: key},
+			func(update *corev1.ObserveLinkResponse) error {
+				// The link shows one row at a time, so each update's last row is what the screen shows.
 				if rows := update.GetRows(); len(rows) > 0 {
 					steps <- rows[len(rows)-1]
 				}
 				return nil
 			})
 		if err != nil {
-			t.Errorf("ObserveLogin ended with %v", err)
+			t.Errorf("ObserveLink ended with %v", err)
 		}
 	}()
 	return steps

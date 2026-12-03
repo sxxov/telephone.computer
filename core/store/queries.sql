@@ -1,18 +1,18 @@
 -- core.sqlite's queries, which sqlc types into gen/ (package coredb). Writes run through Store.Write, reads through
 -- Store.Read or an observed query. The core API names a chat by its key; the rows name it by chat.id.
 
--- ReadAccount returns the id of a network's login, made on first use: the Matrix side names a login by its network and
--- id.
+-- ReadAccount returns the id of a network's account, made on first use: the Matrix side names an account by its network
+-- and id.
 -- name: ReadAccount :one
 INSERT INTO account (network, login_id) VALUES (?, ?)
 ON CONFLICT (network, login_id) DO UPDATE SET login_id = excluded.login_id
 RETURNING id;
 
--- DeleteAccount removes a network login's local account, cascading to its chats and messages.
+-- DeleteAccount removes an account, cascading to its chats and messages.
 -- name: DeleteAccount :exec
 DELETE FROM account WHERE network = ? AND login_id = ?;
 
--- SetAccountState records a login's last bridge state, and its name unless the state names none.
+-- SetAccountState records an account's last bridge state, and its name unless the state names none.
 -- name: SetAccountState :exec
 UPDATE account SET state = @state, name = coalesce(nullif(CAST(@name AS TEXT), ''), name) WHERE id = @id;
 
@@ -61,11 +61,11 @@ ON CONFLICT (network, id) DO UPDATE SET pn = excluded.pn;
 -- name: ReadPerson :one
 SELECT * FROM person WHERE network = ? AND id = ?;
 
--- ListContacts returns the contacts a login's connector listed, a JSON array of {id, name, pn, avatar}, as the contact
--- picker lists them. Each is drawn from their person row on the network where it has what the connector listed, since
--- that row follows them; else from the listing. A contact listed twice is listed once, as their first entry has them
--- (min picks the row the other columns come from), so keys are unique. They go by name whatever its case, then by id,
--- so the order is total. A contact with neither name nor number has nothing to draw.
+-- ListContacts returns the contacts an account's connector listed, a JSON array of {id, name, pn, avatar}, as the
+-- contact picker lists them. Each is drawn from their person row on the network where it has what the connector listed,
+-- since that row follows them; else from the listing. A contact listed twice is listed once, as their first entry has
+-- them (min picks the row the other columns come from), so keys are unique. They go by name whatever its case, then by
+-- id, so the order is total. A contact with neither name nor number has nothing to draw.
 -- name: ListContacts :many
 SELECT CAST(c.id AS TEXT) AS id, CAST(c.name AS TEXT) AS name, CAST(c.pn AS TEXT) AS pn,
   CAST(c.avatar AS TEXT) AS avatar, CAST(coalesce(nullif(c.name, ''), c.pn) AS TEXT) AS display_name
@@ -236,7 +236,7 @@ UPDATE message SET media_json = json_remove(media_json, '$.url') WHERE rowid = ?
 DELETE FROM outbox WHERE message_rowid = ?;
 
 -- MarkInterruptedSends marks the sends whose dispatch had begun when the last process died, as the file opens:
--- whether the network has them is unknown. A send waiting for its login to connect was never dispatched, and keeps
+-- whether the network has them is unknown. A send waiting for its account to connect was never dispatched, and keeps
 -- waiting; one that has left the outbox's statuses keeps its own.
 -- name: MarkInterruptedSends :exec
 UPDATE message SET status = @unknown
@@ -259,13 +259,13 @@ SELECT EXISTS (
 -- name: ListStagedSends :many
 SELECT media_json FROM message WHERE rowid IN (SELECT message_rowid FROM outbox) AND media_json <> '';
 
--- ReleaseInterruptedSends lets go every send of the outbox but those waiting for their login to connect, once
+-- ReleaseInterruptedSends lets go every send of the outbox but those waiting for their account to connect, once
 -- MarkInterruptedSends has marked what was being dispatched.
 -- name: ReleaseInterruptedSends :exec
 DELETE FROM outbox WHERE message_rowid NOT IN (SELECT rowid FROM message WHERE status = @waiting);
 
--- WaitSend sets a send from this device waiting for its login to connect, as bridgev2 found the login not logged in and
--- handed the send to no network. It stays in the outbox, and goes once the login connects (FindNextWaitingSend).
+-- WaitSend sets a send from this device waiting for its account to connect, as bridgev2 found the account not connected
+-- and handed the send to no network. It stays in the outbox, and goes once the account connects (FindNextWaitingSend).
 -- name: WaitSend :exec
 UPDATE message SET status = @waiting WHERE rowid = @rowid AND status = @pending;
 
@@ -273,16 +273,16 @@ UPDATE message SET status = @waiting WHERE rowid = @rowid AND status = @pending;
 -- name: ReadChatAccountState :one
 SELECT a.state FROM chat AS c JOIN account AS a ON a.id = c.account_id WHERE c.id = @chat_id;
 
--- FindWaitingLogin returns the login of a chat that holds a send waiting for that login to connect: a later send to the
--- chat waits behind it.
--- name: FindWaitingLogin :one
+-- FindWaitingAccount returns the account of a chat that holds a send waiting for that account to connect: a later send
+-- to the chat waits behind it.
+-- name: FindWaitingAccount :one
 SELECT a.login_id FROM chat AS c JOIN account AS a ON a.id = c.account_id
 WHERE c.id = @chat_id AND EXISTS (
   SELECT 1 FROM outbox AS o JOIN message AS m ON m.rowid = o.message_rowid
   WHERE m.chat_id = c.id AND m.status = @waiting
 );
 
--- FindNextWaitingSend returns the first send, in the order the user made them, that waits for a login to connect.
+-- FindNextWaitingSend returns the first send, in the order the user made them, that waits for an account to connect.
 -- name: FindNextWaitingSend :one
 SELECT m.rowid, m.chat_id, m.sort_ts, m.text, m.media_json, m.reply_to, m.reply_to_part
 FROM outbox AS o
@@ -297,8 +297,8 @@ LIMIT 1;
 -- name: ResumeSend :exec
 UPDATE message SET status = @pending WHERE rowid = @rowid AND status = @waiting;
 
--- FindLoginAccount returns a network login's account.
--- name: FindLoginAccount :one
+-- FindAccount returns the account bridgev2 names by its network and id.
+-- name: FindAccount :one
 SELECT * FROM account WHERE network = ? AND login_id = ?;
 
 -- LoadChat returns a chat's row, by its key.
@@ -411,7 +411,7 @@ UPDATE history SET sync = @sync WHERE chat_id = @chat_id;
 -- name: SetHistoryProgress :exec
 UPDATE history SET pending = @pending, complete = @complete WHERE chat_id = @chat_id;
 
--- ReadHistory returns what the Matrix side needs to ask a chat's network of its history: the chat's login, its sync,
+-- ReadHistory returns what the Matrix side needs to ask a chat's network of its history: the chat's account, its sync,
 -- whether its network has said it holds no more, and when its oldest message the network gave was sent (0 for none).
 -- name: ReadHistory :one
 SELECT a.login_id, h.sync, h.complete,

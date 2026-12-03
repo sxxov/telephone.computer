@@ -19,14 +19,14 @@ import (
 // such a field) that may have been made elsewhere, unless sensitive.WrapErr wraps it: what another package's function
 // or method returns, what any interface's method returns (the content path's own interfaces' too, whose
 // implementations may be anyone's), what recover returns, a package variable or a field of another package, an open
-// variable (given.Index.Opened: a parameter of a function literal not called in place or of a function whose callers
+// variable (given.Index.IsOpened: a parameter of a function literal not called in place or of a function whose callers
 // are unknown, a receiver, an exported field, one whose address is taken), errors.New of anything but a constant, and
 // errors.Join, fmt.Errorf or another package's error literal given anything but constants, numbers, bools and clean
 // errors. A function or literal whose callers are unknown that hands them such an error through a parameter is
 // reported where it writes it. A function literal handed to another package returns to that package's code, so its
 // returns are not reported.
 //
-// It judges each by a walk over what the package gives its values (tools/internal/given, clean.go): local variables
+// It judges each by a walk over what the package gives its values (tools/internal/given): local variables
 // by every assignment, write into a part, send, errors.As target, range and type-switch binding; the parameters of
 // functions the package only calls, through their calls, and what such a function writes through a parameter back to
 // its callers' arguments; named results by every assignment and return, and a deferred call that may set one after
@@ -49,7 +49,7 @@ func checkErrs(x *index) *errs {
 	e := &errs{index: x, handed: map[*ast.FuncLit]bool{}}
 	e.walk = given.Walk{Index: x.pass.ResultOf[given.Analyzer].(*given.Index), Follow: e.follow, Leaf: e.isLeaf}
 	for _, file := range e.walk.Files() {
-		e.record(file)
+		e.recordHanded(file)
 	}
 	for _, file := range e.walk.Files() {
 		ast.Inspect(file, func(node ast.Node) bool {
@@ -71,16 +71,16 @@ func checkErrs(x *index) *errs {
 	return e
 }
 
-// record records the function literals file hands to another package: assigned to its field, set in its struct
+// recordHanded records the function literals file hands to another package: assigned to its field, set in its struct
 // literal, or passed to its function.
-func (e *errs) record(file *ast.File) {
+func (e *errs) recordHanded(file *ast.File) {
 	info := e.pass.TypesInfo
 	ast.Inspect(file, func(node ast.Node) bool {
 		switch node := node.(type) {
 		case *ast.AssignStmt:
 			for i, lhs := range node.Lhs {
 				if field, ok := ast.Unparen(lhs).(*ast.SelectorExpr); ok && !isMine(info.ObjectOf(field.Sel)) {
-					e.hand(node.Rhs[min(i, len(node.Rhs)-1)])
+					e.recordHandedLiteral(node.Rhs[min(i, len(node.Rhs)-1)])
 				}
 			}
 		case *ast.CompositeLit:
@@ -89,13 +89,13 @@ func (e *errs) record(file *ast.File) {
 					if kv, ok := elt.(*ast.KeyValueExpr); ok {
 						elt = kv.Value
 					}
-					e.hand(elt)
+					e.recordHandedLiteral(elt)
 				}
 			}
 		case *ast.CallExpr:
 			if fn := typeutil.StaticCallee(info, node); fn != nil && !isMine(fn) {
 				for _, arg := range node.Args {
-					e.hand(arg)
+					e.recordHandedLiteral(arg)
 				}
 			}
 		}
@@ -103,15 +103,15 @@ func (e *errs) record(file *ast.File) {
 	})
 }
 
-// hand records x when it is a function literal handed to another package: what it returns goes to that package's
-// code, whose results are foreign where the content path receives them.
-func (e *errs) hand(x ast.Expr) {
+// recordHandedLiteral records x when it is a function literal handed to another package: what it returns goes to that
+// package's code, whose results are foreign where the content path receives them.
+func (e *errs) recordHandedLiteral(x ast.Expr) {
 	if lit, ok := ast.Unparen(x).(*ast.FuncLit); ok {
 		e.handed[lit] = true
 	}
 }
 
-// reportHandBacks reports what a function writes through each of its open parameters (given.Index.Opened: its callers
+// reportHandBacks reports what a function writes through each of its open parameters (given.Index.IsOpened: its callers
 // are unknown), which reaches callers the rule cannot see.
 func (e *errs) reportHandBacks(params *ast.FieldList) {
 	for _, field := range params.List {
@@ -132,7 +132,8 @@ func (e *errs) reportHandBacks(params *ast.FieldList) {
 }
 
 // reportReturns reports each return in body, outside its function literals, of an error that may be foreign: a result,
-// a named result a bare return returns, and a named result a deferred call may set after any return (given's Late).
+// a named result a bare return returns, and a named result a deferred call may set after any return
+// (given.Index.IsLate).
 func (e *errs) reportReturns(sig *types.Signature, ftype *ast.FuncType, body *ast.BlockStmt) {
 	results := sig.Results()
 	var named, late []*ast.Ident
@@ -164,32 +165,30 @@ func (e *errs) reportReturns(sig *types.Signature, ftype *ast.FuncType, body *as
 			reported := false
 			for i, x := range ret.Results {
 				if e.holdsError(results.At(i).Type()) && !e.isClean(x) {
-					e.report(x)
+					e.reportForeignError(x)
 					reported = true
 				}
 			}
 			if !reported && len(ret.Results) > 0 && foreign(late) {
-				e.report(ret)
+				e.reportForeignError(ret)
 			}
 		case len(ret.Results) == 0:
 			for _, name := range named {
 				if foreign([]*ast.Ident{name}) {
-					e.report(ret)
+					e.reportForeignError(ret)
 				}
 			}
 		case len(ret.Results) == 1 && e.holdsError(results) && !e.isClean(ret.Results[0]) || foreign(late):
-			e.report(ret)
+			e.reportForeignError(ret)
 		}
 		return true
 	})
 }
 
-func (e *errs) report(at ast.Node) {
+func (e *errs) reportForeignError(at ast.Node) {
 	e.pass.Reportf(at.Pos(), "returns an error made outside server/ingest and server/llm, whose text may hold what it "+
 		"was given: wrap it in sensitive.WrapErr where it enters")
 }
-
-// Which values the error rule (errs.go) says hold no error made outside the content path.
 
 // isClean reports whether x holds no foreign error: the walk over what the package gives its values (given.Walk)
 // reaches no value the rule does not trust. The walk follows what follow names, and judges the rest by leaf.

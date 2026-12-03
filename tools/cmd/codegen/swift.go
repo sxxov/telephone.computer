@@ -66,7 +66,7 @@ func writeSwiftEnum(b *strings.Builder, e *protogen.Enum, in string) {
 		lang.FormatDoc(string(e.Comments.Leading), in, "///")+in, e.Desc.Name())
 	for _, v := range listCases(e) {
 		fmt.Fprintf(b, "%s%s    case %s = %d\n", lang.FormatDoc(string(v.Comments.Leading), in+"    ", "///"), in,
-			formatSwiftCase(string(e.Desc.Name()), lowerCamel(formatCaseName(e, v))), v.Desc.Number())
+			formatSwiftCase(string(e.Desc.Name()), formatLowerCamel(formatCaseName(e, v))), v.Desc.Number())
 	}
 	fmt.Fprintf(b, "%s}\n", in)
 }

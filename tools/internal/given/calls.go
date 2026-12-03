@@ -11,8 +11,6 @@ import (
 	"telephone.computer/tools/internal/names"
 )
 
-// What calls give a package's parameters, and hand back through them, and what the index tells an analyzer.
-
 // recordCall records what call gives the parameters it reaches, and what append and copy write into their first
 // argument. A method expression's call gives the receiver its first argument and the parameters the rest, but one of a
 // buffer's write methods, which writes into its first argument what no recorded call shows.
@@ -21,9 +19,9 @@ func (x *Index) recordCall(call *ast.CallExpr) {
 	if lit, ok := ast.Unparen(call.Fun).(*ast.FuncLit); ok {
 		x.inPlace[lit] = true
 		for p := range x.info.TypeOf(lit).(*types.Signature).Params().Variables() {
-			x.track(lit, p, false)
+			x.trackParam(lit, p, false)
 		}
-		x.call(call, lit)
+		x.recordCallArgs(call, lit)
 		return
 	}
 	x.noteHandedRuns(call)
@@ -34,11 +32,11 @@ func (x *Index) recordCall(call *ast.CallExpr) {
 			case "append":
 				for _, arg := range call.Args[1:] {
 					x.give(call.Args[0], value{arg, -1}, true)
-					x.reach(call.Args[0], arg)
+					x.recordReached(call.Args[0], arg)
 				}
 			case "copy":
 				x.give(call.Args[0], value{call.Args[1], -1}, true)
-				x.reach(call.Args[0], call.Args[1])
+				x.recordReached(call.Args[0], call.Args[1])
 			}
 		}
 		return
@@ -52,7 +50,7 @@ func (x *Index) recordCall(call *ast.CallExpr) {
 	}
 	if sel, ok := ast.Unparen(call.Fun).(*ast.SelectorExpr); ok {
 		switch s := x.info.Selections[sel]; {
-		case s != nil && s.Kind() == types.MethodExpr && isOfBuffer(fn, writes):
+		case s != nil && s.Kind() == types.MethodExpr && isOfBuffer(fn, writeMethods):
 			if len(call.Args) > 0 {
 				x.markOpened(call.Args[0])
 			}
@@ -63,10 +61,10 @@ func (x *Index) recordCall(call *ast.CallExpr) {
 				if recv := x.recvs[target]; recv != nil && len(args) > 0 {
 					x.values[recv] = append(x.values[recv], args[0])
 				}
-				x.hand(target, args[min(1, len(args)):])
+				x.giveArgs(target, args[min(1, len(args)):])
 			}
 			return
-		case s != nil && fn.FullName() == encode: // into its encoder's buffer, once all are recorded (encoded)
+		case s != nil && fn.FullName() == encodeMethod: // into its encoder's buffer, once all are recorded (encoded)
 			x.encodes = append(x.encodes, call)
 		case s != nil && writesInto(fn): // a buffer's write method writes its arguments into the buffer
 			for _, arg := range call.Args {
@@ -76,7 +74,7 @@ func (x *Index) recordCall(call *ast.CallExpr) {
 		}
 	}
 	for _, target := range x.listReached(fn) {
-		x.call(call, target)
+		x.recordCallArgs(call, target)
 	}
 }
 
@@ -98,10 +96,10 @@ func (x *Index) collectArgs(call *ast.CallExpr) []value {
 	return values
 }
 
-// recordDestination records what call, of fn, writes into its i'th argument (Destination): what its other arguments and
-// its receiver hold. Another package's function keeps no pointer to its target, so &target opens nothing, as a buffer's
-// own methods do not; but a decoder's (decoders) does when what it can hold may run a method of the package's (runs),
-// which writes into it what no call the index records shows.
+// recordDestination records what call, of fn, writes into its i'th argument (FindCallDestination): what its other
+// arguments and its receiver hold. Another package's function keeps no pointer to its target, so &target opens nothing,
+// as a buffer's own methods do not; but a decoder's (decoders) does when what it can hold may run a method of the
+// package's (runs), which writes into it what no call the index records shows.
 func (x *Index) recordDestination(call *ast.CallExpr, fn *types.Func, i int) {
 	target := call.Args[i]
 	if addr, ok := ast.Unparen(target).(*ast.UnaryExpr); ok && addr.Op == token.AND && fn.Pkg() != x.pkg &&
@@ -119,11 +117,11 @@ func (x *Index) recordDestination(call *ast.CallExpr, fn *types.Func, i int) {
 	}
 }
 
-// call records what a call gives key's tracked parameters (collectArgs).
-func (x *Index) call(call *ast.CallExpr, key any) { x.hand(key, x.collectArgs(call)) }
+// recordCallArgs records what a call gives key's tracked parameters (collectArgs).
+func (x *Index) recordCallArgs(call *ast.CallExpr, key any) { x.giveArgs(key, x.collectArgs(call)) }
 
-// hand gives key's tracked parameters args, in order, a variadic one each of the rest.
-func (x *Index) hand(key any, args []value) {
+// giveArgs gives key's tracked parameters args, in order, a variadic one each of the rest.
+func (x *Index) giveArgs(key any, args []value) {
 	params := x.params[key]
 	if len(params) == 0 {
 		return
@@ -185,7 +183,7 @@ func (x *Index) runs(t types.Type, seen map[types.Type]bool) bool {
 	return false
 }
 
-// FindCallDestination is the argument call writes into what its other arguments or its receiver hold, and true: a
+// FindCallDestination returns the argument call writes into what its other arguments or its receiver hold, and true: a
 // decoder's, errors.As's target, io's readers' buffer, utf8.EncodeRune's, or a Read or ReadAt method's first; or 0 and
 // false for another call. Each analyzer that follows what such a call writes asks it.
 func FindCallDestination(info *types.Info, call *ast.CallExpr) (int, bool) {
@@ -202,8 +200,8 @@ func FindCallDestination(info *types.Info, call *ast.CallExpr) (int, bool) {
 	return 0, false
 }
 
-// ListCallOperands are the values errors.Join or fmt.Errorf makes its error of, the format included, and true; or nil
-// and false for another call. Each analyzer that follows an error's making through them asks it.
+// ListCallOperands returns the values errors.Join or fmt.Errorf makes its error of, the format included, and true; or
+// nil and false for another call. Each analyzer that follows an error's making through them asks it.
 func ListCallOperands(info *types.Info, call *ast.CallExpr) ([]ast.Expr, bool) {
 	switch names.FormatFull(typeutil.Callee(info, call)) {
 	case "errors.Join", "fmt.Errorf":

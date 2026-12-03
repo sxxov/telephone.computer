@@ -197,12 +197,12 @@ func TestTheReportDecidesTheRun(t *testing.T) {
 func TestTheInstrumentationIsTheHarnesss(t *testing.T) {
 	listed := string(readTestdata(t, "instrumentation.txt"))
 	if got, why := findInstrumentRunner(listed, id); got != id+"/androidx.test.runner.AndroidJUnitRunner" || why != "" {
-		t.Errorf("instrumentation = %q, %q", got, why)
+		t.Errorf("findInstrumentRunner = %q, %q", got, why)
 	}
 	for _, listed := range []string{"", "instrumentation:computer.telephone.benchmarks/x.Runner (target=a)\n",
 		listed + "instrumentation:computer.telephone.benchmark/other.Runner (target=b)\n"} {
 		if got, why := findInstrumentRunner(listed, id); why == "" {
-			t.Errorf("instrumentation(%q) = %q; want a refusal", listed, got)
+			t.Errorf("findInstrumentRunner(%q) = %q; want a refusal", listed, got)
 		}
 	}
 }

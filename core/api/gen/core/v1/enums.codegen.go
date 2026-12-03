@@ -35,68 +35,66 @@ func scanStored[E ~int32](x *E, src any, names map[E]string) error {
 	return fmt.Errorf("%q is no stored name of %T", name, *x)
 }
 
-// loginStepRefusalStored is each LoginStepRefusal case's stored name, as the CHECK in enums.sql lists them.
-var loginStepRefusalStored = map[LoginStepRefusal]string{
-	LoginStepRefusal_LOGIN_STEP_REFUSAL_STEP_PASSED: "step_passed",
+// linkStepRefusalStored is each LinkStepRefusal case's stored name, as the CHECK in enums.sql lists them.
+var linkStepRefusalStored = map[LinkStepRefusal]string{
+	LinkStepRefusal_LINK_STEP_REFUSAL_STEP_PASSED: "step_passed",
 }
 
 // Value is x's stored name.
-func (x LoginStepRefusal) Value() (driver.Value, error) {
-	return storedValue(x, loginStepRefusalStored)
-}
+func (x LinkStepRefusal) Value() (driver.Value, error) { return storedValue(x, linkStepRefusalStored) }
 
 // Scan sets x from its stored name.
-func (x *LoginStepRefusal) Scan(src any) error { return scanStored(x, src, loginStepRefusalStored) }
+func (x *LinkStepRefusal) Scan(src any) error { return scanStored(x, src, linkStepRefusalStored) }
 
-// loginDisplayStored is each LoginDisplay case's stored name, as the CHECK in enums.sql lists them.
-var loginDisplayStored = map[LoginDisplay]string{
-	LoginDisplay_LOGIN_DISPLAY_CODE:    "code",
-	LoginDisplay_LOGIN_DISPLAY_QR:      "qr",
-	LoginDisplay_LOGIN_DISPLAY_NOTHING: "nothing",
-	LoginDisplay_LOGIN_DISPLAY_EMOJI:   "emoji",
+// linkDisplayStored is each LinkDisplay case's stored name, as the CHECK in enums.sql lists them.
+var linkDisplayStored = map[LinkDisplay]string{
+	LinkDisplay_LINK_DISPLAY_CODE:    "code",
+	LinkDisplay_LINK_DISPLAY_QR:      "qr",
+	LinkDisplay_LINK_DISPLAY_NOTHING: "nothing",
+	LinkDisplay_LINK_DISPLAY_EMOJI:   "emoji",
 }
 
 // Value is x's stored name.
-func (x LoginDisplay) Value() (driver.Value, error) { return storedValue(x, loginDisplayStored) }
+func (x LinkDisplay) Value() (driver.Value, error) { return storedValue(x, linkDisplayStored) }
 
 // Scan sets x from its stored name.
-func (x *LoginDisplay) Scan(src any) error { return scanStored(x, src, loginDisplayStored) }
+func (x *LinkDisplay) Scan(src any) error { return scanStored(x, src, linkDisplayStored) }
 
-// loginCookieSourceTypeStored is each LoginCookieSourceType case's stored name, as the CHECK in enums.sql lists them.
-var loginCookieSourceTypeStored = map[LoginCookieSourceType]string{
-	LoginCookieSourceType_LOGIN_COOKIE_SOURCE_TYPE_COOKIE:         "cookie",
-	LoginCookieSourceType_LOGIN_COOKIE_SOURCE_TYPE_LOCAL_STORAGE:  "local_storage",
-	LoginCookieSourceType_LOGIN_COOKIE_SOURCE_TYPE_REQUEST_HEADER: "request_header",
-	LoginCookieSourceType_LOGIN_COOKIE_SOURCE_TYPE_REQUEST_BODY:   "request_body",
-	LoginCookieSourceType_LOGIN_COOKIE_SOURCE_TYPE_SPECIAL:        "special",
+// linkCookieSourceTypeStored is each LinkCookieSourceType case's stored name, as the CHECK in enums.sql lists them.
+var linkCookieSourceTypeStored = map[LinkCookieSourceType]string{
+	LinkCookieSourceType_LINK_COOKIE_SOURCE_TYPE_COOKIE:         "cookie",
+	LinkCookieSourceType_LINK_COOKIE_SOURCE_TYPE_LOCAL_STORAGE:  "local_storage",
+	LinkCookieSourceType_LINK_COOKIE_SOURCE_TYPE_REQUEST_HEADER: "request_header",
+	LinkCookieSourceType_LINK_COOKIE_SOURCE_TYPE_REQUEST_BODY:   "request_body",
+	LinkCookieSourceType_LINK_COOKIE_SOURCE_TYPE_SPECIAL:        "special",
 }
 
 // Value is x's stored name.
-func (x LoginCookieSourceType) Value() (driver.Value, error) {
-	return storedValue(x, loginCookieSourceTypeStored)
+func (x LinkCookieSourceType) Value() (driver.Value, error) {
+	return storedValue(x, linkCookieSourceTypeStored)
 }
 
 // Scan sets x from its stored name.
-func (x *LoginCookieSourceType) Scan(src any) error {
-	return scanStored(x, src, loginCookieSourceTypeStored)
+func (x *LinkCookieSourceType) Scan(src any) error {
+	return scanStored(x, src, linkCookieSourceTypeStored)
 }
 
-// loginFieldTypeStored is each LoginFieldType case's stored name, as the CHECK in enums.sql lists them.
-var loginFieldTypeStored = map[LoginFieldType]string{
-	LoginFieldType_LOGIN_FIELD_TYPE_PHONE_NUMBER: "phone_number",
-	LoginFieldType_LOGIN_FIELD_TYPE_USERNAME:     "username",
-	LoginFieldType_LOGIN_FIELD_TYPE_PASSWORD:     "password",
-	LoginFieldType_LOGIN_FIELD_TYPE_EMAIL:        "email",
-	LoginFieldType_LOGIN_FIELD_TYPE_CODE:         "code",
-	LoginFieldType_LOGIN_FIELD_TYPE_TEXT:         "text",
-	LoginFieldType_LOGIN_FIELD_TYPE_SELECT:       "select",
+// linkFieldTypeStored is each LinkFieldType case's stored name, as the CHECK in enums.sql lists them.
+var linkFieldTypeStored = map[LinkFieldType]string{
+	LinkFieldType_LINK_FIELD_TYPE_PHONE_NUMBER: "phone_number",
+	LinkFieldType_LINK_FIELD_TYPE_USERNAME:     "username",
+	LinkFieldType_LINK_FIELD_TYPE_PASSWORD:     "password",
+	LinkFieldType_LINK_FIELD_TYPE_EMAIL:        "email",
+	LinkFieldType_LINK_FIELD_TYPE_CODE:         "code",
+	LinkFieldType_LINK_FIELD_TYPE_TEXT:         "text",
+	LinkFieldType_LINK_FIELD_TYPE_SELECT:       "select",
 }
 
 // Value is x's stored name.
-func (x LoginFieldType) Value() (driver.Value, error) { return storedValue(x, loginFieldTypeStored) }
+func (x LinkFieldType) Value() (driver.Value, error) { return storedValue(x, linkFieldTypeStored) }
 
 // Scan sets x from its stored name.
-func (x *LoginFieldType) Scan(src any) error { return scanStored(x, src, loginFieldTypeStored) }
+func (x *LinkFieldType) Scan(src any) error { return scanStored(x, src, linkFieldTypeStored) }
 
 // syncStateStored is each SyncState case's stored name, as the CHECK in enums.sql lists them.
 var syncStateStored = map[SyncState]string{
@@ -105,7 +103,7 @@ var syncStateStored = map[SyncState]string{
 	SyncState_SYNC_STATE_CONNECTED:           "connected",
 	SyncState_SYNC_STATE_WAITING_FOR_NETWORK: "waiting_for_network",
 	SyncState_SYNC_STATE_RECONNECTING:        "reconnecting",
-	SyncState_SYNC_STATE_LOGGED_OUT:          "logged_out",
+	SyncState_SYNC_STATE_UNLINKED:            "unlinked",
 	SyncState_SYNC_STATE_PAUSED:              "paused",
 }
 

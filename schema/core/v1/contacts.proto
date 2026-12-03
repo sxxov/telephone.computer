@@ -7,7 +7,7 @@ import "privacy/v1/privacy.proto";
 
 // ContactService starts new chats (CH-14) through bridgev2, so no network adds code for it (RFC 5.5).
 service ContactService {
-  // ObserveContacts streams a login's contacts that match a query, ordered by name: the connector's contact list for
+  // ObserveContacts streams an account's contacts that match a query, ordered by name: the connector's contact list for
   // no query, else its user search.
   rpc ObserveContacts(ObserveContactsRequest) returns (stream ObserveContactsResponse);
   // StartChat opens the chat with a contact, creating it on the network when there is none yet (bridgev2's
@@ -17,7 +17,7 @@ service ContactService {
 
 // StartChatRequest is the contact the user picked.
 message StartChatRequest {
-  // The login to start the chat on.
+  // The account to start the chat on.
   string account_key = 1 [(privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER];
   // The contact, as its row names it: their network id, often their phone number, so it is content.
   string contact_key = 2 [(privacy.v1.sensitivity) = SENSITIVITY_CONTENT];
@@ -55,9 +55,9 @@ enum StartChatRefusal {
   START_CHAT_REFUSAL_UNREACHABLE = 2;
 }
 
-// ObserveContactsRequest names the login and what the user typed.
+// ObserveContactsRequest names the account and what the user typed.
 message ObserveContactsRequest {
-  // The login whose contacts to list.
+  // The account whose contacts to list.
   string account_key = 1 [(privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER];
   // What the user typed into the picker's search field, or empty for every contact.
   string query = 2 [(privacy.v1.sensitivity) = SENSITIVITY_CONTENT];

@@ -45,7 +45,7 @@ func run(check bool) (err error) {
 	if err != nil {
 		return err
 	}
-	drift, err := compare(".", fresh, have)
+	drift, err := compareGenerated(".", fresh, have)
 	if err != nil {
 		return err
 	}
