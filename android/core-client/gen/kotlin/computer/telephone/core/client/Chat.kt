@@ -106,7 +106,7 @@ data class ChatRow(
     val title: String = "",
     // The chat's avatar, as a media reference the core resolves, or empty for none.
     val avatar: String = "",
-    // The login the chat belongs to.
+    // The account the chat belongs to.
     val accountKey: String = "",
     // The network's name, as its connector gives it.
     val networkName: String = "",

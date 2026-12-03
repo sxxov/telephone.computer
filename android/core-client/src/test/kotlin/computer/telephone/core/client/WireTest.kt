@@ -192,16 +192,16 @@ class WireTest {
         val sentinel = "sentinel-6f1c"
         val session = "session-sentinel-2b8e"
         val key = "key-sentinel-91d"
-        val login =
-            SubmitLoginStepRequest(
-                loginKey = key,
+        val step =
+            SubmitLinkStepRequest(
+                linkKey = key,
                 stepKey = "s",
-                inputs = listOf(LoginInput(id = "code", value = sentinel)),
+                inputs = listOf(LinkInput(id = "code", value = sentinel)),
             )
         val printed =
             listOf(
                 WriteSecretRequest(secret = Secret.SESSION_TOKEN, value = session).toString(),
-                "$login",
+                "$step",
                 "${ReadSecretResponse.Found(value = session)}",
                 SendRequest(chatKey = key, text = sentinel).toString(),
                 "${Route.Conversation(chatKey = key)}",

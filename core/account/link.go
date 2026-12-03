@@ -35,18 +35,18 @@ type linkRuns struct {
 
 // LoginFlows lists each flow of the network the core runs, as its connector lists them: none while the core runs no
 // network.
-func (s *Service) LoginFlows(_ context.Context, _ *corev1.LoginFlowsRequest) (*corev1.LoginFlowsResponse, error) {
+func (s *Service) LinkFlows(_ context.Context, _ *corev1.LinkFlowsRequest) (*corev1.LinkFlowsResponse, error) {
 	br, err := s.loadBridge()
 	if err != nil {
-		return &corev1.LoginFlowsResponse{}, nil
+		return &corev1.LinkFlowsResponse{}, nil
 	}
 	name := br.Network.GetName()
-	var flows []*corev1.LoginFlow
+	var flows []*corev1.LinkFlow
 	for _, flow := range br.Network.GetLoginFlows() {
-		flows = append(flows, &corev1.LoginFlow{Key: formatFlowKey(name.NetworkID, flow.ID), NetworkName: name.DisplayName,
+		flows = append(flows, &corev1.LinkFlow{Key: formatFlowKey(name.NetworkID, flow.ID), NetworkName: name.DisplayName,
 			Name: flow.Name, Detail: flow.Description})
 	}
-	return &corev1.LoginFlowsResponse{Flows: flows}, nil
+	return &corev1.LinkFlowsResponse{Flows: flows}, nil
 }
 
 // formatFlowKey returns a flow's key: its network's id, then the connector's id for it.
@@ -55,7 +55,7 @@ func formatFlowKey(network, flow string) string { return network + "/" + flow }
 // StartLogin makes the flow's login process through its connector and returns at once; one goroutine then drives the
 // process from its first step (linkRun.run), which ObserveLogin streams. Starting a flow again cancels the login it
 // had.
-func (s *Service) StartLogin(ctx context.Context, req *corev1.StartLoginRequest) (*corev1.StartLoginResponse, error) {
+func (s *Service) StartLink(ctx context.Context, req *corev1.StartLinkRequest) (*corev1.StartLinkResponse, error) {
 	br, err := s.loadBridge()
 	if err != nil {
 		return nil, err
@@ -86,19 +86,19 @@ func (s *Service) StartLogin(ctx context.Context, req *corev1.StartLoginRequest)
 		defer s.runs.running.Done()
 		r.run(s.log)
 	}()
-	return &corev1.StartLoginResponse{LoginKey: r.key}, nil
+	return &corev1.StartLinkResponse{LinkKey: r.key}, nil
 }
 
 // SubmitLoginStep hands the values to the login's connector, through the goroutine that drives it, when the request
 // answers the step the login shows and that step asks for values. A user input step's fields are checked and cleaned
 // first, as bridgev2 checks them (LoginInputDataField.Validate): a value that fails leaves the step showing the
 // failure, and gives the connector nothing.
-func (s *Service) SubmitLoginStep(_ context.Context, req *corev1.SubmitLoginStepRequest) (
-	*corev1.SubmitLoginStepResponse, error,
+func (s *Service) SubmitLinkStep(_ context.Context, req *corev1.SubmitLinkStepRequest) (
+	*corev1.SubmitLinkStepResponse, error,
 ) {
-	refused := &corev1.SubmitLoginStepResponse{Outcome: &corev1.SubmitLoginStepResponse_Refused_{
-		Refused: &corev1.SubmitLoginStepResponse_Refused{Reason: corev1.LoginStepRefusal_LOGIN_STEP_REFUSAL_STEP_PASSED}}}
-	r := s.runs.findRun(req.GetLoginKey())
+	refused := &corev1.SubmitLinkStepResponse{Outcome: &corev1.SubmitLinkStepResponse_Refused_{
+		Refused: &corev1.SubmitLinkStepResponse_Refused{Reason: corev1.LinkStepRefusal_LINK_STEP_REFUSAL_STEP_PASSED}}}
+	r := s.runs.findRun(req.GetLinkKey())
 	if r == nil {
 		return refused, nil
 	}
@@ -114,15 +114,15 @@ func (s *Service) SubmitLoginStep(_ context.Context, req *corev1.SubmitLoginStep
 	values, problem := checkStepValues(r.step, given)
 	if problem != "" {
 		row := r.row
-		r.showRow(&corev1.LoginStep{Key: row.GetKey(), Instructions: row.GetInstructions(), Error: problem,
+		r.showRow(&corev1.LinkStep{Key: row.GetKey(), Instructions: row.GetInstructions(), Error: problem,
 			Kind: row.GetKind()}, r.step)
-		return &corev1.SubmitLoginStepResponse{Outcome: &corev1.SubmitLoginStepResponse_Accepted_{
-			Accepted: &corev1.SubmitLoginStepResponse_Accepted{}}}, nil
+		return &corev1.SubmitLinkStepResponse{Outcome: &corev1.SubmitLinkStepResponse_Accepted_{
+			Accepted: &corev1.SubmitLinkStepResponse_Accepted{}}}, nil
 	}
 	r.submitted <- linkAnswer{cookies: r.step.CookiesParams != nil, values: values}
 	r.step = nil // the step is the connector's now: a second submission is refused
-	return &corev1.SubmitLoginStepResponse{Outcome: &corev1.SubmitLoginStepResponse_Accepted_{
-		Accepted: &corev1.SubmitLoginStepResponse_Accepted{}}}, nil
+	return &corev1.SubmitLinkStepResponse{Outcome: &corev1.SubmitLinkStepResponse_Accepted_{
+		Accepted: &corev1.SubmitLinkStepResponse_Accepted{}}}, nil
 }
 
 // linkAnswer is what SubmitLoginStep accepted for a step: the values, and whether the step was a cookies step, which
@@ -153,35 +153,35 @@ func checkStepValues(step *bridgev2.LoginStep, given map[string]string) (map[str
 
 // CancelLogin ends the login, whose rows go, so its screen closes: its connector cancels the process once the step it
 // runs returns.
-func (s *Service) CancelLogin(_ context.Context, req *corev1.CancelLoginRequest) (*corev1.CancelLoginResponse, error) {
-	if r := s.runs.removeRun(req.GetLoginKey()); r != nil {
+func (s *Service) CancelLink(_ context.Context, req *corev1.CancelLinkRequest) (*corev1.CancelLinkResponse, error) {
+	if r := s.runs.removeRun(req.GetLinkKey()); r != nil {
 		r.end(true)
 	}
-	return &corev1.CancelLoginResponse{}, nil
+	return &corev1.CancelLinkResponse{}, nil
 }
 
 // ObserveLogin sends the login's current step once it has one, then each change: a new step replaces the row, a
 // failed check updates it, and a canceled login removes it. A Complete or Failed row is the last, after which it ends,
 // as it does once the login is gone; a key that names no login sends no rows and ends.
-func (s *Service) ObserveLogin(ctx context.Context, req *corev1.ObserveLoginRequest,
-	send func(*corev1.ObserveLoginResponse) error,
+func (s *Service) ObserveLink(ctx context.Context, req *corev1.ObserveLinkRequest,
+	send func(*corev1.ObserveLinkResponse) error,
 ) error {
-	r := s.runs.findRun(req.GetLoginKey())
+	r := s.runs.findRun(req.GetLinkKey())
 	if r == nil {
-		return send(corev1.NewObserveLoginResponse(true, nil, nil))
+		return send(corev1.NewObserveLinkResponse(true, nil, nil))
 	}
-	var shown []*corev1.LoginStep
+	var shown []*corev1.LinkStep
 	first := true
 	for {
 		rows, over, changed := r.readRows()
 		switch {
 		case first && (rows != nil || over):
-			if err := send(corev1.NewObserveLoginResponse(true, rows, nil)); err != nil {
+			if err := send(corev1.NewObserveLinkResponse(true, rows, nil)); err != nil {
 				return err
 			}
 			shown, first = rows, false
 		case !first:
-			if update, ok := store.Diff(shown, rows, corev1.NewObserveLoginResponse); ok {
+			if update, ok := store.Diff(shown, rows, corev1.NewObserveLinkResponse); ok {
 				if err := send(update); err != nil {
 					return err
 				}

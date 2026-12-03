@@ -237,8 +237,8 @@ func TestTheAppsCoreOffersWhatsAppsLoginFlows(t *testing.T) {
 		})
 
 		s := make(sink, 4)
-		bound.Call(corev1.AccountServiceLoginFlowsProcedure, encode(&corev1.LoginFlowsRequest{}), s)
-		var flows corev1.LoginFlowsResponse
+		bound.Call(corev1.AccountServiceLinkFlowsProcedure, encode(&corev1.LinkFlowsRequest{}), s)
+		var flows corev1.LinkFlowsResponse
 		if e, ok := s.await(); !ok || e.done || proto.Unmarshal(e.answer, &flows) != nil {
 			t.Fatalf("LoginFlows' first event %+v (%t); want its answer", e, ok)
 		}

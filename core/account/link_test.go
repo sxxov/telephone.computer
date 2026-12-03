@@ -76,7 +76,7 @@ func startLinking(t *testing.T, log io.Writer, process func() bridgev2.LoginProc
 // observer is an ObserveLogin stream as an app applies it: its rows after each update, and how it ended.
 type observer struct {
 	mu      sync.Mutex
-	rows    []*corev1.LoginStep
+	rows    []*corev1.LinkStep
 	updates int
 	ended   chan error
 }
@@ -85,8 +85,8 @@ type observer struct {
 func observe(c *Service, key string) *observer {
 	o := &observer{ended: make(chan error, 1)}
 	go func() {
-		o.ended <- c.ObserveLogin(context.Background(), &corev1.ObserveLoginRequest{LoginKey: key},
-			func(update *corev1.ObserveLoginResponse) error {
+		o.ended <- c.ObserveLink(context.Background(), &corev1.ObserveLinkRequest{LinkKey: key},
+			func(update *corev1.ObserveLinkResponse) error {
 				o.apply(update)
 				return nil
 			})
@@ -95,7 +95,7 @@ func observe(c *Service, key string) *observer {
 }
 
 // apply applies update to the rows, as RowChange describes and an app does.
-func (o *observer) apply(update *corev1.ObserveLoginResponse) {
+func (o *observer) apply(update *corev1.ObserveLinkResponse) {
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	o.updates++
@@ -106,20 +106,20 @@ func (o *observer) apply(update *corev1.ObserveLoginResponse) {
 	for _, change := range update.GetChanges() {
 		switch {
 		case change.GetRemove() != nil:
-			o.rows = slices.DeleteFunc(o.rows, func(r *corev1.LoginStep) bool { return r.Key == change.GetRemove().Key })
+			o.rows = slices.DeleteFunc(o.rows, func(r *corev1.LinkStep) bool { return r.Key == change.GetRemove().Key })
 		case change.GetInsert() != nil:
-			at := slices.IndexFunc(o.rows, func(r *corev1.LoginStep) bool { return r.Key == change.GetInsert().AfterKey })
+			at := slices.IndexFunc(o.rows, func(r *corev1.LinkStep) bool { return r.Key == change.GetInsert().AfterKey })
 			o.rows = slices.Insert(o.rows, at+1, update.GetRows()[change.GetInsert().Row])
 		case change.GetUpdate() != nil:
 			row := update.GetRows()[change.GetUpdate().Row]
-			o.rows[slices.IndexFunc(o.rows, func(r *corev1.LoginStep) bool { return r.Key == row.Key })] = row
+			o.rows[slices.IndexFunc(o.rows, func(r *corev1.LinkStep) bool { return r.Key == row.Key })] = row
 		}
 	}
 }
 
 // readShown returns the one row the observer shows once every goroutine in the bubble waits, failing t unless it shows
 // one.
-func (o *observer) readShown(t *testing.T) *corev1.LoginStep {
+func (o *observer) readShown(t *testing.T) *corev1.LinkStep {
 	synctest.Wait()
 	o.mu.Lock()
 	defer o.mu.Unlock()
@@ -150,11 +150,11 @@ func (o *observer) end(t *testing.T) error {
 }
 
 func submit(t *testing.T, c *Service, key, step string, values map[string]string) bool {
-	var inputs []*corev1.LoginInput
+	var inputs []*corev1.LinkInput
 	for _, id := range slices.Sorted(maps.Keys(values)) {
-		inputs = append(inputs, &corev1.LoginInput{Id: id, Value: values[id]})
+		inputs = append(inputs, &corev1.LinkInput{Id: id, Value: values[id]})
 	}
-	response, err := c.SubmitLoginStep(t.Context(), &corev1.SubmitLoginStepRequest{LoginKey: key, StepKey: step,
+	response, err := c.SubmitLinkStep(t.Context(), &corev1.SubmitLinkStepRequest{LinkKey: key, StepKey: step,
 		Inputs: inputs})
 	if err != nil {
 		t.Fatal(err)
@@ -163,11 +163,11 @@ func submit(t *testing.T, c *Service, key, step string, values map[string]string
 }
 
 func start(t *testing.T, c *Service) string {
-	started, err := c.StartLogin(t.Context(), &corev1.StartLoginRequest{FlowKey: flow})
+	started, err := c.StartLink(t.Context(), &corev1.StartLinkRequest{FlowKey: flow})
 	if err != nil {
 		t.Fatal(err)
 	}
-	return started.LoginKey
+	return started.LinkKey
 }
 
 // A login asks for the user's input as bridgev2's connector gives its fields, and checks and cleans each value as
@@ -180,12 +180,12 @@ func TestALoginAsksForInputAndChecksItFirst(t *testing.T) {
 		s := newScript()
 		c, stop := startLinking(t, io.Discard, func() bridgev2.LoginProcess { return s })
 		defer stop()
-		flows, err := c.LoginFlows(t.Context(), &corev1.LoginFlowsRequest{})
+		flows, err := c.LinkFlows(t.Context(), &corev1.LinkFlowsRequest{})
 		if err != nil || len(flows.Flows) != 1 || flows.Flows[0].Key != flow || flows.Flows[0].NetworkName != "testnet" ||
 			flows.Flows[0].Name != "Pairing code" || flows.Flows[0].Detail != "Type a code into the app" {
 			t.Fatalf("LoginFlows: %v (%v); want the network's one flow", flows, err)
 		}
-		if _, err := c.StartLogin(t.Context(), &corev1.StartLoginRequest{FlowKey: "testnet/qr"}); !errors.Is(err, errNoFlow) {
+		if _, err := c.StartLink(t.Context(), &corev1.StartLinkRequest{FlowKey: "testnet/qr"}); !errors.Is(err, errNoFlow) {
 			t.Fatalf("StartLogin of a flow no network lists: %v; want errNoFlow", err)
 		}
 		key := start(t, c)
@@ -199,8 +199,8 @@ func TestALoginAsksForInputAndChecksItFirst(t *testing.T) {
 		asked := o.readShown(t)
 		fields := asked.GetKind().GetUserInput().GetFields()
 		if asked.Instructions != "Your number" || len(fields) != 2 ||
-			fields[0].Type != corev1.LoginFieldType_LOGIN_FIELD_TYPE_PHONE_NUMBER ||
-			fields[1].Type != corev1.LoginFieldType_LOGIN_FIELD_TYPE_SELECT || !fields[1].Optional ||
+			fields[0].Type != corev1.LinkFieldType_LINK_FIELD_TYPE_PHONE_NUMBER ||
+			fields[1].Type != corev1.LinkFieldType_LINK_FIELD_TYPE_SELECT || !fields[1].Optional ||
 			len(fields[1].Options) != 2 || fields[1].Options[1].Value != "Europe" {
 			t.Fatalf("the first step shows %v; want the number and the optional region", asked)
 		}
@@ -246,7 +246,7 @@ func TestALoginShowsEachCodeUntilItLinks(t *testing.T) {
 			Instructions: "Type the code", DisplayAndWaitParams: &bridgev2.LoginDisplayAndWaitParams{
 				Type: bridgev2.LoginDisplayTypeCode, Data: "ABCD-1234"}}, nil)
 		first := o.readShown(t)
-		if shows := first.GetKind().GetDisplayAndWait(); shows.GetDisplay() != corev1.LoginDisplay_LOGIN_DISPLAY_CODE ||
+		if shows := first.GetKind().GetDisplayAndWait(); shows.GetDisplay() != corev1.LinkDisplay_LINK_DISPLAY_CODE ||
 			shows.GetData() != "ABCD-1234" || first.Instructions != "Type the code" {
 			t.Fatalf("the screen shows %v; want the code", first)
 		}
@@ -305,7 +305,7 @@ func TestACanceledLoginSubmitsNoAcceptedCookies(t *testing.T) {
 			if !submit(t, c, key, o.readShown(t).Key, map[string]string{"session": "s-value"}) {
 				t.Fatal("the cookies were refused")
 			}
-			if _, err := c.CancelLogin(t.Context(), &corev1.CancelLoginRequest{LoginKey: key}); err != nil {
+			if _, err := c.CancelLink(t.Context(), &corev1.CancelLinkRequest{LinkKey: key}); err != nil {
 				t.Fatal(err)
 			}
 			s.checkIdle(t)
@@ -345,7 +345,7 @@ func TestACookiesStepReachesTheAppWhole(t *testing.T) {
 			cookies.GetInitialCookies()[0].GetValue() != "c1" || !cookies.GetInitialCookies()[0].GetHttpOnly() ||
 			len(field) != 1 || field[0].GetId() != "session" || !field[0].GetRequired() || field[0].GetPattern() != "^s" ||
 			len(field[0].GetSources()) != 2 ||
-			field[0].GetSources()[1].GetType() != corev1.LoginCookieSourceType_LOGIN_COOKIE_SOURCE_TYPE_REQUEST_HEADER ||
+			field[0].GetSources()[1].GetType() != corev1.LinkCookieSourceType_LINK_COOKIE_SOURCE_TYPE_REQUEST_HEADER ||
 			field[0].GetSources()[1].GetRequestUrlRegex() != "/api/" ||
 			field[0].GetSources()[0].GetCookieDomain() != "example.com" {
 			t.Fatalf("the cookies step shows %v; want bridgev2's params whole", cookies)
@@ -379,7 +379,7 @@ func TestALoginEndsWhenCanceledRestartedOrClosed(t *testing.T) {
 	t.Parallel()
 	for name, end := range map[string]func(t *testing.T, c *Service, key string){
 		"canceled": func(t *testing.T, c *Service, key string) {
-			if _, err := c.CancelLogin(t.Context(), &corev1.CancelLoginRequest{LoginKey: key}); err != nil {
+			if _, err := c.CancelLink(t.Context(), &corev1.CancelLinkRequest{LinkKey: key}); err != nil {
 				t.Fatal(err)
 			}
 		},
@@ -439,7 +439,7 @@ func TestALoginLinkedAfterItEndedIsKeptOnlyIfTheUserDidNotCancelIt(t *testing.T)
 		shown    bool
 	}{
 		"canceled": {unlinked: true, end: func(t *testing.T, c *Service, key string) func() {
-			if _, err := c.CancelLogin(t.Context(), &corev1.CancelLoginRequest{LoginKey: key}); err != nil {
+			if _, err := c.CancelLink(t.Context(), &corev1.CancelLinkRequest{LinkKey: key}); err != nil {
 				t.Fatal(err)
 			}
 			return func() {}
@@ -543,7 +543,7 @@ func TestALoginsSecretsReachNeitherTheLogNorAnError(t *testing.T) {
 		if o.readShown(t).GetKind().GetFailed().GetMessage() != failedNetwork {
 			t.Errorf("the connector's error showed as %v; want the core's own message", o.readShown(t))
 		}
-		if _, err := c.CancelLogin(t.Context(), &corev1.CancelLoginRequest{LoginKey: key}); err != nil {
+		if _, err := c.CancelLink(t.Context(), &corev1.CancelLinkRequest{LinkKey: key}); err != nil {
 			t.Fatal(err)
 		}
 		sink.Clean(t, log, sink.FormatLine(slog.LevelWarn, "a login failed"))

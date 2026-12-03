@@ -32,7 +32,7 @@ func TestTheCoreLinksWhatsAppByPairingCodeThroughTheGenericSteps(t *testing.T) {
 				t.Error(err)
 			}
 		}()
-		flows, err := c.Services.Account.LoginFlows(t.Context(), &corev1.LoginFlowsRequest{})
+		flows, err := c.Services.Account.LinkFlows(t.Context(), &corev1.LinkFlowsRequest{})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -42,27 +42,27 @@ func TestTheCoreLinksWhatsAppByPairingCodeThroughTheGenericSteps(t *testing.T) {
 				flow = f.GetKey()
 			}
 		}
-		started, err := c.Services.Account.StartLogin(t.Context(), &corev1.StartLoginRequest{FlowKey: flow})
+		started, err := c.Services.Account.StartLink(t.Context(), &corev1.StartLinkRequest{FlowKey: flow})
 		if err != nil {
 			t.Fatalf("StartLogin of %q from %v: %v", flow, flows, err)
 		}
-		steps := follow(c, started.LoginKey)
+		steps := follow(c, started.LinkKey)
 
 		asked := <-steps
 		fields := asked.GetKind().GetUserInput().GetFields()
-		if len(fields) != 1 || fields[0].GetType() != corev1.LoginFieldType_LOGIN_FIELD_TYPE_PHONE_NUMBER {
+		if len(fields) != 1 || fields[0].GetType() != corev1.LinkFieldType_LINK_FIELD_TYPE_PHONE_NUMBER {
 			t.Fatalf("the login started with %v; want a step asking for the number", asked)
 		}
-		submitted, err := c.Services.Account.SubmitLoginStep(t.Context(), &corev1.SubmitLoginStepRequest{
-			LoginKey: started.LoginKey, StepKey: asked.GetKey(),
-			Inputs: []*corev1.LoginInput{{Id: fields[0].GetId(), Value: "+" + user}}})
+		submitted, err := c.Services.Account.SubmitLinkStep(t.Context(), &corev1.SubmitLinkStepRequest{
+			LinkKey: started.LinkKey, StepKey: asked.GetKey(),
+			Inputs: []*corev1.LinkInput{{Id: fields[0].GetId(), Value: "+" + user}}})
 		if err != nil || submitted.GetAccepted() == nil {
 			t.Fatalf("the number gave %v, %v; want it accepted", submitted, err)
 		}
 
 		code := <-steps
 		shows := code.GetKind().GetDisplayAndWait()
-		if shows.GetDisplay() != corev1.LoginDisplay_LOGIN_DISPLAY_CODE || shows.GetData() == "" {
+		if shows.GetDisplay() != corev1.LinkDisplay_LINK_DISPLAY_CODE || shows.GetData() == "" {
 			t.Fatalf("the number gave %v; want a code to show", code)
 		}
 		if err := handset.EnterPairingCode(shows.GetData()); err != nil {
@@ -84,12 +84,12 @@ func TestTheCoreLinksWhatsAppByPairingCodeThroughTheGenericSteps(t *testing.T) {
 
 // follow streams each row the login's screen shows, as ObserveLogin's updates leave it, and closes once the stream
 // ends.
-func follow(c *core.Core, key string) <-chan *corev1.LoginStep {
-	steps := make(chan *corev1.LoginStep, 8)
+func follow(c *core.Core, key string) <-chan *corev1.LinkStep {
+	steps := make(chan *corev1.LinkStep, 8)
 	go func() {
 		defer close(steps)
-		_ = c.Services.Account.ObserveLogin(context.Background(), &corev1.ObserveLoginRequest{LoginKey: key},
-			func(update *corev1.ObserveLoginResponse) error {
+		_ = c.Services.Account.ObserveLink(context.Background(), &corev1.ObserveLinkRequest{LinkKey: key},
+			func(update *corev1.ObserveLinkResponse) error {
 				// The login shows one row at a time, so each update's last row is what the screen shows.
 				if rows := update.GetRows(); len(rows) > 0 {
 					steps <- rows[len(rows)-1]

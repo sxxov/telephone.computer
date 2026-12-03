@@ -2,20 +2,20 @@
 -- The CHECK for a column holding each enum of core.v1. A migration that adds the column copies
 -- the line and replaces <column>; tools/lint/migrations compares every tagged column with the enum.
 
--- core.v1.LoginStepRefusal
-CHECK (<column> IN ('step_passed') /* enum core.v1.LoginStepRefusal */)
+-- core.v1.LinkStepRefusal
+CHECK (<column> IN ('step_passed') /* enum core.v1.LinkStepRefusal */)
 
--- core.v1.LoginDisplay
-CHECK (<column> IN ('code', 'qr', 'nothing', 'emoji') /* enum core.v1.LoginDisplay */)
+-- core.v1.LinkDisplay
+CHECK (<column> IN ('code', 'qr', 'nothing', 'emoji') /* enum core.v1.LinkDisplay */)
 
--- core.v1.LoginCookieSourceType
-CHECK (<column> IN ('cookie', 'local_storage', 'request_header', 'request_body', 'special') /* enum core.v1.LoginCookieSourceType */)
+-- core.v1.LinkCookieSourceType
+CHECK (<column> IN ('cookie', 'local_storage', 'request_header', 'request_body', 'special') /* enum core.v1.LinkCookieSourceType */)
 
--- core.v1.LoginFieldType
-CHECK (<column> IN ('phone_number', 'username', 'password', 'email', 'code', 'text', 'select') /* enum core.v1.LoginFieldType */)
+-- core.v1.LinkFieldType
+CHECK (<column> IN ('phone_number', 'username', 'password', 'email', 'code', 'text', 'select') /* enum core.v1.LinkFieldType */)
 
 -- core.v1.SyncState
-CHECK (<column> IN ('connecting', 'syncing', 'connected', 'waiting_for_network', 'reconnecting', 'logged_out', 'paused') /* enum core.v1.SyncState */)
+CHECK (<column> IN ('connecting', 'syncing', 'connected', 'waiting_for_network', 'reconnecting', 'unlinked', 'paused') /* enum core.v1.SyncState */)
 
 -- core.v1.RunPosition
 CHECK (<column> IN ('alone', 'first', 'middle', 'last') /* enum core.v1.RunPosition */)

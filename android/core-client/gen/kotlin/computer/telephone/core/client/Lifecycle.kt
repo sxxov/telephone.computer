@@ -112,7 +112,7 @@ data class WakeRequest(
     // When the OS suspends the app again. The core finishes its pass before then. Required; a Wake without one does
     // nothing.
     val deadline: Instant,
-    // The doorbell exactly as the OS delivered it, in JSON: APNs's userInfo or FCM's data. It names one login by an
+    // The doorbell exactly as the OS delivered it, in JSON: APNs's userInfo or FCM's data. It names one account by an
     // opaque reference, or none when it is about the server's own changes, and carries nothing of the network's push.
     // The core decodes it; the app never parses it. Empty for a refresh.
     val doorbell: String = "",

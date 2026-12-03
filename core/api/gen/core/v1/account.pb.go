@@ -22,251 +22,251 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
-// LoginStepRefusal is why the core refused a submission.
-type LoginStepRefusal int32
+// LinkStepRefusal is why the core refused a submission.
+type LinkStepRefusal int32
 
 const (
-	LoginStepRefusal_LOGIN_STEP_REFUSAL_UNSPECIFIED LoginStepRefusal = 0
-	// The login has moved past this step, or ended.
-	LoginStepRefusal_LOGIN_STEP_REFUSAL_STEP_PASSED LoginStepRefusal = 1
+	LinkStepRefusal_LINK_STEP_REFUSAL_UNSPECIFIED LinkStepRefusal = 0
+	// The link has moved past this step, or ended.
+	LinkStepRefusal_LINK_STEP_REFUSAL_STEP_PASSED LinkStepRefusal = 1
 )
 
-// Enum value maps for LoginStepRefusal.
+// Enum value maps for LinkStepRefusal.
 var (
-	LoginStepRefusal_name = map[int32]string{
-		0: "LOGIN_STEP_REFUSAL_UNSPECIFIED",
-		1: "LOGIN_STEP_REFUSAL_STEP_PASSED",
+	LinkStepRefusal_name = map[int32]string{
+		0: "LINK_STEP_REFUSAL_UNSPECIFIED",
+		1: "LINK_STEP_REFUSAL_STEP_PASSED",
 	}
-	LoginStepRefusal_value = map[string]int32{
-		"LOGIN_STEP_REFUSAL_UNSPECIFIED": 0,
-		"LOGIN_STEP_REFUSAL_STEP_PASSED": 1,
+	LinkStepRefusal_value = map[string]int32{
+		"LINK_STEP_REFUSAL_UNSPECIFIED": 0,
+		"LINK_STEP_REFUSAL_STEP_PASSED": 1,
 	}
 )
 
-func (x LoginStepRefusal) Enum() *LoginStepRefusal {
-	p := new(LoginStepRefusal)
+func (x LinkStepRefusal) Enum() *LinkStepRefusal {
+	p := new(LinkStepRefusal)
 	*p = x
 	return p
 }
 
-func (x LoginStepRefusal) String() string {
+func (x LinkStepRefusal) String() string {
 	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
 }
 
-func (LoginStepRefusal) Descriptor() protoreflect.EnumDescriptor {
+func (LinkStepRefusal) Descriptor() protoreflect.EnumDescriptor {
 	return file_core_v1_account_proto_enumTypes[0].Descriptor()
 }
 
-func (LoginStepRefusal) Type() protoreflect.EnumType {
+func (LinkStepRefusal) Type() protoreflect.EnumType {
 	return &file_core_v1_account_proto_enumTypes[0]
 }
 
-func (x LoginStepRefusal) Number() protoreflect.EnumNumber {
+func (x LinkStepRefusal) Number() protoreflect.EnumNumber {
 	return protoreflect.EnumNumber(x)
 }
 
-// Deprecated: Use LoginStepRefusal.Descriptor instead.
-func (LoginStepRefusal) EnumDescriptor() ([]byte, []int) {
+// Deprecated: Use LinkStepRefusal.Descriptor instead.
+func (LinkStepRefusal) EnumDescriptor() ([]byte, []int) {
 	return file_core_v1_account_proto_rawDescGZIP(), []int{0}
 }
 
-// LoginDisplay is what a display-and-wait step shows.
-type LoginDisplay int32
+// LinkDisplay is what a display-and-wait step shows.
+type LinkDisplay int32
 
 const (
-	LoginDisplay_LOGIN_DISPLAY_UNSPECIFIED LoginDisplay = 0
+	LinkDisplay_LINK_DISPLAY_UNSPECIFIED LinkDisplay = 0
 	// A code the user types into the network's app: WhatsApp's pairing code.
-	LoginDisplay_LOGIN_DISPLAY_CODE LoginDisplay = 1
+	LinkDisplay_LINK_DISPLAY_CODE LinkDisplay = 1
 	// A QR code the network's app scans.
-	LoginDisplay_LOGIN_DISPLAY_QR LoginDisplay = 2
+	LinkDisplay_LINK_DISPLAY_QR LinkDisplay = 2
 	// Nothing: the user confirms in the network's app.
-	LoginDisplay_LOGIN_DISPLAY_NOTHING LoginDisplay = 3
+	LinkDisplay_LINK_DISPLAY_NOTHING LinkDisplay = 3
 	// Emoji the user matches in the network's app, as the data's characters.
-	LoginDisplay_LOGIN_DISPLAY_EMOJI LoginDisplay = 4
+	LinkDisplay_LINK_DISPLAY_EMOJI LinkDisplay = 4
 )
 
-// Enum value maps for LoginDisplay.
+// Enum value maps for LinkDisplay.
 var (
-	LoginDisplay_name = map[int32]string{
-		0: "LOGIN_DISPLAY_UNSPECIFIED",
-		1: "LOGIN_DISPLAY_CODE",
-		2: "LOGIN_DISPLAY_QR",
-		3: "LOGIN_DISPLAY_NOTHING",
-		4: "LOGIN_DISPLAY_EMOJI",
+	LinkDisplay_name = map[int32]string{
+		0: "LINK_DISPLAY_UNSPECIFIED",
+		1: "LINK_DISPLAY_CODE",
+		2: "LINK_DISPLAY_QR",
+		3: "LINK_DISPLAY_NOTHING",
+		4: "LINK_DISPLAY_EMOJI",
 	}
-	LoginDisplay_value = map[string]int32{
-		"LOGIN_DISPLAY_UNSPECIFIED": 0,
-		"LOGIN_DISPLAY_CODE":        1,
-		"LOGIN_DISPLAY_QR":          2,
-		"LOGIN_DISPLAY_NOTHING":     3,
-		"LOGIN_DISPLAY_EMOJI":       4,
+	LinkDisplay_value = map[string]int32{
+		"LINK_DISPLAY_UNSPECIFIED": 0,
+		"LINK_DISPLAY_CODE":        1,
+		"LINK_DISPLAY_QR":          2,
+		"LINK_DISPLAY_NOTHING":     3,
+		"LINK_DISPLAY_EMOJI":       4,
 	}
 )
 
-func (x LoginDisplay) Enum() *LoginDisplay {
-	p := new(LoginDisplay)
+func (x LinkDisplay) Enum() *LinkDisplay {
+	p := new(LinkDisplay)
 	*p = x
 	return p
 }
 
-func (x LoginDisplay) String() string {
+func (x LinkDisplay) String() string {
 	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
 }
 
-func (LoginDisplay) Descriptor() protoreflect.EnumDescriptor {
+func (LinkDisplay) Descriptor() protoreflect.EnumDescriptor {
 	return file_core_v1_account_proto_enumTypes[1].Descriptor()
 }
 
-func (LoginDisplay) Type() protoreflect.EnumType {
+func (LinkDisplay) Type() protoreflect.EnumType {
 	return &file_core_v1_account_proto_enumTypes[1]
 }
 
-func (x LoginDisplay) Number() protoreflect.EnumNumber {
+func (x LinkDisplay) Number() protoreflect.EnumNumber {
 	return protoreflect.EnumNumber(x)
 }
 
-// Deprecated: Use LoginDisplay.Descriptor instead.
-func (LoginDisplay) EnumDescriptor() ([]byte, []int) {
+// Deprecated: Use LinkDisplay.Descriptor instead.
+func (LinkDisplay) EnumDescriptor() ([]byte, []int) {
 	return file_core_v1_account_proto_rawDescGZIP(), []int{1}
 }
 
-// LoginCookieSourceType is the kind of place a cookies field's value is read from.
-type LoginCookieSourceType int32
+// LinkCookieSourceType is the kind of place a cookies field's value is read from.
+type LinkCookieSourceType int32
 
 const (
-	LoginCookieSourceType_LOGIN_COOKIE_SOURCE_TYPE_UNSPECIFIED LoginCookieSourceType = 0
+	LinkCookieSourceType_LINK_COOKIE_SOURCE_TYPE_UNSPECIFIED LinkCookieSourceType = 0
 	// A cookie.
-	LoginCookieSourceType_LOGIN_COOKIE_SOURCE_TYPE_COOKIE LoginCookieSourceType = 1
+	LinkCookieSourceType_LINK_COOKIE_SOURCE_TYPE_COOKIE LinkCookieSourceType = 1
 	// A key in the page's local storage.
-	LoginCookieSourceType_LOGIN_COOKIE_SOURCE_TYPE_LOCAL_STORAGE LoginCookieSourceType = 2
+	LinkCookieSourceType_LINK_COOKIE_SOURCE_TYPE_LOCAL_STORAGE LinkCookieSourceType = 2
 	// A header of a request the page sends.
-	LoginCookieSourceType_LOGIN_COOKIE_SOURCE_TYPE_REQUEST_HEADER LoginCookieSourceType = 3
+	LinkCookieSourceType_LINK_COOKIE_SOURCE_TYPE_REQUEST_HEADER LinkCookieSourceType = 3
 	// A field in the body of a request the page sends.
-	LoginCookieSourceType_LOGIN_COOKIE_SOURCE_TYPE_REQUEST_BODY LoginCookieSourceType = 4
+	LinkCookieSourceType_LINK_COOKIE_SOURCE_TYPE_REQUEST_BODY LinkCookieSourceType = 4
 	// A value the app reads in a way of its own, by the source's namespaced name.
-	LoginCookieSourceType_LOGIN_COOKIE_SOURCE_TYPE_SPECIAL LoginCookieSourceType = 5
+	LinkCookieSourceType_LINK_COOKIE_SOURCE_TYPE_SPECIAL LinkCookieSourceType = 5
 )
 
-// Enum value maps for LoginCookieSourceType.
+// Enum value maps for LinkCookieSourceType.
 var (
-	LoginCookieSourceType_name = map[int32]string{
-		0: "LOGIN_COOKIE_SOURCE_TYPE_UNSPECIFIED",
-		1: "LOGIN_COOKIE_SOURCE_TYPE_COOKIE",
-		2: "LOGIN_COOKIE_SOURCE_TYPE_LOCAL_STORAGE",
-		3: "LOGIN_COOKIE_SOURCE_TYPE_REQUEST_HEADER",
-		4: "LOGIN_COOKIE_SOURCE_TYPE_REQUEST_BODY",
-		5: "LOGIN_COOKIE_SOURCE_TYPE_SPECIAL",
+	LinkCookieSourceType_name = map[int32]string{
+		0: "LINK_COOKIE_SOURCE_TYPE_UNSPECIFIED",
+		1: "LINK_COOKIE_SOURCE_TYPE_COOKIE",
+		2: "LINK_COOKIE_SOURCE_TYPE_LOCAL_STORAGE",
+		3: "LINK_COOKIE_SOURCE_TYPE_REQUEST_HEADER",
+		4: "LINK_COOKIE_SOURCE_TYPE_REQUEST_BODY",
+		5: "LINK_COOKIE_SOURCE_TYPE_SPECIAL",
 	}
-	LoginCookieSourceType_value = map[string]int32{
-		"LOGIN_COOKIE_SOURCE_TYPE_UNSPECIFIED":    0,
-		"LOGIN_COOKIE_SOURCE_TYPE_COOKIE":         1,
-		"LOGIN_COOKIE_SOURCE_TYPE_LOCAL_STORAGE":  2,
-		"LOGIN_COOKIE_SOURCE_TYPE_REQUEST_HEADER": 3,
-		"LOGIN_COOKIE_SOURCE_TYPE_REQUEST_BODY":   4,
-		"LOGIN_COOKIE_SOURCE_TYPE_SPECIAL":        5,
+	LinkCookieSourceType_value = map[string]int32{
+		"LINK_COOKIE_SOURCE_TYPE_UNSPECIFIED":    0,
+		"LINK_COOKIE_SOURCE_TYPE_COOKIE":         1,
+		"LINK_COOKIE_SOURCE_TYPE_LOCAL_STORAGE":  2,
+		"LINK_COOKIE_SOURCE_TYPE_REQUEST_HEADER": 3,
+		"LINK_COOKIE_SOURCE_TYPE_REQUEST_BODY":   4,
+		"LINK_COOKIE_SOURCE_TYPE_SPECIAL":        5,
 	}
 )
 
-func (x LoginCookieSourceType) Enum() *LoginCookieSourceType {
-	p := new(LoginCookieSourceType)
+func (x LinkCookieSourceType) Enum() *LinkCookieSourceType {
+	p := new(LinkCookieSourceType)
 	*p = x
 	return p
 }
 
-func (x LoginCookieSourceType) String() string {
+func (x LinkCookieSourceType) String() string {
 	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
 }
 
-func (LoginCookieSourceType) Descriptor() protoreflect.EnumDescriptor {
+func (LinkCookieSourceType) Descriptor() protoreflect.EnumDescriptor {
 	return file_core_v1_account_proto_enumTypes[2].Descriptor()
 }
 
-func (LoginCookieSourceType) Type() protoreflect.EnumType {
+func (LinkCookieSourceType) Type() protoreflect.EnumType {
 	return &file_core_v1_account_proto_enumTypes[2]
 }
 
-func (x LoginCookieSourceType) Number() protoreflect.EnumNumber {
+func (x LinkCookieSourceType) Number() protoreflect.EnumNumber {
 	return protoreflect.EnumNumber(x)
 }
 
-// Deprecated: Use LoginCookieSourceType.Descriptor instead.
-func (LoginCookieSourceType) EnumDescriptor() ([]byte, []int) {
+// Deprecated: Use LinkCookieSourceType.Descriptor instead.
+func (LinkCookieSourceType) EnumDescriptor() ([]byte, []int) {
 	return file_core_v1_account_proto_rawDescGZIP(), []int{2}
 }
 
-// LoginFieldType is the kind of value a login field holds.
-type LoginFieldType int32
+// LinkFieldType is the kind of value a link field holds.
+type LinkFieldType int32
 
 const (
-	LoginFieldType_LOGIN_FIELD_TYPE_UNSPECIFIED LoginFieldType = 0
+	LinkFieldType_LINK_FIELD_TYPE_UNSPECIFIED LinkFieldType = 0
 	// A phone number, in international form.
-	LoginFieldType_LOGIN_FIELD_TYPE_PHONE_NUMBER LoginFieldType = 1
+	LinkFieldType_LINK_FIELD_TYPE_PHONE_NUMBER LinkFieldType = 1
 	// A username.
-	LoginFieldType_LOGIN_FIELD_TYPE_USERNAME LoginFieldType = 2
+	LinkFieldType_LINK_FIELD_TYPE_USERNAME LinkFieldType = 2
 	// A password.
-	LoginFieldType_LOGIN_FIELD_TYPE_PASSWORD LoginFieldType = 3
+	LinkFieldType_LINK_FIELD_TYPE_PASSWORD LinkFieldType = 3
 	// An email address.
-	LoginFieldType_LOGIN_FIELD_TYPE_EMAIL LoginFieldType = 4
+	LinkFieldType_LINK_FIELD_TYPE_EMAIL LinkFieldType = 4
 	// A two-factor code.
-	LoginFieldType_LOGIN_FIELD_TYPE_CODE LoginFieldType = 5
+	LinkFieldType_LINK_FIELD_TYPE_CODE LinkFieldType = 5
 	// Any other text.
-	LoginFieldType_LOGIN_FIELD_TYPE_TEXT LoginFieldType = 7
+	LinkFieldType_LINK_FIELD_TYPE_TEXT LinkFieldType = 7
 	// One of the field's options.
-	LoginFieldType_LOGIN_FIELD_TYPE_SELECT LoginFieldType = 8
+	LinkFieldType_LINK_FIELD_TYPE_SELECT LinkFieldType = 8
 )
 
-// Enum value maps for LoginFieldType.
+// Enum value maps for LinkFieldType.
 var (
-	LoginFieldType_name = map[int32]string{
-		0: "LOGIN_FIELD_TYPE_UNSPECIFIED",
-		1: "LOGIN_FIELD_TYPE_PHONE_NUMBER",
-		2: "LOGIN_FIELD_TYPE_USERNAME",
-		3: "LOGIN_FIELD_TYPE_PASSWORD",
-		4: "LOGIN_FIELD_TYPE_EMAIL",
-		5: "LOGIN_FIELD_TYPE_CODE",
-		7: "LOGIN_FIELD_TYPE_TEXT",
-		8: "LOGIN_FIELD_TYPE_SELECT",
+	LinkFieldType_name = map[int32]string{
+		0: "LINK_FIELD_TYPE_UNSPECIFIED",
+		1: "LINK_FIELD_TYPE_PHONE_NUMBER",
+		2: "LINK_FIELD_TYPE_USERNAME",
+		3: "LINK_FIELD_TYPE_PASSWORD",
+		4: "LINK_FIELD_TYPE_EMAIL",
+		5: "LINK_FIELD_TYPE_CODE",
+		7: "LINK_FIELD_TYPE_TEXT",
+		8: "LINK_FIELD_TYPE_SELECT",
 	}
-	LoginFieldType_value = map[string]int32{
-		"LOGIN_FIELD_TYPE_UNSPECIFIED":  0,
-		"LOGIN_FIELD_TYPE_PHONE_NUMBER": 1,
-		"LOGIN_FIELD_TYPE_USERNAME":     2,
-		"LOGIN_FIELD_TYPE_PASSWORD":     3,
-		"LOGIN_FIELD_TYPE_EMAIL":        4,
-		"LOGIN_FIELD_TYPE_CODE":         5,
-		"LOGIN_FIELD_TYPE_TEXT":         7,
-		"LOGIN_FIELD_TYPE_SELECT":       8,
+	LinkFieldType_value = map[string]int32{
+		"LINK_FIELD_TYPE_UNSPECIFIED":  0,
+		"LINK_FIELD_TYPE_PHONE_NUMBER": 1,
+		"LINK_FIELD_TYPE_USERNAME":     2,
+		"LINK_FIELD_TYPE_PASSWORD":     3,
+		"LINK_FIELD_TYPE_EMAIL":        4,
+		"LINK_FIELD_TYPE_CODE":         5,
+		"LINK_FIELD_TYPE_TEXT":         7,
+		"LINK_FIELD_TYPE_SELECT":       8,
 	}
 )
 
-func (x LoginFieldType) Enum() *LoginFieldType {
-	p := new(LoginFieldType)
+func (x LinkFieldType) Enum() *LinkFieldType {
+	p := new(LinkFieldType)
 	*p = x
 	return p
 }
 
-func (x LoginFieldType) String() string {
+func (x LinkFieldType) String() string {
 	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
 }
 
-func (LoginFieldType) Descriptor() protoreflect.EnumDescriptor {
+func (LinkFieldType) Descriptor() protoreflect.EnumDescriptor {
 	return file_core_v1_account_proto_enumTypes[3].Descriptor()
 }
 
-func (LoginFieldType) Type() protoreflect.EnumType {
+func (LinkFieldType) Type() protoreflect.EnumType {
 	return &file_core_v1_account_proto_enumTypes[3]
 }
 
-func (x LoginFieldType) Number() protoreflect.EnumNumber {
+func (x LinkFieldType) Number() protoreflect.EnumNumber {
 	return protoreflect.EnumNumber(x)
 }
 
-// Deprecated: Use LoginFieldType.Descriptor instead.
-func (LoginFieldType) EnumDescriptor() ([]byte, []int) {
+// Deprecated: Use LinkFieldType.Descriptor instead.
+func (LinkFieldType) EnumDescriptor() ([]byte, []int) {
 	return file_core_v1_account_proto_rawDescGZIP(), []int{3}
 }
 
-// SyncState is how a login's connection stands, from bridgev2's bridge state.
+// SyncState is how an account's connection stands, from bridgev2's bridge state.
 type SyncState int32
 
 const (
@@ -282,7 +282,7 @@ const (
 	// The connection dropped, and the core is reconnecting.
 	SyncState_SYNC_STATE_RECONNECTING SyncState = 5
 	// The network ended the session, or stopped it for a ban or checkpoint: the user links again, by hand (CN-5).
-	SyncState_SYNC_STATE_LOGGED_OUT SyncState = 6
+	SyncState_SYNC_STATE_UNLINKED SyncState = 6
 	// The app is in the background, so the connection is closed until it returns or a push wakes it.
 	SyncState_SYNC_STATE_PAUSED SyncState = 7
 )
@@ -296,7 +296,7 @@ var (
 		3: "SYNC_STATE_CONNECTED",
 		4: "SYNC_STATE_WAITING_FOR_NETWORK",
 		5: "SYNC_STATE_RECONNECTING",
-		6: "SYNC_STATE_LOGGED_OUT",
+		6: "SYNC_STATE_UNLINKED",
 		7: "SYNC_STATE_PAUSED",
 	}
 	SyncState_value = map[string]int32{
@@ -306,7 +306,7 @@ var (
 		"SYNC_STATE_CONNECTED":           3,
 		"SYNC_STATE_WAITING_FOR_NETWORK": 4,
 		"SYNC_STATE_RECONNECTING":        5,
-		"SYNC_STATE_LOGGED_OUT":          6,
+		"SYNC_STATE_UNLINKED":            6,
 		"SYNC_STATE_PAUSED":              7,
 	}
 )
@@ -338,27 +338,27 @@ func (SyncState) EnumDescriptor() ([]byte, []int) {
 	return file_core_v1_account_proto_rawDescGZIP(), []int{4}
 }
 
-// LoginFlowsRequest is empty.
-type LoginFlowsRequest struct {
+// LinkFlowsRequest is empty.
+type LinkFlowsRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *LoginFlowsRequest) Reset() {
-	*x = LoginFlowsRequest{}
+func (x *LinkFlowsRequest) Reset() {
+	*x = LinkFlowsRequest{}
 	mi := &file_core_v1_account_proto_msgTypes[0]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *LoginFlowsRequest) String() string {
+func (x *LinkFlowsRequest) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*LoginFlowsRequest) ProtoMessage() {}
+func (*LinkFlowsRequest) ProtoMessage() {}
 
-func (x *LoginFlowsRequest) ProtoReflect() protoreflect.Message {
+func (x *LinkFlowsRequest) ProtoReflect() protoreflect.Message {
 	mi := &file_core_v1_account_proto_msgTypes[0]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -370,34 +370,34 @@ func (x *LoginFlowsRequest) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use LoginFlowsRequest.ProtoReflect.Descriptor instead.
-func (*LoginFlowsRequest) Descriptor() ([]byte, []int) {
+// Deprecated: Use LinkFlowsRequest.ProtoReflect.Descriptor instead.
+func (*LinkFlowsRequest) Descriptor() ([]byte, []int) {
 	return file_core_v1_account_proto_rawDescGZIP(), []int{0}
 }
 
-// LoginFlowsResponse is every login flow, by network, in the connectors' own order.
-type LoginFlowsResponse struct {
+// LinkFlowsResponse is every link flow, by network, in the connectors' own order.
+type LinkFlowsResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The flows.
-	Flows         []*LoginFlow `protobuf:"bytes,1,rep,name=flows,proto3" json:"flows,omitempty"`
+	Flows         []*LinkFlow `protobuf:"bytes,1,rep,name=flows,proto3" json:"flows,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *LoginFlowsResponse) Reset() {
-	*x = LoginFlowsResponse{}
+func (x *LinkFlowsResponse) Reset() {
+	*x = LinkFlowsResponse{}
 	mi := &file_core_v1_account_proto_msgTypes[1]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *LoginFlowsResponse) String() string {
+func (x *LinkFlowsResponse) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*LoginFlowsResponse) ProtoMessage() {}
+func (*LinkFlowsResponse) ProtoMessage() {}
 
-func (x *LoginFlowsResponse) ProtoReflect() protoreflect.Message {
+func (x *LinkFlowsResponse) ProtoReflect() protoreflect.Message {
 	mi := &file_core_v1_account_proto_msgTypes[1]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -409,22 +409,22 @@ func (x *LoginFlowsResponse) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use LoginFlowsResponse.ProtoReflect.Descriptor instead.
-func (*LoginFlowsResponse) Descriptor() ([]byte, []int) {
+// Deprecated: Use LinkFlowsResponse.ProtoReflect.Descriptor instead.
+func (*LinkFlowsResponse) Descriptor() ([]byte, []int) {
 	return file_core_v1_account_proto_rawDescGZIP(), []int{1}
 }
 
-func (x *LoginFlowsResponse) GetFlows() []*LoginFlow {
+func (x *LinkFlowsResponse) GetFlows() []*LinkFlow {
 	if x != nil {
 		return x.Flows
 	}
 	return nil
 }
 
-// LoginFlow is one way to link a network.
-type LoginFlow struct {
+// LinkFlow is one way to link a network.
+type LinkFlow struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// The flow's key, which StartLogin takes.
+	// The flow's key, which StartLink takes.
 	Key string `protobuf:"bytes,1,opt,name=key,proto3" json:"key,omitempty"`
 	// The network's name, as its connector gives it.
 	NetworkName string `protobuf:"bytes,2,opt,name=network_name,json=networkName,proto3" json:"network_name,omitempty"`
@@ -436,20 +436,20 @@ type LoginFlow struct {
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *LoginFlow) Reset() {
-	*x = LoginFlow{}
+func (x *LinkFlow) Reset() {
+	*x = LinkFlow{}
 	mi := &file_core_v1_account_proto_msgTypes[2]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *LoginFlow) String() string {
+func (x *LinkFlow) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*LoginFlow) ProtoMessage() {}
+func (*LinkFlow) ProtoMessage() {}
 
-func (x *LoginFlow) ProtoReflect() protoreflect.Message {
+func (x *LinkFlow) ProtoReflect() protoreflect.Message {
 	mi := &file_core_v1_account_proto_msgTypes[2]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -461,62 +461,62 @@ func (x *LoginFlow) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use LoginFlow.ProtoReflect.Descriptor instead.
-func (*LoginFlow) Descriptor() ([]byte, []int) {
+// Deprecated: Use LinkFlow.ProtoReflect.Descriptor instead.
+func (*LinkFlow) Descriptor() ([]byte, []int) {
 	return file_core_v1_account_proto_rawDescGZIP(), []int{2}
 }
 
-func (x *LoginFlow) GetKey() string {
+func (x *LinkFlow) GetKey() string {
 	if x != nil {
 		return x.Key
 	}
 	return ""
 }
 
-func (x *LoginFlow) GetNetworkName() string {
+func (x *LinkFlow) GetNetworkName() string {
 	if x != nil {
 		return x.NetworkName
 	}
 	return ""
 }
 
-func (x *LoginFlow) GetName() string {
+func (x *LinkFlow) GetName() string {
 	if x != nil {
 		return x.Name
 	}
 	return ""
 }
 
-func (x *LoginFlow) GetDetail() string {
+func (x *LinkFlow) GetDetail() string {
 	if x != nil {
 		return x.Detail
 	}
 	return ""
 }
 
-// StartLoginRequest names the flow to start.
-type StartLoginRequest struct {
+// StartLinkRequest names the flow to start.
+type StartLinkRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// The flow, as LoginFlows names it.
+	// The flow, as LinkFlows names it.
 	FlowKey       string `protobuf:"bytes,1,opt,name=flow_key,json=flowKey,proto3" json:"flow_key,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *StartLoginRequest) Reset() {
-	*x = StartLoginRequest{}
+func (x *StartLinkRequest) Reset() {
+	*x = StartLinkRequest{}
 	mi := &file_core_v1_account_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *StartLoginRequest) String() string {
+func (x *StartLinkRequest) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*StartLoginRequest) ProtoMessage() {}
+func (*StartLinkRequest) ProtoMessage() {}
 
-func (x *StartLoginRequest) ProtoReflect() protoreflect.Message {
+func (x *StartLinkRequest) ProtoReflect() protoreflect.Message {
 	mi := &file_core_v1_account_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -528,41 +528,41 @@ func (x *StartLoginRequest) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use StartLoginRequest.ProtoReflect.Descriptor instead.
-func (*StartLoginRequest) Descriptor() ([]byte, []int) {
+// Deprecated: Use StartLinkRequest.ProtoReflect.Descriptor instead.
+func (*StartLinkRequest) Descriptor() ([]byte, []int) {
 	return file_core_v1_account_proto_rawDescGZIP(), []int{3}
 }
 
-func (x *StartLoginRequest) GetFlowKey() string {
+func (x *StartLinkRequest) GetFlowKey() string {
 	if x != nil {
 		return x.FlowKey
 	}
 	return ""
 }
 
-// StartLoginResponse names the new login, whose first step ObserveLogin streams.
-type StartLoginResponse struct {
+// StartLinkResponse names the new link, whose first step ObserveLink streams.
+type StartLinkResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// The login's key.
-	LoginKey      string `protobuf:"bytes,1,opt,name=login_key,json=loginKey,proto3" json:"login_key,omitempty"`
+	// The link's key.
+	LinkKey       string `protobuf:"bytes,1,opt,name=link_key,json=linkKey,proto3" json:"link_key,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *StartLoginResponse) Reset() {
-	*x = StartLoginResponse{}
+func (x *StartLinkResponse) Reset() {
+	*x = StartLinkResponse{}
 	mi := &file_core_v1_account_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *StartLoginResponse) String() string {
+func (x *StartLinkResponse) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*StartLoginResponse) ProtoMessage() {}
+func (*StartLinkResponse) ProtoMessage() {}
 
-func (x *StartLoginResponse) ProtoReflect() protoreflect.Message {
+func (x *StartLinkResponse) ProtoReflect() protoreflect.Message {
 	mi := &file_core_v1_account_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -574,45 +574,45 @@ func (x *StartLoginResponse) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use StartLoginResponse.ProtoReflect.Descriptor instead.
-func (*StartLoginResponse) Descriptor() ([]byte, []int) {
+// Deprecated: Use StartLinkResponse.ProtoReflect.Descriptor instead.
+func (*StartLinkResponse) Descriptor() ([]byte, []int) {
 	return file_core_v1_account_proto_rawDescGZIP(), []int{4}
 }
 
-func (x *StartLoginResponse) GetLoginKey() string {
+func (x *StartLinkResponse) GetLinkKey() string {
 	if x != nil {
-		return x.LoginKey
+		return x.LinkKey
 	}
 	return ""
 }
 
-// SubmitLoginStepRequest answers one step of a login.
-type SubmitLoginStepRequest struct {
+// SubmitLinkStepRequest answers one step of a link.
+type SubmitLinkStepRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// The login.
-	LoginKey string `protobuf:"bytes,1,opt,name=login_key,json=loginKey,proto3" json:"login_key,omitempty"`
+	// The link.
+	LinkKey string `protobuf:"bytes,1,opt,name=link_key,json=linkKey,proto3" json:"link_key,omitempty"`
 	// The step answered, as its row names it.
 	StepKey string `protobuf:"bytes,2,opt,name=step_key,json=stepKey,proto3" json:"step_key,omitempty"`
 	// A value for each of the step's fields.
-	Inputs        []*LoginInput `protobuf:"bytes,3,rep,name=inputs,proto3" json:"inputs,omitempty"`
+	Inputs        []*LinkInput `protobuf:"bytes,3,rep,name=inputs,proto3" json:"inputs,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *SubmitLoginStepRequest) Reset() {
-	*x = SubmitLoginStepRequest{}
+func (x *SubmitLinkStepRequest) Reset() {
+	*x = SubmitLinkStepRequest{}
 	mi := &file_core_v1_account_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *SubmitLoginStepRequest) String() string {
+func (x *SubmitLinkStepRequest) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*SubmitLoginStepRequest) ProtoMessage() {}
+func (*SubmitLinkStepRequest) ProtoMessage() {}
 
-func (x *SubmitLoginStepRequest) ProtoReflect() protoreflect.Message {
+func (x *SubmitLinkStepRequest) ProtoReflect() protoreflect.Message {
 	mi := &file_core_v1_account_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -624,34 +624,34 @@ func (x *SubmitLoginStepRequest) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use SubmitLoginStepRequest.ProtoReflect.Descriptor instead.
-func (*SubmitLoginStepRequest) Descriptor() ([]byte, []int) {
+// Deprecated: Use SubmitLinkStepRequest.ProtoReflect.Descriptor instead.
+func (*SubmitLinkStepRequest) Descriptor() ([]byte, []int) {
 	return file_core_v1_account_proto_rawDescGZIP(), []int{5}
 }
 
-func (x *SubmitLoginStepRequest) GetLoginKey() string {
+func (x *SubmitLinkStepRequest) GetLinkKey() string {
 	if x != nil {
-		return x.LoginKey
+		return x.LinkKey
 	}
 	return ""
 }
 
-func (x *SubmitLoginStepRequest) GetStepKey() string {
+func (x *SubmitLinkStepRequest) GetStepKey() string {
 	if x != nil {
 		return x.StepKey
 	}
 	return ""
 }
 
-func (x *SubmitLoginStepRequest) GetInputs() []*LoginInput {
+func (x *SubmitLinkStepRequest) GetInputs() []*LinkInput {
 	if x != nil {
 		return x.Inputs
 	}
 	return nil
 }
 
-// LoginInput is one field's value.
-type LoginInput struct {
+// LinkInput is one field's value.
+type LinkInput struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The field's id.
 	Id string `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
@@ -662,20 +662,20 @@ type LoginInput struct {
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *LoginInput) Reset() {
-	*x = LoginInput{}
+func (x *LinkInput) Reset() {
+	*x = LinkInput{}
 	mi := &file_core_v1_account_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *LoginInput) String() string {
+func (x *LinkInput) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*LoginInput) ProtoMessage() {}
+func (*LinkInput) ProtoMessage() {}
 
-func (x *LoginInput) ProtoReflect() protoreflect.Message {
+func (x *LinkInput) ProtoReflect() protoreflect.Message {
 	mi := &file_core_v1_account_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -687,53 +687,53 @@ func (x *LoginInput) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use LoginInput.ProtoReflect.Descriptor instead.
-func (*LoginInput) Descriptor() ([]byte, []int) {
+// Deprecated: Use LinkInput.ProtoReflect.Descriptor instead.
+func (*LinkInput) Descriptor() ([]byte, []int) {
 	return file_core_v1_account_proto_rawDescGZIP(), []int{6}
 }
 
-func (x *LoginInput) GetId() string {
+func (x *LinkInput) GetId() string {
 	if x != nil {
 		return x.Id
 	}
 	return ""
 }
 
-func (x *LoginInput) GetValue() string {
+func (x *LinkInput) GetValue() string {
 	if x != nil {
 		return x.Value
 	}
 	return ""
 }
 
-// SubmitLoginStepResponse is a submission's closed outcome.
-type SubmitLoginStepResponse struct {
+// SubmitLinkStepResponse is a submission's closed outcome.
+type SubmitLinkStepResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// What became of the tap.
 	//
 	// Types that are valid to be assigned to Outcome:
 	//
-	//	*SubmitLoginStepResponse_Accepted_
-	//	*SubmitLoginStepResponse_Refused_
-	Outcome       isSubmitLoginStepResponse_Outcome `protobuf_oneof:"outcome"`
+	//	*SubmitLinkStepResponse_Accepted_
+	//	*SubmitLinkStepResponse_Refused_
+	Outcome       isSubmitLinkStepResponse_Outcome `protobuf_oneof:"outcome"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *SubmitLoginStepResponse) Reset() {
-	*x = SubmitLoginStepResponse{}
+func (x *SubmitLinkStepResponse) Reset() {
+	*x = SubmitLinkStepResponse{}
 	mi := &file_core_v1_account_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *SubmitLoginStepResponse) String() string {
+func (x *SubmitLinkStepResponse) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*SubmitLoginStepResponse) ProtoMessage() {}
+func (*SubmitLinkStepResponse) ProtoMessage() {}
 
-func (x *SubmitLoginStepResponse) ProtoReflect() protoreflect.Message {
+func (x *SubmitLinkStepResponse) ProtoReflect() protoreflect.Message {
 	mi := &file_core_v1_account_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -745,77 +745,77 @@ func (x *SubmitLoginStepResponse) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use SubmitLoginStepResponse.ProtoReflect.Descriptor instead.
-func (*SubmitLoginStepResponse) Descriptor() ([]byte, []int) {
+// Deprecated: Use SubmitLinkStepResponse.ProtoReflect.Descriptor instead.
+func (*SubmitLinkStepResponse) Descriptor() ([]byte, []int) {
 	return file_core_v1_account_proto_rawDescGZIP(), []int{7}
 }
 
-func (x *SubmitLoginStepResponse) GetOutcome() isSubmitLoginStepResponse_Outcome {
+func (x *SubmitLinkStepResponse) GetOutcome() isSubmitLinkStepResponse_Outcome {
 	if x != nil {
 		return x.Outcome
 	}
 	return nil
 }
 
-func (x *SubmitLoginStepResponse) GetAccepted() *SubmitLoginStepResponse_Accepted {
+func (x *SubmitLinkStepResponse) GetAccepted() *SubmitLinkStepResponse_Accepted {
 	if x != nil {
-		if x, ok := x.Outcome.(*SubmitLoginStepResponse_Accepted_); ok {
+		if x, ok := x.Outcome.(*SubmitLinkStepResponse_Accepted_); ok {
 			return x.Accepted
 		}
 	}
 	return nil
 }
 
-func (x *SubmitLoginStepResponse) GetRefused() *SubmitLoginStepResponse_Refused {
+func (x *SubmitLinkStepResponse) GetRefused() *SubmitLinkStepResponse_Refused {
 	if x != nil {
-		if x, ok := x.Outcome.(*SubmitLoginStepResponse_Refused_); ok {
+		if x, ok := x.Outcome.(*SubmitLinkStepResponse_Refused_); ok {
 			return x.Refused
 		}
 	}
 	return nil
 }
 
-type isSubmitLoginStepResponse_Outcome interface {
-	isSubmitLoginStepResponse_Outcome()
+type isSubmitLinkStepResponse_Outcome interface {
+	isSubmitLinkStepResponse_Outcome()
 }
 
-type SubmitLoginStepResponse_Accepted_ struct {
-	// The connector has the values; the login's next step, or this one with its error, follows in ObserveLogin.
-	Accepted *SubmitLoginStepResponse_Accepted `protobuf:"bytes,1,opt,name=accepted,proto3,oneof"`
+type SubmitLinkStepResponse_Accepted_ struct {
+	// The connector has the values; the link's next step, or this one with its error, follows in ObserveLink.
+	Accepted *SubmitLinkStepResponse_Accepted `protobuf:"bytes,1,opt,name=accepted,proto3,oneof"`
 }
 
-type SubmitLoginStepResponse_Refused_ struct {
+type SubmitLinkStepResponse_Refused_ struct {
 	// Nothing was submitted.
-	Refused *SubmitLoginStepResponse_Refused `protobuf:"bytes,2,opt,name=refused,proto3,oneof"`
+	Refused *SubmitLinkStepResponse_Refused `protobuf:"bytes,2,opt,name=refused,proto3,oneof"`
 }
 
-func (*SubmitLoginStepResponse_Accepted_) isSubmitLoginStepResponse_Outcome() {}
+func (*SubmitLinkStepResponse_Accepted_) isSubmitLinkStepResponse_Outcome() {}
 
-func (*SubmitLoginStepResponse_Refused_) isSubmitLoginStepResponse_Outcome() {}
+func (*SubmitLinkStepResponse_Refused_) isSubmitLinkStepResponse_Outcome() {}
 
-// CancelLoginRequest names the login to cancel.
-type CancelLoginRequest struct {
+// CancelLinkRequest names the link to cancel.
+type CancelLinkRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// The login.
-	LoginKey      string `protobuf:"bytes,1,opt,name=login_key,json=loginKey,proto3" json:"login_key,omitempty"`
+	// The link.
+	LinkKey       string `protobuf:"bytes,1,opt,name=link_key,json=linkKey,proto3" json:"link_key,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *CancelLoginRequest) Reset() {
-	*x = CancelLoginRequest{}
+func (x *CancelLinkRequest) Reset() {
+	*x = CancelLinkRequest{}
 	mi := &file_core_v1_account_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *CancelLoginRequest) String() string {
+func (x *CancelLinkRequest) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*CancelLoginRequest) ProtoMessage() {}
+func (*CancelLinkRequest) ProtoMessage() {}
 
-func (x *CancelLoginRequest) ProtoReflect() protoreflect.Message {
+func (x *CancelLinkRequest) ProtoReflect() protoreflect.Message {
 	mi := &file_core_v1_account_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -827,39 +827,39 @@ func (x *CancelLoginRequest) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use CancelLoginRequest.ProtoReflect.Descriptor instead.
-func (*CancelLoginRequest) Descriptor() ([]byte, []int) {
+// Deprecated: Use CancelLinkRequest.ProtoReflect.Descriptor instead.
+func (*CancelLinkRequest) Descriptor() ([]byte, []int) {
 	return file_core_v1_account_proto_rawDescGZIP(), []int{8}
 }
 
-func (x *CancelLoginRequest) GetLoginKey() string {
+func (x *CancelLinkRequest) GetLinkKey() string {
 	if x != nil {
-		return x.LoginKey
+		return x.LinkKey
 	}
 	return ""
 }
 
-// CancelLoginResponse is empty: the login is over, if it was in progress.
-type CancelLoginResponse struct {
+// CancelLinkResponse is empty: the link is over, if it was in progress.
+type CancelLinkResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *CancelLoginResponse) Reset() {
-	*x = CancelLoginResponse{}
+func (x *CancelLinkResponse) Reset() {
+	*x = CancelLinkResponse{}
 	mi := &file_core_v1_account_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *CancelLoginResponse) String() string {
+func (x *CancelLinkResponse) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*CancelLoginResponse) ProtoMessage() {}
+func (*CancelLinkResponse) ProtoMessage() {}
 
-func (x *CancelLoginResponse) ProtoReflect() protoreflect.Message {
+func (x *CancelLinkResponse) ProtoReflect() protoreflect.Message {
 	mi := &file_core_v1_account_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -871,34 +871,34 @@ func (x *CancelLoginResponse) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use CancelLoginResponse.ProtoReflect.Descriptor instead.
-func (*CancelLoginResponse) Descriptor() ([]byte, []int) {
+// Deprecated: Use CancelLinkResponse.ProtoReflect.Descriptor instead.
+func (*CancelLinkResponse) Descriptor() ([]byte, []int) {
 	return file_core_v1_account_proto_rawDescGZIP(), []int{9}
 }
 
-// LogoutRequest names the login to unlink.
-type LogoutRequest struct {
+// UnlinkRequest names the account to unlink.
+type UnlinkRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// The login, as ObserveSyncStatus names it.
+	// The account, as ObserveSyncStatus names it.
 	AccountKey    string `protobuf:"bytes,1,opt,name=account_key,json=accountKey,proto3" json:"account_key,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *LogoutRequest) Reset() {
-	*x = LogoutRequest{}
+func (x *UnlinkRequest) Reset() {
+	*x = UnlinkRequest{}
 	mi := &file_core_v1_account_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *LogoutRequest) String() string {
+func (x *UnlinkRequest) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*LogoutRequest) ProtoMessage() {}
+func (*UnlinkRequest) ProtoMessage() {}
 
-func (x *LogoutRequest) ProtoReflect() protoreflect.Message {
+func (x *UnlinkRequest) ProtoReflect() protoreflect.Message {
 	mi := &file_core_v1_account_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -910,39 +910,39 @@ func (x *LogoutRequest) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use LogoutRequest.ProtoReflect.Descriptor instead.
-func (*LogoutRequest) Descriptor() ([]byte, []int) {
+// Deprecated: Use UnlinkRequest.ProtoReflect.Descriptor instead.
+func (*UnlinkRequest) Descriptor() ([]byte, []int) {
 	return file_core_v1_account_proto_rawDescGZIP(), []int{10}
 }
 
-func (x *LogoutRequest) GetAccountKey() string {
+func (x *UnlinkRequest) GetAccountKey() string {
 	if x != nil {
 		return x.AccountKey
 	}
 	return ""
 }
 
-// LogoutResponse is empty: the login is unlinked, and its rows are gone.
-type LogoutResponse struct {
+// UnlinkResponse is empty: the account is unlinked, and its rows are gone.
+type UnlinkResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *LogoutResponse) Reset() {
-	*x = LogoutResponse{}
+func (x *UnlinkResponse) Reset() {
+	*x = UnlinkResponse{}
 	mi := &file_core_v1_account_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *LogoutResponse) String() string {
+func (x *UnlinkResponse) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*LogoutResponse) ProtoMessage() {}
+func (*UnlinkResponse) ProtoMessage() {}
 
-func (x *LogoutResponse) ProtoReflect() protoreflect.Message {
+func (x *UnlinkResponse) ProtoReflect() protoreflect.Message {
 	mi := &file_core_v1_account_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -954,34 +954,34 @@ func (x *LogoutResponse) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use LogoutResponse.ProtoReflect.Descriptor instead.
-func (*LogoutResponse) Descriptor() ([]byte, []int) {
+// Deprecated: Use UnlinkResponse.ProtoReflect.Descriptor instead.
+func (*UnlinkResponse) Descriptor() ([]byte, []int) {
 	return file_core_v1_account_proto_rawDescGZIP(), []int{11}
 }
 
-// ObserveLoginRequest names the login in progress.
-type ObserveLoginRequest struct {
+// ObserveLinkRequest names the link in progress.
+type ObserveLinkRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// The login, as StartLogin named it.
-	LoginKey      string `protobuf:"bytes,1,opt,name=login_key,json=loginKey,proto3" json:"login_key,omitempty"`
+	// The link, as StartLink named it.
+	LinkKey       string `protobuf:"bytes,1,opt,name=link_key,json=linkKey,proto3" json:"link_key,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *ObserveLoginRequest) Reset() {
-	*x = ObserveLoginRequest{}
+func (x *ObserveLinkRequest) Reset() {
+	*x = ObserveLinkRequest{}
 	mi := &file_core_v1_account_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *ObserveLoginRequest) String() string {
+func (x *ObserveLinkRequest) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*ObserveLoginRequest) ProtoMessage() {}
+func (*ObserveLinkRequest) ProtoMessage() {}
 
-func (x *ObserveLoginRequest) ProtoReflect() protoreflect.Message {
+func (x *ObserveLinkRequest) ProtoReflect() protoreflect.Message {
 	mi := &file_core_v1_account_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -993,45 +993,45 @@ func (x *ObserveLoginRequest) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use ObserveLoginRequest.ProtoReflect.Descriptor instead.
-func (*ObserveLoginRequest) Descriptor() ([]byte, []int) {
+// Deprecated: Use ObserveLinkRequest.ProtoReflect.Descriptor instead.
+func (*ObserveLinkRequest) Descriptor() ([]byte, []int) {
 	return file_core_v1_account_proto_rawDescGZIP(), []int{12}
 }
 
-func (x *ObserveLoginRequest) GetLoginKey() string {
+func (x *ObserveLinkRequest) GetLinkKey() string {
 	if x != nil {
-		return x.LoginKey
+		return x.LinkKey
 	}
 	return ""
 }
 
-// ObserveLoginResponse is one update to the observed login, in the shape RowChange describes.
-type ObserveLoginResponse struct {
+// ObserveLinkResponse is one update to the observed link, in the shape RowChange describes.
+type ObserveLinkResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Set when rows replace the whole list.
 	Snapshot bool `protobuf:"varint,1,opt,name=snapshot,proto3" json:"snapshot,omitempty"`
-	// The current step for a snapshot, or none once the login is gone; otherwise the row that changes insert or update.
-	Rows []*LoginStep `protobuf:"bytes,2,rep,name=rows,proto3" json:"rows,omitempty"`
+	// The current step for a snapshot, or none once the link is gone; otherwise the row that changes insert or update.
+	Rows []*LinkStep `protobuf:"bytes,2,rep,name=rows,proto3" json:"rows,omitempty"`
 	// The changes, in order. Empty for a snapshot.
 	Changes       []*RowChange `protobuf:"bytes,3,rep,name=changes,proto3" json:"changes,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *ObserveLoginResponse) Reset() {
-	*x = ObserveLoginResponse{}
+func (x *ObserveLinkResponse) Reset() {
+	*x = ObserveLinkResponse{}
 	mi := &file_core_v1_account_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *ObserveLoginResponse) String() string {
+func (x *ObserveLinkResponse) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*ObserveLoginResponse) ProtoMessage() {}
+func (*ObserveLinkResponse) ProtoMessage() {}
 
-func (x *ObserveLoginResponse) ProtoReflect() protoreflect.Message {
+func (x *ObserveLinkResponse) ProtoReflect() protoreflect.Message {
 	mi := &file_core_v1_account_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -1043,34 +1043,34 @@ func (x *ObserveLoginResponse) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use ObserveLoginResponse.ProtoReflect.Descriptor instead.
-func (*ObserveLoginResponse) Descriptor() ([]byte, []int) {
+// Deprecated: Use ObserveLinkResponse.ProtoReflect.Descriptor instead.
+func (*ObserveLinkResponse) Descriptor() ([]byte, []int) {
 	return file_core_v1_account_proto_rawDescGZIP(), []int{13}
 }
 
-func (x *ObserveLoginResponse) GetSnapshot() bool {
+func (x *ObserveLinkResponse) GetSnapshot() bool {
 	if x != nil {
 		return x.Snapshot
 	}
 	return false
 }
 
-func (x *ObserveLoginResponse) GetRows() []*LoginStep {
+func (x *ObserveLinkResponse) GetRows() []*LinkStep {
 	if x != nil {
 		return x.Rows
 	}
 	return nil
 }
 
-func (x *ObserveLoginResponse) GetChanges() []*RowChange {
+func (x *ObserveLinkResponse) GetChanges() []*RowChange {
 	if x != nil {
 		return x.Changes
 	}
 	return nil
 }
 
-// LoginStep is one step of a login, as bridgev2's connector gives it.
-type LoginStep struct {
+// LinkStep is one step of a link, as bridgev2's connector gives it.
+type LinkStep struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The step's id: a new step is a new row, so the screen moves on.
 	Key string `protobuf:"bytes,1,opt,name=key,proto3" json:"key,omitempty"`
@@ -1079,25 +1079,25 @@ type LoginStep struct {
 	// Why the last submission failed, shown on this step, or empty.
 	Error string `protobuf:"bytes,3,opt,name=error,proto3" json:"error,omitempty"`
 	// What the step shows or asks for.
-	Kind          *LoginStepKind `protobuf:"bytes,4,opt,name=kind,proto3" json:"kind,omitempty"`
+	Kind          *LinkStepKind `protobuf:"bytes,4,opt,name=kind,proto3" json:"kind,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *LoginStep) Reset() {
-	*x = LoginStep{}
+func (x *LinkStep) Reset() {
+	*x = LinkStep{}
 	mi := &file_core_v1_account_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *LoginStep) String() string {
+func (x *LinkStep) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*LoginStep) ProtoMessage() {}
+func (*LinkStep) ProtoMessage() {}
 
-func (x *LoginStep) ProtoReflect() protoreflect.Message {
+func (x *LinkStep) ProtoReflect() protoreflect.Message {
 	mi := &file_core_v1_account_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -1109,72 +1109,72 @@ func (x *LoginStep) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use LoginStep.ProtoReflect.Descriptor instead.
-func (*LoginStep) Descriptor() ([]byte, []int) {
+// Deprecated: Use LinkStep.ProtoReflect.Descriptor instead.
+func (*LinkStep) Descriptor() ([]byte, []int) {
 	return file_core_v1_account_proto_rawDescGZIP(), []int{14}
 }
 
-func (x *LoginStep) GetKey() string {
+func (x *LinkStep) GetKey() string {
 	if x != nil {
 		return x.Key
 	}
 	return ""
 }
 
-func (x *LoginStep) GetInstructions() string {
+func (x *LinkStep) GetInstructions() string {
 	if x != nil {
 		return x.Instructions
 	}
 	return ""
 }
 
-func (x *LoginStep) GetError() string {
+func (x *LinkStep) GetError() string {
 	if x != nil {
 		return x.Error
 	}
 	return ""
 }
 
-func (x *LoginStep) GetKind() *LoginStepKind {
+func (x *LinkStep) GetKind() *LinkStepKind {
 	if x != nil {
 		return x.Kind
 	}
 	return nil
 }
 
-// LoginStepKind is a step's type. The apps draw each once, for every network. bridgev2's client_http and webauthn steps
-// have no type here: the core gives a connector no client HTTP, and ends a login that asks for a passkey with Failed,
+// LinkStepKind is a step's type. The apps draw each once, for every network. bridgev2's client_http and webauthn steps
+// have no type here: the core gives a connector no client HTTP, and ends a link that asks for a passkey with Failed,
 // as bridgev2's provisioning does under fail_on_webauthn.
-type LoginStepKind struct {
+type LinkStepKind struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The type.
 	//
 	// Types that are valid to be assigned to Kind:
 	//
-	//	*LoginStepKind_DisplayAndWait_
-	//	*LoginStepKind_UserInput_
-	//	*LoginStepKind_Cookies_
-	//	*LoginStepKind_Complete_
-	//	*LoginStepKind_Failed_
-	Kind          isLoginStepKind_Kind `protobuf_oneof:"kind"`
+	//	*LinkStepKind_DisplayAndWait_
+	//	*LinkStepKind_UserInput_
+	//	*LinkStepKind_Cookies_
+	//	*LinkStepKind_Complete_
+	//	*LinkStepKind_Failed_
+	Kind          isLinkStepKind_Kind `protobuf_oneof:"kind"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *LoginStepKind) Reset() {
-	*x = LoginStepKind{}
+func (x *LinkStepKind) Reset() {
+	*x = LinkStepKind{}
 	mi := &file_core_v1_account_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *LoginStepKind) String() string {
+func (x *LinkStepKind) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*LoginStepKind) ProtoMessage() {}
+func (*LinkStepKind) ProtoMessage() {}
 
-func (x *LoginStepKind) ProtoReflect() protoreflect.Message {
+func (x *LinkStepKind) ProtoReflect() protoreflect.Message {
 	mi := &file_core_v1_account_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -1186,99 +1186,99 @@ func (x *LoginStepKind) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use LoginStepKind.ProtoReflect.Descriptor instead.
-func (*LoginStepKind) Descriptor() ([]byte, []int) {
+// Deprecated: Use LinkStepKind.ProtoReflect.Descriptor instead.
+func (*LinkStepKind) Descriptor() ([]byte, []int) {
 	return file_core_v1_account_proto_rawDescGZIP(), []int{15}
 }
 
-func (x *LoginStepKind) GetKind() isLoginStepKind_Kind {
+func (x *LinkStepKind) GetKind() isLinkStepKind_Kind {
 	if x != nil {
 		return x.Kind
 	}
 	return nil
 }
 
-func (x *LoginStepKind) GetDisplayAndWait() *LoginStepKind_DisplayAndWait {
+func (x *LinkStepKind) GetDisplayAndWait() *LinkStepKind_DisplayAndWait {
 	if x != nil {
-		if x, ok := x.Kind.(*LoginStepKind_DisplayAndWait_); ok {
+		if x, ok := x.Kind.(*LinkStepKind_DisplayAndWait_); ok {
 			return x.DisplayAndWait
 		}
 	}
 	return nil
 }
 
-func (x *LoginStepKind) GetUserInput() *LoginStepKind_UserInput {
+func (x *LinkStepKind) GetUserInput() *LinkStepKind_UserInput {
 	if x != nil {
-		if x, ok := x.Kind.(*LoginStepKind_UserInput_); ok {
+		if x, ok := x.Kind.(*LinkStepKind_UserInput_); ok {
 			return x.UserInput
 		}
 	}
 	return nil
 }
 
-func (x *LoginStepKind) GetCookies() *LoginStepKind_Cookies {
+func (x *LinkStepKind) GetCookies() *LinkStepKind_Cookies {
 	if x != nil {
-		if x, ok := x.Kind.(*LoginStepKind_Cookies_); ok {
+		if x, ok := x.Kind.(*LinkStepKind_Cookies_); ok {
 			return x.Cookies
 		}
 	}
 	return nil
 }
 
-func (x *LoginStepKind) GetComplete() *LoginStepKind_Complete {
+func (x *LinkStepKind) GetComplete() *LinkStepKind_Complete {
 	if x != nil {
-		if x, ok := x.Kind.(*LoginStepKind_Complete_); ok {
+		if x, ok := x.Kind.(*LinkStepKind_Complete_); ok {
 			return x.Complete
 		}
 	}
 	return nil
 }
 
-func (x *LoginStepKind) GetFailed() *LoginStepKind_Failed {
+func (x *LinkStepKind) GetFailed() *LinkStepKind_Failed {
 	if x != nil {
-		if x, ok := x.Kind.(*LoginStepKind_Failed_); ok {
+		if x, ok := x.Kind.(*LinkStepKind_Failed_); ok {
 			return x.Failed
 		}
 	}
 	return nil
 }
 
-type isLoginStepKind_Kind interface {
-	isLoginStepKind_Kind()
+type isLinkStepKind_Kind interface {
+	isLinkStepKind_Kind()
 }
 
-type LoginStepKind_DisplayAndWait_ struct {
-	DisplayAndWait *LoginStepKind_DisplayAndWait `protobuf:"bytes,1,opt,name=display_and_wait,json=displayAndWait,proto3,oneof"`
+type LinkStepKind_DisplayAndWait_ struct {
+	DisplayAndWait *LinkStepKind_DisplayAndWait `protobuf:"bytes,1,opt,name=display_and_wait,json=displayAndWait,proto3,oneof"`
 }
 
-type LoginStepKind_UserInput_ struct {
-	UserInput *LoginStepKind_UserInput `protobuf:"bytes,2,opt,name=user_input,json=userInput,proto3,oneof"`
+type LinkStepKind_UserInput_ struct {
+	UserInput *LinkStepKind_UserInput `protobuf:"bytes,2,opt,name=user_input,json=userInput,proto3,oneof"`
 }
 
-type LoginStepKind_Cookies_ struct {
-	Cookies *LoginStepKind_Cookies `protobuf:"bytes,3,opt,name=cookies,proto3,oneof"`
+type LinkStepKind_Cookies_ struct {
+	Cookies *LinkStepKind_Cookies `protobuf:"bytes,3,opt,name=cookies,proto3,oneof"`
 }
 
-type LoginStepKind_Complete_ struct {
-	Complete *LoginStepKind_Complete `protobuf:"bytes,4,opt,name=complete,proto3,oneof"`
+type LinkStepKind_Complete_ struct {
+	Complete *LinkStepKind_Complete `protobuf:"bytes,4,opt,name=complete,proto3,oneof"`
 }
 
-type LoginStepKind_Failed_ struct {
-	Failed *LoginStepKind_Failed `protobuf:"bytes,5,opt,name=failed,proto3,oneof"`
+type LinkStepKind_Failed_ struct {
+	Failed *LinkStepKind_Failed `protobuf:"bytes,5,opt,name=failed,proto3,oneof"`
 }
 
-func (*LoginStepKind_DisplayAndWait_) isLoginStepKind_Kind() {}
+func (*LinkStepKind_DisplayAndWait_) isLinkStepKind_Kind() {}
 
-func (*LoginStepKind_UserInput_) isLoginStepKind_Kind() {}
+func (*LinkStepKind_UserInput_) isLinkStepKind_Kind() {}
 
-func (*LoginStepKind_Cookies_) isLoginStepKind_Kind() {}
+func (*LinkStepKind_Cookies_) isLinkStepKind_Kind() {}
 
-func (*LoginStepKind_Complete_) isLoginStepKind_Kind() {}
+func (*LinkStepKind_Complete_) isLinkStepKind_Kind() {}
 
-func (*LoginStepKind_Failed_) isLoginStepKind_Kind() {}
+func (*LinkStepKind_Failed_) isLinkStepKind_Kind() {}
 
-// LoginCookie is a cookie the web view sets before it loads the login page.
-type LoginCookie struct {
+// LinkCookie is a cookie the web view sets before it loads the sign-in page.
+type LinkCookie struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The cookie's name.
 	Name string `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
@@ -1296,20 +1296,20 @@ type LoginCookie struct {
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *LoginCookie) Reset() {
-	*x = LoginCookie{}
+func (x *LinkCookie) Reset() {
+	*x = LinkCookie{}
 	mi := &file_core_v1_account_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *LoginCookie) String() string {
+func (x *LinkCookie) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*LoginCookie) ProtoMessage() {}
+func (*LinkCookie) ProtoMessage() {}
 
-func (x *LoginCookie) ProtoReflect() protoreflect.Message {
+func (x *LinkCookie) ProtoReflect() protoreflect.Message {
 	mi := &file_core_v1_account_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -1321,82 +1321,82 @@ func (x *LoginCookie) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use LoginCookie.ProtoReflect.Descriptor instead.
-func (*LoginCookie) Descriptor() ([]byte, []int) {
+// Deprecated: Use LinkCookie.ProtoReflect.Descriptor instead.
+func (*LinkCookie) Descriptor() ([]byte, []int) {
 	return file_core_v1_account_proto_rawDescGZIP(), []int{16}
 }
 
-func (x *LoginCookie) GetName() string {
+func (x *LinkCookie) GetName() string {
 	if x != nil {
 		return x.Name
 	}
 	return ""
 }
 
-func (x *LoginCookie) GetValue() string {
+func (x *LinkCookie) GetValue() string {
 	if x != nil {
 		return x.Value
 	}
 	return ""
 }
 
-func (x *LoginCookie) GetDomain() string {
+func (x *LinkCookie) GetDomain() string {
 	if x != nil {
 		return x.Domain
 	}
 	return ""
 }
 
-func (x *LoginCookie) GetPath() string {
+func (x *LinkCookie) GetPath() string {
 	if x != nil {
 		return x.Path
 	}
 	return ""
 }
 
-func (x *LoginCookie) GetSecure() bool {
+func (x *LinkCookie) GetSecure() bool {
 	if x != nil {
 		return x.Secure
 	}
 	return false
 }
 
-func (x *LoginCookie) GetHttpOnly() bool {
+func (x *LinkCookie) GetHttpOnly() bool {
 	if x != nil {
 		return x.HttpOnly
 	}
 	return false
 }
 
-// LoginCookieField is one value a cookies step reads from the web view.
-type LoginCookieField struct {
+// LinkCookieField is one value a cookies step reads from the web view.
+type LinkCookieField struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// The field's id, which SubmitLoginStep answers it by.
+	// The field's id, which SubmitLinkStep answers it by.
 	Id string `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
 	// Set when the step cannot be submitted without it.
 	Required bool `protobuf:"varint,2,opt,name=required,proto3" json:"required,omitempty"`
 	// Where the web view may read it, any one of which gives the value.
-	Sources []*LoginCookieSource `protobuf:"bytes,3,rep,name=sources,proto3" json:"sources,omitempty"`
+	Sources []*LinkCookieSource `protobuf:"bytes,3,rep,name=sources,proto3" json:"sources,omitempty"`
 	// A regular expression the value must match, or empty.
 	Pattern       string `protobuf:"bytes,4,opt,name=pattern,proto3" json:"pattern,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *LoginCookieField) Reset() {
-	*x = LoginCookieField{}
+func (x *LinkCookieField) Reset() {
+	*x = LinkCookieField{}
 	mi := &file_core_v1_account_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *LoginCookieField) String() string {
+func (x *LinkCookieField) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*LoginCookieField) ProtoMessage() {}
+func (*LinkCookieField) ProtoMessage() {}
 
-func (x *LoginCookieField) ProtoReflect() protoreflect.Message {
+func (x *LinkCookieField) ProtoReflect() protoreflect.Message {
 	mi := &file_core_v1_account_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -1408,44 +1408,44 @@ func (x *LoginCookieField) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use LoginCookieField.ProtoReflect.Descriptor instead.
-func (*LoginCookieField) Descriptor() ([]byte, []int) {
+// Deprecated: Use LinkCookieField.ProtoReflect.Descriptor instead.
+func (*LinkCookieField) Descriptor() ([]byte, []int) {
 	return file_core_v1_account_proto_rawDescGZIP(), []int{17}
 }
 
-func (x *LoginCookieField) GetId() string {
+func (x *LinkCookieField) GetId() string {
 	if x != nil {
 		return x.Id
 	}
 	return ""
 }
 
-func (x *LoginCookieField) GetRequired() bool {
+func (x *LinkCookieField) GetRequired() bool {
 	if x != nil {
 		return x.Required
 	}
 	return false
 }
 
-func (x *LoginCookieField) GetSources() []*LoginCookieSource {
+func (x *LinkCookieField) GetSources() []*LinkCookieSource {
 	if x != nil {
 		return x.Sources
 	}
 	return nil
 }
 
-func (x *LoginCookieField) GetPattern() string {
+func (x *LinkCookieField) GetPattern() string {
 	if x != nil {
 		return x.Pattern
 	}
 	return ""
 }
 
-// LoginCookieSource is one place in the web view a cookies field's value may be read from.
-type LoginCookieSource struct {
+// LinkCookieSource is one place in the web view a cookies field's value may be read from.
+type LinkCookieSource struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// What kind of place.
-	Type LoginCookieSourceType `protobuf:"varint,1,opt,name=type,proto3,enum=core.v1.LoginCookieSourceType" json:"type,omitempty"`
+	Type LinkCookieSourceType `protobuf:"varint,1,opt,name=type,proto3,enum=core.v1.LinkCookieSourceType" json:"type,omitempty"`
 	// Its name, which the type gives a meaning: the cookie's name, the local storage key, the request header's name, the
 	// field's name in a request's parsed body (JSON or multipart form), or the namespaced name of a special value.
 	Name string `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
@@ -1457,20 +1457,20 @@ type LoginCookieSource struct {
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *LoginCookieSource) Reset() {
-	*x = LoginCookieSource{}
+func (x *LinkCookieSource) Reset() {
+	*x = LinkCookieSource{}
 	mi := &file_core_v1_account_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *LoginCookieSource) String() string {
+func (x *LinkCookieSource) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*LoginCookieSource) ProtoMessage() {}
+func (*LinkCookieSource) ProtoMessage() {}
 
-func (x *LoginCookieSource) ProtoReflect() protoreflect.Message {
+func (x *LinkCookieSource) ProtoReflect() protoreflect.Message {
 	mi := &file_core_v1_account_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -1482,46 +1482,46 @@ func (x *LoginCookieSource) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use LoginCookieSource.ProtoReflect.Descriptor instead.
-func (*LoginCookieSource) Descriptor() ([]byte, []int) {
+// Deprecated: Use LinkCookieSource.ProtoReflect.Descriptor instead.
+func (*LinkCookieSource) Descriptor() ([]byte, []int) {
 	return file_core_v1_account_proto_rawDescGZIP(), []int{18}
 }
 
-func (x *LoginCookieSource) GetType() LoginCookieSourceType {
+func (x *LinkCookieSource) GetType() LinkCookieSourceType {
 	if x != nil {
 		return x.Type
 	}
-	return LoginCookieSourceType_LOGIN_COOKIE_SOURCE_TYPE_UNSPECIFIED
+	return LinkCookieSourceType_LINK_COOKIE_SOURCE_TYPE_UNSPECIFIED
 }
 
-func (x *LoginCookieSource) GetName() string {
+func (x *LinkCookieSource) GetName() string {
 	if x != nil {
 		return x.Name
 	}
 	return ""
 }
 
-func (x *LoginCookieSource) GetRequestUrlRegex() string {
+func (x *LinkCookieSource) GetRequestUrlRegex() string {
 	if x != nil {
 		return x.RequestUrlRegex
 	}
 	return ""
 }
 
-func (x *LoginCookieSource) GetCookieDomain() string {
+func (x *LinkCookieSource) GetCookieDomain() string {
 	if x != nil {
 		return x.CookieDomain
 	}
 	return ""
 }
 
-// LoginField is one value a step asks the user for.
-type LoginField struct {
+// LinkField is one value a step asks the user for.
+type LinkField struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// The field's id, which SubmitLoginStep answers it by.
+	// The field's id, which SubmitLinkStep answers it by.
 	Id string `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
 	// What kind of value it is, which picks the keyboard.
-	Type LoginFieldType `protobuf:"varint,2,opt,name=type,proto3,enum=core.v1.LoginFieldType" json:"type,omitempty"`
+	Type LinkFieldType `protobuf:"varint,2,opt,name=type,proto3,enum=core.v1.LinkFieldType" json:"type,omitempty"`
 	// The field's label.
 	Name string `protobuf:"bytes,3,opt,name=name,proto3" json:"name,omitempty"`
 	// More about the field, or empty.
@@ -1531,25 +1531,25 @@ type LoginField struct {
 	// Set when the field may be left empty.
 	Optional bool `protobuf:"varint,6,opt,name=optional,proto3" json:"optional,omitempty"`
 	// For a select field, the values to choose from, in order.
-	Options       []*LoginOption `protobuf:"bytes,7,rep,name=options,proto3" json:"options,omitempty"`
+	Options       []*LinkOption `protobuf:"bytes,7,rep,name=options,proto3" json:"options,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *LoginField) Reset() {
-	*x = LoginField{}
+func (x *LinkField) Reset() {
+	*x = LinkField{}
 	mi := &file_core_v1_account_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *LoginField) String() string {
+func (x *LinkField) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*LoginField) ProtoMessage() {}
+func (*LinkField) ProtoMessage() {}
 
-func (x *LoginField) ProtoReflect() protoreflect.Message {
+func (x *LinkField) ProtoReflect() protoreflect.Message {
 	mi := &file_core_v1_account_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -1561,83 +1561,83 @@ func (x *LoginField) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use LoginField.ProtoReflect.Descriptor instead.
-func (*LoginField) Descriptor() ([]byte, []int) {
+// Deprecated: Use LinkField.ProtoReflect.Descriptor instead.
+func (*LinkField) Descriptor() ([]byte, []int) {
 	return file_core_v1_account_proto_rawDescGZIP(), []int{19}
 }
 
-func (x *LoginField) GetId() string {
+func (x *LinkField) GetId() string {
 	if x != nil {
 		return x.Id
 	}
 	return ""
 }
 
-func (x *LoginField) GetType() LoginFieldType {
+func (x *LinkField) GetType() LinkFieldType {
 	if x != nil {
 		return x.Type
 	}
-	return LoginFieldType_LOGIN_FIELD_TYPE_UNSPECIFIED
+	return LinkFieldType_LINK_FIELD_TYPE_UNSPECIFIED
 }
 
-func (x *LoginField) GetName() string {
+func (x *LinkField) GetName() string {
 	if x != nil {
 		return x.Name
 	}
 	return ""
 }
 
-func (x *LoginField) GetDetail() string {
+func (x *LinkField) GetDetail() string {
 	if x != nil {
 		return x.Detail
 	}
 	return ""
 }
 
-func (x *LoginField) GetPattern() string {
+func (x *LinkField) GetPattern() string {
 	if x != nil {
 		return x.Pattern
 	}
 	return ""
 }
 
-func (x *LoginField) GetOptional() bool {
+func (x *LinkField) GetOptional() bool {
 	if x != nil {
 		return x.Optional
 	}
 	return false
 }
 
-func (x *LoginField) GetOptions() []*LoginOption {
+func (x *LinkField) GetOptions() []*LinkOption {
 	if x != nil {
 		return x.Options
 	}
 	return nil
 }
 
-// LoginOption is one value a select field offers.
-type LoginOption struct {
+// LinkOption is one value a select field offers.
+type LinkOption struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// The value, as the connector names it, which is also what SubmitLoginStep sends when it is chosen.
+	// The value, as the connector names it, which is also what SubmitLinkStep sends when it is chosen.
 	Value         string `protobuf:"bytes,1,opt,name=value,proto3" json:"value,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *LoginOption) Reset() {
-	*x = LoginOption{}
+func (x *LinkOption) Reset() {
+	*x = LinkOption{}
 	mi := &file_core_v1_account_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *LoginOption) String() string {
+func (x *LinkOption) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*LoginOption) ProtoMessage() {}
+func (*LinkOption) ProtoMessage() {}
 
-func (x *LoginOption) ProtoReflect() protoreflect.Message {
+func (x *LinkOption) ProtoReflect() protoreflect.Message {
 	mi := &file_core_v1_account_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -1649,19 +1649,19 @@ func (x *LoginOption) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use LoginOption.ProtoReflect.Descriptor instead.
-func (*LoginOption) Descriptor() ([]byte, []int) {
+// Deprecated: Use LinkOption.ProtoReflect.Descriptor instead.
+func (*LinkOption) Descriptor() ([]byte, []int) {
 	return file_core_v1_account_proto_rawDescGZIP(), []int{20}
 }
 
-func (x *LoginOption) GetValue() string {
+func (x *LinkOption) GetValue() string {
 	if x != nil {
 		return x.Value
 	}
 	return ""
 }
 
-// ObserveSyncStatusRequest is empty: every linked login is observed.
+// ObserveSyncStatusRequest is empty: every linked account is observed.
 type ObserveSyncStatusRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	unknownFields protoimpl.UnknownFields
@@ -1698,12 +1698,12 @@ func (*ObserveSyncStatusRequest) Descriptor() ([]byte, []int) {
 	return file_core_v1_account_proto_rawDescGZIP(), []int{21}
 }
 
-// ObserveSyncStatusResponse is one update to the observed logins, in the shape RowChange describes.
+// ObserveSyncStatusResponse is one update to the observed accounts, in the shape RowChange describes.
 type ObserveSyncStatusResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Set when rows replace the whole list.
 	Snapshot bool `protobuf:"varint,1,opt,name=snapshot,proto3" json:"snapshot,omitempty"`
-	// The logins for a snapshot; otherwise the rows that changes insert or update.
+	// The accounts for a snapshot; otherwise the rows that changes insert or update.
 	Rows []*SyncStatusRow `protobuf:"bytes,2,rep,name=rows,proto3" json:"rows,omitempty"`
 	// The changes, in order. Empty for a snapshot.
 	Changes       []*RowChange `protobuf:"bytes,3,rep,name=changes,proto3" json:"changes,omitempty"`
@@ -1762,14 +1762,14 @@ func (x *ObserveSyncStatusResponse) GetChanges() []*RowChange {
 	return nil
 }
 
-// SyncStatusRow is one linked login and how its connection stands.
+// SyncStatusRow is one linked account and how its connection stands.
 type SyncStatusRow struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// The login's key, which the inbox's rows and Logout name it by.
+	// The account's key, which the inbox's rows and Unlink name it by.
 	Key string `protobuf:"bytes,1,opt,name=key,proto3" json:"key,omitempty"`
 	// The network's name, as its connector gives it.
 	NetworkName string `protobuf:"bytes,2,opt,name=network_name,json=networkName,proto3" json:"network_name,omitempty"`
-	// The login's name as the network shows it: a phone number or a username.
+	// The account's name as the network shows it: a phone number or a username.
 	AccountName string `protobuf:"bytes,3,opt,name=account_name,json=accountName,proto3" json:"account_name,omitempty"`
 	// How the connection stands.
 	State SyncState `protobuf:"varint,4,opt,name=state,proto3,enum=core.v1.SyncState" json:"state,omitempty"`
@@ -1845,26 +1845,26 @@ func (x *SyncStatusRow) GetMessage() string {
 }
 
 // Accepted says the connector has the values.
-type SubmitLoginStepResponse_Accepted struct {
+type SubmitLinkStepResponse_Accepted struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *SubmitLoginStepResponse_Accepted) Reset() {
-	*x = SubmitLoginStepResponse_Accepted{}
+func (x *SubmitLinkStepResponse_Accepted) Reset() {
+	*x = SubmitLinkStepResponse_Accepted{}
 	mi := &file_core_v1_account_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *SubmitLoginStepResponse_Accepted) String() string {
+func (x *SubmitLinkStepResponse_Accepted) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*SubmitLoginStepResponse_Accepted) ProtoMessage() {}
+func (*SubmitLinkStepResponse_Accepted) ProtoMessage() {}
 
-func (x *SubmitLoginStepResponse_Accepted) ProtoReflect() protoreflect.Message {
+func (x *SubmitLinkStepResponse_Accepted) ProtoReflect() protoreflect.Message {
 	mi := &file_core_v1_account_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -1876,34 +1876,34 @@ func (x *SubmitLoginStepResponse_Accepted) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use SubmitLoginStepResponse_Accepted.ProtoReflect.Descriptor instead.
-func (*SubmitLoginStepResponse_Accepted) Descriptor() ([]byte, []int) {
+// Deprecated: Use SubmitLinkStepResponse_Accepted.ProtoReflect.Descriptor instead.
+func (*SubmitLinkStepResponse_Accepted) Descriptor() ([]byte, []int) {
 	return file_core_v1_account_proto_rawDescGZIP(), []int{7, 0}
 }
 
 // Refused says why nothing was submitted.
-type SubmitLoginStepResponse_Refused struct {
+type SubmitLinkStepResponse_Refused struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Why.
-	Reason        LoginStepRefusal `protobuf:"varint,1,opt,name=reason,proto3,enum=core.v1.LoginStepRefusal" json:"reason,omitempty"`
+	Reason        LinkStepRefusal `protobuf:"varint,1,opt,name=reason,proto3,enum=core.v1.LinkStepRefusal" json:"reason,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *SubmitLoginStepResponse_Refused) Reset() {
-	*x = SubmitLoginStepResponse_Refused{}
+func (x *SubmitLinkStepResponse_Refused) Reset() {
+	*x = SubmitLinkStepResponse_Refused{}
 	mi := &file_core_v1_account_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *SubmitLoginStepResponse_Refused) String() string {
+func (x *SubmitLinkStepResponse_Refused) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*SubmitLoginStepResponse_Refused) ProtoMessage() {}
+func (*SubmitLinkStepResponse_Refused) ProtoMessage() {}
 
-func (x *SubmitLoginStepResponse_Refused) ProtoReflect() protoreflect.Message {
+func (x *SubmitLinkStepResponse_Refused) ProtoReflect() protoreflect.Message {
 	mi := &file_core_v1_account_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -1915,24 +1915,24 @@ func (x *SubmitLoginStepResponse_Refused) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use SubmitLoginStepResponse_Refused.ProtoReflect.Descriptor instead.
-func (*SubmitLoginStepResponse_Refused) Descriptor() ([]byte, []int) {
+// Deprecated: Use SubmitLinkStepResponse_Refused.ProtoReflect.Descriptor instead.
+func (*SubmitLinkStepResponse_Refused) Descriptor() ([]byte, []int) {
 	return file_core_v1_account_proto_rawDescGZIP(), []int{7, 1}
 }
 
-func (x *SubmitLoginStepResponse_Refused) GetReason() LoginStepRefusal {
+func (x *SubmitLinkStepResponse_Refused) GetReason() LinkStepRefusal {
 	if x != nil {
 		return x.Reason
 	}
-	return LoginStepRefusal_LOGIN_STEP_REFUSAL_UNSPECIFIED
+	return LinkStepRefusal_LINK_STEP_REFUSAL_UNSPECIFIED
 }
 
 // DisplayAndWait shows something and waits for the network: WhatsApp's pairing code, or a QR code. A new code comes
 // as a new step.
-type LoginStepKind_DisplayAndWait struct {
+type LinkStepKind_DisplayAndWait struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// What to show.
-	Display LoginDisplay `protobuf:"varint,1,opt,name=display,proto3,enum=core.v1.LoginDisplay" json:"display,omitempty"`
+	Display LinkDisplay `protobuf:"varint,1,opt,name=display,proto3,enum=core.v1.LinkDisplay" json:"display,omitempty"`
 	// The pairing code, the QR code's text or the emoji, which hold the link's secret; empty when there is nothing to
 	// show.
 	Data          string `protobuf:"bytes,2,opt,name=data,proto3" json:"data,omitempty"`
@@ -1940,20 +1940,20 @@ type LoginStepKind_DisplayAndWait struct {
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *LoginStepKind_DisplayAndWait) Reset() {
-	*x = LoginStepKind_DisplayAndWait{}
+func (x *LinkStepKind_DisplayAndWait) Reset() {
+	*x = LinkStepKind_DisplayAndWait{}
 	mi := &file_core_v1_account_proto_msgTypes[26]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *LoginStepKind_DisplayAndWait) String() string {
+func (x *LinkStepKind_DisplayAndWait) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*LoginStepKind_DisplayAndWait) ProtoMessage() {}
+func (*LinkStepKind_DisplayAndWait) ProtoMessage() {}
 
-func (x *LoginStepKind_DisplayAndWait) ProtoReflect() protoreflect.Message {
+func (x *LinkStepKind_DisplayAndWait) ProtoReflect() protoreflect.Message {
 	mi := &file_core_v1_account_proto_msgTypes[26]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -1965,48 +1965,48 @@ func (x *LoginStepKind_DisplayAndWait) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use LoginStepKind_DisplayAndWait.ProtoReflect.Descriptor instead.
-func (*LoginStepKind_DisplayAndWait) Descriptor() ([]byte, []int) {
+// Deprecated: Use LinkStepKind_DisplayAndWait.ProtoReflect.Descriptor instead.
+func (*LinkStepKind_DisplayAndWait) Descriptor() ([]byte, []int) {
 	return file_core_v1_account_proto_rawDescGZIP(), []int{15, 0}
 }
 
-func (x *LoginStepKind_DisplayAndWait) GetDisplay() LoginDisplay {
+func (x *LinkStepKind_DisplayAndWait) GetDisplay() LinkDisplay {
 	if x != nil {
 		return x.Display
 	}
-	return LoginDisplay_LOGIN_DISPLAY_UNSPECIFIED
+	return LinkDisplay_LINK_DISPLAY_UNSPECIFIED
 }
 
-func (x *LoginStepKind_DisplayAndWait) GetData() string {
+func (x *LinkStepKind_DisplayAndWait) GetData() string {
 	if x != nil {
 		return x.Data
 	}
 	return ""
 }
 
-// UserInput asks for fields, which SubmitLoginStep answers.
-type LoginStepKind_UserInput struct {
+// UserInput asks for fields, which SubmitLinkStep answers.
+type LinkStepKind_UserInput struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The fields, in order.
-	Fields        []*LoginField `protobuf:"bytes,1,rep,name=fields,proto3" json:"fields,omitempty"`
+	Fields        []*LinkField `protobuf:"bytes,1,rep,name=fields,proto3" json:"fields,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *LoginStepKind_UserInput) Reset() {
-	*x = LoginStepKind_UserInput{}
+func (x *LinkStepKind_UserInput) Reset() {
+	*x = LinkStepKind_UserInput{}
 	mi := &file_core_v1_account_proto_msgTypes[27]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *LoginStepKind_UserInput) String() string {
+func (x *LinkStepKind_UserInput) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*LoginStepKind_UserInput) ProtoMessage() {}
+func (*LinkStepKind_UserInput) ProtoMessage() {}
 
-func (x *LoginStepKind_UserInput) ProtoReflect() protoreflect.Message {
+func (x *LinkStepKind_UserInput) ProtoReflect() protoreflect.Message {
 	mi := &file_core_v1_account_proto_msgTypes[27]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -2018,31 +2018,31 @@ func (x *LoginStepKind_UserInput) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use LoginStepKind_UserInput.ProtoReflect.Descriptor instead.
-func (*LoginStepKind_UserInput) Descriptor() ([]byte, []int) {
+// Deprecated: Use LinkStepKind_UserInput.ProtoReflect.Descriptor instead.
+func (*LinkStepKind_UserInput) Descriptor() ([]byte, []int) {
 	return file_core_v1_account_proto_rawDescGZIP(), []int{15, 1}
 }
 
-func (x *LoginStepKind_UserInput) GetFields() []*LoginField {
+func (x *LinkStepKind_UserInput) GetFields() []*LinkField {
 	if x != nil {
 		return x.Fields
 	}
 	return nil
 }
 
-// Cookies opens the network's own login page in a web view, and reads values from it once the user has signed in
-// there, which SubmitLoginStep answers by each field's id: bridgev2's LoginCookiesParams.
-type LoginStepKind_Cookies struct {
+// Cookies opens the network's own sign-in page in a web view, and reads values from it once the user has signed in
+// there, which SubmitLinkStep answers by each field's id: bridgev2's LoginCookiesParams.
+type LinkStepKind_Cookies struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// The login page, which the connector fixes.
+	// The sign-in page, which the connector fixes.
 	Url string `protobuf:"bytes,1,opt,name=url,proto3" json:"url,omitempty"`
 	// The user agent the web view sends, or empty for its own.
 	UserAgent string `protobuf:"bytes,2,opt,name=user_agent,json=userAgent,proto3" json:"user_agent,omitempty"`
-	// The cookies the web view sets before it loads the page, to go on with a login begun elsewhere, such as a
+	// The cookies the web view sets before it loads the page, to go on with a sign-in begun elsewhere, such as a
 	// checkpoint.
-	InitialCookies []*LoginCookie `protobuf:"bytes,3,rep,name=initial_cookies,json=initialCookies,proto3" json:"initial_cookies,omitempty"`
+	InitialCookies []*LinkCookie `protobuf:"bytes,3,rep,name=initial_cookies,json=initialCookies,proto3" json:"initial_cookies,omitempty"`
 	// The values to read.
-	Fields []*LoginCookieField `protobuf:"bytes,4,rep,name=fields,proto3" json:"fields,omitempty"`
+	Fields []*LinkCookieField `protobuf:"bytes,4,rep,name=fields,proto3" json:"fields,omitempty"`
 	// A script, from the connector, that the web view runs in the page: it evaluates to a promise of an object of
 	// some or all of the fields' values, by id, which resolves once they are found. A field it leaves out is read
 	// from its sources. Empty for none.
@@ -2057,20 +2057,20 @@ type LoginStepKind_Cookies struct {
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *LoginStepKind_Cookies) Reset() {
-	*x = LoginStepKind_Cookies{}
+func (x *LinkStepKind_Cookies) Reset() {
+	*x = LinkStepKind_Cookies{}
 	mi := &file_core_v1_account_proto_msgTypes[28]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *LoginStepKind_Cookies) String() string {
+func (x *LinkStepKind_Cookies) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*LoginStepKind_Cookies) ProtoMessage() {}
+func (*LinkStepKind_Cookies) ProtoMessage() {}
 
-func (x *LoginStepKind_Cookies) ProtoReflect() protoreflect.Message {
+func (x *LinkStepKind_Cookies) ProtoReflect() protoreflect.Message {
 	mi := &file_core_v1_account_proto_msgTypes[28]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -2082,83 +2082,83 @@ func (x *LoginStepKind_Cookies) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use LoginStepKind_Cookies.ProtoReflect.Descriptor instead.
-func (*LoginStepKind_Cookies) Descriptor() ([]byte, []int) {
+// Deprecated: Use LinkStepKind_Cookies.ProtoReflect.Descriptor instead.
+func (*LinkStepKind_Cookies) Descriptor() ([]byte, []int) {
 	return file_core_v1_account_proto_rawDescGZIP(), []int{15, 2}
 }
 
-func (x *LoginStepKind_Cookies) GetUrl() string {
+func (x *LinkStepKind_Cookies) GetUrl() string {
 	if x != nil {
 		return x.Url
 	}
 	return ""
 }
 
-func (x *LoginStepKind_Cookies) GetUserAgent() string {
+func (x *LinkStepKind_Cookies) GetUserAgent() string {
 	if x != nil {
 		return x.UserAgent
 	}
 	return ""
 }
 
-func (x *LoginStepKind_Cookies) GetInitialCookies() []*LoginCookie {
+func (x *LinkStepKind_Cookies) GetInitialCookies() []*LinkCookie {
 	if x != nil {
 		return x.InitialCookies
 	}
 	return nil
 }
 
-func (x *LoginStepKind_Cookies) GetFields() []*LoginCookieField {
+func (x *LinkStepKind_Cookies) GetFields() []*LinkCookieField {
 	if x != nil {
 		return x.Fields
 	}
 	return nil
 }
 
-func (x *LoginStepKind_Cookies) GetExtractJs() string {
+func (x *LinkStepKind_Cookies) GetExtractJs() string {
 	if x != nil {
 		return x.ExtractJs
 	}
 	return ""
 }
 
-func (x *LoginStepKind_Cookies) GetWaitForUrlPattern() string {
+func (x *LinkStepKind_Cookies) GetWaitForUrlPattern() string {
 	if x != nil {
 		return x.WaitForUrlPattern
 	}
 	return ""
 }
 
-func (x *LoginStepKind_Cookies) GetHidden() bool {
+func (x *LinkStepKind_Cookies) GetHidden() bool {
 	if x != nil {
 		return x.Hidden
 	}
 	return false
 }
 
-// Complete says the login is linked. It is the login's last row.
-type LoginStepKind_Complete struct {
+// Complete says the account is linked. It is the link's last row.
+type LinkStepKind_Complete struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// The new login's key, as ObserveSyncStatus and the inbox name it.
+	// The new account's key, as ObserveSyncStatus and the inbox name it.
 	AccountKey    string `protobuf:"bytes,1,opt,name=account_key,json=accountKey,proto3" json:"account_key,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *LoginStepKind_Complete) Reset() {
-	*x = LoginStepKind_Complete{}
+func (x *LinkStepKind_Complete) Reset() {
+	*x = LinkStepKind_Complete{}
 	mi := &file_core_v1_account_proto_msgTypes[29]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *LoginStepKind_Complete) String() string {
+func (x *LinkStepKind_Complete) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*LoginStepKind_Complete) ProtoMessage() {}
+func (*LinkStepKind_Complete) ProtoMessage() {}
 
-func (x *LoginStepKind_Complete) ProtoReflect() protoreflect.Message {
+func (x *LinkStepKind_Complete) ProtoReflect() protoreflect.Message {
 	mi := &file_core_v1_account_proto_msgTypes[29]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -2170,21 +2170,21 @@ func (x *LoginStepKind_Complete) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use LoginStepKind_Complete.ProtoReflect.Descriptor instead.
-func (*LoginStepKind_Complete) Descriptor() ([]byte, []int) {
+// Deprecated: Use LinkStepKind_Complete.ProtoReflect.Descriptor instead.
+func (*LinkStepKind_Complete) Descriptor() ([]byte, []int) {
 	return file_core_v1_account_proto_rawDescGZIP(), []int{15, 3}
 }
 
-func (x *LoginStepKind_Complete) GetAccountKey() string {
+func (x *LinkStepKind_Complete) GetAccountKey() string {
 	if x != nil {
 		return x.AccountKey
 	}
 	return ""
 }
 
-// Failed says the login ended without linking: the connector gave up, or the network refused it. It is the login's
-// last row, and StartLogin starts again.
-type LoginStepKind_Failed struct {
+// Failed says the link ended without linking: the connector gave up, or the network refused it. It is the link's
+// last row, and StartLink starts again.
+type LinkStepKind_Failed struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The connector's message.
 	Message       string `protobuf:"bytes,1,opt,name=message,proto3" json:"message,omitempty"`
@@ -2192,20 +2192,20 @@ type LoginStepKind_Failed struct {
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *LoginStepKind_Failed) Reset() {
-	*x = LoginStepKind_Failed{}
+func (x *LinkStepKind_Failed) Reset() {
+	*x = LinkStepKind_Failed{}
 	mi := &file_core_v1_account_proto_msgTypes[30]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *LoginStepKind_Failed) String() string {
+func (x *LinkStepKind_Failed) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*LoginStepKind_Failed) ProtoMessage() {}
+func (*LinkStepKind_Failed) ProtoMessage() {}
 
-func (x *LoginStepKind_Failed) ProtoReflect() protoreflect.Message {
+func (x *LinkStepKind_Failed) ProtoReflect() protoreflect.Message {
 	mi := &file_core_v1_account_proto_msgTypes[30]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -2217,12 +2217,12 @@ func (x *LoginStepKind_Failed) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use LoginStepKind_Failed.ProtoReflect.Descriptor instead.
-func (*LoginStepKind_Failed) Descriptor() ([]byte, []int) {
+// Deprecated: Use LinkStepKind_Failed.ProtoReflect.Descriptor instead.
+func (*LinkStepKind_Failed) Descriptor() ([]byte, []int) {
 	return file_core_v1_account_proto_rawDescGZIP(), []int{15, 4}
 }
 
-func (x *LoginStepKind_Failed) GetMessage() string {
+func (x *LinkStepKind_Failed) GetMessage() string {
 	if x != nil {
 		return x.Message
 	}
@@ -2233,71 +2233,70 @@ var File_core_v1_account_proto protoreflect.FileDescriptor
 
 const file_core_v1_account_proto_rawDesc = "" +
 	"\n" +
-	"\x15core/v1/account.proto\x12\acore.v1\x1a\x15core/v1/observe.proto\x1a\x18privacy/v1/privacy.proto\"\x13\n" +
-	"\x11LoginFlowsRequest\">\n" +
-	"\x12LoginFlowsResponse\x12(\n" +
-	"\x05flows\x18\x01 \x03(\v2\x12.core.v1.LoginFlowR\x05flows\"\x84\x01\n" +
-	"\tLoginFlow\x12\x16\n" +
+	"\x15core/v1/account.proto\x12\acore.v1\x1a\x15core/v1/observe.proto\x1a\x18privacy/v1/privacy.proto\"\x12\n" +
+	"\x10LinkFlowsRequest\"<\n" +
+	"\x11LinkFlowsResponse\x12'\n" +
+	"\x05flows\x18\x01 \x03(\v2\x11.core.v1.LinkFlowR\x05flows\"\x83\x01\n" +
+	"\bLinkFlow\x12\x16\n" +
 	"\x03key\x18\x01 \x01(\tB\x04\x88\xb5\x18\x03R\x03key\x12'\n" +
 	"\fnetwork_name\x18\x02 \x01(\tB\x04\x88\xb5\x18\x03R\vnetworkName\x12\x18\n" +
 	"\x04name\x18\x03 \x01(\tB\x04\x88\xb5\x18\x03R\x04name\x12\x1c\n" +
-	"\x06detail\x18\x04 \x01(\tB\x04\x88\xb5\x18\x03R\x06detail\"4\n" +
-	"\x11StartLoginRequest\x12\x1f\n" +
-	"\bflow_key\x18\x01 \x01(\tB\x04\x88\xb5\x18\x03R\aflowKey\"7\n" +
-	"\x12StartLoginResponse\x12!\n" +
-	"\tlogin_key\x18\x01 \x01(\tB\x04\x88\xb5\x18\x02R\bloginKey\"\x89\x01\n" +
-	"\x16SubmitLoginStepRequest\x12!\n" +
-	"\tlogin_key\x18\x01 \x01(\tB\x04\x88\xb5\x18\x02R\bloginKey\x12\x1f\n" +
-	"\bstep_key\x18\x02 \x01(\tB\x04\x88\xb5\x18\x03R\astepKey\x12+\n" +
-	"\x06inputs\x18\x03 \x03(\v2\x13.core.v1.LoginInputR\x06inputs\">\n" +
-	"\n" +
-	"LoginInput\x12\x14\n" +
+	"\x06detail\x18\x04 \x01(\tB\x04\x88\xb5\x18\x03R\x06detail\"3\n" +
+	"\x10StartLinkRequest\x12\x1f\n" +
+	"\bflow_key\x18\x01 \x01(\tB\x04\x88\xb5\x18\x03R\aflowKey\"4\n" +
+	"\x11StartLinkResponse\x12\x1f\n" +
+	"\blink_key\x18\x01 \x01(\tB\x04\x88\xb5\x18\x02R\alinkKey\"\x85\x01\n" +
+	"\x15SubmitLinkStepRequest\x12\x1f\n" +
+	"\blink_key\x18\x01 \x01(\tB\x04\x88\xb5\x18\x02R\alinkKey\x12\x1f\n" +
+	"\bstep_key\x18\x02 \x01(\tB\x04\x88\xb5\x18\x03R\astepKey\x12*\n" +
+	"\x06inputs\x18\x03 \x03(\v2\x12.core.v1.LinkInputR\x06inputs\"=\n" +
+	"\tLinkInput\x12\x14\n" +
 	"\x02id\x18\x01 \x01(\tB\x04\x88\xb5\x18\x03R\x02id\x12\x1a\n" +
-	"\x05value\x18\x02 \x01(\tB\x04\x88\xb5\x18\x04R\x05value\"\xfd\x01\n" +
-	"\x17SubmitLoginStepResponse\x12G\n" +
-	"\baccepted\x18\x01 \x01(\v2).core.v1.SubmitLoginStepResponse.AcceptedH\x00R\baccepted\x12D\n" +
-	"\arefused\x18\x02 \x01(\v2(.core.v1.SubmitLoginStepResponse.RefusedH\x00R\arefused\x1a\n" +
+	"\x05value\x18\x02 \x01(\tB\x04\x88\xb5\x18\x04R\x05value\"\xf9\x01\n" +
+	"\x16SubmitLinkStepResponse\x12F\n" +
+	"\baccepted\x18\x01 \x01(\v2(.core.v1.SubmitLinkStepResponse.AcceptedH\x00R\baccepted\x12C\n" +
+	"\arefused\x18\x02 \x01(\v2'.core.v1.SubmitLinkStepResponse.RefusedH\x00R\arefused\x1a\n" +
 	"\n" +
-	"\bAccepted\x1a<\n" +
-	"\aRefused\x121\n" +
-	"\x06reason\x18\x01 \x01(\x0e2\x19.core.v1.LoginStepRefusalR\x06reasonB\t\n" +
-	"\aoutcome\"7\n" +
-	"\x12CancelLoginRequest\x12!\n" +
-	"\tlogin_key\x18\x01 \x01(\tB\x04\x88\xb5\x18\x02R\bloginKey\"\x15\n" +
-	"\x13CancelLoginResponse\"6\n" +
-	"\rLogoutRequest\x12%\n" +
+	"\bAccepted\x1a;\n" +
+	"\aRefused\x120\n" +
+	"\x06reason\x18\x01 \x01(\x0e2\x18.core.v1.LinkStepRefusalR\x06reasonB\t\n" +
+	"\aoutcome\"4\n" +
+	"\x11CancelLinkRequest\x12\x1f\n" +
+	"\blink_key\x18\x01 \x01(\tB\x04\x88\xb5\x18\x02R\alinkKey\"\x14\n" +
+	"\x12CancelLinkResponse\"6\n" +
+	"\rUnlinkRequest\x12%\n" +
 	"\vaccount_key\x18\x01 \x01(\tB\x04\x88\xb5\x18\x02R\n" +
 	"accountKey\"\x10\n" +
-	"\x0eLogoutResponse\"8\n" +
-	"\x13ObserveLoginRequest\x12!\n" +
-	"\tlogin_key\x18\x01 \x01(\tB\x04\x88\xb5\x18\x02R\bloginKey\"\x88\x01\n" +
-	"\x14ObserveLoginResponse\x12\x1a\n" +
-	"\bsnapshot\x18\x01 \x01(\bR\bsnapshot\x12&\n" +
-	"\x04rows\x18\x02 \x03(\v2\x12.core.v1.LoginStepR\x04rows\x12,\n" +
-	"\achanges\x18\x03 \x03(\v2\x12.core.v1.RowChangeR\achanges\"\x95\x01\n" +
-	"\tLoginStep\x12\x16\n" +
+	"\x0eUnlinkResponse\"5\n" +
+	"\x12ObserveLinkRequest\x12\x1f\n" +
+	"\blink_key\x18\x01 \x01(\tB\x04\x88\xb5\x18\x02R\alinkKey\"\x86\x01\n" +
+	"\x13ObserveLinkResponse\x12\x1a\n" +
+	"\bsnapshot\x18\x01 \x01(\bR\bsnapshot\x12%\n" +
+	"\x04rows\x18\x02 \x03(\v2\x11.core.v1.LinkStepR\x04rows\x12,\n" +
+	"\achanges\x18\x03 \x03(\v2\x12.core.v1.RowChangeR\achanges\"\x93\x01\n" +
+	"\bLinkStep\x12\x16\n" +
 	"\x03key\x18\x01 \x01(\tB\x04\x88\xb5\x18\x03R\x03key\x12(\n" +
 	"\finstructions\x18\x02 \x01(\tB\x04\x88\xb5\x18\x01R\finstructions\x12\x1a\n" +
-	"\x05error\x18\x03 \x01(\tB\x04\x88\xb5\x18\x01R\x05error\x12*\n" +
-	"\x04kind\x18\x04 \x01(\v2\x16.core.v1.LoginStepKindR\x04kind\"\x84\a\n" +
-	"\rLoginStepKind\x12Q\n" +
-	"\x10display_and_wait\x18\x01 \x01(\v2%.core.v1.LoginStepKind.DisplayAndWaitH\x00R\x0edisplayAndWait\x12A\n" +
+	"\x05error\x18\x03 \x01(\tB\x04\x88\xb5\x18\x01R\x05error\x12)\n" +
+	"\x04kind\x18\x04 \x01(\v2\x15.core.v1.LinkStepKindR\x04kind\"\xfa\x06\n" +
+	"\fLinkStepKind\x12P\n" +
+	"\x10display_and_wait\x18\x01 \x01(\v2$.core.v1.LinkStepKind.DisplayAndWaitH\x00R\x0edisplayAndWait\x12@\n" +
 	"\n" +
-	"user_input\x18\x02 \x01(\v2 .core.v1.LoginStepKind.UserInputH\x00R\tuserInput\x12:\n" +
-	"\acookies\x18\x03 \x01(\v2\x1e.core.v1.LoginStepKind.CookiesH\x00R\acookies\x12=\n" +
-	"\bcomplete\x18\x04 \x01(\v2\x1f.core.v1.LoginStepKind.CompleteH\x00R\bcomplete\x127\n" +
-	"\x06failed\x18\x05 \x01(\v2\x1d.core.v1.LoginStepKind.FailedH\x00R\x06failed\x1a[\n" +
-	"\x0eDisplayAndWait\x12/\n" +
-	"\adisplay\x18\x01 \x01(\x0e2\x15.core.v1.LoginDisplayR\adisplay\x12\x18\n" +
-	"\x04data\x18\x02 \x01(\tB\x04\x88\xb5\x18\x04R\x04data\x1a8\n" +
-	"\tUserInput\x12+\n" +
-	"\x06fields\x18\x01 \x03(\v2\x13.core.v1.LoginFieldR\x06fields\x1a\xac\x02\n" +
+	"user_input\x18\x02 \x01(\v2\x1f.core.v1.LinkStepKind.UserInputH\x00R\tuserInput\x129\n" +
+	"\acookies\x18\x03 \x01(\v2\x1d.core.v1.LinkStepKind.CookiesH\x00R\acookies\x12<\n" +
+	"\bcomplete\x18\x04 \x01(\v2\x1e.core.v1.LinkStepKind.CompleteH\x00R\bcomplete\x126\n" +
+	"\x06failed\x18\x05 \x01(\v2\x1c.core.v1.LinkStepKind.FailedH\x00R\x06failed\x1aZ\n" +
+	"\x0eDisplayAndWait\x12.\n" +
+	"\adisplay\x18\x01 \x01(\x0e2\x14.core.v1.LinkDisplayR\adisplay\x12\x18\n" +
+	"\x04data\x18\x02 \x01(\tB\x04\x88\xb5\x18\x04R\x04data\x1a7\n" +
+	"\tUserInput\x12*\n" +
+	"\x06fields\x18\x01 \x03(\v2\x12.core.v1.LinkFieldR\x06fields\x1a\xaa\x02\n" +
 	"\aCookies\x12\x16\n" +
 	"\x03url\x18\x01 \x01(\tB\x04\x88\xb5\x18\x03R\x03url\x12#\n" +
 	"\n" +
-	"user_agent\x18\x02 \x01(\tB\x04\x88\xb5\x18\x03R\tuserAgent\x12=\n" +
-	"\x0finitial_cookies\x18\x03 \x03(\v2\x14.core.v1.LoginCookieR\x0einitialCookies\x121\n" +
-	"\x06fields\x18\x04 \x03(\v2\x19.core.v1.LoginCookieFieldR\x06fields\x12#\n" +
+	"user_agent\x18\x02 \x01(\tB\x04\x88\xb5\x18\x03R\tuserAgent\x12<\n" +
+	"\x0finitial_cookies\x18\x03 \x03(\v2\x13.core.v1.LinkCookieR\x0einitialCookies\x120\n" +
+	"\x06fields\x18\x04 \x03(\v2\x18.core.v1.LinkCookieFieldR\x06fields\x12#\n" +
 	"\n" +
 	"extract_js\x18\x05 \x01(\tB\x04\x88\xb5\x18\x03R\textractJs\x125\n" +
 	"\x14wait_for_url_pattern\x18\x06 \x01(\tB\x04\x88\xb5\x18\x03R\x11waitForUrlPattern\x12\x16\n" +
@@ -2307,34 +2306,35 @@ const file_core_v1_account_proto_rawDesc = "" +
 	"accountKey\x1a(\n" +
 	"\x06Failed\x12\x1e\n" +
 	"\amessage\x18\x01 \x01(\tB\x04\x88\xb5\x18\x01R\amessageB\x06\n" +
-	"\x04kind\"\xb0\x01\n" +
-	"\vLoginCookie\x12\x18\n" +
+	"\x04kind\"\xaf\x01\n" +
+	"\n" +
+	"LinkCookie\x12\x18\n" +
 	"\x04name\x18\x01 \x01(\tB\x04\x88\xb5\x18\x03R\x04name\x12\x1a\n" +
 	"\x05value\x18\x02 \x01(\tB\x04\x88\xb5\x18\x04R\x05value\x12\x1c\n" +
 	"\x06domain\x18\x03 \x01(\tB\x04\x88\xb5\x18\x03R\x06domain\x12\x18\n" +
 	"\x04path\x18\x04 \x01(\tB\x04\x88\xb5\x18\x03R\x04path\x12\x16\n" +
 	"\x06secure\x18\x05 \x01(\bR\x06secure\x12\x1b\n" +
-	"\thttp_only\x18\x06 \x01(\bR\bhttpOnly\"\x9a\x01\n" +
-	"\x10LoginCookieField\x12\x14\n" +
+	"\thttp_only\x18\x06 \x01(\bR\bhttpOnly\"\x98\x01\n" +
+	"\x0fLinkCookieField\x12\x14\n" +
 	"\x02id\x18\x01 \x01(\tB\x04\x88\xb5\x18\x03R\x02id\x12\x1a\n" +
-	"\brequired\x18\x02 \x01(\bR\brequired\x124\n" +
-	"\asources\x18\x03 \x03(\v2\x1a.core.v1.LoginCookieSourceR\asources\x12\x1e\n" +
-	"\apattern\x18\x04 \x01(\tB\x04\x88\xb5\x18\x03R\apattern\"\xbe\x01\n" +
-	"\x11LoginCookieSource\x122\n" +
-	"\x04type\x18\x01 \x01(\x0e2\x1e.core.v1.LoginCookieSourceTypeR\x04type\x12\x18\n" +
+	"\brequired\x18\x02 \x01(\bR\brequired\x123\n" +
+	"\asources\x18\x03 \x03(\v2\x19.core.v1.LinkCookieSourceR\asources\x12\x1e\n" +
+	"\apattern\x18\x04 \x01(\tB\x04\x88\xb5\x18\x03R\apattern\"\xbc\x01\n" +
+	"\x10LinkCookieSource\x121\n" +
+	"\x04type\x18\x01 \x01(\x0e2\x1d.core.v1.LinkCookieSourceTypeR\x04type\x12\x18\n" +
 	"\x04name\x18\x02 \x01(\tB\x04\x88\xb5\x18\x03R\x04name\x120\n" +
 	"\x11request_url_regex\x18\x03 \x01(\tB\x04\x88\xb5\x18\x03R\x0frequestUrlRegex\x12)\n" +
-	"\rcookie_domain\x18\x04 \x01(\tB\x04\x88\xb5\x18\x03R\fcookieDomain\"\xf3\x01\n" +
-	"\n" +
-	"LoginField\x12\x14\n" +
-	"\x02id\x18\x01 \x01(\tB\x04\x88\xb5\x18\x03R\x02id\x12+\n" +
-	"\x04type\x18\x02 \x01(\x0e2\x17.core.v1.LoginFieldTypeR\x04type\x12\x18\n" +
+	"\rcookie_domain\x18\x04 \x01(\tB\x04\x88\xb5\x18\x03R\fcookieDomain\"\xf0\x01\n" +
+	"\tLinkField\x12\x14\n" +
+	"\x02id\x18\x01 \x01(\tB\x04\x88\xb5\x18\x03R\x02id\x12*\n" +
+	"\x04type\x18\x02 \x01(\x0e2\x16.core.v1.LinkFieldTypeR\x04type\x12\x18\n" +
 	"\x04name\x18\x03 \x01(\tB\x04\x88\xb5\x18\x03R\x04name\x12\x1c\n" +
 	"\x06detail\x18\x04 \x01(\tB\x04\x88\xb5\x18\x03R\x06detail\x12\x1e\n" +
 	"\apattern\x18\x05 \x01(\tB\x04\x88\xb5\x18\x03R\apattern\x12\x1a\n" +
-	"\boptional\x18\x06 \x01(\bR\boptional\x12.\n" +
-	"\aoptions\x18\a \x03(\v2\x14.core.v1.LoginOptionR\aoptions\")\n" +
-	"\vLoginOption\x12\x1a\n" +
+	"\boptional\x18\x06 \x01(\bR\boptional\x12-\n" +
+	"\aoptions\x18\a \x03(\v2\x13.core.v1.LinkOptionR\aoptions\"(\n" +
+	"\n" +
+	"LinkOption\x12\x1a\n" +
 	"\x05value\x18\x01 \x01(\tB\x04\x88\xb5\x18\x03R\x05value\"\x1a\n" +
 	"\x18ObserveSyncStatusRequest\"\x91\x01\n" +
 	"\x19ObserveSyncStatusResponse\x12\x1a\n" +
@@ -2346,50 +2346,49 @@ const file_core_v1_account_proto_rawDesc = "" +
 	"\fnetwork_name\x18\x02 \x01(\tB\x04\x88\xb5\x18\x03R\vnetworkName\x12'\n" +
 	"\faccount_name\x18\x03 \x01(\tB\x04\x88\xb5\x18\x01R\vaccountName\x12(\n" +
 	"\x05state\x18\x04 \x01(\x0e2\x12.core.v1.SyncStateR\x05state\x12\x1e\n" +
-	"\amessage\x18\x05 \x01(\tB\x04\x88\xb5\x18\x01R\amessage*Z\n" +
-	"\x10LoginStepRefusal\x12\"\n" +
-	"\x1eLOGIN_STEP_REFUSAL_UNSPECIFIED\x10\x00\x12\"\n" +
-	"\x1eLOGIN_STEP_REFUSAL_STEP_PASSED\x10\x01*\x8f\x01\n" +
-	"\fLoginDisplay\x12\x1d\n" +
-	"\x19LOGIN_DISPLAY_UNSPECIFIED\x10\x00\x12\x16\n" +
-	"\x12LOGIN_DISPLAY_CODE\x10\x01\x12\x14\n" +
-	"\x10LOGIN_DISPLAY_QR\x10\x02\x12\x19\n" +
-	"\x15LOGIN_DISPLAY_NOTHING\x10\x03\x12\x17\n" +
-	"\x13LOGIN_DISPLAY_EMOJI\x10\x04*\x90\x02\n" +
-	"\x15LoginCookieSourceType\x12(\n" +
-	"$LOGIN_COOKIE_SOURCE_TYPE_UNSPECIFIED\x10\x00\x12#\n" +
-	"\x1fLOGIN_COOKIE_SOURCE_TYPE_COOKIE\x10\x01\x12*\n" +
-	"&LOGIN_COOKIE_SOURCE_TYPE_LOCAL_STORAGE\x10\x02\x12+\n" +
-	"'LOGIN_COOKIE_SOURCE_TYPE_REQUEST_HEADER\x10\x03\x12)\n" +
-	"%LOGIN_COOKIE_SOURCE_TYPE_REQUEST_BODY\x10\x04\x12$\n" +
-	" LOGIN_COOKIE_SOURCE_TYPE_SPECIAL\x10\x05*\x82\x02\n" +
-	"\x0eLoginFieldType\x12 \n" +
-	"\x1cLOGIN_FIELD_TYPE_UNSPECIFIED\x10\x00\x12!\n" +
-	"\x1dLOGIN_FIELD_TYPE_PHONE_NUMBER\x10\x01\x12\x1d\n" +
-	"\x19LOGIN_FIELD_TYPE_USERNAME\x10\x02\x12\x1d\n" +
-	"\x19LOGIN_FIELD_TYPE_PASSWORD\x10\x03\x12\x1a\n" +
-	"\x16LOGIN_FIELD_TYPE_EMAIL\x10\x04\x12\x19\n" +
-	"\x15LOGIN_FIELD_TYPE_CODE\x10\x05\x12\x19\n" +
-	"\x15LOGIN_FIELD_TYPE_TEXT\x10\a\x12\x1b\n" +
-	"\x17LOGIN_FIELD_TYPE_SELECT\x10\b*\xe7\x01\n" +
+	"\amessage\x18\x05 \x01(\tB\x04\x88\xb5\x18\x01R\amessage*W\n" +
+	"\x0fLinkStepRefusal\x12!\n" +
+	"\x1dLINK_STEP_REFUSAL_UNSPECIFIED\x10\x00\x12!\n" +
+	"\x1dLINK_STEP_REFUSAL_STEP_PASSED\x10\x01*\x89\x01\n" +
+	"\vLinkDisplay\x12\x1c\n" +
+	"\x18LINK_DISPLAY_UNSPECIFIED\x10\x00\x12\x15\n" +
+	"\x11LINK_DISPLAY_CODE\x10\x01\x12\x13\n" +
+	"\x0fLINK_DISPLAY_QR\x10\x02\x12\x18\n" +
+	"\x14LINK_DISPLAY_NOTHING\x10\x03\x12\x16\n" +
+	"\x12LINK_DISPLAY_EMOJI\x10\x04*\x89\x02\n" +
+	"\x14LinkCookieSourceType\x12'\n" +
+	"#LINK_COOKIE_SOURCE_TYPE_UNSPECIFIED\x10\x00\x12\"\n" +
+	"\x1eLINK_COOKIE_SOURCE_TYPE_COOKIE\x10\x01\x12)\n" +
+	"%LINK_COOKIE_SOURCE_TYPE_LOCAL_STORAGE\x10\x02\x12*\n" +
+	"&LINK_COOKIE_SOURCE_TYPE_REQUEST_HEADER\x10\x03\x12(\n" +
+	"$LINK_COOKIE_SOURCE_TYPE_REQUEST_BODY\x10\x04\x12#\n" +
+	"\x1fLINK_COOKIE_SOURCE_TYPE_SPECIAL\x10\x05*\xf9\x01\n" +
+	"\rLinkFieldType\x12\x1f\n" +
+	"\x1bLINK_FIELD_TYPE_UNSPECIFIED\x10\x00\x12 \n" +
+	"\x1cLINK_FIELD_TYPE_PHONE_NUMBER\x10\x01\x12\x1c\n" +
+	"\x18LINK_FIELD_TYPE_USERNAME\x10\x02\x12\x1c\n" +
+	"\x18LINK_FIELD_TYPE_PASSWORD\x10\x03\x12\x19\n" +
+	"\x15LINK_FIELD_TYPE_EMAIL\x10\x04\x12\x18\n" +
+	"\x14LINK_FIELD_TYPE_CODE\x10\x05\x12\x18\n" +
+	"\x14LINK_FIELD_TYPE_TEXT\x10\a\x12\x1a\n" +
+	"\x16LINK_FIELD_TYPE_SELECT\x10\b*\xe5\x01\n" +
 	"\tSyncState\x12\x1a\n" +
 	"\x16SYNC_STATE_UNSPECIFIED\x10\x00\x12\x19\n" +
 	"\x15SYNC_STATE_CONNECTING\x10\x01\x12\x16\n" +
 	"\x12SYNC_STATE_SYNCING\x10\x02\x12\x18\n" +
 	"\x14SYNC_STATE_CONNECTED\x10\x03\x12\"\n" +
 	"\x1eSYNC_STATE_WAITING_FOR_NETWORK\x10\x04\x12\x1b\n" +
-	"\x17SYNC_STATE_RECONNECTING\x10\x05\x12\x19\n" +
-	"\x15SYNC_STATE_LOGGED_OUT\x10\x06\x12\x15\n" +
-	"\x11SYNC_STATE_PAUSED\x10\a2\xa6\x04\n" +
-	"\x0eAccountService\x12E\n" +
+	"\x17SYNC_STATE_RECONNECTING\x10\x05\x12\x17\n" +
+	"\x13SYNC_STATE_UNLINKED\x10\x06\x12\x15\n" +
+	"\x11SYNC_STATE_PAUSED\x10\a2\x97\x04\n" +
+	"\x0eAccountService\x12B\n" +
+	"\tLinkFlows\x12\x19.core.v1.LinkFlowsRequest\x1a\x1a.core.v1.LinkFlowsResponse\x12B\n" +
+	"\tStartLink\x12\x19.core.v1.StartLinkRequest\x1a\x1a.core.v1.StartLinkResponse\x12Q\n" +
+	"\x0eSubmitLinkStep\x12\x1e.core.v1.SubmitLinkStepRequest\x1a\x1f.core.v1.SubmitLinkStepResponse\x12E\n" +
 	"\n" +
-	"LoginFlows\x12\x1a.core.v1.LoginFlowsRequest\x1a\x1b.core.v1.LoginFlowsResponse\x12E\n" +
-	"\n" +
-	"StartLogin\x12\x1a.core.v1.StartLoginRequest\x1a\x1b.core.v1.StartLoginResponse\x12T\n" +
-	"\x0fSubmitLoginStep\x12\x1f.core.v1.SubmitLoginStepRequest\x1a .core.v1.SubmitLoginStepResponse\x12H\n" +
-	"\vCancelLogin\x12\x1b.core.v1.CancelLoginRequest\x1a\x1c.core.v1.CancelLoginResponse\x129\n" +
-	"\x06Logout\x12\x16.core.v1.LogoutRequest\x1a\x17.core.v1.LogoutResponse\x12M\n" +
-	"\fObserveLogin\x12\x1c.core.v1.ObserveLoginRequest\x1a\x1d.core.v1.ObserveLoginResponse0\x01\x12\\\n" +
+	"CancelLink\x12\x1a.core.v1.CancelLinkRequest\x1a\x1b.core.v1.CancelLinkResponse\x129\n" +
+	"\x06Unlink\x12\x16.core.v1.UnlinkRequest\x1a\x17.core.v1.UnlinkResponse\x12J\n" +
+	"\vObserveLink\x12\x1b.core.v1.ObserveLinkRequest\x1a\x1c.core.v1.ObserveLinkResponse0\x01\x12\\\n" +
 	"\x11ObserveSyncStatus\x12!.core.v1.ObserveSyncStatusRequest\x1a\".core.v1.ObserveSyncStatusResponse0\x01B\x88\x01\n" +
 	"\vcom.core.v1B\fAccountProtoP\x01Z.telephone.computer/core/api/gen/core/v1;corev1\xa2\x02\x03CXX\xaa\x02\aCore.V1\xca\x02\aCore\\V1\xe2\x02\x13Core\\V1\\GPBMetadata\xea\x02\bCore::V1b\x06proto3"
 
@@ -2408,82 +2407,82 @@ func file_core_v1_account_proto_rawDescGZIP() []byte {
 var file_core_v1_account_proto_enumTypes = make([]protoimpl.EnumInfo, 5)
 var file_core_v1_account_proto_msgTypes = make([]protoimpl.MessageInfo, 31)
 var file_core_v1_account_proto_goTypes = []any{
-	(LoginStepRefusal)(0),                    // 0: core.v1.LoginStepRefusal
-	(LoginDisplay)(0),                        // 1: core.v1.LoginDisplay
-	(LoginCookieSourceType)(0),               // 2: core.v1.LoginCookieSourceType
-	(LoginFieldType)(0),                      // 3: core.v1.LoginFieldType
-	(SyncState)(0),                           // 4: core.v1.SyncState
-	(*LoginFlowsRequest)(nil),                // 5: core.v1.LoginFlowsRequest
-	(*LoginFlowsResponse)(nil),               // 6: core.v1.LoginFlowsResponse
-	(*LoginFlow)(nil),                        // 7: core.v1.LoginFlow
-	(*StartLoginRequest)(nil),                // 8: core.v1.StartLoginRequest
-	(*StartLoginResponse)(nil),               // 9: core.v1.StartLoginResponse
-	(*SubmitLoginStepRequest)(nil),           // 10: core.v1.SubmitLoginStepRequest
-	(*LoginInput)(nil),                       // 11: core.v1.LoginInput
-	(*SubmitLoginStepResponse)(nil),          // 12: core.v1.SubmitLoginStepResponse
-	(*CancelLoginRequest)(nil),               // 13: core.v1.CancelLoginRequest
-	(*CancelLoginResponse)(nil),              // 14: core.v1.CancelLoginResponse
-	(*LogoutRequest)(nil),                    // 15: core.v1.LogoutRequest
-	(*LogoutResponse)(nil),                   // 16: core.v1.LogoutResponse
-	(*ObserveLoginRequest)(nil),              // 17: core.v1.ObserveLoginRequest
-	(*ObserveLoginResponse)(nil),             // 18: core.v1.ObserveLoginResponse
-	(*LoginStep)(nil),                        // 19: core.v1.LoginStep
-	(*LoginStepKind)(nil),                    // 20: core.v1.LoginStepKind
-	(*LoginCookie)(nil),                      // 21: core.v1.LoginCookie
-	(*LoginCookieField)(nil),                 // 22: core.v1.LoginCookieField
-	(*LoginCookieSource)(nil),                // 23: core.v1.LoginCookieSource
-	(*LoginField)(nil),                       // 24: core.v1.LoginField
-	(*LoginOption)(nil),                      // 25: core.v1.LoginOption
-	(*ObserveSyncStatusRequest)(nil),         // 26: core.v1.ObserveSyncStatusRequest
-	(*ObserveSyncStatusResponse)(nil),        // 27: core.v1.ObserveSyncStatusResponse
-	(*SyncStatusRow)(nil),                    // 28: core.v1.SyncStatusRow
-	(*SubmitLoginStepResponse_Accepted)(nil), // 29: core.v1.SubmitLoginStepResponse.Accepted
-	(*SubmitLoginStepResponse_Refused)(nil),  // 30: core.v1.SubmitLoginStepResponse.Refused
-	(*LoginStepKind_DisplayAndWait)(nil),     // 31: core.v1.LoginStepKind.DisplayAndWait
-	(*LoginStepKind_UserInput)(nil),          // 32: core.v1.LoginStepKind.UserInput
-	(*LoginStepKind_Cookies)(nil),            // 33: core.v1.LoginStepKind.Cookies
-	(*LoginStepKind_Complete)(nil),           // 34: core.v1.LoginStepKind.Complete
-	(*LoginStepKind_Failed)(nil),             // 35: core.v1.LoginStepKind.Failed
-	(*RowChange)(nil),                        // 36: core.v1.RowChange
+	(LinkStepRefusal)(0),                    // 0: core.v1.LinkStepRefusal
+	(LinkDisplay)(0),                        // 1: core.v1.LinkDisplay
+	(LinkCookieSourceType)(0),               // 2: core.v1.LinkCookieSourceType
+	(LinkFieldType)(0),                      // 3: core.v1.LinkFieldType
+	(SyncState)(0),                          // 4: core.v1.SyncState
+	(*LinkFlowsRequest)(nil),                // 5: core.v1.LinkFlowsRequest
+	(*LinkFlowsResponse)(nil),               // 6: core.v1.LinkFlowsResponse
+	(*LinkFlow)(nil),                        // 7: core.v1.LinkFlow
+	(*StartLinkRequest)(nil),                // 8: core.v1.StartLinkRequest
+	(*StartLinkResponse)(nil),               // 9: core.v1.StartLinkResponse
+	(*SubmitLinkStepRequest)(nil),           // 10: core.v1.SubmitLinkStepRequest
+	(*LinkInput)(nil),                       // 11: core.v1.LinkInput
+	(*SubmitLinkStepResponse)(nil),          // 12: core.v1.SubmitLinkStepResponse
+	(*CancelLinkRequest)(nil),               // 13: core.v1.CancelLinkRequest
+	(*CancelLinkResponse)(nil),              // 14: core.v1.CancelLinkResponse
+	(*UnlinkRequest)(nil),                   // 15: core.v1.UnlinkRequest
+	(*UnlinkResponse)(nil),                  // 16: core.v1.UnlinkResponse
+	(*ObserveLinkRequest)(nil),              // 17: core.v1.ObserveLinkRequest
+	(*ObserveLinkResponse)(nil),             // 18: core.v1.ObserveLinkResponse
+	(*LinkStep)(nil),                        // 19: core.v1.LinkStep
+	(*LinkStepKind)(nil),                    // 20: core.v1.LinkStepKind
+	(*LinkCookie)(nil),                      // 21: core.v1.LinkCookie
+	(*LinkCookieField)(nil),                 // 22: core.v1.LinkCookieField
+	(*LinkCookieSource)(nil),                // 23: core.v1.LinkCookieSource
+	(*LinkField)(nil),                       // 24: core.v1.LinkField
+	(*LinkOption)(nil),                      // 25: core.v1.LinkOption
+	(*ObserveSyncStatusRequest)(nil),        // 26: core.v1.ObserveSyncStatusRequest
+	(*ObserveSyncStatusResponse)(nil),       // 27: core.v1.ObserveSyncStatusResponse
+	(*SyncStatusRow)(nil),                   // 28: core.v1.SyncStatusRow
+	(*SubmitLinkStepResponse_Accepted)(nil), // 29: core.v1.SubmitLinkStepResponse.Accepted
+	(*SubmitLinkStepResponse_Refused)(nil),  // 30: core.v1.SubmitLinkStepResponse.Refused
+	(*LinkStepKind_DisplayAndWait)(nil),     // 31: core.v1.LinkStepKind.DisplayAndWait
+	(*LinkStepKind_UserInput)(nil),          // 32: core.v1.LinkStepKind.UserInput
+	(*LinkStepKind_Cookies)(nil),            // 33: core.v1.LinkStepKind.Cookies
+	(*LinkStepKind_Complete)(nil),           // 34: core.v1.LinkStepKind.Complete
+	(*LinkStepKind_Failed)(nil),             // 35: core.v1.LinkStepKind.Failed
+	(*RowChange)(nil),                       // 36: core.v1.RowChange
 }
 var file_core_v1_account_proto_depIdxs = []int32{
-	7,  // 0: core.v1.LoginFlowsResponse.flows:type_name -> core.v1.LoginFlow
-	11, // 1: core.v1.SubmitLoginStepRequest.inputs:type_name -> core.v1.LoginInput
-	29, // 2: core.v1.SubmitLoginStepResponse.accepted:type_name -> core.v1.SubmitLoginStepResponse.Accepted
-	30, // 3: core.v1.SubmitLoginStepResponse.refused:type_name -> core.v1.SubmitLoginStepResponse.Refused
-	19, // 4: core.v1.ObserveLoginResponse.rows:type_name -> core.v1.LoginStep
-	36, // 5: core.v1.ObserveLoginResponse.changes:type_name -> core.v1.RowChange
-	20, // 6: core.v1.LoginStep.kind:type_name -> core.v1.LoginStepKind
-	31, // 7: core.v1.LoginStepKind.display_and_wait:type_name -> core.v1.LoginStepKind.DisplayAndWait
-	32, // 8: core.v1.LoginStepKind.user_input:type_name -> core.v1.LoginStepKind.UserInput
-	33, // 9: core.v1.LoginStepKind.cookies:type_name -> core.v1.LoginStepKind.Cookies
-	34, // 10: core.v1.LoginStepKind.complete:type_name -> core.v1.LoginStepKind.Complete
-	35, // 11: core.v1.LoginStepKind.failed:type_name -> core.v1.LoginStepKind.Failed
-	23, // 12: core.v1.LoginCookieField.sources:type_name -> core.v1.LoginCookieSource
-	2,  // 13: core.v1.LoginCookieSource.type:type_name -> core.v1.LoginCookieSourceType
-	3,  // 14: core.v1.LoginField.type:type_name -> core.v1.LoginFieldType
-	25, // 15: core.v1.LoginField.options:type_name -> core.v1.LoginOption
+	7,  // 0: core.v1.LinkFlowsResponse.flows:type_name -> core.v1.LinkFlow
+	11, // 1: core.v1.SubmitLinkStepRequest.inputs:type_name -> core.v1.LinkInput
+	29, // 2: core.v1.SubmitLinkStepResponse.accepted:type_name -> core.v1.SubmitLinkStepResponse.Accepted
+	30, // 3: core.v1.SubmitLinkStepResponse.refused:type_name -> core.v1.SubmitLinkStepResponse.Refused
+	19, // 4: core.v1.ObserveLinkResponse.rows:type_name -> core.v1.LinkStep
+	36, // 5: core.v1.ObserveLinkResponse.changes:type_name -> core.v1.RowChange
+	20, // 6: core.v1.LinkStep.kind:type_name -> core.v1.LinkStepKind
+	31, // 7: core.v1.LinkStepKind.display_and_wait:type_name -> core.v1.LinkStepKind.DisplayAndWait
+	32, // 8: core.v1.LinkStepKind.user_input:type_name -> core.v1.LinkStepKind.UserInput
+	33, // 9: core.v1.LinkStepKind.cookies:type_name -> core.v1.LinkStepKind.Cookies
+	34, // 10: core.v1.LinkStepKind.complete:type_name -> core.v1.LinkStepKind.Complete
+	35, // 11: core.v1.LinkStepKind.failed:type_name -> core.v1.LinkStepKind.Failed
+	23, // 12: core.v1.LinkCookieField.sources:type_name -> core.v1.LinkCookieSource
+	2,  // 13: core.v1.LinkCookieSource.type:type_name -> core.v1.LinkCookieSourceType
+	3,  // 14: core.v1.LinkField.type:type_name -> core.v1.LinkFieldType
+	25, // 15: core.v1.LinkField.options:type_name -> core.v1.LinkOption
 	28, // 16: core.v1.ObserveSyncStatusResponse.rows:type_name -> core.v1.SyncStatusRow
 	36, // 17: core.v1.ObserveSyncStatusResponse.changes:type_name -> core.v1.RowChange
 	4,  // 18: core.v1.SyncStatusRow.state:type_name -> core.v1.SyncState
-	0,  // 19: core.v1.SubmitLoginStepResponse.Refused.reason:type_name -> core.v1.LoginStepRefusal
-	1,  // 20: core.v1.LoginStepKind.DisplayAndWait.display:type_name -> core.v1.LoginDisplay
-	24, // 21: core.v1.LoginStepKind.UserInput.fields:type_name -> core.v1.LoginField
-	21, // 22: core.v1.LoginStepKind.Cookies.initial_cookies:type_name -> core.v1.LoginCookie
-	22, // 23: core.v1.LoginStepKind.Cookies.fields:type_name -> core.v1.LoginCookieField
-	5,  // 24: core.v1.AccountService.LoginFlows:input_type -> core.v1.LoginFlowsRequest
-	8,  // 25: core.v1.AccountService.StartLogin:input_type -> core.v1.StartLoginRequest
-	10, // 26: core.v1.AccountService.SubmitLoginStep:input_type -> core.v1.SubmitLoginStepRequest
-	13, // 27: core.v1.AccountService.CancelLogin:input_type -> core.v1.CancelLoginRequest
-	15, // 28: core.v1.AccountService.Logout:input_type -> core.v1.LogoutRequest
-	17, // 29: core.v1.AccountService.ObserveLogin:input_type -> core.v1.ObserveLoginRequest
+	0,  // 19: core.v1.SubmitLinkStepResponse.Refused.reason:type_name -> core.v1.LinkStepRefusal
+	1,  // 20: core.v1.LinkStepKind.DisplayAndWait.display:type_name -> core.v1.LinkDisplay
+	24, // 21: core.v1.LinkStepKind.UserInput.fields:type_name -> core.v1.LinkField
+	21, // 22: core.v1.LinkStepKind.Cookies.initial_cookies:type_name -> core.v1.LinkCookie
+	22, // 23: core.v1.LinkStepKind.Cookies.fields:type_name -> core.v1.LinkCookieField
+	5,  // 24: core.v1.AccountService.LinkFlows:input_type -> core.v1.LinkFlowsRequest
+	8,  // 25: core.v1.AccountService.StartLink:input_type -> core.v1.StartLinkRequest
+	10, // 26: core.v1.AccountService.SubmitLinkStep:input_type -> core.v1.SubmitLinkStepRequest
+	13, // 27: core.v1.AccountService.CancelLink:input_type -> core.v1.CancelLinkRequest
+	15, // 28: core.v1.AccountService.Unlink:input_type -> core.v1.UnlinkRequest
+	17, // 29: core.v1.AccountService.ObserveLink:input_type -> core.v1.ObserveLinkRequest
 	26, // 30: core.v1.AccountService.ObserveSyncStatus:input_type -> core.v1.ObserveSyncStatusRequest
-	6,  // 31: core.v1.AccountService.LoginFlows:output_type -> core.v1.LoginFlowsResponse
-	9,  // 32: core.v1.AccountService.StartLogin:output_type -> core.v1.StartLoginResponse
-	12, // 33: core.v1.AccountService.SubmitLoginStep:output_type -> core.v1.SubmitLoginStepResponse
-	14, // 34: core.v1.AccountService.CancelLogin:output_type -> core.v1.CancelLoginResponse
-	16, // 35: core.v1.AccountService.Logout:output_type -> core.v1.LogoutResponse
-	18, // 36: core.v1.AccountService.ObserveLogin:output_type -> core.v1.ObserveLoginResponse
+	6,  // 31: core.v1.AccountService.LinkFlows:output_type -> core.v1.LinkFlowsResponse
+	9,  // 32: core.v1.AccountService.StartLink:output_type -> core.v1.StartLinkResponse
+	12, // 33: core.v1.AccountService.SubmitLinkStep:output_type -> core.v1.SubmitLinkStepResponse
+	14, // 34: core.v1.AccountService.CancelLink:output_type -> core.v1.CancelLinkResponse
+	16, // 35: core.v1.AccountService.Unlink:output_type -> core.v1.UnlinkResponse
+	18, // 36: core.v1.AccountService.ObserveLink:output_type -> core.v1.ObserveLinkResponse
 	27, // 37: core.v1.AccountService.ObserveSyncStatus:output_type -> core.v1.ObserveSyncStatusResponse
 	31, // [31:38] is the sub-list for method output_type
 	24, // [24:31] is the sub-list for method input_type
@@ -2499,15 +2498,15 @@ func file_core_v1_account_proto_init() {
 	}
 	file_core_v1_observe_proto_init()
 	file_core_v1_account_proto_msgTypes[7].OneofWrappers = []any{
-		(*SubmitLoginStepResponse_Accepted_)(nil),
-		(*SubmitLoginStepResponse_Refused_)(nil),
+		(*SubmitLinkStepResponse_Accepted_)(nil),
+		(*SubmitLinkStepResponse_Refused_)(nil),
 	}
 	file_core_v1_account_proto_msgTypes[15].OneofWrappers = []any{
-		(*LoginStepKind_DisplayAndWait_)(nil),
-		(*LoginStepKind_UserInput_)(nil),
-		(*LoginStepKind_Cookies_)(nil),
-		(*LoginStepKind_Complete_)(nil),
-		(*LoginStepKind_Failed_)(nil),
+		(*LinkStepKind_DisplayAndWait_)(nil),
+		(*LinkStepKind_UserInput_)(nil),
+		(*LinkStepKind_Cookies_)(nil),
+		(*LinkStepKind_Complete_)(nil),
+		(*LinkStepKind_Failed_)(nil),
 	}
 	type x struct{}
 	out := protoimpl.TypeBuilder{

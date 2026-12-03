@@ -43,7 +43,7 @@ type linkRun struct {
 	mu sync.Mutex
 	n  int // the steps the connector has given, which mints each row's key
 	// row is the row ObserveLogin shows: the current step, or the last; nil before the first and once canceled.
-	row  *corev1.LoginStep
+	row  *corev1.LinkStep
 	step *bridgev2.LoginStep // the connector's step that row shows while it waits for the user's input
 	over bool                // set once the login completed, failed or was canceled
 	// unlink is set when the user ended the login, by canceling it or starting its flow again.
@@ -161,8 +161,8 @@ func (r *linkRun) advanceStep(step *bridgev2.LoginStep, err error) runNext {
 			return completed
 		}
 		r.n++
-		r.showRow(&corev1.LoginStep{Key: step.StepID + "#" + strconv.Itoa(r.n), Instructions: step.Instructions,
-			Kind: &corev1.LoginStepKind{Kind: &corev1.LoginStepKind_Complete_{Complete: &corev1.LoginStepKind_Complete{
+		r.showRow(&corev1.LinkStep{Key: step.StepID + "#" + strconv.Itoa(r.n), Instructions: step.Instructions,
+			Kind: &corev1.LinkStepKind{Kind: &corev1.LinkStepKind_Complete_{Complete: &corev1.LinkStepKind_Complete{
 				AccountKey: canon.FormatAccountKey(r.network, string(step.CompleteParams.UserLoginID))}}}}, nil)
 		r.over = true
 		r.cancel()
@@ -189,7 +189,7 @@ func (r *linkRun) advanceStep(step *bridgev2.LoginStep, err error) runNext {
 		return failed
 	}
 	r.n++
-	row := &corev1.LoginStep{Key: step.StepID + "#" + strconv.Itoa(r.n), Instructions: step.Instructions}
+	row := &corev1.LinkStep{Key: step.StepID + "#" + strconv.Itoa(r.n), Instructions: step.Instructions}
 	switch _, displays := r.process.(bridgev2.LoginProcessDisplayAndWait); {
 	case step.Type == bridgev2.LoginStepTypeWebAuthn:
 		r.fail(failedPasskey)
@@ -199,8 +199,8 @@ func (r *linkRun) advanceStep(step *bridgev2.LoginStep, err error) runNext {
 		if !ok {
 			break
 		}
-		row.Kind = &corev1.LoginStepKind{Kind: &corev1.LoginStepKind_DisplayAndWait_{
-			DisplayAndWait: &corev1.LoginStepKind_DisplayAndWait{Display: display,
+		row.Kind = &corev1.LinkStepKind{Kind: &corev1.LinkStepKind_DisplayAndWait_{
+			DisplayAndWait: &corev1.LinkStepKind_DisplayAndWait{Display: display,
 				Data: step.DisplayAndWaitParams.Data}}}
 		r.showRow(row, nil)
 		return waiting
@@ -208,15 +208,15 @@ func (r *linkRun) advanceStep(step *bridgev2.LoginStep, err error) runNext {
 		if _, ok := r.process.(bridgev2.LoginProcessUserInput); !ok {
 			break
 		}
-		row.Kind = &corev1.LoginStepKind{Kind: &corev1.LoginStepKind_UserInput_{
-			UserInput: &corev1.LoginStepKind_UserInput{Fields: convertLoginFields(step.UserInputParams.Fields)}}}
+		row.Kind = &corev1.LinkStepKind{Kind: &corev1.LinkStepKind_UserInput_{
+			UserInput: &corev1.LinkStepKind_UserInput{Fields: convertLoginFields(step.UserInputParams.Fields)}}}
 		r.showRow(row, step)
 		return asking
 	case step.Type == bridgev2.LoginStepTypeCookies && step.CookiesParams != nil:
 		if _, ok := r.process.(bridgev2.LoginProcessCookies); !ok {
 			break
 		}
-		row.Kind = &corev1.LoginStepKind{Kind: &corev1.LoginStepKind_Cookies_{
+		row.Kind = &corev1.LinkStepKind{Kind: &corev1.LinkStepKind_Cookies_{
 			Cookies: convertLoginCookies(step.CookiesParams)}}
 		r.showRow(row, step)
 		return asking
@@ -228,14 +228,14 @@ func (r *linkRun) advanceStep(step *bridgev2.LoginStep, err error) runNext {
 // fail ends the login with a Failed row that says message. The caller holds r.mu.
 func (r *linkRun) fail(message string) {
 	r.n++
-	r.showRow(&corev1.LoginStep{Key: "failed#" + strconv.Itoa(r.n), Kind: &corev1.LoginStepKind{
-		Kind: &corev1.LoginStepKind_Failed_{Failed: &corev1.LoginStepKind_Failed{Message: message}}}}, nil)
+	r.showRow(&corev1.LinkStep{Key: "failed#" + strconv.Itoa(r.n), Kind: &corev1.LinkStepKind{
+		Kind: &corev1.LinkStepKind_Failed_{Failed: &corev1.LinkStepKind_Failed{Message: message}}}}, nil)
 	r.over = true
 	r.cancel()
 }
 
 // showRow makes row the login's row, and step the step it waits on values for, or nil. The caller holds r.mu.
-func (r *linkRun) showRow(row *corev1.LoginStep, step *bridgev2.LoginStep) {
+func (r *linkRun) showRow(row *corev1.LinkStep, step *bridgev2.LoginStep) {
 	r.row, r.step = row, step
 	close(r.changed)
 	r.changed = make(chan struct{})
@@ -255,77 +255,77 @@ func (r *linkRun) end(unlink bool) {
 }
 
 // readRows returns the login's rows, whether it is over, and the channel that closes at its next change.
-func (r *linkRun) readRows() ([]*corev1.LoginStep, bool, <-chan struct{}) {
+func (r *linkRun) readRows() ([]*corev1.LinkStep, bool, <-chan struct{}) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if r.row == nil {
 		return nil, r.over, r.changed
 	}
-	return []*corev1.LoginStep{r.row}, r.over, r.changed
+	return []*corev1.LinkStep{r.row}, r.over, r.changed
 }
 
 // displayTypes is what each of bridgev2's display types shows. A type missing here fails the login.
-var displayTypes = map[bridgev2.LoginDisplayType]corev1.LoginDisplay{
-	bridgev2.LoginDisplayTypeCode:    corev1.LoginDisplay_LOGIN_DISPLAY_CODE,
-	bridgev2.LoginDisplayTypeQR:      corev1.LoginDisplay_LOGIN_DISPLAY_QR,
-	bridgev2.LoginDisplayTypeNothing: corev1.LoginDisplay_LOGIN_DISPLAY_NOTHING,
-	bridgev2.LoginDisplayTypeEmoji:   corev1.LoginDisplay_LOGIN_DISPLAY_EMOJI,
+var displayTypes = map[bridgev2.LoginDisplayType]corev1.LinkDisplay{
+	bridgev2.LoginDisplayTypeCode:    corev1.LinkDisplay_LINK_DISPLAY_CODE,
+	bridgev2.LoginDisplayTypeQR:      corev1.LinkDisplay_LINK_DISPLAY_QR,
+	bridgev2.LoginDisplayTypeNothing: corev1.LinkDisplay_LINK_DISPLAY_NOTHING,
+	bridgev2.LoginDisplayTypeEmoji:   corev1.LinkDisplay_LINK_DISPLAY_EMOJI,
 }
 
 // fieldTypes is the keyboard each of bridgev2's field types picks; any other is text.
-var fieldTypes = map[bridgev2.LoginInputFieldType]corev1.LoginFieldType{
-	bridgev2.LoginInputFieldTypePhoneNumber: corev1.LoginFieldType_LOGIN_FIELD_TYPE_PHONE_NUMBER,
-	bridgev2.LoginInputFieldTypeUsername:    corev1.LoginFieldType_LOGIN_FIELD_TYPE_USERNAME,
-	bridgev2.LoginInputFieldTypePassword:    corev1.LoginFieldType_LOGIN_FIELD_TYPE_PASSWORD,
-	bridgev2.LoginInputFieldTypeEmail:       corev1.LoginFieldType_LOGIN_FIELD_TYPE_EMAIL,
-	bridgev2.LoginInputFieldType2FACode:     corev1.LoginFieldType_LOGIN_FIELD_TYPE_CODE,
-	bridgev2.LoginInputFieldTypeSelect:      corev1.LoginFieldType_LOGIN_FIELD_TYPE_SELECT,
+var fieldTypes = map[bridgev2.LoginInputFieldType]corev1.LinkFieldType{
+	bridgev2.LoginInputFieldTypePhoneNumber: corev1.LinkFieldType_LINK_FIELD_TYPE_PHONE_NUMBER,
+	bridgev2.LoginInputFieldTypeUsername:    corev1.LinkFieldType_LINK_FIELD_TYPE_USERNAME,
+	bridgev2.LoginInputFieldTypePassword:    corev1.LinkFieldType_LINK_FIELD_TYPE_PASSWORD,
+	bridgev2.LoginInputFieldTypeEmail:       corev1.LinkFieldType_LINK_FIELD_TYPE_EMAIL,
+	bridgev2.LoginInputFieldType2FACode:     corev1.LinkFieldType_LINK_FIELD_TYPE_CODE,
+	bridgev2.LoginInputFieldTypeSelect:      corev1.LinkFieldType_LINK_FIELD_TYPE_SELECT,
 }
 
 // convertLoginFields returns a user input step's fields as the apps draw them.
-func convertLoginFields(in []bridgev2.LoginInputDataField) []*corev1.LoginField {
-	out := make([]*corev1.LoginField, 0, len(in))
+func convertLoginFields(in []bridgev2.LoginInputDataField) []*corev1.LinkField {
+	out := make([]*corev1.LinkField, 0, len(in))
 	for _, field := range in {
 		kind, ok := fieldTypes[field.Type]
 		if !ok {
-			kind = corev1.LoginFieldType_LOGIN_FIELD_TYPE_TEXT
+			kind = corev1.LinkFieldType_LINK_FIELD_TYPE_TEXT
 		}
-		var options []*corev1.LoginOption
+		var options []*corev1.LinkOption
 		for _, option := range field.Options {
-			options = append(options, &corev1.LoginOption{Value: option})
+			options = append(options, &corev1.LinkOption{Value: option})
 		}
-		out = append(out, &corev1.LoginField{Id: field.ID, Type: kind, Name: field.Name, Detail: field.Description,
+		out = append(out, &corev1.LinkField{Id: field.ID, Type: kind, Name: field.Name, Detail: field.Description,
 			Pattern: field.Pattern, Optional: field.Optional, Options: options})
 	}
 	return out
 }
 
 // cookieSources is each of bridgev2's cookie field sources; a source of any other type is left out.
-var cookieSources = map[bridgev2.LoginCookieFieldSourceType]corev1.LoginCookieSourceType{
-	bridgev2.LoginCookieTypeCookie:        corev1.LoginCookieSourceType_LOGIN_COOKIE_SOURCE_TYPE_COOKIE,
-	bridgev2.LoginCookieTypeLocalStorage:  corev1.LoginCookieSourceType_LOGIN_COOKIE_SOURCE_TYPE_LOCAL_STORAGE,
-	bridgev2.LoginCookieTypeRequestHeader: corev1.LoginCookieSourceType_LOGIN_COOKIE_SOURCE_TYPE_REQUEST_HEADER,
-	bridgev2.LoginCookieTypeRequestBody:   corev1.LoginCookieSourceType_LOGIN_COOKIE_SOURCE_TYPE_REQUEST_BODY,
-	bridgev2.LoginCookieTypeSpecial:       corev1.LoginCookieSourceType_LOGIN_COOKIE_SOURCE_TYPE_SPECIAL,
+var cookieSources = map[bridgev2.LoginCookieFieldSourceType]corev1.LinkCookieSourceType{
+	bridgev2.LoginCookieTypeCookie:        corev1.LinkCookieSourceType_LINK_COOKIE_SOURCE_TYPE_COOKIE,
+	bridgev2.LoginCookieTypeLocalStorage:  corev1.LinkCookieSourceType_LINK_COOKIE_SOURCE_TYPE_LOCAL_STORAGE,
+	bridgev2.LoginCookieTypeRequestHeader: corev1.LinkCookieSourceType_LINK_COOKIE_SOURCE_TYPE_REQUEST_HEADER,
+	bridgev2.LoginCookieTypeRequestBody:   corev1.LinkCookieSourceType_LINK_COOKIE_SOURCE_TYPE_REQUEST_BODY,
+	bridgev2.LoginCookieTypeSpecial:       corev1.LinkCookieSourceType_LINK_COOKIE_SOURCE_TYPE_SPECIAL,
 }
 
 // convertLoginCookies returns a cookies step as the apps draw it.
-func convertLoginCookies(in *bridgev2.LoginCookiesParams) *corev1.LoginStepKind_Cookies {
-	out := &corev1.LoginStepKind_Cookies{Url: in.URL, UserAgent: in.UserAgent, ExtractJs: in.ExtractJS,
+func convertLoginCookies(in *bridgev2.LoginCookiesParams) *corev1.LinkStepKind_Cookies {
+	out := &corev1.LinkStepKind_Cookies{Url: in.URL, UserAgent: in.UserAgent, ExtractJs: in.ExtractJS,
 		WaitForUrlPattern: in.WaitForURLPattern, Hidden: in.Hidden}
 	for _, cookie := range in.InitialCookies {
-		out.InitialCookies = append(out.InitialCookies, &corev1.LoginCookie{Name: cookie.Name, Value: cookie.Value,
+		out.InitialCookies = append(out.InitialCookies, &corev1.LinkCookie{Name: cookie.Name, Value: cookie.Value,
 			Domain: cookie.Domain, Path: cookie.Path, Secure: cookie.Secure, HttpOnly: cookie.HTTPOnly})
 	}
 	for _, field := range in.Fields {
-		var sources []*corev1.LoginCookieSource
+		var sources []*corev1.LinkCookieSource
 		for _, source := range field.Sources {
 			if kind, ok := cookieSources[source.Type]; ok {
-				sources = append(sources, &corev1.LoginCookieSource{Type: kind, Name: source.Name,
+				sources = append(sources, &corev1.LinkCookieSource{Type: kind, Name: source.Name,
 					RequestUrlRegex: source.RequestURLRegex, CookieDomain: source.CookieDomain})
 			}
 		}
-		out.Fields = append(out.Fields, &corev1.LoginCookieField{Id: field.ID, Required: field.Required,
+		out.Fields = append(out.Fields, &corev1.LinkCookieField{Id: field.ID, Required: field.Required,
 			Sources: sources, Pattern: field.Pattern})
 	}
 	return out

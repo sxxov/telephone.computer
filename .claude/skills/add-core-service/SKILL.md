@@ -34,7 +34,7 @@ description: Serve a core API service (a `service` in schema/core/v1) from its o
 - `core/account/account.go#Service`: the stub embedded, a read as a function value, the logger, in-memory state.
 - `core/account/account.go#New` and `core/account/account.go#Service.Close`: the constructor, and ending what it
   started.
-- `core/account/link.go#Service.StartLogin`: a method that loads its read and returns the error untouched.
+- `core/account/link.go#Service.StartLink`: a method that loads its read and returns the error untouched.
 - `core/account/link_test.go#startLinking`: a service over a bridge the test opens, with no lifecycle.
 - `core/inbox/inbox.go#Service.ObserveInbox`: the smallest service, one stream over two reads.
 - `core/core.go#New`: the one `Services` literal. `core/core_test.go#TestNewServesEveryService`: no field is unset.
