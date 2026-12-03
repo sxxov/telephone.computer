@@ -31,10 +31,10 @@ func closeLifecycle(c *Service, br *network.Bridge) error {
 
 // answerStates returns the server answering n reads of its state: the first with a state at version 1 whose one Space,
 // paid for with no end, assigns backend.ChatKey's chat, and each after it, which names that state's ETag, with Not
-// Modified, but the last when failLast, which fails; then the uploads of seeded("alice", sentAt)'s window, answered in
-// turn from answers, each with its answer, or, when it is nil, as Unavailable.
-func answerStates(n int, failLast bool, sentAt time.Time, answers []*apiv1.UploadWindowResponse) ([]stub.Exchange,
-	error,
+// Modified, but the last when failLast, which fails; then the uploads of the window of alice's M1, sent at sentAt,
+// answered in turn from answers, each with its answer, or, when it is nil, as Unavailable.
+func answerStates(n int, failLast bool, sentAt time.Time, answers []*apiv1.UploadWindowResponse) (
+	[]stub.Exchange, error,
 ) {
 	var out []stub.Exchange
 	paid := backend.MakePaidState(1, backend.ChatKey)
@@ -109,7 +109,7 @@ func TestTheLifecycleDrivesTheMemoryWindows(t *testing.T) {
 		"a refresh whose read fails uploads nothing on the state the device holds": {
 			reads: 2, failLast: true, answers: []*apiv1.UploadWindowResponse{pending},
 			steps: []timed{{0, sendForeground}, {0, sendBackground(0)},
-				{2 * time.Minute, expectFailure(refresh(time.Minute))}},
+				{2 * time.Minute, expectFailure(sendRefresh(time.Minute))}},
 			uploads: []time.Duration{0},
 		},
 		"Foreground uploads at once, and Background stops the uploads until the next Foreground": {
@@ -119,12 +119,12 @@ func TestTheLifecycleDrivesTheMemoryWindows(t *testing.T) {
 		},
 		"a refresh uploads once its connections are done": {
 			reads: 1, answers: []*apiv1.UploadWindowResponse{backend.Receipt},
-			steps:   []timed{{0, refresh(time.Minute)}},
+			steps:   []timed{{0, sendRefresh(time.Minute)}},
 			uploads: []time.Duration{refreshFor},
 		},
 		"a doorbell uploads once its account's connection is done": {
 			reads: 1, answers: []*apiv1.UploadWindowResponse{backend.Receipt},
-			steps:   []timed{{0, disableBackgroundSync}, {0, ring(time.Minute)}},
+			steps:   []timed{{0, disableBackgroundSync}, {0, ringDoorbell(time.Minute)}},
 			uploads: []time.Duration{refreshFor},
 		},
 		"back online, the state is read again, and a window a failed upload holds back uploads at once": {
@@ -134,7 +134,7 @@ func TestTheLifecycleDrivesTheMemoryWindows(t *testing.T) {
 		},
 		"a core that names no server uploads nothing": {
 			noServer: true,
-			steps:    []timed{{0, sendForeground}, {0, sendBackground(0)}, {0, refresh(time.Minute)}},
+			steps:    []timed{{0, sendForeground}, {0, sendBackground(0)}, {0, sendRefresh(time.Minute)}},
 		},
 	} {
 		t.Run(name, func(t *testing.T) {

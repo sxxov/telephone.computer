@@ -240,9 +240,9 @@ func (l *Service) TrackLifecycleCall(ctx context.Context, method string) context
 	return ctx
 }
 
-// readSentCount returns the count of Foregrounds the app had sent when it sent the call ctx runs, its own included: as
-// TrackLifecycleCall counted it, or counted now for a call made without TrackLifecycleCall.
-func (l *Service) readSentCount(ctx context.Context, foreground bool) uint64 {
+// countSentUnlessTracked returns the count of Foregrounds the app had sent when it sent the call ctx runs, its own
+// included: as TrackLifecycleCall counted it, or counted now for a call made without TrackLifecycleCall.
+func (l *Service) countSentUnlessTracked(ctx context.Context, foreground bool) uint64 {
 	if n, ok := ctx.Value(sentKey{}).(uint64); ok {
 		return n
 	}
@@ -288,7 +288,7 @@ func (l *Service) returnTurn() { <-l.turn }
 // It returns once every probe has passed or the reset is done. While the OS reports no network it probes nothing:
 // NetworkChanged resets the connections once the network returns.
 func (l *Service) Foreground(ctx context.Context, _ *corev1.ForegroundRequest) (*corev1.ForegroundResponse, error) {
-	l.readSentCount(ctx, true)
+	l.countSentUnlessTracked(ctx, true)
 	l.takeTurn(context.Background())
 	defer l.returnTurn()
 	l.foreground = true
@@ -331,7 +331,8 @@ func (l *Service) probeAccounts(ctx context.Context) bool {
 // disconnects at once. Foreground ends the grace early, and the connections stay; a Background sent before the latest
 // Foreground does nothing, as does one whose deadline passes while it waits for its turn.
 func (l *Service) Background(ctx context.Context, req *corev1.BackgroundRequest) (*corev1.BackgroundResponse, error) {
-	ctx, end := l.makePreemptible(ctx, l.readSentCount(ctx, false), req.GetDeadline().AsTime().Add(-deadlineMargin))
+	sent := l.countSentUnlessTracked(ctx, false)
+	ctx, end := l.makePreemptible(ctx, sent, req.GetDeadline().AsTime().Add(-deadlineMargin))
 	defer end()
 	if !l.takeTurn(ctx) {
 		return &corev1.BackgroundResponse{}, nil
@@ -363,7 +364,8 @@ func (l *Service) Background(ctx context.Context, req *corev1.BackgroundRequest)
 // nothing, as does one whose deadline has passed, or passes while it waits for its turn; a missing deadline reads as
 // 1970.
 func (l *Service) Wake(ctx context.Context, req *corev1.WakeRequest) (*corev1.WakeResponse, error) {
-	ctx, end := l.makePreemptible(ctx, l.readSentCount(ctx, false), req.GetDeadline().AsTime().Add(-deadlineMargin))
+	sent := l.countSentUnlessTracked(ctx, false)
+	ctx, end := l.makePreemptible(ctx, sent, req.GetDeadline().AsTime().Add(-deadlineMargin))
 	defer end()
 	synced, woke := l.runWakeTurn(ctx, sensitive.NewIdentifier(req.GetDoorbell()))
 	if !woke {
@@ -463,8 +465,8 @@ func (l *Service) isForegrounded(ctx context.Context) bool {
 }
 
 // makePreemptible bounds ctx by until, and lets a Foreground end it with errForeground, while the call waits for its
-// turn or runs: at once when the app sent a Foreground after it sent this call, which sent counted (readSentCount). The
-// caller calls end once its run is over.
+// turn or runs: at once when the app sent a Foreground after it sent this call, of which sent is the count
+// (countSentUnlessTracked). The caller calls end once its run is over.
 func (l *Service) makePreemptible(ctx context.Context, sent uint64, until time.Time) (_ context.Context, end func()) {
 	ctx, cancel := context.WithDeadline(ctx, until)
 	ctx, stop := context.WithCancelCause(ctx)

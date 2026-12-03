@@ -239,13 +239,13 @@ func wake(c *Service, doorbell string, d time.Duration) error {
 	return err
 }
 
-// ring sends Wake with the doorbell that names a's account, and a deadline d from now.
-func ring(d time.Duration) step {
+// ringDoorbell sends Wake with the doorbell that names a's account, and a deadline d from now.
+func ringDoorbell(d time.Duration) step {
 	return func(c *Service, a, _ *client) error { return wake(c, a.formatDoorbell(), d) }
 }
 
-// refresh sends Wake with no doorbell, and a deadline d from now.
-func refresh(d time.Duration) step {
+// sendRefresh sends Wake with no doorbell, and a deadline d from now.
+func sendRefresh(d time.Duration) step {
 	return func(c *Service, _, _ *client) error { return wake(c, "", d) }
 }
 
@@ -460,14 +460,14 @@ var scenarios = map[string]scenario{
 			}
 			_, err := c.Background(away, &corev1.BackgroundRequest{Deadline: stampDeadline(time.Minute)})
 			return err
-		}, ring(time.Minute)},
+		}, ringDoorbell(time.Minute)},
 		a: []string{"connect@0s", "probe@0s"}, b: []string{"connect@0s", "probe@0s"},
 	},
 	// Running another account would show its network that the two accounts are linked. The pass takes nothing of the
 	// payload the OS delivered, the doorbell's reference included: its network reads keys of its own push there, as
 	// mautrix-whatsapp reads "data", and ours carries nothing of the network's push (RFC §5.6).
 	"a doorbell runs the pass of the account it names alone, with nothing of the doorbell": {
-		steps: []step{ring(time.Minute), func(_ *Service, a, _ *client) error {
+		steps: []step{ringDoorbell(time.Minute), func(_ *Service, a, _ *client) error {
 			if a.raw != "{}" {
 				return fmt.Errorf("a's pass took %q of the doorbell; want an empty object", a.raw)
 			}
@@ -505,7 +505,7 @@ var scenarios = map[string]scenario{
 		steps: []step{func(c *Service, _, _ *client) error {
 			c.findPushAccount = nil
 			return nil
-		}, ring(time.Minute)},
+		}, ringDoorbell(time.Minute)},
 	},
 	// The adapter sees a pass that failed, rather than ran out of time. The error is the core's own: the connector's
 	// text may name accounts.
@@ -525,24 +525,24 @@ var scenarios = map[string]scenario{
 	},
 	// As bridgev2's RunOnce falls back.
 	"a doorbell connects its account for refreshFor when the connector has no background sync, then disconnects it": {
-		steps: []step{disableBackgroundSync, ring(time.Minute)},
+		steps: []step{disableBackgroundSync, ringDoorbell(time.Minute)},
 		took:  refreshFor,
 		a:     []string{"connect@0s", stampCall("disconnect", refreshFor)},
 	},
 	"Foreground ends a doorbell's connection without background sync, and connects every account afresh": {
-		steps: []step{disableBackgroundSync}, meanwhile: []step{ring(time.Minute)}, then: []step{sendForeground},
+		steps: []step{disableBackgroundSync}, meanwhile: []step{ringDoorbell(time.Minute)}, then: []step{sendForeground},
 		took: later,
 		a:    []string{"connect@0s", stampCall("disconnect", later), stampCall("connect", later)},
 		b:    []string{stampCall("connect", later)},
 	},
 	"a refresh connects every account for refreshFor, and runs no background pass": {
-		steps: []step{refresh(time.Minute)},
+		steps: []step{sendRefresh(time.Minute)},
 		took:  refreshFor,
 		a:     []string{"connect@0s", stampCall("disconnect", refreshFor)},
 		b:     []string{"connect@0s", stampCall("disconnect", refreshFor)},
 	},
 	"a refresh answers deadlineMargin before a near deadline, disconnected": {
-		steps: []step{refresh(near)},
+		steps: []step{sendRefresh(near)},
 		took:  deriveLatestAnswer(near),
 		a:     []string{"connect@0s", stampCall("disconnect", deriveLatestAnswer(near))},
 		b:     []string{"connect@0s", stampCall("disconnect", deriveLatestAnswer(near))},
@@ -550,7 +550,7 @@ var scenarios = map[string]scenario{
 	// The systems debugger's case: the sockets go half-open while the OS sleeps the device. Outside the foreground the
 	// core trusts no connection.
 	"a refresh connects afresh, whatever the sockets seemed": {
-		steps: []step{sendForeground, sendBackground(near), setProbeConns(halfOpen, halfOpen), refresh(near)},
+		steps: []step{sendForeground, sendBackground(near), setProbeConns(halfOpen, halfOpen), sendRefresh(near)},
 		took:  2 * deriveLatestAnswer(near),
 		a: []string{"connect@0s", stampCall("disconnect", deriveLatestAnswer(near)),
 			stampCall("connect", deriveLatestAnswer(near)), stampCall("disconnect", 2*deriveLatestAnswer(near))},
@@ -558,17 +558,17 @@ var scenarios = map[string]scenario{
 			stampCall("connect", deriveLatestAnswer(near)), stampCall("disconnect", 2*deriveLatestAnswer(near))},
 	},
 	"Wake does nothing in the foreground": {
-		steps: []step{sendForeground, ring(time.Minute), refresh(time.Minute)},
+		steps: []step{sendForeground, ringDoorbell(time.Minute), sendRefresh(time.Minute)},
 		a:     []string{"connect@0s"}, b: []string{"connect@0s"},
 	},
 	"Foreground ends a doorbell's pass at once": {
-		meanwhile: []step{ring(time.Minute)}, then: []step{sendForeground},
+		meanwhile: []step{ringDoorbell(time.Minute)}, then: []step{sendForeground},
 		took: later,
 		a:    []string{"background@0s", stampCall("background ended", later), stampCall("connect", later)},
 		b:    []string{stampCall("connect", later)},
 	},
 	"Foreground ends a refresh, and the connections stay": {
-		meanwhile: []step{refresh(time.Minute)}, then: []step{sendForeground},
+		meanwhile: []step{sendRefresh(time.Minute)}, then: []step{sendForeground},
 		took: later,
 		a:    []string{"connect@0s", stampCall("probe", later)}, b: []string{"connect@0s", stampCall("probe", later)},
 	},
@@ -577,21 +577,21 @@ var scenarios = map[string]scenario{
 	"a doorbell sent during Background's grace answers by its deadline, having run nothing, and the grace goes on": {
 		steps:     []step{sendForeground},
 		meanwhile: []step{sendBackground(time.Minute)},
-		then:      []step{expectAnswerAfter(deriveLatestAnswer(near), ring(near))},
+		then:      []step{expectAnswerAfter(deriveLatestAnswer(near), ringDoorbell(near))},
 		took:      backgroundGrace,
 		a:         []string{"connect@0s", stampCall("disconnect", backgroundGrace)},
 		b:         []string{"connect@0s", stampCall("disconnect", backgroundGrace)},
 	},
 	"a doorbell sent during a refresh answers by its deadline, having run nothing": {
-		meanwhile: []step{refresh(time.Minute)},
-		then:      []step{expectAnswerAfter(deriveLatestAnswer(near), ring(near))},
+		meanwhile: []step{sendRefresh(time.Minute)},
+		then:      []step{expectAnswerAfter(deriveLatestAnswer(near), ringDoorbell(near))},
 		took:      refreshFor,
 		a:         []string{"connect@0s", stampCall("disconnect", refreshFor)},
 		b:         []string{"connect@0s", stampCall("disconnect", refreshFor)},
 	},
 	"a doorbell sent during a refresh runs once the refresh ends, when its deadline allows": {
-		meanwhile: []step{refresh(time.Minute)},
-		then:      []step{expectAnswerAfter(deriveLatestAnswer(time.Minute), ring(time.Minute))},
+		meanwhile: []step{sendRefresh(time.Minute)},
+		then:      []step{expectAnswerAfter(deriveLatestAnswer(time.Minute), ringDoorbell(time.Minute))},
 		took:      later + deriveLatestAnswer(time.Minute),
 		a: []string{
 			"connect@0s", stampCall("disconnect", refreshFor), stampCall("background", refreshFor),
@@ -600,14 +600,14 @@ var scenarios = map[string]scenario{
 		b: []string{"connect@0s", stampCall("disconnect", refreshFor)},
 	},
 	"Foreground ends a Wake waiting for its turn, and the refresh it waits behind": {
-		meanwhile: []step{refresh(time.Minute), expectAnswerAfter(later, ring(time.Minute))},
+		meanwhile: []step{sendRefresh(time.Minute), expectAnswerAfter(later, ringDoorbell(time.Minute))},
 		then:      []step{sendForeground},
 		took:      later,
 		a:         []string{"connect@0s", stampCall("probe", later)}, b: []string{"connect@0s", stampCall("probe", later)},
 	},
 	// Go reads a missing Timestamp as 1970.
 	"a refresh whose deadline has passed touches no account": {
-		steps: []step{refresh(-time.Second)},
+		steps: []step{sendRefresh(-time.Second)},
 	},
 	"a Wake with no deadline does nothing": {
 		steps: []step{func(c *Service, a, _ *client) error {
