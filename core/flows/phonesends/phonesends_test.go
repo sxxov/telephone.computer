@@ -104,7 +104,8 @@ var errRead = errors.New("read")
 // readTimeline reads the chat's timeline as the app first draws it: the stream's first snapshot of its newest rows.
 func readTimeline(t *testing.T, c *core.Core, chat string) []*corev1.TimelineRow {
 	var rows []*corev1.TimelineRow
-	err := c.Services.Chat.ObserveTimeline(context.Background(), &corev1.ObserveTimelineRequest{ChatKey: chat, Limit: window},
+	err := c.Services.Chat.ObserveTimeline(context.Background(),
+		&corev1.ObserveTimelineRequest{ChatKey: chat, Limit: window},
 		func(update *corev1.ObserveTimelineResponse) error {
 			if !update.GetSnapshot() {
 				return nil
