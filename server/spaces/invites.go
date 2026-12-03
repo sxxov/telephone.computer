@@ -73,13 +73,13 @@ func (s *Service) RevokeInvite(ctx context.Context, req apiv1server.RevokeInvite
 }
 
 // CreateLink makes the Space's invite link for InviteLasts, replacing the one before, and answers its token, which the
-// server keeps only as a digest (identity.InviteLink).
+// server keeps only as a digest (identity.CreateInviteLink).
 func (s *Service) CreateLink(ctx context.Context, req apiv1server.CreateLinkRequest) (*apiv1.CreateLinkResponse, error) {
 	var res *apiv1.CreateLinkResponse
 	err := s.changeForMembers(ctx, authz.ManageInvites, authz.Resource{Space: req.SpaceId},
 		func(q *controldb.Queries, _ *sql.Tx, g authz.Grant) (bool, error) {
 			expires := time.UnixMilli(g.At().Add(InviteLasts).UnixMilli())
-			link, token, err := identity.InviteLink(expires)
+			link, token, err := identity.CreateInviteLink(expires)
 			if err != nil {
 				return false, err
 			}
@@ -148,7 +148,7 @@ func (s *Service) RequestToJoin(ctx context.Context, req apiv1server.SpaceServic
 	err := s.control.Write(ctx, func(tx *sql.Tx) error {
 		q := controldb.New(tx)
 		link, err := q.LinkSpace(ctx, controldb.LinkSpaceParams{
-			Token: identity.LinkDigest(req.Token), Now: time.Now().UnixMilli(),
+			Token: identity.HashLinkToken(req.Token), Now: time.Now().UnixMilli(),
 		})
 		if errors.Is(err, sql.ErrNoRows) {
 			return connect.NewError(connect.CodeNotFound, ErrNoLink)

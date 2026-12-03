@@ -38,12 +38,12 @@ type Service struct {
 	appStore *appStoreAPI
 	play     *googlePlayClient
 	playAPI  *playStoreAPI
-	pushes   *oidc.Pushes
+	pushes   *oidc.PushChecker
 }
 
 // New returns the Service for the stores cfg turns on. It trusts roots as the App Store's (LoadAppleRoots, or a test's
-// own), checks Play's pushes with tokens' copy of Google's keys (oidc.Checker's Pushes), calls the stores' APIs
-// through client, and logs through logger.
+// own), checks Play's pushes with tokens' copy of Google's keys (oidc.Checker's BuildPushChecker), calls the stores'
+// APIs through client, and logs through logger.
 func New(cfg config.StoreBilling, control *database.File, tokens *oidc.Checker, roots *x509.CertPool, client *http.Client,
 	logger *slog.Logger,
 ) *Service {
@@ -55,7 +55,7 @@ func New(cfg config.StoreBilling, control *database.File, tokens *oidc.Checker, 
 	if p := cfg.Play; p.PackageName != "" {
 		s.play = &googlePlayClient{packageName: p.PackageName}
 		s.playAPI = &playStoreAPI{client: client, packageName: p.PackageName, tokens: google.New(p.Account, playStoreScope, client)}
-		s.pushes = tokens.BuildPushes(p)
+		s.pushes = tokens.BuildPushChecker(p)
 	}
 	return s
 }

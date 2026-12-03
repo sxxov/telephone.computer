@@ -83,7 +83,7 @@ func (s *Service) SetPushRegistration(ctx context.Context, req apiv1server.SetPu
 	*apiv1.SetPushRegistrationResponse, error,
 ) {
 	caller := session.ReadCaller(ctx)
-	echoed := req.Challenge.CountBytes() > 0 && s.challenges.take(req.Gateway, req.Token, req.Challenge)
+	echoed := req.Challenge.CountBytes() > 0 && s.challenges.takeEcho(req.Gateway, req.Token, req.Challenge)
 	secret, err := generateToken()
 	if err != nil {
 		return nil, err

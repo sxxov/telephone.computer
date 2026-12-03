@@ -10,7 +10,6 @@ import (
 	"github.com/google/uuid"
 
 	"telephone.computer/server/api/gen/api/v1/apiv1server"
-	"telephone.computer/server/authz"
 	"telephone.computer/server/identity/oidc"
 	"telephone.computer/server/identity/session"
 	"telephone.computer/server/store/control"
@@ -28,7 +27,7 @@ var errSignedIn = errors.New("the ID token has signed in already: sign in with t
 // pass answers oidc's refusal, Unauthenticated, saying which check failed; the provider's keys out of reach answer
 // Unavailable.
 func (s *Service) SignIn(ctx context.Context, req apiv1server.SignInRequest) (*apiv1.SignInResponse, error) {
-	who, err := s.check(ctx, req.Provider, req.IdToken, req.Nonce)
+	who, err := s.checkSignInToken(ctx, req.Provider, req.IdToken, req.Nonce)
 	if err != nil {
 		return nil, err
 	}
@@ -39,7 +38,7 @@ func (s *Service) SignIn(ctx context.Context, req apiv1server.SignInRequest) (*a
 	err = s.control.Write(ctx, func(tx *sql.Tx) error {
 		now := time.Now()
 		q := controldb.New(tx)
-		if err := take(ctx, q, who, now); err != nil {
+		if err := takeSignInNonce(ctx, q, who, now); err != nil {
 			return err
 		}
 		subject := digest.Sum(digest.ProviderSubject, who.Subject)
@@ -80,10 +79,10 @@ func (s *Service) keepEmail(ctx context.Context, q *controldb.Queries, user, ema
 	return control.BumpState(ctx, q, user, now)
 }
 
-// check checks a provider's ID token and the nonce behind it, as SignIn and DeleteAccount take them. A token that does
-// not pass answers oidc's refusal, Unauthenticated, saying which check failed; the provider's keys out of reach
-// answer Unavailable.
-func (s *Service) check(ctx context.Context, provider apiv1.Provider, token, nonce sensitive.Secret) (
+// checkSignInToken checks a provider's ID token and the nonce behind it, as SignIn and DeleteAccount take them. A token
+// that does not pass answers oidc's refusal, Unauthenticated, saying which check failed; the provider's keys out of
+// reach answer Unavailable.
+func (s *Service) checkSignInToken(ctx context.Context, provider apiv1.Provider, token, nonce sensitive.Secret) (
 	oidc.Identity, error,
 ) {
 	who, err := s.tokens.Check(ctx, provider, token, nonce, time.Now())
@@ -94,11 +93,11 @@ func (s *Service) check(ctx context.Context, provider apiv1.Provider, token, non
 	return who, err // a *connect.Error of oidc's own, whose text is its check's
 }
 
-// take takes the nonce of who's token through q, the call's write, at now, which the write read once the writer was
-// the call's: a token past its time by then is refused, and so is one whose nonce was taken before. A sign-in that
-// committed while this one waited read its clock earlier, so the nonces it forgot are of tokens already past their time
-// then, and so at now.
-func take(ctx context.Context, q *controldb.Queries, who oidc.Identity, now time.Time) error {
+// takeSignInNonce takes the nonce of who's token through q, the call's write, at now, which the write read once the
+// writer was the call's: a token past its time by then is refused, and so is one whose nonce was taken before. A
+// sign-in that committed while this one waited read its clock earlier, so the nonces it forgot are of tokens already
+// past their time then, and so at now.
+func takeSignInNonce(ctx context.Context, q *controldb.Queries, who oidc.Identity, now time.Time) error {
 	if err := who.CheckValidAt(now); err != nil {
 		return err
 	}
@@ -115,67 +114,6 @@ func take(ctx context.Context, q *controldb.Queries, who oidc.Identity, now time
 		return connect.NewError(connect.CodeUnauthenticated, errSignedIn)
 	}
 	return nil
-}
-
-// errNotYou refuses a deletion whose fresh token names another person than the caller, or comes from another provider
-// than the one they signed up with.
-var errNotYou = errors.New("the ID token does not name this account: sign in again with the provider and account " +
-	"you signed up with")
-
-// DeleteAccount deletes the caller's account once a fresh token from their provider names them (C126). One write takes
-// the token's nonce, logs the deletion and deletes the users row, whose cascade signs every device out, ending its
-// session, with its push registrations, memberships and subscriptions (RFC §7.7); a Space owner is refused first
-// (authz.Depart). It answers once the bucket holds a copy with the deletion, waiting outside the write, so a restore
-// never brings the account back (RFC §7.2). The write also queues the erasure of what the account left elsewhere, its
-// tenant file last, with its chats read before the cascade takes them (Erasure); every boot erases a logged deletion's
-// tenant file and re-queues each erasure not finished.
-func (s *Service) DeleteAccount(ctx context.Context, req apiv1server.DeleteAccountRequest) (
-	*apiv1.DeleteAccountResponse, error,
-) {
-	caller := session.ReadCaller(ctx)
-	who, err := s.check(ctx, req.Provider, req.IdToken, req.Nonce)
-	if err != nil {
-		return nil, err
-	}
-	if err := s.control.Write(ctx, func(tx *sql.Tx) error {
-		now := time.Now()
-		q := controldb.New(tx)
-		if err := take(ctx, q, who, now); err != nil {
-			return err
-		}
-		// A device signed out while the call ran, by a deletion of its account among others, answers as the gate does.
-		signedIn, err := q.CheckDeviceSignedIn(ctx, caller.Device)
-		switch {
-		case err != nil:
-			return err
-		case !signedIn:
-			return session.RefuseSignedOut()
-		}
-		user, err := q.FindUserBySubject(ctx, controldb.FindUserBySubjectParams{
-			Provider: req.Provider, Subject: digest.Sum(digest.ProviderSubject, who.Subject),
-		})
-		switch {
-		case errors.Is(err, sql.ErrNoRows) || err == nil && user != caller.User:
-			return connect.NewError(connect.CodePermissionDenied, errNotYou)
-		case err != nil:
-			return err
-		}
-		return authz.DepartSpaces(ctx, tx, user, func() error {
-			if err := q.LogDeletion(ctx, controldb.LogDeletionParams{UserID: user, DeletedAt: now.UnixMilli()}); err != nil {
-				return err
-			}
-			if err := queueErasure(ctx, q, user, now); err != nil {
-				return err
-			}
-			return q.DeleteUser(ctx, user)
-		})
-	}); err != nil {
-		return nil, err
-	}
-	if err := s.landed(ctx); err != nil {
-		return nil, err
-	}
-	return &apiv1.DeleteAccountResponse{}, nil
 }
 
 // SignOut signs the calling device out, as Revoke does another.

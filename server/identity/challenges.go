@@ -55,7 +55,7 @@ func (c *challenges) send(ctx context.Context, device string, gateway apiv1.Push
 	c.mu.Lock()
 	key, now := sentTo{gateway, token}, time.Now()
 	ours := challenge{value: value, at: now}
-	c.forget(now)
+	c.forgetExpired(now)
 	_, paced := c.byDevice[device]
 	if last, ok := c.sent[key]; paced || (ok && now.Sub(last.at) < push.Pace) {
 		c.mu.Unlock()
@@ -78,14 +78,14 @@ func (c *challenges) send(ctx context.Context, device string, gateway apiv1.Push
 	return err
 }
 
-// take reports whether echoed is the challenge sent to token within challengeFor, and spends it, so an echo proves the
-// token once. Any device may echo it, whichever asked for it: only the token's install receives it, so an echo proves
-// the caller holds the token.
-func (c *challenges) take(gateway apiv1.PushGateway, token string, echoed sensitive.Secret) bool {
+// takeEcho reports whether echoed is the challenge sent to token within challengeFor, and spends it, so an echo proves
+// the token once. Any device may echo it, whichever asked for it: only the token's install receives it, so an echo
+// proves the caller holds the token.
+func (c *challenges) takeEcho(gateway apiv1.PushGateway, token string, echoed sensitive.Secret) bool {
 	key := sentTo{gateway, token}
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	c.forget(time.Now())
+	c.forgetExpired(time.Now())
 	sent, ok := c.sent[key]
 	if !ok || !echoes(echoed, sent.value) {
 		return false
@@ -99,8 +99,8 @@ func echoes(echoed sensitive.Secret, sent string) bool {
 	return subtle.ConstantTimeCompare([]byte(sensitive.RevealSecret(echoed)), []byte(sent)) == 1
 }
 
-// forget drops expired echoes and device pacing entries. c.mu is held.
-func (c *challenges) forget(now time.Time) {
+// forgetExpired drops expired echoes and device pacing entries. c.mu is held.
+func (c *challenges) forgetExpired(now time.Time) {
 	for key, sent := range c.sent {
 		if now.Sub(sent.at) >= challengeFor {
 			delete(c.sent, key)

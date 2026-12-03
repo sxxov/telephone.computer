@@ -63,7 +63,7 @@ places:
     - server/replica.wrapCredentials
     - server/identity/oidc.verify
     - (server/identity/oidc.provider).decode
-    - server/identity.LinkDigest
+    - server/identity.HashLinkToken
     - server/billing.parseKey
     - server/billing.authorize
     - server/push/fcm.authorize

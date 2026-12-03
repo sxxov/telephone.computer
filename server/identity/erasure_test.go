@@ -133,7 +133,7 @@ func TestADeletedAccountsErasureFinishesThroughEveryFailure(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				log := sink.New(t)
 				f := control.Open(t)
-				s := serve(f, log)
+				s := buildService(f, log)
 				dir := t.TempDir()
 				if err := os.Mkdir(filepath.Join(dir, store.TenantFiles), 0o700); err != nil {
 					t.Fatal(err)

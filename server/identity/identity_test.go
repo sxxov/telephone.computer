@@ -47,23 +47,23 @@ var devIdentity = config.Identity{DevKey: sensitive.NewSecret(string(devKey))}
 // publicURL is the tests' server as devices reach it, with no path, as config.Load keeps it.
 const publicURL = "https://server.test"
 
-// serve returns identity over f, offering the dev provider, logging to log, over a bucket that holds every write at
-// once. It rings no device: startRinging does.
-func serve(f *database.File, log io.Writer) *identity.Service {
-	return serveLanding(f, log, (&bucket.Landing{}).Wait, push.Gateways{})
+// buildService returns identity over f, offering the dev provider, logging to log, over a bucket that holds every write
+// at once. It rings no device: startRinging does.
+func buildService(f *database.File, log io.Writer) *identity.Service {
+	return buildServiceWaitingOn(f, log, (&bucket.Landing{}).Wait, push.Gateways{})
 }
 
-// serveLanding is serve, waiting on landed for the bucket, and sending challenges through gateways.
-func serveLanding(f *database.File, log io.Writer, landed func(context.Context) error,
+// buildServiceWaitingOn is buildService, waiting on landed for the bucket, and sending challenges through gateways.
+func buildServiceWaitingOn(f *database.File, log io.Writer, landed func(context.Context) error,
 	gateways push.Gateways,
 ) *identity.Service {
 	logger := logging.New(log)
 	return identity.New(f, oidc.New(devIdentity, time.Time{}, nil, logger), landed, publicURL, gateways, logger)
 }
 
-// signInAs is the request of a device signing in as the dev account subject, with nonce. The subject holds the
-// sentinel, so a token quoted anywhere, in any encoding, fails the test.
-func signInAs(subject, nonce string) (apiv1server.SignInRequest, error) {
+// makeSignInRequest makes the request of a device signing in as the dev account subject, with nonce. The subject holds
+// the sentinel, so a token quoted anywhere, in any encoding, fails the test.
+func makeSignInRequest(subject, nonce string) (apiv1server.SignInRequest, error) {
 	token, err := oidc.SignDev(devKey, subject+sink.Sentinel, nonce, time.Now())
 	return apiv1server.SignInRequest{
 		Provider: apiv1.Provider_PROVIDER_DEV, IdToken: sensitive.NewSecret(token), Nonce: sensitive.NewSecret(nonce),
@@ -76,7 +76,7 @@ func formatNonce(n int) string { return fmt.Sprintf("nonce-%022d", n) }
 
 // signIn signs a device in as subject and returns its session.
 func signIn(ctx context.Context, s *identity.Service, subject string, n int) (string, error) {
-	req, err := signInAs(subject, formatNonce(n))
+	req, err := makeSignInRequest(subject, formatNonce(n))
 	if err != nil {
 		return "", err
 	}
@@ -138,8 +138,8 @@ func dumpTable(b *strings.Builder, tx *sql.Tx, table string) error {
 	return errors.Join(rows.Err(), rows.Close())
 }
 
-// count is how many rows of table in f match where.
-func count(f *database.File, table, where string, args ...any) (n int, err error) {
+// countRows counts how many rows of table in f match where.
+func countRows(f *database.File, table, where string, args ...any) (n int, err error) {
 	err = f.Read(context.Background(), func(tx *sql.Tx) error {
 		return tx.QueryRow("SELECT count(*) FROM "+table+" WHERE "+where, args...).Scan(&n)
 	})
@@ -163,7 +163,7 @@ func TestSignInStartsASessionBoundToANewDevice(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		log := sink.New(t)
 		f := control.Open(t)
-		s := serve(f, log)
+		s := buildService(f, log)
 		ctx := t.Context()
 		phone, err := signIn(ctx, s, "ana", 1)
 		if err != nil {
@@ -224,8 +224,8 @@ func TestATokenSignsInOnce(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		log := sink.New(t)
 		f := control.Open(t)
-		s := serve(f, log)
-		req, err := signInAs("ana", formatNonce(1))
+		s := buildService(f, log)
+		req, err := makeSignInRequest("ana", formatNonce(1))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -251,7 +251,7 @@ func TestATokenSignsInOnce(t *testing.T) {
 		if signedIn != 1 || refused != 1 {
 			t.Fatalf("two sign-ins with one token: %d signed in and %d refused, want one each", signedIn, refused)
 		}
-		again, err := signInAs("ben", formatNonce(1))
+		again, err := makeSignInRequest("ben", formatNonce(1))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -260,7 +260,7 @@ func TestATokenSignsInOnce(t *testing.T) {
 				t.Errorf("%s = %v, want Unauthenticated", name, err)
 			}
 		}
-		if n, err := count(f, "devices", "1"); err != nil || n != 1 {
+		if n, err := countRows(f, "devices", "1"); err != nil || n != 1 {
 			t.Errorf("control.db holds %d devices, %v; want 1", n, err)
 		}
 	})
@@ -271,7 +271,7 @@ func TestANonceIsForgottenOnceNoTokenCouldCarryIt(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		f := control.Open(t)
-		s := serve(f, sink.New(t))
+		s := buildService(f, sink.New(t))
 		if _, err := signIn(t.Context(), s, "ana", 1); err != nil {
 			t.Fatal(err)
 		}
@@ -279,14 +279,14 @@ func TestANonceIsForgottenOnceNoTokenCouldCarryIt(t *testing.T) {
 		if _, err := signIn(t.Context(), s, "ana", 2); err != nil {
 			t.Fatal(err)
 		}
-		if n, err := count(f, "sign_in_nonces", "1"); err != nil || n != 2 {
+		if n, err := countRows(f, "sign_in_nonces", "1"); err != nil || n != 2 {
 			t.Fatalf("control.db holds %d nonces, %v; want both, the first until its last instant", n, err)
 		}
 		time.Sleep(time.Millisecond)
 		if _, err := signIn(t.Context(), s, "ana", 3); err != nil {
 			t.Fatal(err)
 		}
-		if n, err := count(f, "sign_in_nonces", "1"); err != nil || n != 2 {
+		if n, err := countRows(f, "sign_in_nonces", "1"); err != nil || n != 2 {
 			t.Fatalf("control.db holds %d nonces, %v; want the last two", n, err)
 		}
 	})
@@ -299,10 +299,10 @@ func TestAReplayWaitingBesideALaterSignInStaysRefused(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		f := control.Open(t)
-		s := serve(f, sink.New(t))
+		s := buildService(f, sink.New(t))
 		ctx := t.Context()
 		for trial := range 20 {
-			used, err := signInAs("ana", formatNonce(2*trial))
+			used, err := makeSignInRequest("ana", formatNonce(2*trial))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -322,7 +322,7 @@ func TestAReplayWaitingBesideALaterSignInStaysRefused(t *testing.T) {
 			racers.Go(func() { _, replayed = s.SignIn(ctx, used) })
 			synctest.Wait()
 			time.Sleep(time.Second)
-			later, err := signInAs("ben", formatNonce(2*trial+1))
+			later, err := makeSignInRequest("ben", formatNonce(2*trial+1))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -383,7 +383,7 @@ func TestSignInRefusesATokenThatDoesNotPass(t *testing.T) {
 				offered.Google = []string{"client-1"}
 				tokens := oidc.New(offered, time.Time{}, google, logger)
 				s := identity.New(f, tokens, (&bucket.Landing{}).Wait, publicURL, push.Gateways{}, logger)
-				req, err := signInAs("ana", formatNonce(1))
+				req, err := makeSignInRequest("ana", formatNonce(1))
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -395,7 +395,7 @@ func TestSignInRefusesATokenThatDoesNotPass(t *testing.T) {
 				if form, holds := sink.FindSentinel(err.Error()); holds {
 					t.Errorf("the answer quotes the token, %s: %v", form, err)
 				}
-				if n, err := count(f, "devices", "1"); err != nil || n != 0 {
+				if n, err := countRows(f, "devices", "1"); err != nil || n != 0 {
 					t.Errorf("control.db holds %d devices, %v; want none", n, err)
 				}
 			})
@@ -410,7 +410,7 @@ func TestASessionThatSignedOutIsRefusedAtOnce(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		log := sink.New(t)
 		f := control.Open(t)
-		s := serve(f, log)
+		s := buildService(f, log)
 		ctx := t.Context()
 		live, err := signIn(ctx, s, "ana", 1)
 		if err != nil {
@@ -492,10 +492,10 @@ func TestRevokeSignsADeviceOutAtOnce(t *testing.T) {
 		if listed, err := listDevices(ctx, s, phone); err != nil || len(listed) != 1 || !listed[0].GetCurrent() {
 			t.Errorf("ana's devices = %v, %v; want the phone alone", listed, err)
 		}
-		if n, err := count(f, "push_registrations", "device_id = ?", lostID); err != nil || n != 0 {
+		if n, err := countRows(f, "push_registrations", "device_id = ?", lostID); err != nil || n != 0 {
 			t.Errorf("the revoked device keeps %d push registrations, %v; want none", n, err)
 		}
-		if n, err := count(f, "push_logins", "device_id = ?", lostID); err != nil || n != 0 {
+		if n, err := countRows(f, "push_logins", "device_id = ?", lostID); err != nil || n != 0 {
 			t.Errorf("the revoked device keeps %d logins' endpoints, %v; want none", n, err)
 		}
 	})
@@ -513,7 +513,7 @@ func TestARevocationAnswersOnceTheBucketHoldsIt(t *testing.T) {
 			landing  bucket.Landing
 			sessions []string // whose sessions must be refused while the call waits
 		)
-		s := serveLanding(f, log, landing.Wait, push.Gateways{})
+		s := buildServiceWaitingOn(f, log, landing.Wait, push.Gateways{})
 		landing.RunDuring(func() {
 			for _, gone := range sessions {
 				_, err := endpoint.Admit(ctx, s.Control(), apiv1connect.DeviceServiceListProcedure, gone)
@@ -570,7 +570,7 @@ func TestReportSetupLogsTheStepsHeldUp(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		log := sink.New(t)
 		f := control.Open(t)
-		s := serve(f, log)
+		s := buildService(f, log)
 		held, err := signIn(t.Context(), s, "ana", 1)
 		if err != nil {
 			t.Fatal(err)

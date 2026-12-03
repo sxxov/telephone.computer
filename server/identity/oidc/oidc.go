@@ -94,8 +94,8 @@ func (i Identity) CheckValidAt(now time.Time) error {
 // Checker checks the tokens of the providers a server offers.
 type Checker struct {
 	providers map[apiv1.Provider]provider
-	// google is Google's published keys, which its sign-in tokens and Pub/Sub's push tokens (Pushes) share, fetched
-	// once a check needs them.
+	// google is Google's published keys, which its sign-in tokens and Pub/Sub's push tokens (PushChecker) share,
+	// fetched once a check needs them.
 	google *keySet
 	// issuedAfter, unless zero, is the earliest issue time a token may carry: one issued earlier may have signed in on
 	// the host before a restore, which lost its nonce.
@@ -113,9 +113,9 @@ type provider struct {
 }
 
 // New returns a Checker for the providers cfg offers, which fetches Apple's and Google's keys through client and logs a
-// fetch that fails through logger. It holds Google's keys whether or not it offers Google sign-in, for Pushes. Unless
-// restored is zero, the time the data directory was last restored from its backup (replica.ReadRestoredMarker), it
-// refuses every token issued before then, give or take the leeway: the lost host may have taken its nonce after the
+// fetch that fails through logger. It holds Google's keys whether or not it offers Google sign-in, for PushChecker.
+// Unless restored is zero, the time the data directory was last restored from its backup (replica.ReadRestoredMarker),
+// it refuses every token issued before then, give or take the leeway: the lost host may have taken its nonce after the
 // last copy, so the restored server would take it again (RFC §7.2).
 func New(cfg config.Identity, restored time.Time, client *http.Client, logger *slog.Logger) *Checker {
 	c := &Checker{

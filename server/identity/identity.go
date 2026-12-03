@@ -28,7 +28,6 @@ const tokenBytes = 32
 // server offers tells two addresses apart by it.
 func HashEmail(address string) string { return digest.Sum(digest.Email, strings.ToLower(address)) }
 
-// Service serves AuthService and DeviceService over control.db.
 type Service struct {
 	control *database.File
 	tokens  *oidc.Checker

@@ -18,18 +18,18 @@ import (
 // subscription's, or one whose email Google has not verified.
 var ErrPushAccount = errors.New("the push token is not from the push subscription's service account")
 
-// Pushes checks the token Pub/Sub signs each push to an authenticated push subscription with: a Google ID token whose
-// audience is the subscription's and whose email is the service account the subscription pushes as. Google signs it
-// with the keys it signs sign-in tokens with.
-type Pushes struct {
+// PushChecker checks the token Pub/Sub signs each push to an authenticated push subscription with: a Google ID token
+// whose audience is the subscription's and whose email is the service account the subscription pushes as. Google signs
+// it with the keys it signs sign-in tokens with.
+type PushChecker struct {
 	provider provider
 	account  string
 }
 
-// BuildPushes returns the check of the pushes of the Play push subscription cfg names, through c's copy of Google's
-// keys, which a Google sign-in shares.
-func (c *Checker) BuildPushes(cfg config.PlayStore) *Pushes {
-	return &Pushes{
+// BuildPushChecker returns the check of the pushes of the Play push subscription cfg names, through c's copy of
+// Google's keys, which a Google sign-in shares.
+func (c *Checker) BuildPushChecker(cfg config.PlayStore) *PushChecker {
+	return &PushChecker{
 		provider: provider{
 			issuers: googleIssuers, audiences: jwt.Audience{cfg.PushAudience}, algorithm: jose.RS256, key: c.google.findKey,
 		},
@@ -37,7 +37,7 @@ func (c *Checker) BuildPushes(cfg config.PlayStore) *Pushes {
 	}
 }
 
-// pushClaims are the claims Pushes reads.
+// pushClaims are the claims PushChecker reads.
 type pushClaims struct {
 	jwt.Claims
 	Email         string `json:"email"`
@@ -47,7 +47,7 @@ type pushClaims struct {
 // Check reports whether a push's header carries Pub/Sub's token for the subscription at now, as a bearer token in
 // its Authorization: a credential, so it is a Secret from the moment Check reads it until decode reveals it. Its error
 // is one of the Err values, ErrUnavailable among them.
-func (p *Pushes) Check(ctx context.Context, header http.Header, now time.Time) error {
+func (p *PushChecker) Check(ctx context.Context, header http.Header, now time.Time) error {
 	token, ok := strings.CutPrefix(header.Get("Authorization"), "Bearer ")
 	if !ok {
 		return ErrMalformed

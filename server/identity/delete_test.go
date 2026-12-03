@@ -26,8 +26,9 @@ import (
 	"telephone.computer/shared/sensitive"
 )
 
-// deleteAs is the request of a device deleting its account with a fresh dev token for subject, made with nonce.
-func deleteAs(subject, nonce string) (apiv1server.DeleteAccountRequest, error) {
+// makeDeleteRequest makes the request of a device deleting its account with a fresh dev token for subject, made with
+// nonce.
+func makeDeleteRequest(subject, nonce string) (apiv1server.DeleteAccountRequest, error) {
 	token, err := oidc.SignDev(devKey, subject+sink.Sentinel, nonce, time.Now())
 	return apiv1server.DeleteAccountRequest{
 		Provider: apiv1.Provider_PROVIDER_DEV, IdToken: sensitive.NewSecret(token), Nonce: sensitive.NewSecret(nonce),
@@ -40,7 +41,7 @@ func deleteAccount(ctx context.Context, s *identity.Service, held, subject strin
 	if err != nil {
 		return err
 	}
-	req, err := deleteAs(subject, formatNonce(n))
+	req, err := makeDeleteRequest(subject, formatNonce(n))
 	if err != nil {
 		return err
 	}
@@ -57,9 +58,9 @@ func findUser(ctx context.Context, s *identity.Service, held string) (string, er
 	return session.ReadCaller(ctx).User, nil
 }
 
-// join makes user a member of the Space space with role, creating the Space unless it exists, and gives each of
+// joinSpace makes user a member of the Space space with role, creating the Space unless it exists, and gives each of
 // user's devices a push registration: the rows a deletion's cascade must take.
-func join(ctx context.Context, f *database.File, space, user string, role apiv1.Role) error {
+func joinSpace(ctx context.Context, f *database.File, space, user string, role apiv1.Role) error {
 	return f.Write(ctx, func(tx *sql.Tx) error {
 		if _, err := tx.ExecContext(ctx, `INSERT INTO spaces (id, name, plan, created_at) VALUES (?, 'Team', 'team', 1)
 			ON CONFLICT (id) DO NOTHING`, space); err != nil {
@@ -85,7 +86,7 @@ func countHeld(f *database.File, user string) (int, error) {
 		{"push_registrations", "device_id IN (SELECT id FROM devices WHERE user_id = ?)"},
 		{"space_members", "user_id = ?"},
 	} {
-		m, err := count(f, c.table, c.where, user)
+		m, err := countRows(f, c.table, c.where, user)
 		if err != nil {
 			return 0, err
 		}
@@ -117,7 +118,7 @@ func TestDeletingAnAccountSignsEveryDeviceOutAndLogsIt(t *testing.T) {
 	log := sink.New(t)
 	f := control.Open(t)
 	ctx := t.Context()
-	s := serve(f, log)
+	s := buildService(f, log)
 	phone, err := signIn(ctx, s, "ana", 1)
 	if err != nil {
 		t.Fatal(err)
@@ -138,10 +139,10 @@ func TestDeletingAnAccountSignsEveryDeviceOutAndLogsIt(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := join(ctx, f, "space", ben, apiv1.Role_ROLE_OWNER); err != nil {
+	if err := joinSpace(ctx, f, "space", ben, apiv1.Role_ROLE_OWNER); err != nil {
 		t.Fatal(err)
 	}
-	if err := join(ctx, f, "space", ana, apiv1.Role_ROLE_MEMBER); err != nil {
+	if err := joinSpace(ctx, f, "space", ana, apiv1.Role_ROLE_MEMBER); err != nil {
 		t.Fatal(err)
 	}
 	bens, err := countHeld(f, ben)
@@ -173,7 +174,7 @@ func TestDeletingAnAccountSignsEveryDeviceOutAndLogsIt(t *testing.T) {
 	if _, err := listDevices(ctx, s, other); err != nil {
 		t.Errorf("the other member's session = %v; want it live", err)
 	}
-	if n, err := count(f, "deferred", "kind = 'doorbell'"); err != nil || n != 1 {
+	if n, err := countRows(f, "deferred", "kind = 'doorbell'"); err != nil || n != 1 {
 		t.Errorf("the deletion scheduled %d doorbells (%v); want the other member's device's alone", n, err)
 	}
 	if v, err := readVersion(f, "user_id = ?", ben); err != nil || v <= seen {
@@ -201,7 +202,7 @@ func TestADeletionIsRefusedUnlessTheTokenNamesTheCallerAndTheyOwnNoSpace(t *test
 			log := sink.New(t)
 			f := control.Open(t)
 			ctx := t.Context()
-			s := serve(f, log)
+			s := buildService(f, log)
 			phone, err := signIn(ctx, s, "ana", 1)
 			if err != nil {
 				t.Fatal(err)
@@ -214,7 +215,7 @@ func TestADeletionIsRefusedUnlessTheTokenNamesTheCallerAndTheyOwnNoSpace(t *test
 				t.Fatal(err)
 			}
 			if c.role != apiv1.Role_ROLE_UNSPECIFIED {
-				if err := join(ctx, f, "space", ana, c.role); err != nil {
+				if err := joinSpace(ctx, f, "space", ana, c.role); err != nil {
 					t.Fatal(err)
 				}
 			}
@@ -248,7 +249,7 @@ func TestADeletionAnswersOnceTheBucketHoldsIt(t *testing.T) {
 		f := control.Open(t)
 		ctx := t.Context()
 		var landing bucket.Landing
-		s := serveLanding(f, log, landing.Wait, push.Gateways{})
+		s := buildServiceWaitingOn(f, log, landing.Wait, push.Gateways{})
 		phone, err := signIn(ctx, s, "ana", 1)
 		if err != nil {
 			t.Fatal(err)
@@ -287,7 +288,7 @@ func TestSigningInAgainAfterADeletionMakesANewUser(t *testing.T) {
 	log := sink.New(t)
 	f := control.Open(t)
 	ctx := t.Context()
-	s := serve(f, log)
+	s := buildService(f, log)
 	phone, err := signIn(ctx, s, "ana", 1)
 	if err != nil {
 		t.Fatal(err)
@@ -321,7 +322,7 @@ func TestADeletionFromADeviceSignedOutMeanwhileIsRefusedAsSignedOut(t *testing.T
 	log := sink.New(t)
 	f := control.Open(t)
 	ctx := t.Context()
-	s := serve(f, log)
+	s := buildService(f, log)
 	phone, err := signIn(ctx, s, "ana", 1)
 	if err != nil {
 		t.Fatal(err)
@@ -341,7 +342,7 @@ func TestADeletionFromADeviceSignedOutMeanwhileIsRefusedAsSignedOut(t *testing.T
 	if _, err := s.SignOut(out, apiv1server.SignOutRequest{}); err != nil {
 		t.Fatal(err)
 	}
-	req, err := deleteAs("ana", formatNonce(3))
+	req, err := makeDeleteRequest("ana", formatNonce(3))
 	if err != nil {
 		t.Fatal(err)
 	}

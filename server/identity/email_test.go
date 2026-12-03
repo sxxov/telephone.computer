@@ -22,7 +22,7 @@ func TestSignInKeepsTheEmailItsProviderVerified(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		ctx, f := t.Context(), control.Open(t)
-		s := serve(f, sink.New(t))
+		s := buildService(f, sink.New(t))
 		var last int64
 		for i, step := range []struct {
 			name, email, kept string

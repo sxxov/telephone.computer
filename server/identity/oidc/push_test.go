@@ -90,7 +90,7 @@ func TestPushesPassOnlyWithPubSubsTokenForTheSubscription(t *testing.T) {
 					keys = append(keys, serveKeys(http.StatusOK, buildKeySet(map[string]*rsa.PrivateKey{"k1": k1})))
 				}
 				pushes := New(config.Identity{}, time.Time{}, stub.New(t, keys...), logging.New(sink.New(t))).
-					BuildPushes(play)
+					BuildPushChecker(play)
 				if err := pushes.Check(t.Context(), http.Header{"Authorization": {header}}, now); !errors.Is(err, tc.want) {
 					t.Errorf("Check = %v, want %v", err, tc.want)
 				}
@@ -108,7 +108,7 @@ func TestPushesAndGoogleSignInsShareOneFetchOfGooglesKeys(t *testing.T) {
 		now := time.Now()
 		push, err := sign(jose.RS256, k1, "k1", buildPushClaims(now))
 		if err == nil {
-			err = tokens.BuildPushes(play).Check(t.Context(), http.Header{"Authorization": {"Bearer " + push}}, now)
+			err = tokens.BuildPushChecker(play).Check(t.Context(), http.Header{"Authorization": {"Bearer " + push}}, now)
 		}
 		if err != nil {
 			t.Fatalf("the push = %v; want it to pass", err)

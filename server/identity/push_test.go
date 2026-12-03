@@ -37,12 +37,12 @@ func answerDelivered() stub.Exchange { return firebase.Send(http.StatusOK, fireb
 // and FCM's stub, which firebase.ReadRings reads.
 func startRinging(t *testing.T, f *database.File, log io.Writer, sends ...stub.Exchange) (*identity.Service, *http.Client) {
 	sender, client := firebase.New(t, sends...)
-	return serveLanding(f, log, (&bucket.Landing{}).Wait, push.Gateways{FCM: sender}), client
+	return buildServiceWaitingOn(f, log, (&bucket.Landing{}).Wait, push.Gateways{FCM: sender}), client
 }
 
-// set calls SetPushRegistration as the device whose session token is held, for its FCM token, naming login, echoing
-// challenge; it returns the device's id and the answer.
-func set(ctx context.Context, s *identity.Service, held, token, login, challenge string) (
+// setRegistration calls SetPushRegistration as the device whose session token is held, for its FCM token, naming login,
+// echoing challenge; it returns the device's id and the answer.
+func setRegistration(ctx context.Context, s *identity.Service, held, token, login, challenge string) (
 	string, *apiv1.SetPushRegistrationResponse, error,
 ) {
 	ctx, err := endpoint.Admit(ctx, s.Control(), apiv1connect.DeviceServiceSetPushRegistrationProcedure, held)
@@ -76,10 +76,10 @@ func readChallenge(t *testing.T, client *http.Client, token string) string {
 func prove(ctx context.Context, t *testing.T, s *identity.Service, client *http.Client, held, token, login string) (
 	string, string, error,
 ) {
-	if _, res, err := set(ctx, s, held, token, login, ""); err != nil || res.GetProven() || res.GetEndpoint() != "" {
+	if _, res, err := setRegistration(ctx, s, held, token, login, ""); err != nil || res.GetProven() || res.GetEndpoint() != "" {
 		t.Fatalf("the first call = %v, %v; want unproven, with no endpoint", res, err)
 	}
-	device, res, err := set(ctx, s, held, token, login, readChallenge(t, client, token))
+	device, res, err := setRegistration(ctx, s, held, token, login, readChallenge(t, client, token))
 	if err == nil && !res.GetProven() {
 		t.Fatalf("the echo = %v; want proven", res)
 	}
@@ -110,25 +110,25 @@ func TestATokenRingsADeviceOnlyOnceProven(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, res, err := set(ctx, s, held, "fcm-1", "login-a", ""); err != nil || res.GetProven() {
+		if _, res, err := setRegistration(ctx, s, held, "fcm-1", "login-a", ""); err != nil || res.GetProven() {
 			t.Fatalf("the first call = %v, %v; want unproven", res, err)
 		}
-		if n, err := count(f, "push_registrations", "1"); err != nil || n != 0 {
+		if n, err := countRows(f, "push_registrations", "1"); err != nil || n != 0 {
 			t.Fatalf("an unproven call left %d registrations, %v; want none", n, err)
 		}
-		device, first, err := set(ctx, s, held, "fcm-1", "login-a", readChallenge(t, fcm, "fcm-1"))
+		device, first, err := setRegistration(ctx, s, held, "fcm-1", "login-a", readChallenge(t, fcm, "fcm-1"))
 		if err != nil || !first.GetProven() {
 			t.Fatalf("the echo = %v, %v; want proven", first, err)
 		}
-		_, again, err := set(ctx, s, held, "fcm-1", "login-a", "")
+		_, again, err := setRegistration(ctx, s, held, "fcm-1", "login-a", "")
 		if err != nil || !again.GetProven() {
 			t.Fatalf("a call on the proven token = %v, %v; want proven, with no challenge", again, err)
 		}
-		_, other, err := set(ctx, s, held, "fcm-1", "login-b", "")
+		_, other, err := setRegistration(ctx, s, held, "fcm-1", "login-b", "")
 		if err != nil {
 			t.Fatal(err)
 		}
-		_, none, err := set(ctx, s, held, "fcm-1", "", "")
+		_, none, err := setRegistration(ctx, s, held, "fcm-1", "", "")
 		if err != nil || !none.GetProven() || none.GetEndpoint() != "" {
 			t.Fatalf("a call naming no login = %v, %v; want proven, with no endpoint", none, err)
 		}
@@ -146,7 +146,7 @@ func TestATokenRingsADeviceOnlyOnceProven(t *testing.T) {
 				t.Errorf("control.db holds an endpoint's secret:\n%s", rows)
 			}
 		}
-		if n, err := count(f, "push_logins", "device_id = ?", device); err != nil || n != 2 {
+		if n, err := countRows(f, "push_logins", "device_id = ?", device); err != nil || n != 2 {
 			t.Errorf("the device has %d logins' endpoints, %v; want one for each login", n, err)
 		}
 		if rung := firebase.ReadRings(t, fcm); len(rung) != 1 {
@@ -186,7 +186,7 @@ func TestAProvenTokenLeavesEveryOtherDevice(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, res, err := set(ctx, s, eve, "fcm-1", "login-e", "not the challenge"); err == nil ||
+		if _, res, err := setRegistration(ctx, s, eve, "fcm-1", "login-e", "not the challenge"); err == nil ||
 			connect.CodeOf(err) != connect.CodeFailedPrecondition || res != nil {
 			t.Fatalf("eve echoing a challenge she was not sent = %v, %v; want FailedPrecondition", res, err)
 		}
@@ -198,7 +198,7 @@ func TestAProvenTokenLeavesEveryOtherDevice(t *testing.T) {
 			t.Fatal(err)
 		}
 		for _, table := range []string{"push_registrations", "push_logins"} {
-			if n, err := count(f, table, "device_id = ?", oldID); err != nil || n != 0 {
+			if n, err := countRows(f, table, "device_id = ?", oldID); err != nil || n != 0 {
 				t.Errorf("the old device keeps %d rows of %s, %v; want its token gone to the new one", n, table, err)
 			}
 		}
@@ -206,17 +206,17 @@ func TestAProvenTokenLeavesEveryOtherDevice(t *testing.T) {
 		if _, _, err := prove(ctx, t, s, fcm, restored, "fcm-2", ""); err != nil {
 			t.Fatal(err)
 		}
-		if n, err := count(f, "push_logins", "device_id = ?", restoredID); err != nil || n != 1 {
+		if n, err := countRows(f, "push_logins", "device_id = ?", restoredID); err != nil || n != 1 {
 			t.Errorf("after a token change, the device has %d logins' endpoints, %v; want its one kept", n, err)
 		}
 		eveID, _, err := prove(ctx, t, s, fcm, eve, "fcm-2", "login-e")
 		if err != nil {
 			t.Fatalf("eve proving the token = %v, want it taken from ana's device", err)
 		}
-		if n, err := count(f, "push_registrations", "token = 'fcm-2' AND device_id = ?", eveID); err != nil || n != 1 {
+		if n, err := countRows(f, "push_registrations", "token = 'fcm-2' AND device_id = ?", eveID); err != nil || n != 1 {
 			t.Errorf("eve's device has %d registrations of the token, %v; want 1", n, err)
 		}
-		if n, err := count(f, "push_registrations", "device_id = ?", restoredID); err != nil || n != 0 {
+		if n, err := countRows(f, "push_registrations", "device_id = ?", restoredID); err != nil || n != 0 {
 			t.Errorf("ana's device keeps %d registrations, %v; want the token gone to eve's", n, err)
 		}
 	})
@@ -238,7 +238,7 @@ func TestAChallengeIsPacedAndHeldForAMinute(t *testing.T) {
 			t.Fatal(err)
 		}
 		for range 2 {
-			if _, res, err := set(ctx, s, held, "fcm-1", "", ""); err != nil || res.GetProven() {
+			if _, res, err := setRegistration(ctx, s, held, "fcm-1", "", ""); err != nil || res.GetProven() {
 				t.Fatalf("a call = %v, %v; want unproven", res, err)
 			}
 			time.Sleep(10*time.Second - time.Millisecond)
@@ -248,13 +248,13 @@ func TestAChallengeIsPacedAndHeldForAMinute(t *testing.T) {
 		}
 		first := readChallenge(t, fcm, "fcm-1")
 		time.Sleep(time.Minute)
-		if _, res, err := set(ctx, s, held, "fcm-1", "", first); connect.CodeOf(err) != connect.CodeFailedPrecondition {
+		if _, res, err := setRegistration(ctx, s, held, "fcm-1", "", first); connect.CodeOf(err) != connect.CodeFailedPrecondition {
 			t.Fatalf("echoing a challenge a minute old = %v, %v; want FailedPrecondition", res, err)
 		}
 		if _, _, err := prove(ctx, t, s, fcm, held, "fcm-1", ""); err != nil {
 			t.Fatal(err)
 		}
-		if _, res, err := set(ctx, s, held, "fcm-2", "", first); connect.CodeOf(err) != connect.CodeFailedPrecondition {
+		if _, res, err := setRegistration(ctx, s, held, "fcm-2", "", first); connect.CodeOf(err) != connect.CodeFailedPrecondition {
 			t.Fatalf("echoing a spent challenge for another token = %v, %v; want FailedPrecondition", res, err)
 		}
 
@@ -263,25 +263,25 @@ func TestAChallengeIsPacedAndHeldForAMinute(t *testing.T) {
 			t.Fatal(err)
 		}
 		<-time.After(push.Pace)
-		if _, res, err := set(ctx, s, held, "fcm-3", "", ""); err != nil || res.GetProven() {
+		if _, res, err := setRegistration(ctx, s, held, "fcm-3", "", ""); err != nil || res.GetProven() {
 			t.Fatalf("the call of a device that knows the token = %v, %v; want unproven", res, err)
 		}
 		time.Sleep(5 * time.Second)
-		if _, res, err := set(ctx, s, holder, "fcm-3", "", ""); err != nil || res.GetProven() {
+		if _, res, err := setRegistration(ctx, s, holder, "fcm-3", "", ""); err != nil || res.GetProven() {
 			t.Fatalf("the holder's call 5 s later = %v, %v; want unproven, with no challenge of its own", res, err)
 		}
 		if rung := firebase.ReadRings(t, fcm); len(rung) != 3 {
 			t.Fatalf("FCM rang %d challenges, want 3: the holder's call within 10 s sends none", len(rung))
 		}
 		sent := readChallenge(t, fcm, "fcm-3")
-		holderID, res, err := set(ctx, s, holder, "fcm-3", "", sent)
+		holderID, res, err := setRegistration(ctx, s, holder, "fcm-3", "", sent)
 		if err != nil || !res.GetProven() {
 			t.Fatalf("the holder echoing the challenge the other call sent = %v, %v; want proven", res, err)
 		}
-		if n, err := count(f, "push_registrations", "token = 'fcm-3' AND device_id = ?", holderID); err != nil || n != 1 {
+		if n, err := countRows(f, "push_registrations", "token = 'fcm-3' AND device_id = ?", holderID); err != nil || n != 1 {
 			t.Errorf("the holder's device has %d registrations of the token, %v; want 1", n, err)
 		}
-		if _, res, err := set(ctx, s, held, "fcm-3", "", sent); connect.CodeOf(err) != connect.CodeFailedPrecondition {
+		if _, res, err := setRegistration(ctx, s, held, "fcm-3", "", sent); connect.CodeOf(err) != connect.CodeFailedPrecondition {
 			t.Errorf("the other device echoing the spent challenge = %v, %v; want FailedPrecondition", res, err)
 		}
 	})
@@ -300,17 +300,17 @@ func TestOneDeviceSendsOneChallengeAcrossTokensPerPace(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				if _, res, err := set(ctx, s, held, "fcm-1", "", ""); err != nil || res.GetProven() {
+				if _, res, err := setRegistration(ctx, s, held, "fcm-1", "", ""); err != nil || res.GetProven() {
 					t.Fatalf("the first call = %v, %v; want unproven", res, err)
 				}
 				if echo {
-					_, res, err := set(ctx, s, held, "fcm-1", "", readChallenge(t, fcm, "fcm-1"))
+					_, res, err := setRegistration(ctx, s, held, "fcm-1", "", readChallenge(t, fcm, "fcm-1"))
 					if err != nil || !res.GetProven() {
 						t.Fatalf("the echo = %v, %v; want proven", res, err)
 					}
 				}
 				for _, token := range []string{"fcm-2", "fcm-3", "fcm-4"} {
-					if _, res, err := set(ctx, s, held, token, "", ""); err != nil || res.GetProven() {
+					if _, res, err := setRegistration(ctx, s, held, token, "", ""); err != nil || res.GetProven() {
 						t.Errorf("the call for %s = %v, %v; want unproven", token, res, err)
 					}
 				}
@@ -318,7 +318,7 @@ func TestOneDeviceSendsOneChallengeAcrossTokensPerPace(t *testing.T) {
 					t.Fatalf("FCM rang %d challenges within Pace, want 1", len(rung))
 				}
 				<-time.After(push.Pace)
-				if _, res, err := set(ctx, s, held, "fcm-4", "", ""); err != nil || res.GetProven() {
+				if _, res, err := setRegistration(ctx, s, held, "fcm-4", "", ""); err != nil || res.GetProven() {
 					t.Fatalf("the call after Pace = %v, %v; want unproven", res, err)
 				}
 				if readChallenge(t, fcm, "fcm-4") == "" {
@@ -349,19 +349,19 @@ func TestADeviceKeepsThreeLoginsEndpoints(t *testing.T) {
 		endpoints := map[string]string{"login-d": first}
 		kept := func(logins ...string) {
 			for login, pushURL := range endpoints {
-				n, err := count(f, "push_logins", "device_id = ? AND login = ? AND secret = ?", device, login,
+				n, err := countRows(f, "push_logins", "device_id = ? AND login = ? AND secret = ?", device, login,
 					digest.Sum(digest.PushSecret, parseSecret(t, pushURL)))
 				if want := slices.Contains(logins, login); err != nil || (n == 1) != want {
 					t.Errorf("%s's endpoint is kept %d times, %v; want kept: %v", login, n, err, want)
 				}
 			}
-			if n, err := count(f, "push_logins", "device_id = ?", device); err != nil || n != len(logins) {
+			if n, err := countRows(f, "push_logins", "device_id = ?", device); err != nil || n != len(logins) {
 				t.Errorf("the device keeps %d logins' endpoints, %v; want %d", n, err, len(logins))
 			}
 		}
 		for _, login := range []string{"login-c", "login-b", "login-a", "login-c", "login-e"} {
 			time.Sleep(time.Millisecond)
-			_, res, err := set(ctx, s, held, "fcm-1", login, "")
+			_, res, err := setRegistration(ctx, s, held, "fcm-1", login, "")
 			if err != nil || !res.GetProven() {
 				t.Fatalf("setting %s = %v, %v; want proven, with an endpoint", login, res, err)
 			}
@@ -387,10 +387,10 @@ func TestATokenNoGatewayTakesIsRefused(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, res, err := set(ctx, s, held, "fcm-gone", "", ""); connect.CodeOf(err) != connect.CodeFailedPrecondition {
+		if _, res, err := setRegistration(ctx, s, held, "fcm-gone", "", ""); connect.CodeOf(err) != connect.CodeFailedPrecondition {
 			t.Fatalf("a token no install takes = %v, %v; want FailedPrecondition", res, err)
 		}
-		if _, res, err := set(ctx, s, held, "fcm-gone", "", ""); err != nil || res.GetProven() {
+		if _, res, err := setRegistration(ctx, s, held, "fcm-gone", "", ""); err != nil || res.GetProven() {
 			t.Fatalf("calling again at once = %v, %v; want a challenge sent", res, err)
 		}
 		<-time.After(push.Pace)
@@ -429,7 +429,7 @@ func TestAChallengeToAnotherProjectsTokenIsRefused(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				_, res, err := set(ctx, s, held, "fcm-foreign", "", "")
+				_, res, err := setRegistration(ctx, s, held, "fcm-foreign", "", "")
 				if err == nil || connect.CodeOf(err) != tc.want || res != nil {
 					t.Fatalf("the call = %v, %v; want %v", res, err, tc.want)
 				}
@@ -458,7 +458,7 @@ func TestARevokeRacingAPushRegistrationLeavesNone(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		lostID, res, err := set(ctx, s, lost, "fcm-lost", "login-a", "")
+		lostID, res, err := setRegistration(ctx, s, lost, "fcm-lost", "login-a", "")
 		if err != nil || res.GetProven() {
 			t.Fatalf("the first call = %v, %v; want unproven", res, err)
 		}
@@ -488,7 +488,7 @@ func TestARevokeRacingAPushRegistrationLeavesNone(t *testing.T) {
 		})
 		racers.Wait()
 		for _, table := range []string{"push_registrations", "push_logins"} {
-			if n, err := count(f, table, "1"); err != nil || n != 0 {
+			if n, err := countRows(f, table, "1"); err != nil || n != 0 {
 				t.Errorf("control.db keeps %d rows of %s, %v; want none", n, table, err)
 			}
 		}
