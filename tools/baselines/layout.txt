@@ -2,7 +2,3 @@
 # only shrinks. go test ./layout fails on a finding not listed here and on an entry found less often than it says, so
 # the change that fixes a finding lowers its entry by hand. Format: see tools/baselines.
 rules: mounts sharedowners testsubject
-1 testsubject core/networks/whatsapp/appsends_media_test.go#
-1 testsubject core/networks/whatsapp/appsends_test.go#
-1 testsubject core/networks/whatsapp/lossless_test.go#
-1 testsubject core/networks/whatsapp/photos_test.go#

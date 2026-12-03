@@ -1,4 +1,4 @@
-package whatsapp
+package appsends_test
 
 import (
 	"encoding/binary"

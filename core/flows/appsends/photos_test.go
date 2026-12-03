@@ -1,4 +1,4 @@
-package whatsapp
+package appsends_test
 
 import (
 	"bytes"
@@ -13,9 +13,8 @@ import (
 	"time"
 
 	"go.mau.fi/webp"
-	"maunium.net/go/mautrix/event"
 
-	"telephone.computer/core/bridge"
+	corev1 "telephone.computer/core/api/gen/core/v1"
 	"telephone.computer/core/harness/memory"
 )
 
@@ -69,42 +68,44 @@ var photos = map[string]photo{
 	}, sent: true, thumbnail: true},
 }
 
-// A photo the user sends is decoded within the phone's memory, as a file a contact sent the user can be: the connector
-// reads its header, and decodes no image whose pixels would take more than the phone's budget. A JPEG too large goes
-// with no thumbnail, and a PNG or WebP too large to convert to JPEG does not go; a 12-megapixel camera photo goes with
-// its thumbnail. A link preview's image the user sends takes the same thumbnail path. Each photo goes over the
-// app-sends case's connection, to the account's own chat.
+// A photo the user sends is decoded within the phone's memory, as a file a contact sent the user can be: the core reads
+// its size from its header alone, and the connector decodes no image whose pixels would take more than the phone's
+// budget. A JPEG too large goes with no thumbnail, and a PNG or WebP too large to convert to JPEG does not go; a
+// 12-megapixel camera photo goes with its thumbnail. A link preview's image the user sends takes the same thumbnail
+// path. Each photo goes through SendAttachment over the app-sends case's connection, to the account's own chat.
 func TestAPhotoIsDecodedWithinThePhonesMemory(t *testing.T) {
 	entries := readRecordedCase(t, "app-sends")
 	for name, tc := range photos {
 		t.Run(name, func(t *testing.T) {
 			file := tc.file(t)
 			synctest.Test(t, func(t *testing.T) {
-				played := linkAppSends(t, entries)
+				played := startAppSends(t, entries)
 				played.serve(entries[0])
 				played.serve(entries[1])
-				if err := os.WriteFile(filepath.Join(played.started.media, "photo"), file, 0o600); err != nil {
+				path := filepath.Join(played.dir, "photo")
+				if err := os.WriteFile(path, file, 0o600); err != nil {
 					t.Fatal(err)
 				}
 				played.server.AnswerSend(time.Now())
 				// Not parallel, so no other test's allocations join the count.
 				before := memory.MeasureHeap()
-				_, err := played.started.matrix.SendViaOutbox(t.Context(), played.chat, bridge.OutboxText{At: time.Now(),
-					File: &bridge.OutboxFile{Kind: event.MsgImage, Staged: "photo", Name: "photo", Mime: tc.mime}})
+				sent, err := played.core.Services.Chat.SendAttachment(t.Context(), &corev1.SendAttachmentRequest{
+					ChatKey: played.chat, Kind: corev1.AttachmentKind_ATTACHMENT_KIND_IMAGE, Path: path,
+					MimeType: tc.mime, FileName: "photo"})
 				synctest.Wait()
 				if allocated := memory.MeasureHeap() - before; tc.bounded && allocated > memory.PhoneBudget {
 					t.Errorf("sending the photo allocated %d MiB; want at most the phone's %d MiB", allocated>>20,
 						memory.PhoneBudget>>20)
 				}
-				if err != nil {
-					t.Fatal(err)
+				if err != nil || sent.GetQueued() == nil {
+					t.Fatalf("SendAttachment = %v, %v; want it queued", sent, err)
 				}
-				sent := played.server.ListSends()
-				if !tc.sent && len(sent) != 0 {
-					t.Errorf("the connector sent %+v; want nothing", sent)
-				} else if tc.sent && (len(sent) != 1 || sent[0].Message.GetImageMessage() == nil ||
-					len(sent[0].Message.GetImageMessage().GetJPEGThumbnail()) > 0 != tc.thumbnail) {
-					t.Errorf("the connector sent %+v; want the one photo, with a thumbnail: %t", sent, tc.thumbnail)
+				opened := played.server.ListSends()
+				if !tc.sent && len(opened) != 0 {
+					t.Errorf("the connector sent %+v; want nothing", opened)
+				} else if tc.sent && (len(opened) != 1 || opened[0].Message.GetImageMessage() == nil ||
+					len(opened[0].Message.GetImageMessage().GetJPEGThumbnail()) > 0 != tc.thumbnail) {
+					t.Errorf("the connector sent %+v; want the one photo, with a thumbnail: %t", opened, tc.thumbnail)
 				}
 			})
 		})
