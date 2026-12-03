@@ -122,7 +122,7 @@ func TestRunUploadsWhenDueAndPacesCommits(t *testing.T) {
 
 // A KickRun, as when the network is back, makes a window a failed upload holds back due at once; one the server named a
 // time for keeps it.
-func TestAKickRetriesWhatAFailureHeldBack(t *testing.T) {
+func TestAKickRunRetriesWhatAFailureHeldBack(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		start := time.Now()
@@ -220,7 +220,7 @@ func TestARefusalReadsTheStateAgainBeforeTheNextUpload(t *testing.T) {
 // A read of the server's state that fails assigns nothing, so Run passes on no state of the device's own: it reads
 // again uploadBackoffMin later. After a refusal of one chat, the other chat the held state funds sends no window on it
 // before the newer state, which funds neither, arrives.
-func TestAFailedReadPassesNothingAndReadsAgainAfterBackoffMin(t *testing.T) {
+func TestAFailedReadPassesNothingAndReadsAgainAfterUploadBackoffMin(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		s := coreSQLite.Open(t)
@@ -336,7 +336,7 @@ func TestRunReadsTheStateAgainOnceItsMaxAgePasses(t *testing.T) {
 }
 
 // A KickRun, as when the network is back, passes at once, within the pace a commit keeps.
-func TestAKickPassesAtOnce(t *testing.T) {
+func TestAKickRunPassesAtOnce(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		acknowledged, err := backend.AnswerUpload(prepareUpload("M1"), backend.Receipt)

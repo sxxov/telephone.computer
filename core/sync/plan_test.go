@@ -99,7 +99,7 @@ func runCuts(t *testing.T, cases map[string]cutCase) {
 			}
 			windows, through := cutWindows(rows, tc.after, noon, zone)
 			if got := formatCutWindows(windows); !slices.Equal(got, tc.want) || through != tc.through {
-				t.Errorf("cut = %q through %d; want %q through %d", got, through, tc.want, tc.through)
+				t.Errorf("cutWindows = %q through %d; want %q through %d", got, through, tc.want, tc.through)
 			}
 		})
 	}

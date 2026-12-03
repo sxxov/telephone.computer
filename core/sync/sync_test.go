@@ -556,7 +556,7 @@ func TestARefusalTheNextWindowWouldMeetEndsThePass(t *testing.T) {
 // A server that serves no uploads (Unimplemented) is sent the window again uploadBackoffMax later, a wait kept as one
 // the server named: a KickRun, as when the device is back online, leaves it, so no return online sends every window
 // again.
-func TestAKickLeavesTheWaitOfAServerThatServesNoUploads(t *testing.T) {
+func TestAKickRunLeavesTheWaitOfAServerThatServesNoUploads(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		s := coreSQLite.Open(t)
@@ -575,7 +575,7 @@ func TestAKickLeavesTheWaitOfAServerThatServesNoUploads(t *testing.T) {
 		next, err2 := windows.Pass(t.Context(), makeAssigned(backend.ChatKey), true)
 		sent, err3 := countUploads(stubbed)
 		if err := errors.Join(err1, err2, err3); err != nil || sent != 1 || !next.Equal(refused.Add(uploadBackoffMax)) {
-			t.Errorf("after a Kick, Pass = %v, %v after %d uploads; want the one upload, and the window due in %v",
+			t.Errorf("after a KickRun, Pass = %v, %v after %d uploads; want the one upload, and the window due in %v",
 				next, err, sent, uploadBackoffMax)
 		}
 	})

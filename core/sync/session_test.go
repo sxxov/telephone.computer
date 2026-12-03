@@ -172,7 +172,7 @@ func TestTheHeldStateLeavesTheFileAndItsWALAsTheSessionEnds(t *testing.T) {
 			_, err := newSync(s, stub.New(t, next).Transport, app.Host{Token: "t"}).RefreshState(ctx)
 			return err
 		},
-		// Refresh joins the forget's own error, if any, to ErrSignedOut.
+		// RefreshState joins the forget's own error, if any, to ErrSignedOut.
 		"the keychain lost the token": func(ctx context.Context, s *store.Store) error {
 			_, err := newSync(s, stub.New(t).Transport, app.Host{}).RefreshState(ctx)
 			if joined, ok := err.(interface{ Unwrap() []error }); !ok || !slices.Equal(joined.Unwrap(), []error{ErrSignedOut}) {

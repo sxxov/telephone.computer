@@ -113,8 +113,8 @@ func trimPartialMessage(rows []coredb.Message) []coredb.Message {
 	return rows[:len(rows)-len(messages[len(messages)-1])]
 }
 
-func queueWindow(ctx context.Context, q *coredb.Queries, chat coredb.ListPlannedChatsRow, w cutWindow,
-	now int64,
+func queueWindow(
+	ctx context.Context, q *coredb.Queries, chat coredb.ListPlannedChatsRow, w cutWindow, now int64,
 ) error {
 	rowids := make([]int64, len(w.rows))
 	for i, row := range w.rows {
