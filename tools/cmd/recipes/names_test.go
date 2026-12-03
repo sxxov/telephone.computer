@@ -6,7 +6,7 @@ import (
 	"testing"
 )
 
-// tick lets fixtures write code spans as 'x' inside Go strings.
+// formatBackticks lets fixtures write code spans as 'x' inside Go strings.
 func formatBackticks(s string) string { return strings.ReplaceAll(s, "'", "`") }
 
 func TestExtractReadsCodeSpansAndLinksAsNames(t *testing.T) {

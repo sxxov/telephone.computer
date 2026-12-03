@@ -22,7 +22,7 @@ func TestRuleKeepsAKeptNameInItsFileAlone(t *testing.T) {
 		{"Other", "/repo/core/bridge/bridge.go", false},
 	} {
 		if got := rule.Keeps(tc.name, tc.file); got != tc.want {
-			t.Errorf("Holds(%q, %q) = %v, want %v", tc.name, tc.file, got, tc.want)
+			t.Errorf("Keeps(%q, %q) = %v, want %v", tc.name, tc.file, got, tc.want)
 		}
 	}
 }

@@ -56,9 +56,9 @@ func FindMachineSlots(gitDir string) HeavySlots {
 }
 
 // Take takes a slot for holder, waiting while none is free or the disk is under the floor. It calls waiting with what
-// it waits for, a slot or the disk, when that changes, and every 5 minutes while only the holders or the free bytes
-// do. It stops waiting when ctx is done, and returns ctx's error. A process that already runs in a slot (Held) gets
-// that one at once. The lock's Path is the slot, for SlotVar in what the holder starts.
+// it waits for, a slot or the disk, when that changes, and again after retellAfter while only the holders or the free
+// bytes do. It stops waiting when ctx is done, and returns ctx's error. A process that already runs in a slot (Held)
+// gets that one at once. The lock's Path is the slot, for SlotVar in what the holder starts.
 func (h HeavySlots) Take(ctx context.Context, holder string, waiting func(reason string)) (*Lock, error) {
 	if h.Held != "" {
 		return &Lock{Path: h.Held}, nil

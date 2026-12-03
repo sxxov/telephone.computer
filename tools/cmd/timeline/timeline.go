@@ -72,7 +72,7 @@ var errEnough = errors.New("observed enough")
 // UTC.
 func Generate(ctx context.Context, s *store.Store, seed uint64, rows int) ([]Frame, error) {
 	g := newGenerator(s, seed, rows)
-	if err := s.Write(ctx, g.writeSeed(ctx)); err != nil {
+	if err := s.Write(ctx, g.buildSeedWrite(ctx)); err != nil {
 		return nil, err
 	}
 	var frames []Frame

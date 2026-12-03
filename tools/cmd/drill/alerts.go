@@ -90,8 +90,8 @@ func (l *alertLines) Write(p []byte) (int, error) {
 	return l.buf.Write(p)
 }
 
-// countLines returns how many times s appears.
-func (l *alertLines) countLines(s string) int {
+// countMatches returns how many times s appears.
+func (l *alertLines) countMatches(s string) int {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	return strings.Count(l.buf.String(), s)

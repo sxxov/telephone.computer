@@ -145,7 +145,7 @@ func (f *flow) followThrough(x ast.Expr) ([]ast.Expr, bool) {
 			}
 			return nil, true
 		}
-		if fn := typeutil.StaticCallee(info, x); f.markRevealed(fn) != 0 || f.isEncoder(fn) || f.isSender(fn) {
+		if fn := typeutil.StaticCallee(info, x); f.readRevealMark(fn) != 0 || f.isEncoder(fn) || f.isSender(fn) {
 			return []ast.Expr{x}, true
 		}
 		return nil, false
@@ -205,7 +205,7 @@ func (f *revealWalk) judgeLeaf(x ast.Expr, result int, hidden, whole bool) mark 
 			}
 		}
 	case *ast.CallExpr:
-		if source := f.markRevealed(typeutil.StaticCallee(info, x)); source != 0 {
+		if source := f.readRevealMark(typeutil.StaticCallee(info, x)); source != 0 {
 			return source & f.kind
 		}
 		if tuple, ok := info.TypeOf(x).(*types.Tuple); ok && result < 0 {

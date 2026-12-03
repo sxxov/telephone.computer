@@ -152,8 +152,8 @@ func parseADBSteps(args []string) ([]appStep, string) {
 	return steps, ""
 }
 
-// literal is a word of a tools/cmd/https read that the shell passes on as it is, a flag or a path: no expansion, glob
-// or quote inside it can turn it into another flag, -dev for one.
+// literalPattern matches a word of a tools/cmd/https read that the shell passes on as it is, a flag or a path: no
+// expansion, glob or quote inside it can turn it into another flag, -dev for one.
 var literalPattern = regexp.MustCompile(`^[\w./=-]+$`)
 
 // stripQuotes returns words with the quotes around each trimmed, as the shell passes them on.

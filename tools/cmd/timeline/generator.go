@@ -63,8 +63,9 @@ func newGenerator(s *store.Store, seed uint64, rows int) *generator {
 	return g
 }
 
-// writeSeed is the write of the account, the chat, its people, and the newest history the first snapshot shows.
-func (g *generator) writeSeed(ctx context.Context) func(*coredb.Queries) error {
+// buildSeedWrite returns the write of the account, the chat, its people, and the newest history the first snapshot
+// shows.
+func (g *generator) buildSeedWrite(ctx context.Context) func(*coredb.Queries) error {
 	return func(q *coredb.Queries) error {
 		account, err := q.ReadAccount(ctx, coredb.ReadAccountParams{Network: network, LoginID: self})
 		if err != nil {
@@ -79,7 +80,7 @@ func (g *generator) writeSeed(ctx context.Context) func(*coredb.Queries) error {
 				return err
 			}
 		}
-		return g.insertMessages(ctx, g.takePage(snapshotRows)...)(q)
+		return g.buildInsertWrite(ctx, g.takePage(snapshotRows)...)(q)
 	}
 }
 
@@ -140,7 +141,7 @@ func (g *generator) buildEvent(ctx context.Context, kind Kind) (func(*coredb.Que
 	}
 	switch kind {
 	case Prepend:
-		return g.insertMessages(ctx, g.takePage(pageRows)...), nil
+		return g.buildInsertWrite(ctx, g.takePage(pageRows)...), nil
 	case Incoming:
 		var messages []coredb.InsertMessageParams
 		for range g.countBurst() {
@@ -151,7 +152,7 @@ func (g *generator) buildEvent(ctx context.Context, kind Kind) (func(*coredb.Que
 			}
 			messages = append(messages, g.buildMessage(author, corev1.MessageStatus_MESSAGE_STATUS_DELIVERED))
 		}
-		return g.insertMessages(ctx, messages...), nil
+		return g.buildInsertWrite(ctx, messages...), nil
 	case Send:
 		g.clock = g.clock.Add(g.pickLiveStep())
 		message := g.buildMessage(self, corev1.MessageStatus_MESSAGE_STATUS_PENDING)
@@ -165,9 +166,9 @@ func (g *generator) buildEvent(ctx context.Context, kind Kind) (func(*coredb.Que
 			return nil
 		}, nil
 	case Ticks:
-		return g.tickStages(ctx), nil
+		return g.buildTickWrite(ctx), nil
 	case Gap:
-		return g.insertMessages(ctx, g.takeGap()), nil
+		return g.buildInsertWrite(ctx, g.takeGap()), nil
 	case Edit:
 		row, rowid, err := g.readTarget(ctx)
 		if err != nil {
@@ -189,8 +190,8 @@ func (g *generator) buildEvent(ctx context.Context, kind Kind) (func(*coredb.Que
 	panic("unreachable: the snapshot is the observer's first update, which no write makes")
 }
 
-// insertMessages is the write of messages to the chat, in order.
-func (g *generator) insertMessages(ctx context.Context, messages ...coredb.InsertMessageParams) func(*coredb.Queries) error {
+// buildInsertWrite returns the write of messages to the chat, in order.
+func (g *generator) buildInsertWrite(ctx context.Context, messages ...coredb.InsertMessageParams) func(*coredb.Queries) error {
 	return func(q *coredb.Queries) error {
 		for _, message := range messages {
 			message.ChatID = g.chat
@@ -213,9 +214,9 @@ func (g *generator) countBurst() int {
 	return 1
 }
 
-// tickStages is the write that moves every message at one stage on to the next; one pending send in ten fails instead,
-// and a later tick retries it.
-func (g *generator) tickStages(ctx context.Context) func(*coredb.Queries) error {
+// buildTickWrite returns the write that moves every message at one stage on to the next; one pending send in ten fails
+// instead, and a later tick retries it.
+func (g *generator) buildTickWrite(ctx context.Context) func(*coredb.Queries) error {
 	var at []tickStep
 	for _, step := range ticks {
 		if len(g.stage[step.from]) > 0 {

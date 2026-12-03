@@ -310,8 +310,8 @@ func (f *flow) isOwnField(lhs ast.Expr) bool {
 	})
 }
 
-// checkFunc reports each revealed value in decl that goes where it may leave, as consumed says in a consumer's body,
-// and on the content path each error made outside it.
+// checkFunc reports each revealed value in decl that goes where it may leave, as allowsConsumed says in a consumer's
+// body, and on the content path each error made outside it.
 func (f *flow) checkFunc(decl *ast.FuncDecl) {
 	fn, _ := f.pass.TypesInfo.Defs[decl.Name].(*types.Func)
 	f.checkNode(decl.Body, fn, f.isConsumer(decl))
@@ -847,8 +847,9 @@ func (f *flow) isForeign(x ast.Expr) bool {
 	return t != nil && f.holdsError(t) && !f.errs.isClean(x)
 }
 
-// markRevealed marks what a Reveal function the package may call returns. Unauthorized calls are reported separately.
-func (f *flow) markRevealed(fn *types.Func) mark {
+// readRevealMark returns what a Reveal function the package may call returns. Unauthorized calls are reported
+// separately.
+func (f *flow) readRevealMark(fn *types.Func) mark {
 	if fn == nil || fn.Pkg() == nil || fn.Pkg().Path() != scope.Sensitive || fn.Signature().Recv() != nil {
 		return 0
 	}

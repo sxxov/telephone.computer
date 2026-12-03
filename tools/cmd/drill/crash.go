@@ -62,7 +62,7 @@ func crash(ctx context.Context, f *fly, machine, agent string, out io.Writer) er
 	if exited != "" && !strings.HasSuffix(exited, "code: 2") {
 		problems = append(problems, fmt.Errorf("the monitor did not end with the crash's code, 2: %s", exited))
 	}
-	if n := logs.countLines(`"msg":"` + logging.Crashed + `"`); n > 1 {
+	if n := logs.countMatches(`"msg":"` + logging.Crashed + `"`); n > 1 {
 		problems = append(problems, fmt.Errorf("the monitor logged %d crashes, want 1", n))
 	}
 	return errors.Join(errors.Join(problems...), crashAgain(ctx, f, machine, agent))

@@ -148,8 +148,8 @@ func (x *Index) ListFollowedRuns(call *ast.CallExpr) []ast.Node {
 	return nil
 }
 
-// IsRunKept reports whether only calls the index follows run lit: it is a value of a parameter whose calls are
-// ListFollowedRuns.
+// IsRunKept reports whether only calls the index follows run lit: it is a value of a parameter whose every call
+// ListFollowedRuns follows.
 func (x *Index) IsRunKept(lit *ast.FuncLit) bool { return x.keptLits[lit] }
 
 // recordRunUse tracks function and variable uses other than a call's function, in the files the index reads.

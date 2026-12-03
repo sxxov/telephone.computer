@@ -132,7 +132,8 @@ func (e *errs) reportHandBacks(params *ast.FieldList) {
 }
 
 // reportReturns reports each return in body, outside its function literals, of an error that may be foreign: a result,
-// a named result a bare return returns, and a named result a deferred call may set after any return (given.IsLate).
+// a named result a bare return returns, and a named result a deferred call may set after any return
+// (given.Index.IsLate).
 func (e *errs) reportReturns(sig *types.Signature, ftype *ast.FuncType, body *ast.BlockStmt) {
 	results := sig.Results()
 	var named, late []*ast.Ident

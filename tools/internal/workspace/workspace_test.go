@@ -52,7 +52,7 @@ func TestOf(t *testing.T) {
 	fixture.Write(t, root, map[string]string{"packages/go.work": "go 1.27.0\nuse ./client/runtime/go\n"})
 	got, err := workspace.ReadModules(root, "packages/go.work")
 	if want := []string{"packages/client/runtime/go"}; err != nil || !slices.Equal(got, want) {
-		t.Fatalf("Of = %v, %v; want %v", got, err, want)
+		t.Fatalf("ReadModules = %v, %v; want %v", got, err, want)
 	}
 }
 
@@ -75,12 +75,12 @@ func TestFolder(t *testing.T) {
 		got, err := workspace.FindFolder(tc.file, tc.rel)
 		if tc.fails {
 			if err == nil || !strings.Contains(err.Error(), "outside the repository") {
-				t.Errorf("Folder(%q, %q) = %q, %v; want an error outside the repository", tc.file, tc.rel, got, err)
+				t.Errorf("FindFolder(%q, %q) = %q, %v; want an error outside the repository", tc.file, tc.rel, got, err)
 			}
 			continue
 		}
 		if err != nil || got != tc.want {
-			t.Errorf("Folder(%q, %q) = %q, %v; want %q", tc.file, tc.rel, got, err, tc.want)
+			t.Errorf("FindFolder(%q, %q) = %q, %v; want %q", tc.file, tc.rel, got, err, tc.want)
 		}
 	}
 }
@@ -106,7 +106,7 @@ func TestResolve(t *testing.T) {
 	}
 }
 
-// Sum names the sum file beside a go.work as the go command does, in the form it was given.
+// FormatWorkSum names the sum file beside a go.work as the go command does, in the form it was given.
 func TestFormatWorkSumNamesTheSumBesideTheWorkFile(t *testing.T) {
 	for work, want := range map[string]string{
 		"go.work":                      "go.work.sum",
@@ -115,7 +115,7 @@ func TestFormatWorkSumNamesTheSumBesideTheWorkFile(t *testing.T) {
 		"other.work":                   "other.work.sum",
 	} {
 		if got := workspace.FormatWorkSum(work); got != want {
-			t.Errorf("Sum(%q) = %q, want %q", work, got, want)
+			t.Errorf("FormatWorkSum(%q) = %q, want %q", work, got, want)
 		}
 	}
 }
@@ -148,7 +148,7 @@ func TestEnv(t *testing.T) {
 	server := workspace.Configuration{Env: []string{"GOOS=linux", "GOARCH=amd64", "CGO_ENABLED=0"}}
 	got := server.Extend("GOARCH=arm64", "GOFLAGS=-mod=mod").Env
 	if want := []string{"GOOS=linux", "GOARCH=arm64", "CGO_ENABLED=0", "GOFLAGS=-mod=mod"}; !slices.Equal(got, want) {
-		t.Errorf("With = %v, want %v", got, want)
+		t.Errorf("Extend = %v, want %v", got, want)
 	}
 	if server.Env[1] != "GOARCH=amd64" {
 		t.Errorf("With changed the configuration it was called on: %v", server.Env)
@@ -184,7 +184,7 @@ func TestBuilds(t *testing.T) {
 	if !slices.EqualFunc(got, want, func(a, b workspace.Build) bool {
 		return a.Name == b.Name && slices.Equal(a.Env, b.Env) && slices.Equal(a.Patterns, b.Patterns)
 	}) {
-		t.Fatalf("Builds = %v, want %v", got, want)
+		t.Fatalf("ListBuilds = %v, want %v", got, want)
 	}
 	if err := got[1].Wrap(errors.New("no")); err.Error() != "the linux build: no" {
 		t.Errorf("Wrap = %v", err)
