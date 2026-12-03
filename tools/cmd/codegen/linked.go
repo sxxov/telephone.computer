@@ -10,11 +10,11 @@ import (
 	"google.golang.org/protobuf/compiler/protogen"
 )
 
-// goLinked writes one package, all, that imports the generated packages of the files buf asks for: a tool that reads
-// their descriptors from the protobuf registry, such as the content analyzer, imports it to link them all, and a new
-// package joins it when it is generated. The files share their first path element (api), under which all sits in the
-// output directory, which need not hold the packages it imports; prefix is the output directory's import path.
-func goLinked(gen *protogen.Plugin, files []*protogen.File, prefix string) error {
+// writeGoLinked writes one package, all, that imports the generated packages of the files buf asks for: a tool that
+// reads their descriptors from the protobuf registry, such as the content analyzer, imports it to link them all, and a
+// new package joins it when it is generated. The files share their first path element (api), under which all sits in
+// the output directory, which need not hold the packages it imports; prefix is the output directory's import path.
+func writeGoLinked(gen *protogen.Plugin, files []*protogen.File, prefix string) error {
 	if prefix == "" {
 		return errors.New("go-linked needs go_package_prefix, the import path of its output directory")
 	}

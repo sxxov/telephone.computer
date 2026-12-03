@@ -9,7 +9,7 @@ import (
 	"telephone.computer/tools/internal/lang"
 )
 
-// generateClient writes CoreAPI.swift: the protocol with one function per method, the generateClient that calls the
+// generateClient writes CoreAPI.swift: the protocol with one function per method, the client that calls the
 // core through a transport, and the fake that previews and tests set closures on.
 func (swift) generateClient(a *api) (string, string) {
 	var api, live, fake strings.Builder
@@ -146,7 +146,7 @@ func formatClientProcedureConst(m *protogen.Method) string {
 	return m.Parent.GoName + m.GoName + "Procedure"
 }
 
-// generateClient writes CoreAPI.kt: the interface, the generateClient and the fake, as Swift has them.
+// generateClient writes CoreAPI.kt: the interface, the client and the fake, as Swift has them.
 func (k kotlin) generateClient(a *api) (string, string) {
 	var api, live, fake strings.Builder
 	for _, m := range a.methods {

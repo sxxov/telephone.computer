@@ -96,8 +96,8 @@ func (l link) formatPath(escape func(*protogen.Field) string) string {
 	return strings.Join(parts, " + ")
 }
 
-// match is the condition under which path segments s, of length count, name this link.
-func (l link) match(count string) string {
+// formatCondition returns the condition under which path segments s, of length count, name this link.
+func (l link) formatCondition(count string) string {
 	conditions := []string{fmt.Sprintf("%s == %d", count, len(l.segments))}
 	for i, s := range l.segments {
 		if s.field == nil {
@@ -132,7 +132,7 @@ func generateSwiftDeepLink(m *protogen.Message, links []link) string {
 		fmt.Fprintf(&format, "        %s: return %s\n", pattern, l.formatPath(func(f *protogen.Field) string {
 			return "DeepLink.escape(v." + formatSwiftName(f.Desc.JSONName()) + ")"
 		}))
-		fmt.Fprintf(&parse, "        if %s { self = %s; return }\n", l.match("s.count"), value)
+		fmt.Fprintf(&parse, "        if %s { self = %s; return }\n", l.formatCondition("s.count"), value)
 	}
 	return fmt.Sprintf("\nextension %s {\n    /// The deep-link path of this route.\n    public var deepLink: String {\n"+
 		"        switch self {\n%s        }\n    }\n\n    /// The route a deep-link path names, or nil.\n"+
@@ -155,7 +155,7 @@ func generateKotlinDeepLink(m *protogen.Message, links []link) string {
 		fmt.Fprintf(&format, "        %s -> %s\n", pattern, l.formatPath(func(f *protogen.Field) string {
 			return "DeepLink.escape(" + formatKotlinName(f.Desc.JSONName()) + ")"
 		}))
-		fmt.Fprintf(&parse, "    if (%s) return %s\n", l.match("s.size"), value)
+		fmt.Fprintf(&parse, "    if (%s) return %s\n", l.formatCondition("s.size"), value)
 	}
 	return fmt.Sprintf("\n// The deep-link path of this route.\nval %s.deepLink: String\n    get() = when (this) {\n%s    }\n\n"+
 		"// The route a deep-link path names, or null. The path is percent-encoded.\n"+

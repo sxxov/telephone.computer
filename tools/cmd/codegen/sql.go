@@ -33,7 +33,7 @@ func generateSQLChecks(gen *protogen.Plugin, files []*protogen.File) error {
 		}
 	}
 	for _, dir := range order {
-		write(gen, dir+"/enums.sql", byDir[dir].String())
+		writeFile(gen, dir+"/enums.sql", byDir[dir].String())
 	}
 	return nil
 }
