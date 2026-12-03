@@ -19,11 +19,6 @@ import (
 	"telephone.computer/shared/tokenizer"
 )
 
-// A plan with nothing to match matches nothing.
-func searchTypedQuery(s *Store, query string) ([]int64, error) {
-	return s.SearchMessages(context.Background(), query, 10)
-}
-
 func TestSearchFindsMessagesAsSearchtextIndexesThemAndFollowsEditsAndDeletes(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
@@ -65,7 +60,7 @@ func TestSearchFindsMessagesAsSearchtextIndexesThemAndFollowsEditsAndDeletes(t *
 				}
 			}
 			for query, want := range tc.finds {
-				if got, err := searchTypedQuery(s, query); err != nil || !slices.Equal(got, want) {
+				if got, err := s.SearchMessages(t.Context(), query, 10); err != nil || !slices.Equal(got, want) {
 					t.Errorf("step %d, search %q: got %v (%v), want %v", step, query, got, err, want)
 				}
 			}

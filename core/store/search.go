@@ -29,8 +29,8 @@ func (s *Store) SearchMessages(ctx context.Context, query string, limit int64) (
 	return rowids, err
 }
 
-func searchByPlans(ctx context.Context, q *coredb.Queries, source, target tokenizer.Plan, limit int64) ([]int64,
-	error,
+func searchByPlans(ctx context.Context, q *coredb.Queries, source, target tokenizer.Plan, limit int64) (
+	[]int64, error,
 ) {
 	sourceConfirm, err := json.Marshal(source.Confirm)
 	if err != nil {

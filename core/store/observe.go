@@ -46,7 +46,6 @@ func Observe[R corev1.ObservedRow, U corev1.ObservedResponse[R]](ctx context.Con
 	}
 }
 
-// A zero at is never.
 func waitForChange(ctx context.Context, commit <-chan struct{}, at time.Time) error {
 	var clock <-chan time.Time
 	if !at.IsZero() {

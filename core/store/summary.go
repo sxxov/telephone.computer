@@ -22,8 +22,8 @@ var errMediaJSON = errors.New("a message part's media does not decode")
 // senderName is. A part deleted for everyone shows only that it was. Its text is the row's (the body, or a media part's
 // caption); with neither, a document shows its file name and a contact card its contact's name. classifyMedia is the
 // one place a part's kind is worked out, so every read that shows one calls this.
-func buildSummary(senderName string, fromMe bool, text, mediaJSON string, deleted bool) (*corev1.MessageSummary,
-	error,
+func buildSummary(senderName string, fromMe bool, text, mediaJSON string, deleted bool) (
+	*corev1.MessageSummary, error,
 ) {
 	senderName = findTimelineSenderName(senderName, fromMe)
 	if deleted {
