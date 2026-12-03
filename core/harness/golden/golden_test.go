@@ -138,7 +138,7 @@ func TestCheckHoldsTheOutputToTheGoldenOrRewritesIt(t *testing.T) {
 				}
 			}
 			checked := &sink.T{TB: t}
-			check(checked, file, []byte(tc.got), tc.rewrite)
+			checkOrRewrite(checked, file, []byte(tc.got), tc.rewrite)
 			failed := checked.End()
 			if len(failed) != min(len(tc.fails), 1) {
 				t.Fatalf("failed with %q; want %d failures", failed, min(len(tc.fails), 1))
@@ -205,7 +205,7 @@ func TestCheckRefusesOutputThatHoldsContent(t *testing.T) {
 				}
 			}
 			checked := &sink.T{TB: t}
-			check(checked, file, []byte(tc.got), tc.rewrite)
+			checkOrRewrite(checked, file, []byte(tc.got), tc.rewrite)
 			failed := checked.End()
 			if len(failed) != 1 || !strings.Contains(failed[0], "holds content") {
 				t.Fatalf("failed with %q; want one failure that says the output holds content", failed)
@@ -255,7 +255,7 @@ func TestUpdateWritesThroughANewFileOfItsOwn(t *testing.T) {
 				t.Fatal(err)
 			}
 			checked := &sink.T{TB: t}
-			check(checked, file, []byte("c\n"), true)
+			checkOrRewrite(checked, file, []byte("c\n"), true)
 			if failed := checked.End(); len(failed) > 1 || tc.fails != (len(failed) == 1) {
 				t.Errorf("-update failed with %q; want it to fail once: %v", failed, tc.fails)
 			}

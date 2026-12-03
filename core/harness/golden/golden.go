@@ -32,7 +32,7 @@ func Check(t testing.TB, file string, got []byte) {
 		t.Errorf("golden: %v", err)
 		return
 	}
-	check(t, file, got, *update)
+	checkOrRewrite(t, file, got, *update)
 }
 
 // checkPlaced says why file is no place for a golden: it is absolute, or none of its folders, once cleaned, is
@@ -59,8 +59,7 @@ func EncodeHex(t testing.TB, m proto.Message) string {
 	return hex.EncodeToString(b)
 }
 
-// check is Check, rewriting file when rewrite is set.
-func check(t testing.TB, file string, got []byte, rewrite bool) {
+func checkOrRewrite(t testing.TB, file string, got []byte, rewrite bool) {
 	t.Helper()
 	if form, ok := sink.FindSentinel(string(got)); ok {
 		t.Errorf("golden: the output for %s holds content, the sentinel %s, and a golden is committed: hold the "+
@@ -68,7 +67,7 @@ func check(t testing.TB, file string, got []byte, rewrite bool) {
 		return
 	}
 	if rewrite {
-		if err := write(file, got); err != nil {
+		if err := replaceGolden(file, got); err != nil {
 			t.Errorf("golden: %v", err)
 		}
 		return
@@ -79,17 +78,17 @@ func check(t testing.TB, file string, got []byte, rewrite bool) {
 		return
 	}
 	if !bytes.Equal(got, want) {
-		line, held, wrote := differ(string(want), string(got))
+		line, held, wrote := findFirstDifference(string(want), string(got))
 		t.Errorf("golden: %s differs from the test's output at line %d, which it holds as %q and the test writes "+
 			"as %q; rewrite it with go test -run %s -update, and review its diff", file, line, held, wrote, t.Name())
 	}
 }
 
-// write replaces file with got through a file beside it, so a test reading file meanwhile, as a package's other tests
-// may, reads the old bytes or the new, never a part. That file is new and this write's own (os.CreateTemp never opens
-// a name that exists, so it follows no symlink and shares no file with another test's write), it gets the mode git
-// checks a file out with, and it is removed when the write fails, so nothing is left to commit.
-func write(file string, got []byte) (err error) {
+// replaceGolden replaces file with got through a file beside it, so a test reading file meanwhile, as a package's other
+// tests may, reads the old bytes or the new, never a part. That file is new and this write's own (os.CreateTemp never
+// opens a name that exists, so it follows no symlink and shares no file with another test's write), it gets the mode
+// git checks a file out with, and it is removed when the write fails, so nothing is left to commit.
+func replaceGolden(file string, got []byte) (err error) {
 	next, err := os.CreateTemp(filepath.Dir(file), "."+filepath.Base(file)+"-*")
 	if err != nil {
 		return err
@@ -109,9 +108,9 @@ func write(file string, got []byte) (err error) {
 	return os.Rename(next.Name(), file)
 }
 
-// differ is the first line, from 1, at which want and got differ, and that line of each with its ending: empty in one
-// that ends before it.
-func differ(want, got string) (line int, inWant, inGot string) {
+// findFirstDifference counts lines from 1, and gives each side's line with its ending: empty in one that ends before
+// it.
+func findFirstDifference(want, got string) (line int, inWant, inGot string) {
 	w, g := strings.SplitAfter(want, "\n"), strings.SplitAfter(got, "\n")
 	i := 0
 	for i < len(w) && i < len(g) && w[i] == g[i] {
@@ -120,7 +119,6 @@ func differ(want, got string) (line int, inWant, inGot string) {
 	return i + 1, pickLine(w, i), pickLine(g, i)
 }
 
-// pickLine is lines[i], or empty past the end.
 func pickLine(lines []string, i int) string {
 	if i < len(lines) {
 		return lines[i]
