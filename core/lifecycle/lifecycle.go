@@ -507,8 +507,8 @@ func (l *Service) connectAccounts(ctx context.Context) {
 	l.visitAccounts(func(ul *bridgev2.UserLogin) { ul.Client.Connect(ul.Log.WithContext(ctx)) })
 }
 
-// disconnectAccounts calls each account's client, never UserLogin.Disconnect, which disconnects an account once in its life,
-// so the next Background would leave it connected. The caller has the turn.
+// disconnectAccounts calls each account's client, never UserLogin.Disconnect, which disconnects an account once in its
+// life, so the next Background would leave it connected. The caller has the turn.
 func (l *Service) disconnectAccounts() {
 	l.connected = false
 	l.visitAccounts(func(ul *bridgev2.UserLogin) { ul.Client.Disconnect() })
