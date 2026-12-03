@@ -23,6 +23,7 @@ import (
 	"golang.org/x/sys/unix"
 
 	"telephone.computer/server/harness/collector"
+	"telephone.computer/server/harness/host"
 	"telephone.computer/server/sentry"
 	"telephone.computer/shared/harness/killer"
 	"telephone.computer/shared/harness/sink"
@@ -99,7 +100,7 @@ func runAsServer(test string) {
 	if !ok || len(args) != 3 {
 		return
 	}
-	env := buildEnvironment(args[1], args[2], nil)
+	env := host.BuildEnvironment(args[1], args[2], nil)
 	os.Exit(start([]string{serving}, func(k string) string { return env[k] }, func(net.Addr) { ends[args[0]]() }))
 }
 

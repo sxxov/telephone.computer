@@ -5,8 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"log/slog"
-	"maps"
 	"net"
 	"net/http"
 	"os"
@@ -17,11 +15,11 @@ import (
 
 	"connectrpc.com/connect"
 
-	"telephone.computer/server"
 	"telephone.computer/server/api"
 	"telephone.computer/server/api/gen/api/v1/apiv1server"
 	"telephone.computer/server/config"
 	"telephone.computer/server/harness/disk"
+	"telephone.computer/server/harness/host"
 	"telephone.computer/server/identity/oidc"
 	"telephone.computer/server/replica"
 	"telephone.computer/server/store"
@@ -35,27 +33,6 @@ import (
 	"telephone.computer/shared/logging"
 )
 
-// buildEnvironment returns a staging server's over the data directory dir, replicated to the directory replica,
-// listening on a free local port, with more set over it.
-func buildEnvironment(dir, replica string, more map[string]string) map[string]string {
-	env := map[string]string{
-		"DATA_DIR": dir, "ADDR": "127.0.0.1:0", "REPLICA": "file://" + replica, "ENVIRONMENT": "staging",
-		"PUBLIC_URL": "https://server.test",
-	}
-	maps.Copy(env, more)
-	return env
-}
-
-// serve loads env's configuration as main does, then runs the server with it.
-func serve(ctx context.Context, env map[string]string, logger *slog.Logger, ready func(net.Addr)) error {
-	cfg, err := config.Load(func(k string) string { return env[k] })
-	if err != nil {
-		return err
-	}
-	return server.Run(ctx, cfg, logger, ready)
-}
-
-// The boot migrates every tenant file before it listens: the server is ready only after the last one.
 func TestBootMigratesAThousandTenantFilesBeforeServing(t *testing.T) {
 	t.Parallel()
 	const tenants = 1000
@@ -78,13 +55,13 @@ func TestBootMigratesAThousandTenantFilesBeforeServing(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	env := buildEnvironment(dir, t.TempDir(), nil)
+	env := host.BuildEnvironment(dir, t.TempDir(), nil)
 	var log strings.Builder
 	ctx, cancel := context.WithCancel(t.Context())
 	addrs := make(chan net.Addr, 1)
 	done := make(chan error, 1)
 	go func() {
-		done <- serve(ctx, env, logging.New(&log), func(a net.Addr) { addrs <- a })
+		done <- host.Serve(ctx, env, logging.New(&log), func(a net.Addr) { addrs <- a })
 	}()
 	var addr net.Addr
 	select {
@@ -123,57 +100,18 @@ func TestBootFailsBeforeServingWhenAFileCannotMigrate(t *testing.T) {
 	if err := os.WriteFile(bad, []byte(strings.Repeat("not a database ", 512)), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	env := buildEnvironment(dir, t.TempDir(), nil)
+	env := host.BuildEnvironment(dir, t.TempDir(), nil)
 	served := false
-	err := serve(t.Context(), env, logging.New(io.Discard), func(net.Addr) { served = true })
+	err := host.Serve(t.Context(), env, logging.New(io.Discard), func(net.Addr) { served = true })
 	if err == nil || !strings.Contains(err.Error(), bad) || served {
 		t.Fatalf("boot over a corrupt file: %v (served %v), want a failure naming it, before serving", err, served)
 	}
 }
 
-// boot starts the server with env, and returns its URL and how to stop it, which drains it.
-func boot(env map[string]string, out io.Writer) (url string, stop func() error, err error) {
-	ctx, cancel := context.WithCancel(context.Background())
-	addrs := make(chan net.Addr, 1)
-	done := make(chan error, 1)
-	go func() {
-		done <- serve(ctx, env, logging.New(out), func(a net.Addr) { addrs <- a })
-	}()
-	select {
-	case addr := <-addrs:
-		return "http://" + addr.String(), func() error { cancel(); return <-done }, nil
-	case err := <-done:
-		cancel()
-		return "", nil, err
-	}
-}
-
-// bearer sends every request with session as its caller's.
-type bearer struct{ session string }
-
-func (b bearer) RoundTrip(r *http.Request) (*http.Response, error) {
-	r = r.Clone(r.Context())
-	r.Header.Set("Authorization", "Bearer "+b.session)
-	return http.DefaultTransport.RoundTrip(r)
-}
-
-// signInDev returns a Mac signing in as subject with a dev token signed with the sentinel as the key.
-func signInDev(subject string) (*apiv1.SignInRequest, error) {
-	req, err := oidc.SignInDev([]byte(sink.Sentinel), subject)
-	if err != nil {
-		return nil, err
-	}
-	req.Device = &apiv1.DeviceDescription{Platform: apiv1.Platform_PLATFORM_MACOS, Model: "Mac16,1"}
-	return req, nil
-}
-
-// The dev client's path through the binary's own wiring: a dev token signs in on a staging server, its session lists
-// the device and signs it out, and then the session is refused before its body is read, as is a made-up session that
-// is the sentinel. Neither the answers nor the log hold the dev key, the token, the account or that session.
 func TestADevSignInIsServedThroughTheGate(t *testing.T) {
 	t.Parallel()
 	log := sink.New(t)
-	url, stop, err := boot(buildEnvironment(t.TempDir(), t.TempDir(), map[string]string{"DEV_SIGN_IN_KEY": sink.Sentinel}), log)
+	url, stop, err := host.Boot(host.BuildEnvironment(t.TempDir(), t.TempDir(), map[string]string{"DEV_SIGN_IN_KEY": sink.Sentinel}), log)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -182,7 +120,7 @@ func TestADevSignInIsServedThroughTheGate(t *testing.T) {
 			t.Errorf("the server stopped with %v, want a clean drain", err)
 		}
 	})
-	req, err := signInDev("agent-" + sink.Sentinel)
+	req, err := host.SignInDev("agent-" + sink.Sentinel)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -190,7 +128,7 @@ func TestADevSignInIsServedThroughTheGate(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	session := &http.Client{Transport: bearer{signedIn.GetSessionToken()}}
+	session := host.NewClient(signedIn.GetSessionToken())
 	auth, devices := apiv1connect.NewAuthServiceClient(session, url), apiv1connect.NewDeviceServiceClient(session, url)
 	listed, err := devices.List(t.Context(), &apiv1.DeviceServiceListRequest{})
 	if err != nil || len(listed.GetDevices()) != 1 || !listed.GetDevices()[0].GetCurrent() {
@@ -206,7 +144,7 @@ func TestADevSignInIsServedThroughTheGate(t *testing.T) {
 	if form, holds := sink.FindSentinel(err.Error()); holds {
 		t.Errorf("the refusal quotes the session, %s: %v", form, err)
 	}
-	made := &http.Client{Transport: bearer{strings.Repeat(sink.Sentinel, 2)[:len(signedIn.GetSessionToken())]}}
+	made := host.NewClient(strings.Repeat(sink.Sentinel, 2)[:len(signedIn.GetSessionToken())])
 	_, err = apiv1connect.NewDeviceServiceClient(made, url).List(t.Context(), &apiv1.DeviceServiceListRequest{})
 	if connect.CodeOf(err) != connect.CodeUnauthenticated {
 		t.Fatalf("List with a made-up session = %v, want Unauthenticated", err)
@@ -223,7 +161,7 @@ func TestADevSignInIsServedThroughTheGate(t *testing.T) {
 // answers 304.
 func TestTheBypassPaysForTheDevClientsSpaceOnStaging(t *testing.T) {
 	t.Parallel()
-	url, stop, err := boot(buildEnvironment(t.TempDir(), t.TempDir(), map[string]string{
+	url, stop, err := host.Boot(host.BuildEnvironment(t.TempDir(), t.TempDir(), map[string]string{
 		"DEV_SIGN_IN_KEY": sink.Sentinel, "PAYMENT_BYPASS": "true",
 	}), io.Discard)
 	if err != nil {
@@ -234,7 +172,7 @@ func TestTheBypassPaysForTheDevClientsSpaceOnStaging(t *testing.T) {
 			t.Errorf("the server stopped with %v, want a clean drain", err)
 		}
 	})
-	req, err := signInDev("agent-1")
+	req, err := host.SignInDev("agent-1")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -242,7 +180,7 @@ func TestTheBypassPaysForTheDevClientsSpaceOnStaging(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	session := &http.Client{Transport: bearer{signedIn.GetSessionToken()}}
+	session := host.NewClient(signedIn.GetSessionToken())
 	states := apiv1connect.NewStateServiceClient(session, url, connect.WithHTTPGet())
 	const id = "00000000-0000-4000-8000-0000000000a1"
 	if _, err := apiv1connect.NewSpaceServiceClient(session, url).Create(t.Context(), &apiv1.SpaceServiceCreateRequest{
@@ -269,7 +207,7 @@ func TestTheBypassPaysForTheDevClientsSpaceOnStaging(t *testing.T) {
 func TestASignInOverItsSchemasLimitIsRefused(t *testing.T) {
 	t.Parallel()
 	dev := map[string]string{"DEV_SIGN_IN_KEY": sink.Sentinel}
-	url, stop, err := boot(buildEnvironment(t.TempDir(), t.TempDir(), dev), io.Discard)
+	url, stop, err := host.Boot(host.BuildEnvironment(t.TempDir(), t.TempDir(), dev), io.Discard)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -278,7 +216,7 @@ func TestASignInOverItsSchemasLimitIsRefused(t *testing.T) {
 			t.Errorf("the server stopped with %v, want a clean drain", err)
 		}
 	})
-	req, err := signInDev("agent-1")
+	req, err := host.SignInDev("agent-1")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -299,11 +237,11 @@ func TestASignInOverItsSchemasLimitIsRefused(t *testing.T) {
 func TestProductionHasNoDevProvider(t *testing.T) {
 	t.Parallel()
 	production := map[string]string{"ENVIRONMENT": "production", "GOOGLE_CLIENT_IDS": "client-1.apps.googleusercontent.com"}
-	keyed := buildEnvironment(t.TempDir(), t.TempDir(), production)
+	keyed := host.BuildEnvironment(t.TempDir(), t.TempDir(), production)
 	keyed["DEV_SIGN_IN_KEY"] = sink.Sentinel
 	// Should the refusal regress, the server serves: the test fails then, and the server drains at once.
 	ctx, cancel := context.WithCancel(t.Context())
-	err := serve(ctx, keyed, logging.New(io.Discard), func(net.Addr) {
+	err := host.Serve(ctx, keyed, logging.New(io.Discard), func(net.Addr) {
 		t.Error("a production server with a dev key is serving")
 		cancel()
 	})
@@ -315,7 +253,7 @@ func TestProductionHasNoDevProvider(t *testing.T) {
 		t.Errorf("the refusal quotes the key, %s: %v", form, err)
 	}
 	log := sink.New(t)
-	url, stop, err := boot(buildEnvironment(t.TempDir(), t.TempDir(), production), log)
+	url, stop, err := host.Boot(host.BuildEnvironment(t.TempDir(), t.TempDir(), production), log)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -324,7 +262,7 @@ func TestProductionHasNoDevProvider(t *testing.T) {
 			t.Errorf("the server stopped with %v, want a clean drain", err)
 		}
 	})
-	req, err := signInDev("agent-1")
+	req, err := host.SignInDev("agent-1")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -359,13 +297,13 @@ func TestRemovedAccessStaysRemovedWhenTheHostIsLost(t *testing.T) {
 	t.Parallel()
 	bucket := t.TempDir()
 	dev := map[string]string{"DEV_SIGN_IN_KEY": sink.Sentinel}
-	url, stop, err := boot(buildEnvironment(t.TempDir(), bucket, dev), io.Discard)
+	url, stop, err := host.Boot(host.BuildEnvironment(t.TempDir(), bucket, dev), io.Discard)
 	if err != nil {
 		t.Fatal(err)
 	}
 	sessions := make([]*http.Client, 3) // the phone's, the lost device's, and a spare one's
 	for i := range sessions {
-		req, err := signInDev("agent-1")
+		req, err := host.SignInDev("agent-1")
 		if err != nil {
 			t.Fatal(errors.Join(err, stop()))
 		}
@@ -373,7 +311,7 @@ func TestRemovedAccessStaysRemovedWhenTheHostIsLost(t *testing.T) {
 		if err != nil {
 			t.Fatal(errors.Join(err, stop()))
 		}
-		sessions[i] = &http.Client{Transport: bearer{res.GetSessionToken()}}
+		sessions[i] = host.NewClient(res.GetSessionToken())
 	}
 	phone, lost, spare := sessions[0], sessions[1], sessions[2]
 	// revoke has the phone revoke the device whose session is held.
@@ -403,7 +341,7 @@ func TestRemovedAccessStaysRemovedWhenTheHostIsLost(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	url, stop, err = boot(buildEnvironment(t.TempDir(), bucket, dev), io.Discard)
+	url, stop, err = host.Boot(host.BuildEnvironment(t.TempDir(), bucket, dev), io.Discard)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -415,7 +353,7 @@ func TestRemovedAccessStaysRemovedWhenTheHostIsLost(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	url, stop, err = boot(buildEnvironment(t.TempDir(), bucket, dev), io.Discard)
+	url, stop, err = host.Boot(host.BuildEnvironment(t.TempDir(), bucket, dev), io.Discard)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -438,7 +376,7 @@ func TestRemovedAccessStaysRemovedWhenTheHostIsLost(t *testing.T) {
 // its last copy, and so does the next boot on that volume; a server that never restored lets the same token sign in.
 func TestABootThatRestoredRefusesTokensIssuedBeforeIt(t *testing.T) {
 	t.Parallel()
-	req, err := signInDev("agent-1") // issued now, before any boot below
+	req, err := host.SignInDev("agent-1") // issued now, before any boot below
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -449,7 +387,7 @@ func TestABootThatRestoredRefusesTokensIssuedBeforeIt(t *testing.T) {
 	dev := map[string]string{"DEV_SIGN_IN_KEY": sink.Sentinel}
 	restored := t.TempDir()
 	for _, boots := range []string{"the boot that restored", "the next boot on its volume"} {
-		url, stop, err := boot(buildEnvironment(restored, bucket, dev), io.Discard)
+		url, stop, err := host.Boot(host.BuildEnvironment(restored, bucket, dev), io.Discard)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -462,7 +400,7 @@ func TestABootThatRestoredRefusesTokensIssuedBeforeIt(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	url, stop, err := boot(buildEnvironment(t.TempDir(), t.TempDir(), dev), io.Discard)
+	url, stop, err := host.Boot(host.BuildEnvironment(t.TempDir(), t.TempDir(), dev), io.Discard)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -481,12 +419,12 @@ func TestABootOnANewVolumeRestoresAndKeepsDeletedUsersDeleted(t *testing.T) {
 		t.Fatal(err)
 	}
 	dir := t.TempDir()
-	env := buildEnvironment(dir, bucket, nil)
+	env := host.BuildEnvironment(dir, bucket, nil)
 	var log strings.Builder
 	ctx, cancel := context.WithCancel(t.Context())
 	addrs, done := make(chan net.Addr, 1), make(chan error, 1)
 	go func() {
-		done <- serve(ctx, env, logging.New(&log), func(a net.Addr) { addrs <- a })
+		done <- host.Serve(ctx, env, logging.New(&log), func(a net.Addr) { addrs <- a })
 	}()
 	var addr net.Addr
 	select {
