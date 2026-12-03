@@ -20,11 +20,12 @@ func TestHostAnswersAsItsFieldsSay(t *testing.T) {
 		zone    string
 		zoneErr error
 	}{
-		"signed in":            {host: app.Host{Token: "t"}, token: "t", zone: "UTC"},
-		"signed out":           {host: app.Host{}, missing: true, zone: "UTC"},
-		"locked":               {host: app.Host{Token: "t", Locked: true}, err: app.ErrLocked, zone: "UTC"},
-		"no outcome":           {host: app.Host{Token: "t", Unset: true}, zone: "UTC"},
-		"in a zone it names":   {host: app.Host{Token: "t", Zone: "Asia/Kuala_Lumpur"}, token: "t", zone: "Asia/Kuala_Lumpur"},
+		"signed in":  {host: app.Host{Token: "t"}, token: "t", zone: "UTC"},
+		"signed out": {host: app.Host{}, missing: true, zone: "UTC"},
+		"locked":     {host: app.Host{Token: "t", Locked: true}, err: app.ErrLocked, zone: "UTC"},
+		"no outcome": {host: app.Host{Token: "t", Unset: true}, zone: "UTC"},
+		"in a zone it names": {host: app.Host{Token: "t", Zone: "Asia/Kuala_Lumpur"}, token: "t",
+			zone: "Asia/Kuala_Lumpur"},
 		"signed out elsewhere": {host: app.Host{Zone: "Europe/London"}, missing: true, zone: "Europe/London"},
 		"naming no zone":       {host: app.Host{Token: "t", NoZone: true}, token: "t", zoneErr: app.ErrNoZone},
 	} {
@@ -58,7 +59,8 @@ func TestHostKeepsTheTokenItIsGiven(t *testing.T) {
 		"kept": {keep: func(kept *[]string) func(string) error {
 			return func(token string) error { *kept = append(*kept, token); return nil }
 		}, kept: []string{"t-2", ""}},
-		"refused":     {keep: func(*[]string) func(string) error { return func(string) error { return errFull } }, err: errFull},
+		"refused": {keep: func(*[]string) func(string) error { return func(string) error { return errFull } },
+			err: errFull},
 		"not watched": {},
 	} {
 		t.Run(name, func(t *testing.T) {

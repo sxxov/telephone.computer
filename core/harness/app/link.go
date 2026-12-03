@@ -7,11 +7,11 @@ import (
 	corev1 "telephone.computer/core/api/gen/core/v1"
 )
 
-// LinkByCode links the account whose number is number through account's generic link steps alone, as the apps' one
-// set of link screens will: the flow comes from LinkFlows by the name the caller's network gives it, the number
-// goes in through SubmitLinkStep, and the code ObserveLink shows is typed through enter, as the phone's owner types
-// it. It returns the step the link completed with. A step other than the one the screen shows next, or a stream that
-// goes on after the complete row, fails t.
+// LinkByCode links the account whose number is number through account's generic link steps alone, as the apps' one set
+// of link screens will: the flow comes from LinkFlows by the name the caller's network gives it, the number goes in
+// through SubmitLinkStep, and the code ObserveLink shows is typed through enter, as the phone's owner types it. It
+// returns the step the link completed with. A step other than the one the screen shows next, or a stream that goes on
+// after the complete row, fails t.
 func LinkByCode(t testing.TB, account corev1.AccountService, flow, number string, enter func(code string) error,
 ) *corev1.LinkStep {
 	t.Helper()
