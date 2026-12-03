@@ -111,10 +111,10 @@ func makeNumbered(n int) []coredb.InsertMessageParams {
 	return out
 }
 
-func formatRowKeys(rowids []int64) []string {
+func formatTimelineKeys(rowids []int64) []string {
 	out := make([]string, len(rowids))
 	for i, rowid := range rowids {
-		out[i] = formatRowKey(rowid)
+		out[i] = FormatTimelineKey(rowid)
 	}
 	return out
 }
@@ -258,9 +258,9 @@ func TestObserveTimelineSendsTheNewestRowsThenKeyedChangesAsWritesCommit(t *test
 			t.Fatal(err)
 		}
 		want := []*corev1.TimelineRow{
-			{Key: formatRowKey(two), SenderName: "Bobby", Text: "two", Status: corev1.MessageStatus_MESSAGE_STATUS_DELIVERED},
-			{Key: formatRowKey(three), FromMe: true, Text: "three", Status: corev1.MessageStatus_MESSAGE_STATUS_PENDING},
-			{Key: formatRowKey(four), SenderName: "+60123", Text: "four",
+			{Key: FormatTimelineKey(two), SenderName: "Bobby", Text: "two", Status: corev1.MessageStatus_MESSAGE_STATUS_DELIVERED},
+			{Key: FormatTimelineKey(three), FromMe: true, Text: "three", Status: corev1.MessageStatus_MESSAGE_STATUS_PENDING},
+			{Key: FormatTimelineKey(four), SenderName: "+60123", Text: "four",
 				Status: corev1.MessageStatus_MESSAGE_STATUS_DELIVERED},
 		}
 		for i, row := range snapshot.GetRows() {
@@ -281,14 +281,14 @@ func TestObserveTimelineSendsTheNewestRowsThenKeyedChangesAsWritesCommit(t *test
 			{"a send's status moves", func(q *coredb.Queries) error {
 				return q.SetMessageStatus(context.Background(), coredb.SetMessageStatusParams{
 					Status: corev1.MessageStatus_MESSAGE_STATUS_SENT, Rowid: three})
-			}, func() string { return "update " + formatRowKey(three) }},
+			}, func() string { return "update " + FormatTimelineKey(three) }},
 			{"a new message slides the window", insertMessages(&rowids, makeMessage("alice", 5000, "five")), func() string {
-				return fmt.Sprintf("remove %s, insert %s after %q", formatRowKey(two), formatRowKey(rowids[4]), formatRowKey(four))
+				return fmt.Sprintf("remove %s, insert %s after %q", FormatTimelineKey(two), FormatTimelineKey(rowids[4]), FormatTimelineKey(four))
 			}},
 			{"a deleted message gives its place to an older one", func(q *coredb.Queries) error {
 				return q.DeleteMessage(context.Background(), four)
 			}, func() string {
-				return fmt.Sprintf(`remove %s, insert %s after ""`, formatRowKey(four), formatRowKey(two))
+				return fmt.Sprintf(`remove %s, insert %s after ""`, FormatTimelineKey(four), FormatTimelineKey(two))
 			}},
 		}
 		for _, step := range steps {
@@ -316,7 +316,7 @@ func TestObserveTimelineSendsTheNewestRowsThenKeyedChangesAsWritesCommit(t *test
 		}); err != nil {
 			t.Fatal(err)
 		}
-		if update, err := receiveNext(updates); err != nil || describe(update) != "update "+formatRowKey(three) {
+		if update, err := receiveNext(updates); err != nil || describe(update) != "update "+FormatTimelineKey(three) {
 			t.Errorf("after a failed write: got %q (%v), want only the status update of %d", describe(update), err,
 				three)
 		}
@@ -326,8 +326,8 @@ func TestObserveTimelineSendsTheNewestRowsThenKeyedChangesAsWritesCommit(t *test
 func TestObserveTimelineCentresAnAnchoredWindow(t *testing.T) {
 	t.Parallel()
 	// An anchor is the key of the ith of the chat's rows (at), a key none of them has (past), or any string (literal).
-	at := func(i int) func([]int64) string { return func(all []int64) string { return formatRowKey(all[i]) } }
-	past := func(all []int64) string { return formatRowKey(slices.Max(all) + 1) }
+	at := func(i int) func([]int64) string { return func(all []int64) string { return FormatTimelineKey(all[i]) } }
+	past := func(all []int64) string { return FormatTimelineKey(slices.Max(all) + 1) }
 	literal := func(key string) func([]int64) string { return func([]int64) string { return key } }
 	for name, tc := range map[string]struct {
 		anchor   func(all []int64) string
@@ -353,7 +353,7 @@ func TestObserveTimelineCentresAnAnchoredWindow(t *testing.T) {
 				}
 				snapshot, err := receiveNext(observeTimeline(t, s, &corev1.ObserveTimelineRequest{ChatKey: seedKey,
 					AnchorKey: tc.anchor(all), Limit: tc.limit}))
-				got, want := listKeys(snapshot.GetRows()), formatRowKeys(all[tc.from:tc.to])
+				got, want := listKeys(snapshot.GetRows()), formatTimelineKeys(all[tc.from:tc.to])
 				if err != nil || !snapshot.GetSnapshot() || !slices.Equal(got, want) {
 					t.Errorf("got %v (snapshot %v, %v), want the snapshot %v", got, snapshot.GetSnapshot(), err, want)
 				}
@@ -370,18 +370,18 @@ func TestObserveTimelineKeepsAnAnchoredWindowWhereItOpenedWhenTheAnchorGoes(t *t
 		if err := s.Write(t.Context(), seedMessages(&all, makeNumbered(8)...)); err != nil {
 			t.Fatal(err)
 		}
-		updates := observeTimeline(t, s, &corev1.ObserveTimelineRequest{ChatKey: seedKey, AnchorKey: formatRowKey(all[4]),
+		updates := observeTimeline(t, s, &corev1.ObserveTimelineRequest{ChatKey: seedKey, AnchorKey: FormatTimelineKey(all[4]),
 			Limit: 4})
 		if snapshot, err := receiveNext(updates); err != nil ||
-			!slices.Equal(listKeys(snapshot.GetRows()), formatRowKeys(all[3:7])) {
-			t.Fatalf("snapshot %v (%v), want %v", listKeys(snapshot.GetRows()), err, formatRowKeys(all[3:7]))
+			!slices.Equal(listKeys(snapshot.GetRows()), formatTimelineKeys(all[3:7])) {
+			t.Fatalf("snapshot %v (%v), want %v", listKeys(snapshot.GetRows()), err, formatTimelineKeys(all[3:7]))
 		}
 		if err := s.Write(t.Context(), func(q *coredb.Queries) error {
 			return q.DeleteMessage(context.Background(), all[4])
 		}); err != nil {
 			t.Fatal(err)
 		}
-		want := fmt.Sprintf(`remove %s, insert %s after ""`, formatRowKey(all[4]), formatRowKey(all[2]))
+		want := fmt.Sprintf(`remove %s, insert %s after ""`, FormatTimelineKey(all[4]), FormatTimelineKey(all[2]))
 		if update, err := receiveNext(updates); err != nil || describe(update) != want {
 			t.Errorf("got %q (%v), want %q", describe(update), err, want)
 		}
@@ -467,7 +467,7 @@ func TestObserveTimelineRunsOneSendersMessagesOnOneDay(t *testing.T) {
 					req.Limit = uint32(len(rowids))
 				}
 				if tc.anchor >= 0 {
-					req.AnchorKey = formatRowKey(rowids[tc.anchor])
+					req.AnchorKey = FormatTimelineKey(rowids[tc.anchor])
 				}
 				snapshot, err := receiveNext(observeTimelineIn(t, s, req, tc.zone))
 				if got := describeRuns(snapshot.GetRows()); err != nil || got != tc.want {
@@ -488,7 +488,7 @@ func TestObserveTimelineUpdatesTheRunsBesideARowThatArrivesOrGoes(t *testing.T) 
 			makeMessage("bob", makeTime(9, 1), "b"))); err != nil {
 			t.Fatal(err)
 		}
-		a, b := formatRowKey(rowids[0]), formatRowKey(rowids[1])
+		a, b := FormatTimelineKey(rowids[0]), FormatTimelineKey(rowids[1])
 		updates := observeTimeline(t, s, &corev1.ObserveTimelineRequest{ChatKey: seedKey, Limit: 10})
 		if snapshot, err := receiveNext(updates); err != nil || describeRuns(snapshot.GetRows()) != "first last" {
 			t.Fatalf("snapshot runs %q (%v), want first and last", describeRuns(snapshot.GetRows()), err)
@@ -500,14 +500,14 @@ func TestObserveTimelineUpdatesTheRunsBesideARowThatArrivesOrGoes(t *testing.T) 
 			runs  string
 		}{
 			{"the same sender's next message", insertMessages(&rowids, makeMessage("bob", makeTime(9, 2), "c")), func() string {
-				return fmt.Sprintf(`update %s, insert %s after %q`, b, formatRowKey(rowids[2]), b)
+				return fmt.Sprintf(`update %s, insert %s after %q`, b, FormatTimelineKey(rowids[2]), b)
 			}, "first middle last"},
 			{"a run's middle goes", func(q *coredb.Queries) error {
 				return q.DeleteMessage(context.Background(), rowids[1])
 			}, func() string { return "remove " + b }, "first last"},
 			{"another sender between", insertMessages(&rowids, makeMessage("alice", makeTime(9, 1), "x")), func() string {
-				return fmt.Sprintf(`update %s, insert %s after %q, update %s`, a, formatRowKey(rowids[3]), a,
-					formatRowKey(rowids[2]))
+				return fmt.Sprintf(`update %s, insert %s after %q, update %s`, a, FormatTimelineKey(rowids[3]), a,
+					FormatTimelineKey(rowids[2]))
 			}, "alone alone alone"},
 		}
 		for _, step := range steps {
@@ -546,7 +546,7 @@ func TestEveryCommittedWriteReachesEveryObserverAtOnce(t *testing.T) {
 		if err := s.Write(t.Context(), insertMessages(&hello, makeMessage("alice", 1000, "hello"))); err != nil {
 			t.Fatal(err)
 		}
-		want := fmt.Sprintf(`insert %s after ""`, formatRowKey(hello[0]))
+		want := fmt.Sprintf(`insert %s after ""`, FormatTimelineKey(hello[0]))
 		for _, updates := range observers {
 			if update, err := receiveNext(updates); err != nil || describe(update) != want {
 				t.Errorf("got %q (%v), want %q", describe(update), err, want)

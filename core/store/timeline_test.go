@@ -238,7 +238,7 @@ func TestATimelineRowQuotesTheCopyItsReplyCarriedOrElseThePartAsThePhoneHoldsIt(
 					if err := s.Write(t.Context(), seedMessages(&rowids, c.rows...)); err != nil {
 						t.Fatal(err)
 					}
-					replyKey := formatRowKey(rowids[len(rowids)-1])
+					replyKey := FormatTimelineKey(rowids[len(rowids)-1])
 					if c.first != nil {
 						if err := s.Write(t.Context(), c.first); err != nil {
 							t.Fatal(err)
@@ -246,7 +246,7 @@ func TestATimelineRowQuotesTheCopyItsReplyCarriedOrElseThePartAsThePhoneHoldsIt(
 					}
 					req := &corev1.ObserveTimelineRequest{ChatKey: seedKey, Limit: 10}
 					if anchored {
-						req.AnchorKey = formatRowKey(rowids[0])
+						req.AnchorKey = FormatTimelineKey(rowids[0])
 					}
 					updates := observeTimeline(t, s, req)
 					update, err := receiveNext(updates)

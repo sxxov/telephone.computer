@@ -129,16 +129,17 @@ func readQuotedParts(ctx context.Context, q *coredb.Queries, chatKey string,
 	return quoted, nil
 }
 
-// formatRowKey returns the key of the message whose rowid this is, in a timeline's rows and as its anchor.
-func formatRowKey(rowid int64) string {
+// FormatTimelineKey returns the key of the message whose rowid this is, in a timeline's rows, as its anchor, and as a
+// send answers the row it wrote.
+func FormatTimelineKey(rowid int64) string {
 	return strconv.FormatInt(rowid, 10)
 }
 
-// ParseTimelineRowid is the rowid of the message that a timeline row's key names, as formatRowKey wrote it, and false
-// for a key formatRowKey cannot write.
+// ParseTimelineRowid is the rowid of the message that a timeline row's key names, as FormatTimelineKey wrote it, and
+// false for a key FormatTimelineKey cannot write.
 func ParseTimelineRowid(key string) (int64, bool) {
 	rowid, err := strconv.ParseInt(key, 10, 64)
-	return rowid, err == nil && formatRowKey(rowid) == key
+	return rowid, err == nil && FormatTimelineKey(rowid) == key
 }
 
 // buildTimelineRow returns the message read[i] as the conversation draws it, keyed by its rowid, in its place in its
@@ -157,7 +158,7 @@ func buildTimelineRow(read []coredb.ListTimelineAtOrBeforeRow, i int, zone *time
 	if err != nil {
 		return nil, err
 	}
-	return &corev1.TimelineRow{Key: formatRowKey(row.Rowid),
+	return &corev1.TimelineRow{Key: FormatTimelineKey(row.Rowid),
 		SenderName: findTimelineSenderName(row.SenderName, row.FromMe), FromMe: row.FromMe, Text: row.Text,
 		SentAt: timestamppb.New(time.UnixMilli(row.SortTs)), Status: row.Status, Quote: quote, Deleted: row.Deleted,
 		Memory: corev1.MemoryMark_MEMORY_MARK_NONE, Summary: summary, Run: classifyRunPosition(
