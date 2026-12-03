@@ -8,10 +8,11 @@ import (
 	signal "go.mau.fi/libsignal/logger"
 )
 
-// RouteLogger routes libsignal's logger to log, a bridge's (bridge.WrapLog), so each line keeps its level alone. libsignal,
-// which whatsmeow's Signal sessions run on, logs to one logger for the process, which prints every line to stdout
-// until one is set up, and neither whatsmeow nor mautrix-whatsapp sets one. A line can hold a session's ciphertext,
-// keys or record. The WhatsApp network's connector calls it as its bridge is built, before any login connects.
+// RouteLogger routes libsignal's logger to log, a bridge's (bridge.WrapLog), so each line keeps its level alone.
+// libsignal, which whatsmeow's Signal sessions run on, logs to one logger for the process, which prints every line to
+// stdout until one is set up, and neither whatsmeow nor mautrix-whatsapp sets one. A line can hold a session's
+// ciphertext, keys or record. The WhatsApp network's connector calls it as its bridge is built, before any login
+// connects.
 func RouteLogger(log zerolog.Logger) {
 	var l signal.Loggable = levelOnly{log}
 	signal.Setup(&l)
