@@ -89,7 +89,7 @@ func TestAReplyKeepsTheCopyOfItsTargetItCarries(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			got := replyArrives(t, cmp.Or(tc.chat, dm), tc.from, tc.copied, tc.history, tc.then...)
+			got := receiveReplyWithCopy(t, cmp.Or(tc.chat, dm), tc.from, tc.copied, tc.history, tc.then...)
 			if want := []coredb.Message{tc.want}; !reflect.DeepEqual(got, want) {
 				t.Errorf("parts %+v; want %+v", got, want)
 			}
@@ -123,7 +123,7 @@ func TestAMessageDeletedForEveryoneLeavesNoCopyInItsReplies(t *testing.T) {
 				then = append(then, makeMessage(dm, "m1", alice, 1, makeText("hi")))
 			}
 			then = append(then, makeMessage(dm, "m3", alice, 3, makeText("bye")), makeRemoval(dm, tc.deleted, alice, 4))
-			got := replyArrives(t, dm, me, carried{alice, makeText("hi")}, tc.history, then...)
+			got := receiveReplyWithCopy(t, dm, me, carried{alice, makeText("hi")}, tc.history, then...)
 			i := slices.IndexFunc(got, func(m coredb.Message) bool { return m.SourceID == formatSourceID("m2") })
 			if i < 0 || !reflect.DeepEqual(got[i], tc.want) {
 				t.Errorf("parts %+v; want the reply %+v", got, tc.want)
@@ -163,7 +163,7 @@ func TestAReplyToAMessageDeletedForEveryoneKeepsNoCopy(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			got, err := b.read(t.Context(), dm)
+			got, err := b.readChatRows(t.Context(), dm)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -221,10 +221,10 @@ func makeReplyWithCopy(chat networkid.PortalKey, from bridgev2.EventSender, n in
 	return reply
 }
 
-// replyArrives is the parts of a chat in which a sender's reply m2, to a message m1 the chat lacks, arrived at their
-// second time, live or in history, carrying its copy of m1; then the network sent the events then.
-func replyArrives(t *testing.T, chat networkid.PortalKey, from bridgev2.EventSender, copied carried, history bool,
-	then ...bridgev2.RemoteEvent,
+// receiveReplyWithCopy returns the parts of a chat in which a sender's reply m2, to a message m1 the chat lacks,
+// arrived at their second time, live or in history, carrying its copy of m1; then the network sent the events then.
+func receiveReplyWithCopy(t *testing.T, chat networkid.PortalKey, from bridgev2.EventSender, copied carried,
+	history bool, then ...bridgev2.RemoteEvent,
 ) []coredb.Message {
 	converted := makeReplyWithCopy(chat, from, 2, copied).Data
 	n := &world{}
@@ -247,7 +247,7 @@ func replyArrives(t *testing.T, chat networkid.PortalKey, from bridgev2.EventSen
 	if err := b.send(append(events, then...)...); err != nil {
 		t.Fatal(err)
 	}
-	got, err := b.read(t.Context(), chat)
+	got, err := b.readChatRows(t.Context(), chat)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -278,7 +278,7 @@ func TestAConnectorFetchesAPartsEventFromItsRow(t *testing.T) {
 		makeRemoval(dm, "m4", alice, 5)); err != nil {
 		t.Fatal(err)
 	}
-	got, err := b.read(t.Context(), dm)
+	got, err := b.readChatRows(t.Context(), dm)
 	if err != nil {
 		t.Fatal(err)
 	}

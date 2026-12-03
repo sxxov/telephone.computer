@@ -24,8 +24,8 @@ func buildContent(c *event.MessageEventContent, raw map[string]any) (rowContent,
 	return convertContent(c, c.URL != "" || c.File != nil, raw)
 }
 
-// convertContent is buildContent for content whose media, when hasMedia says it has some, may name none: a reply's copy
-// of the message it replies to carries the media's kind and caption without the media.
+// convertContent takes whether the content has media from hasMedia rather than from its media fields: a reply's
+// copy of the message it replies to carries the media's kind and caption without the media.
 func convertContent(c *event.MessageEventContent, hasMedia bool, raw map[string]any) (rowContent, error) {
 	if c.MsgType == event.MsgLocation {
 		media, err := json.Marshal(&event.MessageEventContent{MsgType: c.MsgType, GeoURI: c.GeoURI,
@@ -83,9 +83,9 @@ type quotedContent struct {
 }
 
 // buildQuotedContent is the copy of its target that a reply's content carries, or none: the one its network sent with
-// it, which bridgev2 puts in m.in_reply_to with its sender (a carried patch in third_party/patches until upstream takes
-// it). It is read here at the Matrix side's boundary: one that does not decode is none, so the reply still arrives, and
-// quotes its target once the phone holds it. Its sender is the user, a ghost, or no one this side knows.
+// it, which bridgev2 puts in m.in_reply_to with its sender (a patch carried in third_party/patches). It is read here at
+// the Matrix side's boundary: one that does not decode is none, so the reply still arrives, and quotes its target once
+// the phone holds it. Its sender is the user, a ghost, or no one this side knows.
 func buildQuotedContent(c *event.MessageEventContent) (quotedContent, error) {
 	if c.RelatesTo == nil {
 		return quotedContent{}, nil

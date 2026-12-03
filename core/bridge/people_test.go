@@ -13,7 +13,6 @@ import (
 	"telephone.computer/shared/harness/templates"
 )
 
-// readPerson reads a person's row on the test network.
 func (b *bridged) readPerson(ctx context.Context, user networkid.UserID) (coredb.Person, error) {
 	var p coredb.Person
 	err := b.store.Read(ctx, func(q *coredb.Queries) error {

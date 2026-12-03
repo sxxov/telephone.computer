@@ -17,19 +17,19 @@ import (
 // errUnnamedSend is a send the network took that bridgev2 named no part for: it does with outgoing_message_re_id set.
 var errUnnamedSend = errors.New("bridgev2 named no part for a send the network took")
 
-// sendOutcome records what became of a send from this device, as bridgev2's message status says. A send the network
-// took takes the network's message and part ids, from the event id bridgev2 names its part by, the one this side
-// generates for it (outgoing_message_re_id), and is sent. One it refused fails, temporarily or for good, with the
+// writeSendOutcome records what became of a send from this device, as bridgev2's message status says. A send the
+// network took takes the network's message and part ids, from the event id bridgev2 names its part by, the one this
+// side generates for it (outgoing_message_re_id), and is sent. One it refused fails, temporarily or for good, with the
 // reason's code alone (sanitizeReason): the status's message and error can quote the network's text. Either answer lets
-// the send go from the outbox. One that reached no network, as its login was not logged in, waits for the login to connect,
-// unless the login is signed out. Any other status changes nothing.
-func sendOutcome(ctx context.Context, q *coredb.Queries, send eventIDRef, ms *bridgev2.MessageStatus,
+// the send go from the outbox. One that reached no network, as its login was not logged in, waits for the login to
+// connect, unless the login is signed out. Any other status changes nothing.
+func writeSendOutcome(ctx context.Context, q *coredb.Queries, send eventIDRef, ms *bridgev2.MessageStatus,
 	named id.EventID,
 ) (staged string, err error) {
 	pending, waiting := store.ReadOutboxStatuses()
 	if ms.Status != event.MessageStatusSuccess && errors.Is(ms.InternalError, bridgev2.ErrNotLoggedIn) {
 		// bridgev2 found the login not logged in and handed the send to no network: it waits for the login to
-		// connect, still the outbox's (Connector.flush); unless the login is signed out, which no connection ends
+		// connect, still the outbox's (Connector.flushWaitingSends); unless the login is signed out, which no connection ends
 		// (bridgev2's own wait for a login excludes the same states), so it fails as bridgev2 said.
 		state, err := q.ReadChatAccountState(ctx, send.chat)
 		if err != nil {
@@ -51,7 +51,7 @@ func sendOutcome(ctx context.Context, q *coredb.Queries, send eventIDRef, ms *br
 			Waiting: waiting}); err != nil {
 			return "", err
 		}
-		return releaseOutcome(ctx, q, send.rowid)
+		return releaseFromOutbox(ctx, q, send.rowid)
 	case event.MessageStatusRetriable:
 		failed = corev1.MessageStatus_MESSAGE_STATUS_FAILED_RETRYABLE
 	case event.MessageStatusFail:
@@ -66,25 +66,7 @@ func sendOutcome(ctx context.Context, q *coredb.Queries, send eventIDRef, ms *br
 		Rowid: send.rowid, ChatID: send.chat, Pending: pending, Waiting: waiting}); err != nil {
 		return "", err
 	}
-	return releaseOutcome(ctx, q, send.rowid)
-}
-
-// releaseOutcome lets a send go from the outbox (ReleaseSend) and takes its staged file's content URI out of its row,
-// and returns the file's name in the media directory, or "" for none, for the caller to delete once the transaction has
-// committed (Connector.unstage).
-func releaseOutcome(ctx context.Context, q *coredb.Queries, rowid int64) (string, error) {
-	media, err := q.SendMedia(ctx, rowid)
-	if err != nil {
-		return "", err
-	}
-	staged, err := parseStagedName(media)
-	if err != nil {
-		return "", err
-	}
-	if err := q.UnnameSendFile(ctx, rowid); err != nil {
-		return "", err
-	}
-	return staged, q.ReleaseSend(ctx, rowid)
+	return releaseFromOutbox(ctx, q, send.rowid)
 }
 
 // isSignedOut reports whether a login in a bridge state is signed out, which no connection ends: bridgev2's own wait

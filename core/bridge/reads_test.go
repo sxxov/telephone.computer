@@ -19,8 +19,8 @@ import (
 	"telephone.computer/shared/sensitive"
 )
 
-// readUpTo is a sender's read of a chat up to a message, on any of their devices.
-func readUpTo(msg networkid.MessageID, sender bridgev2.EventSender, n int) *simplevent.Receipt {
+// makeReadReceipt returns a sender's read of a chat up to a message, on any of their devices.
+func makeReadReceipt(msg networkid.MessageID, sender bridgev2.EventSender, n int) *simplevent.Receipt {
 	return &simplevent.Receipt{EventMeta: makeEventMeta(dm, bridgev2.RemoteEventReadReceipt, sender, n), LastTarget: msg}
 }
 
@@ -47,11 +47,11 @@ func TestReadsMoveTheChatsUnreadCountAndItsPartsStatus(t *testing.T) {
 			statuses: []corev1.MessageStatus{statusDelivered, statusDelivered, statusSent}, unread: 2,
 		},
 		"a read on another device up to the newest reads the chat": {
-			events:   []bridgev2.RemoteEvent{readUpTo("m2", me, 4)},
+			events:   []bridgev2.RemoteEvent{makeReadReceipt("m2", me, 4)},
 			statuses: []corev1.MessageStatus{statusRead, statusRead, statusSent},
 		},
 		"a read up to an older message leaves the newer unread": {
-			events:   []bridgev2.RemoteEvent{readUpTo("m1", me, 4)},
+			events:   []bridgev2.RemoteEvent{makeReadReceipt("m1", me, 4)},
 			statuses: []corev1.MessageStatus{statusRead, statusDelivered, statusSent}, unread: 1,
 		},
 		"the contact's device delivers the user's message": {
@@ -59,11 +59,11 @@ func TestReadsMoveTheChatsUnreadCountAndItsPartsStatus(t *testing.T) {
 			statuses: []corev1.MessageStatus{statusDelivered, statusDelivered, statusDelivered}, unread: 2,
 		},
 		"the user marks the chat unread": {
-			events:   []bridgev2.RemoteEvent{readUpTo("m2", me, 4), makeMarkUnread(true, 5)},
+			events:   []bridgev2.RemoteEvent{makeReadReceipt("m2", me, 4), makeMarkUnread(true, 5)},
 			statuses: []corev1.MessageStatus{statusRead, statusRead, statusSent}, markedUnread: true,
 		},
 		"a read clears the mark": {
-			events:   []bridgev2.RemoteEvent{makeMarkUnread(true, 4), readUpTo("m2", me, 5)},
+			events:   []bridgev2.RemoteEvent{makeMarkUnread(true, 4), makeReadReceipt("m2", me, 5)},
 			statuses: []corev1.MessageStatus{statusRead, statusRead, statusSent},
 		},
 		"the user takes the mark back": {
@@ -88,7 +88,7 @@ func TestReadsMoveTheChatsUnreadCountAndItsPartsStatus(t *testing.T) {
 			if err := b.send(tc.events...); err != nil {
 				t.Fatal(err)
 			}
-			got, err := b.read(t.Context(), dm)
+			got, err := b.readChatRows(t.Context(), dm)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -130,20 +130,21 @@ func TestAReadInThisAppReadsTheChatAndReachesTheNetwork(t *testing.T) {
 				t.Fatal(err)
 			}
 			t.Cleanup(b.bridge.Stop)
-			if err := b.send(makeMessage(dm, "m1", alice, 1, makeText("a")), makeMessage(dm, "m2", alice, 2, makeText("b"))); err != nil {
+			if err := b.send(makeMessage(dm, "m1", alice, 1, makeText("a")),
+				makeMessage(dm, "m2", alice, 2, makeText("b"))); err != nil {
 				t.Fatal(err)
 			}
-			before, err := b.read(t.Context(), dm)
+			before, err := b.readChatRows(t.Context(), dm)
 			if err != nil {
 				t.Fatal(err)
 			}
-			if err := b.matrix.Read(t.Context(), before.chat.ID, string(tc.upTo), "", deriveEventTime(3)); err != nil {
+			if err := b.matrix.ReadViaOutbox(t.Context(), before.chat.ID, string(tc.upTo), "", deriveEventTime(3)); err != nil {
 				t.Fatal(err)
 			}
 			if logged := b.errors.String(); logged != "" {
 				t.Fatalf("bridgev2 logged errors: %s", logged)
 			}
-			got, err := b.read(t.Context(), dm)
+			got, err := b.readChatRows(t.Context(), dm)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -188,7 +189,7 @@ func TestAReadBridgev2FailsOnReturnsNoneOfItsText(t *testing.T) {
 		t.Fatal(err)
 	}
 	closed := upstream.PingContext(t.Context())
-	err = b.matrix.Read(t.Context(), chat, sink.Sentinel, "", deriveEventTime(1))
+	err = b.matrix.ReadViaOutbox(t.Context(), chat, sink.Sentinel, "", deriveEventTime(1))
 	if want := "read: " + sensitive.Redacted; err == nil || err.Error() != want {
 		t.Fatalf("Read returned %v, want %s", err, want)
 	}
@@ -242,19 +243,19 @@ func TestAContactsReadIsAReceiptRow(t *testing.T) {
 	}{
 		"nothing read": {kind: &dmType, statuses: []corev1.MessageStatus{statusSent, statusSent}},
 		"a read up to the user's newest message, in a DM": {
-			kind: &dmType, events: []bridgev2.RemoteEvent{readUpTo("m2", alice, 3)},
+			kind: &dmType, events: []bridgev2.RemoteEvent{makeReadReceipt("m2", alice, 3)},
 			receipts: []coredb.Receipt{expectAliceReadRow("m2", 3)}, statuses: []corev1.MessageStatus{statusRead, statusRead},
 		},
 		"a read up to an older message, in a DM": {
-			kind: &dmType, events: []bridgev2.RemoteEvent{readUpTo("m1", alice, 3)},
+			kind: &dmType, events: []bridgev2.RemoteEvent{makeReadReceipt("m1", alice, 3)},
 			receipts: []coredb.Receipt{expectAliceReadRow("m1", 3)}, statuses: []corev1.MessageStatus{statusRead, statusSent},
 		},
 		"a read older than the one held moves nothing back": {
-			kind: &dmType, events: []bridgev2.RemoteEvent{readUpTo("m2", alice, 4), readUpTo("m1", alice, 3)},
+			kind: &dmType, events: []bridgev2.RemoteEvent{makeReadReceipt("m2", alice, 4), makeReadReceipt("m1", alice, 3)},
 			receipts: []coredb.Receipt{expectAliceReadRow("m2", 4)}, statuses: []corev1.MessageStatus{statusRead, statusRead},
 		},
 		"a member's read, in a group": {
-			events:   []bridgev2.RemoteEvent{readUpTo("m2", alice, 3)},
+			events:   []bridgev2.RemoteEvent{makeReadReceipt("m2", alice, 3)},
 			receipts: []coredb.Receipt{expectAliceReadRow("m2", 3)}, statuses: []corev1.MessageStatus{statusSent, statusSent},
 		},
 	} {
@@ -270,7 +271,7 @@ func TestAContactsReadIsAReceiptRow(t *testing.T) {
 				makeMessage(dm, "m2", me, 2, makeText("b"))}, tc.events...)...); err != nil {
 				t.Fatal(err)
 			}
-			got, err := b.read(t.Context(), dm)
+			got, err := b.readChatRows(t.Context(), dm)
 			if err != nil {
 				t.Fatal(err)
 			}

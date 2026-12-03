@@ -13,7 +13,9 @@ import (
 )
 
 // makeBackfillMessage returns a message of one part in a chat's history, which a sender sent at their nth time.
-func makeBackfillMessage(msg networkid.MessageID, sender bridgev2.EventSender, n int, body string) *bridgev2.BackfillMessage {
+func makeBackfillMessage(msg networkid.MessageID, sender bridgev2.EventSender, n int,
+	body string,
+) *bridgev2.BackfillMessage {
 	return &bridgev2.BackfillMessage{ID: msg, Sender: sender, Timestamp: deriveEventTime(n),
 		ConvertedMessage: &bridgev2.ConvertedMessage{Parts: []*bridgev2.ConvertedMessagePart{{Type: event.EventMessage,
 			Content: makeText(body)}}}}
@@ -43,11 +45,13 @@ func TestAChatsHistoryArrivesInOneBatch(t *testing.T) {
 		"history the user read": {
 			history: bridgev2.FetchMessagesResponse{MarkRead: true, Messages: []*bridgev2.BackfillMessage{
 				makeBackfillMessage("h1", alice, 1, "a"), makeBackfillMessage("h2", alice, 2, "b")}},
-			want: []coredb.Message{changeRow(expectReceivedRow("h1", 1, "a"), markRead), changeRow(expectReceivedRow("h2", 2, "b"), markRead)},
+			want: []coredb.Message{changeRow(expectReceivedRow("h1", 1, "a"), markRead),
+				changeRow(expectReceivedRow("h2", 2, "b"), markRead)},
 		},
 		"history the user wrote in, from any device, is read up to their message": {
 			history: bridgev2.FetchMessagesResponse{Messages: []*bridgev2.BackfillMessage{
-				makeBackfillMessage("h1", alice, 1, "a"), makeBackfillMessage("h2", me, 2, "b"), makeBackfillMessage("h3", alice, 3, "c")}},
+				makeBackfillMessage("h1", alice, 1, "a"), makeBackfillMessage("h2", me, 2, "b"),
+				makeBackfillMessage("h3", alice, 3, "c")}},
 			want: []coredb.Message{changeRow(expectReceivedRow("h1", 1, "a"), markRead), expectOwnRow("h2", 2, "b"),
 				expectReceivedRow("h3", 3, "c")},
 			unread: 1,
@@ -65,7 +69,7 @@ func TestAChatsHistoryArrivesInOneBatch(t *testing.T) {
 		"bridgev2 names history's parts by the ids the batch gave them": {
 			history: bridgev2.FetchMessagesResponse{Messages: []*bridgev2.BackfillMessage{
 				makeBackfillMessage("h1", alice, 1, "a"), makeBackfillMessage("h2", alice, 2, "b")}},
-			events: []bridgev2.RemoteEvent{makeEdit(dm, "h1", alice, 3, "edited"), readUpTo("h2", me, 4)},
+			events: []bridgev2.RemoteEvent{makeEdit(dm, "h1", alice, 3, "edited"), makeReadReceipt("h2", me, 4)},
 			want: []coredb.Message{changeRow(expectReceivedRow("h1", 1, "edited"), func(m *coredb.Message) {
 				markRead(m)
 				m.EditedTs = deriveEventTime(3).UnixMilli()
@@ -87,7 +91,7 @@ func TestAChatsHistoryArrivesInOneBatch(t *testing.T) {
 			if err := b.send(tc.events...); err != nil {
 				t.Fatal(err)
 			}
-			got, err := b.read(t.Context(), dm)
+			got, err := b.readChatRows(t.Context(), dm)
 			if err != nil {
 				t.Fatal(err)
 			}

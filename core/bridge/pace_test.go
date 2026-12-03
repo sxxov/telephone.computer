@@ -37,7 +37,8 @@ func TestTheOutboxSendsAtAHumanPaceAcrossChats(t *testing.T) {
 			t.Fatal(err)
 		}
 		t.Cleanup(b.bridge.Stop)
-		if err := b.send(makeMessage(dm, "m1", alice, 1, makeText("hi")), makeMessage(family, "g1", alice, 1, makeText("hi all"))); err != nil {
+		if err := b.send(makeMessage(dm, "m1", alice, 1, makeText("hi")),
+			makeMessage(family, "g1", alice, 1, makeText("hi all"))); err != nil {
 			t.Fatal(err)
 		}
 		if err := b.sendFromApp(t.Context(), dm, 9, "hello"); err != nil {
@@ -46,15 +47,16 @@ func TestTheOutboxSendsAtAHumanPaceAcrossChats(t *testing.T) {
 		if err := b.sendFromApp(t.Context(), family, 10, "hello all"); err != nil {
 			t.Fatal(err)
 		}
-		chat, err := b.read(t.Context(), dm)
+		chat, err := b.readChatRows(t.Context(), dm)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err := b.matrix.ReactViaOutbox(t.Context(), chat.chat.ID, OutboxPart{Message: "m1"}, "👍", deriveEventTime(11)); err != nil {
+		err = b.matrix.ReactViaOutbox(t.Context(), chat.chat.ID, OutboxPart{Message: "m1"}, "👍", deriveEventTime(11))
+		if err != nil {
 			t.Fatal(err)
 		}
 		reacted := time.Since(start0)
-		if err := b.matrix.Read(t.Context(), chat.chat.ID, "m1", "", deriveEventTime(12)); err != nil {
+		if err := b.matrix.ReadViaOutbox(t.Context(), chat.chat.ID, "m1", "", deriveEventTime(12)); err != nil {
 			t.Fatal(err)
 		}
 		if read := time.Since(start0); read != reacted {
@@ -118,12 +120,13 @@ func TestASendWhoseContextEndsAtTheDoorIsLetGo(t *testing.T) {
 				t.Error(err)
 			}
 		})
-		got, err := (&bridged{store: s}).read(t.Context(), dm)
+		got, err := (&bridged{store: s}).readChatRows(t.Context(), dm)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if want := []coredb.Message{expectReceivedRow("m1", 1, "hi"), expectSentRow("s1", 9, "hello"), expectPendingRow(10, "bye")}; !reflect.DeepEqual(
-			got.parts, want) {
+		want := []coredb.Message{expectReceivedRow("m1", 1, "hi"), expectSentRow("s1", 9, "hello"),
+			expectPendingRow(10, "bye")}
+		if !reflect.DeepEqual(got.parts, want) {
 			t.Errorf("parts %+v; want %+v", got.parts, want)
 		}
 	})

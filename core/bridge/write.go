@@ -12,16 +12,11 @@ import (
 	coredb "telephone.computer/core/store/gen"
 )
 
-// writesTimeline reports whether events of a type are messages the timeline shows: messages and stickers. bridgev2
-// sends others as messages too, such as poll votes, which are no row of their own.
-func writesTimeline(t event.Type) bool { return t == event.EventMessage || t == event.EventSticker }
-
 // errNoChat is a part for a chat whose row is gone, such as one the user deleted while bridgev2 kept its portal.
 var errNoChat = errors.New("no such chat")
 
-// writePartEdit replaces a part's content with an edit's new content.
-func writePartEdit(ctx context.Context, q *coredb.Queries, target eventIDRef, c *event.MessageEventContent, raw map[string]any,
-	editedMs int64,
+func writePartEdit(ctx context.Context, q *coredb.Queries, target eventIDRef, c *event.MessageEventContent,
+	raw map[string]any, editedMs int64,
 ) error {
 	if c.NewContent != nil {
 		c = c.NewContent
@@ -36,8 +31,8 @@ func writePartEdit(ctx context.Context, q *coredb.Queries, target eventIDRef, c 
 }
 
 // writeRedaction deletes what an event id names: a message part for everyone, with every reply's copy of its message,
-// or a reaction. A message the chat never held names its first part's event id still (a carried bridgev2 patch in
-// third_party/patches until upstream takes it), so its replies forget their copies of it.
+// or a reaction. A message the chat never held names its first part's event id still (a bridgev2 patch carried in
+// third_party/patches), so its replies forget their copies of it.
 func writeRedaction(ctx context.Context, q *coredb.Queries, target eventIDRef) error {
 	switch target.kind {
 	case partIDKind:
@@ -80,8 +75,8 @@ func writeReadBy(ctx context.Context, q *coredb.Queries, chat int64, reader stri
 	if err != nil || kind != string(database.RoomTypeDM) {
 		return err
 	}
-	return q.ReadPartsTo(ctx, coredb.ReadPartsToParams{ChatID: chat, FromMe: true, SourceID: formatSourceID(target.message),
-		Part: target.part, Read: corev1.MessageStatus_MESSAGE_STATUS_READ,
+	return q.ReadPartsTo(ctx, coredb.ReadPartsToParams{ChatID: chat, FromMe: true,
+		SourceID: formatSourceID(target.message), Part: target.part, Read: corev1.MessageStatus_MESSAGE_STATUS_READ,
 		Was: corev1.MessageStatus_MESSAGE_STATUS_SENT, OrWas: corev1.MessageStatus_MESSAGE_STATUS_DELIVERED})
 }
 
@@ -90,7 +85,8 @@ func writeReadBy(ctx context.Context, q *coredb.Queries, chat int64, reader stri
 // CountUnreadAfter); a part the chat does not hold reads it all.
 func writeReadTo(ctx context.Context, q *coredb.Queries, chat int64, message, part string) error {
 	var unread int64
-	at, err := q.ReadPartPosition(ctx, coredb.ReadPartPositionParams{ChatID: chat, SourceID: formatSourceID(message), Part: part})
+	at, err := q.ReadPartPosition(ctx, coredb.ReadPartPositionParams{ChatID: chat, SourceID: formatSourceID(message),
+		Part: part})
 	switch {
 	case errors.Is(err, sql.ErrNoRows):
 	case err != nil:
@@ -146,7 +142,7 @@ func (a *arrivalWrite) insert(ctx context.Context, q *coredb.Queries, meta *data
 	}
 	if quote != (quotedContent{}) {
 		// A reply to a message the chat holds deleted for everyone, live or in history that fills a gap after the
-		// delete, keeps no copy of it, as redact leaves the replies that came before.
+		// delete, keeps no copy of it, as writeRedaction leaves the replies that came before.
 		gone, err := q.HoldsDeleted(ctx, coredb.HoldsDeletedParams{ChatID: a.chat,
 			SourceID: formatSourceID(meta.ReplyTo.MessageID)})
 		if err != nil {
@@ -180,10 +176,10 @@ func (a *arrivalWrite) insert(ctx context.Context, q *coredb.Queries, meta *data
 	return nil
 }
 
-// note adds the new messages to the chat's unread count, those received after where its timeline ended before the write
-// (coredb's CountUnreadAfter), and moves its last activity. Older parts are history the user saw before. A part the
-// user sent, from any device, reads the chat up to it, as the source apps do.
-func (a *arrivalWrite) note(ctx context.Context, q *coredb.Queries) error {
+// updateChat adds the new messages to the chat's unread count, those received after where its timeline ended before the
+// write (coredb's CountUnreadAfter), and moves its last activity. Older parts are history the user saw before. A part
+// the user sent, from any device, reads the chat up to it, as the source apps do.
+func (a *arrivalWrite) updateChat(ctx context.Context, q *coredb.Queries) error {
 	if a.newest == 0 {
 		return nil
 	}

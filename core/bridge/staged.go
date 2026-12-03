@@ -20,9 +20,9 @@ import (
 	"telephone.computer/shared/sensitive"
 )
 
-// DownloadMedia reads a file the user sends from this device, which the outbox's message event names (fileURI), from
-// the outbox's media directory (openStaged), for the network's connector to upload. Any other media is the network's,
-// and refused (errNoMedia). An error can quote the file's name, so it is a sensitive.Err.
+// DownloadMedia reads a file the user sends from this device, which the outbox's message event names (formatFileURI),
+// from the outbox's media directory (openStaged), for the network's connector to upload. Any other media is the
+// network's, and refused (errNoMedia). An error can quote the file's name, so it is a sensitive.Err.
 func (i *intent) DownloadMedia(_ context.Context, uri id.ContentURIString, _ *event.EncryptedFileInfo) ([]byte,
 	error,
 ) {
@@ -44,21 +44,21 @@ func (i *intent) DownloadMedia(_ context.Context, uri id.ContentURIString, _ *ev
 // errNotStaged is a file the outbox refuses to send: not one regular file in its media directory.
 var errNotStaged = errors.New("not a regular file in the outbox's media directory")
 
-// stagedLimit is the largest file the outbox stages. DownloadMedia reads a staged file whole and the network's upload
-// copies it, so the limit bounds the memory a send takes; it is under every network's own limit (WhatsApp's is
-// 2000 MiB), which bridgev2 checks as the file goes.
-const stagedLimit = 100 << 20
+// defaultStagedLimit is the largest file the outbox stages. DownloadMedia reads a staged file whole and the network's
+// upload copies it, so the limit bounds the memory a send takes; it is under every network's own limit, which bridgev2
+// checks as the file goes.
+const defaultStagedLimit = 100 << 20
 
 var (
-	// errStagedTooLarge is a file larger than the outbox stages (stageLimit).
+	// errStagedTooLarge is a file larger than the outbox stages (Connector.stagedLimit).
 	errStagedTooLarge = errors.New("the file is larger than the outbox stages")
 	// errStagedTwice is a send of a file that a send in the outbox holds.
 	errStagedTwice = errors.New("the staged file goes with another send")
 )
 
 // WriteStaged writes the file src streams into the outbox's media directory under a name of its own, fresh each time,
-// and returns the name, a File's Staged. It is the one way into the directory, so no two sends share a file, and it
-// reads a stream, an open file or a picker's, never a path. A file larger than the limit is refused
+// and returns the name, an OutboxFile's Staged. It is the one way into the directory, so no two sends share a file, and
+// it reads a stream, an open file or a picker's, never a path. A file larger than the limit is refused
 // (errStagedTooLarge), and a file it does not stage leaves nothing there. An error can quote the stream's source, so it
 // is a sensitive.Err.
 func (c *Connector) WriteStaged(src io.Reader) (string, error) {
@@ -67,7 +67,7 @@ func (c *Connector) WriteStaged(src io.Reader) (string, error) {
 		return "", sensitive.WrapErr(err)
 	}
 	name := rand.Text()
-	if err = stage(root, name, src, c.stageLimit); err != nil {
+	if err = writeStagedFile(root, name, src, c.stagedLimit); err != nil {
 		if removed := root.Remove(name); !errors.Is(removed, fs.ErrNotExist) {
 			err = errors.Join(err, removed)
 		}
@@ -78,8 +78,8 @@ func (c *Connector) WriteStaged(src io.Reader) (string, error) {
 	return name, nil
 }
 
-// stage writes src, of at most limit bytes, to a new file named name in root.
-func stage(root *os.Root, name string, src io.Reader, limit int64) error {
+// writeStagedFile writes src, of at most limit bytes, to a new file named name in root.
+func writeStagedFile(root *os.Root, name string, src io.Reader, limit int64) error {
 	file, err := root.OpenFile(name, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
 	if err != nil {
 		return err
@@ -138,7 +138,7 @@ func parseStagedName(media string) (string, error) {
 }
 
 // deleteStaged deletes the staged files named, in the media directory, of sends that left the outbox; "" names none. A
-// file left behind is logged, and goes at the bridge's next start (sweep).
+// file left behind is logged, and goes at the bridge's next start (sweepStaged).
 func (c *Connector) deleteStaged(ctx context.Context, names ...string) {
 	names = slices.DeleteFunc(names, func(name string) bool { return name == "" })
 	if len(names) == 0 {
@@ -157,7 +157,7 @@ func (c *Connector) deleteStaged(ctx context.Context, names ...string) {
 }
 
 // sweepStaged deletes, as the bridge starts and before any send, each file in the media directory that no send in the
-// outbox names: one whose send the restart let go (store's reconcile), and one staged for a send the process died
+// outbox names: one whose send the restart let go (store's reconcileOutbox), and one staged for a send the process died
 // before writing. A file the app stages before the core opens would go too; the app stages a file only to send it.
 func (c *Connector) sweepStaged(ctx context.Context) {
 	kept := map[string]bool{}

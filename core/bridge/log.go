@@ -23,10 +23,10 @@ var levels = []struct {
 }
 
 // WrapLog is the logger to give bridgev2.NewBridge, which hands it on through each login's Log to the network's
-// connector and client, whatsmeow among them. Each event becomes one line of logger's, at its level, whose message is
-// UpstreamMessage: the event's message and every field are dropped unread. bridgev2's fields hold event ids, which
-// encode message ids, senders and emoji (ids.go); whatsmeow formats JIDs into its messages, so a message is no
-// constant either; and any field can hold an error's text. An event below the least level logger takes is never
+// connector and client. Each event becomes one line of logger's, at its level, whose message is UpstreamLogMessage:
+// the event's message and every field are dropped unread. bridgev2's fields hold event ids, which encode message ids,
+// senders and emoji (ids.go); a network's client formats its users' ids into its messages, so a message is no constant
+// either; and any field can hold an error's text. An event below the least level logger takes is never
 // built. bridgev2's logger is built here alone, never with zeroconfig's Compile, which writes files and journald, nor
 // given a hook, which would take each event's message: tools/lint/logging (zerolog.go) refuses, in product code
 // but tests, a zerolog logger given a writer anywhere else, or a hook anywhere.
@@ -47,7 +47,7 @@ type levelOnly struct{ logger *slog.Logger }
 // Write is an event of no level, which zerolog's Log and Print make: Info.
 func (w levelOnly) Write(p []byte) (int, error) { return w.WriteLevel(zerolog.NoLevel, p) }
 
-// WriteLevel logs UpstreamMessage at the event's level, and none of p, the event zerolog encoded.
+// WriteLevel logs UpstreamLogMessage at the event's level, and none of p, the event zerolog encoded.
 func (w levelOnly) WriteLevel(level zerolog.Level, p []byte) (int, error) {
 	at := slog.LevelInfo
 	switch {

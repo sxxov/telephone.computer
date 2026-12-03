@@ -71,7 +71,7 @@ func TestAChatTakesItsRoomsNameKindAndFeatures(t *testing.T) {
 				tc.events...)...); err != nil {
 				t.Fatal(err)
 			}
-			got, err := b.read(t.Context(), tc.key)
+			got, err := b.readChatRows(t.Context(), tc.key)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -134,7 +134,7 @@ func TestTheNetworksTagsPinArchiveAndMuteTheChat(t *testing.T) {
 					tc.events...)...); err != nil {
 					t.Fatal(err)
 				}
-				got, err := b.read(t.Context(), dm)
+				got, err := b.readChatRows(t.Context(), dm)
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -162,11 +162,11 @@ func TestPinnedChatsSitByWhenEachGotItsPinnedTagNewestFirstSinceBridgev2GivesNoT
 		makeChatResync(dm, 3, pinned), makeMessage(dm, "m3", alice, 4, makeText("again"))); err != nil {
 		t.Fatal(err)
 	}
-	first, err := b.read(t.Context(), family)
+	first, err := b.readChatRows(t.Context(), family)
 	if err != nil {
 		t.Fatal(err)
 	}
-	second, err := b.read(t.Context(), dm)
+	second, err := b.readChatRows(t.Context(), dm)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -189,7 +189,7 @@ func TestAChatDeletedOnTheNetworkIsGone(t *testing.T) {
 		EventMeta: makeEventMeta(dm, bridgev2.RemoteEventChatDelete, me, 2)}); err != nil {
 		t.Fatal(err)
 	}
-	if got, err := b.read(t.Context(), dm); !errors.Is(err, sql.ErrNoRows) {
+	if got, err := b.readChatRows(t.Context(), dm); !errors.Is(err, sql.ErrNoRows) {
 		t.Errorf("rows %+v, %v; want none", got, err)
 	}
 }

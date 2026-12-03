@@ -206,8 +206,7 @@ type rows struct {
 	receipts  []coredb.Receipt
 }
 
-// read reads the rows of a portal's chat.
-func (b *bridged) read(ctx context.Context, key networkid.PortalKey) (rows, error) {
+func (b *bridged) readChatRows(ctx context.Context, key networkid.PortalKey) (rows, error) {
 	var r rows
 	err := b.store.Read(ctx, func(q *coredb.Queries) error {
 		var err error
@@ -241,6 +240,8 @@ func deriveEventTime(n int) time.Time { return time.UnixMilli(1_700_000_000_000 
 
 // makeEventMeta returns the metadata of an event of a type in a chat, from a sender, at its nth time. It makes the chat
 // if need be.
-func makeEventMeta(key networkid.PortalKey, t bridgev2.RemoteEventType, sender bridgev2.EventSender, n int) simplevent.EventMeta {
+func makeEventMeta(key networkid.PortalKey, t bridgev2.RemoteEventType, sender bridgev2.EventSender,
+	n int,
+) simplevent.EventMeta {
 	return simplevent.EventMeta{Type: t, PortalKey: key, Sender: sender, Timestamp: deriveEventTime(n), CreatePortal: true}
 }

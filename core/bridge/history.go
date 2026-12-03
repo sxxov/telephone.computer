@@ -19,9 +19,9 @@ import (
 // History is what a network tells this side of a chat's history beyond bridgev2's backfill task, which says only
 // whether the chat's start is reached (RFC §5.3, §6.4). The zero History says nothing more.
 type History struct {
-	// Pending, unless nil, says what the network holds of the chat portal is: how many of its messages sent before
-	// before it has handed over that bridgev2 has not backfilled yet, and whether it may hold older ones still. before
-	// is the zero time when the chat holds none. Nil, the network hands over nothing before bridgev2 backfills it.
+	// Pending, unless nil, counts the messages of portal's chat sent before before that the network has handed over
+	// and bridgev2 has not backfilled yet, and says whether the network may hold older ones still; before is the zero
+	// time when the chat holds no message. Nil, the network hands over nothing before bridgev2 backfills it.
 	Pending func(ctx context.Context, login *bridgev2.UserLogin, portal *bridgev2.Portal, before time.Time) (
 		messages int, more bool, err error)
 	// Step bounds how long a full sync waits on one backfill of a chat: past it, the network's answer is taken as lost
@@ -47,8 +47,8 @@ type history struct {
 	// syncing is the chats whose full sync runs, each driven once.
 	syncing map[int64]bool
 	running sync.WaitGroup
-	// refreshing holds refresh from its read to its write, so the last to start, which read the newest state, writes
-	// last: a refresh after a batch and a full sync's after the batch's backfill ended may otherwise cross.
+	// refreshing holds refreshHistoryRow from its read to its write, so the last to start, which read the newest state,
+	// writes last: a refresh after a batch and a full sync's after the batch's backfill ended may otherwise cross.
 	refreshing sync.Mutex
 }
 
@@ -62,8 +62,9 @@ func (c *Connector) SetHistory(h History) *Connector {
 	return c
 }
 
-// markWritten marks chat's history row for RunHistory to refresh: a batch of its history has been written.
-func (h *history) markWritten(chat int64) {
+// markForRefresh marks chat's history row for RunHistory to refresh: a batch of its history has been written, or its
+// conversation opened.
+func (h *history) markForRefresh(chat int64) {
 	h.mu.Lock()
 	h.dirty[chat] = true
 	h.mu.Unlock()
@@ -73,10 +74,10 @@ func (h *history) markWritten(chat int64) {
 	}
 }
 
-// RunHistory keeps each chat's history row as its network says (refresh), after each batch of its history this side
-// writes, and drives each chat in full sync to its start, until ctx ends; then it waits for those full syncs to end.
-// The core runs it beside bridgev2's backfill queue, which the full syncs go through, and resumes there every full
-// sync that had not reached its chat's start.
+// RunHistory keeps each chat's history row as its network says (refreshHistoryRow), after each batch of its history
+// this side writes, and drives each chat in full sync to its start, until ctx ends; then it waits for those full syncs
+// to end. The core runs it beside bridgev2's backfill queue, which the full syncs go through, and resumes there every
+// full sync that had not reached its chat's start.
 func (c *Connector) RunHistory(ctx context.Context) {
 	h := &c.history
 	h.mu.Lock()
@@ -109,7 +110,7 @@ func (c *Connector) RunHistory(ctx context.Context) {
 		h.dirty = map[int64]bool{}
 		h.mu.Unlock()
 		for chat := range dirty {
-			if _, err := c.refresh(ctx, chat); err != nil {
+			if _, err := c.refreshHistoryRow(ctx, chat); err != nil {
 				c.log.ErrorContext(ctx, "a chat's history was not refreshed", logging.Attr.LogErrClass(err))
 			}
 		}
@@ -130,7 +131,7 @@ func (c *Connector) RefreshHistory(ctx context.Context, key string) {
 	case err != nil:
 		c.log.ErrorContext(ctx, "a chat's history was not refreshed", logging.Attr.LogErrClass(err))
 	default:
-		c.history.markWritten(row.ID)
+		c.history.markForRefresh(row.ID)
 	}
 }
 
@@ -170,23 +171,23 @@ func (c *Connector) startFullSync(chat int64) {
 			delete(h.syncing, chat)
 			h.mu.Unlock()
 		}()
-		c.drive(ctx, chat)
+		c.runFullSync(ctx, chat)
 	}(h.ctx)
 }
 
-// drive runs chat's full sync: while the chat is in full sync and short of its start, one backfill of it at a time
-// through bridgev2's backfill queue, as ManualBackfill asks the network for the history before the chat's oldest.
-// Each waits for bridgev2 to report it done, the network's answer bridged, or for the network's step, past which
-// the answer is taken as lost; after a backfill that fails, as each does while the login is offline, it waits out the
+// runFullSync runs chat's full sync: while the chat is in full sync and short of its start, one backfill of it at a
+// time through bridgev2's backfill queue, as ManualBackfill asks the network for the history before the chat's oldest.
+// Each waits for bridgev2 to report it done, the network's answer bridged, or for the network's step, past which the
+// answer is taken as lost; after a backfill that fails, as each does while the login is offline, it waits out the
 // queue's error backoff, doubled for each failure in a row up to the step, before the next. It ends with ctx, at the
 // chat's start, and once the chat is back on the default sync.
-func (c *Connector) drive(ctx context.Context, chat int64) {
+func (c *Connector) runFullSync(ctx context.Context, chat int64) {
 	step := c.history.network.Step
 	if step == 0 {
 		step = DefaultHistoryStep
 	}
 	for failures := 0; ; failures++ {
-		state, err := c.refresh(ctx, chat)
+		state, err := c.refreshHistoryRow(ctx, chat)
 		switch {
 		case err != nil:
 			c.log.ErrorContext(ctx, "a full sync could not read its chat", logging.Attr.LogErrClass(err))
@@ -194,7 +195,7 @@ func (c *Connector) drive(ctx context.Context, chat int64) {
 			return
 		case state.portal == nil: // bridgev2 has not made the chat's room yet
 		default:
-			err = c.backfill(ctx, state, step)
+			err = c.backfillOnce(ctx, state, step)
 			if err == nil {
 				failures = -1
 				continue
@@ -227,9 +228,9 @@ func deriveBackoff(failures int, step time.Duration) time.Duration {
 	return min(wait, step)
 }
 
-// backfill has bridgev2's backfill queue backfill the chat once, and waits for it to report the backfill done, with
+// backfillOnce has bridgev2's backfill queue backfill the chat once, and waits for it to report the backfill done, with
 // its error, or for step to pass, which is no error: the network's answer is taken as lost, to be asked for again.
-func (c *Connector) backfill(ctx context.Context, state chatHistory, step time.Duration) error {
+func (c *Connector) backfillOnce(ctx context.Context, state chatHistory, step time.Duration) error {
 	done := make(chan error, 1)
 	c.bridge.WakeupBackfillQueue(&bridgev2.ManualBackfill{Source: state.login, Portal: state.portal,
 		DoneCallback: func(err error) {
@@ -250,19 +251,19 @@ func (c *Connector) backfill(ctx context.Context, state chatHistory, step time.D
 	}
 }
 
-// chatHistory is what refresh found of a chat: whether it is in full sync, whether bridgev2 has backfilled it to its
-// start, and the portal and login a backfill of it takes.
+// chatHistory is what refreshHistoryRow found of a chat: whether it is in full sync, whether bridgev2 has backfilled it
+// to its start, and the portal and login a backfill of it takes.
 type chatHistory struct {
 	full, started bool
 	portal        *bridgev2.Portal
 	login         *bridgev2.UserLogin
 }
 
-// refresh writes chat's history row as its network says now: the messages it has handed over, older than the chat's
-// oldest, that the chat does not hold, and whether the total is exact, which it is once bridgev2's backfill task has
-// reached the chat's start or the network says it holds no more. A chat with no portal or login, as before bridgev2
+// refreshHistoryRow writes chat's history row as its network says now: the messages it has handed over, older than the
+// chat's oldest, that the chat does not hold, and whether the total is exact, which it is once bridgev2's backfill task
+// has reached the chat's start or the network says it holds no more. A chat with no portal or login, as before bridgev2
 // has made its room, is left as it is.
-func (c *Connector) refresh(ctx context.Context, chat int64) (chatHistory, error) {
+func (c *Connector) refreshHistoryRow(ctx context.Context, chat int64) (chatHistory, error) {
 	c.history.refreshing.Lock()
 	defer c.history.refreshing.Unlock()
 	var row coredb.ReadHistoryRow

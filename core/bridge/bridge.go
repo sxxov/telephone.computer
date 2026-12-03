@@ -11,7 +11,6 @@ package bridge
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -51,10 +50,10 @@ type Connector struct {
 	dial   *exhttp.ClientSettings
 	// turn is the outbox's door (runInTurn): it holds when the next send may go, and a dispatch takes it while it runs.
 	turn chan time.Time
-	// media is the directory of the files the user sends from this device (File.Staged), and stageLimit the largest
-	// file Stage writes there: stageLimit's, which a test lowers.
-	media      string
-	stageLimit int64
+	// media is the directory of the files the user sends from this device (OutboxFile.Staged), and stagedLimit the
+	// largest file WriteStaged writes there: defaultStagedLimit, which a test lowers.
+	media       string
+	stagedLimit int64
 	// history is the chats' history as their network tells it, which RunHistory keeps (history.go).
 	history history
 }
@@ -65,24 +64,24 @@ var (
 )
 
 // New is the Matrix side of a bridge that writes to s, for bridgev2.NewBridge, whose outbox sends the files in the
-// directory media (File.Staged). It logs to log, a logger of shared/logging's, what it fails to record where bridgev2
-// expects no error back.
+// directory media (OutboxFile.Staged). It logs to log, a logger of shared/logging's, what it fails to record where
+// bridgev2 expects no error back.
 func New(s *store.Store, media string, log *slog.Logger) *Connector {
 	c := &Connector{store: s, log: log, turn: make(chan time.Time, 1), media: media,
-		stageLimit: stagedLimit, history: newHistory()}
+		stagedLimit: defaultStagedLimit, history: newHistory()}
 	c.turn <- time.Time{}
 	return c
 }
 
-// Dial sets how the bridge's network clients dial, and returns c: the settings bridgev2 asks this side for, which a
-// connector builds its HTTP clients and sockets from. Unset, they are bridgev2's default.
-func (c *Connector) Dial(settings exhttp.ClientSettings) *Connector {
+// SetDialSettings sets the settings bridgev2 asks this side for, which a connector builds its HTTP clients and sockets
+// from, and returns c. Unset, they are bridgev2's default.
+func (c *Connector) SetDialSettings(settings exhttp.ClientSettings) *Connector {
 	c.dial = &settings
 	return c
 }
 
-// GetHTTPClientSettings is how the bridge's network clients dial: as Dial set, else exhttp.SensibleClientSettings,
-// bridgev2's default.
+// GetHTTPClientSettings is how the bridge's network clients dial: as SetDialSettings set, else
+// exhttp.SensibleClientSettings, bridgev2's default.
 func (c *Connector) GetHTTPClientSettings() exhttp.ClientSettings {
 	if c.dial == nil {
 		return exhttp.SensibleClientSettings
@@ -90,10 +89,10 @@ func (c *Connector) GetHTTPClientSettings() exhttp.ClientSettings {
 	return *c.dial
 }
 
-// Init takes the bridge that calls this side.
 func (c *Connector) Init(br *bridgev2.Bridge) { c.bridge = br }
 
-// Start lets go the staged files no send in the outbox names (sweep). The core opens core.sqlite before any bridge.
+// Start lets go the staged files no send in the outbox names (sweepStaged). The core opens core.sqlite before any
+// bridge.
 func (c *Connector) Start(ctx context.Context) error {
 	c.sweepStaged(ctx)
 	return nil
@@ -112,7 +111,6 @@ func (c *Connector) GetCapabilities() *bridgev2.MatrixCapabilities {
 		ReplaceEntireProfile: true}
 }
 
-// readNetworkID returns the network this bridge connects, as its connector names itself.
 func (c *Connector) readNetworkID() string { return c.bridge.Network.GetName().NetworkID }
 
 func (c *Connector) ParseGhostMXID(user id.UserID) (networkid.UserID, bool) {
@@ -139,7 +137,7 @@ func (c *Connector) NewUserIntent(_ context.Context, user id.UserID, token strin
 func (c *Connector) BotIntent() bridgev2.MatrixAPI { return &intent{c: c, mxid: botID} }
 
 // SendBridgeStatus records a login's state on its account. The bridge's own state, which names no login, is not
-// recorded. A login that is connected wakes the sends left waiting for it (wake), if any.
+// recorded. A login that is connected wakes the sends left waiting for it (wakeOutbox), if any.
 func (c *Connector) SendBridgeStatus(ctx context.Context, state *status.BridgeState) error {
 	if state.UserID == "" || state.RemoteID == "" {
 		return nil
@@ -147,7 +145,8 @@ func (c *Connector) SendBridgeStatus(ctx context.Context, state *status.BridgeSt
 	connected := state.StateEvent == status.StateConnected || state.StateEvent == status.StateBackfilling
 	waits := false
 	err := c.write(ctx, "bridge status", func(q *coredb.Queries) error {
-		account, err := q.ReadAccount(ctx, coredb.ReadAccountParams{Network: c.readNetworkID(), LoginID: string(state.RemoteID)})
+		account, err := q.ReadAccount(ctx, coredb.ReadAccountParams{Network: c.readNetworkID(),
+			LoginID: string(state.RemoteID)})
 		if err != nil {
 			return err
 		}
@@ -171,7 +170,7 @@ func (c *Connector) SendBridgeStatus(ctx context.Context, state *status.BridgeSt
 }
 
 // SendMessageStatus records what became of the user's message on the network: a send from this device, which the
-// network took or refused (sendOutcome); or a delivery receipt, the recipient's device having the message.
+// network took or refused (writeSendOutcome); or a delivery receipt, the recipient's device having the message.
 func (c *Connector) SendMessageStatus(ctx context.Context, ms *bridgev2.MessageStatus,
 	evt *bridgev2.MessageStatusEventInfo,
 ) {
@@ -179,7 +178,7 @@ func (c *Connector) SendMessageStatus(ctx context.Context, ms *bridgev2.MessageS
 	if ok && part.kind == sendIDKind {
 		var staged string
 		err := c.write(ctx, "send status", func(q *coredb.Queries) (err error) {
-			staged, err = sendOutcome(ctx, q, part, ms, evt.NewEventID)
+			staged, err = writeSendOutcome(ctx, q, part, ms, evt.NewEventID)
 			return err
 		})
 		if err != nil {
@@ -204,15 +203,23 @@ func (c *Connector) SendMessageStatus(ctx context.Context, ms *bridgev2.MessageS
 	}
 }
 
-// errNotQueued is an event bridgev2 took no action on, such as one for a room it holds no portal of.
-var errNotQueued = errors.New("bridgev2 ignored the event")
+var (
+	// errNotQueued is an event bridgev2 took no action on, such as one for a room it holds no portal of.
+	errNotQueued = errors.New("bridgev2 ignored the event")
+	// errNotOurs is a room, event or content URI this side never minted.
+	errNotOurs = errors.New("an id this side never minted")
+	// errNoMedia fails a media call: media reaches the apps from the network on demand, through content URIs this
+	// side mints for bridgev2's direct media, and is never uploaded here. The one media this side serves is a file the
+	// user sends from this device (intent.DownloadMedia).
+	errNoMedia = fmt.Errorf("media is fetched from the network on demand: %w", errors.ErrUnsupported)
+)
 
-// Read is the user's read of a chat in this app up to a part, the message and part ids its row holds, at a time. It
-// reads the chat's rows as a read on another device does (readTo), then queues the read for bridgev2 as Matrix
-// delivers one, an ephemeral receipt of the part's event, which bridgev2 hands to the login's client as the read of
-// that exact message, through the outbox's door (queue). bridgev2 reports no answer from the network: a read the
-// network refused is logged there.
-func (c *Connector) Read(ctx context.Context, chat int64, message, part string, at time.Time) error {
+// ReadViaOutbox is the user's read of a chat in this app up to a part, the message and part ids its row holds, at a
+// time. It reads the chat's rows as a read on another device does (writeReadTo), then queues the read for bridgev2 as
+// Matrix delivers one, an ephemeral receipt of the part's event, which bridgev2 hands to the login's client as the read
+// of that exact message, through the outbox's door (queueOutbox). bridgev2 reports no answer from the network: a read
+// the network refused is logged there.
+func (c *Connector) ReadViaOutbox(ctx context.Context, chat int64, message, part string, at time.Time) error {
 	if err := c.write(ctx, "read", func(q *coredb.Queries) error {
 		return writeReadTo(ctx, q, chat, message, part)
 	}); err != nil {
@@ -249,7 +256,6 @@ func (c *Connector) GetMembers(context.Context, id.RoomID) (map[id.UserID]*event
 	return map[id.UserID]*event.MemberEventContent{}, nil
 }
 
-// GetMemberInfo knows no member.
 func (c *Connector) GetMemberInfo(context.Context, id.RoomID, id.UserID) (*event.MemberEventContent, error) {
 	return nil, nil
 }
@@ -280,7 +286,7 @@ func (c *Connector) BatchSend(ctx context.Context, room id.RoomID, req *mautrix.
 			switch {
 			case extra.MessageMeta != nil:
 				content, ok := evt.Content.Parsed.(*event.MessageEventContent)
-				if !ok || !writesTimeline(evt.Type) {
+				if !ok || !isTimelineType(evt.Type) {
 					continue
 				}
 				if err := arrived.insert(ctx, q, extra.MessageMeta, content, evt.Content.Raw,
@@ -294,7 +300,7 @@ func (c *Connector) BatchSend(ctx context.Context, room id.RoomID, req *mautrix.
 				}
 			}
 		}
-		if err := arrived.note(ctx, q); err != nil {
+		if err := arrived.updateChat(ctx, q); err != nil {
 			return err
 		}
 		if req.MarkReadBy == "" || last == nil {
@@ -306,9 +312,13 @@ func (c *Connector) BatchSend(ctx context.Context, room id.RoomID, req *mautrix.
 	if err != nil {
 		return nil, err
 	}
-	c.history.markWritten(chat)
+	c.history.markForRefresh(chat)
 	return &mautrix.RespBeeperBatchSend{EventIDs: ids}, nil
 }
+
+// isTimelineType reports whether events of a type are messages the timeline shows: messages and stickers. bridgev2
+// sends others as messages too, such as poll votes, which are no row of their own.
+func isTimelineType(t event.Type) bool { return t == event.EventMessage || t == event.EventSticker }
 
 // GenerateDeterministicRoomID is the room id bridgev2 asks for a portal's room by. CreateRoom reads the portal from
 // it, and answers the chat's own room id.
@@ -360,20 +370,6 @@ func (c *Connector) erase(ctx context.Context, what string, fn func(*coredb.Quer
 	return nil
 }
 
-// encodeCapabilities encodes a chat's room features as upstream does.
-func encodeCapabilities(features *event.RoomFeatures) (string, error) {
-	b, err := json.Marshal(features)
-	return string(b), err
-}
-
-// encodeMutedUntil encodes a mute's end as the chat stores it: 0 for a chat that is not muted.
-func encodeMutedUntil(until time.Time) int64 {
-	if until.Before(time.Now()) {
-		return 0
-	}
-	return until.UnixMilli()
-}
-
 // InitialBackfill is how many of a chat's latest messages its first backfill brings at once. Older history comes by
 // the backfill queue.
 const InitialBackfill = 50
@@ -396,8 +392,8 @@ type Network struct {
 	History   History
 }
 
-// Probe proves a login's connection alive by a round trip to its network, for WhatsApp a keepalive IQ: the one thing a
-// network package adds to the lifecycle (RFC 5.6). It fails when the login is not connected, and returns by the time
+// Probe proves a login's connection alive by a round trip to its network: the one thing a network package adds to the
+// lifecycle (RFC 5.6). It fails when the login is not connected, and returns by the time
 // ctx ends, whatever the network does: Foreground waits for every probe, so one that outlives ctx holds Foreground past
 // its deadline.
 type Probe func(ctx context.Context, login *bridgev2.UserLogin) error
@@ -416,14 +412,14 @@ func Open(ctx context.Context, dir string, s *store.Store, network *Network, log
 	if err != nil {
 		return nil, nil, err
 	}
-	// The files the user sends wait here until they leave the outbox (File).
+	// The files the user sends wait here until they leave the outbox (OutboxFile).
 	sending := filepath.Join(dir, "sending")
 	if err := os.MkdirAll(sending, 0700); err != nil {
 		return nil, nil, errors.Join(err, db.Close())
 	}
 	matrix := New(s, sending, log).SetHistory(network.History)
 	if network.Dial != nil {
-		matrix.Dial(*network.Dial)
+		matrix.SetDialSettings(*network.Dial)
 	}
 	br, err := Build(db, matrix, network.Connector, network.Config, log)
 	if err != nil {

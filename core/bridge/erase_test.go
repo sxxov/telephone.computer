@@ -61,7 +61,7 @@ func TestDeletingAChatOrAccountErasesItsContentWithTheStoreOpen(t *testing.T) {
 					t.Fatalf("%s holds none of the marker before deletion (%v)", filepath.Base(file), err)
 				}
 			}
-			before, err := b.read(ctx, dm)
+			before, err := b.readChatRows(ctx, dm)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -73,7 +73,7 @@ func TestDeletingAChatOrAccountErasesItsContentWithTheStoreOpen(t *testing.T) {
 					t.Errorf("%s after deletion holds marker: %t (%s), error: %v", filepath.Base(file), held, form, err)
 				}
 			}
-			if _, err := b.read(ctx, dm); !errors.Is(err, sql.ErrNoRows) {
+			if _, err := b.readChatRows(ctx, dm); !errors.Is(err, sql.ErrNoRows) {
 				t.Errorf("reading the deleted chat returned %v", err)
 			}
 		})

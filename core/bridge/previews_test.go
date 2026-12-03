@@ -20,7 +20,7 @@ import (
 	"telephone.computer/shared/harness/templates"
 )
 
-// The parts below are as mautrix-whatsapp's msgconv (v0.2611.0) converts one. A part with no caption has an empty
+// The parts below are as mautrix-whatsapp's msgconv converts one. A part with no caption has an empty
 // body, since msgconv takes the body from the file name before it names the file; a sticker has no file name.
 
 // klcc is a location's body and formatted body, which msgconv makes from the pin's name, address and map link.
@@ -213,7 +213,7 @@ func (b *bridged) sendPart(ctx context.Context, evtType event.Type,
 
 // readPart reads the media and the text of the case chat's one part, as this side wrote them.
 func readPart(ctx context.Context, b *bridged) (*event.MessageEventContent, string, error) {
-	got, err := b.read(ctx, dm)
+	got, err := b.readChatRows(ctx, dm)
 	if err != nil {
 		return nil, "", err
 	}

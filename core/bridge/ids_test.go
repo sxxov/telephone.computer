@@ -24,8 +24,9 @@ func TestEachIDThisSideMintsNamesWhatItWasMintedFor(t *testing.T) {
 	t.Parallel()
 	contact := bridgev2.EventSender{Sender: awkward}
 	shared, own := networkid.PortalKey{ID: awkward}, networkid.PortalKey{ID: awkward, Receiver: login}
-	part := coredb.Message{SourceID: formatSourceID(awkward), Part: awkward, SortTs: deriveEventTime(1).UnixMilli(), Sender: awkward,
-		Text: "hi", Status: statusDelivered}
+	part := coredb.Message{SourceID: formatSourceID(awkward), Part: awkward, SortTs: deriveEventTime(1).UnixMilli(),
+		Sender: awkward,
+		Text:   "hi", Status: statusDelivered}
 	reactionTo := func(key networkid.PortalKey, t bridgev2.RemoteEventType, n int) *simplevent.Reaction {
 		return &simplevent.Reaction{EventMeta: makeEventMeta(key, t, contact, n), TargetMessage: awkward, EmojiID: awkward,
 			Emoji: "😂"}
@@ -41,7 +42,9 @@ func TestEachIDThisSideMintsNamesWhatItWasMintedFor(t *testing.T) {
 		"a login's own portal's message": {key: own, parts: []coredb.Message{part}},
 		"the message's edit": {
 			key: own, events: []bridgev2.RemoteEvent{makeEdit(own, awkward, contact, 2, "hello")},
-			parts: []coredb.Message{changeRow(part, func(m *coredb.Message) { m.Text, m.EditedTs = "hello", deriveEventTime(2).UnixMilli() })},
+			parts: []coredb.Message{changeRow(part, func(m *coredb.Message) {
+				m.Text, m.EditedTs = "hello", deriveEventTime(2).UnixMilli()
+			})},
 		},
 		"the message's delete": {
 			key: own, events: []bridgev2.RemoteEvent{makeRemoval(own, awkward, contact, 2)},
@@ -71,7 +74,7 @@ func TestEachIDThisSideMintsNamesWhatItWasMintedFor(t *testing.T) {
 			if err := b.send(append([]bridgev2.RemoteEvent{message}, tc.events...)...); err != nil {
 				t.Fatal(err)
 			}
-			got, err := b.read(t.Context(), tc.key)
+			got, err := b.readChatRows(t.Context(), tc.key)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -128,7 +131,7 @@ func TestAnEventIDThisSideNeverMintedForAPartNamesNone(t *testing.T) {
 			b.matrix.SendMessageStatus(t.Context(), &bridgev2.MessageStatus{Status: event.MessageStatusSuccess,
 				DeliveredTo: []id.UserID{b.matrix.FormatGhostMXID("alice")}},
 				&bridgev2.MessageStatusEventInfo{RoomID: portal.MXID, SourceEventID: tc.evt(b.matrix, part, portal.MXID)})
-			got, err := b.read(t.Context(), dm)
+			got, err := b.readChatRows(t.Context(), dm)
 			if err != nil {
 				t.Fatal(err)
 			}

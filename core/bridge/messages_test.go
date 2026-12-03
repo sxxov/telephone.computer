@@ -20,7 +20,6 @@ import (
 	"telephone.computer/shared/harness/templates"
 )
 
-// makeText returns a plain text message's content.
 func makeText(body string) *event.MessageEventContent {
 	return &event.MessageEventContent{MsgType: event.MsgText, Body: body}
 }
@@ -58,12 +57,13 @@ func makeAlbum(key networkid.PortalKey, msg networkid.MessageID, sender bridgev2
 func expectAlbumRows(msg string, n int, bodies ...string) []coredb.Message {
 	rows := make([]coredb.Message, len(bodies))
 	for i, body := range bodies {
-		rows[i] = changeRow(expectReceivedRow(msg, n, body), func(m *coredb.Message) { m.Part = string(formatAlbumPartID(i)) })
+		rows[i] = changeRow(expectReceivedRow(msg, n, body), func(m *coredb.Message) {
+			m.Part = string(formatAlbumPartID(i))
+		})
 	}
 	return rows
 }
 
-// quoteMessage makes msg quote another message.
 func quoteMessage(target networkid.MessageID, msg *simplevent.PreConvertedMessage) *simplevent.PreConvertedMessage {
 	msg.Data.ReplyTo = &networkid.MessageOptionalPartID{MessageID: target}
 	return msg
@@ -100,7 +100,8 @@ func makeRemoval(key networkid.PortalKey, msg networkid.MessageID, sender bridge
 // expectReceivedRow returns a part of a message Alice sent the user, at her nth time, as its row holds it on their
 // device.
 func expectReceivedRow(msg string, n int, body string) coredb.Message {
-	return coredb.Message{SourceID: formatSourceID(msg), SortTs: deriveEventTime(n).UnixMilli(), Sender: string(alice.Sender), Text: body,
+	return coredb.Message{SourceID: formatSourceID(msg), SortTs: deriveEventTime(n).UnixMilli(),
+		Sender: string(alice.Sender), Text: body,
 		Status: statusDelivered}
 }
 
@@ -110,12 +111,12 @@ func changeRow(part coredb.Message, change func(*coredb.Message)) coredb.Message
 	return part
 }
 
-// markRead marks a part's row read by the user.
 func markRead(part *coredb.Message) { part.Status = statusRead }
 
 // expectOwnRow returns a part of a message the user sent, from any device, at their nth time, as its row holds it.
 func expectOwnRow(msg string, n int, body string) coredb.Message {
-	return coredb.Message{SourceID: formatSourceID(msg), SortTs: deriveEventTime(n).UnixMilli(), Sender: string(me.Sender), FromMe: true,
+	return coredb.Message{SourceID: formatSourceID(msg), SortTs: deriveEventTime(n).UnixMilli(),
+		Sender: string(me.Sender), FromMe: true,
 		Text: body, Status: statusSent}
 }
 
@@ -145,7 +146,7 @@ var partCases = map[string]struct {
 	},
 	"a read leaves the albums after it one unread message each": {
 		events: []bridgev2.RemoteEvent{makeAlbum(dm, "m1", alice, 1, "a", "b"), makeAlbum(dm, "m2", alice, 2, "c", "d"),
-			readUpTo("m1", me, 3)},
+			makeReadReceipt("m1", me, 3)},
 		want: append([]coredb.Message{changeRow(expectReceivedRow("m1", 1, "a"), func(m *coredb.Message) {
 			markRead(m)
 			m.Part = string(formatAlbumPartID(0))
@@ -181,11 +182,14 @@ var partCases = map[string]struct {
 	"formatted text keeps only the markup the timeline draws": {
 		events: []bridgev2.RemoteEvent{makeMessage(dm, "m1", alice, 1, &event.MessageEventContent{MsgType: event.MsgText,
 			Body: "bold", Format: event.FormatHTML, FormattedBody: `<b onclick="x()">bold</b><script>x()</script>`})},
-		want:   []coredb.Message{changeRow(expectReceivedRow("m1", 1, "bold"), func(m *coredb.Message) { m.Markup = markup.Sanitize("<b>bold</b>") })},
+		want: []coredb.Message{changeRow(expectReceivedRow("m1", 1, "bold"), func(m *coredb.Message) {
+			m.Markup = markup.Sanitize("<b>bold</b>")
+		})},
 		unread: 1,
 	},
 	"an edit replaces the part's text": {
-		events: []bridgev2.RemoteEvent{makeMessage(dm, "m1", alice, 1, makeText("hi")), makeEdit(dm, "m1", alice, 2, "hello")},
+		events: []bridgev2.RemoteEvent{makeMessage(dm, "m1", alice, 1, makeText("hi")),
+			makeEdit(dm, "m1", alice, 2, "hello")},
 		want: []coredb.Message{changeRow(expectReceivedRow("m1", 1, "hello"),
 			func(m *coredb.Message) { m.EditedTs = deriveEventTime(2).UnixMilli() })},
 		unread: 1,
@@ -210,7 +214,7 @@ func TestNetworkMessagesBecomePartsOfTheirChat(t *testing.T) {
 			if err := b.send(tc.events...); err != nil {
 				t.Fatal(err)
 			}
-			got, err := b.read(t.Context(), dm)
+			got, err := b.readChatRows(t.Context(), dm)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -232,7 +236,7 @@ func TestAPartForAChatWhoseRowIsGoneFails(t *testing.T) {
 	if err := b.send(makeMessage(dm, "m1", alice, 1, makeText("hi"))); err != nil {
 		t.Fatal(err)
 	}
-	got, err := b.read(t.Context(), dm)
+	got, err := b.readChatRows(t.Context(), dm)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -263,7 +267,7 @@ func TestAMediaPartKeepsItsCaptionAndNamesTheNetworksMedia(t *testing.T) {
 		FileName: "photo.jpg", URL: uri, Info: &event.FileInfo{MimeType: "image/jpeg", Width: 4, Height: 3}})); err != nil {
 		t.Fatal(err)
 	}
-	got, err := b.read(t.Context(), dm)
+	got, err := b.readChatRows(t.Context(), dm)
 	if err != nil || len(got.parts) != 1 {
 		t.Fatalf("parts %+v, %v; want one", got.parts, err)
 	}
@@ -292,8 +296,9 @@ func makeReaction(msg networkid.MessageID, sender bridgev2.EventSender, n int, e
 func makeUnreaction(msg networkid.MessageID, sender bridgev2.EventSender, n int,
 	emojiID networkid.EmojiID,
 ) *simplevent.Reaction {
-	return &simplevent.Reaction{EventMeta: makeEventMeta(dm, bridgev2.RemoteEventReactionRemove, sender, n), TargetMessage: msg,
-		EmojiID: emojiID}
+	return &simplevent.Reaction{EventMeta: makeEventMeta(dm, bridgev2.RemoteEventReactionRemove, sender, n),
+		TargetMessage: msg,
+		EmojiID:       emojiID}
 }
 
 // expectReactionRow returns the row of a sender's reaction to m1 at their nth time.
@@ -326,13 +331,16 @@ func TestReactionsBecomeRowsOfTheirChat(t *testing.T) {
 		// Where a sender may react more than once, bridgev2 keeps no emoji of the network's: the row's is the
 		// reaction's key, to which bridgev2 adds the emoji variation selector.
 		"on a network where a sender reacts more than once, the reaction taken back alone goes": {
-			events: []bridgev2.RemoteEvent{makeReaction("m1", alice, 2, "👍", "👍"), makeReaction("m1", alice, 3, "😂", "😂"),
+			events: []bridgev2.RemoteEvent{makeReaction("m1", alice, 2, "👍", "👍"),
+				makeReaction("m1", alice, 3, "😂", "😂"),
 				makeUnreaction("m1", alice, 4, "👍")},
 			want: []coredb.Reaction{expectReactionRow(alice, 3, "😂", "😂")},
 		},
 		"on a network where a sender reacts more than once, each reaction is kept": {
-			events: []bridgev2.RemoteEvent{makeReaction("m1", alice, 2, "👍", "👍"), makeReaction("m1", alice, 3, "😂", "😂")},
-			want:   []coredb.Reaction{expectReactionRow(alice, 2, "👍", "👍️"), expectReactionRow(alice, 3, "😂", "😂")},
+			events: []bridgev2.RemoteEvent{makeReaction("m1", alice, 2, "👍", "👍"),
+				makeReaction("m1", alice, 3, "😂", "😂")},
+			want: []coredb.Reaction{expectReactionRow(alice, 2, "👍", "👍️"),
+				expectReactionRow(alice, 3, "😂", "😂")},
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -348,7 +356,7 @@ func TestReactionsBecomeRowsOfTheirChat(t *testing.T) {
 			if err := b.send(tc.events...); err != nil {
 				t.Fatal(err)
 			}
-			got, err := b.read(t.Context(), dm)
+			got, err := b.readChatRows(t.Context(), dm)
 			if err != nil || !reflect.DeepEqual(got.reactions, tc.want) {
 				t.Errorf("reactions %+v, %v; want %+v", got.reactions, err, tc.want)
 			}

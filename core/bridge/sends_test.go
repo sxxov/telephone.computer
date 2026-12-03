@@ -20,7 +20,7 @@ import (
 
 // sendFromApp sends the user's text from this device at their nth time, through the outbox's door.
 func (b *bridged) sendFromApp(ctx context.Context, key networkid.PortalKey, n int, body string) error {
-	before, err := b.read(ctx, key)
+	before, err := b.readChatRows(ctx, key)
 	if err != nil {
 		return err
 	}
@@ -43,11 +43,11 @@ func expectSentRow(msg string, n int, body string) coredb.Message {
 
 // A send from this device is the user's under their id on the network in its chat, which bridgev2 names it by no id
 // of: the sender of the latest message the chat holds that the user sent from another device, whose id the network
-// may have changed (WhatsApp's phone number, then LID). A chat that holds none gives no id.
+// may have changed (a phone number, then an id that hides it). A chat that holds none gives no id.
 func TestASendFromThisDeviceTakesTheUsersIDInItsChat(t *testing.T) {
 	t.Parallel()
 	byNumber := bridgev2.EventSender{IsFromMe: true, Sender: "me-number", SenderLogin: login}
-	byLID := bridgev2.EventSender{IsFromMe: true, Sender: "me-lid", SenderLogin: login}
+	byHiddenID := bridgev2.EventSender{IsFromMe: true, Sender: "me-hidden", SenderLogin: login}
 	for name, tc := range map[string]struct {
 		events []bridgev2.RemoteEvent
 		want   string
@@ -59,13 +59,13 @@ func TestASendFromThisDeviceTakesTheUsersIDInItsChat(t *testing.T) {
 		},
 		"a chat whose id for the user changed": {
 			events: []bridgev2.RemoteEvent{makeMessage(dm, "m2", byNumber, 2, makeText("before")),
-				makeMessage(dm, "m3", byLID, 3, makeText("after"))},
-			want: "me-lid",
+				makeMessage(dm, "m3", byHiddenID, 3, makeText("after"))},
+			want: "me-hidden",
 		},
 		"a chat whose id for the user changed, the newest message first": {
-			events: []bridgev2.RemoteEvent{makeMessage(dm, "m3", byLID, 3, makeText("after")),
+			events: []bridgev2.RemoteEvent{makeMessage(dm, "m3", byHiddenID, 3, makeText("after")),
 				makeMessage(dm, "m2", byNumber, 2, makeText("before"))},
-			want: "me-lid",
+			want: "me-hidden",
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -85,7 +85,7 @@ func TestASendFromThisDeviceTakesTheUsersIDInItsChat(t *testing.T) {
 			if err := b.sendFromApp(t.Context(), dm, 9, "hello"); err != nil {
 				t.Fatal(err)
 			}
-			got, err := b.read(t.Context(), dm)
+			got, err := b.readChatRows(t.Context(), dm)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -97,9 +97,9 @@ func TestASendFromThisDeviceTakesTheUsersIDInItsChat(t *testing.T) {
 }
 
 // A send from this device ends as bridgev2 reports it: the network took it, and its row takes the network's message id
-// and is sent; or the network refused it, temporarily or for good, and its row fails with the reason's code alone, never
-// the text of the network's error or of bridgev2's message. A reason that is none of mautrix's codes is the generic
-// code.
+// and is sent; or the network refused it, temporarily or for good, and its row fails with the reason's code alone,
+// never the text of the network's error or of bridgev2's message. A reason that is none of mautrix's codes is the
+// generic code.
 func TestASendFromThisDeviceEndsAsTheNetworkAnswered(t *testing.T) {
 	t.Parallel()
 	refused := errors.New("refused " + sink.Sentinel)
@@ -155,7 +155,7 @@ func TestASendFromThisDeviceEndsAsTheNetworkAnswered(t *testing.T) {
 			if err := b.sendFromApp(t.Context(), dm, 9, "hello"); err != nil {
 				t.Fatal(err)
 			}
-			got, err := b.read(t.Context(), dm)
+			got, err := b.readChatRows(t.Context(), dm)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -194,12 +194,12 @@ func TestTextThatLooksLikeABridgeCommandIsSentAsWritten(t *testing.T) {
 			if err := b.sendFromApp(t.Context(), dm, 9, body); err != nil {
 				t.Fatal(err)
 			}
-			got, err := b.read(t.Context(), dm)
+			got, err := b.readChatRows(t.Context(), dm)
 			if err != nil {
 				t.Fatal(err)
 			}
-			if want := []coredb.Message{expectReceivedRow("m1", 1, "hi"), expectSentRow("s1", 9, body)}; !reflect.DeepEqual(got.parts,
-				want) {
+			want := []coredb.Message{expectReceivedRow("m1", 1, "hi"), expectSentRow("s1", 9, body)}
+			if !reflect.DeepEqual(got.parts, want) {
 				t.Errorf("parts %+v; want %+v", got.parts, want)
 			}
 			if want := []string{body}; !reflect.DeepEqual(bodies, want) {
@@ -211,7 +211,7 @@ func TestTextThatLooksLikeABridgeCommandIsSentAsWritten(t *testing.T) {
 
 // reactFromApp is the user reacting with emoji to m1 from this device at their nth time, through the outbox's door.
 func (b *bridged) reactFromApp(ctx context.Context, n int, emoji string) error {
-	chat, err := b.read(ctx, dm)
+	chat, err := b.readChatRows(ctx, dm)
 	if err != nil {
 		return err
 	}
@@ -221,13 +221,14 @@ func (b *bridged) reactFromApp(ctx context.Context, n int, emoji string) error {
 // unreactFromApp is the user taking back from this device, at their nth time, the reaction whose row holds emoji: the
 // door names it by what the row holds.
 func (b *bridged) unreactFromApp(ctx context.Context, n int, emoji string) error {
-	chat, err := b.read(ctx, dm)
+	chat, err := b.readChatRows(ctx, dm)
 	if err != nil {
 		return err
 	}
 	for _, r := range chat.reactions {
 		if r.Sender == string(me.Sender) && r.Emoji == emoji {
-			return b.matrix.UnreactViaOutbox(ctx, chat.chat.ID, OutboxReaction{To: OutboxPart{Message: r.SourceID}, Sender: r.Sender,
+			return b.matrix.UnreactViaOutbox(ctx, chat.chat.ID, OutboxReaction{To: OutboxPart{Message: r.SourceID},
+				Sender:  r.Sender,
 				EmojiID: r.EmojiID}, deriveEventTime(n))
 		}
 	}
@@ -312,13 +313,14 @@ func TestTheUsersReactionFromThisDeviceIsARowOfItsChat(t *testing.T) {
 				t.Fatal(err)
 			}
 			t.Cleanup(b.bridge.Stop)
-			if err := b.send(makeMessage(dm, "m1", alice, 1, makeText("hi")), makeReaction("m1", alice, 2, "", "😂")); err != nil {
+			if err := b.send(makeMessage(dm, "m1", alice, 1, makeText("hi")),
+				makeReaction("m1", alice, 2, "", "😂")); err != nil {
 				t.Fatal(err)
 			}
 			if err := tc.steps(b, t.Context()); err != nil {
 				t.Fatal(err)
 			}
-			got, err := b.read(t.Context(), dm)
+			got, err := b.readChatRows(t.Context(), dm)
 			if err != nil || !reflect.DeepEqual(got.reactions, tc.want) {
 				t.Errorf("reactions %+v, %v; want %+v", got.reactions, err, tc.want)
 			}

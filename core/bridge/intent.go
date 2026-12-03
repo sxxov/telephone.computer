@@ -81,7 +81,7 @@ func (i *intent) SendMessage(ctx context.Context, room id.RoomID, evtType event.
 				return nil
 			}
 			evtID = formatPartEventID(chat, meta.ID, meta.PartID)
-			if !writesTimeline(evtType) {
+			if !isTimelineType(evtType) {
 				return nil
 			}
 			arrived, err := startArrivalWrite(ctx, q, chat)
@@ -91,7 +91,7 @@ func (i *intent) SendMessage(ctx context.Context, room id.RoomID, evtType event.
 			if err := arrived.insert(ctx, q, meta, parsed, content.Raw, i.user); err != nil {
 				return err
 			}
-			return arrived.note(ctx, q)
+			return arrived.updateChat(ctx, q)
 		}
 		if meta := extra.MessageMeta; meta != nil {
 			// A network message of a kind the timeline does not show, such as a poll vote.
@@ -114,7 +114,7 @@ func (i *intent) SendState(ctx context.Context, room id.RoomID, evtType event.Ty
 		return nil, fmt.Errorf("send state: %w", errNotOurs)
 	}
 	var state roomState
-	if err := state.take(evtType, content.Parsed); err != nil {
+	if err := state.readEvent(evtType, content.Parsed); err != nil {
 		return nil, fmt.Errorf("send state: %w", err)
 	}
 	err := i.c.write(ctx, "send state", func(q *coredb.Queries) error { return state.write(ctx, q, chat) })
@@ -246,11 +246,11 @@ func decodeProfile(data any) (profile, error) {
 	return p, errors.Join(json.Unmarshal(b, &p.matrix), json.Unmarshal(b, &p.extra))
 }
 
-func (p profile) readNumber() string { return ReadNumberFromIDs(p.extra.Identifiers) }
+func (p profile) readNumber() string { return FindPhoneNumberInIDs(p.extra.Identifiers) }
 
 // CreateRoom makes a portal's chat, on the login that sees it, and answers its room id. bridgev2 names the portal by
-// the room id it asks for. A shared portal has no receiver, and is the chat of the login it was made for. It relies on
-// portal.CapState.Source, which bridgev2 v0.31.0 sets just before Bot.CreateRoom (bridgev2/portal.go:5383).
+// the room id it asks for. A shared portal has no receiver, and is the chat of the login it was made for, which only
+// portal.CapState.Source names: bridgev2 sets it just before it calls Bot.CreateRoom.
 func (i *intent) CreateRoom(ctx context.Context, req *mautrix.ReqCreateRoom) (id.RoomID, error) {
 	key, ok := parsePortalRoomID(req.BeeperLocalRoomID)
 	if !ok {
@@ -271,7 +271,7 @@ func (i *intent) CreateRoom(ctx context.Context, req *mautrix.ReqCreateRoom) (id
 	}
 	var state roomState
 	for _, evt := range req.InitialState {
-		if err := state.take(evt.Type, evt.Content.Parsed); err != nil {
+		if err := state.readEvent(evt.Type, evt.Content.Parsed); err != nil {
 			return "", fmt.Errorf("create room: %w", err)
 		}
 	}
@@ -344,10 +344,18 @@ func (i *intent) MuteRoom(ctx context.Context, room id.RoomID, until time.Time) 
 	})
 }
 
+// encodeMutedUntil encodes a mute's end as the chat stores it: 0 for a chat that is not muted.
+func encodeMutedUntil(until time.Time) int64 {
+	if until.Before(time.Now()) {
+		return 0
+	}
+	return until.UnixMilli()
+}
+
 // GetEvent answers a message part's event from its row, as a connector fetches the message a reply replies to, to
-// send the reply with a copy of it: its content, read back from the row as contentOf wrote it, a media part's caption
-// or file name as its body. Rooms here keep rows, not events, so no other event is found, nor a part
-// the chat no longer holds, nor one deleted for everyone, which keeps no content.
+// send the reply with a copy of it: its content, read back from the row as buildContent wrote it, a media part's
+// caption or file name as its body. Rooms here keep rows, not events, so no other event is found, nor a part the chat
+// no longer holds, nor one deleted for everyone, which keeps no content.
 func (i *intent) GetEvent(ctx context.Context, room id.RoomID, evtID id.EventID) (*event.Event, error) {
 	chat, ok := parseChatRoomID(room)
 	target, isPart := parseEventID(evtID)
@@ -357,8 +365,8 @@ func (i *intent) GetEvent(ctx context.Context, room id.RoomID, evtID id.EventID)
 	var row coredb.ReadPartContentRow
 	err := i.c.store.Read(ctx, func(q *coredb.Queries) error {
 		var err error
-		row, err = q.ReadPartContent(ctx, coredb.ReadPartContentParams{ChatID: chat, SourceID: formatSourceID(target.message),
-			Part: target.part})
+		row, err = q.ReadPartContent(ctx, coredb.ReadPartContentParams{ChatID: chat,
+			SourceID: formatSourceID(target.message), Part: target.part})
 		return err
 	})
 	if errors.Is(err, sql.ErrNoRows) || err == nil && row.Deleted {

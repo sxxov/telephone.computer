@@ -71,7 +71,7 @@ func TestASendWaitsForItsLoginToConnectThenGoes(t *testing.T) {
 		}
 		synctest.Wait()
 		waits := []coredb.Message{expectReceivedRow("m1", 1, "hi"), expectWaitingRow(9, "hello"), expectWaitingRow(10, "bye")}
-		got, err := b.read(t.Context(), dm)
+		got, err := b.readChatRows(t.Context(), dm)
 		if err != nil || !reflect.DeepEqual(got.parts, waits) || len(went) != 0 {
 			t.Errorf("offline: parts %+v, %v and the network had %q; want %+v and nothing", got.parts, err, went, waits)
 		}
@@ -87,7 +87,7 @@ func TestASendWaitsForItsLoginToConnectThenGoes(t *testing.T) {
 				t.Error(err)
 			}
 		})
-		if got, err = b.read(t.Context(), dm); err != nil || !reflect.DeepEqual(got.parts, waits) {
+		if got, err = b.readChatRows(t.Context(), dm); err != nil || !reflect.DeepEqual(got.parts, waits) {
 			t.Errorf("restarted: parts %+v, %v; want %+v", got.parts, err, waits)
 		}
 		connected := status.BridgeState{StateEvent: status.StateConnected}.Fill(b.login)
@@ -97,10 +97,11 @@ func TestASendWaitsForItsLoginToConnectThenGoes(t *testing.T) {
 		// The second goes in its turn at the door, sendGap after the first.
 		time.Sleep(sendGap)
 		synctest.Wait()
-		if got, err = b.read(t.Context(), dm); err != nil {
+		if got, err = b.readChatRows(t.Context(), dm); err != nil {
 			t.Fatal(err)
 		}
-		want := []coredb.Message{expectReceivedRow("m1", 1, "hi"), expectSentRow("s1", 9, "hello"), expectSentRow("s2", 10, "bye")}
+		want := []coredb.Message{expectReceivedRow("m1", 1, "hi"), expectSentRow("s1", 9, "hello"),
+			expectSentRow("s2", 10, "bye")}
 		if !reflect.DeepEqual(got.parts, want) || !reflect.DeepEqual(went, []string{"hello", "bye"}) {
 			t.Errorf("connected: parts %+v and the network had %q; want %+v and hello, bye", got.parts, went, want)
 		}
@@ -129,7 +130,7 @@ func TestASendOfASignedOutLoginFailsRatherThanWaits(t *testing.T) {
 		if err := b.sendFromApp(t.Context(), dm, 9, "hello"); err != nil {
 			t.Fatal(err)
 		}
-		got, err := b.read(t.Context(), dm)
+		got, err := b.readChatRows(t.Context(), dm)
 		if err != nil {
 			t.Fatal(err)
 		}

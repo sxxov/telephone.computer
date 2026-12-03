@@ -2,11 +2,10 @@ package bridge
 
 import (
 	"crypto/rand"
+	"database/sql"
 	"encoding/base64"
 	"strconv"
 	"strings"
-
-	"database/sql"
 
 	"maunium.net/go/mautrix/bridgev2/networkid"
 	"maunium.net/go/mautrix/id"
@@ -27,18 +26,16 @@ var (
 	botID = id.NewUserID("bot", IDServerName)
 )
 
-// ghostPrefix starts a ghost's localpart.
-const ghostPrefix = "ghost_"
+const ghostLocalpartPrefix = "ghost_"
 
-// encodeIDField is one part of an id this side mints: base64url never holds the separator.
+// encodeIDField is one part of an id this side mints: base64url never holds idFieldSeparator.
 func encodeIDField(s string) string { return base64.RawURLEncoding.EncodeToString([]byte(s)) }
 
-// separator joins an id's fields.
-const separator = "."
+const idFieldSeparator = "."
 
 // splitIDFields reads an id's fields back, or reports false for an id this side never minted.
 func splitIDFields(s string, n int) ([]string, bool) {
-	parts := strings.Split(s, separator)
+	parts := strings.Split(s, idFieldSeparator)
 	if len(parts) != n {
 		return nil, false
 	}
@@ -71,12 +68,11 @@ func parseChatRoomID(room id.RoomID) (int64, bool) {
 
 // portalRoomPrefix starts the room id bridgev2 asks for when it makes a portal's room. The room made takes its chat's
 // id instead; this one only tells CreateRoom which portal the room is for.
-const portalRoomPrefix = "!portal" + separator
+const portalRoomPrefix = "!portal" + idFieldSeparator
 
-// formatPortalRoomID returns the room id bridgev2 asks for a portal's room by.
 func formatPortalRoomID(key networkid.PortalKey) id.RoomID {
-	return id.RoomID(portalRoomPrefix + encodeIDField(string(key.ID)) + separator + encodeIDField(string(key.Receiver)) + ":" +
-		IDServerName)
+	return id.RoomID(portalRoomPrefix + encodeIDField(string(key.ID)) + idFieldSeparator +
+		encodeIDField(string(key.Receiver)) + ":" + IDServerName)
 }
 
 // parsePortalRoomID is the portal a room id from formatPortalRoomID asks for, or false.
@@ -113,17 +109,17 @@ type eventIDRef struct {
 	rowid int64
 }
 
-// SendEventID is the event id of a send from this device, which the outbox gives the message event it queues for
+// formatSendEventID is the event id of a send from this device, which the outbox gives the message event it queues for
 // bridgev2 (Bridge.QueueMatrixEvent): the chat and the rowid of the send's row, which bridgev2 names in the send's
 // message status (Connector.SendMessageStatus).
-func SendEventID(chat, rowid int64) id.EventID {
-	return id.EventID("$" + sendIDKind + strconv.FormatInt(chat, 10) + separator + strconv.FormatInt(rowid, 10))
+func formatSendEventID(chat, rowid int64) id.EventID {
+	return id.EventID("$" + sendIDKind + strconv.FormatInt(chat, 10) + idFieldSeparator + strconv.FormatInt(rowid, 10))
 }
 
 // formatPartEventID returns the event id of a message part, the key of its row.
 func formatPartEventID(chat int64, message networkid.MessageID, part networkid.PartID) id.EventID {
-	return id.EventID("$" + partIDKind + strconv.FormatInt(chat, 10) + separator + encodeIDField(string(message)) + separator +
-		encodeIDField(string(part)))
+	return id.EventID("$" + partIDKind + strconv.FormatInt(chat, 10) + idFieldSeparator + encodeIDField(string(message)) +
+		idFieldSeparator + encodeIDField(string(part)))
 }
 
 // formatReactionEventID returns the event id of one sender's reaction to a message part: bridgev2 keys a reaction by
@@ -131,8 +127,9 @@ func formatPartEventID(chat int64, message networkid.MessageID, part networkid.P
 func formatReactionEventID(chat int64, message networkid.MessageID, part networkid.PartID, sender networkid.UserID,
 	emoji networkid.EmojiID,
 ) id.EventID {
-	return id.EventID("$" + reactionIDKind + strconv.FormatInt(chat, 10) + separator + encodeIDField(string(message)) +
-		separator + encodeIDField(string(part)) + separator + encodeIDField(string(sender)) + separator + encodeIDField(string(emoji)))
+	return id.EventID("$" + reactionIDKind + strconv.FormatInt(chat, 10) + idFieldSeparator +
+		encodeIDField(string(message)) + idFieldSeparator + encodeIDField(string(part)) + idFieldSeparator +
+		encodeIDField(string(sender)) + idFieldSeparator + encodeIDField(string(emoji)))
 }
 
 // generateUnkeyedEventID returns a fresh event id for an event no row is keyed by, such as a state change or a
@@ -158,7 +155,7 @@ func parseEventID(evt id.EventID) (eventIDRef, bool) {
 	default:
 		return eventIDRef{}, false
 	}
-	chatText, rest, ok := strings.Cut(s, separator)
+	chatText, rest, ok := strings.Cut(s, idFieldSeparator)
 	if !ok {
 		return eventIDRef{}, false
 	}
@@ -181,9 +178,8 @@ func parseEventID(evt id.EventID) (eventIDRef, bool) {
 	return e, true
 }
 
-// formatGhostID returns a ghost's Matrix user.
 func formatGhostID(user networkid.UserID) id.UserID {
-	return id.NewUserID(ghostPrefix+id.EncodeUserLocalpart(string(user)), IDServerName)
+	return id.NewUserID(ghostLocalpartPrefix+id.EncodeUserLocalpart(string(user)), IDServerName)
 }
 
 // parseGhostID is the network user a ghost's Matrix user is, or false for any other user.
@@ -192,7 +188,7 @@ func parseGhostID(user id.UserID) (networkid.UserID, bool) {
 	if err != nil || server != IDServerName {
 		return "", false
 	}
-	encoded, ok := strings.CutPrefix(localpart, ghostPrefix)
+	encoded, ok := strings.CutPrefix(localpart, ghostLocalpartPrefix)
 	if !ok {
 		return "", false
 	}
@@ -203,9 +199,9 @@ func parseGhostID(user id.UserID) (networkid.UserID, bool) {
 	return networkid.UserID(decoded), true
 }
 
-// ReadNumberFromIDs is a person's phone number, from the first of their tel: identifiers (bridgev2's
+// FindPhoneNumberInIDs is a person's phone number, from the first of their tel: identifiers (bridgev2's
 // UserInfo.Identifiers), which bridgev2 sorts and keeps only with phone_numbers_in_profile set; or "".
-func ReadNumberFromIDs(identifiers []string) string {
+func FindPhoneNumberInIDs(identifiers []string) string {
 	for _, identifier := range identifiers {
 		if n, ok := strings.CutPrefix(identifier, "tel:"); ok {
 			return n

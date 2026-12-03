@@ -62,13 +62,14 @@ func TestAFileSendReachesTheNetworkWithTheFileOnThisDevice(t *testing.T) {
 			if err := b.send(makeMessage(dm, "m1", alice, 1, makeText("hi"))); err != nil {
 				t.Fatal(err)
 			}
-			rows, err := b.read(t.Context(), dm)
+			rows, err := b.readChatRows(t.Context(), dm)
 			if err != nil {
 				t.Fatal(err)
 			}
-			if _, err := b.matrix.SendViaOutbox(t.Context(), rows.chat.ID, OutboxText{Body: caption, At: deriveEventTime(9), File: &OutboxFile{
-				Kind: event.MsgImage, Staged: "photo.jpg", Name: "photo.jpg", Mime: "image/jpeg", Width: 640, Height: 480,
-			}}); err != nil {
+			if _, err := b.matrix.SendViaOutbox(t.Context(), rows.chat.ID, OutboxText{Body: caption, At: deriveEventTime(9),
+				File: &OutboxFile{
+					Kind: event.MsgImage, Staged: "photo.jpg", Name: "photo.jpg", Mime: "image/jpeg", Width: 640, Height: 480,
+				}}); err != nil {
 				t.Fatal(err)
 			}
 			wantBody := caption
@@ -84,7 +85,7 @@ func TestAFileSendReachesTheNetworkWithTheFileOnThisDevice(t *testing.T) {
 				t.Errorf("the connector read %d bytes of the file; want the %d on this device", len(read),
 					len(sink.Sentinel))
 			}
-			if rows, err = b.read(t.Context(), dm); err != nil {
+			if rows, err = b.readChatRows(t.Context(), dm); err != nil {
 				t.Fatal(err)
 			}
 			last := rows.parts[len(rows.parts)-1]
@@ -108,9 +109,13 @@ func TestTheOutboxSendsOnlyARegularFileInItsMediaDirectory(t *testing.T) {
 		"a path out of the directory": {staged: "../core.sqlite", make: func(dir string) error {
 			return os.WriteFile(filepath.Join(dir, "..", "core.sqlite"), []byte(sink.Sentinel), 0o600)
 		}},
-		"a device":  {staged: "/dev/zero"},
-		"a symlink": {staged: "photo.jpg", make: func(dir string) error { return os.Symlink("/dev/zero", filepath.Join(dir, "photo.jpg")) }},
-		"a pipe":    {staged: "photo.jpg", make: func(dir string) error { return syscall.Mkfifo(filepath.Join(dir, "photo.jpg"), 0o600) }},
+		"a device": {staged: "/dev/zero"},
+		"a symlink": {staged: "photo.jpg", make: func(dir string) error {
+			return os.Symlink("/dev/zero", filepath.Join(dir, "photo.jpg"))
+		}},
+		"a pipe": {staged: "photo.jpg", make: func(dir string) error {
+			return syscall.Mkfifo(filepath.Join(dir, "photo.jpg"), 0o600)
+		}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -131,12 +136,12 @@ func TestTheOutboxSendsOnlyARegularFileInItsMediaDirectory(t *testing.T) {
 			if err := b.send(makeMessage(dm, "m1", alice, 1, makeText("hi"))); err != nil {
 				t.Fatal(err)
 			}
-			rows, err := b.read(t.Context(), dm)
+			rows, err := b.readChatRows(t.Context(), dm)
 			if err != nil {
 				t.Fatal(err)
 			}
-			if _, err := b.matrix.SendViaOutbox(t.Context(), rows.chat.ID, OutboxText{At: deriveEventTime(9), File: &OutboxFile{Kind: event.MsgImage,
-				Staged: tc.staged, Name: "photo.jpg", Mime: "image/jpeg"}}); err == nil {
+			if _, err := b.matrix.SendViaOutbox(t.Context(), rows.chat.ID, OutboxText{At: deriveEventTime(9),
+				File: &OutboxFile{Kind: event.MsgImage, Staged: tc.staged, Name: "photo.jpg", Mime: "image/jpeg"}}); err == nil {
 				t.Error("the send of it was taken")
 			}
 			// The error quotes nothing of the file, its name included.
@@ -180,18 +185,18 @@ func TestAFileSendLeavingTheOutboxDeletesItsStagedFile(t *testing.T) {
 			if err := b.send(makeMessage(dm, "m1", alice, 1, makeText("hi"))); err != nil {
 				t.Fatal(err)
 			}
-			rows, err := b.read(t.Context(), dm)
+			rows, err := b.readChatRows(t.Context(), dm)
 			if err != nil {
 				t.Fatal(err)
 			}
-			if _, err := b.matrix.SendViaOutbox(t.Context(), rows.chat.ID, OutboxText{At: deriveEventTime(9), File: &OutboxFile{Kind: event.MsgImage,
-				Staged: "photo.jpg", Name: "photo.jpg", Mime: "image/jpeg"}}); err != nil {
+			if _, err := b.matrix.SendViaOutbox(t.Context(), rows.chat.ID, OutboxText{At: deriveEventTime(9),
+				File: &OutboxFile{Kind: event.MsgImage, Staged: "photo.jpg", Name: "photo.jpg", Mime: "image/jpeg"}}); err != nil {
 				t.Fatal(err)
 			}
 			if _, err := os.Lstat(staged); !errors.Is(err, fs.ErrNotExist) {
 				t.Errorf("the staged file is still there: %v", err)
 			}
-			if rows, err = b.read(t.Context(), dm); err != nil {
+			if rows, err = b.readChatRows(t.Context(), dm); err != nil {
 				t.Fatal(err)
 			}
 			var kept event.MessageEventContent
