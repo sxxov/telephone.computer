@@ -181,14 +181,14 @@ message LinkStepKind {
     repeated LinkField fields = 1;
   }
 
-  // Cookies opens the network's own sign-in page in a web view, and reads values from it once the user has signed in
+  // Cookies opens the network's own page in a web view, and reads values from it once the user has signed in
   // there, which SubmitLinkStep answers by each field's id: bridgev2's LoginCookiesParams.
   message Cookies {
-    // The sign-in page, which the connector fixes.
+    // The page, which the connector fixes.
     string url = 1 [(privacy.v1.sensitivity) = SENSITIVITY_NONE];
     // The user agent the web view sends, or empty for its own.
     string user_agent = 2 [(privacy.v1.sensitivity) = SENSITIVITY_NONE];
-    // The cookies the web view sets before it loads the page, to go on with a sign-in begun elsewhere, such as a
+    // The cookies the web view sets before it loads the page, to go on with a session begun elsewhere, such as a
     // checkpoint.
     repeated LinkCookie initial_cookies = 3;
     // The values to read.
@@ -232,7 +232,7 @@ enum LinkDisplay {
   LINK_DISPLAY_EMOJI = 4;
 }
 
-// LinkCookie is a cookie the web view sets before it loads the sign-in page.
+// LinkCookie is a cookie the web view sets before it loads the network's page.
 message LinkCookie {
   // The cookie's name.
   string name = 1 [(privacy.v1.sensitivity) = SENSITIVITY_NONE];

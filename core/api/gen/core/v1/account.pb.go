@@ -1277,7 +1277,7 @@ func (*LinkStepKind_Complete_) isLinkStepKind_Kind() {}
 
 func (*LinkStepKind_Failed_) isLinkStepKind_Kind() {}
 
-// LinkCookie is a cookie the web view sets before it loads the sign-in page.
+// LinkCookie is a cookie the web view sets before it loads the network's page.
 type LinkCookie struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The cookie's name.
@@ -2030,15 +2030,15 @@ func (x *LinkStepKind_UserInput) GetFields() []*LinkField {
 	return nil
 }
 
-// Cookies opens the network's own sign-in page in a web view, and reads values from it once the user has signed in
+// Cookies opens the network's own page in a web view, and reads values from it once the user has signed in
 // there, which SubmitLinkStep answers by each field's id: bridgev2's LoginCookiesParams.
 type LinkStepKind_Cookies struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// The sign-in page, which the connector fixes.
+	// The page, which the connector fixes.
 	Url string `protobuf:"bytes,1,opt,name=url,proto3" json:"url,omitempty"`
 	// The user agent the web view sends, or empty for its own.
 	UserAgent string `protobuf:"bytes,2,opt,name=user_agent,json=userAgent,proto3" json:"user_agent,omitempty"`
-	// The cookies the web view sets before it loads the page, to go on with a sign-in begun elsewhere, such as a
+	// The cookies the web view sets before it loads the page, to go on with a session begun elsewhere, such as a
 	// checkpoint.
 	InitialCookies []*LinkCookie `protobuf:"bytes,3,rep,name=initial_cookies,json=initialCookies,proto3" json:"initial_cookies,omitempty"`
 	// The values to read.

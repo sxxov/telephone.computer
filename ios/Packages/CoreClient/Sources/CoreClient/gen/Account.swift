@@ -257,7 +257,7 @@ public enum LinkStepKind: Hashable, Sendable {
     case displayAndWait(DisplayAndWait)
     /// UserInput asks for fields, which SubmitLinkStep answers.
     case userInput(UserInput)
-    /// Cookies opens the network's own sign-in page in a web view, and reads values from it once the user has signed in
+    /// Cookies opens the network's own page in a web view, and reads values from it once the user has signed in
     /// there, which SubmitLinkStep answers by each field's id: bridgev2's LoginCookiesParams.
     case cookies(Cookies)
     /// Complete says the account is linked. It is the link's last row.
@@ -291,14 +291,14 @@ public enum LinkStepKind: Hashable, Sendable {
         }
     }
 
-    /// Cookies opens the network's own sign-in page in a web view, and reads values from it once the user has signed in
+    /// Cookies opens the network's own page in a web view, and reads values from it once the user has signed in
     /// there, which SubmitLinkStep answers by each field's id: bridgev2's LoginCookiesParams.
     public struct Cookies: Hashable, Sendable {
-        /// The sign-in page, which the connector fixes.
+        /// The page, which the connector fixes.
         public var url: String
         /// The user agent the web view sends, or empty for its own.
         public var userAgent: String
-        /// The cookies the web view sets before it loads the page, to go on with a sign-in begun elsewhere, such as a
+        /// The cookies the web view sets before it loads the page, to go on with a session begun elsewhere, such as a
         /// checkpoint.
         public var initialCookies: [LinkCookie]
         /// The values to read.
@@ -347,7 +347,7 @@ public enum LinkStepKind: Hashable, Sendable {
     }
 }
 
-/// LinkCookie is a cookie the web view sets before it loads the sign-in page.
+/// LinkCookie is a cookie the web view sets before it loads the network's page.
 public struct LinkCookie: Hashable, Sendable {
     /// The cookie's name.
     public var name: String

@@ -548,14 +548,14 @@ sealed interface LinkStepKind {
         }
     }
 
-    // Cookies opens the network's own sign-in page in a web view, and reads values from it once the user has signed in
+    // Cookies opens the network's own page in a web view, and reads values from it once the user has signed in
     // there, which SubmitLinkStep answers by each field's id: bridgev2's LoginCookiesParams.
     data class Cookies(
-        // The sign-in page, which the connector fixes.
+        // The page, which the connector fixes.
         val url: String = "",
         // The user agent the web view sends, or empty for its own.
         val userAgent: String = "",
-        // The cookies the web view sets before it loads the page, to go on with a sign-in begun elsewhere, such as a
+        // The cookies the web view sets before it loads the page, to go on with a session begun elsewhere, such as a
         // checkpoint.
         val initialCookies: List<LinkCookie> = emptyList(),
         // The values to read.
@@ -690,7 +690,7 @@ sealed interface LinkStepKind {
     }
 }
 
-// LinkCookie is a cookie the web view sets before it loads the sign-in page.
+// LinkCookie is a cookie the web view sets before it loads the network's page.
 data class LinkCookie(
     // The cookie's name.
     val name: String = "",
