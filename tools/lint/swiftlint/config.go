@@ -20,20 +20,20 @@ func BuildConfig(rules []Rule) ([]byte, error) {
 	custom := &yaml.Node{Kind: yaml.MappingNode}
 	for _, rule := range rules {
 		fields := &yaml.Node{Kind: yaml.MappingNode}
-		add(fields, "name", makeScalar(rule.Name))
-		add(fields, "included", list(rule.Included))
-		add(fields, "excluded", list(rule.Excluded))
+		setKey(fields, "name", makeScalar(rule.Name))
+		setKey(fields, "included", makeSequence(rule.Included))
+		setKey(fields, "excluded", makeSequence(rule.Excluded))
 		regex := makeScalar(rule.Regex)
 		regex.Style = yaml.LiteralStyle
-		add(fields, "regex", regex)
-		add(fields, "match_kinds", list(rule.MatchKinds))
-		add(fields, "excluded_match_kinds", list(rule.ExcludedMatchKinds))
-		add(fields, "message", makeScalar(rule.Message))
-		add(fields, "severity", makeScalar("error"))
-		add(custom, rule.ID, fields)
+		setKey(fields, "regex", regex)
+		setKey(fields, "match_kinds", makeSequence(rule.MatchKinds))
+		setKey(fields, "excluded_match_kinds", makeSequence(rule.ExcludedMatchKinds))
+		setKey(fields, "message", makeScalar(rule.Message))
+		setKey(fields, "severity", makeScalar("error"))
+		setKey(custom, rule.ID, fields)
 	}
 	root := &yaml.Node{Kind: yaml.MappingNode, HeadComment: header}
-	add(root, "custom_rules", custom)
+	setKey(root, "custom_rules", custom)
 	var b bytes.Buffer
 	enc := yaml.NewEncoder(&b)
 	enc.SetIndent(2)
@@ -46,8 +46,8 @@ func BuildConfig(rules []Rule) ([]byte, error) {
 	return b.Bytes(), nil
 }
 
-// add sets key to value in the mapping m, unless value is nil.
-func add(m *yaml.Node, key string, value *yaml.Node) {
+// setKey sets key to value in the mapping m, unless value is nil.
+func setKey(m *yaml.Node, key string, value *yaml.Node) {
 	if value != nil {
 		m.Content = append(m.Content, makeScalar(key), value)
 	}
@@ -57,8 +57,8 @@ func makeScalar(s string) *yaml.Node {
 	return &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: s}
 }
 
-// list is the strings as a one-line sequence, or nil for none.
-func list(items []string) *yaml.Node {
+// makeSequence returns the strings as a one-line sequence, or nil for none.
+func makeSequence(items []string) *yaml.Node {
 	if len(items) == 0 {
 		return nil
 	}

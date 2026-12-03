@@ -28,8 +28,8 @@ var ruleComments = []string{"comment", "doccomment", "comment.mark", "comment.ur
 // ruleProse is what a rule of code skips, a comment or a string, so either may name what the rule bans.
 var ruleProse = append(slices.Clone(ruleComments), "string")
 
-// prints is the message of the rules that keep the app from printing or logging.
-const prints = "The app prints and logs nothing, so no secret or raw content reaches the device's log (C21)"
+// printsMessage is the message of the rules that keep the app from printing or logging.
+const printsMessage = "The app prints and logs nothing, so no secret or raw content reaches the device's log (C21)"
 
 // ListRules returns the custom rules, in the order the configuration lists them: those that read no list, then the
 // name rules, built from tools/lint's lexicon, then the comment rules.
@@ -178,7 +178,7 @@ var fixedRules = []Rule{
 	// crash report, and the app has no logger that keeps them out. Banned: print, debugPrint, and dump without a stream
 	// of its own (it writes to standard output; its stream is its second argument, labelled to:, read only where its
 	// first argument holds no raw string and no string inside an interpolation), called or passed as a value as
-	// freeFunction reads it; NSLog and NSLogv, called or passed as a value, in backticks or not, though one declared and
+	// buildFreeFunctionFragment reads it; NSLog and NSLogv, called or passed as a value, in backticks or not, though one declared and
 	// an argument label are not, after any dot too, UIKit.NSLog among them, since no value has a method of those names;
 	// importing os or OSLog, whole or one symbol; and, wherever they are written, os's logging names (Logger, OSLog,
 	// OSLogStore, OSSignposter, os_log, os_signpost) and MetricKit's mxSignpost. os and OSLog are not the only imports
@@ -201,7 +201,7 @@ var fixedRules = []Rule{
 			`|vdprintf|vwarn|vwarnc|vwarnx|verr|verrc|verrx|vsyslog|CFShow|CFShowStr|FileDescriptor)\b` +
 			`|\b(?:toF|f)ileDescriptor\s*:(?!\s*(?:[3-9]|[1-9][0-9]+)\s*[,)])`,
 		ExcludedMatchKinds: ruleProse,
-		Message:            prints,
+		Message:            printsMessage,
 	},
 
 	// Anywhere in the app, no string holds the path of standard output or error, /dev/stderr or /dev/fd/2: fopen, open,
@@ -213,7 +213,7 @@ var fixedRules = []Rule{
 		Name:       "Standard stream path",
 		Regex:      `\bdev/(?:[^"\n]*/)?std(?:out|err)\b|/fd/+(?:\./+)*[12](?![0-9])`,
 		MatchKinds: []string{"string"},
-		Message:    prints,
+		Message:    printsMessage,
 	},
 
 	// Anywhere in the app, a string spells a printable character as itself, never as an escape (\u{65} for e, or
@@ -230,7 +230,7 @@ var fixedRules = []Rule{
 	// Anywhere in the app, a crash's message is fixed text: a secret or a message's text in it would reach a crash
 	// report and standard error. fatalError, preconditionFailure and assertionFailure take no message or a one-line
 	// string literal with no interpolation, and precondition and assert take one after their condition; called or
-	// passed as a value as freeFunction reads it. A call the rule cannot read as that is reported: a message that
+	// passed as a value as buildFreeFunctionFragment reads it. A call the rule cannot read as that is reported: a message that
 	// interpolates, is a value or is built, and a condition argument cannot read. NSException is banned by name: its
 	// reason reaches the crash report. So is uniqueKeysWithValues: Dictionary's trap on a duplicate key quotes the key.
 	{
