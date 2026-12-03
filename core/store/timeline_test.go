@@ -13,8 +13,8 @@ import (
 	"telephone.computer/shared/canon"
 )
 
-// makePart returns a message part in seedKey's chat with the network id id and the part id partID, which
-// replies to the message replyTo, or none when replyTo is empty.
+// makePart returns a message part in seedKey's chat with the network id id and the part id partID, which replies to the
+// message replyTo, or none when replyTo is empty.
 func makePart(sender string, sortTS int64, text, id, partID, replyTo string) coredb.InsertMessageParams {
 	m := makeMessage(sender, sortTS, text)
 	m.SourceID, m.Part, m.ReplyTo = sql.NullString{String: id, Valid: true}, partID, replyTo

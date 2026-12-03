@@ -22,8 +22,7 @@ import (
 // expect the rows after, so Diff is held to the code that applies it, not to a copy of it.
 const diffGolden = "../../tools/cmd/codegen/testdata/diff.txt"
 
-// makeRow returns a timeline row with a key and text, and the time, status, quote and memory mark every row
-// carries.
+// makeRow returns a timeline row with a key and text, and the time, status, quote and memory mark every row carries.
 func makeRow(key, text string) *corev1.TimelineRow {
 	return makeUnquoted(&corev1.TimelineRow{Key: key, Text: text, SentAt: timestamppb.New(time.Unix(1, 0)),
 		Status: corev1.MessageStatus_MESSAGE_STATUS_SENT})
