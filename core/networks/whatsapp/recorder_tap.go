@@ -162,11 +162,11 @@ type capture struct {
 	client *whatsmeow.Client
 }
 
-// OnWhatsAppEvent records an event as whatsmeow dispatched it, and after a history notification from the account
-// itself the chunk it names. Which history to take copies a rule upstream does not export: whatsmeow takes history only
-// from the account itself (message.go, handleProtocolMessage), and so does the connector (v0.2611.0
-// pkg/connector/handlewhatsapp.go, handleWAMessage), which also needs the bridge's backfill on. So the chunk of
-// anyone else's notification is not fetched. A chunk inline in the notification is recorded with it.
+// OnWhatsAppEvent records an event as whatsmeow dispatched it, and after a history notification from the account itself
+// the chunk it names. Which history to take copies a rule upstream does not export: whatsmeow takes history only from
+// the account itself (message.go, handleProtocolMessage), and so does the connector (pkg/connector/handlewhatsapp.go,
+// handleWAMessage), which also needs the bridge's backfill on. So the chunk of anyone else's notification is not
+// fetched. A chunk inline in the notification is recorded with it.
 func (c capture) OnWhatsAppEvent(event any) {
 	c.tap.observe(replay.KindEvent, event, func() {
 		c.tap.record(replay.KindEvent, event)
@@ -195,7 +195,7 @@ func (c capture) recordHistoryChunk(notice *waE2E.HistorySyncNotification) {
 	blob, err := c.client.Download(ctx, notice)
 	if err == nil {
 		var history *events.HistorySync
-		if history, err = decodeChunk(blob, notice); err == nil {
+		if history, err = decodeHistoryChunk(blob, notice); err == nil {
 			c.tap.record(replay.KindHistoryChunk, history)
 			return
 		}
@@ -203,8 +203,8 @@ func (c capture) recordHistoryChunk(notice *waE2E.HistorySyncNotification) {
 	c.tap.record(replay.KindHistoryChunk, &replay.Failure{Of: replay.KindHistoryChunk, Error: replay.ClassifyError(err)})
 }
 
-// decodeChunk returns a fetched chunk as whatsmeow would dispatch it, with the notification that named it.
-func decodeChunk(blob []byte, notice *waE2E.HistorySyncNotification) (*events.HistorySync, error) {
+// decodeHistoryChunk returns a fetched chunk as whatsmeow would dispatch it, with the notification that named it.
+func decodeHistoryChunk(blob []byte, notice *waE2E.HistorySyncNotification) (*events.HistorySync, error) {
 	history, err := replay.DecodeHistory(blob)
 	if err != nil {
 		return nil, err
@@ -216,7 +216,8 @@ func decodeChunk(blob []byte, notice *waE2E.HistorySyncNotification) (*events.Hi
 // is ours, not WhatsApp's.
 func (c capture) OnMatrixEvent(event any, _ time.Duration, err error) {
 	c.tap.observe(replay.KindMatrixResult, (*replay.MatrixResult)(nil), func() {
-		c.tap.record(replay.KindMatrixResult, &replay.MatrixResult{Event: formatMatrixEventName(event), Error: replay.ClassifyError(err)})
+		c.tap.record(replay.KindMatrixResult, &replay.MatrixResult{Event: formatMatrixEventName(event),
+			Error: replay.ClassifyError(err)})
 	})
 }
 

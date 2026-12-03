@@ -242,9 +242,9 @@ func readNotifications(recording []byte) (inline, uploaded *events.Message, chun
 	return inline, uploaded, chunk, nil
 }
 
-// upload puts chunk on the client's media host, as the phone uploads a history chunk, and points notice at it, as the
-// phone names the chunk it uploaded. It returns the upload's direct path.
-func upload(ctx context.Context, client *whatsmeow.Client, chunk *events.HistorySync,
+// uploadChunk puts chunk on the client's media host, as the phone uploads a history chunk, and points notice at it, as
+// the phone names the chunk it uploaded. It returns the upload's direct path.
+func uploadChunk(ctx context.Context, client *whatsmeow.Client, chunk *events.HistorySync,
 	notice *waE2E.HistorySyncNotification) (string, error) {
 	blob, err := replay.EncodeHistory(chunk.Data)
 	if err != nil {
@@ -345,7 +345,7 @@ func TestAHistoryNotificationsChunkIsFetchedAndRecordedAfterIt(t *testing.T) {
 				message := inline
 				if !test.inline {
 					notice := uploaded.Message.GetProtocolMessage().GetHistorySyncNotification()
-					directPath, err := upload(t.Context(), client, chunk, notice)
+					directPath, err := uploadChunk(t.Context(), client, chunk, notice)
 					if err != nil {
 						t.Fatal(err)
 					}
@@ -446,7 +446,7 @@ func (w *panickingWrites) Write(data []byte) (int, error) {
 	return w.Buffer.Write(data)
 }
 
-func isPanicking(call func()) (panicked bool) {
+func callPanics(call func()) (panicked bool) {
 	defer func() { panicked = recover() != nil }()
 	call()
 	return false
@@ -470,13 +470,14 @@ func TestATapThatPanicsLeavesARecordingThatCannotBeApproved(t *testing.T) {
 				t.Fatal(err)
 			}
 			hook := wa.NewMC(nil, &wa.WhatsAppClient{Main: connector})
-			if !isPanicking(func() { call(hook) }) {
+			if !callPanics(func() { call(hook) }) {
 				t.Error("the tap recovered its own panic")
 			}
 			report := tap.Close()
 			entries, err := replay.ReadRecording(bytes.NewReader(out.Bytes()))
 			if err != nil || len(entries) != 1 || entries[0].Kind != replay.KindWithheld || entries[0].Type != want ||
-				!strings.HasSuffix(entries[0].Reason, ": panicked") || entries[0].Seq != 1 || report[replay.ReportFailuresKey] != 1 {
+				!strings.HasSuffix(entries[0].Reason, ": panicked") || entries[0].Seq != 1 ||
+				report[replay.ReportFailuresKey] != 1 {
 				t.Errorf("report %v and recording %+v, %v; want one withheld line and one failure", report, entries, err)
 			}
 			err = replay.ApproveReview(recordings.Stage(t, out.Bytes(), report), replay.ReviewApprover)
@@ -498,7 +499,7 @@ func TestATapThatPanicsTwiceLeavesAGapThatCannotBeApproved(t *testing.T) {
 		t.Fatal(err)
 	}
 	hook := wa.NewMC(nil, &wa.WhatsAppClient{Main: connector})
-	if !isPanicking(func() { hook.OnWhatsAppEvent(&events.Connected{}) }) {
+	if !callPanics(func() { hook.OnWhatsAppEvent(&events.Connected{}) }) {
 		t.Fatal("the tap recovered its own panic")
 	}
 	hook.OnWhatsAppEvent(&events.KeepAliveRestored{})

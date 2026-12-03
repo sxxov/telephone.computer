@@ -19,7 +19,6 @@ import (
 // phoneBudget is the least memory the core runs in on a phone: the iOS notification extension's limit.
 const phoneBudget = 24 << 20
 
-// encodePNG returns a PNG of width by height pixels.
 func encodePNG(t *testing.T, width, height int) []byte {
 	var buf bytes.Buffer
 	if err := png.Encode(&buf, image.NewNRGBA(image.Rect(0, 0, width, height))); err != nil {
@@ -39,7 +38,6 @@ func buildDeclaringPNG(t *testing.T, width, height uint32) []byte {
 	return b
 }
 
-// measureHeap measures the bytes the process has allocated on the heap so far.
 func measureHeap() uint64 {
 	sample := []metrics.Sample{{Name: "/gc/heap/allocs:bytes"}}
 	metrics.Read(sample)

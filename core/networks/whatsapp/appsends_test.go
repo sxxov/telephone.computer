@@ -34,7 +34,7 @@ import (
 // pending row, then its message event. The connector sends it through whatsmeow; the fake acknowledges it at its
 // recorded time, and the account's phone opens it; the send's row is then the one row of its message, sent, replying
 // as it did, with no echo of it (checkSentRow). Each receipt comes back as the server relays it. Each send equals
-// its line field for field, and so does each event the client dispatches, but for what sendFields and
+// its line field for field, and so does each event the client dispatches, but for what clearSendFields and
 // phone.Compare leave out, with the line's message ids mapped to the replay's (the client draws each id). A
 // media send is a file the app sends as its line records it but for the file's bytes (stageSentFile).
 // app-send-audio is one audio message, replayed the same way.
@@ -96,7 +96,6 @@ func linkAppSends(t *testing.T, entries []replay.RecordingEntry) *appSends {
 	return played
 }
 
-// readRecordedCase reads the named seed case's lines.
 func readRecordedCase(t *testing.T, name string) []replay.RecordingEntry {
 	entries, err := replay.ReadRecording(bytes.NewReader(recordings.ReadCase(t, "whatsapp", name)))
 	if err != nil {
@@ -105,7 +104,6 @@ func readRecordedCase(t *testing.T, name string) []replay.RecordingEntry {
 	return entries
 }
 
-// findFirstSend finds the case's first send line.
 func findFirstSend(t *testing.T, entries []replay.RecordingEntry) *replay.SendResult {
 	for _, entry := range entries {
 		if send, ok := entry.Decoded.(*replay.SendResult); ok {
@@ -142,7 +140,6 @@ type appSends struct {
 	unnamed  types.MessageID                       // the replay's id of the last send whose line records none
 }
 
-// openOwnChat opens the account's own chat (openChat).
 func (a *appSends) openOwnChat(chat types.JID) {
 	a.portal, a.chat = openChat(a.t, a.started, a.login, chat)
 }
@@ -184,10 +181,10 @@ func (a *appSends) serve(entry replay.RecordingEntry) {
 		// As bridgev2 starts a login: its socket lives until the bridge stops, not until t's context ends just before
 		// the bridge's cleanup, when a socket closing on its own races whatsmeow's disconnect.
 		a.client.Connect(a.login.Log.WithContext(a.started.br.BackgroundCtx))
-		a.take(entry, line)
+		a.takeDispatched(entry, line)
 	case *events.OfflineSyncCompleted:
 		// The greeting before it ends with the offline sync.
-		a.take(entry, line)
+		a.takeDispatched(entry, line)
 	case *events.Receipt:
 		a.dispatchReceipt(entry, line)
 	case *replay.SendResult:
@@ -199,8 +196,9 @@ func (a *appSends) serve(entry replay.RecordingEntry) {
 	}
 }
 
-// take takes the event the client dispatched for entry and checks it equals want, entry's event with the replay's ids.
-func (a *appSends) take(entry replay.RecordingEntry, want any) {
+// takeDispatched takes the event the client dispatched for entry and checks it equals want, entry's event with the
+// replay's ids.
+func (a *appSends) takeDispatched(entry replay.RecordingEntry, want any) {
 	event, err := a.seen.Take(want)
 	if err != nil {
 		a.t.Fatalf("line %d: %v", entry.Seq, err)
@@ -227,7 +225,7 @@ func (a *appSends) dispatchReceipt(entry replay.RecordingEntry, line *events.Rec
 	if err := a.server.ServeReceipt(a.client.Client.Store.GetJID(), &mapped); err != nil {
 		a.t.Fatalf("line %d: %v", entry.Seq, err)
 	}
-	a.take(entry, &mapped)
+	a.takeDispatched(entry, &mapped)
 }
 
 // send has the app send the line's message, as the outbox will, and checks what the connector sent and what it kept.
@@ -256,7 +254,7 @@ func (a *appSends) send(entry replay.RecordingEntry, line *replay.SendResult) {
 	}
 	sent := a.findSentOne(entry)
 	a.ids[line.Response.ID] = sent.ID
-	if want, got := sendFields(line.Message, a.ids), sendFields(sent.Message, nil); sent.To != line.To ||
+	if want, got := clearSendFields(line.Message, a.ids), clearSendFields(sent.Message, nil); sent.To != line.To ||
 		!proto.Equal(want, got) {
 		a.t.Errorf("line %d: the connector sent %v to %s, want %v to %s", entry.Seq, got, sent.To, want, line.To)
 	}
@@ -367,7 +365,7 @@ func (a *appSends) checkSentRow(entry replay.RecordingEntry, rowid int64, messag
 			}
 			continue
 		}
-		// The chat holds no message the phone sent, so the user's id in it is none the rows know (bridge's
+		// The chat holds no message the phone sent, so the user's id in it is none the rows know (coredb's
 		// FindOwnSender); phone-sends' case shows a send in a chat that holds one.
 		if part.Status != corev1.MessageStatus_MESSAGE_STATUS_SENT || part.SourceID.String != string(message.ID) ||
 			part.Part != string(message.PartID) || !part.FromMe || part.Sender != "" {
@@ -384,7 +382,6 @@ func (a *appSends) checkSentRow(entry replay.RecordingEntry, rowid int64, messag
 	a.t.Errorf("line %d: the outbox kept no row of the send", entry.Seq)
 }
 
-// listReactions lists the reaction rows of the core's chat.
 func (a *appSends) listReactions() []coredb.Reaction {
 	var rows []coredb.Reaction
 	if err := a.started.store.Read(a.t.Context(), func(q *coredb.Queries) error {
@@ -402,7 +399,6 @@ func formatOutboxPart(message *database.Message) bridge.OutboxPart {
 	return bridge.OutboxPart{Message: string(message.ID), Part: string(message.PartID)}
 }
 
-// findSentOne finds the one message the connector sent for entry.
 func (a *appSends) findSentOne(entry replay.RecordingEntry) phone.Send {
 	sent := a.server.ListSends()
 	if len(sent) != 1 || sent[0].Message == nil {
@@ -411,10 +407,10 @@ func (a *appSends) findSentOne(entry replay.RecordingEntry) phone.Send {
 	return sent[0]
 }
 
-// sendFields is a copy of a sent message with what its comparison leaves out cleared, and the ids it names mapped
-// through ids, unless nil. Left out: the message secret, key material whatsmeow draws for each send, which no
+// clearSendFields returns a copy of a sent message with what its comparison leaves out cleared, and the ids it names
+// mapped through ids, unless nil. Left out: the message secret, key material whatsmeow draws for each send, which no
 // recording keeps; and a media message's uploadFields.
-func sendFields(message *waE2E.Message, ids map[types.MessageID]types.MessageID) *waE2E.Message {
+func clearSendFields(message *waE2E.Message, ids map[types.MessageID]types.MessageID) *waE2E.Message {
 	copied := proto.CloneOf(message)
 	clearUpload(copied)
 	if context := copied.GetMessageContextInfo(); context != nil {

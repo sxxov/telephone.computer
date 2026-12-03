@@ -46,7 +46,8 @@ var photos = map[string]photo{
 		return buildDeclaringPNG(t, 8192, 8192)
 	}, bounded: true},
 	// Its pixels' bytes overflow 64 bits once counted twice, as an interlaced image's are.
-	"an interlaced 16-bit PNG declaring 2147483647x536870912": {mime: "image/png", file: buildOverflowingPNG, bounded: true},
+	"an interlaced 16-bit PNG declaring 2147483647x536870912": {mime: "image/png", file: buildOverflowingPNG,
+		bounded: true},
 	"a WebP declaring 8192x8192": {mime: "image/webp", file: func(t *testing.T) []byte {
 		return buildDeclaringWebP(t, 8192, 8192)
 	}, bounded: true},

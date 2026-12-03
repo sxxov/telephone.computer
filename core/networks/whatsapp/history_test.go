@@ -123,7 +123,7 @@ func TestTheHistoryReplayKeepsAllThePhoneSentAndAChatsBackfillFetchesTheRest(t *
 		if again == first {
 			t.Errorf("the second request reused the first's id %q", first)
 		}
-		start := answerStart(long, again)
+		start := makeStartAnswer(long, again)
 		h.push(start.chunk, start.notice, 0)
 		time.Sleep(settle)
 		if got, want := h.listMessageIDs(longChat), append(listHistoryIDs(start.chunk.Conversations[0].GetMessages()),
@@ -323,9 +323,9 @@ type onDemand struct {
 	chunk  *waHistorySync.HistorySync
 }
 
-// answerStart returns the phone's answer to the on-demand request id for long's messages before its oldest: the older
-// messages it keeps, which reach the chat's start.
-func answerStart(long *waHistorySync.Conversation, id string) onDemand {
+// makeStartAnswer returns the phone's answer to the on-demand request id for long's messages before its oldest: the
+// older messages it keeps, which reach the chat's start.
+func makeStartAnswer(long *waHistorySync.Conversation, id string) onDemand {
 	conv := &waHistorySync.Conversation{ID: long.ID, Messages: makeMessages(long.GetMessages(), older, sent),
 		EndOfHistoryTransferType: waHistorySync.Conversation_COMPLETE_AND_NO_MORE_MESSAGE_REMAIN_ON_PRIMARY.Enum()}
 	return onDemand{
@@ -395,7 +395,7 @@ func linkHistory(t *testing.T, notice *events.Message) *history {
 	step := linkByCode(nil)(t, login, handset)
 	synctest.Wait()
 	ul := step.CompleteParams.UserLogin
-	// As the core starts them (core.openBridge), until the bridge stops.
+	// As bridge.Open starts them, until the bridge stops.
 	queued, histories = make(chan struct{}), make(chan struct{})
 	go func() {
 		defer close(queued)
@@ -550,7 +550,7 @@ func TestTheHistoryRingFollowsAFullSyncOfAChatToItsStart(t *testing.T) {
 		h := linkHistory(t, notice)
 		pushed := rewriteChunk(chunk)
 		long := pushed.Conversations[slices.IndexFunc(pushed.Conversations, matchChat(longChat))]
-		ring := h.ring(longChat)
+		ring := h.observeRing(longChat)
 		h.push(pushed, notice.Message.GetProtocolMessage().GetHistorySyncNotification(), 0)
 		time.Sleep(settle)
 		if !slices.ContainsFunc(ring.listDrawn(), func(arms *corev1.ChatHistory) bool { return arms.Loading > 0 }) {
@@ -559,7 +559,8 @@ func TestTheHistoryRingFollowsAFullSyncOfAChatToItsStart(t *testing.T) {
 		ring.checkDraws("once the queue has loaded what the phone sent", &corev1.ChatHistory{Total: sent, Loaded: sent,
 			TotalEstimated: true, Sync: corev1.HistorySync_HISTORY_SYNC_DEFAULT})
 
-		if err := h.started.matrix.SetHistorySync(t.Context(), h.findKey(longChat), corev1.HistorySync_HISTORY_SYNC_FULL); err != nil {
+		err := h.started.matrix.SetHistorySync(t.Context(), h.findKey(longChat), corev1.HistorySync_HISTORY_SYNC_FULL)
+		if err != nil {
 			t.Fatal(err)
 		}
 		time.Sleep(queueTurn)
@@ -618,8 +619,8 @@ type ring struct {
 	draws []*corev1.ChatHistory
 }
 
-// ring observes chat's row until the test ends.
-func (h *history) ring(chat types.JID) *ring {
+// observeRing observes chat's row until the test ends.
+func (h *history) observeRing(chat types.JID) *ring {
 	r := &ring{t: h.t}
 	go func() {
 		_ = h.started.store.ObserveChat(h.t.Context(), &corev1.ObserveChatRequest{ChatKey: h.findKey(chat)}, nil,
@@ -636,14 +637,12 @@ func (h *history) ring(chat types.JID) *ring {
 	return r
 }
 
-// listDrawn lists every history the ring has drawn, in order.
 func (r *ring) listDrawn() []*corev1.ChatHistory {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	return slices.Clone(r.draws)
 }
 
-// checkDraws checks the ring draws want now.
 func (r *ring) checkDraws(when string, want *corev1.ChatHistory) {
 	drawn := r.listDrawn()
 	if len(drawn) == 0 || !proto.Equal(drawn[len(drawn)-1], want) {

@@ -123,7 +123,6 @@ func buildLosslessBomb(header bool) []byte {
 	return w.b
 }
 
-// wrapLosslessBomb wraps buildLosslessBomb's frame in a WebP.
 func wrapLosslessBomb() []byte {
 	body := append([]byte("WEBP"), wrapChunk("VP8L", buildLosslessBomb(true))...)
 	return append(binary.LittleEndian.AppendUint32([]byte("RIFF"), uint32(len(body))), body...)
