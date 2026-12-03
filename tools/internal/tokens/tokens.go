@@ -33,7 +33,7 @@ type Out struct {
 // out.Swift; and in out.Android, Tokens.kt in out.Package's folder, and res/values/tokens.xml, the colours Android's
 // XML takes as resources.
 func Generate(name string, src []byte, out Out) (map[string][]byte, error) {
-	families, err := parse(name, src)
+	families, err := parseFamilies(name, src)
 	if err != nil {
 		return nil, err
 	}
@@ -95,8 +95,8 @@ func (at place) descend(key string) place {
 	return place{at.file, append(slices.Clip(at.path), key)}
 }
 
-// parse reads the file, one YAML document, into its families, in the file's order.
-func parse(name string, src []byte) ([]family, error) {
+// parseFamilies reads the file, one YAML document, into its families, in the file's order.
+func parseFamilies(name string, src []byte) ([]family, error) {
 	decoder := yaml.NewDecoder(bytes.NewReader(src))
 	var doc, next yaml.Node
 	err := decoder.Decode(&doc)
@@ -128,7 +128,7 @@ func parse(name string, src []byte) ([]family, error) {
 			return nil, at.failAt(e.key, "no such family: the families are %s", strings.Join(slices.Sorted(maps.Keys(kinds)), ", "))
 		}
 		f := family{key: e.key.Value, doc: formatComment(e.key.HeadComment), kind: k}
-		if err := f.walk(at, e.value, nil, ""); err != nil {
+		if err := f.walkGroup(at, e.value, nil, ""); err != nil {
 			return nil, err
 		}
 		if err := f.checkUnique(name); err != nil {
@@ -139,9 +139,9 @@ func parse(name string, src []byte) ([]family, error) {
 	return families, nil
 }
 
-// walk reads a group's tokens and subgroups, in order. path is the group's path below the family; doc is what the
+// walkGroup reads a group's tokens and subgroups, in order. path is the group's path below the family; doc is what the
 // group is for, which its first token carries.
-func (f *family) walk(at place, n *yaml.Node, path []string, doc string) error {
+func (f *family) walkGroup(at place, n *yaml.Node, path []string, doc string) error {
 	if n.Kind != yaml.MappingNode {
 		return at.failAt(n, "found %s, where %s or a group of them goes", describeFound(n), f.kind.what)
 	}
@@ -157,7 +157,7 @@ func (f *family) walk(at place, n *yaml.Node, path []string, doc string) error {
 		if err := f.checkNamed(here, e.key); err != nil {
 			return err
 		}
-		t := token{name: lowerCamel(name), group: doc, doc: formatComment(e.key.HeadComment)}
+		t := token{name: joinLowerCamel(name), group: doc, doc: formatComment(e.key.HeadComment)}
 		if err := checkKeyword(here, e.key, t.name); err != nil {
 			return err
 		}
@@ -172,7 +172,7 @@ func (f *family) walk(at place, n *yaml.Node, path []string, doc string) error {
 		case leaf:
 			err = f.parseShared(here, e.value, &t)
 		default:
-			err = f.walk(here, e.value, name, strings.TrimSpace(doc+"\n"+formatComment(e.key.HeadComment)))
+			err = f.walkGroup(here, e.value, name, strings.TrimSpace(doc+"\n"+formatComment(e.key.HeadComment)))
 			t.name = ""
 		}
 		if err != nil {
@@ -208,7 +208,7 @@ func (f *family) checkNamed(at place, key *yaml.Node) error {
 		return at.failAt(key, "%s is a platform, not a token's name", key.Value)
 	case slices.Contains(f.kind.listFields(ios, android), key.Value):
 		return at.failAt(key, "%s is a field of %s, not a token's name", key.Value, f.kind.what)
-	case !identifier.MatchString(key.Value):
+	case !identifierPattern.MatchString(key.Value):
 		return at.failAt(key, "a name is letters, digits and underscores, starting with a lower-case letter")
 	}
 	return nil
@@ -281,7 +281,7 @@ func listEntries(n *yaml.Node) ([]entry, error) {
 			return nil, fmt.Errorf("%s is written twice, on lines %d and %d", key.Value, line, key.Line)
 		}
 		first[key.Value] = key.Line
-		all = append(all, entry{key, resolve(n.Content[i+1])})
+		all = append(all, entry{key, resolveAlias(n.Content[i+1])})
 	}
 	return all, nil
 }
@@ -315,10 +315,10 @@ func describeFound(n *yaml.Node) string {
 	return strconv.Quote(n.Value)
 }
 
-var identifier = regexp.MustCompile(`^[a-z][A-Za-z0-9_]*$`)
+var identifierPattern = regexp.MustCompile(`^[a-z][A-Za-z0-9_]*$`)
 
-// lowerCamel joins a path into one name: surface, screen, base is surfaceScreenBase.
-func lowerCamel(path []string) string {
+// joinLowerCamel joins a path into one name: surface, screen, base is surfaceScreenBase.
+func joinLowerCamel(path []string) string {
 	var b strings.Builder
 	for i, s := range path {
 		if i > 0 {
@@ -341,8 +341,8 @@ func formatComment(c string) string {
 	return strings.Join(lines, "\n")
 }
 
-// resolve follows an alias to the node it names.
-func resolve(n *yaml.Node) *yaml.Node {
+// resolveAlias follows an alias to the node it names.
+func resolveAlias(n *yaml.Node) *yaml.Node {
 	for n.Kind == yaml.AliasNode {
 		n = n.Alias
 	}
