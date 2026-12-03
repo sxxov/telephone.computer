@@ -49,7 +49,8 @@ func AnswerOpenAIFunctionCall(t testing.TB, model, name string) Response {
 		[]any{map[string]any{"type": "function_call", "call_id": "c", "name": name, "arguments": "{}"}}, nil)
 }
 
-// buildResponsesAnswer returns a 200 Responses answer from model of status holding output, with more's fields beside them.
+// buildResponsesAnswer returns a 200 Responses answer from model of status holding output, with more's fields beside
+// them.
 func buildResponsesAnswer(t testing.TB, model, status string, output []any, more map[string]any) Response {
 	t.Helper()
 	body := map[string]any{"object": "response", "status": status, "model": model, "output": output}

@@ -174,20 +174,20 @@ var fixedRules = []Rule{
 		Message:            "A feature module reaches the core through CoreClient's CoreAPI, never the bound core (RFC 5.6)",
 	},
 
-	// Anywhere in the app, nothing prints or logs: a secret or a message's text could reach the device's log or a
-	// crash report, and the app has no logger that keeps them out. Banned: print, debugPrint, and dump without a stream
-	// of its own (it writes to standard output; its stream is its second argument, labelled to:, read only where its
-	// first argument holds no raw string and no string inside an interpolation), called or passed as a value as
-	// buildFreeFunctionFragment reads it; NSLog and NSLogv, called or passed as a value, in backticks or not, though one declared and
-	// an argument label are not, after any dot too, UIKit.NSLog among them, since no value has a method of those names;
-	// importing os or OSLog, whole or one symbol; and, wherever they are written, os's logging names (Logger, OSLog,
-	// OSLogStore, OSSignposter, os_log, os_signpost) and MetricKit's mxSignpost. os and OSLog are not the only imports
-	// that bring those names into scope: Accelerate and MetricKit alone do too. Standard output and error, and syslog,
-	// are banned too, by the names Foundation brings: the streams and their descriptors, FileHandle's two, a descriptor
-	// 1 or 2 written as a number to write, writev, pwrite, pwritev, dup, dup2 or fcntl, a fileDescriptor: or
-	// toFileDescriptor: label given anything but a number of 3 or more, alone, swift-system's FileDescriptor, C's
-	// writers to them, vsyslog and Core Foundation's CFShow; standard_stream_path bans their paths. A stream of dump's
-	// own that writes to standard error is found where it writes.
+	// Anywhere in the app, nothing prints or logs: a secret or a message's text could reach the device's log or a crash
+	// report, and the app has no logger that keeps them out. Banned: print, debugPrint, and dump without a stream of
+	// its own (it writes to standard output; its stream is its second argument, labelled to:, read only where its first
+	// argument holds no raw string and no string inside an interpolation), called or passed as a value as
+	// buildFreeFunctionFragment reads it; NSLog and NSLogv, called or passed as a value, in backticks or not, though
+	// one declared and an argument label are not, after any dot too, UIKit.NSLog among them, since no value has a
+	// method of those names; importing os or OSLog, whole or one symbol; and, wherever they are written, os's logging
+	// names (Logger, OSLog, OSLogStore, OSSignposter, os_log, os_signpost) and MetricKit's mxSignpost. os and OSLog are
+	// not the only imports that bring those names into scope: Accelerate and MetricKit alone do too. Standard output
+	// and error, and syslog, are banned too, by the names Foundation brings: the streams and their descriptors,
+	// FileHandle's two, a descriptor 1 or 2 written as a number to write, writev, pwrite, pwritev, dup, dup2 or fcntl,
+	// a fileDescriptor: or toFileDescriptor: label given anything but a number of 3 or more, alone, swift-system's
+	// FileDescriptor, C's writers to them, vsyslog and Core Foundation's CFShow; standard_stream_path bans their paths.
+	// A stream of dump's own that writes to standard error is found where it writes.
 	{
 		ID:   "print_or_log",
 		Name: "Print or log",
@@ -206,8 +206,8 @@ var fixedRules = []Rule{
 
 	// Anywhere in the app, no string holds the path of standard output or error, /dev/stderr or /dev/fd/2: fopen, open,
 	// FileHandle(forWritingAtPath:) and write(toFile:) write there by it. Found however the path's folders are spelled,
-	// /dev//stderr or /dev/fd/./2, from / or from the working directory, which is / for an app, as dev/stderr is, and by
-	// number under /proc's fd folders too. A path built from parts or held in a value is left to review.
+	// /dev//stderr or /dev/fd/./2, from / or from the working directory, which is / for an app, as dev/stderr is, and
+	// by number under /proc's fd folders too. A path built from parts or held in a value is left to review.
 	{
 		ID:         "standard_stream_path",
 		Name:       "Standard stream path",
@@ -230,9 +230,10 @@ var fixedRules = []Rule{
 	// Anywhere in the app, a crash's message is fixed text: a secret or a message's text in it would reach a crash
 	// report and standard error. fatalError, preconditionFailure and assertionFailure take no message or a one-line
 	// string literal with no interpolation, and precondition and assert take one after their condition; called or
-	// passed as a value as buildFreeFunctionFragment reads it. A call the rule cannot read as that is reported: a message that
-	// interpolates, is a value or is built, and a condition argument cannot read. NSException is banned by name: its
-	// reason reaches the crash report. So is uniqueKeysWithValues: Dictionary's trap on a duplicate key quotes the key.
+	// passed as a value as buildFreeFunctionFragment reads it. A call the rule cannot read as that is reported: a
+	// message that interpolates, is a value or is built, and a condition argument cannot read. NSException is banned by
+	// name: its reason reaches the crash report. So is uniqueKeysWithValues: Dictionary's trap on a duplicate key
+	// quotes the key.
 	{
 		ID:   "crash_message",
 		Name: "Crash message",
@@ -245,10 +246,10 @@ var fixedRules = []Rule{
 		Message:            "A crash's message is fixed text, so no secret or raw content reaches a crash report (C21)",
 	},
 
-	// Motion is DesignSystem's Motion folder's: one content switch animates what changes (RFC 6.4), so neither a feature
-	// module nor the rest of DesignSystem animates on its own, and the benchmark measures the app under the app's own
-	// motion. The timeline benchmark's SwiftUI list is the control it measures against, animated as SwiftUI's own list
-	// is, so it is exempt by name; the exemption goes with the control.
+	// Motion is DesignSystem's Motion folder's: one content switch animates what changes (RFC 6.4), so neither a
+	// feature module nor the rest of DesignSystem animates on its own, and the benchmark measures the app under the
+	// app's own motion. The timeline benchmark's SwiftUI list is the control it measures against, animated as SwiftUI's
+	// own list is, so it is exempt by name; the exemption goes with the control.
 	{
 		ID:   "ad_hoc_animation",
 		Name: "Ad-hoc animation",

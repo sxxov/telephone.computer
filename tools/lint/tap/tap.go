@@ -34,8 +34,8 @@ const (
 	Tag = scope.RecorderTag
 )
 
-// options are lint.yml's settings for the rule: the packages of ours whose TapFile may set the hook, and v1's, by import
-// path, since v1's runtime lies outside the v3 tree until its cutover.
+// options are lint.yml's settings for the rule: the packages of ours whose TapFile may set the hook, and v1's, by
+// import path, since v1's runtime lies outside the v3 tree until its cutover.
 type options struct {
 	Packages []scope.Package `yaml:"packages"`
 	V1       []string        `yaml:"v1"`

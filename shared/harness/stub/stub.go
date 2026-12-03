@@ -134,8 +134,8 @@ func New(t testing.TB, exchanges ...Exchange) *http.Client {
 	return &http.Client{Transport: s}
 }
 
-// Sent is one request a client of New or ReplayCassette was sent: when, to which URL, its Authorization header, which no
-// exchange matches, so a test reads the credential its code sends here, and its body, so a test reads what its code
+// Sent is one request a client of New or ReplayCassette was sent: when, to which URL, its Authorization header, which
+// no exchange matches, so a test reads the credential its code sends here, and its body, so a test reads what its code
 // sent that differs on every send, such as a random challenge.
 type Sent struct {
 	At            time.Time

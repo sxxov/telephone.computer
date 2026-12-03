@@ -7,8 +7,8 @@
 //     shared/logging, whose handlers pass on the records its logger made, may give a record another record's message;
 //   - a logging.Name, which Attr.LogKind and Attr.LogSet log and an error report keeps as a tag, is converted only
 //     from a constant, so it names what the code chose and never a user or a sender;
-//   - no decoder or scanner writes a Name, a Spec or a record (decoded.go): none, nor a pointer, map or slice that holds
-//     one, is converted to an interface, and no generated file types a value as a Name;
+//   - no decoder or scanner writes a Name, a Spec or a record (decoded.go): none, nor a pointer, map or slice that
+//     holds one, is converted to an interface, and no generated file types a value as a Name;
 //   - a connect.Spec, whose procedure Attr.LogProcedure logs and an error report names its transaction by, is
 //     Connect's own: none is built, converted or has a field written, but in the tests' shared helpers
 //     (scope.Harness), which hand a gate the Spec a test's call would carry;

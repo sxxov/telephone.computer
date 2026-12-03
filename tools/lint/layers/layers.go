@@ -180,8 +180,8 @@ func isGeneratedHandler(fn *types.Func, suffix string) bool {
 
 // findServing returns the kind of generated package that alone may use fn: "connect" for connect's own New…Handler
 // functions, which the generated connect packages build their handlers with; "server" for a generated connect package's
-// New…Handler and connect.WithCodec, which the generated server packages mount and decode with. It is "" for any other
-// function.
+// New…Handler and connect.WithCodec, which the generated server packages mount and decode with. It is "" for any
+// other function.
 func findServing(fn *types.Func) string {
 	if fn.Pkg() == nil || fn.Signature().Recv() != nil {
 		return ""

@@ -239,9 +239,9 @@ func markGiven(pass *analysis.Pass, call *ast.CallExpr, given map[*ast.Ident]boo
 // .. climbs inside /proc rather than back to /dev; and Linux's symlinks to the standard descriptors in /proc/self/fd.
 var procfs = []string{"/proc", "/dev/fd", "/dev/core", "/dev/stdin", "/dev/stdout", "/dev/stderr"}
 
-// checkProc reports each constant path that leads into /proc (isIntoProc), written as a literal, a named constant, a sum
-// of constants, or the leading constant arguments of filepath.Join or path.Join. A path built at run time is a matter
-// for review.
+// checkProc reports each constant path that leads into /proc (isIntoProc), written as a literal, a named constant, a
+// sum of constants, or the leading constant arguments of filepath.Join or path.Join. A path built at run time is a
+// matter for review.
 func checkProc(pass *analysis.Pass, file *ast.File) {
 	ast.Inspect(file, func(node ast.Node) bool {
 		expr, ok := node.(ast.Expr)

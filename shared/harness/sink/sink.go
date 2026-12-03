@@ -1,6 +1,6 @@
-// Package sink captures what the code under test logs or prints, from every goroutine, and holds the content
-// sentinel: a boundary's test sends the sentinel as content, then proves it reaches neither the response (FindSentinel) nor
-// the log (New and Clean), in any form (C21).
+// Package sink captures what the code under test logs or prints, from every goroutine, and holds the content sentinel:
+// a boundary's test sends the sentinel as content, then proves it reaches neither the response (FindSentinel) nor the
+// log (New and Clean), in any form (C21).
 //
 // T is the test that a harness piece fails in the harness's own tests, or that a run that must fail fails, such as an
 // analyzer's run through analysistest.Run: hand it over in place of the test, and read what was reported, and when,
@@ -38,10 +38,10 @@ type encoded struct {
 	folded     bool
 }
 
-// forms are each window-long run of the sentinel in every form FindSentinel finds: as is, in hex, and byte by byte as fmt's
-// verbs print a byte slice (hex, decimal, octal, binary, %c, %U and %#U), in any case and with any separators; and in
-// base64, standard and URL-safe, at each of the three alignments a base64 stream may give it, as the full groups of
-// three bytes the run holds from that alignment on.
+// forms are each window-long run of the sentinel in every form FindSentinel finds: as is, in hex, and byte by byte as
+// fmt's verbs print a byte slice (hex, decimal, octal, binary, %c, %U and %#U), in any case and with any separators;
+// and in base64, standard and URL-safe, at each of the three alignments a base64 stream may give it, as the full groups
+// of three bytes the run holds from that alignment on.
 var forms = sync.OnceValue(func() []encoded {
 	var out []encoded
 	for i := 0; i+window <= len(Sentinel); i++ {
@@ -105,8 +105,8 @@ func FindSentinel(text string) (form string, ok bool) {
 	return "", false
 }
 
-// FindSentinelInFile reports whether the file at path holds the sentinel, and in which form, as FindSentinel finds it in the
-// file's bytes: a database's, or its WAL's, after a delete. No file holds nothing.
+// FindSentinelInFile reports whether the file at path holds the sentinel, and in which form, as FindSentinel finds it
+// in the file's bytes: a database's, or its WAL's, after a delete. No file holds nothing.
 func FindSentinelInFile(path string) (form string, ok bool, err error) {
 	b, err := os.ReadFile(path)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -128,11 +128,11 @@ func New(t testing.TB) *Writer {
 	return w
 }
 
-// Clean fails t if w, made by New, holds the sentinel in any form FindSentinel finds. It first waits until w holds line and
-// each of more, lines the code under test logs on its way, which prove w is the sink it writes to: a log no line proves
-// could be anyone's. When the code under test must write nothing, the line may come from the server it runs in, as the
-// codec test's does from net/http, which logs a TLS handshake error to its ErrorLog. In a synctest bubble, a line
-// never written fails at once, as a deadlock. New's check, when t ends, covers what the code writes after Clean.
+// Clean fails t if w, made by New, holds the sentinel in any form FindSentinel finds. It first waits until w holds line
+// and each of more, lines the code under test logs on its way, which prove w is the sink it writes to: a log no line
+// proves could be anyone's. When the code under test must write nothing, the line may come from the server it runs in,
+// as the codec test's does from net/http, which logs a TLS handshake error to its ErrorLog. In a synctest bubble, a
+// line never written fails at once, as a deadlock. New's check, when t ends, covers what the code writes after Clean.
 func Clean(t testing.TB, w *Writer, line string, more ...string) {
 	t.Helper()
 	if !w.checked {

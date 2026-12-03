@@ -152,7 +152,8 @@ func TestFindSentinelFindsItInEveryForm(t *testing.T) {
 	}
 }
 
-// FindSentinelInFile finds the sentinel among a file's bytes as FindSentinel finds it in text, and in no file that does not exist.
+// FindSentinelInFile finds the sentinel among a file's bytes as FindSentinel finds it in text, and in no file that does
+// not exist.
 func TestFindSentinelInFileReadsTheFilesBytes(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()

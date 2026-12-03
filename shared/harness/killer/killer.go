@@ -32,7 +32,8 @@ func BuildChildArgs(test string, args ...string) []string {
 	return append([]string{"-test.run=" + buildPattern(test), "--", marker, test}, args...)
 }
 
-// ParseChild returns what the parent handed this process, if it is the child BuildChildArgs runs the test named test as.
+// ParseChild returns what the parent handed this process, if it is the child BuildChildArgs runs the test named test
+// as.
 func ParseChild(test string) (args []string, ok bool) {
 	if args := flag.Args(); len(args) >= 2 && args[0] == marker && args[1] == test {
 		return args[2:], true

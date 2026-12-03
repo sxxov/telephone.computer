@@ -70,9 +70,9 @@ func run(pass *analysis.Pass) (any, error) {
 	return nil, nil
 }
 
-// checkSharedVariables reports each of spec's package-level variables whose type holds a *connect.Error, or whose value's own type
-// does, as when a helper makes the error and the variable is typed error; and each Connect error its values make
-// outside a function literal, by a constructor or a function that returns one (shared).
+// checkSharedVariables reports each of spec's package-level variables whose type holds a *connect.Error, or whose
+// value's own type does, as when a helper makes the error and the variable is typed error; and each Connect error its
+// values make outside a function literal, by a constructor or a function that returns one (shared).
 func checkSharedVariables(pass *analysis.Pass, walk *given.Walk, spec *ast.ValueSpec) {
 	for i, name := range spec.Names {
 		given := len(spec.Values) == len(spec.Names) && holdsError(pass.TypesInfo.TypeOf(spec.Values[i]))
