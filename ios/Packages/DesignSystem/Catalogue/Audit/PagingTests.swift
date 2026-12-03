@@ -17,4 +17,19 @@ nonisolated final class PagingTests: XCTestCase {
     func testAnElementThatLeavesNoRoomToDragHasNoPaging() {
         XCTAssertNil(Paging(room: 685, tallest: 685 - Paging.margin, longest: 437))
     }
+
+    func testAScrollingPageWithNoNavigationBarStartsAtTheSafeAreasTop() {
+        let screen = CGRect(x: 0, y: 0, width: 402, height: 874)
+        XCTAssertEqual(Paging.findTop(of: screen, navigationBottom: nil, safeAreaTop: 62), 62)
+    }
+
+    func testAPageStartsUnderItsNavigationBarWhereItIsLower() {
+        let screen = CGRect(x: 0, y: 0, width: 402, height: 874)
+        XCTAssertEqual(Paging.findTop(of: screen, navigationBottom: 116, safeAreaTop: 62), 116)
+    }
+
+    func testAPageThatFitsStartsAtTheScreensTop() {
+        let screen = CGRect(x: 0, y: 0, width: 402, height: 874)
+        XCTAssertEqual(Paging.findTop(of: screen, navigationBottom: nil, safeAreaTop: nil), 0)
+    }
 }

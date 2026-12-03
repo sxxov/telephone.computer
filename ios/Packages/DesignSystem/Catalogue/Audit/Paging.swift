@@ -20,6 +20,13 @@ nonisolated struct Paging {
         overlap = room - drag
     }
 
+    /// Where the room a screenful shows starts: under the navigation bar where there is one, and, on a page that
+    /// scrolls, at the safe area's top, above which the status bar covers what the page draws, so text there counts on
+    /// the screenful that shows it whole. A page that fits is audited as it is shown, safeAreaTop nil.
+    static func findTop(of screen: CGRect, navigationBottom: CGFloat?, safeAreaTop: CGFloat?) -> CGFloat {
+        max(screen.minY, navigationBottom ?? screen.minY, safeAreaTop ?? screen.minY)
+    }
+
     /// What an element's height may move by between screenfuls, as the passes that try other text sizes lay the page
     /// out again.
     static let margin: CGFloat = 24
