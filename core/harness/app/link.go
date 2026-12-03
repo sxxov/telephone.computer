@@ -5,14 +5,15 @@ import (
 	"testing"
 
 	corev1 "telephone.computer/core/api/gen/core/v1"
-	"telephone.computer/core/harness/phone"
 )
 
-// LinkByCode links handset's account, whose number is number, through account's generic login steps alone, as the
-// apps' one set of login screens will: the flow named "Pairing code" comes from LoginFlows, the number goes in through
-// SubmitLoginStep, and the code ObserveLogin shows is typed into handset. It returns the step the login completed
-// with. A step other than the one the screen shows next, or a stream that goes on after the complete row, fails t.
-func LinkByCode(t testing.TB, account corev1.AccountService, handset *phone.Phone, number string) *corev1.LoginStep {
+// LinkByCode links the account whose number is number through account's generic login steps alone, as the apps' one
+// set of login screens will: the flow named "Pairing code" comes from LoginFlows, the number goes in through
+// SubmitLoginStep, and the code ObserveLogin shows is typed through enter, as the phone's owner types it. It returns
+// the step the login completed with. A step other than the one the screen shows next, or a stream that goes on after
+// the complete row, fails t.
+func LinkByCode(t testing.TB, account corev1.AccountService, number string, enter func(code string) error,
+) *corev1.LoginStep {
 	t.Helper()
 	ctx := t.Context()
 	flows, err := account.LoginFlows(ctx, &corev1.LoginFlowsRequest{})
@@ -48,7 +49,7 @@ func LinkByCode(t testing.TB, account corev1.AccountService, handset *phone.Phon
 	if shows.GetDisplay() != corev1.LoginDisplay_LOGIN_DISPLAY_CODE || shows.GetData() == "" {
 		t.Fatalf("the number gave %v; want a code to show", code)
 	}
-	if err := handset.EnterPairingCode(shows.GetData()); err != nil {
+	if err := enter(shows.GetData()); err != nil {
 		t.Fatal(err)
 	}
 

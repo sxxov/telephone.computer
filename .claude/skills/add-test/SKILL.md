@@ -10,10 +10,12 @@ description: Write a test of product code, named for the behaviour and placed by
 2. Go in `core/`, `server/` or `shared/`. L1 sits beside the one file it tests (`core/bridge/outbox_kill_test.go`
    tests `core/bridge/outbox.go`); a kill, bench or race test adds its kind to the stem, as that one does, and a
    package's tests read its internals from inside it, never through an export file. A test that crosses product packages,
-   drives a flow or replays a recording is a behaviour test, in a test-only package named for the user-visible flow
-   and importing only the public API and the harness: `core/flows/<flow>/` over `core.New`'s `Services`
-   (`core/flows/linking`), `server/flows/<flow>/` over the server `server.Run` boots, called through its Connect
-   clients (`server/flows/restore`, booted by `server/harness/host`). Tiers and budgets: RFC §9. Write a
+   drives a flow or replays a recording is a behaviour test, in a test-only package named for the user-visible flow.
+   It calls only the public API, and imports beyond it and the harness only what the API takes or answers: the
+   network `core.New` is given, read and driven as the network itself does; a recording's reader; an error a
+   refusal is compared to. `core/flows/<flow>/` runs over `core.New`'s `Services` (`core/flows/linking`).
+   `server/flows/<flow>/` runs over the server `server.Run` boots, called through its Connect clients
+   (`server/flows/restore`, booted by `server/harness/host`). Tiers and budgets: RFC §9. Write a
    table of named cases, with `t.Parallel()` in the test and in each case. Then fake only what the case needs:
    - time: run the case in `synctest.Test`, whose clock starts at 2000-01-01 UTC and moves only when every goroutine
      in it waits; a `time.Sleep` there advances it at once. A fake it calls talks over `net.Pipe`, never a socket;

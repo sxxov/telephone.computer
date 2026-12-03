@@ -35,7 +35,7 @@ func TestTheCoreLinksWhatsAppByPairingCodeThroughTheGenericSteps(t *testing.T) {
 				t.Error(err)
 			}
 		}()
-		done := app.LinkByCode(t, c.Services.Account, handset, user)
+		done := app.LinkByCode(t, c.Services.Account, user, handset.EnterPairingCode)
 		want := canon.FormatAccountKey(network.Connector.GetName().NetworkID, user)
 		if got := done.GetKind().GetComplete().GetAccountKey(); got != want {
 			t.Fatalf("the typed code gave %v; want the login complete as the account %s", done, want)
