@@ -422,3 +422,64 @@ func TestBumpMembersMovesEveryMembersStateVersion(t *testing.T) {
 		t.Errorf("two bumps leave the state versions %v; want ana's and ben's one past now, eve none: %v", got, want)
 	}
 }
+
+// DepartSpaces moves the state of the members a departing user leaves once leave has run, so the doorbells it
+// schedules ring their devices alone, never one of the user's own, which leave removed. An owner is refused before
+// leave runs.
+func TestDepartSpacesRingsOnlyTheMembersLeft(t *testing.T) {
+	t.Parallel()
+	f := control.Open(t)
+	ctx := t.Context()
+	if _, err := fillSpaces(ctx, f); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.Write(ctx, func(tx *sql.Tx) error {
+		for _, user := range []string{ana, ben, eve} {
+			if _, err := tx.ExecContext(ctx, `INSERT INTO devices (id, user_id, session, platform, model, signed_in_at)
+				VALUES (?, ?, ?, 'android', 'Pixel 9', 1)`, "device-"+user, user, "session-"+user); err != nil {
+				return err
+			}
+			if _, err := tx.ExecContext(ctx, `INSERT INTO push_registrations (device_id, gateway, token)
+				VALUES (?, 'fcm', ?)`, "device-"+user, "token-"+user); err != nil {
+				return err
+			}
+		}
+		_, err := tx.ExecContext(ctx, `INSERT INTO space_members (space_id, user_id, role, joined_at)
+			VALUES (?, ?, ?, 40)`, family, eve, apiv1.Role_ROLE_MEMBER)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	leaveAs := func(user string) func(tx *sql.Tx) error {
+		return func(tx *sql.Tx) error {
+			return authz.DepartSpaces(ctx, tx, user, func() error {
+				_, err := tx.ExecContext(ctx, "DELETE FROM users WHERE id = ?", user)
+				return err
+			})
+		}
+	}
+	if err := f.Write(ctx, leaveAs(ana)); connect.CodeOf(err) != connect.CodeFailedPrecondition ||
+		!errors.Is(err, authz.ErrOwnerStays) {
+		t.Fatalf("DepartSpaces of family's owner = %v; want FailedPrecondition, %v", err, authz.ErrOwnerStays)
+	}
+	if err := f.Write(ctx, leaveAs(eve)); err != nil {
+		t.Fatalf("DepartSpaces of family's member = %v", err)
+	}
+	rung := map[string]int{}
+	if err := f.Read(ctx, func(tx *sql.Tx) error {
+		for _, user := range []string{ana, ben, eve} {
+			var n int
+			if err := tx.QueryRowContext(ctx, "SELECT count(*) FROM deferred WHERE kind = 'doorbell' AND key LIKE ?",
+				"device-"+user+"%").Scan(&n); err != nil {
+				return err
+			}
+			rung[user] = n
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if want := map[string]int{ana: 1, ben: 1, eve: 0}; !maps.Equal(rung, want) {
+		t.Errorf("the departure scheduled doorbells %v; want ana's and ben's devices' alone: %v", rung, want)
+	}
+}
