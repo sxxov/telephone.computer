@@ -15,7 +15,7 @@ import (
 )
 
 // Once the core has started over the WhatsApp network, libsignal logs to the core's logger, never its own default,
-// which prints every line to stdout: the network's connector sets it up as its bridge is built, before any login
+// which prints every line to stdout: the network's connector sets it up as its bridge is built, before any account
 // exists. The test takes libsignal's process-wide logger, so it runs alone, and puts it back before it ends.
 func TestOnceTheCoreStartsLibsignalLogsToTheCore(t *testing.T) {
 	before := signal.Logger

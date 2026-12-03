@@ -101,9 +101,9 @@ func TestCanonicalIDSharesOnlyPortalsWithNoReceiver(t *testing.T) {
 	}
 }
 
-// An account key is one login's own: the same for that login on each call, and no other login's, no other network's
-// and no chat key.
-func TestAnAccountKeyNamesOneLoginOnOneNetwork(t *testing.T) {
+// An account key is one account's own: the same for that account on each call, and no other account's, no other
+// network's and no chat key.
+func TestAnAccountKeyNamesOneAccountOnOneNetwork(t *testing.T) {
 	t.Parallel()
 	// sha256 of "account_key.v1", a NUL, then ["whatsapp","60123456789"].
 	const pinned = "7d687833f234bec70ad92f1749d3e60fe6e1dca81aa115ea71e7f53cd90adbaa"
@@ -112,11 +112,11 @@ func TestAnAccountKeyNamesOneLoginOnOneNetwork(t *testing.T) {
 		other string
 		same  bool
 	}{
-		"the digest of its network and login":     {other: pinned, same: true},
-		"the same login again, as after a relink": {other: FormatAccountKey("whatsapp", "60123456789"), same: true},
-		"another login on the network":            {other: FormatAccountKey("whatsapp", "60198765432")},
-		"the same login id on another network":    {other: FormatAccountKey("instagram", "60123456789")},
-		"a chat key of the same ids":              {other: FormatChatKey("whatsapp", "60123456789", "")},
+		"the digest of its network and account":     {other: pinned, same: true},
+		"the same account again, as after a relink": {other: FormatAccountKey("whatsapp", "60123456789"), same: true},
+		"another account on the network":            {other: FormatAccountKey("whatsapp", "60198765432")},
+		"the same account id on another network":    {other: FormatAccountKey("instagram", "60123456789")},
+		"a chat key of the same ids":                {other: FormatChatKey("whatsapp", "60123456789", "")},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()

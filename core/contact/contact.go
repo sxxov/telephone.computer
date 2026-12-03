@@ -1,4 +1,4 @@
-// Package contact serves ContactService: the picker's contacts, listed by the login's connector through bridgev2's
+// Package contact serves ContactService: the picker's contacts, listed by the account's connector through bridgev2's
 // provisioning (RFC 5.5), so no network adds code for it. It reads what Start opened through the functions New is
 // given, so it makes no lifecycle call.
 package contact
@@ -16,7 +16,7 @@ import (
 	"telephone.computer/shared/canon"
 )
 
-// errNotListed ends ObserveContacts when the login's connector fails to list its contacts, or lists none for a query
+// errNotListed ends ObserveContacts when the account's connector fails to list its contacts, or lists none for a query
 // it cannot search. The provisioning's own error is dropped, since it may name a contact (mautrix-whatsapp's names a
 // phone number), and an error reaches the app.
 var errNotListed = errors.New("observe contacts: the network did not list the contacts")
@@ -37,12 +37,12 @@ func New(loadStore func() (*store.Store, error), loadBridge func() (*bridgev2.Br
 	return &Service{loadStore: loadStore, loadBridge: loadBridge}
 }
 
-// ObserveContacts sends the contacts of the login req names that match its query, as the contact picker lists them,
-// then their keyed changes as their names and pictures change, until ctx ends. The login's connector lists them once,
+// ObserveContacts sends the contacts of the account req names that match its query, as the contact picker lists them,
+// then their keyed changes as their names and pictures change, until ctx ends. The account's connector lists them once,
 // as the picker opens, through bridgev2's provisioning (RFC 5.5): its contact list for no query, else its search,
 // which also updates each found contact's ghost, so the Matrix side writes their person row. The list updates no
 // ghost, so the first open writes no row for an address book's people; each is drawn from the listing until a person
-// row has them (Store.ObserveContacts). A key that names no login lists nobody.
+// row has them (Store.ObserveContacts). A key that names no account lists nobody.
 func (s *Service) ObserveContacts(ctx context.Context, req *corev1.ObserveContactsRequest,
 	send func(*corev1.ObserveContactsResponse) error,
 ) error {
@@ -52,7 +52,7 @@ func (s *Service) ObserveContacts(ctx context.Context, req *corev1.ObserveContac
 	}
 	var network string
 	var listed []store.ListedContact
-	if ul := s.findAccountLogin(req.GetAccountKey()); ul != nil {
+	if ul := s.findAccount(req.GetAccountKey()); ul != nil {
 		contacts, err := listContacts(ctx, ul, req.GetQuery())
 		if err != nil {
 			return errors.Join(errNotListed, ctx.Err())
@@ -66,7 +66,7 @@ func (s *Service) ObserveContacts(ctx context.Context, req *corev1.ObserveContac
 	return st.ObserveContacts(ctx, network, listed, req.GetLimit(), send)
 }
 
-// listContacts is what the login's connector lists for the query, through bridgev2's provisioning: its contact list
+// listContacts is what the account's connector lists for the query, through bridgev2's provisioning: its contact list
 // for none, else its search.
 func listContacts(ctx context.Context, ul *bridgev2.UserLogin, query string) ([]*provisionutil.RespResolveIdentifier,
 	error,
@@ -85,8 +85,8 @@ func listContacts(ctx context.Context, ul *bridgev2.UserLogin, query string) ([]
 	return resp.Results, nil
 }
 
-// findAccountLogin finds the login the account key names (canon.FormatAccountKey), or nil for none.
-func (s *Service) findAccountLogin(accountKey string) *bridgev2.UserLogin {
+// findAccount finds the account the account key names (canon.FormatAccountKey), or nil for none.
+func (s *Service) findAccount(accountKey string) *bridgev2.UserLogin {
 	br, err := s.loadBridge()
 	if err != nil {
 		return nil

@@ -78,7 +78,7 @@ type DeleteAccountParams struct {
 	LoginID string
 }
 
-// DeleteAccount removes a network login's local account, cascading to its chats and messages.
+// DeleteAccount removes an account, cascading to its chats and messages.
 func (q *Queries) DeleteAccount(ctx context.Context, arg DeleteAccountParams) error {
 	_, err := q.db.ExecContext(ctx, deleteAccount, arg.Network, arg.LoginID)
 	return err
@@ -236,18 +236,18 @@ func (q *Queries) FailPart(ctx context.Context, arg FailPartParams) error {
 	return err
 }
 
-const findLoginAccount = `-- name: FindLoginAccount :one
+const findAccount = `-- name: FindAccount :one
 SELECT id, network, login_id, name, state, last_data_at FROM account WHERE network = ? AND login_id = ?
 `
 
-type FindLoginAccountParams struct {
+type FindAccountParams struct {
 	Network string
 	LoginID string
 }
 
-// FindLoginAccount returns a network login's account.
-func (q *Queries) FindLoginAccount(ctx context.Context, arg FindLoginAccountParams) (Account, error) {
-	row := q.db.QueryRowContext(ctx, findLoginAccount, arg.Network, arg.LoginID)
+// FindAccount returns the account bridgev2 names by its network and id.
+func (q *Queries) FindAccount(ctx context.Context, arg FindAccountParams) (Account, error) {
+	row := q.db.QueryRowContext(ctx, findAccount, arg.Network, arg.LoginID)
 	var i Account
 	err := row.Scan(
 		&i.ID,
@@ -301,7 +301,7 @@ type FindNextWaitingSendRow struct {
 	ReplyToPart sql.NullString
 }
 
-// FindNextWaitingSend returns the first send, in the order the user made them, that waits for a login to connect.
+// FindNextWaitingSend returns the first send, in the order the user made them, that waits for an account to connect.
 func (q *Queries) FindNextWaitingSend(ctx context.Context, arg FindNextWaitingSendParams) (FindNextWaitingSendRow, error) {
 	row := q.db.QueryRowContext(ctx, findNextWaitingSend, arg.Network, arg.LoginID, arg.Waiting)
 	var i FindNextWaitingSendRow
@@ -332,7 +332,7 @@ func (q *Queries) FindOwnSender(ctx context.Context, chatID int64) (string, erro
 	return sender, err
 }
 
-const findWaitingLogin = `-- name: FindWaitingLogin :one
+const findWaitingAccount = `-- name: FindWaitingAccount :one
 SELECT a.login_id FROM chat AS c JOIN account AS a ON a.id = c.account_id
 WHERE c.id = ?1 AND EXISTS (
   SELECT 1 FROM outbox AS o JOIN message AS m ON m.rowid = o.message_rowid
@@ -340,15 +340,15 @@ WHERE c.id = ?1 AND EXISTS (
 )
 `
 
-type FindWaitingLoginParams struct {
+type FindWaitingAccountParams struct {
 	ChatID  int64
 	Waiting core.MessageStatus
 }
 
-// FindWaitingLogin returns the login of a chat that holds a send waiting for that login to connect: a later send to the
-// chat waits behind it.
-func (q *Queries) FindWaitingLogin(ctx context.Context, arg FindWaitingLoginParams) (string, error) {
-	row := q.db.QueryRowContext(ctx, findWaitingLogin, arg.ChatID, arg.Waiting)
+// FindWaitingAccount returns the account of a chat that holds a send waiting for that account to connect: a later send
+// to the chat waits behind it.
+func (q *Queries) FindWaitingAccount(ctx context.Context, arg FindWaitingAccountParams) (string, error) {
+	row := q.db.QueryRowContext(ctx, findWaitingAccount, arg.ChatID, arg.Waiting)
 	var login_id string
 	err := row.Scan(&login_id)
 	return login_id, err
@@ -811,11 +811,11 @@ type ListContactsRow struct {
 	DisplayName string
 }
 
-// ListContacts returns the contacts a login's connector listed, a JSON array of {id, name, pn, avatar}, as the contact
-// picker lists them. Each is drawn from their person row on the network where it has what the connector listed, since
-// that row follows them; else from the listing. A contact listed twice is listed once, as their first entry has them
-// (min picks the row the other columns come from), so keys are unique. They go by name whatever its case, then by id,
-// so the order is total. A contact with neither name nor number has nothing to draw.
+// ListContacts returns the contacts an account's connector listed, a JSON array of {id, name, pn, avatar}, as the
+// contact picker lists them. Each is drawn from their person row on the network where it has what the connector listed,
+// since that row follows them; else from the listing. A contact listed twice is listed once, as their first entry has
+// them (min picks the row the other columns come from), so keys are unique. They go by name whatever its case, then by
+// id, so the order is total. A contact with neither name nor number has nothing to draw.
 func (q *Queries) ListContacts(ctx context.Context, arg ListContactsParams) ([]ListContactsRow, error) {
 	rows, err := q.db.QueryContext(ctx, listContacts, arg.Contacts, arg.Network, arg.Limit)
 	if err != nil {
@@ -1726,7 +1726,7 @@ type MarkInterruptedSendsParams struct {
 }
 
 // MarkInterruptedSends marks the sends whose dispatch had begun when the last process died, as the file opens:
-// whether the network has them is unknown. A send waiting for its login to connect was never dispatched, and keeps
+// whether the network has them is unknown. A send waiting for its account to connect was never dispatched, and keeps
 // waiting; one that has left the outbox's statuses keeps its own.
 func (q *Queries) MarkInterruptedSends(ctx context.Context, arg MarkInterruptedSendsParams) error {
 	_, err := q.db.ExecContext(ctx, markInterruptedSends, arg.Unknown, arg.Pending)
@@ -1821,8 +1821,8 @@ type ReadAccountParams struct {
 
 // core.sqlite's queries, which sqlc types into gen/ (package coredb). Writes run through Store.Write, reads through
 // Store.Read or an observed query. The core API names a chat by its key; the rows name it by chat.id.
-// ReadAccount returns the id of a network's login, made on first use: the Matrix side names a login by its network and
-// id.
+// ReadAccount returns the id of a network's account, made on first use: the Matrix side names an account by its network
+// and id.
 func (q *Queries) ReadAccount(ctx context.Context, arg ReadAccountParams) (int64, error) {
 	row := q.db.QueryRowContext(ctx, readAccount, arg.Network, arg.LoginID)
 	var id int64
@@ -1904,7 +1904,7 @@ type ReadHistoryRow struct {
 	Oldest   int64
 }
 
-// ReadHistory returns what the Matrix side needs to ask a chat's network of its history: the chat's login, its sync,
+// ReadHistory returns what the Matrix side needs to ask a chat's network of its history: the chat's account, its sync,
 // whether its network has said it holds no more, and when its oldest message the network gave was sent (0 for none).
 func (q *Queries) ReadHistory(ctx context.Context, chatID int64) (ReadHistoryRow, error) {
 	row := q.db.QueryRowContext(ctx, readHistory, chatID)
@@ -2104,7 +2104,7 @@ const releaseInterruptedSends = `-- name: ReleaseInterruptedSends :exec
 DELETE FROM outbox WHERE message_rowid NOT IN (SELECT rowid FROM message WHERE status = ?1)
 `
 
-// ReleaseInterruptedSends lets go every send of the outbox but those waiting for their login to connect, once
+// ReleaseInterruptedSends lets go every send of the outbox but those waiting for their account to connect, once
 // MarkInterruptedSends has marked what was being dispatched.
 func (q *Queries) ReleaseInterruptedSends(ctx context.Context, waiting core.MessageStatus) error {
 	_, err := q.db.ExecContext(ctx, releaseInterruptedSends, waiting)
@@ -2277,7 +2277,7 @@ type SetAccountStateParams struct {
 	ID    int64
 }
 
-// SetAccountState records a login's last bridge state, and its name unless the state names none.
+// SetAccountState records an account's last bridge state, and its name unless the state names none.
 func (q *Queries) SetAccountState(ctx context.Context, arg SetAccountStateParams) error {
 	_, err := q.db.ExecContext(ctx, setAccountState, arg.State, arg.Name, arg.ID)
 	return err
@@ -2690,8 +2690,8 @@ type WaitSendParams struct {
 	Pending core.MessageStatus
 }
 
-// WaitSend sets a send from this device waiting for its login to connect, as bridgev2 found the login not logged in and
-// handed the send to no network. It stays in the outbox, and goes once the login connects (FindNextWaitingSend).
+// WaitSend sets a send from this device waiting for its account to connect, as bridgev2 found the account not connected
+// and handed the send to no network. It stays in the outbox, and goes once the account connects (FindNextWaitingSend).
 func (q *Queries) WaitSend(ctx context.Context, arg WaitSendParams) error {
 	_, err := q.db.ExecContext(ctx, waitSend, arg.Waiting, arg.Rowid, arg.Pending)
 	return err

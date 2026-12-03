@@ -14,16 +14,16 @@ import (
 )
 
 var (
-	// errNoFlow ends a StartLogin whose flow no connector the core runs lists.
-	errNoFlow = errors.New("start login: no network lists the flow")
-	// errNotCreated ends a StartLogin whose connector could not make the login. The connector's own error is dropped,
+	// errNoFlow ends a StartLink whose flow no connector the core runs lists.
+	errNoFlow = errors.New("start link: no network lists the flow")
+	// errNotCreated ends a StartLink whose connector could not make the link. The connector's own error is dropped,
 	// since an error reaches the app and its text is the connector's.
-	errNotCreated = errors.New("start login: the network could not start the login")
+	errNotCreated = errors.New("start link: the network could not start the link")
 )
 
-// linkRuns is the link runs in progress, by key and by flow, in memory alone (RFC 5.3): a login's steps and the values
+// linkRuns is the link runs in progress, by key and by flow, in memory alone (RFC 5.3): a link's steps and the values
 // the user submits never reach core.sqlite, the outbox, the upload queue, a deferred payload, an error or a log, and a
-// login in progress ends with the process. A login that completed or failed stays, its last row for a screen that
+// link in progress ends with the process. A link that completed or failed stays, its last row for a screen that
 // observes it late, until its flow starts again.
 type linkRuns struct {
 	mu     sync.Mutex
@@ -33,7 +33,7 @@ type linkRuns struct {
 	running sync.WaitGroup
 }
 
-// LoginFlows lists each flow of the network the core runs, as its connector lists them: none while the core runs no
+// LinkFlows lists each flow of the network the core runs, as its connector lists them: none while the core runs no
 // network.
 func (s *Service) LinkFlows(_ context.Context, _ *corev1.LinkFlowsRequest) (*corev1.LinkFlowsResponse, error) {
 	br, err := s.loadBridge()
@@ -52,8 +52,8 @@ func (s *Service) LinkFlows(_ context.Context, _ *corev1.LinkFlowsRequest) (*cor
 // formatFlowKey returns a flow's key: its network's id, then the connector's id for it.
 func formatFlowKey(network, flow string) string { return network + "/" + flow }
 
-// StartLogin makes the flow's login process through its connector and returns at once; one goroutine then drives the
-// process from its first step (linkRun.run), which ObserveLogin streams. Starting a flow again cancels the login it
+// StartLink makes the flow's login process through its connector and returns at once; one goroutine then drives the
+// process from its first step (linkRun.run), which ObserveLink streams. Starting a flow again cancels the link it
 // had.
 func (s *Service) StartLink(ctx context.Context, req *corev1.StartLinkRequest) (*corev1.StartLinkResponse, error) {
 	br, err := s.loadBridge()
@@ -77,7 +77,7 @@ func (s *Service) StartLink(ctx context.Context, req *corev1.StartLinkRequest) (
 	}
 	process, err := br.Network.CreateLogin(ctx, user, flowID)
 	if err != nil {
-		s.log.WarnContext(ctx, "the connector could not make a login", logging.Attr.LogErrClass(err))
+		s.log.WarnContext(ctx, "the connector could not make a link", logging.Attr.LogErrClass(err))
 		return nil, errNotCreated
 	}
 	r := makeLinkRun(br.BackgroundCtx, req.GetFlowKey(), network, br, process)
@@ -89,8 +89,8 @@ func (s *Service) StartLink(ctx context.Context, req *corev1.StartLinkRequest) (
 	return &corev1.StartLinkResponse{LinkKey: r.key}, nil
 }
 
-// SubmitLoginStep hands the values to the login's connector, through the goroutine that drives it, when the request
-// answers the step the login shows and that step asks for values. A user input step's fields are checked and cleaned
+// SubmitLinkStep hands the values to the link's connector, through the goroutine that drives it, when the request
+// answers the step the link shows and that step asks for values. A user input step's fields are checked and cleaned
 // first, as bridgev2 checks them (LoginInputDataField.Validate): a value that fails leaves the step showing the
 // failure, and gives the connector nothing.
 func (s *Service) SubmitLinkStep(_ context.Context, req *corev1.SubmitLinkStepRequest) (
@@ -125,7 +125,7 @@ func (s *Service) SubmitLinkStep(_ context.Context, req *corev1.SubmitLinkStepRe
 		Accepted: &corev1.SubmitLinkStepResponse_Accepted{}}}, nil
 }
 
-// linkAnswer is what SubmitLoginStep accepted for a step: the values, and whether the step was a cookies step, which
+// linkAnswer is what SubmitLinkStep accepted for a step: the values, and whether the step was a cookies step, which
 // says how the connector takes them.
 type linkAnswer struct {
 	cookies bool
@@ -151,7 +151,7 @@ func checkStepValues(step *bridgev2.LoginStep, given map[string]string) (map[str
 	return values, ""
 }
 
-// CancelLogin ends the login, whose rows go, so its screen closes: its connector cancels the process once the step it
+// CancelLink ends the link, whose rows go, so its screen closes: its connector cancels the process once the step it
 // runs returns.
 func (s *Service) CancelLink(_ context.Context, req *corev1.CancelLinkRequest) (*corev1.CancelLinkResponse, error) {
 	if r := s.runs.removeRun(req.GetLinkKey()); r != nil {
@@ -160,9 +160,9 @@ func (s *Service) CancelLink(_ context.Context, req *corev1.CancelLinkRequest) (
 	return &corev1.CancelLinkResponse{}, nil
 }
 
-// ObserveLogin sends the login's current step once it has one, then each change: a new step replaces the row, a
-// failed check updates it, and a canceled login removes it. A Complete or Failed row is the last, after which it ends,
-// as it does once the login is gone; a key that names no login sends no rows and ends.
+// ObserveLink sends the link's current step once it has one, then each change: a new step replaces the row, a
+// failed check updates it, and a canceled link removes it. A Complete or Failed row is the last, after which it ends,
+// as it does once the link is gone; a key that names no link sends no rows and ends.
 func (s *Service) ObserveLink(ctx context.Context, req *corev1.ObserveLinkRequest,
 	send func(*corev1.ObserveLinkResponse) error,
 ) error {

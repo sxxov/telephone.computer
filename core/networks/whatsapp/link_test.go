@@ -12,9 +12,9 @@ import (
 	"telephone.computer/shared/canon"
 )
 
-// The core links WhatsApp by pairing code through the generic login steps alone, as the apps' one set of login
-// screens will: the flow comes from LoginFlows, the number goes in through SubmitLoginStep, the code the phone's owner
-// types comes out of ObserveLogin, and the login ends as the account's new device, under the key ObserveSyncStatus
+// The core links WhatsApp by pairing code through the generic link steps alone, as the apps' one set of link
+// screens will: the flow comes from LinkFlows, the number goes in through SubmitLinkStep, the code the phone's owner
+// types comes out of ObserveLink, and the link ends as the account's new device, under the key ObserveSyncStatus
 // and the inbox name it by. Nothing names WhatsApp but the flow's own words.
 func TestTheCoreLinksWhatsAppByPairingCodeThroughTheGenericSteps(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
@@ -44,14 +44,14 @@ func TestTheCoreLinksWhatsAppByPairingCodeThroughTheGenericSteps(t *testing.T) {
 		}
 		started, err := c.Services.Account.StartLink(t.Context(), &corev1.StartLinkRequest{FlowKey: flow})
 		if err != nil {
-			t.Fatalf("StartLogin of %q from %v: %v", flow, flows, err)
+			t.Fatalf("StartLink of %q from %v: %v", flow, flows, err)
 		}
 		steps := follow(c, started.LinkKey)
 
 		asked := <-steps
 		fields := asked.GetKind().GetUserInput().GetFields()
 		if len(fields) != 1 || fields[0].GetType() != corev1.LinkFieldType_LINK_FIELD_TYPE_PHONE_NUMBER {
-			t.Fatalf("the login started with %v; want a step asking for the number", asked)
+			t.Fatalf("the link started with %v; want a step asking for the number", asked)
 		}
 		submitted, err := c.Services.Account.SubmitLinkStep(t.Context(), &corev1.SubmitLinkStepRequest{
 			LinkKey: started.LinkKey, StepKey: asked.GetKey(),
@@ -72,17 +72,18 @@ func TestTheCoreLinksWhatsAppByPairingCodeThroughTheGenericSteps(t *testing.T) {
 		done := <-steps
 		want := canon.FormatAccountKey(network.Connector.GetName().NetworkID, user)
 		if got := done.GetKind().GetComplete().GetAccountKey(); got != want {
-			t.Fatalf("the typed code gave %v; want the login complete as the account", done)
+			t.Fatalf("the typed code gave %v; want the link complete as the account", done)
 		}
 		if _, open := <-steps; open {
-			t.Error("ObserveLogin went on after the complete row")
+			t.Error("ObserveLink went on after the complete row")
 		}
-		// The new login connects on its own once linked, as the connector's login does; the core closes once it has.
+		// The new account connects on its own once linked, as the connector's account does; the core closes once it
+		// has.
 		synctest.Wait()
 	})
 }
 
-// follow streams each row the login's screen shows, as ObserveLogin's updates leave it, and closes once the stream
+// follow streams each row the link's screen shows, as ObserveLink's updates leave it, and closes once the stream
 // ends.
 func follow(c *core.Core, key string) <-chan *corev1.LinkStep {
 	steps := make(chan *corev1.LinkStep, 8)
@@ -90,7 +91,7 @@ func follow(c *core.Core, key string) <-chan *corev1.LinkStep {
 		defer close(steps)
 		_ = c.Services.Account.ObserveLink(context.Background(), &corev1.ObserveLinkRequest{LinkKey: key},
 			func(update *corev1.ObserveLinkResponse) error {
-				// The login shows one row at a time, so each update's last row is what the screen shows.
+				// The link shows one row at a time, so each update's last row is what the screen shows.
 				if rows := update.GetRows(); len(rows) > 0 {
 					steps <- rows[len(rows)-1]
 				}

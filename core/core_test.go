@@ -90,7 +90,7 @@ func TestCoreStartupDropsContentFromBridgeAndDefaultLogs(t *testing.T) {
 	}
 }
 
-// historian is a login's client whose chats have no history: it records the direction of each fetch bridgev2 makes.
+// historian is an account's client whose chats have no history: it records the direction of each fetch bridgev2 makes.
 // It implements the calls a chat's creation and backfill make; any other reaches the nil NetworkAPI it embeds, and
 // panics. A historian that keeps history holds older history only the network has: the backfill queue's fetch finds
 // that more needs a slow fetch, and one that may be slow, as a chat's own backfill makes, is a request to the network
@@ -213,7 +213,7 @@ func TestAFullSyncResumesWhenTheCoreStartsAgain(t *testing.T) {
 				openChat(t, c)
 				time.Sleep(turn)
 				if _, err := c.Services.Chat.SetHistorySync(t.Context(), &corev1.SetHistorySyncRequest{
-					ChatKey: canon.FormatChatKey("testnet", "login", "chat"), Sync: corev1.HistorySync_HISTORY_SYNC_FULL,
+					ChatKey: canon.FormatChatKey("testnet", "account", "chat"), Sync: corev1.HistorySync_HISTORY_SYNC_FULL,
 				}); err != nil {
 					t.Fatal(err)
 				}
@@ -230,7 +230,7 @@ func TestAFullSyncResumesWhenTheCoreStartsAgain(t *testing.T) {
 	})
 }
 
-// openChat makes the login "login" in c's bridge and has the network make its chat "chat", which can backfill.
+// openChat makes the account "account" in c's bridge and has the network make its chat "chat", which can backfill.
 func openChat(t *testing.T, c *Core) {
 	br, err := c.life.LoadBridge()
 	if err != nil {
@@ -240,13 +240,13 @@ func openChat(t *testing.T, c *Core) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	login, err := user.NewLogin(t.Context(), &database.UserLogin{ID: "login"}, nil)
+	account, err := user.NewLogin(t.Context(), &database.UserLogin{ID: "account"}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	login.QueueRemoteEvent(&simplevent.ChatResync{
+	account.QueueRemoteEvent(&simplevent.ChatResync{
 		EventMeta: simplevent.EventMeta{Type: bridgev2.RemoteEventChatResync, CreatePortal: true,
-			PortalKey: networkid.PortalKey{ID: "chat", Receiver: login.ID}},
+			PortalKey: networkid.PortalKey{ID: "chat", Receiver: account.ID}},
 		ChatInfo: &bridgev2.ChatInfo{CanBackfill: true},
 	})
 }
@@ -267,7 +267,7 @@ func TestAChatWithNoHistoryShowsAnExactTotalAsItsConversationOpens(t *testing.T)
 		var mu sync.Mutex
 		var drawn []*corev1.ChatHistory
 		go func() {
-			request := &corev1.ObserveChatRequest{ChatKey: canon.FormatChatKey("testnet", "login", "chat")}
+			request := &corev1.ObserveChatRequest{ChatKey: canon.FormatChatKey("testnet", "account", "chat")}
 			_ = c.Services.Chat.ObserveChat(ctx, request,
 				func(update *corev1.ObserveChatResponse) error {
 					mu.Lock()
@@ -294,7 +294,7 @@ func TestAChatWithNoHistoryShowsAnExactTotalAsItsConversationOpens(t *testing.T)
 	})
 }
 
-// While each backfill of a chat in full sync fails, as while its login is offline, the full sync waits a minute
+// While each backfill of a chat in full sync fails, as while its account is offline, the full sync waits a minute
 // after the first failure and twice as long after each next one: six asks in its first hour, at 0, 1, 3, 7, 15 and
 // 31 minutes.
 func TestAFullSyncBacksOffWhileItsBackfillsFail(t *testing.T) {
@@ -309,7 +309,7 @@ func TestAFullSyncBacksOffWhileItsBackfillsFail(t *testing.T) {
 		openChat(t, c)
 		time.Sleep(5 * time.Minute)
 		if _, err := c.Services.Chat.SetHistorySync(t.Context(), &corev1.SetHistorySyncRequest{
-			ChatKey: canon.FormatChatKey("testnet", "login", "chat"), Sync: corev1.HistorySync_HISTORY_SYNC_FULL,
+			ChatKey: canon.FormatChatKey("testnet", "account", "chat"), Sync: corev1.HistorySync_HISTORY_SYNC_FULL,
 		}); err != nil {
 			t.Fatal(err)
 		}
@@ -351,7 +351,7 @@ func TestARenamedPersonRenamesTheirDM(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		login, err := user.NewLogin(ctx, &database.UserLogin{ID: "login"}, nil)
+		account, err := user.NewLogin(ctx, &database.UserLogin{ID: "account"}, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -361,9 +361,9 @@ func TestARenamedPersonRenamesTheirDM(t *testing.T) {
 			t.Fatal(err)
 		}
 		ghost.UpdateInfo(ctx, &bridgev2.UserInfo{Name: new("+15550000002 ~Ais")})
-		login.QueueRemoteEvent(&simplevent.ChatResync{
+		account.QueueRemoteEvent(&simplevent.ChatResync{
 			EventMeta: simplevent.EventMeta{Type: bridgev2.RemoteEventChatResync, CreatePortal: true,
-				PortalKey: networkid.PortalKey{ID: "dm", Receiver: login.ID}},
+				PortalKey: networkid.PortalKey{ID: "dm", Receiver: account.ID}},
 			ChatInfo: &bridgev2.ChatInfo{Type: new(database.RoomTypeDM), Members: &bridgev2.ChatMemberList{
 				IsFull: true, OtherUserID: person, MemberMap: bridgev2.ChatMemberMap{
 					person: {EventSender: bridgev2.EventSender{Sender: person}},
@@ -378,7 +378,7 @@ func TestARenamedPersonRenamesTheirDM(t *testing.T) {
 		title := func() string {
 			var chat coredb.Chat
 			if err := s.Read(ctx, func(q *coredb.Queries) (err error) {
-				chat, err = q.LoadChat(ctx, canon.FormatChatKey("testnet", "login", "dm"))
+				chat, err = q.LoadChat(ctx, canon.FormatChatKey("testnet", "account", "dm"))
 				return err
 			}); err != nil {
 				t.Fatal(err)

@@ -215,7 +215,7 @@ func TestALoginsStateIsItsAccounts(t *testing.T) {
 			}
 			var account coredb.Account
 			err = b.store.Read(t.Context(), func(q *coredb.Queries) (err error) {
-				account, err = q.FindLoginAccount(t.Context(), coredb.FindLoginAccountParams{Network: testNetwork,
+				account, err = q.FindAccount(t.Context(), coredb.FindAccountParams{Network: testNetwork,
 					LoginID: string(login)})
 				return err
 			})

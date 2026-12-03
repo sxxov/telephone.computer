@@ -362,7 +362,7 @@ type history struct {
 	t       *testing.T
 	server  *phone.Server
 	started started
-	login   *bridgev2.UserLogin
+	account *bridgev2.UserLogin
 	client  *connector.WhatsAppClient
 	notice  *events.Message // the case's history notification, which each push varies
 	pushes  int
@@ -388,11 +388,11 @@ func linkHistory(t *testing.T, notice *events.Message) *history {
 	if err != nil {
 		t.Fatal(err)
 	}
-	login, err := started.network.CreateLogin(t.Context(), u, connector.LoginFlowIDPhone)
+	process, err := started.network.CreateLogin(t.Context(), u, connector.LoginFlowIDPhone)
 	if err != nil {
 		t.Fatal(err)
 	}
-	step := linkByCode(nil)(t, login, handset)
+	step := linkByCode(nil)(t, process, handset)
 	synctest.Wait()
 	ul := step.CompleteParams.UserLogin
 	// As bridge.Open starts them, until the bridge stops.
@@ -409,7 +409,7 @@ func linkHistory(t *testing.T, notice *events.Message) *history {
 		t.Fatal(err)
 	}
 	synctest.Wait()
-	return &history{t: t, server: server, started: started, login: ul, client: ul.Client.(*connector.WhatsAppClient),
+	return &history{t: t, server: server, started: started, account: ul, client: ul.Client.(*connector.WhatsAppClient),
 		notice: notice}
 }
 
@@ -453,7 +453,7 @@ func (h *history) serve(kept *waE2E.HistorySyncNotification) types.MessageID {
 
 func (h *history) findPortal(chat types.JID) *bridgev2.Portal {
 	portal, err := h.started.br.GetExistingPortalByKey(h.t.Context(),
-		networkid.PortalKey{ID: waid.MakePortalID(chat), Receiver: h.login.ID})
+		networkid.PortalKey{ID: waid.MakePortalID(chat), Receiver: h.account.ID})
 	if err != nil || portal == nil {
 		h.t.Fatalf("the portal of %s: %v, %v", chat, portal, err)
 	}
@@ -462,7 +462,7 @@ func (h *history) findPortal(chat types.JID) *bridgev2.Portal {
 
 // backfill starts one backfill of portal, as a full-sync command does. The queue takes it within queueTurn.
 func (h *history) backfill(portal *bridgev2.Portal) {
-	h.started.br.WakeupBackfillQueue(&bridgev2.ManualBackfill{Source: h.login, Portal: portal})
+	h.started.br.WakeupBackfillQueue(&bridgev2.ManualBackfill{Source: h.account, Portal: portal})
 }
 
 // findRequest returns the id of sends' one message, an on-demand history request to the account's phone, which asks for
@@ -527,7 +527,7 @@ func (h *history) checkTagged(when string) {
 
 // findKey finds the core's key of chat's row.
 func (h *history) findKey(chat types.JID) string {
-	return canon.FormatChatKey(h.started.network.GetName().NetworkID, string(h.login.ID), string(waid.MakePortalID(chat)))
+	return canon.FormatChatKey(h.started.network.GetName().NetworkID, string(h.account.ID), string(waid.MakePortalID(chat)))
 }
 
 // The history ring follows a full sync of one chat (RFC §6.4, HI-5). The pairing-history case's account links and its

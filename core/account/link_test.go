@@ -30,7 +30,7 @@ import (
 	"telephone.computer/shared/logging"
 )
 
-// remote is a linked login's client: it counts the times bridgev2 logs it out of the network.
+// remote is a linked account's client: it counts the times bridgev2 logs it out of the network.
 type remote struct {
 	bridgev2.NetworkAPI
 	loggedOut atomic.Int32
@@ -41,10 +41,10 @@ func (r *remote) LogoutRemote(context.Context) { r.loggedOut.Add(1) }
 // Disconnect has nothing to end: the client has no connection.
 func (r *remote) Disconnect() {}
 
-// flow is the test network's one login flow, as LoginFlows keys it.
+// flow is the test network's one link flow, as LinkFlows keys it.
 const flow = "testnet/code"
 
-// startLinking returns the account service over a bridge running a network whose one flow's logins are each made by
+// startLinking returns the account service over a bridge running a network whose one flow's links are each made by
 // process, and what stops them. Its log goes to log.
 func startLinking(t *testing.T, log io.Writer, process func() bridgev2.LoginProcess) (*Service, func()) {
 	s, err := store.Open(t.Context(), filepath.Join(t.TempDir(), "core.sqlite"))
@@ -52,7 +52,7 @@ func startLinking(t *testing.T, log io.Writer, process func() bridgev2.LoginProc
 		t.Fatal(err)
 	}
 	testnet := &network.Connector{ID: "testnet", Flows: []bridgev2.LoginFlow{{ID: "code", Name: "Pairing code",
-		Description: "Type a code into the app"}}, Login: func(string) bridgev2.LoginProcess { return process() },
+		Description: "Type a code into the app"}}, Link: func(string) bridgev2.LoginProcess { return process() },
 		Client: func(*bridgev2.UserLogin) bridgev2.NetworkAPI { return &remote{} }}
 	built, err := bridge.Build(templates.Empty.Open(t), bridge.New(s, t.TempDir(), logging.New(io.Discard)), testnet,
 		&bridgeconfig.BridgeConfig{}, logging.New(io.Discard))
@@ -73,7 +73,7 @@ func startLinking(t *testing.T, log io.Writer, process func() bridgev2.LoginProc
 	}
 }
 
-// observer is an ObserveLogin stream as an app applies it: its rows after each update, and how it ended.
+// observer is an ObserveLink stream as an app applies it: its rows after each update, and how it ended.
 type observer struct {
 	mu      sync.Mutex
 	rows    []*corev1.LinkStep
@@ -81,7 +81,7 @@ type observer struct {
 	ended   chan error
 }
 
-// observe follows the login in the background.
+// observe follows the link in the background.
 func observe(c *Service, key string) *observer {
 	o := &observer{ended: make(chan error, 1)}
 	go func() {
@@ -124,7 +124,7 @@ func (o *observer) readShown(t *testing.T) *corev1.LinkStep {
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	if len(o.rows) != 1 {
-		t.Fatalf("the login's screen shows %d rows; want one", len(o.rows))
+		t.Fatalf("the link's screen shows %d rows; want one", len(o.rows))
 	}
 	return o.rows[0]
 }
@@ -144,7 +144,7 @@ func (o *observer) end(t *testing.T) error {
 	case err := <-o.ended:
 		return err
 	default:
-		t.Fatal("ObserveLogin goes on; want it ended")
+		t.Fatal("ObserveLink goes on; want it ended")
 		return nil
 	}
 }
@@ -170,11 +170,11 @@ func start(t *testing.T, c *Service) string {
 	return started.LinkKey
 }
 
-// A login asks for the user's input as bridgev2's connector gives its fields, and checks and cleans each value as
+// A link asks for the user's input as bridgev2's connector gives its fields, and checks and cleans each value as
 // bridgev2 does before the connector sees it: a value that fails stays on the step with its failure, and the
-// connector gets only clean values. A submission for a step the login never showed, or a second one for the step the
+// connector gets only clean values. A submission for a step the link never showed, or a second one for the step the
 // connector has, is refused.
-func TestALoginAsksForInputAndChecksItFirst(t *testing.T) {
+func TestALinkAsksForInputAndChecksItFirst(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		s := newScript()
@@ -183,10 +183,10 @@ func TestALoginAsksForInputAndChecksItFirst(t *testing.T) {
 		flows, err := c.LinkFlows(t.Context(), &corev1.LinkFlowsRequest{})
 		if err != nil || len(flows.Flows) != 1 || flows.Flows[0].Key != flow || flows.Flows[0].NetworkName != "testnet" ||
 			flows.Flows[0].Name != "Pairing code" || flows.Flows[0].Detail != "Type a code into the app" {
-			t.Fatalf("LoginFlows: %v (%v); want the network's one flow", flows, err)
+			t.Fatalf("LinkFlows: %v (%v); want the network's one flow", flows, err)
 		}
 		if _, err := c.StartLink(t.Context(), &corev1.StartLinkRequest{FlowKey: "testnet/qr"}); !errors.Is(err, errNoFlow) {
-			t.Fatalf("StartLogin of a flow no network lists: %v; want errNoFlow", err)
+			t.Fatalf("StartLink of a flow no network lists: %v; want errNoFlow", err)
 		}
 		key := start(t, c)
 		o := observe(c, key)
@@ -205,7 +205,7 @@ func TestALoginAsksForInputAndChecksItFirst(t *testing.T) {
 			t.Fatalf("the first step shows %v; want the number and the optional region", asked)
 		}
 		if submit(t, c, key, "phone#0", map[string]string{"phone_number": "+60123"}) {
-			t.Error("a submission for a step the login never showed was accepted")
+			t.Error("a submission for a step the link never showed was accepted")
 		}
 		if !submit(t, c, key, asked.Key, map[string]string{"phone_number": "60 12-345 6789"}) {
 			t.Fatal("a number without its country code was refused; want accepted, and shown its failure")
@@ -221,17 +221,17 @@ func TestALoginAsksForInputAndChecksItFirst(t *testing.T) {
 			t.Error("a second submission of a step the connector has was accepted")
 		}
 		got := s.expectCall(t, "input", &bridgev2.LoginStep{Type: bridgev2.LoginStepTypeComplete, StepID: "done",
-			CompleteParams: &bridgev2.LoginCompleteParams{UserLoginID: "login"}}, nil)
+			CompleteParams: &bridgev2.LoginCompleteParams{UserLoginID: "account"}}, nil)
 		if want := map[string]string{"phone_number": "+60123456789", "region": ""}; !maps.Equal(got.values, want) {
 			t.Errorf("the connector got %v; want the cleaned number and no region", got.values)
 		}
 	})
 }
 
-// A login shows each code the connector gives as a new row while the core waits with the connector, refuses a
+// A link shows each code the connector gives as a new row while the core waits with the connector, refuses a
 // submission to a step that asks for nothing, and ends with the linked account's key, without canceling the process.
-// A screen that opens once the login is over sees its last row.
-func TestALoginShowsEachCodeUntilItLinks(t *testing.T) {
+// A screen that opens once the link is over sees its last row.
+func TestALinkShowsEachCodeUntilItLinks(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		s := newScript()
@@ -261,35 +261,35 @@ func TestALoginShowsEachCodeUntilItLinks(t *testing.T) {
 			t.Fatalf("the connector's new code shows as %v; want a new row", second)
 		}
 		s.expectCall(t, "wait", &bridgev2.LoginStep{Type: bridgev2.LoginStepTypeComplete, StepID: "done",
-			CompleteParams: &bridgev2.LoginCompleteParams{UserLoginID: "login"}}, nil)
-		account := canon.FormatAccountKey("testnet", "login")
+			CompleteParams: &bridgev2.LoginCompleteParams{UserLoginID: "account"}}, nil)
+		account := canon.FormatAccountKey("testnet", "account")
 		if done := o.readShown(t); done.GetKind().GetComplete().GetAccountKey() != account {
-			t.Fatalf("the login ended with %v; want it complete as the new account", done)
+			t.Fatalf("the link ended with %v; want it complete as the new account", done)
 		}
 		if err := o.end(t); err != nil {
-			t.Errorf("ObserveLogin ended with %v; want nil after the last row", err)
+			t.Errorf("ObserveLink ended with %v; want nil after the last row", err)
 		}
 		late := observe(c, key)
 		if done := late.readShown(t); done.GetKind().GetComplete().GetAccountKey() != account {
 			t.Errorf("a screen opened late shows %v; want the complete row", done)
 		}
 		if err := late.end(t); err != nil {
-			t.Errorf("the late ObserveLogin ended with %v; want nil", err)
+			t.Errorf("the late ObserveLink ended with %v; want nil", err)
 		}
 		if n := s.canceled.Load(); n != 0 {
-			t.Errorf("the complete login was canceled %d times; want none", n)
+			t.Errorf("the complete link was canceled %d times; want none", n)
 		}
 	})
 }
 
-// cancels bounds the logins the race below runs, so the goroutine that drives each meets the accepted values and the
+// cancels bounds the links the race below runs, so the goroutine that drives each meets the accepted values and the
 // cancel both ways around.
 const cancels = 64
 
-// A login canceled right after the core accepted its cookies hands the connector nothing: whichever the goroutine
+// A link canceled right after the core accepted its cookies hands the connector nothing: whichever the goroutine
 // that drives it sees first, the values or the cancel, the process is canceled once, and the core never calls the
 // connector for a step it no longer shows.
-func TestACanceledLoginSubmitsNoAcceptedCookies(t *testing.T) {
+func TestACanceledLinkSubmitsNoAcceptedCookies(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		var s *script
@@ -300,7 +300,7 @@ func TestACanceledLoginSubmitsNoAcceptedCookies(t *testing.T) {
 			key := start(t, c)
 			o := observe(c, key)
 			s.expectCall(t, "start", &bridgev2.LoginStep{Type: bridgev2.LoginStepTypeCookies, StepID: "cookies",
-				CookiesParams: &bridgev2.LoginCookiesParams{URL: "https://example.com/login",
+				CookiesParams: &bridgev2.LoginCookiesParams{URL: "https://example.com/sign-in",
 					Fields: []bridgev2.LoginCookieField{{ID: "session"}}}}, nil)
 			if !submit(t, c, key, o.readShown(t).Key, map[string]string{"session": "s-value"}) {
 				t.Fatal("the cookies were refused")
@@ -310,7 +310,7 @@ func TestACanceledLoginSubmitsNoAcceptedCookies(t *testing.T) {
 			}
 			s.checkIdle(t)
 			if n := s.canceled.Load(); n != 1 {
-				t.Fatalf("the canceled login's process was canceled %d times; want once", n)
+				t.Fatalf("the canceled link's process was canceled %d times; want once", n)
 			}
 		}
 	})
@@ -328,7 +328,7 @@ func TestACookiesStepReachesTheAppWhole(t *testing.T) {
 		key := start(t, c)
 		o := observe(c, key)
 		s.expectCall(t, "start", &bridgev2.LoginStep{Type: bridgev2.LoginStepTypeCookies, StepID: "cookies",
-			CookiesParams: &bridgev2.LoginCookiesParams{URL: "https://example.com/login", UserAgent: "Agent/1",
+			CookiesParams: &bridgev2.LoginCookiesParams{URL: "https://example.com/sign-in", UserAgent: "Agent/1",
 				InitialCookies: []bridgev2.LoginCookie{{Name: "checkpoint", Value: "c1", Domain: "example.com",
 					Secure: true, HTTPOnly: true}},
 				Fields: []bridgev2.LoginCookieField{{ID: "session", Required: true, Pattern: "^s",
@@ -339,7 +339,7 @@ func TestACookiesStepReachesTheAppWhole(t *testing.T) {
 				ExtractJS: "Promise.resolve({})", WaitForURLPattern: "/home$", Hidden: true}}, nil)
 		cookies := o.readShown(t).GetKind().GetCookies()
 		field := cookies.GetFields()
-		if cookies.GetUrl() != "https://example.com/login" || cookies.GetUserAgent() != "Agent/1" ||
+		if cookies.GetUrl() != "https://example.com/sign-in" || cookies.GetUserAgent() != "Agent/1" ||
 			cookies.GetExtractJs() != "Promise.resolve({})" || cookies.GetWaitForUrlPattern() != "/home$" ||
 			!cookies.GetHidden() || len(cookies.GetInitialCookies()) != 1 ||
 			cookies.GetInitialCookies()[0].GetValue() != "c1" || !cookies.GetInitialCookies()[0].GetHttpOnly() ||
@@ -368,14 +368,14 @@ func TestACookiesStepReachesTheAppWhole(t *testing.T) {
 			t.Errorf("the connector got %v; want the session the web view read", got.values)
 		}
 		if failed := o.readShown(t).GetKind().GetFailed(); failed.GetMessage() != failedNetwork {
-			t.Errorf("a connector's error ended the login with %v; want Failed", failed)
+			t.Errorf("a connector's error ended the link with %v; want Failed", failed)
 		}
 	})
 }
 
-// A login ends, and its process is canceled once the connector's step returns, when the user cancels it, when its flow
+// A link ends, and its process is canceled once the connector's step returns, when the user cancels it, when its flow
 // starts again, and when the core closes, which waits for it. Its screen's row goes, and its stream ends.
-func TestALoginEndsWhenCanceledRestartedOrClosed(t *testing.T) {
+func TestALinkEndsWhenCanceledRestartedOrClosed(t *testing.T) {
 	t.Parallel()
 	for name, end := range map[string]func(t *testing.T, c *Service, key string){
 		"canceled": func(t *testing.T, c *Service, key string) {
@@ -410,31 +410,31 @@ func TestALoginEndsWhenCanceledRestartedOrClosed(t *testing.T) {
 				<-first.calls // the core waits with the connector
 				end(t, c, key)
 				if err := o.end(t); err != nil {
-					t.Errorf("ObserveLogin ended with %v; want nil", err)
+					t.Errorf("ObserveLink ended with %v; want nil", err)
 				}
 				o.mu.Lock()
 				if len(o.rows) != 0 {
-					t.Errorf("the ended login's screen shows %v; want no rows", o.rows)
+					t.Errorf("the ended link's screen shows %v; want no rows", o.rows)
 				}
 				o.mu.Unlock()
 				if n := first.canceled.Load(); n != 1 {
-					t.Errorf("the ended login's process was canceled %d times; want once", n)
+					t.Errorf("the ended link's process was canceled %d times; want once", n)
 				}
 				if submit(t, c, key, shown.Key, nil) {
-					t.Error("a submission to the ended login was accepted")
+					t.Error("a submission to the ended link was accepted")
 				}
 			})
 		})
 	}
 }
 
-// The connector may link the account after the login ended, as a connector that finishes its last step regardless
-// does. A login whose time ran out shows it complete, and the core's Close keeps it; one the user canceled, or whose
+// The connector may link the account after the link ended, as a connector that finishes its last step regardless
+// does. A link whose time ran out shows it complete, and the core's Close keeps it; one the user canceled, or whose
 // flow they started again, is logged out through bridgev2, so canceling leaves nothing linked.
-func TestALoginLinkedAfterItEndedIsKeptOnlyIfTheUserDidNotCancelIt(t *testing.T) {
+func TestAnAccountLinkedAfterItsLinkEndedIsKeptOnlyIfTheUserDidNotCancelIt(t *testing.T) {
 	t.Parallel()
 	for name, tc := range map[string]struct {
-		end      func(t *testing.T, c *Service, key string) (wait func()) // nil lets the login's time run out
+		end      func(t *testing.T, c *Service, key string) (wait func()) // nil lets the link's time run out
 		unlinked bool
 		shown    bool
 	}{
@@ -448,7 +448,7 @@ func TestALoginLinkedAfterItEndedIsKeptOnlyIfTheUserDidNotCancelIt(t *testing.T)
 			start(t, c)
 			return func() {}
 		}},
-		"too long": {shown: true}, // no end: the login's time runs out
+		"too long": {shown: true}, // no end: the link's time runs out
 		"closed": {end: func(t *testing.T, c *Service, _ string) func() {
 			closed := make(chan struct{})
 			go func() {
@@ -478,7 +478,7 @@ func TestALoginLinkedAfterItEndedIsKeptOnlyIfTheUserDidNotCancelIt(t *testing.T)
 				<-s.calls // the core waits with the connector
 				wait := func() {}
 				if tc.end == nil {
-					time.Sleep(loginLife)
+					time.Sleep(linkLife)
 				} else {
 					wait = tc.end(t, c, key)
 				}
@@ -496,11 +496,11 @@ func TestALoginLinkedAfterItEndedIsKeptOnlyIfTheUserDidNotCancelIt(t *testing.T)
 				wait()
 				gone := br.GetCachedUserLoginByID("late") == nil
 				if out := ul.Client.(*remote).loggedOut.Load(); gone != tc.unlinked || out != map[bool]int32{true: 1}[tc.unlinked] {
-					t.Errorf("the late login is gone: %t, logged out %d times; want gone %t", gone, out, tc.unlinked)
+					t.Errorf("the late link is gone: %t, logged out %d times; want gone %t", gone, out, tc.unlinked)
 				}
 				if tc.shown {
 					if done := o.readShown(t); done.GetKind().GetComplete().GetAccountKey() != canon.FormatAccountKey("testnet", "late") {
-						t.Errorf("the login whose time ran out shows %v; want it complete", done)
+						t.Errorf("the link whose time ran out shows %v; want it complete", done)
 					}
 				}
 			})
@@ -511,7 +511,7 @@ func TestALoginLinkedAfterItEndedIsKeptOnlyIfTheUserDidNotCancelIt(t *testing.T)
 // What the user gives and what the connector shows reach the screen and the connector, and nothing else: no log
 // line and no error holds the password typed, the code shown, a cookie the web view sets or reads, or a connector's
 // error text.
-func TestALoginsSecretsReachNeitherTheLogNorAnError(t *testing.T) {
+func TestALinksSecretsReachNeitherTheLogNorAnError(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		log := sink.New(t)
@@ -533,7 +533,7 @@ func TestALoginsSecretsReachNeitherTheLogNorAnError(t *testing.T) {
 			t.Fatal("the code did not reach the screen")
 		}
 		s.expectCall(t, "wait", &bridgev2.LoginStep{Type: bridgev2.LoginStepTypeCookies, StepID: "cookies",
-			CookiesParams: &bridgev2.LoginCookiesParams{URL: "https://example.com/login",
+			CookiesParams: &bridgev2.LoginCookiesParams{URL: "https://example.com/sign-in",
 				InitialCookies: []bridgev2.LoginCookie{{Name: "checkpoint", Value: sink.Sentinel}},
 				Fields:         []bridgev2.LoginCookieField{{ID: "session"}}}}, nil)
 		if !submit(t, c, key, o.readShown(t).Key, map[string]string{"session": sink.Sentinel}) {
@@ -546,6 +546,6 @@ func TestALoginsSecretsReachNeitherTheLogNorAnError(t *testing.T) {
 		if _, err := c.CancelLink(t.Context(), &corev1.CancelLinkRequest{LinkKey: key}); err != nil {
 			t.Fatal(err)
 		}
-		sink.Clean(t, log, sink.FormatLine(slog.LevelWarn, "a login failed"))
+		sink.Clean(t, log, sink.FormatLine(slog.LevelWarn, "a link failed"))
 	})
 }

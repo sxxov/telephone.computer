@@ -180,7 +180,7 @@ func startLogging(ctx context.Context, s *store.Store, upstream *sql.DB, n *worl
 	if err != nil {
 		return nil, err
 	}
-	return &bridged{store: s, matrix: matrix, bridge: br, login: br.Logins[0], errors: logged}, nil
+	return &bridged{store: s, matrix: matrix, bridge: br, login: br.Accounts[0], errors: logged}, nil
 }
 
 // send has the network send the events in turn, each of which bridgev2 handles before it returns, and fails if one

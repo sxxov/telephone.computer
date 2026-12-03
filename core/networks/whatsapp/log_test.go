@@ -13,7 +13,7 @@ import (
 	"telephone.computer/shared/logging"
 )
 
-// whatsmeow logs through the waLog that mautrix-whatsapp builds on each login's zerolog (connector/client.go's
+// whatsmeow logs through the waLog that mautrix-whatsapp builds on each account's zerolog (connector/client.go's
 // NewClient), formatting JIDs into its messages: through bridge.WrapLog, a line keeps its level and none of them.
 func TestWhatsmeowsLinesKeepNoneOfTheirText(t *testing.T) {
 	t.Parallel()

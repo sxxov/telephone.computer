@@ -27,8 +27,8 @@ func New() *bridge.Network {
 }
 
 // whatsApp is mautrix-whatsapp's connector, whose Init first routes libsignal's process-wide logger to the bridge's,
-// which is the core's (bridge.Build): bridgev2.NewBridge calls it once, before any login exists, let alone connects.
-// Each of its login flows comes twice: as upstream's, and with account-wide full sync (fullSyncFlowSuffix).
+// which is the core's (bridge.Build): bridgev2.NewBridge calls it once, before any account exists, let alone connects.
+// Each of its link flows comes twice: as upstream's, and with account-wide full sync (fullSyncFlowSuffix).
 type whatsApp struct{ *connector.WhatsAppConnector }
 
 func (w whatsApp) Init(br *bridgev2.Bridge) {
@@ -50,15 +50,15 @@ func (w whatsApp) GetLoginFlows() []bridgev2.LoginFlow {
 	return flows
 }
 
-// CreateLogin is upstream's login for the flow, which asks the phone for account-wide full sync when its pairing
-// connects if the flow's id ends in fullSyncFlowSuffix. The choice is the login's own (carried patches whatsmeow 0002
-// and mautrix-whatsapp 0007), so logins that live together each pair with theirs.
+// CreateLogin is upstream's login process for the flow, which asks the phone for account-wide full sync when its
+// pairing connects if the flow's id ends in fullSyncFlowSuffix. The choice is the link's own (carried patches whatsmeow
+// 0002 and mautrix-whatsapp 0007), so links that live together each pair with theirs.
 func (w whatsApp) CreateLogin(ctx context.Context, user *bridgev2.User, flowID string) (bridgev2.LoginProcess, error) {
 	flow, full := strings.CutSuffix(flowID, fullSyncFlowSuffix)
-	login, err := w.WhatsAppConnector.CreateLogin(ctx, user, flow)
+	process, err := w.WhatsAppConnector.CreateLogin(ctx, user, flow)
 	if err != nil {
 		return nil, err
 	}
-	login.(*connector.WALogin).RequireFullSync = full
-	return login, nil
+	process.(*connector.WALogin).RequireFullSync = full
+	return process, nil
 }

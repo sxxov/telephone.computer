@@ -123,7 +123,7 @@ func prepareUpload(ids ...string) *apiv1.UploadWindowRequest { return prepareSen
 func seedChats(keys []string, lines ...line) func(*coredb.Queries) error {
 	return func(q *coredb.Queries) error {
 		ctx := context.Background()
-		account, err := q.ReadAccount(ctx, coredb.ReadAccountParams{Network: testNetwork, LoginID: "login"})
+		account, err := q.ReadAccount(ctx, coredb.ReadAccountParams{Network: testNetwork, LoginID: "account"})
 		if err != nil {
 			return err
 		}

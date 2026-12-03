@@ -14,7 +14,7 @@ import (
 	"telephone.computer/core/harness/phone"
 )
 
-// connects records when a login's whatsmeow client connects, from a start the case sets.
+// connects records when an account's whatsmeow client connects, from a start the case sets.
 type connects struct {
 	mu    sync.Mutex
 	start time.Time
@@ -42,7 +42,7 @@ func (c *connects) listTimes() []time.Duration {
 }
 
 // What WhatsApp's ResetNetworkConnections, which the lifecycle calls when a probe fails or the network returns, does
-// to a login's connection: whatsmeow's ResetConnection replaces an open socket at once. A client the lifecycle
+// to an account's connection: whatsmeow's ResetConnection replaces an open socket at once. A client the lifecycle
 // disconnected stays disconnected. One whose socket the network took, and which waits to retry, retries at the reset
 // and restarts its backoff, so a resume after a long time offline does not wait for the next retry.
 func TestWhatsAppsResetReconnectsEveryClientTheLifecycleDidNotDisconnect(t *testing.T) {

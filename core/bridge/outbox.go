@@ -124,7 +124,7 @@ func (c *Connector) SendViaOutbox(ctx context.Context, chat int64, text OutboxTe
 			return err
 		}
 		status := pending
-		behind, err = q.FindWaitingLogin(ctx, coredb.FindWaitingLoginParams{ChatID: chat, Waiting: waiting})
+		behind, err = q.FindWaitingAccount(ctx, coredb.FindWaitingAccountParams{ChatID: chat, Waiting: waiting})
 		switch {
 		case err == nil:
 			status = waiting

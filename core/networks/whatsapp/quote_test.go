@@ -141,9 +141,9 @@ func TestAReplyCarriesItsTargetsQuotedCopy(t *testing.T) {
 	}
 }
 
-// A reply that quotes the user's own message, by their LID as WhatsApp now names its senders, names their login as
+// A reply that quotes the user's own message, by their LID as WhatsApp now names its senders, names their account as
 // the target's sender, which bridgev2 resolves to the user: the device knows its own LID's number from pairing.
-func TestAQuoteOfTheUsersOwnMessageNamesTheirLogin(t *testing.T) {
+func TestAQuoteOfTheUsersOwnMessageNamesTheirAccount(t *testing.T) {
 	recorded := findRecordedReply(t, absentTarget)
 	quoted := recorded.Message.GetExtendedTextMessage().GetContextInfo().GetQuotedMessage()
 	for name, participant := range map[string]types.JID{"by LID": ownLID, "by number": ownPN} {
@@ -151,7 +151,7 @@ func TestAQuoteOfTheUsersOwnMessageNamesTheirLogin(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				converted := convertReply(t, recorded, quoted, participant.String()).convert(t)
 				if want := waid.MakeUserLoginID(ownPN); converted.ReplyToLogin != want {
-					t.Errorf("the target's login is %q; want %q, the user's", converted.ReplyToLogin, want)
+					t.Errorf("the target's account is %q; want %q, the user's", converted.ReplyToLogin, want)
 				}
 				if converted.ReplyToQuote == nil {
 					t.Error("the reply carries no copy")

@@ -205,12 +205,12 @@ var quoteCases = map[string]struct {
 	"a message of the same id in another chat, none": {
 		rows: []coredb.InsertMessageParams{reply},
 		first: func(q *coredb.Queries) error {
-			account, err := q.ReadAccount(context.Background(), coredb.ReadAccountParams{Network: testNetwork, LoginID: "login"})
+			account, err := q.ReadAccount(context.Background(), coredb.ReadAccountParams{Network: testNetwork, LoginID: "account"})
 			if err != nil {
 				return err
 			}
 			other, err := q.UpsertChat(context.Background(), coredb.UpsertChatParams{
-				Key: canon.FormatChatKey(testNetwork, "login", "elsewhere"), AccountID: account, Capabilities: "{}"})
+				Key: canon.FormatChatKey(testNetwork, "account", "elsewhere"), AccountID: account, Capabilities: "{}"})
 			if err != nil {
 				return err
 			}

@@ -78,7 +78,7 @@ func TestTheChatsRowCarriesWhatItsBarDraws(t *testing.T) {
 				}
 				snapshot, err := receiveNext(observeChat(t, s, "chat"))
 				want := proto.CloneOf(tc.want)
-				want.Key, want.AccountKey = formatInboxKey("chat"), canon.FormatAccountKey(testNetwork, "login")
+				want.Key, want.AccountKey = formatInboxKey("chat"), canon.FormatAccountKey(testNetwork, "account")
 				want.NetworkName, want.Capabilities = "Test Network", &corev1.ChatCapabilities{}
 				want.History = &corev1.ChatHistory{TotalEstimated: true, Sync: corev1.HistorySync_HISTORY_SYNC_DEFAULT}
 				if rows := snapshot.GetRows(); err != nil || !snapshot.GetSnapshot() || len(rows) != 1 ||
@@ -108,7 +108,7 @@ func TestObserveChatSendsNoRowForAMissingChatOrOnceTheChatIsGone(t *testing.T) {
 			t.Fatalf("got %v (%v), want a snapshot of the chat", snapshot, err)
 		}
 		if err := s.Write(t.Context(), func(q *coredb.Queries) error {
-			account, err := q.ReadAccount(t.Context(), coredb.ReadAccountParams{Network: testNetwork, LoginID: "login"})
+			account, err := q.ReadAccount(t.Context(), coredb.ReadAccountParams{Network: testNetwork, LoginID: "account"})
 			if err != nil {
 				return err
 			}

@@ -34,8 +34,8 @@ func New[T io.Closer](open func(ctx context.Context, path string) (T, error)) *T
 }
 
 // Seed returns the template of the files open makes, as New does, holding the rows seed then writes to the file once,
-// over Mattn: rows every test of a package needs that no query of the product writes yet, such as a login's own id on
-// its network before the core's bridge records one. A nil seed writes none.
+// over Mattn: rows every test of a package needs that no query of the product writes yet, such as an account's own id
+// on its network before the core's bridge records one. A nil seed writes none.
 func Seed[T io.Closer](open func(ctx context.Context, path string) (T, error),
 	seed func(ctx context.Context, db *sql.DB) error,
 ) *Template[T] {

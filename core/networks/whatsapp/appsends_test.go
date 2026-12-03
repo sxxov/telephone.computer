@@ -30,7 +30,7 @@ import (
 
 // mautrix-whatsapp, under bridgev2 and the core's Matrix side, is the fake's client and replays app-sends line by line.
 // The case's companion links by pairing code, as the recording's device of the account, and the case begins at the
-// login's next connection, as the recording does. Each app send reaches the connector as the outbox queues it: a
+// account's next connection, as the recording does. Each app send reaches the connector as the outbox queues it: a
 // pending row, then its message event. The connector sends it through whatsmeow; the fake acknowledges it at its
 // recorded time, and the account's phone opens it; the send's row is then the one row of its message, sent, replying
 // as it did, with no echo of it (checkSentRow). Each receipt comes back as the server relays it. Each send equals
@@ -67,7 +67,7 @@ func replayAppSends(t *testing.T, entries []replay.RecordingEntry) {
 }
 
 // linkAppSends links a companion by pairing code, as the recording's device of the account, in t's bubble, opens the
-// account's own chat, which the case's first send goes to, and disconnects, for the case to begin at the login's next
+// account's own chat, which the case's first send goes to, and disconnects, for the case to begin at the account's next
 // connection.
 func linkAppSends(t *testing.T, entries []replay.RecordingEntry) *appSends {
 	server := phone.New(t)
@@ -77,16 +77,16 @@ func linkAppSends(t *testing.T, entries []replay.RecordingEntry) *appSends {
 	if err != nil {
 		t.Fatal(err)
 	}
-	login, err := started.network.CreateLogin(t.Context(), u, connector.LoginFlowIDPhone)
+	process, err := started.network.CreateLogin(t.Context(), u, connector.LoginFlowIDPhone)
 	if err != nil {
 		t.Fatal(err)
 	}
-	step := linkByCode(nil)(t, login, handset)
+	step := linkByCode(nil)(t, process, handset)
 	synctest.Wait()
-	played := &appSends{t: t, server: server, started: started, login: step.CompleteParams.UserLogin,
+	played := &appSends{t: t, server: server, started: started, account: step.CompleteParams.UserLogin,
 		ids: map[types.MessageID]types.MessageID{}, messages: map[types.MessageID]*database.Message{}}
 	played.openOwnChat(findFirstSend(t, entries).Response.Chat)
-	client := played.login.Client.(*connector.WhatsAppClient)
+	client := played.account.Client.(*connector.WhatsAppClient)
 	client.Disconnect()
 	synctest.Wait()
 	if sent := server.ListSends(); len(sent) > 0 {
@@ -123,12 +123,12 @@ func findRecordedCompanion(t *testing.T, entries []replay.RecordingEntry) types.
 	return types.EmptyJID
 }
 
-// appSends serves a case's lines to the connector's login and takes what each makes it do.
+// appSends serves a case's lines to the connector's account and takes what each makes it do.
 type appSends struct {
 	t        *testing.T
 	server   *phone.Server
 	started  started
-	login    *bridgev2.UserLogin
+	account  *bridgev2.UserLogin
 	client   *connector.WhatsAppClient
 	seen     *phone.Dispatched
 	portal   *bridgev2.Portal
@@ -141,30 +141,30 @@ type appSends struct {
 }
 
 func (a *appSends) openOwnChat(chat types.JID) {
-	a.portal, a.chat = openChat(a.t, a.started, a.login, chat)
+	a.portal, a.chat = openChat(a.t, a.started, a.account, chat)
 }
 
-// openChat makes the portal of the login's chat, as bridgev2 makes one for a chat the user opens, and finds the
+// openChat makes the portal of the account's chat, as bridgev2 makes one for a chat the user opens, and finds the
 // core's chat the Matrix side made of it, by its id.
-func openChat(t *testing.T, started started, login *bridgev2.UserLogin, chat types.JID) (*bridgev2.Portal, int64) {
+func openChat(t *testing.T, started started, account *bridgev2.UserLogin, chat types.JID) (*bridgev2.Portal, int64) {
 	ctx := t.Context()
 	portal, err := started.br.GetPortalByKey(ctx, networkid.PortalKey{ID: waid.MakePortalID(chat),
-		Receiver: login.ID})
+		Receiver: account.ID})
 	if err == nil {
-		err = portal.CreateMatrixRoom(ctx, login, nil)
+		err = portal.CreateMatrixRoom(ctx, account, nil)
 	}
 	if err != nil {
 		t.Fatalf("opening the chat: %v", err)
 	}
-	return portal, findChatID(t, started, login, chat)
+	return portal, findChatID(t, started, account, chat)
 }
 
-// findChatID returns the id of the core's chat of the login's chat.
-func findChatID(t *testing.T, started started, login *bridgev2.UserLogin, chat types.JID) int64 {
+// findChatID returns the id of the core's chat of the account's chat.
+func findChatID(t *testing.T, started started, account *bridgev2.UserLogin, chat types.JID) int64 {
 	var row coredb.Chat
 	if err := started.store.Read(t.Context(), func(q *coredb.Queries) error {
 		var err error
-		row, err = q.LoadChat(t.Context(), canon.FormatChatKey(started.network.GetName().NetworkID, string(login.ID),
+		row, err = q.LoadChat(t.Context(), canon.FormatChatKey(started.network.GetName().NetworkID, string(account.ID),
 			string(waid.MakePortalID(chat))))
 		return err
 	}); err != nil {
@@ -178,9 +178,9 @@ func findChatID(t *testing.T, started started, login *bridgev2.UserLogin, chat t
 func (a *appSends) serve(entry replay.RecordingEntry) {
 	switch line := entry.Decoded.(type) {
 	case *events.Connected:
-		// As bridgev2 starts a login: its socket lives until the bridge stops, not until t's context ends just before
-		// the bridge's cleanup, when a socket closing on its own races whatsmeow's disconnect.
-		a.client.Connect(a.login.Log.WithContext(a.started.br.BackgroundCtx))
+		// As bridgev2 starts an account: its socket lives until the bridge stops, not until t's context ends just
+		// before the bridge's cleanup, when a socket closing on its own races whatsmeow's disconnect.
+		a.client.Connect(a.account.Log.WithContext(a.started.br.BackgroundCtx))
 		a.takeDispatched(entry, line)
 	case *events.OfflineSyncCompleted:
 		// The greeting before it ends with the offline sync.
@@ -269,7 +269,7 @@ func (a *appSends) send(entry replay.RecordingEntry, line *replay.SendResult) {
 // DebugTimings, which time the replay's run; and ServerID, which WhatsApp gives a newsletter's message alone and the
 // connector keeps none of.
 func (a *appSends) checkKept(entry replay.RecordingEntry, response whatsmeow.SendResponse, replayed types.MessageID) {
-	message, err := a.started.br.DB.Message.GetFirstPartByID(a.t.Context(), a.login.ID,
+	message, err := a.started.br.DB.Message.GetFirstPartByID(a.t.Context(), a.account.ID,
 		waid.MakeMessageID(response.Chat, response.Sender, replayed))
 	if err != nil || message == nil {
 		a.t.Fatalf("line %d: the connector kept no message for the send as WhatsApp answered it: %v", entry.Seq, err)
@@ -321,7 +321,7 @@ func (a *appSends) sendFromApp(entry replay.RecordingEntry, line *replay.MatrixR
 	if got := a.listReactions(); !reflect.DeepEqual(got, want) {
 		a.t.Errorf("line %d: the chat holds reactions %+v, want %+v", entry.Seq, got, want)
 	}
-	if reactions, err := a.started.br.DB.Reaction.GetAllToMessage(a.t.Context(), a.login.ID, target.ID); err != nil ||
+	if reactions, err := a.started.br.DB.Reaction.GetAllToMessage(a.t.Context(), a.account.ID, target.ID); err != nil ||
 		len(reactions) > 1 || emoji != "" && len(reactions) != 1 {
 		a.t.Fatalf("line %d: bridgev2 keeps %d reactions to the message, %v", entry.Seq, len(reactions), err)
 	}
