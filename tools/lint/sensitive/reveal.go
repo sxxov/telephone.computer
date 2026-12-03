@@ -15,7 +15,7 @@ import (
 )
 
 // revealWalk follows one kind of value back over its inputs. whole visits what a struct was given as a whole.
-// decided holds each judgment, deciding_ detects recursive judgments, and round records the last settling round.
+// decided holds each judgment, deciding detects recursive judgments, and round records the last settling round.
 type revealWalk struct {
 	*flow
 	kind        mark
@@ -23,7 +23,7 @@ type revealWalk struct {
 	decided     map[heldKey]mark
 	byField     map[*types.Var]mark
 	wholeField  map[*types.Var]mark
-	deciding_   map[heldKey]bool
+	deciding    map[heldKey]bool
 	round       map[heldKey]int
 	rounds      int
 	grew        bool
@@ -34,7 +34,7 @@ func (f *flow) makeRevealWalk(kind mark) *revealWalk {
 		flow: f, kind: kind,
 		walk:    &given.Walk{Index: f.known, Follow: f.followThrough, FollowWriterInputs: true},
 		whole:   &given.Walk{Index: f.known, Follow: f.followWhole, FollowWriterInputs: true},
-		decided: map[heldKey]mark{}, deciding_: map[heldKey]bool{}, round: map[heldKey]int{},
+		decided: map[heldKey]mark{}, deciding: map[heldKey]bool{}, round: map[heldKey]int{},
 		byField: map[*types.Var]mark{}, wholeField: map[*types.Var]mark{},
 	}
 }
@@ -82,12 +82,12 @@ type heldKey struct {
 // to hold so far where it is reached again, and grew says a round decided a key to hold more than before, so that
 // settle decides again until none does. What it decides only grows.
 func (f *revealWalk) decideOnce(key heldKey, decide func() mark) mark {
-	if f.deciding_[key] || f.round[key] == f.rounds {
+	if f.deciding[key] || f.round[key] == f.rounds {
 		return f.decided[key]
 	}
-	f.deciding_[key] = true
+	f.deciding[key] = true
 	m := decide() | f.decided[key]
-	delete(f.deciding_, key)
+	delete(f.deciding, key)
 	if m != f.decided[key] {
 		f.decided[key] = m
 		f.grew = true
@@ -145,7 +145,7 @@ func (f *flow) followThrough(x ast.Expr) ([]ast.Expr, bool) {
 			}
 			return nil, true
 		}
-		if fn := typeutil.StaticCallee(info, x); f.reveal(fn) != 0 || f.isEncoder(fn) || f.isSender(fn) {
+		if fn := typeutil.StaticCallee(info, x); f.markRevealed(fn) != 0 || f.isEncoder(fn) || f.isSender(fn) {
 			return []ast.Expr{x}, true
 		}
 		return nil, false
@@ -205,7 +205,7 @@ func (f *revealWalk) judgeLeaf(x ast.Expr, result int, hidden, whole bool) mark 
 			}
 		}
 	case *ast.CallExpr:
-		if source := f.reveal(typeutil.StaticCallee(info, x)); source != 0 {
+		if source := f.markRevealed(typeutil.StaticCallee(info, x)); source != 0 {
 			return source & f.kind
 		}
 		if tuple, ok := info.TypeOf(x).(*types.Tuple); ok && result < 0 {
@@ -358,8 +358,6 @@ type returnOf struct {
 	callee ast.Node
 	i      int
 }
-
-// What the flow rule's walks (reveal.go) say the package's struct fields hold, settled before the rule checks.
 
 // readField returns what the walk finds the package gives field, or whole, what it gives it whole, each leaf judged by
 // what the fields settled so far hold (settle).

@@ -45,8 +45,8 @@ func (f *flow) findAnswerTypes() map[types.Type]bool {
 	return found
 }
 
-// answerType reports whether the selected field belongs to an answer struct or is itself an answer struct.
-func (f *flow) answerType(sel *types.Selection) bool {
+// isAnswerSelection reports whether the selected field belongs to an answer struct or is itself an answer struct.
+func (f *flow) isAnswerSelection(sel *types.Selection) bool {
 	recv := sel.Recv()
 	if p, ok := recv.Underlying().(*types.Pointer); ok {
 		recv = p.Elem()

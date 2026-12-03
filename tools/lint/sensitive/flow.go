@@ -47,7 +47,7 @@ import (
 // sender (scope.Sender), which sends what the encoder wrote to OpenAI; a buffer that stays, and a JSON encoder made
 // over one; and Close and Error. In the bodies of those encoders, consumers and the sender, any other package's
 // function but a sink's may take a revealed value, which a sink, a package variable, a field of the package's struct
-// and an error may not (consume.go). On the content path, it also reports an error made outside it going anywhere but
+// and an error may not (allowsConsumed). On the content path, it also reports an error made outside it going anywhere but
 // where errs.go follows it (an assignment, a send, a return, a struct of the package's), a destination, a builtin,
 // errors' and fmt's error functions, sensitive.WrapErr and the content path's functions; its methods' and fields'
 // results are followed as revealed values. Reflection's way around the values is bypass's to report.
@@ -179,9 +179,6 @@ func (f *flow) isEncoder(fn *types.Func) bool {
 }
 
 func (f *flow) isSender(fn *types.Func) bool { return fn != nil && fn.FullName() == scope.Sender }
-
-// How the flow rule (flow.go) checks the bodies of the encoders, the secrets' consumers (scope.Encoders) and the
-// sender (scope.Sender), whose work is to hand a revealed value to another package as it is.
 
 // isConsumer says decl is an encoder, a secret's consumer or the sender.
 func (f *flow) isConsumer(decl *ast.FuncDecl) bool {
@@ -341,7 +338,7 @@ func (f *flow) checkNode(root ast.Node, fn *types.Func, consumer bool) {
 		}
 		if x, ok := node.(ast.Expr); ok && len(stack) > 0 && !f.isName(x, stack[len(stack)-1]) {
 			switch m := f.readWalked(x); {
-			case m != 0 && (!allowed(x, m, stack, fn) || f.openArgument(x, stack[len(stack)-1])):
+			case m != 0 && (!allowed(x, m, stack, fn) || f.isOpenArgument(x, stack[len(stack)-1])):
 				f.pass.Reportf(x.Pos(), "%s", f.formatMessage(m))
 			case m == 0 && f.isForeign(x) && !allowedForeign(x, stack):
 				f.pass.Reportf(x.Pos(), "an error made outside server/ingest and server/llm goes where it may leave the "+
@@ -442,7 +439,7 @@ func (f *flow) allowsReturn(x ast.Expr, ret *ast.ReturnStmt, stack []ast.Node, f
 			return f.kept[lit] || f.known.IsRunKept(lit)
 		}
 	}
-	if !f.open(fn) {
+	if !f.isOpen(fn) {
 		return true
 	}
 	if !slices.Contains(scope.Answers, fn.FullName()) {
@@ -480,7 +477,7 @@ func (f *flow) keepsWriteIn(lhs ast.Expr, through bool, m mark, seen map[*types.
 	if v == nil || f.isExposedField(lhs, m) {
 		return false
 	}
-	if r, ok := f.results[v]; ok && f.open(r.fn) {
+	if r, ok := f.results[v]; ok && f.isOpen(r.fn) {
 		return false
 	}
 	owner, isParam := f.params[v]
@@ -489,9 +486,9 @@ func (f *flow) keepsWriteIn(lhs ast.Expr, through bool, m mark, seen map[*types.
 	case !through && !f.reaches(lhs):
 		return true
 	case isParam:
-		return !f.open(owner.fn)
+		return !f.isOpen(owner.fn)
 	case recv != nil:
-		return !f.open(recv)
+		return !f.isOpen(recv)
 	case seen[v]:
 		return true
 	}
@@ -539,7 +536,7 @@ func (f *flow) isExposedField(lhs ast.Expr, m mark) bool {
 		if sel == nil || sel.Obj().Pkg() != f.pass.Pkg {
 			return true
 		}
-		return sel.Obj().Exported() && (m&^answered != 0 || !f.answerType(sel))
+		return sel.Obj().Exported() && (m&^answered != 0 || !f.isAnswerSelection(sel))
 	})
 }
 
@@ -679,9 +676,6 @@ func (f *flow) allowsForeign(x ast.Expr, stack []ast.Node) bool {
 	return false
 }
 
-// What the package's functions write through their parameters and receivers, which writtenOut reports at a call
-// whose arguments do not stay (flowcheck.go).
-
 // readOut is what the package writes into what v, a parameter or a receiver, refers to (outs).
 func (f *flow) readOut(v *types.Var) mark { return f.outs[v] }
 
@@ -741,7 +735,7 @@ func (f *flow) settleOuts() {
 }
 
 // listCopies returns v and what it refers to as well: each variable a local among them was given and aliases
-// (given.Index.Aliased), transitively, as staysIn walks them, so that a write through a local copy of a parameter or a
+// (given.Index.Aliased), transitively, as keepsWriteIn walks them, so that a write through a local copy of a parameter or a
 // receiver goes to it too.
 func (f *flow) listCopies(v *types.Var) []*types.Var {
 	seen := map[*types.Var]bool{v: true}
@@ -749,7 +743,7 @@ func (f *flow) listCopies(v *types.Var) []*types.Var {
 	for i := 0; i < len(all); i++ {
 		u := all[i]
 		if _, isParam := f.params[u]; isParam || f.receivers[u] != nil {
-			continue // its callers' arguments are judged at each call (writtenOut)
+			continue // its callers' arguments are judged at each call (checkWrites)
 		}
 		for _, source := range f.known.ListAliased(u) {
 			if r := f.findLocalRoot(source); r != nil && !seen[r] {
@@ -784,8 +778,8 @@ func refers(t types.Type, seen map[types.Type]bool) bool {
 	return given.IsReference(t)
 }
 
-// openArgument reports whether a call gives a revealed value to a parameter that may be given anything.
-func (f *flow) openArgument(x ast.Expr, parent ast.Node) bool {
+// isOpenArgument reports whether a call gives a revealed value to a parameter that may be given anything.
+func (f *flow) isOpenArgument(x ast.Expr, parent ast.Node) bool {
 	call, ok := parent.(*ast.CallExpr)
 	if !ok {
 		return false
@@ -831,8 +825,6 @@ func (f *flow) checkWrites(call *ast.CallExpr) {
 	}
 }
 
-// What the flow rule's walks (reveal.go) read of an expression and a call.
-
 // countResults counts a function declaration's or literal's results.
 func (f *flow) countResults(callee ast.Node) int {
 	switch callee := callee.(type) {
@@ -855,10 +847,8 @@ func (f *flow) isForeign(x ast.Expr) bool {
 	return t != nil && f.holdsError(t) && !f.errs.isClean(x)
 }
 
-// What the flow rule (flow.go) reads of a type or a function: which values hold text and which functions reveal.
-
-// reveal marks what a Reveal function the package may call returns. Unauthorized calls are reported separately.
-func (f *flow) reveal(fn *types.Func) mark {
+// markRevealed marks what a Reveal function the package may call returns. Unauthorized calls are reported separately.
+func (f *flow) markRevealed(fn *types.Func) mark {
 	if fn == nil || fn.Pkg() == nil || fn.Pkg().Path() != scope.Sensitive || fn.Signature().Recv() != nil {
 		return 0
 	}

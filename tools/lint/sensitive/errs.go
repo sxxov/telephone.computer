@@ -26,7 +26,7 @@ import (
 // reported where it writes it. A function literal handed to another package returns to that package's code, so its
 // returns are not reported.
 //
-// It judges each by a walk over what the package gives its values (tools/internal/given, clean.go): local variables
+// It judges each by a walk over what the package gives its values (tools/internal/given): local variables
 // by every assignment, write into a part, send, errors.As target, range and type-switch binding; the parameters of
 // functions the package only calls, through their calls, and what such a function writes through a parameter back to
 // its callers' arguments; named results by every assignment and return, and a deferred call that may set one after
@@ -49,7 +49,7 @@ func checkErrs(x *index) *errs {
 	e := &errs{index: x, handed: map[*ast.FuncLit]bool{}}
 	e.walk = given.Walk{Index: x.pass.ResultOf[given.Analyzer].(*given.Index), Follow: e.follow, Leaf: e.isLeaf}
 	for _, file := range e.walk.Files() {
-		e.record(file)
+		e.recordHanded(file)
 	}
 	for _, file := range e.walk.Files() {
 		ast.Inspect(file, func(node ast.Node) bool {
@@ -71,16 +71,16 @@ func checkErrs(x *index) *errs {
 	return e
 }
 
-// record records the function literals file hands to another package: assigned to its field, set in its struct
+// recordHanded records the function literals file hands to another package: assigned to its field, set in its struct
 // literal, or passed to its function.
-func (e *errs) record(file *ast.File) {
+func (e *errs) recordHanded(file *ast.File) {
 	info := e.pass.TypesInfo
 	ast.Inspect(file, func(node ast.Node) bool {
 		switch node := node.(type) {
 		case *ast.AssignStmt:
 			for i, lhs := range node.Lhs {
 				if field, ok := ast.Unparen(lhs).(*ast.SelectorExpr); ok && !isMine(info.ObjectOf(field.Sel)) {
-					e.hand(node.Rhs[min(i, len(node.Rhs)-1)])
+					e.recordHandedLiteral(node.Rhs[min(i, len(node.Rhs)-1)])
 				}
 			}
 		case *ast.CompositeLit:
@@ -89,13 +89,13 @@ func (e *errs) record(file *ast.File) {
 					if kv, ok := elt.(*ast.KeyValueExpr); ok {
 						elt = kv.Value
 					}
-					e.hand(elt)
+					e.recordHandedLiteral(elt)
 				}
 			}
 		case *ast.CallExpr:
 			if fn := typeutil.StaticCallee(info, node); fn != nil && !isMine(fn) {
 				for _, arg := range node.Args {
-					e.hand(arg)
+					e.recordHandedLiteral(arg)
 				}
 			}
 		}
@@ -103,9 +103,9 @@ func (e *errs) record(file *ast.File) {
 	})
 }
 
-// hand records x when it is a function literal handed to another package: what it returns goes to that package's
+// recordHandedLiteral records x when it is a function literal handed to another package: what it returns goes to that package's
 // code, whose results are foreign where the content path receives them.
-func (e *errs) hand(x ast.Expr) {
+func (e *errs) recordHandedLiteral(x ast.Expr) {
 	if lit, ok := ast.Unparen(x).(*ast.FuncLit); ok {
 		e.handed[lit] = true
 	}
@@ -188,8 +188,6 @@ func (e *errs) report(at ast.Node) {
 	e.pass.Reportf(at.Pos(), "returns an error made outside server/ingest and server/llm, whose text may hold what it "+
 		"was given: wrap it in sensitive.WrapErr where it enters")
 }
-
-// Which values the error rule (errs.go) says hold no error made outside the content path.
 
 // isClean reports whether x holds no foreign error: the walk over what the package gives its values (given.Walk)
 // reaches no value the rule does not trust. The walk follows what follow names, and judges the rest by leaf.
