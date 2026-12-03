@@ -2,6 +2,7 @@ package message
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	corev1 "telephone.computer/core/api/gen/core/v1"
@@ -9,10 +10,13 @@ import (
 	"telephone.computer/core/store"
 )
 
+// errNotHeld is a reaction to a message its chat's network does not hold: a send it has not accepted yet, which it
+// has no id to name, or a message deleted for everyone, which bridgev2 no longer keeps. The outbox could name neither.
+var errNotHeld = errors.New("react: the message is not one its chat's network holds")
+
 // React queues the user's reaction with req's emoji to the message its key names, which shows on the message once the
-// network has it (bridge's ReactViaOutbox). A message the network does not hold refuses it: a send it has not accepted
-// yet, which it has no id of, and a message deleted for everyone. A key that names no message fails with
-// store.ErrNoMessage.
+// network has it (bridge's ReactViaOutbox). A message the network does not hold fails with errNotHeld, and a key that
+// names no message with store.ErrNoMessage, before the reaction reaches the network.
 func (s *Service) React(ctx context.Context, req *corev1.ReactRequest) (*corev1.ReactResponse, error) {
 	st, err := s.loadStore()
 	if err != nil {
@@ -23,8 +27,7 @@ func (s *Service) React(ctx context.Context, req *corev1.ReactRequest) (*corev1.
 		return nil, err
 	}
 	if part.Message == "" || part.Deleted {
-		return &corev1.ReactResponse{Outcome: &corev1.ReactResponse_Refused_{Refused: &corev1.ReactResponse_Refused{
-			Reason: corev1.ReactRefusal_REACT_REFUSAL_NOT_ALLOWED}}}, nil
+		return nil, errNotHeld
 	}
 	matrix, err := s.loadMatrix()
 	if err != nil {

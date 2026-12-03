@@ -96,28 +96,26 @@ func TestEachMethodFailsAsItsReadDoesBeforeStart(t *testing.T) {
 	}
 }
 
-// A reaction goes to the network for a message it holds. One to a send it has not accepted, or to a message deleted
-// for everyone, is refused before it reaches the network; one to a key that names no message fails.
+// A reaction goes to the network for a message it holds. One to a send it has not accepted, to a message deleted for
+// everyone, or to a key that names no message fails before it reaches the network.
 func TestAReactionGoesOnlyToAMessageTheNetworkHolds(t *testing.T) {
 	t.Parallel()
 	c, rows := openService(t)
-	refused := corev1.ReactRefusal_REACT_REFUSAL_NOT_ALLOWED
 	for name, tc := range map[string]struct {
-		key     string
-		refused corev1.ReactRefusal
-		err     error
+		key  string
+		want error
 	}{
-		"a message the network holds":  {key: rows.sent, err: errNotStarted},
-		"a send not accepted yet":      {key: rows.pending, refused: refused},
-		"a message deleted for all":    {key: rows.deleted, refused: refused},
-		"a key that names no row":      {key: "999", err: store.ErrNoMessage},
-		"a key no timeline row writes": {key: "m1", err: store.ErrNoMessage},
+		"a message the network holds":  {key: rows.sent, want: errNotStarted},
+		"a send not accepted yet":      {key: rows.pending, want: errNotHeld},
+		"a message deleted for all":    {key: rows.deleted, want: errNotHeld},
+		"a key that names no row":      {key: "999", want: store.ErrNoMessage},
+		"a key no timeline row writes": {key: "m1", want: store.ErrNoMessage},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			got, err := c.React(t.Context(), &corev1.ReactRequest{MessageKey: tc.key, Emoji: "👍"})
-			if !errors.Is(err, tc.err) || got.GetRefused().GetReason() != tc.refused {
-				t.Errorf("React = %v, %v; want refused %v, %v", got, err, tc.refused, tc.err)
+			if !errors.Is(err, tc.want) || got != nil {
+				t.Errorf("React = %v, %v; want %v", got, err, tc.want)
 			}
 		})
 	}

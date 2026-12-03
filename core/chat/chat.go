@@ -1,5 +1,6 @@
-// Package chat serves ChatService: one chat's bar and timeline from core.sqlite, and its history sync through the
-// network's Matrix side. It reads what Start opened through the functions New is given, so it makes no lifecycle call.
+// Package chat serves ChatService: one chat's bar and timeline from core.sqlite, and through the network's Matrix side
+// its history sync and the user's sends, which its outbox sends. It reads what Start opened through the functions New
+// is given, so it makes no lifecycle call.
 package chat
 
 import (
