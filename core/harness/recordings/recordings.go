@@ -50,7 +50,6 @@ func findNetworks(dir string) (string, error) {
 	}
 }
 
-// ReadCase reads a network's named seed case.
 func ReadCase(t testing.TB, network, name string) []byte {
 	t.Helper()
 	recording, err := os.ReadFile(JoinPath(FindRoot(t), network, name))
@@ -61,8 +60,8 @@ func ReadCase(t testing.TB, network, name string) []byte {
 }
 
 // ListCases lists every committed recording, by path in lexical order: every recording (layout.Extension) under every
-// network's testdata,
-// wherever it sits there, so a recording outside the layout is listed too. A tree without one fails t.
+// network's testdata, wherever it sits there, so a recording outside the layout is listed too. A tree without one fails
+// t.
 func ListCases(t testing.TB) []string {
 	t.Helper()
 	paths, err := listRecordings(FindRoot(t))
