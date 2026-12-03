@@ -129,7 +129,7 @@ func alertDeployment(ctx context.Context, f *fly, machine string, out io.Writer)
 	if err := f.callAgent(ctx, machine, &d, "deployment"); err != nil {
 		return err
 	}
-	listed, err := f.run(ctx, "volumes", "list", "--json")
+	listed, err := f.runFly(ctx, "volumes", "list", "--json")
 	if err != nil {
 		return err
 	}
@@ -145,7 +145,7 @@ func alertDeployment(ctx context.Context, f *fly, machine string, out io.Writer)
 		if v.AutoBackup {
 			snapshotted = append(snapshotted, v.ID)
 		}
-		snapshots, err := f.run(ctx, "volumes", "snapshots", "list", v.ID, "--json")
+		snapshots, err := f.runFly(ctx, "volumes", "snapshots", "list", v.ID, "--json")
 		if err != nil {
 			return err
 		}

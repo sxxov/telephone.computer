@@ -59,8 +59,8 @@ func (f *Finder) Find(t types.Type) types.Type {
 	return held
 }
 
-// findUnseen returns what Find answers below the type it was asked about, over each type once (seen). It remembers only a
-// target it found: a part that came back to a type still being decided may hold a target through it.
+// findUnseen returns what Find answers below the type it was asked about, over each type once (seen). It remembers only
+// a target it found: a part that came back to a type still being decided may hold a target through it.
 func (f *Finder) findUnseen(t types.Type, seen map[types.Type]bool) types.Type {
 	if found, ok := f.found[t]; ok {
 		return found

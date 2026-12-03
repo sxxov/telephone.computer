@@ -40,7 +40,7 @@ func crash(ctx context.Context, f *fly, machine, agent string, out io.Writer) er
 		return err
 	}
 	start := time.Now()
-	if _, err := f.run(ctx, "machine", "wait", machine, "--state", "stopped", "--wait-timeout", crashWait.String()); err != nil {
+	if _, err := f.runFly(ctx, "machine", "wait", machine, "--state", "stopped", "--wait-timeout", crashWait.String()); err != nil {
 		return fmt.Errorf("the machine did not stop after the crash: %w", err)
 	}
 	stopped := time.Since(start)
@@ -70,10 +70,10 @@ func crash(ctx context.Context, f *fly, machine, agent string, out io.Writer) er
 
 // crashAgain starts machine once its server has crashed, puts the agent back on it, and waits until the server serves.
 func crashAgain(ctx context.Context, f *fly, machine, agent string) error {
-	if _, err := f.run(ctx, "machine", "start", machine); err != nil {
+	if _, err := f.runFly(ctx, "machine", "start", machine); err != nil {
 		return err
 	}
-	if _, err := f.run(ctx, "machine", "wait", machine, "--state", "started"); err != nil {
+	if _, err := f.runFly(ctx, "machine", "wait", machine, "--state", "started"); err != nil {
 		return err
 	}
 	if err := f.upload(ctx, machine, agent); err != nil {

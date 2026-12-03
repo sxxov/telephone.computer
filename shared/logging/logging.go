@@ -55,14 +55,14 @@ func (h handler) Handle(ctx context.Context, r slog.Record) error {
 	if report {
 		rep = Report{time: r.Time, message: r.Message}
 		for _, m := range h.with {
-			rep.add(m)
+			rep.addAttr(m)
 		}
 	}
 	dropped := 0
 	r.Attrs(func(a slog.Attr) bool {
 		if m, ok := h.allow(a); ok {
 			out.AddAttrs(slog.Attr{Key: m.key, Value: m.value})
-			rep.add(m)
+			rep.addAttr(m)
 		} else {
 			dropped++
 		}

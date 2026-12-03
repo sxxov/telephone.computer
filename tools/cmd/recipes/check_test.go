@@ -108,7 +108,7 @@ func TestRoleFilesMayNameUnbuiltTerritory(t *testing.T) {
 	}
 }
 
-func TestCheckFails(t *testing.T) {
+func TestCheckRepositoryReportsEachProblem(t *testing.T) {
 	recipe := ".claude/skills/add-thing/SKILL.md"
 	cases := []struct {
 		why   string

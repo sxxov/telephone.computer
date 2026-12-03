@@ -164,27 +164,27 @@ func (e *errs) reportReturns(sig *types.Signature, ftype *ast.FuncType, body *as
 			reported := false
 			for i, x := range ret.Results {
 				if e.holdsError(results.At(i).Type()) && !e.isClean(x) {
-					e.report(x)
+					e.reportForeignError(x)
 					reported = true
 				}
 			}
 			if !reported && len(ret.Results) > 0 && foreign(late) {
-				e.report(ret)
+				e.reportForeignError(ret)
 			}
 		case len(ret.Results) == 0:
 			for _, name := range named {
 				if foreign([]*ast.Ident{name}) {
-					e.report(ret)
+					e.reportForeignError(ret)
 				}
 			}
 		case len(ret.Results) == 1 && e.holdsError(results) && !e.isClean(ret.Results[0]) || foreign(late):
-			e.report(ret)
+			e.reportForeignError(ret)
 		}
 		return true
 	})
 }
 
-func (e *errs) report(at ast.Node) {
+func (e *errs) reportForeignError(at ast.Node) {
 	e.pass.Reportf(at.Pos(), "returns an error made outside server/ingest and server/llm, whose text may hold what it "+
 		"was given: wrap it in sensitive.WrapErr where it enters")
 }

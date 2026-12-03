@@ -101,7 +101,7 @@ type fly struct {
 	booted   bool
 }
 
-func (f *fly) run(ctx context.Context, args ...string) ([]byte, error) {
+func (f *fly) runFly(ctx context.Context, args ...string) ([]byte, error) {
 	start := time.Now()
 	var out bytes.Buffer
 	err := f.runner(ctx, command.Spec{Stdout: &out}, "fly", append(args, "--app", f.app.Name)...)
@@ -113,7 +113,7 @@ func (f *fly) run(ctx context.Context, args ...string) ([]byte, error) {
 // and returns its id.
 func (f *fly) createVolume(ctx context.Context) (string, error) {
 	args := append([]string{"volume", "create", "drill", "--region", f.app.Region, "--yes", "--json"}, f.app.volumeArgs...)
-	out, err := f.run(ctx, args...)
+	out, err := f.runFly(ctx, args...)
 	if err != nil {
 		return "", err
 	}
@@ -164,7 +164,7 @@ func (f *fly) createMachine(ctx context.Context, image, name, volume, replica st
 
 // findMachine returns the id of the app's machine named name, or nothing.
 func (f *fly) findMachine(ctx context.Context, name string) (string, error) {
-	out, err := f.run(ctx, "machine", "list", "--json")
+	out, err := f.runFly(ctx, "machine", "list", "--json")
 	if err != nil {
 		return "", err
 	}
@@ -188,7 +188,7 @@ const registryLag = 2 * time.Minute
 func (f *fly) launch(ctx context.Context, args []string) error {
 	start := time.Now()
 	return synthetic.Poll(ctx, 10*time.Second, func() (bool, error) {
-		_, err := f.run(ctx, args...)
+		_, err := f.runFly(ctx, args...)
 		if err != nil && strings.Contains(err.Error(), "MANIFEST_UNKNOWN") && time.Since(start) <= registryLag {
 			return false, nil
 		}
@@ -198,13 +198,13 @@ func (f *fly) launch(ctx context.Context, args []string) error {
 
 // upload puts the agent built at local onto machine.
 func (f *fly) upload(ctx context.Context, machine, local string) error {
-	_, err := f.run(ctx, "ssh", "sftp", "put", "--machine", machine, "--mode", "0755", "--quiet", local, flyAgentPath)
+	_, err := f.runFly(ctx, "ssh", "sftp", "put", "--machine", machine, "--mode", "0755", "--quiet", local, flyAgentPath)
 	return err
 }
 
 // callAgent runs the agent on machine with args and decodes the JSON object it prints last into out.
 func (f *fly) callAgent(ctx context.Context, machine string, out any, args ...string) error {
-	stdout, err := f.run(ctx, "ssh", "console", "--machine", machine, "--quiet", "--command",
+	stdout, err := f.runFly(ctx, "ssh", "console", "--machine", machine, "--quiet", "--command",
 		flyAgentPath+" "+strings.Join(args, " "))
 	if err != nil {
 		return err
@@ -216,7 +216,7 @@ func (f *fly) callAgent(ctx context.Context, machine string, out any, args ...st
 // readKept returns the lines Fly keeps of machine's log, as fly logs --no-tail prints them, which a machine that has
 // stopped still has.
 func (f *fly) readKept(ctx context.Context, machine string) (*alertLines, error) {
-	out, err := f.run(ctx, "logs", "--machine", machine, "--no-tail")
+	out, err := f.runFly(ctx, "logs", "--machine", machine, "--no-tail")
 	logs := &alertLines{}
 	_, _ = logs.Write(out)
 	return logs, err
@@ -240,14 +240,14 @@ func (f *fly) follow(ctx context.Context, machine string) (logs *alertLines, sto
 
 // destroy removes machine and then volume, forgetting each once it is gone.
 func (f *fly) destroy(ctx context.Context, machine, volume string) error {
-	if _, err := f.run(ctx, "machine", "destroy", machine, "--force"); err != nil {
+	if _, err := f.runFly(ctx, "machine", "destroy", machine, "--force"); err != nil {
 		return err
 	}
-	f.machines = remove(f.machines, machine)
-	if _, err := f.run(ctx, "volume", "destroy", volume, "--yes"); err != nil {
+	f.machines = removeID(f.machines, machine)
+	if _, err := f.runFly(ctx, "volume", "destroy", volume, "--yes"); err != nil {
 		return err
 	}
-	f.volumes = remove(f.volumes, volume)
+	f.volumes = removeID(f.volumes, volume)
 	return nil
 }
 
@@ -258,16 +258,16 @@ func (f *fly) clean() error {
 	defer cancel()
 	var err error
 	for _, m := range f.machines {
-		_, mErr := f.run(ctx, "machine", "destroy", m, "--force")
+		_, mErr := f.runFly(ctx, "machine", "destroy", m, "--force")
 		err = errors.Join(err, mErr)
 	}
 	for _, v := range f.volumes {
-		_, vErr := f.run(ctx, "volume", "destroy", v, "--yes")
+		_, vErr := f.runFly(ctx, "volume", "destroy", v, "--yes")
 		err = errors.Join(err, vErr)
 	}
 	return err
 }
 
-func remove(ids []string, id string) []string {
+func removeID(ids []string, id string) []string {
 	return slices.DeleteFunc(ids, func(x string) bool { return x == id })
 }

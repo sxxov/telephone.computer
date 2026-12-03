@@ -7,7 +7,7 @@ import (
 	"telephone.computer/tools/internal/fixture"
 )
 
-func TestCompare(t *testing.T) {
+func TestCompareGeneratedReportsEachDrift(t *testing.T) {
 	cases := []struct {
 		name  string
 		tree  map[string]string

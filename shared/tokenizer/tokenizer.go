@@ -136,7 +136,7 @@ func newUnique() unique {
 	return unique{values: []string{}, seen: map[string]bool{}}
 }
 
-func (list *unique) add(value string) {
+func (list *unique) addValue(value string) {
 	if !list.seen[value] {
 		list.seen[value] = true
 		list.values = append(list.values, value)
@@ -179,14 +179,14 @@ func parseQuery7(query string) Plan {
 			run := []rune(part.text)
 			switch {
 			case part.chinese && len(run) < 3:
-				terms.add(quote(part.text))
+				terms.addValue(quote(part.text))
 			case part.chinese:
 				for _, pair := range listPairs(run) {
-					terms.add(quote(pair))
+					terms.addValue(quote(pair))
 				}
-				confirm.add(part.text)
+				confirm.addValue(part.text)
 			case isSearchable(part.text):
-				terms.add(quote(part.text) + "*")
+				terms.addValue(quote(part.text) + "*")
 			}
 		}
 	}

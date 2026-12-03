@@ -46,7 +46,7 @@ func TestADrillRehearsesHEADsCommitThroughout(t *testing.T) {
 	var ran []fixture.RunnerCall
 	var out strings.Builder
 	run := synthetic.Run{Name: synthetic.Prefix + "test", Tenants: 3, Deleted: 1}
-	got, err := prepare(t.Context(), r.Dir, run, dir, &out, showCommands(t, fixture.FakeRunner(t, &ran)))
+	got, err := prepareDrill(t.Context(), r.Dir, run, dir, &out, showCommands(t, fixture.FakeRunner(t, &ran)))
 	if err != nil {
 		t.Fatal(err)
 	}

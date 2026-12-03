@@ -113,7 +113,7 @@ func checkFlow(x *index, e *errs) {
 		f.checkNode(spec, nil, false) // what an initializer hands on, and the bodies of the literals it holds
 	}
 	for _, decl := range bodies {
-		f.check(decl)
+		f.checkFunc(decl)
 	}
 }
 
@@ -310,9 +310,9 @@ func (f *flow) isOwnField(lhs ast.Expr) bool {
 	})
 }
 
-// check reports each revealed value in decl that goes where it may leave, as consumed says in a consumer's body, and
-// on the content path each error made outside it.
-func (f *flow) check(decl *ast.FuncDecl) {
+// checkFunc reports each revealed value in decl that goes where it may leave, as consumed says in a consumer's body,
+// and on the content path each error made outside it.
+func (f *flow) checkFunc(decl *ast.FuncDecl) {
 	fn, _ := f.pass.TypesInfo.Defs[decl.Name].(*types.Func)
 	f.checkNode(decl.Body, fn, f.isConsumer(decl))
 }
