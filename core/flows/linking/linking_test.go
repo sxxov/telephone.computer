@@ -40,8 +40,8 @@ func TestTheCoreLinksWhatsAppByPairingCodeThroughTheGenericSteps(t *testing.T) {
 		if got := done.GetKind().GetComplete().GetAccountKey(); got != want {
 			t.Fatalf("the typed code gave %v; want the link complete as the account %s", done, want)
 		}
-		// The new account connects on its own once linked, as the connector's login process connects it; the core closes
-		// once it has.
+		// The new account connects on its own once linked, as the connector's login process connects it; the core closes once
+		// it has.
 		synctest.Wait()
 	})
 }
