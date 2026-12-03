@@ -136,8 +136,8 @@ func (s *Server) makeCertificate() []byte {
 	intermediate := details(1, whatsmeow.WACertIssuerSerial, s.intermediate.Pub)
 	leaf := details(2, 1, s.static.Pub)
 	chain, err := proto.Marshal(&waCert.CertChain{
-		Intermediate: &waCert.CertChain_NoiseCertificate{Details: intermediate, Signature: sign(root, intermediate)},
-		Leaf:         &waCert.CertChain_NoiseCertificate{Details: leaf, Signature: sign(s.intermediate, leaf)},
+		Intermediate: &waCert.CertChain_NoiseCertificate{Details: intermediate, Signature: signParts(root, intermediate)},
+		Leaf:         &waCert.CertChain_NoiseCertificate{Details: leaf, Signature: signParts(s.intermediate, leaf)},
 	})
 	if err != nil {
 		s.t.Errorf("phone: %v", err)

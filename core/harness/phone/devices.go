@@ -50,7 +50,7 @@ func (s *Server) saveLinkedDevice(device *store.Device, jid types.JID, phone *ke
 	device.ID = &jid
 	account, err := signDeviceAccount(phone, device.IdentityKey.Pub[:])
 	if err == nil {
-		account.DeviceSignature = sign(device.IdentityKey, whatsmeow.AdvDeviceSignaturePrefix, account.Details,
+		account.DeviceSignature = signParts(device.IdentityKey, whatsmeow.AdvDeviceSignaturePrefix, account.Details,
 			device.IdentityKey.Pub[:], account.AccountSignatureKey)
 		device.Account = account
 		err = device.Save(s.ctx)
@@ -108,6 +108,6 @@ func signDeviceAccount(phone *keys.KeyPair, device []byte) (*waAdv.ADVSignedDevi
 	return &waAdv.ADVSignedDeviceIdentity{
 		Details:             details,
 		AccountSignatureKey: phone.Pub[:],
-		AccountSignature:    sign(phone, whatsmeow.AdvAccountSignaturePrefix, details, device),
+		AccountSignature:    signParts(phone, whatsmeow.AdvAccountSignaturePrefix, details, device),
 	}, nil
 }

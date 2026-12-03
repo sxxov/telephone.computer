@@ -70,7 +70,7 @@ func (s *Server) acceptSend(open *session, node *waBinary.Node) (waBinary.Node, 
 // findPhoneAt is the phone of a linked companion's account that is jid, or nil. s.mu is held.
 func (s *Server) findPhoneAt(jid types.JID) *Phone {
 	for _, companion := range s.companions {
-		if companion.phone.is(jid) {
+		if companion.phone.isPhoneDevice(jid) {
 			return companion.phone
 		}
 	}

@@ -100,7 +100,7 @@ func (p *Phone) registerPairing(transport *noiseTransport, query *waBinary.Node)
 	result := makeResult(query)
 	registration, ok := query.GetOptionalChildByTag("link_code_companion_reg")
 	if p == nil || !ok {
-		return transport.write(queryError(result, "400", "bad-request"))
+		return transport.write(makeQueryError(result, "400", "bad-request"))
 	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -108,7 +108,7 @@ func (p *Phone) registerPairing(transport *noiseTransport, query *waBinary.Node)
 	case "companion_hello":
 		sealed := readChildBytes(&registration, "link_code_pairing_wrapped_companion_ephemeral_pub")
 		if len(sealed) != sealedLength {
-			return transport.write(queryError(result, "400", "bad-request"))
+			return transport.write(makeQueryError(result, "400", "bad-request"))
 		}
 		p.sealed = sealed
 		p.ref = random.Bytes(refLength)
@@ -116,13 +116,13 @@ func (p *Phone) registerPairing(transport *noiseTransport, query *waBinary.Node)
 			Content: []waBinary.Node{{Tag: "link_code_pairing_ref", Content: p.ref}}}}
 		return transport.write(result)
 	case "companion_finish":
-		success, err := p.makeSuccess(readChildBytes(&registration, "link_code_pairing_wrapped_key_bundle"))
+		success, err := p.makeSuccessFromBundle(readChildBytes(&registration, "link_code_pairing_wrapped_key_bundle"))
 		if err != nil {
-			return transport.write(queryError(result, "400", "bad-request"))
+			return transport.write(makeQueryError(result, "400", "bad-request"))
 		}
 		return errors.Join(transport.write(result), transport.write(success))
 	}
-	return transport.write(queryError(result, "400", "bad-request"))
+	return transport.write(makeQueryError(result, "400", "bad-request"))
 }
 
 // EnterPairingCode is the owner typing code, as the companion shows it, under Linked devices: the phone sends its
@@ -198,9 +198,9 @@ func (p *Phone) RotatePairingQR() error {
 	}, Content: []waBinary.Node{{Tag: "pair-device-rotate-qr"}}})
 }
 
-// makeSuccess opens the companion's key bundle, derives the secret the companion derived, and makes the pair-success
-// query that hands the companion its signed identity. p.mu is held.
-func (p *Phone) makeSuccess(bundle []byte) (waBinary.Node, error) {
+// makeSuccessFromBundle opens the companion's key bundle, derives the secret the companion derived, and makes the
+// pair-success query that hands the companion its signed identity. p.mu is held.
+func (p *Phone) makeSuccessFromBundle(bundle []byte) (waBinary.Node, error) {
 	companion, randomness, err := openBundle(p.shared, bundle)
 	if err != nil {
 		return waBinary.Node{}, err
@@ -281,7 +281,8 @@ func openBundle(shared, bundle []byte) (companion, randomness []byte, err error)
 		return nil, nil, errors.New("phone: a short key bundle")
 	}
 	key := hkdfutil.SHA256(shared, bundle[:pairingKeyLength], []byte(bundleInfo), pairingKeyLength)
-	plain, err := gcmutil.Decrypt(key, bundle[pairingKeyLength:pairingKeyLength+nonceLength], bundle[pairingKeyLength+nonceLength:], nil)
+	nonce, sealed := bundle[pairingKeyLength:pairingKeyLength+nonceLength], bundle[pairingKeyLength+nonceLength:]
+	plain, err := gcmutil.Decrypt(key, nonce, sealed, nil)
 	if err != nil {
 		return nil, nil, err
 	}

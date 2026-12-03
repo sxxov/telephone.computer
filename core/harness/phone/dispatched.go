@@ -42,7 +42,7 @@ func WatchDispatched(client *whatsmeow.Client) *Dispatched {
 // own (a push name, a disconnect, a keepalive timeout) are taken in the recording's order, whichever came first. Only a
 // Connected or a KeepAliveTimeout lets fake time run for its event, up to waitFor.
 func (d *Dispatched) Take(recorded any) (any, error) {
-	d.settle()
+	d.collectSeen()
 	want := reflect.TypeOf(recorded)
 	for {
 		// Of the events of its type, the one equal to recorded, if one is: once a sync key comes, whatsmeow dispatches
@@ -82,7 +82,7 @@ func (d *Dispatched) Take(recorded any) (any, error) {
 
 // TakeRest is every event dispatched once the bubble settles that no Take has taken.
 func (d *Dispatched) TakeRest() []any {
-	d.settle()
+	d.collectSeen()
 	return d.pending
 }
 
@@ -95,7 +95,7 @@ func (d *Dispatched) listKinds() string {
 	return fmt.Sprint(kinds)
 }
 
-func (d *Dispatched) settle() {
+func (d *Dispatched) collectSeen() {
 	synctest.Wait()
 	for range len(d.seen) {
 		d.pending = append(d.pending, <-d.seen)

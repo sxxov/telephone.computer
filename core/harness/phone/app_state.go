@@ -122,7 +122,8 @@ func (s *Server) ServeAppState(to types.JID, event *events.AppState) error {
 		return err
 	}
 	return transport.write(waBinary.Node{Tag: "notification",
-		Attrs:   waBinary.Attrs{"from": types.ServerJID, "id": random.String(appStateStanzaIDLength), "t": formatNow(), "type": "server_sync"},
+		Attrs: waBinary.Attrs{"from": types.ServerJID, "id": random.String(appStateStanzaIDLength), "t": formatNow(),
+			"type": "server_sync"},
 		Content: []waBinary.Node{{Tag: "collection", Attrs: waBinary.Attrs{"name": string(patch.Type), "version": version}}},
 	})
 }
@@ -192,13 +193,13 @@ func (a *appState) append(ctx context.Context, patch appstate.PatchInfo) (uint64
 func (s *Server) answerAppState(device types.JID, query *waBinary.Node, result waBinary.Node) waBinary.Node {
 	collection, ok := query.GetOptionalChildByTag("sync", "collection")
 	if !ok {
-		return queryError(result, "400", "bad-request")
+		return makeQueryError(result, "400", "bad-request")
 	}
 	attrs := collection.AttrGetter()
 	name := attrs.String("name")
 	from, _ := attrs.GetUint64("version", false)
 	if !attrs.OK() {
-		return queryError(result, "400", "bad-request")
+		return makeQueryError(result, "400", "bad-request")
 	}
 	answer := waBinary.Node{Tag: "collection", Attrs: waBinary.Attrs{"name": name, "version": "1"}}
 	s.mu.Lock()

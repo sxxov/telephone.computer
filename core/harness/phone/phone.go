@@ -265,7 +265,7 @@ func (s *Server) serveSession(open *session) error {
 					}
 					continue
 				}
-				answer = new(s.answer(jid, node))
+				answer = new(s.answerInfoQuery(jid, node))
 				if _, active := node.GetOptionalChildByTag("active"); active && node.Attrs["xmlns"] == "passive" {
 					// The offline sync, here of nothing, goes before the answer. Either order works: a client that
 					// disconnects on Connected, which the answer brings, drops a frame still in flight
@@ -302,11 +302,11 @@ func (s *Server) serveSession(open *session) error {
 	}
 }
 
-// answer answers one info query from device: the media hosts, its prekeys (an upload, kept count of, and the count),
-// the keys of a device to start a session with, each user's devices, the updates to an app state collection, a
+// answerInfoQuery answers one info query from device: the media hosts, its prekeys (an upload, kept count of, and the
+// count), the keys of a device to start a session with, each user's devices, the updates to an app state collection, a
 // profile picture as not set, a privacy token's issue, a keepalive or passive mode with an empty result, and anything
 // else as not implemented, as WhatsApp answers a query it does not know.
-func (s *Server) answer(device types.JID, query *waBinary.Node) waBinary.Node {
+func (s *Server) answerInfoQuery(device types.JID, query *waBinary.Node) waBinary.Node {
 	result := makeResult(query)
 	switch query.Attrs["xmlns"] {
 	case "w:m":
@@ -350,19 +350,19 @@ func (s *Server) answer(device types.JID, query *waBinary.Node) waBinary.Node {
 	case "w:sync:app:state":
 		return s.answerAppState(device, query, result)
 	case "w:profile:picture": // as for an account that set none
-		return queryError(result, "404", "item-not-found")
+		return makeQueryError(result, "404", "item-not-found")
 	case "privacy": // a privacy token the client issues to a chat it sends to, which the server takes
 		if _, issue := query.GetOptionalChildByTag("tokens"); !issue || query.Attrs["type"] != "set" {
-			return queryError(result, "501", "feature-not-implemented")
+			return makeQueryError(result, "501", "feature-not-implemented")
 		}
 	case "blocklist": // as for an account that blocked no one, addressed by LID
 		if query.Attrs["type"] != "get" {
-			return queryError(result, "501", "feature-not-implemented")
+			return makeQueryError(result, "501", "feature-not-implemented")
 		}
 		result.Content = []waBinary.Node{{Tag: "list", Attrs: waBinary.Attrs{"addressing_mode": "lid"}}}
 	case "passive", "w:p":
 	default:
-		return queryError(result, "501", "feature-not-implemented")
+		return makeQueryError(result, "501", "feature-not-implemented")
 	}
 	return result
 }
@@ -373,7 +373,7 @@ func makeResult(query *waBinary.Node) waBinary.Node {
 		Attrs: waBinary.Attrs{"id": query.Attrs["id"], "type": "result", "from": types.ServerJID}}
 }
 
-func queryError(result waBinary.Node, code, text string) waBinary.Node {
+func makeQueryError(result waBinary.Node, code, text string) waBinary.Node {
 	result.Attrs["type"] = "error"
 	result.Content = []waBinary.Node{{Tag: "error", Attrs: waBinary.Attrs{"code": code, "text": text}}}
 	return result
@@ -404,8 +404,10 @@ type Phone struct {
 	registration *waWa6.ClientPayload_DevicePairingRegistrationData // the pairing companion's keys
 	refs         []string                                           // the references of the QR codes offered to it
 	sealed       []byte                                             // the companion's ephemeral key, sealed under the code
-	ref          []byte                                             // the pairing's reference, which the phone's answers repeat
-	shared       []byte                                             // what the phone's and the companion's ephemeral keys agree on
+	// ref is the pairing's reference, which the phone's answers repeat.
+	ref []byte
+	// shared is what the phone's and the companion's ephemeral keys agree on.
+	shared []byte
 }
 
 // AddPhone gives the fake a phone for user's account, which links each companion that asks it to, in place of any phone
@@ -441,15 +443,15 @@ func (s *Server) findPhone() *Phone {
 // formatNow is the time a node of WhatsApp's server carries, in Unix seconds.
 func formatNow() string { return strconv.FormatInt(time.Now().Unix(), 10) }
 
-// sign is signer's signature of the parts, one after another, as whatsmeow checks a certificate's and a linked
+// signParts is signer's signature of the parts, one after another, as whatsmeow checks a certificate's and a linked
 // device's.
-func sign(signer *keys.KeyPair, parts ...[]byte) []byte {
+func signParts(signer *keys.KeyPair, parts ...[]byte) []byte {
 	signature := ecc.CalculateSignature(ecc.NewDjbECPrivateKey(*signer.Priv), bytes.Join(parts, nil))
 	return signature[:]
 }
 
-// is says whether jid is p, the account's device 0, by its number or its LID.
-func (p *Phone) is(jid types.JID) bool {
+// isPhoneDevice says whether jid is p, the account's device 0, by its number or its LID.
+func (p *Phone) isPhoneDevice(jid types.JID) bool {
 	return jid.Device == 0 && (jid.Server == types.DefaultUserServer && jid.User == p.user ||
 		jid.Server == types.HiddenUserServer && jid.User == p.lid.User)
 }

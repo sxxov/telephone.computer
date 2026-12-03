@@ -61,7 +61,9 @@ func buildCompanionBundle(device *store.Device, lid types.JID) *prekey.Bundle {
 
 // buildRegisteredCompanionBundle is the keys a pairing companion, whose LID is lid, gave the server in its registration
 // payload, as whatsmeow's store/clientpayload.go writes them: its registration id, identity and signed prekey.
-func buildRegisteredCompanionBundle(keys *waWa6.ClientPayload_DevicePairingRegistrationData, lid types.JID) (*prekey.Bundle, error) {
+func buildRegisteredCompanionBundle(keys *waWa6.ClientPayload_DevicePairingRegistrationData, lid types.JID) (
+	*prekey.Bundle, error,
+) {
 	regID, keyID, ident, pub, sig := keys.GetERegid(), keys.GetESkeyID(), keys.GetEIdent(), keys.GetESkeyVal(),
 		keys.GetESkeySig()
 	if len(regID) != 4 || len(keyID) != 3 || len(ident) != 32 || len(pub) != 32 || len(sig) != 64 {
@@ -120,7 +122,7 @@ func (c *linkedCompanion) open(node *waBinary.Node) (*waE2E.Message, error) {
 		return nil, nil
 	}
 	for _, to := range participants.GetChildren() {
-		if jid, _ := to.Attrs["jid"].(types.JID); to.Tag != "to" || !c.phone.is(jid) {
+		if jid, _ := to.Attrs["jid"].(types.JID); to.Tag != "to" || !c.phone.isPhoneDevice(jid) {
 			continue
 		}
 		enc := to.GetChildByTag("enc")
