@@ -87,6 +87,7 @@ lock
 logging
 mappers
 markup
+memory
 message
 migrations
 names

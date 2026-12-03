@@ -16,6 +16,7 @@ import (
 	"maunium.net/go/mautrix/event"
 
 	"telephone.computer/core/bridge"
+	"telephone.computer/core/harness/memory"
 )
 
 // photo is a file the user sends as a photo, of the type mime, which file makes, and what sending it does.
@@ -23,7 +24,7 @@ type photo struct {
 	mime      string
 	file      func(*testing.T) []byte
 	sent      bool // whether it goes, which is with a thumbnail if bounded is false
-	bounded   bool // whether sending it must allocate at most phoneBudget
+	bounded   bool // whether sending it must allocate at most memory.PhoneBudget
 	thumbnail bool
 }
 
@@ -32,18 +33,18 @@ type photo struct {
 var photos = map[string]photo{
 	// Decoding its pixels would take 96 MiB, four times the budget.
 	"a JPEG declaring 8192x8192": {mime: "image/jpeg", file: func(t *testing.T) []byte {
-		return buildDeclaringJPEG(t, 8192, 8192)
+		return memory.BuildDeclaringJPEG(t, 8192, 8192)
 	}, sent: true, bounded: true},
 	// 12 megapixels, which as a progressive image take 86 MiB of samples and coefficients.
 	"a progressive JPEG declaring 4000x3000": {mime: "image/jpeg", file: func(t *testing.T) []byte {
-		return markProgressive(t, buildDeclaringJPEG(t, 4000, 3000))
+		return markProgressive(t, memory.BuildDeclaringJPEG(t, 4000, 3000))
 	}, sent: true, bounded: true},
 	// The same, its frame hidden from a reader that takes extraneous data for a segment, behind a grey frame.
 	"a progressive JPEG behind extraneous data": {mime: "image/jpeg", file: func(t *testing.T) []byte {
-		return hideFrame(t, markProgressive(t, buildDeclaringJPEG(t, 4000, 3000)))
+		return hideFrame(t, markProgressive(t, memory.BuildDeclaringJPEG(t, 4000, 3000)))
 	}, sent: true, bounded: true},
 	"a PNG declaring 8192x8192": {mime: "image/png", file: func(t *testing.T) []byte {
-		return buildDeclaringPNG(t, 8192, 8192)
+		return memory.BuildDeclaringPNG(t, 8192, 8192)
 	}, bounded: true},
 	// Its pixels' bytes overflow 64 bits once counted twice, as an interlaced image's are.
 	"an interlaced 16-bit PNG declaring 2147483647x536870912": {mime: "image/png", file: buildOverflowingPNG,
@@ -87,13 +88,13 @@ func TestAPhotoIsDecodedWithinThePhonesMemory(t *testing.T) {
 				}
 				played.server.AnswerSend(time.Now())
 				// Not parallel, so no other test's allocations join the count.
-				before := measureHeap()
+				before := memory.MeasureHeap()
 				_, err := played.started.matrix.SendViaOutbox(t.Context(), played.chat, bridge.OutboxText{At: time.Now(),
 					File: &bridge.OutboxFile{Kind: event.MsgImage, Staged: "photo", Name: "photo", Mime: tc.mime}})
 				synctest.Wait()
-				if allocated := measureHeap() - before; tc.bounded && allocated > phoneBudget {
+				if allocated := memory.MeasureHeap() - before; tc.bounded && allocated > memory.PhoneBudget {
 					t.Errorf("sending the photo allocated %d MiB; want at most the phone's %d MiB", allocated>>20,
-						phoneBudget>>20)
+						memory.PhoneBudget>>20)
 				}
 				if err != nil {
 					t.Fatal(err)
@@ -148,7 +149,7 @@ func hideFrame(t *testing.T, jpg []byte) []byte {
 // buildOverflowingPNG returns a PNG of one pixel whose header declares it 2147483647x536870912 pixels of 16 bits a
 // channel, interlaced: Go's decoder takes the header, whose pixels' 8 bytes each fit in 64 bits, and twice them do not.
 func buildOverflowingPNG(t *testing.T) []byte {
-	b := encodePNG(t, 1, 1)
+	b := memory.EncodePNG(t, 1, 1)
 	// IHDR's width (16) and height (20), then its bit depth (24), colour type, compression, filter and interlace (28).
 	binary.BigEndian.PutUint32(b[16:], 1<<31-1)
 	binary.BigEndian.PutUint32(b[20:], 1<<29)
