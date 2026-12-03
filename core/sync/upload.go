@@ -14,8 +14,8 @@ import (
 )
 
 const (
-	// liveWait is how long a live upload in the foreground waits for its processing (RFC §7.3), so its summary
-	// arrives in the answer: within the request's bound (window.WaitMax).
+	// liveWait is how long a live upload in the foreground waits for its processing (RFC §7.3), so its summary arrives in
+	// the answer: within the request's bound (window.WaitMax).
 	liveWait = 20 * time.Second
 	// uploadBackoffMin is the wait after a window's first failed upload, which doubles with each failure in a row up to
 	// uploadBackoffMax.
@@ -60,9 +60,8 @@ func (s *Sync) uploadDue(ctx context.Context, keys, etag string, foreground bool
 }
 
 var (
-	// errNotAssigned ends a pass whose upload the server refused as of a chat in no active Space of the user's: the
-	// state the device holds is behind the server's, and the next upload may be refused alike until the device reads
-	// it again.
+	// errNotAssigned ends a pass whose upload the server refused as of a chat in no active Space of the user's: the state
+	// the device holds is behind the server's, and the next upload may be refused alike until the device reads it again.
 	errNotAssigned = errors.New("the server takes no windows of the chat")
 )
 
