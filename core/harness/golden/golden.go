@@ -1,6 +1,6 @@
-// Package golden holds a test's output to a golden file: a file in a testdata folder that keeps what the code
-// under test wrote, which another language's tests, such as the apps' decoders, may read too. A change to the output
-// fails until go test -update rewrites the file, and the golden's diff is what review reads (RFC §9.2).
+// Package golden holds a test's output to a golden file: a file in a testdata folder that keeps what the code under
+// test wrote, which another language's tests, such as the apps' decoders, may read too. A change to the output fails
+// until go test -update rewrites the file, and the golden's diff is what review reads (RFC §9.2).
 package golden
 
 import (
