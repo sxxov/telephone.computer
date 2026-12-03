@@ -7,5 +7,3 @@ rules: mounts sharedowners testsubject
 1 testsubject core/networks/whatsapp/lossless_test.go#
 1 testsubject core/networks/whatsapp/phonesends_test.go#
 1 testsubject core/networks/whatsapp/photos_test.go#
-1 testsubject core/networks/whatsapp/preview_test.go#
-1 testsubject core/networks/whatsapp/quote_test.go#
