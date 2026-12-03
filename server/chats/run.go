@@ -280,7 +280,7 @@ func recall(f *database.File, chat string) ingest.ContextFn {
 		priors := make([]ingest.Prior, 0, min(len(order), recallMax))
 		for _, i := range order[:min(len(order), recallMax)] {
 			row := rows[i]
-			priors = append(priors, ingest.Prior{ID: row.ID, Text: row.Content, SpeakerRef: row.Speaker,
+			priors = append(priors, ingest.Prior{ID: row.ID, Content: row.Content, SpeakerRef: row.Speaker,
 				SubjectRef: row.Subject, SourceStart: time.UnixMilli(row.SourceStart)})
 		}
 		return priors, nil

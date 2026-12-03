@@ -10,9 +10,7 @@ import (
 
 // Extraction (RFC §7.5 steps 3 to 5), ported from v1's pipeline/extract.ts and embed.ts.
 
-// extract embeds the window, reads its prior memories, asks extract_window for its memories, counts those the
-// gateway dropped, resolves the rest's refs and embeds them. A window without text makes no call.
-func extract(ctx context.Context, models *llm.Gateway, w Window, messages []folded, recall ContextFn,
+func extractMemories(ctx context.Context, models *llm.Gateway, w Window, messages []foldedMessage, recall ContextFn,
 	result *Result) error {
 	var texts []sensitive.Text
 	for _, m := range messages {
@@ -32,7 +30,7 @@ func extract(ctx context.Context, models *llm.Gateway, w Window, messages []fold
 	var out llm.ExtractOutput
 	err = retryCall(func(attempt int) error {
 		var err error
-		out, err = models.Extract(ctx, call(w, "extract."+strconv.Itoa(attempt)), p.input)
+		out, err = models.Extract(ctx, identifyCall(w, "extract."+strconv.Itoa(attempt)), p.input)
 		return err
 	})
 	if err != nil {
@@ -48,12 +46,12 @@ func extract(ctx context.Context, models *llm.Gateway, w Window, messages []fold
 	for i, m := range out.Memories {
 		contents[i] = sensitive.NewText(m.Content)
 	}
-	vectors, err := models.Embed(ctx, call(w, "embed"), contents)
+	vectors, err := models.Embed(ctx, identifyCall(w, "embed"), contents)
 	if err != nil {
 		return err
 	}
 	for i, m := range out.Memories {
-		memory := p.resolve(m)
+		memory := p.resolveMemory(m)
 		memory.Vector = vectors[i]
 		result.Memories = append(result.Memories, memory)
 	}
@@ -64,7 +62,7 @@ func extract(ctx context.Context, models *llm.Gateway, w Window, messages []fold
 // chunks' embeddings, from one call, and only the vector reaches the caller.
 func recallPriors(ctx context.Context, models *llm.Gateway, w Window, texts []sensitive.Text, recall ContextFn) ([]Prior,
 	error) {
-	vectors, err := models.Embed(ctx, call(w, "query"), splitTextChunks(texts))
+	vectors, err := models.Embed(ctx, identifyCall(w, "query"), splitTextChunks(texts))
 	if err != nil {
 		return nil, err
 	}
@@ -77,38 +75,4 @@ func recallPriors(ctx context.Context, models *llm.Gateway, w Window, texts []se
 	}
 	priors, failed := recall(ctx, query)
 	return priors, sensitive.WrapErr(failed)
-}
-
-// resolve is a memory the gateway kept, under stored identities: messages at their revisions, senders as sender
-// refs, prior memories and calendar entries by id. It spans its cited messages' send times as the call showed them,
-// cut to llm.InstantUnit, and ends one InstantUnit after the last, exclusive.
-func (p plan) resolve(a llm.ExtractMemory) Memory {
-	source := func(ref string) Source {
-		m := p.messages[ref]
-		return Source{Message: m.id, Revision: m.revision}
-	}
-	memory := Memory{Content: a.Content, Speaker: p.participants.stored[a.SpeakerRef],
-		Subject: p.participants.stored[a.SubjectRef]}
-	for i, ref := range a.SourceRefIDs {
-		memory.Sources = append(memory.Sources, source(ref))
-		at := p.messages[ref].sentAt.UTC().Truncate(llm.InstantUnit)
-		if i == 0 || at.Before(memory.SourceStart) {
-			memory.SourceStart = at
-		}
-		if end := at.Add(llm.InstantUnit); i == 0 || end.After(memory.SourceEnd) {
-			memory.SourceEnd = end
-		}
-	}
-	for _, ref := range a.SupersedesIDs {
-		memory.Supersedes = append(memory.Supersedes, p.memories[ref])
-	}
-	for _, e := range a.Calendar {
-		entry := Entry{Kind: e.Kind, Previous: p.calendar[e.PreviousEntryID], FromDate: e.FromDate, ToDate: e.ToDate,
-			FromAt: e.FromAt, ToAt: e.ToAt, TimeZone: e.TimeZone}
-		if e.TimeZoneSourceRefID != "" {
-			entry.TimeZoneSource = source(e.TimeZoneSourceRefID)
-		}
-		memory.Calendar = append(memory.Calendar, entry)
-	}
-	return memory
 }

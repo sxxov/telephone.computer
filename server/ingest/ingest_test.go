@@ -64,7 +64,7 @@ func makeSample() ingest.Window {
 
 // makePrior returns the chat's one memory near the window: Aisha told Daniel of a workshop.
 func makePrior() []ingest.Prior {
-	return []ingest.Prior{{ID: "P1", Text: `The workshop is on 2026-10-05 <b>"early"</b>`,
+	return []ingest.Prior{{ID: "P1", Content: `The workshop is on 2026-10-05 <b>"early"</b>`,
 		SpeakerRef: ingest.FormatSenderRef("chat-1", aisha), SubjectRef: ingest.FormatSenderRef("chat-1", me),
 		SourceStart: time.Date(2026, 9, 23, 1, 0, 0, 0, time.UTC),
 		Calendar:    []llm.CalendarHead{{ID: "e1", Kind: llm.CalendarDate, FromDate: "2026-10-05", ToDate: "2026-10-06"}}}}
@@ -80,7 +80,7 @@ const (
 	replyable = `{"targets":[{"id":"s1","replyable":true},{"id":"s2","replyable":false},{"id":"s3","replyable":true}]}`
 )
 
-func TestProcessAsksWhatV1AskedAndResolvesTheAnswers(t *testing.T) {
+func TestRunPipelineAsksWhatV1AskedAndResolvesTheAnswers(t *testing.T) {
 	t.Parallel()
 	v1, err := readV1Window()
 	if err != nil {
@@ -118,13 +118,13 @@ func TestProcessAsksWhatV1AskedAndResolvesTheAnswers(t *testing.T) {
 			Targets: 2, WithoutText: 1, Foreign: 1},
 	}
 	if fmt.Sprintf("%+v", got) != fmt.Sprintf("%+v", want) {
-		t.Errorf("Process = %+v\nwant %+v", got, want)
+		t.Errorf("RunPipeline = %+v\nwant %+v", got, want)
 	}
 }
 
 // A window fails with the provider's failure when the provider is down, out of budget or answers unusably twice, and
 // skips media it refuses; a window of nothing but such media makes no other call.
-func TestProcessFailsOnlyWhatTheProviderCannotDo(t *testing.T) {
+func TestRunPipelineFailsOnlyWhatTheProviderCannotDo(t *testing.T) {
 	t.Parallel()
 	v1, err := readV1Window()
 	if err != nil {
@@ -163,7 +163,7 @@ func TestProcessFailsOnlyWhatTheProviderCannotDo(t *testing.T) {
 				return makePrior(), nil
 			})
 			if kind := llm.ReadFailureKind(err); kind != tc.kind {
-				t.Errorf("Process failed as %s (%v), want %s", kind, err, tc.kind)
+				t.Errorf("RunPipeline failed as %s (%v), want %s", kind, err, tc.kind)
 			}
 		})
 	}
@@ -181,12 +181,12 @@ func TestAWindowItsCallerLeftFailsAsAborted(t *testing.T) {
 	var f *llm.Failure
 	if !errors.As(err, &f) || f.Kind != llm.Timeout || !f.Retryable || f.Code != "aborted" ||
 		!errors.Is(err, context.Canceled) {
-		t.Errorf("Process failed with %v, want a retryable timeout, aborted, whose cause is context.Canceled", err)
+		t.Errorf("RunPipeline failed with %v, want a retryable timeout, aborted, whose cause is context.Canceled", err)
 	}
 }
 
 // The tenant store's error, which may quote what it read, leaves RunPipeline redacted, and still says what it was.
-func TestAContextErrorLeavesProcessRedacted(t *testing.T) {
+func TestAContextErrorLeavesRunPipelineRedacted(t *testing.T) {
 	t.Parallel()
 	v1, err := readV1Window()
 	if err != nil {
@@ -202,6 +202,6 @@ func TestAContextErrorLeavesProcessRedacted(t *testing.T) {
 	})
 	if printed := fmt.Sprintf("%v %+v %#v", err, err, err); strings.Contains(printed, sink.Sentinel) ||
 		!errors.Is(err, context.DeadlineExceeded) {
-		t.Errorf("Process = %s, want it redacted and a deadline", printed)
+		t.Errorf("RunPipeline = %s, want it redacted and a deadline", printed)
 	}
 }

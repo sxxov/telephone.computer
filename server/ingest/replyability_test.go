@@ -11,13 +11,13 @@ import (
 )
 
 // makeIncoming returns n window messages from a, the first after the context bundle's one.
-func makeIncoming(n int) []folded {
-	out := []folded{{id: "c0", sender: "a", text: sensitive.NewText("are you free?"), context: true}}
+func makeIncoming(n int) []foldedMessage {
+	out := []foldedMessage{{id: "c0", sender: "a", text: sensitive.NewText("are you free?"), context: true}}
 	for i := range n {
-		out = append(out, folded{id: "m" + strconv.Itoa(i), sender: "a", sentAt: time.Unix(int64(i), 0),
+		out = append(out, foldedMessage{id: "m" + strconv.Itoa(i), sender: "a", sentAt: time.Unix(int64(i), 0),
 			text: sensitive.NewText("hi " + strconv.Itoa(i))})
 	}
-	return append(out, folded{id: "me", sender: "b", text: sensitive.NewText("ok")})
+	return append(out, foldedMessage{id: "me", sender: "b", text: sensitive.NewText("ok")})
 }
 
 // A context message is read and never classified; the owner, named, is listed; a window past a call's targets
@@ -29,7 +29,7 @@ func TestReplyabilityCallsReadTheContextAndSplitByTargets(t *testing.T) {
 		return p.ID == "p2" && p.Self && sensitive.RevealText(p.Name) == "Daniel"
 	}
 	for name, tc := range map[string]struct {
-		messages []folded
+		messages []foldedMessage
 		// targets and messages per call
 		targets, shown []int
 	}{
@@ -38,11 +38,11 @@ func TestReplyabilityCallsReadTheContextAndSplitByTargets(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			entries, owners, _ := replyEntries(w, tc.messages)
+			entries, owners, _ := listReplyEntries(w, tc.messages)
 			var targets, shown []int
 			var first llm.ClassifyInput
 			for i, s := range splitSpans(entries, owners) {
-				input, _ := buildCall(entries, owners, s)
+				input, _ := buildClassifyInput(entries, owners, s)
 				if i == 0 {
 					first = input
 				}

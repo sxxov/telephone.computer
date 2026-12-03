@@ -12,12 +12,10 @@ import (
 // The pipeline's own reads of content, all here. Each returns content only as a new sensitive value, or a fact about
 // it that holds none of it.
 
-// isBlankText says text is empty or white space.
 func isBlankText(text sensitive.Text) bool {
 	return strings.TrimSpace(sensitive.RevealText(text)) == ""
 }
 
-// foldText joins the texts that are not blank, a line apart: a message's parts, each media part's text after its own.
 func foldText(texts []sensitive.Text) sensitive.Text {
 	var kept []string
 	for _, text := range texts {

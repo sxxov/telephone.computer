@@ -17,7 +17,6 @@ import (
 // trips without one window holding many of the provider's connections.
 const mediaConcurrency = 4
 
-// The labels media text carries inside its message.
 const (
 	audioLabel = "audio transcript"
 	imageLabel = "text in image"
@@ -26,19 +25,19 @@ const (
 // normalize folds w's messages, then its context bundle's, and counts the media parts that gave no text. A provider
 // that is down, slow or out of budget fails the window; media no call can read (refused, unusable, of a type no model
 // takes) is skipped.
-func normalize(ctx context.Context, models *llm.Gateway, w Window) ([]folded, int, error) {
+func normalize(ctx context.Context, models *llm.Gateway, w Window) ([]foldedMessage, int, error) {
 	texts, skipped, err := readMediaTexts(ctx, models, w)
 	if err != nil {
 		return nil, 0, err
 	}
-	out := make([]folded, 0, len(w.Context)+len(w.Messages))
+	out := make([]foldedMessage, 0, len(w.Context)+len(w.Messages))
 	for _, m := range w.Context {
 		parts := make([]sensitive.Text, len(m.Parts))
 		for i, part := range m.Parts {
 			parts[i] = part.Text
 		}
-		out = append(out, folded{id: m.ID, revision: m.Revision, sender: m.Sender, replyTo: m.ReplyTo, sentAt: m.SentAt,
-			text: foldText(parts), context: true})
+		out = append(out, foldedMessage{id: m.ID, revision: m.Revision, sender: m.Sender, replyTo: m.ReplyTo,
+			sentAt: m.SentAt, text: foldText(parts), context: true})
 	}
 	for i, m := range w.Messages {
 		var parts []sensitive.Text
@@ -48,8 +47,8 @@ func normalize(ctx context.Context, models *llm.Gateway, w Window) ([]folded, in
 				parts = append(parts, text)
 			}
 		}
-		out = append(out, folded{id: m.ID, revision: m.Revision, sender: m.Sender, replyTo: m.ReplyTo, sentAt: m.SentAt,
-			text: foldText(parts)})
+		out = append(out, foldedMessage{id: m.ID, revision: m.Revision, sender: m.Sender, replyTo: m.ReplyTo,
+			sentAt: m.SentAt, text: foldText(parts)})
 	}
 	return out, skipped, nil
 }
@@ -77,13 +76,13 @@ func readMediaTexts(ctx context.Context, models *llm.Gateway, w Window) (map[[2]
 	}
 	for _, at := range parts {
 		slots <- struct{}{}
-		if window.Err() != nil { // a call failed the window, or its caller left: start no other
+		if window.Err() != nil {
 			break
 		}
 		calls.Go(func() {
 			defer func() { <-slots }()
 			key := "media." + strconv.Itoa(at[0]) + "." + strconv.Itoa(at[1])
-			text, err := readMediaText(window, models, call(w, key), w.Messages[at[0]].Parts[at[1]].Media)
+			text, err := readMediaText(window, models, identifyCall(w, key), w.Messages[at[0]].Parts[at[1]].Media)
 			mu.Lock()
 			defer mu.Unlock()
 			switch {
@@ -100,16 +99,14 @@ func readMediaTexts(ctx context.Context, models *llm.Gateway, w Window) (map[[2]
 	calls.Wait()
 	switch {
 	case len(failed) > 0:
-		return nil, 0, pickFirstFailure(failed)
+		return nil, 0, pickWindowFailure(failed)
 	case ctx.Err() != nil:
 		return nil, 0, llm.BuildAbortedFailure(ctx.Err())
 	}
 	return texts, skipped, nil
 }
 
-// errUnread is media no model reads (llm.ChooseMediaTask): a type none takes, an image that is not what it claims, a
-// voice note too long.
-var errUnread = errors.New("ingest: media no model reads")
+var errUnreadableMedia = errors.New("ingest: media no model reads")
 
 // readMediaText returns one attachment's text, quoted and labelled: an image's printed text, or a voice note's words.
 func readMediaText(ctx context.Context, models *llm.Gateway, c llm.Call, media Media) (sensitive.Text, error) {
@@ -128,11 +125,9 @@ func readMediaText(ctx context.Context, models *llm.Gateway, c llm.Call, media M
 		return quoteText(audioLabel, text)
 	case llm.ExtractWindow, llm.ClassifyReplyability, llm.Embed:
 	}
-	return sensitive.Text{}, errUnread
+	return sensitive.Text{}, errUnreadableMedia
 }
 
-// isTransient reports whether err may pass if the window is sent again: a timeout, a rate or spend limit, or a provider
-// failure that may pass.
 func isTransient(err error) bool {
 	var f *llm.Failure
 	if !errors.As(err, &f) {
@@ -148,9 +143,8 @@ func isTransient(err error) bool {
 	return false
 }
 
-// pickFirstFailure returns the failure a window reports among several: a spend limit decides how the window is held,
-// whatever else failed beside it (C143); otherwise the first.
-func pickFirstFailure(failed []error) error {
+// A spend limit decides how the window is held, whatever else failed beside it (C143).
+func pickWindowFailure(failed []error) error {
 	for _, err := range failed {
 		if llm.ReadFailureKind(err) == llm.SpendLimited {
 			return err
