@@ -84,7 +84,6 @@ func listContacts(ctx context.Context, ul *bridgev2.UserLogin, query string) ([]
 	return resp.Results, nil
 }
 
-// findAccount finds the account the account key names (canon.FormatAccountKey), or nil for none.
 func (s *Service) findAccount(accountKey string) *bridgev2.UserLogin {
 	br, err := s.loadBridge()
 	if err != nil {
