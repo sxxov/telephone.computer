@@ -44,13 +44,11 @@ rules: mounts sharedowners testsubject
 1 testsubject server/chats/races_test.go#
 1 testsubject server/cmd/server/restore_test.go#
 1 testsubject server/deferred/kinds_test.go#
-1 testsubject server/identity/delete_test.go#
 1 testsubject server/identity/email_test.go#
 1 testsubject server/identity/export_test.go#
 1 testsubject server/identity/push_test.go#
 1 testsubject server/ingest/process_test.go#
 1 testsubject server/llm/form_test.go#
-1 testsubject server/replica/erase_test.go#
 1 testsubject server/replica/export_test.go#
 1 testsubject server/sentry/export_test.go#
 1 testsubject server/spaces/roles_test.go#
