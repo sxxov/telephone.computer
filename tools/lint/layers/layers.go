@@ -111,7 +111,7 @@ func checkImports(pass *analysis.Pass, file *ast.File, from int, test bool) {
 // New…Handler other than as an argument of api.Mount.
 func checkServing(pass *analysis.Pass, file *ast.File) {
 	generated := scope.IsGeneratedFile(pass, file)
-	mounted := mountArguments(pass, file)
+	mounted := listMountArguments(pass, file)
 	ast.Inspect(file, func(node ast.Node) bool {
 		ident, ok := node.(*ast.Ident)
 		if !ok {
@@ -139,8 +139,8 @@ func checkServing(pass *analysis.Pass, file *ast.File) {
 	})
 }
 
-// mountArguments returns the names that file passes straight to api.Mount, as the function it is called with.
-func mountArguments(pass *analysis.Pass, file *ast.File) map[*ast.Ident]bool {
+// listMountArguments returns the names that file passes straight to api.Mount, as the function it is called with.
+func listMountArguments(pass *analysis.Pass, file *ast.File) map[*ast.Ident]bool {
 	mounted := map[*ast.Ident]bool{}
 	ast.Inspect(file, func(node ast.Node) bool {
 		call, ok := node.(*ast.CallExpr)

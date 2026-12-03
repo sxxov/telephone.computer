@@ -28,7 +28,7 @@ description: Write a test of our tooling: a Go analyzer, a Kotlin rule, an arch 
 
 ## Reference
 - `tools/lint/sleep/sleep_test.go#TestNoSleep`; with build-excluded files,
-  `tools/lint/tap/tap_test.go#TestFixtures`. `tools/lint/migrations`: the arch test.
+  `tools/lint/tap/tap_test.go#TestTap`. `tools/lint/migrations`: the arch test.
 - `tools/lint/logging/core_test.go#TestTheCoreRuleFailsWhenSharedLoggingHasNoErr`: a run that must fail.
 - Kotlin rules: `android/lint/findings` and `tools/lint/kotlin/kotlin_test.go#TestKotlinRulesFindTheMarks`.
 - `tools/cmd/drill/build_test.go#TestADrillRehearsesHEADsCommitThroughout`: a tool's own test against the real tool,

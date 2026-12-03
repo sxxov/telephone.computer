@@ -58,9 +58,9 @@ var Analyzer = scope.Confine(&analysis.Analyzer{
 // protogen derives from the descriptors: "import/path.Message.Field" for its struct field,
 // "import/path.Message.GetField" for its getter, and "import/path.Message_Field.Field" for a oneof member's field in
 // its wrapper type.
-var members = sync.OnceValues(goMembers)
+var members = sync.OnceValues(listGoMembers)
 
-func goMembers() (map[string]protoreflect.FieldDescriptor, error) {
+func listGoMembers() (map[string]protoreflect.FieldDescriptor, error) {
 	req := &pluginpb.CodeGeneratorRequest{}
 	added := map[string]bool{}
 	var add func(protoreflect.FileDescriptor)
@@ -95,11 +95,11 @@ func goMembers() (map[string]protoreflect.FieldDescriptor, error) {
 				if !privacy.IsWithheld(f.Desc) {
 					continue
 				}
-				owner := goName(m.GoIdent)
+				owner := formatGoName(m.GoIdent)
 				index[owner+"."+f.GoName] = f.Desc
 				index[owner+".Get"+f.GoName] = f.Desc // protoc-gen-go's getter, which protogen does not name
 				if f.Oneof != nil && !f.Oneof.Desc.IsSynthetic() {
-					index[goName(f.GoIdent)+"."+f.GoName] = f.Desc
+					index[formatGoName(f.GoIdent)+"."+f.GoName] = f.Desc
 				}
 			}
 		}
@@ -110,7 +110,9 @@ func goMembers() (map[string]protoreflect.FieldDescriptor, error) {
 	return index, nil
 }
 
-func goName(ident protogen.GoIdent) string { return string(ident.GoImportPath) + "." + ident.GoName }
+func formatGoName(ident protogen.GoIdent) string {
+	return string(ident.GoImportPath) + "." + ident.GoName
+}
 
 // writers write a message out whole, every field, as its String() does.
 var writers = map[string]bool{
@@ -156,7 +158,7 @@ func (c *checker) isRefused(fd protoreflect.FieldDescriptor) bool {
 	return c.strict && (!c.reader || !privacy.IsSecret(fd))
 }
 
-// reportUse reports a use of fd that refused refuses.
+// reportUse reports a use of fd that isRefused refuses.
 func (c *checker) reportUse(pos token.Pos, fd protoreflect.FieldDescriptor) {
 	if privacy.IsSecret(fd) {
 		c.pass.Reportf(pos, "uses %s: here a secret is a sensitive.Secret, which the generated handlers make, and only "+

@@ -15,17 +15,17 @@ import (
 // shows one that c's list, whose source is list, leaves out.
 func listProblems(files map[string]string, c catalogue, list string) []string {
 	views := map[string]bool{}
-	for _, match := range listed.FindAllStringSubmatch(list, -1) {
+	for _, match := range listedPattern.FindAllStringSubmatch(list, -1) {
 		views[match[2]] = true
 	}
 	var out []string
 	for _, name := range slices.Sorted(maps.Keys(files)) {
 		for i, line := range strings.Split(files[name], "\n") {
-			found := preview.FindStringSubmatch(line)
+			found := previewPattern.FindStringSubmatch(line)
 			if found == nil {
 				continue
 			}
-			view := onePreview.FindStringSubmatch(found[1])
+			view := onePreviewPattern.FindStringSubmatch(found[1])
 			switch {
 			case view == nil:
 				out = append(out, fmt.Sprintf("%s:%d: a preview shows one view of its own, which its snapshot draws too, "+
@@ -119,7 +119,7 @@ func TestEveryPreviewIsListedForASnapshot(t *testing.T) {
 			}
 			count := 0
 			for _, source := range files {
-				count += len(preview.FindAllString(source, -1))
+				count += len(previewPattern.FindAllString(source, -1))
 			}
 			if count == 0 {
 				t.Fatalf("%s has no preview: the test reads the wrong folder", c.sources)

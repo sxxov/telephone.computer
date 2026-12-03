@@ -17,7 +17,7 @@ var want = regexp.MustCompile("// want `([^`]*)`")
 // builds with and without the recorder tag, and holds its findings to the `// want` marks in every Go file of the
 // fixture, those the loaded build leaves out included (analysistest reads those only for its own analyzers): the same
 // findings whichever build is type-checked.
-func TestFixtures(t *testing.T) {
+func TestTap(t *testing.T) {
 	for _, module := range []string{"runtime", "untagged", "core"} {
 		for _, tags := range []string{"", Tag} {
 			t.Run(module+"/tags="+tags, func(t *testing.T) {

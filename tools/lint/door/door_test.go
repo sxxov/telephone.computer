@@ -48,10 +48,10 @@ type access struct {
 	selects, returns bool
 }
 
-// prepare returns what SQLite reports of statement, prepared on db's schema and never run: the tables its authorizer
-// reports an SQLITE_READ of, and an SQLITE_INSERT, SQLITE_UPDATE or SQLITE_DELETE of; whether it reports an
-// SQLITE_SELECT; and whether the statement's program has a ResultRow, as a SELECT's and a RETURNING clause's do.
-func prepare(ctx context.Context, db *sql.DB, statement string) (access, error) {
+// prepareStatement returns what SQLite reports of statement, prepared on db's schema and never run: the tables its
+// authorizer reports an SQLITE_READ of, and an SQLITE_INSERT, SQLITE_UPDATE or SQLITE_DELETE of; whether it reports
+// an SQLITE_SELECT; and whether the statement's program has a ResultRow, as a SELECT's and a RETURNING clause's do.
+func prepareStatement(ctx context.Context, db *sql.DB, statement string) (access, error) {
 	conn, err := db.Conn(ctx)
 	if err != nil {
 		return access{}, err
@@ -104,7 +104,7 @@ func findReaders(ctx context.Context, db *sql.DB, file string) ([]string, error)
 			end = headers[i+1][0]
 		}
 		name := file[h[2]:h[3]]
-		a, err := prepare(ctx, db, parameter.ReplaceAllString(file[h[0]:end], "@$1"))
+		a, err := prepareStatement(ctx, db, parameter.ReplaceAllString(file[h[0]:end], "@$1"))
 		if err != nil {
 			return nil, fmt.Errorf("prepare %s: %w", name, err)
 		}

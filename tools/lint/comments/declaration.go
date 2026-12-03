@@ -86,7 +86,8 @@ func listOwnedFields(spec *ast.TypeSpec) []*ast.Field {
 	return nil
 }
 
-// findSpecDeclarationDoc returns the doc of spec, which go/parser gives decl when it declares spec alone, unparenthesized.
+// findSpecDeclarationDoc returns the doc of spec, which go/parser gives decl when it declares spec alone,
+// unparenthesized.
 func findSpecDeclarationDoc(decl *ast.GenDecl, spec ast.Spec) *ast.CommentGroup {
 	var doc *ast.CommentGroup
 	switch spec := spec.(type) {

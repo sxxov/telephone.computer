@@ -164,7 +164,7 @@ func checkRunsEveryCheckTask(ctx context.Context, dir string, env []string,
 
 // taskRules hold every task; each runs on the repository's tasks and on testdata's.
 var taskRules = []func(map[string]mise.Task) []problem{
-	checkEmulatorsSaveNoSnapshot, checkOneLiners, goTestsStopWhenHung, checkGradleVerifiesEveryDependency,
+	checkEmulatorsSaveNoSnapshot, checkOneLiners, checkGoTestsStopWhenHung, checkGradleVerifiesEveryDependency,
 }
 
 // checkGradleVerifiesEveryDependency: no task's gradle command loosens Gradle's dependency verification, which fails a
@@ -344,11 +344,11 @@ func checkMetadataLoosens(file func(string) string) ([]baselines.Finding, error)
 		"configures dependency verification other than as reviewed: "+strings.Join(reviewedVerification, ""))}, nil
 }
 
-// goTestsStopWhenHung: every go test a task runs passes -timeout, a stop for hung tests, whether the task runs it or a
-// wrapper it runs does, as tools/cmd/work runs it once per tested build. Without one, a test that waits on what never
-// comes holds the run for go test's default 10 minutes. It is no budget: RFC 9.1's budgets are measured. The gate and
-// the nightly run go test only through tasks.
-func goTestsStopWhenHung(tasks map[string]mise.Task) []problem {
+// checkGoTestsStopWhenHung: every go test a task runs passes -timeout, a stop for hung tests, whether the task runs it
+// or a wrapper it runs does, as tools/cmd/work runs it once per tested build. Without one, a test that waits on what
+// never comes holds the run for go test's default 10 minutes. It is no budget: RFC 9.1's budgets are measured. The
+// gate and the nightly run go test only through tasks.
+func checkGoTestsStopWhenHung(tasks map[string]mise.Task) []problem {
 	var found []problem
 	for name, task := range tasks {
 		for _, words := range splitCommands(listScripts(task)) {

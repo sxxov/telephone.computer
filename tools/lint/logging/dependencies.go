@@ -8,8 +8,6 @@ import (
 	"telephone.computer/tools/internal/scope"
 )
 
-// What the logger is, and the dependencies it goes to none of, which would log text of their own.
-
 // isDependency reports whether pkgPath is a package of a module outside the repository and the standard library, whose
 // import paths start with a domain.
 func isDependency(pkgPath string) bool {

@@ -148,7 +148,7 @@ func run(pass *analysis.Pass) (any, error) {
 	return nil, nil
 }
 
-const markupOf = "markup enters through markup.Sanitize, the sanitizer, and only sqlc's code under gen/ reads a row's back"
+const markupMessage = "markup enters through markup.Sanitize, the sanitizer, and only sqlc's code under gen/ reads a row's back"
 
 // checkMarkup reports, in file unless it is generated, each place code can call scan, HTML.Scan (reach.ListUses): a
 // selection, called or as a value; a value whose methods include it converted to an interface or a type parameter,
@@ -157,17 +157,17 @@ func checkMarkup(pass *analysis.Pass, file *ast.File, scan *types.Func) {
 	if scope.IsGeneratedFile(pass, file) {
 		return
 	}
-	name := func(t types.Type) string { return types.TypeString(t, types.RelativeTo(pass.Pkg)) }
+	formatType := func(t types.Type) string { return types.TypeString(t, types.RelativeTo(pass.Pkg)) }
 	for use := range reach.ListUses(pass.TypesInfo, file, scan) {
 		switch use.Kind {
 		case reach.Selected:
-			pass.Reportf(use.At.Pos(), "HTML.Scan makes markup that markup.Sanitize never saw: %s", markupOf)
+			pass.Reportf(use.At.Pos(), "HTML.Scan makes markup that markup.Sanitize never saw: %s", markupMessage)
 		case reach.Instantiated:
 			pass.Reportf(use.At.Pos(), "instantiates %s with %s, whose methods or its pointer's include HTML.Scan, which "+
-				"its code could call: %s", use.At, name(use.Type), markupOf)
+				"its code could call: %s", use.At, formatType(use.Type), markupMessage)
 		case reach.Converted:
 			pass.Reportf(use.At.Pos(), "converts %s, whose methods include HTML.Scan, to %s, through which database/sql "+
-				"or a type assertion calls it: %s", name(use.Type), name(use.To), markupOf)
+				"or a type assertion calls it: %s", formatType(use.Type), formatType(use.To), markupMessage)
 		}
 	}
 }
@@ -239,7 +239,7 @@ func markGiven(pass *analysis.Pass, call *ast.CallExpr, given map[*ast.Ident]boo
 // .. climbs inside /proc rather than back to /dev; and Linux's symlinks to the standard descriptors in /proc/self/fd.
 var procfs = []string{"/proc", "/dev/fd", "/dev/core", "/dev/stdin", "/dev/stdout", "/dev/stderr"}
 
-// checkProc reports each constant path that leads into /proc (intoProc), written as a literal, a named constant, a sum
+// checkProc reports each constant path that leads into /proc (isIntoProc), written as a literal, a named constant, a sum
 // of constants, or the leading constant arguments of filepath.Join or path.Join. A path built at run time is a matter
 // for review.
 func checkProc(pass *analysis.Pass, file *ast.File) {

@@ -61,20 +61,20 @@ var Analyzer = scope.Confine(&analysis.Analyzer{
 
 func run(pass *analysis.Pass) (any, error) {
 	for _, file := range pass.Files {
-		check(pass, file, pass.Fset.File(file.Pos()).Name(), true)
+		checkHookWrites(pass, file, pass.Fset.File(file.Pos()).Name(), true)
 	}
 	ignored, err := scope.ParseTagIgnored(pass, parser.ParseComments|parser.SkipObjectResolution)
 	if err != nil {
 		return nil, err
 	}
 	for _, file := range ignored {
-		check(pass, file, pass.Fset.File(file.Pos()).Name(), false)
+		checkHookWrites(pass, file, pass.Fset.File(file.Pos()).Name(), false)
 	}
 	return nil, nil
 }
 
-// check reports file's writes to the hook. typed says whether pass.TypesInfo covers file.
-func check(pass *analysis.Pass, file *ast.File, name string, typed bool) {
+// checkHookWrites reports file's writes to the hook. typed says whether pass.TypesInfo covers file.
+func checkHookWrites(pass *analysis.Pass, file *ast.File, name string, typed bool) {
 	local, dot := names.FindBinding(file, Connector)
 	if local == "" && !dot {
 		return

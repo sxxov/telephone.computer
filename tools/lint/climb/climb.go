@@ -61,7 +61,7 @@ func (c checker) visit(node ast.Node) bool {
 		if !joins[names.FormatFull(typeutil.Callee(c.pass.TypesInfo, node))] || node.Ellipsis.IsValid() {
 			return true
 		}
-		c.join(node)
+		c.judgeJoin(node)
 		return false
 	case *ast.CompositeLit:
 		if c.setsAField(node) {
@@ -88,9 +88,9 @@ func (c checker) visit(node ast.Node) bool {
 	return true
 }
 
-// join judges a call of one of joins by its leading constants, one path from the test's folder. A constant after a
+// judgeJoin judges a call of one of joins by its leading constants, one path from the test's folder. A constant after a
 // variable is relative to what the variable holds, so it is not judged.
-func (c checker) join(call *ast.CallExpr) {
+func (c checker) judgeJoin(call *ast.CallExpr) {
 	var elements []string
 	for _, arg := range call.Args {
 		value, ok := c.readConstantString(arg)
