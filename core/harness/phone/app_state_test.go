@@ -70,7 +70,8 @@ func shareAppStateKey(t *testing.T, server *Server, companion types.JID, seen *D
 	if err != nil {
 		t.Fatal(err)
 	}
-	if protocol := message.(*events.Message).Message.GetProtocolMessage(); protocol.GetType() != waE2E.ProtocolMessage_APP_STATE_SYNC_KEY_SHARE {
+	protocol := message.(*events.Message).Message.GetProtocolMessage()
+	if protocol.GetType() != waE2E.ProtocolMessage_APP_STATE_SYNC_KEY_SHARE {
 		t.Fatal("the client received no app-state key share message")
 	}
 	for _, name := range appstate.AllPatchNames {

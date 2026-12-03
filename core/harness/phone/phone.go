@@ -1,19 +1,18 @@
-// Package phone is a fake of WhatsApp's servers that whatsmeow, and mautrix-whatsapp above it, run their own
-// code against (RFC 9.2, step 5): the Noise handshake under a certificate chain, the login, answers to the info
-// queries a session sends, an ack for each message, and a media host that keeps uploads and the phone's history blobs,
-// serves them back and deletes them on request. It runs
-// on httptest's in-memory network, so a test runs it inside a synctest bubble, where a keepalive's 30 s pass at once.
-// Its controls take the network away (SetOffline) and leave a socket open but silent (Silence), the half-open socket
-// whatsmeow must give up on, so a test covers connect, half-open and reconnect paths. Its Phone pairs a companion by
-// pairing code; Linked's are linked already. It holds nothing back for an offline sync.
+// Package phone is a fake of WhatsApp's servers that whatsmeow, and mautrix-whatsapp above it, run their own code
+// against (RFC 9.2, step 5): the Noise handshake under a certificate chain, the login, answers to the info queries a
+// session sends, an ack for each message, and a media host that keeps uploads and the phone's history blobs, serves
+// them back and deletes them on request. It runs on httptest's in-memory network, so a test runs it inside a synctest
+// bubble, where a keepalive's 30 s pass at once. Its controls take the network away (SetOffline) and leave a socket
+// open but silent (Silence), the half-open socket whatsmeow must give up on, so a test covers connect, half-open and
+// reconnect paths. Its Phone pairs a companion by pairing code; Linked's are linked already. It holds nothing back for
+// an offline sync.
 //
 // whatsmeow checks the chain against whatsmeow.WACertPubKey, a package variable. The first New of a process sets it,
 // once, to the public half of the process's one test root key, so no test swaps it under another's handshake. A client
-// reaches the fake through the HTTP clients Linked gives it, for its socket and its media alike: whatsmeow's
-// socket.URL is a constant, so the URL stays WhatsApp's. A bridge reaches it through Settings, which its Matrix side
-// gives bridgev2, for those and for web.whatsapp.com's page that names the web client's version. Only tests import
-// this package: a process that imports it
-// trusts the test root, and no release build does.
+// reaches the fake through the HTTP clients Linked gives it, for its socket and its media alike: whatsmeow's socket.URL
+// is a constant, so the URL stays WhatsApp's. A bridge reaches it through Settings, which its Matrix side gives
+// bridgev2, for those and for web.whatsapp.com's page that names the web client's version. Only tests import this
+// package: a process that imports it trusts the test root, and no release build does.
 //
 // A client that breaks the protocol fails the test the fake was made in; a socket that closes does not.
 package phone
@@ -267,8 +266,8 @@ func (s *Server) serveSession(open *session) error {
 				}
 				answer = new(s.answerInfoQuery(jid, node))
 				if _, active := node.GetOptionalChildByTag("active"); active && node.Attrs["xmlns"] == "passive" {
-					// The offline sync, here of nothing, goes before the answer. Either order works: a client that
-					// disconnects on Connected, which the answer brings, drops a frame still in flight
+					// The offline sync, here of nothing, goes before the answer. Either order works: a client that disconnects on
+					// Connected, which the answer brings, drops a frame still in flight
 					// (TestAFrameStillInFlightAsItsSocketClosesIsDropped).
 					sync := waBinary.Node{Tag: "ib", Content: []waBinary.Node{
 						{Tag: "offline", Attrs: waBinary.Attrs{"count": "0"}}}}

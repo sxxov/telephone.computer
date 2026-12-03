@@ -85,9 +85,12 @@ func TestACompanionPairsWithThePhoneByQRCode(t *testing.T) {
 		scanned func(shown, rotated string) string
 		linked  bool
 	}{
-		"the code as shown links it":                    {scanned: func(shown, _ string) string { return shown }, linked: true},
-		"the rotated code links it":                     {rotate: true, scanned: func(_, rotated string) string { return rotated }, linked: true},
-		"a code from before the rotation links nothing": {rotate: true, scanned: func(shown, _ string) string { return shown }},
+		"the code as shown links it": {
+			scanned: func(shown, _ string) string { return shown }, linked: true},
+		"the rotated code links it": {
+			rotate: true, scanned: func(_, rotated string) string { return rotated }, linked: true},
+		"a code from before the rotation links nothing": {
+			rotate: true, scanned: func(shown, _ string) string { return shown }},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
