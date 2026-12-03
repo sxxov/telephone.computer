@@ -299,9 +299,9 @@ struct Placement {
 }
 
 #if DEBUG
-    /// The list as a chat shorter than its room shows it. A chat taller than its room is not drawn here: a list holds
-    /// rows laid out past its edge, which the accessibility audit reads as clipped text (proposal 0034), so the
-    /// catalogue's TimelineOpeningTests holds that it opens at its newest row.
+    /// The list as a chat shorter than its room shows it. A chat taller than its room is not drawn here: on one the
+    /// accessibility audit finds clipped text it names no element for, even in a room of whole rows (proposal 0034),
+    /// so the catalogue's TimelineOpeningTests holds that it opens at its newest row.
     struct CollectionTimelineBoard: BoardSource {
         /// The room a conversation gives the list between its bars; a board has no screen to fill.
         private static let screenRoom: CGFloat = 360
