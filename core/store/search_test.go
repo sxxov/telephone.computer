@@ -19,8 +19,7 @@ import (
 	"telephone.computer/shared/tokenizer"
 )
 
-// searchTypedQuery finds the messages a typed query matches as tokenizer plans it, newest first. A plan with nothing to match
-// matches nothing.
+// A plan with nothing to match matches nothing.
 func searchTypedQuery(s *Store, query string) ([]int64, error) {
 	return s.SearchMessages(context.Background(), query, 10)
 }

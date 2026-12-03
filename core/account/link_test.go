@@ -81,7 +81,6 @@ type observer struct {
 	ended   chan error
 }
 
-// observeLogin follows the login in the background.
 func observeLogin(c *Service, key string) *observer {
 	o := &observer{ended: make(chan error, 1)}
 	go func() {
@@ -94,7 +93,6 @@ func observeLogin(c *Service, key string) *observer {
 	return o
 }
 
-// applyUpdate applies update as RowChange describes and an app does.
 func (o *observer) applyUpdate(update *corev1.ObserveLoginResponse) {
 	o.mu.Lock()
 	defer o.mu.Unlock()

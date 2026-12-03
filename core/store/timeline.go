@@ -161,7 +161,7 @@ func buildTimelineRow(read []coredb.ListTimelineAtOrBeforeRow, i int, zone *time
 		SenderName: findTimelineSenderName(row.SenderName, row.FromMe), FromMe: row.FromMe, Text: row.Text,
 		SentAt: timestamppb.New(time.UnixMilli(row.SortTs)), Status: row.Status, Quote: quote, Deleted: row.Deleted,
 		Memory: corev1.MemoryMark_MEMORY_MARK_NONE, Summary: summary,
-		Run: placeInRun(i > 0 && isSameRun(read[i-1], row, zone), i+1 < len(read) && isSameRun(row, read[i+1], zone))}, nil
+		Run: classifyRunPosition(i > 0 && isSameRun(read[i-1], row, zone), i+1 < len(read) && isSameRun(row, read[i+1], zone))}, nil
 }
 
 // isSameRun reports whether two rows side by side are in one run, as WhatsApp runs them (C150): one sender sent both,
@@ -172,8 +172,7 @@ func isSameRun(a, b coredb.ListTimelineAtOrBeforeRow, zone *time.Location) bool 
 	return a.Sender == b.Sender && ay == by && am == bm && ad == bd
 }
 
-// placeInRun takes whether a row joins the row above it and the one below.
-func placeInRun(above, below bool) corev1.RunPosition {
+func classifyRunPosition(above, below bool) corev1.RunPosition {
 	switch {
 	case above && below:
 		return corev1.RunPosition_RUN_POSITION_MIDDLE

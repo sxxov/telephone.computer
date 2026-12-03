@@ -256,7 +256,6 @@ func reportConnectivity(online bool) step {
 	}
 }
 
-// setProbeConns sets what a's and b's probes meet.
 func setProbeConns(toA, toB conn) step {
 	return func(_ *Service, a, b *client) error {
 		a.set(toA)

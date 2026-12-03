@@ -86,7 +86,6 @@ func writeChats(chats ...inboxChat) func(*coredb.Queries) error {
 	}
 }
 
-// applyChatMarks pins, archives, marks unread and mutes a written chat as c says.
 func applyChatMarks(ctx context.Context, q *coredb.Queries, id int64, c inboxChat) error {
 	if c.pinned {
 		if err := q.PinChat(ctx, id); err != nil {
