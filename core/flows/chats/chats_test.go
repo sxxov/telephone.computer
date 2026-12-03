@@ -79,15 +79,13 @@ func (h *historian) FetchMessages(_ context.Context, params bridgev2.FetchMessag
 // errOffline is an offline historian's answer to a fetch that would ask the network.
 var errOffline = errors.New("not connected")
 
-// countAsked counts the fetches that may ask the network.
-func (h *historian) countAsked() int {
+func (h *historian) countSlowFetches() int {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	return h.slow
 }
 
-// countBackwards counts the fetches of older history.
-func (h *historian) countBackwards() int {
+func (h *historian) countOlderFetches() int {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	n := 0
@@ -99,9 +97,9 @@ func (h *historian) countBackwards() int {
 	return n
 }
 
-// Once the core has started, bridgev2's backfill queue runs under the product's config: a chat that can backfill,
-// once made, has its older history fetched within the queue's first batches, with no lifecycle call. bridgev2
-// starts the queue only from StartLogins, which the core never calls.
+// Once the core has started, bridgev2's backfill queue runs under the product's config: a chat that can backfill, once
+// made, has its older history fetched within the queue's first batches, with no lifecycle call. bridgev2 starts the
+// queue only from StartLogins, which the core never calls.
 func TestTheBackfillQueueFetchesAChatsOlderHistoryOnceTheCoreStarts(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
@@ -120,7 +118,7 @@ func TestTheBackfillQueueFetchesAChatsOlderHistoryOnceTheCoreStarts(t *testing.T
 		}()
 		openChat(t, testnet)
 		time.Sleep(5 * time.Minute)
-		if n := client.countBackwards(); n != 1 {
+		if n := client.countOlderFetches(); n != 1 {
 			t.Errorf("the chat's older history was fetched %d times in its first five minutes; want once", n)
 		}
 	})
@@ -152,7 +150,7 @@ func TestAFullSyncResumesWhenTheCoreStartsAgain(t *testing.T) {
 				}
 			}
 			time.Sleep(turn)
-			if n := client.countAsked(); n != i+1 {
+			if n := client.countSlowFetches(); n != i+1 {
 				t.Errorf("core %d: the network was asked for the chat's older history %d times; want %d", i, n, i+1)
 			}
 			synctest.Wait()
@@ -247,7 +245,7 @@ func TestAFullSyncBacksOffWhileItsBackfillsFail(t *testing.T) {
 			t.Fatal(err)
 		}
 		time.Sleep(time.Hour - time.Second)
-		if n := client.countAsked(); n != 6 {
+		if n := client.countSlowFetches(); n != 6 {
 			t.Errorf("the network was asked %d times in the full sync's first hour; want 6", n)
 		}
 		synctest.Wait()
