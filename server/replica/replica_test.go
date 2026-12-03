@@ -37,13 +37,11 @@ func newReplica(bucket, dir string) *replica.Replica {
 	return replica.New(config.Replica{Dir: bucket}, dir, logging.New(io.Discard))
 }
 
-// countRows counts the rows of user's tenant file in dir.
 func countRows(ctx context.Context, dir, user string) (int, error) {
 	found, err := disk.ReadRows(ctx, store.FormatTenantFilePath(dir, user))
 	return len(found), err
 }
 
-// readCopyTime reads when the bucket's copy of user's file was written.
 func readCopyTime(bucket, user string) (time.Time, error) {
 	fi, err := os.Stat(filepath.Join(bucket, filepath.FromSlash(replica.FormatTenantKey(user))))
 	if err != nil {

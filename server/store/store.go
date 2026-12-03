@@ -39,7 +39,6 @@ import (
 // a memory's content in each format a rebuild names (rebuild.RunStep).
 var filesDriver = buildSearchTextDriver(tokenizer.IndexTextAs)
 
-// buildSearchTextDriver builds a driver whose connections index text in a format with indexAs.
 func buildSearchTextDriver(indexAs func(format int64, text string) (string, error)) *sqlite.Driver {
 	d := &sqlite.Driver{}
 	d.MustRegisterDeterministicScalarFunction("searchtext_index", 1,

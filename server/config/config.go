@@ -210,7 +210,7 @@ var serverVars = []variable{
 			"services id. Unset, the server does not offer Apple.",
 		set: func(c *Config, v string) error {
 			c.Identity.Apple = strings.Split(v, ",")
-			return checkList(c.Identity.Apple)
+			return checkNoEmptyItem(c.Identity.Apple)
 		},
 	},
 	{
@@ -219,7 +219,7 @@ var serverVars = []variable{
 			"server does not offer Google.",
 		set: func(c *Config, v string) error {
 			c.Identity.Google = strings.Split(v, ",")
-			return checkList(c.Identity.Google)
+			return checkNoEmptyItem(c.Identity.Google)
 		},
 	},
 	{
@@ -307,8 +307,7 @@ func (r Replica) String() string {
 	return (&url.URL{Scheme: "s3", Host: r.Bucket, Path: "/" + r.Prefix}).String()
 }
 
-// checkList fails a list with an empty item.
-func checkList(items []string) error {
+func checkNoEmptyItem(items []string) error {
 	if slices.Contains(items, "") {
 		return errors.New("an empty item")
 	}

@@ -33,7 +33,6 @@ func TestARestoreWithoutControlDBRefuses(t *testing.T) {
 	}
 }
 
-// listWritten lists the files under root.
 func listWritten(root string) ([]string, error) {
 	var files []string
 	err := filepath.WalkDir(root, func(p string, e fs.DirEntry, err error) error {

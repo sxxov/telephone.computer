@@ -71,10 +71,8 @@ func makeSignInRequest(subject, nonce string) (apiv1server.SignInRequest, error)
 	}, err
 }
 
-// formatNonce formats the n-th nonce a device makes.
 func formatNonce(n int) string { return fmt.Sprintf("nonce-%022d", n) }
 
-// signIn signs a device in as subject and returns its session.
 func signIn(ctx context.Context, s *identity.Service, subject string, n int) (string, error) {
 	req, err := makeSignInRequest(subject, formatNonce(n))
 	if err != nil {
@@ -138,7 +136,6 @@ func dumpTable(b *strings.Builder, tx *sql.Tx, table string) error {
 	return errors.Join(rows.Err(), rows.Close())
 }
 
-// countRows counts how many rows of table in f match where.
 func countRows(f *database.File, table, where string, args ...any) (n int, err error) {
 	err = f.Read(context.Background(), func(tx *sql.Tx) error {
 		return tx.QueryRow("SELECT count(*) FROM "+table+" WHERE "+where, args...).Scan(&n)

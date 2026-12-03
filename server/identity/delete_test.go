@@ -49,7 +49,6 @@ func deleteAccount(ctx context.Context, s *identity.Service, held, subject strin
 	return err
 }
 
-// findUser finds the user whose session is held.
 func findUser(ctx context.Context, s *identity.Service, held string) (string, error) {
 	ctx, err := endpoint.Admit(ctx, s.Control(), apiv1connect.DeviceServiceListProcedure, held)
 	if err != nil {
