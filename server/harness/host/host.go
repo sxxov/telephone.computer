@@ -98,6 +98,12 @@ func SignInDev(subject string) (*apiv1.SignInRequest, error) {
 	return req, nil
 }
 
+// ConfirmDeletion returns a deletion of subject's account confirmed by a fresh dev token signed with DevKey, as the
+// app has its caller sign in again just before it deletes.
+func ConfirmDeletion(subject string) (*apiv1.DeleteAccountRequest, error) {
+	return oidc.ConfirmDev([]byte(DevKey), subject)
+}
+
 // SeedReplica builds v in dir, a host's data directory, and copies it into the replica in the directory bucket, as the
 // server's passes copy a host's volume: the bucket a lost host leaves for the next boot to restore.
 func SeedReplica(ctx context.Context, v disk.Volume, dir, bucket string) error {

@@ -305,3 +305,14 @@ func SignInDev(key []byte, subject string) (*apiv1.SignInRequest, error) {
 	}
 	return &apiv1.SignInRequest{Provider: apiv1.Provider_PROVIDER_DEV, IdToken: token, Nonce: nonce}, nil
 }
+
+// ConfirmDev returns a deletion of subject's account through the dev provider, confirmed as SignInDev signs in: a
+// fresh token SignDev signs with key, issued now, carrying a random nonce.
+func ConfirmDev(key []byte, subject string) (*apiv1.DeleteAccountRequest, error) {
+	nonce := rand.Text()
+	token, err := SignDev(key, subject, nonce, time.Now())
+	if err != nil {
+		return nil, err
+	}
+	return &apiv1.DeleteAccountRequest{Provider: apiv1.Provider_PROVIDER_DEV, IdToken: token, Nonce: nonce}, nil
+}
