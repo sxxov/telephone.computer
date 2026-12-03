@@ -41,7 +41,7 @@ var rawHandles = map[string]bool{"RawDB": true, "ReadOnlyDB": true, "Execable": 
 // why each is never called. A tap is handed them; the Dangerous* rule cannot see MSend's use of DangerousInternals.
 var statsHooks = map[string]string{
 	"MSend": `MSend sends "w:stats" IQs through DangerousInternals, a ban risk: never call it`,
-	"MSave": "MSave is the connector's stats hook, which writes the tap's data into the login: never call it",
+	"MSave": "MSave is the connector's stats hook, which writes the tap's data into the account: never call it",
 }
 
 func run(pass *analysis.Pass) (any, error) {

@@ -37,7 +37,7 @@ func Logging(r *fixturev1.EchoRequest, s *fixturev1.Said, n *fixturev1.Notes, c 
 	return errors.New(r.Text) // want `passes content field fixture.v1.EchoRequest.text to errors.New`
 }
 
-// Logged writes the content and the secret it holds through bridgev2's logger, which each login's Log is, its global
+// Logged writes the content and the secret it holds through bridgev2's logger, which each account's Log is, its global
 // logger and mautrix's helpers for it.
 func Logged(log zerolog.Logger, r *fixturev1.EchoRequest, c *fixturev1.Credential) {
 	log.Info().Str("chat", r.GetChatKey()).Msg("sending")

@@ -360,11 +360,11 @@ func TestNoSwiftCaseIsNamedLikeOptionalNone(t *testing.T) {
 // the languages print.
 func TestPrintersShowOnlyFieldsDeclaredNone(t *testing.T) {
 	t.Parallel()
-	gen := buildPlugin(t, fixture.BuildProto(t, "t.v1", `message_type { name: "Login" `+formatField("token", 1, "TYPE_STRING")+
+	gen := buildPlugin(t, fixture.BuildProto(t, "t.v1", `message_type { name: "Grant" `+formatField("token", 1, "TYPE_STRING")+
 		formatField("key", 2, "TYPE_STRING")+formatField("kind", 3, "TYPE_STRING")+formatField("note", 4, "TYPE_STRING")+
 		formatField("count", 5, "TYPE_INT32")+formatField("level", 6, "TYPE_STRING")+` } message_type { name: "Plain" `+
 		formatField("kind", 1, "TYPE_STRING")+formatField("count", 2, "TYPE_INT32")+` }`, map[string]privacyv1.Sensitivity{
-		"Login.token": content, "Login.key": identifier, "Login.kind": none, "Login.level": fixture.NewerProtoLevel,
+		"Grant.token": content, "Grant.key": identifier, "Grant.kind": none, "Grant.level": fixture.NewerProtoLevel,
 		"Plain.kind": none,
 	}))
 	if err := emit(gen, listGenerated(gen), swift{}); err != nil {
@@ -378,11 +378,11 @@ func TestPrintersShowOnlyFieldsDeclaredNone(t *testing.T) {
 		out[f.GetName()] = f.GetContent()
 	}
 	for name, want := range map[string]string{
-		"T.swift": "extension Login: Redacting {\n    public var customMirror: Mirror {\n" +
+		"T.swift": "extension Grant: Redacting {\n    public var customMirror: Mirror {\n" +
 			"        Mirror(self, children: [\"token\": Redacted(), \"key\": Redacted(), \"kind\": kind, \"note\": Redacted()," +
 			" \"count\": count, \"level\": Redacted()], displayStyle: .struct)\n    }\n}",
 		"kotlin/p/T.kt": fmt.Sprintf("override fun toString(): String = "+
-			"\"Login(token=%[1]s, key=%[1]s, kind=${kind}, note=%[1]s, count=${count}, level=%[1]s)\"", sensitive.Redacted),
+			"\"Grant(token=%[1]s, key=%[1]s, kind=${kind}, note=%[1]s, count=${count}, level=%[1]s)\"", sensitive.Redacted),
 		"Runtime.swift": fmt.Sprintf("let redactedText = %q\n", sensitive.Redacted),
 	} {
 		if !strings.Contains(out[name], want) {

@@ -159,8 +159,8 @@ var Harness = listPlacePackages("harness")
 
 // Sinks are the packages that print or keep what they are given, each with the packages inside it (IsUnder): fmt, log
 // and log/slog; errors, whose errors' text is what they were given; Sentry's client; zerolog, bridgev2's logger,
-// which the core reaches through each login's Log; and exzerolog, mautrix's helpers for zerolog, which fill the arrays
-// and writers an event logs.
+// which the core reaches through each account's Log; and exzerolog, mautrix's helpers for zerolog, which fill the
+// arrays and writers an event logs.
 var Sinks = []string{"errors", "fmt", "log", "github.com/getsentry/sentry-go", "github.com/rs/zerolog",
 	"go.mau.fi/util/exzerolog"}
 

@@ -121,7 +121,7 @@ const (
 	nearRows = 20
 )
 
-// The chat is one account's group: the user, whose login is self on a network of the tool's own, and five people.
+// The chat is one account's group: the user, whose account is self on a network of the tool's own, and five people.
 const (
 	network = "timeline"
 	self    = "me"

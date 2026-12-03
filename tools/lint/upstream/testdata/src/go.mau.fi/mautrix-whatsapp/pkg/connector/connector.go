@@ -6,7 +6,7 @@ type WhatsAppClient struct{}
 // MSend sends a "w:stats" IQ through whatsmeow's DangerousInternals.
 func (wa *WhatsAppClient) MSend(data []byte) {}
 
-// MSave stores the tap's data in the login's metadata.
+// MSave stores the tap's data in the account's metadata.
 func (wa *WhatsAppClient) MSave(data []byte) {}
 
 // Disconnect is any other method.
