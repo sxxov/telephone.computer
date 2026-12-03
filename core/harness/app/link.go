@@ -63,8 +63,8 @@ func LinkByCode(t testing.TB, account corev1.AccountService, flow, number string
 	return done
 }
 
-// followLink streams each row the link's screen shows, as ObserveLink's updates leave it, and closes once the
-// stream ends; a stream that ends in an error fails t.
+// followLink streams each row the link's screen shows, as ObserveLink's updates leave it, and closes once the stream
+// ends; a stream that ends in an error fails t.
 func followLink(t testing.TB, account corev1.AccountService, key string) <-chan *corev1.LinkStep {
 	steps := make(chan *corev1.LinkStep, 8)
 	go func() {
