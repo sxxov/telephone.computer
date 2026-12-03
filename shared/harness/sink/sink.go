@@ -1,5 +1,5 @@
 // Package sink captures what the code under test logs or prints, from every goroutine, and holds the content
-// sentinel: a boundary's test sends the sentinel as content, then proves it reaches neither the response (Holds) nor
+// sentinel: a boundary's test sends the sentinel as content, then proves it reaches neither the response (FindSentinel) nor
 // the log (New and Clean), in any form (C21).
 //
 // T is the test that a harness piece fails in the harness's own tests, or that a run that must fail fails, such as an
@@ -28,7 +28,7 @@ import (
 // run of it as long as window turns up in a log by chance.
 const Sentinel = "Qx7Vb2Lm9Rz4Tk8Wn5Hy3Jd6Pf1Gs0Ac"
 
-// window is the shortest run of the sentinel Holds finds, as a truncated preview of the content would hold it.
+// window is the shortest run of the sentinel FindSentinel finds, as a truncated preview of the content would hold it.
 const window = 12
 
 // encoded is one form of a run of the sentinel. A folded form is written as squeeze leaves text, and found in text
@@ -38,7 +38,7 @@ type encoded struct {
 	folded     bool
 }
 
-// forms are each window-long run of the sentinel in every form Holds finds: as is, in hex, and byte by byte as fmt's
+// forms are each window-long run of the sentinel in every form FindSentinel finds: as is, in hex, and byte by byte as fmt's
 // verbs print a byte slice (hex, decimal, octal, binary, %c, %U and %#U), in any case and with any separators; and in
 // base64, standard and URL-safe, at each of the three alignments a base64 stream may give it, as the full groups of
 // three bytes the run holds from that alignment on.
@@ -105,7 +105,7 @@ func FindSentinel(text string) (form string, ok bool) {
 	return "", false
 }
 
-// FindSentinelInFile reports whether the file at path holds the sentinel, and in which form, as Holds finds it in the
+// FindSentinelInFile reports whether the file at path holds the sentinel, and in which form, as FindSentinel finds it in the
 // file's bytes: a database's, or its WAL's, after a delete. No file holds nothing.
 func FindSentinelInFile(path string) (form string, ok bool, err error) {
 	b, err := os.ReadFile(path)
@@ -128,7 +128,7 @@ func New(t testing.TB) *Writer {
 	return w
 }
 
-// Clean fails t if w, made by New, holds the sentinel in any form Holds finds. It first waits until w holds line and
+// Clean fails t if w, made by New, holds the sentinel in any form FindSentinel finds. It first waits until w holds line and
 // each of more, lines the code under test logs on its way, which prove w is the sink it writes to: a log no line proves
 // could be anyone's. When the code under test must write nothing, the line may come from the server it runs in, as the
 // codec test's does from net/http, which logs a TLS handshake error to its ErrorLog. In a synctest bubble, a line
@@ -168,7 +168,7 @@ func clean(t testing.TB, w *Writer, problem string) {
 
 // FormatLine is how a line of the JSON log the core and the server write goes on after its time: its level and its
 // message, as slog's JSON handler writes them, the level by its String and the message as JSON with no HTML escapes. A
-// test waits for it with Clean or Seen, followed by what it proves comes next: "}" for a line with no attributes, or
+// test waits for it with Clean or Watch, followed by what it proves comes next: "}" for a line with no attributes, or
 // the first attribute's key.
 func FormatLine(level slog.Level, msg string) string {
 	var quoted strings.Builder
@@ -182,7 +182,7 @@ func FormatLine(level slog.Level, msg string) string {
 }
 
 // Writer keeps everything written to it, from any goroutine: a server's ErrorLog (log.New), a slog handler's output,
-// or a command's. Its zero value is ready to use, for output a test reads with Seen and String; a log Clean checks is
+// or a command's. Its zero value is ready to use, for output a test reads with Watch and String; a log Clean checks is
 // made by New.
 type Writer struct {
 	mu       sync.Mutex
@@ -197,7 +197,7 @@ type wait struct {
 	seen   chan struct{}
 }
 
-// Write keeps p, and closes the channel of each phrase that Seen waits for and the text now holds.
+// Write keeps p, and closes the channel of each phrase that Watch waits for and the text now holds.
 func (w *Writer) Write(p []byte) (int, error) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
@@ -213,7 +213,6 @@ func (w *Writer) Write(p []byte) (int, error) {
 	return n, err
 }
 
-// String returns everything written so far.
 func (w *Writer) String() string {
 	w.mu.Lock()
 	defer w.mu.Unlock()
@@ -236,7 +235,6 @@ func (t *T) Helper() {}
 // Error keeps its arguments, as fmt.Sprintln does without the newline.
 func (t *T) Error(args ...any) { t.keep(strings.TrimSuffix(fmt.Sprintln(args...), "\n")) }
 
-// Errorf keeps its message.
 func (t *T) Errorf(format string, args ...any) { t.keep(fmt.Sprintf(format, args...)) }
 
 func (t *T) keep(message string) {
