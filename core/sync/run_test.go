@@ -79,7 +79,8 @@ func TestRunUploadsWhenDueAndPacesCommits(t *testing.T) {
 		accepted, err1 := backend.AnswerUpload(prepareUpload("M1"), backend.AnswerPending(time.Minute))
 		acknowledged, err2 := backend.AnswerUpload(prepareUpload("M1"), backend.Receipt)
 		// M2 arrives a minute after M1, which is its context.
-		second, err3 := backend.AnswerUpload(prepareSent(addKeys(&apiv1.UploadWindowRequest{Kind: apiv1.WindowKind_WINDOW_KIND_LIVE,
+		second, err3 := backend.AnswerUpload(prepareSent(addKeys(&apiv1.UploadWindowRequest{
+			Kind:     apiv1.WindowKind_WINDOW_KIND_LIVE,
 			Messages: buildWires(makeArrivals("M1", "M2")[1]), Context: buildWires(makeArrivals("M1")...)})), backend.Receipt)
 		if err := errors.Join(err1, err2, err3); err != nil {
 			t.Fatal(err)

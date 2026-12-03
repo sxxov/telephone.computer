@@ -33,8 +33,8 @@ func (s *Sync) planChats(ctx context.Context, keys, etag string) error {
 	}
 	for _, chat := range chats {
 		if chat.RefusedEtag.Valid {
-			// The server refused the chat on the state under RefusedEtag: it plans nothing while that state holds,
-			// then afresh on another that lists it.
+			// The server refused the chat on the state under RefusedEtag: it plans nothing while that state holds, then afresh
+			// on another that lists it.
 			if etag == chat.RefusedEtag.String {
 				continue
 			}

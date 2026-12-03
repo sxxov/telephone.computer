@@ -151,8 +151,8 @@ var answerCases = map[string]struct {
 	},
 	"a window the server finds invalid is forgotten":        {answer: &answered{code: connect.CodeInvalidArgument}},
 	"a window the server refuses in its state is forgotten": {answer: &answered{code: connect.CodeFailedPrecondition}},
-	"a summary without a receipt keeps it for the delay asked": {answer: &answered{res: answerSummarised(30 * time.Second)},
-		next: 30 * time.Second},
+	"a summary without a receipt keeps it for the delay asked": {
+		answer: &answered{res: answerSummarised(30 * time.Second)}, next: 30 * time.Second},
 	"an answer with neither waits a backoff": {answer: &answered{res: unanswered}, next: uploadBackoffMin},
 	"a refusal for quota waits its Retry-After": {answer: &answered{code: connect.CodeResourceExhausted,
 		header: http.Header{"Retry-After": {"120"}}}, next: 2 * time.Minute},
@@ -340,7 +340,8 @@ func TestAWindowUploadsItsMessagesAsTheyStand(t *testing.T) {
 				return q.EditMessage(ctx, coredb.EditMessageParams{Text: edit.text, EditedTs: edit.edited.UnixMilli(),
 					Rowid: 1})
 			},
-			want: prepareSent(addKeys(&apiv1.UploadWindowRequest{Kind: apiv1.WindowKind_WINDOW_KIND_LIVE, Messages: buildWires(edit)})),
+			want: prepareSent(addKeys(&apiv1.UploadWindowRequest{Kind: apiv1.WindowKind_WINDOW_KIND_LIVE,
+				Messages: buildWires(edit)})),
 		},
 		"a delete": {change: func(ctx context.Context, q *coredb.Queries) error { return q.DeleteMessage(ctx, 1) }},
 	} {
@@ -468,7 +469,8 @@ func TestAWindowShortensTextAndNamesToTheAPIsBounds(t *testing.T) {
 		}
 		stubbed := stub.New(t, stub.Expect(http.MethodPost, backend.Server+apiv1connect.ChatServiceUploadWindowProcedure,
 			bounded, acknowledged.Response))
-		next, err := newSync(s, stubbed.Transport, app.Host{Token: "t"}).Pass(t.Context(), makeAssigned(backend.ChatKey), true)
+		next, err := newSync(s, stubbed.Transport, app.Host{Token: "t"}).Pass(t.Context(),
+			makeAssigned(backend.ChatKey), true)
 		if err != nil || !next.IsZero() {
 			t.Errorf("Pass = %v, %v; want the window acknowledged", next, err)
 		}
@@ -498,7 +500,8 @@ func TestAWindowCarriesNoRowOfAnotherChat(t *testing.T) {
 		}); err != nil {
 			t.Fatal(err)
 		}
-		next, err := newSync(s, stub.New(t).Transport, app.Host{Token: "t"}).Pass(t.Context(), makeAssigned(backend.ChatKey), true)
+		next, err := newSync(s, stub.New(t).Transport, app.Host{Token: "t"}).Pass(t.Context(),
+			makeAssigned(backend.ChatKey), true)
 		if err != nil || !next.IsZero() {
 			t.Errorf("Pass = %v, %v; want the window forgotten unsent", next, err)
 		}
@@ -783,7 +786,8 @@ func addKeys(req *apiv1.UploadWindowRequest) *apiv1.UploadWindowRequest {
 
 // buildLiveUpload builds the live window of makeArrivals(ids...).
 func buildLiveUpload(ids ...string) *apiv1.UploadWindowRequest {
-	return addKeys(&apiv1.UploadWindowRequest{Kind: apiv1.WindowKind_WINDOW_KIND_LIVE, Messages: buildWires(makeArrivals(ids...)...)})
+	return addKeys(&apiv1.UploadWindowRequest{Kind: apiv1.WindowKind_WINDOW_KIND_LIVE,
+		Messages: buildWires(makeArrivals(ids...)...)})
 }
 
 // prepareSent returns req as the core sends it in the foreground, from a chat whose only named sender is alice: naming
