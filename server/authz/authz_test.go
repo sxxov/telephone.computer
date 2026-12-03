@@ -40,7 +40,7 @@ var (
 	bens   = canon.FormatChatKey("testnet", "ben's login", "bens")   // ben's, assigned to unpaid and lapsed alone
 )
 
-// workPaidFor is how long work is paid for from when spaces fills the file.
+// workPaidFor is how long work is paid for from when fillSpaces fills the file.
 const workPaidFor = 24 * time.Hour
 
 // fillSpaces fills f: ana owns family, which ben joined, and work, paid for workPaidFor from now, where her Select All
@@ -202,7 +202,7 @@ func TestCheckAdmitsEachActionOnlyWhenItsRuleHolds(t *testing.T) {
 
 // What a user's Spaces fund now: Select All as Select All, not as a list; never a chat of a Space not paid for, or
 // whose period has ended. The earliest end it counts is the soonest a paid Space of theirs lapses.
-func TestSpacesFundsWhatPaidSpacesAssignNow(t *testing.T) {
+func TestReadSpacesFundsWhatPaidSpacesAssignNow(t *testing.T) {
 	t.Parallel()
 	f := control.Open(t)
 	workEnds, err := fillSpaces(t.Context(), f)
@@ -346,7 +346,7 @@ func TestAnAssignmentFundsOnlyItsChat(t *testing.T) {
 
 // What a user sees of their Spaces: each, oldest first, with every member, their own role and Select All, how long it
 // is paid for while it is, and only their own chats assigned one by one.
-func TestSpacesShowsAUserTheirOwn(t *testing.T) {
+func TestReadSpacesShowsAUserTheirOwn(t *testing.T) {
 	t.Parallel()
 	f := control.Open(t)
 	workEnds, err := fillSpaces(t.Context(), f)

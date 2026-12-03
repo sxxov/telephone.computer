@@ -11,10 +11,6 @@ import (
 	apiv1 "telephone.computer/shared/gen/api/v1"
 )
 
-// The writes to space_members and space_assignments, here and in chats.go and spaces.go. Each acts in its Grant's
-// Space, at its Grant's instant, and reports whether it changed anything; the caller chose the action Check granted,
-// and calls the writes that action makes.
-
 // AddMember makes user a member of g's Space with role, unless they are one already.
 func AddMember(ctx context.Context, tx *sql.Tx, g Grant, user string, role apiv1.Role) (bool, error) {
 	n, err := authzdb.New(tx).AddMember(ctx, authzdb.AddMemberParams{

@@ -51,8 +51,8 @@ func signIn(ctx context.Context, f *database.File, user string, provider apiv1.P
 	return endpoint.Admit(ctx, f, apiv1connect.SpaceServiceCreateProcedure, token)
 }
 
-// reads is whether user may read, through the test Space, the memories they keep of chat: authz's answer.
-func reads(ctx context.Context, f *database.File, user, chat string) (bool, error) {
+// canRead reports whether user may read, through the test Space, the memories they keep of chat: authz's answer.
+func canRead(ctx context.Context, f *database.File, user, chat string) (bool, error) {
 	r := authz.Resource{Space: space, Owner: user, Chat: chat}
 	_, err := handler.Check(ctx, f, user, authz.ReadMemories, r)
 	if connect.CodeOf(err) == connect.CodePermissionDenied && errors.Is(err, authz.ErrNotShared) {
@@ -78,8 +78,8 @@ func readView(ctx context.Context, f *database.File, user string) (found []*apiv
 	return found, version, err
 }
 
-// create is the request making the test Space, named Family, with chats.
-func create(chats ...string) apiv1server.SpaceServiceCreateRequest {
+// makeCreateRequest makes the request that creates the test Space, named Family, with chats.
+func makeCreateRequest(chats ...string) apiv1server.SpaceServiceCreateRequest {
 	return apiv1server.SpaceServiceCreateRequest{
 		SpaceId: space, Name: "Family", Plan: apiv1.Plan_PLAN_TEAM, Chats: makeChats(chats...),
 	}
@@ -100,16 +100,16 @@ func TestAnUnassignedChatIsRefusedAndAnAssignedOneAdmitted(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.Create(ana, create(chatA, chatB)); err != nil {
+	if _, err := s.Create(ana, makeCreateRequest(chatA, chatB)); err != nil {
 		t.Fatal(err)
 	}
 	for chat, want := range map[string]bool{chatA: true, chatB: true, chatC: false} {
-		if got, err := reads(ctx, f, "ana", chat); err != nil || got != want {
+		if got, err := canRead(ctx, f, "ana", chat); err != nil || got != want {
 			t.Errorf("before Unassign, chat %.4s reads %v, %v; want %v", chat, got, err, want)
 		}
 	}
 	l.RunDuring(func() {
-		if got, err := reads(ctx, f, "ana", chatA); err != nil || got {
+		if got, err := canRead(ctx, f, "ana", chatA); err != nil || got {
 			t.Errorf("while Unassign waits for the bucket, the chat reads %v, %v; want refused from the commit on", got,
 				err)
 		}
@@ -118,7 +118,7 @@ func TestAnUnassignedChatIsRefusedAndAnAssignedOneAdmitted(t *testing.T) {
 	if err != nil || l.CountCalls() != 1 {
 		t.Fatalf("Unassign = %v after %d waits; want an answer after one", err, l.CountCalls())
 	}
-	if got, err := reads(ctx, f, "ana", chatB); err != nil || !got {
+	if got, err := canRead(ctx, f, "ana", chatB); err != nil || !got {
 		t.Errorf("after Unassign, the chat left assigned reads %v, %v; want admitted", got, err)
 	}
 
@@ -128,7 +128,7 @@ func TestAnUnassignedChatIsRefusedAndAnAssignedOneAdmitted(t *testing.T) {
 	if _, err := s.Unassign(ana, unassignB); connect.CodeOf(err) != connect.CodeUnavailable {
 		t.Fatalf("Unassign while the bucket lags = %v; want the wait's Unavailable", err)
 	}
-	if got, err := reads(ctx, f, "ana", chatB); err != nil || got {
+	if got, err := canRead(ctx, f, "ana", chatB); err != nil || got {
 		t.Errorf("after an Unavailable Unassign, the chat reads %v, %v; want the change to stand", got, err)
 	}
 	if _, err := s.Unassign(ana, unassignB); connect.CodeOf(err) != connect.CodeUnavailable || l.CountCalls() != 3 {
@@ -147,7 +147,7 @@ func TestUnassigningAChatRingsEachRegisteredDevice(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.Create(ana, create(chatA)); err != nil {
+	if _, err := s.Create(ana, makeCreateRequest(chatA)); err != nil {
 		t.Fatal(err)
 	}
 	phone, err := disk.RegisterDevice(ctx, f, "ana", "fcm-phone")
@@ -196,12 +196,12 @@ func TestSelectAllCoversEveryChatUntilItIsOff(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	req := create(chatA)
+	req := makeCreateRequest(chatA)
 	req.SelectAll = true
 	if _, err := s.Create(ana, req); err != nil {
 		t.Fatal(err)
 	}
-	if got, err := reads(ctx, f, "ana", chatC); err != nil || !got {
+	if got, err := canRead(ctx, f, "ana", chatC); err != nil || !got {
 		t.Errorf("under Select All, a chat assigned nowhere reads %v, %v; want admitted", got, err)
 	}
 	_, err = s.Unassign(ana, apiv1server.SpaceServiceUnassignRequest{SpaceId: space, Chats: makeChats(chatA)})
@@ -209,7 +209,7 @@ func TestSelectAllCoversEveryChatUntilItIsOff(t *testing.T) {
 		t.Errorf("Unassign under Select All = %v after %d waits; want FailedPrecondition, %v, and no wait", err,
 			l.CountCalls(), spaces.ErrSelectAll)
 	}
-	if got, err := reads(ctx, f, "ana", chatA); err != nil || !got {
+	if got, err := canRead(ctx, f, "ana", chatA); err != nil || !got {
 		t.Errorf("after the refused Unassign, the chat reads %v, %v; want it unchanged", got, err)
 	}
 	for range 2 { // the retry of one whose wait failed waits again
@@ -221,7 +221,7 @@ func TestSelectAllCoversEveryChatUntilItIsOff(t *testing.T) {
 		t.Errorf("turning Select All off twice waited %d times; want each to wait", l.CountCalls())
 	}
 	for chat, want := range map[string]bool{chatA: true, chatC: false} {
-		if got, err := reads(ctx, f, "ana", chat); err != nil || got != want {
+		if got, err := canRead(ctx, f, "ana", chat); err != nil || got != want {
 			t.Errorf("with Select All off, chat %.4s reads %v, %v; want %v", chat, got, err, want)
 		}
 	}
@@ -255,7 +255,7 @@ func TestCreateMakesTheCallersSpaceOnce(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if _, err := s.Create(ana, create(chatA)); err != nil {
+			if _, err := s.Create(ana, makeCreateRequest(chatA)); err != nil {
 				t.Fatal(err)
 			}
 			made, version, err := readView(ctx, f, "ana")
@@ -266,7 +266,7 @@ func TestCreateMakesTheCallersSpaceOnce(t *testing.T) {
 			if paid := made[0].GetEntitlement() != nil && made[0].GetEntitlement().GetUntil() == nil; paid != tc.paid {
 				t.Errorf("the new Space's entitlement is %v; want paid with no end: %v", made[0].GetEntitlement(), tc.paid)
 			}
-			retry := create(chatB)
+			retry := makeCreateRequest(chatB)
 			retry.Name = "Another name"
 			if _, err := s.Create(ana, retry); err != nil {
 				t.Fatalf("a retry = %v; want the Space as it stands", err)
@@ -276,7 +276,7 @@ func TestCreateMakesTheCallersSpaceOnce(t *testing.T) {
 				versionAgain != version {
 				t.Errorf("after a retry, ana sees %v at version %d; want it unchanged at %d", again, versionAgain, version)
 			}
-			if _, err := s.Create(ben, create(chatC)); connect.CodeOf(err) != connect.CodeAlreadyExists ||
+			if _, err := s.Create(ben, makeCreateRequest(chatC)); connect.CodeOf(err) != connect.CodeAlreadyExists ||
 				!errors.Is(err, authz.ErrSpaceTaken) {
 				t.Errorf("another person's Create of the id = %v; want AlreadyExists", err)
 			}
@@ -302,7 +302,7 @@ func TestOnlyAMemberChangesASpace(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.Create(ana, create(chatA)); err != nil {
+	if _, err := s.Create(ana, makeCreateRequest(chatA)); err != nil {
 		t.Fatal(err)
 	}
 	_, anasVersion, err := readView(ctx, f, "ana")
@@ -361,7 +361,7 @@ func TestTheStateVersionMovesOnlyWithAChange(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, err := s.Create(ana, create(chatA)); err != nil {
+		if _, err := s.Create(ana, makeCreateRequest(chatA)); err != nil {
 			t.Fatal(err)
 		}
 		_, last, err := readView(ctx, f, "ana")
@@ -434,7 +434,7 @@ func TestRacingCreatesMakeOneSpace(t *testing.T) {
 		for range 4 {
 			for user, c := range callers {
 				wg.Go(func() {
-					_, err := s.Create(c, create(chatA))
+					_, err := s.Create(c, makeCreateRequest(chatA))
 					mu.Lock()
 					defer mu.Unlock()
 					if connect.CodeOf(err) == connect.CodeAlreadyExists {
@@ -458,4 +458,28 @@ func TestRacingCreatesMakeOneSpace(t *testing.T) {
 			t.Errorf("%s sees %v, %v; want one Space with them its one member", owner, made, err)
 		}
 	})
+}
+
+// Delete answers once the bucket holds it. A retry after the wait failed finds the Space gone and waits again before
+// it answers, so no answer says the Space is deleted while a restore could bring it back.
+func TestARetriedDeleteWaitsForTheBucketAgain(t *testing.T) {
+	t.Parallel()
+	tm := newTeam(t, apiv1.Plan_PLAN_TEAM)
+	behind := connect.NewError(connect.CodeUnavailable, errors.New("the bucket is behind"))
+	tm.landing.Answer(behind)
+	before := tm.landing.CountCalls()
+	for i := range 2 {
+		_, err := tm.s.Delete(tm.as["ana"], apiv1server.SpaceServiceDeleteRequest{SpaceId: space})
+		if connect.CodeOf(err) != connect.CodeUnavailable || tm.landing.CountCalls() != before+i+1 {
+			t.Fatalf("Delete %d with the bucket behind = %v after %d waits; want Unavailable after %d", i+1, err,
+				tm.landing.CountCalls()-before, i+1)
+		}
+	}
+	tm.landing.Answer(nil)
+	_, err := tm.s.Delete(tm.as["ana"], apiv1server.SpaceServiceDeleteRequest{SpaceId: space})
+	if connect.CodeOf(err) != connect.CodePermissionDenied || !errors.Is(err, authz.ErrNotMember) ||
+		tm.landing.CountCalls() != before+3 {
+		t.Errorf("Delete once the bucket holds it = %v after %d waits; want PermissionDenied, %v, after 3", err,
+			tm.landing.CountCalls()-before, authz.ErrNotMember)
+	}
 }

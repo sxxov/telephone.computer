@@ -31,26 +31,25 @@ import (
 var ErrSelectAll = errors.New("the caller's Select All shares every chat of theirs in that Space: turn it off, then " +
 	"take chats out")
 
-// Service serves SpaceService.
 type Service struct {
 	control *database.File
 	// landed returns once the bucket holds a copy of control.db with every write committed before it
 	// (replica.AwaitLanded), or refuses.
-	landed func(context.Context) error
-	// paymentBypass pays for each Space from its creation (config.Config's PaymentBypass).
+	landed        func(context.Context) error
 	paymentBypass bool
 }
 
 // New returns the Service over control, which waits on landed before a call that removes access answers. With
 // paymentBypass on, as only a dev or staging server may have it (config.Load), every Space is paid for from its
-// creation, with no end, until billing lands.
+// creation, with no end.
 func New(control *database.File, landed func(context.Context) error, paymentBypass bool) *Service {
 	return &Service{control: control, landed: landed, paymentBypass: paymentBypass}
 }
 
-// act runs change in one write transaction, as the caller, once Check grants them action on r; change reports whether
-// it changed what every member of the Space sees, whose state versions then move to the grant's instant.
-func (s *Service) act(ctx context.Context, action authz.Action, r authz.Resource,
+// changeForMembers runs change in one write transaction, as the caller, once Check grants them action on r; change
+// reports whether it changed what every member of the Space sees, whose state versions then move to the grant's
+// instant.
+func (s *Service) changeForMembers(ctx context.Context, action authz.Action, r authz.Resource,
 	change func(q *controldb.Queries, tx *sql.Tx, g authz.Grant) (bool, error),
 ) error {
 	user := session.ReadCaller(ctx).User
@@ -67,9 +66,10 @@ func (s *Service) act(ctx context.Context, action authz.Action, r authz.Resource
 	})
 }
 
-// runRemoval returns act for a call that removes access: it answers once the bucket holds the change, and a retry that
-// changes nothing waits again. change bumps before it removes anyone, so they learn of it too.
-func (s *Service) runRemoval(ctx context.Context, action authz.Action, r authz.Resource,
+// removeAccess runs change as changeForMembers does, for a call that removes access: it answers once the bucket holds
+// the change, and a retry that changes nothing waits again. change bumps before it removes anyone, so they learn of
+// it too.
+func (s *Service) removeAccess(ctx context.Context, action authz.Action, r authz.Resource,
 	change func(q *controldb.Queries, tx *sql.Tx, g authz.Grant) error,
 ) error {
 	user := session.ReadCaller(ctx).User
@@ -91,7 +91,7 @@ func (s *Service) runRemoval(ctx context.Context, action authz.Action, r authz.R
 func (s *Service) Create(ctx context.Context, req apiv1server.SpaceServiceCreateRequest) (
 	*apiv1.SpaceServiceCreateResponse, error,
 ) {
-	err := s.act(ctx, authz.Create, authz.Resource{Space: req.SpaceId},
+	err := s.changeForMembers(ctx, authz.Create, authz.Resource{Space: req.SpaceId},
 		func(q *controldb.Queries, tx *sql.Tx, g authz.Grant) (bool, error) {
 			if g.Role() == apiv1.Role_ROLE_OWNER {
 				return false, nil
@@ -134,7 +134,7 @@ func (s *Service) Create(ctx context.Context, req apiv1server.SpaceServiceCreate
 func (s *Service) Update(ctx context.Context, req apiv1server.SpaceServiceUpdateRequest) (
 	*apiv1.SpaceServiceUpdateResponse, error,
 ) {
-	err := s.act(ctx, authz.Update, authz.Resource{Space: req.SpaceId},
+	err := s.changeForMembers(ctx, authz.Update, authz.Resource{Space: req.SpaceId},
 		func(q *controldb.Queries, _ *sql.Tx, g authz.Grant) (bool, error) {
 			renamed, err := q.RenameSpace(ctx, controldb.RenameSpaceParams{ID: g.Space(), Name: req.Name})
 			if err != nil || req.Color == apiv1.SpaceColor_SPACE_COLOR_UNSPECIFIED {
@@ -214,4 +214,28 @@ func (s *Service) changeOwn(ctx context.Context, action authz.Action, space stri
 		}
 		return control.BumpState(ctx, controldb.New(tx), user, g.At())
 	})
+}
+
+// Delete deletes the Space, and answers once the bucket holds that. A Space gone already is refused as one the caller
+// is no member of, once the bucket holds what removed it: a retry after a wait that failed waits again.
+func (s *Service) Delete(ctx context.Context, req apiv1server.SpaceServiceDeleteRequest) (
+	*apiv1.SpaceServiceDeleteResponse, error,
+) {
+	err := s.removeAccess(ctx, authz.Delete, authz.Resource{Space: req.SpaceId},
+		func(_ *controldb.Queries, tx *sql.Tx, g authz.Grant) error {
+			if err := authz.BumpMembers(ctx, tx, g.Space(), g.At()); err != nil {
+				return err
+			}
+			_, err := authz.DeleteSpace(ctx, tx, g)
+			return err
+		})
+	if errors.Is(err, authz.ErrNotMember) {
+		if waited := s.landed(ctx); waited != nil {
+			err = waited
+		}
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &apiv1.SpaceServiceDeleteResponse{}, nil
 }

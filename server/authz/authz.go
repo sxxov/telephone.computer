@@ -7,8 +7,9 @@
 // No other package reads or writes space_members or space_assignments: the queries that touch them are this package's
 // own (queries.sql), generated into internal/gen, so Go's internal rule lets no other package call them; and
 // tools/lint/door asks SQLite which tables each other control.db query reads. Every write to them is a function here
-// that takes the Grant of the action it carries out (writes.go). A Grant holds its decision by a pointer only Check
-// sets, so the zero Grant, the only one another package can write, holds none: no package but this one can grant.
+// that takes the Grant of the action it carries out, and acts in its Space at its instant; the caller chose the action
+// Check granted, and calls the writes that action makes. A Grant holds its decision by a pointer only Check sets, so
+// the zero Grant, the only one another package can write, holds none: no package but this one can grant.
 //
 // A refusal is a *connect.Error made for its call: PermissionDenied for a role or membership the action needs,
 // FailedPrecondition for a state of the Space that must change first, or AlreadyExists for a Space id that is someone
@@ -183,7 +184,7 @@ func decide(ctx context.Context, tx *sql.Tx, actor string, action Action, r Reso
 	case Invite, AcceptJoinRequest, Join, RequestToJoin:
 		return decideJoining(ctx, q, actor, action, r, now)
 	case Leave, RemoveMember, SetRole, TransferOwnership:
-		return decideMembersRole(ctx, q, actor, action, r)
+		return decideMemberChange(ctx, q, actor, action, r)
 	case Delete, ChangePlan:
 		return decideOwner(ctx, q, actor, r.Space)
 	}
@@ -191,9 +192,8 @@ func decide(ctx context.Context, tx *sql.Tx, actor string, action Action, r Reso
 }
 
 // decideFunded decides ReadMemories and Process: what the Spaces paid for at now fund.
-func decideFunded(ctx context.Context, q *authzdb.Queries, actor string, action Action, r Resource, now time.Time) (decision,
-	error,
-) {
+func decideFunded(ctx context.Context, q *authzdb.Queries, actor string, action Action, r Resource, now time.Time,
+) (decision, error) {
 	if action == ReadMemories {
 		rows, err := q.ListFunding(ctx, authzdb.ListFundingParams{UserID: r.Owner, Now: now.UnixMilli()})
 		if err != nil {
@@ -222,9 +222,8 @@ func decideFunded(ctx context.Context, q *authzdb.Queries, actor string, action 
 }
 
 // decideJoining decides the actions that bring someone in: Invite, AcceptJoinRequest, Join and RequestToJoin.
-func decideJoining(ctx context.Context, q *authzdb.Queries, actor string, action Action, r Resource, now time.Time) (decision,
-	error,
-) {
+func decideJoining(ctx context.Context, q *authzdb.Queries, actor string, action Action, r Resource, now time.Time,
+) (decision, error) {
 	if action == Invite {
 		g, err := decideManager(ctx, q, actor, r.Space)
 		if err != nil {
@@ -234,7 +233,8 @@ func decideJoining(ctx context.Context, q *authzdb.Queries, actor string, action
 		if err != nil {
 			return decision{}, err
 		}
-		if !slices.ContainsFunc(rows, func(row authzdb.ListFundingRow) bool { return row.OfSpace && row.SpaceID == g.space }) {
+		isPaid := func(row authzdb.ListFundingRow) bool { return row.OfSpace && row.SpaceID == g.space }
+		if !slices.ContainsFunc(rows, isPaid) {
 			return decision{}, connect.NewError(connect.CodeFailedPrecondition, ErrNotPaid)
 		}
 		return g, nil
@@ -260,9 +260,10 @@ func decideJoining(ctx context.Context, q *authzdb.Queries, actor string, action
 	return g, nil
 }
 
-// decideMembersRole decides the actions that take someone out or change a role: Leave, RemoveMember, SetRole and
+// decideMemberChange decides the actions that take someone out or change a role: Leave, RemoveMember, SetRole and
 // TransferOwnership.
-func decideMembersRole(ctx context.Context, q *authzdb.Queries, actor string, action Action, r Resource) (decision, error) {
+func decideMemberChange(ctx context.Context, q *authzdb.Queries, actor string, action Action, r Resource,
+) (decision, error) {
 	if action == Leave {
 		g, err := decideMembership(ctx, q, actor, r.Space)
 		if err == nil && g.role == apiv1.Role_ROLE_OWNER {
@@ -347,15 +348,10 @@ func checkSeat(ctx context.Context, q *authzdb.Queries, space string) error {
 	if err != nil {
 		return err
 	}
-	if n := CountSeats(s.Plan); n > 0 && s.Members >= int64(n) {
+	if n := s.Plan.Seats(); n > 0 && s.Members >= int64(n) {
 		return connect.NewError(connect.CodeFailedPrecondition, ErrNoSeat)
 	}
 	return nil
-}
-
-// CountSeats counts how many members plan allows, including its owner (BI-1, BI-3). Zero means no fixed seat limit.
-func CountSeats(plan apiv1.Plan) int {
-	return plan.Seats()
 }
 
 // refuseLookup returns a lookup's refusal: why, under code, when it found no row, or the database's error.
@@ -366,9 +362,9 @@ func refuseLookup(err error, code connect.Code, why error) error {
 	return err
 }
 
-// CountSeated is the plan of g's Space and how many members it has, as SeeUsage shows them: a read of space_members,
-// which only this package makes.
-func CountSeated(ctx context.Context, tx *sql.Tx, g Grant) (apiv1.Plan, int64, error) {
+// ReadUsage reads the plan of g's Space and how many members it has, as SeeUsage shows them, here since only this
+// package reads space_members.
+func ReadUsage(ctx context.Context, tx *sql.Tx, g Grant) (apiv1.Plan, int64, error) {
 	s, err := authzdb.New(tx).ReadSpaceSeats(ctx, g.d.space)
 	return s.Plan, s.Members, err
 }

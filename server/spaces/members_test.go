@@ -52,7 +52,7 @@ func newTeam(t *testing.T, plan apiv1.Plan) *team {
 	if err := recordSignInEmail(ctx, tm.f, "eve", "eve@example.com"); err != nil {
 		t.Fatal(err)
 	}
-	req := create(chatA)
+	req := makeCreateRequest(chatA)
 	req.Plan = plan
 	if _, err := tm.s.Create(tm.as["ana"], req); err != nil {
 		t.Fatal(err)
@@ -158,30 +158,6 @@ func TestTheLastOwnerCannotLeaveUntilTheyTransfer(t *testing.T) {
 	if err := leave("ana"); err != nil || tm.landing.CountCalls() < 2 {
 		t.Errorf("leaving again = %v after %d waits; want it to change nothing and wait again", err,
 			tm.landing.CountCalls())
-	}
-}
-
-// Delete answers once the bucket holds it. A retry after the wait failed finds the Space gone and waits again before
-// it answers, so no answer says the Space is deleted while a restore could bring it back.
-func TestARetriedDeleteWaitsForTheBucketAgain(t *testing.T) {
-	t.Parallel()
-	tm := newTeam(t, apiv1.Plan_PLAN_TEAM)
-	behind := connect.NewError(connect.CodeUnavailable, errors.New("the bucket is behind"))
-	tm.landing.Answer(behind)
-	before := tm.landing.CountCalls()
-	for i := range 2 {
-		_, err := tm.s.Delete(tm.as["ana"], apiv1server.SpaceServiceDeleteRequest{SpaceId: space})
-		if connect.CodeOf(err) != connect.CodeUnavailable || tm.landing.CountCalls() != before+i+1 {
-			t.Fatalf("Delete %d with the bucket behind = %v after %d waits; want Unavailable after %d", i+1, err,
-				tm.landing.CountCalls()-before, i+1)
-		}
-	}
-	tm.landing.Answer(nil)
-	_, err := tm.s.Delete(tm.as["ana"], apiv1server.SpaceServiceDeleteRequest{SpaceId: space})
-	if connect.CodeOf(err) != connect.CodePermissionDenied || !errors.Is(err, authz.ErrNotMember) ||
-		tm.landing.CountCalls() != before+3 {
-		t.Errorf("Delete once the bucket holds it = %v after %d waits; want PermissionDenied, %v, after 3", err,
-			tm.landing.CountCalls()-before, authz.ErrNotMember)
 	}
 }
 

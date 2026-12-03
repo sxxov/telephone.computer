@@ -22,11 +22,11 @@ import (
 const InviteLasts = 14 * 24 * time.Hour
 
 // Invite invites each address to the Space for InviteLasts, renewing an invite it has already. The invitee sees it
-// in GetState once they sign in with the address. The email to each waits on the server's email account.
+// in GetState once they sign in with the address.
 func (s *Service) Invite(ctx context.Context, req apiv1server.SpaceServiceInviteRequest) (
 	*apiv1.SpaceServiceInviteResponse, error,
 ) {
-	err := s.act(ctx, authz.Invite, authz.Resource{Space: req.SpaceId},
+	err := s.changeForMembers(ctx, authz.Invite, authz.Resource{Space: req.SpaceId},
 		func(q *controldb.Queries, _ *sql.Tx, g authz.Grant) (bool, error) {
 			now := g.At()
 			for _, address := range req.Emails {
@@ -53,7 +53,7 @@ func (s *Service) Invite(ctx context.Context, req apiv1server.SpaceServiceInvite
 func (s *Service) RevokeInvite(ctx context.Context, req apiv1server.RevokeInviteRequest) (
 	*apiv1.RevokeInviteResponse, error,
 ) {
-	err := s.runRemoval(ctx, authz.ManageInvites, authz.Resource{Space: req.SpaceId},
+	err := s.removeAccess(ctx, authz.ManageInvites, authz.Resource{Space: req.SpaceId},
 		func(q *controldb.Queries, tx *sql.Tx, g authz.Grant) error {
 			emails, err := q.RevokeInvite(ctx, controldb.RevokeInviteParams{ID: req.InviteId, SpaceID: g.Space()})
 			if err != nil || len(emails) == 0 {
@@ -76,7 +76,7 @@ func (s *Service) RevokeInvite(ctx context.Context, req apiv1server.RevokeInvite
 // server keeps only as a digest (identity.InviteLink).
 func (s *Service) CreateLink(ctx context.Context, req apiv1server.CreateLinkRequest) (*apiv1.CreateLinkResponse, error) {
 	var res *apiv1.CreateLinkResponse
-	err := s.act(ctx, authz.ManageInvites, authz.Resource{Space: req.SpaceId},
+	err := s.changeForMembers(ctx, authz.ManageInvites, authz.Resource{Space: req.SpaceId},
 		func(q *controldb.Queries, _ *sql.Tx, g authz.Grant) (bool, error) {
 			expires := time.UnixMilli(g.At().Add(InviteLasts).UnixMilli())
 			link, token, err := identity.InviteLink(expires)
@@ -96,7 +96,7 @@ func (s *Service) CreateLink(ctx context.Context, req apiv1server.CreateLinkRequ
 
 // RevokeLink stops the Space's invite link working, and answers once the bucket holds that.
 func (s *Service) RevokeLink(ctx context.Context, req apiv1server.RevokeLinkRequest) (*apiv1.RevokeLinkResponse, error) {
-	err := s.runRemoval(ctx, authz.ManageInvites, authz.Resource{Space: req.SpaceId},
+	err := s.removeAccess(ctx, authz.ManageInvites, authz.Resource{Space: req.SpaceId},
 		func(q *controldb.Queries, tx *sql.Tx, g authz.Grant) error {
 			n, err := q.RevokeLink(ctx, g.Space())
 			if err != nil || n == 0 {
@@ -221,7 +221,7 @@ func (s *Service) admit(ctx context.Context, q *controldb.Queries, tx *sql.Tx, g
 func (s *Service) DeclineJoinRequest(ctx context.Context, req apiv1server.DeclineJoinRequestRequest) (
 	*apiv1.DeclineJoinRequestResponse, error,
 ) {
-	err := s.runRemoval(ctx, authz.ManageInvites, authz.Resource{Space: req.SpaceId},
+	err := s.removeAccess(ctx, authz.ManageInvites, authz.Resource{Space: req.SpaceId},
 		func(q *controldb.Queries, tx *sql.Tx, g authz.Grant) error {
 			n, err := q.DropJoinRequest(ctx, controldb.DropJoinRequestParams{SpaceID: g.Space(), UserID: req.UserId})
 			if err != nil || n == 0 {
