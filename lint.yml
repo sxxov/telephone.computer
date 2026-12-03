@@ -153,7 +153,7 @@ places:
 
   # The homes of behaviour tests, one per side (proposal 0029): each flow's tests drive it through the public API, so
   # they name no file beside them.
-  flows: [core/flows]
+  flows: [core/flows, server/flows]
 
   # The packages where a call or a deferred job enters and a panic fails exactly that one unit (RFC §7.4): the only
   # product code whose recover() the catchall audit admits. A package joins in a reviewed commit, with a test that its

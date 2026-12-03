@@ -159,3 +159,11 @@ func ReadRows(ctx context.Context, path string) ([]string, error) {
 	})
 	return rows, errors.Join(err, db.Close())
 }
+
+// ListUsers returns the users whose tenant files the data directory dir holds.
+func ListUsers(dir string) ([]string, error) { return store.ListTenantFiles(dir) }
+
+// ReadUserRows returns the rows of user's tenant file in the data directory dir, in the order they were added.
+func ReadUserRows(ctx context.Context, dir, user string) ([]string, error) {
+	return ReadRows(ctx, store.FormatTenantFilePath(dir, user))
+}
