@@ -49,9 +49,12 @@ func writeRedaction(ctx context.Context, q *coredb.Queries, target eventIDRef) e
 	return nil
 }
 
-// writeReaction writes a sender's reaction, keyed as bridgev2 keys it. Its emoji is the one the network sent, as
-// bridgev2 keeps it where a sender has one reaction to a message, else the reaction's key.
-func writeReaction(ctx context.Context, q *coredb.Queries, chat int64, meta *database.Reaction, parsed any) error {
+// writeReaction writes a sender's reaction, keyed as bridgev2 keys it, and whether it is the user's, from any device.
+// Its emoji is the one the network sent, as bridgev2 keeps it where a sender has one reaction to a message, else the
+// reaction's key.
+func writeReaction(ctx context.Context, q *coredb.Queries, chat int64, meta *database.Reaction, parsed any,
+	fromMe bool,
+) error {
 	emoji := meta.Emoji
 	if emoji == "" {
 		if r, ok := parsed.(*event.ReactionEventContent); ok {
@@ -59,7 +62,8 @@ func writeReaction(ctx context.Context, q *coredb.Queries, chat int64, meta *dat
 		}
 	}
 	return q.UpsertReaction(ctx, coredb.UpsertReactionParams{ChatID: chat, SourceID: string(meta.MessageID),
-		Sender: string(meta.SenderID), EmojiID: string(meta.EmojiID), Emoji: emoji, Ts: meta.Timestamp.UnixMilli()})
+		Sender: string(meta.SenderID), EmojiID: string(meta.EmojiID), Emoji: emoji, Ts: meta.Timestamp.UnixMilli(),
+		FromMe: fromMe})
 }
 
 // writeReadBy is a contact's read up to a part, at ts: their receipt, of Matrix's read type, the one receipt bridgev2

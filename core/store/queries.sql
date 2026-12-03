@@ -191,8 +191,12 @@ UPDATE message SET status = @status WHERE chat_id = @chat_id AND source_id = @so
 
 -- UpsertReaction writes a sender's reaction, which replaces theirs with the same emoji id.
 -- name: UpsertReaction :exec
-INSERT INTO reaction (chat_id, source_id, sender, emoji_id, emoji, ts) VALUES (?, ?, ?, ?, ?, ?)
+INSERT INTO reaction (chat_id, source_id, sender, emoji_id, emoji, ts, from_me) VALUES (?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT (chat_id, source_id, sender, emoji_id) DO UPDATE SET emoji = excluded.emoji, ts = excluded.ts;
+
+-- FindOwnReaction returns the user's reaction with an emoji to a message, the one they take back.
+-- name: FindOwnReaction :one
+SELECT * FROM reaction WHERE chat_id = ? AND source_id = ? AND emoji = ? AND from_me LIMIT 1;
 
 -- name: DeleteReaction :exec
 DELETE FROM reaction WHERE chat_id = ? AND source_id = ? AND sender = ? AND emoji_id = ?;
@@ -312,6 +316,11 @@ SELECT * FROM message WHERE chat_id = ? ORDER BY sort_ts, seq;
 -- ListChatReactions returns a chat's reactions, by message, sender and emoji.
 -- name: ListChatReactions :many
 SELECT * FROM reaction WHERE chat_id = ? ORDER BY source_id, sender, emoji;
+
+-- ReadMessagePart returns the chat, network message and part of the row rowid, and whether it was deleted for everyone:
+-- what the user's tap on a timeline row names. A send the network has not accepted has no source id.
+-- name: ReadMessagePart :one
+SELECT chat_id, source_id, part, deleted FROM message WHERE rowid = ?;
 
 -- name: SetMessageStatus :exec
 UPDATE message SET status = ? WHERE rowid = ?;

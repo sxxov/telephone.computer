@@ -663,10 +663,10 @@ func makeUnreaction(msg networkid.MessageID, sender bridgev2.EventSender, n int,
 		EmojiID:       emojiID}
 }
 
-// expectReactionRow returns the row of a sender's reaction to m1 at their nth time.
+// expectReactionRow returns the row of a sender's reaction to m1 at their nth time, the user's when the sender is.
 func expectReactionRow(sender bridgev2.EventSender, n int, emojiID networkid.EmojiID, emoji string) coredb.Reaction {
 	return coredb.Reaction{SourceID: "m1", Sender: string(sender.Sender), EmojiID: string(emojiID), Emoji: emoji,
-		Ts: deriveEventTime(n).UnixMilli()}
+		Ts: deriveEventTime(n).UnixMilli(), FromMe: sender.IsFromMe}
 }
 
 func TestReactionsBecomeRowsOfTheirChat(t *testing.T) {

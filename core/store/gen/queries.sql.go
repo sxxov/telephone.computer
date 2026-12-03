@@ -317,6 +317,32 @@ func (q *Queries) FindNextWaitingSend(ctx context.Context, arg FindNextWaitingSe
 	return i, err
 }
 
+const findOwnReaction = `-- name: FindOwnReaction :one
+SELECT chat_id, source_id, sender, emoji_id, emoji, ts, from_me FROM reaction WHERE chat_id = ? AND source_id = ? AND emoji = ? AND from_me LIMIT 1
+`
+
+type FindOwnReactionParams struct {
+	ChatID   int64
+	SourceID string
+	Emoji    string
+}
+
+// FindOwnReaction returns the user's reaction with an emoji to a message, the one they take back.
+func (q *Queries) FindOwnReaction(ctx context.Context, arg FindOwnReactionParams) (Reaction, error) {
+	row := q.db.QueryRowContext(ctx, findOwnReaction, arg.ChatID, arg.SourceID, arg.Emoji)
+	var i Reaction
+	err := row.Scan(
+		&i.ChatID,
+		&i.SourceID,
+		&i.Sender,
+		&i.EmojiID,
+		&i.Emoji,
+		&i.Ts,
+		&i.FromMe,
+	)
+	return i, err
+}
+
 const findOwnSender = `-- name: FindOwnSender :one
 SELECT sender FROM message WHERE chat_id = ?1 AND from_me AND sender <> '' ORDER BY sort_ts DESC, seq DESC
 LIMIT 1
@@ -712,7 +738,7 @@ func (q *Queries) ListChatParts(ctx context.Context, chatID int64) ([]Message, e
 }
 
 const listChatReactions = `-- name: ListChatReactions :many
-SELECT chat_id, source_id, sender, emoji_id, emoji, ts FROM reaction WHERE chat_id = ? ORDER BY source_id, sender, emoji
+SELECT chat_id, source_id, sender, emoji_id, emoji, ts, from_me FROM reaction WHERE chat_id = ? ORDER BY source_id, sender, emoji
 `
 
 // ListChatReactions returns a chat's reactions, by message, sender and emoji.
@@ -732,6 +758,7 @@ func (q *Queries) ListChatReactions(ctx context.Context, chatID int64) ([]Reacti
 			&i.EmojiID,
 			&i.Emoji,
 			&i.Ts,
+			&i.FromMe,
 		); err != nil {
 			return nil, err
 		}
@@ -1918,6 +1945,31 @@ func (q *Queries) ReadHistory(ctx context.Context, chatID int64) (ReadHistoryRow
 	return i, err
 }
 
+const readMessagePart = `-- name: ReadMessagePart :one
+SELECT chat_id, source_id, part, deleted FROM message WHERE rowid = ?
+`
+
+type ReadMessagePartRow struct {
+	ChatID   int64
+	SourceID sql.NullString
+	Part     string
+	Deleted  bool
+}
+
+// ReadMessagePart returns the chat, network message and part of the row rowid, and whether it was deleted for everyone:
+// what the user's tap on a timeline row names. A send the network has not accepted has no source id.
+func (q *Queries) ReadMessagePart(ctx context.Context, rowid int64) (ReadMessagePartRow, error) {
+	row := q.db.QueryRowContext(ctx, readMessagePart, rowid)
+	var i ReadMessagePartRow
+	err := row.Scan(
+		&i.ChatID,
+		&i.SourceID,
+		&i.Part,
+		&i.Deleted,
+	)
+	return i, err
+}
+
 const readPartContent = `-- name: ReadPartContent :one
 SELECT text, markup, media_json, deleted FROM message WHERE chat_id = ? AND source_id = ? AND part = ?
 `
@@ -2628,7 +2680,7 @@ func (q *Queries) UpsertChat(ctx context.Context, arg UpsertChatParams) (int64, 
 }
 
 const upsertReaction = `-- name: UpsertReaction :exec
-INSERT INTO reaction (chat_id, source_id, sender, emoji_id, emoji, ts) VALUES (?, ?, ?, ?, ?, ?)
+INSERT INTO reaction (chat_id, source_id, sender, emoji_id, emoji, ts, from_me) VALUES (?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT (chat_id, source_id, sender, emoji_id) DO UPDATE SET emoji = excluded.emoji, ts = excluded.ts
 `
 
@@ -2639,6 +2691,7 @@ type UpsertReactionParams struct {
 	EmojiID  string
 	Emoji    string
 	Ts       int64
+	FromMe   bool
 }
 
 // UpsertReaction writes a sender's reaction, which replaces theirs with the same emoji id.
@@ -2650,6 +2703,7 @@ func (q *Queries) UpsertReaction(ctx context.Context, arg UpsertReactionParams) 
 		arg.EmojiID,
 		arg.Emoji,
 		arg.Ts,
+		arg.FromMe,
 	)
 	return err
 }

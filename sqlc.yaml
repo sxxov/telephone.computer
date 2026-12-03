@@ -36,6 +36,8 @@ sql:
             go_type: bool
           - column: message.quote_from_me
             go_type: bool
+          - column: reaction.from_me
+            go_type: bool
           - column: chat.archived
             go_type: bool
           - column: chat.marked_unread

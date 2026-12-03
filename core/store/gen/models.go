@@ -103,6 +103,7 @@ type Reaction struct {
 	EmojiID  string
 	Emoji    string
 	Ts       int64
+	FromMe   bool
 }
 
 type Receipt struct {

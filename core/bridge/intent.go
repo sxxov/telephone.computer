@@ -64,7 +64,7 @@ func (i *intent) SendMessage(ctx context.Context, room id.RoomID, evtType event.
 		case *event.ReactionEventContent:
 			if meta := extra.ReactionMeta; meta != nil {
 				evtID = formatReactionEventID(chat, meta.MessageID, meta.MessagePartID, meta.SenderID, meta.EmojiID)
-				return writeReaction(ctx, q, chat, meta, parsed)
+				return writeReaction(ctx, q, chat, meta, parsed, i.user)
 			}
 		case *event.MessageEventContent:
 			if rel := parsed.RelatesTo; rel != nil && rel.Type == event.RelReplace {

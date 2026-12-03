@@ -316,7 +316,7 @@ func (a *appSends) sendFromApp(entry replay.RecordingEntry, line *replay.MatrixR
 	var want []coredb.Reaction
 	if emoji != "" {
 		want = []coredb.Reaction{{ChatID: a.chat, SourceID: string(target.ID),
-			Sender: string(waid.MakeUserID(a.client.GetLID())), Emoji: emoji, Ts: now.UnixMilli()}}
+			Sender: string(waid.MakeUserID(a.client.GetLID())), Emoji: emoji, Ts: now.UnixMilli(), FromMe: true}}
 	}
 	if got := a.listReactions(); !reflect.DeepEqual(got, want) {
 		a.t.Errorf("line %d: the chat holds reactions %+v, want %+v", entry.Seq, got, want)

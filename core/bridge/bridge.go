@@ -291,7 +291,9 @@ func (c *Connector) BatchSend(ctx context.Context, room id.RoomID, req *mautrix.
 				}
 				last = extra.MessageMeta
 			case extra.ReactionMeta != nil:
-				if err := writeReaction(ctx, q, chat, extra.ReactionMeta, evt.Content.Parsed); err != nil {
+				// bridgev2 backfills the user's reaction, from any device, as the user (UserID).
+				err := writeReaction(ctx, q, chat, extra.ReactionMeta, evt.Content.Parsed, evt.Sender == UserID)
+				if err != nil {
 					return err
 				}
 			}

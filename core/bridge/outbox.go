@@ -304,7 +304,7 @@ func (c *Connector) ReactViaOutbox(ctx context.Context, chat int64, to OutboxPar
 	return c.write(ctx, "react", func(q *coredb.Queries) error {
 		return writeReaction(ctx, q, chat, &database.Reaction{MessageID: networkid.MessageID(reaction.message),
 			SenderID: networkid.UserID(reaction.sender), EmojiID: networkid.EmojiID(reaction.emoji), Emoji: emoji,
-			Timestamp: at}, nil)
+			Timestamp: at}, nil, true)
 	})
 }
 
