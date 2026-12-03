@@ -343,7 +343,7 @@ func (f *revealWalk) judgeReturned(callee ast.Node, i int) mark {
 		return 0
 	}
 	return f.decideOnce(heldKey{returnOf{callee, i}, false}, func() (m mark) {
-		f.walk.ReturnLeaves(callee, i, func(leaf ast.Expr, result int, hidden bool) {
+		f.walk.VisitReturnLeaves(callee, i, func(leaf ast.Expr, result int, hidden bool) {
 			m |= f.judgeLeaf(leaf, result, hidden, false)
 		})
 		if t := results.At(i).Type(); !names.IsNumber(t) {

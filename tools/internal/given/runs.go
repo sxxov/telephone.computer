@@ -10,15 +10,12 @@ import (
 	"telephone.computer/tools/internal/names"
 )
 
-// What runs a function the package hands to a call: another package's pure function (Pure), which runs it with what
-// it was given, or a call of a function-typed parameter whose every run the index shows (Followed).
-
 // funcRuns is what the index finds of what runs the functions the package hands on. decls holds each declared function
 // with a body; paramOf, each tracked parameter's key in params; valuedVars, the variables used other than as a call's
-// function; followed and keptLits, what Followed and Kept say; lits, the literals not called in place; funcs, the
-// identifiers that name each of the package's declared functions as a value; passed, the call each such literal or
-// identifier is an argument of; varCalls, the calls through each variable; fieldOf, the field each such identifier is
-// written into; fields, the fields whose calls Followed follows.
+// function; followed and keptLits, what ListFollowedRuns and IsRunKept say; lits, the literals not called in place;
+// funcs, the identifiers that name each of the package's declared functions as a value; passed, the call each such
+// literal or identifier is an argument of; varCalls, the calls through each variable; fieldOf, the field each such
+// identifier is written into; fields, the fields whose calls ListFollowedRuns follows.
 type funcRuns struct {
 	decls      map[*types.Func]declaration
 	paramOf    map[*types.Var]any
@@ -58,7 +55,7 @@ func (x *Index) noteHandedRuns(call *ast.CallExpr) {
 }
 
 // pure are the packages whose functions only compute: what one hands back is made of what it was given. A function
-// that returns nothing, or takes a writer, does more than compute (Pure).
+// that returns nothing, or takes a writer, does more than compute (RunsPure).
 var pure = []string{
 	"bytes", "encoding/base64", "io", "maps", "math", "regexp", "slices", "strconv", "strings", "time", "unicode",
 	"unicode/utf16", "unicode/utf8",
@@ -72,7 +69,7 @@ var computes = []string{
 }
 
 // RunsPure reports whether fn only computes: a function of a pure package that returns a value and takes no writer, or
-// one of computes. A function it takes runs with what it was given (FuncArgs).
+// one of computes. A function it takes runs with what it was given (ListRunArgs).
 func RunsPure(fn *types.Func) bool {
 	if slices.Contains(computes, fn.FullName()) {
 		return true
@@ -132,7 +129,7 @@ func (x *Index) ListRunArgs(call *ast.CallExpr) (callees []ast.Node, ok bool) {
 }
 
 // ListFollowedRuns are the function literals and declarations a call of a function-typed parameter or field may run, or
-// none: the parameter is one of a declared function's, which every value it is given shows (not Opened), used only as
+// none: the parameter is one of a declared function's, which every value it is given shows (not IsOpened), used only as
 // the function its calls call, and each of its values is a function literal or one of the package's declared
 // functions; the field is one followFields follows. It reads the index's files only, as every use of a value does, so
 // a generated or a test file's call or use counts for nothing: today no generated file shares a package with
@@ -152,7 +149,7 @@ func (x *Index) ListFollowedRuns(call *ast.CallExpr) []ast.Node {
 }
 
 // IsRunKept reports whether only calls the index follows run lit: it is a value of a parameter whose calls are
-// Followed.
+// ListFollowedRuns.
 func (x *Index) IsRunKept(lit *ast.FuncLit) bool { return x.keptLits[lit] }
 
 // recordRunUse tracks function and variable uses other than a call's function, in the files the index reads.
@@ -223,30 +220,30 @@ type passing struct {
 
 // trackLiteralRuns tracks the parameters of each function literal not called in place whose every run the index sees,
 // and opens the rest's: what its parameters are given are what each call that runs it hands it. One handed to another
-// package's pure function (Pure), and no other function, is run with every value the call is handed, and its receiver.
-// One handed to the package's function, or an unexported interface method's each method, at a parameter each closes
-// (isClosed), is run by that parameter's calls, with their arguments.
+// package's pure function (RunsPure), and no other function, is run with every value the call is handed, and its
+// receiver. One handed to the package's function, or an unexported interface method's each method, at a parameter each
+// closes (isClosed), is run by that parameter's calls, with their arguments.
 func (x *Index) trackLiteralRuns() {
 	for _, lit := range x.lits {
 		params := x.info.TypeOf(lit).(*types.Signature).Params()
 		pure, calls, ok := x.findRunners(lit)
 		for p := range params.Variables() {
 			if ok {
-				x.track(lit, p, false)
+				x.trackParam(lit, p, false)
 			} else {
 				x.open[p] = true
 			}
 		}
 		if ok {
-			x.run(lit, pure, calls)
+			x.giveRunArgs(lit, pure, calls)
 		}
 	}
 }
 
-// run gives key's tracked parameters what each of calls hands it, and every value pure.
-func (x *Index) run(key any, pure []ast.Expr, calls []*ast.CallExpr) {
+// giveRunArgs gives key's tracked parameters what each of calls hands it, and every value pure.
+func (x *Index) giveRunArgs(key any, pure []ast.Expr, calls []*ast.CallExpr) {
 	for _, call := range calls {
-		x.call(call, key)
+		x.recordCallArgs(call, key)
 	}
 	for _, v := range pure {
 		for _, p := range x.params[key] {
@@ -275,7 +272,7 @@ func (x *Index) recordDeclaredRuns() {
 	for fn, ids := range x.funcs {
 		for _, id := range ids {
 			pure, calls, _ := x.findRunners(id)
-			x.run(fn, pure, calls)
+			x.giveRunArgs(fn, pure, calls)
 		}
 	}
 }

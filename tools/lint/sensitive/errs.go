@@ -19,7 +19,7 @@ import (
 // such a field) that may have been made elsewhere, unless sensitive.WrapErr wraps it: what another package's function
 // or method returns, what any interface's method returns (the content path's own interfaces' too, whose
 // implementations may be anyone's), what recover returns, a package variable or a field of another package, an open
-// variable (given.Index.Opened: a parameter of a function literal not called in place or of a function whose callers
+// variable (given.Index.IsOpened: a parameter of a function literal not called in place or of a function whose callers
 // are unknown, a receiver, an exported field, one whose address is taken), errors.New of anything but a constant, and
 // errors.Join, fmt.Errorf or another package's error literal given anything but constants, numbers, bools and clean
 // errors. A function or literal whose callers are unknown that hands them such an error through a parameter is
@@ -103,15 +103,15 @@ func (e *errs) recordHanded(file *ast.File) {
 	})
 }
 
-// recordHandedLiteral records x when it is a function literal handed to another package: what it returns goes to that package's
-// code, whose results are foreign where the content path receives them.
+// recordHandedLiteral records x when it is a function literal handed to another package: what it returns goes to that
+// package's code, whose results are foreign where the content path receives them.
 func (e *errs) recordHandedLiteral(x ast.Expr) {
 	if lit, ok := ast.Unparen(x).(*ast.FuncLit); ok {
 		e.handed[lit] = true
 	}
 }
 
-// reportHandBacks reports what a function writes through each of its open parameters (given.Index.Opened: its callers
+// reportHandBacks reports what a function writes through each of its open parameters (given.Index.IsOpened: its callers
 // are unknown), which reaches callers the rule cannot see.
 func (e *errs) reportHandBacks(params *ast.FieldList) {
 	for _, field := range params.List {
@@ -132,7 +132,7 @@ func (e *errs) reportHandBacks(params *ast.FieldList) {
 }
 
 // reportReturns reports each return in body, outside its function literals, of an error that may be foreign: a result,
-// a named result a bare return returns, and a named result a deferred call may set after any return (given's Late).
+// a named result a bare return returns, and a named result a deferred call may set after any return (given.IsLate).
 func (e *errs) reportReturns(sig *types.Signature, ftype *ast.FuncType, body *ast.BlockStmt) {
 	results := sig.Results()
 	var named, late []*ast.Ident

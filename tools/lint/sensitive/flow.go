@@ -47,8 +47,8 @@ import (
 // sender (scope.Sender), which sends what the encoder wrote to OpenAI; a buffer that stays, and a JSON encoder made
 // over one; and Close and Error. In the bodies of those encoders, consumers and the sender, any other package's
 // function but a sink's may take a revealed value, which a sink, a package variable, a field of the package's struct
-// and an error may not (allowsConsumed). On the content path, it also reports an error made outside it going anywhere but
-// where errs.go follows it (an assignment, a send, a return, a struct of the package's), a destination, a builtin,
+// and an error may not (allowsConsumed). On the content path, it also reports an error made outside it going anywhere
+// but where errs.go follows it (an assignment, a send, a return, a struct of the package's), a destination, a builtin,
 // errors' and fmt's error functions, sensitive.WrapErr and the content path's functions; its methods' and fields'
 // results are followed as revealed values. Reflection's way around the values is bypass's to report.
 
@@ -64,8 +64,8 @@ type flow struct {
 	errs    *errs
 	content bool
 	// known is what given's index shows of the package: what a call of a function-typed parameter or field runs
-	// (given.Index.Followed) and what another package's call is handed to run (given.Index.FuncArgs). kept are the
-	// function literals a pure function runs (given.RunsPure), whose returns go back to it.
+	// (given.Index.ListFollowedRuns) and what another package's call is handed to run (given.Index.ListRunArgs). kept
+	// are the function literals a pure function runs (given.RunsPure), whose returns go back to it.
 	known *given.Index
 	kept  map[*ast.FuncLit]bool
 	// answerTypes are the struct types the named answer calls may return, directly or inside another value.
@@ -118,7 +118,7 @@ func checkFlow(x *index, e *errs) {
 }
 
 // listPackageSpecs returns the package variables' declarations with values, in its files outside tests, generated ones
-// included, as the function bodies the rule judges are (given.Index.Declarations).
+// included, as the function bodies the rule judges are (given.Index.ListDeclarations).
 func (f *flow) listPackageSpecs() []*ast.ValueSpec {
 	var specs []*ast.ValueSpec
 	for _, file := range f.files {
@@ -680,7 +680,7 @@ func (f *flow) allowsForeign(x ast.Expr, stack []ast.Node) bool {
 func (f *flow) readOut(v *types.Var) mark { return f.outs[v] }
 
 // settleOuts decides what the package writes into what each parameter and receiver refers to, which its callers'
-// arguments then hold: what given's index shows written into it (given.Index.Written), which holds what is written
+// arguments then hold: what given's index shows written into it (given.Index.ListWritten), which holds what is written
 // through the parameters it is handed to, and what each method called on it, or on a local copy of it (copies), writes
 // through its receiver, until none holds more. A write into a value that refers to nothing changes the callee's copy
 // alone.
@@ -735,8 +735,8 @@ func (f *flow) settleOuts() {
 }
 
 // listCopies returns v and what it refers to as well: each variable a local among them was given and aliases
-// (given.Index.Aliased), transitively, as keepsWriteIn walks them, so that a write through a local copy of a parameter or a
-// receiver goes to it too.
+// (given.Index.ListAliased), transitively, as keepsWriteIn walks them, so that a write through a local copy of a
+// parameter or a receiver goes to it too.
 func (f *flow) listCopies(v *types.Var) []*types.Var {
 	seen := map[*types.Var]bool{v: true}
 	all := []*types.Var{v}
