@@ -16,7 +16,7 @@ import (
 // go test reruns a cached test when a file it read changes only if that file's path is inside the module (cmd/go's
 // computeTestInputsID skips the rest). So a test reads a file from outside the module by the path FindOutside returns,
 // and calls FindOutside for a file that a command it runs reads, such as mise.toml for mise. A folder a test walks
-// stays at its real path under RepositoryRoot, rechecked only by the gate's uncached run: filepath.WalkDir doesn't
+// stays at its real path under FindRepositoryRoot, rechecked only by the gate's uncached run: filepath.WalkDir doesn't
 // follow a symlinked root, so a walk from a linked folder would see the link alone. A test that loads packages through
 // go/packages, which go list reads, is rerun uncached by tools/cmd/uncached; a folder of the module's that a test hands
 // go list is named through PrepareListed.

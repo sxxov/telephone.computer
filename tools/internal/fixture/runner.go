@@ -13,12 +13,12 @@ type RunnerCall struct {
 	Dir string
 	// Args are its name, then its arguments.
 	Args []string
-	// Files are the files Dir held then, as Read returns them, or nil when Dir is "": the working directory is the
+	// Files are the files Dir held then, as ReadFiles returns them, or nil when Dir is "": the working directory is the
 	// test's package, not a folder the test made.
 	Files map[string]string
 }
 
-// FakeRunner returns a command.FakeRunner that runs nothing: it appends each command it is given to *ran, and succeeds.
+// FakeRunner returns a command.Runner that runs nothing: it appends each command it is given to *ran, and succeeds.
 // The code under test calls it on the test's goroutine, since it fails the test when it cannot read the command's
 // folder.
 func FakeRunner(t testing.TB, ran *[]RunnerCall) command.Runner {

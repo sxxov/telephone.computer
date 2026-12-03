@@ -35,7 +35,7 @@ func IsContent(fd protoreflect.FieldDescriptor) bool {
 		privacyv1.Sensitivity_SENSITIVITY_SECRET:
 		return false
 	}
-	return false // a level this build does not know yet, which Secret holds
+	return false // a level this build does not know yet, which IsSecret holds
 }
 
 // IsSecret reports whether fd is a secret, a credential: it declares SECRET, whatever its kind, or a level this build

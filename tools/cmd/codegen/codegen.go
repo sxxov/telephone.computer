@@ -149,7 +149,7 @@ func checkSupported(f *protogen.Field) error {
 }
 
 // printers are the Swift names of CustomStringConvertible's and CustomDebugStringConvertible's requirements.
-var printers = lang.Set("description debugDescription")
+var printers = lang.SplitWordSet("description debugDescription")
 
 // scalar is how each app language spells a scalar kind; read names the runtime's reader and writer.
 type scalar struct{ swift, kotlin, swiftZero, kotlinZero, read string }

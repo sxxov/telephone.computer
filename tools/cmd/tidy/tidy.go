@@ -174,7 +174,7 @@ func (t Tidy) syncReplaces(ctx context.Context, m module, modules []module, gowo
 // syncWorkSum lists the workspace's whole module graph, which makes the go command add any sum it lacks to go.work.sum,
 // and reports, under -check, a go.work.sum that had to grow.
 func (t Tidy) syncWorkSum(ctx context.Context, gowork string) ([]string, error) {
-	sum := workspace.Sum(gowork)
+	sum := workspace.FormatWorkSum(gowork)
 	before, err := os.ReadFile(sum)
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return nil, err

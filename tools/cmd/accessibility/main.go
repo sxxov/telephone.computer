@@ -110,7 +110,7 @@ func judge(pages []catalogue.Page, reports []report, keep map[string]scope.Rule)
 		}
 		variants[r.Page] = append(variants[r.Page], r.Variant)
 		for _, f := range r.Findings {
-			if keep[f.Rule].Holds(page.Declaration, page.File) {
+			if keep[f.Rule].Keeps(page.Declaration, page.File) {
 				continue
 			}
 			found = append(found, baselines.Finding{

@@ -107,14 +107,14 @@ func TestResolve(t *testing.T) {
 }
 
 // Sum names the sum file beside a go.work as the go command does, in the form it was given.
-func TestSum(t *testing.T) {
+func TestFormatWorkSumNamesTheSumBesideTheWorkFile(t *testing.T) {
 	for work, want := range map[string]string{
 		"go.work":                      "go.work.sum",
 		"packages/go.work":             "packages/go.work.sum",
 		filepath.Join("/r", "go.work"): filepath.Join("/r", "go.work.sum"),
 		"other.work":                   "other.work.sum",
 	} {
-		if got := workspace.Sum(work); got != want {
+		if got := workspace.FormatWorkSum(work); got != want {
 			t.Errorf("Sum(%q) = %q, want %q", work, got, want)
 		}
 	}

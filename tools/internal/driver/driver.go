@@ -55,10 +55,10 @@ func Run(dir string, env []string, analyzers []*analysis.Analyzer, patterns ...s
 	if err != nil {
 		return nil, err
 	}
-	return collect(abs, graph)
+	return collectFindings(abs, graph)
 }
 
-func collect(dir string, graph *checker.Graph) ([]baselines.Finding, error) {
+func collectFindings(dir string, graph *checker.Graph) ([]baselines.Finding, error) {
 	type located struct {
 		finding  baselines.Finding
 		position token.Position

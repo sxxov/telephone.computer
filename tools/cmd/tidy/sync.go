@@ -147,7 +147,7 @@ func (t Tidy) mirror(root, work string, modules []module) error {
 			dirs = append(dirs, dir)
 		}
 	}
-	for _, name := range []string{work, workspace.Sum(work)} {
+	for _, name := range []string{work, workspace.FormatWorkSum(work)} {
 		from, to := filepath.Join(t.Root, filepath.FromSlash(name)), filepath.Join(root, filepath.FromSlash(name))
 		if err := files.Copy(from, to); err != nil && !errors.Is(err, os.ErrNotExist) {
 			return err

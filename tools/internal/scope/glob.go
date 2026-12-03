@@ -51,8 +51,8 @@ func (g Glob) check() error {
 	return nil
 }
 
-// ConvertToRegex returns g as a regex that finds it in an absolute path, as SwiftLint's included and excluded take one: from a
-// slash, to a slash or the path's end.
+// ConvertToRegex returns g as a regex that finds it in an absolute path, as SwiftLint's included and excluded take one:
+// from a slash, to a slash or the path's end.
 func (g Glob) ConvertToRegex() string {
 	var b strings.Builder
 	b.WriteString("/")

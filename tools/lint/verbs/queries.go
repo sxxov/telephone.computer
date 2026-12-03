@@ -65,7 +65,7 @@ func (r rule) checkQueryFile(root, file string) ([]baselines.Finding, error) {
 			continue
 		}
 		// A query answers a question through its rows, which sqlc types, so its result is not judged.
-		if message := r.describeFault(match[1], true, nil); message != "" && !r.kept.Holds(match[1], file) {
+		if message := r.describeFault(match[1], true, nil); message != "" && !r.kept.Keeps(match[1], file) {
 			findings = append(findings, baselines.Finding{
 				Key:     baselines.Key{Rule: Analyzer.Name, File: file, Scope: match[1]},
 				Pos:     fmt.Sprintf("%s:%d", file, i+1),

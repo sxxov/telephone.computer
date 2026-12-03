@@ -12,13 +12,13 @@ const Config = "server/fly.toml"
 // drillTagPrefix starts a rehearsal's tag, before its commit's label, which alone is a release's.
 const drillTagPrefix = "drill-"
 
-// Show is flyctl's command that prints the app's configuration as JSON, parsed from Config alone.
-func Show() []string { return []string{"config", "show", "--local", "--config", Config} }
+// BuildShow returns flyctl's command that prints the app's configuration as JSON, parsed from Config alone.
+func BuildShow() []string { return []string{"config", "show", "--local", "--config", Config} }
 
-// Release is flyctl's command that builds commit's image on Fly's remote builder, tagged ReleaseTag, and deploys it to
-// the app's one machine.
-func Release(commit git.Commit) []string {
-	return []string{"deploy", "--config", Config, "--remote-only", "--ha=false", "--image-label", ReleaseTag(commit)}
+// BuildRelease returns flyctl's command that builds commit's image on Fly's remote builder, tagged
+// FormatReleaseTag, and deploys it to the app's one machine.
+func BuildRelease(commit git.Commit) []string {
+	return []string{"deploy", "--config", Config, "--remote-only", "--ha=false", "--image-label", FormatReleaseTag(commit)}
 }
 
 // BuildRehearsal returns flyctl's command that builds commit's image on Fly's remote builder and pushes it, tagged
@@ -29,8 +29,8 @@ func BuildRehearsal(commit git.Commit) []string {
 	}
 }
 
-// ReleaseTag is the tag of a release's image: its commit's label, which `fly releases --image` shows.
-func ReleaseTag(commit git.Commit) string { return commit.FormatLabel() }
+// FormatReleaseTag returns the tag of a release's image: its commit's label, which `fly releases --image` shows.
+func FormatReleaseTag(commit git.Commit) string { return commit.FormatLabel() }
 
 // FormatDrillTag returns the tag of a rehearsal's image: never a release's, though both build the same commit.
 func FormatDrillTag(commit git.Commit) string { return drillTagPrefix + commit.FormatLabel() }

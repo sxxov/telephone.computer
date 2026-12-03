@@ -55,10 +55,10 @@ func TestKotlinPathAndKeywords(t *testing.T) {
 }
 
 // A list of words, split at any white space, makes a set of exactly those words.
-func TestSetHoldsEachWordOfTheList(t *testing.T) {
+func TestSplitWordSetHoldsEachWordOfTheList(t *testing.T) {
 	t.Parallel()
 	want := map[string]bool{"description": true, "debugDescription": true}
-	if got := lang.Set(" description\n\tdebugDescription  "); !maps.Equal(got, want) {
+	if got := lang.SplitWordSet(" description\n\tdebugDescription  "); !maps.Equal(got, want) {
 		t.Errorf("Set = %v, want %v", got, want)
 	}
 }

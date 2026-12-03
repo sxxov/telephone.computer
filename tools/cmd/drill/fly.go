@@ -63,7 +63,7 @@ func (m mount) createArgs() ([]string, error) {
 // readFlyApp parses tree's server/fly.toml (flyctl.Config) through flyctl, which run runs.
 func readFlyApp(ctx context.Context, tree string, run command.Runner) (flyApp, error) {
 	var out bytes.Buffer
-	if err := run(ctx, command.Spec{Dir: tree, Stdout: &out}, "fly", flyctl.Show()...); err != nil {
+	if err := run(ctx, command.Spec{Dir: tree, Stdout: &out}, "fly", flyctl.BuildShow()...); err != nil {
 		return flyApp{}, err
 	}
 	var a flyApp

@@ -8,7 +8,7 @@ import (
 )
 
 // A kept name is kept in its file alone, matched by the path's end, as an analyzer sees the file by its absolute path.
-func TestRuleHoldsAKeptNameInItsFileAlone(t *testing.T) {
+func TestRuleKeepsAKeptNameInItsFileAlone(t *testing.T) {
 	t.Parallel()
 	rule := scope.Rule{Keep: []scope.Kept{{Name: "BotIntent", Path: "core/bridge/bridge.go", Why: "upstream's"}}}
 	for _, tc := range []struct {
@@ -21,7 +21,7 @@ func TestRuleHoldsAKeptNameInItsFileAlone(t *testing.T) {
 		{"BotIntent", "/repo/xcore/bridge/bridge.go", false},
 		{"Other", "/repo/core/bridge/bridge.go", false},
 	} {
-		if got := rule.Holds(tc.name, tc.file); got != tc.want {
+		if got := rule.Keeps(tc.name, tc.file); got != tc.want {
 			t.Errorf("Holds(%q, %q) = %v, want %v", tc.name, tc.file, got, tc.want)
 		}
 	}
