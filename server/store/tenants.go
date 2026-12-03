@@ -14,13 +14,13 @@ import (
 type Tenants struct {
 	dir   string
 	mu    sync.Mutex
-	files map[string]*held
+	files map[string]*handle
 	// closed are the users whose files Close closed for erasure, which Open refuses.
 	closed map[string]bool
 }
 
-// held is one open tenant file and how many hold it.
-type held struct {
+// handle is one open tenant file and how many hold it.
+type handle struct {
 	file  *database.File
 	holds int
 	// gone is closed once the last holder has let go and the file is closed.
@@ -30,7 +30,7 @@ type held struct {
 // NewTenants returns the tenant files of the data directory dir, none open yet. The server's one is Data's, which Open
 // makes; another is a test's, over a data directory it did not open.
 func NewTenants(dir string) *Tenants {
-	return &Tenants{dir: dir, files: map[string]*held{}, closed: map[string]bool{}}
+	return &Tenants{dir: dir, files: map[string]*handle{}, closed: map[string]bool{}}
 }
 
 // Open opens user's tenant file, creating and migrating it if need be (OpenTenant), or shares the handle open already,
@@ -48,7 +48,7 @@ func (t *Tenants) Open(ctx context.Context, user string) (*database.File, func()
 		if err != nil {
 			return nil, nil, err
 		}
-		h = &held{file: f, gone: make(chan struct{})}
+		h = &handle{file: f, gone: make(chan struct{})}
 		t.files[user] = h
 	}
 	h.holds++
@@ -56,7 +56,7 @@ func (t *Tenants) Open(ctx context.Context, user string) (*database.File, func()
 }
 
 // release lets go of one hold on h, user's, closing its file when it was the last.
-func (t *Tenants) release(user string, h *held) error {
+func (t *Tenants) release(user string, h *handle) error {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	if h.holds--; h.holds > 0 {

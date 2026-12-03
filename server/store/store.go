@@ -5,8 +5,8 @@
 //
 // The driver is modernc.org/sqlite, SQLite translated to Go, so the image builds with CGO_ENABLED=0. Measured on 1,000
 // tenant files (macOS, arm64): it migrated them in 1.3 to 1.5 s and re-checked them at a later boot in 0.42 s, as fast
-// as mattn; an open handle cost 127 KiB (mattn 185, ncruces 325), which matters for the LRU of tenant handles on a 256
-// MB machine; FTS5 is built in; and it registers as "sqlite", so it links beside mattn's "sqlite3", which
+// as mattn; an open handle cost 127 KiB (mattn 185, ncruces 325), which matters for the tenant handles a 256 MB machine
+// holds open at once; FTS5 is built in; and it registers as "sqlite", so it links beside mattn's "sqlite3", which
 // shared/harness/templates opens. ncruces also registers "sqlite3", and needs FTS5 hooked into every connection. The
 // cost is a binary 2.5 MB larger than mattn's.
 package store
@@ -37,10 +37,10 @@ import (
 // registration (sqlite.Driver), so its functions reach only the files the server opens: searchtext_index, which
 // 0004's migration indexed memory_fts with, pinned to format 7, and searchtext_index_as, with which memory_fts indexes
 // a memory's content in each format a rebuild names (rebuild.RunStep).
-var filesDriver = searchTextDriver(tokenizer.IndexTextAs)
+var filesDriver = buildSearchTextDriver(tokenizer.IndexTextAs)
 
-// searchTextDriver is a driver whose connections index text in a format with indexAs.
-func searchTextDriver(indexAs func(format int64, text string) (string, error)) *sqlite.Driver {
+// buildSearchTextDriver builds a driver whose connections index text in a format with indexAs.
+func buildSearchTextDriver(indexAs func(format int64, text string) (string, error)) *sqlite.Driver {
 	d := &sqlite.Driver{}
 	d.MustRegisterDeterministicScalarFunction("searchtext_index", 1,
 		func(_ *sqlite.FunctionContext, args []driver.Value) (driver.Value, error) {
@@ -71,14 +71,12 @@ const (
 )
 
 // readersMax bounds each file's read pool. A read is a local indexed lookup, microseconds on the one shared CPU
-// staging runs on, so four connections let a long read (a Space search's, later) run without queueing every session
-// check behind it. Connections open as reads need them, and at most two stay open idle (database/sql's default), at
-// about 127 KiB each.
+// staging runs on, so four connections let a long read run without queueing every session check behind it.
+// Connections open as reads need them, and at most two stay open idle (database/sql's default), at about 127 KiB each.
 const readersMax = 4
 
 // Data is the opened data directory.
 type Data struct {
-	// Control is control.db.
 	Control *database.File
 	// Tenants are the data directory's tenant files, the server's one Tenants: whatever opens a tenant file takes it,
 	// so an erasure's Close closes the file to every holder.
@@ -113,7 +111,8 @@ func Open(ctx context.Context, dir string, now time.Time, erase Erase) (*Data, e
 		return nil, err
 	}
 	var err error
-	if d.Control, d.Applied, err = openFile(ctx, filesDriver, filepath.Join(dir, ControlFile), control.Migrations); err != nil { // OpenControl, counting what it applies
+	d.Control, d.Applied, err = openFile(ctx, filesDriver, filepath.Join(dir, ControlFile), control.Migrations)
+	if err != nil {
 		return nil, err
 	}
 	if err := d.eraseDeleted(ctx, dir, erase); err != nil {
@@ -142,7 +141,6 @@ func OpenTenant(ctx context.Context, path string) (*database.File, error) {
 // Close closes control.db.
 func (d *Data) Close() error { return d.Control.Close() }
 
-// ReadMarker reads the volume marker from the volume.
 func (d *Data) ReadMarker() ([]byte, error) { return os.ReadFile(d.marker) }
 
 // eraseDeleted erases the tenant file of every deleted user that has one in the data directory dir, finished or not,
@@ -207,10 +205,9 @@ func (d *Data) migrateTenants(ctx context.Context, dir string) error {
 // memory's text or a revoked session's digest, are zeroed as their pages are freed or rewritten, and the WAL takes
 // zeroed pages alone, the file once they are checkpointed into it (the file holds the old page until then, and the WAL
 // any frame written before the delete, until a checkpoint truncates it, which a call that deletes content runs before
-// it answers: database's Checkpoint); and BEGIN IMMEDIATE, so a
-// transaction that reads before it writes never fails to upgrade its lock. The readers open the file read-only, once
-// the writer has made it WAL, with the same busy timeout. The bucket's copies are VACUUM INTO snapshots, which hold no
-// freed page.
+// it answers: database's Checkpoint); and BEGIN IMMEDIATE, so a transaction that reads before it writes never fails to
+// upgrade its lock. The readers open the file read-only, once the writer has made it WAL, with the same busy timeout.
+// The bucket's copies are VACUUM INTO snapshots, which hold no freed page.
 func openFile(ctx context.Context, d *sqlite.Driver, path string, migrations fs.FS) (*database.File, int, error) {
 	w := sql.OpenDB(database.Connector{SQLite: d, DSN: fmt.Sprintf("file:%s?_pragma=journal_mode(WAL)"+
 		"&_pragma=busy_timeout(%d)&_pragma=foreign_keys(1)&_pragma=synchronous(FULL)&_pragma=secure_delete(1)"+

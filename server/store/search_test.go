@@ -34,7 +34,7 @@ const (
 // openSearchFixture opens the tenant file at path with migrations, as the server does, on a driver of its own whose
 // encoders report each format they encode in.
 func openSearchFixture(t testing.TB, path string, migrations fs.FS, encoded func(int64)) *database.File {
-	d := searchTextDriver(func(format int64, text string) (string, error) {
+	d := buildSearchTextDriver(func(format int64, text string) (string, error) {
 		encoded(format)
 		return encoder.IndexTextAs(format, text)
 	})
@@ -58,8 +58,8 @@ func makeMemory(i int, content string) tenantdb.AddMemoryParams {
 		Prompt: "p", CreatedAt: int64(i)}
 }
 
-// makeNumbered returns n memories, the i-th's rowid i+1, none holding matchword.
-func makeNumbered(n int) []tenantdb.AddMemoryParams {
+// makeNumberedMemories returns n memories, the i-th's rowid i+1, none holding matchword.
+func makeNumberedMemories(n int) []tenantdb.AddMemoryParams {
 	memories := make([]tenantdb.AddMemoryParams, n)
 	for i := range memories {
 		memories[i] = makeMemory(i, fmt.Sprintf("filler memory %d", i))
@@ -153,7 +153,7 @@ func readIndexed(t testing.TB, f *database.File, id string) string {
 func TestOpeningALargeTenantFileOpensItsRebuildWithoutIndexing(t *testing.T) {
 	t.Parallel()
 	path := filepath.Join(t.TempDir(), "tenant.db")
-	seedPendingSearch(t, path, makeNumbered(largeTenant))
+	seedPendingSearch(t, path, makeNumberedMemories(largeTenant))
 	var calls atomic.Int64
 	f := openSearchFixture(t, path, encoder.CopyMigrations(t, tenant.Migrations, searchWithRebuild, 8), func(int64) {
 		calls.Add(1)
@@ -183,7 +183,7 @@ func TestOpeningALargeTenantFileOpensItsRebuildWithoutIndexing(t *testing.T) {
 func TestSearchFindsTheSameMemoriesDuringARebuild(t *testing.T) {
 	t.Parallel()
 	path := filepath.Join(t.TempDir(), "tenant.db")
-	memories := makeNumbered(130)
+	memories := makeNumberedMemories(130)
 	for _, i := range []int{0, 5, rebuild.Batch, rebuild.Batch + 1} {
 		memories[i].Content = fmt.Sprintf("matchword sharedword %d", i)
 	}
@@ -216,7 +216,7 @@ func TestSearchFindsTheSameMemoriesDuringARebuild(t *testing.T) {
 func TestAMemoryAddedDuringARebuildIsIndexedInItsRangesFormat(t *testing.T) {
 	t.Parallel()
 	path := filepath.Join(t.TempDir(), "tenant.db")
-	seedPendingSearch(t, path, makeNumbered(130))
+	seedPendingSearch(t, path, makeNumberedMemories(130))
 	f := openSearchFixture(t, path, encoder.CopyMigrations(t, tenant.Migrations, searchWithRebuild, 8), encoder.IgnoreFormat)
 	defer closeSearchFixture(t, f)
 	advanceSearchRebuild(t, f)
@@ -248,7 +248,7 @@ func TestAMemoryAddedDuringARebuildIsIndexedInItsRangesFormat(t *testing.T) {
 func TestAChainedFormatChangeRunsEachRangeInTurn(t *testing.T) {
 	t.Parallel()
 	path := filepath.Join(t.TempDir(), "tenant.db")
-	memories := makeNumbered(130)
+	memories := makeNumberedMemories(130)
 	memories[0].Content, memories[129].Content = "matchword first", "matchword last"
 	seedPendingSearch(t, path, memories)
 	closeSearchFixture(t, openSearchFixture(t, path, encoder.CopyMigrations(t, tenant.Migrations, searchWithRebuild, 8),
@@ -283,7 +283,7 @@ func TestAChainedFormatChangeRunsEachRangeInTurn(t *testing.T) {
 func TestADeletedMemoryLeavesNoWordsOfEitherFormat(t *testing.T) {
 	t.Parallel()
 	path := filepath.Join(t.TempDir(), "tenant.db")
-	memories := makeNumbered(130)
+	memories := makeNumberedMemories(130)
 	sentinel := strings.Repeat(sink.Sentinel+" ", 200)
 	memories[0].Content, memories[129].Content = sentinel, sentinel
 	seedPendingSearch(t, path, memories)
@@ -330,7 +330,7 @@ func TestTheBootsRebuildRunsEachOpenFileToItsEnd(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			err = addMemories(ctx, f, makeNumbered(300)...)
+			err = addMemories(ctx, f, makeNumberedMemories(300)...)
 			if user != "idle" {
 				err = errors.Join(err, f.Write(ctx, func(tx *sql.Tx) error {
 					_, err := tx.Exec(`UPDATE search_rebuild SET cursor = 0, high_water = 300`)
@@ -382,7 +382,7 @@ func TestTheBootsRebuildRunsEachOpenFileToItsEnd(t *testing.T) {
 // One step's time on a large tenant file: go test -bench RunStep -run '^$' ./server/store.
 func BenchmarkRunStep(b *testing.B) {
 	path := filepath.Join(b.TempDir(), "tenant.db")
-	seedPendingSearch(b, path, makeNumbered(largeTenant))
+	seedPendingSearch(b, path, makeNumberedMemories(largeTenant))
 	f := openSearchFixture(b, path, encoder.CopyMigrations(b, tenant.Migrations, searchWithRebuild, 8), encoder.IgnoreFormat)
 	defer closeSearchFixture(b, f)
 	for b.Loop() {
