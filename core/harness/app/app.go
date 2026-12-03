@@ -44,9 +44,9 @@ func (h Host) Call(procedure string, req []byte) ([]byte, error) {
 		if err := proto.Unmarshal(req, write); err != nil {
 			return nil, err
 		}
-		return h.keep(write.GetValue(), &corev1.WriteSecretResponse{})
+		return h.keepToken(write.GetValue(), &corev1.WriteSecretResponse{})
 	case corev1.PlatformHostServiceDeleteSecretProcedure:
-		return h.keep("", &corev1.DeleteSecretResponse{})
+		return h.keepToken("", &corev1.DeleteSecretResponse{})
 	case corev1.PlatformHostServiceReadSecretProcedure:
 		switch {
 		case h.Locked:
@@ -74,8 +74,7 @@ func (h Host) Call(procedure string, req []byte) ([]byte, error) {
 	return nil, fmt.Errorf("the tests' host does not answer %s", procedure)
 }
 
-// keep hands token to Keep, if set, and answers done unless it fails.
-func (h Host) keep(token string, done proto.Message) ([]byte, error) {
+func (h Host) keepToken(token string, done proto.Message) ([]byte, error) {
 	if h.Keep != nil {
 		if err := h.Keep(token); err != nil {
 			return nil, err
