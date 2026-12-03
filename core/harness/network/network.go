@@ -42,6 +42,10 @@ var (
 
 func (n *Connector) Init(br *bridgev2.Bridge) { n.bridge = br }
 
+// FindBridge returns the bridge n was given, once bridgev2 has made it: through it a test makes what the network itself
+// makes, a login, a chat or a person, without reaching into the core that runs the bridge.
+func (n *Connector) FindBridge() *bridgev2.Bridge { return n.bridge }
+
 func (n *Connector) Start(context.Context) error { return nil }
 
 func (n *Connector) GetName() bridgev2.BridgeName {
