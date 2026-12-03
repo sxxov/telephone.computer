@@ -282,7 +282,6 @@ var fieldTypes = map[bridgev2.LoginInputFieldType]corev1.LoginFieldType{
 	bridgev2.LoginInputFieldTypeSelect:      corev1.LoginFieldType_LOGIN_FIELD_TYPE_SELECT,
 }
 
-// convertLoginFields returns a user input step's fields as the apps draw them.
 func convertLoginFields(in []bridgev2.LoginInputDataField) []*corev1.LoginField {
 	out := make([]*corev1.LoginField, 0, len(in))
 	for _, field := range in {
@@ -309,7 +308,6 @@ var cookieSources = map[bridgev2.LoginCookieFieldSourceType]corev1.LoginCookieSo
 	bridgev2.LoginCookieTypeSpecial:       corev1.LoginCookieSourceType_LOGIN_COOKIE_SOURCE_TYPE_SPECIAL,
 }
 
-// convertLoginCookies returns a cookies step as the apps draw it.
 func convertLoginCookies(in *bridgev2.LoginCookiesParams) *corev1.LoginStepKind_Cookies {
 	out := &corev1.LoginStepKind_Cookies{Url: in.URL, UserAgent: in.UserAgent, ExtractJs: in.ExtractJS,
 		WaitForUrlPattern: in.WaitForURLPattern, Hidden: in.Hidden}

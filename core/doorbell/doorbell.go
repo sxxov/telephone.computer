@@ -12,8 +12,8 @@ import (
 	"telephone.computer/shared/sensitive"
 )
 
-// errDoorbell refuses a malformed payload without quoting it or a decoder's error.
-var errDoorbell = errors.New("wake: invalid doorbell")
+// errInvalidDoorbell quotes neither the payload nor a decoder's error.
+var errInvalidDoorbell = errors.New("wake: invalid doorbell")
 
 // Decode validates the doorbell at the OS boundary and returns the login it names, with the background sync's params,
 // which hold nothing of the payload: RawData is an empty object, since the doorbell carries nothing of the network's
@@ -27,7 +27,7 @@ func Decode(payload sensitive.Identifier) (string, *bridgev2.ConnectBackgroundPa
 	}
 	bell, err := chime.Decode(raw)
 	if err != nil || protovalidate.Validate(bell) != nil {
-		return "", nil, errDoorbell
+		return "", nil, errInvalidDoorbell
 	}
 	return bell.GetLogin(), &bridgev2.ConnectBackgroundParams{RawData: json.RawMessage(`{}`)}, nil
 }

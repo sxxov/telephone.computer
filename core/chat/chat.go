@@ -27,8 +27,6 @@ type Service struct {
 	listNetworkNames func() map[string]string
 }
 
-// New makes the chat service, which reads the zone from host, and the rest through loadStore, loadMatrix and
-// listNetworkNames.
 func New(host corev1.PlatformHostService, loadStore func() (*store.Store, error),
 	loadMatrix func() (*bridge.Connector, error), listNetworkNames func() map[string]string,
 ) *Service {

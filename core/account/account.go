@@ -23,7 +23,6 @@ type Service struct {
 	runs linkRuns
 }
 
-// New makes the account service over the bridge loadBridge returns, which logs to log.
 func New(loadBridge func() (*bridgev2.Bridge, error), log *slog.Logger) *Service {
 	return &Service{loadBridge: loadBridge, log: log}
 }

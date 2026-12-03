@@ -32,7 +32,6 @@ type Service struct {
 	loadBridge func() (*bridgev2.Bridge, error)
 }
 
-// New makes the contact service, which reads through loadStore and loadBridge.
 func New(loadStore func() (*store.Store, error), loadBridge func() (*bridgev2.Bridge, error)) *Service {
 	return &Service{loadStore: loadStore, loadBridge: loadBridge}
 }

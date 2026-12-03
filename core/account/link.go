@@ -49,7 +49,6 @@ func (s *Service) LoginFlows(_ context.Context, _ *corev1.LoginFlowsRequest) (*c
 	return &corev1.LoginFlowsResponse{Flows: flows}, nil
 }
 
-// formatFlowKey returns a flow's key: its network's id, then the connector's id for it.
 func formatFlowKey(network, flow string) string { return network + "/" + flow }
 
 // StartLogin makes the flow's login process through its connector and returns at once; one goroutine then drives the
@@ -217,14 +216,12 @@ func (runs *linkRuns) addRun(r *linkRun) {
 	}
 }
 
-// findRun finds the run the key names, or nil.
 func (runs *linkRuns) findRun(key string) *linkRun {
 	runs.mu.Lock()
 	defer runs.mu.Unlock()
 	return runs.byKey[key]
 }
 
-// removeRun takes the run the key names out, and returns it, or nil.
 func (runs *linkRuns) removeRun(key string) *linkRun {
 	runs.mu.Lock()
 	defer runs.mu.Unlock()

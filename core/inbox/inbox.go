@@ -20,7 +20,6 @@ type Service struct {
 	listNetworkNames func() map[string]string
 }
 
-// New makes the inbox service, which reads through loadStore and listNetworkNames.
 func New(loadStore func() (*store.Store, error), listNetworkNames func() map[string]string) *Service {
 	return &Service{loadStore: loadStore, listNetworkNames: listNetworkNames}
 }

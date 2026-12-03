@@ -81,21 +81,21 @@ type observer struct {
 	ended   chan error
 }
 
-// observe follows the login in the background.
-func observe(c *Service, key string) *observer {
+// observeLogin follows the login in the background.
+func observeLogin(c *Service, key string) *observer {
 	o := &observer{ended: make(chan error, 1)}
 	go func() {
 		o.ended <- c.ObserveLogin(context.Background(), &corev1.ObserveLoginRequest{LoginKey: key},
 			func(update *corev1.ObserveLoginResponse) error {
-				o.apply(update)
+				o.applyUpdate(update)
 				return nil
 			})
 	}()
 	return o
 }
 
-// apply applies update to the rows, as RowChange describes and an app does.
-func (o *observer) apply(update *corev1.ObserveLoginResponse) {
+// applyUpdate applies update as RowChange describes and an app does.
+func (o *observer) applyUpdate(update *corev1.ObserveLoginResponse) {
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	o.updates++
@@ -129,16 +129,16 @@ func (o *observer) readShown(t *testing.T) *corev1.LoginStep {
 	return o.rows[0]
 }
 
-// count is how many updates the observer had, once every goroutine in the bubble waits.
-func (o *observer) count() int {
+// countUpdates counts once every goroutine in the bubble waits.
+func (o *observer) countUpdates() int {
 	synctest.Wait()
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	return o.updates
 }
 
-// end is how the stream ended, failing t if it has not.
-func (o *observer) end(t *testing.T) error {
+// readEnding fails t unless the stream has ended.
+func (o *observer) readEnding(t *testing.T) error {
 	synctest.Wait()
 	select {
 	case err := <-o.ended:
@@ -149,7 +149,7 @@ func (o *observer) end(t *testing.T) error {
 	}
 }
 
-func submit(t *testing.T, c *Service, key, step string, values map[string]string) bool {
+func submitStep(t *testing.T, c *Service, key, step string, values map[string]string) bool {
 	var inputs []*corev1.LoginInput
 	for _, id := range slices.Sorted(maps.Keys(values)) {
 		inputs = append(inputs, &corev1.LoginInput{Id: id, Value: values[id]})
@@ -162,7 +162,7 @@ func submit(t *testing.T, c *Service, key, step string, values map[string]string
 	return response.GetAccepted() != nil
 }
 
-func start(t *testing.T, c *Service) string {
+func startLogin(t *testing.T, c *Service) string {
 	started, err := c.StartLogin(t.Context(), &corev1.StartLoginRequest{FlowKey: flow})
 	if err != nil {
 		t.Fatal(err)
@@ -188,8 +188,8 @@ func TestALoginAsksForInputAndChecksItFirst(t *testing.T) {
 		if _, err := c.StartLogin(t.Context(), &corev1.StartLoginRequest{FlowKey: "testnet/qr"}); !errors.Is(err, errNoFlow) {
 			t.Fatalf("StartLogin of a flow no network lists: %v; want errNoFlow", err)
 		}
-		key := start(t, c)
-		o := observe(c, key)
+		key := startLogin(t, c)
+		o := observeLogin(c, key)
 		s.expectCall(t, "start", &bridgev2.LoginStep{Type: bridgev2.LoginStepTypeUserInput, StepID: "phone",
 			Instructions: "Your number", UserInputParams: &bridgev2.LoginUserInputParams{Fields: []bridgev2.LoginInputDataField{
 				{Type: bridgev2.LoginInputFieldTypePhoneNumber, ID: "phone_number", Name: "Phone number"},
@@ -204,20 +204,20 @@ func TestALoginAsksForInputAndChecksItFirst(t *testing.T) {
 			len(fields[1].Options) != 2 || fields[1].Options[1].Value != "Europe" {
 			t.Fatalf("the first step shows %v; want the number and the optional region", asked)
 		}
-		if submit(t, c, key, "phone#0", map[string]string{"phone_number": "+60123"}) {
+		if submitStep(t, c, key, "phone#0", map[string]string{"phone_number": "+60123"}) {
 			t.Error("a submission for a step the login never showed was accepted")
 		}
-		if !submit(t, c, key, asked.Key, map[string]string{"phone_number": "60 12-345 6789"}) {
+		if !submitStep(t, c, key, asked.Key, map[string]string{"phone_number": "60 12-345 6789"}) {
 			t.Fatal("a number without its country code was refused; want accepted, and shown its failure")
 		}
 		s.checkIdle(t)
 		if failed := o.readShown(t); failed.Key != asked.Key || failed.Error == "" {
 			t.Fatalf("after a number without its country code the screen shows %v; want the step and its error", failed)
 		}
-		if !submit(t, c, key, asked.Key, map[string]string{"phone_number": "+60 12-345 6789"}) {
+		if !submitStep(t, c, key, asked.Key, map[string]string{"phone_number": "+60 12-345 6789"}) {
 			t.Fatal("the number was refused")
 		}
-		if submit(t, c, key, asked.Key, map[string]string{"phone_number": "+60123456789"}) {
+		if submitStep(t, c, key, asked.Key, map[string]string{"phone_number": "+60123456789"}) {
 			t.Error("a second submission of a step the connector has was accepted")
 		}
 		got := s.expectCall(t, "input", &bridgev2.LoginStep{Type: bridgev2.LoginStepTypeComplete, StepID: "done",
@@ -237,10 +237,10 @@ func TestALoginShowsEachCodeUntilItLinks(t *testing.T) {
 		s := newScript()
 		c, stop := startLinking(t, io.Discard, func() bridgev2.LoginProcess { return s })
 		defer stop()
-		key := start(t, c)
-		o := observe(c, key)
-		if o.count() != 0 {
-			t.Fatalf("the screen had %d updates before the first step; want none", o.count())
+		key := startLogin(t, c)
+		o := observeLogin(c, key)
+		if o.countUpdates() != 0 {
+			t.Fatalf("the screen had %d updates before the first step; want none", o.countUpdates())
 		}
 		s.expectCall(t, "start", &bridgev2.LoginStep{Type: bridgev2.LoginStepTypeDisplayAndWait, StepID: "code",
 			Instructions: "Type the code", DisplayAndWaitParams: &bridgev2.LoginDisplayAndWaitParams{
@@ -250,7 +250,7 @@ func TestALoginShowsEachCodeUntilItLinks(t *testing.T) {
 			shows.GetData() != "ABCD-1234" || first.Instructions != "Type the code" {
 			t.Fatalf("the screen shows %v; want the code", first)
 		}
-		if submit(t, c, key, first.Key, nil) {
+		if submitStep(t, c, key, first.Key, nil) {
 			t.Error("a submission for a step that asks for nothing was accepted")
 		}
 		s.expectCall(t, "wait", &bridgev2.LoginStep{Type: bridgev2.LoginStepTypeDisplayAndWait, StepID: "code",
@@ -266,14 +266,14 @@ func TestALoginShowsEachCodeUntilItLinks(t *testing.T) {
 		if done := o.readShown(t); done.GetKind().GetComplete().GetAccountKey() != account {
 			t.Fatalf("the login ended with %v; want it complete as the new account", done)
 		}
-		if err := o.end(t); err != nil {
+		if err := o.readEnding(t); err != nil {
 			t.Errorf("ObserveLogin ended with %v; want nil after the last row", err)
 		}
-		late := observe(c, key)
+		late := observeLogin(c, key)
 		if done := late.readShown(t); done.GetKind().GetComplete().GetAccountKey() != account {
 			t.Errorf("a screen opened late shows %v; want the complete row", done)
 		}
-		if err := late.end(t); err != nil {
+		if err := late.readEnding(t); err != nil {
 			t.Errorf("the late ObserveLogin ended with %v; want nil", err)
 		}
 		if n := s.canceled.Load(); n != 0 {
@@ -297,12 +297,12 @@ func TestACanceledLoginSubmitsNoAcceptedCookies(t *testing.T) {
 		defer stop()
 		for range cancels {
 			s = newScript()
-			key := start(t, c)
-			o := observe(c, key)
+			key := startLogin(t, c)
+			o := observeLogin(c, key)
 			s.expectCall(t, "start", &bridgev2.LoginStep{Type: bridgev2.LoginStepTypeCookies, StepID: "cookies",
 				CookiesParams: &bridgev2.LoginCookiesParams{URL: "https://example.com/login",
 					Fields: []bridgev2.LoginCookieField{{ID: "session"}}}}, nil)
-			if !submit(t, c, key, o.readShown(t).Key, map[string]string{"session": "s-value"}) {
+			if !submitStep(t, c, key, o.readShown(t).Key, map[string]string{"session": "s-value"}) {
 				t.Fatal("the cookies were refused")
 			}
 			if _, err := c.CancelLogin(t.Context(), &corev1.CancelLoginRequest{LoginKey: key}); err != nil {
@@ -325,8 +325,8 @@ func TestACookiesStepReachesTheAppWhole(t *testing.T) {
 		s := newScript()
 		c, stop := startLinking(t, io.Discard, func() bridgev2.LoginProcess { return s })
 		defer stop()
-		key := start(t, c)
-		o := observe(c, key)
+		key := startLogin(t, c)
+		o := observeLogin(c, key)
 		s.expectCall(t, "start", &bridgev2.LoginStep{Type: bridgev2.LoginStepTypeCookies, StepID: "cookies",
 			CookiesParams: &bridgev2.LoginCookiesParams{URL: "https://example.com/login", UserAgent: "Agent/1",
 				InitialCookies: []bridgev2.LoginCookie{{Name: "checkpoint", Value: "c1", Domain: "example.com",
@@ -351,7 +351,7 @@ func TestACookiesStepReachesTheAppWhole(t *testing.T) {
 			t.Fatalf("the cookies step shows %v; want bridgev2's params whole", cookies)
 		}
 		for _, read := range []map[string]string{{}, {"session": "x-value"}} {
-			if !submit(t, c, key, o.readShown(t).Key, read) {
+			if !submitStep(t, c, key, o.readShown(t).Key, read) {
 				t.Fatalf("the cookies %v were refused; want accepted, and shown their failure", read)
 			}
 			s.checkIdle(t)
@@ -360,7 +360,7 @@ func TestACookiesStepReachesTheAppWhole(t *testing.T) {
 					"the value", read, failure)
 			}
 		}
-		if !submit(t, c, key, o.readShown(t).Key, map[string]string{"session": "s-value"}) {
+		if !submitStep(t, c, key, o.readShown(t).Key, map[string]string{"session": "s-value"}) {
 			t.Fatal("the cookies were refused")
 		}
 		got := s.expectCall(t, "cookies", nil, errors.New("the session expired"))
@@ -383,7 +383,7 @@ func TestALoginEndsWhenCanceledRestartedOrClosed(t *testing.T) {
 				t.Fatal(err)
 			}
 		},
-		"restarted": func(t *testing.T, c *Service, _ string) { start(t, c) },
+		"restarted": func(t *testing.T, c *Service, _ string) { startLogin(t, c) },
 		"closed": func(t *testing.T, c *Service, _ string) {
 			c.Close()
 		},
@@ -401,15 +401,15 @@ func TestALoginEndsWhenCanceledRestartedOrClosed(t *testing.T) {
 					return second
 				})
 				defer stop()
-				key := start(t, c)
-				o := observe(c, key)
+				key := startLogin(t, c)
+				o := observeLogin(c, key)
 				first.expectCall(t, "start", &bridgev2.LoginStep{Type: bridgev2.LoginStepTypeDisplayAndWait, StepID: "qr",
 					DisplayAndWaitParams: &bridgev2.LoginDisplayAndWaitParams{Type: bridgev2.LoginDisplayTypeQR,
 						Data: "qr-1"}}, nil)
 				shown := o.readShown(t)
 				<-first.calls // the core waits with the connector
 				end(t, c, key)
-				if err := o.end(t); err != nil {
+				if err := o.readEnding(t); err != nil {
 					t.Errorf("ObserveLogin ended with %v; want nil", err)
 				}
 				o.mu.Lock()
@@ -420,7 +420,7 @@ func TestALoginEndsWhenCanceledRestartedOrClosed(t *testing.T) {
 				if n := first.canceled.Load(); n != 1 {
 					t.Errorf("the ended login's process was canceled %d times; want once", n)
 				}
-				if submit(t, c, key, shown.Key, nil) {
+				if submitStep(t, c, key, shown.Key, nil) {
 					t.Error("a submission to the ended login was accepted")
 				}
 			})
@@ -445,7 +445,7 @@ func TestALoginLinkedAfterItEndedIsKeptOnlyIfTheUserDidNotCancelIt(t *testing.T)
 			return func() {}
 		}},
 		"restarted": {unlinked: true, end: func(t *testing.T, c *Service, _ string) func() {
-			start(t, c)
+			startLogin(t, c)
 			return func() {}
 		}},
 		"too long": {shown: true}, // no end: the login's time runs out
@@ -470,8 +470,8 @@ func TestALoginLinkedAfterItEndedIsKeptOnlyIfTheUserDidNotCancelIt(t *testing.T)
 				if err != nil {
 					t.Fatal(err)
 				}
-				key := start(t, c)
-				o := observe(c, key)
+				key := startLogin(t, c)
+				o := observeLogin(c, key)
 				s.expectCall(t, "start", &bridgev2.LoginStep{Type: bridgev2.LoginStepTypeDisplayAndWait, StepID: "code",
 					DisplayAndWaitParams: &bridgev2.LoginDisplayAndWaitParams{Type: bridgev2.LoginDisplayTypeCode,
 						Data: "ABCD-1234"}}, nil)
@@ -499,7 +499,8 @@ func TestALoginLinkedAfterItEndedIsKeptOnlyIfTheUserDidNotCancelIt(t *testing.T)
 					t.Errorf("the late login is gone: %t, logged out %d times; want gone %t", gone, out, tc.unlinked)
 				}
 				if tc.shown {
-					if done := o.readShown(t); done.GetKind().GetComplete().GetAccountKey() != canon.FormatAccountKey("testnet", "late") {
+					done := o.readShown(t)
+					if done.GetKind().GetComplete().GetAccountKey() != canon.FormatAccountKey("testnet", "late") {
 						t.Errorf("the login whose time ran out shows %v; want it complete", done)
 					}
 				}
@@ -518,12 +519,12 @@ func TestALoginsSecretsReachNeitherTheLogNorAnError(t *testing.T) {
 		s := newScript()
 		c, stop := startLinking(t, log, func() bridgev2.LoginProcess { return s })
 		defer stop()
-		key := start(t, c)
-		o := observe(c, key)
+		key := startLogin(t, c)
+		o := observeLogin(c, key)
 		s.expectCall(t, "start", &bridgev2.LoginStep{Type: bridgev2.LoginStepTypeUserInput, StepID: "password",
 			UserInputParams: &bridgev2.LoginUserInputParams{Fields: []bridgev2.LoginInputDataField{
 				{Type: bridgev2.LoginInputFieldTypePassword, ID: "password", Name: "Password"}}}}, nil)
-		if !submit(t, c, key, o.readShown(t).Key, map[string]string{"password": sink.Sentinel}) {
+		if !submitStep(t, c, key, o.readShown(t).Key, map[string]string{"password": sink.Sentinel}) {
 			t.Fatal("the password was refused")
 		}
 		s.expectCall(t, "input", &bridgev2.LoginStep{Type: bridgev2.LoginStepTypeDisplayAndWait, StepID: "code",
@@ -536,7 +537,7 @@ func TestALoginsSecretsReachNeitherTheLogNorAnError(t *testing.T) {
 			CookiesParams: &bridgev2.LoginCookiesParams{URL: "https://example.com/login",
 				InitialCookies: []bridgev2.LoginCookie{{Name: "checkpoint", Value: sink.Sentinel}},
 				Fields:         []bridgev2.LoginCookieField{{ID: "session"}}}}, nil)
-		if !submit(t, c, key, o.readShown(t).Key, map[string]string{"session": sink.Sentinel}) {
+		if !submitStep(t, c, key, o.readShown(t).Key, map[string]string{"session": sink.Sentinel}) {
 			t.Fatal("the cookie was refused")
 		}
 		s.expectCall(t, "cookies", nil, fmt.Errorf("session %s refused: %w", sink.Sentinel, io.EOF))

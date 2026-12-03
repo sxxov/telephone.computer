@@ -32,16 +32,16 @@ var logOutput io.Writer = io.Discard
 // and every method of the core API reaches it there, through Services. Its services are safe to call concurrently.
 type Core struct {
 	// Services is what core/api's Call and Subscribe dispatch to: each service's package, or the service's
-	// Unimplemented stub until its package exists.
+	// Unimplemented stub where it has none.
 	Services corev1.Services
 	life     *lifecycle.Service
 	links    *account.Service
 }
 
-// New creates the process's core, which reaches the app through host and our server through transport: shared/direct's,
-// with no proxy, in the apps (core/api), and a strict stub in a test. The network is nil in a build without a network
-// package. The host also names the time zone a chat's timeline ends its days in. The first New installs the process's
-// default logger, so Go's log package and slog reach os_log and logcat through it alone from then on.
+// New creates the process's core, which reaches the app through host and our server through transport:
+// shared/direct's, with no proxy, in the apps (core/api), and a strict stub in a test. The network is nil in a build
+// without a network package. The first New installs the process's default logger, so Go's log package and slog reach
+// os_log and logcat through it alone from then on.
 func New(host corev1.PlatformHostService, transport http.RoundTripper, network *bridge.Network) *Core {
 	log := logging.New(logOutput)
 	defaultLog.Do(func() { logging.SetDefault(log) })
