@@ -69,8 +69,10 @@ func seed(t *testing.T, q *coredb.Queries) (seeded, error) {
 		Valid: true}}); err != nil {
 		return seeded{}, err
 	}
-	for _, r := range []coredb.UpsertReactionParams{{Sender: "me", Emoji: "👍", FromMe: true}, {Sender: "bob",
-		Emoji: "❤️"}} {
+	// The user's reaction is first a row not marked theirs, as one from before the mark can be, then written again as
+	// theirs, which marks it.
+	for _, r := range []coredb.UpsertReactionParams{{Sender: "me", Emoji: "👍"}, {Sender: "me", Emoji: "👍",
+		FromMe: true}, {Sender: "bob", Emoji: "❤️"}} {
 		r.ChatID, r.SourceID = chat, "m1"
 		if err := q.UpsertReaction(ctx, r); err != nil {
 			return seeded{}, err

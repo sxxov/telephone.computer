@@ -192,7 +192,8 @@ UPDATE message SET status = @status WHERE chat_id = @chat_id AND source_id = @so
 -- UpsertReaction writes a sender's reaction, which replaces theirs with the same emoji id.
 -- name: UpsertReaction :exec
 INSERT INTO reaction (chat_id, source_id, sender, emoji_id, emoji, ts, from_me) VALUES (?, ?, ?, ?, ?, ?, ?)
-ON CONFLICT (chat_id, source_id, sender, emoji_id) DO UPDATE SET emoji = excluded.emoji, ts = excluded.ts;
+ON CONFLICT (chat_id, source_id, sender, emoji_id) DO UPDATE SET emoji = excluded.emoji, ts = excluded.ts,
+  from_me = excluded.from_me;
 
 -- FindOwnReaction returns the user's reaction with an emoji to a message, the one they take back.
 -- name: FindOwnReaction :one

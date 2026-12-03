@@ -2681,7 +2681,8 @@ func (q *Queries) UpsertChat(ctx context.Context, arg UpsertChatParams) (int64, 
 
 const upsertReaction = `-- name: UpsertReaction :exec
 INSERT INTO reaction (chat_id, source_id, sender, emoji_id, emoji, ts, from_me) VALUES (?, ?, ?, ?, ?, ?, ?)
-ON CONFLICT (chat_id, source_id, sender, emoji_id) DO UPDATE SET emoji = excluded.emoji, ts = excluded.ts
+ON CONFLICT (chat_id, source_id, sender, emoji_id) DO UPDATE SET emoji = excluded.emoji, ts = excluded.ts,
+  from_me = excluded.from_me
 `
 
 type UpsertReactionParams struct {
