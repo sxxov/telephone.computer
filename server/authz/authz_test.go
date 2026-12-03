@@ -35,9 +35,9 @@ const (
 )
 
 var (
-	shared = canon.FormatChatKey("testnet", "ana's login", "shared") // ana's, assigned to family at 20 and to work at 10
-	kept   = canon.FormatChatKey("testnet", "ana's login", "kept")   // ana's, assigned nowhere
-	bens   = canon.FormatChatKey("testnet", "ben's login", "bens")   // ben's, assigned to unpaid and lapsed alone
+	shared = canon.FormatChatKey("testnet", "ana's linked account", "shared") // ana's, assigned to family at 20 and to work at 10
+	kept   = canon.FormatChatKey("testnet", "ana's linked account", "kept")   // ana's, assigned nowhere
+	bens   = canon.FormatChatKey("testnet", "ben's linked account", "bens")   // ben's, assigned to unpaid and lapsed alone
 )
 
 // workPaidFor is how long work is paid for from when fillSpaces fills the file.

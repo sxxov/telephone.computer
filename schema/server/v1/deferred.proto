@@ -23,12 +23,13 @@ enum DeferredKind {
   DEFERRED_KIND_ERASURE = 3;
 }
 
-// Doorbell is a doorbell's work: the device to ring, and the login it names.
+// Doorbell is a doorbell's work: the device to ring, and the linked account it names.
 message Doorbell {
   // The device's id.
   string device_id = 1 [(privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER];
-  // The opaque reference the core minted for the login whose push rang (RFC §5.8), which the device's core connects;
-  // empty for the server's own changes, which name no login.
+  // The opaque reference the core minted for the linked account whose push rang (RFC §5.8), which the device's core
+  // connects; empty for the server's own changes, which name no linked account. The field keeps its first name, login,
+  // since buf breaking holds the name the wire carries.
   string login = 2 [(privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER];
 }
 

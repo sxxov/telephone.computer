@@ -18,31 +18,34 @@ import (
 	"telephone.computer/shared/logging"
 )
 
-// Pace is the least time between two doorbells to one device for one login, or for the server's changes (RFC §7.8).
+// Pace is the least time between two doorbells to one device for one linked account, or for the server's changes (RFC
+// §7.8).
 const Pace = 10 * time.Second
 
-// The collapse keys of a device's doorbells: collapseServer for the server's own, collapseLogin and its reference for
-// a login's, and CollapseChallenge for a challenge (server/identity). A reference never holds a colon, so no two
-// collapse keys of a device are the same.
+// The collapse keys of a device's doorbells: collapseServer for the server's own, collapseLinked and its reference for
+// a linked account's, and CollapseChallenge for a challenge (server/identity). A reference never holds a colon, so no
+// two collapse keys of a device are the same.
 const (
 	collapseServer    = "server"
-	collapseLogin     = "login:"
+	collapseLinked    = "linked:"
 	CollapseChallenge = "challenge"
 )
 
-// Ring schedules a doorbell for device naming login, or for the server's own changes when login is empty, in the
+// Ring schedules a doorbell for device naming linked, or for the server's own changes when linked is empty, in the
 // caller's transaction, so a restart loses none (proposal 0019). A doorbell not yet claimed absorbs it. Otherwise one
 // is scheduled Pace after the last one's due time, or now, whichever is later, and that time becomes the last one's.
 // A doorbell in flight, or backing off, is replaced by a new row that keeps when it first fell due, so a change
 // committed while one is sent gets one of its own, and one that keeps failing still ages into the deferred-queue
-// alert. A device with no registration, or a login with no endpoint on it, has nothing to ring.
-func Ring(ctx context.Context, q *controldb.Queries, device, login string, now time.Time) error {
+// alert. A device with no registration, or a linked account with no endpoint on it, has nothing to ring.
+func Ring(ctx context.Context, q *controldb.Queries, device, linked string, now time.Time) error {
 	var rungAt int64
 	var err error
-	if login == "" {
+	if linked == "" {
 		rungAt, err = q.ReadDeviceRungAt(ctx, device)
 	} else {
-		rungAt, err = q.ReadLoginRungAt(ctx, controldb.ReadLoginRungAtParams{DeviceID: device, Login: login})
+		rungAt, err = q.ReadLinkedAccountRungAt(ctx, controldb.ReadLinkedAccountRungAtParams{
+			DeviceID: device, LinkedAccount: linked,
+		})
 	}
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil
@@ -50,21 +53,23 @@ func Ring(ctx context.Context, q *controldb.Queries, device, login string, now t
 	if err != nil {
 		return err
 	}
-	payload, err := proto.MarshalOptions{Deterministic: true}.Marshal(&serverv1.Doorbell{DeviceId: device, Login: login})
+	payload, err := proto.MarshalOptions{Deterministic: true}.Marshal(&serverv1.Doorbell{DeviceId: device, Login: linked})
 	if err != nil {
 		return err
 	}
 	due := max(now.UnixMilli(), rungAt+Pace.Milliseconds())
 	scheduled, err := q.ScheduleDeferredOnce(ctx, controldb.ScheduleDeferredOnceParams{
-		Kind: serverv1.DeferredKind_DEFERRED_KIND_DOORBELL, Key: device + "/" + login, DueAt: due, Payload: payload,
+		Kind: serverv1.DeferredKind_DEFERRED_KIND_DOORBELL, Key: device + "/" + linked, DueAt: due, Payload: payload,
 	})
 	if err != nil || scheduled == 0 {
 		return err
 	}
-	if login == "" {
+	if linked == "" {
 		return q.SetDeviceRungAt(ctx, controldb.SetDeviceRungAtParams{DeviceID: device, RungAt: due})
 	}
-	return q.SetLoginRungAt(ctx, controldb.SetLoginRungAtParams{DeviceID: device, Login: login, RungAt: due})
+	return q.SetLinkedAccountRungAt(ctx, controldb.SetLinkedAccountRungAtParams{
+		DeviceID: device, LinkedAccount: linked, RungAt: due,
+	})
 }
 
 // RingUser rings each of user's registered devices for the server's own changes, in the transaction that changed what
@@ -93,11 +98,11 @@ func NewBells(control *database.File, gateways Gateways) *Bells {
 	return &Bells{control: control, gateways: gateways}
 }
 
-// Send is the doorbell's deferred handler: it rings the device's registration, under the login's collapse key or the
-// server's, with a doorbell that names the login alone. A device whose registration has gone has nothing to ring. A
-// token the gateway takes no install with is dropped with its registration, and its logins' endpoints with it, unless
-// the device has set another since. Any other failure keeps the doorbell, to retry; so does a payload that does not
-// decode, which ages into the deferred-queue alert.
+// Send is the doorbell's deferred handler: it rings the device's registration, under the linked account's collapse key
+// or the server's, with a doorbell that names the linked account alone. A device whose registration has gone has
+// nothing to ring. A token the gateway takes no install with is dropped with its registration, and its linked accounts'
+// endpoints with it, unless the device has set another since. Any other failure keeps the doorbell, to retry; so does a
+// payload that does not decode, which ages into the deferred-queue alert.
 func (b *Bells) Send(ctx context.Context, _ string, payload []byte) error {
 	var bell serverv1.Doorbell
 	if err := proto.Unmarshal(payload, &bell); err != nil {
@@ -116,7 +121,7 @@ func (b *Bells) Send(ctx context.Context, _ string, payload []byte) error {
 	}
 	collapse := collapseServer
 	if bell.Login != "" {
-		collapse = collapseLogin + bell.Login
+		collapse = collapseLinked + bell.Login
 	}
 	err = b.gateways.Send(ctx, reg.Gateway, reg.Token, collapse, &apiv1.Doorbell{Login: bell.Login})
 	if !errors.Is(err, ErrGone) {
@@ -129,8 +134,8 @@ func (b *Bells) Send(ctx context.Context, _ string, payload []byte) error {
 	})
 }
 
-// Path is where the server takes web pushes: a login's endpoint is the server's public URL, Path and the endpoint's
-// secret.
+// Path is where the server takes web pushes: a linked account's endpoint is the server's public URL, Path and the
+// endpoint's secret.
 const Path = "/push/"
 
 // Route is the push relay's route, which a chat app's web push reaches without a session (RFC §8.3's Web push row).
@@ -144,20 +149,20 @@ const RelayBytesMax = 8 << 10
 const retryAfter = "10"
 
 // MakeRelay returns the push relay: it looks the secret in the path up by its digest, then rings the doorbell of the
-// login whose endpoint it is, keeping nothing of the push and reading none of it. It answers 201, as a push service
-// does (RFC 8030); 410 for a secret no endpoint holds, so the chat app stops pushing to it; and 503 with a Retry-After
-// when it cannot take the push.
+// linked account whose endpoint it is, keeping nothing of the push and reading none of it. It answers 201, as a push
+// service does (RFC 8030); 410 for a secret no endpoint holds, so the chat app stops pushing to it; and 503 with a
+// Retry-After when it cannot take the push.
 func (b *Bells) MakeRelay() http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		ctx, secret := r.Context(), digest.Sum(digest.PushSecret, r.PathValue("secret"))
-		var login controldb.FindPushLoginBySecretRow
+		var endpoint controldb.FindPushLinkedAccountBySecretRow
 		err := b.control.Read(ctx, func(tx *sql.Tx) (err error) {
-			login, err = controldb.New(tx).FindPushLoginBySecret(ctx, secret)
+			endpoint, err = controldb.New(tx).FindPushLinkedAccountBySecret(ctx, secret)
 			return err
 		})
 		if err == nil {
 			err = b.control.Write(ctx, func(tx *sql.Tx) error {
-				return Ring(ctx, controldb.New(tx), login.DeviceID, login.Login, time.Now())
+				return Ring(ctx, controldb.New(tx), endpoint.DeviceID, endpoint.LinkedAccount, time.Now())
 			})
 		}
 		switch {

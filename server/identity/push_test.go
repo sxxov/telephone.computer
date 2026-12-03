@@ -40,9 +40,9 @@ func startRinging(t *testing.T, f *database.File, log io.Writer, sends ...stub.E
 	return buildServiceWaitingOn(f, log, (&bucket.Landing{}).Wait, push.Gateways{FCM: sender}), client
 }
 
-// setRegistration calls SetPushRegistration as the device whose session token is held, for its FCM token, naming login,
-// echoing challenge; it returns the device's id and the answer.
-func setRegistration(ctx context.Context, s *identity.Service, held, token, login, challenge string) (
+// setRegistration calls SetPushRegistration as the device whose session token is held, for its FCM token, naming
+// linked, echoing challenge; it returns the device's id and the answer.
+func setRegistration(ctx context.Context, s *identity.Service, held, token, linked, challenge string) (
 	string, *apiv1.SetPushRegistrationResponse, error,
 ) {
 	ctx, err := endpoint.Admit(ctx, s.Control(), apiv1connect.DeviceServiceSetPushRegistrationProcedure, held)
@@ -50,7 +50,7 @@ func setRegistration(ctx context.Context, s *identity.Service, held, token, logi
 		return "", nil, err
 	}
 	res, err := s.SetPushRegistration(ctx, apiv1server.SetPushRegistrationRequest{
-		Gateway: apiv1.PushGateway_PUSH_GATEWAY_FCM, Token: token, Login: login,
+		Gateway: apiv1.PushGateway_PUSH_GATEWAY_FCM, Token: token, Login: linked,
 		Challenge: sensitive.NewSecret(challenge),
 	})
 	return session.ReadCaller(ctx).Device, res, err
@@ -62,7 +62,7 @@ func readChallenge(t *testing.T, client *http.Client, token string) string {
 	for _, rang := range firebase.ReadRings(t, client) {
 		if rang.Token == token {
 			if rang.Collapse != "challenge" || rang.Doorbell.GetLogin() != "" {
-				t.Errorf("a challenge rang under %q naming login %q, want its own collapse key and no login",
+				t.Errorf("a challenge rang under %q naming linked account %q, want its own collapse key and no linked account",
 					rang.Collapse, rang.Doorbell.GetLogin())
 			}
 			last = rang.Doorbell.GetChallenge()
@@ -72,14 +72,14 @@ func readChallenge(t *testing.T, client *http.Client, token string) string {
 }
 
 // prove sets the FCM token of the device whose session token is held, as a device does: a call that sends the token a
-// challenge, then the challenge echoed, naming login. It returns the device's id and the login's endpoint.
-func prove(ctx context.Context, t *testing.T, s *identity.Service, client *http.Client, held, token, login string) (
+// challenge, then the challenge echoed, naming linked. It returns the device's id and the linked account's endpoint.
+func prove(ctx context.Context, t *testing.T, s *identity.Service, client *http.Client, held, token, linked string) (
 	string, string, error,
 ) {
-	if _, res, err := setRegistration(ctx, s, held, token, login, ""); err != nil || res.GetProven() || res.GetEndpoint() != "" {
+	if _, res, err := setRegistration(ctx, s, held, token, linked, ""); err != nil || res.GetProven() || res.GetEndpoint() != "" {
 		t.Fatalf("the first call = %v, %v; want unproven, with no endpoint", res, err)
 	}
-	device, res, err := setRegistration(ctx, s, held, token, login, readChallenge(t, client, token))
+	device, res, err := setRegistration(ctx, s, held, token, linked, readChallenge(t, client, token))
 	if err == nil && !res.GetProven() {
 		t.Fatalf("the echo = %v; want proven", res)
 	}
@@ -96,9 +96,9 @@ func parseSecret(t *testing.T, pushURL string) string {
 }
 
 // A token rings a device only once the device proves it holds it: the first call sends the token a challenge and
-// writes nothing, and the echo sets the registration and gives the login its endpoint. Later calls on the proven
-// token send no challenge: each gives its login a new endpoint, replacing that login's alone. control.db keeps each
-// endpoint's secret only as a digest.
+// writes nothing, and the echo sets the registration and gives the linked account its endpoint. Later calls on the
+// proven token send no challenge: each gives its linked account a new endpoint, replacing that linked account's alone.
+// control.db keeps each endpoint's secret only as a digest.
 func TestATokenRingsADeviceOnlyOnceProven(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
@@ -110,27 +110,27 @@ func TestATokenRingsADeviceOnlyOnceProven(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, res, err := setRegistration(ctx, s, held, "fcm-1", "login-a", ""); err != nil || res.GetProven() {
+		if _, res, err := setRegistration(ctx, s, held, "fcm-1", "linked-a", ""); err != nil || res.GetProven() {
 			t.Fatalf("the first call = %v, %v; want unproven", res, err)
 		}
 		if n, err := countRows(f, "push_registrations", "1"); err != nil || n != 0 {
 			t.Fatalf("an unproven call left %d registrations, %v; want none", n, err)
 		}
-		device, first, err := setRegistration(ctx, s, held, "fcm-1", "login-a", readChallenge(t, fcm, "fcm-1"))
+		device, first, err := setRegistration(ctx, s, held, "fcm-1", "linked-a", readChallenge(t, fcm, "fcm-1"))
 		if err != nil || !first.GetProven() {
 			t.Fatalf("the echo = %v, %v; want proven", first, err)
 		}
-		_, again, err := setRegistration(ctx, s, held, "fcm-1", "login-a", "")
+		_, again, err := setRegistration(ctx, s, held, "fcm-1", "linked-a", "")
 		if err != nil || !again.GetProven() {
 			t.Fatalf("a call on the proven token = %v, %v; want proven, with no challenge", again, err)
 		}
-		_, other, err := setRegistration(ctx, s, held, "fcm-1", "login-b", "")
+		_, other, err := setRegistration(ctx, s, held, "fcm-1", "linked-b", "")
 		if err != nil {
 			t.Fatal(err)
 		}
 		_, none, err := setRegistration(ctx, s, held, "fcm-1", "", "")
 		if err != nil || !none.GetProven() || none.GetEndpoint() != "" {
-			t.Fatalf("a call naming no login = %v, %v; want proven, with no endpoint", none, err)
+			t.Fatalf("a call naming no linked account = %v, %v; want proven, with no endpoint", none, err)
 		}
 		secrets := []string{parseSecret(t, first.GetEndpoint()), parseSecret(t, again.GetEndpoint()),
 			parseSecret(t, other.GetEndpoint())}
@@ -146,8 +146,8 @@ func TestATokenRingsADeviceOnlyOnceProven(t *testing.T) {
 				t.Errorf("control.db holds an endpoint's secret:\n%s", rows)
 			}
 		}
-		if n, err := countRows(f, "push_logins", "device_id = ?", device); err != nil || n != 2 {
-			t.Errorf("the device has %d logins' endpoints, %v; want one for each login", n, err)
+		if n, err := countRows(f, "push_linked_accounts", "device_id = ?", device); err != nil || n != 2 {
+			t.Errorf("the device has %d linked accounts' endpoints, %v; want one for each linked account", n, err)
 		}
 		if rung := firebase.ReadRings(t, fcm); len(rung) != 1 {
 			t.Errorf("FCM rang %d doorbells, want the one challenge", len(rung))
@@ -156,9 +156,9 @@ func TestATokenRingsADeviceOnlyOnceProven(t *testing.T) {
 }
 
 // A proven token rings one device, the last to prove it: it leaves every other device that held it, another
-// account's included, with their logins' endpoints. A call that does not prove it changes nothing: one without a
-// challenge sends one, and one with a challenge sent to no one is refused with FailedPrecondition. A token change keeps
-// the device's endpoints.
+// account's included, with their linked accounts' endpoints. A call that does not prove it changes nothing: one without
+// a challenge sends one, and one with a challenge sent to no one is refused with FailedPrecondition. A token change
+// keeps the device's endpoints.
 func TestAProvenTokenLeavesEveryOtherDevice(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
@@ -178,7 +178,7 @@ func TestAProvenTokenLeavesEveryOtherDevice(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		oldID, _, err := prove(ctx, t, s, fcm, old, "fcm-1", "login-a")
+		oldID, _, err := prove(ctx, t, s, fcm, old, "fcm-1", "linked-a")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -186,18 +186,18 @@ func TestAProvenTokenLeavesEveryOtherDevice(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, res, err := setRegistration(ctx, s, eve, "fcm-1", "login-e", "not the challenge"); err == nil ||
+		if _, res, err := setRegistration(ctx, s, eve, "fcm-1", "linked-e", "not the challenge"); err == nil ||
 			connect.CodeOf(err) != connect.CodeFailedPrecondition || res != nil {
 			t.Fatalf("eve echoing a challenge she was not sent = %v, %v; want FailedPrecondition", res, err)
 		}
 		if after, err := dump(f); err != nil || after != before {
 			t.Errorf("the refused call changed control.db, %v:\n%s\nwant\n%s", err, after, before)
 		}
-		restoredID, _, err := prove(ctx, t, s, fcm, restored, "fcm-1", "login-a")
+		restoredID, _, err := prove(ctx, t, s, fcm, restored, "fcm-1", "linked-a")
 		if err != nil {
 			t.Fatal(err)
 		}
-		for _, table := range []string{"push_registrations", "push_logins"} {
+		for _, table := range []string{"push_registrations", "push_linked_accounts"} {
 			if n, err := countRows(f, table, "device_id = ?", oldID); err != nil || n != 0 {
 				t.Errorf("the old device keeps %d rows of %s, %v; want its token gone to the new one", n, table, err)
 			}
@@ -206,10 +206,10 @@ func TestAProvenTokenLeavesEveryOtherDevice(t *testing.T) {
 		if _, _, err := prove(ctx, t, s, fcm, restored, "fcm-2", ""); err != nil {
 			t.Fatal(err)
 		}
-		if n, err := countRows(f, "push_logins", "device_id = ?", restoredID); err != nil || n != 1 {
-			t.Errorf("after a token change, the device has %d logins' endpoints, %v; want its one kept", n, err)
+		if n, err := countRows(f, "push_linked_accounts", "device_id = ?", restoredID); err != nil || n != 1 {
+			t.Errorf("after a token change, the device has %d linked accounts' endpoints, %v; want its one kept", n, err)
 		}
-		eveID, _, err := prove(ctx, t, s, fcm, eve, "fcm-2", "login-e")
+		eveID, _, err := prove(ctx, t, s, fcm, eve, "fcm-2", "linked-e")
 		if err != nil {
 			t.Fatalf("eve proving the token = %v, want it taken from ana's device", err)
 		}
@@ -329,9 +329,10 @@ func TestOneDeviceSendsOneChallengeAcrossTokensPerPace(t *testing.T) {
 	}
 }
 
-// A device keeps endpoints for three logins at most: a fourth login replaces the endpoint set longest ago, in the same
-// write, and that endpoint stops working. Giving a kept login a new endpoint evicts none, and makes it the newest.
-func TestADeviceKeepsThreeLoginsEndpoints(t *testing.T) {
+// A device keeps endpoints for three linked accounts at most: a fourth linked account replaces the endpoint set longest
+// ago, in the same write, and that endpoint stops working. Giving a kept linked account a new endpoint evicts none, and
+// makes it the newest.
+func TestADeviceKeepsThreeLinkedAccountsEndpoints(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		log := sink.New(t)
@@ -342,35 +343,35 @@ func TestADeviceKeepsThreeLoginsEndpoints(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		device, first, err := prove(ctx, t, s, fcm, held, "fcm-1", "login-d")
+		device, first, err := prove(ctx, t, s, fcm, held, "fcm-1", "linked-d")
 		if err != nil {
 			t.Fatal(err)
 		}
-		endpoints := map[string]string{"login-d": first}
-		kept := func(logins ...string) {
-			for login, pushURL := range endpoints {
-				n, err := countRows(f, "push_logins", "device_id = ? AND login = ? AND secret = ?", device, login,
+		endpoints := map[string]string{"linked-d": first}
+		kept := func(linkedAccounts ...string) {
+			for linked, pushURL := range endpoints {
+				n, err := countRows(f, "push_linked_accounts", "device_id = ? AND linked_account = ? AND secret = ?", device, linked,
 					digest.Sum(digest.PushSecret, parseSecret(t, pushURL)))
-				if want := slices.Contains(logins, login); err != nil || (n == 1) != want {
-					t.Errorf("%s's endpoint is kept %d times, %v; want kept: %v", login, n, err, want)
+				if want := slices.Contains(linkedAccounts, linked); err != nil || (n == 1) != want {
+					t.Errorf("%s's endpoint is kept %d times, %v; want kept: %v", linked, n, err, want)
 				}
 			}
-			if n, err := countRows(f, "push_logins", "device_id = ?", device); err != nil || n != len(logins) {
-				t.Errorf("the device keeps %d logins' endpoints, %v; want %d", n, err, len(logins))
+			if n, err := countRows(f, "push_linked_accounts", "device_id = ?", device); err != nil || n != len(linkedAccounts) {
+				t.Errorf("the device keeps %d linked accounts' endpoints, %v; want %d", n, err, len(linkedAccounts))
 			}
 		}
-		for _, login := range []string{"login-c", "login-b", "login-a", "login-c", "login-e"} {
+		for _, linked := range []string{"linked-c", "linked-b", "linked-a", "linked-c", "linked-e"} {
 			time.Sleep(time.Millisecond)
-			_, res, err := setRegistration(ctx, s, held, "fcm-1", login, "")
+			_, res, err := setRegistration(ctx, s, held, "fcm-1", linked, "")
 			if err != nil || !res.GetProven() {
-				t.Fatalf("setting %s = %v, %v; want proven, with an endpoint", login, res, err)
+				t.Fatalf("setting %s = %v, %v; want proven, with an endpoint", linked, res, err)
 			}
-			endpoints[login] = res.GetEndpoint()
-			if login == "login-a" {
-				kept("login-c", "login-b", "login-a")
+			endpoints[linked] = res.GetEndpoint()
+			if linked == "linked-a" {
+				kept("linked-c", "linked-b", "linked-a")
 			}
 		}
-		kept("login-c", "login-a", "login-e")
+		kept("linked-c", "linked-a", "linked-e")
 	})
 }
 
@@ -458,7 +459,7 @@ func TestARevokeRacingAPushRegistrationLeavesNone(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		lostID, res, err := setRegistration(ctx, s, lost, "fcm-lost", "login-a", "")
+		lostID, res, err := setRegistration(ctx, s, lost, "fcm-lost", "linked-a", "")
 		if err != nil || res.GetProven() {
 			t.Fatalf("the first call = %v, %v; want unproven", res, err)
 		}
@@ -479,7 +480,7 @@ func TestARevokeRacingAPushRegistrationLeavesNone(t *testing.T) {
 		})
 		racers.Go(func() {
 			_, err := s.SetPushRegistration(lostCtx, apiv1server.SetPushRegistrationRequest{
-				Gateway: apiv1.PushGateway_PUSH_GATEWAY_FCM, Token: "fcm-lost", Login: "login-a",
+				Gateway: apiv1.PushGateway_PUSH_GATEWAY_FCM, Token: "fcm-lost", Login: "linked-a",
 				Challenge: sensitive.NewSecret(challenge),
 			})
 			if err != nil && connect.CodeOf(err) != connect.CodeUnauthenticated {
@@ -487,7 +488,7 @@ func TestARevokeRacingAPushRegistrationLeavesNone(t *testing.T) {
 			}
 		})
 		racers.Wait()
-		for _, table := range []string{"push_registrations", "push_logins"} {
+		for _, table := range []string{"push_registrations", "push_linked_accounts"} {
 			if n, err := countRows(f, table, "1"); err != nil || n != 0 {
 				t.Errorf("control.db keeps %d rows of %s, %v; want none", n, table, err)
 			}

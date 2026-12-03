@@ -24,19 +24,19 @@ type DeviceServer interface {
 	// not caught up answers Unavailable, and the change stands. A device the caller no longer has is already signed out,
 	// so revoking it again succeeds, once the backup holds that.
 	Revoke(ctx context.Context, req DeviceServiceRevokeRequest) (*v1.DeviceServiceRevokeResponse, error)
-	// SetPushRegistration sets where the server rings the calling device, and gives the login it names a new web push
-	// endpoint, which replaces that login's endpoint before. The server rings a gateway token only once the device has
-	// proven it holds it: a call with a token the device has not proven sends the token a challenge doorbell and answers
-	// unproven, with no endpoint, and the device calls again with the challenge the doorbell carries. Any device that
-	// echoes a challenge sent to the token proves it, since only the token's install receives it. A token is sent at
-	// most one challenge per server/push's Pace, and a device's calls send at most one per Pace between them, so a call
-	// within Pace of either sends none: a challenge already sent to the token serves, and a device that gets none calls
-	// again after Pace. A proven token rings only the device that proved it last: it leaves any other device that held
-	// it, another account's included, and that device's endpoints stop working. A device keeps endpoints for
-	// server/identity's loginsMax logins at most: a new login past that replaces the endpoint set longest ago, which
-	// stops working. A token the gateway refuses, or one of another sender's project, answers FailedPrecondition, and so
-	// does a challenge that matches none sent to the token within server/identity's challengeFor: a restart forgets
-	// them, and the device calls again without one.
+	// SetPushRegistration sets where the server rings the calling device, and gives the linked account it names a new web
+	// push endpoint, which replaces that linked account's endpoint before. The server rings a gateway token only once the
+	// device has proven it holds it: a call with a token the device has not proven sends the token a challenge doorbell
+	// and answers unproven, with no endpoint, and the device calls again with the challenge the doorbell carries. Any
+	// device that echoes a challenge sent to the token proves it, since only the token's install receives it. A token is
+	// sent at most one challenge per server/push's Pace, and a device's calls send at most one per Pace between them, so
+	// a call within Pace of either sends none: a challenge already sent to the token serves, and a device that gets none
+	// calls again after Pace. A proven token rings only the device that proved it last: it leaves any other device that
+	// held it, another account's included, and that device's endpoints stop working. A device keeps endpoints for
+	// server/identity's linkedMax linked accounts at most: a new one past that replaces the endpoint set longest ago,
+	// which stops working. A token the gateway refuses, or one of another sender's project, answers FailedPrecondition,
+	// and so does a challenge that matches none sent to the token within server/identity's challengeFor: a restart
+	// forgets them, and the device calls again without one.
 	SetPushRegistration(ctx context.Context, req SetPushRegistrationRequest) (*v1.SetPushRegistrationResponse, error)
 	// ReportSetup tells the server how the calling device's setup is going (FR-2), with no content. The server logs each
 	// step that is failing or past its time budget.
@@ -92,9 +92,10 @@ type SetPushRegistrationRequest struct {
 	Gateway v1.PushGateway
 	// The device's token at the gateway.
 	Token string
-	// The login whose push channel the call gives an endpoint: the reference the core minted at random when it
-	// registered the channel, never the network's account id. Doorbells for that login name it (Doorbell.login). Empty
-	// for a call that only sets where the device is rung.
+	// The linked account whose push channel the call gives an endpoint: the reference the core minted at random when it
+	// registered the channel, never the network's account id. Doorbells for that linked account name it (Doorbell.login).
+	// Empty for a call that only sets where the device is rung. The field keeps its first name, login, since buf breaking
+	// holds the name the wire carries.
 	Login string
 	// The challenge a challenge doorbell carried to the token (Doorbell.challenge), echoed to prove the device holds
 	// it. Empty otherwise.

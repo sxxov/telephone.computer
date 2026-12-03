@@ -92,30 +92,32 @@ SELECT EXISTS (
 SELECT EXISTS (SELECT 1 FROM devices WHERE id = @id) AS signed_in;
 
 -- name: TakePushToken :exec
--- Takes a proven gateway token from every other device that held it, any user's, and their logins' endpoints with it.
+-- Takes a proven gateway token from every other device that held it, any user's, and their linked accounts' endpoints
+-- with it.
 DELETE FROM push_registrations WHERE gateway = @gateway AND token = @token AND device_id != @device_id;
 
 -- name: SetPushRegistration :execrows
--- Sets the token a device proved it holds, keeping its logins' endpoints. No row is written when the device has been
--- signed out.
+-- Sets the token a device proved it holds, keeping its linked accounts' endpoints. No row is written when the device
+-- has been signed out.
 INSERT INTO push_registrations (device_id, gateway, token)
 SELECT d.id, @gateway, @token FROM devices AS d WHERE d.id = @device_id
 ON CONFLICT (device_id) DO UPDATE SET gateway = excluded.gateway, token = excluded.token;
 
--- name: EvictPushLogin :exec
--- Deletes a device's endpoints of logins other than this one past the newest keep of them, so that setting this one
--- leaves keep and one at most: a new login on a device at the cap replaces the endpoint set longest ago. Of two set in
--- the same millisecond, the first login in order goes first.
-DELETE FROM push_logins WHERE rowid IN (
-  SELECT o.rowid FROM push_logins AS o WHERE o.device_id = @device_id AND o.login != @login
-  ORDER BY o.set_at DESC, o.login DESC LIMIT -1 OFFSET @keep
+-- name: EvictPushLinkedAccount :exec
+-- Deletes a device's endpoints of linked accounts other than this one past the newest keep of them, so that setting
+-- this one leaves keep and one at most: a new linked account on a device at the cap replaces the endpoint set longest
+-- ago. Of two set in the same millisecond, the first linked account in order goes first.
+DELETE FROM push_linked_accounts WHERE rowid IN (
+  SELECT o.rowid FROM push_linked_accounts AS o WHERE o.device_id = @device_id AND o.linked_account != @linked_account
+  ORDER BY o.set_at DESC, o.linked_account DESC LIMIT -1 OFFSET @keep
 );
 
--- name: SetPushLogin :exec
--- Gives a login on a device a new endpoint, replacing the one before. The write that calls it has just found or set
--- the device's registration, and control.db has one writer, so the row it references is there.
-INSERT INTO push_logins (device_id, login, secret, set_at) VALUES (@device_id, @login, @secret, @set_at)
-ON CONFLICT (device_id, login) DO UPDATE SET secret = excluded.secret, set_at = excluded.set_at;
+-- name: SetPushLinkedAccount :exec
+-- Gives a linked account on a device a new endpoint, replacing the one before. The write that calls it has just found
+-- or set the device's registration, and control.db has one writer, so the row it references is there.
+INSERT INTO push_linked_accounts (device_id, linked_account, secret, set_at)
+VALUES (@device_id, @linked_account, @secret, @set_at)
+ON CONFLICT (device_id, linked_account) DO UPDATE SET secret = excluded.secret, set_at = excluded.set_at;
 
 -- name: AddSpace :exec
 -- Adds a Space under an id authz.Check found no Space holds.
@@ -256,21 +258,21 @@ SELECT rung_at FROM push_registrations WHERE device_id = @device_id;
 -- Records when the doorbell for the server's own changes to a device was last due.
 UPDATE push_registrations SET rung_at = @rung_at WHERE device_id = @device_id;
 
--- name: ReadLoginRungAt :one
--- When the doorbell for a login on a device was last due.
-SELECT rung_at FROM push_logins WHERE device_id = @device_id AND login = @login;
+-- name: ReadLinkedAccountRungAt :one
+-- When the doorbell for a linked account on a device was last due.
+SELECT rung_at FROM push_linked_accounts WHERE device_id = @device_id AND linked_account = @linked_account;
 
--- name: SetLoginRungAt :exec
--- Records when the doorbell for a login on a device was last due.
-UPDATE push_logins SET rung_at = @rung_at WHERE device_id = @device_id AND login = @login;
+-- name: SetLinkedAccountRungAt :exec
+-- Records when the doorbell for a linked account on a device was last due.
+UPDATE push_linked_accounts SET rung_at = @rung_at WHERE device_id = @device_id AND linked_account = @linked_account;
 
 -- name: ListRegisteredDevices :many
 -- A user's devices that the server rings.
 SELECT p.device_id FROM push_registrations AS p JOIN devices AS d ON d.id = p.device_id WHERE d.user_id = @user_id;
 
--- name: FindPushLoginBySecret :one
--- The login whose web push endpoint's secret has this digest: the push relay's one lookup.
-SELECT device_id, login FROM push_logins WHERE secret = @secret;
+-- name: FindPushLinkedAccountBySecret :one
+-- The linked account whose web push endpoint's secret has this digest: the push relay's one lookup.
+SELECT device_id, linked_account FROM push_linked_accounts WHERE secret = @secret;
 
 -- name: ReadPushRegistration :one
 -- Where a device is rung.
@@ -278,5 +280,5 @@ SELECT gateway, token FROM push_registrations WHERE device_id = @device_id;
 
 -- name: DropPushToken :exec
 -- Drops a device's registration once its gateway takes no install with the token, unless the device has set another
--- since; its logins' endpoints go with it.
+-- since; its linked accounts' endpoints go with it.
 DELETE FROM push_registrations WHERE device_id = @device_id AND gateway = @gateway AND token = @token;

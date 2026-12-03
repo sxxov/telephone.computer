@@ -77,7 +77,7 @@ func answerGrant(access string, lifetime time.Duration) func(*rsa.PublicKey) stu
 	}
 }
 
-// answerSend answers a send of a doorbell naming login "abc" to token with status and body.
+// answerSend answers a send of a doorbell naming linked account "abc" to token with status and body.
 func answerSend(token string, status int, body string) func(*rsa.PublicKey) stub.Exchange {
 	// Doorbell{login: "abc"} in its binary form is 0a 03 61 62 63, "CgNhYmM" in unpadded base64url.
 	return func(*rsa.PublicKey) stub.Exchange {
@@ -173,13 +173,13 @@ func TestAMalformedRedirectDoesNotQuoteTheDoorbell(t *testing.T) {
 		t.Fatal(err)
 	}
 	redirect := func(*rsa.PublicKey) stub.Exchange {
-		return stub.Post(sendURL, formatSendBody("tok-1", "login-ref-1", encoded), stub.Response{
+		return stub.Post(sendURL, formatSendBody("tok-1", "linked-ref-1", encoded), stub.Response{
 			Status: http.StatusTemporaryRedirect,
 			Header: http.Header{"Location": {"/%zz/" + encoded}},
 		})
 	}
 	s, _ := newSender(t, answerGrant("ya29.a", time.Hour), redirect)
-	err = s.Send(t.Context(), "tok-1", "login-ref-1", bell)
+	err = s.Send(t.Context(), "tok-1", "linked-ref-1", bell)
 	var redirectErr *url.Error
 	if !errors.As(err, &redirectErr) {
 		t.Fatal("Send did not preserve the redirect error")

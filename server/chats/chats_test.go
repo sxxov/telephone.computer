@@ -49,7 +49,7 @@ const (
 	aisha, me  = "aisha@s.whatsapp.net", "me@s.whatsapp.net"
 )
 
-var chat = canon.FormatChatKey("testnet", "login", "a")
+var chat = canon.FormatChatKey("testnet", "linked", "a")
 
 // The model's answer to the test window's replyability: its one message needs a reply.
 const replyable = `{"targets":[{"id":"s1","replyable":true}]}`

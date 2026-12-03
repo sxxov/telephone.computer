@@ -36,9 +36,9 @@ var control = templates.New(store.OpenControl)
 const space, other = "00000000-0000-4000-8000-00000000000a", "00000000-0000-4000-8000-00000000000b"
 
 var (
-	chatA = canon.FormatChatKey("testnet", "login", "a")
-	chatB = canon.FormatChatKey("testnet", "login", "b")
-	chatC = canon.FormatChatKey("testnet", "login", "c") // never assigned
+	chatA = canon.FormatChatKey("testnet", "linked", "a")
+	chatB = canon.FormatChatKey("testnet", "linked", "b")
+	chatC = canon.FormatChatKey("testnet", "linked", "c") // never assigned
 )
 
 // signIn adds user to f, signed in through provider, and returns ctx as a call runs as them once the gate has

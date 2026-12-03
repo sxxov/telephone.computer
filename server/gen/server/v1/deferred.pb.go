@@ -87,13 +87,14 @@ func (DeferredKind) EnumDescriptor() ([]byte, []int) {
 	return file_server_v1_deferred_proto_rawDescGZIP(), []int{0}
 }
 
-// Doorbell is a doorbell's work: the device to ring, and the login it names.
+// Doorbell is a doorbell's work: the device to ring, and the linked account it names.
 type Doorbell struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The device's id.
 	DeviceId string `protobuf:"bytes,1,opt,name=device_id,json=deviceId,proto3" json:"device_id,omitempty"`
-	// The opaque reference the core minted for the login whose push rang (RFC §5.8), which the device's core connects;
-	// empty for the server's own changes, which name no login.
+	// The opaque reference the core minted for the linked account whose push rang (RFC §5.8), which the device's core
+	// connects; empty for the server's own changes, which name no linked account. The field keeps its first name, login,
+	// since buf breaking holds the name the wire carries.
 	Login         string `protobuf:"bytes,2,opt,name=login,proto3" json:"login,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
