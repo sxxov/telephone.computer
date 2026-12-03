@@ -67,14 +67,12 @@ type Found struct {
 	Asked, Answered int
 }
 
-// Searcher searches Spaces: control.db, the members' tenant files, and how long each file has to answer.
 type Searcher struct {
 	control  *database.File
 	tenants  *store.Tenants
 	deadline time.Duration
 }
 
-// NewSearcher returns a Searcher over control and tenants that gives each member's file deadline to answer.
 func NewSearcher(control *database.File, tenants *store.Tenants, deadline time.Duration) *Searcher {
 	return &Searcher{control: control, tenants: tenants, deadline: deadline}
 }
@@ -84,7 +82,7 @@ func NewSearcher(control *database.File, tenants *store.Tenants, deadline time.D
 // When no chat is granted it returns the refusal, a *connect.Error. A file that fails or misses the deadline is not
 // counted as answered, and the search goes on without it.
 func (s *Searcher) Search(ctx context.Context, q Query) (Found, error) {
-	granted, epochs, err := s.grant(ctx, q)
+	granted, epochs, err := s.grantChats(ctx, q)
 	if err != nil {
 		return Found{}, err
 	}
@@ -100,7 +98,7 @@ func (s *Searcher) Search(ctx context.Context, q Query) (Found, error) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			hits, err := s.read(ctx, owner, granted[owner], q)
+			hits, err := s.readOwnerHits(ctx, owner, granted[owner], q)
 			found[i], answered[i] = hits, err == nil
 		}()
 	}
@@ -117,9 +115,9 @@ func (s *Searcher) Search(ctx context.Context, q Query) (Found, error) {
 	return r, nil
 }
 
-// grant asks Check of each chat assigned to q's Space, and reads the epochs, in one read transaction of control.db. It
-// returns the chats granted, by owner.
-func (s *Searcher) grant(ctx context.Context, q Query) (map[string][]string, suggest.Epochs, error) {
+// grantChats reads the epochs in the transaction that granted the chats, so a cache write of options made from the
+// hits is conditional on what the grant saw.
+func (s *Searcher) grantChats(ctx context.Context, q Query) (map[string][]string, suggest.Epochs, error) {
 	granted := map[string][]string{}
 	var epochs suggest.Epochs
 	err := s.control.Read(ctx, func(tx *sql.Tx) error {
@@ -146,15 +144,13 @@ func (s *Searcher) grant(ctx context.Context, q Query) (map[string][]string, sug
 	return granted, epochs, err
 }
 
-// candidate is a memory one of the candidate queries found.
 type candidate struct {
 	id, chat, content string
 	vector            []byte
 }
 
-// read finds owner's candidates among chats, the chats granted in their file, within the deadline, and scores each
-// against q's vector.
-func (s *Searcher) read(ctx context.Context, owner string, chats []string, q Query) (hits []Hit, err error) {
+// readOwnerHits reads only chats, those granted in owner's file.
+func (s *Searcher) readOwnerHits(ctx context.Context, owner string, chats []string, q Query) (hits []Hit, err error) {
 	ctx, cancel := context.WithTimeout(ctx, s.deadline)
 	defer cancel()
 	f, release, err := s.tenants.Open(ctx, owner)
