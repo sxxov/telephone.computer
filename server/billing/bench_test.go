@@ -157,7 +157,7 @@ func (b *bench) describePaid(ctx context.Context, user, space string) (string, e
 func (b *bench) describeState(ctx context.Context, store apiv1.Store, ref string) (string, error) {
 	var out strings.Builder
 	err := b.f.Read(ctx, func(tx *sql.Tx) error {
-		row, err := billingdb.New(tx).StoreSubscription(ctx, billingdb.StoreSubscriptionParams{Store: store, Ref: ref})
+		row, err := billingdb.New(tx).ReadStoreSubscription(ctx, billingdb.ReadStoreSubscriptionParams{Store: store, Ref: ref})
 		if err != nil {
 			return err
 		}

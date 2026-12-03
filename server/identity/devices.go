@@ -131,7 +131,7 @@ func (s *Service) SetPushRegistration(ctx context.Context, req apiv1server.SetPu
 func checkProven(ctx context.Context, q *controldb.Queries, device string,
 	req apiv1server.SetPushRegistrationRequest, secret string,
 ) error {
-	proven, err := q.PushTokenProven(ctx, controldb.PushTokenProvenParams{
+	proven, err := q.CheckPushTokenProven(ctx, controldb.CheckPushTokenProvenParams{
 		DeviceID: device, Gateway: req.Gateway, Token: req.Token,
 	})
 	if err != nil || proven {

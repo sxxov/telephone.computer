@@ -38,9 +38,9 @@ func scheduleRecheck(ctx context.Context, tx *sql.Tx, row billingdb.StoreSubscri
 // its payer has no account here, so it pays for nothing.
 func recordFact(ctx context.Context, tx *sql.Tx, f fact, now time.Time) (billingdb.StoreSubscription, bool, error) {
 	q := billingdb.New(tx)
-	key := billingdb.StoreSubscriptionParams{Store: f.store, Ref: f.ref}
+	key := billingdb.ReadStoreSubscriptionParams{Store: f.store, Ref: f.ref}
 	user := f.user
-	row, err := q.StoreSubscription(ctx, key)
+	row, err := q.ReadStoreSubscription(ctx, key)
 	switch {
 	case err == nil:
 		user = row.UserID
@@ -57,7 +57,7 @@ func recordFact(ctx context.Context, tx *sql.Tx, f fact, now time.Time) (billing
 		Replaces: f.replaces,
 	})
 	if err == nil {
-		row, err = q.StoreSubscription(ctx, key)
+		row, err = q.ReadStoreSubscription(ctx, key)
 	}
 	if err != nil || changed == 0 {
 		return row, err == nil, err

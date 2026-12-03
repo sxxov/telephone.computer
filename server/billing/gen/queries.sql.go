@@ -38,6 +38,23 @@ func (q *Queries) CheckSpacePaidByAnother(ctx context.Context, arg CheckSpacePai
 	return paid, err
 }
 
+const checkStoreEventSeen = `-- name: CheckStoreEventSeen :one
+SELECT EXISTS (SELECT 1 FROM store_events WHERE store = ?1 AND id = ?2) AS seen
+`
+
+type CheckStoreEventSeenParams struct {
+	Store api.Store
+	ID    string
+}
+
+// Whether the server applied a store's notification already.
+func (q *Queries) CheckStoreEventSeen(ctx context.Context, arg CheckStoreEventSeenParams) (bool, error) {
+	row := q.db.QueryRowContext(ctx, checkStoreEventSeen, arg.Store, arg.ID)
+	var seen bool
+	err := row.Scan(&seen)
+	return seen, err
+}
+
 const checkUserExists = `-- name: CheckUserExists :one
 SELECT EXISTS (SELECT 1 FROM users WHERE id = ?1) AS held
 `
@@ -193,6 +210,34 @@ func (q *Queries) PutStoreSubscription(ctx context.Context, arg PutStoreSubscrip
 	return result.RowsAffected()
 }
 
+const readStoreSubscription = `-- name: ReadStoreSubscription :one
+SELECT store, ref, user_id, product, "plan", status, access_until, period_start, said_at, space_id, recheck_key FROM store_subscriptions WHERE store = ?1 AND ref = ?2
+`
+
+type ReadStoreSubscriptionParams struct {
+	Store api.Store
+	Ref   string
+}
+
+func (q *Queries) ReadStoreSubscription(ctx context.Context, arg ReadStoreSubscriptionParams) (StoreSubscription, error) {
+	row := q.db.QueryRowContext(ctx, readStoreSubscription, arg.Store, arg.Ref)
+	var i StoreSubscription
+	err := row.Scan(
+		&i.Store,
+		&i.Ref,
+		&i.UserID,
+		&i.Product,
+		&i.Plan,
+		&i.Status,
+		&i.AccessUntil,
+		&i.PeriodStart,
+		&i.SaidAt,
+		&i.SpaceID,
+		&i.RecheckKey,
+	)
+	return i, err
+}
+
 const recordStoreEvent = `-- name: RecordStoreEvent :execrows
 INSERT INTO store_events (store, id, received_at) VALUES (?1, ?2, ?3)
 ON CONFLICT (store, id) DO NOTHING
@@ -211,49 +256,4 @@ func (q *Queries) RecordStoreEvent(ctx context.Context, arg RecordStoreEventPara
 		return 0, err
 	}
 	return result.RowsAffected()
-}
-
-const storeEventSeen = `-- name: StoreEventSeen :one
-SELECT EXISTS (SELECT 1 FROM store_events WHERE store = ?1 AND id = ?2) AS seen
-`
-
-type StoreEventSeenParams struct {
-	Store api.Store
-	ID    string
-}
-
-// Whether the server applied a store's notification already.
-func (q *Queries) StoreEventSeen(ctx context.Context, arg StoreEventSeenParams) (bool, error) {
-	row := q.db.QueryRowContext(ctx, storeEventSeen, arg.Store, arg.ID)
-	var seen bool
-	err := row.Scan(&seen)
-	return seen, err
-}
-
-const storeSubscription = `-- name: StoreSubscription :one
-SELECT store, ref, user_id, product, "plan", status, access_until, period_start, said_at, space_id, recheck_key FROM store_subscriptions WHERE store = ?1 AND ref = ?2
-`
-
-type StoreSubscriptionParams struct {
-	Store api.Store
-	Ref   string
-}
-
-func (q *Queries) StoreSubscription(ctx context.Context, arg StoreSubscriptionParams) (StoreSubscription, error) {
-	row := q.db.QueryRowContext(ctx, storeSubscription, arg.Store, arg.Ref)
-	var i StoreSubscription
-	err := row.Scan(
-		&i.Store,
-		&i.Ref,
-		&i.UserID,
-		&i.Product,
-		&i.Plan,
-		&i.Status,
-		&i.AccessUntil,
-		&i.PeriodStart,
-		&i.SaidAt,
-		&i.SpaceID,
-		&i.RecheckKey,
-	)
-	return i, err
 }

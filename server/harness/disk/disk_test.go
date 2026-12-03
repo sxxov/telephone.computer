@@ -134,17 +134,17 @@ func TestRegisteredRingsTheNewDeviceAtItsToken(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var reg controldb.PushRegistrationOfRow
+	var reg controldb.ReadPushRegistrationRow
 	var devices []string
 	err = f.Read(ctx, func(tx *sql.Tx) (err error) {
 		q := controldb.New(tx)
-		if reg, err = q.PushRegistrationOf(ctx, device); err != nil {
+		if reg, err = q.ReadPushRegistration(ctx, device); err != nil {
 			return err
 		}
 		devices, err = q.ListRegisteredDevices(ctx, users[0])
 		return err
 	})
-	want := controldb.PushRegistrationOfRow{Gateway: apiv1.PushGateway_PUSH_GATEWAY_FCM, Token: "fcm-1"}
+	want := controldb.ReadPushRegistrationRow{Gateway: apiv1.PushGateway_PUSH_GATEWAY_FCM, Token: "fcm-1"}
 	if err != nil || reg != want || !slices.Equal(devices, []string{device}) {
 		t.Errorf("Registered left %+v and devices %v, %v; want %+v on %s alone", reg, devices, err, want, device)
 	}

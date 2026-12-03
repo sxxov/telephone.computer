@@ -103,9 +103,9 @@ func (b *Bells) Send(ctx context.Context, _ string, payload []byte) error {
 	if err := proto.Unmarshal(payload, &bell); err != nil {
 		return err
 	}
-	var reg controldb.PushRegistrationOfRow
+	var reg controldb.ReadPushRegistrationRow
 	err := b.control.Read(ctx, func(tx *sql.Tx) (err error) {
-		reg, err = controldb.New(tx).PushRegistrationOf(ctx, bell.DeviceId)
+		reg, err = controldb.New(tx).ReadPushRegistration(ctx, bell.DeviceId)
 		return err
 	})
 	if errors.Is(err, sql.ErrNoRows) {
@@ -150,9 +150,9 @@ const retryAfter = "10"
 func (b *Bells) MakeRelay() http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		ctx, secret := r.Context(), digest.Sum(digest.PushSecret, r.PathValue("secret"))
-		var login controldb.PushLoginBySecretRow
+		var login controldb.FindPushLoginBySecretRow
 		err := b.control.Read(ctx, func(tx *sql.Tx) (err error) {
-			login, err = controldb.New(tx).PushLoginBySecret(ctx, secret)
+			login, err = controldb.New(tx).FindPushLoginBySecret(ctx, secret)
 			return err
 		})
 		if err == nil {

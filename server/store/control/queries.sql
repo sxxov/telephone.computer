@@ -81,7 +81,7 @@ SELECT id, platform, model, signed_in_at FROM devices WHERE user_id = @user_id O
 -- Signs a user's device out: its session ends with the row, and its push registration goes with it.
 DELETE FROM devices WHERE id = @id AND user_id = @user_id;
 
--- name: PushTokenProven :one
+-- name: CheckPushTokenProven :one
 -- Whether the device holds the gateway token, having proven it.
 SELECT EXISTS (
   SELECT 1 FROM push_registrations WHERE device_id = @device_id AND gateway = @gateway AND token = @token
@@ -268,11 +268,11 @@ UPDATE push_logins SET rung_at = @rung_at WHERE device_id = @device_id AND login
 -- A user's devices that the server rings.
 SELECT p.device_id FROM push_registrations AS p JOIN devices AS d ON d.id = p.device_id WHERE d.user_id = @user_id;
 
--- name: PushLoginBySecret :one
+-- name: FindPushLoginBySecret :one
 -- The login whose web push endpoint's secret has this digest: the push relay's one lookup.
 SELECT device_id, login FROM push_logins WHERE secret = @secret;
 
--- name: PushRegistrationOf :one
+-- name: ReadPushRegistration :one
 -- Where a device is rung.
 SELECT gateway, token FROM push_registrations WHERE device_id = @device_id;
 

@@ -107,7 +107,7 @@ func (s *Service) ServeGoogleWebhook(w http.ResponseWriter, r *http.Request) {
 	}
 	var seen bool
 	if err := s.control.Read(ctx, func(tx *sql.Tx) (err error) {
-		seen, err = billingdb.New(tx).StoreEventSeen(ctx, billingdb.StoreEventSeenParams{Store: store, ID: c.id})
+		seen, err = billingdb.New(tx).CheckStoreEventSeen(ctx, billingdb.CheckStoreEventSeenParams{Store: store, ID: c.id})
 		return err
 	}); err != nil || seen {
 		s.answerWebhook(ctx, w, store, chooseStatus(err), err) // a redelivery costs no call to Play

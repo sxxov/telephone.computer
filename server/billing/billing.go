@@ -160,7 +160,7 @@ func (s *Service) Recheck(ctx context.Context, _ string, payload []byte) error {
 	now := time.Now()
 	var row billingdb.StoreSubscription
 	err := s.control.Read(ctx, func(tx *sql.Tx) (err error) {
-		row, err = billingdb.New(tx).StoreSubscription(ctx, billingdb.StoreSubscriptionParams{Store: store, Ref: ref})
+		row, err = billingdb.New(tx).ReadStoreSubscription(ctx, billingdb.ReadStoreSubscriptionParams{Store: store, Ref: ref})
 		return err
 	})
 	switch {

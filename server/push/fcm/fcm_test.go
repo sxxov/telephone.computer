@@ -81,12 +81,12 @@ func answerGrant(access string, lifetime time.Duration) func(*rsa.PublicKey) stu
 func answerSend(token string, status int, body string) func(*rsa.PublicKey) stub.Exchange {
 	// Doorbell{login: "abc"} in its binary form is 0a 03 61 62 63, "CgNhYmM" in unpadded base64url.
 	return func(*rsa.PublicKey) stub.Exchange {
-		return stub.Post(sendURL, sendBody(token, "abc", "CgNhYmM"),
+		return stub.Post(sendURL, formatSendBody(token, "abc", "CgNhYmM"),
 			stub.Response{Status: status, Body: stub.Body(body)})
 	}
 }
 
-func sendBody(token, collapse, doorbell string) string {
+func formatSendBody(token, collapse, doorbell string) string {
 	return fmt.Sprintf(`{"message":{"android":{"collapse_key":%q,"priority":"HIGH"},"data":{%q:%q},"token":%q}}`,
 		collapse, chime.Key, doorbell, token)
 }
@@ -173,7 +173,7 @@ func TestAMalformedRedirectDoesNotQuoteTheDoorbell(t *testing.T) {
 		t.Fatal(err)
 	}
 	redirect := func(*rsa.PublicKey) stub.Exchange {
-		return stub.Post(sendURL, sendBody("tok-1", "login-ref-1", encoded), stub.Response{
+		return stub.Post(sendURL, formatSendBody("tok-1", "login-ref-1", encoded), stub.Response{
 			Status: http.StatusTemporaryRedirect,
 			Header: http.Header{"Location": {"/%zz/" + encoded}},
 		})

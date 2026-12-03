@@ -1,7 +1,7 @@
 -- name: CheckUserExists :one
 SELECT EXISTS (SELECT 1 FROM users WHERE id = @id) AS held;
 
--- name: StoreEventSeen :one
+-- name: CheckStoreEventSeen :one
 -- Whether the server applied a store's notification already.
 SELECT EXISTS (SELECT 1 FROM store_events WHERE store = @store AND id = @id) AS seen;
 
@@ -14,7 +14,7 @@ ON CONFLICT (store, id) DO NOTHING;
 -- Drops the notifications applied before a time, past the stores' retries.
 DELETE FROM store_events WHERE received_at < @before;
 
--- name: StoreSubscription :one
+-- name: ReadStoreSubscription :one
 SELECT * FROM store_subscriptions WHERE store = @store AND ref = @ref;
 
 -- name: PutStoreSubscription :execrows

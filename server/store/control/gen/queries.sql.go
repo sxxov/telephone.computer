@@ -133,6 +133,26 @@ func (q *Queries) CheckDeviceSignedIn(ctx context.Context, id string) (bool, err
 	return signed_in, err
 }
 
+const checkPushTokenProven = `-- name: CheckPushTokenProven :one
+SELECT EXISTS (
+  SELECT 1 FROM push_registrations WHERE device_id = ?1 AND gateway = ?2 AND token = ?3
+) AS proven
+`
+
+type CheckPushTokenProvenParams struct {
+	DeviceID string
+	Gateway  api.PushGateway
+	Token    string
+}
+
+// Whether the device holds the gateway token, having proven it.
+func (q *Queries) CheckPushTokenProven(ctx context.Context, arg CheckPushTokenProvenParams) (bool, error) {
+	row := q.db.QueryRowContext(ctx, checkPushTokenProven, arg.DeviceID, arg.Gateway, arg.Token)
+	var proven bool
+	err := row.Scan(&proven)
+	return proven, err
+}
+
 const checkSpaceExists = `-- name: CheckSpaceExists :one
 SELECT EXISTS (SELECT 1 FROM spaces WHERE id = ?1) AS held
 `
@@ -301,6 +321,23 @@ func (q *Queries) FindLiveInvite(ctx context.Context, arg FindLiveInviteParams) 
 	var space_id string
 	err := row.Scan(&space_id)
 	return space_id, err
+}
+
+const findPushLoginBySecret = `-- name: FindPushLoginBySecret :one
+SELECT device_id, login FROM push_logins WHERE secret = ?1
+`
+
+type FindPushLoginBySecretRow struct {
+	DeviceID string
+	Login    string
+}
+
+// The login whose web push endpoint's secret has this digest: the push relay's one lookup.
+func (q *Queries) FindPushLoginBySecret(ctx context.Context, secret string) (FindPushLoginBySecretRow, error) {
+	row := q.db.QueryRowContext(ctx, findPushLoginBySecret, secret)
+	var i FindPushLoginBySecretRow
+	err := row.Scan(&i.DeviceID, &i.Login)
+	return i, err
 }
 
 const findSessionDevice = `-- name: FindSessionDevice :one
@@ -693,60 +730,6 @@ func (q *Queries) PauseHistory(ctx context.Context, arg PauseHistoryParams) (int
 	return result.RowsAffected()
 }
 
-const pushLoginBySecret = `-- name: PushLoginBySecret :one
-SELECT device_id, login FROM push_logins WHERE secret = ?1
-`
-
-type PushLoginBySecretRow struct {
-	DeviceID string
-	Login    string
-}
-
-// The login whose web push endpoint's secret has this digest: the push relay's one lookup.
-func (q *Queries) PushLoginBySecret(ctx context.Context, secret string) (PushLoginBySecretRow, error) {
-	row := q.db.QueryRowContext(ctx, pushLoginBySecret, secret)
-	var i PushLoginBySecretRow
-	err := row.Scan(&i.DeviceID, &i.Login)
-	return i, err
-}
-
-const pushRegistrationOf = `-- name: PushRegistrationOf :one
-SELECT gateway, token FROM push_registrations WHERE device_id = ?1
-`
-
-type PushRegistrationOfRow struct {
-	Gateway api.PushGateway
-	Token   string
-}
-
-// Where a device is rung.
-func (q *Queries) PushRegistrationOf(ctx context.Context, deviceID string) (PushRegistrationOfRow, error) {
-	row := q.db.QueryRowContext(ctx, pushRegistrationOf, deviceID)
-	var i PushRegistrationOfRow
-	err := row.Scan(&i.Gateway, &i.Token)
-	return i, err
-}
-
-const pushTokenProven = `-- name: PushTokenProven :one
-SELECT EXISTS (
-  SELECT 1 FROM push_registrations WHERE device_id = ?1 AND gateway = ?2 AND token = ?3
-) AS proven
-`
-
-type PushTokenProvenParams struct {
-	DeviceID string
-	Gateway  api.PushGateway
-	Token    string
-}
-
-// Whether the device holds the gateway token, having proven it.
-func (q *Queries) PushTokenProven(ctx context.Context, arg PushTokenProvenParams) (bool, error) {
-	row := q.db.QueryRowContext(ctx, pushTokenProven, arg.DeviceID, arg.Gateway, arg.Token)
-	var proven bool
-	err := row.Scan(&proven)
-	return proven, err
-}
-
 const readDeferredSummary = `-- name: ReadDeferredSummary :one
 SELECT
   CAST(coalesce((SELECT min(due_at) FROM deferred), 0) AS INTEGER) AS next_due_at,
@@ -794,6 +777,23 @@ func (q *Queries) ReadLoginRungAt(ctx context.Context, arg ReadLoginRungAtParams
 	var rung_at int64
 	err := row.Scan(&rung_at)
 	return rung_at, err
+}
+
+const readPushRegistration = `-- name: ReadPushRegistration :one
+SELECT gateway, token FROM push_registrations WHERE device_id = ?1
+`
+
+type ReadPushRegistrationRow struct {
+	Gateway api.PushGateway
+	Token   string
+}
+
+// Where a device is rung.
+func (q *Queries) ReadPushRegistration(ctx context.Context, deviceID string) (ReadPushRegistrationRow, error) {
+	row := q.db.QueryRowContext(ctx, readPushRegistration, deviceID)
+	var i ReadPushRegistrationRow
+	err := row.Scan(&i.Gateway, &i.Token)
+	return i, err
 }
 
 const readSpacePlan = `-- name: ReadSpacePlan :one

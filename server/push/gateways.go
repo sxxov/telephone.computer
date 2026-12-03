@@ -7,8 +7,7 @@ import (
 	apiv1 "telephone.computer/shared/gen/api/v1"
 )
 
-// Gateways are the senders the server rings devices through: FCM's, unless FCM_SERVICE_ACCOUNT is unset. APNs has no
-// sender yet.
+// Gateways are the senders the server rings devices through: FCM's, unless FCM_SERVICE_ACCOUNT is unset.
 type Gateways struct {
 	FCM *fcm.Sender
 }
