@@ -12,7 +12,7 @@ import (
 
 // DeviceName is the name the account's phone shows for the link under Linked devices.
 //
-// A placeholder named for the product: the name is the owner's call, which they have been asked for.
+// A placeholder named for the product: the name is the owner's call.
 const DeviceName = "telephone.computer"
 
 // Displayname names a person as CH-2 says WhatsApp does: their saved name; else a business's own name; else their
