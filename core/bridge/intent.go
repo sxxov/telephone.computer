@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"time"
 
@@ -159,6 +160,32 @@ func (i *intent) MarkUnread(ctx context.Context, room id.RoomID, unread bool) er
 // MarkTyping keeps nothing: typing is not stored.
 func (i *intent) MarkTyping(context.Context, id.RoomID, bridgev2.TypingType, time.Duration) error {
 	return nil
+}
+
+// errNoMedia fails a media call: media reaches the apps from the network on demand, through content URIs this
+// side mints for bridgev2's direct media, and is never uploaded here. The one media this side serves is a file the
+// user sends from this device (intent.DownloadMedia).
+var errNoMedia = fmt.Errorf("media is fetched from the network on demand: %w", errors.ErrUnsupported)
+
+// DownloadMedia reads a file the user sends from this device, which the outbox's message event names (formatFileURI),
+// from the outbox's media directory (openStaged), for the network's connector to upload. Any other media is the
+// network's, and refused (errNoMedia). An error can quote the file's name, so it is a sensitive.Err.
+func (i *intent) DownloadMedia(_ context.Context, uri id.ContentURIString, _ *event.EncryptedFileInfo) ([]byte,
+	error,
+) {
+	name, ok := parseFileURI(uri)
+	if !ok {
+		return nil, errNoMedia
+	}
+	file, err := openStaged(i.c.media, name)
+	if err != nil {
+		return nil, sensitive.WrapErr(err)
+	}
+	data, err := io.ReadAll(file)
+	if err := errors.Join(err, file.Close()); err != nil {
+		return nil, sensitive.WrapErr(err)
+	}
+	return data, nil
 }
 
 func (i *intent) DownloadMediaToFile(context.Context, id.ContentURIString, *event.EncryptedFileInfo, bool,

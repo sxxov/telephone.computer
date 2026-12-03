@@ -13,33 +13,11 @@ import (
 	"syscall"
 
 	"maunium.net/go/mautrix/event"
-	"maunium.net/go/mautrix/id"
 
 	coredb "telephone.computer/core/store/gen"
 	"telephone.computer/shared/logging"
 	"telephone.computer/shared/sensitive"
 )
-
-// DownloadMedia reads a file the user sends from this device, which the outbox's message event names (formatFileURI),
-// from the outbox's media directory (openStaged), for the network's connector to upload. Any other media is the
-// network's, and refused (errNoMedia). An error can quote the file's name, so it is a sensitive.Err.
-func (i *intent) DownloadMedia(_ context.Context, uri id.ContentURIString, _ *event.EncryptedFileInfo) ([]byte,
-	error,
-) {
-	name, ok := parseFileURI(uri)
-	if !ok {
-		return nil, errNoMedia
-	}
-	file, err := openStaged(i.c.media, name)
-	if err != nil {
-		return nil, sensitive.WrapErr(err)
-	}
-	data, err := io.ReadAll(file)
-	if err := errors.Join(err, file.Close()); err != nil {
-		return nil, sensitive.WrapErr(err)
-	}
-	return data, nil
-}
 
 // errNotStaged is a file the outbox refuses to send: not one regular file in its media directory.
 var errNotStaged = errors.New("not a regular file in the outbox's media directory")
