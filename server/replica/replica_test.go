@@ -1,4 +1,4 @@
-package replica_test
+package replica
 
 import (
 	"context"
@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io"
 	"io/fs"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"slices"
@@ -14,9 +15,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/aws/aws-sdk-go-v2/aws"
+
 	"telephone.computer/server/config"
 	"telephone.computer/server/harness/disk"
-	"telephone.computer/server/replica"
 	"telephone.computer/server/store"
 	controldb "telephone.computer/server/store/control/gen"
 	"telephone.computer/shared/logging"
@@ -33,8 +35,8 @@ func makeVolume(ctx context.Context, dir string) error {
 	return disk.Volume{Users: users, Deferred: 1, Dated: time.Now().Add(-time.Hour)}.Build(ctx, dir)
 }
 
-func newReplica(bucket, dir string) *replica.Replica {
-	return replica.New(config.Replica{Dir: bucket}, dir, logging.New(io.Discard))
+func newReplica(bucket, dir string) *Replica {
+	return New(config.Replica{Dir: bucket}, dir, logging.New(io.Discard))
 }
 
 func countRows(ctx context.Context, dir, user string) (int, error) {
@@ -43,7 +45,7 @@ func countRows(ctx context.Context, dir, user string) (int, error) {
 }
 
 func readCopyTime(bucket, user string) (time.Time, error) {
-	fi, err := os.Stat(filepath.Join(bucket, filepath.FromSlash(replica.FormatTenantKey(user))))
+	fi, err := os.Stat(filepath.Join(bucket, filepath.FromSlash(FormatTenantKey(user))))
 	if err != nil {
 		return time.Time{}, err
 	}
@@ -136,7 +138,7 @@ func TestTheFirstPassesAfterARestoreCopyOnlyWhatTheBootChanged(t *testing.T) {
 	if err := newReplica(bucket, lost).Sync(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	if left, err := filepath.Glob(filepath.Join(lost, replica.TmpName, "*")); err != nil || len(left) != 0 {
+	if left, err := filepath.Glob(filepath.Join(lost, TmpName, "*")); err != nil || len(left) != 0 {
 		t.Errorf("the passes left %q of their snapshots, %v; want nothing", left, err)
 	}
 	restoring := newReplica(bucket, fresh)
@@ -205,7 +207,7 @@ func TestAPassCopiesWhatChangedSinceTheLastPassAcrossARestart(t *testing.T) {
 	if err := first.Sync(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	through := first.ReadStatus().Passes[replica.TenantsSet].Through
+	through := first.ReadStatus().Passes[TenantsSet].Through
 	rounded := through.Add(-time.Second)
 	if err := errors.Join(disk.AddRow(t.Context(), store.FormatTenantFilePath(dir, users[1]), "again"),
 		os.Chtimes(store.FormatTenantFilePath(dir, users[2]), rounded, rounded)); err != nil {
@@ -216,7 +218,7 @@ func TestAPassCopiesWhatChangedSinceTheLastPassAcrossARestart(t *testing.T) {
 		t.Fatal(err)
 	}
 	passes := restarted.ReadStatus().Passes
-	if got := passes[replica.TenantsSet].Copied.Files; got != 2 {
+	if got := passes[TenantsSet].Copied.Files; got != 2 {
 		t.Errorf("after a restart, a pass copied %d tenant files; want the changed one and the one dated just before", got)
 	}
 	if got := passes[store.ControlFile]; got.Copied.Files != 0 || !got.Through.After(through) {
@@ -275,3 +277,64 @@ func TestACopyMadeWhileAFileIsWrittenIsConsistent(t *testing.T) {
 			errors.Join(err, gotErr))
 	}
 }
+
+// listMarkers lists the paths of the passes' markers in the data directory dir.
+func listMarkers(dir string) []string {
+	paths := make([]string, len(sets))
+	for i, s := range sets {
+		paths[i] = filepath.Join(dir, s.marker)
+	}
+	return paths
+}
+
+// makeListedReplica returns the replica of the data directory dir whose bucket lists keys, holding under each its own
+// name, and takes nothing: a listing that whoever holds the bucket's keys may have written, which no directory can
+// list.
+func makeListedReplica(dir string, keys ...string) *Replica {
+	r := New(config.Replica{Dir: "/listed"}, dir, logging.New(io.Discard))
+	r.bucket = listed(keys)
+	return r
+}
+
+// makeSlowedReplica returns the replica of the data directory dir in the directory bucket, logging to logger, whose
+// every put first calls wait: an upload over a slow link, as long as wait takes.
+func makeSlowedReplica(bucket, dir string, wait func(), logger *slog.Logger) *Replica {
+	r := New(config.Replica{Dir: bucket}, dir, logger)
+	r.bucket = slowed{r.bucket, wait}
+	return r
+}
+
+type slowed struct {
+	bucket
+	wait func()
+}
+
+func (s slowed) put(ctx context.Context, key string, f *os.File, size int64) error {
+	s.wait()
+	return s.bucket.put(ctx, key, f, size)
+}
+
+// readCredentials reads what the bucket c names signs its requests with.
+func readCredentials(ctx context.Context, c config.Replica) (aws.Credentials, error) {
+	b, ok := newBucket(c).(s3Bucket)
+	if !ok {
+		return aws.Credentials{}, errors.New("no bucket: a directory")
+	}
+	return b.client.Options().Credentials.Retrieve(ctx)
+}
+
+type listed []string
+
+func (listed) put(context.Context, string, *os.File, int64) error {
+	return errors.New("a listing takes nothing")
+}
+
+func (listed) open(_ context.Context, key string) (io.ReadCloser, error) {
+	return io.NopCloser(strings.NewReader(key)), nil
+}
+
+func (l listed) list(context.Context) ([]string, error) { return l, nil }
+
+func (listed) remove(context.Context, string) error { return nil }
+
+func (listed) readVersioning(context.Context) (string, error) { return "", nil }

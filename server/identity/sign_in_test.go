@@ -1,4 +1,4 @@
-package identity_test
+package identity
 
 import (
 	"database/sql"
@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"telephone.computer/server/api/gen/api/v1/apiv1server"
-	"telephone.computer/server/identity"
 	"telephone.computer/server/identity/oidc"
 	apiv1 "telephone.computer/shared/gen/api/v1"
 	"telephone.computer/shared/harness/sink"
@@ -21,16 +20,16 @@ import (
 func TestSignInKeepsTheEmailItsProviderVerified(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
-		ctx, f := t.Context(), control.Open(t)
+		ctx, f := t.Context(), controlFile.Open(t)
 		s := buildService(f, sink.New(t))
 		var last int64
 		for i, step := range []struct {
 			name, email, kept string
 			moves             bool
 		}{
-			{"the first sign-in with an email", "Ana@Example.com", identity.HashEmail("ana@example.com"), true},
-			{"a sign-in with it again", "ana@example.com", identity.HashEmail("ana@example.com"), false},
-			{"a sign-in with another", "ana@work.example", identity.HashEmail("ana@work.example"), true},
+			{"the first sign-in with an email", "Ana@Example.com", HashEmail("ana@example.com"), true},
+			{"a sign-in with it again", "ana@example.com", HashEmail("ana@example.com"), false},
+			{"a sign-in with another", "ana@work.example", HashEmail("ana@work.example"), true},
 			{"a sign-in with none", "", "", true},
 		} {
 			time.Sleep(time.Second)

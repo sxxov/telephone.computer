@@ -1,4 +1,4 @@
-package replica_test
+package replica
 
 import (
 	"context"
@@ -17,7 +17,6 @@ import (
 	"connectrpc.com/connect"
 
 	serverv1 "telephone.computer/server/gen/server/v1"
-	"telephone.computer/server/replica"
 	"telephone.computer/server/store"
 	controldb "telephone.computer/server/store/control/gen"
 	"telephone.computer/shared/database"
@@ -55,7 +54,7 @@ func restoreKeys(ctx context.Context, bucket, fresh string) ([]string, error) {
 }
 
 // runPasses starts r's passes, the first of each set at once, until ctx ends; stop ends them and waits for them.
-func runPasses(ctx context.Context, r *replica.Replica) (stop func()) {
+func runPasses(ctx context.Context, r *Replica) (stop func()) {
 	ctx, cancel := context.WithCancel(ctx)
 	var wg sync.WaitGroup
 	wg.Go(func() { r.Run(ctx) })
@@ -88,7 +87,7 @@ func TestLandedAnswersOnceTheBucketHoldsTheWrite(t *testing.T) {
 		if err := r.AwaitLanded(ctx); err != nil {
 			t.Fatal(err)
 		}
-		if waited := time.Since(asked); waited >= replica.ControlEvery {
+		if waited := time.Since(asked); waited >= ControlEvery {
 			t.Errorf("Landed waited %v, for the tick; want the pass it asks for, at once", waited)
 		}
 		if keys, err := restoreKeys(t.Context(), bucket, t.TempDir()); err != nil || !slices.Contains(keys, "removed access") {
@@ -126,19 +125,19 @@ func TestLandedRefusesWhileTheBucketTakesNoCopy(t *testing.T) {
 		}
 		asked := time.Now()
 		err = r.AwaitLanded(ctx)
-		if connect.CodeOf(err) != connect.CodeUnavailable || !errors.Is(err, replica.ErrNotLanded) {
-			t.Fatalf("Landed while the bucket takes no copy = %v; want Unavailable, %v", err, replica.ErrNotLanded)
+		if connect.CodeOf(err) != connect.CodeUnavailable || !errors.Is(err, ErrNotLanded) {
+			t.Fatalf("Landed while the bucket takes no copy = %v; want Unavailable, %v", err, ErrNotLanded)
 		}
-		if waited := time.Since(asked); waited != replica.LandedWithin {
-			t.Errorf("Landed refused after %v; want %v", waited, replica.LandedWithin)
+		if waited := time.Since(asked); waited != LandedWithin {
+			t.Errorf("Landed refused after %v; want %v", waited, LandedWithin)
 		}
-		seconds := strconv.FormatInt(int64(replica.LandedWithin/time.Second), 10)
+		seconds := strconv.FormatInt(int64(LandedWithin/time.Second), 10)
 		if !strings.Contains(err.Error(), "within "+seconds+" seconds,") {
-			t.Errorf("Landed refused with %q; want it to say how long it waited, %v", err, replica.LandedWithin)
+			t.Errorf("Landed refused with %q; want it to say how long it waited, %v", err, LandedWithin)
 		}
 		impatient, cancel := context.WithTimeout(ctx, time.Second)
 		defer cancel()
-		if err := r.AwaitLanded(impatient); !errors.Is(err, context.DeadlineExceeded) || errors.Is(err, replica.ErrNotLanded) {
+		if err := r.AwaitLanded(impatient); !errors.Is(err, context.DeadlineExceeded) || errors.Is(err, ErrNotLanded) {
 			t.Errorf("Landed for a caller who gave up first = %v; want the caller's own deadline", err)
 		}
 		if err := os.RemoveAll(copied); err != nil {

@@ -1,4 +1,4 @@
-package replica_test
+package replica
 
 import (
 	"errors"
@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"telephone.computer/server/harness/disk"
-	"telephone.computer/server/replica"
 	"telephone.computer/server/store"
 )
 
@@ -62,7 +61,7 @@ func TestARestoreRefusesAKeyThatIsNoFileOfTheServers(t *testing.T) {
 			if err := os.MkdirAll(dir, 0o700); err != nil {
 				t.Fatal(err)
 			}
-			listing := replica.MakeListedReplica(dir, store.ControlFile, replica.FormatTenantKey(users[0]), tc.key)
+			listing := makeListedReplica(dir, store.ControlFile, FormatTenantKey(users[0]), tc.key)
 			if restored, err := listing.Restore(t.Context()); err == nil {
 				t.Errorf("a listing holding %q restored %v", tc.key, restored)
 			}
@@ -150,7 +149,7 @@ func TestARestoreRecordsWhenItBegan(t *testing.T) {
 			t.Fatal(err)
 		}
 		at := func(dir string) time.Time {
-			at, err := replica.ReadRestoredMarker(dir)
+			at, err := ReadRestoredMarker(dir)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -207,7 +206,7 @@ func TestABootRemovesWhatAKilledProcessLeft(t *testing.T) {
 				dir = lost
 			}
 			left := []string{
-				filepath.Join(dir, replica.TmpName, "a snapshot"),
+				filepath.Join(dir, TmpName, "a snapshot"),
 				store.FormatTenantFilePath(dir, users[1]) + store.PartialFile,
 				filepath.Join(dir, store.ControlFile) + store.PartialFile,
 			}

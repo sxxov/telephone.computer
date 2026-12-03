@@ -1,4 +1,4 @@
-package identity_test
+package identity
 
 import (
 	"context"
@@ -18,7 +18,6 @@ import (
 	"telephone.computer/server/harness/bucket"
 	"telephone.computer/server/harness/endpoint"
 	"telephone.computer/server/harness/firebase"
-	"telephone.computer/server/identity"
 	"telephone.computer/server/identity/session"
 	"telephone.computer/server/push"
 	"telephone.computer/shared/database"
@@ -35,17 +34,17 @@ func answerDelivered() stub.Exchange { return firebase.Send(http.StatusOK, fireb
 
 // startRinging returns identity over f, logging to log, whose challenges go through FCM, which answers sends in turn;
 // and FCM's stub, which firebase.ReadRings reads.
-func startRinging(t *testing.T, f *database.File, log io.Writer, sends ...stub.Exchange) (*identity.Service, *http.Client) {
+func startRinging(t *testing.T, f *database.File, log io.Writer, sends ...stub.Exchange) (*Service, *http.Client) {
 	sender, client := firebase.New(t, sends...)
 	return buildServiceWaitingOn(f, log, (&bucket.Landing{}).Wait, push.Gateways{FCM: sender}), client
 }
 
 // setRegistration calls SetPushRegistration as the device whose session token is held, for its FCM token, naming login,
 // echoing challenge; it returns the device's id and the answer.
-func setRegistration(ctx context.Context, s *identity.Service, held, token, login, challenge string) (
+func setRegistration(ctx context.Context, s *Service, held, token, login, challenge string) (
 	string, *apiv1.SetPushRegistrationResponse, error,
 ) {
-	ctx, err := endpoint.Admit(ctx, s.Control(), apiv1connect.DeviceServiceSetPushRegistrationProcedure, held)
+	ctx, err := endpoint.Admit(ctx, s.control, apiv1connect.DeviceServiceSetPushRegistrationProcedure, held)
 	if err != nil {
 		return "", nil, err
 	}
@@ -73,7 +72,7 @@ func readChallenge(t *testing.T, client *http.Client, token string) string {
 
 // prove sets the FCM token of the device whose session token is held, as a device does: a call that sends the token a
 // challenge, then the challenge echoed, naming login. It returns the device's id and the login's endpoint.
-func prove(ctx context.Context, t *testing.T, s *identity.Service, client *http.Client, held, token, login string) (
+func prove(ctx context.Context, t *testing.T, s *Service, client *http.Client, held, token, login string) (
 	string, string, error,
 ) {
 	if _, res, err := setRegistration(ctx, s, held, token, login, ""); err != nil || res.GetProven() || res.GetEndpoint() != "" {
@@ -89,8 +88,8 @@ func prove(ctx context.Context, t *testing.T, s *identity.Service, client *http.
 // parseSecret returns the secret of an endpoint the server gave, or fails the test.
 func parseSecret(t *testing.T, pushURL string) string {
 	secret, ok := strings.CutPrefix(pushURL, publicURL+push.Path)
-	if !ok || len(secret) != base64.RawURLEncoding.EncodedLen(identity.TokenBytes) || strings.Contains(secret, "/") {
-		t.Errorf("an endpoint is %q, want the server's push route and a secret of TokenBytes", pushURL)
+	if !ok || len(secret) != base64.RawURLEncoding.EncodedLen(tokenBytes) || strings.Contains(secret, "/") {
+		t.Errorf("an endpoint is %q, want the server's push route and a secret of tokenBytes", pushURL)
 	}
 	return secret
 }
@@ -103,7 +102,7 @@ func TestATokenRingsADeviceOnlyOnceProven(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		log := sink.New(t)
-		f := control.Open(t)
+		f := controlFile.Open(t)
 		s, fcm := startRinging(t, f, log, answerDelivered())
 		ctx := t.Context()
 		held, err := signIn(ctx, s, "ana", 1)
@@ -163,7 +162,7 @@ func TestAProvenTokenLeavesEveryOtherDevice(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		log := sink.New(t)
-		f := control.Open(t)
+		f := controlFile.Open(t)
 		s, fcm := startRinging(t, f, log, answerDelivered(), answerDelivered(), answerDelivered(), answerDelivered())
 		ctx := t.Context()
 		old, err := signIn(ctx, s, "ana", 1)
@@ -230,7 +229,7 @@ func TestAChallengeIsPacedAndHeldForAMinute(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		log := sink.New(t)
-		f := control.Open(t)
+		f := controlFile.Open(t)
 		s, fcm := startRinging(t, f, log, answerDelivered(), answerDelivered(), answerDelivered())
 		ctx := t.Context()
 		held, err := signIn(ctx, s, "ana", 1)
@@ -294,7 +293,7 @@ func TestOneDeviceSendsOneChallengeAcrossTokensPerPace(t *testing.T) {
 			t.Parallel()
 			synctest.Test(t, func(t *testing.T) {
 				log := sink.New(t)
-				s, fcm := startRinging(t, control.Open(t), log, answerDelivered(), answerDelivered())
+				s, fcm := startRinging(t, controlFile.Open(t), log, answerDelivered(), answerDelivered())
 				ctx := t.Context()
 				held, err := signIn(ctx, s, "ana", 1)
 				if err != nil {
@@ -335,7 +334,7 @@ func TestADeviceKeepsThreeLoginsEndpoints(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		log := sink.New(t)
-		f := control.Open(t)
+		f := controlFile.Open(t)
 		s, fcm := startRinging(t, f, log, answerDelivered())
 		ctx := t.Context()
 		held, err := signIn(ctx, s, "ana", 1)
@@ -380,7 +379,7 @@ func TestATokenNoGatewayTakesIsRefused(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		log := sink.New(t)
-		f := control.Open(t)
+		f := controlFile.Open(t)
 		s, _ := startRinging(t, f, log, firebase.Send(http.StatusNotFound, firebase.Unregistered), answerDelivered())
 		ctx := t.Context()
 		held, err := signIn(ctx, s, "ana", 1)
@@ -394,7 +393,7 @@ func TestATokenNoGatewayTakesIsRefused(t *testing.T) {
 			t.Fatalf("calling again at once = %v, %v; want a challenge sent", res, err)
 		}
 		<-time.After(push.Pace)
-		apns, err := endpoint.Admit(ctx, s.Control(), apiv1connect.DeviceServiceSetPushRegistrationProcedure, held)
+		apns, err := endpoint.Admit(ctx, s.control, apiv1connect.DeviceServiceSetPushRegistrationProcedure, held)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -423,7 +422,7 @@ func TestAChallengeToAnotherProjectsTokenIsRefused(t *testing.T) {
 			t.Parallel()
 			synctest.Test(t, func(t *testing.T) {
 				log := sink.New(t)
-				s, _ := startRinging(t, control.Open(t), log, firebase.Send(tc.status, tc.body))
+				s, _ := startRinging(t, controlFile.Open(t), log, firebase.Send(tc.status, tc.body))
 				ctx := t.Context()
 				held, err := signIn(ctx, s, "ana", 1)
 				if err != nil {
@@ -447,7 +446,7 @@ func TestARevokeRacingAPushRegistrationLeavesNone(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		log := sink.New(t)
-		f := control.Open(t)
+		f := controlFile.Open(t)
 		s, fcm := startRinging(t, f, log, answerDelivered())
 		ctx := t.Context()
 		phone, err := signIn(ctx, s, "ana", 1)
@@ -463,11 +462,11 @@ func TestARevokeRacingAPushRegistrationLeavesNone(t *testing.T) {
 			t.Fatalf("the first call = %v, %v; want unproven", res, err)
 		}
 		challenge := readChallenge(t, fcm, "fcm-lost")
-		phoneCtx, err := endpoint.Admit(ctx, s.Control(), apiv1connect.DeviceServiceRevokeProcedure, phone)
+		phoneCtx, err := endpoint.Admit(ctx, s.control, apiv1connect.DeviceServiceRevokeProcedure, phone)
 		if err != nil {
 			t.Fatal(err)
 		}
-		lostCtx, err := endpoint.Admit(ctx, s.Control(), apiv1connect.DeviceServiceSetPushRegistrationProcedure, lost)
+		lostCtx, err := endpoint.Admit(ctx, s.control, apiv1connect.DeviceServiceSetPushRegistrationProcedure, lost)
 		if err != nil {
 			t.Fatal(err)
 		}

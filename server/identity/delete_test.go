@@ -1,4 +1,4 @@
-package identity_test
+package identity
 
 import (
 	"context"
@@ -14,7 +14,6 @@ import (
 	"telephone.computer/server/authz"
 	"telephone.computer/server/harness/bucket"
 	"telephone.computer/server/harness/endpoint"
-	"telephone.computer/server/identity"
 	"telephone.computer/server/identity/oidc"
 	"telephone.computer/server/identity/session"
 	"telephone.computer/server/push"
@@ -36,8 +35,8 @@ func makeDeleteRequest(subject, nonce string) (apiv1server.DeleteAccountRequest,
 }
 
 // deleteAccount deletes the account of the session held, re-confirming with a fresh token for subject.
-func deleteAccount(ctx context.Context, s *identity.Service, held, subject string, n int) error {
-	ctx, err := endpoint.Admit(ctx, s.Control(), apiv1connect.AuthServiceDeleteAccountProcedure, held)
+func deleteAccount(ctx context.Context, s *Service, held, subject string, n int) error {
+	ctx, err := endpoint.Admit(ctx, s.control, apiv1connect.AuthServiceDeleteAccountProcedure, held)
 	if err != nil {
 		return err
 	}
@@ -49,8 +48,8 @@ func deleteAccount(ctx context.Context, s *identity.Service, held, subject strin
 	return err
 }
 
-func findUser(ctx context.Context, s *identity.Service, held string) (string, error) {
-	ctx, err := endpoint.Admit(ctx, s.Control(), apiv1connect.DeviceServiceListProcedure, held)
+func findUser(ctx context.Context, s *Service, held string) (string, error) {
+	ctx, err := endpoint.Admit(ctx, s.control, apiv1connect.DeviceServiceListProcedure, held)
 	if err != nil {
 		return "", err
 	}
@@ -115,7 +114,7 @@ func isLogged(ctx context.Context, f *database.File, user string) (bool, error) 
 func TestDeletingAnAccountSignsEveryDeviceOutAndLogsIt(t *testing.T) {
 	t.Parallel()
 	log := sink.New(t)
-	f := control.Open(t)
+	f := controlFile.Open(t)
 	ctx := t.Context()
 	s := buildService(f, log)
 	phone, err := signIn(ctx, s, "ana", 1)
@@ -156,7 +155,7 @@ func TestDeletingAnAccountSignsEveryDeviceOutAndLogsIt(t *testing.T) {
 		t.Fatalf("DeleteAccount = %v", err)
 	}
 	for _, gone := range []string{phone, laptop} {
-		if _, err := endpoint.Admit(ctx, s.Control(), apiv1connect.DeviceServiceListProcedure, gone); !errors.Is(err,
+		if _, err := endpoint.Admit(ctx, s.control, apiv1connect.DeviceServiceListProcedure, gone); !errors.Is(err,
 			session.ErrSignIn) {
 			t.Errorf("a deleted account's session = %v; want refused", err)
 		}
@@ -199,7 +198,7 @@ func TestADeletionIsRefusedUnlessTheTokenNamesTheCallerAndTheyOwnNoSpace(t *test
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
 			log := sink.New(t)
-			f := control.Open(t)
+			f := controlFile.Open(t)
 			ctx := t.Context()
 			s := buildService(f, log)
 			phone, err := signIn(ctx, s, "ana", 1)
@@ -245,7 +244,7 @@ func TestADeletionAnswersOnceTheBucketHoldsIt(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		log := sink.New(t)
-		f := control.Open(t)
+		f := controlFile.Open(t)
 		ctx := t.Context()
 		var landing bucket.Landing
 		s := buildServiceWaitingOn(f, log, landing.Wait, push.Gateways{})
@@ -262,7 +261,7 @@ func TestADeletionAnswersOnceTheBucketHoldsIt(t *testing.T) {
 				t.Errorf("while the call waits for the bucket, the log names the account: %t (%v); want committed", ok,
 					err)
 			}
-			if _, err := endpoint.Admit(ctx, s.Control(), apiv1connect.DeviceServiceListProcedure, phone); !errors.Is(
+			if _, err := endpoint.Admit(ctx, s.control, apiv1connect.DeviceServiceListProcedure, phone); !errors.Is(
 				err, session.ErrSignIn) {
 				t.Errorf("while the call waits for the bucket, its session = %v; want refused from the commit on", err)
 			}
@@ -285,7 +284,7 @@ func TestADeletionAnswersOnceTheBucketHoldsIt(t *testing.T) {
 func TestSigningInAgainAfterADeletionMakesANewUser(t *testing.T) {
 	t.Parallel()
 	log := sink.New(t)
-	f := control.Open(t)
+	f := controlFile.Open(t)
 	ctx := t.Context()
 	s := buildService(f, log)
 	phone, err := signIn(ctx, s, "ana", 1)
@@ -319,7 +318,7 @@ func TestSigningInAgainAfterADeletionMakesANewUser(t *testing.T) {
 func TestADeletionFromADeviceSignedOutMeanwhileIsRefusedAsSignedOut(t *testing.T) {
 	t.Parallel()
 	log := sink.New(t)
-	f := control.Open(t)
+	f := controlFile.Open(t)
 	ctx := t.Context()
 	s := buildService(f, log)
 	phone, err := signIn(ctx, s, "ana", 1)
@@ -330,11 +329,11 @@ func TestADeletionFromADeviceSignedOutMeanwhileIsRefusedAsSignedOut(t *testing.T
 	if err != nil {
 		t.Fatal(err)
 	}
-	phoneCtx, err := endpoint.Admit(ctx, s.Control(), apiv1connect.AuthServiceDeleteAccountProcedure, phone)
+	phoneCtx, err := endpoint.Admit(ctx, s.control, apiv1connect.AuthServiceDeleteAccountProcedure, phone)
 	if err != nil {
 		t.Fatal(err)
 	}
-	out, err := endpoint.Admit(ctx, s.Control(), apiv1connect.AuthServiceSignOutProcedure, phone)
+	out, err := endpoint.Admit(ctx, s.control, apiv1connect.AuthServiceSignOutProcedure, phone)
 	if err != nil {
 		t.Fatal(err)
 	}

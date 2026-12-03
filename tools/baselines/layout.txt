@@ -26,9 +26,4 @@ rules: mounts sharedowners testsubject
 1 testsubject core/networks/whatsapp/quote_test.go#
 1 testsubject core/networks/whatsapp/reset_test.go#
 1 testsubject server/cmd/server/restore_test.go#
-1 testsubject server/identity/email_test.go#
-1 testsubject server/identity/export_test.go#
-1 testsubject server/identity/push_test.go#
-1 testsubject server/ingest/process_test.go#
-1 testsubject server/replica/export_test.go#
 1 testsubject server/spaces/roles_test.go#
