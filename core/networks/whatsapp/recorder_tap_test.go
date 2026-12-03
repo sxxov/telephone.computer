@@ -413,7 +413,8 @@ func TestTheTapFetchesNoMediaFile(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		audio.URL, audio.DirectPath, audio.MediaKey = proto.String(uploaded.URL), proto.String(uploaded.DirectPath), uploaded.MediaKey
+		audio.URL, audio.DirectPath = proto.String(uploaded.URL), proto.String(uploaded.DirectPath)
+		audio.MediaKey = uploaded.MediaKey
 		audio.FileSHA256, audio.FileEncSHA256 = uploaded.FileSHA256, uploaded.FileEncSHA256
 		audio.FileLength = proto.Uint64(uploaded.FileLength)
 		peer := types.NewJID("15550000002", types.DefaultUserServer)
@@ -423,7 +424,8 @@ func TestTheTapFetchesNoMediaFile(t *testing.T) {
 		})
 		synctest.Wait()
 		tap.Close()
-		if lines, err := describeLines(out.String(), nil); err != nil || !slices.Equal(lines, []string{"event *events.Message"}) {
+		lines, err := describeLines(out.String(), nil)
+		if err != nil || !slices.Equal(lines, []string{"event *events.Message"}) {
 			t.Errorf("recorded %q, %v; want the message alone", lines, err)
 		}
 		if fetches := server.CountMediaFetches(uploaded.DirectPath); fetches != 0 {

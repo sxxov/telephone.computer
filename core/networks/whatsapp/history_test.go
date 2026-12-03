@@ -619,7 +619,7 @@ type ring struct {
 	draws []*corev1.ChatHistory
 }
 
-// observeRing observes chat's row until the test ends.
+// observeRing lasts until the test ends.
 func (h *history) observeRing(chat types.JID) *ring {
 	r := &ring{t: h.t}
 	go func() {

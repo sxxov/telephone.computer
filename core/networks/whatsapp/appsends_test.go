@@ -196,8 +196,6 @@ func (a *appSends) serve(entry replay.RecordingEntry) {
 	}
 }
 
-// takeDispatched takes the event the client dispatched for entry and checks it equals want, entry's event with the
-// replay's ids.
 func (a *appSends) takeDispatched(entry replay.RecordingEntry, want any) {
 	event, err := a.seen.Take(want)
 	if err != nil {
