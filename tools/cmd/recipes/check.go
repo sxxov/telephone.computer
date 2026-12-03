@@ -49,7 +49,7 @@ type checker struct {
 	resolved int
 }
 
-func (c *checker) report(file string, line int, format string, args ...any) {
+func (c *checker) reportProblem(file string, line int, format string, args ...any) {
 	c.problems = append(c.problems, problem{file, line, fmt.Sprintf(format, args...)})
 }
 
@@ -69,7 +69,7 @@ func newChecker(fsys fs.FS, tasks map[string]mise.Task) (*checker, error) {
 		}
 		names := extractNames(before, ".")
 		if len(names) > 0 && !ticket.MatchString(before) {
-			c.report(agentsFile, b.line, "a %q item names %s without the ticket that creates it", notBuilt, names[0])
+			c.reportProblem(agentsFile, b.line, "a %q item names %s without the ticket that creates it", notBuilt, names[0])
 		}
 		for _, n := range names {
 			n.line = b.line
@@ -88,8 +88,8 @@ func (c *checker) reportLanded() {
 	sort.Strings(keys)
 	for _, k := range keys {
 		n := c.pending[k]
-		if resolve(c.fsys, n, c.tasks) == nil {
-			c.report(agentsFile, n.line, "%s exists now: delete it from %q", n, notBuilt)
+		if resolveName(c.fsys, n, c.tasks) == nil {
+			c.reportProblem(agentsFile, n.line, "%s exists now: delete it from %q", n, notBuilt)
 		}
 	}
 }
@@ -101,12 +101,12 @@ func (c *checker) checkNames(file, text string) {
 		if _, ok := c.pending[n.formatKey()]; ok {
 			continue
 		}
-		if role && c.owned[n.formatKey()] && resolve(c.fsys, n, c.tasks) != nil {
+		if role && c.owned[n.formatKey()] && resolveName(c.fsys, n, c.tasks) != nil {
 			c.unbuilt[n.String()] = true
 			continue
 		}
-		if err := resolve(c.fsys, n, c.tasks); err != nil {
-			c.report(file, n.line, "%s %v", n, err)
+		if err := resolveName(c.fsys, n, c.tasks); err != nil {
+			c.reportProblem(file, n.line, "%s %v", n, err)
 			continue
 		}
 		c.resolved++
@@ -118,7 +118,7 @@ func (c *checker) checkRecipe(dir string) error {
 	file := path.Join(skillsDir, dir, "SKILL.md")
 	src, err := fs.ReadFile(c.fsys, file)
 	if errors.Is(err, fs.ErrNotExist) {
-		c.report(path.Join(skillsDir, dir), 0, "has no SKILL.md")
+		c.reportProblem(path.Join(skillsDir, dir), 0, "has no SKILL.md")
 		return nil
 	}
 	if err != nil {
@@ -128,19 +128,19 @@ func (c *checker) checkRecipe(dir string) error {
 	front, _, ok := frontmatter.Parse(text)
 	switch {
 	case !ok:
-		c.report(file, 1, "does not start with --- frontmatter (name, description)")
+		c.reportProblem(file, 1, "does not start with --- frontmatter (name, description)")
 	case front["name"] != dir:
-		c.report(file, 1, "frontmatter name %q is not its folder %q", front["name"], dir)
+		c.reportProblem(file, 1, "frontmatter name %q is not its folder %q", front["name"], dir)
 	case front["description"] == "":
-		c.report(file, 1, "has no frontmatter description: say when to use the recipe")
+		c.reportProblem(file, 1, "has no frontmatter description: say when to use the recipe")
 	}
 	for _, s := range requiredSections {
 		if strings.TrimSpace(findSection(text, s)) == "" {
-			c.report(file, 0, "has no %q section, or it is empty", s)
+			c.reportProblem(file, 0, "has no %q section, or it is empty", s)
 		}
 	}
 	if !hasPath(findSection(text, "## Reference")) {
-		c.report(file, 0, "names no reference module path or symbol under %q", "## Reference")
+		c.reportProblem(file, 0, "names no reference module path or symbol under %q", "## Reference")
 	}
 	c.checkNames(file, text)
 	return nil
@@ -152,16 +152,16 @@ func (c *checker) checkRole(file, text string) {
 	front, _, ok := frontmatter.Parse(text)
 	switch {
 	case !ok:
-		c.report(file, 1, "does not start with --- frontmatter (name, description, tools)")
+		c.reportProblem(file, 1, "does not start with --- frontmatter (name, description, tools)")
 	case slices.Contains(everyTool, strings.TrimSuffix(path.Base(file), ".md")):
 	case front["tools"] == "":
-		c.report(file, 1, "has no tools: line: list the tools the role uses, or it loads every tool")
+		c.reportProblem(file, 1, "has no tools: line: list the tools the role uses, or it loads every tool")
 	}
 }
 
-// check runs every check on the repository in fsys, whose tasks are tasks: agents.md and the role files, then each
-// recipe.
-func check(fsys fs.FS, tasks map[string]mise.Task) (*checker, error) {
+// checkRepository runs every check on the repository in fsys, whose tasks are tasks: agents.md and the role files, then
+// each recipe.
+func checkRepository(fsys fs.FS, tasks map[string]mise.Task) (*checker, error) {
 	c, err := newChecker(fsys, tasks)
 	if err != nil {
 		return nil, err
@@ -195,7 +195,7 @@ func check(fsys fs.FS, tasks map[string]mise.Task) (*checker, error) {
 	}
 	for _, e := range entries {
 		if !e.IsDir() {
-			c.report(path.Join(skillsDir, e.Name()), 0, "is not a recipe folder")
+			c.reportProblem(path.Join(skillsDir, e.Name()), 0, "is not a recipe folder")
 			continue
 		}
 		if err := c.checkRecipe(e.Name()); err != nil {

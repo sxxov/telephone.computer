@@ -28,7 +28,6 @@ var lengths = []struct{ share, least, most int }{
 	{share: 3, least: 91, most: 250},
 }
 
-// pickMessage picks a new message's text.
 func (t texts) pickMessage() string {
 	switch n := t.random.IntN(100); {
 	case n < 5:

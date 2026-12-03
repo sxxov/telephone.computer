@@ -53,7 +53,7 @@ func (r Run) Verify(ctx context.Context, dir string, keys []string, workers int)
 	g.SetLimit(workers)
 	for i := range r.Tenants {
 		g.Go(func() error {
-			problem := r.check(ctx, dir, keys, i)
+			problem := r.checkTenant(ctx, dir, keys, i)
 			mu.Lock()
 			defer mu.Unlock()
 			switch {
@@ -86,9 +86,9 @@ func (r Run) Verify(ctx context.Context, dir string, keys []string, workers int)
 	return v, nil
 }
 
-// check describes what is wrong with tenant i: a deleted user's file or copy that survived, or a kept user's file
+// checkTenant describes what is wrong with tenant i: a deleted user's file or copy that survived, or a kept user's file
 // that is missing or holds other rows. It is empty when nothing is.
-func (r Run) check(ctx context.Context, dir string, keys []string, i int) string {
+func (r Run) checkTenant(ctx context.Context, dir string, keys []string, i int) string {
 	user := r.FormatUser(i)
 	path := store.FormatTenantFilePath(dir, user)
 	_, err := os.Stat(path)
@@ -104,7 +104,7 @@ func (r Run) check(ctx context.Context, dir string, keys []string, i int) string
 	if err != nil {
 		return fmt.Sprintf("user %s has no tenant file: %v", user, err)
 	}
-	got, err := read(ctx, path)
+	got, err := readRowsDigest(ctx, path)
 	switch {
 	case err != nil:
 		return fmt.Sprintf("user %s's tenant file: %v", user, err)
@@ -114,8 +114,8 @@ func (r Run) check(ctx context.Context, dir string, keys []string, i int) string
 	return ""
 }
 
-// read returns the digest of the drill_rows in the tenant file at path, in order.
-func read(ctx context.Context, path string) ([sha256.Size]byte, error) {
+// readRowsDigest returns the digest of the drill_rows in the tenant file at path, in order.
+func readRowsDigest(ctx context.Context, path string) ([sha256.Size]byte, error) {
 	db, err := sql.Open("sqlite", "file:"+path+"?mode=ro")
 	if err != nil {
 		return [sha256.Size]byte{}, err

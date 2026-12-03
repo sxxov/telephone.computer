@@ -148,7 +148,7 @@ func (f *fly) createMachine(ctx context.Context, image, name, volume, replica st
 		args = append(args, "--port", p)
 	}
 	launched := f.launch(ctx, args)
-	id, err := f.find(ctx, name) // a machine that failed to start may still exist, and is removed with the rest
+	id, err := f.findMachine(ctx, name) // a machine that failed to start may still exist, and is removed with the rest
 	if id != "" {
 		f.machines = append(f.machines, id)
 		f.booted = true
@@ -162,8 +162,8 @@ func (f *fly) createMachine(ctx context.Context, image, name, volume, replica st
 	return id, nil
 }
 
-// find returns the id of the app's machine named name, or nothing.
-func (f *fly) find(ctx context.Context, name string) (string, error) {
+// findMachine returns the id of the app's machine named name, or nothing.
+func (f *fly) findMachine(ctx context.Context, name string) (string, error) {
 	out, err := f.run(ctx, "machine", "list", "--json")
 	if err != nil {
 		return "", err

@@ -25,7 +25,7 @@ func main() {
 		fmt.Fprintln(os.Stderr, "recipes:", err)
 		os.Exit(2)
 	}
-	c, err := check(os.DirFS(*root), tasks)
+	c, err := checkRepository(os.DirFS(*root), tasks)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "recipes:", err)
 		os.Exit(2)

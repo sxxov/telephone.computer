@@ -98,7 +98,7 @@ type tally struct {
 	OpenedLater                                               int `json:",omitempty"`
 }
 
-func (c *tally) add(t Ticket) {
+func (c *tally) addTicket(t Ticket) {
 	switch t.readStatus() {
 	case dropped:
 		c.Dropped++
@@ -139,10 +139,10 @@ func reportProgress(out io.Writer, p *Plan, asJSON bool) error {
 	}
 	for _, t := range work {
 		for _, g := range t.listGates() {
-			byName(&gates, g).add(t)
+			byName(&gates, g).addTicket(t)
 		}
 		c := byName(&sprints, "Sprint "+t.Fields["sprint"])
-		c.add(t)
+		c.addTicket(t)
 		if o := t.Fields["opened"]; o > first[t.Fields["sprint"]] && t.readStatus() != dropped {
 			c.OpenedLater++
 		}

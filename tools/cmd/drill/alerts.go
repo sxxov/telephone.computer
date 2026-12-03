@@ -57,7 +57,7 @@ func checkAlerts(ctx context.Context, f *fly, machine string, out io.Writer) (er
 		waiting, cancel := context.WithTimeout(ctx, alertWait)
 		pollErr := synthetic.Poll(waiting, 10*time.Second, func() (bool, error) {
 			for _, message := range s.alerts {
-				if logs.find(`"msg":"`+message+`"`) == "" {
+				if logs.findLine(`"msg":"`+message+`"`) == "" {
 					return false, nil
 				}
 			}
@@ -65,7 +65,7 @@ func checkAlerts(ctx context.Context, f *fly, machine string, out io.Writer) (er
 		})
 		cancel()
 		for _, message := range s.alerts {
-			line := logs.find(`"msg":"` + message + `"`)
+			line := logs.findLine(`"msg":"` + message + `"`)
 			if line == "" {
 				line = "did not fire"
 			}
@@ -90,15 +90,15 @@ func (l *alertLines) Write(p []byte) (int, error) {
 	return l.buf.Write(p)
 }
 
-// count is how many times s appears.
-func (l *alertLines) count(s string) int {
+// countLines returns how many times s appears.
+func (l *alertLines) countLines(s string) int {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	return strings.Count(l.buf.String(), s)
 }
 
-// find returns the JSON of the first line holding s, without fly's prefix, or nothing.
-func (l *alertLines) find(s string) string {
+// findLine returns the JSON of the first line holding s, without fly's prefix, or nothing.
+func (l *alertLines) findLine(s string) string {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	for line := range strings.Lines(l.buf.String()) {
@@ -114,7 +114,7 @@ func (l *alertLines) find(s string) string {
 
 // checkSent fails if a line says Sentry did not take a report (notSent), quoting the first.
 func (l *alertLines) checkSent() error {
-	if line := l.find(notSent); line != "" {
+	if line := l.findLine(notSent); line != "" {
 		return fmt.Errorf("a report was not sent to Sentry: %s", line)
 	}
 	return nil
@@ -188,7 +188,7 @@ func reportAlert(ctx context.Context, a flyApp, out io.Writer) error {
 	closing, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 	err = errors.Join(client.Close(closing), log.checkSent())
-	if line := log.find(`"msg":"` + logging.Panicked + `"`); line == "" {
+	if line := log.findLine(`"msg":"` + logging.Panicked + `"`); line == "" {
 		err = errors.Join(err, errors.New("the panic was not logged"))
 	}
 	if err == nil {

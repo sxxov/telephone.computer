@@ -48,10 +48,10 @@ func crash(ctx context.Context, f *fly, machine, agent string, out io.Writer) er
 	arriving, cancel := context.WithTimeout(ctx, logWait)
 	pollErr := synthetic.Poll(arriving, 5*time.Second, func() (bool, error) {
 		logs, readErr = f.readKept(arriving, machine)
-		return readErr == nil && logs.find(crashed) != "" && logs.find(mainExited) != "", nil
+		return readErr == nil && logs.findLine(crashed) != "" && logs.findLine(mainExited) != "", nil
 	})
 	cancel()
-	line, exited := logs.find(crashed), logs.find(mainExited)
+	line, exited := logs.findLine(crashed), logs.findLine(mainExited)
 	_, _ = fmt.Fprintf(out, "crashed: %s; the machine stopped %s later\n  the monitor logged: %s\n  Fly logged: %s\n",
 		strings.Join(p.Did, "; "), stopped.Round(time.Second), cmp.Or(line, "no crashed line"), cmp.Or(exited, "no exit"))
 	problems := []error{logs.checkSent()}
@@ -62,7 +62,7 @@ func crash(ctx context.Context, f *fly, machine, agent string, out io.Writer) er
 	if exited != "" && !strings.HasSuffix(exited, "code: 2") {
 		problems = append(problems, fmt.Errorf("the monitor did not end with the crash's code, 2: %s", exited))
 	}
-	if n := logs.count(`"msg":"` + logging.Crashed + `"`); n > 1 {
+	if n := logs.countLines(`"msg":"` + logging.Crashed + `"`); n > 1 {
 		problems = append(problems, fmt.Errorf("the monitor logged %d crashes, want 1", n))
 	}
 	return errors.Join(errors.Join(problems...), crashAgain(ctx, f, machine, agent))

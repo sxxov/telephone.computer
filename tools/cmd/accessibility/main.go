@@ -46,7 +46,7 @@ contrast, dynamicType and textClipped are not judged yet: the run prints how the
 		if err != nil {
 			return nil, nil, err
 		}
-		reports, err := read(filepath.Join(root, filepath.FromSlash(*folder)))
+		reports, err := readReports(filepath.Join(root, filepath.FromSlash(*folder)))
 		if err != nil {
 			return nil, nil, err
 		}
@@ -65,8 +65,8 @@ type report struct {
 	} `json:"findings"`
 }
 
-// read decodes every report in dir.
-func read(dir string) ([]report, error) {
+// readReports decodes every report in dir.
+func readReports(dir string) ([]report, error) {
 	paths, err := filepath.Glob(filepath.Join(dir, "*.json"))
 	if err != nil || len(paths) == 0 {
 		return nil, errors.Join(err, fmt.Errorf("%s holds no audit reports: run mise run test:ios-l3", dir))

@@ -69,8 +69,8 @@ func (t Ticket) readStatus() string { return t.Fields["status"] }
 // isClosed reports whether the ticket is finished with: done, or dropped. A need on it is met.
 func (t Ticket) isClosed() bool { return t.readStatus() == done || t.readStatus() == dropped }
 
-// rank is the ticket's place in the plan's order; Load has checked it is a number.
-func (t Ticket) rank() int {
+// readRank returns the ticket's place in the plan's order; Load has checked it is a number.
+func (t Ticket) readRank() int {
 	n, _ := strconv.Atoi(t.Fields["rank"])
 	return n
 }
@@ -117,7 +117,7 @@ func Load(root string) (*Plan, error) {
 		if err != nil {
 			return nil, err
 		}
-		t, err := parse(strings.TrimSuffix(filepath.Base(file), ".md"), string(src))
+		t, err := parseTicket(strings.TrimSuffix(filepath.Base(file), ".md"), string(src))
 		if err != nil {
 			return nil, fmt.Errorf("%s: %w", file, err)
 		}
@@ -133,18 +133,18 @@ func Load(root string) (*Plan, error) {
 	return p, nil
 }
 
-// parse reads one ticket's file, named name, and checks it as Load says.
-func parse(name, src string) (Ticket, error) {
+// parseTicket reads one ticket's file, named name, and checks it as Load says.
+func parseTicket(name, src string) (Ticket, error) {
 	fields, body, ok := frontmatter.Parse(src)
 	if !ok {
 		return Ticket{}, errors.New("does not start with --- frontmatter")
 	}
 	t := Ticket{Fields: fields, Body: body}
-	return t, t.check(name)
+	return t, t.checkTicket(name)
 }
 
-// check is parse's check of a ticket, for one whose file is named name.
-func (t Ticket) check(name string) error {
+// checkTicket is parseTicket's check of a ticket, for one whose file is named name.
+func (t Ticket) checkTicket(name string) error {
 	for k := range t.Fields {
 		if !slices.Contains(keys, k) {
 			return fmt.Errorf("unknown key %q; a ticket's keys are %s", k, strings.Join(keys, ", "))
@@ -183,7 +183,7 @@ func (p *Plan) Find(id string) (Ticket, error) {
 
 // Save checks t and writes its file, replacing the old one at once, so a reader never sees half a ticket.
 func (p *Plan) Save(t Ticket) error {
-	if err := t.check(t.readID()); err != nil {
+	if err := t.checkTicket(t.readID()); err != nil {
 		return fmt.Errorf("%w: %s: %w", errRefused, t.readID(), err)
 	}
 	for _, need := range t.listNeeds() {
@@ -218,7 +218,7 @@ func (p *Plan) Sort(keep func(Ticket) bool) []Ticket {
 		}
 	}
 	slices.SortFunc(list, func(a, b Ticket) int {
-		return cmp.Or(cmp.Compare(a.rank(), b.rank()), strings.Compare(a.readID(), b.readID()))
+		return cmp.Or(cmp.Compare(a.readRank(), b.readRank()), strings.Compare(a.readID(), b.readID()))
 	})
 	return list
 }
@@ -257,7 +257,7 @@ func (p *Plan) FindNextID(sprint string, owner bool) string {
 func (p *Plan) FindLastRank() int {
 	highest := 0
 	for _, t := range p.tickets {
-		highest = max(highest, t.rank())
+		highest = max(highest, t.readRank())
 	}
 	return highest
 }

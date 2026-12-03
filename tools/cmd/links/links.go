@@ -118,7 +118,7 @@ func Extract(file, text string) []Link {
 			targets = append(targets, match[1])
 		}
 		for _, target := range targets {
-			if resolved, ok := resolve(dir, target); ok {
+			if resolved, ok := resolveTarget(dir, target); ok {
 				links = append(links, Link{Pos: fmt.Sprintf("%s:%d", file, line), Target: target, Path: resolved})
 			}
 		}
@@ -126,8 +126,8 @@ func Extract(file, text string) []Link {
 	return links
 }
 
-// resolve returns the repository path a link target names, and false for a URL, an anchor or an empty target.
-func resolve(dir, target string) (string, bool) {
+// resolveTarget returns the repository path a link target names, and false for a URL, an anchor or an empty target.
+func resolveTarget(dir, target string) (string, bool) {
 	target = strings.TrimSuffix(strings.TrimPrefix(target, "<"), ">")
 	if hasScheme.MatchString(target) || strings.HasPrefix(target, "//") {
 		return "", false

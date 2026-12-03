@@ -24,7 +24,7 @@ type Shape struct {
 // shapes without saying why.
 func ListShapes(set *descriptorpb.FileDescriptorSet, prefix string) ([]Shape, error) {
 	var shapes []Shape
-	err := visit(set, []string{prefix}, func(file string, message protoreflect.MessageDescriptor) {
+	err := visitSetMessages(set, []string{prefix}, func(file string, message protoreflect.MessageDescriptor) {
 		for j := range message.Fields().Len() {
 			fd := message.Fields().Get(j)
 			held := privacy.FindMessage(fd)

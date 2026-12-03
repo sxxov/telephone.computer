@@ -95,7 +95,7 @@ func (t Tidy) syncModule(ctx context.Context, m module, modules []module, gowork
 		return []string{fmt.Sprintf("%s/go.mod: replaces to workspace modules are not what it imports: %s",
 			m.dir, strings.Join(edits, " "))}, nil
 	case t.Check:
-		out, err := t.goOut(ctx, dir, "off", "mod", "tidy", "-diff")
+		out, err := t.runGo(ctx, dir, "off", "mod", "tidy", "-diff")
 		if err != nil {
 			return []string{fmt.Sprintf("%s: go mod tidy would change go.mod or go.sum:\n%s", m.dir, out)}, nil
 		}
@@ -108,11 +108,11 @@ func (t Tidy) syncModule(ctx context.Context, m module, modules []module, gowork
 		return nil, nil
 	}
 	if len(edits) > 0 {
-		if out, err := t.goOut(ctx, dir, "", append([]string{"mod", "edit"}, edits...)...); err != nil {
+		if out, err := t.runGo(ctx, dir, "", append([]string{"mod", "edit"}, edits...)...); err != nil {
 			return nil, fmt.Errorf("%w\n%s", err, out)
 		}
 	}
-	if out, err := t.goOut(ctx, dir, "off", "mod", "tidy"); err != nil {
+	if out, err := t.runGo(ctx, dir, "off", "mod", "tidy"); err != nil {
 		return nil, fmt.Errorf("%w\n%s", err, out)
 	}
 	return nil, nil
@@ -183,7 +183,7 @@ func (t Tidy) syncWorkSum(ctx context.Context, gowork string) ([]string, error) 
 		t.say("tidy: go list -m all, to complete %s\n", filepath.Base(sum))
 		return nil, nil
 	}
-	if out, err := t.goOut(ctx, filepath.Dir(gowork), gowork, "list", "-m", "all"); err != nil {
+	if out, err := t.runGo(ctx, filepath.Dir(gowork), gowork, "list", "-m", "all"); err != nil {
 		return nil, fmt.Errorf("%w\n%s", err, out)
 	}
 	after, err := os.ReadFile(sum)
@@ -223,8 +223,8 @@ func (t Tidy) listModules(work string) ([]module, error) {
 	return modules, nil
 }
 
-// goOut runs go in dir with GOWORK set to gowork (unchanged when empty) and returns its combined output.
-func (t Tidy) goOut(ctx context.Context, dir, gowork string, args ...string) (string, error) {
+// runGo runs go in dir with GOWORK set to gowork (unchanged when empty) and returns its combined output.
+func (t Tidy) runGo(ctx context.Context, dir, gowork string, args ...string) (string, error) {
 	var out bytes.Buffer
 	spec := command.Spec{Dir: dir, Stdout: &out, Stderr: &out}
 	if gowork != "" {

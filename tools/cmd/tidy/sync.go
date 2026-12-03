@@ -40,7 +40,7 @@ func (t Tidy) sync(ctx context.Context, work, gowork string, modules []module) (
 	if err != nil {
 		return nil, err
 	}
-	if out, err := t.goOut(ctx, filepath.Dir(gowork), gowork, "work", "sync"); err != nil {
+	if out, err := t.runGo(ctx, filepath.Dir(gowork), gowork, "work", "sync"); err != nil {
 		return nil, fmt.Errorf("%w\n%s", err, out)
 	}
 	after, err := readFiles(t.Root, names)
@@ -51,7 +51,7 @@ func (t Tidy) sync(ctx context.Context, work, gowork string, modules []module) (
 		if bytes.Equal(before[i], after[i]) {
 			continue
 		}
-		if out, err := t.goOut(ctx, filepath.Join(t.Root, filepath.FromSlash(m.dir)), "off", "mod", "tidy"); err != nil {
+		if out, err := t.runGo(ctx, filepath.Join(t.Root, filepath.FromSlash(m.dir)), "off", "mod", "tidy"); err != nil {
 			return nil, fmt.Errorf("%s: %w\n%s", m.dir, err, out)
 		}
 	}
@@ -73,7 +73,7 @@ func (t Tidy) syncCopy(ctx context.Context, work string, modules []module) ([]st
 	if err := t.mirror(root, work, modules); err != nil {
 		return nil, err
 	}
-	if out, err := t.goOut(ctx, filepath.Dir(gowork), gowork, "work", "sync"); err != nil {
+	if out, err := t.runGo(ctx, filepath.Dir(gowork), gowork, "work", "sync"); err != nil {
 		return nil, fmt.Errorf("go work sync over a copy of the workspace: %w\n%s", err, out)
 	}
 	names := listSynced(work, modules)

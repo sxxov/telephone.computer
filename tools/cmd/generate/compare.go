@@ -11,10 +11,10 @@ import (
 	"telephone.computer/tools/internal/scope"
 )
 
-// compare reports, one line each, how the gen/ files in tree differ from the fresh output: a file missing or different
-// in the tree, a file in have (the tree's gen/ files) that no generator writes any more, and fresh output outside a
-// gen/ directory, which breaks the rule that generated code lives only there.
-func compare(tree, fresh string, have []string) ([]string, error) {
+// compareGenerated reports, one line each, how the gen/ files in tree differ from the fresh output: a file missing or
+// different in the tree, a file in have (the tree's gen/ files) that no generator writes any more, and fresh output
+// outside a gen/ directory, which breaks the rule that generated code lives only there.
+func compareGenerated(tree, fresh string, have []string) ([]string, error) {
 	var drift []string
 	wrote := map[string]bool{}
 	err := filepath.WalkDir(fresh, func(p string, d fs.DirEntry, err error) error {
