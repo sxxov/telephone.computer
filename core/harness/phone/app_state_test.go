@@ -16,7 +16,7 @@ import (
 // following typed event. The test takes each dispatch before giving the fake another line.
 func TestTheFakeServesChatStateThroughWhatsmeow(t *testing.T) {
 	t.Parallel()
-	entries := readRecordedCase(t, "chat-state")
+	entries := ReadRecordedCase(t, "chat-state")
 	synctest.Test(t, func(t *testing.T) {
 		checked := &sink.T{TB: t}
 		defer func() {

@@ -16,6 +16,7 @@ import (
 
 	corev1 "telephone.computer/core/api/gen/core/v1"
 	"telephone.computer/core/harness/budget"
+	"telephone.computer/core/harness/phone"
 )
 
 // photo is a file the user sends as a photo, of the type mime, which file makes, and what sending it does.
@@ -74,7 +75,7 @@ var photos = map[string]photo{
 // 12-megapixel camera photo goes with its thumbnail. A link preview's image the user sends takes the same thumbnail
 // path. Each photo goes through SendAttachment over the app-sends case's connection, to the account's own chat.
 func TestAPhotoIsDecodedWithinThePhonesMemory(t *testing.T) {
-	entries := readRecordedCase(t, "app-sends")
+	entries := phone.ReadRecordedCase(t, "app-sends")
 	for name, tc := range photos {
 		t.Run(name, func(t *testing.T) {
 			file := tc.file(t)

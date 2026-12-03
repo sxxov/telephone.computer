@@ -24,7 +24,7 @@ import (
 // (KeepHistory), and the shared sync key's id and bytes (AppStateKey). Each chunk equals its line.
 func TestTheFakeServesPairingHistoryThroughWhatsmeow(t *testing.T) {
 	t.Parallel()
-	entries := readRecordedCase(t, "pairing-history")
+	entries := ReadRecordedCase(t, "pairing-history")
 	synctest.Test(t, func(t *testing.T) {
 		checked := &sink.T{TB: t}
 		defer func() {
@@ -167,7 +167,7 @@ func (p *pairingHistory) addChunk(entry replay.RecordingEntry, line *events.Hist
 // readRecordedChunk is the named case's largest history chunk, by its conversations, as the recorder's tap fetched it.
 func readRecordedChunk(t *testing.T, name string) *events.HistorySync {
 	var largest *events.HistorySync
-	for _, entry := range readRecordedCase(t, name) {
+	for _, entry := range ReadRecordedCase(t, name) {
 		if chunk, ok := entry.Decoded.(*events.HistorySync); ok && (largest == nil ||
 			len(chunk.Data.GetConversations()) > len(largest.Data.GetConversations())) {
 			largest = chunk

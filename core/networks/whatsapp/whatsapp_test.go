@@ -743,14 +743,6 @@ func TestALinkPreviewsThumbnailSizeTakesBoundedMemory(t *testing.T) {
 	}
 }
 
-func readRecordedCase(t *testing.T, name string) []replay.RecordingEntry {
-	entries, err := replay.ReadRecording(bytes.NewReader(recordings.ReadCase(t, "whatsapp", name)))
-	if err != nil {
-		t.Fatal(err)
-	}
-	return entries
-}
-
 // findChatID returns the id of the core's chat of the account's chat.
 func findChatID(t *testing.T, started started, account *bridgev2.UserLogin, chat types.JID) int64 {
 	var row coredb.Chat
@@ -771,7 +763,7 @@ func findChatID(t *testing.T, started started, account *bridgev2.UserLogin, chat
 // WhatsApp names the user there. That the rows show as the user's own, sent, is the phonesends flow's; the sender's
 // LID and the source id are not in the timeline the flow reads.
 func TestTheConnectorKeepsPhoneSendsByLID(t *testing.T) {
-	entries := readRecordedCase(t, "phone-sends")
+	entries := phone.ReadRecordedCase(t, "phone-sends")
 	var texts []*events.Message
 	for _, entry := range entries {
 		if message, ok := entry.Decoded.(*events.Message); ok && message.Message.GetReactionMessage() == nil {

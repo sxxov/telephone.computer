@@ -1,7 +1,6 @@
 package appsends_test
 
 import (
-	"bytes"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -16,7 +15,6 @@ import (
 	corev1 "telephone.computer/core/api/gen/core/v1"
 	"telephone.computer/core/harness/app"
 	"telephone.computer/core/harness/phone"
-	"telephone.computer/core/harness/recordings"
 	"telephone.computer/core/networks/whatsapp"
 	"telephone.computer/core/replay"
 	"telephone.computer/shared/canon"
@@ -39,7 +37,7 @@ const user = "15550000001"
 func TestWhatTheAppSendsReachesWhatsAppAsRecorded(t *testing.T) {
 	for _, name := range []string{"app-sends", "app-send-audio"} {
 		t.Run(name, func(t *testing.T) {
-			entries := readRecordedCase(t, name)
+			entries := phone.ReadRecordedCase(t, name)
 			synctest.Test(t, func(t *testing.T) {
 				played := startAppSends(t, entries)
 				for _, entry := range entries {
@@ -54,14 +52,6 @@ func TestWhatTheAppSendsReachesWhatsAppAsRecorded(t *testing.T) {
 			})
 		})
 	}
-}
-
-func readRecordedCase(t *testing.T, name string) []replay.RecordingEntry {
-	entries, err := replay.ReadRecording(bytes.NewReader(recordings.ReadCase(t, "whatsapp", name)))
-	if err != nil {
-		t.Fatal(err)
-	}
-	return entries
 }
 
 func findFirstSend(t *testing.T, entries []replay.RecordingEntry) *replay.SendResult {

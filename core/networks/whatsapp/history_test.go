@@ -70,7 +70,7 @@ const (
 //     the request may still be answered; one after it asks again, and the phone's answer brings the chat's start.
 //     A backfill after that asks for nothing.
 func TestTheHistoryReplayKeepsAllThePhoneSentAndAChatsBackfillFetchesTheRest(t *testing.T) {
-	entries := readRecordedCase(t, "pairing-history")
+	entries := phone.ReadRecordedCase(t, "pairing-history")
 	notice, chunk := findRecentHistory(t, entries)
 	pin, archive := makeChatState(t, pinnedChat, archivedChat)
 	synctest.Test(t, func(t *testing.T) {
@@ -144,7 +144,7 @@ func TestTheHistoryReplayKeepsAllThePhoneSentAndAChatsBackfillFetchesTheRest(t *
 // again and sends a notification of it that names the first one's message as its original, and every message of the
 // chunk reaches the core.
 func TestAPairingChunkWhoseBlobIsGoneComesBackOnRequest(t *testing.T) {
-	entries := readRecordedCase(t, "pairing-history")
+	entries := phone.ReadRecordedCase(t, "pairing-history")
 	notice, chunk := findRecentHistory(t, entries)
 	synctest.Test(t, func(t *testing.T) {
 		h := linkHistory(t, notice)
@@ -193,7 +193,7 @@ func TestAChunkWhoseBlobIsGoneIsAskedForOnce(t *testing.T) {
 }
 
 func runAskedOnce(t *testing.T, naming bool) {
-	entries := readRecordedCase(t, "pairing-history")
+	entries := phone.ReadRecordedCase(t, "pairing-history")
 	notice, chunk := findRecentHistory(t, entries)
 	synctest.Test(t, func(t *testing.T) {
 		h := linkHistory(t, notice)
@@ -297,7 +297,7 @@ func makeMessages(recorded []*waHistorySync.HistorySyncMsg, n, skip int) []*waHi
 // pinned and archive archived. An archive names the chat's latest messages, which the replay's chat does not have, so
 // it names none.
 func makeChatState(t *testing.T, pinned, archived types.JID) (pin, archive *events.AppState) {
-	for _, entry := range readRecordedCase(t, "chat-state") {
+	for _, entry := range phone.ReadRecordedCase(t, "chat-state") {
 		line, ok := entry.Decoded.(*events.AppState)
 		switch {
 		case !ok:
@@ -543,7 +543,7 @@ func (h *linkedHistory) findKey(chat types.JID) string {
 // Every row the ring draws has its total as loaded plus loading, and loaded never falls.
 func TestTheHistoryRingFollowsAFullSyncOfAChatToItsStart(t *testing.T) {
 	const firstAnswer, secondAnswer = 50, 30 // two requests' worth of older messages, as the phone answers them
-	entries := readRecordedCase(t, "pairing-history")
+	entries := phone.ReadRecordedCase(t, "pairing-history")
 	notice, chunk := findRecentHistory(t, entries)
 	synctest.Test(t, func(t *testing.T) {
 		h := linkHistory(t, notice)

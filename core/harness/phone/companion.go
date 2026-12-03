@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"sync"
-	"testing"
 
 	"go.mau.fi/libsignal/ecc"
 	"go.mau.fi/libsignal/keys/identity"
@@ -19,8 +18,6 @@ import (
 	"go.mau.fi/whatsmeow/store"
 	"go.mau.fi/whatsmeow/types"
 	"google.golang.org/protobuf/proto"
-
-	"telephone.computer/core/replay"
 )
 
 // linkedCompanion is a companion its account's phone linked, with the phone's side of their Signal session, which
@@ -193,20 +190,4 @@ func unpad(plaintext []byte) ([]byte, error) {
 		return nil, errors.New("a plaintext with no padding")
 	}
 	return plaintext[:len(plaintext)-int(plaintext[len(plaintext)-1])], nil
-}
-
-// FindRecordedCompanion returns the recording client's own LID, with its device, as a case's first send names it: the
-// companion the case's phone links (Server.AddPhoneWithLID), so the replay's client is the recording's.
-func FindRecordedCompanion(t testing.TB, entries []replay.RecordingEntry) types.JID {
-	t.Helper()
-	for _, entry := range entries {
-		if send, ok := entry.Decoded.(*replay.SendResult); ok {
-			if sender := send.Response.Sender; sender.Server == types.HiddenUserServer {
-				return sender
-			}
-			break
-		}
-	}
-	t.Fatal("the case's first send is not by the client's LID")
-	return types.EmptyJID
 }

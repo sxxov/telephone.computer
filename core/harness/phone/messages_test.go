@@ -1,7 +1,6 @@
 package phone
 
 import (
-	"bytes"
 	"fmt"
 	"reflect"
 	"strings"
@@ -15,7 +14,6 @@ import (
 	"google.golang.org/protobuf/proto"
 
 	"telephone.computer/core/harness/golden"
-	"telephone.computer/core/harness/recordings"
 	"telephone.computer/core/replay"
 	"telephone.computer/shared/harness/sink"
 )
@@ -28,7 +26,7 @@ import (
 // reach prints exactly the approved golden, at the pace Dispatched keeps.
 func TestTheFakeServesPhoneSendsThroughWhatsmeow(t *testing.T) {
 	t.Parallel()
-	entries := readRecordedCase(t, "phone-sends")
+	entries := ReadRecordedCase(t, "phone-sends")
 	synctest.Test(t, func(t *testing.T) {
 		checked := &sink.T{TB: t}
 		defer func() {
@@ -53,15 +51,6 @@ func TestTheFakeServesPhoneSendsThroughWhatsmeow(t *testing.T) {
 		}
 		golden.Check(t, "../../networks/whatsapp/testdata/phone-sends/sink.golden", []byte(served.matrix.out.String()))
 	})
-}
-
-// readRecordedCase reads the named seed case's lines.
-func readRecordedCase(t *testing.T, name string) []replay.RecordingEntry {
-	entries, err := replay.ReadRecording(bytes.NewReader(recordings.ReadCase(t, "whatsapp", name)))
-	if err != nil {
-		t.Fatal(err)
-	}
-	return entries
 }
 
 // findFirstMessage is the case's first Message line, the account's own, which names its phone number and LID.
