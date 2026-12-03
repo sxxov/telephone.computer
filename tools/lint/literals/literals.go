@@ -47,7 +47,7 @@ func run(pass *analysis.Pass) (any, error) {
 	if scope.IsGenerated(pass.Pkg.Path()) {
 		return nil, nil
 	}
-	consts := collect(pass.Pkg)
+	consts := collectKnownConstants(pass.Pkg)
 	for _, file := range pass.Files {
 		if scope.IsGeneratedFile(pass, file) {
 			continue
@@ -130,8 +130,8 @@ func checkLiteral(pass *analysis.Pass, lit *ast.BasicLit, consts known, stands f
 	}
 }
 
-// collect gathers the constants of the generated and shared packages pkg imports.
-func collect(pkg *types.Package) known {
+// collectKnownConstants gathers the constants of the generated and shared packages pkg imports.
+func collectKnownConstants(pkg *types.Package) known {
 	consts := known{strings: map[string]string{}, numbers: map[string]string{}, bounds: map[string][]bound{}}
 	for _, imported := range pkg.Imports() {
 		path := imported.Path()

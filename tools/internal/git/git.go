@@ -43,16 +43,16 @@ const NoTestdata = ":(exclude,glob)**/testdata/**"
 // work tree is not listed, though git's index holds it until its deletion is staged, so a caller reads every file
 // it is given.
 func ListFiles(dir string, pathspecs ...string) ([]string, error) {
-	return list(dir, []string{"--cached", "--others", "--exclude-standard"}, pathspecs)
+	return listExisting(dir, []string{"--cached", "--others", "--exclude-standard"}, pathspecs)
 }
 
 // ListTracked lists, in order, the tracked files in dir's work tree that match pathspecs, as ListFiles does.
 func ListTracked(dir string, pathspecs ...string) ([]string, error) {
-	return list(dir, []string{"--cached"}, pathspecs)
+	return listExisting(dir, []string{"--cached"}, pathspecs)
 }
 
-// list lists the files git ls-files lists with flags, but those deleted from the work tree.
-func list(dir string, flags, pathspecs []string) ([]string, error) {
+// listExisting lists the files git ls-files lists with flags, but those deleted from the work tree.
+func listExisting(dir string, flags, pathspecs []string) ([]string, error) {
 	files, err := runLsFiles(dir, flags, pathspecs)
 	if err != nil {
 		return nil, err

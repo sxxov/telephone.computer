@@ -34,7 +34,7 @@ func TestLintRulesOnTheFixture(t *testing.T) {
 		// as check:lint runs it, through tools/cmd/work -configurations
 		builds := workspace.ListBuilds(workspace.Configurations, patterns, "GOWORK=off")
 		return findings.MergeAcross(builds, func(build workspace.Build) ([]baselines.Finding, error) {
-			return lintIn(t, dir, build.Env, build.Patterns)
+			return runLintIn(t, dir, build.Env, build.Patterns)
 		})
 	}
 	config := fixture.FindOutside(t, ".golangci.yml")
@@ -83,10 +83,10 @@ func countRefusedImports(dir string) (int, error) {
 	return marked, nil
 }
 
-// lintIn runs golangci-lint over patterns in dir with env added, as check:lint does, and returns its issues: every
+// runLintIn runs golangci-lint over patterns in dir with env added, as check:lint does, and returns its issues: every
 // one, though check:lint shows only the first at a line (--uniq-by-line), so that each line's findings meet its marks
 // one to one.
-func lintIn(t *testing.T, dir string, env, patterns []string) ([]baselines.Finding, error) {
+func runLintIn(t *testing.T, dir string, env, patterns []string) ([]baselines.Finding, error) {
 	args := append([]string{"run", "--allow-parallel-runners", "--uniq-by-line=false", "--output.json.path=stdout"},
 		patterns...)
 	out, err := command.CaptureOutput(t.Context(), command.Spec{Dir: dir, Env: env},

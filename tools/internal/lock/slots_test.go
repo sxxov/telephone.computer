@@ -248,7 +248,7 @@ func TestTheMachinesSlots(t *testing.T) {
 	heavy := lock.FindMachineSlots("/repo/.git")
 	if heavy.Dir != "/repo/.git/heavy" || heavy.Count != lock.Slots || heavy.Floor != lock.SlotsFloor ||
 		heavy.Held != "/repo/.git/heavy/slot-0.lock" {
-		t.Fatalf("Machine = %+v", heavy)
+		t.Fatalf("FindMachineSlots = %+v", heavy)
 	}
 	free, err := lock.CountFree(t.TempDir())
 	if err != nil || free == 0 {

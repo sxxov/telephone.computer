@@ -1,8 +1,8 @@
 // Command heavy runs a heavy job, a Gradle or xcodebuild build, a gomobile bind, an emulator or go test over the
-// workspace, in one of the machine's slots (lock.FindMachineSlots): it waits while every slot is held or the disk is under the
-// floor, and says what it waits for, so the Mac stays usable however many builders run. Every task that runs a heavy
-// job runs it through heavy (tools/lint/tasks/tasks_test.go), and so does mise run heavy -- <command>, for one a task
-// does not.
+// workspace, in one of the machine's slots (lock.FindMachineSlots): it waits while every slot is held or the disk is
+// under the floor, and says what it waits for, so the Mac stays usable however many builders run. Every task that runs
+// a heavy job runs it through heavy (tools/lint/tasks/tasks_test.go), and so does mise run heavy -- <command>, for one
+// a task does not.
 //
 //	heavy [-dry-run] [-verbose] [-yes] command [args...]
 package main

@@ -28,7 +28,7 @@ func TestTheAgentActsOnADrillsPrefixAlone(t *testing.T) {
 			t.Fatal(err)
 		}
 		if err := checkDrillsOnly(r); (err == nil) != tc.allowed {
-			t.Errorf("drillsOnly(%s) = %v, want allowed %v", tc.replica, err, tc.allowed)
+			t.Errorf("checkDrillsOnly(%s) = %v, want allowed %v", tc.replica, err, tc.allowed)
 		}
 	}
 }

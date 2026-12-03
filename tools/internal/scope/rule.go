@@ -51,9 +51,9 @@ func (r Rule) Spares(file, message string) bool {
 	return slices.ContainsFunc(r.Exclude, func(x Exclusion) bool { return x.Spares(file, message) })
 }
 
-// Holds reports whether the owner keeps name in file, which ends in the kept path: an analyzer sees a file by its
+// Keeps reports whether the owner keeps name in file, which ends in the kept path: an analyzer sees a file by its
 // absolute path, and LintName names it from the repository's root.
-func (r Rule) Holds(name, file string) bool {
+func (r Rule) Keeps(name, file string) bool {
 	file = filepath.ToSlash(file)
 	return slices.ContainsFunc(r.Keep, func(k Kept) bool {
 		return k.Name == name && (file == k.Path || strings.HasSuffix(file, "/"+k.Path))

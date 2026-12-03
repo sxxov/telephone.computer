@@ -137,14 +137,14 @@ func isKey(pass *analysis.Pass, expr ast.Expr) bool {
 	if isNetworkType(pass.TypesInfo.TypeOf(expr)) {
 		return true
 	}
-	text, ok := lowerString(pass, expr)
+	text, ok := readLowerString(pass, expr)
 	return ok && (names[text] || isServer(text))
 }
 
 // isName reports whether expr is a string constant equal to a network's name, or naming a WhatsApp address format: a
 // server, or an address on one.
 func isName(pass *analysis.Pass, expr ast.Expr) bool {
-	text, ok := lowerString(pass, expr)
+	text, ok := readLowerString(pass, expr)
 	if !ok {
 		return false
 	}
@@ -166,8 +166,8 @@ func isServer(text string) bool {
 	return false
 }
 
-// lowerString is expr's value in lower case, when it is a string constant.
-func lowerString(pass *analysis.Pass, expr ast.Expr) (string, bool) {
+// readLowerString returns expr's value in lower case, when it is a string constant.
+func readLowerString(pass *analysis.Pass, expr ast.Expr) (string, bool) {
 	value := pass.TypesInfo.Types[expr].Value
 	if value == nil || value.Kind() != constant.String {
 		return "", false

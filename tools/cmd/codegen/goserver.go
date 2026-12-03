@@ -118,7 +118,7 @@ func (s *server) generateServerFile(f *protogen.File) error {
 		}
 		g.P("}")
 		g.P()
-		impl := lowerCamel(svc.GoName)
+		impl := formatLowerCamel(svc.GoName)
 		g.P("// New", svc.GoName, "Handler serves srv over Connect, at the path it returns. Its codecs fail a request that")
 		g.P("// does not decode without quoting it, and each call whose request the schema bounds reads no more of one than")
 		g.P("// ReadBytesMax: no option replaces either.")

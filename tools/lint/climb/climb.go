@@ -61,7 +61,7 @@ func (c checker) visit(node ast.Node) bool {
 		if !joins[names.FormatFull(typeutil.Callee(c.pass.TypesInfo, node))] || node.Ellipsis.IsValid() {
 			return true
 		}
-		c.join(node)
+		c.judgeJoin(node)
 		return false
 	case *ast.CompositeLit:
 		if c.setsAField(node) {
@@ -81,16 +81,16 @@ func (c checker) visit(node ast.Node) bool {
 			return true
 		}
 		if !isNamed(node) {
-			c.judge(node, value)
+			c.judgePath(node, value)
 		}
 		return false
 	}
 	return true
 }
 
-// join judges a call of one of joins by its leading constants, one path from the test's folder. A constant after a
+// judgeJoin judges a call of one of joins by its leading constants, one path from the test's folder. A constant after a
 // variable is relative to what the variable holds, so it is not judged.
-func (c checker) join(call *ast.CallExpr) {
+func (c checker) judgeJoin(call *ast.CallExpr) {
 	var elements []string
 	for _, arg := range call.Args {
 		value, ok := c.readConstantString(arg)
@@ -100,7 +100,7 @@ func (c checker) join(call *ast.CallExpr) {
 		elements = append(elements, value)
 	}
 	if len(elements) > 0 {
-		c.judge(call, path.Join(elements...))
+		c.judgePath(call, path.Join(elements...))
 	}
 	c.skipConstants(call.Args[len(elements):])
 }
@@ -114,9 +114,9 @@ func (c checker) skipConstants(exprs []ast.Expr) {
 	}
 }
 
-// judge reports node if the path value climbs out of the module from the test's folder. A URL and an absolute path
+// judgePath reports node if the path value climbs out of the module from the test's folder. A URL and an absolute path
 // do not climb.
-func (c checker) judge(node ast.Node, value string) {
+func (c checker) judgePath(node ast.Node, value string) {
 	if strings.Contains(value, "://") || path.IsAbs(value) {
 		return
 	}

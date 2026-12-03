@@ -67,10 +67,10 @@ func TestACommitExportsAsCommitted(t *testing.T) {
 		t.Fatal(err)
 	}
 	if want := (git.Commit{Hash: hash, Subject: "Number the deferred table 0004"}); head != want {
-		t.Fatalf("Resolve(HEAD) = %+v; want %+v", head, want)
+		t.Fatalf("ResolveCommit(HEAD) = %+v; want %+v", head, want)
 	}
 	if head.FormatLabel() != hash[:12] {
-		t.Errorf("Label() = %q; want %q", head.FormatLabel(), hash[:12])
+		t.Errorf("FormatLabel() = %q; want %q", head.FormatLabel(), hash[:12])
 	}
 	used := errors.New("use failed")
 	var tree string
@@ -102,8 +102,8 @@ func TestOutputCarriesGitsMessage(t *testing.T) {
 	}
 }
 
-// CommonDir names the main checkout's .git from the main checkout and from a worktree alike.
-func TestCommonDirIsTheMainCheckoutsGitFromAnyWorktree(t *testing.T) {
+// FindCommonDir names the main checkout's .git from the main checkout and from a worktree alike.
+func TestFindCommonDirIsTheMainCheckoutsGitFromAnyWorktree(t *testing.T) {
 	t.Parallel()
 	repo := fixture.NewRepo(t)
 	repo.Commit("first", map[string]string{"readme.md": ""})
@@ -116,7 +116,7 @@ func TestCommonDirIsTheMainCheckoutsGitFromAnyWorktree(t *testing.T) {
 	for _, dir := range []string{repo.Dir, worktree} {
 		got, err := git.FindCommonDir(dir)
 		if err != nil || got != want {
-			t.Errorf("CommonDir(%s) = %q, %v; want %q", dir, got, err, want)
+			t.Errorf("FindCommonDir(%s) = %q, %v; want %q", dir, got, err, want)
 		}
 	}
 }

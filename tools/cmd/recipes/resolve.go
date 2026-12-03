@@ -14,9 +14,9 @@ import (
 	"telephone.computer/tools/internal/mise"
 )
 
-// resolve says why n does not exist in fsys, or returns nil when it does. tasks are the repository's, as mise reads
+// resolveName says why n does not exist in fsys, or returns nil when it does. tasks are the repository's, as mise reads
 // them.
-func resolve(fsys fs.FS, n name, tasks map[string]mise.Task) error {
+func resolveName(fsys fs.FS, n name, tasks map[string]mise.Task) error {
 	if n.target == ".." || strings.HasPrefix(n.target, "../") {
 		return errors.New("is outside the repository")
 	}
@@ -96,9 +96,9 @@ func resolveSymbol(fsys fs.FS, p, symbol string) error {
 	var found bool
 	switch {
 	case info.IsDir():
-		found, err = goPackageDeclares(fsys, p, symbol)
+		found, err = isDeclaredInPackage(fsys, p, symbol)
 	case strings.HasSuffix(p, ".go"):
-		found, err = goFilesDeclare(fsys, []string{p}, symbol)
+		found, err = isDeclaredInFiles(fsys, []string{p}, symbol)
 	default:
 		found, err = hasDeclaration(fsys, p, symbol)
 	}
@@ -111,7 +111,7 @@ func resolveSymbol(fsys fs.FS, p, symbol string) error {
 	return nil
 }
 
-func goPackageDeclares(fsys fs.FS, dir, symbol string) (bool, error) {
+func isDeclaredInPackage(fsys fs.FS, dir, symbol string) (bool, error) {
 	entries, err := fs.ReadDir(fsys, dir)
 	if err != nil {
 		return false, err
@@ -125,12 +125,12 @@ func goPackageDeclares(fsys fs.FS, dir, symbol string) (bool, error) {
 	if len(files) == 0 {
 		return false, errors.New("is not a Go package")
 	}
-	return goFilesDeclare(fsys, files, symbol)
+	return isDeclaredInFiles(fsys, files, symbol)
 }
 
-// goFilesDeclare reports whether the files declare symbol: a func, type, const or var, `Type.Method`, or a struct
+// isDeclaredInFiles reports whether the files declare symbol: a func, type, const or var, `Type.Method`, or a struct
 // field or interface method as `Type.Member`.
-func goFilesDeclare(fsys fs.FS, files []string, symbol string) (bool, error) {
+func isDeclaredInFiles(fsys fs.FS, files []string, symbol string) (bool, error) {
 	declared := map[string]bool{}
 	for _, p := range files {
 		src, err := fs.ReadFile(fsys, p)
@@ -141,12 +141,12 @@ func goFilesDeclare(fsys fs.FS, files []string, symbol string) (bool, error) {
 		if err != nil {
 			return false, fmt.Errorf("does not parse: %w", err)
 		}
-		collect(f, declared)
+		collectDeclared(f, declared)
 	}
 	return declared[symbol], nil
 }
 
-func collect(f *ast.File, into map[string]bool) {
+func collectDeclared(f *ast.File, into map[string]bool) {
 	for _, d := range f.Decls {
 		switch d := d.(type) {
 		case *ast.FuncDecl:

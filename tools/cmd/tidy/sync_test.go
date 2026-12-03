@@ -35,7 +35,7 @@ func readPinned(t *testing.T) string {
 // bump makes tools require example.test/dep v1.1.0, which the workspace then builds core with too.
 func bump(t *testing.T, root string) {
 	t.Helper()
-	mod := strings.Replace(read(t, root, "tools/go.mod"), "dep v1.0.0\n", "dep v1.1.0\n", 1)
+	mod := strings.Replace(readFile(t, root, "tools/go.mod"), "dep v1.0.0\n", "dep v1.1.0\n", 1)
 	fixture.Write(t, root, map[string]string{"tools/go.mod": mod})
 }
 
@@ -43,12 +43,12 @@ func bump(t *testing.T, root string) {
 // would require and changes no go.mod; tidy then writes it into core/go.mod.
 func TestCheckFailsWhenToolsMovesTheCore(t *testing.T) {
 	root := readPinned(t)
-	if code, out := run(t, root, Tidy{Check: true}); code != 0 {
+	if code, out := runTidy(t, root, Tidy{Check: true}); code != 0 {
 		t.Fatalf("check where both modules require v1.0.0: exit %d:\n%s", code, out)
 	}
 	bump(t, root)
-	core, tools := read(t, root, "core/go.mod"), read(t, root, "tools/go.mod")
-	code, out := run(t, root, Tidy{Check: true})
+	core, tools := readFile(t, root, "core/go.mod"), readFile(t, root, "tools/go.mod")
+	code, out := runTidy(t, root, Tidy{Check: true})
 	want := "core/go.mod: go work sync would require what the workspace builds:\n\texample.test/dep v1.0.0 => v1.1.0\n"
 	if code != 1 || !strings.Contains(out, want) {
 		t.Fatalf("check after tools moved to v1.1.0: exit %d, want 1 and %q:\n%s", code, want, out)
@@ -56,16 +56,16 @@ func TestCheckFailsWhenToolsMovesTheCore(t *testing.T) {
 	if strings.Contains(out, "tools/go.mod") {
 		t.Errorf("check blames tools/go.mod, which already requires what the workspace builds:\n%s", out)
 	}
-	if read(t, root, "core/go.mod") != core || read(t, root, "tools/go.mod") != tools {
-		t.Fatalf("check changed a go.mod:\n%s\n%s", read(t, root, "core/go.mod"), read(t, root, "tools/go.mod"))
+	if readFile(t, root, "core/go.mod") != core || readFile(t, root, "tools/go.mod") != tools {
+		t.Fatalf("check changed a go.mod:\n%s\n%s", readFile(t, root, "core/go.mod"), readFile(t, root, "tools/go.mod"))
 	}
-	if code, out := run(t, root, Tidy{}); code != 0 {
+	if code, out := runTidy(t, root, Tidy{}); code != 0 {
 		t.Fatalf("tidy: exit %d:\n%s", code, out)
 	}
-	if mod := read(t, root, "core/go.mod"); !strings.Contains(mod, "require example.test/dep v1.1.0\n") {
+	if mod := readFile(t, root, "core/go.mod"); !strings.Contains(mod, "require example.test/dep v1.1.0\n") {
 		t.Fatalf("tidy left core/go.mod requiring another version:\n%s", mod)
 	}
-	if code, out := run(t, root, Tidy{Check: true}); code != 0 {
+	if code, out := runTidy(t, root, Tidy{Check: true}); code != 0 {
 		t.Fatalf("check after tidy: exit %d:\n%s", code, out)
 	}
 }
@@ -73,11 +73,11 @@ func TestCheckFailsWhenToolsMovesTheCore(t *testing.T) {
 func TestDryRunSyncsNothing(t *testing.T) {
 	root := readPinned(t)
 	bump(t, root)
-	before := read(t, root, "core/go.mod")
-	if code, out := run(t, root, Tidy{DryRun: true}); code != 0 || !strings.Contains(out, "tidy: go work sync") {
+	before := readFile(t, root, "core/go.mod")
+	if code, out := runTidy(t, root, Tidy{DryRun: true}); code != 0 || !strings.Contains(out, "tidy: go work sync") {
 		t.Fatalf("dry run: exit %d:\n%s", code, out)
 	}
-	if after := read(t, root, "core/go.mod"); after != before {
+	if after := readFile(t, root, "core/go.mod"); after != before {
 		t.Fatalf("dry run changed core/go.mod:\n%s", after)
 	}
 }
@@ -89,8 +89,8 @@ func TestCheckRefusesAReplaceOutsideTheRepository(t *testing.T) {
 		"dep/go.mod": "module example.test/dep\n\ngo 1.27.0\n",
 		"dep/dep.go": "package dep\n\n// V is outside.\nconst V = \"outside\"\n",
 	})
-	fixture.Write(t, root, map[string]string{"go.work": read(t, root, "go.work") + "\nreplace example.test/dep v1.0.0 => ../dep\n"})
-	if code, out := run(t, root, Tidy{Check: true}); code != 2 || !strings.Contains(out, "outside the repository") {
+	fixture.Write(t, root, map[string]string{"go.work": readFile(t, root, "go.work") + "\nreplace example.test/dep v1.0.0 => ../dep\n"})
+	if code, out := runTidy(t, root, Tidy{Check: true}); code != 2 || !strings.Contains(out, "outside the repository") {
 		t.Fatalf("check with a replace outside the repository: exit %d:\n%s", code, out)
 	}
 }

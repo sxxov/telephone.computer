@@ -76,7 +76,7 @@ func runDrill(ctx context.Context, run synthetic.Run, probes bool, out io.Writer
 		return err
 	}
 	defer func() { err = errors.Join(err, os.RemoveAll(dir)) }()
-	r, err := prepare(ctx, ".", run, dir, out, command.Run)
+	r, err := prepareDrill(ctx, ".", run, dir, out, command.Run)
 	if err != nil {
 		return err
 	}
@@ -127,10 +127,10 @@ type rehearsal struct {
 	replica, image, agent string
 }
 
-// prepare resolves HEAD in repo once and, in one export of its commit as committed (git.Commit.Export), reads the app,
-// names the run's replica, and builds the image and the agent into dir: a drill rehearses that commit throughout, and
-// never the work tree's edits. HEAD, not main, since a drill rehearses a branch before it merges.
-func prepare(ctx context.Context, repo string, run synthetic.Run, dir string, out io.Writer,
+// prepareDrill resolves HEAD in repo once and, in one export of its commit as committed (git.Commit.Export), reads the
+// app, names the run's replica, and builds the image and the agent into dir: a drill rehearses that commit throughout,
+// and never the work tree's edits. HEAD, not main, since a drill rehearses a branch before it merges.
+func prepareDrill(ctx context.Context, repo string, run synthetic.Run, dir string, out io.Writer,
 	runner command.Runner) (r rehearsal, err error) {
 	head, err := git.ResolveCommit(repo, "HEAD")
 	if err != nil {
@@ -146,7 +146,7 @@ func prepare(ctx context.Context, repo string, run synthetic.Run, dir string, ou
 		}
 		_, _ = fmt.Fprintf(out, "drill %s of HEAD at %s, %s: %d tenant files, %d deleted users, replica %s\n",
 			run.Name, head.FormatLabel(), head.Subject, run.Tenants, run.Deleted, r.replica)
-		r.image, r.agent, err = build(ctx, tree, head, r.app.Name, dir, out, runner)
+		r.image, r.agent, err = buildImageAndAgent(ctx, tree, head, r.app.Name, dir, out, runner)
 		return err
 	})
 	if err != nil {
@@ -155,10 +155,10 @@ func prepare(ctx context.Context, repo string, run synthetic.Run, dir string, ou
 	return r, nil
 }
 
-// build pushes the server's image, built from tree, head's export, to app's registry as a rehearsal
+// buildImageAndAgent pushes the server's image, built from tree, head's export, to app's registry as a rehearsal
 // (flyctl.BuildRehearsal), whose tag is never a release's, and builds the agent for a Fly machine from tree into dir,
 // with mise's GOFLAGS, as everything mise builds is built: -trimpath among them.
-func build(ctx context.Context, tree string, head git.Commit, app, dir string, out io.Writer,
+func buildImageAndAgent(ctx context.Context, tree string, head git.Commit, app, dir string, out io.Writer,
 	run command.Runner) (image, agent string, err error) {
 	start := time.Now()
 	if err := run(ctx, command.Spec{Dir: tree, Stdout: io.Discard}, "fly", flyctl.BuildRehearsal(head)...); err != nil {

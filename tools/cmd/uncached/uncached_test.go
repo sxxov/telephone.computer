@@ -80,7 +80,7 @@ func TestLoadingFindsTheTestsThatLoadPackages(t *testing.T) {
 		"m/raw": {"TestRaw"},
 	}
 	if !maps.EqualFunc(got, want, slices.Equal) {
-		t.Errorf("Loading = %v; want %v", got, want)
+		t.Errorf("ListLoading = %v; want %v", got, want)
 	}
 }
 

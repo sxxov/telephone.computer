@@ -6,11 +6,11 @@ import (
 	"testing"
 )
 
-// tick lets fixtures write code spans as 'x' inside Go strings.
-func tick(s string) string { return strings.ReplaceAll(s, "'", "`") }
+// formatBackticks lets fixtures write code spans as 'x' inside Go strings.
+func formatBackticks(s string) string { return strings.ReplaceAll(s, "'", "`") }
 
 func TestExtractReadsCodeSpansAndLinksAsNames(t *testing.T) {
-	text := tick("Use 'tools/x/main.go' and 'server/api#Chat.Remember', then 'mise run check:recipes --fast'.\n" +
+	text := formatBackticks("Use 'tools/x/main.go' and 'server/api#Chat.Remember', then 'mise run check:recipes --fast'.\n" +
 		"Follow the 'add-test' recipe and [the team](../team.md#start), not [a site](https://x.y/z).\n" +
 		"A heading is prose: 'notes/a.md#why'. A slash: 'core/store/' and a file 'mise.toml'.\n")
 	want := []name{
@@ -29,7 +29,7 @@ func TestExtractReadsCodeSpansAndLinksAsNames(t *testing.T) {
 }
 
 func TestExtractSkipsProseTemplatesCommandsAndFences(t *testing.T) {
-	text := tick("'go vet', 'bun tc gate', 'r<T>', '.claude/skills/<name>/SKILL.md', '~/sdk/go', '/etc/hosts',\n" +
+	text := formatBackticks("'go vet', 'bun tc gate', 'r<T>', '.claude/skills/<name>/SKILL.md', '~/sdk/go', '/etc/hosts',\n" +
 		"'@server/common/logger', 'mise', 'authz', 'https://x.y/z', 'add-test' without the word after it.\n" +
 		"```\n'inside/a/fence.go'\n```\n")
 	if got := extractNames(text, "."); len(got) != 0 {

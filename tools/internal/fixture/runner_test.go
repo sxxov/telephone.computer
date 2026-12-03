@@ -9,14 +9,14 @@ import (
 	"telephone.computer/tools/internal/fixture"
 )
 
-// Read returns what Write wrote, folders included.
-func TestReadReturnsWhatWriteWrote(t *testing.T) {
+// ReadFiles returns what Write wrote, folders included.
+func TestReadFilesReturnsWhatWriteWrote(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
 	files := map[string]string{"a.txt": "a", "deep/er/b.txt": "b"}
 	fixture.Write(t, root, files)
 	if got := fixture.ReadFiles(t, root); !maps.Equal(got, files) {
-		t.Errorf("Read = %q; want %q", got, files)
+		t.Errorf("ReadFiles = %q; want %q", got, files)
 	}
 }
 

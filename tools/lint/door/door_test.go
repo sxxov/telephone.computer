@@ -38,8 +38,8 @@ var (
 	named   = tables.Named
 )
 
-// parameter returns a sqlc macro that names a parameter, which SQLite reads as @name.
-var parameter = regexp.MustCompile(`sqlc\.(?:arg|narg|slice)\(\s*'?(\w+)'?\s*\)`)
+// parameterPattern matches a sqlc macro that names a parameter, which SQLite reads as @name.
+var parameterPattern = regexp.MustCompile(`sqlc\.(?:arg|narg|slice)\(\s*'?(\w+)'?\s*\)`)
 
 // access is what SQLite reports of a statement as it prepares it: the tables it reads and writes, whether it holds a
 // SELECT, and whether it returns rows.
@@ -48,10 +48,10 @@ type access struct {
 	selects, returns bool
 }
 
-// prepare returns what SQLite reports of statement, prepared on db's schema and never run: the tables its authorizer
-// reports an SQLITE_READ of, and an SQLITE_INSERT, SQLITE_UPDATE or SQLITE_DELETE of; whether it reports an
-// SQLITE_SELECT; and whether the statement's program has a ResultRow, as a SELECT's and a RETURNING clause's do.
-func prepare(ctx context.Context, db *sql.DB, statement string) (access, error) {
+// prepareStatement returns what SQLite reports of statement, prepared on db's schema and never run: the tables its
+// authorizer reports an SQLITE_READ of, and an SQLITE_INSERT, SQLITE_UPDATE or SQLITE_DELETE of; whether it reports
+// an SQLITE_SELECT; and whether the statement's program has a ResultRow, as a SELECT's and a RETURNING clause's do.
+func prepareStatement(ctx context.Context, db *sql.DB, statement string) (access, error) {
 	conn, err := db.Conn(ctx)
 	if err != nil {
 		return access{}, err
@@ -104,7 +104,7 @@ func findReaders(ctx context.Context, db *sql.DB, file string) ([]string, error)
 			end = headers[i+1][0]
 		}
 		name := file[h[2]:h[3]]
-		a, err := prepare(ctx, db, parameter.ReplaceAllString(file[h[0]:end], "@$1"))
+		a, err := prepareStatement(ctx, db, parameterPattern.ReplaceAllString(file[h[0]:end], "@$1"))
 		if err != nil {
 			return nil, fmt.Errorf("prepare %s: %w", name, err)
 		}
@@ -230,7 +230,7 @@ sql:
 		"server/billing/more", "server/dotted/queries.sql", "server/slashed/queries.sql", "server/baseline/queries.sql",
 	}
 	if err != nil || !slices.Equal(got, want) {
-		t.Errorf("controlQueries = %q, %v; want %q", got, err, want)
+		t.Errorf("listControlQueries = %q, %v; want %q", got, err, want)
 	}
 }
 
@@ -291,7 +291,7 @@ func TestAQueryReadsAGuardedTableUnlessItWritesIt(t *testing.T) {
 			t.Parallel()
 			got, err := findReaders(t.Context(), templates.OpenMigrated(t, schema), tc.sql)
 			if err != nil || !slices.Equal(got, tc.want) {
-				t.Errorf("readers = %q, %v; want %q", got, err, tc.want)
+				t.Errorf("findReaders = %q, %v; want %q", got, err, tc.want)
 			}
 		})
 	}
@@ -351,6 +351,6 @@ CREATE TRIGGER clearing AFTER DELETE ON spaces BEGIN DELETE FROM copy; END;
 		"trigger reading names space_assignments",
 	}
 	if err != nil || !slices.Equal(got, want) {
-		t.Errorf("views = %q, %v; want %q", got, err, want)
+		t.Errorf("listViews = %q, %v; want %q", got, err, want)
 	}
 }

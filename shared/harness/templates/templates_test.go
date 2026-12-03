@@ -36,7 +36,7 @@ func openRollback(ctx context.Context, path string) (*sql.DB, error) {
 	return openMigrating(ctx, path, seeded)
 }
 
-// openWAL opens the file in WAL mode, as the core opens core.sqlite: what a migration writes stays in the -openWAL file
+// openWAL opens the file in WAL mode, as the core opens core.sqlite: what a migration writes stays in the -wal file
 // until the last connection closes.
 func openWAL(ctx context.Context, path string) (*sql.DB, error) {
 	return openMigrating(ctx, "file:"+path+"?_journal_mode=WAL", seeded)

@@ -86,8 +86,8 @@ func OpenMattn(_ context.Context, path string) (*sql.DB, error) {
 // Empty is the template of Mattn's empty files.
 var Empty = New(OpenMattn)
 
-// OpenMigrated returns one of Empty's files with migrations applied to it, as database.Migrate applies them at start: the
-// schema a tool's test reads, such as an arch test over a store's migrations or its queries.
+// OpenMigrated returns one of Empty's files with migrations applied to it, as database.Migrate applies them at
+// start: the schema a tool's test reads, such as an arch test over a store's migrations or its queries.
 func OpenMigrated(t testing.TB, migrations fs.FS) *sql.DB {
 	t.Helper()
 	db := Empty.Open(t)

@@ -47,16 +47,17 @@ func IsSwiftKeyword(name string) bool { return swiftKeywords[name] }
 func IsKotlinKeyword(name string) bool { return kotlinKeywords[name] }
 
 var (
-	swiftKeywords = Set("associatedtype class deinit enum extension func import init inout internal let operator " +
+	swiftKeywords = SplitWordSet("associatedtype class deinit enum extension func import init inout internal let operator " +
 		"private protocol public rethrows static struct subscript typealias var break case continue default defer do " +
 		"else fallthrough for guard if in repeat return switch where while as catch false is nil self Self super throw " +
 		"throws true try Any")
-	kotlinKeywords = Set("as break class continue do else false for fun if in interface is null object package " +
+	kotlinKeywords = SplitWordSet("as break class continue do else false for fun if in interface is null object package " +
 		"return super this throw true try typealias typeof val var when while")
 )
 
-// Set is the set of the words in a list split at white space, as a generator writes a list of names it must avoid.
-func Set(words string) map[string]bool {
+// SplitWordSet returns the set of the words in a list split at white space, as a generator writes a list of names it
+// must avoid.
+func SplitWordSet(words string) map[string]bool {
 	m := map[string]bool{}
 	for _, w := range strings.Fields(words) {
 		m[w] = true

@@ -139,9 +139,9 @@ func isTest(name string) bool {
 	return ok && name != "TestMain" && (rest == "" || !unicode.IsLower(next))
 }
 
-// goTest is the go test command that runs loading's tests uncached, each package by its import path, stopping a hung
-// package after timeout.
-func goTest(timeout time.Duration, loading map[string][]string) []string {
+// buildGoTestArgs returns the go test command that runs loading's tests uncached, each package by its import path,
+// stopping a hung package after timeout.
+func buildGoTestArgs(timeout time.Duration, loading map[string][]string) []string {
 	var tests []string
 	for _, each := range loading {
 		tests = append(tests, each...)
@@ -178,7 +178,7 @@ func (r Run) run(ctx context.Context, runner command.Runner, stdout, stderr io.W
 			"go/packages")
 		return 0
 	}
-	args := goTest(r.Timeout, loading)
+	args := buildGoTestArgs(r.Timeout, loading)
 	if r.DryRun || r.Verbose {
 		_, _ = fmt.Fprintln(stdout, command.FormatLine(args...))
 		if r.DryRun {

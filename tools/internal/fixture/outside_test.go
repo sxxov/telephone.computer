@@ -45,17 +45,17 @@ func TestOutside(t *testing.T) {
 			if tc.target != "" {
 				if len(reports) != 1 || !strings.Contains(reports[0], "by the target "+filepath.FromSlash(tc.target)) ||
 					!strings.HasSuffix(reports[0], filepath.FromSlash(tc.reaches)) {
-					t.Errorf("Outside(%s) reported %q; want one report naming the target %s, ending %q", tc.path,
+					t.Errorf("FindOutside(%s) reported %q; want one report naming the target %s, ending %q", tc.path,
 						reports, tc.target, tc.reaches)
 				}
 				return
 			}
 			if data, err := os.ReadFile(got); len(reports) != 0 || err != nil || string(data) != "the repository's\n" {
-				t.Fatalf("Outside(%s) = %s, reporting %q, reading %q (%v); want the repository's file", tc.path, got,
+				t.Fatalf("FindOutside(%s) = %s, reporting %q, reading %q (%v); want the repository's file", tc.path, got,
 					reports, data, err)
 			}
 			if !isWithin(module, got) {
-				t.Errorf("Outside(%s) = %s, outside the module %s", tc.path, got, module)
+				t.Errorf("FindOutside(%s) = %s, outside the module %s", tc.path, got, module)
 			}
 		})
 	}
@@ -74,7 +74,7 @@ func TestNearest(t *testing.T) {
 		{dir: filepath.Join(module, "a", "b"), marker: "go.work", want: repo},
 	} {
 		if got, err := findNearest(tc.dir, tc.marker); err != nil || got != tc.want {
-			t.Errorf("nearest(%s, %s) = %s, %v; want %s", tc.dir, tc.marker, got, err, tc.want)
+			t.Errorf("findNearest(%s, %s) = %s, %v; want %s", tc.dir, tc.marker, got, err, tc.want)
 		}
 	}
 	if got, err := findNearest(repo, "go.mod"); err == nil {

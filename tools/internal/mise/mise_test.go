@@ -93,10 +93,10 @@ run = "true"
 		t.Fatal(err)
 	}
 	if slices.Sort(got); !slices.Equal(got, []string{"build", "check", "check:a", "check:hidden"}) {
-		t.Errorf("Graph(check) = %q; want check, the check:* tasks with one colon and build", got)
+		t.Errorf("ListGraph(check) = %q; want check, the check:* tasks with one colon and build", got)
 	}
 	if got, err := mise.ListGraph(t.Context(), repo, mise.MakeIsolated(repo), "missing"); err == nil {
-		t.Errorf("Graph(missing) = %q; want an error", got)
+		t.Errorf("ListGraph(missing) = %q; want an error", got)
 	}
 }
 
@@ -146,7 +146,7 @@ run = "{{vars.build_local}}"
 		t.Fatal(err)
 	}
 	if want := "xcodebuild build URL=http://localhost:8787"; vars["build_local"] != want {
-		t.Errorf("Vars = %v; want build_local %q", vars, want)
+		t.Errorf("ReadVars = %v; want build_local %q", vars, want)
 	}
 	tasks, err := mise.ListTasks(t.Context(), repo, mise.MakeIsolated(repo))
 	if err != nil {
@@ -171,11 +171,11 @@ func TestSetting(t *testing.T) {
 	for key, want := range map[string]string{"env.URL": "https://a.example", "env.PORT": "{{env.HOME}}",
 		"env.T": `value = "x"`} {
 		if got, err := mise.ReadSetting(t.Context(), repo, env, "mise.toml", key); err != nil || got != want {
-			t.Errorf("Setting(%s) = %q, %v; want %q", key, got, err, want)
+			t.Errorf("ReadSetting(%s) = %q, %v; want %q", key, got, err, want)
 		}
 	}
 	if got, err := mise.ReadSetting(t.Context(), repo, env, "mise.toml", "env.MISSING"); err == nil {
-		t.Errorf("Setting(env.MISSING) = %q; want an error", got)
+		t.Errorf("ReadSetting(env.MISSING) = %q; want an error", got)
 	}
 	if got, err := mise.ReadSetting(t.Context(), repo, env, "missing.toml", "env.URL"); err == nil {
 		t.Errorf("Setting in a missing file = %q; want an error", got)

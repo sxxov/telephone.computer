@@ -42,7 +42,7 @@ func makeRepo(t *testing.T, imports bool) string {
 	return root
 }
 
-func read(t *testing.T, root, name string) string {
+func readFile(t *testing.T, root, name string) string {
 	t.Helper()
 	data, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(name)))
 	if err != nil {
@@ -51,7 +51,7 @@ func read(t *testing.T, root, name string) string {
 	return string(data)
 }
 
-func run(t *testing.T, root string, tidy Tidy) (int, string) {
+func runTidy(t *testing.T, root string, tidy Tidy) (int, string) {
 	t.Helper()
 	var out strings.Builder
 	tidy.Root, tidy.Out = root, &out
@@ -61,22 +61,22 @@ func run(t *testing.T, root string, tidy Tidy) (int, string) {
 // A module that imports another workspace module only through a test gets the replace and the require it needs.
 func TestTidyReplacesAndRequires(t *testing.T) {
 	root := makeRepo(t, true)
-	if code, out := run(t, root, Tidy{Check: true}); code != 1 || !strings.Contains(out, "b/go.mod: replaces") {
+	if code, out := runTidy(t, root, Tidy{Check: true}); code != 1 || !strings.Contains(out, "b/go.mod: replaces") {
 		t.Fatalf("check on an untidy workspace: exit %d:\n%s", code, out)
 	}
-	if code, out := run(t, root, Tidy{}); code != 0 {
+	if code, out := runTidy(t, root, Tidy{}); code != 0 {
 		t.Fatalf("tidy: exit %d:\n%s", code, out)
 	}
-	mod := read(t, root, "b/go.mod")
+	mod := readFile(t, root, "b/go.mod")
 	for _, want := range []string{"replace example.test/a => ../a", "require example.test/a v0.0.0-00010101000000-000000000000"} {
 		if !strings.Contains(mod, want) {
 			t.Errorf("b/go.mod lacks %q:\n%s", want, mod)
 		}
 	}
-	if strings.Contains(read(t, root, "a/go.mod"), "replace") {
-		t.Errorf("a/go.mod gained a replace it does not need:\n%s", read(t, root, "a/go.mod"))
+	if strings.Contains(readFile(t, root, "a/go.mod"), "replace") {
+		t.Errorf("a/go.mod gained a replace it does not need:\n%s", readFile(t, root, "a/go.mod"))
 	}
-	if code, out := run(t, root, Tidy{Check: true}); code != 0 {
+	if code, out := runTidy(t, root, Tidy{Check: true}); code != 0 {
 		t.Fatalf("check after tidy: exit %d:\n%s", code, out)
 	}
 }
@@ -84,17 +84,17 @@ func TestTidyReplacesAndRequires(t *testing.T) {
 // A replace to a workspace module the module no longer imports goes, and so does its require.
 func TestTidyDropsWhatIsNoLongerImported(t *testing.T) {
 	root := makeRepo(t, true)
-	if code, out := run(t, root, Tidy{}); code != 0 {
+	if code, out := runTidy(t, root, Tidy{}); code != 0 {
 		t.Fatalf("tidy: exit %d:\n%s", code, out)
 	}
 	fixture.Write(t, root, map[string]string{"b/b_test.go": "package b\n"})
-	if code, out := run(t, root, Tidy{Check: true}); code != 1 || !strings.Contains(out, "-dropreplace=example.test/a") {
+	if code, out := runTidy(t, root, Tidy{Check: true}); code != 1 || !strings.Contains(out, "-dropreplace=example.test/a") {
 		t.Fatalf("check with a stale replace: exit %d:\n%s", code, out)
 	}
-	if code, out := run(t, root, Tidy{}); code != 0 {
+	if code, out := runTidy(t, root, Tidy{}); code != 0 {
 		t.Fatalf("tidy: exit %d:\n%s", code, out)
 	}
-	if mod := read(t, root, "b/go.mod"); strings.Contains(mod, "example.test/a") {
+	if mod := readFile(t, root, "b/go.mod"); strings.Contains(mod, "example.test/a") {
 		t.Fatalf("b/go.mod still names a:\n%s", mod)
 	}
 }
@@ -105,19 +105,19 @@ func TestCheckRunsGoModTidy(t *testing.T) {
 	fixture.Write(t, root, map[string]string{
 		"b/go.mod": "module example.test/b\n\ngo 1.27.0\n\nrequire example.test/a v0.0.0-00010101000000-000000000000\n",
 	})
-	if code, out := run(t, root, Tidy{Check: true}); code != 1 || !strings.Contains(out, "go mod tidy would change") {
+	if code, out := runTidy(t, root, Tidy{Check: true}); code != 1 || !strings.Contains(out, "go mod tidy would change") {
 		t.Fatalf("check with an unused require: exit %d:\n%s", code, out)
 	}
 }
 
 func TestDryRunChangesNothing(t *testing.T) {
 	root := makeRepo(t, true)
-	before := read(t, root, "b/go.mod")
-	code, out := run(t, root, Tidy{DryRun: true})
+	before := readFile(t, root, "b/go.mod")
+	code, out := runTidy(t, root, Tidy{DryRun: true})
 	if code != 0 || !strings.Contains(out, "go mod edit -replace=example.test/a=../a") {
 		t.Fatalf("dry run: exit %d:\n%s", code, out)
 	}
-	if after := read(t, root, "b/go.mod"); after != before {
+	if after := readFile(t, root, "b/go.mod"); after != before {
 		t.Fatalf("dry run changed b/go.mod:\n%s", after)
 	}
 }

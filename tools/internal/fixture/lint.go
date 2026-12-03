@@ -11,7 +11,7 @@ import (
 )
 
 // Lint holds a linter's rules to the marks in the files of the folder dir, as driver.ReadMarks reads mark (such as
-// driver.SlashWant). It copies dir to a new folder, by its real path since a linter may name files by theirs, with each
+// driver.SlashMark). It copies dir to a new folder, by its real path since a linter may name files by theirs, with each
 // of configs at the root under its own name, where a linter finds its configuration. lint runs the linter there and
 // returns its findings, files relative to that folder. t fails on each finding no mark expects, and on each mark no
 // finding meets.

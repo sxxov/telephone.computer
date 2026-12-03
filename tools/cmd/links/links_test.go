@@ -68,7 +68,7 @@ func TestTheCheckReadsNoPatchedCopy(t *testing.T) {
 	})
 	fixture.Write(t, repo.Dir, map[string]string{"untracked.md": "a note\n"})
 	if files, err := listMarkdown(repo.Dir); err != nil || !slices.Equal(files, []string{"guide/one.md", "readme.md"}) {
-		t.Fatalf("markdown = %v, %v; want ours alone, tracked", files, err)
+		t.Fatalf("listMarkdown = %v, %v; want ours alone, tracked", files, err)
 	}
 }
 

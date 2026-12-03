@@ -73,7 +73,7 @@ func checkInviteLimit(f protoreflect.FileDescriptor, facts map[*protogen.EnumVal
 	return nil
 }
 
-func goPlan(gen *protogen.Plugin, files []*protogen.File) error {
+func writeGoPlan(gen *protogen.Plugin, files []*protogen.File) error {
 	for _, f := range files {
 		for _, e := range f.Enums {
 			facts, err := planFacts(e)
@@ -87,13 +87,13 @@ func goPlan(gen *protogen.Plugin, files []*protogen.File) error {
 				return err
 			}
 			g := gen.NewGeneratedFile(path.Dir(f.Desc.Path())+"/plan.codegen.go", f.GoImportPath)
-			goPlanAccessors(g, f.GoPackageName, e, facts)
+			writeGoPlanAccessors(g, f.GoPackageName, e, facts)
 		}
 	}
 	return nil
 }
 
-func goPlanAccessors(g *protogen.GeneratedFile, pkg protogen.GoPackageName, e *protogen.Enum, facts map[*protogen.EnumValue]planFact) {
+func writeGoPlanAccessors(g *protogen.GeneratedFile, pkg protogen.GoPackageName, e *protogen.Enum, facts map[*protogen.EnumValue]planFact) {
 	g.P(formatHeader("//"))
 	g.P()
 	g.P("package ", pkg)
@@ -141,7 +141,7 @@ func writeSwiftPlanAccessors(b *strings.Builder, e *protogen.Enum, facts map[*pr
 `)
 	for _, v := range listCases(e) {
 		f := facts[v]
-		name := formatSwiftCase(string(e.Desc.Name()), lowerCamel(formatCaseName(e, v)))
+		name := formatSwiftCase(string(e.Desc.Name()), formatLowerCamel(formatCaseName(e, v)))
 		fmt.Fprintf(b, "        case .%s: return (%d, %d, %t)\n", name, f.seats, f.monthlyMemorisedMessages, f.soldInStores)
 	}
 	b.WriteString("        }\n    }\n}\n")

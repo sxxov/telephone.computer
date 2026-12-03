@@ -55,14 +55,14 @@ func (h handler) Handle(ctx context.Context, r slog.Record) error {
 	if report {
 		rep = Report{time: r.Time, message: r.Message}
 		for _, m := range h.with {
-			rep.add(m)
+			rep.addAttr(m)
 		}
 	}
 	dropped := 0
 	r.Attrs(func(a slog.Attr) bool {
 		if m, ok := h.allow(a); ok {
 			out.AddAttrs(slog.Attr{Key: m.key, Value: m.value})
-			rep.add(m)
+			rep.addAttr(m)
 		} else {
 			dropped++
 		}
@@ -109,19 +109,18 @@ func (h handler) allow(a slog.Attr) (madeAttr, bool) {
 // it was handed. Its attributes are dropped, since Attr made none. log/slog routes the log package through the default
 // logger's handler, so neither needs the log package here. The server's own code logs through the *slog.Logger it is
 // given, never the default.
-func SetDefault(logger *slog.Logger) { slog.SetDefault(slog.New(other{logger.Handler()})) }
+func SetDefault(logger *slog.Logger) { slog.SetDefault(slog.New(otherHandler{logger.Handler()})) }
 
 // otherMessage replaces the text of every record other code logs.
 const otherMessage = "other code logged; its text is dropped"
 
-// other handles a record other code logged.
-type other struct{ inner slog.Handler }
+type otherHandler struct{ inner slog.Handler }
 
-func (o other) Enabled(ctx context.Context, level slog.Level) bool {
+func (o otherHandler) Enabled(ctx context.Context, level slog.Level) bool {
 	return o.inner.Enabled(ctx, level)
 }
 
-func (o other) Handle(ctx context.Context, r slog.Record) error {
+func (o otherHandler) Handle(ctx context.Context, r slog.Record) error {
 	out := slog.NewRecord(r.Time, r.Level, otherMessage, r.PC)
 	r.Attrs(func(a slog.Attr) bool {
 		out.AddAttrs(a)
@@ -130,9 +129,13 @@ func (o other) Handle(ctx context.Context, r slog.Record) error {
 	return o.inner.Handle(ctx, out)
 }
 
-func (o other) WithAttrs(attrs []slog.Attr) slog.Handler { return other{o.inner.WithAttrs(attrs)} }
+func (o otherHandler) WithAttrs(attrs []slog.Attr) slog.Handler {
+	return otherHandler{o.inner.WithAttrs(attrs)}
+}
 
-func (o other) WithGroup(name string) slog.Handler { return other{o.inner.WithGroup(name)} }
+func (o otherHandler) WithGroup(name string) slog.Handler {
+	return otherHandler{o.inner.WithGroup(name)}
+}
 
 // Panicked is the message of a line that logs a recovered panic: a call's (server/api), a plain route's
 // (WrapHTTPErrors), and the restore drill's forced one.

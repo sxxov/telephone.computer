@@ -79,8 +79,8 @@ var keys = []struct {
 }
 
 var (
-	domain    = regexp.MustCompile(`\.v[0-9]+$`)
-	signature = []string{"crypto/hmac", "crypto/ed25519", "crypto/ecdsa", "crypto/rsa"}
+	domainPattern = regexp.MustCompile(`\.v[0-9]+$`)
+	signature     = []string{"crypto/hmac", "crypto/ed25519", "crypto/ecdsa", "crypto/rsa"}
 )
 
 func run(pass *analysis.Pass) (any, error) {
@@ -215,7 +215,7 @@ func checkNode(pass *analysis.Pass, node ast.Node, judged map[ast.Node]bool) boo
 			if !scope.IsUnder(pass.Pkg.Path(), tokenizerPkg, templatesPkg) {
 				pass.Reportf(node.Pos(), "configures an FTS tokenizer by hand: use tokenizer.Tokenizer")
 			}
-		case domain.MatchString(value) && !judged[node] && !scope.IsUnder(pass.Pkg.Path(), digestPkg):
+		case domainPattern.MatchString(value) && !judged[node] && !scope.IsUnder(pass.Pkg.Path(), digestPkg):
 			pass.Reportf(node.Pos(), "a versioned digest domain outside shared/digest: declare it there and hash with digest.Sum")
 		}
 	}

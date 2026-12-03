@@ -66,7 +66,7 @@ func (g Gate) Run(branches []string, opts Options) int {
 		}
 		return code
 	}
-	code := g.run(branches, opts, slot.Path)
+	code := g.runInSlot(branches, opts, slot.Path)
 	for _, l := range []*lock.Lock{slot, held} {
 		if err := l.Release(); err != nil {
 			g.say("gate: releasing %s: %v\n", l.Path, err)
@@ -75,19 +75,19 @@ func (g Gate) Run(branches []string, opts Options) int {
 	return code
 }
 
-// run gates branches under the lock, its steps in slot. Its red or green line says how long the gate took, from the
-// slot to the verdict, so the time spent waiting for another gate or a slot does not count: RFC 9.1's p90 rule reads
-// that number.
-func (g Gate) run(branches []string, opts Options, slot string) int {
+// runInSlot gates branches under the lock, its steps in slot. Its red or green line says how long the gate took, from
+// the slot to the verdict, so the time spent waiting for another gate or a slot does not count: RFC 9.1's p90 rule
+// reads that number.
+func (g Gate) runInSlot(branches []string, opts Options, slot string) int {
 	start := time.Now()
 	base, err := git.ResolveCommitHash(g.Repo, g.Base)
 	if err != nil {
 		return g.fail(err)
 	}
-	if err := g.prepare(base); err != nil {
+	if err := g.prepareTree(base); err != nil {
 		return g.fail(err)
 	}
-	tips, rejected := g.apply(base, branches)
+	tips, rejected := g.applyBranches(base, branches)
 	if len(tips) == 0 {
 		g.say("gate: no branch applies onto %s; nothing gated\n", g.Base)
 		return 1
@@ -111,7 +111,7 @@ func (g Gate) run(branches []string, opts Options, slot string) int {
 		return 1
 	}
 	g.say("gate: green in %s\n", steps.MeasureSince(start))
-	code := g.merge(base, tip, applied, opts)
+	code := g.mergeTip(base, tip, applied, opts)
 	if code == 0 && opts.Merge && opts.Yes {
 		g.removeMerged(tips)
 	}
@@ -122,8 +122,8 @@ func (g Gate) run(branches []string, opts Options, slot string) int {
 	return code
 }
 
-// prepare puts the gate's tree at base, creating it on first use, and clears what an earlier run left.
-func (g Gate) prepare(base string) error {
+// prepareTree puts the gate's tree at base, creating it on first use, and clears what an earlier run left.
+func (g Gate) prepareTree(base string) error {
 	if _, err := os.Stat(g.Tree); errors.Is(err, os.ErrNotExist) {
 		if err := git.Run(g.Repo, "worktree", "prune"); err != nil {
 			return err
@@ -142,14 +142,14 @@ func (g Gate) prepare(base string) error {
 	return nil
 }
 
-// apply rebases each branch's own commits onto the tree, in order, and leaves out a branch that does not apply. tips
-// are the commit each applied branch was at when the gate took it.
-func (g Gate) apply(base string, branches []string) (tips map[string]string, rejected []string) {
+// applyBranches rebases each branch's own commits onto the tree, in order, and leaves out a branch that does not apply.
+// tips are the commit each applied branch was at when the gate took it.
+func (g Gate) applyBranches(base string, branches []string) (tips map[string]string, rejected []string) {
 	tips = map[string]string{}
 	for _, branch := range branches {
 		tip, err := git.ResolveCommitHash(g.Repo, branch)
 		if err == nil {
-			err = g.pick(base, tip)
+			err = g.pickCommits(base, tip)
 		}
 		if err != nil {
 			g.say("gate: %s does not apply: %v\n", branch, err)
@@ -161,10 +161,10 @@ func (g Gate) apply(base string, branches []string) (tips map[string]string, rej
 	return tips, rejected
 }
 
-// pick puts the commits since tip forked from base onto the tree, or leaves the tree as it was. A branch that already
-// sits on the tree fast-forwards, so its commits merge with the hashes its author reported; any other is
+// pickCommits puts the commits since tip forked from base onto the tree, or leaves the tree as it was. A branch that
+// already sits on the tree fast-forwards, so its commits merge with the hashes its author reported; any other is
 // cherry-picked.
-func (g Gate) pick(base, tip string) error {
+func (g Gate) pickCommits(base, tip string) error {
 	fork, err := git.RunOutput(g.Repo, "merge-base", base, tip)
 	if err != nil {
 		return err
@@ -185,8 +185,8 @@ func (g Gate) pick(base, tip string) error {
 	return nil
 }
 
-// merge fast-forwards Base from base to tip when opts ask and allow it, refusing if Base moved during the gate.
-func (g Gate) merge(base, tip string, applied []string, opts Options) int {
+// mergeTip fast-forwards Base from base to tip when opts ask and allow it, refusing if Base moved during the gate.
+func (g Gate) mergeTip(base, tip string, applied []string, opts Options) int {
 	if !opts.Merge {
 		return 0
 	}

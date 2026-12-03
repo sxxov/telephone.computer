@@ -20,9 +20,9 @@ import (
 // option is the field option every text or bytes field declares.
 var option = privacyv1.E_Sensitivity.TypeDescriptor().FullName()
 
-// report checks the files under prefixes, the shapes of those under shapesPrefix, and that those under queuedPrefix
-// hold no content or secret (ListQueued), and says what it found.
-func report(set *descriptorpb.FileDescriptorSet, prefixes []string, shapesPrefix, queuedPrefix string, verbose bool,
+// reportSchema checks the files under prefixes, the shapes of those under shapesPrefix, and that those under
+// queuedPrefix hold no content or secret (ListQueued), and says what it found.
+func reportSchema(set *descriptorpb.FileDescriptorSet, prefixes []string, shapesPrefix, queuedPrefix string, verbose bool,
 	stdout io.Writer,
 ) error {
 	fields, err := Check(set, prefixes...)
@@ -161,7 +161,7 @@ func isKeyed(fd protoreflect.FieldDescriptor) bool {
 // declares.
 func Check(set *descriptorpb.FileDescriptorSet, prefixes ...string) ([]Field, error) {
 	var fields []Field
-	err := visit(set, prefixes, func(file string, message protoreflect.MessageDescriptor) {
+	err := visitSetMessages(set, prefixes, func(file string, message protoreflect.MessageDescriptor) {
 		for j := range message.Fields().Len() {
 			fd := message.Fields().Get(j)
 			if !privacy.IsText(fd) {
@@ -185,9 +185,9 @@ func Check(set *descriptorpb.FileDescriptorSet, prefixes ...string) ([]Field, er
 	return fields, err
 }
 
-// visit calls fn with each message of the set's files under any of prefixes, in the set's order, each after the
-// messages it nests. A map's synthetic entry is no message of the schema's: its map field speaks for it.
-func visit(set *descriptorpb.FileDescriptorSet, prefixes []string,
+// visitSetMessages calls fn with each message of the set's files under any of prefixes, in the set's order, each after
+// the messages it nests. A map's synthetic entry is no message of the schema's: its map field speaks for it.
+func visitSetMessages(set *descriptorpb.FileDescriptorSet, prefixes []string,
 	fn func(file string, message protoreflect.MessageDescriptor),
 ) error {
 	files, err := protodesc.NewFiles(set)
@@ -251,7 +251,7 @@ type Reach struct {
 // message.
 func FindReaching(set *descriptorpb.FileDescriptorSet, prefixes ...string) ([]Reach, error) {
 	var reaches []Reach
-	err := visit(set, prefixes, func(file string, message protoreflect.MessageDescriptor) {
+	err := visitSetMessages(set, prefixes, func(file string, message protoreflect.MessageDescriptor) {
 		unreported := findMessageRules(message) // one report per message rule, at the first withheld field it reaches
 		for j := range message.Fields().Len() {
 			fd := message.Fields().Get(j)

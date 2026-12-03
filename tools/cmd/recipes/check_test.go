@@ -39,22 +39,22 @@ description: Use when adding a thing.
 func makeRepo(edits ...string) fstest.MapFS {
 	fsys := fstest.MapFS{
 		"lib/thing.go":                      {Data: []byte("package lib\n\ntype Thing struct{}\n")},
-		agentsFile:                          {Data: []byte(tick(agentsOK))},
-		".claude/skills/add-thing/SKILL.md": {Data: []byte(tick(recipeOK))},
+		agentsFile:                          {Data: []byte(formatBackticks(agentsOK))},
+		".claude/skills/add-thing/SKILL.md": {Data: []byte(formatBackticks(recipeOK))},
 	}
 	for i := 0; i+1 < len(edits); i += 2 {
 		if edits[i+1] == "" {
 			delete(fsys, edits[i])
 			continue
 		}
-		fsys[edits[i]] = &fstest.MapFile{Data: []byte(tick(edits[i+1]))}
+		fsys[edits[i]] = &fstest.MapFile{Data: []byte(formatBackticks(edits[i+1]))}
 	}
 	return fsys
 }
 
 func listProblems(t *testing.T, fsys fstest.MapFS) []string {
 	t.Helper()
-	c, err := check(fsys, map[string]mise.Task{"check": {}})
+	c, err := checkRepository(fsys, map[string]mise.Task{"check": {}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -108,7 +108,7 @@ func TestRoleFilesMayNameUnbuiltTerritory(t *testing.T) {
 	}
 }
 
-func TestCheckFails(t *testing.T) {
+func TestCheckRepositoryReportsEachProblem(t *testing.T) {
 	recipe := ".claude/skills/add-thing/SKILL.md"
 	cases := []struct {
 		why   string

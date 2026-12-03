@@ -70,7 +70,7 @@ func listPlaces(info *types.Info, expr ast.Expr, stack []ast.Node) []types.Type 
 				all[j] = findType(info, lhs)
 			}
 		}
-		return narrow(all, len(parent.Rhs), i)
+		return narrowPlaces(all, len(parent.Rhs), i)
 	case *ast.ValueSpec:
 		i := slices.Index(parent.Values, expr)
 		if i < 0 {
@@ -86,14 +86,14 @@ func listPlaces(info *types.Info, expr ast.Expr, stack []ast.Node) []types.Type 
 				all[j] = findType(info, name)
 			}
 		}
-		return narrow(all, len(parent.Values), i)
+		return narrowPlaces(all, len(parent.Values), i)
 	case *ast.ReturnStmt:
 		if results := FindResults(info, stack); results != nil {
 			all := make([]types.Type, results.Len())
 			for j := range all {
 				all[j] = results.At(j).Type()
 			}
-			return narrow(all, len(parent.Results), slices.Index(parent.Results, expr))
+			return narrowPlaces(all, len(parent.Results), slices.Index(parent.Results, expr))
 		}
 	case *ast.CompositeLit:
 		if place := findElement(info, parent, slices.Index(parent.Elts, expr), false); place != nil {
@@ -130,8 +130,9 @@ func findType(info *types.Info, expr ast.Expr) types.Type {
 	return types.Typ[types.Invalid]
 }
 
-// narrow narrows the places a list of values fills to those value i fills: all of them when one value fills several.
-func narrow(places []types.Type, values, i int) []types.Type {
+// narrowPlaces narrows the places a list of values fills to those value i fills: all of them when one value fills
+// several.
+func narrowPlaces(places []types.Type, values, i int) []types.Type {
 	switch {
 	case values == 1:
 		return places
@@ -165,7 +166,7 @@ func listArguments(info *types.Info, call *ast.CallExpr, expr ast.Expr) []types.
 			params = append(params, last)
 		}
 	}
-	return narrow(params, len(call.Args), i)
+	return narrowPlaces(params, len(call.Args), i)
 }
 
 // FindResults returns the results of the function that encloses the innermost node of stack, or nil.

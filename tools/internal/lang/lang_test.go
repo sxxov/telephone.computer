@@ -22,7 +22,7 @@ func TestDocKeepsTheCommentsShape(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			if got := lang.FormatDoc(tc.text, tc.indent, tc.prefix); got != tc.want {
-				t.Errorf("Doc(%q) = %q, want %q", tc.text, got, tc.want)
+				t.Errorf("FormatDoc(%q) = %q, want %q", tc.text, got, tc.want)
 			}
 		})
 	}
@@ -36,7 +36,7 @@ func TestSnakeSplitsAtEachCapital(t *testing.T) {
 		"surfaceScreenBase": "surface_screen_base", "ChatKind": "chat_kind", "x0_5": "x0_5", "page": "page",
 	} {
 		if got := lang.FormatSnake(name); got != want {
-			t.Errorf("Snake(%s) = %s, want %s", name, got, want)
+			t.Errorf("FormatSnake(%s) = %s, want %s", name, got, want)
 		}
 	}
 }
@@ -46,7 +46,7 @@ func TestKotlinPathAndKeywords(t *testing.T) {
 	t.Parallel()
 	if got := lang.FormatKotlinPath("computer.telephone.design.system", "Tokens.kt"); got !=
 		"kotlin/computer/telephone/design/system/Tokens.kt" {
-		t.Errorf("KotlinPath = %s", got)
+		t.Errorf("FormatKotlinPath = %s", got)
 	}
 	if !lang.IsSwiftKeyword("default") || lang.IsSwiftKeyword("fun") || !lang.IsKotlinKeyword("fun") ||
 		lang.IsKotlinKeyword("default") {
@@ -55,10 +55,10 @@ func TestKotlinPathAndKeywords(t *testing.T) {
 }
 
 // A list of words, split at any white space, makes a set of exactly those words.
-func TestSetHoldsEachWordOfTheList(t *testing.T) {
+func TestSplitWordSetHoldsEachWordOfTheList(t *testing.T) {
 	t.Parallel()
 	want := map[string]bool{"description": true, "debugDescription": true}
-	if got := lang.Set(" description\n\tdebugDescription  "); !maps.Equal(got, want) {
-		t.Errorf("Set = %v, want %v", got, want)
+	if got := lang.SplitWordSet(" description\n\tdebugDescription  "); !maps.Equal(got, want) {
+		t.Errorf("SplitWordSet = %v, want %v", got, want)
 	}
 }

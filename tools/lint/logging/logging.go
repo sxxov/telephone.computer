@@ -7,8 +7,8 @@
 //     shared/logging, whose handlers pass on the records its logger made, may give a record another record's message;
 //   - a logging.Name, which Attr.LogKind and Attr.LogSet log and an error report keeps as a tag, is converted only
 //     from a constant, so it names what the code chose and never a user or a sender;
-//   - no decoder or scanner writes a Name, a Spec or a record (decoded.go): none, nor a pointer, map or slice that holds
-//     one, is converted to an interface, and no generated file types a value as a Name;
+//   - no decoder or scanner writes a Name, a Spec or a record (decoded.go): none, nor a pointer, map or slice that
+//     holds one, is converted to an interface, and no generated file types a value as a Name;
 //   - a connect.Spec, whose procedure Attr.LogProcedure logs and an error report names its transaction by, is
 //     Connect's own: none is built, converted or has a field written, but in the tests' shared helpers
 //     (scope.Harness), which hand a gate the Spec a test's call would carry;
@@ -147,8 +147,8 @@ func run(pass *analysis.Pass) (any, error) {
 	return nil, nil
 }
 
-// is reports whether t is, or points to, the type pkgPath.name.
-func is(t types.Type, pkgPath, name string) bool {
+// isType reports whether t is, or points to, the type pkgPath.name.
+func isType(t types.Type, pkgPath, name string) bool {
 	named := names.FindNamed(t)
 	return named != nil && names.FormatFull(named.Obj()) == pkgPath+"."+name
 }
@@ -167,7 +167,7 @@ func (c *checker) findMessageAt(fn *types.Func) (int, bool) {
 	if !ok || sig == nil || sig.Recv() == nil || c.logger == nil {
 		return 0, false
 	}
-	if is(sig.Recv().Type(), slogPath, "Logger") {
+	if isType(sig.Recv().Type(), slogPath, "Logger") {
 		return at, true
 	}
 	if !types.IsInterface(sig.Recv().Type()) {
@@ -188,7 +188,7 @@ func (c *checker) checkSelector(sel *ast.SelectorExpr) {
 	if !ok {
 		return
 	}
-	if is(selection.Recv(), "log", "Logger") {
+	if isType(selection.Recv(), "log", "Logger") {
 		c.pass.Reportf(sel.Sel.Pos(), "uses (*log.Logger).%s: the server's one *log.Logger is http.Server's ErrorLog, "+
 			"for net/http's own lines, which logging.WrapHTTPErrors keeps from the message", fn.Name())
 		return
@@ -217,10 +217,10 @@ func (c *checker) checkIdent(id *ast.Ident) {
 func (c *checker) checkCall(call *ast.CallExpr) {
 	if tv, ok := c.pass.TypesInfo.Types[call.Fun]; ok && tv.IsType() {
 		switch {
-		case is(tv.Type, scope.Logging, "Name") && len(call.Args) == 1 && !c.isConstant(call.Args[0]):
+		case isType(tv.Type, scope.Logging, "Name") && len(call.Args) == 1 && !c.isConstant(call.Args[0]):
 			c.pass.Reportf(call.Pos(), "logging.Name of a value: a Name is one of the code's own constants, never a "+
 				"user's or a sender's")
-		case is(tv.Type, scope.Connect, "Spec"):
+		case isType(tv.Type, scope.Connect, "Spec"):
 			c.reportSpec(call.Pos())
 		}
 		return
@@ -238,7 +238,7 @@ func (c *checker) checkCall(call *ast.CallExpr) {
 		}
 	}
 	switch {
-	case fn.FullName() == slogPath+".NewRecord" && len(call.Args) == 4 && !c.recordMessage(call.Args[2]):
+	case fn.FullName() == slogPath+".NewRecord" && len(call.Args) == 4 && !c.isRecordMessage(call.Args[2]):
 		c.pass.Reportf(call.Args[2].Pos(), "a record's message is a constant")
 	case fn.FullName() == slogPath+".NewLogLogger" && len(call.Args) == 2 && !c.isMadeByLogging(call.Args[0]):
 		c.pass.Reportf(call.Args[0].Pos(), "slog.NewLogLogger turns the text it is given into messages: give it a "+
@@ -252,9 +252,9 @@ func (c *checker) checkCall(call *ast.CallExpr) {
 	}
 }
 
-// recordMessage reports whether expr may be a record's message: a constant, or in shared/logging the message of a
+// isRecordMessage reports whether expr may be a record's message: a constant, or in shared/logging the message of a
 // record its logger made.
-func (c *checker) recordMessage(expr ast.Expr) bool {
+func (c *checker) isRecordMessage(expr ast.Expr) bool {
 	if c.isConstant(expr) {
 		return true
 	}
@@ -287,7 +287,7 @@ func (c *checker) reportSpec(pos token.Pos) {
 // in a field of a dependency's struct.
 func (c *checker) checkLiteral(lit *ast.CompositeLit) {
 	t := c.pass.TypesInfo.TypeOf(lit)
-	if is(t, scope.Connect, "Spec") {
+	if isType(t, scope.Connect, "Spec") {
 		c.reportSpec(lit.Pos())
 		return
 	}
@@ -313,7 +313,7 @@ func (c *checker) checkLiteral(lit *ast.CompositeLit) {
 			continue
 		}
 		switch {
-		case is(t, slogPath, "Record") && f.Name() == "Message" && !c.recordMessage(value):
+		case isType(t, slogPath, "Record") && f.Name() == "Message" && !c.isRecordMessage(value):
 			c.pass.Reportf(value.Pos(), "a record's message is a constant")
 		case isDependency(named.Obj().Pkg().Path()) && c.isLoggerType(c.pass.TypesInfo.TypeOf(value)):
 			c.pass.Reportf(value.Pos(), "hands the logger to %s.%s, which logs text of its own",
@@ -333,7 +333,7 @@ func (c *checker) checkWrite(lhs, rhs ast.Expr) {
 	switch {
 	case c.findField(sel, scope.Connect, "Spec") != "":
 		c.reportSpec(sel.Sel.Pos())
-	case c.findField(sel, slogPath, "Record") == "Message" && (rhs == nil || !c.recordMessage(rhs)):
+	case c.findField(sel, slogPath, "Record") == "Message" && (rhs == nil || !c.isRecordMessage(rhs)):
 		c.pass.Reportf(sel.Sel.Pos(), "a record's message is a constant")
 	case rhs != nil && c.findDependencyField(sel) != "" && c.isLoggerType(c.pass.TypesInfo.TypeOf(rhs)):
 		c.pass.Reportf(rhs.Pos(), "hands the logger to %s, which logs text of its own", c.findDependencyField(sel))
@@ -374,7 +374,7 @@ func (c *checker) isLoggerType(t types.Type) bool {
 	if _, basic := t.Underlying().(*types.Basic); basic {
 		return false
 	}
-	return is(t, slogPath, "Logger") || is(t, "log", "Logger") || c.handler != nil && types.Implements(t, c.handler)
+	return isType(t, slogPath, "Logger") || isType(t, "log", "Logger") || c.handler != nil && types.Implements(t, c.handler)
 }
 
 // owned are the types whose values are the code's own: what the log keeps as a Name, a procedure or a message.

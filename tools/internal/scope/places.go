@@ -79,8 +79,8 @@ func resolvePlaceFunction(entry string) string {
 	return entry[:len(entry)-len(path)] + Root + "/" + path
 }
 
-// findPlacePackage returns the folder of the package a place's function entry names, as in (*server/llm.Gateway).post, or ""
-// for an entry that names no function.
+// findPlacePackage returns the folder of the package a place's function entry names, as in (*server/llm.Gateway).post,
+// or "" for an entry that names no function.
 func findPlacePackage(entry string) string {
 	entry = strings.TrimLeft(entry, "(*")
 	slash := strings.LastIndex(entry, "/") + 1

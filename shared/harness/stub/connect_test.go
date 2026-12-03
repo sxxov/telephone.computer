@@ -31,8 +31,8 @@ func TestAConnectClientReadsAConnectErrorAsTheServersRefusal(t *testing.T) {
 	}
 }
 
-// A Connect client that calls with HTTP GET calls GetURL's URL: the strict stub answers only that one.
-func TestAConnectClientGetsGetURLsURL(t *testing.T) {
+// A Connect client that calls with HTTP GET calls FormatConnectGetURL's URL: the strict stub answers only that one.
+func TestAConnectClientGetsFormatConnectGetURLsURL(t *testing.T) {
 	t.Parallel()
 	req := wrapperspb.String("a message the query carries")
 	url, err := FormatConnectGetURL(api, "/test.v1.TestService/Get", req)

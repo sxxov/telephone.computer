@@ -18,7 +18,7 @@ const (
 
 // The keys were computed by the server's former TypeScript digest over the same preimage, an independent
 // implementation of the canonical JSON, whose kinds were the stored names of api.v1.WindowKind.
-func TestKeyMatchesVectors(t *testing.T) {
+func TestDeriveKeyMatchesVectors(t *testing.T) {
 	t.Parallel()
 	one, two := Source{MessageID: "3EB0A1"}, Source{MessageID: "3EB0A2"}
 	cases := []struct {
@@ -45,13 +45,13 @@ func TestKeyMatchesVectors(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			if got := DeriveKey(groupChat, tc.kind, tc.sources); got != tc.key {
-				t.Errorf("Key = %s, want %s", got, tc.key)
+				t.Errorf("DeriveKey = %s, want %s", got, tc.key)
 			}
 		})
 	}
 }
 
-func TestKeyNamesTheChat(t *testing.T) {
+func TestDeriveKeyNamesTheChat(t *testing.T) {
 	t.Parallel()
 	sources := []Source{{MessageID: "3EB0A1"}}
 	other := "1e9c568eb55293109d01478c63655cd3fef8ad76fa5b35f0506b5e03123b029b"
@@ -60,7 +60,7 @@ func TestKeyNamesTheChat(t *testing.T) {
 	}
 }
 
-func TestSourcesAreEachPartAtItsMessagesRevision(t *testing.T) {
+func TestListSourcesListsEachPartAtItsMessagesRevision(t *testing.T) {
 	t.Parallel()
 	messages := []*apiv1.WindowMessage{
 		{Id: "3EB0A1", Revision: "2", Parts: []*apiv1.WindowPart{{Id: "1"}, {Id: "2"}}},
@@ -71,11 +71,11 @@ func TestSourcesAreEachPartAtItsMessagesRevision(t *testing.T) {
 		{MessageID: "3EB0A2"},
 	}
 	if got := ListSources(messages, ReadUploaded); !slices.Equal(got, want) {
-		t.Errorf("Sources = %+v, want %+v", got, want)
+		t.Errorf("ListSources = %+v, want %+v", got, want)
 	}
 }
 
-func TestTokensCountsEachScriptFromAbove(t *testing.T) {
+func TestCountTokensCountsEachScriptFromAbove(t *testing.T) {
 	t.Parallel()
 	for name, tc := range map[string]struct {
 		text string
@@ -93,7 +93,7 @@ func TestTokensCountsEachScriptFromAbove(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			if got := CountTokens(tc.text); got != tc.want {
-				t.Errorf("Tokens(%q) = %d, want %d", tc.text, got, tc.want)
+				t.Errorf("CountTokens(%q) = %d, want %d", tc.text, got, tc.want)
 			}
 		})
 	}

@@ -80,7 +80,7 @@ func (j *judge) judgeFunc(decl *ast.FuncDecl, path string, inTest bool) {
 		return
 	}
 	message := j.describeFault(name, decl.Recv != nil, fn.Signature())
-	if message == "" || j.kept.Holds(name, path) {
+	if message == "" || j.kept.Keeps(name, path) {
 		return
 	}
 	if decl.Recv == nil && isConstructor(name, fn.Signature()) ||
@@ -109,7 +109,7 @@ func (j *judge) judgeInterfaces(decl *ast.GenDecl, path string) {
 					continue
 				}
 				if message := j.describeFault(ident.Name, true, fn.Signature()); message != "" &&
-					!j.kept.Holds(ident.Name, path) {
+					!j.kept.Keeps(ident.Name, path) {
 					j.pass.Reportf(ident.Pos(), "%s", message)
 				}
 			}
@@ -134,7 +134,7 @@ func (j *judge) judgeFuncVars(decl *ast.GenDecl, path string) {
 			if !ok {
 				continue
 			}
-			if message := j.describeFault(ident.Name, false, sig); message != "" && !j.kept.Holds(ident.Name, path) &&
+			if message := j.describeFault(ident.Name, false, sig); message != "" && !j.kept.Keeps(ident.Name, path) &&
 				!isConstructor(ident.Name, sig) {
 				j.pass.Reportf(ident.Pos(), "%s", message)
 			}

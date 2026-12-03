@@ -73,9 +73,9 @@ func checkFiles(t *testing.T, migrations fs.FS) []string {
 	return out
 }
 
-// storeDirs are the directories under the repository's root that hold a store's SQL files: <module>/store, or a
+// listStoreDirs lists the directories under the repository's root that hold a store's SQL files: <module>/store, or a
 // directory under it.
-func storeDirs(t *testing.T, root string) []string {
+func listStoreDirs(t *testing.T, root string) []string {
 	t.Helper()
 	dirs := map[string]bool{}
 	for _, pattern := range []string{"*/store/*.sql", "*/store/*/*.sql"} {
@@ -94,7 +94,7 @@ func storeDirs(t *testing.T, root string) []string {
 	return slices.Sorted(maps.Keys(dirs))
 }
 
-func read(t *testing.T, name string) []byte {
+func readFile(t *testing.T, name string) []byte {
 	t.Helper()
 	b, err := os.ReadFile(name)
 	if err != nil {
@@ -109,11 +109,11 @@ func read(t *testing.T, name string) []byte {
 // run.
 func TestEveryDatabaseMigratesFromEmptyWithEnumColumnsThatMatchTheirEnums(t *testing.T) {
 	t.Parallel()
-	got, want := storeDirs(t, fixture.FindRepositoryRoot(t)), slices.Sorted(maps.Keys(databases))
+	got, want := listStoreDirs(t, fixture.FindRepositoryRoot(t)), slices.Sorted(maps.Keys(databases))
 	if !slices.Equal(got, want) {
 		t.Errorf("the stores' SQL files are in %v, but the databases are %v: add the new one to databases", got, want)
 	}
-	config := read(t, fixture.FindOutside(t, "sqlc.yaml"))
+	config := readFile(t, fixture.FindOutside(t, "sqlc.yaml"))
 	for dir, d := range databases {
 		t.Run(dir, func(t *testing.T) {
 			t.Parallel()
@@ -154,8 +154,8 @@ func TestMigrationFilesFailWhenMisnamedOrOutOfTurn(t *testing.T) {
 	}
 }
 
-// check is a CHECK (column IN (...)), with the enum its tag names, if any.
-var check = regexp.MustCompile(`(?is)CHECK\s*\(\s*(\w+)\s+IN\s*\(([^)]*)\)\s*(?:/\*\s*enum\s+([\w.]+)\s*\*/\s*)?\)`)
+// checkPattern is a CHECK (column IN (...)), with the enum its tag names, if any.
+var checkPattern = regexp.MustCompile(`(?is)CHECK\s*\(\s*(\w+)\s+IN\s*\(([^)]*)\)\s*(?:/\*\s*enum\s+([\w.]+)\s*\*/\s*)?\)`)
 
 // column is a column whose CHECK lists names: table.column, the names, and the enum its tag names ("" for none).
 type column struct {
@@ -196,7 +196,7 @@ func listStatements(t *testing.T, db *sql.DB) []statement {
 func listEnumColumns(schema []statement) []column {
 	var columns []column
 	for _, s := range schema {
-		for _, m := range check.FindAllStringSubmatch(s.sql, -1) {
+		for _, m := range checkPattern.FindAllStringSubmatch(s.sql, -1) {
 			var listed []string
 			for _, v := range strings.Split(m[2], ",") {
 				listed = append(listed, strings.Trim(strings.TrimSpace(v), "'"))
@@ -207,28 +207,28 @@ func listEnumColumns(schema []statement) []column {
 	return columns
 }
 
-// literal is a name a statement compares with an enum column, tagged with its enum, as a trigger's body does:
+// literalPattern is a name a statement compares with an enum column, tagged with its enum, as a trigger's body does:
 // kind = 'doorbell' /* enum server.v1.DeferredKind */.
-var literal = regexp.MustCompile(`'([^']*)'\s*/\*\s*enum\s+([\w.]+)\s*\*/`)
+var literalPattern = regexp.MustCompile(`'([^']*)'\s*/\*\s*enum\s+([\w.]+)\s*\*/`)
 
-// tag is any enum tag, which a CHECK's list or a literal must hold.
-var tag = regexp.MustCompile(`/\*\s*enum\b`)
+// enumTagPattern is any enum tag, which a CHECK's list or a literal must hold.
+var enumTagPattern = regexp.MustCompile(`/\*\s*enum\b`)
 
 // checkLiterals reports each tagged name of the schema that its enum's generated Value does not store, and each
 // statement holding a tag that follows neither a CHECK's list nor a quoted name, which nothing would compare.
 func checkLiterals(schema []statement) []string {
 	var out []string
 	for _, s := range schema {
-		held := len(literal.FindAllString(s.sql, -1))
-		for _, m := range check.FindAllStringSubmatch(s.sql, -1) {
+		held := len(literalPattern.FindAllString(s.sql, -1))
+		for _, m := range checkPattern.FindAllStringSubmatch(s.sql, -1) {
 			if m[3] != "" {
 				held++
 			}
 		}
-		if held != len(tag.FindAllString(s.sql, -1)) {
+		if held != len(enumTagPattern.FindAllString(s.sql, -1)) {
 			out = append(out, s.name+": an enum tag follows neither a CHECK's list nor a quoted name: tag the name itself")
 		}
-		for _, m := range literal.FindAllStringSubmatch(s.sql, -1) {
+		for _, m := range literalPattern.FindAllStringSubmatch(s.sql, -1) {
 			want, err := listStoredNames(m[2])
 			switch {
 			case err != nil:
@@ -241,10 +241,10 @@ func checkLiterals(schema []statement) []string {
 	return out
 }
 
-// fts5 is a statement that makes an FTS5 table, and the tokenize option it names, if any.
+// fts5Pattern is a statement that makes an FTS5 table, and the tokenize option it names, if any.
 var (
-	fts5     = regexp.MustCompile(`(?is)^CREATE\s+VIRTUAL\s+TABLE\b.*\bUSING\s+fts5\s*\(`)
-	tokenize = regexp.MustCompile(`(?i)\btokenize\s*=\s*'([^']*)'`)
+	fts5Pattern     = regexp.MustCompile(`(?is)^CREATE\s+VIRTUAL\s+TABLE\b.*\bUSING\s+fts5\s*\(`)
+	tokenizePattern = regexp.MustCompile(`(?i)\btokenize\s*=\s*'([^']*)'`)
 )
 
 // checkTokenizers reports each FTS5 table of the schema whose tokenize option is not tokenizer.Tokenizer, which
@@ -252,10 +252,10 @@ var (
 func checkTokenizers(schema []statement) []string {
 	var out []string
 	for _, s := range schema {
-		if !fts5.MatchString(s.sql) {
+		if !fts5Pattern.MatchString(s.sql) {
 			continue
 		}
-		if m := tokenize.FindStringSubmatch(s.sql); m == nil || m[1] != tokenizer.Tokenizer {
+		if m := tokenizePattern.FindStringSubmatch(s.sql); m == nil || m[1] != tokenizer.Tokenizer {
 			out = append(out, fmt.Sprintf("%s: an FTS5 table says tokenize = '%s', as tokenizer.IndexText writes "+
 				"its text for", s.name, tokenizer.Tokenizer))
 		}
@@ -281,7 +281,7 @@ func checkColumns(t *testing.T, db *sql.DB, config []byte, dir string) []string 
 				c.key, c.listed, c.enum, want))
 		}
 	}
-	return append(out, overrideProblems(t, columns, config, dir)...)
+	return append(out, findOverrideProblems(t, columns, config, dir)...)
 }
 
 // listStoredNames returns the names a row stores an enum's cases as: what each case's generated Value returns.
@@ -307,16 +307,16 @@ func listStoredNames(enum string) ([]string, error) {
 	return names, nil
 }
 
-// goType is an enum's Go type as sqlc.yaml names it: its import path, a dot and its name.
-func goType(e protoreflect.EnumType) string {
+// formatGoType writes an enum's Go type as sqlc.yaml names it: its import path, a dot and its name.
+func formatGoType(e protoreflect.EnumType) string {
 	t := reflect.TypeOf(e.New(0))
 	return t.PkgPath() + "." + t.Name()
 }
 
-// overrideProblems reports each enum column that the sqlc.yaml entry for dir does not override to its enum's Go type,
-// and each column that entry overrides to an enum whose CHECK does not name it. A database without an entry has no
-// queries, so sqlc generates no rows for it yet.
-func overrideProblems(t *testing.T, columns []column, config []byte, dir string) []string {
+// findOverrideProblems reports each enum column that the sqlc.yaml entry for dir does not override to its enum's Go
+// type, and each column that entry overrides to an enum whose CHECK does not name it. A database without an entry has
+// no queries, so sqlc generates no rows for it yet.
+func findOverrideProblems(t *testing.T, columns []column, config []byte, dir string) []string {
 	t.Helper()
 	entries, err := sqlc.Parse(config)
 	if err != nil {
@@ -337,7 +337,7 @@ func overrideProblems(t *testing.T, columns []column, config []byte, dir string)
 	for _, col := range columns {
 		if e, err := protoregistry.GlobalTypes.FindEnumByName(protoreflect.FullName(col.enum)); err == nil {
 			carried[col.key] = true
-			if want := goType(e); overrides[col.key] != want {
+			if want := formatGoType(e); overrides[col.key] != want {
 				out = append(out, fmt.Sprintf("%s: sqlc.yaml must override it to %s, so its rows carry %s", col.key, want,
 					col.enum))
 			}
@@ -345,7 +345,7 @@ func overrideProblems(t *testing.T, columns []column, config []byte, dir string)
 	}
 	enums := map[string]bool{}
 	protoregistry.GlobalTypes.RangeEnums(func(e protoreflect.EnumType) bool {
-		enums[goType(e)] = true
+		enums[formatGoType(e)] = true
 		return true
 	})
 	for key, typ := range overrides {
@@ -363,7 +363,7 @@ func overrideProblems(t *testing.T, columns []column, config []byte, dir string)
 func TestEnumColumnsFailWhenStaleUntaggedUnknownOrNotCarried(t *testing.T) {
 	t.Parallel()
 	line := regexp.MustCompile(`CHECK \(<column> IN .* /\* enum fixture\.v1\.Kind \*/\)`).
-		Find(read(t, "../../cmd/codegen/fixture/gen/fixture/v1/enums.sql"))
+		Find(readFile(t, "../../cmd/codegen/fixture/gen/fixture/v1/enums.sql"))
 	if line == nil {
 		t.Fatal("the fixture's enums.sql has no Kind CHECK")
 	}

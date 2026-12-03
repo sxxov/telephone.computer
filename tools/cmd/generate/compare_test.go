@@ -7,7 +7,7 @@ import (
 	"telephone.computer/tools/internal/fixture"
 )
 
-func TestCompare(t *testing.T) {
+func TestCompareGeneratedReportsEachDrift(t *testing.T) {
 	cases := []struct {
 		name  string
 		tree  map[string]string
@@ -52,12 +52,12 @@ func TestCompare(t *testing.T) {
 			tree, fresh := t.TempDir(), t.TempDir()
 			fixture.Write(t, tree, c.tree)
 			fixture.Write(t, fresh, c.fresh)
-			got, err := compare(tree, fresh, c.have)
+			got, err := compareGenerated(tree, fresh, c.have)
 			if err != nil {
 				t.Fatal(err)
 			}
 			if !slices.Equal(got, c.want) {
-				t.Errorf("compare() = %q, want %q", got, c.want)
+				t.Errorf("compareGenerated() = %q, want %q", got, c.want)
 			}
 		})
 	}

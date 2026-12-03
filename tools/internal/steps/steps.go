@@ -53,12 +53,12 @@ func Run(tree string, env []string, steps []Step, log io.Writer, verbose bool) [
 				result.Skipped = true
 				break
 			}
-			result.Err = run(tree, env, []string{"mise", "run", step.Task}, &output)
+			result.Err = runArgs(tree, env, []string{"mise", "run", step.Task}, &output)
 		default:
-			result.Err = run(tree, env, step.Args, &output)
+			result.Err = runArgs(tree, env, step.Args, &output)
 		}
 		result.Took = MeasureSince(start)
-		report(log, result, output.Bytes(), verbose)
+		reportResult(log, result, output.Bytes(), verbose)
 		results = append(results, result)
 	}
 	return results
@@ -95,13 +95,13 @@ func Describe(steps []Step) string {
 	return b.String()
 }
 
-// run runs args in tree, its output and errors interleaved in output.
-func run(tree string, env, args []string, output io.Writer) error {
+// runArgs runs args in tree, its output and errors interleaved in output.
+func runArgs(tree string, env, args []string, output io.Writer) error {
 	spec := command.Spec{Dir: tree, Env: env, Stdout: output, Stderr: output}
 	return command.Run(context.Background(), spec, args[0], args[1:]...)
 }
 
-func report(log io.Writer, result Result, output []byte, verbose bool) {
+func reportResult(log io.Writer, result Result, output []byte, verbose bool) {
 	switch {
 	case result.Skipped:
 		_, _ = fmt.Fprintf(log, "  skipped  %s: no task %s yet\n", result.Step.Name, result.Step.Task)

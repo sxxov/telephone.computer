@@ -44,9 +44,9 @@ message_type {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			gen := buildPlugin(t, fixture.BuildProto(t, "api.v1", fmt.Sprintf(schema, tc.limit), nil))
-			err := goPlan(gen, listGenerated(gen))
+			err := writeGoPlan(gen, listGenerated(gen))
 			if tc.want == "" && err != nil || tc.want != "" && (err == nil || !strings.Contains(err.Error(), tc.want)) {
-				t.Errorf("goPlan = %v, want %q", err, tc.want)
+				t.Errorf("writeGoPlan = %v, want %q", err, tc.want)
 			}
 		})
 	}

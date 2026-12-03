@@ -59,9 +59,9 @@ func TestResolve(t *testing.T) {
 		{name{kind: recipeName, target: "upstream-patch"}, false},
 	}
 	for _, c := range cases {
-		err := resolve(fsys, c.n, tasks)
+		err := resolveName(fsys, c.n, tasks)
 		if (err == nil) != c.ok {
-			t.Errorf("resolve(%s) = %v, want ok %v", c.n, err, c.ok)
+			t.Errorf("resolveName(%s) = %v, want ok %v", c.n, err, c.ok)
 		}
 	}
 }

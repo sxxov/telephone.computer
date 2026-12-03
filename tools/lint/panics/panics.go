@@ -41,15 +41,15 @@ func run(pass *analysis.Pass) (any, error) {
 			if fn, ok := typeutil.Callee(pass.TypesInfo, call).(*types.Builtin); !ok || fn.Name() != "panic" {
 				return true
 			}
-			check(pass, call.Args[0])
+			checkPanicValue(pass, call.Args[0])
 			return true
 		})
 	}
 	return nil, nil
 }
 
-// check reports a panic's argument that is not a constant of a basic type.
-func check(pass *analysis.Pass, arg ast.Expr) {
+// checkPanicValue reports a panic's argument that is not a constant of a basic type.
+func checkPanicValue(pass *analysis.Pass, arg ast.Expr) {
 	value := pass.TypesInfo.Types[arg]
 	switch _, basic := types.Unalias(value.Type).(*types.Basic); {
 	case value.Value == nil:

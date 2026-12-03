@@ -63,7 +63,7 @@ func writeDispatcher(g *protogen.GeneratedFile, a *api, pkg protogen.GoPackageNa
 // of its own, and a call the context ends first is abandoned, its late answer dropped.
 func writeHostClient(g *protogen.GeneratedFile, s *protogen.Service) {
 	ctx, msg := g.QualifiedGoIdent(goContext.Ident("Context")), g.QualifiedGoIdent(goProto.Ident("Message"))
-	client := lowerCamel(s.GoName) + "Client"
+	client := formatLowerCamel(s.GoName) + "Client"
 	g.P()
 	g.P(s.Comments.Leading, "type ", s.GoName, " interface {")
 	for _, m := range s.Methods {

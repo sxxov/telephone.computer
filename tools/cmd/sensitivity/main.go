@@ -56,7 +56,7 @@ func main() {
 	}
 	set, err := protoset.Build(".")
 	if err == nil {
-		err = report(set, prefixes, *shapes, *queued, *verbose, os.Stdout)
+		err = reportSchema(set, prefixes, *shapes, *queued, *verbose, os.Stdout)
 	}
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "sensitivity:", err)

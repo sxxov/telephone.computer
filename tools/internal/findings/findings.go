@@ -80,7 +80,7 @@ func (c Check) Run(root string, patterns []string, opts Options, stdout, stderr 
 	}
 	switch {
 	case opts.Diff != "":
-		return c.diff(root, opts.Diff, found, stdout, stderr)
+		return c.printDiff(root, opts.Diff, found, stdout, stderr)
 	case opts.Shrink:
 		return c.shrink(root, file, found, opts.Yes, stdout, stderr)
 	}
@@ -88,7 +88,7 @@ func (c Check) Run(root string, patterns []string, opts Options, stdout, stderr 
 	if err := scope.Lint.CheckRules(c.Section, rules); c.Section != "" && err != nil {
 		problems = append(problems, err.Error())
 	}
-	entries, found := c.report(file.Entries, found, stdout)
+	entries, found := c.reportUnjudged(file.Entries, found, stdout)
 	over, stale := baselines.Compare(entries, found)
 	for _, finding := range over {
 		problems = append(problems, finding.String())
@@ -153,9 +153,9 @@ func MergeAcross(builds []workspace.Build, run func(workspace.Build) ([]baseline
 	return found, nil
 }
 
-// diff prints, per rule, the count in base's baseline (which equals what base found, since base's check passed) and
-// the count now, then each key that grew or shrank.
-func (c Check) diff(root, base string, found []baselines.Finding, stdout, stderr io.Writer) int {
+// printDiff prints, per rule, the count in base's baseline (which equals what base found, since base's check passed)
+// and the count now, then each key that grew or shrank.
+func (c Check) printDiff(root, base string, found []baselines.Finding, stdout, stderr io.Writer) int {
 	if _, err := git.ResolveCommitHash(root, base); err != nil {
 		return c.fail(stderr, fmt.Errorf("%s is not a commit", base))
 	}
@@ -215,9 +215,9 @@ func Diff(before, now []baselines.Entry, base string) string {
 	return b.String()
 }
 
-// report prints how the unjudged rules' findings moved from their entries, and returns the judged rules' entries
-// and findings.
-func (c Check) report(entries []baselines.Entry, found []baselines.Finding, stdout io.Writer) ([]baselines.Entry, []baselines.Finding) {
+// reportUnjudged prints how the unjudged rules' findings moved from their entries, and returns the judged rules'
+// entries and findings.
+func (c Check) reportUnjudged(entries []baselines.Entry, found []baselines.Finding, stdout io.Writer) ([]baselines.Entry, []baselines.Finding) {
 	if len(c.Unjudged) == 0 {
 		return entries, found
 	}
@@ -246,7 +246,7 @@ func (c Check) report(entries []baselines.Entry, found []baselines.Finding, stdo
 
 func (c Check) shrink(root string, file baselines.File, found []baselines.Finding, yes bool, stdout, stderr io.Writer) int {
 	var out bytes.Buffer
-	entries, found := c.report(file.Entries, found, io.Discard)
+	entries, found := c.reportUnjudged(file.Entries, found, io.Discard)
 	kept := slices.DeleteFunc(slices.Clone(file.Entries), func(e baselines.Entry) bool { return !slices.Contains(c.Unjudged, e.Rule) })
 	shrunk := baselines.File{Rules: file.Rules, Entries: baselines.SortEntries(append(baselines.Shrink(entries, found), kept...))}
 	if err := baselines.Format(&out, c.Header, shrunk); err != nil {

@@ -44,8 +44,8 @@ func loadSchema(t *testing.T) *descriptorpb.FileDescriptorSet {
 
 func formatPrefix(fixture string) string { return "sensitivity/" + fixture + "/" }
 
-// check is Check over one fixture's schema.
-func check(t *testing.T, fixture string) []Field {
+// checkFixture is Check over one fixture's schema.
+func checkFixture(t *testing.T, fixture string) []Field {
 	t.Helper()
 	fields, err := Check(loadSchema(t), formatPrefix(fixture))
 	if err != nil {
@@ -57,7 +57,7 @@ func check(t *testing.T, fixture string) []Field {
 func TestGoodSchemaPasses(t *testing.T) {
 	t.Parallel()
 	var names []string
-	for _, field := range check(t, "good") {
+	for _, field := range checkFixture(t, "good") {
 		if field.Level == "" {
 			t.Errorf("%s declares no sensitivity, want one", field.Name)
 		}
@@ -91,7 +91,7 @@ func TestGoodSchemaPasses(t *testing.T) {
 func TestBadSchemaFails(t *testing.T) {
 	t.Parallel()
 	var missing []string
-	for _, field := range check(t, "bad") {
+	for _, field := range checkFixture(t, "bad") {
 		if field.Level == "" {
 			missing = append(missing, field.Name+" ("+field.Kind+")")
 		}
@@ -115,7 +115,7 @@ func TestBadSchemaFails(t *testing.T) {
 func TestContentAndSecretsMayBoundOnlyTheirSize(t *testing.T) {
 	t.Parallel()
 	var rules []string
-	for _, field := range check(t, "bad") {
+	for _, field := range checkFixture(t, "bad") {
 		for _, rule := range field.Rules {
 			rules = append(rules, field.Name+" "+rule)
 		}
@@ -140,7 +140,7 @@ func TestContentAndSecretsMayBoundOnlyTheirSize(t *testing.T) {
 func TestContentIsNotKeyedByTextWithMessageValues(t *testing.T) {
 	t.Parallel()
 	var keyed []string
-	for _, field := range check(t, "bad") {
+	for _, field := range checkFixture(t, "bad") {
 		if field.Keyed {
 			keyed = append(keyed, field.Name)
 		}
@@ -267,9 +267,9 @@ func TestReport(t *testing.T) {
 			prefixes = append(prefixes, formatPrefix(fixture))
 		}
 		var out strings.Builder
-		err := report(loadSchema(t), prefixes, prefixes[0], tc.queued, true, &out)
+		err := reportSchema(loadSchema(t), prefixes, prefixes[0], tc.queued, true, &out)
 		if tc.want == "" && err != nil || tc.want != "" && (err == nil || !strings.Contains(err.Error(), tc.want)) {
-			t.Errorf("%s: report error = %v, want %q", name, err, tc.want)
+			t.Errorf("%s: reportSchema error = %v, want %q", name, err, tc.want)
 		}
 		for _, fixture := range strings.Fields(tc.fixtures) {
 			body := formatPrefix(fixture) + "v1/api.proto sensitivity." + fixture + ".v1.Message.body"

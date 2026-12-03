@@ -12,14 +12,14 @@ import (
 //
 // A constant is a leaf whole, and a comma-ok expression's second value, a bool it makes, holds nothing. At each other
 // value, Follow, when set, may name the operands the walk follows in the value's place, inside the walk's own visiting
-// set: a conversion's operand, say, or Operands; naming the value itself makes it a leaf. It returns false to leave the
-// value to the walk, which then follows a function's variable, or one of the package's unexported fields, through each
-// value it is given, and a call of one of the package's functions, or of a function literal called in place, through
-// each of its returns, and a followed parameter's call (Followed) through each return of each function it may run. An
-// open variable (Opened), and one given a value no expression shows, may hold what the package does not show: unless
-// Open is set, the expression that names it is a hidden leaf, which the walk does not trust; it follows the values the
-// package shows either way, after that leaf. Anything else is a leaf, which Leaf says it trusts or not; nil holds
-// nothing. A cycle of values given each other adds no leaf.
+// set: a conversion's operand, say, or ListCallOperands; naming the value itself makes it a leaf. It returns false to
+// leave the value to the walk, which then follows a function's variable, or one of the package's unexported fields,
+// through each value it is given, and a call of one of the package's functions, or of a function literal called in
+// place, through each of its returns, and a followed parameter's call (ListFollowedRuns) through each return of each
+// function it may run. An open variable (IsOpened), and one given a value no expression shows, may hold what the
+// package does not show: unless Open is set, the expression that names it is a hidden leaf, which the walk does not
+// trust; it follows the values the package shows either way, after that leaf. Anything else is a leaf, which Leaf says
+// it trusts or not; nil holds nothing. A cycle of values given each other adds no leaf.
 type Walk struct {
 	*Index
 	Follow func(ast.Expr) ([]ast.Expr, bool)
@@ -77,7 +77,7 @@ func (w *Walk) VisitLeaves(x ast.Expr, yield func(leaf ast.Expr, result int, hid
 // another variable.
 func (w *Walk) VisitVarLeaves(v *types.Var, yield func(leaf ast.Expr, result int, hidden bool)) {
 	if id := w.declares[v.Origin()]; id != nil && v.Pkg() == w.pkg && (v.IsField() || v.Parent() != w.pkg.Scope()) {
-		w.start()
+		w.startMemo()
 		w.addVariable(id, v.Origin(), filterOnce(yield))
 	}
 }
@@ -85,14 +85,14 @@ func (w *Walk) VisitVarLeaves(v *types.Var, yield func(leaf ast.Expr, result int
 // VisitResultLeaves calls yield with each leaf x's result'th value reaches, as VisitLeaves does from x: a call's
 // result'th result, or a comma-ok expression's value (result 0; its ok, result 1, holds nothing).
 func (w *Walk) VisitResultLeaves(x ast.Expr, result int, yield func(leaf ast.Expr, result int, hidden bool)) {
-	w.start()
-	w.leaves(value{x, result}, filterOnce(yield))
+	w.startMemo()
+	w.addLeaves(value{x, result}, filterOnce(yield))
 }
 
-// ReturnLeaves calls yield with each leaf callee's returns reach as its result'th result, as VisitLeaves does from a
-// call the walk follows to it: callee is a function declaration or literal of the index's files. A return no expression
-// shows yields callee, hidden.
-func (w *Walk) ReturnLeaves(callee ast.Node, result int, yield func(leaf ast.Expr, result int, hidden bool)) {
+// VisitReturnLeaves calls yield with each leaf callee's returns reach as its result'th result, as VisitLeaves does from
+// a call the walk follows to it: callee is a function declaration or literal of the index's files. A return no
+// expression shows yields callee, hidden.
+func (w *Walk) VisitReturnLeaves(callee ast.Node, result int, yield func(leaf ast.Expr, result int, hidden bool)) {
 	at, ok := callee.(ast.Expr)
 	if decl, isDecl := callee.(*ast.FuncDecl); isDecl {
 		at, ok = decl.Name, true
@@ -100,7 +100,7 @@ func (w *Walk) ReturnLeaves(callee ast.Node, result int, yield func(leaf ast.Exp
 	if !ok {
 		return
 	}
-	w.start()
+	w.startMemo()
 	key := w.findKey(callee)
 	w.addAll(at, node{key, result}, w.findResults(key, result), filterOnce(yield))
 }
@@ -133,19 +133,19 @@ func (w *Walk) FindUntrusted(x ast.Expr) ast.Expr {
 
 // fold hands add each leaf x reaches, until add returns false.
 func (w *Walk) fold(x ast.Expr, add func(walkLeaf) bool) {
-	w.start()
-	w.leaves(value{x, -1}, add)
+	w.startMemo()
+	w.addLeaves(value{x, -1}, add)
 }
 
-// start makes the walk's memo, once.
-func (w *Walk) start() {
+// startMemo makes the walk's memo, once.
+func (w *Walk) startMemo() {
 	if w.memo == nil {
 		w.memo = &memo{decided: map[node][]walkLeaf{}, visiting: map[node]int{}, low: unreached}
 	}
 }
 
-// leaves hands add each leaf v reaches, and reports whether add took every one.
-func (w *Walk) leaves(v value, add func(walkLeaf) bool) bool {
+// addLeaves hands add each leaf v reaches, and reports whether add took every one.
+func (w *Walk) addLeaves(v value, add func(walkLeaf) bool) bool {
 	x := ast.Unparen(v.expr)
 	switch tv := w.info.Types[x]; {
 	case tv.IsNil():
@@ -162,7 +162,7 @@ func (w *Walk) leaves(v value, add func(walkLeaf) bool) bool {
 					if !add(walkLeaf{x, v.result, false}) {
 						return false
 					}
-				} else if !w.leaves(value{operand, -1}, add) {
+				} else if !w.addLeaves(value{operand, -1}, add) {
 					return false
 				}
 			}
@@ -284,7 +284,7 @@ func (w *Walk) addAll(x ast.Expr, key node, values []value, add func(walkLeaf) b
 	for _, v := range values {
 		switch {
 		case v.expr != nil:
-			w.leaves(v, collect)
+			w.addLeaves(v, collect)
 		case !w.Open: // a value no expression shows, which an Open walk trusts as it does an open variable's
 			collect(walkLeaf{x, key.result, true})
 		}
