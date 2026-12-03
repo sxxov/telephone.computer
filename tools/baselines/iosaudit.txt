@@ -9,7 +9,6 @@ rules: contrast dynamicType elementDetection hitRegion sufficientElementDescript
 10 contrast ios/Packages/DesignSystem/Sources/DesignSystem/Conversation/SuggestionGroup.swift#SuggestionGroupBoard
 8 dynamicType ios/Packages/DesignSystem/Sources/DesignSystem/Conversation/SummaryLine.swift#SummaryLineBoard
 1 contrast ios/Packages/DesignSystem/Sources/DesignSystem/Feedback/EmptyState.swift#EmptyStateBoard
-6 dynamicType ios/Packages/DesignSystem/Sources/DesignSystem/Feedback/EmptyState.swift#EmptyStateBoard
 4 dynamicType ios/Packages/DesignSystem/Sources/DesignSystem/Lists/ChatListRow.swift#ChatListRowBoard
 3 dynamicType ios/Packages/DesignSystem/Sources/DesignSystem/Timeline/CollectionTimeline.swift#CollectionTimelineBoard
 2 textClipped ios/Packages/DesignSystem/Sources/DesignSystem/Timeline/CollectionTimeline.swift#CollectionTimelineBoard

@@ -1,7 +1,9 @@
 import SwiftUI
 
 /// EmptyState is what a screen shows with nothing in it, or once it stopped: the system's unavailable view, with the
-/// same symbol, title, words and one action on both platforms (R-12).
+/// same symbol, title, words and one action on both platforms (R-12). It fills its room, centred, and where the room
+/// cannot hold it, as at the largest text sizes, it scrolls: held to a room too short for it, the system's view shrinks
+/// its text, which then stops growing with Dynamic Type.
 public struct EmptyState: View {
     private let symbol: String
     private let title: String
@@ -16,6 +18,15 @@ public struct EmptyState: View {
     }
 
     public var body: some View {
+        GeometryReader { room in
+            ScrollView {
+                unavailable.frame(minHeight: room.size.height)
+            }
+            .scrollBounceBehavior(.basedOnSize)
+        }
+    }
+
+    private var unavailable: some View {
         ContentUnavailableView {
             Label(title, systemImage: symbol)
         } description: {
