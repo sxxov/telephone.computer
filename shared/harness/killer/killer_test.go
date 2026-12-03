@@ -13,7 +13,7 @@ import (
 )
 
 // Each case runs as a subtest, so its child is found by an anchored pattern of the parent's and the case's names.
-func TestKilledReportsAnyEndButSIGKILLWithTheChildsOutput(t *testing.T) {
+func TestCrashReportsAnyEndButSIGKILLWithTheChildsOutput(t *testing.T) {
 	t.Parallel()
 	for name, tc := range map[string]struct {
 		child  func(t testing.TB, path string)
@@ -58,7 +58,7 @@ func TestKilledReportsAnyEndButSIGKILLWithTheChildsOutput(t *testing.T) {
 			t.Parallel()
 			path, parent := filepath.Join(t.TempDir(), "left"), &sink.T{TB: t}
 			Crash(parent, path, tc.child)
-			t.Log("past Killed") // a child that stopped at Killed never logs this
+			t.Log("past Crash") // a child that stopped at Crash never logs this
 			reports := parent.End()
 			if tc.failed == "" {
 				if len(reports) != 0 {
@@ -70,16 +70,16 @@ func TestKilledReportsAnyEndButSIGKILLWithTheChildsOutput(t *testing.T) {
 				return
 			}
 			if len(reports) != 1 || !strings.Contains(reports[0], "not by SIGKILL") ||
-				!strings.Contains(reports[0], tc.failed) || strings.Contains(reports[0], "past Killed") {
+				!strings.Contains(reports[0], tc.failed) || strings.Contains(reports[0], "past Crash") {
 				t.Errorf("reported %q; want one report of an end not by SIGKILL that quotes %q, from a child that "+
-					"stopped at Killed", reports, tc.failed)
+					"stopped at Crash", reports, tc.failed)
 			}
 		})
 	}
 }
 
-// A second Killed in one test is reported and starts no child: that child would re-run the test from its start, die
-// at the first Killed, and never reach its own.
+// A second Crash in one test is reported and starts no child: that child would re-run the test from its start, die
+// at the first Crash, and never reach its own.
 func TestASecondDeathInOneTestIsReported(t *testing.T) {
 	t.Parallel()
 	dir, parent := t.TempDir(), &sink.T{TB: t}
