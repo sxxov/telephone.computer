@@ -20,6 +20,7 @@ boundary
 breaking
 bridge
 bucket
+budget
 bypass
 canon
 catalogue
@@ -87,7 +88,6 @@ lock
 logging
 mappers
 markup
-memory
 message
 migrations
 names

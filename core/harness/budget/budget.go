@@ -1,7 +1,7 @@
-// Package memory is the phone's memory, as the core's tests hold the core to it: the least a phone runs the core in, a
-// measure of what a call allocates, and images whose headers declare more pixels than that memory holds, as a
-// contact's hostile file can.
-package memory
+// Package budget is the phone's memory budget, as the core's tests hold the core to it: the least memory a phone runs
+// the core in, a measure of what a call allocates, and images whose headers declare more pixels than the budget holds,
+// as a contact's hostile file can.
+package budget
 
 import (
 	"bytes"
@@ -14,8 +14,8 @@ import (
 	"testing"
 )
 
-// PhoneBudget is the least memory the core runs in on a phone: the iOS notification extension's limit.
-const PhoneBudget = 24 << 20
+// Phone is the least memory the core runs in on a phone: the iOS notification extension's limit.
+const Phone = 24 << 20
 
 // MeasureHeap returns the bytes the process has allocated on its heap so far, so what a call allocates is the
 // difference across it. A test that measures runs alone, not in parallel, so no other test's allocations join it.

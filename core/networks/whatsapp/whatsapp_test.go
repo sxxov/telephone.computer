@@ -34,7 +34,7 @@ import (
 	"telephone.computer/core"
 	corev1 "telephone.computer/core/api/gen/core/v1"
 	"telephone.computer/core/bridge"
-	"telephone.computer/core/harness/memory"
+	"telephone.computer/core/harness/budget"
 	"telephone.computer/core/harness/network"
 	"telephone.computer/core/harness/phone"
 	"telephone.computer/core/harness/recordings"
@@ -707,11 +707,11 @@ func TestALinkPreviewsThumbnailSizeTakesBoundedMemory(t *testing.T) {
 		thumbnail     []byte
 		width, height event.IntOrString
 	}{
-		"a thumbnail": {thumbnail: memory.EncodePNG(t, 2, 1), width: 2, height: 1},
+		"a thumbnail": {thumbnail: budget.EncodePNG(t, 2, 1), width: 2, height: 1},
 		// Decoding its pixels would take 256 MiB, ten times the budget, for 75 bytes.
-		"a PNG declaring 8192x8192": {thumbnail: memory.BuildDeclaringPNG(t, 8192, 8192), width: 8192, height: 8192},
+		"a PNG declaring 8192x8192": {thumbnail: budget.BuildDeclaringPNG(t, 8192, 8192), width: 8192, height: 8192},
 		// Decoding its pixels would take 96 MiB.
-		"a JPEG declaring 8192x8192": {thumbnail: memory.BuildDeclaringJPEG(t, 8192, 8192), width: 8192, height: 8192},
+		"a JPEG declaring 8192x8192": {thumbnail: budget.BuildDeclaringJPEG(t, 8192, 8192), width: 8192, height: 8192},
 	} {
 		t.Run(name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
@@ -724,11 +724,11 @@ func TestALinkPreviewsThumbnailSizeTakesBoundedMemory(t *testing.T) {
 				withPreview.Message = msg
 				r := convertReply(t, &withPreview, quoted, "")
 				// Not parallel, so no other test's allocations join the count.
-				before := memory.MeasureHeap()
+				before := budget.MeasureHeap()
 				converted := r.convert(t).Parts
-				if allocated := memory.MeasureHeap() - before; allocated > memory.PhoneBudget {
+				if allocated := budget.MeasureHeap() - before; allocated > budget.Phone {
 					t.Errorf("converting the preview allocated %d MiB; want at most the phone's %d MiB",
-						allocated>>20, memory.PhoneBudget>>20)
+						allocated>>20, budget.Phone>>20)
 				}
 				if len(converted) != 1 || len(converted[0].Content.BeeperLinkPreviews) != 1 {
 					t.Fatalf("converted %+v; want one part with one preview", converted)
