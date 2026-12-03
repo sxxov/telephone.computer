@@ -71,7 +71,7 @@ func replayAppSends(t *testing.T, entries []replay.RecordingEntry) {
 // connection.
 func linkAppSends(t *testing.T, entries []replay.RecordingEntry) *appSends {
 	server := phone.New(t)
-	handset := server.AddPhoneWithLID(user, findRecordedCompanion(t, entries))
+	handset := server.AddPhoneWithLID(user, phone.FindRecordedCompanion(t, entries))
 	started := startBridge(t, server)
 	u, err := started.br.GetUserByMXID(t.Context(), bridge.UserID)
 	if err != nil {
@@ -112,15 +112,6 @@ func findFirstSend(t *testing.T, entries []replay.RecordingEntry) *replay.SendRe
 	}
 	t.Fatal("the case holds no send")
 	return nil
-}
-
-// findRecordedCompanion returns the recording client's own LID, with its device, as its first send names it.
-func findRecordedCompanion(t *testing.T, entries []replay.RecordingEntry) types.JID {
-	if sender := findFirstSend(t, entries).Response.Sender; sender.Server == types.HiddenUserServer {
-		return sender
-	}
-	t.Fatal("the case's first send is not by the client's LID")
-	return types.EmptyJID
 }
 
 // appSends serves a case's lines to the connector's account and takes what each makes it do.
@@ -439,7 +430,7 @@ func TestTheConnectorKeepsPhoneSendsByLID(t *testing.T) {
 	own := texts[0].Info.Chat
 	synctest.Test(t, func(t *testing.T) {
 		server := phone.New(t)
-		handset := server.AddPhoneWithLID(user, findRecordedCompanion(t, entries))
+		handset := server.AddPhoneWithLID(user, phone.FindRecordedCompanion(t, entries))
 		started := startBridge(t, server)
 		ctx := t.Context()
 		u, err := started.br.GetUserByMXID(ctx, bridge.UserID)

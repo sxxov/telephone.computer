@@ -38,7 +38,7 @@ func TestTheFakeServesPhoneSendsThroughWhatsmeow(t *testing.T) {
 		}()
 		server := New(checked)
 		account := findFirstMessage(t, entries).Info
-		client := server.LinkDeviceWithLID(account.RecipientAlt.User, findRecordedCompanion(t, entries))
+		client := server.LinkDeviceWithLID(account.RecipientAlt.User, FindRecordedCompanion(t, entries))
 		served := &phoneSends{t: t, server: server, client: client, seen: WatchDispatched(client),
 			matrix: &matrix{aliases: map[string]string{}}}
 		for _, entry := range entries {
@@ -73,17 +73,6 @@ func findFirstMessage(t *testing.T, entries []replay.RecordingEntry) *events.Mes
 	}
 	t.Fatal("the case holds no *events.Message line")
 	return nil
-}
-
-// findRecordedCompanion finds the recording client's own LID, with its device, as the case's first send names it.
-func findRecordedCompanion(t *testing.T, entries []replay.RecordingEntry) types.JID {
-	for _, entry := range entries {
-		if send, ok := entry.Decoded.(*replay.SendResult); ok && send.Response.Sender.Server == types.HiddenUserServer {
-			return send.Response.Sender
-		}
-	}
-	t.Fatal("the case holds no send by the client's LID")
-	return types.EmptyJID
 }
 
 // phoneSends serves a case's lines to one client and takes the event each one makes it dispatch.
