@@ -1,6 +1,6 @@
 # 0034 · What the iOS audit misreads
 
-**Status.** Proposed, 2026-12-03. **Author.** Chat UX engineer, V2-144. **Decides.** Chief architect; keeps: owner.
+**Status.** Accepted (harness items), amended, 2026-12-03 (chief architect). **Author.** Chat UX engineer, V2-144.
 
 ## Problem
 
@@ -12,25 +12,29 @@ clear them, and a keep covers a whole (rule, board).
 ## The misreads
 
 - dynamicType on a `ViewThatFits`: "partially unsupported" on a voice note's line (SummaryLine, so Quote, ReplyStrip
-  and ChatListRow; 10 findings). It stays when both of its children are the same text (probe-4), and goes when the
-  line is drawn without `ViewThatFits` (probe-6). Constant labels and a fixed size on each child change nothing.
+  and ChatListRow; 10 findings). It stays when both of its children are the same text (probe-4), and goes only when
+  the line is drawn without `ViewThatFits` (probe-6). Constant labels and a fixed size on each child change nothing.
 - textClipped on a hard line break: Bubble's "Short line,\nand a second" is reported; the same words without the
   break, in the same place, are not (probe-4).
-- textClipped on a single line at its own ideal width: a quote's "Dinner at 7, don't be late" inside Bubble, its frame
-  148.33 pt wide in every run, with or without the bubble's width rounded up (probe-1).
+- textClipped, unexplained, on a quote's "Dinner at 7, don't be late" inside Bubble: it stays with the bubble's width
+  rounded up (probe-1) and with Quote's line limit lifted (probe-7); the "On it" quote beside it is not reported.
 - textClipped on a line ending in an emoji, and on a reaction's emoji (Bubble), as V2-141 binned.
-- textClipped with no element on CollectionTimeline: rows the list's own edge cuts; with the taller chat removed from
-  the board they go (probe-4).
-- contrast on a text at the screen's edge: Callout's sample title, 105 pt tall, failing only at y 26 and 786 of a
-  largest-text screenful; SummaryLine's "Microphone 3:12" likewise. The ink reads 5.3:1 on the screen's base.
+- CollectionTimeline, with no element: textClipped on rows the list's own edge cuts, gone with the taller chat removed
+  (probe-4); dynamicType "unsupported", which stays with two rows (probe-4), though a live text size change
+  re-measures every cell and keeps the newest row (`tl-large.png`, `tl-axl.png`).
+- contrast under the status bar: a board page has no navigation bar, so the audit's top is the window's, 0 (probe-7).
+  Callout's title at y 26, "Microphone 3:12" at 40 and Bubble's caption at 48 fail; the ink reads 5.3:1 on the base.
 - contrast on Liquid Glass: EmptyState's "Link an app", as ActionButton's keep has it.
 
 ## Proposal
 
-The owner keeps dynamicType on SummaryLine, Quote, ReplyStrip and ChatListRow, and textClipped on Bubble, with the
-whys above. The harness learns the screen-edge case as it does a cut element: a contrast finding within the scroll
-edge's band of the viewport counts on the screenful that shows it clear of the band. CollectionTimeline's elementless
-textClipped gets a keep, or its board a room that holds whole rows.
+The owner keeps textClipped on Bubble, and for the voice line on SummaryLine, Quote, ReplyStrip and ChatListRow
+chooses a dynamicType keep or the line without its swap.
 
-Not a misread, still open: CollectionTimeline's dynamicType "unsupported" with no element stays with only two rows,
-so its cells may not follow a live text size change; that is a bug to reproduce before any keep.
+## Decision
+
+- Screen edge: a corrected bound, not a band. On a page that scrolls, Tally's top and Paging's room start at the
+  safe area's top, read from the device, for every rule, so covered text counts where a screenful shows it whole.
+- CollectionTimeline: no one remedy fits all five. The two textClipped get a board room whose samples show only whole
+  rows in each variant, not a keep, so textClipped stays live where rows are laid out; any that stay come back here.
+  The three dynamicType, which stay with whole rows, go to the owner as a keep.
