@@ -30,7 +30,7 @@ const fetchers = 16
 // beside its place, synced and renamed over it, removing side files that are not its own. Each is dated before the
 // restore began, by more than the passes' margin, and once every file is in place both markers move to now, naming the
 // location restored from, so the first passes copy only what changes after the restore, such as a migration the boot
-// applies. Before any file, it records when it began, for RestoredAt.
+// applies. Before any file, it records when it began, for ReadRestoredMarker.
 func (r *Replica) Restore(ctx context.Context) (StatusCopied, error) {
 	if err := removeLeftovers(r.dir); err != nil {
 		return StatusCopied{}, err
@@ -94,7 +94,7 @@ func removeLeftovers(dir string) error {
 
 // checkRestorable checks the bucket's listing, keys, the boundary where a key from outside the server becomes a path in
 // the data directory (RFC §8.3): it returns the users whose tenant files the bucket holds, and fails unless it holds
-// control.db and nothing but tenant files besides. A tenant file's key lies directly in TenantsName, and its user is
+// control.db and nothing but tenant files besides. A tenant file's key lies directly in store.TenantFiles, and its user is
 // not empty, holds no path separator, and gives the key back through FormatTenantKey.
 func checkRestorable(keys []string) ([]string, error) {
 	var (

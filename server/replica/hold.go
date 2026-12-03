@@ -20,7 +20,7 @@ func (r *Replica) Hold(ctx context.Context, user string) error {
 	defer cancel()
 	tmp, err := r.ensureSnapshots()
 	if err == nil {
-		_, err = r.copy(copying, tmp, FormatTenantKey(user))
+		_, err = r.copyKey(copying, tmp, FormatTenantKey(user))
 	}
 	switch {
 	case err == nil:

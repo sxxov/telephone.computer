@@ -37,7 +37,6 @@ import (
 	"os"
 	"path"
 	"path/filepath"
-	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -83,16 +82,16 @@ type set struct {
 	// slow, unless zero, is how long a pass that copies may take before it is logged as an error: control.db's must
 	// stay within ControlEvery, or control.db needs WAL shipping instead of whole copies.
 	slow time.Duration
-	// keys lists the set's files in the data directory dir.
-	keys func(dir string) ([]string, error)
+	// listKeys lists the set's files in the data directory dir.
+	listKeys func(dir string) ([]string, error)
 }
 
 var sets = []set{
 	{
 		name: store.ControlFile, marker: ".replicated-control", every: ControlEvery, slow: ControlEvery,
-		keys: func(string) ([]string, error) { return []string{store.ControlFile}, nil },
+		listKeys: func(string) ([]string, error) { return []string{store.ControlFile}, nil },
 	},
-	{name: TenantsSet, marker: ".replicated-tenants", every: TenantsEvery, keys: func(dir string) ([]string, error) {
+	{name: TenantsSet, marker: ".replicated-tenants", every: TenantsEvery, listKeys: func(dir string) ([]string, error) {
 		users, err := store.ListTenantFiles(dir)
 		keys := make([]string, len(users))
 		for i, user := range users {
@@ -174,31 +173,6 @@ func (r *Replica) Sync(ctx context.Context) error {
 	return err
 }
 
-// Erase erases user's tenant file (RFC §7.7), the one way a user's data leaves the volume and the bucket. Holding the
-// lock on its key, so a pass copying the file finishes first and the next finds no file, it removes the bucket's copy,
-// then the file's side files and the file last. A file still present means its erasure is unfinished, and Erase again
-// finishes it. Nothing may hold the file open: the boot erases before it serves, and account deletion's deferred steps
-// close the file's handles first.
-func (r *Replica) Erase(ctx context.Context, user string) error {
-	key := FormatTenantKey(user)
-	unlock, err := r.lock(ctx, key)
-	if err != nil {
-		return err
-	}
-	defer unlock()
-	if err := r.bucket.remove(ctx, key); err != nil {
-		return fmt.Errorf("remove the copy: %w", err)
-	}
-	file := store.FormatTenantFilePath(r.dir, user)
-	wal, shm := store.ListSideFiles(file)
-	for _, p := range []string{wal, shm, file} {
-		if err := os.Remove(p); err != nil && !errors.Is(err, fs.ErrNotExist) {
-			return err
-		}
-	}
-	return nil
-}
-
 // Remove deletes key's copy, after any pass copying it. It erases no user, which is Erase's: only the drill's purge
 // uses it, to empty a drill's prefix.
 func (r *Replica) Remove(ctx context.Context, key string) error {
@@ -230,89 +204,9 @@ func (r *Replica) lock(ctx context.Context, key string) (unlock func(), err erro
 	}
 }
 
-// pass copies the files of s that changed since its last pass, and those the last pass failed to copy, then moves
-// the marker to the pass's start. It keeps the files it fails to copy beside the marker, for the next pass to try
-// again, so one failing file holds back no other. A pass that ctx ends moves nothing, so the next copies whatever it
-// did not reach.
-func (r *Replica) pass(ctx context.Context, s set) error {
-	n := r.beginPass(s.name)
-	defer r.endPass()
-	start := time.Now()
-	marker := filepath.Join(r.dir, s.marker)
-	since, err := readMarkerChange(marker, r.location, start)
-	if err != nil {
-		return err
-	}
-	retry, err := readFailedMarker(marker)
-	if err != nil {
-		return err
-	}
-	keys, err := s.keys(r.dir)
-	if err != nil {
-		return err
-	}
-	changed := slices.Clone(retry)
-	for _, key := range keys {
-		if !slices.Contains(retry, key) && isModified(filepath.Join(r.dir, filepath.FromSlash(key)), since) {
-			changed = append(changed, key)
-		}
-	}
-	tmp, err := r.ensureSnapshots()
-	if err != nil {
-		return err
-	}
-	var (
-		mu      sync.Mutex
-		failing []string
-	)
-	copied, copyErr := runEach(ctx, changed, copiers, func(key string) (int64, error) {
-		n, err := r.copy(ctx, tmp, key)
-		if err != nil {
-			mu.Lock()
-			defer mu.Unlock()
-			failing = append(failing, key)
-		}
-		return n, err
-	})
-	if ctx.Err() != nil {
-		return ctx.Err()
-	}
-	if len(retry) > 0 || len(failing) > 0 {
-		if err := keepFailedMarker(marker, failing); err != nil {
-			return err
-		}
-	}
-	if err := touchMarker(marker, r.location, start); err != nil {
-		return err
-	}
-	copied.Took = time.Since(start)
-	r.mu.Lock()
-	p := r.status.Passes[s.name]
-	if len(failing) == 0 {
-		p.Through, p.ThroughPass = start, n
-	}
-	if copied.Files > 0 {
-		p.Copied = copied
-	}
-	r.status.Passes[s.name] = p
-	r.mu.Unlock()
-	if copied.Files > 0 {
-		r.logger.Info("replicated", logging.Attr.LogSet(s.name), logging.Attr.LogFiles(copied.Files),
-			logging.Attr.LogBytes(copied.Bytes), logging.Attr.LogElapsed(copied.Took))
-	}
-	if copied.Files > 0 && s.slow > 0 && copied.Took > s.slow {
-		r.logger.Error(SlowPass, logging.Attr.LogSet(s.name),
-			logging.Attr.LogBytes(copied.Bytes), logging.Attr.LogElapsed(copied.Took))
-	}
-	if copyErr != nil {
-		return fmt.Errorf("copy %s: %w", s.name, copyErr)
-	}
-	return nil
-}
-
-// copy snapshots key's file into tmp and puts it, returning the copy's size: none if the file is gone. A snapshot a
+// copyKey snapshots key's file into tmp and puts it, returning the copy's size: none if the file is gone. A snapshot a
 // failure left behind is replaced by the key's next one.
-func (r *Replica) copy(ctx context.Context, tmp, key string) (size int64, err error) {
+func (r *Replica) copyKey(ctx context.Context, tmp, key string) (size int64, err error) {
 	unlock, err := r.lock(ctx, key)
 	if err != nil {
 		return 0, err

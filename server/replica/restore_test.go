@@ -158,14 +158,14 @@ func TestARestoreRecordsWhenItBegan(t *testing.T) {
 			return at
 		}
 		if got := at(fresh); !got.IsZero() {
-			t.Fatalf("before any restore, RestoredAt = %v; want none", got)
+			t.Fatalf("before any restore, ReadRestoredMarker = %v; want none", got)
 		}
 		died := time.Now()
 		if _, err := newReplica(bucket, fresh).Restore(ctx); err == nil {
 			t.Fatal("a restore renamed a file over a directory")
 		}
 		if got := at(fresh); !got.Equal(died) {
-			t.Errorf("after a restore that died, RestoredAt = %v; want %v, when it began", got, died)
+			t.Errorf("after a restore that died, ReadRestoredMarker = %v; want %v, when it began", got, died)
 		}
 		time.Sleep(time.Minute)
 		if err := os.RemoveAll(store.FormatTenantFilePath(fresh, users[1])); err != nil {
@@ -180,11 +180,11 @@ func TestARestoreRecordsWhenItBegan(t *testing.T) {
 			t.Fatal(err)
 		}
 		if got := at(fresh); !got.Equal(whole) {
-			t.Errorf("after the restore that finished and a boot that restored nothing, RestoredAt = %v; want %v", got,
+			t.Errorf("after the restore that finished and a boot that restored nothing, ReadRestoredMarker = %v; want %v", got,
 				whole)
 		}
 		if got := at(lost); !got.IsZero() {
-			t.Errorf("on a volume never restored, RestoredAt = %v; want none", got)
+			t.Errorf("on a volume never restored, ReadRestoredMarker = %v; want none", got)
 		}
 	})
 }

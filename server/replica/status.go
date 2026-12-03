@@ -44,7 +44,7 @@ func (r *Replica) ReadStatus() Status {
 	return s
 }
 
-// Holds says whether the bucket holds every write committed before begun was counted (Replica.Begun): for each set, a
+// Holds says whether the bucket holds every write committed before begun was counted (Replica.CountPasses): for each set, a
 // pass that began after it copied every file it tried. A nil begun is the count at boot, so it holds every write
 // committed before the boot once each set has had such a pass.
 func (s Status) Holds(begun Passes) bool {

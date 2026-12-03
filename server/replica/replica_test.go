@@ -43,8 +43,8 @@ func countRows(ctx context.Context, dir, user string) (int, error) {
 	return len(found), err
 }
 
-// copyTime is when the bucket's copy of user's file was written.
-func copyTime(bucket, user string) (time.Time, error) {
+// readCopyTime reads when the bucket's copy of user's file was written.
+func readCopyTime(bucket, user string) (time.Time, error) {
 	fi, err := os.Stat(filepath.Join(bucket, filepath.FromSlash(replica.FormatTenantKey(user))))
 	if err != nil {
 		return time.Time{}, err

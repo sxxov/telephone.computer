@@ -137,7 +137,7 @@ func TestAChangeAPassCutShortNeverReachedIsCopiedByTheNext(t *testing.T) {
 	if err := errors.Join(makeVolume(ctx, dir), newReplica(bucket, dir).Sync(ctx)); err != nil {
 		t.Fatal(err)
 	}
-	before, err := copyTime(bucket, users[0])
+	before, err := readCopyTime(bucket, users[0])
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -153,7 +153,7 @@ func TestAChangeAPassCutShortNeverReachedIsCopiedByTheNext(t *testing.T) {
 	if err := newReplica(bucket, dir).Sync(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if copied, err := copyTime(bucket, users[0]); err != nil || !copied.After(before) {
+	if copied, err := readCopyTime(bucket, users[0]); err != nil || !copied.After(before) {
 		t.Fatalf("%s's copy dates from %v, %v; want after %v, from the pass after the cut one", users[0], copied, err,
 			before)
 	}
@@ -214,7 +214,7 @@ func TestAFileThatKeepsFailingHoldsBackNoOther(t *testing.T) {
 	if err := r.Sync(ctx); err == nil {
 		t.Fatal("a pass copied a directory")
 	}
-	if copied, err := copyTime(bucket, users[0]); err != nil || !copied.After(tenants) {
+	if copied, err := readCopyTime(bucket, users[0]); err != nil || !copied.After(tenants) {
 		t.Errorf("the failing pass copied %s's changed file at %v, %v; want after %v", users[0], copied, err, tenants)
 	}
 	marker, err := os.Stat(replica.ListMarkers(dir)[1])
