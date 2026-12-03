@@ -751,12 +751,12 @@ func readRecordedCase(t *testing.T, name string) []replay.RecordingEntry {
 	return entries
 }
 
-// findChatID returns the id of the core's chat of the login's chat.
-func findChatID(t *testing.T, started started, login *bridgev2.UserLogin, chat types.JID) int64 {
+// findChatID returns the id of the core's chat of the account's chat.
+func findChatID(t *testing.T, started started, account *bridgev2.UserLogin, chat types.JID) int64 {
 	var row coredb.Chat
 	if err := started.store.Read(t.Context(), func(q *coredb.Queries) error {
 		var err error
-		row, err = q.LoadChat(t.Context(), canon.FormatChatKey(started.network.GetName().NetworkID, string(login.ID),
+		row, err = q.LoadChat(t.Context(), canon.FormatChatKey(started.network.GetName().NetworkID, string(account.ID),
 			string(waid.MakePortalID(chat))))
 		return err
 	}); err != nil {
@@ -795,9 +795,9 @@ func TestTheConnectorKeepsPhoneSendsByLID(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		login := linkByCode(nil)(t, process, handset).CompleteParams.UserLogin
+		account := linkByCode(nil)(t, process, handset).CompleteParams.UserLogin
 		synctest.Wait()
-		client := login.Client.(*connector.WhatsAppClient)
+		client := account.Client.(*connector.WhatsAppClient)
 		if own.User != client.GetLID().User {
 			t.Fatalf("phone-sends' texts are to %s, want the account's own chat by its LID", own)
 		}
@@ -809,7 +809,7 @@ func TestTheConnectorKeepsPhoneSendsByLID(t *testing.T) {
 				synctest.Wait()
 			}
 		}
-		chat := findChatID(t, started, login, own)
+		chat := findChatID(t, started, account, own)
 		lid := waid.MakeUserID(client.GetLID())
 		parts := readChatParts(t, started, chat)
 		if len(parts) != len(texts) {
