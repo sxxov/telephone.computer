@@ -56,20 +56,14 @@ func (s *Service) SendAttachment(ctx context.Context, req *corev1.SendAttachment
 	}
 	// A send bridgev2 did not take has had its staged copy let go (bridge's releaseIgnoredSend), so the app's file is
 	// the one copy left to send it again.
-	if !taken {
-		return queueAttachment(rowid), nil
+	if taken {
+		if err := os.Remove(req.GetPath()); err != nil {
+			// The error quotes the path, which can hold the file's name, so the log says only what failed.
+			s.log.ErrorContext(ctx, "a sent attachment's file was not removed")
+		}
 	}
-	if err := os.Remove(req.GetPath()); err != nil {
-		// The error quotes the path, which can hold the file's name, so the log says only what failed.
-		s.log.ErrorContext(ctx, "a sent attachment's file was not removed")
-	}
-	return queueAttachment(rowid), nil
-}
-
-// queueAttachment answers an attachment's send as queued, by the key of the row it wrote.
-func queueAttachment(rowid int64) *corev1.SendAttachmentResponse {
 	return &corev1.SendAttachmentResponse{Outcome: &corev1.SendAttachmentResponse_Queued_{
-		Queued: &corev1.SendAttachmentResponse_Queued{Key: store.FormatTimelineKey(rowid)}}}
+		Queued: &corev1.SendAttachmentResponse_Queued{Key: store.FormatTimelineKey(rowid)}}}, nil
 }
 
 // describeAttachment returns the file req sends, as the outbox sends one, but for where it is staged and its size.
