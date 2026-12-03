@@ -16,7 +16,8 @@ import (
 )
 
 // WebhookBytesMax bounds a webhook's body, as v1 did: well above an App Store notification, which carries two signed
-// records with their chains, about 16 KiB, and above a Pub/Sub push. The webhooks' routes read it (api.Mux.Route).
+// records with their chains, about 16 KiB, and above a Pub/Sub push. The webhooks' routes read it
+// (api.Mux.RouteWithBody).
 const WebhookBytesMax = 64 << 10
 
 // eventsKept is how long a notification's id is kept to recognise a redelivery: past Apple's retries, over 3 days,
@@ -30,7 +31,7 @@ const (
 	GoogleWebhookPath = "/webhooks/google"
 )
 
-// The webhooks' routes, which the stores reach without a session, each with a body (api.Mux.Route).
+// The webhooks' routes, which the stores reach without a session, each with a body (api.Mux.RouteWithBody).
 const (
 	AppleWebhookRoute  logging.Name = "POST " + AppleWebhookPath
 	GoogleWebhookRoute logging.Name = "POST " + GoogleWebhookPath

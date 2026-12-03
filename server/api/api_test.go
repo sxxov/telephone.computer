@@ -252,7 +252,7 @@ func TestAPanicInAPlainRouteIsLoggedWithoutItsValueOrURL(t *testing.T) {
 	t.Parallel()
 	log := sink.New(t)
 	mux := api.NewMux(logging.New(log), endpoint.Open)
-	mux.ServeRoute("GET /boom/{secret}", http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+	mux.RouteWithoutBody("GET /boom/{secret}", http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
 		panic(sink.Sentinel + r.PathValue("secret"))
 	}))
 	ts := endpoint.Serve(mux, logging.New(log))
@@ -282,7 +282,7 @@ func TestASlowBodyIsCutOffAtTheReadTimeout(t *testing.T) {
 		}
 		read := make(chan result)
 		mux := api.NewMux(logging.New(io.Discard), endpoint.Open)
-		mux.ServeRoute("POST /upload", http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		mux.RouteWithoutBody("POST /upload", http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
 			body, err := io.ReadAll(r.Body)
 			read <- result{string(body), err}
 		}))
@@ -330,7 +330,7 @@ func TestAHeaderBlockOverTheLimitIsRefused(t *testing.T) {
 	t.Parallel()
 	reached := 0
 	mux := api.NewMux(logging.New(io.Discard), endpoint.Open)
-	mux.ServeRoute("GET /", http.HandlerFunc(func(http.ResponseWriter, *http.Request) { reached++ }))
+	mux.RouteWithoutBody("GET /", http.HandlerFunc(func(http.ResponseWriter, *http.Request) { reached++ }))
 	ts := endpoint.Serve(mux, logging.New(io.Discard))
 	defer ts.Close()
 	for _, tc := range []struct {
@@ -382,7 +382,7 @@ func TestAPlainRouteReadsItsLimitAndIsLoggedByItsPattern(t *testing.T) {
 	log := sink.New(t)
 	mux := api.NewMux(logging.New(log), endpoint.Open)
 	const limit = 16
-	mux.Route("POST /drop/{secret}", limit, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	mux.RouteWithBody("POST /drop/{secret}", limit, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if _, err := io.Copy(io.Discard, r.Body); err != nil {
 			w.WriteHeader(http.StatusRequestEntityTooLarge)
 			return
@@ -415,7 +415,7 @@ func TestHealthzServesTheMarkerFromTheVolume(t *testing.T) {
 	var markerErr error
 	mux := api.NewMux(logging.New(&out), endpoint.Open)
 	replicated := "replicated control.db through never\n"
-	mux.ServeRoute("GET /healthz", api.ServeHealthz(func() ([]byte, error) { return marker, markerErr }, boot,
+	mux.RouteWithoutBody("GET /healthz", api.ServeHealthz(func() ([]byte, error) { return marker, markerErr }, boot,
 		func() string { return replicated }, logging.New(&out)))
 
 	rec := httptest.NewRecorder()

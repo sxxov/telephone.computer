@@ -66,8 +66,8 @@ func TestEveryServiceOfTheAPIIsMountedBehindTheGate(t *testing.T) {
 	}
 }
 
-// Both store webhooks are served as plain routes with a body (api.Mux.Route), each logged by its route pattern: with
-// the stores off, each answers 503, so the store sends it again later.
+// Both store webhooks are served as plain routes with a body (api.Mux.RouteWithBody), each logged by its route
+// pattern: with the stores off, each answers 503, so the store sends it again later.
 func TestTheStoreWebhooksAreServedAsRoutes(t *testing.T) {
 	t.Parallel()
 	log := sink.New(t)

@@ -349,7 +349,7 @@ func TestTheRelayRingsTheLoginItsEndpointNames(t *testing.T) {
 		bells := push.NewBells(f, push.Gateways{})
 		logger := logging.New(log)
 		mux := api.NewMux(logger, session.Gate(f))
-		mux.Route(push.Route, push.RelayBytesMax, bells.MakeRelay())
+		mux.RouteWithBody(push.Route, push.RelayBytesMax, bells.MakeRelay())
 		ts := endpoint.ServeInMemory(t, mux, logger)
 		post := func(secret string) int {
 			res, err := ts.Client().Post(ts.URL+push.Path+secret, "application/octet-stream",

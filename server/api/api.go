@@ -73,7 +73,7 @@ type Mux struct {
 func NewMux(logger *slog.Logger, gate connect.RequestGateFunc) *Mux {
 	return &Mux{mux: http.NewServeMux(), logger: logger, opts: []connect.HandlerOption{
 		connect.WithRequestGate(wrapGate(logger, gate)),
-		connect.WithInterceptors(callLog(logger)),
+		connect.WithInterceptors(logCalls(logger)),
 		connect.WithRecover(logPanic(logger)),
 		connect.WithInterceptors(validate.NewInterceptor()),
 		connect.WithReadMaxBytes(RequestBytesMax),
@@ -90,31 +90,30 @@ func Mount[S any](m *Mux, newHandler func(S, ...connect.HandlerOption) (string, 
 	m.mux.Handle(newHandler(srv, m.opts...))
 }
 
-// ServeRoute serves a plain route that reads no body, such as GET /healthz.
-func (m *Mux) ServeRoute(pattern string, h http.Handler) { m.mux.Handle(pattern, h) }
+// RouteWithoutBody serves a plain route that reads no body, such as GET /healthz.
+func (m *Mux) RouteWithoutBody(pattern string, h http.Handler) { m.mux.Handle(pattern, h) }
 
-// Route serves a plain route that a request without a session reaches with a body, such as a chat app's web push or
-// a store's webhook: h reads the body through http.MaxBytesReader, at most bodyBytesMax bytes, and each request is
-// logged by pattern, with its status and duration, never by its URL, whose path may carry a secret, as a web push
-// endpoint's does. pattern is the code's own constant, which h's PathValue reads from.
-func (m *Mux) Route(pattern logging.Name, bodyBytesMax int64, h http.Handler) {
+// RouteWithBody serves a plain route that a request without a session reaches with a body, such as a chat app's web
+// push or a store's webhook: h reads at most bodyBytesMax bytes of it, and each request is logged by pattern, never by
+// its URL, whose path may carry a secret, as a web push endpoint's does. pattern is the code's own constant, which h's
+// PathValue reads from.
+func (m *Mux) RouteWithBody(pattern logging.Name, bodyBytesMax int64, h http.Handler) {
 	m.mux.Handle(string(pattern), http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		start := time.Now()
 		r.Body = http.MaxBytesReader(w, r.Body, bodyBytesMax)
-		answered := &status{ResponseWriter: w, code: http.StatusOK}
+		answered := &statusRecorder{ResponseWriter: w, code: http.StatusOK}
 		h.ServeHTTP(answered, r)
 		m.logger.InfoContext(r.Context(), "route", logging.Attr.LogRoute(pattern),
 			logging.Attr.LogStatus(answered.code), logging.Attr.LogElapsed(time.Since(start)))
 	}))
 }
 
-// status is a response, keeping the status it was answered with.
-type status struct {
+type statusRecorder struct {
 	http.ResponseWriter
 	code int
 }
 
-func (s *status) WriteHeader(code int) {
+func (s *statusRecorder) WriteHeader(code int) {
 	s.code = code
 	s.ResponseWriter.WriteHeader(code)
 }
@@ -134,13 +133,13 @@ func NewServer(handler http.Handler, logger *slog.Logger) *http.Server {
 	}
 }
 
-// callLog logs each call's procedure, outcome and duration. An error the server caused (Internal, Unknown, DataLoss;
+// logCalls logs each call's procedure, outcome and duration. An error the server caused (Internal, Unknown, DataLoss;
 // Connect gives a handler's plain error Unknown) is logged whole, and the client gets only its code and errInternal:
 // its text may be SQL or a tenant file's path. An upstream body, which may echo input, is a sensitive value inside it
 // (RFC §7.4), so the log shows it as [redacted]. A refusal is logged by its code alone, since its message describes
 // the request, and reaches the client as the handler wrote it. connect.NewNotModifiedError, which Connect gives
 // CodeUnknown, is no failure: it reaches the client as the 304 a GET asked for.
-func callLog(logger *slog.Logger) connect.UnaryInterceptorFunc {
+func logCalls(logger *slog.Logger) connect.UnaryInterceptorFunc {
 	return func(next connect.UnaryFunc) connect.UnaryFunc {
 		return func(ctx context.Context, req connect.AnyRequest) (connect.AnyResponse, error) {
 			start := time.Now()
@@ -201,7 +200,8 @@ func logPanic(logger *slog.Logger) func(context.Context, connect.Spec, http.Head
 // marker that cannot be read answers 503; a replica that lags does not, since failing the check would take the one
 // machine out of service (alerting watches the lag instead). It reads no database: an idle server's one query
 // per deferred.Interval is the deferred ticker's.
-func ServeHealthz(marker func() ([]byte, error), boot time.Time, replicated func() string, logger *slog.Logger) http.Handler {
+func ServeHealthz(marker func() ([]byte, error), boot time.Time, replicated func() string, logger *slog.Logger,
+) http.Handler {
 	booted := fmt.Sprintf("booted %s\n", boot.UTC().Format(time.RFC3339))
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		b, err := marker()

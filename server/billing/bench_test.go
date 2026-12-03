@@ -215,10 +215,10 @@ func (b *bench) listRechecks(ctx context.Context) ([]string, error) {
 const webhookRoute logging.Name = "POST /webhooks"
 
 // post sends body to a webhook of the bench's server as a store would, with authorization unless empty, and returns
-// the status it answers. h serves it as the server's routes do, through api.Mux.Route with WebhookBytesMax.
+// the status it answers. h serves it as the server's routes do, through api.Mux.RouteWithBody with WebhookBytesMax.
 func (b *bench) post(h http.HandlerFunc, body []byte, authorization string) int {
 	mux := api.NewMux(logging.New(io.Discard), nil)
-	mux.Route(webhookRoute, WebhookBytesMax, h)
+	mux.RouteWithBody(webhookRoute, WebhookBytesMax, h)
 	req := httptest.NewRequest(http.MethodPost, "https://server.test/webhooks", strings.NewReader(string(body)))
 	if authorization != "" {
 		req.Header.Set("Authorization", authorization)

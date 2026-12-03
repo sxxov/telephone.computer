@@ -25,13 +25,9 @@ import (
 	apiv1 "telephone.computer/shared/gen/api/v1"
 )
 
-// BuildMux returns a mux serving every Connect service over control, admitting each call through session.Gate and
-// logging to logger: AuthService and DeviceService, checking ID tokens with tokens, giving push endpoints under cfg's
-// PublicURL and sending push tokens their challenges through gateways (identity.New); StateService; SpaceService, under
-// cfg's PaymentBypass (spaces.New); BillingService through bills, which serves the stores' webhooks too; and
-// ChatService and MemoryService, not served yet (unserved), until the server wires server/chats' Service. landed waits
-// for the bucket to hold control.db's writes so far, before a call that removes access answers. Each service mounts
-// through its generated server package (api.Mount). The other plain routes, such as /healthz, are the caller's to add.
+// BuildMux returns a mux serving every Connect service over control, and the stores' webhooks through bills. landed
+// waits for the bucket to hold control.db's writes so far, before a call that removes access answers. The other plain
+// routes, such as /healthz, are the caller's to add.
 func BuildMux(control *database.File, tokens *oidc.Checker, bills *billing.Service, landed func(context.Context) error,
 	cfg config.Config, gateways push.Gateways, logger *slog.Logger,
 ) *api.Mux {
@@ -45,14 +41,13 @@ func BuildMux(control *database.File, tokens *oidc.Checker, bills *billing.Servi
 	api.Mount(mux, apiv1server.NewBillingServiceHandler, apiv1server.BillingServer(bills))
 	api.Mount(mux, apiv1server.NewChatServiceHandler, apiv1server.ChatServer(unserved{}))
 	api.Mount(mux, apiv1server.NewMemoryServiceHandler, apiv1server.MemoryServer(unserved{}))
-	mux.Route(billing.AppleWebhookRoute, billing.WebhookBytesMax, http.HandlerFunc(bills.ServeAppleWebhook))
-	mux.Route(billing.GoogleWebhookRoute, billing.WebhookBytesMax, http.HandlerFunc(bills.ServeGoogleWebhook))
+	mux.RouteWithBody(billing.AppleWebhookRoute, billing.WebhookBytesMax, http.HandlerFunc(bills.ServeAppleWebhook))
+	mux.RouteWithBody(billing.GoogleWebhookRoute, billing.WebhookBytesMax, http.HandlerFunc(bills.ServeGoogleWebhook))
 	return mux
 }
 
-// unserved is ChatService and MemoryService until the memory pipeline serves them: it refuses each call the gate
-// admits as Unimplemented. The core keeps a window refused so and uploads it again later, and registers its chats
-// again.
+// unserved refuses every ChatService and MemoryService call the gate admits as Unimplemented, which the core answers
+// by keeping the window to upload again later, and registering its chats again.
 type unserved struct{}
 
 func (unserved) UploadWindow(context.Context, apiv1server.UploadWindowRequest) (*apiv1.UploadWindowResponse, error) {

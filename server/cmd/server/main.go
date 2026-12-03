@@ -177,9 +177,9 @@ func run(ctx context.Context, cfg config.Config, logger *slog.Logger, ready func
 	}
 	gateways := configureGateways(cfg)
 	mux := services.BuildMux(data.Control, tokens, bills, copies.AwaitLanded, cfg, gateways, logger)
-	mux.ServeRoute("GET /healthz", api.ServeHealthz(data.ReadMarker, boot, func() string { return copies.ReadStatus().String() }, logger))
+	mux.RouteWithoutBody("GET /healthz", api.ServeHealthz(data.ReadMarker, boot, func() string { return copies.ReadStatus().String() }, logger))
 	bells := push.NewBells(data.Control, gateways)
-	mux.Route(push.Route, push.RelayBytesMax, bells.MakeRelay())
+	mux.RouteWithBody(push.Route, push.RelayBytesMax, bells.MakeRelay())
 
 	listener, err := net.Listen("tcp", cfg.Addr)
 	if err != nil {
