@@ -14,8 +14,8 @@ import (
 
 // Service is ChatService over what its reads return. Its methods are safe to call concurrently.
 type Service struct {
-	// UnimplementedChatService fails each method Service does not define with errors.ErrUnsupported, so an app sees
-	// the gap at once.
+	// UnimplementedChatService fails each method Service does not define with errors.ErrUnsupported, so an app sees the
+	// gap at once.
 	corev1.UnimplementedChatService
 	// host names the device's time zone, where a timeline ends each run's day.
 	host corev1.PlatformHostService
