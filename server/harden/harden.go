@@ -23,8 +23,8 @@
 // RedirectOutput, called before Apply and anything else at boot, leaves standard error to the logger alone and reduces
 // whatever else writes to standard output or error to a constant line.
 //
-// Trimmed, which server/sentry's New calls when error reports are on, fails unless the binary was built with -trimpath,
-// so that a report names each frame's file by its import path.
+// CheckBuildTrimmed, which server/sentry's New calls when error reports are on, fails unless the binary was built with
+// -trimpath, so that a report names each frame's file by its import path.
 package harden
 
 import (
@@ -41,10 +41,9 @@ const User = 65532
 // Umask makes every file and folder the server creates its own alone: no permission for its group or other users.
 const Umask = 0o077
 
-// Apply hardens the running process, whose data directory is dir (the package's doc says how). It runs before any file
+// Apply hardens the running process, whose data directory is dir, as the package's doc lists. It runs before any file
 // in dir is opened, and before the monitor starts the server, which then never runs as root, and runs Apply again for
-// itself. It sets the umask and turns core files off, whoever runs the server, then takes applyPerOS's step: on Linux,
-// dropping root and the checks after it; elsewhere, refusing root.
+// itself.
 func Apply(dir string) error {
 	unix.Umask(Umask)
 	if err := unix.Setrlimit(unix.RLIMIT_CORE, &unix.Rlimit{}); err != nil {
@@ -53,9 +52,9 @@ func Apply(dir string) error {
 	return applyPerOS(dir)
 }
 
-// Drop makes every thread of the process uid and gid, with no supplementary groups, which only root may do. syscall's
-// setgroups, setgid and setuid apply to every thread of a binary without cgo.
-func Drop(uid, gid int) error {
+// DropRoot makes every thread of the process uid and gid, with no supplementary groups, which only root may do.
+// syscall's setgroups, setgid and setuid apply to every thread of a binary without cgo.
+func DropRoot(uid, gid int) error {
 	if err := syscall.Setgroups(nil); err != nil {
 		return fmt.Errorf("drop root's groups: %w", err)
 	}

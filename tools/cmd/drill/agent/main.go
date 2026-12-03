@@ -159,7 +159,7 @@ func actAsServer(s server) error {
 	if os.Geteuid() != 0 || s.uid == 0 {
 		return nil
 	}
-	return harden.Drop(s.uid, s.gid)
+	return harden.DropRoot(s.uid, s.gid)
 }
 
 // server is the server process beside the agent and its monitor's, the server's real uid and gid, and which variables

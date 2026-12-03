@@ -13,8 +13,7 @@ import (
 // which every panic's and crash's report would carry to Sentry. server/sentry's New calls it when reports are on.
 func CheckBuildTrimmed() error { return checkTrimmed(debug.ReadBuildInfo()) }
 
-// checkTrimmed checks Trimmed over the build information debug.ReadBuildInfo gives, info and ok. Its refusal quotes
-// nothing.
+// checkTrimmed takes what debug.ReadBuildInfo returns, so a test can hand it any build. Its refusal quotes nothing.
 func checkTrimmed(info *debug.BuildInfo, ok bool) error {
 	if ok && slices.Contains(info.Settings, debug.BuildSetting{Key: "-trimpath", Value: "true"}) {
 		return nil

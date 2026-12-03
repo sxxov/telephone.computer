@@ -17,7 +17,6 @@ func openPipe() (read, write int, err error) {
 	return p[0], p[1], err
 }
 
-// redirect makes the descriptor to refer to what from does.
 func redirect(from, to int) error { return unix.Dup3(from, to, 0) }
 
 // chown hands dir, and everything in it, to id as uid and gid. A symbolic link is changed itself, never what it names.
@@ -40,7 +39,7 @@ func applyPerOS(dir string) error {
 		if err := os.Chmod(dir, 0o700); err != nil { // Fly makes the volume's root 0755
 			return fmt.Errorf("close the data directory to other users: %w", err)
 		}
-		if err := Drop(User, User); err != nil {
+		if err := DropRoot(User, User); err != nil {
 			return err
 		}
 	}

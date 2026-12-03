@@ -23,7 +23,6 @@ func openPipe() (read, write int, err error) {
 	return p[0], p[1], nil
 }
 
-// redirect makes the descriptor to refer to what from does.
 func redirect(from, to int) error { return unix.Dup2(from, to) }
 
 // applyPerOS takes Apply's step off Linux: it refuses root. It never touches the data directory: only Linux drops
