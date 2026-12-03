@@ -7,10 +7,9 @@ import (
 	"testing"
 )
 
-// OpenAI's answers as a strict stub gives them, built in the shapes OpenAI's API reference documents, for a test
-// whose model answers are its own literals. A test of what the real model says replays a cassette instead.
-
-// The endpoints of OpenAI's that the product calls, as a stub's exchanges name them.
+// The endpoints of OpenAI's that the product calls, as a stub's exchanges name them. The answers below are built in
+// the shapes OpenAI's API reference documents, for a test whose model answers are its own literals; a test of what the
+// real model says replays a cassette instead.
 const (
 	OpenAIResponsesURL  = "https://api.openai.com/v1/responses"
 	OpenAIEmbeddingsURL = "https://api.openai.com/v1/embeddings"
@@ -20,7 +19,7 @@ const (
 // 1,000 input tokens, 200 of them cached, and 300 output tokens, 100 of them reasoning.
 func AnswerOpenAI(t testing.TB, model, text string) Response {
 	t.Helper()
-	return turn(t, model, "completed", []any{
+	return buildResponsesAnswer(t, model, "completed", []any{
 		map[string]any{"type": "reasoning", "summary": []any{}},
 		makeMessage(map[string]any{"type": "output_text", "text": text}),
 	}, map[string]any{"usage": map[string]any{
@@ -32,26 +31,26 @@ func AnswerOpenAI(t testing.TB, model, text string) Response {
 // AnswerOpenAIRefusal is a completed Responses answer from model whose message refuses, with no usage.
 func AnswerOpenAIRefusal(t testing.TB, model string) Response {
 	t.Helper()
-	return turn(t, model, "completed", []any{makeMessage(map[string]any{"type": "refusal", "refusal": "no"})}, nil)
+	return buildResponsesAnswer(t, model, "completed", []any{makeMessage(map[string]any{"type": "refusal", "refusal": "no"})}, nil)
 }
 
 // AnswerOpenAIIncomplete is a Responses answer from model cut short, with no output and no usage, for reason as its
 // incomplete_details names it: max_output_tokens or content_filter.
 func AnswerOpenAIIncomplete(t testing.TB, model, reason string) Response {
 	t.Helper()
-	return turn(t, model, "incomplete", []any{}, map[string]any{"incomplete_details": map[string]any{"reason": reason}})
+	return buildResponsesAnswer(t, model, "incomplete", []any{}, map[string]any{"incomplete_details": map[string]any{"reason": reason}})
 }
 
 // AnswerOpenAIFunctionCall is a completed Responses answer from model that calls the function name with no arguments,
 // and has no usage.
 func AnswerOpenAIFunctionCall(t testing.TB, model, name string) Response {
 	t.Helper()
-	return turn(t, model, "completed",
+	return buildResponsesAnswer(t, model, "completed",
 		[]any{map[string]any{"type": "function_call", "call_id": "c", "name": name, "arguments": "{}"}}, nil)
 }
 
-// turn is a 200 Responses answer from model of status holding output, with more's fields beside them.
-func turn(t testing.TB, model, status string, output []any, more map[string]any) Response {
+// buildResponsesAnswer returns a 200 Responses answer from model of status holding output, with more's fields beside them.
+func buildResponsesAnswer(t testing.TB, model, status string, output []any, more map[string]any) Response {
 	t.Helper()
 	body := map[string]any{"object": "response", "status": status, "model": model, "output": output}
 	maps.Copy(body, more)

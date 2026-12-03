@@ -24,7 +24,7 @@ func ConnectError(err *connect.Error) (Response, error) {
 	return Response{Status: recorded.Code, Header: recorded.Header().Clone(), Body: recorded.Body.Bytes()}, nil
 }
 
-// errKept ends GetURL's call once its URL is kept, before the call goes anywhere.
+// errKept ends FormatConnectGetURL's call once its URL is kept, before the call goes anywhere.
 var errKept = errors.New("stub: the call's URL is kept, and it goes no further")
 
 // FormatConnectGetURL is the URL of a Connect client's call of procedure (a generated route, such as
@@ -45,7 +45,6 @@ func FormatConnectGetURL[Req any](baseURL, procedure string, req *Req) (string, 
 	return url, nil
 }
 
-// roundTripper is a function as an http.RoundTripper.
 type roundTripper func(*http.Request) (*http.Response, error)
 
 func (f roundTripper) RoundTrip(req *http.Request) (*http.Response, error) { return f(req) }
