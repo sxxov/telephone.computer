@@ -44,8 +44,7 @@ const (
 	queueSize = 16
 	// retryAfter is how long to send nothing after a 429 that names no time.
 	retryAfter = time.Minute
-	// client names this client to Sentry.
-	client = "telephone-computer-server/1"
+	clientName = "telephone-computer-server/1"
 	// NotSent is the message of a report Sentry did not take, which the restore drill finds in its log.
 	NotSent = "error report not sent"
 )
@@ -69,14 +68,14 @@ type Client struct {
 
 // New returns a client sending to the project reports names, through httpClient, logging what it fails to send to
 // logger, which should not report to it. With reports off (no SENTRY_DSN), it sends nothing and starts nothing. With
-// them on, it fails, and there is no client, unless the binary was built with -trimpath (harden.Trimmed): a report
-// names each frame's file as the build printed it.
+// them on, it fails, and there is no client, unless the binary was built with -trimpath
+// (harden.CheckBuildTrimmed): a report names each frame's file as the build printed it.
 func New(reports config.Reports, httpClient *http.Client, logger *slog.Logger) (*Client, error) {
-	return start(reports, httpClient, logger, harden.CheckBuildTrimmed)
+	return startClient(reports, httpClient, logger, harden.CheckBuildTrimmed)
 }
 
-// start is New, with trimmed checking the build.
-func start(
+// startClient takes the build check as an argument, so a test can refuse any build.
+func startClient(
 	reports config.Reports, httpClient *http.Client, logger *slog.Logger, trimmed func() error,
 ) (*Client, error) {
 	c := &Client{
@@ -91,11 +90,10 @@ func start(
 	if err := trimmed(); err != nil {
 		return nil, err
 	}
-	go c.send()
+	go c.sendQueued()
 	return c, nil
 }
 
-// IsOn reports whether c sends reports: whether its project's reports are on.
 func (c *Client) IsOn() bool { return c.reports.IsOn() }
 
 // Report queues r to be sent, unless one like it was queued within Every, the queue is full, or c is closed. It never
@@ -131,17 +129,16 @@ func (c *Client) Close(ctx context.Context) error {
 	}
 }
 
-func (c *Client) send() {
+func (c *Client) sendQueued() {
 	defer close(c.done)
 	for r := range c.queue {
-		if err := c.post(r); err != nil {
+		if err := c.postReport(r); err != nil {
 			c.logger.Warn(NotSent, logging.Attr.LogErr(err))
 		}
 	}
 }
 
-// post sends r as an event envelope.
-func (c *Client) post(r logging.Report) error {
+func (c *Client) postReport(r logging.Report) error {
 	c.mu.Lock()
 	quiet := c.quiet
 	c.mu.Unlock()
@@ -159,7 +156,7 @@ func (c *Client) post(r logging.Report) error {
 		return err
 	}
 	req.Header.Set("Content-Type", "application/x-sentry-envelope")
-	req.Header.Set("X-Sentry-Auth", "Sentry sentry_version=7, sentry_client="+client+", sentry_key="+c.reports.Key)
+	req.Header.Set("X-Sentry-Auth", "Sentry sentry_version=7, sentry_client="+clientName+", sentry_key="+c.reports.Key)
 	res, err := c.http.Do(req)
 	if err != nil {
 		return err
@@ -186,16 +183,16 @@ func (c *Client) post(r logging.Report) error {
 
 // formatFingerprint says which reports are alike: the same message, transaction, tags, panic type and innermost frame.
 func formatFingerprint(r logging.Report) string {
-	parts := append([]string{r.Message(), r.Transaction(), r.Exception()}, tagParts(r)...)
+	parts := append([]string{r.Message(), r.Transaction(), r.Exception()}, formatTags(r)...)
 	if frames := r.CloneFrames(); len(frames) > 0 {
 		parts = append(parts, frames[0].String())
 	}
 	return strings.Join(parts, "\x00")
 }
 
-// tagParts are r's tags as key=value, in key order: what tells alike reports apart beside the message, in
+// formatTags formats r's tags as key=value, in key order: what tells alike reports apart beside the message, in
 // formatFingerprint and in the fingerprint Sentry groups events by.
-func tagParts(r logging.Report) []string {
+func formatTags(r logging.Report) []string {
 	tags := r.CloneTags()
 	parts := make([]string, 0, len(tags))
 	for _, k := range slices.Sorted(maps.Keys(tags)) {
@@ -256,7 +253,7 @@ func encodeEnvelope(r logging.Report, environment string) ([]byte, error) {
 		EventID: hex.EncodeToString(id[:]), Timestamp: r.Time().UTC().Format(time.RFC3339Nano), Platform: "go",
 		Level: "error", Logger: "server", LogEntry: logEntry{r.Message()}, Transaction: r.Transaction(),
 		Environment: environment, Tags: r.CloneTags(), Extra: r.CloneExtra(),
-		Fingerprint: append([]string{"{{ default }}", r.Message(), r.Transaction()}, tagParts(r)...),
+		Fingerprint: append([]string{"{{ default }}", r.Message(), r.Transaction()}, formatTags(r)...),
 	}
 	if frames := r.CloneFrames(); r.Exception() != "" || len(frames) > 0 {
 		x := exception{Type: r.Exception(), Value: r.Message()}
