@@ -157,7 +157,6 @@ func (c *client) listCalls() []string {
 // plain is a client whose connector has no background sync: it offers bridgev2's NetworkAPI alone.
 type plain struct{ bridgev2.NetworkAPI }
 
-// findClient finds the test client behind ul.
 func findClient(ul *bridgev2.UserLogin) *client {
 	if p, ok := ul.Client.(plain); ok {
 		return p.NetworkAPI.(*client)
@@ -196,7 +195,7 @@ func startLifecycle(db *sql.DB, host corev1.PlatformHostService, transport http.
 	c := New(host, transport, nil, logging.New(io.Discard))
 	c.bridge.Store(br.Bridge)
 	c.probe = func(ctx context.Context, ul *bridgev2.UserLogin) error { return findClient(ul).probe(ctx) }
-	c.named = func(reference string) *bridgev2.UserLogin {
+	c.findPushLogin = func(reference string) *bridgev2.UserLogin {
 		for _, ul := range br.GetAllCachedUserLogins() {
 			if findClient(ul).pushReference() == reference {
 				return ul
@@ -207,7 +206,6 @@ func startLifecycle(db *sql.DB, host corev1.PlatformHostService, transport http.
 	return c, br, nil
 }
 
-// stampDeadline returns a deadline d from now.
 func stampDeadline(d time.Duration) *timestamppb.Timestamp { return timestamppb.New(time.Now().Add(d)) }
 
 // deriveLatestAnswer returns when a call whose deadline is d from now answers at the latest: deadlineMargin before it.
@@ -251,7 +249,6 @@ func refresh(d time.Duration) step {
 	return func(c *Service, _, _ *client) error { return wake(c, "", d) }
 }
 
-// reportConnectivity reports the device's connectivity.
 func reportConnectivity(online bool) step {
 	return func(c *Service, _, _ *client) error {
 		_, err := c.NetworkChanged(context.Background(), &corev1.NetworkChangedRequest{Online: online})
@@ -259,8 +256,8 @@ func reportConnectivity(online bool) step {
 	}
 }
 
-// meet sets what a's and b's probes meet.
-func meet(toA, toB conn) step {
+// setProbeConns sets what a's and b's probes meet.
+func setProbeConns(toA, toB conn) step {
 	return func(_ *Service, a, b *client) error {
 		a.set(toA)
 		b.set(toB)
@@ -407,18 +404,18 @@ var scenarios = map[string]scenario{
 		a:     []string{"connect@0s", "probe@0s"}, b: []string{"connect@0s", "probe@0s"},
 	},
 	"a dead connection fails Foreground's probe at once, and every connection is reset": {
-		steps: []step{sendForeground, meet(closed, alive), sendForeground},
+		steps: []step{sendForeground, setProbeConns(closed, alive), sendForeground},
 		a:     []string{"connect@0s", "probe@0s", "reset@0s"}, b: []string{"connect@0s", "probe@0s", "reset@0s"},
 	},
 	// The replay's claim at L1.
 	"a half-open connection is reset with every other once probeDeadline runs out": {
-		steps: []step{sendForeground, meet(alive, halfOpen), sendForeground},
+		steps: []step{sendForeground, setProbeConns(alive, halfOpen), sendForeground},
 		took:  probeDeadline,
 		a:     []string{"connect@0s", "probe@0s", stampCall("reset", probeDeadline)},
 		b:     []string{"connect@0s", "probe@0s", stampCall("reset", probeDeadline)},
 	},
 	"a dead connection ends the probe of a half-open one at once": {
-		steps: []step{sendForeground, meet(closed, halfOpen), sendForeground},
+		steps: []step{sendForeground, setProbeConns(closed, halfOpen), sendForeground},
 		a:     []string{"connect@0s", "probe@0s", "reset@0s"}, b: []string{"connect@0s", "probe@0s", "reset@0s"},
 	},
 	"Background keeps the connections for backgroundGrace, then disconnects every login and answers": {
@@ -430,14 +427,16 @@ var scenarios = map[string]scenario{
 	"Background answers deadlineMargin before a deadline within its grace, disconnected": {
 		steps: []step{sendForeground, sendBackground(near)},
 		took:  deriveLatestAnswer(near),
-		a:     []string{"connect@0s", stampCall("disconnect", deriveLatestAnswer(near))}, b: []string{"connect@0s", stampCall("disconnect", deriveLatestAnswer(near))},
+		a:     []string{"connect@0s", stampCall("disconnect", deriveLatestAnswer(near))},
+		b:     []string{"connect@0s", stampCall("disconnect", deriveLatestAnswer(near))},
 	},
 	// bridgev2 reconnects a login an unknown error left only when unknown_error_auto_reconnect is set, which the
 	// product's config leaves unset: an hour on, nothing has reconnected behind the lifecycle.
 	"an unknown error, then Background, leaves nothing reconnecting": {
 		steps: []step{sendForeground, failUnknown, sendBackground(near)}, idle: time.Hour,
 		took: deriveLatestAnswer(near) + time.Hour,
-		a:    []string{"connect@0s", stampCall("disconnect", deriveLatestAnswer(near))}, b: []string{"connect@0s", stampCall("disconnect", deriveLatestAnswer(near))},
+		a:    []string{"connect@0s", stampCall("disconnect", deriveLatestAnswer(near))},
+		b:    []string{"connect@0s", stampCall("disconnect", deriveLatestAnswer(near))},
 	},
 	// bridgev2's UserLogin.Disconnect disconnects a login once in its life.
 	"every Background disconnects every login, the second as the first": {
@@ -505,7 +504,7 @@ var scenarios = map[string]scenario{
 	},
 	"no doorbell names a login while the core registers no push channel": {
 		steps: []step{func(c *Service, _, _ *client) error {
-			c.named = nil
+			c.findPushLogin = nil
 			return nil
 		}, ring(time.Minute)},
 	},
@@ -515,8 +514,8 @@ var scenarios = map[string]scenario{
 		steps: []step{func(c *Service, a, _ *client) error {
 			a.broken = errors.New("logged out of " + sink.Sentinel)
 			err := wake(c, a.formatDoorbell(), near)
-			if !errors.Is(err, errPass) {
-				return fmt.Errorf("Wake = %v; want errPass", err)
+			if !errors.Is(err, errBackgroundSync) {
+				return fmt.Errorf("Wake = %v; want errBackgroundSync", err)
 			}
 			if form, ok := sink.FindSentinel(err.Error()); ok {
 				return fmt.Errorf("Wake's error holds the connector's text, %s", form)
@@ -534,25 +533,30 @@ var scenarios = map[string]scenario{
 	"Foreground ends a doorbell's connection without background sync, and connects every login afresh": {
 		steps: []step{disableBackgroundSync}, meanwhile: []step{ring(time.Minute)}, then: []step{sendForeground},
 		took: later,
-		a:    []string{"connect@0s", stampCall("disconnect", later), stampCall("connect", later)}, b: []string{stampCall("connect", later)},
+		a:    []string{"connect@0s", stampCall("disconnect", later), stampCall("connect", later)},
+		b:    []string{stampCall("connect", later)},
 	},
 	"a refresh connects every login for refreshFor, and runs no background pass": {
 		steps: []step{refresh(time.Minute)},
 		took:  refreshFor,
-		a:     []string{"connect@0s", stampCall("disconnect", refreshFor)}, b: []string{"connect@0s", stampCall("disconnect", refreshFor)},
+		a:     []string{"connect@0s", stampCall("disconnect", refreshFor)},
+		b:     []string{"connect@0s", stampCall("disconnect", refreshFor)},
 	},
 	"a refresh answers deadlineMargin before a near deadline, disconnected": {
 		steps: []step{refresh(near)},
 		took:  deriveLatestAnswer(near),
-		a:     []string{"connect@0s", stampCall("disconnect", deriveLatestAnswer(near))}, b: []string{"connect@0s", stampCall("disconnect", deriveLatestAnswer(near))},
+		a:     []string{"connect@0s", stampCall("disconnect", deriveLatestAnswer(near))},
+		b:     []string{"connect@0s", stampCall("disconnect", deriveLatestAnswer(near))},
 	},
 	// The systems debugger's case: the sockets go half-open while the OS sleeps the device. Outside the foreground
 	// the core trusts no connection.
 	"a refresh connects afresh, whatever the sockets seemed": {
-		steps: []step{sendForeground, sendBackground(near), meet(halfOpen, halfOpen), refresh(near)},
+		steps: []step{sendForeground, sendBackground(near), setProbeConns(halfOpen, halfOpen), refresh(near)},
 		took:  2 * deriveLatestAnswer(near),
-		a:     []string{"connect@0s", stampCall("disconnect", deriveLatestAnswer(near)), stampCall("connect", deriveLatestAnswer(near)), stampCall("disconnect", 2*deriveLatestAnswer(near))},
-		b:     []string{"connect@0s", stampCall("disconnect", deriveLatestAnswer(near)), stampCall("connect", deriveLatestAnswer(near)), stampCall("disconnect", 2*deriveLatestAnswer(near))},
+		a: []string{"connect@0s", stampCall("disconnect", deriveLatestAnswer(near)),
+			stampCall("connect", deriveLatestAnswer(near)), stampCall("disconnect", 2*deriveLatestAnswer(near))},
+		b: []string{"connect@0s", stampCall("disconnect", deriveLatestAnswer(near)),
+			stampCall("connect", deriveLatestAnswer(near)), stampCall("disconnect", 2*deriveLatestAnswer(near))},
 	},
 	"Wake does nothing in the foreground": {
 		steps: []step{sendForeground, ring(time.Minute), refresh(time.Minute)},

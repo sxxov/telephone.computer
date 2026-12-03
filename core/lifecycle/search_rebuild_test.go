@@ -21,7 +21,7 @@ func TestSearchRebuildAdvancesOnlyInTheForeground(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		ctx := t.Context()
-		c, db := startSearchRebuild(t, 390)
+		c, db := startLifecycleOverStaleIndex(t, 390)
 		assertSearchCursor(t, db, 0)
 		if _, err := c.Foreground(ctx, &corev1.ForegroundRequest{}); err != nil {
 			t.Fatal(err)
@@ -48,7 +48,7 @@ func TestSearchRebuildRetriesOnTheNextForegroundAfterAStepError(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		ctx := t.Context()
-		c, db := startSearchRebuild(t, 1)
+		c, db := startLifecycleOverStaleIndex(t, 1)
 		// An unknown source format makes SQLite reject the step before its cursor can advance.
 		if _, err := db.ExecContext(ctx, `UPDATE search_rebuild SET source = 0`); err != nil {
 			t.Fatal(err)
@@ -68,7 +68,7 @@ func TestSearchRebuildRetriesOnTheNextForegroundAfterAStepError(t *testing.T) {
 	})
 }
 
-func startSearchRebuild(t *testing.T, count int) (*Service, *sql.DB) {
+func startLifecycleOverStaleIndex(t *testing.T, count int) (*Service, *sql.DB) {
 	ctx := t.Context()
 	dir := t.TempDir()
 	path := filepath.Join(dir, "core.sqlite")
@@ -90,7 +90,8 @@ func startSearchRebuild(t *testing.T, count int) (*Service, *sql.DB) {
 		}
 	})
 	// The store tests use differing encodings. Here the cursor is enough to observe actual lifecycle work.
-	if _, err := db.ExecContext(ctx, `UPDATE search_rebuild SET high_water = (SELECT seq FROM sqlite_sequence WHERE name = 'message')`); err != nil {
+	if _, err := db.ExecContext(ctx,
+		`UPDATE search_rebuild SET high_water = (SELECT seq FROM sqlite_sequence WHERE name = 'message')`); err != nil {
 		t.Fatal(err)
 	}
 

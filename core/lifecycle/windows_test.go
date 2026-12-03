@@ -33,7 +33,9 @@ func closeLifecycle(c *Service, br *network.Bridge) error {
 // paid for with no end, assigns backend.ChatKey's chat, and each after it, which names that state's ETag, with Not
 // Modified, but the last when failLast, which fails; then the uploads of seeded("alice", sentAt)'s window, answered in
 // turn from answers, each with its answer, or, when it is nil, as Unavailable.
-func answerStates(n int, failLast bool, sentAt time.Time, answers []*apiv1.UploadWindowResponse) ([]stub.Exchange, error) {
+func answerStates(n int, failLast bool, sentAt time.Time, answers []*apiv1.UploadWindowResponse) ([]stub.Exchange,
+	error,
+) {
 	var out []stub.Exchange
 	paid := backend.MakePaidState(1, backend.ChatKey)
 	tag, err := backend.DeriveETag(paid)
@@ -106,7 +108,8 @@ func TestTheLifecycleDrivesTheMemoryWindows(t *testing.T) {
 	}{
 		"a refresh whose read fails uploads nothing on the state the device holds": {
 			reads: 2, failLast: true, answers: []*apiv1.UploadWindowResponse{pending},
-			steps:   []timed{{0, sendForeground}, {0, sendBackground(0)}, {2 * time.Minute, expectFailure(refresh(time.Minute))}},
+			steps: []timed{{0, sendForeground}, {0, sendBackground(0)},
+				{2 * time.Minute, expectFailure(refresh(time.Minute))}},
 			uploads: []time.Duration{0},
 		},
 		"Foreground uploads at once, and Background stops the uploads until the next Foreground": {

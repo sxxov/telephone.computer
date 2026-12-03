@@ -48,9 +48,9 @@ const (
 var (
 	// errForeground ends a Background or Wake, waiting for its turn or running, when the app comes to the foreground.
 	errForeground = errors.New("the app came to the foreground")
-	// errPass is Wake's failure when a login's background sync failed rather than ran out of time. It carries none of
-	// the connector's text, which may name accounts.
-	errPass = errors.New("wake: a login's background sync failed")
+	// errBackgroundSync fails a Wake whose login's background sync failed rather than ran out of time. It carries none
+	// of the connector's text, which may name accounts.
+	errBackgroundSync = errors.New("wake: a login's background sync failed")
 )
 
 // Service is LifecycleService, and the core's state between the OS's lifecycle calls. A call has the turn for its
@@ -59,7 +59,7 @@ type Service struct {
 	// UnimplementedLifecycleService fails each method Service does not define with errors.ErrUnsupported, so an app sees
 	// the gap at once.
 	corev1.UnimplementedLifecycleService
-	// host is the app, which answers what only it can do: its keychain and its time zone. Sign-in is its first caller.
+	// host is the app, which answers what only it can do: its keychain and its time zone.
 	host    corev1.PlatformHostService
 	log     *slog.Logger
 	network *bridge.Network
@@ -75,13 +75,12 @@ type Service struct {
 	matrix atomic.Pointer[bridge.Connector]
 	// probe is the network package's liveness probe, which Foreground runs on each login.
 	probe bridge.Probe
-	// named finds the login a doorbell names, by the reference the core minted when it registered that login's push
-	// channel, or returns nil. It is nil while the core registers no push channel.
-	named func(reference string) *bridgev2.UserLogin
+	// findPushLogin takes the reference the core minted when it registered a login's push channel, which a doorbell
+	// names. It is nil while the core registers no push channel.
+	findPushLogin func(reference string) *bridgev2.UserLogin
 	// windows is the memory windows (core/sync), which Start makes when the app names our server; nil until then, and
 	// for a core that names none.
-	windows atomic.Pointer[coresync.Sync]
-	// transport carries the core's calls to our server: the one New was given.
+	windows   atomic.Pointer[coresync.Sync]
 	transport http.RoundTripper
 
 	// turn holds a token while a lifecycle call runs. Foreground, NetworkChanged and Close wait for it as long as it
@@ -129,15 +128,14 @@ func New(host corev1.PlatformHostService, transport http.RoundTripper, network *
 	return l
 }
 
-// Start opens and migrates core.sqlite, and starts the configured network's
-// bridge. The request's data directory must exist. A second Start fails. When the request names our server, Start
-// makes the memory windows, which the lifecycle runs. The request is trusted (RFC §8.3), its server's URL with it
-// (coresync.NewClient).
+// Start opens and migrates core.sqlite, and starts the configured network's bridge. The request's data directory must
+// exist. A second Start fails. When the request names our server, Start makes the memory windows, which the lifecycle
+// runs. The request is trusted (RFC §8.3), its server's URL with it (coresync.NewClient).
 func (l *Service) Start(ctx context.Context, req *corev1.StartRequest) (*corev1.StartResponse, error) {
-	if !l.enter(ctx) {
+	if !l.takeTurn(ctx) {
 		return nil, ctx.Err()
 	}
-	defer l.leave()
+	defer l.returnTurn()
 	if l.store.Load() != nil {
 		return nil, errors.New("start: the core has already started")
 	}
@@ -165,8 +163,8 @@ func (l *Service) Start(ctx context.Context, req *corev1.StartRequest) (*corev1.
 // progress (account's Close), all under the turn; then it stops the bridge it started, and closes core.sqlite. The core
 // takes no call after it.
 func (l *Service) Close(closeLinks func()) error {
-	l.enter(context.Background())
-	defer l.leave()
+	l.takeTurn(context.Background())
+	defer l.returnTurn()
 	l.searchRebuild.stop(context.Background())
 	l.uploads.stop(context.Background())
 	l.passes.Wait()
@@ -178,7 +176,7 @@ func (l *Service) Close(closeLinks func()) error {
 		}
 		l.connected = false
 	} else if l.connected {
-		l.disconnectLifecycle()
+		l.disconnectLogins()
 	}
 	l.windows.Store(nil)
 	if s := l.store.Swap(nil); s != nil {
@@ -237,24 +235,24 @@ func (l *Service) TrackLifecycleCall(ctx context.Context, method string) context
 	case corev1.LifecycleServiceForegroundProcedure,
 		corev1.LifecycleServiceBackgroundProcedure,
 		corev1.LifecycleServiceWakeProcedure:
-		return context.WithValue(ctx, sentKey{}, l.count(method == corev1.LifecycleServiceForegroundProcedure))
+		return context.WithValue(ctx, sentKey{}, l.countSentCall(method == corev1.LifecycleServiceForegroundProcedure))
 	}
 	return ctx
 }
 
-// countSent returns the count of Foregrounds the app had sent when it sent the call ctx runs, its own included: as
+// readSentCount returns the count of Foregrounds the app had sent when it sent the call ctx runs, its own included: as
 // TrackLifecycleCall counted it, or counted now for a call made without TrackLifecycleCall.
-func (l *Service) countSent(ctx context.Context, foreground bool) uint64 {
+func (l *Service) readSentCount(ctx context.Context, foreground bool) uint64 {
 	if n, ok := ctx.Value(sentKey{}).(uint64); ok {
 		return n
 	}
-	return l.count(foreground)
+	return l.countSentCall(foreground)
 }
 
-// count counts a lifecycle call the app sends now, and returns the count of Foregrounds sent so far. A Foreground ends
-// every Background and Wake sent before it, waiting for its turn or running, before it returns, so Foreground never
-// waits one out. It ends them under the lock that checkEnded reads under, so none that takes the turn meanwhile runs.
-func (l *Service) count(foreground bool) uint64 {
+// countSentCall returns the count of Foregrounds sent so far. A Foreground ends every Background and Wake sent before
+// it, waiting for its turn or running, before it returns, so Foreground never waits one out. It ends them under the
+// lock that checkEnded reads under, so none that takes the turn meanwhile runs.
+func (l *Service) countSentCall(foreground bool) uint64 {
 	l.sent.Lock()
 	defer l.sent.Unlock()
 	if foreground {
@@ -266,10 +264,9 @@ func (l *Service) count(foreground bool) uint64 {
 	return l.sent.foregrounds
 }
 
-// enter waits for the turn until ctx ends, and reports whether it took it. A free turn is taken even once ctx has
-// ended, so a Background whose deadline has passed still disconnects. Under a ctx that never ends it waits as long as
-// it takes.
-func (l *Service) enter(ctx context.Context) bool {
+// takeTurn waits for the turn until ctx ends. A free turn is taken even once ctx has ended, so a Background whose
+// deadline has passed still disconnects.
+func (l *Service) takeTurn(ctx context.Context) bool {
 	select {
 	case l.turn <- struct{}{}:
 		return true
@@ -283,8 +280,7 @@ func (l *Service) enter(ctx context.Context) bool {
 	}
 }
 
-// leave gives the turn back.
-func (l *Service) leave() { <-l.turn }
+func (l *Service) returnTurn() { <-l.turn }
 
 // Foreground ends every Background and Wake sent before it. It starts the upload loop of the memory windows, which
 // runs until the next Background (Sync.Run). It connects every login if they are not connected; otherwise it probes
@@ -292,9 +288,9 @@ func (l *Service) leave() { <-l.turn }
 // returns once every probe has passed or the reset is done. While the OS reports no network it probes nothing:
 // NetworkChanged resets the connections once the network returns.
 func (l *Service) Foreground(ctx context.Context, _ *corev1.ForegroundRequest) (*corev1.ForegroundResponse, error) {
-	l.countSent(ctx, true)
-	l.enter(context.Background())
-	defer l.leave()
+	l.readSentCount(ctx, true)
+	l.takeTurn(context.Background())
+	defer l.returnTurn()
 	l.foreground = true
 	l.startWindowUploads(ctx)
 	l.startSearchRebuild(ctx)
@@ -302,7 +298,7 @@ func (l *Service) Foreground(ctx context.Context, _ *corev1.ForegroundRequest) (
 	case !l.connected:
 		l.connected = true
 		// A connection lives, and reconnects, on its own after Foreground answers, so it keeps ctx's values alone.
-		l.connect(context.WithoutCancel(ctx))
+		l.connectLogins(context.WithoutCancel(ctx))
 	case !l.offline && l.probeLogins(ctx):
 		l.bridge.Load().ResetNetworkConnections()
 	}
@@ -329,18 +325,18 @@ func (l *Service) probeLogins(ctx context.Context) bool {
 }
 
 // Background cancels the search rebuild and memory uploads, waiting until deadlineMargin before the request's
-// deadline. Away from the foreground a suspended app plans nothing, and a Wake uploads instead. Then it
-// keeps the connections for its grace, backgroundGrace, ending by then too, so a quick return to the app keeps them;
-// then it disconnects every login and returns. A missing deadline reads as 1970, as Wake's does, so a Background
-// without one disconnects at once. Foreground ends the grace early, and the connections stay; a Background sent
-// before the latest Foreground does nothing, as does one whose deadline passes while it waits for its turn.
+// deadline. Away from the foreground a suspended app plans nothing, and a Wake uploads instead. Then it keeps the
+// connections for its grace, backgroundGrace, ending by then too, so a quick return to the app keeps them; then it
+// disconnects every login and returns. A missing deadline reads as 1970, as Wake's does, so a Background without one
+// disconnects at once. Foreground ends the grace early, and the connections stay; a Background sent before the latest
+// Foreground does nothing, as does one whose deadline passes while it waits for its turn.
 func (l *Service) Background(ctx context.Context, req *corev1.BackgroundRequest) (*corev1.BackgroundResponse, error) {
-	ctx, end := l.makePreemptible(ctx, l.countSent(ctx, false), req.GetDeadline().AsTime().Add(-deadlineMargin))
+	ctx, end := l.makePreemptible(ctx, l.readSentCount(ctx, false), req.GetDeadline().AsTime().Add(-deadlineMargin))
 	defer end()
-	if !l.enter(ctx) {
+	if !l.takeTurn(ctx) {
 		return &corev1.BackgroundResponse{}, nil
 	}
-	defer l.leave()
+	defer l.returnTurn()
 	if l.isForegrounded(ctx) {
 		return &corev1.BackgroundResponse{}, nil
 	}
@@ -348,27 +344,27 @@ func (l *Service) Background(ctx context.Context, req *corev1.BackgroundRequest)
 	l.searchRebuild.stop(ctx)
 	l.uploads.stop(ctx)
 	if l.connected {
-		l.hold(ctx, backgroundGrace)
+		l.holdConnections(ctx, backgroundGrace)
 	}
 	return &corev1.BackgroundResponse{}, nil
 }
 
 // Wake runs one bounded pass while the app is away, and returns deadlineMargin before the request's deadline at the
-// latest. A doorbell runs the background sync of the one login it names, with nothing of the doorbell, or connects
-// that login for refreshFor when its connector has no background sync (pass), and runs nothing when it names no login
-// the core knows: running another login would show its network that the two accounts are linked. A refresh, which has
-// no doorbell, connects every login for refreshFor and then disconnects them; it runs no background sync, which would
-// read a doorbell. In the foreground Wake does nothing. Outside it the core trusts no connection, since its timers
-// stop while the OS suspends it, so a login still marked connected is disconnected first: a connected client refuses
-// to connect again. Once that is done, Wake gives the turn back and runs one pass of the memory windows in the time
-// left: it plans what arrived and uploads what is due, with no live upload waiting for its summary. The pass calls the
-// host and our server, so it runs outside the turn, and no lifecycle call waits on them. Foreground ends a pass at
+// latest. A doorbell runs the background sync of the one login it names, with nothing of the doorbell, or connects that
+// login for refreshFor when its connector has no background sync (runBackgroundSync), and runs nothing when it names no
+// login the core knows: running another login would show its network that the two accounts are linked. A refresh, which
+// has no doorbell, connects every login for refreshFor and then disconnects them; it runs no background sync, which
+// would read a doorbell. In the foreground Wake does nothing. Outside it the core trusts no connection, since its
+// timers stop while the OS suspends it, so a login still marked connected is disconnected first: a connected client
+// refuses to connect again. Once that is done, Wake gives the turn back and runs one pass of the memory windows in the
+// time left: it plans what arrived and uploads what is due, with no live upload waiting for its summary. The pass calls
+// the host and our server, so it runs outside the turn, and no lifecycle call waits on them. Foreground ends a pass at
 // once, and a refresh's connections stay. A Wake sent before the latest Foreground does nothing, as does one whose
 // deadline has passed, or passes while it waits for its turn; a missing deadline reads as 1970.
 func (l *Service) Wake(ctx context.Context, req *corev1.WakeRequest) (*corev1.WakeResponse, error) {
-	ctx, end := l.makePreemptible(ctx, l.countSent(ctx, false), req.GetDeadline().AsTime().Add(-deadlineMargin))
+	ctx, end := l.makePreemptible(ctx, l.readSentCount(ctx, false), req.GetDeadline().AsTime().Add(-deadlineMargin))
 	defer end()
-	synced, woke := l.takeWakeTurn(ctx, sensitive.NewIdentifier(req.GetDoorbell()))
+	synced, woke := l.runWakeTurn(ctx, sensitive.NewIdentifier(req.GetDoorbell()))
 	if !woke {
 		return &corev1.WakeResponse{}, nil
 	}
@@ -380,19 +376,18 @@ func (l *Service) Wake(ctx context.Context, req *corev1.WakeRequest) (*corev1.Wa
 	return &corev1.WakeResponse{}, nil
 }
 
-// takeWakeTurn returns Wake's turn: it takes the turn, and reports whether the Wake runs, which it counts in passes for
-// the pass that follows the turn, with the background sync's failure, if its doorbell's login had one. A refresh, which
-// has no doorbell, connects every login for refreshFor and then disconnects them.
-func (l *Service) takeWakeTurn(ctx context.Context, payload sensitive.Identifier) (synced error, woke bool) {
-	if !l.enter(ctx) {
+// runWakeTurn runs what Wake does under the turn, and reports whether the Wake runs, which it counts in passes for the
+// pass that follows the turn, with the background sync's failure, if its doorbell's login had one.
+func (l *Service) runWakeTurn(ctx context.Context, payload sensitive.Identifier) (synced error, woke bool) {
+	if !l.takeTurn(ctx) {
 		return nil, false
 	}
-	defer l.leave()
+	defer l.returnTurn()
 	if l.foreground || l.checkEnded(ctx) != nil {
 		return nil, false
 	}
 	if l.connected {
-		l.disconnectLifecycle()
+		l.disconnectLogins()
 	}
 	l.passes.Add(1)
 	login, params, err := doorbell.Decode(payload)
@@ -401,30 +396,29 @@ func (l *Service) takeWakeTurn(ctx context.Context, payload sensitive.Identifier
 	}
 	if params == nil {
 		l.connected = true
-		// The connections end when hold disconnects them, so they keep ctx's values alone.
-		l.connect(context.WithoutCancel(ctx))
-		l.hold(ctx, refreshFor)
+		// The connections end when holdConnections disconnects them, so they keep ctx's values alone.
+		l.connectLogins(context.WithoutCancel(ctx))
+		l.holdConnections(ctx, refreshFor)
 		return nil, true
 	}
-	if ul := l.findLogin(login); ul != nil {
-		return pass(ctx, ul, params), true
+	if ul := l.findDoorbellLogin(login); ul != nil {
+		return runBackgroundSync(ctx, ul, params), true
 	}
 	return nil, true
 }
 
-// findLogin finds a login by its push reference, or returns nil.
-func (l *Service) findLogin(reference string) *bridgev2.UserLogin {
-	if l.named == nil || reference == "" {
+func (l *Service) findDoorbellLogin(reference string) *bridgev2.UserLogin {
+	if l.findPushLogin == nil || reference == "" {
 		return nil
 	}
-	return l.named(reference)
+	return l.findPushLogin(reference)
 }
 
-// pass runs ul's background sync within ctx, with the params doorbell.Decode gave, as bridgev2's RunOnce
-// runs a login's. A connector with no background sync has its login connected for at most refreshFor instead, as
-// RunOnce's fallback does, and then disconnected, even when a Foreground ends the pass: that Foreground then connects
-// every login.
-func pass(ctx context.Context, ul *bridgev2.UserLogin, params *bridgev2.ConnectBackgroundParams) error {
+// runBackgroundSync runs ul's background sync with the params doorbell.Decode gave, as bridgev2's RunOnce runs a
+// login's. A connector with no background sync has its login connected for at most refreshFor instead, as RunOnce's
+// fallback does, and then disconnected, even when a Foreground ends the pass: that Foreground then connects every
+// login.
+func runBackgroundSync(ctx context.Context, ul *bridgev2.UserLogin, params *bridgev2.ConnectBackgroundParams) error {
 	ctx = ul.Log.WithContext(ctx)
 	client, ok := ul.Client.(bridgev2.BackgroundSyncingNetworkAPI)
 	if !ok {
@@ -437,25 +431,25 @@ func pass(ctx context.Context, ul *bridgev2.UserLogin, params *bridgev2.ConnectB
 	}
 	// A pass that ran out of time did what it could, and the next catches up the rest.
 	if client.ConnectBackground(ctx, params) != nil && ctx.Err() == nil {
-		return errPass
+		return errBackgroundSync
 	}
 	return nil
 }
 
-// hold keeps the connections for at most d, ending when ctx does, then disconnects every login, unless the app came to
-// the foreground: then the connections stay. The caller has the turn.
-func (l *Service) hold(ctx context.Context, d time.Duration) {
+// holdConnections keeps the connections for at most d, ending when ctx does, then disconnects every login, unless the
+// app came to the foreground: then the connections stay. The caller has the turn.
+func (l *Service) holdConnections(ctx context.Context, d time.Duration) {
 	held, cancel := context.WithTimeout(ctx, d)
 	defer cancel()
 	<-held.Done()
 	if !l.isForegrounded(ctx) {
-		l.disconnectLifecycle()
+		l.disconnectLogins()
 	}
 }
 
-// checkEnded returns why the call ctx runs has ended, or nil while it runs; preemptible made ctx. It waits out a
-// Foreground that is ending calls: one Foreground ends first can hand the turn to one it has yet to end, and this is
-// how the call that takes it finds out.
+// checkEnded returns why the call ctx runs has ended, or nil while it runs; makePreemptible made ctx. It waits out a
+// Foreground that is ending calls: a call that Foreground ends first can hand the turn to one it has yet to end, and
+// this is how the call that takes it finds out.
 func (l *Service) checkEnded(ctx context.Context) error {
 	l.sent.Lock()
 	defer l.sent.Unlock()
@@ -468,7 +462,7 @@ func (l *Service) isForegrounded(ctx context.Context) bool {
 }
 
 // makePreemptible bounds ctx by until, and lets a Foreground end it with errForeground, while the call waits for its
-// turn or runs: at once when the app sent a Foreground after it sent this call, of which countSent is the count. The
+// turn or runs: at once when the app sent a Foreground after it sent this call, which sent counted (readSentCount). The
 // caller calls end once its run is over.
 func (l *Service) makePreemptible(ctx context.Context, sent uint64, until time.Time) (_ context.Context, end func()) {
 	ctx, cancel := context.WithDeadline(ctx, until)
@@ -494,8 +488,8 @@ func (l *Service) makePreemptible(ctx context.Context, sent uint64, until time.T
 // back uploads at once.
 func (l *Service) NetworkChanged(_ context.Context, req *corev1.NetworkChangedRequest,
 ) (*corev1.NetworkChangedResponse, error) {
-	l.enter(context.Background())
-	defer l.leave()
+	l.takeTurn(context.Background())
+	defer l.returnTurn()
 	l.offline = !req.GetOnline()
 	if req.GetOnline() && l.foreground {
 		if br := l.bridge.Load(); br != nil {
@@ -506,15 +500,15 @@ func (l *Service) NetworkChanged(_ context.Context, req *corev1.NetworkChangedRe
 	return &corev1.NetworkChangedResponse{}, nil
 }
 
-// connect connects every login's client, as bridgev2's StartLogins does, but starts no backfill queue: StartLogins
-// starts another on every call. The caller has the turn.
-func (l *Service) connect(ctx context.Context) {
+// connectLogins connects as bridgev2's StartLogins does, but starts no backfill queue: StartLogins starts another on
+// every call. The caller has the turn.
+func (l *Service) connectLogins(ctx context.Context) {
 	l.visitLogins(func(ul *bridgev2.UserLogin) { ul.Client.Connect(ul.Log.WithContext(ctx)) })
 }
 
-// disconnectLifecycle disconnects every login's client. It calls the client, never UserLogin.Disconnect, which
-// disconnects a login once in its life, so the next Background would leave it connected. The caller has the turn.
-func (l *Service) disconnectLifecycle() {
+// disconnectLogins calls each login's client, never UserLogin.Disconnect, which disconnects a login once in its life,
+// so the next Background would leave it connected. The caller has the turn.
+func (l *Service) disconnectLogins() {
 	l.connected = false
 	l.visitLogins(func(ul *bridgev2.UserLogin) { ul.Client.Disconnect() })
 }

@@ -8,7 +8,7 @@ import (
 	"telephone.computer/shared/tokenizer/rebuild"
 )
 
-// startSearchRebuild starts one foreground worker after the store has opened. The caller has the lifecycle turn.
+// startSearchRebuild starts once Start has opened the store. The caller has the turn.
 func (l *Service) startSearchRebuild(ctx context.Context) {
 	if s := l.store.Load(); s != nil {
 		l.searchRebuild.start(ctx, func(ctx context.Context) { l.rebuildSearch(ctx, s) })
