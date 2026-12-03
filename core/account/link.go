@@ -159,9 +159,9 @@ func (s *Service) CancelLink(_ context.Context, req *corev1.CancelLinkRequest) (
 	return &corev1.CancelLinkResponse{}, nil
 }
 
-// ObserveLink sends the link's current step once it has one, then each change: a new step replaces the row, a
-// failed check updates it, and a canceled link removes it. A Complete or Failed row is the last, after which it ends,
-// as it does once the link is gone; a key that names no link sends no rows and ends.
+// ObserveLink sends the link's current step once it has one, then each change: a new step replaces the row, a failed
+// check updates it, and a canceled link removes it. A Complete or Failed row is the last, after which it ends, as it
+// does once the link is gone; a key that names no link sends no rows and ends.
 func (s *Service) ObserveLink(ctx context.Context, req *corev1.ObserveLinkRequest,
 	send func(*corev1.ObserveLinkResponse) error,
 ) error {

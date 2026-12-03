@@ -117,8 +117,8 @@ func (p cookiesOnly) SubmitCookies(ctx context.Context, values map[string]string
 
 func (p cookiesOnly) Cancel() { p.s.Cancel() }
 
-// makeRun returns a run of process, a link on the test network's flow over no bridge, whose time runs out
-// linkLife from now.
+// makeRun returns a run of process, a link on the test network's flow over no bridge, whose time runs out linkLife from
+// now.
 func makeRun(t *testing.T, process bridgev2.LoginProcess) *linkRun {
 	r := makeLinkRun(t.Context(), "testnet/code", "testnet", nil, process)
 	t.Cleanup(r.cancel)

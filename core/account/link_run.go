@@ -62,10 +62,10 @@ func makeLinkRun(ctx context.Context, flow, network string, br *bridgev2.Bridge,
 		cancel: cancel, submitted: make(chan linkAnswer, 1), changed: make(chan struct{})}
 }
 
-// run runs the link's process on this goroutine alone, from its first step to its last: it waits with the
-// connector while a step displays something, takes the values SubmitLinkStep accepts while a step asks for them,
-// and ends the process once the link fails or is canceled. Every error the connector returns ends the link, as
-// bridgev2's provisioning treats them, and log says so.
+// run runs the link's process on this goroutine alone, from its first step to its last: it waits with the connector
+// while a step displays something, takes the values SubmitLinkStep accepts while a step asks for them, and ends the
+// process once the link fails or is canceled. Every error the connector returns ends the link, as bridgev2's
+// provisioning treats them, and log says so.
 func (r *linkRun) run(log *slog.Logger) {
 	var step *bridgev2.LoginStep
 	var err error

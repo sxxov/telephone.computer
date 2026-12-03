@@ -507,9 +507,9 @@ func TestAnAccountLinkedAfterItsLinkEndedIsKeptOnlyIfTheUserDidNotCancelIt(t *te
 	}
 }
 
-// What the user gives and what the connector shows reach the screen and the connector, and nothing else: no log
-// line and no error holds the password typed, the code shown, a cookie the web view sets or reads, or a connector's
-// error text.
+// What the user gives and what the connector shows reach the screen and the connector, and nothing else: no log line
+// and no error holds the password typed, the code shown, a cookie the web view sets or reads, or a connector's error
+// text.
 func TestALinksSecretsReachNeitherTheLogNorAnError(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
