@@ -9,7 +9,7 @@ import (
 
 // ListAll names each method of the API as Connect serves it, the generated client's constant, with the method's own
 // descriptor. Each case is a procedure, as Connect names it.
-func TestAllNamesEachMethodAsConnectServesIt(t *testing.T) {
+func TestListAllNamesEachMethodAsConnectServesIt(t *testing.T) {
 	t.Parallel()
 	named := map[string]string{}
 	for _, p := range ListAll() {
@@ -30,7 +30,7 @@ func TestAllNamesEachMethodAsConnectServesIt(t *testing.T) {
 }
 
 // Each case is a procedure, as Connect names it, or a name that is none.
-func TestSignInAloneNeedsNoSession(t *testing.T) {
+func TestIsSessionFreeHoldsForSignInAlone(t *testing.T) {
 	t.Parallel()
 	for name, free := range map[string]bool{
 		apiv1connect.AuthServiceSignInProcedure:       true,

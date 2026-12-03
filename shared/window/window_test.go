@@ -18,7 +18,7 @@ const (
 
 // The keys were computed by the server's former TypeScript digest over the same preimage, an independent
 // implementation of the canonical JSON, whose kinds were the stored names of api.v1.WindowKind.
-func TestKeyMatchesVectors(t *testing.T) {
+func TestDeriveKeyMatchesVectors(t *testing.T) {
 	t.Parallel()
 	one, two := Source{MessageID: "3EB0A1"}, Source{MessageID: "3EB0A2"}
 	cases := []struct {
@@ -51,7 +51,7 @@ func TestKeyMatchesVectors(t *testing.T) {
 	}
 }
 
-func TestKeyNamesTheChat(t *testing.T) {
+func TestDeriveKeyNamesTheChat(t *testing.T) {
 	t.Parallel()
 	sources := []Source{{MessageID: "3EB0A1"}}
 	other := "1e9c568eb55293109d01478c63655cd3fef8ad76fa5b35f0506b5e03123b029b"
@@ -60,7 +60,7 @@ func TestKeyNamesTheChat(t *testing.T) {
 	}
 }
 
-func TestSourcesAreEachPartAtItsMessagesRevision(t *testing.T) {
+func TestListSourcesListsEachPartAtItsMessagesRevision(t *testing.T) {
 	t.Parallel()
 	messages := []*apiv1.WindowMessage{
 		{Id: "3EB0A1", Revision: "2", Parts: []*apiv1.WindowPart{{Id: "1"}, {Id: "2"}}},
@@ -75,7 +75,7 @@ func TestSourcesAreEachPartAtItsMessagesRevision(t *testing.T) {
 	}
 }
 
-func TestTokensCountsEachScriptFromAbove(t *testing.T) {
+func TestCountTokensCountsEachScriptFromAbove(t *testing.T) {
 	t.Parallel()
 	for name, tc := range map[string]struct {
 		text string

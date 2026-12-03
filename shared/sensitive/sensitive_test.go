@@ -272,7 +272,7 @@ func TestRevealReturnsTheContent(t *testing.T) {
 	}
 }
 
-func TestLenCountsBytesWithoutRevealing(t *testing.T) {
+func TestCountBytesCountsWithoutRevealing(t *testing.T) {
 	cases := []struct {
 		name      string
 		got, want int

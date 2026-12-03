@@ -29,7 +29,8 @@ func isChinese(char rune) bool {
 	return unicode.Is(unicode.Han, char)
 }
 
-// isSeparator reports whether char ends a query word: white space, or a control character that an FTS5 expression must never carry.
+// isSeparator reports whether char ends a query word: white space, or a control character that an FTS5 expression
+// must never carry.
 func isSeparator(char rune) bool {
 	return unicode.Is(unicode.White_Space, char) || unicode.IsControl(char)
 }

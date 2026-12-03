@@ -2,9 +2,8 @@
 // an upstream error body. It holds the server's secrets too: a credential a request carries, or a key from its
 // configuration. The server and core hold push doorbells here as identifiers. The core also holds an Err for an
 // error bridgev2 returns, which can quote a network's text and ids, on its way to the apps. A value prints, logs and
-// encodes as [redacted] however it is reached: through
-// fmt, log, log/slog, encoding/json or an encoding.TextMarshaler, directly or inside another value. encoding/gob
-// refuses it.
+// encodes as [redacted] however it is reached: through fmt, log, log/slog, encoding/json or an
+// encoding.TextMarshaler, directly or inside another value. encoding/gob refuses it.
 //
 // Wrapping is allowed anywhere. The only ways back are RevealText, RevealMedia, RevealSecret and RevealIdentifier. They
 // are functions, not methods, so that no interface or type constraint can reach them: every unwrap names one of them.
@@ -43,7 +42,6 @@ type Text struct {
 	reveal func() string
 }
 
-// NewText wraps text.
 func NewText(text string) Text { return Text{reveal: func() string { return text }} }
 
 // RevealText returns the text. Only the content path (scope.ContentPath) may call it.
@@ -89,7 +87,6 @@ type Secret struct {
 	credential func() string
 }
 
-// NewSecret wraps a credential.
 func NewSecret(secret string) Secret { return Secret{credential: func() string { return secret }} }
 
 // RevealSecret returns the credential. Only the packages that check or use one (scope.SecretReaders) may call it.
@@ -111,7 +108,6 @@ type Identifier struct {
 	identifier func() string
 }
 
-// NewIdentifier wraps an identifier.
 func NewIdentifier(id string) Identifier { return Identifier{identifier: func() string { return id }} }
 
 // RevealIdentifier returns the identifier for encoding or decoding a push.
