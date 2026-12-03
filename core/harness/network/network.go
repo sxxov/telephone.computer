@@ -27,8 +27,8 @@ type Connector struct {
 	Reset func(*bridgev2.Bridge)
 	// Capabilities, when set, are the network's general capabilities; else it has none.
 	Capabilities *bridgev2.NetworkGeneralCapabilities
-	// Flows are the network's link flows, and Link, when set, makes a link's process on one of them; else
-	// CreateLogin fails.
+	// Flows are the network's link flows, and Link, when set, makes a link's process on one of them; else CreateLogin
+	// fails.
 	Flows []bridgev2.LoginFlow
 	Link  func(flowID string) bridgev2.LoginProcess
 
