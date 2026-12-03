@@ -9,8 +9,6 @@ import (
 	"telephone.computer/shared/sensitive"
 )
 
-// The outside services the server reports to and rings devices through, as their variables configure them.
-
 // ServiceAccount is a Google service account the server calls Google's APIs as: Play's Developer API (Billing's
 // Play) and FCM's. Its tokens come from Google's token endpoint, for assertions its key signs (server/google).
 type ServiceAccount struct {

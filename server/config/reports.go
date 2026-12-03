@@ -28,12 +28,11 @@ func ParseReportsDSN(dsn string) (Reports, error) {
 	key, project := u.User.Username(), path.Base(u.Path)
 	_, hasSecret := u.User.Password()
 	if u.Scheme != "https" || u.Host == "" || key == "" || hasSecret || u.RawQuery != "" || u.Fragment != "" ||
-		!projectID.MatchString(project) {
+		!sentryProjectID.MatchString(project) {
 		return Reports{}, errors.New("not https://<public key>@<host>/<project id>")
 	}
 	endpoint := url.URL{Scheme: "https", Host: u.Host, Path: path.Join(path.Dir(u.Path), "api", project, "envelope") + "/"}
 	return Reports{Endpoint: endpoint.String(), Key: key}, nil
 }
 
-// projectID is a Sentry project's id.
-var projectID = regexp.MustCompile(`^[0-9]+$`)
+var sentryProjectID = regexp.MustCompile(`^[0-9]+$`)
