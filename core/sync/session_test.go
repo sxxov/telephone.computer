@@ -98,7 +98,7 @@ func TestTheTokenChangesOnlyOnceTheQueueIsGone(t *testing.T) {
 				if _, err := windows.RefreshState(t.Context()); err != nil {
 					t.Fatal(err)
 				}
-				if err := windows.plan(t.Context(), both, tag); err != nil {
+				if err := windows.planChats(t.Context(), both, tag); err != nil {
 					t.Fatal(err)
 				}
 				if waiting, planned, state, err := readHeld(t.Context(), s); err != nil || len(waiting) != 2 ||

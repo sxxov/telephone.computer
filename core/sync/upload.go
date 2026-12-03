@@ -23,12 +23,12 @@ const (
 	uploadBackoffMax = time.Hour
 )
 
-// upload uploads up to passUploads windows of the chats of keys that are due, in ListDueUploads' order, one at a time.
-// After a Kick it first makes due each window a failed upload holds back. A chat the server refuses as in no active
-// Space ends it, and has Run read the server's state before its next pass (stale): a newer state forgets each chat it
-// no longer assigns, so no other chat's window is refused alike. An upload that could not reach the server ends it with
-// errUnreachable, once the failure is recorded. Signed out, it forgets every window and plan (forgetSession).
-func (s *Sync) upload(ctx context.Context, keys, etag string, foreground bool) error {
+// uploadDue uploads up to passUploads windows of the chats of keys that are due, in ListDueUploads' order, one at a
+// time. After a KickRun it first makes due each window a failed upload holds back. A chat the server refuses as in no
+// active Space ends it, and has Run read the server's state before its next pass (stale): a newer state forgets each
+// chat it no longer assigns, so no other chat's window is refused alike. An upload that could not reach the server ends
+// it with errUnreachable, once the failure is recorded. Signed out, it forgets every window and plan (forgetSession).
+func (s *Sync) uploadDue(ctx context.Context, keys, etag string, foreground bool) error {
 	if s.retry.Swap(false) {
 		if err := s.store.Write(ctx, func(q *coredb.Queries) error {
 			return q.RetryFailedUploads(ctx, time.Now().UnixMilli())
@@ -46,7 +46,7 @@ func (s *Sync) upload(ctx context.Context, keys, etag string, foreground bool) e
 		return err
 	}
 	for _, u := range due {
-		switch err := s.uploadOne(ctx, u, etag, foreground); {
+		switch err := s.uploadWindow(ctx, u, etag, foreground); {
 		case errors.Is(err, errNotAssigned):
 			s.stale.Store(true)
 			return nil
@@ -66,18 +66,18 @@ var (
 	errNotAssigned = errors.New("the server takes no windows of the chat")
 )
 
-// uploadOne uploads u as its messages stand now, and records the answer: a receipt forgets the window, and anything
+// uploadWindow uploads u as its messages stand now, and records the answer: a receipt forgets the window, and anything
 // else keeps it until its next upload. A window with no message left to cite is forgotten unsent, and so is one the
 // server refuses as invalid or in its state, which no upload of the same messages changes.
 //
 // The answer decides when that is: when the server asked (readAskedDelay), or after a backoff that doubles with each
-// failure in a row, which a Kick cuts short. A failure to reach the server ends the pass once it is recorded, since the
-// next window would fail alike; so does a server that serves no uploads (Unimplemented, as before the memory pipeline
-// does), which waits backoffMax, kept as a time the server named, so that neither the next pass nor a Kick sends
-// windows over and over to a server that makes no memories of them. An upload never made, because the pass ended or the
-// device cannot authenticate, ends it with the window as it was. A refusal of the chat as in no active Space holds it
-// (refuseChat) and ends the pass.
-func (s *Sync) uploadOne(ctx context.Context, u coredb.ListDueUploadsRow, etag string, foreground bool) error {
+// failure in a row, which a KickRun cuts short. A failure to reach the server ends the pass once it is recorded, since
+// the next window would fail alike; so does a server that serves no uploads (Unimplemented), which waits
+// uploadBackoffMax, kept as a time the server named, so that neither the next pass nor a KickRun sends windows over and
+// over to a server that makes no memories of them. An upload never made, because the pass ended or the device cannot
+// authenticate, ends it with the window as it was. A refusal of the chat as in no active Space holds it (refuseChat)
+// and ends the pass.
+func (s *Sync) uploadWindow(ctx context.Context, u coredb.ListDueUploadsRow, etag string, foreground bool) error {
 	req, err := s.store.BuildWindowUpload(ctx, u)
 	if err != nil {
 		return err

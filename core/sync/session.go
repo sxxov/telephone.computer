@@ -39,8 +39,8 @@ func (s *Sync) StartSession(ctx context.Context, token string) error {
 
 // endSession ends the session in the pass's turn, so no pass plans or uploads in between: it moves the session on, so a
 // state read, or handed to a pass, before then keeps and uploads nothing (errSessionEnded); forgets the user's rows;
-// then changes the token with keep. Run reads the new session's state at once (Kick).
-func (s *Sync) endSession(ctx context.Context, keep func() error) error {
+// then changes the token with changeToken. Run reads the new session's state at once (KickRun).
+func (s *Sync) endSession(ctx context.Context, changeToken func() error) error {
 	select {
 	case s.turn <- struct{}{}:
 	case <-ctx.Done():
@@ -54,7 +54,7 @@ func (s *Sync) endSession(ctx context.Context, keep func() error) error {
 	if err != nil && !errors.Is(err, store.ErrNotScrubbed) {
 		return err
 	}
-	if kerr := keep(); kerr != nil {
+	if kerr := changeToken(); kerr != nil {
 		return errors.Join(err, kerr)
 	}
 	s.KickRun()

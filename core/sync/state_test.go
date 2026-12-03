@@ -24,7 +24,7 @@ const other = "9f2b4c1d0e8a7b6c5d4e3f2a1b0c9d8e7f6a5b4c3d2e1f0a9b8c7d6e5f4a3b2c"
 // makeAssigned returns the chats of keys, as a state at version 1, under the ETag "1", assigns them, holding for no
 // time.
 func makeAssigned(keys ...string) AssignedState {
-	return readAssigned(backend.MakePaidState(1, keys...), `"1"`, time.Time{})
+	return buildAssigned(backend.MakePaidState(1, keys...), `"1"`, time.Time{})
 }
 
 // The chats assigned are those the server funds now (GetStateResponse.funded): every chat under Select All, or the
@@ -38,14 +38,16 @@ func TestTheChatsAssignedAreThoseTheServerFunds(t *testing.T) {
 		funds  []string // of backend.ChatKey's chat and other's
 		every  bool
 	}{
-		"the funded chats":    {funded: &apiv1.FundedChats{Keys: []string{backend.ChatKey}}, funds: []string{backend.ChatKey}},
-		"Select All funded":   {funded: &apiv1.FundedChats{SelectAll: true}, funds: []string{backend.ChatKey, other}, every: true},
+		"the funded chats": {funded: &apiv1.FundedChats{Keys: []string{backend.ChatKey}},
+			funds: []string{backend.ChatKey}},
+		"Select All funded": {funded: &apiv1.FundedChats{SelectAll: true}, funds: []string{backend.ChatKey, other},
+			every: true},
 		"nothing funded":      {funded: &apiv1.FundedChats{}},
 		"no funded chats yet": {},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			got := readAssigned(&apiv1.GetStateResponse{StateVersion: 7, Spaces: listed, Funded: tc.funded}, `"e"`, time.Time{})
+			got := buildAssigned(&apiv1.GetStateResponse{StateVersion: 7, Spaces: listed, Funded: tc.funded}, `"e"`, time.Time{})
 			var funds []string
 			for _, key := range []string{backend.ChatKey, other} {
 				if got.funded.IsFunded(key) {
@@ -146,7 +148,7 @@ func TestANewStateForgetsWhatItNoLongerAssigns(t *testing.T) {
 				if _, err := windows.RefreshState(t.Context()); err != nil {
 					t.Fatal(err)
 				}
-				if err := windows.plan(t.Context(), both, tag); err != nil {
+				if err := windows.planChats(t.Context(), both, tag); err != nil {
 					t.Fatal(err)
 				}
 				if got := listQueued(t, s); !slices.Equal(got, []string{backend.ChatKey, other}) {

@@ -360,7 +360,7 @@ func TestAWindowUploadsItsMessagesAsTheyStand(t *testing.T) {
 					t.Fatal(err)
 				}
 				// The window is cut, then its message changes before it uploads.
-				if err := newSync(s, stub.New(t).Transport, app.Host{Token: "t"}).plan(t.Context(),
+				if err := newSync(s, stub.New(t).Transport, app.Host{Token: "t"}).planChats(t.Context(),
 					`["`+backend.ChatKey+`"]`, `"1"`); err != nil {
 					t.Fatal(err)
 				}
@@ -403,7 +403,7 @@ func TestSignOutForgetsEveryWindowAndPlan(t *testing.T) {
 				}); err != nil {
 					t.Fatal(err)
 				}
-				if err := newSync(s, stub.New(t).Transport, app.Host{Token: "t"}).plan(t.Context(), keys, `"1"`); err != nil {
+				if err := newSync(s, stub.New(t).Transport, app.Host{Token: "t"}).planChats(t.Context(), keys, `"1"`); err != nil {
 					t.Fatal(err)
 				}
 				_, err := newSync(s, stub.New(t).Transport, tc.host).Pass(t.Context(), makeAssigned(backend.ChatKey, other), true)
@@ -508,7 +508,7 @@ func TestAWindowCarriesNoRowOfAnotherChat(t *testing.T) {
 // A refusal the next window would meet alike ends the pass: the next chat's window, due still, waits for the next
 // pass. That is a chat in no active Space, since the device's state is behind the server's, and the next pass, which
 // reads it again, is due at once; and a server that serves no uploads yet, or cannot be reached, whose next pass is due
-// backoffMin later, so the windows due go one a pass rather than back to back.
+// uploadBackoffMin later, so the windows due go one a pass rather than back to back.
 func TestARefusalTheNextWindowWouldMeetEndsThePass(t *testing.T) {
 	t.Parallel()
 	for name, tc := range map[string]struct {
@@ -550,8 +550,9 @@ func TestARefusalTheNextWindowWouldMeetEndsThePass(t *testing.T) {
 	}
 }
 
-// A server that serves no uploads (Unimplemented) is sent the window again backoffMax later, a wait kept as one the
-// server named: a Kick, as when the device is back online, leaves it, so no return online sends every window again.
+// A server that serves no uploads (Unimplemented) is sent the window again uploadBackoffMax later, a wait kept as one
+// the server named: a KickRun, as when the device is back online, leaves it, so no return online sends every window
+// again.
 func TestAKickLeavesTheWaitOfAServerThatServesNoUploads(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
@@ -606,7 +607,7 @@ func TestWindowsUploadLiveFirstThenTheMostRecentlyActiveChatFirst(t *testing.T) 
 			}
 		}
 		keys := `["` + quiet + `","` + backend.ChatKey + `"]`
-		if err := newSync(s, stub.New(t).Transport, app.Host{Token: "t"}).plan(t.Context(), keys, `"1"`); err != nil {
+		if err := newSync(s, stub.New(t).Transport, app.Host{Token: "t"}).planChats(t.Context(), keys, `"1"`); err != nil {
 			t.Fatal(err)
 		}
 		var due []coredb.ListDueUploadsRow
@@ -664,7 +665,7 @@ func TestALongHistoryPlansInBatchesEachMessageWhole(t *testing.T) {
 			t.Fatal(err)
 		}
 		keys := `["` + backend.ChatKey + `"]`
-		if err := newSync(s, stub.New(t).Transport, app.Host{Token: "t"}).plan(t.Context(), keys, `"1"`); err != nil {
+		if err := newSync(s, stub.New(t).Transport, app.Host{Token: "t"}).planChats(t.Context(), keys, `"1"`); err != nil {
 			t.Fatal(err)
 		}
 		var due []coredb.ListDueUploadsRow

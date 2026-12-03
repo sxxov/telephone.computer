@@ -9,7 +9,7 @@ import (
 )
 
 // startWindowUploads starts the foreground's upload loop with ctx's values, unless it runs already or the core names no
-// server. The loop reads the server's state for the chats it uploads (Sync.Refresh). The caller has the turn.
+// server. The loop reads the server's state for the chats it uploads (Sync.RefreshState). The caller has the turn.
 func (l *Service) startWindowUploads(ctx context.Context) {
 	if windows := l.windows.Load(); windows != nil {
 		l.uploads.start(ctx, windows.Run)

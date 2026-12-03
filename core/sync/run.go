@@ -6,17 +6,18 @@ import (
 	"time"
 )
 
-// commitPass is the least time from one pass to the next that a commit to core.sqlite starts, so a busy chat's new
+// commitPassGap is the least time from one pass to the next that a commit to core.sqlite starts, so a busy chat's new
 // messages are planned together rather than a pass a message.
-const commitPass = 10 * time.Second
+const commitPassGap = 10 * time.Second
 
 // Run runs passes while the app is in the foreground, and returns once ctx ends. It passes at once, then again when the
-// next window is due, when Kick is called, or after a commit to core.sqlite, at most once every commitPass: a commit
-// sooner than that waits out the rest. It reads the chats assigned (RefreshState) before the first pass, before any
-// pass once the answer it read stops holding (at once for a max-age of 0, so before each pass), after a Kick, and after
-// a pass the server refused a chat in as in no active Space. A read that fails assigns nothing, so no pass runs on it:
-// Run reads again after backoffMin, or sooner on a Kick or a commit, and, signed out, on a Kick or a commit alone. A
-// pass that fails runs again after backoffMin, or sooner on a Kick or a commit; what failed stays on its windows.
+// next window is due, when KickRun is called, or after a commit to core.sqlite, at most once every commitPassGap: a
+// commit sooner than that waits out the rest. It reads the chats assigned (RefreshState) before the first pass, before
+// any pass once the answer it read stops holding (at once for a max-age of 0, so before each pass), after a KickRun,
+// and after a pass the server refused a chat in as in no active Space. A read that fails assigns nothing, so no pass
+// runs on it: Run reads again after uploadBackoffMin, or sooner on a KickRun or a commit, and, signed out, on a KickRun
+// or a commit alone. A pass that fails runs again after uploadBackoffMin, or sooner on a KickRun or a commit; what
+// failed stays on its windows.
 func (s *Sync) Run(ctx context.Context) {
 	var assigned AssignedState // holds for no time, so the first pass reads the state
 	for {
@@ -40,14 +41,14 @@ func (s *Sync) Run(ctx context.Context) {
 		if err != nil {
 			next = time.Now().Add(uploadBackoffMin)
 		}
-		s.wait(ctx, commit, began.Add(commitPass), next)
+		s.waitNextPass(ctx, commit, began.Add(commitPassGap), next)
 	}
 }
 
 // KickRun starts Run's next pass at once, as when the device is back online, after Run reads the server's state again,
 // and makes the next pass, Run's or any other, upload at once each window a failed upload holds back: the failure was
 // most likely the network's. A window the server named a time for keeps it, and so does one a server that serves no
-// uploads holds back (uploadOne). KickRun never waits.
+// uploads holds back (uploadWindow). KickRun never waits.
 func (s *Sync) KickRun() {
 	s.retry.Store(true)
 	s.stale.Store(true)
@@ -57,9 +58,9 @@ func (s *Sync) KickRun() {
 	}
 }
 
-// wait returns when ctx ends, at next (zero for never), on a Kick, or once commit is closed and the time is past
-// notBefore.
-func (s *Sync) wait(ctx context.Context, commit <-chan struct{}, notBefore, next time.Time) {
+// waitNextPass returns when ctx ends, at next (zero for never), on a KickRun, or once commit is closed and the time is
+// past notBefore.
+func (s *Sync) waitNextPass(ctx context.Context, commit <-chan struct{}, notBefore, next time.Time) {
 	var due <-chan time.Time
 	if !next.IsZero() {
 		timer := time.NewTimer(time.Until(next))

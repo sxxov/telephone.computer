@@ -103,7 +103,8 @@ func TestACallThatNeedsNoSessionCarriesNone(t *testing.T) {
 		Response: stub.Response{Status: http.StatusOK, Header: http.Header{"Content-Type": {"application/proto"}},
 			Body: answer},
 	})
-	auth := apiv1connect.NewAuthServiceClient(stubbed, backend.Server, connect.WithInterceptors(authorizeSession(app.Host{}.Serve())))
+	auth := apiv1connect.NewAuthServiceClient(stubbed, backend.Server,
+		connect.WithInterceptors(authorizeSession(app.Host{}.Serve())))
 	if _, err := auth.SignIn(t.Context(), req); err != nil {
 		t.Fatalf("SignIn signed out = %v; want it sent", err)
 	}
@@ -163,15 +164,16 @@ func TestAnAnswerHoldsForItsMaxAge(t *testing.T) {
 		values []string // of Cache-Control
 		want   time.Duration
 	}{
-		"the server's":                 {values: []string{"private, max-age=90"}, want: 90 * time.Second},
-		"0":                            {values: []string{"private, max-age=0"}},
-		"none":                         {},
-		"no max-age":                   {values: []string{"no-store"}},
-		"no number":                    {values: []string{"max-age=soon"}},
-		"a negative":                   {values: []string{"max-age=-5"}},
-		"in capitals, among others":    {values: []string{"public, MAX-AGE=5, must-revalidate"}, want: 5 * time.Second},
-		"in a second field":            {values: []string{"private", "max-age=30"}, want: 30 * time.Second},
-		"past the most a cache counts": {values: []string{"max-age=99999999999999999999"}, want: deltaSecondsMax * time.Second},
+		"the server's":              {values: []string{"private, max-age=90"}, want: 90 * time.Second},
+		"0":                         {values: []string{"private, max-age=0"}},
+		"none":                      {},
+		"no max-age":                {values: []string{"no-store"}},
+		"no number":                 {values: []string{"max-age=soon"}},
+		"a negative":                {values: []string{"max-age=-5"}},
+		"in capitals, among others": {values: []string{"public, MAX-AGE=5, must-revalidate"}, want: 5 * time.Second},
+		"in a second field":         {values: []string{"private", "max-age=30"}, want: 30 * time.Second},
+		"past the most a cache counts": {values: []string{"max-age=99999999999999999999"},
+			want: deltaSecondsMax * time.Second},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()

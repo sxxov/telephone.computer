@@ -58,7 +58,8 @@ func NewClient(transport http.RoundTripper, baseURL string, host corev1.Platform
 	hc := &http.Client{Transport: transport, CheckRedirect: func(*http.Request, []*http.Request) error {
 		return http.ErrUseLastResponse
 	}}
-	opts := connect.WithClientOptions(connect.WithInterceptors(authorizeSession(host)), connect.WithReadMaxBytes(answerBytesMax))
+	opts := connect.WithClientOptions(connect.WithInterceptors(authorizeSession(host)),
+		connect.WithReadMaxBytes(answerBytesMax))
 	return &Client{chat: apiv1connect.NewChatServiceClient(hc, baseURL, opts),
 		state: apiv1connect.NewStateServiceClient(hc, baseURL, opts, connect.WithHTTPGet())}
 }
@@ -153,7 +154,6 @@ func (c *Client) ClearMemories(ctx context.Context, req *apiv1.ClearMemoriesRequ
 	return c.chat.ClearMemories(ctx, req)
 }
 
-// estimateUplink estimates how long req's bytes take at uplinkBytesMin.
 func estimateUplink(req proto.Message) time.Duration {
 	return time.Duration(proto.Size(req)) * time.Second / uplinkBytesMin
 }

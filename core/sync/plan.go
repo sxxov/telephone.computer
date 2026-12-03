@@ -17,9 +17,9 @@ import (
 // planBatch bounds the rows one plan transaction reads, so a chat's long history plans in short writes.
 const planBatch = 2000
 
-// plan cuts the new messages of the chats of keys, the most recently active first, into upload rows, each due at
+// planChats cuts the new messages of the chats of keys, the most recently active first, into upload rows, each due at
 // once, as the state under etag assigns them. It reads the time zone first, since no host call waits inside a write.
-func (s *Sync) plan(ctx context.Context, keys, etag string) error {
+func (s *Sync) planChats(ctx context.Context, keys, etag string) error {
 	zone, err := host.ReadZone(ctx, s.host)
 	if err != nil {
 		return err
@@ -67,7 +67,8 @@ func (s *Sync) planChat(ctx context.Context, chat coredb.ListPlannedChatsRow, zo
 		}
 		var rows []coredb.Message
 		if err := s.store.Read(ctx, func(q *coredb.Queries) (err error) {
-			rows, err = q.ListMessagesToPlan(ctx, coredb.ListMessagesToPlanParams{ChatID: chat.ID, After: after, Limit: planBatch})
+			rows, err = q.ListMessagesToPlan(ctx, coredb.ListMessagesToPlanParams{ChatID: chat.ID, After: after,
+				Limit: planBatch})
 			return err
 		}); err != nil {
 			return err
@@ -76,7 +77,7 @@ func (s *Sync) planChat(ctx context.Context, chat coredb.ListPlannedChatsRow, zo
 		if full {
 			rows = trimPartialMessage(rows)
 		}
-		windows, through := cut(rows, after, time.UnixMilli(liveFrom), zone)
+		windows, through := cutWindows(rows, after, time.UnixMilli(liveFrom), zone)
 		if started && through == after {
 			return nil
 		}
@@ -87,7 +88,7 @@ func (s *Sync) planChat(ctx context.Context, chat coredb.ListPlannedChatsRow, zo
 				}
 			}
 			for _, w := range windows {
-				if err := queue(ctx, q, chat, w, now); err != nil {
+				if err := queueWindow(ctx, q, chat, w, now); err != nil {
 					return err
 				}
 			}
@@ -112,8 +113,9 @@ func trimPartialMessage(rows []coredb.Message) []coredb.Message {
 	return rows[:len(rows)-len(messages[len(messages)-1])]
 }
 
-// queue writes w as an upload row of chat's, due at now.
-func queue(ctx context.Context, q *coredb.Queries, chat coredb.ListPlannedChatsRow, w cutWindow, now int64) error {
+func queueWindow(ctx context.Context, q *coredb.Queries, chat coredb.ListPlannedChatsRow, w cutWindow,
+	now int64,
+) error {
 	rowids := make([]int64, len(w.rows))
 	for i, row := range w.rows {
 		rowids[i] = row.Rowid
@@ -122,8 +124,9 @@ func queue(ctx context.Context, q *coredb.Queries, chat coredb.ListPlannedChatsR
 	if err != nil {
 		return err
 	}
+	sources := window.ListSources(store.BuildWindowMessages(w.rows), window.ReadUploaded)
 	return q.InsertUpload(ctx, coredb.InsertUploadParams{
-		WindowKey: window.DeriveKey(chat.Key, w.kind, window.ListSources(store.BuildWindowMessages(w.rows), window.ReadUploaded)), ChatID: chat.ID,
+		WindowKey: window.DeriveKey(chat.Key, w.kind, sources), ChatID: chat.ID,
 		Kind: w.kind, Rowids: string(b), FirstTs: w.rows[0].SortTs, NextAt: now,
 	})
 }
@@ -135,8 +138,8 @@ type cutWindow struct {
 	rows []coredb.Message
 }
 
-// cut cuts the rows a chat wrote after the seq after, in the order it wrote them (ListMessagesToPlan), into windows
-// (RFC §5.7), and returns them with the seq it read through, which the chat's next plan starts after.
+// cutWindows cuts the rows a chat wrote after the seq after, in the order it wrote them (ListMessagesToPlan), into
+// windows (RFC §5.7), and returns them with the seq it read through, which the chat's next plan starts after.
 //
 // It reads up to the first row the outbox still owns (store.IsInOutbox), a send the network has not accepted, and
 // leaves it and every row after it for a later plan: the send takes its network id when it is accepted, which writes no
@@ -148,7 +151,7 @@ type cutWindow struct {
 // messages until the next would pass the request's count (apiv1.UploadWindowRequest_MessagesMaxItems) or
 // window.TokensMax, so a busy day is cut into several; a message over the budget alone is a window alone, whose text
 // the server truncates.
-func cut(rows []coredb.Message, after int64, liveFrom time.Time, zone *time.Location) ([]cutWindow, int64) {
+func cutWindows(rows []coredb.Message, after int64, liveFrom time.Time, zone *time.Location) ([]cutWindow, int64) {
 	through, read := after, 0
 	for _, row := range rows {
 		if !row.SourceID.Valid && store.IsInOutbox(row.Status) {

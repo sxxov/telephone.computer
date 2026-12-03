@@ -25,11 +25,11 @@ type Sync struct {
 	host   corev1.PlatformHostService
 	// turn holds a token while a pass runs. It is a channel, so a pass waiting for one ends with its context.
 	turn chan struct{}
-	// kick holds a token while a Kick waits for Run.
+	// kick holds a token while a KickRun waits for Run.
 	kick chan struct{}
-	// retry is set from a Kick until the next pass makes what failures held back due.
+	// retry is set from a KickRun until the next pass makes what failures held back due.
 	retry atomic.Bool
-	// stale is set from a Kick, or a refusal of a chat as in no active Space, until Run reads the server's state again.
+	// stale is set from a KickRun, or a refusal of a chat as in no active Space, until Run reads the server's state again.
 	stale atomic.Bool
 	// session counts the device's sessions that have ended (endSession), so a state read in one is never used in the
 	// next.
@@ -49,12 +49,12 @@ func New(s *store.Store, client *Client, host corev1.PlatformHostService) *Sync 
 //
 // It ends early with ctx, which bounds every call it makes, and with an upload that cannot reach the server, which
 // records the failure and is no error of the pass's; either leaves the rest due for the next pass. After an upload that
-// could not reach the server, that pass is due no sooner than backoffMin from now, so a server that is down or serves
-// no uploads meets one window a pass, never every window due back to back. An upload the device cannot authenticate,
-// with a keychain it cannot read or with a session the server revoked, ends the pass with its error and leaves the
-// window as it was. Signed out, it ends the pass with ErrSignedOut, and forgets every window and every chat's plan, the
-// user's who signed out. A pass on a state read in a session that has since ended (StartSession, CloseSession) plans
-// and uploads nothing, and fails with errSessionEnded.
+// could not reach the server, that pass is due no sooner than uploadBackoffMin from now, so a server that is down or
+// serves no uploads meets one window a pass, never every window due back to back. An upload the device cannot
+// authenticate, with a keychain it cannot read or with a session the server revoked, ends the pass with its error and
+// leaves the window as it was. Signed out, it ends the pass with ErrSignedOut, and forgets every window and every
+// chat's plan, the user's who signed out. A pass on a state read in a session that has since ended (StartSession,
+// CloseSession) plans and uploads nothing, and fails with errSessionEnded.
 func (s *Sync) Pass(ctx context.Context, assigned AssignedState, foreground bool) (time.Time, error) {
 	select {
 	case s.turn <- struct{}{}:
@@ -65,14 +65,14 @@ func (s *Sync) Pass(ctx context.Context, assigned AssignedState, foreground bool
 	if assigned.session != s.session.Load() {
 		return time.Time{}, errSessionEnded
 	}
-	keys, err := s.readStateKeys(ctx, assigned)
+	keys, err := s.readAssignedStateKeys(ctx, assigned)
 	if err != nil {
 		return time.Time{}, err
 	}
-	if err := s.plan(ctx, keys, assigned.etag); err != nil {
+	if err := s.planChats(ctx, keys, assigned.etag); err != nil {
 		return time.Time{}, err
 	}
-	err = s.upload(ctx, keys, assigned.etag, foreground)
+	err = s.uploadDue(ctx, keys, assigned.etag, foreground)
 	unreachable := errors.Is(err, errUnreachable)
 	if err != nil && !unreachable {
 		return time.Time{}, err

@@ -51,8 +51,8 @@ func makeReceived(first int64, n int, at time.Time, text string) []rowOf {
 	return rows
 }
 
-// cutAs is a window as a case states it: its kind's stored name and its rows' seqs.
-func cutAs(windows []cutWindow) []string {
+// formatCutWindows writes each window as a case states it: its kind's stored name and its rows' seqs.
+func formatCutWindows(windows []cutWindow) []string {
 	var out []string
 	for _, w := range windows {
 		kind, _ := w.kind.Value()
@@ -65,7 +65,7 @@ func cutAs(windows []cutWindow) []string {
 	return out
 }
 
-// spellSeqs spells the seqs from first to last, as cutAs writes them.
+// spellSeqs spells the seqs from first to last, as formatCutWindows writes them.
 func spellSeqs(first, last int) string {
 	var out []string
 	for seq := first; seq <= last; seq++ {
@@ -75,7 +75,7 @@ func spellSeqs(first, last int) string {
 }
 
 // cutCase is a chat's rows after the seq after, in zone (UTC if nil), with planning begun at noon, and the windows
-// (cutAs) and seq cut gives for them.
+// (formatCutWindows) and seq cutWindows gives for them.
 type cutCase struct {
 	rows    []rowOf
 	after   int64
@@ -97,8 +97,8 @@ func runCuts(t *testing.T, cases map[string]cutCase) {
 			if zone == nil {
 				zone = time.UTC
 			}
-			windows, through := cut(rows, tc.after, noon, zone)
-			if got := cutAs(windows); !slices.Equal(got, tc.want) || through != tc.through {
+			windows, through := cutWindows(rows, tc.after, noon, zone)
+			if got := formatCutWindows(windows); !slices.Equal(got, tc.want) || through != tc.through {
 				t.Errorf("cut = %q through %d; want %q through %d", got, through, tc.want, tc.through)
 			}
 		})

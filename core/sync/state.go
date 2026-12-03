@@ -14,9 +14,9 @@ import (
 )
 
 // AssignedState is which chats the memory windows plan and upload, as one state of the server's (GetState, RFC §7.8)
-// assigns them: those it funds, every chat under Select All. It carries that state's ETag, which a refused chat is
-// held under (refuseChat), and when the answer that named it stops holding, after which Run reads the state again.
-// Only an answer of the server's builds one (readAssigned, through Refresh), so no list of a caller's own reaches the
+// assigns them: those it funds, every chat under Select All. It carries that state's ETag, which a refused chat is held
+// under (refuseChat), and when the answer that named it stops holding, after which Run reads the state again. Only an
+// answer of the server's builds one (buildAssigned, through RefreshState), so no list of a caller's own reaches the
 // planner; the zero AssignedState assigns nothing, and holds for no time.
 type AssignedState struct {
 	etag string
@@ -28,15 +28,15 @@ type AssignedState struct {
 	funded store.Funded
 }
 
-// readAssigned returns the chats state, under etag, funds (GetStateResponse.funded), as the server decides each upload
-// at the time it answered, holding until until: the device keeps no rule of its own of what is paid for.
-func readAssigned(state *apiv1.GetStateResponse, etag string, until time.Time) AssignedState {
+// buildAssigned takes the chats state funds (GetStateResponse.funded) as the server decided them when it answered: the
+// device keeps no rule of its own of what is paid for.
+func buildAssigned(state *apiv1.GetStateResponse, etag string, until time.Time) AssignedState {
 	return AssignedState{etag: etag, until: until, funded: store.NewFunded(state)}
 }
 
-// readStateKeys is the chats a assigns, as the planner's queries read them (encodeKeySet), every chat's under Select
-// All.
-func (s *Sync) readStateKeys(ctx context.Context, a AssignedState) (string, error) {
+// readAssignedStateKeys reads the chats a assigns as the planner's queries take them (encodeKeySet), every chat's under
+// Select All.
+func (s *Sync) readAssignedStateKeys(ctx context.Context, a AssignedState) (string, error) {
 	var keys []string
 	if err := s.store.Read(ctx, func(q *coredb.Queries) (err error) {
 		keys, err = a.funded.ListKeys(ctx, q)
@@ -81,13 +81,13 @@ func (s *Sync) RefreshState(ctx context.Context) (AssignedState, error) {
 	case err != nil:
 		return AssignedState{}, err
 	case state == nil:
-		return readAssigned(held, etag, until), nil
+		return buildAssigned(held, etag, until), nil
 	}
 	encoded, err := proto.Marshal(state)
 	if err != nil {
 		return AssignedState{}, err
 	}
-	a := readAssigned(state, tag, until)
+	a := buildAssigned(state, tag, until)
 	a.session = session
 	// Before the first read the device holds no user's state, and nothing to forget.
 	another := held.GetUserId() != "" && state.GetUserId() != held.GetUserId()
@@ -126,7 +126,6 @@ func (s *Sync) RefreshState(ctx context.Context) (AssignedState, error) {
 	})
 }
 
-// readHeldState reads the state the device holds, and its ETag.
 func (s *Sync) readHeldState(ctx context.Context) (state *apiv1.GetStateResponse, etag string, err error) {
 	err = s.store.Read(ctx, func(q *coredb.Queries) (err error) {
 		state, etag, err = store.ReadHeldState(ctx, q)

@@ -72,7 +72,7 @@ func arrive(ctx context.Context, s *store.Store, l line) error {
 }
 
 // In the foreground a window uploads again when it is due, and a message written meanwhile is planned at the next
-// pass, at most commitPass after the last.
+// pass, at most commitPassGap after the last.
 func TestRunUploadsWhenDueAndPacesCommits(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
@@ -97,9 +97,10 @@ func TestRunUploadsWhenDueAndPacesCommits(t *testing.T) {
 			requests int    // so far
 		}{
 			{name: "the first pass uploads at once", requests: 1},
-			{name: "a message arrives, and waits for the pace", at: time.Second, arrives: makeArrivals("M1", "M2")[1:], requests: 1},
-			{name: "still within the pace", at: commitPass - time.Millisecond, requests: 1},
-			{name: "the pace is over, and the message uploads", at: commitPass, requests: 2},
+			{name: "a message arrives, and waits for the pace", at: time.Second,
+				arrives: makeArrivals("M1", "M2")[1:], requests: 1},
+			{name: "still within the pace", at: commitPassGap - time.Millisecond, requests: 1},
+			{name: "the pace is over, and the message uploads", at: commitPassGap, requests: 2},
 			{name: "the first window is due again", at: time.Minute, requests: 3},
 			{name: "nothing is left to upload", at: time.Hour, requests: 3},
 		} {
@@ -118,7 +119,7 @@ func TestRunUploadsWhenDueAndPacesCommits(t *testing.T) {
 	})
 }
 
-// A Kick, as when the network is back, makes a window a failed upload holds back due at once; one the server named a
+// A KickRun, as when the network is back, makes a window a failed upload holds back due at once; one the server named a
 // time for keeps it.
 func TestAKickRetriesWhatAFailureHeldBack(t *testing.T) {
 	t.Parallel()
@@ -128,7 +129,8 @@ func TestAKickRetriesWhatAFailureHeldBack(t *testing.T) {
 		newer := line{id: "H2", at: start.Add(-24 * time.Hour), sender: alice, text: "later"}
 		history := apiv1.WindowKind_WINDOW_KIND_HISTORY
 		// History uploads newest first: the server has no receipt for H2's window yet, and is down for H1's.
-		h2 := prepareSent(addKeys(&apiv1.UploadWindowRequest{Kind: history, Messages: buildWires(newer), Context: buildWires(older)}))
+		h2 := prepareSent(addKeys(&apiv1.UploadWindowRequest{Kind: history, Messages: buildWires(newer),
+			Context: buildWires(older)}))
 		h1 := prepareSent(addKeys(&apiv1.UploadWindowRequest{Kind: history, Messages: buildWires(older)}))
 		accepted, err1 := backend.Answer(h2, backend.AnswerPending(time.Minute))
 		down, err2 := backend.Refuse(h1, connect.CodeUnavailable, nil)
@@ -191,7 +193,8 @@ func TestARefusalReadsTheStateAgainBeforeTheNextUpload(t *testing.T) {
 		first, err1 := backend.AnswerState("", paid, time.Minute)
 		refusal, err2 := stub.ConnectError(connect.NewError(connect.CodePermissionDenied, errors.New("no Space")))
 		lapsed, err3 := backend.AnswerState(tag, backend.MakePaidState(8), time.Minute)
-		stateURL, err4 := stub.FormatConnectGetURL(backend.Server, apiv1connect.StateServiceGetStateProcedure, &apiv1.GetStateRequest{})
+		stateURL, err4 := stub.FormatConnectGetURL(backend.Server, apiv1connect.StateServiceGetStateProcedure,
+			&apiv1.GetStateRequest{})
 		if err := errors.Join(err1, err2, err3, err4); err != nil {
 			t.Fatal(err)
 		}
@@ -214,8 +217,8 @@ func TestARefusalReadsTheStateAgainBeforeTheNextUpload(t *testing.T) {
 }
 
 // A read of the server's state that fails assigns nothing, so Run passes on no state of the device's own: it reads
-// again backoffMin later. After a refusal of one chat, the other chat the held state funds sends no window on it before
-// the newer state, which funds neither, arrives.
+// again uploadBackoffMin later. After a refusal of one chat, the other chat the held state funds sends no window on it
+// before the newer state, which funds neither, arrives.
 func TestAFailedReadPassesNothingAndReadsAgainAfterBackoffMin(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
@@ -276,11 +279,11 @@ func TestRunReadsTheStateAgainOnceItsMaxAgePasses(t *testing.T) {
 			reads:   []time.Duration{0, 90 * time.Second},
 			uploads: []time.Duration{0, 30 * time.Second, 90 * time.Second, 2 * time.Minute},
 		},
-		// The first pass's writes start another commitPass later, and so does the receipt's.
+		// The first pass's writes start another commitPassGap later, and so does the receipt's.
 		"a max-age of 0 reads before each pass": {
 			maxAges: []time.Duration{0, 0, 0, 0},
 			answers: []*apiv1.UploadWindowResponse{backend.AnswerPending(30 * time.Second), backend.Receipt},
-			reads:   []time.Duration{0, commitPass, 30 * time.Second, 30*time.Second + commitPass},
+			reads:   []time.Duration{0, commitPassGap, 30 * time.Second, 30*time.Second + commitPassGap},
 			uploads: []time.Duration{0, 30 * time.Second},
 		},
 	} {
@@ -331,7 +334,7 @@ func TestRunReadsTheStateAgainOnceItsMaxAgePasses(t *testing.T) {
 	}
 }
 
-// A Kick, as when the network is back, passes at once, within the pace a commit keeps.
+// A KickRun, as when the network is back, passes at once, within the pace a commit keeps.
 func TestAKickPassesAtOnce(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
