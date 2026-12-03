@@ -1,45 +1,24 @@
 // Package chats serves ChatService (RFC §7.3): the device is the durable queue, and UploadWindow turns one window into
 // memories, never losing work or doing it twice.
 //
-// An upload passes, in order:
-//   - its key: the server's own DeriveKey of what the upload carries, in place of the window_key the device sent, so
-//     no key a device chooses decides anything here. The upload then becomes ingest's Window, since the content path
-//     holds no generated code;
-//   - authz.Check(Process), which names the funding Space (C48), and control.db's committed_windows row, if any;
-//   - an answer from the receipt, when both the tenant file's receipt and that row exist;
-//   - admission, in memory: the funding Space's quota for the period, against committed usage and what windows in
-//     flight reserved, and a byte budget over the windows held in memory. Each refusal is ResourceExhausted with a
-//     Retry-After. A restart forgets reservations, which is harmless: counts are committed with the work;
-//   - a single flight per (user, window_key), never the key alone, since a chat's other party knows every input of a
-//     key: a duplicate upload joins the run in flight.
+// An upload is keyed by the server's own DeriveKey of what it carries, never the window_key the device sent, so no key
+// a device chooses decides anything here. It becomes ingest's Window at the boundary, since the content path holds no
+// generated code. Admission is in memory: a restart forgets the reservations, which is harmless, since counts are
+// committed with the work. A run is a single flight per (user, window_key), never the key alone, since a chat's other
+// party knows every input of a key.
 //
-// The run is detached from the call (context.WithoutCancel, with processTimeout), and serialized per (user, chat), so
-// a window reads the processed set and the deleted messages that every window before it in the chat wrote. It drops
-// the messages already processed or deleted, and the deleted ones from its context bundle, runs ingest.RunPipeline over
-// the rest, and commits one tenant transaction (the
-// memories, their citations and supersessions, a processed row per message and the receipt), then one control
-// transaction, idempotent on committed_windows (the usage). No transaction spans a model call. A run that finds the
-// receipt applies the control transaction from it without asking the model: after a crash between the two, or a
-// restore whose control.db copy is older than the tenant file's. A restore whose tenant copy is older makes the window
-// again, and committed_windows counts it once.
+// A run is detached from the call and serialized per (user, chat), so a window reads the processed set and the deleted
+// messages that every window before it in the chat wrote. It commits one tenant transaction, then one control
+// transaction idempotent on committed_windows, and no transaction spans a model call. A run that finds the receipt
+// applies the control transaction from it without asking the model: after a crash between the two, or a restore whose
+// control.db copy is older than the tenant file's. A restore whose tenant copy is older makes the window again, and
+// committed_windows counts it once. Every row a run writes is stamped from the Grant's At, never a device's time.
 //
-// The answer carries the summary once the run finished within wait_ms, and the receipt only once the bucket holds
-// copies of both files taken after both rows committed (RFC §7.2); until then it is pending, with when to upload again.
-// That is counted in passes, not timed: once its last commit returns, a run counts each set's passes begun
-// (replica.CountPasses), and a later pass of each that copied all it tried holds the window (replica.Status.Holds). A window
-// whose rows committed before the boot is held once each set has had such a pass since the boot. Every row the run
-// writes is stamped from the Grant's At, the instant the call was admitted, never a device's time.
-//
-// A message at a later revision than one processed (an edit, ME-3) is fresh, and its run first invalidates the
-// memories citing an earlier revision, which stay as history, making current again what they alone superseded
-// (invalidate), so extraction makes them again from the new text; one at an earlier revision is left out.
-// Remember is a window of one message, keyed apart (RememberKey), that keeps its message however it was processed at
-// its own revision and answers the memories it made, from its receipt once it ran. DeleteSource, ClearMemories and
-// MemoryService's Delete delete memories whole, in one tenant transaction each, making current again what those
-// memories alone superseded (forget), and answer once the file's WAL is truncated into it and the bucket holds the
-// file (replica.Hold); they take no lane, since the file's one writer orders each against a window's commit, which
-// leaves out a memory citing a deleted message.
-// MemoryService (Memories) reads the caller's own memories, which no Space decides.
+// The receipt is given only once the bucket holds copies of both files taken after both rows committed (RFC §7.2),
+// counted in replica passes rather than timed. A delete (DeleteSource, ClearMemories, MemoryService's Delete) answers
+// once the file's WAL is truncated and the bucket holds the file; it takes no lane, since the file's one writer orders
+// it against a window's commit, which leaves out a memory citing a deleted message. MemoryService reads the caller's
+// own memories, which no Space decides.
 package chats
 
 import (
@@ -103,11 +82,10 @@ const (
 	NotProcessed = "a window was not processed"
 	// NotClosed is a tenant file that did not close, logged at Error.
 	NotClosed = "a tenant file did not close"
-	// NotScrubbed is a tenant file whose WAL a delete did not truncate (scrub), logged at Error.
+	// NotScrubbed is a tenant file whose WAL a delete did not truncate, logged at Error.
 	NotScrubbed = "a deleted row's WAL was not truncated"
 )
 
-// Service serves ChatService.
 type Service struct {
 	control *database.File
 	tenants *store.Tenants
@@ -168,7 +146,7 @@ func (s *Service) UploadWindow(ctx context.Context, req apiv1server.UploadWindow
 		return nil, err
 	}
 	if committed > 0 {
-		o, found, err := s.readReceipt(ctx, user, req.WindowKey)
+		o, found, err := s.readUserReceipt(ctx, user, req.WindowKey)
 		if err != nil {
 			return nil, err
 		}
@@ -192,7 +170,7 @@ func (s *Service) UploadWindow(ctx context.Context, req apiv1server.UploadWindow
 	defer timer.Stop()
 	select {
 	case <-f.done:
-		return s.answer(key, f.outcome, nil)
+		return s.answerOutcome(key, f.outcome, nil)
 	case <-timer.C:
 		return answerPending(pendingRetry), nil
 	case <-ctx.Done():
@@ -211,9 +189,8 @@ type outcome struct {
 	messages int64
 }
 
-// answer is the call's answer to o, the window key names: the summary, with the receipt once the bucket holds both
-// rows.
-func (s *Service) answer(key admitFlightKey, o outcome, err error) (*apiv1.UploadWindowResponse, error) {
+// answerOutcome gives the summary, with the receipt once the bucket holds both rows.
+func (s *Service) answerOutcome(key admitFlightKey, o outcome, err error) (*apiv1.UploadWindowResponse, error) {
 	switch {
 	case err != nil:
 		return nil, err
@@ -225,7 +202,6 @@ func (s *Service) answer(key admitFlightKey, o outcome, err error) (*apiv1.Uploa
 	return addSummary(answerPending(pendingRetry), o), nil
 }
 
-// answerReceipt returns the answer that gives o's receipt, with its summary.
 func answerReceipt(o outcome) *apiv1.UploadWindowResponse {
 	return addSummary(&apiv1.UploadWindowResponse{Outcome: &apiv1.UploadWindowResponse_Receipt{
 		Receipt: &apiv1.WindowReceipt{},
@@ -265,7 +241,6 @@ func (s *Service) hasLanded(key admitFlightKey, o outcome) bool {
 	return false
 }
 
-// answerPending returns the answer that keeps the window on the device for after.
 func answerPending(after time.Duration) *apiv1.UploadWindowResponse {
 	return &apiv1.UploadWindowResponse{Outcome: &apiv1.UploadWindowResponse_Pending{Pending: &apiv1.WindowPending{
 		RetryAfterMs: uint32(after / time.Millisecond),
@@ -301,9 +276,7 @@ func (s *Service) checkGrant(ctx context.Context, user, chat, key string) (g aut
 	return g, committed, err
 }
 
-// readReceipt reads user's receipt of the window keyed key from their tenant file, with what it summarises, and whether
-// there is one.
-func (s *Service) readReceipt(ctx context.Context, user, key string) (o outcome, found bool, err error) {
+func (s *Service) readUserReceipt(ctx context.Context, user, key string) (o outcome, found bool, err error) {
 	f, release, err := s.tenants.Open(ctx, user)
 	if err != nil {
 		return outcome{}, false, err
@@ -316,7 +289,6 @@ func (s *Service) readReceipt(ctx context.Context, user, key string) (o outcome,
 	return o, found, err
 }
 
-// readReceipt reads the receipt of the window keyed key through q.
 func readReceipt(ctx context.Context, q *tenantdb.Queries, key string) (outcome, bool, error) {
 	r, err := q.ReadReceipt(ctx, key)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -349,7 +321,6 @@ func buildWork(user string, req apiv1server.UploadWindowRequest) work {
 	return work{Window: w, kind: req.Kind}
 }
 
-// convertMessages converts the upload's messages as ingest reads them.
 func convertMessages(in []apiv1server.WindowMessage) []ingest.Message {
 	out := make([]ingest.Message, len(in))
 	for i, m := range in {
@@ -363,15 +334,13 @@ func convertMessages(in []apiv1server.WindowMessage) []ingest.Message {
 	return out
 }
 
-// releaseFile releases a tenant file the call held, logging a close that failed.
 func (s *Service) releaseFile(ctx context.Context, release func() error) {
 	if err := release(); err != nil {
 		s.logger.ErrorContext(ctx, NotClosed, logging.Attr.LogErr(err))
 	}
 }
 
-// read reads user's tenant file in one transaction, fn's.
-func (s *Service) read(ctx context.Context, user string, fn func(*tenantdb.Queries) error) error {
+func (s *Service) readTenant(ctx context.Context, user string, fn func(*tenantdb.Queries) error) error {
 	f, release, err := s.tenants.Open(ctx, user)
 	if err != nil {
 		return err
@@ -380,10 +349,10 @@ func (s *Service) read(ctx context.Context, user string, fn func(*tenantdb.Queri
 	return f.Read(ctx, func(tx *sql.Tx) error { return fn(tenantdb.New(tx)) })
 }
 
-// erase deletes from user's tenant file in one transaction, change's, and truncates the WAL (database's Erase), then
-// returns once the bucket holds the file (replica.Hold), so that neither the disk nor a restore keeps what it deleted.
-// It takes no lane: the file's one writer orders it against a window's commit, which leaves out what it deleted.
-func (s *Service) erase(ctx context.Context, user string, change func(*tenantdb.Queries) error) error {
+// eraseTenant truncates the WAL (database's Erase) and returns once the bucket holds the file (replica.Hold), so that
+// neither the disk nor a restore keeps what change deleted. It takes no lane: the file's one writer orders it against
+// a window's commit, which leaves out what it deleted.
+func (s *Service) eraseTenant(ctx context.Context, user string, change func(*tenantdb.Queries) error) error {
 	f, release, err := s.tenants.Open(ctx, user)
 	if err != nil {
 		return err
@@ -402,6 +371,6 @@ func (s *Service) erase(ctx context.Context, user string, change func(*tenantdb.
 	return connect.NewError(connect.CodeUnavailable, ErrNotScrubbed)
 }
 
-// commitTime is now in Unix milliseconds, read inside the transaction it stamps, which tells a row from before the
+// readCommitTime is now in Unix milliseconds, read inside the transaction it stamps, which tells a row from before the
 // boot.
-func commitTime() int64 { return time.Now().UnixMilli() }
+func readCommitTime() int64 { return time.Now().UnixMilli() }

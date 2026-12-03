@@ -4,7 +4,9 @@ import (
 	"cmp"
 	"context"
 	"database/sql"
+	"maps"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -41,7 +43,7 @@ func (s *Service) run(ctx context.Context, key admitFlightKey, f *admitFlight, w
 	defer func() { s.endAdmit(key, f, r, o, begun) }()
 	ctx, cancel := context.WithTimeout(ctx, processTimeout)
 	defer cancel()
-	release, err := s.enter(ctx, runLaneKey{key.user, w.ChatKey})
+	release, err := s.enterLane(ctx, runLaneKey{key.user, w.ChatKey})
 	if err == nil {
 		defer release()
 		o, err = s.runWindow(ctx, w, g)
@@ -60,8 +62,7 @@ func (s *Service) run(ctx context.Context, key admitFlightKey, f *admitFlight, w
 	}
 }
 
-// enter waits for the chat's lane, until ctx ends, and returns its release.
-func (s *Service) enter(ctx context.Context, k runLaneKey) (func(), error) {
+func (s *Service) enterLane(ctx context.Context, k runLaneKey) (func(), error) {
 	s.mu.Lock()
 	l := s.lanes[k]
 	if l == nil {
@@ -86,11 +87,11 @@ func (s *Service) enter(ctx context.Context, k runLaneKey) (func(), error) {
 	}
 }
 
-// runWindow makes the window in its lane: from the receipt, when the tenant file holds one (for a Remember, one that
-// still answers it: remembered), or else by the pipeline and the tenant transaction; then the control transaction.
-// Before the pipeline, a write invalidates the memories citing an earlier revision of a message the window holds at a
-// later one (an edit, ME-3): they stay, as history, inactive, so extraction is not shown them as priors and makes them
-// again from the new text, and what they alone superseded is current again (invalidate), which it is shown.
+// runWindow makes the window in its lane from the receipt, when the tenant file holds one (for a Remember, one that
+// still answers it: readRememberReceipt), or else by the pipeline and the tenant transaction; then the control
+// transaction. Before the pipeline, the memories citing an earlier revision of a message the window holds at a later
+// one (an edit, ME-3) are invalidated (invalidateMemories), so extraction is not shown them as priors and makes them
+// again from the new text, and is shown what they alone superseded.
 func (s *Service) runWindow(ctx context.Context, w work, g authz.Grant) (outcome, error) {
 	f, release, err := s.tenants.Open(ctx, w.Tenant)
 	if err != nil {
@@ -104,7 +105,7 @@ func (s *Service) runWindow(ctx context.Context, w work, g authz.Grant) (outcome
 	if err := f.Read(ctx, func(tx *sql.Tx) (err error) {
 		q := tenantdb.New(tx)
 		if w.Remember != "" {
-			o, _, found, err = checkFreshRemembered(ctx, q, w.Key)
+			o, _, found, err = readRememberReceipt(ctx, q, w.Key)
 		} else {
 			o, found, err = readReceipt(ctx, q, w.Key)
 		}
@@ -114,36 +115,35 @@ func (s *Service) runWindow(ctx context.Context, w work, g authz.Grant) (outcome
 		if fresh, w.Context, err = readFresh(ctx, q, w.Window); err != nil {
 			return err
 		}
-		edited, err = listFreshSuperseded(ctx, q, w.ChatKey, fresh)
+		edited, err = listEditedMemories(ctx, q, w.ChatKey, fresh)
 		return err
 	}); err != nil {
 		return outcome{}, err
 	}
 	if len(edited) > 0 {
 		if err := f.Write(ctx, func(tx *sql.Tx) error {
-			return forgetMemories(ctx, tenantdb.New(tx), edited)
+			return invalidateMemories(ctx, tenantdb.New(tx), edited)
 		}); err != nil {
 			return outcome{}, err
 		}
 	}
 	if !found {
-		if o, err = s.make(ctx, f, w, g, fresh); err != nil {
+		if o, err = s.makeMemories(ctx, f, w, g, fresh); err != nil {
 			return outcome{}, err
 		}
 	}
-	committed, err := s.apply(ctx, w.Tenant, w.Key, o.space, o.messages, g.At())
+	committed, err := s.commitControl(ctx, w.Tenant, w.Key, o.space, o.messages, g.At())
 	o.committed = max(o.committed, committed)
 	return o, err
 }
 
-// make runs the pipeline over the window's fresh messages, unless there are none, and commits the tenant transaction:
-// the memories, a processed row per fresh message and the receipt. A window the model failed for good (it refused, or
-// answered unusably twice) is committed as failed, with no memory, so it is not tried again. A memory citing a message
-// DeleteSource named while the pipeline ran, or superseding a memory a delete took meanwhile, is left out (undeleted):
-// the delete commits first and the window drops it, or the window commits first and the delete then deletes it (RFC
-// §7.3), since the file's one writer orders the two. A Remember's receipt replaces its earlier run's, every memory of
-// which was deleted.
-func (s *Service) make(ctx context.Context, f *database.File, w work, g authz.Grant, fresh []ingest.Message) (
+// makeMemories runs the pipeline over the window's fresh messages, unless there are none, and commits the tenant
+// transaction. A window the model failed for good (it refused, or answered unusably twice) is committed as failed,
+// with no memory, so it is not tried again. A memory citing a message DeleteSource named while the pipeline ran, or
+// superseding a memory a delete took meanwhile, is left out (filterUndeleted): the delete commits first and the
+// window drops it, or the window commits first and the delete then deletes it (RFC §7.3), since the file's one writer
+// orders the two. A Remember's receipt replaces its earlier run's, every memory of which was deleted.
+func (s *Service) makeMemories(ctx context.Context, f *database.File, w work, g authz.Grant, fresh []ingest.Message) (
 	outcome, error,
 ) {
 	var result ingest.Result
@@ -151,7 +151,7 @@ func (s *Service) make(ctx context.Context, f *database.File, w work, g authz.Gr
 	if len(fresh) > 0 {
 		w.Messages = fresh
 		var err error
-		result, err = ingest.RunPipeline(ctx, s.models, w.Window, recall(f, w.ChatKey))
+		result, err = ingest.RunPipeline(ctx, s.models, w.Window, makeRecall(f, w.ChatKey))
 		switch kind := llm.ReadFailureKind(err); {
 		case kind == llm.Refused || kind == llm.InvalidOutput:
 			s.logger.WarnContext(ctx, FailedForGood, logging.Attr.LogErr(err))
@@ -164,7 +164,7 @@ func (s *Service) make(ctx context.Context, f *database.File, w work, g authz.Gr
 		messages: int64(len(fresh))}
 	err := f.Write(ctx, func(tx *sql.Tx) error {
 		q := tenantdb.New(tx)
-		kept, err := filterFreshUndeleted(ctx, q, w.ChatKey, result.Memories)
+		kept, err := filterUndeleted(ctx, q, w.ChatKey, result.Memories)
 		if err != nil {
 			return err
 		}
@@ -181,7 +181,7 @@ func (s *Service) make(ctx context.Context, f *database.File, w work, g authz.Gr
 				return err
 			}
 		}
-		o.committed = commitTime()
+		o.committed = readCommitTime()
 		if w.Remember != "" {
 			if err := q.DropReceipt(ctx, w.Key); err != nil {
 				return err
@@ -205,7 +205,6 @@ func (s *Service) make(ctx context.Context, f *database.File, w work, g authz.Gr
 	return o, err
 }
 
-// addMemory writes one memory of the window w, its citations, and the prior memories it supersedes, made at.
 func addMemory(ctx context.Context, q *tenantdb.Queries, w ingest.Window, result ingest.Result, m ingest.Memory,
 	at time.Time,
 ) error {
@@ -236,14 +235,16 @@ func addMemory(ctx context.Context, q *tenantdb.Queries, w ingest.Window, result
 	return nil
 }
 
-// apply commits the control transaction of user's window keyed key, once: it records the window as applied and counts
-// its messages against space's period holding at. It returns when the window's effects were applied, in Unix
-// milliseconds: now, or the first time.
-func (s *Service) apply(ctx context.Context, user, key, space string, messages int64, at time.Time) (int64, error) {
+// commitControl applies user's window keyed key once: it records the window as applied and counts its messages against
+// space's period holding at. It returns when the window's effects were applied, in Unix milliseconds: now, or the
+// first time.
+func (s *Service) commitControl(ctx context.Context, user, key, space string, messages int64, at time.Time) (int64,
+	error,
+) {
 	var committed int64
 	err := s.control.Write(ctx, func(tx *sql.Tx) error {
 		q := controldb.New(tx)
-		committed = commitTime()
+		committed = readCommitTime()
 		n, err := q.CommitWindow(ctx, controldb.CommitWindowParams{UserID: user, WindowKey: key, CommittedAt: committed})
 		if err != nil {
 			return err
@@ -260,9 +261,9 @@ func (s *Service) apply(ctx context.Context, user, key, space string, messages i
 	return committed, err
 }
 
-// recall is the window's ContextFn over its tenant file f: the chat's active memories, nearest query first, at most
-// recallMax.
-func recall(f *database.File, chat string) ingest.ContextFn {
+// makeRecall returns the window's ContextFn over its tenant file f: the chat's active memories, nearest query first,
+// at most recallMax.
+func makeRecall(f *database.File, chat string) ingest.ContextFn {
 	return func(ctx context.Context, query []float32) ([]ingest.Prior, error) {
 		var rows []tenantdb.ListActiveMemoriesRow
 		if err := f.Read(ctx, func(tx *sql.Tx) (err error) {
@@ -285,4 +286,141 @@ func recall(f *database.File, chat string) ingest.ContextFn {
 		}
 		return priors, nil
 	}
+}
+
+// invalidateMemories turns the memories ids names inactive for good, through q, as an edit of a message they cite does
+// (ME-3): they stay, as history, and replace nothing (Unsupersede), so each memory one of them superseded that no
+// memory left supersedes is current again, as forgetMemories makes it. A memory that superseded one of them keeps
+// doing so, which the app shows as its Replaced by (ME-2); a later delete of it leaves that one inactive, as
+// Reinstate passes over what an edit invalidated.
+func invalidateMemories(ctx context.Context, q *tenantdb.Queries, ids []string) error {
+	replaced, err := q.ListSupersededBy(ctx, ids)
+	if err != nil {
+		return err
+	}
+	if err := q.Unsupersede(ctx, ids); err != nil {
+		return err
+	}
+	if err := q.Invalidate(ctx, ids); err != nil {
+		return err
+	}
+	return q.Reinstate(ctx, replaced)
+}
+
+// readFresh returns the window's messages, in order, that are not deleted and were processed at no revision as late as
+// theirs: a message at an earlier revision than one processed, from a device that has not seen the edit, is left out.
+// A Remember's message is kept however it was processed at its own revision, unless it is deleted or was processed at
+// a later one: its old text, which an edit invalidated, makes no memory again (C10). read is the window's context
+// bundle without its deleted messages, which a device that has not seen the delete still carries: nothing is extracted
+// from them, but the model reads them, so they go too (RFC §7.3).
+func readFresh(ctx context.Context, q *tenantdb.Queries, w ingest.Window) (fresh, read []ingest.Message,
+	err error,
+) {
+	ids := make([]string, len(w.Messages))
+	for i, m := range w.Messages {
+		ids[i] = m.ID
+	}
+	done, err := q.ListProcessed(ctx, tenantdb.ListProcessedParams{ChatKey: w.ChatKey, Ids: ids})
+	if err != nil {
+		return nil, nil, err
+	}
+	for _, m := range w.Context {
+		ids = append(ids, m.ID)
+	}
+	deleted, err := q.ListDeleted(ctx, tenantdb.ListDeletedParams{ChatKey: w.ChatKey, Ids: ids})
+	if err != nil {
+		return nil, nil, err
+	}
+	for _, m := range w.Messages {
+		// a revision processed as late as m's, or for a Remember's message, one later than its own
+		stale := func(p tenantdb.ListProcessedRow) bool {
+			if m.ID == w.Remember {
+				return p.MessageID == m.ID && isEarlier(m.Revision, p.Revision)
+			}
+			return p.MessageID == m.ID && !isEarlier(p.Revision, m.Revision)
+		}
+		if !slices.Contains(deleted, m.ID) && !slices.ContainsFunc(done, stale) {
+			fresh = append(fresh, m)
+		}
+	}
+	for _, m := range w.Context {
+		if !slices.Contains(deleted, m.ID) {
+			read = append(read, m)
+		}
+	}
+	return fresh, read, nil
+}
+
+// listEditedMemories returns the ids of the chat's memories citing a message of fresh at an earlier revision than
+// fresh holds it at: an edit's old text.
+func listEditedMemories(ctx context.Context, q *tenantdb.Queries, chat string, fresh []ingest.Message) ([]string,
+	error,
+) {
+	revisions := map[string]string{}
+	for _, m := range fresh {
+		if m.Revision != "" {
+			revisions[m.ID] = m.Revision
+		}
+	}
+	if len(revisions) == 0 {
+		return nil, nil
+	}
+	cited, err := q.ListCiting(ctx, tenantdb.ListCitingParams{ChatKey: chat, Ids: slices.Collect(maps.Keys(revisions))})
+	if err != nil {
+		return nil, err
+	}
+	var stale []string
+	for _, c := range cited {
+		if isEarlier(c.Revision, revisions[c.MessageID]) && !slices.Contains(stale, c.MemoryID) {
+			stale = append(stale, c.MemoryID)
+		}
+	}
+	return stale, nil
+}
+
+// isEarlier reports whether revision a of a message is earlier than b. A revision is the time of the message's last
+// edit in milliseconds, in decimal, or "" as first sent, which is earliest; so a shorter number is earlier, once any
+// leading zeros go, and one as long compares as text.
+func isEarlier(a, b string) bool {
+	a, b = strings.TrimLeft(a, "0"), strings.TrimLeft(b, "0")
+	if len(a) != len(b) {
+		return len(a) < len(b)
+	}
+	return a < b
+}
+
+// filterUndeleted returns the memories of made, in order, that cite no message of the chat that is deleted and
+// supersede no prior memory a delete took meanwhile: the model wrote such a one having read the prior, which may quote
+// what was deleted. Every prior the model is shown exists as the run reads it (llm refuses a supersession of any
+// other), so one gone at the commit was deleted since.
+func filterUndeleted(ctx context.Context, q *tenantdb.Queries, chat string, made []ingest.Memory) ([]ingest.Memory,
+	error,
+) {
+	var cited, priors []string
+	for _, m := range made {
+		for _, source := range m.Sources {
+			cited = append(cited, source.Message)
+		}
+		priors = append(priors, m.Supersedes...)
+	}
+	var deleted, extant []string
+	var err error
+	if len(cited) > 0 {
+		if deleted, err = q.ListDeleted(ctx, tenantdb.ListDeletedParams{ChatKey: chat, Ids: cited}); err != nil {
+			return nil, err
+		}
+	}
+	if len(priors) > 0 {
+		if extant, err = q.ListExtant(ctx, priors); err != nil {
+			return nil, err
+		}
+	}
+	var kept []ingest.Memory
+	for _, m := range made {
+		if !slices.ContainsFunc(m.Sources, func(s ingest.Source) bool { return slices.Contains(deleted, s.Message) }) &&
+			!slices.ContainsFunc(m.Supersedes, func(id string) bool { return !slices.Contains(extant, id) }) {
+			kept = append(kept, m)
+		}
+	}
+	return kept, nil
 }

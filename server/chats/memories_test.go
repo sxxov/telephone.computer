@@ -57,7 +57,7 @@ func checkSummarisedAs(t testing.TB, s *Service, ctx context.Context, req apiv1s
 
 // listCiting lists the test user's memories of the test chat citing message id, through MemoryService.
 func listCiting(t testing.TB, s *Service, ctx context.Context, id string) []*apiv1.Memory {
-	res, err := s.MakeMemories().BySources(ctx, apiv1server.BySourcesRequest{ChatKey: chat, MessageIds: []string{id}})
+	res, err := NewMemories(s).BySources(ctx, apiv1server.BySourcesRequest{ChatKey: chat, MessageIds: []string{id}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -490,7 +490,7 @@ func TestRememberKeepsAMessageOnceUntilItsMemoryIsDeleted(t *testing.T) {
 		if err != nil || len(again.GetMemories()) != 1 || again.GetMemories()[0].GetId() != first.GetMemories()[0].GetId() {
 			t.Errorf("Remember again = %v, %v; want the same memory, %s", again, err, first.GetMemories()[0].GetId())
 		}
-		if _, err := s.MakeMemories().Delete(ctx, apiv1server.MemoryServiceDeleteRequest{
+		if _, err := NewMemories(s).Delete(ctx, apiv1server.MemoryServiceDeleteRequest{
 			Id: first.GetMemories()[0].GetId(),
 		}); err != nil {
 			t.Fatal(err)
@@ -573,7 +573,7 @@ func TestListPagesThroughAChatsMemoriesUntilTheyAreCleared(t *testing.T) {
 		var pages [][]string
 		var after apiv1server.MemoryCursor
 		for range 3 {
-			res, err := s.MakeMemories().List(ctx, apiv1server.MemoryServiceListRequest{ChatKey: chat, After: after,
+			res, err := NewMemories(s).List(ctx, apiv1server.MemoryServiceListRequest{ChatKey: chat, After: after,
 				Limit: 1})
 			if err != nil {
 				t.Fatal(err)
@@ -590,7 +590,7 @@ func TestListPagesThroughAChatsMemoriesUntilTheyAreCleared(t *testing.T) {
 		if _, err := s.ClearMemories(ctx, apiv1server.ClearMemoriesRequest{ChatKey: chat}); err != nil {
 			t.Fatal(err)
 		}
-		res, err := s.MakeMemories().List(ctx, apiv1server.MemoryServiceListRequest{ChatKey: chat, Limit: 10})
+		res, err := NewMemories(s).List(ctx, apiv1server.MemoryServiceListRequest{ChatKey: chat, Limit: 10})
 		if err != nil || len(res.GetMemories()) != 0 {
 			t.Errorf("List after ClearMemories = %v, %v; want no memory", res, err)
 		}

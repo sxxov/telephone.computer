@@ -81,7 +81,6 @@ func (s *Service) admit(ctx context.Context, user string, req apiv1server.Upload
 	}
 }
 
-// readUsage reads the messages space funded in the period that began at start, and its plan's quota.
 func (s *Service) readUsage(ctx context.Context, space string, start time.Time) (used, quota int64, err error) {
 	err = s.control.Read(ctx, func(tx *sql.Tx) error {
 		q := controldb.New(tx)
@@ -144,7 +143,6 @@ func (s *Service) endAdmit(key admitFlightKey, f *admitFlight, r admitReservatio
 	close(f.done)
 }
 
-// measureSize measures the content bytes the upload holds in memory: its texts, names and media.
 func measureSize(req apiv1server.UploadWindowRequest) int {
 	n := 0
 	for _, messages := range [][]apiv1server.WindowMessage{req.Messages, req.Context} {
