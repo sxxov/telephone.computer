@@ -3,7 +3,7 @@ package canon
 import "testing"
 
 // The phone's former Go ChatKey and the server's former TypeScript digest both produced these keys.
-func TestOfMatchesTheKeysBothFormerImplementationsAgreedOn(t *testing.T) {
+func TestFormatChatKeyMatchesTheKeysBothFormerImplementationsAgreedOn(t *testing.T) {
 	cases := []struct {
 		name, network, accountID, conversationID, key string
 	}{
