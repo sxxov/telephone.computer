@@ -78,7 +78,6 @@ func (c *Connector) WriteStaged(src io.Reader) (string, error) {
 	return name, nil
 }
 
-// writeStagedFile writes src, of at most limit bytes, to a new file named name in root.
 func writeStagedFile(root *os.Root, name string, src io.Reader, limit int64) error {
 	file, err := root.OpenFile(name, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
 	if err != nil {

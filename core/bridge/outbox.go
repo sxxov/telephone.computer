@@ -37,10 +37,9 @@ type OutboxText struct {
 	At time.Time
 }
 
-// OutboxFile is a file the user sends from this device: a photo, a video, an audio message or any other file. The core
-// stages it in the outbox's media directory (WriteStaged), and the outbox reads it from there each time it dispatches
-// the send
-// (openStaged), so it stays there until the send leaves the outbox.
+// OutboxFile is a file the user sends from this device: a photo, a video, an audio message or any other file. The
+// core stages it in the outbox's media directory (WriteStaged), and the outbox reads it from there each time it
+// dispatches the send (openStaged), so it stays there until the send leaves the outbox.
 type OutboxFile struct {
 	// Kind is the message's: event.MsgImage, MsgVideo, MsgAudio or MsgFile.
 	Kind event.MessageType

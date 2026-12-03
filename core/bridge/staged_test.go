@@ -116,7 +116,6 @@ func listStagedFiles(t *testing.T, media string) []string {
 	return names
 }
 
-// readSendURL reads the content URI of the file the row of the send rowid names.
 func readSendURL(t *testing.T, s *store.Store, rowid int64) string {
 	var media string
 	if err := s.Read(t.Context(), func(q *coredb.Queries) (err error) {

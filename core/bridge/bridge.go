@@ -392,10 +392,9 @@ type Network struct {
 	History   History
 }
 
-// Probe proves a login's connection alive by a round trip to its network: the one thing a network package adds to the
-// lifecycle (RFC 5.6). It fails when the login is not connected, and returns by the time
-// ctx ends, whatever the network does: Foreground waits for every probe, so one that outlives ctx holds Foreground past
-// its deadline.
+// Probe proves a login's connection alive by a round trip to its network: the one thing a network package adds to
+// the lifecycle (RFC 5.6). It fails when the login is not connected, and returns by the time ctx ends, whatever the
+// network does: Foreground waits for every probe, so one that outlives ctx holds Foreground past its deadline.
 type Probe func(ctx context.Context, login *bridgev2.UserLogin) error
 
 // Open opens the network's own database under dir and loads its existing logins, which the lifecycle connects, and
