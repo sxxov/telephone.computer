@@ -32,8 +32,8 @@ import (
 // on to the server, since Fly signals its own process alone.
 var stopSignals = []os.Signal{syscall.SIGTERM, os.Interrupt}
 
-// reportsTimeout bounds how long the last error reports may take to send once the server has stopped: half
-// of what drainTimeout leaves of killTimeout.
+// reportsTimeout bounds how long the last error reports may take to send once the server has stopped: half of what
+// server.DrainTimeout leaves of server.KillTimeout.
 const reportsTimeout = (server.KillTimeout - server.DrainTimeout) / 2
 
 func main() { os.Exit(start(os.Args[1:], os.Getenv, nil)) }

@@ -20,7 +20,9 @@ import (
 // left learn it at once: their state moves, and their Space no longer lists it. Their own sessions stay.
 func TestDeletingAnAccountTakesItOutOfItsSpaces(t *testing.T) {
 	t.Parallel()
-	ctx, url := t.Context(), boot(t)
+	ctx := t.Context()
+	url, stop := boot(t, buildEnvironment(t), sink.New(t))
+	t.Cleanup(func() { checkStop(t, stop) })
 	ana := []*person{signIn(t, url, "ana"), signIn(t, url, "ana")}
 	ben := signIn(t, url, "ben")
 	space := makeSpace(t, ben, ana[0])
@@ -52,10 +54,12 @@ func TestDeletingAnAccountTakesItOutOfItsSpaces(t *testing.T) {
 }
 
 // A Space's owner cannot delete their account until they transfer the Space or delete it (C126): the refusal says
-// why without quoting the token, and the account, its session and its Space stay as they were.
+// why without quoting the token, and the account, its session and its Space stay as they were. Nor is the account
+// logged for deletion, which the next boot would erase: on it, the owner's session still reads their Space.
 func TestASpaceOwnerCannotDeleteTheirAccount(t *testing.T) {
 	t.Parallel()
-	ctx, url := t.Context(), boot(t)
+	ctx, log, env := t.Context(), sink.New(t), buildEnvironment(t)
+	url, stop := boot(t, env, log)
 	ana := signIn(t, url, "ana")
 	ben := signIn(t, url, "ben")
 	space := makeSpace(t, ana, ben)
@@ -77,12 +81,20 @@ func TestASpaceOwnerCannotDeleteTheirAccount(t *testing.T) {
 	if after.GetStateVersion() != before.GetStateVersion() || findSpace(after.GetSpaces(), space).GetRole() != apiv1.Role_ROLE_OWNER {
 		t.Errorf("after the refusal ana's state = %v; want it unchanged from %v, her Space hers", after, before)
 	}
+	checkStop(t, stop)
+	url, stop = boot(t, env, log)
+	t.Cleanup(func() { checkStop(t, stop) })
+	connectClients(ana, url)
+	if next := readState(t, ana); findSpace(next.GetSpaces(), space).GetRole() != apiv1.Role_ROLE_OWNER {
+		t.Errorf("on the next boot ana's state = %v; want her Space hers, as no erasure was logged", next)
+	}
 }
 
 // person is one device signed in as the dev account subject, with the clients it calls through and the user id its
 // state names.
 type person struct {
 	subject string
+	session string
 	id      string
 	auth    apiv1connect.AuthServiceClient
 	devices apiv1connect.DeviceServiceClient
@@ -90,19 +102,28 @@ type person struct {
 	spaces  apiv1connect.SpaceServiceClient
 }
 
-// boot boots a server that takes dev sign-ins and needs no payment for a Space, and returns its URL.
-func boot(t *testing.T) string {
-	url, stop, err := host.Boot(host.BuildEnvironment(t.TempDir(), t.TempDir(),
-		map[string]string{"DEV_SIGN_IN_KEY": host.DevKey, "PAYMENT_BYPASS": "true"}), io.Discard)
+// buildEnvironment returns the environment of a server that takes dev sign-ins and needs no payment for a Space, over
+// a data directory and a replica of the test's own, which a second boot over it reuses.
+func buildEnvironment(t *testing.T) map[string]string {
+	return host.BuildEnvironment(t.TempDir(), t.TempDir(),
+		map[string]string{"DEV_SIGN_IN_KEY": host.DevKey, "PAYMENT_BYPASS": "true"})
+}
+
+// boot boots env's server, logging to log, a sink, so a subject or key that reaches the log fails the test, and
+// returns its URL and stop.
+func boot(t *testing.T, env map[string]string, log io.Writer) (url string, stop func() error) {
+	url, stop, err := host.Boot(env, log)
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() {
-		if err := stop(); err != nil {
-			t.Errorf("the server stopped with %v, want a clean drain", err)
-		}
-	})
-	return url
+	return url, stop
+}
+
+// checkStop stops a server and fails t unless it drained cleanly.
+func checkStop(t *testing.T, stop func() error) {
+	if err := stop(); err != nil {
+		t.Errorf("the server stopped with %v, want a clean drain", err)
+	}
 }
 
 // signIn signs a new device in on the server at url as name's dev account, whose subject holds the sentinel, so a
@@ -119,13 +140,19 @@ func signIn(t *testing.T, url, name string) *person {
 	if err != nil {
 		t.Fatal(err)
 	}
-	client := host.NewClient(signedIn.GetSessionToken())
+	p.session = signedIn.GetSessionToken()
+	connectClients(p, url)
+	p.id = readState(t, p).GetUserId()
+	return p
+}
+
+// connectClients points p's clients at the server at url, calling with p's session, as the app does after a restart.
+func connectClients(p *person, url string) {
+	client := host.NewClient(p.session)
 	p.auth = apiv1connect.NewAuthServiceClient(client, url)
 	p.devices = apiv1connect.NewDeviceServiceClient(client, url)
 	p.state = apiv1connect.NewStateServiceClient(client, url)
 	p.spaces = apiv1connect.NewSpaceServiceClient(client, url)
-	p.id = readState(t, p).GetUserId()
-	return p
 }
 
 // makeSpace has owner create a Space and member join it through its invite link, and returns the Space's id.

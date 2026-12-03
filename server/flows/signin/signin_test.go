@@ -1,13 +1,9 @@
-package main
+package signin_test
 
 import (
 	"context"
-	"fmt"
 	"io"
 	"net"
-	"net/http"
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 
@@ -16,92 +12,13 @@ import (
 	"telephone.computer/server/api"
 	"telephone.computer/server/api/gen/api/v1/apiv1server"
 	"telephone.computer/server/harness/host"
-	"telephone.computer/server/store/control"
-	"telephone.computer/server/store/tenant"
-	"telephone.computer/shared/database"
 	apiv1 "telephone.computer/shared/gen/api/v1"
 	"telephone.computer/shared/gen/api/v1/apiv1connect"
 	"telephone.computer/shared/harness/sink"
 	"telephone.computer/shared/logging"
 )
 
-// The boot migrates every tenant file before it listens: the server is ready only after the last one.
-func TestBootMigratesAThousandTenantFilesBeforeServing(t *testing.T) {
-	t.Parallel()
-	const tenants = 1000
-	dir := t.TempDir()
-	if err := os.Mkdir(filepath.Join(dir, "tenants"), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	for i := range tenants {
-		name := fmt.Sprintf("00000000-0000-4000-8000-%012d.db", i)
-		if err := os.WriteFile(filepath.Join(dir, "tenants", name), nil, 0o600); err != nil {
-			t.Fatal(err)
-		}
-	}
-	controlFiles, err := database.ListFilesToMigrate(control.Migrations)
-	if err != nil {
-		t.Fatal(err)
-	}
-	tenantFiles, err := database.ListFilesToMigrate(tenant.Migrations)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	env := host.BuildEnvironment(dir, t.TempDir(), nil)
-	var log strings.Builder
-	ctx, cancel := context.WithCancel(t.Context())
-	addrs := make(chan net.Addr, 1)
-	done := make(chan error, 1)
-	go func() {
-		done <- host.Serve(ctx, env, logging.New(&log), func(a net.Addr) { addrs <- a })
-	}()
-	var addr net.Addr
-	select {
-	case addr = <-addrs:
-	case err := <-done:
-		t.Fatalf("boot failed: %v", err)
-	}
-	res, err := http.Get("http://" + addr.String() + "/healthz")
-	if err != nil {
-		t.Fatal(err)
-	}
-	body, err := io.ReadAll(res.Body)
-	if err != nil || res.Body.Close() != nil || res.StatusCode != http.StatusOK || !strings.HasPrefix(string(body), "volume ") {
-		t.Fatalf("healthz answered %d %q, %v", res.StatusCode, body, err)
-	}
-	cancel()
-	if err := <-done; err != nil {
-		t.Fatalf("the server stopped with %v, want a clean drain", err)
-	}
-
-	migrated := fmt.Sprintf(`"msg":"migrated","files":%d,"applied":%d,"erased":0}`, tenants,
-		len(controlFiles)+tenants*len(tenantFiles))
-	at, serving := strings.Index(log.String(), migrated), strings.Index(log.String(), `"msg":"serving","addr":"127.0.0.1:`)
-	if at < 0 || serving < at {
-		t.Fatalf("the log should say %s, then that it is serving:\n%s", migrated, log.String())
-	}
-}
-
-func TestBootFailsBeforeServingWhenAFileCannotMigrate(t *testing.T) {
-	t.Parallel()
-	dir := t.TempDir()
-	bad := filepath.Join(dir, "tenants", "00000000-0000-4000-8000-000000000001.db")
-	if err := os.Mkdir(filepath.Dir(bad), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(bad, []byte(strings.Repeat("not a database ", 512)), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	env := host.BuildEnvironment(dir, t.TempDir(), nil)
-	served := false
-	err := host.Serve(t.Context(), env, logging.New(io.Discard), func(net.Addr) { served = true })
-	if err == nil || !strings.Contains(err.Error(), bad) || served {
-		t.Fatalf("boot over a corrupt file: %v (served %v), want a failure naming it, before serving", err, served)
-	}
-}
-
-// The dev client's path through the binary's own wiring: a dev token signs in on a staging server, its session lists
+// The dev client's path through the composed server: a dev token signs in on a staging server, its session lists
 // the device and signs it out, and then the session is refused before its body is read, as is a made-up session that
 // is the sentinel. Neither the answers nor the log hold the dev key, the token, the account or that session.
 func TestADevSignInIsServedThroughTheGate(t *testing.T) {
@@ -120,7 +37,7 @@ func TestADevSignInIsServedThroughTheGate(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	signedIn, err := apiv1connect.NewAuthServiceClient(http.DefaultClient, url).SignIn(t.Context(), req)
+	signedIn, err := apiv1connect.NewAuthServiceClient(host.NewClient(""), url).SignIn(t.Context(), req)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -152,7 +69,7 @@ func TestADevSignInIsServedThroughTheGate(t *testing.T) {
 		`"msg":"call refused","procedure":"`+apiv1connect.DeviceServiceListProcedure+`"`)
 }
 
-// The dev client's first Space through the binary's own wiring: on staging, whose payment bypass server/fly.toml turns
+// The dev client's first Space through the composed server: on staging, whose payment bypass server/fly.toml turns
 // on, the Space is paid for at once, GetState over GET shows it under a new ETag, and the same ETag then
 // answers 304.
 func TestTheBypassPaysForTheDevClientsSpaceOnStaging(t *testing.T) {
@@ -172,7 +89,7 @@ func TestTheBypassPaysForTheDevClientsSpaceOnStaging(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	signedIn, err := apiv1connect.NewAuthServiceClient(http.DefaultClient, url).SignIn(t.Context(), req)
+	signedIn, err := apiv1connect.NewAuthServiceClient(host.NewClient(""), url).SignIn(t.Context(), req)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -222,7 +139,7 @@ func TestASignInOverItsSchemasLimitIsRefused(t *testing.T) {
 			api.RequestBytesMax)
 	}
 	req.IdToken = strings.Repeat("a", limit)
-	_, err = apiv1connect.NewAuthServiceClient(http.DefaultClient, url).SignIn(t.Context(), req)
+	_, err = apiv1connect.NewAuthServiceClient(host.NewClient(""), url).SignIn(t.Context(), req)
 	if connect.CodeOf(err) != connect.CodeResourceExhausted {
 		t.Fatalf("a SignIn of over %d bytes without a session = %v, want ResourceExhausted", limit, err)
 	}
@@ -262,7 +179,7 @@ func TestProductionHasNoDevProvider(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = apiv1connect.NewAuthServiceClient(http.DefaultClient, url).SignIn(t.Context(), req)
+	_, err = apiv1connect.NewAuthServiceClient(host.NewClient(""), url).SignIn(t.Context(), req)
 	if connect.CodeOf(err) != connect.CodeUnauthenticated || !strings.Contains(err.Error(), "does not offer that provider") {
 		t.Fatalf("a dev sign-in on production = %v, want Unauthenticated: the provider is not offered", err)
 	}

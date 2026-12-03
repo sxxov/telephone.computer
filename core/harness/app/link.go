@@ -8,11 +8,11 @@ import (
 )
 
 // LinkByCode links the account whose number is number through account's generic login steps alone, as the apps' one
-// set of login screens will: the flow named "Pairing code" comes from LoginFlows, the number goes in through
-// SubmitLoginStep, and the code ObserveLogin shows is typed through enter, as the phone's owner types it. It returns
-// the step the login completed with. A step other than the one the screen shows next, or a stream that goes on after
-// the complete row, fails t.
-func LinkByCode(t testing.TB, account corev1.AccountService, number string, enter func(code string) error,
+// set of login screens will: the flow comes from LoginFlows by the name the caller's network gives it, the number
+// goes in through SubmitLoginStep, and the code ObserveLogin shows is typed through enter, as the phone's owner types
+// it. It returns the step the login completed with. A step other than the one the screen shows next, or a stream that
+// goes on after the complete row, fails t.
+func LinkByCode(t testing.TB, account corev1.AccountService, flow, number string, enter func(code string) error,
 ) *corev1.LoginStep {
 	t.Helper()
 	ctx := t.Context()
@@ -20,13 +20,13 @@ func LinkByCode(t testing.TB, account corev1.AccountService, number string, ente
 	if err != nil {
 		t.Fatal(err)
 	}
-	var flow string
+	var key string
 	for _, f := range flows.GetFlows() {
-		if f.GetName() == "Pairing code" {
-			flow = f.GetKey()
+		if f.GetName() == flow {
+			key = f.GetKey()
 		}
 	}
-	started, err := account.StartLogin(ctx, &corev1.StartLoginRequest{FlowKey: flow})
+	started, err := account.StartLogin(ctx, &corev1.StartLoginRequest{FlowKey: key})
 	if err != nil {
 		t.Fatalf("StartLogin of %q from %v: %v", flow, flows, err)
 	}

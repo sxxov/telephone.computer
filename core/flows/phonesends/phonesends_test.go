@@ -58,7 +58,7 @@ func TestWhatThePhoneSendsShowsAsTheUsersOwn(t *testing.T) {
 				t.Error(err)
 			}
 		}()
-		app.LinkByCode(t, c.Services.Account, user, handset.EnterPairingCode)
+		app.LinkByCode(t, c.Services.Account, "Pairing code", user, handset.EnterPairingCode)
 		synctest.Wait()
 		for _, entry := range entries {
 			if message, ok := entry.Decoded.(*events.Message); ok {

@@ -13,6 +13,7 @@ import (
 
 	"telephone.computer/server/harness/disk"
 	"telephone.computer/server/harness/host"
+	"telephone.computer/server/identity/oidc"
 	"telephone.computer/shared/canon"
 	apiv1 "telephone.computer/shared/gen/api/v1"
 	"telephone.computer/shared/gen/api/v1/apiv1connect"
@@ -135,8 +136,10 @@ func TestABootThatRestoredRefusesTokensIssuedBeforeIt(t *testing.T) {
 			t.Fatal(err)
 		}
 		_, err = apiv1connect.NewAuthServiceClient(host.NewClient(""), url).SignIn(t.Context(), req)
-		if connect.CodeOf(err) != connect.CodeUnauthenticated {
-			t.Errorf("%s: a token issued before the restore = %v; want Unauthenticated", boots, err)
+		var refused *connect.Error
+		if !errors.As(err, &refused) || refused.Code() != connect.CodeUnauthenticated ||
+			refused.Message() != oidc.ErrIssuedAt.Error() {
+			t.Errorf("%s: a token issued before the restore = %v; want Unauthenticated, %v", boots, err, oidc.ErrIssuedAt)
 		}
 		if err := stop(); err != nil {
 			t.Fatal(err)
