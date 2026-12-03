@@ -448,9 +448,9 @@ var scenarios = map[string]scenario{
 		took: later,
 		a:    []string{"connect@0s", stampCall("probe", later)}, b: []string{"connect@0s", stampCall("probe", later)},
 	},
-	// The adapter sends Foreground at once, and each call runs on a goroutine of its own, so a Background sent first
-	// can reach the core after the Foreground. The order the adapter sent them in decides, not the scheduler: the
-	// app stays in the foreground, connected, and a doorbell then runs no background pass.
+	// The adapter sends Foreground at once, and each call runs on a goroutine of its own, so a Background sent first can
+	// reach the core after the Foreground. The order the adapter sent them in decides, not the scheduler: the app stays in
+	// the foreground, connected, and a doorbell then runs no background pass.
 	"a Background sent before a Foreground that runs first does nothing": {
 		steps: []step{sendForeground, func(c *Service, _, _ *client) error {
 			away := c.TrackLifecycleCall(context.Background(), corev1.LifecycleServiceBackgroundProcedure)
@@ -547,8 +547,8 @@ var scenarios = map[string]scenario{
 		a:     []string{"connect@0s", stampCall("disconnect", deriveLatestAnswer(near))},
 		b:     []string{"connect@0s", stampCall("disconnect", deriveLatestAnswer(near))},
 	},
-	// The systems debugger's case: the sockets go half-open while the OS sleeps the device. Outside the foreground
-	// the core trusts no connection.
+	// The systems debugger's case: the sockets go half-open while the OS sleeps the device. Outside the foreground the
+	// core trusts no connection.
 	"a refresh connects afresh, whatever the sockets seemed": {
 		steps: []step{sendForeground, sendBackground(near), setProbeConns(halfOpen, halfOpen), refresh(near)},
 		took:  2 * deriveLatestAnswer(near),

@@ -84,8 +84,8 @@ type Service struct {
 	transport http.RoundTripper
 
 	// turn holds a token while a lifecycle call runs. Foreground, NetworkChanged and Close wait for it as long as it
-	// takes; Background and Wake only until their deadline, or until a Foreground the app sent after them ends them.
-	// It is a channel, not a mutex, so a call can stop waiting, and a synctest bubble sees the wait.
+	// takes; Background and Wake only until their deadline, or until a Foreground the app sent after them ends them. It is
+	// a channel, not a mutex, so a call can stop waiting, and a synctest bubble sees the wait.
 	turn chan struct{}
 	// foreground is set from Foreground until Background.
 	foreground bool
@@ -106,8 +106,8 @@ type Service struct {
 	// sent guards what a Foreground changes as the app sends it, before it waits for its turn.
 	sent struct {
 		sync.Mutex
-		// foregrounds counts the Foregrounds the app has sent. A Background or Wake sent before the latest ends at
-		// once, whenever it runs.
+		// foregrounds counts the Foregrounds the app has sent. A Background or Wake sent before the latest ends at once,
+		// whenever it runs.
 		foregrounds uint64
 		// stops ends each Background and Wake that waits for its turn or runs, keyed by the context it ends.
 		stops map[context.Context]context.CancelCauseFunc
