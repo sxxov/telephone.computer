@@ -57,10 +57,11 @@ func (e *erasing) RoundTrip(req *http.Request) (*http.Response, error) {
 	return e.next.RoundTrip(req)
 }
 
-// erase erases ana's account in b's control.db, whose WAL is wal, as account deletion will: it deletes her users row.
-// When claimed, a recheck has claimed her subscription's deferred row, writing it, token and all, to the WAL, so it
-// fails t first if the WAL holds none of the token: the positive control for the last scan, which must find none.
-func erase(t *testing.T, b *bench, wal string, claimed bool) func(context.Context) error {
+// makeErase makes what erases ana's account in b's control.db, whose WAL is wal, as account deletion does: it deletes
+// her users row. When claimed, a recheck has claimed her subscription's deferred row, writing it, token and all, to the
+// WAL, so it fails t first if the WAL holds none of the token: the positive control for the last scan, which must find
+// none.
+func makeErase(t *testing.T, b *bench, wal string, claimed bool) func(context.Context) error {
 	return func(ctx context.Context) error {
 		if _, held, err := sink.FindSentinelInFile(wal); claimed && (err != nil || !held) {
 			t.Errorf("before the erasure, the WAL holds none of the token the recheck claimed (%v)", err)
@@ -108,7 +109,7 @@ func TestErasingAnAccountLeavesNoCopyOfItsPurchaseToken(t *testing.T) {
 					t.Fatal(err)
 				}
 				wal, _ := store.ListSideFiles(path)
-				client.erase = erase(t, b, wal, tc.status != 0)
+				client.erase = makeErase(t, b, wal, tc.status != 0)
 				if _, err := b.s.VerifyPurchase(b.ana, apiv1server.VerifyPurchaseRequest{
 					SpaceId: family, Purchase: makeGooglePurchase(secretToken),
 				}); err != nil {

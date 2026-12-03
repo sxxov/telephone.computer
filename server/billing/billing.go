@@ -183,11 +183,11 @@ func (s *Service) Recheck(ctx context.Context, _ string, payload []byte) error {
 		}
 	}
 	var sold bool
-	if f.plan, sold = s.plan(f); !sold {
+	if f.plan, sold = s.findPlan(f); !sold {
 		f.plan = row.Plan
 	}
 	return s.control.Write(ctx, func(tx *sql.Tx) error {
-		_, _, err := record(ctx, tx, f, now)
+		_, _, err := recordFact(ctx, tx, f, now)
 		return err
 	})
 }

@@ -13,13 +13,13 @@ import (
 	controldb "telephone.computer/server/store/control/gen"
 )
 
-// schedule schedules, in tx, the recheck of the subscription in row when its access ends: the deferred work that asks
-// its store about it then, so a renewal whose notification never came is not lost, and a renewal that never happened
-// lapses it. Its payload names the subscription. Its key is the row's recheck_key, one per subscription so scheduling
-// it again replaces it; the handler reads only the payload. The control.db trigger store_subscription_recheck deletes
-// the recheck by the same column with its subscription, and so with its payer's account, which a Play ref, a purchase
-// token, must not outlive.
-func schedule(ctx context.Context, tx *sql.Tx, row billingdb.StoreSubscription) error {
+// scheduleRecheck schedules, in tx, the recheck of the subscription in row when its access ends: the deferred work that
+// asks its store about it then, so a renewal whose notification never came is not lost, and a renewal that never
+// happened lapses it. Its payload names the subscription. Its key is the row's recheck_key, one per subscription so
+// scheduling it again replaces it; the handler reads only the payload. The control.db trigger
+// store_subscription_recheck deletes the recheck by the same column with its subscription, and so with its payer's
+// account, which a Play ref, a purchase token, must not outlive.
+func scheduleRecheck(ctx context.Context, tx *sql.Tx, row billingdb.StoreSubscription) error {
 	payload, err := proto.MarshalOptions{Deterministic: true}.Marshal(&serverv1.StoreRecheck{
 		Store: row.Store, Ref: row.Ref,
 	})
@@ -32,11 +32,11 @@ func schedule(ctx context.Context, tx *sql.Tx, row billingdb.StoreSubscription) 
 	})
 }
 
-// record writes what f says, in tx at now: the subscription, unless its store said something newer before; then the
+// recordFact writes what f says, in tx at now: the subscription, unless its store said something newer before; then the
 // entitlement and plan of the Space it pays for, bumping its members' state versions when either changed; and, while
 // it pays, its recheck when its access ends. It returns the subscription as it stands, and false when there is none:
 // its payer has no account here, so it pays for nothing.
-func record(ctx context.Context, tx *sql.Tx, f fact, now time.Time) (billingdb.StoreSubscription, bool, error) {
+func recordFact(ctx context.Context, tx *sql.Tx, f fact, now time.Time) (billingdb.StoreSubscription, bool, error) {
 	q := billingdb.New(tx)
 	key := billingdb.StoreSubscriptionParams{Store: f.store, Ref: f.ref}
 	user := f.user
@@ -68,7 +68,7 @@ func record(ctx context.Context, tx *sql.Tx, f fact, now time.Time) (billingdb.S
 		}
 	}
 	if isPaying(row.Status) && row.AccessUntil > now.UnixMilli() {
-		err = schedule(ctx, tx, row)
+		err = scheduleRecheck(ctx, tx, row)
 	}
 	return row, err == nil, err
 }

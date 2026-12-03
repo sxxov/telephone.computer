@@ -171,7 +171,7 @@ func TestPlayNotificationsMoveTheSubscriptionAndItsSpace(t *testing.T) {
 				n = map[string]any{"packageName": packageName, "voidedPurchaseNotification": map[string]any{
 					"purchaseToken": purchaseToken, "orderId": "GPA.1", "productType": 1, "refundType": 1}}
 			}
-			if status := b.post(b.s.ServeGoogleWebhook, encodePush(step.id, n), pushToken(now, pushAudience)); status != http.StatusOK {
+			if status := b.post(b.s.ServeGoogleWebhook, encodePush(step.id, n), signPushToken(now, pushAudience)); status != http.StatusOK {
 				t.Fatalf("%s: the webhook answers %d, want 200", step.name, status)
 			}
 			after, err := b.describeState(t.Context(), apiv1.Store_STORE_GOOGLE_PLAY, purchaseToken)
@@ -217,7 +217,7 @@ func TestAPlayUpgradePaysForTheSpaceOfThePurchaseItReplaces(t *testing.T) {
 		}
 		for i, token := range []string{upgraded, purchaseToken} {
 			push := encodePush(fmt.Sprint("u", i), MakePlayChange(packageName, token, []int{4, 13}[i]))
-			if status := b.post(b.s.ServeGoogleWebhook, push, pushToken(now, pushAudience)); status != http.StatusOK {
+			if status := b.post(b.s.ServeGoogleWebhook, push, signPushToken(now, pushAudience)); status != http.StatusOK {
 				t.Fatalf("push %d answers %d, want 200", i, status)
 			}
 		}

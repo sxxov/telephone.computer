@@ -34,9 +34,9 @@ type Service struct {
 	logger   *slog.Logger
 	// apple and appStore read the App Store, nil while it is off; play, playAPI and pushes read Google
 	// Play, nil while it is off.
-	apple    *apple
+	apple    *appleVerifier
 	appStore *appStoreAPI
-	play     *googlePlayClient
+	play     *googlePlayParser
 	playAPI  *playStoreAPI
 	pushes   *oidc.PushChecker
 }
@@ -49,11 +49,11 @@ func New(cfg config.StoreBilling, control *database.File, tokens *oidc.Checker, 
 ) *Service {
 	s := &Service{control: control, products: cfg.Products, logger: logger}
 	if a := cfg.AppStore; a.BundleID != "" {
-		s.apple = &apple{bundleID: a.BundleID, roots: roots}
+		s.apple = &appleVerifier{bundleID: a.BundleID, roots: roots}
 		s.appStore = &appStoreAPI{client: client, bundleID: a.BundleID, keyID: a.KeyID, issuerID: a.IssuerID, key: a.Key}
 	}
 	if p := cfg.Play; p.PackageName != "" {
-		s.play = &googlePlayClient{packageName: p.PackageName}
+		s.play = &googlePlayParser{packageName: p.PackageName}
 		s.playAPI = &playStoreAPI{client: client, packageName: p.PackageName, tokens: google.New(p.Account, playStoreScope, client)}
 		s.pushes = tokens.BuildPushChecker(p)
 	}
@@ -76,7 +76,7 @@ func (s *Service) VerifyPurchase(ctx context.Context, req apiv1server.VerifyPurc
 		}
 		now := time.Now()
 		var err error
-		if row, _, err = record(ctx, tx, f, now); err != nil {
+		if row, _, err = recordFact(ctx, tx, f, now); err != nil {
 			return err
 		}
 		if row.UserID != user {
@@ -104,7 +104,7 @@ func (s *Service) Restore(ctx context.Context, req apiv1server.RestoreRequest) (
 		}
 		var row billingdb.StoreSubscription
 		if err := s.control.Write(ctx, func(tx *sql.Tx) (err error) {
-			row, _, err = record(ctx, tx, f, time.Now())
+			row, _, err = recordFact(ctx, tx, f, time.Now())
 			return err
 		}); err != nil {
 			return nil, err
@@ -141,7 +141,7 @@ func (s *Service) checkPurchase(ctx context.Context, p apiv1server.Purchase, use
 		return fact{}, errNotYours
 	}
 	var sold bool
-	if f.plan, sold = s.plan(f); !sold {
+	if f.plan, sold = s.findPlan(f); !sold {
 		return fact{}, errProduct
 	}
 	return f, nil
@@ -198,8 +198,8 @@ func (s *Service) fetchPlayCurrent(ctx context.Context, token string, override a
 	return f, err == nil, err
 }
 
-// plan is the plan f's product pays for, as STORE_PRODUCTS lists it.
-func (s *Service) plan(f fact) (apiv1.Plan, bool) {
+// findPlan finds the plan f's product pays for, as STORE_PRODUCTS lists it.
+func (s *Service) findPlan(f fact) (apiv1.Plan, bool) {
 	if f.store == apiv1.Store_STORE_APP_STORE {
 		plan, ok := s.products.AppStore[f.product]
 		return plan, ok

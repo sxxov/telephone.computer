@@ -30,8 +30,8 @@ const appleSubscription = "Auto-Renewable Subscription"
 // Xcode's and local StoreKit testing sign with certificates of their own, which no chain check passes anyway.
 var appleEnvironments = []string{"Production", "Sandbox"}
 
-// apple checks what the App Store signs for one app.
-type apple struct {
+// appleVerifier checks what the App Store signs for one app.
+type appleVerifier struct {
 	// bundleID is the app's: a record for another app is refused.
 	bundleID string
 	// roots are the certificates an App Store chain may end at: Apple's (LoadAppleRoots), or a test's own.
@@ -85,7 +85,7 @@ const (
 // checked as of the record's own signed date, as Apple's libraries check it without online checks, since a
 // certificate that has since expired still proves what it signed: the date is read before the signature is checked
 // for that alone, and a record dated ahead of now is refused.
-func (a apple) verify(token string, now time.Time, v any) error {
+func (a appleVerifier) verify(token string, now time.Time, v any) error {
 	jws, err := jose.ParseSignedCompact(token, []jose.SignatureAlgorithm{jose.ES256})
 	if err != nil || len(jws.Signatures) != 1 {
 		return ErrMalformed
@@ -131,7 +131,7 @@ func isMarked(cert *x509.Certificate, marker asn1.ObjectIdentifier) bool {
 
 // verifyTransaction verifies a signed transaction, and its renewal record unless signedRenewal is empty, as this app's
 // auto-renewable subscription.
-func (a apple) verifyTransaction(signedTransaction, signedRenewal string, now time.Time) (
+func (a appleVerifier) verifyTransaction(signedTransaction, signedRenewal string, now time.Time) (
 	appleTransaction, appleRenewal, error,
 ) {
 	var t appleTransaction
@@ -221,7 +221,7 @@ type notice struct {
 // inside it. A notification that carries no subscription's transaction, such as a test, a consumable's or an external
 // purchase's, gives no fact; so does one for another app, which Apple's console can point here by mistake, after its
 // signature passed.
-func (a apple) verifyNotification(signedPayload string, now time.Time) (notice, error) {
+func (a appleVerifier) verifyNotification(signedPayload string, now time.Time) (notice, error) {
 	var n appleNotification
 	if err := a.verify(signedPayload, now, &n); err != nil {
 		return notice{}, err

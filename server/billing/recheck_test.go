@@ -185,7 +185,7 @@ var webhookCases = map[string]webhookCase{
 	"Google: no token": {body: func(time.Time) []byte { return encodePush("x", MakePlayChange(packageName, purchaseToken, 2)) },
 		authorization: func(time.Time) string { return "" }, status: 401},
 	"Google: another subscription's token": {body: func(time.Time) []byte { return encodePush("x", MakePlayChange(packageName, purchaseToken, 2)) },
-		authorization: func(now time.Time) string { return pushToken(now, "https://elsewhere.test/push") }, keys: true, status: 401},
+		authorization: func(now time.Time) string { return signPushToken(now, "https://elsewhere.test/push") }, keys: true, status: 401},
 	"Google: not a push": {body: func(time.Time) []byte { return []byte(`{"message":{}}`) }, keys: true, status: 400},
 	"Google: another app's": {body: func(time.Time) []byte { return encodePush("x", MakePlayChange("computer.other", purchaseToken, 2)) },
 		keys: true, status: 200},
@@ -208,7 +208,7 @@ func TestWebhooksRefuseWhatTheStoreDidNotSend(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				h, authorization := b.s.ServeGoogleWebhook, pushToken(now, pushAudience)
+				h, authorization := b.s.ServeGoogleWebhook, signPushToken(now, pushAudience)
 				if tc.apple {
 					h, authorization = b.s.ServeAppleWebhook, ""
 				} else if tc.authorization != nil {

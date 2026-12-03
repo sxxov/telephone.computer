@@ -44,10 +44,10 @@ const (
 func (s *Service) ServeAppleWebhook(w http.ResponseWriter, r *http.Request) {
 	const store = apiv1.Store_STORE_APP_STORE
 	if s.apple == nil {
-		s.answer(r.Context(), w, store, http.StatusServiceUnavailable, errStoreOff)
+		s.answerWebhook(r.Context(), w, store, http.StatusServiceUnavailable, errStoreOff)
 		return
 	}
-	body, status := read(r)
+	body, status := readBody(r)
 	var payload struct {
 		SignedPayload string `json:"signedPayload"`
 	}
@@ -55,23 +55,24 @@ func (s *Service) ServeAppleWebhook(w http.ResponseWriter, r *http.Request) {
 		status = http.StatusBadRequest
 	}
 	if status != 0 {
-		s.answer(r.Context(), w, store, status, ErrMalformed)
+		s.answerWebhook(r.Context(), w, store, status, ErrMalformed)
 		return
 	}
 	now := time.Now()
 	n, err := s.apple.verifyNotification(payload.SignedPayload, now)
 	switch {
 	case errors.Is(err, ErrChain) || errors.Is(err, ErrSignature) || errors.Is(err, ErrFuture):
-		s.answer(r.Context(), w, store, http.StatusUnauthorized, err)
+		s.answerWebhook(r.Context(), w, store, http.StatusUnauthorized, err)
 	case errors.Is(err, ErrEnvironment):
-		s.answer(r.Context(), w, store, http.StatusOK, err) // Apple's, from an environment the server does not take
+		// Apple's, from an environment the server does not take
+		s.answerWebhook(r.Context(), w, store, http.StatusOK, err)
 	case err != nil:
-		s.answer(r.Context(), w, store, http.StatusBadRequest, err)
+		s.answerWebhook(r.Context(), w, store, http.StatusBadRequest, err)
 	case !n.ok:
-		s.answer(r.Context(), w, store, http.StatusOK, nil)
+		s.answerWebhook(r.Context(), w, store, http.StatusOK, nil)
 	default:
-		status, err := s.apply(r.Context(), n.id, n.fact, now)
-		s.answer(r.Context(), w, store, status, err)
+		status, err := s.applyNotification(r.Context(), n.id, n.fact, now)
+		s.answerWebhook(r.Context(), w, store, status, err)
 	}
 }
 
@@ -82,7 +83,7 @@ func (s *Service) ServeGoogleWebhook(w http.ResponseWriter, r *http.Request) {
 	const store = apiv1.Store_STORE_GOOGLE_PLAY
 	ctx := r.Context()
 	if s.play == nil {
-		s.answer(ctx, w, store, http.StatusServiceUnavailable, errStoreOff)
+		s.answerWebhook(ctx, w, store, http.StatusServiceUnavailable, errStoreOff)
 		return
 	}
 	now := time.Now()
@@ -91,17 +92,17 @@ func (s *Service) ServeGoogleWebhook(w http.ResponseWriter, r *http.Request) {
 		if errors.Is(err, oidc.ErrUnavailable) {
 			status = http.StatusServiceUnavailable
 		}
-		s.answer(ctx, w, store, status, err)
+		s.answerWebhook(ctx, w, store, status, err)
 		return
 	}
-	body, status := read(r)
+	body, status := readBody(r)
 	if status != 0 {
-		s.answer(ctx, w, store, status, ErrMalformed)
+		s.answerWebhook(ctx, w, store, status, ErrMalformed)
 		return
 	}
 	c, err := s.play.parseNotification(body)
 	if err != nil || !c.ok {
-		s.answer(ctx, w, store, chooseStatus(err), err)
+		s.answerWebhook(ctx, w, store, chooseStatus(err), err)
 		return
 	}
 	var seen bool
@@ -109,27 +110,27 @@ func (s *Service) ServeGoogleWebhook(w http.ResponseWriter, r *http.Request) {
 		seen, err = billingdb.New(tx).StoreEventSeen(ctx, billingdb.StoreEventSeenParams{Store: store, ID: c.id})
 		return err
 	}); err != nil || seen {
-		s.answer(ctx, w, store, chooseStatus(err), err) // a redelivery costs no call to Play
+		s.answerWebhook(ctx, w, store, chooseStatus(err), err) // a redelivery costs no call to Play
 		return
 	}
 	f, found, err := s.fetchPlayCurrent(ctx, c.token, c.override, now)
 	switch {
 	case errors.Is(err, ErrPending) || err == nil && !found:
-		s.answer(ctx, w, store, http.StatusOK, err) // Play notifies again once there is a subscription to apply
+		s.answerWebhook(ctx, w, store, http.StatusOK, err) // Play notifies again once there is a subscription to apply
 	case err != nil:
-		s.answer(ctx, w, store, http.StatusServiceUnavailable, err)
+		s.answerWebhook(ctx, w, store, http.StatusServiceUnavailable, err)
 	default:
-		status, err := s.apply(ctx, c.id, f, now)
-		s.answer(ctx, w, store, status, err)
+		status, err := s.applyNotification(ctx, c.id, f, now)
+		s.answerWebhook(ctx, w, store, status, err)
 	}
 }
 
-// apply records a notification's fact in one transaction at now: its id, then the fact, unless the id was recorded
-// before, and drops the ids past eventsKept. A fact of a product the server does not sell changes nothing. It returns
-// the status the webhook answers.
-func (s *Service) apply(ctx context.Context, id string, f fact, now time.Time) (int, error) {
+// applyNotification records a notification's fact in one transaction at now: its id, then the fact, unless the id was
+// recorded before, and drops the ids past eventsKept. A fact of a product the server does not sell changes nothing. It
+// returns the status the webhook answers.
+func (s *Service) applyNotification(ctx context.Context, id string, f fact, now time.Time) (int, error) {
 	var sold bool
-	if f.plan, sold = s.plan(f); !sold {
+	if f.plan, sold = s.findPlan(f); !sold {
 		return http.StatusOK, errProduct
 	}
 	err := s.control.Write(ctx, func(tx *sql.Tx) error {
@@ -140,7 +141,7 @@ func (s *Service) apply(ctx context.Context, id string, f fact, now time.Time) (
 		if err != nil || fresh == 0 {
 			return err
 		}
-		if _, _, err := record(ctx, tx, f, now); err != nil {
+		if _, _, err := recordFact(ctx, tx, f, now); err != nil {
 			return err
 		}
 		return q.ForgetStoreEvents(ctx, now.Add(-eventsKept).UnixMilli())
@@ -148,9 +149,9 @@ func (s *Service) apply(ctx context.Context, id string, f fact, now time.Time) (
 	return chooseStatus(err), err
 }
 
-// read reads a webhook's body, which its route bounds at WebhookBytesMax, and the status that refuses it, or 0: 413 for
-// one over WebhookBytesMax, 400 for one cut short.
-func read(r *http.Request) ([]byte, int) {
+// readBody reads a webhook's body, which its route bounds at WebhookBytesMax, and the status that refuses it, or 0: 413
+// for one over WebhookBytesMax, 400 for one cut short.
+func readBody(r *http.Request) ([]byte, int) {
 	body, err := io.ReadAll(r.Body)
 	var tooLong *http.MaxBytesError
 	switch {
@@ -174,8 +175,8 @@ func chooseStatus(err error) int {
 	return http.StatusServiceUnavailable
 }
 
-// answer answers a webhook of store with status, logging why it was not applied, when err says.
-func (s *Service) answer(ctx context.Context, w http.ResponseWriter, store apiv1.Store, status int, err error) {
+// answerWebhook answers a webhook of store with status, logging why it was not applied, when err says.
+func (s *Service) answerWebhook(ctx context.Context, w http.ResponseWriter, store apiv1.Store, status int, err error) {
 	w.WriteHeader(status)
 	switch {
 	case status == http.StatusServiceUnavailable && !errors.Is(err, errStoreOff) &&

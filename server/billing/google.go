@@ -9,8 +9,8 @@ import (
 	apiv1 "telephone.computer/shared/gen/api/v1"
 )
 
-// googlePlayClient reads what Google Play says for one app.
-type googlePlayClient struct {
+// googlePlayParser reads what Google Play says for one app, once a caller has fetched it.
+type googlePlayParser struct {
 	// packageName is the app's: a notification for another app changes nothing here.
 	packageName string
 }
@@ -56,7 +56,7 @@ type change struct {
 
 // parseNotification decodes a Pub/Sub push body, once its OIDC token has passed, as a developer notification. Play says
 // only that a token changed: the token is then read again from the Play Developer API.
-func (p googlePlayClient) parseNotification(body []byte) (change, error) {
+func (p googlePlayParser) parseNotification(body []byte) (change, error) {
 	var env pushEnvelope
 	if json.Unmarshal(body, &env) != nil || env.Message.MessageID == "" {
 		return change{}, ErrMalformed
@@ -101,7 +101,9 @@ type playPurchase struct {
 // state override imposes unless that is unspecified, else in the state Play reports. A purchase whose payment Play has
 // not completed is ErrPending. Play's test purchases, by the licence testers the owner lists in the Play Console, are
 // accepted as Apple's sandbox is.
-func (p googlePlayClient) parsePurchase(token string, body []byte, override apiv1.SubscriptionStatus, now time.Time) (fact, error) {
+func (p googlePlayParser) parsePurchase(token string, body []byte, override apiv1.SubscriptionStatus, now time.Time) (
+	fact, error,
+) {
 	var pp playPurchase
 	if json.Unmarshal(body, &pp) != nil || len(pp.LineItems) == 0 {
 		return fact{}, ErrMalformed

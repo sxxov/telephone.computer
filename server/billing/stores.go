@@ -63,7 +63,7 @@ type appleAnswer struct {
 // false when neither knows it.
 func (a *appStoreAPI) fetchStatus(ctx context.Context, original string) (appleAnswer, bool, error) {
 	for _, host := range []string{AppStoreProduction, AppStoreSandbox} {
-		answer, found, err := a.ask(ctx, host, original)
+		answer, found, err := a.askHost(ctx, host, original)
 		if err != nil || found {
 			return answer, found, err
 		}
@@ -71,12 +71,12 @@ func (a *appStoreAPI) fetchStatus(ctx context.Context, original string) (appleAn
 	return appleAnswer{}, false, nil
 }
 
-func (a *appStoreAPI) ask(ctx context.Context, host, original string) (appleAnswer, bool, error) {
+func (a *appStoreAPI) askHost(ctx context.Context, host, original string) (appleAnswer, bool, error) {
 	token, err := a.signToken(time.Now())
 	if err != nil {
 		return appleAnswer{}, false, err
 	}
-	body, status, err := call(ctx, a.client, host+"/inApps/v1/subscriptions/"+url.PathEscape(original),
+	body, status, err := callStoreAPI(ctx, a.client, host+"/inApps/v1/subscriptions/"+url.PathEscape(original),
 		sensitive.NewSecret(token))
 	switch {
 	case err != nil:
@@ -136,7 +136,7 @@ func (p *playStoreAPI) readPurchase(ctx context.Context, token string) ([]byte, 
 	if err != nil {
 		return nil, false, fmt.Errorf("%w: %w", ErrStoreUnavailable, err)
 	}
-	body, status, err := call(ctx, p.client, PlayStoreAPI+"/androidpublisher/v3/applications/"+
+	body, status, err := callStoreAPI(ctx, p.client, PlayStoreAPI+"/androidpublisher/v3/applications/"+
 		url.PathEscape(p.packageName)+"/purchases/subscriptionsv2/tokens/"+url.PathEscape(token), access)
 	switch {
 	case err != nil:
@@ -169,10 +169,12 @@ func parseKey[K any](secret sensitive.Secret) (K, error) {
 	return key, nil
 }
 
-// call sends one read to a store's API, with bearer, within storeTimeout, and returns its status and at most
+// callStoreAPI sends one read to a store's API, with bearer, within storeTimeout, and returns its status and at most
 // answerBytesMax of its body. A network failure, or a status of 429 or 5xx, which the store answers while it is
 // overloaded or down, is ErrStoreUnavailable.
-func call(ctx context.Context, client *http.Client, target string, bearer sensitive.Secret) ([]byte, int, error) {
+func callStoreAPI(ctx context.Context, client *http.Client, target string, bearer sensitive.Secret) (
+	[]byte, int, error,
+) {
 	ctx, cancel := context.WithTimeout(ctx, storeTimeout)
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, target, nil)

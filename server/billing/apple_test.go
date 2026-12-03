@@ -52,7 +52,9 @@ func signPayload(c *AppleChain, payload any) string {
 	return token
 }
 
-func newApple() apple { return apple{bundleID: bundle, roots: trusted.BuildRoots()} }
+func newAppleVerifier() appleVerifier {
+	return appleVerifier{bundleID: bundle, roots: trusted.BuildRoots()}
+}
 
 // The server trusts Apple Root CA - G3 alone, byte for byte as Apple publishes it.
 func TestAppleRootIsAppleRootCAG3(t *testing.T) {
@@ -113,7 +115,7 @@ func TestAppleRecordsPassOnlyWithTheAppStoresChainAndSignature(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			var got appleTransaction
-			check := apple{bundleID: bundle, roots: c.root.BuildRoots()}
+			check := appleVerifier{bundleID: bundle, roots: c.root.BuildRoots()}
 			if err := check.verify(c.token, now, &got); !errors.Is(err, c.want) {
 				t.Fatalf("verify: %v, want %v", err, c.want)
 			}
@@ -145,7 +147,7 @@ func TestAppleTransactionsAreThisAppsSubscriptions(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			if _, _, err := newApple().verifyTransaction(signPayload(trusted, c.tx), "", now); !errors.Is(err, c.want) {
+			if _, _, err := newAppleVerifier().verifyTransaction(signPayload(trusted, c.tx), "", now); !errors.Is(err, c.want) {
 				t.Errorf("transaction: %v, want %v", err, c.want)
 			}
 		})
@@ -204,7 +206,7 @@ func TestAppleStatesGiveTheirAccess(t *testing.T) {
 				})
 			}
 			payload := MakeAppleNotification("n-1", c.kind, c.subtype, now, signPayload(trusted, tx), renewal, c.status)
-			n, err := newApple().verifyNotification(signPayload(trusted, payload), now)
+			n, err := newAppleVerifier().verifyNotification(signPayload(trusted, payload), now)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -243,7 +245,7 @@ func TestAppleNotificationsWithoutOurSubscriptionGiveNoFact(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			n, err := newApple().verifyNotification(signPayload(trusted, c.payload), now)
+			n, err := newAppleVerifier().verifyNotification(signPayload(trusted, c.payload), now)
 			if !errors.Is(err, c.want) || n.ok {
 				t.Errorf("notification: %+v, %v, want no fact and %v", n, err, c.want)
 			}
@@ -273,7 +275,7 @@ func TestApplePeriodsStartAtThePurchase(t *testing.T) {
 			if c.purchased.IsZero() {
 				delete(tx, "purchaseDate")
 			}
-			got, renewal, err := newApple().verifyTransaction(signPayload(trusted, tx), "", now)
+			got, renewal, err := newAppleVerifier().verifyTransaction(signPayload(trusted, tx), "", now)
 			if err != nil {
 				t.Fatal(err)
 			}

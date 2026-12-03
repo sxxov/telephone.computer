@@ -61,7 +61,7 @@ var googleKey = requireKey(rsa.GenerateKey(rand.Reader, 2048))
 // builds an entry behind a sync.WaitGroup, as encoding/json did before Go moved it to sync.OnceValue: a first build
 // inside a bubble ties that WaitGroup to the bubble, and a parallel test that meets the half-built entry from outside
 // it, or from another bubble, crashes the test binary.
-var _ = signTrusted(map[string]any{}) + pushToken(time.Unix(0, 0), pushAudience)
+var _ = signTrusted(map[string]any{}) + signPushToken(time.Unix(0, 0), pushAudience)
 
 // stores turns both stores on, with the tests' keys, selling Team and Company on the App Store and Personal and Team
 // on Play.
@@ -281,8 +281,8 @@ func serveGoogleKeys() stub.Exchange {
 	}
 }
 
-// pushToken is the Authorization header Pub/Sub sends a push with at now, for audience.
-func pushToken(now time.Time, audience string) string {
+// signPushToken signs the Authorization header Pub/Sub sends a push with at now, for audience.
+func signPushToken(now time.Time, audience string) string {
 	signer, err := jose.NewSigner(jose.SigningKey{Algorithm: jose.RS256, Key: googleKey},
 		(&jose.SignerOptions{}).WithType("JWT").WithHeader("kid", "g1"))
 	if err != nil {
