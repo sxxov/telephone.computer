@@ -139,9 +139,10 @@ places:
   # The packages that may import a network's protocol library (the upstream analyzer) and decide by a network's name or
   # address format (the networks analyzer): core/networks; core/replay, whose scrubber reads the protocol libraries' own
   # types and so their address formats (which string is a JID, which chat is one-to-one); and the harness's fake of
-  # WhatsApp's servers, which speaks WhatsApp's protocol to whatsmeow as the servers do. Neither of the last two ships
-  # in a release build.
-  network-specific: [core/networks, core/replay, core/harness/phone]
+  # WhatsApp's servers, which speaks WhatsApp's protocol to whatsmeow as the servers do; and the core's flows, which
+  # replay a network's recording and name its chats as that network does. None of the last three ships in a release
+  # build.
+  network-specific: [core/networks, core/replay, core/harness/phone, core/flows]
 
   # The core's packages that may import C, each by a proposal: C code reads any Go memory, sensitive values included,
   # and links native code into both phones' apps. None does today. Under server/ and shared/ none may.
