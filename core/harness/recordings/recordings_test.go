@@ -62,7 +62,8 @@ func TestTheNetworksFolderIsBesideTheNearestGoMod(t *testing.T) {
 	t.Parallel()
 	module := t.TempDir()
 	deep := filepath.Join(module, "replay", "cmd", "review")
-	if err := errors.Join(os.MkdirAll(deep, 0o755), os.WriteFile(filepath.Join(module, "go.mod"), nil, 0o600)); err != nil {
+	if err := errors.Join(os.MkdirAll(deep, 0o755),
+		os.WriteFile(filepath.Join(module, "go.mod"), nil, 0o600)); err != nil {
 		t.Fatal(err)
 	}
 	for _, dir := range []string{module, deep} {
@@ -84,7 +85,8 @@ func TestStageWritesTheRecordingAndItsReport(t *testing.T) {
 		t.Fatal(err)
 	}
 	var read map[string]int
-	if err := json.Unmarshal(written, &read); err != nil || string(recording) != "{\"v\":1}\n" || !maps.Equal(read, report) {
+	if err := json.Unmarshal(written, &read); err != nil || string(recording) != "{\"v\":1}\n" ||
+		!maps.Equal(read, report) {
 		t.Errorf("staged %q with the report %q (%v)", recording, written, err)
 	}
 	bare := Stage(t, nil, nil)
