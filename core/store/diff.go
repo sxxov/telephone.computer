@@ -16,7 +16,9 @@ type ObservedDiff[R corev1.ObservedRow, U corev1.ObservedResponse[R]] func(snaps
 // inserted after its predecessor, and a kept row is moved there unless it is among the most rows that keep their
 // order; a kept row whose content changed is updated. When the changes would outnumber the rows after, it returns a
 // snapshot instead.
-func Diff[R corev1.ObservedRow, U corev1.ObservedResponse[R]](before, after []R, observed ObservedDiff[R, U]) (U, bool) {
+func Diff[R corev1.ObservedRow, U corev1.ObservedResponse[R]](before, after []R, observed ObservedDiff[R, U]) (U,
+	bool,
+) {
 	index := make(map[string]int, len(after))
 	for i, row := range after {
 		index[row.GetKey()] = i

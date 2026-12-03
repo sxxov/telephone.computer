@@ -23,13 +23,15 @@ func (s *Store) SearchMessages(ctx context.Context, query string, limit int64) (
 		if err != nil {
 			return err
 		}
-		rowids, err = searchMessages(ctx, coredb.New(tx), source, target, limit)
+		rowids, err = searchByPlans(ctx, coredb.New(tx), source, target, limit)
 		return err
 	})
 	return rowids, err
 }
 
-func searchMessages(ctx context.Context, q *coredb.Queries, source, target tokenizer.Plan, limit int64) ([]int64, error) {
+func searchByPlans(ctx context.Context, q *coredb.Queries, source, target tokenizer.Plan, limit int64) ([]int64,
+	error,
+) {
 	sourceConfirm, err := json.Marshal(source.Confirm)
 	if err != nil {
 		return nil, err

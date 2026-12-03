@@ -7,9 +7,9 @@ import (
 	coredb "telephone.computer/core/store/gen"
 )
 
-// ReadOutboxStatuses is the pair of statuses of a send the outbox still owns (RFC §8.4, pending sends): on its way, and
-// waiting for the network. MarkPartSent and FailPart bind both (status IN (@pending, @waiting)), so a part leaves them
-// once.
+// ReadOutboxStatuses is the pair of statuses of a send the outbox still owns (RFC §8.4, pending sends): on its way,
+// and waiting for the network. MarkPartSent and FailPart bind both (status IN (@pending, @waiting)), so a part leaves
+// them once.
 func ReadOutboxStatuses() (pending, waiting corev1.MessageStatus) {
 	return corev1.MessageStatus_MESSAGE_STATUS_PENDING, corev1.MessageStatus_MESSAGE_STATUS_WAITING_NETWORK
 }

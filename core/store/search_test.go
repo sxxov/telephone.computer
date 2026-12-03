@@ -19,9 +19,9 @@ import (
 	"telephone.computer/shared/tokenizer"
 )
 
-// search finds the messages a typed query matches as tokenizer plans it, newest first. A plan with nothing to match
+// searchTypedQuery finds the messages a typed query matches as tokenizer plans it, newest first. A plan with nothing to match
 // matches nothing.
-func search(s *Store, query string) ([]int64, error) {
+func searchTypedQuery(s *Store, query string) ([]int64, error) {
 	return s.SearchMessages(context.Background(), query, 10)
 }
 
@@ -66,7 +66,7 @@ func TestSearchFindsMessagesAsSearchtextIndexesThemAndFollowsEditsAndDeletes(t *
 				}
 			}
 			for query, want := range tc.finds {
-				if got, err := search(s, query); err != nil || !slices.Equal(got, want) {
+				if got, err := searchTypedQuery(s, query); err != nil || !slices.Equal(got, want) {
 					t.Errorf("step %d, search %q: got %v (%v), want %v", step, query, got, err, want)
 				}
 			}

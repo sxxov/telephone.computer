@@ -22,7 +22,9 @@ var errMediaJSON = errors.New("a message part's media does not decode")
 // senderName is. A part deleted for everyone shows only that it was. Its text is the row's (the body, or a media part's
 // caption); with neither, a document shows its file name and a contact card its contact's name. classifyMedia is the
 // one place a part's kind is worked out, so every read that shows one calls this.
-func buildSummary(senderName string, fromMe bool, text, mediaJSON string, deleted bool) (*corev1.MessageSummary, error) {
+func buildSummary(senderName string, fromMe bool, text, mediaJSON string, deleted bool) (*corev1.MessageSummary,
+	error,
+) {
 	senderName = findTimelineSenderName(senderName, fromMe)
 	if deleted {
 		return &corev1.MessageSummary{SenderName: senderName, FromMe: fromMe, Deleted: true,
@@ -58,7 +60,7 @@ var capKinds = map[event.CapabilityMsgType]corev1.MediaKind{
 }
 
 // classifyMedia returns the kind of a part's media, as its row's media_json holds it: the Matrix content's media
-// fields, in upstream's own encoding (core/bridge's contentOf), or empty for a part of text alone. Upstream's own
+// fields, in upstream's own encoding (core/bridge's buildContent), or empty for a part of text alone. Upstream's own
 // GetCapMsgType classes it, as bridgev2 does to check a send against a chat's capabilities, so a GIF, a voice note and
 // a sticker are what mautrix's connectors mark as one. A voice note carries its length from its info. A file of
 // text/vcard is a contact card, which mautrix's connectors name <contact>.vcf; any other file is a document.

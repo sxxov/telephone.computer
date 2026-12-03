@@ -76,8 +76,9 @@ func (s *Store) BuildWindowUpload(ctx context.Context, u coredb.ListDueUploadsRo
 			return err
 		}
 		messages := BuildWindowMessages(rows)
+		sources := window.ListSources(messages, window.ReadUploaded)
 		req = &apiv1.UploadWindowRequest{
-			WindowKey: window.DeriveKey(u.ChatKey, u.Kind, window.ListSources(messages, window.ReadUploaded)), ChatKey: u.ChatKey, Kind: u.Kind,
+			WindowKey: window.DeriveKey(u.ChatKey, u.Kind, sources), ChatKey: u.ChatKey, Kind: u.Kind,
 			Messages: messages, Context: BuildWindowMessages(bundle), Participants: participants, Self: self,
 		}
 		return nil
@@ -111,7 +112,9 @@ func readWindowRows(ctx context.Context, q *coredb.Queries, chatID int64, rowids
 
 // readWindowContext returns the context bundle of a window's rows, in timeline order: the window.ContextMessages rows
 // before its first, and each message it quotes that neither holds.
-func readWindowContext(ctx context.Context, q *coredb.Queries, chatID int64, rows []coredb.Message) ([]coredb.Message, error) {
+func readWindowContext(ctx context.Context, q *coredb.Queries, chatID int64, rows []coredb.Message) (
+	[]coredb.Message, error,
+) {
 	bundle, err := q.ListMessagesBefore(ctx, coredb.ListMessagesBeforeParams{ChatID: chatID, SortTs: rows[0].SortTs,
 		Seq: rows[0].Seq, Limit: window.ContextMessages})
 	if err != nil {

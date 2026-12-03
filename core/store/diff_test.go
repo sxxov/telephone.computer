@@ -59,7 +59,6 @@ func makeRandomRows(random *rand.Rand, n int) []*corev1.TimelineRow {
 	return out
 }
 
-// listKeys lists each row's key, in order.
 func listKeys[R corev1.ObservedRow](list []R) []string {
 	out := make([]string, len(list))
 	for i, row := range list {

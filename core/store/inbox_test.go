@@ -39,7 +39,6 @@ type inboxChat struct {
 	mutedUntil func() time.Time
 }
 
-// formatInboxKey returns the key of the inbox test chat with the conversation id.
 func formatInboxKey(id string) string { return canon.FormatChatKey(testNetwork, "login", id) }
 
 // writeChats writes testNetwork's login, the people seedChat names, and the chats, in order.
@@ -79,7 +78,7 @@ func writeChats(chats ...inboxChat) func(*coredb.Queries) error {
 				SortTs: newest}); err != nil {
 				return err
 			}
-			if err := tag(ctx, q, chat, c); err != nil {
+			if err := applyChatMarks(ctx, q, chat, c); err != nil {
 				return err
 			}
 		}
@@ -87,8 +86,8 @@ func writeChats(chats ...inboxChat) func(*coredb.Queries) error {
 	}
 }
 
-// tag pins, archives, marks unread and mutes a written chat as c says.
-func tag(ctx context.Context, q *coredb.Queries, id int64, c inboxChat) error {
+// applyChatMarks pins, archives, marks unread and mutes a written chat as c says.
+func applyChatMarks(ctx context.Context, q *coredb.Queries, id int64, c inboxChat) error {
 	if c.pinned {
 		if err := q.PinChat(ctx, id); err != nil {
 			return err

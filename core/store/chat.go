@@ -40,9 +40,9 @@ func (s *Store) ObserveChat(ctx context.Context, req *corev1.ObserveChatRequest,
 
 // buildChatRow returns a chat as its conversation's bar draws it at now, as buildInboxRow draws it in the list: its
 // title is the chat's own and its initials are the title's, and it is muted while its mute has not ended. Its
-// capabilities are always present, since the apps' decoders require them, and allow nothing until the chat's room
-// features are mapped to them, so no screen offers an action the source may refuse. Nobody is typing until typing is
-// kept. Its history is buildChatHistory's, with credits when a Space funds the chat.
+// capabilities are always present, since the apps' decoders require them, and allow nothing, so no screen offers an
+// action the source may refuse.
+// Its history is buildChatHistory's, with credits when a Space funds the chat.
 func buildChatRow(chat coredb.ListChatBarRow, funded bool, networks map[string]string, now time.Time) *corev1.ChatRow {
 	return &corev1.ChatRow{Key: chat.Key, Title: chat.Title, Initials: deriveInitials(chat.Title), Avatar: chat.Avatar,
 		AccountKey: canon.FormatAccountKey(chat.Network, chat.LoginID), NetworkName: networks[chat.Network],

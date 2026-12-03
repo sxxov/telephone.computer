@@ -15,8 +15,8 @@ import (
 // the Diff from the rows it sent last, if they changed. Commits that land during a read or a send are taken together
 // by the next read, so a slow screen gets fewer, larger updates and never a stale one.
 func Observe[R corev1.ObservedRow, U corev1.ObservedResponse[R]](ctx context.Context, s *Store,
-	read func(ctx context.Context, q *coredb.Queries, now time.Time) ([]R, time.Time, error), observed ObservedDiff[R, U],
-	send func(U) error) error {
+	read func(ctx context.Context, q *coredb.Queries, now time.Time) ([]R, time.Time, error),
+	observed ObservedDiff[R, U], send func(U) error) error {
 	var sent []R
 	for first := true; ; first = false {
 		// Taken before the read: a commit after this point wakes the next read even if this read already saw it.
@@ -40,15 +40,14 @@ func Observe[R corev1.ObservedRow, U corev1.ObservedResponse[R]](ctx context.Con
 			}
 		}
 		sent = rows
-		if err := wait(ctx, commit, changes); err != nil {
+		if err := waitForChange(ctx, commit, changes); err != nil {
 			return err
 		}
 	}
 }
 
-// wait returns once commit is closed or the clock reaches at, unless at is zero, and with ctx's error if ctx ends
-// first.
-func wait(ctx context.Context, commit <-chan struct{}, at time.Time) error {
+// waitForChange waits for commit to close or the clock to reach at, where a zero at is never.
+func waitForChange(ctx context.Context, commit <-chan struct{}, at time.Time) error {
 	var clock <-chan time.Time
 	if !at.IsZero() {
 		timer := time.NewTimer(time.Until(at))

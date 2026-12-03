@@ -48,7 +48,6 @@ func registerSearchText(conn *sqlite3.SQLiteConn) error {
 	return conn.RegisterFunc("searchtext_index_as", tokenizer.IndexTextAs, true)
 }
 
-// makeConnector returns the connector to the file at path with the query's parameters.
 func makeConnector(sqlite *sqlite3.SQLiteDriver, path, query string) database.Connector {
 	return database.Connector{DSN: formatSQLiteURI(path, query), SQLite: sqlite}
 }
@@ -77,7 +76,7 @@ type Store struct {
 // WAL, in the frame of every write to a page that held it, the write that put it there and any later one, such as a
 // status change on its row, until SQLite writes over them. So a delete goes through Erase, whose checkpoint does both.
 // The readers open the file read-only, once the writer has made it WAL. Each send whose dispatch the last process
-// died in the middle of becomes unknown (reconcileSends) before Open returns, so before any network can answer it.
+// died in the middle of becomes unknown (reconcileOutbox) before Open returns, so before any network can answer it.
 // That holds while one process opens the file at a time: a second core over it, such as the Notification Service
 // Extension's (RFC §5.8), would mark unknown a send the first is still dispatching, so the reconcile must move to the
 // dispatching process alone before that core opens the file.
@@ -104,8 +103,8 @@ func openCoreFile(ctx context.Context, path string, writerDriver *sqlite3.SQLite
 ) (*Store, error) {
 	writer := sql.OpenDB(makeConnector(writerDriver, path, fmt.Sprintf("_journal_mode=WAL&_synchronous=NORMAL"+
 		"&_foreign_keys=on&_secure_delete=on&_txlock=immediate&_busy_timeout=%d", busyTimeout)))
-	readers := sql.OpenDB(through(makeConnector(sqliteReader, path, fmt.Sprintf("mode=ro&_query_only=on&_busy_timeout=%d",
-		busyTimeout))))
+	readers := sql.OpenDB(through(makeConnector(sqliteReader, path,
+		fmt.Sprintf("mode=ro&_query_only=on&_busy_timeout=%d", busyTimeout))))
 	readers.SetMaxOpenConns(readConns)
 	readers.SetMaxIdleConns(readConns)
 	file, _, err := database.Open(ctx, writer, readers, migrations)

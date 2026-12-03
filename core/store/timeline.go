@@ -1,6 +1,7 @@
 package store
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -11,8 +12,6 @@ import (
 	"time"
 
 	"google.golang.org/protobuf/types/known/timestamppb"
-
-	"cmp"
 
 	corev1 "telephone.computer/core/api/gen/core/v1"
 	coredb "telephone.computer/core/store/gen"
@@ -45,8 +44,9 @@ func (s *Store) ObserveTimeline(ctx context.Context, req *corev1.ObserveTimeline
 
 // findAnchorPosition returns where the row keyed anchorKey sits in its chat, or newest when there is no anchor or the
 // chat has no such row.
-func findAnchorPosition(ctx context.Context, q *coredb.Queries, chatKey, anchorKey string) (*coredb.ReadTimelinePositionRow,
-	error) {
+func findAnchorPosition(ctx context.Context, q *coredb.Queries, chatKey, anchorKey string) (
+	*coredb.ReadTimelinePositionRow, error,
+) {
 	rowid, ok := ParseTimelineRowid(anchorKey)
 	if !ok {
 		return &newest, nil
@@ -63,8 +63,8 @@ func findAnchorPosition(ctx context.Context, q *coredb.Queries, chatKey, anchorK
 // where the chat has one, so each row's run is decided beside its neighbours and the window's edges cut no run.
 func readTimelineWindow(ctx context.Context, q *coredb.Queries, chatKey string, anchor coredb.ReadTimelinePositionRow,
 	limit int64, zone *time.Location) ([]*corev1.TimelineRow, error) {
-	older, err := q.ListTimelineAtOrBefore(ctx, coredb.ListTimelineAtOrBeforeParams{ChatKey: chatKey, SortTs: anchor.SortTs,
-		Seq: anchor.Seq, Limit: limit + 1})
+	older, err := q.ListTimelineAtOrBefore(ctx, coredb.ListTimelineAtOrBeforeParams{ChatKey: chatKey,
+		SortTs: anchor.SortTs, Seq: anchor.Seq, Limit: limit + 1})
 	if err != nil {
 		return nil, err
 	}
@@ -145,8 +145,7 @@ func ParseTimelineRowid(key string) (int64, bool) {
 // run among the rows beside it in zone: with its own line, which the reply strip draws while the user replies to it,
 // and its quote, from its copy or quoted, which its bubble draws (buildQuote). Both are buildSummary's line, so a quote
 // reads the same in the strip and in the reply once sent. Each is read as the phone holds it now, so an edit, a
-// deletion, a new name or a quoted message that arrives late shows in the next pass where buildQuote reads it. The
-// store holds no message's reactions yet, and the server sends no memories, so no row has a reaction or a memory mark.
+// deletion, a new name or a quoted message that arrives late shows in the next pass where buildQuote reads it.
 func buildTimelineRow(read []coredb.ListTimelineAtOrBeforeRow, i int, zone *time.Location,
 	quoted map[string][]coredb.ListQuotedPartsRow) (*corev1.TimelineRow, error) {
 	row := read[i]
@@ -158,10 +157,11 @@ func buildTimelineRow(read []coredb.ListTimelineAtOrBeforeRow, i int, zone *time
 	if err != nil {
 		return nil, err
 	}
-	return &corev1.TimelineRow{Key: formatRowKey(row.Rowid), SenderName: findTimelineSenderName(row.SenderName, row.FromMe),
-		FromMe: row.FromMe, Text: row.Text, SentAt: timestamppb.New(time.UnixMilli(row.SortTs)), Status: row.Status,
-		Quote: quote, Deleted: row.Deleted, Memory: corev1.MemoryMark_MEMORY_MARK_NONE, Summary: summary,
-		Run: runPosition(i > 0 && isSameRun(read[i-1], row, zone), i+1 < len(read) && isSameRun(row, read[i+1], zone))}, nil
+	return &corev1.TimelineRow{Key: formatRowKey(row.Rowid),
+		SenderName: findTimelineSenderName(row.SenderName, row.FromMe), FromMe: row.FromMe, Text: row.Text,
+		SentAt: timestamppb.New(time.UnixMilli(row.SortTs)), Status: row.Status, Quote: quote, Deleted: row.Deleted,
+		Memory: corev1.MemoryMark_MEMORY_MARK_NONE, Summary: summary,
+		Run: placeInRun(i > 0 && isSameRun(read[i-1], row, zone), i+1 < len(read) && isSameRun(row, read[i+1], zone))}, nil
 }
 
 // isSameRun reports whether two rows side by side are in one run, as WhatsApp runs them (C150): one sender sent both,
@@ -172,8 +172,8 @@ func isSameRun(a, b coredb.ListTimelineAtOrBeforeRow, zone *time.Location) bool 
 	return a.Sender == b.Sender && ay == by && am == bm && ad == bd
 }
 
-// runPosition is the place in its run of a row that joins the row above it, the one below, both or neither.
-func runPosition(above, below bool) corev1.RunPosition {
+// placeInRun takes whether a row joins the row above it and the one below.
+func placeInRun(above, below bool) corev1.RunPosition {
 	switch {
 	case above && below:
 		return corev1.RunPosition_RUN_POSITION_MIDDLE
@@ -190,8 +190,8 @@ func runPosition(above, below bool) corev1.RunPosition {
 // carried, as sent, whether or not the phone holds the target, so the quote never waits on it; else the part of it that
 // quoted holds, as the phone holds it now: the part the reply names, or its first where it names none, as bridgev2's
 // GetFirstOrSpecificPartByID finds it; else none, for a target the phone lacks and a reply that carried no copy. A
-// reply deleted for everyone replies to none, since DeletePart clears it. Whether WhatsApp shows an edit of the target
-// is unobserved, so a copy shows as sent until a device check decides; that case alone would change here.
+// reply deleted for everyone replies to none, since DeletePart clears it. A copy shows as sent even once its target is
+// edited, since whether WhatsApp shows the edit is unobserved.
 func buildQuote(row coredb.ListTimelineAtOrBeforeRow,
 	quoted map[string][]coredb.ListQuotedPartsRow) (*corev1.TimelineRow_Quote, error) {
 	parts := quoted[row.ReplyTo]

@@ -236,7 +236,7 @@ func TestSearchKeepsTiedRowsInOrderAcrossRebuildRanges(t *testing.T) {
 func assertRebuildMatches(t testing.TB, s *Store, source, target string, limit int64, want []int64) {
 	var got []int64
 	err := s.Read(t.Context(), func(q *coredb.Queries) (err error) {
-		got, err = searchMessages(t.Context(), q, tokenizer.ParseQuery(source), tokenizer.ParseQuery(target), limit)
+		got, err = searchByPlans(t.Context(), q, tokenizer.ParseQuery(source), tokenizer.ParseQuery(target), limit)
 		return err
 	})
 	if err != nil || !slices.Equal(got, want) {

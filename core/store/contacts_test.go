@@ -31,7 +31,6 @@ func observeContacts(t testing.TB, s *Store, limit uint32,
 	return observeListed(t, s, limit, contacts...)
 }
 
-// listContactNames lists each row's name, in order.
 func listContactNames(rows []*corev1.ContactRow) []string {
 	names := make([]string, len(rows))
 	for i, row := range rows {
