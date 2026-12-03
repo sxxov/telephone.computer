@@ -37,7 +37,9 @@ const keyed = "boom:key-" + sink.Sentinel
 // readDue reads the work due by at, through the ticker's own query.
 func readDue(ctx context.Context, f *database.File, at time.Time) (rows []controldb.ListDueDeferredRow, err error) {
 	err = f.Read(ctx, func(tx *sql.Tx) (err error) {
-		rows, err = controldb.New(tx).ListDueDeferred(ctx, controldb.ListDueDeferredParams{DueAt: at.UnixMilli(), Limit: 1000})
+		rows, err = controldb.New(tx).ListDueDeferred(ctx, controldb.ListDueDeferredParams{
+			DueAt: at.UnixMilli(), Limit: 1000,
+		})
 		return err
 	})
 	return rows, err
@@ -84,7 +86,8 @@ func makeHandlers(f *database.File, run func(key string) (first bool)) map[serve
 
 // newTicker is New's Ticker over f, or fails the test. The cases schedule doorbells alone, so every other kind's
 // handler fails: a case that ran one would say so.
-func newTicker(t *testing.T, f *database.File, handlers map[serverv1.DeferredKind]Handler, logger *slog.Logger) *Ticker {
+func newTicker(t *testing.T, f *database.File, handlers map[serverv1.DeferredKind]Handler, logger *slog.Logger,
+) *Ticker {
 	handlers = maps.Clone(handlers)
 	handlers[serverv1.DeferredKind_DEFERRED_KIND_STORE_RECHECK] = func(context.Context, string, []byte) error {
 		return errors.New("no case schedules a store recheck")
@@ -142,7 +145,7 @@ var ticking = map[string]struct {
 			`"msg":"deferred work panicked","kind":"DEFERRED_KIND_DOORBELL","panic":"*errors.errorString","frames":["`,
 			// mise's GOFLAGS passes -trimpath, so a frame's file is its import path
 			` telephone.computer/server/deferred/deferred_test.go:`,
-			`"telephone.computer/server/deferred.(*Ticker).call telephone.computer/server/deferred/deferred.go:`,
+			`"telephone.computer/server/deferred.(*Ticker).callHandler telephone.computer/server/deferred/deferred.go:`,
 			`"msg":"deferred work failed","kind":"DEFERRED_KIND_DOORBELL","attempts":1,"err":"the handler panicked"`,
 		},
 	},
@@ -378,7 +381,7 @@ func TestATickDrainsMoreThanABatch(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		db := control.Open(t)
-		const n = 2*batch + 50
+		const n = 2*batchRowsMax + 50
 		for i := range n {
 			if err := scheduleIn(t.Context(), db, controldb.ScheduleDeferredParams{
 				Kind: doorbell, Key: time.Duration(i).String(), DueAt: time.Now().UnixMilli(), Payload: []byte{},
