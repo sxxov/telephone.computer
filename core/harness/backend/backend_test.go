@@ -123,7 +123,8 @@ func TestAStateIsAnsweredOnlyToTheETagItNames(t *testing.T) {
 	if _, _, _, err := client.FetchState(t.Context(), `"6"`); err == nil {
 		t.Error("a read naming another ETag was answered")
 	}
-	if reported := strings.Join(failed.End(), "\n"); !strings.Contains(reported, `If-None-Match is "\"6\"", want "\"7\""`) {
+	if reported := strings.Join(failed.End(), "\n"); !strings.Contains(reported,
+		`If-None-Match is "\"6\"", want "\"7\""`) {
 		t.Errorf("the stub reported %q; want the ETag it wants named", reported)
 	}
 }
