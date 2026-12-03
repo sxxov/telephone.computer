@@ -38,7 +38,7 @@ func addCounts(answers llm.ClassifyAnswers, foreign, duplicate, unanswered int) 
 func TestReplyabilityGradesAreV1s(t *testing.T) {
 	t.Parallel()
 	item := &replyabilityCase{}
-	if err := decode(questionCase, "en", item); err != nil {
+	if err := decodeCase(questionCase, "en", item); err != nil {
 		t.Fatal(err)
 	}
 	question := *item

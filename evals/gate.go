@@ -59,13 +59,11 @@ type baseline struct {
 	} `json:"run"`
 }
 
-// gateBar is a task's metrics and its baseline.
 type gateBar struct {
 	metrics  map[string]metric
 	baseline baseline
 }
 
-// readGateBar reads task's thresholds and baseline.
 func readGateBar(task string) (gateBar, error) {
 	var b gateBar
 	var all struct {
@@ -120,8 +118,7 @@ func findThreshold(m metric, base float64, recorded bool) float64 {
 	return roundGateMetric(min(base+m.Tolerance, m.Ceiling))
 }
 
-// line is one metric against its threshold.
-type line struct {
+type metricLine struct {
 	name      string
 	higher    bool
 	value     float64
@@ -132,13 +129,13 @@ type line struct {
 
 // gate holds every metric of the task's thresholds to its threshold, in order of name; a metric the run did not
 // measure fails.
-func (b gateBar) gate(values map[string]float64) []line {
+func (b gateBar) gate(values map[string]float64) []metricLine {
 	base := b.readRecorded()
-	var lines []line
+	var lines []metricLine
 	for _, name := range slices.Sorted(maps.Keys(b.metrics)) {
 		m := b.metrics[name]
 		recorded, ok := base[name]
-		l := line{name: name, higher: m.Better == "higher", threshold: findThreshold(m, recorded, ok)}
+		l := metricLine{name: name, higher: m.Better == "higher", threshold: findThreshold(m, recorded, ok)}
 		l.value, l.measured = values[name]
 		l.pass = l.measured && (l.higher && l.value >= l.threshold || !l.higher && l.value <= l.threshold)
 		lines = append(lines, l)
@@ -146,7 +143,7 @@ func (b gateBar) gate(values map[string]float64) []line {
 	return lines
 }
 
-func (l line) String() string {
+func (l metricLine) String() string {
 	verdict, op, value := "pass", "<=", "missing"
 	if !l.pass {
 		verdict = "FAIL"

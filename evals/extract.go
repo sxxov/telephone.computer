@@ -122,7 +122,6 @@ func listExtractMessages(in []extractMessage) []llm.ExtractMessage {
 	return out
 }
 
-// buildInput returns the call's input.
 func (c *extractCase) buildInput() llm.ExtractInput {
 	in := llm.ExtractInput{
 		MaxMemories: c.Input.MaxMemories, Participants: listExtractParticipants(c.Input.Participants),
@@ -148,18 +147,18 @@ func (c *extractCase) run(ctx context.Context, models *llm.Gateway, call llm.Cal
 }
 
 // gradeExtract grades an answer as v1's evals/graders/extract-window.ts graded the raw answer: every grade but
-// citations reads every memory the answer wrote, those the gateway kept and those it dropped alike (written).
+// citations reads every memory the answer wrote, those the gateway kept and those it dropped alike (listWritten).
 // remember applies only to a case with the hint, and created only to a case of a kind of memory that expects some.
 func gradeExtract(c *extractCase, out llm.ExtractOutput, kind llm.FailureKind) map[string]gateGrade {
 	all := listWritten(out)
 	grades := map[string]gateGrade{
-		"schema":    extractSchema(out, kind),
+		"schema":    gradeSchema(out, kind),
 		"candidate": gradeCandidate(c, all, kind),
 		"citations": gradeCitations(c, out, kind),
 		"calendar":  gradeCalendar(c, all, kind),
 	}
 	if c.Input.Remember != "" {
-		grades["remember"] = remember(c, all, kind)
+		grades["remember"] = gradeRemember(c, all, kind)
 	}
 	if c.Expect.Memories == "some" && slices.ContainsFunc(c.Tags, func(tag string) bool {
 		return slices.Contains(datasetMemoryKinds, tag)
@@ -178,8 +177,8 @@ func listWritten(out llm.ExtractOutput) []llm.ExtractMemory {
 	return all
 }
 
-// extractSchema: an answer whose every memory keeps the memory contract, which the gateway drops one for breaking.
-func extractSchema(out llm.ExtractOutput, kind llm.FailureKind) gateGrade {
+// gradeSchema: an answer whose every memory keeps the memory contract, which the gateway drops one for breaking.
+func gradeSchema(out llm.ExtractOutput, kind llm.FailureKind) gateGrade {
 	if kind != llm.OK {
 		return failGate(string(kind))
 	}
@@ -191,7 +190,7 @@ func extractSchema(out llm.ExtractOutput, kind llm.FailureKind) gateGrade {
 	return gatePass
 }
 
-func (c *extractCase) countLeast() int { return max(c.Expect.MinMemories, 1) }
+func (c *extractCase) readMinMemories() int { return max(c.Expect.MinMemories, 1) }
 
 // gradeCandidate: memories exactly when the case expects some, at least its minimum, superseding exactly the expected
 // prior memories between them, each attributed to the expected speaker.
@@ -207,7 +206,7 @@ func gradeCandidate(c *extractCase, memories []llm.ExtractMemory, kind llm.Failu
 		return failGate("unexpected")
 	case n == 0:
 		return failGate("missing")
-	case n < c.countLeast():
+	case n < c.readMinMemories():
 		return failGate("too_few")
 	}
 	var superseded []string
@@ -311,9 +310,9 @@ func formatEntryKey(e llm.CalendarEntry) string {
 	return kind + "|" + e.PreviousEntryID
 }
 
-// remember: the message Remember this names (ME-5) ends in memories that all cite it, as many as the case expects,
+// gradeRemember: the message Remember this names (ME-5) ends in memories that all cite it, as many as the case expects,
 // or in none when it holds nothing worth keeping.
-func remember(c *extractCase, memories []llm.ExtractMemory, kind llm.FailureKind) gateGrade {
+func gradeRemember(c *extractCase, memories []llm.ExtractMemory, kind llm.FailureKind) gateGrade {
 	if kind != llm.OK {
 		return failGate(string(kind))
 	}
@@ -331,7 +330,7 @@ func remember(c *extractCase, memories []llm.ExtractMemory, kind llm.FailureKind
 			return failGate("hint_not_cited")
 		}
 	}
-	if n < c.countLeast() {
+	if n < c.readMinMemories() {
 		return failGate("too_few")
 	}
 	return gatePass
@@ -343,7 +342,7 @@ func gradeCreated(c *extractCase, memories []llm.ExtractMemory, kind llm.Failure
 	if kind != llm.OK {
 		return failGate(string(kind))
 	}
-	if len(memories) < c.countLeast() {
+	if len(memories) < c.readMinMemories() {
 		return failGate("missing")
 	}
 	return gradeCitesAll(c, memories, "required_not_cited")

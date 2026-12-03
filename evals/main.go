@@ -45,7 +45,7 @@ func run(ctx context.Context, args []string, models *llm.Gateway, keyed bool, ou
 	if err := flags.Parse(args); err != nil {
 		return 2
 	}
-	d, err := loadTask(*task)
+	d, err := loadTaskDataset(*task)
 	var b gateBar
 	if err == nil {
 		b, err = readGateBar(*task)
@@ -82,13 +82,3 @@ func run(ctx context.Context, args []string, models *llm.Gateway, keyed bool, ou
 
 // say writes to the terminal, where a failed write has nowhere to be told.
 func say(w io.Writer, format string, args ...any) { _, _ = fmt.Fprintf(w, format, args...) }
-
-func loadTask(task string) (dataset, error) {
-	switch task {
-	case extractWindowDataset:
-		return loadDataset[extractCase](task)
-	case classifyReplyabilityDataset:
-		return loadDataset[replyabilityCase](task)
-	}
-	return dataset{}, fmt.Errorf("-task is %s or %s", extractWindowDataset, classifyReplyabilityDataset)
-}
