@@ -46,7 +46,7 @@ func AnswerUpload(req *apiv1.UploadWindowRequest, res *apiv1.UploadWindowRespons
 	if err != nil {
 		return stub.Exchange{}, err
 	}
-	return ExchangeUpload(req, stub.Response{Status: http.StatusOK,
+	return BuildUploadExchange(req, stub.Response{Status: http.StatusOK,
 		Header: http.Header{"Content-Type": {"application/proto"}}, Body: body})
 }
 
@@ -59,11 +59,10 @@ func RefuseUpload(req *apiv1.UploadWindowRequest, code connect.Code, header http
 	if err != nil {
 		return stub.Exchange{}, err
 	}
-	return ExchangeUpload(req, res)
+	return BuildUploadExchange(req, res)
 }
 
-// ExchangeUpload is an upload of req answered by res.
-func ExchangeUpload(req *apiv1.UploadWindowRequest, res stub.Response) (stub.Exchange, error) {
+func BuildUploadExchange(req *apiv1.UploadWindowRequest, res stub.Response) (stub.Exchange, error) {
 	body, err := proto.Marshal(req)
 	return stub.Exchange{
 		Request: stub.Request{Method: http.MethodPost, URL: Server + apiv1connect.ChatServiceUploadWindowProcedure,
