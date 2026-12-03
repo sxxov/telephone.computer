@@ -45,9 +45,9 @@ func TestAWindowSurvivesARestartOfTheServerAndIsAcknowledgedOnce(t *testing.T) {
 		want := prepareSent(addKeys(&apiv1.UploadWindowRequest{
 			Kind: apiv1.WindowKind_WINDOW_KIND_LIVE, Messages: buildWires(lines...), Self: []string{self},
 		}))
-		accepted, err1 := backend.Answer(want, backend.AnswerPending(time.Minute))
-		down, err2 := backend.Refuse(want, connect.CodeUnavailable, nil)
-		acknowledged, err3 := backend.Answer(want, backend.Receipt)
+		accepted, err1 := backend.AnswerUpload(want, backend.AnswerPending(time.Minute))
+		down, err2 := backend.RefuseUpload(want, connect.CodeUnavailable, nil)
+		acknowledged, err3 := backend.AnswerUpload(want, backend.Receipt)
 		if err := errors.Join(err1, err2, err3); err != nil {
 			t.Fatal(err)
 		}
@@ -111,9 +111,9 @@ type answered struct {
 
 func (a answered) buildExchange() (stub.Exchange, error) {
 	if a.res != nil {
-		return backend.Answer(prepareUpload("M1"), a.res)
+		return backend.AnswerUpload(prepareUpload("M1"), a.res)
 	}
-	return backend.Refuse(prepareUpload("M1"), a.code, a.header)
+	return backend.RefuseUpload(prepareUpload("M1"), a.code, a.header)
 }
 
 // answerCarrying returns the answer to an upload of any window that carries the sentinel.
@@ -212,7 +212,7 @@ func TestEachAnswerDecidesWhenTheWindowUploadsNext(t *testing.T) {
 				if !failed {
 					return
 				}
-				acknowledged, err := backend.Answer(prepareUpload("M1"), backend.Receipt)
+				acknowledged, err := backend.AnswerUpload(prepareUpload("M1"), backend.Receipt)
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -307,7 +307,7 @@ func TestAWindowCarriesItsContextAndWhoIsWho(t *testing.T) {
 		var exchanges []stub.Exchange
 		for _, req := range []*apiv1.UploadWindowRequest{addKeys(later), addKeys(earlier)} {
 			req.Self = []string{self} // The owner's D1 row identifies them in both windows.
-			e, err := backend.Answer(prepareSent(req), backend.Receipt)
+			e, err := backend.AnswerUpload(prepareSent(req), backend.Receipt)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -349,7 +349,7 @@ func TestAWindowUploadsItsMessagesAsTheyStand(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				var exchanges []stub.Exchange
 				if tc.want != nil {
-					e, err := backend.Answer(tc.want, backend.Receipt)
+					e, err := backend.AnswerUpload(tc.want, backend.Receipt)
 					if err != nil {
 						t.Fatal(err)
 					}
@@ -462,7 +462,7 @@ func TestAWindowShortensTextAndNamesToTheAPIsBounds(t *testing.T) {
 			}
 			return nil
 		}
-		acknowledged, err := backend.Answer(prepareUpload("M1"), backend.Receipt)
+		acknowledged, err := backend.AnswerUpload(prepareUpload("M1"), backend.Receipt)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -560,7 +560,7 @@ func TestAKickLeavesTheWaitOfAServerThatServesNoUploads(t *testing.T) {
 		if err := s.Write(t.Context(), seedChats([]string{backend.ChatKey}, makeArrivals("M1")...)); err != nil {
 			t.Fatal(err)
 		}
-		unserved, err := backend.Refuse(prepareUpload("M1"), connect.CodeUnimplemented, nil)
+		unserved, err := backend.RefuseUpload(prepareUpload("M1"), connect.CodeUnimplemented, nil)
 		if err != nil {
 			t.Fatal(err)
 		}

@@ -197,10 +197,10 @@ func TestARefusedChatPlansAgainOnceAnotherAnswerFundsIt(t *testing.T) {
 			t.Fatal(err)
 		}
 		first, err1 := backend.AnswerState("", lapsing, time.Minute)
-		refused, err2 := backend.Refuse(prepareUpload("M1"), connect.CodePermissionDenied, nil)
+		refused, err2 := backend.RefuseUpload(prepareUpload("M1"), connect.CodePermissionDenied, nil)
 		unchanged, err3 := backend.AnswerState(tag, nil, time.Minute)
 		again, err4 := backend.AnswerState(tag, renewed, time.Minute)
-		acknowledged, err5 := backend.Answer(prepareUpload("M1"), backend.Receipt)
+		acknowledged, err5 := backend.AnswerUpload(prepareUpload("M1"), backend.Receipt)
 		if err := errors.Join(err1, err2, err3, err4, err5); err != nil {
 			t.Fatal(err)
 		}

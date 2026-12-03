@@ -76,10 +76,10 @@ func arrive(ctx context.Context, s *store.Store, l line) error {
 func TestRunUploadsWhenDueAndPacesCommits(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
-		accepted, err1 := backend.Answer(prepareUpload("M1"), backend.AnswerPending(time.Minute))
-		acknowledged, err2 := backend.Answer(prepareUpload("M1"), backend.Receipt)
+		accepted, err1 := backend.AnswerUpload(prepareUpload("M1"), backend.AnswerPending(time.Minute))
+		acknowledged, err2 := backend.AnswerUpload(prepareUpload("M1"), backend.Receipt)
 		// M2 arrives a minute after M1, which is its context.
-		second, err3 := backend.Answer(prepareSent(addKeys(&apiv1.UploadWindowRequest{Kind: apiv1.WindowKind_WINDOW_KIND_LIVE,
+		second, err3 := backend.AnswerUpload(prepareSent(addKeys(&apiv1.UploadWindowRequest{Kind: apiv1.WindowKind_WINDOW_KIND_LIVE,
 			Messages: buildWires(makeArrivals("M1", "M2")[1]), Context: buildWires(makeArrivals("M1")...)})), backend.Receipt)
 		if err := errors.Join(err1, err2, err3); err != nil {
 			t.Fatal(err)
@@ -132,10 +132,10 @@ func TestAKickRetriesWhatAFailureHeldBack(t *testing.T) {
 		h2 := prepareSent(addKeys(&apiv1.UploadWindowRequest{Kind: history, Messages: buildWires(newer),
 			Context: buildWires(older)}))
 		h1 := prepareSent(addKeys(&apiv1.UploadWindowRequest{Kind: history, Messages: buildWires(older)}))
-		accepted, err1 := backend.Answer(h2, backend.AnswerPending(time.Minute))
-		down, err2 := backend.Refuse(h1, connect.CodeUnavailable, nil)
-		retried, err3 := backend.Answer(h1, backend.Receipt)
-		acknowledged, err4 := backend.Answer(h2, backend.Receipt)
+		accepted, err1 := backend.AnswerUpload(h2, backend.AnswerPending(time.Minute))
+		down, err2 := backend.RefuseUpload(h1, connect.CodeUnavailable, nil)
+		retried, err3 := backend.AnswerUpload(h1, backend.Receipt)
+		acknowledged, err4 := backend.AnswerUpload(h2, backend.Receipt)
 		if err := errors.Join(err1, err2, err3, err4); err != nil {
 			t.Fatal(err)
 		}
@@ -311,7 +311,7 @@ func TestRunReadsTheStateAgainOnceItsMaxAgePasses(t *testing.T) {
 					exchanges = append(exchanges, e)
 				}
 				for _, res := range tc.answers {
-					e, err := backend.Answer(prepareUpload("M1"), res)
+					e, err := backend.AnswerUpload(prepareUpload("M1"), res)
 					if err != nil {
 						t.Fatal(err)
 					}
@@ -338,7 +338,7 @@ func TestRunReadsTheStateAgainOnceItsMaxAgePasses(t *testing.T) {
 func TestAKickPassesAtOnce(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
-		acknowledged, err := backend.Answer(prepareUpload("M1"), backend.Receipt)
+		acknowledged, err := backend.AnswerUpload(prepareUpload("M1"), backend.Receipt)
 		if err != nil {
 			t.Fatal(err)
 		}

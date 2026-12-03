@@ -40,29 +40,30 @@ func AnswerPending(after time.Duration) *apiv1.UploadWindowResponse {
 	}}
 }
 
-// Answer is the server answering an upload of req with res, as the generated types encode both.
-func Answer(req *apiv1.UploadWindowRequest, res *apiv1.UploadWindowResponse) (stub.Exchange, error) {
+// AnswerUpload is the server answering an upload of req with res, as the generated types encode both.
+func AnswerUpload(req *apiv1.UploadWindowRequest, res *apiv1.UploadWindowResponse) (stub.Exchange, error) {
 	body, err := proto.Marshal(res)
 	if err != nil {
 		return stub.Exchange{}, err
 	}
-	return Upload(req, stub.Response{Status: http.StatusOK,
+	return ExchangeUpload(req, stub.Response{Status: http.StatusOK,
 		Header: http.Header{"Content-Type": {"application/proto"}}, Body: body})
 }
 
-// Refuse is the server refusing an upload of req with code, as Connect writes the error, with header's fields too.
-func Refuse(req *apiv1.UploadWindowRequest, code connect.Code, header http.Header) (stub.Exchange, error) {
+// RefuseUpload is the server refusing an upload of req with code, as Connect writes the error, with header's fields
+// too.
+func RefuseUpload(req *apiv1.UploadWindowRequest, code connect.Code, header http.Header) (stub.Exchange, error) {
 	refused := connect.NewError(code, errors.New("refused"))
 	maps.Copy(refused.Meta(), header)
 	res, err := stub.ConnectError(refused)
 	if err != nil {
 		return stub.Exchange{}, err
 	}
-	return Upload(req, res)
+	return ExchangeUpload(req, res)
 }
 
-// Upload is an upload of req answered by res.
-func Upload(req *apiv1.UploadWindowRequest, res stub.Response) (stub.Exchange, error) {
+// ExchangeUpload is an upload of req answered by res.
+func ExchangeUpload(req *apiv1.UploadWindowRequest, res stub.Response) (stub.Exchange, error) {
 	body, err := proto.Marshal(req)
 	return stub.Exchange{
 		Request: stub.Request{Method: http.MethodPost, URL: Server + apiv1connect.ChatServiceUploadWindowProcedure,

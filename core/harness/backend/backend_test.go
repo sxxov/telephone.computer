@@ -32,9 +32,9 @@ func TestTheClientReadsTheServersAnswers(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	answered, err1 := backend.Answer(req, backend.Receipt)
-	pending, err2 := backend.Answer(req, backend.AnswerPending(time.Minute))
-	refused, err3 := backend.Refuse(req, connect.CodeResourceExhausted, http.Header{"Retry-After": {"120"}})
+	answered, err1 := backend.AnswerUpload(req, backend.Receipt)
+	pending, err2 := backend.AnswerUpload(req, backend.AnswerPending(time.Minute))
+	refused, err3 := backend.RefuseUpload(req, connect.CodeResourceExhausted, http.Header{"Retry-After": {"120"}})
 	state, err4 := backend.AnswerState("", paid, 90*time.Second)
 	unchanged, err5 := backend.AnswerState(tag, nil, time.Minute)
 	failed, err6 := backend.FailState(http.StatusInternalServerError)
@@ -72,7 +72,7 @@ func TestSentSaysWhenEachReadAndUploadReachedTheServer(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		req := &apiv1.UploadWindowRequest{ChatKey: backend.ChatKey, WindowKey: "k"}
-		answered, err1 := backend.Answer(req, backend.Receipt)
+		answered, err1 := backend.AnswerUpload(req, backend.Receipt)
 		state, err2 := backend.AnswerState("", backend.MakePaidState(7), time.Minute)
 		if err := errors.Join(err1, err2); err != nil {
 			t.Fatal(err)

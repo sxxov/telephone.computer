@@ -34,7 +34,7 @@ func TestTheClientCallsWithTheSessionWithinItsDeadline(t *testing.T) {
 	// A live window in the foreground, which may wait for its summary.
 	req := buildLiveUpload("3EB0A1")
 	req.WaitMs = uint32(liveWait / time.Millisecond)
-	acknowledged, err := backend.Answer(req, backend.Receipt)
+	acknowledged, err := backend.AnswerUpload(req, backend.Receipt)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -125,7 +125,7 @@ func TestTheClientReadsNoAnswerOverItsBound(t *testing.T) {
 	t.Parallel()
 	req := buildLiveUpload("3EB0A1")
 	// Bytes no answer decodes from, so a client that read them would fail otherwise.
-	long, err := backend.Upload(req, stub.Response{Status: http.StatusOK,
+	long, err := backend.ExchangeUpload(req, stub.Response{Status: http.StatusOK,
 		Header: http.Header{"Content-Type": {"application/proto"}}, Body: make([]byte, answerBytesMax+1)})
 	if err != nil {
 		t.Fatal(err)
@@ -141,7 +141,7 @@ func TestTheClientFollowsNoRedirect(t *testing.T) {
 	req := buildLiveUpload("3EB0A1")
 	for _, status := range []int{http.StatusFound, http.StatusTemporaryRedirect, http.StatusPermanentRedirect} {
 		// The server's own host over plain http, to which Go would send the Authorization a redirect carried.
-		moved, err := backend.Upload(req, stub.Response{Status: status,
+		moved, err := backend.ExchangeUpload(req, stub.Response{Status: status,
 			Header: http.Header{"Location": {"http://api.telephone.test/api.v1.ChatService/UploadWindow"}}})
 		if err != nil {
 			t.Fatal(err)
