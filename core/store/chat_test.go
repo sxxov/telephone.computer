@@ -236,7 +236,8 @@ func TestTheBarCountsTheChatsHistory(t *testing.T) {
 			}
 		}
 		write(func(q *coredb.Queries) error {
-			if err := q.SetHistorySync(t.Context(), coredb.SetHistorySyncParams{ChatID: chat, Sync: corev1.HistorySync_HISTORY_SYNC_FULL}); err != nil {
+			if err := q.SetHistorySync(t.Context(),
+				coredb.SetHistorySyncParams{ChatID: chat, Sync: corev1.HistorySync_HISTORY_SYNC_FULL}); err != nil {
 				return err
 			}
 			return q.SetHistoryProgress(t.Context(), coredb.SetHistoryProgressParams{ChatID: chat, Pending: 5})

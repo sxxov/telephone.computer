@@ -14,7 +14,8 @@ import (
 func BenchmarkRebuildStepOfA50kMessageChat(b *testing.B) {
 	ctx := b.Context()
 	path := filepath.Join(b.TempDir(), "core.sqlite")
-	previous := openSearchFixture(b, path, encoder.CopyMigrations(b, Migrations, searchBeforeRebuild), encoder.IgnoreFormat)
+	previous := openSearchFixture(b, path, encoder.CopyMigrations(b, Migrations, searchBeforeRebuild),
+		encoder.IgnoreFormat)
 	_, err := seedLargeChat(previous)
 	if err := errors.Join(err, previous.Close()); err != nil {
 		b.Fatal(err)

@@ -52,7 +52,8 @@ var errFirstUpdate = errors.New("the first update arrived")
 // observeFirstSnapshot observes the chat's newest rows and returns at its first update, which it checks is a full
 // snapshot.
 func observeFirstSnapshot(s *Store, limit uint32) error {
-	err := s.ObserveTimeline(context.Background(), &corev1.ObserveTimelineRequest{ChatKey: seedKey, Limit: limit}, time.UTC,
+	err := s.ObserveTimeline(context.Background(),
+		&corev1.ObserveTimelineRequest{ChatKey: seedKey, Limit: limit}, time.UTC,
 		func(response *corev1.ObserveTimelineResponse) error {
 			if !response.Snapshot || len(response.Rows) != int(limit) {
 				return fmt.Errorf("first update: snapshot %v with %d rows", response.Snapshot, len(response.Rows))

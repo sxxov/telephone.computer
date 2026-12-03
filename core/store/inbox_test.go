@@ -132,7 +132,8 @@ func TestObserveInboxListsPinnedChatsFirstThenByLastActivityAsEachFilterPicks(t 
 	chats := []inboxChat{
 		{id: "old", title: "Old", messages: []coredb.InsertMessageParams{makeMessage("bob", 1000, "a")}},
 		{id: "new", title: "New", messages: []coredb.InsertMessageParams{makeMessage("bob", 5000, "b")}},
-		{id: "pinned first", title: "P1", pinned: true, messages: []coredb.InsertMessageParams{makeMessage("bob", 2000, "c")}},
+		{id: "pinned first", title: "P1", pinned: true,
+			messages: []coredb.InsertMessageParams{makeMessage("bob", 2000, "c")}},
 		// Pinned last, so above the chat pinned before it.
 		{id: "pinned last", title: "P2", pinned: true},
 		{id: "unread", kind: string(database.RoomTypeDM), title: "Bobby", unread: 2,
@@ -316,8 +317,9 @@ func TestATimedMuteEndsInTheListWithNoWrite(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		s := coreSQLite.Open(t)
 		muted := time.Now()
-		if err := s.Write(t.Context(), writeChats(inboxChat{id: "short", title: "Short", mutedUntil: deriveMuteEnd(time.Hour)},
-			inboxChat{id: "long", title: "Long", mutedUntil: deriveMuteEnd(8 * time.Hour)})); err != nil {
+		if err := s.Write(t.Context(),
+			writeChats(inboxChat{id: "short", title: "Short", mutedUntil: deriveMuteEnd(time.Hour)},
+				inboxChat{id: "long", title: "Long", mutedUntil: deriveMuteEnd(8 * time.Hour)})); err != nil {
 			t.Fatal(err)
 		}
 		updates := observeInbox(t, s, corev1.InboxFilter_INBOX_FILTER_ALL)

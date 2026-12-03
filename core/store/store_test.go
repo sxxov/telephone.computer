@@ -245,8 +245,9 @@ func TestObserveTimelineSendsTheNewestRowsThenKeyedChangesAsWritesCommit(t *test
 	synctest.Test(t, func(t *testing.T) {
 		s := coreSQLite.Open(t)
 		var rowids []int64
-		if err := s.Write(t.Context(), seedMessages(&rowids, makeMessage("alice", 1000, "one"), makeMessage("bob", 2000, "two"),
-			makeMessage("me", 3000, "three"), makeMessage("carol", 4000, "four"))); err != nil {
+		if err := s.Write(t.Context(),
+			seedMessages(&rowids, makeMessage("alice", 1000, "one"), makeMessage("bob", 2000, "two"),
+				makeMessage("me", 3000, "three"), makeMessage("carol", 4000, "four"))); err != nil {
 			t.Fatal(err)
 		}
 		two, three, four := rowids[1], rowids[2], rowids[3]
@@ -371,7 +372,8 @@ func TestObserveTimelineKeepsAnAnchoredWindowWhereItOpenedWhenTheAnchorGoes(t *t
 		}
 		updates := observeTimeline(t, s, &corev1.ObserveTimelineRequest{ChatKey: seedKey, AnchorKey: formatRowKey(all[4]),
 			Limit: 4})
-		if snapshot, err := receiveNext(updates); err != nil || !slices.Equal(listKeys(snapshot.GetRows()), formatRowKeys(all[3:7])) {
+		if snapshot, err := receiveNext(updates); err != nil ||
+			!slices.Equal(listKeys(snapshot.GetRows()), formatRowKeys(all[3:7])) {
 			t.Fatalf("snapshot %v (%v), want %v", listKeys(snapshot.GetRows()), err, formatRowKeys(all[3:7]))
 		}
 		if err := s.Write(t.Context(), func(q *coredb.Queries) error {
@@ -414,28 +416,34 @@ func TestObserveTimelineRunsOneSendersMessagesOnOneDay(t *testing.T) {
 		want     string
 	}{
 		"one sender's messages run, the person's own apart": {
-			messages: []coredb.InsertMessageParams{makeMessage("alice", makeTime(9, 0), "a"), makeMessage("alice", makeTime(9, 1), "b"),
-				makeMessage("alice", makeTime(9, 2), "c"), makeMessage("me", makeTime(9, 3), "d"), makeMessage("me", makeTime(9, 4), "e"),
-				makeMessage("bob", makeTime(9, 5), "f")},
+			messages: []coredb.InsertMessageParams{
+				makeMessage("alice", makeTime(9, 0), "a"), makeMessage("alice", makeTime(9, 1), "b"),
+				makeMessage("alice", makeTime(9, 2), "c"), makeMessage("me", makeTime(9, 3), "d"),
+				makeMessage("me", makeTime(9, 4), "e"), makeMessage("bob", makeTime(9, 5), "f")},
 			zone: time.UTC, anchor: -1, want: "first middle last first last alone",
 		},
 		"two senders with one name run apart": {
-			messages: []coredb.InsertMessageParams{makeMessage("alice", makeTime(9, 0), "a"), makeMessage("alicia", makeTime(9, 1), "b"),
+			messages: []coredb.InsertMessageParams{
+				makeMessage("alice", makeTime(9, 0), "a"), makeMessage("alicia", makeTime(9, 1), "b"),
 				makeMessage("alicia", makeTime(9, 2), "c"), makeMessage("alice", makeTime(9, 3), "d")},
 			zone: time.UTC, anchor: -1, want: "alone first last alone",
 		},
 		"midnight in the device's zone ends a run": {
-			messages: []coredb.InsertMessageParams{makeMessage("bob", makeTime(15, 58), "a"), makeMessage("bob", makeTime(15, 59), "b"),
+			messages: []coredb.InsertMessageParams{
+				makeMessage("bob", makeTime(15, 58), "a"), makeMessage("bob", makeTime(15, 59), "b"),
 				makeMessage("bob", makeTime(16, 0), "c"), makeMessage("bob", makeTime(16, 1), "d")},
 			zone: kualaLumpur, anchor: -1, want: "first last first last",
 		},
 		"midnight in another zone does not": {
-			messages: []coredb.InsertMessageParams{makeMessage("bob", makeTime(15, 59), "a"), makeMessage("bob", makeTime(16, 0), "b")},
-			zone:     time.UTC, anchor: -1, want: "first last",
+			messages: []coredb.InsertMessageParams{
+				makeMessage("bob", makeTime(15, 59), "a"), makeMessage("bob", makeTime(16, 0), "b")},
+			zone: time.UTC, anchor: -1, want: "first last",
 		},
 		"the rows just outside the window join its edges": {
-			messages: []coredb.InsertMessageParams{makeMessage("bob", makeTime(9, 0), "a"), makeMessage("bob", makeTime(9, 1), "b"),
-				makeMessage("bob", makeTime(9, 2), "c"), makeMessage("bob", makeTime(9, 3), "d"), makeMessage("bob", makeTime(9, 4), "e")},
+			messages: []coredb.InsertMessageParams{
+				makeMessage("bob", makeTime(9, 0), "a"), makeMessage("bob", makeTime(9, 1), "b"),
+				makeMessage("bob", makeTime(9, 2), "c"), makeMessage("bob", makeTime(9, 3), "d"),
+				makeMessage("bob", makeTime(9, 4), "e")},
 			zone: time.UTC, anchor: 2, limit: 3, want: "middle middle middle",
 		},
 	} {
@@ -498,7 +506,8 @@ func TestObserveTimelineUpdatesTheRunsBesideARowThatArrivesOrGoes(t *testing.T) 
 				return q.DeleteMessage(context.Background(), rowids[1])
 			}, func() string { return "remove " + b }, "first last"},
 			{"another sender between", insertMessages(&rowids, makeMessage("alice", makeTime(9, 1), "x")), func() string {
-				return fmt.Sprintf(`update %s, insert %s after %q, update %s`, a, formatRowKey(rowids[3]), a, formatRowKey(rowids[2]))
+				return fmt.Sprintf(`update %s, insert %s after %q, update %s`, a, formatRowKey(rowids[3]), a,
+					formatRowKey(rowids[2]))
 			}, "alone alone alone"},
 		}
 		for _, step := range steps {

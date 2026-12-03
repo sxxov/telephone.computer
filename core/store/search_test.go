@@ -171,8 +171,7 @@ func TestAMessagesOldTextLeavesTheFileAndItsWAL(t *testing.T) {
 				if err := s.Write(t.Context(), func(q *coredb.Queries) error { return change(q, rowids[0]) }); err != nil {
 					t.Fatal(err)
 				}
-				// Until a checkpoint the file keeps its pages as they were, and the WAL holds the pages that replace
-				// them.
+				// Until a checkpoint the file keeps its pages as they were, and the WAL holds the pages that replace them.
 				if form, held, err := sink.FindSentinelInFile(path + "-wal"); err != nil || held {
 					t.Errorf("the WAL holds the old text (%s), %v", form, err)
 				}
@@ -284,7 +283,8 @@ func TestSearchMigrationsNameTheWordsEveryRetainedFormatWrites(t *testing.T) {
 		}
 		plan, err := tokenizer.ParseQueryAs(latest, text)
 		current := tokenizer.ParseQuery(text)
-		if err != nil || plan.Match != current.Match || plan.Any != current.Any || !slices.Equal(plan.Confirm, current.Confirm) {
+		if err != nil || plan.Match != current.Match || plan.Any != current.Any ||
+			!slices.Equal(plan.Confirm, current.Confirm) {
 			t.Fatalf("latest ParseQuery must use the format from migration %04d (%v)", latest, err)
 		}
 	}
@@ -314,7 +314,8 @@ func assertSearchDigests(t *testing.T, format int64, body []byte) {
 			named = string(found[1])
 		}
 		if named != want[d.domain] {
-			t.Errorf("format %d names %s digest %q, got %s from SQLite and the frozen encoder", format, d.domain, named, want[d.domain])
+			t.Errorf("format %d names %s digest %q, got %s from SQLite and the frozen encoder", format, d.domain, named,
+				want[d.domain])
 		}
 	}
 }

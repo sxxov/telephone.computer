@@ -79,11 +79,13 @@ func TestAMemoryWindowCarriesNoReplysCopyOfWhatItQuotes(t *testing.T) {
 	for name, rows := range map[string][]coredb.Message{
 		"a reply whose target the window holds": {makeStoredPart("q", "", "alice", 1000, "Lunch at 12?", ""),
 			addForgedCopy(makeStoredPart("r", "", "bob", 2000, "Sounds good", "q"), false, "")},
-		"a reply whose target the phone lacks": {addForgedCopy(makeStoredPart("r", "", "bob", 2000, "Sounds good", "q"), false, "")},
+		"a reply whose target the phone lacks": {
+			addForgedCopy(makeStoredPart("r", "", "bob", 2000, "Sounds good", "q"), false, "")},
 		"a reply that puts words in the user's mouth": {
 			addForgedCopy(makeStoredPart("r", "", "bob", 2000, "You said it", "q"), true, "")},
-		"a reply quoting a document by its name": {addForgedCopy(makeStoredPart("r", "", "bob", 2000, "Sounds good", "q"), false,
-			`{"msgtype":"m.file","filename":"`+forgedText+`.pdf","info":{"mimetype":"application/pdf"}}`)},
+		"a reply quoting a document by its name": {
+			addForgedCopy(makeStoredPart("r", "", "bob", 2000, "Sounds good", "q"), false,
+				`{"msgtype":"m.file","filename":"`+forgedText+`.pdf","info":{"mimetype":"application/pdf"}}`)},
 		"a reply of several parts, each with the copy": {
 			addForgedCopy(makeStoredPart("r", "a", "bob", 2000, "first", "q"), false, ""),
 			addForgedCopy(makeStoredPart("r", "b", "bob", 2000, "second", "q"), false, "")},

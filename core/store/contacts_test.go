@@ -151,7 +151,9 @@ func TestARenameUpdatesTheContactAndTheirInitials(t *testing.T) {
 			t.Fatal(err)
 		}
 		update, err := receiveNext(updates)
-		if got := describeNamed(update.GetSnapshot(), listKeys(update.GetRows()), update.GetChanges(), func(k string) string { return k }); err != nil || got != "update contact" || len(update.GetRows()) != 1 ||
+		got := describeNamed(update.GetSnapshot(), listKeys(update.GetRows()), update.GetChanges(),
+			func(k string) string { return k })
+		if err != nil || got != "update contact" || len(update.GetRows()) != 1 ||
 			update.GetRows()[0].Name != "Robert Tan" || update.GetRows()[0].Initials != "RT" {
 			t.Errorf("got %q %v (%v), want update contact, named Robert Tan with RT", got, update.GetRows(), err)
 		}
