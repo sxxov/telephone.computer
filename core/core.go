@@ -19,6 +19,7 @@ import (
 	"telephone.computer/core/contact"
 	"telephone.computer/core/inbox"
 	"telephone.computer/core/lifecycle"
+	"telephone.computer/core/message"
 	"telephone.computer/shared/logging"
 )
 
@@ -53,7 +54,7 @@ func New(host corev1.PlatformHostService, transport http.RoundTripper, network *
 		Chat:       chat.New(host, life.LoadStore, life.LoadMatrix, life.ListNetworkNames),
 		Contact:    contact.New(life.LoadStore, life.LoadBridge),
 		Lifecycle:  life,
-		Message:    corev1.UnimplementedMessageService{},
+		Message:    message.New(life.LoadStore, life.LoadMatrix),
 		Suggestion: corev1.UnimplementedSuggestionService{},
 	}}
 }

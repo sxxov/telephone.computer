@@ -361,6 +361,7 @@ core/                         Go module telephone.computer/core; its root packag
   account/    AccountService: linking, a link run per link in progress
   inbox/      InboxService: the chat list
   chat/       ChatService: one chat's bar, timeline and history sync
+  message/    MessageService: what the user does to one message, reactions first
   contact/    ContactService: the picker's contacts
   store/      core.sqlite: one baseline schema, sqlc queries, one writer + WAL readers, observe → diffs, FTS
   bridge/     our Matrix side: bridgev2's MatrixConnector and MatrixAPI, writing product rows directly; outgoing

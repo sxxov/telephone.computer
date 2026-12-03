@@ -2,6 +2,8 @@ package store
 
 import (
 	"context"
+	"database/sql"
+	"errors"
 	"time"
 
 	"maunium.net/go/mautrix/bridgev2/database"
@@ -36,6 +38,22 @@ func (s *Store) ObserveChat(ctx context.Context, req *corev1.ObserveChatRequest,
 		}
 		return rows, changes, nil
 	}, corev1.NewObserveChatResponse, send)
+}
+
+// ErrNoChat is a chat key that names no chat the phone holds.
+var ErrNoChat = errors.New("the key names no chat")
+
+// FindChatID returns the id of the chat its key names, as the outbox names a chat, or ErrNoChat.
+func (s *Store) FindChatID(ctx context.Context, key string) (int64, error) {
+	var chat coredb.Chat
+	err := s.Read(ctx, func(q *coredb.Queries) (err error) {
+		chat, err = q.LoadChat(ctx, key)
+		return err
+	})
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, ErrNoChat
+	}
+	return chat.ID, err
 }
 
 // buildChatRow returns a chat as its conversation's bar draws it at now, as buildInboxRow draws it in the list: its

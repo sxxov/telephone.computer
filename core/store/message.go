@@ -1,0 +1,40 @@
+package store
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+
+	coredb "telephone.computer/core/store/gen"
+)
+
+// ErrNoMessage is a timeline row's key that names no message: one FormatTimelineKey never wrote, or a row since gone.
+var ErrNoMessage = errors.New("the key names no message")
+
+// MessagePart is the message part a timeline row's key names, as the outbox names it to the network.
+type MessagePart struct {
+	// Chat is the id of its chat.
+	Chat int64
+	// Message and Part are the network's ids of the message and the part; Message is "" for a send the network has not
+	// accepted yet.
+	Message, Part string
+	// Deleted is a message its sender deleted for everyone.
+	Deleted bool
+}
+
+// ReadMessagePart returns the message part the timeline row's key names, or ErrNoMessage.
+func (s *Store) ReadMessagePart(ctx context.Context, key string) (MessagePart, error) {
+	rowid, ok := ParseTimelineRowid(key)
+	if !ok {
+		return MessagePart{}, ErrNoMessage
+	}
+	var row coredb.ReadMessagePartRow
+	err := s.Read(ctx, func(q *coredb.Queries) (err error) {
+		row, err = q.ReadMessagePart(ctx, rowid)
+		return err
+	})
+	if errors.Is(err, sql.ErrNoRows) {
+		return MessagePart{}, ErrNoMessage
+	}
+	return MessagePart{Chat: row.ChatID, Message: row.SourceID.String, Part: row.Part, Deleted: row.Deleted}, err
+}

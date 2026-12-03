@@ -87,6 +87,7 @@ lock
 logging
 mappers
 markup
+message
 migrations
 names
 network

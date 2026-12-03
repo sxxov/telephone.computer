@@ -61,6 +61,7 @@ linters:
             - "${config-path}/core/contact/**"
             - "${config-path}/core/inbox/**"
             - "${config-path}/core/lifecycle/**"
+            - "${config-path}/core/message/**"
           deny:
             - pkg: telephone.computer/core$
               desc: &service-alone a service imports no other service, nor the root that composes them (proposal 0030)
@@ -73,6 +74,8 @@ linters:
             - pkg: telephone.computer/core/inbox$
               desc: *service-alone
             - pkg: telephone.computer/core/lifecycle$
+              desc: *service-alone
+            - pkg: telephone.computer/core/message$
               desc: *service-alone
         # In tools/, every command starts through tools/internal/command, which strips the variables that point git at a
         # repository and keeps a failed command's stderr for its error. Tests too: a test's git init once marked a
