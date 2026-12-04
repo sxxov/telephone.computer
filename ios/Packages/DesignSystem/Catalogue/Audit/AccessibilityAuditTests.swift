@@ -150,12 +150,16 @@ nonisolated class AccessibilityAuditTests: XCTestCase {
     }
 
     /// The catalogue app, to launch on one page alone in one variant, at the variant's appearance and text size.
-    @MainActor static func makeApp(_ page: String, in variant: Variant) -> XCUIApplication {
+    /// stall, when above zero, keeps the app busy that long after each text size change, as a loaded host does.
+    @MainActor static func makeApp(_ page: String, in variant: Variant, stall: TimeInterval = 0) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchArguments = [
             "-page", page, "-variant", variant.name,
             "-UIPreferredContentSizeCategoryName", UIContentSizeCategory(variant.text).rawValue,
         ]
+        if stall > 0 {
+            app.launchArguments += ["-stall", String(stall)]
+        }
         return app
     }
 

@@ -8,6 +8,13 @@ import SwiftUI
 struct CatalogueApp: App {
     private let page = UserDefaults.standard.string(forKey: "page")
 
+    /// A page opened alone is being audited: each text size the audit tries waits until the page has applied it.
+    init() {
+        if page != nil {
+            AuditedTextSize.holdSizeChanges(stall: UserDefaults.standard.double(forKey: "stall"))
+        }
+    }
+
     var body: some Scene {
         WindowGroup {
             if let page {
@@ -56,7 +63,7 @@ struct CatalogueApp: App {
         } else {
             preconditionFailure("The launch names no board or screen the catalogue holds")
         }
-        return page.preferredColorScheme(ColorScheme(variant.style))
+        return page.preferredColorScheme(ColorScheme(variant.style)).modifier(AppliedTextSize())
     }
 }
 
