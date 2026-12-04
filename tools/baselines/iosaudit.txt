@@ -1,13 +1,5 @@
 # The iOS accessibility audit's baseline (tools/baselines, RFC 9.3): what each of Xcode's audit types finds today,
 # by the page's view. It only shrinks. mise run test:ios-l3 fails on a finding not listed here and on an entry found
 # less often than it says; go run ./tools/cmd/accessibility -shrink -yes lowers stale entries. Format: see tools/baselines.
-# contrast, dynamicType and textClipped are not judged yet: the run prints how they moved, and fails on nothing.
+# A deliberate exception is a keep in lint.yml's accessibility section, with its why.
 rules: contrast dynamicType elementDetection hitRegion sufficientElementDescription textClipped trait
-24 textClipped ios/Packages/DesignSystem/Sources/DesignSystem/Conversation/Bubble.swift#BubbleBoard
-4 dynamicType ios/Packages/DesignSystem/Sources/DesignSystem/Conversation/Quote.swift#QuoteBoard
-2 dynamicType ios/Packages/DesignSystem/Sources/DesignSystem/Conversation/ReplyStrip.swift#ReplyStripBoard
-10 contrast ios/Packages/DesignSystem/Sources/DesignSystem/Conversation/SuggestionGroup.swift#SuggestionGroupBoard
-8 dynamicType ios/Packages/DesignSystem/Sources/DesignSystem/Conversation/SummaryLine.swift#SummaryLineBoard
-1 contrast ios/Packages/DesignSystem/Sources/DesignSystem/Feedback/EmptyState.swift#EmptyStateBoard
-4 dynamicType ios/Packages/DesignSystem/Sources/DesignSystem/Lists/ChatListRow.swift#ChatListRowBoard
-3 dynamicType ios/Packages/DesignSystem/Sources/DesignSystem/Timeline/CollectionTimeline.swift#CollectionTimelineBoard

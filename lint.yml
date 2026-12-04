@@ -466,33 +466,39 @@ accessibility:
     keep:
       - name: ChatListRowBoard
         path: ios/Packages/DesignSystem/Sources/DesignSystem/Lists/ChatListRow.swift
-        why: &preview the chat list's preview stops at two lines, as WhatsApp's does (C150, the lead, 2026-11-24); and
-          the audit measures an inline SF Symbol by its label ("Camera Photo"), wider than the glyph it draws, which
-          stays in the text so a two-line preview wraps as WhatsApp's does and VoiceOver still reads the media kind
+        why: &preview the chat list's preview stops at two lines, as WhatsApp's does (C150, the lead, 2026-11-24; the
+          owner, 2026-12-04); and the audit measures an inline SF Symbol by its label ("Camera Photo"), wider than the
+          glyph it draws, which stays in the text so a two-line preview wraps as WhatsApp's does and VoiceOver still
+          reads the media kind
       - name: SummaryLineBoard
         path: ios/Packages/DesignSystem/Sources/DesignSystem/Conversation/SummaryLine.swift
         why: *preview
       - name: QuoteBoard
         path: ios/Packages/DesignSystem/Sources/DesignSystem/Conversation/Quote.swift
-        why: &quote a quote and its sender's name stop at one line, as WhatsApp's do (C150, the lead, 2026-11-24); and
-          the audit measures a quoted media line's SF Symbol by its label, wider than the glyph it draws
+        why: &quote a quote and its sender's name stop at one line, as WhatsApp's do (C150, the lead, 2026-11-24; the
+          owner, 2026-12-04); and the audit measures a quoted media line's SF Symbol by its label, wider than the glyph
+          it draws
       - name: ReplyStripBoard
         path: ios/Packages/DesignSystem/Sources/DesignSystem/Conversation/ReplyStrip.swift
         why: *quote
       - name: SuggestionGroupBoard
         path: ios/Packages/DesignSystem/Sources/DesignSystem/Conversation/SuggestionGroup.swift
         why: the second suggestion stops at two lines and a quoted message at one, as the design has them (C150, the
-          lead, 2026-11-24)
+          lead, 2026-11-24; the owner, 2026-12-04)
       - name: ReplySheetBoard
         path: ios/Packages/DesignSystem/Sources/DesignSystem/Conversation/ReplySheet.swift
         why: the reply sheet clamps the message it answers to Count.sheetMessageLines, and its quote to one line (C150,
-          the lead, 2026-11-24)
+          the lead, 2026-11-24; the owner, 2026-12-04)
+      - name: BubbleBoard
+        path: ios/Packages/DesignSystem/Sources/DesignSystem/Conversation/Bubble.swift
+        why: the audit reads text a bubble draws whole as clipped where it breaks a line by hand, ends in an emoji or is
+          a reaction's emoji, and one quote's line for no reason a probe found (proposal 0034, the owner, 2026-12-04)
   contrast:
     keep:
       - name: ActionButtonBoard
         path: ios/Packages/DesignSystem/Sources/DesignSystem/Controls/ActionButton.swift
         why: &glass the audit misreads text on Liquid Glass, whose snapshots measure 6.8:1 to 19:1 (V2-144's probe, the
-          lead, 2026-11-24)
+          lead, 2026-11-24; the owner, 2026-12-04)
       - name: PillsBoard
         path: ios/Packages/DesignSystem/Sources/DesignSystem/Controls/Pill.swift
         why: *glass
@@ -501,11 +507,40 @@ accessibility:
         why: *glass
       - name: ReplySheetBoard
         path: ios/Packages/DesignSystem/Sources/DesignSystem/Conversation/ReplySheet.swift
-        why: the audit misreads text under the reply sheet's Ask glass (V2-144's probe, the lead, 2026-11-24)
+        why: the audit misreads text under the reply sheet's Ask glass (V2-144's probe, the lead, 2026-11-24; the
+          owner, 2026-12-04)
       - name: CollectionTimelineBoard
         path: ios/Packages/DesignSystem/Sources/DesignSystem/Timeline/CollectionTimeline.swift
-        why: the audit misreads text under the timeline's scroll edge effect (V2-144's probe, the lead, 2026-11-24)
+        why: the audit misreads text under the timeline's scroll edge effect (V2-144's probe, the lead, 2026-11-24;
+          the owner, 2026-12-04)
       - name: BubbleBoard
         path: ios/Packages/DesignSystem/Sources/DesignSystem/Conversation/Bubble.swift
         why: the audit measures a reaction's emoji, which has no text colour, for contrast (V2-144's probe, the lead,
-          2026-11-24)
+          2026-11-24; the owner, 2026-12-04)
+      - name: EmptyStateBoard
+        path: ios/Packages/DesignSystem/Sources/DesignSystem/Feedback/EmptyState.swift
+        why: *glass
+      - name: SuggestionGroupBoard
+        path: ios/Packages/DesignSystem/Sources/DesignSystem/Conversation/SuggestionGroup.swift
+        why: the second suggestion fades into its group, which opens the reply sheet, and its words fade with it, as
+          the design has it (SU-2, the owner, 2026-12-04)
+  dynamicType:
+    keep:
+      - name: SummaryLineBoard
+        path: ios/Packages/DesignSystem/Sources/DesignSystem/Conversation/SummaryLine.swift
+        why: &swap the audit reads a ViewThatFits as partly following Dynamic Type even when both of its children are
+          the same text, and a voice note's line keeps its swap to its length where the whole line no longer fits
+          (proposal 0034, the owner, 2026-12-04)
+      - name: QuoteBoard
+        path: ios/Packages/DesignSystem/Sources/DesignSystem/Conversation/Quote.swift
+        why: *swap
+      - name: ReplyStripBoard
+        path: ios/Packages/DesignSystem/Sources/DesignSystem/Conversation/ReplyStrip.swift
+        why: *swap
+      - name: ChatListRowBoard
+        path: ios/Packages/DesignSystem/Sources/DesignSystem/Lists/ChatListRow.swift
+        why: *swap
+      - name: CollectionTimelineBoard
+        path: ios/Packages/DesignSystem/Sources/DesignSystem/Timeline/CollectionTimeline.swift
+        why: the audit finds Dynamic Type unsupported on the timeline and names no element, while a live text size
+          change re-measures every row (proposal 0034, the owner, 2026-12-04)

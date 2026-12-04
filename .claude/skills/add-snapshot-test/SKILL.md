@@ -21,10 +21,9 @@ description: Snapshot a design system component's board or a feature screen (L3)
    - Android: `gradle -p android :designsystem:recordRoborazziDebug` (a feature: its module), then
      `mise run test:android-l3`;
    - iOS: `TEST_RUNNER_SNAPSHOT_TESTING_RECORD=failed mise run test:ios-l3`, then `mise run test:ios-l3`.
-5. iOS audit: `mise run test:ios-l3` audits each listed page, every screenful in each variant, and fails a finding
-   `tools/baselines/iosaudit.txt` does not hold (contrast, dynamicType, textClipped: their diff prints, not judged yet).
-   Fix it at its component; lower its entry in the same commit (`go run ./tools/cmd/accessibility -shrink -yes`). One
-   page:
+5. iOS audit: `mise run test:ios-l3` audits each listed page, every screenful in each variant, and fails any finding:
+   `tools/baselines/iosaudit.txt` holds none, and every rule is judged. Fix it at its component. A finding the audit
+   gets wrong is a proposal (see Anti-patterns); only the owner adds its keep to lint.yml's `accessibility`. One page:
    `TEST_RUNNER_AUDIT_PAGES=<Page> mise run heavy -- xcodebuild test -project ios/Catalogue.xcodeproj -scheme Catalogue -only-testing:CatalogueAudit -destination <Simulator>`.
 6. Look at each changed image, list them in the commit body for the art director, commit them after their change.
 
