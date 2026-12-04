@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// A monogram's face: its initials, or a symbol when it has none, at a share of the avatar (`Share.monogram`), since
+/// A monogram's face: its initials, or a symbol when it has none, at a share of the avatar, since
 /// the avatar does not grow with the text. The initials are drawn, not laid out as text: a row that combines its
 /// children into one element, or sets them visible, takes a hidden child's text back in, and initials of a fixed size
 /// are text that ignores Dynamic Type.
