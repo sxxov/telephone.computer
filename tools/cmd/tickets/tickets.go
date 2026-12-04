@@ -191,12 +191,20 @@ func (p *Plan) Save(t Ticket) error {
 			return fmt.Errorf("%w: %s needs %s, which has no ticket", errRefused, t.readID(), need)
 		}
 	}
-	file := filepath.Join(p.dir, t.readID()+".md")
-	tmp, err := os.CreateTemp(p.dir, ".write-*")
+	if err := writeFile(filepath.Join(p.dir, t.readID()+".md"), frontmatter.Format(keys, t.Fields, t.Body)); err != nil {
+		return err
+	}
+	p.tickets[t.readID()] = t
+	return nil
+}
+
+// writeFile replaces file with text at once, so a reader never sees half of it.
+func writeFile(file, text string) error {
+	tmp, err := os.CreateTemp(filepath.Dir(file), ".write-*")
 	if err != nil {
 		return err
 	}
-	if _, err := tmp.WriteString(frontmatter.Format(keys, t.Fields, t.Body)); err != nil {
+	if _, err := tmp.WriteString(text); err != nil {
 		return errors.Join(err, tmp.Close(), os.Remove(tmp.Name()))
 	}
 	if err := tmp.Close(); err != nil {
@@ -205,7 +213,6 @@ func (p *Plan) Save(t Ticket) error {
 	if err := os.Rename(tmp.Name(), file); err != nil {
 		return errors.Join(err, os.Remove(tmp.Name()))
 	}
-	p.tickets[t.readID()] = t
 	return nil
 }
 
