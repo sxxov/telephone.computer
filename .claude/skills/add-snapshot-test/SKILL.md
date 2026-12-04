@@ -1,6 +1,6 @@
 ---
 name: add-snapshot-test
-description: Snapshot a design system component's board or a feature screen (L3) as images in light, dark and the largest text, by Roborazzi on Android, which audits each image's accessibility too (ATF), and swift-snapshot-testing in the catalogue app on iOS, where Xcode's accessibility audit checks each page against a shrink-only baseline. Use when a component or screen is added or its look changes, when an audit fails, and to re-record images for the art director.
+description: Snapshot a design system component's board or a feature screen (L3) as images in light, dark and the largest text, by Roborazzi on Android, which audits each image's accessibility too (ATF), and swift-snapshot-testing in the catalogue app on iOS, where Xcode's accessibility audit fails any finding on a page but a keep in lint.yml's accessibility. Use when a component or screen is added or its look changes, when an audit fails, and to re-record images for the art director.
 ---
 
 # Snapshot a component

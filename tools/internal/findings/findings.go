@@ -35,10 +35,6 @@ type Check struct {
 	// Configurations are the builds the analyzers load, each over the patterns in its modules; nil loads the host's
 	// build alone. A finding two builds share counts once.
 	Configurations []workspace.Configuration
-	// Unjudged are rules whose findings are not judged yet, for UnjudgedWhy: Run prints how they moved from their
-	// entries and fails on nothing they find, and -shrink keeps their entries as they are.
-	Unjudged    []string
-	UnjudgedWhy string
 	// Section is the section of lint.yml that holds the check's rules, each of which must be one the check holds; empty
 	// is none.
 	Section string
@@ -88,8 +84,7 @@ func (c Check) Run(root string, patterns []string, opts Options, stdout, stderr 
 	if err := scope.Lint.CheckRules(c.Section, rules); c.Section != "" && err != nil {
 		problems = append(problems, err.Error())
 	}
-	entries, found := c.reportUnjudged(file.Entries, found, stdout)
-	over, stale := baselines.Compare(entries, found)
+	over, stale := baselines.Compare(file.Entries, found)
 	for _, finding := range over {
 		problems = append(problems, finding.String())
 	}
@@ -215,40 +210,9 @@ func Diff(before, now []baselines.Entry, base string) string {
 	return b.String()
 }
 
-// reportUnjudged prints how the unjudged rules' findings moved from their entries, and returns the judged rules'
-// entries and findings.
-func (c Check) reportUnjudged(entries []baselines.Entry, found []baselines.Finding, stdout io.Writer) ([]baselines.Entry, []baselines.Finding) {
-	if len(c.Unjudged) == 0 {
-		return entries, found
-	}
-	unjudged := func(rule string) bool { return slices.Contains(c.Unjudged, rule) }
-	var before, now []baselines.Entry
-	counts := map[baselines.Key]int{}
-	for _, entry := range entries {
-		if unjudged(entry.Rule) {
-			before = append(before, entry)
-		}
-	}
-	for _, finding := range found {
-		if unjudged(finding.Rule) {
-			counts[finding.Key]++
-		}
-	}
-	for key, count := range counts {
-		now = append(now, baselines.Entry{Key: key, Count: count})
-	}
-	_, _ = fmt.Fprintf(stdout, "%s not judged yet (%s); ", strings.Join(c.Unjudged, " "), c.UnjudgedWhy)
-	_, _ = io.WriteString(stdout, Diff(before, now, c.Baseline))
-	entries = slices.DeleteFunc(slices.Clone(entries), func(e baselines.Entry) bool { return unjudged(e.Rule) })
-	found = slices.DeleteFunc(slices.Clone(found), func(f baselines.Finding) bool { return unjudged(f.Rule) })
-	return entries, found
-}
-
 func (c Check) shrink(root string, file baselines.File, found []baselines.Finding, yes bool, stdout, stderr io.Writer) int {
 	var out bytes.Buffer
-	entries, found := c.reportUnjudged(file.Entries, found, io.Discard)
-	kept := slices.DeleteFunc(slices.Clone(file.Entries), func(e baselines.Entry) bool { return !slices.Contains(c.Unjudged, e.Rule) })
-	shrunk := baselines.File{Rules: file.Rules, Entries: baselines.SortEntries(append(baselines.Shrink(entries, found), kept...))}
+	shrunk := baselines.File{Rules: file.Rules, Entries: baselines.SortEntries(baselines.Shrink(file.Entries, found))}
 	if err := baselines.Format(&out, c.Header, shrunk); err != nil {
 		return c.fail(stderr, err)
 	}

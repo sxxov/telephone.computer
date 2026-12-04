@@ -1,8 +1,9 @@
 import CoreGraphics
 
-/// A partial view under the navigation bar's blur or at the screen edge can give a contrast result that depends on
-/// where the page stopped. A cut element gets its turn when the next screenful shows it whole, unless it is taller
-/// than the viewport. The audit fails if the overlap cannot guarantee that turn.
+/// A partial view above the room's top (under the navigation bar's blur, or under the status bar on a page with none)
+/// or at the screen edge can give a contrast result that depends on where the page stopped. A cut element gets its turn
+/// when the next screenful shows it whole, unless it is taller than the viewport. The audit fails if the overlap cannot
+/// guarantee that turn.
 @MainActor final class Tally {
     private struct CountedElement: Hashable {
         let rule: String
@@ -15,12 +16,12 @@ import CoreGraphics
     private var unplaced: Set<AuditFinding> = []
     private var counted: Set<CountedElement> = []
     private let screen: CGRect
-    private let bar: CGFloat
+    private let top: CGFloat
     private let overlap: CGFloat
 
-    init(screen: CGRect, bar: CGFloat, overlap: CGFloat) {
+    init(screen: CGRect, top: CGFloat, overlap: CGFloat) {
         self.screen = screen
-        self.bar = bar
+        self.top = top
         self.overlap = overlap
     }
 
@@ -35,9 +36,9 @@ import CoreGraphics
             }
             return
         }
-        if frame.maxY <= bar {
+        if frame.maxY <= top {
             guard first else { return }
-        } else if frame.minY < bar || frame.maxY > screen.maxY, frame.height < screen.maxY - bar {
+        } else if frame.minY < top || frame.maxY > screen.maxY, frame.height < screen.maxY - top {
             if frame.height > overlap {
                 uncounted.append(frame.height)
             }

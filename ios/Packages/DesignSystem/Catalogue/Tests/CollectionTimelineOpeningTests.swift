@@ -5,12 +5,11 @@ import UIKit
 @testable import DesignSystem
 
 /// A chat taller than its room opens at its newest row, whole, from the first snapshot (RFC 6.4), in every variant.
-/// The board draws only a chat shorter than its room: on a chat taller than its room the accessibility audit finds
-/// clipped text it names no element for, even in a room of whole rows (proposal 0034), so this holds the opening the
-/// board no longer shows. It runs in the catalogue app's window, where the list lays its cells out as on screen; the
-/// cells take the text size from the traits, the list's SwiftUI from the environment.
+/// Not on the board: the audit misreads a chat taller than its room (proposal 0034). It runs in the catalogue app's
+/// window, where the list lays its cells out as on screen; the cells take the text size from the traits, the list's
+/// SwiftUI from the environment.
 @MainActor
-struct TimelineOpeningTests {
+struct CollectionTimelineOpeningTests {
     @Test func aChatTallerThanItsRoomOpensAtItsNewestRow() throws {
         let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
         let window = try #require(scenes.first?.keyWindow)

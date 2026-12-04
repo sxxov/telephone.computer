@@ -88,14 +88,17 @@ nonisolated class AccessibilityAuditTests: XCTestCase {
         let screen = board ? scroll.frame : app.frame
         // A page that fits on the screen has nowhere to scroll: its bar says "1 page".
         let fits = !board || !bar.exists || (Int(bar.label.filter(\.isNumber)) ?? 0) <= 1
-        let top = Self.findTop(screen, navigation, fits ? nil : bar)
+        // XCTest shows no safe area, and a board page's frame starts under the status bar; the page's scroll bar is
+        // inset by the safe area UIKit gives the page, so its top is the safe area's.
+        let top = Paging.findTop(
+            of: screen, navigationBottom: navigation.exists ? navigation.frame.maxY : nil,
+            safeAreaTop: fits ? nil : bar.frame.minY)
         let room = screen.maxY - top
-        let height = screen.height
         let tallest = fits ? 0 : try Self.measureTallest(scroll, within: room)
-        guard let paging = Paging(room: room, tallest: tallest, longest: height * Self.longestDrag) else {
+        guard let paging = Paging(room: room, tallest: tallest, longest: screen.height * Self.longestDrag) else {
             throw AuditError.tooTall(tallest)
         }
-        let tally = Tally(screen: screen, bar: top, overlap: paging.overlap)
+        let tally = Tally(screen: screen, top: top, overlap: paging.overlap)
         var down = fits ? 100 : Self.readPercent(bar)
         var way: [Int] = [down]
         var sightings: [AuditSighting] = []
@@ -110,7 +113,7 @@ nonisolated class AccessibilityAuditTests: XCTestCase {
             if down >= 100 {
                 return AuditRun(tally: tally, screenfuls: screenful, sightings: sightings)
             }
-            scrollDown(scroll, by: paging.drag / height)
+            scrollDown(scroll, by: paging.drag / screen.height)
             let now = Self.readPercent(bar)
             way.append(now)
             if now <= down {
@@ -180,14 +183,6 @@ nonisolated class AccessibilityAuditTests: XCTestCase {
             throw AuditError.noScreen
         }
         return bounds
-    }
-
-    /// Where a screenful's room starts (Paging.findTop), on a page that scrolls by its scroll bar. XCTest shows no safe
-    /// area, and the page's frame starts under the status bar; the page's scroll bar is inset by the safe area UIKit
-    /// gives the page, so its top is the safe area's.
-    @MainActor private static func findTop(_ page: CGRect, _ navigation: XCUIElement, _ bar: XCUIElement?) -> CGFloat {
-        Paging.findTop(
-            of: page, navigationBottom: navigation.exists ? navigation.frame.maxY : nil, safeAreaTop: bar?.frame.minY)
     }
 
     /// How far down the page is, by its scroll bar's value: "0%" at the top to "100%" at the end.

@@ -70,28 +70,6 @@ func TestRun(t *testing.T) {
 	}
 }
 
-func TestUnjudgedRulesReportWithoutFailing(t *testing.T) {
-	a, b := makeFinding("sizes", "a.go", "F"), makeFinding("catchall", "b.go", "G")
-	c := makeCheck(a, b, b, b, makeFinding("catchall", "c.go", "H"))
-	c.Unjudged, c.UnjudgedWhy = []string{"catchall"}, "the ruling"
-	code, stdout, stderr, _ := runCheck(t, c, baseline, findings.Options{})
-	if code != 0 || !strings.Contains(stdout, "catchall not judged yet (the ruling)") ||
-		!strings.Contains(stdout, "catchall: 2 -> 4") || !strings.Contains(stdout, "+1 catchall c.go#H") {
-		t.Fatalf("exit %d, stdout %q, stderr %q; want 0 and the unjudged rule's diff", code, stdout, stderr)
-	}
-	c = makeCheck(b)
-	c.Unjudged = []string{"catchall"}
-	if code, _, stderr, _ := runCheck(t, c, baseline, findings.Options{}); code != 1 || !strings.Contains(stderr, "stale entry sizes") {
-		t.Fatalf("exit %d, stderr %q; want the judged rule's stale entry to fail", code, stderr)
-	}
-	c = makeCheck(a, b)
-	c.Unjudged = []string{"catchall"}
-	if code, _, _, after := runCheck(t, c, baseline, findings.Options{Shrink: true, Yes: true}); code != 0 ||
-		after != "# header\n"+baseline {
-		t.Fatalf("shrink: exit %d, wrote %q; want the unjudged entry kept", code, after)
-	}
-}
-
 func TestShrink(t *testing.T) {
 	c := makeCheck(makeFinding("sizes", "a.go", "F"), makeFinding("catchall", "b.go", "G"))
 	code, stdout, _, after := runCheck(t, c, baseline, findings.Options{Shrink: true})

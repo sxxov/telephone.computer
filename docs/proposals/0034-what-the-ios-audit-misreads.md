@@ -1,6 +1,6 @@
 # 0034 · What the iOS audit misreads
 
-**Status.** Accepted (harness items), amended, 2026-12-03 (chief architect). **Author.** Chat UX engineer, V2-144.
+**Status.** Accepted, 2026-12-03 (chief architect) and 2026-12-04 (owner). **Author.** Chat UX engineer, V2-144.
 
 ## Problem
 
@@ -28,13 +28,13 @@ clear them, and a keep covers a whole (rule, board).
 
 ## Proposal
 
-The owner keeps textClipped on Bubble, and for the voice line on SummaryLine, Quote, ReplyStrip and ChatListRow
-chooses a dynamicType keep or the line without its swap.
+The owner keeps in lint.yml what no harness change clears. Ruled 2026-12-04: every keep approved (Bubble's
+textClipped, the dynamicType ones, EmptyState's glass), plus SU-2's fade on SuggestionGroup as a contrast keep.
 
 ## Decision
 
 - Screen edge: a corrected bound, not a band. On a page that scrolls, Tally's top and Paging's room start at the
   safe area's top, read from the device, for every rule, so covered text counts where a screenful shows it whole.
-- CollectionTimeline: no one remedy fits all five. The two textClipped get a board room whose samples show only whole
-  rows in each variant, not a keep, so textClipped stays live where rows are laid out; any that stay come back here.
-  The three dynamicType, which stay with whole rows, go to the owner as a keep.
+- CollectionTimeline: the two textClipped stayed in a board room of whole rows (probe-9), not a keep, so the taller
+  chat left the board for CollectionTimelineOpeningTests until V2-96. The three dynamicType, which stay with whole
+  rows, are a keep.
