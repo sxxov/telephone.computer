@@ -19,8 +19,8 @@ import (
 	"telephone.computer/server/billing"
 	"telephone.computer/server/config"
 	"telephone.computer/server/harness/bucket"
-	"telephone.computer/server/harness/disk"
 	"telephone.computer/server/harness/endpoint"
+	"telephone.computer/server/harness/handler"
 	"telephone.computer/server/identity/oidc"
 	"telephone.computer/server/push"
 	"telephone.computer/server/services"
@@ -54,7 +54,7 @@ var chatA, chatB, chatC, chatU = canon.FormatChatKey("testnet", "linked", "a"), 
 var serving = config.Config{PublicURL: "https://server.test"}
 
 // mountMux returns every service over f, behind the gate, as the server mounts them, logging nowhere. It offers no
-// identity provider: these tests' users sign in through disk.
+// identity provider: these tests' users sign in through handler.SignIn.
 func mountMux(f *database.File) *api.Mux {
 	logger := logging.New(io.Discard)
 	tokens := oidc.New(config.Identity{}, time.Time{}, nil, logger)
@@ -137,7 +137,7 @@ func makeLapsing(ctx context.Context, f *database.File, client apiv1connect.Spac
 			return err
 		}
 		if s.paid > 0 {
-			if err := disk.PayUntil(ctx, f, s.id, start.Add(s.paid)); err != nil {
+			if err := handler.PayUntil(ctx, f, s.id, start.Add(s.paid)); err != nil {
 				return err
 			}
 		}
@@ -168,7 +168,7 @@ func TestGetStateAnswersNotModifiedUntilTheStateChanges(t *testing.T) {
 	spacesClient := apiv1connect.NewSpaceServiceClient(ts.Client(), ts.URL)
 	sessions := map[string]string{}
 	for _, user := range []string{"ana", "ben"} {
-		token, _, err := disk.SignIn(ctx, f, user, apiv1.Provider_PROVIDER_DEV)
+		token, _, err := handler.SignIn(ctx, f, user, apiv1.Provider_PROVIDER_DEV)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -218,7 +218,7 @@ func TestGetStateOverPostAnswersTheState(t *testing.T) {
 	f := control.Open(t)
 	ts := startServer(f)
 	t.Cleanup(ts.Close)
-	token, _, err := disk.SignIn(ctx, f, "ana", apiv1.Provider_PROVIDER_DEV)
+	token, _, err := handler.SignIn(ctx, f, "ana", apiv1.Provider_PROVIDER_DEV)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -241,7 +241,7 @@ func TestAnotherUsersETagAnswersTheCallersState(t *testing.T) {
 	states := apiv1connect.NewStateServiceClient(ts.Client(), ts.URL, connect.WithHTTPGet())
 	sessions := map[string]string{}
 	for _, user := range []string{"ana", "ben"} {
-		token, _, err := disk.SignIn(ctx, f, user, apiv1.Provider_PROVIDER_DEV)
+		token, _, err := handler.SignIn(ctx, f, user, apiv1.Provider_PROVIDER_DEV)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -272,7 +272,7 @@ func TestALapseChangesTheAnswerAndItsETagWithNoWrite(t *testing.T) {
 		ts := endpoint.ServeInMemory(t, mountMux(f), logging.New(io.Discard))
 		states := apiv1connect.NewStateServiceClient(ts.Client(), ts.URL, connect.WithHTTPGet())
 		spacesClient := apiv1connect.NewSpaceServiceClient(ts.Client(), ts.URL)
-		ana, _, err := disk.SignIn(ctx, f, "ana", apiv1.Provider_PROVIDER_DEV)
+		ana, _, err := handler.SignIn(ctx, f, "ana", apiv1.Provider_PROVIDER_DEV)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -364,7 +364,7 @@ func TestMaxAgeNeverPassesTheEarliestEnd(t *testing.T) {
 				ts := endpoint.ServeInMemory(t, mountMux(f), logging.New(io.Discard))
 				states := apiv1connect.NewStateServiceClient(ts.Client(), ts.URL, connect.WithHTTPGet())
 				spacesClient := apiv1connect.NewSpaceServiceClient(ts.Client(), ts.URL)
-				ana, _, err := disk.SignIn(ctx, f, "ana", apiv1.Provider_PROVIDER_DEV)
+				ana, _, err := handler.SignIn(ctx, f, "ana", apiv1.Provider_PROVIDER_DEV)
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -377,7 +377,7 @@ func TestMaxAgeNeverPassesTheEarliestEnd(t *testing.T) {
 					if end == 0 {
 						err = f.Write(ctx, func(tx *sql.Tx) error { return controldb.New(tx).GrantEntitlement(ctx, id) })
 					} else {
-						err = disk.PayUntil(ctx, f, id, time.Now().Add(end))
+						err = handler.PayUntil(ctx, f, id, time.Now().Add(end))
 					}
 					if err != nil {
 						t.Fatal(err)

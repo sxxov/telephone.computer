@@ -34,7 +34,7 @@ func TestOpenAIAnswersHoldWhatTheTestAsked(t *testing.T) {
 		t.Errorf("AnswerOpenAIEmbeddings = %+v, %v", list, err)
 	}
 	failing := &sink.T{TB: t}
-	AnswerOpenAIWithJSON(failing, 200, func() {})
+	AnswerJSON(failing, 200, func() {})
 	if errors := failing.End(); len(errors) != 1 {
 		t.Errorf("JSON of a func failed the test with %q, want one error", errors)
 	}

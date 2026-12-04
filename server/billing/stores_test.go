@@ -1,14 +1,11 @@
 package billing
 
 import (
-	"crypto"
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
 	"crypto/rsa"
-	"crypto/sha256"
 	"crypto/x509"
-	"encoding/base64"
 	"encoding/pem"
 	"errors"
 	"fmt"
@@ -23,6 +20,8 @@ import (
 
 	"telephone.computer/server/config"
 	"telephone.computer/server/google"
+	"telephone.computer/server/harness/appstore"
+	"telephone.computer/server/harness/play"
 	"telephone.computer/shared/harness/sink"
 	"telephone.computer/shared/harness/stub"
 	"telephone.computer/shared/sensitive"
@@ -39,6 +38,7 @@ const (
 var (
 	appStoreKey = requireKey(ecdsa.GenerateKey(elliptic.P256(), rand.Reader))
 	playKey     = requireKey(rsa.GenerateKey(rand.Reader, 2048))
+	playStore   = play.Store{Host: PlayStoreAPI, Package: packageName, Email: account, Key: playKey}
 )
 
 func requireKey[K any](key K, err error) K {
@@ -94,32 +94,10 @@ func TestAppStoreTokensNameTheKeyItsIssuerAndTheApp(t *testing.T) {
 	}
 }
 
-// buildAppleStatuses returns the App Store Server API's StatusResponse holding the subscription original with Apple's
-// status and signed records.
-func buildAppleStatuses(original string, status int) string {
-	return string(encodeJSON(map[string]any{
-		"environment": "Production", "bundleId": bundle, "appAppleId": 1234567890,
-		"data": []any{map[string]any{"subscriptionGroupIdentifier": "21000001", "lastTransactions": []any{
-			map[string]any{
-				"originalTransactionId": original, "status": status, "signedTransactionInfo": "transaction.of." + original,
-				"signedRenewalInfo": "renewal.of." + original,
-			},
-		}}},
-	}))
-}
-
 // Apple's answer for a subscription comes from production, or else from the sandbox, which alone knows TestFlight's
 // and App Review's purchases; neither knowing it is no error, and a store that cannot answer now is asked again later.
 func TestAppStoreStatusesComeFromProductionOrTheSandbox(t *testing.T) {
 	t.Parallel()
-	production := AppStoreProduction + "/inApps/v1/subscriptions/" + original
-	sandbox := AppStoreSandbox + "/inApps/v1/subscriptions/" + original
-	answer := func(url string, status int, body string) stub.Exchange {
-		return stub.Exchange{
-			Request:  stub.Request{Method: http.MethodGet, URL: url},
-			Response: stub.Response{Status: status, Body: stub.Body(body)},
-		}
-	}
 	known := appleAnswer{
 		SignedTransactionInfo: "transaction.of." + original, SignedRenewalInfo: "renewal.of." + original, Status: 1,
 		OriginalTransactionID: original,
@@ -131,27 +109,27 @@ func TestAppStoreStatusesComeFromProductionOrTheSandbox(t *testing.T) {
 		err       error
 	}{
 		"production knows it": {
-			exchanges: []stub.Exchange{answer(production, 200, buildAppleStatuses(original, 1))}, answer: known, found: true,
+			exchanges: []stub.Exchange{appstore.AnswerPlaceholderStatus(AppStoreProduction, bundle, original, original, 1)}, answer: known, found: true,
 		},
 		"the sandbox knows it": {
-			exchanges: []stub.Exchange{answer(production, 404, `{"errorCode":4040010}`),
-				answer(sandbox, 200, buildAppleStatuses(original, 1))}, answer: known, found: true,
+			exchanges: []stub.Exchange{appstore.AnswerStatus(AppStoreProduction, original, 404, stub.Body(`{"errorCode":4040010}`)),
+				appstore.AnswerPlaceholderStatus(AppStoreSandbox, bundle, original, original, 1)}, answer: known, found: true,
 		},
 		"neither knows it": {
-			exchanges: []stub.Exchange{answer(production, 404, ""), answer(sandbox, 404, "")},
+			exchanges: []stub.Exchange{appstore.AnswerStatus(AppStoreProduction, original, 404, nil), appstore.AnswerStatus(AppStoreSandbox, original, 404, nil)},
 		},
 		"the answer holds another subscription": {
-			exchanges: []stub.Exchange{answer(production, 200, buildAppleStatuses("2000000000000002", 1)),
-				answer(sandbox, 404, "")},
+			exchanges: []stub.Exchange{appstore.AnswerPlaceholderStatus(AppStoreProduction, bundle, original, "2000000000000002", 1),
+				appstore.AnswerStatus(AppStoreSandbox, original, 404, nil)},
 		},
-		"production is down":         {exchanges: []stub.Exchange{answer(production, 503, "")}, err: ErrStoreUnavailable},
-		"production is overloaded":   {exchanges: []stub.Exchange{answer(production, 429, "")}, err: ErrStoreUnavailable},
-		"production refuses the key": {exchanges: []stub.Exchange{answer(production, 401, "")}, err: ErrStoreUnavailable},
+		"production is down":         {exchanges: []stub.Exchange{appstore.AnswerStatus(AppStoreProduction, original, 503, nil)}, err: ErrStoreUnavailable},
+		"production is overloaded":   {exchanges: []stub.Exchange{appstore.AnswerStatus(AppStoreProduction, original, 429, nil)}, err: ErrStoreUnavailable},
+		"production refuses the key": {exchanges: []stub.Exchange{appstore.AnswerStatus(AppStoreProduction, original, 401, nil)}, err: ErrStoreUnavailable},
 		"the answer is not its shape": {
-			exchanges: []stub.Exchange{answer(production, 200, `{"data":{}}`)}, err: ErrStoreUnavailable,
+			exchanges: []stub.Exchange{appstore.AnswerStatus(AppStoreProduction, original, 200, stub.Body(`{"data":{}}`))}, err: ErrStoreUnavailable,
 		},
 		"the answer is too long": {
-			exchanges: []stub.Exchange{answer(production, 200, `"`+strings.Repeat("a", 1<<20)+`"`)},
+			exchanges: []stub.Exchange{appstore.AnswerStatus(AppStoreProduction, original, 200, stub.Body(`"`+strings.Repeat("a", 1<<20)+`"`))},
 			err:       ErrStoreUnavailable,
 		},
 	} {
@@ -174,36 +152,6 @@ func TestAppStoreStatusesComeFromProductionOrTheSandbox(t *testing.T) {
 	}
 }
 
-// buildPlayAssertion returns the assertion the service account must send Google's token endpoint at now, spelled out as
-// Google documents it: an RS256 JWT, from the account, for the Play Developer API's scope, to the token endpoint, for
-// an hour. RS256 signs deterministically, so the stub matches it byte for byte.
-func buildPlayAssertion(now time.Time) string {
-	encode := base64.RawURLEncoding.EncodeToString
-	signing := encode([]byte(`{"alg":"RS256","typ":"JWT"}`)) + "." + encode(fmt.Appendf(nil,
-		`{"aud":"https://oauth2.googleapis.com/token","exp":%d,"iat":%d,"iss":%q,`+
-			`"scope":"https://www.googleapis.com/auth/androidpublisher"}`, now.Add(time.Hour).Unix(), now.Unix(), account))
-	digest := sha256.Sum256([]byte(signing))
-	signature := requireKey(rsa.SignPKCS1v15(nil, playKey, crypto.SHA256, digest[:]))
-	return signing + "." + encode(signature)
-}
-
-// answerTokenExchange returns Google's token endpoint giving access for the assertion the account signs at now.
-func answerTokenExchange(now time.Time, access string) stub.Exchange {
-	return stub.Post(google.TokenURI,
-		"assertion="+buildPlayAssertion(now)+"&grant_type=urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Ajwt-bearer",
-		stub.Response{Status: 200, Body: stub.Body(
-			`{"access_token":"` + access + `","expires_in":3599,"token_type":"Bearer"}`)})
-}
-
-// answerPurchaseRead returns the Play Developer API answering a read of the purchase under token.
-func answerPurchaseRead(token string, status int, body string) stub.Exchange {
-	return stub.Exchange{
-		Request: stub.Request{Method: http.MethodGet, URL: PlayStoreAPI + "/androidpublisher/v3/applications/" +
-			packageName + "/purchases/subscriptionsv2/tokens/" + token},
-		Response: stub.Response{Status: status, Body: stub.Body(body)},
-	}
-}
-
 // A purchase is read with an access token the service account asks Google for, held until a minute before it ends:
 // reads meanwhile reuse it, and the read after asks again.
 func TestPlayPurchasesAreReadWithAnAccessTokenHeldUntilItEnds(t *testing.T) {
@@ -212,9 +160,9 @@ func TestPlayPurchasesAreReadWithAnAccessTokenHeldUntilItEnds(t *testing.T) {
 		start := time.Now()
 		renewed := start.Add(3599*time.Second - time.Minute)
 		purchase := string(encodeJSON(MakePlayPurchase("SUBSCRIPTION_STATE_ACTIVE", "space1", "team", payer, renews)))
-		stubbed := stub.New(t, answerTokenExchange(start, "ya29.first"), answerPurchaseRead(purchaseToken, 200, purchase),
-			answerPurchaseRead(purchaseToken, 200, purchase), answerTokenExchange(renewed, "ya29.second"),
-			answerPurchaseRead(purchaseToken, 200, purchase))
+		stubbed := stub.New(t, playStore.AnswerAccess(start, "ya29.first"), playStore.AnswerPurchase(purchaseToken, 200, purchase),
+			playStore.AnswerPurchase(purchaseToken, 200, purchase), playStore.AnswerAccess(renewed, "ya29.second"),
+			playStore.AnswerPurchase(purchaseToken, 200, purchase))
 		p := newPlayStoreAPI(stubbed)
 		for _, wait := range []time.Duration{0, time.Until(renewed) - time.Second, time.Second} {
 			time.Sleep(wait)
@@ -239,9 +187,9 @@ func TestPlayReadsAtOnceShareOneAccessToken(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		const reads = 8
-		exchanges := []stub.Exchange{answerTokenExchange(time.Now(), "ya29.first")}
+		exchanges := []stub.Exchange{playStore.AnswerAccess(time.Now(), "ya29.first")}
 		for i := range reads {
-			exchanges = append(exchanges, answerPurchaseRead(fmt.Sprint("token-", i), 404, ""))
+			exchanges = append(exchanges, playStore.AnswerPurchase(fmt.Sprint("token-", i), 404, ""))
 		}
 		p := newPlayStoreAPI(stub.New(t, exchanges...))
 		errs := make(chan error, reads)
@@ -268,24 +216,24 @@ func TestPlayPurchaseReadsThatFail(t *testing.T) {
 		again bool // whether the next read asks for a new token
 		err   error
 	}{
-		"a malformed token":      {read: answerPurchaseRead(purchaseToken, 400, "")},
-		"a token Play forgot":    {read: answerPurchaseRead(purchaseToken, 410, "")},
-		"an unknown token":       {read: answerPurchaseRead(purchaseToken, 404, "")},
-		"a refused access token": {read: answerPurchaseRead(purchaseToken, 401, ""), again: true, err: ErrStoreUnavailable},
+		"a malformed token":      {read: playStore.AnswerPurchase(purchaseToken, 400, "")},
+		"a token Play forgot":    {read: playStore.AnswerPurchase(purchaseToken, 410, "")},
+		"an unknown token":       {read: playStore.AnswerPurchase(purchaseToken, 404, "")},
+		"a refused access token": {read: playStore.AnswerPurchase(purchaseToken, 401, ""), again: true, err: ErrStoreUnavailable},
 		"an account without the app": {
-			read: answerPurchaseRead(purchaseToken, 403, ""), again: true, err: ErrStoreUnavailable,
+			read: playStore.AnswerPurchase(purchaseToken, 403, ""), again: true, err: ErrStoreUnavailable,
 		},
-		"Play is down":       {read: answerPurchaseRead(purchaseToken, 503, ""), err: ErrStoreUnavailable},
-		"Play is overloaded": {read: answerPurchaseRead(purchaseToken, 429, ""), err: ErrStoreUnavailable},
+		"Play is down":       {read: playStore.AnswerPurchase(purchaseToken, 503, ""), err: ErrStoreUnavailable},
+		"Play is overloaded": {read: playStore.AnswerPurchase(purchaseToken, 429, ""), err: ErrStoreUnavailable},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			synctest.Test(t, func(t *testing.T) {
-				exchanges := []stub.Exchange{answerTokenExchange(time.Now(), "ya29.first"), tc.read}
+				exchanges := []stub.Exchange{playStore.AnswerAccess(time.Now(), "ya29.first"), tc.read}
 				if tc.again {
-					exchanges = append(exchanges, answerTokenExchange(time.Now(), "ya29.second"))
+					exchanges = append(exchanges, playStore.AnswerAccess(time.Now(), "ya29.second"))
 				}
-				exchanges = append(exchanges, answerPurchaseRead("next", 404, ""))
+				exchanges = append(exchanges, playStore.AnswerPurchase("next", 404, ""))
 				p := newPlayStoreAPI(stub.New(t, exchanges...))
 				body, found, err := p.readPurchase(t.Context(), purchaseToken)
 				if body != nil || found || !errors.Is(err, tc.err) {
@@ -304,12 +252,10 @@ func TestPlayPurchaseReadsThatFail(t *testing.T) {
 func TestPlayAccessFailuresAndPrintingTheClient(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
-		refused := stub.Post(google.TokenURI,
-			"assertion="+buildPlayAssertion(time.Now())+"&grant_type=urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Ajwt-bearer",
-			stub.Response{Status: 400, Body: stub.Body(`{"error":"invalid_grant"}`)})
-		empty := answerTokenExchange(time.Now(), "")
-		stubbed := stub.New(t, refused, empty, answerTokenExchange(time.Now(), "ya29."+sink.Sentinel),
-			answerPurchaseRead(purchaseToken, 404, ""))
+		refused := playStore.AnswerAccessRefused(time.Now())
+		empty := playStore.AnswerAccess(time.Now(), "")
+		stubbed := stub.New(t, refused, empty, playStore.AnswerAccess(time.Now(), "ya29."+sink.Sentinel),
+			playStore.AnswerPurchase(purchaseToken, 404, ""))
 		p := newPlayStoreAPI(stubbed)
 		for range 2 {
 			if _, _, err := p.readPurchase(t.Context(), purchaseToken); !errors.Is(err, ErrStoreUnavailable) {

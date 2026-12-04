@@ -8,6 +8,7 @@ import (
 	"go.mau.fi/whatsmeow/proto/waE2E"
 	"go.mau.fi/whatsmeow/types"
 	"go.mau.fi/whatsmeow/types/events"
+	"google.golang.org/protobuf/proto"
 
 	"telephone.computer/shared/harness/sink"
 )
@@ -84,4 +85,70 @@ func shareAppStateKey(t *testing.T, server *Server, companion types.JID, seen *D
 			t.Fatal(err)
 		}
 	}
+}
+
+// The replay substitutes a key the fake owns so the companion can authenticate each initial collection.
+func TestTheRecordedAppStateKeyShareBootstrapsEveryCollection(t *testing.T) {
+	t.Parallel()
+	entries := ReadRecordedCase(t, "pairing-history")
+	synctest.Test(t, func(t *testing.T) {
+		checked := &sink.T{TB: t}
+		defer func() {
+			if reported := checked.End(); len(reported) > 0 {
+				t.Errorf("the fake reported %q", reported)
+			}
+		}()
+		server := New(checked)
+		account := findFirstMessage(t, entries).Info.Sender
+		client := server.LinkDeviceWithLID(user, types.JID{User: account.User, Device: 1, Server: account.Server})
+		if err := client.Connect(); err != nil {
+			t.Fatal(err)
+		}
+		synctest.Wait()
+		seen := WatchDispatched(client)
+		companion := client.Store.GetJID()
+		for _, entry := range entries {
+			want := entry.Decoded
+			switch line := want.(type) {
+			case *events.Message:
+				if line.Message.GetProtocolMessage().GetAppStateSyncKeyShare() == nil {
+					continue
+				}
+				key, err := server.FindAppStateKey(companion)
+				if err != nil {
+					t.Fatal(err)
+				}
+				message := replaceRecordedAppStateKey(line, key)
+				if err := server.ServePhoneMessage(companion, message); err != nil {
+					t.Fatal(err)
+				}
+				want = message
+			case *events.AppStateSyncComplete:
+			default:
+				continue
+			}
+			event, err := seen.Take(want)
+			if err != nil {
+				t.Fatalf("line %d: %v", entry.Seq, err)
+			}
+			if err := CompareDispatched(event, want); err != nil {
+				t.Errorf("line %d: %v", entry.Seq, err)
+			}
+		}
+		for _, extra := range seen.TakeRest() {
+			t.Errorf("the client dispatched a %T no app-state line records", extra)
+		}
+	})
+}
+
+func replaceRecordedAppStateKey(line *events.Message, phoneKey *waE2E.AppStateSyncKey) *events.Message {
+	served := *line
+	served.Message, served.RawMessage = proto.CloneOf(line.Message), proto.CloneOf(line.RawMessage)
+	for _, msg := range []*waE2E.Message{served.Message, served.RawMessage} {
+		for _, key := range msg.GetProtocolMessage().GetAppStateSyncKeyShare().GetKeys() {
+			// The fingerprint and time belong to the recorded share.
+			key.KeyID.KeyID, key.KeyData.KeyData = phoneKey.GetKeyID().GetKeyID(), phoneKey.GetKeyData().GetKeyData()
+		}
+	}
+	return &served
 }

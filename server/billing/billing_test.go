@@ -35,7 +35,7 @@ import (
 	"telephone.computer/server/config"
 	"telephone.computer/server/deferred"
 	serverv1 "telephone.computer/server/gen/server/v1"
-	"telephone.computer/server/harness/disk"
+	"telephone.computer/server/harness/appstore"
 	"telephone.computer/server/harness/endpoint"
 	"telephone.computer/server/harness/handler"
 	"telephone.computer/server/harness/scheduler"
@@ -78,8 +78,10 @@ var recheckCases = map[string]recheckCase{
 		store: apiv1.Store_STORE_APP_STORE, ref: apple1,
 		exchanges: func(start, later time.Time) []stub.Exchange {
 			return []stub.Exchange{
-				answerAppleStatus(AppStoreProduction, apple1, makeHourly(start, start.Add(time.Hour), start), nil, appleActive),
-				answerAppleStatus(AppStoreProduction, apple1, makeHourly(start, start.Add(time.Hour+month), later), nil, appleActive),
+				appstore.AnswerSignedStatus(AppStoreProduction, bundle, apple1, appleActive,
+					signTrusted(makeHourly(start, start.Add(time.Hour), start)), ""),
+				appstore.AnswerSignedStatus(AppStoreProduction, bundle, apple1, appleActive,
+					signTrusted(makeHourly(start, start.Add(time.Hour+month), later)), ""),
 			}
 		},
 		status: apiv1.SubscriptionStatus_SUBSCRIPTION_STATUS_ACTIVE, until: time.Hour + month, paid: true, rechecks: 1,
@@ -91,8 +93,10 @@ var recheckCases = map[string]recheckCase{
 		store: apiv1.Store_STORE_APP_STORE, ref: apple1,
 		exchanges: func(start, later time.Time) []stub.Exchange {
 			return []stub.Exchange{
-				answerAppleStatus(AppStoreProduction, apple1, makeHourly(start, start.Add(time.Hour), start), nil, appleActive),
-				answerAppleStatus(AppStoreProduction, apple1, makeHourly(start, start.Add(time.Hour), later), nil, appleExpired),
+				appstore.AnswerSignedStatus(AppStoreProduction, bundle, apple1, appleActive,
+					signTrusted(makeHourly(start, start.Add(time.Hour), start)), ""),
+				appstore.AnswerSignedStatus(AppStoreProduction, bundle, apple1, appleExpired,
+					signTrusted(makeHourly(start, start.Add(time.Hour), later)), ""),
 			}
 		},
 		status: apiv1.SubscriptionStatus_SUBSCRIPTION_STATUS_LAPSED, until: time.Hour,
@@ -104,8 +108,9 @@ var recheckCases = map[string]recheckCase{
 		store: apiv1.Store_STORE_APP_STORE, ref: apple1,
 		exchanges: func(start, later time.Time) []stub.Exchange {
 			return []stub.Exchange{
-				answerAppleStatus(AppStoreProduction, apple1, makeHourly(start, start.Add(time.Hour), start), nil, appleActive),
-				answerAppleUnknown(AppStoreProduction, apple1, 404), answerAppleUnknown(AppStoreSandbox, apple1, 404),
+				appstore.AnswerSignedStatus(AppStoreProduction, bundle, apple1, appleActive,
+					signTrusted(makeHourly(start, start.Add(time.Hour), start)), ""),
+				appstore.AnswerStatus(AppStoreProduction, apple1, 404, nil), appstore.AnswerStatus(AppStoreSandbox, apple1, 404, nil),
 			}
 		},
 		status: apiv1.SubscriptionStatus_SUBSCRIPTION_STATUS_LAPSED, until: time.Hour,
@@ -117,8 +122,9 @@ var recheckCases = map[string]recheckCase{
 		store: apiv1.Store_STORE_APP_STORE, ref: apple1,
 		exchanges: func(start, later time.Time) []stub.Exchange {
 			return []stub.Exchange{
-				answerAppleStatus(AppStoreProduction, apple1, makeHourly(start, start.Add(time.Hour), start), nil, appleActive),
-				answerAppleUnknown(AppStoreProduction, apple1, 503),
+				appstore.AnswerSignedStatus(AppStoreProduction, bundle, apple1, appleActive,
+					signTrusted(makeHourly(start, start.Add(time.Hour), start)), ""),
+				appstore.AnswerStatus(AppStoreProduction, apple1, 503, nil),
 			}
 		},
 		status: apiv1.SubscriptionStatus_SUBSCRIPTION_STATUS_ACTIVE, until: time.Hour, rechecks: 1,
@@ -127,10 +133,10 @@ var recheckCases = map[string]recheckCase{
 		purchase: makePlayPurchase, store: apiv1.Store_STORE_GOOGLE_PLAY, ref: purchaseToken,
 		exchanges: func(start, later time.Time) []stub.Exchange {
 			return []stub.Exchange{
-				answerTokenExchange(start, "ya29.a"),
-				answerPurchaseRead(purchaseToken, 200, buildPlayBody("SUBSCRIPTION_STATE_ACTIVE", "team", ana, start.Add(time.Hour), nil)),
-				answerTokenExchange(later, "ya29.b"),
-				answerPurchaseRead(purchaseToken, 200, buildPlayBody("SUBSCRIPTION_STATE_ACTIVE", "team", ana,
+				playStore.AnswerAccess(start, "ya29.a"),
+				playStore.AnswerPurchase(purchaseToken, 200, buildPlayBody("SUBSCRIPTION_STATE_ACTIVE", "team", ana, start.Add(time.Hour), nil)),
+				playStore.AnswerAccess(later, "ya29.b"),
+				playStore.AnswerPurchase(purchaseToken, 200, buildPlayBody("SUBSCRIPTION_STATE_ACTIVE", "team", ana,
 					start.Add(time.Hour+month), nil)),
 			}
 		},
@@ -245,7 +251,7 @@ func newBench(ctx context.Context, open func() *database.File, client *http.Clie
 	b.s = New(stores, b.f, tokens, trusted.BuildRoots(), client, logger)
 	calls := map[string]*context.Context{ana: &b.ana, ben: &b.ben, eve: new(context.Context)}
 	for _, user := range []string{ana, ben, eve} {
-		token, _, err := disk.SignIn(ctx, b.f, user, apiv1.Provider_PROVIDER_APPLE)
+		token, _, err := handler.SignIn(ctx, b.f, user, apiv1.Provider_PROVIDER_APPLE)
 		if err == nil {
 			*calls[user], err = endpoint.Admit(ctx, b.f, apiv1connect.BillingServiceVerifyPurchaseProcedure, token)
 		}
@@ -392,30 +398,6 @@ func buildAppleBody(id, kind, subtype string, at time.Time, transaction, renewal
 	return encodeJSON(map[string]any{
 		"signedPayload": signTrusted(MakeAppleNotification(id, kind, subtype, at, t, r, status)),
 	})
-}
-
-// answerAppleStatus returns the App Store Server API answering for original with transaction, renewal and status as
-// Apple signs them, from host.
-func answerAppleStatus(host, original string, transaction, renewal map[string]any, status int) stub.Exchange {
-	last := map[string]any{"originalTransactionId": original, "status": status, "signedTransactionInfo": signTrusted(transaction)}
-	if renewal != nil {
-		last["signedRenewalInfo"] = signTrusted(renewal)
-	}
-	return stub.Exchange{
-		Request: stub.Request{Method: http.MethodGet, URL: host + "/inApps/v1/subscriptions/" + original},
-		Response: stub.Response{Status: 200, Body: encodeJSON(map[string]any{
-			"environment": "Production", "bundleId": bundle,
-			"data": []any{map[string]any{"subscriptionGroupIdentifier": "21000001", "lastTransactions": []any{last}}},
-		})},
-	}
-}
-
-// answerAppleUnknown returns the App Store Server API answering status for original, from host.
-func answerAppleUnknown(host, original string, status int) stub.Exchange {
-	return stub.Exchange{
-		Request:  stub.Request{Method: http.MethodGet, URL: host + "/inApps/v1/subscriptions/" + original},
-		Response: stub.Response{Status: status},
-	}
 }
 
 // serveGoogleKeys returns Google serving the key its push tokens are signed with.
@@ -710,15 +692,15 @@ func TestErasingAnAccountLeavesNoCopyOfItsPurchaseToken(t *testing.T) {
 				later := start.Add(time.Hour + deferred.Interval)
 				path := filepath.Join(t.TempDir(), "control.db")
 				exchanges := []stub.Exchange{
-					answerTokenExchange(start, "ya29.a"),
-					answerPurchaseRead(secretToken, 200, buildPlayBody("SUBSCRIPTION_STATE_ACTIVE", "team", ana, start.Add(time.Hour), nil)),
+					playStore.AnswerAccess(start, "ya29.a"),
+					playStore.AnswerPurchase(secretToken, 200, buildPlayBody("SUBSCRIPTION_STATE_ACTIVE", "team", ana, start.Add(time.Hour), nil)),
 				}
 				if tc.status != 0 {
 					body := ""
 					if tc.status == http.StatusOK {
 						body = buildPlayBody("SUBSCRIPTION_STATE_ACTIVE", "team", ana, start.Add(time.Hour+month), nil)
 					}
-					exchanges = append(exchanges, answerTokenExchange(later, "ya29.b"), answerPurchaseRead(secretToken, tc.status, body))
+					exchanges = append(exchanges, playStore.AnswerAccess(later, "ya29.b"), playStore.AnswerPurchase(secretToken, tc.status, body))
 				}
 				client := &erasing{next: stub.New(t, exchanges...).Transport, inFlight: tc.inFlight}
 				b, err := newBench(t.Context(), func() *database.File {

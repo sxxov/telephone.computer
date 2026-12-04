@@ -1,7 +1,6 @@
 package stub
 
 import (
-	"encoding/json"
 	"maps"
 	"net/http"
 	"testing"
@@ -21,7 +20,7 @@ func AnswerOpenAI(t testing.TB, model, text string) Response {
 	t.Helper()
 	return buildResponsesAnswer(t, model, "completed", []any{
 		map[string]any{"type": "reasoning", "summary": []any{}},
-		makeMessage(map[string]any{"type": "output_text", "text": text}),
+		makeAssistantMessage(map[string]any{"type": "output_text", "text": text}),
 	}, map[string]any{"usage": map[string]any{
 		"input_tokens": 1000, "input_tokens_details": map[string]any{"cached_tokens": 200},
 		"output_tokens": 300, "output_tokens_details": map[string]any{"reasoning_tokens": 100}, "total_tokens": 1300,
@@ -31,7 +30,7 @@ func AnswerOpenAI(t testing.TB, model, text string) Response {
 // AnswerOpenAIRefusal is a completed Responses answer from model whose message refuses, with no usage.
 func AnswerOpenAIRefusal(t testing.TB, model string) Response {
 	t.Helper()
-	return buildResponsesAnswer(t, model, "completed", []any{makeMessage(map[string]any{"type": "refusal", "refusal": "no"})}, nil)
+	return buildResponsesAnswer(t, model, "completed", []any{makeAssistantMessage(map[string]any{"type": "refusal", "refusal": "no"})}, nil)
 }
 
 // AnswerOpenAIIncomplete is a Responses answer from model cut short, with no output and no usage, for reason as its
@@ -49,17 +48,14 @@ func AnswerOpenAIFunctionCall(t testing.TB, model, name string) Response {
 		[]any{map[string]any{"type": "function_call", "call_id": "c", "name": name, "arguments": "{}"}}, nil)
 }
 
-// buildResponsesAnswer returns a 200 Responses answer from model of status holding output, with more's fields beside
-// them.
 func buildResponsesAnswer(t testing.TB, model, status string, output []any, more map[string]any) Response {
 	t.Helper()
 	body := map[string]any{"object": "response", "status": status, "model": model, "output": output}
 	maps.Copy(body, more)
-	return AnswerOpenAIWithJSON(t, http.StatusOK, body)
+	return AnswerJSON(t, http.StatusOK, body)
 }
 
-// makeMessage makes a Responses output item: a completed assistant message holding content.
-func makeMessage(content map[string]any) map[string]any {
+func makeAssistantMessage(content map[string]any) map[string]any {
 	return map[string]any{"type": "message", "role": "assistant", "status": "completed", "content": []any{content}}
 }
 
@@ -73,17 +69,6 @@ func AnswerOpenAIEmbeddings(t testing.TB, model string, inputs, dims int) Respon
 	for i := range data {
 		data[i] = map[string]any{"object": "embedding", "index": i, "embedding": vector}
 	}
-	return AnswerOpenAIWithJSON(t, http.StatusOK, map[string]any{"object": "list", "model": model, "data": data,
+	return AnswerJSON(t, http.StatusOK, map[string]any{"object": "list", "model": model, "data": data,
 		"usage": map[string]any{"prompt_tokens": 9 * inputs, "total_tokens": 9 * inputs}})
-}
-
-// AnswerOpenAIWithJSON is an answer of status whose body is v as JSON. A v that is no JSON fails the test, and its
-// answer is empty.
-func AnswerOpenAIWithJSON(t testing.TB, status int, v any) Response {
-	t.Helper()
-	body, err := json.Marshal(v)
-	if err != nil {
-		t.Errorf("stub: %v", err)
-	}
-	return Response{Status: status, Header: http.Header{"Content-Type": {"application/json"}}, Body: body}
 }

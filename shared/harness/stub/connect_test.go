@@ -10,13 +10,11 @@ import (
 	"google.golang.org/protobuf/types/known/wrapperspb"
 )
 
-// A Connect client reads ConnectError's answer as the error the server refused with: its code, its message and its
-// metadata.
 func TestAConnectClientReadsAConnectErrorAsTheServersRefusal(t *testing.T) {
 	t.Parallel()
 	refused := connect.NewError(connect.CodeResourceExhausted, errors.New("over quota"))
 	refused.Meta().Set("Retry-After", "120")
-	res, err := ConnectError(refused)
+	res, err := AnswerConnectError(refused)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -20,6 +20,7 @@ import (
 	"telephone.computer/server/config"
 	"telephone.computer/server/harness/bucket"
 	"telephone.computer/server/harness/endpoint"
+	"telephone.computer/server/harness/firebase"
 	"telephone.computer/server/identity/oidc"
 	"telephone.computer/server/identity/session"
 	"telephone.computer/server/push"
@@ -443,7 +444,7 @@ func TestRevokeSignsADeviceOutAtOnce(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		log := sink.New(t)
 		f := controlFile.Open(t)
-		s, fcm := startRinging(t, f, log, answerDelivered())
+		s, fcm := startRinging(t, f, log, firebase.AnswerDelivered())
 		ctx := t.Context()
 		phone, err := signIn(ctx, s, "ana", 1)
 		if err != nil {

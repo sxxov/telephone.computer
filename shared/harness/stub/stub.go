@@ -41,6 +41,15 @@ type Request struct {
 	Body   Body   `json:"body,omitempty"`
 }
 
+func AnswerJSON(t testing.TB, status int, v any) Response {
+	t.Helper()
+	body, err := json.Marshal(v)
+	if err != nil {
+		t.Errorf("stub: %v", err)
+	}
+	return Response{Status: status, Header: http.Header{"Content-Type": {"application/json"}}, Body: body}
+}
+
 // Post is the exchange of a POST of body to url, answered by response.
 func Post(url, body string, response Response) Exchange {
 	return Exchange{Request: Request{Method: http.MethodPost, URL: url, Body: Body(body)}, Response: response}

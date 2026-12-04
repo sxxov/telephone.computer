@@ -4,21 +4,15 @@ import (
 	"database/sql"
 	"errors"
 	"io/fs"
-	"net/http"
 	"os"
 	"path/filepath"
 	"slices"
 	"testing"
 	"time"
 
-	"connectrpc.com/connect"
-
 	"telephone.computer/server/harness/disk"
-	"telephone.computer/server/identity/session"
 	"telephone.computer/server/store"
 	controldb "telephone.computer/server/store/control/gen"
-	apiv1 "telephone.computer/shared/gen/api/v1"
-	"telephone.computer/shared/gen/api/v1/apiv1connect"
 )
 
 var users = []string{"00000000-0000-4000-8000-000000000001", "00000000-0000-4000-8000-000000000002"}
@@ -90,96 +84,6 @@ func TestBuildMakesTheDataDirectoryAVolumeDescribes(t *testing.T) {
 					v.Deferred)
 			}
 		})
-	}
-}
-
-// A token SignedIn returns passes the gate as its user's, on the device it names: signing the user in again adds a
-// second device, and both tokens pass, each as its own.
-func TestSignedInGivesASessionTheGateAdmits(t *testing.T) {
-	t.Parallel()
-	ctx := t.Context()
-	f, err := store.OpenControl(ctx, filepath.Join(t.TempDir(), store.ControlFile))
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = f.Close() })
-	devices := map[string]bool{}
-	for range 2 {
-		token, device, err := disk.SignIn(ctx, f, users[0], apiv1.Provider_PROVIDER_DEV)
-		if err != nil {
-			t.Fatal(err)
-		}
-		admitted, err := session.Gate(f)(ctx, connect.Spec{Procedure: apiv1connect.DeviceServiceListProcedure},
-			connect.Peer{}, http.Header{"Authorization": {"Bearer " + token}})
-		if want := (session.Caller{User: users[0], Device: device}); err != nil || session.ReadCaller(admitted) != want {
-			t.Fatalf("the gate admits a SignedIn token with %v; want it as %+v", err, want)
-		}
-		devices[device] = true
-	}
-	if len(devices) != 2 {
-		t.Errorf("two sign-ins gave devices %v; want two", devices)
-	}
-}
-
-// Registered signs a user in on a new device, which the server rings at the FCM token it was given.
-func TestRegisteredRingsTheNewDeviceAtItsToken(t *testing.T) {
-	t.Parallel()
-	ctx := t.Context()
-	f, err := store.OpenControl(ctx, filepath.Join(t.TempDir(), store.ControlFile))
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = f.Close() })
-	device, err := disk.RegisterDevice(ctx, f, users[0], "fcm-1")
-	if err != nil {
-		t.Fatal(err)
-	}
-	var reg controldb.ReadPushRegistrationRow
-	var devices []string
-	err = f.Read(ctx, func(tx *sql.Tx) (err error) {
-		q := controldb.New(tx)
-		if reg, err = q.ReadPushRegistration(ctx, device); err != nil {
-			return err
-		}
-		devices, err = q.ListRegisteredDevices(ctx, users[0])
-		return err
-	})
-	want := controldb.ReadPushRegistrationRow{Gateway: apiv1.PushGateway_PUSH_GATEWAY_FCM, Token: "fcm-1"}
-	if err != nil || reg != want || !slices.Equal(devices, []string{device}) {
-		t.Errorf("Registered left %+v and devices %v, %v; want %+v on %s alone", reg, devices, err, want, device)
-	}
-}
-
-// PaidUntil gives a Space a paid period that ends when it says, and moves the end of one it has.
-func TestPaidUntilEndsASpacesPaidPeriod(t *testing.T) {
-	t.Parallel()
-	ctx := t.Context()
-	f, err := store.OpenControl(ctx, filepath.Join(t.TempDir(), store.ControlFile))
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = f.Close() })
-	const space = "00000000-0000-4000-8000-00000000000a"
-	if err := f.Write(ctx, func(tx *sql.Tx) error {
-		return controldb.New(tx).AddSpace(ctx, controldb.AddSpaceParams{
-			ID: space, Name: "Family", Plan: apiv1.Plan_PLAN_TEAM, Color: apiv1.SpaceColor_SPACE_COLOR_BLUE, CreatedAt: 1,
-		})
-	}); err != nil {
-		t.Fatal(err)
-	}
-	for _, until := range []time.Time{
-		time.Date(2030, 1, 2, 3, 4, 5, 0, time.UTC), time.Date(2029, 1, 2, 3, 4, 5, 0, time.UTC),
-	} {
-		if err := disk.PayUntil(ctx, f, space, until); err != nil {
-			t.Fatal(err)
-		}
-		var ends int64
-		err := f.Read(ctx, func(tx *sql.Tx) error {
-			return tx.QueryRowContext(ctx, "SELECT until FROM entitlements WHERE space_id = ?", space).Scan(&ends)
-		})
-		if err != nil || ends != until.UnixMilli() {
-			t.Errorf("after PaidUntil(%v), the paid period ends at %d, %v; want %d", until, ends, err, until.UnixMilli())
-		}
 	}
 }
 

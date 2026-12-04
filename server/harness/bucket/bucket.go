@@ -16,7 +16,6 @@ type Landing struct {
 	during func()
 }
 
-// Wait counts the call, runs the function RunDuring set, if any, and returns the answer Answer set.
 func (l *Landing) Wait(context.Context) error {
 	l.mu.Lock()
 	l.calls++
@@ -28,23 +27,19 @@ func (l *Landing) Wait(context.Context) error {
 	return answer
 }
 
-// CountCalls returns how many times Wait has been called.
 func (l *Landing) CountCalls() int {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	return l.calls
 }
 
-// Answer makes Wait return err from its next call on: nil once the bucket holds the write, or the refusal of a
-// bucket that has not caught up.
 func (l *Landing) Answer(err error) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	l.answer = err
 }
 
-// RunDuring makes Wait run f at each call from its next on, before it answers: what the test checks while the write
-// waits for its copy. Nil runs nothing.
+// RunDuring lets a test inspect the write while it is still waiting for its replica.
 func (l *Landing) RunDuring(f func()) {
 	l.mu.Lock()
 	defer l.mu.Unlock()

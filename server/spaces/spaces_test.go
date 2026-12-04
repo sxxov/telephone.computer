@@ -16,7 +16,6 @@ import (
 	"telephone.computer/server/authz"
 	serverv1 "telephone.computer/server/gen/server/v1"
 	"telephone.computer/server/harness/bucket"
-	"telephone.computer/server/harness/disk"
 	"telephone.computer/server/harness/endpoint"
 	"telephone.computer/server/harness/handler"
 	"telephone.computer/server/spaces"
@@ -44,7 +43,7 @@ var (
 // signIn adds user to f, signed in through provider, and returns ctx as a call runs as them once the gate has
 // admitted it.
 func signIn(ctx context.Context, f *database.File, user string, provider apiv1.Provider) (context.Context, error) {
-	token, _, err := disk.SignIn(ctx, f, user, provider)
+	token, _, err := handler.SignIn(ctx, f, user, provider)
 	if err != nil {
 		return nil, err
 	}
@@ -63,7 +62,7 @@ func canRead(ctx context.Context, f *database.File, user, chat string) (bool, er
 
 // readView reads what GetState shows user of their Spaces, and their state version.
 func readView(ctx context.Context, f *database.File, user string) (found []*apiv1.Space, version int64, err error) {
-	v, err := handler.ListSpaces(ctx, f, user)
+	v, err := handler.ReadSpaces(ctx, f, user)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -150,15 +149,15 @@ func TestUnassigningAChatRingsEachRegisteredDevice(t *testing.T) {
 	if _, err := s.Create(ana, makeCreateRequest(chatA)); err != nil {
 		t.Fatal(err)
 	}
-	phone, err := disk.RegisterDevice(ctx, f, "ana", "fcm-phone")
+	phone, err := handler.RegisterDevice(ctx, f, "ana", "fcm-phone")
 	if err != nil {
 		t.Fatal(err)
 	}
-	tablet, err := disk.RegisterDevice(ctx, f, "ana", "fcm-tablet")
+	tablet, err := handler.RegisterDevice(ctx, f, "ana", "fcm-tablet")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := disk.RegisterDevice(ctx, f, "ben", "fcm-ben"); err != nil {
+	if _, err := handler.RegisterDevice(ctx, f, "ben", "fcm-ben"); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := s.Unassign(ana, apiv1server.SpaceServiceUnassignRequest{SpaceId: space, Chats: makeChats(chatA)}); err != nil {

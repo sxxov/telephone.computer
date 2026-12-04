@@ -84,7 +84,7 @@ type Server struct {
 	offline    bool
 	files      map[string][]byte
 	gone       map[string]bool
-	mediaKeys  map[string][]byte // the media key of each history blob the fake keeps (KeepHistory)
+	mediaKeys  map[string][]byte // the media key of each history blob the fake keeps (KeepMediaHistory)
 	failing    map[string]int    // how many more fetches of each file fail (Fail)
 	fetches    map[string]int    // how many times each file was fetched (Fetches)
 	sends      []Send            // what companions sent, not yet taken (Sent)

@@ -1,8 +1,5 @@
-// Package endpoint serves the server's API in tests as the server serves it: a mux from api.NewMux under the server
-// api.NewServer configures, on an httptest server, on loopback (Serve) or in memory (ServeInMemory). server/api's own
-// tests use it, and those of what a call's log line
-// reaches, such as server/sentry's. Admitted gives a handler's test the context a call runs in once the session gate
-// has admitted it, without serving it.
+// Package endpoint serves real API handlers in tests, on loopback or in memory so connections and timeouts follow
+// the test's fake clock. Admit exercises the session gate without starting a server.
 package endpoint
 
 import (
@@ -64,15 +61,13 @@ func ServeInMemory(t testing.TB, mux *api.Mux, logger *slog.Logger) *httptest.Se
 	return ts
 }
 
-// BuildStateMux is a mux that admits every call (Open) and serves getState as StateService, logging to logger.
+// BuildStateMux lets tests exercise StateService without first creating a session.
 func BuildStateMux(logger *slog.Logger, getState State) *api.Mux {
 	mux := api.NewMux(logger, Open)
 	api.Mount(mux, apiv1server.NewStateServiceHandler, apiv1server.StateServer(getState))
 	return mux
 }
 
-// ServeState starts Serve's server over StateMux, both logging to logger, and returns a client for it, made with
-// options.
 func ServeState(logger *slog.Logger, getState State, options ...connect.ClientOption) (*httptest.Server,
 	apiv1connect.StateServiceClient,
 ) {

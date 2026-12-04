@@ -13,8 +13,8 @@ import (
 
 	"telephone.computer/server/api"
 	"telephone.computer/server/api/gen/api/v1/apiv1server"
-	"telephone.computer/server/harness/disk"
 	"telephone.computer/server/harness/endpoint"
+	"telephone.computer/server/harness/handler"
 	"telephone.computer/server/identity/session"
 	"telephone.computer/server/store"
 	apiv1 "telephone.computer/shared/gen/api/v1"
@@ -34,7 +34,7 @@ var control = templates.New(store.OpenControl)
 func TestTheGateAdmitsOnlyALiveSession(t *testing.T) {
 	t.Parallel()
 	ctx, f := t.Context(), control.Open(t)
-	live, device, err := disk.SignIn(ctx, f, "user-1", apiv1.Provider_PROVIDER_DEV)
+	live, device, err := handler.SignIn(ctx, f, "user-1", apiv1.Provider_PROVIDER_DEV)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -112,7 +112,7 @@ func (h heard) GetState(ctx context.Context, _ apiv1server.GetStateRequest) (*ap
 func TestNoHandlerSeesTheSessionToken(t *testing.T) {
 	t.Parallel()
 	ctx, f := t.Context(), control.Open(t)
-	live, _, err := disk.SignIn(ctx, f, "user-1", apiv1.Provider_PROVIDER_DEV)
+	live, _, err := handler.SignIn(ctx, f, "user-1", apiv1.Provider_PROVIDER_DEV)
 	if err != nil {
 		t.Fatal(err)
 	}

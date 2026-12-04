@@ -29,7 +29,7 @@ const marker = "killer.child"
 // BuildChildArgs returns the arguments that run the test named test again, alone, in its own test binary: a child,
 // which ParseChild knows for that test, handed args.
 func BuildChildArgs(test string, args ...string) []string {
-	return append([]string{"-test.run=" + buildPattern(test), "--", marker, test}, args...)
+	return append([]string{"-test.run=" + buildTestRunPattern(test), "--", marker, test}, args...)
 }
 
 // ParseChild returns what the parent handed this process, if it is the child BuildChildArgs runs the test named test
@@ -94,9 +94,8 @@ func CrashNow() error {
 	select {}
 }
 
-// buildPattern returns the -test.run pattern that matches the test named name alone, each level of a subtest anchored
-// and quoted: go test splits the pattern at each slash, as it splits a subtest's name.
-func buildPattern(name string) string {
+// go test splits the pattern at each slash, so each level needs its own anchors.
+func buildTestRunPattern(name string) string {
 	levels := strings.Split(name, "/")
 	for i, level := range levels {
 		levels[i] = "^" + regexp.QuoteMeta(level) + "$"

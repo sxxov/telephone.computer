@@ -27,16 +27,15 @@ import (
 const (
 	tokenURI = firebase.TokenURI
 	sendURL  = firebase.SendURL
-	account  = "doorbells@" + firebase.Project + ".iam.gserviceaccount.com"
 )
 
-// newSender returns a Sender for a service account holding a new RSA key, reaching Google through exchanges, each given
-// the key's public half, which the token endpoint checks an assertion with.
-func newSender(t *testing.T, exchanges ...func(*rsa.PublicKey) stub.Exchange) (*fcm.Sender, *http.Client) {
+// newSender returns a Sender for a service account holding a new RSA key, reaching Google through exchanges, which can
+// check the assertion against the configured email and key.
+func newSender(t *testing.T, exchanges ...func(*rsa.PublicKey, string) stub.Exchange) (*fcm.Sender, *http.Client) {
 	cfg, pub := firebase.MakeConfig(t)
 	stubbed := make([]stub.Exchange, 0, len(exchanges))
 	for _, e := range exchanges {
-		stubbed = append(stubbed, e(pub))
+		stubbed = append(stubbed, e(pub, cfg.Account.Email))
 	}
 	client := stub.New(t, stubbed...)
 	return fcm.New(cfg, client), client
@@ -45,8 +44,8 @@ func newSender(t *testing.T, exchanges ...func(*rsa.PublicKey) stub.Exchange) (*
 // answerGrant returns the token endpoint's exchange: it takes only a JWT-bearer assertion that the service account's
 // key signed, issued by the account to the endpoint for an hour, asking for FCM's scope alone; and answers with access,
 // valid for lifetime.
-func answerGrant(access string, lifetime time.Duration) func(*rsa.PublicKey) stub.Exchange {
-	return func(pub *rsa.PublicKey) stub.Exchange {
+func answerGrant(access string, lifetime time.Duration) func(*rsa.PublicKey, string) stub.Exchange {
+	return func(pub *rsa.PublicKey, email string) stub.Exchange {
 		return stub.Expect(http.MethodPost, tokenURI, func(_ http.Header, body []byte) error {
 			form, err := url.ParseQuery(string(body))
 			if err != nil || form.Get("grant_type") != "urn:ietf:params:oauth:grant-type:jwt-bearer" {
@@ -66,7 +65,7 @@ func answerGrant(access string, lifetime time.Duration) func(*rsa.PublicKey) stu
 			if claims.IssuedAt == nil || claims.Expiry == nil {
 				return fmt.Errorf("the assertion claims no issue time or expiry: %+v", claims)
 			}
-			if since := time.Since(claims.IssuedAt.Time()); claims.Issuer != account || len(claims.Audience) != 1 ||
+			if since := time.Since(claims.IssuedAt.Time()); claims.Issuer != email || len(claims.Audience) != 1 ||
 				claims.Audience[0] != tokenURI || scope.Scope != fcm.Scope || since < 0 || since > time.Minute ||
 				claims.Expiry.Time().Sub(claims.IssuedAt.Time()) != time.Hour {
 				return fmt.Errorf("the assertion claims %+v and %+v", claims, scope)
@@ -78,9 +77,9 @@ func answerGrant(access string, lifetime time.Duration) func(*rsa.PublicKey) stu
 }
 
 // answerSend answers a send of a doorbell naming linked account "abc" to token with status and body.
-func answerSend(token string, status int, body string) func(*rsa.PublicKey) stub.Exchange {
+func answerSend(token string, status int, body string) func(*rsa.PublicKey, string) stub.Exchange {
 	// Doorbell{login: "abc"} in its binary form is 0a 03 61 62 63, "CgNhYmM" in unpadded base64url.
-	return func(*rsa.PublicKey) stub.Exchange {
+	return func(*rsa.PublicKey, string) stub.Exchange {
 		return stub.Post(sendURL, formatSendBody(token, "abc", "CgNhYmM"),
 			stub.Response{Status: status, Body: stub.Body(body)})
 	}
@@ -172,7 +171,7 @@ func TestAMalformedRedirectDoesNotQuoteTheDoorbell(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	redirect := func(*rsa.PublicKey) stub.Exchange {
+	redirect := func(*rsa.PublicKey, string) stub.Exchange {
 		return stub.Post(sendURL, formatSendBody("tok-1", "linked-ref-1", encoded), stub.Response{
 			Status: http.StatusTemporaryRedirect,
 			Header: http.Header{"Location": {"/%zz/" + encoded}},
@@ -200,16 +199,16 @@ func TestOnlyAnUnauthorizedSendExchangesAnew(t *testing.T) {
 	t.Parallel()
 	for name, tc := range map[string]struct {
 		status int
-		next   []func(*rsa.PublicKey) stub.Exchange
+		next   []func(*rsa.PublicKey, string) stub.Exchange
 	}{
-		"unauthorized": {http.StatusUnauthorized, []func(*rsa.PublicKey) stub.Exchange{
+		"unauthorized": {http.StatusUnauthorized, []func(*rsa.PublicKey, string) stub.Exchange{
 			answerGrant("ya29.new", time.Hour), answerSend("tok-1", http.StatusOK, delivered)}},
-		"forbidden": {http.StatusForbidden, []func(*rsa.PublicKey) stub.Exchange{
+		"forbidden": {http.StatusForbidden, []func(*rsa.PublicKey, string) stub.Exchange{
 			answerSend("tok-1", http.StatusOK, delivered)}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			s, _ := newSender(t, append([]func(*rsa.PublicKey) stub.Exchange{answerGrant("ya29.first", time.Hour),
+			s, _ := newSender(t, append([]func(*rsa.PublicKey, string) stub.Exchange{answerGrant("ya29.first", time.Hour),
 				answerSend("tok-1", tc.status, sink.Sentinel)}, tc.next...)...)
 			bell := &apiv1.Doorbell{Login: "abc"}
 			if err := s.Send(t.Context(), "tok-1", "abc", bell); err == nil || errors.Is(err, fcm.ErrGone) {
@@ -227,7 +226,7 @@ func TestOnlyAnUnauthorizedSendExchangesAnew(t *testing.T) {
 func TestPrintingASenderShowsNoCredential(t *testing.T) {
 	t.Parallel()
 	cfg, pub := firebase.MakeConfig(t)
-	client := stub.New(t, answerGrant("ya29."+sink.Sentinel, time.Hour)(pub), answerSend("tok-1", http.StatusOK, delivered)(pub))
+	client := stub.New(t, answerGrant("ya29."+sink.Sentinel, time.Hour)(pub, cfg.Account.Email), answerSend("tok-1", http.StatusOK, delivered)(pub, cfg.Account.Email))
 	s := fcm.New(cfg, client)
 	if err := s.Send(t.Context(), "tok-1", "abc", &apiv1.Doorbell{Login: "abc"}); err != nil {
 		t.Fatal(err)

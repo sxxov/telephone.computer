@@ -20,8 +20,8 @@ import (
 
 	"telephone.computer/server/api/gen/api/v1/apiv1server"
 	"telephone.computer/server/config"
-	"telephone.computer/server/harness/disk"
 	"telephone.computer/server/harness/endpoint"
+	"telephone.computer/server/harness/handler"
 	"telephone.computer/server/llm"
 	"telephone.computer/server/replica"
 	"telephone.computer/server/spaces"
@@ -183,7 +183,7 @@ func (h *host) signIn(t testing.TB) context.Context {
 // uploadDevice signs in on another device and admits its UploadWindow call through the session gate.
 func (h *host) uploadDevice(t testing.TB) (context.Context, string) {
 	ctx := context.Background()
-	token, _, err := disk.SignIn(ctx, h.control, user, apiv1.Provider_PROVIDER_DEV)
+	token, _, err := handler.SignIn(ctx, h.control, user, apiv1.Provider_PROVIDER_DEV)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -393,7 +393,7 @@ func TestASpendLimitKeepsTheWindow(t *testing.T) {
 		ctx := h.signIn(t)
 		s := h.serve(stub.New(t, stub.Expect(http.MethodPost, stub.OpenAIEmbeddingsURL,
 			func(http.Header, []byte) error { return nil },
-			stub.AnswerOpenAIWithJSON(t, http.StatusTooManyRequests, map[string]any{"error": map[string]any{
+			stub.AnswerJSON(t, http.StatusTooManyRequests, map[string]any{"error": map[string]any{
 				"code": "insufficient_quota", "message": sink.Sentinel}}))), log)
 		res, err := s.UploadWindow(ctx, upload(sink.Sentinel, window.WaitMax))
 		if form, holds := sink.FindSentinel(res.String()); err != nil || holds ||

@@ -4,7 +4,6 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"net/http"
 	"slices"
 	"testing"
 	"testing/synctest"
@@ -14,6 +13,7 @@ import (
 
 	"telephone.computer/server/api/gen/api/v1/apiv1server"
 	"telephone.computer/server/authz"
+	"telephone.computer/server/harness/appstore"
 	controldb "telephone.computer/server/store/control/gen"
 	"telephone.computer/shared/database"
 	apiv1 "telephone.computer/shared/gen/api/v1"
@@ -45,8 +45,8 @@ func TestAPurchasePaysForItsOwnersSpaceOnce(t *testing.T) {
 		now := time.Now()
 		expires := now.Add(month)
 		bought := MakeAppleTransaction(bundle, apple1, product, ana, now.Add(-time.Hour), expires, now)
-		stubbed := stub.New(t, answerAppleStatus(AppStoreProduction, apple1, bought, nil, appleActive),
-			answerAppleStatus(AppStoreProduction, apple1, bought, nil, appleActive))
+		stubbed := stub.New(t, appstore.AnswerSignedStatus(AppStoreProduction, bundle, apple1, appleActive, signTrusted(bought), ""),
+			appstore.AnswerSignedStatus(AppStoreProduction, bundle, apple1, appleActive, signTrusted(bought), ""))
 		b, err := newBench(t.Context(), func() *database.File { return control.Open(t) }, stubbed)
 		if err != nil {
 			t.Fatal(err)
@@ -111,33 +111,33 @@ type verifyStep struct {
 // verifyCases are each refusal of VerifyPurchase.
 var verifyCases = map[string]verifyCase{
 	"a member's purchase": {caller: ben, steps: []verifyStep{{family, signApplePurchase(apple1, product, ben, signTrusted)}},
-		exchanges: answerApple(apple1, product, ben), code: connect.CodePermissionDenied, why: authz.ErrNotOwner},
+		exchanges: answerAppleSubscription(apple1, product, ben), code: connect.CodePermissionDenied, why: authz.ErrNotOwner},
 	"one bought for another person": {steps: []verifyStep{{family, signApplePurchase(apple1, product, ben, signTrusted)}},
-		exchanges: answerApple(apple1, product, ben), code: connect.CodeInvalidArgument, why: errNotYours},
+		exchanges: answerAppleSubscription(apple1, product, ben), code: connect.CodeInvalidArgument, why: errNotYours},
 	"a product the server does not sell": {steps: []verifyStep{{family, signApplePurchase(apple1, "space9.gold", ana, signTrusted)}},
-		exchanges: answerApple(apple1, "space9.gold", ana), code: connect.CodeInvalidArgument, why: errProduct},
+		exchanges: answerAppleSubscription(apple1, "space9.gold", ana), code: connect.CodeInvalidArgument, why: errProduct},
 	"a transaction another chain signed": {
 		steps: []verifyStep{{family, signApplePurchase(apple1, product, ana, func(p any) string { return signPayload(untrusted, p) })}},
 		code:  connect.CodeInvalidArgument, why: ErrChain,
 	},
 	"a pending Play payment": {steps: []verifyStep{{family, makePlayPurchase}},
-		exchanges: answerPlay(200, "SUBSCRIPTION_STATE_PENDING"), code: connect.CodeFailedPrecondition, why: ErrPending},
-	"a token Play does not know": {steps: []verifyStep{{family, makePlayPurchase}}, exchanges: answerPlay(404, ""),
+		exchanges: answerPlaySubscription(200, "SUBSCRIPTION_STATE_PENDING"), code: connect.CodeFailedPrecondition, why: ErrPending},
+	"a token Play does not know": {steps: []verifyStep{{family, makePlayPurchase}}, exchanges: answerPlaySubscription(404, ""),
 		code: connect.CodeInvalidArgument, why: errUnknown},
-	"Play out of reach": {steps: []verifyStep{{family, makePlayPurchase}}, exchanges: answerPlay(503, ""),
+	"Play out of reach": {steps: []verifyStep{{family, makePlayPurchase}}, exchanges: answerPlaySubscription(503, ""),
 		code: connect.CodeUnavailable, why: ErrStoreUnavailable},
 	"a purchase paying for another Space": {
 		steps: []verifyStep{
 			{work, signApplePurchase(apple1, product, ana, signTrusted)}, {family, signApplePurchase(apple1, product, ana, signTrusted)},
 		},
-		exchanges: answerTwice(answerApple(apple1, product, ana)), code: connect.CodeFailedPrecondition, why: errOtherSpace,
+		exchanges: answerTwice(answerAppleSubscription(apple1, product, ana)), code: connect.CodeFailedPrecondition, why: errOtherSpace,
 	},
 	"a Space another live purchase pays for": {
 		steps: []verifyStep{
 			{family, signApplePurchase(apple1, product, ana, signTrusted)}, {family, signApplePurchase(apple2, product, ana, signTrusted)},
 		},
 		exchanges: func(now time.Time) []stub.Exchange {
-			return append(answerApple(apple1, product, ana)(now), answerApple(apple2, product, ana)(now)...)
+			return append(answerAppleSubscription(apple1, product, ana)(now), answerAppleSubscription(apple2, product, ana)(now)...)
 		},
 		code: connect.CodeFailedPrecondition, why: errSpacePaid,
 	},
@@ -150,12 +150,10 @@ func signApplePurchase(original, product, user string, sign func(any) string) fu
 	}
 }
 
-// answerApple returns the App Store Server API answering for that transaction, active.
-func answerApple(original, product, user string) func(time.Time) []stub.Exchange {
-	return func(now time.Time) []stub.Exchange {
-		bought := MakeAppleTransaction(bundle, original, product, user, now.Add(-time.Hour), now.Add(month), now)
-		return []stub.Exchange{answerAppleStatus(AppStoreProduction, original, bought, nil, appleActive)}
-	}
+func answerAppleSubscription(original, product, user string) func(time.Time) []stub.Exchange {
+	return appstore.AnswerStatusAt(AppStoreProduction, bundle, original, appleActive, func(now time.Time) string {
+		return signTrusted(MakeAppleTransaction(bundle, original, product, user, now.Add(-time.Hour), now.Add(month), now))
+	})
 }
 
 func answerTwice(answers func(time.Time) []stub.Exchange) func(time.Time) []stub.Exchange {
@@ -164,15 +162,10 @@ func answerTwice(answers func(time.Time) []stub.Exchange) func(time.Time) []stub
 
 func makePlayPurchase(time.Time) apiv1server.Purchase { return makeGooglePurchase(purchaseToken) }
 
-// answerPlay returns Google giving an access token, then Play answering the purchase read with status, and in state.
-func answerPlay(status int, state string) func(time.Time) []stub.Exchange {
-	return func(now time.Time) []stub.Exchange {
-		body := ""
-		if status == http.StatusOK {
-			body = buildPlayBody(state, "team", ana, now.Add(month), nil)
-		}
-		return []stub.Exchange{answerTokenExchange(now, "ya29.a"), answerPurchaseRead(purchaseToken, status, body)}
-	}
+func answerPlaySubscription(status int, state string) func(time.Time) []stub.Exchange {
+	return playStore.AnswerPurchaseWithAccess(purchaseToken, "ya29.a", status, func(now time.Time) string {
+		return buildPlayBody(state, "team", ana, now.Add(month), nil)
+	})
 }
 
 // Each purchase that cannot pay for the Space is refused with the code and reason its rule names, quoting nothing a
@@ -230,8 +223,8 @@ func TestRestoreAnswersTheCallersPurchasesAndLinksNone(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		now := time.Now()
-		exchanges := slices.Concat(answerApple(apple1, product, ana)(now), answerPlay(200, "SUBSCRIPTION_STATE_ACTIVE")(now),
-			answerApple(apple2, product, ben)(now))
+		exchanges := slices.Concat(answerAppleSubscription(apple1, product, ana)(now), answerPlaySubscription(200, "SUBSCRIPTION_STATE_ACTIVE")(now),
+			answerAppleSubscription(apple2, product, ben)(now))
 		b, err := newBench(t.Context(), func() *database.File { return control.Open(t) }, stub.New(t, exchanges...))
 		if err != nil {
 			t.Fatal(err)
@@ -267,7 +260,7 @@ func TestAGrantWithNoEndPaysForItsSpaceUntilTheGrantsEnd(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		now := time.Now()
 		b, err := newBench(t.Context(), func() *database.File { return control.Open(t) },
-			stub.New(t, answerApple(apple1, product, ana)(now)...))
+			stub.New(t, answerAppleSubscription(apple1, product, ana)(now)...))
 		if err == nil {
 			err = b.f.Write(t.Context(), func(tx *sql.Tx) error {
 				return errors.Join(controldb.New(tx).GrantEntitlement(t.Context(), family),

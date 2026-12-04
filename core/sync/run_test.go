@@ -192,7 +192,7 @@ func TestARefusalReadsTheStateAgainBeforeTheNextUpload(t *testing.T) {
 			t.Fatal(err)
 		}
 		first, err1 := backend.AnswerState("", paid, time.Minute)
-		refusal, err2 := stub.ConnectError(connect.NewError(connect.CodePermissionDenied, errors.New("no Space")))
+		refusal, err2 := stub.AnswerConnectError(connect.NewError(connect.CodePermissionDenied, errors.New("no Space")))
 		lapsed, err3 := backend.AnswerState(tag, backend.MakePaidState(8), time.Minute)
 		stateURL, err4 := stub.FormatConnectGetURL(backend.Server, apiv1connect.StateServiceGetStateProcedure,
 			&apiv1.GetStateRequest{})
@@ -239,7 +239,7 @@ func TestAFailedReadPassesNothingAndReadsAgainAfterUploadBackoffMin(t *testing.T
 			t.Fatal(err)
 		}
 		first, err1 := backend.AnswerState("", paid, time.Hour)
-		refusal, err2 := stub.ConnectError(connect.NewError(connect.CodePermissionDenied, errors.New("no Space")))
+		refusal, err2 := stub.AnswerConnectError(connect.NewError(connect.CodePermissionDenied, errors.New("no Space")))
 		failed, err3 := backend.FailState(http.StatusInternalServerError)
 		lapsed, err4 := backend.AnswerState(tag, backend.MakePaidState(8), time.Hour)
 		if err := errors.Join(err1, err2, err3, err4); err != nil {

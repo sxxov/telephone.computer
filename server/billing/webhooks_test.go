@@ -225,10 +225,10 @@ func TestPlayNotificationsMoveTheSubscriptionAndItsSpace(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		start := time.Now()
-		exchanges := append(answerPlay(200, "SUBSCRIPTION_STATE_ACTIVE")(start), serveGoogleKeys())
+		exchanges := append(answerPlaySubscription(200, "SUBSCRIPTION_STATE_ACTIVE")(start), serveGoogleKeys())
 		for _, step := range playSteps {
 			if !step.redelivery {
-				exchanges = append(exchanges, answerPurchaseRead(purchaseToken, 200,
+				exchanges = append(exchanges, playStore.AnswerPurchase(purchaseToken, 200,
 					buildPlayBody(step.state, "team", ana, start.Add(step.expires), nil)))
 			}
 		}
@@ -282,12 +282,12 @@ func TestAPlayUpgradePaysForTheSpaceOfThePurchaseItReplaces(t *testing.T) {
 		now := time.Now()
 		const upgraded = "token-of-the-upgrade"
 		b, err := newBench(t.Context(), func() *database.File { return control.Open(t) }, stub.New(t,
-			answerTokenExchange(now, "ya29.a"),
-			answerPurchaseRead(purchaseToken, 200, buildPlayBody("SUBSCRIPTION_STATE_ACTIVE", "personal", ana, now.Add(month), nil)),
+			playStore.AnswerAccess(now, "ya29.a"),
+			playStore.AnswerPurchase(purchaseToken, 200, buildPlayBody("SUBSCRIPTION_STATE_ACTIVE", "personal", ana, now.Add(month), nil)),
 			serveGoogleKeys(),
-			answerPurchaseRead(upgraded, 200, buildPlayBody("SUBSCRIPTION_STATE_ACTIVE", "team", ana, now.Add(2*month),
+			playStore.AnswerPurchase(upgraded, 200, buildPlayBody("SUBSCRIPTION_STATE_ACTIVE", "team", ana, now.Add(2*month),
 				map[string]any{"linkedPurchaseToken": purchaseToken})),
-			answerPurchaseRead(purchaseToken, 200, buildPlayBody("SUBSCRIPTION_STATE_EXPIRED", "personal", ana, now.Add(month), nil)),
+			playStore.AnswerPurchase(purchaseToken, 200, buildPlayBody("SUBSCRIPTION_STATE_EXPIRED", "personal", ana, now.Add(month), nil)),
 		))
 		if err != nil {
 			t.Fatal(err)
@@ -353,7 +353,7 @@ func TestNotificationsAtOnceLeaveTheNewestWord(t *testing.T) {
 func linkBench(t *testing.T) (*bench, error) {
 	now := time.Now()
 	b, err := newBench(t.Context(), func() *database.File { return control.Open(t) },
-		stub.New(t, answerApple(apple1, product, ana)(now)...))
+		stub.New(t, answerAppleSubscription(apple1, product, ana)(now)...))
 	if err != nil {
 		return nil, err
 	}

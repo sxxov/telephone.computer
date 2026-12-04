@@ -55,7 +55,7 @@ func AnswerUpload(req *apiv1.UploadWindowRequest, res *apiv1.UploadWindowRespons
 func RefuseUpload(req *apiv1.UploadWindowRequest, code connect.Code, header http.Header) (stub.Exchange, error) {
 	refused := connect.NewError(code, errors.New("refused"))
 	maps.Copy(refused.Meta(), header)
-	res, err := stub.ConnectError(refused)
+	res, err := stub.AnswerConnectError(refused)
 	if err != nil {
 		return stub.Exchange{}, err
 	}

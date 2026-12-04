@@ -8,8 +8,8 @@ import (
 	"testing/synctest"
 	"time"
 
-	"telephone.computer/server/harness/disk"
 	"telephone.computer/server/harness/endpoint"
+	"telephone.computer/server/harness/handler"
 	"telephone.computer/server/identity/session"
 	"telephone.computer/server/store"
 	apiv1 "telephone.computer/shared/gen/api/v1"
@@ -67,12 +67,10 @@ func TestServeInMemoryServesOnTheBubblesClockUntilTheTestEnds(t *testing.T) {
 // control is control.db as the server opens it.
 var control = templates.New(store.OpenControl)
 
-// A call Admitted runs with a live session runs as that session's device, and one with no session is refused as not
-// signed in, as the session gate refuses it.
-func TestAdmittedRunsACallAsItsSession(t *testing.T) {
+func TestAdmitRunsACallAsItsSession(t *testing.T) {
 	t.Parallel()
 	ctx, f := t.Context(), control.Open(t)
-	token, device, err := disk.SignIn(ctx, f, "ana", apiv1.Provider_PROVIDER_DEV)
+	token, device, err := handler.SignIn(ctx, f, "ana", apiv1.Provider_PROVIDER_DEV)
 	if err != nil {
 		t.Fatal(err)
 	}

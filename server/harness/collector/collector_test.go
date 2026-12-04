@@ -19,7 +19,6 @@ import (
 // leak is what the test says no envelope may hold, besides the content.
 const leak = "tenants/5f0c9a3e.db"
 
-// makeEnvelope is an makeEnvelope of one event, which holds held.
 func makeEnvelope(held string) string {
 	const id = `{"event_id":"0123456789abcdef0123456789abcdef"`
 	return id + `,"sent_at":"2000-01-01T00:00:00Z"}` + "\n" + `{"type":"event"}` + "\n" + id +

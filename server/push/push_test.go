@@ -16,9 +16,9 @@ import (
 	"telephone.computer/server/api"
 	"telephone.computer/server/deferred"
 	serverv1 "telephone.computer/server/gen/server/v1"
-	"telephone.computer/server/harness/disk"
 	"telephone.computer/server/harness/endpoint"
 	"telephone.computer/server/harness/firebase"
+	"telephone.computer/server/harness/handler"
 	"telephone.computer/server/harness/scheduler"
 	"telephone.computer/server/identity/session"
 	"telephone.computer/server/push"
@@ -43,15 +43,12 @@ const secret = "secret-" + sink.Sentinel
 // reference names the linked account registerDevice gives an endpoint.
 const reference = "linked-a"
 
-// answerDelivered answers a send FCM takes, and answerRefused refuses one with status.
-func answerDelivered() stub.Exchange { return firebase.Send(http.StatusOK, firebase.Delivered) }
-
-func answerRefused(status int) stub.Exchange { return firebase.Send(status, sink.Sentinel) }
+func answerRefused(status int) stub.Exchange { return firebase.ExpectSend(status, sink.Sentinel) }
 
 // registerDevice signs user's device in to f and registers it, as a proven SetPushRegistration does: its FCM token is
 // "fcm-" and user, and reference has the endpoint whose secret is secret. It returns the device's id.
 func registerDevice(t *testing.T, f *database.File, user string) string {
-	device, err := disk.RegisterDevice(t.Context(), f, user, "fcm-"+user)
+	device, err := handler.RegisterDevice(t.Context(), f, user, "fcm-"+user)
 	if err == nil {
 		err = f.Write(t.Context(), func(tx *sql.Tx) error {
 			return controldb.New(tx).SetPushLinkedAccount(t.Context(), controldb.SetPushLinkedAccountParams{
@@ -143,7 +140,7 @@ func TestABurstRingsADeviceOncePerPace(t *testing.T) {
 		log := sink.New(t)
 		f := control.Open(t)
 		device := registerDevice(t, f, "ana")
-		_, ticker, fcm := startRinger(t, f, log, answerDelivered(), answerDelivered(), answerDelivered())
+		_, ticker, fcm := startRinger(t, f, log, firebase.AnswerDelivered(), firebase.AnswerDelivered(), firebase.AnswerDelivered())
 		start := time.Now()
 		for range 5 {
 			for _, l := range []string{reference, ""} {
@@ -206,7 +203,7 @@ func TestADoorbellSurvivesARestart(t *testing.T) {
 				t.Error(err)
 			}
 		})
-		_, ticker, fcm := startRinger(t, after, log, answerDelivered())
+		_, ticker, fcm := startRinger(t, after, log, firebase.AnswerDelivered())
 		tick(t, ticker)
 		if got, want := listRung(t, fcm), []rang{{"fcm-ana", "linked:" + reference, reference}}; !slices.Equal(got, want) {
 			t.Fatalf("after the restart, FCM rang %v, want the one doorbell rung before it", got)
@@ -229,7 +226,7 @@ func TestARingDuringASendGetsItsOwnDoorbell(t *testing.T) {
 		log := sink.New(t)
 		f := control.Open(t)
 		device := registerDevice(t, f, "ana")
-		bells, _, fcm := startRinger(t, f, log, answerDelivered(), answerDelivered())
+		bells, _, fcm := startRinger(t, f, log, firebase.AnswerDelivered(), firebase.AnswerDelivered())
 		ticker := scheduler.MakeTicker(t, f, map[serverv1.DeferredKind]deferred.Handler{
 			serverv1.DeferredKind_DEFERRED_KIND_DOORBELL: func(ctx context.Context, key string, payload []byte) error {
 				if err := ring(ctx, f, device, reference); err != nil { // the change, committed during the send
@@ -290,7 +287,7 @@ func TestATokenNoInstallTakesIsDropped(t *testing.T) {
 		log := sink.New(t)
 		f := control.Open(t)
 		device := registerDevice(t, f, "ana")
-		_, ticker, _ := startRinger(t, f, log, firebase.Send(http.StatusNotFound, firebase.Unregistered))
+		_, ticker, _ := startRinger(t, f, log, firebase.ExpectSend(http.StatusNotFound, firebase.Unregistered))
 		if err := ring(t.Context(), f, device, reference); err != nil {
 			t.Fatal(err)
 		}

@@ -76,14 +76,9 @@ func TestEveryGoroutinesWriteIsKept(t *testing.T) {
 	}
 }
 
-func makeTextLog(w io.Writer) slog.Handler { return slog.NewTextHandler(w, nil) }
-
-func makeJSONLog(w io.Writer) slog.Handler { return slog.NewJSONHandler(w, nil) }
-
-// logValue returns what a slog handler writes for one record holding value.
-func logValue(handler func(io.Writer) slog.Handler, value any) string {
+func logValue[H slog.Handler](handler func(io.Writer, *slog.HandlerOptions) H, value any) string {
 	var w Writer
-	slog.New(handler(&w)).Info("served", "body", value)
+	slog.New(handler(&w, nil)).Info("served", "body", value)
 	return w.String()
 }
 
@@ -110,11 +105,11 @@ func TestFindSentinelFindsItInEveryForm(t *testing.T) {
 		text  string
 		holds bool
 	}{
-		"as is":                                 {logValue(makeTextLog, Sentinel), true},
-		"slog's text of its bytes":              {logValue(makeTextLog, body), true},
-		"slog's JSON of its bytes, from 0":      {logValue(makeJSONLog, []byte(Sentinel)), true},
-		"slog's JSON of its bytes, from 1":      {logValue(makeJSONLog, []byte("a"+Sentinel)), true},
-		"slog's JSON of its bytes, from 2":      {logValue(makeJSONLog, []byte("ab"+Sentinel)), true},
+		"as is":                                 {logValue(slog.NewTextHandler, Sentinel), true},
+		"slog's text of its bytes":              {logValue(slog.NewTextHandler, body), true},
+		"slog's JSON of its bytes, from 0":      {logValue(slog.NewJSONHandler, []byte(Sentinel)), true},
+		"slog's JSON of its bytes, from 1":      {logValue(slog.NewJSONHandler, []byte("a"+Sentinel)), true},
+		"slog's JSON of its bytes, from 2":      {logValue(slog.NewJSONHandler, []byte("ab"+Sentinel)), true},
 		"URL-safe base64":                       {base64.RawURLEncoding.EncodeToString([]byte("a" + Sentinel)), true},
 		"hex":                                   {fmt.Sprintf("%x", "ab"+Sentinel), true},
 		"upper-case hex":                        {fmt.Sprintf("%X", Sentinel), true},
@@ -137,11 +132,11 @@ func TestFindSentinelFindsItInEveryForm(t *testing.T) {
 		"its bytes as comma-separated decimals": {joinCommas(body), true},
 		"a lower-cased preview":                 {strings.ToLower(Sentinel[:16]), true},
 		"an upper-cased preview":                {strings.ToUpper(Sentinel[4:20]), true},
-		"a truncated preview":                   {logValue(makeTextLog, Sentinel[:window]+"…"), true},
-		"a run from the middle":                 {logValue(makeTextLog, Sentinel[9:9+window]), true},
-		"base64 of a truncated preview":         {logValue(makeJSONLog, []byte("ab"+Sentinel[:window])), true},
-		"a line without it":                     {logValue(makeTextLog, "the memory was not made"), false},
-		"a run one byte shorter than a window":  {logValue(makeTextLog, Sentinel[:window-1]), false},
+		"a truncated preview":                   {logValue(slog.NewTextHandler, Sentinel[:window]+"…"), true},
+		"a run from the middle":                 {logValue(slog.NewTextHandler, Sentinel[9:9+window]), true},
+		"base64 of a truncated preview":         {logValue(slog.NewJSONHandler, []byte("ab"+Sentinel[:window])), true},
+		"a line without it":                     {logValue(slog.NewTextHandler, "the memory was not made"), false},
+		"a run one byte shorter than a window":  {logValue(slog.NewTextHandler, Sentinel[:window-1]), false},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -187,7 +182,7 @@ func TestCleanWaitsForTheLinesThatProveItsSink(t *testing.T) {
 		w := New(t)
 		go func() {
 			time.Sleep(time.Second)
-			slog.New(makeTextLog(w)).Info("served")
+			slog.New(slog.NewTextHandler(w, nil)).Info("served")
 		}()
 		start := time.Now()
 		Clean(t, w, "msg=served")
@@ -215,18 +210,18 @@ func TestFormatLineIsWhatSlogsJSONHandlerWrites(t *testing.T) {
 // server writes it as it closes, in a cleanup made after the log.
 func TestCleanFailsALogThatEverHoldsTheSentinel(t *testing.T) {
 	t.Parallel()
-	other := logValue(makeTextLog, "the memory was not made")
+	other := logValue(slog.NewTextHandler, "the memory was not made")
 	for name, tc := range map[string]struct {
 		before, closing string // written before Clean, and by the server as it closes, each followed by a clean line
 		want            string // what the test fails with, or "" when it passes
 	}{
 		"a clean log":       {},
-		"held before Clean": {before: logValue(makeJSONLog, []byte(Sentinel)), want: "the log holds the sentinel, in base64"},
+		"held before Clean": {before: logValue(slog.NewJSONHandler, []byte(Sentinel)), want: "the log holds the sentinel, in base64"},
 		"written as the server closes": {
-			closing: logValue(makeTextLog, Sentinel), want: "the log holds the sentinel when the test ends, as is",
+			closing: logValue(slog.NewTextHandler, Sentinel), want: "the log holds the sentinel when the test ends, as is",
 		},
 		"held before Clean and written again as the server closes": {
-			before: logValue(makeJSONLog, []byte(Sentinel)), closing: logValue(makeTextLog, Sentinel),
+			before: logValue(slog.NewJSONHandler, []byte(Sentinel)), closing: logValue(slog.NewTextHandler, Sentinel),
 			want: "the log holds the sentinel, in base64",
 		},
 	} {

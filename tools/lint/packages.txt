@@ -160,6 +160,8 @@ work
 workspace
 
 # Names a product or a protocol gives, which our code names as they do.
+appstore # Apple's App Store Server API
+play # Google's Play Developer API
 fcm # Firebase Cloud Messaging, Google's push service
 firebase # Google's
 flyctl # Fly.io's command line, which tools/internal/flyctl runs

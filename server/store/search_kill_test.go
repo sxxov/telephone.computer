@@ -25,8 +25,9 @@ func TestAMemorySearchRebuildResumesAfterAProcessKill(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			path := filepath.Join(t.TempDir(), "tenant.db")
+			var path string
 			if _, child := killer.ParseChild(t.Name()); !child {
+				path = filepath.Join(t.TempDir(), "tenant.db")
 				memories := makeNumberedMemories(130)
 				memories[0].Content, memories[6].Content, memories[129].Content = "matchword", "matchword", "matchword"
 				seedPendingSearch(t, path, memories)

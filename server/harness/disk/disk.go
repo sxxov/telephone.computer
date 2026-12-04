@@ -1,12 +1,8 @@
-// Package disk builds the server's data directories for the tests of what reads and copies them: control.db and tenant
-// files, opened as the server opens them (store.OpenControl, store.OpenTenant). A tenant file it writes holds a rows
-// table of text rows, which Rows reads back. SignedIn adds the users a handler's test calls as, Registered a device the
-// server rings, and PaidUntil ends a Space's paid period.
+// Package disk builds volumes with the same file layout and openers the server uses.
 package disk
 
 import (
 	"context"
-	"crypto/rand"
 	"database/sql"
 	"errors"
 	"os"
@@ -18,8 +14,6 @@ import (
 	"telephone.computer/server/store"
 	controldb "telephone.computer/server/store/control/gen"
 	"telephone.computer/shared/database"
-	"telephone.computer/shared/digest"
-	apiv1 "telephone.computer/shared/gen/api/v1"
 )
 
 // Volume is a data directory to build.
@@ -84,51 +78,6 @@ func AddRows(ctx context.Context, f *database.File, rows ...string) error {
 				_, err = tx.ExecContext(ctx, "INSERT INTO rows (row) VALUES (?)", row)
 			}
 		}
-		return err
-	})
-}
-
-// SignIn adds user to control.db, open as f, signed in through provider on a device of their own, and returns the
-// device's session token, which session.Gate admits as theirs, and the device's id. A user added already gets another
-// device.
-func SignIn(ctx context.Context, f *database.File, user string, provider apiv1.Provider) (token, device string,
-	err error,
-) {
-	token, device = rand.Text(), rand.Text()
-	return token, device, f.Write(ctx, func(tx *sql.Tx) error {
-		q := controldb.New(tx)
-		if err := q.AddUser(ctx, controldb.AddUserParams{ID: user, Provider: provider, Subject: user}); err != nil {
-			return err
-		}
-		return q.AddDevice(ctx, controldb.AddDeviceParams{
-			ID: device, UserID: user, Session: digest.Sum(digest.Session, token),
-			Platform: apiv1.Platform_PLATFORM_IOS, Model: "iPhone18,1",
-		})
-	})
-}
-
-// RegisterDevice adds user to control.db, open as f, signed in on a device of their own whose push registration is
-// token at FCM, as a SetPushRegistration that proved the token sets it, and returns the device's id.
-func RegisterDevice(ctx context.Context, f *database.File, user, token string) (device string, err error) {
-	_, device, err = SignIn(ctx, f, user, apiv1.Provider_PROVIDER_DEV)
-	if err != nil {
-		return "", err
-	}
-	return device, f.Write(ctx, func(tx *sql.Tx) error {
-		_, err := controldb.New(tx).SetPushRegistration(ctx, controldb.SetPushRegistrationParams{
-			DeviceID: device, Gateway: apiv1.PushGateway_PUSH_GATEWAY_FCM, Token: token,
-		})
-		return err
-	})
-}
-
-// PayUntil pays for space, in control.db open as f, until until, as server/billing does on a store's word, but with no
-// store: for the tests of what a paid period opens, such as authz's and GetState's, which are not billing's. It moves
-// no member's state version, so a test calls it before reading the state it changes.
-func PayUntil(ctx context.Context, f *database.File, space string, until time.Time) error {
-	return f.Write(ctx, func(tx *sql.Tx) error {
-		_, err := tx.ExecContext(ctx, "INSERT INTO entitlements (space_id, until) VALUES (?, ?) "+
-			"ON CONFLICT (space_id) DO UPDATE SET until = excluded.until", space, until.UnixMilli())
 		return err
 	})
 }

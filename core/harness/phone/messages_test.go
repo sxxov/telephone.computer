@@ -53,6 +53,53 @@ func TestTheFakeServesPhoneSendsThroughWhatsmeow(t *testing.T) {
 	})
 }
 
+// The connector handles the recorded history notices itself, so Whatsmeow must dispatch them intact.
+func TestTheFakeDispatchesPairingHistoryMessagesThroughWhatsmeow(t *testing.T) {
+	t.Parallel()
+	entries := ReadRecordedCase(t, "pairing-history")
+	synctest.Test(t, func(t *testing.T) {
+		checked := &sink.T{TB: t}
+		defer func() {
+			if reported := checked.End(); len(reported) > 0 {
+				t.Errorf("the fake reported %q", reported)
+			}
+		}()
+		server := New(checked)
+		account := findFirstMessage(t, entries).Info.Sender
+		client := server.LinkDeviceWithLID(user, types.JID{User: account.User, Device: 1, Server: account.Server})
+		client.ManualHistorySyncDownload = true
+		seen := WatchDispatched(client)
+		for _, entry := range entries {
+			switch line := entry.Decoded.(type) {
+			case *events.Connected:
+				if err := client.Connect(); err != nil {
+					t.Fatal(err)
+				}
+			case *events.OfflineSyncCompleted:
+			case *events.Message:
+				if line.Message.GetProtocolMessage().GetAppStateSyncKeyShare() != nil {
+					continue
+				}
+				if err := server.ServePhoneMessage(client.Store.GetJID(), line); err != nil {
+					t.Fatalf("line %d: %v", entry.Seq, err)
+				}
+			default:
+				continue
+			}
+			event, err := seen.Take(entry.Decoded)
+			if err != nil {
+				t.Fatalf("line %d: %v", entry.Seq, err)
+			}
+			if err := CompareDispatched(event, entry.Decoded); err != nil {
+				t.Errorf("line %d: %v", entry.Seq, err)
+			}
+		}
+		for _, extra := range seen.TakeRest() {
+			t.Errorf("the client dispatched a %T no pairing history message records", extra)
+		}
+	})
+}
+
 // findFirstMessage is the case's first Message line, the account's own, which names its phone number and LID.
 func findFirstMessage(t *testing.T, entries []replay.RecordingEntry) *events.Message {
 	for _, entry := range entries {

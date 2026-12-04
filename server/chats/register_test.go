@@ -8,8 +8,8 @@ import (
 	"time"
 
 	"telephone.computer/server/api/gen/api/v1/apiv1server"
-	"telephone.computer/server/harness/disk"
 	"telephone.computer/server/harness/endpoint"
+	"telephone.computer/server/harness/handler"
 	"telephone.computer/server/store"
 	"telephone.computer/shared/canon"
 	apiv1 "telephone.computer/shared/gen/api/v1"
@@ -30,7 +30,7 @@ func TestRegisteringAChatAgainKeepsItsFirstRegistration(t *testing.T) {
 	first := canon.FormatCanonicalID("testnet", "linked", "a", false)
 	later := canon.FormatCanonicalID("testnet", "linked", "b", false)
 	for _, call := range []struct{ user, canonical string }{{"ana", first}, {"ana", later}, {"ben", later}} {
-		token, _, err := disk.SignIn(ctx, f, call.user, apiv1.Provider_PROVIDER_DEV)
+		token, _, err := handler.SignIn(ctx, f, call.user, apiv1.Provider_PROVIDER_DEV)
 		if err != nil {
 			t.Fatal(err)
 		}

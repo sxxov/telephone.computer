@@ -92,7 +92,7 @@ func newTeam(t *testing.T, plan apiv1.Plan) *team {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	v, err := handler.ListSpaces(ctx, tm.f, "eve")
+	v, err := handler.ReadSpaces(ctx, tm.f, "eve")
 	if err != nil || len(v.Invitations) != 1 {
 		t.Fatalf("eve's invitations = %v, %v; want ana's", v.Invitations, err)
 	}
@@ -112,7 +112,7 @@ func recordSignInEmail(ctx context.Context, f *database.File, user, address stri
 
 // listRoles lists each member of the team's Space by their role, as ana sees them.
 func (tm *team) listRoles(t *testing.T) map[string]apiv1.Role {
-	v, err := handler.ListSpaces(t.Context(), tm.f, "ana")
+	v, err := handler.ReadSpaces(t.Context(), tm.f, "ana")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -222,7 +222,7 @@ func TestJoiningNeedsTheInvitedAddressAndASeat(t *testing.T) {
 		if got := tm.listRoles(t)["eve"]; got != apiv1.Role_ROLE_MEMBER {
 			t.Errorf("after her Join, eve is %v; want a member", got)
 		}
-		if v, err := handler.ListSpaces(ctx, tm.f, "eve"); err != nil || len(v.Invitations) != 0 {
+		if v, err := handler.ReadSpaces(ctx, tm.f, "eve"); err != nil || len(v.Invitations) != 0 {
 			t.Errorf("after her Join, eve's invitations are %v, %v; want none", v.Invitations, err)
 		}
 	})
@@ -273,7 +273,7 @@ func TestManagersSeeInvitesAndRequests(t *testing.T) {
 	ctx := t.Context()
 	tm := newTeam(t, apiv1.Plan_PLAN_TEAM)
 	for user, managed := range map[string]bool{"ana": true, "ben": true, "cy": false} {
-		v, err := handler.ListSpaces(ctx, tm.f, user)
+		v, err := handler.ReadSpaces(ctx, tm.f, user)
 		if err != nil || len(v.Spaces) != 1 {
 			t.Fatalf("%s sees %v, %v", user, v.Spaces, err)
 		}
@@ -295,7 +295,7 @@ func TestManagersSeeInvitesAndRequests(t *testing.T) {
 	if connect.CodeOf(err) != connect.CodeNotFound || !errors.Is(err, spaces.ErrNoLink) {
 		t.Errorf("a request through the revoked link = %v; want NotFound, %v", err, spaces.ErrNoLink)
 	}
-	v, err := handler.ListSpaces(ctx, tm.f, "ana")
+	v, err := handler.ReadSpaces(ctx, tm.f, "ana")
 	if err != nil || len(v.Spaces[0].GetJoinRequests()) != 1 {
 		t.Errorf("after the link's revoke, ana sees requests %v, %v; want dan's still", v.Spaces[0].GetJoinRequests(), err)
 	}

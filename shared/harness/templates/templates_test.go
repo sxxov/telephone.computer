@@ -3,7 +3,6 @@ package templates
 import (
 	"context"
 	"database/sql"
-	"database/sql/driver"
 	"errors"
 	"io/fs"
 	"strings"
@@ -123,15 +122,9 @@ var sevens = &sqlite3.SQLiteDriver{ConnectHook: func(conn *sqlite3.SQLiteConn) e
 	return conn.RegisterFunc("seven", func() int64 { return 7 }, true)
 }}
 
-type sevensConnector string
-
-func (c sevensConnector) Connect(context.Context) (driver.Conn, error) { return sevens.Open(string(c)) }
-
-func (sevensConnector) Driver() driver.Driver { return sevens }
-
 // openWithSeven opens path with sevens and applies a migration that calls seven().
 func openWithSeven(ctx context.Context, path string) (*sql.DB, error) {
-	db := sql.OpenDB(sevensConnector(path))
+	db := sql.OpenDB(database.Connector{DSN: path, SQLite: sevens})
 	if _, err := database.Migrate(ctx, db, fstest.MapFS{"0001_baseline.sql": {Data: []byte(
 		"CREATE TABLE t (x INTEGER NOT NULL); INSERT INTO t VALUES (seven());")}}); err != nil {
 		return nil, errors.Join(err, db.Close())

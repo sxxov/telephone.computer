@@ -535,7 +535,7 @@ func TestARefusalTheNextWindowWouldMeetEndsThePass(t *testing.T) {
 				}); err != nil {
 					t.Fatal(err)
 				}
-				refusal, err := stub.ConnectError(connect.NewError(tc.code, errors.New("refused")))
+				refusal, err := stub.AnswerConnectError(connect.NewError(tc.code, errors.New("refused")))
 				if err != nil {
 					t.Fatal(err)
 				}

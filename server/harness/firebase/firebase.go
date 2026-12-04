@@ -54,14 +54,15 @@ const Delivered = `{"name":"projects/` + Project + `/messages/0:1"}`
 const Unregistered = `{"error":{"code":404,"message":"Requested entity was not found.","status":"NOT_FOUND",` +
 	`"details":[{"@type":"type.googleapis.com/google.firebase.fcm.v1.FcmError","errorCode":"UNREGISTERED"}]}}`
 
-// Send is a send FCM answers with status and body, whatever it carries.
-func Send(status int, body string) stub.Exchange {
+func ExpectSend(status int, body string) stub.Exchange {
 	return stub.Expect(http.MethodPost, SendURL, func(http.Header, []byte) error { return nil },
 		stub.Response{Status: status, Body: stub.Body(body)})
 }
 
-// New returns a Sender whose one token exchange Google grants, valid for an hour, and whose sends FCM answers with
-// sends, in order; and the stub's client, which Rung reads.
+func AnswerDelivered() stub.Exchange {
+	return ExpectSend(http.StatusOK, Delivered)
+}
+
 func New(t testing.TB, sends ...stub.Exchange) (*fcm.Sender, *http.Client) {
 	t.Helper()
 	cfg, _ := MakeConfig(t)

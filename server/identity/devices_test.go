@@ -29,9 +29,6 @@ import (
 	"telephone.computer/shared/sensitive"
 )
 
-// answerDelivered answers a send FCM takes.
-func answerDelivered() stub.Exchange { return firebase.Send(http.StatusOK, firebase.Delivered) }
-
 // startRinging returns identity over f, logging to log, whose challenges go through FCM, which answers sends in turn;
 // and FCM's stub, which firebase.ReadRings reads.
 func startRinging(t *testing.T, f *database.File, log io.Writer, sends ...stub.Exchange) (*Service, *http.Client) {
@@ -104,7 +101,7 @@ func TestATokenRingsADeviceOnlyOnceProven(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		log := sink.New(t)
 		f := controlFile.Open(t)
-		s, fcm := startRinging(t, f, log, answerDelivered())
+		s, fcm := startRinging(t, f, log, firebase.AnswerDelivered())
 		ctx := t.Context()
 		held, err := signIn(ctx, s, "ana", 1)
 		if err != nil {
@@ -164,7 +161,7 @@ func TestAProvenTokenLeavesEveryOtherDevice(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		log := sink.New(t)
 		f := controlFile.Open(t)
-		s, fcm := startRinging(t, f, log, answerDelivered(), answerDelivered(), answerDelivered(), answerDelivered())
+		s, fcm := startRinging(t, f, log, firebase.AnswerDelivered(), firebase.AnswerDelivered(), firebase.AnswerDelivered(), firebase.AnswerDelivered())
 		ctx := t.Context()
 		old, err := signIn(ctx, s, "ana", 1)
 		if err != nil {
@@ -231,7 +228,7 @@ func TestAChallengeIsPacedAndHeldForAMinute(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		log := sink.New(t)
 		f := controlFile.Open(t)
-		s, fcm := startRinging(t, f, log, answerDelivered(), answerDelivered(), answerDelivered())
+		s, fcm := startRinging(t, f, log, firebase.AnswerDelivered(), firebase.AnswerDelivered(), firebase.AnswerDelivered())
 		ctx := t.Context()
 		held, err := signIn(ctx, s, "ana", 1)
 		if err != nil {
@@ -294,7 +291,7 @@ func TestOneDeviceSendsOneChallengeAcrossTokensPerPace(t *testing.T) {
 			t.Parallel()
 			synctest.Test(t, func(t *testing.T) {
 				log := sink.New(t)
-				s, fcm := startRinging(t, controlFile.Open(t), log, answerDelivered(), answerDelivered())
+				s, fcm := startRinging(t, controlFile.Open(t), log, firebase.AnswerDelivered(), firebase.AnswerDelivered())
 				ctx := t.Context()
 				held, err := signIn(ctx, s, "ana", 1)
 				if err != nil {
@@ -337,7 +334,7 @@ func TestADeviceKeepsThreeLinkedAccountsEndpoints(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		log := sink.New(t)
 		f := controlFile.Open(t)
-		s, fcm := startRinging(t, f, log, answerDelivered())
+		s, fcm := startRinging(t, f, log, firebase.AnswerDelivered())
 		ctx := t.Context()
 		held, err := signIn(ctx, s, "ana", 1)
 		if err != nil {
@@ -382,7 +379,7 @@ func TestATokenNoGatewayTakesIsRefused(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		log := sink.New(t)
 		f := controlFile.Open(t)
-		s, _ := startRinging(t, f, log, firebase.Send(http.StatusNotFound, firebase.Unregistered), answerDelivered())
+		s, _ := startRinging(t, f, log, firebase.ExpectSend(http.StatusNotFound, firebase.Unregistered), firebase.AnswerDelivered())
 		ctx := t.Context()
 		held, err := signIn(ctx, s, "ana", 1)
 		if err != nil {
@@ -424,7 +421,7 @@ func TestAChallengeToAnotherProjectsTokenIsRefused(t *testing.T) {
 			t.Parallel()
 			synctest.Test(t, func(t *testing.T) {
 				log := sink.New(t)
-				s, _ := startRinging(t, controlFile.Open(t), log, firebase.Send(tc.status, tc.body))
+				s, _ := startRinging(t, controlFile.Open(t), log, firebase.ExpectSend(tc.status, tc.body))
 				ctx := t.Context()
 				held, err := signIn(ctx, s, "ana", 1)
 				if err != nil {
@@ -449,7 +446,7 @@ func TestARevokeRacingAPushRegistrationLeavesNone(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		log := sink.New(t)
 		f := controlFile.Open(t)
-		s, fcm := startRinging(t, f, log, answerDelivered())
+		s, fcm := startRinging(t, f, log, firebase.AnswerDelivered())
 		ctx := t.Context()
 		phone, err := signIn(ctx, s, "ana", 1)
 		if err != nil {

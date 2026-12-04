@@ -11,10 +11,8 @@ import (
 	"google.golang.org/protobuf/types/known/emptypb"
 )
 
-// ConnectError is how a Connect server answers a unary call it refuses with err, as connect's own ErrorWriter writes
-// it: the HTTP status of err's code, err's metadata among the headers, and the JSON body of its code and message. A
-// test gives the code under test a refusal the server could send, never a hand-written one.
-func ConnectError(err *connect.Error) (Response, error) {
+// AnswerConnectError uses Connect's ErrorWriter so refusals match the server's wire format.
+func AnswerConnectError(err *connect.Error) (Response, error) {
 	recorded := httptest.NewRecorder()
 	call := httptest.NewRequest(http.MethodPost, "/", nil)
 	call.Header.Set("Content-Type", "application/proto")

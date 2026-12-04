@@ -26,16 +26,12 @@ var Project = config.Reports{
 // Taken is Sentry's answer to an envelope it takes.
 var Taken = stub.Response{Status: http.StatusOK}
 
-// ExpectSent is the exchange of an envelope project's endpoint takes, with the project's key, answered with answer. An
-// envelope's event id and sent time are new on every send, so its event is checked rather than matched: it holds each
-// of want, and neither it nor any header holds the content, in any form sink.FindSentinel finds, or any of leaks. A
-// refusal names the header, never its value, which may be a credential.
 func ExpectSent(project config.Reports, leaks []string, answer stub.Response, want ...string) stub.Exchange {
 	return ExpectJudged(project, leaks, answer, func(string) error { return nil }, want...)
 }
 
-// ExpectJudged is the exchange Sent is, whose event judge must pass too, once it holds each of want: judge gets the
-// event's JSON line, and judges what holding lines cannot, such as every key the event has.
+// ExpectJudged checks fields because event IDs and send times vary. Header values stay out of failures because
+// they may carry credentials.
 func ExpectJudged(project config.Reports, leaks []string, answer stub.Response, judge func(event string) error,
 	want ...string,
 ) stub.Exchange {

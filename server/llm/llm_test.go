@@ -108,7 +108,7 @@ func TestRequestsAreV1s(t *testing.T) {
 	vector := make([]float64, llm.EmbedDims)
 	vector[0] = 1
 	// The vectors arrive out of order; the gateway puts them in the inputs' order.
-	embedded := stub.AnswerOpenAIWithJSON(t, http.StatusOK, map[string]any{"object": "list", "model": "text-embedding-3-small",
+	embedded := stub.AnswerJSON(t, http.StatusOK, map[string]any{"object": "list", "model": "text-embedding-3-small",
 		"data": []any{
 			map[string]any{"object": "embedding", "index": 1, "embedding": vector},
 			map[string]any{"object": "embedding", "index": 0, "embedding": vector},
