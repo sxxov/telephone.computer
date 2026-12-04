@@ -73,13 +73,14 @@ nonisolated class AccessibilityAuditTests: XCTestCase {
     @MainActor private func audit(_ page: String, in variant: Variant) throws -> AuditRun {
         let app = Self.makeApp(page, in: variant)
         app.launch()
+        let board = Catalogue.boards.contains { $0.name == page }
         let scroll = app.scrollViews.firstMatch
         // A board's page not yet drawn would read as one that fits, and be audited only as far as it showed; a
         // screen's preview is audited as it is shown, in one screenful.
-        let board = Catalogue.boards.contains { $0.name == page }
         guard !board || scroll.waitForExistence(timeout: 60) else {
             throw AuditError.notDrawn
         }
+        try Self.waitUntilShown(board ? scroll : app.windows.firstMatch)
         // The page's own scroll bar, which says how far down it is; a sample's own list has its own, further in.
         let bar = scroll.children(matching: .other)
             .matching(NSPredicate(format: "label BEGINSWITH %@", Self.scrollBarPrefix)).firstMatch
@@ -158,6 +159,25 @@ nonisolated class AccessibilityAuditTests: XCTestCase {
         return app
     }
 
+    /// Waits until the page, which spans the screen when shown (a board's scroll view, or a screen's window), is shown
+    /// at the screen's size. XCTest reads each frame through the transform SpringBoard gives the app's window as it
+    /// zooms the app in, and a launch on a loaded host returns, the app idle and its page drawn, before that zoom has
+    /// even begun: every frame the audit measures would be a third of its size.
+    @MainActor static func waitUntilShown(_ page: XCUIElement) throws {
+        guard page.wait(for: \.frame, toEqual: try readScreenBounds(), timeout: 60) else {
+            throw AuditError.notShown(page.frame)
+        }
+    }
+
+    /// The runner shares the app's screen, and a page the app shows spans it.
+    @MainActor static func readScreenBounds() throws -> CGRect {
+        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        guard let bounds = scenes.first?.screen.bounds else {
+            throw AuditError.noScreen
+        }
+        return bounds
+    }
+
     /// How far down the page is, by its scroll bar's value: "0%" at the top to "100%" at the end.
     @MainActor private static func readPercent(_ bar: XCUIElement) -> Int {
         Int((bar.value as? String ?? "").filter(\.isNumber)) ?? 0
@@ -218,12 +238,16 @@ private struct AuditRun {
 /// Why a page's audit could not run.
 enum AuditError: LocalizedError {
     case notDrawn
+    case notShown(CGRect)
+    case noScreen
     case noElementIdentity
     case tooTall(CGFloat)
 
     var errorDescription: String? {
         switch self {
         case .notDrawn: "The board's scroll view did not appear"
+        case .notShown(let frame): "The page stayed at \(frame), not the screen's size"
+        case .noScreen: "The test runner has no window scene to read the screen's size from"
         case .noElementIdentity: "XCTest did not expose the audit element's identity in its query diagnostics"
         case .tooTall(let height): "An element \(Int(height)) pt tall leaves no room to page"
         }
