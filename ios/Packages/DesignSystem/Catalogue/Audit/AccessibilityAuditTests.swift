@@ -71,11 +71,7 @@ nonisolated class AccessibilityAuditTests: XCTestCase {
     /// the page's own scroll bar says it is at the end or is one page long, each finding counted by Tally. Returns
     /// the tally, how many screenfuls the page took, and the clipping sightings before filtering.
     @MainActor private func audit(_ page: String, in variant: Variant) throws -> AuditRun {
-        let app = XCUIApplication()
-        app.launchArguments = [
-            "-page", page, "-variant", variant.name,
-            "-UIPreferredContentSizeCategoryName", UIContentSizeCategory(variant.text).rawValue,
-        ]
+        let app = Self.makeApp(page, in: variant)
         app.launch()
         let scroll = app.scrollViews.firstMatch
         // A board's page not yet drawn would read as one that fits, and be audited only as far as it showed; a
@@ -150,6 +146,16 @@ nonisolated class AccessibilityAuditTests: XCTestCase {
                 try tally.add(finding, at: frame, first: first, identity: observation.element?.identify())
             }
         }
+    }
+
+    /// The catalogue app, to launch on one page alone in one variant, at the variant's appearance and text size.
+    @MainActor static func makeApp(_ page: String, in variant: Variant) -> XCUIApplication {
+        let app = XCUIApplication()
+        app.launchArguments = [
+            "-page", page, "-variant", variant.name,
+            "-UIPreferredContentSizeCategoryName", UIContentSizeCategory(variant.text).rawValue,
+        ]
+        return app
     }
 
     /// How far down the page is, by its scroll bar's value: "0%" at the top to "100%" at the end.
