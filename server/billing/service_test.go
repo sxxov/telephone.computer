@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"net/http"
 	"slices"
 	"testing"
 	"testing/synctest"
@@ -45,8 +46,8 @@ func TestAPurchasePaysForItsOwnersSpaceOnce(t *testing.T) {
 		now := time.Now()
 		expires := now.Add(month)
 		bought := MakeAppleTransaction(bundle, apple1, product, ana, now.Add(-time.Hour), expires, now)
-		stubbed := stub.New(t, appstore.AnswerSignedStatus(AppStoreProduction, bundle, apple1, appleActive, signTrusted(bought), ""),
-			appstore.AnswerSignedStatus(AppStoreProduction, bundle, apple1, appleActive, signTrusted(bought), ""))
+		stubbed := stub.New(t, appstore.AnswerSignedStatus(AppStoreProduction, bundle, apple1, appleActive, signTrusted(bought)),
+			appstore.AnswerSignedStatus(AppStoreProduction, bundle, apple1, appleActive, signTrusted(bought)))
 		b, err := newBench(t.Context(), func() *database.File { return control.Open(t) }, stubbed)
 		if err != nil {
 			t.Fatal(err)
@@ -151,9 +152,10 @@ func signApplePurchase(original, product, user string, sign func(any) string) fu
 }
 
 func answerAppleSubscription(original, product, user string) func(time.Time) []stub.Exchange {
-	return appstore.AnswerStatusAt(AppStoreProduction, bundle, original, appleActive, func(now time.Time) string {
-		return signTrusted(MakeAppleTransaction(bundle, original, product, user, now.Add(-time.Hour), now.Add(month), now))
-	})
+	return func(now time.Time) []stub.Exchange {
+		bought := MakeAppleTransaction(bundle, original, product, user, now.Add(-time.Hour), now.Add(month), now)
+		return []stub.Exchange{appstore.AnswerSignedStatus(AppStoreProduction, bundle, original, appleActive, signTrusted(bought))}
+	}
 }
 
 func answerTwice(answers func(time.Time) []stub.Exchange) func(time.Time) []stub.Exchange {
@@ -163,9 +165,13 @@ func answerTwice(answers func(time.Time) []stub.Exchange) func(time.Time) []stub
 func makePlayPurchase(time.Time) apiv1server.Purchase { return makeGooglePurchase(purchaseToken) }
 
 func answerPlaySubscription(status int, state string) func(time.Time) []stub.Exchange {
-	return playStore.AnswerPurchaseWithAccess(purchaseToken, "ya29.a", status, func(now time.Time) string {
-		return buildPlayBody(state, "team", ana, now.Add(month), nil)
-	})
+	return func(now time.Time) []stub.Exchange {
+		body := ""
+		if status == http.StatusOK {
+			body = buildPlayBody(state, "team", ana, now.Add(month), nil)
+		}
+		return []stub.Exchange{playStore.AnswerAccess(now, "ya29.a"), playStore.AnswerPurchase(purchaseToken, status, body)}
+	}
 }
 
 // Each purchase that cannot pay for the Space is refused with the code and reason its rule names, quoting nothing a

@@ -167,6 +167,7 @@ func clean(t testing.TB, w *Writer, problem string) {
 // FormatLine gives Clean and Watch a fragment that can match a record with or without attributes.
 func FormatLine(level slog.Level, msg string) string {
 	var line strings.Builder
+	// The logging analyzer requires a constant record message. Substitute the expected text during JSON rendering.
 	handler := slog.NewJSONHandler(&line, &slog.HandlerOptions{ReplaceAttr: func(_ []string, attr slog.Attr) slog.Attr {
 		if attr.Key == slog.MessageKey {
 			attr.Value = slog.StringValue(msg)

@@ -85,10 +85,10 @@ type Server struct {
 	files      map[string][]byte
 	gone       map[string]bool
 	mediaKeys  map[string][]byte // the media key of each history blob the fake keeps (KeepMediaHistory)
-	failing    map[string]int    // how many more fetches of each file fail (Fail)
-	fetches    map[string]int    // how many times each file was fetched (Fetches)
-	sends      []Send            // what companions sent, not yet taken (Sent)
-	retries    []ReceiptRetry    // the re-upload requests companions sent, not yet taken (Retried)
+	failing    map[string]int    // how many more fetches of each file fail
+	fetches    map[string]int    // how many times each file was fetched
+	sends      []Send            // what companions sent, not yet taken
+	retries    []ReceiptRetry    // the re-upload requests companions sent, not yet taken
 	answers    []time.Time       // when the fake says the next messages companions send were sent (AnswerSend)
 	prekeys    map[types.JID]int // how many prekeys each device has uploaded
 	uploads    int

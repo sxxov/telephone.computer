@@ -83,8 +83,10 @@ func TestTheFakeDispatchesPairingHistoryMessagesThroughWhatsmeow(t *testing.T) {
 				if err := server.ServePhoneMessage(client.Store.GetJID(), line); err != nil {
 					t.Fatalf("line %d: %v", entry.Seq, err)
 				}
-			default:
+			case *events.HistorySync, *events.AppStateSyncComplete:
 				continue
+			default:
+				t.Fatalf("line %d: the fake cannot serve a %s %s", entry.Seq, entry.Kind, entry.Type)
 			}
 			event, err := seen.Take(entry.Decoded)
 			if err != nil {

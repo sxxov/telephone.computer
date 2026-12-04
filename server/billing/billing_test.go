@@ -79,9 +79,9 @@ var recheckCases = map[string]recheckCase{
 		exchanges: func(start, later time.Time) []stub.Exchange {
 			return []stub.Exchange{
 				appstore.AnswerSignedStatus(AppStoreProduction, bundle, apple1, appleActive,
-					signTrusted(makeHourly(start, start.Add(time.Hour), start)), ""),
+					signTrusted(makeHourly(start, start.Add(time.Hour), start))),
 				appstore.AnswerSignedStatus(AppStoreProduction, bundle, apple1, appleActive,
-					signTrusted(makeHourly(start, start.Add(time.Hour+month), later)), ""),
+					signTrusted(makeHourly(start, start.Add(time.Hour+month), later))),
 			}
 		},
 		status: apiv1.SubscriptionStatus_SUBSCRIPTION_STATUS_ACTIVE, until: time.Hour + month, paid: true, rechecks: 1,
@@ -94,9 +94,9 @@ var recheckCases = map[string]recheckCase{
 		exchanges: func(start, later time.Time) []stub.Exchange {
 			return []stub.Exchange{
 				appstore.AnswerSignedStatus(AppStoreProduction, bundle, apple1, appleActive,
-					signTrusted(makeHourly(start, start.Add(time.Hour), start)), ""),
+					signTrusted(makeHourly(start, start.Add(time.Hour), start))),
 				appstore.AnswerSignedStatus(AppStoreProduction, bundle, apple1, appleExpired,
-					signTrusted(makeHourly(start, start.Add(time.Hour), later)), ""),
+					signTrusted(makeHourly(start, start.Add(time.Hour), later))),
 			}
 		},
 		status: apiv1.SubscriptionStatus_SUBSCRIPTION_STATUS_LAPSED, until: time.Hour,
@@ -109,7 +109,7 @@ var recheckCases = map[string]recheckCase{
 		exchanges: func(start, later time.Time) []stub.Exchange {
 			return []stub.Exchange{
 				appstore.AnswerSignedStatus(AppStoreProduction, bundle, apple1, appleActive,
-					signTrusted(makeHourly(start, start.Add(time.Hour), start)), ""),
+					signTrusted(makeHourly(start, start.Add(time.Hour), start))),
 				appstore.AnswerStatus(AppStoreProduction, apple1, 404, nil), appstore.AnswerStatus(AppStoreSandbox, apple1, 404, nil),
 			}
 		},
@@ -123,7 +123,7 @@ var recheckCases = map[string]recheckCase{
 		exchanges: func(start, later time.Time) []stub.Exchange {
 			return []stub.Exchange{
 				appstore.AnswerSignedStatus(AppStoreProduction, bundle, apple1, appleActive,
-					signTrusted(makeHourly(start, start.Add(time.Hour), start)), ""),
+					signTrusted(makeHourly(start, start.Add(time.Hour), start))),
 				appstore.AnswerStatus(AppStoreProduction, apple1, 503, nil),
 			}
 		},

@@ -38,17 +38,6 @@ func (s Store) AnswerPurchase(token string, status int, body string) stub.Exchan
 	}
 }
 
-// AnswerPurchaseWithAccess binds the token grant and purchase to the same fake clock.
-func (s Store) AnswerPurchaseWithAccess(token, access string, status int, body func(time.Time) string) func(time.Time) []stub.Exchange {
-	return func(now time.Time) []stub.Exchange {
-		var response string
-		if status == http.StatusOK {
-			response = body(now)
-		}
-		return []stub.Exchange{s.AnswerAccess(now, access), s.AnswerPurchase(token, status, response)}
-	}
-}
-
 // RS256 is deterministic, so the stub can match the documented assertion byte for byte.
 func (s Store) encodeGrant(now time.Time) string {
 	encode := base64.RawURLEncoding.EncodeToString
