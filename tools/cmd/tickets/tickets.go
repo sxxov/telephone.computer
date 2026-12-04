@@ -22,7 +22,7 @@ const Dir = "plan/tickets"
 
 // keys are a ticket's frontmatter keys, in the order its file lists them.
 var keys = []string{
-	"id", "title", "kind", "sprint", "role", "with", "needs", "gate", "risk", "status", "rank", "branch", "verdict",
+	"id", "title", "kind", "sprint", "role", "feature", "with", "needs", "gate", "risk", "status", "rank", "branch", "verdict",
 	"needed-by", "when", "opened", "closed", "commit",
 }
 
@@ -95,16 +95,22 @@ func (t Ticket) listGates() []string {
 	return gates
 }
 
-// Plan is every ticket under a checkout's Dir, by id.
+// Plan is every ticket under a checkout's Dir, by id, and every feature under its FeaturesDir.
 type Plan struct {
-	dir     string
-	tickets map[string]Ticket
+	root     string
+	dir      string
+	tickets  map[string]Ticket
+	features map[string]Feature
 }
 
-// Load reads every ticket under root's Dir and checks each: known keys only, its id its file's name, a kind and a
-// status that kind may have, a numbered rank, and needs that name tickets which exist.
+// Load reads every ticket under root's Dir and every feature under its FeaturesDir, and checks each: known keys only,
+// its id its file's name, a kind and a status that kind may have, a numbered rank, needs that name tickets which
+// exist, and a feature that names a feature file.
 func Load(root string) (*Plan, error) {
-	p := &Plan{dir: filepath.Join(root, Dir), tickets: map[string]Ticket{}}
+	p := &Plan{root: root, dir: filepath.Join(root, Dir), tickets: map[string]Ticket{}, features: map[string]Feature{}}
+	if err := p.loadFeatures(); err != nil {
+		return nil, err
+	}
 	files, err := filepath.Glob(filepath.Join(p.dir, "*.md"))
 	if err != nil {
 		return nil, err
@@ -128,6 +134,9 @@ func Load(root string) (*Plan, error) {
 			if _, ok := p.tickets[need]; !ok {
 				return nil, fmt.Errorf("%s needs %s, which has no file in %s", t.readID(), need, p.dir)
 			}
+		}
+		if err := p.checkFeatureNamed(t); err != nil {
+			return nil, err
 		}
 	}
 	return p, nil
@@ -176,7 +185,7 @@ func (t Ticket) checkTicket(name string) error {
 func (p *Plan) Find(id string) (Ticket, error) {
 	t, ok := p.tickets[id]
 	if !ok {
-		return Ticket{}, fmt.Errorf("%w: no ticket %s in %s", errRefused, id, p.dir)
+		return Ticket{}, fmt.Errorf("%w: no ticket or feature %s in %s", errRefused, id, p.dir)
 	}
 	return t, nil
 }
@@ -190,6 +199,9 @@ func (p *Plan) Save(t Ticket) error {
 		if _, ok := p.tickets[need]; !ok && need != t.readID() {
 			return fmt.Errorf("%w: %s needs %s, which has no ticket", errRefused, t.readID(), need)
 		}
+	}
+	if err := p.checkFeatureNamed(t); err != nil {
+		return fmt.Errorf("%w: %w", errRefused, err)
 	}
 	if err := writeFile(filepath.Join(p.dir, t.readID()+".md"), frontmatter.Format(keys, t.Fields, t.Body)); err != nil {
 		return err

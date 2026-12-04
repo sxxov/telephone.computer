@@ -6,6 +6,8 @@ import (
 	"io"
 	"slices"
 	"strings"
+
+	"telephone.computer/tools/internal/frontmatter"
 )
 
 // reportTable writes list as a Markdown table, the plan's old status table's columns, or as JSON: each ticket's fields.
@@ -173,4 +175,124 @@ func reportProgress(out io.Writer, p *Plan, asJSON bool) error {
 	fmt.Fprintf(&b, "Open owner steps: %d (`mise run t list -owner`)\n", owners)
 	_, err := io.WriteString(out, b.String())
 	return err
+}
+
+// listRows are -json's rows for a listing: each feature as a featureRow, then each ticket's fields, in the order given.
+func listRows(p *Plan, features []Feature, tickets []Ticket) []any {
+	rows := make([]any, 0, len(features)+len(tickets))
+	for _, f := range features {
+		rows = append(rows, p.makeFeatureRow(f))
+	}
+	for _, t := range tickets {
+		rows = append(rows, t.Fields)
+	}
+	return rows
+}
+
+// makeFeatureRow returns f as -json gives it.
+func (p *Plan) makeFeatureRow(f Feature) featureRow {
+	row := featureRow{ID: f.readID(), Kind: kindFeature, Owner: f.readOwner(), Status: f.readStatus(), Tickets: []string{}}
+	for _, t := range p.listFeatureTickets(f.readID()) {
+		row.Tickets = append(row.Tickets, t.readID())
+	}
+	return row
+}
+
+// reportFeatures writes features as a Markdown table, or as JSON rows.
+func reportFeatures(out io.Writer, p *Plan, features []Feature, asJSON bool) error {
+	if asJSON {
+		return writeJSON(out, listRows(p, features, nil))
+	}
+	var b strings.Builder
+	b.WriteString("| ID | Owner | Status | Tickets |\n| --- | --- | --- | --- |\n")
+	for _, f := range features {
+		all := p.listFeatureTickets(f.readID())
+		finished := len(slices.DeleteFunc(slices.Clone(all), func(t Ticket) bool { return !t.isClosed() }))
+		fmt.Fprintf(&b, "| %s | %s | %s | %d open of %d |\n", f.readID(), f.readOwner(), f.readStatus(), len(all)-finished,
+			len(all))
+	}
+	_, err := io.WriteString(out, b.String())
+	return err
+}
+
+// reportGrouped writes a listing: features first in the JSON, and in the table each of features with the tickets under
+// it, then the tickets that name none. A plan that lists no feature is the plain table of its tickets.
+func reportGrouped(out io.Writer, p *Plan, features []Feature, tickets []Ticket, asJSON bool) error {
+	if asJSON {
+		return writeJSON(out, listRows(p, features, tickets))
+	}
+	if len(features) == 0 {
+		return reportTable(out, tickets, false)
+	}
+	section := func(head string, list []Ticket) error {
+		if _, err := fmt.Fprintf(out, "## %s\n\n", head); err != nil {
+			return err
+		}
+		if len(list) == 0 {
+			_, err := fmt.Fprintf(out, "No tickets listed.\n\n")
+			return err
+		}
+		if err := reportTable(out, list, false); err != nil {
+			return err
+		}
+		_, err := fmt.Fprintln(out)
+		return err
+	}
+	for _, f := range features {
+		head := fmt.Sprintf("%s (owner %s, %s)", f.readID(), f.readOwner(), f.readStatus())
+		own := slices.DeleteFunc(slices.Clone(tickets), func(t Ticket) bool { return t.Fields["feature"] != f.readID() })
+		if err := section(head, own); err != nil {
+			return err
+		}
+	}
+	if rest := slices.DeleteFunc(slices.Clone(tickets), func(t Ticket) bool { return t.Fields["feature"] != "" }); len(rest) > 0 {
+		return section("No feature", rest)
+	}
+	return nil
+}
+
+// reportReady writes what can start: the features waiting for their owner's first session, then the tickets. With no
+// feature to design it is the plain table of tickets.
+func reportReady(out io.Writer, p *Plan, features []Feature, tickets []Ticket, asJSON bool) error {
+	if asJSON {
+		return writeJSON(out, listRows(p, features, tickets))
+	}
+	if len(features) == 0 {
+		return reportTable(out, tickets, false)
+	}
+	if _, err := fmt.Fprintf(out, "## Features to design (%d)\n\n", len(features)); err != nil {
+		return err
+	}
+	if err := reportFeatures(out, p, features, false); err != nil {
+		return err
+	}
+	if _, err := fmt.Fprintf(out, "\n## Tickets (%d)\n\n", len(tickets)); err != nil {
+		return err
+	}
+	return reportTable(out, tickets, false)
+}
+
+// reportFeature writes one feature: its file's name and frontmatter, then its tickets under a heading for each status
+// they have; the JSON is the feature's fields, its body and the ids of its tickets.
+func reportFeature(out io.Writer, p *Plan, f Feature, asJSON bool) error {
+	tickets := p.listFeatureTickets(f.readID())
+	if asJSON {
+		return writeJSON(out, map[string]any{"fields": f.Fields, "body": f.Body, "tickets": p.makeFeatureRow(f).Tickets})
+	}
+	if _, err := fmt.Fprintf(out, "%s/%s.md\n%s", FeaturesDir, f.readID(), frontmatter.Format(featureKeys, f.Fields, "")); err != nil {
+		return err
+	}
+	for _, status := range statuses[kindTicket] {
+		list := slices.DeleteFunc(slices.Clone(tickets), func(t Ticket) bool { return t.readStatus() != status })
+		if len(list) == 0 {
+			continue
+		}
+		if _, err := fmt.Fprintf(out, "\n## %s (%d)\n\n", status, len(list)); err != nil {
+			return err
+		}
+		if err := reportTable(out, list, false); err != nil {
+			return err
+		}
+	}
+	return nil
 }
