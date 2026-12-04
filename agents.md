@@ -2,7 +2,8 @@
 
 A messenger with source-app parity (WhatsApp first, then Instagram, Messenger and any network mautrix bridges), plus AI
 memories and Space-shared reply suggestions: iOS (SwiftUI) and Android (Compose) apps over one Go core; one Go server.
-Read the [manifesto](docs/manifesto.md), then "How roles work" in [the team](docs/team.md). Read docs by section only.
+Read the [manifesto](docs/manifesto.md), then "Features, owners and slices" and "How roles work" in [the team](docs/team.md).
+Read docs by section only (an owner session reads its feature whole).
 
 ## Not built yet
 Each item goes when its ticket lands. Meanwhile use the nearest current tool and name it in your report.
@@ -30,10 +31,12 @@ Each item goes when its ticket lands. Meanwhile use the nearest current tool and
 - A change that touches a declaration breaking these fixes it in the same change.
 
 ## Every change
-1. Open the recipe for your kind of change in `.claude/skills/` and the reference module it names. Copy the
-   reference's shape, not whatever file is nearby. To write or change a recipe: the `add-recipe` recipe.
+1. A ticket's `feature:` names its file, `plan/features/<id>.md`: build to its design, and if the design does not fit
+   what you find, stop and say why under its "What is wrong". Open the recipe for your kind of change in
+   `.claude/skills/` and the reference module it names. Copy the reference's shape, not whatever file is nearby. To
+   write or change a recipe: the `add-recipe` recipe.
 2. If the recipe does not fit, or what you need exists elsewhere, refactor first or write a proposal
-   (`docs/proposals/NNNN-<slug>.md`, at most 40 lines; the first one creates the folder). Never work around the path.
+   (`docs/proposals/NNNN-<slug>.md`, as long as its case needs; the first one creates the folder). Never work around the path.
 3. Rule of two: the second place that needs a thing promotes it to its owner in a preparatory commit, then uses it.
    Up to ~300 changed lines needs no approval (tell the delivery lead, who cards in-flight ones as tickets); larger
    needs a proposal, decided in-session. A changed reference converts every existing site in the same effort.

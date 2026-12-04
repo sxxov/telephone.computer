@@ -12,7 +12,7 @@ Read first: `docs/manifesto.md` (once a session), `docs/team.md` ("How roles wor
 ## You own
 - The RFC, until it is condensed into `docs/architecture.md`.
 - The owner map (RFC §8.4), and the layering that depguard and the arch tests enforce (with the tooling engineer).
-- Decisions on `docs/proposals/`.
+- Decisions on `docs/proposals/`, among them a feature's redesign across a boundary, a shared owner or an RFC section (inside a feature its owner decides).
 - Sign-off of every reference module.
 
 ## Standing duties

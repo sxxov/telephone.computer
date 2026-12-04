@@ -1610,7 +1610,7 @@ names no longer exists.**
 | `add-tool-test` | An analyzer's marked test (`nosleep`) and an arch test (`tools/lint/migrations`) |
 | `change-prompt-or-model` | An extraction prompt revision with evals |
 | `add-lint-rule` | The `sensitive` analyzer |
-| `refactor-proposal` | A template of at most 40 lines: the duplicate or friction (`path:line`), its owner, the steps, the audit delta |
+| `refactor-proposal` | A template: the duplicate or friction (`path:line`), its owner, the steps, the audit delta |
 | `start-conformance-review` | The delivery lead's side of the reviewer prompt: the input files and the prompt itself |
 | `review-conformance` | The reviewer prompt (§11.5) |
 | `deploy-and-operate` | Staging deploy, restore drill, secrets |
@@ -1680,7 +1680,7 @@ asked" can never quietly reverse an owner's choice. Superseded rows are deleted;
 **When agents bring options to the owner**, each option states what it adds, what it deletes, and what undoing it
 would cost.
 
-**Proposals** live in `docs/proposals/NNNN-slug.md` (≤ 40 lines). They are how engineering changes are made: decided
+**Proposals** live in `docs/proposals/NNNN-slug.md`. They are how engineering changes are made: decided
 in-session, deleted once landed.
 
 ### 11.7 Docs and memory
