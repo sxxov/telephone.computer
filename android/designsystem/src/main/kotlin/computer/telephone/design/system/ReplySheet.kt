@@ -217,7 +217,7 @@ private fun SheetColumn(
         val small = drag.firstRow + (Tokens.Space.x0_5 + Tokens.Layout.sheetOptionsFade).roundToPx()
         drag.limit = (natural - small).coerceAtLeast(0)
         val placedOptions =
-            optionsSlot.single().measure(room.copy(maxHeight = natural - drag.measureTaken()))
+            optionsSlot.single().measure(room.copy(maxHeight = natural - drag.measureSheetShrinkPx()))
         val height =
             (placedHeader.height + placedOptions.height + placedAsk.height)
                 .coerceIn(constraints.minHeight, constraints.maxHeight)
@@ -249,8 +249,7 @@ internal class SheetDrag(
     var firstRow by mutableIntStateOf(0)
     var limit = 0
 
-    // What the drag has taken from the sheet, in whole pixels, within its limit.
-    fun measureTaken(): Int = shrink.coerceIn(0f, limit.toFloat()).roundToInt()
+    fun measureSheetShrinkPx(): Int = shrink.coerceIn(0f, limit.toFloat()).roundToInt()
 
     private var travel = 0f
     private var over = 0f

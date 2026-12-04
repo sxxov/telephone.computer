@@ -26,10 +26,7 @@ import computer.telephone.core.client.ChatHistory
 import computer.telephone.core.client.ChatKind
 import computer.telephone.core.client.ChatRow
 import computer.telephone.core.client.HistorySync
-import computer.telephone.core.client.MediaKind
-import computer.telephone.core.client.MemoryMark
 import computer.telephone.core.client.MessageStatus
-import computer.telephone.core.client.MessageSummary
 import computer.telephone.core.client.ReplyTarget
 import computer.telephone.core.client.RunPosition
 import computer.telephone.core.client.TimelineRow
@@ -42,19 +39,14 @@ import computer.telephone.design.system.ReplySheet
 import computer.telephone.design.system.ScreenPreviews
 import computer.telephone.design.system.TelephoneTheme
 import computer.telephone.design.system.Tokens
+import computer.telephone.design.system.makeSampleRow
 import java.time.Instant
 import java.time.format.DateTimeFormatter
 
-// ConversationScreen is one chat: its bar, which draws chat, the row ObserveChat serves, and no title until that row
-// arrives; and its timeline over the bottom inset, which is the reply sheet and the composer as one
-// (RFC 6.4). The inset rides on the keyboard (imePadding), so the timeline shrinks in the same frame as the keyboard
-// rises, and the timeline's own drag hides the keyboard (imeNestedScroll). The sheet is offered the room between the
-// bar and the composer, which it keeps to, so the composer stays in view whatever the sheet answers. Until the first
-// snapshot arrives, rows is null and the timeline draws nothing, so its first frame is complete. The reply sheet shows
-// while sheetOpen, which its owner sets: suggestions once they reach the screen (SU-3), the jank harness until then.
-// It replies to the newest message from someone else as it opens, and keeps that message while it is open. Its view
-// model, attaching and sending come with the slice; until then Attach does nothing. The jank harness drives this
-// screen through the tags the harness finds it by.
+// The bottom inset rides on the keyboard (imePadding), so the timeline shrinks in the same frame as the keyboard rises,
+// and the timeline's own drag hides the keyboard (imeNestedScroll). The reply sheet is offered only the room between
+// the bar and the composer, so the composer stays in view whatever the sheet answers. Until the first snapshot arrives,
+// rows is null and the timeline draws nothing, so its first frame is complete (RFC 6.4).
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalComposeUiApi::class)
 @Composable
 fun ConversationScreen(
@@ -152,7 +144,7 @@ private fun ConversationScreenLongSheetPreview() {
     TelephoneTheme {
         ConversationScreen(
             chat = sampleChat,
-            rows = sampleRows + makeSampleRow("g", "Ana", LONG_MESSAGE, "2026-11-08T09:43:00Z"),
+            rows = sampleRows + makeSampleMessage("g", "Ana", LONG_MESSAGE, "2026-11-08T09:43:00Z"),
             sheetOpen = true,
             onSend = {},
         )
@@ -185,32 +177,27 @@ private val sampleChat =
 
 private val sampleRows =
     listOf(
-        makeSampleRow("a", "Ana", "Has everyone finished the last chapter?", "2026-11-08T08:58:00Z"),
-        makeSampleRow("b", "", "Almost, two pages left", "2026-11-08T09:02:00Z", MessageStatus.READ),
-        makeSampleRow("c", "Ben", "Same. No spoilers please", "2026-11-08T09:05:00Z"),
-        makeSampleRow("d", "", "Thursday at seven still works for me", "2026-11-08T09:41:00Z", MessageStatus.DELIVERED)
-            .copy(run = RunPosition.FIRST),
-        makeSampleRow("e", "", "The café on the corner?", "2026-11-08T09:41:30Z", MessageStatus.FAILED_RETRYABLE)
+        makeSampleMessage("a", "Ana", "Has everyone finished the last chapter?", "2026-11-08T08:58:00Z"),
+        makeSampleMessage("b", "", "Almost, two pages left", "2026-11-08T09:02:00Z", MessageStatus.READ),
+        makeSampleMessage("c", "Ben", "Same. No spoilers please", "2026-11-08T09:05:00Z"),
+        makeSampleMessage(
+            "d",
+            "",
+            "Thursday at seven still works for me",
+            "2026-11-08T09:41:00Z",
+            MessageStatus.DELIVERED,
+        ).copy(run = RunPosition.FIRST),
+        makeSampleMessage("e", "", "The café on the corner?", "2026-11-08T09:41:30Z", MessageStatus.FAILED_RETRYABLE)
             .copy(run = RunPosition.MIDDLE),
-        makeSampleRow("f", "", "I'll bring snacks", "2026-11-08T09:42:00Z", MessageStatus.PENDING)
+        makeSampleMessage("f", "", "I'll bring snacks", "2026-11-08T09:42:00Z", MessageStatus.PENDING)
             .copy(run = RunPosition.LAST),
     )
 
-private fun makeSampleRow(
+private fun makeSampleMessage(
     key: String,
     sender: String,
     text: String,
     sentAt: String,
     status: MessageStatus = MessageStatus.READ,
-) = TimelineRow(
-    key = key,
-    senderName = sender,
-    fromMe = sender.isEmpty(),
-    text = text,
-    sentAt = Instant.parse(sentAt),
-    status = status,
-    quote = TimelineRow.Quote.Empty,
-    memory = MemoryMark.NONE,
-    run = RunPosition.ALONE,
-    summary = MessageSummary(senderName = sender, fromMe = sender.isEmpty(), text = text, mediaKind = MediaKind.NONE),
-)
+) = makeSampleRow(text, fromMe = sender.isEmpty(), status = status, senderName = sender)
+    .copy(key = key, sentAt = Instant.parse(sentAt))

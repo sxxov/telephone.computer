@@ -9,7 +9,6 @@ import com.github.takahirom.roborazzi.RoboComposePreviewOptionVariation
 import com.github.takahirom.roborazzi.RoborazziOptions
 import com.github.takahirom.roborazzi.RoborazziTaskType
 import com.github.takahirom.roborazzi.annotations.ManualClockOptions
-import computer.telephone.design.system.PreviewTester
 import org.junit.rules.TestRule
 import sergio.sastre.composable.preview.scanner.android.AndroidComposablePreviewScanner
 import java.io.File

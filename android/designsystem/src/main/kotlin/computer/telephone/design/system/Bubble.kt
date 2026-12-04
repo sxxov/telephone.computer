@@ -104,17 +104,20 @@ private val TimelineRow.bubbleShape: RoundedCornerShape
         }
     }
 
-// A message row of text with nothing else, as a skeleton stands in for one and as the boards build theirs: no quote,
-// no reactions and no memory mark, sent at the epoch, whose time the bubble does not read, alone in its run unless run
-// says otherwise.
-internal fun makeSampleRow(
+// A message row of text with nothing else, as a skeleton stands in for one, as the boards build theirs and as the
+// feature modules' previews and tests do: no quote, no reactions and no memory mark, sent at the epoch, whose time the
+// bubble does not read, its words its key, alone in its run unless run says otherwise. Public because those modules
+// cannot see designsystem's internals; a row that needs another key or time copies it.
+fun makeSampleRow(
     text: String,
     fromMe: Boolean = false,
     status: MessageStatus = MessageStatus.READ,
     run: RunPosition = RunPosition.ALONE,
+    senderName: String = "",
 ): TimelineRow =
     TimelineRow(
         key = text,
+        senderName = senderName,
         fromMe = fromMe,
         text = text,
         sentAt = Instant.EPOCH,
@@ -122,7 +125,7 @@ internal fun makeSampleRow(
         quote = TimelineRow.Quote.Empty,
         memory = MemoryMark.NONE,
         run = run,
-        summary = MessageSummary(fromMe = fromMe, text = text, mediaKind = MediaKind.NONE),
+        summary = MessageSummary(senderName = senderName, fromMe = fromMe, text = text, mediaKind = MediaKind.NONE),
     )
 
 // A row as wide as the timeline with the bubble on its side, offered all of it but the far side (Layout.bubbleFarSide),

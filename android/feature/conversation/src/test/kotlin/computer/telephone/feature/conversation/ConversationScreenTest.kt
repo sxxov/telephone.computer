@@ -18,6 +18,7 @@ import computer.telephone.core.client.ChatRow
 import computer.telephone.core.client.HistorySync
 import computer.telephone.design.system.LARGEST_FONT_SCALE
 import computer.telephone.design.system.TelephoneTheme
+import computer.telephone.design.system.makeSampleRow
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -45,7 +46,7 @@ class ConversationScreenTest {
                                 capabilities = ChatCapabilities(),
                                 history = ChatHistory(sync = HistorySync.DEFAULT),
                             ),
-                        rows = listOf(makeRow("long", text = long), makeRow("now", mine = true)),
+                        rows = listOf(makeSampleRow(long).copy(key = "long"), makeSampleRow("now", fromMe = true)),
                         sheetOpen = true,
                         onSend = {},
                     )

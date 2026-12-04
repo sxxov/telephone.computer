@@ -38,7 +38,7 @@ fun MessageStatusMark(
     val em = with(LocalDensity.current) { style.fontSize.toDp() }
     val quiet = if (on == MarkSurface.Mine) colors.textOnMineSecondary else colors.textSecondary
     val strong = if (on == MarkSurface.Mine) colors.textOnMine else colors.textPrimary
-    val label = stringResource(describeStatus(status))
+    val label = stringResource(pickStatusLabelResource(status))
     Box(
         modifier = modifier.clearAndSetSemantics { contentDescription = label },
         contentAlignment = if (on == MarkSurface.Mine) Alignment.CenterEnd else Alignment.CenterStart,
@@ -86,7 +86,7 @@ enum class MarkSurface {
 // The word joiner keeps the last space from hanging off the line unmeasured.
 internal const val STATUS_ROOM = "\u2009\u2003\u2002\u2060"
 
-private fun describeStatus(status: MessageStatus) =
+private fun pickStatusLabelResource(status: MessageStatus) =
     when (status) {
         MessageStatus.SENT -> R.string.ds_status_sent
         MessageStatus.DELIVERED -> R.string.ds_status_delivered

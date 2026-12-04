@@ -19,12 +19,12 @@ private fun stripAndHandOn(throwable: Throwable): Throwable {
     return handed.single()
 }
 
-// Each throwable in a trace: its cause and suppressed throwables, each once.
-private fun Throwable.listAll(seen: MutableSet<Throwable> = mutableSetOf()): List<Throwable> =
+private fun Throwable.listThrowableGraph(seen: MutableSet<Throwable> = mutableSetOf()): List<Throwable> =
     if (!seen.add(this)) {
         emptyList()
     } else {
-        listOf(this) + listOfNotNull(cause).flatMap { it.listAll(seen) } + suppressed.flatMap { it.listAll(seen) }
+        listOf(this) + listOfNotNull(cause).flatMap { it.listThrowableGraph(seen) } +
+            suppressed.flatMap { it.listThrowableGraph(seen) }
     }
 
 // The copy and the original are alike but for their messages: each class kept or stood in for, with the same frames.
@@ -34,8 +34,8 @@ private fun assertCopied(
 ) {
     val trace = copy.stackTraceToString()
     assertFalse(SENTINEL in trace, trace)
-    val originals = original.listAll()
-    val copies = copy.listAll()
+    val originals = original.listThrowableGraph()
+    val copies = copy.listThrowableGraph()
     assertEquals(originals.size, copies.size, trace)
     originals.zip(copies).forEach { (from, to) ->
         assertNull(to.message, trace)

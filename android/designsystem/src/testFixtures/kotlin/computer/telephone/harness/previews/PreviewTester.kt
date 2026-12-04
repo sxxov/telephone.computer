@@ -1,4 +1,4 @@
-package computer.telephone.design.system
+package computer.telephone.harness.previews
 
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.ComposeTestRule

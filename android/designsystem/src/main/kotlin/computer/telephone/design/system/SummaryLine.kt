@@ -77,16 +77,23 @@ fun SummaryLine(
         }
     }
     if (summary.mediaKind != MediaKind.VOICE || summary.deleted) {
-        SkeletonText(line(wordsOf(summary)), style, modifier, lines = lines, inlineContent = inline)
+        SkeletonText(line(resolveSummaryText(summary)), style, modifier, lines = lines, inlineContent = inline)
         return
     }
-    val whole = line(wordsOf(summary))
+    val whole = line(resolveSummaryText(summary))
     Layout(
         contents =
             listOf(
                 { SkeletonText(whole, style, lines = lines, inlineContent = inline) },
                 { SkeletonText(whole, style, lines = lines.first..Int.MAX_VALUE, inlineContent = inline) },
-                { SkeletonText(line(formatLength(summary.durationMs)), style, lines = lines, inlineContent = inline) },
+                {
+                    SkeletonText(
+                        line(formatVoiceDuration(summary.durationMs)),
+                        style,
+                        lines = lines,
+                        inlineContent = inline,
+                    )
+                },
             ),
         modifier = modifier,
         measurePolicy = WholeOrLength,
@@ -165,16 +172,14 @@ private fun makeInlineGlyph(
         Icon(symbol, contentDescription = null, tint = ink)
     }
 
-// The caption, file name or contact's name the core sends, or with none, the kind's word. A voice note has no caption:
-// its word and its length.
 @Composable
-private fun wordsOf(summary: MessageSummary): String {
+private fun resolveSummaryText(summary: MessageSummary): String {
     if (summary.mediaKind != MediaKind.VOICE && summary.text.isNotEmpty()) return summary.text
     return when (summary.mediaKind) {
         MediaKind.NONE -> summary.text
         MediaKind.PHOTO -> stringResource(R.string.ds_kind_photo)
         MediaKind.VIDEO -> stringResource(R.string.ds_kind_video)
-        MediaKind.VOICE -> stringResource(R.string.ds_kind_voice, formatLength(summary.durationMs))
+        MediaKind.VOICE -> stringResource(R.string.ds_kind_voice, formatVoiceDuration(summary.durationMs))
         MediaKind.AUDIO -> stringResource(R.string.ds_kind_audio)
         MediaKind.DOCUMENT -> stringResource(R.string.ds_kind_document)
         MediaKind.STICKER -> stringResource(R.string.ds_kind_sticker)
@@ -185,7 +190,7 @@ private fun wordsOf(summary: MessageSummary): String {
 }
 
 // A voice note's length as the source writes it, minutes and two-digit seconds ("0:07"), to the nearest second.
-private fun formatLength(durationMs: Int): String {
+private fun formatVoiceDuration(durationMs: Int): String {
     val seconds = (durationMs + MS_PER_SECOND / 2) / MS_PER_SECOND
     return "%d:%02d".format(seconds / SECONDS_PER_MINUTE, seconds % SECONDS_PER_MINUTE)
 }

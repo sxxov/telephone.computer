@@ -36,7 +36,7 @@ class PreviewSnapshotsConvention : Plugin<Project> {
                     includePrivatePreviews.set(true)
                     // Each variant's snapshot, then ATF's audit of it (designsystem's test fixture), over the previews
                     // the options above find.
-                    testerQualifiedClassName.set("computer.telephone.design.system.PreviewTester")
+                    testerQualifiedClassName.set("computer.telephone.harness.previews.PreviewTester")
                     useScanOptionParametersInTester.set(true)
                     // At the API level the app targets, as every other JVM test here runs, so a snapshot never draws a
                     // platform the app does not target and the host keeps one Robolectric jar. The tie has a cost: a

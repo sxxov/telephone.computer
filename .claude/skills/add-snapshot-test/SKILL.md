@@ -33,7 +33,7 @@ description: Snapshot a design system component's board or a feature screen (L3)
   module's, as `android/designsystem/src/test/snapshots`, at the catalogue's `android-sdk`, which Robolectric gates.
   `android/designsystem/src/main/kotlin/computer/telephone/design/system/Board.kt#BoardPreviews`: the three variants
   on a Pixel 8's width, a board an image; `#ScreenPreviews` in the same file: the whole Pixel 8, a screen an image.
-  `android/designsystem/src/testFixtures/kotlin/computer/telephone/design/system/PreviewTester.kt#PreviewTester`:
+  `android/designsystem/src/testFixtures/kotlin/computer/telephone/harness/previews/PreviewTester.kt#PreviewTester`:
   each variant's snapshot, then ATF's audit of it, failing at its Error level (a missing label, a cut target).
 - iOS: `ios/Packages/DesignSystem/Catalogue/Tests/BoardSnapshotTests.swift#BoardSnapshotTests`: each sample alone in
   the app's window, where Liquid Glass draws, at `perceptualPrecision` 0.98, as `<Board>.<n>-<variant>.png`;

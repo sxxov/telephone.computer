@@ -37,9 +37,8 @@ import kotlinx.coroutines.flow.runningFold
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
-// observeTimelineRows is a chat's rows as the core streams them, oldest first: the complete first snapshot, then each
-// update applied to the rows before it. Nothing is emitted before the snapshot, so the first frame is complete (RFC
-// 6.4). Decoding and applying run off the main thread, so a snapshot of thousands of rows costs no frame.
+// Nothing is emitted before the core's first snapshot, so the first frame is complete (RFC 6.4). Decoding and applying
+// run off the main thread, so a snapshot of thousands of rows costs no frame.
 fun CoreAPI.observeTimelineRows(request: ObserveTimelineRequest): Flow<List<TimelineRow>> =
     observeTimeline(request)
         .runningFold(null as List<TimelineRow>?) { rows, update -> update.applyTo(rows.orEmpty()) }
