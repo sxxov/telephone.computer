@@ -68,6 +68,10 @@ func TestLoadTakesAPlanWithNoFeaturesOrAFeatureStillAtDesign(t *testing.T) {
 	if _, err := Load(root); err != nil {
 		t.Errorf("Load with a feature at design = %v", err)
 	}
+	noted := strings.Replace(makeFeature("sending", featureBuilding), "## Design", "## Design (as built today)", 1)
+	if _, err := Load(planWithFeatures(t, map[string]string{"sending": noted}, makeTicket("V2-01", todo, "10"))); err != nil {
+		t.Errorf("Load with a heading that carries a note = %v", err)
+	}
 }
 
 // Load refuses a feature file it cannot trust, naming what is wrong.
@@ -82,6 +86,7 @@ func TestLoadRefusesAFeatureItCannotTrust(t *testing.T) {
 		{"a status it lacks", head + "status: done\n---\n" + featureSkeleton, `status "done"`},
 		{"an owner that is no role", strings.Replace(makeFeature("sending", featureBuilding), "core-engineer", "wizard", 1), `owner "wizard"`},
 		{"no owner", "---\nid: sending\nkind: feature\nstatus: building\n---\n" + featureSkeleton, `owner ""`},
+		{"a heading that only starts as a section's", head + "status: building\n---\n## Outcome\n\n## Designs\n\n## What is wrong\n\n## Slices\n", `no "## Design" heading`},
 		{"a section's heading missing once built", head + "status: building\n---\n## Outcome\n\n## Design\n\n## Slices\n", `no "## What is wrong" heading`},
 		{"no frontmatter", "## Outcome\n", "does not start with --- frontmatter"},
 	} {

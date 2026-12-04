@@ -27,7 +27,7 @@ import (
 // errRefused marks a verb refused for what it was asked, rather than a failure to read or write.
 var errRefused = errors.New("refused")
 
-// idVerbs are the verbs that act on one ticket, named by its id.
+// idVerbs are the verbs that act on one ticket, named by its id; of these a feature takes show and set.
 var idVerbs = []string{"show", "start", "review-me", "verdict", "done", "set"}
 
 const usage = `usage: mise run t <verb> [flags] [args]; every verb takes -json

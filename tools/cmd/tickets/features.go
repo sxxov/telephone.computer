@@ -126,12 +126,19 @@ func (p *Plan) checkFeature(f Feature, name string) error {
 	}
 	lines := strings.Split(f.Body, "\n")
 	for _, section := range featureSections {
-		if !slices.Contains(lines, "## "+section) {
+		if !slices.ContainsFunc(lines, func(line string) bool { return isSectionHeading(line, section) }) {
 			return fmt.Errorf("status %q, but no \"## %s\" heading: from design on, a feature's body has %s", f.readStatus(),
 				section, strings.Join(featureSections, ", "))
 		}
 	}
 	return nil
+}
+
+// isSectionHeading reports whether line is section's "## " heading, which an owner may follow with a note: "## Design
+// (as built on main)".
+func isSectionHeading(line, section string) bool {
+	rest, ok := strings.CutPrefix(line, "## "+section)
+	return ok && (rest == "" || strings.HasPrefix(rest, " "))
 }
 
 // checkFeatureNamed checks that the feature t names, if any, has a file.
