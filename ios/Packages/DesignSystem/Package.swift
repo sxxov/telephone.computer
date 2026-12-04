@@ -11,6 +11,7 @@ let package = Package(
     products: [.library(name: "DesignSystem", targets: ["DesignSystem"])],
     dependencies: [.package(path: "../CoreClient")],
     targets: [
-        .target(name: "DesignSystem", dependencies: ["CoreClient"], swiftSettings: [.defaultIsolation(MainActor.self)])
+        .target(name: "DesignSystem", dependencies: ["CoreClient"], swiftSettings: [.defaultIsolation(MainActor.self)]),
+        .testTarget(name: "DesignSystemTests", dependencies: ["DesignSystem"]),
     ]
 )

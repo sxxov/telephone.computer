@@ -6,7 +6,7 @@ import Testing
 /// A drag on the reply sheet's head (SU-3): the sheet shrinks to its small size first, and the same drag then scrolls
 /// its options back, and one that goes on past both collapses it. The board's last ReplySheet sample draws the shrunk
 /// sheet.
-struct SheetDragTests {
+@MainActor struct SheetDragTests {
     @Test func aDragDownShrinksTheSheetThenScrollsItsOptions() {
         let drag = SheetDrag(height: 300, small: 120)
         let short = drag.split(100)

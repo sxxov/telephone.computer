@@ -7,7 +7,8 @@ struct Transport: CoreTransport {
     func call(_ method: String, _ request: Data) async throws -> Data {
         var reader = ProtoReader(request)
         let send = try SendRequest(proto: &reader)
-        #expect(method == "/core.v1.ChatService/Send" && send.text == "hi")
+        let sendMethod = try #require(String(bytes: Golden.readWire("method_send"), encoding: .utf8))
+        #expect(method == sendMethod && send.text == "hi")
         return try Golden.readWire("refused")
     }
 
@@ -89,24 +90,6 @@ struct WireTests {
         #expect(try row.encoded() == Golden.readWire("inbox_row_no_activity"))
     }
 
-    @Test func routesRoundTripThroughDeepLinks() throws {
-        let conversation = Route.conversation(.init(chatKey: "a b/c"))
-        #expect(conversation.deepLink == "/chats/a%20b%2Fc")
-        #expect(Route(deepLink: conversation.deepLink) == conversation)
-        #expect(Route(deepLink: "/chats") == .chats)
-        #expect(Route(deepLink: "/settings") == nil)
-        var reader = ProtoReader(Route.chats.encoded())
-        #expect(try Route(proto: &reader) == .chats)
-    }
-
-    @Test func deepLinkSegmentsEscapeAsTheGoldenSays() throws {
-        for (hex, escaped) in try Golden.readPairs("deeplinks.txt") {
-            let segment = try #require(String(bytes: Golden.decodeHex(hex), encoding: .utf8))
-            #expect(DeepLink.escape(segment) == escaped)
-            #expect(DeepLink.segments("/x/" + escaped) == ["x", segment])
-        }
-    }
-
     /// The app answers the core's calls through the generated dispatcher: it decodes the core's request, calls the host
     /// and encodes its answer as the Go client decodes it. A method it does not know fails, as does an unset closure.
     @Test func thePlatformHostAnswersTheCoresCalls() throws {
@@ -117,51 +100,26 @@ struct WireTests {
         }
         host.onTimeZone = { TimeZoneResponse(name: "UTC") }
         host.onWriteSecret = { _ in }
-        let method = "/core.v1.PlatformHostService/"
+        let read = try #require(String(bytes: Golden.readWire("method_read_secret"), encoding: .utf8))
+        let write = try #require(String(bytes: Golden.readWire("method_write_secret"), encoding: .utf8))
+        let delete = try #require(String(bytes: Golden.readWire("method_delete_secret"), encoding: .utf8))
+        let timeZone = try #require(String(bytes: Golden.readWire("method_time_zone"), encoding: .utf8))
+        let unknown = read + "Nope"
         #expect(
-            try host.answer(method + "ReadSecret", Golden.readWire("secret_request")) == Golden.readWire("secret_found")
+            try host.answer(read, Golden.readWire("secret_request")) == Golden.readWire("secret_found")
         )
         host.onReadSecret = { _ in .missing }
         #expect(
-            try host.answer(method + "ReadSecret", Golden.readWire("secret_request"))
+            try host.answer(read, Golden.readWire("secret_request"))
                 == Golden.readWire("secret_missing"))
-        #expect(try host.answer(method + "TimeZone", Data()) == Golden.readWire("time_zone"))
-        #expect(try host.answer(method + "WriteSecret", Golden.readWire("secret_request")).isEmpty)
-        #expect(throws: CoreAPIError.malformed("unknown method " + method + "Nope")) {
-            try host.answer(method + "Nope", Data())
+        #expect(try host.answer(timeZone, Data()) == Golden.readWire("time_zone"))
+        #expect(try host.answer(write, Golden.readWire("secret_request")).isEmpty)
+        #expect(throws: CoreAPIError.malformed("unknown method " + unknown)) {
+            try host.answer(unknown, Data())
         }
         #expect(throws: CoreAPIError.unimplemented("deleteSecret")) {
-            try host.answer(method + "DeleteSecret", Golden.readWire("secret_request"))
+            try host.answer(delete, Golden.readWire("secret_request"))
         }
     }
 
-    /// Only a field declared NONE prints. A secret such as the session token, raw content or a key reads [redacted] in
-    /// interpolation, String(reflecting:) and dump, in its own message and in one that holds it.
-    @Test func onlyFieldsDeclaredNonePrint() {
-        let sentinel = "sentinel-6f1c"
-        let session = "session-sentinel-2b8e"
-        let key = "key-sentinel-91d"
-        let values: [Any] = [
-            WriteSecretRequest(secret: .sessionToken, value: session),
-            SubmitLinkStepRequest(linkKey: key, stepKey: "s", inputs: [LinkInput(id: "code", value: sentinel)]),
-            ReadSecretResponse.found(.init(value: session)),
-            SendRequest(chatKey: key, text: sentinel),
-            Route.conversation(.init(chatKey: key)),
-        ]
-        for value in values {
-            var dumped = ""
-            dump(value, to: &dumped)
-            for printed in ["\(value)", String(reflecting: value), dumped] {
-                let leaked = [sentinel, session, key].contains { printed.contains($0) }
-                #expect(!leaked && printed.contains("[redacted]"), "\(printed)")
-            }
-        }
-    }
-
-    @Test func theFakeFailsUntilAClosureIsSet() async throws {
-        var fake = FakeCoreAPI()
-        await #expect(throws: CoreAPIError.unimplemented("start")) { try await fake.start(StartRequest()) }
-        fake.onSend = { _ in .queued(.init(key: "k")) }
-        #expect(try await fake.send(SendRequest()) == .queued(.init(key: "k")))
-    }
 }

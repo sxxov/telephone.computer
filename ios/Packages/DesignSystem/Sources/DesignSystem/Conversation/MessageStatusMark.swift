@@ -107,7 +107,7 @@ public struct MessageStatusMark: View {
 }
 
 extension MessageStatus {
-    /// Whether sending the message failed, retryable or not: its mark is beside the bubble, with its Retry.
+    /// A failed send's mark sits beside the bubble so the message changes in place.
     var failed: Bool { self == .failedRetryable || self == .failedPermanent }
 }
 

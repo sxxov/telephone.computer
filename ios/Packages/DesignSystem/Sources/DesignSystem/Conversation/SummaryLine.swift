@@ -132,30 +132,6 @@ private struct WithinLines: Layout {
     private static let tolerance: CGFloat = 0.5
 }
 
-extension Text {
-    /// The notice a message deleted for everyone shows in place of its words, the person's own named as theirs.
-    static func makeDeletedNotice(fromMe: Bool) -> Text {
-        fromMe ? Text("You deleted this message") : Text("This message was deleted")
-    }
-
-    /// The notice after its glyph, in italics, as the bubble, the preview and a quote write it.
-    static func makeDeletedLine(fromMe: Bool) -> Text {
-        Text("\(Image(systemName: "nosign")) \(makeDeletedNotice(fromMe: fromMe))").italic()
-    }
-}
-
-extension MessageSummary {
-    /// A message in one line, as the boards' quotes and previews build theirs: of text alone unless a kind is given.
-    nonisolated static func makeSample(
-        _ text: String, senderName: String = "", fromMe: Bool = false, kind: MediaKind = .noMediaKind,
-        durationMs: UInt32 = 0, deleted: Bool = false
-    ) -> MessageSummary {
-        MessageSummary(
-            senderName: senderName, fromMe: fromMe, text: text, mediaKind: kind, durationMs: durationMs,
-            deleted: deleted)
-    }
-}
-
 #if DEBUG
     struct SummaryLineBoard: BoardSource {
         var board: Board {

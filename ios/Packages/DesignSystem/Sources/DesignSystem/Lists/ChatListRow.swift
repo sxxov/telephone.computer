@@ -128,30 +128,6 @@ public struct ChatListRow: View {
     }
 }
 
-extension InboxRow {
-    /// A chat row with a title, its initials and a preview, and nothing else, as the skeleton row stands in for one
-    /// and as the boards build theirs: last active at the epoch, whose time the row does not read. change sets what
-    /// else a board shows.
-    static func makeSample(
-        _ title: String, initials: String, _ preview: InboxPreview, _ change: (inout InboxRow) -> Void = { _ in }
-    ) -> InboxRow {
-        var row = InboxRow(
-            key: title, title: title, kind: .direct, preview: preview, lastActivityAt: Date(timeIntervalSince1970: 0),
-            initials: initials)
-        change(&row)
-        return row
-    }
-}
-
-extension InboxPreview.Message {
-    /// A preview of someone's message, or with fromMe, of the person's own.
-    static func makeSample(
-        _ text: String, fromMe: Bool = false, status: MessageStatus = .read, senderName: String = ""
-    ) -> InboxPreview.Message {
-        InboxPreview.Message(summary: .makeSample(text, senderName: senderName, fromMe: fromMe), status: status)
-    }
-}
-
 #if DEBUG
     struct ChatListRowBoard: BoardSource {
         var board: Board {

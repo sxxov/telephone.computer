@@ -93,7 +93,14 @@ func TestWireBytesTheAppsDecode(t *testing.T) {
 		"inbox_row_no_activity": &corev1.InboxRow{Key: "a", Kind: corev1.ChatKind_CHAT_KIND_DIRECT,
 			Preview: &corev1.InboxPreview{Preview: &corev1.InboxPreview_Empty_{Empty: &corev1.InboxPreview_Empty{}}}},
 	}
-	lines := map[string]string{"delimited": encodeDelimitedHex(t, values["changes"], values["time_zone"])}
+	lines := map[string]string{
+		"delimited":            encodeDelimitedHex(t, values["changes"], values["time_zone"]),
+		"method_send":          hex.EncodeToString([]byte(corev1.ChatServiceSendProcedure)),
+		"method_read_secret":   hex.EncodeToString([]byte(corev1.PlatformHostServiceReadSecretProcedure)),
+		"method_write_secret":  hex.EncodeToString([]byte(corev1.PlatformHostServiceWriteSecretProcedure)),
+		"method_delete_secret": hex.EncodeToString([]byte(corev1.PlatformHostServiceDeleteSecretProcedure)),
+		"method_time_zone":     hex.EncodeToString([]byte(corev1.PlatformHostServiceTimeZoneProcedure)),
+	}
 	for name, m := range values {
 		lines[name] = golden.EncodeHex(t, m)
 	}

@@ -8,7 +8,6 @@ extension View {
     }
 }
 
-/// Skeleton draws the content's own layout, its words as bars of the skeleton ink.
 private struct Skeleton: ViewModifier {
     let active: Bool
 

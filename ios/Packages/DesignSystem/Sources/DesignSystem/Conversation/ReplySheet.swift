@@ -131,14 +131,16 @@ public struct ReplySheet: View {
             .onChanged { drag in
                 let begin = start ?? (shown.height, shown.offset)
                 start = begin
-                let split = makeSheetDrag(begin).split(drag.translation.height)
+                let split = makeSheetDrag(startHeight: begin.height).split(drag.translation.height)
                 wanted = split.height
                 position.scrollTo(y: max(0, begin.offset - split.rest))
             }
             .onEnded { drag in
                 let begin = start ?? (shown.height, shown.offset)
                 start = nil
-                if makeSheetDrag(begin).collapses(drag.translation.height, scrolled: begin.offset) { onCollapse() }
+                if makeSheetDrag(startHeight: begin.height).collapses(drag.translation.height, scrolled: begin.offset) {
+                    onCollapse()
+                }
             }
     }
 
@@ -148,9 +150,8 @@ public struct ReplySheet: View {
         shown.firstRow + Tokens.Space.x0_5 + Tokens.Layout.sheetOptionsFade
     }
 
-    /// The drag that began with the options at begin's height.
-    private func makeSheetDrag(_ begin: (height: CGFloat, offset: CGFloat)) -> SheetDrag {
-        SheetDrag(height: begin.height, small: shown.ask + smallRows)
+    private func makeSheetDrag(startHeight: CGFloat) -> SheetDrag {
+        SheetDrag(height: startHeight, small: shown.ask + smallRows)
     }
 
     /// The Ask field, floating on Liquid Glass as the options' bar, so they scroll on under it with a soft edge.
@@ -265,27 +266,6 @@ public struct ReplySheet: View {
         let count = option.memoryCount.formatted()
         let memories = option.memoryCount == 1 ? "From \(count) memory" : "From \(count) memories"
         return option.spaceName.isEmpty ? memories : "\(memories) · \(option.spaceName)"
-    }
-}
-
-/// One drag of the reply sheet's head, split between the sheet and its options (SU-3): down, the sheet gives up height
-/// until its small size, and the options' scroll takes the rest; up, the sheet takes it all back, as far as its layout
-/// lets it. A drag that ends past both, and `Layout.sheetCollapseDrag` down in all, collapses the sheet. height is the
-/// options' height, Ask's included, as the drag began, and small the least the drag leaves.
-struct SheetDrag {
-    let height: CGFloat
-    let small: CGFloat
-
-    /// The options' height after a drag by distance points (down is positive), and the rest, which scrolls them back.
-    func split(_ distance: CGFloat) -> (height: CGFloat, rest: CGFloat) {
-        let taken = min(distance, max(0, height - small))
-        return (height - taken, distance - taken)
-    }
-
-    /// Whether a drag that ends at distance points (down is positive) collapses the sheet, its options scrolled offset
-    /// points as it began: past what the sheet gives up and the scroll back takes, and the collapse distance in all.
-    func collapses(_ distance: CGFloat, scrolled offset: CGFloat) -> Bool {
-        distance > max(0, height - small) + max(0, offset) && distance >= Tokens.Layout.sheetCollapseDrag
     }
 }
 
