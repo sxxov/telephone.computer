@@ -334,7 +334,9 @@ type TimelineRow struct {
 	Run RunPosition `protobuf:"varint,12,opt,name=run,proto3,enum=core.v1.RunPosition" json:"run,omitempty"`
 	// The message in one line, as a reply to it quotes it, whose sender_name is its sender's: the reply strip draws it
 	// while the user replies to this message.
-	Summary       *MessageSummary `protobuf:"bytes,13,opt,name=summary,proto3" json:"summary,omitempty"`
+	Summary *MessageSummary `protobuf:"bytes,13,opt,name=summary,proto3" json:"summary,omitempty"`
+	// Set on the first row of a day in the device's time zone.
+	OpensDay      bool `protobuf:"varint,14,opt,name=opens_day,json=opensDay,proto3" json:"opens_day,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -458,6 +460,13 @@ func (x *TimelineRow) GetSummary() *MessageSummary {
 		return x.Summary
 	}
 	return nil
+}
+
+func (x *TimelineRow) GetOpensDay() bool {
+	if x != nil {
+		return x.OpensDay
+	}
+	return false
 }
 
 // MessageSummary is a message in one line, as the chat list's preview and a reply's quote draw it. Each app draws the
@@ -645,7 +654,9 @@ type TimelineRow_Reaction struct {
 	// The emoji.
 	Emoji string `protobuf:"bytes,1,opt,name=emoji,proto3" json:"emoji,omitempty"`
 	// How many people reacted with it.
-	Count         uint32 `protobuf:"varint,2,opt,name=count,proto3" json:"count,omitempty"`
+	Count uint32 `protobuf:"varint,2,opt,name=count,proto3" json:"count,omitempty"`
+	// Set when this account reacted with this emoji.
+	Mine          bool `protobuf:"varint,3,opt,name=mine,proto3" json:"mine,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -692,6 +703,13 @@ func (x *TimelineRow_Reaction) GetCount() uint32 {
 		return x.Count
 	}
 	return 0
+}
+
+func (x *TimelineRow_Reaction) GetMine() bool {
+	if x != nil {
+		return x.Mine
+	}
+	return false
 }
 
 // Message is the quoted message.
@@ -783,7 +801,7 @@ var File_core_v1_timeline_proto protoreflect.FileDescriptor
 
 const file_core_v1_timeline_proto_rawDesc = "" +
 	"\n" +
-	"\x16core/v1/timeline.proto\x12\acore.v1\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x18privacy/v1/privacy.proto\"\xae\x06\n" +
+	"\x16core/v1/timeline.proto\x12\acore.v1\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x18privacy/v1/privacy.proto\"\xdf\x06\n" +
 	"\vTimelineRow\x12\x16\n" +
 	"\x03key\x18\x01 \x01(\tB\x04\x88\xb5\x18\x02R\x03key\x12%\n" +
 	"\vsender_name\x18\x02 \x01(\tB\x04\x88\xb5\x18\x01R\n" +
@@ -799,17 +817,19 @@ const file_core_v1_timeline_proto_rawDesc = "" +
 	" \x01(\bR\adeleted\x12+\n" +
 	"\x06memory\x18\v \x01(\x0e2\x13.core.v1.MemoryMarkR\x06memory\x12&\n" +
 	"\x03run\x18\f \x01(\x0e2\x14.core.v1.RunPositionR\x03run\x121\n" +
-	"\asummary\x18\r \x01(\v2\x17.core.v1.MessageSummaryR\asummary\x1a\xe0\x01\n" +
+	"\asummary\x18\r \x01(\v2\x17.core.v1.MessageSummaryR\asummary\x12\x1b\n" +
+	"\topens_day\x18\x0e \x01(\bR\bopensDay\x1a\xe0\x01\n" +
 	"\x05Quote\x12>\n" +
 	"\amessage\x18\x01 \x01(\v2\".core.v1.TimelineRow.Quote.MessageH\x00R\amessage\x128\n" +
 	"\x05empty\x18\x02 \x01(\v2 .core.v1.TimelineRow.Quote.EmptyH\x00R\x05empty\x1a<\n" +
 	"\aMessage\x121\n" +
 	"\asummary\x18\x01 \x01(\v2\x17.core.v1.MessageSummaryR\asummary\x1a\a\n" +
 	"\x05EmptyB\a\n" +
-	"\x05quoteJ\x04\b\x03\x10\x04R\aunknown\x1a<\n" +
+	"\x05quoteJ\x04\b\x03\x10\x04R\aunknown\x1aP\n" +
 	"\bReaction\x12\x1a\n" +
 	"\x05emoji\x18\x01 \x01(\tB\x04\x88\xb5\x18\x01R\x05emoji\x12\x14\n" +
-	"\x05count\x18\x02 \x01(\rR\x05count\"\xd8\x01\n" +
+	"\x05count\x18\x02 \x01(\rR\x05count\x12\x12\n" +
+	"\x04mine\x18\x03 \x01(\bR\x04mine\"\xd8\x01\n" +
 	"\x0eMessageSummary\x12%\n" +
 	"\vsender_name\x18\x01 \x01(\tB\x04\x88\xb5\x18\x01R\n" +
 	"senderName\x12\x17\n" +

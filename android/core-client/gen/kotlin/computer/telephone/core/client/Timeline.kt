@@ -106,8 +106,10 @@ data class TimelineRow(
     // The message in one line, as a reply to it quotes it, whose sender_name is its sender's: the reply strip draws it
     // while the user replies to this message.
     val summary: MessageSummary,
+    // Set on the first row of a day in the device's time zone.
+    val opensDay: Boolean = false,
 ) : ObservedRow {
-    override fun toString(): String = "TimelineRow(key=[redacted], senderName=[redacted], fromMe=${fromMe}, text=[redacted], sentAt=${sentAt}, status=${status}, quote=${quote}, reactions=${reactions}, edited=${edited}, deleted=${deleted}, memory=${memory}, run=${run}, summary=${summary})"
+    override fun toString(): String = "TimelineRow(key=[redacted], senderName=[redacted], fromMe=${fromMe}, text=[redacted], sentAt=${sentAt}, status=${status}, quote=${quote}, reactions=${reactions}, edited=${edited}, deleted=${deleted}, memory=${memory}, run=${run}, summary=${summary}, opensDay=${opensDay})"
 
     // Quote is the message a reply quotes, or that the message shows no quote.
     sealed interface Quote {
@@ -169,27 +171,32 @@ data class TimelineRow(
         val emoji: String = "",
         // How many people reacted with it.
         val count: Int = 0,
+        // Set when this account reacted with this emoji.
+        val mine: Boolean = false,
     ) {
-        override fun toString(): String = "Reaction(emoji=[redacted], count=${count})"
+        override fun toString(): String = "Reaction(emoji=[redacted], count=${count}, mine=${mine})"
 
         companion object : ProtoCodec<TimelineRow.Reaction> {
             override fun read(r: ProtoReader): TimelineRow.Reaction {
                 var emoji = ""
                 var count = 0
+                var mine = false
                 while (true) {
                     val tag = r.next() ?: break
                     when (tag ushr 3) {
                         1 -> emoji = r.string()
                         2 -> count = r.uint32()
+                        3 -> mine = r.bool()
                         else -> r.skip(tag)
                     }
                 }
-                return TimelineRow.Reaction(emoji = emoji, count = count)
+                return TimelineRow.Reaction(emoji = emoji, count = count, mine = mine)
             }
 
             override fun write(w: ProtoWriter, value: TimelineRow.Reaction) {
                 w.string(1, value.emoji)
                 w.uint32(2, value.count)
+                w.bool(3, value.mine)
             }
         }
     }
@@ -209,6 +216,7 @@ data class TimelineRow(
             var memory: MemoryMark? = null
             var run: RunPosition? = null
             var summary: MessageSummary? = null
+            var opensDay = false
             while (true) {
                 val tag = r.next() ?: break
                 when (tag ushr 3) {
@@ -225,10 +233,11 @@ data class TimelineRow(
                     11 -> memory = r.enumValue(MemoryMark.entries)
                     12 -> run = r.enumValue(RunPosition.entries)
                     13 -> summary = r.message(MessageSummary)
+                    14 -> opensDay = r.bool()
                     else -> r.skip(tag)
                 }
             }
-            return TimelineRow(key = key, senderName = senderName, fromMe = fromMe, text = text, sentAt = required(sentAt, "core.v1.TimelineRow.sent_at"), status = required(status, "core.v1.TimelineRow.status"), quote = required(quote, "core.v1.TimelineRow.quote"), reactions = reactions, edited = edited, deleted = deleted, memory = required(memory, "core.v1.TimelineRow.memory"), run = required(run, "core.v1.TimelineRow.run"), summary = required(summary, "core.v1.TimelineRow.summary"))
+            return TimelineRow(key = key, senderName = senderName, fromMe = fromMe, text = text, sentAt = required(sentAt, "core.v1.TimelineRow.sent_at"), status = required(status, "core.v1.TimelineRow.status"), quote = required(quote, "core.v1.TimelineRow.quote"), reactions = reactions, edited = edited, deleted = deleted, memory = required(memory, "core.v1.TimelineRow.memory"), run = required(run, "core.v1.TimelineRow.run"), summary = required(summary, "core.v1.TimelineRow.summary"), opensDay = opensDay)
         }
 
         override fun write(w: ProtoWriter, value: TimelineRow) {
@@ -245,6 +254,7 @@ data class TimelineRow(
             w.enumValue(11, value.memory)
             w.enumValue(12, value.run)
             w.message(13, value.summary, MessageSummary)
+            w.bool(14, value.opensDay)
         }
     }
 }

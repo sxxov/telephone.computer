@@ -104,8 +104,10 @@ public struct TimelineRow: ObservedRow {
     /// The message in one line, as a reply to it quotes it, whose sender_name is its sender's: the reply strip draws it
     /// while the user replies to this message.
     public var summary: MessageSummary
+    /// Set on the first row of a day in the device's time zone.
+    public var opensDay: Bool
 
-    public init(key: String = "", senderName: String = "", fromMe: Bool = false, text: String = "", sentAt: Date, status: MessageStatus, quote: TimelineRow.Quote, reactions: [TimelineRow.Reaction] = [], edited: Bool = false, deleted: Bool = false, memory: MemoryMark, run: RunPosition, summary: MessageSummary) {
+    public init(key: String = "", senderName: String = "", fromMe: Bool = false, text: String = "", sentAt: Date, status: MessageStatus, quote: TimelineRow.Quote, reactions: [TimelineRow.Reaction] = [], edited: Bool = false, deleted: Bool = false, memory: MemoryMark, run: RunPosition, summary: MessageSummary, opensDay: Bool = false) {
         self.key = key
         self.senderName = senderName
         self.fromMe = fromMe
@@ -119,6 +121,7 @@ public struct TimelineRow: ObservedRow {
         self.memory = memory
         self.run = run
         self.summary = summary
+        self.opensDay = opensDay
     }
 
     /// Quote is the message a reply quotes, or that the message shows no quote.
@@ -147,10 +150,13 @@ public struct TimelineRow: ObservedRow {
         public var emoji: String
         /// How many people reacted with it.
         public var count: UInt32
+        /// Set when this account reacted with this emoji.
+        public var mine: Bool
 
-        public init(emoji: String = "", count: UInt32 = 0) {
+        public init(emoji: String = "", count: UInt32 = 0, mine: Bool = false) {
             self.emoji = emoji
             self.count = count
+            self.mine = mine
         }
     }
 }
@@ -198,6 +204,7 @@ extension TimelineRow: ProtoMessage {
         var memory: MemoryMark? = nil
         var run: RunPosition? = nil
         var summary: MessageSummary? = nil
+        var opensDay: Bool = false
         while let tag = try r.next() {
             switch tag.field {
             case 1: key = try r.string()
@@ -213,10 +220,11 @@ extension TimelineRow: ProtoMessage {
             case 11: memory = try r.enumValue(MemoryMark.self)
             case 12: run = try r.enumValue(RunPosition.self)
             case 13: summary = try r.message(MessageSummary.self)
+            case 14: opensDay = try r.bool()
             default: try r.skip(tag.wire)
             }
         }
-        self.init(key: key, senderName: senderName, fromMe: fromMe, text: text, sentAt: try required(sentAt, "core.v1.TimelineRow.sent_at"), status: try required(status, "core.v1.TimelineRow.status"), quote: try required(quote, "core.v1.TimelineRow.quote"), reactions: reactions, edited: edited, deleted: deleted, memory: try required(memory, "core.v1.TimelineRow.memory"), run: try required(run, "core.v1.TimelineRow.run"), summary: try required(summary, "core.v1.TimelineRow.summary"))
+        self.init(key: key, senderName: senderName, fromMe: fromMe, text: text, sentAt: try required(sentAt, "core.v1.TimelineRow.sent_at"), status: try required(status, "core.v1.TimelineRow.status"), quote: try required(quote, "core.v1.TimelineRow.quote"), reactions: reactions, edited: edited, deleted: deleted, memory: try required(memory, "core.v1.TimelineRow.memory"), run: try required(run, "core.v1.TimelineRow.run"), summary: try required(summary, "core.v1.TimelineRow.summary"), opensDay: opensDay)
     }
 
     func write(to w: inout ProtoWriter) {
@@ -233,12 +241,13 @@ extension TimelineRow: ProtoMessage {
         w.enumValue(11, memory)
         w.enumValue(12, run)
         w.message(13, summary)
+        w.bool(14, opensDay)
     }
 }
 
 extension TimelineRow: Redacting {
     public var customMirror: Mirror {
-        Mirror(self, children: ["key": Redacted(), "senderName": Redacted(), "fromMe": fromMe, "text": Redacted(), "sentAt": sentAt, "status": status, "quote": quote, "reactions": reactions, "edited": edited, "deleted": deleted, "memory": memory, "run": run, "summary": summary], displayStyle: .struct)
+        Mirror(self, children: ["key": Redacted(), "senderName": Redacted(), "fromMe": fromMe, "text": Redacted(), "sentAt": sentAt, "status": status, "quote": quote, "reactions": reactions, "edited": edited, "deleted": deleted, "memory": memory, "run": run, "summary": summary, "opensDay": opensDay], displayStyle: .struct)
     }
 }
 
@@ -284,25 +293,28 @@ extension TimelineRow.Reaction: ProtoMessage {
     init(proto r: inout ProtoReader) throws {
         var emoji: String = ""
         var count: UInt32 = 0
+        var mine: Bool = false
         while let tag = try r.next() {
             switch tag.field {
             case 1: emoji = try r.string()
             case 2: count = try r.uint32()
+            case 3: mine = try r.bool()
             default: try r.skip(tag.wire)
             }
         }
-        self.init(emoji: emoji, count: count)
+        self.init(emoji: emoji, count: count, mine: mine)
     }
 
     func write(to w: inout ProtoWriter) {
         w.string(1, emoji)
         w.uint32(2, count)
+        w.bool(3, mine)
     }
 }
 
 extension TimelineRow.Reaction: Redacting {
     public var customMirror: Mirror {
-        Mirror(self, children: ["emoji": Redacted(), "count": count], displayStyle: .struct)
+        Mirror(self, children: ["emoji": Redacted(), "count": count, "mine": mine], displayStyle: .struct)
     }
 }
 

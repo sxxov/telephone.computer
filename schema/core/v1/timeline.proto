@@ -37,6 +37,8 @@ message TimelineRow {
   // The message in one line, as a reply to it quotes it, whose sender_name is its sender's: the reply strip draws it
   // while the user replies to this message.
   MessageSummary summary = 13;
+  // Set on the first row of a day in the device's time zone.
+  bool opens_day = 14;
 
   // Quote is the message a reply quotes, or that the message shows no quote.
   message Quote {
@@ -69,6 +71,8 @@ message TimelineRow {
     string emoji = 1 [(privacy.v1.sensitivity) = SENSITIVITY_CONTENT];
     // How many people reacted with it.
     uint32 count = 2;
+    // Set when this account reacted with this emoji.
+    bool mine = 3;
   }
 }
 
