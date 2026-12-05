@@ -52,14 +52,16 @@ func TestObserveDraftShowsTheChatsOneRowEmptyUntilADraftIsWritten(t *testing.T) 
 				t.Fatalf("%s: kept %t (%v), want it kept", w.name, kept, err)
 			}
 			update, err := receiveNext(updates)
+			if err != nil || len(update.GetRows()) != 1 {
+				t.Fatalf("%s: the update holds %d rows (%v), want the chat's one", w.name, len(update.GetRows()), err)
+			}
 			want := w.revision
 			if w.text == "" {
 				want = 0
 			}
-			if err != nil || len(update.GetRows()) != 1 || update.GetRows()[0].GetText() != w.text ||
-				update.GetRows()[0].GetRevision() != want {
-				t.Errorf("%s: the row holds the text written %t at revision %d (%v); want it at %d", w.name,
-					update.GetRows()[0].GetText() == w.text, update.GetRows()[0].GetRevision(), err, want)
+			if row := update.GetRows()[0]; row.GetText() != w.text || row.GetRevision() != want {
+				t.Errorf("%s: the row holds the text written %t at revision %d; want it at %d", w.name,
+					row.GetText() == w.text, row.GetRevision(), want)
 			}
 		}
 	})

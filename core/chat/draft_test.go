@@ -2,21 +2,18 @@ package chat
 
 import (
 	"errors"
-	"io"
 	"testing"
 
 	corev1 "telephone.computer/core/api/gen/core/v1"
-	"telephone.computer/core/bridge"
 	"telephone.computer/core/harness/app"
 	"telephone.computer/core/store"
 	coredb "telephone.computer/core/store/gen"
 	"telephone.computer/shared/canon"
 	"telephone.computer/shared/harness/sink"
-	"telephone.computer/shared/logging"
 )
 
-// writeDraftChat writes a chat of the test network and returns its key.
-func writeDraftChat(t *testing.T, s *store.Store) string {
+// writeChat writes a chat of the test network and returns its key.
+func writeChat(t *testing.T, s *store.Store) string {
 	key := canon.FormatChatKey("testnet", "account", "c")
 	if err := s.Write(t.Context(), func(q *coredb.Queries) error {
 		account, err := q.ReadAccount(t.Context(), coredb.ReadAccountParams{Network: "testnet", LoginID: "account"})
@@ -37,7 +34,7 @@ func writeDraftChat(t *testing.T, s *store.Store) string {
 func TestASetDraftAtOrBelowTheStoredRevisionChangesNothing(t *testing.T) {
 	t.Parallel()
 	c, s := openService(t, app.Host{}, nil)
-	key := writeDraftChat(t, s)
+	key := writeChat(t, s)
 	newer := &corev1.SetDraftRequest{ChatKey: key, Text: sink.Sentinel, ReplyToKey: "7", Revision: 5}
 	if answer, err := c.SetDraft(t.Context(), newer); err != nil || answer.GetKept() == nil {
 		t.Fatalf("the first write answered kept %t (%v), want it kept", answer.GetKept() != nil, err)
@@ -64,7 +61,7 @@ func TestASetDraftAtOrBelowTheStoredRevisionChangesNothing(t *testing.T) {
 func TestASetDraftAfterARemovalIsTakenAtAnyRevision(t *testing.T) {
 	t.Parallel()
 	c, s := openService(t, app.Host{}, nil)
-	key := writeDraftChat(t, s)
+	key := writeChat(t, s)
 	for _, write := range []*corev1.SetDraftRequest{
 		{ChatKey: key, Text: "first", Revision: 5},
 		{ChatKey: key, Revision: 6},
@@ -79,22 +76,12 @@ func TestASetDraftAfterARemovalIsTakenAtAnyRevision(t *testing.T) {
 	}
 }
 
-// A draft for a chat the phone does not hold fails as a send to it does, and before Start both methods fail as the
-// store's read does.
+// A draft for a chat the phone does not hold fails as a send to it does.
 func TestSetDraftFailsForAChatThePhoneDoesNotHold(t *testing.T) {
 	t.Parallel()
 	c, _ := openService(t, app.Host{}, nil)
 	missing := &corev1.SetDraftRequest{ChatKey: "missing", Text: "text", Revision: 1}
 	if _, err := c.SetDraft(t.Context(), missing); !errors.Is(err, store.ErrNoChat) {
 		t.Errorf("a draft for a missing chat: %v, want store.ErrNoChat", err)
-	}
-	unstarted := New(app.Host{}.Serve(), func() (*store.Store, error) { return nil, errNotStarted },
-		func() (*bridge.Connector, error) { return nil, errNotStarted }, func() map[string]string { return nil },
-		logging.New(io.Discard))
-	if _, err := unstarted.SetDraft(t.Context(), missing); !errors.Is(err, errNotStarted) {
-		t.Errorf("SetDraft before Start: %v, want the store's read's error", err)
-	}
-	if err := unstarted.ObserveDraft(t.Context(), &corev1.ObserveDraftRequest{}, nil); !errors.Is(err, errNotStarted) {
-		t.Errorf("ObserveDraft before Start: %v, want the store's read's error", err)
 	}
 }

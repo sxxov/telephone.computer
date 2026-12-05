@@ -2,8 +2,6 @@ package store
 
 import (
 	"context"
-	"database/sql"
-	"errors"
 	"time"
 
 	corev1 "telephone.computer/core/api/gen/core/v1"
@@ -35,21 +33,19 @@ func (s *Store) ObserveDraft(ctx context.Context, req *corev1.ObserveDraftReques
 // chat fails with ErrNoChat.
 func (s *Store) SetDraft(ctx context.Context, req *corev1.SetDraftRequest) (kept bool, err error) {
 	err = s.Write(ctx, func(q *coredb.Queries) error {
-		chat, missing := q.LoadChat(ctx, req.ChatKey)
-		if errors.Is(missing, sql.ErrNoRows) {
-			return ErrNoChat
-		} else if missing != nil {
-			return missing
+		chat, err := findChatID(ctx, q, req.ChatKey)
+		if err != nil {
+			return err
 		}
 		// SQLite's integers stop at int64's range, a count no app's composer reaches.
-		written, err := q.UpsertDraft(ctx, coredb.UpsertDraftParams{ChatID: chat.ID, Text: req.Text,
+		written, err := q.UpsertDraft(ctx, coredb.UpsertDraftParams{ChatID: chat, Text: req.Text,
 			ReplyTo: req.ReplyToKey, Revision: int64(req.Revision)})
 		if err != nil || written == 0 {
 			return err
 		}
 		kept = true
 		if req.Text == "" && req.ReplyToKey == "" {
-			return q.DeleteDraft(ctx, chat.ID)
+			return q.DeleteDraft(ctx, chat)
 		}
 		return nil
 	})

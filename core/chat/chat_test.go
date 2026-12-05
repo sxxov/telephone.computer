@@ -54,6 +54,12 @@ func TestEachMethodFailsAsItsReadDoesBeforeStart(t *testing.T) {
 	if err := unstarted.ObserveChat(t.Context(), &corev1.ObserveChatRequest{}, nil); !errors.Is(err, errNotStarted) {
 		t.Errorf("ObserveChat before Start: %v, want the store's read's error", err)
 	}
+	if err := unstarted.ObserveDraft(t.Context(), &corev1.ObserveDraftRequest{}, nil); !errors.Is(err, errNotStarted) {
+		t.Errorf("ObserveDraft before Start: %v, want the store's read's error", err)
+	}
+	if _, err := unstarted.SetDraft(t.Context(), &corev1.SetDraftRequest{}); !errors.Is(err, errNotStarted) {
+		t.Errorf("SetDraft before Start: %v, want the store's read's error", err)
+	}
 	c, _ := openService(t, app.Host{}, nil)
 	full := &corev1.SetHistorySyncRequest{ChatKey: "c", Sync: corev1.HistorySync_HISTORY_SYNC_FULL}
 	if _, err := c.SetHistorySync(t.Context(), full); !errors.Is(err, errNotStarted) {

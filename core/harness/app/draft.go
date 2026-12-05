@@ -12,8 +12,7 @@ import (
 var errDraftRead = errors.New("the draft's first snapshot is read")
 
 // ReadDraft reads the draft of the chat key names as the composer first draws it, through chat: the one row of the
-// stream's first snapshot, or nil once the chat is gone. A stream that fails marks t failed and reads nil; it never
-// stops t, so a test's observer may read a draft from a goroutine of its own.
+// stream's first snapshot, or nil once the chat is gone.
 func ReadDraft(t testing.TB, chat corev1.ChatService, key string) *corev1.Draft {
 	t.Helper()
 	var draft *corev1.Draft
@@ -25,7 +24,7 @@ func ReadDraft(t testing.TB, chat corev1.ChatService, key string) *corev1.Draft 
 			return errDraftRead
 		})
 	if !errors.Is(err, errDraftRead) {
-		t.Errorf("ObserveDraft of %s = %v; want its snapshot", key, err)
+		t.Fatalf("ObserveDraft of %s = %v; want its snapshot", key, err)
 	}
 	return draft
 }

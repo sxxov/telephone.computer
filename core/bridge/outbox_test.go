@@ -3,6 +3,7 @@ package bridge
 import (
 	"bytes"
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -840,7 +841,8 @@ func TestASendTakesItsChatsDraftInTheWriteThatMakesItsRow(t *testing.T) {
 				t.Fatalf("the draft was kept %t (%v), want it kept", kept, err)
 			}
 			if trigger != "" {
-				raw, err := store.OpenNetwork(path)
+				// A second connection plants the trigger, as nothing the core runs writes one; it waits out the writer.
+				raw, err := sql.Open("sqlite3", "file:"+path+"?_busy_timeout=5000")
 				if err != nil {
 					t.Fatal(err)
 				}
