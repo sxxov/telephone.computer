@@ -59,8 +59,8 @@ func findAnchorPosition(ctx context.Context, q *coredb.Queries, chatKey, anchorK
 }
 
 // readTimelineWindow reads up to limit rows of a chat in time order around anchor: about half at or before it and half
-// after, taking more from one side where the other runs out. It reads a row more on each side than the window holds,
-// where the chat has one, so each row's run is decided beside its neighbours and the window's edges cut no run.
+// after, taking more from one side where the other runs out. The extra row at each edge keeps a window from breaking
+// a run or opening a day mid-chat.
 func readTimelineWindow(ctx context.Context, q *coredb.Queries, chatKey string, anchor coredb.ReadTimelinePositionRow,
 	limit int64, zone *time.Location) ([]*corev1.TimelineRow, error) {
 	older, err := q.ListTimelineAtOrBefore(ctx, coredb.ListTimelineAtOrBeforeParams{ChatKey: chatKey,
@@ -86,25 +86,54 @@ func readTimelineWindow(ctx context.Context, q *coredb.Queries, chatKey string, 
 		read = append(read, coredb.ListTimelineAtOrBeforeRow(row))
 	}
 	from := int64(len(older)) - olderTaken
+	window := read[from : from+olderTaken+newerTaken]
 	var replyTo []string
-	for _, row := range read[from : from+olderTaken+newerTaken] {
+	sourceIDs := make([]string, 0, len(window))
+	for _, row := range window {
 		if row.ReplyTo != "" {
 			replyTo = append(replyTo, row.ReplyTo)
+		}
+		if row.SourceID.Valid {
+			sourceIDs = append(sourceIDs, row.SourceID.String)
 		}
 	}
 	quoted, err := readQuotedParts(ctx, q, chatKey, replyTo)
 	if err != nil {
 		return nil, err
 	}
-	rows := make([]*corev1.TimelineRow, olderTaken+newerTaken)
-	for i := range rows {
-		drawn, err := buildTimelineRow(read, int(from)+i, zone, quoted)
+	reactions, err := readTimelineReactions(ctx, q, chatKey, sourceIDs)
+	if err != nil {
+		return nil, err
+	}
+	rows := make([]*corev1.TimelineRow, len(window))
+	for i, row := range window {
+		drawn, err := buildTimelineRow(read, int(from)+i, zone, quoted, reactions[row.SourceID.String])
 		if err != nil {
 			return nil, err
 		}
 		rows[i] = drawn
 	}
 	return rows, nil
+}
+
+func readTimelineReactions(ctx context.Context, q *coredb.Queries, chatKey string,
+	ids []string) (map[string][]coredb.ListTimelineReactionsRow, error) {
+	if len(ids) == 0 {
+		return nil, nil
+	}
+	encoded, err := json.Marshal(ids)
+	if err != nil {
+		return nil, err
+	}
+	groups, err := q.ListTimelineReactions(ctx, coredb.ListTimelineReactionsParams{ChatKey: chatKey, Ids: string(encoded)})
+	if err != nil {
+		return nil, err
+	}
+	reactions := make(map[string][]coredb.ListTimelineReactionsRow)
+	for _, group := range groups {
+		reactions[group.SourceID] = append(reactions[group.SourceID], group)
+	}
+	return reactions, nil
 }
 
 // readQuotedParts returns the parts a reply to each of ids, the network ids a window's replies reply to, may quote, by
@@ -142,13 +171,9 @@ func ParseTimelineRowid(key string) (int64, bool) {
 	return rowid, err == nil && FormatTimelineKey(rowid) == key
 }
 
-// buildTimelineRow returns the message read[i] as the conversation draws it, keyed by its rowid, in its place in its
-// run among the rows beside it in zone: with its own line, which the reply strip draws while the user replies to it,
-// and its quote, from its copy or quoted, which its bubble draws (buildQuote). Both are buildSummary's line, so a quote
-// reads the same in the strip and in the reply once sent. Each is read as the phone holds it now, so an edit, a
-// deletion, a new name or a quoted message that arrives late shows in the next pass where buildQuote reads it.
+// The reply strip and bubble use the same summary format so a quote reads the same before and after the reply is sent.
 func buildTimelineRow(read []coredb.ListTimelineAtOrBeforeRow, i int, zone *time.Location,
-	quoted map[string][]coredb.ListQuotedPartsRow) (*corev1.TimelineRow, error) {
+	quoted map[string][]coredb.ListQuotedPartsRow, groups []coredb.ListTimelineReactionsRow) (*corev1.TimelineRow, error) {
 	row := read[i]
 	summary, err := buildSummary(row.SenderName, row.FromMe, row.Text, row.MediaJson, row.Deleted)
 	if err != nil {
@@ -158,19 +183,43 @@ func buildTimelineRow(read []coredb.ListTimelineAtOrBeforeRow, i int, zone *time
 	if err != nil {
 		return nil, err
 	}
-	return &corev1.TimelineRow{Key: FormatTimelineKey(row.Rowid),
-		SenderName: findTimelineSenderName(row.SenderName, row.FromMe), FromMe: row.FromMe, Text: row.Text,
-		SentAt: timestamppb.New(time.UnixMilli(row.SortTs)), Status: row.Status, Quote: quote, Deleted: row.Deleted,
-		Memory: corev1.MemoryMark_MEMORY_MARK_NONE, Summary: summary, Run: classifyRunPosition(
-			i > 0 && isSameRun(read[i-1], row, zone), i+1 < len(read) && isSameRun(row, read[i+1], zone))}, nil
+	var reactions []*corev1.TimelineRow_Reaction
+	for _, group := range groups {
+		reactions = append(reactions, &corev1.TimelineRow_Reaction{
+			Emoji: group.Emoji, Count: uint32(group.Count), Mine: group.Mine,
+		})
+	}
+	return &corev1.TimelineRow{
+		Key:        FormatTimelineKey(row.Rowid),
+		SenderName: findTimelineSenderName(row.SenderName, row.FromMe),
+		FromMe:     row.FromMe,
+		Text:       row.Text,
+		SentAt:     timestamppb.New(time.UnixMilli(row.SortTs)),
+		Status:     row.Status,
+		Quote:      quote,
+		Reactions:  reactions,
+		Edited:     row.EditedTs != 0,
+		Deleted:    row.Deleted,
+		Memory:     corev1.MemoryMark_MEMORY_MARK_NONE,
+		Summary:    summary,
+		OpensDay:   i == 0 || !isSameDay(read[i-1].SortTs, row.SortTs, zone),
+		Run: classifyRunPosition(
+			i > 0 && isSameRun(read[i-1], row, zone),
+			i+1 < len(read) && isSameRun(row, read[i+1], zone),
+		),
+	}, nil
 }
 
-// isSameRun reports whether two rows side by side are in one run, as WhatsApp runs them (C150): one sender sent both,
-// by the network's id for them and never their name, which two people may share, on one day in zone.
+// WhatsApp can alternate between the phone number and LID for the same account. Other participants can share a
+// display name, so their runs use their network ID.
 func isSameRun(a, b coredb.ListTimelineAtOrBeforeRow, zone *time.Location) bool {
-	ay, am, ad := time.UnixMilli(a.SortTs).In(zone).Date()
-	by, bm, bd := time.UnixMilli(b.SortTs).In(zone).Date()
-	return a.Sender == b.Sender && ay == by && am == bm && ad == bd
+	return (a.FromMe && b.FromMe || a.Sender == b.Sender) && isSameDay(a.SortTs, b.SortTs, zone)
+}
+
+func isSameDay(a, b int64, zone *time.Location) bool {
+	ay, am, ad := time.UnixMilli(a).In(zone).Date()
+	by, bm, bd := time.UnixMilli(b).In(zone).Date()
+	return ay == by && am == bm && ad == bd
 }
 
 func classifyRunPosition(above, below bool) corev1.RunPosition {

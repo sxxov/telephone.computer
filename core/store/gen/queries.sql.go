@@ -1524,7 +1524,7 @@ func (q *Queries) ListStagedSends(ctx context.Context) ([]string, error) {
 
 const listTimelineAfter = `-- name: ListTimelineAfter :many
 SELECT m.rowid, m.sort_ts, m.seq, m.sender, m.from_me, m.text, m.media_json, m.deleted, m.reply_to, m.reply_to_part,
-  m.status, m.quote_sender, m.quote_from_me, m.quote_text, m.quote_media_json,
+  m.status, m.source_id, m.edited_ts, m.quote_sender, m.quote_from_me, m.quote_text, m.quote_media_json,
   coalesce(p.display_name, '') AS sender_name, coalesce(qp.display_name, '') AS quote_sender_name
 FROM chat AS c
 JOIN account AS a ON a.id = c.account_id
@@ -1555,6 +1555,8 @@ type ListTimelineAfterRow struct {
 	ReplyTo         string
 	ReplyToPart     sql.NullString
 	Status          core.MessageStatus
+	SourceID        sql.NullString
+	EditedTs        int64
 	QuoteSender     string
 	QuoteFromMe     bool
 	QuoteText       string
@@ -1590,6 +1592,8 @@ func (q *Queries) ListTimelineAfter(ctx context.Context, arg ListTimelineAfterPa
 			&i.ReplyTo,
 			&i.ReplyToPart,
 			&i.Status,
+			&i.SourceID,
+			&i.EditedTs,
 			&i.QuoteSender,
 			&i.QuoteFromMe,
 			&i.QuoteText,
@@ -1612,7 +1616,7 @@ func (q *Queries) ListTimelineAfter(ctx context.Context, arg ListTimelineAfterPa
 
 const listTimelineAtOrBefore = `-- name: ListTimelineAtOrBefore :many
 SELECT m.rowid, m.sort_ts, m.seq, m.sender, m.from_me, m.text, m.media_json, m.deleted, m.reply_to, m.reply_to_part,
-  m.status, m.quote_sender, m.quote_from_me, m.quote_text, m.quote_media_json,
+  m.status, m.source_id, m.edited_ts, m.quote_sender, m.quote_from_me, m.quote_text, m.quote_media_json,
   coalesce(p.display_name, '') AS sender_name, coalesce(qp.display_name, '') AS quote_sender_name
 FROM chat AS c
 JOIN account AS a ON a.id = c.account_id
@@ -1643,6 +1647,8 @@ type ListTimelineAtOrBeforeRow struct {
 	ReplyTo         string
 	ReplyToPart     sql.NullString
 	Status          core.MessageStatus
+	SourceID        sql.NullString
+	EditedTs        int64
 	QuoteSender     string
 	QuoteFromMe     bool
 	QuoteText       string
@@ -1679,12 +1685,66 @@ func (q *Queries) ListTimelineAtOrBefore(ctx context.Context, arg ListTimelineAt
 			&i.ReplyTo,
 			&i.ReplyToPart,
 			&i.Status,
+			&i.SourceID,
+			&i.EditedTs,
 			&i.QuoteSender,
 			&i.QuoteFromMe,
 			&i.QuoteText,
 			&i.QuoteMediaJson,
 			&i.SenderName,
 			&i.QuoteSenderName,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listTimelineReactions = `-- name: ListTimelineReactions :many
+SELECT r.source_id, r.emoji, count(*) AS count, CAST(max(r.from_me) AS BOOLEAN) AS mine,
+  CAST(min(r.ts) AS INTEGER) AS first_ts
+FROM reaction AS r
+WHERE r.chat_id = (SELECT c.id FROM chat AS c WHERE c.key = ?1)
+  AND r.source_id IN (SELECT j.value FROM json_each(CAST(?2 AS TEXT)) AS j)
+GROUP BY r.source_id, r.emoji
+ORDER BY r.source_id, count DESC, first_ts, r.emoji
+`
+
+type ListTimelineReactionsParams struct {
+	ChatKey string
+	Ids     string
+}
+
+type ListTimelineReactionsRow struct {
+	SourceID string
+	Emoji    string
+	Count    int64
+	Mine     bool
+	FirstTs  int64
+}
+
+func (q *Queries) ListTimelineReactions(ctx context.Context, arg ListTimelineReactionsParams) ([]ListTimelineReactionsRow, error) {
+	rows, err := q.db.QueryContext(ctx, listTimelineReactions, arg.ChatKey, arg.Ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListTimelineReactionsRow
+	for rows.Next() {
+		var i ListTimelineReactionsRow
+		if err := rows.Scan(
+			&i.SourceID,
+			&i.Emoji,
+			&i.Count,
+			&i.Mine,
+			&i.FirstTs,
 		); err != nil {
 			return nil, err
 		}

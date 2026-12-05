@@ -5,13 +5,135 @@ import (
 	"database/sql"
 	"testing"
 	"testing/synctest"
+	"time"
 
 	"google.golang.org/protobuf/proto"
 
 	corev1 "telephone.computer/core/api/gen/core/v1"
 	coredb "telephone.computer/core/store/gen"
 	"telephone.computer/shared/canon"
+	"telephone.computer/shared/harness/sink"
 )
+
+func TestTheTimelineShowsAnEditAndOrdersReactionsByCountThenFirstUse(t *testing.T) {
+	t.Parallel()
+	for window, anchored := range timelineWindows {
+		t.Run(window, func(t *testing.T) {
+			t.Parallel()
+			synctest.Test(t, func(t *testing.T) {
+				ctx := t.Context()
+				s := coreSQLite.Open(t)
+				var rowids []int64
+				if err := s.Write(ctx, seedMessages(&rowids, makeMessage("me", 1000, sink.Sentinel),
+					makePart("bob", 2000, sink.Sentinel, "target", "", ""))); err != nil {
+					t.Fatal(err)
+				}
+				if err := s.Write(ctx, func(q *coredb.Queries) error {
+					if err := q.EditMessage(ctx, coredb.EditMessageParams{Rowid: rowids[1], Text: sink.Sentinel,
+						EditedTs: 3000}); err != nil {
+						return err
+					}
+					for _, r := range []coredb.UpsertReactionParams{
+						{Sender: "alice", Emoji: "👍", Ts: 8000},
+						{Sender: "me", Emoji: "👍", Ts: 9000, FromMe: true},
+						{Sender: "bob", Emoji: "👍", Ts: 10000},
+						{Sender: "dave", Emoji: "❤️", Ts: 6000},
+						{Sender: "carol", Emoji: "😂", Ts: 5000},
+					} {
+						r.ChatID, r.SourceID = seedChatID, "target"
+						if err := q.UpsertReaction(ctx, r); err != nil {
+							return err
+						}
+					}
+					return nil
+				}); err != nil {
+					t.Fatal(err)
+				}
+				req := &corev1.ObserveTimelineRequest{ChatKey: seedKey, Limit: 2}
+				if anchored {
+					req.AnchorKey = FormatTimelineKey(rowids[0])
+				}
+				update, err := receiveNext(observeTimeline(t, s, req))
+				if err != nil {
+					t.Fatal(err)
+				}
+				rows := update.GetRows()
+				if len(rows) != 2 {
+					t.Fatalf("got %d rows, want two", len(rows))
+				}
+				if rows[0].GetEdited() || len(rows[0].GetReactions()) != 0 {
+					t.Error("the pending row has an edit or reactions")
+				}
+				if !rows[1].GetEdited() {
+					t.Error("the edited row has no edit mark")
+				}
+				want := []*corev1.TimelineRow_Reaction{
+					{Emoji: "👍", Count: 3, Mine: true}, {Emoji: "😂", Count: 1}, {Emoji: "❤️", Count: 1},
+				}
+				got := rows[1].GetReactions()
+				if len(got) != len(want) {
+					t.Fatalf("got %d reactions, want %d", len(got), len(want))
+				}
+				for i, reaction := range got {
+					if !proto.Equal(reaction, want[i]) {
+						t.Errorf("reaction %d has the wrong emoji, count or ownership", i)
+					}
+				}
+			})
+		})
+	}
+}
+
+func TestTheTimelineOpensLocalDaysAndJoinsTheUsersSenderIDs(t *testing.T) {
+	t.Parallel()
+	const (
+		first = corev1.RunPosition_RUN_POSITION_FIRST
+		last  = corev1.RunPosition_RUN_POSITION_LAST
+	)
+	for _, c := range []struct {
+		name string
+		days []bool
+		runs []corev1.RunPosition
+	}{
+		{"the whole chat", []bool{true, false, true, false}, []corev1.RunPosition{first, last, first, last}},
+		{"the oldest visible row has a same-day predecessor", []bool{false, true, false}, []corev1.RunPosition{last, first, last}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			synctest.Test(t, func(t *testing.T) {
+				s := coreSQLite.Open(t)
+				zone := time.FixedZone("UTC-05", -5*60*60)
+				midnight := time.Date(2026, time.December, 5, 0, 0, 0, 0, zone)
+				var messages []coredb.InsertMessageParams
+				for i, sender := range []string{"phone", "lid", "lid", "phone"} {
+					at := midnight.Add(time.Duration(i-2) * time.Minute)
+					message := makeMessage(sender, at.UnixMilli(), sink.Sentinel)
+					message.FromMe = true
+					messages = append(messages, message)
+				}
+				var rowids []int64
+				if err := s.Write(t.Context(), seedMessages(&rowids, messages...)); err != nil {
+					t.Fatal(err)
+				}
+				req := &corev1.ObserveTimelineRequest{ChatKey: seedKey, Limit: uint32(len(c.days))}
+				update, err := receiveNext(observeTimelineIn(t, s, req, zone))
+				if err != nil {
+					t.Fatal(err)
+				}
+				rows := update.GetRows()
+				if len(rows) != len(c.days) {
+					t.Fatalf("got %d rows, want %d", len(rows), len(c.days))
+				}
+				for i, row := range rows {
+					if row.GetOpensDay() != c.days[i] || row.GetRun() != c.runs[i] {
+						t.Errorf("row %d opens day %t, run %s; want %t, %s",
+							i, row.GetOpensDay(), row.GetRun(), c.days[i], c.runs[i])
+					}
+				}
+			})
+		})
+	}
+}
 
 // makePart returns a message part in seedKey's chat with the network id id and the part id partID, which replies to the
 // message replyTo, or none when replyTo is empty.
@@ -222,14 +344,13 @@ var quoteCases = map[string]struct {
 	},
 }
 
-// quoteWindows are the windows each quote case opens: the newest rows, read at or before the newest position, and the
-// rows around the case's first row, where every later row, the reply among them, is read after the anchor.
-var quoteWindows = map[string]bool{"the newest rows": false, "the rows around the first": true}
+// Opening both ways exercises rows on either side of the anchor as well as the unanchored path.
+var timelineWindows = map[string]bool{"the newest rows": false, "the rows around the first": true}
 
 func TestATimelineRowQuotesTheCopyItsReplyCarriedOrElseThePartAsThePhoneHoldsIt(t *testing.T) {
 	t.Parallel()
 	for name, c := range quoteCases {
-		for window, anchored := range quoteWindows {
+		for window, anchored := range timelineWindows {
 			t.Run(name+", in "+window, func(t *testing.T) {
 				t.Parallel()
 				synctest.Test(t, func(t *testing.T) {

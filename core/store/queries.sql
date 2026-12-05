@@ -341,7 +341,7 @@ WHERE c.key = @chat_key AND m.rowid = @rowid;
 -- newest rows.
 -- name: ListTimelineAtOrBefore :many
 SELECT m.rowid, m.sort_ts, m.seq, m.sender, m.from_me, m.text, m.media_json, m.deleted, m.reply_to, m.reply_to_part,
-  m.status, m.quote_sender, m.quote_from_me, m.quote_text, m.quote_media_json,
+  m.status, m.source_id, m.edited_ts, m.quote_sender, m.quote_from_me, m.quote_text, m.quote_media_json,
   coalesce(p.display_name, '') AS sender_name, coalesce(qp.display_name, '') AS quote_sender_name
 FROM chat AS c
 JOIN account AS a ON a.id = c.account_id
@@ -355,7 +355,7 @@ LIMIT @limit;
 -- ListTimelineAfter returns a chat's rows after a position, oldest first.
 -- name: ListTimelineAfter :many
 SELECT m.rowid, m.sort_ts, m.seq, m.sender, m.from_me, m.text, m.media_json, m.deleted, m.reply_to, m.reply_to_part,
-  m.status, m.quote_sender, m.quote_from_me, m.quote_text, m.quote_media_json,
+  m.status, m.source_id, m.edited_ts, m.quote_sender, m.quote_from_me, m.quote_text, m.quote_media_json,
   coalesce(p.display_name, '') AS sender_name, coalesce(qp.display_name, '') AS quote_sender_name
 FROM chat AS c
 JOIN account AS a ON a.id = c.account_id
@@ -377,6 +377,15 @@ JOIN account AS a ON a.id = c.account_id
 LEFT JOIN person AS p ON p.network = a.network AND p.id = m.sender
 WHERE c.key = @chat_key AND m.source_id IN (SELECT j.value FROM json_each(CAST(@ids AS TEXT)) AS j)
 ORDER BY m.source_id, m.part;
+
+-- name: ListTimelineReactions :many
+SELECT r.source_id, r.emoji, count(*) AS count, CAST(max(r.from_me) AS BOOLEAN) AS mine,
+  CAST(min(r.ts) AS INTEGER) AS first_ts
+FROM reaction AS r
+WHERE r.chat_id = (SELECT c.id FROM chat AS c WHERE c.key = @chat_key)
+  AND r.source_id IN (SELECT j.value FROM json_each(CAST(@ids AS TEXT)) AS j)
+GROUP BY r.source_id, r.emoji
+ORDER BY r.source_id, count DESC, first_ts, r.emoji;
 
 -- ListInbox returns the chat list, as InboxService.ObserveInbox orders it: the pinned chats first, by their rank, then
 -- the rest by last activity, each with its account and its newest message part, if it has one. A chat is direct when
