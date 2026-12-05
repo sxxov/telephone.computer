@@ -2,6 +2,7 @@ package bridge
 
 import (
 	"bytes"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"io"
@@ -13,6 +14,8 @@ import (
 
 	"maunium.net/go/mautrix/bridgev2"
 	"maunium.net/go/mautrix/bridgev2/database"
+	"maunium.net/go/mautrix/bridgev2/networkid"
+	"maunium.net/go/mautrix/bridgev2/simplevent"
 	"maunium.net/go/mautrix/event"
 
 	"telephone.computer/core/store"
@@ -204,6 +207,61 @@ func TestAStagedFileGoesWithOneSend(t *testing.T) {
 	}
 	if rows, err = b.readChatRows(t.Context(), dm); err != nil || len(rows.parts) != 2 {
 		t.Errorf("the chat holds %+v, %v; want the message and the first send alone", rows.parts, err)
+	}
+}
+
+// A chat erased with a send still in the outbox takes the send's staged file with it at once, not at the next start:
+// the file holds the user's media, and the chat it was for is gone. Another chat's waiting send keeps its file.
+func TestAnErasedChatTakesItsSendsFiles(t *testing.T) {
+	t.Parallel()
+	media := t.TempDir()
+	photos := event.RoomFeatures{File: event.FileFeatureMap{event.MsgImage: {
+		MimeTypes: map[string]event.CapabilitySupportLevel{"image/jpeg": event.CapLevelFullySupported},
+	}}}
+	n := &world{features: photos, media: media}
+	b, err := start(t.Context(), coreSQLite.Open(t), templates.Empty.Open(t), n)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(b.bridge.Stop)
+	if err := b.send(makeMessage(dm, "m1", alice, 1, makeText("hi")),
+		makeMessage(family, "g1", alice, 2, makeText("hi all"))); err != nil {
+		t.Fatal(err)
+	}
+	// Each chat's photo waits for its login to connect, holding its file.
+	n.offline.Store(true)
+	staged := map[networkid.PortalKey]string{}
+	for i, key := range []networkid.PortalKey{dm, family} {
+		rows, err := b.readChatRows(t.Context(), key)
+		if err != nil {
+			t.Fatal(err)
+		}
+		name, fits, err := b.matrix.WriteStaged(bytes.NewReader([]byte(sink.Sentinel)))
+		if err != nil || !fits {
+			t.Fatal(err)
+		}
+		staged[key] = name
+		photo := &OutboxFile{Kind: event.MsgImage, Staged: name, Name: "photo.jpg", Mime: "image/jpeg"}
+		if _, err := b.matrix.SendViaOutbox(t.Context(), rows.chat.ID, OutboxText{At: deriveEventTime(9 + i),
+			File: photo}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// Queued without b.send, which fails on the errors bridgev2 logged as it found the login not connected.
+	logged := b.errors.String()
+	erase := &simplevent.ChatDelete{EventMeta: makeEventMeta(dm, bridgev2.RemoteEventChatDelete, me, 3)}
+	if res := b.login.QueueRemoteEvent(erase); !res.Success {
+		t.Fatalf("the chat's erase was not handled: %v", res.Error)
+	}
+	if after := b.errors.String(); after != logged {
+		t.Errorf("the erase logged errors: %s", strings.TrimPrefix(after, logged))
+	}
+	if _, err := b.readChatRows(t.Context(), dm); !errors.Is(err, sql.ErrNoRows) {
+		t.Fatalf("the erased chat reads back: %v", err)
+	}
+	if left := listStagedFiles(t, media); !slices.Equal(left, []string{staged[family]}) {
+		t.Errorf("the media directory holds %d files, the family's send's among them: %t; want that file alone",
+			len(left), slices.Contains(left, staged[family]))
 	}
 }
 

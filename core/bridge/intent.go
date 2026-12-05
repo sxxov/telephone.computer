@@ -325,13 +325,31 @@ func (i *intent) CreateRoom(ctx context.Context, req *mautrix.ReqCreateRoom) (id
 }
 
 // DeleteRoom deletes a chat and its rows, as bridgev2 deletes its portal, and erases them. A delete of only the room's
-// ghosts keeps it.
+// ghosts keeps it. The delete lets the chat's sends go from the outbox, and a staged file holds the user's media, so
+// their files go once it commits, not at the bridge's next start.
 func (i *intent) DeleteRoom(ctx context.Context, room id.RoomID, puppetsOnly bool) error {
 	chat, ok := parseChatRoomID(room)
 	if !ok || puppetsOnly {
 		return nil
 	}
-	return i.c.erase(ctx, "delete room", func(q *coredb.Queries) error { return q.DeleteChat(ctx, chat) })
+	var staged []string
+	err := i.c.erase(ctx, "delete room", func(q *coredb.Queries) error {
+		sends, err := q.ListChatStagedSends(ctx, chat)
+		if err != nil {
+			return err
+		}
+		staged = make([]string, len(sends))
+		for n, media := range sends {
+			if staged[n], err = parseStagedName(media); err != nil {
+				return err
+			}
+		}
+		return q.DeleteChat(ctx, chat)
+	})
+	if err == nil {
+		i.c.deleteStaged(ctx, staged...)
+	}
+	return err
 }
 
 // EnsureJoined has nothing to do: rooms here have no membership.

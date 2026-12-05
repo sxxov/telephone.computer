@@ -264,6 +264,12 @@ SELECT EXISTS (
 -- name: ListStagedSends :many
 SELECT media_json FROM message WHERE rowid IN (SELECT message_rowid FROM outbox) AND media_json <> '';
 
+-- ListChatStagedSends is ListStagedSends for one chat's sends, read in the chat's erase: the erase cascades their
+-- outbox rows, and their staged files go once it commits.
+-- name: ListChatStagedSends :many
+SELECT media_json FROM message
+WHERE chat_id = @chat_id AND rowid IN (SELECT message_rowid FROM outbox) AND media_json <> '';
+
 -- ReleaseInterruptedSends lets go every send of the outbox but those waiting for their account to connect, once
 -- MarkInterruptedSends has marked what was being dispatched.
 -- name: ReleaseInterruptedSends :exec

@@ -807,6 +807,36 @@ func (q *Queries) ListChatReceipts(ctx context.Context, chatID int64) ([]Receipt
 	return items, nil
 }
 
+const listChatStagedSends = `-- name: ListChatStagedSends :many
+SELECT media_json FROM message
+WHERE chat_id = ?1 AND rowid IN (SELECT message_rowid FROM outbox) AND media_json <> ''
+`
+
+// ListChatStagedSends is ListStagedSends for one chat's sends, read in the chat's erase: the erase cascades their
+// outbox rows, and their staged files go once it commits.
+func (q *Queries) ListChatStagedSends(ctx context.Context, chatID int64) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, listChatStagedSends, chatID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var media_json string
+		if err := rows.Scan(&media_json); err != nil {
+			return nil, err
+		}
+		items = append(items, media_json)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listContacts = `-- name: ListContacts :many
 SELECT CAST(c.id AS TEXT) AS id, CAST(c.name AS TEXT) AS name, CAST(c.pn AS TEXT) AS pn,
   CAST(c.avatar AS TEXT) AS avatar, CAST(coalesce(nullif(c.name, ''), c.pn) AS TEXT) AS display_name
