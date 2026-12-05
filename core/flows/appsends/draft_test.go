@@ -18,8 +18,8 @@ import (
 // core started again over the same files, as after a kill. Its send then empties the draft: the timeline never shows
 // the send's row while the draft still holds its text, and the draft never shows empty while the timeline lacks the
 // row. Each observer checks the other's stream as it takes an update, so a check reads the commit the update came from
-// or a later one. Two writes in a row commit before an observer reads, so no observer can tell them from one: what
-// keeps the delete in the row's own write is SendViaOutbox's transaction.
+// or a later one. Two writes in a row commit before an observer reads, so no observer can tell them from one; that the
+// delete shares the row's own write is bridge's outbox test's to show, by a refusal that rolls both back.
 func TestADraftSurvivesARestartAndItsSendClearsItInTheWriteThatMakesItsRow(t *testing.T) {
 	entries := phone.ReadRecordedCase(t, "app-sends")
 	synctest.Test(t, func(t *testing.T) {

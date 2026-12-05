@@ -24,6 +24,7 @@ import (
 	corev1 "telephone.computer/core/api/gen/core/v1"
 	"telephone.computer/core/store"
 	coredb "telephone.computer/core/store/gen"
+	"telephone.computer/shared/canon"
 	"telephone.computer/shared/harness/sink"
 	"telephone.computer/shared/harness/templates"
 	"telephone.computer/shared/sensitive"
@@ -793,5 +794,79 @@ func TestAnUnreadableSendsMediaFailsRedacted(t *testing.T) {
 	_, err := buildMessageEvent(1, 1, rowContent{media: "{" + sink.Sentinel}, OutboxPart{}, deriveEventTime(9))
 	if want := "send: " + sensitive.Redacted; err == nil || err.Error() != want {
 		t.Errorf("the send answered %v; want %q", err, want)
+	}
+}
+
+// A send takes its chat's draft away in the one transaction that writes and claims its pending row, so neither stands
+// without the other. With no trigger the send commits: its row stands and the draft is gone. A trigger that aborts
+// the draft's delete fails the send with no row written, which a delete in a later write would leave standing; one
+// that aborts the row's insert fails it with the draft still held, which a delete in an earlier write would have
+// taken. The triggers go in through a second connection to the file, as nothing the core runs writes one.
+func TestASendTakesItsChatsDraftInTheWriteThatMakesItsRow(t *testing.T) {
+	t.Parallel()
+	const refuseWrite = "BEGIN SELECT RAISE(ABORT, 'refused'); END"
+	for name, trigger := range map[string]string{
+		"nothing refused":          "",
+		"the draft's delete fails": "CREATE TRIGGER refuse BEFORE DELETE ON draft " + refuseWrite,
+		"the row's insert fails":   "CREATE TRIGGER refuse BEFORE INSERT ON message " + refuseWrite,
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			path := filepath.Join(t.TempDir(), "core.sqlite")
+			s, err := store.Open(t.Context(), path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() {
+				if err := s.Close(); err != nil {
+					t.Error(err)
+				}
+			})
+			send := func(*bridgev2.MatrixMessage) (*bridgev2.MatrixMessageResponse, error) {
+				return &bridgev2.MatrixMessageResponse{DB: &database.Message{ID: "s1", SenderID: me.Sender,
+					Timestamp: deriveEventTime(9)}}, nil
+			}
+			b, err := start(t.Context(), s, templates.Empty.Open(t), &world{send: send})
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(b.bridge.Stop)
+			if err := b.send(makeMessage(dm, "m1", alice, 1, makeText("hi"))); err != nil {
+				t.Fatal(err)
+			}
+			key := canon.FormatChatKey(testNetwork, string(login), string(dm.ID))
+			if kept, err := s.SetDraft(t.Context(), &corev1.SetDraftRequest{ChatKey: key, Text: sink.Sentinel,
+				Revision: 1}); err != nil || !kept {
+				t.Fatalf("the draft was kept %t (%v), want it kept", kept, err)
+			}
+			if trigger != "" {
+				raw, err := store.OpenNetwork(path)
+				if err != nil {
+					t.Fatal(err)
+				}
+				_, err = raw.ExecContext(t.Context(), trigger)
+				if err := errors.Join(err, raw.Close()); err != nil {
+					t.Fatal(err)
+				}
+			}
+			sendErr := b.sendFromApp(t.Context(), dm, 9, "sent")
+			got, err := b.readChatRows(t.Context(), dm)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var drafts []coredb.ListDraftRow
+			if err := s.Read(t.Context(), func(q *coredb.Queries) (err error) {
+				drafts, err = q.ListDraft(t.Context(), key)
+				return err
+			}); err != nil || len(drafts) != 1 {
+				t.Fatalf("the chat shows %d drafts (%v), want its one row", len(drafts), err)
+			}
+			committed := trigger == ""
+			if (sendErr == nil) != committed || (len(got.parts) == 2) != committed ||
+				(drafts[0].Text == "") != committed {
+				t.Errorf("the send succeeded %t, wrote its row %t and took the draft %t; want each %t", sendErr == nil,
+					len(got.parts) == 2, drafts[0].Text == "", committed)
+			}
+		})
 	}
 }
