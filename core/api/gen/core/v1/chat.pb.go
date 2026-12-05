@@ -1488,6 +1488,349 @@ func (*SetHistorySyncResponse) Descriptor() ([]byte, []int) {
 	return file_core_v1_chat_proto_rawDescGZIP(), []int{18}
 }
 
+// ObserveDraftRequest names the chat whose draft to observe.
+type ObserveDraftRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The chat.
+	ChatKey       string `protobuf:"bytes,1,opt,name=chat_key,json=chatKey,proto3" json:"chat_key,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ObserveDraftRequest) Reset() {
+	*x = ObserveDraftRequest{}
+	mi := &file_core_v1_chat_proto_msgTypes[19]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ObserveDraftRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ObserveDraftRequest) ProtoMessage() {}
+
+func (x *ObserveDraftRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_core_v1_chat_proto_msgTypes[19]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ObserveDraftRequest.ProtoReflect.Descriptor instead.
+func (*ObserveDraftRequest) Descriptor() ([]byte, []int) {
+	return file_core_v1_chat_proto_rawDescGZIP(), []int{19}
+}
+
+func (x *ObserveDraftRequest) GetChatKey() string {
+	if x != nil {
+		return x.ChatKey
+	}
+	return ""
+}
+
+// ObserveDraftResponse is one update to the observed draft, in the shape RowChange describes.
+type ObserveDraftResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Set when rows replace the whole list.
+	Snapshot bool `protobuf:"varint,1,opt,name=snapshot,proto3" json:"snapshot,omitempty"`
+	// The chat's draft for a snapshot, or none once the chat is gone; otherwise the row that changes insert or update.
+	Rows []*Draft `protobuf:"bytes,2,rep,name=rows,proto3" json:"rows,omitempty"`
+	// The changes, in order. Empty for a snapshot.
+	Changes       []*RowChange `protobuf:"bytes,3,rep,name=changes,proto3" json:"changes,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ObserveDraftResponse) Reset() {
+	*x = ObserveDraftResponse{}
+	mi := &file_core_v1_chat_proto_msgTypes[20]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ObserveDraftResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ObserveDraftResponse) ProtoMessage() {}
+
+func (x *ObserveDraftResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_core_v1_chat_proto_msgTypes[20]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ObserveDraftResponse.ProtoReflect.Descriptor instead.
+func (*ObserveDraftResponse) Descriptor() ([]byte, []int) {
+	return file_core_v1_chat_proto_rawDescGZIP(), []int{20}
+}
+
+func (x *ObserveDraftResponse) GetSnapshot() bool {
+	if x != nil {
+		return x.Snapshot
+	}
+	return false
+}
+
+func (x *ObserveDraftResponse) GetRows() []*Draft {
+	if x != nil {
+		return x.Rows
+	}
+	return nil
+}
+
+func (x *ObserveDraftResponse) GetChanges() []*RowChange {
+	if x != nil {
+		return x.Changes
+	}
+	return nil
+}
+
+// Draft is a chat's composer as the user left it.
+type Draft struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The chat's key.
+	Key string `protobuf:"bytes,1,opt,name=key,proto3" json:"key,omitempty"`
+	// What the user typed, or empty.
+	Text string `protobuf:"bytes,2,opt,name=text,proto3" json:"text,omitempty"`
+	// The key of the row the draft replies to, or empty.
+	ReplyToKey string `protobuf:"bytes,3,opt,name=reply_to_key,json=replyToKey,proto3" json:"reply_to_key,omitempty"`
+	// The revision of the last write kept, or 0 with no draft: the app's next SetDraft counts on from it.
+	Revision      uint64 `protobuf:"varint,4,opt,name=revision,proto3" json:"revision,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Draft) Reset() {
+	*x = Draft{}
+	mi := &file_core_v1_chat_proto_msgTypes[21]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Draft) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Draft) ProtoMessage() {}
+
+func (x *Draft) ProtoReflect() protoreflect.Message {
+	mi := &file_core_v1_chat_proto_msgTypes[21]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Draft.ProtoReflect.Descriptor instead.
+func (*Draft) Descriptor() ([]byte, []int) {
+	return file_core_v1_chat_proto_rawDescGZIP(), []int{21}
+}
+
+func (x *Draft) GetKey() string {
+	if x != nil {
+		return x.Key
+	}
+	return ""
+}
+
+func (x *Draft) GetText() string {
+	if x != nil {
+		return x.Text
+	}
+	return ""
+}
+
+func (x *Draft) GetReplyToKey() string {
+	if x != nil {
+		return x.ReplyToKey
+	}
+	return ""
+}
+
+func (x *Draft) GetRevision() uint64 {
+	if x != nil {
+		return x.Revision
+	}
+	return 0
+}
+
+// SetDraftRequest is the chat's composer as it stands.
+type SetDraftRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The chat.
+	ChatKey string `protobuf:"bytes,1,opt,name=chat_key,json=chatKey,proto3" json:"chat_key,omitempty"`
+	// What the user typed, or empty.
+	Text string `protobuf:"bytes,2,opt,name=text,proto3" json:"text,omitempty"`
+	// The key of the row the draft replies to, or empty.
+	ReplyToKey string `protobuf:"bytes,3,opt,name=reply_to_key,json=replyToKey,proto3" json:"reply_to_key,omitempty"`
+	// The write's revision, counted on from the one the screen last observed or wrote.
+	Revision      uint64 `protobuf:"varint,4,opt,name=revision,proto3" json:"revision,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SetDraftRequest) Reset() {
+	*x = SetDraftRequest{}
+	mi := &file_core_v1_chat_proto_msgTypes[22]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SetDraftRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SetDraftRequest) ProtoMessage() {}
+
+func (x *SetDraftRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_core_v1_chat_proto_msgTypes[22]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SetDraftRequest.ProtoReflect.Descriptor instead.
+func (*SetDraftRequest) Descriptor() ([]byte, []int) {
+	return file_core_v1_chat_proto_rawDescGZIP(), []int{22}
+}
+
+func (x *SetDraftRequest) GetChatKey() string {
+	if x != nil {
+		return x.ChatKey
+	}
+	return ""
+}
+
+func (x *SetDraftRequest) GetText() string {
+	if x != nil {
+		return x.Text
+	}
+	return ""
+}
+
+func (x *SetDraftRequest) GetReplyToKey() string {
+	if x != nil {
+		return x.ReplyToKey
+	}
+	return ""
+}
+
+func (x *SetDraftRequest) GetRevision() uint64 {
+	if x != nil {
+		return x.Revision
+	}
+	return 0
+}
+
+// SetDraftResponse is a draft write's closed outcome.
+type SetDraftResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// What became of the write.
+	//
+	// Types that are valid to be assigned to Outcome:
+	//
+	//	*SetDraftResponse_Kept_
+	//	*SetDraftResponse_Stale_
+	Outcome       isSetDraftResponse_Outcome `protobuf_oneof:"outcome"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SetDraftResponse) Reset() {
+	*x = SetDraftResponse{}
+	mi := &file_core_v1_chat_proto_msgTypes[23]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SetDraftResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SetDraftResponse) ProtoMessage() {}
+
+func (x *SetDraftResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_core_v1_chat_proto_msgTypes[23]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SetDraftResponse.ProtoReflect.Descriptor instead.
+func (*SetDraftResponse) Descriptor() ([]byte, []int) {
+	return file_core_v1_chat_proto_rawDescGZIP(), []int{23}
+}
+
+func (x *SetDraftResponse) GetOutcome() isSetDraftResponse_Outcome {
+	if x != nil {
+		return x.Outcome
+	}
+	return nil
+}
+
+func (x *SetDraftResponse) GetKept() *SetDraftResponse_Kept {
+	if x != nil {
+		if x, ok := x.Outcome.(*SetDraftResponse_Kept_); ok {
+			return x.Kept
+		}
+	}
+	return nil
+}
+
+func (x *SetDraftResponse) GetStale() *SetDraftResponse_Stale {
+	if x != nil {
+		if x, ok := x.Outcome.(*SetDraftResponse_Stale_); ok {
+			return x.Stale
+		}
+	}
+	return nil
+}
+
+type isSetDraftResponse_Outcome interface {
+	isSetDraftResponse_Outcome()
+}
+
+type SetDraftResponse_Kept_ struct {
+	// The draft is the request's, or is removed when the request held nothing.
+	Kept *SetDraftResponse_Kept `protobuf:"bytes,1,opt,name=kept,proto3,oneof"`
+}
+
+type SetDraftResponse_Stale_ struct {
+	// A write of a later revision is stored, and stands.
+	Stale *SetDraftResponse_Stale `protobuf:"bytes,2,opt,name=stale,proto3,oneof"`
+}
+
+func (*SetDraftResponse_Kept_) isSetDraftResponse_Outcome() {}
+
+func (*SetDraftResponse_Stale_) isSetDraftResponse_Outcome() {}
+
 // Queued names the new row.
 type SendResponse_Queued struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -1499,7 +1842,7 @@ type SendResponse_Queued struct {
 
 func (x *SendResponse_Queued) Reset() {
 	*x = SendResponse_Queued{}
-	mi := &file_core_v1_chat_proto_msgTypes[19]
+	mi := &file_core_v1_chat_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1511,7 +1854,7 @@ func (x *SendResponse_Queued) String() string {
 func (*SendResponse_Queued) ProtoMessage() {}
 
 func (x *SendResponse_Queued) ProtoReflect() protoreflect.Message {
-	mi := &file_core_v1_chat_proto_msgTypes[19]
+	mi := &file_core_v1_chat_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1545,7 +1888,7 @@ type SendResponse_Refused struct {
 
 func (x *SendResponse_Refused) Reset() {
 	*x = SendResponse_Refused{}
-	mi := &file_core_v1_chat_proto_msgTypes[20]
+	mi := &file_core_v1_chat_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1557,7 +1900,7 @@ func (x *SendResponse_Refused) String() string {
 func (*SendResponse_Refused) ProtoMessage() {}
 
 func (x *SendResponse_Refused) ProtoReflect() protoreflect.Message {
-	mi := &file_core_v1_chat_proto_msgTypes[20]
+	mi := &file_core_v1_chat_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1591,7 +1934,7 @@ type SendAttachmentResponse_Queued struct {
 
 func (x *SendAttachmentResponse_Queued) Reset() {
 	*x = SendAttachmentResponse_Queued{}
-	mi := &file_core_v1_chat_proto_msgTypes[21]
+	mi := &file_core_v1_chat_proto_msgTypes[26]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1603,7 +1946,7 @@ func (x *SendAttachmentResponse_Queued) String() string {
 func (*SendAttachmentResponse_Queued) ProtoMessage() {}
 
 func (x *SendAttachmentResponse_Queued) ProtoReflect() protoreflect.Message {
-	mi := &file_core_v1_chat_proto_msgTypes[21]
+	mi := &file_core_v1_chat_proto_msgTypes[26]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1637,7 +1980,7 @@ type SendAttachmentResponse_Refused struct {
 
 func (x *SendAttachmentResponse_Refused) Reset() {
 	*x = SendAttachmentResponse_Refused{}
-	mi := &file_core_v1_chat_proto_msgTypes[22]
+	mi := &file_core_v1_chat_proto_msgTypes[27]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1649,7 +1992,7 @@ func (x *SendAttachmentResponse_Refused) String() string {
 func (*SendAttachmentResponse_Refused) ProtoMessage() {}
 
 func (x *SendAttachmentResponse_Refused) ProtoReflect() protoreflect.Message {
-	mi := &file_core_v1_chat_proto_msgTypes[22]
+	mi := &file_core_v1_chat_proto_msgTypes[27]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1670,6 +2013,80 @@ func (x *SendAttachmentResponse_Refused) GetReason() SendRefusal {
 		return x.Reason
 	}
 	return SendRefusal_SEND_REFUSAL_UNSPECIFIED
+}
+
+// Kept is empty: ObserveDraft shows the draft.
+type SetDraftResponse_Kept struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SetDraftResponse_Kept) Reset() {
+	*x = SetDraftResponse_Kept{}
+	mi := &file_core_v1_chat_proto_msgTypes[28]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SetDraftResponse_Kept) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SetDraftResponse_Kept) ProtoMessage() {}
+
+func (x *SetDraftResponse_Kept) ProtoReflect() protoreflect.Message {
+	mi := &file_core_v1_chat_proto_msgTypes[28]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SetDraftResponse_Kept.ProtoReflect.Descriptor instead.
+func (*SetDraftResponse_Kept) Descriptor() ([]byte, []int) {
+	return file_core_v1_chat_proto_rawDescGZIP(), []int{23, 0}
+}
+
+// Stale is empty: ObserveDraft shows the draft that stands.
+type SetDraftResponse_Stale struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SetDraftResponse_Stale) Reset() {
+	*x = SetDraftResponse_Stale{}
+	mi := &file_core_v1_chat_proto_msgTypes[29]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SetDraftResponse_Stale) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SetDraftResponse_Stale) ProtoMessage() {}
+
+func (x *SetDraftResponse_Stale) ProtoReflect() protoreflect.Message {
+	mi := &file_core_v1_chat_proto_msgTypes[29]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SetDraftResponse_Stale.ProtoReflect.Descriptor instead.
+func (*SetDraftResponse_Stale) Descriptor() ([]byte, []int) {
+	return file_core_v1_chat_proto_rawDescGZIP(), []int{23, 1}
 }
 
 var File_core_v1_chat_proto protoreflect.FileDescriptor
@@ -1770,7 +2187,31 @@ const file_core_v1_chat_proto_rawDesc = "" +
 	"\x15SetHistorySyncRequest\x12\x1f\n" +
 	"\bchat_key\x18\x01 \x01(\tB\x04\x88\xb5\x18\x02R\achatKey\x12(\n" +
 	"\x04sync\x18\x02 \x01(\x0e2\x14.core.v1.HistorySyncR\x04sync\"\x18\n" +
-	"\x16SetHistorySyncResponse*\\\n" +
+	"\x16SetHistorySyncResponse\"6\n" +
+	"\x13ObserveDraftRequest\x12\x1f\n" +
+	"\bchat_key\x18\x01 \x01(\tB\x04\x88\xb5\x18\x02R\achatKey\"\x84\x01\n" +
+	"\x14ObserveDraftResponse\x12\x1a\n" +
+	"\bsnapshot\x18\x01 \x01(\bR\bsnapshot\x12\"\n" +
+	"\x04rows\x18\x02 \x03(\v2\x0e.core.v1.DraftR\x04rows\x12,\n" +
+	"\achanges\x18\x03 \x03(\v2\x12.core.v1.RowChangeR\achanges\"}\n" +
+	"\x05Draft\x12\x16\n" +
+	"\x03key\x18\x01 \x01(\tB\x04\x88\xb5\x18\x02R\x03key\x12\x18\n" +
+	"\x04text\x18\x02 \x01(\tB\x04\x88\xb5\x18\x01R\x04text\x12&\n" +
+	"\freply_to_key\x18\x03 \x01(\tB\x04\x88\xb5\x18\x02R\n" +
+	"replyToKey\x12\x1a\n" +
+	"\brevision\x18\x04 \x01(\x04R\brevision\"\x90\x01\n" +
+	"\x0fSetDraftRequest\x12\x1f\n" +
+	"\bchat_key\x18\x01 \x01(\tB\x04\x88\xb5\x18\x02R\achatKey\x12\x18\n" +
+	"\x04text\x18\x02 \x01(\tB\x04\x88\xb5\x18\x01R\x04text\x12&\n" +
+	"\freply_to_key\x18\x03 \x01(\tB\x04\x88\xb5\x18\x02R\n" +
+	"replyToKey\x12\x1a\n" +
+	"\brevision\x18\x04 \x01(\x04R\brevision\"\x9d\x01\n" +
+	"\x10SetDraftResponse\x124\n" +
+	"\x04kept\x18\x01 \x01(\v2\x1e.core.v1.SetDraftResponse.KeptH\x00R\x04kept\x127\n" +
+	"\x05stale\x18\x02 \x01(\v2\x1f.core.v1.SetDraftResponse.StaleH\x00R\x05stale\x1a\x06\n" +
+	"\x04Kept\x1a\a\n" +
+	"\x05StaleB\t\n" +
+	"\aoutcome*\\\n" +
 	"\vHistorySync\x12\x1c\n" +
 	"\x18HISTORY_SYNC_UNSPECIFIED\x10\x00\x12\x18\n" +
 	"\x14HISTORY_SYNC_DEFAULT\x10\x01\x12\x15\n" +
@@ -1787,7 +2228,7 @@ const file_core_v1_chat_proto_rawDesc = "" +
 	"\x15ATTACHMENT_KIND_IMAGE\x10\x02\x12\x19\n" +
 	"\x15ATTACHMENT_KIND_VIDEO\x10\x03\x12\x19\n" +
 	"\x15ATTACHMENT_KIND_AUDIO\x10\x04\x12\x19\n" +
-	"\x15ATTACHMENT_KIND_VOICE\x10\x052\x91\x04\n" +
+	"\x15ATTACHMENT_KIND_VOICE\x10\x052\xa1\x05\n" +
 	"\vChatService\x12J\n" +
 	"\vObserveChat\x12\x1b.core.v1.ObserveChatRequest\x1a\x1c.core.v1.ObserveChatResponse0\x01\x12V\n" +
 	"\x0fObserveTimeline\x12\x1f.core.v1.ObserveTimelineRequest\x1a .core.v1.ObserveTimelineResponse0\x01\x123\n" +
@@ -1795,7 +2236,9 @@ const file_core_v1_chat_proto_rawDesc = "" +
 	"\x0eSendAttachment\x12\x1e.core.v1.SendAttachmentRequest\x1a\x1f.core.v1.SendAttachmentResponse\x12?\n" +
 	"\bMarkRead\x12\x18.core.v1.MarkReadRequest\x1a\x19.core.v1.MarkReadResponse\x12B\n" +
 	"\tSetTyping\x12\x19.core.v1.SetTypingRequest\x1a\x1a.core.v1.SetTypingResponse\x12Q\n" +
-	"\x0eSetHistorySync\x12\x1e.core.v1.SetHistorySyncRequest\x1a\x1f.core.v1.SetHistorySyncResponseB\x85\x01\n" +
+	"\x0eSetHistorySync\x12\x1e.core.v1.SetHistorySyncRequest\x1a\x1f.core.v1.SetHistorySyncResponse\x12M\n" +
+	"\fObserveDraft\x12\x1c.core.v1.ObserveDraftRequest\x1a\x1d.core.v1.ObserveDraftResponse0\x01\x12?\n" +
+	"\bSetDraft\x12\x18.core.v1.SetDraftRequest\x1a\x19.core.v1.SetDraftResponseB\x85\x01\n" +
 	"\vcom.core.v1B\tChatProtoP\x01Z.telephone.computer/core/api/gen/core/v1;corev1\xa2\x02\x03CXX\xaa\x02\aCore.V1\xca\x02\aCore\\V1\xe2\x02\x13Core\\V1\\GPBMetadata\xea\x02\bCore::V1b\x06proto3"
 
 var (
@@ -1811,7 +2254,7 @@ func file_core_v1_chat_proto_rawDescGZIP() []byte {
 }
 
 var file_core_v1_chat_proto_enumTypes = make([]protoimpl.EnumInfo, 3)
-var file_core_v1_chat_proto_msgTypes = make([]protoimpl.MessageInfo, 23)
+var file_core_v1_chat_proto_msgTypes = make([]protoimpl.MessageInfo, 30)
 var file_core_v1_chat_proto_goTypes = []any{
 	(HistorySync)(0),                       // 0: core.v1.HistorySync
 	(SendRefusal)(0),                       // 1: core.v1.SendRefusal
@@ -1835,52 +2278,67 @@ var file_core_v1_chat_proto_goTypes = []any{
 	(*SetTypingResponse)(nil),              // 19: core.v1.SetTypingResponse
 	(*SetHistorySyncRequest)(nil),          // 20: core.v1.SetHistorySyncRequest
 	(*SetHistorySyncResponse)(nil),         // 21: core.v1.SetHistorySyncResponse
-	(*SendResponse_Queued)(nil),            // 22: core.v1.SendResponse.Queued
-	(*SendResponse_Refused)(nil),           // 23: core.v1.SendResponse.Refused
-	(*SendAttachmentResponse_Queued)(nil),  // 24: core.v1.SendAttachmentResponse.Queued
-	(*SendAttachmentResponse_Refused)(nil), // 25: core.v1.SendAttachmentResponse.Refused
-	(*RowChange)(nil),                      // 26: core.v1.RowChange
-	(ChatKind)(0),                          // 27: core.v1.ChatKind
-	(*TimelineRow)(nil),                    // 28: core.v1.TimelineRow
+	(*ObserveDraftRequest)(nil),            // 22: core.v1.ObserveDraftRequest
+	(*ObserveDraftResponse)(nil),           // 23: core.v1.ObserveDraftResponse
+	(*Draft)(nil),                          // 24: core.v1.Draft
+	(*SetDraftRequest)(nil),                // 25: core.v1.SetDraftRequest
+	(*SetDraftResponse)(nil),               // 26: core.v1.SetDraftResponse
+	(*SendResponse_Queued)(nil),            // 27: core.v1.SendResponse.Queued
+	(*SendResponse_Refused)(nil),           // 28: core.v1.SendResponse.Refused
+	(*SendAttachmentResponse_Queued)(nil),  // 29: core.v1.SendAttachmentResponse.Queued
+	(*SendAttachmentResponse_Refused)(nil), // 30: core.v1.SendAttachmentResponse.Refused
+	(*SetDraftResponse_Kept)(nil),          // 31: core.v1.SetDraftResponse.Kept
+	(*SetDraftResponse_Stale)(nil),         // 32: core.v1.SetDraftResponse.Stale
+	(*RowChange)(nil),                      // 33: core.v1.RowChange
+	(ChatKind)(0),                          // 34: core.v1.ChatKind
+	(*TimelineRow)(nil),                    // 35: core.v1.TimelineRow
 }
 var file_core_v1_chat_proto_depIdxs = []int32{
 	5,  // 0: core.v1.ObserveChatResponse.rows:type_name -> core.v1.ChatRow
-	26, // 1: core.v1.ObserveChatResponse.changes:type_name -> core.v1.RowChange
-	27, // 2: core.v1.ChatRow.kind:type_name -> core.v1.ChatKind
+	33, // 1: core.v1.ObserveChatResponse.changes:type_name -> core.v1.RowChange
+	34, // 2: core.v1.ChatRow.kind:type_name -> core.v1.ChatKind
 	8,  // 3: core.v1.ChatRow.typing:type_name -> core.v1.Typist
 	9,  // 4: core.v1.ChatRow.capabilities:type_name -> core.v1.ChatCapabilities
 	6,  // 5: core.v1.ChatRow.history:type_name -> core.v1.ChatHistory
 	0,  // 6: core.v1.ChatHistory.sync:type_name -> core.v1.HistorySync
 	7,  // 7: core.v1.ChatHistory.credits:type_name -> core.v1.HistoryCredits
-	28, // 8: core.v1.ObserveTimelineResponse.rows:type_name -> core.v1.TimelineRow
-	26, // 9: core.v1.ObserveTimelineResponse.changes:type_name -> core.v1.RowChange
-	22, // 10: core.v1.SendResponse.queued:type_name -> core.v1.SendResponse.Queued
-	23, // 11: core.v1.SendResponse.refused:type_name -> core.v1.SendResponse.Refused
+	35, // 8: core.v1.ObserveTimelineResponse.rows:type_name -> core.v1.TimelineRow
+	33, // 9: core.v1.ObserveTimelineResponse.changes:type_name -> core.v1.RowChange
+	27, // 10: core.v1.SendResponse.queued:type_name -> core.v1.SendResponse.Queued
+	28, // 11: core.v1.SendResponse.refused:type_name -> core.v1.SendResponse.Refused
 	2,  // 12: core.v1.SendAttachmentRequest.kind:type_name -> core.v1.AttachmentKind
-	24, // 13: core.v1.SendAttachmentResponse.queued:type_name -> core.v1.SendAttachmentResponse.Queued
-	25, // 14: core.v1.SendAttachmentResponse.refused:type_name -> core.v1.SendAttachmentResponse.Refused
+	29, // 13: core.v1.SendAttachmentResponse.queued:type_name -> core.v1.SendAttachmentResponse.Queued
+	30, // 14: core.v1.SendAttachmentResponse.refused:type_name -> core.v1.SendAttachmentResponse.Refused
 	0,  // 15: core.v1.SetHistorySyncRequest.sync:type_name -> core.v1.HistorySync
-	1,  // 16: core.v1.SendResponse.Refused.reason:type_name -> core.v1.SendRefusal
-	1,  // 17: core.v1.SendAttachmentResponse.Refused.reason:type_name -> core.v1.SendRefusal
-	3,  // 18: core.v1.ChatService.ObserveChat:input_type -> core.v1.ObserveChatRequest
-	10, // 19: core.v1.ChatService.ObserveTimeline:input_type -> core.v1.ObserveTimelineRequest
-	12, // 20: core.v1.ChatService.Send:input_type -> core.v1.SendRequest
-	14, // 21: core.v1.ChatService.SendAttachment:input_type -> core.v1.SendAttachmentRequest
-	16, // 22: core.v1.ChatService.MarkRead:input_type -> core.v1.MarkReadRequest
-	18, // 23: core.v1.ChatService.SetTyping:input_type -> core.v1.SetTypingRequest
-	20, // 24: core.v1.ChatService.SetHistorySync:input_type -> core.v1.SetHistorySyncRequest
-	4,  // 25: core.v1.ChatService.ObserveChat:output_type -> core.v1.ObserveChatResponse
-	11, // 26: core.v1.ChatService.ObserveTimeline:output_type -> core.v1.ObserveTimelineResponse
-	13, // 27: core.v1.ChatService.Send:output_type -> core.v1.SendResponse
-	15, // 28: core.v1.ChatService.SendAttachment:output_type -> core.v1.SendAttachmentResponse
-	17, // 29: core.v1.ChatService.MarkRead:output_type -> core.v1.MarkReadResponse
-	19, // 30: core.v1.ChatService.SetTyping:output_type -> core.v1.SetTypingResponse
-	21, // 31: core.v1.ChatService.SetHistorySync:output_type -> core.v1.SetHistorySyncResponse
-	25, // [25:32] is the sub-list for method output_type
-	18, // [18:25] is the sub-list for method input_type
-	18, // [18:18] is the sub-list for extension type_name
-	18, // [18:18] is the sub-list for extension extendee
-	0,  // [0:18] is the sub-list for field type_name
+	24, // 16: core.v1.ObserveDraftResponse.rows:type_name -> core.v1.Draft
+	33, // 17: core.v1.ObserveDraftResponse.changes:type_name -> core.v1.RowChange
+	31, // 18: core.v1.SetDraftResponse.kept:type_name -> core.v1.SetDraftResponse.Kept
+	32, // 19: core.v1.SetDraftResponse.stale:type_name -> core.v1.SetDraftResponse.Stale
+	1,  // 20: core.v1.SendResponse.Refused.reason:type_name -> core.v1.SendRefusal
+	1,  // 21: core.v1.SendAttachmentResponse.Refused.reason:type_name -> core.v1.SendRefusal
+	3,  // 22: core.v1.ChatService.ObserveChat:input_type -> core.v1.ObserveChatRequest
+	10, // 23: core.v1.ChatService.ObserveTimeline:input_type -> core.v1.ObserveTimelineRequest
+	12, // 24: core.v1.ChatService.Send:input_type -> core.v1.SendRequest
+	14, // 25: core.v1.ChatService.SendAttachment:input_type -> core.v1.SendAttachmentRequest
+	16, // 26: core.v1.ChatService.MarkRead:input_type -> core.v1.MarkReadRequest
+	18, // 27: core.v1.ChatService.SetTyping:input_type -> core.v1.SetTypingRequest
+	20, // 28: core.v1.ChatService.SetHistorySync:input_type -> core.v1.SetHistorySyncRequest
+	22, // 29: core.v1.ChatService.ObserveDraft:input_type -> core.v1.ObserveDraftRequest
+	25, // 30: core.v1.ChatService.SetDraft:input_type -> core.v1.SetDraftRequest
+	4,  // 31: core.v1.ChatService.ObserveChat:output_type -> core.v1.ObserveChatResponse
+	11, // 32: core.v1.ChatService.ObserveTimeline:output_type -> core.v1.ObserveTimelineResponse
+	13, // 33: core.v1.ChatService.Send:output_type -> core.v1.SendResponse
+	15, // 34: core.v1.ChatService.SendAttachment:output_type -> core.v1.SendAttachmentResponse
+	17, // 35: core.v1.ChatService.MarkRead:output_type -> core.v1.MarkReadResponse
+	19, // 36: core.v1.ChatService.SetTyping:output_type -> core.v1.SetTypingResponse
+	21, // 37: core.v1.ChatService.SetHistorySync:output_type -> core.v1.SetHistorySyncResponse
+	23, // 38: core.v1.ChatService.ObserveDraft:output_type -> core.v1.ObserveDraftResponse
+	26, // 39: core.v1.ChatService.SetDraft:output_type -> core.v1.SetDraftResponse
+	31, // [31:40] is the sub-list for method output_type
+	22, // [22:31] is the sub-list for method input_type
+	22, // [22:22] is the sub-list for extension type_name
+	22, // [22:22] is the sub-list for extension extendee
+	0,  // [0:22] is the sub-list for field type_name
 }
 
 func init() { file_core_v1_chat_proto_init() }
@@ -1900,13 +2358,17 @@ func file_core_v1_chat_proto_init() {
 		(*SendAttachmentResponse_Queued_)(nil),
 		(*SendAttachmentResponse_Refused_)(nil),
 	}
+	file_core_v1_chat_proto_msgTypes[23].OneofWrappers = []any{
+		(*SetDraftResponse_Kept_)(nil),
+		(*SetDraftResponse_Stale_)(nil),
+	}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_core_v1_chat_proto_rawDesc), len(file_core_v1_chat_proto_rawDesc)),
 			NumEnums:      3,
-			NumMessages:   23,
+			NumMessages:   30,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

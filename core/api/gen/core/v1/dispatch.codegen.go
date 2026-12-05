@@ -78,6 +78,15 @@ type ChatService interface {
 	// SetHistorySync switches the chat between the default sync and full sync (RFC §5.3, HI-5). Full sync asks the
 	// network for older history, again and again, until the chat's start; ChatRow.history shows it move.
 	SetHistorySync(ctx context.Context, req *SetHistorySyncRequest) (*SetHistorySyncResponse, error)
+	// ObserveDraft streams the chat's draft (CH-8): what the user half-typed in its composer and the row they were
+	// replying to. It is one row while the chat exists, empty while there is no draft, and none once the chat is gone.
+	// The draft lives in the core, so it survives a kill and is the same in every Space view.
+	ObserveDraft(ctx context.Context, req *ObserveDraftRequest, send func(*ObserveDraftResponse) error) error
+	// SetDraft keeps the chat's draft, or removes it when it holds no text and replies to nothing. A revision at or
+	// below the stored one changes nothing, so a late write from a screen that closed never overwrites a newer one; with
+	// no draft stored, any revision is taken. Send and SendAttachment remove the draft in the write that makes their
+	// pending row, so no update shows the sent text both as a row and as a draft.
+	SetDraft(ctx context.Context, req *SetDraftRequest) (*SetDraftResponse, error)
 }
 
 // ContactService starts new chats (CH-14) through bridgev2, so no network adds code for it (RFC 5.5).
@@ -166,6 +175,8 @@ const (
 	ChatServiceMarkReadProcedure                 = "/core.v1.ChatService/MarkRead"
 	ChatServiceSetTypingProcedure                = "/core.v1.ChatService/SetTyping"
 	ChatServiceSetHistorySyncProcedure           = "/core.v1.ChatService/SetHistorySync"
+	ChatServiceObserveDraftProcedure             = "/core.v1.ChatService/ObserveDraft"
+	ChatServiceSetDraftProcedure                 = "/core.v1.ChatService/SetDraft"
 	ContactServiceObserveContactsProcedure       = "/core.v1.ContactService/ObserveContacts"
 	ContactServiceStartChatProcedure             = "/core.v1.ContactService/StartChat"
 	LifecycleServiceStartProcedure               = "/core.v1.LifecycleService/Start"
@@ -268,6 +279,14 @@ func (UnimplementedChatService) SetTyping(context.Context, *SetTypingRequest) (*
 
 func (UnimplementedChatService) SetHistorySync(context.Context, *SetHistorySyncRequest) (*SetHistorySyncResponse, error) {
 	return nil, fmt.Errorf("%s: %w", ChatServiceSetHistorySyncProcedure, errors.ErrUnsupported)
+}
+
+func (UnimplementedChatService) ObserveDraft(context.Context, *ObserveDraftRequest, func(*ObserveDraftResponse) error) error {
+	return fmt.Errorf("%s: %w", ChatServiceObserveDraftProcedure, errors.ErrUnsupported)
+}
+
+func (UnimplementedChatService) SetDraft(context.Context, *SetDraftRequest) (*SetDraftResponse, error) {
+	return nil, fmt.Errorf("%s: %w", ChatServiceSetDraftProcedure, errors.ErrUnsupported)
 }
 
 // UnimplementedContactService implements ContactService with methods that fail with their procedure's name and
@@ -376,6 +395,8 @@ func Call(ctx context.Context, services *Services, procedure string, request []b
 		return unary(ctx, request, &SetTypingRequest{}, services.Chat.SetTyping)
 	case ChatServiceSetHistorySyncProcedure:
 		return unary(ctx, request, &SetHistorySyncRequest{}, services.Chat.SetHistorySync)
+	case ChatServiceSetDraftProcedure:
+		return unary(ctx, request, &SetDraftRequest{}, services.Chat.SetDraft)
 	case ContactServiceStartChatProcedure:
 		return unary(ctx, request, &StartChatRequest{}, services.Contact.StartChat)
 	case LifecycleServiceStartProcedure:
@@ -418,6 +439,8 @@ func Subscribe(ctx context.Context, services *Services, procedure string, reques
 		return stream(ctx, request, &ObserveChatRequest{}, services.Chat.ObserveChat, send)
 	case ChatServiceObserveTimelineProcedure:
 		return stream(ctx, request, &ObserveTimelineRequest{}, services.Chat.ObserveTimeline, send)
+	case ChatServiceObserveDraftProcedure:
+		return stream(ctx, request, &ObserveDraftRequest{}, services.Chat.ObserveDraft, send)
 	case ContactServiceObserveContactsProcedure:
 		return stream(ctx, request, &ObserveContactsRequest{}, services.Contact.ObserveContacts, send)
 	case SuggestionServiceObserveSuggestionsProcedure:
@@ -494,6 +517,12 @@ func NewObserveChatResponse(snapshot bool, rows []*ChatRow, changes []*RowChange
 // take their row from rows.
 func NewObserveTimelineResponse(snapshot bool, rows []*TimelineRow, changes []*RowChange) *ObserveTimelineResponse {
 	return &ObserveTimelineResponse{Snapshot: snapshot, Rows: rows, Changes: changes}
+}
+
+// NewObserveDraftResponse is an update of ObserveDraft: a snapshot of rows, or changes whose inserts and updates
+// take their row from rows.
+func NewObserveDraftResponse(snapshot bool, rows []*Draft, changes []*RowChange) *ObserveDraftResponse {
+	return &ObserveDraftResponse{Snapshot: snapshot, Rows: rows, Changes: changes}
 }
 
 // NewObserveContactsResponse is an update of ObserveContacts: a snapshot of rows, or changes whose inserts and updates

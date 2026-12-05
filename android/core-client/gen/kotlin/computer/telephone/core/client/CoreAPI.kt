@@ -54,6 +54,15 @@ interface CoreAPI {
     // SetHistorySync switches the chat between the default sync and full sync (RFC §5.3, HI-5). Full sync asks the
     // network for older history, again and again, until the chat's start; ChatRow.history shows it move.
     suspend fun setHistorySync(request: SetHistorySyncRequest)
+    // ObserveDraft streams the chat's draft (CH-8): what the user half-typed in its composer and the row they were
+    // replying to. It is one row while the chat exists, empty while there is no draft, and none once the chat is gone.
+    // The draft lives in the core, so it survives a kill and is the same in every Space view.
+    fun observeDraft(request: ObserveDraftRequest): Flow<Observed<Draft>>
+    // SetDraft keeps the chat's draft, or removes it when it holds no text and replies to nothing. A revision at or
+    // below the stored one changes nothing, so a late write from a screen that closed never overwrites a newer one; with
+    // no draft stored, any revision is taken. Send and SendAttachment remove the draft in the write that makes their
+    // pending row, so no update shows the sent text both as a row and as a draft.
+    suspend fun setDraft(request: SetDraftRequest): SetDraftResponse
     // ObserveContacts streams an account's contacts that match a query, ordered by name: the connector's contact list for
     // no query, else its user search.
     fun observeContacts(request: ObserveContactsRequest): Flow<Observed<ContactRow>>
@@ -143,6 +152,12 @@ class CoreAPIClient(private val transport: CoreTransport) : CoreAPI {
     override suspend fun setHistorySync(request: SetHistorySyncRequest) {
         transport.unary("/core.v1.ChatService/SetHistorySync", request, SetHistorySyncRequest, SetHistorySyncResponse)
     }
+
+    override fun observeDraft(request: ObserveDraftRequest): Flow<Observed<Draft>> =
+        transport.observe("/core.v1.ChatService/ObserveDraft", request, ObserveDraftRequest, ObserveDraftResponse)
+
+    override suspend fun setDraft(request: SetDraftRequest): SetDraftResponse =
+        transport.unary("/core.v1.ChatService/SetDraft", request, SetDraftRequest, SetDraftResponse)
 
     override fun observeContacts(request: ObserveContactsRequest): Flow<Observed<ContactRow>> =
         transport.observe("/core.v1.ContactService/ObserveContacts", request, ObserveContactsRequest, ObserveContactsResponse)
@@ -250,6 +265,14 @@ class FakeCoreAPI : CoreAPI {
     var onSetHistorySync: suspend (SetHistorySyncRequest) -> Unit = { throw CoreAPIException.Unimplemented("setHistorySync") }
 
     override suspend fun setHistorySync(request: SetHistorySyncRequest) = onSetHistorySync(request)
+
+    var onObserveDraft: (ObserveDraftRequest) -> Flow<Observed<Draft>> = { flow { throw CoreAPIException.Unimplemented("observeDraft") } }
+
+    override fun observeDraft(request: ObserveDraftRequest): Flow<Observed<Draft>> = onObserveDraft(request)
+
+    var onSetDraft: suspend (SetDraftRequest) -> SetDraftResponse = { throw CoreAPIException.Unimplemented("setDraft") }
+
+    override suspend fun setDraft(request: SetDraftRequest): SetDraftResponse = onSetDraft(request)
 
     var onObserveContacts: (ObserveContactsRequest) -> Flow<Observed<ContactRow>> = { flow { throw CoreAPIException.Unimplemented("observeContacts") } }
 

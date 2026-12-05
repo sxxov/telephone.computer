@@ -775,3 +775,176 @@ data object SetHistorySyncResponse : ProtoCodec<SetHistorySyncResponse> {
 
     override fun write(w: ProtoWriter, value: SetHistorySyncResponse) {}
 }
+
+// ObserveDraftRequest names the chat whose draft to observe.
+data class ObserveDraftRequest(
+    // The chat.
+    val chatKey: String = "",
+) {
+    override fun toString(): String = "ObserveDraftRequest(chatKey=[redacted])"
+
+    companion object : ProtoCodec<ObserveDraftRequest> {
+        override fun read(r: ProtoReader): ObserveDraftRequest {
+            var chatKey = ""
+            while (true) {
+                val tag = r.next() ?: break
+                when (tag ushr 3) {
+                    1 -> chatKey = r.string()
+                    else -> r.skip(tag)
+                }
+            }
+            return ObserveDraftRequest(chatKey = chatKey)
+        }
+
+        override fun write(w: ProtoWriter, value: ObserveDraftRequest) {
+            w.string(1, value.chatKey)
+        }
+    }
+}
+
+// ObserveDraftResponse is one update to the observed draft, in the shape RowChange describes.
+data class ObserveDraftResponse(
+    // Set when rows replace the whole list.
+    override val snapshot: Boolean = false,
+    // The chat's draft for a snapshot, or none once the chat is gone; otherwise the row that changes insert or update.
+    override val rows: List<Draft> = emptyList(),
+    // The changes, in order. Empty for a snapshot.
+    override val changes: List<RowChange> = emptyList(),
+) : ObservedResponse<Draft> {
+    companion object : ProtoCodec<ObserveDraftResponse> {
+        override fun read(r: ProtoReader): ObserveDraftResponse {
+            var snapshot = false
+            val rows = mutableListOf<Draft>()
+            val changes = mutableListOf<RowChange>()
+            while (true) {
+                val tag = r.next() ?: break
+                when (tag ushr 3) {
+                    1 -> snapshot = r.bool()
+                    2 -> rows += r.message(Draft)
+                    3 -> changes += r.message(RowChange)
+                    else -> r.skip(tag)
+                }
+            }
+            return ObserveDraftResponse(snapshot = snapshot, rows = rows, changes = changes)
+        }
+
+        override fun write(w: ProtoWriter, value: ObserveDraftResponse) {
+            w.bool(1, value.snapshot)
+            for (v in value.rows) w.message(2, v, Draft)
+            for (v in value.changes) w.message(3, v, RowChange)
+        }
+    }
+}
+
+// Draft is a chat's composer as the user left it.
+data class Draft(
+    // The chat's key.
+    override val key: String = "",
+    // What the user typed, or empty.
+    val text: String = "",
+    // The key of the row the draft replies to, or empty.
+    val replyToKey: String = "",
+    // The revision of the last write kept, or 0 with no draft: the app's next SetDraft counts on from it.
+    val revision: Long = 0L,
+) : ObservedRow {
+    override fun toString(): String = "Draft(key=[redacted], text=[redacted], replyToKey=[redacted], revision=${revision})"
+
+    companion object : ProtoCodec<Draft> {
+        override fun read(r: ProtoReader): Draft {
+            var key = ""
+            var text = ""
+            var replyToKey = ""
+            var revision = 0L
+            while (true) {
+                val tag = r.next() ?: break
+                when (tag ushr 3) {
+                    1 -> key = r.string()
+                    2 -> text = r.string()
+                    3 -> replyToKey = r.string()
+                    4 -> revision = r.uint64()
+                    else -> r.skip(tag)
+                }
+            }
+            return Draft(key = key, text = text, replyToKey = replyToKey, revision = revision)
+        }
+
+        override fun write(w: ProtoWriter, value: Draft) {
+            w.string(1, value.key)
+            w.string(2, value.text)
+            w.string(3, value.replyToKey)
+            w.uint64(4, value.revision)
+        }
+    }
+}
+
+// SetDraftRequest is the chat's composer as it stands.
+data class SetDraftRequest(
+    // The chat.
+    val chatKey: String = "",
+    // What the user typed, or empty.
+    val text: String = "",
+    // The key of the row the draft replies to, or empty.
+    val replyToKey: String = "",
+    // The write's revision, counted on from the one the screen last observed or wrote.
+    val revision: Long = 0L,
+) {
+    override fun toString(): String = "SetDraftRequest(chatKey=[redacted], text=[redacted], replyToKey=[redacted], revision=${revision})"
+
+    companion object : ProtoCodec<SetDraftRequest> {
+        override fun read(r: ProtoReader): SetDraftRequest {
+            var chatKey = ""
+            var text = ""
+            var replyToKey = ""
+            var revision = 0L
+            while (true) {
+                val tag = r.next() ?: break
+                when (tag ushr 3) {
+                    1 -> chatKey = r.string()
+                    2 -> text = r.string()
+                    3 -> replyToKey = r.string()
+                    4 -> revision = r.uint64()
+                    else -> r.skip(tag)
+                }
+            }
+            return SetDraftRequest(chatKey = chatKey, text = text, replyToKey = replyToKey, revision = revision)
+        }
+
+        override fun write(w: ProtoWriter, value: SetDraftRequest) {
+            w.string(1, value.chatKey)
+            w.string(2, value.text)
+            w.string(3, value.replyToKey)
+            w.uint64(4, value.revision)
+        }
+    }
+}
+
+// SetDraftResponse is a draft write's closed outcome.
+sealed interface SetDraftResponse {
+    // Kept is empty: ObserveDraft shows the draft.
+    data object Kept : SetDraftResponse
+
+    // Stale is empty: ObserveDraft shows the draft that stands.
+    data object Stale : SetDraftResponse
+
+    companion object : ProtoCodec<SetDraftResponse> {
+        override fun read(r: ProtoReader): SetDraftResponse {
+            var value: SetDraftResponse? = null
+            while (true) {
+                val tag = r.next() ?: break
+                when (tag ushr 3) {
+                    1 -> { r.skip(tag); value = SetDraftResponse.Kept }
+                    2 -> { r.skip(tag); value = SetDraftResponse.Stale }
+                    else -> r.skip(tag)
+                }
+            }
+            return required(value, "core.v1.SetDraftResponse.outcome")
+        }
+
+        override fun write(w: ProtoWriter, value: SetDraftResponse) {
+            when (value) {
+                SetDraftResponse.Kept -> w.empty(1)
+                SetDraftResponse.Stale -> w.empty(2)
+            }
+        }
+    }
+}

@@ -51,6 +51,15 @@ public protocol CoreAPI: Sendable {
     /// SetHistorySync switches the chat between the default sync and full sync (RFC §5.3, HI-5). Full sync asks the
     /// network for older history, again and again, until the chat's start; ChatRow.history shows it move.
     func setHistorySync(_ request: SetHistorySyncRequest) async throws
+    /// ObserveDraft streams the chat's draft (CH-8): what the user half-typed in its composer and the row they were
+    /// replying to. It is one row while the chat exists, empty while there is no draft, and none once the chat is gone.
+    /// The draft lives in the core, so it survives a kill and is the same in every Space view.
+    func observeDraft(_ request: ObserveDraftRequest) -> AsyncThrowingStream<Observed<Draft>, any Error>
+    /// SetDraft keeps the chat's draft, or removes it when it holds no text and replies to nothing. A revision at or
+    /// below the stored one changes nothing, so a late write from a screen that closed never overwrites a newer one; with
+    /// no draft stored, any revision is taken. Send and SendAttachment remove the draft in the write that makes their
+    /// pending row, so no update shows the sent text both as a row and as a draft.
+    func setDraft(_ request: SetDraftRequest) async throws -> SetDraftResponse
     /// ObserveContacts streams an account's contacts that match a query, ordered by name: the connector's contact list for
     /// no query, else its user search.
     func observeContacts(_ request: ObserveContactsRequest) -> AsyncThrowingStream<Observed<ContactRow>, any Error>
@@ -158,6 +167,14 @@ public struct CoreAPIClient: CoreAPI {
         _ = try await transport.unary("/core.v1.ChatService/SetHistorySync", request, SetHistorySyncResponse.self)
     }
 
+    public func observeDraft(_ request: ObserveDraftRequest) -> AsyncThrowingStream<Observed<Draft>, any Error> {
+        transport.observe("/core.v1.ChatService/ObserveDraft", request, ObserveDraftResponse.self)
+    }
+
+    public func setDraft(_ request: SetDraftRequest) async throws -> SetDraftResponse {
+        try await transport.unary("/core.v1.ChatService/SetDraft", request, SetDraftResponse.self)
+    }
+
     public func observeContacts(_ request: ObserveContactsRequest) -> AsyncThrowingStream<Observed<ContactRow>, any Error> {
         transport.observe("/core.v1.ContactService/ObserveContacts", request, ObserveContactsResponse.self)
     }
@@ -255,6 +272,12 @@ public struct FakeCoreAPI: CoreAPI {
 
     public var onSetHistorySync: @Sendable (SetHistorySyncRequest) async throws -> Void = { _ in throw CoreAPIError.unimplemented("setHistorySync") }
     public func setHistorySync(_ request: SetHistorySyncRequest) async throws { try await onSetHistorySync(request) }
+
+    public var onObserveDraft: @Sendable (ObserveDraftRequest) -> AsyncThrowingStream<Observed<Draft>, any Error> = { _ in .failed(CoreAPIError.unimplemented("observeDraft")) }
+    public func observeDraft(_ request: ObserveDraftRequest) -> AsyncThrowingStream<Observed<Draft>, any Error> { onObserveDraft(request) }
+
+    public var onSetDraft: @Sendable (SetDraftRequest) async throws -> SetDraftResponse = { _ in throw CoreAPIError.unimplemented("setDraft") }
+    public func setDraft(_ request: SetDraftRequest) async throws -> SetDraftResponse { try await onSetDraft(request) }
 
     public var onObserveContacts: @Sendable (ObserveContactsRequest) -> AsyncThrowingStream<Observed<ContactRow>, any Error> = { _ in .failed(CoreAPIError.unimplemented("observeContacts")) }
     public func observeContacts(_ request: ObserveContactsRequest) -> AsyncThrowingStream<Observed<ContactRow>, any Error> { onObserveContacts(request) }

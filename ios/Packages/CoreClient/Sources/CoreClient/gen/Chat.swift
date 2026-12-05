@@ -375,6 +375,78 @@ public struct SetHistorySyncResponse: Hashable, Sendable {
     public init() {}
 }
 
+/// ObserveDraftRequest names the chat whose draft to observe.
+public struct ObserveDraftRequest: Hashable, Sendable {
+    /// The chat.
+    public var chatKey: String
+
+    public init(chatKey: String = "") {
+        self.chatKey = chatKey
+    }
+}
+
+/// ObserveDraftResponse is one update to the observed draft, in the shape RowChange describes.
+public struct ObserveDraftResponse: Hashable, Sendable, ObservedResponse {
+    /// Set when rows replace the whole list.
+    public var snapshot: Bool
+    /// The chat's draft for a snapshot, or none once the chat is gone; otherwise the row that changes insert or update.
+    public var rows: [Draft]
+    /// The changes, in order. Empty for a snapshot.
+    public var changes: [RowChange]
+
+    public init(snapshot: Bool = false, rows: [Draft] = [], changes: [RowChange] = []) {
+        self.snapshot = snapshot
+        self.rows = rows
+        self.changes = changes
+    }
+}
+
+/// Draft is a chat's composer as the user left it.
+public struct Draft: ObservedRow {
+    /// The chat's key.
+    public var key: String
+    /// What the user typed, or empty.
+    public var text: String
+    /// The key of the row the draft replies to, or empty.
+    public var replyToKey: String
+    /// The revision of the last write kept, or 0 with no draft: the app's next SetDraft counts on from it.
+    public var revision: UInt64
+
+    public init(key: String = "", text: String = "", replyToKey: String = "", revision: UInt64 = 0) {
+        self.key = key
+        self.text = text
+        self.replyToKey = replyToKey
+        self.revision = revision
+    }
+}
+
+/// SetDraftRequest is the chat's composer as it stands.
+public struct SetDraftRequest: Hashable, Sendable {
+    /// The chat.
+    public var chatKey: String
+    /// What the user typed, or empty.
+    public var text: String
+    /// The key of the row the draft replies to, or empty.
+    public var replyToKey: String
+    /// The write's revision, counted on from the one the screen last observed or wrote.
+    public var revision: UInt64
+
+    public init(chatKey: String = "", text: String = "", replyToKey: String = "", revision: UInt64 = 0) {
+        self.chatKey = chatKey
+        self.text = text
+        self.replyToKey = replyToKey
+        self.revision = revision
+    }
+}
+
+/// SetDraftResponse is a draft write's closed outcome.
+public enum SetDraftResponse: Hashable, Sendable {
+    /// The draft is the request's, or is removed when the request held nothing.
+    case kept
+    /// A write of a later revision is stored, and stands.
+    case stale
+}
+
 extension ObserveChatRequest: ProtoMessage {
     init(proto r: inout ProtoReader) throws {
         var chatKey: String = ""
@@ -931,4 +1003,135 @@ extension SetHistorySyncResponse: ProtoMessage {
     }
 
     func write(to w: inout ProtoWriter) {}
+}
+
+extension ObserveDraftRequest: ProtoMessage {
+    init(proto r: inout ProtoReader) throws {
+        var chatKey: String = ""
+        while let tag = try r.next() {
+            switch tag.field {
+            case 1: chatKey = try r.string()
+            default: try r.skip(tag.wire)
+            }
+        }
+        self.init(chatKey: chatKey)
+    }
+
+    func write(to w: inout ProtoWriter) {
+        w.string(1, chatKey)
+    }
+}
+
+extension ObserveDraftRequest: Redacting {
+    public var customMirror: Mirror {
+        Mirror(self, children: ["chatKey": Redacted()], displayStyle: .struct)
+    }
+}
+
+extension ObserveDraftResponse: ProtoMessage {
+    init(proto r: inout ProtoReader) throws {
+        var snapshot: Bool = false
+        var rows: [Draft] = []
+        var changes: [RowChange] = []
+        while let tag = try r.next() {
+            switch tag.field {
+            case 1: snapshot = try r.bool()
+            case 2: rows.append(try r.message(Draft.self))
+            case 3: changes.append(try r.message(RowChange.self))
+            default: try r.skip(tag.wire)
+            }
+        }
+        self.init(snapshot: snapshot, rows: rows, changes: changes)
+    }
+
+    func write(to w: inout ProtoWriter) {
+        w.bool(1, snapshot)
+        for v in rows { w.message(2, v) }
+        for v in changes { w.message(3, v) }
+    }
+}
+
+extension Draft: ProtoMessage {
+    init(proto r: inout ProtoReader) throws {
+        var key: String = ""
+        var text: String = ""
+        var replyToKey: String = ""
+        var revision: UInt64 = 0
+        while let tag = try r.next() {
+            switch tag.field {
+            case 1: key = try r.string()
+            case 2: text = try r.string()
+            case 3: replyToKey = try r.string()
+            case 4: revision = try r.uint64()
+            default: try r.skip(tag.wire)
+            }
+        }
+        self.init(key: key, text: text, replyToKey: replyToKey, revision: revision)
+    }
+
+    func write(to w: inout ProtoWriter) {
+        w.string(1, key)
+        w.string(2, text)
+        w.string(3, replyToKey)
+        w.uint64(4, revision)
+    }
+}
+
+extension Draft: Redacting {
+    public var customMirror: Mirror {
+        Mirror(self, children: ["key": Redacted(), "text": Redacted(), "replyToKey": Redacted(), "revision": revision], displayStyle: .struct)
+    }
+}
+
+extension SetDraftRequest: ProtoMessage {
+    init(proto r: inout ProtoReader) throws {
+        var chatKey: String = ""
+        var text: String = ""
+        var replyToKey: String = ""
+        var revision: UInt64 = 0
+        while let tag = try r.next() {
+            switch tag.field {
+            case 1: chatKey = try r.string()
+            case 2: text = try r.string()
+            case 3: replyToKey = try r.string()
+            case 4: revision = try r.uint64()
+            default: try r.skip(tag.wire)
+            }
+        }
+        self.init(chatKey: chatKey, text: text, replyToKey: replyToKey, revision: revision)
+    }
+
+    func write(to w: inout ProtoWriter) {
+        w.string(1, chatKey)
+        w.string(2, text)
+        w.string(3, replyToKey)
+        w.uint64(4, revision)
+    }
+}
+
+extension SetDraftRequest: Redacting {
+    public var customMirror: Mirror {
+        Mirror(self, children: ["chatKey": Redacted(), "text": Redacted(), "replyToKey": Redacted(), "revision": revision], displayStyle: .struct)
+    }
+}
+
+extension SetDraftResponse: ProtoMessage {
+    init(proto r: inout ProtoReader) throws {
+        var value: Self? = nil
+        while let tag = try r.next() {
+            switch tag.field {
+            case 1: try r.skip(tag.wire); value = .kept
+            case 2: try r.skip(tag.wire); value = .stale
+            default: try r.skip(tag.wire)
+            }
+        }
+        self = try required(value, "core.v1.SetDraftResponse.outcome")
+    }
+
+    func write(to w: inout ProtoWriter) {
+        switch self {
+        case .kept: w.empty(1)
+        case .stale: w.empty(2)
+        }
+    }
 }
