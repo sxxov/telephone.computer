@@ -2,7 +2,7 @@
 
 import Foundation
 
-/// CoreAPI is everything the apps call on the core, in process. CoreAPIClient calls the real core through a
+/// CoreAPI is everything the screens call on the core, in process. CoreAPIClient calls the real core through a
 /// CoreTransport; FakeCoreAPI answers from closures, for previews and tests.
 public protocol CoreAPI: Sendable {
     /// LinkFlows lists the ways to link a chat app: each network's connector, and each of its link flows. The list is
@@ -57,28 +57,6 @@ public protocol CoreAPI: Sendable {
     /// StartChat opens the chat with a contact, creating it on the network when there is none yet (bridgev2's
     /// ResolveIdentifier with createChat). The picker then opens the conversation its outcome names.
     func startChat(_ request: StartChatRequest) async throws -> StartChatResponse
-    /// Start opens the core, once per process and before any other call. It connects nothing: Foreground and Wake do.
-    func start(_ request: StartRequest) async throws
-    /// Foreground ends every Background and Wake sent before it. If the accounts are not connected, it connects them;
-    /// otherwise it probes each, within core/lifecycle's probeDeadline, and resets every connection at once if a probe
-    /// fails or runs out. It answers once every probe has passed or the reset is done. Not built yet: waking the outbox
-    /// and sync after.
-    func foreground() async throws
-    /// Background keeps the connections for a grace, core/lifecycle's backgroundGrace, ending before the deadline, so a
-    /// quick return keeps them. Then it disconnects every account, and answers once none is connected. Foreground ends the
-    /// grace early, and the connections stay. Not built yet: flushing the outbox first, and letting open transactions
-    /// finish and holding new ones before it answers.
-    func background(_ request: BackgroundRequest) async throws
-    /// Wake runs one bounded pass while the app is away. A doorbell runs the background sync of the one account it names,
-    /// or connects that account for core/lifecycle's refreshFor when its network has no background sync, and nothing when
-    /// it names none the core knows. A refresh, which has no doorbell, connects every account for core/lifecycle's
-    /// refreshFor. It answers before the deadline, once no account is connected. In the foreground the connections are
-    /// live already, so it does nothing. Not built yet: registering push channels, so no doorbell names an account the
-    /// core knows; and answering only once no transaction is open.
-    func wake(_ request: WakeRequest) async throws
-    /// NetworkChanged reports the device's connectivity. Back online in the foreground, the core resets every connection
-    /// at once, since a connection made on the old network is dead; offline, it waits for the next report.
-    func networkChanged(_ request: NetworkChangedRequest) async throws
     /// Retry sends a failed message again.
     func retry(_ request: RetryRequest) async throws -> RetryResponse
     /// React adds the user's reaction to a message, replacing their earlier one where the source allows only one.
@@ -188,26 +166,6 @@ public struct CoreAPIClient: CoreAPI {
         try await transport.unary("/core.v1.ContactService/StartChat", request, StartChatResponse.self)
     }
 
-    public func start(_ request: StartRequest) async throws {
-        _ = try await transport.unary("/core.v1.LifecycleService/Start", request, StartResponse.self)
-    }
-
-    public func foreground() async throws {
-        _ = try await transport.unary("/core.v1.LifecycleService/Foreground", ForegroundRequest(), ForegroundResponse.self)
-    }
-
-    public func background(_ request: BackgroundRequest) async throws {
-        _ = try await transport.unary("/core.v1.LifecycleService/Background", request, BackgroundResponse.self)
-    }
-
-    public func wake(_ request: WakeRequest) async throws {
-        _ = try await transport.unary("/core.v1.LifecycleService/Wake", request, WakeResponse.self)
-    }
-
-    public func networkChanged(_ request: NetworkChangedRequest) async throws {
-        _ = try await transport.unary("/core.v1.LifecycleService/NetworkChanged", request, NetworkChangedResponse.self)
-    }
-
     public func retry(_ request: RetryRequest) async throws -> RetryResponse {
         try await transport.unary("/core.v1.MessageService/Retry", request, RetryResponse.self)
     }
@@ -304,21 +262,6 @@ public struct FakeCoreAPI: CoreAPI {
     public var onStartChat: @Sendable (StartChatRequest) async throws -> StartChatResponse = { _ in throw CoreAPIError.unimplemented("startChat") }
     public func startChat(_ request: StartChatRequest) async throws -> StartChatResponse { try await onStartChat(request) }
 
-    public var onStart: @Sendable (StartRequest) async throws -> Void = { _ in throw CoreAPIError.unimplemented("start") }
-    public func start(_ request: StartRequest) async throws { try await onStart(request) }
-
-    public var onForeground: @Sendable () async throws -> Void = { throw CoreAPIError.unimplemented("foreground") }
-    public func foreground() async throws { try await onForeground() }
-
-    public var onBackground: @Sendable (BackgroundRequest) async throws -> Void = { _ in throw CoreAPIError.unimplemented("background") }
-    public func background(_ request: BackgroundRequest) async throws { try await onBackground(request) }
-
-    public var onWake: @Sendable (WakeRequest) async throws -> Void = { _ in throw CoreAPIError.unimplemented("wake") }
-    public func wake(_ request: WakeRequest) async throws { try await onWake(request) }
-
-    public var onNetworkChanged: @Sendable (NetworkChangedRequest) async throws -> Void = { _ in throw CoreAPIError.unimplemented("networkChanged") }
-    public func networkChanged(_ request: NetworkChangedRequest) async throws { try await onNetworkChanged(request) }
-
     public var onRetry: @Sendable (RetryRequest) async throws -> RetryResponse = { _ in throw CoreAPIError.unimplemented("retry") }
     public func retry(_ request: RetryRequest) async throws -> RetryResponse { try await onRetry(request) }
 
@@ -339,6 +282,86 @@ public struct FakeCoreAPI: CoreAPI {
 
     public var onObserveSuggestions: @Sendable (ObserveSuggestionsRequest) -> AsyncThrowingStream<Observed<SuggestionRow>, any Error> = { _ in .failed(CoreAPIError.unimplemented("observeSuggestions")) }
     public func observeSuggestions(_ request: ObserveSuggestionsRequest) -> AsyncThrowingStream<Observed<SuggestionRow>, any Error> { onObserveSuggestions(request) }
+}
+
+/// LifecycleService is how the operating system reaches the core. One platform adapter per app maps OS events to these
+/// calls, in order: it awaits each call's answer before it makes the next, except Foreground, which it sends at once and
+/// which ends every Background and Wake sent before it, running or waiting. No screen starts or stops machinery. The
+/// core runs one lifecycle call at a time; a Background or Wake waits for its turn only until its deadline, and then
+/// answers having done nothing. Outside the foreground it trusts no connection, since its timers stop while the OS
+/// suspends it.
+public protocol LifecycleService: Sendable {
+    /// Start opens the core, once per process and before any other call. It connects nothing: Foreground and Wake do.
+    func start(_ request: StartRequest) async throws
+    /// Foreground ends every Background and Wake sent before it. If the accounts are not connected, it connects them;
+    /// otherwise it probes each, within core/lifecycle's probeDeadline, and resets every connection at once if a probe
+    /// fails or runs out. It answers once every probe has passed or the reset is done. Not built yet: waking the outbox
+    /// and sync after.
+    func foreground() async throws
+    /// Background keeps the connections for a grace, core/lifecycle's backgroundGrace, ending before the deadline, so a
+    /// quick return keeps them. Then it disconnects every account, and answers once none is connected. Foreground ends the
+    /// grace early, and the connections stay. Not built yet: flushing the outbox first, and letting open transactions
+    /// finish and holding new ones before it answers.
+    func background(_ request: BackgroundRequest) async throws
+    /// Wake runs one bounded pass while the app is away. A doorbell runs the background sync of the one account it names,
+    /// or connects that account for core/lifecycle's refreshFor when its network has no background sync, and nothing when
+    /// it names none the core knows. A refresh, which has no doorbell, connects every account for core/lifecycle's
+    /// refreshFor. It answers before the deadline, once no account is connected. In the foreground the connections are
+    /// live already, so it does nothing. Not built yet: registering push channels, so no doorbell names an account the
+    /// core knows; and answering only once no transaction is open.
+    func wake(_ request: WakeRequest) async throws
+    /// NetworkChanged reports the device's connectivity. Back online in the foreground, the core resets every connection
+    /// at once, since a connection made on the old network is dead; offline, it waits for the next report.
+    func networkChanged(_ request: NetworkChangedRequest) async throws
+}
+
+/// LifecycleServiceClient calls the core through a transport, encoding each request and decoding each answer.
+public struct LifecycleServiceClient: LifecycleService {
+    let transport: any CoreTransport
+
+    public init(transport: any CoreTransport) {
+        self.transport = transport
+    }
+
+    public func start(_ request: StartRequest) async throws {
+        _ = try await transport.unary("/core.v1.LifecycleService/Start", request, StartResponse.self)
+    }
+
+    public func foreground() async throws {
+        _ = try await transport.unary("/core.v1.LifecycleService/Foreground", ForegroundRequest(), ForegroundResponse.self)
+    }
+
+    public func background(_ request: BackgroundRequest) async throws {
+        _ = try await transport.unary("/core.v1.LifecycleService/Background", request, BackgroundResponse.self)
+    }
+
+    public func wake(_ request: WakeRequest) async throws {
+        _ = try await transport.unary("/core.v1.LifecycleService/Wake", request, WakeResponse.self)
+    }
+
+    public func networkChanged(_ request: NetworkChangedRequest) async throws {
+        _ = try await transport.unary("/core.v1.LifecycleService/NetworkChanged", request, NetworkChangedResponse.self)
+    }
+}
+
+/// FakeLifecycleService answers each call with its closure. A closure left unset fails with CoreAPIError.unimplemented.
+public struct FakeLifecycleService: LifecycleService {
+    public init() {}
+
+    public var onStart: @Sendable (StartRequest) async throws -> Void = { _ in throw CoreAPIError.unimplemented("start") }
+    public func start(_ request: StartRequest) async throws { try await onStart(request) }
+
+    public var onForeground: @Sendable () async throws -> Void = { throw CoreAPIError.unimplemented("foreground") }
+    public func foreground() async throws { try await onForeground() }
+
+    public var onBackground: @Sendable (BackgroundRequest) async throws -> Void = { _ in throw CoreAPIError.unimplemented("background") }
+    public func background(_ request: BackgroundRequest) async throws { try await onBackground(request) }
+
+    public var onWake: @Sendable (WakeRequest) async throws -> Void = { _ in throw CoreAPIError.unimplemented("wake") }
+    public func wake(_ request: WakeRequest) async throws { try await onWake(request) }
+
+    public var onNetworkChanged: @Sendable (NetworkChangedRequest) async throws -> Void = { _ in throw CoreAPIError.unimplemented("networkChanged") }
+    public func networkChanged(_ request: NetworkChangedRequest) async throws { try await onNetworkChanged(request) }
 }
 
 /// PlatformHostService is how the core reaches what only the app can do. The app answers it, the other way round from

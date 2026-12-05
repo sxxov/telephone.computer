@@ -149,6 +149,64 @@ func TestThePlatformHostIsTheAppsToAnswerAndTheCoresToCall(t *testing.T) {
 	}
 }
 
+// The lifecycle service is the platform adapter's to call, not the screens': the apps get it as a protocol or interface
+// of its own, with its client and fake, and CoreAPI lacks its methods, so a screen cannot compile a lifecycle call.
+func TestTheLifecycleServiceIsItsOwnTypeApartFromCoreAPI(t *testing.T) {
+	t.Parallel()
+	gen := buildPlugin(t, fixture.BuildProto(t, "core.v1", `message_type { name: "M" `+formatField("a", 1, "TYPE_STRING")+` }`+
+		` message_type { name: "E" }`+
+		` service { name: "S" method { name: "Get" input_type: ".core.v1.M" output_type: ".core.v1.M" } }`+
+		` service { name: "LifecycleService" method { name: "Start" input_type: ".core.v1.M" output_type: ".core.v1.E" }`+
+		` method { name: "Foreground" input_type: ".core.v1.E" output_type: ".core.v1.E" } }`, nil))
+	if err := emit(gen, listGenerated(gen), swift{}); err != nil {
+		t.Fatal(err)
+	}
+	if err := emit(gen, listGenerated(gen), kotlin{pkg: "p"}); err != nil {
+		t.Fatal(err)
+	}
+	out := map[string]string{}
+	for _, f := range gen.Response().File {
+		out[f.GetName()] = f.GetContent()
+	}
+	for name, tc := range map[string]struct{ want, refuse []string }{
+		"CoreAPI.swift": {
+			want: []string{
+				"public protocol CoreAPI: Sendable {\n    func get(_ request: M) async throws -> M\n}",
+				"public protocol LifecycleService: Sendable {\n    func start(_ request: M) async throws\n    func foreground() async throws\n}",
+				"public struct LifecycleServiceClient: LifecycleService {",
+				"try await transport.unary(\"/core.v1.LifecycleService/Start\", request, E.self)",
+				"public struct FakeLifecycleService: LifecycleService {",
+				"public var onForeground: @Sendable () async throws -> Void = { throw CoreAPIError.unimplemented(\"foreground\") }",
+			},
+			refuse: []string{"func start(", "LifecycleService/Start"},
+		},
+		"kotlin/p/CoreAPI.kt": {
+			want: []string{
+				"interface CoreAPI {\n    suspend fun get(request: M): M\n}",
+				"interface LifecycleService {\n    suspend fun start(request: M)\n    suspend fun foreground()\n}",
+				"class LifecycleServiceClient(private val transport: CoreTransport) : LifecycleService {",
+				"transport.unary(\"/core.v1.LifecycleService/Start\", request, M, E)",
+				"class FakeLifecycleService : LifecycleService {",
+				"var onForeground: suspend () -> Unit = { throw CoreAPIException.Unimplemented(\"foreground\") }",
+			},
+			refuse: []string{"fun start(", "LifecycleService/Start"},
+		},
+	} {
+		for _, w := range tc.want {
+			if !strings.Contains(out[name], w) {
+				t.Errorf("%s lacks %q:\n%s", name, w, out[name])
+			}
+		}
+		// The text before the lifecycle service is CoreAPI, its client and its fake.
+		core, _, _ := strings.Cut(out[name], "LifecycleService")
+		for _, r := range tc.refuse {
+			if strings.Contains(core, r) {
+				t.Errorf("%s: CoreAPI carries %q:\n%s", name, r, core)
+			}
+		}
+	}
+}
+
 // The plugin supports only the shapes schema/ uses; anything else fails, naming the element and the rule.
 func TestUnsupportedShapesFailNamingTheRule(t *testing.T) {
 	t.Parallel()

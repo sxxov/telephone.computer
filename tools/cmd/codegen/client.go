@@ -10,10 +10,68 @@ import (
 )
 
 // generateClient writes CoreAPI.swift: the protocol with one function per method, the client that calls the
-// core through a transport, and the fake that previews and tests set closures on.
+// core through a transport, and the fake that previews and tests set closures on. The lifecycle service and the
+// platform host follow, each as a type of its own.
 func (swift) generateClient(a *api) (string, string) {
-	var api, live, fake strings.Builder
-	for _, m := range a.methods {
+	api, live, fake := generateSwiftMembers(a.methods)
+	return "CoreAPI.swift", fmt.Sprintf(`%s
+
+import Foundation
+
+/// CoreAPI is everything the screens call on the core, in process. CoreAPIClient calls the real core through a
+/// CoreTransport; FakeCoreAPI answers from closures, for previews and tests.
+public protocol CoreAPI: Sendable {
+%s}
+
+/// CoreAPIClient calls the core through a transport, encoding each request and decoding each answer.
+public struct CoreAPIClient: CoreAPI {
+    let transport: any CoreTransport
+
+    public init(transport: any CoreTransport) {
+        self.transport = transport
+    }
+%s}
+
+/// FakeCoreAPI answers each call with its closure. A closure left unset fails with CoreAPIError.unimplemented.
+public struct FakeCoreAPI: CoreAPI {
+    public init() {}
+%s}
+%s%s`, formatHeader("//"), api, live, fake, generateSwiftLifecycle(a), generateSwiftHost(a))
+}
+
+// generateSwiftLifecycle writes the lifecycle service's side in Swift as a protocol, client and fake of its own, apart
+// from CoreAPI, so only the code that is handed it can start or stop the core's machinery.
+func generateSwiftLifecycle(a *api) string {
+	if len(a.lifecycle) == 0 {
+		return ""
+	}
+	service := string(a.lifecycle[0].Parent.Desc.Name())
+	api, live, fake := generateSwiftMembers(a.lifecycle)
+	return fmt.Sprintf(`
+%[1]spublic protocol %[2]s: Sendable {
+%[3]s}
+
+/// %[2]sClient calls the core through a transport, encoding each request and decoding each answer.
+public struct %[2]sClient: %[2]s {
+    let transport: any CoreTransport
+
+    public init(transport: any CoreTransport) {
+        self.transport = transport
+    }
+%[4]s}
+
+/// Fake%[2]s answers each call with its closure. A closure left unset fails with CoreAPIError.unimplemented.
+public struct Fake%[2]s: %[2]s {
+    public init() {}
+%[5]s}
+`, lang.FormatDoc(string(a.lifecycle[0].Parent.Comments.Leading), "", "///"), service, api, live, fake)
+}
+
+// generateSwiftMembers writes a service's methods in Swift: its protocol's requirements, the client's functions and the
+// fake's closures.
+func generateSwiftMembers(methods []*method) (api, live, fake string) {
+	var apiB, liveB, fakeB strings.Builder
+	for _, m := range methods {
 		input := formatTypeName(m.Input.Desc) + "()"
 		if len(m.Input.Fields) > 0 {
 			input = "request"
@@ -32,33 +90,11 @@ func (swift) generateClient(a *api) (string, string) {
 			body = "_ = " + body
 		}
 		sig, member := generateSwiftMember(m, effects, ret, fail)
-		fmt.Fprintf(&api, "%s    %s\n", lang.FormatDoc(string(m.Comments.Leading), "    ", "///"), sig)
-		fmt.Fprintf(&live, "\n    public %s {\n        %s\n    }\n", sig, body)
-		fake.WriteString(member)
+		fmt.Fprintf(&apiB, "%s    %s\n", lang.FormatDoc(string(m.Comments.Leading), "    ", "///"), sig)
+		fmt.Fprintf(&liveB, "\n    public %s {\n        %s\n    }\n", sig, body)
+		fakeB.WriteString(member)
 	}
-	return "CoreAPI.swift", fmt.Sprintf(`%s
-
-import Foundation
-
-/// CoreAPI is everything the apps call on the core, in process. CoreAPIClient calls the real core through a
-/// CoreTransport; FakeCoreAPI answers from closures, for previews and tests.
-public protocol CoreAPI: Sendable {
-%s}
-
-/// CoreAPIClient calls the core through a transport, encoding each request and decoding each answer.
-public struct CoreAPIClient: CoreAPI {
-    let transport: any CoreTransport
-
-    public init(transport: any CoreTransport) {
-        self.transport = transport
-    }
-%s}
-
-/// FakeCoreAPI answers each call with its closure. A closure left unset fails with CoreAPIError.unimplemented.
-public struct FakeCoreAPI: CoreAPI {
-    public init() {}
-%s}
-%s`, formatHeader("//"), api.String(), live.String(), fake.String(), generateSwiftHost(a))
+	return apiB.String(), liveB.String(), fakeB.String()
 }
 
 // generateSwiftHost writes the platform host's side in Swift: the protocol the app implements, the dispatcher that
@@ -148,33 +184,7 @@ func formatClientProcedureConst(m *protogen.Method) string {
 
 // generateClient writes CoreAPI.kt: the interface, the client and the fake, as Swift has them.
 func (k kotlin) generateClient(a *api) (string, string) {
-	var api, live, fake strings.Builder
-	for _, m := range a.methods {
-		in, out := formatTypeName(m.Input.Desc), formatTypeName(m.Output.Desc)
-		value := in
-		if len(m.Input.Fields) > 0 {
-			value = "request"
-		}
-		fail := fmt.Sprintf("throw CoreAPIException.Unimplemented(%q)", m.name)
-		suspend, ret := "suspend ", "Unit"
-		body := fmt.Sprintf("transport.unary(%q, %s, %s, %s)", formatClientProcedure(m.Method), value, in, out)
-		switch {
-		case m.row != nil:
-			suspend, ret, fail = "", "Flow<Observed<"+formatTypeName(m.row.Desc)+">>", "flow { "+fail+" }"
-			body = fmt.Sprintf("transport.observe(%q, %s, %s, %s)", formatClientProcedure(m.Method), value, in, out)
-		case len(m.Output.Fields) > 0:
-			ret = out
-		}
-		sig, member := generateKotlinMember(m, suspend, ret, fail)
-		if ret == "Unit" {
-			body = fmt.Sprintf("override %s {\n        %s\n    }", sig, body)
-		} else {
-			body = fmt.Sprintf("override %s =\n        %s", sig, body)
-		}
-		fmt.Fprintf(&api, "%s    %s\n", lang.FormatDoc(string(m.Comments.Leading), "    ", "//"), sig)
-		fmt.Fprintf(&live, "\n    %s\n", body)
-		fake.WriteString(member)
-	}
+	api, live, fake := generateKotlinMembers(a.methods)
 	return lang.FormatKotlinPath(k.pkg, "CoreAPI.kt"), fmt.Sprintf(`%s
 
 package %s
@@ -182,7 +192,7 @@ package %s
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 
-// CoreAPI is everything the apps call on the core, in process. CoreAPIClient calls the real core through a
+// CoreAPI is everything the screens call on the core, in process. CoreAPIClient calls the real core through a
 // CoreTransport; FakeCoreAPI answers from functions, for previews and tests.
 interface CoreAPI {
 %s}
@@ -192,7 +202,59 @@ class CoreAPIClient(private val transport: CoreTransport) : CoreAPI {%s}
 
 // FakeCoreAPI answers each call with its function. A function left unset fails with CoreAPIException.Unimplemented.
 class FakeCoreAPI : CoreAPI {%s}
-%s`, formatHeader("//"), k.pkg, api.String(), live.String(), fake.String(), generateKotlinHost(a))
+%s%s`, formatHeader("//"), k.pkg, api, live, fake, generateKotlinLifecycle(a), generateKotlinHost(a))
+}
+
+// generateKotlinLifecycle writes the lifecycle service's side in Kotlin, as generateSwiftLifecycle does in Swift.
+func generateKotlinLifecycle(a *api) string {
+	if len(a.lifecycle) == 0 {
+		return ""
+	}
+	service := string(a.lifecycle[0].Parent.Desc.Name())
+	api, live, fake := generateKotlinMembers(a.lifecycle)
+	return fmt.Sprintf(`
+%[1]sinterface %[2]s {
+%[3]s}
+
+// %[2]sClient calls the core through a transport, encoding each request and decoding each answer.
+class %[2]sClient(private val transport: CoreTransport) : %[2]s {%[4]s}
+
+// Fake%[2]s answers each call with its function. A function left unset fails with CoreAPIException.Unimplemented.
+class Fake%[2]s : %[2]s {%[5]s}
+`, lang.FormatDoc(string(a.lifecycle[0].Parent.Comments.Leading), "", "//"), service, api, live, fake)
+}
+
+// generateKotlinMembers writes a service's methods in Kotlin: its interface's members, the client's overrides and the
+// fake's functions.
+func generateKotlinMembers(methods []*method) (api, live, fake string) {
+	var apiB, liveB, fakeB strings.Builder
+	for _, m := range methods {
+		in, out := formatTypeName(m.Input.Desc), formatTypeName(m.Output.Desc)
+		value := in
+		if len(m.Input.Fields) > 0 {
+			value = "request"
+		}
+		failure := fmt.Sprintf("throw CoreAPIException.Unimplemented(%q)", m.name)
+		suspend, ret := "suspend ", "Unit"
+		body := fmt.Sprintf("transport.unary(%q, %s, %s, %s)", formatClientProcedure(m.Method), value, in, out)
+		switch {
+		case m.row != nil:
+			suspend, ret, failure = "", "Flow<Observed<"+formatTypeName(m.row.Desc)+">>", "flow { "+failure+" }"
+			body = fmt.Sprintf("transport.observe(%q, %s, %s, %s)", formatClientProcedure(m.Method), value, in, out)
+		case len(m.Output.Fields) > 0:
+			ret = out
+		}
+		sig, member := generateKotlinMember(m, suspend, ret, failure)
+		if ret == "Unit" {
+			body = fmt.Sprintf("override %s {\n        %s\n    }", sig, body)
+		} else {
+			body = fmt.Sprintf("override %s =\n        %s", sig, body)
+		}
+		fmt.Fprintf(&apiB, "%s    %s\n", lang.FormatDoc(string(m.Comments.Leading), "    ", "//"), sig)
+		fmt.Fprintf(&liveB, "\n    %s\n", body)
+		fakeB.WriteString(member)
+	}
+	return apiB.String(), liveB.String(), fakeB.String()
 }
 
 // generateKotlinHost writes the platform host's side in Kotlin, as generateSwiftHost does in Swift.

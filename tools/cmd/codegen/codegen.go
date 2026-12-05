@@ -15,13 +15,16 @@ import (
 
 // api is what the app languages share: every method of the generated files, checked against the conventions.
 type api struct {
-	methods   []*method                                   // what the apps call on the core
+	methods   []*method                                   // what the screens call on the core
+	lifecycle []*method                                   // what the platform adaptor calls on the core: scope.LifecycleService's
 	host      []*method                                   // what the core calls on the app: scope.HostService's
 	rows      map[protoreflect.FullName]bool              // the rows of observed queries
 	responses map[protoreflect.FullName]*protogen.Message // observed queries' responses, with their rows
 }
 
 func isHost(s *protogen.Service) bool { return s.Desc.Name() == scope.HostService }
+
+func isLifecycle(s *protogen.Service) bool { return s.Desc.Name() == scope.LifecycleService }
 
 // method is one RPC. An observed one streams snapshots and changes of row, in the shape core.v1.RowChange describes.
 type method struct {
@@ -51,6 +54,13 @@ func buildAPI(files []*protogen.File) (*api, error) {
 						return nil, fmt.Errorf("%s: the platform host's methods answer once", m.Desc.FullName())
 					}
 					a.host = append(a.host, x)
+					continue
+				}
+				if isLifecycle(s) {
+					if m.Desc.IsStreamingServer() {
+						return nil, fmt.Errorf("%s: the lifecycle service's methods answer once", m.Desc.FullName())
+					}
+					a.lifecycle = append(a.lifecycle, x)
 					continue
 				}
 				if m.Desc.IsStreamingServer() {

@@ -5,7 +5,9 @@ import Testing
 
 // These run the real Go core, bound into Core.xcframework, on the Simulator: the seam gomobile adds.
 
-let core = CoreAPIClient(transport: GoCoreTransport(host: makeDeviceHost()))
+let transport = GoCoreTransport(host: makeDeviceHost())
+let core = CoreAPIClient(transport: transport)
+let lifecycle = LifecycleServiceClient(transport: transport)
 
 /// A host that names the device's time zone, as the app does: the core reads it each time a timeline opens.
 func makeDeviceHost() -> FakePlatformHost {
@@ -15,7 +17,7 @@ func makeDeviceHost() -> FakePlatformHost {
 }
 
 @Test func startsTheCoreAndReceivesTheFirstSnapshot() async throws {
-    try await core.start(StartRequest(dataDirectory: NSTemporaryDirectory()))
+    try await lifecycle.start(StartRequest(dataDirectory: NSTemporaryDirectory()))
     for try await update in core.observeTimeline(ObserveTimelineRequest(chatKey: "c", limit: 50)) {
         guard case .snapshot(let rows) = update else {
             Issue.record("the first update is not a snapshot")

@@ -64,6 +64,11 @@ const (
 // the tools that tell its side from the core's read the name here.
 const HostService = "PlatformHostService"
 
+// LifecycleService is the one service of the core that only the platform adapter calls: it starts and stops the core's
+// machinery. The generator emits it as a type of its own, apart from the one the screens are given, so a screen cannot
+// compile a lifecycle call. The schema marks it by nothing but its name, so the generator reads the name here.
+const LifecycleService = "LifecycleService"
+
 // IsUnder reports whether pkgPath is one of roots or a package inside one of them. An external test package
 // (path_test) belongs to the package it tests.
 func IsUnder(pkgPath string, roots ...string) bool {

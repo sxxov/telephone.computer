@@ -5,7 +5,7 @@ package computer.telephone.core.client
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 
-// CoreAPI is everything the apps call on the core, in process. CoreAPIClient calls the real core through a
+// CoreAPI is everything the screens call on the core, in process. CoreAPIClient calls the real core through a
 // CoreTransport; FakeCoreAPI answers from functions, for previews and tests.
 interface CoreAPI {
     // LinkFlows lists the ways to link a chat app: each network's connector, and each of its link flows. The list is
@@ -60,28 +60,6 @@ interface CoreAPI {
     // StartChat opens the chat with a contact, creating it on the network when there is none yet (bridgev2's
     // ResolveIdentifier with createChat). The picker then opens the conversation its outcome names.
     suspend fun startChat(request: StartChatRequest): StartChatResponse
-    // Start opens the core, once per process and before any other call. It connects nothing: Foreground and Wake do.
-    suspend fun start(request: StartRequest)
-    // Foreground ends every Background and Wake sent before it. If the accounts are not connected, it connects them;
-    // otherwise it probes each, within core/lifecycle's probeDeadline, and resets every connection at once if a probe
-    // fails or runs out. It answers once every probe has passed or the reset is done. Not built yet: waking the outbox
-    // and sync after.
-    suspend fun foreground()
-    // Background keeps the connections for a grace, core/lifecycle's backgroundGrace, ending before the deadline, so a
-    // quick return keeps them. Then it disconnects every account, and answers once none is connected. Foreground ends the
-    // grace early, and the connections stay. Not built yet: flushing the outbox first, and letting open transactions
-    // finish and holding new ones before it answers.
-    suspend fun background(request: BackgroundRequest)
-    // Wake runs one bounded pass while the app is away. A doorbell runs the background sync of the one account it names,
-    // or connects that account for core/lifecycle's refreshFor when its network has no background sync, and nothing when
-    // it names none the core knows. A refresh, which has no doorbell, connects every account for core/lifecycle's
-    // refreshFor. It answers before the deadline, once no account is connected. In the foreground the connections are
-    // live already, so it does nothing. Not built yet: registering push channels, so no doorbell names an account the
-    // core knows; and answering only once no transaction is open.
-    suspend fun wake(request: WakeRequest)
-    // NetworkChanged reports the device's connectivity. Back online in the foreground, the core resets every connection
-    // at once, since a connection made on the old network is dead; offline, it waits for the next report.
-    suspend fun networkChanged(request: NetworkChangedRequest)
     // Retry sends a failed message again.
     suspend fun retry(request: RetryRequest): RetryResponse
     // React adds the user's reaction to a message, replacing their earlier one where the source allows only one.
@@ -171,26 +149,6 @@ class CoreAPIClient(private val transport: CoreTransport) : CoreAPI {
 
     override suspend fun startChat(request: StartChatRequest): StartChatResponse =
         transport.unary("/core.v1.ContactService/StartChat", request, StartChatRequest, StartChatResponse)
-
-    override suspend fun start(request: StartRequest) {
-        transport.unary("/core.v1.LifecycleService/Start", request, StartRequest, StartResponse)
-    }
-
-    override suspend fun foreground() {
-        transport.unary("/core.v1.LifecycleService/Foreground", ForegroundRequest, ForegroundRequest, ForegroundResponse)
-    }
-
-    override suspend fun background(request: BackgroundRequest) {
-        transport.unary("/core.v1.LifecycleService/Background", request, BackgroundRequest, BackgroundResponse)
-    }
-
-    override suspend fun wake(request: WakeRequest) {
-        transport.unary("/core.v1.LifecycleService/Wake", request, WakeRequest, WakeResponse)
-    }
-
-    override suspend fun networkChanged(request: NetworkChangedRequest) {
-        transport.unary("/core.v1.LifecycleService/NetworkChanged", request, NetworkChangedRequest, NetworkChangedResponse)
-    }
 
     override suspend fun retry(request: RetryRequest): RetryResponse =
         transport.unary("/core.v1.MessageService/Retry", request, RetryRequest, RetryResponse)
@@ -301,26 +259,6 @@ class FakeCoreAPI : CoreAPI {
 
     override suspend fun startChat(request: StartChatRequest): StartChatResponse = onStartChat(request)
 
-    var onStart: suspend (StartRequest) -> Unit = { throw CoreAPIException.Unimplemented("start") }
-
-    override suspend fun start(request: StartRequest) = onStart(request)
-
-    var onForeground: suspend () -> Unit = { throw CoreAPIException.Unimplemented("foreground") }
-
-    override suspend fun foreground() = onForeground()
-
-    var onBackground: suspend (BackgroundRequest) -> Unit = { throw CoreAPIException.Unimplemented("background") }
-
-    override suspend fun background(request: BackgroundRequest) = onBackground(request)
-
-    var onWake: suspend (WakeRequest) -> Unit = { throw CoreAPIException.Unimplemented("wake") }
-
-    override suspend fun wake(request: WakeRequest) = onWake(request)
-
-    var onNetworkChanged: suspend (NetworkChangedRequest) -> Unit = { throw CoreAPIException.Unimplemented("networkChanged") }
-
-    override suspend fun networkChanged(request: NetworkChangedRequest) = onNetworkChanged(request)
-
     var onRetry: suspend (RetryRequest) -> RetryResponse = { throw CoreAPIException.Unimplemented("retry") }
 
     override suspend fun retry(request: RetryRequest): RetryResponse = onRetry(request)
@@ -348,6 +286,83 @@ class FakeCoreAPI : CoreAPI {
     var onObserveSuggestions: (ObserveSuggestionsRequest) -> Flow<Observed<SuggestionRow>> = { flow { throw CoreAPIException.Unimplemented("observeSuggestions") } }
 
     override fun observeSuggestions(request: ObserveSuggestionsRequest): Flow<Observed<SuggestionRow>> = onObserveSuggestions(request)
+}
+
+// LifecycleService is how the operating system reaches the core. One platform adapter per app maps OS events to these
+// calls, in order: it awaits each call's answer before it makes the next, except Foreground, which it sends at once and
+// which ends every Background and Wake sent before it, running or waiting. No screen starts or stops machinery. The
+// core runs one lifecycle call at a time; a Background or Wake waits for its turn only until its deadline, and then
+// answers having done nothing. Outside the foreground it trusts no connection, since its timers stop while the OS
+// suspends it.
+interface LifecycleService {
+    // Start opens the core, once per process and before any other call. It connects nothing: Foreground and Wake do.
+    suspend fun start(request: StartRequest)
+    // Foreground ends every Background and Wake sent before it. If the accounts are not connected, it connects them;
+    // otherwise it probes each, within core/lifecycle's probeDeadline, and resets every connection at once if a probe
+    // fails or runs out. It answers once every probe has passed or the reset is done. Not built yet: waking the outbox
+    // and sync after.
+    suspend fun foreground()
+    // Background keeps the connections for a grace, core/lifecycle's backgroundGrace, ending before the deadline, so a
+    // quick return keeps them. Then it disconnects every account, and answers once none is connected. Foreground ends the
+    // grace early, and the connections stay. Not built yet: flushing the outbox first, and letting open transactions
+    // finish and holding new ones before it answers.
+    suspend fun background(request: BackgroundRequest)
+    // Wake runs one bounded pass while the app is away. A doorbell runs the background sync of the one account it names,
+    // or connects that account for core/lifecycle's refreshFor when its network has no background sync, and nothing when
+    // it names none the core knows. A refresh, which has no doorbell, connects every account for core/lifecycle's
+    // refreshFor. It answers before the deadline, once no account is connected. In the foreground the connections are
+    // live already, so it does nothing. Not built yet: registering push channels, so no doorbell names an account the
+    // core knows; and answering only once no transaction is open.
+    suspend fun wake(request: WakeRequest)
+    // NetworkChanged reports the device's connectivity. Back online in the foreground, the core resets every connection
+    // at once, since a connection made on the old network is dead; offline, it waits for the next report.
+    suspend fun networkChanged(request: NetworkChangedRequest)
+}
+
+// LifecycleServiceClient calls the core through a transport, encoding each request and decoding each answer.
+class LifecycleServiceClient(private val transport: CoreTransport) : LifecycleService {
+    override suspend fun start(request: StartRequest) {
+        transport.unary("/core.v1.LifecycleService/Start", request, StartRequest, StartResponse)
+    }
+
+    override suspend fun foreground() {
+        transport.unary("/core.v1.LifecycleService/Foreground", ForegroundRequest, ForegroundRequest, ForegroundResponse)
+    }
+
+    override suspend fun background(request: BackgroundRequest) {
+        transport.unary("/core.v1.LifecycleService/Background", request, BackgroundRequest, BackgroundResponse)
+    }
+
+    override suspend fun wake(request: WakeRequest) {
+        transport.unary("/core.v1.LifecycleService/Wake", request, WakeRequest, WakeResponse)
+    }
+
+    override suspend fun networkChanged(request: NetworkChangedRequest) {
+        transport.unary("/core.v1.LifecycleService/NetworkChanged", request, NetworkChangedRequest, NetworkChangedResponse)
+    }
+}
+
+// FakeLifecycleService answers each call with its function. A function left unset fails with CoreAPIException.Unimplemented.
+class FakeLifecycleService : LifecycleService {
+    var onStart: suspend (StartRequest) -> Unit = { throw CoreAPIException.Unimplemented("start") }
+
+    override suspend fun start(request: StartRequest) = onStart(request)
+
+    var onForeground: suspend () -> Unit = { throw CoreAPIException.Unimplemented("foreground") }
+
+    override suspend fun foreground() = onForeground()
+
+    var onBackground: suspend (BackgroundRequest) -> Unit = { throw CoreAPIException.Unimplemented("background") }
+
+    override suspend fun background(request: BackgroundRequest) = onBackground(request)
+
+    var onWake: suspend (WakeRequest) -> Unit = { throw CoreAPIException.Unimplemented("wake") }
+
+    override suspend fun wake(request: WakeRequest) = onWake(request)
+
+    var onNetworkChanged: suspend (NetworkChangedRequest) -> Unit = { throw CoreAPIException.Unimplemented("networkChanged") }
+
+    override suspend fun networkChanged(request: NetworkChangedRequest) = onNetworkChanged(request)
 }
 
 // PlatformHostService is how the core reaches what only the app can do. The app answers it, the other way round from
