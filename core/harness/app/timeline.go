@@ -15,7 +15,8 @@ const timelineWindow = 50
 var errTimelineRead = errors.New("the timeline's first snapshot is read")
 
 // ReadTimeline reads the timeline of the chat key names as the app first draws it, through chat: the stream's first
-// snapshot of its newest rows, oldest first.
+// snapshot of its newest rows, oldest first. A stream that fails marks t failed and reads no row; it never stops t, so
+// a test's observer may read a timeline from a goroutine of its own.
 func ReadTimeline(t testing.TB, chat corev1.ChatService, key string) []*corev1.TimelineRow {
 	t.Helper()
 	var rows []*corev1.TimelineRow
@@ -28,7 +29,7 @@ func ReadTimeline(t testing.TB, chat corev1.ChatService, key string) []*corev1.T
 		return errTimelineRead
 	})
 	if !errors.Is(err, errTimelineRead) {
-		t.Fatalf("ObserveTimeline of %s = %v; want its snapshot", key, err)
+		t.Errorf("ObserveTimeline of %s = %v; want its snapshot", key, err)
 	}
 	return rows
 }

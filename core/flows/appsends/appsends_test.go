@@ -13,6 +13,7 @@ import (
 
 	"telephone.computer/core"
 	corev1 "telephone.computer/core/api/gen/core/v1"
+	"telephone.computer/core/bridge"
 	"telephone.computer/core/harness/app"
 	"telephone.computer/core/harness/phone"
 	"telephone.computer/core/networks/whatsapp"
@@ -85,23 +86,14 @@ type appSends struct {
 
 // startAppSends starts the core, links it by pairing code as the recording's device of the account, has the account's
 // phone open its own chat, which the case's first send goes to, and sends the app to the background, for the case to
-// begin at the next connection. The core closes as t's bubble ends.
+// begin at the next connection. The core then running closes as t's bubble ends.
 func startAppSends(t *testing.T, entries []replay.RecordingEntry) *appSends {
 	server := phone.New(t)
 	handset := server.AddPhoneWithLID(user, phone.FindRecordedCompanion(t, entries))
+	played := &appSends{t: t, server: server, companion: handset.FindCompanion(), dir: t.TempDir(),
+		ids: map[types.MessageID]types.MessageID{}, keys: map[types.MessageID]string{}, rows: 1}
 	network := whatsapp.New()
-	dial := server.MakeWebSettings()
-	network.Dial = &dial
-	c := core.New(app.Host{}.Serve(), nil, network)
-	dir := t.TempDir()
-	if _, err := c.Services.Lifecycle.Start(t.Context(), &corev1.StartRequest{DataDirectory: dir}); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() {
-		if err := c.Close(); err != nil {
-			t.Error(err)
-		}
-	})
+	c := played.startCore(network)
 	app.LinkByCode(t, c.Services.Account, "Pairing code", user, handset.EnterPairingCode)
 	synctest.Wait()
 	own := findFirstSend(t, entries).Response.Chat
@@ -109,9 +101,7 @@ func startAppSends(t *testing.T, entries []replay.RecordingEntry) *appSends {
 		t.Fatalf("the phone's text to its own chat: %v", err)
 	}
 	synctest.Wait()
-	played := &appSends{t: t, server: server, core: c, companion: handset.FindCompanion(), dir: dir,
-		chat: canon.FormatChatKey(network.Connector.GetName().NetworkID, user, string(waid.MakePortalID(own))),
-		ids:  map[types.MessageID]types.MessageID{}, keys: map[types.MessageID]string{}, rows: 1}
+	played.chat = canon.FormatChatKey(network.Connector.GetName().NetworkID, user, string(waid.MakePortalID(own)))
 	if rows := app.ReadTimeline(t, c.Services.Chat, played.chat); len(rows) != 1 {
 		t.Fatalf("the account's own chat shows %d rows; want the phone's one text", len(rows))
 	}
@@ -124,6 +114,27 @@ func startAppSends(t *testing.T, entries []replay.RecordingEntry) *appSends {
 		t.Fatalf("linking sent %d messages", len(sent))
 	}
 	return played
+}
+
+// startCore starts a core of network over the case's data directory, dialling the fake, as the app starts one at
+// launch, and makes it the core the case serves. The core serving as t's bubble ends closes then; one replaced before
+// is its replacer's to close.
+func (a *appSends) startCore(network *bridge.Network) *core.Core {
+	dial := a.server.MakeWebSettings()
+	network.Dial = &dial
+	c := core.New(app.Host{}.Serve(), nil, network)
+	if _, err := c.Services.Lifecycle.Start(a.t.Context(), &corev1.StartRequest{DataDirectory: a.dir}); err != nil {
+		a.t.Fatal(err)
+	}
+	if a.core == nil {
+		a.t.Cleanup(func() {
+			if err := a.core.Close(); err != nil {
+				a.t.Error(err)
+			}
+		})
+	}
+	a.core = c
+	return c
 }
 
 // buildOpener returns a text the account's phone sends to its own chat, own, by the account's LID: what opens the
