@@ -442,6 +442,8 @@ nonisolated public enum Tokens {
         /// The lines of body type the timeline keeps above the reply sheet, each in a bubble with the gap before a run, so a
         /// sheet that fills the room never leaves the timeline a sliver.
         public static let timelineKeptLines = 1
+        /// The rows a conversation's window opens with and grows by, measured in core/store/timeline_bench_test.go.
+        public static let timelinePage = 200
     }
 
     /// What a component draws at as a share of another of its sizes.
