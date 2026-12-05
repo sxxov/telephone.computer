@@ -1565,7 +1565,6 @@ type ListTimelineAfterRow struct {
 	QuoteSenderName string
 }
 
-// ListTimelineAfter returns a chat's rows after a position, oldest first.
 func (q *Queries) ListTimelineAfter(ctx context.Context, arg ListTimelineAfterParams) ([]ListTimelineAfterRow, error) {
 	rows, err := q.db.QueryContext(ctx, listTimelineAfter,
 		arg.ChatKey,
@@ -1657,8 +1656,6 @@ type ListTimelineAtOrBeforeRow struct {
 	QuoteSenderName string
 }
 
-// ListTimelineAtOrBefore returns a chat's rows at or before a position, newest first: with the largest position, its
-// newest rows.
 func (q *Queries) ListTimelineAtOrBefore(ctx context.Context, arg ListTimelineAtOrBeforeParams) ([]ListTimelineAtOrBeforeRow, error) {
 	rows, err := q.db.QueryContext(ctx, listTimelineAtOrBefore,
 		arg.ChatKey,
@@ -1730,6 +1727,7 @@ type ListTimelineReactionsRow struct {
 	FirstTs  int64
 }
 
+// The apps keep only the first count.reactionsShown reactions, so the most used and then earliest take priority.
 func (q *Queries) ListTimelineReactions(ctx context.Context, arg ListTimelineReactionsParams) ([]ListTimelineReactionsRow, error) {
 	rows, err := q.db.QueryContext(ctx, listTimelineReactions, arg.ChatKey, arg.Ids)
 	if err != nil {

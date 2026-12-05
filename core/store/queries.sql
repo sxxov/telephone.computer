@@ -337,8 +337,6 @@ DELETE FROM message WHERE rowid = ?;
 SELECT m.sort_ts, m.seq FROM message AS m JOIN chat AS c ON c.id = m.chat_id
 WHERE c.key = @chat_key AND m.rowid = @rowid;
 
--- ListTimelineAtOrBefore returns a chat's rows at or before a position, newest first: with the largest position, its
--- newest rows.
 -- name: ListTimelineAtOrBefore :many
 SELECT m.rowid, m.sort_ts, m.seq, m.sender, m.from_me, m.text, m.media_json, m.deleted, m.reply_to, m.reply_to_part,
   m.status, m.source_id, m.edited_ts, m.quote_sender, m.quote_from_me, m.quote_text, m.quote_media_json,
@@ -352,7 +350,6 @@ WHERE c.key = @chat_key AND (m.sort_ts, m.seq) <= (@sort_ts, @seq)
 ORDER BY m.sort_ts DESC, m.seq DESC
 LIMIT @limit;
 
--- ListTimelineAfter returns a chat's rows after a position, oldest first.
 -- name: ListTimelineAfter :many
 SELECT m.rowid, m.sort_ts, m.seq, m.sender, m.from_me, m.text, m.media_json, m.deleted, m.reply_to, m.reply_to_part,
   m.status, m.source_id, m.edited_ts, m.quote_sender, m.quote_from_me, m.quote_text, m.quote_media_json,
@@ -378,6 +375,7 @@ LEFT JOIN person AS p ON p.network = a.network AND p.id = m.sender
 WHERE c.key = @chat_key AND m.source_id IN (SELECT j.value FROM json_each(CAST(@ids AS TEXT)) AS j)
 ORDER BY m.source_id, m.part;
 
+-- The apps keep only the first count.reactionsShown reactions, so the most used and then earliest take priority.
 -- name: ListTimelineReactions :many
 SELECT r.source_id, r.emoji, count(*) AS count, CAST(max(r.from_me) AS BOOLEAN) AS mine,
   CAST(min(r.ts) AS INTEGER) AS first_ts
