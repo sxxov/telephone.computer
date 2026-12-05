@@ -198,13 +198,13 @@ func (*ForegroundResponse) Descriptor() ([]byte, []int) {
 	return file_core_v1_lifecycle_proto_rawDescGZIP(), []int{3}
 }
 
-// BackgroundRequest says the app left the screen, and when the OS may suspend it.
+// BackgroundRequest says the app left the screen, and when the OS may suspend it, if the OS says.
 type BackgroundRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// When the OS may suspend the app. The core answers before then. On iOS, it is when the background task Background
-	// runs in expires. On Android, whose ON_STOP gives none, it is a bound the adapter chooses and documents. Required; a
-	// Background without one disconnects at once.
-	Deadline      *timestamppb.Timestamp `protobuf:"bytes,1,opt,name=deadline,proto3" json:"deadline,omitempty"`
+	// When the OS may suspend the app, as the OS states it: on iOS, now plus the background task's
+	// backgroundTimeRemaining while that is finite. An adapter never chooses one. Where the OS states none, as
+	// Android's ON_STOP does, it sends none, and the core bounds the call itself (core/lifecycle's Background).
+	Deadline      *timestamppb.Timestamp `protobuf:"bytes,1,opt,name=deadline,proto3,oneof" json:"deadline,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -473,9 +473,10 @@ const file_core_v1_lifecycle_proto_rawDesc = "" +
 	"server_url\x18\x02 \x01(\tB\x04\x88\xb5\x18\x03R\tserverUrl\"\x0f\n" +
 	"\rStartResponse\"\x13\n" +
 	"\x11ForegroundRequest\"\x14\n" +
-	"\x12ForegroundResponse\"K\n" +
-	"\x11BackgroundRequest\x126\n" +
-	"\bdeadline\x18\x01 \x01(\v2\x1a.google.protobuf.TimestampR\bdeadline\"\x14\n" +
+	"\x12ForegroundResponse\"]\n" +
+	"\x11BackgroundRequest\x12;\n" +
+	"\bdeadline\x18\x01 \x01(\v2\x1a.google.protobuf.TimestampH\x00R\bdeadline\x88\x01\x01B\v\n" +
+	"\t_deadline\"\x14\n" +
 	"\x12BackgroundResponse\"g\n" +
 	"\vWakeRequest\x126\n" +
 	"\bdeadline\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\bdeadline\x12 \n" +
@@ -545,6 +546,7 @@ func file_core_v1_lifecycle_proto_init() {
 	if File_core_v1_lifecycle_proto != nil {
 		return
 	}
+	file_core_v1_lifecycle_proto_msgTypes[4].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{

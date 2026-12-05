@@ -71,12 +71,12 @@ data object ForegroundResponse : ProtoCodec<ForegroundResponse> {
     override fun write(w: ProtoWriter, value: ForegroundResponse) {}
 }
 
-// BackgroundRequest says the app left the screen, and when the OS may suspend it.
+// BackgroundRequest says the app left the screen, and when the OS may suspend it, if the OS says.
 data class BackgroundRequest(
-    // When the OS may suspend the app. The core answers before then. On iOS, it is when the background task Background
-    // runs in expires. On Android, whose ON_STOP gives none, it is a bound the adapter chooses and documents. Required; a
-    // Background without one disconnects at once.
-    val deadline: Instant,
+    // When the OS may suspend the app, as the OS states it: on iOS, now plus the background task's
+    // backgroundTimeRemaining while that is finite. An adapter never chooses one. Where the OS states none, as
+    // Android's ON_STOP does, it sends none, and the core bounds the call itself (core/lifecycle's Background).
+    val deadline: Instant? = null,
 ) {
     companion object : ProtoCodec<BackgroundRequest> {
         override fun read(r: ProtoReader): BackgroundRequest {
@@ -88,11 +88,11 @@ data class BackgroundRequest(
                     else -> r.skip(tag)
                 }
             }
-            return BackgroundRequest(deadline = required(deadline, "core.v1.BackgroundRequest.deadline"))
+            return BackgroundRequest(deadline = deadline)
         }
 
         override fun write(w: ProtoWriter, value: BackgroundRequest) {
-            w.message(1, value.deadline, TimestampCodec)
+            value.deadline?.let { w.message(1, it, TimestampCodec) }
         }
     }
 }

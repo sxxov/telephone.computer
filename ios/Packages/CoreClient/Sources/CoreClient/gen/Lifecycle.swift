@@ -36,14 +36,14 @@ public struct ForegroundResponse: Hashable, Sendable {
     public init() {}
 }
 
-/// BackgroundRequest says the app left the screen, and when the OS may suspend it.
+/// BackgroundRequest says the app left the screen, and when the OS may suspend it, if the OS says.
 public struct BackgroundRequest: Hashable, Sendable {
-    /// When the OS may suspend the app. The core answers before then. On iOS, it is when the background task Background
-    /// runs in expires. On Android, whose ON_STOP gives none, it is a bound the adapter chooses and documents. Required; a
-    /// Background without one disconnects at once.
-    public var deadline: Date
+    /// When the OS may suspend the app, as the OS states it: on iOS, now plus the background task's
+    /// backgroundTimeRemaining while that is finite. An adapter never chooses one. Where the OS states none, as
+    /// Android's ON_STOP does, it sends none, and the core bounds the call itself (core/lifecycle's Background).
+    public var deadline: Date?
 
-    public init(deadline: Date) {
+    public init(deadline: Date? = nil) {
         self.deadline = deadline
     }
 }
@@ -152,11 +152,11 @@ extension BackgroundRequest: ProtoMessage {
             default: try r.skip(tag.wire)
             }
         }
-        self.init(deadline: try required(deadline, "core.v1.BackgroundRequest.deadline"))
+        self.init(deadline: deadline)
     }
 
     func write(to w: inout ProtoWriter) {
-        w.message(1, deadline)
+        if let v = deadline { w.message(1, v) }
     }
 }
 

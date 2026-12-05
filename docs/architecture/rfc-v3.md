@@ -1251,7 +1251,8 @@ Swift and Kotlin code never sees `swift-protobuf` or `protobuf-kotlin-lite` runt
 enum cases and Java message classes in UI code. Neither runtime is linked at all: the plugin copies its own small
 runtime into each app's output, with a protobuf wire codec (about 330 lines across both) for exactly the shapes it
 accepts. Both ends come from one schema in one build, so the codec has no older peer to stay compatible with:
-- the plugin refuses every shape the codec lacks (maps, `optional`, repeated scalars, other well-known types);
+- the plugin refuses every shape the codec lacks (maps, `optional` on anything but a message or timestamp,
+  repeated scalars, other well-known types);
 - Swift and Kotlin tests decode bytes that Go's protobuf encoded.
 
 A shape the schema comes to need is added with such a test. A codec defect found in use reopens the choice.

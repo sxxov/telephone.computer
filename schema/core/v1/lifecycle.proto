@@ -61,12 +61,12 @@ message ForegroundRequest {}
 // ForegroundResponse is empty.
 message ForegroundResponse {}
 
-// BackgroundRequest says the app left the screen, and when the OS may suspend it.
+// BackgroundRequest says the app left the screen, and when the OS may suspend it, if the OS says.
 message BackgroundRequest {
-  // When the OS may suspend the app. The core answers before then. On iOS, it is when the background task Background
-  // runs in expires. On Android, whose ON_STOP gives none, it is a bound the adapter chooses and documents. Required; a
-  // Background without one disconnects at once.
-  google.protobuf.Timestamp deadline = 1;
+  // When the OS may suspend the app, as the OS states it: on iOS, now plus the background task's
+  // backgroundTimeRemaining while that is finite. An adapter never chooses one. Where the OS states none, as
+  // Android's ON_STOP does, it sends none, and the core bounds the call itself (core/lifecycle's Background).
+  optional google.protobuf.Timestamp deadline = 1;
 }
 
 // BackgroundResponse is empty.

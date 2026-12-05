@@ -327,8 +327,8 @@ func (l *Service) probeAccounts(ctx context.Context) bool {
 // Background cancels the search rebuild and memory uploads, waiting until deadlineMargin before the request's
 // deadline. Away from the foreground a suspended app plans nothing, and a Wake uploads instead. Then it keeps the
 // connections for its grace, backgroundGrace, ending by then too, so a quick return to the app keeps them; then it
-// disconnects every account and returns. A missing deadline reads as 1970, as Wake's does, so a Background without one
-// disconnects at once. Foreground ends the grace early, and the connections stay; a Background sent before the latest
+// disconnects every account and returns. Without a deadline, Background gives no grace and disconnects at once if
+// it can take the turn. Foreground ends the grace early, and the connections stay; a Background sent before the latest
 // Foreground does nothing, as does one whose deadline passes while it waits for its turn.
 func (l *Service) Background(ctx context.Context, req *corev1.BackgroundRequest) (*corev1.BackgroundResponse, error) {
 	sent := l.countSentUnlessTracked(ctx, false)
