@@ -324,6 +324,24 @@ SELECT * FROM message WHERE chat_id = ? ORDER BY sort_ts, seq;
 -- name: ListChatReactions :many
 SELECT * FROM reaction WHERE chat_id = ? ORDER BY source_id, sender, emoji;
 
+-- ListDraft returns the draft of the chat keyed key, as its composer draws it: one row while the chat exists, empty
+-- with revision 0 while it has no draft, and none once it is gone.
+-- name: ListDraft :many
+SELECT c.key, coalesce(d.text, '') AS text, coalesce(d.reply_to, '') AS reply_to, coalesce(d.revision, 0) AS revision
+FROM chat AS c
+LEFT JOIN draft AS d ON d.chat_id = c.id
+WHERE c.key = @key;
+
+-- UpsertDraft writes a chat's draft unless the one stored has a revision at or above the write's, and returns the rows
+-- it wrote: none for a stale write. With no draft stored, any revision is taken.
+-- name: UpsertDraft :execrows
+INSERT INTO draft (chat_id, text, reply_to, revision) VALUES (@chat_id, @text, @reply_to, @revision)
+ON CONFLICT (chat_id) DO UPDATE SET text = excluded.text, reply_to = excluded.reply_to, revision = excluded.revision
+WHERE excluded.revision > draft.revision;
+
+-- name: DeleteDraft :exec
+DELETE FROM draft WHERE chat_id = ?;
+
 -- ReadMessagePart returns the chat, network message and part of the row rowid, and whether it was deleted for everyone:
 -- what the user's tap on a timeline row names. A send the network has not accepted has no source id.
 -- name: ReadMessagePart :one

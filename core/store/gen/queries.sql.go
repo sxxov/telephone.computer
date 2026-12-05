@@ -93,6 +93,15 @@ func (q *Queries) DeleteChat(ctx context.Context, id int64) error {
 	return err
 }
 
+const deleteDraft = `-- name: DeleteDraft :exec
+DELETE FROM draft WHERE chat_id = ?
+`
+
+func (q *Queries) DeleteDraft(ctx context.Context, chatID int64) error {
+	_, err := q.db.ExecContext(ctx, deleteDraft, chatID)
+	return err
+}
+
 const deleteMessage = `-- name: DeleteMessage :exec
 DELETE FROM message WHERE rowid = ?
 `
@@ -888,6 +897,50 @@ func (q *Queries) ListContacts(ctx context.Context, arg ListContactsParams) ([]L
 			&i.Pn,
 			&i.Avatar,
 			&i.DisplayName,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listDraft = `-- name: ListDraft :many
+SELECT c.key, coalesce(d.text, '') AS text, coalesce(d.reply_to, '') AS reply_to, coalesce(d.revision, 0) AS revision
+FROM chat AS c
+LEFT JOIN draft AS d ON d.chat_id = c.id
+WHERE c.key = ?1
+`
+
+type ListDraftRow struct {
+	Key      string
+	Text     string
+	ReplyTo  string
+	Revision int64
+}
+
+// ListDraft returns the draft of the chat keyed key, as its composer draws it: one row while the chat exists, empty
+// with revision 0 while it has no draft, and none once it is gone.
+func (q *Queries) ListDraft(ctx context.Context, key string) ([]ListDraftRow, error) {
+	rows, err := q.db.QueryContext(ctx, listDraft, key)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListDraftRow
+	for rows.Next() {
+		var i ListDraftRow
+		if err := rows.Scan(
+			&i.Key,
+			&i.Text,
+			&i.ReplyTo,
+			&i.Revision,
 		); err != nil {
 			return nil, err
 		}
@@ -2765,6 +2818,34 @@ func (q *Queries) UpsertChat(ctx context.Context, arg UpsertChatParams) (int64, 
 	var id int64
 	err := row.Scan(&id)
 	return id, err
+}
+
+const upsertDraft = `-- name: UpsertDraft :execrows
+INSERT INTO draft (chat_id, text, reply_to, revision) VALUES (?1, ?2, ?3, ?4)
+ON CONFLICT (chat_id) DO UPDATE SET text = excluded.text, reply_to = excluded.reply_to, revision = excluded.revision
+WHERE excluded.revision > draft.revision
+`
+
+type UpsertDraftParams struct {
+	ChatID   int64
+	Text     string
+	ReplyTo  string
+	Revision int64
+}
+
+// UpsertDraft writes a chat's draft unless the one stored has a revision at or above the write's, and returns the rows
+// it wrote: none for a stale write. With no draft stored, any revision is taken.
+func (q *Queries) UpsertDraft(ctx context.Context, arg UpsertDraftParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, upsertDraft,
+		arg.ChatID,
+		arg.Text,
+		arg.ReplyTo,
+		arg.Revision,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }
 
 const upsertReaction = `-- name: UpsertReaction :exec

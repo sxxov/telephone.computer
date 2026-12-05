@@ -40,6 +40,13 @@ type Chat struct {
 	Messages     int64
 }
 
+type Draft struct {
+	ChatID   int64
+	Text     string
+	ReplyTo  string
+	Revision int64
+}
+
 type History struct {
 	ChatID   int64
 	Sync     core.HistorySync
