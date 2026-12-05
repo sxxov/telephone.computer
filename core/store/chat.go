@@ -44,12 +44,17 @@ func (s *Store) ObserveChat(ctx context.Context, req *corev1.ObserveChatRequest,
 var ErrNoChat = errors.New("the key names no chat")
 
 // FindChatID returns the id of the chat its key names, as the outbox names a chat, or ErrNoChat.
-func (s *Store) FindChatID(ctx context.Context, key string) (int64, error) {
-	var chat coredb.Chat
-	err := s.Read(ctx, func(q *coredb.Queries) (err error) {
-		chat, err = q.LoadChat(ctx, key)
+func (s *Store) FindChatID(ctx context.Context, key string) (id int64, err error) {
+	err = s.Read(ctx, func(q *coredb.Queries) (err error) {
+		id, err = findChatID(ctx, q, key)
 		return err
 	})
+	return id, err
+}
+
+// findChatID is FindChatID inside a transaction q already holds, so a write can name the chat it changes.
+func findChatID(ctx context.Context, q *coredb.Queries, key string) (int64, error) {
+	chat, err := q.LoadChat(ctx, key)
 	if errors.Is(err, sql.ErrNoRows) {
 		return 0, ErrNoChat
 	}
