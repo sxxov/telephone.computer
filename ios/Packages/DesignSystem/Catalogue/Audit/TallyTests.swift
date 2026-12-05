@@ -26,8 +26,8 @@ nonisolated final class TallyTests: XCTestCase {
 
     @MainActor func testTextUnderTheStatusBarCountsOnTheScreenfulThatShowsItWhole() {
         let screen = CGRect(x: 0, y: 0, width: 402, height: 874)
-        let top = Paging.findTop(of: screen, navigationBottom: nil, safeAreaTop: 62)
-        let tally = Tally(screen: screen, top: top, overlap: 248)
+        let safeAreaTop: CGFloat = 62
+        let tally = Tally(screen: screen, top: safeAreaTop, overlap: 248)
         let finding = AuditFinding(rule: "contrast", message: "Contrast failed: A caution, and a loss")
         tally.add(finding, at: CGRect(x: 16, y: 26, width: 274, height: 105), first: false, identity: "1:2")
         XCTAssertTrue(tally.found.isEmpty)

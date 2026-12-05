@@ -6,11 +6,11 @@ import CoreGraphics
 nonisolated struct Paging {
     /// How far each drag moves the page, in points.
     let drag: CGFloat
-    /// How far two screenfuls overlap, in points: the room under the bar less the drag.
+    /// How far two screenfuls overlap, in points: the room under the page's top (findTop) less the drag.
     let overlap: CGFloat
 
-    /// room is the screen's height under the bar, tallest the height of the page's tallest element, and longest the
-    /// farthest a drag goes. Nil when the tallest element leaves no room to drag: a screenful must move the page.
+    /// room is the screen's height under findTop's top, tallest the height of the page's tallest element, and longest
+    /// the farthest a drag goes. Nil when the tallest element leaves no room to drag: a screenful must move the page.
     init?(room: CGFloat, tallest: CGFloat, longest: CGFloat) {
         let drag = min(longest, room - tallest - Self.margin)
         guard drag > 0 else {
