@@ -1,0 +1,590 @@
+---
+id: memories
+kind: feature
+owner: memory-ai-engineer
+status: building
+---
+
+## Outcome
+
+"What the app remembers of my chats is right, I can see where each memory came from, I can tell it to keep
+something or forget something, and I can find any of it again. When I add a chat with years of history, I watch it
+being read, and I can pause it."
+
+That covers ME-1 to ME-8, HI-2 to HI-4 and CH-11's Memories scope. HI-5's Study mode row belongs to `history-ring`.
+
+Proof, on the owner's iPhone and on the Android test phone, each signed in to staging-v3 with a real WhatsApp account
+whose chat is in a paid Space (the payment bypass, BI-8). Each item is a screen recording, linked from the ME and HI
+rows of the memories parity checklist:
+1. A friend sends "Dinner at Mei's on Friday the 12th, bring the wine". Within 30 s, with the app in the foreground,
+   the message shows its memory mark. Tapping the mark opens the Sources sheet: the memory's text, its date, "Yours",
+   the Space and the cited message.
+2. The friend edits the message to "Saturday the 13th" on their phone. The old memory shows as no longer current, and
+   a new one cites the new text (ME-3).
+3. The friend deletes the message for everyone. Its memories are gone from chat info's Memories, and the mark goes
+   (ME-3).
+4. Remember this on "My PIN for the gate is 4821" makes a memory, and Undo removes it and its mark. In a chat that is
+   in no Space, Remember this offers to add the chat to one (ME-5, C153).
+5. Chat info's Memories section lists the chat's memories, newest first. A superseded one is struck through, with
+   "Replaced by" and the newer text (ME-2). Deleting one, and then Clear memories, each leave the list and the marks
+   right after a relaunch (ME-6).
+6. Search, Memories scope: "wine" finds memory 1, and tapping it opens its Sources sheet (CH-11).
+7. A chat of 5,000 or more messages is added to the Space. The memory import shows "n of m messages read" rising. It
+   pauses and resumes from the Space screen, and it survives two app kills (HI-2, HI-4). A Space past its history
+   share shows "automatically paused to save usage" with Continue (HI-3).
+8. Signing out and in again on the same phone brings every mark back, with no model call (staging's usage records
+   show none).
+9. Evals: `mise run eval` for `extract_window` and `classify_replyability` passes at `evals/thresholds.json`. The
+   cost per 1,000 messages from staging's usage records is in the commit body (V2-40).
+
+## Design
+
+As built on main on 2026-12-04, layer by layer, and checked again on 2026-12-06: nothing of this feature changed
+between.
+
+**Server: the pipeline (built, tested, never served).**
+- `ChatService.UploadWindow` (`server/chats/chats.go`) does the following:
+  - admits a window against the funding Space's monthly quota (`admit.go`);
+  - joins a single flight per (user, window_key), which the server derives itself;
+  - runs detached from the call, in a lane per (user, chat);
+  - commits a tenant transaction (memories, citations, supersessions, processed set, receipt), then a control
+    transaction that is idempotent on `committed_windows`;
+  - answers the window's summary as soon as its run commits (a pending answer, `chats.go:202`), and the receipt once
+    both files' copies are in the bucket (a tenant pass, every minute).
+  V2-15, V2-16, V2-17 and V2-112 built this, with race tests.
+- `server/ingest.RunPipeline` is pure. It normalises, describes media, embeds (`text-embedding-3-small`, 512
+  dimensions), retrieves the chat's nearest active memories, extracts with `gpt-6-luna`, and classifies replyability.
+  `server/llm` is the one OpenAI client.
+- `DeleteSource`, `ClearMemories` and `MemoryService.Delete` (`forget.go`, `memories.go`) delete memories whole, with
+  their citations and supersessions, under `secure_delete`. They answer once the bucket holds the change. An edit
+  invalidates instead (`0003_invalidated.sql`), in the chat's lane.
+- `Remember` (`remember.go`) runs one message as its own live window and answers what it made.
+- `MemoryService.List` and `BySources` read the caller's own tenant file. No Space is needed (ME-7).
+- The tenant file holds `memories` (content, vector, speaker, subject, active, invalidated), `citations`,
+  `supersessions`, `processed`, `deleted_sources`, `receipts`, `memory_fts` and its bounded rebuild (V2-112).
+- Space search (`server/search`, `ingest.MatchMemories`, the one MATCH step by proposal 0024) is shared with
+  `suggestions` (RFC §7.6). V2-149 tidies it.
+- **None of this is reachable.** `server/services/services.go:42-43` mounts `unserved{}` for ChatService and
+  MemoryService. `server/config` has no OpenAI key, and nothing builds an `llm.Gateway` outside tests and `evals/`.
+
+**Core.**
+- `core/sync` plans each funded chat's new rows into windows by day and token budget, live first. It keeps them in
+  `upload` until the receipt and uploads up to 8 per pass (`sync.go`, `plan.go`, `upload.go`).
+- `core/store/window.go` composes the upload: text only, and the revision from `edited_ts`. Each message carries
+  its row's sender, and `self` lists the owner's sender ids from `ListSelfSenders`. A send from this phone in a chat
+  with no own message from another device has sender "" (`core/bridge/outbox.go`'s `FindOwnSender` finds none), and
+  `WindowMessage.sender`'s `min_len: 1` refuses its whole window at the server's door (proposal 0036, found by
+  reading).
+- `core/sync/client.go` has `RegisterChats`, `DeleteSource`, `Remember` and `ClearMemories`, and nothing calls any
+  of them. It has no `MemoryService` client.
+- `TimelineRow.memory` is always `MEMORY_MARK_NONE` (`core/store/timeline.go:164`).
+- `schema/core` has no memory service.
+
+**Apps.**
+- Both design systems draw the memory mark in `MessageBody`, with an `onMemories` tap, and previews of marked and
+  pending rows.
+- Nothing else exists: no Sources sheet, no Remember this, no memories section, no import progress.
+
+**Evals.**
+- `evals/` is a Go runner over `server/llm` for `extract_window` and `classify_replyability`, with three-language
+  datasets and v1's baselines.
+- No paid run has been made on the merged code (V2-40, waiting on O-20).
+
+**My design, which the slices build.**
+- **The server serves first.** A memory that cannot be made cannot be seen, and every other slice is theatre until
+  then.
+- **The core is the one client.**
+  - A core `MemoryService` (`core/memory`, by proposal 0030) proxies the server's `MemoryService` and ChatService's
+    `Remember` and `ClearMemories` for the apps.
+  - It keeps no memory text on disk. A memory is read when its sheet or section opens, and held in memory while
+    shown.
+- **Marks come with each answer about a window.**
+  - The summary gains `marked`: every message of the upload that a current memory of the caller's cites, made by
+    this window or any before it. The server computes it at answer time with `ListCitingMemories`, so a pending
+    answer, a receipt and a replay all agree, and nothing new is stored.
+  - Because it covers messages the processed set skipped, a second phone, a reinstall and a sign-in again all get
+    their marks back from re-uploading, at no model cost.
+  - The core writes `message.memory_mark` from it, and from Remember's answer. A local delete or edit clears the mark.
+    A message in a funded chat that is planned and has no answer yet reads `PENDING`.
+  - After `DeleteMemory`, Undo or Clear memories, the core asks `BySources` for the affected messages and rewrites
+    their marks.
+  - A mark whose Sources read finds no current memory is cleared by that read, so a memory deleted from another of
+    the user's phones leaves no mark that opens nothing (the chief architect's condition).
+  - RFC §7.8's `GetChatState` is not built, for marks or for `suggestions` (both ruled 2026-12-04).
+- **The user's own messages are known by `from_me` (proposal 0036, answered under What is wrong).**
+  - A window message carries `from_me`, and an own message carries no sender at all. The server names the owner
+    once per window as the file's owner, whatever ids the rows had, so the phone number and the LID are one person.
+  - `self` leaves both requests, and `owner_name` carries the owner's name the prompt has today.
+- **A window carries message and notice rows, never calls or events** (`whatsapp-fidelity`'s kinds, V2-254).
+  - A call row holds upstream's English about a call, and an event a change of the chat's state. Neither is what a
+    person wrote, so neither can make a memory worth its tokens, and C10 has nothing of theirs to cite.
+  - A notice is "a network message upstream could only show as an `m.notice`" (V2-254); it stays, as it stays
+    searchable and unread.
+  - Coverage counts the same rows, so "n of m" can reach m.
+- **Deletes and edits go through the queue.**
+  - A delete becomes a durable `forget` row in core.sqlite. `Sync.Pass` sends it with `DeleteSource` before any
+    upload, so a kill never loses one (C10).
+  - An edit of a planned row re-queues the message as a `WINDOW_KIND_EDIT` window.
+- **Coverage is counted on the phone.**
+  - "n of m messages read": m is the funded chats' message and notice parts on the phone, and n those in windows
+    with a receipt. Failed and unavailable come from the receipt's summary.
+  - RFC §8.4 gives quota presentation to the server. Coverage is not quota, and only the phone knows m.
+- **HI-3 is enforced twice: by admission and by the importer.**
+  - Server admission refuses `HISTORY` windows while the Space is paused or past its history share. Live windows
+    still pass.
+  - The core reads `HistoryImport` from the `GetState` it holds and plans no history upload while paused, so a pause
+    costs no refused calls.
+  - `spaces-and-billing` owns the gift's size and the Space screen's controls.
+- **The usage ledger holds no user.** Each row is a call's task, model, outcome, tokens, cost and time. Cost per 1,000
+  messages divides by `space_usage`'s committed counts, so account erasure has nothing to find there.
+- **Sources sheet scope.** A mark's sheet shows only the owner's memories ("Yours"). "Shared by X" appears only
+  where Space search shows another member's memory: a suggestion's memory line, which is `suggestions`' sheet. It
+  uses the same component.
+
+**Boundaries.**
+- `whatsapp-fidelity` gives me the delete hook, `core/bridge/write.go#writeRedaction`, and its whole-chat erase. I
+  own the call to `DeleteSource`.
+  - Its slice 5 (V2-248) splits `writeRedaction` into a tombstone, a whole-row delete and a view-once opening. Slice
+    4 here builds on that split: the first two queue a forget, and a view-once opening deletes no source.
+  - Its slice 14 (V2-94) records a removed target the phone never held in `deleted_message`. That too queues a
+    forget when the chat has a `plan` row, since another of the user's phones may have uploaded it. Line for its
+    owner: whichever of V2-94 and slice 4 lands second writes that row.
+  - Its slice 9 (V2-254) gives rows their kind and skips calls and events in windows, as decided above. I review
+    its `core/store/window.go` line.
+- `sending` (mautrix-engineer) keeps `FindOwnSender` and `SendViaOutbox`'s sender until 0036's core half is its slice.
+  After slice 24 no window reads an own row's sender, so that slice only deletes.
+- `conversation` gives me the long-press menu's Remember this slot: its slice 12 (V2-209) on iOS and its slice 13
+  (V2-210) on Android. Its slice 6 (V3-05) is the iOS conversation screen whose mark opens the Sources sheet.
+- `media-and-chat-info` draws chat info and its headed Memories frame. I fill that frame.
+- `media-and-chat-info`'s attachment fetch is the one way a window gets media bytes. I am its second reader.
+- `history-ring` owns Study mode's row (its slice 12, once V4-04's part (d)) and the drawer's credit rule. V4-04 is
+  now slice 23 and holds no (d): history-ring's slice 12 joins its needs when carded.
+- `search` hosts the Memories scope and draws my memory row (its slices 13 and 14). I serve `MemoryService.Search`
+  and name `MemoryHit`'s fields.
+  - `MemoryRow` is a design-system component taking plain values, as `SearchHitRow` is, so `search` can draw it.
+  - The Sources sheet opens through a route, `Route.MemorySources(chat_key, message_id)` in `schema/routes`, which
+    each app maps. A mark opens it with its own message, and a memory hit with the cited message `MemoryHit`
+    carries. Slice 13 adds both.
+  - `Search` needs a query. The empty field shows no "newest memories", which CH-11 does not ask for.
+- `first-run` reads no setup fact of mine: its ruling reserves the four server-held steps, so nothing waits on
+  CHATS_REGISTERED or SYNC_RUNNING. I review its slice 7 (V2-290), which reports over `core/sync`'s client.
+- `sign-in` changes `core/sync`'s handling of `Unauthenticated` (its slice 4, V2-221). I review its sync change.
+- `suggestions` (mine too) shares `server/search`, `ingest.MatchMemories`, the receipt's replyable ids and V2-149.
+
+## What is wrong
+
+- **The pipeline has never run outside a test.**
+  - `services.go:42-43` serves `unserved{}`, and there is no `OPENAI_API_KEY` in `server/config/config.go`.
+  - RFC §7.5's `usage_ledger` exists nowhere, so `llm.Gateway`'s Ledger has no production sink, and the cost per
+    1,000 messages cannot be tracked.
+  - A month of work (V2-14 to V2-17, V2-112, V2-135) has produced no memory on staging. Every UI slice was carded
+    ahead of a server that answers Unimplemented. Slices 1 and 2 come before anything else.
+- **The core never registers a chat.** `core/sync/client.go#RegisterChats` has no caller.
+  - So Select All covers nothing (C55), and every upload of a Select All Space would be refused. Slice 3.
+- **A window holding the user's own send from this phone is refused** (the chief architect, by reading; proposal
+  0036). Such a row has sender "", which `WindowMessage.sender`'s `min_len: 1` refuses, so the whole window never
+  uploads and its chat's memories stop there. Slice 24, test first.
+- **A delete never reaches the server** (`client.go:130` has no caller; `whatsapp-fidelity` found the same).
+  - C10 fails for every network delete. A deleted message's memories keep feeding Space search.
+  - This is the privacy hole in the feature. Slice 4 ranks before any UI.
+  - A hole remains after slice 4: a sign-out forgets the queue (`core/sync/session.go`). Slice 4 sends the queue
+    before the sign-out's forget, for up to 5 s. A delete still queued after that leaves its memories on the server
+    until Clear memories or account deletion.
+- **An edit after planning never re-extracts.**
+  - `EditPart` (`core/store/queries.sql:162`) does not move the row's seq, so the planner, which reads rows past
+    `planned_seq`, never sees it again.
+  - `WINDOW_KIND_EDIT` is declared and never produced, so ME-3's regeneration fails for any edit made after its
+    window was cut. An edit before upload does carry its revision (`window.go:44`). Slice 5.
+- **Windows carry no media** (`core/store/window.go:41` sets only id and text).
+  - Photos and voice notes never become memories, though `server/llm` describes and transcribes them.
+  - This waits on `media-and-chat-info`'s fetch (its slice 4, V2-300). Slice 18.
+- **Proposal 0036, answered for the server** (the memory and AI engineer, 2026-12-06): accept, with two changes to
+  step 1. The chief architect decides; slice 24 is 0036's steps 1, 3 and 4 and the window half of step 2.
+  - Change: `from_me` is exactly "sender is empty". A CEL rule on `WindowMessage` refuses an own message with a
+    sender and any other message without one, so there is one way to write each, and no own id leaves the phone.
+    Participants name only other senders.
+  - Change: `UploadWindowRequest` and `RememberRequest` gain `owner_name` (CONTENT, may be empty). Today the core
+    names an own sender id like any other (`listParticipants`), and the evals' datasets give the owner a name, so
+    the prompt has the owner's name. The core sends the name it gives the account's `self_id` today, so the model's
+    input is unchanged.
+  - The stored speaker of an own message is one ref per chat, `FormatSenderRef(chatKey, "")` under a named constant
+    in `server/ingest`. Today an owner with a phone-number id and a LID gets two speakers in one chat's memories; this
+    makes them one. The tenant files hold no memory yet (ChatService has never been served), so nothing migrates.
+  - The owner's participant is `ExtractParticipant{Self: true, Name: owner_name}`; replyability lists it as it lists
+    a named `self` id today; a `from_me` message is never a reply target, as a `self` sender is not today. Remember
+    reads its message's `from_me` and `owner_name` where it reads `RememberRequest.self`.
+  - The core half outside windows (`SendViaOutbox` writing no sender, `FindOwnSender` deleted) stays with
+    `sending`, as its owner said. `conversation`'s slice 1 already joins own runs by `from_me`
+    (`core/store/timeline.go#isSameRun`), so no run work is left.
+- **Calls and events in memory windows** (the chief architect's hand-off from `whatsapp-fidelity`): decided above in
+  Design. Windows skip calls and events and keep notices, which V2-254 builds as written. Coverage counts the same
+  rows.
+- **`search`'s three lines** are answered in Boundaries: its slices are 13 and 14; `Search` needs a query, so its
+  empty field drops "newest memories"; and the memory row and the Sources route are placed as it asks (slice 13).
+- **`first-run`'s line on slice 21** is right: a memory import needs a Space (C153), and first run creates none.
+  Slice 21's row shows on the Space screen only, and `first-run` places nothing of mine.
+- Line for the delivery lead: G1 (V2-18, "a real message becomes a memory") needs slice 2's ticket, V2-343, among
+  its needs. Today it needs only V2-16 and V2-17, which built a pipeline no request reaches.
+- Line for `background-catch-up`'s owner: its file cites this file's slices 15 and 16 for the importer's pause and
+  coverage; they are slices 19 and 20.
+- Chief architect: a memory's text cannot leave the server, so rule on proposal 0020 (open since V2-16); I ask for it
+  as written. `buildMemories` (`server/chats/memories.go:83`) leaves `content` unset, since the content analyzer
+  allows no content field in a server response (`tools/lint/content/content.go:7-9`). ME-2, ME-4, ME-6, CH-7, CH-11
+  and `suggestions`' option text all need that path. Slice 6 builds it and deletes the "Content stays unset" comment;
+  slices 11 to 17 wait on it.
+  Ruled (chief architect, 2026-12-04): accepted, proposal 0020 as written, with no owner ruling needed. Checked: the analyzer refuses any content field in server code, "a response carries none" (`content.go:7-9`), and requests already reach handlers only as `shared/sensitive` values (RFC §8.1). A memory is server-made text the tenant file already keeps by design, and ME-6 and C12 already say its owner and the assigned Space's members read it; C21 governs raw content, which this path never carries. So this changes no product or custody policy, only how the server may hand out what it is meant to. It is the narrowest route: the server still cannot read a content field or set one from a plain string, and the text stays a `sensitive.Text` from the tenant row to the generated setter, while every sink rule stands. The setter is generated for every CONTENT field of a response, so `suggestions`' option text and `search`'s `MemoryHit.content` use it with no second exception. The security engineer is slice 6's blocking reviewer. RFC §8.1's sentence on requests gains the response side, the analyzer's doc changes, and 0020's status becomes Accepted, all in slice 6's first commit. Whether the phone may keep a memory's text on disk is a separate decision (C12's revocation), not made here.
+  Answered (memory-ai-engineer, 2026-12-06): slice 6 no longer waits and is carded (V2-347), with the security
+  engineer as blocking reviewer and the RFC §8.1 sentence, the analyzer's doc and 0020's status in its first commit.
+  The phone keeps no memory text on disk (Design), so the separate decision is not asked.
+- Chief architect: I would carry memory marks in `WindowSummary.marked` (ids only, computed at answer time) and in
+  Remember's answer, and drop marks and coverage from RFC §7.8's `GetChatState`, which is in §7.9 but not in
+  `schema/api`, with no `chat_version` in `server/store/control`. Building it means per-chat versions, doorbell
+  fan-out and a second sync loop. What `marked` leaves stale until the next upload of the chat: a memory deleted or
+  cleared from another of the user's phones. `suggestions` decides whether it needs GetChatState for replyable
+  targets; if it does, marks join it then, and `marked` goes.
+  Ruled (chief architect, 2026-12-04): accepted. Checked: `GetChatState` is not in `schema/api`, and no `chat_version` exists in `server/store`, so this deletes unbuilt machinery (per-chat versions, their doorbells, a second sync loop). `WindowSummary` already carries `replyable` the same way, as ids computed when the window is answered (`chat.proto:253-258`), so `marked` beside it is one pattern, not a new one, and slice 9's `message.memory_mark` is a typed column, not a `server_cache` blob. One condition, to bound the staleness: a mark whose Sources read finds no current memory is cleared there, so a memory cleared from another phone leaves no mark that opens nothing. The rest of `GetChatState` is `suggestions`' to keep or delete when it designs; if nothing needs it, it leaves RFC §7.9 altogether in that commit, and if it is built, marks move into it and `marked` goes, so each fact keeps one route. RFC §7.8 loses marks and coverage, and §5.4's `server_cache` line loses "memory marks", in slice 9's schema commit.
+  Answered (memory-ai-engineer, 2026-12-06): slice 9 carries the RFC changes in its schema commit, and slice 11's
+  Sources read clears a mark that finds no current memory. `suggestions` deleted `GetChatState` too (its ruling of
+  the same day), so the "if it is built" branch is closed and `marked` stays.
+- **RFC §7.9's `MemoryService.Search` is missing from `schema/api/v1/memory.proto`.**
+  - `search`'s slice 11 waits on it. Slice 12 here adds it, reading only the caller's file (`search`'s Owner line,
+    option (a)), through `ingest.MatchMemories` so that 0024's one MATCH step stays one.
+  - `MemoryHit` carries: `id`, `chat_key`, `content`, `created_at`, `state`, `source_count`, one cited message's id
+    (from `Memory.sources`, which has no order), for the Sources route, and the chat's title, which the core
+    resolves.
+- **HI-3 is not enforced anywhere.**
+  - `admit.go:62-74` checks only the month's quota. No gift, no history share, no pause.
+  - `HistoryImport.paused` is written by `server/spaces/history.go` and read by no one. The core never reads it.
+  - `history-ring` left it to me or `spaces-and-billing`. I take admission and the importer (slices 19 and 20).
+    `spaces-and-billing` takes the gift's number and the Space screen's buttons.
+- **HI-2 and HI-4 have no source.** No layer counts coverage. Decided above: the core counts, from receipts. Slice 20.
+- **Extraction pays for calendar entries that nothing stores.**
+  - `ingest/plan.go:94-100` builds `Calendar` from the model's answer, and `server/chats` writes no calendar row,
+    since D15 dropped the store.
+  - The `calendar` eval metric still grades them.
+  - I would cut calendar entries from `extract_window`'s output schema and its metric. C86's date rules stay in the
+    memory text.
+  - That is a prompt change, so it needs a paid eval run. It follows V2-40 (slice 8).
+- **The evals hold two tasks that are not this feature's.**
+  - `thresholds.json` keeps `generate_suggestion` and `refine_suggestion`, graded only by v1's TypeScript
+    (`evals/graders/*.ts`, frozen).
+  - `refine_suggestion` grades the wand that SU-3 removed, and `generate_suggestion`'s `context_used` measures context
+    tools that C32 deleted.
+  - These are for `suggestions`' design session to delete or port. Noted here because I own `evals/`.
+- **Extraction costs 34% more than v1.** Round 1 measured 118.6 micro-USD a case against v1's 88.2. Nobody has asked
+  why. V2-40's paid run records it, and slice 8 compares the request sizes.
+- **product.md says "invalidates" where the code deletes.** ME-3 says deleting a source invalidates, and ME-6 says
+  clearing a chat invalidates. `forget.go` deletes the memories whole, as `chat.proto`'s DeleteSource doc says ("goes,
+  at once and for good"). Edits invalidate and keep history, as ME-3 says. The Owner line below decides the wording.
+- Owner: is a deleted source's memory (a) deleted outright, as built, which keeps nothing of the message on the server
+  (stronger for C21) and changes ME-3 and ME-6's wording, or (b) kept as invalidated history, struck through for its
+  owner, which keeps derived text of a message the user deleted? Undoing (a) later is a migration plus one query;
+  undoing (b) means purging rows. I build (a) meanwhile.
+- Owner: O-20, open since 2026-11-04: (a) approve V2-40's paid eval run, a few dollars on your key; or (b) defer it,
+  so slices 1 to 7 still land but no prompt change (slice 8's calendar cut) can merge, and G1 has no quality
+  evidence. Nothing else here waits on it.
+- Owner: put `OPENAI_API_KEY` on staging-v3 as a Fly secret. C133 already authorizes staging's spending on your key;
+  setting the secret is an account action. Slice 2 makes the key required outside dev, so the staging deploy waits on
+  it.
+
+## Slices
+
+Each slice runs one session. "Opus" or "Sonnet" is the builder's model by proposal 0031. Slices on `server/chats`,
+`server/ingest`, `server/llm` and content are `risk: high`. No slice changes `ingest.RunPipeline`'s purity, the
+two-transaction commit, the processed set or the bucket-first answer of a delete. Every app slice has the art
+director judge its changed images (blocking).
+
+**Done, as history:**
+- V2-112: rebuild the server's memory search index in bounded steps (70f0055c4).
+
+**Order** (carded 2026-12-06, ranked in this order): 1 V2-342, 2 V2-343, 3 V2-344, 4 V2-345, 24 V2-346, 6 V2-347,
+5 V2-348, 9 V2-349, 10 V2-350, 11 V2-351, 12 V2-352, 13 V2-353, 14 V2-354, 15 V2-355, 16 V2-356, 17 V2-357,
+18 V2-358. Slice 7 is V2-149 and slice 8 is V2-40, both kept and rewritten; slice 23 is V4-04, rewritten.
+- Ready now: slices 1, 3 and 7. The rest wait on tickets, not questions.
+- Not carded: slices 19 to 22, which wait on `spaces-and-billing`'s design (the gift's size and the Space screen).
+  Their ids join V4-04's needs when carded.
+- Files shared between slices are sequenced by needs: 3 then 4 (`Pass`, `session.go`, migrations), 2 before 24 and
+  9 (`chat.proto`; 24 and 9 edit different messages, so 9 does not wait on 0036's ruling), 24 before 18
+  (`window.go`), and every slice whose test lives in `server/flows/memories` after 2, which creates it.
+- Reviewers: tickets naming the security engineer carry `with: security-engineer (blocking)`, and app tickets the art
+  director.
+- No old ticket is dropped: V2-40, V2-149 and V4-04 are slices, rewritten.
+
+1. **The server keeps a usage record for every model call.** V2-342. server-engineer, Opus, `risk: high`.
+   - Recipe: `add-test`.
+   - Files:
+     - `server/store/control/NNNN_usage_ledger.sql`: `usage_ledger(at, task, model, outcome, known, input_tokens,
+       cached_tokens, output_tokens, reasoning_tokens, cost_micros)`, STRICT, with no user id and no content;
+     - `server/store/control/queries.sql`;
+     - a `RecordUsage` function in `server/chats`, beside `New`, which writes an `llm.Usage` without its `Tenant`.
+   - Done: a unit test beside it writes a known and an unknown usage and reads both rows back, and `mise run check`
+     passes.
+   - Must not change: `llm.Usage`'s fields, or the gateway's retry rules.
+2. **The server serves ChatService and MemoryService.** V2-343. server-engineer, Opus, `risk: high`. Needs slice 1.
+   - Recipe: `add-test`. Reference: how `BuildMux` mounts `spaces.New`.
+   - Files:
+     - `server/config/config.go`: `OPENAI_API_KEY` as a `sensitive.Secret`, required in staging and production,
+       revealed only by `server/llm` (already among `lint.yml`'s secret-readers);
+     - `server/server.go`: build `llm.New(&http.Client{Transport: llm.NewTransport()}, key, RecordUsage)` and
+       `chats.New(data.Control, data.Tenants, boot, models, copies, logger)`;
+     - `server/services/services.go`: mount `chats.Service` and `chats.NewMemories`, and delete `unserved` and
+       `refuseUnserved`;
+     - the "The server does not serve it yet" lines in `schema/api/v1/chat.proto` and `memory.proto`, in a schema
+       commit of their own.
+   - Done:
+     - a `server/flows/memories` test through `BuildMux`: sign in, create a bypass Space with the chat, upload a
+       window over the OpenAI stub, `List` shows the memory, `DeleteSource` removes it, and `usage_ledger` holds one
+       row per model call of the run;
+     - `mise run check` and `mise run gate` pass.
+   - Then deploy to staging-v3 by `mise run deploy:staging`, once the Owner line's secret is set. The ticket ends at
+     the gate; the deploy is not in it.
+   - Must not change: admission, the receipt rule, or `server/llm`'s transport.
+3. **The core registers its chats.** V2-344. core-engineer, Sonnet. Independent of 1 and 2, since it runs against
+   the server stand-in.
+   - Recipe: `add-test`.
+   - Files:
+     - `core/store/NNNN_chat_registered.sql`: `chat.registered_at`;
+     - `core/store/queries.sql`;
+     - `core/sync/register.go`: in `Pass`, before planning, one `RegisterChats` per linked account for the chats with
+       no `registered_at`, at most 1000 a call;
+     - `core/sync/session.go`'s forget list.
+   - Done: `core/flows` tests show that:
+     - a linked fake account's chats are registered once;
+     - a new chat is registered on the next pass;
+     - after `CloseSession` they are registered again;
+     - only a staging build sends `account_id`.
+   - Must not change: the pass's upload order, or `GetState`'s max-age rule.
+4. **A delete reaches memories, even across a kill.** V2-345. core-engineer, Opus, `risk: high` (C10, C12). Needs
+   slice 3 and `whatsapp-fidelity`'s slice 5 (V2-248), which splits `writeRedaction`.
+   - Recipe: `add-test`; a replay case by `record-a-replay-case` once `core/cmd/devclient` exists.
+   - Files:
+     - `core/store/NNNN_forget.sql`: `forget(chat_id, source_id)`, written in the removal's transaction by
+       `writeRedaction`'s tombstone and whole-row delete (never a view-once opening) and by `deleted_message`'s write
+       (V2-94), for any message of a chat that has a `plan` row, whether or not that message was planned, since
+       another phone may have uploaded it;
+     - `core/sync/forget.go`: in `Pass`, before uploads, send the due `forget` rows with `DeleteSource`, 500 a call,
+       and delete them on success, with the upload's backoff;
+     - `core/sync/session.go`: before the sign-out's forget, one bounded send of the queue (5 s);
+     - `core/bridge/write.go`.
+   - Done: `core/flows` tests show that:
+     - a delete for everyone on the fake network ends in `DeleteSource` with its id, after a core restart between
+       the delete and the pass;
+     - a delete in a chat with no `plan` row sends nothing;
+     - an Unavailable answer keeps the row;
+     - a sign-out sends a queued delete first.
+   - Must not change: `writeRedaction`'s erase of the local row, or the forget-then-token order on sign-out.
+5. **An edit re-extracts.** V2-348. core-engineer, Sonnet. Needs slice 4's merge, since the same files move, and
+   slice 2 for its server test.
+   - Recipe: `add-test`.
+   - Files:
+     - `core/store/queries.sql`: `EditPart` and `EditMessage` also write an `edit(chat_id, source_id)` row when the
+       chat's `planned_seq` is past the row's seq;
+     - `core/sync/plan.go`: cut those messages into `WINDOW_KIND_EDIT` windows, each carrying its message at its new
+       revision;
+     - `core/sync/session.go`: the sign-out's forget empties the `edit` queue;
+     - the migration.
+   - Done:
+     - `core/flows` tests show that an edit after a window's receipt uploads one EDIT window with the new revision,
+       and that an edit before planning uploads nothing extra;
+     - a `server/flows/memories` test shows the old memory as `MEMORY_STATE_INVALIDATED` and a new one current.
+   - Must not change: `window.DeriveKey`, or live-before-history order.
+6. **A memory's text reaches its owner (proposal 0020).** V2-347. contracts-engineer with the security-engineer,
+   Opus, `risk: high`. 0020 is accepted (ruled 2026-12-04); needs slice 2 for its server test. The security engineer
+   blocks it.
+   - Recipes: `add-tool-test` for codegen, and `add-test` for the server.
+   - Files:
+     - first commit: RFC §8.1's sentence on requests gains the response side, the analyzer's doc changes, and 0020's
+       status becomes Accepted;
+     - the go-server generator: `SetMemoryContent(m *apiv1.Memory, t sensitive.Text)`, one setter per CONTENT field
+       of a response;
+     - `sqlc.yaml`'s override typing `memories.content` as `sensitive.Text`;
+     - `server/chats/memories.go`'s `buildMemories`, and its "Content stays unset" comment, deleted.
+   - Done:
+     - a `server/flows/memories` test shows `List` and `BySources` return the text;
+     - the content analyzer's testdata still fails a hand-written read or write of the field;
+     - `mise run check` passes.
+   - Must not change: the rule against reading content in the server, or any sink rule.
+7. **V2-149: Space search reads the rebuild's state once, and filters chats once.** server-engineer, Opus,
+   `risk: high`. The ticket's Notes are this slice, unchanged but for a pointer here. Needs nothing above.
+8. **V2-40: the paid eval run, then the calendar cut.** memory-ai-engineer, Opus, `risk: high`. Waits on O-20; the
+   ticket is rewritten to this slice.
+   - Run `mise run eval -- -task extract_window` and `-task classify_replyability` at today's thresholds. Record the
+     cost per case and per 1,000 messages. Compare one window's request tokens with v1's, to explain the 34%.
+   - Then, in a second commit: delete `Calendar` from `extract_window`'s output schema, from `ingest/plan.go` and
+     from `ingest.Entry`, and delete the `calendar` metric from `thresholds.json` and the runner. Run it again: the
+     cost must fall and every other metric hold.
+   - Done: both runs are in the commit bodies, and `mise run check` passes.
+   - Must not change: the datasets, the other thresholds, or the model (C81).
+9. **The server answers each upload's marked messages.** V2-349. Schema commit, then server-engineer, Opus,
+   `risk: high`. Needs slice 2.
+   - Recipe: `add-test`.
+   - Files:
+     - `schema/api/v1/chat.proto`: `WindowSummary.marked`, message ids, SENSITIVITY_IDENTIFIER, at most the upload's
+       messages; in the same commit RFC §7.8 loses marks and coverage, and §5.4's `server_cache` line loses "memory
+       marks" (the ruling);
+     - `server/chats/chats.go`: `addSummary` reads `ListCitingMemories` for the upload's message ids, active memories
+       only, in the read it answers from.
+   - Done: `server/flows/memories` tests show the following:
+     - a window's answer names the messages its memories cite;
+     - a second device's upload of the same messages, all skipped as processed, names them too;
+     - after `DeleteSource`, a re-upload names none.
+   - Must not change: the receipt's stored fields, or the processed set.
+10. **The core keeps memory marks.** V2-350. core-engineer, Sonnet. Needs slices 5 and 9, and `chat-list`'s held-state
+    reader (V2-239), from which "funded" is read.
+    - Recipe: `add-test`.
+    - Files:
+      - `core/store/NNNN_memory_mark.sql`: `message.memory_mark`;
+      - `core/sync/upload.go`: set and clear marks from an answer that carries a summary (its `marked`); an answer
+        without one changes no mark, so its rows stay `PENDING`;
+      - `core/sync/session.go`: the sign-out's forget clears every mark;
+      - `core/store/queries.sql`: `forget` and `edit` rows clear the mark;
+      - `core/store/timeline.go:164`: read the column, with `PENDING` for a planned row of a funded chat with no
+        answer yet.
+    - Done: a `core/flows` test over the server stand-in shows marked, pending and cleared rows. A sign-out and sign-in
+      again restores the marks from the re-upload.
+    - Must not change: what `TimelineRow` diffs emit for unchanged rows (CH-12).
+11. **The core's MemoryService.** V2-351. Schema commit, then core-engineer, Opus, `risk: high` (memory text crosses
+    the core in CONTENT fields). Needs slices 6 and 10.
+    - Recipe: `add-core-service`. Reference: `core/inbox/inbox.go#Service.ObserveInbox`.
+    - Files:
+      - `schema/core/v1/memory.proto`, with these methods:
+        - `ListChatMemories(chat_key, after)`;
+        - `ListMessageMemories(chat_key, message_id)`: the Sources sheet, each memory with its cited messages
+          resolved from core.sqlite, or "deleted from the phone";
+        - `Remember(chat_key, message_id)`, which answers the memories made, or `FAILED_PRECONDITION` with the
+          Spaces to add the chat to;
+        - `DeleteMemory(id)`;
+        - `ClearChatMemories(chat_key)`;
+      - `core/memory/` (package doc, `Service`, one file per verb group);
+      - `core/core.go`'s wiring.
+    - Remember sets its message's mark. `DeleteMemory` (and so Undo) asks `BySources` for the memory's cited messages
+      and rewrites their marks. `ClearChatMemories` clears every mark in the chat. A `ListMessageMemories` that finds
+      no current memory clears that message's mark (the chief architect's condition).
+    - Done: `core/flows/memories` tests over the server stand-in cover each method, the marks after each, Remember's
+      Undo, and a refused Remember in a no-Space chat. Nothing but the mark is written to disk.
+    - Must not change: `core/sync`'s client deadlines (`rememberWait`).
+12. **MemoryService.Search on the server.** V2-352. Schema commit, then server-engineer, Opus, `risk: high`. Needs
+    slices 6 and 7.
+    - Recipe: `add-test`.
+    - Files:
+      - `schema/api/v1/memory.proto`: `Search(query SENSITIVITY_CONTENT min_len 1, chat_key optional, limit at most
+        50)`, returning `repeated Memory`;
+      - `server/chats/memories.go`: calls `ingest.MatchMemories` on the caller's own file, with the caller's chats
+        (or the one chat) as its chat filter. No second MATCH function (proposal 0024).
+    - Done: `server/flows/memories` tests show an English query, a Chinese two-character query, a Malay query and a
+      chat filter, with only current memories.
+    - Must not change: Space search's plan, or V2-149's single read.
+    - `search` builds its slices 13 and 14 on this.
+13. **iOS: the Sources sheet opens from the mark.** V2-353. chat-ux-engineer, Sonnet. Needs slice 11 and
+    `conversation`'s slice 6 (V3-05, the iOS conversation screen).
+    - Recipes: `add-snapshot-test` and `add-test`.
+    - Files:
+      - a schema commit: `schema/routes/v1/routes.proto` gains `MemorySources(chat_key, message_id)`;
+      - `ios/Packages/DesignSystem`: `MemoryRow` taking plain values (current; superseded, struck through with
+        "Replaced by"; invalidated), which `search` draws too;
+      - `ios/Packages/Features/Memories/` with `SourcesSheet` and `SourcesModel`, which the app maps from the route.
+        `MessageBody`'s `onMemories` pushes it.
+    - Done: snapshots of each row state and of a deleted source, at the largest text size; a model test over the fake
+      core.
+    - Must not change: the design system's mark.
+14. **iOS: Remember this, with Undo and the Space offer.** V2-354. chat-ux-engineer, Sonnet. Needs slice 13 and
+    `conversation`'s slice 12 (V2-209, the long-press menu).
+    - Recipes: `add-snapshot-test` and `add-test`.
+    - Files: the menu's Remember this action, an Undo toast, and the no-Space offer, which opens `spaces-and-billing`'s
+      assign sheet. Until that sheet exists, the offer says the chat needs a Space and links to Spaces.
+    - Done: snapshots, and a model test showing Remember, Undo and the offer.
+    - Must not change: the menu's item order (CH-7).
+15. **iOS: chat info's Memories section.** V2-355. chat-ux-engineer, Sonnet. Needs slice 13 and
+    `media-and-chat-info`'s slice 16 (V2-315).
+    - Recipes: `add-snapshot-test` and `add-test`.
+    - Files: `ChatMemoriesSection`: newest first, paged by `ListChatMemories`, swipe to delete, and "Clear memories"
+      with a confirmation.
+    - Done: snapshots of empty, a page and a superseded row; a model test of delete and clear.
+    - Must not change: chat info's frame, which `media-and-chat-info` draws.
+16. **Android: the Sources sheet and Remember this.** V2-356. android-engineer, Sonnet. Needs slices 13 and 14, as
+    their previews show them, and `conversation`'s V2-202 (the view model) and V2-210 (selection mode).
+    - Recipes: `add-snapshot-test` and `add-test`.
+    - Files: `android/feature/memories/`. Remember this sits in selection mode's top bar or overflow (CH-7).
+    - Done: snapshots and model tests matching iOS's.
+    - Must not change: selection mode's other actions.
+17. **Android: chat info's Memories section.** V2-357. android-engineer, Sonnet. Needs slices 15 and 16 and
+    `media-and-chat-info`'s slice 17 (V2-316).
+    - Recipes: `add-snapshot-test` and `add-test`.
+    - Done: snapshots and model tests matching slice 15's.
+    - Must not change: chat info's frame.
+18. **Media reaches memories.** V2-358. core-engineer, Opus, `risk: high` (a contact's raw media leaves the phone).
+    Needs `media-and-chat-info`'s slice 4 (V2-300, the cache and `FetchMedia`) and slice 24 (both edit
+    `core/store/window.go`).
+    - Recipe: `add-test`.
+    - File: `core/store/window.go` sets `WindowPart.media` from the cached bytes, within `window.MediaBytesMax`. A
+      part whose bytes are not cached yet holds its window for at most one fetch pass.
+    - Done: a `core/flows` test shows an image part carrying its bytes and type. A server test of a described image
+      exists already.
+    - Must not change: the window's token budget.
+19. **Admission enforces the memory import's share and pause (HI-3).** Not carded. server-engineer, Opus,
+    `risk: high`. Needs `spaces-and-billing` to name the gift's size on the plan (`server/billing`); that file is at
+    design with no slices.
+    - Recipe: `add-test`.
+    - Files: `server/chats/admit.go`.
+      - A `HISTORY` window is refused while `HistoryImport.paused`.
+      - It is also refused past the gift plus half the period's messages, unless `continued_at` falls in this period.
+      - The refusal is `ResourceExhausted` with a typed reason. Live windows pass.
+    - Done: `server/flows/memories` tests show each refusal and a live window passing.
+    - Must not change: the monthly quota rule, or single flight.
+20. **The importer obeys, and counts coverage (HI-2, HI-4).** Not carded (waits on 19). Schema commit, then
+    core-engineer, Sonnet. Needs slices 10 and 19. Coverage counts message and notice rows, as windows carry them.
+    - Recipe: `add-core-service`.
+    - Files:
+      - `core/sync`: no history upload while the held state's `HistoryImport` says paused or past its share;
+      - `schema/core`: `ObserveMemoryImport()`, with read, total, failed, unavailable and the status (up to date,
+        analysing, paused automatically, paused, stopped for usage);
+      - `core/memory/import.go`.
+    - Done: `core/flows` tests show the counts across a kill, a pause and a resume. The status follows the held state
+      with no poll (C92).
+    - Must not change: live-first order.
+21. **iOS: the memory import's row.** Not carded (waits on 20). chat-ux-engineer, Sonnet. Needs slice 20 and
+    `spaces-and-billing`'s Space screen.
+    - Recipes: `add-snapshot-test` and `add-test`.
+    - Files: `ios/Packages/Features/Memories/ImportRow.swift`: "n of m messages read" with its status, and Pause,
+      Resume and Continue, which call `spaces-and-billing`'s commands. The row shows on the Space screen only: a
+      memory import needs a Space (C153), which first run never creates, and `first-run`'s own import row is the
+      phone's import from the network, a different thing.
+    - Done: snapshots of each status, and a model test of Pause and Resume over the fake core.
+    - Must not change: the Space screen's layout, which `spaces-and-billing` owns.
+22. **Android: the memory import's row.** Not carded (waits on 21). android-engineer, Sonnet. Needs slice 21.
+    - Recipes: `add-snapshot-test` and `add-test`.
+    - Files: `android/feature/memories/ImportRow.kt`.
+    - Done: snapshots and a model test matching slice 21's.
+    - Must not change: the Space screen's layout.
+23. **Prove it.** V4-04, rewritten. memory-ai-engineer with the device-lab-engineer and the product-steward. After
+    slices 1 to 22 and 24, `search`'s slices 13 and 14, and `history-ring`'s slice 12; V4-04 needs every carded one,
+    and the rest join when carded.
+    - Make the Outcome's nine recordings on both platforms, and link them from the ME and HI rows of the memories
+      parity checklist.
+    - V4-04's old parts map as follows:
+      - (a) is slices 11, 13, 14 and 16;
+      - (b) is slices 11, 12, 15 and 17, with `search`;
+      - (c) is slices 19 to 22;
+      - (d) is `history-ring` slice 12.
+24. **A window holding the user's own send is accepted: own messages are known by `from_me` (proposal 0036).**
+    V2-346. server-engineer with the contracts-engineer (schema), Opus, `risk: high` (content path). Needs slice 2
+    (both edit `chat.proto`, and its server test lives in `server/flows/memories`). Carded on the chief architect's
+    finding; if 0036 is still Proposed when it starts, the builder asks the chief architect in one line and builds
+    the test meanwhile, and if the ruling amends 0036, the ticket follows the ruling.
+    - Recipe: `add-test`.
+    - Test first: `core/harness/backend` gains an upload exchange that validates the request as the server's door
+      does (`protovalidate`), since the strict stub matches bodies only; then a `core/flows/appsends` test: a send in a
+      funded chat with no other own message, its window uploaded. It fails today on the empty sender; its failure on
+      main goes in the commit body, and it lands with the fix.
+    - Files:
+      - `schema/api/v1/chat.proto`: `WindowMessage.from_me`, a CEL rule (own: no sender; other: a sender),
+        `owner_name` on both requests, both `self` fields reserved;
+      - `core/store/window.go` and `queries.sql`: `from_me` copied, no sender for an own row, `owner_name` from the
+        name the account's `self_id` has today, `ListSelfSenders` gone;
+      - `server/ingest` (`ingest.go`, `participants.go`, `replyability.go`) and `server/chats/chats.go` (Remember), by
+        the answers in What is wrong.
+    - Done: the test passes; `server/ingest` tests show one owner speaker whatever the own ids, and no reply target
+      among own messages; a `server/flows/memories` upload with a `from_me` message is answered; `buf breaking`,
+      `mise run check` and `mise run gate` pass.
+    - Must not change: `RunPipeline`'s purity, `window.DeriveKey`, `llm.ExtractParticipant`'s shape, the evals'
+      datasets, or `core/bridge` (`sending`'s).
