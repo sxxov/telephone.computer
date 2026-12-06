@@ -70,6 +70,8 @@ func TestADevSignInIsServedThroughTheGate(t *testing.T) {
 		`"msg":"call refused","procedure":"`+apiv1connect.DeviceServiceListProcedure+`"`)
 }
 
+// A provider token that fails on SignIn or DeleteAccount must leave a live session in place. Signing the same person
+// in twice lets one device revoke the other so the client can distinguish a lost session by its SignedOut detail.
 func TestOnlyALostSessionAnswersSignedOut(t *testing.T) {
 	t.Parallel()
 	url, stop, err := host.Boot(host.BuildEnvironment(t.TempDir(), t.TempDir(), map[string]string{
@@ -136,16 +138,11 @@ func TestOnlyALostSessionAnswersSignedOut(t *testing.T) {
 			if err := test.call(t.Context()); !errors.As(err, &refused) || refused.Code() != connect.CodeUnauthenticated {
 				t.Fatalf("call = %v, want Unauthenticated", err)
 			}
-			details := refused.Details()
-			if len(details) != test.wantDetails {
-				t.Fatalf("refusal has %d details, want %d", len(details), test.wantDetails)
+			if count := len(refused.Details()); count != test.wantDetails {
+				t.Fatalf("refusal has %d details, want %d", count, test.wantDetails)
 			}
-			if test.wantDetails == 0 {
-				return
-			}
-			detail, err := details[0].Value()
-			if _, ok := detail.(*apiv1.SignedOut); err != nil || !ok {
-				t.Errorf("refusal detail = %T, %v, want SignedOut", detail, err)
+			if test.wantDetails == 1 && !host.FindSignedOut(refused) {
+				t.Error("the refusal's detail did not decode as SignedOut")
 			}
 		})
 	}

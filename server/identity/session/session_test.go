@@ -15,6 +15,7 @@ import (
 	"telephone.computer/server/api/gen/api/v1/apiv1server"
 	"telephone.computer/server/harness/endpoint"
 	"telephone.computer/server/harness/handler"
+	"telephone.computer/server/harness/host"
 	"telephone.computer/server/identity/session"
 	"telephone.computer/server/store"
 	apiv1 "telephone.computer/shared/gen/api/v1"
@@ -167,33 +168,35 @@ func TestEveryCallWithoutASessionHasItsSchemasReadLimit(t *testing.T) {
 	}
 }
 
+// The core ends its session on the SignedOut detail alone, since a failed provider token can also answer Unauthenticated.
+func TestARefusalSaysSignedOut(t *testing.T) {
+	t.Parallel()
+	err := session.RefuseSignedOut()
+	var refused *connect.Error
+	if !errors.As(err, &refused) || !errors.Is(err, session.ErrSignIn) {
+		t.Fatalf("RefuseSignedOut = %v, want a *connect.Error wrapping ErrSignIn", err)
+	}
+	if refused.Code() != connect.CodeUnauthenticated {
+		t.Errorf("refusal code = %v, want Unauthenticated", refused.Code())
+	}
+	if count := len(refused.Details()); count != 1 {
+		t.Fatalf("refusal has %d details, want one SignedOut", count)
+	}
+	if !host.FindSignedOut(err) {
+		t.Error("the refusal's detail did not decode as SignedOut")
+	}
+}
+
 // Each refusal is the call's own: a header a handler sets on one never reaches another call refused, as it would if
 // they shared one *connect.Error, whose headers Connect writes on every answer that returns it.
 func TestEachRefusalIsItsCallsOwn(t *testing.T) {
 	t.Parallel()
-	refuse := func() *connect.Error {
-		err := session.RefuseSignedOut()
-		var refused *connect.Error
-		if !errors.As(err, &refused) || !errors.Is(err, session.ErrSignIn) {
-			t.Fatalf("RefuseSignedOut = %v, want a *connect.Error wrapping ErrSignIn", err)
-		}
-		if refused.Code() != connect.CodeUnauthenticated {
-			t.Errorf("refusal code = %v, want Unauthenticated", refused.Code())
-		}
-		details := refused.Details()
-		if len(details) != 1 {
-			t.Errorf("refusal has %d details, want one SignedOut", len(details))
-			return refused
-		}
-		detail, err := details[0].Value()
-		if _, ok := detail.(*apiv1.SignedOut); err != nil || !ok {
-			t.Errorf("refusal detail = %T, %v, want SignedOut", detail, err)
-		}
-		return refused
+	first, firstOK := session.RefuseSignedOut().(*connect.Error)
+	second, secondOK := session.RefuseSignedOut().(*connect.Error)
+	if !firstOK || !secondOK {
+		t.Fatal("each refusal must be a *connect.Error so it can carry headers")
 	}
-	first := refuse()
 	first.Meta().Set("Retry-After", "10")
-	second := refuse()
 	if first == second {
 		t.Error("two refusals share one error")
 	}
