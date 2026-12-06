@@ -4,8 +4,8 @@
 // them back and deletes them on request. It runs on httptest's in-memory network, so a test runs it inside a synctest
 // bubble, where a keepalive's 30 s pass at once. Its controls take the network away (SetOffline) and leave a socket
 // open but silent (Silence), the half-open socket whatsmeow must give up on, so a test covers connect, half-open and
-// reconnect paths. Its Phone pairs a companion by pairing code; Linked's are linked already. It holds nothing back for
-// an offline sync.
+// reconnect paths. Its Phone pairs a companion by pairing code; Linked's are linked already; a companion that logs out
+// leaves the account's Linked devices (ListCompanions). It holds nothing back for an offline sync.
 //
 // whatsmeow checks the chain against whatsmeow.WACertPubKey, a package variable. The first New of a process sets it,
 // once, to the public half of the process's one test root key, so no test swaps it under another's handshake. A client
@@ -261,21 +261,25 @@ func (s *Server) serveSession(open *session) error {
 		case "iq":
 			switch node.Attrs["type"] {
 			case "get", "set":
-				if node.Attrs["xmlns"] == "md" {
+				switch _, removes := node.GetOptionalChildByTag("remove-companion-device"); {
+				case node.Attrs["xmlns"] == "md" && removes:
+					answer = new(s.removeCompanion(jid, node))
+				case node.Attrs["xmlns"] == "md":
 					if err := s.registerPairing(transport, pairing, node); err != nil {
 						return err
 					}
 					continue
-				}
-				answer = new(s.answerInfoQuery(jid, node))
-				if _, active := node.GetOptionalChildByTag("active"); active && node.Attrs["xmlns"] == "passive" {
-					// The offline sync, here of nothing, goes before the answer. Either order works: a client that disconnects on
-					// Connected, which the answer brings, drops a frame still in flight
-					// (TestAFrameStillInFlightAsItsSocketClosesIsDropped).
-					sync := waBinary.Node{Tag: "ib", Content: []waBinary.Node{
-						{Tag: "offline", Attrs: waBinary.Attrs{"count": "0"}}}}
-					if err := transport.write(sync); err != nil {
-						return err
+				default:
+					answer = new(s.answerInfoQuery(jid, node))
+					if _, active := node.GetOptionalChildByTag("active"); active && node.Attrs["xmlns"] == "passive" {
+						// The offline sync, here of nothing, goes before the answer. Either order works: a client that disconnects
+						// on Connected, which the answer brings, drops a frame still in flight
+						// (TestAFrameStillInFlightAsItsSocketClosesIsDropped).
+						sync := waBinary.Node{Tag: "ib", Content: []waBinary.Node{
+							{Tag: "offline", Attrs: waBinary.Attrs{"count": "0"}}}}
+						if err := transport.write(sync); err != nil {
+							return err
+						}
 					}
 				}
 			case "result":

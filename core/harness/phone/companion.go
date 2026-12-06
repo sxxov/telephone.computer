@@ -4,6 +4,9 @@ import (
 	"encoding/binary"
 	"errors"
 	"fmt"
+	"maps"
+	"slices"
+	"strings"
 	"sync"
 
 	"go.mau.fi/libsignal/ecc"
@@ -102,6 +105,28 @@ func (c *linkedCompanion) send(transport *noiseTransport, attrs waBinary.Attrs, 
 	return transport.write(waBinary.Node{Tag: "message", Attrs: attrs, Content: []waBinary.Node{{
 		Tag: "enc", Attrs: waBinary.Attrs{"v": "2", "type": kind}, Content: sealed.Serialize(),
 	}}})
+}
+
+// ListCompanions returns the companions linked to the fake's accounts, as their Linked devices lists show them: each
+// one a phone linked, until it logs out.
+func (s *Server) ListCompanions() []types.JID {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return slices.SortedFunc(maps.Keys(s.companions), func(a, b types.JID) int { return strings.Compare(a.String(), b.String()) })
+}
+
+// removeCompanion answers the query in which the companion on device's socket asks to be removed, as whatsmeow's
+// Logout asks: the companion leaves its account's Linked devices. A companion may remove only itself.
+func (s *Server) removeCompanion(device types.JID, query *waBinary.Node) waBinary.Node {
+	result := makeResult(query)
+	removal, _ := query.GetOptionalChildByTag("remove-companion-device")
+	if jid, ok := removal.Attrs["jid"].(types.JID); !ok || jid != device {
+		return makeQueryError(result, "400", "bad-request")
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	delete(s.companions, device)
+	return result
 }
 
 func (s *Server) findCompanionSocket(to types.JID) (*linkedCompanion, *noiseTransport) {
