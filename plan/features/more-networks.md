@@ -126,6 +126,15 @@ meets today, then what upstream offers. The target is under What is wrong and Sl
   DGW socket's private 10 s ping loop (`messagix/dgw/socket.go:466-473`).
 - **Recording.** No recorder hook. Each connector sets the protocol client's one event handler itself
   (`connector/client.go:187`, `igconnector/login.go:221`).
+- **messagix logs through zerolog's global logger.** It imports `github.com/rs/zerolog/log` as `badGlobalLog` in
+  `messagix/lightspeed/decode.go`, `table/table.go` and `table/wrappedmessage.go` (read at v0.2609.0). `decode.go:47`
+  and `:71` write `block_data` and `step_data`, which can hold message content. Nothing in `core` routes that logger,
+  so its lines go to stderr with their text. Both networks run on messagix, and Messenger's `connector/chatinfo.go`
+  uses the global logger too. whatsmeow, mautrix-whatsapp and mautrix-go use none, so WhatsApp does not leak today.
+- **Split portals.** Each connector reads bridgev2's `SplitPortals` when it makes a portal key (`igconnector/ids.go`
+  and `connector/ids.go` at v0.2609.0, mautrix-whatsapp's `connector/id.go` at v0.2611.0); slice 14 proves the
+  effect. With it on, bridgev2 requires every portal key to name its receiving login (`portal.go:228`).
+  `core/bridge/build.go#BuildConfig` leaves it off.
 
 **v1 (frozen) ran both networks** on mautrix-meta v0.2609.0 (`packages/client/messenger/modules/connector-runtime/go/
 mobile/platform_policy.go:94-108`). Its tests are the repo's only Meta knowledge earned on a device:
@@ -211,6 +220,17 @@ mobile/platform_policy.go:94-108`). Its tests are the repo's only Meta knowledge
    - Decision: the core offers each of these only when the account's client implements bridgev2's handler interface for
      it. This is `media-and-chat-info`'s rule ("an action whose handler the connector lacks is never shown"), applied in
      the capability map that `sending` slice 11 owns (mine too). Slice 4.
+   - `sending` slice 11 (V2-181) built that map in `core/store` (`BuildChatCapabilities`, on its branch while V2-181 is
+     blocked on `send`), reading the chat's stored RoomFeatures. `core/store` never sees a live client. So the Matrix
+     side records the account's three handler answers on its `account` row when the login reports connected
+     (`SendBridgeStatus`), and the map reads them through `ListChatBar`'s join. Pin and archive both come from
+     `TagHandlingNetworkAPI`, since the core bridges only the favourite and low-priority tags (`OnlyBridgeTags`).
+   - WhatsApp's client implements all three (`HandleMute`, `HandleRoomTag`, `HandleMarkedUnread` in mautrix-whatsapp
+     v0.2611.0's `connector/handlematrix.go:640`, `:655`, `:692`), so WhatsApp's chats keep all four actions and
+     `chat-list`'s WhatsApp proof is unchanged.
+   - For `chat-list`: `InboxRow` carries no capabilities, so the list's own menu cannot read these flags yet. Whether
+     `InboxRow` gains `ChatCapabilities` or the four flags, and whether a command refuses when its flag is false, is
+     `chat-list`'s call; slice 4 reads them through the inbox query too once that row has them.
    - It answers `chat-list`'s `MuteDuration` line:
      - no upstream capability carries a network's mute spans, so the enum stays;
      - mute is offered only where the client handles it;
@@ -225,7 +245,13 @@ mobile/platform_policy.go:94-108`). Its tests are the repo's only Meta knowledge
     - `CanCancel`, user-input attachments and `image_url` stay out of the schema. Neither Meta cookie login uses them
       (Design).
     - `linking` slice 15, the cookies step on both apps, is scheduled by this file. It must merge before slice 10 here,
-      and can be carded now, since `TestACookiesStepReachesTheAppWhole` needs no account.
+      and can be carded now, since `TestACookiesStepReachesTheAppWhole` needs no account. Slice 5 (V2-395) is the
+      first cookies network, so `linking` may card slice 15 at its next return.
+    - `linking` asks which account a shared chat row belongs to when two of the user's accounts on one network are in
+      the same group (its unlink's open line). Decision: each account's own row. bridgev2's `SplitPortals` gives every
+      portal its receiving login, so a shared group is one portal and one `chat` row per account, which is what
+      `0002_read_model.sql` already says a chat is ("a chat, as one account sees it"), and unlinking one account
+      cascades only its own rows. Slice 14. CN-6 needs it for WhatsApp as much as for Meta.
 13. **C130 on Meta is unmeasured.**
     - Messenger's `cache_connection_state` false may make every process start a full sign-in. A phone app starts many
       times a day.
@@ -243,7 +269,8 @@ mobile/platform_policy.go:94-108`). Its tests are the repo's only Meta knowledge
     - Cost: Meta's device work (slices 10 to 12) waits on V5-01, as V6-01's `needs` already says.
 15. **Background sync with `{}` is unmeasured** (`notifications`' ask). Slice 11 records each Meta account's
     `ConnectBackground` time and whether the pushed message arrived, on both platforms. Those numbers go to
-    `notifications`' owner for the relay question.
+    `notifications`' owner for the relay question. `notifications`' proposed `linkedMax` of 8 covers WhatsApp,
+    Instagram and Messenger with a second account on each (CN-6), six; no fourth network comes before slice 13.
 16. **`bridge.Network`'s per-network fields.** Each Meta package fills them in its own slice, or in the slice that adds
     the field if that lands later:
     - `AppURL` (`linking` slice 8). The candidates are `instagram://` and `fb-messenger://`, which nobody has read or
@@ -259,6 +286,16 @@ mobile/platform_policy.go:94-108`). Its tests are the repo's only Meta knowledge
     - the cookie login is `linking` slice 15;
     - D9 is the owner's, before external distribution, and blocks nothing here;
     - what remains is the checklists and their evidence, so V6-01 is rewritten as slice 12.
+18. **messagix's lines would keep their text.** It logs raw protocol payloads through zerolog's process-wide logger
+    (Design), which nothing in the core routes: a C21 leak to stderr, and so to device logs, the moment Instagram or
+    Messenger runs.
+    - Decision: the first Meta package routes zerolog's global logger to the bridge's (`bridge.WrapLog`, which drops
+      every message and field) from its wrapper's `Init`, in a leaf beside it, as `add-network` step 6 and
+      `core/networks/whatsapp/libsignal` do. Slice 5, which is therefore high risk (custody); slice 6 promotes the leaf
+      by the rule of two.
+19. **Tickets this file absorbs.** V2-09 becomes slices 1 and 2 and V6-01 slice 12; each is rewritten at the return
+    after the chief architect's rulings, when those slices can be carded. V6-02 stays as slice 13. No other open
+    ticket holds Meta work, so nothing is dropped yet.
 
 - Chief architect: the core runs several networks (V2-09's note; RFC §5.3's "through the same Matrix side"), and I propose: `core.New(host, transport, networks ...*bridge.Network)`; the lifecycle keeps them in the order given, each with its bridge, Matrix side and probe, keyed by its connector's NetworkID; `LoadBridge` and `LoadMatrix` take a network id, and `ListNetworkNames` answers every network; a failed probe resets only its own bridge, and `NetworkChanged` resets every bridge; `findPushAccount` and connect or disconnect run across all networks; chat and message services find a chat's network in the store (one query, `chat` to `account.network`), and `account` and `contact` take it from the flow key or the account key (`shared/canon.FormatAccountKey`, as `contact.go#findAccount` already builds); `LinkFlows` lists every network's flows in order; the C130 door stays per bridge, so per network, as Beeper's separate bridges pace. Deletes: the single `network`, `bridge`, `matrix` and `probe` fields and the nil-network case. About 400 lines over slices 1 and 2; I build them and the core engineer reviews. Please rule before slice 1.
 - Chief architect: `core/replay` should stay network-free, with each network's recording knowledge in its package. Today it holds WhatsApp's type list, JID and host recognisers and history-blob handling (`replay.go:743`, `:800`, `:913`) beside the network-free machinery (keyed mapping, digit permutation, stamps, review). I propose: a network package hands the scrubber its type list and id recognisers from a file only the `recorder` build and tests compile; `core/replay` keeps the machinery; the tap analyzer learns each connector's hook in the change that adds it (`add-network` step 8). Meta has no hook (Design), so its tap needs a carried patch that adds one, with an upstream pull request. The security engineer reviews the scrubber split (T8) and the test architect the suite. Please rule before slice 9; nothing earlier depends on it.
@@ -281,16 +318,19 @@ A schema change is its own first commit, through `mise run gen`. A new upstream 
 be recorded (a fake-network test until then), the fix, the upstream pull-request text and a carried patch; publishing
 waits on O-2.
 
-Slices 3 and 5 can start now. Slice 4 starts when `sending` slice 11 has merged.
+Carded, in build order: slice 3 (V2-394) and slice 5 (V2-395) start now; slice 4 (V2-396) starts when `sending` slice
+11 (V2-181) has merged.
 
-Not carded yet, and why:
-- Slices 1 and 2 wait on the chief architect's first line, and slice 6 on slice 2.
+Not carded yet, and why (neither chief architect line is ruled, and the owner lines are open, as of 2026-12-06):
+- Slices 1 and 2 wait on the chief architect's first line; slice 6 on slices 2 and 5; slice 8 on slices 5 and 6.
 - Slice 9 waits on the second line, O-3 and V2-107.
 - Slices 10 to 12 wait on V5-01 (D6), and slice 12 also on the owner's accounts line.
-- Slice 13 waits on the owner's V6-02 answer.
+- Slice 13 waits on the owner's V6-02 answer and slice 2.
 - Slice 7 waits on `media-and-chat-info` slice 4.
+- Slice 14 waits on V2-110 (in review), and is carded at my next return.
 
-1. **Services reach a chat's own network** (V2-09, first part). mautrix-engineer, Opus.
+1. **Services reach a chat's own network** (V2-09, first part). mautrix-engineer, Opus. Not carded: waits on the
+   chief architect's first line.
    - The lifecycle still holds one network after this slice. Only the calls change shape, so main stays coherent.
    - Recipes: `add-core-service` for the service edits, then `add-test`.
    - Files:
@@ -316,7 +356,8 @@ Not carded yet, and why:
      - a new test shows that a chat, flow key or account key naming a network the core does not run answers
        `ErrNotStarted` (or `errNoFlow` for a flow), never another network's bridge.
    - Must not change: the core API schema, `core/bridge`, or the Wake and turn rules.
-2. **The core runs a list of networks** (V2-09, second part). mautrix-engineer, Opus. Needs slice 1.
+2. **The core runs a list of networks** (V2-09, second part). mautrix-engineer, Opus. Needs slice 1. Not carded:
+   waits on the chief architect's first line.
    - Recipes: `add-network` step 9, then `add-test`.
    - Files:
      - `core/core.go`: `New(host, transport, networks ...*bridge.Network)`. Existing call sites compile unchanged, and
@@ -337,61 +378,81 @@ Not carded yet, and why:
      - `Close` stopping both.
    - Must not change: `core/api/api.go`'s network list (WhatsApp alone, D6), the network file path
      `networks/<id>.sqlite`, or the per-bridge C130 door.
-3. **A reaction, quote or edit on a multi-part message lands on the message.** mautrix-engineer, Sonnet. Needs
-   nothing: it runs over one fake network, so it can start now.
+3. **A reaction, quote, edit or delete on a multi-part message lands on the message.** V2-394. mautrix-engineer,
+   Sonnet. Needs nothing: it runs over one fake network, so it can start now.
    - Recipe: `add-test` first, a failing flow test.
    - Files:
      - `core/flows/chats/multipart_test.go`, over the `harness/network.Connector` that `chats_test.go:109` already
        builds. The fake network sends a two-part message, then a reaction to its second part, a reply quoting it, an
-       edit and a delete;
-     - `core/bridge/intent.go`, only where the test fails.
+       edit and a delete, each queued on the account as `openChat` queues its resync;
+     - a target-part event helper in `core/harness/network`, only if a second test needs it;
+     - the Matrix side (`core/bridge/intent.go`, `write.go`) or core/store's reads, only where the test fails.
    - Done when:
      - the reaction shows once, on the message's first part, by `whatsapp-fidelity`'s first-part rule;
-     - the quote draws the first part;
+     - a quote naming the second part draws it, and one naming no part draws the first (`message.reply_to_part`);
+     - the edit changes the part it names and no other;
      - the history ring counts the message once;
-     - the delete removes both parts.
+     - the delete removes both parts and the reaction.
    - Must not change: WhatsApp's single-part behaviour or the `reaction` table's key.
-4. **Chat actions follow what the account's client handles.** mautrix-engineer, Sonnet. Needs `sending` slice 11's
-   capability map.
-   - Recipes: `add-test`, plus the schema recipe if `ChatCapabilities` lacks the flags.
+4. **Chat actions follow what the account's client handles.** V2-396. mautrix-engineer, Sonnet. Needs `sending` slice
+   11 (V2-181), which must merge first.
+   - Recipe: `add-test`; the schema and the migration by `AGENTS.md`'s "Where truth lives".
+   - Which handler gives which flag: `pin` and `archive` from `bridgev2.TagHandlingNetworkAPI` (the favourite and
+     low-priority tags, `OnlyBridgeTags`); `mute` from `MuteHandlingNetworkAPI`; `mark_unread` from
+     `MarkedUnreadHandlingNetworkAPI`.
    - Files:
-     - First commit, only if needed: `schema/core/v1/chat.proto` (`ChatCapabilities` gains `pin`, `archive`, `mute`,
-       `mark_unread`).
-     - `sending` slice 11's capability function. It reads whether the account's `NetworkAPI` implements
-       `bridgev2.MuteHandlingNetworkAPI`, `TagHandlingNetworkAPI` and `MarkedUnreadHandlingNetworkAPI`.
-     - Its test, with two fake clients, one with the interfaces and one without.
-   - Done when the fake client without the interfaces gets all four flags false, and the one with them gets all four
-     true.
-   - Must not change: anything read from RoomFeatures, or the apps. `chat-list` draws by the flags in its own slices,
-     and gets a line at its owner's next return.
-5. **`core/networks/instagram`.** mautrix-engineer, Sonnet. Needs nothing: its test runs a core over this one network.
-   - Recipe: `add-network`, every step except the recorder tap (slice 9).
+     - First commit, alone: `schema/core/v1/chat.proto` (`ChatCapabilities` gains `pin`, `archive`, `mute`,
+       `mark_unread`), through `mise run gen`.
+     - A `core/store` migration: `account` gains one column per handler, default 0; a query sets them, and
+       `ListChatBar` reads them through its join (What is wrong 9: the store never sees a live client).
+     - `core/bridge/bridge.go#Connector.SendBridgeStatus`: on a connected login, it records its cached client's three
+       answers in the same write as the account's state. They persist while the account is offline.
+     - `core/store/capabilities.go#BuildChatCapabilities` takes them beside the features and sets the four flags.
+     - An L1 test in `core/store/chat_test.go`, and a flow test in `core/flows/chats/` with two accounts on the fake
+       network, one client with the interfaces and one without.
+   - Done when the client without the interfaces gets all four flags false, the one with them gets all four true,
+     both read through `ObserveChat`, and the flags survive a disconnect.
+   - Must not change: anything read from RoomFeatures, `send` (sending's open gap), chat-list's commands, or the apps.
+     `chat-list` draws by the flags in its own slices (What is wrong 9 has its line).
+5. **`core/networks/instagram`.** V2-395, risk high. mautrix-engineer, Opus (custody: messagix's logs, What is wrong
+   18). Needs nothing: its test runs a core over this one network.
+   - Recipe: `add-network`, every step except the recorder tap (slice 9) and step 9's second half (`core.New` still
+     takes one network).
    - Files:
      - `core/go.mod`: `go.mau.fi/mautrix-meta v0.2611.0`, with no other version moving. Stop if `go mod tidy` moves
        whatsmeow, mautrix-go or libsignal.
-     - `core/networks/instagram/instagram.go`: `New`, and a wrapper whose `GetLoginFlows` returns only
-       `igconnector.FlowIDCookies`, named "Instagram". Its detail is the owner's approved Meta consent line ("Read your
-       messages, on this phone"). Upstream's password flows are not offered (What is wrong 5).
+     - `core/networks/instagram/instagram.go`: `New`, and a wrapper over `igconnector.IGConnector` whose
+       `GetLoginFlows` returns only `igconnector.FlowIDInstagramCookies` (names read at v0.2609.0), named "Instagram". Its detail is the owner's approved Meta consent line ("Read your
+       messages, on this phone"). Upstream's password flows are not offered (What is wrong 5). Its `Init` routes
+       zerolog's global logger to the bridge's through a leaf package beside it (step 6).
      - `config/config.go` with its golden diff: upstream's example unchanged except what `bridge.BuildConfig` needs
        (What is wrong 13).
      - `probe.go`: the connected state alone, failing at once when there is no client, with a comment that slice 8
        adds the round trip.
-     - `tools/lint/packages.txt`.
-     - Re-read `igconnector/login.go` at the pinned version first, and stop under What is wrong if the cookies step
-       differs from Design.
+     - `tools/lint/packages.txt`. Step 7 adds nothing: the upstream analyzer already confines the mautrix-meta module,
+       messagix and instameow with it.
+     - Tests in the package, as `core/networks/whatsapp/whatsapp_test.go` builds a bridge, since a network named in a
+       test outside `core/networks` is `add-network`'s anti-pattern.
+     - Re-read `igconnector/login.go` and every user of `github.com/rs/zerolog/log` in mautrix-meta at the pinned
+       version first, and stop under What is wrong if the cookies step differs from Design.
    - Done when:
      - the config golden passes;
-     - a core over `instagram.New()` lists exactly one Instagram flow;
-     - `StartLink` on it yields a `Cookies` step whose URL, fields and URL pattern match upstream's, with nothing sent
-       to the network.
+     - `instagram.New()` lists exactly one flow, the cookies flow;
+     - starting it yields a `Cookies` step whose URL, fields and URL pattern match upstream's, with nothing sent to
+       the network;
+     - the wrapper refuses a password flow's id;
+     - a line logged through zerolog's global logger after `Init` reaches the bridge's log with no message or field.
    - Must not change: `core/api/api.go`, or anything outside the new package beyond go.mod, go.sum and packages.txt.
-6. **`core/networks/messenger`, with libsignal shared.** mautrix-engineer, Sonnet. Needs slices 2 and 5.
+6. **`core/networks/messenger`, with libsignal shared.** mautrix-engineer, Sonnet. Needs slices 2 and 5. Not carded:
+   waits on slice 2, which waits on the chief architect's first line.
    - Recipe: `add-network`.
    - First commit, the rule of two: move `core/networks/whatsapp/libsignal` to `core/networks/libsignal`. WhatsApp's
-     wrapper calls it from its new path, and its test moves with it.
+     wrapper calls it from its new path, and its test moves with it. In the same commit, slice 5's zerolog leaf moves
+     out of `core/networks/instagram` to a shared leaf in `core/networks`, which both Meta wrappers call.
    - Files:
      - `core/networks/messenger/messenger.go`: the wrapper's `GetName` answers "Messenger" (NetworkID `facebook`);
-       `GetLoginFlows` returns only `FlowIDFacebookCookies`; `Init` routes libsignal's logger, as WhatsApp's does.
+       `GetLoginFlows` returns only `FlowIDFacebookCookies`; `Init` routes libsignal's logger, as WhatsApp's does,
+       and zerolog's global logger, as Instagram's does.
      - `config/` with its golden: `e2ee_backfill` stays off until the owner answers.
      - `probe.go`, as slice 5's.
      - `tools/lint/packages.txt`.
@@ -399,9 +460,11 @@ Not carded yet, and why:
      - the config golden passes;
      - a core over WhatsApp's fake, `instagram.New()` and `messenger.New()` starts all three and lists one flow each;
      - Messenger's `StartLink` yields a `Cookies` step on facebook.com;
+     - a line through zerolog's global logger reaches the bridge's log with no message or field, from the shared leaf;
      - WhatsApp's flows still pass.
    - Must not change: whatsmeow's patches, or the WhatsApp package's behaviour.
-7. **`FetchMedia` serves a network's data answer.** mautrix-engineer, Sonnet. Needs `media-and-chat-info` slice 4.
+7. **`FetchMedia` serves a network's data answer.** mautrix-engineer, Sonnet. Needs `media-and-chat-info` slice 4. Not
+   carded: waits on that slice.
    - Recipe: `add-test`.
    - Files:
      - `FetchMedia`'s file, as that slice names it, which streams `GetMediaResponseData`'s reader into the same cache
@@ -410,7 +473,8 @@ Not carded yet, and why:
    - Done when the fake answering data is fetched, cached and served like the file kind. A reader that fails halfway
      leaves no cache entry.
    - Must not change: the cache layout, or the refusal of `GetMediaResponseURL` until a network answers it.
-8. **A Meta probe that round-trips.** mautrix-engineer, Opus (an upstream patch). Needs slices 5 and 6.
+8. **A Meta probe that round-trips.** mautrix-engineer, Opus (an upstream patch). Needs slices 5 and 6. Not carded:
+   waits on slice 6.
    - Recipe: `upstream-patch` as RFC §5.3 describes it (no recipe file yet, so the steps are RFC §5.3's four).
    - First, find where messagix's and instameow's MQTT keepalive is sent. Design found only DGW's private ping loop.
    - Files:
@@ -425,7 +489,7 @@ Not carded yet, and why:
      - the patch applies through `mise run gen`.
    - Must not change: the `bridge.Probe` contract.
 9. **Meta's seed cases** (V2-09's recordings, rewritten). mautrix-engineer, Opus. Needs the second chief architect line,
-   O-3 and V2-107.
+   O-3 and V2-107. Not carded: waits on all three.
    - Recipe: `record-a-replay-case`, as it stands after that ruling.
    - Files:
      - each package's `recorder_tap.go`;
@@ -444,7 +508,8 @@ Not carded yet, and why:
      - Messenger's encrypted chat.
    - Done when both networks' cases pass in the replay suite through the same Matrix side, and the stamps are current.
    - Must not change: WhatsApp's recordings, goldens and stamps; and C130's pace while recording.
-10. **The apps link Instagram and Messenger.** mautrix-engineer, Sonnet. Needs V5-01 (D6) and `linking` slice 15.
+10. **The apps link Instagram and Messenger.** mautrix-engineer, Sonnet. Needs V5-01 (D6) and `linking` slice 15. Not
+    carded: waits on V5-01.
     - Recipe: none fits, and `add-network` ends in the core. RFC §5.3 ("Linking is generic") and `linking`'s proof
       stand in.
     - Files:
@@ -456,7 +521,8 @@ Not carded yet, and why:
       - a text sent from each reaches the network's own app.
       - The art director passes the cookies screens before the owner sees them.
     - Must not change: the apps' screens. Any difference must come through capabilities.
-11. **Measure C130 and background sync on Meta.** mautrix-engineer, Sonnet. Needs slice 10.
+11. **Measure C130 and background sync on Meta.** mautrix-engineer, Sonnet. Needs slice 10. Not carded: waits on
+    V5-01 through slice 10.
     - No code unless a number demands an override.
     - Recipe: none. RFC §5.6 (background) and C130 stand in.
     - Record on each test account over one day of ordinary use, with the app backgrounded and killed as a person does:
@@ -468,7 +534,8 @@ Not carded yet, and why:
     - Must not change: C130's pace. Never send in bulk to make a number.
 12. **Instagram and Messenger at parity** (V6-01, rewritten). product-steward writes the checklists, chat-ux-engineer
     draws any gap, and mautrix-engineer evidences them. Opus for the evidence run. Needs slices 10 and 11, and the
-    owner's accounts line.
+    owner's accounts line. Not carded: waits on V5-01 and the owner's accounts line; V6-01 is rewritten as this slice
+    when it is carded.
     - Recipe: none. `docs/product.md`'s CH rows and C150 stand in, with each network's own app as the reference where
       WhatsApp would be.
     - Each checklist is the network's own iOS app, row by row: send, receive, reply, react, edit with its limits, unsend,
@@ -476,9 +543,26 @@ Not carded yet, and why:
     - Done when every row has its recording on both platforms. Each gap has a slice here, or a capability that hides the
       action, with its reason.
     - Must not change: any screen by network name. A difference goes through capabilities, or it is a gap.
-13. **The next network** (V6-02). mautrix-engineer, Sonnet. Needs the owner's answer and slice 2.
+13. **The next network** (V6-02). mautrix-engineer, Sonnet. Needs the owner's answer and slice 2. Not carded: waits
+    on the owner's V6-02 answer and slice 2; V6-02 stays as this slice.
     - Recipe: `add-network` alone. Each place where the recipe was not enough is a line here and a recipe change.
     - Done when the network links, syncs and sends on the same screens, its first replay passes, and the hours it took
       are recorded against "a recipe, not a project".
     - Must not change: anything outside `core/networks/<name>`, go.mod and the lint lists. A change elsewhere means the
       recipe or the core missed something, and it gets its own slice first.
+14. **A chat two of the user's accounts share is a chat per account.** mautrix-engineer, Sonnet, risk high (it decides
+    what an unlink erases). Needs V2-110 (`linking`'s unlink, in review); must merge before V5-01, while every core.sqlite
+    is disposable test data. Not carded: this return cards only slices 3 to 5; carded at my next.
+    - Recipe: `add-test`, a failing flow test first.
+    - Files:
+      - `core/bridge/build.go#BuildConfig`: `SplitPortals: true`, with its line in the doc comment (What is wrong 12).
+      - Read first how a chat's key is made from its portal key (`core/bridge/ids.go`) and whether it already carries
+        the receiver; change it only if two accounts' portals for one group would collide.
+      - A flow test in `core/flows/chats/` over the fake network with two accounts in one group.
+    - What the user sees: a group two of their accounts are in shows once per account in the list, each with its
+      account's messages, as two separate apps would show it.
+    - Done when:
+      - the group is two chats, one per account, each listed in the inbox under its own account;
+      - unlinking one account leaves the other's chat and messages whole;
+      - every existing flow and replay passes.
+    - Must not change: a direct chat's key, or the `chat` table's shape.
