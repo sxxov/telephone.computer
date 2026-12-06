@@ -123,10 +123,14 @@ func (s *Store) Write(ctx context.Context, fn func(*coredb.Queries) error) error
 	return s.file.Write(ctx, func(tx *sql.Tx) error { return fn(coredb.New(tx)) })
 }
 
-// DeleteAccount removes an unlinked account's row and its chats and messages, then truncates the WAL.
+// DeleteAccount removes an unlinked account's row, its chats and messages, and the people no other account's chats
+// name, then truncates the WAL.
 func (s *Store) DeleteAccount(ctx context.Context, network, loginID string) error {
 	return s.Erase(ctx, func(q *coredb.Queries) error {
-		return q.DeleteAccount(ctx, coredb.DeleteAccountParams{Network: network, LoginID: loginID})
+		if err := q.DeleteAccount(ctx, coredb.DeleteAccountParams{Network: network, LoginID: loginID}); err != nil {
+			return err
+		}
+		return q.DeleteUnnamedPeople(ctx, network)
 	})
 }
 

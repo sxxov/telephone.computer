@@ -843,3 +843,73 @@ func TestReusingTheWALDropsDeletedText(t *testing.T) {
 		t.Errorf("after the writer reused the WAL, it holds the deleted message: %t (%s), error: %v", held, form, err)
 	}
 }
+
+// Deleting an account takes the people only its chats named, and keeps each person another account's chats on the
+// network name: as a message's sender, the sender a reply quotes, a reaction's sender or a receipt's reader. A person
+// on another network stays whatever the network's chats name.
+func TestDeletingAnAccountKeepsOnlyThePeopleAnotherAccountsChatsName(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		s := coreSQLite.Open(t)
+		ctx := t.Context()
+		kept := map[[2]string]bool{
+			{testNetwork, "alice"}: false, // the deleted account's chat names her alone
+			{testNetwork, "frank"}: false, // no chat names him
+			{testNetwork, "bob"}:   true,  // a sender in the other account's chat
+			{testNetwork, "carol"}: true,  // quoted there
+			{testNetwork, "dave"}:  true,  // reacted there
+			{testNetwork, "erin"}:  true,  // read there
+			{"othernet", "alice"}:  true,  // the same id on another network
+		}
+		err := s.Write(ctx, func(q *coredb.Queries) error {
+			var rowids []int64
+			if err := seedMessages(&rowids, makeMessage("alice", 1000, "hi"))(q); err != nil {
+				return err
+			}
+			other, err := q.ReadAccount(ctx, coredb.ReadAccountParams{Network: testNetwork, LoginID: "other"})
+			if err != nil {
+				return err
+			}
+			chat, err := q.UpsertChat(ctx, coredb.UpsertChatParams{AccountID: other, Capabilities: "{}",
+				Key: canon.FormatChatKey(testNetwork, "other", "conversation")})
+			if err != nil {
+				return err
+			}
+			reply := makeMessage("bob", 1000, "hi")
+			reply.ChatID, reply.SourceID, reply.QuoteSender = chat, sql.NullString{String: "m1", Valid: true}, "carol"
+			if err := insertMessages(&rowids, reply)(q); err != nil {
+				return err
+			}
+			if err := q.UpsertReaction(ctx, coredb.UpsertReactionParams{ChatID: chat, SourceID: "m1", Sender: "dave",
+				Emoji: "👍", Ts: 1}); err != nil {
+				return err
+			}
+			if err := q.UpsertReceipt(ctx, coredb.UpsertReceiptParams{ChatID: chat, Reader: "erin", Kind: "m.read",
+				SourceID: "m1", Ts: 1}); err != nil {
+				return err
+			}
+			for person := range kept {
+				if err := q.SetPerson(ctx, coredb.SetPersonParams{Network: person[0], ID: person[1],
+					Name: person[1]}); err != nil {
+					return err
+				}
+			}
+			return nil
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := s.DeleteAccount(ctx, testNetwork, "account"); err != nil {
+			t.Fatal(err)
+		}
+		for person, want := range kept {
+			err := s.Read(ctx, func(q *coredb.Queries) error {
+				_, err := q.ReadPerson(ctx, coredb.ReadPersonParams{Network: person[0], ID: person[1]})
+				return err
+			})
+			if got := err == nil; got != want || (err != nil && !errors.Is(err, sql.ErrNoRows)) {
+				t.Errorf("%s on %s is kept: %t (%v); want %t", person[1], person[0], got, err, want)
+			}
+		}
+	})
+}

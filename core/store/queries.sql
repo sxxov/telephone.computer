@@ -12,6 +12,21 @@ RETURNING id;
 -- name: DeleteAccount :exec
 DELETE FROM account WHERE network = ? AND login_id = ?;
 
+-- DeleteUnnamedPeople removes a network's person rows that no chat of the network's accounts names: as a message's
+-- sender or the sender it quotes, a reaction's sender or a receipt's reader. Run after DeleteAccount, it takes the
+-- people only the deleted account's chats named.
+-- name: DeleteUnnamedPeople :exec
+DELETE FROM person WHERE person.network = @network AND person.id NOT IN (
+  SELECT m.sender FROM message AS m JOIN chat AS c ON c.id = m.chat_id JOIN account AS a ON a.id = c.account_id
+  WHERE a.network = @network
+  UNION SELECT m.quote_sender FROM message AS m JOIN chat AS c ON c.id = m.chat_id
+  JOIN account AS a ON a.id = c.account_id WHERE a.network = @network
+  UNION SELECT r.sender FROM reaction AS r JOIN chat AS c ON c.id = r.chat_id JOIN account AS a ON a.id = c.account_id
+  WHERE a.network = @network
+  UNION SELECT r.reader FROM receipt AS r JOIN chat AS c ON c.id = r.chat_id JOIN account AS a ON a.id = c.account_id
+  WHERE a.network = @network
+);
+
 -- SetAccountState records an account's last bridge state, and its name unless the state names none.
 -- name: SetAccountState :exec
 UPDATE account SET state = @state, name = coalesce(nullif(CAST(@name AS TEXT), ''), name) WHERE id = @id;
