@@ -108,9 +108,9 @@ func applyChatMarks(ctx context.Context, q *coredb.Queries, id int64, c inboxCha
 
 // observeInbox runs ObserveInbox with testNetworks, as observeUpdates does.
 func observeInbox(t testing.TB, s *Store,
-	filter corev1.InboxFilter) <-chan observed[*corev1.ObserveInboxResponse] {
+	view corev1.InboxFilter) <-chan observed[*corev1.ObserveInboxResponse] {
 	return observeUpdates(t, func(ctx context.Context, send func(*corev1.ObserveInboxResponse) error) error {
-		return s.ObserveInbox(ctx, &corev1.ObserveInboxRequest{Filter: filter}, testNetworks, send)
+		return s.ObserveInbox(ctx, &corev1.ObserveInboxRequest{Filter: view}, testNetworks, send)
 	})
 }
 
@@ -127,7 +127,7 @@ func describeInbox(update *corev1.ObserveInboxResponse, ids ...string) string {
 	return describeNamed(update.GetSnapshot(), rowKeys, update.GetChanges(), func(key string) string { return idOf[key] })
 }
 
-func TestObserveInboxListsPinnedChatsFirstThenByLastActivityAsEachFilterPicks(t *testing.T) {
+func TestTheListAndArchiveShowTheirChatsInOrder(t *testing.T) {
 	t.Parallel()
 	chats := []inboxChat{
 		{id: "old", title: "Old", messages: []coredb.InsertMessageParams{makeMessage("bob", 1000, "a")}},
@@ -142,6 +142,7 @@ func TestObserveInboxListsPinnedChatsFirstThenByLastActivityAsEachFilterPicks(t 
 			messages: []coredb.InsertMessageParams{makeMessage("alice", 4000, "e")}},
 		{id: "archived", title: "Gone", archived: true, unread: 1,
 			messages: []coredb.InsertMessageParams{makeMessage("bob", 6000, "f")}},
+		{id: "quiet archive", kind: string(database.RoomTypeDM), title: "Quiet Archive", archived: true},
 		{id: "community", kind: string(database.RoomTypeSpace), title: "Community"},
 		// No message, so no time: after every chat with activity, and its row carries none.
 		{id: "quiet", title: "Quiet"},
@@ -151,15 +152,13 @@ func TestObserveInboxListsPinnedChatsFirstThenByLastActivityAsEachFilterPicks(t 
 		ids[i] = c.id
 	}
 	for name, tc := range map[string]struct {
-		filter corev1.InboxFilter
-		want   string
+		view corev1.InboxFilter
+		want string
 	}{
-		"every chat": {corev1.InboxFilter_INBOX_FILTER_ALL, "pinned last, pinned first, new, marked, unread, old, quiet"},
-		"no filter at all": {corev1.InboxFilter_INBOX_FILTER_UNSPECIFIED,
+		"the list": {corev1.InboxFilter_INBOX_FILTER_ALL, "pinned last, pinned first, new, marked, unread, old, quiet"},
+		"the default opens the list": {corev1.InboxFilter_INBOX_FILTER_UNSPECIFIED,
 			"pinned last, pinned first, new, marked, unread, old, quiet"},
-		"unread":   {corev1.InboxFilter_INBOX_FILTER_UNREAD, "marked, unread"},
-		"groups":   {corev1.InboxFilter_INBOX_FILTER_GROUPS, "pinned last, pinned first, new, old, quiet"},
-		"archived": {corev1.InboxFilter_INBOX_FILTER_ARCHIVED, "archived"},
+		"the archive": {corev1.InboxFilter_INBOX_FILTER_ARCHIVED, "archived, quiet archive"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -168,7 +167,7 @@ func TestObserveInboxListsPinnedChatsFirstThenByLastActivityAsEachFilterPicks(t 
 				if err := s.Write(t.Context(), writeChats(chats...)); err != nil {
 					t.Fatal(err)
 				}
-				snapshot, err := receiveNext(observeInbox(t, s, tc.filter))
+				snapshot, err := receiveNext(observeInbox(t, s, tc.view))
 				if err != nil {
 					t.Fatal(err)
 				}

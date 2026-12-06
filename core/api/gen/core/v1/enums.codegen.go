@@ -206,8 +206,6 @@ func (x *MuteDuration) Scan(src any) error { return scanStored(x, src, muteDurat
 // inboxFilterStored is each InboxFilter case's stored name, as the CHECK in enums.sql lists them.
 var inboxFilterStored = map[InboxFilter]string{
 	InboxFilter_INBOX_FILTER_ALL:      "all",
-	InboxFilter_INBOX_FILTER_UNREAD:   "unread",
-	InboxFilter_INBOX_FILTER_GROUPS:   "groups",
 	InboxFilter_INBOX_FILTER_ARCHIVED: "archived",
 }
 

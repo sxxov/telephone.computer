@@ -17,11 +17,9 @@ import (
 // and off the screen's thread, takes 3.4 ms on a Mac (BenchmarkInboxOfManyChats), so a few times that on a phone.
 const inboxLimit = 1000
 
-// inboxFilters is how each filter picks the list's chats. An unset filter, the field's default, picks every chat that
-// is not archived, as INBOX_FILTER_ALL does.
+// An unset filter opens the main list, like INBOX_FILTER_ALL.
 var inboxFilters = map[corev1.InboxFilter]coredb.ListInboxParams{
-	corev1.InboxFilter_INBOX_FILTER_UNREAD:   {UnreadOnly: true},
-	corev1.InboxFilter_INBOX_FILTER_GROUPS:   {GroupsOnly: true},
+	corev1.InboxFilter_INBOX_FILTER_ALL:      {},
 	corev1.InboxFilter_INBOX_FILTER_ARCHIVED: {Archived: true},
 }
 

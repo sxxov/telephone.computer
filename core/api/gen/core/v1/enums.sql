@@ -36,7 +36,7 @@ CHECK (<column> IN ('too_many') /* enum core.v1.PinRefusal */)
 CHECK (<column> IN ('off', 'eight_hours', 'one_week', 'always') /* enum core.v1.MuteDuration */)
 
 -- core.v1.InboxFilter
-CHECK (<column> IN ('all', 'unread', 'groups', 'archived') /* enum core.v1.InboxFilter */)
+CHECK (<column> IN ('all', 'archived') /* enum core.v1.InboxFilter */)
 
 -- core.v1.ChatKind
 CHECK (<column> IN ('direct', 'group') /* enum core.v1.ChatKind */)

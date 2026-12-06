@@ -131,17 +131,13 @@ func (MuteDuration) EnumDescriptor() ([]byte, []int) {
 	return file_core_v1_inbox_proto_rawDescGZIP(), []int{1}
 }
 
-// InboxFilter is which chats a list holds, as the source app's filters pick them.
+// InboxFilter is which chats a screen shows.
 type InboxFilter int32
 
 const (
 	InboxFilter_INBOX_FILTER_UNSPECIFIED InboxFilter = 0
 	// Every chat that is not archived.
 	InboxFilter_INBOX_FILTER_ALL InboxFilter = 1
-	// Chats with unread messages, or marked unread, that are not archived.
-	InboxFilter_INBOX_FILTER_UNREAD InboxFilter = 2
-	// Group chats that are not archived.
-	InboxFilter_INBOX_FILTER_GROUPS InboxFilter = 3
 	// Archived chats alone.
 	InboxFilter_INBOX_FILTER_ARCHIVED InboxFilter = 4
 )
@@ -151,15 +147,11 @@ var (
 	InboxFilter_name = map[int32]string{
 		0: "INBOX_FILTER_UNSPECIFIED",
 		1: "INBOX_FILTER_ALL",
-		2: "INBOX_FILTER_UNREAD",
-		3: "INBOX_FILTER_GROUPS",
 		4: "INBOX_FILTER_ARCHIVED",
 	}
 	InboxFilter_value = map[string]int32{
 		"INBOX_FILTER_UNSPECIFIED": 0,
 		"INBOX_FILTER_ALL":         1,
-		"INBOX_FILTER_UNREAD":      2,
-		"INBOX_FILTER_GROUPS":      3,
 		"INBOX_FILTER_ARCHIVED":    4,
 	}
 )
@@ -1263,13 +1255,11 @@ const file_core_v1_inbox_proto_rawDesc = "" +
 	"\x11MUTE_DURATION_OFF\x10\x01\x12\x1d\n" +
 	"\x19MUTE_DURATION_EIGHT_HOURS\x10\x02\x12\x1a\n" +
 	"\x16MUTE_DURATION_ONE_WEEK\x10\x03\x12\x18\n" +
-	"\x14MUTE_DURATION_ALWAYS\x10\x04*\x8e\x01\n" +
+	"\x14MUTE_DURATION_ALWAYS\x10\x04*\x92\x01\n" +
 	"\vInboxFilter\x12\x1c\n" +
 	"\x18INBOX_FILTER_UNSPECIFIED\x10\x00\x12\x14\n" +
-	"\x10INBOX_FILTER_ALL\x10\x01\x12\x17\n" +
-	"\x13INBOX_FILTER_UNREAD\x10\x02\x12\x17\n" +
-	"\x13INBOX_FILTER_GROUPS\x10\x03\x12\x19\n" +
-	"\x15INBOX_FILTER_ARCHIVED\x10\x04*P\n" +
+	"\x10INBOX_FILTER_ALL\x10\x01\x12\x19\n" +
+	"\x15INBOX_FILTER_ARCHIVED\x10\x04\"\x04\b\x02\x10\x02\"\x04\b\x03\x10\x03*\x13INBOX_FILTER_UNREAD*\x13INBOX_FILTER_GROUPS*P\n" +
 	"\bChatKind\x12\x19\n" +
 	"\x15CHAT_KIND_UNSPECIFIED\x10\x00\x12\x14\n" +
 	"\x10CHAT_KIND_DIRECT\x10\x01\x12\x13\n" +

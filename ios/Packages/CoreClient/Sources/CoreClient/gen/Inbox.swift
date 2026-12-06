@@ -21,14 +21,10 @@ public enum MuteDuration: Int32, CaseIterable, Hashable, Sendable, ProtoEnum {
     case always = 4
 }
 
-/// InboxFilter is which chats a list holds, as the source app's filters pick them.
+/// InboxFilter is which chats a screen shows.
 public enum InboxFilter: Int32, CaseIterable, Hashable, Sendable, ProtoEnum {
     /// Every chat that is not archived.
     case all = 1
-    /// Chats with unread messages, or marked unread, that are not archived.
-    case unread = 2
-    /// Group chats that are not archived.
-    case groups = 3
     /// Archived chats alone.
     case archived = 4
 }

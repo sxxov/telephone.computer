@@ -23,14 +23,10 @@ enum class MuteDuration(override val number: Int) : ProtoEnum {
     ALWAYS(4),
 }
 
-// InboxFilter is which chats a list holds, as the source app's filters pick them.
+// InboxFilter is which chats a screen shows.
 enum class InboxFilter(override val number: Int) : ProtoEnum {
     // Every chat that is not archived.
     ALL(1),
-    // Chats with unread messages, or marked unread, that are not archived.
-    UNREAD(2),
-    // Group chats that are not archived.
-    GROUPS(3),
     // Archived chats alone.
     ARCHIVED(4),
 }
