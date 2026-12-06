@@ -12,6 +12,9 @@ service InboxService {
   // ObserveInbox streams the chat list across every account, in the sources' own order: pinned chats first, by their
   // rank, then the rest by last activity. A snapshot comes first, then keyed diffs as chats change.
   rpc ObserveInbox(ObserveInboxRequest) returns (stream ObserveInboxResponse);
+  // ObserveInboxCounts streams what the list's screen draws beside its rows: how many chats a view holds and how many
+  // of them have something unread. A snapshot comes first, then keyed diffs as the counts change.
+  rpc ObserveInboxCounts(ObserveInboxCountsRequest) returns (stream ObserveInboxCountsResponse);
   // SetPinned pins a chat to the top of the list, or unpins it, in the source too.
   rpc SetPinned(SetPinnedRequest) returns (SetPinnedResponse);
   // SetArchived archives a chat, or brings it back, in the source too.
@@ -129,6 +132,42 @@ message ObserveInboxResponse {
   repeated InboxRow rows = 2;
   // The changes, in order. Empty for a snapshot.
   repeated RowChange changes = 3;
+}
+
+// ObserveInboxCountsRequest asks for every count the core keeps; the views are the core's, so it names none.
+message ObserveInboxCountsRequest {}
+
+// ObserveInboxCountsResponse is one update to the observed counts, in the shape RowChange describes.
+message ObserveInboxCountsResponse {
+  // Set when rows replace every count.
+  bool snapshot = 1;
+  // The counts for a snapshot; otherwise the counts that changes insert or update.
+  repeated InboxCount rows = 2;
+  // The changes, in order. Empty for a snapshot.
+  repeated RowChange changes = 3;
+}
+
+// InboxCount is how many chats one view of the list holds. A view with no chats keeps its row, with zeros.
+message InboxCount {
+  // The view's key, fixed for the archive.
+  string key = 1 [(privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER];
+  // Which view the counts are of.
+  InboxView view = 2;
+  // How many chats the view holds.
+  uint32 chats = 3;
+  // How many of them have unread messages or are marked unread.
+  uint32 unread_chats = 4;
+}
+
+// InboxView is which chats a count is of.
+message InboxView {
+  // The view.
+  oneof view {
+    Archive archive = 1;
+  }
+
+  // Archive is the chats the user archived, which the list hides behind one row.
+  message Archive {}
 }
 
 // InboxRow is one chat as the list draws it, with everything its cell needs.
