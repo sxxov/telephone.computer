@@ -11,6 +11,16 @@ enum class DevicePlatform(override val number: Int) : ProtoEnum {
     ANDROID(2),
 }
 
+// WakeKind distinguishes the OS mechanisms that wake the core.
+enum class WakeKind(override val number: Int) : ProtoEnum {
+    // A push from the server. The request carries its doorbell payload.
+    DOORBELL(1),
+    // A short background refresh without a push payload.
+    REFRESH(2),
+    // A background run that lasts until Background, without a push payload.
+    LONG(3),
+}
+
 // StartRequest carries the process's configuration.
 data class StartRequest(
     // The absolute path of the directory the core keeps its files in, core.sqlite among them: the app's private data
@@ -192,36 +202,41 @@ data object BackgroundResponse : ProtoCodec<BackgroundResponse> {
     override fun write(w: ProtoWriter, value: BackgroundResponse) {}
 }
 
-// WakeRequest says when the OS suspends the app again, and carries the doorbell that woke it, if one did.
+// WakeRequest names what woke the core and when the OS may suspend it again.
 data class WakeRequest(
-    // When the OS suspends the app again. The core finishes its pass before then. Required; a Wake without one does
-    // nothing.
-    val deadline: Instant,
+    // When the OS may suspend the app. A doorbell or refresh Wake without one ends by core/lifecycle's wakeBound;
+    // a long Wake runs until a Background ends it. Until those bounds are implemented, a Wake without one does nothing.
+    val deadline: Instant? = null,
     // The doorbell exactly as the OS delivered it, in JSON: APNs's userInfo or FCM's data. It names one account by an
     // opaque reference, or none when it is about the server's own changes, and carries nothing of the network's push.
-    // The core decodes it; the app never parses it. Empty for a refresh.
+    // The core decodes it; the app never parses it. Set only for a doorbell Wake.
     val doorbell: String = "",
+    // The app names the kind. Older callers that omit it keep the core's payload-based behavior.
+    val kind: WakeKind,
 ) {
-    override fun toString(): String = "WakeRequest(deadline=${deadline}, doorbell=[redacted])"
+    override fun toString(): String = "WakeRequest(deadline=${deadline}, doorbell=[redacted], kind=${kind})"
 
     companion object : ProtoCodec<WakeRequest> {
         override fun read(r: ProtoReader): WakeRequest {
             var deadline: Instant? = null
             var doorbell = ""
+            var kind: WakeKind? = null
             while (true) {
                 val tag = r.next() ?: break
                 when (tag ushr 3) {
                     2 -> deadline = r.message(TimestampCodec)
                     3 -> doorbell = r.string()
+                    4 -> kind = r.enumValue(WakeKind.entries)
                     else -> r.skip(tag)
                 }
             }
-            return WakeRequest(deadline = required(deadline, "core.v1.WakeRequest.deadline"), doorbell = doorbell)
+            return WakeRequest(deadline = deadline, doorbell = doorbell, kind = required(kind, "core.v1.WakeRequest.kind"))
         }
 
         override fun write(w: ProtoWriter, value: WakeRequest) {
-            w.message(2, value.deadline, TimestampCodec)
+            value.deadline?.let { w.message(2, it, TimestampCodec) }
             w.string(3, value.doorbell)
+            w.enumValue(4, value.kind)
         }
     }
 }

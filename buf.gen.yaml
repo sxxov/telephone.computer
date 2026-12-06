@@ -73,5 +73,5 @@ plugins:
     strategy: all
     types: [api.v1]
     exclude_types: [privacy.v1]
-  # The core API and the apps' clients have their own template, buf.gen.core.yaml, and so does the plugin's fixture,
-  # tools/cmd/codegen/fixture/buf.gen.yaml.
+  # The core API, app clients and the plugin fixture use buf.gen.core.yaml, buf.gen.apps.yaml and
+  # tools/cmd/codegen/fixture/buf.gen.yaml respectively.

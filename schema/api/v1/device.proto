@@ -34,6 +34,10 @@ service DeviceService {
   // and so does a challenge that matches none sent to the token within server/identity's challengeFor: a restart
   // forgets them, and the device calls again without one.
   rpc SetPushRegistration(SetPushRegistrationRequest) returns (SetPushRegistrationResponse);
+  // KeepLinkedAccounts deletes the calling device's push endpoints for every linked-account reference it omits.
+  rpc KeepLinkedAccounts(KeepLinkedAccountsRequest) returns (KeepLinkedAccountsResponse) {
+    option idempotency_level = IDEMPOTENT;
+  }
   // ReportSetup tells the server how the calling device's setup is going (FR-2), with no content. The server logs each
   // step that is failing or past its time budget.
   rpc ReportSetup(ReportSetupRequest) returns (ReportSetupResponse) {
@@ -153,10 +157,20 @@ message SetPushRegistrationResponse {
   bool proven = 2;
 }
 
+// KeepLinkedAccountsRequest lists the linked accounts whose push endpoints the calling device still uses.
+message KeepLinkedAccountsRequest {
+  // Opaque references from the device's complete account list, as in SetPushRegistrationRequest.login. An empty list
+  // removes every linked-account endpoint for the calling device.
+  repeated string references = 1 [(privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER];
+}
+
+// KeepLinkedAccountsResponse is empty.
+message KeepLinkedAccountsResponse {}
+
 // Doorbell is all a push from the server to a device holds (RFC §7.8, T6): which linked account's network has news, or
 // nothing for the server's own changes, and never anything of the network's push. It travels base64url-encoded,
-// unpadded, in its binary form, as the value of one key, "doorbell", in both FCM's data and APNs's payload: never the
-// key "data", which mautrix-whatsapp decodes as an object. The core decodes it from the payload the OS delivered.
+// unpadded, in its binary form, as the value of one key, "doorbell", in both FCM's data and APNs's payload.
+// The core decodes it from the payload the OS delivered.
 message Doorbell {
   // The linked account whose network pushed, by the reference the device gave it (SetPushRegistrationRequest.login):
   // wake that linked account alone. Empty for the server's own changes: read GetState and GetChatState again. Bounded

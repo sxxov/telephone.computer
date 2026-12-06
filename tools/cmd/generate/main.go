@@ -58,10 +58,9 @@ func run(check bool) (err error) {
 	return nil
 }
 
-// templates are buf's generation templates: the server API's, then the core API's, the server's own types' and the
-// codegen fixture's, whose inputs leave privacy/v1/privacy.proto an import.
+// templates are buf's generation templates. The shared API comes first, since the other Go outputs import it.
 var templates = []string{
-	"buf.gen.yaml", "buf.gen.core.yaml", "buf.gen.server.yaml", "tools/cmd/codegen/fixture/buf.gen.yaml",
+	"buf.gen.yaml", "buf.gen.core.yaml", "buf.gen.apps.yaml", "buf.gen.server.yaml", "tools/cmd/codegen/fixture/buf.gen.yaml",
 }
 
 // generate runs every generator, buf, sqlc, .env.example, the tokens, SwiftLint's rules, then the patched copies,

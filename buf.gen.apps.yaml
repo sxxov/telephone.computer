@@ -1,0 +1,25 @@
+# The apps' core clients, with the route table and app-facing server enums. They select the server enums as inputs
+# here so the Go generation can keep the server API as an import.
+version: v2
+clean: true
+managed:
+  enabled: true
+  disable:
+    - module: buf.build/bufbuild/protovalidate
+  override:
+    - file_option: go_package_prefix
+      value: telephone.computer/shared/gen
+inputs:
+  - directory: schema
+    paths: [schema/core, schema/routes, schema/api/v1/space.proto, schema/api/v1/device.proto]
+plugins:
+  - local: protoc-gen-telephone
+    out: ios/Packages/CoreClient/Sources/CoreClient/gen
+    opt: lang=swift
+    strategy: all
+    types: [core.v1, routes.v1, api.v1.Plan, api.v1.PushGateway]
+  - local: protoc-gen-telephone
+    out: android/core-client/gen
+    opt: [lang=kotlin, package=computer.telephone.core.client]
+    strategy: all
+    types: [core.v1, routes.v1, api.v1.Plan, api.v1.PushGateway]

@@ -40,6 +40,9 @@ const (
 	// DeviceServiceSetPushRegistrationProcedure is the fully-qualified name of the DeviceService's
 	// SetPushRegistration RPC.
 	DeviceServiceSetPushRegistrationProcedure = "/api.v1.DeviceService/SetPushRegistration"
+	// DeviceServiceKeepLinkedAccountsProcedure is the fully-qualified name of the DeviceService's
+	// KeepLinkedAccounts RPC.
+	DeviceServiceKeepLinkedAccountsProcedure = "/api.v1.DeviceService/KeepLinkedAccounts"
 	// DeviceServiceReportSetupProcedure is the fully-qualified name of the DeviceService's ReportSetup
 	// RPC.
 	DeviceServiceReportSetupProcedure = "/api.v1.DeviceService/ReportSetup"
@@ -68,6 +71,8 @@ type DeviceServiceClient interface {
 	// and so does a challenge that matches none sent to the token within server/identity's challengeFor: a restart
 	// forgets them, and the device calls again without one.
 	SetPushRegistration(context.Context, *v1.SetPushRegistrationRequest) (*v1.SetPushRegistrationResponse, error)
+	// KeepLinkedAccounts deletes the calling device's push endpoints for every linked-account reference it omits.
+	KeepLinkedAccounts(context.Context, *v1.KeepLinkedAccountsRequest) (*v1.KeepLinkedAccountsResponse, error)
 	// ReportSetup tells the server how the calling device's setup is going (FR-2), with no content. The server logs each
 	// step that is failing or past its time budget.
 	ReportSetup(context.Context, *v1.ReportSetupRequest) (*v1.ReportSetupResponse, error)
@@ -104,6 +109,13 @@ func NewDeviceServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 			connect.WithSchema(deviceServiceMethods.ByName("SetPushRegistration")),
 			connect.WithClientOptions(opts...),
 		),
+		keepLinkedAccounts: connect.NewClient[v1.KeepLinkedAccountsRequest, v1.KeepLinkedAccountsResponse](
+			httpClient,
+			baseURL+DeviceServiceKeepLinkedAccountsProcedure,
+			connect.WithSchema(deviceServiceMethods.ByName("KeepLinkedAccounts")),
+			connect.WithIdempotency(connect.IdempotencyIdempotent),
+			connect.WithClientOptions(opts...),
+		),
 		reportSetup: connect.NewClient[v1.ReportSetupRequest, v1.ReportSetupResponse](
 			httpClient,
 			baseURL+DeviceServiceReportSetupProcedure,
@@ -119,6 +131,7 @@ type deviceServiceClient struct {
 	list                *connect.Client[v1.DeviceServiceListRequest, v1.DeviceServiceListResponse]
 	revoke              *connect.Client[v1.DeviceServiceRevokeRequest, v1.DeviceServiceRevokeResponse]
 	setPushRegistration *connect.Client[v1.SetPushRegistrationRequest, v1.SetPushRegistrationResponse]
+	keepLinkedAccounts  *connect.Client[v1.KeepLinkedAccountsRequest, v1.KeepLinkedAccountsResponse]
 	reportSetup         *connect.Client[v1.ReportSetupRequest, v1.ReportSetupResponse]
 }
 
@@ -143,6 +156,15 @@ func (c *deviceServiceClient) Revoke(ctx context.Context, req *v1.DeviceServiceR
 // SetPushRegistration calls api.v1.DeviceService.SetPushRegistration.
 func (c *deviceServiceClient) SetPushRegistration(ctx context.Context, req *v1.SetPushRegistrationRequest) (*v1.SetPushRegistrationResponse, error) {
 	response, err := c.setPushRegistration.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
+// KeepLinkedAccounts calls api.v1.DeviceService.KeepLinkedAccounts.
+func (c *deviceServiceClient) KeepLinkedAccounts(ctx context.Context, req *v1.KeepLinkedAccountsRequest) (*v1.KeepLinkedAccountsResponse, error) {
+	response, err := c.keepLinkedAccounts.CallUnary(ctx, connect.NewRequest(req))
 	if response != nil {
 		return response.Msg, err
 	}
@@ -181,6 +203,8 @@ type DeviceServiceHandler interface {
 	// and so does a challenge that matches none sent to the token within server/identity's challengeFor: a restart
 	// forgets them, and the device calls again without one.
 	SetPushRegistration(context.Context, *v1.SetPushRegistrationRequest) (*v1.SetPushRegistrationResponse, error)
+	// KeepLinkedAccounts deletes the calling device's push endpoints for every linked-account reference it omits.
+	KeepLinkedAccounts(context.Context, *v1.KeepLinkedAccountsRequest) (*v1.KeepLinkedAccountsResponse, error)
 	// ReportSetup tells the server how the calling device's setup is going (FR-2), with no content. The server logs each
 	// step that is failing or past its time budget.
 	ReportSetup(context.Context, *v1.ReportSetupRequest) (*v1.ReportSetupResponse, error)
@@ -213,6 +237,13 @@ func NewDeviceServiceHandler(svc DeviceServiceHandler, opts ...connect.HandlerOp
 		connect.WithSchema(deviceServiceMethods.ByName("SetPushRegistration")),
 		connect.WithHandlerOptions(opts...),
 	)
+	deviceServiceKeepLinkedAccountsHandler := connect.NewUnaryHandlerSimple(
+		DeviceServiceKeepLinkedAccountsProcedure,
+		svc.KeepLinkedAccounts,
+		connect.WithSchema(deviceServiceMethods.ByName("KeepLinkedAccounts")),
+		connect.WithIdempotency(connect.IdempotencyIdempotent),
+		connect.WithHandlerOptions(opts...),
+	)
 	deviceServiceReportSetupHandler := connect.NewUnaryHandlerSimple(
 		DeviceServiceReportSetupProcedure,
 		svc.ReportSetup,
@@ -228,6 +259,8 @@ func NewDeviceServiceHandler(svc DeviceServiceHandler, opts ...connect.HandlerOp
 			deviceServiceRevokeHandler.ServeHTTP(w, r)
 		case DeviceServiceSetPushRegistrationProcedure:
 			deviceServiceSetPushRegistrationHandler.ServeHTTP(w, r)
+		case DeviceServiceKeepLinkedAccountsProcedure:
+			deviceServiceKeepLinkedAccountsHandler.ServeHTTP(w, r)
 		case DeviceServiceReportSetupProcedure:
 			deviceServiceReportSetupHandler.ServeHTTP(w, r)
 		default:
@@ -249,6 +282,10 @@ func (UnimplementedDeviceServiceHandler) Revoke(context.Context, *v1.DeviceServi
 
 func (UnimplementedDeviceServiceHandler) SetPushRegistration(context.Context, *v1.SetPushRegistrationRequest) (*v1.SetPushRegistrationResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("api.v1.DeviceService.SetPushRegistration is not implemented"))
+}
+
+func (UnimplementedDeviceServiceHandler) KeepLinkedAccounts(context.Context, *v1.KeepLinkedAccountsRequest) (*v1.KeepLinkedAccountsResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("api.v1.DeviceService.KeepLinkedAccounts is not implemented"))
 }
 
 func (UnimplementedDeviceServiceHandler) ReportSetup(context.Context, *v1.ReportSetupRequest) (*v1.ReportSetupResponse, error) {

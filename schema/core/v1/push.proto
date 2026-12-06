@@ -1,0 +1,22 @@
+syntax = "proto3";
+
+package core.v1;
+
+import "api/v1/device.proto";
+import "privacy/v1/privacy.proto";
+
+// PushService receives the device's push registration from the platform.
+service PushService {
+  // SetPushToken gives the core the gateway token to register. The app calls it at launch and on rotation.
+  rpc SetPushToken(SetPushTokenRequest) returns (SetPushTokenResponse);
+}
+
+// SetPushTokenRequest identifies where the gateway can deliver doorbells to this app installation.
+message SetPushTokenRequest {
+  api.v1.PushGateway gateway = 1;
+  // The app installation's token at the gateway.
+  string token = 2 [(privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER];
+}
+
+// SetPushTokenResponse is empty.
+message SetPushTokenResponse {}

@@ -59,6 +59,9 @@ CHECK (<column> IN ('session_token', 'session_provider') /* enum core.v1.Secret 
 -- core.v1.DevicePlatform
 CHECK (<column> IN ('ios', 'android') /* enum core.v1.DevicePlatform */)
 
+-- core.v1.WakeKind
+CHECK (<column> IN ('doorbell', 'refresh', 'long') /* enum core.v1.WakeKind */)
+
 -- core.v1.RetryRefusal
 CHECK (<column> IN ('not_retryable') /* enum core.v1.RetryRefusal */)
 

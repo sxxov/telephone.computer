@@ -22,6 +22,7 @@ func BoundedCalls() iter.Seq2[string, int] { return maps.All(readBytesMax) }
 
 // readBytesMax is each bounded call's limit, from its request's protovalidate rules (tools/cmd/codegen's readLimit).
 // The calls with none, each with the field no rule bounds:
+//   - api.v1.DeviceService.KeepLinkedAccounts: api.v1.KeepLinkedAccountsRequest.references bounds no count
 //   - api.v1.ChatService.UploadWindow: api.v1.UploadWindowRequest: its bounds allow more bytes than a read limit holds
 //   - api.v1.ChatService.Remember: api.v1.RememberRequest: its bounds allow more bytes than a read limit holds
 var readBytesMax = map[string]int{

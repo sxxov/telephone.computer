@@ -682,10 +682,94 @@ func (x *SetPushRegistrationResponse) GetProven() bool {
 	return false
 }
 
+// KeepLinkedAccountsRequest lists the linked accounts whose push endpoints the calling device still uses.
+type KeepLinkedAccountsRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Opaque references from the device's complete account list, as in SetPushRegistrationRequest.login. An empty list
+	// removes every linked-account endpoint for the calling device.
+	References    []string `protobuf:"bytes,1,rep,name=references,proto3" json:"references,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *KeepLinkedAccountsRequest) Reset() {
+	*x = KeepLinkedAccountsRequest{}
+	mi := &file_api_v1_device_proto_msgTypes[8]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *KeepLinkedAccountsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*KeepLinkedAccountsRequest) ProtoMessage() {}
+
+func (x *KeepLinkedAccountsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_api_v1_device_proto_msgTypes[8]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use KeepLinkedAccountsRequest.ProtoReflect.Descriptor instead.
+func (*KeepLinkedAccountsRequest) Descriptor() ([]byte, []int) {
+	return file_api_v1_device_proto_rawDescGZIP(), []int{8}
+}
+
+func (x *KeepLinkedAccountsRequest) GetReferences() []string {
+	if x != nil {
+		return x.References
+	}
+	return nil
+}
+
+// KeepLinkedAccountsResponse is empty.
+type KeepLinkedAccountsResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *KeepLinkedAccountsResponse) Reset() {
+	*x = KeepLinkedAccountsResponse{}
+	mi := &file_api_v1_device_proto_msgTypes[9]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *KeepLinkedAccountsResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*KeepLinkedAccountsResponse) ProtoMessage() {}
+
+func (x *KeepLinkedAccountsResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_api_v1_device_proto_msgTypes[9]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use KeepLinkedAccountsResponse.ProtoReflect.Descriptor instead.
+func (*KeepLinkedAccountsResponse) Descriptor() ([]byte, []int) {
+	return file_api_v1_device_proto_rawDescGZIP(), []int{9}
+}
+
 // Doorbell is all a push from the server to a device holds (RFC §7.8, T6): which linked account's network has news, or
 // nothing for the server's own changes, and never anything of the network's push. It travels base64url-encoded,
-// unpadded, in its binary form, as the value of one key, "doorbell", in both FCM's data and APNs's payload: never the
-// key "data", which mautrix-whatsapp decodes as an object. The core decodes it from the payload the OS delivered.
+// unpadded, in its binary form, as the value of one key, "doorbell", in both FCM's data and APNs's payload.
+// The core decodes it from the payload the OS delivered.
 type Doorbell struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The linked account whose network pushed, by the reference the device gave it (SetPushRegistrationRequest.login):
@@ -702,7 +786,7 @@ type Doorbell struct {
 
 func (x *Doorbell) Reset() {
 	*x = Doorbell{}
-	mi := &file_api_v1_device_proto_msgTypes[8]
+	mi := &file_api_v1_device_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -714,7 +798,7 @@ func (x *Doorbell) String() string {
 func (*Doorbell) ProtoMessage() {}
 
 func (x *Doorbell) ProtoReflect() protoreflect.Message {
-	mi := &file_api_v1_device_proto_msgTypes[8]
+	mi := &file_api_v1_device_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -727,7 +811,7 @@ func (x *Doorbell) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Doorbell.ProtoReflect.Descriptor instead.
 func (*Doorbell) Descriptor() ([]byte, []int) {
-	return file_api_v1_device_proto_rawDescGZIP(), []int{8}
+	return file_api_v1_device_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *Doorbell) GetLogin() string {
@@ -759,7 +843,7 @@ type SetupFact struct {
 
 func (x *SetupFact) Reset() {
 	*x = SetupFact{}
-	mi := &file_api_v1_device_proto_msgTypes[9]
+	mi := &file_api_v1_device_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -771,7 +855,7 @@ func (x *SetupFact) String() string {
 func (*SetupFact) ProtoMessage() {}
 
 func (x *SetupFact) ProtoReflect() protoreflect.Message {
-	mi := &file_api_v1_device_proto_msgTypes[9]
+	mi := &file_api_v1_device_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -784,7 +868,7 @@ func (x *SetupFact) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetupFact.ProtoReflect.Descriptor instead.
 func (*SetupFact) Descriptor() ([]byte, []int) {
-	return file_api_v1_device_proto_rawDescGZIP(), []int{9}
+	return file_api_v1_device_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *SetupFact) GetStep() SetupStep {
@@ -825,7 +909,7 @@ type ReportSetupRequest struct {
 
 func (x *ReportSetupRequest) Reset() {
 	*x = ReportSetupRequest{}
-	mi := &file_api_v1_device_proto_msgTypes[10]
+	mi := &file_api_v1_device_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -837,7 +921,7 @@ func (x *ReportSetupRequest) String() string {
 func (*ReportSetupRequest) ProtoMessage() {}
 
 func (x *ReportSetupRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_api_v1_device_proto_msgTypes[10]
+	mi := &file_api_v1_device_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -850,7 +934,7 @@ func (x *ReportSetupRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReportSetupRequest.ProtoReflect.Descriptor instead.
 func (*ReportSetupRequest) Descriptor() ([]byte, []int) {
-	return file_api_v1_device_proto_rawDescGZIP(), []int{10}
+	return file_api_v1_device_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *ReportSetupRequest) GetFacts() []*SetupFact {
@@ -869,7 +953,7 @@ type ReportSetupResponse struct {
 
 func (x *ReportSetupResponse) Reset() {
 	*x = ReportSetupResponse{}
-	mi := &file_api_v1_device_proto_msgTypes[11]
+	mi := &file_api_v1_device_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -881,7 +965,7 @@ func (x *ReportSetupResponse) String() string {
 func (*ReportSetupResponse) ProtoMessage() {}
 
 func (x *ReportSetupResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_api_v1_device_proto_msgTypes[11]
+	mi := &file_api_v1_device_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -894,7 +978,7 @@ func (x *ReportSetupResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReportSetupResponse.ProtoReflect.Descriptor instead.
 func (*ReportSetupResponse) Descriptor() ([]byte, []int) {
-	return file_api_v1_device_proto_rawDescGZIP(), []int{11}
+	return file_api_v1_device_proto_rawDescGZIP(), []int{13}
 }
 
 var File_api_v1_device_proto protoreflect.FileDescriptor
@@ -924,7 +1008,12 @@ const file_api_v1_device_proto_rawDesc = "" +
 	"\tchallenge\x18\x04 \x01(\tB\v\xbaH\x04r\x02\x18@\x88\xb5\x18\x04R\tchallenge\"W\n" +
 	"\x1bSetPushRegistrationResponse\x12 \n" +
 	"\bendpoint\x18\x01 \x01(\tB\x04\x88\xb5\x18\x04R\bendpoint\x12\x16\n" +
-	"\x06proven\x18\x02 \x01(\bR\x06proven\"j\n" +
+	"\x06proven\x18\x02 \x01(\bR\x06proven\"A\n" +
+	"\x19KeepLinkedAccountsRequest\x12$\n" +
+	"\n" +
+	"references\x18\x01 \x03(\tB\x04\x88\xb5\x18\x02R\n" +
+	"references\"\x1c\n" +
+	"\x1aKeepLinkedAccountsResponse\"j\n" +
 	"\bDoorbell\x123\n" +
 	"\x05login\x18\x01 \x01(\tB\x1d\xbaH\x16r\x14\x18+2\x10^[A-Za-z0-9_-]*$\x88\xb5\x18\x02R\x05login\x12)\n" +
 	"\tchallenge\x18\x02 \x01(\tB\v\xbaH\x04r\x02\x18@\x88\xb5\x18\x04R\tchallenge\"\xc6\x01\n" +
@@ -961,11 +1050,12 @@ const file_api_v1_device_proto_rawDesc = "" +
 	"\x10SETUP_STATE_DONE\x10\x01\x12\x17\n" +
 	"\x13SETUP_STATE_WORKING\x10\x02\x12\x1a\n" +
 	"\x16SETUP_STATE_NEEDS_USER\x10\x03\x12\x17\n" +
-	"\x13SETUP_STATE_FAILING\x10\x042\xe6\x02\n" +
+	"\x13SETUP_STATE_FAILING\x10\x042\xc8\x03\n" +
 	"\rDeviceService\x12P\n" +
 	"\x04List\x12 .api.v1.DeviceServiceListRequest\x1a!.api.v1.DeviceServiceListResponse\"\x03\x90\x02\x01\x12V\n" +
 	"\x06Revoke\x12\".api.v1.DeviceServiceRevokeRequest\x1a#.api.v1.DeviceServiceRevokeResponse\"\x03\x90\x02\x02\x12^\n" +
-	"\x13SetPushRegistration\x12\".api.v1.SetPushRegistrationRequest\x1a#.api.v1.SetPushRegistrationResponse\x12K\n" +
+	"\x13SetPushRegistration\x12\".api.v1.SetPushRegistrationRequest\x1a#.api.v1.SetPushRegistrationResponse\x12`\n" +
+	"\x12KeepLinkedAccounts\x12!.api.v1.KeepLinkedAccountsRequest\x1a\".api.v1.KeepLinkedAccountsResponse\"\x03\x90\x02\x02\x12K\n" +
 	"\vReportSetup\x12\x1a.api.v1.ReportSetupRequest\x1a\x1b.api.v1.ReportSetupResponse\"\x03\x90\x02\x02B~\n" +
 	"\n" +
 	"com.api.v1B\vDeviceProtoP\x01Z*telephone.computer/shared/gen/api/v1;apiv1\xa2\x02\x03AXX\xaa\x02\x06Api.V1\xca\x02\x06Api\\V1\xe2\x02\x12Api\\V1\\GPBMetadata\xea\x02\aApi::V1b\x06proto3"
@@ -983,7 +1073,7 @@ func file_api_v1_device_proto_rawDescGZIP() []byte {
 }
 
 var file_api_v1_device_proto_enumTypes = make([]protoimpl.EnumInfo, 4)
-var file_api_v1_device_proto_msgTypes = make([]protoimpl.MessageInfo, 12)
+var file_api_v1_device_proto_msgTypes = make([]protoimpl.MessageInfo, 14)
 var file_api_v1_device_proto_goTypes = []any{
 	(Platform)(0),                       // 0: api.v1.Platform
 	(PushGateway)(0),                    // 1: api.v1.PushGateway
@@ -997,32 +1087,36 @@ var file_api_v1_device_proto_goTypes = []any{
 	(*DeviceServiceRevokeResponse)(nil), // 9: api.v1.DeviceServiceRevokeResponse
 	(*SetPushRegistrationRequest)(nil),  // 10: api.v1.SetPushRegistrationRequest
 	(*SetPushRegistrationResponse)(nil), // 11: api.v1.SetPushRegistrationResponse
-	(*Doorbell)(nil),                    // 12: api.v1.Doorbell
-	(*SetupFact)(nil),                   // 13: api.v1.SetupFact
-	(*ReportSetupRequest)(nil),          // 14: api.v1.ReportSetupRequest
-	(*ReportSetupResponse)(nil),         // 15: api.v1.ReportSetupResponse
-	(*timestamppb.Timestamp)(nil),       // 16: google.protobuf.Timestamp
+	(*KeepLinkedAccountsRequest)(nil),   // 12: api.v1.KeepLinkedAccountsRequest
+	(*KeepLinkedAccountsResponse)(nil),  // 13: api.v1.KeepLinkedAccountsResponse
+	(*Doorbell)(nil),                    // 14: api.v1.Doorbell
+	(*SetupFact)(nil),                   // 15: api.v1.SetupFact
+	(*ReportSetupRequest)(nil),          // 16: api.v1.ReportSetupRequest
+	(*ReportSetupResponse)(nil),         // 17: api.v1.ReportSetupResponse
+	(*timestamppb.Timestamp)(nil),       // 18: google.protobuf.Timestamp
 }
 var file_api_v1_device_proto_depIdxs = []int32{
 	0,  // 0: api.v1.DeviceDescription.platform:type_name -> api.v1.Platform
 	4,  // 1: api.v1.Device.description:type_name -> api.v1.DeviceDescription
-	16, // 2: api.v1.Device.signed_in_at:type_name -> google.protobuf.Timestamp
+	18, // 2: api.v1.Device.signed_in_at:type_name -> google.protobuf.Timestamp
 	5,  // 3: api.v1.DeviceServiceListResponse.devices:type_name -> api.v1.Device
 	1,  // 4: api.v1.SetPushRegistrationRequest.gateway:type_name -> api.v1.PushGateway
 	2,  // 5: api.v1.SetupFact.step:type_name -> api.v1.SetupStep
 	3,  // 6: api.v1.SetupFact.state:type_name -> api.v1.SetupState
-	16, // 7: api.v1.SetupFact.since:type_name -> google.protobuf.Timestamp
-	13, // 8: api.v1.ReportSetupRequest.facts:type_name -> api.v1.SetupFact
+	18, // 7: api.v1.SetupFact.since:type_name -> google.protobuf.Timestamp
+	15, // 8: api.v1.ReportSetupRequest.facts:type_name -> api.v1.SetupFact
 	6,  // 9: api.v1.DeviceService.List:input_type -> api.v1.DeviceServiceListRequest
 	8,  // 10: api.v1.DeviceService.Revoke:input_type -> api.v1.DeviceServiceRevokeRequest
 	10, // 11: api.v1.DeviceService.SetPushRegistration:input_type -> api.v1.SetPushRegistrationRequest
-	14, // 12: api.v1.DeviceService.ReportSetup:input_type -> api.v1.ReportSetupRequest
-	7,  // 13: api.v1.DeviceService.List:output_type -> api.v1.DeviceServiceListResponse
-	9,  // 14: api.v1.DeviceService.Revoke:output_type -> api.v1.DeviceServiceRevokeResponse
-	11, // 15: api.v1.DeviceService.SetPushRegistration:output_type -> api.v1.SetPushRegistrationResponse
-	15, // 16: api.v1.DeviceService.ReportSetup:output_type -> api.v1.ReportSetupResponse
-	13, // [13:17] is the sub-list for method output_type
-	9,  // [9:13] is the sub-list for method input_type
+	12, // 12: api.v1.DeviceService.KeepLinkedAccounts:input_type -> api.v1.KeepLinkedAccountsRequest
+	16, // 13: api.v1.DeviceService.ReportSetup:input_type -> api.v1.ReportSetupRequest
+	7,  // 14: api.v1.DeviceService.List:output_type -> api.v1.DeviceServiceListResponse
+	9,  // 15: api.v1.DeviceService.Revoke:output_type -> api.v1.DeviceServiceRevokeResponse
+	11, // 16: api.v1.DeviceService.SetPushRegistration:output_type -> api.v1.SetPushRegistrationResponse
+	13, // 17: api.v1.DeviceService.KeepLinkedAccounts:output_type -> api.v1.KeepLinkedAccountsResponse
+	17, // 18: api.v1.DeviceService.ReportSetup:output_type -> api.v1.ReportSetupResponse
+	14, // [14:19] is the sub-list for method output_type
+	9,  // [9:14] is the sub-list for method input_type
 	9,  // [9:9] is the sub-list for extension type_name
 	9,  // [9:9] is the sub-list for extension extendee
 	0,  // [0:9] is the sub-list for field type_name
@@ -1039,7 +1133,7 @@ func file_api_v1_device_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_api_v1_device_proto_rawDesc), len(file_api_v1_device_proto_rawDesc)),
 			NumEnums:      4,
-			NumMessages:   12,
+			NumMessages:   14,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

@@ -53,6 +53,12 @@ func (s *Service) Revoke(ctx context.Context, req apiv1server.DeviceServiceRevok
 	return &apiv1.DeviceServiceRevokeResponse{}, nil
 }
 
+func (*Service) KeepLinkedAccounts(context.Context, apiv1server.KeepLinkedAccountsRequest) (
+	*apiv1.KeepLinkedAccountsResponse, error,
+) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.ErrUnsupported)
+}
+
 // revokeDevice deletes user's device: its session ends with the row, and its push registration goes with it in the same
 // transaction (RFC §7.7). It returns once the bucket holds a copy with the deletion, waiting outside the transaction
 // every time, so a retry of one whose wait failed waits again (RFC §7.2).

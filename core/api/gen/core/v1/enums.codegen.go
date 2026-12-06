@@ -306,6 +306,19 @@ func (x DevicePlatform) Value() (driver.Value, error) { return storedValue(x, de
 // Scan sets x from its stored name.
 func (x *DevicePlatform) Scan(src any) error { return scanStored(x, src, devicePlatformStored) }
 
+// wakeKindStored is each WakeKind case's stored name, as the CHECK in enums.sql lists them.
+var wakeKindStored = map[WakeKind]string{
+	WakeKind_WAKE_KIND_DOORBELL: "doorbell",
+	WakeKind_WAKE_KIND_REFRESH:  "refresh",
+	WakeKind_WAKE_KIND_LONG:     "long",
+}
+
+// Value is x's stored name.
+func (x WakeKind) Value() (driver.Value, error) { return storedValue(x, wakeKindStored) }
+
+// Scan sets x from its stored name.
+func (x *WakeKind) Scan(src any) error { return scanStored(x, src, wakeKindStored) }
+
 // retryRefusalStored is each RetryRefusal case's stored name, as the CHECK in enums.sql lists them.
 var retryRefusalStored = map[RetryRefusal]string{
 	RetryRefusal_RETRY_REFUSAL_NOT_RETRYABLE: "not_retryable",

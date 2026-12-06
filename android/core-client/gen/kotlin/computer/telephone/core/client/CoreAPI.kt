@@ -81,6 +81,8 @@ interface CoreAPI {
     suspend fun delete(request: DeleteRequest): DeleteResponse
     // Forward sends a copy of a message to one other chat (CN-5), as a new pending row there.
     suspend fun forward(request: ForwardRequest): ForwardResponse
+    // SetPushToken gives the core the gateway token to register. The app calls it at launch and on rotation.
+    suspend fun setPushToken(request: SetPushTokenRequest)
     // ObserveSession streams the current session state as one row, replaced on a change.
     fun observeSession(): Flow<Observed<SessionRow>>
     // BeginSignIn starts an attempt, replacing any previous attempt. The core keeps its nonce.
@@ -191,6 +193,10 @@ class CoreAPIClient(private val transport: CoreTransport) : CoreAPI {
 
     override suspend fun forward(request: ForwardRequest): ForwardResponse =
         transport.unary("/core.v1.MessageService/Forward", request, ForwardRequest, ForwardResponse)
+
+    override suspend fun setPushToken(request: SetPushTokenRequest) {
+        transport.unary("/core.v1.PushService/SetPushToken", request, SetPushTokenRequest, SetPushTokenResponse)
+    }
 
     override fun observeSession(): Flow<Observed<SessionRow>> =
         transport.observe("/core.v1.SessionService/ObserveSession", ObserveSessionRequest, ObserveSessionRequest, ObserveSessionResponse)
@@ -326,6 +332,10 @@ class FakeCoreAPI : CoreAPI {
     var onForward: suspend (ForwardRequest) -> ForwardResponse = { throw CoreAPIException.Unimplemented("forward") }
 
     override suspend fun forward(request: ForwardRequest): ForwardResponse = onForward(request)
+
+    var onSetPushToken: suspend (SetPushTokenRequest) -> Unit = { throw CoreAPIException.Unimplemented("setPushToken") }
+
+    override suspend fun setPushToken(request: SetPushTokenRequest) = onSetPushToken(request)
 
     var onObserveSession: () -> Flow<Observed<SessionRow>> = { flow { throw CoreAPIException.Unimplemented("observeSession") } }
 

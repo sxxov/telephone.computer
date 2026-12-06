@@ -369,11 +369,14 @@ func (l *Service) Background(ctx context.Context, req *corev1.BackgroundRequest)
 // the memory windows in the time left: it plans what arrived and uploads what is due, with no live upload waiting for
 // its summary. The pass calls the host and our server, so it runs outside the turn, and no lifecycle call waits on
 // them. Foreground ends a pass at once, and a refresh's connections stay. A Wake sent before the latest Foreground does
-// nothing, as does one whose deadline has passed, or passes while it waits for its turn; a missing deadline reads as
-// 1970.
+// nothing, as does one whose deadline is missing, has passed, or passes while it waits for its turn.
 func (l *Service) Wake(ctx context.Context, req *corev1.WakeRequest) (*corev1.WakeResponse, error) {
+	deadline := req.GetDeadline()
+	if deadline == nil {
+		return &corev1.WakeResponse{}, nil
+	}
 	sent := l.countSentUnlessTracked(ctx, false)
-	ctx, end := l.makePreemptible(ctx, sent, req.GetDeadline().AsTime().Add(-deadlineMargin))
+	ctx, end := l.makePreemptible(ctx, sent, deadline.AsTime().Add(-deadlineMargin))
 	defer end()
 	synced, woke := l.runWakeTurn(ctx, sensitive.NewIdentifier(req.GetDoorbell()))
 	if !woke {

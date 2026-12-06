@@ -1163,7 +1163,7 @@ typed detail message from the schema.
 | Service | Methods |
 | --- | --- |
 | `AuthService` | `SignIn` (registers the device), `SignOut`, `DeleteAccount` |
-| `DeviceService` | `List`, `Revoke`, `SetPushRegistration`, `ReportSetup` |
+| `DeviceService` | `List`, `Revoke`, `SetPushRegistration`, `KeepLinkedAccounts`, `ReportSetup` |
 | `StateService` | `GetState` |
 | `ChatService` | `RegisterChats`, `UploadWindow`, `DeleteSource`, `GetChatState`, `Remember`, `ClearMemories` |
 | `MemoryService` | `List`, `Search`, `BySources`, `Delete` |

@@ -38,6 +38,8 @@ type DeviceServer interface {
 	// and so does a challenge that matches none sent to the token within server/identity's challengeFor: a restart
 	// forgets them, and the device calls again without one.
 	SetPushRegistration(ctx context.Context, req SetPushRegistrationRequest) (*v1.SetPushRegistrationResponse, error)
+	// KeepLinkedAccounts deletes the calling device's push endpoints for every linked-account reference it omits.
+	KeepLinkedAccounts(ctx context.Context, req KeepLinkedAccountsRequest) (*v1.KeepLinkedAccountsResponse, error)
 	// ReportSetup tells the server how the calling device's setup is going (FR-2), with no content. The server logs each
 	// step that is failing or past its time budget.
 	ReportSetup(ctx context.Context, req ReportSetupRequest) (*v1.ReportSetupResponse, error)
@@ -62,6 +64,10 @@ func (s deviceService) Revoke(ctx context.Context, req *v1.DeviceServiceRevokeRe
 
 func (s deviceService) SetPushRegistration(ctx context.Context, req *v1.SetPushRegistrationRequest) (*v1.SetPushRegistrationResponse, error) {
 	return s.srv.SetPushRegistration(ctx, fromSetPushRegistrationRequest(req))
+}
+
+func (s deviceService) KeepLinkedAccounts(ctx context.Context, req *v1.KeepLinkedAccountsRequest) (*v1.KeepLinkedAccountsResponse, error) {
+	return s.srv.KeepLinkedAccounts(ctx, fromKeepLinkedAccountsRequest(req))
 }
 
 func (s deviceService) ReportSetup(ctx context.Context, req *v1.ReportSetupRequest) (*v1.ReportSetupResponse, error) {
@@ -109,6 +115,21 @@ func fromSetPushRegistrationRequest(m *v1.SetPushRegistrationRequest) SetPushReg
 		Login:     m.GetLogin(),
 		Challenge: sensitive.NewSecret(m.GetChallenge()),
 	}
+}
+
+// KeepLinkedAccountsRequest is api.v1.KeepLinkedAccountsRequest as a handler receives it.
+type KeepLinkedAccountsRequest struct {
+	// Opaque references from the device's complete account list, as in SetPushRegistrationRequest.login. An empty list
+	// removes every linked-account endpoint for the calling device.
+	References []string
+}
+
+func fromKeepLinkedAccountsRequest(m *v1.KeepLinkedAccountsRequest) KeepLinkedAccountsRequest {
+	r := KeepLinkedAccountsRequest{}
+	for _, v := range m.GetReferences() {
+		r.References = append(r.References, v)
+	}
+	return r
 }
 
 // ReportSetupRequest is api.v1.ReportSetupRequest as a handler receives it.

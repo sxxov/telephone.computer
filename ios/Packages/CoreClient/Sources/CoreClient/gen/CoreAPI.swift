@@ -78,6 +78,8 @@ public protocol CoreAPI: Sendable {
     func delete(_ request: DeleteRequest) async throws -> DeleteResponse
     /// Forward sends a copy of a message to one other chat (CN-5), as a new pending row there.
     func forward(_ request: ForwardRequest) async throws -> ForwardResponse
+    /// SetPushToken gives the core the gateway token to register. The app calls it at launch and on rotation.
+    func setPushToken(_ request: SetPushTokenRequest) async throws
     /// ObserveSession streams the current session state as one row, replaced on a change.
     func observeSession() -> AsyncThrowingStream<Observed<SessionRow>, any Error>
     /// BeginSignIn starts an attempt, replacing any previous attempt. The core keeps its nonce.
@@ -215,6 +217,10 @@ public struct CoreAPIClient: CoreAPI {
         try await transport.unary("/core.v1.MessageService/Forward", request, ForwardResponse.self)
     }
 
+    public func setPushToken(_ request: SetPushTokenRequest) async throws {
+        _ = try await transport.unary("/core.v1.PushService/SetPushToken", request, SetPushTokenResponse.self)
+    }
+
     public func observeSession() -> AsyncThrowingStream<Observed<SessionRow>, any Error> {
         transport.observe("/core.v1.SessionService/ObserveSession", ObserveSessionRequest(), ObserveSessionResponse.self)
     }
@@ -326,6 +332,9 @@ public struct FakeCoreAPI: CoreAPI {
 
     public var onForward: @Sendable (ForwardRequest) async throws -> ForwardResponse = { _ in throw CoreAPIError.unimplemented("forward") }
     public func forward(_ request: ForwardRequest) async throws -> ForwardResponse { try await onForward(request) }
+
+    public var onSetPushToken: @Sendable (SetPushTokenRequest) async throws -> Void = { _ in throw CoreAPIError.unimplemented("setPushToken") }
+    public func setPushToken(_ request: SetPushTokenRequest) async throws { try await onSetPushToken(request) }
 
     public var onObserveSession: @Sendable () -> AsyncThrowingStream<Observed<SessionRow>, any Error> = { .failed(CoreAPIError.unimplemented("observeSession")) }
     public func observeSession() -> AsyncThrowingStream<Observed<SessionRow>, any Error> { onObserveSession() }

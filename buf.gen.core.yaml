@@ -1,12 +1,11 @@
-# The core API's gen/ directories: its Go types and dispatcher in the core, and the apps' clients with the route table,
-# whose Go types tools/cmd/codegen reads. Its own template, whose inputs are schema/core, schema/routes and the app-facing
-# Plan. privacy/v1/privacy.proto is an import, as in tools/cmd/codegen/fixture/buf.gen.yaml: nothing writes a second
-# privacy.pb.go, and the core's .pb.go keep the (privacy.v1.sensitivity) options the content analyzer reads. Paths are
-# from the repository root; `mise run gen` runs it after buf.gen.yaml.
+# The core API's Go types and dispatcher, and the route table's Go types that tools/cmd/codegen reads. The server API
+# and privacy options stay imports here, so their Go descriptors come only from buf.gen.yaml.
 version: v2
 clean: true
 managed:
   enabled: true
+  disable:
+    - module: buf.build/bufbuild/protovalidate
   override:
     - file_option: go_package_prefix
       value: telephone.computer/shared/gen
@@ -20,7 +19,7 @@ managed:
       value: telephone.computer/core/api/gen
 inputs:
   - directory: schema
-    paths: [schema/core, schema/routes, schema/api/v1/space.proto]
+    paths: [schema/core, schema/routes]
 plugins:
   # The core API, called in process: Go types and the dispatcher in the core.
   - local: [go, tool, protoc-gen-go]
@@ -63,14 +62,3 @@ plugins:
     out: tools/cmd/codegen/gen
     opt: paths=source_relative
     types: [routes.v1]
-  # The apps' client of the core API, with the route table and Plan facts. One run sees every file, so it writes one client.
-  - local: protoc-gen-telephone
-    out: ios/Packages/CoreClient/Sources/CoreClient/gen
-    opt: lang=swift
-    strategy: all
-    types: [core.v1, routes.v1, api.v1.Plan]
-  - local: protoc-gen-telephone
-    out: android/core-client/gen
-    opt: [lang=kotlin, package=computer.telephone.core.client]
-    strategy: all
-    types: [core.v1, routes.v1, api.v1.Plan]

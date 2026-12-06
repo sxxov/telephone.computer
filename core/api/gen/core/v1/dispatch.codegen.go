@@ -18,6 +18,7 @@ type Services struct {
 	Contact    ContactService
 	Lifecycle  LifecycleService
 	Message    MessageService
+	Push       PushService
 	Session    SessionService
 	Suggestion SuggestionService
 }
@@ -148,6 +149,12 @@ type MessageService interface {
 	Forward(ctx context.Context, req *ForwardRequest) (*ForwardResponse, error)
 }
 
+// PushService receives the device's push registration from the platform.
+type PushService interface {
+	// SetPushToken gives the core the gateway token to register. The app calls it at launch and on rotation.
+	SetPushToken(ctx context.Context, req *SetPushTokenRequest) (*SetPushTokenResponse, error)
+}
+
 // SessionService lets the app follow the server session and hand over the result of platform sign-in.
 type SessionService interface {
 	// ObserveSession streams the current session state as one row, replaced on a change.
@@ -203,6 +210,7 @@ const (
 	MessageServiceEditProcedure                  = "/core.v1.MessageService/Edit"
 	MessageServiceDeleteProcedure                = "/core.v1.MessageService/Delete"
 	MessageServiceForwardProcedure               = "/core.v1.MessageService/Forward"
+	PushServiceSetPushTokenProcedure             = "/core.v1.PushService/SetPushToken"
 	SessionServiceObserveSessionProcedure        = "/core.v1.SessionService/ObserveSession"
 	SessionServiceBeginSignInProcedure           = "/core.v1.SessionService/BeginSignIn"
 	SessionServiceFinishSignInProcedure          = "/core.v1.SessionService/FinishSignIn"
@@ -370,6 +378,14 @@ func (UnimplementedMessageService) Forward(context.Context, *ForwardRequest) (*F
 	return nil, fmt.Errorf("%s: %w", MessageServiceForwardProcedure, errors.ErrUnsupported)
 }
 
+// UnimplementedPushService implements PushService with methods that fail with their procedure's name and
+// errors.ErrUnsupported. The service's package embeds it, so each method it does not define fails.
+type UnimplementedPushService struct{}
+
+func (UnimplementedPushService) SetPushToken(context.Context, *SetPushTokenRequest) (*SetPushTokenResponse, error) {
+	return nil, fmt.Errorf("%s: %w", PushServiceSetPushTokenProcedure, errors.ErrUnsupported)
+}
+
 // UnimplementedSessionService implements SessionService with methods that fail with their procedure's name and
 // errors.ErrUnsupported. The service's package embeds it, so each method it does not define fails.
 type UnimplementedSessionService struct{}
@@ -458,6 +474,8 @@ func Call(ctx context.Context, services *Services, procedure string, request []b
 		return unary(ctx, request, &DeleteRequest{}, services.Message.Delete)
 	case MessageServiceForwardProcedure:
 		return unary(ctx, request, &ForwardRequest{}, services.Message.Forward)
+	case PushServiceSetPushTokenProcedure:
+		return unary(ctx, request, &SetPushTokenRequest{}, services.Push.SetPushToken)
 	case SessionServiceBeginSignInProcedure:
 		return unary(ctx, request, &BeginSignInRequest{}, services.Session.BeginSignIn)
 	case SessionServiceFinishSignInProcedure:

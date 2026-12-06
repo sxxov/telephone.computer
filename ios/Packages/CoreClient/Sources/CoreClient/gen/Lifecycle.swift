@@ -9,6 +9,16 @@ public enum DevicePlatform: Int32, CaseIterable, Hashable, Sendable, ProtoEnum {
     case android = 2
 }
 
+/// WakeKind distinguishes the OS mechanisms that wake the core.
+public enum WakeKind: Int32, CaseIterable, Hashable, Sendable, ProtoEnum {
+    /// A push from the server. The request carries its doorbell payload.
+    case doorbell = 1
+    /// A short background refresh without a push payload.
+    case refresh = 2
+    /// A background run that lasts until Background, without a push payload.
+    case long = 3
+}
+
 /// StartRequest carries the process's configuration.
 public struct StartRequest: Hashable, Sendable {
     /// The absolute path of the directory the core keeps its files in, core.sqlite among them: the app's private data
@@ -98,19 +108,22 @@ public struct BackgroundResponse: Hashable, Sendable {
     public init() {}
 }
 
-/// WakeRequest says when the OS suspends the app again, and carries the doorbell that woke it, if one did.
+/// WakeRequest names what woke the core and when the OS may suspend it again.
 public struct WakeRequest: Hashable, Sendable {
-    /// When the OS suspends the app again. The core finishes its pass before then. Required; a Wake without one does
-    /// nothing.
-    public var deadline: Date
+    /// When the OS may suspend the app. A doorbell or refresh Wake without one ends by core/lifecycle's wakeBound;
+    /// a long Wake runs until a Background ends it. Until those bounds are implemented, a Wake without one does nothing.
+    public var deadline: Date?
     /// The doorbell exactly as the OS delivered it, in JSON: APNs's userInfo or FCM's data. It names one account by an
     /// opaque reference, or none when it is about the server's own changes, and carries nothing of the network's push.
-    /// The core decodes it; the app never parses it. Empty for a refresh.
+    /// The core decodes it; the app never parses it. Set only for a doorbell Wake.
     public var doorbell: String
+    /// The app names the kind. Older callers that omit it keep the core's payload-based behavior.
+    public var kind: WakeKind
 
-    public init(deadline: Date, doorbell: String = "") {
+    public init(deadline: Date? = nil, doorbell: String = "", kind: WakeKind) {
         self.deadline = deadline
         self.doorbell = doorbell
+        self.kind = kind
     }
 }
 
@@ -270,25 +283,28 @@ extension WakeRequest: ProtoMessage {
     init(proto r: inout ProtoReader) throws {
         var deadline: Date? = nil
         var doorbell: String = ""
+        var kind: WakeKind? = nil
         while let tag = try r.next() {
             switch tag.field {
             case 2: deadline = try r.message(Date.self)
             case 3: doorbell = try r.string()
+            case 4: kind = try r.enumValue(WakeKind.self)
             default: try r.skip(tag.wire)
             }
         }
-        self.init(deadline: try required(deadline, "core.v1.WakeRequest.deadline"), doorbell: doorbell)
+        self.init(deadline: deadline, doorbell: doorbell, kind: try required(kind, "core.v1.WakeRequest.kind"))
     }
 
     func write(to w: inout ProtoWriter) {
-        w.message(2, deadline)
+        if let v = deadline { w.message(2, v) }
         w.string(3, doorbell)
+        w.enumValue(4, kind)
     }
 }
 
 extension WakeRequest: Redacting {
     public var customMirror: Mirror {
-        Mirror(self, children: ["deadline": deadline, "doorbell": Redacted()], displayStyle: .struct)
+        Mirror(self, children: ["deadline": deadline as Any, "doorbell": Redacted(), "kind": kind], displayStyle: .struct)
     }
 }
 

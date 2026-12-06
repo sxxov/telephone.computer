@@ -77,6 +77,62 @@ func (DevicePlatform) EnumDescriptor() ([]byte, []int) {
 	return file_core_v1_lifecycle_proto_rawDescGZIP(), []int{0}
 }
 
+// WakeKind distinguishes the OS mechanisms that wake the core.
+type WakeKind int32
+
+const (
+	WakeKind_WAKE_KIND_UNSPECIFIED WakeKind = 0
+	// A push from the server. The request carries its doorbell payload.
+	WakeKind_WAKE_KIND_DOORBELL WakeKind = 1
+	// A short background refresh without a push payload.
+	WakeKind_WAKE_KIND_REFRESH WakeKind = 2
+	// A background run that lasts until Background, without a push payload.
+	WakeKind_WAKE_KIND_LONG WakeKind = 3
+)
+
+// Enum value maps for WakeKind.
+var (
+	WakeKind_name = map[int32]string{
+		0: "WAKE_KIND_UNSPECIFIED",
+		1: "WAKE_KIND_DOORBELL",
+		2: "WAKE_KIND_REFRESH",
+		3: "WAKE_KIND_LONG",
+	}
+	WakeKind_value = map[string]int32{
+		"WAKE_KIND_UNSPECIFIED": 0,
+		"WAKE_KIND_DOORBELL":    1,
+		"WAKE_KIND_REFRESH":     2,
+		"WAKE_KIND_LONG":        3,
+	}
+)
+
+func (x WakeKind) Enum() *WakeKind {
+	p := new(WakeKind)
+	*p = x
+	return p
+}
+
+func (x WakeKind) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (WakeKind) Descriptor() protoreflect.EnumDescriptor {
+	return file_core_v1_lifecycle_proto_enumTypes[1].Descriptor()
+}
+
+func (WakeKind) Type() protoreflect.EnumType {
+	return &file_core_v1_lifecycle_proto_enumTypes[1]
+}
+
+func (x WakeKind) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use WakeKind.Descriptor instead.
+func (WakeKind) EnumDescriptor() ([]byte, []int) {
+	return file_core_v1_lifecycle_proto_rawDescGZIP(), []int{1}
+}
+
 // StartRequest carries the process's configuration.
 type StartRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -480,16 +536,18 @@ func (*BackgroundResponse) Descriptor() ([]byte, []int) {
 	return file_core_v1_lifecycle_proto_rawDescGZIP(), []int{7}
 }
 
-// WakeRequest says when the OS suspends the app again, and carries the doorbell that woke it, if one did.
+// WakeRequest names what woke the core and when the OS may suspend it again.
 type WakeRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// When the OS suspends the app again. The core finishes its pass before then. Required; a Wake without one does
-	// nothing.
-	Deadline *timestamppb.Timestamp `protobuf:"bytes,2,opt,name=deadline,proto3" json:"deadline,omitempty"`
+	// When the OS may suspend the app. A doorbell or refresh Wake without one ends by core/lifecycle's wakeBound;
+	// a long Wake runs until a Background ends it. Until those bounds are implemented, a Wake without one does nothing.
+	Deadline *timestamppb.Timestamp `protobuf:"bytes,2,opt,name=deadline,proto3,oneof" json:"deadline,omitempty"`
 	// The doorbell exactly as the OS delivered it, in JSON: APNs's userInfo or FCM's data. It names one account by an
 	// opaque reference, or none when it is about the server's own changes, and carries nothing of the network's push.
-	// The core decodes it; the app never parses it. Empty for a refresh.
-	Doorbell      string `protobuf:"bytes,3,opt,name=doorbell,proto3" json:"doorbell,omitempty"`
+	// The core decodes it; the app never parses it. Set only for a doorbell Wake.
+	Doorbell string `protobuf:"bytes,3,opt,name=doorbell,proto3" json:"doorbell,omitempty"`
+	// The app names the kind. Older callers that omit it keep the core's payload-based behavior.
+	Kind          WakeKind `protobuf:"varint,4,opt,name=kind,proto3,enum=core.v1.WakeKind" json:"kind,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -536,6 +594,13 @@ func (x *WakeRequest) GetDoorbell() string {
 		return x.Doorbell
 	}
 	return ""
+}
+
+func (x *WakeRequest) GetKind() WakeKind {
+	if x != nil {
+		return x.Kind
+	}
+	return WakeKind_WAKE_KIND_UNSPECIFIED
 }
 
 // WakeResponse is empty.
@@ -686,10 +751,12 @@ const file_core_v1_lifecycle_proto_rawDesc = "" +
 	"\x11BackgroundRequest\x12;\n" +
 	"\bdeadline\x18\x01 \x01(\v2\x1a.google.protobuf.TimestampH\x00R\bdeadline\x88\x01\x01B\v\n" +
 	"\t_deadline\"\x14\n" +
-	"\x12BackgroundResponse\"g\n" +
-	"\vWakeRequest\x126\n" +
-	"\bdeadline\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\bdeadline\x12 \n" +
-	"\bdoorbell\x18\x03 \x01(\tB\x04\x88\xb5\x18\x02R\bdoorbell\"\x0e\n" +
+	"\x12BackgroundResponse\"\xa0\x01\n" +
+	"\vWakeRequest\x12;\n" +
+	"\bdeadline\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampH\x00R\bdeadline\x88\x01\x01\x12 \n" +
+	"\bdoorbell\x18\x03 \x01(\tB\x04\x88\xb5\x18\x02R\bdoorbell\x12%\n" +
+	"\x04kind\x18\x04 \x01(\x0e2\x11.core.v1.WakeKindR\x04kindB\v\n" +
+	"\t_deadline\"\x0e\n" +
 	"\fWakeResponse\"/\n" +
 	"\x15NetworkChangedRequest\x12\x16\n" +
 	"\x06online\x18\x01 \x01(\bR\x06online\"\x18\n" +
@@ -697,7 +764,12 @@ const file_core_v1_lifecycle_proto_rawDesc = "" +
 	"\x0eDevicePlatform\x12\x1f\n" +
 	"\x1bDEVICE_PLATFORM_UNSPECIFIED\x10\x00\x12\x17\n" +
 	"\x13DEVICE_PLATFORM_IOS\x10\x01\x12\x1b\n" +
-	"\x17DEVICE_PLATFORM_ANDROID\x10\x022\xe0\x02\n" +
+	"\x17DEVICE_PLATFORM_ANDROID\x10\x02*h\n" +
+	"\bWakeKind\x12\x19\n" +
+	"\x15WAKE_KIND_UNSPECIFIED\x10\x00\x12\x16\n" +
+	"\x12WAKE_KIND_DOORBELL\x10\x01\x12\x15\n" +
+	"\x11WAKE_KIND_REFRESH\x10\x02\x12\x12\n" +
+	"\x0eWAKE_KIND_LONG\x10\x032\xe0\x02\n" +
 	"\x10LifecycleService\x126\n" +
 	"\x05Start\x12\x15.core.v1.StartRequest\x1a\x16.core.v1.StartResponse\x12E\n" +
 	"\n" +
@@ -720,45 +792,47 @@ func file_core_v1_lifecycle_proto_rawDescGZIP() []byte {
 	return file_core_v1_lifecycle_proto_rawDescData
 }
 
-var file_core_v1_lifecycle_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
+var file_core_v1_lifecycle_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
 var file_core_v1_lifecycle_proto_msgTypes = make([]protoimpl.MessageInfo, 12)
 var file_core_v1_lifecycle_proto_goTypes = []any{
 	(DevicePlatform)(0),            // 0: core.v1.DevicePlatform
-	(*StartRequest)(nil),           // 1: core.v1.StartRequest
-	(*DeviceDescription)(nil),      // 2: core.v1.DeviceDescription
-	(*ProviderClients)(nil),        // 3: core.v1.ProviderClients
-	(*StartResponse)(nil),          // 4: core.v1.StartResponse
-	(*ForegroundRequest)(nil),      // 5: core.v1.ForegroundRequest
-	(*ForegroundResponse)(nil),     // 6: core.v1.ForegroundResponse
-	(*BackgroundRequest)(nil),      // 7: core.v1.BackgroundRequest
-	(*BackgroundResponse)(nil),     // 8: core.v1.BackgroundResponse
-	(*WakeRequest)(nil),            // 9: core.v1.WakeRequest
-	(*WakeResponse)(nil),           // 10: core.v1.WakeResponse
-	(*NetworkChangedRequest)(nil),  // 11: core.v1.NetworkChangedRequest
-	(*NetworkChangedResponse)(nil), // 12: core.v1.NetworkChangedResponse
-	(*timestamppb.Timestamp)(nil),  // 13: google.protobuf.Timestamp
+	(WakeKind)(0),                  // 1: core.v1.WakeKind
+	(*StartRequest)(nil),           // 2: core.v1.StartRequest
+	(*DeviceDescription)(nil),      // 3: core.v1.DeviceDescription
+	(*ProviderClients)(nil),        // 4: core.v1.ProviderClients
+	(*StartResponse)(nil),          // 5: core.v1.StartResponse
+	(*ForegroundRequest)(nil),      // 6: core.v1.ForegroundRequest
+	(*ForegroundResponse)(nil),     // 7: core.v1.ForegroundResponse
+	(*BackgroundRequest)(nil),      // 8: core.v1.BackgroundRequest
+	(*BackgroundResponse)(nil),     // 9: core.v1.BackgroundResponse
+	(*WakeRequest)(nil),            // 10: core.v1.WakeRequest
+	(*WakeResponse)(nil),           // 11: core.v1.WakeResponse
+	(*NetworkChangedRequest)(nil),  // 12: core.v1.NetworkChangedRequest
+	(*NetworkChangedResponse)(nil), // 13: core.v1.NetworkChangedResponse
+	(*timestamppb.Timestamp)(nil),  // 14: google.protobuf.Timestamp
 }
 var file_core_v1_lifecycle_proto_depIdxs = []int32{
-	2,  // 0: core.v1.StartRequest.device:type_name -> core.v1.DeviceDescription
-	3,  // 1: core.v1.StartRequest.identity:type_name -> core.v1.ProviderClients
+	3,  // 0: core.v1.StartRequest.device:type_name -> core.v1.DeviceDescription
+	4,  // 1: core.v1.StartRequest.identity:type_name -> core.v1.ProviderClients
 	0,  // 2: core.v1.DeviceDescription.platform:type_name -> core.v1.DevicePlatform
-	13, // 3: core.v1.BackgroundRequest.deadline:type_name -> google.protobuf.Timestamp
-	13, // 4: core.v1.WakeRequest.deadline:type_name -> google.protobuf.Timestamp
-	1,  // 5: core.v1.LifecycleService.Start:input_type -> core.v1.StartRequest
-	5,  // 6: core.v1.LifecycleService.Foreground:input_type -> core.v1.ForegroundRequest
-	7,  // 7: core.v1.LifecycleService.Background:input_type -> core.v1.BackgroundRequest
-	9,  // 8: core.v1.LifecycleService.Wake:input_type -> core.v1.WakeRequest
-	11, // 9: core.v1.LifecycleService.NetworkChanged:input_type -> core.v1.NetworkChangedRequest
-	4,  // 10: core.v1.LifecycleService.Start:output_type -> core.v1.StartResponse
-	6,  // 11: core.v1.LifecycleService.Foreground:output_type -> core.v1.ForegroundResponse
-	8,  // 12: core.v1.LifecycleService.Background:output_type -> core.v1.BackgroundResponse
-	10, // 13: core.v1.LifecycleService.Wake:output_type -> core.v1.WakeResponse
-	12, // 14: core.v1.LifecycleService.NetworkChanged:output_type -> core.v1.NetworkChangedResponse
-	10, // [10:15] is the sub-list for method output_type
-	5,  // [5:10] is the sub-list for method input_type
-	5,  // [5:5] is the sub-list for extension type_name
-	5,  // [5:5] is the sub-list for extension extendee
-	0,  // [0:5] is the sub-list for field type_name
+	14, // 3: core.v1.BackgroundRequest.deadline:type_name -> google.protobuf.Timestamp
+	14, // 4: core.v1.WakeRequest.deadline:type_name -> google.protobuf.Timestamp
+	1,  // 5: core.v1.WakeRequest.kind:type_name -> core.v1.WakeKind
+	2,  // 6: core.v1.LifecycleService.Start:input_type -> core.v1.StartRequest
+	6,  // 7: core.v1.LifecycleService.Foreground:input_type -> core.v1.ForegroundRequest
+	8,  // 8: core.v1.LifecycleService.Background:input_type -> core.v1.BackgroundRequest
+	10, // 9: core.v1.LifecycleService.Wake:input_type -> core.v1.WakeRequest
+	12, // 10: core.v1.LifecycleService.NetworkChanged:input_type -> core.v1.NetworkChangedRequest
+	5,  // 11: core.v1.LifecycleService.Start:output_type -> core.v1.StartResponse
+	7,  // 12: core.v1.LifecycleService.Foreground:output_type -> core.v1.ForegroundResponse
+	9,  // 13: core.v1.LifecycleService.Background:output_type -> core.v1.BackgroundResponse
+	11, // 14: core.v1.LifecycleService.Wake:output_type -> core.v1.WakeResponse
+	13, // 15: core.v1.LifecycleService.NetworkChanged:output_type -> core.v1.NetworkChangedResponse
+	11, // [11:16] is the sub-list for method output_type
+	6,  // [6:11] is the sub-list for method input_type
+	6,  // [6:6] is the sub-list for extension type_name
+	6,  // [6:6] is the sub-list for extension extendee
+	0,  // [0:6] is the sub-list for field type_name
 }
 
 func init() { file_core_v1_lifecycle_proto_init() }
@@ -768,12 +842,13 @@ func file_core_v1_lifecycle_proto_init() {
 	}
 	file_core_v1_lifecycle_proto_msgTypes[0].OneofWrappers = []any{}
 	file_core_v1_lifecycle_proto_msgTypes[6].OneofWrappers = []any{}
+	file_core_v1_lifecycle_proto_msgTypes[8].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_core_v1_lifecycle_proto_rawDesc), len(file_core_v1_lifecycle_proto_rawDesc)),
-			NumEnums:      1,
+			NumEnums:      2,
 			NumMessages:   12,
 			NumExtensions: 0,
 			NumServices:   1,
