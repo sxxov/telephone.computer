@@ -25,8 +25,8 @@ import computer.telephone.core.client.HistorySync
 // HistoryRing shows how much of a chat's history is on the phone (HI-5, C155), at the top end of the conversation's
 // bar, before search. Its three arms count this chat's messages: a faded arm for all the source has shown, a filled
 // arm for what is loaded, and a dashed arm after it for what is found and still loading. While the source may hold
-// more than it has shown, which is always so for WhatsApp until the phone says it has no more, the ring is open: the
-// arms end short of a gap, and a closed ring says that nothing older is left. The core gives the numbers, and the ring
+// more than it has shown, until the phone says it has no more, the ring is open: the arms end short of a gap, and a
+// closed ring says that nothing older is left. The core gives the numbers, and the ring
 // only draws them. It is an icon on its own (R-11), at the standalone icon's size; the bar's button around it opens
 // the history drawer.
 @Composable

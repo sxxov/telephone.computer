@@ -528,8 +528,7 @@ object Tokens {
         val monogramInitials = 0.4f
         val monogramSymbol = 0.45f
         // The gap the history ring leaves open at its top while the phone may hold more history than the chat shows, as a
-        // share of a turn: an open ring says "more on your phone", where a closed one would read as everything. It starts at
-        // 0.12 and the art director sets it from the boards.
+        // share of a turn: an open ring says "more on your phone", where a closed one would read as everything.
         val ringOpenGap = 0.12f
     }
 
