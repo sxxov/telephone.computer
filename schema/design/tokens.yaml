@@ -35,8 +35,9 @@ color:
     # A screen's page and what sits on it: raised groups, cards and bubbles, and inset fields and quiet fills. Android's
     # light page is a step darker than iOS's, as Google's Settings draws it.
     screen:
-      # Android: the launcher icon's background is the light page, which its XML takes as a resource.
-      base: {ios: {light: 242, dark: 0}, android: {light: 238, dark: 0, resource: [light]}}
+      # Android: the launcher icon's background is the light page, and the launch window's is the page in each look,
+      # so the first frame drawn on it shows no colour step. Their XML takes each as a resource.
+      base: {ios: {light: 242, dark: 0}, android: {light: 238, dark: 0, resource: [light, dark]}}
       raised: {light: 255, dark: 28}
       inset: &fill {light: 226, dark: 48}
     # A sheet, a dialog or a menu and what sits on it: the page tone in light, a step up in dark, as iOS's elevated

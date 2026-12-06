@@ -1,5 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <!-- The window behind the first Compose frame: the platform's own, light or dark as the system is. -->
-    <style name="Theme.Telephone" parent="android:Theme.Material.Light.NoActionBar" />
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <!-- The launch window, and the window behind the first Compose frame, are the design system's page, so the launch
+         shows no colour step before the root draws the same colour. Android 12 and higher draw their splash screen in
+         windowSplashScreenBackground, which older versions do not read. -->
+    <style name="Theme.Telephone" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/surface_screen_base_light</item>
+        <item name="android:windowSplashScreenBackground" tools:targetApi="31">@color/surface_screen_base_light</item>
+    </style>
 </resources>
