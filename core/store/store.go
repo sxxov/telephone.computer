@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"io/fs"
 	"net/url"
+	"slices"
 
 	"github.com/mattn/go-sqlite3"
 
@@ -124,17 +125,13 @@ func (s *Store) Write(ctx context.Context, fn func(*coredb.Queries) error) error
 	return s.file.Write(ctx, func(tx *sql.Tx) error { return fn(coredb.New(tx)) })
 }
 
-// FindAccountLogin returns the login id of the network's account whose key (canon.FormatAccountKey) is accountKey, or
-// "" if no account row has it.
+// FindAccountLogin returns the login id of the network's account row that accountKey names (canon.FindAccountID), or
+// "" if none does.
 func (s *Store) FindAccountLogin(ctx context.Context, network, accountKey string) (string, error) {
 	var found string
 	err := s.Read(ctx, func(q *coredb.Queries) error {
 		logins, err := q.ListAccountLogins(ctx, network)
-		for _, login := range logins {
-			if canon.FormatAccountKey(network, login) == accountKey {
-				found = login
-			}
-		}
+		found, _ = canon.FindAccountID(network, accountKey, slices.Values(logins))
 		return err
 	})
 	return found, err
@@ -147,7 +144,7 @@ func (s *Store) DeleteAccount(ctx context.Context, network, loginID string) erro
 		if err := q.DeleteAccount(ctx, coredb.DeleteAccountParams{Network: network, LoginID: loginID}); err != nil {
 			return err
 		}
-		return q.DeleteUnnamedPeople(ctx, network)
+		return q.DeleteUnusedPeople(ctx, network)
 	})
 }
 

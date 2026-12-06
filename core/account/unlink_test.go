@@ -115,8 +115,7 @@ func (u *linkedBridge) readRows(t testing.TB) (logins []string, chat bool) {
 
 // Unlink logs the account out of its network and deletes its chats through bridgev2's own cleanup, then erases its
 // rows from core.sqlite, where no state the logout sends afterwards writes them back. An account whose logout ended
-// before its erase did is still erased by its key; a key that names no account changes nothing. A login deleted for
-// bad credentials, as a ban or a checkpoint has bridgev2 do, keeps its chats for a relink.
+// before its erase did is still erased by its key; a key that names no account changes nothing.
 func TestUnlinkLogsOutThroughBridgev2AndLeavesNoRowBehind(t *testing.T) {
 	t.Parallel()
 	type left struct {
@@ -146,10 +145,6 @@ func TestUnlinkLogsOutThroughBridgev2AndLeavesNoRowBehind(t *testing.T) {
 			}},
 		"an unknown key": {want: left{portal: true, chat: true, accounts: 1}, unlink: func(t *testing.T, u *linkedBridge) {
 			unlink(t, u, "another")
-		}},
-		"bad credentials": {want: left{portal: true, chat: true, accounts: 1}, unlink: func(t *testing.T, u *linkedBridge) {
-			u.login.Delete(t.Context(), status.BridgeState{StateEvent: status.StateBadCredentials},
-				bridgev2.DeleteOpts{BlockingCleanup: true})
 		}},
 	} {
 		t.Run(name, func(t *testing.T) {

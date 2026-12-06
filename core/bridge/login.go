@@ -1,6 +1,7 @@
 package bridge
 
 import (
+	"maps"
 	"regexp"
 
 	"maunium.net/go/mautrix/bridgev2"
@@ -32,14 +33,12 @@ func ReadLoginCookies(fields []bridgev2.LoginCookieField, read map[string]string
 	return values, ""
 }
 
-// FindLogin returns the login of br's network that accountKey names, or nil if none does. A key is a digest
-// (canon.FormatAccountKey), which no parser reverses, so each login's key is computed and compared.
+// FindLogin returns the login of br's network that accountKey names (canon.FindAccountID), or nil if none does.
 func FindLogin(br *bridgev2.Bridge, accountKey string) *bridgev2.UserLogin {
-	network := br.Network.GetName().NetworkID
+	logins := map[string]*bridgev2.UserLogin{}
 	for _, ul := range br.GetAllCachedUserLogins() {
-		if canon.FormatAccountKey(network, string(ul.ID)) == accountKey {
-			return ul
-		}
+		logins[string(ul.ID)] = ul
 	}
-	return nil
+	login, _ := canon.FindAccountID(br.Network.GetName().NetworkID, accountKey, maps.Keys(logins))
+	return logins[login]
 }

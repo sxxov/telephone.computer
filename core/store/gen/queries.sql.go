@@ -243,7 +243,7 @@ func (q *Queries) DeleteSearchPostings(ctx context.Context, arg DeleteSearchPost
 	return err
 }
 
-const deleteUnnamedPeople = `-- name: DeleteUnnamedPeople :exec
+const deleteUnusedPeople = `-- name: DeleteUnusedPeople :exec
 DELETE FROM person WHERE person.network = ?1 AND person.id NOT IN (
   SELECT m.sender FROM message AS m JOIN chat AS c ON c.id = m.chat_id JOIN account AS a ON a.id = c.account_id
   WHERE a.network = ?1
@@ -256,11 +256,11 @@ DELETE FROM person WHERE person.network = ?1 AND person.id NOT IN (
 )
 `
 
-// DeleteUnnamedPeople removes a network's person rows that no chat of the network's accounts names: as a message's
+// DeleteUnusedPeople removes a network's person rows that no chat of the network's accounts names: as a message's
 // sender or the sender it quotes, a reaction's sender or a receipt's reader. Run after DeleteAccount, it takes the
 // people only the deleted account's chats named.
-func (q *Queries) DeleteUnnamedPeople(ctx context.Context, network string) error {
-	_, err := q.db.ExecContext(ctx, deleteUnnamedPeople, network)
+func (q *Queries) DeleteUnusedPeople(ctx context.Context, network string) error {
+	_, err := q.db.ExecContext(ctx, deleteUnusedPeople, network)
 	return err
 }
 

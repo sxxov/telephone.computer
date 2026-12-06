@@ -16,10 +16,10 @@ SELECT login_id FROM account WHERE network = ?;
 -- name: DeleteAccount :exec
 DELETE FROM account WHERE network = ? AND login_id = ?;
 
--- DeleteUnnamedPeople removes a network's person rows that no chat of the network's accounts names: as a message's
+-- DeleteUnusedPeople removes a network's person rows that no chat of the network's accounts names: as a message's
 -- sender or the sender it quotes, a reaction's sender or a receipt's reader. Run after DeleteAccount, it takes the
 -- people only the deleted account's chats named.
--- name: DeleteUnnamedPeople :exec
+-- name: DeleteUnusedPeople :exec
 DELETE FROM person WHERE person.network = @network AND person.id NOT IN (
   SELECT m.sender FROM message AS m JOIN chat AS c ON c.id = m.chat_id JOIN account AS a ON a.id = c.account_id
   WHERE a.network = @network
