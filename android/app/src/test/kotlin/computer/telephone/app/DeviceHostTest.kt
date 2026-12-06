@@ -74,6 +74,16 @@ class DeviceHostTest {
     }
 
     @Test
+    fun aDeleteRemovesTheCopyAWriteCutShortLeft() {
+        val host = DeviceHost(directory, MemoryKeys())
+        host.writeSecret(write)
+        val file = File(directory, Secret.SESSION_TOKEN.name)
+        file.copyTo(File(directory, "${file.name}.new"))
+        host.deleteSecret(DeleteSecretRequest(Secret.SESSION_TOKEN))
+        assertEquals(emptyList(), directory.list()?.toList())
+    }
+
+    @Test
     fun aMissingReadMakesNoKey() {
         val keys = MemoryKeys()
         DeviceHost(directory, keys).readSecret(read)

@@ -57,7 +57,7 @@ class DeviceHost(
         cipher.updateAAD(request.secret.name.toByteArray())
         val sealed = byteArrayOf(cipher.iv.size.toByte()) + cipher.iv + cipher.doFinal(request.value.toByteArray())
         directory.mkdirs()
-        val written = File(directory, "${request.secret.name}.new")
+        val written = findStagedSecretFile(request.secret)
         FileOutputStream(written).use { stream ->
             stream.write(sealed)
             stream.fd.sync()
@@ -65,15 +65,20 @@ class DeviceHost(
         if (!written.renameTo(findSecretFile(request.secret))) throw IOException("a secret could not be stored")
     }
 
+    // A write cut short leaves its staged file, which holds the secret sealed under the same key, so a delete removes
+    // it too: Delete promises the store holds no copy of the secret after it.
     @Synchronized
     override fun deleteSecret(request: DeleteSecretRequest) {
-        val file = findSecretFile(request.secret)
-        if (file.exists() && !file.delete()) throw IOException("a secret could not be deleted")
+        for (file in listOf(findSecretFile(request.secret), findStagedSecretFile(request.secret))) {
+            if (file.exists() && !file.delete()) throw IOException("a secret could not be deleted")
+        }
     }
 
     override fun timeZone() = TimeZoneResponse(name = TimeZone.getDefault().id)
 
     private fun findSecretFile(secret: Secret) = File(directory, secret.name)
+
+    private fun findStagedSecretFile(secret: Secret) = File(directory, "${secret.name}.new")
 }
 
 // SecretKeys holds the one key that seals every secret.

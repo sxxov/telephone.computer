@@ -13,8 +13,7 @@ import java.io.File
 
 // CoreState is where the process's one core is, which the app's root draws: the launch window's colour while Start
 // runs, the navigation stack over the core once it has answered, or the failure that stopped it. The core reaches no
-// screen before Start answers, since every query fails until then and no screen retries one. sign-in adds the
-// session's states after Started.
+// screen before Start answers, since every query fails until then and no screen retries one.
 sealed interface CoreState {
     data object Starting : CoreState
 

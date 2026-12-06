@@ -16,8 +16,8 @@ class StackedRoute(
 )
 
 // RouteStack is the navigation stack's path, Chats at its root. It lives as long as the activity's ViewModel, so a
-// rotation keeps it and a new process opens on Chats (the feature's default until the owner rules); it is never saved.
-// A screen pushes through a callback it is given and never holds the path.
+// rotation keeps it and a new process opens on Chats; it is never saved. A screen pushes through a callback it is
+// given and never holds the path.
 class RouteStack : ViewModel() {
     private var count = 0L
 

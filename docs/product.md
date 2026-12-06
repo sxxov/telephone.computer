@@ -379,8 +379,9 @@ The owner's custody and privacy promises, and the threats they answer [C21, D2, 
     be undone."; "Deleting your account erases your memories and Space data. Your chats stay in WhatsApp, Instagram
     and Messenger.") must also say how long backups keep erased data (ME-7).
 - **NF-3** Data on the phone relies on the OS's protection only, kept out of device backups and transfers to a new
-  phone, with no app-level encryption. On Android `android/app/src/test/kotlin/computer/telephone/app/BackupRulesTest.kt`
-  fails if the manifest or either backup rule file lets a backup or a transfer copy more. [C102, C54]
+  phone, with no app-level encryption except the session token, sealed as T1 says. On Android
+  `android/app/src/test/kotlin/computer/telephone/app/BackupRulesTest.kt` fails if the manifest or either backup rule
+  file lets a backup or a transfer copy more. [C102, C54]
 - **NF-4** Each user's memories are kept apart from every other user's and stay theirs. Another member reads them only
   while the chat is assigned, the Space is active and the reader is a member, checked on every read. [C12]
 
