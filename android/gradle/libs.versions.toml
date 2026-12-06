@@ -23,6 +23,10 @@ konsist = "0.18.1"
 benchmark = "1.5.0"
 # Java's library on API levels below its own, java.time first: core-client's types carry Instant from API 24.
 desugar-jdk-libs = "2.1.5"
+# The app's navigation stack over the generated Route (RFC 6.3): Navigation 3, whose stack is a plain list of keys.
+navigation3 = "1.2.2"
+# ProcessLifecycleOwner, at the version Navigation 3 moves the build's lifecycle to, so it moves nothing itself.
+lifecycle = "2.10.0"
 
 [libraries]
 desugar-jdk-libs = { module = "com.android.tools:desugar_jdk_libs", version.ref = "desugar-jdk-libs" }
@@ -36,6 +40,8 @@ junit4 = { module = "junit:junit", version = "4.13.2" }
 androidx-test-runner = { module = "androidx.test:runner", version = "1.7.0" }
 turbine = { module = "app.cash.turbine:turbine", version = "1.2.1" }
 androidx-activity-compose = { module = "androidx.activity:activity-compose", version.ref = "activity" }
+androidx-navigation3-ui = { module = "androidx.navigation3:navigation3-ui", version.ref = "navigation3" }
+androidx-lifecycle-process = { module = "androidx.lifecycle:lifecycle-process", version.ref = "lifecycle" }
 compose-bom = { module = "androidx.compose:compose-bom", version.ref = "compose-bom" }
 compose-material3 = { module = "androidx.compose.material3:material3", version.ref = "material3" }
 compose-ui-tooling = { module = "androidx.compose.ui:ui-tooling" }
