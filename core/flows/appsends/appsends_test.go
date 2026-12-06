@@ -15,6 +15,7 @@ import (
 	corev1 "telephone.computer/core/api/gen/core/v1"
 	"telephone.computer/core/bridge"
 	"telephone.computer/core/harness/app"
+	"telephone.computer/core/harness/launch"
 	"telephone.computer/core/harness/phone"
 	"telephone.computer/core/networks/whatsapp"
 	"telephone.computer/core/replay"
@@ -124,12 +125,7 @@ func startAppSends(t *testing.T, entries []replay.RecordingEntry) *appSends {
 // launch, and makes it the core the case serves. The core serving as t's bubble ends closes then; one replaced before
 // is its replacer's to close.
 func (a *appSends) startCore(network *bridge.Network) *core.Core {
-	dial := a.server.MakeWebSettings()
-	network.Dial = &dial
-	c := core.New(app.Host{}.Serve(), nil, network)
-	if _, err := c.Services.Lifecycle.Start(a.t.Context(), &corev1.StartRequest{DataDirectory: a.dir}); err != nil {
-		a.t.Fatal(err)
-	}
+	c := launch.StartCore(a.t, network, a.server, a.dir)
 	if a.core == nil {
 		a.t.Cleanup(func() {
 			if err := a.core.Close(); err != nil {

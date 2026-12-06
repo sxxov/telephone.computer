@@ -10,9 +10,9 @@ import (
 	"go.mau.fi/whatsmeow/types"
 	"go.mau.fi/whatsmeow/types/events"
 
-	"telephone.computer/core"
 	corev1 "telephone.computer/core/api/gen/core/v1"
 	"telephone.computer/core/harness/app"
+	"telephone.computer/core/harness/launch"
 	"telephone.computer/core/harness/phone"
 	"telephone.computer/core/networks/whatsapp"
 	"telephone.computer/shared/harness/sink"
@@ -27,7 +27,7 @@ func TestUnlinkErasesTheAccountAndThePhoneForgetsTheDevice(t *testing.T) {
 		server := phone.New(t)
 		handset := server.AddPhoneWithLID(user, types.JID{User: self.User, Device: 1, Server: types.HiddenUserServer})
 		data := t.TempDir()
-		c := startCore(t, server, data)
+		c := launch.StartCore(t, whatsapp.New(), server, data)
 		done := app.LinkByCode(t, c.Services.Account, "Pairing code", user, handset.EnterPairingCode)
 		synctest.Wait()
 		named := makePhoneMessage("named", "a message that names its sender", sink.Sentinel)
@@ -38,7 +38,7 @@ func TestUnlinkErasesTheAccountAndThePhoneForgetsTheDevice(t *testing.T) {
 		if err := c.Close(); err != nil {
 			t.Fatal(err)
 		}
-		c = startCore(t, server, data)
+		c = launch.StartCore(t, whatsapp.New(), server, data)
 		defer func() {
 			if err := c.Close(); err != nil {
 				t.Error(err)
@@ -75,18 +75,6 @@ func TestUnlinkErasesTheAccountAndThePhoneForgetsTheDevice(t *testing.T) {
 			t.Errorf("the phone lists %v after the unlink; want none", listed)
 		}
 	})
-}
-
-// startCore starts a core over data whose WhatsApp reaches server.
-func startCore(t *testing.T, server *phone.Server, data string) *core.Core {
-	network := whatsapp.New()
-	dial := server.MakeWebSettings()
-	network.Dial = &dial
-	c := core.New(app.Host{}.Serve(), nil, network)
-	if _, err := c.Services.Lifecycle.Start(t.Context(), &corev1.StartRequest{DataDirectory: data}); err != nil {
-		t.Fatal(err)
-	}
-	return c
 }
 
 // self is the LID of the account the phone links, which its own messages come from.

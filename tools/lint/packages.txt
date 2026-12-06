@@ -76,6 +76,7 @@ interceptors
 jank
 killer
 lang
+launch
 layers
 layout
 licence

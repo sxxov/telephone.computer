@@ -21,6 +21,7 @@ import (
 	corev1 "telephone.computer/core/api/gen/core/v1"
 	"telephone.computer/core/bridge"
 	"telephone.computer/core/harness/app"
+	"telephone.computer/core/harness/launch"
 	"telephone.computer/core/harness/phone"
 	"telephone.computer/core/harness/recordings"
 	"telephone.computer/core/networks/whatsapp"
@@ -171,12 +172,7 @@ func TestAChatMarkedUnreadOnThePhoneIsUnreadHereUntilItIsMarkedRead(t *testing.T
 // closes as the test ends.
 func linkCore(t *testing.T, server *phone.Server, handset *phone.Phone) (*core.Core, *bridge.Network) {
 	network := whatsapp.New()
-	dial := server.MakeWebSettings()
-	network.Dial = &dial
-	c := core.New(app.Host{}.Serve(), nil, network)
-	if _, err := c.Services.Lifecycle.Start(t.Context(), &corev1.StartRequest{DataDirectory: t.TempDir()}); err != nil {
-		t.Fatal(err)
-	}
+	c := launch.StartCore(t, network, server, t.TempDir())
 	t.Cleanup(func() {
 		if err := c.Close(); err != nil {
 			t.Error(err)
