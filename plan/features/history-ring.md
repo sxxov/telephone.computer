@@ -114,9 +114,10 @@ How it works today, layer by layer.
   and 17). The row opens my drawer. V4-04 (d) is that row and nothing more: my slice 12.
 - `spaces-and-billing` (V4-02) adds the Space's remaining allowance to `GetState`. The drawer only displays it.
   HI-3's automatic pause is `memories`' (Server).
-- `chat-list` builds the one `core/store` reader of the held `GetState` that says which Spaces hold a chat. `ChatRow`'s
-  Spaces come from it (slice 16), and `suggestions` reads them there too. `spaces-and-billing` answers whether one chat
-  may be in two Spaces.
+- `chat-list` builds the one `core/store` reader of the held `GetState` that says which Spaces hold a chat (its slice
+  23, V2-239). `ChatRow`'s Spaces come from it (slice 16), and `suggestions` reads them there too. `spaces-and-billing`
+  answered that one chat may be in several Spaces (SP-2), and that the Space that pays is the one assigned first, the
+  server's word.
 
 ## What is wrong
 
@@ -212,7 +213,7 @@ Owner: Proposal 0035, the confirmation before a full sync of a chat in a Space. 
 
 Owner: Which account proves "load all of it" on a long chat? (a) Your own account at cutover (V5-01); (b) the test number's oldest chat, whatever its size, since C130 rules out seeding one by sending. If the test number has no chat older than pairing's window, proofs 1 and 3 to 5 also wait for (a). Meanwhile (b), and the 40k proof waits for (a).
 
-Owner: If one chat can be in two Spaces (`spaces-and-billing` answers whether it can), which Space does the drawer's confirmation name? (a) Each, "Memorising this chat in Family and Work uses…", with the remaining allowance of the one the server says pays; (b) only the one the server says pays; (c) none by name, "in your Spaces". Each is one string per platform to undo. Meanwhile (a), and only if `spaces-and-billing` allows two; until slice 16 the confirmation names no Space at all.
+Owner: One chat can be in two Spaces (`spaces-and-billing`, SP-2), so which Space does the drawer's confirmation name? (a) Each, "Memorising this chat in Family and Work uses…", with the remaining allowance of the one the server says pays (the one assigned first); (b) only the one the server says pays; (c) none by name, "in your Spaces". Each is one string per platform to undo. Meanwhile (a), which slice 16 (V2-397) builds; until it lands the confirmation names no Space at all.
 
 Chief architect: V2-07's line, answered by conforming to RFC §8.4 and not by an exception. Slice 4 deletes `HistoryCredits` and adds `ChatHistory.funded` and `confirm_full_sync`, with the threshold as a Go constant in `core/store`. The drawer shows the core's count beside `GetState`'s remaining allowance (V4-02). Object before slice 4 starts.
   Ruled (chief architect, 2026-12-04): accepted, no objection; slice 4 may start. It conforms to RFC §8.4's quota row: the core counts messages, the server states the allowance in `GetState`, and nothing on the phone prices. The constant's number is the owner's (0035's Owner line), and `funded` stays the server's word (`FundedChats`), never worked out on the phone from entitlements. RFC §6.4's "a confirmation states the credits it will use" changes in slice 4's commit to match the owner's ruling on 0035.
@@ -220,7 +221,7 @@ Chief architect: V2-07's line, answered by conforming to RFC §8.4 and not by an
 
 Chief architect: The drawer, the inbox and suggestions will each want the chat's funding Space by name ("In Family"), not a bool. I propose `ChatRow` carries the funding Space's key and name from the held state, ruled with V4-02. Until then slice 4's `funded` stands in.
   Ruled (chief architect, 2026-12-04): with `chat-list`'s Space line, accepted with a change. The Spaces come from the one `core/store` reader of the held state that `chat-list`'s ruling names, so this needs no V4-02: `GetState` already names each Space and the chats assigned to it. `ChatRow` carries a list of (key, name), unless the server forbids one chat in two Spaces, and `funded` stays beside it as the server's word. Which Space the drawer names when there are two is the owner's, and which one pays is the server's; neither is the phone's.
-  Taken: slice 16, carded once `chat-list` cards its held-state reader and `spaces-and-billing` answers the two-Spaces question. The drawer's naming is the Owner line above. Slice 4's `funded` stands until then and after.
+  Taken: slice 16 (V2-397), over `chat-list`'s held-state reader (V2-239). `spaces-and-billing` allows a chat in several Spaces, so `ChatRow` carries the list. The drawer's naming is the Owner line above, built to its meanwhile (a). Slice 4's `funded` stands beside the list.
 
 ## Slices
 
@@ -228,7 +229,7 @@ Every slice reads this file first. Every app slice has the art director judge it
 puts a count, limit or network name in Swift or Kotlin, and none logs a message's text or a chat's name.
 
 Slice numbers stay put, as other features' files cite them; new slices are appended. Build order, as carded: 1, 2, 3,
-4, 5, 15, 6, 7, 8, 14. Slices 9 to 13 and 16 are not carded yet; each says what it waits on.
+4, 5, 15, 6, 7, 8, 14, 16. Slices 9 to 13 are not carded yet; each says what it waits on.
 
 **Done, as history:**
 - V2-07: feed the history ring (c27bb3baa).
@@ -444,14 +445,14 @@ Slice numbers stay put, as other features' files cite them; new slices are appen
       connects the login, and sees the next request within one `BackfillQueueErrorBackoff`; another login's connect
       wakes nothing of it.
     - Must not change: `Step`, the backoff's curve, slice 1's hand-over and cancellation rules, or the outbox's wake.
-16. **`ChatRow` names the chat's Spaces.** Core engineer, `risk: normal`. Not carded: it waits on `chat-list`'s
-    held-state reader (no slice or ticket yet; `chat-list`'s ruling names it) and on `spaces-and-billing`'s answer to
-    whether one chat may be in two Spaces.
-    - Recipe: `add-test`.
-    - `ChatRow` gains the Spaces that hold the chat, as (key, name), from that reader; a list unless
-      `spaces-and-billing` forbids two. `ChatHistory.funded` stays beside it as the server's word.
-    - The drawer's confirmation names the Space by the fourth Owner line's answer (meanwhile (a)), in both design
-      systems.
-    - Done when: a `core/store` test reads a chat's Spaces from a held state with one, two and no Spaces, the drawer's
-      boards gain the named confirmation, and the art director passed them.
+16. **`ChatRow` names the chat's Spaces.** **V2-397.** Core engineer, `risk: normal`. Needs V2-239 (`chat-list`'s
+    held-state reader, its slice 23) and slice 6 (V2-230, the drawer it changes).
+    - Recipes: `add-test` and `add-snapshot-test`.
+    - `ChatRow` gains the Spaces that hold the chat, as (key, name), from that reader. It is a list, in `GetState`'s
+      order: a chat may be in several Spaces (SP-2). `ChatHistory.funded` stays beside it as the server's word.
+    - The drawer's confirmation names every Space, by the fourth Owner line's meanwhile (a), in both design systems;
+      with none it keeps slice 6's "in your Space".
+    - Done when: a `core/store` test reads a chat's Spaces from a held state with no Space, one, two and Select All,
+      and with nothing held; the drawer's boards gain the confirmation naming one Space and two; and the art director
+      passed them.
     - Must not: read `GetState` a second way, or decide which Space pays.
