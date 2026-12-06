@@ -87,8 +87,8 @@ var (
 // user is the account the fake's phone pairs the connector to.
 const user = "15550000001"
 
-// mautrix-whatsapp, under bridgev2 and the core's Matrix side, links the account as the app will, by either of its
-// link flows, and the link connects as the account's new device. Nothing in it dials the internet: the bridge dials
+// mautrix-whatsapp, under bridgev2 and the core's Matrix side, links the account as the app will, by pairing code,
+// and the link connects as the account's new device. Nothing in it dials the internet: the bridge dials
 // through the fake alone, and the web client's version, which the connector fetches at its first connect, comes from
 // the fake. The cases run one at a time, since mautrix-whatsapp sets whatsmeow's process-wide device properties and
 // version, which every whatsmeow client reads as it connects.
@@ -103,10 +103,6 @@ func TestTheConnectorLinksTheAccountOverTheFake(t *testing.T) {
 		// server the countersigned identity; the server's answer, the 515 that has the companion log in again, comes
 		// in on the socket's. Under load the 515 comes first, and the link still completes.
 		"by pairing code, the 515 before PairSuccess": {flow: connector.LoginFlowIDPhone, link: linkByCode(reconnectFirst)},
-		// The server rotates the secret the QR codes hold while the link shows them, and the owner scans a later
-		// code, which the link shows once its time comes: the link shows the code it showed with the new secret,
-		// then the next, and links under the new secret.
-		"by QR code, rotated while shown": {flow: connector.LoginFlowIDQR, link: linkByQR},
 	} {
 		t.Run(name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
@@ -141,12 +137,26 @@ func TestTheConnectorLinksTheAccountOverTheFake(t *testing.T) {
 	}
 }
 
-// redraws bounds the codes a link shows once the owner has scanned one: each is the same code again, so many mean the
-// link never completes.
-const redraws = 64
-
 // link runs a link from its start to its last step, as the user and the phone's owner do.
 type link func(t *testing.T, process bridgev2.LoginProcess, handset *phone.Phone) *bridgev2.LoginStep
+
+// The apps draw one row per network and start its first flow, so WhatsApp's first flow is the pairing code, in the words
+// the owner approved, and no flow shows a QR code (CN-1).
+func TestOnlyThePairingCodeFlowIsOffered(t *testing.T) {
+	flows := New().Connector.GetLoginFlows()
+	if len(flows) == 0 || flows[0].ID != connector.LoginFlowIDPhone || flows[0].Name != "Pairing code" {
+		t.Fatalf("the first flow is %+v; want the pairing code", flows)
+	}
+	const owners = "We only use your number to get your link code from WhatsApp. We never message your contacts."
+	if flows[0].Description != owners {
+		t.Errorf("the first flow's detail is %q; want %q", flows[0].Description, owners)
+	}
+	for _, flow := range flows {
+		if strings.HasPrefix(flow.ID, connector.LoginFlowIDQR) || strings.Contains(flow.Name, "QR") {
+			t.Errorf("the flow %+v shows a QR code; want none", flow)
+		}
+	}
+}
 
 // reconnectFirst holds whatsmeow's goroutine between the two, where it logs the pairing, until everything else in the
 // bubble waits, so the 515 always comes first. It returns the check that the goroutine was held once.
@@ -256,63 +266,10 @@ func linkByCode(prepare func(*testing.T, *whatsmeow.Client) func()) link {
 	}
 }
 
-// linkByQR links by QR code, the server rotating the codes' secret while the link shows the first, and the phone's
-// owner scanning the second once the link shows it, a minute on.
-func linkByQR(t *testing.T, process bridgev2.LoginProcess, handset *phone.Phone) *bridgev2.LoginStep {
-	ctx := t.Context()
-	wait := process.(bridgev2.LoginProcessDisplayAndWait)
-	first, err := process.Start(ctx)
-	if err != nil || first.StepID != connector.LoginStepIDQR {
-		t.Fatalf("the link started with %+v, %v; want a QR code", first, err)
-	}
-	if err := handset.RotatePairingQR(); err != nil {
-		t.Fatal(err)
-	}
-	synctest.Wait()
-	rotated, err := wait.Wait(ctx)
-	if err != nil || rotated.StepID != connector.LoginStepIDQR {
-		t.Fatalf("the rotation gave %+v, %v; want the QR code again", rotated, err)
-	}
-	if was, is := readQR(first), readQR(rotated); is == [2]string{} || is[0] != was[0] || is[1] == was[1] {
-		t.Errorf("the rotation showed the code %q after %q; want the same reference with a new secret",
-			rotated.DisplayAndWaitParams.Data, first.DisplayAndWaitParams.Data)
-	}
-	second, err := wait.Wait(ctx)
-	if err != nil || second.StepID != connector.LoginStepIDQR || readQR(second)[0] == readQR(rotated)[0] {
-		t.Fatalf("a minute on, the link gave %+v, %v; want the next QR code", second, err)
-	}
-	if err := handset.ScanPairingQR(second.DisplayAndWaitParams.Data); err != nil {
-		t.Fatal(err)
-	}
-	synctest.Wait()
-	// The app waits again while the link shows a code, as bridgev2's provisioning clients do. The bubble's clock
-	// stands on the code's turn, where the link may show the same code again before it completes.
-	step := second
-	for range redraws {
-		if step, err = wait.Wait(ctx); err != nil || step.StepID != connector.LoginStepIDQR {
-			break
-		}
-	}
-	if err != nil {
-		t.Fatalf("the scanned code gave %v; want the link complete", err)
-	}
-	return step
-}
-
-// readQR returns the reference and the secret a QR code step shows, or nothing if it shows no linking code: its data is
-// whatsmeow's link, whose fragment is the reference, the noise key, the identity key, the secret and the client type.
-func readQR(step *bridgev2.LoginStep) [2]string {
-	_, data, _ := strings.Cut(step.DisplayAndWaitParams.Data, "#")
-	if fields := strings.Split(data, ","); len(fields) == 5 {
-		return [2]string{fields[0], fields[3]}
-	}
-	return [2]string{}
-}
-
-// Account-wide full sync is a link-time option, since WhatsApp fixes it at pairing (RFC §5.3): each of upstream's
-// link flows comes again with it, and only a link by one of those asks the phone for it, in the registration its
+// Account-wide full sync is a link-time option, since WhatsApp fixes it at pairing (RFC §5.3): the pairing-code flow
+// comes again with it, and only a link by that one asks the phone for it, in the registration its
 // pairing sends as it connects. The cases run in order, a link each, which the user cancels once the phone has the
-// registration, when the link shows its code: a link by upstream's flow after one with full sync asks for none, so
+// registration, when the link shows its code: a link by the plain flow after one with full sync asks for none, so
 // the choice is each link's own.
 func TestOnlyAFullHistoryFlowAsksThePhoneForFullSync(t *testing.T) {
 	for _, test := range []struct {
@@ -322,8 +279,6 @@ func TestOnlyAFullHistoryFlowAsksThePhoneForFullSync(t *testing.T) {
 		{flow: connector.LoginFlowIDPhone},
 		{flow: connector.LoginFlowIDPhone + "-full-sync", want: true},
 		{flow: connector.LoginFlowIDPhone},
-		{flow: connector.LoginFlowIDQR + "-full-sync", want: true},
-		{flow: connector.LoginFlowIDQR},
 	} {
 		t.Run(test.flow, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
@@ -366,7 +321,7 @@ func TestOnlyAFullHistoryFlowAsksThePhoneForFullSync(t *testing.T) {
 	}
 }
 
-// Two links live together, as the core keeps one per flow: one by upstream's phone flow, then one by its full-history
+// Two links live together, as the core keeps one per flow: one by the plain pairing-code flow, then one by its full-history
 // flow, both waiting on the number. Each pairing asks for its own link's choice, whichever was created last: the
 // plain one's for no full sync, then the full-history one's for it.
 func TestEachOfTwoLinksTogetherAsksThePhoneForItsOwnChoice(t *testing.T) {
