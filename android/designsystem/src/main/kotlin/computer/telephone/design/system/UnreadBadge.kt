@@ -47,5 +47,7 @@ fun UnreadBadge(
 // formatCount writes a number as the person's locale writes it, grouped ("1,240").
 internal fun formatCount(number: Int): String = NumberFormat.getIntegerInstance().format(number)
 
+internal fun formatCount(number: Long): String = NumberFormat.getIntegerInstance().format(number)
+
 // The font feature that sets every digit at one width, so a count's width changes only with its number of digits.
 internal const val TABULAR = "tnum"

@@ -37,7 +37,14 @@
     <string name="ds_show_fewer">Show fewer</string>
     <string name="ds_ask">Ask…</string>
     <string name="ds_history">History</string>
-    <string name="ds_history_value">%1$s of %2$s messages on this phone</string>
+    <plurals name="ds_history_estimated">
+        <item quantity="one">%1$s message on this phone, more on your phone</item>
+        <item quantity="other">%1$s messages on this phone, more on your phone</item>
+    </plurals>
+    <plurals name="ds_history_exact">
+        <item quantity="one">%1$s message on this phone, all your phone has</item>
+        <item quantity="other">%1$s messages on this phone, all your phone has</item>
+    </plurals>
     <string name="ds_unread">%1$s unread</string>
     <string name="ds_muted">Muted</string>
     <string name="ds_pinned">Pinned</string>
