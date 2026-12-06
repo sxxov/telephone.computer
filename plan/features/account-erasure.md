@@ -81,6 +81,13 @@ owner by `owner_id`, with no foreign key to `users` (0015). Nothing deletes them
 writes them yet: `suggest.Put`, `BumpChat` and `BumpTarget` have callers only in tests. So nothing leaks today, but
 ME-7's "the suggestions built from them" has no step.
 
+`suggestions`' slice 5 (V2-378, todo) rebuilds these tables with keys of `(canonical_id, message_id)`.
+- `suggestion_cache` and `target_revs` then hold no owner.
+- An option's memories move to a new `suggestion_option_memories(cache_id, position, owner_id, chat_key,
+  memory_id)`.
+- `replyable(canonical_id, message_id)` is added, with no owner.
+- After it, the rows naming an owner are `suggestion_dependencies`, `suggestion_option_memories` and `chat_epochs`.
+
 **Core** (`core/sync/session.go`, 5d19208d8, 9005257f9). `CloseSession` and `StartSession` run `forgetSession` in the
 pass's turn. It forgets every upload, every plan and the held server state in one `store.Erase`, which commits, then
 truncates the WAL (V2-69's checkpoint). Only then does the token change. Nothing calls either yet. Chats, messages,
@@ -99,13 +106,29 @@ It is added in the slice that builds the screen, and hidden on `NO_SERVER`.
 
 ## What is wrong
 
+None of this file's "Chief architect:" lines is ruled yet. They were written after the two rulings batches of
+2026-12-04 (`docs/scratch/0031-rollout/architect-rulings-1.md` and `-2.md`), and neither batch rules them. Its
+"Owner:" lines are open too. Every slice that waits on one of those lines is uncarded, and says so in Slices.
+
 - **The erasure can run before the deletion has landed.**
   - Evidence: `queueErasure` makes the row due at once, inside the deletion's write, and the ticker wakes at the next
     commit. `AwaitLanded` runs only after that write, in the handler. T9 lists the residual: losing the host in that
     gap restores the account with its tenant file already erased.
   - Redesign: `Erasure.Run` first calls `AwaitLanded`, which returns once a copy holding every earlier commit has
     landed. The deletion committed before Run started, so the erasure never outruns it. The cost is one forced control
-    pass per erasure. Slice 1. Deletes T9's residual sentence.
+    pass per erasure. Slice 1 (V2-388) deletes T9's residual sentence.
+    - `AwaitLanded` already bounds itself by `replica.LandedWithin`, which is 20 s.
+    - `Run` bounds it tighter, by `closeWait`, so the one-row-at-a-time ticker is held no longer than `Close` holds
+      it.
+  - The same gap on the boot: `store.Open`'s `eraseDeleted` erases every logged deletion before serving, with no
+    await. Take a deletion that committed on a host which restarts on its own volume before the next pass. The boot
+    erases the file and its copy, and if the host is then lost before a pass, the restore brings back the account
+    without its file.
+    - It takes two failures in about 10 s, so it is rarer than the gap above, and slice 1 does not close it.
+    - A fix runs one control pass before `eraseDeleted`. Then a boot with the bucket down fails to serve while a
+      deletion is unfinished. That trade is mine to design next session.
+    - Not carded. V2-388's builder writes in the commit body what they find. I add the T9 residual with the fix's
+      design.
 - **Control.db's part of the erasure belongs in the deletion's own transaction, not in deferred steps.**
   - Evidence: RFC §7.7 queues "memberships, owned Spaces and their cache rows, every chat epoch, then the tenant file"
     as deferred steps. The code runs only the last one. The cascade and the owner refusal already did the first two in
@@ -116,9 +139,15 @@ It is added in the slice that builds the screen, and hidden on `NO_SERVER`.
     2. the queued row must carry the chat keys (`Erasure.chat_keys`, `ListUserChatKeys`), which T9 lists as a
        residual;
     3. a retry loop runs for work that cannot fail apart from its transaction.
-  - Redesign: the deletion's transaction also deletes, by owner id, every cache row whose target or dependency is the
-    user's, then their `chat_epochs` and `target_revs` rows. `AwaitLanded` then covers them. Deferred keeps the
-    tenant file alone, because a file cannot join a transaction.
+  - Redesign: the deletion's transaction also deletes, by owner id, every cache row that a
+    `suggestion_dependencies` or `suggestion_option_memories` row ties to the user. Then it deletes their
+    `chat_epochs` rows. `AwaitLanded` then covers them. Deferred keeps the tenant file alone, because a file cannot
+    join a transaction.
+    - This is on V2-378's tables (Design, "what is missed"), so slice 4 needs V2-378.
+    - `target_revs` and `replyable` then hold a canonical id and a message id, with no owner and no content. They
+      stay, as the other members' rows do.
+    - Slice 4 checks one case: a cache row whose target only the erased user's chat held. If V2-378's canonical id can
+      be traced to that person, the row goes too.
   - This is `suggestions`' proposal (its "An erased member's ids outlive them"), and V2-374's second question, which is
     mine to rule. My answer: accepted, with one change: the delete runs in the deletion's own transaction, not a later
     one. It is safe only because an owner id is never reused (`TestSigningInAgainAfterADeletionMakesANewUser`). Once
@@ -127,8 +156,10 @@ It is added in the slice that builds the screen, and hidden on `NO_SERVER`.
   - Deletes: `Erasure.chat_keys`, `ListUserChatKeys`, `queueErasure`'s read, `RequeueErasure`'s payload, the "every
     chat epoch" step, and V2-381's `erasure.go` bullet.
 - **Chief architect: RFC §7.7's account-deletion steps.**
-  - Step 1 also deletes the user's suggestion-cache rows, chat epochs and target revs. Step 3 becomes the tenant file
-    alone, run once the deletion has landed.
+  - Step 1 also deletes the cache rows built from the user's memories, and the user's chat epochs. After V2-378,
+    target revs hold no owner. Step 3 becomes the tenant file alone, run once the deletion has landed.
+  - `suggestions`' V2-374 asks the security engineer the same erasure question. Its Notes point here, so that its
+    answer 2 and this ruling say one thing.
   - 0015's comment "the rows outlive their owner's account" stops being true. `ForgetOwner`'s doc says why
     (slice 4).
   - Evidence and deletions are in the two lines above. It touches `suggestions`' tables, so it crosses a boundary.
@@ -159,6 +190,13 @@ It is added in the slice that builds the screen, and hidden on `NO_SERVER`.
     beside CANCELED, REFUSED and UNREACHABLE. That is one round trip and one place that holds the token.
   - It changes V2-218 and V2-222 before either is built, so nothing is reworked. Deletes: the token in an answer, and
     a second core call.
+  - The ruling on `sign-in`'s `SessionService` line (2026-12-04) makes the provider's token answer a boundary:
+    `core/session/oidc`, with RFC §8.3's "Identity providers → core" row, landing in V2-224's first commit.
+    - So on the web flow, the deletion's ID token enters the core through that boundary.
+    - This redesign keeps the token there. Answering it to the app would send a SECRET back out across that boundary,
+      to a layer that only draws.
+    - I review that §8.3 row as the rulings' hand-off asks. That review is `sign-in`'s and needs no slice here.
+  - V2-222's Notes point here, since its `CONFIRM_DELETION` line may change with the ruling.
 - **Owner: does deleting the account also erase the phone's chats, messages, contacts and network logins?** Asked
   2026-11-21 and still open. Today only the server-side queue goes, so the next person to sign in on that phone sees
   the chats. That is `sign-in`'s sign-out Owner line too, and one answer serves both. I recommend (a).
@@ -183,6 +221,11 @@ It is added in the slice that builds the screen, and hidden on `NO_SERVER`.
   - Evidence: 0015 added four tables naming an owner with no cascade, and the erasure missed them. Only a review would
     have caught it. On the phone, `recent_search`'s place in the forget rests on `search`'s own note. `suggestions`'
     and `memories`' phone rows will rest on theirs.
+  - The rulings of 2026-12-04 add tables on the phone that hold a person's data:
+    - `media`, with its files under `<data>/media/`. Its ruling says "the cache comes with its erase", on
+      `media-and-chat-info`'s slice 4 and `chat-list`'s `FetchMedia`.
+    - `recent_search`, "erased with the person's data".
+  - Slice 8's lists hold both, so neither rests on review.
   - Redesign: two arch tests, each classifying every table of its file and failing on any table it has not classified.
     1. control.db (slice 5): every table either cascades from `users` (checked through `PRAGMA foreign_key_list`),
        is deleted by owner id in the deletion's transaction, or is kept on purpose, with its why. This also holds
@@ -194,11 +237,23 @@ It is added in the slice that builds the screen, and hidden on `NO_SERVER`.
   - Evidence: `store.NewTenants` is exported, and so is `store.OpenTenant`. Outside `server/store`, only tests call
     either: `identity/erasure_test.go:140` and `search/search_test.go:90` for `NewTenants`; the harness and four tests
     for `OpenTenant`. A product caller of either would make a second set of handles, and `Close` would not reach it.
-  - Slice 2 unexports `NewTenants` and lets only `server/store` and test code call `OpenTenant`.
+  - Slice 2 (V2-389) unexports `NewTenants`. The two tests take `Data.Tenants` from `store.Open`, through one helper in
+    `server/harness/disk`.
+  - `OpenTenant` keeps its review.
+    - `lint.yml`'s `analyzers` have no setting that holds a named function's callers to a list of paths. Read on
+      2026-12-06: boundary, bypass, content, interceptors, networks, panics, refusals, tables, logging, listed, tap,
+      climb, places, verbs and layers.
+    - `tap` and `logging` each pin one named function to one place. Neither takes a list. `places`' lists say where a
+      revealed value may go, not who may call a function.
+    - So slice 2 adds no rule, and T9 keeps a narrower residual, naming `OpenTenant` alone.
+  - For the tooling engineer: one analyzer setting, "these functions are called only from these paths", would hold
+    `store.OpenTenant` to `server/store`, `server/harness` and `_test.go` files. It may serve `tap`'s and `logging`'s
+    cases too. When it exists, one line in `lint.yml` drops T9's residual. It is not carded here.
 - **V4-06 is four merged slices and a list of leftovers.**
   - Its Done when asks for "an L5 test" that kills the host at each step. No L5 suite is needed for that:
     `server/flows/restore` already loses a host and restores a new volume from the bucket through `server/harness/host`.
   - Redesign: V4-06 becomes slice 3, that flow test, and keeps its id because V4-09, V4-11 and V4-12 need it.
+    It is rewritten, retitled and needs slice 1 (V2-388). No other ticket names this feature, so none is dropped.
   - Its other notes are answered in this file or moved:
     - V2-02's shared group across two logins and V2-72's `person` rows go to `linking`, which owns unlink. Under the
       Owner line's (a), deletion drops them too.
@@ -210,12 +265,24 @@ It is added in the slice that builds the screen, and hidden on `NO_SERVER`.
     deletion and unlink leave on the phone, and drops T9's "No client" sentence.
 - **V2-131's ruling on `server/replica/erase_test.go`'s four tests.** They stay beside their file: each tests `Erase`,
   erase.go's one function. The billing erasure test is billing's to rule. I have not read its body.
-- **For `settings-and-devices`' owner.** Slices 10 and 11 add the Delete account row with their screens. Add their
-  ids to V4-05's `needs` once they are carded.
-- **For `suggestions`' owner.** V2-381 drops its `erasure.go` bullet. Slice 4 does it in the deletion's transaction,
-  through a `suggest` function you review.
+- **For `settings-and-devices`' owner.**
+  - Slices 10 and 11 add the Delete account row with their screens. Add their ids to V4-05's `needs` once they are
+    carded. They are not carded yet: they wait on slice 6, which waits on the chief architect's token ruling, and on
+    the copy Owner line.
+  - V4-05's `needs` no longer name V4-06, which is right: V4-06 is now only slice 3, the lost-host flow test.
+  - The deletion copy and erasure time you handed me are the Owner line above, and slice 12.
+- **For `suggestions`' owner.**
+  - If the §7.7 line is ruled as proposed, V2-381's `erasure.go` bullet moves to slice 4. Slice 4 does that work in the
+    deletion's transaction, through a `suggest` function you review. V2-381's Notes point here. Its body is yours.
+  - `suggestions.md`'s "`account-erasure` (V4-06) runs the erasure steps" should name slice 4, not V4-06. V4-06 is
+    now only the lost-host test.
+- **For `sign-in`'s owner.** `sign-in.md`'s "`DeleteAccount`'s re-confirm screen goes to `account-erasure` (V4-06)"
+  is now slices 6, 10 and 11, not V4-06. None is carded: each waits on the token line above. V2-222's Notes point at
+  that line.
 - **For `search`'s owner.** Slice 7's flow test shows `recent_search` empty after a deletion, through the shared
   forget.
+- **For `linking`'s owner.** The ruling "last account deletes and reopens `networks/<name>.sqlite`" asks for a security
+  review of the `core/lifecycle` method. I give it when that method is built. Slice 9's step 3 then calls it.
 
 ## Slices
 
@@ -231,39 +298,46 @@ Next, in order. Every server and core slice touches a custody file, so it is `ri
 gets my blocking review. The app slices run on Sonnet and pass the art director. A slice that closes a T9 residual
 drops that sentence from `docs/product.md` in its own commit.
 
-1. **The erasure waits for the deletion to land.** server-engineer.
+1. **The erasure waits for the deletion to land.** **V2-388**, server-engineer, risk high.
    - Recipe: `add-test`, with the failing test first, beside the file.
    - Files:
      - `server/identity/erasure.go`: `Erasure` takes an `await func(context.Context) error`. `Run` calls it first,
-       under its own timeout, as it bounds `Close` by `closeWait`. The ticker runs one row at a time, and
-       `AwaitLanded` can wait up to `replica.LandedWithin`, so an unbounded wait would hold every doorbell behind it.
+       under `closeWait`, as it bounds `Close`. `AwaitLanded` bounds itself by `replica.LandedWithin` (20 s), but the
+       ticker runs one row at a time, so the tighter bound keeps every doorbell behind it waiting no longer than for
+       `Close`.
      - `server/server.go`: passes `copies.AwaitLanded`.
-     - `server/identity/erasure_test.go`: a case where the await fails or times out.
+     - `server/identity/erasure_test.go`: a case where the await fails or times out, with `server/harness/bucket`'s
+       `Landing` as the await.
    - Done when:
      - a unit test shows a failed await leaves the tenant file, its copy and the row unfinished;
      - the next Run, once landed, erases;
      - T9's "The erasure can run before the deletion's answer" sentence goes;
      - `mise run check` passes.
-   - Must not change: `DeleteAccount`'s answer path, `replica.Erase`'s order (copy, then file), or `deferred`'s
-     backoff.
-2. **One set of tenant handles, by the compiler and the lint.** server-engineer, with the tooling engineer.
-   - Recipe: `add-test` for the move, `add-tool-test` for the rule.
+   - Must not change: `DeleteAccount`'s answer path, `replica.Erase`'s order (copy, then file), `deferred`'s
+     backoff, or the boot's erase (What is wrong's second gap).
+2. **One set of tenant handles, by the compiler.** **V2-389**, server-engineer, risk high. Needs V2-388, since both
+   edit `erasure_test.go`.
+   - Recipe: `add-test`. It is a move, and the existing tests prove it.
    - Files:
      - `server/store/tenants.go`: `NewTenants` becomes `newTenants`.
      - `server/identity/erasure_test.go` and `server/search/search_test.go`: take `Data.Tenants` from `store.Open`
-       over a temporary data directory.
-     - `lint.yml`: `store.OpenTenant` is called outside `server/store` only from `_test.go` files and
-       `server/harness`.
-   - If `lint.yml` has no rule kind that limits a function's callers, land the unexport alone. Write the missing rule
-     under What is wrong, and add no analyzer in this slice.
+       over a temporary data directory, through one helper in `server/harness/disk`.
+   - `lint.yml` has no rule kind that limits a function's callers (What is wrong). So `OpenTenant` keeps its review,
+     and this slice adds no rule.
    - Done when:
-     - the rule fails a fixture product call to `OpenTenant`;
-     - T9's "Only review keeps every opener" sentence goes;
+     - no package outside `server/store` can name `NewTenants`;
+     - T9's "Only review keeps every opener" sentence is narrowed to `OpenTenant`;
      - `mise run check` passes.
    - Must not change: `Tenants.Close`'s contract or `closeWait`.
-3. **V4-06, rewritten: the host lost at each step of a deletion.** server-engineer, with me. Needs slice 1.
-   - Recipe: `add-test`, a flow in `server/flows/accountdeletion` over `server/harness/host` and
-     `server/harness/bucket`, shaped like `server/flows/restore`.
+3. **V4-06, rewritten: the host lost at each step of a deletion.** **V4-06**, server-engineer, with me, risk high.
+   Needs slice 1 (V2-388).
+   - Recipe: `add-test`, a flow in `server/flows/accountdeletion` over `server/harness/host`, shaped like
+     `server/flows/restore`. The composed server replicates to a directory, so the directory's permissions make the
+     bucket refuse a pass or a delete. `server/harness/bucket` is a unit-test stand-in for `AwaitLanded`, and it
+     cannot do this.
+   - Case 1 refuses only control.db's copy and leaves `tenants/` deletable, so it fails on the code before slice 1.
+   - Ana's tenant file is written by `server/harness/disk`, since no mounted handler creates one. The seed must land
+     before each case starts.
    - Lose the host, then boot a new volume from the bucket, in three states of the bucket:
      1. it holds no control.db copy with the deletion, so the deletion answered Unavailable. After the restore, the
         account and its tenant file are both back, whole, and a retry of the deletion finishes it;
@@ -272,45 +346,53 @@ drops that sentence from `docs/product.md` in its own commit.
      3. it holds the deletion and no tenant copy. Nothing of the account comes back.
    - In states 2 and 3, the dev account signs in with a new id, the old id has no file and no copy, and GetState shows
      none of its Spaces.
-   - If the bucket harness cannot hold a pass or refuse a delete, add that hook to `server/harness/bucket` in a
+   - If permissions cannot hold a pass or refuse a delete reliably, add that hook to `server/harness/host` in a
      preparatory commit.
    - Done when the three cases pass, and T9's "account deletion by its wait alone, until V4-06's test" clause goes.
    - Must not change: the server's code. A failure here is a bug for slice 1's owner, written under What is wrong.
 4. **Control.db's part of the erasure goes in the deletion's transaction.** server-engineer. `suggestions`' owner
-   reviews the `suggest` function. Needs the chief architect's ruling on §7.7.
+   reviews the `suggest` function. Needs the chief architect's ruling on §7.7, and `suggestions`' V2-378 (the tables
+   it deletes from). Not carded: it waits on the chief architect's ruling.
    - Recipe: `add-test`.
    - Files:
      - `schema/server/v1`: reserve `Erasure.chat_keys`, in its own first commit.
-     - `server/suggest/queries.sql` and `suggest.go`: `ForgetOwner(ctx, tx, user)` deletes every cache row whose
-       `owner_id` or any dependency's `owner_id` is the user, then their `chat_epochs` and `target_revs` rows. Its doc
-       says why that is safe: an owner id is never reused, and the deletion's commit takes the memberships the grant
-       check reads.
+     - `server/suggest/queries.sql` and `suggest.go`: `ForgetOwner(ctx, tx, user)` deletes every cache row that a
+       `suggestion_dependencies` or `suggestion_option_memories` row ties to the user, then the user's `chat_epochs`
+       rows. `target_revs` and `replyable` hold no owner after V2-378, and stay. Its doc says why that is safe: an
+       owner id is never reused, and the deletion's commit takes the memberships the grant check reads.
+     - It also checks whether a cache row whose target only the user's chat held can be traced to them through
+       V2-378's canonical id. If it can, `ForgetOwner` deletes that row too, and the commit body says how.
      - `server/identity/delete.go`: calls it before `DeleteUser`.
      - `server/identity/erasure.go`: drops the chat keys, and the comment on steps it does not run.
      - `server/store/control/queries.sql`: drops `ListUserChatKeys`.
      - RFC §7.7's steps as ruled, in this slice's commit, and T9's chat-keys residual.
    - Done when:
-     - a unit test in `server/identity` deletes an account with cache rows of its own and rows of another member that
-       depend on its memories, and finds none, and no epoch or rev row of it;
+     - a unit test in `server/identity` deletes an account with cache rows built from its memories, including another
+       member's rows that depend on them, and finds none of them and no epoch row of it;
      - the deletion of an account with 5,000 chats and 10,000 cache rows is timed, and the number goes in the commit
        body. Over 500 ms, stop and write it under What is wrong.
    - Must not change: `Put`'s or `Find`'s checks, or `AwaitLanded`'s place after the write.
 5. **Every control.db table is classified for erasure.** security-engineer (me), with the tooling engineer. Needs
-   slice 4, so it lands with no exceptions.
+   slice 4, so it lands with no exceptions. Not carded: slice 4 waits on the chief architect's ruling.
    - Recipe: `add-tool-test`. The model is `tools/lint/door`, which prepares SQL on the migrated control.db.
    - Files: a new `tools/lint/erasure` package, holding the list. Each table goes in one of three groups:
-     - cascades from `users`: the test follows `PRAGMA foreign_key_list` up to `users`;
-     - deleted by owner id in the deletion's transaction: 0015's five tables, the four naming an owner and
-       `suggestion_options`, which cascades from the cache;
+     - cascades from `users`: the test follows `PRAGMA foreign_key_list` up to `users`. 0016's linked-account
+       endpoints are here, through push registrations;
+     - deleted in the deletion's transaction, by V2-378's tables:
+       - `suggestion_dependencies`, `suggestion_option_memories` and `chat_epochs` by owner id;
+       - `suggestion_cache` through them;
+       - `suggestion_options`, which cascades from the cache;
      - kept on purpose, each with a one-line why: `deletion_log`, `deferred`, `store_events`, `sign_in_nonces`,
-       `space_invites`, `spaces`, `space_usage`, `space_links` and `entitlements`.
+       `space_invites`, `spaces`, `space_usage`, `space_links`, `entitlements`, and `target_revs` and `replyable`
+       (a canonical id and a message id, with no owner).
    - Check `deferred` by reading its handlers: whether a doorbell keyed by a deleted device finishes or retries. If it
      retries forever, write it under What is wrong.
    - Done when the test fails a fixture migration adding a table with an `owner_id` and no cascade, main passes, and
      `mise run check` passes.
    - Must not change: any migration, or `door`.
 6. **The core's deletion, in the core's own API.** core-engineer. Needs the chief architect's ruling on the token
-   line, and `sign-in`'s slices 3 to 5 (V2-218, V2-221, V2-222), built to it.
+   line, and `sign-in`'s slices 3 to 5 (V2-218, V2-221, V2-222), built to it. Not carded: it waits on the chief
+   architect's ruling.
    - Recipe: `add-core-service`. The flow test comes first, in a new `core/flows/accountdeletion`, against the strict
      stub server.
    - Files:
@@ -327,24 +409,28 @@ drops that sentence from `docs/product.md` in its own commit.
      - no answer and no log line holds the sentinel token (`shared/harness/sink`).
    - Must not change: `core/sync/session.go`'s forget-then-token order, or `sign-in`'s `SIGN_IN` path.
 7. **Recent searches leave with a deletion, by test.** core-engineer. Needs slice 6 and `search`'s slice 6 (V2-285).
+   Not carded: slice 6 waits on the chief architect's ruling.
    - Recipe: `add-test`.
    - Files: `core/flows/accountdeletion` gains a case seeding `recent_search`.
    - Done when the flow test shows it empty after a deletion.
    - Must not change: `forgetSessionWindows`' callers.
 8. **Every core.sqlite table is classified at the session's end.** security-engineer (me). Needs the Owner line on
-   the phone's data.
+   the phone's data. Not carded: it waits on the Owner line.
    - Recipe: `add-test`, a unit test of `core/sync/session.go`.
    - The test reads `sqlite_master` from the migrated store, and fails on any table missing from two lists:
      - forgotten at the session's end: `plan`, `upload`, `server_state`, and `recent_search` once it exists;
-     - the networks': kept, or erased by slice 9.
+     - the networks': kept, or erased by slice 9. `media` and its files under `<data>/media/` are here, once
+       `media-and-chat-info`'s slice 4 adds them. Their ruling says the cache comes with its erase.
    - Later suggestion and memory rows on the phone must join a list before their migration passes.
    - Done when a fixture table fails it, and main passes.
    - Must not change: what the forget deletes. That is slice 9's.
-9. **The phone's data on deletion, as the Owner rules.** Not carded until the Owner line is answered.
+9. **The phone's data on deletion, as the Owner rules.** Not carded: it waits on the Owner line.
    - Under (a), core-engineer, in this order:
      1. `core/session/delete.go` runs `linking`'s unlink of every login;
-     2. one `store.Erase` empties the networks' tables slice 8 lists;
-     3. the `core/lifecycle` method that deletes and reopens `networks/<name>.sqlite` (architect ruling 1);
+     2. one `store.Erase` empties the networks' tables slice 8 lists, and the media file set's delete-after-commit
+        removes their files;
+     3. the `core/lifecycle` method that deletes and reopens `networks/<name>.sqlite`. Linking's ruling of 2026-12-04
+        accepted that method, high risk, with my security review, which I give when it is built;
      4. `CloseSession`.
    - Needs `linking`'s V2-110 and that lifecycle method.
    - Done when the flow test finds core.sqlite's tables of slice 8's second list empty, no network file, and the fake
@@ -353,6 +439,7 @@ drops that sentence from `docs/product.md` in its own commit.
 10. **iOS: the Delete account screen and its row.** ios-engineer, Sonnet.
     - Needs: slice 6; `settings-and-devices`' V2-366; `sign-in`'s slice 9 (iOS sign-in, whose provider sheet it
       reuses); and the copy Owner line.
+    - Not carded: it waits on the copy Owner line, and on slice 6, which waits on the chief architect's ruling.
     - Recipe: the iOS feature recipe V2-366 used, and `add-snapshot-test`.
     - Files: `ios/Packages/Features/Settings`: a Privacy row "Delete account" (last but one, hidden on `NO_SERVER`),
       and one `@Observable` model and view for the screen.
@@ -368,28 +455,36 @@ drops that sentence from `docs/product.md` in its own commit.
     - Done when snapshots in light, dark and the largest text pass, VoiceOver reads each control, and the art director
       passes it.
     - Must not change: any other Settings row, or the core.
-11. **Android: the same.** android-engineer, Sonnet. Needs slice 10, V2-367 and `sign-in`'s slice 7.
+11. **Android: the same.** android-engineer, Sonnet. Needs slice 10, V2-367 and `sign-in`'s slice 7. Not carded:
+    it waits on slice 10.
     - Files: `android/feature/settings`, one `ViewModel`.
     - Done, and must not change: as slice 10, with TalkBack.
-12. **ME-7 and the deletion copy.** The product steward, with me. Not carded until the copy Owner line is answered.
+12. **ME-7 and the deletion copy.** The product steward, with me. Not carded: it waits on the copy Owner line.
     - Files: `docs/product.md`. ME-7 says how long erasure takes, not a backup retention, and NF-2's pending copy is
       replaced by the ruled words.
     - Done when the words in slices 10 and 11 match product.md exactly.
-13. **The phone's threat row.** security-engineer (me). After slices 6 and 9.
+13. **The phone's threat row.** security-engineer (me). After slices 6 and 9. Not carded: it waits on the chief
+    architect's token ruling (slice 6) and on the phone's-data Owner line (slice 9).
     - Files: `docs/product.md`:
       - a new T12, "A signed-out, deleted or unlinked account's data stays readable on the phone": what each of the
         three erases, the checkpoint, NF-3's backup exclusion, and the Owner's answer as the residual or the control;
-      - T9 drops "No client calls account deletion yet".
+      - T9 drops "No client calls account deletion yet";
+      - NF-3's "no app-level encryption" is settled in the same edit.
+        - Today the Android host seals the session token with AES-GCM under a Keystore key.
+        - This is `app-lifecycle`'s hand-off to the security engineer, and the line is mine.
+        - "OS protection" may already cover a Keystore key. If it does not, the new wording goes to the Owner as
+          product copy.
     - Done when every sentence names the code or test that holds it.
 14. **A REPLICA move refuses to serve until the old location is purged.** server-engineer. Only if the chief architect
-    picks (b).
+    picks (b). Not carded: it waits on the chief architect's ruling.
     - Recipe: `add-test`, a flow in `server/flows/restore`.
     - Files: a control.db migration with one row for the last `REPLICA`; `server/replica`; `server/config`
       (`REPLICA_PURGED`); and `server/fly.toml`'s note.
     - Done when a boot with a new `REPLICA` and no `REPLICA_PURGED` fails, naming the variable and never a bucket
       key, and one with it serves. T9's REPLICA residual changes to say so.
     - Must not change: `Erase`, or the restore's order.
-15. **The Outcome's evidence.** security-engineer, with the device-lab engineer and the product steward. Not carded.
+15. **The Outcome's evidence.** security-engineer, with the device-lab engineer and the product steward. Not carded:
+    it waits on slices 1 to 13, and so on both rulings' lines and both Owner lines.
     - Needs slices 1 to 13, `sign-in`'s slice 11 (O-18), the iOS install on the owner's phone (V1-23), and a staging
       restore drill (V4-12's runbook).
     - Done when each of the Outcome's seven items has a recording or a log line linked from ME-7 and ID-5.
