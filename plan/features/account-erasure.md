@@ -1,0 +1,395 @@
+---
+id: account-erasure
+kind: feature
+owner: security-engineer
+status: building
+---
+
+## Outcome
+
+"I delete my account in Settings and confirm it with Google or Apple. Every phone of mine is signed out. My memories,
+the suggestions built from them and my account are gone from the server and its backup, and nothing brings them
+back. My chats stay in WhatsApp." (ME-7, ID-5, C126)
+
+Proof, on staging with one real Google account signed in on the owner's iPhone and a Pixel, with a linked test number
+and a membership in someone else's Space:
+1. As the owner of a Space, Delete account is refused, and the screen says to transfer or delete the Space and to
+   cancel the store subscription (ID-5). After the Space is deleted, the deletion goes through.
+2. Confirming with a different Google account is refused, and nothing changes.
+3. Once confirmed, the iPhone shows Sign In. The Pixel shows Sign In at its next call.
+4. Within the time the deletion screen states, staging's log reports the erasure finished, a count with no id, and the
+   bucket lists no copy of the old tenant file.
+5. The other Space's members no longer see the person, their memories or any suggestion built from them.
+6. A restore drill on staging (a new volume from the bucket), then a sign-in with the same Google account: a new,
+   empty account with no Spaces and no memories.
+7. The phone holds what the Owner line on the phone's data decides, and no more. A `sqlite3` read of the Simulator's
+   core.sqlite shows it.
+
+The recordings are linked from the ME-7 and ID-5 rows. The tests of slices 1 to 9 back each step in CI.
+Blocked today by: no core or app path calls `DeleteAccount` (slices 6, 10 and 11), and `sign-in`'s Google on staging
+(its slice 11, which waits on O-18).
+
+## Design
+
+As built at main 137ea1724. The server does nearly all of it. The core forgets only the account's queue. The apps
+have nothing.
+
+**Schema.** `schema/api/v1/auth.proto`: `AuthService.DeleteAccount(provider, id_token SECRET, nonce)`, with an empty
+answer. It answers PermissionDenied when the token names another person or provider, and FailedPrecondition for a
+Space owner. Like SignOut, a deletion stands from its commit, so a retry after Unavailable is refused as signed out.
+`server/v1.Erasure{user_id, chat_keys}` is the deferred payload. The core's `SessionService` (V2-218, todo) is where
+`BeginSignIn(purpose CONFIRM_DELETION)` will sit.
+
+**Server, the deletion** (`server/identity/delete.go`, a474de8f1). One control.db write:
+- takes the fresh token's nonce, checks the calling device is still signed in, and checks the token names the caller;
+- runs `authz.DepartSpaces`, which refuses a Space owner and rings the members who remain;
+- logs `deletion_log(user, at)`;
+- queues the erasure (`queueErasure`), capturing the user's chat keys before the cascade takes them;
+- deletes the `users` row. The cascade takes devices and sessions, push registrations and their linked-account
+  endpoints, memberships and their assignments, join requests, chats, subscriptions (whose trigger drops their
+  recheck rows, V2-86), committed windows and the state version.
+
+Then `replica.AwaitLanded` holds the answer until a control.db copy holding the deletion is in the bucket. A person
+who signs in again gets a new id (`delete_test.go`).
+
+**Server, the erasure** (`server/identity/erasure.go`, daa255995, 4836b69c0). One deferred row of kind `erasure`,
+keyed by user, due at once. `Erasure.Run`:
+1. `Tenants.Close` marks the file closed to `Open` and waits up to `closeWait` (10 s) for holders;
+2. `replica.Erase` removes the bucket's copy under the key's lock, then the WAL, the SHM and the file;
+3. `FinishDeletion` sets `deletion_log.finished_at`.
+
+Any error, a context's end included, keeps the row. `deferred.DeriveBackoff` doubles from 1 minute to 1 hour and
+never gives up. `server/alert` logs "deferred work is late" once the oldest work is older than
+`DeferredAgeMax`, which is `deferred.BackoffMax`: one hour.
+
+**Server, the boot** (`server/store/store.go#eraseDeleted`, `server.go:76`). Before serving, it erases the file and
+copy of every logged deletion, finished or not, and fails the boot if it cannot. It then re-queues each unfinished
+erasure (`RequeueErasure`). `secure_delete` is on for every server file (94c65e0d6). The bucket keeps no versions,
+and Fly snapshots are off (T9).
+
+**Server, what is not erased, on purpose.**
+- `deletion_log`: ME-7's "record of the deletion".
+- `store_events`: the stores' ids, for 30 days.
+- `sign_in_nonces`: digests, which expire.
+- `space_invites` to the person's address: the inviter's data, which expires.
+- Other members' memories of a shared chat: they come from their own copies of it (C12).
+- V2-342's `usage_ledger`, not built yet, will hold no user.
+- OpenAI keeps prompts for up to 30 days (NF-2).
+
+**Server, what is missed.** `suggestion_cache`, `suggestion_dependencies`, `chat_epochs` and `target_revs` name the
+owner by `owner_id`, with no foreign key to `users` (0015). Nothing deletes them for an erased owner. No product code
+writes them yet: `suggest.Put`, `BumpChat` and `BumpTarget` have callers only in tests. So nothing leaks today, but
+ME-7's "the suggestions built from them" has no step.
+
+**Core** (`core/sync/session.go`, 5d19208d8, 9005257f9). `CloseSession` and `StartSession` run `forgetSession` in the
+pass's turn. It forgets every upload, every plan and the held server state in one `store.Erase`, which commits, then
+truncates the WAL (V2-69's checkpoint). Only then does the token change. Nothing calls either yet. Chats, messages,
+people, drafts, the outbox and the network logins stay. `search`'s slice 6 adds `recent_search` to the same forget.
+
+**Apps.** Nothing. `settings-and-devices` gives this feature the Delete account row, under Privacy and last but one.
+It is added in the slice that builds the screen, and hidden on `NO_SERVER`.
+
+**Tests today.**
+- `server/identity/delete_test.go` (five), `erasure_test.go` (every failure finishes).
+- `server/replica/erase_test.go` (four).
+- `server/store/store_test.go` (the boot erases; a boot that cannot erase fails).
+- `server/flows/accountdeletion` (leaving Spaces; an owner refused).
+- `server/flows/restore` (a deleted user stays deleted on a new volume).
+- `server/billing/billing_test.go#TestErasingAnAccountLeavesNoCopyOfItsPurchaseToken`.
+
+## What is wrong
+
+- **The erasure can run before the deletion has landed.**
+  - Evidence: `queueErasure` makes the row due at once, inside the deletion's write, and the ticker wakes at the next
+    commit. `AwaitLanded` runs only after that write, in the handler. T9 lists the residual: losing the host in that
+    gap restores the account with its tenant file already erased.
+  - Redesign: `Erasure.Run` first calls `AwaitLanded`, which returns once a copy holding every earlier commit has
+    landed. The deletion committed before Run started, so the erasure never outruns it. The cost is one forced control
+    pass per erasure. Slice 1. Deletes T9's residual sentence.
+- **Control.db's part of the erasure belongs in the deletion's own transaction, not in deferred steps.**
+  - Evidence: RFC §7.7 queues "memberships, owned Spaces and their cache rows, every chat epoch, then the tenant file"
+    as deferred steps. The code runs only the last one. The cascade and the owner refusal already did the first two in
+    the transaction. The rest are control.db rows, which one SQL statement each can delete.
+  - Deferring them buys nothing, and costs three things:
+    1. a deferred delete reaches the bucket only at the next pass, with no wait, so a suggestion's text built from
+       the erased memories can outlive the deletion's answer in the backup;
+    2. the queued row must carry the chat keys (`Erasure.chat_keys`, `ListUserChatKeys`), which T9 lists as a
+       residual;
+    3. a retry loop runs for work that cannot fail apart from its transaction.
+  - Redesign: the deletion's transaction also deletes, by owner id, every cache row whose target or dependency is the
+    user's, then their `chat_epochs` and `target_revs` rows. `AwaitLanded` then covers them. Deferred keeps the
+    tenant file alone, because a file cannot join a transaction.
+  - This is `suggestions`' proposal (its "An erased member's ids outlive them"), and V2-374's second question, which is
+    mine to rule. My answer: accepted, with one change: the delete runs in the deletion's own transaction, not a later
+    one. It is safe only because an owner id is never reused (`TestSigningInAgainAfterADeletionMakesANewUser`). Once
+    `suggestions`' slice 7 lands, the grant check also refuses a racing `Put` for a departed owner's chats, since
+    their memberships went in the same commit. Until then nothing calls `Put`. Slice 4.
+  - Deletes: `Erasure.chat_keys`, `ListUserChatKeys`, `queueErasure`'s read, `RequeueErasure`'s payload, the "every
+    chat epoch" step, and V2-381's `erasure.go` bullet.
+- **Chief architect: RFC §7.7's account-deletion steps.**
+  - Step 1 also deletes the user's suggestion-cache rows, chat epochs and target revs. Step 3 becomes the tenant file
+    alone, run once the deletion has landed.
+  - 0015's comment "the rows outlive their owner's account" stops being true. `ForgetOwner`'s doc says why
+    (slice 4).
+  - Evidence and deletions are in the two lines above. It touches `suggestions`' tables, so it crosses a boundary.
+  - Until it is ruled, nothing checks that a new control.db table is erased. Slice 5 is that check, and it lands
+    after slice 4 so it needs no list of exceptions.
+- **Chief architect: RFC §7.7's "A Space owner deleting their account while members still pay" contradicts ID-5 and
+  C126**, which block any Space owner. The code follows ID-5 (`authz.DepartSpaces`,
+  `TestASpaceOwnerCannotDeleteTheirAccount`). Reword the line to ID-5's words. Open since V4-06's slice (a),
+  2026-11-21.
+- **Chief architect: a REPLICA move leaves every deleted account in the old location.**
+  - Evidence: `replica.Erase` reaches only the current `REPLICA`. `server/fly.toml`'s note asks a person to purge the
+    old prefix, and nothing checks that anyone did. RFC §7.2 forbids deleting copies automatically. Open since
+    2026-11-21 (`docs/scratch/review-2026-11-21/V4-06.handoff.md`).
+  - I recommend (b).
+    - (a) Keep the manual note as the control. It costs nothing. One forgotten purge brings every deleted account
+      back on a restore from the old prefix.
+    - (b) control.db records the `REPLICA` it last copied to. A boot whose `REPLICA` differs refuses to serve until
+      `REPLICA_PURGED` names the old one. That is about 60 lines, and the operator can't forget the purge. Undo: drop
+      the check.
+  - Slice 14 if (b).
+- **Chief architect: a deletion's provider token should stay in the core.**
+  - Evidence: V2-222 says Begin and Finish, for a `CONFIRM_DELETION` attempt, "answer the provider token to the
+    caller instead of signing in". The core's caller is the app. V2-218's `FinishSignIn` answers no token, so either
+    the token goes back to the app, or the path to `DeleteAccount` is unsaid. On the web flow, the core itself got the
+    token from Google's token endpoint, so handing it to the app gives a SECRET to a layer that needs none.
+  - Redesign: a `CONFIRM_DELETION` attempt's `FinishSignIn` sends `AuthService.DeleteAccount` itself, with the held
+    nonce, then ends the session. V2-218's typed outcomes gain the deletion's: DELETED, OWNS_SPACE and NOT_YOU,
+    beside CANCELED, REFUSED and UNREACHABLE. That is one round trip and one place that holds the token.
+  - It changes V2-218 and V2-222 before either is built, so nothing is reworked. Deletes: the token in an answer, and
+    a second core call.
+- **Owner: does deleting the account also erase the phone's chats, messages, contacts and network logins?** Asked
+  2026-11-21 and still open. Today only the server-side queue goes, so the next person to sign in on that phone sees
+  the chats. That is `sign-in`'s sign-out Owner line too, and one answer serves both. I recommend (a).
+  - (a) Unlink every network login and erase core.sqlite and the network files. WhatsApp drops the companion.
+    Signing up again costs a relink. Undo: a slice, and that phone's history comes back only as far as WhatsApp
+    re-syncs it.
+  - (b) Keep the phone's data as built. Nothing to build, but the leak above stays. Undo: slice 9.
+  - (c) A switch on the deletion screen, (a) by default. That is one more row to draw and test.
+- **Owner: what the deletion screen says, and how long it says erasure takes.**
+  - ME-7 promises erasure "from backups too within the retention the deletion screen states". RFC §7.7 says there is
+    no backup retention: the bucket is the only backup, and erasure removes its copy first.
+  - Measured by reading the code: an erasure normally finishes within a minute of the answer (a tick, a `Close` of at
+    most 10 s, one bucket delete). When the bucket or the file is held, retries back off to an hour and never stop,
+    and `server/alert` logs late work after one hour.
+  - Options. Each costs a copy change to undo.
+    - (a) "Erased from our servers and backups within 24 hours. OpenAI may keep what it processed for up to 30 days."
+      The one-hour alert leaves 23 hours to fix a stuck erasure.
+    - (b) "within minutes". That is not true while the bucket is down.
+    - (c) No time.
+  - I recommend (a). The product steward rewords ME-7 and the pending copy with the answer (slice 12).
+- **Nothing makes a new table part of the erasure.**
+  - Evidence: 0015 added four tables naming an owner with no cascade, and the erasure missed them. Only a review would
+    have caught it. On the phone, `recent_search`'s place in the forget rests on `search`'s own note. `suggestions`'
+    and `memories`' phone rows will rest on theirs.
+  - Redesign: two arch tests, each classifying every table of its file and failing on any table it has not classified.
+    1. control.db (slice 5): every table either cascades from `users` (checked through `PRAGMA foreign_key_list`),
+       is deleted by owner id in the deletion's transaction, or is kept on purpose, with its why. This also holds
+       V2-219's bypass mark, which "goes with the user's erasure".
+    2. core.sqlite (slice 8): every table is either the account's, forgotten when the session ends, or the networks',
+       kept or erased by the Owner line above.
+  - This is the "type or lint over review" my role asks for.
+- **Only review keeps every opener of a tenant file on the server's one `Tenants`** (T9's residual).
+  - Evidence: `store.NewTenants` is exported, and so is `store.OpenTenant`. Outside `server/store`, only tests call
+    either: `identity/erasure_test.go:140` and `search/search_test.go:90` for `NewTenants`; the harness and four tests
+    for `OpenTenant`. A product caller of either would make a second set of handles, and `Close` would not reach it.
+  - Slice 2 unexports `NewTenants` and lets only `server/store` and test code call `OpenTenant`.
+- **V4-06 is four merged slices and a list of leftovers.**
+  - Its Done when asks for "an L5 test" that kills the host at each step. No L5 suite is needed for that:
+    `server/flows/restore` already loses a host and restores a new volume from the bucket through `server/harness/host`.
+  - Redesign: V4-06 becomes slice 3, that flow test, and keeps its id because V4-09, V4-11 and V4-12 need it.
+  - Its other notes are answered in this file or moved:
+    - V2-02's shared group across two logins and V2-72's `person` rows go to `linking`, which owns unlink. Under the
+      Owner line's (a), deletion drops them too.
+    - The `NewTenants`, `deferred` kinds and test-map nits are done or in slice 2.
+- **The threat table has no row for the phone.**
+  - Evidence: V4-06 cites "product.md's T12". The table ends at T11. V2-110 says no row covers erasure on unlink. T9
+    still says "No client calls account deletion yet".
+  - Each slice drops the T9 residual it closes, in its own commit. Slice 13 adds T12, covering what sign-out,
+    deletion and unlink leave on the phone, and drops T9's "No client" sentence.
+- **V2-131's ruling on `server/replica/erase_test.go`'s four tests.** They stay beside their file: each tests `Erase`,
+  erase.go's one function. The billing erasure test is billing's to rule. I have not read its body.
+- **For `settings-and-devices`' owner.** Slices 10 and 11 add the Delete account row with their screens. Add their
+  ids to V4-05's `needs` once they are carded.
+- **For `suggestions`' owner.** V2-381 drops its `erasure.go` bullet. Slice 4 does it in the deletion's transaction,
+  through a `suggest` function you review.
+- **For `search`'s owner.** Slice 7's flow test shows `recent_search` empty after a deletion, through the shared
+  forget.
+
+## Slices
+
+Done (V4-06's split, the record is in their commits):
+- (a) The deletion transaction, `deletion_log`'s finished mark and the replica wait: a474de8f1.
+- (b) The resumable deferred erasure: daa255995.
+- (c) `Close` bounded by `closeWait`, and one `Tenants` from `store.Open`: 4836b69c0. `secure_delete` was already on
+  in 94c65e0d6.
+- (d) The core forgets the queue and the held state, with the checkpoint, before the token changes: 5d19208d8 and
+  9005257f9.
+
+Next, in order. Every server and core slice touches a custody file, so it is `risk: high`, runs on the big model and
+gets my blocking review. The app slices run on Sonnet and pass the art director. A slice that closes a T9 residual
+drops that sentence from `docs/product.md` in its own commit.
+
+1. **The erasure waits for the deletion to land.** server-engineer.
+   - Recipe: `add-test`, with the failing test first, beside the file.
+   - Files:
+     - `server/identity/erasure.go`: `Erasure` takes an `await func(context.Context) error`. `Run` calls it first,
+       under its own timeout, as it bounds `Close` by `closeWait`. The ticker runs one row at a time, and
+       `AwaitLanded` can wait up to `replica.LandedWithin`, so an unbounded wait would hold every doorbell behind it.
+     - `server/server.go`: passes `copies.AwaitLanded`.
+     - `server/identity/erasure_test.go`: a case where the await fails or times out.
+   - Done when:
+     - a unit test shows a failed await leaves the tenant file, its copy and the row unfinished;
+     - the next Run, once landed, erases;
+     - T9's "The erasure can run before the deletion's answer" sentence goes;
+     - `mise run check` passes.
+   - Must not change: `DeleteAccount`'s answer path, `replica.Erase`'s order (copy, then file), or `deferred`'s
+     backoff.
+2. **One set of tenant handles, by the compiler and the lint.** server-engineer, with the tooling engineer.
+   - Recipe: `add-test` for the move, `add-tool-test` for the rule.
+   - Files:
+     - `server/store/tenants.go`: `NewTenants` becomes `newTenants`.
+     - `server/identity/erasure_test.go` and `server/search/search_test.go`: take `Data.Tenants` from `store.Open`
+       over a temporary data directory.
+     - `lint.yml`: `store.OpenTenant` is called outside `server/store` only from `_test.go` files and
+       `server/harness`.
+   - If `lint.yml` has no rule kind that limits a function's callers, land the unexport alone. Write the missing rule
+     under What is wrong, and add no analyzer in this slice.
+   - Done when:
+     - the rule fails a fixture product call to `OpenTenant`;
+     - T9's "Only review keeps every opener" sentence goes;
+     - `mise run check` passes.
+   - Must not change: `Tenants.Close`'s contract or `closeWait`.
+3. **V4-06, rewritten: the host lost at each step of a deletion.** server-engineer, with me. Needs slice 1.
+   - Recipe: `add-test`, a flow in `server/flows/accountdeletion` over `server/harness/host` and
+     `server/harness/bucket`, shaped like `server/flows/restore`.
+   - Lose the host, then boot a new volume from the bucket, in three states of the bucket:
+     1. it holds no control.db copy with the deletion, so the deletion answered Unavailable. After the restore, the
+        account and its tenant file are both back, whole, and a retry of the deletion finishes it;
+     2. it holds the deletion and still holds the tenant file's copy, as when the bucket refused the erasure's delete.
+        The boot erases the copy and the file before it serves;
+     3. it holds the deletion and no tenant copy. Nothing of the account comes back.
+   - In states 2 and 3, the dev account signs in with a new id, the old id has no file and no copy, and GetState shows
+     none of its Spaces.
+   - If the bucket harness cannot hold a pass or refuse a delete, add that hook to `server/harness/bucket` in a
+     preparatory commit.
+   - Done when the three cases pass, and T9's "account deletion by its wait alone, until V4-06's test" clause goes.
+   - Must not change: the server's code. A failure here is a bug for slice 1's owner, written under What is wrong.
+4. **Control.db's part of the erasure goes in the deletion's transaction.** server-engineer. `suggestions`' owner
+   reviews the `suggest` function. Needs the chief architect's ruling on §7.7.
+   - Recipe: `add-test`.
+   - Files:
+     - `schema/server/v1`: reserve `Erasure.chat_keys`, in its own first commit.
+     - `server/suggest/queries.sql` and `suggest.go`: `ForgetOwner(ctx, tx, user)` deletes every cache row whose
+       `owner_id` or any dependency's `owner_id` is the user, then their `chat_epochs` and `target_revs` rows. Its doc
+       says why that is safe: an owner id is never reused, and the deletion's commit takes the memberships the grant
+       check reads.
+     - `server/identity/delete.go`: calls it before `DeleteUser`.
+     - `server/identity/erasure.go`: drops the chat keys, and the comment on steps it does not run.
+     - `server/store/control/queries.sql`: drops `ListUserChatKeys`.
+     - RFC §7.7's steps as ruled, in this slice's commit, and T9's chat-keys residual.
+   - Done when:
+     - a unit test in `server/identity` deletes an account with cache rows of its own and rows of another member that
+       depend on its memories, and finds none, and no epoch or rev row of it;
+     - the deletion of an account with 5,000 chats and 10,000 cache rows is timed, and the number goes in the commit
+       body. Over 500 ms, stop and write it under What is wrong.
+   - Must not change: `Put`'s or `Find`'s checks, or `AwaitLanded`'s place after the write.
+5. **Every control.db table is classified for erasure.** security-engineer (me), with the tooling engineer. Needs
+   slice 4, so it lands with no exceptions.
+   - Recipe: `add-tool-test`. The model is `tools/lint/door`, which prepares SQL on the migrated control.db.
+   - Files: a new `tools/lint/erasure` package, holding the list. Each table goes in one of three groups:
+     - cascades from `users`: the test follows `PRAGMA foreign_key_list` up to `users`;
+     - deleted by owner id in the deletion's transaction: 0015's five tables, the four naming an owner and
+       `suggestion_options`, which cascades from the cache;
+     - kept on purpose, each with a one-line why: `deletion_log`, `deferred`, `store_events`, `sign_in_nonces`,
+       `space_invites`, `spaces`, `space_usage`, `space_links` and `entitlements`.
+   - Check `deferred` by reading its handlers: whether a doorbell keyed by a deleted device finishes or retries. If it
+     retries forever, write it under What is wrong.
+   - Done when the test fails a fixture migration adding a table with an `owner_id` and no cascade, main passes, and
+     `mise run check` passes.
+   - Must not change: any migration, or `door`.
+6. **The core's deletion, in the core's own API.** core-engineer. Needs the chief architect's ruling on the token
+   line, and `sign-in`'s slices 3 to 5 (V2-218, V2-221, V2-222), built to it.
+   - Recipe: `add-core-service`. The flow test comes first, in a new `core/flows/accountdeletion`, against the strict
+     stub server.
+   - Files:
+     - `schema/core/v1/session.proto`: `FinishSignIn`'s outcomes gain DELETED, OWNS_SPACE and NOT_YOU. This goes in
+       its own first commit, with `mise run gen`, unless V2-218 already carries them.
+     - `core/session/delete.go`: a `CONFIRM_DELETION` attempt's Finish sends `DeleteAccount` with the held nonce,
+       then calls `CloseSession`.
+     - `core/session/finish.go`: branches on the attempt's purpose.
+   - Done when the flow test shows:
+     - DELETED empties the keychain (token and provider), the stream reads `SIGNED_OUT`, and uploads, plans and the
+       state are empty;
+     - OWNS_SPACE and NOT_YOU leave the session and the stream as they were;
+     - Unavailable leaves the session, and the retry, answered with `SignedOut`, ends it;
+     - no answer and no log line holds the sentinel token (`shared/harness/sink`).
+   - Must not change: `core/sync/session.go`'s forget-then-token order, or `sign-in`'s `SIGN_IN` path.
+7. **Recent searches leave with a deletion, by test.** core-engineer. Needs slice 6 and `search`'s slice 6 (V2-285).
+   - Recipe: `add-test`.
+   - Files: `core/flows/accountdeletion` gains a case seeding `recent_search`.
+   - Done when the flow test shows it empty after a deletion.
+   - Must not change: `forgetSessionWindows`' callers.
+8. **Every core.sqlite table is classified at the session's end.** security-engineer (me). Needs the Owner line on
+   the phone's data.
+   - Recipe: `add-test`, a unit test of `core/sync/session.go`.
+   - The test reads `sqlite_master` from the migrated store, and fails on any table missing from two lists:
+     - forgotten at the session's end: `plan`, `upload`, `server_state`, and `recent_search` once it exists;
+     - the networks': kept, or erased by slice 9.
+   - Later suggestion and memory rows on the phone must join a list before their migration passes.
+   - Done when a fixture table fails it, and main passes.
+   - Must not change: what the forget deletes. That is slice 9's.
+9. **The phone's data on deletion, as the Owner rules.** Not carded until the Owner line is answered.
+   - Under (a), core-engineer, in this order:
+     1. `core/session/delete.go` runs `linking`'s unlink of every login;
+     2. one `store.Erase` empties the networks' tables slice 8 lists;
+     3. the `core/lifecycle` method that deletes and reopens `networks/<name>.sqlite` (architect ruling 1);
+     4. `CloseSession`.
+   - Needs `linking`'s V2-110 and that lifecycle method.
+   - Done when the flow test finds core.sqlite's tables of slice 8's second list empty, no network file, and the fake
+     phone's companion removed.
+   - Under (b): nothing to build. Slice 13 records the residual.
+10. **iOS: the Delete account screen and its row.** ios-engineer, Sonnet.
+    - Needs: slice 6; `settings-and-devices`' V2-366; `sign-in`'s slice 9 (iOS sign-in, whose provider sheet it
+      reuses); and the copy Owner line.
+    - Recipe: the iOS feature recipe V2-366 used, and `add-snapshot-test`.
+    - Files: `ios/Packages/Features/Settings`: a Privacy row "Delete account" (last but one, hidden on `NO_SERVER`),
+      and one `@Observable` model and view for the screen.
+    - The screen:
+      - what goes and what stays, in the ruled copy;
+      - a destructive "Delete account" button that opens the provider the session names (`ObserveSession`);
+      - the outcomes:
+        - DELETED: the root follows `ObserveSession` to Sign In, and the screen draws nothing of its own;
+        - OWNS_SPACE: ID-5's text, with a button to `spaces-and-billing`'s route;
+        - NOT_YOU: "Use the {provider} account you signed in with.";
+        - CANCELED: nothing;
+        - REFUSED and UNREACHABLE: an inline line, with the button live again.
+    - Done when snapshots in light, dark and the largest text pass, VoiceOver reads each control, and the art director
+      passes it.
+    - Must not change: any other Settings row, or the core.
+11. **Android: the same.** android-engineer, Sonnet. Needs slice 10, V2-367 and `sign-in`'s slice 7.
+    - Files: `android/feature/settings`, one `ViewModel`.
+    - Done, and must not change: as slice 10, with TalkBack.
+12. **ME-7 and the deletion copy.** The product steward, with me. Not carded until the copy Owner line is answered.
+    - Files: `docs/product.md`. ME-7 says how long erasure takes, not a backup retention, and NF-2's pending copy is
+      replaced by the ruled words.
+    - Done when the words in slices 10 and 11 match product.md exactly.
+13. **The phone's threat row.** security-engineer (me). After slices 6 and 9.
+    - Files: `docs/product.md`:
+      - a new T12, "A signed-out, deleted or unlinked account's data stays readable on the phone": what each of the
+        three erases, the checkpoint, NF-3's backup exclusion, and the Owner's answer as the residual or the control;
+      - T9 drops "No client calls account deletion yet".
+    - Done when every sentence names the code or test that holds it.
+14. **A REPLICA move refuses to serve until the old location is purged.** server-engineer. Only if the chief architect
+    picks (b).
+    - Recipe: `add-test`, a flow in `server/flows/restore`.
+    - Files: a control.db migration with one row for the last `REPLICA`; `server/replica`; `server/config`
+      (`REPLICA_PURGED`); and `server/fly.toml`'s note.
+    - Done when a boot with a new `REPLICA` and no `REPLICA_PURGED` fails, naming the variable and never a bucket
+      key, and one with it serves. T9's REPLICA residual changes to say so.
+    - Must not change: `Erase`, or the restore's order.
+15. **The Outcome's evidence.** security-engineer, with the device-lab engineer and the product steward. Not carded.
+    - Needs slices 1 to 13, `sign-in`'s slice 11 (O-18), the iOS install on the owner's phone (V1-23), and a staging
+      restore drill (V4-12's runbook).
+    - Done when each of the Outcome's seven items has a recording or a log line linked from ME-7 and ID-5.
