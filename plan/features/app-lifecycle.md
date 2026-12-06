@@ -13,8 +13,12 @@ Proof, on the owner's iPhone with the free-provisioned build, and on the Pixel w
 WhatsApp account linked on each:
 - a cold launch shows Chats with the rows the phone holds on its first frame after the launch screen: no spinner, and
   no colour step between the launch screen and the list (CH-12);
-- twenty switches away and back, each under 30 s, keep the connection: a message sent from the other phone during
-  the switch shows within 2 s of return, and no reconnect happens;
+- twenty switches away and back keep the connection, each under 30 s on the iPhone and under 6 s on the Pixel
+  (`stopBound` less `deadlineMargin`, slice 5): a message sent from the other phone during the switch shows within
+  2 s of return, and no reconnect happens;
+- on the Pixel, leaving through two other apps: the core has disconnected before Android freezes the process (the
+  freeze read from `dumpsys activity processes`; the disconnect seen from outside the app, which logs nothing, by a
+  method slice 8 chooses);
 - away two minutes (disconnected), then back: the probe or the connect runs, and what arrived while away shows;
 - a one-minute phone call taken mid-chat: back in the same chat, and new messages arrive;
 - two kills, one a swipe from the app switcher and one during a send (`devicectl` or `adb shell am kill`): the app
@@ -40,7 +44,9 @@ As built today, by layer, then what this file commits to.
   resets every connection if one fails.
 - `Background` stops the foreground loops, keeps the connections for `backgroundGrace` (30 s) ending
   `deadlineMargin` (1 s) before the request's deadline, then disconnects. With no deadline it disconnects at once
-  until slice 5's `stopBound` bounds it.
+  until slice 5 lands `stopBound` (7 s): a missing deadline then reads as `stopBound` after the call is received,
+  so Android's grace is 6 s and the connections close before the freezer's 10 s whenever the `Background` gets the
+  turn in time (What is wrong, ruled).
 - `Wake` runs one bounded pass, a doorbell's or a refresh's. Its kind, its optional deadline and `wakeBound` are
   `background-catch-up`'s and `notifications`'.
 - `NetworkChanged` records connectivity, and in the foreground resets every connection on each `online` report.
@@ -53,7 +59,9 @@ As built today, by layer, then what this file commits to.
   with no SQLite transaction open (`notifications` slice 9); one method, under the turn, that restarts the bridge on a
   live core, shared by `linking` slice 6 (a network's file goes with its last account) and `notifications` (the
   extension's generation), whichever lands second using it; `sign-in` slice 4's `Start` noting a fresh core.sqlite;
-  `background-catch-up`'s long Wake and run end signal. `Foreground` waking the outbox and sync is `sending`'s.
+  `background-catch-up`'s long Wake and run end signal; `first-run` slice 7's setup report, a second foreground loop
+  beside the memory uploads that `Foreground` starts and `Background` stops, so the extension never runs it (that
+  file's ruling). `Foreground` waking the outbox and sync is `sending`'s.
 
 **Server.** Nothing. This feature never calls the server; the core's sync does, under `memories`.
 
@@ -114,7 +122,8 @@ already has `allowBackup="false"` and both backup rule files (V3-11's C102 part,
   4. iOS: `Background`'s deadline is now plus `backgroundTimeRemaining` while that is finite, and none otherwise
      (slice 2). The background task ends after the answer. Its expiration handler ends it, and from `notifications`'
      two-process design also releases the connection lock first (that ruling's (b)): the handler stays one named
-     method for that. Android: ON_STOP's `Background` carries no deadline; the core bounds it by `stopBound`.
+     method for that. Android: ON_STOP's `Background` carries no deadline; the core bounds it by `stopBound` (7 s,
+     slice 5), so a return within 6 s keeps the connections and a later one reconnects.
   5. `NetworkChanged` goes only when `online` or the network in use differs from the last report, and the first
      report after launch goes only if it says offline: the core resets every connection on each `online` report
      (`lifecycle.go:492`), and both OS APIs report the current network at once on registration.
@@ -142,6 +151,16 @@ already has `allowBackup="false"` and both backup rule files (V3-11's C102 part,
 
 ## What is wrong
 
+- **V3-01 tooling and custody evidence (2026-12-05).** The generated `PlatformHost.timeZone()` signature is
+  mandatory, but SwiftLint's `verb_name` flags its witness (`ios/Packages/Platform/Sources/Platform/DeviceHost.swift:62`
+  in the slice patch). Proposal 0029 already exempts interface witnesses. The tooling owner needs to settle how that
+  exemption applies to the generated Swift protocol without relaxing unrelated names.
+  On the iPhone 17 Simulator (iOS 27.0), the standalone Platform package runner has no entitlements and Security
+  returns `errSecMissingEntitlement (-34018)` on the real keychain path. Both Foundation file-protection readbacks
+  return no class after successful writes, for new and existing directories. Directory existence, backup exclusion
+  and the injected keychain errors passed. Settle the signed keychain test host and directory protection measurement
+  with the security engineer. The build and empty-inbox launch passed. See the V3-01 dispatch hand-off.
+
 - **Chief architect:** batch-4 item 8 calls Background's optional deadline "a comment only, no wire", but the
   generated types make it required on both apps: Swift `public var deadline: Date` and `try required(deadline, ...)`
   (`ios/Packages/CoreClient/Sources/CoreClient/gen/Lifecycle.swift:44,155`), Kotlin `val deadline: Instant`
@@ -165,6 +184,10 @@ already has `allowBackup="false"` and both backup rule files (V3-11's C102 part,
   Answered: slice 7 rewritten to the ruling and carded as V2-191, for the contracts engineer, after V2-186 (same
   generated files) and before both adaptors (V2-196 and V2-212 need it). Slices 1 and 4 do not wait for it: their one
   `Start` and `Foreground` each are in V2-191's list to convert if they land first. RFC §6.2 is in V3-01.
+  Built (V2-191): the types are `LifecycleService`, `LifecycleServiceClient` and `FakeLifecycleService` (Kotlin the
+  same), written into `CoreAPI.swift` / `CoreAPI.kt` beside `PlatformHost`, named from the proto service so only
+  `tools/internal/scope` holds the name. No app caller had landed, so the adaptors (slices 1, 3, 4, 6) build
+  `LifecycleServiceClient(transport:)` over the same `GoCoreTransport` that feeds `CoreAPIClient`.
 - **Owner:** after a kill, does the app reopen the chat that was open? (a) Always open to Chats: nothing kept, the
   default meanwhile, undone by adding (b) later. (b) Reopen the last chat after the system killed it, and Chats after
   a swipe-kill: Apple's state restoration convention; the chat key, an identifier, is kept in the data directory,
@@ -172,11 +195,13 @@ already has `allowBackup="false"` and both backup rule files (V3-11's C102 part,
   reopen the last chat. `docs/product.md` is silent, so C150 makes it WhatsApp on iOS's behaviour, which nobody has
   recorded; one look on the owner's phone settles it.
 - **A longer OS grant for a link in progress waits on numbers** (`linking`'s ruled line). The chief architect ruled
-  that the adaptor's background task already keeps a link alive up to `backgroundGrace`, that a link waiting on the
-  person may hold `Background` to the OS's deadline in the core, and that any OS mechanism granting more (as
+  that the adaptor's background task already keeps a link alive up to `backgroundGrace` on iOS, that a link waiting
+  on the person may hold `Background` to the OS's deadline in the core, and that any OS mechanism granting more (as
   `BGContinuedProcessingTask` does for the long import) is a lifecycle row this file proposes with `linking` slice
   10's numbers. Nothing to card until those exist; I write the proposal then, if they show pairing dies at the OS's
-  deadline with the person still mid-step.
+  deadline with the person still mid-step. On Android `stopBound` does not shorten a link: `Background` disconnects
+  accounts and never ends a link run (`lifecycle.go:514`), so a link lives until the freeze, over a minute when
+  WhatsApp is the one app opened (the HOME-like path, 70 s measured); `linking` slice 10's Android runs check it.
 - **Two carried bridgev2 patches come here from V2-28** (`history-ring`'s hand-off): `RunOnce`'s per-login branch as
   a `UserLogin` method, so the core's refresh pass is one call (`lifecycle.go:424`); and a `UserLogin` disconnect that
   can run more than once, since `disconnectAccounts` calls `ul.Client.Disconnect` past `UserLogin.Disconnect`'s
@@ -191,6 +216,42 @@ already has `allowBackup="false"` and both backup rule files (V3-11's C102 part,
   `conversation`'s; its (d) (Gradle verification metadata, detekt as a plugin, the Robolectric and Roborazzi
   resolution, the Konsist `.java` rule) is tooling's; its sign-in part is `sign-in` slice 7's. Six tickets need V3-11
   (V4-01, V4-02, V4-05, V4-07, V4-08, V4-13), so the lead drops it once those owners hold its rest and repoint them.
+- **Slice 5 (V2-207) does not fit what Android does: parked.** Measured on `telephone-capture-36` (android-36, the
+  installed v3 app, polling `dumpsys activity processes` for `isFrozen`), the freeze has two paths. Leaving with HOME,
+  the app stays Android's "previous process" and froze after 70, 73, 75, 72 and 74 s. Leaving by starting two other
+  apps in a row, it froze 10-18 s later (10, 10, 18 s from the second app's start, ~3 s after it left the screen):
+  `freeze_debounce_timeout=10000` in `dumpsys activity`'s Freezer settings, AOSP's default, so a real phone should
+  match. So the smallest time a stopped app is sure to run is about 10 s, not a minute. `stopBound` must sit below
+  that and well above `probeDeadline` + `deadlineMargin` (4 s): at most ~7 s, a grace of ~6 s, where the Design wants
+  `backgroundGrace` (30 s). I did not land a number the measurement does not support. Its commit (45 s, from the HOME
+  path alone) stays on the branch, unmerged. Options for the owner of this file: (a) `stopBound` = 7 s, so a quick
+  switch keeps the connections only if the user returns within ~6 s, and otherwise the core disconnects before the
+  freeze; (b) keep the connections alive through the freeze with an OS mechanism (a foreground service, which the
+  Design's table does not have), a lifecycle row to propose; (c) let ON_STOP disconnect at once, as today, and
+  accept a reconnect on each return. Also no Pixel was attached, so only the emulator is measured. Slice 6 (the
+  Android adaptor) needs this decision.
+  Ruled (ios-engineer, owner of this file, 2026-12-06): (a), `stopBound` = 7 s. It is the Design as written (the
+  table's ON_STOP row and rule 4: no deadline, the core bounds it) with a smaller number, and it adds no row. The 10 s
+  sets the ceiling: AOSP's `freeze_debounce_timeout` counts from the app turning cached, which is no earlier than the
+  activity's stop, and the HOME path's 70 s is longer. `ProcessLifecycleOwner` delivers ON_STOP about 0.7 s after
+  the activity stops, so the core answers by about 6.7 s after the app left, 3 s inside the freeze. The bound counts
+  from when `Background` is received, not when it takes the turn (the parked commit already does so), so a
+  `Background` behind a `Foreground`'s 3 s probe still disconnects 6 s after the call, about 3 s after the probe.
+  Not covered: a `Foreground` whose connect (not its probe, which `probeDeadline` bounds) holds the turn past 6 s,
+  on a slow network; the `Background` then gives up unrun, as any whose deadline passes in the queue does, and the
+  app may freeze connected. That is today's behaviour for every no-deadline `Background`; the next `Foreground`'s
+  probe resets what the freeze left half open. (c)
+  is out: it lands no bound, and `background-catch-up` slice 2 (V2-359) needs one on a no-deadline `Background`'s wait
+  for the turn (that file's line "For `app-lifecycle`", answered here: 7 s it is). (b) is not carded: it is a
+  product choice first (Owner below), and only then a lifecycle row for the chief architect. The cost of (a): on
+  Android a switch longer than 6 s reconnects on return, and the Outcome says so. Slice 8 confirms the 10 s on the
+  Pixel; if the Pixel freezes sooner, `stopBound` comes back here before anything else changes. Slice 5 (V2-207) is
+  unparked at 7 s and slice 6 (V2-212) stands as written.
+- **Owner:** on Android, a quick switch keeps the connections only if you return within about 6 s; after that the
+  app reconnects on return (the Foreground's connect, unmeasured until slice 8). Keeping them for 30 s, as on
+  iPhone, needs a foreground service, which shows a notification in the shade for as long as it runs and needs a
+  Play foreground-service declaration. (a) Keep 6 s: the default, built by V2-207. (b) Add the service for the 30 s
+  after leaving: a lifecycle row the chief architect rules on before any ticket, on top of (a).
 - **Settled with V3-01's rewrite** (kept here as the record of why): V3-01's App Group line is superseded (Design);
   its L6 journey moved to slice 8, since V3-09's harness needs V3-05; the overrun count is dropped (both apps' lint
   refuses every log call, product.md T1, and the core answers `deadlineMargin` early by construction); the "no Swift
@@ -199,6 +260,22 @@ already has `allowBackup="false"` and both backup rule files (V3-11's C102 part,
   `notifications` slice 17; its `needs: V2-25` is removed, since nothing in the shell reads G2a's or G3's output; and
   the two status comments (`ios/App/TelephoneApp.swift:4`, `ios/Packages/Features/Chats/ChatsScreen.swift:3`) go in
   it.
+- **From slice 4 (V2-197), for the owner of each line:**
+  - The jank harness's build (`android/app/src/benchmark`) runs `TelephoneApplication` too, so it now starts a real
+    core in noBackupFilesDir and sends `Foreground` while Macrobenchmark measures the fake timeline. Zero accounts
+    connect, so the cost is the bridge's start, not network work. A fix: the benchmark source set's manifest names
+    an `Application` of its own that starts nothing. android-engineer, with `test:android-jank`'s next run.
+  - `KeystoreKeys` (the AndroidKeyStore glue) has run on no device: nothing writes a secret until `sign-in` does.
+    The JVM tests cover `DeviceHost` over a software key. `sign-in`'s Android slice, or an androidTest beside
+    core-binding's, proves the key is made, survives a restart and reads while the screen is locked.
+  - Decided: the stack (`android/app/.../RouteStack.kt`) lives in the activity's `ViewModel` and is never saved,
+    and each entry's saved UI state is keyed by a number, not the route. Navigation 3's default content key is the
+    key's `toString()`, which for `Route.Conversation` is `Conversation(chatKey=[redacted])` for every chat, so the
+    default would share one chat's saved state with every other, and keying by the route would put the chat's key
+    into the activity's saved state, which outlives the process. iOS's `NavigationStack(path:)` saves nothing unless
+    asked, so slice 1 needs no twin.
+  - Decided: a failed `Start` shows the core's error text under a fixed title. Start's errors name at most the data
+    directory's path, never content (`core/lifecycle/lifecycle.go` `Start`).
 
 ## Slices
 
@@ -254,20 +331,22 @@ and 7), then 9 and 10; 8 and 11 wait as each says.
    - Done: `app/src/test` proves the host's rules as slice 1's; the app on the emulator shows Chats after `Start` with
      no colour step at launch; `mise run check` and `check:android`.
    - Must not change: the manifest's backup settings, `StrippingHandler`'s install order.
-5. **The core's `stopBound`, measured on Android** (V2-207, V3-11 (b), first half). core-engineer with the systems
-   debugger and the Android engineer, Sonnet. Needs slice 2.
-   - Do: measure how long a stopped app runs on the test devices before Android freezes it; then `stopBound` beside
-     `backgroundGrace` in `core/lifecycle/lifecycle.go`, below the measurement and well above `probeDeadline` plus
-     `deadlineMargin`, the measurement in the commit body; `Background`'s doc as batch-4 item 8 words it.
-   - Done: an L1 test (`add-test`, synctest): a `Background` without a deadline, sent while a `Foreground`'s probe runs
-     to `probeDeadline`, still disconnects, by `stopBound`. `mise run check`.
+5. **The core's `stopBound`, 7 s, under Android's freezer** (V2-207, V3-11 (b), first half). core-engineer, Sonnet.
+   Needs slice 2. Measured already (What is wrong): the freezer's 10 s after an app turns cached is the ceiling.
+   - Do: rebase the parked branch's commit (c693b17fe, at 45 s) onto main and set `stopBound` = 7 s beside
+     `backgroundGrace` in `core/lifecycle/lifecycle.go`, its comment naming both measured paths; the deadline counts
+     from when `Background` is received, as the commit already does; `Background`'s doc as batch-4 item 8 words it;
+     both measurements in the commit body.
+   - Done: L1 tests (`add-test`, synctest): a `Background` without a deadline, sent while a `Foreground`'s probe runs
+     to `probeDeadline`, still disconnects, by `stopBound` less `deadlineMargin` (6 s after it was sent); one sent alone
+     keeps the connections for 6 s, then disconnects. `mise run check`.
    - Must not change: iOS's path, which always states a deadline when it has one.
 6. **Android: the lifecycle adaptor** (V2-212, V3-11 (b), second half). android-engineer, Sonnet. Needs slices 4, 5
    and 7, and slice 3 as the reference it copies.
    - Files: `android/app` (`ProcessLifecycleOwner` ON_START and ON_STOP, the default network callback, the adaptor),
      its test in `app/src/test` with the generated lifecycle fake and Turbine.
-   - Done: the same five rules as slice 3, with ON_STOP sending no deadline; on the emulator a quick app switch leaves
-     the app drawing. `mise run check`.
+   - Done: the same five rules as slice 3, with ON_STOP sending no deadline; on the emulator a switch back within 6 s
+     and one after a minute both leave the app drawing. `mise run check`.
    - Must not change: no deadline the adaptor chooses; no lifecycle call outside the adaptor.
 7. **Codegen: lifecycle calls out of the screens' API** (V2-191). contracts-engineer, Sonnet. Needs slice 2.
    - Files: `tools/internal/scope` (the lifecycle service named beside `HostService`), `tools/cmd/codegen` (Swift and
@@ -278,8 +357,9 @@ and 7), then 9 and 10; 8 and 11 wait as each says.
      pass; both binding tests pass.
 8. **The Outcome's evidence on real devices.** ios-engineer, with the device-lab engineer and V3-09's journeys.
    Starts once V1-23, `linking` and V3-04/V3-05 have landed: run each Outcome line on the owner's iPhone and the Pixel,
-   record numbers and the crash list in the commit body, and close the feature on it. Not carded: it waits on the
-   Owner line above and on other features' tickets.
+   record numbers and the crash list in the commit body, and close the feature on it. The Pixel's freeze is measured
+   first, both paths five times (slice 5's method); a smallest below 10 s returns `stopBound` to What is wrong. Not
+   carded: it waits on the reopen Owner line above and on other features' tickets.
 9. **iOS: going back is only the edge swipe** (V2-214). ios-engineer, Sonnet. Needs slice 1 and V3-05 (a pushed
    conversation to prove it in).
    - Files: the stack (where slice 1 put it), and `ios/Packages/Platform` if UIKit's
