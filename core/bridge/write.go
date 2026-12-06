@@ -91,9 +91,9 @@ func writeReadBy(ctx context.Context, q *coredb.Queries, chat int64, reader stri
 		OrWas: corev1.MessageStatus_MESSAGE_STATUS_DELIVERED})
 }
 
-// writeReadTo is the user's read up to a part, on any device (writeReadUpTo); a part the chat does not hold reads it
-// all.
-func writeReadTo(ctx context.Context, q *coredb.Queries, chat int64, message, part string) error {
+// writeReadToPart is the user's read up to a part, on any device (writeReadToPosition); a part the chat does not hold
+// reads it all.
+func writeReadToPart(ctx context.Context, q *coredb.Queries, chat int64, message, part string) error {
 	at, err := q.ReadPartPosition(ctx, coredb.ReadPartPositionParams{ChatID: chat, SourceID: formatSourceID(message),
 		Part: part})
 	if errors.Is(err, sql.ErrNoRows) {
@@ -101,13 +101,13 @@ func writeReadTo(ctx context.Context, q *coredb.Queries, chat int64, message, pa
 	} else if err != nil {
 		return err
 	}
-	return writeReadUpTo(ctx, q, chat, at.SortTs, at.Seq)
+	return writeReadToPosition(ctx, q, chat, at.SortTs, at.Seq)
 }
 
-// writeReadUpTo is the user's read up to a position in a chat's timeline: the chat's unread count and mark, and the
-// status of the parts they received up to it. What is left unread is what the chat received after the position
+// writeReadToPosition is the user's read up to a position in a chat's timeline: the chat's unread count and mark, and
+// the status of the parts they received up to it. What is left unread is what the chat received after the position
 // (coredb's CountUnreadAfter).
-func writeReadUpTo(ctx context.Context, q *coredb.Queries, chat, sortTs, seq int64) error {
+func writeReadToPosition(ctx context.Context, q *coredb.Queries, chat, sortTs, seq int64) error {
 	unread, err := q.CountUnreadAfter(ctx, coredb.CountUnreadAfterParams{ChatID: chat, SortTs: sortTs, Seq: seq})
 	if err != nil {
 		return err
@@ -127,7 +127,7 @@ func writeOwnPart(ctx context.Context, q *coredb.Queries, chat, sortTs, seq int6
 	if err := q.NoteMessages(ctx, coredb.NoteMessagesParams{ID: chat, SortTs: sortTs}); err != nil {
 		return err
 	}
-	return writeReadUpTo(ctx, q, chat, sortTs, seq)
+	return writeReadToPosition(ctx, q, chat, sortTs, seq)
 }
 
 // arrivalWrite are the parts a write adds to a chat, which move its unread count and last activity.

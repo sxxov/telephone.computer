@@ -24,8 +24,8 @@ import (
 )
 
 // A text sent from this phone puts its chat at the top of the list and reads it, as WhatsApp does: the chat that was
-// second, with two messages unread, is first with none the moment the send is a row of it, with no word from the
-// network. The phone fake serves no message from another person, so the chats are a test network's.
+// second, with two messages unread, is first with none once the send is a row of it. The phone fake serves no message
+// from another person, so the chats are a test network's.
 func TestASendFromThisPhoneMovesItsChatToTheTopAndReadsIt(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {

@@ -134,7 +134,7 @@ func (i *intent) MarkRead(ctx context.Context, room id.RoomID, evtID id.EventID,
 	}
 	if i.user {
 		return i.c.write(ctx, "mark read", func(q *coredb.Queries) error {
-			return writeReadTo(ctx, q, chat, target.message, target.part)
+			return writeReadToPart(ctx, q, chat, target.message, target.part)
 		})
 	}
 	reader, ok := parseGhostID(i.mxid)

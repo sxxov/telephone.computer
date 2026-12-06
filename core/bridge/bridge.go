@@ -211,13 +211,13 @@ var (
 )
 
 // ReadViaOutbox is the user's read of a chat in this app up to a part, the message and part ids its row holds, at a
-// time. It reads the chat's rows as a read on another device does (writeReadTo), then queues the read for bridgev2 as
+// time. It reads the chat's rows as a read on another device does (writeReadToPart), then queues the read for bridgev2 as
 // Matrix delivers one, an ephemeral receipt of the part's event, which bridgev2 hands to the login's client as the read
 // of that exact message, through the outbox's door (queueOutbox). bridgev2 reports no answer from the network: a read
 // the network refused is logged there.
 func (c *Connector) ReadViaOutbox(ctx context.Context, chat int64, message, part string, at time.Time) error {
 	if err := c.write(ctx, "read", func(q *coredb.Queries) error {
-		return writeReadTo(ctx, q, chat, message, part)
+		return writeReadToPart(ctx, q, chat, message, part)
 	}); err != nil {
 		return err
 	}
@@ -305,7 +305,7 @@ func (c *Connector) BatchSend(ctx context.Context, room id.RoomID, req *mautrix.
 			return nil
 		}
 		// The user had read the batch: up to its last part, the newest.
-		return writeReadTo(ctx, q, chat, string(last.ID), string(last.PartID))
+		return writeReadToPart(ctx, q, chat, string(last.ID), string(last.PartID))
 	})
 	if err != nil {
 		return nil, err
