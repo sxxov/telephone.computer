@@ -172,7 +172,7 @@ func TestASendFromThisDeviceEndsAsTheNetworkAnswered(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if want := []coredb.Message{expectReceivedRow("m1", 1, "hi"), tc.want}; !reflect.DeepEqual(got.parts, want) {
+			if want := []coredb.Message{expectReadRow("m1", 1, "hi"), tc.want}; !reflect.DeepEqual(got.parts, want) {
 				t.Errorf("parts %+v; want %+v", got.parts, want)
 			}
 		})
@@ -211,7 +211,7 @@ func TestTextThatLooksLikeABridgeCommandIsSentAsWritten(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			want := []coredb.Message{expectReceivedRow("m1", 1, "hi"), expectSentRow("s1", 9, body)}
+			want := []coredb.Message{expectReadRow("m1", 1, "hi"), expectSentRow("s1", 9, body)}
 			if !reflect.DeepEqual(got.parts, want) {
 				t.Errorf("parts %+v; want %+v", got.parts, want)
 			}
@@ -452,7 +452,7 @@ func TestASendWhoseContextEndsAtTheDoorIsLetGo(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		want := []coredb.Message{expectReceivedRow("m1", 1, "hi"), expectSentRow("s1", 9, "hello"),
+		want := []coredb.Message{expectReadRow("m1", 1, "hi"), expectSentRow("s1", 9, "hello"),
 			expectPendingRow(10, "bye")}
 		if !reflect.DeepEqual(got.parts, want) {
 			t.Errorf("parts %+v; want %+v", got.parts, want)
@@ -529,7 +529,7 @@ func TestASendWaitsForItsLoginToConnectThenGoes(t *testing.T) {
 			}
 		}
 		synctest.Wait()
-		waits := []coredb.Message{expectReceivedRow("m1", 1, "hi"), expectWaitingRow(9, "hello"), expectWaitingRow(10, "bye")}
+		waits := []coredb.Message{expectReadRow("m1", 1, "hi"), expectWaitingRow(9, "hello"), expectWaitingRow(10, "bye")}
 		got, err := b.readChatRows(t.Context(), dm)
 		if err != nil || !reflect.DeepEqual(got.parts, waits) || len(went) != 0 {
 			t.Errorf("offline: parts %+v, %v and the network had %q; want %+v and nothing", got.parts, err, went, waits)
@@ -559,7 +559,7 @@ func TestASendWaitsForItsLoginToConnectThenGoes(t *testing.T) {
 		if got, err = b.readChatRows(t.Context(), dm); err != nil {
 			t.Fatal(err)
 		}
-		want := []coredb.Message{expectReceivedRow("m1", 1, "hi"), expectSentRow("s1", 9, "hello"),
+		want := []coredb.Message{expectReadRow("m1", 1, "hi"), expectSentRow("s1", 9, "hello"),
 			expectSentRow("s2", 10, "bye")}
 		if !reflect.DeepEqual(got.parts, want) || !reflect.DeepEqual(went, []string{"hello", "bye"}) {
 			t.Errorf("connected: parts %+v and the network had %q; want %+v and hello, bye", got.parts, went, want)

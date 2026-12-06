@@ -91,8 +91,9 @@ func BuildOutboxPart(part store.MessagePart) OutboxPart {
 	return OutboxPart{Message: part.Message, Part: part.Part}
 }
 
-// SendViaOutbox writes text as a pending row of chat at once, claimed by the outbox and with the chat's draft removed in
-// the same transaction, since the send is what the user drafted there, then queues its message event under the row's
+// SendViaOutbox writes text as a pending row of chat at once, claimed by the outbox, with the chat moved to the top and
+// read up to the row (writeOwnPart) and its draft removed in the same transaction, since the send is what the user
+// drafted there, then queues its message event under the row's
 // event id (formatSendEventID), and returns the row's rowid. The row's status moves as the network answers
 // (writeSendOutcome), which lets the claim go; a claim the process dies holding makes the send unknown at the next
 // start (store.Open). A send bridgev2 did not take leaves the row pending and unclaimed, and
@@ -149,6 +150,13 @@ func (c *Connector) SendViaOutbox(ctx context.Context, chat int64, text OutboxTe
 			Sender: sender, FromMe: true, Text: body.text, MediaJson: body.media, ReplyTo: text.ReplyTo.Message,
 			ReplyToPart: formatReplyPartID(replyPart), Status: status})
 		if err != nil {
+			return err
+		}
+		at, err := q.ReadSendPosition(ctx, rowid)
+		if err != nil {
+			return err
+		}
+		if err := writeOwnPart(ctx, q, chat, at.SortTs, at.Seq); err != nil {
 			return err
 		}
 		// The sent text leaves the composer's draft in the commit that makes it a row, so no observer sees it as both.

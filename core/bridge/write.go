@@ -79,34 +79,55 @@ func writeReadBy(ctx context.Context, q *coredb.Queries, chat int64, reader stri
 	if err != nil || kind != string(database.RoomTypeDM) {
 		return err
 	}
-	return q.ReadPartsTo(ctx, coredb.ReadPartsToParams{ChatID: chat, FromMe: true,
-		SourceID: formatSourceID(target.message), Part: target.part, Read: corev1.MessageStatus_MESSAGE_STATUS_READ,
-		Was: corev1.MessageStatus_MESSAGE_STATUS_SENT, OrWas: corev1.MessageStatus_MESSAGE_STATUS_DELIVERED})
+	at, err := q.ReadPartPosition(ctx, coredb.ReadPartPositionParams{ChatID: chat,
+		SourceID: formatSourceID(target.message), Part: target.part})
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil
+	} else if err != nil {
+		return err
+	}
+	return q.ReadPartsTo(ctx, coredb.ReadPartsToParams{ChatID: chat, FromMe: true, SortTs: at.SortTs, Seq: at.Seq,
+		Read: corev1.MessageStatus_MESSAGE_STATUS_READ, Was: corev1.MessageStatus_MESSAGE_STATUS_SENT,
+		OrWas: corev1.MessageStatus_MESSAGE_STATUS_DELIVERED})
 }
 
-// writeReadTo is the user's read up to a part, on any device: the chat's unread count and mark, and the status of the
-// parts they received up to it. What is left unread is what the chat received after the part (coredb's
-// CountUnreadAfter); a part the chat does not hold reads it all.
+// writeReadTo is the user's read up to a part, on any device (writeReadUpTo); a part the chat does not hold reads it
+// all.
 func writeReadTo(ctx context.Context, q *coredb.Queries, chat int64, message, part string) error {
-	var unread int64
 	at, err := q.ReadPartPosition(ctx, coredb.ReadPartPositionParams{ChatID: chat, SourceID: formatSourceID(message),
 		Part: part})
-	switch {
-	case errors.Is(err, sql.ErrNoRows):
-	case err != nil:
+	if errors.Is(err, sql.ErrNoRows) {
+		return q.ReadChat(ctx, coredb.ReadChatParams{ID: chat})
+	} else if err != nil {
 		return err
-	default:
-		unread, err = q.CountUnreadAfter(ctx, coredb.CountUnreadAfterParams{ChatID: chat, SortTs: at.SortTs, Seq: at.Seq})
-		if err != nil {
-			return err
-		}
+	}
+	return writeReadUpTo(ctx, q, chat, at.SortTs, at.Seq)
+}
+
+// writeReadUpTo is the user's read up to a position in a chat's timeline: the chat's unread count and mark, and the
+// status of the parts they received up to it. What is left unread is what the chat received after the position
+// (coredb's CountUnreadAfter).
+func writeReadUpTo(ctx context.Context, q *coredb.Queries, chat, sortTs, seq int64) error {
+	unread, err := q.CountUnreadAfter(ctx, coredb.CountUnreadAfterParams{ChatID: chat, SortTs: sortTs, Seq: seq})
+	if err != nil {
+		return err
 	}
 	if err := q.ReadChat(ctx, coredb.ReadChatParams{Unread: unread, ID: chat}); err != nil {
 		return err
 	}
-	return q.ReadPartsTo(ctx, coredb.ReadPartsToParams{ChatID: chat, FromMe: false, SourceID: formatSourceID(message),
-		Part: part, Read: corev1.MessageStatus_MESSAGE_STATUS_READ,
-		Was: corev1.MessageStatus_MESSAGE_STATUS_DELIVERED, OrWas: corev1.MessageStatus_MESSAGE_STATUS_DELIVERED})
+	return q.ReadPartsTo(ctx, coredb.ReadPartsToParams{ChatID: chat, FromMe: false, SortTs: sortTs, Seq: seq,
+		Read: corev1.MessageStatus_MESSAGE_STATUS_READ, Was: corev1.MessageStatus_MESSAGE_STATUS_DELIVERED,
+		OrWas: corev1.MessageStatus_MESSAGE_STATUS_DELIVERED})
+}
+
+// writeOwnPart is the rule of a part the user sent, from this phone or another: the chat's last activity moves to the
+// part's time, and the chat is read up to its position, as the source apps do. A send from this phone has no source id
+// yet, so the part is named by its position, not by an id.
+func writeOwnPart(ctx context.Context, q *coredb.Queries, chat, sortTs, seq int64) error {
+	if err := q.NoteMessages(ctx, coredb.NoteMessagesParams{ID: chat, SortTs: sortTs}); err != nil {
+		return err
+	}
+	return writeReadUpTo(ctx, q, chat, sortTs, seq)
 }
 
 // arrivalWrite are the parts a write adds to a chat, which move its unread count and last activity.
@@ -198,5 +219,10 @@ func (a *arrivalWrite) updateChat(ctx context.Context, q *coredb.Queries) error 
 	if a.own == nil || a.ownTs < a.before.SortTs {
 		return nil
 	}
-	return writeReadTo(ctx, q, a.chat, string(a.own.ID), string(a.own.PartID))
+	at, err := q.ReadPartPosition(ctx, coredb.ReadPartPositionParams{ChatID: a.chat,
+		SourceID: formatSourceID(a.own.ID), Part: string(a.own.PartID)})
+	if err != nil {
+		return err
+	}
+	return writeOwnPart(ctx, q, a.chat, at.SortTs, at.Seq)
 }

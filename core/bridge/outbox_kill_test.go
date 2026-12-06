@@ -70,7 +70,7 @@ func TestASendTheProcessDiedDispatchingIsUnknownAtTheNextStart(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []coredb.Message{expectReceivedRow("m1", 1, "hi"), expectSentRow("s1", 9, "hello"),
+	want := []coredb.Message{expectReadRow("m1", 1, "hi"), expectSentRow("s1", 9, "hello"),
 		changeRow(expectPendingRow(10, "bye"), func(m *coredb.Message) {
 			m.Status = corev1.MessageStatus_MESSAGE_STATUS_UNKNOWN
 		})}

@@ -467,6 +467,11 @@ func expectReceivedRow(msg string, n int, body string) coredb.Message {
 		Status: statusDelivered}
 }
 
+// expectReadRow returns expectReceivedRow's part once the user has read it, as a send of theirs after it reads it.
+func expectReadRow(msg string, n int, body string) coredb.Message {
+	return changeRow(expectReceivedRow(msg, n, body), func(m *coredb.Message) { m.Status = statusRead })
+}
+
 // changeRow returns a part's row as change leaves it.
 func changeRow(part coredb.Message, change func(*coredb.Message)) coredb.Message {
 	change(&part)

@@ -2166,24 +2166,21 @@ func (q *Queries) ReadPartPosition(ctx context.Context, arg ReadPartPositionPara
 
 const readPartsTo = `-- name: ReadPartsTo :exec
 UPDATE message SET status = ?1
-WHERE message.chat_id = ?2 AND message.from_me = ?3 AND message.status IN (?4, ?5) AND EXISTS (
-  SELECT 1 FROM message AS t WHERE t.chat_id = ?2 AND t.source_id = ?6 AND t.part = ?7
-    AND (message.sort_ts, message.seq) <= (t.sort_ts, t.seq)
-)
+WHERE chat_id = ?2 AND from_me = ?3 AND status IN (?4, ?5) AND (sort_ts, seq) <= (?6, ?7)
 `
 
 type ReadPartsToParams struct {
-	Read     core.MessageStatus
-	ChatID   int64
-	FromMe   bool
-	Was      core.MessageStatus
-	OrWas    core.MessageStatus
-	SourceID sql.NullString
-	Part     string
+	Read   core.MessageStatus
+	ChatID int64
+	FromMe bool
+	Was    core.MessageStatus
+	OrWas  core.MessageStatus
+	SortTs int64
+	Seq    int64
 }
 
-// ReadPartsTo moves a chat's parts, the user's own or those they received, up to one of its parts to status read
-// when their status is one of the two given.
+// ReadPartsTo moves a chat's parts, the user's own or those they received, up to a position in its timeline to status
+// read when their status is one of the two given.
 func (q *Queries) ReadPartsTo(ctx context.Context, arg ReadPartsToParams) error {
 	_, err := q.db.ExecContext(ctx, readPartsTo,
 		arg.Read,
@@ -2191,8 +2188,8 @@ func (q *Queries) ReadPartsTo(ctx context.Context, arg ReadPartsToParams) error 
 		arg.FromMe,
 		arg.Was,
 		arg.OrWas,
-		arg.SourceID,
-		arg.Part,
+		arg.SortTs,
+		arg.Seq,
 	)
 	return err
 }
@@ -2218,6 +2215,24 @@ func (q *Queries) ReadPerson(ctx context.Context, arg ReadPersonParams) (Person,
 		&i.Avatar,
 		&i.DisplayName,
 	)
+	return i, err
+}
+
+const readSendPosition = `-- name: ReadSendPosition :one
+SELECT sort_ts, seq FROM message WHERE rowid = ?
+`
+
+type ReadSendPositionRow struct {
+	SortTs int64
+	Seq    int64
+}
+
+// ReadSendPosition returns where a send's row sits in its chat's timeline, by the rowid the send's insert returned: the
+// row has no source id until the network accepts it.
+func (q *Queries) ReadSendPosition(ctx context.Context, rowid int64) (ReadSendPositionRow, error) {
+	row := q.db.QueryRowContext(ctx, readSendPosition, rowid)
+	var i ReadSendPositionRow
+	err := row.Scan(&i.SortTs, &i.Seq)
 	return i, err
 }
 

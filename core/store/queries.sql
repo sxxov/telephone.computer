@@ -136,14 +136,16 @@ SELECT sort_ts, seq FROM message WHERE chat_id = ? AND source_id = ? AND part = 
 -- name: ReadChat :exec
 UPDATE chat SET marked_unread = 0, unread = ? WHERE id = ?;
 
--- ReadPartsTo moves a chat's parts, the user's own or those they received, up to one of its parts to status read
--- when their status is one of the two given.
+-- ReadSendPosition returns where a send's row sits in its chat's timeline, by the rowid the send's insert returned: the
+-- row has no source id until the network accepts it.
+-- name: ReadSendPosition :one
+SELECT sort_ts, seq FROM message WHERE rowid = ?;
+
+-- ReadPartsTo moves a chat's parts, the user's own or those they received, up to a position in its timeline to status
+-- read when their status is one of the two given.
 -- name: ReadPartsTo :exec
 UPDATE message SET status = @read
-WHERE message.chat_id = @chat_id AND message.from_me = @from_me AND message.status IN (@was, @or_was) AND EXISTS (
-  SELECT 1 FROM message AS t WHERE t.chat_id = @chat_id AND t.source_id = @source_id AND t.part = @part
-    AND (message.sort_ts, message.seq) <= (t.sort_ts, t.seq)
-);
+WHERE chat_id = @chat_id AND from_me = @from_me AND status IN (@was, @or_was) AND (sort_ts, seq) <= (@sort_ts, @seq);
 
 -- InsertMessage writes a message part with its chat's next seq, which message_seq then records on the chat. A part
 -- the chat already holds is kept as it is, and no row is returned.
