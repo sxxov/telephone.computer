@@ -226,6 +226,11 @@ func sendForeground(c *Service, _, _ *client) error {
 	return err
 }
 
+func sendBackgroundWithoutDeadline(c *Service, _, _ *client) error {
+	_, err := c.Background(context.Background(), &corev1.BackgroundRequest{})
+	return err
+}
+
 // sendBackground sends Background with a deadline d from now.
 func sendBackground(d time.Duration) step {
 	return func(c *Service, _, _ *client) error {
@@ -616,13 +621,20 @@ var scenarios = map[string]scenario{
 			return errors.Join(refreshed, rung)
 		}},
 	},
-	// Every adapter sends one, so a Background without one fails safe.
-	"a Background without a deadline disconnects at once": {
-		steps: []step{sendForeground, func(c *Service, _, _ *client) error {
-			_, err := c.Background(context.Background(), &corev1.BackgroundRequest{})
-			return err
-		}},
-		a: []string{"connect@0s", "disconnect@0s"}, b: []string{"connect@0s", "disconnect@0s"},
+	"a Background without a deadline keeps the connections until its grace ends": {
+		steps: []step{sendForeground, sendBackgroundWithoutDeadline},
+		took:  min(backgroundGrace, stopBound-deadlineMargin),
+		a:     []string{"connect@0s", stampCall("disconnect", min(backgroundGrace, stopBound-deadlineMargin))},
+		b:     []string{"connect@0s", stampCall("disconnect", min(backgroundGrace, stopBound-deadlineMargin))},
+	},
+	"a Background without a deadline counts its wait behind a probe toward its bound": {
+		steps:     []step{sendForeground, setProbeConns(alive, halfOpen)},
+		meanwhile: []step{sendForeground, sendBackgroundWithoutDeadline},
+		took:      min(probeDeadline+backgroundGrace, stopBound-deadlineMargin),
+		a: []string{"connect@0s", "probe@0s", stampCall("reset", probeDeadline),
+			stampCall("disconnect", min(probeDeadline+backgroundGrace, stopBound-deadlineMargin))},
+		b: []string{"connect@0s", "probe@0s", stampCall("reset", probeDeadline),
+			stampCall("disconnect", min(probeDeadline+backgroundGrace, stopBound-deadlineMargin))},
 	},
 	// A free turn is taken even once the deadline has passed.
 	"Background whose deadline has passed still disconnects, at once": {

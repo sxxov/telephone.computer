@@ -36,6 +36,10 @@ const (
 	// backgroundGrace is the longest the connections outlive Background, so a quick return to the app keeps them (RFC
 	// 5.6). The OS's deadline cuts it shorter.
 	backgroundGrace = 30 * time.Second
+	// stopBound stands for the deadline an OS that states none would give Background: Android's ON_STOP (RFC 5.6).
+	// The emulator's shortest freeze was 10 s after the app turned cached (leaving with HOME took over a minute).
+	// Counting from receipt leaves time to disconnect before the freeze even when Foreground's probes hold the turn.
+	stopBound = 7 * time.Second
 	// refreshFor is how long a refresh, a Wake with no doorbell, keeps every account connected (RFC 5.6), as bridgev2's
 	// RunOnce does without an account, and how long a doorbell keeps its account connected when the account's connector
 	// has no background sync, as RunOnce's fallback does. The OS's deadline cuts it shorter.
@@ -327,12 +331,16 @@ func (l *Service) probeAccounts(ctx context.Context) bool {
 // Background cancels the search rebuild and memory uploads, waiting until deadlineMargin before the request's
 // deadline. Away from the foreground a suspended app plans nothing, and a Wake uploads instead. Then it keeps the
 // connections for its grace, backgroundGrace, ending by then too, so a quick return to the app keeps them; then it
-// disconnects every account and returns. Without a deadline, Background gives no grace and disconnects at once if
-// it can take the turn. Foreground ends the grace early, and the connections stay; a Background sent before the latest
+// disconnects every account and returns. A Background without a deadline, which an OS that states none sends, ends by
+// stopBound instead. Foreground ends the grace early, and the connections stay; a Background sent before the latest
 // Foreground does nothing, as does one whose deadline passes while it waits for its turn.
 func (l *Service) Background(ctx context.Context, req *corev1.BackgroundRequest) (*corev1.BackgroundResponse, error) {
 	sent := l.countSentUnlessTracked(ctx, false)
-	ctx, end := l.makePreemptible(ctx, sent, req.GetDeadline().AsTime().Add(-deadlineMargin))
+	deadline := time.Now().Add(stopBound)
+	if stated := req.GetDeadline(); stated != nil {
+		deadline = stated.AsTime()
+	}
+	ctx, end := l.makePreemptible(ctx, sent, deadline.Add(-deadlineMargin))
 	defer end()
 	if !l.takeTurn(ctx) {
 		return &corev1.BackgroundResponse{}, nil
