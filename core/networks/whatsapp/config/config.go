@@ -45,12 +45,12 @@ func BuildNetwork() connector.Config {
 	return network
 }
 
-// The backfill values of bridgev2's example config (mxmain's example-config.yaml), which bridgev2 does not fill in:
+// bridgev2 leaves its backfill settings to the caller.
 const (
 	// MaxCatchupMessages is the most missed messages a chat backfills after the bridge restarts.
 	MaxCatchupMessages = 500
-	// UnreadHoursThreshold is the age in hours past which a backfilled chat is marked read, though unread remotely.
-	UnreadHoursThreshold = 720
+	// WhatsApp keeps the unread badge regardless of a chat's age (CH-1).
+	UnreadHoursThreshold = 0
 	// QueueBatchSize is how many messages one backfill queue batch fetches.
 	QueueBatchSize = 100
 	// QueueBatchDelay is how many seconds the backfill queue waits between batches.

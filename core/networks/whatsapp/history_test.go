@@ -137,6 +137,46 @@ func TestTheHistoryReplayKeepsAllThePhoneSentAndAChatsBackfillFetchesTheRest(t *
 	})
 }
 
+func TestAnOldWhatsAppChatKeepsItsUnreadCountAtPairing(t *testing.T) {
+	t.Parallel()
+	entries := phone.ReadRecordedCase(t, "pairing-history")
+	notice, chunk := findRecentHistory(t, entries)
+	synctest.Test(t, func(t *testing.T) {
+		h := linkHistory(t, notice)
+		pushed := proto.CloneOf(chunk)
+		conv := pushed.Conversations[slices.IndexFunc(pushed.Conversations, matchChat(longChat))]
+		received := slices.DeleteFunc(conv.Messages, func(msg *waHistorySync.HistorySyncMsg) bool {
+			return isNotice(msg) || msg.GetMessage().GetKey().GetFromMe()
+		})
+		const unread = 2
+		conv.Messages = makeMessages(received, unread, 0)
+		newest := time.Now().AddDate(0, -2, 0)
+		for i, msg := range conv.Messages {
+			msg.Message.MessageTimestamp = proto.Uint64(uint64(newest.Add(-time.Duration(i) * time.Minute).Unix()))
+		}
+		conv.LastMsgTimestamp = proto.Uint64(uint64(newest.Unix()))
+		conv.UnreadCount = proto.Uint32(unread)
+		pushed.Conversations = []*waHistorySync.Conversation{conv}
+		h.push(pushed, notice.Message.GetProtocolMessage().GetHistorySyncNotification(), 0)
+		time.Sleep(settle)
+
+		if got, want := h.listMessageIDs(longChat), listHistoryIDs(conv.GetMessages()); !slices.Equal(got, want) {
+			t.Fatalf("the core holds %d messages of the old chat; want the %d the phone sent", len(got), len(want))
+		}
+		var row coredb.Chat
+		err := h.started.store.Read(t.Context(), func(q *coredb.Queries) (err error) {
+			row, err = q.LoadChat(t.Context(), h.findKey(longChat))
+			return err
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if row.Unread != unread {
+			t.Errorf("the old chat has %d unread messages; want %d", row.Unread, unread)
+		}
+	})
+}
+
 // The pairing-history case's account links, and its phone sends the case's recent history chunk, whose blob the media
 // host no longer keeps (410), as WhatsApp answers for a blob it has expired. The connector asks the phone to upload
 // the chunk again, as WhatsApp Web does (WAWebSendHistSyncServerErrorReceiptJob): one server-error receipt to the
