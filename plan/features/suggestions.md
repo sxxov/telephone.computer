@@ -1,0 +1,597 @@
+---
+id: suggestions
+kind: feature
+owner: memory-ai-engineer
+status: building
+---
+## Outcome
+
+"Someone in my group asks something my Space already knows. Under their message I see a real reply if there is one,
+then two suggested answers built from what my Space remembers. I tap one, it fills the composer, I fix a word and
+send. Everyone in my Space sees the same suggestions. If I need something else, I type in Ask and get three private
+options. Once someone replies or the message changes, the old suggestions go, and if a chat leaves the Space, nothing
+from it shows any more." (SU-1 to SU-6, SP-4, C24, C104, C48, C12, CH-12, CH-13.)
+
+**Proof.** The test number (D8) is linked to the owner's iPhone build (V1-23) and to an Android device. A second
+WhatsApp account and a second server account are members of the same Space (the third Owner line). Both members have
+assigned a group they share. Screen recordings on both platforms show:
+1. One member's chat states a fact, and it becomes a memory. The second account then asks about it in the group. On
+   both phones the inline group shows under the question within 60 s of its arrival, with the app in the foreground.
+   The 60 s is the live upload's wait (about 20 s, RFC §7.3) plus one generation, inside §7.3's 60 s interactive
+   deadline. The group shows no real reply yet, a first option in full with its Send, and a second that fades out.
+   Nothing on screen jumps when the options arrive. A phone whose own upload of the question was answered before any
+   member's flag existed shows the group at its next chat open or foreground: chat doorbells are gone (the chief
+   architect's GetChatState ruling).
+2. Both members see the same options, word for word, and the usage ledger shows one generation.
+3. Tapping the first option's words fills the composer and sends nothing. Send then sends it, and it reaches WhatsApp
+   on the emulator as typed.
+4. The fading option opens the reply sheet: the message, three options, each with "From n memories · Space", and Ask.
+   Typing in Ask gives three other options, and the other member's phone never sees them. Dragging the sheet down
+   leaves the reply strip with the options' count.
+5. A real reply from the second account shows first in the group. The old options go, and new ones arrive once the
+   message is in view again.
+6. The member whose chat held the fact unassigns that chat. The server refuses the options citing it at once. On the
+   other member's open chat they are gone after one doorbell (at most 10 s, RFC §7.8); on iOS before O-6, at the next
+   open or foreground. Later options never use it.
+7. The chat opened from All shows the funding Space's options. Opened from a second Space it is assigned to (C12 lets
+   a chat be in several), it shows that Space's options.
+
+Also required:
+- the evals at or above threshold, with the cost per suggestion recorded;
+- an L4 race test for each RFC §7.6 trigger;
+- the art director's pass on the recordings.
+
+## Design
+
+How it works today, layer by layer, at 042d60215 (nothing this section cites moved since 44ca8fcab, where it was
+first written).
+
+**Server: what runs.**
+- `server/llm` has three structured tasks: `extract_window`, `classify_replyability` and `describe_media`
+  (`tasks.go`, `prompts/`). There is no suggestion task and no suggestion prompt.
+- `server/ingest/replyability.go` classifies a window's incoming messages (§7.5 step 6). `RunPipeline` returns
+  `Result.Replyable`, the message ids that need a reply.
+- `server/chats/run.go` writes those ids into the tenant receipt (`AddReceiptReplyable` in `makeMemories`) and returns
+  them in `WindowSummary.replyable`. `commitControl` writes only the window's commit and its usage: no replyable flag
+  and no cache row.
+- **ChatService is not served.** `server/services/services.go` mounts `ChatServer(unserved{})`, which answers
+  `Unimplemented`. `server/chats` is built and tested, but no request reaches it. `memories` slice 2 (V2-343) mounts
+  it.
+
+**Server: built, with no caller.**
+- `server/suggest` is the cache (V2-19b): `Find`, `Put`, `BumpChat`, `BumpTarget`, `ReadEpochs` and `Expire`, over
+  control migration `0015_suggestion_cache.sql`.
+  - A row is keyed `(space, owner_id, chat_key, message_id, model, prompt)`.
+  - It records the Space's `access_epoch`, the target's `target_rev` and each dependency's `chat_epoch`, plus its
+    options as text and a memory count.
+  - `Put` writes only if every epoch still holds, and keeps the newer generation.
+  - `Expire` empties the rows written before a restore. It is the one function with a caller: the boot
+    (`server/server.go`).
+- `server/search` is Space search, and imports `server/suggest` for its types.
+  - `grantChats` runs `authz.ListCandidates(space)`, then `authz.Check(ReadMemories)` once for each candidate chat,
+    then `suggest.ReadEpochs`, all in one control read.
+  - Each granted owner's file is read under a deadline. The candidates are `ingest.MatchMemories` (BM25, 50),
+    `ListRecentMemories` of the target chat (20) and `ListPeopleMemories` (20).
+  - The candidates are reranked by cosine, and coverage is reported as Asked and Answered.
+  - A `Hit` is chat, memory id, content and score: no speaker and no time.
+  - Only tests construct a `Searcher`.
+- Nothing calls `BumpChat` or `BumpTarget`, and nothing moves `spaces.access_epoch`.
+- `server/identity/erasure.go` says erasure has no cache step yet.
+
+**API (`schema/api/v1`).**
+- There is no `SuggestionService`, although RFC §7.9 lists one.
+- `GetChatState` is not in the schema, and no `chat_version` exists. This feature deletes them from the RFC (slice 4),
+  as the chief architect ruled on 2026-12-04.
+- `WindowSummary.replyable` is the only suggestion-related field on the wire.
+- `SETUP_STEP_FIRST_SUGGESTION_READY` exists for `first-run`.
+
+**Core.**
+- `schema/core/v1/suggestion.proto` (V2-19a) declares `ObserveSuggestions(chat_key)`, which streams `SuggestionRow`s.
+  - Each row carries `key`, `ReplyTarget{TimelineRow message, real_reply}` and `Options{Arriving | Ready{ReplyOption}}`.
+  - `ReplyOption` is `text`, `memory_count` and `space_name`.
+- `core/core.go` serves it as `UnimplementedSuggestionService`.
+- `core/sync/upload.go` reads only the receipt or the pending delay from an upload's answer. It drops
+  `WindowSummary.replyable`.
+- core.sqlite has no table for flags or options.
+
+**iOS.** The design system has the three parts, drawn from samples:
+- `SuggestionGroup.swift`: the message, a real reply, a first option with Send and a second that fades and opens the
+  sheet; skeletons while the list is nil;
+- `ReplySheet.swift`: the generated `ReplyOption`, Ask's binding, and the drag to the strip;
+- `ReplyStrip.swift`.
+
+There is no conversation screen, so nothing draws them with data (`conversation` slice 6, V3-05).
+
+**Android.**
+- The same three parts are in `android/designsystem` and take the generated `ReplyTarget`.
+- `android/feature/conversation/.../ConversationScreen.kt` opens the sheet from a `sheetOpen` parameter, which the
+  jank harness sets, and answers the newest message from someone else, so the screen chooses the target itself.
+  `conversation` slice 7 (V2-202) deletes both.
+
+**Evals (`evals/`).**
+- The Go runner (`evals/main.go`, `dataset.go`) knows `extract_window` and `classify_replyability` only. It reads
+  v1's datasets and baselines as they are; the digest is v1's.
+- `generate_suggestion` has 135 cases (45 each in en, ms and zh) and v1's baseline, recorded 2026-10-16 with
+  `gpt-6-luna`:
+  - judge_best 0.98, judge_mean 0.92 and distinctness 0.60;
+  - injection 1.0, context_used 1.0 and recall_search 0.92;
+  - 82 micro-USD a case.
+- Its grader (`evals/graders/suggestions.ts`) and its judge prompt are v1's, and v1's `scripts/eval*.ts` read them.
+- `refine_suggestion` (the wand) has a dataset, thresholds and a baseline.
+
+**Boundaries.**
+- `conversation` (chat-ux-engineer) owns the timeline and the composer. The inline group and the sheet enter through
+  its cell and its own item animation, and it draws the parts to this file's behaviour. Its owner reviews slice 14's
+  schema commit (`ObserveTimelineRequest`, `TimelineRow`).
+- `memories` (mine too) owns:
+  - the memory mark, the sparkle and the Sources sheet, which shows a suggestion's memories with the same component.
+    An option carries memory ids only, and the sheet reads them through `MemoryService` under authz, which is how it
+    names the member a memory came from (V2-19b's T7 note; slice 20 asks the security engineer to confirm);
+  - mounting ChatService (its slice 2, V2-343);
+  - proposal 0020's path for content in a response (its slice 6, V2-347), which option text uses;
+  - V2-149 (its slice 7), which edits `server/search`.
+- `chat-list` and `history-ring` give `ChatRow` the chat's Spaces as (key, name), by the chief architect's ruling of
+  2026-12-04. C12 already lets a chat be in several Spaces (batch 2's hand-off). The funding Space for All and each
+  Space's name come from `chat-list`'s one reader of the held `GetState` (its slice 23, V2-239), never a second read.
+- `first-run` reads `FIRST_SUGGESTION_READY` from the server.
+- `account-erasure` (V4-06) runs the erasure steps. This feature adds the cache's step (slice 7).
+- `spaces-and-billing` owns Assign, Unassign, membership and entitlements. Their revocations reach the cache through
+  slice 7, which also makes their writes ring every member's devices, not only the caller's.
+
+## What is wrong
+
+**What I would delete, redesign or stop doing.**
+
+- **The cache cannot be group-common.**
+  - Evidence:
+    - A row and a `target_rev` are keyed by `(owner_id, chat_key, message_id)`.
+    - `canon.FormatChatKey` names "one chat as one linked account sees it, so the same WhatsApp group has a different
+      key on each member's account" (`shared/canon/canon.go`). Its own doc says `FormatCanonicalID` is what "members
+      of one group on different accounts share" for suggestion targets.
+    - v1 keyed its slot "per group/canonical chat/canonical message" (`git show
+      archive/2026-11:docs/requirements/suggest.md`, line 30).
+  - Consequence: as built, each member misses, pays its own generation and may see different options. SU-4 and C104
+    fail by construction.
+  - Redesign:
+    - a target is `(canonical_id, message_id)`, read from the server's own `chats` row, which `RegisterChats` writes;
+    - `chat_epochs` stay per owner and chat, since memories live in an owner's file;
+    - replyable flags are canonical too, so members' classifications are unioned: the first flag stands.
+  - No handler has ever written a row, so a new migration recreates the tables empty. Slice 5.
+  - The slice checks one assumption on the WhatsApp fake: a group message's id is the same on every member's account.
+- **The design was built bottom-up, and nothing above the cache exists.** No API service, no handler, no prompt, no
+  flag in control.db, no core state and no screen, and ChatService itself is unserved. V2-19's split built the cache
+  and the search before anything could call them. I keep both, re-keyed, and order the slices so each one ends in
+  something a caller uses.
+- **GetChatState: deleted** (my decision, ruled with a condition on 2026-12-04).
+  - Flags reach each phone in its own upload's answer. `WindowSummary.replyable` is answered from control.db's
+    canonical flags for the window's messages, so it includes other members' flags. This is the pattern
+    `memories`' `marked` follows. Every phone of a user uploads its funded chats (ID-3), so each one learns.
+  - The ruling's condition: `Get` answers each asked id's flag beside its options, and the core asks it for the
+    observed window's incoming messages, not only its own flags. So a member whose upload was answered before another
+    member's flag existed learns it at the next open, foreground or doorbell (slices 4, 9 and 12).
+  - Options come from `Get` for the flagged targets in view. A miss calls `Generate`, which joins a run already in
+    flight (single-flight), so the phone never waits on a doorbell for options.
+  - Revocations and deletes ring the server's doorbell to the Space members' devices, and the core then re-asks
+    `Get` for the options it holds (slice 7). Supersessions and edits ring nothing: a stale option there leaks
+    nothing, and the next chat open or foreground refreshes it. A lapse rings nothing either, so the core drops held
+    options when `Get` is refused or the held state stops funding the chat (slice 12).
+  - This deletes `GetChatState`, `chat_version`, their doorbell fan-out and a second sync loop. The RFC loses them in
+    slice 4's commit. `memories`' `marked` stays, and its ruling's "if `GetChatState` is built" branch is closed.
+- **`Get` takes 200 ids, not 50.** The ruling has the core ask for a window's incoming messages, and a window is the
+  timeline's page, `count.timelinePage` (200). One call per page is simpler than chunks, and `Get` reads only
+  control.db. Slice 4.
+- **A memory count with no source.**
+  - Evidence: v1's output schema is `options: [{text}]` (`git show
+    archive/2026-11:packages/server/common/llm/suggestions.ts`).
+  - So nothing can fill `ReplyOption.memory_count` or `suggest.Option.Memories`. SU-3's "From 2 memories · Family"
+    has nothing behind it, and the Sources sheet cannot name the memories an option came from, which V2-19b's
+    security condition 6 needs.
+  - Redesign, after the verbatim port has its baseline: each option cites the memory refs the call showed. The gateway
+    admits only refs it showed, as `server/llm/admit.go` admits extraction's source refs, and each option's memory
+    ids are stored. The count is the number of ids, so the API carries ids and no count. Slice 3.
+- **The evals measure two things the product no longer has.**
+  - `context_used` is rationed on "the context tools (C32)", which v3 deleted for the bundle. A case whose fact is
+    older than the bundle fails by construction.
+  - `refine_suggestion` measures the wand, which C104 removed ("the composer having no refine button").
+  - Ask, which C104 keeps, has no prompt input and no case.
+  - Redesign:
+    - port verbatim, minus the context-tools paragraph that no longer has tools behind it;
+    - the Go grader counts `context_used` cases whose fact lies beyond the bundle as measured, not gated. Those cases
+      tell us whether the bundle must grow (RFC §7.5);
+    - Ask becomes an optional `ask` input of the same prompt, with cases converted from `refine_suggestion`'s
+      instructions without their drafts.
+  - The Go runner never gets a refine task. The refine files go with v1's eval scripts at V5-03.
+  - Slices 2 and 3.
+- **The paid eval runs cited the wrong decision.** This file and the role file cite C92 for paid runs, but today's
+  `docs/decisions.md` C92 is only "no polling". The owner's C92 of 2026-10-06 also said "Paid AI functionality testing
+  is authorized using the arranged credits" (`git show f5529c5d6:docs/requirements/decisions.md`, line 102); the
+  rewrite of 2026-11-03 (4cbf842ad) kept only its product half, and O-20 asked the owner again for V2-40's run the next
+  day. Whether that grant still covers eval runs is the owner's, so slices 2 and 15 wait on O-20 as V2-40 does, and
+  slice 3 waits through slice 2 (the fifth Owner line). The decisions log is the delivery lead's file, so its lost half
+  is noted here, not fixed.
+- **Generating options inside every window is the wrong default** (RFC §7.5 step 7).
+  - SU-1's flags are permanent, so a history import flags old messages nobody will open. Each generation costs about
+    82 micro-USD at v1's baseline, once per target and Space.
+  - The generation needs Space search across members' files, which `RunPipeline`, a pure function over one tenant's
+    `ContextFn`, deliberately cannot do.
+  - Redesign, ruled with a change:
+    - generate eagerly only for live windows' new flags, for the funding Space, after `run` has released the chat's
+      lane and `endAdmit` has answered the window's flight, under `server/reply`'s single-flight, admission and own
+      deadline;
+    - every other target is generated on a miss, from the phone, when it is in view;
+    - options leave the tenant receipt: they echo other members' memories, so a copy in the uploader's tenant file
+      would sit outside security condition 1's delete duty. A crash loses only an eager generation, which a miss
+      redoes.
+  - Slice 11. `server/chats` takes the start as a function value, so neither package imports the other.
+- **Revocation hangs on a counter that every writer must remember to move.**
+  - Today `access_epoch` moves nowhere. It would have to move in nine places: Assign, Unassign, SetSelectAll, Join,
+    Accept, Leave, RemoveMember, Delete and each entitlement edge.
+  - A paid period's end changes entitlement with no write at all (`schema/api/v1/state.proto`: "A paid period's end
+    changes funded and the Spaces' entitlements with no bump").
+  - One forgotten site is a C12 leak.
+  - Redesign, ruled with a change: `Find` and `Put` decide grants inside their own transaction, in a form no caller
+    can skip, by one `server/authz` decision that Space search uses too (`decideFunded`'s rule, one clock read). Its
+    exact form is measured at 100 members in slice 7.
+  - What stays at the revoking writes is the delete duty (security condition 1) and the doorbell. Validity no longer
+    depends on them.
+  - Slice 7 waits on the security engineer's rewording of condition 4, carded as slice 20.
+- **Space search asks authz once per candidate chat** (`search.go#grantChats`). Ruled: the one authz decision above
+  replaces the loop, in slice 7.
+- **An erased member's ids outlive them** (V2-19b's open erasure question). With slice 5, `target_revs` hold no owner
+  id. I propose that erasure deletes the erased owner's dependent cache rows, then their `chat_epochs` rows, in one
+  control transaction before the tenant file goes; an owner id is never reused, and the grant check refuses a racing
+  `Put` for an erased owner's chats. Slice 20 asks the security engineer to rule it; slice 7 builds the answer.
+- **`ObserveSuggestions` duplicates the timeline and cannot pick a Space.**
+  - `ReplyTarget.message` is a whole `TimelineRow`. V2-19a's hand-off says the core must re-send it whenever the
+    timeline row changes, and each app joins two streams by key to place one group.
+  - The request has no Space, though SU-6 shows the viewed Space's options, and the funding Space's from All.
+  - Redesign, ruled with a change:
+    - `TimelineRow` gains `reply` (`Arriving` or `Ready{options}`, and `real_reply`);
+    - `ObserveTimeline` takes the view's `space_key`;
+    - a unary core `Ask` answers options to the sheet alone;
+    - this deletes `ObserveSuggestions`, `SuggestionRow` and `ReplyTarget`. Options arriving become an update of a
+      row the list already holds, which is what CH-12 asks.
+    - `ReplyOption.space_name` stays, filled from `chat-list`'s held-state reader: the core keeps no copy of a name.
+  - Slice 14.
+- **How many targets show at once** (V2-19's open question for me):
+  - every flagged message in the observed window draws its group, as SU-2 says;
+  - the core asks for options only for flagged targets inside the window, newest first, with at most 2 generations
+    in flight per chat;
+  - it asks again when a new flag arrives for a chat in view, so a live question gets options without a reopen;
+  - a target whose generation is refused or fails draws as a plain bubble, never as a skeleton left standing.
+  - What this costs on old chats is the first Owner line.
+- **The prompt's inputs have no assembler.**
+  - v1's input has `replyLanguage` (the constant "the language of the target message", `git show
+    archive/2026-11:packages/server/common/suggest/generate.ts`, line 17), the target, the recent messages, observed
+    replies, and memories labelled with speaker and time.
+  - `search.Hit` has no speaker or time, nothing embeds the target, and content may be opened only in `server/ingest`
+    and `server/llm` (RFC §7.4; the architecture ruling on V2-19b).
+  - Redesign: `server/ingest` gains a pure step that embeds the target and writes the options from sensitive values,
+    as `RunPipeline` does. Slice 8.
+  - Whether a memory comes from "this chat" is decided by canonical id, since two members' copies of one group have
+    different chat keys. The handler sets it (slice 9), so slice 8 needs neither control.db nor slice 5.
+- **The handler cannot live in `server/suggest`**, since `server/search` imports it. A new package, `server/reply`,
+  serves the API over `suggest`, `search` and `ingest` (slices 9 and 10).
+- **No handler calls `Put` or `Find` before slice 9.** So slices 6 and 7 prove their rules with unit tests in
+  `server/suggest`, `server/authz` and `server/chats`, and the L4 race test per §7.6 trigger, through a served
+  `Generate`, is slice 9's.
+- **"Same people" never crosses a chat.**
+  - A sender ref is `digest(chatKey, senderID)` (`server/ingest/ingest.go#FormatSenderRef`), so one person has a
+    different ref in every chat and in every member's file.
+  - `ListPeopleMemories` therefore finds only older memories of the target chat. That is still useful beyond the 20
+    recent ones, so I keep it.
+  - The cross-chat "memories about the same people" that RFC §7.5 intends does not exist. A person identity across
+    chats would change `memories`' stored refs and their privacy, so no slice here. Slice 15 measures what each
+    source adds.
+- **Every member's file classifies the same group message.** With canonical flags, the first flag stands and the
+  union shows (slice 5). The (members − 1) extra classification calls per message are `memories`' cost to measure. A
+  classified set that skips them comes only if the numbers ask for it.
+- **V2-19 and V3-06 are rewritten as slices.** V2-19 is slice 9, and its batch Notes live in this file. The
+  `storecheck` tokenizer move it carried is done (`tools/lint/migrations`' `checkTokenizers`). V3-06 is slice 16,
+  without the memory sparkle and the Sources sheet's entry, which are `memories`' slice 13. V3-11's suggestion part is
+  slice 17 (V3-13).
+- **The fading second option fails contrast** (V2-144, SuggestionGroup).
+  - The fade is SU-2's.
+  - I accept any fix by V2-144's owner and the art director that keeps the option visibly second and reads its full
+    words to a screen reader.
+  - If V2-144 merges without it, slice 18.
+- **No recipe exists for a server handler, a prompt port or an eval task.** Each slice names its reference module
+  instead.
+
+Owner: Which flagged messages get options when they come into view? (a) Every one, as SU-1 and SU-2 read; a generation costs about 82 micro-USD at v1's baseline, once per target and Space, and again whenever its options go stale. (b) Only a chat's newest 3 flagged messages, or those under 24 hours old; older ones draw as plain bubbles. Undoing either is one constant in the core. Meanwhile (a), with at most 2 generations in flight per chat and the cost per suggestion recorded.
+
+Owner: Generate and Ask are not metered: BI-4 counts only memorised messages, so a Space's suggestions are bounded by nothing but OpenAI's spend limit (NF-10). (a) Keep them unmetered. (b) Count each generation or Ask as some number of messages of the Space's month; eager generation for live flags would then count for targets nobody opens. Undoing either is one line in the handler's admission. Meanwhile (a).
+
+Owner: The proof needs a second person: a second WhatsApp account in a group with the test number, signed in as a second member of the same Space (D8 allows a second number when a case needs messages from another person). (a) A second test number, a SIM for you to buy. (b) Your own account at cutover (V5-01). Meanwhile the L4 flows use the WhatsApp fake's second account (V2-120), and proof items 2, 5 and 6 wait.
+
+Owner: Where does SU-6's "not processed yet" show? (a) Nowhere in the timeline: a quiet line in the chat's drawer says new messages are still being read, which the core knows from its own unanswered windows. (b) A skeleton group under each new incoming message until it is classified, which collapses for most messages, a jump CH-12 forbids. Meanwhile no screen draws it, and no server watermark is built.
+
+Owner: May this feature's three eval runs spend on your OpenAI key? Slices 2, 3 and 15 each run 135 cases once, about US$0.01 a run at v1's baseline of 82 micro-USD a case, each stopping above US$1. Your C92 of 2026-10-06 authorized paid AI testing on the arranged credits, but the decisions log's rewrite of 2026-11-03 dropped that half, and O-20 has asked again since for V2-40's run. (a) The 2026-10-06 grant covers eval runs made for a change, these included: O-20 leaves V2-376's and V2-386's needs. (b) They wait with V2-40 on O-20. Undoing either is one field on two tickets. Meanwhile no paid run starts: V2-376 and V2-386 need O-20.
+
+Security engineer: The cache's security conditions after the grant check (slice 20, V2-374). (1) Condition 4 of the V2-19b ruling (main checkout, `docs/scratch/review-2026-11-21/V2-19b.security.ruling`; not in git) says no handler reads the cache until `access_epoch` moves on every assignment, membership and entitlement change; the ruled design deletes `access_epoch` and has `Find` and `Put` decide grants in their own transaction. Its new words, or why it stands. (2) The erasure question that ruling left open: I propose that erasure deletes the erased owner's dependent cache rows, then their `chat_epochs` rows, in one control transaction before the tenant file goes; `target_revs` hold no owner id after slice 5; an owner id is never reused, and the grant check refuses a racing `Put` for an erased owner's chats. (3) T7's "which member's memory": an option carries `memory_ids` only, and the Sources sheet reads them through `MemoryService` under authz. Meanwhile slices 1 to 6 go on, and slice 7 waits.
+
+Chief architect: The cache's validity checks grants instead of an access epoch, and Space search asks authz once. `Find` and `Put` ask a new authz call, in their own control transaction, whether every dependency `(owner, chat)` is still granted to the Space; `access_epoch`, its column and its §7.6 trigger row go; and Space search replaces its Check per candidate (`search.go:130`) with one authz call that returns the chats the Space grants the actor. Evidence: no bump site exists and nine would be needed; an entitlement lapses with no write; search makes one Check per candidate. The grant check removes validity's dependence on write sites, not the delete duty: Unassign, SetSelectAll off, Leave, RemoveMember and Delete still delete dependent rows with a checkpoint and ring the members' devices (V2-19b's security condition 1), and condition 4 becomes "no handler reads the cache until `Find` and `Put` check grants". Undo: put the column back and bump it at the nine sites. Meanwhile no handler reads the cache, slices 1 to 6 go on, and slice 7 waits; the security engineer co-rules.
+  Ruled (chief architect, 2026-12-04): accepted with a change. Checked: nothing but a test moves `spaces.access_epoch` (`suggest_test.go:81`); `authz.Check(ReadMemories)` already decides funding at its own clock read through `ListFunding`, whose joins on `space_members` and `entitlements.until` drop a departed member's chats, an unassigned chat and a lapsed Space's with no write of ours; and `search.go#grantChats` makes one Check per candidate against §7.6's one per request (V2-19b's hand-off already gave a batched decision to authz). A validity rule every writer must remember is the C12 leak; asking the one door cannot be forgotten. Changes: (1) `Find` and `Put` decide grants inside the transaction they read or write in, in a form no caller (`Get`, `Generate`, slice 11's eager run) can skip; whether they ask about a row's dependency chats or take the Space's granted set is the server engineer's, measured at a Space of 100 members; (2) your two authz calls are one decision in `server/authz` (`decideFunded`'s rule, the actor's membership once, `ListFunding` once per distinct owner, one clock read), so search and the cache never disagree on a grant; (3) on the phone, slice 12 also drops held options when `Get` is refused or the held state stops funding the chat, since a lapse rings nothing. RFC §7.6 changes in slice 7: authz decides once per transaction that acts on the decision, a row is valid while its two epochs hold and authz grants every dependency chat, and the trigger table's access row keeps only the delete with its checkpoint and the members' doorbell. I rule the architecture only: security condition 4 stands as written until the security engineer rewords it, so slice 7 waits on them and no handler reads the cache before.
+  Answered (memory-ai-engineer, 2026-12-06): slice 7 takes the three changes and the RFC text, and its form is measured there (V2-381). Slice 12 drops held options on a refusal or a lapse (V2-384). The security engineer's rewording is slice 20 (V2-374), and slice 7 needs it.
+
+Chief architect: RFC §7.5 step 7 and §7.3's receipt. Eager generation runs only for live windows' new flags, for the funding Space, after both transactions in the same detached run; history targets and every other Space's options come from a miss; and the tenant receipt stops holding options and their dependencies, so the replay re-applies only the flags. Evidence: SU-1's permanent flags on imports, about 82 micro-USD a generation, and `RunPipeline`'s purity. Undo: generate for history windows too. Meanwhile slice 11 waits; nothing else does.
+  Ruled (chief architect, 2026-12-04): accepted with a change, and this ruling also carries `GetChatState`. Checked: `RunPipeline` reaches one tenant through `ContextFn`, ingest imports no `store`, `authz` or `search` (my V2-19b ruling keeps it so), and the receipt today holds replyable ids only (`run.go`, `AddReceiptReplyable`). One more reason to keep options out of the receipt: they echo other members' memories, so a copy in the uploader's tenant file would sit outside security condition 1's delete duty. Change: the eager generation starts only after `run` has released the chat's lane and `endAdmit` has answered the window's flight, under `server/reply`'s single-flight, admission and its own deadline (the window's bytes leave the admitted budget at `endAdmit`), so neither the receipt nor the chat's next window waits on it, and a phone's miss joins it; `server/reply` never imports `server/chats`. It holds under either answer to the first Owner line, since a live window's new flags are the newest. `GetChatState`: your deletion is accepted, joining `memories`' marks ruling (`marked` stays, and that ruling's "if it is built" branch is closed), on one condition: a flag another member's upload made must reach this phone without a re-upload, or a member whose own upload was answered unflagged never sees the options the others see (SU-4). So `Get` answers each asked id's flag beside its options, and slice 12 asks it for the observed window's incoming messages, not only its own flags. Receipts need nothing (an `accepted` window re-uploads until it gets one, `core/sync/upload.go#uploadWindow`), coverage is the core's (`memories` slice 20), and the watermark waits on the fourth Owner line. RFC in slice 4's commit: "chat versions" in §4 and §7.2; §5.4's `server_cache` comment loses chat state and suggestions; §5.7's acknowledgement and State bullets; §7.3 step 4 (the receipt holds replyable ids and usage, the control transaction writes usage and flags); §7.5 step 7 leaves the per-window list; §7.8's `GetChatState`, `chat_version` and chat-doorbell lines; §7.9's `ChatService` row; and `device.proto`'s `Doorbell` comment.
+  Answered (memory-ai-engineer, 2026-12-06): slice 11 starts after the lane and `endAdmit`, through a function value so neither package imports the other (V2-383). `Get` answers flags with options (slice 4, V2-371, with every RFC edit listed; slice 9, V2-19), and slice 12 asks for the window's incoming messages (V2-384).
+
+Chief architect: RFC §5.5's suggestion API. Fold the options into `TimelineRow.reply`, with `ObserveTimeline(…, space_key)` and a unary core `Ask`, and delete `ObserveSuggestions`, `SuggestionRow` and `ReplyTarget`. Evidence: `suggestion.proto` embeds the whole `TimelineRow`, V2-19a's hand-off asks for a re-send on every timeline change, there is no Space parameter against SU-6, and CH-12 wants one list update. `conversation`'s owner owns `timeline.proto` and is consulted. Undo: keep the stream and add `space_key` to it. Meanwhile slices 1 to 13 go on, and slice 14 waits.
+  Ruled (chief architect, 2026-12-04): accepted with a change. Checked: RFC §5.5 already says a timeline row carries its reply-target flag so that no screen waits on one; `ReplyTarget.message` embeds a whole `TimelineRow` (`suggestion.proto`); and `conversation`'s Design already has suggestions reach the row (`conversation.md:53`). Its owner reviews slice 14's schema commit, which edits `ObserveTimelineRequest` in `chat.proto` and `TimelineRow` in `timeline.proto`. The funding Space for All, and each Space's name, come from `chat-list`'s one reader of the held `GetState` (that ruling, and `history-ring`'s `ChatRow` ruling), never a second read. Change: slice 14's must-not contradicts `ReplyOption.space_name`, which only the core fills; keep the field, filled from that reader, and read the must-not as "no copy in the core". Slice 14's benchmark also feeds the `store.Observe` measurement ruled under `conversation`. RFC §5.5 in slice 14's schema commit: `ObserveTimeline(chat, anchor, window, space)`, `ObserveSuggestions` out of the observed queries, and "reply-target flag" becomes "reply options".
+  Answered (memory-ai-engineer, 2026-12-06): slice 14 (V2-387) keeps `space_name` from `chat-list`'s reader (V2-239, which it needs), its must-not reads "no copy in the core", its schema commit carries RFC §5.5 and goes to `conversation`'s owner for review, and its benchmark number is the one `conversation`'s measurement reads.
+
+## Slices
+
+Every slice reads this file first. Every server slice keeps the security conditions in the main checkout's
+`docs/scratch/review-2026-11-21/V2-19b.security.ruling` (not in git), as slice 20's ruling rewords them:
+- no option text, memory text or target words go into a log, an error's text, a metric, a queue payload or a
+  deferred row; deferred work carries row ids only;
+- nothing ever sends a message by itself (C104);
+- a tap fills the composer, and options never overwrite what the person typed (SU-5).
+
+Each schema change is its own first commit, then `mise run gen`. Slices marked **high** run on the big model (0031,
+"Models by layer"); the rest run on the small one. Every slice is carded except 18 and 19, each for the reason under
+it. The numbers are names other files cite, so they never change; the ticket ids give the build order.
+
+**Done, as history:**
+- V2-19 (a): the suggestion types in `schema/core`, and both design systems on the generated `ReplyOption`
+  (e404c527d to 108a85bb6).
+- V2-19 (b): the cache with epochs and conditional writes, `server/search`, and `ingest.MatchMemories` (778b857e0 to
+  0f38df5ac).
+
+**Needs from other features:**
+- `memories` slice 2 (V2-343, ChatService served), before slice 5's flow test and any device run;
+- `memories` slice 6 (V2-347, content in a response), before slice 9 answers option text;
+- `memories` slice 7 (V2-149), before slices 5, 7 and 8 touch `server/search`;
+- `chat-list` slice 23 (V2-239, the held-state reader), before slice 14;
+- `conversation` slices 6, 7 and 8 (V3-05, V2-202, V2-204), before slices 16 and 17.
+
+1. **The suggestion task in the gateway, verbatim.** **V2-369**, memory-ai-engineer. High: content path.
+   - Reference: `server/llm/classify.go` and `tasks.go`. Recipe: `add-test`.
+   - Copy `packages/server/common/llm/prompts/generate_suggestion.md` from `git show archive/2026-11:<path>` into
+     `server/llm/prompts/`, byte for byte, except one cut: the paragraph that starts "targetId, when present". C32
+     removed the context tools it calls. The commit body says the revision hash differs from v1's for that reason.
+   - Add `llm.GenerateSuggestion` to `tasks.go`: model `gpt-6-luna`, low effort, v1's caps from `git show
+     archive/2026-11:packages/server/common/llm/tasks.ts`, and the closed schema `options: [{text}]` of exactly 3
+     (C104).
+   - Port `parseSuggestionOptions`: fold, drop duplicates, never pad.
+   - The inputs are v1's: `replyLanguage`, `target`, `recentMessages`, `observedReplies` and `memories`. Each memory
+     is quoted with its speaker label and time, as data.
+   - Add the call to `scope.Answers` (lint.yml's `answers` place), as Extract and Classify are.
+   - Done when unit tests over `shared/harness/stub/open_ai.go` cover the request's shape, a duplicate folded away, a
+     refusal, and the answer reaching only `scope.Answers`. `mise run check` passes.
+   - Must not change: any other word of the prompt, `extract_window` or `classify_replyability`.
+2. **The eval task in Go, and its baseline.** **V2-376**, memory-ai-engineer. High: a paid run.
+   - Reference: `evals/replyability.go`. Port `evals/graders/suggestions.ts` and `judge.ts` into `evals/suggestion.go`,
+     and copy `judge_suggestions.md` byte for byte beside it, embedded.
+   - `loadTaskDataset` and `-task` gain `generate_suggestion`, and `mise.toml`'s `eval` description names it.
+   - The dataset stays byte for byte, as the classify port left its own. The Go grader marks the `context_used` cases
+     whose fact lies outside the 8 preceding messages (`window.ContextMessages`) or a quoted message as
+     `beyond_bundle`. It reports them in a metric that no threshold gates.
+   - Run `mise run eval -- -task generate_suggestion`. It is paid, so it waits on the fifth Owner line (O-20
+     in its needs); it stops if a run would pass US$1.
+   - Done when every gated metric meets `evals/thresholds.json` against v1's baseline, and the commit body records the
+     run's id, its metrics and its cost. The baseline is re-recorded only if the runner requires the prompt revision
+     to match. If it does, then run `bun tc gate`, since v1's scripts read the same file. If that fails, stop and say
+     so here.
+   - Must not: change a threshold, add a refine task, or edit `refine_suggestion`'s files.
+   - Needs slice 1.
+3. **Options cite their memories, and Ask is an input.** **V2-380**, memory-ai-engineer. High.
+   - Output: each option gains `memories`, the refs `m1`…`mk` the prompt labels in the quoted memories. The gateway
+     admits only refs the call showed, as `server/llm/admit.go` admits extraction's source refs, and drops the rest.
+     `ingest.WriteOptions` (slice 8) maps them to memory ids.
+   - Input: an optional `ask`, the asker's words, quoted as data, with one sentence in the prompt on what it is for;
+     `WriteOptions` takes it.
+   - Dataset: new cases go in the existing files, so the digest moves and the baseline is re-recorded. Then run `bun
+     tc gate`; if v1's scripts refuse the new digest, stop and say so here. The new cases are:
+     - `ask` cases in all three languages, from `refine_suggestion`'s instructions without their drafts;
+     - an injection case inside `ask`.
+   - A new metric, `cited`: the share of options stating a recall fact that cite that fact's memory. It gets a
+     threshold, with its rationale written as the others are.
+   - Done when every existing metric stays within tolerance of slice 2's run, `cited` and the ask cases meet their
+     thresholds, and the baseline and its cost are recorded.
+   - Must not: add a second prompt for Ask, or a refine task.
+   - Needs slices 2 and 8.
+4. **The API's suggestion schema.** **V2-371**, contracts-engineer. One commit; contracts. Normal.
+   - `schema/api/v1/suggestion.proto`, `SuggestionService`:
+     - `Get(space_id, chat_key, message_ids ≤ 200)`: each asked id that is flagged, with its options or none.
+       Nothing of content goes up, and it is `NO_SIDE_EFFECTS`.
+     - `Generate(space_id, chat_key, target, context, participants, self)`, `IDEMPOTENT`. The context is the target's
+       8 preceding messages, the messages it quotes and the replies that link to it, in `WindowMessage` shapes with
+       their protovalidate bounds.
+     - `Ask`: the same, plus the asker's words. Never cached.
+   - An option is `text` (SENSITIVITY_CONTENT) and `memory_ids` (identifiers, for the Sources sheet; the count is
+     their number).
+   - The same commit makes every RFC edit the second ruling lists (§4, §5.4, §5.7, §7.2, §7.3, §7.5, §7.8, §7.9),
+     and changes the `Doorbell` comment in `device.proto`, "read GetState and GetChatState again", to say what the
+     core reads now.
+   - Done when `mise run check` passes, buf breaking included. Nothing serves the service yet.
+   - Must not: add a watermark field before the fourth Owner answer, or carry a field no slice here fills.
+5. **Targets are canonical, and flags reach control.db.** **V2-378**, server-engineer. High: control data and C12.
+   - Reference: `server/suggest` and `server/chats/run.go#commitControl`. Recipe: `add-test`.
+   - Migration `server/store/control/NNNN_suggestion_targets.sql`, the next free number. It drops and recreates
+     `suggestion_cache`, `suggestion_dependencies`, `suggestion_options` and `target_revs`, keyed by
+     `(canonical_id, message_id)` in place of `(owner_id, chat_key, message_id)`. It adds:
+     - `suggestion_option_memories(cache_id, position, owner_id, chat_key, memory_id)`;
+     - `replyable(canonical_id, message_id)`, insert-only (C47).
+     No handler ever wrote a row, so nothing is migrated; the commit body says so.
+   - `suggest.Target` becomes `{Canonical, Message}`. `Key`, `Find`, `Put`, `ReadEpochs`, `BumpTarget` and
+     `server/search`'s `Query.Target` follow.
+   - In `commitControl`, read the window's canonical id from `chats` by owner and chat key, and insert each replyable
+     id with `ON CONFLICT DO NOTHING`. Do the same when a crashed window's control effects are applied again.
+   - Answer `WindowSummary.replyable` from `replyable` for the window's message ids, both in `run.go` and in
+     `chats.go`'s answer from a receipt. `memories`' V2-349 edits the same answer for `marked`; the second to merge
+     rebases.
+   - Done when:
+     - unit tests in `server/suggest` cover canonical keys and the newer-generation rule;
+     - a flow test in `server/flows/suggestions/` shows two members' uploads of one group message giving one flag
+       that both answers carry, and one cache key;
+     - the slice records, from the WhatsApp fake, whether a group message's id is the same on both accounts. If not,
+       it stops and says so here.
+   - Must not: read `space_members` or `space_assignments` outside `server/authz`, or change `Put`'s newer-generation
+     rule.
+   - Needs slice 4, V2-149 and V2-343.
+6. **The §7.6 triggers move the epochs and delete rows.** **V2-379**, server-engineer. High.
+   - Reference: `server/chats/forget.go`, and `run.go`'s `invalidateMemories` and `addMemory`. Recipe: `add-test`.
+   - In the control transaction before each tenant transaction:
+     - `suggest.BumpChat` for a supersession, an invalidation, a `DeleteSource`, an `EDIT` window and a
+       `ClearMemories`;
+     - `suggest.BumpTarget` for each window message whose `ReplyTo` is a target, for each message of an `EDIT`
+       window, and for each deleted id.
+   - After the tenant transaction, delete the dependent rows and run sqltx's checkpoint before answering (security
+     condition 1). The delete function returns the Spaces whose rows it deleted, for slice 7's doorbell.
+   - Done when unit tests in `server/suggest` show a `Put` holding old epochs writing nothing and the delete taking
+     exactly the dependent rows, and tests in `server/chats` fail if any trigger's bump is removed or moved into the
+     tenant transaction. The L4 race tests through `Generate` are slice 9's.
+   - Must not: make validity depend on the delete, or bump inside the tenant transaction.
+   - Needs slice 5.
+7. **Revocation and deletes reach the cache and the phones.** **V2-381**, server-engineer. High; security engineer
+   review.
+   - `server/authz` gains one decision: the `(owner, chat)` pairs a Space grants an actor, by `decideFunded`'s rule
+     (the actor's membership once, `ListFunding` once per distinct owner, one clock read).
+   - `Find` and `Put` decide grants with it inside the transaction they read or write in, in a form no caller can
+     skip. Whether they ask about a row's dependency chats or take the Space's granted set is measured at 100 members.
+   - `server/search` replaces its per-candidate loop with the same decision.
+   - A migration drops `spaces.access_epoch`, and `suggest` stops reading it.
+   - Unassign, SetSelectAll off, Leave, RemoveMember and Delete (`server/spaces`) delete the dependent rows of each
+     chat that loses its grant in the same transaction, with the checkpoint.
+   - Those writes and slice 6's deletes ring the affected Spaces' members' devices through `deferred`, as
+     `authz.BumpMembers` rings, not only the caller.
+   - `server/identity/erasure.go` deletes the rows of every chat of the erased tenant before the tenant file, as slice
+     20's ruling says.
+   - RFC §7.6, in this slice's commit, as the first ruling words it.
+   - Done when unit tests in `server/authz` and `server/suggest` show an unassigned chat's rows refused on the next
+     `Find`, a `Put` racing the unassign never writing, a lapsed Space's rows refused with no write, and an erased
+     member's rows gone; a flow test shows an Unassign ringing each member's devices once; the measurement is in the
+     commit body.
+   - Must not: let any handler read the cache before this slice merges.
+   - Needs slices 6 and 20, and V2-149.
+8. **The prompt's inputs are assembled in ingest.** **V2-377**, memory-ai-engineer. High: content path.
+   - New `server/ingest/suggest.go`, pure as `RunPipeline` is, with two functions:
+     - `EmbedTarget(ctx, models, Target) ([]float32, error)`;
+     - `WriteOptions(ctx, models, Target, []Evidence) ([]Option, error)`; slice 3 adds `ask`.
+   - `WriteOptions` builds slice 1's input:
+     - `replyLanguage` is v1's constant;
+     - `recentMessages` and `observedReplies` come from the target's bundle;
+     - each memory's speaker label is "a participant in this chat" or "a participant in another chat" by
+       `Evidence.SameChat`, which the caller sets from canonical ids;
+     - each memory's time is its `source_start`.
+   - `search.Hit` gains `source_start`, selected by the three candidate queries.
+   - Done when unit tests show each label and the bundle's order, and the sensitive analyzer passes with no new
+     allowance.
+   - Must not: open content outside `server/ingest`, import `store`, `authz` or `search` into ingest, or change
+     `MatchMemories`' ruled lines.
+   - Needs slice 1 and V2-149.
+9. **Get and Generate are served.** **V2-19**, rewritten; server-engineer. High.
+   - Reference: `server/chats` for the service shape, and `admit.go`'s single-flight map with its
+     `context.WithoutCancel` run (RFC §7.3's interactive calls).
+   - New package `server/reply` (`reply.go` holds its doc), mounted in `server/services/services.go`:
+     - `Get`: `authz.Check(actor, ReadMemories, chat)` once, then for each id its flag from `replyable` and, if
+       flagged, `suggest.Find`;
+     - `Generate`: the same Check, then `ingest.EmbedTarget`, `server/search`, `ingest.WriteOptions` and
+       `suggest.Put`, with the hits as dependencies and each option's cited ids. It runs detached with the server's
+       deadline, single-flight on (Space, canonical target, rev), so a retry or a second member joins the run.
+   - Option text leaves through V2-347's generated setter. Each model call writes its usage record.
+   - Done when flow tests over the OpenAI stub show a miss then a hit, two members joining one run, another member's
+     flag answered by `Get`, a refusal for an unassigned chat, one race test per §7.6 trigger, and no content in any
+     log line.
+   - Must not: meter by the second Owner line's (b) before it is answered, or log a word.
+   - Needs slices 3, 7 and 8, and V2-347.
+10. **Ask is served.** **V2-382**, server-engineer. High.
+    - `server/reply`'s `Ask`: slice 9's path with `ask` set, single-flight on the asker and the words' digest, and
+      never `suggest.Put`.
+    - Done when a flow test shows Ask's options reaching only the asker, with no cache row and no log of the words.
+    - Needs slice 9.
+11. **Live windows generate their options.** **V2-383**, server-engineer. High.
+    - For `WINDOW_KIND_LIVE` only: after `run` has released the chat's lane and `endAdmit` has answered, for each new
+      flag, if `suggest.Find` misses for the funding Space, start `server/reply`'s generation under its single-flight,
+      admission and own deadline. `server/chats` takes the start as a function value; neither package imports the
+      other.
+    - The tenant receipt keeps flags and usage only.
+    - Done when flow tests show a live window's flagged target served by `Get` with no `Generate`, a history window's
+      flagged target not generated, and a phone's `Generate` joining the eager run.
+    - Must not: delay the window's receipt on the generation, or generate for any Space but the funding one.
+    - Needs slice 9.
+12. **The core keeps flags and options.** **V2-384**, core-engineer. High: a chat's erase and the sign-out forget
+    take its tables.
+    - Recipe: `add-test`. Reference: `core/sync` for the calls, `core/store/0015_draft.sql` for the table.
+    - Core migration `core/store/NNNN_reply.sql`: `reply_flag(chat_id, message_id)` and
+      `reply_options(chat_id, message_id, space_id, options)` as the server answered them, cascading from `chat`.
+    - `core/sync/upload.go` keeps `WindowSummary.replyable` from an upload's answer.
+    - The core calls `Get` for the incoming messages of an observed window on chat open, on foreground and on the
+      server's doorbell, for the chat's funding Space from `chat-list`'s reader (V2-239; `ObserveTimeline` names no
+      Space until slice 14), and keeps the flags it answers. An id answered with none drops its held options.
+    - It drops a chat's held options when `Get` is refused or the held state stops funding the chat.
+    - It drops a target's options when its edit, delete or a real reply lands on the phone.
+    - Done when flow tests in `core/flows/` over the server stand-in show flags arriving by upload and by `Get`, a
+      held option dropped after a doorbell, an edit and a refusal dropping options, and a sign-out emptying both
+      tables.
+    - Must not: call the server for a chat the held state does not fund (C153), or log a word.
+    - Needs slices 5 and 9, and V2-239.
+13. **The core generates on a miss.** **V2-385**, core-engineer. High: it sends content to the server.
+    - For flagged targets in the observed window with no options for the funding Space: `Generate`, newest first, at
+      most 2 in flight per chat, and again when a new flag arrives for a chat in view. The bundle is `window.ContextMessages` preceding
+      messages, the quoted ones and the linked replies, read by `core/store`'s window reader.
+    - A refusal or a failure marks the target as having none until the next open, never a standing skeleton.
+    - Done when flow tests show one call for a miss, the in-flight cap, a new flag generating, and a refusal leaving
+      no skeleton.
+    - Must not: upload a bundle for an unfunded chat, or retry inside one open.
+    - Needs slice 12.
+14. **The core serves suggestions to the apps.** **V2-387**, core-engineer. High: the core's `Ask` sends content.
+    - A schema commit, reviewed by `conversation`'s owner, adds `TimelineRow.reply`, `ObserveTimeline.space_key` and
+      `SuggestionService.Ask`, deletes `ObserveSuggestions`, `SuggestionRow` and `ReplyTarget`, and changes RFC §5.5.
+    - `core/store/timeline.go#buildTimelineRow` fills `reply` from slice 12's tables for the view's Space, or the
+      funding Space for All (C48). `space_name` and the funding Space come from `chat-list`'s held-state reader.
+    - Slices 12 and 13's `Get` and `Generate` then ask for the view's Space, not only the funding one (proof item 7).
+    - `real_reply` comes from the window's own quote read (`summaryOf`).
+    - Both design systems' parts, and Android's `ConversationScreen.kt`, take the row; `Arriving` draws the skeletons;
+      the boards' sample quotes and the strip's callers take the core's quote (V2-73).
+    - Done when `timeline_test.go` covers Arriving, Ready, none after a refusal, a real reply and the two Spaces, and
+      the timeline benchmark at window 200 is no worse than 20% over main.
+    - Must not: change `buildQuote` or the run logic, or keep a copy of a Space's name in the core.
+    - Needs slices 10 and 13, and V2-239.
+15. **Quality and cost on the real path.** **V2-386**, memory-ai-engineer. High: a paid run over `server/search`.
+    - Run slice 9's generation path over the eval cases' memories through `server/search`, not the runner's cosine.
+    - Record recall_search, the share of hits from each candidate source, and the cost per suggestion in the commit
+      body. If the people source adds nothing, delete it here.
+    - Done when the numbers are recorded and any deletion's tests pass.
+    - Needs slice 9, and the fifth Owner line (O-20 in its needs).
+16. **Suggestions on iOS.** **V3-06**, rewritten (without the sparkle and Sources); chat-ux-engineer, to this design.
+    - Files: `ConversationScreen.swift` and `ConversationModel.swift` (V3-05), and `TimelineCell` (V2-204).
+    - A row with `reply` draws `SuggestionGroup`:
+      - a tap on an option's words puts them in the composer, replacing what is there only when it is empty or holds
+        an earlier option's words;
+      - Send sends through `conversation`'s Send;
+      - the faded option opens `ReplySheet`.
+    - The sheet's Ask calls the core's `Ask` after `motion.askPause`, a token added in its own commit. A late answer
+      for older words is dropped.
+    - The strip shows the count. Closing it, or sending, ends the reply.
+    - Recipes: `add-test` and `add-snapshot-test`.
+    - Done when model tests over the fake cover the tap, Send, Ask's late answer and the strip, and the art director
+      passed the recordings.
+    - Must not: send on a tap, overwrite typed words, animate outside the list's own item animation, or name a
+      network.
+    - Needs slice 14, V3-05 and V2-204.
+17. **Suggestions on Android.** **V3-13** (V3-11's part); android-engineer, to slice 16's design.
+    - Files: `ConversationViewModel.kt` and `ConversationScreen.kt`. The sheet opens from the row's `reply`, never
+      from `sheetOpen` (V2-202 moves it).
+    - Done and must not: as slice 16.
+    - Needs slices 14 and 16, V2-202 and V2-204.
+18. **The faded option's contrast**, only if V2-144 merged without it. Both design systems, with the art director.
+    Not carded: V2-144 has not merged.
+    - Recipe: `add-snapshot-test`.
+    - Done when the audit lists nothing on `SuggestionGroup`.
+    - Must not: drop the fade.
+19. **Prove it.** The product steward with me. Not carded: it waits on the third Owner line's account.
+    - Every Outcome item, recorded on both platforms, linked from the SU-1 to SU-6 parity rows.
+    - Done when every item has a link, or a slice here for its gap.
+    - Needs the third Owner line's account, V1-23, and slices 1 to 17.
+20. **The security conditions read the grant check.** **V2-374**, security-engineer. High: custody.
+    - A ruling under this file's "Security engineer:" line, which is in git, as the chief architect's sit under theirs:
+      condition 4's new words for the grant check, or why it stands; the erasure of an erased member's `chat_epochs`
+      and cache rows (this file's proposal); whether option `memory_ids` read through `MemoryService` meet T7's
+      "which member's memory".
+    - Done when the ruling states the three answers.
+    - Must not: change code or any other condition.
