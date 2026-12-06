@@ -5,8 +5,8 @@ package computer.telephone.core.client
 
 // SignInProvider names the identity provider. The core maps it to api.v1.Provider for server calls.
 enum class SignInProvider(override val number: Int) : ProtoEnum {
-    GOOGLE(1),
-    APPLE(2),
+    APPLE(1),
+    GOOGLE(2),
     // The provider for local dev builds.
     DEV(3),
 }
@@ -47,7 +47,7 @@ data object ObserveSessionRequest : ProtoCodec<ObserveSessionRequest> {
 
 // ObserveSessionResponse follows the RowChange convention for the device's single session row.
 data class ObserveSessionResponse(
-    // Set when rows replace the snapshot.
+    // Set when rows replace the whole list.
     override val snapshot: Boolean = false,
     // The current session in a snapshot, or the row a change updates.
     override val rows: List<SessionRow> = emptyList(),

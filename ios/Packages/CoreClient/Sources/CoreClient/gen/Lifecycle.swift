@@ -24,11 +24,11 @@ public struct StartRequest: Hashable, Sendable {
     /// Callers that do not sign in may leave it absent.
     public var device: DeviceDescription?
     /// This build's public client IDs and redirect scheme, set by the build configuration when it offers a provider.
-    public var identity: IdentityProviders?
+    public var identity: ProviderClients?
     /// The local dev server's sign-in key. Only dev:* tasks set it.
     public var devSignInKey: String
 
-    public init(dataDirectory: String = "", serverUrl: String = "", device: DeviceDescription? = nil, identity: IdentityProviders? = nil, devSignInKey: String = "") {
+    public init(dataDirectory: String = "", serverUrl: String = "", device: DeviceDescription? = nil, identity: ProviderClients? = nil, devSignInKey: String = "") {
         self.dataDirectory = dataDirectory
         self.serverUrl = serverUrl
         self.device = device
@@ -37,9 +37,8 @@ public struct StartRequest: Hashable, Sendable {
     }
 }
 
-/// DeviceDescription is the platform and model that the core reports at sign-in.
+/// DeviceDescription is the platform and model the core maps to api.v1.DeviceDescription for server sign-in.
 public struct DeviceDescription: Hashable, Sendable {
-    /// The platform making the call.
     public var platform: DevicePlatform
     /// The platform's model, from utsname.machine or SIMULATOR_MODEL_IDENTIFIER on iOS and Build.MODEL on Android.
     /// It is never the name the person gave the device.
@@ -51,8 +50,8 @@ public struct DeviceDescription: Hashable, Sendable {
     }
 }
 
-/// IdentityProviders is the public provider configuration for this build.
-public struct IdentityProviders: Hashable, Sendable {
+/// ProviderClients holds the public client IDs and redirect scheme for this build.
+public struct ProviderClients: Hashable, Sendable {
     /// The Google iOS client ID for the web authentication session.
     public var googleIosClientId: String
     /// The Google Web client ID Android's Credential Manager uses as the server client ID.
@@ -141,14 +140,14 @@ extension StartRequest: ProtoMessage {
         var dataDirectory: String = ""
         var serverUrl: String = ""
         var device: DeviceDescription? = nil
-        var identity: IdentityProviders? = nil
+        var identity: ProviderClients? = nil
         var devSignInKey: String = ""
         while let tag = try r.next() {
             switch tag.field {
             case 1: dataDirectory = try r.string()
             case 2: serverUrl = try r.string()
             case 3: device = try r.message(DeviceDescription.self)
-            case 4: identity = try r.message(IdentityProviders.self)
+            case 4: identity = try r.message(ProviderClients.self)
             case 5: devSignInKey = try r.string()
             default: try r.skip(tag.wire)
             }
@@ -191,7 +190,7 @@ extension DeviceDescription: ProtoMessage {
     }
 }
 
-extension IdentityProviders: ProtoMessage {
+extension ProviderClients: ProtoMessage {
     init(proto r: inout ProtoReader) throws {
         var googleIosClientId: String = ""
         var googleWebClientId: String = ""

@@ -54,14 +54,13 @@ message StartRequest {
   // Callers that do not sign in may leave it absent.
   optional DeviceDescription device = 3;
   // This build's public client IDs and redirect scheme, set by the build configuration when it offers a provider.
-  optional IdentityProviders identity = 4;
+  optional ProviderClients identity = 4;
   // The local dev server's sign-in key. Only dev:* tasks set it.
   string dev_sign_in_key = 5 [(privacy.v1.sensitivity) = SENSITIVITY_SECRET];
 }
 
-// DeviceDescription is the platform and model that the core reports at sign-in.
+// DeviceDescription is the platform and model the core maps to api.v1.DeviceDescription for server sign-in.
 message DeviceDescription {
-  // The platform making the call.
   DevicePlatform platform = 1;
   // The platform's model, from utsname.machine or SIMULATOR_MODEL_IDENTIFIER on iOS and Build.MODEL on Android.
   // It is never the name the person gave the device.
@@ -75,8 +74,8 @@ enum DevicePlatform {
   DEVICE_PLATFORM_ANDROID = 2;
 }
 
-// IdentityProviders is the public provider configuration for this build.
-message IdentityProviders {
+// ProviderClients holds the public client IDs and redirect scheme for this build.
+message ProviderClients {
   // The Google iOS client ID for the web authentication session.
   string google_ios_client_id = 1 [(privacy.v1.sensitivity) = SENSITIVITY_NONE];
   // The Google Web client ID Android's Credential Manager uses as the server client ID.

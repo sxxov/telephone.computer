@@ -357,8 +357,8 @@ func (x *DeleteRefusal) Scan(src any) error { return scanStored(x, src, deleteRe
 
 // signInProviderStored is each SignInProvider case's stored name, as the CHECK in enums.sql lists them.
 var signInProviderStored = map[SignInProvider]string{
-	SignInProvider_SIGN_IN_PROVIDER_GOOGLE: "google",
 	SignInProvider_SIGN_IN_PROVIDER_APPLE:  "apple",
+	SignInProvider_SIGN_IN_PROVIDER_GOOGLE: "google",
 	SignInProvider_SIGN_IN_PROVIDER_DEV:    "dev",
 }
 

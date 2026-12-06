@@ -93,7 +93,7 @@ type StartRequest struct {
 	// Callers that do not sign in may leave it absent.
 	Device *DeviceDescription `protobuf:"bytes,3,opt,name=device,proto3,oneof" json:"device,omitempty"`
 	// This build's public client IDs and redirect scheme, set by the build configuration when it offers a provider.
-	Identity *IdentityProviders `protobuf:"bytes,4,opt,name=identity,proto3,oneof" json:"identity,omitempty"`
+	Identity *ProviderClients `protobuf:"bytes,4,opt,name=identity,proto3,oneof" json:"identity,omitempty"`
 	// The local dev server's sign-in key. Only dev:* tasks set it.
 	DevSignInKey  string `protobuf:"bytes,5,opt,name=dev_sign_in_key,json=devSignInKey,proto3" json:"dev_sign_in_key,omitempty"`
 	unknownFields protoimpl.UnknownFields
@@ -151,7 +151,7 @@ func (x *StartRequest) GetDevice() *DeviceDescription {
 	return nil
 }
 
-func (x *StartRequest) GetIdentity() *IdentityProviders {
+func (x *StartRequest) GetIdentity() *ProviderClients {
 	if x != nil {
 		return x.Identity
 	}
@@ -165,11 +165,10 @@ func (x *StartRequest) GetDevSignInKey() string {
 	return ""
 }
 
-// DeviceDescription is the platform and model that the core reports at sign-in.
+// DeviceDescription is the platform and model the core maps to api.v1.DeviceDescription for server sign-in.
 type DeviceDescription struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	// The platform making the call.
-	Platform DevicePlatform `protobuf:"varint,1,opt,name=platform,proto3,enum=core.v1.DevicePlatform" json:"platform,omitempty"`
+	state    protoimpl.MessageState `protogen:"open.v1"`
+	Platform DevicePlatform         `protobuf:"varint,1,opt,name=platform,proto3,enum=core.v1.DevicePlatform" json:"platform,omitempty"`
 	// The platform's model, from utsname.machine or SIMULATOR_MODEL_IDENTIFIER on iOS and Build.MODEL on Android.
 	// It is never the name the person gave the device.
 	Model         string `protobuf:"bytes,2,opt,name=model,proto3" json:"model,omitempty"`
@@ -221,8 +220,8 @@ func (x *DeviceDescription) GetModel() string {
 	return ""
 }
 
-// IdentityProviders is the public provider configuration for this build.
-type IdentityProviders struct {
+// ProviderClients holds the public client IDs and redirect scheme for this build.
+type ProviderClients struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The Google iOS client ID for the web authentication session.
 	GoogleIosClientId string `protobuf:"bytes,1,opt,name=google_ios_client_id,json=googleIosClientId,proto3" json:"google_ios_client_id,omitempty"`
@@ -234,20 +233,20 @@ type IdentityProviders struct {
 	sizeCache            protoimpl.SizeCache
 }
 
-func (x *IdentityProviders) Reset() {
-	*x = IdentityProviders{}
+func (x *ProviderClients) Reset() {
+	*x = ProviderClients{}
 	mi := &file_core_v1_lifecycle_proto_msgTypes[2]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *IdentityProviders) String() string {
+func (x *ProviderClients) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*IdentityProviders) ProtoMessage() {}
+func (*ProviderClients) ProtoMessage() {}
 
-func (x *IdentityProviders) ProtoReflect() protoreflect.Message {
+func (x *ProviderClients) ProtoReflect() protoreflect.Message {
 	mi := &file_core_v1_lifecycle_proto_msgTypes[2]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -259,26 +258,26 @@ func (x *IdentityProviders) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use IdentityProviders.ProtoReflect.Descriptor instead.
-func (*IdentityProviders) Descriptor() ([]byte, []int) {
+// Deprecated: Use ProviderClients.ProtoReflect.Descriptor instead.
+func (*ProviderClients) Descriptor() ([]byte, []int) {
 	return file_core_v1_lifecycle_proto_rawDescGZIP(), []int{2}
 }
 
-func (x *IdentityProviders) GetGoogleIosClientId() string {
+func (x *ProviderClients) GetGoogleIosClientId() string {
 	if x != nil {
 		return x.GoogleIosClientId
 	}
 	return ""
 }
 
-func (x *IdentityProviders) GetGoogleWebClientId() string {
+func (x *ProviderClients) GetGoogleWebClientId() string {
 	if x != nil {
 		return x.GoogleWebClientId
 	}
 	return ""
 }
 
-func (x *IdentityProviders) GetGoogleRedirectScheme() string {
+func (x *ProviderClients) GetGoogleRedirectScheme() string {
 	if x != nil {
 		return x.GoogleRedirectScheme
 	}
@@ -664,20 +663,20 @@ var File_core_v1_lifecycle_proto protoreflect.FileDescriptor
 
 const file_core_v1_lifecycle_proto_rawDesc = "" +
 	"\n" +
-	"\x17core/v1/lifecycle.proto\x12\acore.v1\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x18privacy/v1/privacy.proto\"\x9b\x02\n" +
+	"\x17core/v1/lifecycle.proto\x12\acore.v1\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x18privacy/v1/privacy.proto\"\x99\x02\n" +
 	"\fStartRequest\x12+\n" +
 	"\x0edata_directory\x18\x01 \x01(\tB\x04\x88\xb5\x18\x02R\rdataDirectory\x12#\n" +
 	"\n" +
 	"server_url\x18\x02 \x01(\tB\x04\x88\xb5\x18\x03R\tserverUrl\x127\n" +
-	"\x06device\x18\x03 \x01(\v2\x1a.core.v1.DeviceDescriptionH\x00R\x06device\x88\x01\x01\x12;\n" +
-	"\bidentity\x18\x04 \x01(\v2\x1a.core.v1.IdentityProvidersH\x01R\bidentity\x88\x01\x01\x12+\n" +
+	"\x06device\x18\x03 \x01(\v2\x1a.core.v1.DeviceDescriptionH\x00R\x06device\x88\x01\x01\x129\n" +
+	"\bidentity\x18\x04 \x01(\v2\x18.core.v1.ProviderClientsH\x01R\bidentity\x88\x01\x01\x12+\n" +
 	"\x0fdev_sign_in_key\x18\x05 \x01(\tB\x04\x88\xb5\x18\x04R\fdevSignInKeyB\t\n" +
 	"\a_deviceB\v\n" +
 	"\t_identity\"d\n" +
 	"\x11DeviceDescription\x123\n" +
 	"\bplatform\x18\x01 \x01(\x0e2\x17.core.v1.DevicePlatformR\bplatform\x12\x1a\n" +
-	"\x05model\x18\x02 \x01(\tB\x04\x88\xb5\x18\x03R\x05model\"\xbd\x01\n" +
-	"\x11IdentityProviders\x125\n" +
+	"\x05model\x18\x02 \x01(\tB\x04\x88\xb5\x18\x03R\x05model\"\xbb\x01\n" +
+	"\x0fProviderClients\x125\n" +
 	"\x14google_ios_client_id\x18\x01 \x01(\tB\x04\x88\xb5\x18\x03R\x11googleIosClientId\x125\n" +
 	"\x14google_web_client_id\x18\x02 \x01(\tB\x04\x88\xb5\x18\x03R\x11googleWebClientId\x12:\n" +
 	"\x16google_redirect_scheme\x18\x03 \x01(\tB\x04\x88\xb5\x18\x03R\x14googleRedirectScheme\"\x0f\n" +
@@ -727,7 +726,7 @@ var file_core_v1_lifecycle_proto_goTypes = []any{
 	(DevicePlatform)(0),            // 0: core.v1.DevicePlatform
 	(*StartRequest)(nil),           // 1: core.v1.StartRequest
 	(*DeviceDescription)(nil),      // 2: core.v1.DeviceDescription
-	(*IdentityProviders)(nil),      // 3: core.v1.IdentityProviders
+	(*ProviderClients)(nil),        // 3: core.v1.ProviderClients
 	(*StartResponse)(nil),          // 4: core.v1.StartResponse
 	(*ForegroundRequest)(nil),      // 5: core.v1.ForegroundRequest
 	(*ForegroundResponse)(nil),     // 6: core.v1.ForegroundResponse
@@ -741,7 +740,7 @@ var file_core_v1_lifecycle_proto_goTypes = []any{
 }
 var file_core_v1_lifecycle_proto_depIdxs = []int32{
 	2,  // 0: core.v1.StartRequest.device:type_name -> core.v1.DeviceDescription
-	3,  // 1: core.v1.StartRequest.identity:type_name -> core.v1.IdentityProviders
+	3,  // 1: core.v1.StartRequest.identity:type_name -> core.v1.ProviderClients
 	0,  // 2: core.v1.DeviceDescription.platform:type_name -> core.v1.DevicePlatform
 	13, // 3: core.v1.BackgroundRequest.deadline:type_name -> google.protobuf.Timestamp
 	13, // 4: core.v1.WakeRequest.deadline:type_name -> google.protobuf.Timestamp

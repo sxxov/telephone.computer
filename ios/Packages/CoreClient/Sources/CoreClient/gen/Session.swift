@@ -5,8 +5,8 @@ import Foundation
 
 /// SignInProvider names the identity provider. The core maps it to api.v1.Provider for server calls.
 public enum SignInProvider: Int32, CaseIterable, Hashable, Sendable, ProtoEnum {
-    case google = 1
-    case apple = 2
+    case apple = 1
+    case google = 2
     /// The provider for local dev builds.
     case dev = 3
 }
@@ -42,7 +42,7 @@ public struct ObserveSessionRequest: Hashable, Sendable {
 
 /// ObserveSessionResponse follows the RowChange convention for the device's single session row.
 public struct ObserveSessionResponse: Hashable, Sendable, ObservedResponse {
-    /// Set when rows replace the snapshot.
+    /// Set when rows replace the whole list.
     public var snapshot: Bool
     /// The current session in a snapshot, or the row a change updates.
     public var rows: [SessionRow]

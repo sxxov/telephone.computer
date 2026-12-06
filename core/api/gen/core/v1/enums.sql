@@ -72,7 +72,7 @@ CHECK (<column> IN ('not_allowed', 'too_old', 'too_long') /* enum core.v1.EditRe
 CHECK (<column> IN ('not_allowed', 'too_old') /* enum core.v1.DeleteRefusal */)
 
 -- core.v1.SignInProvider
-CHECK (<column> IN ('google', 'apple', 'dev') /* enum core.v1.SignInProvider */)
+CHECK (<column> IN ('apple', 'google', 'dev') /* enum core.v1.SignInProvider */)
 
 -- core.v1.SignInVia
 CHECK (<column> IN ('native', 'web') /* enum core.v1.SignInVia */)

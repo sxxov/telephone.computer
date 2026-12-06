@@ -26,7 +26,7 @@ data class StartRequest(
     // Callers that do not sign in may leave it absent.
     val device: DeviceDescription? = null,
     // This build's public client IDs and redirect scheme, set by the build configuration when it offers a provider.
-    val identity: IdentityProviders? = null,
+    val identity: ProviderClients? = null,
     // The local dev server's sign-in key. Only dev:* tasks set it.
     val devSignInKey: String = "",
 ) {
@@ -37,7 +37,7 @@ data class StartRequest(
             var dataDirectory = ""
             var serverUrl = ""
             var device: DeviceDescription? = null
-            var identity: IdentityProviders? = null
+            var identity: ProviderClients? = null
             var devSignInKey = ""
             while (true) {
                 val tag = r.next() ?: break
@@ -45,7 +45,7 @@ data class StartRequest(
                     1 -> dataDirectory = r.string()
                     2 -> serverUrl = r.string()
                     3 -> device = r.message(DeviceDescription)
-                    4 -> identity = r.message(IdentityProviders)
+                    4 -> identity = r.message(ProviderClients)
                     5 -> devSignInKey = r.string()
                     else -> r.skip(tag)
                 }
@@ -57,15 +57,14 @@ data class StartRequest(
             w.string(1, value.dataDirectory)
             w.string(2, value.serverUrl)
             value.device?.let { w.message(3, it, DeviceDescription) }
-            value.identity?.let { w.message(4, it, IdentityProviders) }
+            value.identity?.let { w.message(4, it, ProviderClients) }
             w.string(5, value.devSignInKey)
         }
     }
 }
 
-// DeviceDescription is the platform and model that the core reports at sign-in.
+// DeviceDescription is the platform and model the core maps to api.v1.DeviceDescription for server sign-in.
 data class DeviceDescription(
-    // The platform making the call.
     val platform: DevicePlatform,
     // The platform's model, from utsname.machine or SIMULATOR_MODEL_IDENTIFIER on iOS and Build.MODEL on Android.
     // It is never the name the person gave the device.
@@ -93,8 +92,8 @@ data class DeviceDescription(
     }
 }
 
-// IdentityProviders is the public provider configuration for this build.
-data class IdentityProviders(
+// ProviderClients holds the public client IDs and redirect scheme for this build.
+data class ProviderClients(
     // The Google iOS client ID for the web authentication session.
     val googleIosClientId: String = "",
     // The Google Web client ID Android's Credential Manager uses as the server client ID.
@@ -102,8 +101,8 @@ data class IdentityProviders(
     // The scheme Google redirects to on iOS.
     val googleRedirectScheme: String = "",
 ) {
-    companion object : ProtoCodec<IdentityProviders> {
-        override fun read(r: ProtoReader): IdentityProviders {
+    companion object : ProtoCodec<ProviderClients> {
+        override fun read(r: ProtoReader): ProviderClients {
             var googleIosClientId = ""
             var googleWebClientId = ""
             var googleRedirectScheme = ""
@@ -116,10 +115,10 @@ data class IdentityProviders(
                     else -> r.skip(tag)
                 }
             }
-            return IdentityProviders(googleIosClientId = googleIosClientId, googleWebClientId = googleWebClientId, googleRedirectScheme = googleRedirectScheme)
+            return ProviderClients(googleIosClientId = googleIosClientId, googleWebClientId = googleWebClientId, googleRedirectScheme = googleRedirectScheme)
         }
 
-        override fun write(w: ProtoWriter, value: IdentityProviders) {
+        override fun write(w: ProtoWriter, value: ProviderClients) {
             w.string(1, value.googleIosClientId)
             w.string(2, value.googleWebClientId)
             w.string(3, value.googleRedirectScheme)

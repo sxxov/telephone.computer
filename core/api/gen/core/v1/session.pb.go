@@ -27,8 +27,8 @@ type SignInProvider int32
 
 const (
 	SignInProvider_SIGN_IN_PROVIDER_UNSPECIFIED SignInProvider = 0
-	SignInProvider_SIGN_IN_PROVIDER_GOOGLE      SignInProvider = 1
-	SignInProvider_SIGN_IN_PROVIDER_APPLE       SignInProvider = 2
+	SignInProvider_SIGN_IN_PROVIDER_APPLE       SignInProvider = 1
+	SignInProvider_SIGN_IN_PROVIDER_GOOGLE      SignInProvider = 2
 	// The provider for local dev builds.
 	SignInProvider_SIGN_IN_PROVIDER_DEV SignInProvider = 3
 )
@@ -37,14 +37,14 @@ const (
 var (
 	SignInProvider_name = map[int32]string{
 		0: "SIGN_IN_PROVIDER_UNSPECIFIED",
-		1: "SIGN_IN_PROVIDER_GOOGLE",
-		2: "SIGN_IN_PROVIDER_APPLE",
+		1: "SIGN_IN_PROVIDER_APPLE",
+		2: "SIGN_IN_PROVIDER_GOOGLE",
 		3: "SIGN_IN_PROVIDER_DEV",
 	}
 	SignInProvider_value = map[string]int32{
 		"SIGN_IN_PROVIDER_UNSPECIFIED": 0,
-		"SIGN_IN_PROVIDER_GOOGLE":      1,
-		"SIGN_IN_PROVIDER_APPLE":       2,
+		"SIGN_IN_PROVIDER_APPLE":       1,
+		"SIGN_IN_PROVIDER_GOOGLE":      2,
 		"SIGN_IN_PROVIDER_DEV":         3,
 	}
 )
@@ -274,7 +274,7 @@ func (*ObserveSessionRequest) Descriptor() ([]byte, []int) {
 // ObserveSessionResponse follows the RowChange convention for the device's single session row.
 type ObserveSessionResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// Set when rows replace the snapshot.
+	// Set when rows replace the whole list.
 	Snapshot bool `protobuf:"varint,1,opt,name=snapshot,proto3" json:"snapshot,omitempty"`
 	// The current session in a snapshot, or the row a change updates.
 	Rows []*SessionRow `protobuf:"bytes,2,rep,name=rows,proto3" json:"rows,omitempty"`
@@ -393,8 +393,6 @@ func (x *SessionRow) GetState() *SessionState {
 // SessionState describes whether there is a server and a session with it.
 type SessionState struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// Only a signed-in state carries a provider.
-	//
 	// Types that are valid to be assigned to State:
 	//
 	//	*SessionState_NoServer_
@@ -1403,9 +1401,9 @@ const file_core_v1_session_proto_rawDesc = "" +
 	"\x0eSignOutRequest\"\x11\n" +
 	"\x0fSignOutResponse*\x85\x01\n" +
 	"\x0eSignInProvider\x12 \n" +
-	"\x1cSIGN_IN_PROVIDER_UNSPECIFIED\x10\x00\x12\x1b\n" +
-	"\x17SIGN_IN_PROVIDER_GOOGLE\x10\x01\x12\x1a\n" +
-	"\x16SIGN_IN_PROVIDER_APPLE\x10\x02\x12\x18\n" +
+	"\x1cSIGN_IN_PROVIDER_UNSPECIFIED\x10\x00\x12\x1a\n" +
+	"\x16SIGN_IN_PROVIDER_APPLE\x10\x01\x12\x1b\n" +
+	"\x17SIGN_IN_PROVIDER_GOOGLE\x10\x02\x12\x18\n" +
 	"\x14SIGN_IN_PROVIDER_DEV\x10\x03*U\n" +
 	"\tSignInVia\x12\x1b\n" +
 	"\x17SIGN_IN_VIA_UNSPECIFIED\x10\x00\x12\x16\n" +

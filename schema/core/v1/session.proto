@@ -20,8 +20,8 @@ service SessionService {
 // SignInProvider names the identity provider. The core maps it to api.v1.Provider for server calls.
 enum SignInProvider {
   SIGN_IN_PROVIDER_UNSPECIFIED = 0;
-  SIGN_IN_PROVIDER_GOOGLE = 1;
-  SIGN_IN_PROVIDER_APPLE = 2;
+  SIGN_IN_PROVIDER_APPLE = 1;
+  SIGN_IN_PROVIDER_GOOGLE = 2;
   // The provider for local dev builds.
   SIGN_IN_PROVIDER_DEV = 3;
 }
@@ -31,7 +31,7 @@ message ObserveSessionRequest {}
 
 // ObserveSessionResponse follows the RowChange convention for the device's single session row.
 message ObserveSessionResponse {
-  // Set when rows replace the snapshot.
+  // Set when rows replace the whole list.
   bool snapshot = 1;
   // The current session in a snapshot, or the row a change updates.
   repeated SessionRow rows = 2;
@@ -49,7 +49,6 @@ message SessionRow {
 
 // SessionState describes whether there is a server and a session with it.
 message SessionState {
-  // Only a signed-in state carries a provider.
   oneof state {
     NoServer no_server = 1;
     SignedOut signed_out = 2;
