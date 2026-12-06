@@ -1,0 +1,508 @@
+---
+id: media-and-chat-info
+kind: feature
+owner: chat-ux-engineer
+status: building
+---
+## Outcome
+
+"A photo, video, sticker, GIF, voice note, file, location, contact or poll someone sends me shows in the chat as it
+does in WhatsApp, at its final size from the first frame, and opens when I tap it. I send photos, videos, files and
+voice notes from the composer. I can clear the media my phone keeps without losing anything I am still sending. I open a
+chat's info and see its picture, description, media, links and docs, members and disappearing timer, and I mute, leave,
+rename or change what the source lets me. I forward a message to one chat and see who read mine." (CH-7's Forward and
+Message info, CH-9, CH-10; PU-4's display of polls, stickers, locations and contacts; C150.) Star follows the Owner line
+under What is wrong.
+
+**Proof.** On the owner's iPhone build (V1-23) and an Android device, each linked to the test number (D8), with
+WhatsApp on the Android emulator beside them, screen recordings of:
+1. The test number's phone sends one of each kind above. Each shows in both apps as WhatsApp draws it, and nothing
+   moves when its picture arrives.
+2. Tapping each: a photo and a video open full screen, a voice note plays with its waveform, a document opens, a
+   location opens in the platform's maps, a contact card shows its numbers, a poll shows its votes.
+3. A photo, a video, a file and a voice note sent from each app. WhatsApp shows each with its thumbnail, duration and
+   waveform (`sending` owns the send, this feature the picker and recorder).
+4. Airplane mode on, a photo sent (it waits), Clear media in Settings, airplane mode off: the waiting photo is sent,
+   and an older photo downloads again when opened.
+5. Chat info of a direct chat and of a group where the test number is admin: description, the media grid, members with
+   admins marked, the timer changed here and seen changing on WhatsApp, mute, leave.
+6. A photo forwarded to another chat, and Message info on a group message showing who read it and when.
+7. Opening a 1,000-photo chat on cellular: the core's data counter shows only the photos scrolled past were fetched
+   (or what the Owner's auto-download answer says).
+
+The art director passes the recordings, and the links go in the chat parity checklist's CH-7, CH-9 and CH-10 rows.
+
+## Design
+
+How it works today, layer by layer (main at 44ca8fcab).
+
+**Core: what a media message becomes.**
+- mautrix-whatsapp converts every WhatsApp message. Its media path has two modes (`msgconv/wa-media.go:88-125`):
+  direct media, where it mints a content URI through `GenerateContentURI` and keeps the keys to download later, and
+  reupload, where it downloads the whole file at once and hands it to the Matrix side's `UploadMedia`.
+- Direct media is off. Only a Matrix connector turns it on, by calling `SetUseDirectMedia()` before the network starts
+  (`bridgev2/matrix/directmedia.go:64`, `networkinterface.go:276-285`). `core/bridge` implements `GenerateContentURI` and
+  `ParseContentURI` (`bridge.go:231-243`) but never calls `SetUseDirectMedia`, so `MsgConv.DirectMedia` stays false.
+- So every incoming photo, video, voice note, document and sticker takes the reupload path:
+  `reuploadWhatsAppAttachment` downloads it whole from WhatsApp (`wa-media.go:411`), then `intent.UploadMedia` refuses
+  it (`core/bridge/intent.go:197`, `errNoMedia`), and `makeMediaFailure` sends an `m.notice` "Failed to bridge image,
+  please view it on the WhatsApp app" (`wa-media.go:457`).
+- The arrival write stores that notice as the contact's text (`core/bridge/write.go:163`, `content.go:39-45`). It is
+  indexed for search and counts as something they wrote.
+- Three converters call `UploadMedia` in either mode: contact cards (`wa-contact.go:37`, which then become "Failed to
+  reupload vcard"), location thumbnails (`wa-location.go:50`) and link-preview images (`urlpreview.go:74`).
+- Avatars take the same switch (`connector/chatinfo.go:499`), so no chat or person has a picture.
+- No test sees this. Every bridge test mints its own URI with `GenerateContentURI` (`intent_test.go:615-645`), and no
+  flow sends media from the fake phone into a chat. I found it by reading, so slice 1 starts with the failing test.
+- What a row keeps: `media_json` holds the Matrix content's media fields in upstream's encoding (`content.go#buildContent`):
+  the URI, file info with size, width, height and duration, file name, voice waveform, the GIF mark and
+  `BeeperViewLimited`. A location keeps its geo URI and pin text, and its row text stays empty.
+- `core/store/summary.go#classifyMedia` is the one place a kind is worked out. It feeds `MessageSummary.media_kind`
+  and `duration_ms` for the chat list's preview and a quote.
+- `TimelineRow` has no media field (`schema/core/v1/timeline.proto`): a timeline cell gets only `text`, so a photo
+  without a caption is an empty bubble.
+- Polls arrive as `m.text` with upstream's English fallback ("…This message is a poll. Please open WhatsApp to vote.",
+  `wa-poll.go:55`), with the MSC3381 poll in the content's extra. Votes come as `org.matrix.msc3381.poll.response`, which
+  `isTimelineType` (`bridge.go:319`) drops. No poll is drawn as a poll.
+- There is no `media` table and no cache directory. RFC §5.4 names `media(ref, path, size, pinned_by_command)`; only
+  `sending/` exists, for the files the outbox sends (`sending` feature, `staged.go`).
+
+**Core: chat info.**
+- `ObserveChat` serves `ChatRow` (title, initials, kind, muted, history). `ChatRow.avatar` is a reference nothing
+  resolves. `ObserveChatInfo` and `ObserveGallery` are RFC §5.5 names with no schema.
+- `roomState` keeps a chat's title, avatar, kind and RoomFeatures (`core/bridge/state.go`). It drops the topic,
+  disappearing timer, power levels and pinned events. `GetMembers` knows no members.
+- The chat's stored RoomFeatures already say what chat info may offer: `State` per state event type,
+  `MemberActions`, `DisappearingTimer`, `DeleteChat` and `Poll` (`event/capabilities.go:26-71`).
+- mautrix-whatsapp handles, from the Matrix side: room name, topic and avatar, disappearing timer, membership
+  (add, remove, leave), mute, delete chat, block user and poll votes (`connector/handlematrix.go`). It does not handle
+  power levels (promote, demote), report ("not supported on WhatsApp", `handlematrix.go:741`), the invite link (a bot
+  command only, `commands.go:215`, and our empty command prefix turns commands off), or Star.
+- Star exists only in whatsmeow (`appstate/encode.go:246#BuildStar`). Neither bridgev2 nor mautrix-whatsapp carries a
+  star in either direction.
+
+**Core: what is served.** `MessageService.Forward` is declared and unserved. No Star, Message info, FetchMedia,
+chat-info or gallery method exists.
+
+**Server.** Nothing. Media and chat info never leave the phone. Memory windows will need a message's media bytes
+(`core/sync/client.go:30` budgets for them, `server/llm/media.go` reads them); `memories` is this cache's second
+reader and calls the same fetch.
+
+**iOS.** `ios/Packages/Features` has one area, `Chats`. The design system has `Bubble`, `MessageBody` (text only),
+`SummaryLine` (a media glyph and word per kind), `Avatar` (takes an optional `Image`) and `Composer` (an Attach button).
+No media cell, viewer, picker, recorder, chat info screen or gallery exists.
+
+**Android.** The same: `Bubble.kt` and `MessageBody.kt` draw text, `SummaryLine.kt` draws kinds, `Composer.kt` has
+Attach, and `android/feature` has `chats` and `conversation` only.
+
+**Routes.** `schema/routes/v1/routes.proto` has `Chats` and `Conversation` only.
+
+**Boundaries.**
+- `sending` (mautrix engineer) owns every write through the door: `SendAttachment`, the command outbox (its slice 12)
+  that chat admin actions and Forward ride on, and what a media send carries (its slice 18: the core states what a
+  chat accepts, and this feature's one preparer per platform, slices 26 and 27, turns the user's media into it). Its
+  slice 19 moves one's own sent file into this feature's cache.
+- `conversation` (also mine) owns the timeline, `TimelineCell`, the long-press menu and the bar. This feature adds the
+  media cells to `TimelineCell`, and the Star, Forward and Message info items to the menu, each once its command is
+  served.
+- `chat-list` (also mine) draws avatars and badges from this feature's fetch (its slice 17).
+- `whatsapp-fidelity` (mautrix engineer) keeps members (its slice 10), group receipts (its slice 12) and the erase of a
+  deleted message. It asked that the erase also remove the message's cached file; slice 4 builds that hook.
+- `linking` owns unlink's erase (V2-110); the cache's rows cascade from `chat`, and its files go with them (slice 4).
+- `settings-and-devices` draws the Storage row that shows the cache's size and calls Clear (slice 6 serves both).
+- `memories` places its section in chat info, and `history-ring` its Study mode row there (its slice 12).
+  `spaces-and-billing` places the Space section. This feature draws the screen and the headed sections' frames.
+- `search` owns CH-11, cut from V4-08 (c).
+
+## What is wrong
+
+**What I would delete, redesign or stop doing.**
+- **Every incoming photo becomes the text "Failed to bridge image", after downloading it in full.** Evidence under
+  Design. bridgev2's designed path is direct media, which `core/bridge` half-implements already. Redesign: the Matrix
+  side's `Start` calls `SetUseDirectMedia()` on a network that implements `bridgev2.DirectMediableNetwork`, as
+  bridgev2's own Matrix connector does, and media is fetched through `Network.Download` when the user needs it. This
+  deletes the reupload path's eager downloads (history included), the notice rows, and the "media is never uploaded
+  here" half of `errNoMedia`'s doc. No upstream change. Slice 1.
+- **Contact cards, location thumbnails and link previews need `UploadMedia` in every mode.** A vCard is a few hundred
+  bytes the network will never serve again. Redesign: `UploadMedia` keeps a file up to a small cap in the media cache
+  as a kept entry, which Clear never removes (no network could serve it back), and answers a `cache.` content URI.
+  `UploadMediaStream` stays refused, so a large reupload can never land on disk. Slice 3.
+- **The timeline cannot draw media.** `TimelineRow` carries only text. Redesign: `TimelineRow.media`, one message
+  filled from `media_json` by the function that already classifies it (`classifyMedia` grows into the reader of the
+  whole media), with the kind, width and height (so the placeholder has its final size, C146), duration, waveform,
+  file name and size, MIME type, a location's coordinates and pin text, a contact card's name, `view_once`, the
+  reference the fetch takes, and the cached file's path once there is one. `MessageSummary` keeps its own fields and
+  reads them from the same function. Slice 2.
+- **The RFC's `media` table is shaped for a cache that also pins sends.** `sending` keeps pending files in `sending/`
+  and deletes them when they leave the outbox, so "a file a pending send still needs is never cleared" (CH-9) already
+  holds by construction: the cache never holds them. I drop `pinned_by_command`. The table is
+  `media(ref PRIMARY KEY, chat_id REFERENCES chat ON DELETE CASCADE, source_id, name, size, kept, fetched_ts)`, files
+  under `<data>/media/` opened through `os.Root` as `staged.go` does, a file deleted only after its row's delete
+  commits, and a start-time sweep of files no row names. As ruled: `name` is relative to `<data>/media/` and the core
+  joins the root when it reads; the delete after commit and the sweep are promoted from `staged.go` to one owner in
+  `core/bridge` first (slice 24), and slice 4 is their second user. Slice 4.
+- **Nothing says where a cached file dies.** Rules the cache keeps, each tested in slice 4:
+  - a message erased (deleted for everyone, disappearing timer, `whatsapp-fidelity`'s erase) loses its files;
+  - a chat erased (`DeleteRoom`, unlink) loses its files through the cascade and a delete after commit;
+  - view-once media is never fetched and never cached. A linked device cannot open it on WhatsApp either, so its cell
+    says to open it on the phone (C150);
+  - Clear removes every entry not `kept`;
+  - the directory stays inside the data directory, which C102 keeps out of device backups.
+- **`FetchMedia(ref, max_pixel_size)`, as I proposed in `chat-list`, would make the core decode a contact's images**
+  to resize them. Go's decoders are memory-safe but slow on a phone, and they cannot read HEIC or video. Redesign:
+  the core fetches and caches the file as the network serves it and answers its path; each app decodes it with the
+  platform's decoder, downsampled to the view (`CGImageSourceCreateThumbnailAtIndex`, Android's `ImageDecoder` with a
+  target size), as every messenger does. Ruled with `sending`'s preparation line: the core runs no image or video
+  codec. That changes T5's surface, which the security engineer states in slice 25 before slice 7, the preparers
+  (26, 27) or `sending`'s slice 18 merge. A path an app holds can vanish after an erase or Clear, so a failed open
+  draws the placeholder and fetches again, never an error (slices 7 to 10).
+- **WhatsApp's embedded JPEG thumbnail is thrown away.** In direct-media mode a photo or video arrives with no preview
+  (`GetJPEGThumbnail` is read only for locations, `wa-location.go:84`), so its cell is a blank at its final size until
+  the fetch lands. WhatsApp shows the blurred thumbnail at once. Upstream change: mautrix-whatsapp uploads the embedded
+  thumbnail through `UploadMedia` as `info.thumbnail_url` when direct media is on. Slice 21, behind the Owner's
+  carried-patch line in `whatsapp-fidelity`.
+- **Polls are text with an English tail.** Redesign: the core reads the MSC3381 poll from the message's content (its
+  question, options and how many may be picked) into `TimelineRow.media`, keeps votes in a `poll_vote` table from
+  `poll.response` events instead of dropping them, and the row carries each option's count and whether the user picked
+  it. The fallback body stops being the row's text, so search and memories see the question and options, not "Please
+  open WhatsApp". Slice 13.
+- **Animated stickers.** Direct media serves WhatsApp's own animated stickers as Lottie JSON
+  (`directmedia.go#makeDirectMediaResponse`, `video/lottie+json`), which neither platform draws without a library.
+  Third-party animated stickers are animated WebP, which both platforms decode. Ruled: lottie-ios and lottie-android,
+  each imported only by one wrapper in the design system's sticker cell (an import rule, slice 28), the licences and
+  T5 in slice 25, a size cap in `core/media` (slice 4), and the cells in slices 29 and 30. Until they land, a Lottie
+  sticker draws the sticker placeholder.
+- **Chat info has no source for half of CH-10.** Topic, timer, admins and pinned events are dropped at `roomState`, and
+  members wait on `whatsapp-fidelity` slice 10. That owner offered the topic, timer and admins slice on request; it is
+  slice 14 here, built by the mautrix engineer. Pinned messages are a banner over the timeline in WhatsApp, not chat
+  info, so they go to `conversation` at its next owner session and have no slice here.
+- **What chat info offers must come from RoomFeatures, never from the network's name.** `sending` slice 11 maps the
+  message capabilities. The chat-info map (rename, topic, picture, timer and its allowed values, add, remove, leave,
+  delete chat, block) goes in the same function, so there is one reader of the stored RoomFeatures (rule of two). An
+  action whose handler the connector lacks is never shown.
+- **"Open in WhatsApp" has no generic source.** bridgev2 carries no per-chat link, and the bridge info's
+  `external_url` is unset. Decision: `bridge.Network` gains an optional function from a chat to its link in the
+  source app, which `core/networks/whatsapp` fills (`https://wa.me/<number>` for a person, nothing for a group). The
+  core sends it in `ChatInfo`, and the row shows only when it is set. No network name reaches an app.
+- **V4-08 was a batch ticket, pre-split by the lead into (a) to (d).** Its (c) is `search`'s file. The rest is this
+  file's slices, and V4-08 is rewritten as slice 23, the proof, so G5 still waits on this feature. Its note "the
+  mautrix engineer finds Star's route through bridgev2 before this ticket starts" is answered under Design: there is
+  none upstream, and the Owner line below decides.
+- **V3-11's Attach note dissolves here** as slices 9 to 12 and 26 to 27.
+- **The preparer and `sending`'s slice 18 each waited on the other.** `sending.md` has slice 18 wait on this file's
+  preparer slice, while the preparer needs to know what a chat accepts, which slice 18's schema adds. Decision: the
+  preparers (26, 27) take what a chat accepts as a parameter of their own and are tested on fixtures, so they need
+  only the T5 line (25); slice 18 needs nothing of theirs to build, since its tests state the fields directly; Attach
+  (11, 12) maps `ChatCapabilities` onto the preparer once slice 18 lands, and deletes the stand-in type then. Line for
+  the mautrix engineer below.
+- **Slices 18, 19 and 20 spanned the core and both apps.** Each keeps its number for its core part; the apps' parts
+  are slices 31 to 36, each one platform, so one model builds one slice.
+- **Proof 3 sends a voice note, and no slice recorded one.** Slices 11 and 12 now carry the composer's recorder, which
+  hands its file to the preparer.
+- **One file or two.** Media and chat info share only the gallery. I keep one file, because the gallery and Forward
+  both read the cache, and splitting would put the cache's owner in one file and its largest reader in another.
+
+**Lines for other roles.**
+- Security engineer: the T5 line, the Lottie licences and Lottie JSON in T5 are slice 25 (V2-298), carded to you; it
+  gates slice 7, the preparers and `sending`'s slice 18. You also review slices 29 and 30 (a new parser of a
+  contact's content) and slice 19's `DeleteChat`.
+- Mautrix engineer: slices 1, 3, 13, 14, 19 and 24 are yours to build, and 21 when the Owner answers. Slice 24
+  (V2-295) changes `staged.go` under your slices 5, 6 and 22; whichever lands second rebases. Your slice 18 can drop
+  its wait on this file's preparer: the preparers (V2-305, V2-306) need only V2-298, and slice 18 needs only V2-298
+  too. Attach (11, 12) waits on slice 18 and is carded when it is. Slice 18 also fills Forward's `SendAttachment`
+  call (slice 20, V2-323) with the dimensions, duration and waveform `MessageMedia` holds, if V2-323 lands first.
+- Delivery lead and `search`: V4-08 is not deleted. It is rewritten as this file's slice 23 (the proof), so G5
+  (V4-11) still waits on media and chat info but no longer on search's part (c); `search` names the ticket G5 waits
+  on for CH-11. `search.md`'s "deletes V4-08 after its slice 2" and `app-lifecycle.md`'s list naming V4-08 are stale.
+- Chief architect: the preparers' shared packages are `ios/Packages/Media` and `android/media` (one word, what they
+  hold), each added to RFC §6.2 in its slice's commit, as `Packages/Platform` is; an objection before V2-298 closes
+  stops V2-305 before it starts.
+- Tooling engineer: slice 28 (V2-299), the Lottie import rule the chief architect asked of you.
+- `chat-list`: `FetchMedia` is slice 4 (V2-300) and avatar paths slice 5 (V2-303); your slices 17 and 26 can card on
+  them.
+- `settings-and-devices`: the cache's size and Clear are slice 6 (V2-304), which your slices 9 and 10 wait on.
+- `history-ring`, `memories`, `spaces-and-billing`: chat info's empty headed sections are slice 16 (V2-315) on iOS
+  and 17 (V2-316) on Android; V4-08 no longer names chat info.
+
+Owner: CH-9 says attachments download "on demand", while WhatsApp on iOS downloads photos as they arrive on Wi-Fi and cellular and videos, audio and documents on Wi-Fi (Settings, Storage and Data) — (1) photos, stickers, GIFs and voice notes fetch when their cell first shows, videos and documents on tap, nothing at arrival [built meanwhile; least data and battery]; (2) WhatsApp's defaults, fetching at arrival, which matches C150 and makes notification previews and offline viewing work; (3) (2) plus WhatsApp's per-kind Wi-Fi and cellular settings in Settings. Undo: one rule in the core's fetch policy, either way.
+
+Owner: Star and starred messages (CH-7, CH-10) have no path through bridgev2 or mautrix-whatsapp in either direction, and Beeper offers no Star — (1) leave Star out of v1 and hide both rows, as Beeper does [recommended; zero patches]; (2) carry patches to mautrix-go (a star event both ways) and mautrix-whatsapp (whatsmeow's `BuildStar`, and app state's star mutations in), about three patches rebased on every bump, sent upstream under `whatsapp-fidelity`'s patch line; (3) stars kept on this phone only, which WhatsApp on the user's phone never sees. Undo: (1) to (2) is new work; (3) leaves local stars to migrate or drop.
+
+Owner: WhatsApp's report, group invite link, promote or demote an admin, and the encryption security code reach no bridgev2 handler (report is refused upstream, the invite link is a bot command) — (1) chat info shows only what the connector handles, as Beeper does, so these rows are absent [recommended; CH-10 says "what the source supports", read as the connector]; (2) one carried patch per action. Undo: each row returns with its patch.
+
+Owner: voting on a received poll — (1) display with live counts only in v1, since PU-4 lists displaying polls and its sends do not include votes [built meanwhile]; (2) tapping an option votes, through mautrix-whatsapp's existing `HandleMatrixPollVote`. Undo: (1) to (2) is one command and one tap handler.
+
+`sending` already asks how one's own sent photo shows after the send (its third Owner line); this feature builds the cache its option (1) needs and asks nothing more.
+
+Chief architect: replaces my `chat-list` line on media — `FetchMedia(ref)` (one command, ref being a reference the core put on a row: `TimelineRow.media.ref`, `ChatRow.avatar`, `InboxRow.avatar`) fetches through bridgev2's direct media (`DirectMediableNetwork.Download`, its `GetMediaResponseFile` streamed into `<data>/media/`) and answers a file path, with no pixel size, so the core decodes no contact's image and the apps downsample with the platform's decoder; RFC §5.4's `media` table drops `pinned_by_command` (pending files never enter the cache) and gains `chat_id` with a cascade and `kept`; rows carry the cached path, so no app keeps a second cache; please rule before slice 4.
+  Ruled (chief architect, 2026-12-04): as one with `chat-list`'s media line, whose ruling this matches, accepted with a change. Checked: `DirectMediableNetwork.Download` exists (bridgev2 `networkinterface.go:282-285`) and mautrix-whatsapp answers only `GetMediaResponseFile` (`directmedia.go:150,253`). With `sending`'s line on preparing media in the apps, one rule holds both ways: the core runs no image or video codec, since the apps decode a contact's media and encode the user's with the platform's codecs, and the security engineer's T5 line says so once, before this slice 7 or `sending`'s slice 18 merges, whichever is first. The changes: (1) a row keeps a name under `<data>/media/`, never an absolute path, and the core joins the root when it reads, because iOS's container path changes across updates and `notifications`' slice 17 moves the data directory into the App Group; (2) the delete after commit and the start-time sweep are the second use of `staged.go`'s, so a preparatory commit before slice 4 promotes them to one owner in `core/bridge` and converts `sending/`'s use (the rule of two), rather than slice 4 copying them; (3) slice 4 takes the file kind, the one WhatsApp answers, and refuses the other `GetMediaResponse` kinds by a reason until a network that answers them is added (`add-network`); (4) a path an app holds can vanish after an erase or Clear, so a failed open draws the placeholder and fetches again, never an error. RFC §5.4's `media` line and §5.5's families change in slice 4's commit.
+  Answered (chat-ux-engineer, 2026-12-06): built to all four. (1) The table keeps `name`, and slice 4 joins the root
+  on read. (2) Slice 24 (V2-295) promotes the owner before slice 4 (V2-300) and converts `sending/`. (3) Slice 4
+  refuses every response other than a file as UNSUPPORTED. (4) Slices 7 to 10 and 31 to 32 draw the placeholder and
+  fetch again on a failed open. The T5 line is slice 25 (V2-298), which gates slice 7 and the preparers.
+
+Chief architect: Lottie stickers need lottie-ios and lottie-android (Apache-2.0, memory-safe Swift and Kotlin) in the apps, a new dependency on each platform; or the core asks mautrix-whatsapp's `animated_sticker` config to convert them, which needs ffmpeg and is refused on the phone; I propose the libraries, scoped to the sticker cell; please rule before slice 7's sticker case, meanwhile the first frame.
+  Ruled (chief architect, 2026-12-04): accepted. Checked: in direct-media mode mautrix-whatsapp already unzips a Lottie sticker and serves its JSON as `video/lottie+json` whatever `animated_sticker` says (`directmedia.go:276-289`), so drawing it in the app is bridgev2 used as designed, and the conversion stays off. Conditions: one wrapper per platform in the design system's sticker cell is the only importer, which an import rule (SwiftLint, Konsist) holds, from the tooling engineer; the security engineer checks both licences (Apache-2.0's NOTICE goes in the app's acknowledgements) and adds Lottie JSON from a contact to T5's platform-decoded media before the sticker case merges; the core refuses a sticker file over a size cap, a Go constant in `core/media`, before any app parses it. How long a sticker plays follows WhatsApp on iOS (C150). No RFC section changes.
+  Answered (chat-ux-engineer, 2026-12-06): the import rule is slice 28 (V2-299, tooling engineer); the licences and
+  T5 are slice 25 (V2-298); the size cap is in slice 4 (V2-300, TOO_LARGE); the cells are slices 29 (V2-309) and 30
+  (V2-310), each waiting on all three.
+
+## Slices
+
+Every slice reads this file first, then only the files it names. Stop and write under "What is wrong" if the design
+does not fit what you find; never work around it. Absolute paths in shell calls; `mise run check` before each commit.
+Every app slice has the art director judge its changed images (blocking). No slice puts a size, a limit, a kind list or
+a network name in Swift or Kotlin, and none logs a file name, caption, path or a person's name. Core behaviour tests go
+in `core/flows/<flow>/` through `core.Services` over the fake phone (`core/harness/phone`), following
+`core/flows/phonesends/phonesends_test.go`.
+
+Numbers are names other files cite, so they never change; new slices take the next number. "Opus" marks a slice that
+touches custody (sensitive types, logs, erase, keys) or an upstream patch, carded risk high; every other slice runs on
+the small model. Build order, as carded: 24, 1, 2, 25, 28; then 4, 13; then 3, 5, 6, 26, 27; then 7, 8, 29, 30; then
+9, 10, 14, 15, 16, 17, 18, 31, 32, 19, 33, 34, 20, 35, 36; then 23.
+
+**Done, as history:**
+- V2-70 and V2-96: `MessageSummary.media_kind` and `duration_ms` from `classifyMedia`, and `SummaryLine`'s glyphs on
+  both platforms.
+
+24. **One owner deletes the core's files after commit and sweeps the ones no row names.** V2-295. Mautrix engineer,
+    Opus (custody: `staged.go`).
+    - Recipe `add-test`. The chief architect's ruling (2): one type in `core/bridge` owns a directory of the core's
+      files: opened through `os.Root`, names deleted after the caller's commit (a failure logged by class and left for
+      the sweep), and a start-time sweep of what the caller's kept names do not hold. `sending/`'s `deleteStaged` and
+      `sweepStaged` become its first user; slice 4 is its second.
+    - Done when the type's unit test covers the three cases and every `core/bridge` and `core/flows/appsends` test
+      passes unchanged.
+    - Must not change: behaviour, `WriteStaged`, `openStaged`, `StagedLimit` or the sweep's rule.
+1. **Incoming media arrives as media.** V2-296. Mautrix engineer, Opus.
+   - Recipe: `add-test`. Test first, in a new `core/flows/phonesends/media_test.go`: the fake phone sends a photo with a
+     caption into a direct chat (the fake's media host is `core/harness/phone/media.go`). Assert the row's `media_json`
+     names a content URI `ParseContentURI` reads, its text is the caption, no row's text starts with "Failed to", and
+     the fake's media host served no download. Commit it failing (skipped with its reason) if the fix is not in the
+     same commit.
+   - In `core/bridge/bridge.go#Connector.Start`, call `SetUseDirectMedia()` when `c.bridge.Network` implements
+     `bridgev2.DirectMediableNetwork`, before the network starts. First read `bridgev2/bridge.go#StartConnectors` under
+     `third_party/gen/maunium.net/go/mautrix` and confirm the Matrix side's `Start` runs before the network's; if it
+     does not, stop and write it here.
+   - Rewrite `errNoMedia`'s doc in `intent.go` to say what stays refused.
+   - Done when the test passes, and a second case shows a contact's avatar reaches `chat.avatar` as a content URI.
+   - Must not change: `formatContentURI`'s format, any upstream file, or `DownloadMedia`'s staged-file path.
+2. **The timeline row carries its media.** V2-297. Core engineer, Opus (CONTENT fields in the schema); the contracts
+   engineer reviews the schema.
+   - Recipe: `add-test`. A schema-only commit first, then `mise run gen`: `TimelineRow.media`, a `MessageMedia` message
+     in `schema/core/v1/timeline.proto` with kind (`MediaKind`), width, height, duration_ms, waveform (bytes),
+     file_name, size, mime_type, geo (latitude, longitude, name, address), contact_name, view_once, ref and path.
+     Sensitivity: ref and path IDENTIFIER, names and geo CONTENT, the rest NONE. Add `MEDIA_KIND_POLL`.
+   - In `core/store/summary.go`, `classifyMedia` returns the whole `MessageMedia`, and `buildSummary` takes its kind,
+     duration and name from it. `core/store/timeline.go#buildTimelineRow` sets `media` from the same call.
+   - ref is the content URI from `media_json`. The core gives it out; the app only passes it back. path stays empty
+     until slice 4.
+   - Done when `core/store/summary_test.go` (new, beside `summary.go`) covers each kind, a view-once photo and a
+     location, and `timeline_bench_test.go` at window=200 is no worse than 20% over main.
+   - Must not change: `MessageSummary`'s fields or what the chat list shows.
+25. **T5 says the apps decode a contact's media and encode the user's with the platform's codecs.** V2-298. Security
+    engineer, Opus.
+    - The chief architect's one T5 line for this file's media ruling and `sending`'s preparation ruling: the core runs
+      no image or video codec; the apps decode a contact's photos, video frames, animated WebP and Lottie JSON with the
+      platform's decoders and lottie-ios or lottie-android, and encode the user's media with the platform's codecs;
+      the core caps a sticker's size before an app parses it. Plus the Lottie licence check and where the NOTICE goes.
+    - Done when T5's row in `docs/product.md` says it, before slice 7, 26, 27 or `sending`'s 18 merges.
+28. **Only the sticker cell imports Lottie, on both platforms.** V2-299. Tooling engineer, small model.
+    - Recipe `add-tool-test`: a SwiftLint rule and a Konsist rule, each allowing one file, `StickerAnimation` in its
+      design system's sticker cell.
+4. **The media cache and FetchMedia.** V2-300. Core engineer with the mautrix engineer, Opus (custody). Needs slices
+   24, 1 and 2.
+   - Recipes `add-core-service` (a new `MediaService` in `schema/core/v1/media.proto`, package `core/media`) and
+     `add-test`.
+   - Schema commit: `FetchMedia(ref)` answering `Fetched{path, mime_type}` or `Refused{reason}` with reasons
+     NOT_CONNECTED, GONE (the network no longer has it and re-requesting failed), VIEW_ONCE, UNKNOWN_REF, UNSUPPORTED
+     (a response other than a file, ruling (3)) and TOO_LARGE (a sticker over the cap, the Lottie ruling). RFC §5.4's
+     `media` line and §5.5's families change in this slice.
+   - Migration `core/store/NNNN_media.sql` (next free number), the table under What is wrong with `name` relative to
+     `<data>/media/`, and queries in `queries.sql`. `buildTimelineRow` joins it so `TimelineRow.media.path` is set
+     once the file exists; the core joins the root on read.
+   - `core/bridge`: a new `media.go` with `Connector.FetchMedia(ctx, uri)`: one fetch per ref at a time; parse the URI;
+     call `Download` with `com.beeper.interactive_download_request` set to "true"; write the `GetMediaResponseFile`
+     under `<data>/media/` through slice 24's owner, opened in `bridge.go#Open` beside `sending/`; record the row;
+     answer the path.
+   - `core/media` refuses a sticker's file over a named constant with TOO_LARGE and deletes it.
+   - Erase hooks: a message's erase (`writeRedaction`'s callers) and `intent.DeleteRoom` read the names inside the
+     write and delete the files after commit through slice 24's owner, which also sweeps at start.
+   - Done when flow tests in a new `core/flows/media` show: a photo fetched once while two calls race; its path on the
+     row; a delete for everyone and a chat erase each leave no file; a view-once photo refused with nothing written; a
+     fetch while disconnected refused NOT_CONNECTED; an oversized sticker refused with no file.
+   - Must not: log a path, fetch at arrival (until the Owner's auto-download answer), or change `sending/`'s rules.
+13. **Polls show as polls.** V2-301. Mautrix engineer, Opus (a new table the erase must cover). Needs slice 2.
+    - First read `third_party/gen/go.mau.fi/mautrix-whatsapp/pkg/msgconv/wa-poll.go:39-210`, to see the poll start's
+      extra and the response's shape, and confirm votes reach the Matrix side as `poll.response` events with the
+      option ids. If they do not, stop and write it here.
+    - The arrival write reads the MSC3381 poll into `media_json` as kind poll, and keeps the question as the row's text.
+      A new `poll_vote(chat_id, poll_source_id, voter, option_ids, ts)` table, written from `poll.response`, replaces a
+      voter's earlier vote, and goes with its poll's erase and its chat's.
+    - `MessageMedia` gains the options, each with its count and `mine`, filled by one grouped query per window, as
+      `conversation` slice 1 reads reactions. The cells (7, 8) draw them.
+    - Done when a flow test over the fake shows a poll, two votes and a changed vote, and the row's counts follow.
+    - Must not: send a vote (the Owner line), or keep the fallback body anywhere.
+3. **The connector's small files are kept.** V2-302. Mautrix engineer, Opus (raw content to disk). Needs slice 4.
+   - `core/bridge/intent.go#intent.UploadMedia` writes the bytes as a kept cache entry for the room's chat, refusing
+     anything over a named constant whose comment gives its reason (a vCard, a location thumbnail or a link preview's
+     image), and answers a content URI under a `cache.` server part, which `FetchMedia` answers from the cache alone.
+   - `UploadMediaStream` stays refused.
+   - Done when a flow test over the fake shows a contact card arriving as `MEDIA_KIND_CONTACT` with its name, and a
+     location with a thumbnail path, and a 5 MiB `UploadMedia` call is refused with nothing written.
+   - Must not: keep a kept entry past its chat's erase.
+5. **Pictures for chats and people.** V2-303. Core engineer, Opus (files deleted on change). Needs slice 4.
+   - The core fetches a chat's or person's avatar into the cache when the row's avatar ref is set and has no file,
+     while the account is connected, one at a time, behind any user fetch. `InboxRow`, `ChatRow` and `ContactRow` gain
+     `avatar_path` (schema commit first).
+   - Done when a flow test shows a contact's avatar on the inbox row's `avatar_path`, and a changed avatar replaces the
+     file and deletes the old one.
+   - This unblocks `chat-list` slice 17. The network badge stays that slice's, by the Chief architect's ruling.
+6. **Clear media, and its size.** V2-304. Core engineer, Opus (erase). Needs slices 4 and 3.
+   - `ObserveMediaCache()` streams the bytes the cache holds (not kept), and `ClearMediaCache()` removes every entry not
+     kept and its file, in `core/media`.
+   - Done when a flow test shows Clear during a waiting photo send leaves the send's staged file and a kept vCard, and a
+     cleared photo's row loses its path and fetches again.
+   - `settings-and-devices` draws the row; this slice draws nothing.
+26. **One iOS preparer turns a picked photo, video, file or recording into what a chat accepts.** V2-305. iOS
+    engineer, Opus (the user's raw media on disk). Needs slice 25.
+    - The chief architect's ruling on `sending`'s preparation line: one preparer per platform in a shared app package,
+      every attach point calls it, never code in a screen; the prepared file and its thumbnail are written in the data
+      directory. A new `ios/Packages/Media` (RFC §6.2 gains it in the same commit).
+    - It takes what a chat accepts (MIME types, max bytes, max width and height, max duration) as a value of its own,
+      with no defaults, which stands in until `sending` slice 18's `ChatCapabilities` fields exist; Attach then passes
+      the generated type and deletes the stand-in.
+    - ImageIO for photos (HEIC to JPEG), AVFoundation for H.264 MP4 and the video's thumbnail, Opus in Ogg for a voice
+      note with its waveform (if iOS cannot write it without a library, stop and write it here), documents as they are.
+    - It writes only into one directory of its own in the data directory. A file not sent is deleted by its caller,
+      and the app clears the directory once at launch before any attach, so a kill before `SendAttachment` leaves
+      nothing past the next start.
+    - Done when Swift Testing on the Simulator prepares a HEIC, a MOV, an m4a and a PDF against an accepting and a
+      refusing value, and the launch clear empties the directory.
+27. **One Android preparer, to slice 26's design.** V2-306. Android engineer, Opus (as 26). Needs slices 25 and 26.
+    - A new `android/media` module: `ImageDecoder`, `MediaCodec` and `MediaMuxer`, `MediaMetadataRetriever`; a new
+      library only by proposal. Instrumented tests through `mise run heavy`.
+7. **iOS media cells.** V2-307. Design system, me, small model. Needs slices 2, 4, 13 and 25, and `conversation` slice 8
+   (V2-204).
+   - Recipe `add-snapshot-test`. First read `ios/Packages/DesignSystem/Sources/DesignSystem/Conversation/Bubble.swift`
+     and `MessageBody.swift`; the media cell sits inside `Bubble` above the caption, never beside it.
+   - New `Conversation/MediaContent.swift`: one view over `MessageMedia` that switches exhaustively on kind:
+     photo, video and GIF (aspect from width and height, the image downsampled from `path` with ImageIO, a placeholder
+     at that size until then); sticker (no bubble; the placeholder for Lottie until slice 29); voice (play, waveform,
+     duration); audio; document (icon, name, size); location (thumbnail, pin name); contact (name, "View"); poll
+     (question, options, counts, the user's mark); view-once ("Open on your phone").
+   - The cell asks its model to fetch when it first shows (per the Owner's answer; option 1 meanwhile) through an
+     `onNeedMedia` closure. No fetch logic in the design system. A path that fails to open draws the placeholder and
+     asks again (ruling (4)). The conversation model answers it in slice 9.
+   - Previews: each kind, fetched and not, the largest text, dark.
+   - Done when the board shows every kind and the art director passed it.
+   - Must not: change the timeline's heights after first layout (the size comes from width and height), cache images
+     in the app beyond the system's, or decode on the main thread.
+8. **Android media cells.** V2-308. Android engineer, small model, to slice 7's design. Needs slice 7.
+   - `android/designsystem/.../MediaContent.kt` inside `Bubble.kt`, decoding with `ImageDecoder` at the target size off
+     the main thread. The same kinds, previews and rules.
+   - Done when the board shows every kind and the art director passed it.
+29. **An animated WhatsApp sticker plays on iOS.** V2-309. Me, Opus (a new parser of a contact's content; the security
+    engineer reviews). Needs slices 7, 25 and 28.
+    - lottie-ios behind the one `StickerAnimation` wrapper the import rule allows, chosen by the MIME type `FetchMedia`
+      answered. How long it plays follows WhatsApp on iOS (C150), from the product steward.
+30. **An animated WhatsApp sticker plays on Android.** V2-310. Android engineer, Opus, to slice 29's design. Needs
+    slices 8 and 29.
+9. **iOS viewer.** V2-311. Me, small model. Needs slices 7 and 18 and the conversation screen (`conversation` slice 6,
+   V3-05).
+   - A full-screen viewer for photos and videos (zoom, swipe across the chat's media in order over slice 18's
+     `ObserveGallery`, share), opened from the cell. Documents and contact cards open in the system's
+     `QLPreviewController` and contact view. A location opens the platform's maps through `geo` coordinates.
+   - The conversation model answers the cells' `onNeedMedia` with `FetchMedia`.
+   - First read `ios/Packages/Features/Chats/InboxList.swift` for the model shape; the viewer is a route
+     (`Route.MediaViewer{message_key}` in `routes.proto`, its own commit).
+   - Done when model tests over the fake open, swipe and refetch a vanished path, and the art director passed the
+     motion.
+   - Must not: write a second scroll writer into the timeline, or keep the chat's media list outside the model.
+10. **Android viewer.** V2-312. Android engineer, Opus (a contact's file handed to another app), to slice 9's design: the same route, a Compose pager,
+    the system's intents for documents, contacts and maps through a `FileProvider` that names only the media
+    directory. Needs slices 8 and 9 and `conversation` slice 7 (V2-202).
+11. **Attach and record on iOS** (CH-8's Attach, V3-11's note). Not carded: needs `sending` slice 18, which waits on
+    slice 25, and slices 9 and 26.
+    - The composer's Attach opens the system's `PHPickerViewController` and document picker, and its microphone
+      records a voice note as WhatsApp on iOS does. Each hands its file to slice 26's preparer, passing what
+      `ChatCapabilities` says the chat accepts (and deletes the preparer's stand-in type), then calls
+      `SendAttachment` with the fields `sending` slice 18 adds. Its outcome is switched on exhaustively.
+    - Attach shows only while `capabilities.attach` is set, the microphone while `capabilities.voice` is.
+    - Done when model tests over the fake send a photo, a video, a file and a voice note, and the fake's opened video
+      has its thumbnail and duration and the voice note its waveform.
+    - Must not: name a type the core did not advertise, transcode in a screen, or keep the picked file after
+      `SendAttachment` answers Queued.
+12. **Attach and record on Android.** Not carded: slice 11's design over slice 27's preparer, the Photo Picker and
+    `ACTION_OPEN_DOCUMENT`. Needs slices 10, 11 and 27.
+14. **Chat info's room state.** V2-313. Mautrix engineer (offered in `whatsapp-fidelity`), Opus (store migration, the
+    topic is content). Needs `whatsapp-fidelity` slice 10 (V2-255).
+    - `roomState` keeps the topic, the disappearing timer (`com.beeper.disappearing_timer`) and admins from power
+      levels into `chat` columns and `chat_member.role`.
+    - Done when L1 tests in `core/bridge` show a group's `GroupInfo` topic, timer and admin change each land.
+    - Must not change: `GetPowerLevels`' empty answer, or anything `whatsapp-fidelity` slice 11 writes as events.
+15. **ObserveChatInfo.** V2-314. Core engineer, Opus (CONTENT fields). Needs slices 14 and 5, `sending` slice 11
+    (V2-181) and the fake's groups (`whatsapp-fidelity` slice 28, V2-272).
+    - Recipe `add-test`. Schema commit: `ObserveChatInfo(chat_key)` in `chat.proto` streaming `ChatInfo`: title,
+      avatar ref and path, kind, topic, member count, members (name, avatar path, admin, is the user), the timer and
+      its allowed values, muted until, the source app's link, the count WhatsApp's "Media, links and docs" row shows,
+      and `ChatInfoActions`.
+    - `ChatInfoActions` comes from the one RoomFeatures mapping `sending` slice 11 writes, extended here.
+    - The source app's link: an optional function on `core/bridge#Network`, filled in
+      `core/networks/whatsapp/whatsapp.go`.
+    - Done when flow tests in `core/flows/chats` show a direct chat and a group with an admin, and a group where the
+      user is not admin offers no rename.
+    - Must not: name a network outside `core/networks`.
+16. **iOS chat info.** V2-315. Me, small model. Needs slice 15 and `conversation` slice 6 (V3-05).
+    - A `Route.ChatInfo{chat_key}` (its own routes commit), pushed by tapping the conversation's title. A system
+      `List`, as WhatsApp's: header (avatar, title, subtitle), description, "Media, links and docs" with the count,
+      mute (calls `chat-list`'s `SetMuted`), disappearing messages, members (groups), then the headed sections Memories,
+      Space and Privacy & Security, each an empty frame its owner fills; then the source app's link. Changing anything
+      is slice 33's.
+    - Every row shows only when `ChatInfo` or its owner's data says so. Star's row waits on the Owner line.
+    - Done when previews cover a DM, a group as admin and as member, and the largest text, and the art director passed.
+    - Must not: show a row whose action is unserved.
+17. **Android chat info.** V2-316. Android engineer, small model, to slice 16's design. Needs slice 16 and V2-202.
+18. **The gallery: the core.** V2-317. Core engineer, Opus (links are content). Needs slice 4.
+    - `ObserveGallery(chat_key, kind)` with kinds MEDIA (photos, videos, GIFs), DOCS and LINKS, newest first, paged as
+      `conversation` pages its timeline. LINKS reads URLs from the rows' markup; first read `core/bridge/markup` to see
+      whether links survive sanitizing, and stop here if they do not. `ChatInfo`'s count gains links.
+    - Done when a flow test pages a 500-photo chat.
+31. **The iOS gallery.** V2-318. Me, small model. Needs slices 18, 9 and 16: a grid of media and lists of docs and
+    links from chat info, opening the viewer.
+32. **The Android gallery.** V2-319. Android engineer, small model, to slice 31's design. Needs slices 18, 10, 17 and
+    31.
+19. **Chat actions: the core.** V2-320. Mautrix engineer, Opus (`DeleteChat` erases; the security engineer reviews).
+    Needs `sending` slice 12 (V2-187), slice 15 and V2-272.
+    - Commands `SetChatName`, `SetChatTopic`, `SetDisappearingTimer`, `LeaveChat`, `AddMembers`, `RemoveMember`,
+      `BlockPerson` and `DeleteChat` in `chat.proto`, each queued as its Matrix event through the door and shown at
+      once. Each answers a closed outcome. The event shapes follow `connector/handlematrix.go`.
+    - Done when the fake phone sees each action once, and a refusal puts the old state back.
+    - Must not: offer an action `ChatInfoActions` does not allow.
+33. **iOS chat actions.** V2-321. Me, small model. Needs slices 19 and 16: chat info's rows call slice 19's commands.
+34. **Android chat actions.** V2-322. Android engineer, small model, to slice 33's design. Needs slices 19, 17 and 33.
+20. **Forward and Message info: the core** (CH-7). V2-323. Core engineer with the mautrix engineer, Opus (a contact's
+    file staged as a copy). Needs slice 4 and `whatsapp-fidelity` slice 12 (V2-257) for group receipts.
+    - `Forward(message_key, chat_key)`: text through `Send`; media fetched into the cache, then `SendAttachment` from
+      a staged copy. One chat only (CN-5).
+    - `ObserveMessageInfo(message_key)`: per member, delivered and read times from `receipt`.
+    - Done when the fake receives a forwarded photo once, and a group message's info lists two readers.
+    - Must not: forward to more than one chat, or copy a view-once message.
+35. **iOS Forward and Message info.** V2-324. Me, small model. Needs slices 20 and 7 and `conversation` slice 12
+    (V2-209): the menu's items, a chat picker over `ObserveInbox`, and the Message info screen.
+36. **Android Forward and Message info.** V2-325. Android engineer, small model, to slice 35's design. Needs slices 20
+    and 8, `conversation` slice 13 (V2-210) and slice 35.
+21. **WhatsApp's embedded thumbnail.** Not carded: waits on the Owner's carried-patch answer in `whatsapp-fidelity`.
+    Mautrix engineer, Opus (upstream).
+    - A mautrix-whatsapp patch (next free number in its folder): in direct-media mode, upload the message's
+      `JPEGThumbnail` through `UploadMedia` as `info.thumbnail_url`. Slice 3 keeps it. `MessageMedia` gains
+      `thumbnail_path`, and both cells draw it blurred under the placeholder.
+    - Done when a flow test shows a photo's thumbnail path set before any fetch.
+22. **Star.** Not carded: waits on the Owner's Star answer. With (1) it is deleted; with (2) the mautrix engineer
+    carries the patches and this slice serves `SetStarred` and `ObserveStarred`, with the menu item and chat info's row.
+23. **Prove it.** V4-08, rewritten. Me with the product steward and the device-lab engineer. Needs V1-23 and every
+    carded slice above; slices 11 and 12 join its needs when they are carded.
+    - Make the Outcome's seven recordings on both platforms with the test number, beside WhatsApp.
+    - Done when every CH-7, CH-9 and CH-10 row has an evidence link or a slice here for its gap, and the art director
+      passed it.
+    - Must not: change code. A finding comes back to What is wrong.
