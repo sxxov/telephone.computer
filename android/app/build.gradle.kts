@@ -42,6 +42,16 @@ androidComponents {
     }
 }
 
+// BackupRulesTest reads the manifests and the backup rule files, so a change to one reruns the tests.
+tasks.withType<Test>().configureEach {
+    inputs.files(
+        "src/main/AndroidManifest.xml",
+        "src/benchmark/AndroidManifest.xml",
+        "src/main/res/xml/backup_rules.xml",
+        "src/main/res/xml/data_extraction_rules.xml",
+    )
+}
+
 dependencies {
     implementation(project(":core-binding"))
     implementation(project(":designsystem"))
