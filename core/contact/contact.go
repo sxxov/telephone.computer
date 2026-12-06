@@ -13,7 +13,6 @@ import (
 	corev1 "telephone.computer/core/api/gen/core/v1"
 	"telephone.computer/core/bridge"
 	"telephone.computer/core/store"
-	"telephone.computer/shared/canon"
 )
 
 // errNotListed ends ObserveContacts when the account's connector fails to list its contacts, or lists none for a query
@@ -89,11 +88,5 @@ func (s *Service) findAccount(accountKey string) *bridgev2.UserLogin {
 	if err != nil {
 		return nil
 	}
-	network := br.Network.GetName().NetworkID
-	for _, ul := range br.GetAllCachedUserLogins() {
-		if canon.FormatAccountKey(network, string(ul.ID)) == accountKey {
-			return ul
-		}
-	}
-	return nil
+	return bridge.FindLogin(br, accountKey)
 }

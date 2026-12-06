@@ -4,6 +4,8 @@ import (
 	"regexp"
 
 	"maunium.net/go/mautrix/bridgev2"
+
+	"telephone.computer/shared/canon"
 )
 
 // ReadLoginCookies is the values a cookies step's connector takes from what the web view read, by field id, or the
@@ -28,4 +30,16 @@ func ReadLoginCookies(fields []bridgev2.LoginCookieField, read map[string]string
 		values[field.ID] = value
 	}
 	return values, ""
+}
+
+// FindLogin returns the login of br's network that accountKey names, or nil if none does. A key is a digest
+// (canon.FormatAccountKey), which no parser reverses, so each login's key is computed and compared.
+func FindLogin(br *bridgev2.Bridge, accountKey string) *bridgev2.UserLogin {
+	network := br.Network.GetName().NetworkID
+	for _, ul := range br.GetAllCachedUserLogins() {
+		if canon.FormatAccountKey(network, string(ul.ID)) == accountKey {
+			return ul
+		}
+	}
+	return nil
 }
