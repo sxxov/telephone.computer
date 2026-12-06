@@ -33,7 +33,9 @@ func (s *Store) ObserveChat(ctx context.Context, req *corev1.ObserveChatRequest,
 			if err != nil {
 				return nil, time.Time{}, err
 			}
-			rows[i] = buildChatRow(chat, funded, networks, now)
+			if rows[i], err = buildChatRow(chat, funded, networks, now); err != nil {
+				return nil, time.Time{}, err
+			}
 			changes = pickEarlierChatChange(changes, findChatMuteEnd(chat.MutedUntil, now))
 		}
 		return rows, changes, nil
@@ -63,13 +65,19 @@ func findChatID(ctx context.Context, q *coredb.Queries, key string) (int64, erro
 
 // buildChatRow returns a chat as its conversation's bar draws it at now, as buildInboxRow draws it in the list: its
 // title is the chat's own and its initials are the title's, and it is muted while its mute has not ended. Its
-// capabilities are always present, since the apps' decoders require them, and allow nothing, so no screen offers an
-// action the source may refuse. Its history is buildChatHistory's, with credits when a Space funds the chat.
-func buildChatRow(chat coredb.ListChatBarRow, funded bool, networks map[string]string, now time.Time) *corev1.ChatRow {
+// capabilities are always present, since the apps' decoders require them, and are what its stored room features state
+// (BuildChatCapabilities), so no screen offers an action the source may refuse. Its history is buildChatHistory's, with credits when a Space funds the chat.
+func buildChatRow(chat coredb.ListChatBarRow, funded bool, networks map[string]string, now time.Time) (
+	*corev1.ChatRow, error,
+) {
+	features, err := parseChatFeatures(chat.Capabilities)
+	if err != nil {
+		return nil, err
+	}
 	return &corev1.ChatRow{Key: chat.Key, Title: chat.Title, Initials: deriveInitials(chat.Title), Avatar: chat.Avatar,
 		AccountKey: canon.FormatAccountKey(chat.Network, chat.LoginID), NetworkName: networks[chat.Network],
 		Kind: classifyChat(chat.Direct), Muted: !findChatMuteEnd(chat.MutedUntil, now).IsZero(),
-		Capabilities: &corev1.ChatCapabilities{}, History: buildChatHistory(chat, funded)}
+		Capabilities: BuildChatCapabilities(features), History: buildChatHistory(chat, funded)}, nil
 }
 
 // buildChatHistory returns the history ring's numbers (RFC §6.4): the messages the chat holds, those its network has

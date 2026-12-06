@@ -13,12 +13,21 @@ import (
 
 // sendable are the chats and timeline keys seedSendable writes.
 type sendable struct {
-	// chat is a chat's key, and elsewhere another's.
+	// chat is a chat's key, and elsewhere another's. chat's source says it takes files and any length of text;
+	// elsewhere's says it takes no file and no text over five characters.
 	chat, elsewhere string
 	// held is a message of chat the network holds; pending a send it has not accepted; deleted a message deleted for
 	// everyone; and other a message of elsewhere.
 	held, pending, deleted, other string
 }
+
+// The room features a chat's source states, as JSON: one takes files, images, videos and audio of any type, and
+// another takes only five characters of text, and no file.
+const (
+	takesFiles = `{"file":{"m.file":{"mime_types":{"*/*":2}},"m.image":{"mime_types":{"*/*":2}},` +
+		`"m.video":{"mime_types":{"*/*":2}},"m.audio":{"mime_types":{"*/*":2}}}}`
+	takesFiveCharacters = `{"max_text_length":5}`
+)
 
 // seedSendable writes sendable's chats and rows into s.
 func seedSendable(t *testing.T, s *store.Store) sendable {
@@ -31,9 +40,9 @@ func seedSendable(t *testing.T, s *store.Store) sendable {
 			return err
 		}
 		chats := map[string]int64{}
-		for _, key := range []string{seeded.chat, seeded.elsewhere} {
+		for key, features := range map[string]string{seeded.chat: takesFiles, seeded.elsewhere: takesFiveCharacters} {
 			if chats[key], err = q.UpsertChat(ctx, coredb.UpsertChatParams{Key: key, AccountID: account,
-				Capabilities: "{}"}); err != nil {
+				Capabilities: features}); err != nil {
 				return err
 			}
 		}
@@ -87,6 +96,39 @@ func TestASendGoesOnlyToAChatAndAReplyTheNetworkHolds(t *testing.T) {
 			got, err := c.Send(t.Context(), &corev1.SendRequest{ChatKey: tc.chat, Text: "hi", ReplyToKey: tc.replyTo})
 			if !errors.Is(err, tc.want) || got != nil {
 				t.Errorf("Send = %v, %v; want %v", got, err, tc.want)
+			}
+		})
+	}
+}
+
+// A text longer than the chat's source allows is refused as too long, counted in characters and not bytes, and writes
+// no row; one of the allowed length goes on.
+func TestATextLongerThanTheChatAllowsIsRefusedAndWritesNothing(t *testing.T) {
+	t.Parallel()
+	c, rows, _ := openBridgedService(t)
+	if held := len(app.ReadTimeline(t, c, rows.elsewhere)); held != 1 {
+		t.Fatalf("the chat is seeded with %d rows, want 1", held)
+	}
+	got, err := c.Send(t.Context(), &corev1.SendRequest{ChatKey: rows.elsewhere, Text: "abcdef"})
+	if got.GetRefused().GetReason() != corev1.SendRefusal_SEND_REFUSAL_TOO_LONG || err != nil ||
+		len(app.ReadTimeline(t, c, rows.elsewhere)) != 1 {
+		t.Errorf("Send = %v, %v; want refused as too long with no row written", got, err)
+	}
+	for name, tc := range map[string]struct {
+		text    string
+		refused bool
+	}{
+		"six characters":                   {text: "abcdef", refused: true},
+		"five characters":                  {text: "abcde"},
+		"five characters of several bytes": {text: "héééé"},
+		"six characters of several bytes":  {text: "héééé!", refused: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			got, err := c.Send(t.Context(), &corev1.SendRequest{ChatKey: rows.elsewhere, Text: tc.text})
+			refused := got.GetRefused().GetReason() == corev1.SendRefusal_SEND_REFUSAL_TOO_LONG
+			if err != nil || refused != tc.refused || (!tc.refused && got.GetQueued().GetKey() == "") {
+				t.Errorf("Send = %v, %v; want refused as too long: %v", got, err, tc.refused)
 			}
 		})
 	}

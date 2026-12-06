@@ -1,6 +1,7 @@
 package store
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"errors"
@@ -30,6 +31,8 @@ var testNetworks = map[string]string{testNetwork: "Test Network"}
 // inboxChat is a chat of testNetwork's account as an inbox test writes it, keyed by formatInboxKey(id).
 type inboxChat struct {
 	id, kind, title, avatar string
+	// features is the chat's stored room features, as JSON, or "" for none stated.
+	features string
 	// messages are written in order, into this chat; the newest's time is the chat's last activity.
 	messages []coredb.InsertMessageParams
 	// deleted deletes every message for everyone once it is written, as MarkPartDeleted does.
@@ -58,7 +61,8 @@ func writeChats(chats ...inboxChat) func(*coredb.Queries) error {
 		}
 		for _, c := range chats {
 			chat, err := q.UpsertChat(ctx, coredb.UpsertChatParams{Key: formatInboxKey(c.id), AccountID: account,
-				Kind: c.kind, Title: c.title, Avatar: c.avatar, Capabilities: "{}"})
+				Kind: c.kind, Title: c.title, Avatar: c.avatar,
+				Capabilities: cmp.Or(c.features, "{}")})
 			if err != nil {
 				return err
 			}

@@ -4,6 +4,9 @@ import (
 	"context"
 	"errors"
 	"time"
+	"unicode/utf8"
+
+	"maunium.net/go/mautrix/event"
 
 	corev1 "telephone.computer/core/api/gen/core/v1"
 	"telephone.computer/core/bridge"
@@ -16,11 +19,16 @@ var errReplyNotHeld = errors.New("send: the message replied to is not one the ch
 
 // Send writes the user's text as a pending row of the chat its key names, which the outbox sends to its network
 // (bridge's SendViaOutbox), replying to the row reply_to_key names, if any, and answers the row's key. A key that
-// names no chat fails with store.ErrNoChat, and a reply to a row the network does not hold with errReplyNotHeld.
+// names no chat fails with store.ErrNoChat, and a reply to a row the network does not hold with errReplyNotHeld. A text
+// longer than the chat's room features allow is refused, with nothing written.
 func (s *Service) Send(ctx context.Context, req *corev1.SendRequest) (*corev1.SendResponse, error) {
 	target, err := s.findSendTarget(ctx, req.GetChatKey(), req.GetReplyToKey())
 	if err != nil {
 		return nil, err
+	}
+	if limit := target.features.MaxTextLength; limit > 0 && utf8.RuneCountInString(req.GetText()) > limit {
+		return &corev1.SendResponse{Outcome: &corev1.SendResponse_Refused_{
+			Refused: &corev1.SendResponse_Refused{Reason: corev1.SendRefusal_SEND_REFUSAL_TOO_LONG}}}, nil
 	}
 	rowid, _, err := s.sendViaOutbox(ctx, target, bridge.OutboxText{Body: req.GetText(), ReplyTo: target.replyTo,
 		At: time.Now()})
@@ -31,12 +39,13 @@ func (s *Service) Send(ctx context.Context, req *corev1.SendRequest) (*corev1.Se
 		Key: store.FormatTimelineKey(rowid)}}}, nil
 }
 
-// sendTarget is where a send goes: the network's Matrix side, its chat's id, and the part it replies to, or the zero
-// OutboxPart.
+// sendTarget is where a send goes: the network's Matrix side, its chat's id, what the chat's source says it allows, and
+// the part it replies to, or the zero OutboxPart.
 type sendTarget struct {
-	matrix  *bridge.Connector
-	chat    int64
-	replyTo bridge.OutboxPart
+	matrix   *bridge.Connector
+	chat     int64
+	features *event.RoomFeatures
+	replyTo  bridge.OutboxPart
 }
 
 // findSendTarget returns where a send to the chat chatKey names goes, replying to the row replyToKey names, or to none
@@ -48,6 +57,9 @@ func (s *Service) findSendTarget(ctx context.Context, chatKey, replyToKey string
 	}
 	target := sendTarget{}
 	if target.chat, err = st.FindChatID(ctx, chatKey); err != nil {
+		return sendTarget{}, err
+	}
+	if target.features, err = st.ReadChatFeatures(ctx, target.chat); err != nil {
 		return sendTarget{}, err
 	}
 	if replyToKey != "" {

@@ -44,7 +44,11 @@ func BenchmarkChatBarReadAgainWithNoChange(b *testing.B) {
 				if err != nil {
 					return err
 				}
-				rows = append(rows, buildChatRow(chat, funded, testNetworks, time.Now()))
+				row, err := buildChatRow(chat, funded, testNetworks, time.Now())
+				if err != nil {
+					return err
+				}
+				rows = append(rows, row)
 			}
 			return err
 		}); err != nil {

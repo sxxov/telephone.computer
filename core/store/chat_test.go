@@ -3,11 +3,14 @@ package store
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
+	"reflect"
 	"testing"
 	"testing/synctest"
 	"time"
 
+	"go.mau.fi/util/jsontime"
 	"google.golang.org/protobuf/proto"
 	"maunium.net/go/mautrix/bridgev2/database"
 	"maunium.net/go/mautrix/event"
@@ -305,5 +308,90 @@ func TestTheBarsCountFollowsEachPartsWrites(t *testing.T) {
 		}); err != nil || len(bar) != 1 || bar[0].Loaded != step.want {
 			t.Errorf("%s: the bar reads %v (%v); want %d loaded", step.what, bar, err, step.want)
 		}
+	}
+}
+
+// What a chat's stored room features state reaches its row field by field; a level the source does not state, or states
+// as unsupported, leaves the field false, and the limit it does not state is 0.
+func TestTheChatsRowCapabilitiesAreWhatItsRoomFeaturesState(t *testing.T) {
+	t.Parallel()
+	const full = event.CapLevelFullySupported
+	accepted := map[string]event.CapabilitySupportLevel{"*/*": full}
+	rejected := map[string]event.CapabilitySupportLevel{"*/*": event.CapLevelRejected}
+	for name, tc := range map[string]struct {
+		features event.RoomFeatures
+		want     *corev1.ChatCapabilities
+	}{
+		"nothing stated":      {want: &corev1.ChatCapabilities{}},
+		"reply":               {features: event.RoomFeatures{Reply: full}, want: &corev1.ChatCapabilities{Reply: true}},
+		"reply in part":       {features: event.RoomFeatures{Reply: event.CapLevelPartialSupport}, want: &corev1.ChatCapabilities{Reply: true}},
+		"reply unsupported":   {features: event.RoomFeatures{Reply: event.CapLevelUnsupported}, want: &corev1.ChatCapabilities{}},
+		"reply rejected":      {features: event.RoomFeatures{Reply: event.CapLevelRejected}, want: &corev1.ChatCapabilities{}},
+		"edit":                {features: event.RoomFeatures{Edit: full}, want: &corev1.ChatCapabilities{Edit: true}},
+		"delete for everyone": {features: event.RoomFeatures{Delete: full}, want: &corev1.ChatCapabilities{DeleteForEveryone: true}},
+		"delete for me alone": {features: event.RoomFeatures{DeleteForMe: true}, want: &corev1.ChatCapabilities{}},
+		"react":               {features: event.RoomFeatures{Reaction: full}, want: &corev1.ChatCapabilities{React: true}},
+		"files": {features: event.RoomFeatures{File: event.FileFeatureMap{event.MsgFile: {MimeTypes: accepted}}},
+			want: &corev1.ChatCapabilities{Attach: true}},
+		"images": {features: event.RoomFeatures{File: event.FileFeatureMap{event.MsgImage: {MimeTypes: accepted}}},
+			want: &corev1.ChatCapabilities{Attach: true}},
+		"videos": {features: event.RoomFeatures{File: event.FileFeatureMap{event.MsgVideo: {MimeTypes: accepted}}},
+			want: &corev1.ChatCapabilities{Attach: true}},
+		"audio files alone": {features: event.RoomFeatures{File: event.FileFeatureMap{event.MsgAudio: {MimeTypes: accepted}}},
+			want: &corev1.ChatCapabilities{}},
+		"files of types it rejects": {features: event.RoomFeatures{File: event.FileFeatureMap{
+			event.MsgFile: {MimeTypes: rejected}}}, want: &corev1.ChatCapabilities{}},
+		"voice": {features: event.RoomFeatures{File: event.FileFeatureMap{event.CapMsgVoice: {MimeTypes: accepted}}},
+			want: &corev1.ChatCapabilities{Voice: true}},
+		"text length": {features: event.RoomFeatures{MaxTextLength: 65536}, want: &corev1.ChatCapabilities{MaxTextLength: 65536}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			stored, err := json.Marshal(tc.features)
+			if err != nil {
+				t.Fatal(err)
+			}
+			s := coreSQLite.Open(t)
+			chat := inboxChat{id: "chat", title: "Team", features: string(stored)}
+			if err := s.Write(t.Context(), writeChats(chat)); err != nil {
+				t.Fatal(err)
+			}
+			snapshot, err := receiveNext(observeChat(t, s, "chat"))
+			if rows := snapshot.GetRows(); err != nil || len(rows) != 1 || !proto.Equal(rows[0].GetCapabilities(), tc.want) {
+				t.Errorf("got the snapshot %v (%v), want the capabilities %v", snapshot, err, tc.want)
+			}
+		})
+	}
+}
+
+// A chat the source stated no features for has none to read, and the limits the source states reach what reads them
+// later.
+func TestAChatsRoomFeaturesAreReadBackWithTheirLimits(t *testing.T) {
+	t.Parallel()
+	age := jsontime.S(time.Hour)
+	stored, err := json.Marshal(event.RoomFeatures{EditMaxAge: &age, File: event.FileFeatureMap{
+		event.MsgFile: {MaxSize: 1 << 30, MimeTypes: map[string]event.CapabilitySupportLevel{"*/*": event.CapLevelFullySupported}}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := coreSQLite.Open(t)
+	if err := s.Write(t.Context(), writeChats(inboxChat{id: "stated", features: string(stored)}, inboxChat{id: "silent"})); err != nil {
+		t.Fatal(err)
+	}
+	stated, err := s.FindChatID(t.Context(), formatInboxKey("stated"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	features, err := s.ReadChatFeatures(t.Context(), stated)
+	if err != nil || features.EditMaxAge == nil || *features.EditMaxAge != age || features.File[event.MsgFile].MaxSize != 1<<30 {
+		t.Errorf("a chat with stated limits reads back %+v (%v)", features, err)
+	}
+	silent, err := s.FindChatID(t.Context(), formatInboxKey("silent"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	features, err = s.ReadChatFeatures(t.Context(), silent)
+	if err != nil || !reflect.DeepEqual(features, &event.RoomFeatures{}) {
+		t.Errorf("a chat with no stated features reads back %+v (%v), want none", features, err)
 	}
 }

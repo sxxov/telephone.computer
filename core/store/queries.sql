@@ -339,6 +339,10 @@ UPDATE message SET status = @pending WHERE rowid = @rowid AND status = @waiting;
 -- name: FindAccount :one
 SELECT * FROM account WHERE network = ? AND login_id = ?;
 
+-- ReadChatCapabilities returns the room features, as JSON, that the source last stated for a chat.
+-- name: ReadChatCapabilities :one
+SELECT capabilities FROM chat WHERE id = ?;
+
 -- LoadChat returns a chat's row, by its key.
 -- name: LoadChat :one
 SELECT * FROM chat WHERE key = ?;
@@ -484,7 +488,7 @@ WHERE c.kind <> @space_kind AND NOT c.archived
 -- exists, and none once it is gone. Its history is the chat's history row and the messages it holds (chat.messages).
 -- name: ListChatBar :many
 SELECT c.key, c.kind = @direct_kind AS direct, c.title, c.avatar, c.muted_until, a.network, a.login_id, h.sync,
-  h.pending, h.complete, c.messages AS loaded
+  h.pending, h.complete, c.messages AS loaded, c.capabilities
 FROM chat AS c
 JOIN account AS a ON a.id = c.account_id
 JOIN history AS h ON h.chat_id = c.id

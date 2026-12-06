@@ -666,7 +666,7 @@ func (q *Queries) InsertUpload(ctx context.Context, arg InsertUploadParams) erro
 
 const listChatBar = `-- name: ListChatBar :many
 SELECT c.key, c.kind = ?1 AS direct, c.title, c.avatar, c.muted_until, a.network, a.login_id, h.sync,
-  h.pending, h.complete, c.messages AS loaded
+  h.pending, h.complete, c.messages AS loaded, c.capabilities
 FROM chat AS c
 JOIN account AS a ON a.id = c.account_id
 JOIN history AS h ON h.chat_id = c.id
@@ -679,17 +679,18 @@ type ListChatBarParams struct {
 }
 
 type ListChatBarRow struct {
-	Key        string
-	Direct     bool
-	Title      string
-	Avatar     string
-	MutedUntil int64
-	Network    string
-	LoginID    string
-	Sync       core.HistorySync
-	Pending    int64
-	Complete   bool
-	Loaded     int64
+	Key          string
+	Direct       bool
+	Title        string
+	Avatar       string
+	MutedUntil   int64
+	Network      string
+	LoginID      string
+	Sync         core.HistorySync
+	Pending      int64
+	Complete     bool
+	Loaded       int64
+	Capabilities string
 }
 
 // ListChatBar returns the chat keyed key, with its account, as its conversation's bar draws it: one row while it
@@ -715,6 +716,7 @@ func (q *Queries) ListChatBar(ctx context.Context, arg ListChatBarParams) ([]Lis
 			&i.Pending,
 			&i.Complete,
 			&i.Loaded,
+			&i.Capabilities,
 		); err != nil {
 			return nil, err
 		}
@@ -2134,6 +2136,18 @@ func (q *Queries) ReadChatAccount(ctx context.Context, chatID int64) (ReadChatAc
 	var i ReadChatAccountRow
 	err := row.Scan(&i.LoginID, &i.State)
 	return i, err
+}
+
+const readChatCapabilities = `-- name: ReadChatCapabilities :one
+SELECT capabilities FROM chat WHERE id = ?
+`
+
+// ReadChatCapabilities returns the room features, as JSON, that the source last stated for a chat.
+func (q *Queries) ReadChatCapabilities(ctx context.Context, id int64) (string, error) {
+	row := q.db.QueryRowContext(ctx, readChatCapabilities, id)
+	var capabilities string
+	err := row.Scan(&capabilities)
+	return capabilities, err
 }
 
 const readChatEnd = `-- name: ReadChatEnd :one

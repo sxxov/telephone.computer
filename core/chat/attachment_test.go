@@ -124,3 +124,31 @@ func TestAPhotosSizeIsWhatItsHeaderDeclares(t *testing.T) {
 		})
 	}
 }
+
+// A kind of file the chat's source does not state it takes is refused with nothing written: no row, and no copy staged.
+func TestAFileOfAKindTheChatDoesNotTakeIsRefusedAndWritesNothing(t *testing.T) {
+	t.Parallel()
+	c, rows, media := openBridgedService(t)
+	path := filepath.Join(t.TempDir(), "notes.txt")
+	if err := os.WriteFile(path, []byte("notes"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, kind := range []corev1.AttachmentKind{corev1.AttachmentKind_ATTACHMENT_KIND_FILE,
+		corev1.AttachmentKind_ATTACHMENT_KIND_VOICE} {
+		got, err := c.SendAttachment(t.Context(), &corev1.SendAttachmentRequest{ChatKey: rows.elsewhere, Path: path,
+			Kind: kind, MimeType: "text/plain", FileName: "notes.txt"})
+		if got.GetRefused().GetReason() != corev1.SendRefusal_SEND_REFUSAL_KIND_NOT_ALLOWED || err != nil {
+			t.Errorf("%v: SendAttachment = %v, %v; want refused as a kind not allowed", kind, got, err)
+		}
+	}
+	staged, err := os.ReadDir(media)
+	if err != nil || len(staged) != 0 {
+		t.Errorf("the media directory holds %v (%v), want nothing staged", staged, err)
+	}
+	if held := len(app.ReadTimeline(t, c, rows.elsewhere)); held != 1 {
+		t.Errorf("the chat holds %d rows, want the 1 it was seeded with", held)
+	}
+	if _, err := os.Stat(path); err != nil {
+		t.Errorf("the app's file: %v; want it where the app wrote it", err)
+	}
+}
