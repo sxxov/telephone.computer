@@ -109,15 +109,14 @@ message ObserveInboxRequest {
   InboxFilter filter = 1;
 }
 
-// InboxFilter is which chats a list holds, as the source app's filters pick them.
+// InboxFilter is which chats a screen shows.
 enum InboxFilter {
+  reserved 2, 3;
+  reserved "INBOX_FILTER_UNREAD", "INBOX_FILTER_GROUPS";
+
   INBOX_FILTER_UNSPECIFIED = 0;
   // Every chat that is not archived.
   INBOX_FILTER_ALL = 1;
-  // Chats with unread messages, or marked unread, that are not archived.
-  INBOX_FILTER_UNREAD = 2;
-  // Group chats that are not archived.
-  INBOX_FILTER_GROUPS = 3;
   // Archived chats alone.
   INBOX_FILTER_ARCHIVED = 4;
 }
