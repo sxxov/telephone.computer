@@ -58,4 +58,8 @@ dependencies {
     implementation(project(":feature:chats"))
     implementation(project(":feature:conversation"))
     implementation(libs.androidx.activity.compose)
+    implementation(libs.androidx.lifecycle.process)
+    implementation(libs.androidx.navigation3.ui)
+    implementation(libs.kotlinx.coroutines.core)
+    testImplementation(libs.kotlinx.coroutines.test)
 }
