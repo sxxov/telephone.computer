@@ -47,4 +47,4 @@ bridge.unknown_error_max_auto_reconnects: 10 -> 0
 network.archive_tag: "" -> m.lowpriority
 network.displayname_template: '{{or .BusinessName .PushName .Phone .RedactedPhone "Unknown user"}} (WA)' -> '{{if .FullName}}{{.FullName}}{{else if .BusinessName}}{{.BusinessName}}{{else if .Phone}}{{.Phone}}{{if .PushName}} ~{{.PushName}}{{end}}{{else if .PushName}}~{{.PushName}}{{else}}{{or .RedactedPhone "Unknown user"}}{{end}}'
 network.history_sync.backwards_on_demand: false -> true
-network.os_name: Mautrix-WhatsApp bridge -> telephone.computer
+network.os_name: Mautrix-WhatsApp bridge -> Chrome (Linux)

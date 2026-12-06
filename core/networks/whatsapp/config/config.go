@@ -10,10 +10,10 @@ import (
 	"telephone.computer/core/bridge"
 )
 
-// DeviceName is the name the account's phone shows for the link under Linked devices.
-//
-// A placeholder named for the product: the name is the owner's call.
-const DeviceName = "telephone.computer"
+// DeviceName is the name the account's phone shows for the link under Linked devices. It is a browser's name, as CN-4
+// and C130 have it for Beeper's bridges, and the one upstream's phone-number pairing already gives the device, so the
+// link carries a single name on every path.
+const DeviceName = "Chrome (Linux)"
 
 // Displayname names a person as CH-2 says WhatsApp does: their saved name; else a business's own name; else their
 // number with "~" and the name they gave themselves; "~" and that name alone when their number is hidden. Upstream's
