@@ -171,18 +171,33 @@ func TestEveryCallWithoutASessionHasItsSchemasReadLimit(t *testing.T) {
 // they shared one *connect.Error, whose headers Connect writes on every answer that returns it.
 func TestEachRefusalIsItsCallsOwn(t *testing.T) {
 	t.Parallel()
-	gate := session.Gate(control.Open(t))
 	refuse := func() *connect.Error {
-		_, err := gate(t.Context(), connect.Spec{Procedure: apiv1connect.DeviceServiceListProcedure}, connect.Peer{},
-			http.Header{})
+		err := session.RefuseSignedOut()
 		var refused *connect.Error
 		if !errors.As(err, &refused) || !errors.Is(err, session.ErrSignIn) {
-			t.Fatalf("a call without a session = %v, want a *connect.Error wrapping ErrSignIn", err)
+			t.Fatalf("RefuseSignedOut = %v, want a *connect.Error wrapping ErrSignIn", err)
+		}
+		if refused.Code() != connect.CodeUnauthenticated {
+			t.Errorf("refusal code = %v, want Unauthenticated", refused.Code())
+		}
+		details := refused.Details()
+		if len(details) != 1 {
+			t.Errorf("refusal has %d details, want one SignedOut", len(details))
+			return refused
+		}
+		detail, err := details[0].Value()
+		if _, ok := detail.(*apiv1.SignedOut); err != nil || !ok {
+			t.Errorf("refusal detail = %T, %v, want SignedOut", detail, err)
 		}
 		return refused
 	}
-	refuse().Meta().Set("Retry-After", "10")
-	if got := refuse().Meta().Get("Retry-After"); got != "" {
+	first := refuse()
+	first.Meta().Set("Retry-After", "10")
+	second := refuse()
+	if first == second {
+		t.Error("two refusals share one error")
+	}
+	if got := second.Meta().Get("Retry-After"); got != "" {
 		t.Errorf("the next refusal carries the header the first was given, %q", got)
 	}
 }

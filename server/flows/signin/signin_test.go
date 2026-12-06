@@ -2,6 +2,7 @@ package signin_test
 
 import (
 	"context"
+	"errors"
 	"io"
 	"net"
 	"strings"
@@ -67,6 +68,87 @@ func TestADevSignInIsServedThroughTheGate(t *testing.T) {
 	}
 	sink.Clean(t, log, `"msg":"call","procedure":"`+apiv1connect.AuthServiceSignOutProcedure+`"`,
 		`"msg":"call refused","procedure":"`+apiv1connect.DeviceServiceListProcedure+`"`)
+}
+
+func TestOnlyALostSessionAnswersSignedOut(t *testing.T) {
+	t.Parallel()
+	url, stop, err := host.Boot(host.BuildEnvironment(t.TempDir(), t.TempDir(), map[string]string{
+		"DEV_SIGN_IN_KEY": host.DevKey,
+	}), io.Discard)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := stop(); err != nil {
+			t.Errorf("the server stopped with %v, want a clean drain", err)
+		}
+	})
+	auth := apiv1connect.NewAuthServiceClient(host.NewClient(""), url)
+	signIn := func() string {
+		req, err := host.SignInDev("agent")
+		if err != nil {
+			t.Fatal(err)
+		}
+		res, err := auth.SignIn(t.Context(), req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return res.GetSessionToken()
+	}
+	revoked := apiv1connect.NewDeviceServiceClient(host.NewClient(signIn()), url)
+	listed, err := revoked.List(t.Context(), &apiv1.DeviceServiceListRequest{})
+	if err != nil || len(listed.GetDevices()) != 1 || !listed.GetDevices()[0].GetCurrent() {
+		t.Fatalf("List = %v, %v, want the device signing in", listed, err)
+	}
+	live := host.NewClient(signIn())
+	devices := apiv1connect.NewDeviceServiceClient(live, url)
+	if _, err := devices.Revoke(t.Context(), &apiv1.DeviceServiceRevokeRequest{DeviceId: listed.GetDevices()[0].GetId()}); err != nil {
+		t.Fatal(err)
+	}
+	bad, err := host.SignInDev("agent")
+	if err != nil {
+		t.Fatal(err)
+	}
+	bad.IdToken = sink.Sentinel
+	for _, test := range []struct {
+		name        string
+		call        func(context.Context) error
+		wantDetails int
+	}{
+		{"a revoked session", func(ctx context.Context) error {
+			_, err := revoked.List(ctx, &apiv1.DeviceServiceListRequest{})
+			return err
+		}, 1},
+		{"a failed SignIn token", func(ctx context.Context) error {
+			_, err := auth.SignIn(ctx, bad)
+			return err
+		}, 0},
+		{"a failed DeleteAccount token", func(ctx context.Context) error {
+			_, err := apiv1connect.NewAuthServiceClient(live, url).DeleteAccount(ctx, &apiv1.DeleteAccountRequest{
+				Provider: bad.GetProvider(), IdToken: bad.GetIdToken(), Nonce: bad.GetNonce(),
+			})
+			return err
+		}, 0},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+			var refused *connect.Error
+			if err := test.call(t.Context()); !errors.As(err, &refused) || refused.Code() != connect.CodeUnauthenticated {
+				t.Fatalf("call = %v, want Unauthenticated", err)
+			}
+			details := refused.Details()
+			if len(details) != test.wantDetails {
+				t.Fatalf("refusal has %d details, want %d", len(details), test.wantDetails)
+			}
+			if test.wantDetails == 0 {
+				return
+			}
+			detail, err := details[0].Value()
+			if _, ok := detail.(*apiv1.SignedOut); err != nil || !ok {
+				t.Errorf("refusal detail = %T, %v, want SignedOut", detail, err)
+			}
+		})
+	}
 }
 
 // The dev client's first Space through the composed server: on staging, whose payment bypass server/fly.toml turns

@@ -18,17 +18,26 @@ import (
 	controldb "telephone.computer/server/store/control/gen"
 	"telephone.computer/shared/database"
 	"telephone.computer/shared/digest"
+	apiv1 "telephone.computer/shared/gen/api/v1"
 	"telephone.computer/shared/procedure"
 )
 
 // ErrSignIn is why a call without a live session is refused: Gate's answer, and a handler's whose device was signed out
-// while the call ran. Each refusal is its own *connect.Error (RefuseSignedOut), so headers one call sets on it reach no
-// other.
+// while the call ran.
 var ErrSignIn = errors.New("the call carries no live session: sign in, then call with the session token SignIn " +
 	"returns")
 
-// RefuseSignedOut returns the refusal of a call without a live session: Unauthenticated, wrapping ErrSignIn.
-func RefuseSignedOut() error { return connect.NewError(connect.CodeUnauthenticated, ErrSignIn) }
+// RefuseSignedOut lets the client distinguish a lost session from a provider token refusal. Each call gets its own
+// error so its response headers cannot reach another call.
+func RefuseSignedOut() error {
+	detail, err := connect.NewErrorDetail(&apiv1.SignedOut{})
+	if err != nil {
+		panic(fmt.Errorf("session: encode SignedOut detail: %w", err))
+	}
+	refused := connect.NewError(connect.CodeUnauthenticated, ErrSignIn)
+	refused.AddDetail(detail)
+	return refused
+}
 
 // Caller is who a call runs as: the user and the device whose session it carries.
 type Caller struct {
