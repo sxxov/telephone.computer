@@ -9,7 +9,8 @@ import "privacy/v1/privacy.proto";
 
 // AuthService signs a person in with an identity provider, and out (RFC §7.7). SignIn is the one call that carries no
 // session (session_free): every other call carries the one SignIn returns, as the header Authorization: Bearer
-// <session_token>, and a call without a live session is refused with Unauthenticated before its body is read.
+// <session_token>, and a call without a live session is refused with Unauthenticated and a SignedOut detail before
+// its body is read.
 service AuthService {
   // SignIn checks a provider's ID token and signs the device in: it starts a session bound to a new device of the
   // person the token names, who is created at their first sign-in. A token that does not pass, or a provider this
@@ -31,6 +32,10 @@ service AuthService {
   // Unavailable a retry is refused as signed out.
   rpc DeleteAccount(DeleteAccountRequest) returns (DeleteAccountResponse);
 }
+
+// SignedOut lets a client end its session when a call is refused for want of a live session. A failed provider token
+// can also answer Unauthenticated while the client's session is still live.
+message SignedOut {}
 
 // Provider is who vouches for the person signing in.
 enum Provider {

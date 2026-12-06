@@ -81,6 +81,44 @@ func (Provider) EnumDescriptor() ([]byte, []int) {
 	return file_api_v1_auth_proto_rawDescGZIP(), []int{0}
 }
 
+// SignedOut lets a client end its session when a call is refused for want of a live session. A failed provider token
+// can also answer Unauthenticated while the client's session is still live.
+type SignedOut struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SignedOut) Reset() {
+	*x = SignedOut{}
+	mi := &file_api_v1_auth_proto_msgTypes[0]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SignedOut) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SignedOut) ProtoMessage() {}
+
+func (x *SignedOut) ProtoReflect() protoreflect.Message {
+	mi := &file_api_v1_auth_proto_msgTypes[0]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SignedOut.ProtoReflect.Descriptor instead.
+func (*SignedOut) Descriptor() ([]byte, []int) {
+	return file_api_v1_auth_proto_rawDescGZIP(), []int{0}
+}
+
 // SignInRequest is a provider's ID token, the nonce behind it, and the device signing in.
 type SignInRequest struct {
 	state    protoimpl.MessageState `protogen:"open.v1"`
@@ -99,7 +137,7 @@ type SignInRequest struct {
 
 func (x *SignInRequest) Reset() {
 	*x = SignInRequest{}
-	mi := &file_api_v1_auth_proto_msgTypes[0]
+	mi := &file_api_v1_auth_proto_msgTypes[1]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -111,7 +149,7 @@ func (x *SignInRequest) String() string {
 func (*SignInRequest) ProtoMessage() {}
 
 func (x *SignInRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_api_v1_auth_proto_msgTypes[0]
+	mi := &file_api_v1_auth_proto_msgTypes[1]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -124,7 +162,7 @@ func (x *SignInRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SignInRequest.ProtoReflect.Descriptor instead.
 func (*SignInRequest) Descriptor() ([]byte, []int) {
-	return file_api_v1_auth_proto_rawDescGZIP(), []int{0}
+	return file_api_v1_auth_proto_rawDescGZIP(), []int{1}
 }
 
 func (x *SignInRequest) GetProvider() Provider {
@@ -167,7 +205,7 @@ type SignInResponse struct {
 
 func (x *SignInResponse) Reset() {
 	*x = SignInResponse{}
-	mi := &file_api_v1_auth_proto_msgTypes[1]
+	mi := &file_api_v1_auth_proto_msgTypes[2]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -179,7 +217,7 @@ func (x *SignInResponse) String() string {
 func (*SignInResponse) ProtoMessage() {}
 
 func (x *SignInResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_api_v1_auth_proto_msgTypes[1]
+	mi := &file_api_v1_auth_proto_msgTypes[2]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -192,7 +230,7 @@ func (x *SignInResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SignInResponse.ProtoReflect.Descriptor instead.
 func (*SignInResponse) Descriptor() ([]byte, []int) {
-	return file_api_v1_auth_proto_rawDescGZIP(), []int{1}
+	return file_api_v1_auth_proto_rawDescGZIP(), []int{2}
 }
 
 func (x *SignInResponse) GetSessionToken() string {
@@ -211,7 +249,7 @@ type SignOutRequest struct {
 
 func (x *SignOutRequest) Reset() {
 	*x = SignOutRequest{}
-	mi := &file_api_v1_auth_proto_msgTypes[2]
+	mi := &file_api_v1_auth_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -223,7 +261,7 @@ func (x *SignOutRequest) String() string {
 func (*SignOutRequest) ProtoMessage() {}
 
 func (x *SignOutRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_api_v1_auth_proto_msgTypes[2]
+	mi := &file_api_v1_auth_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -236,7 +274,7 @@ func (x *SignOutRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SignOutRequest.ProtoReflect.Descriptor instead.
 func (*SignOutRequest) Descriptor() ([]byte, []int) {
-	return file_api_v1_auth_proto_rawDescGZIP(), []int{2}
+	return file_api_v1_auth_proto_rawDescGZIP(), []int{3}
 }
 
 // SignOutResponse is empty.
@@ -248,7 +286,7 @@ type SignOutResponse struct {
 
 func (x *SignOutResponse) Reset() {
 	*x = SignOutResponse{}
-	mi := &file_api_v1_auth_proto_msgTypes[3]
+	mi := &file_api_v1_auth_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -260,7 +298,7 @@ func (x *SignOutResponse) String() string {
 func (*SignOutResponse) ProtoMessage() {}
 
 func (x *SignOutResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_api_v1_auth_proto_msgTypes[3]
+	mi := &file_api_v1_auth_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -273,7 +311,7 @@ func (x *SignOutResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SignOutResponse.ProtoReflect.Descriptor instead.
 func (*SignOutResponse) Descriptor() ([]byte, []int) {
-	return file_api_v1_auth_proto_rawDescGZIP(), []int{3}
+	return file_api_v1_auth_proto_rawDescGZIP(), []int{4}
 }
 
 // DeleteAccountRequest re-confirms who is deleting the account: a fresh ID token from the provider the caller signed
@@ -291,7 +329,7 @@ type DeleteAccountRequest struct {
 
 func (x *DeleteAccountRequest) Reset() {
 	*x = DeleteAccountRequest{}
-	mi := &file_api_v1_auth_proto_msgTypes[4]
+	mi := &file_api_v1_auth_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -303,7 +341,7 @@ func (x *DeleteAccountRequest) String() string {
 func (*DeleteAccountRequest) ProtoMessage() {}
 
 func (x *DeleteAccountRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_api_v1_auth_proto_msgTypes[4]
+	mi := &file_api_v1_auth_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -316,7 +354,7 @@ func (x *DeleteAccountRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteAccountRequest.ProtoReflect.Descriptor instead.
 func (*DeleteAccountRequest) Descriptor() ([]byte, []int) {
-	return file_api_v1_auth_proto_rawDescGZIP(), []int{4}
+	return file_api_v1_auth_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *DeleteAccountRequest) GetProvider() Provider {
@@ -349,7 +387,7 @@ type DeleteAccountResponse struct {
 
 func (x *DeleteAccountResponse) Reset() {
 	*x = DeleteAccountResponse{}
-	mi := &file_api_v1_auth_proto_msgTypes[5]
+	mi := &file_api_v1_auth_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -361,7 +399,7 @@ func (x *DeleteAccountResponse) String() string {
 func (*DeleteAccountResponse) ProtoMessage() {}
 
 func (x *DeleteAccountResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_api_v1_auth_proto_msgTypes[5]
+	mi := &file_api_v1_auth_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -374,14 +412,15 @@ func (x *DeleteAccountResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteAccountResponse.ProtoReflect.Descriptor instead.
 func (*DeleteAccountResponse) Descriptor() ([]byte, []int) {
-	return file_api_v1_auth_proto_rawDescGZIP(), []int{5}
+	return file_api_v1_auth_proto_rawDescGZIP(), []int{6}
 }
 
 var File_api_v1_auth_proto protoreflect.FileDescriptor
 
 const file_api_v1_auth_proto_rawDesc = "" +
 	"\n" +
-	"\x11api/v1/auth.proto\x12\x06api.v1\x1a\x13api/v1/device.proto\x1a\x14api/v1/options.proto\x1a\x1bbuf/validate/validate.proto\x1a\x18privacy/v1/privacy.proto\"\xd6\x01\n" +
+	"\x11api/v1/auth.proto\x12\x06api.v1\x1a\x13api/v1/device.proto\x1a\x14api/v1/options.proto\x1a\x1bbuf/validate/validate.proto\x1a\x18privacy/v1/privacy.proto\"\v\n" +
+	"\tSignedOut\"\xd6\x01\n" +
 	"\rSignInRequest\x129\n" +
 	"\bprovider\x18\x01 \x01(\x0e2\x10.api.v1.ProviderB\v\xbaH\b\xc8\x01\x01\x82\x01\x02\x10\x01R\bprovider\x12)\n" +
 	"\bid_token\x18\x02 \x01(\tB\x0e\xbaH\ar\x05\x10\x01\x18\x80 \x88\xb5\x18\x04R\aidToken\x12$\n" +
@@ -421,27 +460,28 @@ func file_api_v1_auth_proto_rawDescGZIP() []byte {
 }
 
 var file_api_v1_auth_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_api_v1_auth_proto_msgTypes = make([]protoimpl.MessageInfo, 6)
+var file_api_v1_auth_proto_msgTypes = make([]protoimpl.MessageInfo, 7)
 var file_api_v1_auth_proto_goTypes = []any{
 	(Provider)(0),                 // 0: api.v1.Provider
-	(*SignInRequest)(nil),         // 1: api.v1.SignInRequest
-	(*SignInResponse)(nil),        // 2: api.v1.SignInResponse
-	(*SignOutRequest)(nil),        // 3: api.v1.SignOutRequest
-	(*SignOutResponse)(nil),       // 4: api.v1.SignOutResponse
-	(*DeleteAccountRequest)(nil),  // 5: api.v1.DeleteAccountRequest
-	(*DeleteAccountResponse)(nil), // 6: api.v1.DeleteAccountResponse
-	(*DeviceDescription)(nil),     // 7: api.v1.DeviceDescription
+	(*SignedOut)(nil),             // 1: api.v1.SignedOut
+	(*SignInRequest)(nil),         // 2: api.v1.SignInRequest
+	(*SignInResponse)(nil),        // 3: api.v1.SignInResponse
+	(*SignOutRequest)(nil),        // 4: api.v1.SignOutRequest
+	(*SignOutResponse)(nil),       // 5: api.v1.SignOutResponse
+	(*DeleteAccountRequest)(nil),  // 6: api.v1.DeleteAccountRequest
+	(*DeleteAccountResponse)(nil), // 7: api.v1.DeleteAccountResponse
+	(*DeviceDescription)(nil),     // 8: api.v1.DeviceDescription
 }
 var file_api_v1_auth_proto_depIdxs = []int32{
 	0, // 0: api.v1.SignInRequest.provider:type_name -> api.v1.Provider
-	7, // 1: api.v1.SignInRequest.device:type_name -> api.v1.DeviceDescription
+	8, // 1: api.v1.SignInRequest.device:type_name -> api.v1.DeviceDescription
 	0, // 2: api.v1.DeleteAccountRequest.provider:type_name -> api.v1.Provider
-	1, // 3: api.v1.AuthService.SignIn:input_type -> api.v1.SignInRequest
-	3, // 4: api.v1.AuthService.SignOut:input_type -> api.v1.SignOutRequest
-	5, // 5: api.v1.AuthService.DeleteAccount:input_type -> api.v1.DeleteAccountRequest
-	2, // 6: api.v1.AuthService.SignIn:output_type -> api.v1.SignInResponse
-	4, // 7: api.v1.AuthService.SignOut:output_type -> api.v1.SignOutResponse
-	6, // 8: api.v1.AuthService.DeleteAccount:output_type -> api.v1.DeleteAccountResponse
+	2, // 3: api.v1.AuthService.SignIn:input_type -> api.v1.SignInRequest
+	4, // 4: api.v1.AuthService.SignOut:input_type -> api.v1.SignOutRequest
+	6, // 5: api.v1.AuthService.DeleteAccount:input_type -> api.v1.DeleteAccountRequest
+	3, // 6: api.v1.AuthService.SignIn:output_type -> api.v1.SignInResponse
+	5, // 7: api.v1.AuthService.SignOut:output_type -> api.v1.SignOutResponse
+	7, // 8: api.v1.AuthService.DeleteAccount:output_type -> api.v1.DeleteAccountResponse
 	6, // [6:9] is the sub-list for method output_type
 	3, // [3:6] is the sub-list for method input_type
 	3, // [3:3] is the sub-list for extension type_name
@@ -462,7 +502,7 @@ func file_api_v1_auth_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_api_v1_auth_proto_rawDesc), len(file_api_v1_auth_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   6,
+			NumMessages:   7,
 			NumExtensions: 0,
 			NumServices:   1,
 		},
