@@ -388,6 +388,25 @@ func (c *connects) listTimes() []time.Duration {
 	return append([]time.Duration(nil), c.at...)
 }
 
+func linkAccount(t *testing.T, server *phone.Server) *bridgev2.UserLogin {
+	handset := server.AddPhone(user)
+	started := startBridge(t, server)
+	u, err := started.br.GetUserByMXID(t.Context(), bridge.UserID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	process, err := started.network.CreateLogin(t.Context(), u, connector.LoginFlowIDPhone)
+	if err != nil {
+		t.Fatal(err)
+	}
+	step := linkByCode(nil)(t, process, handset)
+	if step.Type != bridgev2.LoginStepTypeComplete {
+		t.Fatalf("the link ended with %+v; want it complete", step)
+	}
+	synctest.Wait()
+	return step.CompleteParams.UserLogin
+}
+
 // What WhatsApp's ResetNetworkConnections, which the lifecycle calls when a probe fails or the network returns, does
 // to an account's connection: whatsmeow's ResetConnection replaces an open socket at once. A client the lifecycle
 // disconnected stays disconnected. One whose socket the network took, and which waits to retry, retries at the reset
