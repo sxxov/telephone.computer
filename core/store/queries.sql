@@ -8,6 +8,10 @@ INSERT INTO account (network, login_id) VALUES (?, ?)
 ON CONFLICT (network, login_id) DO UPDATE SET login_id = excluded.login_id
 RETURNING id;
 
+-- ListAccountLogins returns the id of each of a network's accounts.
+-- name: ListAccountLogins :many
+SELECT login_id FROM account WHERE network = ?;
+
 -- DeleteAccount removes an account, cascading to its chats and messages.
 -- name: DeleteAccount :exec
 DELETE FROM account WHERE network = ? AND login_id = ?;

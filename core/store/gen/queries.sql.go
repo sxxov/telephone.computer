@@ -729,6 +729,34 @@ func (q *Queries) InsertUpload(ctx context.Context, arg InsertUploadParams) erro
 	return err
 }
 
+const listAccountLogins = `-- name: ListAccountLogins :many
+SELECT login_id FROM account WHERE network = ?
+`
+
+// ListAccountLogins returns the id of each of a network's accounts.
+func (q *Queries) ListAccountLogins(ctx context.Context, network string) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, listAccountLogins, network)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var login_id string
+		if err := rows.Scan(&login_id); err != nil {
+			return nil, err
+		}
+		items = append(items, login_id)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listChatBar = `-- name: ListChatBar :many
 SELECT c.id, c.key, c.kind = ?1 AS direct, c.title, c.avatar, c.muted_until, a.network, a.login_id, h.sync,
   h.pending, h.complete, c.messages AS loaded, c.capabilities, c.membership, c.message_level, c.own_level

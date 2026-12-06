@@ -12,6 +12,7 @@ import (
 	"maunium.net/go/mautrix/bridgev2"
 
 	corev1 "telephone.computer/core/api/gen/core/v1"
+	"telephone.computer/core/store"
 	"telephone.computer/shared/canon"
 	"telephone.computer/shared/logging"
 )
@@ -34,6 +35,7 @@ type linkRun struct {
 	key, flow string
 	network   string // the connector's network id, which names the account it links
 	bridge    *bridgev2.Bridge
+	store     *store.Store // core.sqlite, which an account the user unlinked is erased from
 	process   bridgev2.LoginProcess
 	ctx       context.Context // ends when the link is canceled or its time runs out
 	cancel    context.CancelFunc
@@ -52,13 +54,13 @@ type linkRun struct {
 	changed chan struct{}
 }
 
-// makeLinkRun makes the run of process, a link on flow through the connector of network over br, whose time runs out
-// linkLife after it starts unless the bridge stops first, when ctx ends.
-func makeLinkRun(ctx context.Context, flow, network string, br *bridgev2.Bridge,
+// makeLinkRun makes the run of process, a link on flow through the connector of network over br and st, whose time runs
+// out linkLife after it starts unless the bridge stops first, when ctx ends.
+func makeLinkRun(ctx context.Context, flow, network string, br *bridgev2.Bridge, st *store.Store,
 	process bridgev2.LoginProcess,
 ) *linkRun {
 	ctx, cancel := context.WithTimeout(ctx, linkLife)
-	return &linkRun{key: rand.Text(), flow: flow, network: network, bridge: br, process: process, ctx: ctx,
+	return &linkRun{key: rand.Text(), flow: flow, network: network, bridge: br, store: st, process: process, ctx: ctx,
 		cancel: cancel, submitted: make(chan linkAnswer, 1), changed: make(chan struct{})}
 }
 
@@ -93,14 +95,11 @@ func (r *linkRun) run(log *slog.Logger) {
 			r.process.Cancel()
 			return
 		case unlinking:
-			// The connector linked the account after the user canceled the link: log it out through bridgev2, which forgets the
-			// device. The chats it wrote meanwhile stay until the core's Unlink erases them too.
-			ul := step.CompleteParams.UserLogin
-			if ul == nil {
-				ul = r.bridge.GetCachedUserLoginByID(step.CompleteParams.UserLoginID)
-			}
-			if ul != nil {
-				ul.Logout(context.WithoutCancel(r.ctx))
+			// The connector linked the account after the user canceled the link, so it goes as any unlinked account goes,
+			// with what it wrote meanwhile. The link's own context has ended by now.
+			if err := unlinkAccount(context.WithoutCancel(r.ctx), r.bridge, r.store,
+				step.CompleteParams.UserLoginID); err != nil {
+				log.ErrorContext(r.ctx, "a late link was not erased", logging.Attr.LogErrClass(err))
 			}
 			return
 		case completed:

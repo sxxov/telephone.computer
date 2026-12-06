@@ -1,6 +1,7 @@
 // Package account serves AccountService: it links a chat app's account through its network's connector, as bridgev2's
-// login processes run (RFC 5.3), one link run per link in progress. It reads the bridge Start opened through the
-// function New is given, so it makes no lifecycle call, and its test hands it a bridge without Start.
+// login processes run (RFC 5.3), one link run per link in progress, and unlinks one through bridgev2's logout. It reads
+// the bridge and core.sqlite Start opened through the functions New is given, so it makes no lifecycle call, and its
+// test hands it a bridge and a store without Start.
 package account
 
 import (
@@ -9,6 +10,7 @@ import (
 	"maunium.net/go/mautrix/bridgev2"
 
 	corev1 "telephone.computer/core/api/gen/core/v1"
+	"telephone.computer/core/store"
 )
 
 // Service is AccountService over the bridge its loadBridge returns. Its methods are safe to call concurrently.
@@ -18,13 +20,16 @@ type Service struct {
 	corev1.UnimplementedAccountService
 	// loadBridge returns the network's bridge, or the lifecycle's ErrNotStarted while there is none.
 	loadBridge func() (*bridgev2.Bridge, error)
-	log        *slog.Logger
+	// loadStore returns core.sqlite, or the lifecycle's ErrNotStarted before Start.
+	loadStore func() (*store.Store, error)
+	log       *slog.Logger
 	// runs is the link runs in progress, which StartLink starts: in memory alone.
 	runs linkRuns
 }
 
-func New(loadBridge func() (*bridgev2.Bridge, error), log *slog.Logger) *Service {
-	return &Service{loadBridge: loadBridge, log: log}
+func New(loadBridge func() (*bridgev2.Bridge, error), loadStore func() (*store.Store, error), log *slog.Logger,
+) *Service {
+	return &Service{loadBridge: loadBridge, loadStore: loadStore, log: log}
 }
 
 // Close ends every link run, keeping any account it linked, and waits until no connector runs a step, so the bridge can

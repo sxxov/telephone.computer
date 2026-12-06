@@ -59,6 +59,10 @@ func (s *Service) StartLink(ctx context.Context, req *corev1.StartLinkRequest) (
 	if err != nil {
 		return nil, err
 	}
+	st, err := s.loadStore()
+	if err != nil {
+		return nil, err
+	}
 	network := br.Network.GetName().NetworkID
 	var flowID string
 	for _, flow := range br.Network.GetLoginFlows() {
@@ -79,7 +83,7 @@ func (s *Service) StartLink(ctx context.Context, req *corev1.StartLinkRequest) (
 		s.log.WarnContext(ctx, "the connector could not make a link", logging.Attr.LogErrClass(err))
 		return nil, errNotCreated
 	}
-	r := makeLinkRun(br.BackgroundCtx, req.GetFlowKey(), network, br, process)
+	r := makeLinkRun(br.BackgroundCtx, req.GetFlowKey(), network, br, st, process)
 	s.runs.addRun(r)
 	go func() {
 		defer s.runs.running.Done()

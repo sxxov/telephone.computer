@@ -12,14 +12,21 @@ import (
 	"maunium.net/go/mautrix/event"
 )
 
-// BuildConfig is the bridgev2 configuration this side needs of every bridge, for three reasons:
+// BuildConfig is the bridgev2 configuration this side needs of every bridge:
 //   - no message is a command to the bridge, so what the user writes reaches the chat as written, whatever it starts
 //     with (the empty CommandPrefix is no prefix under our carried patch to bridgev2, mautrix-go's 0003);
 //   - every event id is stable and names its row: a part bridgev2 saves takes the id this side mints for it, and a send
 //     from this device goes under the id its network named it by at the tap, so bridgev2 answers a repeat with the
 //     part already sent;
-//   - a person's number reaches their row only through the tel: identifiers bridgev2 keeps.
+//   - a person's number reaches their row only through the tel: identifiers bridgev2 keeps;
+//   - unlinking takes an account's chats with it; bad credentials leave its chats available for relinking.
 func BuildConfig() *bridgeconfig.BridgeConfig {
+	deleteEvery := bridgeconfig.CleanupOnLogout{Private: bridgeconfig.CleanupActionDelete,
+		Relayed: bridgeconfig.CleanupActionDelete, SharedNoUsers: bridgeconfig.CleanupActionDelete,
+		SharedHasUsers: bridgeconfig.CleanupActionDelete}
+	keepEvery := bridgeconfig.CleanupOnLogout{Private: bridgeconfig.CleanupActionNothing,
+		Relayed: bridgeconfig.CleanupActionNothing, SharedNoUsers: bridgeconfig.CleanupActionNothing,
+		SharedHasUsers: bridgeconfig.CleanupActionNothing}
 	return &bridgeconfig.BridgeConfig{
 		CommandPrefix:             "",
 		Permissions:               bridgeconfig.PermissionConfig{string(UserID): {SendEvents: true, Login: true}},
@@ -29,7 +36,8 @@ func BuildConfig() *bridgeconfig.BridgeConfig {
 		OnlyBridgeTags:            []event.RoomTag{PinnedTag, ArchiveTag},
 		Backfill:                  bridgeconfig.BackfillConfig{Enabled: true, MaxInitialMessages: InitialBackfill},
 		// bridgev2 refuses to turn split portals off once a bridge's database has run with them.
-		SplitPortals: true,
+		SplitPortals:    true,
+		CleanupOnLogout: bridgeconfig.CleanupOnLogouts{Enabled: true, Manual: deleteEvery, BadCredentials: keepEvery},
 	}
 }
 

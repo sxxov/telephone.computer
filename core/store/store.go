@@ -16,6 +16,7 @@ import (
 	"github.com/mattn/go-sqlite3"
 
 	coredb "telephone.computer/core/store/gen"
+	"telephone.computer/shared/canon"
 	"telephone.computer/shared/database"
 	"telephone.computer/shared/tokenizer"
 )
@@ -121,6 +122,22 @@ func (s *Store) Close() error { return s.file.Close() }
 // time. An error from fn rolls the transaction back, and Write returns it.
 func (s *Store) Write(ctx context.Context, fn func(*coredb.Queries) error) error {
 	return s.file.Write(ctx, func(tx *sql.Tx) error { return fn(coredb.New(tx)) })
+}
+
+// FindAccountLogin returns the login id of the network's account whose key (canon.FormatAccountKey) is accountKey, or
+// "" if no account row has it.
+func (s *Store) FindAccountLogin(ctx context.Context, network, accountKey string) (string, error) {
+	var found string
+	err := s.Read(ctx, func(q *coredb.Queries) error {
+		logins, err := q.ListAccountLogins(ctx, network)
+		for _, login := range logins {
+			if canon.FormatAccountKey(network, login) == accountKey {
+				found = login
+			}
+		}
+		return err
+	})
+	return found, err
 }
 
 // DeleteAccount removes an unlinked account's row, its chats and messages, and the people no other account's chats

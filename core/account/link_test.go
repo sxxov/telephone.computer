@@ -2,6 +2,7 @@ package account
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"io"
@@ -23,6 +24,7 @@ import (
 	"telephone.computer/core/bridge"
 	"telephone.computer/core/harness/network"
 	"telephone.computer/core/store"
+	coredb "telephone.computer/core/store/gen"
 	"telephone.computer/shared/canon"
 	"telephone.computer/shared/harness/sink"
 	"telephone.computer/shared/logging"
@@ -61,7 +63,8 @@ func startLinking(t *testing.T, log io.Writer, process func() bridgev2.LoginProc
 	if err != nil {
 		t.Fatal(err)
 	}
-	c := New(func() (*bridgev2.Bridge, error) { return br.Bridge, nil }, logging.New(log))
+	c := New(func() (*bridgev2.Bridge, error) { return br.Bridge, nil }, func() (*store.Store, error) { return s, nil },
+		logging.New(log))
 	return c, func() {
 		c.Close()
 		br.Stop()
@@ -426,7 +429,8 @@ func TestALinkEndsWhenCanceledRestartedOrClosed(t *testing.T) {
 
 // The connector may link the account after the link ended, as a connector that finishes its last step regardless
 // does. A link whose time ran out shows it complete, and the core's Close keeps it; one the user canceled, or whose
-// flow they started again, is logged out through bridgev2, so canceling leaves nothing linked.
+// flow they started again, is unlinked as Unlink unlinks an account, so canceling leaves nothing linked, and no chat
+// the account wrote meanwhile.
 func TestAnAccountLinkedAfterItsLinkEndedIsKeptOnlyIfTheUserDidNotCancelIt(t *testing.T) {
 	t.Parallel()
 	for name, tc := range map[string]struct {
@@ -486,6 +490,22 @@ func TestAnAccountLinkedAfterItsLinkEndedIsKeptOnlyIfTheUserDidNotCancelIt(t *te
 				if err != nil {
 					t.Fatal(err)
 				}
+				st, err := c.loadStore()
+				if err != nil {
+					t.Fatal(err)
+				}
+				chat := canon.FormatChatKey("testnet", "late", "chat")
+				if err := st.Write(t.Context(), func(q *coredb.Queries) error {
+					account, err := q.ReadAccount(t.Context(), coredb.ReadAccountParams{Network: "testnet", LoginID: "late"})
+					if err != nil {
+						return err
+					}
+					_, err = q.UpsertChat(t.Context(), coredb.UpsertChatParams{Key: chat, AccountID: account,
+						Capabilities: "{}"})
+					return err
+				}); err != nil {
+					t.Fatal(err)
+				}
 				s.replies <- reply{step: &bridgev2.LoginStep{Type: bridgev2.LoginStepTypeComplete, StepID: "done",
 					CompleteParams: &bridgev2.LoginCompleteParams{UserLoginID: ul.ID, UserLogin: ul}}}
 				synctest.Wait()
@@ -493,6 +513,13 @@ func TestAnAccountLinkedAfterItsLinkEndedIsKeptOnlyIfTheUserDidNotCancelIt(t *te
 				gone := br.GetCachedUserLoginByID("late") == nil
 				if out := ul.Client.(*remote).loggedOut.Load(); gone != tc.unlinked || out != map[bool]int32{true: 1}[tc.unlinked] {
 					t.Errorf("the late link is gone: %t, logged out %d times; want gone %t", gone, out, tc.unlinked)
+				}
+				err = st.Read(t.Context(), func(q *coredb.Queries) error {
+					_, err := q.LoadChat(t.Context(), chat)
+					return err
+				})
+				if erased := errors.Is(err, sql.ErrNoRows); erased != tc.unlinked || (err != nil && !erased) {
+					t.Errorf("the late link's chat is erased: %t (%v); want %t", erased, err, tc.unlinked)
 				}
 				if tc.shown {
 					done := o.readShown(t)

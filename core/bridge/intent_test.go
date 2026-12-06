@@ -1058,66 +1058,54 @@ func TestAPersonsRowIsTheirGhostsProfile(t *testing.T) {
 	}
 }
 
-func TestDeletingAChatOrAccountErasesItsContentWithTheStoreOpen(t *testing.T) {
+func TestDeletingAChatErasesItsContentWithTheStoreOpen(t *testing.T) {
 	t.Parallel()
-	for name, remove := range map[string]func(context.Context, *bridged, coredb.Chat) error{
-		"chat": func(ctx context.Context, b *bridged, chat coredb.Chat) error {
-			return b.matrix.BotIntent().DeleteRoom(ctx, formatChatRoomID(chat.ID), false)
-		},
-		"account": func(ctx context.Context, b *bridged, _ coredb.Chat) error {
-			return b.store.DeleteAccount(ctx, testNetwork, string(login))
-		},
-	} {
-		t.Run(name, func(t *testing.T) {
-			t.Parallel()
-			ctx := t.Context()
-			path := filepath.Join(t.TempDir(), "core.sqlite")
-			s, err := store.Open(ctx, path)
-			if err != nil {
-				t.Fatal(err)
-			}
-			t.Cleanup(func() {
-				if err := s.Close(); err != nil {
-					t.Error(err)
-				}
-			})
-			b, err := start(ctx, s, network.Database.Open(t), &world{})
-			if err != nil {
-				t.Fatal(err)
-			}
-			t.Cleanup(b.bridge.Stop)
-			if err := b.send(makeMessage(dm, "m1", alice, 1, makeText(sink.Sentinel))); err != nil {
-				t.Fatal("the bridge could not write the first message")
-			}
-			// Copy the first message into core.sqlite while the store stays open, then put another in the WAL.
-			if err := s.Erase(ctx, func(*coredb.Queries) error { return nil }); err != nil {
-				t.Fatal(err)
-			}
-			if err := b.send(makeMessage(dm, "m2", alice, 2, makeText(sink.Sentinel))); err != nil {
-				t.Fatal("the bridge could not write the second message")
-			}
-			files := []string{path, path + "-wal"}
-			for _, file := range files {
-				if _, held, err := sink.FindSentinelInFile(file); err != nil || !held {
-					t.Fatalf("%s holds none of the marker before deletion (%v)", filepath.Base(file), err)
-				}
-			}
-			before, err := b.readChatRows(ctx, dm)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if err := remove(ctx, b, before.chat); err != nil {
-				t.Fatal(err)
-			}
-			for _, file := range files {
-				if form, held, err := sink.FindSentinelInFile(file); err != nil || held {
-					t.Errorf("%s after deletion holds marker: %t (%s), error: %v", filepath.Base(file), held, form, err)
-				}
-			}
-			if _, err := b.readChatRows(ctx, dm); !errors.Is(err, sql.ErrNoRows) {
-				t.Errorf("reading the deleted chat returned %v", err)
-			}
-		})
+	ctx := t.Context()
+	path := filepath.Join(t.TempDir(), "core.sqlite")
+	s, err := store.Open(ctx, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := s.Close(); err != nil {
+			t.Error(err)
+		}
+	})
+	b, err := start(ctx, s, templates.Empty.Open(t), &world{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(b.bridge.Stop)
+	if err := b.send(makeMessage(dm, "m1", alice, 1, makeText(sink.Sentinel))); err != nil {
+		t.Fatal("the bridge could not write the first message")
+	}
+	// Copy the first message into core.sqlite while the store stays open, then put another in the WAL.
+	if err := s.Erase(ctx, func(*coredb.Queries) error { return nil }); err != nil {
+		t.Fatal(err)
+	}
+	if err := b.send(makeMessage(dm, "m2", alice, 2, makeText(sink.Sentinel))); err != nil {
+		t.Fatal("the bridge could not write the second message")
+	}
+	files := []string{path, path + "-wal"}
+	for _, file := range files {
+		if _, held, err := sink.FindSentinelInFile(file); err != nil || !held {
+			t.Fatalf("%s holds none of the marker before deletion (%v)", filepath.Base(file), err)
+		}
+	}
+	before, err := b.readChatRows(ctx, dm)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := b.matrix.BotIntent().DeleteRoom(ctx, formatChatRoomID(before.chat.ID), false); err != nil {
+		t.Fatal(err)
+	}
+	for _, file := range files {
+		if form, held, err := sink.FindSentinelInFile(file); err != nil || held {
+			t.Errorf("%s after deletion holds marker: %t (%s), error: %v", filepath.Base(file), held, form, err)
+		}
+	}
+	if _, err := b.readChatRows(ctx, dm); !errors.Is(err, sql.ErrNoRows) {
+		t.Errorf("reading the deleted chat returned %v", err)
 	}
 }
 
