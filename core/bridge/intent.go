@@ -15,6 +15,7 @@ import (
 	"go.mau.fi/util/ptr"
 	"maunium.net/go/mautrix"
 	"maunium.net/go/mautrix/bridgev2"
+	"maunium.net/go/mautrix/bridgev2/networkid"
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
 
@@ -304,7 +305,7 @@ func (i *intent) CreateRoom(ctx context.Context, req *mautrix.ReqCreateRoom) (id
 	network := i.c.readNetworkID()
 	var chat int64
 	err := i.c.write(ctx, "create room", func(q *coredb.Queries) error {
-		account, err := q.ReadAccount(ctx, coredb.ReadAccountParams{Network: network, LoginID: string(key.Receiver)})
+		account, err := i.c.readLiveAccount(ctx, q, key.Receiver)
 		if err != nil {
 			return err
 		}
@@ -329,21 +330,41 @@ func (i *intent) CreateRoom(ctx context.Context, req *mautrix.ReqCreateRoom) (id
 // DeleteRoom deletes a chat and its rows, as bridgev2 deletes its portal, and erases them. A delete of only the room's
 // ghosts keeps it. The delete lets the chat's sends go from the outbox, and a staged file holds the user's media, so
 // their files go once it commits, not at the bridge's next start.
+//
+// A chat whose login bridgev2 has deleted is an unlinked account's, whose chats bridgev2's cleanup deletes one by one
+// before the account's erase (account's unlinkAccount) deletes them all in one transaction and one WAL truncation: its
+// rows are left to that erase, which a chat erase each would make take seconds, and only its staged files go here.
 func (i *intent) DeleteRoom(ctx context.Context, room id.RoomID, puppetsOnly bool) error {
 	chat, ok := parseChatRoomID(room)
 	if !ok || puppetsOnly {
 		return nil
 	}
+	var staged []string
+	unlinked := false
+	err := i.c.store.Read(ctx, func(q *coredb.Queries) error {
+		login, err := q.ReadChatLogin(ctx, chat)
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil
+		} else if err != nil {
+			return err
+		}
+		if unlinked = !i.c.holdsLogin(networkid.UserLoginID(login)); unlinked {
+			staged, err = readStagedNames(ctx, q, chat)
+		}
+		return err
+	})
+	if err != nil || unlinked {
+		if unlinked {
+			// The account's erase deletes the chat, and SQLite may reuse its room ID.
+			i.c.typing.clear(chat)
+		}
+		i.c.deleteStaged(ctx, staged...)
+		return err
+	}
 	return i.c.commitThenDeleteStaged(ctx, i.c.erase, "delete room", func(q *coredb.Queries) ([]string, error) {
-		sends, err := q.ListChatStagedSends(ctx, chat)
+		staged, err := readStagedNames(ctx, q, chat)
 		if err != nil {
 			return nil, err
-		}
-		staged := make([]string, len(sends))
-		for n, media := range sends {
-			if staged[n], err = parseStagedName(media); err != nil {
-				return nil, err
-			}
 		}
 		if err := q.DeleteChat(ctx, chat); err != nil {
 			return nil, err
@@ -352,6 +373,21 @@ func (i *intent) DeleteRoom(ctx context.Context, room id.RoomID, puppetsOnly boo
 		i.c.typing.clear(chat)
 		return staged, nil
 	})
+}
+
+// readStagedNames returns the names of the staged files the chat's sends in the outbox hold.
+func readStagedNames(ctx context.Context, q *coredb.Queries, chat int64) ([]string, error) {
+	sends, err := q.ListChatStagedSends(ctx, chat)
+	if err != nil {
+		return nil, err
+	}
+	staged := make([]string, len(sends))
+	for n, media := range sends {
+		if staged[n], err = parseStagedName(media); err != nil {
+			return nil, err
+		}
+	}
+	return staged, nil
 }
 
 // EnsureJoined has nothing to do: rooms here have no membership.

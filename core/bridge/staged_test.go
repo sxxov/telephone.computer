@@ -16,6 +16,7 @@ import (
 	"maunium.net/go/mautrix/bridgev2/database"
 	"maunium.net/go/mautrix/bridgev2/networkid"
 	"maunium.net/go/mautrix/bridgev2/simplevent"
+	"maunium.net/go/mautrix/bridgev2/status"
 	"maunium.net/go/mautrix/event"
 
 	"telephone.computer/core/harness/network"
@@ -262,6 +263,55 @@ func TestAnErasedChatTakesItsSendsFiles(t *testing.T) {
 	if left := listStagedFiles(t, media); !slices.Equal(left, []string{staged[family]}) {
 		t.Errorf("the media directory holds %d files, the family's send's among them: %t; want that file alone",
 			len(left), slices.Contains(left, staged[family]))
+	}
+}
+
+// A chat of a login bridgev2 deleted, as an unlink deletes it, leaves its rows to the account's erase, which deletes
+// every chat of the account at once, but its sends' staged files go as bridgev2 deletes the chat.
+func TestAnUnlinkedAccountsChatLeavesItsRowsToTheAccountsErase(t *testing.T) {
+	t.Parallel()
+	media := t.TempDir()
+	photos := event.RoomFeatures{File: event.FileFeatureMap{event.MsgImage: {
+		MimeTypes: map[string]event.CapabilitySupportLevel{"image/jpeg": event.CapLevelFullySupported},
+	}}}
+	n := &world{features: photos, media: media}
+	b, err := start(t.Context(), coreSQLite.Open(t), templates.Empty.Open(t), n)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(b.bridge.Stop)
+	if err := b.send(makeMessage(dm, "m1", alice, 1, makeText("hi"))); err != nil {
+		t.Fatal(err)
+	}
+	n.offline.Store(true) // the photo waits for its login to connect, holding its file
+	rows, err := b.readChatRows(t.Context(), dm)
+	if err != nil {
+		t.Fatal(err)
+	}
+	name, fits, err := b.matrix.WriteStaged(bytes.NewReader([]byte(sink.Sentinel)))
+	if err != nil || !fits {
+		t.Fatal(err)
+	}
+	photo := &OutboxFile{Kind: event.MsgImage, Staged: name, Name: "photo.jpg", Mime: "image/jpeg"}
+	if _, err := b.matrix.SendViaOutbox(t.Context(), rows.chat.ID, OutboxText{At: deriveEventTime(9),
+		File: photo}); err != nil {
+		t.Fatal(err)
+	}
+	b.login.Delete(t.Context(), status.BridgeState{}, bridgev2.DeleteOpts{BlockingCleanup: true})
+	if portal, err := b.bridge.GetExistingPortalByKey(t.Context(), dm); err != nil || portal != nil {
+		t.Fatalf("bridgev2 kept the chat's portal %v (%v); want it deleted", portal, err)
+	}
+	if left := listStagedFiles(t, media); len(left) != 0 {
+		t.Errorf("the media directory holds %d files after the chat's delete; want none", len(left))
+	}
+	if _, err := b.readChatRows(t.Context(), dm); err != nil {
+		t.Errorf("the chat reads back %v before the account's erase; want its rows", err)
+	}
+	if err := b.store.DeleteAccount(t.Context(), testNetwork, string(login)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.readChatRows(t.Context(), dm); !errors.Is(err, sql.ErrNoRows) {
+		t.Errorf("the chat reads back %v after the account's erase; want no row", err)
 	}
 }
 

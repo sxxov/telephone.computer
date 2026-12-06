@@ -96,9 +96,13 @@ func (r *linkRun) run(log *slog.Logger) {
 			return
 		case unlinking:
 			// The connector linked the account after the user canceled the link, so it goes as any unlinked account goes,
-			// with what it wrote meanwhile. The link's own context has ended by now.
-			if err := unlinkAccount(context.WithoutCancel(r.ctx), r.bridge, r.store,
-				step.CompleteParams.UserLoginID); err != nil {
+			// with what it wrote meanwhile. The link's own context has ended by now. A connector names the account by
+			// its login, its id or both.
+			login := step.CompleteParams.UserLoginID
+			if ul := step.CompleteParams.UserLogin; ul != nil {
+				login = ul.ID
+			}
+			if err := unlinkAccount(context.WithoutCancel(r.ctx), r.bridge, r.store, login); err != nil {
 				log.ErrorContext(r.ctx, "a late link was not erased", logging.Attr.LogErrClass(err))
 			}
 			return

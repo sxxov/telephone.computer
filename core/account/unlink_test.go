@@ -114,22 +114,41 @@ func (u *linkedBridge) readRows(t testing.TB) (logins []string, chat bool) {
 }
 
 // Unlink logs the account out of its network and deletes its chats through bridgev2's own cleanup, then erases its
-// rows from core.sqlite, where no state the logout sends afterwards writes them back. A login deleted for bad
-// credentials, as a ban or a checkpoint has bridgev2 do, keeps its chats for a relink.
+// rows from core.sqlite, where no state the logout sends afterwards writes them back. An account whose logout ended
+// before its erase did is still erased by its key; a key that names no account changes nothing. A login deleted for
+// bad credentials, as a ban or a checkpoint has bridgev2 do, keeps its chats for a relink.
 func TestUnlinkLogsOutThroughBridgev2AndLeavesNoRowBehind(t *testing.T) {
 	t.Parallel()
+	type left struct {
+		portal, chat bool  // the chat's portal in bridgev2, and its row in core.sqlite
+		accounts     int   // account rows in core.sqlite
+		loggedOut    int32 // how many times the network was told of a logout
+	}
+	unlink := func(t *testing.T, u *linkedBridge, login string) {
+		key := canon.FormatAccountKey("testnet", login)
+		if _, err := u.service.Unlink(t.Context(), &corev1.UnlinkRequest{AccountKey: key}); err != nil {
+			t.Fatal(err)
+		}
+	}
 	for name, tc := range map[string]struct {
-		unlink   func(t *testing.T, u *linkedBridge)
-		unlinked bool
+		unlink func(t *testing.T, u *linkedBridge)
+		want   left
 	}{
-		"unlinked": {unlinked: true, unlink: func(t *testing.T, u *linkedBridge) {
-			key := canon.FormatAccountKey("testnet", string(u.login.ID))
-			if _, err := u.service.Unlink(t.Context(), &corev1.UnlinkRequest{AccountKey: key}); err != nil {
-				t.Fatal(err)
-			}
+		"unlinked": {want: left{loggedOut: 1}, unlink: func(t *testing.T, u *linkedBridge) {
+			unlink(t, u, string(u.login.ID))
 		}},
-		"bad credentials": {unlink: func(_ *testing.T, u *linkedBridge) {
-			u.login.Delete(context.Background(), status.BridgeState{StateEvent: status.StateBadCredentials},
+		"logged out before its erase": {want: left{portal: true, loggedOut: 1},
+			unlink: func(t *testing.T, u *linkedBridge) {
+				u.login.Delete(t.Context(), status.BridgeState{StateEvent: status.StateLoggedOut},
+					bridgev2.DeleteOpts{LogoutRemote: true, DontCleanupRooms: true})
+				synctest.Wait()
+				unlink(t, u, string(u.login.ID))
+			}},
+		"an unknown key": {want: left{portal: true, chat: true, accounts: 1}, unlink: func(t *testing.T, u *linkedBridge) {
+			unlink(t, u, "another")
+		}},
+		"bad credentials": {want: left{portal: true, chat: true, accounts: 1}, unlink: func(t *testing.T, u *linkedBridge) {
+			u.login.Delete(t.Context(), status.BridgeState{StateEvent: status.StateBadCredentials},
 				bridgev2.DeleteOpts{BlockingCleanup: true})
 		}},
 	} {
@@ -138,8 +157,9 @@ func TestUnlinkLogsOutThroughBridgev2AndLeavesNoRowBehind(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				u := startUnlinking(t, 1)
 				synctest.Wait()
-				if logins, chat := u.readRows(t); len(logins) != 1 || !chat {
-					t.Fatalf("before the unlink core.sqlite has logins %q and the chat %t; want the account's", logins, chat)
+				if accounts, chat := u.readRows(t); len(accounts) != 1 || !chat {
+					t.Fatalf("before the unlink core.sqlite has accounts %q and the chat %t; want the account's",
+						accounts, chat)
 				}
 				tc.unlink(t, u)
 				synctest.Wait()
@@ -147,19 +167,10 @@ func TestUnlinkLogsOutThroughBridgev2AndLeavesNoRowBehind(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				if gone := portal == nil; gone != tc.unlinked {
-					t.Errorf("bridgev2's portal is gone: %t; want %t", gone, tc.unlinked)
-				}
-				if _, chat := u.readRows(t); chat == tc.unlinked {
-					t.Errorf("the chat's row is kept: %t; want %t", chat, !tc.unlinked)
-				}
-				if tc.unlinked {
-					if logins, _ := u.readRows(t); len(logins) != 0 {
-						t.Errorf("after the unlink core.sqlite has logins %q; want none", logins)
-					}
-					if out := u.client.loggedOut.Load(); out != 1 {
-						t.Errorf("the network was told of the logout %d times; want once", out)
-					}
+				accounts, chat := u.readRows(t)
+				got := left{portal: portal != nil, chat: chat, accounts: len(accounts), loggedOut: u.client.loggedOut.Load()}
+				if got != tc.want {
+					t.Errorf("after the unlink %+v is left; want %+v", got, tc.want)
 				}
 			})
 		})

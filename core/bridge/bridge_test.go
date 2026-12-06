@@ -370,6 +370,32 @@ func TestAStateOfADeletedLoginWritesNoAccount(t *testing.T) {
 	}
 }
 
+// A message for a chat new to a login bridgev2 deleted, as one already queued as the login goes, makes no room: the
+// account erased once the login is gone keeps no row, chat or text.
+func TestAMessageForADeletedLoginMakesNoChat(t *testing.T) {
+	t.Parallel()
+	b, err := start(t.Context(), coreSQLite.Open(t), templates.Empty.Open(t), &world{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(b.bridge.Stop)
+	b.login.Delete(t.Context(), status.BridgeState{}, bridgev2.DeleteOpts{DontCleanupRooms: true})
+	if err := b.store.DeleteAccount(t.Context(), testNetwork, string(login)); err != nil {
+		t.Fatal(err)
+	}
+	sendErr := b.send(makeMessage(dm, "m1", alice, 1, makeText(sink.Sentinel)))
+	err = b.store.Read(t.Context(), func(q *coredb.Queries) error {
+		_, err := q.FindAccount(t.Context(), coredb.FindAccountParams{Network: testNetwork, LoginID: string(login)})
+		return err
+	})
+	if !errors.Is(err, sql.ErrNoRows) {
+		t.Errorf("reading the erased account after a late message returned %v (the send: %v); want no row", err, sendErr)
+	}
+	if _, err := b.readChatRows(t.Context(), dm); !errors.Is(err, sql.ErrNoRows) {
+		t.Errorf("reading the late message's chat returned %v (the send: %v); want no row", err, sendErr)
+	}
+}
+
 // A read in this app reads the chat here up to a part, as a read on another device does, and bridgev2 sends it to the
 // network as the read of that exact message.
 func TestAReadInThisAppReadsTheChatAndReachesTheNetwork(t *testing.T) {

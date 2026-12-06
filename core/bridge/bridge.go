@@ -167,8 +167,7 @@ func (c *Connector) NewUserIntent(_ context.Context, user id.UserID, token strin
 func (c *Connector) BotIntent() bridgev2.MatrixAPI { return &intent{c: c, mxid: botID} }
 
 // SendBridgeStatus records a login's state on its account. The bridge's own state, which names no login, is not
-// recorded. A deleted login's final status can arrive after the erase and would recreate the account. Checking
-// inside the write orders it with the erase; bridgev2 holds its cache lock over nothing that waits for core.sqlite.
+// recorded. A deleted login's final status can arrive after the erase and would recreate the account.
 // A login in Connected, Backfilling or a state the network calls live (SetLiveState) lets its sends go and
 // wakes those left waiting for it (wakeOutbox), if any, unless the lifecycle has parked it (outboxHolds). The outbox
 // holds the sends of a login in any other state, but one signed out, which no connection ends: bridgev2 refuses its
@@ -181,16 +180,14 @@ func (c *Connector) SendBridgeStatus(ctx context.Context, state *status.BridgeSt
 		c.live != nil && c.live(*state)
 	waits := false
 	err := c.write(ctx, "bridge status", func(q *coredb.Queries) error {
-		if c.bridge.GetCachedUserLoginByID(state.RemoteID) == nil {
+		account, err := c.readLiveAccount(ctx, q, state.RemoteID)
+		if errors.Is(err, errLoginGone) {
 			return nil
+		} else if err != nil {
+			return err
 		}
 		// Set in the write that finds the waiting sends, as SendViaOutbox and flushWaitingSends read it in theirs.
 		c.holds.setReported(state.RemoteID, !connected && !isSignedOut(state.StateEvent))
-		account, err := q.ReadAccount(ctx, coredb.ReadAccountParams{Network: c.readNetworkID(),
-			LoginID: string(state.RemoteID)})
-		if err != nil {
-			return err
-		}
 		if err := q.SetAccountState(ctx, coredb.SetAccountStateParams{ID: account, State: string(state.StateEvent),
 			Name: state.RemoteName}); err != nil || !connected || c.holds.isHeld(state.RemoteID) {
 			return err
@@ -222,6 +219,31 @@ func isSignedOut(state status.BridgeStateEvent) bool {
 		return false
 	}
 	return false
+}
+
+// holdsLogin reports whether bridgev2 still holds login. In this core only an unlink deletes a login (account's
+// unlinkAccount): bridgev2's other callers of UserLogin.Delete are its provisioning, its commands and another Matrix
+// user's login, none of which runs here.
+func (c *Connector) holdsLogin(login networkid.UserLoginID) bool {
+	return c.bridge.GetCachedUserLoginByID(login) != nil
+}
+
+// errLoginGone refuses a write for a login bridgev2 has deleted.
+var errLoginGone = errors.New("bridgev2 deleted the login")
+
+// readLiveAccount returns the id of login's account, made on first use, or errLoginGone once bridgev2 has deleted the
+// login. What reaches this side for a login after its delete (the last state its queue sends, an event already queued
+// for a portal) must write nothing, since its account may be erased by then and the write would bring the account
+// back. It runs in a write, so it is ordered with that erase, which follows the delete. bridgev2 holds the cache lock
+// it takes here across reads of its own file and a connector's LoadUserLogin, so a network package's LoadUserLogin
+// must never wait for core.sqlite.
+func (c *Connector) readLiveAccount(ctx context.Context, q *coredb.Queries, login networkid.UserLoginID) (int64,
+	error,
+) {
+	if !c.holdsLogin(login) {
+		return 0, errLoginGone
+	}
+	return q.ReadAccount(ctx, coredb.ReadAccountParams{Network: c.readNetworkID(), LoginID: string(login)})
 }
 
 // SendMessageStatus records what became of the user's message on the network: a send from this device, which the
