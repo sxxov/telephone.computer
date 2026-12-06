@@ -29,6 +29,9 @@ const (
 	Secret_SECRET_UNSPECIFIED Secret = 0
 	// The session token our server issued at sign-in.
 	Secret_SECRET_SESSION_TOKEN Secret = 1
+	// The session's provider, kept across restarts. The core writes it before the token and deletes it after the
+	// token so a stored token always has a provider.
+	Secret_SECRET_SESSION_PROVIDER Secret = 2
 )
 
 // Enum value maps for Secret.
@@ -36,10 +39,12 @@ var (
 	Secret_name = map[int32]string{
 		0: "SECRET_UNSPECIFIED",
 		1: "SECRET_SESSION_TOKEN",
+		2: "SECRET_SESSION_PROVIDER",
 	}
 	Secret_value = map[string]int32{
-		"SECRET_UNSPECIFIED":   0,
-		"SECRET_SESSION_TOKEN": 1,
+		"SECRET_UNSPECIFIED":      0,
+		"SECRET_SESSION_TOKEN":    1,
+		"SECRET_SESSION_PROVIDER": 2,
 	}
 )
 
@@ -565,10 +570,11 @@ const file_core_v1_host_proto_rawDesc = "" +
 	"\x14DeleteSecretResponse\"\x11\n" +
 	"\x0fTimeZoneRequest\",\n" +
 	"\x10TimeZoneResponse\x12\x18\n" +
-	"\x04name\x18\x01 \x01(\tB\x04\x88\xb5\x18\x03R\x04name*:\n" +
+	"\x04name\x18\x01 \x01(\tB\x04\x88\xb5\x18\x03R\x04name*W\n" +
 	"\x06Secret\x12\x16\n" +
 	"\x12SECRET_UNSPECIFIED\x10\x00\x12\x18\n" +
-	"\x14SECRET_SESSION_TOKEN\x10\x012\xb4\x02\n" +
+	"\x14SECRET_SESSION_TOKEN\x10\x01\x12\x1b\n" +
+	"\x17SECRET_SESSION_PROVIDER\x10\x022\xb4\x02\n" +
 	"\x13PlatformHostService\x12E\n" +
 	"\n" +
 	"ReadSecret\x12\x1a.core.v1.ReadSecretRequest\x1a\x1b.core.v1.ReadSecretResponse\x12H\n" +

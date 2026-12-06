@@ -7,6 +7,9 @@ import Foundation
 public enum Secret: Int32, CaseIterable, Hashable, Sendable, ProtoEnum {
     /// The session token our server issued at sign-in.
     case sessionToken = 1
+    /// The session's provider, kept across restarts. The core writes it before the token and deletes it after the
+    /// token so a stored token always has a provider.
+    case sessionProvider = 2
 }
 
 /// ReadSecretRequest names the secret to read.

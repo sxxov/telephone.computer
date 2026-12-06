@@ -3,6 +3,12 @@
 
 import Foundation
 
+/// DevicePlatform names the app's platform. The core maps it to api.v1.Platform for server sign-in.
+public enum DevicePlatform: Int32, CaseIterable, Hashable, Sendable, ProtoEnum {
+    case ios = 1
+    case android = 2
+}
+
 /// StartRequest carries the process's configuration.
 public struct StartRequest: Hashable, Sendable {
     /// The absolute path of the directory the core keeps its files in, core.sqlite among them: the app's private data
@@ -14,10 +20,50 @@ public struct StartRequest: Hashable, Sendable {
     /// Info.plist's TelephoneServer, on Android BuildConfig.SERVER_URL). Empty, the core talks to no server: it keeps its
     /// memory windows on the device and uploads none.
     public var serverUrl: String
+    /// The device as the platform describes it for sign-in. It carries no name the person gave the device.
+    /// Callers that do not sign in may leave it absent.
+    public var device: DeviceDescription?
+    /// This build's public client IDs and redirect scheme, set by the build configuration when it offers a provider.
+    public var identity: IdentityProviders?
+    /// The local dev server's sign-in key. Only dev:* tasks set it.
+    public var devSignInKey: String
 
-    public init(dataDirectory: String = "", serverUrl: String = "") {
+    public init(dataDirectory: String = "", serverUrl: String = "", device: DeviceDescription? = nil, identity: IdentityProviders? = nil, devSignInKey: String = "") {
         self.dataDirectory = dataDirectory
         self.serverUrl = serverUrl
+        self.device = device
+        self.identity = identity
+        self.devSignInKey = devSignInKey
+    }
+}
+
+/// DeviceDescription is the platform and model that the core reports at sign-in.
+public struct DeviceDescription: Hashable, Sendable {
+    /// The platform making the call.
+    public var platform: DevicePlatform
+    /// The platform's model, from utsname.machine or SIMULATOR_MODEL_IDENTIFIER on iOS and Build.MODEL on Android.
+    /// It is never the name the person gave the device.
+    public var model: String
+
+    public init(platform: DevicePlatform, model: String = "") {
+        self.platform = platform
+        self.model = model
+    }
+}
+
+/// IdentityProviders is the public provider configuration for this build.
+public struct IdentityProviders: Hashable, Sendable {
+    /// The Google iOS client ID for the web authentication session.
+    public var googleIosClientId: String
+    /// The Google Web client ID Android's Credential Manager uses as the server client ID.
+    public var googleWebClientId: String
+    /// The scheme Google redirects to on iOS.
+    public var googleRedirectScheme: String
+
+    public init(googleIosClientId: String = "", googleWebClientId: String = "", googleRedirectScheme: String = "") {
+        self.googleIosClientId = googleIosClientId
+        self.googleWebClientId = googleWebClientId
+        self.googleRedirectScheme = googleRedirectScheme
     }
 }
 
@@ -94,25 +140,77 @@ extension StartRequest: ProtoMessage {
     init(proto r: inout ProtoReader) throws {
         var dataDirectory: String = ""
         var serverUrl: String = ""
+        var device: DeviceDescription? = nil
+        var identity: IdentityProviders? = nil
+        var devSignInKey: String = ""
         while let tag = try r.next() {
             switch tag.field {
             case 1: dataDirectory = try r.string()
             case 2: serverUrl = try r.string()
+            case 3: device = try r.message(DeviceDescription.self)
+            case 4: identity = try r.message(IdentityProviders.self)
+            case 5: devSignInKey = try r.string()
             default: try r.skip(tag.wire)
             }
         }
-        self.init(dataDirectory: dataDirectory, serverUrl: serverUrl)
+        self.init(dataDirectory: dataDirectory, serverUrl: serverUrl, device: device, identity: identity, devSignInKey: devSignInKey)
     }
 
     func write(to w: inout ProtoWriter) {
         w.string(1, dataDirectory)
         w.string(2, serverUrl)
+        if let v = device { w.message(3, v) }
+        if let v = identity { w.message(4, v) }
+        w.string(5, devSignInKey)
     }
 }
 
 extension StartRequest: Redacting {
     public var customMirror: Mirror {
-        Mirror(self, children: ["dataDirectory": Redacted(), "serverUrl": serverUrl], displayStyle: .struct)
+        Mirror(self, children: ["dataDirectory": Redacted(), "serverUrl": serverUrl, "device": device as Any, "identity": identity as Any, "devSignInKey": Redacted()], displayStyle: .struct)
+    }
+}
+
+extension DeviceDescription: ProtoMessage {
+    init(proto r: inout ProtoReader) throws {
+        var platform: DevicePlatform? = nil
+        var model: String = ""
+        while let tag = try r.next() {
+            switch tag.field {
+            case 1: platform = try r.enumValue(DevicePlatform.self)
+            case 2: model = try r.string()
+            default: try r.skip(tag.wire)
+            }
+        }
+        self.init(platform: try required(platform, "core.v1.DeviceDescription.platform"), model: model)
+    }
+
+    func write(to w: inout ProtoWriter) {
+        w.enumValue(1, platform)
+        w.string(2, model)
+    }
+}
+
+extension IdentityProviders: ProtoMessage {
+    init(proto r: inout ProtoReader) throws {
+        var googleIosClientId: String = ""
+        var googleWebClientId: String = ""
+        var googleRedirectScheme: String = ""
+        while let tag = try r.next() {
+            switch tag.field {
+            case 1: googleIosClientId = try r.string()
+            case 2: googleWebClientId = try r.string()
+            case 3: googleRedirectScheme = try r.string()
+            default: try r.skip(tag.wire)
+            }
+        }
+        self.init(googleIosClientId: googleIosClientId, googleWebClientId: googleWebClientId, googleRedirectScheme: googleRedirectScheme)
+    }
+
+    func write(to w: inout ProtoWriter) {
+        w.string(1, googleIosClientId)
+        w.string(2, googleWebClientId)
+        w.string(3, googleRedirectScheme)
     }
 }
 

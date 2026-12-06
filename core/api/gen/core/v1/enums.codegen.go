@@ -286,7 +286,8 @@ func (x *StartChatRefusal) Scan(src any) error { return scanStored(x, src, start
 
 // secretStored is each Secret case's stored name, as the CHECK in enums.sql lists them.
 var secretStored = map[Secret]string{
-	Secret_SECRET_SESSION_TOKEN: "session_token",
+	Secret_SECRET_SESSION_TOKEN:    "session_token",
+	Secret_SECRET_SESSION_PROVIDER: "session_provider",
 }
 
 // Value is x's stored name.
@@ -294,6 +295,18 @@ func (x Secret) Value() (driver.Value, error) { return storedValue(x, secretStor
 
 // Scan sets x from its stored name.
 func (x *Secret) Scan(src any) error { return scanStored(x, src, secretStored) }
+
+// devicePlatformStored is each DevicePlatform case's stored name, as the CHECK in enums.sql lists them.
+var devicePlatformStored = map[DevicePlatform]string{
+	DevicePlatform_DEVICE_PLATFORM_IOS:     "ios",
+	DevicePlatform_DEVICE_PLATFORM_ANDROID: "android",
+}
+
+// Value is x's stored name.
+func (x DevicePlatform) Value() (driver.Value, error) { return storedValue(x, devicePlatformStored) }
+
+// Scan sets x from its stored name.
+func (x *DevicePlatform) Scan(src any) error { return scanStored(x, src, devicePlatformStored) }
 
 // retryRefusalStored is each RetryRefusal case's stored name, as the CHECK in enums.sql lists them.
 var retryRefusalStored = map[RetryRefusal]string{
@@ -341,3 +354,53 @@ func (x DeleteRefusal) Value() (driver.Value, error) { return storedValue(x, del
 
 // Scan sets x from its stored name.
 func (x *DeleteRefusal) Scan(src any) error { return scanStored(x, src, deleteRefusalStored) }
+
+// signInProviderStored is each SignInProvider case's stored name, as the CHECK in enums.sql lists them.
+var signInProviderStored = map[SignInProvider]string{
+	SignInProvider_SIGN_IN_PROVIDER_GOOGLE: "google",
+	SignInProvider_SIGN_IN_PROVIDER_APPLE:  "apple",
+	SignInProvider_SIGN_IN_PROVIDER_DEV:    "dev",
+}
+
+// Value is x's stored name.
+func (x SignInProvider) Value() (driver.Value, error) { return storedValue(x, signInProviderStored) }
+
+// Scan sets x from its stored name.
+func (x *SignInProvider) Scan(src any) error { return scanStored(x, src, signInProviderStored) }
+
+// signInViaStored is each SignInVia case's stored name, as the CHECK in enums.sql lists them.
+var signInViaStored = map[SignInVia]string{
+	SignInVia_SIGN_IN_VIA_NATIVE: "native",
+	SignInVia_SIGN_IN_VIA_WEB:    "web",
+}
+
+// Value is x's stored name.
+func (x SignInVia) Value() (driver.Value, error) { return storedValue(x, signInViaStored) }
+
+// Scan sets x from its stored name.
+func (x *SignInVia) Scan(src any) error { return scanStored(x, src, signInViaStored) }
+
+// signInPurposeStored is each SignInPurpose case's stored name, as the CHECK in enums.sql lists them.
+var signInPurposeStored = map[SignInPurpose]string{
+	SignInPurpose_SIGN_IN_PURPOSE_SIGN_IN:          "sign_in",
+	SignInPurpose_SIGN_IN_PURPOSE_CONFIRM_DELETION: "confirm_deletion",
+}
+
+// Value is x's stored name.
+func (x SignInPurpose) Value() (driver.Value, error) { return storedValue(x, signInPurposeStored) }
+
+// Scan sets x from its stored name.
+func (x *SignInPurpose) Scan(src any) error { return scanStored(x, src, signInPurposeStored) }
+
+// signInFailureStored is each SignInFailure case's stored name, as the CHECK in enums.sql lists them.
+var signInFailureStored = map[SignInFailure]string{
+	SignInFailure_SIGN_IN_FAILURE_CANCELED:    "canceled",
+	SignInFailure_SIGN_IN_FAILURE_REFUSED:     "refused",
+	SignInFailure_SIGN_IN_FAILURE_UNREACHABLE: "unreachable",
+}
+
+// Value is x's stored name.
+func (x SignInFailure) Value() (driver.Value, error) { return storedValue(x, signInFailureStored) }
+
+// Scan sets x from its stored name.
+func (x *SignInFailure) Scan(src any) error { return scanStored(x, src, signInFailureStored) }

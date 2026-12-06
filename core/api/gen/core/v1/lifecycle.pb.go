@@ -27,6 +27,56 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
+// DevicePlatform names the app's platform. The core maps it to api.v1.Platform for server sign-in.
+type DevicePlatform int32
+
+const (
+	DevicePlatform_DEVICE_PLATFORM_UNSPECIFIED DevicePlatform = 0
+	DevicePlatform_DEVICE_PLATFORM_IOS         DevicePlatform = 1
+	DevicePlatform_DEVICE_PLATFORM_ANDROID     DevicePlatform = 2
+)
+
+// Enum value maps for DevicePlatform.
+var (
+	DevicePlatform_name = map[int32]string{
+		0: "DEVICE_PLATFORM_UNSPECIFIED",
+		1: "DEVICE_PLATFORM_IOS",
+		2: "DEVICE_PLATFORM_ANDROID",
+	}
+	DevicePlatform_value = map[string]int32{
+		"DEVICE_PLATFORM_UNSPECIFIED": 0,
+		"DEVICE_PLATFORM_IOS":         1,
+		"DEVICE_PLATFORM_ANDROID":     2,
+	}
+)
+
+func (x DevicePlatform) Enum() *DevicePlatform {
+	p := new(DevicePlatform)
+	*p = x
+	return p
+}
+
+func (x DevicePlatform) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (DevicePlatform) Descriptor() protoreflect.EnumDescriptor {
+	return file_core_v1_lifecycle_proto_enumTypes[0].Descriptor()
+}
+
+func (DevicePlatform) Type() protoreflect.EnumType {
+	return &file_core_v1_lifecycle_proto_enumTypes[0]
+}
+
+func (x DevicePlatform) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use DevicePlatform.Descriptor instead.
+func (DevicePlatform) EnumDescriptor() ([]byte, []int) {
+	return file_core_v1_lifecycle_proto_rawDescGZIP(), []int{0}
+}
+
 // StartRequest carries the process's configuration.
 type StartRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -38,7 +88,14 @@ type StartRequest struct {
 	// https://telephone-computer-staging-v3.fly.dev: the build's own, which mise.toml's TELEPHONE_SERVER sets (on iOS the
 	// Info.plist's TelephoneServer, on Android BuildConfig.SERVER_URL). Empty, the core talks to no server: it keeps its
 	// memory windows on the device and uploads none.
-	ServerUrl     string `protobuf:"bytes,2,opt,name=server_url,json=serverUrl,proto3" json:"server_url,omitempty"`
+	ServerUrl string `protobuf:"bytes,2,opt,name=server_url,json=serverUrl,proto3" json:"server_url,omitempty"`
+	// The device as the platform describes it for sign-in. It carries no name the person gave the device.
+	// Callers that do not sign in may leave it absent.
+	Device *DeviceDescription `protobuf:"bytes,3,opt,name=device,proto3,oneof" json:"device,omitempty"`
+	// This build's public client IDs and redirect scheme, set by the build configuration when it offers a provider.
+	Identity *IdentityProviders `protobuf:"bytes,4,opt,name=identity,proto3,oneof" json:"identity,omitempty"`
+	// The local dev server's sign-in key. Only dev:* tasks set it.
+	DevSignInKey  string `protobuf:"bytes,5,opt,name=dev_sign_in_key,json=devSignInKey,proto3" json:"dev_sign_in_key,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -87,6 +144,147 @@ func (x *StartRequest) GetServerUrl() string {
 	return ""
 }
 
+func (x *StartRequest) GetDevice() *DeviceDescription {
+	if x != nil {
+		return x.Device
+	}
+	return nil
+}
+
+func (x *StartRequest) GetIdentity() *IdentityProviders {
+	if x != nil {
+		return x.Identity
+	}
+	return nil
+}
+
+func (x *StartRequest) GetDevSignInKey() string {
+	if x != nil {
+		return x.DevSignInKey
+	}
+	return ""
+}
+
+// DeviceDescription is the platform and model that the core reports at sign-in.
+type DeviceDescription struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The platform making the call.
+	Platform DevicePlatform `protobuf:"varint,1,opt,name=platform,proto3,enum=core.v1.DevicePlatform" json:"platform,omitempty"`
+	// The platform's model, from utsname.machine or SIMULATOR_MODEL_IDENTIFIER on iOS and Build.MODEL on Android.
+	// It is never the name the person gave the device.
+	Model         string `protobuf:"bytes,2,opt,name=model,proto3" json:"model,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DeviceDescription) Reset() {
+	*x = DeviceDescription{}
+	mi := &file_core_v1_lifecycle_proto_msgTypes[1]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DeviceDescription) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DeviceDescription) ProtoMessage() {}
+
+func (x *DeviceDescription) ProtoReflect() protoreflect.Message {
+	mi := &file_core_v1_lifecycle_proto_msgTypes[1]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DeviceDescription.ProtoReflect.Descriptor instead.
+func (*DeviceDescription) Descriptor() ([]byte, []int) {
+	return file_core_v1_lifecycle_proto_rawDescGZIP(), []int{1}
+}
+
+func (x *DeviceDescription) GetPlatform() DevicePlatform {
+	if x != nil {
+		return x.Platform
+	}
+	return DevicePlatform_DEVICE_PLATFORM_UNSPECIFIED
+}
+
+func (x *DeviceDescription) GetModel() string {
+	if x != nil {
+		return x.Model
+	}
+	return ""
+}
+
+// IdentityProviders is the public provider configuration for this build.
+type IdentityProviders struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The Google iOS client ID for the web authentication session.
+	GoogleIosClientId string `protobuf:"bytes,1,opt,name=google_ios_client_id,json=googleIosClientId,proto3" json:"google_ios_client_id,omitempty"`
+	// The Google Web client ID Android's Credential Manager uses as the server client ID.
+	GoogleWebClientId string `protobuf:"bytes,2,opt,name=google_web_client_id,json=googleWebClientId,proto3" json:"google_web_client_id,omitempty"`
+	// The scheme Google redirects to on iOS.
+	GoogleRedirectScheme string `protobuf:"bytes,3,opt,name=google_redirect_scheme,json=googleRedirectScheme,proto3" json:"google_redirect_scheme,omitempty"`
+	unknownFields        protoimpl.UnknownFields
+	sizeCache            protoimpl.SizeCache
+}
+
+func (x *IdentityProviders) Reset() {
+	*x = IdentityProviders{}
+	mi := &file_core_v1_lifecycle_proto_msgTypes[2]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *IdentityProviders) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*IdentityProviders) ProtoMessage() {}
+
+func (x *IdentityProviders) ProtoReflect() protoreflect.Message {
+	mi := &file_core_v1_lifecycle_proto_msgTypes[2]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use IdentityProviders.ProtoReflect.Descriptor instead.
+func (*IdentityProviders) Descriptor() ([]byte, []int) {
+	return file_core_v1_lifecycle_proto_rawDescGZIP(), []int{2}
+}
+
+func (x *IdentityProviders) GetGoogleIosClientId() string {
+	if x != nil {
+		return x.GoogleIosClientId
+	}
+	return ""
+}
+
+func (x *IdentityProviders) GetGoogleWebClientId() string {
+	if x != nil {
+		return x.GoogleWebClientId
+	}
+	return ""
+}
+
+func (x *IdentityProviders) GetGoogleRedirectScheme() string {
+	if x != nil {
+		return x.GoogleRedirectScheme
+	}
+	return ""
+}
+
 // StartResponse is empty: the core is ready when Start returns.
 type StartResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -96,7 +294,7 @@ type StartResponse struct {
 
 func (x *StartResponse) Reset() {
 	*x = StartResponse{}
-	mi := &file_core_v1_lifecycle_proto_msgTypes[1]
+	mi := &file_core_v1_lifecycle_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -108,7 +306,7 @@ func (x *StartResponse) String() string {
 func (*StartResponse) ProtoMessage() {}
 
 func (x *StartResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_core_v1_lifecycle_proto_msgTypes[1]
+	mi := &file_core_v1_lifecycle_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -121,7 +319,7 @@ func (x *StartResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StartResponse.ProtoReflect.Descriptor instead.
 func (*StartResponse) Descriptor() ([]byte, []int) {
-	return file_core_v1_lifecycle_proto_rawDescGZIP(), []int{1}
+	return file_core_v1_lifecycle_proto_rawDescGZIP(), []int{3}
 }
 
 // ForegroundRequest is empty: the app became visible.
@@ -133,7 +331,7 @@ type ForegroundRequest struct {
 
 func (x *ForegroundRequest) Reset() {
 	*x = ForegroundRequest{}
-	mi := &file_core_v1_lifecycle_proto_msgTypes[2]
+	mi := &file_core_v1_lifecycle_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -145,7 +343,7 @@ func (x *ForegroundRequest) String() string {
 func (*ForegroundRequest) ProtoMessage() {}
 
 func (x *ForegroundRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_core_v1_lifecycle_proto_msgTypes[2]
+	mi := &file_core_v1_lifecycle_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -158,7 +356,7 @@ func (x *ForegroundRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ForegroundRequest.ProtoReflect.Descriptor instead.
 func (*ForegroundRequest) Descriptor() ([]byte, []int) {
-	return file_core_v1_lifecycle_proto_rawDescGZIP(), []int{2}
+	return file_core_v1_lifecycle_proto_rawDescGZIP(), []int{4}
 }
 
 // ForegroundResponse is empty.
@@ -170,7 +368,7 @@ type ForegroundResponse struct {
 
 func (x *ForegroundResponse) Reset() {
 	*x = ForegroundResponse{}
-	mi := &file_core_v1_lifecycle_proto_msgTypes[3]
+	mi := &file_core_v1_lifecycle_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -182,7 +380,7 @@ func (x *ForegroundResponse) String() string {
 func (*ForegroundResponse) ProtoMessage() {}
 
 func (x *ForegroundResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_core_v1_lifecycle_proto_msgTypes[3]
+	mi := &file_core_v1_lifecycle_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -195,7 +393,7 @@ func (x *ForegroundResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ForegroundResponse.ProtoReflect.Descriptor instead.
 func (*ForegroundResponse) Descriptor() ([]byte, []int) {
-	return file_core_v1_lifecycle_proto_rawDescGZIP(), []int{3}
+	return file_core_v1_lifecycle_proto_rawDescGZIP(), []int{5}
 }
 
 // BackgroundRequest says the app left the screen, and when the OS may suspend it, if the OS says.
@@ -211,7 +409,7 @@ type BackgroundRequest struct {
 
 func (x *BackgroundRequest) Reset() {
 	*x = BackgroundRequest{}
-	mi := &file_core_v1_lifecycle_proto_msgTypes[4]
+	mi := &file_core_v1_lifecycle_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -223,7 +421,7 @@ func (x *BackgroundRequest) String() string {
 func (*BackgroundRequest) ProtoMessage() {}
 
 func (x *BackgroundRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_core_v1_lifecycle_proto_msgTypes[4]
+	mi := &file_core_v1_lifecycle_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -236,7 +434,7 @@ func (x *BackgroundRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BackgroundRequest.ProtoReflect.Descriptor instead.
 func (*BackgroundRequest) Descriptor() ([]byte, []int) {
-	return file_core_v1_lifecycle_proto_rawDescGZIP(), []int{4}
+	return file_core_v1_lifecycle_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *BackgroundRequest) GetDeadline() *timestamppb.Timestamp {
@@ -255,7 +453,7 @@ type BackgroundResponse struct {
 
 func (x *BackgroundResponse) Reset() {
 	*x = BackgroundResponse{}
-	mi := &file_core_v1_lifecycle_proto_msgTypes[5]
+	mi := &file_core_v1_lifecycle_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -267,7 +465,7 @@ func (x *BackgroundResponse) String() string {
 func (*BackgroundResponse) ProtoMessage() {}
 
 func (x *BackgroundResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_core_v1_lifecycle_proto_msgTypes[5]
+	mi := &file_core_v1_lifecycle_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -280,7 +478,7 @@ func (x *BackgroundResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BackgroundResponse.ProtoReflect.Descriptor instead.
 func (*BackgroundResponse) Descriptor() ([]byte, []int) {
-	return file_core_v1_lifecycle_proto_rawDescGZIP(), []int{5}
+	return file_core_v1_lifecycle_proto_rawDescGZIP(), []int{7}
 }
 
 // WakeRequest says when the OS suspends the app again, and carries the doorbell that woke it, if one did.
@@ -299,7 +497,7 @@ type WakeRequest struct {
 
 func (x *WakeRequest) Reset() {
 	*x = WakeRequest{}
-	mi := &file_core_v1_lifecycle_proto_msgTypes[6]
+	mi := &file_core_v1_lifecycle_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -311,7 +509,7 @@ func (x *WakeRequest) String() string {
 func (*WakeRequest) ProtoMessage() {}
 
 func (x *WakeRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_core_v1_lifecycle_proto_msgTypes[6]
+	mi := &file_core_v1_lifecycle_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -324,7 +522,7 @@ func (x *WakeRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WakeRequest.ProtoReflect.Descriptor instead.
 func (*WakeRequest) Descriptor() ([]byte, []int) {
-	return file_core_v1_lifecycle_proto_rawDescGZIP(), []int{6}
+	return file_core_v1_lifecycle_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *WakeRequest) GetDeadline() *timestamppb.Timestamp {
@@ -350,7 +548,7 @@ type WakeResponse struct {
 
 func (x *WakeResponse) Reset() {
 	*x = WakeResponse{}
-	mi := &file_core_v1_lifecycle_proto_msgTypes[7]
+	mi := &file_core_v1_lifecycle_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -362,7 +560,7 @@ func (x *WakeResponse) String() string {
 func (*WakeResponse) ProtoMessage() {}
 
 func (x *WakeResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_core_v1_lifecycle_proto_msgTypes[7]
+	mi := &file_core_v1_lifecycle_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -375,7 +573,7 @@ func (x *WakeResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WakeResponse.ProtoReflect.Descriptor instead.
 func (*WakeResponse) Descriptor() ([]byte, []int) {
-	return file_core_v1_lifecycle_proto_rawDescGZIP(), []int{7}
+	return file_core_v1_lifecycle_proto_rawDescGZIP(), []int{9}
 }
 
 // NetworkChangedRequest is the connectivity the OS reported: on iOS NWPathMonitor's path, on Android the default
@@ -390,7 +588,7 @@ type NetworkChangedRequest struct {
 
 func (x *NetworkChangedRequest) Reset() {
 	*x = NetworkChangedRequest{}
-	mi := &file_core_v1_lifecycle_proto_msgTypes[8]
+	mi := &file_core_v1_lifecycle_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -402,7 +600,7 @@ func (x *NetworkChangedRequest) String() string {
 func (*NetworkChangedRequest) ProtoMessage() {}
 
 func (x *NetworkChangedRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_core_v1_lifecycle_proto_msgTypes[8]
+	mi := &file_core_v1_lifecycle_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -415,7 +613,7 @@ func (x *NetworkChangedRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use NetworkChangedRequest.ProtoReflect.Descriptor instead.
 func (*NetworkChangedRequest) Descriptor() ([]byte, []int) {
-	return file_core_v1_lifecycle_proto_rawDescGZIP(), []int{8}
+	return file_core_v1_lifecycle_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *NetworkChangedRequest) GetOnline() bool {
@@ -434,7 +632,7 @@ type NetworkChangedResponse struct {
 
 func (x *NetworkChangedResponse) Reset() {
 	*x = NetworkChangedResponse{}
-	mi := &file_core_v1_lifecycle_proto_msgTypes[9]
+	mi := &file_core_v1_lifecycle_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -446,7 +644,7 @@ func (x *NetworkChangedResponse) String() string {
 func (*NetworkChangedResponse) ProtoMessage() {}
 
 func (x *NetworkChangedResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_core_v1_lifecycle_proto_msgTypes[9]
+	mi := &file_core_v1_lifecycle_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -459,18 +657,30 @@ func (x *NetworkChangedResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use NetworkChangedResponse.ProtoReflect.Descriptor instead.
 func (*NetworkChangedResponse) Descriptor() ([]byte, []int) {
-	return file_core_v1_lifecycle_proto_rawDescGZIP(), []int{9}
+	return file_core_v1_lifecycle_proto_rawDescGZIP(), []int{11}
 }
 
 var File_core_v1_lifecycle_proto protoreflect.FileDescriptor
 
 const file_core_v1_lifecycle_proto_rawDesc = "" +
 	"\n" +
-	"\x17core/v1/lifecycle.proto\x12\acore.v1\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x18privacy/v1/privacy.proto\"`\n" +
+	"\x17core/v1/lifecycle.proto\x12\acore.v1\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x18privacy/v1/privacy.proto\"\x9b\x02\n" +
 	"\fStartRequest\x12+\n" +
 	"\x0edata_directory\x18\x01 \x01(\tB\x04\x88\xb5\x18\x02R\rdataDirectory\x12#\n" +
 	"\n" +
-	"server_url\x18\x02 \x01(\tB\x04\x88\xb5\x18\x03R\tserverUrl\"\x0f\n" +
+	"server_url\x18\x02 \x01(\tB\x04\x88\xb5\x18\x03R\tserverUrl\x127\n" +
+	"\x06device\x18\x03 \x01(\v2\x1a.core.v1.DeviceDescriptionH\x00R\x06device\x88\x01\x01\x12;\n" +
+	"\bidentity\x18\x04 \x01(\v2\x1a.core.v1.IdentityProvidersH\x01R\bidentity\x88\x01\x01\x12+\n" +
+	"\x0fdev_sign_in_key\x18\x05 \x01(\tB\x04\x88\xb5\x18\x04R\fdevSignInKeyB\t\n" +
+	"\a_deviceB\v\n" +
+	"\t_identity\"d\n" +
+	"\x11DeviceDescription\x123\n" +
+	"\bplatform\x18\x01 \x01(\x0e2\x17.core.v1.DevicePlatformR\bplatform\x12\x1a\n" +
+	"\x05model\x18\x02 \x01(\tB\x04\x88\xb5\x18\x03R\x05model\"\xbd\x01\n" +
+	"\x11IdentityProviders\x125\n" +
+	"\x14google_ios_client_id\x18\x01 \x01(\tB\x04\x88\xb5\x18\x03R\x11googleIosClientId\x125\n" +
+	"\x14google_web_client_id\x18\x02 \x01(\tB\x04\x88\xb5\x18\x03R\x11googleWebClientId\x12:\n" +
+	"\x16google_redirect_scheme\x18\x03 \x01(\tB\x04\x88\xb5\x18\x03R\x14googleRedirectScheme\"\x0f\n" +
 	"\rStartResponse\"\x13\n" +
 	"\x11ForegroundRequest\"\x14\n" +
 	"\x12ForegroundResponse\"]\n" +
@@ -484,7 +694,11 @@ const file_core_v1_lifecycle_proto_rawDesc = "" +
 	"\fWakeResponse\"/\n" +
 	"\x15NetworkChangedRequest\x12\x16\n" +
 	"\x06online\x18\x01 \x01(\bR\x06online\"\x18\n" +
-	"\x16NetworkChangedResponse2\xe0\x02\n" +
+	"\x16NetworkChangedResponse*g\n" +
+	"\x0eDevicePlatform\x12\x1f\n" +
+	"\x1bDEVICE_PLATFORM_UNSPECIFIED\x10\x00\x12\x17\n" +
+	"\x13DEVICE_PLATFORM_IOS\x10\x01\x12\x1b\n" +
+	"\x17DEVICE_PLATFORM_ANDROID\x10\x022\xe0\x02\n" +
 	"\x10LifecycleService\x126\n" +
 	"\x05Start\x12\x15.core.v1.StartRequest\x1a\x16.core.v1.StartResponse\x12E\n" +
 	"\n" +
@@ -507,38 +721,45 @@ func file_core_v1_lifecycle_proto_rawDescGZIP() []byte {
 	return file_core_v1_lifecycle_proto_rawDescData
 }
 
-var file_core_v1_lifecycle_proto_msgTypes = make([]protoimpl.MessageInfo, 10)
+var file_core_v1_lifecycle_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
+var file_core_v1_lifecycle_proto_msgTypes = make([]protoimpl.MessageInfo, 12)
 var file_core_v1_lifecycle_proto_goTypes = []any{
-	(*StartRequest)(nil),           // 0: core.v1.StartRequest
-	(*StartResponse)(nil),          // 1: core.v1.StartResponse
-	(*ForegroundRequest)(nil),      // 2: core.v1.ForegroundRequest
-	(*ForegroundResponse)(nil),     // 3: core.v1.ForegroundResponse
-	(*BackgroundRequest)(nil),      // 4: core.v1.BackgroundRequest
-	(*BackgroundResponse)(nil),     // 5: core.v1.BackgroundResponse
-	(*WakeRequest)(nil),            // 6: core.v1.WakeRequest
-	(*WakeResponse)(nil),           // 7: core.v1.WakeResponse
-	(*NetworkChangedRequest)(nil),  // 8: core.v1.NetworkChangedRequest
-	(*NetworkChangedResponse)(nil), // 9: core.v1.NetworkChangedResponse
-	(*timestamppb.Timestamp)(nil),  // 10: google.protobuf.Timestamp
+	(DevicePlatform)(0),            // 0: core.v1.DevicePlatform
+	(*StartRequest)(nil),           // 1: core.v1.StartRequest
+	(*DeviceDescription)(nil),      // 2: core.v1.DeviceDescription
+	(*IdentityProviders)(nil),      // 3: core.v1.IdentityProviders
+	(*StartResponse)(nil),          // 4: core.v1.StartResponse
+	(*ForegroundRequest)(nil),      // 5: core.v1.ForegroundRequest
+	(*ForegroundResponse)(nil),     // 6: core.v1.ForegroundResponse
+	(*BackgroundRequest)(nil),      // 7: core.v1.BackgroundRequest
+	(*BackgroundResponse)(nil),     // 8: core.v1.BackgroundResponse
+	(*WakeRequest)(nil),            // 9: core.v1.WakeRequest
+	(*WakeResponse)(nil),           // 10: core.v1.WakeResponse
+	(*NetworkChangedRequest)(nil),  // 11: core.v1.NetworkChangedRequest
+	(*NetworkChangedResponse)(nil), // 12: core.v1.NetworkChangedResponse
+	(*timestamppb.Timestamp)(nil),  // 13: google.protobuf.Timestamp
 }
 var file_core_v1_lifecycle_proto_depIdxs = []int32{
-	10, // 0: core.v1.BackgroundRequest.deadline:type_name -> google.protobuf.Timestamp
-	10, // 1: core.v1.WakeRequest.deadline:type_name -> google.protobuf.Timestamp
-	0,  // 2: core.v1.LifecycleService.Start:input_type -> core.v1.StartRequest
-	2,  // 3: core.v1.LifecycleService.Foreground:input_type -> core.v1.ForegroundRequest
-	4,  // 4: core.v1.LifecycleService.Background:input_type -> core.v1.BackgroundRequest
-	6,  // 5: core.v1.LifecycleService.Wake:input_type -> core.v1.WakeRequest
-	8,  // 6: core.v1.LifecycleService.NetworkChanged:input_type -> core.v1.NetworkChangedRequest
-	1,  // 7: core.v1.LifecycleService.Start:output_type -> core.v1.StartResponse
-	3,  // 8: core.v1.LifecycleService.Foreground:output_type -> core.v1.ForegroundResponse
-	5,  // 9: core.v1.LifecycleService.Background:output_type -> core.v1.BackgroundResponse
-	7,  // 10: core.v1.LifecycleService.Wake:output_type -> core.v1.WakeResponse
-	9,  // 11: core.v1.LifecycleService.NetworkChanged:output_type -> core.v1.NetworkChangedResponse
-	7,  // [7:12] is the sub-list for method output_type
-	2,  // [2:7] is the sub-list for method input_type
-	2,  // [2:2] is the sub-list for extension type_name
-	2,  // [2:2] is the sub-list for extension extendee
-	0,  // [0:2] is the sub-list for field type_name
+	2,  // 0: core.v1.StartRequest.device:type_name -> core.v1.DeviceDescription
+	3,  // 1: core.v1.StartRequest.identity:type_name -> core.v1.IdentityProviders
+	0,  // 2: core.v1.DeviceDescription.platform:type_name -> core.v1.DevicePlatform
+	13, // 3: core.v1.BackgroundRequest.deadline:type_name -> google.protobuf.Timestamp
+	13, // 4: core.v1.WakeRequest.deadline:type_name -> google.protobuf.Timestamp
+	1,  // 5: core.v1.LifecycleService.Start:input_type -> core.v1.StartRequest
+	5,  // 6: core.v1.LifecycleService.Foreground:input_type -> core.v1.ForegroundRequest
+	7,  // 7: core.v1.LifecycleService.Background:input_type -> core.v1.BackgroundRequest
+	9,  // 8: core.v1.LifecycleService.Wake:input_type -> core.v1.WakeRequest
+	11, // 9: core.v1.LifecycleService.NetworkChanged:input_type -> core.v1.NetworkChangedRequest
+	4,  // 10: core.v1.LifecycleService.Start:output_type -> core.v1.StartResponse
+	6,  // 11: core.v1.LifecycleService.Foreground:output_type -> core.v1.ForegroundResponse
+	8,  // 12: core.v1.LifecycleService.Background:output_type -> core.v1.BackgroundResponse
+	10, // 13: core.v1.LifecycleService.Wake:output_type -> core.v1.WakeResponse
+	12, // 14: core.v1.LifecycleService.NetworkChanged:output_type -> core.v1.NetworkChangedResponse
+	10, // [10:15] is the sub-list for method output_type
+	5,  // [5:10] is the sub-list for method input_type
+	5,  // [5:5] is the sub-list for extension type_name
+	5,  // [5:5] is the sub-list for extension extendee
+	0,  // [0:5] is the sub-list for field type_name
 }
 
 func init() { file_core_v1_lifecycle_proto_init() }
@@ -546,19 +767,21 @@ func file_core_v1_lifecycle_proto_init() {
 	if File_core_v1_lifecycle_proto != nil {
 		return
 	}
-	file_core_v1_lifecycle_proto_msgTypes[4].OneofWrappers = []any{}
+	file_core_v1_lifecycle_proto_msgTypes[0].OneofWrappers = []any{}
+	file_core_v1_lifecycle_proto_msgTypes[6].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_core_v1_lifecycle_proto_rawDesc), len(file_core_v1_lifecycle_proto_rawDesc)),
-			NumEnums:      0,
-			NumMessages:   10,
+			NumEnums:      1,
+			NumMessages:   12,
 			NumExtensions: 0,
 			NumServices:   1,
 		},
 		GoTypes:           file_core_v1_lifecycle_proto_goTypes,
 		DependencyIndexes: file_core_v1_lifecycle_proto_depIdxs,
+		EnumInfos:         file_core_v1_lifecycle_proto_enumTypes,
 		MessageInfos:      file_core_v1_lifecycle_proto_msgTypes,
 	}.Build()
 	File_core_v1_lifecycle_proto = out.File

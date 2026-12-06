@@ -7,6 +7,9 @@ package computer.telephone.core.client
 enum class Secret(override val number: Int) : ProtoEnum {
     // The session token our server issued at sign-in.
     SESSION_TOKEN(1),
+    // The session's provider, kept across restarts. The core writes it before the token and deletes it after the
+    // token so a stored token always has a provider.
+    SESSION_PROVIDER(2),
 }
 
 // ReadSecretRequest names the secret to read.

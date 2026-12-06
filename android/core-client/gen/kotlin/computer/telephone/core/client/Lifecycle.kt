@@ -5,6 +5,12 @@ package computer.telephone.core.client
 
 import java.time.Instant
 
+// DevicePlatform names the app's platform. The core maps it to api.v1.Platform for server sign-in.
+enum class DevicePlatform(override val number: Int) : ProtoEnum {
+    IOS(1),
+    ANDROID(2),
+}
+
 // StartRequest carries the process's configuration.
 data class StartRequest(
     // The absolute path of the directory the core keeps its files in, core.sqlite among them: the app's private data
@@ -16,27 +22,107 @@ data class StartRequest(
     // Info.plist's TelephoneServer, on Android BuildConfig.SERVER_URL). Empty, the core talks to no server: it keeps its
     // memory windows on the device and uploads none.
     val serverUrl: String = "",
+    // The device as the platform describes it for sign-in. It carries no name the person gave the device.
+    // Callers that do not sign in may leave it absent.
+    val device: DeviceDescription? = null,
+    // This build's public client IDs and redirect scheme, set by the build configuration when it offers a provider.
+    val identity: IdentityProviders? = null,
+    // The local dev server's sign-in key. Only dev:* tasks set it.
+    val devSignInKey: String = "",
 ) {
-    override fun toString(): String = "StartRequest(dataDirectory=[redacted], serverUrl=${serverUrl})"
+    override fun toString(): String = "StartRequest(dataDirectory=[redacted], serverUrl=${serverUrl}, device=${device}, identity=${identity}, devSignInKey=[redacted])"
 
     companion object : ProtoCodec<StartRequest> {
         override fun read(r: ProtoReader): StartRequest {
             var dataDirectory = ""
             var serverUrl = ""
+            var device: DeviceDescription? = null
+            var identity: IdentityProviders? = null
+            var devSignInKey = ""
             while (true) {
                 val tag = r.next() ?: break
                 when (tag ushr 3) {
                     1 -> dataDirectory = r.string()
                     2 -> serverUrl = r.string()
+                    3 -> device = r.message(DeviceDescription)
+                    4 -> identity = r.message(IdentityProviders)
+                    5 -> devSignInKey = r.string()
                     else -> r.skip(tag)
                 }
             }
-            return StartRequest(dataDirectory = dataDirectory, serverUrl = serverUrl)
+            return StartRequest(dataDirectory = dataDirectory, serverUrl = serverUrl, device = device, identity = identity, devSignInKey = devSignInKey)
         }
 
         override fun write(w: ProtoWriter, value: StartRequest) {
             w.string(1, value.dataDirectory)
             w.string(2, value.serverUrl)
+            value.device?.let { w.message(3, it, DeviceDescription) }
+            value.identity?.let { w.message(4, it, IdentityProviders) }
+            w.string(5, value.devSignInKey)
+        }
+    }
+}
+
+// DeviceDescription is the platform and model that the core reports at sign-in.
+data class DeviceDescription(
+    // The platform making the call.
+    val platform: DevicePlatform,
+    // The platform's model, from utsname.machine or SIMULATOR_MODEL_IDENTIFIER on iOS and Build.MODEL on Android.
+    // It is never the name the person gave the device.
+    val model: String = "",
+) {
+    companion object : ProtoCodec<DeviceDescription> {
+        override fun read(r: ProtoReader): DeviceDescription {
+            var platform: DevicePlatform? = null
+            var model = ""
+            while (true) {
+                val tag = r.next() ?: break
+                when (tag ushr 3) {
+                    1 -> platform = r.enumValue(DevicePlatform.entries)
+                    2 -> model = r.string()
+                    else -> r.skip(tag)
+                }
+            }
+            return DeviceDescription(platform = required(platform, "core.v1.DeviceDescription.platform"), model = model)
+        }
+
+        override fun write(w: ProtoWriter, value: DeviceDescription) {
+            w.enumValue(1, value.platform)
+            w.string(2, value.model)
+        }
+    }
+}
+
+// IdentityProviders is the public provider configuration for this build.
+data class IdentityProviders(
+    // The Google iOS client ID for the web authentication session.
+    val googleIosClientId: String = "",
+    // The Google Web client ID Android's Credential Manager uses as the server client ID.
+    val googleWebClientId: String = "",
+    // The scheme Google redirects to on iOS.
+    val googleRedirectScheme: String = "",
+) {
+    companion object : ProtoCodec<IdentityProviders> {
+        override fun read(r: ProtoReader): IdentityProviders {
+            var googleIosClientId = ""
+            var googleWebClientId = ""
+            var googleRedirectScheme = ""
+            while (true) {
+                val tag = r.next() ?: break
+                when (tag ushr 3) {
+                    1 -> googleIosClientId = r.string()
+                    2 -> googleWebClientId = r.string()
+                    3 -> googleRedirectScheme = r.string()
+                    else -> r.skip(tag)
+                }
+            }
+            return IdentityProviders(googleIosClientId = googleIosClientId, googleWebClientId = googleWebClientId, googleRedirectScheme = googleRedirectScheme)
+        }
+
+        override fun write(w: ProtoWriter, value: IdentityProviders) {
+            w.string(1, value.googleIosClientId)
+            w.string(2, value.googleWebClientId)
+            w.string(3, value.googleRedirectScheme)
         }
     }
 }

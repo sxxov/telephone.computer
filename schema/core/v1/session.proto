@@ -1,0 +1,176 @@
+syntax = "proto3";
+
+package core.v1;
+
+import "core/v1/observe.proto";
+import "privacy/v1/privacy.proto";
+
+// SessionService lets the app follow the server session and hand over the result of platform sign-in.
+service SessionService {
+  // ObserveSession streams the current session state as one row, replaced on a change.
+  rpc ObserveSession(ObserveSessionRequest) returns (stream ObserveSessionResponse);
+  // BeginSignIn starts an attempt, replacing any previous attempt. The core keeps its nonce.
+  rpc BeginSignIn(BeginSignInRequest) returns (BeginSignInResponse);
+  // FinishSignIn completes the current attempt with the platform's answer.
+  rpc FinishSignIn(FinishSignInRequest) returns (FinishSignInResponse);
+  // SignOut asks the server to end the session once, then ends it locally regardless of the server's answer.
+  rpc SignOut(SignOutRequest) returns (SignOutResponse);
+}
+
+// SignInProvider names the identity provider. The core maps it to api.v1.Provider for server calls.
+enum SignInProvider {
+  SIGN_IN_PROVIDER_UNSPECIFIED = 0;
+  SIGN_IN_PROVIDER_GOOGLE = 1;
+  SIGN_IN_PROVIDER_APPLE = 2;
+  // The provider for local dev builds.
+  SIGN_IN_PROVIDER_DEV = 3;
+}
+
+// ObserveSessionRequest is empty because there is one session per device.
+message ObserveSessionRequest {}
+
+// ObserveSessionResponse follows the RowChange convention for the device's single session row.
+message ObserveSessionResponse {
+  // Set when rows replace the snapshot.
+  bool snapshot = 1;
+  // The current session in a snapshot, or the row a change updates.
+  repeated SessionRow rows = 2;
+  // The changes, in order. Empty for a snapshot.
+  repeated RowChange changes = 3;
+}
+
+// SessionRow describes the session state that determines the app's root screen.
+message SessionRow {
+  // A fixed key for the device's single session row, including across sign-out.
+  string key = 1 [(privacy.v1.sensitivity) = SENSITIVITY_NONE];
+  // The session state delivered with this snapshot or update.
+  SessionState state = 2;
+}
+
+// SessionState describes whether there is a server and a session with it.
+message SessionState {
+  // Only a signed-in state carries a provider.
+  oneof state {
+    NoServer no_server = 1;
+    SignedOut signed_out = 2;
+    SignedIn signed_in = 3;
+  }
+
+  // NoServer means Start gave the core no server URL.
+  message NoServer {}
+
+  // SignedOut means the core has a server and no session.
+  message SignedOut {}
+
+  // SignedIn identifies the provider for display and later account erasure confirmation.
+  message SignedIn {
+    SignInProvider provider = 1;
+  }
+}
+
+// BeginSignInRequest names the provider, platform flow and purpose for this attempt.
+message BeginSignInRequest {
+  SignInProvider provider = 1;
+  SignInVia via = 2;
+  SignInPurpose purpose = 3;
+}
+
+// SignInVia chooses how the platform reaches the provider.
+enum SignInVia {
+  SIGN_IN_VIA_UNSPECIFIED = 0;
+  // The platform's native credential API.
+  SIGN_IN_VIA_NATIVE = 1;
+  // The platform's web authentication session.
+  SIGN_IN_VIA_WEB = 2;
+}
+
+// SignInPurpose distinguishes establishing a session from confirming account erasure.
+enum SignInPurpose {
+  SIGN_IN_PURPOSE_UNSPECIFIED = 0;
+  SIGN_IN_PURPOSE_SIGN_IN = 1;
+  SIGN_IN_PURPOSE_CONFIRM_DELETION = 2;
+}
+
+// BeginSignInResponse tells the app what to give the platform's sign-in API.
+message BeginSignInResponse {
+  oneof flow {
+    Native native = 1;
+    Web web = 2;
+  }
+
+  // Native carries the nonce digest for the platform credential request.
+  message Native {
+    // The digest the provider must embed in its ID token.
+    string nonce_digest = 1 [(privacy.v1.sensitivity) = SENSITIVITY_SECRET];
+  }
+
+  // Web starts a platform web authentication session.
+  message Web {
+    // The provider URL for this attempt, containing the nonce digest and state.
+    string authorization_url = 1 [(privacy.v1.sensitivity) = SENSITIVITY_SECRET];
+    // The scheme the platform waits for when the provider redirects back.
+    string callback_scheme = 2 [(privacy.v1.sensitivity) = SENSITIVITY_NONE];
+  }
+}
+
+// FinishSignInRequest carries exactly one answer from the platform.
+message FinishSignInRequest {
+  oneof result {
+    Native native = 1;
+    Web web = 2;
+    Canceled canceled = 3;
+  }
+
+  // Native carries the platform credential's ID token and any name it returned.
+  message Native {
+    // The provider's ID token.
+    string id_token = 1 [(privacy.v1.sensitivity) = SENSITIVITY_SECRET];
+    // The credential's given name, empty if the platform supplied none.
+    string given_name = 2 [(privacy.v1.sensitivity) = SENSITIVITY_CONTENT];
+  }
+
+  // Web carries the provider's redirect to the app.
+  message Web {
+    // The callback URL, which can carry an authorization code or an ID token.
+    string callback_url = 1 [(privacy.v1.sensitivity) = SENSITIVITY_SECRET];
+  }
+
+  // Canceled means the person backed out of the platform flow.
+  message Canceled {}
+}
+
+// FinishSignInResponse reports a successful sign-in or a typed failure.
+message FinishSignInResponse {
+  oneof outcome {
+    SignedIn signed_in = 1;
+    Failed failed = 2;
+  }
+
+  // SignedIn gives first-run a name to prefill when the provider supplied one.
+  message SignedIn {
+    // The person's given name, empty if none was supplied.
+    string given_name = 1 [(privacy.v1.sensitivity) = SENSITIVITY_CONTENT];
+  }
+
+  // Failed gives the app the reason the attempt ended.
+  message Failed {
+    SignInFailure reason = 1;
+  }
+}
+
+// SignInFailure is why the attempt did not succeed.
+enum SignInFailure {
+  SIGN_IN_FAILURE_UNSPECIFIED = 0;
+  // The platform reported that the person backed out.
+  SIGN_IN_FAILURE_CANCELED = 1;
+  // The provider or our server refused the attempt.
+  SIGN_IN_FAILURE_REFUSED = 2;
+  // The provider or our server could not be reached.
+  SIGN_IN_FAILURE_UNREACHABLE = 3;
+}
+
+// SignOutRequest is empty because the core holds the session.
+message SignOutRequest {}
+
+// SignOutResponse is empty because the local session has ended.
+message SignOutResponse {}

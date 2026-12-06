@@ -522,6 +522,7 @@ handle`, and a `PlatformHost` callback interface.
 | Family | Examples (~60 in all) |
 | --- | --- |
 | Lifecycle (5) | `Start(config)` (the data directory among it), `Foreground()`, `Background(deadline)`, `Wake(deadline, doorbell)`, `NetworkChanged(online)` |
+| Session (4) | `ObserveSession()`, `BeginSignIn(provider, via, purpose)`, `FinishSignIn(result)`, `SignOut()` |
 | Observed queries (~15) | `ObserveInbox(filter)` (all networks merged in the core), `ObserveTimeline(chat, anchor, window)`, `ObserveChat`, `ObserveChatInfo`, `ObserveSetup`, `ObserveSyncStatus`, `ObserveAccount`, `ObserveSpaces`, `ObserveSpace`, `ObserveSuggestions(chat)`, `ObserveMemories`, `ObserveSearch(query, scope)`, `ObserveDraft`, `ObserveGallery`, `ObserveLink(flow)`, `ObserveContacts(account, query)` |
 | Commands (~35) | send, send attachment, retry, react, star, mark read, forward (one chat), `StartChat(account, contact)`, edit, delete, pin/archive/mute, leave/report/chat admin, link/unlink, `SubmitLinkStep` (any network), Remember this, Ask, memory import pause/resume/cancel/continue, create Space, assign chats, Select All, invite, join, ask to join, accept or decline a join request, role changes, plan actions, settings, erase |
 | Platform host (~11, answered by Swift/Kotlin) | keychain, push token, notification post, background scheduling, open file, device security, time zone, store purchase hand-off |

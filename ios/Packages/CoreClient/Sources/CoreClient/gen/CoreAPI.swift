@@ -78,6 +78,14 @@ public protocol CoreAPI: Sendable {
     func delete(_ request: DeleteRequest) async throws -> DeleteResponse
     /// Forward sends a copy of a message to one other chat (CN-5), as a new pending row there.
     func forward(_ request: ForwardRequest) async throws -> ForwardResponse
+    /// ObserveSession streams the current session state as one row, replaced on a change.
+    func observeSession() -> AsyncThrowingStream<Observed<SessionRow>, any Error>
+    /// BeginSignIn starts an attempt, replacing any previous attempt. The core keeps its nonce.
+    func beginSignIn(_ request: BeginSignInRequest) async throws -> BeginSignInResponse
+    /// FinishSignIn completes the current attempt with the platform's answer.
+    func finishSignIn(_ request: FinishSignInRequest) async throws -> FinishSignInResponse
+    /// SignOut asks the server to end the session once, then ends it locally regardless of the server's answer.
+    func signOut() async throws
     /// ObserveSuggestions streams one chat's reply targets with their options: a row for each message the options answer,
     /// and none while the chat has none.
     func observeSuggestions(_ request: ObserveSuggestionsRequest) -> AsyncThrowingStream<Observed<SuggestionRow>, any Error>
@@ -207,6 +215,22 @@ public struct CoreAPIClient: CoreAPI {
         try await transport.unary("/core.v1.MessageService/Forward", request, ForwardResponse.self)
     }
 
+    public func observeSession() -> AsyncThrowingStream<Observed<SessionRow>, any Error> {
+        transport.observe("/core.v1.SessionService/ObserveSession", ObserveSessionRequest(), ObserveSessionResponse.self)
+    }
+
+    public func beginSignIn(_ request: BeginSignInRequest) async throws -> BeginSignInResponse {
+        try await transport.unary("/core.v1.SessionService/BeginSignIn", request, BeginSignInResponse.self)
+    }
+
+    public func finishSignIn(_ request: FinishSignInRequest) async throws -> FinishSignInResponse {
+        try await transport.unary("/core.v1.SessionService/FinishSignIn", request, FinishSignInResponse.self)
+    }
+
+    public func signOut() async throws {
+        _ = try await transport.unary("/core.v1.SessionService/SignOut", SignOutRequest(), SignOutResponse.self)
+    }
+
     public func observeSuggestions(_ request: ObserveSuggestionsRequest) -> AsyncThrowingStream<Observed<SuggestionRow>, any Error> {
         transport.observe("/core.v1.SuggestionService/ObserveSuggestions", request, ObserveSuggestionsResponse.self)
     }
@@ -302,6 +326,18 @@ public struct FakeCoreAPI: CoreAPI {
 
     public var onForward: @Sendable (ForwardRequest) async throws -> ForwardResponse = { _ in throw CoreAPIError.unimplemented("forward") }
     public func forward(_ request: ForwardRequest) async throws -> ForwardResponse { try await onForward(request) }
+
+    public var onObserveSession: @Sendable () -> AsyncThrowingStream<Observed<SessionRow>, any Error> = { .failed(CoreAPIError.unimplemented("observeSession")) }
+    public func observeSession() -> AsyncThrowingStream<Observed<SessionRow>, any Error> { onObserveSession() }
+
+    public var onBeginSignIn: @Sendable (BeginSignInRequest) async throws -> BeginSignInResponse = { _ in throw CoreAPIError.unimplemented("beginSignIn") }
+    public func beginSignIn(_ request: BeginSignInRequest) async throws -> BeginSignInResponse { try await onBeginSignIn(request) }
+
+    public var onFinishSignIn: @Sendable (FinishSignInRequest) async throws -> FinishSignInResponse = { _ in throw CoreAPIError.unimplemented("finishSignIn") }
+    public func finishSignIn(_ request: FinishSignInRequest) async throws -> FinishSignInResponse { try await onFinishSignIn(request) }
+
+    public var onSignOut: @Sendable () async throws -> Void = { throw CoreAPIError.unimplemented("signOut") }
+    public func signOut() async throws { try await onSignOut() }
 
     public var onObserveSuggestions: @Sendable (ObserveSuggestionsRequest) -> AsyncThrowingStream<Observed<SuggestionRow>, any Error> = { _ in .failed(CoreAPIError.unimplemented("observeSuggestions")) }
     public func observeSuggestions(_ request: ObserveSuggestionsRequest) -> AsyncThrowingStream<Observed<SuggestionRow>, any Error> { onObserveSuggestions(request) }

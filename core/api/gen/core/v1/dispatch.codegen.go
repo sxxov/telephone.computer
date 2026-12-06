@@ -18,6 +18,7 @@ type Services struct {
 	Contact    ContactService
 	Lifecycle  LifecycleService
 	Message    MessageService
+	Session    SessionService
 	Suggestion SuggestionService
 }
 
@@ -147,6 +148,18 @@ type MessageService interface {
 	Forward(ctx context.Context, req *ForwardRequest) (*ForwardResponse, error)
 }
 
+// SessionService lets the app follow the server session and hand over the result of platform sign-in.
+type SessionService interface {
+	// ObserveSession streams the current session state as one row, replaced on a change.
+	ObserveSession(ctx context.Context, req *ObserveSessionRequest, send func(*ObserveSessionResponse) error) error
+	// BeginSignIn starts an attempt, replacing any previous attempt. The core keeps its nonce.
+	BeginSignIn(ctx context.Context, req *BeginSignInRequest) (*BeginSignInResponse, error)
+	// FinishSignIn completes the current attempt with the platform's answer.
+	FinishSignIn(ctx context.Context, req *FinishSignInRequest) (*FinishSignInResponse, error)
+	// SignOut asks the server to end the session once, then ends it locally regardless of the server's answer.
+	SignOut(ctx context.Context, req *SignOutRequest) (*SignOutResponse, error)
+}
+
 // SuggestionService serves the reply options a chat's Space suggests from its members' memories (SU-2 to SU-4).
 type SuggestionService interface {
 	// ObserveSuggestions streams one chat's reply targets with their options: a row for each message the options answer,
@@ -190,6 +203,10 @@ const (
 	MessageServiceEditProcedure                  = "/core.v1.MessageService/Edit"
 	MessageServiceDeleteProcedure                = "/core.v1.MessageService/Delete"
 	MessageServiceForwardProcedure               = "/core.v1.MessageService/Forward"
+	SessionServiceObserveSessionProcedure        = "/core.v1.SessionService/ObserveSession"
+	SessionServiceBeginSignInProcedure           = "/core.v1.SessionService/BeginSignIn"
+	SessionServiceFinishSignInProcedure          = "/core.v1.SessionService/FinishSignIn"
+	SessionServiceSignOutProcedure               = "/core.v1.SessionService/SignOut"
 	SuggestionServiceObserveSuggestionsProcedure = "/core.v1.SuggestionService/ObserveSuggestions"
 )
 
@@ -353,6 +370,26 @@ func (UnimplementedMessageService) Forward(context.Context, *ForwardRequest) (*F
 	return nil, fmt.Errorf("%s: %w", MessageServiceForwardProcedure, errors.ErrUnsupported)
 }
 
+// UnimplementedSessionService implements SessionService with methods that fail with their procedure's name and
+// errors.ErrUnsupported. The service's package embeds it, so each method it does not define fails.
+type UnimplementedSessionService struct{}
+
+func (UnimplementedSessionService) ObserveSession(context.Context, *ObserveSessionRequest, func(*ObserveSessionResponse) error) error {
+	return fmt.Errorf("%s: %w", SessionServiceObserveSessionProcedure, errors.ErrUnsupported)
+}
+
+func (UnimplementedSessionService) BeginSignIn(context.Context, *BeginSignInRequest) (*BeginSignInResponse, error) {
+	return nil, fmt.Errorf("%s: %w", SessionServiceBeginSignInProcedure, errors.ErrUnsupported)
+}
+
+func (UnimplementedSessionService) FinishSignIn(context.Context, *FinishSignInRequest) (*FinishSignInResponse, error) {
+	return nil, fmt.Errorf("%s: %w", SessionServiceFinishSignInProcedure, errors.ErrUnsupported)
+}
+
+func (UnimplementedSessionService) SignOut(context.Context, *SignOutRequest) (*SignOutResponse, error) {
+	return nil, fmt.Errorf("%s: %w", SessionServiceSignOutProcedure, errors.ErrUnsupported)
+}
+
 // UnimplementedSuggestionService implements SuggestionService with methods that fail with their procedure's name and
 // errors.ErrUnsupported. The service's package embeds it, so each method it does not define fails.
 type UnimplementedSuggestionService struct{}
@@ -421,6 +458,12 @@ func Call(ctx context.Context, services *Services, procedure string, request []b
 		return unary(ctx, request, &DeleteRequest{}, services.Message.Delete)
 	case MessageServiceForwardProcedure:
 		return unary(ctx, request, &ForwardRequest{}, services.Message.Forward)
+	case SessionServiceBeginSignInProcedure:
+		return unary(ctx, request, &BeginSignInRequest{}, services.Session.BeginSignIn)
+	case SessionServiceFinishSignInProcedure:
+		return unary(ctx, request, &FinishSignInRequest{}, services.Session.FinishSignIn)
+	case SessionServiceSignOutProcedure:
+		return unary(ctx, request, &SignOutRequest{}, services.Session.SignOut)
 	}
 	return nil, fmt.Errorf("%w %s", ErrUnknownProcedure, procedure)
 }
@@ -443,6 +486,8 @@ func Subscribe(ctx context.Context, services *Services, procedure string, reques
 		return stream(ctx, request, &ObserveDraftRequest{}, services.Chat.ObserveDraft, send)
 	case ContactServiceObserveContactsProcedure:
 		return stream(ctx, request, &ObserveContactsRequest{}, services.Contact.ObserveContacts, send)
+	case SessionServiceObserveSessionProcedure:
+		return stream(ctx, request, &ObserveSessionRequest{}, services.Session.ObserveSession, send)
 	case SuggestionServiceObserveSuggestionsProcedure:
 		return stream(ctx, request, &ObserveSuggestionsRequest{}, services.Suggestion.ObserveSuggestions, send)
 	}
@@ -529,6 +574,12 @@ func NewObserveDraftResponse(snapshot bool, rows []*Draft, changes []*RowChange)
 // take their row from rows.
 func NewObserveContactsResponse(snapshot bool, rows []*ContactRow, changes []*RowChange) *ObserveContactsResponse {
 	return &ObserveContactsResponse{Snapshot: snapshot, Rows: rows, Changes: changes}
+}
+
+// NewObserveSessionResponse is an update of ObserveSession: a snapshot of rows, or changes whose inserts and updates
+// take their row from rows.
+func NewObserveSessionResponse(snapshot bool, rows []*SessionRow, changes []*RowChange) *ObserveSessionResponse {
+	return &ObserveSessionResponse{Snapshot: snapshot, Rows: rows, Changes: changes}
 }
 
 // NewObserveSuggestionsResponse is an update of ObserveSuggestions: a snapshot of rows, or changes whose inserts and updates

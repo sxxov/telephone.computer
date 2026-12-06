@@ -81,6 +81,14 @@ interface CoreAPI {
     suspend fun delete(request: DeleteRequest): DeleteResponse
     // Forward sends a copy of a message to one other chat (CN-5), as a new pending row there.
     suspend fun forward(request: ForwardRequest): ForwardResponse
+    // ObserveSession streams the current session state as one row, replaced on a change.
+    fun observeSession(): Flow<Observed<SessionRow>>
+    // BeginSignIn starts an attempt, replacing any previous attempt. The core keeps its nonce.
+    suspend fun beginSignIn(request: BeginSignInRequest): BeginSignInResponse
+    // FinishSignIn completes the current attempt with the platform's answer.
+    suspend fun finishSignIn(request: FinishSignInRequest): FinishSignInResponse
+    // SignOut asks the server to end the session once, then ends it locally regardless of the server's answer.
+    suspend fun signOut()
     // ObserveSuggestions streams one chat's reply targets with their options: a row for each message the options answer,
     // and none while the chat has none.
     fun observeSuggestions(request: ObserveSuggestionsRequest): Flow<Observed<SuggestionRow>>
@@ -183,6 +191,19 @@ class CoreAPIClient(private val transport: CoreTransport) : CoreAPI {
 
     override suspend fun forward(request: ForwardRequest): ForwardResponse =
         transport.unary("/core.v1.MessageService/Forward", request, ForwardRequest, ForwardResponse)
+
+    override fun observeSession(): Flow<Observed<SessionRow>> =
+        transport.observe("/core.v1.SessionService/ObserveSession", ObserveSessionRequest, ObserveSessionRequest, ObserveSessionResponse)
+
+    override suspend fun beginSignIn(request: BeginSignInRequest): BeginSignInResponse =
+        transport.unary("/core.v1.SessionService/BeginSignIn", request, BeginSignInRequest, BeginSignInResponse)
+
+    override suspend fun finishSignIn(request: FinishSignInRequest): FinishSignInResponse =
+        transport.unary("/core.v1.SessionService/FinishSignIn", request, FinishSignInRequest, FinishSignInResponse)
+
+    override suspend fun signOut() {
+        transport.unary("/core.v1.SessionService/SignOut", SignOutRequest, SignOutRequest, SignOutResponse)
+    }
 
     override fun observeSuggestions(request: ObserveSuggestionsRequest): Flow<Observed<SuggestionRow>> =
         transport.observe("/core.v1.SuggestionService/ObserveSuggestions", request, ObserveSuggestionsRequest, ObserveSuggestionsResponse)
@@ -305,6 +326,22 @@ class FakeCoreAPI : CoreAPI {
     var onForward: suspend (ForwardRequest) -> ForwardResponse = { throw CoreAPIException.Unimplemented("forward") }
 
     override suspend fun forward(request: ForwardRequest): ForwardResponse = onForward(request)
+
+    var onObserveSession: () -> Flow<Observed<SessionRow>> = { flow { throw CoreAPIException.Unimplemented("observeSession") } }
+
+    override fun observeSession(): Flow<Observed<SessionRow>> = onObserveSession()
+
+    var onBeginSignIn: suspend (BeginSignInRequest) -> BeginSignInResponse = { throw CoreAPIException.Unimplemented("beginSignIn") }
+
+    override suspend fun beginSignIn(request: BeginSignInRequest): BeginSignInResponse = onBeginSignIn(request)
+
+    var onFinishSignIn: suspend (FinishSignInRequest) -> FinishSignInResponse = { throw CoreAPIException.Unimplemented("finishSignIn") }
+
+    override suspend fun finishSignIn(request: FinishSignInRequest): FinishSignInResponse = onFinishSignIn(request)
+
+    var onSignOut: suspend () -> Unit = { throw CoreAPIException.Unimplemented("signOut") }
+
+    override suspend fun signOut() = onSignOut()
 
     var onObserveSuggestions: (ObserveSuggestionsRequest) -> Flow<Observed<SuggestionRow>> = { flow { throw CoreAPIException.Unimplemented("observeSuggestions") } }
 

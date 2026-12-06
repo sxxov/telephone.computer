@@ -54,7 +54,10 @@ CHECK (<column> IN ('file', 'image', 'video', 'audio', 'voice') /* enum core.v1.
 CHECK (<column> IN ('not_on_network', 'unreachable') /* enum core.v1.StartChatRefusal */)
 
 -- core.v1.Secret
-CHECK (<column> IN ('session_token') /* enum core.v1.Secret */)
+CHECK (<column> IN ('session_token', 'session_provider') /* enum core.v1.Secret */)
+
+-- core.v1.DevicePlatform
+CHECK (<column> IN ('ios', 'android') /* enum core.v1.DevicePlatform */)
 
 -- core.v1.RetryRefusal
 CHECK (<column> IN ('not_retryable') /* enum core.v1.RetryRefusal */)
@@ -67,3 +70,15 @@ CHECK (<column> IN ('not_allowed', 'too_old', 'too_long') /* enum core.v1.EditRe
 
 -- core.v1.DeleteRefusal
 CHECK (<column> IN ('not_allowed', 'too_old') /* enum core.v1.DeleteRefusal */)
+
+-- core.v1.SignInProvider
+CHECK (<column> IN ('google', 'apple', 'dev') /* enum core.v1.SignInProvider */)
+
+-- core.v1.SignInVia
+CHECK (<column> IN ('native', 'web') /* enum core.v1.SignInVia */)
+
+-- core.v1.SignInPurpose
+CHECK (<column> IN ('sign_in', 'confirm_deletion') /* enum core.v1.SignInPurpose */)
+
+-- core.v1.SignInFailure
+CHECK (<column> IN ('canceled', 'refused', 'unreachable') /* enum core.v1.SignInFailure */)
