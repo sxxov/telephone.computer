@@ -455,6 +455,7 @@ LEFT JOIN message AS m ON m.rowid = (
 )
 LEFT JOIN person AS p ON p.network = a.network AND p.id = m.sender
 WHERE c.kind <> @space_kind AND c.archived = @archived
+  AND (NOT CAST(@in_space AS BOOLEAN) OR c.key IN (SELECT j.value FROM json_each(CAST(@space_keys AS TEXT)) AS j))
 ORDER BY c.pinned_rank IS NULL, c.pinned_rank, c.sort_ts DESC, c.id DESC
 LIMIT @limit;
 
@@ -464,6 +465,14 @@ LIMIT @limit;
 SELECT count(*) AS chats, CAST(coalesce(sum(c.unread > 0 OR c.marked_unread), 0) AS INTEGER) AS unread_chats
 FROM chat AS c
 WHERE c.kind <> @space_kind AND c.archived;
+
+-- CountSpace returns how many chats one Space's list holds and how many of them have something unread, by CountArchive's
+-- rule: the chats ListInbox lists for the main list that the JSON array space_keys names.
+-- name: CountSpace :one
+SELECT count(*) AS chats, CAST(coalesce(sum(c.unread > 0 OR c.marked_unread), 0) AS INTEGER) AS unread_chats
+FROM chat AS c
+WHERE c.kind <> @space_kind AND NOT c.archived
+  AND c.key IN (SELECT j.value FROM json_each(CAST(@space_keys AS TEXT)) AS j);
 
 -- ListChatBar returns the chat keyed key, with its account, as its conversation's bar draws it: one row while it
 -- exists, and none once it is gone. Its history is the chat's history row and the messages it holds (chat.messages).

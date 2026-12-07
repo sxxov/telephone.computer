@@ -64,6 +64,32 @@ func (q *Queries) CountArchive(ctx context.Context, spaceKind string) (CountArch
 	return i, err
 }
 
+const countSpace = `-- name: CountSpace :one
+SELECT count(*) AS chats, CAST(coalesce(sum(c.unread > 0 OR c.marked_unread), 0) AS INTEGER) AS unread_chats
+FROM chat AS c
+WHERE c.kind <> ?1 AND NOT c.archived
+  AND c.key IN (SELECT j.value FROM json_each(CAST(?2 AS TEXT)) AS j)
+`
+
+type CountSpaceParams struct {
+	SpaceKind string
+	SpaceKeys string
+}
+
+type CountSpaceRow struct {
+	Chats       int64
+	UnreadChats int64
+}
+
+// CountSpace returns how many chats one Space's list holds and how many of them have something unread, by CountArchive's
+// rule: the chats ListInbox lists for the main list that the JSON array space_keys names.
+func (q *Queries) CountSpace(ctx context.Context, arg CountSpaceParams) (CountSpaceRow, error) {
+	row := q.db.QueryRowContext(ctx, countSpace, arg.SpaceKind, arg.SpaceKeys)
+	var i CountSpaceRow
+	err := row.Scan(&i.Chats, &i.UnreadChats)
+	return i, err
+}
+
 const countUnreadAfter = `-- name: CountUnreadAfter :one
 SELECT count(DISTINCT m.source_id) FROM message AS m
 WHERE m.chat_id = ?1 AND NOT m.from_me AND (m.sort_ts, m.seq) > (?2, ?3) AND NOT EXISTS (
@@ -1120,8 +1146,9 @@ LEFT JOIN message AS m ON m.rowid = (
 )
 LEFT JOIN person AS p ON p.network = a.network AND p.id = m.sender
 WHERE c.kind <> ?3 AND c.archived = ?4
+  AND (NOT CAST(?5 AS BOOLEAN) OR c.key IN (SELECT j.value FROM json_each(CAST(?6 AS TEXT)) AS j))
 ORDER BY c.pinned_rank IS NULL, c.pinned_rank, c.sort_ts DESC, c.id DESC
-LIMIT ?5
+LIMIT ?7
 `
 
 type ListInboxParams struct {
@@ -1129,6 +1156,8 @@ type ListInboxParams struct {
 	NoStatus   string
 	SpaceKind  string
 	Archived   bool
+	InSpace    bool
+	SpaceKeys  string
 	Limit      int64
 }
 
@@ -1165,6 +1194,8 @@ func (q *Queries) ListInbox(ctx context.Context, arg ListInboxParams) ([]ListInb
 		arg.NoStatus,
 		arg.SpaceKind,
 		arg.Archived,
+		arg.InSpace,
+		arg.SpaceKeys,
 		arg.Limit,
 	)
 	if err != nil {

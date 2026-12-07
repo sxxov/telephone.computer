@@ -23,6 +23,19 @@ func TestAnInboxRequestWithNoLimitIsRefused(t *testing.T) {
 	}
 }
 
+// An archived chat is in the archive alone, so a request for a Space's archive is a screen's mistake, refused before the
+// store is read.
+func TestAnInboxRequestForASpacesArchiveIsRefused(t *testing.T) {
+	t.Parallel()
+	read := false
+	c := New(func() (*store.Store, error) { read = true; return nil, nil }, func() map[string]string { return nil })
+	err := c.ObserveInbox(t.Context(), &corev1.ObserveInboxRequest{Filter: corev1.InboxFilter_INBOX_FILTER_ARCHIVED,
+		Limit: 10, SpaceKey: "work"}, nil)
+	if !errors.Is(err, errSpaceInArchive) || read {
+		t.Errorf("ObserveInbox for a Space's archive = %v, store read %t; want errSpaceInArchive and no read", err, read)
+	}
+}
+
 // The chat list comes from core.sqlite once its read returns it, failing as the read does before Start, and names
 // each chat's network as the names the service reads name it; a chat of a network they do not name has no network
 // name.

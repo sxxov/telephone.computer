@@ -37,6 +37,15 @@ func NewSpaces(state *apiv1.GetStateResponse) Spaces {
 	return Spaces{held: held}
 }
 
+// ListSpaces lists the Spaces, in the order the state lists them.
+func (s Spaces) ListSpaces() []SpaceRef {
+	refs := make([]SpaceRef, len(s.held))
+	for i, space := range s.held {
+		refs[i] = space.ref
+	}
+	return refs
+}
+
 // ListHolding lists the Spaces that hold the chat keyed key, in the order the state lists its Spaces. A chat may be in
 // several (SP-2), and one in none gets none.
 func (s Spaces) ListHolding(key string) []SpaceRef {

@@ -19,6 +19,7 @@ import (
 	corev1 "telephone.computer/core/api/gen/core/v1"
 	coredb "telephone.computer/core/store/gen"
 	"telephone.computer/shared/canon"
+	apiv1 "telephone.computer/shared/gen/api/v1"
 	"telephone.computer/shared/harness/sink"
 	"telephone.computer/shared/sensitive"
 )
@@ -397,7 +398,8 @@ func TestANewMessageTakesItsChatToTheTopOfTheList(t *testing.T) {
 
 // BenchmarkInboxOfManyChats reads the first snapshot of a list of one page of chats (count.inboxPage) and of 3000,
 // out of 3100 that each hold their newest message among many: what the chat list waits for before its first frame, and
-// what each commit costs it.
+// what each commit costs it. It reads 1000 of them as All and as a Space that names those 1000 one by one, which the
+// Space's list may not read in more than twice the time, and counts that Space's chats as the pills do.
 func BenchmarkInboxOfManyChats(b *testing.B) {
 	s := coreSQLite.Open(b)
 	chats := make([]inboxChat, 3100)
@@ -411,14 +413,26 @@ func BenchmarkInboxOfManyChats(b *testing.B) {
 	if err := s.Write(context.Background(), writeChats(chats...)); err != nil {
 		b.Fatal(err)
 	}
+	// A Space's chats are assigned as a chat registers them, so up to a request's worth.
+	const spaceChats = apiv1.RegisterChatsRequest_ChatsMaxItems
+	spaceKeys := make([]string, spaceChats)
+	for i := range spaceKeys {
+		spaceKeys[i] = formatInboxKey(fmt.Sprint(i * 3))
+	}
+	writeHeldSpaces(b, s, &apiv1.Space{Id: "work", Name: "Work", Chats: spaceKeys})
 	stop := errors.New("the first update arrived")
-	for name, limit := range map[string]uint32{"one page": 500, "3000 chats": 3000} {
+	for name, req := range map[string]*corev1.ObserveInboxRequest{
+		"one page":              {Limit: 500},
+		"3000 chats":            {Limit: 3000},
+		"1000 chats":            {Limit: 1000},
+		"1000 chats of a Space": {Limit: spaceChats, SpaceKey: "work"},
+	} {
 		b.Run(name, func(b *testing.B) {
 			for b.Loop() {
-				err := s.ObserveInbox(context.Background(), &corev1.ObserveInboxRequest{Limit: limit}, testNetworks,
+				err := s.ObserveInbox(context.Background(), req, testNetworks,
 					func(response *corev1.ObserveInboxResponse) error {
-						if len(response.Rows) != int(limit) {
-							return fmt.Errorf("the first update has %d rows, want %d", len(response.Rows), limit)
+						if len(response.Rows) != int(req.Limit) {
+							return fmt.Errorf("the first update has %d rows, want %d", len(response.Rows), req.Limit)
 						}
 						return stop
 					})
@@ -428,6 +442,19 @@ func BenchmarkInboxOfManyChats(b *testing.B) {
 			}
 		})
 	}
+	b.Run("the counts with a Space of 1000 chats", func(b *testing.B) {
+		for b.Loop() {
+			err := s.ObserveInboxCounts(context.Background(), func(response *corev1.ObserveInboxCountsResponse) error {
+				if len(response.Rows) != 2 || response.Rows[1].Chats != spaceChats {
+					return fmt.Errorf("the first update is %v, want the archive's row and a Space of 1000 chats", response.Rows)
+				}
+				return stop
+			})
+			if !errors.Is(err, stop) {
+				b.Fatal(err)
+			}
+		}
+	})
 }
 
 func TestAListOfThousandsOfChatsHoldsTheFirstOnesItsLimitNamesInOrder(t *testing.T) {
@@ -541,5 +568,145 @@ func TestTheArchiveCountsItsChatsAndTheUnreadOnesAsTheyChange(t *testing.T) {
 		change("unarchive the last", func(q *coredb.Queries, _, b int64) error {
 			return q.UntagChat(context.Background(), b)
 		}, 0, 0)
+	})
+}
+
+// writeHeldSpaces holds a state of the server that puts the caller in spaces, as the phone's next read of it does.
+func writeHeldSpaces(t testing.TB, s *Store, spaces ...*apiv1.Space) {
+	state, err := proto.Marshal(&apiv1.GetStateResponse{Spaces: spaces})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Write(context.Background(), func(q *coredb.Queries) error {
+		return q.SetServerState(context.Background(), coredb.SetServerStateParams{Etag: `"1"`, State: state})
+	}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// observeSpace runs ObserveInbox for the list of the Space keyed spaceKey, with testNetworks.
+func observeSpace(t testing.TB, s *Store, spaceKey string) <-chan observed[*corev1.ObserveInboxResponse] {
+	return observeUpdates(t, func(ctx context.Context, send func(*corev1.ObserveInboxResponse) error) error {
+		return s.ObserveInbox(ctx, &corev1.ObserveInboxRequest{Filter: corev1.InboxFilter_INBOX_FILTER_ALL,
+			Limit: testInboxLimit, SpaceKey: spaceKey}, testNetworks, send)
+	})
+}
+
+func TestASpacesListHoldsItsChatsInTheListsOrderAndFollowsTheStatesAssignments(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		s := coreSQLite.Open(t)
+		if err := s.Write(t.Context(), writeChats(
+			inboxChat{id: "old", title: "Old", messages: []coredb.InsertMessageParams{makeMessage("bob", 1000, "a")}},
+			inboxChat{id: "new", title: "New", messages: []coredb.InsertMessageParams{makeMessage("bob", 3000, "b")}},
+			inboxChat{id: "middle", title: "Middle", messages: []coredb.InsertMessageParams{makeMessage("bob", 2000, "c")}},
+			inboxChat{id: "pinned", title: "Pinned", pinned: true,
+				messages: []coredb.InsertMessageParams{makeMessage("bob", 500, "d")}},
+			inboxChat{id: "archived", title: "Archived", archived: true,
+				messages: []coredb.InsertMessageParams{makeMessage("bob", 4000, "e")}},
+			inboxChat{id: "outside", title: "Outside", messages: []coredb.InsertMessageParams{makeMessage("bob", 5000, "f")}},
+		)); err != nil {
+			t.Fatal(err)
+		}
+		ids := []string{"old", "new", "middle", "pinned", "archived", "outside"}
+		writeHeldSpaces(t, s,
+			&apiv1.Space{Id: "work", Name: "Work", Chats: []string{formatInboxKey("old"), formatInboxKey("new"),
+				formatInboxKey("pinned"), formatInboxKey("archived")}},
+			&apiv1.Space{Id: "family", Name: "Family", Chats: []string{formatInboxKey("new"), formatInboxKey("middle")}})
+		work := observeSpace(t, s, "work")
+		family := observeSpace(t, s, "family")
+		for name, tc := range map[string]struct {
+			updates <-chan observed[*corev1.ObserveInboxResponse]
+			want    string
+		}{
+			"work holds its chats, the pinned first, and not its archived one": {work, "snapshot pinned new old"},
+			"family holds its chats, a chat in two Spaces among them":          {family, "snapshot new middle"},
+		} {
+			snapshot, err := receiveNext(tc.updates)
+			if got := describeInbox(snapshot, ids...); err != nil || got != tc.want {
+				t.Fatalf("%s: got %q (%v), want %q", name, got, err, tc.want)
+			}
+		}
+		if snapshot, err := receiveNext(observeSpace(t, s, "gone")); err != nil || !snapshot.GetSnapshot() ||
+			len(snapshot.GetRows()) != 0 {
+			t.Errorf("a Space the state does not name: got %v (%v), want an empty snapshot", snapshot, err)
+		}
+		// The state unassigns "new" from Work, so the next update takes it out of Work's list alone.
+		writeHeldSpaces(t, s,
+			&apiv1.Space{Id: "work", Name: "Work", Chats: []string{formatInboxKey("old"), formatInboxKey("pinned")}},
+			&apiv1.Space{Id: "family", Name: "Family", Chats: []string{formatInboxKey("new"), formatInboxKey("middle")}})
+		update, err := receiveNext(work)
+		if got := describeInbox(update, ids...); err != nil || got != "remove new" {
+			t.Errorf("work after the unassignment: got %q (%v), want %q", got, err, "remove new")
+		}
+	})
+}
+
+func TestEachSpacesCountFollowsItsChatsReadsAndArrivals(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		s := coreSQLite.Open(t)
+		if err := s.Write(t.Context(), writeChats(
+			inboxChat{id: "a", title: "A", unread: 2,
+				messages: []coredb.InsertMessageParams{makeMessage("bob", 1000, "first")}},
+			inboxChat{id: "b", title: "B", messages: []coredb.InsertMessageParams{makeMessage("bob", 2000, "second")}},
+			inboxChat{id: "c", title: "C", markedUnread: true,
+				messages: []coredb.InsertMessageParams{makeMessage("bob", 3000, "third")}},
+			inboxChat{id: "archived", title: "Archived", archived: true, unread: 1,
+				messages: []coredb.InsertMessageParams{makeMessage("bob", 4000, "fourth")}},
+		)); err != nil {
+			t.Fatal(err)
+		}
+		writeHeldSpaces(t, s,
+			&apiv1.Space{Id: "work", Name: "Work", Chats: []string{formatInboxKey("a"), formatInboxKey("b"),
+				formatInboxKey("archived")}},
+			&apiv1.Space{Id: "family", Name: "Family", Chats: []string{formatInboxKey("b"), formatInboxKey("c")}})
+		updates := observeUpdates(t, s.ObserveInboxCounts)
+		describeCounts := func(update *corev1.ObserveInboxCountsResponse) string {
+			rows := make([]string, len(update.GetRows()))
+			for i, row := range update.GetRows() {
+				view := "archive"
+				if space := row.GetView().GetSpace(); space != nil {
+					view = space.Name
+				}
+				rows[i] = fmt.Sprintf("%s %s %d/%d", row.Key, view, row.Chats, row.UnreadChats)
+			}
+			return strings.Join(rows, ", ")
+		}
+		expect := func(step, want string) {
+			update, err := receiveNext(updates)
+			if got := describeCounts(update); err != nil || got != want {
+				t.Fatalf("%s: got %q (%v), want %q", step, got, err, want)
+			}
+		}
+		change := func(step, want string, write func(q *coredb.Queries, a, b int64) error) {
+			if err := s.Write(t.Context(), func(q *coredb.Queries) error {
+				a, err := q.LoadChat(context.Background(), formatInboxKey("a"))
+				if err != nil {
+					return err
+				}
+				b, err := q.LoadChat(context.Background(), formatInboxKey("b"))
+				if err != nil {
+					return err
+				}
+				return write(q, a.ID, b.ID)
+			}); err != nil {
+				t.Fatalf("%s: %v", step, err)
+			}
+			expect(step, want)
+		}
+		// Work's archived chat is the archive's, so Work counts two chats and one unread.
+		expect("the first snapshot", "archive archive 1/1, work Work 2/1, family Family 2/1")
+		change("a read of Work's unread chat", "work Work 2/0", func(q *coredb.Queries, a, _ int64) error {
+			return q.ReadChat(context.Background(), coredb.ReadChatParams{ID: a})
+		})
+		change("an arrival into a chat both Spaces hold", "work Work 2/1, family Family 2/2",
+			func(q *coredb.Queries, _, b int64) error {
+				return q.NoteMessages(context.Background(), coredb.NoteMessagesParams{ID: b, Unread: 1, SortTs: 5000})
+			})
+		change("archiving a chat both Spaces hold", "archive archive 2/2, work Work 1/0, family Family 1/1",
+			func(q *coredb.Queries, _, b int64) error { return q.ArchiveChat(context.Background(), b) })
+		writeHeldSpaces(t, s, &apiv1.Space{Id: "work", Name: "Work", Chats: []string{formatInboxKey("a"), formatInboxKey("c")}})
+		expect("a state that assigns another chat and drops the other Space", "work Work 2/1")
 	})
 }

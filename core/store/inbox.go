@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"encoding/json"
 	"time"
 
 	"google.golang.org/protobuf/types/known/timestamppb"
@@ -19,7 +20,7 @@ var inboxFilters = map[corev1.InboxFilter]coredb.ListInboxParams{
 }
 
 // ObserveInbox streams the chat list req's filter picks, as InboxService.ObserveInbox does: up to req.Limit chats of
-// every account, the pinned first by their rank and then the rest by last activity, as a snapshot and then keyed
+// every account (or of the Space req.SpaceKey names, as the server's state the device last read assigns them), the pinned first by their rank and then the rest by last activity, as a snapshot and then keyed
 // changes. networks names each network by its id (account.network), as its connector names it, for the badge. A
 // chat's timed mute ends by the clock, so the list changes then with no write.
 func (s *Store) ObserveInbox(ctx context.Context, req *corev1.ObserveInboxRequest, networks map[string]string,
@@ -33,7 +34,19 @@ func (s *Store) ObserveInbox(ctx context.Context, req *corev1.ObserveInboxReques
 	params.NoStatus, params.Limit = noStatus.(string), int64(req.Limit)
 	return Observe(ctx, s, func(ctx context.Context, q *coredb.Queries, now time.Time) ([]*corev1.InboxRow,
 		time.Time, error) {
-		chats, err := q.ListInbox(ctx, params)
+		inSpace := params
+		if req.SpaceKey != "" {
+			// A new state is a write to core.sqlite, so a list that reads it here is read again then.
+			state, _, err := ReadHeldState(ctx, q)
+			if err != nil {
+				return nil, time.Time{}, err
+			}
+			if inSpace.SpaceKeys, err = listSpaceKeys(ctx, q, NewSpaces(state), req.SpaceKey); err != nil {
+				return nil, time.Time{}, err
+			}
+			inSpace.InSpace = true
+		}
+		chats, err := q.ListInbox(ctx, inSpace)
 		if err != nil {
 			return nil, time.Time{}, err
 		}
@@ -47,6 +60,20 @@ func (s *Store) ObserveInbox(ctx context.Context, req *corev1.ObserveInboxReques
 		}
 		return rows, changes, nil
 	}, corev1.NewObserveInboxResponse, send)
+}
+
+// listSpaceKeys returns, as a JSON array, the keys of the chats spaces puts in the Space keyed spaceKey: the form the
+// queries take them in.
+func listSpaceKeys(ctx context.Context, q *coredb.Queries, spaces Spaces, spaceKey string) (string, error) {
+	keys, err := spaces.ListKeys(ctx, q, spaceKey)
+	if err != nil {
+		return "", err
+	}
+	if keys == nil {
+		keys = []string{}
+	}
+	encoded, err := json.Marshal(keys)
+	return string(encoded), err
 }
 
 // buildInboxRow returns a chat as the list draws it at now. Its title is the chat's own, which bridgev2 keeps as the
@@ -81,8 +108,9 @@ func buildInboxRow(chat coredb.ListInboxRow, networks map[string]string, now tim
 const archiveCountKey = "archive"
 
 // ObserveInboxCounts streams the counts beside the chat list, as InboxService.ObserveInboxCounts does: one row for the
-// archive, which is there with zeros while it holds no chat, as a snapshot and then keyed changes as chats are archived,
-// brought back, read or marked, or as an archived chat receives a message.
+// archive, which is there with zeros while it holds no chat, then one for each Space the caller is in, in the order the
+// server's state lists them, as a snapshot and then keyed changes as chats are archived, brought back, read or marked,
+// as a chat receives a message, or as a new state assigns the chats.
 func (s *Store) ObserveInboxCounts(ctx context.Context,
 	send func(*corev1.ObserveInboxCountsResponse) error) error {
 	return Observe(ctx, s, func(ctx context.Context, q *coredb.Queries, _ time.Time) ([]*corev1.InboxCount,
@@ -91,8 +119,38 @@ func (s *Store) ObserveInboxCounts(ctx context.Context,
 		if err != nil {
 			return nil, time.Time{}, err
 		}
-		return []*corev1.InboxCount{{Key: archiveCountKey,
+		counts := []*corev1.InboxCount{{Key: archiveCountKey,
 			View:  &corev1.InboxView{View: &corev1.InboxView_Archive_{Archive: &corev1.InboxView_Archive{}}},
-			Chats: uint32(archive.Chats), UnreadChats: uint32(archive.UnreadChats)}}, time.Time{}, nil
+			Chats: uint32(archive.Chats), UnreadChats: uint32(archive.UnreadChats)}}
+		state, _, err := ReadHeldState(ctx, q)
+		if err != nil {
+			return nil, time.Time{}, err
+		}
+		spaces := NewSpaces(state)
+		for _, space := range spaces.ListSpaces() {
+			count, err := countSpace(ctx, q, spaces, space)
+			if err != nil {
+				return nil, time.Time{}, err
+			}
+			counts = append(counts, count)
+		}
+		return counts, time.Time{}, nil
 	}, corev1.NewObserveInboxCountsResponse, send)
+}
+
+// countSpace returns how many chats the Space holds and how many have something unread, as the Space's pill draws
+// them: archived chats are in the archive's count alone.
+func countSpace(ctx context.Context, q *coredb.Queries, spaces Spaces, space SpaceRef) (*corev1.InboxCount, error) {
+	keys, err := listSpaceKeys(ctx, q, spaces, space.Key)
+	if err != nil {
+		return nil, err
+	}
+	held, err := q.CountSpace(ctx, coredb.CountSpaceParams{SpaceKind: string(database.RoomTypeSpace), SpaceKeys: keys})
+	if err != nil {
+		return nil, err
+	}
+	return &corev1.InboxCount{Key: space.Key,
+		View: &corev1.InboxView{View: &corev1.InboxView_Space_{
+			Space: &corev1.InboxView_Space{Name: space.Name}}},
+		Chats: uint32(held.Chats), UnreadChats: uint32(held.UnreadChats)}, nil
 }
