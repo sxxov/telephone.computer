@@ -61,12 +61,12 @@ type pairingOffer struct {
 
 type codePairing struct {
 	*pairingOffer
-	sealed []byte
-	ref    []byte
-	shared []byte
+	sealedEphemeral []byte
+	codeRef         []byte
+	sharedSecret    []byte
 }
 
-// greetPairing offers an unlinked device a pairing before it knows which phone will answer it.
+// greetPairing logs a linked device in without an offer. An unlinked device gets an offer before the phone is known.
 func (s *Server) greetPairing(transport *noiseTransport, payload *waWa6.ClientPayload, lid types.JID) (*pairingOffer, error) {
 	if payload.GetDevicePairingData() == nil {
 		attrs := waBinary.Attrs{"t": formatNow()}
@@ -75,49 +75,29 @@ func (s *Server) greetPairing(transport *noiseTransport, payload *waWa6.ClientPa
 		}
 		return nil, transport.write(waBinary.Node{Tag: "success", Attrs: attrs})
 	}
-	s.mu.Lock()
-	count := len(s.phones)
-	var phone *Phone
-	if count == 1 {
-		for _, candidate := range s.phones {
-			phone = candidate
-		}
-	}
-	s.mu.Unlock()
-	if count == 0 {
-		return nil, errors.New("a device that is not linked asked to pair: the fake has no phone to pair it")
-	}
 	offer := &pairingOffer{transport: transport, registration: payload.GetDevicePairingData(), refs: make([]string, qrRefs)}
 	refs := make([]waBinary.Node, qrRefs)
 	for i := range refs {
 		offer.refs[i] = "2@" + base64.StdEncoding.EncodeToString(random.Bytes(refLength))
 		refs[i] = waBinary.Node{Tag: "ref", Content: []byte(offer.refs[i])}
 	}
-	// The QR controls have one handset to choose from when the companion hasn't supplied a number.
-	if phone != nil {
-		phone.mu.Lock()
-		phone.qr = offer
-		phone.mu.Unlock()
-	}
+	s.mu.Lock()
+	s.qr = offer
+	s.mu.Unlock()
 	return offer, transport.write(waBinary.Node{Tag: "iq", Attrs: waBinary.Attrs{
 		"from": types.ServerJID, "id": "pair-device", "type": "set", "xmlns": "md",
 	}, Content: []waBinary.Node{{Tag: "pair-device", Content: refs}}})
 }
 
 // ReadPairingRequest reads the most recent code request's device properties, including its full-sync choice.
-// A handset with only a QR offer reads that offer's properties instead.
 func (p *Phone) ReadPairingRequest() (*waCompanionReg.DeviceProps, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	offer := p.qr
-	if p.code != nil {
-		offer = p.code.pairingOffer
-	}
-	if offer == nil {
+	if p.code == nil {
 		return nil, nil
 	}
 	props := new(waCompanionReg.DeviceProps)
-	return props, proto.Unmarshal(offer.registration.GetDeviceProps(), props)
+	return props, proto.Unmarshal(p.code.registration.GetDeviceProps(), props)
 }
 
 // registerPairing routes companion_hello by account and accepts companion_finish from the same socket and reference.
@@ -138,25 +118,25 @@ func (s *Server) registerPairing(transport *noiseTransport, offer *pairingOffer,
 	defer p.mu.Unlock()
 	switch registration.Attrs["stage"] {
 	case "companion_hello":
-		sealed := readChildBytes(&registration, "link_code_pairing_wrapped_companion_ephemeral_pub")
-		if len(sealed) != sealedLength {
+		sealedEphemeral := readChildBytes(&registration, "link_code_pairing_wrapped_companion_ephemeral_pub")
+		if len(sealedEphemeral) != sealedLength {
 			return transport.write(makeQueryError(result, "400", "bad-request"))
 		}
-		p.code = &codePairing{pairingOffer: offer, sealed: sealed, ref: random.Bytes(refLength)}
+		p.code = &codePairing{pairingOffer: offer, sealedEphemeral: sealedEphemeral, codeRef: random.Bytes(refLength)}
 		result.Content = []waBinary.Node{{Tag: "link_code_companion_reg",
-			Content: []waBinary.Node{{Tag: "link_code_pairing_ref", Content: p.code.ref}}}}
+			Content: []waBinary.Node{{Tag: "link_code_pairing_ref", Content: p.code.codeRef}}}}
 		return transport.write(result)
 	case "companion_finish":
 		code := p.code
-		if code == nil || code.pairingOffer != offer || code.shared == nil ||
-			!bytes.Equal(code.ref, readChildBytes(&registration, "link_code_pairing_ref")) {
+		if code == nil || code.pairingOffer != offer || code.sharedSecret == nil ||
+			!bytes.Equal(code.codeRef, readChildBytes(&registration, "link_code_pairing_ref")) {
 			return transport.write(makeQueryError(result, "400", "bad-request"))
 		}
 		success, err := p.makeSuccessFromBundle(code, readChildBytes(&registration, "link_code_pairing_wrapped_key_bundle"))
 		if err != nil {
 			return transport.write(makeQueryError(result, "400", "bad-request"))
 		}
-		code.sealed, code.ref, code.shared = nil, nil, nil
+		code.sealedEphemeral, code.codeRef, code.sharedSecret = nil, nil, nil
 		return errors.Join(transport.write(result), transport.write(success))
 	}
 	return transport.write(makeQueryError(result, "400", "bad-request"))
@@ -169,15 +149,15 @@ func (p *Phone) EnterPairingCode(code string) error {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	pairing := p.code
-	if pairing == nil || pairing.sealed == nil {
+	if pairing == nil || pairing.sealedEphemeral == nil {
 		return errors.New("phone: no companion has asked for a code")
 	}
-	opened, err := makeCodeCipher(code, pairing.sealed)
+	opened, err := makeCodeCipher(code, pairing.sealedEphemeral)
 	if err != nil {
 		return err
 	}
 	ephemeral := keys.NewKeyPair()
-	if pairing.shared, err = agreePairingSecret(ephemeral.Priv[:], opened[pairingKeyLength+ivLength:]); err != nil {
+	if pairing.sharedSecret, err = agreePairingSecret(ephemeral.Priv[:], opened[pairingKeyLength+ivLength:]); err != nil {
 		return err
 	}
 	sealed, err := makeCodeCipher(code, append(random.Bytes(pairingKeyLength+ivLength), ephemeral.Pub[:]...))
@@ -190,8 +170,14 @@ func (p *Phone) EnterPairingCode(code string) error {
 		Content: []waBinary.Node{
 			{Tag: "link_code_pairing_wrapped_primary_ephemeral_pub", Content: sealed},
 			{Tag: "primary_identity_pub", Content: p.store.IdentityKey.Pub[:]},
-			{Tag: "link_code_pairing_ref", Content: pairing.ref},
+			{Tag: "link_code_pairing_ref", Content: pairing.codeRef},
 		}}}})
+}
+
+func (s *Server) findQROffer() *pairingOffer {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.qr
 }
 
 // ScanPairingQR is the owner scanning qr, as the companion shows it, under Linked devices: the phone signs the identity
@@ -211,27 +197,29 @@ func (p *Phone) ScanPairingQR(qr string) error {
 	if err != nil {
 		return err
 	}
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	if p.qr == nil || !slices.Contains(p.qr.refs, fields[0]) {
+	offer := p.server.findQROffer()
+	if offer == nil || !slices.Contains(offer.refs, fields[0]) {
 		return errors.New("phone: no companion was offered this QR code")
 	}
-	success, err := p.makePairSuccess(p.qr.registration, secret, companion)
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	success, err := p.makePairSuccess(offer.registration, secret, companion)
 	if err != nil {
 		return err
 	}
-	return p.qr.transport.write(success)
+	return offer.transport.write(success)
 }
 
 // RotatePairingQR has WhatsApp's server tell the pairing companion to refresh its QR codes (companion_reg_refresh), as
 // it does while they are shown, so that the companion pairs under a new secret, which its codes then hold.
 func (p *Phone) RotatePairingQR() error {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	if p.qr == nil {
+	offer := p.server.findQROffer()
+	if offer == nil {
 		return errors.New("phone: no companion is pairing")
 	}
-	return p.qr.transport.write(waBinary.Node{Tag: "notification", Attrs: waBinary.Attrs{
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return offer.transport.write(waBinary.Node{Tag: "notification", Attrs: waBinary.Attrs{
 		"from": types.ServerJID, "id": "companion-reg-refresh", "type": "companion_reg_refresh", "t": formatNow(),
 	}, Content: []waBinary.Node{{Tag: "pair-device-rotate-qr"}}})
 }
@@ -239,7 +227,7 @@ func (p *Phone) RotatePairingQR() error {
 // makeSuccessFromBundle opens the companion's key bundle, derives the secret the companion derived, and makes the
 // pair-success query that hands the companion its signed identity. p.mu is held.
 func (p *Phone) makeSuccessFromBundle(code *codePairing, bundle []byte) (waBinary.Node, error) {
-	companion, randomness, err := openBundle(code.shared, bundle)
+	companion, randomness, err := openBundle(code.sharedSecret, bundle)
 	if err != nil {
 		return waBinary.Node{}, err
 	}
@@ -247,7 +235,7 @@ func (p *Phone) makeSuccessFromBundle(code *codePairing, bundle []byte) (waBinar
 	if err != nil {
 		return waBinary.Node{}, err
 	}
-	secret := hkdfutil.SHA256(bytes.Join([][]byte{code.shared, identities, randomness}, nil), nil, []byte(secretInfo),
+	secret := hkdfutil.SHA256(bytes.Join([][]byte{code.sharedSecret, identities, randomness}, nil), nil, []byte(secretInfo),
 		pairingKeyLength)
 	return p.makePairSuccess(code.registration, secret, companion)
 }

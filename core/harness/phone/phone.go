@@ -80,6 +80,7 @@ type Server struct {
 	sessions   map[*session]struct{}
 	companions map[types.JID]*linkedCompanion
 	phones     map[types.JID]*Phone
+	qr         *pairingOffer
 	offline    bool
 	files      map[string][]byte
 	gone       map[string]bool
@@ -406,7 +407,6 @@ type Phone struct {
 
 	mu       sync.Mutex
 	appState *appState
-	qr       *pairingOffer
 	code     *codePairing
 }
 

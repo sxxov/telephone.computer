@@ -382,9 +382,7 @@ func TestTwoPairingCodeLinksCompleteWithTheirOwnFullHistoryChoices(t *testing.T)
 			if err := link.handset.EnterPairingCode(link.code); err != nil {
 				t.Fatalf("link %d could not enter the code: %v", i, err)
 			}
-			ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
-			step, err := link.process.(bridgev2.LoginProcessDisplayAndWait).Wait(ctx)
-			cancel()
+			step, err := link.process.(bridgev2.LoginProcessDisplayAndWait).Wait(t.Context())
 			if err != nil || step.Type != bridgev2.LoginStepTypeComplete {
 				t.Fatalf("link %d did not complete: %v", i, err)
 			}

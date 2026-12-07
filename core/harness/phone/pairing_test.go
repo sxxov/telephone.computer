@@ -12,6 +12,8 @@ import (
 	"telephone.computer/shared/harness/sink"
 )
 
+const otherUser = "15550000002"
+
 // A new companion pairs with the fake's phone by code, as whatsmeow pairs with WhatsApp: it connects and is offered a
 // pairing, asks for a code for the account's number, and the owner types it on the phone. whatsmeow checks the
 // identity the phone signs, countersigns it, and logs in again as the account's device 1, then uploads its first
@@ -20,37 +22,66 @@ import (
 func TestACompanionPairsWithThePhoneByCode(t *testing.T) {
 	t.Parallel()
 	for name, test := range map[string]struct {
-		typed  func(shown string) string
-		linked bool
+		accounts []string
+		mistype  bool
 	}{
-		"the code as shown links it": {typed: func(shown string) string { return shown }, linked: true},
-		"a mistyped code links nothing": {typed: func(shown string) string {
-			return strings.Map(func(r rune) rune { return r ^ 1 }, shown)
-		}},
+		"the code as shown links it":    {accounts: []string{user}},
+		"a mistyped code links nothing": {accounts: []string{user}, mistype: true},
+		"two accounts":                  {accounts: []string{user, otherUser}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			synctest.Test(t, func(t *testing.T) {
 				checked := &sink.T{TB: t}
+				defer func() {
+					if reported := checked.End(); len(reported) > 0 {
+						t.Errorf("the fake reported %q", reported)
+					}
+				}()
 				server := New(checked)
-				phone := server.AddPhone(user)
-				client := server.OpenUnlinkedDevice()
-				seen := watchDispatched(client)
-				if err := client.Connect(); err != nil {
-					t.Fatal(err)
+				links := make([]struct {
+					handset *Phone
+					client  *whatsmeow.Client
+					seen    <-chan any
+					code    string
+				}, len(test.accounts))
+				for i, number := range test.accounts {
+					links[i].handset = server.AddPhone(number)
 				}
-				awaitNext[*events.QR](seen)
-				code, err := client.PairPhone(t.Context(), "+"+user, true, whatsmeow.PairClientChrome, "Chrome (Mac OS)")
-				if err != nil {
-					t.Fatal(err)
+				for i, number := range test.accounts {
+					link := &links[i]
+					link.client = server.OpenUnlinkedDevice()
+					link.seen = watchDispatched(link.client)
+					if err := link.client.Connect(); err != nil {
+						t.Fatal(err)
+					}
+					awaitNext[*events.QR](link.seen)
+					code, err := link.client.PairPhone(t.Context(), "+"+number, true, whatsmeow.PairClientChrome, "Chrome (Mac OS)")
+					if err != nil {
+						t.Fatal(err)
+					}
+					if test.mistype {
+						code = strings.Map(func(r rune) rune { return r ^ 1 }, code)
+					}
+					link.code = code
 				}
-				if err := phone.EnterPairingCode(test.typed(code)); err != nil {
-					t.Fatal(err)
+				for _, link := range links {
+					if err := link.handset.EnterPairingCode(link.code); err != nil {
+						t.Fatal(err)
+					}
 				}
-				if test.linked {
-					paired := awaitPairSuccess(seen)
-					if want := types.NewADJID(user, 0, 1); paired.ID != want || *client.Store.ID != want ||
-						!client.IsLoggedIn() {
+				for i, link := range links {
+					client := link.client
+					if test.mistype {
+						synctest.Wait()
+						if client.Store.ID != nil || client.IsLoggedIn() {
+							t.Errorf("a mistyped code linked the companion as %v", client.Store.ID)
+						}
+						continue
+					}
+					paired := awaitPairSuccess(link.seen)
+					if want := types.NewADJID(test.accounts[i], 0, 1); paired.ID != want || client.Store.ID == nil ||
+						*client.Store.ID != want || !client.IsLoggedIn() {
 						t.Errorf("paired as %v, stored as %v, logged in %t; want %v, logged in", paired.ID,
 							client.Store.ID, client.IsLoggedIn(), want)
 					}
@@ -60,14 +91,6 @@ func TestACompanionPairsWithThePhoneByCode(t *testing.T) {
 						t.Errorf("the new companion uploaded %d prekeys, %v; want a first batch, over %d", uploaded,
 							err, whatsmeow.WantedPreKeyCount)
 					}
-				} else {
-					synctest.Wait()
-					if client.Store.ID != nil || client.IsLoggedIn() {
-						t.Errorf("a mistyped code linked the companion as %v", client.Store.ID)
-					}
-				}
-				if reported := checked.End(); len(reported) > 0 {
-					t.Errorf("the fake reported %q", reported)
 				}
 			})
 		})
@@ -81,14 +104,17 @@ func TestACompanionPairsWithThePhoneByCode(t *testing.T) {
 func TestACompanionPairsWithThePhoneByQRCode(t *testing.T) {
 	t.Parallel()
 	for name, test := range map[string]struct {
-		rotate  bool
-		scanned func(shown, rotated string) string
-		linked  bool
+		rotate         bool
+		scanned        func(shown, rotated string) string
+		linked         bool
+		anotherAccount bool
 	}{
 		"the code as shown links it": {
 			scanned: func(shown, _ string) string { return shown }, linked: true},
 		"the rotated code links it": {
 			rotate: true, scanned: func(_, rotated string) string { return rotated }, linked: true},
+		"the rotated code links with two handsets": {
+			rotate: true, scanned: func(_, rotated string) string { return rotated }, linked: true, anotherAccount: true},
 		"a code from before the rotation links nothing": {
 			rotate: true, scanned: func(shown, _ string) string { return shown }},
 	} {
@@ -96,8 +122,16 @@ func TestACompanionPairsWithThePhoneByQRCode(t *testing.T) {
 			t.Parallel()
 			synctest.Test(t, func(t *testing.T) {
 				checked := &sink.T{TB: t}
+				defer func() {
+					if reported := checked.End(); len(reported) > 0 {
+						t.Errorf("the fake reported %q", reported)
+					}
+				}()
 				server := New(checked)
 				phone := server.AddPhone(user)
+				if test.anotherAccount {
+					server.AddPhone(otherUser)
+				}
 				client := server.OpenUnlinkedDevice()
 				seen := watchDispatched(client)
 				if err := client.Connect(); err != nil {
@@ -125,9 +159,6 @@ func TestACompanionPairsWithThePhoneByQRCode(t *testing.T) {
 					if client.Store.ID != nil || client.IsLoggedIn() {
 						t.Errorf("a stale code linked the companion as %v", client.Store.ID)
 					}
-				}
-				if reported := checked.End(); len(reported) > 0 {
-					t.Errorf("the fake reported %q", reported)
 				}
 			})
 		})
