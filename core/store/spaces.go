@@ -23,19 +23,16 @@ type Spaces struct {
 type heldSpace struct {
 	ref   SpaceRef
 	every bool
-	keys  []string
-	named map[string]struct{}
+	// keys are the state's own, in the order the server filled them: its schema does not promise them sorted, so a
+	// lookup scans them.
+	keys []string
 }
 
 func NewSpaces(state *apiv1.GetStateResponse) Spaces {
 	held := make([]heldSpace, len(state.GetSpaces()))
 	for i, space := range state.GetSpaces() {
-		named := make(map[string]struct{}, len(space.GetChats()))
-		for _, key := range space.GetChats() {
-			named[key] = struct{}{}
-		}
 		held[i] = heldSpace{ref: SpaceRef{Key: space.GetId(), Name: space.GetName()},
-			every: space.GetSelectAll(), keys: space.GetChats(), named: named}
+			every: space.GetSelectAll(), keys: space.GetChats()}
 	}
 	return Spaces{held: held}
 }
@@ -45,7 +42,7 @@ func NewSpaces(state *apiv1.GetStateResponse) Spaces {
 func (s Spaces) ListHolding(key string) []SpaceRef {
 	var holding []SpaceRef
 	for _, space := range s.held {
-		if _, named := space.named[key]; space.every || named {
+		if space.every || slices.Contains(space.keys, key) {
 			holding = append(holding, space.ref)
 		}
 	}

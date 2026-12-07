@@ -45,7 +45,7 @@ func TestASpaceUnderSelectAllHoldsAChatLinkedAfterTheStateWasRead(t *testing.T) 
 		{Id: "all", Name: "Everything", SelectAll: true},
 		{Id: "some", Name: "Some", Chats: []string{"chat-a"}},
 	}})
-	keysOf := func(space string) []string {
+	listKeys := func(space string) []string {
 		var keys []string
 		err := s.Read(t.Context(), func(q *coredb.Queries) (err error) {
 			keys, err = spaces.ListKeys(t.Context(), q, space)
@@ -56,23 +56,23 @@ func TestASpaceUnderSelectAllHoldsAChatLinkedAfterTheStateWasRead(t *testing.T) 
 		}
 		return keys
 	}
-	if got := keysOf("all"); !slices.Equal(got, []string{seedKey}) {
+	if got := listKeys("all"); !slices.Equal(got, []string{seedKey}) {
 		t.Fatalf("the Select All Space's chats: got %v, want the seeded chat", got)
 	}
 	later := formatInboxKey("linked-later")
 	if err := s.Write(t.Context(), writeChats(inboxChat{id: "linked-later", title: "Later"})); err != nil {
 		t.Fatal(err)
 	}
-	if got := keysOf("all"); !slices.Equal(got, []string{seedKey, later}) {
+	if got := listKeys("all"); !slices.Equal(got, []string{seedKey, later}) {
 		t.Errorf("the Select All Space's chats after a chat is linked: got %v, want both", got)
 	}
 	if got := spaces.ListHolding(later); len(got) != 1 || got[0].Key != "all" {
 		t.Errorf("the Spaces holding the chat linked later: got %v, want the Select All Space alone", got)
 	}
-	if got := keysOf("some"); !slices.Equal(got, []string{"chat-a"}) {
+	if got := listKeys("some"); !slices.Equal(got, []string{"chat-a"}) {
 		t.Errorf("the Space with named chats: got %v, want its own", got)
 	}
-	if got := keysOf("gone"); len(got) != 0 {
+	if got := listKeys("gone"); len(got) != 0 {
 		t.Errorf("a Space the state does not name: got %v, want none", got)
 	}
 }
