@@ -76,11 +76,14 @@ func TestOnceTheCoreStartsLibsignalLogsToTheCore(t *testing.T) {
 }
 
 // The templates of a case's databases: core.sqlite, and bridgev2's, where mautrix-whatsapp keeps whatsmeow's device
-// store too, which refuses SQLite without foreign keys.
+// store too, which refuses SQLite without foreign keys. bridgev2's opens as the app opens it (store.OpenNetwork): in
+// SQLite's default rollback journal a link's 800 prekey inserts each create, sync and delete a journal file, which
+// takes seconds of kernel time a case, which the gate's disk and swap contention stretch toward the test binary's
+// timeout; in WAL the package takes a quarter of the time.
 var (
 	coreSQLite     = templates.New(store.Open)
 	upstreamSQLite = templates.New(func(_ context.Context, path string) (*sql.DB, error) {
-		return sql.Open("sqlite3", "file:"+path+"?_foreign_keys=on")
+		return store.OpenNetwork(path)
 	})
 )
 
