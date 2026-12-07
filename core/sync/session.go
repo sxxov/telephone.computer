@@ -15,16 +15,21 @@ import (
 var errSessionEnded = errors.New("the device's session ended while the state was read or used")
 
 // CloseSession ends the device's session: it forgets every window, every chat's plan and the server's state
-// (forgetSession), then deletes the session token from the host's keychain, so a later sign-in uploads none of this
-// user's queue. Account deletion ends the session alike, once the server has answered it. A forget that committed but
+// (forgetSession), then deletes the session token, and then its provider, from the host's keychain, so a later sign-in
+// uploads none of this user's queue. Account deletion ends the session alike, once the server has answered it. A forget that committed but
 // left the WAL untruncated still deletes the token, and returns ErrNotScrubbed after; any other error leaves the token
 // as it was, and signing out again finishes it.
 func (s *Sync) CloseSession(ctx context.Context) error {
 	return s.endSession(ctx, nil, func() error { return s.deleteToken(ctx) })
 }
 
+// deleteToken deletes the session token, then its provider, so no token stands without one.
 func (s *Sync) deleteToken(ctx context.Context) error {
-	_, err := s.host.DeleteSecret(ctx, &corev1.DeleteSecretRequest{Secret: corev1.Secret_SECRET_SESSION_TOKEN})
+	if _, err := s.host.DeleteSecret(ctx,
+		&corev1.DeleteSecretRequest{Secret: corev1.Secret_SECRET_SESSION_TOKEN}); err != nil {
+		return err
+	}
+	_, err := s.host.DeleteSecret(ctx, &corev1.DeleteSecretRequest{Secret: corev1.Secret_SECRET_SESSION_PROVIDER})
 	return err
 }
 
@@ -55,15 +60,69 @@ func (s *Sync) endRefusedSession(ctx context.Context) error {
 	return err
 }
 
-// StartSession starts a session with token, the one our server's SignIn issued: it forgets everything of the last
-// session's as CloseSession does, then writes token to the host's keychain, so the new session uploads none of the last
-// one's queue, even before it reads the new user's state. Its errors are CloseSession's.
-func (s *Sync) StartSession(ctx context.Context, token string) error {
+// StartSession starts a session with token, the one our server's SignIn issued for an ID token of provider: it forgets
+// everything of the last session's as CloseSession does, then writes provider and then token to the host's keychain, so
+// the new session uploads none of the last one's queue, even before it reads the new user's state, and no token stands
+// without its provider. Its errors are CloseSession's.
+func (s *Sync) StartSession(ctx context.Context, token string, provider corev1.SignInProvider) error {
 	return s.endSession(ctx, nil, func() error {
+		if _, err := s.host.WriteSecret(ctx, &corev1.WriteSecretRequest{Secret: corev1.Secret_SECRET_SESSION_PROVIDER,
+			Value: provider.String()}); err != nil {
+			return err
+		}
 		_, err := s.host.WriteSecret(ctx,
 			&corev1.WriteSecretRequest{Secret: corev1.Secret_SECRET_SESSION_TOKEN, Value: token})
 		return err
 	})
+}
+
+// ReadSessionState reads the device's session from the host's keychain: SignedOut while it holds no session token,
+// else SignedIn naming the provider kept beside the token, SIGN_IN_PROVIDER_UNSPECIFIED if it names none the core
+// knows. A keychain the host cannot read fails it with the host's error.
+func (s *Sync) ReadSessionState(ctx context.Context) (*corev1.SessionState, error) {
+	token, err := readSessionSecret(ctx, s.host, corev1.Secret_SECRET_SESSION_TOKEN)
+	if err != nil {
+		return nil, err
+	}
+	if token == "" {
+		return &corev1.SessionState{State: &corev1.SessionState_SignedOut_{SignedOut: &corev1.SessionState_SignedOut{}}},
+			nil
+	}
+	provider, err := readSessionSecret(ctx, s.host, corev1.Secret_SECRET_SESSION_PROVIDER)
+	if err != nil {
+		return nil, err
+	}
+	return &corev1.SessionState{State: &corev1.SessionState_SignedIn_{SignedIn: &corev1.SessionState_SignedIn{
+		Provider: corev1.SignInProvider(corev1.SignInProvider_value[provider]),
+	}}}, nil
+}
+
+// readSessionSecret returns the value host's keychain holds of secret, "" for none. A keychain the host cannot read fails it
+// with the host's error, and an answer with neither the value nor its absence with errNoOutcome.
+func readSessionSecret(ctx context.Context, host corev1.PlatformHostService, secret corev1.Secret) (string, error) {
+	read, err := host.ReadSecret(ctx, &corev1.ReadSecretRequest{Secret: secret})
+	if err != nil {
+		return "", err
+	}
+	switch outcome := read.GetOutcome().(type) {
+	case *corev1.ReadSecretResponse_Found_:
+		return outcome.Found.GetValue(), nil
+	case *corev1.ReadSecretResponse_Missing_:
+		return "", nil
+	}
+	return "", errNoOutcome
+}
+
+// WatchSession returns a channel closed at the session's next change (endSession), whether or not the keychain took
+// it: a reader takes the channel, then reads the session (ReadSessionState), so it misses no change.
+func (s *Sync) WatchSession() <-chan struct{} {
+	return *s.sessionChanged.Load()
+}
+
+// notifySessionChange closes the channel WatchSession hands out, in place of a new one.
+func (s *Sync) notifySessionChange() {
+	next := make(chan struct{})
+	close(*s.sessionChanged.Swap(&next))
 }
 
 // endSession ends the session in the pass's turn, so no pass plans or uploads in between: it moves the session on, so a
@@ -90,6 +149,7 @@ func (s *Sync) endSession(ctx context.Context, current func() bool, changeToken 
 	kerr := changeToken()
 	// Counted whether or not the keychain took it: a refusal counted before may then have carried either token.
 	s.tokenChanges.Add(1)
+	s.notifySessionChange()
 	if kerr != nil {
 		return errors.Join(err, kerr)
 	}

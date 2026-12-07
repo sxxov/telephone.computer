@@ -11,6 +11,7 @@ import (
 	"testing/synctest"
 	"time"
 
+	corev1 "telephone.computer/core/api/gen/core/v1"
 	"telephone.computer/core/harness/app"
 	"telephone.computer/core/harness/backend"
 	"telephone.computer/core/store"
@@ -20,6 +21,9 @@ import (
 	"telephone.computer/shared/harness/stub"
 )
 
+// google is the provider the tests' sessions are signed in with.
+const google = corev1.SignInProvider_SIGN_IN_PROVIDER_GOOGLE
+
 // sessionEnds are the ways the device's session ends, given the token the next session takes ("" for none): signing
 // out, which deletes the token, and signing in again, which writes another.
 var sessionEnds = map[string]struct {
@@ -27,7 +31,7 @@ var sessionEnds = map[string]struct {
 	end   func(context.Context, *Sync) error
 }{
 	"signed out":      {end: func(ctx context.Context, s *Sync) error { return s.CloseSession(ctx) }},
-	"signed in again": {token: "t-2", end: func(ctx context.Context, s *Sync) error { return s.StartSession(ctx, "t-2") }},
+	"signed in again": {token: "t-2", end: func(ctx context.Context, s *Sync) error { return s.StartSession(ctx, "t-2", google) }},
 }
 
 // readHeld returns what core.sqlite holds of the user's: the chats with a window waiting, those planned, and whether it
@@ -291,7 +295,7 @@ func TestARefusalOfATokenReadMidChangeLeavesTheNewOne(t *testing.T) {
 			return nil
 		}}
 		windows = newSync(coreSQLite.Open(t), stubbed.Transport, host)
-		if err := windows.StartSession(t.Context(), "t-2"); err != nil {
+		if err := windows.StartSession(t.Context(), "t-2", google); err != nil {
 			t.Fatal(err)
 		}
 		if !errors.Is(midChange, errSessionRefused) {
@@ -307,4 +311,60 @@ func TestARefusalOfATokenReadMidChangeLeavesTheNewOne(t *testing.T) {
 			t.Errorf("the server was sent %q; want %q", got, want)
 		}
 	})
+}
+
+// A session's provider stands beside its token in the keychain: written before the token and deleted after it, so no
+// token is ever held without one, and the session read back names it. Each start and end closes the channel a reader
+// took before it, and only that one.
+func TestTheProviderStandsBesideTheToken(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		keychain := app.NewKeychain("")
+		var beside []string // the provider the keychain held as each token change reached it
+		host := app.Host{Keychain: keychain, Keep: func(string) error {
+			beside = append(beside, keychain.ReadProvider())
+			return nil
+		}}
+		windows := newSync(coreSQLite.Open(t), stub.New(t).Transport, host)
+		before := windows.WatchSession()
+		if err := windows.StartSession(t.Context(), "t-2", google); err != nil {
+			t.Fatal(err)
+		}
+		signedIn, err := windows.ReadSessionState(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := signedIn.GetSignedIn().GetProvider(); got != google {
+			t.Errorf("signed in, the session reads %v; want signed in with %v", signedIn, google)
+		}
+		between := windows.WatchSession()
+		if !isClosed(before) || isClosed(between) {
+			t.Errorf("after a start the earlier watch is closed: %t, the later: %t; want only the earlier",
+				isClosed(before), isClosed(between))
+		}
+		if err := windows.CloseSession(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		signedOut, err := windows.ReadSessionState(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if signedOut.GetSignedOut() == nil || keychain.ReadProvider() != "" || !isClosed(between) {
+			t.Errorf("signed out, the session reads %v, the provider is kept: %t, the watch closed: %t; want signed "+
+				"out, none kept, closed", signedOut, keychain.ReadProvider() != "", isClosed(between))
+		}
+		if want := []string{google.String(), google.String()}; !slices.Equal(beside, want) {
+			t.Errorf("as the token was written, then deleted, the keychain held the providers %q; want %q", beside,
+				want)
+		}
+	})
+}
+
+func isClosed(watch <-chan struct{}) bool {
+	select {
+	case <-watch:
+		return true
+	default:
+		return false
+	}
 }

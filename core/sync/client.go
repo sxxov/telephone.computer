@@ -19,10 +19,6 @@ import (
 	"telephone.computer/shared/refusal"
 )
 
-// errNoOutcome fails a call whose read of the session token the host answered with no outcome, neither the token nor
-// its absence.
-var errNoOutcome = errors.New("the host's answer to the session token's read has no outcome")
-
 const (
 	// callOverhead is what every call is allowed beyond its own work: a connection, TLS, the server's quick answer, and
 	// a slow network's round trips.
@@ -48,6 +44,8 @@ type Client struct {
 	chat  apiv1connect.ChatServiceClient
 	state apiv1connect.StateServiceClient
 	auth  apiv1connect.AuthServiceClient
+	// device is the device as Start described it, which SignIn names to our server.
+	device *corev1.DeviceDescription
 	// windows, which New sets, ends the session a call carried that our server refuses as signed out
 	// (refuseSession).
 	windows *Sync
@@ -58,12 +56,15 @@ type Client struct {
 // §8.3): mise.toml makes it, and its tests hold it to https outside the dev tasks. The client follows no redirect:
 // Connect would send the request again, the window and the session token with it, wherever one pointed, over plain
 // http too. It reads no answer over answerBytesMax, and each call reads the session token through host, within its
-// own deadline. Its calls need the memory windows New makes over it.
-func NewClient(transport http.RoundTripper, baseURL string, host corev1.PlatformHostService) *Client {
+// own deadline. SignIn describes the device as device (StartRequest.device) does. Its calls need the memory windows New
+// makes over it.
+func NewClient(transport http.RoundTripper, baseURL string, device *corev1.DeviceDescription,
+	host corev1.PlatformHostService,
+) *Client {
 	hc := &http.Client{Transport: transport, CheckRedirect: func(*http.Request, []*http.Request) error {
 		return http.ErrUseLastResponse
 	}}
-	c := &Client{}
+	c := &Client{device: device}
 	opts := connect.WithClientOptions(connect.WithInterceptors(c.authorizeSession(host)),
 		connect.WithReadMaxBytes(answerBytesMax))
 	c.chat = apiv1connect.NewChatServiceClient(hc, baseURL, opts)
@@ -162,6 +163,38 @@ func (c *Client) ClearMemories(ctx context.Context, req *apiv1.ClearMemoriesRequ
 	return c.chat.ClearMemories(ctx, req)
 }
 
+// SignIn signs the device in on our server with an ID token provider issued, which embeds the digest of nonce (RFC
+// §7.7), within callOverhead, and returns the session token our server issued. It carries no session
+// (procedure.IsSessionFree). The core's provider and device are their own types (schema/core/v1/session.proto,
+// lifecycle.proto), which this request alone names in the server's: an unknown one, or Start's device absent, goes as
+// unspecified, which our server refuses.
+func (c *Client) SignIn(ctx context.Context, provider corev1.SignInProvider, idToken, nonce string) (string, error) {
+	req := &apiv1.SignInRequest{IdToken: idToken, Nonce: nonce}
+	switch provider {
+	case corev1.SignInProvider_SIGN_IN_PROVIDER_APPLE:
+		req.Provider = apiv1.Provider_PROVIDER_APPLE
+	case corev1.SignInProvider_SIGN_IN_PROVIDER_GOOGLE:
+		req.Provider = apiv1.Provider_PROVIDER_GOOGLE
+	case corev1.SignInProvider_SIGN_IN_PROVIDER_DEV:
+		req.Provider = apiv1.Provider_PROVIDER_DEV
+	case corev1.SignInProvider_SIGN_IN_PROVIDER_UNSPECIFIED:
+	}
+	if c.device != nil {
+		req.Device = &apiv1.DeviceDescription{Model: c.device.GetModel()}
+		switch c.device.GetPlatform() {
+		case corev1.DevicePlatform_DEVICE_PLATFORM_IOS:
+			req.Device.Platform = apiv1.Platform_PLATFORM_IOS
+		case corev1.DevicePlatform_DEVICE_PLATFORM_ANDROID:
+			req.Device.Platform = apiv1.Platform_PLATFORM_ANDROID
+		case corev1.DevicePlatform_DEVICE_PLATFORM_UNSPECIFIED:
+		}
+	}
+	ctx, cancel := context.WithTimeout(ctx, callOverhead)
+	defer cancel()
+	res, err := c.auth.SignIn(ctx, req)
+	return res.GetSessionToken(), err
+}
+
 // SignOut ends on our server the session the keychain holds, and signs its device out (RFC §7.7), within
 // callOverhead. The token stays in the keychain: CloseSession deletes it.
 func (c *Client) SignOut(ctx context.Context) (*apiv1.SignOutResponse, error) {
@@ -191,23 +224,20 @@ func (c *Client) authorizeSession(host corev1.PlatformHostService) connect.Unary
 				return next(ctx, req)
 			}
 			changes := c.windows.tokenChanges.Load()
-			read, err := host.ReadSecret(ctx, &corev1.ReadSecretRequest{Secret: corev1.Secret_SECRET_SESSION_TOKEN})
+			token, err := readSessionSecret(ctx, host, corev1.Secret_SECRET_SESSION_TOKEN)
 			if err != nil {
 				return nil, fmt.Errorf("read the session token: %w", err)
 			}
-			switch outcome := read.GetOutcome().(type) {
-			case *corev1.ReadSecretResponse_Found_:
-				req.Header().Set("Authorization", "Bearer "+outcome.Found.GetValue())
-				res, err := next(ctx, req)
-				if !refusal.FindSignedOut(err) {
-					return res, err
-				}
-				c.windows.refuseSession(changes)
-				return nil, fmt.Errorf("%w: %w", errSessionRefused, err)
-			case *corev1.ReadSecretResponse_Missing_:
+			if token == "" {
 				return nil, ErrSignedOut
 			}
-			return nil, errNoOutcome
+			req.Header().Set("Authorization", "Bearer "+token)
+			res, err := next(ctx, req)
+			if !refusal.FindSignedOut(err) {
+				return res, err
+			}
+			c.windows.refuseSession(changes)
+			return nil, fmt.Errorf("%w: %w", errSessionRefused, err)
 		}
 	}
 }

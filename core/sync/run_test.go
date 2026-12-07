@@ -428,7 +428,7 @@ func TestARefusalAsSignedOutEndsTheSession(t *testing.T) {
 						waiting, planned, state, err)
 				}
 				signedOut := listBearers(stubbed)
-				if err := windows.StartSession(t.Context(), "t-2"); err != nil {
+				if err := windows.StartSession(t.Context(), "t-2", google); err != nil {
 					t.Fatal(err)
 				}
 				synctest.Wait()
@@ -493,7 +493,7 @@ func TestALateRefusalOfTheLastSessionLeavesTheNewOne(t *testing.T) {
 		stop := startWindows(t, windows)
 		defer stop()
 		synctest.Wait() // the first read of the state waits for its answer
-		if err := windows.StartSession(t.Context(), "t-2"); err != nil {
+		if err := windows.StartSession(t.Context(), "t-2", google); err != nil {
 			t.Fatal(err)
 		}
 		close(release)

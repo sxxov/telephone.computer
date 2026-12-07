@@ -737,7 +737,7 @@ var unanswered = &apiv1.UploadWindowResponse{}
 
 // newSync returns the memory windows of s, uploaded to the server over transport, as the device signed in as h.
 func newSync(s *store.Store, transport http.RoundTripper, h app.Host) *Sync {
-	return New(s, NewClient(transport, backend.Server, h.Serve()), h.Serve())
+	return New(s, NewClient(transport, backend.Server, nil, h.Serve()), h.Serve())
 }
 
 // line is a message of one part in a chat, as a test states it: written by the network as row, carried in a window as

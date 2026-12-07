@@ -30,7 +30,7 @@ var coreSQLite = templates.New(store.Open)
 // through the memory windows that end the session it carries.
 func newClient(t *testing.T, transport http.RoundTripper) *coresync.Client {
 	host := app.Host{Token: "t"}.Serve()
-	client := coresync.NewClient(transport, backend.Server, host)
+	client := coresync.NewClient(transport, backend.Server, nil, host)
 	coresync.New(coreSQLite.Open(t), client, host)
 	return client
 }

@@ -40,6 +40,8 @@ type Sync struct {
 	// refused holds, plus one, tokenChanges as of the newest call our server refused as signed out (refuseSession),
 	// until Run ends that session or finds a newer one in its place; 0 for none.
 	refused atomic.Uint64
+	// sessionChanged is closed at the session's next change, and replaced (WatchSession).
+	sessionChanged atomic.Pointer[chan struct{}]
 }
 
 // New returns the memory windows of core.sqlite, uploaded through client, which ends the session our server refuses
@@ -47,10 +49,21 @@ type Sync struct {
 // client: its memory windows only end the session (CloseSession).
 func New(s *store.Store, client *Client, host corev1.PlatformHostService) *Sync {
 	w := &Sync{store: s, client: client, host: host, turn: make(chan struct{}, 1), kick: make(chan struct{}, 1)}
+	changed := make(chan struct{})
+	w.sessionChanged.Store(&changed)
 	if client != nil {
 		client.windows = w
 	}
 	return w
+}
+
+// LoadClient returns the server client the memory windows upload through, or ErrNoServer in a core that names no
+// server.
+func (s *Sync) LoadClient() (*Client, error) {
+	if s.client == nil {
+		return nil, ErrNoServer
+	}
+	return s.client, nil
 }
 
 // Pass plans the new messages of the chats assigned, those the server funds, then uploads up to passUploads of their

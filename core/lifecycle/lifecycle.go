@@ -157,7 +157,7 @@ func (l *Service) Start(ctx context.Context, req *corev1.StartRequest) (*corev1.
 	}
 	var client *coresync.Client
 	if url := req.GetServerUrl(); url != "" {
-		client = coresync.NewClient(l.transport, url, l.host)
+		client = coresync.NewClient(l.transport, url, req.GetDevice(), l.host)
 	}
 	windows := coresync.New(s, client, l.host)
 	if created {
@@ -251,6 +251,20 @@ func (l *Service) LoadStore() (*store.Store, error) {
 		return s, nil
 	}
 	return nil, ErrNotStarted
+}
+
+// LoadSync returns the memory windows, which hold the device's session and our server's client: ErrNotStarted before
+// Start, and coresync.ErrNoServer after a Start that named no server.
+func (l *Service) LoadSync() (*coresync.Sync, error) {
+	// Start stores the windows before the store, so a store loaded first finds the windows, if any, already there.
+	s := l.store.Load()
+	if windows := l.windows.Load(); windows != nil {
+		return windows, nil
+	}
+	if s == nil {
+		return nil, ErrNotStarted
+	}
+	return nil, coresync.ErrNoServer
 }
 
 // LoadMatrix returns the network's Matrix side, or ErrNotStarted while there is none, as LoadBridge.

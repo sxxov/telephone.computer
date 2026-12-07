@@ -21,8 +21,9 @@ var ErrNoZone = errors.New("the host does not answer TimeZone")
 // Host answers the platform host's calls as the app does: the session token, or none, or a keychain it cannot read,
 // or, as no app should, an answer with no outcome; and the device's time zone, UTC unless it names one, or no answer.
 // Keep, when set, takes each write of the session token, and its delete as "", as the keychain would: its error fails
-// the call. Keychain, when set, holds the token in Token's place: each read answers what it holds, and each write or
-// delete Keep takes changes it. Without either a write or a delete answers done, and keeps nothing.
+// the call. Keychain, when set, holds the token in Token's place, and the session's provider: each read answers what
+// it holds, and each write or delete Keep takes changes it. Without a Keychain the provider reads as none. Without
+// either a write or a delete answers done, and keeps nothing.
 type Host struct {
 	Token    string // "" for none
 	Locked   bool
@@ -46,26 +47,31 @@ func (h Host) Call(procedure string, req []byte) ([]byte, error) {
 		if err := proto.Unmarshal(req, write); err != nil {
 			return nil, err
 		}
-		return h.keepToken(write.GetValue(), &corev1.WriteSecretResponse{})
+		return h.keepSecret(write.GetSecret(), write.GetValue(), &corev1.WriteSecretResponse{})
 	case corev1.PlatformHostServiceDeleteSecretProcedure:
-		return h.keepToken("", &corev1.DeleteSecretResponse{})
-	case corev1.PlatformHostServiceReadSecretProcedure:
-		token := h.Token
-		if h.Keychain != nil {
-			token = h.Keychain.ReadToken()
+		del := &corev1.DeleteSecretRequest{}
+		if err := proto.Unmarshal(req, del); err != nil {
+			return nil, err
 		}
+		return h.keepSecret(del.GetSecret(), "", &corev1.DeleteSecretResponse{})
+	case corev1.PlatformHostServiceReadSecretProcedure:
+		read := &corev1.ReadSecretRequest{}
+		if err := proto.Unmarshal(req, read); err != nil {
+			return nil, err
+		}
+		value := h.readSecret(read.GetSecret())
 		switch {
 		case h.Locked:
 			return nil, ErrLocked
 		case h.Unset:
 			return proto.Marshal(&corev1.ReadSecretResponse{})
-		case token == "":
+		case value == "":
 			return proto.Marshal(&corev1.ReadSecretResponse{
 				Outcome: &corev1.ReadSecretResponse_Missing_{Missing: &corev1.ReadSecretResponse_Missing{}},
 			})
 		}
 		return proto.Marshal(&corev1.ReadSecretResponse{
-			Outcome: &corev1.ReadSecretResponse_Found_{Found: &corev1.ReadSecretResponse_Found{Value: token}},
+			Outcome: &corev1.ReadSecretResponse_Found_{Found: &corev1.ReadSecretResponse_Found{Value: value}},
 		})
 	case corev1.PlatformHostServiceTimeZoneProcedure:
 		if h.NoZone {
@@ -80,14 +86,35 @@ func (h Host) Call(procedure string, req []byte) ([]byte, error) {
 	return nil, fmt.Errorf("the tests' host does not answer %s", procedure)
 }
 
-func (h Host) keepToken(token string, done proto.Message) ([]byte, error) {
+// readSecret returns what the host holds of secret, "" for none.
+func (h Host) readSecret(secret corev1.Secret) string {
+	switch {
+	case secret == corev1.Secret_SECRET_SESSION_PROVIDER && h.Keychain != nil:
+		return h.Keychain.ReadProvider()
+	case secret == corev1.Secret_SECRET_SESSION_PROVIDER:
+		return ""
+	case h.Keychain != nil:
+		return h.Keychain.ReadToken()
+	}
+	return h.Token
+}
+
+// keepSecret writes value as secret, "" to delete it: the token through Keep, then into the Keychain; the provider
+// into the Keychain alone.
+func (h Host) keepSecret(secret corev1.Secret, value string, done proto.Message) ([]byte, error) {
+	if secret == corev1.Secret_SECRET_SESSION_PROVIDER {
+		if h.Keychain != nil {
+			h.Keychain.writeProvider(value)
+		}
+		return proto.Marshal(done)
+	}
 	if h.Keep != nil {
-		if err := h.Keep(token); err != nil {
+		if err := h.Keep(value); err != nil {
 			return nil, err
 		}
 	}
 	if h.Keychain != nil {
-		h.Keychain.writeToken(token)
+		h.Keychain.writeToken(value)
 	}
 	return proto.Marshal(done)
 }

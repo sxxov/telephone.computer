@@ -30,6 +30,7 @@ import (
 	"telephone.computer/core/harness/network"
 	"telephone.computer/core/networks/whatsapp/config"
 	"telephone.computer/core/store"
+	coresync "telephone.computer/core/sync"
 	"telephone.computer/shared/chime"
 	apiv1 "telephone.computer/shared/gen/api/v1"
 	"telephone.computer/shared/harness/sink"
@@ -818,6 +819,42 @@ func TestAFreshInstallEndsTheSessionAnEarlierOneLeft(t *testing.T) {
 					t.Errorf("Start sent our server calls carrying %q; want %q", bearers, tc.bearers)
 				}
 			})
+		})
+	}
+}
+
+// LoadSync tells its readers apart by what Start was told: not started, started with no server, or started with one,
+// whose memory windows it returns.
+func TestLoadSyncAnswersByTheServerStartNamed(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		start   bool
+		server  string
+		want    error
+		windows bool
+	}{
+		"before Start":            {want: ErrNotStarted},
+		"a Start with no server":  {start: true, want: coresync.ErrNoServer},
+		"a Start naming a server": {start: true, server: backend.Server, windows: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			c := New(app.Host{}.Serve(), stub.New(t).Transport, nil, logging.New(io.Discard))
+			if tc.start {
+				_, err := c.Start(t.Context(), &corev1.StartRequest{DataDirectory: t.TempDir(), ServerUrl: tc.server})
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer func() {
+					if err := c.Close(func() {}); err != nil {
+						t.Error(err)
+					}
+				}()
+			}
+			windows, err := c.LoadSync()
+			if !errors.Is(err, tc.want) || (windows != nil) != tc.windows {
+				t.Errorf("LoadSync = %v, %v; want windows: %t, %v", windows, err, tc.windows, tc.want)
+			}
 		})
 	}
 }
