@@ -14,6 +14,23 @@ import (
 
 const otherUser = "15550000002"
 
+func TestTheFakeRefusesPairingWithoutAHandset(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		checked := &sink.T{TB: t}
+		server := New(checked)
+		client := server.OpenUnlinkedDevice()
+		if err := client.Connect(); err != nil {
+			t.Error(err)
+		}
+		synctest.Wait()
+		if reported := checked.End(); len(reported) != 1 ||
+			!strings.Contains(reported[0], "the fake has no phone to pair it") {
+			t.Errorf("the fake reported %q; want a refusal because it has no phone", reported)
+		}
+	})
+}
+
 // A new companion pairs with the fake's phone by code, as whatsmeow pairs with WhatsApp: it connects and is offered a
 // pairing, asks for a code for the account's number, and the owner types it on the phone. whatsmeow checks the
 // identity the phone signs, countersigns it, and logs in again as the account's device 1, then uploads its first

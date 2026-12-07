@@ -66,7 +66,8 @@ type codePairing struct {
 	sharedSecret    []byte
 }
 
-// greetPairing logs a linked device in without an offer. An unlinked device gets an offer before the phone is known.
+// greetPairing logs a linked device in without an offer. An offer needs a phone registered before the companion
+// supplies its number or a handset scans the QR code.
 func (s *Server) greetPairing(transport *noiseTransport, payload *waWa6.ClientPayload, lid types.JID) (*pairingOffer, error) {
 	if payload.GetDevicePairingData() == nil {
 		attrs := waBinary.Attrs{"t": formatNow()}
@@ -82,6 +83,10 @@ func (s *Server) greetPairing(transport *noiseTransport, payload *waWa6.ClientPa
 		refs[i] = waBinary.Node{Tag: "ref", Content: []byte(offer.refs[i])}
 	}
 	s.mu.Lock()
+	if len(s.phones) == 0 {
+		s.mu.Unlock()
+		return nil, errors.New("a device that is not linked asked to pair: the fake has no phone to pair it")
+	}
 	s.qr = offer
 	s.mu.Unlock()
 	return offer, transport.write(waBinary.Node{Tag: "iq", Attrs: waBinary.Attrs{
@@ -217,8 +222,6 @@ func (p *Phone) RotatePairingQR() error {
 	if offer == nil {
 		return errors.New("phone: no companion is pairing")
 	}
-	p.mu.Lock()
-	defer p.mu.Unlock()
 	return offer.transport.write(waBinary.Node{Tag: "notification", Attrs: waBinary.Attrs{
 		"from": types.ServerJID, "id": "companion-reg-refresh", "type": "companion_reg_refresh", "t": formatNow(),
 	}, Content: []waBinary.Node{{Tag: "pair-device-rotate-qr"}}})
