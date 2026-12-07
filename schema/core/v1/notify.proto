@@ -1,0 +1,46 @@
+syntax = "proto3";
+
+package core.v1;
+
+import "core/v1/observe.proto";
+import "privacy/v1/privacy.proto";
+
+// NotificationService holds this device's notification settings, which the settings screen draws and the core reads
+// each time it posts.
+service NotificationService {
+  // SetPreviews turns this device's previews on or off. It holds on this device alone, as WhatsApp's "Show Preview"
+  // does, and the next post follows it.
+  rpc SetPreviews(SetPreviewsRequest) returns (SetPreviewsResponse);
+  // ObserveNotificationSettings streams this device's notification settings as one row, replaced on a change.
+  rpc ObserveNotificationSettings(ObserveNotificationSettingsRequest) returns (stream ObserveNotificationSettingsResponse);
+}
+
+// SetPreviewsRequest is whether notifications show what each message says.
+message SetPreviewsRequest {
+  // Set to show it.
+  bool previews = 1;
+}
+
+// SetPreviewsResponse is empty: the setting is stored.
+message SetPreviewsResponse {}
+
+// ObserveNotificationSettingsRequest is empty because the settings are the device's.
+message ObserveNotificationSettingsRequest {}
+
+// ObserveNotificationSettingsResponse follows the RowChange convention for the device's single settings row.
+message ObserveNotificationSettingsResponse {
+  // Set when rows replace the whole list.
+  bool snapshot = 1;
+  // The settings in a snapshot, or the row a change updates.
+  repeated NotificationSettingsRow rows = 2;
+  // The changes, in order. Empty for a snapshot.
+  repeated RowChange changes = 3;
+}
+
+// NotificationSettingsRow is this device's notification settings.
+message NotificationSettingsRow {
+  // A fixed key for the device's single settings row.
+  string key = 1 [(privacy.v1.sensitivity) = SENSITIVITY_NONE];
+  // Set when notifications show what each message says.
+  bool previews = 2;
+}

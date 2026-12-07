@@ -49,15 +49,16 @@ func New(host corev1.PlatformHostService, transport http.RoundTripper, network *
 	life := lifecycle.New(host, transport, network, log)
 	links := account.New(life.LoadBridge, log)
 	return &Core{life: life, links: links, Services: corev1.Services{
-		Account:    links,
-		Inbox:      inbox.New(life.LoadStore, life.ListNetworkNames),
-		Chat:       chat.New(host, life.LoadStore, life.LoadMatrix, life.ListNetworkNames, log),
-		Contact:    contact.New(life.LoadStore, life.LoadBridge),
-		Lifecycle:  life,
-		Message:    message.New(life.LoadStore, life.LoadMatrix),
-		Push:       corev1.UnimplementedPushService{},
-		Session:    corev1.UnimplementedSessionService{},
-		Suggestion: corev1.UnimplementedSuggestionService{},
+		Account:      links,
+		Inbox:        inbox.New(life.LoadStore, life.ListNetworkNames),
+		Chat:         chat.New(host, life.LoadStore, life.LoadMatrix, life.ListNetworkNames, log),
+		Contact:      contact.New(life.LoadStore, life.LoadBridge),
+		Lifecycle:    life,
+		Message:      message.New(life.LoadStore, life.LoadMatrix),
+		Notification: corev1.UnimplementedNotificationService{},
+		Push:         corev1.UnimplementedPushService{},
+		Session:      corev1.UnimplementedSessionService{},
+		Suggestion:   corev1.UnimplementedSuggestionService{},
 	}}
 }
 

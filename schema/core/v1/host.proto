@@ -2,6 +2,8 @@ syntax = "proto3";
 
 package core.v1;
 
+import "core/v1/inbox.proto";
+import "google/protobuf/timestamp.proto";
 import "privacy/v1/privacy.proto";
 
 // PlatformHostService is how the core reaches what only the app can do. The app answers it, the other way round from
@@ -22,6 +24,13 @@ service PlatformHostService {
   rpc DeleteSecret(DeleteSecretRequest) returns (DeleteSecretResponse);
   // TimeZone names the device's time zone, which decides where a day ends for the core.
   rpc TimeZone(TimeZoneRequest) returns (TimeZoneResponse);
+  // PostNotifications shows each chat's notification, replacing the one this app last showed for that chat, so a
+  // repeated call shows each message once. Its request is the one host call that carries content (C21): the
+  // implementation hands it to the OS notification and nowhere else, never to a log, a store or an error.
+  rpc PostNotifications(PostNotificationsRequest) returns (PostNotificationsResponse);
+  // RemoveNotifications removes each chat's notifications once the chat is read, here or on another device. A chat
+  // that shows none is no error.
+  rpc RemoveNotifications(RemoveNotificationsRequest) returns (RemoveNotificationsResponse);
 }
 
 // Secret names a secret the core keeps through the app.
@@ -86,3 +95,55 @@ message TimeZoneResponse {
   // Its IANA name, such as Asia/Kuala_Lumpur.
   string name = 1 [(privacy.v1.sensitivity) = SENSITIVITY_NONE];
 }
+
+// PostNotificationsRequest is what to show for each chat with messages that notify.
+message PostNotificationsRequest {
+  // The chats.
+  repeated ChatNotification chats = 1;
+}
+
+// ChatNotification is one chat's notification, as the OS groups it.
+message ChatNotification {
+  // The chat, which identifies its notification (Android's tag, iOS's thread), so a re-post replaces it.
+  string chat_key = 1 [(privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER];
+  // The chat's name.
+  string title = 2 [(privacy.v1.sensitivity) = SENSITIVITY_CONTENT];
+  // Whether the chat is with one person or a group, which decides whether a line names its sender.
+  ChatKind kind = 3;
+  // Set when the chat is muted: the app shows nothing wherever the OS lets it, and only the iOS extension, which must
+  // show something, draws it.
+  bool muted = 4;
+  // The messages to show, oldest first.
+  repeated NotificationLine lines = 5;
+}
+
+// NotificationLine is one message in a chat's notification.
+message NotificationLine {
+  // The message, which identifies its line (iOS's request), so a re-post replaces it.
+  string id = 1 [(privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER];
+  // The sender's display name, resolved by the core.
+  string sender = 2 [(privacy.v1.sensitivity) = SENSITIVITY_CONTENT];
+  // What the message says, as the line shows it: its text, or the line for its media or reaction. Empty when this
+  // device's previews are off.
+  string text = 3 [(privacy.v1.sensitivity) = SENSITIVITY_CONTENT];
+  // When the message was sent.
+  google.protobuf.Timestamp sent_at = 4;
+}
+
+// PostNotificationsResponse is empty: the OS holds the notifications.
+message PostNotificationsResponse {}
+
+// RemoveNotificationsRequest names the chats whose notifications to remove.
+message RemoveNotificationsRequest {
+  // The chats.
+  repeated Chat chats = 1;
+
+  // Chat is one chat whose notifications to remove.
+  message Chat {
+    // The chat, as its notification's ChatNotification.chat_key named it.
+    string chat_key = 1 [(privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER];
+  }
+}
+
+// RemoveNotificationsResponse is empty: the chats show no notifications now.
+message RemoveNotificationsResponse {}

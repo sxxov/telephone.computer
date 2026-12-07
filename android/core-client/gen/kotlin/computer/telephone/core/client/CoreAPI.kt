@@ -84,6 +84,11 @@ interface CoreAPI {
     suspend fun delete(request: DeleteRequest): DeleteResponse
     // Forward sends a copy of a message to one other chat (CN-5), as a new pending row there.
     suspend fun forward(request: ForwardRequest): ForwardResponse
+    // SetPreviews turns this device's previews on or off. It holds on this device alone, as WhatsApp's "Show Preview"
+    // does, and the next post follows it.
+    suspend fun setPreviews(request: SetPreviewsRequest)
+    // ObserveNotificationSettings streams this device's notification settings as one row, replaced on a change.
+    fun observeNotificationSettings(): Flow<Observed<NotificationSettingsRow>>
     // SetPushToken gives the core the gateway token to register. The app calls it at launch and on rotation.
     suspend fun setPushToken(request: SetPushTokenRequest)
     // ObserveSession streams the current session state as one row, replaced on a change.
@@ -199,6 +204,13 @@ class CoreAPIClient(private val transport: CoreTransport) : CoreAPI {
 
     override suspend fun forward(request: ForwardRequest): ForwardResponse =
         transport.unary("/core.v1.MessageService/Forward", request, ForwardRequest, ForwardResponse)
+
+    override suspend fun setPreviews(request: SetPreviewsRequest) {
+        transport.unary("/core.v1.NotificationService/SetPreviews", request, SetPreviewsRequest, SetPreviewsResponse)
+    }
+
+    override fun observeNotificationSettings(): Flow<Observed<NotificationSettingsRow>> =
+        transport.observe("/core.v1.NotificationService/ObserveNotificationSettings", ObserveNotificationSettingsRequest, ObserveNotificationSettingsRequest, ObserveNotificationSettingsResponse)
 
     override suspend fun setPushToken(request: SetPushTokenRequest) {
         transport.unary("/core.v1.PushService/SetPushToken", request, SetPushTokenRequest, SetPushTokenResponse)
@@ -343,6 +355,14 @@ class FakeCoreAPI : CoreAPI {
 
     override suspend fun forward(request: ForwardRequest): ForwardResponse = onForward(request)
 
+    var onSetPreviews: suspend (SetPreviewsRequest) -> Unit = { throw CoreAPIException.Unimplemented("setPreviews") }
+
+    override suspend fun setPreviews(request: SetPreviewsRequest) = onSetPreviews(request)
+
+    var onObserveNotificationSettings: () -> Flow<Observed<NotificationSettingsRow>> = { flow { throw CoreAPIException.Unimplemented("observeNotificationSettings") } }
+
+    override fun observeNotificationSettings(): Flow<Observed<NotificationSettingsRow>> = onObserveNotificationSettings()
+
     var onSetPushToken: suspend (SetPushTokenRequest) -> Unit = { throw CoreAPIException.Unimplemented("setPushToken") }
 
     override suspend fun setPushToken(request: SetPushTokenRequest) = onSetPushToken(request)
@@ -463,6 +483,13 @@ interface PlatformHost {
     fun deleteSecret(request: DeleteSecretRequest)
     // TimeZone names the device's time zone, which decides where a day ends for the core.
     fun timeZone(): TimeZoneResponse
+    // PostNotifications shows each chat's notification, replacing the one this app last showed for that chat, so a
+    // repeated call shows each message once. Its request is the one host call that carries content (C21): the
+    // implementation hands it to the OS notification and nowhere else, never to a log, a store or an error.
+    fun postNotifications(request: PostNotificationsRequest)
+    // RemoveNotifications removes each chat's notifications once the chat is read, here or on another device. A chat
+    // that shows none is no error.
+    fun removeNotifications(request: RemoveNotificationsRequest)
 }
 
 // answer answers one call of the core: it decodes the request, calls the method and encodes its answer. The app
@@ -479,6 +506,14 @@ fun PlatformHost.answer(method: String, request: ByteArray): ByteArray =
             encode(DeleteSecretResponse, DeleteSecretResponse)
         }
         "/core.v1.PlatformHostService/TimeZone" -> encode(timeZone(), TimeZoneResponse)
+        "/core.v1.PlatformHostService/PostNotifications" -> {
+            postNotifications(PostNotificationsRequest.read(ProtoReader(request)))
+            encode(PostNotificationsResponse, PostNotificationsResponse)
+        }
+        "/core.v1.PlatformHostService/RemoveNotifications" -> {
+            removeNotifications(RemoveNotificationsRequest.read(ProtoReader(request)))
+            encode(RemoveNotificationsResponse, RemoveNotificationsResponse)
+        }
         else -> throw CoreAPIException.Malformed("unknown method $method")
     }
 
@@ -500,4 +535,12 @@ class FakePlatformHost : PlatformHost {
     var onTimeZone: () -> TimeZoneResponse = { throw CoreAPIException.Unimplemented("timeZone") }
 
     override fun timeZone(): TimeZoneResponse = onTimeZone()
+
+    var onPostNotifications: (PostNotificationsRequest) -> Unit = { throw CoreAPIException.Unimplemented("postNotifications") }
+
+    override fun postNotifications(request: PostNotificationsRequest) = onPostNotifications(request)
+
+    var onRemoveNotifications: (RemoveNotificationsRequest) -> Unit = { throw CoreAPIException.Unimplemented("removeNotifications") }
+
+    override fun removeNotifications(request: RemoveNotificationsRequest) = onRemoveNotifications(request)
 }

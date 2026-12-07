@@ -81,6 +81,11 @@ public protocol CoreAPI: Sendable {
     func delete(_ request: DeleteRequest) async throws -> DeleteResponse
     /// Forward sends a copy of a message to one other chat (CN-5), as a new pending row there.
     func forward(_ request: ForwardRequest) async throws -> ForwardResponse
+    /// SetPreviews turns this device's previews on or off. It holds on this device alone, as WhatsApp's "Show Preview"
+    /// does, and the next post follows it.
+    func setPreviews(_ request: SetPreviewsRequest) async throws
+    /// ObserveNotificationSettings streams this device's notification settings as one row, replaced on a change.
+    func observeNotificationSettings() -> AsyncThrowingStream<Observed<NotificationSettingsRow>, any Error>
     /// SetPushToken gives the core the gateway token to register. The app calls it at launch and on rotation.
     func setPushToken(_ request: SetPushTokenRequest) async throws
     /// ObserveSession streams the current session state as one row, replaced on a change.
@@ -224,6 +229,14 @@ public struct CoreAPIClient: CoreAPI {
         try await transport.unary("/core.v1.MessageService/Forward", request, ForwardResponse.self)
     }
 
+    public func setPreviews(_ request: SetPreviewsRequest) async throws {
+        _ = try await transport.unary("/core.v1.NotificationService/SetPreviews", request, SetPreviewsResponse.self)
+    }
+
+    public func observeNotificationSettings() -> AsyncThrowingStream<Observed<NotificationSettingsRow>, any Error> {
+        transport.observe("/core.v1.NotificationService/ObserveNotificationSettings", ObserveNotificationSettingsRequest(), ObserveNotificationSettingsResponse.self)
+    }
+
     public func setPushToken(_ request: SetPushTokenRequest) async throws {
         _ = try await transport.unary("/core.v1.PushService/SetPushToken", request, SetPushTokenResponse.self)
     }
@@ -343,6 +356,12 @@ public struct FakeCoreAPI: CoreAPI {
     public var onForward: @Sendable (ForwardRequest) async throws -> ForwardResponse = { _ in throw CoreAPIError.unimplemented("forward") }
     public func forward(_ request: ForwardRequest) async throws -> ForwardResponse { try await onForward(request) }
 
+    public var onSetPreviews: @Sendable (SetPreviewsRequest) async throws -> Void = { _ in throw CoreAPIError.unimplemented("setPreviews") }
+    public func setPreviews(_ request: SetPreviewsRequest) async throws { try await onSetPreviews(request) }
+
+    public var onObserveNotificationSettings: @Sendable () -> AsyncThrowingStream<Observed<NotificationSettingsRow>, any Error> = { .failed(CoreAPIError.unimplemented("observeNotificationSettings")) }
+    public func observeNotificationSettings() -> AsyncThrowingStream<Observed<NotificationSettingsRow>, any Error> { onObserveNotificationSettings() }
+
     public var onSetPushToken: @Sendable (SetPushTokenRequest) async throws -> Void = { _ in throw CoreAPIError.unimplemented("setPushToken") }
     public func setPushToken(_ request: SetPushTokenRequest) async throws { try await onSetPushToken(request) }
 
@@ -460,6 +479,13 @@ public protocol PlatformHost: Sendable {
     func deleteSecret(_ request: DeleteSecretRequest) throws
     /// TimeZone names the device's time zone, which decides where a day ends for the core.
     func timeZone() throws -> TimeZoneResponse
+    /// PostNotifications shows each chat's notification, replacing the one this app last showed for that chat, so a
+    /// repeated call shows each message once. Its request is the one host call that carries content (C21): the
+    /// implementation hands it to the OS notification and nowhere else, never to a log, a store or an error.
+    func postNotifications(_ request: PostNotificationsRequest) throws
+    /// RemoveNotifications removes each chat's notifications once the chat is read, here or on another device. A chat
+    /// that shows none is no error.
+    func removeNotifications(_ request: RemoveNotificationsRequest) throws
 }
 
 extension PlatformHost {
@@ -480,6 +506,14 @@ extension PlatformHost {
             return DeleteSecretResponse().encoded()
         case "/core.v1.PlatformHostService/TimeZone":
             return try timeZone().encoded()
+        case "/core.v1.PlatformHostService/PostNotifications":
+            var reader = ProtoReader(request)
+            try postNotifications(PostNotificationsRequest(proto: &reader))
+            return PostNotificationsResponse().encoded()
+        case "/core.v1.PlatformHostService/RemoveNotifications":
+            var reader = ProtoReader(request)
+            try removeNotifications(RemoveNotificationsRequest(proto: &reader))
+            return RemoveNotificationsResponse().encoded()
         default:
             throw CoreAPIError.malformed("unknown method " + method)
         }
@@ -501,4 +535,10 @@ public struct FakePlatformHost: PlatformHost {
 
     public var onTimeZone: @Sendable () throws -> TimeZoneResponse = { throw CoreAPIError.unimplemented("timeZone") }
     public func timeZone() throws -> TimeZoneResponse { try onTimeZone() }
+
+    public var onPostNotifications: @Sendable (PostNotificationsRequest) throws -> Void = { _ in throw CoreAPIError.unimplemented("postNotifications") }
+    public func postNotifications(_ request: PostNotificationsRequest) throws { try onPostNotifications(request) }
+
+    public var onRemoveNotifications: @Sendable (RemoveNotificationsRequest) throws -> Void = { _ in throw CoreAPIError.unimplemented("removeNotifications") }
+    public func removeNotifications(_ request: RemoveNotificationsRequest) throws { try onRemoveNotifications(request) }
 }

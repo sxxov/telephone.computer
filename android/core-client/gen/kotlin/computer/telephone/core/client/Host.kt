@@ -3,6 +3,8 @@
 
 package computer.telephone.core.client
 
+import java.time.Instant
+
 // Secret names a secret the core keeps through the app.
 enum class Secret(override val number: Int) : ProtoEnum {
     // The session token our server issued at sign-in.
@@ -197,4 +199,187 @@ data class TimeZoneResponse(
             w.string(1, value.name)
         }
     }
+}
+
+// PostNotificationsRequest is what to show for each chat with messages that notify.
+data class PostNotificationsRequest(
+    // The chats.
+    val chats: List<ChatNotification> = emptyList(),
+) {
+    companion object : ProtoCodec<PostNotificationsRequest> {
+        override fun read(r: ProtoReader): PostNotificationsRequest {
+            val chats = mutableListOf<ChatNotification>()
+            while (true) {
+                val tag = r.next() ?: break
+                when (tag ushr 3) {
+                    1 -> chats += r.message(ChatNotification)
+                    else -> r.skip(tag)
+                }
+            }
+            return PostNotificationsRequest(chats = chats)
+        }
+
+        override fun write(w: ProtoWriter, value: PostNotificationsRequest) {
+            for (v in value.chats) w.message(1, v, ChatNotification)
+        }
+    }
+}
+
+// ChatNotification is one chat's notification, as the OS groups it.
+data class ChatNotification(
+    // The chat, which identifies its notification (Android's tag, iOS's thread), so a re-post replaces it.
+    val chatKey: String = "",
+    // The chat's name.
+    val title: String = "",
+    // Whether the chat is with one person or a group, which decides whether a line names its sender.
+    val kind: ChatKind,
+    // Set when the chat is muted: the app shows nothing wherever the OS lets it, and only the iOS extension, which must
+    // show something, draws it.
+    val muted: Boolean = false,
+    // The messages to show, oldest first.
+    val lines: List<NotificationLine> = emptyList(),
+) {
+    override fun toString(): String = "ChatNotification(chatKey=[redacted], title=[redacted], kind=${kind}, muted=${muted}, lines=${lines})"
+
+    companion object : ProtoCodec<ChatNotification> {
+        override fun read(r: ProtoReader): ChatNotification {
+            var chatKey = ""
+            var title = ""
+            var kind: ChatKind? = null
+            var muted = false
+            val lines = mutableListOf<NotificationLine>()
+            while (true) {
+                val tag = r.next() ?: break
+                when (tag ushr 3) {
+                    1 -> chatKey = r.string()
+                    2 -> title = r.string()
+                    3 -> kind = r.enumValue(ChatKind.entries)
+                    4 -> muted = r.bool()
+                    5 -> lines += r.message(NotificationLine)
+                    else -> r.skip(tag)
+                }
+            }
+            return ChatNotification(chatKey = chatKey, title = title, kind = required(kind, "core.v1.ChatNotification.kind"), muted = muted, lines = lines)
+        }
+
+        override fun write(w: ProtoWriter, value: ChatNotification) {
+            w.string(1, value.chatKey)
+            w.string(2, value.title)
+            w.enumValue(3, value.kind)
+            w.bool(4, value.muted)
+            for (v in value.lines) w.message(5, v, NotificationLine)
+        }
+    }
+}
+
+// NotificationLine is one message in a chat's notification.
+data class NotificationLine(
+    // The message, which identifies its line (iOS's request), so a re-post replaces it.
+    val id: String = "",
+    // The sender's display name, resolved by the core.
+    val sender: String = "",
+    // What the message says, as the line shows it: its text, or the line for its media or reaction. Empty when this
+    // device's previews are off.
+    val text: String = "",
+    // When the message was sent.
+    val sentAt: Instant,
+) {
+    override fun toString(): String = "NotificationLine(id=[redacted], sender=[redacted], text=[redacted], sentAt=${sentAt})"
+
+    companion object : ProtoCodec<NotificationLine> {
+        override fun read(r: ProtoReader): NotificationLine {
+            var id = ""
+            var sender = ""
+            var text = ""
+            var sentAt: Instant? = null
+            while (true) {
+                val tag = r.next() ?: break
+                when (tag ushr 3) {
+                    1 -> id = r.string()
+                    2 -> sender = r.string()
+                    3 -> text = r.string()
+                    4 -> sentAt = r.message(TimestampCodec)
+                    else -> r.skip(tag)
+                }
+            }
+            return NotificationLine(id = id, sender = sender, text = text, sentAt = required(sentAt, "core.v1.NotificationLine.sent_at"))
+        }
+
+        override fun write(w: ProtoWriter, value: NotificationLine) {
+            w.string(1, value.id)
+            w.string(2, value.sender)
+            w.string(3, value.text)
+            w.message(4, value.sentAt, TimestampCodec)
+        }
+    }
+}
+
+// PostNotificationsResponse is empty: the OS holds the notifications.
+data object PostNotificationsResponse : ProtoCodec<PostNotificationsResponse> {
+    override fun read(r: ProtoReader): PostNotificationsResponse {
+        while (true) r.skip(r.next() ?: break)
+        return this
+    }
+
+    override fun write(w: ProtoWriter, value: PostNotificationsResponse) {}
+}
+
+// RemoveNotificationsRequest names the chats whose notifications to remove.
+data class RemoveNotificationsRequest(
+    // The chats.
+    val chats: List<RemoveNotificationsRequest.Chat> = emptyList(),
+) {
+    // Chat is one chat whose notifications to remove.
+    data class Chat(
+        // The chat, as its notification's ChatNotification.chat_key named it.
+        val chatKey: String = "",
+    ) {
+        override fun toString(): String = "Chat(chatKey=[redacted])"
+
+        companion object : ProtoCodec<RemoveNotificationsRequest.Chat> {
+            override fun read(r: ProtoReader): RemoveNotificationsRequest.Chat {
+                var chatKey = ""
+                while (true) {
+                    val tag = r.next() ?: break
+                    when (tag ushr 3) {
+                        1 -> chatKey = r.string()
+                        else -> r.skip(tag)
+                    }
+                }
+                return RemoveNotificationsRequest.Chat(chatKey = chatKey)
+            }
+
+            override fun write(w: ProtoWriter, value: RemoveNotificationsRequest.Chat) {
+                w.string(1, value.chatKey)
+            }
+        }
+    }
+
+    companion object : ProtoCodec<RemoveNotificationsRequest> {
+        override fun read(r: ProtoReader): RemoveNotificationsRequest {
+            val chats = mutableListOf<RemoveNotificationsRequest.Chat>()
+            while (true) {
+                val tag = r.next() ?: break
+                when (tag ushr 3) {
+                    1 -> chats += r.message(RemoveNotificationsRequest.Chat)
+                    else -> r.skip(tag)
+                }
+            }
+            return RemoveNotificationsRequest(chats = chats)
+        }
+
+        override fun write(w: ProtoWriter, value: RemoveNotificationsRequest) {
+            for (v in value.chats) w.message(1, v, RemoveNotificationsRequest.Chat)
+        }
+    }
+}
+
+// RemoveNotificationsResponse is empty: the chats show no notifications now.
+data object RemoveNotificationsResponse : ProtoCodec<RemoveNotificationsResponse> {
+    override fun read(r: ProtoReader): RemoveNotificationsResponse {
+        while (true) r.skip(r.next() ?: break)
+        return this
+    }
+
+    override fun write(w: ProtoWriter, value: RemoveNotificationsResponse) {}
 }

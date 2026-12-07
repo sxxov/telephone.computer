@@ -88,6 +88,89 @@ public struct TimeZoneResponse: Hashable, Sendable {
     }
 }
 
+/// PostNotificationsRequest is what to show for each chat with messages that notify.
+public struct PostNotificationsRequest: Hashable, Sendable {
+    /// The chats.
+    public var chats: [ChatNotification]
+
+    public init(chats: [ChatNotification] = []) {
+        self.chats = chats
+    }
+}
+
+/// ChatNotification is one chat's notification, as the OS groups it.
+public struct ChatNotification: Hashable, Sendable {
+    /// The chat, which identifies its notification (Android's tag, iOS's thread), so a re-post replaces it.
+    public var chatKey: String
+    /// The chat's name.
+    public var title: String
+    /// Whether the chat is with one person or a group, which decides whether a line names its sender.
+    public var kind: ChatKind
+    /// Set when the chat is muted: the app shows nothing wherever the OS lets it, and only the iOS extension, which must
+    /// show something, draws it.
+    public var muted: Bool
+    /// The messages to show, oldest first.
+    public var lines: [NotificationLine]
+
+    public init(chatKey: String = "", title: String = "", kind: ChatKind, muted: Bool = false, lines: [NotificationLine] = []) {
+        self.chatKey = chatKey
+        self.title = title
+        self.kind = kind
+        self.muted = muted
+        self.lines = lines
+    }
+}
+
+/// NotificationLine is one message in a chat's notification.
+public struct NotificationLine: Hashable, Sendable {
+    /// The message, which identifies its line (iOS's request), so a re-post replaces it.
+    public var id: String
+    /// The sender's display name, resolved by the core.
+    public var sender: String
+    /// What the message says, as the line shows it: its text, or the line for its media or reaction. Empty when this
+    /// device's previews are off.
+    public var text: String
+    /// When the message was sent.
+    public var sentAt: Date
+
+    public init(id: String = "", sender: String = "", text: String = "", sentAt: Date) {
+        self.id = id
+        self.sender = sender
+        self.text = text
+        self.sentAt = sentAt
+    }
+}
+
+/// PostNotificationsResponse is empty: the OS holds the notifications.
+public struct PostNotificationsResponse: Hashable, Sendable {
+    public init() {}
+}
+
+/// RemoveNotificationsRequest names the chats whose notifications to remove.
+public struct RemoveNotificationsRequest: Hashable, Sendable {
+    /// The chats.
+    public var chats: [RemoveNotificationsRequest.Chat]
+
+    public init(chats: [RemoveNotificationsRequest.Chat] = []) {
+        self.chats = chats
+    }
+
+    /// Chat is one chat whose notifications to remove.
+    public struct Chat: Hashable, Sendable {
+        /// The chat, as its notification's ChatNotification.chat_key named it.
+        public var chatKey: String
+
+        public init(chatKey: String = "") {
+            self.chatKey = chatKey
+        }
+    }
+}
+
+/// RemoveNotificationsResponse is empty: the chats show no notifications now.
+public struct RemoveNotificationsResponse: Hashable, Sendable {
+    public init() {}
+}
+
 extension ReadSecretRequest: ProtoMessage {
     init(proto r: inout ProtoReader) throws {
         var secret: Secret? = nil
@@ -234,4 +317,146 @@ extension TimeZoneResponse: ProtoMessage {
     func write(to w: inout ProtoWriter) {
         w.string(1, name)
     }
+}
+
+extension PostNotificationsRequest: ProtoMessage {
+    init(proto r: inout ProtoReader) throws {
+        var chats: [ChatNotification] = []
+        while let tag = try r.next() {
+            switch tag.field {
+            case 1: chats.append(try r.message(ChatNotification.self))
+            default: try r.skip(tag.wire)
+            }
+        }
+        self.init(chats: chats)
+    }
+
+    func write(to w: inout ProtoWriter) {
+        for v in chats { w.message(1, v) }
+    }
+}
+
+extension ChatNotification: ProtoMessage {
+    init(proto r: inout ProtoReader) throws {
+        var chatKey: String = ""
+        var title: String = ""
+        var kind: ChatKind? = nil
+        var muted: Bool = false
+        var lines: [NotificationLine] = []
+        while let tag = try r.next() {
+            switch tag.field {
+            case 1: chatKey = try r.string()
+            case 2: title = try r.string()
+            case 3: kind = try r.enumValue(ChatKind.self)
+            case 4: muted = try r.bool()
+            case 5: lines.append(try r.message(NotificationLine.self))
+            default: try r.skip(tag.wire)
+            }
+        }
+        self.init(chatKey: chatKey, title: title, kind: try required(kind, "core.v1.ChatNotification.kind"), muted: muted, lines: lines)
+    }
+
+    func write(to w: inout ProtoWriter) {
+        w.string(1, chatKey)
+        w.string(2, title)
+        w.enumValue(3, kind)
+        w.bool(4, muted)
+        for v in lines { w.message(5, v) }
+    }
+}
+
+extension ChatNotification: Redacting {
+    public var customMirror: Mirror {
+        Mirror(self, children: ["chatKey": Redacted(), "title": Redacted(), "kind": kind, "muted": muted, "lines": lines], displayStyle: .struct)
+    }
+}
+
+extension NotificationLine: ProtoMessage {
+    init(proto r: inout ProtoReader) throws {
+        var id: String = ""
+        var sender: String = ""
+        var text: String = ""
+        var sentAt: Date? = nil
+        while let tag = try r.next() {
+            switch tag.field {
+            case 1: id = try r.string()
+            case 2: sender = try r.string()
+            case 3: text = try r.string()
+            case 4: sentAt = try r.message(Date.self)
+            default: try r.skip(tag.wire)
+            }
+        }
+        self.init(id: id, sender: sender, text: text, sentAt: try required(sentAt, "core.v1.NotificationLine.sent_at"))
+    }
+
+    func write(to w: inout ProtoWriter) {
+        w.string(1, id)
+        w.string(2, sender)
+        w.string(3, text)
+        w.message(4, sentAt)
+    }
+}
+
+extension NotificationLine: Redacting {
+    public var customMirror: Mirror {
+        Mirror(self, children: ["id": Redacted(), "sender": Redacted(), "text": Redacted(), "sentAt": sentAt], displayStyle: .struct)
+    }
+}
+
+extension PostNotificationsResponse: ProtoMessage {
+    init(proto r: inout ProtoReader) throws {
+        while let tag = try r.next() { try r.skip(tag.wire) }
+        self.init()
+    }
+
+    func write(to w: inout ProtoWriter) {}
+}
+
+extension RemoveNotificationsRequest: ProtoMessage {
+    init(proto r: inout ProtoReader) throws {
+        var chats: [RemoveNotificationsRequest.Chat] = []
+        while let tag = try r.next() {
+            switch tag.field {
+            case 1: chats.append(try r.message(RemoveNotificationsRequest.Chat.self))
+            default: try r.skip(tag.wire)
+            }
+        }
+        self.init(chats: chats)
+    }
+
+    func write(to w: inout ProtoWriter) {
+        for v in chats { w.message(1, v) }
+    }
+}
+
+extension RemoveNotificationsRequest.Chat: ProtoMessage {
+    init(proto r: inout ProtoReader) throws {
+        var chatKey: String = ""
+        while let tag = try r.next() {
+            switch tag.field {
+            case 1: chatKey = try r.string()
+            default: try r.skip(tag.wire)
+            }
+        }
+        self.init(chatKey: chatKey)
+    }
+
+    func write(to w: inout ProtoWriter) {
+        w.string(1, chatKey)
+    }
+}
+
+extension RemoveNotificationsRequest.Chat: Redacting {
+    public var customMirror: Mirror {
+        Mirror(self, children: ["chatKey": Redacted()], displayStyle: .struct)
+    }
+}
+
+extension RemoveNotificationsResponse: ProtoMessage {
+    init(proto r: inout ProtoReader) throws {
+        while let tag = try r.next() { try r.skip(tag.wire) }
+        self.init()
+    }
+
+    func write(to w: inout ProtoWriter) {}
 }

@@ -12,15 +12,16 @@ import (
 // Services is every service of this package, a field each, which Call and Subscribe dispatch to.
 // The core sets each field to its service's package, or to the service's Unimplemented stub.
 type Services struct {
-	Account    AccountService
-	Inbox      InboxService
-	Chat       ChatService
-	Contact    ContactService
-	Lifecycle  LifecycleService
-	Message    MessageService
-	Push       PushService
-	Session    SessionService
-	Suggestion SuggestionService
+	Account      AccountService
+	Inbox        InboxService
+	Chat         ChatService
+	Contact      ContactService
+	Lifecycle    LifecycleService
+	Message      MessageService
+	Notification NotificationService
+	Push         PushService
+	Session      SessionService
+	Suggestion   SuggestionService
 }
 
 // AccountService links chat apps and reports each account's connection. A link runs as bridgev2's login process, for
@@ -152,6 +153,16 @@ type MessageService interface {
 	Forward(ctx context.Context, req *ForwardRequest) (*ForwardResponse, error)
 }
 
+// NotificationService holds this device's notification settings, which the settings screen draws and the core reads
+// each time it posts.
+type NotificationService interface {
+	// SetPreviews turns this device's previews on or off. It holds on this device alone, as WhatsApp's "Show Preview"
+	// does, and the next post follows it.
+	SetPreviews(ctx context.Context, req *SetPreviewsRequest) (*SetPreviewsResponse, error)
+	// ObserveNotificationSettings streams this device's notification settings as one row, replaced on a change.
+	ObserveNotificationSettings(ctx context.Context, req *ObserveNotificationSettingsRequest, send func(*ObserveNotificationSettingsResponse) error) error
+}
+
 // PushService receives the device's push registration from the platform.
 type PushService interface {
 	// SetPushToken gives the core the gateway token to register. The app calls it at launch and on rotation.
@@ -179,47 +190,49 @@ type SuggestionService interface {
 
 // The procedure names of Call and Subscribe, as Connect spells them.
 const (
-	AccountServiceLinkFlowsProcedure             = "/core.v1.AccountService/LinkFlows"
-	AccountServiceStartLinkProcedure             = "/core.v1.AccountService/StartLink"
-	AccountServiceSubmitLinkStepProcedure        = "/core.v1.AccountService/SubmitLinkStep"
-	AccountServiceCancelLinkProcedure            = "/core.v1.AccountService/CancelLink"
-	AccountServiceUnlinkProcedure                = "/core.v1.AccountService/Unlink"
-	AccountServiceObserveLinkProcedure           = "/core.v1.AccountService/ObserveLink"
-	AccountServiceObserveSyncStatusProcedure     = "/core.v1.AccountService/ObserveSyncStatus"
-	InboxServiceObserveInboxProcedure            = "/core.v1.InboxService/ObserveInbox"
-	InboxServiceObserveInboxCountsProcedure      = "/core.v1.InboxService/ObserveInboxCounts"
-	InboxServiceSetPinnedProcedure               = "/core.v1.InboxService/SetPinned"
-	InboxServiceSetArchivedProcedure             = "/core.v1.InboxService/SetArchived"
-	InboxServiceSetMutedProcedure                = "/core.v1.InboxService/SetMuted"
-	InboxServiceSetMarkedUnreadProcedure         = "/core.v1.InboxService/SetMarkedUnread"
-	ChatServiceObserveChatProcedure              = "/core.v1.ChatService/ObserveChat"
-	ChatServiceObserveTimelineProcedure          = "/core.v1.ChatService/ObserveTimeline"
-	ChatServiceSendProcedure                     = "/core.v1.ChatService/Send"
-	ChatServiceSendAttachmentProcedure           = "/core.v1.ChatService/SendAttachment"
-	ChatServiceMarkReadProcedure                 = "/core.v1.ChatService/MarkRead"
-	ChatServiceSetTypingProcedure                = "/core.v1.ChatService/SetTyping"
-	ChatServiceSetHistorySyncProcedure           = "/core.v1.ChatService/SetHistorySync"
-	ChatServiceObserveDraftProcedure             = "/core.v1.ChatService/ObserveDraft"
-	ChatServiceSetDraftProcedure                 = "/core.v1.ChatService/SetDraft"
-	ContactServiceObserveContactsProcedure       = "/core.v1.ContactService/ObserveContacts"
-	ContactServiceStartChatProcedure             = "/core.v1.ContactService/StartChat"
-	LifecycleServiceStartProcedure               = "/core.v1.LifecycleService/Start"
-	LifecycleServiceForegroundProcedure          = "/core.v1.LifecycleService/Foreground"
-	LifecycleServiceBackgroundProcedure          = "/core.v1.LifecycleService/Background"
-	LifecycleServiceWakeProcedure                = "/core.v1.LifecycleService/Wake"
-	LifecycleServiceNetworkChangedProcedure      = "/core.v1.LifecycleService/NetworkChanged"
-	MessageServiceRetryProcedure                 = "/core.v1.MessageService/Retry"
-	MessageServiceReactProcedure                 = "/core.v1.MessageService/React"
-	MessageServiceUnreactProcedure               = "/core.v1.MessageService/Unreact"
-	MessageServiceEditProcedure                  = "/core.v1.MessageService/Edit"
-	MessageServiceDeleteProcedure                = "/core.v1.MessageService/Delete"
-	MessageServiceForwardProcedure               = "/core.v1.MessageService/Forward"
-	PushServiceSetPushTokenProcedure             = "/core.v1.PushService/SetPushToken"
-	SessionServiceObserveSessionProcedure        = "/core.v1.SessionService/ObserveSession"
-	SessionServiceBeginSignInProcedure           = "/core.v1.SessionService/BeginSignIn"
-	SessionServiceFinishSignInProcedure          = "/core.v1.SessionService/FinishSignIn"
-	SessionServiceSignOutProcedure               = "/core.v1.SessionService/SignOut"
-	SuggestionServiceObserveSuggestionsProcedure = "/core.v1.SuggestionService/ObserveSuggestions"
+	AccountServiceLinkFlowsProcedure                        = "/core.v1.AccountService/LinkFlows"
+	AccountServiceStartLinkProcedure                        = "/core.v1.AccountService/StartLink"
+	AccountServiceSubmitLinkStepProcedure                   = "/core.v1.AccountService/SubmitLinkStep"
+	AccountServiceCancelLinkProcedure                       = "/core.v1.AccountService/CancelLink"
+	AccountServiceUnlinkProcedure                           = "/core.v1.AccountService/Unlink"
+	AccountServiceObserveLinkProcedure                      = "/core.v1.AccountService/ObserveLink"
+	AccountServiceObserveSyncStatusProcedure                = "/core.v1.AccountService/ObserveSyncStatus"
+	InboxServiceObserveInboxProcedure                       = "/core.v1.InboxService/ObserveInbox"
+	InboxServiceObserveInboxCountsProcedure                 = "/core.v1.InboxService/ObserveInboxCounts"
+	InboxServiceSetPinnedProcedure                          = "/core.v1.InboxService/SetPinned"
+	InboxServiceSetArchivedProcedure                        = "/core.v1.InboxService/SetArchived"
+	InboxServiceSetMutedProcedure                           = "/core.v1.InboxService/SetMuted"
+	InboxServiceSetMarkedUnreadProcedure                    = "/core.v1.InboxService/SetMarkedUnread"
+	ChatServiceObserveChatProcedure                         = "/core.v1.ChatService/ObserveChat"
+	ChatServiceObserveTimelineProcedure                     = "/core.v1.ChatService/ObserveTimeline"
+	ChatServiceSendProcedure                                = "/core.v1.ChatService/Send"
+	ChatServiceSendAttachmentProcedure                      = "/core.v1.ChatService/SendAttachment"
+	ChatServiceMarkReadProcedure                            = "/core.v1.ChatService/MarkRead"
+	ChatServiceSetTypingProcedure                           = "/core.v1.ChatService/SetTyping"
+	ChatServiceSetHistorySyncProcedure                      = "/core.v1.ChatService/SetHistorySync"
+	ChatServiceObserveDraftProcedure                        = "/core.v1.ChatService/ObserveDraft"
+	ChatServiceSetDraftProcedure                            = "/core.v1.ChatService/SetDraft"
+	ContactServiceObserveContactsProcedure                  = "/core.v1.ContactService/ObserveContacts"
+	ContactServiceStartChatProcedure                        = "/core.v1.ContactService/StartChat"
+	LifecycleServiceStartProcedure                          = "/core.v1.LifecycleService/Start"
+	LifecycleServiceForegroundProcedure                     = "/core.v1.LifecycleService/Foreground"
+	LifecycleServiceBackgroundProcedure                     = "/core.v1.LifecycleService/Background"
+	LifecycleServiceWakeProcedure                           = "/core.v1.LifecycleService/Wake"
+	LifecycleServiceNetworkChangedProcedure                 = "/core.v1.LifecycleService/NetworkChanged"
+	MessageServiceRetryProcedure                            = "/core.v1.MessageService/Retry"
+	MessageServiceReactProcedure                            = "/core.v1.MessageService/React"
+	MessageServiceUnreactProcedure                          = "/core.v1.MessageService/Unreact"
+	MessageServiceEditProcedure                             = "/core.v1.MessageService/Edit"
+	MessageServiceDeleteProcedure                           = "/core.v1.MessageService/Delete"
+	MessageServiceForwardProcedure                          = "/core.v1.MessageService/Forward"
+	NotificationServiceSetPreviewsProcedure                 = "/core.v1.NotificationService/SetPreviews"
+	NotificationServiceObserveNotificationSettingsProcedure = "/core.v1.NotificationService/ObserveNotificationSettings"
+	PushServiceSetPushTokenProcedure                        = "/core.v1.PushService/SetPushToken"
+	SessionServiceObserveSessionProcedure                   = "/core.v1.SessionService/ObserveSession"
+	SessionServiceBeginSignInProcedure                      = "/core.v1.SessionService/BeginSignIn"
+	SessionServiceFinishSignInProcedure                     = "/core.v1.SessionService/FinishSignIn"
+	SessionServiceSignOutProcedure                          = "/core.v1.SessionService/SignOut"
+	SuggestionServiceObserveSuggestionsProcedure            = "/core.v1.SuggestionService/ObserveSuggestions"
 )
 
 // UnimplementedAccountService implements AccountService with methods that fail with their procedure's name and
@@ -386,6 +399,18 @@ func (UnimplementedMessageService) Forward(context.Context, *ForwardRequest) (*F
 	return nil, fmt.Errorf("%s: %w", MessageServiceForwardProcedure, errors.ErrUnsupported)
 }
 
+// UnimplementedNotificationService implements NotificationService with methods that fail with their procedure's name and
+// errors.ErrUnsupported. The service's package embeds it, so each method it does not define fails.
+type UnimplementedNotificationService struct{}
+
+func (UnimplementedNotificationService) SetPreviews(context.Context, *SetPreviewsRequest) (*SetPreviewsResponse, error) {
+	return nil, fmt.Errorf("%s: %w", NotificationServiceSetPreviewsProcedure, errors.ErrUnsupported)
+}
+
+func (UnimplementedNotificationService) ObserveNotificationSettings(context.Context, *ObserveNotificationSettingsRequest, func(*ObserveNotificationSettingsResponse) error) error {
+	return fmt.Errorf("%s: %w", NotificationServiceObserveNotificationSettingsProcedure, errors.ErrUnsupported)
+}
+
 // UnimplementedPushService implements PushService with methods that fail with their procedure's name and
 // errors.ErrUnsupported. The service's package embeds it, so each method it does not define fails.
 type UnimplementedPushService struct{}
@@ -482,6 +507,8 @@ func Call(ctx context.Context, services *Services, procedure string, request []b
 		return unary(ctx, request, &DeleteRequest{}, services.Message.Delete)
 	case MessageServiceForwardProcedure:
 		return unary(ctx, request, &ForwardRequest{}, services.Message.Forward)
+	case NotificationServiceSetPreviewsProcedure:
+		return unary(ctx, request, &SetPreviewsRequest{}, services.Notification.SetPreviews)
 	case PushServiceSetPushTokenProcedure:
 		return unary(ctx, request, &SetPushTokenRequest{}, services.Push.SetPushToken)
 	case SessionServiceBeginSignInProcedure:
@@ -514,6 +541,8 @@ func Subscribe(ctx context.Context, services *Services, procedure string, reques
 		return stream(ctx, request, &ObserveDraftRequest{}, services.Chat.ObserveDraft, send)
 	case ContactServiceObserveContactsProcedure:
 		return stream(ctx, request, &ObserveContactsRequest{}, services.Contact.ObserveContacts, send)
+	case NotificationServiceObserveNotificationSettingsProcedure:
+		return stream(ctx, request, &ObserveNotificationSettingsRequest{}, services.Notification.ObserveNotificationSettings, send)
 	case SessionServiceObserveSessionProcedure:
 		return stream(ctx, request, &ObserveSessionRequest{}, services.Session.ObserveSession, send)
 	case SuggestionServiceObserveSuggestionsProcedure:
@@ -610,6 +639,12 @@ func NewObserveContactsResponse(snapshot bool, rows []*ContactRow, changes []*Ro
 	return &ObserveContactsResponse{Snapshot: snapshot, Rows: rows, Changes: changes}
 }
 
+// NewObserveNotificationSettingsResponse is an update of ObserveNotificationSettings: a snapshot of rows, or changes whose inserts and updates
+// take their row from rows.
+func NewObserveNotificationSettingsResponse(snapshot bool, rows []*NotificationSettingsRow, changes []*RowChange) *ObserveNotificationSettingsResponse {
+	return &ObserveNotificationSettingsResponse{Snapshot: snapshot, Rows: rows, Changes: changes}
+}
+
 // NewObserveSessionResponse is an update of ObserveSession: a snapshot of rows, or changes whose inserts and updates
 // take their row from rows.
 func NewObserveSessionResponse(snapshot bool, rows []*SessionRow, changes []*RowChange) *ObserveSessionResponse {
@@ -640,14 +675,23 @@ type PlatformHostService interface {
 	DeleteSecret(ctx context.Context, req *DeleteSecretRequest) (*DeleteSecretResponse, error)
 	// TimeZone names the device's time zone, which decides where a day ends for the core.
 	TimeZone(ctx context.Context, req *TimeZoneRequest) (*TimeZoneResponse, error)
+	// PostNotifications shows each chat's notification, replacing the one this app last showed for that chat, so a
+	// repeated call shows each message once. Its request is the one host call that carries content (C21): the
+	// implementation hands it to the OS notification and nowhere else, never to a log, a store or an error.
+	PostNotifications(ctx context.Context, req *PostNotificationsRequest) (*PostNotificationsResponse, error)
+	// RemoveNotifications removes each chat's notifications once the chat is read, here or on another device. A chat
+	// that shows none is no error.
+	RemoveNotifications(ctx context.Context, req *RemoveNotificationsRequest) (*RemoveNotificationsResponse, error)
 }
 
 // The procedure names of PlatformHostService, as the apps' dispatchers spell them.
 const (
-	PlatformHostServiceReadSecretProcedure   = "/core.v1.PlatformHostService/ReadSecret"
-	PlatformHostServiceWriteSecretProcedure  = "/core.v1.PlatformHostService/WriteSecret"
-	PlatformHostServiceDeleteSecretProcedure = "/core.v1.PlatformHostService/DeleteSecret"
-	PlatformHostServiceTimeZoneProcedure     = "/core.v1.PlatformHostService/TimeZone"
+	PlatformHostServiceReadSecretProcedure          = "/core.v1.PlatformHostService/ReadSecret"
+	PlatformHostServiceWriteSecretProcedure         = "/core.v1.PlatformHostService/WriteSecret"
+	PlatformHostServiceDeleteSecretProcedure        = "/core.v1.PlatformHostService/DeleteSecret"
+	PlatformHostServiceTimeZoneProcedure            = "/core.v1.PlatformHostService/TimeZone"
+	PlatformHostServicePostNotificationsProcedure   = "/core.v1.PlatformHostService/PostNotifications"
+	PlatformHostServiceRemoveNotificationsProcedure = "/core.v1.PlatformHostService/RemoveNotifications"
 )
 
 // NewPlatformHostServiceClient is the PlatformHostService that call answers: the app binding's PlatformHost, which
@@ -673,6 +717,14 @@ func (c platformHostServiceClient) DeleteSecret(ctx context.Context, req *Delete
 
 func (c platformHostServiceClient) TimeZone(ctx context.Context, req *TimeZoneRequest) (*TimeZoneResponse, error) {
 	return hostCall(ctx, c, PlatformHostServiceTimeZoneProcedure, req, &TimeZoneResponse{})
+}
+
+func (c platformHostServiceClient) PostNotifications(ctx context.Context, req *PostNotificationsRequest) (*PostNotificationsResponse, error) {
+	return hostCall(ctx, c, PlatformHostServicePostNotificationsProcedure, req, &PostNotificationsResponse{})
+}
+
+func (c platformHostServiceClient) RemoveNotifications(ctx context.Context, req *RemoveNotificationsRequest) (*RemoveNotificationsResponse, error) {
+	return hostCall(ctx, c, PlatformHostServiceRemoveNotificationsProcedure, req, &RemoveNotificationsResponse{})
 }
 
 // hostAnswer is the app's answer to one host call: its bytes, or its error.
