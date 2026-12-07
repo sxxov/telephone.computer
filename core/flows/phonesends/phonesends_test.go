@@ -133,7 +133,7 @@ func TestAChatMarkedUnreadOnThePhoneIsUnreadHereUntilItIsMarkedRead(t *testing.T
 		if err := server.ServeHistoryNotification(companion, notice, kept); err != nil {
 			t.Fatal(err)
 		}
-		// Long enough for the history download and the backfill queue's batches, 20 s apart.
+		// Long enough for the history download and the backfill queue's batches.
 		time.Sleep(time.Hour)
 		key := canon.FormatChatKey(network.Connector.GetName().NetworkID, user, string(waid.MakePortalID(chat)))
 		before, beforeRows := readInboxRow(t, c, key), app.ReadTimeline(t, c.Services.Chat, key)
