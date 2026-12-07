@@ -81,6 +81,7 @@ func (DevicePlatform) EnumDescriptor() ([]byte, []int) {
 type WakeKind int32
 
 const (
+	// Unset: the core treats a Wake with a doorbell as a doorbell Wake and one without as a refresh.
 	WakeKind_WAKE_KIND_UNSPECIFIED WakeKind = 0
 	// A push from the server. The request carries its doorbell payload.
 	WakeKind_WAKE_KIND_DOORBELL WakeKind = 1
@@ -540,13 +541,12 @@ func (*BackgroundResponse) Descriptor() ([]byte, []int) {
 type WakeRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// When the OS may suspend the app. A doorbell or refresh Wake without one ends by core/lifecycle's wakeBound;
-	// a long Wake runs until a Background ends it. Until those bounds are implemented, a Wake without one does nothing.
+	// a long Wake runs until a Background ends it.
 	Deadline *timestamppb.Timestamp `protobuf:"bytes,2,opt,name=deadline,proto3,oneof" json:"deadline,omitempty"`
 	// The doorbell exactly as the OS delivered it, in JSON: APNs's userInfo or FCM's data. It names one account by an
 	// opaque reference, or none when it is about the server's own changes, and carries nothing of the network's push.
 	// The core decodes it; the app never parses it. Set only for a doorbell Wake.
-	Doorbell string `protobuf:"bytes,3,opt,name=doorbell,proto3" json:"doorbell,omitempty"`
-	// The app names the kind. Older callers that omit it keep the core's payload-based behavior.
+	Doorbell      string   `protobuf:"bytes,3,opt,name=doorbell,proto3" json:"doorbell,omitempty"`
 	Kind          WakeKind `protobuf:"varint,4,opt,name=kind,proto3,enum=core.v1.WakeKind" json:"kind,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache

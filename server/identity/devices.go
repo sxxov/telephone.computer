@@ -9,6 +9,7 @@ import (
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
+	"telephone.computer/server/api"
 	"telephone.computer/server/api/gen/api/v1/apiv1server"
 	"telephone.computer/server/identity/session"
 	"telephone.computer/server/push"
@@ -56,7 +57,7 @@ func (s *Service) Revoke(ctx context.Context, req apiv1server.DeviceServiceRevok
 func (*Service) KeepLinkedAccounts(context.Context, apiv1server.KeepLinkedAccountsRequest) (
 	*apiv1.KeepLinkedAccountsResponse, error,
 ) {
-	return nil, connect.NewError(connect.CodeUnimplemented, errors.ErrUnsupported)
+	return nil, api.RefuseUnserved()
 }
 
 // revokeDevice deletes user's device: its session ends with the row, and its push registration goes with it in the same

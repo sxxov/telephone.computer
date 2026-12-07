@@ -22,6 +22,12 @@ const (
 	SetPushRegistrationRequest_ChallengeMaxLen = 64
 )
 
+// KeepLinkedAccountsRequest's bounds, as its fields' protovalidate rules state them.
+const (
+	// KeepLinkedAccountsRequest_ReferencesItemsMaxLen is the (buf.validate.field).repeated.items.string.max_len of references.
+	KeepLinkedAccountsRequest_ReferencesItemsMaxLen = 43
+)
+
 // Doorbell's bounds, as its fields' protovalidate rules state them.
 const (
 	// Doorbell_LoginMaxLen is the (buf.validate.field).string.max_len of login.

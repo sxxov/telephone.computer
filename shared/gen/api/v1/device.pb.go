@@ -685,8 +685,8 @@ func (x *SetPushRegistrationResponse) GetProven() bool {
 // KeepLinkedAccountsRequest lists the linked accounts whose push endpoints the calling device still uses.
 type KeepLinkedAccountsRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// Opaque references from the device's complete account list, as in SetPushRegistrationRequest.login. An empty list
-	// removes every linked-account endpoint for the calling device.
+	// Opaque references from the device's complete account list. Bounded as SetPushRegistrationRequest.login.
+	// An empty list removes every linked-account endpoint for the calling device.
 	References    []string `protobuf:"bytes,1,rep,name=references,proto3" json:"references,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -1008,10 +1008,10 @@ const file_api_v1_device_proto_rawDesc = "" +
 	"\tchallenge\x18\x04 \x01(\tB\v\xbaH\x04r\x02\x18@\x88\xb5\x18\x04R\tchallenge\"W\n" +
 	"\x1bSetPushRegistrationResponse\x12 \n" +
 	"\bendpoint\x18\x01 \x01(\tB\x04\x88\xb5\x18\x04R\bendpoint\x12\x16\n" +
-	"\x06proven\x18\x02 \x01(\bR\x06proven\"A\n" +
-	"\x19KeepLinkedAccountsRequest\x12$\n" +
+	"\x06proven\x18\x02 \x01(\bR\x06proven\"_\n" +
+	"\x19KeepLinkedAccountsRequest\x12B\n" +
 	"\n" +
-	"references\x18\x01 \x03(\tB\x04\x88\xb5\x18\x02R\n" +
+	"references\x18\x01 \x03(\tB\"\xbaH\x1b\x92\x01\x18\"\x16r\x14\x18+2\x10^[A-Za-z0-9_-]*$\x88\xb5\x18\x02R\n" +
 	"references\"\x1c\n" +
 	"\x1aKeepLinkedAccountsResponse\"j\n" +
 	"\bDoorbell\x123\n" +

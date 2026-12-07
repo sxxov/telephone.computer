@@ -119,8 +119,8 @@ func fromSetPushRegistrationRequest(m *v1.SetPushRegistrationRequest) SetPushReg
 
 // KeepLinkedAccountsRequest is api.v1.KeepLinkedAccountsRequest as a handler receives it.
 type KeepLinkedAccountsRequest struct {
-	// Opaque references from the device's complete account list, as in SetPushRegistrationRequest.login. An empty list
-	// removes every linked-account endpoint for the calling device.
+	// Opaque references from the device's complete account list. Bounded as SetPushRegistrationRequest.login.
+	// An empty list removes every linked-account endpoint for the calling device.
 	References []string
 }
 

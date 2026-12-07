@@ -159,9 +159,15 @@ message SetPushRegistrationResponse {
 
 // KeepLinkedAccountsRequest lists the linked accounts whose push endpoints the calling device still uses.
 message KeepLinkedAccountsRequest {
-  // Opaque references from the device's complete account list, as in SetPushRegistrationRequest.login. An empty list
-  // removes every linked-account endpoint for the calling device.
-  repeated string references = 1 [(privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER];
+  // Opaque references from the device's complete account list. Bounded as SetPushRegistrationRequest.login.
+  // An empty list removes every linked-account endpoint for the calling device.
+  repeated string references = 1 [
+    (privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER,
+    (buf.validate.field).repeated.items.string = {
+      max_len: 43
+      pattern: "^[A-Za-z0-9_-]*$"
+    }
+  ];
 }
 
 // KeepLinkedAccountsResponse is empty.

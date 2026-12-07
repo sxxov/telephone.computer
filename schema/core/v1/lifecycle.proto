@@ -107,18 +107,18 @@ message BackgroundResponse {}
 // WakeRequest names what woke the core and when the OS may suspend it again.
 message WakeRequest {
   // When the OS may suspend the app. A doorbell or refresh Wake without one ends by core/lifecycle's wakeBound;
-  // a long Wake runs until a Background ends it. Until those bounds are implemented, a Wake without one does nothing.
+  // a long Wake runs until a Background ends it.
   optional google.protobuf.Timestamp deadline = 2;
   // The doorbell exactly as the OS delivered it, in JSON: APNs's userInfo or FCM's data. It names one account by an
   // opaque reference, or none when it is about the server's own changes, and carries nothing of the network's push.
   // The core decodes it; the app never parses it. Set only for a doorbell Wake.
   string doorbell = 3 [(privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER];
-  // The app names the kind. Older callers that omit it keep the core's payload-based behavior.
   WakeKind kind = 4;
 }
 
 // WakeKind distinguishes the OS mechanisms that wake the core.
 enum WakeKind {
+  // Unset: the core treats a Wake with a doorbell as a doorbell Wake and one without as a refresh.
   WAKE_KIND_UNSPECIFIED = 0;
   // A push from the server. The request carries its doorbell payload.
   WAKE_KIND_DOORBELL = 1;

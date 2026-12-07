@@ -356,7 +356,7 @@ There is one `Core` per app process, created by the app (`App.init`, `Applicatio
 core/                         Go module telephone.computer/core; its root package `core` is the Core, one per process,
                               which composes a package per service over the lifecycle's reads (proposal 0030)
   api/        generated dispatcher + types from schema/core/*.proto; Call(method, bytes, sink); Subscribe(...)
-  lifecycle/  LifecycleService: Start, Foreground, Background, Wake(deadline, doorbell), NetworkChanged; owns what
+  lifecycle/  LifecycleService: Start, Foreground, Background, Wake(deadline, doorbell, kind), NetworkChanged; owns what
               Start opens, which the other services read through it
   account/    AccountService: linking, a link run per link in progress
   inbox/      InboxService: the chat list

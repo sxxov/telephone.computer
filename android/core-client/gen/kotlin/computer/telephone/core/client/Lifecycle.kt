@@ -205,13 +205,12 @@ data object BackgroundResponse : ProtoCodec<BackgroundResponse> {
 // WakeRequest names what woke the core and when the OS may suspend it again.
 data class WakeRequest(
     // When the OS may suspend the app. A doorbell or refresh Wake without one ends by core/lifecycle's wakeBound;
-    // a long Wake runs until a Background ends it. Until those bounds are implemented, a Wake without one does nothing.
+    // a long Wake runs until a Background ends it.
     val deadline: Instant? = null,
     // The doorbell exactly as the OS delivered it, in JSON: APNs's userInfo or FCM's data. It names one account by an
     // opaque reference, or none when it is about the server's own changes, and carries nothing of the network's push.
     // The core decodes it; the app never parses it. Set only for a doorbell Wake.
     val doorbell: String = "",
-    // The app names the kind. Older callers that omit it keep the core's payload-based behavior.
     val kind: WakeKind,
 ) {
     override fun toString(): String = "WakeRequest(deadline=${deadline}, doorbell=[redacted], kind=${kind})"
