@@ -3,13 +3,13 @@ package identity
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"time"
 
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
-	"telephone.computer/server/api"
 	"telephone.computer/server/api/gen/api/v1/apiv1server"
 	"telephone.computer/server/identity/session"
 	"telephone.computer/server/push"
@@ -54,10 +54,27 @@ func (s *Service) Revoke(ctx context.Context, req apiv1server.DeviceServiceRevok
 	return &apiv1.DeviceServiceRevokeResponse{}, nil
 }
 
-func (*Service) KeepLinkedAccounts(context.Context, apiv1server.KeepLinkedAccountsRequest) (
+// KeepLinkedAccounts deletes the calling device's push endpoints for every linked account the request omits, and no
+// other device's: the device lists the accounts it still holds, so an unlinked one's endpoint, an offline unlink's
+// too, never takes a slot from a live one. The device's registration stays. It answers without waiting for the
+// bucket: an endpoint is no data, and a restore that brings one back is dropped by the device's next call.
+func (s *Service) KeepLinkedAccounts(ctx context.Context, req apiv1server.KeepLinkedAccountsRequest) (
 	*apiv1.KeepLinkedAccountsResponse, error,
 ) {
-	return nil, api.RefuseUnserved()
+	listed, err := json.Marshal(append([]string{}, req.References...))
+	if err != nil {
+		return nil, err
+	}
+	device := session.ReadCaller(ctx).Device
+	err = s.control.Write(ctx, func(tx *sql.Tx) error {
+		return controldb.New(tx).DeleteUnlistedPushLinkedAccounts(ctx, controldb.DeleteUnlistedPushLinkedAccountsParams{
+			DeviceID: device, References: string(listed),
+		})
+	})
+	if err != nil {
+		return nil, err
+	}
+	return &apiv1.KeepLinkedAccountsResponse{}, nil
 }
 
 // revokeDevice deletes user's device: its session ends with the row, and its push registration goes with it in the same
@@ -155,23 +172,37 @@ func checkProven(ctx context.Context, q *controldb.Queries, device string,
 	return errUnproven
 }
 
-// linkedMax is how many linked accounts' endpoints a device keeps at most (SetPushRegistration's contract): one session
-// can make the server keep and ring only so many endpoints.
-const linkedMax = 3
+// linkedMax is how many linked accounts' endpoints a device keeps at most (SetPushRegistration's contract). One
+// session can make the server keep and ring only so many endpoints, and eight covers a person's accounts, a second per
+// network included, with room for more networks.
+const linkedMax = 8
+
+// errLinkedFull refuses a linked account's first endpoint on a device that keeps linkedMax already. The device frees
+// slots with KeepLinkedAccounts, so nothing here evicts a live account's endpoint for a new one.
+var errLinkedFull = errors.New("this device already keeps the most linked accounts' push endpoints")
 
 // setLinkedAccount gives the linked account reference names on device, whose registration the write has found or set,
-// an endpoint with secret, replacing the one before; a call that names no linked account sets none. A new linked
-// account on a device that keeps linkedMax already replaces the endpoint set longest ago, which stops working, rather
-// than being refused: nothing else removes a linked account's endpoint, so a refusal would leave a device that relinks
-// a chat app with no endpoint until it signs out.
+// an endpoint with secret, replacing the one before; a call that names no linked account sets none. A linked account
+// the device keeps no endpoint for, on a device that keeps linkedMax, is refused with ResourceExhausted, and the
+// write ends with it.
 func setLinkedAccount(ctx context.Context, q *controldb.Queries, device, reference, secret string) error {
 	if reference == "" {
 		return nil
 	}
-	if err := q.EvictPushLinkedAccount(ctx, controldb.EvictPushLinkedAccountParams{
-		DeviceID: device, LinkedAccount: reference, Keep: linkedMax - 1,
-	}); err != nil {
+	held, err := q.CheckPushLinkedAccount(ctx, controldb.CheckPushLinkedAccountParams{
+		DeviceID: device, LinkedAccount: reference,
+	})
+	if err != nil {
 		return err
+	}
+	if !held {
+		kept, err := q.CountPushLinkedAccounts(ctx, device)
+		switch {
+		case err != nil:
+			return err
+		case kept >= linkedMax:
+			return connect.NewError(connect.CodeResourceExhausted, errLinkedFull)
+		}
 	}
 	return q.SetPushLinkedAccount(ctx, controldb.SetPushLinkedAccountParams{
 		DeviceID: device, LinkedAccount: reference, Secret: digest.Sum(digest.PushSecret, secret),

@@ -237,6 +237,18 @@ func (q *Queries) ContinueHistory(ctx context.Context, arg ContinueHistoryParams
 	return err
 }
 
+const countPushLinkedAccounts = `-- name: CountPushLinkedAccounts :one
+SELECT count(*) AS kept FROM push_linked_accounts WHERE device_id = ?1
+`
+
+// How many linked accounts' endpoints a device keeps.
+func (q *Queries) CountPushLinkedAccounts(ctx context.Context, deviceID string) (int64, error) {
+	row := q.db.QueryRowContext(ctx, countPushLinkedAccounts, deviceID)
+	var kept int64
+	err := row.Scan(&kept)
+	return kept, err
+}
+
 const countSpaceUsage = `-- name: CountSpaceUsage :exec
 INSERT INTO space_usage (space_id, period, messages)
 SELECT ?1, ?2, ?3 WHERE EXISTS (SELECT 1 FROM spaces WHERE id = ?1)
@@ -252,6 +264,23 @@ type CountSpaceUsageParams struct {
 // Counts messages a window processed against its funding Space's period. A Space deleted since counts nothing.
 func (q *Queries) CountSpaceUsage(ctx context.Context, arg CountSpaceUsageParams) error {
 	_, err := q.db.ExecContext(ctx, countSpaceUsage, arg.SpaceID, arg.Period, arg.Messages)
+	return err
+}
+
+const deleteUnlistedPushLinkedAccounts = `-- name: DeleteUnlistedPushLinkedAccounts :exec
+DELETE FROM push_linked_accounts
+WHERE device_id = ?1 AND linked_account NOT IN (SELECT j.value FROM json_each(CAST(?2 AS TEXT)) AS j)
+`
+
+type DeleteUnlistedPushLinkedAccountsParams struct {
+	DeviceID   string
+	References string
+}
+
+// Deletes a device's endpoints of every linked account not in the JSON array of references; an empty array deletes
+// them all. The device's registration stays.
+func (q *Queries) DeleteUnlistedPushLinkedAccounts(ctx context.Context, arg DeleteUnlistedPushLinkedAccountsParams) error {
+	_, err := q.db.ExecContext(ctx, deleteUnlistedPushLinkedAccounts, arg.DeviceID, arg.References)
 	return err
 }
 
@@ -298,27 +327,6 @@ type DropPushTokenParams struct {
 // since; its linked accounts' endpoints go with it.
 func (q *Queries) DropPushToken(ctx context.Context, arg DropPushTokenParams) error {
 	_, err := q.db.ExecContext(ctx, dropPushToken, arg.DeviceID, arg.Gateway, arg.Token)
-	return err
-}
-
-const evictPushLinkedAccount = `-- name: EvictPushLinkedAccount :exec
-DELETE FROM push_linked_accounts WHERE rowid IN (
-  SELECT o.rowid FROM push_linked_accounts AS o WHERE o.device_id = ?1 AND o.linked_account != ?2
-  ORDER BY o.set_at DESC, o.linked_account DESC LIMIT -1 OFFSET ?3
-)
-`
-
-type EvictPushLinkedAccountParams struct {
-	DeviceID      string
-	LinkedAccount string
-	Keep          int64
-}
-
-// Deletes a device's endpoints of linked accounts other than this one past the newest keep of them, so that setting
-// this one leaves keep and one at most: a new linked account on a device at the cap replaces the endpoint set longest
-// ago. Of two set in the same millisecond, the first linked account in order goes first.
-func (q *Queries) EvictPushLinkedAccount(ctx context.Context, arg EvictPushLinkedAccountParams) error {
-	_, err := q.db.ExecContext(ctx, evictPushLinkedAccount, arg.DeviceID, arg.LinkedAccount, arg.Keep)
 	return err
 }
 

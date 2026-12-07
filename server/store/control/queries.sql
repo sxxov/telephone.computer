@@ -103,14 +103,15 @@ INSERT INTO push_registrations (device_id, gateway, token)
 SELECT d.id, @gateway, @token FROM devices AS d WHERE d.id = @device_id
 ON CONFLICT (device_id) DO UPDATE SET gateway = excluded.gateway, token = excluded.token;
 
--- name: EvictPushLinkedAccount :exec
--- Deletes a device's endpoints of linked accounts other than this one past the newest keep of them, so that setting
--- this one leaves keep and one at most: a new linked account on a device at the cap replaces the endpoint set longest
--- ago. Of two set in the same millisecond, the first linked account in order goes first.
-DELETE FROM push_linked_accounts WHERE rowid IN (
-  SELECT o.rowid FROM push_linked_accounts AS o WHERE o.device_id = @device_id AND o.linked_account != @linked_account
-  ORDER BY o.set_at DESC, o.linked_account DESC LIMIT -1 OFFSET @keep
-);
+-- name: CountPushLinkedAccounts :one
+-- How many linked accounts' endpoints a device keeps.
+SELECT count(*) AS kept FROM push_linked_accounts WHERE device_id = @device_id;
+
+-- name: DeleteUnlistedPushLinkedAccounts :exec
+-- Deletes a device's endpoints of every linked account not in the JSON array of references; an empty array deletes
+-- them all. The device's registration stays.
+DELETE FROM push_linked_accounts
+WHERE device_id = @device_id AND linked_account NOT IN (SELECT j.value FROM json_each(CAST(@references AS TEXT)) AS j);
 
 -- name: SetPushLinkedAccount :exec
 -- Gives a linked account on a device a new endpoint, replacing the one before. The write that calls it has just found
