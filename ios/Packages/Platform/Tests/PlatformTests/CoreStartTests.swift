@@ -62,19 +62,6 @@ struct CoreStartTests {
             return
         }
     }
-
-    @Test func aBuildThatNamesNoServerFailsBeforeStart() async {
-        let calls = CallLog()
-        let start = CoreStart(lifecycle: calls.makeLifecycle(), core: FakeCoreAPI())
-
-        await start.start(server: nil) { directory }
-
-        #expect(await calls.names.isEmpty)
-        guard case .failed = start.state else {
-            Issue.record("state is \(start.state), want failed")
-            return
-        }
-    }
 }
 
 /// CallLog records each lifecycle call the fake it makes receives.

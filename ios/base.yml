@@ -1,5 +1,6 @@
-# What every iOS XcodeGen spec builds with: the app's (project.yml), the catalogue's (catalogue.yml) and the jank
-# harness's (Benchmark/project.yml) each include it.
+# What every iOS XcodeGen spec builds with: the app's (project.yml), the catalogue's (catalogue.yml), the jank
+# harness's (Benchmark/project.yml) and the keychain tests' host (Packages/Platform/HostedTests/project.yml) each
+# include it.
 options:
   deploymentTarget:
     iOS: "26.0"

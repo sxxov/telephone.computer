@@ -16,7 +16,7 @@ struct TelephoneApp: App {
         let coreStart = CoreStart(
             lifecycle: LifecycleServiceClient(transport: transport), core: CoreAPIClient(transport: transport))
         _coreStart = State(initialValue: coreStart)
-        let server = Bundle.main.object(forInfoDictionaryKey: "TelephoneServer") as? String
+        let server = Bundle.main.object(forInfoDictionaryKey: "TelephoneServer") as? String ?? ""
         Task { await coreStart.start(server: server) }
     }
 
@@ -28,7 +28,6 @@ struct TelephoneApp: App {
             case .started(let core):
                 RouteStack(core: core)
             case .failed(let reason):
-                // No retry: a failed Start means the data directory is unusable, and only a fix outside the app helps.
                 ContentUnavailableView(
                     "telephone could not open its data on this phone", systemImage: "exclamationmark.triangle",
                     description: Text(reason))
