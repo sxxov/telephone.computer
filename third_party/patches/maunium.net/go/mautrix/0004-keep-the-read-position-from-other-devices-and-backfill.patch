@@ -1,0 +1,152 @@
+Subject: [PATCH] bridgev2: keep the user's read position from reads on other devices and from backfill
+
+Upstream: not sent. The pull request below is the owner's to send (O-2).
+
+A network connector learns which messages a Matrix read receipt reads from `MatrixReadReceipt.LastRead`, the login's
+`user_portal.last_read`: mautrix-whatsapp sends a WhatsApp read for every message between it and the receipt, and
+reads a zero position as "5 seconds before the receipt" (`HandleMatrixReadReceipt`). Only `callReadReceiptHandler`
+writes that position, after relaying a receipt from Matrix. The user's reads on another device
+(`handleRemoteReadReceipt`) and a backfilled chat's read state (`FetchMessagesResponse.MarkRead` and `ReadUpTo`) leave
+it where it was. So after login, the first read from Matrix in a chat with five unread messages, a minute apart, sends
+a WhatsApp read for the newest only, and the sender keeps grey ticks on the other four; and after the user read part of
+a chat on their phone, it sends reads from wherever the last Matrix read left the position, not from where the phone
+read to.
+
+This moves the position on each of those reads, only ever forward, by a new `UserPortalQuery.AdvanceLastRead` (an
+upsert whose update applies only when the stored position is NULL or earlier), so a backfill running outside the
+portal's event loop cannot move it back:
+
+- `handleRemoteReadReceipt`, for a receipt from the user (`IsFromMe`) outside a thread: to the time it bridged the read
+  up to, or, when it finds no target message, to the receipt's `ReadUpTo`. It moves even when relaying the receipt to
+  Matrix fails, since the user did read on the network.
+- A forward backfill with `ReadUpTo`: to `ReadUpTo`, now also when it is before the batch's oldest message (every
+  backfilled message unread), where the double puppet's read marker is still left alone, as before. The doc of
+  `ReadUpTo` says so.
+- A backfill sent with `MarkRead` (the network's flag, not the unread-hours threshold's force), outside a thread: to the
+  newest backfilled message.
+
+`callReadReceiptHandler` keeps writing the position as before. Nothing else reads it.
+
+Open for review: whether the threshold's forced mark-read should move the position too. It is left out, since the
+user did not read those messages on the network, and a later read from Matrix should still send their receipts.
+---
+--- a/bridgev2/database/userportal.go
++++ b/bridgev2/database/userportal.go
+@@ -64,6 +64,13 @@ const (
+ 			    preferred=COALESCE($7, user_portal.preferred),
+ 			    last_read=COALESCE($8, user_portal.last_read)
+ 	`
++	advanceLastReadQuery = `
++		INSERT INTO user_portal (bridge_id, user_mxid, login_id, portal_id, portal_receiver, in_space, preferred, last_read)
++		VALUES ($1, $2, $3, $4, $5, false, false, $6)
++		ON CONFLICT (bridge_id, user_mxid, login_id, portal_id, portal_receiver) DO UPDATE
++			SET last_read=excluded.last_read
++			WHERE user_portal.last_read IS NULL OR user_portal.last_read<excluded.last_read
++	`
+ 	markLoginAsPreferredQuery = `
+ 		UPDATE user_portal SET preferred=(login_id=$3) WHERE bridge_id=$1 AND user_mxid=$2 AND portal_id=$4 AND portal_receiver=$5
+ 	`
+@@ -130,6 +137,11 @@ func (upq *UserPortalQuery) Put(ctx context.Context, u
+ 	return upq.Exec(ctx, upsertUserPortalQuery, up.sqlVariables()...)
+ }
+ 
++// AdvanceLastRead sets the login's read position in the portal to lastRead, unless it is already at or after it.
++func (upq *UserPortalQuery) AdvanceLastRead(ctx context.Context, login *UserLogin, portal networkid.PortalKey, lastRead time.Time) error {
++	return upq.Exec(ctx, advanceLastReadQuery, upq.BridgeID, login.UserMXID, login.ID, portal.ID, portal.Receiver, lastRead.UnixNano())
++}
++
+ func (upq *UserPortalQuery) MarkAsPreferred(ctx context.Context, login *UserLogin, portal networkid.PortalKey) error {
+ 	return upq.Exec(ctx, markLoginAsPreferredQuery, upq.BridgeID, login.UserMXID, login.ID, portal.ID, portal.Receiver)
+ }
+--- a/bridgev2/networkinterface.go
++++ b/bridgev2/networkinterface.go
+@@ -604,7 +604,8 @@ type FetchMessagesResponse struct {
+ 	// to mark the messages as read immediately after backfilling.
+ 	MarkRead bool
+ 	// When sending forward backfill without MarkRead, this field can be set to mark messages
+-	// up to this timestamp as read after backfilling.
++	// up to this timestamp as read after backfilling. It becomes the user's read position in the portal
++	// (UserPortal.LastRead) even when it is before the oldest message, which leaves every message unread.
+ 	ReadUpTo time.Time
+ 
+ 	// If further fetches require requests that take longer than normal message fetches, this can be set to true.
+--- a/bridgev2/portal.go
++++ b/bridgev2/portal.go
+@@ -1052,6 +1052,19 @@ func (portal *Portal) callReadReceiptHandler(
+ 	}
+ }
+ 
++// advanceLastRead moves the login's read position in the portal (UserPortal.LastRead) up to readUpTo. The next read
++// receipt from Matrix is handled as reading the messages after the position (MatrixReadReceipt.LastRead), so every
++// read of the user's moves it: one on another device and a backfilled chat's read state, not only one from Matrix.
++func (portal *Portal) advanceLastRead(ctx context.Context, source *UserLogin, readUpTo time.Time) {
++	if readUpTo.IsZero() {
++		return
++	}
++	err := portal.Bridge.DB.UserPortal.AdvanceLastRead(ctx, source.UserLogin, portal.PortalKey, readUpTo)
++	if err != nil {
++		zerolog.Ctx(ctx).Err(err).Time("read_up_to", readUpTo).Msg("Failed to save read position")
++	}
++}
++
+ func (portal *Portal) startDisappearingAfterRead(ctx context.Context, source *UserLogin, readUpTo, timestamp time.Time, fromMe bool) {
+ 	if fromMe {
+ 		portal.Bridge.DisappearLoop.StartAllBefore(ctx, portal.MXID, readUpTo)
+@@ -4075,6 +4088,9 @@ func (portal *Portal) handleRemoteReadReceipt(ctx cont
+ 		soIntent, soIntentOK := intent.(StreamOrderReadingMatrixAPI)
+ 		if !evtOK || !soIntentOK || sevt.GetReadUpToStreamOrder() == 0 {
+ 			log.Warn().Msg("No target message found for read receipt")
++			if sender.IsFromMe && threadRootID == "" {
++				portal.advanceLastRead(ctx, source, readUpTo)
++			}
+ 			return EventHandlingResultIgnored
+ 		}
+ 		targetStreamOrder := sevt.GetReadUpToStreamOrder()
+@@ -4095,6 +4111,9 @@ func (portal *Portal) handleRemoteReadReceipt(ctx cont
+ 			err = intent.MarkRead(ctx, portal.MXID, lastTarget.MXID, getEventTS(evt))
+ 		}
+ 		readUpTo = lastTarget.Timestamp
++	}
++	if sender.IsFromMe && threadRootID == "" {
++		portal.advanceLastRead(ctx, source, readUpTo)
+ 	}
+ 	if err != nil {
+ 		addTargetLog(log.Err(err)).Msg("Failed to bridge read receipt")
+--- a/bridgev2/portalbackfill.go
++++ b/bridgev2/portalbackfill.go
+@@ -91,9 +91,8 @@ func (portal *Portal) doForwardBackfill(ctx context.Co
+ 	err = portal.sendBackfill(ctx, source, resp.Messages, true, resp.MarkRead, false, resp.CompleteCallback)
+ 	if err != nil {
+ 		log.Err(err).Msg("Failed to send forward backfill")
+-	} else if !resp.MarkRead && !resp.ReadUpTo.IsZero() && !resp.ReadUpTo.Before(resp.Messages[0].Timestamp) &&
+-		!portal.isPastUnreadThreshold(resp.Messages) {
+-		portal.markBackfillReadUpTo(ctx, source, resp.ReadUpTo)
++	} else if !resp.MarkRead && !resp.ReadUpTo.IsZero() && !portal.isPastUnreadThreshold(resp.Messages) {
++		portal.markBackfillReadUpTo(ctx, source, resp.ReadUpTo, resp.Messages[0].Timestamp)
+ 	}
+ }
+ 
+@@ -102,7 +101,12 @@ func (portal *Portal) isPastUnreadThreshold(messages [
+ 	return unreadThreshold > 0 && time.Since(messages[len(messages)-1].Timestamp) > unreadThreshold
+ }
+ 
+-func (portal *Portal) markBackfillReadUpTo(ctx context.Context, source *UserLogin, readUpTo time.Time) {
++func (portal *Portal) markBackfillReadUpTo(ctx context.Context, source *UserLogin, readUpTo, oldestBackfilled time.Time) {
++	portal.advanceLastRead(ctx, source, readUpTo)
++	if readUpTo.Before(oldestBackfilled) {
++		// None of the backfilled messages were read, and an older message the room already had keeps its own state.
++		return
++	}
+ 	dp := source.User.DoublePuppet(ctx)
+ 	if dp == nil {
+ 		return
+@@ -376,6 +380,9 @@ func (portal *Portal) sendBackfill(
+ 	if err != nil {
+ 		return err
+ 	}
++	if markRead && !inThread {
++		portal.advanceLastRead(ctx, source, messages[len(messages)-1].Timestamp)
++	}
+ 	if done != nil {
+ 		done()
+ 	}

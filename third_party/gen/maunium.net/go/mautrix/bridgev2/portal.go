@@ -1052,6 +1052,19 @@ func (portal *Portal) callReadReceiptHandler(
 	}
 }
 
+// advanceLastRead moves the login's read position in the portal (UserPortal.LastRead) up to readUpTo. The next read
+// receipt from Matrix is handled as reading the messages after the position (MatrixReadReceipt.LastRead), so every
+// read of the user's moves it: one on another device and a backfilled chat's read state, not only one from Matrix.
+func (portal *Portal) advanceLastRead(ctx context.Context, source *UserLogin, readUpTo time.Time) {
+	if readUpTo.IsZero() {
+		return
+	}
+	err := portal.Bridge.DB.UserPortal.AdvanceLastRead(ctx, source.UserLogin, portal.PortalKey, readUpTo)
+	if err != nil {
+		zerolog.Ctx(ctx).Err(err).Time("read_up_to", readUpTo).Msg("Failed to save read position")
+	}
+}
+
 func (portal *Portal) startDisappearingAfterRead(ctx context.Context, source *UserLogin, readUpTo, timestamp time.Time, fromMe bool) {
 	if fromMe {
 		portal.Bridge.DisappearLoop.StartAllBefore(ctx, portal.MXID, readUpTo)
@@ -4075,6 +4088,9 @@ func (portal *Portal) handleRemoteReadReceipt(ctx context.Context, source *UserL
 		soIntent, soIntentOK := intent.(StreamOrderReadingMatrixAPI)
 		if !evtOK || !soIntentOK || sevt.GetReadUpToStreamOrder() == 0 {
 			log.Warn().Msg("No target message found for read receipt")
+			if sender.IsFromMe && threadRootID == "" {
+				portal.advanceLastRead(ctx, source, readUpTo)
+			}
 			return EventHandlingResultIgnored
 		}
 		targetStreamOrder := sevt.GetReadUpToStreamOrder()
@@ -4095,6 +4111,9 @@ func (portal *Portal) handleRemoteReadReceipt(ctx context.Context, source *UserL
 			err = intent.MarkRead(ctx, portal.MXID, lastTarget.MXID, getEventTS(evt))
 		}
 		readUpTo = lastTarget.Timestamp
+	}
+	if sender.IsFromMe && threadRootID == "" {
+		portal.advanceLastRead(ctx, source, readUpTo)
 	}
 	if err != nil {
 		addTargetLog(log.Err(err)).Msg("Failed to bridge read receipt")

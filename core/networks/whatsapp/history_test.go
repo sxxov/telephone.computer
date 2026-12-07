@@ -177,6 +177,113 @@ func TestAnOldWhatsAppChatKeepsItsUnreadCountAtPairing(t *testing.T) {
 	})
 }
 
+// The pairing-history case's account links, and its phone sends the long chat with held messages it received, a minute
+// apart and the newest an hour old, the newest unread of them unread, as its unread count says. Then the user reads the
+// chat here up to its newest message, through the outbox, as the app does when it opens the chat. The connector sends
+// the phone a read for each message the user had not read, so the sender sees every one of them blue, not only the
+// last few seconds' (mautrix-whatsapp reads from bridgev2's read position, the login's user_portal.last_read):
+//
+//   - five unread after three read: a read for the five;
+//   - the same, read on the primary up to the third unread first (its own read-self receipt): a read for the last two;
+//   - more unread than the first screen's worth: a read for each message of that screen. The read position is just
+//     before the screen, since the messages the backfill queue brings later are older than it (What is wrong, slice 13).
+func TestAFirstReadHereReadsEveryMessageTheUserHadNotRead(t *testing.T) {
+	t.Parallel()
+	entries := phone.ReadRecordedCase(t, "pairing-history")
+	notice, chunk := findRecentHistory(t, entries)
+	for _, tc := range []struct {
+		name                      string
+		held, unread, readOnPhone int
+		want                      int
+	}{
+		{name: "five unread", held: 8, unread: 5, want: 5},
+		{name: "five unread, three read on the primary", held: 8, unread: 5, readOnPhone: 3, want: 2},
+		{name: "more unread than the first screen", held: bridge.InitialBackfill + 10, unread: bridge.InitialBackfill + 10,
+			want: bridge.InitialBackfill},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			synctest.Test(t, func(t *testing.T) {
+				h := linkHistory(t, notice)
+				pushed := proto.CloneOf(chunk)
+				conv := pushed.Conversations[slices.IndexFunc(pushed.Conversations, matchChat(longChat))]
+				received := slices.DeleteFunc(conv.Messages, func(msg *waHistorySync.HistorySyncMsg) bool {
+					return isNotice(msg) || msg.GetMessage().GetKey().GetFromMe()
+				})
+				conv.Messages = makeMessages(received, tc.held, 0)
+				newest := time.Now().Add(-time.Hour)
+				for i, msg := range conv.Messages {
+					msg.Message.MessageTimestamp = proto.Uint64(uint64(newest.Add(-time.Duration(i) * time.Minute).Unix()))
+				}
+				conv.LastMsgTimestamp = proto.Uint64(uint64(newest.Unix()))
+				conv.UnreadCount = proto.Uint32(uint32(tc.unread))
+				pushed.Conversations = []*waHistorySync.Conversation{conv}
+				h.push(pushed, notice.Message.GetProtocolMessage().GetHistorySyncNotification(), 0)
+				time.Sleep(settle)
+				if tc.readOnPhone > 0 {
+					h.readOnPhone(conv.Messages[tc.unread-tc.readOnPhone])
+				}
+				h.server.ListReads()
+
+				h.readNewestHere(longChat)
+				var got []string
+				for _, read := range h.server.ListReads() {
+					got = append(got, read.IDs...)
+				}
+				slices.Sort(got)
+				want := listHistoryIDs(conv.Messages[:tc.want])
+				slices.Sort(want)
+				if !slices.Equal(got, want) {
+					t.Errorf("the connector sent reads for %d messages, %v; want the newest %d, %v", len(got), got,
+						tc.want, want)
+				}
+			})
+		})
+	}
+}
+
+// readOnPhone has the account's phone read its chat up to msg, which the chat received, with its read receipts off, as
+// the companion hears it: a read-self receipt from the phone, whose recipient is the chat.
+func (h *linkedHistory) readOnPhone(msg *waHistorySync.HistorySyncMsg) {
+	account := h.notice.Info.Sender
+	chat, err := types.ParseJID(msg.GetMessage().GetKey().GetRemoteJID())
+	if err != nil {
+		h.t.Fatal(err)
+	}
+	err = h.server.ServeReceipt(h.client.Client.Store.GetJID(), &events.Receipt{
+		MessageSource: types.MessageSource{Chat: chat, Sender: types.JID{User: account.User, Server: account.Server},
+			IsFromMe: true},
+		MessageIDs: []types.MessageID{msg.GetMessage().GetKey().GetID()}, Timestamp: time.Now(),
+		Type: types.ReceiptTypeReadSelf, MessageSender: chat})
+	if err != nil {
+		h.t.Fatal(err)
+	}
+	synctest.Wait()
+}
+
+// readNewestHere has the user read chat in this app up to its newest message, as the app does when it opens the chat,
+// and waits for bridgev2 to hand the read to the connector.
+func (h *linkedHistory) readNewestHere(chat types.JID) {
+	ctx := h.t.Context()
+	var row coredb.Chat
+	var parts []coredb.Message
+	err := h.started.store.Read(ctx, func(q *coredb.Queries) (err error) {
+		if row, err = q.LoadChat(ctx, h.findKey(chat)); err != nil {
+			return err
+		}
+		parts, err = q.ListChatParts(ctx, row.ID)
+		return err
+	})
+	if err != nil || len(parts) == 0 {
+		h.t.Fatalf("the parts of %s: %d, %v", chat, len(parts), err)
+	}
+	newest := parts[len(parts)-1]
+	if err := h.started.matrix.ReadViaOutbox(ctx, row.ID, newest.SourceID.String, newest.Part, time.Now()); err != nil {
+		h.t.Fatal(err)
+	}
+	synctest.Wait()
+}
+
 // The pairing-history case's account links, and its phone sends the case's recent history chunk, whose blob the media
 // host no longer keeps (410), as WhatsApp answers for a blob it has expired. The connector asks the phone to upload
 // the chunk again, as WhatsApp Web does (WAWebSendHistSyncServerErrorReceiptJob): one server-error receipt to the

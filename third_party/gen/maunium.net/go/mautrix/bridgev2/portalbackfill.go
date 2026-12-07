@@ -91,9 +91,8 @@ func (portal *Portal) doForwardBackfill(ctx context.Context, source *UserLogin, 
 	err = portal.sendBackfill(ctx, source, resp.Messages, true, resp.MarkRead, false, resp.CompleteCallback)
 	if err != nil {
 		log.Err(err).Msg("Failed to send forward backfill")
-	} else if !resp.MarkRead && !resp.ReadUpTo.IsZero() && !resp.ReadUpTo.Before(resp.Messages[0].Timestamp) &&
-		!portal.isPastUnreadThreshold(resp.Messages) {
-		portal.markBackfillReadUpTo(ctx, source, resp.ReadUpTo)
+	} else if !resp.MarkRead && !resp.ReadUpTo.IsZero() && !portal.isPastUnreadThreshold(resp.Messages) {
+		portal.markBackfillReadUpTo(ctx, source, resp.ReadUpTo, resp.Messages[0].Timestamp)
 	}
 }
 
@@ -102,7 +101,12 @@ func (portal *Portal) isPastUnreadThreshold(messages []*BackfillMessage) bool {
 	return unreadThreshold > 0 && time.Since(messages[len(messages)-1].Timestamp) > unreadThreshold
 }
 
-func (portal *Portal) markBackfillReadUpTo(ctx context.Context, source *UserLogin, readUpTo time.Time) {
+func (portal *Portal) markBackfillReadUpTo(ctx context.Context, source *UserLogin, readUpTo, oldestBackfilled time.Time) {
+	portal.advanceLastRead(ctx, source, readUpTo)
+	if readUpTo.Before(oldestBackfilled) {
+		// None of the backfilled messages were read, and an older message the room already had keeps its own state.
+		return
+	}
 	dp := source.User.DoublePuppet(ctx)
 	if dp == nil {
 		return
@@ -375,6 +379,9 @@ func (portal *Portal) sendBackfill(
 	}
 	if err != nil {
 		return err
+	}
+	if markRead && !inThread {
+		portal.advanceLastRead(ctx, source, messages[len(messages)-1].Timestamp)
 	}
 	if done != nil {
 		done()

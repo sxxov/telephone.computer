@@ -604,7 +604,8 @@ type FetchMessagesResponse struct {
 	// to mark the messages as read immediately after backfilling.
 	MarkRead bool
 	// When sending forward backfill without MarkRead, this field can be set to mark messages
-	// up to this timestamp as read after backfilling.
+	// up to this timestamp as read after backfilling. It becomes the user's read position in the portal
+	// (UserPortal.LastRead) even when it is before the oldest message, which leaves every message unread.
 	ReadUpTo time.Time
 
 	// If further fetches require requests that take longer than normal message fetches, this can be set to true.

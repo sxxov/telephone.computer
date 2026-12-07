@@ -64,6 +64,13 @@ const (
 			    preferred=COALESCE($7, user_portal.preferred),
 			    last_read=COALESCE($8, user_portal.last_read)
 	`
+	advanceLastReadQuery = `
+		INSERT INTO user_portal (bridge_id, user_mxid, login_id, portal_id, portal_receiver, in_space, preferred, last_read)
+		VALUES ($1, $2, $3, $4, $5, false, false, $6)
+		ON CONFLICT (bridge_id, user_mxid, login_id, portal_id, portal_receiver) DO UPDATE
+			SET last_read=excluded.last_read
+			WHERE user_portal.last_read IS NULL OR user_portal.last_read<excluded.last_read
+	`
 	markLoginAsPreferredQuery = `
 		UPDATE user_portal SET preferred=(login_id=$3) WHERE bridge_id=$1 AND user_mxid=$2 AND portal_id=$4 AND portal_receiver=$5
 	`
@@ -128,6 +135,11 @@ func (upq *UserPortalQuery) GetOrCreate(ctx context.Context, login *UserLogin, p
 func (upq *UserPortalQuery) Put(ctx context.Context, up *UserPortal) error {
 	ensureBridgeIDMatches(&up.BridgeID, upq.BridgeID)
 	return upq.Exec(ctx, upsertUserPortalQuery, up.sqlVariables()...)
+}
+
+// AdvanceLastRead sets the login's read position in the portal to lastRead, unless it is already at or after it.
+func (upq *UserPortalQuery) AdvanceLastRead(ctx context.Context, login *UserLogin, portal networkid.PortalKey, lastRead time.Time) error {
+	return upq.Exec(ctx, advanceLastReadQuery, upq.BridgeID, login.UserMXID, login.ID, portal.ID, portal.Receiver, lastRead.UnixNano())
 }
 
 func (upq *UserPortalQuery) MarkAsPreferred(ctx context.Context, login *UserLogin, portal networkid.PortalKey) error {

@@ -702,7 +702,11 @@ func historySyncReadUpTo(messages []*bridgev2.BackfillMessage, unreadCount int) 
 			return messages[i].Timestamp.Add(-time.Nanosecond)
 		}
 	}
-	return time.Time{}
+	if len(messages) == 0 {
+		return time.Time{}
+	}
+	// More messages are unread than the batch holds, so all of the batch is unread.
+	return messages[0].Timestamp.Add(-time.Nanosecond)
 }
 
 func (wa *WhatsAppClient) deleteHistorySyncMessages(ctx context.Context, portalJID types.JID, newestTS, oldestTS uint64) {
