@@ -131,16 +131,17 @@ func tick(t *testing.T, ticker *deferred.Ticker) {
 	}
 }
 
-// A burst of changes rings a device once for each linked account, and once for the server's changes, each under its own
-// collapse key, so one linked account's pushes never hide another's. The next doorbell for each waits until Pace after
-// the last was due: a ring before then is held, and rings at that time.
-func TestABurstRingsADeviceOncePerPace(t *testing.T) {
+// A burst of changes before a doorbell is sent rings a device once for each linked account, and once for the server's
+// changes, each under its own collapse key, so one linked account's pushes never hide another's. After they are sent a
+// linked account's next push rings at once, and the server's changes wait until Pace after the last was due.
+func TestABurstRingsADeviceOncePerLinkedAccountAndPerPace(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		log := sink.New(t)
 		f := control.Open(t)
 		device := registerDevice(t, f, "ana")
-		_, ticker, fcm := startRinger(t, f, log, firebase.AnswerDelivered(), firebase.AnswerDelivered(), firebase.AnswerDelivered())
+		_, ticker, fcm := startRinger(t, f, log, firebase.AnswerDelivered(), firebase.AnswerDelivered(),
+			firebase.AnswerDelivered(), firebase.AnswerDelivered())
 		start := time.Now()
 		for range 5 {
 			for _, l := range []string{reference, ""} {
@@ -154,28 +155,57 @@ func TestABurstRingsADeviceOncePerPace(t *testing.T) {
 		if got := listRung(t, fcm); !slices.Equal(got, burst) {
 			t.Fatalf("the burst rang %v, want %v", got, burst)
 		}
-		if err := ring(t.Context(), f, device, reference); err != nil {
-			t.Fatal(err)
+		time.Sleep(3 * time.Second)
+		for _, l := range []string{reference, ""} {
+			if err := ring(t.Context(), f, device, l); err != nil {
+				t.Fatal(err)
+			}
 		}
-		want := map[string][2]int64{device + "/" + reference: {10_000, 10_000}}
+		want := map[string][2]int64{device + "/" + reference: {3_000, 3_000}, device + "/": {10_000, 10_000}}
 		if got := listPending(t, f, start); !maps.Equal(got, want) {
-			t.Errorf("after a ring within the pace, control.db holds %v, want %v", got, want)
+			t.Errorf("after a ring 3 s after the doorbells, control.db holds %v, want the linked account's due at once "+
+				"and the server's after the pace", got)
 		}
-		time.Sleep(push.Pace - time.Millisecond)
 		tick(t, ticker)
-		if got := listRung(t, fcm); len(got) != 2 {
+		if got := listRung(t, fcm); len(got) != 3 || got[0] != burst[0] {
+			t.Fatalf("3 s after the burst, FCM rang %v, want the linked account's second doorbell with no wait", got)
+		}
+		time.Sleep(push.Pace - 3*time.Second - time.Millisecond)
+		tick(t, ticker)
+		if got := listRung(t, fcm); len(got) != 3 {
 			t.Fatalf("a millisecond before the pace ends, FCM rang %v, want nothing more", got)
 		}
 		time.Sleep(time.Millisecond)
 		tick(t, ticker)
-		if got := listRung(t, fcm); len(got) != 3 || got[0] != burst[0] {
-			t.Fatalf("once the pace ends, FCM rang %v, want the linked account's second doorbell", got)
+		if got := listRung(t, fcm); len(got) != 4 {
+			t.Fatalf("once the pace ends, FCM rang %v, want the server's second doorbell", got)
+		}
+	})
+}
+
+// A linked account's pushes before its doorbell is claimed fold into it: one doorbell, due when the first push came.
+func TestLinkedAccountPushesBeforeTheDoorbellIsClaimedGiveOne(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		f := control.Open(t)
+		device := registerDevice(t, f, "ana")
+		start := time.Now()
+		for range 3 {
+			if err := ring(t.Context(), f, device, reference); err != nil {
+				t.Fatal(err)
+			}
+			time.Sleep(time.Second)
+		}
+		want := map[string][2]int64{device + "/" + reference: {0, 0}}
+		if got := listPending(t, f, start); !maps.Equal(got, want) {
+			t.Errorf("three pushes before the doorbell was claimed left control.db holding %v, want %v", got, want)
 		}
 	})
 }
 
 // A doorbell is a row of control.db's, scheduled in the transaction that rings it, so a restart before it is sent
-// loses none: the restarted server sends it. Its pace is in control.db too, so the restart rings no doorbell twice.
+// loses none: the restarted server sends it. The server's pace is in control.db too, so the restart rings no doorbell
+// twice.
 func TestADoorbellSurvivesARestart(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
@@ -203,23 +233,30 @@ func TestADoorbellSurvivesARestart(t *testing.T) {
 				t.Error(err)
 			}
 		})
-		_, ticker, fcm := startRinger(t, after, log, firebase.AnswerDelivered())
+		_, ticker, fcm := startRinger(t, after, log, firebase.AnswerDelivered(), firebase.AnswerDelivered())
 		tick(t, ticker)
 		if got, want := listRung(t, fcm), []rang{{"fcm-ana", "linked:" + reference, reference}}; !slices.Equal(got, want) {
 			t.Fatalf("after the restart, FCM rang %v, want the one doorbell rung before it", got)
 		}
-		if err := ring(t.Context(), after, device, reference); err != nil {
+		if err := ring(t.Context(), after, device, ""); err != nil {
 			t.Fatal(err)
 		}
 		tick(t, ticker)
-		if got := listRung(t, fcm); len(got) != 1 {
-			t.Errorf("a ring at once after the restart rang %v, want it held to the pace", got)
+		if got := listRung(t, fcm); len(got) != 2 {
+			t.Errorf("a server change after the restart rang %v, want its first doorbell", got)
+		}
+		if err := ring(t.Context(), after, device, ""); err != nil {
+			t.Fatal(err)
+		}
+		tick(t, ticker)
+		if got := listRung(t, fcm); len(got) != 2 {
+			t.Errorf("a second server change at once after the restart rang %v, want it held to the pace", got)
 		}
 	})
 }
 
-// A ring while the doorbell is being sent gets a doorbell of its own, Pace after the one in flight, which keeps when
-// the first fell due: a change committed during a send is not folded into it.
+// A ring while the doorbell is being sent gets a doorbell of its own, due at once, which keeps when the first fell due:
+// a change committed during a send is not folded into it.
 func TestARingDuringASendGetsItsOwnDoorbell(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
@@ -240,12 +277,11 @@ func TestARingDuringASendGetsItsOwnDoorbell(t *testing.T) {
 			t.Fatal(err)
 		}
 		tick(t, ticker)
-		want := map[string][2]int64{device + "/" + reference: {10_000, 0}}
+		want := map[string][2]int64{device + "/" + reference: {0, 0}}
 		if got := listPending(t, f, start); !maps.Equal(got, want) {
-			t.Fatalf("after a ring during the send, control.db holds %v, want a doorbell Pace later that keeps when "+
+			t.Fatalf("after a ring during the send, control.db holds %v, want a doorbell due at once that keeps when "+
 				"the first fell due", got)
 		}
-		time.Sleep(push.Pace)
 		tick(t, ticker)
 		if got := listRung(t, fcm); len(got) != 2 {
 			t.Errorf("FCM rang %v, want the doorbell and the one rung during its send", got)

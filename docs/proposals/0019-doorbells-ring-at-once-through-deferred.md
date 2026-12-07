@@ -19,6 +19,8 @@ commits loses it.
    pending, it schedules one due at `max(now, rung_at + 10 s)` and sets `rung_at` to that time. A claimed row is
    replaced with a new id but keeps its `first_due_at`, so a ring during a send gets its own doorbell, and one that
    keeps failing still ages into §7.10's alert. Three statements, no network, no state in memory.
+   **Superseded for linked accounts (V2-331):** a linked account's ring folds only into an unclaimed doorbell and is
+   otherwise due now, so no `rung_at` is kept for it; the server's changes keep the pace.
 3. **`DeferredKind`** (the contracts engineer's ruling, who owns its gen entries, pairing check and arch test):
    `schema/server/v1/deferred.proto`, generated only into `server/gen/server/v1`, never `shared/gen`; buf lint and
    breaking hold it, and `tools/cmd/sensitivity` refuses CONTENT and SECRET there. Each kind's payload is its own

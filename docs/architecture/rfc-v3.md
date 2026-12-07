@@ -1145,8 +1145,9 @@ yet" from "no reply needed" (SU-6, S11).
   Window commits, invalidations and cache writes bump `chat_version`.
 - **Doorbells are durable and coalesced.**
   - Writes put doorbell rows in `deferred`, keyed by device and linked account, so a restart loses none.
-  - Each device gets at most one doorbell per 10 s for each linked account and one for the server's changes, each with
-    its own collapse id, so one linked account's pushes never hide another's.
+  - A linked account's push folds only into a doorbell not yet claimed; once that one is sent, the next push rings
+    at once. A device gets at most one doorbell per 10 s for the server's changes. Each has its own collapse id, so
+    one linked account's pushes never hide another's.
   - Chat doorbells go only to devices whose user has that canonical chat: the uploader's other phones (ID-3) and
     members who share the source group (C40).
 - This meets C120's requirement ("devices learn of server changes without polling"). It deletes `change_entries`,

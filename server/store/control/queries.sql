@@ -258,13 +258,11 @@ SELECT rung_at FROM push_registrations WHERE device_id = @device_id;
 -- Records when the doorbell for the server's own changes to a device was last due.
 UPDATE push_registrations SET rung_at = @rung_at WHERE device_id = @device_id;
 
--- name: ReadLinkedAccountRungAt :one
--- When the doorbell for a linked account on a device was last due.
-SELECT rung_at FROM push_linked_accounts WHERE device_id = @device_id AND linked_account = @linked_account;
-
--- name: SetLinkedAccountRungAt :exec
--- Records when the doorbell for a linked account on a device was last due.
-UPDATE push_linked_accounts SET rung_at = @rung_at WHERE device_id = @device_id AND linked_account = @linked_account;
+-- name: CheckPushLinkedAccount :one
+-- Whether a linked account has a web push endpoint on a device, which a doorbell for it needs.
+SELECT EXISTS (
+  SELECT 1 FROM push_linked_accounts WHERE device_id = @device_id AND linked_account = @linked_account
+) AS has_endpoint;
 
 -- name: ListRegisteredDevices :many
 -- A user's devices that the server rings.

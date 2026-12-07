@@ -65,7 +65,6 @@ type PushLinkedAccount struct {
 	LinkedAccount string
 	Secret        string
 	SetAt         int64
-	RungAt        int64
 }
 
 type PushRegistration struct {

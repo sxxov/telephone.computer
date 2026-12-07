@@ -18,8 +18,8 @@ import (
 	"telephone.computer/shared/logging"
 )
 
-// Pace is the least time between two doorbells to one device for one linked account, or for the server's changes (RFC
-// §7.8).
+// Pace is the least time between two doorbells to one device for the server's changes (RFC §7.8). A linked account's
+// are never paced: its pushes fold only into a doorbell not yet claimed.
 const Pace = 10 * time.Second
 
 // The collapse keys of a device's doorbells: collapseServer for the server's own, collapseLinked and its reference for
@@ -33,44 +33,42 @@ const (
 
 // Ring schedules a doorbell for device naming the linked account reference names, or for the server's own changes when
 // reference is empty, in the caller's transaction, so a restart loses none (proposal 0019). A doorbell not yet claimed
-// absorbs it. Otherwise one is scheduled Pace after the last one's due time, or now, whichever is later, and that time
-// becomes the last one's. A doorbell in flight, or backing off, is replaced by a new row that keeps when it first fell
-// due, so a change committed while one is sent gets one of its own, and one that keeps failing still ages into the
-// deferred-queue alert. A device with no registration, or a linked account with no endpoint on it, has nothing to ring.
+// absorbs it. Otherwise a linked account's is due now, so the second message of a burst rings as fast as the first, and
+// the server's is due Pace after the last one's due time, or now, whichever is later, and that time becomes the last
+// one's. A doorbell in flight, or backing off, is replaced by a new row that keeps when it first fell due, so a change
+// committed while one is sent gets one of its own, and one that keeps failing still ages into the deferred-queue alert.
+// A device with no registration, or a linked account with no endpoint on it, has nothing to ring.
 func Ring(ctx context.Context, q *controldb.Queries, device, reference string, now time.Time) error {
-	var rungAt int64
-	var err error
+	due := now.UnixMilli()
 	if reference == "" {
-		rungAt, err = q.ReadDeviceRungAt(ctx, device)
+		rungAt, err := q.ReadDeviceRungAt(ctx, device)
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		due = max(due, rungAt+Pace.Milliseconds())
 	} else {
-		rungAt, err = q.ReadLinkedAccountRungAt(ctx, controldb.ReadLinkedAccountRungAtParams{
+		hasEndpoint, err := q.CheckPushLinkedAccount(ctx, controldb.CheckPushLinkedAccountParams{
 			DeviceID: device, LinkedAccount: reference,
 		})
-	}
-	if errors.Is(err, sql.ErrNoRows) {
-		return nil
-	}
-	if err != nil {
-		return err
+		if err != nil || !hasEndpoint {
+			return err
+		}
 	}
 	bell := &serverv1.Doorbell{DeviceId: device, Login: reference}
 	payload, err := proto.MarshalOptions{Deterministic: true}.Marshal(bell)
 	if err != nil {
 		return err
 	}
-	due := max(now.UnixMilli(), rungAt+Pace.Milliseconds())
 	scheduled, err := q.ScheduleDeferredOnce(ctx, controldb.ScheduleDeferredOnceParams{
 		Kind: serverv1.DeferredKind_DEFERRED_KIND_DOORBELL, Key: device + "/" + reference, DueAt: due, Payload: payload,
 	})
-	if err != nil || scheduled == 0 {
+	if err != nil || scheduled == 0 || reference != "" {
 		return err
 	}
-	if reference == "" {
-		return q.SetDeviceRungAt(ctx, controldb.SetDeviceRungAtParams{DeviceID: device, RungAt: due})
-	}
-	return q.SetLinkedAccountRungAt(ctx, controldb.SetLinkedAccountRungAtParams{
-		DeviceID: device, LinkedAccount: reference, RungAt: due,
-	})
+	return q.SetDeviceRungAt(ctx, controldb.SetDeviceRungAtParams{DeviceID: device, RungAt: due})
 }
 
 // RingUser rings each of user's registered devices for the server's own changes, in the transaction that changed what

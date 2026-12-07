@@ -133,6 +133,25 @@ func (q *Queries) CheckDeviceSignedIn(ctx context.Context, id string) (bool, err
 	return signed_in, err
 }
 
+const checkPushLinkedAccount = `-- name: CheckPushLinkedAccount :one
+SELECT EXISTS (
+  SELECT 1 FROM push_linked_accounts WHERE device_id = ?1 AND linked_account = ?2
+) AS has_endpoint
+`
+
+type CheckPushLinkedAccountParams struct {
+	DeviceID      string
+	LinkedAccount string
+}
+
+// Whether a linked account has a web push endpoint on a device, which a doorbell for it needs.
+func (q *Queries) CheckPushLinkedAccount(ctx context.Context, arg CheckPushLinkedAccountParams) (bool, error) {
+	row := q.db.QueryRowContext(ctx, checkPushLinkedAccount, arg.DeviceID, arg.LinkedAccount)
+	var has_endpoint bool
+	err := row.Scan(&has_endpoint)
+	return has_endpoint, err
+}
+
 const checkPushTokenProven = `-- name: CheckPushTokenProven :one
 SELECT EXISTS (
   SELECT 1 FROM push_registrations WHERE device_id = ?1 AND gateway = ?2 AND token = ?3
@@ -762,23 +781,6 @@ func (q *Queries) ReadDeviceRungAt(ctx context.Context, deviceID string) (int64,
 	return rung_at, err
 }
 
-const readLinkedAccountRungAt = `-- name: ReadLinkedAccountRungAt :one
-SELECT rung_at FROM push_linked_accounts WHERE device_id = ?1 AND linked_account = ?2
-`
-
-type ReadLinkedAccountRungAtParams struct {
-	DeviceID      string
-	LinkedAccount string
-}
-
-// When the doorbell for a linked account on a device was last due.
-func (q *Queries) ReadLinkedAccountRungAt(ctx context.Context, arg ReadLinkedAccountRungAtParams) (int64, error) {
-	row := q.db.QueryRowContext(ctx, readLinkedAccountRungAt, arg.DeviceID, arg.LinkedAccount)
-	var rung_at int64
-	err := row.Scan(&rung_at)
-	return rung_at, err
-}
-
 const readPushRegistration = `-- name: ReadPushRegistration :one
 SELECT gateway, token FROM push_registrations WHERE device_id = ?1
 `
@@ -1079,22 +1081,6 @@ type SetLinkParams struct {
 // Gives a Space its invite link, replacing the one before.
 func (q *Queries) SetLink(ctx context.Context, arg SetLinkParams) error {
 	_, err := q.db.ExecContext(ctx, setLink, arg.SpaceID, arg.Token, arg.ExpiresAt)
-	return err
-}
-
-const setLinkedAccountRungAt = `-- name: SetLinkedAccountRungAt :exec
-UPDATE push_linked_accounts SET rung_at = ?1 WHERE device_id = ?2 AND linked_account = ?3
-`
-
-type SetLinkedAccountRungAtParams struct {
-	RungAt        int64
-	DeviceID      string
-	LinkedAccount string
-}
-
-// Records when the doorbell for a linked account on a device was last due.
-func (q *Queries) SetLinkedAccountRungAt(ctx context.Context, arg SetLinkedAccountRungAtParams) error {
-	_, err := q.db.ExecContext(ctx, setLinkedAccountRungAt, arg.RungAt, arg.DeviceID, arg.LinkedAccount)
 	return err
 }
 
