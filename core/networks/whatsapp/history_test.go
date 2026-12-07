@@ -28,6 +28,7 @@ import (
 	"telephone.computer/core/replay"
 	coredb "telephone.computer/core/store/gen"
 	"telephone.computer/shared/canon"
+	"telephone.computer/shared/harness/sink"
 )
 
 // The pairing-history case's chats the history replay varies: one whose history is long; the account's own chat,
@@ -241,6 +242,48 @@ func TestADeleteForMeOnThePhoneLeavesNoTraceOfTheMessage(t *testing.T) {
 		want := []string{held[0], held[2]}
 		if got := h.listMessageIDs(longChat); !slices.Equal(got, want) {
 			t.Errorf("after a delete for me of %s the core holds %v; want %v, no row of it", deleted, got, want)
+		}
+		if errs := h.started.logged.String(); errs != "" {
+			t.Errorf("bridgev2 or the connector logged errors: %s", errs)
+		}
+	})
+}
+
+// The pairing-history case's account links, its phone sends the long chat's history, and then the user sends a text
+// in the chat from the phone with a 1 s disappearing timer. The text shows here, and once its timer runs out it leaves
+// no row, as it leaves no trace in WhatsApp; the history stays.
+func TestADisappearingMessageLeavesNoTraceOnceItsTimerRunsOut(t *testing.T) {
+	t.Parallel()
+	entries := phone.ReadRecordedCase(t, "pairing-history")
+	notice, chunk := findRecentHistory(t, entries)
+	synctest.Test(t, func(t *testing.T) {
+		h := linkHistory(t, notice)
+		conv := h.pushReceived(chunk, 3, 0, time.Now().Add(-time.Hour))
+		time.Sleep(settle)
+		held := listHistoryIDs(conv.GetMessages())
+
+		account := types.JID{User: notice.Info.Sender.User, Server: notice.Info.Sender.Server}
+		text := &waE2E.Message{ExtendedTextMessage: &waE2E.ExtendedTextMessage{Text: proto.String(sink.Sentinel),
+			ContextInfo: &waE2E.ContextInfo{Expiration: proto.Uint32(1)}}}
+		const id = "3EB0DD0000000000"
+		err := h.server.ServePhoneMessage(h.client.Client.Store.GetJID(), &events.Message{
+			Info: types.MessageInfo{MessageSource: types.MessageSource{Chat: longChat, Sender: account, IsFromMe: true},
+				ID: id, Timestamp: time.Now(), Type: "text"},
+			RawMessage: &waE2E.Message{DeviceSentMessage: &waE2E.DeviceSentMessage{
+				DestinationJID: proto.String(longChat.String()), Message: text}},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		synctest.Wait()
+		if got, want := h.listMessageIDs(longChat), append(slices.Clone(held), id); !slices.Equal(got, want) {
+			t.Fatalf("once the text arrives the core holds %v; want %v", got, want)
+		}
+
+		time.Sleep(2 * time.Second)
+		synctest.Wait()
+		if got := h.listMessageIDs(longChat); !slices.Equal(got, held) {
+			t.Errorf("once the text's timer ran out the core holds %v; want %v, no row of it", got, held)
 		}
 		if errs := h.started.logged.String(); errs != "" {
 			t.Errorf("bridgev2 or the connector logged errors: %s", errs)

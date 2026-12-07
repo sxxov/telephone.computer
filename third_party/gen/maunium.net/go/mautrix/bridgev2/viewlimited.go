@@ -81,7 +81,11 @@ func (br *Bridge) sendViewLimitedUpdate(ctx context.Context, roomID id.RoomID, e
 
 func (br *Bridge) sendDisappearRedaction(ctx context.Context, roomID id.RoomID, eventID id.EventID, viewLimited bool) (*mautrix.RespSendEvent, error) {
 	content := &event.Content{
-		Parsed: &event.RedactionEventContent{Redacts: eventID, Reason: "Message disappeared"},
+		Parsed: &event.RedactionEventContent{
+			Redacts:               eventID,
+			Reason:                "Message disappeared",
+			DontRenderPlaceholder: !viewLimited,
+		},
 	}
 	var extra *MatrixSendExtra
 	if viewLimited {

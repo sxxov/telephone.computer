@@ -1,0 +1,29 @@
+Subject: [PATCH] bridgev2: hide the placeholder of a disappeared message
+
+Upstream: not sent. The pull request below is the owner's to send (O-2).
+
+When a disappearing message's timer runs out, the disappearing loop redacts it with the reason "Message disappeared"
+and nothing else. A client that draws a placeholder for a redacted event (as Beeper and most Matrix clients do) then
+shows "This message was deleted" where the message was. The networks with disappearing messages (WhatsApp, Signal,
+Instagram, Messenger) leave no trace of a message whose timer ran out, and bridgev2 already has the flag that says
+so: `RedactionEventContent.DontRenderPlaceholder` (`com.beeper.dont_render_redacted_placeholder`), which a
+`MessageRemove` with `HidePlaceholder` sets.
+
+This sets it on a disappearing message's redaction. A view-limited message's redaction is unchanged: it keeps
+`com.beeper.view_limited` and no flag, so a client can still show that the media was opened.
+---
+--- a/bridgev2/viewlimited.go
++++ b/bridgev2/viewlimited.go
+@@ -81,7 +81,11 @@
+
+ func (br *Bridge) sendDisappearRedaction(ctx context.Context, roomID id.RoomID, eventID id.EventID, viewLimited bool) (*mautrix.RespSendEvent, error) {
+ 	content := &event.Content{
+-		Parsed: &event.RedactionEventContent{Redacts: eventID, Reason: "Message disappeared"},
++		Parsed: &event.RedactionEventContent{
++			Redacts:               eventID,
++			Reason:                "Message disappeared",
++			DontRenderPlaceholder: !viewLimited,
++		},
+ 	}
+ 	var extra *MatrixSendExtra
+ 	if viewLimited {
