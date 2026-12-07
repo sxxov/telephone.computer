@@ -17,6 +17,7 @@ import (
 	"telephone.computer/shared/harness/sink"
 	"telephone.computer/shared/harness/templates"
 	"telephone.computer/shared/logging"
+	"telephone.computer/shared/refusal"
 )
 
 // ServeState's client reaches the function through the generated handler with no session, and the call is logged to
@@ -79,7 +80,7 @@ func TestAdmitRunsACallAsItsSession(t *testing.T) {
 		t.Fatalf("a call with ana's session is admitted with %v; want it as %+v", err, want)
 	}
 	_, err = endpoint.Admit(ctx, f, apiv1connect.DeviceServiceListProcedure, "")
-	if !errors.Is(err, session.ErrSignIn) {
-		t.Errorf("a call with no session is admitted with %v; want %v", err, session.ErrSignIn)
+	if !errors.Is(err, refusal.ErrSignIn) {
+		t.Errorf("a call with no session is admitted with %v; want %v", err, refusal.ErrSignIn)
 	}
 }

@@ -15,7 +15,6 @@ import (
 	"telephone.computer/server/api/gen/api/v1/apiv1server"
 	"telephone.computer/server/harness/endpoint"
 	"telephone.computer/server/harness/handler"
-	"telephone.computer/server/harness/host"
 	"telephone.computer/server/identity/session"
 	"telephone.computer/server/store"
 	apiv1 "telephone.computer/shared/gen/api/v1"
@@ -24,6 +23,7 @@ import (
 	"telephone.computer/shared/harness/templates"
 	"telephone.computer/shared/logging"
 	"telephone.computer/shared/procedure"
+	"telephone.computer/shared/refusal"
 )
 
 // control is control.db as the server opens it.
@@ -67,8 +67,8 @@ func TestTheGateAdmitsOnlyALiveSession(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			_, err := call(t.Context(), apiv1connect.DeviceServiceListProcedure, authorization)
-			if !errors.Is(err, session.ErrSignIn) {
-				t.Fatalf("the call = %v, want %v", err, session.ErrSignIn)
+			if !errors.Is(err, refusal.ErrSignIn) {
+				t.Fatalf("the call = %v, want %v", err, refusal.ErrSignIn)
 			}
 			if form, holds := sink.FindSentinel(err.Error()); holds || strings.Contains(err.Error(), live) {
 				t.Errorf("the refusal quotes the session %s: %v", form, err)
@@ -173,7 +173,7 @@ func TestARefusalSaysSignedOut(t *testing.T) {
 	t.Parallel()
 	err := session.RefuseSignedOut()
 	var refused *connect.Error
-	if !errors.As(err, &refused) || !errors.Is(err, session.ErrSignIn) {
+	if !errors.As(err, &refused) || !errors.Is(err, refusal.ErrSignIn) {
 		t.Fatalf("RefuseSignedOut = %v, want a *connect.Error wrapping ErrSignIn", err)
 	}
 	if refused.Code() != connect.CodeUnauthenticated {
@@ -182,7 +182,7 @@ func TestARefusalSaysSignedOut(t *testing.T) {
 	if count := len(refused.Details()); count != 1 {
 		t.Fatalf("refusal has %d details, want one SignedOut", count)
 	}
-	if !host.FindSignedOut(err) {
+	if !refusal.FindSignedOut(err) {
 		t.Error("the refusal's detail did not decode as SignedOut")
 	}
 }

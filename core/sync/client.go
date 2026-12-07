@@ -16,6 +16,7 @@ import (
 	apiv1 "telephone.computer/shared/gen/api/v1"
 	"telephone.computer/shared/gen/api/v1/apiv1connect"
 	"telephone.computer/shared/procedure"
+	"telephone.computer/shared/refusal"
 )
 
 // errNoOutcome fails a call whose read of the session token the host answered with no outcome, neither the token nor
@@ -201,7 +202,7 @@ func (c *Client) authorizeSession(host corev1.PlatformHostService) connect.Unary
 			case *corev1.ReadSecretResponse_Found_:
 				req.Header().Set("Authorization", "Bearer "+outcome.Found.GetValue())
 				res, err := next(ctx, req)
-				if !isRefusedSignedOut(err) {
+				if !refusal.FindSignedOut(err) {
 					return res, err
 				}
 				if c.windows != nil {
@@ -214,21 +215,4 @@ func (c *Client) authorizeSession(host corev1.PlatformHostService) connect.Unary
 			return nil, errNoOutcome
 		}
 	}
-}
-
-// isRefusedSignedOut reports whether err is our server's refusal of the session, by its SignedOut detail alone: SignIn
-// and DeleteAccount answer Unauthenticated, with no detail, for a provider's token that fails while the session lives.
-func isRefusedSignedOut(err error) bool {
-	var refused *connect.Error
-	if !errors.As(err, &refused) {
-		return false
-	}
-	for _, detail := range refused.Details() {
-		if value, err := detail.Value(); err == nil {
-			if _, ok := value.(*apiv1.SignedOut); ok {
-				return true
-			}
-		}
-	}
-	return false
 }

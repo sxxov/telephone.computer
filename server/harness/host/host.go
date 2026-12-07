@@ -14,8 +14,6 @@ import (
 	"os"
 	"path/filepath"
 
-	"connectrpc.com/connect"
-
 	"telephone.computer/server"
 	"telephone.computer/server/config"
 	"telephone.computer/server/harness/disk"
@@ -98,21 +96,6 @@ func SignInDev(subject string) (*apiv1.SignInRequest, error) {
 	}
 	req.Device = &apiv1.DeviceDescription{Platform: apiv1.Platform_PLATFORM_MACOS, Model: "Mac16,1"}
 	return req, nil
-}
-
-// FindSignedOut checks the typed detail that distinguishes a lost session from a rejected provider token.
-func FindSignedOut(err error) bool {
-	var refused *connect.Error
-	if !errors.As(err, &refused) {
-		return false
-	}
-	for _, detail := range refused.Details() {
-		value, err := detail.Value()
-		if _, ok := value.(*apiv1.SignedOut); err == nil && ok {
-			return true
-		}
-	}
-	return false
 }
 
 // SeedReplica builds v in dir, a host's data directory, and copies it into the replica in the directory bucket, as the

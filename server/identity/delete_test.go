@@ -21,6 +21,7 @@ import (
 	apiv1 "telephone.computer/shared/gen/api/v1"
 	"telephone.computer/shared/gen/api/v1/apiv1connect"
 	"telephone.computer/shared/harness/sink"
+	"telephone.computer/shared/refusal"
 	"telephone.computer/shared/sensitive"
 )
 
@@ -140,7 +141,7 @@ func TestDeletingAnAccountSignsEveryDeviceOutAndLogsIt(t *testing.T) {
 	}
 	for _, gone := range []string{phone, laptop} {
 		if _, err := endpoint.Admit(ctx, s.control, apiv1connect.DeviceServiceListProcedure, gone); !errors.Is(err,
-			session.ErrSignIn) {
+			refusal.ErrSignIn) {
 			t.Errorf("a deleted account's session = %v; want refused", err)
 		}
 	}
@@ -219,7 +220,7 @@ func TestADeletionAnswersOnceTheBucketHoldsIt(t *testing.T) {
 					err)
 			}
 			if _, err := endpoint.Admit(ctx, s.control, apiv1connect.DeviceServiceListProcedure, phone); !errors.Is(
-				err, session.ErrSignIn) {
+				err, refusal.ErrSignIn) {
 				t.Errorf("while the call waits for the bucket, its session = %v; want refused from the commit on", err)
 			}
 		})
@@ -301,7 +302,7 @@ func TestADeletionFromADeviceSignedOutMeanwhileIsRefusedAsSignedOut(t *testing.T
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.DeleteAccount(phoneCtx, req); !errors.Is(err, session.ErrSignIn) {
+	if _, err := s.DeleteAccount(phoneCtx, req); !errors.Is(err, refusal.ErrSignIn) {
 		t.Fatalf("DeleteAccount from a device signed out meanwhile = %v; want refused as signed out", err)
 	}
 	if _, err := listDevices(ctx, s, laptop); err != nil {

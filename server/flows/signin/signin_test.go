@@ -17,6 +17,7 @@ import (
 	"telephone.computer/shared/gen/api/v1/apiv1connect"
 	"telephone.computer/shared/harness/sink"
 	"telephone.computer/shared/logging"
+	"telephone.computer/shared/refusal"
 )
 
 // The dev client's path through the composed server: a dev token signs in on a staging server, its session lists
@@ -141,7 +142,7 @@ func TestOnlyALostSessionAnswersSignedOut(t *testing.T) {
 			if count := len(refused.Details()); count != test.wantDetails {
 				t.Fatalf("refusal has %d details, want %d", count, test.wantDetails)
 			}
-			if test.wantDetails == 1 && !host.FindSignedOut(refused) {
+			if test.wantDetails == 1 && !refusal.FindSignedOut(refused) {
 				t.Error("the refusal's detail did not decode as SignedOut")
 			}
 		})

@@ -19,6 +19,7 @@ import (
 	apiv1 "telephone.computer/shared/gen/api/v1"
 	"telephone.computer/shared/gen/api/v1/apiv1connect"
 	"telephone.computer/shared/harness/stub"
+	"telephone.computer/shared/refusal"
 )
 
 // Server is our server's base URL in every test, which the strict stub matches.
@@ -150,15 +151,9 @@ func RefuseState(res stub.Response) (stub.Exchange, error) {
 }
 
 // RefuseSignedOut is the server's session gate refusing a call whose session is not live, as of a device revoked,
-// signed out or deleted: Unauthenticated with the SignedOut detail, as server/identity/session writes it.
+// signed out or deleted, as server/identity/session builds it (shared/refusal).
 func RefuseSignedOut() (stub.Response, error) {
-	detail, err := connect.NewErrorDetail(&apiv1.SignedOut{})
-	if err != nil {
-		return stub.Response{}, err
-	}
-	refused := connect.NewError(connect.CodeUnauthenticated, errors.New("refused"))
-	refused.AddDetail(detail)
-	return stub.AnswerConnectError(refused)
+	return stub.AnswerConnectError(refusal.BuildSignedOut())
 }
 
 // RefuseUnauthenticated is the server refusing a call with Unauthenticated and no detail, as it refuses a provider's

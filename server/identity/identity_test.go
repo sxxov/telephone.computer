@@ -32,6 +32,7 @@ import (
 	"telephone.computer/shared/harness/stub"
 	"telephone.computer/shared/harness/templates"
 	"telephone.computer/shared/logging"
+	"telephone.computer/shared/refusal"
 	"telephone.computer/shared/sensitive"
 )
 
@@ -425,8 +426,8 @@ func TestASessionThatSignedOutIsRefusedAtOnce(t *testing.T) {
 			t.Fatal(err)
 		}
 		_, err = endpoint.Admit(ctx, s.control, apiv1connect.DeviceServiceListProcedure, gone)
-		if !errors.Is(err, session.ErrSignIn) {
-			t.Errorf("a session that signed out = %v, want %v", err, session.ErrSignIn)
+		if !errors.Is(err, refusal.ErrSignIn) {
+			t.Errorf("a session that signed out = %v, want %v", err, refusal.ErrSignIn)
 		}
 		if form, holds := sink.FindSentinel(err.Error()); holds || strings.Contains(err.Error(), gone) {
 			t.Errorf("the refusal quotes the session %s: %v", form, err)
@@ -514,7 +515,7 @@ func TestARevocationAnswersOnceTheBucketHoldsIt(t *testing.T) {
 		landing.RunDuring(func() {
 			for _, gone := range sessions {
 				_, err := endpoint.Admit(ctx, s.control, apiv1connect.DeviceServiceListProcedure, gone)
-				if !errors.Is(err, session.ErrSignIn) {
+				if !errors.Is(err, refusal.ErrSignIn) {
 					t.Errorf("while the call waits for the bucket, its session = %v; want refused from the commit on", err)
 				}
 			}
