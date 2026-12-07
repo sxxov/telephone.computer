@@ -311,6 +311,67 @@ func TestADeleteForEveryoneOnThePhoneLeavesItsTombstone(t *testing.T) {
 	})
 }
 
+// The pairing-history case's account links, and its phone sends the long chat with two of its three messages unread.
+// The user marks the chat unread on the phone: WhatsApp keeps its unread messages and their ticks and adds the unread
+// dot, so the chat here does the same. Then the user marks it read on the phone, which reads the chat here and takes
+// the dot away.
+func TestAChatMarkedUnreadOnThePhoneIsUnreadHereUntilItIsMarkedRead(t *testing.T) {
+	t.Parallel()
+	entries := phone.ReadRecordedCase(t, "pairing-history")
+	notice, chunk := findRecentHistory(t, entries)
+	synctest.Test(t, func(t *testing.T) {
+		h := linkHistory(t, notice)
+		const unread = 2
+		h.pushReceived(chunk, 3, unread, time.Now().Add(-time.Hour))
+		time.Sleep(settle)
+		before, beforeParts := h.loadChat(longChat)
+		if before.Unread != unread || before.MarkedUnread {
+			t.Fatalf("before the mark the chat has %d unread, marked unread %v; want %d, not marked",
+				before.Unread, before.MarkedUnread, unread)
+		}
+
+		h.markOnPhone(longChat, false)
+		row, parts := h.loadChat(longChat)
+		if !row.MarkedUnread || row.Unread != unread {
+			t.Errorf("after a mark unread on the phone the chat has %d unread, marked unread %v; want %d, marked",
+				row.Unread, row.MarkedUnread, unread)
+		}
+		if len(parts) != len(beforeParts) {
+			t.Fatalf("after a mark unread on the phone the chat holds %d messages; want the %d it held",
+				len(parts), len(beforeParts))
+		}
+		for i := range parts {
+			if parts[i].Status != beforeParts[i].Status {
+				t.Errorf("after a mark unread on the phone message %d is %v; want it as it was, %v",
+					i, parts[i].Status, beforeParts[i].Status)
+			}
+		}
+
+		h.markOnPhone(longChat, true)
+		if row, _ := h.loadChat(longChat); row.MarkedUnread || row.Unread != 0 {
+			t.Errorf("after a mark read on the phone the chat has %d unread, marked unread %v; want none, not marked",
+				row.Unread, row.MarkedUnread)
+		}
+		if errs := h.started.logged.String(); errs != "" {
+			t.Errorf("bridgev2 or the connector logged errors: %s", errs)
+		}
+	})
+}
+
+// markOnPhone has the account's phone mark chat read or unread, which WhatsApp tells the companion as an app-state
+// mutation, and waits for the core to write it.
+func (h *linkedHistory) markOnPhone(chat types.JID, read bool) {
+	err := h.server.ServeAppState(h.client.Client.Store.GetJID(), &events.AppState{
+		Index: []string{appstate.IndexMarkChatAsRead, chat.String()},
+		SyncActionValue: &waSyncAction.SyncActionValue{Timestamp: proto.Int64(time.Now().UnixMilli()),
+			MarkChatAsReadAction: &waSyncAction.MarkChatAsReadAction{Read: proto.Bool(read)}},
+	})
+	if err != nil {
+		h.t.Fatal(err)
+	}
+	synctest.Wait()
+}
+
 // sendFromPhone has the account's phone send msg in chat with id, as the user, in the device-sent envelope WhatsApp
 // gives a companion what its primary sent; edit is the stanza's edit attribute, such as a revoke's.
 func (h *linkedHistory) sendFromPhone(chat types.JID, id types.MessageID, edit types.EditAttribute, msg *waE2E.Message) {
