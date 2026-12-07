@@ -34,6 +34,7 @@ import (
 	"telephone.computer/core"
 	corev1 "telephone.computer/core/api/gen/core/v1"
 	"telephone.computer/core/bridge"
+	"telephone.computer/core/harness/app"
 	"telephone.computer/core/harness/budget"
 	"telephone.computer/core/harness/network"
 	"telephone.computer/core/harness/phone"
@@ -58,7 +59,7 @@ func TestOnceTheCoreStartsLibsignalLogsToTheCore(t *testing.T) {
 	ours := reflect.TypeOf(signal.Logger)
 	signal.Logger = nil
 	synctest.Test(t, func(t *testing.T) {
-		c := core.New(nil, nil, New())
+		c := core.New(app.Host{}.Serve(), nil, New())
 		if _, err := c.Services.Lifecycle.Start(t.Context(), &corev1.StartRequest{DataDirectory: t.TempDir()}); err != nil {
 			t.Fatal(err)
 		}

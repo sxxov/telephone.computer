@@ -16,6 +16,7 @@ import (
 	"testing/synctest"
 	"time"
 
+	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 	"maunium.net/go/mautrix/bridgev2"
 	"maunium.net/go/mautrix/bridgev2/database"
@@ -24,10 +25,14 @@ import (
 
 	corev1 "telephone.computer/core/api/gen/core/v1"
 	"telephone.computer/core/bridge"
+	"telephone.computer/core/harness/app"
+	"telephone.computer/core/harness/backend"
 	"telephone.computer/core/harness/network"
 	"telephone.computer/core/networks/whatsapp/config"
+	"telephone.computer/core/store"
 	"telephone.computer/shared/chime"
 	apiv1 "telephone.computer/shared/gen/api/v1"
+	"telephone.computer/shared/gen/api/v1/apiv1connect"
 	"telephone.computer/shared/harness/sink"
 	"telephone.computer/shared/harness/stub"
 	"telephone.computer/shared/harness/templates"
@@ -693,7 +698,7 @@ func TestStartFailsWhenTheDataDirectoryDoesNotExist(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			// A strict stub with no answers: Start calls nothing on our server.
-			c := New(nil, stub.New(t).Transport, nil, logging.New(io.Discard))
+			c := New(app.Host{}.Serve(), stub.New(t).Transport, nil, logging.New(io.Discard))
 			_, err := c.Start(t.Context(), &corev1.StartRequest{DataDirectory: tc.dir(t), ServerUrl: tc.server})
 			if s := c.store.Load(); s != nil {
 				t.Cleanup(func() {
@@ -715,7 +720,7 @@ func TestStartFailsWhenTheDataDirectoryDoesNotExist(t *testing.T) {
 // Start opens core.sqlite, which the other services read only after it; a second Start fails.
 func TestStartOpensTheStoreOnce(t *testing.T) {
 	t.Parallel()
-	c := New(nil, nil, nil, logging.New(io.Discard))
+	c := New(app.Host{}.Serve(), nil, nil, logging.New(io.Discard))
 	if _, err := c.LoadStore(); !errors.Is(err, ErrNotStarted) {
 		t.Fatalf("the store before Start: %v, want ErrNotStarted", err)
 	}
@@ -734,5 +739,90 @@ func TestStartOpensTheStoreOnce(t *testing.T) {
 	})
 	if _, err := c.Start(t.Context(), &corev1.StartRequest{DataDirectory: dir}); err == nil {
 		t.Error("a second Start succeeded")
+	}
+}
+
+// makeInstalledDirectory returns a data directory an earlier Start of this install left core.sqlite in.
+func makeInstalledDirectory(t *testing.T) string {
+	dir := t.TempDir()
+	s, err := store.Open(t.Context(), filepath.Join(dir, "core.sqlite"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return dir
+}
+
+// leftoverSignOutMax is the longest a Start that finds a leftover session waits on our server: one call's deadline,
+// whatever the server does.
+const leftoverSignOutMax = time.Minute
+
+// A Start that creates core.sqlite, as a fresh install does, finds any session token in the keychain left by an
+// earlier install (iOS keeps keychain items across an uninstall): it signs that session out on our server once, with
+// that token, whatever the answer and within a call's deadline, then deletes it. A Start over an existing core.sqlite
+// keeps the token and sends nothing. Start answers as it would have either way.
+func TestAFreshInstallEndsTheSessionAnEarlierOneLeft(t *testing.T) {
+	t.Parallel()
+	body, err := proto.Marshal(&apiv1.SignOutRequest{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	signOut := stub.Request{Method: http.MethodPost, URL: backend.Server + apiv1connect.AuthServiceSignOutProcedure,
+		Body: body}
+	answered, err := proto.Marshal(&apiv1.SignOutResponse{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	signedOut := stub.Exchange{Request: signOut, Response: stub.Response{Status: http.StatusOK,
+		Header: http.Header{"Content-Type": {"application/proto"}}, Body: answered}}
+	fresh := func(t *testing.T) string { return t.TempDir() }
+	for name, tc := range map[string]struct {
+		dir       func(*testing.T) string
+		server    string
+		token     string // the keychain's, before Start
+		exchanges []stub.Exchange
+		kept      string // the keychain's, after Start
+		bearers   []string
+	}{
+		"a fresh install": {dir: fresh, server: backend.Server, token: "t-" + sink.Sentinel,
+			exchanges: []stub.Exchange{signedOut}, bearers: []string{"Bearer t-" + sink.Sentinel}},
+		"a fresh install whose server does not answer": {dir: fresh, server: backend.Server, token: "t",
+			exchanges: []stub.Exchange{stub.Hold(stub.Exchange{Request: signOut})}, bearers: []string{"Bearer t"}},
+		"a fresh install that names no server": {dir: fresh, token: "t"},
+		"a fresh install with no token":        {dir: fresh, server: backend.Server},
+		"an existing install":                  {dir: makeInstalledDirectory, server: backend.Server, token: "t", kept: "t"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			synctest.Test(t, func(t *testing.T) {
+				keychain := app.NewKeychain(tc.token)
+				stubbed := stub.New(t, tc.exchanges...)
+				c := New(app.Host{Keychain: keychain}.Serve(), stubbed.Transport, nil, logging.New(io.Discard))
+				start := time.Now()
+				_, err := c.Start(t.Context(), &corev1.StartRequest{DataDirectory: tc.dir(t), ServerUrl: tc.server})
+				took := time.Since(start)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if err := c.Close(func() {}); err != nil {
+					t.Error(err)
+				}
+				if took > leftoverSignOutMax {
+					t.Errorf("Start took %v; want at most %v", took, leftoverSignOutMax)
+				}
+				if kept := keychain.ReadToken(); kept != tc.kept {
+					t.Errorf("after Start the keychain holds a token: %t; want %t", kept != "", tc.kept != "")
+				}
+				var bearers []string
+				for _, sent := range stub.ListSent(stubbed) {
+					bearers = append(bearers, sent.Authorization)
+				}
+				if !slices.Equal(bearers, tc.bearers) {
+					t.Errorf("Start sent our server calls carrying %q; want %q", bearers, tc.bearers)
+				}
+			})
+		})
 	}
 }

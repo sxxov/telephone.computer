@@ -26,7 +26,7 @@ func TestTheCoreLinksWhatsAppByPairingCodeThroughTheGenericSteps(t *testing.T) {
 		network := whatsapp.New()
 		dial := server.MakeWebSettings()
 		network.Dial = &dial
-		c := core.New(nil, nil, network)
+		c := core.New(app.Host{}.Serve(), nil, network)
 		if _, err := c.Services.Lifecycle.Start(t.Context(), &corev1.StartRequest{DataDirectory: t.TempDir()}); err != nil {
 			t.Fatal(err)
 		}

@@ -13,6 +13,7 @@ import (
 
 	corev1 "telephone.computer/core/api/gen/core/v1"
 	"telephone.computer/core/bridge"
+	"telephone.computer/core/harness/app"
 	"telephone.computer/core/harness/network"
 	"telephone.computer/shared/harness/sink"
 )
@@ -50,7 +51,7 @@ func TestCoreStartupDropsContentFromBridgeAndDefaultLogs(t *testing.T) {
 		defaultLog = sync.Once{}
 		logOutput = io.Discard
 	})
-	c := New(nil, nil, &bridge.Network{Connector: loggingNetwork{&network.Connector{ID: "testnet"}}})
+	c := New(app.Host{}.Serve(), nil, &bridge.Network{Connector: loggingNetwork{&network.Connector{ID: "testnet"}}})
 	if _, err := c.Services.Lifecycle.Start(t.Context(), &corev1.StartRequest{DataDirectory: t.TempDir()}); err != nil {
 		t.Fatal(err)
 	}

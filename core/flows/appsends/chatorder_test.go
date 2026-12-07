@@ -31,7 +31,7 @@ func TestASendFromThisPhoneMovesItsChatToTheTopAndReadsIt(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		testnet := &network.Connector{ID: "testnet",
 			Client: func(*bridgev2.UserLogin) bridgev2.NetworkAPI { return takingClient{} }}
-		c := core.New(nil, nil, &bridge.Network{Connector: testnet, Config: config.BuildBridge()})
+		c := core.New(app.Host{}.Serve(), nil, &bridge.Network{Connector: testnet, Config: config.BuildBridge()})
 		if _, err := c.Services.Lifecycle.Start(t.Context(), &corev1.StartRequest{DataDirectory: t.TempDir()}); err != nil {
 			t.Fatal(err)
 		}

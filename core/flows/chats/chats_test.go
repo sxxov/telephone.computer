@@ -107,7 +107,7 @@ func TestTheBackfillQueueFetchesAChatsOlderHistoryOnceTheCoreStarts(t *testing.T
 		client := &historian{}
 		testnet := &network.Connector{ID: "testnet",
 			Client: func(*bridgev2.UserLogin) bridgev2.NetworkAPI { return client }}
-		c := core.New(nil, nil, &bridge.Network{Connector: testnet, Config: config.BuildBridge()})
+		c := core.New(app.Host{}.Serve(), nil, &bridge.Network{Connector: testnet, Config: config.BuildBridge()})
 		if _, err := c.Services.Lifecycle.Start(t.Context(), &corev1.StartRequest{DataDirectory: t.TempDir()}); err != nil {
 			t.Fatal(err)
 		}
@@ -137,7 +137,7 @@ func TestAFullSyncResumesWhenTheCoreStartsAgain(t *testing.T) {
 			Client: func(*bridgev2.UserLogin) bridgev2.NetworkAPI { return client }}
 		turn := config.QueueBatchDelay*time.Second + bridgev2.BackfillQueueMaxEmptyBackoff
 		for i, command := range []bool{true, false} {
-			c := core.New(nil, nil, &bridge.Network{Connector: testnet, Config: config.BuildBridge()})
+			c := core.New(app.Host{}.Serve(), nil, &bridge.Network{Connector: testnet, Config: config.BuildBridge()})
 			if _, err := c.Services.Lifecycle.Start(t.Context(), &corev1.StartRequest{DataDirectory: dir}); err != nil {
 				t.Fatal(err)
 			}
@@ -188,7 +188,7 @@ func TestAChatWithNoHistoryShowsAnExactTotalAsItsConversationOpens(t *testing.T)
 	synctest.Test(t, func(t *testing.T) {
 		testnet := &network.Connector{ID: "testnet",
 			Client: func(*bridgev2.UserLogin) bridgev2.NetworkAPI { return &historian{} }}
-		c := core.New(nil, nil, &bridge.Network{Connector: testnet, Config: config.BuildBridge()})
+		c := core.New(app.Host{}.Serve(), nil, &bridge.Network{Connector: testnet, Config: config.BuildBridge()})
 		if _, err := c.Services.Lifecycle.Start(t.Context(), &corev1.StartRequest{DataDirectory: t.TempDir()}); err != nil {
 			t.Fatal(err)
 		}
@@ -234,7 +234,7 @@ func TestAFullSyncBacksOffWhileItsBackfillsFail(t *testing.T) {
 		client := &historian{keeps: true, offline: true}
 		testnet := &network.Connector{ID: "testnet",
 			Client: func(*bridgev2.UserLogin) bridgev2.NetworkAPI { return client }}
-		c := core.New(nil, nil, &bridge.Network{Connector: testnet, Config: config.BuildBridge()})
+		c := core.New(app.Host{}.Serve(), nil, &bridge.Network{Connector: testnet, Config: config.BuildBridge()})
 		if _, err := c.Services.Lifecycle.Start(t.Context(), &corev1.StartRequest{DataDirectory: t.TempDir()}); err != nil {
 			t.Fatal(err)
 		}
@@ -264,7 +264,7 @@ func TestARenamedPersonRenamesTheirDM(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		testnet := &network.Connector{ID: "testnet",
 			Client: func(*bridgev2.UserLogin) bridgev2.NetworkAPI { return &historian{} }}
-		c := core.New(nil, nil, &bridge.Network{Connector: testnet, Config: config.BuildBridge()})
+		c := core.New(app.Host{}.Serve(), nil, &bridge.Network{Connector: testnet, Config: config.BuildBridge()})
 		if _, err := c.Services.Lifecycle.Start(t.Context(), &corev1.StartRequest{DataDirectory: t.TempDir()}); err != nil {
 			t.Fatal(err)
 		}

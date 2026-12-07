@@ -155,7 +155,7 @@ func TestTheLifecycleDrivesTheMemoryWindows(t *testing.T) {
 				if tc.noServer {
 					url = ""
 				}
-				if _, err := c.Start(t.Context(), &corev1.StartRequest{DataDirectory: t.TempDir(), ServerUrl: url}); err != nil {
+				if _, err := c.Start(t.Context(), &corev1.StartRequest{DataDirectory: makeInstalledDirectory(t), ServerUrl: url}); err != nil {
 					t.Fatal(errors.Join(err, closeLifecycle(c, br)))
 				}
 				errs := []error{c.store.Load().Write(t.Context(), backend.SeedHistory("alice", sentAt))}
@@ -191,7 +191,7 @@ func TestAWakesPassLeavesTheTurnFree(t *testing.T) {
 		}
 		exchanges[1] = stub.Hold(exchanges[1])
 		stubbed := stub.New(t, exchanges...)
-		dir := t.TempDir()
+		dir := makeInstalledDirectory(t)
 		c, br, err := startLifecycle(templates.Empty.Open(t), app.Host{Token: "t"}.Serve(), stubbed.Transport, a, b)
 		if err != nil {
 			t.Fatal(err)

@@ -9,8 +9,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"log/slog"
 	"net/http"
+	"os"
 	"path/filepath"
 	"sync"
 	"sync/atomic"
@@ -134,7 +136,8 @@ func New(host corev1.PlatformHostService, transport http.RoundTripper, network *
 
 // Start opens and migrates core.sqlite, and starts the configured network's bridge. The request's data directory must
 // exist. A second Start fails. When the request names our server, Start makes the memory windows, which the lifecycle
-// runs. The request is trusted (RFC §8.3), its server's URL with it (coresync.NewClient).
+// runs. A Start that creates core.sqlite ends the session an earlier install left (endLeftoverSession). The request is
+// trusted (RFC §8.3), its server's URL with it (coresync.NewClient).
 func (l *Service) Start(ctx context.Context, req *corev1.StartRequest) (*corev1.StartResponse, error) {
 	if !l.takeTurn(ctx) {
 		return nil, ctx.Err()
@@ -143,9 +146,22 @@ func (l *Service) Start(ctx context.Context, req *corev1.StartRequest) (*corev1.
 	if l.store.Load() != nil {
 		return nil, errors.New("start: the core has already started")
 	}
-	s, err := store.Open(ctx, filepath.Join(req.GetDataDirectory(), "core.sqlite"))
+	path := filepath.Join(req.GetDataDirectory(), "core.sqlite")
+	// Open does not say whether it created the file. Any other answer than its absence, an unreadable directory's
+	// included, keeps the session.
+	_, err := os.Stat(path)
+	created := errors.Is(err, fs.ErrNotExist)
+	s, err := store.Open(ctx, path)
 	if err != nil {
 		return nil, fmt.Errorf("start: %w", err)
+	}
+	var client *coresync.Client
+	if url := req.GetServerUrl(); url != "" {
+		client = coresync.NewClient(l.transport, url, l.host)
+	}
+	windows := coresync.New(s, client, l.host)
+	if created {
+		l.endLeftoverSession(ctx, windows, client)
 	}
 	if l.network != nil {
 		br, matrix, err := bridge.Open(ctx, req.GetDataDirectory(), s, l.network, l.log)
@@ -156,11 +172,30 @@ func (l *Service) Start(ctx context.Context, req *corev1.StartRequest) (*corev1.
 		l.bridge.Store(br)
 		l.matrix.Store(matrix)
 	}
-	if url := req.GetServerUrl(); url != "" {
-		l.windows.Store(coresync.New(s, coresync.NewClient(l.transport, url, l.host), l.host))
+	if client != nil {
+		l.windows.Store(windows)
 	}
 	l.store.Store(s)
 	return &corev1.StartResponse{}, nil
+}
+
+// endLeftoverSession ends the session whose token an earlier install left in the keychain, which iOS keeps across an
+// uninstall, so a fresh install asks to sign in. It signs that session out on our server, when the core names one (a
+// client), once and within the call's deadline, so its device row rings nobody; then it ends the session on the device
+// (CloseSession), whatever the server answered. A keychain with no token sends nothing. Its failures are logged by
+// class, and change nothing of Start's answer.
+func (l *Service) endLeftoverSession(ctx context.Context, windows *coresync.Sync, client *coresync.Client) {
+	if client != nil {
+		// A sign-out the server never saw leaves a device row the device list shows and revokes, so the session ends
+		// on the device all the same.
+		if _, err := client.SignOut(ctx); err != nil && !errors.Is(err, coresync.ErrSignedOut) {
+			l.log.WarnContext(ctx, "our server did not take the sign-out of the session an earlier install left",
+				logging.Attr.LogErrClass(err))
+		}
+	}
+	if err := windows.CloseSession(ctx); err != nil {
+		l.log.ErrorContext(ctx, "the session an earlier install left could not be ended", logging.Attr.LogErrClass(err))
+	}
 }
 
 // Close waits for the search rebuild, uploads and each Wake's pass, then calls closeLinks, which ends each account in
