@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"path/filepath"
 	"slices"
@@ -762,7 +763,7 @@ const leftoverSignOutMax = time.Minute
 // A Start that creates core.sqlite, as a fresh install does, finds any session token in the keychain left by an
 // earlier install (iOS keeps keychain items across an uninstall): it signs that session out on our server once, with
 // that token, whatever the answer and within a call's deadline, then deletes it. A Start over an existing core.sqlite
-// keeps the token and sends nothing. Start answers as it would have either way.
+// keeps the token and sends nothing. Start answers as it would have either way, and its log never holds the token.
 func TestAFreshInstallEndsTheSessionAnEarlierOneLeft(t *testing.T) {
 	t.Parallel()
 	body, err := proto.Marshal(&apiv1.SignOutRequest{})
@@ -778,6 +779,7 @@ func TestAFreshInstallEndsTheSessionAnEarlierOneLeft(t *testing.T) {
 	signedOut := stub.Exchange{Request: signOut, Response: stub.Response{Status: http.StatusOK,
 		Header: http.Header{"Content-Type": {"application/proto"}}, Body: answered}}
 	fresh := func(t *testing.T) string { return t.TempDir() }
+	const leftover = "t-" + sink.Sentinel
 	for name, tc := range map[string]struct {
 		dir       func(*testing.T) string
 		server    string
@@ -785,21 +787,26 @@ func TestAFreshInstallEndsTheSessionAnEarlierOneLeft(t *testing.T) {
 		exchanges []stub.Exchange
 		kept      string // the keychain's, after Start
 		bearers   []string
+		logged    string // a line the log holds, "" for none looked for
 	}{
-		"a fresh install": {dir: fresh, server: backend.Server, token: "t-" + sink.Sentinel,
-			exchanges: []stub.Exchange{signedOut}, bearers: []string{"Bearer t-" + sink.Sentinel}},
-		"a fresh install whose server does not answer": {dir: fresh, server: backend.Server, token: "t",
-			exchanges: []stub.Exchange{stub.Hold(stub.Exchange{Request: signOut})}, bearers: []string{"Bearer t"}},
-		"a fresh install that names no server": {dir: fresh, token: "t"},
+		"a fresh install": {dir: fresh, server: backend.Server, token: leftover,
+			exchanges: []stub.Exchange{signedOut}, bearers: []string{"Bearer " + leftover}},
+		"a fresh install whose server does not answer": {dir: fresh, server: backend.Server, token: leftover,
+			exchanges: []stub.Exchange{stub.Hold(stub.Exchange{Request: signOut})}, bearers: []string{"Bearer " + leftover},
+			logged: sink.FormatLine(slog.LevelWarn,
+				"our server did not take the sign-out of the session an earlier install left")},
+		"a fresh install that names no server": {dir: fresh, token: leftover},
 		"a fresh install with no token":        {dir: fresh, server: backend.Server},
-		"an existing install":                  {dir: makeInstalledDirectory, server: backend.Server, token: "t", kept: "t"},
+		"an existing install": {dir: makeInstalledDirectory, server: backend.Server, token: leftover,
+			kept: leftover},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			synctest.Test(t, func(t *testing.T) {
+				log := sink.New(t)
 				keychain := app.NewKeychain(tc.token)
 				stubbed := stub.New(t, tc.exchanges...)
-				c := New(app.Host{Keychain: keychain}.Serve(), stubbed.Transport, nil, logging.New(io.Discard))
+				c := New(app.Host{Keychain: keychain}.Serve(), stubbed.Transport, nil, logging.New(log))
 				start := time.Now()
 				_, err := c.Start(t.Context(), &corev1.StartRequest{DataDirectory: tc.dir(t), ServerUrl: tc.server})
 				took := time.Since(start)
@@ -808,6 +815,9 @@ func TestAFreshInstallEndsTheSessionAnEarlierOneLeft(t *testing.T) {
 				}
 				if err := c.Close(func() {}); err != nil {
 					t.Error(err)
+				}
+				if tc.logged != "" {
+					sink.Clean(t, log, tc.logged)
 				}
 				if took > leftoverSignOutMax {
 					t.Errorf("Start took %v; want at most %v", took, leftoverSignOutMax)

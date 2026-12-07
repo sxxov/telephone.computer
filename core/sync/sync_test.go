@@ -102,16 +102,25 @@ func TestAWindowSurvivesARestartOfTheServerAndIsAcknowledgedOnce(t *testing.T) {
 	})
 }
 
-// answered is an upload of the window buildLiveUpload("M1") answered by res, or refused with code, with header.
+// answered is an upload of the window buildLiveUpload("M1") answered by res, or refused with code, with header, or by
+// the session gate as signed out.
 type answered struct {
-	res    *apiv1.UploadWindowResponse
-	code   connect.Code
-	header http.Header
+	res       *apiv1.UploadWindowResponse
+	code      connect.Code
+	header    http.Header
+	signedOut bool
 }
 
 func (a answered) buildExchange() (stub.Exchange, error) {
-	if a.res != nil {
+	switch {
+	case a.res != nil:
 		return backend.AnswerUpload(prepareUpload("M1"), a.res)
+	case a.signedOut:
+		refusal, err := backend.RefuseSignedOut()
+		if err != nil {
+			return stub.Exchange{}, err
+		}
+		return backend.BuildUploadExchange(prepareUpload("M1"), refusal)
 	}
 	return backend.RefuseUpload(prepareUpload("M1"), a.code, a.header)
 }
@@ -159,8 +168,10 @@ var answerCases = map[string]struct {
 	"a server that is down waits a backoff": {answer: &answered{code: connect.CodeUnavailable}, next: uploadBackoffMin},
 	"a server that serves no uploads waits the longest backoff": {answer: &answered{code: connect.CodeUnimplemented},
 		next: uploadBackoffMax},
-	"a revoked session leaves it due": {answer: &answered{code: connect.CodeUnauthenticated},
+	"a refusal with no detail leaves it due": {answer: &answered{code: connect.CodeUnauthenticated},
 		code: connect.CodeUnauthenticated},
+	"a refusal as signed out leaves it due, for Run to end the session": {
+		answer: &answered{code: connect.CodeUnauthenticated, signedOut: true}, code: connect.CodeUnauthenticated},
 	"signed out, nothing is sent": {host: app.Host{}, err: ErrSignedOut},
 	"a keychain that cannot be read sends nothing, and is not signed out": {host: app.Host{Token: "t", Locked: true},
 		err: app.ErrLocked},

@@ -268,3 +268,43 @@ func TestASessionEndsThoughAReaderHoldsTheWAL(t *testing.T) {
 		})
 	}
 }
+
+// A call that reads the keychain while a sign-in changes the session carries the last session's token, though the
+// session has moved on: our server's refusal of it as signed out ends nothing, and the new token stays. The call is
+// made as the keychain is handed the new token, before it holds it.
+func TestARefusalOfATokenReadMidChangeLeavesTheNewOne(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		refusal, err1 := backend.RefuseSignedOut()
+		refused, err2 := backend.RefuseState(refusal)
+		if err := errors.Join(err1, err2); err != nil {
+			t.Fatal(err)
+		}
+		stubbed := stub.New(t, refused)
+		keychain := app.NewKeychain("t")
+		var windows *Sync
+		var midChange error
+		host := app.Host{Keychain: keychain, Keep: func(token string) error {
+			if token == "t-2" {
+				_, _, _, midChange = windows.client.FetchState(t.Context(), "")
+			}
+			return nil
+		}}
+		windows = newSync(coreSQLite.Open(t), stubbed.Transport, host)
+		if err := windows.StartSession(t.Context(), "t-2"); err != nil {
+			t.Fatal(err)
+		}
+		if !errors.Is(midChange, errSessionRefused) {
+			t.Fatalf("the read mid-change = %v; want it refused as signed out", midChange)
+		}
+		if err := windows.endRefusedSession(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		if token := keychain.ReadToken(); token != "t-2" {
+			t.Errorf("after the refusal the keychain holds another token than the new session's, or none")
+		}
+		if got, want := listBearers(stubbed), []string{"Bearer t"}; !slices.Equal(got, want) {
+			t.Errorf("the server was sent %q; want %q", got, want)
+		}
+	})
+}
