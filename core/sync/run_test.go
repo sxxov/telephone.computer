@@ -364,3 +364,159 @@ func TestAKickRunPassesAtOnce(t *testing.T) {
 		stop()
 	})
 }
+
+// refusedCalls are the calls of Run's that our server refuses in the session tests, given the refusal: the second
+// upload of backend.ChatKey's window, whose first the server answered pending for a minute, or the read of the state
+// before it, the answer to the first read holding for that minute.
+var refusedCalls = map[string]func(refusal stub.Response) ([]stub.Exchange, error){
+	"an upload": func(refusal stub.Response) ([]stub.Exchange, error) {
+		first, err1 := backend.AnswerState("", backend.MakePaidState(1, backend.ChatKey), 24*time.Hour)
+		pending, err2 := backend.AnswerUpload(prepareUpload("M1"), backend.AnswerPending(time.Minute))
+		refused, err3 := backend.BuildUploadExchange(prepareUpload("M1"), refusal)
+		return []stub.Exchange{first, pending, refused}, errors.Join(err1, err2, err3)
+	},
+	"a read of the state": func(refusal stub.Response) ([]stub.Exchange, error) {
+		first, err1 := backend.AnswerState("", backend.MakePaidState(1, backend.ChatKey), time.Minute)
+		pending, err2 := backend.AnswerUpload(prepareUpload("M1"), backend.AnswerPending(time.Minute))
+		refused, err3 := backend.RefuseState(refusal)
+		return []stub.Exchange{first, pending, refused}, errors.Join(err1, err2, err3)
+	},
+}
+
+// startRefusedRun starts Run over a core.sqlite holding backend.ChatKey's chat with one message, signed in with the
+// token "t" that keychain holds, against the strict stub's exchanges, then more. The refused call is a minute in.
+func startRefusedRun(t *testing.T, keychain *app.Keychain, exchanges []stub.Exchange, more ...stub.Exchange) (
+	s *store.Store, windows *Sync, stubbed *http.Client, stop func(),
+) {
+	s = coreSQLite.Open(t)
+	if err := s.Write(t.Context(), seedChats([]string{backend.ChatKey}, makeArrivals("M1")...)); err != nil {
+		t.Fatal(err)
+	}
+	stubbed = stub.New(t, append(exchanges, more...)...)
+	host := app.Host{Keychain: keychain}
+	windows = newSync(s, stubbed.Transport, host)
+	return s, windows, stubbed, startWindows(t, windows)
+}
+
+// A call our server refuses as signed out (the SignedOut detail), a revoked or deleted device's, ends the session: the
+// keychain holds no token, and core.sqlite no window, plan or state. Run then makes no call, however long it waits,
+// until a sign-in starts a session with a new token, whose state it reads at once.
+func TestARefusalAsSignedOutEndsTheSession(t *testing.T) {
+	t.Parallel()
+	for name, refused := range refusedCalls {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			synctest.Test(t, func(t *testing.T) {
+				refusal, err1 := backend.RefuseSignedOut()
+				exchanges, err2 := refused(refusal)
+				// The new session's state assigns no chat, so the read is its one call.
+				next, err3 := backend.AnswerState("", backend.MakePaidState(2), 24*time.Hour)
+				if err := errors.Join(err1, err2, err3); err != nil {
+					t.Fatal(err)
+				}
+				keychain := app.NewKeychain("t")
+				s, windows, stubbed, stop := startRefusedRun(t, keychain, exchanges, next)
+				defer stop()
+				time.Sleep(time.Minute + 2*uploadBackoffMax) // the strict stub fails the test on any call
+				synctest.Wait()
+				if token := keychain.ReadToken(); token != "" {
+					t.Errorf("after the refusal the keychain holds a token; want none")
+				}
+				if waiting, planned, state, err := readHeld(t.Context(), s); err != nil || waiting != nil || planned != nil ||
+					state {
+					t.Errorf("after the refusal core.sqlite holds windows of %q, plans of %q, the state: %t (%v); want none",
+						waiting, planned, state, err)
+				}
+				signedOut := listBearers(stubbed)
+				if err := windows.StartSession(t.Context(), "t-2"); err != nil {
+					t.Fatal(err)
+				}
+				synctest.Wait()
+				want := []string{"Bearer t", "Bearer t", "Bearer t", "Bearer t-2"}
+				if got := listBearers(stubbed); !slices.Equal(signedOut, want[:3]) || !slices.Equal(got, want) {
+					t.Errorf("the server was sent %q signed out, then %q; want %q, then %q", signedOut, got, want[:3], want)
+				}
+			})
+		})
+	}
+}
+
+// A refusal with Unauthenticated and no SignedOut detail, as of a provider's token while the session lives, ends
+// nothing: the token stays, and so do the window and its plan.
+func TestARefusalWithoutTheSignedOutDetailEndsNothing(t *testing.T) {
+	t.Parallel()
+	for name, refused := range refusedCalls {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			synctest.Test(t, func(t *testing.T) {
+				refusal, err1 := backend.RefuseUnauthenticated()
+				exchanges, err2 := refused(refusal)
+				if err := errors.Join(err1, err2); err != nil {
+					t.Fatal(err)
+				}
+				keychain := app.NewKeychain("t")
+				s, _, stubbed, stop := startRefusedRun(t, keychain, exchanges)
+				time.Sleep(time.Minute)
+				synctest.Wait()
+				stop() // before the call is made again
+				if token := keychain.ReadToken(); token != "t" {
+					t.Errorf("after the refusal the keychain holds another token, or none; want the one it held")
+				}
+				if waiting, planned, _, err := readHeld(t.Context(), s); err != nil ||
+					!slices.Equal(waiting, []string{backend.ChatKey}) || !slices.Equal(planned, []string{backend.ChatKey}) {
+					t.Errorf("after the refusal core.sqlite holds windows of %q, plans of %q (%v); want the chat's",
+						waiting, planned, err)
+				}
+				if got := len(stub.ListSent(stubbed)); got != 3 {
+					t.Errorf("the server was sent %d calls; want 3", got)
+				}
+			})
+		})
+	}
+}
+
+// answerLate answers each request through next once released is closed, as a server whose answer arrives late.
+type answerLate struct {
+	next     http.RoundTripper
+	released chan struct{}
+}
+
+func (a answerLate) RoundTrip(req *http.Request) (*http.Response, error) {
+	<-a.released
+	return a.next.RoundTrip(req)
+}
+
+// A refusal as signed out that arrives once a sign-in has started a new session refuses the last session's token, and
+// leaves the new one: Run reads the new session's state with it.
+func TestALateRefusalOfTheLastSessionLeavesTheNewOne(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		refusal, err1 := backend.RefuseSignedOut()
+		refused, err2 := backend.RefuseState(refusal)
+		next, err3 := backend.AnswerState("", backend.MakePaidState(2), 24*time.Hour)
+		if err := errors.Join(err1, err2, err3); err != nil {
+			t.Fatal(err)
+		}
+		s := coreSQLite.Open(t)
+		stubbed := stub.New(t, refused, next)
+		late := answerLate{next: stubbed.Transport, released: make(chan struct{})}
+		keychain := app.NewKeychain("t")
+		host := app.Host{Keychain: keychain}
+		windows := New(s, NewClient(late, backend.Server, host.Serve()), host.Serve())
+		stop := startWindows(t, windows)
+		defer stop()
+		synctest.Wait() // the first read of the state waits for its answer
+		if err := windows.StartSession(t.Context(), "t-2"); err != nil {
+			t.Fatal(err)
+		}
+		close(late.released)
+		time.Sleep(2 * uploadBackoffMax)
+		synctest.Wait()
+		if token := keychain.ReadToken(); token != "t-2" {
+			t.Errorf("after the late refusal the keychain holds another token than the new session's, or none")
+		}
+		if got, want := listBearers(stubbed), []string{"Bearer t", "Bearer t-2"}; !slices.Equal(got, want) {
+			t.Errorf("the server was sent %q; want %q", got, want)
+		}
+	})
+}

@@ -17,19 +17,24 @@ const commitPassGap = 10 * time.Second
 // and after a pass the server refused a chat in as in no active Space. A read that fails assigns nothing, so no pass
 // runs on it: Run reads again after uploadBackoffMin, or sooner on a KickRun or a commit, and, signed out, on a KickRun
 // or a commit alone. A pass that fails runs again after uploadBackoffMin, or sooner on a KickRun or a commit; what
-// failed stays on its windows.
+// failed stays on its windows. A call our server refused as signed out (refuseSession) has Run end that session first,
+// outside any pass's turn, unless a newer one has started since, and then read the state, signed out; an end that
+// fails is tried again after uploadBackoffMin.
 func (s *Sync) Run(ctx context.Context) {
 	var assigned AssignedState // holds for no time, so the first pass reads the state
 	for {
 		// Taken before the pass, so a message written while it runs starts the next.
 		commit, began := s.store.WaitNextCommit(), time.Now()
-		var read error
-		if s.stale.Swap(false) || !began.Before(assigned.until) {
+		var err, read error
+		if s.refused.Load() != 0 {
+			err = s.endRefusedSession(ctx)
+		}
+		if err == nil && (s.stale.Swap(false) || !began.Before(assigned.until)) {
 			assigned, read = s.RefreshState(ctx) // a failed read holds for no time, so the next pass reads again
 		}
 		var next time.Time
-		var err error
 		switch {
+		case err != nil:
 		case read == nil:
 			next, err = s.Pass(ctx, assigned, true)
 		case !errors.Is(read, ErrSignedOut):

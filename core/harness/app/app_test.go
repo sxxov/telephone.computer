@@ -81,3 +81,48 @@ func TestHostKeepsTheTokenItIsGiven(t *testing.T) {
 		})
 	}
 }
+
+// A host with a keychain answers each read with what the keychain holds, which each write and delete the keychain
+// takes changes, and a write Keep refuses leaves as it was.
+func TestHostWithAKeychainReadsWhatItWasLastGiven(t *testing.T) {
+	t.Parallel()
+	refuse := false
+	keychain := app.NewKeychain("t")
+	client := app.Host{Keychain: keychain, Keep: func(string) error {
+		if refuse {
+			return errFull
+		}
+		return nil
+	}}.Serve()
+	read := func() string {
+		got, err := client.ReadSecret(t.Context(), &corev1.ReadSecretRequest{Secret: corev1.Secret_SECRET_SESSION_TOKEN})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got.GetMissing() != nil {
+			return ""
+		}
+		return got.GetFound().GetValue()
+	}
+	var seen []string
+	seen = append(seen, read())
+	if _, err := client.DeleteSecret(t.Context(),
+		&corev1.DeleteSecretRequest{Secret: corev1.Secret_SECRET_SESSION_TOKEN}); err != nil {
+		t.Fatal(err)
+	}
+	seen = append(seen, read())
+	if _, err := client.WriteSecret(t.Context(),
+		&corev1.WriteSecretRequest{Secret: corev1.Secret_SECRET_SESSION_TOKEN, Value: "t-2"}); err != nil {
+		t.Fatal(err)
+	}
+	seen = append(seen, read())
+	refuse = true
+	if _, err := client.DeleteSecret(t.Context(),
+		&corev1.DeleteSecretRequest{Secret: corev1.Secret_SECRET_SESSION_TOKEN}); !errors.Is(err, errFull) {
+		t.Fatalf("a delete the keychain refuses: %v; want %v", err, errFull)
+	}
+	seen = append(seen, read(), keychain.ReadToken())
+	if want := []string{"t", "", "t-2", "t-2", "t-2"}; !slices.Equal(seen, want) {
+		t.Errorf("the reads saw %q; want %q", seen, want)
+	}
+}

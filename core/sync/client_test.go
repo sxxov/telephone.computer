@@ -104,7 +104,7 @@ func TestACallThatNeedsNoSessionCarriesNone(t *testing.T) {
 			Body: answer},
 	})
 	auth := apiv1connect.NewAuthServiceClient(stubbed, backend.Server,
-		connect.WithInterceptors(authorizeSession(app.Host{}.Serve())))
+		connect.WithInterceptors((&Client{}).authorizeSession(app.Host{}.Serve())))
 	if _, err := auth.SignIn(t.Context(), req); err != nil {
 		t.Fatalf("SignIn signed out = %v; want it sent", err)
 	}
@@ -182,4 +182,67 @@ func TestAnAnswerHoldsForItsMaxAge(t *testing.T) {
 			}
 		})
 	}
+}
+
+// A call our server refuses with the SignedOut detail fails with errSessionRefused, whatever its code, and keeps the
+// server's error, whose code still decides how the call's caller handles it; a refusal without it is only the
+// server's error.
+func TestOnlyTheSignedOutDetailMarksARefusedSession(t *testing.T) {
+	t.Parallel()
+	detail, err := connect.NewErrorDetail(&apiv1.SignedOut{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	req := buildLiveUpload("3EB0A1")
+	for name, tc := range map[string]struct {
+		code      connect.Code
+		signedOut bool
+	}{
+		"Unauthenticated with the detail": {code: connect.CodeUnauthenticated, signedOut: true},
+		"Unauthenticated alone":           {code: connect.CodeUnauthenticated},
+		"another code with the detail":    {code: connect.CodePermissionDenied, signedOut: true},
+		"another code alone":              {code: connect.CodePermissionDenied},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			refused := connect.NewError(tc.code, errors.New("refused"))
+			if tc.signedOut {
+				refused.AddDetail(detail)
+			}
+			res, err1 := stub.AnswerConnectError(refused)
+			exchange, err2 := backend.BuildUploadExchange(req, res)
+			if err := errors.Join(err1, err2); err != nil {
+				t.Fatal(err)
+			}
+			client := NewClient(stub.New(t, exchange).Transport, backend.Server, app.Host{Token: "t"}.Serve())
+			_, err := client.UploadWindow(t.Context(), req)
+			if errors.Is(err, errSessionRefused) != tc.signedOut || connect.CodeOf(err) != tc.code {
+				t.Errorf("UploadWindow = %v; want refused as signed out %t, with %v", err, tc.signedOut, tc.code)
+			}
+		})
+	}
+}
+
+// SignOut carries the session, and a server that does not answer is given up at callOverhead.
+func TestSignOutCarriesTheSessionWithinItsDeadline(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		body, err := proto.Marshal(&apiv1.SignOutRequest{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		stubbed := stub.New(t, stub.Hold(stub.Exchange{Request: stub.Request{Method: http.MethodPost,
+			URL: backend.Server + apiv1connect.AuthServiceSignOutProcedure, Body: body}}))
+		client := NewClient(stubbed.Transport, backend.Server, app.Host{Token: "session-" + sink.Sentinel}.Serve())
+		start := time.Now()
+		if _, err := client.SignOut(t.Context()); !errors.Is(err, errDeadline) {
+			t.Errorf("SignOut = %v; want %v", err, errDeadline)
+		}
+		if took := time.Since(start); took != callOverhead {
+			t.Errorf("SignOut took %v; want %v", took, callOverhead)
+		}
+		if got, want := listBearers(stubbed), []string{"Bearer session-" + sink.Sentinel}; !slices.Equal(got, want) {
+			t.Errorf("SignOut carried %q; want %q", got, want)
+		}
+	})
 }

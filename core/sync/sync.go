@@ -34,12 +34,23 @@ type Sync struct {
 	// session counts the device's sessions that have ended (endSession), so a state read in one is never used in the
 	// next.
 	session atomic.Uint64
+	// tokenChanges counts the session token's changes (endSession), each once the keychain has taken it, or failed to:
+	// a call that read the token before a change counted carried the token as it was before it, or a newer one.
+	tokenChanges atomic.Uint64
+	// refused holds, plus one, tokenChanges as of the newest call our server refused as signed out (refuseSession),
+	// until Run ends that session or finds a newer one in its place; 0 for none.
+	refused atomic.Uint64
 }
 
-// New returns the memory windows of core.sqlite, uploaded through client. host names the device's time zone, in which
-// a window's day ends.
+// New returns the memory windows of core.sqlite, uploaded through client, which ends the session our server refuses
+// through them. host names the device's time zone, in which a window's day ends. A core that names no server has no
+// client: its memory windows only end the session (CloseSession).
 func New(s *store.Store, client *Client, host corev1.PlatformHostService) *Sync {
-	return &Sync{store: s, client: client, host: host, turn: make(chan struct{}, 1), kick: make(chan struct{}, 1)}
+	w := &Sync{store: s, client: client, host: host, turn: make(chan struct{}, 1), kick: make(chan struct{}, 1)}
+	if client != nil {
+		client.windows = w
+	}
+	return w
 }
 
 // Pass plans the new messages of the chats assigned, those the server funds, then uploads up to passUploads of their
@@ -51,8 +62,8 @@ func New(s *store.Store, client *Client, host corev1.PlatformHostService) *Sync 
 // records the failure and is no error of the pass's; either leaves the rest due for the next pass. After an upload that
 // could not reach the server, that pass is due no sooner than uploadBackoffMin from now, so a server that is down or
 // serves no uploads meets one window a pass, never every window due back to back. An upload the device cannot
-// authenticate, with a keychain it cannot read or with a session the server revoked, ends the pass with its error and
-// leaves the window as it was. Signed out, it ends the pass with ErrSignedOut, and forgets every window and every
+// authenticate, with a keychain it cannot read or with a session the server refused, ends the pass with its error and
+// leaves the window as it was; a refusal as signed out has Run end the session (refuseSession). Signed out, it ends the pass with ErrSignedOut, and forgets every window and every
 // chat's plan, the user's who signed out. A pass on a state read in a session that has since ended (StartSession,
 // CloseSession) plans and uploads nothing, and fails with errSessionEnded.
 func (s *Sync) Pass(ctx context.Context, assigned AssignedState, foreground bool) (time.Time, error) {

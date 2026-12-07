@@ -46,6 +46,10 @@ const (
 type Client struct {
 	chat  apiv1connect.ChatServiceClient
 	state apiv1connect.StateServiceClient
+	auth  apiv1connect.AuthServiceClient
+	// windows, which New sets, ends the session a call carried that our server refuses as signed out
+	// (refuseSession); a client with none only fails the call.
+	windows *Sync
 }
 
 // NewClient returns the client of the server at baseURL (StartRequest.server_url) over transport, which is
@@ -58,10 +62,13 @@ func NewClient(transport http.RoundTripper, baseURL string, host corev1.Platform
 	hc := &http.Client{Transport: transport, CheckRedirect: func(*http.Request, []*http.Request) error {
 		return http.ErrUseLastResponse
 	}}
-	opts := connect.WithClientOptions(connect.WithInterceptors(authorizeSession(host)),
+	c := &Client{}
+	opts := connect.WithClientOptions(connect.WithInterceptors(c.authorizeSession(host)),
 		connect.WithReadMaxBytes(answerBytesMax))
-	return &Client{chat: apiv1connect.NewChatServiceClient(hc, baseURL, opts),
-		state: apiv1connect.NewStateServiceClient(hc, baseURL, opts, connect.WithHTTPGet())}
+	c.chat = apiv1connect.NewChatServiceClient(hc, baseURL, opts)
+	c.state = apiv1connect.NewStateServiceClient(hc, baseURL, opts, connect.WithHTTPGet())
+	c.auth = apiv1connect.NewAuthServiceClient(hc, baseURL, opts)
+	return c
 }
 
 // FetchState reads the server's state (RFC §7.8) with HTTP GET within callOverhead, naming etag, the ETag of the state
@@ -154,6 +161,14 @@ func (c *Client) ClearMemories(ctx context.Context, req *apiv1.ClearMemoriesRequ
 	return c.chat.ClearMemories(ctx, req)
 }
 
+// SignOut ends on our server the session the keychain holds, and signs its device out (RFC §7.7), within
+// callOverhead. The token stays in the keychain: CloseSession deletes it.
+func (c *Client) SignOut(ctx context.Context) (*apiv1.SignOutResponse, error) {
+	ctx, cancel := context.WithTimeout(ctx, callOverhead)
+	defer cancel()
+	return c.auth.SignOut(ctx, &apiv1.SignOutRequest{})
+}
+
 func estimateUplink(req proto.Message) time.Duration {
 	return time.Duration(proto.Size(req)) * time.Second / uplinkBytesMin
 }
@@ -163,11 +178,20 @@ func estimateUplink(req proto.Message) time.Duration {
 // cannot be read, such as before the device's first unlock, fails it with the host's error, and an answer with no
 // outcome with errNoOutcome. Only Missing signs the device out. A call to a method that needs no session
 // (procedure.IsSessionFree) carries none, and reads nothing.
-func authorizeSession(host corev1.PlatformHostService) connect.UnaryInterceptorFunc {
+//
+// It is the one place that reads our server's refusal of the session: a call refused with the SignedOut detail, whatever
+// its code or method, fails with errSessionRefused, and hands the session's end to the memory windows' Run
+// (refuseSession), so every call that carries the session ends it alike. It counts the token's changes before it reads
+// the token, so the count it hands over is never newer than the token the call carried.
+func (c *Client) authorizeSession(host corev1.PlatformHostService) connect.UnaryInterceptorFunc {
 	return func(next connect.UnaryFunc) connect.UnaryFunc {
 		return func(ctx context.Context, req connect.AnyRequest) (connect.AnyResponse, error) {
 			if procedure.IsSessionFree(req.Spec().Procedure) {
 				return next(ctx, req)
+			}
+			var changes uint64
+			if c.windows != nil {
+				changes = c.windows.tokenChanges.Load()
 			}
 			read, err := host.ReadSecret(ctx, &corev1.ReadSecretRequest{Secret: corev1.Secret_SECRET_SESSION_TOKEN})
 			if err != nil {
@@ -176,11 +200,35 @@ func authorizeSession(host corev1.PlatformHostService) connect.UnaryInterceptorF
 			switch outcome := read.GetOutcome().(type) {
 			case *corev1.ReadSecretResponse_Found_:
 				req.Header().Set("Authorization", "Bearer "+outcome.Found.GetValue())
-				return next(ctx, req)
+				res, err := next(ctx, req)
+				if !isRefusedSignedOut(err) {
+					return res, err
+				}
+				if c.windows != nil {
+					c.windows.refuseSession(changes)
+				}
+				return nil, fmt.Errorf("%w: %w", errSessionRefused, err)
 			case *corev1.ReadSecretResponse_Missing_:
 				return nil, ErrSignedOut
 			}
 			return nil, errNoOutcome
 		}
 	}
+}
+
+// isRefusedSignedOut reports whether err is our server's refusal of the session, by its SignedOut detail alone: SignIn
+// and DeleteAccount answer Unauthenticated, with no detail, for a provider's token that fails while the session lives.
+func isRefusedSignedOut(err error) bool {
+	var refused *connect.Error
+	if !errors.As(err, &refused) {
+		return false
+	}
+	for _, detail := range refused.Details() {
+		if value, err := detail.Value(); err == nil {
+			if _, ok := value.(*apiv1.SignedOut); ok {
+				return true
+			}
+		}
+	}
+	return false
 }

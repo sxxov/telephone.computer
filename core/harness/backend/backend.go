@@ -136,10 +136,33 @@ func AnswerState(etag string, state *apiv1.GetStateResponse, maxAge time.Duratio
 // FailState is the server failing a read of its state, whatever its If-None-Match names, with an HTTP status and no
 // body, as a proxy in front of it may.
 func FailState(status int) (stub.Exchange, error) {
+	return RefuseState(stub.Response{Status: status})
+}
+
+// RefuseState is the server refusing a read of its state, whatever its If-None-Match names, with res.
+func RefuseState(res stub.Response) (stub.Exchange, error) {
 	url, err := stub.FormatConnectGetURL(Server, apiv1connect.StateServiceGetStateProcedure, &apiv1.GetStateRequest{})
 	if err != nil {
 		return stub.Exchange{}, err
 	}
 	anyTag := func(http.Header, []byte) error { return nil }
-	return stub.Expect(http.MethodGet, url, anyTag, stub.Response{Status: status}), nil
+	return stub.Expect(http.MethodGet, url, anyTag, res), nil
+}
+
+// RefuseSignedOut is the server's session gate refusing a call whose session is not live, as of a device revoked,
+// signed out or deleted: Unauthenticated with the SignedOut detail, as server/identity/session writes it.
+func RefuseSignedOut() (stub.Response, error) {
+	detail, err := connect.NewErrorDetail(&apiv1.SignedOut{})
+	if err != nil {
+		return stub.Response{}, err
+	}
+	refused := connect.NewError(connect.CodeUnauthenticated, errors.New("refused"))
+	refused.AddDetail(detail)
+	return stub.AnswerConnectError(refused)
+}
+
+// RefuseUnauthenticated is the server refusing a call with Unauthenticated and no detail, as it refuses a provider's
+// token while the session lives.
+func RefuseUnauthenticated() (stub.Response, error) {
+	return stub.AnswerConnectError(connect.NewError(connect.CodeUnauthenticated, errors.New("refused")))
 }

@@ -21,14 +21,16 @@ var ErrNoZone = errors.New("the host does not answer TimeZone")
 // Host answers the platform host's calls as the app does: the session token, or none, or a keychain it cannot read,
 // or, as no app should, an answer with no outcome; and the device's time zone, UTC unless it names one, or no answer.
 // Keep, when set, takes each write of the session token, and its delete as "", as the keychain would: its error fails
-// the call. Without it a write or a delete answers done, and keeps nothing.
+// the call. Keychain, when set, holds the token in Token's place: each read answers what it holds, and each write or
+// delete Keep takes changes it. Without either a write or a delete answers done, and keeps nothing.
 type Host struct {
-	Token  string // "" for none
-	Locked bool
-	Unset  bool
-	Zone   string
-	NoZone bool
-	Keep   func(token string) error
+	Token    string // "" for none
+	Locked   bool
+	Unset    bool
+	Zone     string
+	NoZone   bool
+	Keep     func(token string) error
+	Keychain *Keychain
 }
 
 // Serve is h through the generated client, as the core calls the app.
@@ -48,18 +50,22 @@ func (h Host) Call(procedure string, req []byte) ([]byte, error) {
 	case corev1.PlatformHostServiceDeleteSecretProcedure:
 		return h.keepToken("", &corev1.DeleteSecretResponse{})
 	case corev1.PlatformHostServiceReadSecretProcedure:
+		token := h.Token
+		if h.Keychain != nil {
+			token = h.Keychain.ReadToken()
+		}
 		switch {
 		case h.Locked:
 			return nil, ErrLocked
 		case h.Unset:
 			return proto.Marshal(&corev1.ReadSecretResponse{})
-		case h.Token == "":
+		case token == "":
 			return proto.Marshal(&corev1.ReadSecretResponse{
 				Outcome: &corev1.ReadSecretResponse_Missing_{Missing: &corev1.ReadSecretResponse_Missing{}},
 			})
 		}
 		return proto.Marshal(&corev1.ReadSecretResponse{
-			Outcome: &corev1.ReadSecretResponse_Found_{Found: &corev1.ReadSecretResponse_Found{Value: h.Token}},
+			Outcome: &corev1.ReadSecretResponse_Found_{Found: &corev1.ReadSecretResponse_Found{Value: token}},
 		})
 	case corev1.PlatformHostServiceTimeZoneProcedure:
 		if h.NoZone {
@@ -79,6 +85,9 @@ func (h Host) keepToken(token string, done proto.Message) ([]byte, error) {
 		if err := h.Keep(token); err != nil {
 			return nil, err
 		}
+	}
+	if h.Keychain != nil {
+		h.Keychain.writeToken(token)
 	}
 	return proto.Marshal(done)
 }
