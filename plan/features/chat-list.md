@@ -478,6 +478,16 @@ the self chat cannot be muted.
   - The lookup scans the state's own slices, with no index: `server/authz/spaces.go` fills `Space.chats` in query
     order, so the schema does not promise them sorted, and a map would copy the state. `ListHolding` over 1000 keys per
     Space is a scan per row; slice 18's bench decides whether an index is worth it, built once per state read.
+- **Built (V2-265): Spaces in the list, the core.** `ObserveInboxRequest.space_key` and `ListInbox`'s `in_space` /
+  `space_keys` (a JSON array of the Space's chat keys, read through `store.Spaces` inside the observed read);
+  `CountSpace` beside `CountArchive`. Differences from this file's text:
+  - `InboxView.Space` carries the name alone: the key is `InboxCount.key`, as the archive's is, so a pill's key is what
+    `space_key` takes. A Space's id is a UUID, so it cannot collide with the archive's "archive".
+  - `core/inbox` refuses a Space key with `INBOX_FILTER_ARCHIVED` (`errSpaceInArchive`): an archived chat is in the
+    archive alone. Owner's (b), archived chats shown in a Space too, would drop that refusal and the `archived` term.
+  - Bench (M4 Pro, first snapshot of 1000 of 3100 chats): All 8.5-9.5 ms, a Space naming 1000 chats one by one
+    5.5-5.7 ms, so no table; the counts with that Space 0.8 ms. `Spaces.ListSpaces` was added for the counts' rows.
+  - A held state that names a Space the phone has no chats for gives an empty list and a count of zeros.
 
 Owner: a Space's view of the list (CH-14's pills; the chief architect left what it shows to you) needs two calls. First, each pill's count is (a) its chats with unread, as WhatsApp's chips and Archived row count, or (b) its unread messages. Second, an archived chat assigned to a Space is (a) kept in the archive alone, or (b) shown in the Space's view too. Meanwhile (a) and (a), which V2-265 builds; either change is one query to undo.
 

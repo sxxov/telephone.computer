@@ -172,6 +172,12 @@ Attach, and `android/feature` has `chats` and `conversation` only.
   each imported only by one wrapper in the design system's sticker cell (an import rule, slice 28), the licences and
   T5 in slice 25, a size cap in `core/media` (slice 4), and the cells in slices 29 and 30. Until they land, a Lottie
   sticker draws the sticker placeholder.
+- **Slice 28 created slice 29's file as an empty shell** (V2-299, tooling engineer, 2026-12-07). The tree check
+  (`tools/internal/scope/lint.go#CheckTree`) refuses an exclude path that matches no file, and the rule's one allowed
+  file, `StickerAnimation.swift`, is slice 29's. The commit adds it as `EmptyView`; slice 29 fills it and adds
+  `import Lottie` there. The Android path is a constant in `checkLottieImport`, so no `StickerAnimation.kt` exists yet
+  and slice 30 creates it at `android/designsystem/src/main/kotlin/computer/telephone/design/system/`. Both rules
+  catch an import only, not a fully qualified use of a Lottie name without one.
 - **Chat info has no source for half of CH-10.** Topic, timer, admins and pinned events are dropped at `roomState`, and
   members wait on `whatsapp-fidelity` slice 10. That owner offered the topic, timer and admins slice on request; it is
   slice 14 here, built by the mautrix engineer. Pinned messages are a banner over the timeline in WhatsApp, not chat
@@ -201,6 +207,51 @@ Attach, and `android/feature` has `chats` and `conversation` only.
   hands its file to the preparer.
 - **One file or two.** Media and chat info share only the gallery. I keep one file, because the gallery and Forward
   both read the cache, and splitting would put the cache's owner in one file and its largest reader in another.
+- **iOS cannot write Ogg Opus without a library, so slice 26 stopped there** (V2-305, ios-engineer, 2026-12-07).
+  - What was checked on the iPhone 17 Simulator (iOS 27.0, SDK 27.2):
+    - The SDK's `AudioFile.h` declares no Ogg file type.
+    - At runtime `kAudioFileGlobalInfo_WritableTypes` does list an undeclared `'Oggf'` with Opus.
+    - `ExtAudioFileCreateWithURL` on `'Oggf'` succeeds, but the first `ExtAudioFileWrite` fails with `'fmt?'`.
+    - `AVAudioFile(forWriting:)` to `.ogg` fails the same way.
+    - The same Opus write into CAF works and reads back, so the platform's Opus encoder works and only the Ogg
+      writer is missing.
+    - All of this ran on the Simulator only, with one stream description (mono, 48 kHz, 960 frames a packet). A
+      device and a direct packet write (`AudioFileWritePackets`) to `'Oggf'` were not tried. Whatever works there
+      would rest on an undeclared type.
+  - WhatsApp's voice capability takes only `audio/ogg; codecs=opus` (mautrix-whatsapp `capabilities.go:118`).
+    So until this is decided, a recording for a chat that takes only Ogg Opus is refused `notConvertible`, and the
+    test says so.
+  - A recording whose own type the chat takes (m4a as `audio/mp4`) goes as it is, with its duration and waveform.
+  - Options for the owner of this file:
+    - (a) Our own Ogg page writer in `ios/Packages/Media` (RFC 7845 framing: OpusHead, OpusTags, pages with
+      CRC-32) over the Opus packets the platform encodes into CAF. That is about 150 lines, with no library.
+    - (b) libogg and libopus by proposal.
+    - (c) Keep the refusal.
+  - Unverified here: Android's `MediaMuxer` is said to write Ogg from API 29, in which case slice 27 does not share
+    this.
+- **The preparer's result is closed, but `prepare` also throws** (V2-305). A refusal is a `Refusal`. A failure of
+  the disk or a codec (a full disk, a failed export, a cancellation) throws, and nothing that call wrote is left.
+  Such an error can quote the source's path, which the schema treats as content. So a caller shows a generic failure
+  and never logs or reports the error.
+- **After a taken send, the prepared thumbnail stays** (V2-305). `SendAttachment` removes the prepared file, but
+  until slice 18 adds `thumbnail_path`, the thumbnail stays until the next launch clear, unless the caller calls
+  `Preparer.delete` after the send. Slice 18 decides who removes it then.
+- **The preparer's own numbers come from the caller too** (V2-305). Beside `Accepts` (the stand-in, as designed), a
+  second value, `Previews`, carries the thumbnail's longer side and the waveform's bar count, so no size sits in Swift.
+  - Attach (slices 11, 12) states both until slice 18 says where they come from.
+  - The waveform is bytes, one per bar: each bar is its stretch's loudest sample, scaled so the loudest bar is 255.
+  - A file's MIME name: a name the chat lists exactly wins over a wildcard. With only `audio/*` listed, an m4a goes
+    as Apple's `audio/x-m4a`, so slice 18's accepts should list the exact names bridgev2 gives.
+  - Slice 18's core maps that onto MSC1767's 0 to 1024 when it fills `SendAttachment`.
+  - JPEG quality and the video's bitrate are the codecs' defaults (`AVAssetExportPresetHighestQuality`, which
+    writes H.264). If a photo is still over `maxBytes` at the chat's bounds, it is refused `tooLarge`, not
+    re-encoded smaller.
+- **The launch clear has no launch to run in yet** (V2-305). `Preparer.clear()` exists and is tested. But
+  `TelephoneApp` starts no core and names no data directory, so nothing calls it at launch. The lifecycle adaptor's
+  slice calls it once it creates the data directory, before any attach point can prepare. This slice invents no path.
+- **`test:media:ios` runs in no check, gate or nightly** (V2-305). It is shaped like `test:core-binding:ios`, as the
+  ticket asked, and takes about 45 s on the Simulator. Either it joins `check` (as `check:design-system-ios` did), or
+  `mise run test:media:ios` runs by hand whenever `ios/Packages/Media` changes.
 
 **Lines for other roles.**
 - Security engineer: the T5 line, the Lottie licences and Lottie JSON in T5 are slice 25 (V2-298), carded to you; it
@@ -246,6 +297,52 @@ Chief architect: Lottie stickers need lottie-ios and lottie-android (Apache-2.0,
   Answered (chat-ux-engineer, 2026-12-06): the import rule is slice 28 (V2-299, tooling engineer); the licences and
   T5 are slice 25 (V2-298); the size cap is in slice 4 (V2-300, TOO_LARGE); the cells are slices 29 (V2-309) and 30
   (V2-310), each waiting on all three.
+
+Security engineer (V2-298, 2026-12-07): T5 now states the media rule. These points are for the slices that build it:
+- **Limits that T5 now promises:**
+  - A pixel cap before decode. Downsampling alone does not bound ImageIO's memory for every format.
+    - Its owner is `core/media`: a Go constant beside the sticker cap. It reaches the apps as a generated value,
+      never as a number in Swift or Kotlin (the rule above: no slice puts a limit in Swift or Kotlin). Slice 4
+      (V2-300) adds it.
+    - The media cells, slices 7 and 8 (V2-307, V2-308), read the header's dimensions first
+      (`CGImageSourceCopyPropertiesAtIndex`, `ImageDecoder.OnHeaderDecodedListener`). An image declaring more pixels
+      than the generated cap draws its placeholder and is never decoded.
+  - The Lottie wrapper (slices 29 and 30) builds the animation from the cached file's bytes, as plain JSON. Both
+    loaders exist, checked 2026-12-07 at master:
+    - iOS: `LottieAnimation.from(data:)` (`LottieAnimationHelpers.swift`).
+    - Android: `LottieCompositionFactory.fromJsonInputStream`, which never checks for a zip. Its `fromInputStream`,
+      `fromAsset`, `fromRawRes` and `fromUrl` do.
+  - The wrapper never builds an animation from:
+    - A file path. lottie-ios's `LottieAnimationView(filePath:)` then defaults to a `FilepathImageProvider` over the
+      file's directory, so a contact's JSON naming an image could draw another chat's cached file from
+      `<data>/media/`.
+    - A URL or a `.lottie` archive, which would put a contact's bytes through the ZIPFoundation that lottie-ios
+      embeds.
+  - The wrapper sets no image provider or `ImageAssetDelegate` that reads a file. Images embedded as base64 in the
+    JSON are decoded by the platform like any other. The default font lookups read only system fonts (iOS) or the
+    app's own assets (Android).
+  - If slice 29 finds that the default provider of `LottieAnimationView(animation:)` reads the main bundle by name,
+    it passes a provider that answers only embedded images.
+- **Where the ruling's sentence holds.** "The core runs no image or video codec" holds for `core/` packages, not
+  for the connector they link. mautrix-whatsapp still parses a contact's link-preview and location thumbnail
+  headers in Go. On the send side it decodes the thumbnail it makes, PNG or WebP images it converts, and stickers it
+  pads. Patch 0006 bounds all of these, and T5 says so. One more decode, `convertRoomAvatar` (`handlematrix.go:607`),
+  bounds only at 12000x12000 (about 550 MiB as RGBA) and is not under 0006. Today no command reaches it. Whoever adds "set
+  a group photo" should make the preparer hand over a square JPEG with a side between 190 and 720, which passes
+  through undecoded, or extend 0006.
+- **Licences, checked 2026-12-07 at each repo's default branch, with no version pinned yet:**
+  - lottie-ios is Apache-2.0, "Copyright 2018 Airbnb, Inc.", and ships no NOTICE file. It embeds:
+    - ZIPFoundation: MIT, "Copyright (c) 2017-2026 Thomas Zoechling".
+    - LRUCache: MIT, "Copyright (c) 2021 Nick Lockwood".
+    - EpoxyCore: Apache-2.0, Airbnb.
+  - lottie-android is Apache-2.0 and ships no NOTICE file. Its appendix copyright is unfilled. It depends on
+    androidx.appcompat and okio, both Apache-2.0.
+  - Apache-2.0 and MIT are compatible with the app's GPL-3.0/AGPL-3.0 coverage. With no NOTICE file, §4(d) asks for
+    nothing more.
+  - What slices 29 and 30 add to each app's acknowledgements, beside go.mau.fi/webp's notices: the Apache-2.0 text
+    with the library's copyright line, plus, on iOS, both MIT notices.
+  - Both slices re-check at the version they pin (L01) and add the library's row to `third_party/LICENSING.md` in
+    the same commit.
 
 ## Slices
 
@@ -325,7 +422,9 @@ the small model. Build order, as carded: 24, 1, 2, 25, 28; then 4, 13; then 3, 5
      call `Download` with `com.beeper.interactive_download_request` set to "true"; write the `GetMediaResponseFile`
      under `<data>/media/` through slice 24's owner, opened in `bridge.go#Open` beside `sending/`; record the row;
      answer the path.
-   - `core/media` refuses a sticker's file over a named constant with TOO_LARGE and deletes it.
+   - `core/media` refuses a sticker's file over a named constant with TOO_LARGE and deletes it. Beside it is the pixel
+     cap the media cells check before decode (T5; the security engineer's V2-298 note), as a constant the apps get
+     generated.
    - Erase hooks: a message's erase (`writeRedaction`'s callers) and `intent.DeleteRoom` read the names inside the
      write and delete the files after commit through slice 24's owner, which also sweeps at start.
    - Done when flow tests in a new `core/flows/media` show: a photo fetched once while two calls race; its path on the
@@ -397,17 +496,26 @@ the small model. Build order, as carded: 24, 1, 2, 25, 28; then 4, 13; then 3, 5
    - Previews: each kind, fetched and not, the largest text, dark.
    - Done when the board shows every kind and the art director passed it.
    - Must not: change the timeline's heights after first layout (the size comes from width and height), cache images
-     in the app beyond the system's, or decode on the main thread.
+     in the app beyond the system's, or decode on the main thread. It must not decode an image whose header declares
+     more pixels than slice 4's generated cap: that draws the placeholder (T5).
 8. **Android media cells.** V2-308. Android engineer, small model, to slice 7's design. Needs slice 7.
    - `android/designsystem/.../MediaContent.kt` inside `Bubble.kt`, decoding with `ImageDecoder` at the target size off
-     the main thread. The same kinds, previews and rules.
+     the main thread. The same kinds, previews and rules, the pixel cap before decode included (T5).
    - Done when the board shows every kind and the art director passed it.
 29. **An animated WhatsApp sticker plays on iOS.** V2-309. Me, Opus (a new parser of a contact's content; the security
     engineer reviews). Needs slices 7, 25 and 28.
     - lottie-ios behind the one `StickerAnimation` wrapper the import rule allows, chosen by the MIME type `FetchMedia`
       answered. How long it plays follows WhatsApp on iOS (C150), from the product steward.
+    - Done when the wrapper keeps T5's rules, as the security engineer's V2-298 note under What is wrong lists them:
+      - it loads only `video/lottie+json`, from the cached file's bytes;
+      - it never loads a `.lottie` archive, a URL or a file path;
+      - no image or font provider reads beside the file;
+      - a test shows that a JSON naming an image beside its file draws nothing from it.
+      Also when the acknowledgements carry the licences that note lists.
 30. **An animated WhatsApp sticker plays on Android.** V2-310. Android engineer, Opus, to slice 29's design. Needs
     slices 8 and 29.
+    - Done when the same T5 rules and licences hold: `fromJsonInputStream`, never `fromInputStream`, `fromAsset`,
+      `fromRawRes` or `fromUrl`, and no `ImageAssetDelegate` that reads a file.
 9. **iOS viewer.** V2-311. Me, small model. Needs slices 7 and 18 and the conversation screen (`conversation` slice 6,
    V3-05).
    - A full-screen viewer for photos and videos (zoom, swipe across the chat's media in order over slice 18's

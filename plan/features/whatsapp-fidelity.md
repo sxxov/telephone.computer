@@ -65,7 +65,9 @@ the carried patches below.
   (`writeReadBy`). In a group nothing moves. A delivery (`SendMessageStatus` with `DeliveredTo`) moves a sent part to
   delivered, in any chat.
 - **Reads from this app.** `Connector.ReadViaOutbox` writes the read and queues an `m.receipt` through the door. No RPC
-  calls it yet (`MarkRead` is `sending`'s slice 16, V2-193).
+  calls it yet (`MarkRead` is `sending`'s slice 16, V2-193). mautrix-whatsapp sends a read for each message after
+  bridgev2's read position (`user_portal.last_read`), which every read of the user's moves forward: from Matrix, on
+  the primary, and a backfill's read state (mautrix-go 0004, mautrix-whatsapp 0010; V2-68).
 - **Unread count.** `arrivalWrite.updateChat` adds the parts received after where the chat ended before the write
   (`NoteMessages`). Backfill older than that end never counts.
 - **Chat state.** `roomState` keeps the name, avatar, room type and RoomFeatures. `TagRoom` pins and archives,
@@ -78,8 +80,8 @@ the carried patches below.
 - **History.** The backfill queue runs uncapped and manual, 50 messages at first per chat, older on demand
   (`config.BuildBridge`); a lost blob is asked for again (mautrix-whatsapp 0008, whatsmeow 0005). `history-ring` owns
   what is drawn of it.
-- **Carried patches (14), every one "Upstream: not sent":** mautrix-whatsapp 0002, 0005–0009; whatsmeow 0001–0005;
-  mautrix-go 0001–0003. O-2 is open since 2026-11-02.
+- **Carried patches (16), every one "Upstream: not sent":** mautrix-whatsapp 0002, 0005–0010; whatsmeow 0001–0005;
+  mautrix-go 0001–0004. O-2 is open since 2026-11-02.
 - **Apps and server.** Both apps' design systems draw `deleted`, `edited` and the ticks (`Bubble.swift`, `Bubble.kt`),
   but no screen shows a chat yet. The server serves `DeleteSource` (`server/chats/forget.go`), and nothing in the core
   calls it.
@@ -101,19 +103,26 @@ the carried patches below.
 
 ## What is wrong
 
-- **The first read in this app turns only the last few seconds blue.** (V2-68, still true on v0.33.)
-  - mautrix-whatsapp sends receipts for the messages between `LastRead` and the read, and a zero `LastRead` becomes
-    "5 s before the read" (`pkg/connector/handlematrix.go:322-332`).
-  - bridgev2 writes `user_portal.LastRead` only after relaying a Matrix receipt (`portal.go#callReadReceiptHandler`,
-    :1035-1050). The user's reads on the primary (`handleRemoteReadReceipt`, :3995) and a backfill's mark-read
-    (`markBackfillReadUpTo`, `portalbackfill.go:105`) leave it alone.
-  - So a chat read here for the first time since link sends a receipt for its newest messages only, and the sender
-    keeps grey ticks on the rest.
-  - The ticket's second half is upstream now: `FetchMessagesResponse.ReadUpTo` and `historySyncReadUpTo`
-    (`backfill.go:686-704`). That function still answers no position when a chat has more unread than the batch
-    holds.
-  - Fix in bridgev2 and mautrix-whatsapp (slices 7 and 8). The ticket's "two back-to-back reads lose receipts" was
-    about a write of ours that is gone: reads now go through `QueueMatrixEvent`.
+- **The first read in this app turns only the last few seconds blue.** Fixed on V2-68's branch (at review-me
+  2026-12-07): mautrix-go 0004 moves `user_portal.last_read`, forward only, on the user's own remote read, a backfill's
+  `ReadUpTo` (also before the batch) and a backfill sent `MarkRead`; mautrix-whatsapp 0010 answers a position before
+  the batch when more are unread than it holds (`history_test.go#TestAFirstReadHereReadsEveryMessageTheUserHadNotRead`).
+  What stays wrong:
+  - A chat with more unread than its first 50: the older unread the queue brings later sit before the position, so a
+    read here sends them no receipt and their sender keeps grey ticks. Slice 13's position from the unread count
+    (not from the batch) would fix it if mautrix-whatsapp's answer used it too.
+  - `callReadReceiptHandler` still writes the position unconditionally (upstream `Put`), so a read here of an older
+    message after the primary read a newer one moves it back; the next read resends receipts (harmless duplicates).
+    Left as upstream has it; 0004 could route it through `AdvanceLastRead` too.
+  - A catch-up after a restart (a forward fetch with an anchor) still answers no position when more are unread than
+    it brings: they may be messages the portal holds, which a position before the batch would skip (0010 limits its
+    answer to the first batch).
+  - Not proved over a real phone or the test number (no smoke test ran), and the fake serves no group receipt, so a
+    group's per-sender reads are untested.
+  - The test sits in `core/networks/whatsapp/history_test.go`, not `core/flows/`, by the ticket and slice 3's
+    precedent: it needs `linkHistory`'s pairing-history fixtures, which no harness package offers yet (suggestions).
+    When `ChatService.MarkRead` is served (V2-193), its cases move to a `core/flows/` package over `Services`, with
+    `linkedHistory.pushReceived` promoted to `core/harness/phone` (V2-68's review).
 - **Chats older than 30 days arrive read.** `UnreadHoursThreshold` 720 (`config.go`) makes bridgev2 force-mark a
   backfill read when its newest message is older (`portalbackfill.go:100-103`; `sendBackfill` at :363 passes
   `markRead || forceMarkRead`). WhatsApp keeps the badge (CH-1). A threshold of 0 turns the force off
@@ -143,6 +152,21 @@ the carried patches below.
   - A view-once message is redacted with `com.beeper.view_limited` once viewed. WhatsApp shows "Opened".
   - `writeRedaction` tombstones all three. Fix: the Matrix side reads `DontRenderPlaceholder` and
     `com.beeper.view_limited` (slice 5), and upstream sets the flag in both places (slice 6).
+  - Slice 6 fixed on V2-250's branch (at review-me 2026-12-07): mautrix-whatsapp 0011 sets `HidePlaceholder` in
+    `handleWADeleteForMe`, mautrix-go 0005 sets `DontRenderPlaceholder` on a disappearing redaction that is not
+    view-limited; the fake serves `deleteMessageForMe` (`buildAppStatePatch`). Over the fake, `history_test.go`'s
+    `TestADeleteForMeOnThePhoneLeavesNoTraceOfTheMessage`, `TestADisappearingMessageLeavesNoTraceOnceItsTimerRunsOut`
+    and `TestADeleteForEveryoneOnThePhoneLeavesItsTombstone`. Both upstream lines are still missing on upstream main
+    (checked 2026-12-07); the PRs join O-2. The Design's "Carried patches (16)" is 18 with them. What stays open:
+    - bridgev2 ignores a delete for me in a shared portal (`portal.Receiver == ""`) with more than one login
+      (`portal.go#handleRemoteMessageRemove`, `findOtherLogins`). It cannot happen with one account per network, but
+      two linked WhatsApp accounts sharing a group would keep the message.
+    - The connector test covers a received message in a DM. The fake also serves a group member's and the user's own
+      (`app_state_test.go`), and mautrix-whatsapp resolves the sender the same way, but no test goes through it.
+    - Read from code, not run (`portalbackfill.go:478-591`): a disappearing message from history disappears at its
+      timestamp plus the timer, so an expired one would be redacted right after the backfill writes it, showing
+      briefly. Whether the phone sends expired messages in history at all is unchecked. bridgev2 could skip a
+      backfill message already past `DisappearAt`. That is a product steward check first, then an upstream line.
 - **A delete leaves the message's reactions** (`DeletePart` touches no `reaction` row). Slice 5 deletes them with the
   part; the product steward confirms on the emulator that WhatsApp drops them.
 - **Every removal clears replies' quoted copies** (mautrix-go 0002 redacts each, and `ForgetCopiesOf` runs on all).
@@ -167,6 +191,19 @@ the carried patches below.
   reading). `handleWAMarkChatAsRead` (`handlewhatsapp.go:781`) queues a read receipt whatever the action's `Read`
   says, though bridgev2 handles `RemoteEventMarkUnread` (`portal.go:4109`) and the Matrix side writes it. The Outcome's
   proof marks a chat unread on the primary. Slice 23, upstream.
+  Fixed on V2-251's branch (at review-me 2026-12-07): upstream had already merged this exact change
+  (mautrix/whatsapp#1104, `befe5f4`, 2026-11-30, after v0.2611.0, in no release yet), so mautrix-whatsapp 0012 is a
+  verbatim backport whose header says "merged" instead of a PR text, and O-2 gains no PR. Drop it at the bump to the
+  first release holding `befe5f4`. The Design's "Carried patches (16), every one 'Upstream: not sent'" is stale twice:
+  the folders held 18 before this ticket and 19 with 0012, and 0012 is the first merged one. Checking upstream main before a slice
+  marked "upstream" would have found it.
+  The ticket also placed its test wrong: it named `core/networks/whatsapp/history_test.go`, but a mark from the phone
+  is a behaviour, and proposal 0029 puts it in a flow. Review moved it to `core/flows/phonesends`
+  (`TestAChatMarkedUnreadOnThePhoneIsUnreadHereUntilItIsMarkedRead`), over `phone.FindRecentHistory` and
+  `Server.ServeHistoryNotification`, now in `core/harness/phone/history.go`. The delete-for-me, disappearing and
+  delete-for-everyone tests in `history_test.go` are behaviour tests in the same wrong place (the reviewer proposed
+  moving them, the chief architect's call), and slices that name `history_test.go` should name a flow instead. A flow
+  cannot read the core's log, so those moves lose their "nothing logged an error" checks unless the harness gets one.
 - **Notices.** `conversation` left me the call on what the store keeps ("No notice reaches the timeline"). There are
   two kinds, and today they are handled the other way round from what the timeline needs.
   - bridgev2's own notices carry no `MessageMeta`: its error notices (`portal.go#sendRemoteErrorNotice`), the

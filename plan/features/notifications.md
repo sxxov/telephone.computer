@@ -318,6 +318,29 @@ The core and server slices below need none of them.
   - APNs keeps only the last notification for an offline device in any case.
   - Both are from memory. Slice 12 confirms them against Apple's "Sending notification requests to APNs" page and
     cites it in the commit body.
+  - Slice 12 (V4-14, server-engineer, 2026-12-07): the first holds; the second is corrected. Apple: "APNs stores only
+    one notification per bundle ID … In most cases, the latest notification is stored. However, this behavior isn't
+    always guaranteed". Built: no doorbell carries `apns-collapse-id`, and server-change and challenge doorbells go
+    with `apns-expiration: 0`, never stored, so a stored hint cannot displace a stored alert. Left open, for the
+    owner of this file: two linked accounts that push while the iPhone is offline keep one stored alert between
+    them, naming one account, and the extension wakes only that account. The other's messages notify at the next
+    doorbell or foreground. A fix would be the extension's (a doorbell from storage cannot be told apart), e.g. a
+    doorbell Wake that also refreshes every other account while time allows; slice 19's to weigh.
+- **Slice 12 (V4-14) decided, for the slices after it.**
+  - APNs needs four variables, not `APNS_KEY` alone: `APNS_KEY_ID`, `APNS_TEAM_ID` and `APNS_TOPIC` (the bundle id)
+    are required once the key is set. The environment is the token's: the app registers a development build's token
+    as `PUSH_GATEWAY_APNS_SANDBOX` and any other as `PUSH_GATEWAY_APNS`, and the server rings each in its own. A token
+    registered under the wrong one answers `BadDeviceToken`, which drops it, so the iOS slices must pick the gateway
+    from the build's `aps-environment` (TestFlight is production).
+  - The alert's generic line is `loc-key` `DOORBELL_NEW_MESSAGE` (`apns.AlertKey`). The iOS app's strings must hold
+    it ("New message", the Owner line's meanwhile) by slice 19, or iOS shows the key itself when the extension runs
+    out of time. If app code ever needs the name, it moves to the schema first.
+  - The alert carries no sound and no badge: the extension decides both (a muted chat is passive, Design 3).
+  - An alert is kept four weeks for an offline device (FCM's default TTL; APNs' cap is 30 days).
+  - The stand-in is `server/harness/apple` (add-test forbids naming it `apns`, the product package's name).
+    `apple.ReadRings` gives each payload as the app receives it, for slice 19's `xcrun simctl push`.
+  - Unproven until slice 21: HTTP/2 (the transport allows only HTTP/2, but the stub is a RoundTripper) and Apple
+    taking our JWT.
 - **The memory harness measures the wrong number.**
   - `core/harness/budget.MeasureHeap` reads cumulative heap allocations (`/gc/heap/allocs:bytes`).
   - iOS kills an extension on its physical footprint: the Go runtime, stacks, SQLite's page cache and the live heap.

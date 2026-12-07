@@ -279,6 +279,10 @@ reaches it yet.
 
   Until you rule, slice 13 builds (a), which (b) extends without rework. `memories`' slice 12 builds (a) too.
 
+- V2-288 requires the art director to pass the component boards. `docs/team.md` schedules art review for an assembled
+  flow, but V2-291 and V2-292 both need V2-288 before they can build its screens. The delivery lead needs to route the
+  recorded boards to the art director or resolve when this slice gets its verdict.
+
 ## Slices
 
 **Order.**

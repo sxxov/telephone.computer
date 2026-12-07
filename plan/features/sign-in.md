@@ -343,6 +343,50 @@ checks no account id.
   architect). `buf.gen.core.yaml` already carries `api.v1.Plan` into Swift and Kotlin. Consider extending that input
   to `api.v1.Provider`, `api.v1.Platform` and `api.v1.DeviceDescription` so the core can retire its parallel
   types and the mapping code.
+- **The leftover-session path is not kill-safe** (V2-221, for the feature owner and the `app-lifecycle` owner).
+  `Start` notes a fresh install by `os.Stat` before `store.Open`, as Design says, but `Open` creates core.sqlite before
+  the sign-out runs. A kill during the `SignOut` call (up to the client's 20 s `callOverhead`), or a `CloseSession`
+  that fails (a keychain that takes no delete), leaves an existing core.sqlite, so every later `Start` keeps the
+  leftover token for good. Options: (a) read and delete the token before `store.Open`, then sign it out with the copy
+  held in memory (a fresh core.sqlite has nothing to forget); (b) a durable "leftover pending" row written by the
+  first migration and cleared after `CloseSession`; (c) accept it. I built Design as written; (a) is the smallest.
+- **A fresh install with a leftover token and no network holds `Start` for up to 20 s** (V2-221, for the
+  `app-lifecycle` owner). The `SignOut` runs inside `Start`'s turn, bounded by the call's deadline, so the root's
+  first draw waits on it. If that is too long, the sign-out can move after `Start` answers, with the token deleted
+  first (option (a) above makes that safe).
+- **A refusal outside Run waits for Run** (V2-221). The interceptor hands any refused call's end to Run, which runs only
+  in the foreground: a `Wake` pass refused in the background ends the session at the next `Foreground`, and a process
+  that dies first forgets the refusal until the next refused call. A refusal that lands in the instant between a token
+  change and its count is ignored, so it never ends a newer sign-in; the next refused call ends it.
+- **Decided (V2-221): "still current" is a count of token changes, not `s.session`.** The ticket named `s.session`'s
+  count, but `endSession` moves it before the forget and changes the token after it, so a call that reads the keychain
+  in between carries the last session's token with the new count, and its refusal would end the new sign-in.
+  `Sync.tokenChanges` moves once the keychain has taken the change; the interceptor reads it before it reads the token,
+  and Run compares it inside the turn. `TestARefusalOfATokenReadMidChangeLeavesTheNewOne` fails with `s.session`.
+
+- **`CONFIRM_DELETION` does not fit the schema V2-218 landed** (V2-222, for the feature owner and `account-erasure`).
+  `FinishSignInResponse` has no arm to answer a provider token: `SignedIn` carries only the given name. So slice 5's
+  `BeginSignIn` refuses `CONFIRM_DELETION` with `errors.ErrUnsupported`, as it refuses WEB and DEV, and nothing signs
+  in for it. `account-erasure`'s slice adds the arm in its own schema commit: the token answered, or, under the
+  "a deletion's provider token stays in the core" line once ruled, DELETED, OWNS_SPACE and NOT_YOU.
+- **Decided (V2-222): which failures are REFUSED.** `FinishSignIn` answers REFUSED for our server's `Unauthenticated`,
+  `InvalidArgument`, `PermissionDenied` and `FailedPrecondition` (its refusals of the token, nonce or request), and
+  UNREACHABLE for anything else: no answer within `callOverhead`, `Unavailable` (also the server's JWKS fetch failing),
+  `Internal`, `ResourceExhausted` and a dropped connection, since the person can only tap again. A Finish with no
+  attempt in progress sends nothing and answers REFUSED. Every Finish ends the attempt, so a retry begins again.
+  Finish logs no failure, not even its reason: the `content` analyzer traces the request's ID token into anything
+  read from the call's error, and the typed answer already tells the app why.
+- **The provider and device mapping hides from the `mappers` audit** (V2-222, for the chief architect). The schema
+  says "the core maps it to api.v1.Provider" (and Platform); a `describeDevice(*corev1.DeviceDescription)
+  *apiv1.DeviceDescription` helper failed the audit, so the mapping sits in `core/sync/client.go#Client.SignIn`'s
+  body, where the audit, which reads only signatures, does not see it. V2-218's follow-up above (generate
+  `api.v1.Provider`, `Platform` and `DeviceDescription` into the core's bindings) retires it.
+- **`ObserveSession` ends with the host's error on a keychain it cannot read** (V2-222, for the `app-lifecycle`
+  owner). Before the first unlock the stream fails at subscribe; the root must subscribe again once the device
+  unlocks, or the core should hold the state until it can read. A keychain an earlier build wrote holds a token with
+  no provider, which reads SIGNED_IN with `SIGN_IN_PROVIDER_UNSPECIFIED`.
+- **Decided (V2-222): every end of a session deletes the provider after the token**, the refusal path's included,
+  through `core/sync`'s one `deleteToken`; its forget-then-token order and its "still current" check are unchanged.
 
 ## Slices
 

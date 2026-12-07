@@ -268,6 +268,11 @@ As built on main at 042d60215, by layer (re-read 2026-12-06: nothing of first ru
   next). Under (b), first run never needs it. I will not design a profile call here.
   - An Apple user's name (the rulings' hand-off from `sign-in`): asked wherever the name is first needed, prefilled
     when sign-in returned one (Design, under `sign-in`). Slice 12 builds it with the order.
+- **`ObserveSetup`'s response is the observed-stream shape, not a flat `screen` and `imports`** (V2-276, 5f801a6a8).
+  The codegen plugin refuses any observed response that is not `snapshot`, `rows`, `changes`, so the one row is
+  `SetupRow` (`key`, `screen`, `imports`). Slice 5 emits a snapshot with that one row, then a keyed `Update` of it as
+  the state changes; slices 9 to 11 read the row from `Observed<SetupRow>`. Slice 3's and slice 5's wording of a flat
+  response should read that way.
 - **Kept, with the reason:** Link apps keeps Continue disabled until one app is linked (FR-1).
   - With nothing linked the app has nothing to show, so a skip would lead to an empty list.
   - The way on is `linking`'s Failed screen: Start again, with the official app named as the fallback (CN-5).
