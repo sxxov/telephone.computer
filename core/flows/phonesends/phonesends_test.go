@@ -2,18 +2,24 @@ package phonesends_test
 
 import (
 	"bytes"
+	"slices"
 	"testing"
 	"testing/synctest"
 	"time"
 
 	"go.mau.fi/mautrix-whatsapp/pkg/waid"
 	"go.mau.fi/whatsmeow"
+	"go.mau.fi/whatsmeow/appstate"
 	"go.mau.fi/whatsmeow/proto/waE2E"
+	"go.mau.fi/whatsmeow/proto/waHistorySync"
+	"go.mau.fi/whatsmeow/proto/waSyncAction"
 	"go.mau.fi/whatsmeow/types"
 	"go.mau.fi/whatsmeow/types/events"
+	"google.golang.org/protobuf/proto"
 
 	"telephone.computer/core"
 	corev1 "telephone.computer/core/api/gen/core/v1"
+	"telephone.computer/core/bridge"
 	"telephone.computer/core/harness/app"
 	"telephone.computer/core/harness/phone"
 	"telephone.computer/core/harness/recordings"
@@ -45,20 +51,7 @@ func TestTheTimelineShowsThePhonesMessagesReactionsAndEdit(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		server := phone.New(t)
 		handset := server.AddPhoneWithLID(user, phone.FindRecordedCompanion(t, entries))
-		network := whatsapp.New()
-		dial := server.MakeWebSettings()
-		network.Dial = &dial
-		c := core.New(app.Host{}.Serve(), nil, network)
-		if _, err := c.Services.Lifecycle.Start(t.Context(), &corev1.StartRequest{DataDirectory: t.TempDir()}); err != nil {
-			t.Fatal(err)
-		}
-		defer func() {
-			if err := c.Close(); err != nil {
-				t.Error(err)
-			}
-		}()
-		app.LinkByCode(t, c.Services.Account, "Pairing code", user, handset.EnterPairingCode)
-		synctest.Wait()
+		c, network := linkCore(t, server, handset)
 		// Bridgev2 creates the portal under the account's LID as the first text arrives.
 		chat := canon.FormatChatKey(network.Connector.GetName().NetworkID, user, string(waid.MakePortalID(target.Info.Chat)))
 		var reacted bool
@@ -101,6 +94,121 @@ func TestTheTimelineShowsThePhonesMessagesReactionsAndEdit(t *testing.T) {
 			t.Error("the edited row is missing its new content or edit mark")
 		}
 	})
+}
+
+// The pairing-history case's phone links the core and sends its recent history, whose chat with a message the user
+// received holds it unread. The user marks the chat unread on the phone: WhatsApp keeps the unread message and its
+// ticks and adds the unread dot, so the chat here does the same. Then the user marks it read on the phone, which reads
+// the chat here and takes the dot away.
+func TestAChatMarkedUnreadOnThePhoneIsUnreadHereUntilItIsMarkedRead(t *testing.T) {
+	t.Parallel()
+	notice, chunk := phone.FindRecentHistory(t, phone.ReadRecordedCase(t, "pairing-history"))
+	pushed := proto.CloneOf(chunk)
+	conv := pushed.Conversations[slices.IndexFunc(pushed.Conversations, func(conv *waHistorySync.Conversation) bool {
+		newest := conv.GetMessages()[0].GetMessage()
+		return newest.GetMessageStubType() == 0 && !newest.GetKey().GetFromMe()
+	})]
+	conv.UnreadCount = proto.Uint32(1)
+	pushed.Conversations = []*waHistorySync.Conversation{conv}
+	chat, err := types.ParseJID(conv.GetID())
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The scrubber moves the case's times past the test's clock, and a mark reads the chat up to its own time, so the
+	// phone marks after the chat's newest message.
+	markedAt := time.Unix(int64(conv.GetMessages()[0].GetMessage().GetMessageTimestamp()), 0).Add(time.Minute)
+	synctest.Test(t, func(t *testing.T) {
+		server := phone.New(t)
+		account := notice.Info.Sender
+		handset := server.AddPhoneWithLID(user, types.JID{User: account.User, Device: 1, Server: account.Server})
+		c, network := linkCore(t, server, handset)
+		companion := handset.FindCompanion()
+		if err := server.ShareAppStateKey(companion); err != nil {
+			t.Fatal(err)
+		}
+		kept, err := server.KeepMediaHistory(pushed, notice.Message.GetProtocolMessage().GetHistorySyncNotification())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := server.ServeHistoryNotification(companion, notice, kept); err != nil {
+			t.Fatal(err)
+		}
+		// Long enough for the history download and the backfill queue's batches, 20 s apart.
+		time.Sleep(time.Hour)
+		key := canon.FormatChatKey(network.Connector.GetName().NetworkID, user, string(waid.MakePortalID(chat)))
+		before, beforeRows := readInboxRow(t, c, key), app.ReadTimeline(t, c.Services.Chat, key)
+		if before.GetUnread() != 1 || before.GetMarkedUnread() {
+			t.Fatalf("before the mark the chat has %d unread, marked unread %v; want 1, not marked",
+				before.GetUnread(), before.GetMarkedUnread())
+		}
+
+		markChatAsReadOnPhone(t, server, companion, chat, false, markedAt)
+		row, rows := readInboxRow(t, c, key), app.ReadTimeline(t, c.Services.Chat, key)
+		if !row.GetMarkedUnread() || row.GetUnread() != 1 {
+			t.Errorf("after a mark unread on the phone the chat has %d unread, marked unread %v; want 1, marked",
+				row.GetUnread(), row.GetMarkedUnread())
+		}
+		if len(rows) != len(beforeRows) {
+			t.Fatalf("after a mark unread on the phone the chat shows %d rows; want the %d it showed",
+				len(rows), len(beforeRows))
+		}
+		for i := range rows {
+			if rows[i].GetStatus() != beforeRows[i].GetStatus() {
+				t.Errorf("after a mark unread on the phone row %d is %v; want it as it was, %v",
+					i, rows[i].GetStatus(), beforeRows[i].GetStatus())
+			}
+		}
+
+		markChatAsReadOnPhone(t, server, companion, chat, true, markedAt.Add(time.Minute))
+		if row := readInboxRow(t, c, key); row.GetMarkedUnread() || row.GetUnread() != 0 {
+			t.Errorf("after a mark read on the phone the chat has %d unread, marked unread %v; want none, not marked",
+				row.GetUnread(), row.GetMarkedUnread())
+		}
+	})
+}
+
+// linkCore starts a core over server's WhatsApp and links the account of handset to it by pairing code. The core
+// closes as the test ends.
+func linkCore(t *testing.T, server *phone.Server, handset *phone.Phone) (*core.Core, *bridge.Network) {
+	network := whatsapp.New()
+	dial := server.MakeWebSettings()
+	network.Dial = &dial
+	c := core.New(app.Host{}.Serve(), nil, network)
+	if _, err := c.Services.Lifecycle.Start(t.Context(), &corev1.StartRequest{DataDirectory: t.TempDir()}); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := c.Close(); err != nil {
+			t.Error(err)
+		}
+	})
+	app.LinkByCode(t, c.Services.Account, "Pairing code", user, handset.EnterPairingCode)
+	synctest.Wait()
+	return c, network
+}
+
+// readInboxRow returns the chat list's row of the chat with key.
+func readInboxRow(t *testing.T, c *core.Core, key string) *corev1.InboxRow {
+	rows := app.ReadInbox(t, c.Services.Inbox)
+	i := slices.IndexFunc(rows, func(row *corev1.InboxRow) bool { return row.GetKey() == key })
+	if i < 0 {
+		t.Fatalf("the chat list holds no row of %s", key)
+	}
+	return rows[i]
+}
+
+// markChatAsReadOnPhone has the account's phone mark chat read or unread at a time, which WhatsApp tells the
+// companion as an app-state mutation, and waits for the core to write it.
+func markChatAsReadOnPhone(t *testing.T, server *phone.Server, to, chat types.JID, read bool, at time.Time) {
+	err := server.ServeAppState(to, &events.AppState{
+		Index: []string{appstate.IndexMarkChatAsRead, chat.String()},
+		SyncActionValue: &waSyncAction.SyncActionValue{Timestamp: proto.Int64(at.UnixMilli()),
+			MarkChatAsReadAction: &waSyncAction.MarkChatAsReadAction{Read: proto.Bool(read)}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	synctest.Wait()
 }
 
 func checkPhoneReaction(t *testing.T, chat corev1.ChatService, key, emoji string) {
