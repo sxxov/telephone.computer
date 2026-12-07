@@ -12,7 +12,6 @@ import (
 	"go.mau.fi/mautrix-whatsapp/pkg/connector"
 	"go.mau.fi/mautrix-whatsapp/pkg/waid"
 	"go.mau.fi/whatsmeow/appstate"
-	"go.mau.fi/whatsmeow/proto/waCommon"
 	"go.mau.fi/whatsmeow/proto/waE2E"
 	"go.mau.fi/whatsmeow/proto/waHistorySync"
 	"go.mau.fi/whatsmeow/proto/waSyncAction"
@@ -295,10 +294,8 @@ func TestADeleteForEveryoneOnThePhoneLeavesItsTombstone(t *testing.T) {
 
 		const id = "3EB0DE0000000000"
 		h.sendFromPhone(longChat, id, "", &waE2E.Message{Conversation: proto.String(sink.Sentinel)})
-		h.sendFromPhone(longChat, "3EB0DE0000000001", types.EditAttributeSenderRevoke, &waE2E.Message{
-			ProtocolMessage: &waE2E.ProtocolMessage{Type: waE2E.ProtocolMessage_REVOKE.Enum(),
-				Key: &waCommon.MessageKey{RemoteJID: proto.String(longChat.String()), FromMe: proto.Bool(true),
-					ID: proto.String(id)}}})
+		h.sendFromPhone(longChat, "3EB0DE0000000001", types.EditAttributeSenderRevoke,
+			h.client.Client.BuildRevoke(longChat, types.EmptyJID, id))
 		_, parts := h.loadChat(longChat)
 		i := slices.IndexFunc(parts, func(part coredb.Message) bool { return strings.HasSuffix(part.SourceID.String, id) })
 		switch {

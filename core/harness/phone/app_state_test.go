@@ -62,7 +62,7 @@ func TestTheFakeServesChatStateThroughWhatsmeow(t *testing.T) {
 	})
 }
 
-// A delete for me on the phone is a mutation of one message, which no recorded case holds yet: its index names the
+// A delete for me on the phone is a mutation of one message, which no recorded case holds: its index names the
 // chat, the message, whether the user sent it, and its sender in a group ("0" in a DM). Whatsmeow dispatches the line
 // and then a DeleteForMe naming that message.
 func TestTheFakeServesADeleteForMeThroughWhatsmeow(t *testing.T) {
