@@ -12,18 +12,13 @@ import (
 	"telephone.computer/shared/canon"
 )
 
-// inboxLimit is how many chats the list holds; the request has no paging, so a chat past it is not listed. It is as
-// many chats as a heavy WhatsApp user keeps, and few enough that reading them again on each commit, on a WAL reader
-// and off the screen's thread, takes 3.4 ms on a Mac (BenchmarkInboxOfManyChats), so a few times that on a phone.
-const inboxLimit = 1000
-
 // An unset filter opens the main list, like INBOX_FILTER_ALL.
 var inboxFilters = map[corev1.InboxFilter]coredb.ListInboxParams{
 	corev1.InboxFilter_INBOX_FILTER_ALL:      {},
 	corev1.InboxFilter_INBOX_FILTER_ARCHIVED: {Archived: true},
 }
 
-// ObserveInbox streams the chat list req's filter picks, as InboxService.ObserveInbox does: up to inboxLimit chats of
+// ObserveInbox streams the chat list req's filter picks, as InboxService.ObserveInbox does: up to req.Limit chats of
 // every account, the pinned first by their rank and then the rest by last activity, as a snapshot and then keyed
 // changes. networks names each network by its id (account.network), as its connector names it, for the badge. A
 // chat's timed mute ends by the clock, so the list changes then with no write.
@@ -35,7 +30,7 @@ func (s *Store) ObserveInbox(ctx context.Context, req *corev1.ObserveInboxReques
 	}
 	params := inboxFilters[req.Filter]
 	params.DirectKind, params.SpaceKind = string(database.RoomTypeDM), string(database.RoomTypeSpace)
-	params.NoStatus, params.Limit = noStatus.(string), inboxLimit
+	params.NoStatus, params.Limit = noStatus.(string), int64(req.Limit)
 	return Observe(ctx, s, func(ctx context.Context, q *coredb.Queries, now time.Time) ([]*corev1.InboxRow,
 		time.Time, error) {
 		chats, err := q.ListInbox(ctx, params)

@@ -1,8 +1,9 @@
 import CoreClient
+import DesignSystem
 import SwiftUI
 
-/// InboxModel holds the inbox as the core streams it: the rows after each update, in the core's order. Its view runs
-/// it while it shows, so the core's subscription ends with the view.
+/// InboxModel holds the inbox as the core streams it: the rows after each update, in the core's order, as many as one
+/// page asks for. Its view runs it while it shows, so the core's subscription ends with the view.
 @Observable
 final class InboxModel {
     private(set) var rows: [InboxRow] = []
@@ -17,7 +18,8 @@ final class InboxModel {
     /// Applies each update as it arrives, until the view goes or the stream ends, and marks a failed stream.
     func observe() async {
         do {
-            for try await update in core.observeInbox(ObserveInboxRequest(filter: .all)) {
+            let request = ObserveInboxRequest(filter: .all, limit: UInt32(Tokens.Count.inboxPage))
+            for try await update in core.observeInbox(request) {
                 update.apply(to: &rows)
             }
         } catch {

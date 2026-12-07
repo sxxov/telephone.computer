@@ -18,6 +18,7 @@ import (
 	"telephone.computer/core"
 	corev1 "telephone.computer/core/api/gen/core/v1"
 	"telephone.computer/core/bridge"
+	"telephone.computer/core/harness/app"
 	"telephone.computer/core/harness/network"
 	"telephone.computer/core/networks/whatsapp/config"
 	"telephone.computer/shared/canon"
@@ -317,7 +318,7 @@ var errRead = errors.New("read")
 // readTitle reads the chat's title as the inbox draws it: from the stream's first snapshot.
 func readTitle(t *testing.T, c *core.Core, chat string) string {
 	title := ""
-	err := c.Services.Inbox.ObserveInbox(context.Background(), &corev1.ObserveInboxRequest{},
+	err := c.Services.Inbox.ObserveInbox(context.Background(), &corev1.ObserveInboxRequest{Limit: app.InboxWindow},
 		func(update *corev1.ObserveInboxResponse) error {
 			if !update.GetSnapshot() {
 				return nil

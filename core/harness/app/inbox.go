@@ -8,6 +8,9 @@ import (
 	corev1 "telephone.computer/core/api/gen/core/v1"
 )
 
+// InboxWindow is how many chats the app's first screen of the list asks for.
+const InboxWindow = 100
+
 // errInboxRead ends the list's stream once its first snapshot is read.
 var errInboxRead = errors.New("the list's first snapshot is read")
 
@@ -16,7 +19,7 @@ var errInboxRead = errors.New("the list's first snapshot is read")
 func ReadInbox(t testing.TB, inbox corev1.InboxService) []*corev1.InboxRow {
 	t.Helper()
 	var rows []*corev1.InboxRow
-	err := inbox.ObserveInbox(context.Background(), &corev1.ObserveInboxRequest{Filter: corev1.InboxFilter_INBOX_FILTER_ALL},
+	err := inbox.ObserveInbox(context.Background(), &corev1.ObserveInboxRequest{Filter: corev1.InboxFilter_INBOX_FILTER_ALL, Limit: InboxWindow},
 		func(update *corev1.ObserveInboxResponse) error {
 			if !update.GetSnapshot() {
 				return nil

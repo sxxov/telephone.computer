@@ -4,10 +4,14 @@ package inbox
 
 import (
 	"context"
+	"errors"
 
 	corev1 "telephone.computer/core/api/gen/core/v1"
 	"telephone.computer/core/store"
 )
+
+// errNoLimit is a list whose request names no limit: the screen says how many chats it holds, so the core never picks.
+var errNoLimit = errors.New("observe inbox: the request names no limit")
 
 // Service is InboxService over what its reads return. Its methods are safe to call concurrently.
 type Service struct {
@@ -26,10 +30,13 @@ func New(loadStore func() (*store.Store, error), listNetworkNames func() map[str
 
 // ObserveInbox sends the complete first snapshot of the chat list from core.sqlite, then its keyed changes as writes
 // commit and as timed mutes end, until ctx ends. Each row's network is named as the connector the core runs for it
-// names itself.
+// names itself. A request with no limit is refused.
 func (s *Service) ObserveInbox(ctx context.Context, req *corev1.ObserveInboxRequest,
 	send func(*corev1.ObserveInboxResponse) error,
 ) error {
+	if req.GetLimit() == 0 {
+		return errNoLimit
+	}
 	st, err := s.loadStore()
 	if err != nil {
 		return err

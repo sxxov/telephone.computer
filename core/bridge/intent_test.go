@@ -1619,7 +1619,7 @@ var errPreviewed = errors.New("previewed")
 // readPreview reads the summary in the preview of the chat list's one chat, as its first update has it.
 func readPreview(ctx context.Context, s *store.Store) (*corev1.MessageSummary, error) {
 	var summary *corev1.MessageSummary
-	err := s.ObserveInbox(ctx, &corev1.ObserveInboxRequest{}, nil, func(update *corev1.ObserveInboxResponse) error {
+	err := s.ObserveInbox(ctx, &corev1.ObserveInboxRequest{Limit: 10}, nil, func(update *corev1.ObserveInboxResponse) error {
 		if rows := update.GetRows(); len(rows) == 1 {
 			summary = proto.CloneOf(rows[0].GetPreview().GetMessage().GetSummary())
 		}

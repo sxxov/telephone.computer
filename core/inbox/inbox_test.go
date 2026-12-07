@@ -12,13 +12,24 @@ import (
 	"telephone.computer/shared/canon"
 )
 
+// A list that names no limit is refused before the store is read, so no list is ever cut where its screen did not say.
+func TestAnInboxRequestWithNoLimitIsRefused(t *testing.T) {
+	t.Parallel()
+	read := false
+	c := New(func() (*store.Store, error) { read = true; return nil, nil }, func() map[string]string { return nil })
+	err := c.ObserveInbox(t.Context(), &corev1.ObserveInboxRequest{Filter: corev1.InboxFilter_INBOX_FILTER_ALL}, nil)
+	if !errors.Is(err, errNoLimit) || read {
+		t.Errorf("ObserveInbox with no limit = %v, store read %t; want errNoLimit and no read", err, read)
+	}
+}
+
 // The chat list comes from core.sqlite once its read returns it, failing as the read does before Start, and names
 // each chat's network as the names the service reads name it; a chat of a network they do not name has no network
 // name.
 func TestTheInboxNamesEachChatsNetworkAsTheNamesRead(t *testing.T) {
 	t.Parallel()
 	errNotStarted := errors.New("not started")
-	request := &corev1.ObserveInboxRequest{Filter: corev1.InboxFilter_INBOX_FILTER_ALL}
+	request := &corev1.ObserveInboxRequest{Filter: corev1.InboxFilter_INBOX_FILTER_ALL, Limit: 10}
 	unstarted := New(func() (*store.Store, error) { return nil, errNotStarted }, func() map[string]string { return nil })
 	if err := unstarted.ObserveInbox(t.Context(), request, nil); !errors.Is(err, errNotStarted) {
 		t.Fatalf("ObserveInbox before Start: %v, want the store's read's error", err)

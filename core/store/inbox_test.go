@@ -106,11 +106,20 @@ func applyChatMarks(ctx context.Context, q *coredb.Queries, id int64, c inboxCha
 	return q.MuteChat(ctx, coredb.MuteChatParams{ID: id, MutedUntil: c.mutedUntil().UnixMilli()})
 }
 
-// observeInbox runs ObserveInbox with testNetworks, as observeUpdates does.
+// testInboxLimit is the limit of a list whose test cares for no page: more chats than any such test writes.
+const testInboxLimit = 100
+
+// observeInbox runs ObserveInbox with testNetworks, as observeUpdates does, asking for testInboxLimit chats.
 func observeInbox(t testing.TB, s *Store,
 	view corev1.InboxFilter) <-chan observed[*corev1.ObserveInboxResponse] {
+	return observeInboxLimit(t, s, view, testInboxLimit)
+}
+
+// observeInboxLimit runs ObserveInbox with testNetworks, as observeUpdates does, asking for limit chats.
+func observeInboxLimit(t testing.TB, s *Store, view corev1.InboxFilter,
+	limit uint32) <-chan observed[*corev1.ObserveInboxResponse] {
 	return observeUpdates(t, func(ctx context.Context, send func(*corev1.ObserveInboxResponse) error) error {
-		return s.ObserveInbox(ctx, &corev1.ObserveInboxRequest{Filter: view}, testNetworks, send)
+		return s.ObserveInbox(ctx, &corev1.ObserveInboxRequest{Filter: view, Limit: limit}, testNetworks, send)
 	})
 }
 
@@ -386,11 +395,12 @@ func TestANewMessageTakesItsChatToTheTopOfTheList(t *testing.T) {
 	})
 }
 
-// BenchmarkInboxOfManyChats reads the first snapshot of a list of inboxLimit chats, each with its newest message
-// among many: what the chat list waits for before its first frame, and what each commit costs it.
+// BenchmarkInboxOfManyChats reads the first snapshot of a list of one page of chats (count.inboxPage) and of 3000,
+// out of 3100 that each hold their newest message among many: what the chat list waits for before its first frame, and
+// what each commit costs it.
 func BenchmarkInboxOfManyChats(b *testing.B) {
 	s := coreSQLite.Open(b)
-	chats := make([]inboxChat, inboxLimit+100)
+	chats := make([]inboxChat, 3100)
 	for i := range chats {
 		messages := make([]coredb.InsertMessageParams, 100)
 		for j := range messages {
@@ -402,18 +412,63 @@ func BenchmarkInboxOfManyChats(b *testing.B) {
 		b.Fatal(err)
 	}
 	stop := errors.New("the first update arrived")
-	for b.Loop() {
-		err := s.ObserveInbox(context.Background(), &corev1.ObserveInboxRequest{}, testNetworks,
-			func(response *corev1.ObserveInboxResponse) error {
-				if len(response.Rows) != inboxLimit {
-					return fmt.Errorf("the first update has %d rows, want %d", len(response.Rows), inboxLimit)
+	for name, limit := range map[string]uint32{"one page": 500, "3000 chats": 3000} {
+		b.Run(name, func(b *testing.B) {
+			for b.Loop() {
+				err := s.ObserveInbox(context.Background(), &corev1.ObserveInboxRequest{Limit: limit}, testNetworks,
+					func(response *corev1.ObserveInboxResponse) error {
+						if len(response.Rows) != int(limit) {
+							return fmt.Errorf("the first update has %d rows, want %d", len(response.Rows), limit)
+						}
+						return stop
+					})
+				if !errors.Is(err, stop) {
+					b.Fatal(err)
 				}
-				return stop
-			})
-		if !errors.Is(err, stop) {
-			b.Fatal(err)
-		}
+			}
+		})
 	}
+}
+
+func TestAListOfThousandsOfChatsHoldsTheFirstOnesItsLimitNamesInOrder(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		s := coreSQLite.Open(t)
+		// Chat i's one message is its newest, so the list runs from the last chat to the first.
+		chats := make([]inboxChat, 3000)
+		for i := range chats {
+			chats[i] = inboxChat{id: fmt.Sprint(i), title: fmt.Sprint("Chat ", i),
+				messages: []coredb.InsertMessageParams{makeMessage("bob", int64(1000+i), "hi")}}
+		}
+		if err := s.Write(t.Context(), writeChats(chats...)); err != nil {
+			t.Fatal(err)
+		}
+		keysAt := func(limit uint32) []string {
+			snapshot, err := receiveNext(observeInboxLimit(t, s, corev1.InboxFilter_INBOX_FILTER_ALL, limit))
+			if err != nil {
+				t.Fatal(err)
+			}
+			keys := make([]string, len(snapshot.GetRows()))
+			for i, row := range snapshot.GetRows() {
+				keys[i] = row.Key
+			}
+			return keys
+		}
+		const pageChats, grownChats = 500, 1200
+		page, grown := keysAt(pageChats), keysAt(grownChats)
+		if len(page) != pageChats || len(grown) != grownChats || !slices.Equal(grown[:pageChats], page) {
+			t.Fatalf("a page holds %d chats and a grown list %d, the first %d of it the page's; want %d, %d and its first %d the page's",
+				len(page), len(grown), min(len(grown), pageChats), pageChats, grownChats, pageChats)
+		}
+		for i, key := range grown {
+			if want := formatInboxKey(fmt.Sprint(2999 - i)); key != want {
+				t.Fatalf("the grown list's chat %d is %s, want %s", i, key, want)
+			}
+		}
+		if all := keysAt(5000); len(all) != 3000 {
+			t.Errorf("a limit past the list holds %d chats, want all 3000", len(all))
+		}
+	})
 }
 
 func TestTheArchiveCountsItsChatsAndTheUnreadOnesAsTheyChange(t *testing.T) {
