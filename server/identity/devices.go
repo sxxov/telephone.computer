@@ -61,6 +61,7 @@ func (s *Service) Revoke(ctx context.Context, req apiv1server.DeviceServiceRevok
 func (s *Service) KeepLinkedAccounts(ctx context.Context, req apiv1server.KeepLinkedAccountsRequest) (
 	*apiv1.KeepLinkedAccountsResponse, error,
 ) {
+	// Never nil: a nil list marshals to null, which json_each reads as one NULL row, so nothing would be deleted.
 	listed, err := json.Marshal(append([]string{}, req.References...))
 	if err != nil {
 		return nil, err
@@ -112,26 +113,21 @@ func (s *Service) SetPushRegistration(ctx context.Context, req apiv1server.SetPu
 	if err != nil {
 		return nil, err
 	}
-	err = s.control.Write(ctx, func(tx *sql.Tx) error {
+	// placed is false when the device is at linkedMax: the write still commits the proof, since the echo is spent and
+	// a refusal that rolled it back would leave every kept account ringing a token that has changed.
+	placed := true
+	err = s.control.Write(ctx, func(tx *sql.Tx) (err error) {
 		q := controldb.New(tx)
-		if !echoed {
-			return checkProven(ctx, q, caller.Device, req, secret)
+		if echoed {
+			err = setProvenToken(ctx, q, caller.Device, req)
+		} else {
+			err = checkProven(ctx, q, caller.Device, req)
 		}
-		if err := q.TakePushToken(ctx, controldb.TakePushTokenParams{
-			Gateway: req.Gateway, Token: req.Token, DeviceID: caller.Device,
-		}); err != nil {
-			return err
-		}
-		set, err := q.SetPushRegistration(ctx, controldb.SetPushRegistrationParams{
-			DeviceID: caller.Device, Gateway: req.Gateway, Token: req.Token,
-		})
 		if err != nil {
 			return err
 		}
-		if set == 0 {
-			return session.RefuseSignedOut()
-		}
-		return setLinkedAccount(ctx, q, caller.Device, req.Login, secret)
+		placed, err = setLinkedAccount(ctx, q, caller.Device, req.Login, secret)
+		return err
 	})
 	switch {
 	case errors.Is(err, errUnproven) && req.Challenge.CountBytes() > 0:
@@ -146,21 +142,44 @@ func (s *Service) SetPushRegistration(ctx context.Context, req apiv1server.SetPu
 		return nil, err
 	case req.Login == "":
 		return &apiv1.SetPushRegistrationResponse{Proven: true}, nil
+	case !placed:
+		return nil, connect.NewError(connect.CodeResourceExhausted, errLinkedFull)
 	}
 	return &apiv1.SetPushRegistrationResponse{Proven: true, Endpoint: s.pushURL + secret}, nil
 }
 
-// checkProven gives the linked account a new endpoint when device holds the token already, proven by an earlier call,
-// and returns errUnproven when it does not. A device signed out meanwhile gets session.RefuseSignedOut, and no
-// challenge.
+// setProvenToken takes the token a device proved by echoing its challenge from every other device, and sets it as the
+// device's. A device signed out meanwhile gets session.RefuseSignedOut.
+func setProvenToken(ctx context.Context, q *controldb.Queries, device string,
+	req apiv1server.SetPushRegistrationRequest,
+) error {
+	if err := q.TakePushToken(ctx, controldb.TakePushTokenParams{
+		Gateway: req.Gateway, Token: req.Token, DeviceID: device,
+	}); err != nil {
+		return err
+	}
+	set, err := q.SetPushRegistration(ctx, controldb.SetPushRegistrationParams{
+		DeviceID: device, Gateway: req.Gateway, Token: req.Token,
+	})
+	switch {
+	case err != nil:
+		return err
+	case set == 0:
+		return session.RefuseSignedOut()
+	}
+	return nil
+}
+
+// checkProven returns nil when device holds the token already, proven by an earlier call, and errUnproven when it
+// does not. A device signed out meanwhile gets session.RefuseSignedOut, and no challenge.
 func checkProven(ctx context.Context, q *controldb.Queries, device string,
-	req apiv1server.SetPushRegistrationRequest, secret string,
+	req apiv1server.SetPushRegistrationRequest,
 ) error {
 	proven, err := q.CheckPushTokenProven(ctx, controldb.CheckPushTokenProvenParams{
 		DeviceID: device, Gateway: req.Gateway, Token: req.Token,
 	})
 	if err != nil || proven {
-		return errors.Join(err, setLinkedAccount(ctx, q, device, req.Login, secret))
+		return err
 	}
 	signedIn, err := q.CheckDeviceSignedIn(ctx, device)
 	switch {
@@ -177,37 +196,39 @@ func checkProven(ctx context.Context, q *controldb.Queries, device string,
 // network included, with room for more networks.
 const linkedMax = 8
 
-// errLinkedFull refuses a linked account's first endpoint on a device that keeps linkedMax already. The device frees
-// slots with KeepLinkedAccounts, so nothing here evicts a live account's endpoint for a new one.
+// errLinkedFull is what SetPushRegistration answers, as ResourceExhausted, when it set no endpoint because the device
+// keeps linkedMax already. The device frees slots with KeepLinkedAccounts, so nothing evicts a live account's endpoint
+// for a new one.
 var errLinkedFull = errors.New("this device already keeps the most linked accounts' push endpoints")
 
 // setLinkedAccount gives the linked account reference names on device, whose registration the write has found or set,
-// an endpoint with secret, replacing the one before; a call that names no linked account sets none. A linked account
-// the device keeps no endpoint for, on a device that keeps linkedMax, is refused with ResourceExhausted, and the
-// write ends with it.
-func setLinkedAccount(ctx context.Context, q *controldb.Queries, device, reference, secret string) error {
+// an endpoint with secret, replacing the one before, and reports whether it did. A call that names no linked account
+// sets none and reports true; a linked account the device keeps no endpoint for, on a device that keeps linkedMax,
+// gets none and reports false, and the write goes on.
+func setLinkedAccount(ctx context.Context, q *controldb.Queries, device, reference, secret string) (bool, error) {
 	if reference == "" {
-		return nil
+		return true, nil
 	}
 	held, err := q.CheckPushLinkedAccount(ctx, controldb.CheckPushLinkedAccountParams{
 		DeviceID: device, LinkedAccount: reference,
 	})
 	if err != nil {
-		return err
+		return false, err
 	}
 	if !held {
 		kept, err := q.CountPushLinkedAccounts(ctx, device)
 		switch {
 		case err != nil:
-			return err
+			return false, err
 		case kept >= linkedMax:
-			return connect.NewError(connect.CodeResourceExhausted, errLinkedFull)
+			return false, nil
 		}
 	}
-	return q.SetPushLinkedAccount(ctx, controldb.SetPushLinkedAccountParams{
+	err = q.SetPushLinkedAccount(ctx, controldb.SetPushLinkedAccountParams{
 		DeviceID: device, LinkedAccount: reference, Secret: digest.Sum(digest.PushSecret, secret),
 		SetAt: time.Now().UnixMilli(),
 	})
+	return err == nil, err
 }
 
 // challenge sends token a challenge doorbell. A token the gateway refuses, or one of a gateway the server

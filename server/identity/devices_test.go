@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"io"
 	"net/http"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -13,7 +14,6 @@ import (
 
 	"connectrpc.com/connect"
 
-	"telephone.computer/server/api"
 	"telephone.computer/server/api/gen/api/v1/apiv1server"
 	"telephone.computer/server/harness/bucket"
 	"telephone.computer/server/harness/endpoint"
@@ -21,11 +21,11 @@ import (
 	"telephone.computer/server/identity/session"
 	"telephone.computer/server/push"
 	"telephone.computer/shared/database"
+	"telephone.computer/shared/digest"
 	apiv1 "telephone.computer/shared/gen/api/v1"
 	"telephone.computer/shared/gen/api/v1/apiv1connect"
 	"telephone.computer/shared/harness/sink"
 	"telephone.computer/shared/harness/stub"
-	"telephone.computer/shared/logging"
 	"telephone.computer/shared/sensitive"
 )
 
@@ -336,39 +336,34 @@ func keepLinkedAccounts(ctx context.Context, s *Service, held string, references
 	return err
 }
 
-// serveRelay serves the push relay over f, and returns what a chat app's push to the secret's endpoint answers.
-func serveRelay(t *testing.T, f *database.File) func(secret string) int {
-	logger := logging.New(io.Discard)
-	mux := api.NewMux(logger, session.Gate(f))
-	mux.RouteWithBody(push.Route, push.RelayBytesMax, push.NewBells(f, push.Gateways{}).MakeRelay())
-	ts := endpoint.ServeInMemory(t, mux, logger)
-	return func(secret string) int {
-		res, err := ts.Client().Post(ts.URL+push.Path+secret, "application/octet-stream", strings.NewReader(""))
-		if err != nil {
-			t.Fatal(err)
-		}
-		if err := res.Body.Close(); err != nil {
-			t.Fatal(err)
-		}
-		return res.StatusCode
+// countEndpoint returns how many endpoints device keeps whose secret is the one pushURL names, which is 1 or 0.
+func countEndpoint(t *testing.T, f *database.File, device, pushURL string) int {
+	n, err := countRows(f, "push_linked_accounts", "device_id = ? AND secret = ?", device,
+		digest.Sum(digest.PushSecret, parseSecret(t, pushURL)))
+	if err != nil {
+		t.Fatal(err)
 	}
+	return n
 }
 
-// A device keeps endpoints for eight linked accounts at most, and a ninth is refused with ResourceExhausted, in a
-// write that changes nothing: no endpoint is evicted for it. Giving a kept linked account a new endpoint at the cap
-// still works, and KeepLinkedAccounts frees a slot for the ninth.
-func TestADeviceKeepsEightLinkedAccountsEndpointsAndRefusesANinth(t *testing.T) {
+// A device at linkedMax endpoints is refused one more linked account with ResourceExhausted, and no endpoint is
+// evicted for it. A kept linked account still gets a new endpoint, a token change at the cap still takes the token
+// with the refusal, and KeepLinkedAccounts frees a slot for the one more.
+func TestADeviceAtLinkedMaxRefusesANewLinkedAccount(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		log := sink.New(t)
 		f := controlFile.Open(t)
-		s, fcm := startRinging(t, f, log, firebase.AnswerDelivered())
+		s, fcm := startRinging(t, f, log, firebase.AnswerDelivered(), firebase.AnswerDelivered())
 		ctx := t.Context()
 		held, err := signIn(ctx, s, "ana", 1)
 		if err != nil {
 			t.Fatal(err)
 		}
-		references := []string{"ref-a", "ref-b", "ref-c", "ref-d", "ref-e", "ref-f", "ref-g", "ref-h"}
+		references := make([]string, linkedMax)
+		for i := range references {
+			references[i] = "ref-" + strconv.Itoa(i)
+		}
 		device, first, err := prove(ctx, t, s, fcm, held, "fcm-1", references[0])
 		if err != nil {
 			t.Fatal(err)
@@ -385,39 +380,49 @@ func TestADeviceKeepsEightLinkedAccountsEndpointsAndRefusesANinth(t *testing.T) 
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, res, err := setRegistration(ctx, s, held, "fcm-1", "ref-i", ""); connect.CodeOf(err) != connect.CodeResourceExhausted || res != nil {
-			t.Fatalf("setting a ninth = %v, %v; want ResourceExhausted", res, err)
+		if _, res, err := setRegistration(ctx, s, held, "fcm-1", "ref-more", ""); connect.CodeOf(err) != connect.CodeResourceExhausted || res != nil {
+			t.Fatalf("setting one more = %v, %v; want ResourceExhausted", res, err)
 		}
 		if after, err := dump(f); err != nil || after != before {
 			t.Errorf("the refused call changed control.db, %v:\n%s\nwant\n%s", err, after, before)
 		}
-		_, res, err := setRegistration(ctx, s, held, "fcm-1", "ref-c", "")
-		if err != nil || res.GetEndpoint() == "" || res.GetEndpoint() == endpoints["ref-c"] {
+		time.Sleep(push.Pace) // a device's challenges are paced
+		if _, res, err := prove(ctx, t, s, fcm, held, "fcm-2", "ref-more"); connect.CodeOf(err) != connect.CodeResourceExhausted || res != "" {
+			t.Fatalf("a changed token's echo naming one more = %q, %v; want ResourceExhausted", res, err)
+		}
+		if n, err := countRows(f, "push_registrations", "device_id = ? AND token = ?", device, "fcm-2"); err != nil || n != 1 {
+			t.Errorf("the device holds the changed token %d times, %v; want once, though the endpoint was refused", n, err)
+		}
+		for reference, pushURL := range endpoints {
+			if n := countEndpoint(t, f, device, pushURL); n != 1 {
+				t.Errorf("%s's endpoint is kept %d times; want kept, since a refusal evicts none", reference, n)
+			}
+		}
+		_, res, err := setRegistration(ctx, s, held, "fcm-2", references[2], "")
+		if err != nil || res.GetEndpoint() == "" || res.GetEndpoint() == endpoints[references[2]] {
 			t.Fatalf("setting a kept linked account at the cap = %v, %v; want a new endpoint", res, err)
 		}
 		if n, err := countRows(f, "push_linked_accounts", "device_id = ?", device); err != nil || n != linkedMax {
 			t.Errorf("the device keeps %d endpoints, %v; want %d", n, err, linkedMax)
 		}
-		if err := keepLinkedAccounts(ctx, s, held, references[:7]...); err != nil {
+		if err := keepLinkedAccounts(ctx, s, held, references[:linkedMax-1]...); err != nil {
 			t.Fatal(err)
 		}
-		if _, res, err := setRegistration(ctx, s, held, "fcm-1", "ref-i", ""); err != nil || res.GetEndpoint() == "" {
-			t.Errorf("setting a ninth after a slot was freed = %v, %v; want an endpoint", res, err)
+		if _, res, err := setRegistration(ctx, s, held, "fcm-2", "ref-more", ""); err != nil || res.GetEndpoint() == "" {
+			t.Errorf("setting one more after a slot was freed = %v, %v; want an endpoint", res, err)
 		}
 	})
 }
 
-// KeepLinkedAccounts deletes the calling device's endpoints of every linked account it omits, and the relay answers
-// 410 on a deleted one while the kept ones still ring. Another device's endpoints, of the same references too, are
-// untouched. An empty list deletes every endpoint of the device but not its registration, and a reference the device
-// lists but holds no endpoint for creates none.
+// KeepLinkedAccounts deletes the calling device's endpoints of every linked account it omits, and no row of another
+// device, of the same reference too. An empty list deletes every endpoint of the device but not its registration, and
+// a reference the device lists but holds no endpoint for creates none.
 func TestKeepLinkedAccountsDeletesOnlyTheCallingDevicesUnlistedEndpoints(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		log := sink.New(t)
 		f := controlFile.Open(t)
 		s, fcm := startRinging(t, f, log, firebase.AnswerDelivered(), firebase.AnswerDelivered())
-		post := serveRelay(t, f)
 		ctx := t.Context()
 		ana, err := signIn(ctx, s, "ana", 1)
 		if err != nil {
@@ -439,26 +444,23 @@ func TestKeepLinkedAccountsDeletesOnlyTheCallingDevicesUnlistedEndpoints(t *test
 			}
 			endpoints[reference] = res.GetEndpoint()
 		}
-		eveDevice, eveFirst, err := prove(ctx, t, s, fcm, eve, "fcm-2", "ref-c")
+		eveDevice, eveEndpoint, err := prove(ctx, t, s, fcm, eve, "fcm-2", "ref-c")
 		if err != nil {
 			t.Fatal(err)
 		}
 		if err := keepLinkedAccounts(ctx, s, ana, "ref-a", "ref-b", "ref-never-set"); err != nil {
 			t.Fatal(err)
 		}
-		for reference, want := range map[string]int{"ref-a": http.StatusCreated, "ref-b": http.StatusCreated, "ref-c": http.StatusGone} {
-			if code := post(parseSecret(t, endpoints[reference])); code != want {
-				t.Errorf("a push to %s's endpoint answered %d, want %d", reference, code, want)
+		for reference, want := range map[string]int{"ref-a": 1, "ref-b": 1, "ref-c": 0} {
+			if n := countEndpoint(t, f, anaDevice, endpoints[reference]); n != want {
+				t.Errorf("%s's endpoint is kept %d times, want %d", reference, n, want)
 			}
-		}
-		if code := post(parseSecret(t, eveFirst)); code != http.StatusCreated {
-			t.Errorf("a push to the other device's endpoint, of the dropped reference, answered %d, want 201", code)
 		}
 		if n, err := countRows(f, "push_linked_accounts", "device_id = ?", anaDevice); err != nil || n != 2 {
 			t.Errorf("the calling device keeps %d endpoints, %v; want 2", n, err)
 		}
-		if n, err := countRows(f, "push_linked_accounts", "device_id = ?", eveDevice); err != nil || n != 1 {
-			t.Errorf("the other device keeps %d endpoints, %v; want 1", n, err)
+		if n := countEndpoint(t, f, eveDevice, eveEndpoint); n != 1 {
+			t.Errorf("the other device's endpoint of the dropped reference is kept %d times, want 1", n)
 		}
 		if err := keepLinkedAccounts(ctx, s, ana); err != nil {
 			t.Fatal(err)
@@ -469,8 +471,8 @@ func TestKeepLinkedAccountsDeletesOnlyTheCallingDevicesUnlistedEndpoints(t *test
 		if n, err := countRows(f, "push_registrations", "device_id = ?", anaDevice); err != nil || n != 1 {
 			t.Errorf("after an empty list the calling device keeps %d registrations, %v; want its registration", n, err)
 		}
-		if n, err := countRows(f, "push_linked_accounts", "device_id = ?", eveDevice); err != nil || n != 1 {
-			t.Errorf("the other device keeps %d endpoints after an empty list, %v; want 1", n, err)
+		if n := countEndpoint(t, f, eveDevice, eveEndpoint); n != 1 {
+			t.Errorf("the other device's endpoint is kept %d times after an empty list, want 1", n)
 		}
 	})
 }
