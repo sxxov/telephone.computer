@@ -17,8 +17,9 @@ import (
 var ErrSignIn = errors.New("the call carries no live session: sign in, then call with the session token SignIn " +
 	"returns")
 
-// BuildSignedOut returns a refusal of a call as signed out: Unauthenticated with ErrSignIn and the SignedOut detail.
-// Each call gets its own error, so the response headers a handler sets on one never reach another.
+// BuildSignedOut returns a refusal of a call as signed out: Unauthenticated with ErrSignIn and the SignedOut detail. It
+// is the server's session gate's answer to a call without a live session, and a handler's whose device was signed out
+// while the call ran. Each call gets its own error, so the response headers a handler sets on one never reach another.
 func BuildSignedOut() *connect.Error {
 	detail, err := connect.NewErrorDetail(&apiv1.SignedOut{})
 	if err != nil {

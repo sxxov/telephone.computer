@@ -2,7 +2,7 @@
 // enters, ahead of the body. A session is an opaque token that SignIn (server/identity) gives one device, which
 // control.db keeps as its digest in the device's row, so it lasts as long as the row. Gate runs before Connect reads a
 // call's body: a call to a method that needs a session runs as the Caller its token's row names, and any other is
-// refused with RefuseSignedOut, whose text quotes nothing the call carried.
+// refused with refusal.BuildSignedOut, whose text quotes nothing the call carried.
 package session
 
 import (
@@ -21,13 +21,6 @@ import (
 	"telephone.computer/shared/procedure"
 	"telephone.computer/shared/refusal"
 )
-
-// RefuseSignedOut refuses a call without a live session (refusal.ErrSignIn): Gate's answer, and a handler's whose
-// device was signed out while the call ran. Its SignedOut detail lets the client tell a lost session from a provider
-// token refusal.
-func RefuseSignedOut() error {
-	return refusal.BuildSignedOut()
-}
 
 // Caller is who a call runs as: the user and the device whose session it carries.
 type Caller struct {
@@ -51,7 +44,7 @@ func ReadCaller(ctx context.Context) Caller {
 // Bearer <session token>, which it runs as the session's Caller. It reads the header, deletes it and digests the token
 // first, on every call, SignIn's too, so no interceptor or handler after it sees the token. It reads one row, from the
 // read pool: the digest lookup alone decides, so a token of the wrong length is refused as one never issued, with
-// RefuseSignedOut.
+// refusal.BuildSignedOut.
 func Gate(control *database.File) connect.RequestGateFunc {
 	return func(ctx context.Context, spec connect.Spec, _ connect.Peer, header http.Header) (context.Context, error) {
 		token, bearer := strings.CutPrefix(header.Get("Authorization"), "Bearer ")
@@ -61,7 +54,7 @@ func Gate(control *database.File) connect.RequestGateFunc {
 			return ctx, nil
 		}
 		if !bearer {
-			return nil, RefuseSignedOut()
+			return nil, refusal.BuildSignedOut()
 		}
 		var device controldb.FindSessionDeviceRow
 		err := control.Read(ctx, func(tx *sql.Tx) (err error) {
@@ -69,7 +62,7 @@ func Gate(control *database.File) connect.RequestGateFunc {
 			return err
 		})
 		if errors.Is(err, sql.ErrNoRows) {
-			return nil, RefuseSignedOut()
+			return nil, refusal.BuildSignedOut()
 		}
 		if err != nil {
 			return nil, fmt.Errorf("session: check a session: %w", err)

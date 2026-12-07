@@ -168,43 +168,6 @@ func TestEveryCallWithoutASessionHasItsSchemasReadLimit(t *testing.T) {
 	}
 }
 
-// The core ends its session on the SignedOut detail alone, since a failed provider token can also answer Unauthenticated.
-func TestARefusalSaysSignedOut(t *testing.T) {
-	t.Parallel()
-	err := session.RefuseSignedOut()
-	var refused *connect.Error
-	if !errors.As(err, &refused) || !errors.Is(err, refusal.ErrSignIn) {
-		t.Fatalf("RefuseSignedOut = %v, want a *connect.Error wrapping ErrSignIn", err)
-	}
-	if refused.Code() != connect.CodeUnauthenticated {
-		t.Errorf("refusal code = %v, want Unauthenticated", refused.Code())
-	}
-	if count := len(refused.Details()); count != 1 {
-		t.Fatalf("refusal has %d details, want one SignedOut", count)
-	}
-	if !refusal.FindSignedOut(err) {
-		t.Error("the refusal's detail did not decode as SignedOut")
-	}
-}
-
-// Each refusal is the call's own: a header a handler sets on one never reaches another call refused, as it would if
-// they shared one *connect.Error, whose headers Connect writes on every answer that returns it.
-func TestEachRefusalIsItsCallsOwn(t *testing.T) {
-	t.Parallel()
-	first, firstOK := session.RefuseSignedOut().(*connect.Error)
-	second, secondOK := session.RefuseSignedOut().(*connect.Error)
-	if !firstOK || !secondOK {
-		t.Fatal("each refusal must be a *connect.Error so it can carry headers")
-	}
-	first.Meta().Set("Retry-After", "10")
-	if first == second {
-		t.Error("two refusals share one error")
-	}
-	if got := second.Meta().Get("Retry-After"); got != "" {
-		t.Errorf("the next refusal carries the header the first was given, %q", got)
-	}
-}
-
 // A call the gate admitted runs as someone, so a context without a caller is a programming error: ReadCaller panics
 // rather than run the call as no one.
 func TestCallerOfPanicsWithoutACaller(t *testing.T) {

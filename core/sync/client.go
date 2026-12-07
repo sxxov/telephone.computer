@@ -58,7 +58,7 @@ type Client struct {
 // §8.3): mise.toml makes it, and its tests hold it to https outside the dev tasks. The client follows no redirect:
 // Connect would send the request again, the window and the session token with it, wherever one pointed, over plain
 // http too. It reads no answer over answerBytesMax, and each call reads the session token through host, within its
-// own deadline.
+// own deadline. Its calls need the memory windows New makes over it.
 func NewClient(transport http.RoundTripper, baseURL string, host corev1.PlatformHostService) *Client {
 	hc := &http.Client{Transport: transport, CheckRedirect: func(*http.Request, []*http.Request) error {
 		return http.ErrUseLastResponse

@@ -15,8 +15,8 @@ import (
 func TestFindSignedOutFindsTheDetailAlone(t *testing.T) {
 	t.Parallel()
 	built := refusal.BuildSignedOut()
-	if built.Code() != connect.CodeUnauthenticated || !errors.Is(built, refusal.ErrSignIn) {
-		t.Errorf("BuildSignedOut = %v; want Unauthenticated, wrapping ErrSignIn", built)
+	if built.Code() != connect.CodeUnauthenticated || !errors.Is(built, refusal.ErrSignIn) || len(built.Details()) != 1 {
+		t.Errorf("BuildSignedOut = %v; want Unauthenticated, wrapping ErrSignIn, with one detail", built)
 	}
 	for name, tc := range map[string]struct {
 		err  error
@@ -34,5 +34,19 @@ func TestFindSignedOutFindsTheDetailAlone(t *testing.T) {
 				t.Errorf("FindSignedOut(%v) = %t; want %t", tc.err, got, tc.want)
 			}
 		})
+	}
+}
+
+// Each refusal is the call's own: a header a handler sets on one never reaches another call refused, as it would if
+// they shared one *connect.Error, whose headers Connect writes on every answer that returns it.
+func TestEachRefusalIsItsCallsOwn(t *testing.T) {
+	t.Parallel()
+	first, second := refusal.BuildSignedOut(), refusal.BuildSignedOut()
+	first.Meta().Set("Retry-After", "10")
+	if first == second {
+		t.Error("two refusals share one error")
+	}
+	if got := second.Meta().Get("Retry-After"); got != "" {
+		t.Errorf("the next refusal carries the header the first was given, %q", got)
 	}
 }

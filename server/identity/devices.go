@@ -17,6 +17,7 @@ import (
 	"telephone.computer/shared/digest"
 	apiv1 "telephone.computer/shared/gen/api/v1"
 	"telephone.computer/shared/logging"
+	"telephone.computer/shared/refusal"
 )
 
 // List returns the caller's signed-in devices, oldest first, read from the read pool.
@@ -103,7 +104,7 @@ var errStaleChallenge = errors.New("this challenge is not the one sent to this p
 // A device that has not proven the token is sent a challenge doorbell, outside any transaction, and answered unproven;
 // it proves the token by echoing the challenge. A proven token leaves every other device that held it, another
 // account's included, with their linked accounts' endpoints (RFC §7.7), and a token change keeps the device's
-// endpoints. A device signed out while the call ran gets session.RefuseSignedOut, as the gate answers.
+// endpoints. A device signed out while the call ran gets refusal.BuildSignedOut, as the gate answers.
 func (s *Service) SetPushRegistration(ctx context.Context, req apiv1server.SetPushRegistrationRequest) (
 	*apiv1.SetPushRegistrationResponse, error,
 ) {
@@ -149,7 +150,7 @@ func (s *Service) SetPushRegistration(ctx context.Context, req apiv1server.SetPu
 }
 
 // setProvenToken takes the token a device proved by echoing its challenge from every other device, and sets it as the
-// device's. A device signed out meanwhile gets session.RefuseSignedOut.
+// device's. A device signed out meanwhile gets refusal.BuildSignedOut.
 func setProvenToken(ctx context.Context, q *controldb.Queries, device string,
 	req apiv1server.SetPushRegistrationRequest,
 ) error {
@@ -165,13 +166,13 @@ func setProvenToken(ctx context.Context, q *controldb.Queries, device string,
 	case err != nil:
 		return err
 	case set == 0:
-		return session.RefuseSignedOut()
+		return refusal.BuildSignedOut()
 	}
 	return nil
 }
 
 // checkProven returns nil when device holds the token already, proven by an earlier call, and errUnproven when it
-// does not. A device signed out meanwhile gets session.RefuseSignedOut, and no challenge.
+// does not. A device signed out meanwhile gets refusal.BuildSignedOut, and no challenge.
 func checkProven(ctx context.Context, q *controldb.Queries, device string,
 	req apiv1server.SetPushRegistrationRequest,
 ) error {
@@ -186,7 +187,7 @@ func checkProven(ctx context.Context, q *controldb.Queries, device string,
 	case err != nil:
 		return err
 	case !signedIn:
-		return session.RefuseSignedOut()
+		return refusal.BuildSignedOut()
 	}
 	return errUnproven
 }

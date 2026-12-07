@@ -14,6 +14,7 @@ import (
 	controldb "telephone.computer/server/store/control/gen"
 	"telephone.computer/shared/digest"
 	apiv1 "telephone.computer/shared/gen/api/v1"
+	"telephone.computer/shared/refusal"
 )
 
 // errNotYou refuses a deletion whose fresh token names another person than the caller, or comes from another provider
@@ -48,7 +49,7 @@ func (s *Service) DeleteAccount(ctx context.Context, req apiv1server.DeleteAccou
 		case err != nil:
 			return err
 		case !signedIn:
-			return session.RefuseSignedOut()
+			return refusal.BuildSignedOut()
 		}
 		user, err := q.FindUserBySubject(ctx, controldb.FindUserBySubjectParams{
 			Provider: req.Provider, Subject: digest.Sum(digest.ProviderSubject, who.Subject),
