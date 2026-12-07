@@ -56,8 +56,10 @@ func New(fcm config.FCM, client *http.Client) *Sender {
 	return &Sender{project: fcm.ProjectID, client: client, tokens: google.New(fcm.Account, Scope, client)}
 }
 
-// Send rings token with bell, at high priority so the device wakes at once, under collapse: a doorbell FCM still
-// holds for an offline device is replaced by a later one under the same key. It returns ErrGone when no install takes
+// Send rings token with bell, under collapse: a doorbell FCM still holds for an offline device is replaced by a later
+// one under the same key. Only a linked account's doorbell, which the app turns into a notification, goes at high
+// priority so the device wakes at once; a server change and a challenge show nothing, and FCM deprioritizes an app
+// whose high-priority messages show nothing, so they go at normal priority. It returns ErrGone when no install takes
 // the token, or ErrForeign when the token belongs to a different sender's project.
 func (s *Sender) Send(ctx context.Context, token, collapse string, bell *apiv1.Doorbell) error {
 	ctx, cancel := context.WithTimeout(ctx, requestTimeout)
@@ -71,7 +73,7 @@ func (s *Sender) Send(ctx context.Context, token, collapse string, bell *apiv1.D
 		return err
 	}
 	doorbell := sensitive.NewIdentifier(encoded)
-	body, err := encodeMessage(token, doorbell, collapse)
+	body, err := encodeMessage(token, doorbell, collapse, pickPriority(bell))
 	if err != nil {
 		return err
 	}
@@ -100,17 +102,25 @@ func (s *Sender) Send(ctx context.Context, token, collapse string, bell *apiv1.D
 }
 
 // encodeMessage writes the doorbell into FCM's message body. It is the doorbell's one consumer (scope.Encoders).
-func encodeMessage(token string, doorbell sensitive.Identifier, collapse string) ([]byte, error) {
+func encodeMessage(token string, doorbell sensitive.Identifier, collapse, priority string) ([]byte, error) {
 	return json.Marshal(map[string]any{
 		"message": map[string]any{
 			"token": token,
 			"data":  map[string]string{chime.Key: sensitive.RevealIdentifier(doorbell)},
 			"android": map[string]string{
-				"priority":     "HIGH",
+				"priority":     priority,
 				"collapse_key": collapse,
 			},
 		},
 	})
+}
+
+// pickPriority returns the FCM priority a doorbell rings at: high when it names a linked account.
+func pickPriority(bell *apiv1.Doorbell) string {
+	if bell.Login != "" {
+		return "HIGH"
+	}
+	return "NORMAL"
 }
 
 // authorize gives req access, the service account's access token, as its Authorization header. It is the token's one

@@ -80,19 +80,27 @@ func answerGrant(access string, lifetime time.Duration) func(*rsa.PublicKey, str
 func answerSend(token string, status int, body string) func(*rsa.PublicKey, string) stub.Exchange {
 	// Doorbell{login: "abc"} in its binary form is 0a 03 61 62 63, "CgNhYmM" in unpadded base64url.
 	return func(*rsa.PublicKey, string) stub.Exchange {
-		return stub.Post(sendURL, formatSendBody(token, "abc", "CgNhYmM"),
+		return stub.Post(sendURL, formatSendBody(token, "abc", "HIGH", "CgNhYmM"),
 			stub.Response{Status: status, Body: stub.Body(body)})
 	}
 }
 
-func formatSendBody(token, collapse, doorbell string) string {
-	return fmt.Sprintf(`{"message":{"android":{"collapse_key":%q,"priority":"HIGH"},"data":{%q:%q},"token":%q}}`,
-		collapse, chime.Key, doorbell, token)
+func formatSendBody(token, collapse, priority, doorbell string) string {
+	return fmt.Sprintf(`{"message":{"android":{"collapse_key":%q,"priority":%q},"data":{%q:%q},"token":%q}}`,
+		collapse, priority, chime.Key, doorbell, token)
+}
+
+// answerDelivered answers a send of doorbell to token, under collapse, at priority, with FCM's success.
+func answerDelivered(token, collapse, priority, doorbell string) func(*rsa.PublicKey, string) stub.Exchange {
+	return func(*rsa.PublicKey, string) stub.Exchange {
+		return stub.Post(sendURL, formatSendBody(token, collapse, priority, doorbell),
+			stub.Response{Status: http.StatusOK, Body: stub.Body(firebase.Delivered)})
+	}
 }
 
 const delivered = firebase.Delivered
 
-// A send rings the token with the doorbell alone, under its collapse key, at high priority, with an access token the
+// A send rings the token with the doorbell alone, under its collapse key, with an access token the
 // service account is given for FCM's scope: one exchange serves the sends after it.
 func TestSendRingsTheTokenAsTheServiceAccount(t *testing.T) {
 	t.Parallel()
@@ -112,6 +120,34 @@ func TestSendRingsTheTokenAsTheServiceAccount(t *testing.T) {
 	}
 	if want := []string{"Bearer ya29.first", "Bearer ya29.first"}; !slices.Equal(auth, want) {
 		t.Errorf("the sends carried %q, want %q", auth, want)
+	}
+}
+
+// Only a doorbell that names a linked account shows a notification, so only it wakes the device at high priority: FCM
+// deprioritizes an app whose high-priority messages show nothing, which a server change and a challenge do.
+func TestOnlyALinkedAccountsDoorbellRingsAtHighPriority(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		bell     *apiv1.Doorbell
+		collapse string
+		priority string
+	}{
+		"a linked account": {&apiv1.Doorbell{Login: "abc"}, "linked:abc", "HIGH"},
+		"a server change":  {&apiv1.Doorbell{}, "server", "NORMAL"},
+		"a challenge":      {&apiv1.Doorbell{Challenge: "proof-me"}, "challenge", "NORMAL"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			encoded, err := chime.Encode(tc.bell)
+			if err != nil {
+				t.Fatal(err)
+			}
+			s, _ := newSender(t, answerGrant("ya29.a", time.Hour),
+				answerDelivered("tok-1", tc.collapse, tc.priority, encoded))
+			if err := s.Send(t.Context(), "tok-1", tc.collapse, tc.bell); err != nil {
+				t.Fatalf("Send = %v", err)
+			}
+		})
 	}
 }
 
@@ -172,7 +208,7 @@ func TestAMalformedRedirectDoesNotQuoteTheDoorbell(t *testing.T) {
 		t.Fatal(err)
 	}
 	redirect := func(*rsa.PublicKey, string) stub.Exchange {
-		return stub.Post(sendURL, formatSendBody("tok-1", "linked-ref-1", encoded), stub.Response{
+		return stub.Post(sendURL, formatSendBody("tok-1", "linked-ref-1", "HIGH", encoded), stub.Response{
 			Status: http.StatusTemporaryRedirect,
 			Header: http.Header{"Location": {"/%zz/" + encoded}},
 		})
