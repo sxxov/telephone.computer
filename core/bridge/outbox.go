@@ -340,12 +340,13 @@ func (c *Connector) UnreactViaOutbox(ctx context.Context, chat int64, r OutboxRe
 	redacts := formatReactionEventID(chat, networkid.MessageID(r.To.Message), networkid.PartID(r.To.Part),
 		networkid.UserID(r.Sender), networkid.EmojiID(r.EmojiID))
 	reaction, _ := parseEventID(redacts)
+	content := &event.RedactionEventContent{Redacts: redacts}
 	if err := c.queueOutbox(ctx, "unreact", &event.Event{Type: event.EventRedaction, ID: generateUnkeyedEventID(),
 		Redacts: redacts, RoomID: formatChatRoomID(chat), Timestamp: at.UnixMilli(),
-		Content: event.Content{Parsed: &event.RedactionEventContent{Redacts: redacts}}}); err != nil {
+		Content: event.Content{Parsed: content}}); err != nil {
 		return err
 	}
-	return c.erase(ctx, "unreact", func(q *coredb.Queries) error { return writeRedaction(ctx, q, reaction) })
+	return c.erase(ctx, "unreact", func(q *coredb.Queries) error { return writeRedaction(ctx, q, reaction, content, nil) })
 }
 
 // queueOutbox hands evt, the user's, to bridgev2 as Matrix delivers an event, and returns whether bridgev2 took it

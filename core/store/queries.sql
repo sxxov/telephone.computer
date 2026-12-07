@@ -179,8 +179,16 @@ UPDATE message SET deleted = 1, text = '', markup = '', media_json = '', reply_t
   quote_sender = '', quote_from_me = 0, quote_text = '', quote_media_json = ''
 WHERE chat_id = ? AND source_id = ? AND part = ?;
 
--- ForgetCopiesOf clears every reply's copy of a message deleted for everyone, as DeletePart clears the message: what
--- its sender deleted leaves the device. It reads the chat's rows by message_timeline's chat_id, which a delete affords.
+-- DeleteMessagePart leaves no placeholder when a message is deleted for me or disappears.
+-- name: DeleteMessagePart :exec
+DELETE FROM message WHERE chat_id = ? AND source_id = ? AND part = ?;
+
+-- ClearPartMediaFiles keeps the view limit so the part can show as opened after its files become unavailable.
+-- name: ClearPartMediaFiles :exec
+UPDATE message SET media_json = json_remove(media_json, '$.url', '$.file', '$.info.thumbnail_url', '$.info.thumbnail_file')
+WHERE chat_id = ? AND source_id = ? AND part = ? AND media_json <> '';
+
+-- ForgetCopiesOf clears the copies a chat's replies carry when their target is redacted.
 -- name: ForgetCopiesOf :exec
 UPDATE message SET quote_sender = '', quote_from_me = 0, quote_text = '', quote_media_json = ''
 WHERE chat_id = @chat_id AND reply_to = @reply_to;
@@ -209,6 +217,10 @@ SELECT * FROM reaction WHERE chat_id = ? AND source_id = ? AND emoji = ? AND fro
 
 -- name: DeleteReaction :exec
 DELETE FROM reaction WHERE chat_id = ? AND source_id = ? AND sender = ? AND emoji_id = ?;
+
+-- DeleteMessageReactions drops every reaction to a redacted message. Reactions belong to the source message.
+-- name: DeleteMessageReactions :exec
+DELETE FROM reaction WHERE chat_id = ? AND source_id = ?;
 
 -- UpsertReceipt moves a reader's receipt of a kind on to a message, unless the receipt it holds is newer.
 -- name: UpsertReceipt :exec

@@ -37,14 +37,31 @@ func writePartEdit(ctx context.Context, q *coredb.Queries, target eventIDRef, c 
 		Part: target.part, Text: body.text, Markup: body.markup, MediaJson: body.media, EditedTs: editedMs})
 }
 
-// writeRedaction deletes what an event id names: a message part for everyone, with every reply's copy of its message,
-// or a reaction. A message the chat never held names its first part's event id still (a bridgev2 patch carried in
-// third_party/patches), so its replies forget their copies of it.
-func writeRedaction(ctx context.Context, q *coredb.Queries, target eventIDRef) error {
+// writeRedaction honors bridgev2's placeholder and view-limit flags. Replies forget their copies even if the chat
+// never held the target, since bridgev2 can redact its deterministic event id.
+func writeRedaction(ctx context.Context, q *coredb.Queries, target eventIDRef, redaction *event.RedactionEventContent,
+	raw map[string]any,
+) error {
 	switch target.kind {
 	case partIDKind:
-		if err := q.DeletePart(ctx, coredb.DeletePartParams{ChatID: target.chat, SourceID: formatSourceID(target.message),
-			Part: target.part}); err != nil {
+		sourceID := formatSourceID(target.message)
+		viewLimited, _ := raw["com.beeper.view_limited"].(bool)
+		var err error
+		switch {
+		case redaction.DontRenderPlaceholder:
+			err = q.DeleteMessagePart(ctx, coredb.DeleteMessagePartParams{ChatID: target.chat, SourceID: sourceID,
+				Part: target.part})
+		case viewLimited:
+			err = q.ClearPartMediaFiles(ctx, coredb.ClearPartMediaFilesParams{ChatID: target.chat, SourceID: sourceID,
+				Part: target.part})
+		default:
+			err = q.DeletePart(ctx, coredb.DeletePartParams{ChatID: target.chat, SourceID: sourceID, Part: target.part})
+		}
+		if err != nil {
+			return err
+		}
+		if err := q.DeleteMessageReactions(ctx, coredb.DeleteMessageReactionsParams{ChatID: target.chat,
+			SourceID: target.message}); err != nil {
 			return err
 		}
 		return q.ForgetCopiesOf(ctx, coredb.ForgetCopiesOfParams{ChatID: target.chat,

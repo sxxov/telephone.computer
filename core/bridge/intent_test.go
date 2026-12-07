@@ -913,12 +913,17 @@ func TestADeletedMessagesTextLeavesCoreSQLiteAndItsWAL(t *testing.T) {
 	// The user's reply m2 carries its copy of m1, which arrives after it with other text.
 	reply := quoteMessage("m1", makeMessage(dm, "m2", me, 2, makeText("hello")))
 	reply.Data.ReplyToUser, reply.Data.ReplyToQuote = alice.Sender, makeText(long)
+	hidden := makeRemoval(dm, "m1", me, 3)
+	hidden.OnlyForMe, hidden.HidePlaceholder = true, true
 	for name, tc := range map[string]struct {
-		arrive  []bridgev2.RemoteEvent
-		deleted bridgev2.RemoteEvent
+		arrive     []bridgev2.RemoteEvent
+		deleted    bridgev2.RemoteEvent
+		wantNoPart bool
 	}{
 		"deleted for everyone": {arrive: []bridgev2.RemoteEvent{makeMessage(dm, "m1", alice, 1, makeText(long))},
 			deleted: makeRemoval(dm, "m1", alice, 2)},
+		"deleted for me": {arrive: []bridgev2.RemoteEvent{makeMessage(dm, "m1", alice, 1, makeText(long))},
+			deleted: hidden, wantNoPart: true},
 		"its chat deleted": {arrive: []bridgev2.RemoteEvent{makeMessage(dm, "m1", alice, 1, makeText(long))},
 			deleted: &simplevent.ChatDelete{EventMeta: makeEventMeta(dm, bridgev2.RemoteEventChatDelete, me, 2)}},
 		"a reply's copy of it, deleted for everyone": {
@@ -955,6 +960,95 @@ func TestADeletedMessagesTextLeavesCoreSQLiteAndItsWAL(t *testing.T) {
 				if form, held, err := sink.FindSentinelInFile(p); err != nil || held {
 					t.Errorf("once the delete is handled, %s holds the text (%s), %v", filepath.Base(p), form, err)
 				}
+			}
+			if tc.wantNoPart {
+				got, err := b.readChatRows(t.Context(), dm)
+				if err != nil || len(got.parts) != 0 {
+					t.Errorf("message count %d (%v); want no part after erasure", len(got.parts), err)
+				}
+			}
+		})
+	}
+}
+
+func TestAMessageRedactionLeavesWhatItsContentCallsFor(t *testing.T) {
+	t.Parallel()
+	limit := event.BeeperViewLimitedMedia{Type: "count", Count: 1}
+	for name, tc := range map[string]struct {
+		hidePlaceholder bool
+		raw             map[string]any
+		kept            bool
+		deleted         bool
+	}{
+		"deleted for everyone leaves a tombstone":  {kept: true, deleted: true},
+		"a hidden placeholder leaves no row":       {hidePlaceholder: true},
+		"an opened view-once part keeps its limit": {kept: true, raw: map[string]any{"com.beeper.view_limited": true}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			ctx := t.Context()
+			b, err := start(ctx, coreSQLite.Open(t), templates.Empty.Open(t), &world{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(b.bridge.Stop)
+			if err := b.sendPart(ctx, event.EventMessage, func(uri id.ContentURIString) *event.MessageEventContent {
+				return &event.MessageEventContent{MsgType: event.MsgImage, URL: uri, BeeperViewLimited: &limit,
+					Info: &event.FileInfo{ThumbnailURL: uri}}
+			}, nil); err != nil {
+				t.Fatal(err)
+			}
+			reply := quoteMessage("m1", makeMessage(dm, "m2", me, 2, makeText("hello")))
+			reply.Data.ReplyToUser, reply.Data.ReplyToQuote = alice.Sender, makeText(sink.Sentinel)
+			if err := b.send(reply, makeReaction("m1", alice, 3, "", "👍"), makeReaction("m1", me, 4, "", "😂"),
+				makeReaction("m2", alice, 5, "", "👍")); err != nil {
+				t.Fatal(err)
+			}
+			before, err := b.readChatRows(ctx, dm)
+			if err != nil || len(before.reactions) != 3 || len(before.parts) != 2 || before.parts[1].QuoteText == "" {
+				t.Fatalf("want two parts, the reply's copy, and three reactions before redaction (%v)", err)
+			}
+			content := &event.Content{Parsed: &event.RedactionEventContent{
+				Redacts: formatPartEventID(before.chat.ID, "m1", ""), DontRenderPlaceholder: tc.hidePlaceholder,
+			}, Raw: tc.raw}
+			if _, err := b.bridge.Bot.SendMessage(ctx, formatChatRoomID(before.chat.ID), event.EventRedaction,
+				content, nil); err != nil {
+				t.Fatal(err)
+			}
+			got, err := b.readChatRows(ctx, dm)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(got.reactions) != 1 || got.reactions[0].SourceID != "m2" {
+				t.Error("want only the reaction to the reply")
+			}
+			if i := slices.IndexFunc(got.parts, func(m coredb.Message) bool { return m.SourceID == formatSourceID("m2") }); i < 0 || got.parts[i].QuoteText != "" || got.parts[i].QuoteSender != "" {
+				t.Error("want the reply without its copy")
+			}
+			i := slices.IndexFunc(got.parts, func(m coredb.Message) bool { return m.SourceID == formatSourceID("m1") })
+			if (i >= 0) != tc.kept {
+				t.Fatalf("part kept = %v, want %v", i >= 0, tc.kept)
+			}
+			if i < 0 {
+				return
+			}
+			part := got.parts[i]
+			if part.Deleted != tc.deleted {
+				t.Errorf("tombstone = %v, want %v", part.Deleted, tc.deleted)
+			}
+			if tc.deleted {
+				if part.MediaJson != "" {
+					t.Error("want the tombstone without media")
+				}
+				return
+			}
+			var media event.MessageEventContent
+			if err := json.Unmarshal([]byte(part.MediaJson), &media); err != nil {
+				t.Fatal("want retained view-once media metadata")
+			}
+			if media.MsgType != event.MsgImage || media.BeeperViewLimited == nil || *media.BeeperViewLimited != limit ||
+				media.URL != "" || media.File != nil || media.GetInfo().ThumbnailURL != "" || media.GetInfo().ThumbnailFile != nil {
+				t.Error("want an opened photo with its view limit and no file references")
 			}
 		})
 	}

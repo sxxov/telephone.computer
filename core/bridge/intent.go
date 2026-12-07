@@ -59,7 +59,7 @@ func (i *intent) SendMessage(ctx context.Context, room id.RoomID, evtType event.
 		switch parsed := content.Parsed.(type) {
 		case *event.RedactionEventContent:
 			if target, ok := parseEventID(parsed.Redacts); ok && target.chat == chat {
-				return writeRedaction(ctx, q, target)
+				return writeRedaction(ctx, q, target, parsed, content.Raw)
 			}
 		case *event.ReactionEventContent:
 			if meta := extra.ReactionMeta; meta != nil {

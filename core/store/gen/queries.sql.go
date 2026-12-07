@@ -44,6 +44,23 @@ func (q *Queries) ClaimSend(ctx context.Context, messageRowid int64) error {
 	return err
 }
 
+const clearPartMediaFiles = `-- name: ClearPartMediaFiles :exec
+UPDATE message SET media_json = json_remove(media_json, '$.url', '$.file', '$.info.thumbnail_url', '$.info.thumbnail_file')
+WHERE chat_id = ? AND source_id = ? AND part = ? AND media_json <> ''
+`
+
+type ClearPartMediaFilesParams struct {
+	ChatID   int64
+	SourceID sql.NullString
+	Part     string
+}
+
+// ClearPartMediaFiles keeps the view limit so the part can show as opened after its files become unavailable.
+func (q *Queries) ClearPartMediaFiles(ctx context.Context, arg ClearPartMediaFilesParams) error {
+	_, err := q.db.ExecContext(ctx, clearPartMediaFiles, arg.ChatID, arg.SourceID, arg.Part)
+	return err
+}
+
 const countArchive = `-- name: CountArchive :one
 SELECT count(*) AS chats, CAST(coalesce(sum(c.unread > 0 OR c.marked_unread), 0) AS INTEGER) AS unread_chats
 FROM chat AS c
@@ -128,6 +145,37 @@ DELETE FROM message WHERE rowid = ?
 
 func (q *Queries) DeleteMessage(ctx context.Context, rowid int64) error {
 	_, err := q.db.ExecContext(ctx, deleteMessage, rowid)
+	return err
+}
+
+const deleteMessagePart = `-- name: DeleteMessagePart :exec
+DELETE FROM message WHERE chat_id = ? AND source_id = ? AND part = ?
+`
+
+type DeleteMessagePartParams struct {
+	ChatID   int64
+	SourceID sql.NullString
+	Part     string
+}
+
+// DeleteMessagePart leaves no placeholder when a message is deleted for me or disappears.
+func (q *Queries) DeleteMessagePart(ctx context.Context, arg DeleteMessagePartParams) error {
+	_, err := q.db.ExecContext(ctx, deleteMessagePart, arg.ChatID, arg.SourceID, arg.Part)
+	return err
+}
+
+const deleteMessageReactions = `-- name: DeleteMessageReactions :exec
+DELETE FROM reaction WHERE chat_id = ? AND source_id = ?
+`
+
+type DeleteMessageReactionsParams struct {
+	ChatID   int64
+	SourceID string
+}
+
+// DeleteMessageReactions drops every reaction to a redacted message. Reactions belong to the source message.
+func (q *Queries) DeleteMessageReactions(ctx context.Context, arg DeleteMessageReactionsParams) error {
+	_, err := q.db.ExecContext(ctx, deleteMessageReactions, arg.ChatID, arg.SourceID)
 	return err
 }
 
@@ -419,8 +467,7 @@ type ForgetCopiesOfParams struct {
 	ReplyTo string
 }
 
-// ForgetCopiesOf clears every reply's copy of a message deleted for everyone, as DeletePart clears the message: what
-// its sender deleted leaves the device. It reads the chat's rows by message_timeline's chat_id, which a delete affords.
+// ForgetCopiesOf clears the copies a chat's replies carry when their target is redacted.
 func (q *Queries) ForgetCopiesOf(ctx context.Context, arg ForgetCopiesOfParams) error {
 	_, err := q.db.ExecContext(ctx, forgetCopiesOf, arg.ChatID, arg.ReplyTo)
 	return err
