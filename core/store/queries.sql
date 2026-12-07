@@ -183,12 +183,16 @@ WHERE chat_id = ? AND source_id = ? AND part = ?;
 -- name: DeleteMessagePart :exec
 DELETE FROM message WHERE chat_id = ? AND source_id = ? AND part = ?;
 
--- ClearPartMediaFiles keeps the view limit so the part can show as opened after its files become unavailable.
--- name: ClearPartMediaFiles :exec
-UPDATE message SET media_json = json_remove(media_json, '$.url', '$.file', '$.info.thumbnail_url', '$.info.thumbnail_file')
-WHERE chat_id = ? AND source_id = ? AND part = ? AND media_json <> '';
+-- MarkPartOpened retains only the media kind and view limit needed for the opened placeholder.
+-- name: MarkPartOpened :exec
+UPDATE message SET text = '', markup = '', media_json = CASE WHEN media_json <> '' THEN json_object(
+  'msgtype', json_extract(media_json, '$.msgtype'),
+  'com.beeper.view_limited', json_extract(media_json, '$."com.beeper.view_limited"')
+) ELSE '' END
+WHERE chat_id = ? AND source_id = ? AND part = ?;
 
--- ForgetCopiesOf clears the copies a chat's replies carry when their target is redacted.
+-- ForgetCopiesOf clears every reply's copy of a removed message. It reads the chat's rows by message_timeline's
+-- chat_id, which a removal affords.
 -- name: ForgetCopiesOf :exec
 UPDATE message SET quote_sender = '', quote_from_me = 0, quote_text = '', quote_media_json = ''
 WHERE chat_id = @chat_id AND reply_to = @reply_to;
@@ -218,9 +222,13 @@ SELECT * FROM reaction WHERE chat_id = ? AND source_id = ? AND emoji = ? AND fro
 -- name: DeleteReaction :exec
 DELETE FROM reaction WHERE chat_id = ? AND source_id = ? AND sender = ? AND emoji_id = ?;
 
--- DeleteMessageReactions drops every reaction to a redacted message. Reactions belong to the source message.
+-- Reactions belong to the source message. A partial redaction from an edit leaves the message in place. An opened
+-- view-once part also stays in place, but the user can no longer interact with its media.
 -- name: DeleteMessageReactions :exec
-DELETE FROM reaction WHERE chat_id = ? AND source_id = ?;
+DELETE FROM reaction WHERE reaction.chat_id = @chat_id AND reaction.source_id = @source_id
+  AND (CAST(@opened AS BOOLEAN) OR NOT EXISTS (
+    SELECT 1 FROM message AS m WHERE m.chat_id = @chat_id AND m.source_id = @source_id AND NOT m.deleted
+  ));
 
 -- UpsertReceipt moves a reader's receipt of a kind on to a message, unless the receipt it holds is newer.
 -- name: UpsertReceipt :exec

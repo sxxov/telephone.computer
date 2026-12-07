@@ -994,7 +994,9 @@ func TestAMessageRedactionLeavesWhatItsContentCallsFor(t *testing.T) {
 			t.Cleanup(b.bridge.Stop)
 			if err := b.sendPart(ctx, event.EventMessage, func(uri id.ContentURIString) *event.MessageEventContent {
 				return &event.MessageEventContent{MsgType: event.MsgImage, URL: uri, BeeperViewLimited: &limit,
-					Info: &event.FileInfo{ThumbnailURL: uri}}
+					Body: sink.Sentinel, FileName: "photo.jpg", Format: event.FormatHTML,
+					FormattedBody: "<b>" + sink.Sentinel + "</b>",
+					Info:          &event.FileInfo{ThumbnailURL: uri, Blurhash: sink.Sentinel, Width: 12}}
 			}, nil); err != nil {
 				t.Fatal(err)
 			}
@@ -1007,6 +1009,10 @@ func TestAMessageRedactionLeavesWhatItsContentCallsFor(t *testing.T) {
 			before, err := b.readChatRows(ctx, dm)
 			if err != nil || len(before.reactions) != 3 || len(before.parts) != 2 || before.parts[1].QuoteText == "" {
 				t.Fatalf("want two parts, the reply's copy, and three reactions before redaction (%v)", err)
+			}
+			if before.parts[0].Text != sink.Sentinel || before.parts[0].Markup.String() == "" ||
+				!strings.Contains(before.parts[0].MediaJson, sink.Sentinel) {
+				t.Fatal("want the original photo caption, markup, and blurhash before redaction")
 			}
 			content := &event.Content{Parsed: &event.RedactionEventContent{
 				Redacts: formatPartEventID(before.chat.ID, "m1", ""), DontRenderPlaceholder: tc.hidePlaceholder,
@@ -1046,12 +1052,47 @@ func TestAMessageRedactionLeavesWhatItsContentCallsFor(t *testing.T) {
 			if err := json.Unmarshal([]byte(part.MediaJson), &media); err != nil {
 				t.Fatal("want retained view-once media metadata")
 			}
-			if media.MsgType != event.MsgImage || media.BeeperViewLimited == nil || *media.BeeperViewLimited != limit ||
-				media.URL != "" || media.File != nil || media.GetInfo().ThumbnailURL != "" || media.GetInfo().ThumbnailFile != nil {
-				t.Error("want an opened photo with its view limit and no file references")
+			if !reflect.DeepEqual(media, event.MessageEventContent{MsgType: event.MsgImage, BeeperViewLimited: &limit}) {
+				t.Error("want only the photo kind and view limit after opening")
+			}
+			if part.Text != "" || part.Markup.String() != "" {
+				t.Error("want no caption or markup after opening")
 			}
 		})
 	}
+	t.Run("an edit that drops one part keeps the message's reactions", func(t *testing.T) {
+		t.Parallel()
+		ctx := t.Context()
+		b, err := start(ctx, coreSQLite.Open(t), templates.Empty.Open(t), &world{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(b.bridge.Stop)
+		edit := makeEdit(dm, "m1", alice, 3, "")
+		edit.ConvertEditFunc = func(_ context.Context, _ *bridgev2.Portal, _ bridgev2.MatrixAPI,
+			existing []*database.Message, _ string,
+		) (*bridgev2.ConvertedEdit, error) {
+			return &bridgev2.ConvertedEdit{DeletedParts: existing[1:]}, nil
+		}
+		if err := b.send(makeAlbum(dm, "m1", alice, 1, "first", "second"),
+			makeReaction("m1", alice, 2, "", "👍"), edit); err != nil {
+			t.Fatal(err)
+		}
+		got, err := b.readChatRows(ctx, dm)
+		if err != nil || len(got.parts) != 2 || got.parts[0].Deleted || !got.parts[1].Deleted {
+			t.Fatalf("want the edit to redact only the second part (%v)", err)
+		}
+		if !reflect.DeepEqual(got.reactions, []coredb.Reaction{expectReactionRow(alice, 2, "", "👍")}) {
+			t.Error("want the reaction to the remaining message")
+		}
+		if err := b.send(makeRemoval(dm, "m1", alice, 4)); err != nil {
+			t.Fatal(err)
+		}
+		got, err = b.readChatRows(ctx, dm)
+		if err != nil || len(got.reactions) != 0 {
+			t.Errorf("want no reactions after the last part is redacted (%v)", err)
+		}
+	})
 }
 
 // A reply keeps the copy of its target that it carries, whether it arrives live or in history: its sender, a contact

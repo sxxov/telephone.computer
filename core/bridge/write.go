@@ -38,7 +38,7 @@ func writePartEdit(ctx context.Context, q *coredb.Queries, target eventIDRef, c 
 }
 
 // writeRedaction honors bridgev2's placeholder and view-limit flags. Replies forget their copies even if the chat
-// never held the target, since bridgev2 can redact its deterministic event id.
+// never held the target, since a bridgev2 patch carried in third_party/patches redacts its deterministic event id.
 func writeRedaction(ctx context.Context, q *coredb.Queries, target eventIDRef, redaction *event.RedactionEventContent,
 	raw map[string]any,
 ) error {
@@ -46,13 +46,14 @@ func writeRedaction(ctx context.Context, q *coredb.Queries, target eventIDRef, r
 	case partIDKind:
 		sourceID := formatSourceID(target.message)
 		viewLimited, _ := raw["com.beeper.view_limited"].(bool)
+		opened := viewLimited && !redaction.DontRenderPlaceholder
 		var err error
 		switch {
 		case redaction.DontRenderPlaceholder:
 			err = q.DeleteMessagePart(ctx, coredb.DeleteMessagePartParams{ChatID: target.chat, SourceID: sourceID,
 				Part: target.part})
-		case viewLimited:
-			err = q.ClearPartMediaFiles(ctx, coredb.ClearPartMediaFilesParams{ChatID: target.chat, SourceID: sourceID,
+		case opened:
+			err = q.MarkPartOpened(ctx, coredb.MarkPartOpenedParams{ChatID: target.chat, SourceID: sourceID,
 				Part: target.part})
 		default:
 			err = q.DeletePart(ctx, coredb.DeletePartParams{ChatID: target.chat, SourceID: sourceID, Part: target.part})
@@ -61,7 +62,7 @@ func writeRedaction(ctx context.Context, q *coredb.Queries, target eventIDRef, r
 			return err
 		}
 		if err := q.DeleteMessageReactions(ctx, coredb.DeleteMessageReactionsParams{ChatID: target.chat,
-			SourceID: target.message}); err != nil {
+			SourceID: target.message, Opened: opened}); err != nil {
 			return err
 		}
 		return q.ForgetCopiesOf(ctx, coredb.ForgetCopiesOfParams{ChatID: target.chat,

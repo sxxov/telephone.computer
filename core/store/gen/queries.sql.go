@@ -44,23 +44,6 @@ func (q *Queries) ClaimSend(ctx context.Context, messageRowid int64) error {
 	return err
 }
 
-const clearPartMediaFiles = `-- name: ClearPartMediaFiles :exec
-UPDATE message SET media_json = json_remove(media_json, '$.url', '$.file', '$.info.thumbnail_url', '$.info.thumbnail_file')
-WHERE chat_id = ? AND source_id = ? AND part = ? AND media_json <> ''
-`
-
-type ClearPartMediaFilesParams struct {
-	ChatID   int64
-	SourceID sql.NullString
-	Part     string
-}
-
-// ClearPartMediaFiles keeps the view limit so the part can show as opened after its files become unavailable.
-func (q *Queries) ClearPartMediaFiles(ctx context.Context, arg ClearPartMediaFilesParams) error {
-	_, err := q.db.ExecContext(ctx, clearPartMediaFiles, arg.ChatID, arg.SourceID, arg.Part)
-	return err
-}
-
 const countArchive = `-- name: CountArchive :one
 SELECT count(*) AS chats, CAST(coalesce(sum(c.unread > 0 OR c.marked_unread), 0) AS INTEGER) AS unread_chats
 FROM chat AS c
@@ -165,17 +148,22 @@ func (q *Queries) DeleteMessagePart(ctx context.Context, arg DeleteMessagePartPa
 }
 
 const deleteMessageReactions = `-- name: DeleteMessageReactions :exec
-DELETE FROM reaction WHERE chat_id = ? AND source_id = ?
+DELETE FROM reaction WHERE reaction.chat_id = ?1 AND reaction.source_id = ?2
+  AND (CAST(?3 AS BOOLEAN) OR NOT EXISTS (
+    SELECT 1 FROM message AS m WHERE m.chat_id = ?1 AND m.source_id = ?2 AND NOT m.deleted
+  ))
 `
 
 type DeleteMessageReactionsParams struct {
 	ChatID   int64
 	SourceID string
+	Opened   bool
 }
 
-// DeleteMessageReactions drops every reaction to a redacted message. Reactions belong to the source message.
+// Reactions belong to the source message. A partial redaction from an edit leaves the message in place. An opened
+// view-once part also stays in place, but the user can no longer interact with its media.
 func (q *Queries) DeleteMessageReactions(ctx context.Context, arg DeleteMessageReactionsParams) error {
-	_, err := q.db.ExecContext(ctx, deleteMessageReactions, arg.ChatID, arg.SourceID)
+	_, err := q.db.ExecContext(ctx, deleteMessageReactions, arg.ChatID, arg.SourceID, arg.Opened)
 	return err
 }
 
@@ -467,7 +455,8 @@ type ForgetCopiesOfParams struct {
 	ReplyTo string
 }
 
-// ForgetCopiesOf clears the copies a chat's replies carry when their target is redacted.
+// ForgetCopiesOf clears every reply's copy of a removed message. It reads the chat's rows by message_timeline's
+// chat_id, which a removal affords.
 func (q *Queries) ForgetCopiesOf(ctx context.Context, arg ForgetCopiesOfParams) error {
 	_, err := q.db.ExecContext(ctx, forgetCopiesOf, arg.ChatID, arg.ReplyTo)
 	return err
@@ -1958,6 +1947,26 @@ type MarkInterruptedSendsParams struct {
 // waiting; one that has left the outbox's statuses keeps its own.
 func (q *Queries) MarkInterruptedSends(ctx context.Context, arg MarkInterruptedSendsParams) error {
 	_, err := q.db.ExecContext(ctx, markInterruptedSends, arg.Unknown, arg.Pending)
+	return err
+}
+
+const markPartOpened = `-- name: MarkPartOpened :exec
+UPDATE message SET text = '', markup = '', media_json = CASE WHEN media_json <> '' THEN json_object(
+  'msgtype', json_extract(media_json, '$.msgtype'),
+  'com.beeper.view_limited', json_extract(media_json, '$."com.beeper.view_limited"')
+) ELSE '' END
+WHERE chat_id = ? AND source_id = ? AND part = ?
+`
+
+type MarkPartOpenedParams struct {
+	ChatID   int64
+	SourceID sql.NullString
+	Part     string
+}
+
+// MarkPartOpened retains only the media kind and view limit needed for the opened placeholder.
+func (q *Queries) MarkPartOpened(ctx context.Context, arg MarkPartOpenedParams) error {
+	_, err := q.db.ExecContext(ctx, markPartOpened, arg.ChatID, arg.SourceID, arg.Part)
 	return err
 }
 
