@@ -7,12 +7,12 @@ import XCTest
 /// Xcode has, in each variant its snapshots draw in. The catalogue app is launched once a page and variant, on the
 /// page alone, by its name, at the variant's appearance and text size; the audit runs on each screenful, scrolling
 /// down until the page ends. With AUDIT_FINDINGS naming a folder (TEST_RUNNER_AUDIT_FINDINGS through xcodebuild, as
-/// test:ios-l3 sets it), each page and variant's findings are written there, and tools/cmd/accessibility holds them to
-/// tools/baselines/iosaudit.txt; without it, each finding fails the test. The class is nonisolated, as XCTestCase is,
-/// and its tests drive the app from the main actor.
+/// test:ios-l3 sets it), each page and variant's findings are written there, and tools/cmd/accessibility fails on each
+/// one; without it, each finding fails the test. The class is nonisolated, as XCTestCase is, and its tests drive the
+/// app from the main actor.
 nonisolated class AccessibilityAuditTests: XCTestCase {
-    /// Each audit type iOS has, by the rule name the baseline gives it. The audit runs all of them, `.all`; a finding
-    /// of a type this leaves out counts as "unknown", which the baseline holds none of, so it fails.
+    /// Each audit type iOS has, by its rule name in the reports. The audit runs all of them, `.all`; a finding of a
+    /// type this leaves out counts as "unknown" and fails like any other finding.
     static let rules: [(type: XCUIAccessibilityAuditType, name: String)] = [
         (.contrast, "contrast"), (.dynamicType, "dynamicType"), (.elementDetection, "elementDetection"),
         (.hitRegion, "hitRegion"), (.sufficientElementDescription, "sufficientElementDescription"),

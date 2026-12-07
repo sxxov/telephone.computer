@@ -1,6 +1,7 @@
 package main
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -14,9 +15,9 @@ var pages = []catalogue.Page{
 	{Name: "InboxList.Failed", File: "ios/InboxList.swift", Declaration: "InboxListFailed"},
 }
 
-// buildAuditReport returns a report of page in variant that ran rules a and b, with each of found as rule: message.
+// buildAuditReport returns a report of page in variant that ran every audit type, with each of found as rule: message.
 func buildAuditReport(page, variant string, found ...string) report {
-	r := report{Page: page, Variant: variant, Rules: []string{"a", "b"}}
+	r := report{Page: page, Variant: variant, Rules: slices.Clone(auditTypes)}
 	for _, f := range found {
 		rule, message, _ := strings.Cut(f, ": ")
 		r.Findings = append(r.Findings, struct {
@@ -32,25 +33,25 @@ func buildAuditReport(page, variant string, found ...string) report {
 func TestEachFindingSitsInItsPagesFile(t *testing.T) {
 	t.Parallel()
 	rules, found, err := judge(pages, []report{
-		buildAuditReport("Bubble", "light", "a: Text clipped: Hi"),
+		buildAuditReport("Bubble", "light", "textClipped: Text clipped: Hi"),
 		buildAuditReport("InboxList.Failed", "light"),
 	}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := findings.Finding{Rule: "a", Pos: "ios/Bubble.swift", Message: "Bubble in light: Text clipped: Hi"}
-	if strings.Join(rules, " ") != "a b" || len(found) != 1 || found[0] != want {
-		t.Errorf("judged rules %v and %+v, want [a b] and %+v", rules, found, want)
+	want := findings.Finding{Rule: "textClipped", Pos: "ios/Bubble.swift", Message: "Bubble in light: Text clipped: Hi"}
+	if !slices.Equal(rules, auditTypes) || len(found) != 1 || found[0] != want {
+		t.Errorf("judged rules %v and %+v, want %v and %+v", rules, found, auditTypes, want)
 	}
 }
 
 // A rule that keeps a view (lint.yml) reports none of its findings there, and still reports them in every other view.
 func TestAKeptViewReportsNothingUnderItsRule(t *testing.T) {
 	t.Parallel()
-	keep := map[string]scope.Rule{"a": {Keep: []scope.Kept{{Name: "BubbleBoard", Path: "ios/Bubble.swift", Why: "w"}}}}
+	keep := map[string]scope.Rule{"textClipped": {Keep: []scope.Kept{{Name: "BubbleBoard", Path: "ios/Bubble.swift", Why: "w"}}}}
 	_, found, err := judge(pages, []report{
-		buildAuditReport("Bubble", "light", "a: Text clipped: Hi", "b: Contrast failed: Hi"),
-		buildAuditReport("InboxList.Failed", "light", "a: Text clipped: Retry"),
+		buildAuditReport("Bubble", "light", "textClipped: Text clipped: Hi", "contrast: Contrast failed: Hi"),
+		buildAuditReport("InboxList.Failed", "light", "textClipped: Text clipped: Retry"),
 	}, keep)
 	if err != nil {
 		t.Fatal(err)
@@ -59,25 +60,30 @@ func TestAKeptViewReportsNothingUnderItsRule(t *testing.T) {
 	for _, f := range found {
 		got = append(got, f.Rule+" "+f.Pos)
 	}
-	if want := "b ios/Bubble.swift, a ios/InboxList.swift"; strings.Join(got, ", ") != want {
+	if want := "contrast ios/Bubble.swift, textClipped ios/InboxList.swift"; strings.Join(got, ", ") != want {
 		t.Errorf("reported %v, want %s", got, want)
 	}
 }
 
-// A run that left a page out, audited it in another variant, named a page the catalogue lacks or ran other rules
-// fails, so no partial run passes.
+// A run that left a page out, audited it in another variant, named a page the catalogue lacks, ran other rules on one
+// page or left an audit type out everywhere fails, so no partial run passes.
 func TestAPartialRunFails(t *testing.T) {
 	t.Parallel()
 	other := buildAuditReport("InboxList.Failed", "light")
 	other.Rules = []string{"a"}
+	noHits := []report{buildAuditReport("Bubble", "light"), buildAuditReport("InboxList.Failed", "light")}
+	for i := range noHits {
+		noHits[i].Rules = slices.DeleteFunc(noHits[i].Rules, func(rule string) bool { return rule == "hitRegion" })
+	}
 	cases := map[string]struct {
 		reports []report
 		want    string
 	}{
-		"a page left out": {[]report{buildAuditReport("Bubble", "light")}, "the audit ran InboxList.Failed in []"},
-		"another variant": {[]report{buildAuditReport("Bubble", "light"), buildAuditReport("InboxList.Failed", "dark")}, "in [dark]"},
-		"an unknown page": {[]report{buildAuditReport("Composer", "light")}, `page "Composer"`},
-		"other rules ran": {[]report{buildAuditReport("Bubble", "light"), other}, "ran rules [a]"},
+		"a page left out":        {[]report{buildAuditReport("Bubble", "light")}, "the audit ran InboxList.Failed in []"},
+		"another variant":        {[]report{buildAuditReport("Bubble", "light"), buildAuditReport("InboxList.Failed", "dark")}, "in [dark]"},
+		"an unknown page":        {[]report{buildAuditReport("Composer", "light")}, `page "Composer"`},
+		"other rules ran":        {[]report{buildAuditReport("Bubble", "light"), other}, "ran rules [a]"},
+		"an audit type left out": {noHits, "not every audit type"},
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {

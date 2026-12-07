@@ -42,6 +42,12 @@ var check = rules.Check{
 	},
 }
 
+// auditTypes are every audit type Xcode has, by the rule name the reports give each: every one is judged, so a run
+// that drops one, and with it every finding of its type, fails rather than passing quietly.
+var auditTypes = []string{
+	"contrast", "dynamicType", "elementDetection", "hitRegion", "sufficientElementDescription", "textClipped", "trait",
+}
+
 // report is what the audit wrote for one page in one variant.
 type report struct {
 	Page     string   `json:"page"`
@@ -75,8 +81,8 @@ func readReports(dir string) ([]report, error) {
 }
 
 // judge places each report's findings at the file of its page's view, less those of a view its rule keeps (lint.yml),
-// and returns the rules the reports ran, which must agree; it fails on a report of a page the catalogue does not hold,
-// and on a page the reports leave out or audited in other variants than the first page.
+// and returns the rules the reports ran, which must agree and be every one of auditTypes; it fails on a report of a
+// page the catalogue does not hold, and on a page the reports leave out or audited in other variants than the first.
 func judge(pages []catalogue.Page, reports []report, keep map[string]scope.Rule) ([]string, []findings.Finding, error) {
 	byName := map[string]catalogue.Page{}
 	variants := map[string][]string{}
@@ -107,6 +113,10 @@ func judge(pages []catalogue.Page, reports []report, keep map[string]scope.Rule)
 				Message: r.Page + " in " + r.Variant + ": " + f.Message,
 			})
 		}
+	}
+	if got := slices.Sorted(slices.Values(ran)); !slices.Equal(got, auditTypes) {
+		return nil, nil, fmt.Errorf("the audit ran rules [%s], not every audit type [%s]", strings.Join(got, " "),
+			strings.Join(auditTypes, " "))
 	}
 	want := slices.Sorted(slices.Values(variants[pages[0].Name]))
 	for _, page := range pages {

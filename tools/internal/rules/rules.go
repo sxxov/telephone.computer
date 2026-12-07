@@ -1,6 +1,7 @@
 // Package rules lists the analyzers of tools/lint by what runs them: tools/cmd/analyze runs Analyzers in the check (V1
-// over v1's connector runtime), and tools/cmd/audit counts Metrics (RFC 11.5); each is a Check, which fails on any
-// finding. The meta-test fails when a rule of tools/lint that declares an analyzer is in neither.
+// over v1's connector runtime), and tools/cmd/audit counts Metrics (RFC 11.5); tools/cmd/analyze, tools/cmd/audit
+// and tools/cmd/accessibility each run theirs as a Check, which fails on any finding. The meta-test fails when a rule
+// of tools/lint that declares an analyzer is in neither.
 package rules
 
 import (

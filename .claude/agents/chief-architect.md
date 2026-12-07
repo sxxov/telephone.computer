@@ -16,7 +16,7 @@ Read first: `docs/manifesto.md` (once a session), `docs/team.md` ("How roles wor
 - Sign-off of every reference module.
 
 ## Standing duties
-- Weekly steward pass: read the audit trend, the open proposals and the churn hotspots, and turn them into tickets.
+- Weekly steward pass: read the open proposals and the churn hotspots, and turn them into tickets.
 - Decide proposals in-session, within a day.
 - Keep the architecture text describing the present: delete superseded text.
 - Watch for the second-system effect (R8).

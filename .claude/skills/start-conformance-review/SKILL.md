@@ -33,8 +33,8 @@ description: Start the one review a `review-me` ticket gets before its gate when
 6. PROPOSE lines, and NIT lines the author left, wait for the weekly steward pass. Never send them one at a time.
 
 ## Weekly sweep
-At the steward pass, with `<from>` the last sweep's commit, write `mise run audit > <dir>/sweep.audit 2>&1`, then for each of `core`, `server`, `shared`, `schema`, `tools`, `ios` and `android` that
-changed, tests included:
+At the steward pass, with `<from>` the last sweep's commit, write `mise run audit > <dir>/sweep.audit 2>&1`, then
+for each of `core`, `server`, `shared`, `schema`, `tools`, `ios` and `android` that changed, tests included:
 `git diff <from>..main --output=<dir>/sweep-<d>.diff -- <d> ':!**/gen/**' ':!**/testdata/**'`.
 Start one conformance reviewer per file (`model: "sonnet"` on the call) with step 3's prompt, `In flight: none`, the
 worktree the main checkout, and verdict `<dir>/sweep-<d>.verdict`. Each finding becomes a ticket, a proposal or
