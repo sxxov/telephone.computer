@@ -99,6 +99,12 @@ interface CoreAPI {
     suspend fun finishSignIn(request: FinishSignInRequest): FinishSignInResponse
     // SignOut asks the server to end the session once, then ends it locally regardless of the server's answer.
     suspend fun signOut()
+    // ObserveSetup streams the first-run state as one row that each change replaces: the screen to show, or DONE, and
+    // each linked account's import.
+    fun observeSetup(): Flow<Observed<SetupRow>>
+    // PassSetupScreen records that the person passed a screen, which moves ObserveSetup on to the next. It fails with
+    // FailedPrecondition when the screen is not the current one, or is LINK with no account linked.
+    suspend fun passSetupScreen(request: PassSetupScreenRequest)
     // ObserveSuggestions streams one chat's reply targets with their options: a row for each message the options answer,
     // and none while the chat has none.
     fun observeSuggestions(request: ObserveSuggestionsRequest): Flow<Observed<SuggestionRow>>
@@ -227,6 +233,13 @@ class CoreAPIClient(private val transport: CoreTransport) : CoreAPI {
 
     override suspend fun signOut() {
         transport.unary("/core.v1.SessionService/SignOut", SignOutRequest, SignOutRequest, SignOutResponse)
+    }
+
+    override fun observeSetup(): Flow<Observed<SetupRow>> =
+        transport.observe("/core.v1.SetupService/ObserveSetup", ObserveSetupRequest, ObserveSetupRequest, ObserveSetupResponse)
+
+    override suspend fun passSetupScreen(request: PassSetupScreenRequest) {
+        transport.unary("/core.v1.SetupService/PassSetupScreen", request, PassSetupScreenRequest, PassSetupScreenResponse)
     }
 
     override fun observeSuggestions(request: ObserveSuggestionsRequest): Flow<Observed<SuggestionRow>> =
@@ -382,6 +395,14 @@ class FakeCoreAPI : CoreAPI {
     var onSignOut: suspend () -> Unit = { throw CoreAPIException.Unimplemented("signOut") }
 
     override suspend fun signOut() = onSignOut()
+
+    var onObserveSetup: () -> Flow<Observed<SetupRow>> = { flow { throw CoreAPIException.Unimplemented("observeSetup") } }
+
+    override fun observeSetup(): Flow<Observed<SetupRow>> = onObserveSetup()
+
+    var onPassSetupScreen: suspend (PassSetupScreenRequest) -> Unit = { throw CoreAPIException.Unimplemented("passSetupScreen") }
+
+    override suspend fun passSetupScreen(request: PassSetupScreenRequest) = onPassSetupScreen(request)
 
     var onObserveSuggestions: (ObserveSuggestionsRequest) -> Flow<Observed<SuggestionRow>> = { flow { throw CoreAPIException.Unimplemented("observeSuggestions") } }
 

@@ -1,0 +1,110 @@
+syntax = "proto3";
+
+package core.v1;
+
+import "core/v1/observe.proto";
+import "google/protobuf/timestamp.proto";
+import "privacy/v1/privacy.proto";
+
+// SetupService tells the app which first-run screen to show, and how each linked account's chat import stands. The
+// core keeps the order and the person's place in it, so a restarted app opens on the screen it left.
+service SetupService {
+  // ObserveSetup streams the first-run state as one row that each change replaces: the screen to show, or DONE, and
+  // each linked account's import.
+  rpc ObserveSetup(ObserveSetupRequest) returns (stream ObserveSetupResponse);
+  // PassSetupScreen records that the person passed a screen, which moves ObserveSetup on to the next. It fails with
+  // FailedPrecondition when the screen is not the current one, or is LINK with no account linked.
+  rpc PassSetupScreen(PassSetupScreenRequest) returns (PassSetupScreenResponse);
+}
+
+// ObserveSetupRequest is empty: first run belongs to the phone.
+message ObserveSetupRequest {}
+
+// ObserveSetupResponse is one update to the observed first-run state, in the shape RowChange describes.
+message ObserveSetupResponse {
+  // Set when rows replace the whole list.
+  bool snapshot = 1;
+  // The state for a snapshot; otherwise the row that changes update.
+  repeated SetupRow rows = 2;
+  // The changes, in order. Empty for a snapshot.
+  repeated RowChange changes = 3;
+}
+
+// SetupRow is the whole first-run state: the one row of the stream.
+message SetupRow {
+  // Always the same, since there is one row.
+  string key = 1 [(privacy.v1.sensitivity) = SENSITIVITY_NONE];
+  // The screen to show, or DONE once every screen is passed and the app opens its chats.
+  SetupScreen screen = 2;
+  // Each linked account's import, in the order the accounts were linked. Empty before an account is linked.
+  repeated SetupImport imports = 3;
+}
+
+// PassSetupScreenRequest names the screen the person passed.
+message PassSetupScreenRequest {
+  // The screen the person passed, which must be the one ObserveSetup last showed.
+  SetupScreen screen = 1;
+}
+
+// PassSetupScreenResponse is empty: ObserveSetup carries the next screen.
+message PassSetupScreenResponse {}
+
+// SetupScreen is a first-run screen. The order is the core's, never the app's, and it is not the server's
+// api.v1.SetupStep, which lists what the server logs of a device.
+enum SetupScreen {
+  SETUP_SCREEN_UNSPECIFIED = 0;
+  // How the app works.
+  SETUP_SCREEN_HOW_IT_WORKS = 1;
+  // The person's name and photo.
+  SETUP_SCREEN_ABOUT_YOU = 2;
+  // Linking chat apps, including each link's pairing. It cannot be passed until one account is linked.
+  SETUP_SCREEN_LINK = 3;
+  // The chats of the linked accounts arriving. The person may pass it at once and go on while the import runs.
+  SETUP_SCREEN_IMPORTING = 4;
+  // Asking for notifications.
+  SETUP_SCREEN_NUDGE = 5;
+  // Creating a Space.
+  SETUP_SCREEN_FIRST_SPACE = 6;
+  // The last screen, which opens the chats.
+  SETUP_SCREEN_ALL_SET = 7;
+  // Every screen is passed: show the chats, and never setup again.
+  SETUP_SCREEN_DONE = 8;
+}
+
+// SetupImport is how one linked account's chat import stands.
+message SetupImport {
+  // The account, as ObserveSyncStatus names it.
+  string account_key = 1 [(privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER];
+  // How far the import has come.
+  SetupImportPhase phase = 2;
+  // How many chats of this account the phone holds.
+  uint32 chats = 3;
+  // How many messages of this account the phone holds.
+  uint32 messages = 4;
+  // When the import's wait began: the later of the person passing the link screen and the account last sending
+  // anything. Absent when neither has happened.
+  optional google.protobuf.Timestamp since = 5;
+  // The import has made no progress for too long, and the app shows why and what to do. It clears when the account
+  // sends something new.
+  bool stuck = 6;
+  // Why the import is stuck. Unspecified unless stuck.
+  SetupStuckReason reason = 7;
+}
+
+// SetupImportPhase is how far an account's import has come.
+enum SetupImportPhase {
+  SETUP_IMPORT_PHASE_UNSPECIFIED = 0;
+  // Linked, and no chat has arrived yet.
+  SETUP_IMPORT_PHASE_WAITING = 1;
+  // Chats are arriving.
+  SETUP_IMPORT_PHASE_RECEIVING = 2;
+  // The network said its initial sync ended.
+  SETUP_IMPORT_PHASE_IMPORTED = 3;
+}
+
+// SetupStuckReason is why an import has stopped moving.
+enum SetupStuckReason {
+  SETUP_STUCK_REASON_UNSPECIFIED = 0;
+  // The account has sent nothing new within the core's budget: the person's phone is likely closed or offline.
+  SETUP_STUCK_REASON_PHONE_QUIET = 1;
+}

@@ -415,3 +415,49 @@ func (x SignInFailure) Value() (driver.Value, error) { return storedValue(x, sig
 
 // Scan sets x from its stored name.
 func (x *SignInFailure) Scan(src any) error { return scanStored(x, src, signInFailureStored) }
+
+// setupScreenStored is each SetupScreen case's stored name, as the CHECK in enums.sql lists them.
+var setupScreenStored = map[SetupScreen]string{
+	SetupScreen_SETUP_SCREEN_HOW_IT_WORKS: "how_it_works",
+	SetupScreen_SETUP_SCREEN_ABOUT_YOU:    "about_you",
+	SetupScreen_SETUP_SCREEN_LINK:         "link",
+	SetupScreen_SETUP_SCREEN_IMPORTING:    "importing",
+	SetupScreen_SETUP_SCREEN_NUDGE:        "nudge",
+	SetupScreen_SETUP_SCREEN_FIRST_SPACE:  "first_space",
+	SetupScreen_SETUP_SCREEN_ALL_SET:      "all_set",
+	SetupScreen_SETUP_SCREEN_DONE:         "done",
+}
+
+// Value is x's stored name.
+func (x SetupScreen) Value() (driver.Value, error) { return storedValue(x, setupScreenStored) }
+
+// Scan sets x from its stored name.
+func (x *SetupScreen) Scan(src any) error { return scanStored(x, src, setupScreenStored) }
+
+// setupImportPhaseStored is each SetupImportPhase case's stored name, as the CHECK in enums.sql lists them.
+var setupImportPhaseStored = map[SetupImportPhase]string{
+	SetupImportPhase_SETUP_IMPORT_PHASE_WAITING:   "waiting",
+	SetupImportPhase_SETUP_IMPORT_PHASE_RECEIVING: "receiving",
+	SetupImportPhase_SETUP_IMPORT_PHASE_IMPORTED:  "imported",
+}
+
+// Value is x's stored name.
+func (x SetupImportPhase) Value() (driver.Value, error) {
+	return storedValue(x, setupImportPhaseStored)
+}
+
+// Scan sets x from its stored name.
+func (x *SetupImportPhase) Scan(src any) error { return scanStored(x, src, setupImportPhaseStored) }
+
+// setupStuckReasonStored is each SetupStuckReason case's stored name, as the CHECK in enums.sql lists them.
+var setupStuckReasonStored = map[SetupStuckReason]string{
+	SetupStuckReason_SETUP_STUCK_REASON_PHONE_QUIET: "phone_quiet",
+}
+
+// Value is x's stored name.
+func (x SetupStuckReason) Value() (driver.Value, error) {
+	return storedValue(x, setupStuckReasonStored)
+}
+
+// Scan sets x from its stored name.
+func (x *SetupStuckReason) Scan(src any) error { return scanStored(x, src, setupStuckReasonStored) }

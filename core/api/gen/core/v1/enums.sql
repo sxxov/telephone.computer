@@ -85,3 +85,12 @@ CHECK (<column> IN ('sign_in', 'confirm_deletion') /* enum core.v1.SignInPurpose
 
 -- core.v1.SignInFailure
 CHECK (<column> IN ('canceled', 'refused', 'unreachable') /* enum core.v1.SignInFailure */)
+
+-- core.v1.SetupScreen
+CHECK (<column> IN ('how_it_works', 'about_you', 'link', 'importing', 'nudge', 'first_space', 'all_set', 'done') /* enum core.v1.SetupScreen */)
+
+-- core.v1.SetupImportPhase
+CHECK (<column> IN ('waiting', 'receiving', 'imported') /* enum core.v1.SetupImportPhase */)
+
+-- core.v1.SetupStuckReason
+CHECK (<column> IN ('phone_quiet') /* enum core.v1.SetupStuckReason */)

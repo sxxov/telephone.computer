@@ -21,6 +21,7 @@ type Services struct {
 	Notification NotificationService
 	Push         PushService
 	Session      SessionService
+	Setup        SetupService
 	Suggestion   SuggestionService
 }
 
@@ -181,6 +182,17 @@ type SessionService interface {
 	SignOut(ctx context.Context, req *SignOutRequest) (*SignOutResponse, error)
 }
 
+// SetupService tells the app which first-run screen to show, and how each linked account's chat import stands. The
+// core keeps the order and the person's place in it, so a restarted app opens on the screen it left.
+type SetupService interface {
+	// ObserveSetup streams the first-run state as one row that each change replaces: the screen to show, or DONE, and
+	// each linked account's import.
+	ObserveSetup(ctx context.Context, req *ObserveSetupRequest, send func(*ObserveSetupResponse) error) error
+	// PassSetupScreen records that the person passed a screen, which moves ObserveSetup on to the next. It fails with
+	// FailedPrecondition when the screen is not the current one, or is LINK with no account linked.
+	PassSetupScreen(ctx context.Context, req *PassSetupScreenRequest) (*PassSetupScreenResponse, error)
+}
+
 // SuggestionService serves the reply options a chat's Space suggests from its members' memories (SU-2 to SU-4).
 type SuggestionService interface {
 	// ObserveSuggestions streams one chat's reply targets with their options: a row for each message the options answer,
@@ -232,6 +244,8 @@ const (
 	SessionServiceBeginSignInProcedure                      = "/core.v1.SessionService/BeginSignIn"
 	SessionServiceFinishSignInProcedure                     = "/core.v1.SessionService/FinishSignIn"
 	SessionServiceSignOutProcedure                          = "/core.v1.SessionService/SignOut"
+	SetupServiceObserveSetupProcedure                       = "/core.v1.SetupService/ObserveSetup"
+	SetupServicePassSetupScreenProcedure                    = "/core.v1.SetupService/PassSetupScreen"
 	SuggestionServiceObserveSuggestionsProcedure            = "/core.v1.SuggestionService/ObserveSuggestions"
 )
 
@@ -439,6 +453,18 @@ func (UnimplementedSessionService) SignOut(context.Context, *SignOutRequest) (*S
 	return nil, fmt.Errorf("%s: %w", SessionServiceSignOutProcedure, errors.ErrUnsupported)
 }
 
+// UnimplementedSetupService implements SetupService with methods that fail with their procedure's name and
+// errors.ErrUnsupported. The service's package embeds it, so each method it does not define fails.
+type UnimplementedSetupService struct{}
+
+func (UnimplementedSetupService) ObserveSetup(context.Context, *ObserveSetupRequest, func(*ObserveSetupResponse) error) error {
+	return fmt.Errorf("%s: %w", SetupServiceObserveSetupProcedure, errors.ErrUnsupported)
+}
+
+func (UnimplementedSetupService) PassSetupScreen(context.Context, *PassSetupScreenRequest) (*PassSetupScreenResponse, error) {
+	return nil, fmt.Errorf("%s: %w", SetupServicePassSetupScreenProcedure, errors.ErrUnsupported)
+}
+
 // UnimplementedSuggestionService implements SuggestionService with methods that fail with their procedure's name and
 // errors.ErrUnsupported. The service's package embeds it, so each method it does not define fails.
 type UnimplementedSuggestionService struct{}
@@ -517,6 +543,8 @@ func Call(ctx context.Context, services *Services, procedure string, request []b
 		return unary(ctx, request, &FinishSignInRequest{}, services.Session.FinishSignIn)
 	case SessionServiceSignOutProcedure:
 		return unary(ctx, request, &SignOutRequest{}, services.Session.SignOut)
+	case SetupServicePassSetupScreenProcedure:
+		return unary(ctx, request, &PassSetupScreenRequest{}, services.Setup.PassSetupScreen)
 	}
 	return nil, fmt.Errorf("%w %s", ErrUnknownProcedure, procedure)
 }
@@ -545,6 +573,8 @@ func Subscribe(ctx context.Context, services *Services, procedure string, reques
 		return stream(ctx, request, &ObserveNotificationSettingsRequest{}, services.Notification.ObserveNotificationSettings, send)
 	case SessionServiceObserveSessionProcedure:
 		return stream(ctx, request, &ObserveSessionRequest{}, services.Session.ObserveSession, send)
+	case SetupServiceObserveSetupProcedure:
+		return stream(ctx, request, &ObserveSetupRequest{}, services.Setup.ObserveSetup, send)
 	case SuggestionServiceObserveSuggestionsProcedure:
 		return stream(ctx, request, &ObserveSuggestionsRequest{}, services.Suggestion.ObserveSuggestions, send)
 	}
@@ -649,6 +679,12 @@ func NewObserveNotificationSettingsResponse(snapshot bool, rows []*NotificationS
 // take their row from rows.
 func NewObserveSessionResponse(snapshot bool, rows []*SessionRow, changes []*RowChange) *ObserveSessionResponse {
 	return &ObserveSessionResponse{Snapshot: snapshot, Rows: rows, Changes: changes}
+}
+
+// NewObserveSetupResponse is an update of ObserveSetup: a snapshot of rows, or changes whose inserts and updates
+// take their row from rows.
+func NewObserveSetupResponse(snapshot bool, rows []*SetupRow, changes []*RowChange) *ObserveSetupResponse {
+	return &ObserveSetupResponse{Snapshot: snapshot, Rows: rows, Changes: changes}
 }
 
 // NewObserveSuggestionsResponse is an update of ObserveSuggestions: a snapshot of rows, or changes whose inserts and updates

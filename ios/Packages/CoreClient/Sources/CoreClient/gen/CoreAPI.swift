@@ -96,6 +96,12 @@ public protocol CoreAPI: Sendable {
     func finishSignIn(_ request: FinishSignInRequest) async throws -> FinishSignInResponse
     /// SignOut asks the server to end the session once, then ends it locally regardless of the server's answer.
     func signOut() async throws
+    /// ObserveSetup streams the first-run state as one row that each change replaces: the screen to show, or DONE, and
+    /// each linked account's import.
+    func observeSetup() -> AsyncThrowingStream<Observed<SetupRow>, any Error>
+    /// PassSetupScreen records that the person passed a screen, which moves ObserveSetup on to the next. It fails with
+    /// FailedPrecondition when the screen is not the current one, or is LINK with no account linked.
+    func passSetupScreen(_ request: PassSetupScreenRequest) async throws
     /// ObserveSuggestions streams one chat's reply targets with their options: a row for each message the options answer,
     /// and none while the chat has none.
     func observeSuggestions(_ request: ObserveSuggestionsRequest) -> AsyncThrowingStream<Observed<SuggestionRow>, any Error>
@@ -257,6 +263,14 @@ public struct CoreAPIClient: CoreAPI {
         _ = try await transport.unary("/core.v1.SessionService/SignOut", SignOutRequest(), SignOutResponse.self)
     }
 
+    public func observeSetup() -> AsyncThrowingStream<Observed<SetupRow>, any Error> {
+        transport.observe("/core.v1.SetupService/ObserveSetup", ObserveSetupRequest(), ObserveSetupResponse.self)
+    }
+
+    public func passSetupScreen(_ request: PassSetupScreenRequest) async throws {
+        _ = try await transport.unary("/core.v1.SetupService/PassSetupScreen", request, PassSetupScreenResponse.self)
+    }
+
     public func observeSuggestions(_ request: ObserveSuggestionsRequest) -> AsyncThrowingStream<Observed<SuggestionRow>, any Error> {
         transport.observe("/core.v1.SuggestionService/ObserveSuggestions", request, ObserveSuggestionsResponse.self)
     }
@@ -376,6 +390,12 @@ public struct FakeCoreAPI: CoreAPI {
 
     public var onSignOut: @Sendable () async throws -> Void = { throw CoreAPIError.unimplemented("signOut") }
     public func signOut() async throws { try await onSignOut() }
+
+    public var onObserveSetup: @Sendable () -> AsyncThrowingStream<Observed<SetupRow>, any Error> = { .failed(CoreAPIError.unimplemented("observeSetup")) }
+    public func observeSetup() -> AsyncThrowingStream<Observed<SetupRow>, any Error> { onObserveSetup() }
+
+    public var onPassSetupScreen: @Sendable (PassSetupScreenRequest) async throws -> Void = { _ in throw CoreAPIError.unimplemented("passSetupScreen") }
+    public func passSetupScreen(_ request: PassSetupScreenRequest) async throws { try await onPassSetupScreen(request) }
 
     public var onObserveSuggestions: @Sendable (ObserveSuggestionsRequest) -> AsyncThrowingStream<Observed<SuggestionRow>, any Error> = { _ in .failed(CoreAPIError.unimplemented("observeSuggestions")) }
     public func observeSuggestions(_ request: ObserveSuggestionsRequest) -> AsyncThrowingStream<Observed<SuggestionRow>, any Error> { onObserveSuggestions(request) }
