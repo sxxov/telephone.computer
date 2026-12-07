@@ -93,6 +93,14 @@ custom_rules:
     excluded_match_kinds: [comment, doccomment, comment.mark, comment.url, doccomment.field, string]
     message: A crash's message is fixed text, so no secret or raw content reaches a crash report (C21)
     severity: error
+  lottie_import:
+    name: Lottie import
+    excluded: ['/Packages/DesignSystem/Sources/DesignSystem/Conversation/StickerAnimation\.swift(?:/|$)']
+    regex: |-
+      \bimport\s+(?:(?:typealias|struct|class|enum|protocol|let|var|func)\s+)?(?:Lottie)\b
+    excluded_match_kinds: [comment, doccomment, comment.mark, comment.url, doccomment.field, string]
+    message: Only StickerAnimation imports Lottie, so a contact's animation is parsed in one place (T5)
+    severity: error
   ad_hoc_animation:
     name: Ad-hoc animation
     included: ['/Packages/Features(?:/|$)', '/Packages/DesignSystem(?:/|$)', '/Benchmark(?:/|$)']

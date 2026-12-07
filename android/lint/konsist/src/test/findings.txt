@@ -1,7 +1,12 @@
+app/Lottie.kt:3: LottieImport: com.airbnb.lottie.LottieAnimationView is Lottie: import it in StickerAnimation alone
+designsystem/src/main/kotlin/computer/telephone/design/system/StickerCell.kt:3: LottieImport: com.airbnb.lottie.LottieComposition is Lottie: import it in StickerAnimation alone
+designsystem/src/main/kotlin/computer/telephone/design/system/StickerCell.kt:4: LottieImport: com.airbnb.lottie.compose is Lottie: import it in StickerAnimation alone
+designsystem/src/main/kotlin/computer/telephone/design/system/StickerCell.kt:5: LottieImport: com.airbnb.lottie.LottieDrawable is Lottie: import it in StickerAnimation alone
 feature/sample/Aliases.kt:3: FeatureAlias: android.graphics.Color as PlatformColor hides it from detekt's rules: use its name
 feature/sample/Aliases.kt:4: FeatureAlias: androidx.compose.ui.graphics.Color as Paint hides it from detekt's rules: use its name
 feature/sample/Aliases.kt:5: FeatureAlias: androidx.compose.ui.text.font.FontFamily as Family hides it from detekt's rules: use its name
 feature/sample/Aliases.kt:6: FeatureAlias: androidx.compose.ui.unit.dp as gap hides it from detekt's rules: use its name
+feature/sample/Lottie.kt:3: LottieImport: com.airbnb.lottie.LottieCompositionFactory is Lottie: import it in StickerAnimation alone
 feature/sample/Sample.kt:1: FeaturePackage: computer.telephone.feature.other is not in computer.telephone.feature.sample
 feature/sample/Sample.kt:5: FeatureImport: computer.telephone.core.api.Core is the bound core's: call core-client's CoreAPI
 feature/sample/Sample.kt:6: FeatureImport: computer.telephone.core.binding.GoCoreTransport is the bound core's: call core-client's CoreAPI

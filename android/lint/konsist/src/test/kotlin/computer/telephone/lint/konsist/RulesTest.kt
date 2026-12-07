@@ -39,6 +39,14 @@ class RulesTest {
         assertEquals(emptyList(), runRules(android.resolve("feature")))
     }
 
+    // Lottie is imported by StickerAnimation alone anywhere in the build, not only in a feature module; the rule's own
+    // fixtures, which import it on purpose, are not the build.
+    @Test
+    fun onlyTheStickerCellImportsLottie() {
+        val build = scanFiles(android).filterNot { "/lint/konsist/src/test/fixtures/" in it.path }
+        assertEquals(emptyList(), checkLottieImport(build))
+    }
+
     @Test
     fun rulesFindTheListedFindings() = assertListed(fixtureFindings)
 

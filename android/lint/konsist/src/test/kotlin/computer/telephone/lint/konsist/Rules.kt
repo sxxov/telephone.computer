@@ -8,7 +8,7 @@ import computer.telephone.lint.findings.Finding
 // function here is one, and rules switches it on.
 typealias Rule = (List<KoFileDeclaration>) -> List<Finding>
 
-val rules: List<Rule> = listOf(::checkFeaturePackage, ::checkFeatureImport, ::checkFeatureAlias)
+val rules: List<Rule> = listOf(::checkFeaturePackage, ::checkFeatureImport, ::checkFeatureAlias, ::checkLottieImport)
 
 // FeaturePackage: a feature module's code is in its own package, computer.telephone.feature.<area> or below it, so its
 // name says which module it is in.
@@ -66,6 +66,19 @@ private val unrenamed =
         "androidx.compose.ui.text.font.",
         "android.graphics.",
     )
+
+// LottieImport: Lottie parses a contact's animation, so one file, the design system's StickerAnimation, is the only
+// importer in the build; the library's loaders then stay where the rules for a contact's content are kept.
+fun checkLottieImport(files: List<KoFileDeclaration>): List<Finding> =
+    files.filterNot { it.path.endsWith(STICKER_ANIMATION) }.flatMap { file ->
+        file.imports.filter { it.name == LOTTIE || it.name.startsWith("$LOTTIE.") }.map {
+            makeFinding(it, "LottieImport", "${it.name} is Lottie: import it in StickerAnimation alone")
+        }
+    }
+
+private const val LOTTIE = "com.airbnb.lottie"
+private const val STICKER_ANIMATION =
+    "/designsystem/src/main/kotlin/computer/telephone/design/system/StickerAnimation.kt"
 
 // The feature module a file is in, feature/<area>, or null outside one.
 private fun findArea(path: String) = Regex("/feature/([^/]+)/").find(path)?.groupValues?.get(1)

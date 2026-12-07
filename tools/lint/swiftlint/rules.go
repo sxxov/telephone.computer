@@ -246,6 +246,16 @@ var fixedRules = []Rule{
 		Message:            "A crash's message is fixed text, so no secret or raw content reaches a crash report (C21)",
 	},
 
+	// Lottie parses a contact's animation, so one wrapper in the design system's sticker cell is the only importer: the
+	// library's loaders then stay in the one place that keeps T5's rules for them. Whole or one symbol, any attribute.
+	{
+		ID:                 "lottie_import",
+		Name:               "Lottie import",
+		Regex:              buildImportFragment("Lottie"),
+		ExcludedMatchKinds: ruleProse,
+		Message:            "Only StickerAnimation imports Lottie, so a contact's animation is parsed in one place (T5)",
+	},
+
 	// Motion is DesignSystem's Motion folder's: one content switch animates what changes (RFC 6.4), so neither a
 	// feature module nor the rest of DesignSystem animates on its own, and the benchmark measures the app under the
 	// app's own motion. The timeline benchmark's SwiftUI list is the control it measures against, animated as SwiftUI's

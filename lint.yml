@@ -382,6 +382,13 @@ swiftlint:
   bound_core_import:
     paths: *features
 
+  # Lottie is imported by one file, the sticker cell's wrapper, in all of ios/ (T5, the chief architect's ruling in
+  # plan/features/media-and-chat-info.md).
+  lottie_import:
+    exclude:
+      - path: ios/Packages/DesignSystem/Sources/DesignSystem/Conversation/StickerAnimation.swift
+        why: it is the one wrapper of lottie-ios, which parses a contact's animation under T5's rules
+
   # Motion comes from DesignSystem's Motion folder alone (RFC 6.4), in the features, the rest of DesignSystem and the
   # benchmark, which measures the app under the app's own motion.
   ad_hoc_animation:
