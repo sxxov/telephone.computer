@@ -102,7 +102,7 @@ func (p *Phone) findAppStateKey() (*waE2E.AppStateSyncKey, error) {
 
 // ServeAppState adds the line's mutation to the phone's collection and tells the companion to fetch the update.
 func (s *Server) ServeAppState(to types.JID, event *events.AppState) error {
-	patch, err := buildChatStatePatch(event)
+	patch, err := buildAppStatePatch(event)
 	if err != nil {
 		return err
 	}
@@ -128,11 +128,20 @@ func (s *Server) ServeAppState(to types.JID, event *events.AppState) error {
 	})
 }
 
-// buildChatStatePatch uses whatsmeow's builders for the collection and mutation version. Each line has one mutation,
+// buildAppStatePatch uses whatsmeow's builders for the collection and mutation version. Each line has one mutation,
 // including an archive: any accompanying unpin has its own line. Keep the entire recorded protobuf and its index.
-func buildChatStatePatch(event *events.AppState) (appstate.PatchInfo, error) {
-	if len(event.Index) != 2 || event.SyncActionValue == nil {
-		return appstate.PatchInfo{}, errors.New("expected a chat-state mutation with a chat JID and an action")
+func buildAppStatePatch(event *events.AppState) (appstate.PatchInfo, error) {
+	if len(event.Index) == 0 || event.SyncActionValue == nil {
+		return appstate.PatchInfo{}, errors.New("expected an app-state mutation with an index and an action")
+	}
+	// A chat's state is indexed by the chat. A delete for me also names the message, whether the user sent it, and
+	// its sender in a group; whatsmeow drops one whose index is short without a word, so the fake refuses it.
+	length := 2
+	if event.Index[0] == appstate.IndexDeleteMessageForMe {
+		length = 5
+	}
+	if len(event.Index) != length {
+		return appstate.PatchInfo{}, fmt.Errorf("expected %d index parts for a %q mutation", length, event.Index[0])
 	}
 	chat, err := types.ParseJID(event.Index[1])
 	if err != nil {
@@ -151,8 +160,12 @@ func buildChatStatePatch(event *events.AppState) (appstate.PatchInfo, error) {
 	case appstate.IndexLock:
 		// Whatsmeow has no builder for a lock. Its handler emits the generic AppState event for this index.
 		patch = appstate.PatchInfo{Type: appstate.WAPatchRegularLow, Mutations: []appstate.MutationInfo{{Version: 1}}}
+	case appstate.IndexDeleteMessageForMe:
+		// Whatsmeow has no builder for a delete for me either. The collection and version are WhatsApp's, as Baileys'
+		// chatModificationToAppPatch sends them.
+		patch = appstate.PatchInfo{Type: appstate.WAPatchRegularHigh, Mutations: []appstate.MutationInfo{{Version: 3}}}
 	default:
-		return appstate.PatchInfo{}, fmt.Errorf("unsupported chat-state mutation %q", event.Index[0])
+		return appstate.PatchInfo{}, fmt.Errorf("unsupported app-state mutation %q", event.Index[0])
 	}
 	patch.Timestamp = time.UnixMilli(event.GetTimestamp())
 	patch.Mutations = patch.Mutations[:1]
