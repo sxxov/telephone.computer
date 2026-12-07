@@ -445,6 +445,8 @@ nonisolated public enum Tokens {
         public static let timelineKeptLines = 1
         /// The rows a conversation's window opens with and grows by, measured in core/store/timeline_bench_test.go.
         public static let timelinePage = 200
+        /// The chats the chat list opens with and grows by, measured in core/store/inbox_test.go's BenchmarkInboxOfManyChats.
+        public static let inboxPage = 500
     }
 
     /// What a component draws at as a share of another of its sizes.

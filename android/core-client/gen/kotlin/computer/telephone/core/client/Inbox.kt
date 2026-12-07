@@ -245,26 +245,32 @@ data object SetMarkedUnreadResponse : ProtoCodec<SetMarkedUnreadResponse> {
     override fun write(w: ProtoWriter, value: SetMarkedUnreadResponse) {}
 }
 
-// ObserveInboxRequest picks the list. The core owns how many rows it holds.
+// ObserveInboxRequest picks the list and how many of its chats it holds.
 data class ObserveInboxRequest(
     // Which chats the list holds.
     val filter: InboxFilter,
+    // How many chats the list holds, first in its order. A screen asks for one page (count.inboxPage) and grows it as
+    // the reader nears the end; a request with no limit is refused.
+    val limit: Int = 0,
 ) {
     companion object : ProtoCodec<ObserveInboxRequest> {
         override fun read(r: ProtoReader): ObserveInboxRequest {
             var filter: InboxFilter? = null
+            var limit = 0
             while (true) {
                 val tag = r.next() ?: break
                 when (tag ushr 3) {
                     1 -> filter = r.enumValue(InboxFilter.entries)
+                    2 -> limit = r.uint32()
                     else -> r.skip(tag)
                 }
             }
-            return ObserveInboxRequest(filter = required(filter, "core.v1.ObserveInboxRequest.filter"))
+            return ObserveInboxRequest(filter = required(filter, "core.v1.ObserveInboxRequest.filter"), limit = limit)
         }
 
         override fun write(w: ProtoWriter, value: ObserveInboxRequest) {
             w.enumValue(1, value.filter)
+            w.uint32(2, value.limit)
         }
     }
 }

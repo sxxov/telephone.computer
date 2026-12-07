@@ -106,10 +106,13 @@ message SetMarkedUnreadRequest {
 // SetMarkedUnreadResponse is empty: the list shows the change, and the outbox sends it.
 message SetMarkedUnreadResponse {}
 
-// ObserveInboxRequest picks the list. The core owns how many rows it holds.
+// ObserveInboxRequest picks the list and how many of its chats it holds.
 message ObserveInboxRequest {
   // Which chats the list holds.
   InboxFilter filter = 1;
+  // How many chats the list holds, first in its order. A screen asks for one page (count.inboxPage) and grows it as
+  // the reader nears the end; a request with no limit is refused.
+  uint32 limit = 2;
 }
 
 // InboxFilter is which chats a screen shows.
