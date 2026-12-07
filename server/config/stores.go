@@ -1,8 +1,6 @@
 package config
 
 import (
-	"crypto/ecdsa"
-	"crypto/elliptic"
 	"crypto/x509"
 	"encoding/json"
 	"encoding/pem"
@@ -118,10 +116,6 @@ func findSold(name string) (apiv1.Plan, bool) {
 	return plan, err == nil && plan.SoldInStores()
 }
 
-// appID is an app's id at a store, a bundle id or a package name: dot-separated words of letters, digits, dashes and
-// underscores.
-var appID = regexp.MustCompile(`^[A-Za-z0-9_-]+(\.[A-Za-z0-9_-]+)+$`)
-
 // ParseStoreKey parses a PKCS #8 PEM private key, as the stores' consoles give one out. Load checks each store key with
 // it, and that the key is its store's kind, so a key a Config holds always parses: server/billing parses it again for
 // each use, so no parsed key outlives the call.
@@ -131,16 +125,6 @@ func ParseStoreKey(v string) (any, error) {
 		return nil, errors.New("not a PKCS #8 PEM private key")
 	}
 	return x509.ParsePKCS8PrivateKey(block.Bytes)
-}
-
-// checkAppleKey refuses v unless it is a key Apple gives out for its servers' APIs to check what it signs: a .p8
-// file, a PKCS #8 PEM of a P-256 key, which signs ES256.
-func checkAppleKey(v string) error {
-	key, err := ParseStoreKey(v)
-	if k, ok := key.(*ecdsa.PrivateKey); err == nil && (!ok || k.Curve != elliptic.P256()) {
-		err = errors.New("not a P-256 key")
-	}
-	return err
 }
 
 var storeVars = []variable{

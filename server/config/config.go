@@ -58,6 +58,9 @@ type Config struct {
 	// FCM is the Firebase project the server rings Android devices through (server/push/fcm); zero when unset, and then
 	// the server rings no device through FCM.
 	FCM FCM
+	// APNs is the key and app the server rings iOS devices through APNs with (server/push/apns); zero when APNS_KEY is
+	// unset, and then the server rings no device through APNs.
+	APNs APNs
 }
 
 // Replica is where server/replica keeps the data directory's copy: a bucket, or a directory on this machine.
@@ -109,9 +112,9 @@ const examplePort = "8080"
 func isReporting(c Config) bool { return c.Reports.IsOn() }
 
 // vars are every variable Load reads, in the order .env.example lists them.
-var vars = slices.Concat(serverVars, storeVars)
+var vars = slices.Concat(serverVars, apnsVars, storeVars)
 
-// serverVars are the server's own variables; storeVars the stores'.
+// serverVars are the server's own variables; apnsVars APNs'; storeVars the stores'.
 var serverVars = []variable{
 	{
 		name: "DATA_DIR", example: "/data",

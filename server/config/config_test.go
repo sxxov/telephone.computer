@@ -48,11 +48,12 @@ func makeGetenv(more map[string]string) func(string) string {
 func stripSecrets(c Config) (Config, []int) {
 	lengths := []int{
 		c.Identity.DevKey.CountBytes(), c.Replica.SecretAccessKey.CountBytes(), c.Billing.AppStore.Key.CountBytes(), c.Billing.Play.Account.Key.CountBytes(),
-		c.FCM.Account.Key.CountBytes(),
+		c.FCM.Account.Key.CountBytes(), c.APNs.Key.CountBytes(),
 	}
 	c.Identity.DevKey, c.Replica.SecretAccessKey = sensitive.Secret{}, sensitive.Secret{}
 	c.Billing.AppStore.Key, c.Billing.Play.Account.Key, c.FCM.Account.Key = sensitive.Secret{}, sensitive.Secret{},
 		sensitive.Secret{}
+	c.APNs.Key = sensitive.Secret{}
 	return c, lengths
 }
 
@@ -140,9 +141,9 @@ func TestPrintingOrLoggingAConfigurationShowsNoSecret(t *testing.T) {
 	block.Headers = map[string]string{"Comment": sink.Sentinel}
 	marked := string(pem.EncodeToMemory(block))
 	c, err := Load(func(name string) string {
-		return mergeOver(mergeOver(bucket, stores), map[string]string{
+		return mergeOver(mergeOver(mergeOver(bucket, stores), apns), map[string]string{
 			"DEV_SIGN_IN_KEY": sink.Sentinel, "AWS_SECRET_ACCESS_KEY": "tsec_" + sink.Sentinel,
-			"APP_STORE_KEY":            marked,
+			"APP_STORE_KEY": marked, "APNS_KEY": marked,
 			"PLAY_SERVICE_ACCOUNT_KEY": encodeServiceAccountKey(map[string]string{"client_email": "b@x.iam.gserviceaccount.com"}),
 			"FCM_SERVICE_ACCOUNT":      encodeServiceAccountKey(nil),
 		})[name]
@@ -150,8 +151,8 @@ func TestPrintingOrLoggingAConfigurationShowsNoSecret(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	printed := fmt.Sprintf("%v %+v %#v %s %s %s %v", c, c, c, c.Identity.DevKey, c.Replica.SecretAccessKey,
-		c.Billing.AppStore.Key, c.FCM)
+	printed := fmt.Sprintf("%v %+v %#v %s %s %s %v %v %s", c, c, c, c.Identity.DevKey, c.Replica.SecretAccessKey,
+		c.Billing.AppStore.Key, c.FCM, c.APNs, c.APNs.Key)
 	if form, holds := sink.FindSentinel(printed); holds {
 		t.Errorf("printing the configuration shows a secret, %s: %s", form, printed)
 	}
@@ -159,7 +160,8 @@ func TestPrintingOrLoggingAConfigurationShowsNoSecret(t *testing.T) {
 		t.Errorf("printing the configuration shows a key: %s", printed)
 	}
 	logging.New(log).Info("configured", "config", c, "identity", c.Identity, "replica", c.Replica,
-		"key", c.Identity.DevKey, "secret", c.Replica.SecretAccessKey, "billing", c.Billing, "fcm", c.FCM)
+		"key", c.Identity.DevKey, "secret", c.Replica.SecretAccessKey, "billing", c.Billing, "fcm", c.FCM,
+		"apns", c.APNs)
 	sink.Clean(t, log, `"msg":"configured"`)
 }
 
@@ -188,7 +190,18 @@ func TestLoadNamesEveryMissingVariableAtOnce(t *testing.T) {
 				"DATA_DIR is not set", "ADDR is not set", "REPLICA is not set", "ENVIRONMENT is not set",
 				"PUBLIC_URL is not set",
 			},
-			[]string{"AWS_", "APPLE_CLIENT_IDS", "GOOGLE_CLIENT_IDS", "DEV_SIGN_IN_KEY", "APP_STORE_", "PLAY_", "STORE_"},
+			[]string{
+				"AWS_", "APPLE_CLIENT_IDS", "GOOGLE_CLIENT_IDS", "DEV_SIGN_IN_KEY", "APP_STORE_", "PLAY_", "STORE_",
+				"APNS_",
+			},
+		},
+		{
+			"an APNs key alone", map[string]string{"APNS_KEY": appStoreKey},
+			[]string{
+				"APNS_KEY_ID is not set", "APNS_TEAM_ID is not set", "APNS_TOPIC is not set",
+				"APNS_ENVIRONMENT is not set",
+			},
+			[]string{"APNS_KEY is not set", "APNS_KEY does not parse"},
 		},
 		{
 			"the stores' apps without their keys",
@@ -255,6 +268,12 @@ func TestLoadNamesAValueThatDoesNotParseWithoutTheValue(t *testing.T) {
 		{"a bundle id with a space", "APP_STORE_BUNDLE_ID", "computer.telephone " + sink.Sentinel},
 		{"an App Store key that is not PEM", "APP_STORE_KEY", sink.Sentinel},
 		{"an RSA key for the App Store", "APP_STORE_KEY", playKey + sink.Sentinel},
+		{"an APNs key that is not PEM", "APNS_KEY", sink.Sentinel},
+		{"an RSA key for APNs", "APNS_KEY", playKey + sink.Sentinel},
+		{"an APNs key id in lower case", "APNS_KEY_ID", strings.ToLower(sink.Sentinel)},
+		{"a team id of 11 characters", "APNS_TEAM_ID", "ABCDE12345X" + sink.Sentinel},
+		{"a topic of one word", "APNS_TOPIC", sink.Sentinel},
+		{"an environment Apple does not name", "APNS_ENVIRONMENT", "sandbox" + sink.Sentinel},
 		{"a package name of one word", "PLAY_PACKAGE_NAME", sink.Sentinel},
 		{"a service account key that is not JSON", "PLAY_SERVICE_ACCOUNT_KEY", sink.Sentinel},
 		{"a service account holding an EC key", "PLAY_SERVICE_ACCOUNT_KEY",
