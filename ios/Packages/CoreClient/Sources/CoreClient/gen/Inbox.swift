@@ -129,10 +129,14 @@ public struct ObserveInboxRequest: Hashable, Sendable {
     /// How many chats the list holds, first in its order. A screen asks for one page (count.inboxPage) and grows it as
     /// the reader nears the end; a request with no limit is refused.
     public var limit: UInt32
+    /// The Space whose chats the list holds, by key (InboxCount.key of its row). Empty means every chat: All is the one
+    /// free view (SP-1). A chat in several Spaces (SP-2) is in each one's list; an archived chat is in the archive alone.
+    public var spaceKey: String
 
-    public init(filter: InboxFilter, limit: UInt32 = 0) {
+    public init(filter: InboxFilter, limit: UInt32 = 0, spaceKey: String = "") {
         self.filter = filter
         self.limit = limit
+        self.spaceKey = spaceKey
     }
 }
 
@@ -175,7 +179,7 @@ public struct ObserveInboxCountsResponse: Hashable, Sendable, ObservedResponse {
 
 /// InboxCount is how many chats one view of the list holds. A view with no chats keeps its row, with zeros.
 public struct InboxCount: ObservedRow {
-    /// The view's key, fixed for the archive.
+    /// The view's key: fixed for the archive, the Space's own for a Space.
     public var key: String
     /// Which view the counts are of.
     public var view: InboxView
@@ -196,6 +200,18 @@ public struct InboxCount: ObservedRow {
 public enum InboxView: Hashable, Sendable {
     /// Archive is the chats the user archived, which the list hides behind one row.
     case archive
+    /// Space is the chats one of the caller's Spaces holds, as the server's state assigns them, not counting the archived.
+    case space(Space)
+
+    /// Space is the chats one of the caller's Spaces holds, as the server's state assigns them, not counting the archived.
+    public struct Space: Hashable, Sendable {
+        /// The name every member sees, as the state names it.
+        public var name: String
+
+        public init(name: String = "") {
+            self.name = name
+        }
+    }
 }
 
 /// InboxRow is one chat as the list draws it, with everything its cell needs.
@@ -442,19 +458,28 @@ extension ObserveInboxRequest: ProtoMessage {
     init(proto r: inout ProtoReader) throws {
         var filter: InboxFilter? = nil
         var limit: UInt32 = 0
+        var spaceKey: String = ""
         while let tag = try r.next() {
             switch tag.field {
             case 1: filter = try r.enumValue(InboxFilter.self)
             case 2: limit = try r.uint32()
+            case 3: spaceKey = try r.string()
             default: try r.skip(tag.wire)
             }
         }
-        self.init(filter: try required(filter, "core.v1.ObserveInboxRequest.filter"), limit: limit)
+        self.init(filter: try required(filter, "core.v1.ObserveInboxRequest.filter"), limit: limit, spaceKey: spaceKey)
     }
 
     func write(to w: inout ProtoWriter) {
         w.enumValue(1, filter)
         w.uint32(2, limit)
+        w.string(3, spaceKey)
+    }
+}
+
+extension ObserveInboxRequest: Redacting {
+    public var customMirror: Mirror {
+        Mirror(self, children: ["filter": filter, "limit": limit, "spaceKey": Redacted()], displayStyle: .struct)
     }
 }
 
@@ -551,6 +576,7 @@ extension InboxView: ProtoMessage {
         while let tag = try r.next() {
             switch tag.field {
             case 1: try r.skip(tag.wire); value = .archive
+            case 2: value = .space(try r.message(InboxView.Space.self))
             default: try r.skip(tag.wire)
             }
         }
@@ -560,7 +586,31 @@ extension InboxView: ProtoMessage {
     func write(to w: inout ProtoWriter) {
         switch self {
         case .archive: w.empty(1)
+        case .space(let v): w.message(2, v)
         }
+    }
+}
+
+extension InboxView.Space: ProtoMessage {
+    init(proto r: inout ProtoReader) throws {
+        var name: String = ""
+        while let tag = try r.next() {
+            switch tag.field {
+            case 1: name = try r.string()
+            default: try r.skip(tag.wire)
+            }
+        }
+        self.init(name: name)
+    }
+
+    func write(to w: inout ProtoWriter) {
+        w.string(1, name)
+    }
+}
+
+extension InboxView.Space: Redacting {
+    public var customMirror: Mirror {
+        Mirror(self, children: ["name": Redacted()], displayStyle: .struct)
     }
 }
 

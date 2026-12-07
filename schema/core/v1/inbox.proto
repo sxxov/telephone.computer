@@ -113,6 +113,9 @@ message ObserveInboxRequest {
   // How many chats the list holds, first in its order. A screen asks for one page (count.inboxPage) and grows it as
   // the reader nears the end; a request with no limit is refused.
   uint32 limit = 2;
+  // The Space whose chats the list holds, by key (InboxCount.key of its row). Empty means every chat: All is the one
+  // free view (SP-1). A chat in several Spaces (SP-2) is in each one's list; an archived chat is in the archive alone.
+  string space_key = 3 [(privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER];
 }
 
 // InboxFilter is which chats a screen shows.
@@ -152,7 +155,7 @@ message ObserveInboxCountsResponse {
 
 // InboxCount is how many chats one view of the list holds. A view with no chats keeps its row, with zeros.
 message InboxCount {
-  // The view's key, fixed for the archive.
+  // The view's key: fixed for the archive, the Space's own for a Space.
   string key = 1 [(privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER];
   // Which view the counts are of.
   InboxView view = 2;
@@ -167,10 +170,17 @@ message InboxView {
   // The view.
   oneof view {
     Archive archive = 1;
+    Space space = 2;
   }
 
   // Archive is the chats the user archived, which the list hides behind one row.
   message Archive {}
+
+  // Space is the chats one of the caller's Spaces holds, as the server's state assigns them, not counting the archived.
+  message Space {
+    // The name every member sees, as the state names it.
+    string name = 1 [(privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER];
+  }
 }
 
 // InboxRow is one chat as the list draws it, with everything its cell needs.

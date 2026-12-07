@@ -252,25 +252,33 @@ data class ObserveInboxRequest(
     // How many chats the list holds, first in its order. A screen asks for one page (count.inboxPage) and grows it as
     // the reader nears the end; a request with no limit is refused.
     val limit: Int = 0,
+    // The Space whose chats the list holds, by key (InboxCount.key of its row). Empty means every chat: All is the one
+    // free view (SP-1). A chat in several Spaces (SP-2) is in each one's list; an archived chat is in the archive alone.
+    val spaceKey: String = "",
 ) {
+    override fun toString(): String = "ObserveInboxRequest(filter=${filter}, limit=${limit}, spaceKey=[redacted])"
+
     companion object : ProtoCodec<ObserveInboxRequest> {
         override fun read(r: ProtoReader): ObserveInboxRequest {
             var filter: InboxFilter? = null
             var limit = 0
+            var spaceKey = ""
             while (true) {
                 val tag = r.next() ?: break
                 when (tag ushr 3) {
                     1 -> filter = r.enumValue(InboxFilter.entries)
                     2 -> limit = r.uint32()
+                    3 -> spaceKey = r.string()
                     else -> r.skip(tag)
                 }
             }
-            return ObserveInboxRequest(filter = required(filter, "core.v1.ObserveInboxRequest.filter"), limit = limit)
+            return ObserveInboxRequest(filter = required(filter, "core.v1.ObserveInboxRequest.filter"), limit = limit, spaceKey = spaceKey)
         }
 
         override fun write(w: ProtoWriter, value: ObserveInboxRequest) {
             w.enumValue(1, value.filter)
             w.uint32(2, value.limit)
+            w.string(3, value.spaceKey)
         }
     }
 }
@@ -355,7 +363,7 @@ data class ObserveInboxCountsResponse(
 
 // InboxCount is how many chats one view of the list holds. A view with no chats keeps its row, with zeros.
 data class InboxCount(
-    // The view's key, fixed for the archive.
+    // The view's key: fixed for the archive, the Space's own for a Space.
     override val key: String = "",
     // Which view the counts are of.
     val view: InboxView,
@@ -399,6 +407,32 @@ sealed interface InboxView {
     // Archive is the chats the user archived, which the list hides behind one row.
     data object Archive : InboxView
 
+    // Space is the chats one of the caller's Spaces holds, as the server's state assigns them, not counting the archived.
+    data class Space(
+        // The name every member sees, as the state names it.
+        val name: String = "",
+    ) : InboxView {
+        override fun toString(): String = "Space(name=[redacted])"
+
+        companion object : ProtoCodec<InboxView.Space> {
+            override fun read(r: ProtoReader): InboxView.Space {
+                var name = ""
+                while (true) {
+                    val tag = r.next() ?: break
+                    when (tag ushr 3) {
+                        1 -> name = r.string()
+                        else -> r.skip(tag)
+                    }
+                }
+                return InboxView.Space(name = name)
+            }
+
+            override fun write(w: ProtoWriter, value: InboxView.Space) {
+                w.string(1, value.name)
+            }
+        }
+    }
+
     companion object : ProtoCodec<InboxView> {
         override fun read(r: ProtoReader): InboxView {
             var value: InboxView? = null
@@ -406,6 +440,7 @@ sealed interface InboxView {
                 val tag = r.next() ?: break
                 when (tag ushr 3) {
                     1 -> { r.skip(tag); value = InboxView.Archive }
+                    2 -> value = r.message(InboxView.Space)
                     else -> r.skip(tag)
                 }
             }
@@ -415,6 +450,7 @@ sealed interface InboxView {
         override fun write(w: ProtoWriter, value: InboxView) {
             when (value) {
                 InboxView.Archive -> w.empty(1)
+                is InboxView.Space -> w.message(2, value, InboxView.Space)
             }
         }
     }
