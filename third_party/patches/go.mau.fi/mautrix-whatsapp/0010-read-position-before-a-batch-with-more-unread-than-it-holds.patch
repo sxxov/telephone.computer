@@ -9,22 +9,41 @@ holds, the count runs out of messages and it answers no position at all, though 
 bridgev2 then has no read position for the chat, and the first read from Matrix sends a WhatsApp read for the last 5
 seconds' messages only, so the sender keeps grey ticks on the rest.
 
-This answers just before the batch's oldest message then, which says every backfilled message is unread. bridgev2 marks
-nothing read for a position before the batch. The messages a later backward backfill brings are older than the
+This answers just before the batch's oldest message then, which says every backfilled message is unread, for a fetch
+with no anchor message only: after an anchor (a catch-up), the rest of the unread may be messages the portal already
+holds, which a position before the batch would skip, so that fetch still answers none. bridgev2 marks nothing read for
+a position before the batch. The messages a later backward backfill brings are older than the
 position, so a read from Matrix still sends no receipt for them; the conversation's unread count is all that knows
 they are unread.
 ---
 --- a/pkg/connector/backfill.go
 +++ b/pkg/connector/backfill.go
-@@ -702,7 +702,11 @@ func historySyncReadUpTo(messages []*bridgev2.Backfill
+@@ -684,12 +684,12 @@ func (wa *WhatsAppClient) FetchMessages(ctx context.Co
+ 	resp.Forward = params.Forward
+ 	resp.MarkRead = markRead
+ 	if params.Forward && !markRead && conv != nil && !ptr.Val(conv.MarkedAsUnread) {
+-		resp.ReadUpTo = historySyncReadUpTo(resp.Messages, int(ptr.Val(conv.UnreadCount)))
++		resp.ReadUpTo = historySyncReadUpTo(resp.Messages, int(ptr.Val(conv.UnreadCount)), params.AnchorMessage == nil)
+ 	}
+ 	return resp, nil
+ }
+ 
+-func historySyncReadUpTo(messages []*bridgev2.BackfillMessage, unreadCount int) time.Time {
++func historySyncReadUpTo(messages []*bridgev2.BackfillMessage, unreadCount int, firstBatch bool) time.Time {
+ 	if unreadCount <= 0 {
+ 		return time.Time{}
+ 	}
+@@ -702,7 +702,13 @@ func historySyncReadUpTo(messages []*bridgev2.Backfill
  			return messages[i].Timestamp.Add(-time.Nanosecond)
  		}
  	}
 -	return time.Time{}
-+	if len(messages) == 0 {
++	if !firstBatch || len(messages) == 0 {
++		// After an anchor, the rest of the unread may be messages the portal already has, which a position
++		// before the batch would skip.
 +		return time.Time{}
 +	}
-+	// More messages are unread than the batch holds, so all of the batch is unread.
++	// More messages are unread than the first batch holds, so all of it is unread.
 +	return messages[0].Timestamp.Add(-time.Nanosecond)
  }
  

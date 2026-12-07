@@ -684,12 +684,12 @@ func (wa *WhatsAppClient) FetchMessages(ctx context.Context, params bridgev2.Fet
 	resp.Forward = params.Forward
 	resp.MarkRead = markRead
 	if params.Forward && !markRead && conv != nil && !ptr.Val(conv.MarkedAsUnread) {
-		resp.ReadUpTo = historySyncReadUpTo(resp.Messages, int(ptr.Val(conv.UnreadCount)))
+		resp.ReadUpTo = historySyncReadUpTo(resp.Messages, int(ptr.Val(conv.UnreadCount)), params.AnchorMessage == nil)
 	}
 	return resp, nil
 }
 
-func historySyncReadUpTo(messages []*bridgev2.BackfillMessage, unreadCount int) time.Time {
+func historySyncReadUpTo(messages []*bridgev2.BackfillMessage, unreadCount int, firstBatch bool) time.Time {
 	if unreadCount <= 0 {
 		return time.Time{}
 	}
@@ -702,10 +702,12 @@ func historySyncReadUpTo(messages []*bridgev2.BackfillMessage, unreadCount int) 
 			return messages[i].Timestamp.Add(-time.Nanosecond)
 		}
 	}
-	if len(messages) == 0 {
+	if !firstBatch || len(messages) == 0 {
+		// After an anchor, the rest of the unread may be messages the portal already has, which a position
+		// before the batch would skip.
 		return time.Time{}
 	}
-	// More messages are unread than the batch holds, so all of the batch is unread.
+	// More messages are unread than the first batch holds, so all of it is unread.
 	return messages[0].Timestamp.Add(-time.Nanosecond)
 }
 

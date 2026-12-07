@@ -183,6 +183,7 @@ func TestAnOldWhatsAppChatKeepsItsUnreadCountAtPairing(t *testing.T) {
 // the phone a read for each message the user had not read, so the sender sees every one of them blue, not only the
 // last few seconds' (mautrix-whatsapp reads from bridgev2's read position, the login's user_portal.last_read):
 //
+//   - none unread: no read, since the phone already sent its reads;
 //   - five unread after three read: a read for the five;
 //   - the same, read on the primary up to the third unread first (its own read-self receipt): a read for the last two;
 //   - more unread than the first screen's worth: a read for each message of that screen. The read position is just
@@ -196,6 +197,7 @@ func TestAFirstReadHereReadsEveryMessageTheUserHadNotRead(t *testing.T) {
 		held, unread, readOnPhone int
 		want                      int
 	}{
+		{name: "none unread", held: 3, unread: 0, want: 0},
 		{name: "five unread", held: 8, unread: 5, want: 5},
 		{name: "five unread, three read on the primary", held: 8, unread: 5, readOnPhone: 3, want: 2},
 		{name: "more unread than the first screen", held: bridge.InitialBackfill + 10, unread: bridge.InitialBackfill + 10,
