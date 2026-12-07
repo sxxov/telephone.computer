@@ -12,7 +12,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"net/http"
 	"slices"
 	"time"
@@ -20,6 +19,7 @@ import (
 	"telephone.computer/server/config"
 	"telephone.computer/server/google"
 	"telephone.computer/shared/chime"
+	"telephone.computer/shared/direct"
 	apiv1 "telephone.computer/shared/gen/api/v1"
 	"telephone.computer/shared/sensitive"
 )
@@ -84,7 +84,7 @@ func (s *Sender) Send(ctx context.Context, token, collapse string, bell *apiv1.D
 	}
 	authorize(req, access)
 	req.Header.Set("Content-Type", "application/json")
-	status, answer, err := s.exchange(req)
+	status, answer, err := direct.Exchange(s.client, req, answerBytesMax)
 	switch {
 	case err != nil:
 		// net/http can quote upstream bytes, for example a malformed Location header.
@@ -167,17 +167,4 @@ func isAboutToken(d detail) bool {
 // isSenderMismatch reports whether an FcmError detail says the token is for a different project.
 func isSenderMismatch(d detail) bool {
 	return d.Type == "type.googleapis.com/google.firebase.fcm.v1.FcmError" && d.ErrorCode == "SENDER_ID_MISMATCH"
-}
-
-// exchange sends req and reads its answer's status and, at most answerBytesMax of it, its body.
-func (s *Sender) exchange(req *http.Request) (int, []byte, error) {
-	res, err := s.client.Do(req)
-	if err != nil {
-		return 0, nil, err
-	}
-	answer, err := io.ReadAll(io.LimitReader(res.Body, answerBytesMax))
-	if err := errors.Join(err, res.Body.Close()); err != nil {
-		return 0, nil, err
-	}
-	return res.StatusCode, answer, nil
 }

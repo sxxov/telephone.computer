@@ -1,8 +1,10 @@
 package direct_test
 
 import (
+	"io"
 	"math"
 	"net/http"
+	"strings"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -83,3 +85,36 @@ func sayValue(value string) func(now time.Time) string {
 func sayDate(after time.Duration) func(now time.Time) string {
 	return func(now time.Time) string { return now.Add(after).UTC().Format(http.TimeFormat) }
 }
+
+// readCloser is a body that records whether it was closed.
+type readCloser struct {
+	io.Reader
+	closed bool
+}
+
+func (r *readCloser) Close() error {
+	r.closed = true
+	return nil
+}
+
+// An exchange answers the status and reads the body only up to its bound, and closes it.
+func TestAnExchangeReadsABoundedAnswerAndClosesIt(t *testing.T) {
+	t.Parallel()
+	body := &readCloser{Reader: strings.NewReader("0123456789")}
+	client := &http.Client{Transport: roundTrip(func(*http.Request) (*http.Response, error) {
+		return &http.Response{StatusCode: http.StatusGone, Body: body}, nil
+	})}
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, "https://example.test/", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	status, answer, err := direct.Exchange(client, req, 4)
+	if err != nil || status != http.StatusGone || string(answer) != "0123" || !body.closed {
+		t.Errorf("Exchange = %d, %q, %v, closed %t; want 410, \"0123\", closed", status, answer, err, body.closed)
+	}
+}
+
+// roundTrip is a transport that answers every request with its function.
+type roundTrip func(*http.Request) (*http.Response, error)
+
+func (f roundTrip) RoundTrip(req *http.Request) (*http.Response, error) { return f(req) }

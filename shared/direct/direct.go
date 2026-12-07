@@ -2,11 +2,12 @@
 // providers' ID token keys, OpenAI's gateway and the bucket's S3 client) and shared/harness/stub's cassette recorder.
 // Its transport takes no proxy from the environment, so no request of the server's, with its keys or its content, goes
 // through a proxy HTTPS_PROXY or HTTP_PROXY names (server/config's Runtime), and a recording connects as the server
-// does. RetryAfter reads the standard header an answer asks for time with.
+// does. RetryAfter reads the standard header an answer asks for time with, and Exchange reads an answer within a bound.
 package direct
 
 import (
 	"errors"
+	"io"
 	"math"
 	"net"
 	"net/http"
@@ -50,4 +51,18 @@ func RetryAfter(header http.Header) time.Duration {
 		return max(0, time.Until(at))
 	}
 	return -1
+}
+
+// Exchange sends req through client and returns its answer's status and at most bytesMax of its body, which it closes,
+// so an upstream that answers without end costs a bounded read.
+func Exchange(client *http.Client, req *http.Request, bytesMax int64) (int, []byte, error) {
+	res, err := client.Do(req)
+	if err != nil {
+		return 0, nil, err
+	}
+	answer, err := io.ReadAll(io.LimitReader(res.Body, bytesMax))
+	if err := errors.Join(err, res.Body.Close()); err != nil {
+		return 0, nil, err
+	}
+	return res.StatusCode, answer, nil
 }
