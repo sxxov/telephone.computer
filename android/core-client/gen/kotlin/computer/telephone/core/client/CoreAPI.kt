@@ -28,6 +28,9 @@ interface CoreAPI {
     // ObserveInbox streams the chat list across every account, in the sources' own order: pinned chats first, by their
     // rank, then the rest by last activity. A snapshot comes first, then keyed diffs as chats change.
     fun observeInbox(request: ObserveInboxRequest): Flow<Observed<InboxRow>>
+    // ObserveInboxCounts streams what the list's screen draws beside its rows: how many chats a view holds and how many
+    // of them have something unread. A snapshot comes first, then keyed diffs as the counts change.
+    fun observeInboxCounts(): Flow<Observed<InboxCount>>
     // SetPinned pins a chat to the top of the list, or unpins it, in the source too.
     suspend fun setPinned(request: SetPinnedRequest): SetPinnedResponse
     // SetArchived archives a chat, or brings it back, in the source too.
@@ -123,6 +126,9 @@ class CoreAPIClient(private val transport: CoreTransport) : CoreAPI {
 
     override fun observeInbox(request: ObserveInboxRequest): Flow<Observed<InboxRow>> =
         transport.observe("/core.v1.InboxService/ObserveInbox", request, ObserveInboxRequest, ObserveInboxResponse)
+
+    override fun observeInboxCounts(): Flow<Observed<InboxCount>> =
+        transport.observe("/core.v1.InboxService/ObserveInboxCounts", ObserveInboxCountsRequest, ObserveInboxCountsRequest, ObserveInboxCountsResponse)
 
     override suspend fun setPinned(request: SetPinnedRequest): SetPinnedResponse =
         transport.unary("/core.v1.InboxService/SetPinned", request, SetPinnedRequest, SetPinnedResponse)
@@ -248,6 +254,10 @@ class FakeCoreAPI : CoreAPI {
     var onObserveInbox: (ObserveInboxRequest) -> Flow<Observed<InboxRow>> = { flow { throw CoreAPIException.Unimplemented("observeInbox") } }
 
     override fun observeInbox(request: ObserveInboxRequest): Flow<Observed<InboxRow>> = onObserveInbox(request)
+
+    var onObserveInboxCounts: () -> Flow<Observed<InboxCount>> = { flow { throw CoreAPIException.Unimplemented("observeInboxCounts") } }
+
+    override fun observeInboxCounts(): Flow<Observed<InboxCount>> = onObserveInboxCounts()
 
     var onSetPinned: suspend (SetPinnedRequest) -> SetPinnedResponse = { throw CoreAPIException.Unimplemented("setPinned") }
 

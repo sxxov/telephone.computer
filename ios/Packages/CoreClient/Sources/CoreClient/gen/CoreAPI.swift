@@ -25,6 +25,9 @@ public protocol CoreAPI: Sendable {
     /// ObserveInbox streams the chat list across every account, in the sources' own order: pinned chats first, by their
     /// rank, then the rest by last activity. A snapshot comes first, then keyed diffs as chats change.
     func observeInbox(_ request: ObserveInboxRequest) -> AsyncThrowingStream<Observed<InboxRow>, any Error>
+    /// ObserveInboxCounts streams what the list's screen draws beside its rows: how many chats a view holds and how many
+    /// of them have something unread. A snapshot comes first, then keyed diffs as the counts change.
+    func observeInboxCounts() -> AsyncThrowingStream<Observed<InboxCount>, any Error>
     /// SetPinned pins a chat to the top of the list, or unpins it, in the source too.
     func setPinned(_ request: SetPinnedRequest) async throws -> SetPinnedResponse
     /// SetArchived archives a chat, or brings it back, in the source too.
@@ -131,6 +134,10 @@ public struct CoreAPIClient: CoreAPI {
 
     public func observeInbox(_ request: ObserveInboxRequest) -> AsyncThrowingStream<Observed<InboxRow>, any Error> {
         transport.observe("/core.v1.InboxService/ObserveInbox", request, ObserveInboxResponse.self)
+    }
+
+    public func observeInboxCounts() -> AsyncThrowingStream<Observed<InboxCount>, any Error> {
+        transport.observe("/core.v1.InboxService/ObserveInboxCounts", ObserveInboxCountsRequest(), ObserveInboxCountsResponse.self)
     }
 
     public func setPinned(_ request: SetPinnedRequest) async throws -> SetPinnedResponse {
@@ -269,6 +276,9 @@ public struct FakeCoreAPI: CoreAPI {
 
     public var onObserveInbox: @Sendable (ObserveInboxRequest) -> AsyncThrowingStream<Observed<InboxRow>, any Error> = { _ in .failed(CoreAPIError.unimplemented("observeInbox")) }
     public func observeInbox(_ request: ObserveInboxRequest) -> AsyncThrowingStream<Observed<InboxRow>, any Error> { onObserveInbox(request) }
+
+    public var onObserveInboxCounts: @Sendable () -> AsyncThrowingStream<Observed<InboxCount>, any Error> = { .failed(CoreAPIError.unimplemented("observeInboxCounts")) }
+    public func observeInboxCounts() -> AsyncThrowingStream<Observed<InboxCount>, any Error> { onObserveInboxCounts() }
 
     public var onSetPinned: @Sendable (SetPinnedRequest) async throws -> SetPinnedResponse = { _ in throw CoreAPIError.unimplemented("setPinned") }
     public func setPinned(_ request: SetPinnedRequest) async throws -> SetPinnedResponse { try await onSetPinned(request) }

@@ -415,3 +415,76 @@ func BenchmarkInboxOfManyChats(b *testing.B) {
 		}
 	}
 }
+
+func TestTheArchiveCountsItsChatsAndTheUnreadOnesAsTheyChange(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		s := coreSQLite.Open(t)
+		if err := s.Write(t.Context(), writeChats(
+			inboxChat{id: "a", title: "A", messages: []coredb.InsertMessageParams{makeMessage("bob", 1000, "first")}},
+			inboxChat{id: "b", title: "B", unread: 2,
+				messages: []coredb.InsertMessageParams{makeMessage("bob", 2000, "second")}},
+			inboxChat{id: "community", kind: string(database.RoomTypeSpace), title: "Community", archived: true,
+				unread: 1},
+		)); err != nil {
+			t.Fatal(err)
+		}
+		updates := observeUpdates(t, s.ObserveInboxCounts)
+		expectCounts := func(step string, chats, unread uint32) {
+			update, err := receiveNext(updates)
+			if err != nil {
+				t.Fatalf("%s: %v", step, err)
+			}
+			row := update.GetRows()[0]
+			if row.GetKey() != archiveCountKey || row.GetView().GetArchive() == nil || row.Chats != chats ||
+				row.UnreadChats != unread {
+				t.Errorf("%s: got %v, want the archive with %d chats and %d unread", step, row, chats, unread)
+			}
+		}
+		change := func(step string, write func(q *coredb.Queries, a, b int64) error, chats, unread uint32) {
+			if err := s.Write(t.Context(), func(q *coredb.Queries) error {
+				a, err := q.LoadChat(context.Background(), formatInboxKey("a"))
+				if err != nil {
+					return err
+				}
+				b, err := q.LoadChat(context.Background(), formatInboxKey("b"))
+				if err != nil {
+					return err
+				}
+				return write(q, a.ID, b.ID)
+			}); err != nil {
+				t.Fatalf("%s: %v", step, err)
+			}
+			expectCounts(step, chats, unread)
+		}
+		if snapshot, err := receiveNext(updates); err != nil || !snapshot.GetSnapshot() ||
+			len(snapshot.GetRows()) != 1 || snapshot.GetRows()[0].GetView().GetArchive() == nil ||
+			snapshot.GetRows()[0].Chats != 0 || snapshot.GetRows()[0].UnreadChats != 0 {
+			t.Fatalf("got %v (%v), want a snapshot of the empty archive, which keeps its row", snapshot, err)
+		}
+		change("archive a read chat", func(q *coredb.Queries, a, _ int64) error {
+			return q.ArchiveChat(context.Background(), a)
+		}, 1, 0)
+		change("archive a chat with unread messages", func(q *coredb.Queries, _, b int64) error {
+			return q.ArchiveChat(context.Background(), b)
+		}, 2, 1)
+		change("read it", func(q *coredb.Queries, _, b int64) error {
+			return q.ReadChat(context.Background(), coredb.ReadChatParams{ID: b})
+		}, 2, 0)
+		change("mark a chat unread", func(q *coredb.Queries, a, _ int64) error {
+			return q.MarkChatUnread(context.Background(), coredb.MarkChatUnreadParams{ID: a, MarkedUnread: true})
+		}, 2, 1)
+		change("clear the mark", func(q *coredb.Queries, a, _ int64) error {
+			return q.MarkChatUnread(context.Background(), coredb.MarkChatUnreadParams{ID: a})
+		}, 2, 0)
+		change("a message arrives in an archived chat", func(q *coredb.Queries, a, _ int64) error {
+			return q.NoteMessages(context.Background(), coredb.NoteMessagesParams{ID: a, Unread: 1, SortTs: 3000})
+		}, 2, 1)
+		change("unarchive the chat with the unread message", func(q *coredb.Queries, a, _ int64) error {
+			return q.UntagChat(context.Background(), a)
+		}, 1, 0)
+		change("unarchive the last", func(q *coredb.Queries, _, b int64) error {
+			return q.UntagChat(context.Background(), b)
+		}, 0, 0)
+	})
+}

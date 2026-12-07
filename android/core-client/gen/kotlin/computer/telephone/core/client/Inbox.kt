@@ -303,6 +303,117 @@ data class ObserveInboxResponse(
     }
 }
 
+// ObserveInboxCountsRequest asks for every count the core keeps; the views are the core's, so it names none.
+data object ObserveInboxCountsRequest : ProtoCodec<ObserveInboxCountsRequest> {
+    override fun read(r: ProtoReader): ObserveInboxCountsRequest {
+        while (true) r.skip(r.next() ?: break)
+        return this
+    }
+
+    override fun write(w: ProtoWriter, value: ObserveInboxCountsRequest) {}
+}
+
+// ObserveInboxCountsResponse is one update to the observed counts, in the shape RowChange describes.
+data class ObserveInboxCountsResponse(
+    // Set when rows replace every count.
+    override val snapshot: Boolean = false,
+    // The counts for a snapshot; otherwise the counts that changes insert or update.
+    override val rows: List<InboxCount> = emptyList(),
+    // The changes, in order. Empty for a snapshot.
+    override val changes: List<RowChange> = emptyList(),
+) : ObservedResponse<InboxCount> {
+    companion object : ProtoCodec<ObserveInboxCountsResponse> {
+        override fun read(r: ProtoReader): ObserveInboxCountsResponse {
+            var snapshot = false
+            val rows = mutableListOf<InboxCount>()
+            val changes = mutableListOf<RowChange>()
+            while (true) {
+                val tag = r.next() ?: break
+                when (tag ushr 3) {
+                    1 -> snapshot = r.bool()
+                    2 -> rows += r.message(InboxCount)
+                    3 -> changes += r.message(RowChange)
+                    else -> r.skip(tag)
+                }
+            }
+            return ObserveInboxCountsResponse(snapshot = snapshot, rows = rows, changes = changes)
+        }
+
+        override fun write(w: ProtoWriter, value: ObserveInboxCountsResponse) {
+            w.bool(1, value.snapshot)
+            for (v in value.rows) w.message(2, v, InboxCount)
+            for (v in value.changes) w.message(3, v, RowChange)
+        }
+    }
+}
+
+// InboxCount is how many chats one view of the list holds. A view with no chats keeps its row, with zeros.
+data class InboxCount(
+    // The view's key, fixed for the archive.
+    override val key: String = "",
+    // Which view the counts are of.
+    val view: InboxView,
+    // How many chats the view holds.
+    val chats: Int = 0,
+    // How many of them have unread messages or are marked unread.
+    val unreadChats: Int = 0,
+) : ObservedRow {
+    override fun toString(): String = "InboxCount(key=[redacted], view=${view}, chats=${chats}, unreadChats=${unreadChats})"
+
+    companion object : ProtoCodec<InboxCount> {
+        override fun read(r: ProtoReader): InboxCount {
+            var key = ""
+            var view: InboxView? = null
+            var chats = 0
+            var unreadChats = 0
+            while (true) {
+                val tag = r.next() ?: break
+                when (tag ushr 3) {
+                    1 -> key = r.string()
+                    2 -> view = r.message(InboxView)
+                    3 -> chats = r.uint32()
+                    4 -> unreadChats = r.uint32()
+                    else -> r.skip(tag)
+                }
+            }
+            return InboxCount(key = key, view = required(view, "core.v1.InboxCount.view"), chats = chats, unreadChats = unreadChats)
+        }
+
+        override fun write(w: ProtoWriter, value: InboxCount) {
+            w.string(1, value.key)
+            w.message(2, value.view, InboxView)
+            w.uint32(3, value.chats)
+            w.uint32(4, value.unreadChats)
+        }
+    }
+}
+
+// InboxView is which chats a count is of.
+sealed interface InboxView {
+    // Archive is the chats the user archived, which the list hides behind one row.
+    data object Archive : InboxView
+
+    companion object : ProtoCodec<InboxView> {
+        override fun read(r: ProtoReader): InboxView {
+            var value: InboxView? = null
+            while (true) {
+                val tag = r.next() ?: break
+                when (tag ushr 3) {
+                    1 -> { r.skip(tag); value = InboxView.Archive }
+                    else -> r.skip(tag)
+                }
+            }
+            return required(value, "core.v1.InboxView.view")
+        }
+
+        override fun write(w: ProtoWriter, value: InboxView) {
+            when (value) {
+                InboxView.Archive -> w.empty(1)
+            }
+        }
+    }
+}
+
 // InboxRow is one chat as the list draws it, with everything its cell needs.
 data class InboxRow(
     // The chat's key, which the conversation and every chat command take.

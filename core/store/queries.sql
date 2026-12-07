@@ -438,6 +438,13 @@ WHERE c.kind <> @space_kind AND c.archived = @archived
 ORDER BY c.pinned_rank IS NULL, c.pinned_rank, c.sort_ts DESC, c.id DESC
 LIMIT @limit;
 
+-- CountArchive returns how many chats the archive holds and how many of them have something unread: messages, or the
+-- user's own mark. It counts the chats ListInbox lists for the archive, and so no chat of space_kind.
+-- name: CountArchive :one
+SELECT count(*) AS chats, CAST(coalesce(sum(c.unread > 0 OR c.marked_unread), 0) AS INTEGER) AS unread_chats
+FROM chat AS c
+WHERE c.kind <> @space_kind AND c.archived;
+
 -- ListChatBar returns the chat keyed key, with its account, as its conversation's bar draws it: one row while it
 -- exists, and none once it is gone. Its history is the chat's history row and the messages it holds (chat.messages).
 -- name: ListChatBar :many

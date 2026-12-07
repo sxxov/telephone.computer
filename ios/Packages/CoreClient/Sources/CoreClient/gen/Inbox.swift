@@ -148,6 +148,52 @@ public struct ObserveInboxResponse: Hashable, Sendable, ObservedResponse {
     }
 }
 
+/// ObserveInboxCountsRequest asks for every count the core keeps; the views are the core's, so it names none.
+public struct ObserveInboxCountsRequest: Hashable, Sendable {
+    public init() {}
+}
+
+/// ObserveInboxCountsResponse is one update to the observed counts, in the shape RowChange describes.
+public struct ObserveInboxCountsResponse: Hashable, Sendable, ObservedResponse {
+    /// Set when rows replace every count.
+    public var snapshot: Bool
+    /// The counts for a snapshot; otherwise the counts that changes insert or update.
+    public var rows: [InboxCount]
+    /// The changes, in order. Empty for a snapshot.
+    public var changes: [RowChange]
+
+    public init(snapshot: Bool = false, rows: [InboxCount] = [], changes: [RowChange] = []) {
+        self.snapshot = snapshot
+        self.rows = rows
+        self.changes = changes
+    }
+}
+
+/// InboxCount is how many chats one view of the list holds. A view with no chats keeps its row, with zeros.
+public struct InboxCount: ObservedRow {
+    /// The view's key, fixed for the archive.
+    public var key: String
+    /// Which view the counts are of.
+    public var view: InboxView
+    /// How many chats the view holds.
+    public var chats: UInt32
+    /// How many of them have unread messages or are marked unread.
+    public var unreadChats: UInt32
+
+    public init(key: String = "", view: InboxView, chats: UInt32 = 0, unreadChats: UInt32 = 0) {
+        self.key = key
+        self.view = view
+        self.chats = chats
+        self.unreadChats = unreadChats
+    }
+}
+
+/// InboxView is which chats a count is of.
+public enum InboxView: Hashable, Sendable {
+    /// Archive is the chats the user archived, which the list hides behind one row.
+    case archive
+}
+
 /// InboxRow is one chat as the list draws it, with everything its cell needs.
 public struct InboxRow: ObservedRow {
     /// The chat's key, which the conversation and every chat command take.
@@ -425,6 +471,89 @@ extension ObserveInboxResponse: ProtoMessage {
         w.bool(1, snapshot)
         for v in rows { w.message(2, v) }
         for v in changes { w.message(3, v) }
+    }
+}
+
+extension ObserveInboxCountsRequest: ProtoMessage {
+    init(proto r: inout ProtoReader) throws {
+        while let tag = try r.next() { try r.skip(tag.wire) }
+        self.init()
+    }
+
+    func write(to w: inout ProtoWriter) {}
+}
+
+extension ObserveInboxCountsResponse: ProtoMessage {
+    init(proto r: inout ProtoReader) throws {
+        var snapshot: Bool = false
+        var rows: [InboxCount] = []
+        var changes: [RowChange] = []
+        while let tag = try r.next() {
+            switch tag.field {
+            case 1: snapshot = try r.bool()
+            case 2: rows.append(try r.message(InboxCount.self))
+            case 3: changes.append(try r.message(RowChange.self))
+            default: try r.skip(tag.wire)
+            }
+        }
+        self.init(snapshot: snapshot, rows: rows, changes: changes)
+    }
+
+    func write(to w: inout ProtoWriter) {
+        w.bool(1, snapshot)
+        for v in rows { w.message(2, v) }
+        for v in changes { w.message(3, v) }
+    }
+}
+
+extension InboxCount: ProtoMessage {
+    init(proto r: inout ProtoReader) throws {
+        var key: String = ""
+        var view: InboxView? = nil
+        var chats: UInt32 = 0
+        var unreadChats: UInt32 = 0
+        while let tag = try r.next() {
+            switch tag.field {
+            case 1: key = try r.string()
+            case 2: view = try r.message(InboxView.self)
+            case 3: chats = try r.uint32()
+            case 4: unreadChats = try r.uint32()
+            default: try r.skip(tag.wire)
+            }
+        }
+        self.init(key: key, view: try required(view, "core.v1.InboxCount.view"), chats: chats, unreadChats: unreadChats)
+    }
+
+    func write(to w: inout ProtoWriter) {
+        w.string(1, key)
+        w.message(2, view)
+        w.uint32(3, chats)
+        w.uint32(4, unreadChats)
+    }
+}
+
+extension InboxCount: Redacting {
+    public var customMirror: Mirror {
+        Mirror(self, children: ["key": Redacted(), "view": view, "chats": chats, "unreadChats": unreadChats], displayStyle: .struct)
+    }
+}
+
+extension InboxView: ProtoMessage {
+    init(proto r: inout ProtoReader) throws {
+        var value: Self? = nil
+        while let tag = try r.next() {
+            switch tag.field {
+            case 1: try r.skip(tag.wire); value = .archive
+            default: try r.skip(tag.wire)
+            }
+        }
+        self = try required(value, "core.v1.InboxView.view")
+    }
+
+    func write(to w: inout ProtoWriter) {
+        switch self {
+        case .archive: w.empty(1)
+        }
     }
 }
 

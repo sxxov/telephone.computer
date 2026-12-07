@@ -36,3 +36,14 @@ func (s *Service) ObserveInbox(ctx context.Context, req *corev1.ObserveInboxRequ
 	}
 	return st.ObserveInbox(ctx, req, s.listNetworkNames(), send)
 }
+
+// ObserveInboxCounts sends the complete first snapshot of the counts the list's screen draws beside its rows, then
+// their keyed changes as writes commit, until ctx ends.
+func (s *Service) ObserveInboxCounts(ctx context.Context, _ *corev1.ObserveInboxCountsRequest,
+	send func(*corev1.ObserveInboxCountsResponse) error) error {
+	st, err := s.loadStore()
+	if err != nil {
+		return err
+	}
+	return st.ObserveInboxCounts(ctx, send)
+}

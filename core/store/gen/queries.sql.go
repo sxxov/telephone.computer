@@ -44,6 +44,26 @@ func (q *Queries) ClaimSend(ctx context.Context, messageRowid int64) error {
 	return err
 }
 
+const countArchive = `-- name: CountArchive :one
+SELECT count(*) AS chats, CAST(coalesce(sum(c.unread > 0 OR c.marked_unread), 0) AS INTEGER) AS unread_chats
+FROM chat AS c
+WHERE c.kind <> ?1 AND c.archived
+`
+
+type CountArchiveRow struct {
+	Chats       int64
+	UnreadChats int64
+}
+
+// CountArchive returns how many chats the archive holds and how many of them have something unread: messages, or the
+// user's own mark. It counts the chats ListInbox lists for the archive, and so no chat of space_kind.
+func (q *Queries) CountArchive(ctx context.Context, spaceKind string) (CountArchiveRow, error) {
+	row := q.db.QueryRowContext(ctx, countArchive, spaceKind)
+	var i CountArchiveRow
+	err := row.Scan(&i.Chats, &i.UnreadChats)
+	return i, err
+}
+
 const countUnreadAfter = `-- name: CountUnreadAfter :one
 SELECT count(DISTINCT m.source_id) FROM message AS m
 WHERE m.chat_id = ?1 AND NOT m.from_me AND (m.sort_ts, m.seq) > (?2, ?3) AND NOT EXISTS (

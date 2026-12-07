@@ -763,6 +763,249 @@ func (x *ObserveInboxResponse) GetChanges() []*RowChange {
 	return nil
 }
 
+// ObserveInboxCountsRequest asks for every count the core keeps; the views are the core's, so it names none.
+type ObserveInboxCountsRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ObserveInboxCountsRequest) Reset() {
+	*x = ObserveInboxCountsRequest{}
+	mi := &file_core_v1_inbox_proto_msgTypes[10]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ObserveInboxCountsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ObserveInboxCountsRequest) ProtoMessage() {}
+
+func (x *ObserveInboxCountsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_core_v1_inbox_proto_msgTypes[10]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ObserveInboxCountsRequest.ProtoReflect.Descriptor instead.
+func (*ObserveInboxCountsRequest) Descriptor() ([]byte, []int) {
+	return file_core_v1_inbox_proto_rawDescGZIP(), []int{10}
+}
+
+// ObserveInboxCountsResponse is one update to the observed counts, in the shape RowChange describes.
+type ObserveInboxCountsResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Set when rows replace every count.
+	Snapshot bool `protobuf:"varint,1,opt,name=snapshot,proto3" json:"snapshot,omitempty"`
+	// The counts for a snapshot; otherwise the counts that changes insert or update.
+	Rows []*InboxCount `protobuf:"bytes,2,rep,name=rows,proto3" json:"rows,omitempty"`
+	// The changes, in order. Empty for a snapshot.
+	Changes       []*RowChange `protobuf:"bytes,3,rep,name=changes,proto3" json:"changes,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ObserveInboxCountsResponse) Reset() {
+	*x = ObserveInboxCountsResponse{}
+	mi := &file_core_v1_inbox_proto_msgTypes[11]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ObserveInboxCountsResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ObserveInboxCountsResponse) ProtoMessage() {}
+
+func (x *ObserveInboxCountsResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_core_v1_inbox_proto_msgTypes[11]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ObserveInboxCountsResponse.ProtoReflect.Descriptor instead.
+func (*ObserveInboxCountsResponse) Descriptor() ([]byte, []int) {
+	return file_core_v1_inbox_proto_rawDescGZIP(), []int{11}
+}
+
+func (x *ObserveInboxCountsResponse) GetSnapshot() bool {
+	if x != nil {
+		return x.Snapshot
+	}
+	return false
+}
+
+func (x *ObserveInboxCountsResponse) GetRows() []*InboxCount {
+	if x != nil {
+		return x.Rows
+	}
+	return nil
+}
+
+func (x *ObserveInboxCountsResponse) GetChanges() []*RowChange {
+	if x != nil {
+		return x.Changes
+	}
+	return nil
+}
+
+// InboxCount is how many chats one view of the list holds. A view with no chats keeps its row, with zeros.
+type InboxCount struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The view's key, fixed for the archive.
+	Key string `protobuf:"bytes,1,opt,name=key,proto3" json:"key,omitempty"`
+	// Which view the counts are of.
+	View *InboxView `protobuf:"bytes,2,opt,name=view,proto3" json:"view,omitempty"`
+	// How many chats the view holds.
+	Chats uint32 `protobuf:"varint,3,opt,name=chats,proto3" json:"chats,omitempty"`
+	// How many of them have unread messages or are marked unread.
+	UnreadChats   uint32 `protobuf:"varint,4,opt,name=unread_chats,json=unreadChats,proto3" json:"unread_chats,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *InboxCount) Reset() {
+	*x = InboxCount{}
+	mi := &file_core_v1_inbox_proto_msgTypes[12]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *InboxCount) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*InboxCount) ProtoMessage() {}
+
+func (x *InboxCount) ProtoReflect() protoreflect.Message {
+	mi := &file_core_v1_inbox_proto_msgTypes[12]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use InboxCount.ProtoReflect.Descriptor instead.
+func (*InboxCount) Descriptor() ([]byte, []int) {
+	return file_core_v1_inbox_proto_rawDescGZIP(), []int{12}
+}
+
+func (x *InboxCount) GetKey() string {
+	if x != nil {
+		return x.Key
+	}
+	return ""
+}
+
+func (x *InboxCount) GetView() *InboxView {
+	if x != nil {
+		return x.View
+	}
+	return nil
+}
+
+func (x *InboxCount) GetChats() uint32 {
+	if x != nil {
+		return x.Chats
+	}
+	return 0
+}
+
+func (x *InboxCount) GetUnreadChats() uint32 {
+	if x != nil {
+		return x.UnreadChats
+	}
+	return 0
+}
+
+// InboxView is which chats a count is of.
+type InboxView struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The view.
+	//
+	// Types that are valid to be assigned to View:
+	//
+	//	*InboxView_Archive_
+	View          isInboxView_View `protobuf_oneof:"view"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *InboxView) Reset() {
+	*x = InboxView{}
+	mi := &file_core_v1_inbox_proto_msgTypes[13]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *InboxView) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*InboxView) ProtoMessage() {}
+
+func (x *InboxView) ProtoReflect() protoreflect.Message {
+	mi := &file_core_v1_inbox_proto_msgTypes[13]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use InboxView.ProtoReflect.Descriptor instead.
+func (*InboxView) Descriptor() ([]byte, []int) {
+	return file_core_v1_inbox_proto_rawDescGZIP(), []int{13}
+}
+
+func (x *InboxView) GetView() isInboxView_View {
+	if x != nil {
+		return x.View
+	}
+	return nil
+}
+
+func (x *InboxView) GetArchive() *InboxView_Archive {
+	if x != nil {
+		if x, ok := x.View.(*InboxView_Archive_); ok {
+			return x.Archive
+		}
+	}
+	return nil
+}
+
+type isInboxView_View interface {
+	isInboxView_View()
+}
+
+type InboxView_Archive_ struct {
+	Archive *InboxView_Archive `protobuf:"bytes,1,opt,name=archive,proto3,oneof"`
+}
+
+func (*InboxView_Archive_) isInboxView_View() {}
+
 // InboxRow is one chat as the list draws it, with everything its cell needs.
 type InboxRow struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -801,7 +1044,7 @@ type InboxRow struct {
 
 func (x *InboxRow) Reset() {
 	*x = InboxRow{}
-	mi := &file_core_v1_inbox_proto_msgTypes[10]
+	mi := &file_core_v1_inbox_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -813,7 +1056,7 @@ func (x *InboxRow) String() string {
 func (*InboxRow) ProtoMessage() {}
 
 func (x *InboxRow) ProtoReflect() protoreflect.Message {
-	mi := &file_core_v1_inbox_proto_msgTypes[10]
+	mi := &file_core_v1_inbox_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -826,7 +1069,7 @@ func (x *InboxRow) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use InboxRow.ProtoReflect.Descriptor instead.
 func (*InboxRow) Descriptor() ([]byte, []int) {
-	return file_core_v1_inbox_proto_rawDescGZIP(), []int{10}
+	return file_core_v1_inbox_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *InboxRow) GetKey() string {
@@ -943,7 +1186,7 @@ type InboxPreview struct {
 
 func (x *InboxPreview) Reset() {
 	*x = InboxPreview{}
-	mi := &file_core_v1_inbox_proto_msgTypes[11]
+	mi := &file_core_v1_inbox_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -955,7 +1198,7 @@ func (x *InboxPreview) String() string {
 func (*InboxPreview) ProtoMessage() {}
 
 func (x *InboxPreview) ProtoReflect() protoreflect.Message {
-	mi := &file_core_v1_inbox_proto_msgTypes[11]
+	mi := &file_core_v1_inbox_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -968,7 +1211,7 @@ func (x *InboxPreview) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use InboxPreview.ProtoReflect.Descriptor instead.
 func (*InboxPreview) Descriptor() ([]byte, []int) {
-	return file_core_v1_inbox_proto_rawDescGZIP(), []int{11}
+	return file_core_v1_inbox_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *InboxPreview) GetPreview() isInboxPreview_Preview {
@@ -1021,7 +1264,7 @@ type SetPinnedResponse_Queued struct {
 
 func (x *SetPinnedResponse_Queued) Reset() {
 	*x = SetPinnedResponse_Queued{}
-	mi := &file_core_v1_inbox_proto_msgTypes[12]
+	mi := &file_core_v1_inbox_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1033,7 +1276,7 @@ func (x *SetPinnedResponse_Queued) String() string {
 func (*SetPinnedResponse_Queued) ProtoMessage() {}
 
 func (x *SetPinnedResponse_Queued) ProtoReflect() protoreflect.Message {
-	mi := &file_core_v1_inbox_proto_msgTypes[12]
+	mi := &file_core_v1_inbox_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1060,7 +1303,7 @@ type SetPinnedResponse_Refused struct {
 
 func (x *SetPinnedResponse_Refused) Reset() {
 	*x = SetPinnedResponse_Refused{}
-	mi := &file_core_v1_inbox_proto_msgTypes[13]
+	mi := &file_core_v1_inbox_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1072,7 +1315,7 @@ func (x *SetPinnedResponse_Refused) String() string {
 func (*SetPinnedResponse_Refused) ProtoMessage() {}
 
 func (x *SetPinnedResponse_Refused) ProtoReflect() protoreflect.Message {
-	mi := &file_core_v1_inbox_proto_msgTypes[13]
+	mi := &file_core_v1_inbox_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1095,6 +1338,43 @@ func (x *SetPinnedResponse_Refused) GetReason() PinRefusal {
 	return PinRefusal_PIN_REFUSAL_UNSPECIFIED
 }
 
+// Archive is the chats the user archived, which the list hides behind one row.
+type InboxView_Archive struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *InboxView_Archive) Reset() {
+	*x = InboxView_Archive{}
+	mi := &file_core_v1_inbox_proto_msgTypes[18]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *InboxView_Archive) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*InboxView_Archive) ProtoMessage() {}
+
+func (x *InboxView_Archive) ProtoReflect() protoreflect.Message {
+	mi := &file_core_v1_inbox_proto_msgTypes[18]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use InboxView_Archive.ProtoReflect.Descriptor instead.
+func (*InboxView_Archive) Descriptor() ([]byte, []int) {
+	return file_core_v1_inbox_proto_rawDescGZIP(), []int{13, 0}
+}
+
 // Message is the newest message.
 type InboxPreview_Message struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -1108,7 +1388,7 @@ type InboxPreview_Message struct {
 
 func (x *InboxPreview_Message) Reset() {
 	*x = InboxPreview_Message{}
-	mi := &file_core_v1_inbox_proto_msgTypes[14]
+	mi := &file_core_v1_inbox_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1120,7 +1400,7 @@ func (x *InboxPreview_Message) String() string {
 func (*InboxPreview_Message) ProtoMessage() {}
 
 func (x *InboxPreview_Message) ProtoReflect() protoreflect.Message {
-	mi := &file_core_v1_inbox_proto_msgTypes[14]
+	mi := &file_core_v1_inbox_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1133,7 +1413,7 @@ func (x *InboxPreview_Message) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use InboxPreview_Message.ProtoReflect.Descriptor instead.
 func (*InboxPreview_Message) Descriptor() ([]byte, []int) {
-	return file_core_v1_inbox_proto_rawDescGZIP(), []int{11, 0}
+	return file_core_v1_inbox_proto_rawDescGZIP(), []int{15, 0}
 }
 
 func (x *InboxPreview_Message) GetSummary() *MessageSummary {
@@ -1159,7 +1439,7 @@ type InboxPreview_Empty struct {
 
 func (x *InboxPreview_Empty) Reset() {
 	*x = InboxPreview_Empty{}
-	mi := &file_core_v1_inbox_proto_msgTypes[15]
+	mi := &file_core_v1_inbox_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1171,7 +1451,7 @@ func (x *InboxPreview_Empty) String() string {
 func (*InboxPreview_Empty) ProtoMessage() {}
 
 func (x *InboxPreview_Empty) ProtoReflect() protoreflect.Message {
-	mi := &file_core_v1_inbox_proto_msgTypes[15]
+	mi := &file_core_v1_inbox_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1184,7 +1464,7 @@ func (x *InboxPreview_Empty) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use InboxPreview_Empty.ProtoReflect.Descriptor instead.
 func (*InboxPreview_Empty) Descriptor() ([]byte, []int) {
-	return file_core_v1_inbox_proto_rawDescGZIP(), []int{11, 1}
+	return file_core_v1_inbox_proto_rawDescGZIP(), []int{15, 1}
 }
 
 var File_core_v1_inbox_proto protoreflect.FileDescriptor
@@ -1219,7 +1499,22 @@ const file_core_v1_inbox_proto_rawDesc = "" +
 	"\x14ObserveInboxResponse\x12\x1a\n" +
 	"\bsnapshot\x18\x01 \x01(\bR\bsnapshot\x12%\n" +
 	"\x04rows\x18\x02 \x03(\v2\x11.core.v1.InboxRowR\x04rows\x12,\n" +
-	"\achanges\x18\x03 \x03(\v2\x12.core.v1.RowChangeR\achanges\"\x8d\x04\n" +
+	"\achanges\x18\x03 \x03(\v2\x12.core.v1.RowChangeR\achanges\"\x1b\n" +
+	"\x19ObserveInboxCountsRequest\"\x8f\x01\n" +
+	"\x1aObserveInboxCountsResponse\x12\x1a\n" +
+	"\bsnapshot\x18\x01 \x01(\bR\bsnapshot\x12'\n" +
+	"\x04rows\x18\x02 \x03(\v2\x13.core.v1.InboxCountR\x04rows\x12,\n" +
+	"\achanges\x18\x03 \x03(\v2\x12.core.v1.RowChangeR\achanges\"\x85\x01\n" +
+	"\n" +
+	"InboxCount\x12\x16\n" +
+	"\x03key\x18\x01 \x01(\tB\x04\x88\xb5\x18\x02R\x03key\x12&\n" +
+	"\x04view\x18\x02 \x01(\v2\x12.core.v1.InboxViewR\x04view\x12\x14\n" +
+	"\x05chats\x18\x03 \x01(\rR\x05chats\x12!\n" +
+	"\funread_chats\x18\x04 \x01(\rR\vunreadChats\"V\n" +
+	"\tInboxView\x126\n" +
+	"\aarchive\x18\x01 \x01(\v2\x1a.core.v1.InboxView.ArchiveH\x00R\aarchive\x1a\t\n" +
+	"\aArchiveB\x06\n" +
+	"\x04view\"\x8d\x04\n" +
 	"\bInboxRow\x12\x16\n" +
 	"\x03key\x18\x01 \x01(\tB\x04\x88\xb5\x18\x02R\x03key\x12\x1a\n" +
 	"\x05title\x18\x02 \x01(\tB\x04\x88\xb5\x18\x01R\x05title\x12\x1c\n" +
@@ -1263,9 +1558,10 @@ const file_core_v1_inbox_proto_rawDesc = "" +
 	"\bChatKind\x12\x19\n" +
 	"\x15CHAT_KIND_UNSPECIFIED\x10\x00\x12\x14\n" +
 	"\x10CHAT_KIND_DIRECT\x10\x01\x12\x13\n" +
-	"\x0fCHAT_KIND_GROUP\x10\x022\x82\x03\n" +
+	"\x0fCHAT_KIND_GROUP\x10\x022\xe3\x03\n" +
 	"\fInboxService\x12M\n" +
-	"\fObserveInbox\x12\x1c.core.v1.ObserveInboxRequest\x1a\x1d.core.v1.ObserveInboxResponse0\x01\x12B\n" +
+	"\fObserveInbox\x12\x1c.core.v1.ObserveInboxRequest\x1a\x1d.core.v1.ObserveInboxResponse0\x01\x12_\n" +
+	"\x12ObserveInboxCounts\x12\".core.v1.ObserveInboxCountsRequest\x1a#.core.v1.ObserveInboxCountsResponse0\x01\x12B\n" +
 	"\tSetPinned\x12\x19.core.v1.SetPinnedRequest\x1a\x1a.core.v1.SetPinnedResponse\x12H\n" +
 	"\vSetArchived\x12\x1b.core.v1.SetArchivedRequest\x1a\x1c.core.v1.SetArchivedResponse\x12?\n" +
 	"\bSetMuted\x12\x18.core.v1.SetMutedRequest\x1a\x19.core.v1.SetMutedResponse\x12T\n" +
@@ -1286,63 +1582,74 @@ func file_core_v1_inbox_proto_rawDescGZIP() []byte {
 }
 
 var file_core_v1_inbox_proto_enumTypes = make([]protoimpl.EnumInfo, 4)
-var file_core_v1_inbox_proto_msgTypes = make([]protoimpl.MessageInfo, 16)
+var file_core_v1_inbox_proto_msgTypes = make([]protoimpl.MessageInfo, 21)
 var file_core_v1_inbox_proto_goTypes = []any{
-	(PinRefusal)(0),                   // 0: core.v1.PinRefusal
-	(MuteDuration)(0),                 // 1: core.v1.MuteDuration
-	(InboxFilter)(0),                  // 2: core.v1.InboxFilter
-	(ChatKind)(0),                     // 3: core.v1.ChatKind
-	(*SetPinnedRequest)(nil),          // 4: core.v1.SetPinnedRequest
-	(*SetPinnedResponse)(nil),         // 5: core.v1.SetPinnedResponse
-	(*SetArchivedRequest)(nil),        // 6: core.v1.SetArchivedRequest
-	(*SetArchivedResponse)(nil),       // 7: core.v1.SetArchivedResponse
-	(*SetMutedRequest)(nil),           // 8: core.v1.SetMutedRequest
-	(*SetMutedResponse)(nil),          // 9: core.v1.SetMutedResponse
-	(*SetMarkedUnreadRequest)(nil),    // 10: core.v1.SetMarkedUnreadRequest
-	(*SetMarkedUnreadResponse)(nil),   // 11: core.v1.SetMarkedUnreadResponse
-	(*ObserveInboxRequest)(nil),       // 12: core.v1.ObserveInboxRequest
-	(*ObserveInboxResponse)(nil),      // 13: core.v1.ObserveInboxResponse
-	(*InboxRow)(nil),                  // 14: core.v1.InboxRow
-	(*InboxPreview)(nil),              // 15: core.v1.InboxPreview
-	(*SetPinnedResponse_Queued)(nil),  // 16: core.v1.SetPinnedResponse.Queued
-	(*SetPinnedResponse_Refused)(nil), // 17: core.v1.SetPinnedResponse.Refused
-	(*InboxPreview_Message)(nil),      // 18: core.v1.InboxPreview.Message
-	(*InboxPreview_Empty)(nil),        // 19: core.v1.InboxPreview.Empty
-	(*RowChange)(nil),                 // 20: core.v1.RowChange
-	(*timestamppb.Timestamp)(nil),     // 21: google.protobuf.Timestamp
-	(*MessageSummary)(nil),            // 22: core.v1.MessageSummary
-	(MessageStatus)(0),                // 23: core.v1.MessageStatus
+	(PinRefusal)(0),                    // 0: core.v1.PinRefusal
+	(MuteDuration)(0),                  // 1: core.v1.MuteDuration
+	(InboxFilter)(0),                   // 2: core.v1.InboxFilter
+	(ChatKind)(0),                      // 3: core.v1.ChatKind
+	(*SetPinnedRequest)(nil),           // 4: core.v1.SetPinnedRequest
+	(*SetPinnedResponse)(nil),          // 5: core.v1.SetPinnedResponse
+	(*SetArchivedRequest)(nil),         // 6: core.v1.SetArchivedRequest
+	(*SetArchivedResponse)(nil),        // 7: core.v1.SetArchivedResponse
+	(*SetMutedRequest)(nil),            // 8: core.v1.SetMutedRequest
+	(*SetMutedResponse)(nil),           // 9: core.v1.SetMutedResponse
+	(*SetMarkedUnreadRequest)(nil),     // 10: core.v1.SetMarkedUnreadRequest
+	(*SetMarkedUnreadResponse)(nil),    // 11: core.v1.SetMarkedUnreadResponse
+	(*ObserveInboxRequest)(nil),        // 12: core.v1.ObserveInboxRequest
+	(*ObserveInboxResponse)(nil),       // 13: core.v1.ObserveInboxResponse
+	(*ObserveInboxCountsRequest)(nil),  // 14: core.v1.ObserveInboxCountsRequest
+	(*ObserveInboxCountsResponse)(nil), // 15: core.v1.ObserveInboxCountsResponse
+	(*InboxCount)(nil),                 // 16: core.v1.InboxCount
+	(*InboxView)(nil),                  // 17: core.v1.InboxView
+	(*InboxRow)(nil),                   // 18: core.v1.InboxRow
+	(*InboxPreview)(nil),               // 19: core.v1.InboxPreview
+	(*SetPinnedResponse_Queued)(nil),   // 20: core.v1.SetPinnedResponse.Queued
+	(*SetPinnedResponse_Refused)(nil),  // 21: core.v1.SetPinnedResponse.Refused
+	(*InboxView_Archive)(nil),          // 22: core.v1.InboxView.Archive
+	(*InboxPreview_Message)(nil),       // 23: core.v1.InboxPreview.Message
+	(*InboxPreview_Empty)(nil),         // 24: core.v1.InboxPreview.Empty
+	(*RowChange)(nil),                  // 25: core.v1.RowChange
+	(*timestamppb.Timestamp)(nil),      // 26: google.protobuf.Timestamp
+	(*MessageSummary)(nil),             // 27: core.v1.MessageSummary
+	(MessageStatus)(0),                 // 28: core.v1.MessageStatus
 }
 var file_core_v1_inbox_proto_depIdxs = []int32{
-	16, // 0: core.v1.SetPinnedResponse.queued:type_name -> core.v1.SetPinnedResponse.Queued
-	17, // 1: core.v1.SetPinnedResponse.refused:type_name -> core.v1.SetPinnedResponse.Refused
+	20, // 0: core.v1.SetPinnedResponse.queued:type_name -> core.v1.SetPinnedResponse.Queued
+	21, // 1: core.v1.SetPinnedResponse.refused:type_name -> core.v1.SetPinnedResponse.Refused
 	1,  // 2: core.v1.SetMutedRequest.duration:type_name -> core.v1.MuteDuration
 	2,  // 3: core.v1.ObserveInboxRequest.filter:type_name -> core.v1.InboxFilter
-	14, // 4: core.v1.ObserveInboxResponse.rows:type_name -> core.v1.InboxRow
-	20, // 5: core.v1.ObserveInboxResponse.changes:type_name -> core.v1.RowChange
-	3,  // 6: core.v1.InboxRow.kind:type_name -> core.v1.ChatKind
-	15, // 7: core.v1.InboxRow.preview:type_name -> core.v1.InboxPreview
-	21, // 8: core.v1.InboxRow.last_activity_at:type_name -> google.protobuf.Timestamp
-	18, // 9: core.v1.InboxPreview.message:type_name -> core.v1.InboxPreview.Message
-	19, // 10: core.v1.InboxPreview.empty:type_name -> core.v1.InboxPreview.Empty
-	0,  // 11: core.v1.SetPinnedResponse.Refused.reason:type_name -> core.v1.PinRefusal
-	22, // 12: core.v1.InboxPreview.Message.summary:type_name -> core.v1.MessageSummary
-	23, // 13: core.v1.InboxPreview.Message.status:type_name -> core.v1.MessageStatus
-	12, // 14: core.v1.InboxService.ObserveInbox:input_type -> core.v1.ObserveInboxRequest
-	4,  // 15: core.v1.InboxService.SetPinned:input_type -> core.v1.SetPinnedRequest
-	6,  // 16: core.v1.InboxService.SetArchived:input_type -> core.v1.SetArchivedRequest
-	8,  // 17: core.v1.InboxService.SetMuted:input_type -> core.v1.SetMutedRequest
-	10, // 18: core.v1.InboxService.SetMarkedUnread:input_type -> core.v1.SetMarkedUnreadRequest
-	13, // 19: core.v1.InboxService.ObserveInbox:output_type -> core.v1.ObserveInboxResponse
-	5,  // 20: core.v1.InboxService.SetPinned:output_type -> core.v1.SetPinnedResponse
-	7,  // 21: core.v1.InboxService.SetArchived:output_type -> core.v1.SetArchivedResponse
-	9,  // 22: core.v1.InboxService.SetMuted:output_type -> core.v1.SetMutedResponse
-	11, // 23: core.v1.InboxService.SetMarkedUnread:output_type -> core.v1.SetMarkedUnreadResponse
-	19, // [19:24] is the sub-list for method output_type
-	14, // [14:19] is the sub-list for method input_type
-	14, // [14:14] is the sub-list for extension type_name
-	14, // [14:14] is the sub-list for extension extendee
-	0,  // [0:14] is the sub-list for field type_name
+	18, // 4: core.v1.ObserveInboxResponse.rows:type_name -> core.v1.InboxRow
+	25, // 5: core.v1.ObserveInboxResponse.changes:type_name -> core.v1.RowChange
+	16, // 6: core.v1.ObserveInboxCountsResponse.rows:type_name -> core.v1.InboxCount
+	25, // 7: core.v1.ObserveInboxCountsResponse.changes:type_name -> core.v1.RowChange
+	17, // 8: core.v1.InboxCount.view:type_name -> core.v1.InboxView
+	22, // 9: core.v1.InboxView.archive:type_name -> core.v1.InboxView.Archive
+	3,  // 10: core.v1.InboxRow.kind:type_name -> core.v1.ChatKind
+	19, // 11: core.v1.InboxRow.preview:type_name -> core.v1.InboxPreview
+	26, // 12: core.v1.InboxRow.last_activity_at:type_name -> google.protobuf.Timestamp
+	23, // 13: core.v1.InboxPreview.message:type_name -> core.v1.InboxPreview.Message
+	24, // 14: core.v1.InboxPreview.empty:type_name -> core.v1.InboxPreview.Empty
+	0,  // 15: core.v1.SetPinnedResponse.Refused.reason:type_name -> core.v1.PinRefusal
+	27, // 16: core.v1.InboxPreview.Message.summary:type_name -> core.v1.MessageSummary
+	28, // 17: core.v1.InboxPreview.Message.status:type_name -> core.v1.MessageStatus
+	12, // 18: core.v1.InboxService.ObserveInbox:input_type -> core.v1.ObserveInboxRequest
+	14, // 19: core.v1.InboxService.ObserveInboxCounts:input_type -> core.v1.ObserveInboxCountsRequest
+	4,  // 20: core.v1.InboxService.SetPinned:input_type -> core.v1.SetPinnedRequest
+	6,  // 21: core.v1.InboxService.SetArchived:input_type -> core.v1.SetArchivedRequest
+	8,  // 22: core.v1.InboxService.SetMuted:input_type -> core.v1.SetMutedRequest
+	10, // 23: core.v1.InboxService.SetMarkedUnread:input_type -> core.v1.SetMarkedUnreadRequest
+	13, // 24: core.v1.InboxService.ObserveInbox:output_type -> core.v1.ObserveInboxResponse
+	15, // 25: core.v1.InboxService.ObserveInboxCounts:output_type -> core.v1.ObserveInboxCountsResponse
+	5,  // 26: core.v1.InboxService.SetPinned:output_type -> core.v1.SetPinnedResponse
+	7,  // 27: core.v1.InboxService.SetArchived:output_type -> core.v1.SetArchivedResponse
+	9,  // 28: core.v1.InboxService.SetMuted:output_type -> core.v1.SetMutedResponse
+	11, // 29: core.v1.InboxService.SetMarkedUnread:output_type -> core.v1.SetMarkedUnreadResponse
+	24, // [24:30] is the sub-list for method output_type
+	18, // [18:24] is the sub-list for method input_type
+	18, // [18:18] is the sub-list for extension type_name
+	18, // [18:18] is the sub-list for extension extendee
+	0,  // [0:18] is the sub-list for field type_name
 }
 
 func init() { file_core_v1_inbox_proto_init() }
@@ -1356,8 +1663,11 @@ func file_core_v1_inbox_proto_init() {
 		(*SetPinnedResponse_Queued_)(nil),
 		(*SetPinnedResponse_Refused_)(nil),
 	}
-	file_core_v1_inbox_proto_msgTypes[10].OneofWrappers = []any{}
-	file_core_v1_inbox_proto_msgTypes[11].OneofWrappers = []any{
+	file_core_v1_inbox_proto_msgTypes[13].OneofWrappers = []any{
+		(*InboxView_Archive_)(nil),
+	}
+	file_core_v1_inbox_proto_msgTypes[14].OneofWrappers = []any{}
+	file_core_v1_inbox_proto_msgTypes[15].OneofWrappers = []any{
 		(*InboxPreview_Message_)(nil),
 		(*InboxPreview_Empty_)(nil),
 	}
@@ -1367,7 +1677,7 @@ func file_core_v1_inbox_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_core_v1_inbox_proto_rawDesc), len(file_core_v1_inbox_proto_rawDesc)),
 			NumEnums:      4,
-			NumMessages:   16,
+			NumMessages:   21,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

@@ -81,3 +81,23 @@ func buildInboxRow(chat coredb.ListInboxRow, networks map[string]string, now tim
 		Status: chat.Status}}
 	return row, nil
 }
+
+// archiveCountKey is the one key of the archive's count, which never changes while the archive is a view.
+const archiveCountKey = "archive"
+
+// ObserveInboxCounts streams the counts beside the chat list, as InboxService.ObserveInboxCounts does: one row for the
+// archive, which is there with zeros while it holds no chat, as a snapshot and then keyed changes as chats are archived,
+// brought back, read or marked, or as an archived chat receives a message.
+func (s *Store) ObserveInboxCounts(ctx context.Context,
+	send func(*corev1.ObserveInboxCountsResponse) error) error {
+	return Observe(ctx, s, func(ctx context.Context, q *coredb.Queries, _ time.Time) ([]*corev1.InboxCount,
+		time.Time, error) {
+		archive, err := q.CountArchive(ctx, string(database.RoomTypeSpace))
+		if err != nil {
+			return nil, time.Time{}, err
+		}
+		return []*corev1.InboxCount{{Key: archiveCountKey,
+			View:  &corev1.InboxView{View: &corev1.InboxView_Archive_{Archive: &corev1.InboxView_Archive{}}},
+			Chats: uint32(archive.Chats), UnreadChats: uint32(archive.UnreadChats)}}, time.Time{}, nil
+	}, corev1.NewObserveInboxCountsResponse, send)
+}

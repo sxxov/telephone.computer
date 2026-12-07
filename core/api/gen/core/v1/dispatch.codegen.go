@@ -50,6 +50,9 @@ type InboxService interface {
 	// ObserveInbox streams the chat list across every account, in the sources' own order: pinned chats first, by their
 	// rank, then the rest by last activity. A snapshot comes first, then keyed diffs as chats change.
 	ObserveInbox(ctx context.Context, req *ObserveInboxRequest, send func(*ObserveInboxResponse) error) error
+	// ObserveInboxCounts streams what the list's screen draws beside its rows: how many chats a view holds and how many
+	// of them have something unread. A snapshot comes first, then keyed diffs as the counts change.
+	ObserveInboxCounts(ctx context.Context, req *ObserveInboxCountsRequest, send func(*ObserveInboxCountsResponse) error) error
 	// SetPinned pins a chat to the top of the list, or unpins it, in the source too.
 	SetPinned(ctx context.Context, req *SetPinnedRequest) (*SetPinnedResponse, error)
 	// SetArchived archives a chat, or brings it back, in the source too.
@@ -184,6 +187,7 @@ const (
 	AccountServiceObserveLinkProcedure           = "/core.v1.AccountService/ObserveLink"
 	AccountServiceObserveSyncStatusProcedure     = "/core.v1.AccountService/ObserveSyncStatus"
 	InboxServiceObserveInboxProcedure            = "/core.v1.InboxService/ObserveInbox"
+	InboxServiceObserveInboxCountsProcedure      = "/core.v1.InboxService/ObserveInboxCounts"
 	InboxServiceSetPinnedProcedure               = "/core.v1.InboxService/SetPinned"
 	InboxServiceSetArchivedProcedure             = "/core.v1.InboxService/SetArchived"
 	InboxServiceSetMutedProcedure                = "/core.v1.InboxService/SetMuted"
@@ -256,6 +260,10 @@ type UnimplementedInboxService struct{}
 
 func (UnimplementedInboxService) ObserveInbox(context.Context, *ObserveInboxRequest, func(*ObserveInboxResponse) error) error {
 	return fmt.Errorf("%s: %w", InboxServiceObserveInboxProcedure, errors.ErrUnsupported)
+}
+
+func (UnimplementedInboxService) ObserveInboxCounts(context.Context, *ObserveInboxCountsRequest, func(*ObserveInboxCountsResponse) error) error {
+	return fmt.Errorf("%s: %w", InboxServiceObserveInboxCountsProcedure, errors.ErrUnsupported)
 }
 
 func (UnimplementedInboxService) SetPinned(context.Context, *SetPinnedRequest) (*SetPinnedResponse, error) {
@@ -496,6 +504,8 @@ func Subscribe(ctx context.Context, services *Services, procedure string, reques
 		return stream(ctx, request, &ObserveSyncStatusRequest{}, services.Account.ObserveSyncStatus, send)
 	case InboxServiceObserveInboxProcedure:
 		return stream(ctx, request, &ObserveInboxRequest{}, services.Inbox.ObserveInbox, send)
+	case InboxServiceObserveInboxCountsProcedure:
+		return stream(ctx, request, &ObserveInboxCountsRequest{}, services.Inbox.ObserveInboxCounts, send)
 	case ChatServiceObserveChatProcedure:
 		return stream(ctx, request, &ObserveChatRequest{}, services.Chat.ObserveChat, send)
 	case ChatServiceObserveTimelineProcedure:
@@ -568,6 +578,12 @@ func NewObserveSyncStatusResponse(snapshot bool, rows []*SyncStatusRow, changes 
 // take their row from rows.
 func NewObserveInboxResponse(snapshot bool, rows []*InboxRow, changes []*RowChange) *ObserveInboxResponse {
 	return &ObserveInboxResponse{Snapshot: snapshot, Rows: rows, Changes: changes}
+}
+
+// NewObserveInboxCountsResponse is an update of ObserveInboxCounts: a snapshot of rows, or changes whose inserts and updates
+// take their row from rows.
+func NewObserveInboxCountsResponse(snapshot bool, rows []*InboxCount, changes []*RowChange) *ObserveInboxCountsResponse {
+	return &ObserveInboxCountsResponse{Snapshot: snapshot, Rows: rows, Changes: changes}
 }
 
 // NewObserveChatResponse is an update of ObserveChat: a snapshot of rows, or changes whose inserts and updates
