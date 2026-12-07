@@ -113,8 +113,8 @@ places:
   # (server/google), the kernel's answers on the machine and the build (server/harden checks the process's uids and
   # gids, the swap and the binary's build information at boot, server/alert the data volume's blocks), the Matrix
   # side, a recording (core/replay checks its format version, its listed types and, in review, every value against
-  # the scrubber's rules), the OS push decoder (core/doorbell), and generated code (RFC 8.3). The push relay (server/push) looks the secret in its path up
-  # by digest and drops its body unread.
+  # the scrubber's rules), the OS push decoder (core/doorbell), and generated code (RFC 8.3). The push relay
+  # (server/push) looks the secret in its path up by digest and drops its body unread.
   boundaries:
     - server/identity/session
     - server/api

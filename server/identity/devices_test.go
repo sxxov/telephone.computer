@@ -37,36 +37,32 @@ func startRinging(t *testing.T, f *database.File, log io.Writer, sends ...stub.E
 	return buildServiceWaitingOn(f, log, (&bucket.Landing{}).Wait, push.Gateways{FCM: sender}), client
 }
 
-// setRegistration calls SetPushRegistration as the device whose session token is held, for its FCM token, naming linked
-// account, echoing challenge; it returns the device's id and the answer.
-func setRegistration(ctx context.Context, s *Service, held, token, reference, challenge string) (
-	string, *apiv1.SetPushRegistrationResponse, error,
-) {
-	ctx, err := endpoint.Admit(ctx, s.control, apiv1connect.DeviceServiceSetPushRegistrationProcedure, held)
-	if err != nil {
-		return "", nil, err
-	}
-	res, err := s.SetPushRegistration(ctx, apiv1server.SetPushRegistrationRequest{
-		Gateway: apiv1.PushGateway_PUSH_GATEWAY_FCM, Token: token, Login: reference,
-		Challenge: sensitive.NewSecret(challenge),
-	})
-	return session.ReadCaller(ctx).Device, res, err
+// viaFCM and viaAPNs are the gateways a test's tokens belong to.
+const (
+	viaFCM  = apiv1.PushGateway_PUSH_GATEWAY_FCM
+	viaAPNs = apiv1.PushGateway_PUSH_GATEWAY_APNS
+)
+
+// answer is what a SetPushRegistration call answered: whether the token is proven, and the endpoint it gave, if any.
+// The zero answer is a refused call's.
+type answer struct {
+	proven   bool
+	endpoint string
 }
 
-// setAPNsRegistration is setRegistration's twin, not a gateway parameter of it: a helper taking a generated enum and
-// answering a generated message is a hand mapper (tools/lint/mappers).
-func setAPNsRegistration(ctx context.Context, s *Service, held, token, reference, challenge string) (
-	string, *apiv1.SetPushRegistrationResponse, error,
-) {
+// setRegistration calls SetPushRegistration as the device whose session token is held, for its token at gateway,
+// naming linked account, echoing challenge; it returns the device's id and the answer.
+func setRegistration(ctx context.Context, s *Service, held string, gateway apiv1.PushGateway, token, reference,
+	challenge string,
+) (string, answer, error) {
 	ctx, err := endpoint.Admit(ctx, s.control, apiv1connect.DeviceServiceSetPushRegistrationProcedure, held)
 	if err != nil {
-		return "", nil, err
+		return "", answer{}, err
 	}
 	res, err := s.SetPushRegistration(ctx, apiv1server.SetPushRegistrationRequest{
-		Gateway: apiv1.PushGateway_PUSH_GATEWAY_APNS, Token: token, Login: reference,
-		Challenge: sensitive.NewSecret(challenge),
+		Gateway: gateway, Token: token, Login: reference, Challenge: sensitive.NewSecret(challenge),
 	})
-	return session.ReadCaller(ctx).Device, res, err
+	return session.ReadCaller(ctx).Device, answer{proven: res.GetProven(), endpoint: res.GetEndpoint()}, err
 }
 
 // readChallenge returns the challenge FCM last rang token with, under the challenges' own collapse key, or "" for none.
@@ -90,14 +86,14 @@ func readChallenge(t *testing.T, client *http.Client, token string) string {
 func prove(ctx context.Context, t *testing.T, s *Service, client *http.Client, held, token, reference string) (
 	string, string, error,
 ) {
-	if _, res, err := setRegistration(ctx, s, held, token, reference, ""); err != nil || res.GetProven() || res.GetEndpoint() != "" {
+	if _, res, err := setRegistration(ctx, s, held, viaFCM, token, reference, ""); err != nil || res.proven || res.endpoint != "" {
 		t.Fatalf("the first call = %v, %v; want unproven, with no endpoint", res, err)
 	}
-	device, res, err := setRegistration(ctx, s, held, token, reference, readChallenge(t, client, token))
-	if err == nil && !res.GetProven() {
+	device, res, err := setRegistration(ctx, s, held, viaFCM, token, reference, readChallenge(t, client, token))
+	if err == nil && !res.proven {
 		t.Fatalf("the echo = %v; want proven", res)
 	}
-	return device, res.GetEndpoint(), err
+	return device, res.endpoint, err
 }
 
 // parseSecret returns the secret of an endpoint the server gave, or fails the test.
@@ -124,30 +120,30 @@ func TestATokenRingsADeviceOnlyOnceProven(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, res, err := setRegistration(ctx, s, held, "fcm-1", "ref-a", ""); err != nil || res.GetProven() {
+		if _, res, err := setRegistration(ctx, s, held, viaFCM, "fcm-1", "ref-a", ""); err != nil || res.proven {
 			t.Fatalf("the first call = %v, %v; want unproven", res, err)
 		}
 		if n, err := countRows(f, "push_registrations", "1"); err != nil || n != 0 {
 			t.Fatalf("an unproven call left %d registrations, %v; want none", n, err)
 		}
-		device, first, err := setRegistration(ctx, s, held, "fcm-1", "ref-a", readChallenge(t, fcm, "fcm-1"))
-		if err != nil || !first.GetProven() {
+		device, first, err := setRegistration(ctx, s, held, viaFCM, "fcm-1", "ref-a", readChallenge(t, fcm, "fcm-1"))
+		if err != nil || !first.proven {
 			t.Fatalf("the echo = %v, %v; want proven", first, err)
 		}
-		_, again, err := setRegistration(ctx, s, held, "fcm-1", "ref-a", "")
-		if err != nil || !again.GetProven() {
+		_, again, err := setRegistration(ctx, s, held, viaFCM, "fcm-1", "ref-a", "")
+		if err != nil || !again.proven {
 			t.Fatalf("a call on the proven token = %v, %v; want proven, with no challenge", again, err)
 		}
-		_, other, err := setRegistration(ctx, s, held, "fcm-1", "ref-b", "")
+		_, other, err := setRegistration(ctx, s, held, viaFCM, "fcm-1", "ref-b", "")
 		if err != nil {
 			t.Fatal(err)
 		}
-		_, none, err := setRegistration(ctx, s, held, "fcm-1", "", "")
-		if err != nil || !none.GetProven() || none.GetEndpoint() != "" {
+		_, none, err := setRegistration(ctx, s, held, viaFCM, "fcm-1", "", "")
+		if err != nil || !none.proven || none.endpoint != "" {
 			t.Fatalf("a call naming no linked account = %v, %v; want proven, with no endpoint", none, err)
 		}
-		secrets := []string{parseSecret(t, first.GetEndpoint()), parseSecret(t, again.GetEndpoint()),
-			parseSecret(t, other.GetEndpoint())}
+		secrets := []string{parseSecret(t, first.endpoint), parseSecret(t, again.endpoint),
+			parseSecret(t, other.endpoint)}
 		if secrets[0] == secrets[1] || secrets[1] == secrets[2] {
 			t.Errorf("endpoints %q; want a new one each call", secrets)
 		}
@@ -200,8 +196,8 @@ func TestAProvenTokenLeavesEveryOtherDevice(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, res, err := setRegistration(ctx, s, eve, "fcm-1", "ref-e", "not the challenge"); err == nil ||
-			connect.CodeOf(err) != connect.CodeFailedPrecondition || res != nil {
+		if _, res, err := setRegistration(ctx, s, eve, viaFCM, "fcm-1", "ref-e", "not the challenge"); err == nil ||
+			connect.CodeOf(err) != connect.CodeFailedPrecondition || res != (answer{}) {
 			t.Fatalf("eve echoing a challenge she was not sent = %v, %v; want FailedPrecondition", res, err)
 		}
 		if after, err := dump(f); err != nil || after != before {
@@ -252,7 +248,7 @@ func TestAChallengeIsPacedAndHeldForAMinute(t *testing.T) {
 			t.Fatal(err)
 		}
 		for range 2 {
-			if _, res, err := setRegistration(ctx, s, held, "fcm-1", "", ""); err != nil || res.GetProven() {
+			if _, res, err := setRegistration(ctx, s, held, viaFCM, "fcm-1", "", ""); err != nil || res.proven {
 				t.Fatalf("a call = %v, %v; want unproven", res, err)
 			}
 			time.Sleep(10*time.Second - time.Millisecond)
@@ -262,13 +258,13 @@ func TestAChallengeIsPacedAndHeldForAMinute(t *testing.T) {
 		}
 		first := readChallenge(t, fcm, "fcm-1")
 		time.Sleep(time.Minute)
-		if _, res, err := setRegistration(ctx, s, held, "fcm-1", "", first); connect.CodeOf(err) != connect.CodeFailedPrecondition {
+		if _, res, err := setRegistration(ctx, s, held, viaFCM, "fcm-1", "", first); connect.CodeOf(err) != connect.CodeFailedPrecondition {
 			t.Fatalf("echoing a challenge a minute old = %v, %v; want FailedPrecondition", res, err)
 		}
 		if _, _, err := prove(ctx, t, s, fcm, held, "fcm-1", ""); err != nil {
 			t.Fatal(err)
 		}
-		if _, res, err := setRegistration(ctx, s, held, "fcm-2", "", first); connect.CodeOf(err) != connect.CodeFailedPrecondition {
+		if _, res, err := setRegistration(ctx, s, held, viaFCM, "fcm-2", "", first); connect.CodeOf(err) != connect.CodeFailedPrecondition {
 			t.Fatalf("echoing a spent challenge for another token = %v, %v; want FailedPrecondition", res, err)
 		}
 
@@ -277,25 +273,25 @@ func TestAChallengeIsPacedAndHeldForAMinute(t *testing.T) {
 			t.Fatal(err)
 		}
 		<-time.After(push.Pace)
-		if _, res, err := setRegistration(ctx, s, held, "fcm-3", "", ""); err != nil || res.GetProven() {
+		if _, res, err := setRegistration(ctx, s, held, viaFCM, "fcm-3", "", ""); err != nil || res.proven {
 			t.Fatalf("the call of a device that knows the token = %v, %v; want unproven", res, err)
 		}
 		time.Sleep(5 * time.Second)
-		if _, res, err := setRegistration(ctx, s, holder, "fcm-3", "", ""); err != nil || res.GetProven() {
+		if _, res, err := setRegistration(ctx, s, holder, viaFCM, "fcm-3", "", ""); err != nil || res.proven {
 			t.Fatalf("the holder's call 5 s later = %v, %v; want unproven, with no challenge of its own", res, err)
 		}
 		if rung := firebase.ReadRings(t, fcm); len(rung) != 3 {
 			t.Fatalf("FCM rang %d challenges, want 3: the holder's call within 10 s sends none", len(rung))
 		}
 		sent := readChallenge(t, fcm, "fcm-3")
-		holderID, res, err := setRegistration(ctx, s, holder, "fcm-3", "", sent)
-		if err != nil || !res.GetProven() {
+		holderID, res, err := setRegistration(ctx, s, holder, viaFCM, "fcm-3", "", sent)
+		if err != nil || !res.proven {
 			t.Fatalf("the holder echoing the challenge the other call sent = %v, %v; want proven", res, err)
 		}
 		if n, err := countRows(f, "push_registrations", "token = 'fcm-3' AND device_id = ?", holderID); err != nil || n != 1 {
 			t.Errorf("the holder's device has %d registrations of the token, %v; want 1", n, err)
 		}
-		if _, res, err := setRegistration(ctx, s, held, "fcm-3", "", sent); connect.CodeOf(err) != connect.CodeFailedPrecondition {
+		if _, res, err := setRegistration(ctx, s, held, viaFCM, "fcm-3", "", sent); connect.CodeOf(err) != connect.CodeFailedPrecondition {
 			t.Errorf("the other device echoing the spent challenge = %v, %v; want FailedPrecondition", res, err)
 		}
 	})
@@ -314,17 +310,17 @@ func TestOneDeviceSendsOneChallengeAcrossTokensPerPace(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				if _, res, err := setRegistration(ctx, s, held, "fcm-1", "", ""); err != nil || res.GetProven() {
+				if _, res, err := setRegistration(ctx, s, held, viaFCM, "fcm-1", "", ""); err != nil || res.proven {
 					t.Fatalf("the first call = %v, %v; want unproven", res, err)
 				}
 				if echo {
-					_, res, err := setRegistration(ctx, s, held, "fcm-1", "", readChallenge(t, fcm, "fcm-1"))
-					if err != nil || !res.GetProven() {
+					_, res, err := setRegistration(ctx, s, held, viaFCM, "fcm-1", "", readChallenge(t, fcm, "fcm-1"))
+					if err != nil || !res.proven {
 						t.Fatalf("the echo = %v, %v; want proven", res, err)
 					}
 				}
 				for _, token := range []string{"fcm-2", "fcm-3", "fcm-4"} {
-					if _, res, err := setRegistration(ctx, s, held, token, "", ""); err != nil || res.GetProven() {
+					if _, res, err := setRegistration(ctx, s, held, viaFCM, token, "", ""); err != nil || res.proven {
 						t.Errorf("the call for %s = %v, %v; want unproven", token, res, err)
 					}
 				}
@@ -332,7 +328,7 @@ func TestOneDeviceSendsOneChallengeAcrossTokensPerPace(t *testing.T) {
 					t.Fatalf("FCM rang %d challenges within Pace, want 1", len(rung))
 				}
 				<-time.After(push.Pace)
-				if _, res, err := setRegistration(ctx, s, held, "fcm-4", "", ""); err != nil || res.GetProven() {
+				if _, res, err := setRegistration(ctx, s, held, viaFCM, "fcm-4", "", ""); err != nil || res.proven {
 					t.Fatalf("the call after Pace = %v, %v; want unproven", res, err)
 				}
 				if readChallenge(t, fcm, "fcm-4") == "" {
@@ -387,17 +383,17 @@ func TestADeviceAtLinkedMaxRefusesANewLinkedAccount(t *testing.T) {
 		}
 		endpoints := map[string]string{references[0]: first}
 		for _, reference := range references[1:] {
-			_, res, err := setRegistration(ctx, s, held, "fcm-1", reference, "")
-			if err != nil || !res.GetProven() || res.GetEndpoint() == "" {
+			_, res, err := setRegistration(ctx, s, held, viaFCM, "fcm-1", reference, "")
+			if err != nil || !res.proven || res.endpoint == "" {
 				t.Fatalf("setting %s = %v, %v; want proven, with an endpoint", reference, res, err)
 			}
-			endpoints[reference] = res.GetEndpoint()
+			endpoints[reference] = res.endpoint
 		}
 		before, err := dump(f)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, res, err := setRegistration(ctx, s, held, "fcm-1", "ref-more", ""); connect.CodeOf(err) != connect.CodeResourceExhausted || res != nil {
+		if _, res, err := setRegistration(ctx, s, held, viaFCM, "fcm-1", "ref-more", ""); connect.CodeOf(err) != connect.CodeResourceExhausted || res != (answer{}) {
 			t.Fatalf("setting one more = %v, %v; want ResourceExhausted", res, err)
 		}
 		if after, err := dump(f); err != nil || after != before {
@@ -415,8 +411,8 @@ func TestADeviceAtLinkedMaxRefusesANewLinkedAccount(t *testing.T) {
 				t.Errorf("%s's endpoint is kept %d times; want kept, since a refusal evicts none", reference, n)
 			}
 		}
-		_, res, err := setRegistration(ctx, s, held, "fcm-2", references[2], "")
-		if err != nil || res.GetEndpoint() == "" || res.GetEndpoint() == endpoints[references[2]] {
+		_, res, err := setRegistration(ctx, s, held, viaFCM, "fcm-2", references[2], "")
+		if err != nil || res.endpoint == "" || res.endpoint == endpoints[references[2]] {
 			t.Fatalf("setting a kept linked account at the cap = %v, %v; want a new endpoint", res, err)
 		}
 		if n, err := countRows(f, "push_linked_accounts", "device_id = ?", device); err != nil || n != linkedMax {
@@ -425,7 +421,7 @@ func TestADeviceAtLinkedMaxRefusesANewLinkedAccount(t *testing.T) {
 		if err := keepLinkedAccounts(ctx, s, held, references[:linkedMax-1]...); err != nil {
 			t.Fatal(err)
 		}
-		if _, res, err := setRegistration(ctx, s, held, "fcm-2", "ref-more", ""); err != nil || res.GetEndpoint() == "" {
+		if _, res, err := setRegistration(ctx, s, held, viaFCM, "fcm-2", "ref-more", ""); err != nil || res.endpoint == "" {
 			t.Errorf("setting one more after a slot was freed = %v, %v; want an endpoint", res, err)
 		}
 	})
@@ -455,11 +451,11 @@ func TestKeepLinkedAccountsDeletesOnlyTheCallingDevicesUnlistedEndpoints(t *test
 		}
 		endpoints := map[string]string{"ref-a": first}
 		for _, reference := range []string{"ref-b", "ref-c"} {
-			_, res, err := setRegistration(ctx, s, ana, "fcm-1", reference, "")
+			_, res, err := setRegistration(ctx, s, ana, viaFCM, "fcm-1", reference, "")
 			if err != nil {
 				t.Fatal(err)
 			}
-			endpoints[reference] = res.GetEndpoint()
+			endpoints[reference] = res.endpoint
 		}
 		eveDevice, eveEndpoint, err := prove(ctx, t, s, fcm, eve, "fcm-2", "ref-c")
 		if err != nil {
@@ -507,10 +503,10 @@ func TestATokenNoGatewayTakesIsRefused(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, res, err := setRegistration(ctx, s, held, "fcm-gone", "", ""); connect.CodeOf(err) != connect.CodeFailedPrecondition {
+		if _, res, err := setRegistration(ctx, s, held, viaFCM, "fcm-gone", "", ""); connect.CodeOf(err) != connect.CodeFailedPrecondition {
 			t.Fatalf("a token no install takes = %v, %v; want FailedPrecondition", res, err)
 		}
-		if _, res, err := setRegistration(ctx, s, held, "fcm-gone", "", ""); err != nil || res.GetProven() {
+		if _, res, err := setRegistration(ctx, s, held, viaFCM, "fcm-gone", "", ""); err != nil || res.proven {
 			t.Fatalf("calling again at once = %v, %v; want a challenge sent", res, err)
 		}
 		<-time.After(push.Pace)
@@ -549,8 +545,8 @@ func TestAChallengeToAnotherProjectsTokenIsRefused(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				_, res, err := setRegistration(ctx, s, held, "fcm-foreign", "", "")
-				if err == nil || connect.CodeOf(err) != tc.want || res != nil {
+				_, res, err := setRegistration(ctx, s, held, viaFCM, "fcm-foreign", "", "")
+				if err == nil || connect.CodeOf(err) != tc.want || res != (answer{}) {
 					t.Fatalf("the call = %v, %v; want %v", res, err, tc.want)
 				}
 				if form, holds := sink.FindSentinel(err.Error()); holds {
@@ -576,18 +572,18 @@ func TestAnAPNsTokenIsProvenByABackgroundChallenge(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, res, err := setAPNsRegistration(ctx, s, held, "apns-1", "ref-a", ""); err != nil || res.GetProven() {
+		if _, res, err := setRegistration(ctx, s, held, viaAPNs, "apns-1", "ref-a", ""); err != nil || res.proven {
 			t.Fatalf("the first call = %v, %v; want unproven", res, err)
 		}
 		rung := apple.ReadRings(t, client)
 		if len(rung) != 1 || rung[0].Doorbell.GetChallenge() == "" || rung[0].Doorbell.GetLogin() != "" {
 			t.Fatalf("APNs rang %+v, want one challenge naming no linked account", rung)
 		}
-		device, res, err := setAPNsRegistration(ctx, s, held, "apns-1", "ref-a", rung[0].Doorbell.GetChallenge())
-		if err != nil || !res.GetProven() {
+		device, res, err := setRegistration(ctx, s, held, viaAPNs, "apns-1", "ref-a", rung[0].Doorbell.GetChallenge())
+		if err != nil || !res.proven {
 			t.Fatalf("the echo = %v, %v; want proven", res, err)
 		}
-		parseSecret(t, res.GetEndpoint())
+		parseSecret(t, res.endpoint)
 		if n, err := countRows(f, "push_registrations", "device_id = ? AND gateway = ?", device, apiv1.PushGateway_PUSH_GATEWAY_APNS); err != nil || n != 1 {
 			t.Errorf("the device has %d APNs registrations, %v; want one", n, err)
 		}
@@ -619,8 +615,8 @@ func TestAChallengeAPNsRefusesIsRefused(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				_, res, err := setAPNsRegistration(ctx, s, held, "apns-1", "", "")
-				if err == nil || connect.CodeOf(err) != tc.want || res != nil {
+				_, res, err := setRegistration(ctx, s, held, viaAPNs, "apns-1", "", "")
+				if err == nil || connect.CodeOf(err) != tc.want || res != (answer{}) {
 					t.Fatalf("the call = %v, %v; want %v", res, err, tc.want)
 				}
 				if form, holds := sink.FindSentinel(err.Error()); holds {
@@ -648,8 +644,8 @@ func TestARevokeRacingAPushRegistrationLeavesNone(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		lostID, res, err := setRegistration(ctx, s, lost, "fcm-lost", "ref-a", "")
-		if err != nil || res.GetProven() {
+		lostID, res, err := setRegistration(ctx, s, lost, viaFCM, "fcm-lost", "ref-a", "")
+		if err != nil || res.proven {
 			t.Fatalf("the first call = %v, %v; want unproven", res, err)
 		}
 		challenge := readChallenge(t, fcm, "fcm-lost")

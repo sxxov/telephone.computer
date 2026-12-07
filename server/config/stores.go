@@ -135,10 +135,7 @@ var storeVars = []variable{
 			"off: the server takes no App Store subscription, and its webhook answers 503.",
 		set: func(c *Config, v string) error {
 			c.Billing.AppStore.BundleID = v
-			if !appID.MatchString(v) {
-				return errors.New("not a bundle id")
-			}
-			return nil
+			return checkAppBundleID(v)
 		},
 	},
 	{

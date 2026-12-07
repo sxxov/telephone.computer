@@ -40,8 +40,8 @@ func listBearers(client *http.Client) []string {
 	return bearers
 }
 
-// A linked account's doorbell rings as an alert: at once, kept four weeks for an offline device, with a generic line
-// and mutable-content, which wakes the Notification Service Extension. A server change and a challenge show nothing,
+// A linked account's doorbell rings as an alert: at once, kept for an offline device, with a generic line and
+// mutable-content, which wakes the Notification Service Extension. A server change and a challenge show nothing,
 // so they ring in the background, when the device's power allows, and are not kept, so they never displace an alert
 // APNs keeps. No send carries an apns-collapse-id, and the payload holds the doorbell beside aps alone, which the core
 // decodes as the OS delivers it.
@@ -128,8 +128,8 @@ func TestASendTellsATokenNoInstallTakesFromARefusal(t *testing.T) {
 	}
 }
 
-// One provider token serves every send for 40 minutes, then a new one is signed: APNs refuses a token over an hour old,
-// and one renewed more often than every 20 minutes.
+// One provider token serves every send until its life ends, then a new one is signed: APNs refuses a token over an
+// hour old, and one renewed more often than every 20 minutes.
 func TestAProviderTokenServesSendsUntilItsLifeEnds(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
@@ -144,8 +144,8 @@ func TestAProviderTokenServesSendsUntilItsLifeEnds(t *testing.T) {
 		}
 		bearers := listBearers(client)
 		if len(bearers) != 3 || bearers[0] != bearers[1] || bearers[1] == bearers[2] {
-			t.Errorf("the sends carried %d tokens, the first two alike: %t, the last new: %t; want one token for 40 "+
-				"minutes, then a new one", len(bearers), bearers[0] == bearers[1], bearers[1] != bearers[2])
+			t.Errorf("the sends carried %d tokens, the first two alike: %t, the last new: %t; want one token until its "+
+				"life ends, then a new one", len(bearers), bearers[0] == bearers[1], bearers[1] != bearers[2])
 		}
 	})
 }
