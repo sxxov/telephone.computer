@@ -382,27 +382,27 @@ func (*DeleteSecretResponse) Descriptor() ([]byte, []int) {
 	return file_core_v1_host_proto_rawDescGZIP(), []int{5}
 }
 
-// TimeZoneRequest is empty.
-type TimeZoneRequest struct {
+// ReadTimeZoneRequest is empty.
+type ReadTimeZoneRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *TimeZoneRequest) Reset() {
-	*x = TimeZoneRequest{}
+func (x *ReadTimeZoneRequest) Reset() {
+	*x = ReadTimeZoneRequest{}
 	mi := &file_core_v1_host_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *TimeZoneRequest) String() string {
+func (x *ReadTimeZoneRequest) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*TimeZoneRequest) ProtoMessage() {}
+func (*ReadTimeZoneRequest) ProtoMessage() {}
 
-func (x *TimeZoneRequest) ProtoReflect() protoreflect.Message {
+func (x *ReadTimeZoneRequest) ProtoReflect() protoreflect.Message {
 	mi := &file_core_v1_host_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -414,13 +414,13 @@ func (x *TimeZoneRequest) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use TimeZoneRequest.ProtoReflect.Descriptor instead.
-func (*TimeZoneRequest) Descriptor() ([]byte, []int) {
+// Deprecated: Use ReadTimeZoneRequest.ProtoReflect.Descriptor instead.
+func (*ReadTimeZoneRequest) Descriptor() ([]byte, []int) {
 	return file_core_v1_host_proto_rawDescGZIP(), []int{6}
 }
 
-// TimeZoneResponse is the device's time zone.
-type TimeZoneResponse struct {
+// ReadTimeZoneResponse is the device's time zone.
+type ReadTimeZoneResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Its IANA name, such as Asia/Kuala_Lumpur.
 	Name          string `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
@@ -428,20 +428,20 @@ type TimeZoneResponse struct {
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *TimeZoneResponse) Reset() {
-	*x = TimeZoneResponse{}
+func (x *ReadTimeZoneResponse) Reset() {
+	*x = ReadTimeZoneResponse{}
 	mi := &file_core_v1_host_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *TimeZoneResponse) String() string {
+func (x *ReadTimeZoneResponse) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*TimeZoneResponse) ProtoMessage() {}
+func (*ReadTimeZoneResponse) ProtoMessage() {}
 
-func (x *TimeZoneResponse) ProtoReflect() protoreflect.Message {
+func (x *ReadTimeZoneResponse) ProtoReflect() protoreflect.Message {
 	mi := &file_core_v1_host_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -453,12 +453,12 @@ func (x *TimeZoneResponse) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use TimeZoneResponse.ProtoReflect.Descriptor instead.
-func (*TimeZoneResponse) Descriptor() ([]byte, []int) {
+// Deprecated: Use ReadTimeZoneResponse.ProtoReflect.Descriptor instead.
+func (*ReadTimeZoneResponse) Descriptor() ([]byte, []int) {
 	return file_core_v1_host_proto_rawDescGZIP(), []int{7}
 }
 
-func (x *TimeZoneResponse) GetName() string {
+func (x *ReadTimeZoneResponse) GetName() string {
 	if x != nil {
 		return x.Name
 	}
@@ -938,9 +938,9 @@ const file_core_v1_host_proto_rawDesc = "" +
 	"\x13WriteSecretResponse\">\n" +
 	"\x13DeleteSecretRequest\x12'\n" +
 	"\x06secret\x18\x01 \x01(\x0e2\x0f.core.v1.SecretR\x06secret\"\x16\n" +
-	"\x14DeleteSecretResponse\"\x11\n" +
-	"\x0fTimeZoneRequest\",\n" +
-	"\x10TimeZoneResponse\x12\x18\n" +
+	"\x14DeleteSecretResponse\"\x15\n" +
+	"\x13ReadTimeZoneRequest\"0\n" +
+	"\x14ReadTimeZoneResponse\x12\x18\n" +
 	"\x04name\x18\x01 \x01(\tB\x04\x88\xb5\x18\x03R\x04name\"K\n" +
 	"\x18PostNotificationsRequest\x12/\n" +
 	"\x05chats\x18\x01 \x03(\v2\x19.core.v1.ChatNotificationR\x05chats\"\xbd\x01\n" +
@@ -965,13 +965,13 @@ const file_core_v1_host_proto_rawDesc = "" +
 	"\x06Secret\x12\x16\n" +
 	"\x12SECRET_UNSPECIFIED\x10\x00\x12\x18\n" +
 	"\x14SECRET_SESSION_TOKEN\x10\x01\x12\x1b\n" +
-	"\x17SECRET_SESSION_PROVIDER\x10\x022\xf2\x03\n" +
+	"\x17SECRET_SESSION_PROVIDER\x10\x022\xfe\x03\n" +
 	"\x13PlatformHostService\x12E\n" +
 	"\n" +
 	"ReadSecret\x12\x1a.core.v1.ReadSecretRequest\x1a\x1b.core.v1.ReadSecretResponse\x12H\n" +
 	"\vWriteSecret\x12\x1b.core.v1.WriteSecretRequest\x1a\x1c.core.v1.WriteSecretResponse\x12K\n" +
-	"\fDeleteSecret\x12\x1c.core.v1.DeleteSecretRequest\x1a\x1d.core.v1.DeleteSecretResponse\x12?\n" +
-	"\bTimeZone\x12\x18.core.v1.TimeZoneRequest\x1a\x19.core.v1.TimeZoneResponse\x12Z\n" +
+	"\fDeleteSecret\x12\x1c.core.v1.DeleteSecretRequest\x1a\x1d.core.v1.DeleteSecretResponse\x12K\n" +
+	"\fReadTimeZone\x12\x1c.core.v1.ReadTimeZoneRequest\x1a\x1d.core.v1.ReadTimeZoneResponse\x12Z\n" +
 	"\x11PostNotifications\x12!.core.v1.PostNotificationsRequest\x1a\".core.v1.PostNotificationsResponse\x12`\n" +
 	"\x13RemoveNotifications\x12#.core.v1.RemoveNotificationsRequest\x1a$.core.v1.RemoveNotificationsResponseB\x85\x01\n" +
 	"\vcom.core.v1B\tHostProtoP\x01Z.telephone.computer/core/api/gen/core/v1;corev1\xa2\x02\x03CXX\xaa\x02\aCore.V1\xca\x02\aCore\\V1\xe2\x02\x13Core\\V1\\GPBMetadata\xea\x02\bCore::V1b\x06proto3"
@@ -998,8 +998,8 @@ var file_core_v1_host_proto_goTypes = []any{
 	(*WriteSecretResponse)(nil),             // 4: core.v1.WriteSecretResponse
 	(*DeleteSecretRequest)(nil),             // 5: core.v1.DeleteSecretRequest
 	(*DeleteSecretResponse)(nil),            // 6: core.v1.DeleteSecretResponse
-	(*TimeZoneRequest)(nil),                 // 7: core.v1.TimeZoneRequest
-	(*TimeZoneResponse)(nil),                // 8: core.v1.TimeZoneResponse
+	(*ReadTimeZoneRequest)(nil),             // 7: core.v1.ReadTimeZoneRequest
+	(*ReadTimeZoneResponse)(nil),            // 8: core.v1.ReadTimeZoneResponse
 	(*PostNotificationsRequest)(nil),        // 9: core.v1.PostNotificationsRequest
 	(*ChatNotification)(nil),                // 10: core.v1.ChatNotification
 	(*NotificationLine)(nil),                // 11: core.v1.NotificationLine
@@ -1026,13 +1026,13 @@ var file_core_v1_host_proto_depIdxs = []int32{
 	1,  // 10: core.v1.PlatformHostService.ReadSecret:input_type -> core.v1.ReadSecretRequest
 	3,  // 11: core.v1.PlatformHostService.WriteSecret:input_type -> core.v1.WriteSecretRequest
 	5,  // 12: core.v1.PlatformHostService.DeleteSecret:input_type -> core.v1.DeleteSecretRequest
-	7,  // 13: core.v1.PlatformHostService.TimeZone:input_type -> core.v1.TimeZoneRequest
+	7,  // 13: core.v1.PlatformHostService.ReadTimeZone:input_type -> core.v1.ReadTimeZoneRequest
 	9,  // 14: core.v1.PlatformHostService.PostNotifications:input_type -> core.v1.PostNotificationsRequest
 	13, // 15: core.v1.PlatformHostService.RemoveNotifications:input_type -> core.v1.RemoveNotificationsRequest
 	2,  // 16: core.v1.PlatformHostService.ReadSecret:output_type -> core.v1.ReadSecretResponse
 	4,  // 17: core.v1.PlatformHostService.WriteSecret:output_type -> core.v1.WriteSecretResponse
 	6,  // 18: core.v1.PlatformHostService.DeleteSecret:output_type -> core.v1.DeleteSecretResponse
-	8,  // 19: core.v1.PlatformHostService.TimeZone:output_type -> core.v1.TimeZoneResponse
+	8,  // 19: core.v1.PlatformHostService.ReadTimeZone:output_type -> core.v1.ReadTimeZoneResponse
 	12, // 20: core.v1.PlatformHostService.PostNotifications:output_type -> core.v1.PostNotificationsResponse
 	14, // 21: core.v1.PlatformHostService.RemoveNotifications:output_type -> core.v1.RemoveNotificationsResponse
 	16, // [16:22] is the sub-list for method output_type

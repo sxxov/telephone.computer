@@ -709,8 +709,8 @@ type PlatformHostService interface {
 	WriteSecret(ctx context.Context, req *WriteSecretRequest) (*WriteSecretResponse, error)
 	// DeleteSecret deletes a secret, if there is one.
 	DeleteSecret(ctx context.Context, req *DeleteSecretRequest) (*DeleteSecretResponse, error)
-	// TimeZone names the device's time zone, which decides where a day ends for the core.
-	TimeZone(ctx context.Context, req *TimeZoneRequest) (*TimeZoneResponse, error)
+	// ReadTimeZone names the device's time zone, which decides where a day ends for the core.
+	ReadTimeZone(ctx context.Context, req *ReadTimeZoneRequest) (*ReadTimeZoneResponse, error)
 	// PostNotifications shows each chat's notification, replacing the one this app last showed for that chat, so a
 	// repeated call shows each message once. Its request is the one host call that carries content (C21): the
 	// implementation hands it to the OS notification and nowhere else, never to a log, a store or an error.
@@ -725,7 +725,7 @@ const (
 	PlatformHostServiceReadSecretProcedure          = "/core.v1.PlatformHostService/ReadSecret"
 	PlatformHostServiceWriteSecretProcedure         = "/core.v1.PlatformHostService/WriteSecret"
 	PlatformHostServiceDeleteSecretProcedure        = "/core.v1.PlatformHostService/DeleteSecret"
-	PlatformHostServiceTimeZoneProcedure            = "/core.v1.PlatformHostService/TimeZone"
+	PlatformHostServiceReadTimeZoneProcedure        = "/core.v1.PlatformHostService/ReadTimeZone"
 	PlatformHostServicePostNotificationsProcedure   = "/core.v1.PlatformHostService/PostNotifications"
 	PlatformHostServiceRemoveNotificationsProcedure = "/core.v1.PlatformHostService/RemoveNotifications"
 )
@@ -751,8 +751,8 @@ func (c platformHostServiceClient) DeleteSecret(ctx context.Context, req *Delete
 	return hostCall(ctx, c, PlatformHostServiceDeleteSecretProcedure, req, &DeleteSecretResponse{})
 }
 
-func (c platformHostServiceClient) TimeZone(ctx context.Context, req *TimeZoneRequest) (*TimeZoneResponse, error) {
-	return hostCall(ctx, c, PlatformHostServiceTimeZoneProcedure, req, &TimeZoneResponse{})
+func (c platformHostServiceClient) ReadTimeZone(ctx context.Context, req *ReadTimeZoneRequest) (*ReadTimeZoneResponse, error) {
+	return hostCall(ctx, c, PlatformHostServiceReadTimeZoneProcedure, req, &ReadTimeZoneResponse{})
 }
 
 func (c platformHostServiceClient) PostNotifications(ctx context.Context, req *PostNotificationsRequest) (*PostNotificationsResponse, error) {

@@ -73,13 +73,13 @@ public struct DeleteSecretResponse: Hashable, Sendable {
     public init() {}
 }
 
-/// TimeZoneRequest is empty.
-public struct TimeZoneRequest: Hashable, Sendable {
+/// ReadTimeZoneRequest is empty.
+public struct ReadTimeZoneRequest: Hashable, Sendable {
     public init() {}
 }
 
-/// TimeZoneResponse is the device's time zone.
-public struct TimeZoneResponse: Hashable, Sendable {
+/// ReadTimeZoneResponse is the device's time zone.
+public struct ReadTimeZoneResponse: Hashable, Sendable {
     /// Its IANA name, such as Asia/Kuala_Lumpur.
     public var name: String
 
@@ -294,7 +294,7 @@ extension DeleteSecretResponse: ProtoMessage {
     func write(to w: inout ProtoWriter) {}
 }
 
-extension TimeZoneRequest: ProtoMessage {
+extension ReadTimeZoneRequest: ProtoMessage {
     init(proto r: inout ProtoReader) throws {
         while let tag = try r.next() { try r.skip(tag.wire) }
         self.init()
@@ -303,7 +303,7 @@ extension TimeZoneRequest: ProtoMessage {
     func write(to w: inout ProtoWriter) {}
 }
 
-extension TimeZoneResponse: ProtoMessage {
+extension ReadTimeZoneResponse: ProtoMessage {
     init(proto r: inout ProtoReader) throws {
         var name: String = ""
         while let tag = try r.next() {

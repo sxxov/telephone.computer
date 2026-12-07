@@ -36,9 +36,9 @@ func TestHostAnswersAsItsFieldsSay(t *testing.T) {
 			if !errors.Is(err, tc.err) || read.GetFound().GetValue() != tc.token || (read.GetMissing() != nil) != tc.missing {
 				t.Errorf("ReadSecret = %v, %v; want token %q, missing %t, error %v", read, err, tc.token, tc.missing, tc.err)
 			}
-			zone, err := client.TimeZone(t.Context(), &corev1.TimeZoneRequest{})
+			zone, err := client.ReadTimeZone(t.Context(), &corev1.ReadTimeZoneRequest{})
 			if !errors.Is(err, tc.zoneErr) || zone.GetName() != tc.zone {
-				t.Errorf("TimeZone = %v, %v; want %q, error %v", zone, err, tc.zone, tc.zoneErr)
+				t.Errorf("ReadTimeZone = %v, %v; want %q, error %v", zone, err, tc.zone, tc.zoneErr)
 			}
 		})
 	}

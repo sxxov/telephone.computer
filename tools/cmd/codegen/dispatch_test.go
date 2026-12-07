@@ -88,18 +88,18 @@ func TestWireBytesTheAppsDecode(t *testing.T) {
 		"secret_missing": &corev1.ReadSecretResponse{
 			Outcome: &corev1.ReadSecretResponse_Missing_{Missing: &corev1.ReadSecretResponse_Missing{}},
 		},
-		"time_zone": &corev1.TimeZoneResponse{Name: "UTC"},
+		"time_zone": &corev1.ReadTimeZoneResponse{Name: "UTC"},
 		// A chat with no activity the phone knows: no time, which the apps decode as none.
 		"inbox_row_no_activity": &corev1.InboxRow{Key: "a", Kind: corev1.ChatKind_CHAT_KIND_DIRECT,
 			Preview: &corev1.InboxPreview{Preview: &corev1.InboxPreview_Empty_{Empty: &corev1.InboxPreview_Empty{}}}},
 	}
 	lines := map[string]string{
-		"delimited":            encodeDelimitedHex(t, values["changes"], values["time_zone"]),
-		"method_send":          hex.EncodeToString([]byte(corev1.ChatServiceSendProcedure)),
-		"method_read_secret":   hex.EncodeToString([]byte(corev1.PlatformHostServiceReadSecretProcedure)),
-		"method_write_secret":  hex.EncodeToString([]byte(corev1.PlatformHostServiceWriteSecretProcedure)),
-		"method_delete_secret": hex.EncodeToString([]byte(corev1.PlatformHostServiceDeleteSecretProcedure)),
-		"method_time_zone":     hex.EncodeToString([]byte(corev1.PlatformHostServiceTimeZoneProcedure)),
+		"delimited":             encodeDelimitedHex(t, values["changes"], values["time_zone"]),
+		"method_send":           hex.EncodeToString([]byte(corev1.ChatServiceSendProcedure)),
+		"method_read_secret":    hex.EncodeToString([]byte(corev1.PlatformHostServiceReadSecretProcedure)),
+		"method_write_secret":   hex.EncodeToString([]byte(corev1.PlatformHostServiceWriteSecretProcedure)),
+		"method_delete_secret":  hex.EncodeToString([]byte(corev1.PlatformHostServiceDeleteSecretProcedure)),
+		"method_read_time_zone": hex.EncodeToString([]byte(corev1.PlatformHostServiceReadTimeZoneProcedure)),
 	}
 	for name, m := range values {
 		lines[name] = golden.EncodeHex(t, m)
@@ -205,11 +205,11 @@ func TestTheHostClientCallsTheAppAndDecodesItsAnswer(t *testing.T) {
 
 	refused := errors.New("locked")
 	failing := corev1.NewPlatformHostServiceClient(func(string, []byte) ([]byte, error) { return nil, refused })
-	if got, err := failing.TimeZone(t.Context(), &corev1.TimeZoneRequest{}); got != nil || !errors.Is(err, refused) {
+	if got, err := failing.ReadTimeZone(t.Context(), &corev1.ReadTimeZoneRequest{}); got != nil || !errors.Is(err, refused) {
 		t.Errorf("a failed call = %v, %v; want nil and the app's error", got, err)
 	}
 	garbled := corev1.NewPlatformHostServiceClient(func(string, []byte) ([]byte, error) { return []byte{0xff}, nil })
-	if got, err := garbled.TimeZone(t.Context(), &corev1.TimeZoneRequest{}); got != nil || err == nil {
+	if got, err := garbled.ReadTimeZone(t.Context(), &corev1.ReadTimeZoneRequest{}); got != nil || err == nil {
 		t.Errorf("an answer that does not decode = %v, %v; want nil and an error", got, err)
 	}
 }
@@ -248,15 +248,15 @@ func TestAHostCallEndsWithItsContext(t *testing.T) {
 					defer time.AfterFunc(tc.endAfter, func() { cancel(stop) }).Stop()
 				}
 				start := time.Now()
-				got, err := host.TimeZone(ctx, &corev1.TimeZoneRequest{})
+				got, err := host.ReadTimeZone(ctx, &corev1.ReadTimeZoneRequest{})
 				if tc.want == nil && (err != nil || got.GetName() != "UTC") {
-					t.Errorf("TimeZone = %v, %v; want UTC", got, err)
+					t.Errorf("ReadTimeZone = %v, %v; want UTC", got, err)
 				}
 				if tc.want != nil && (got != nil || !errors.Is(err, tc.want)) {
-					t.Errorf("TimeZone = %v, %v; want nil and the context's cause", got, err)
+					t.Errorf("ReadTimeZone = %v, %v; want nil and the context's cause", got, err)
 				}
 				if took, most := time.Since(start), min(tc.answerAfter, tc.endAfter); took > most {
-					t.Errorf("TimeZone returned after %v, want by %v", took, most)
+					t.Errorf("ReadTimeZone returned after %v, want by %v", took, most)
 				}
 				// The app's late answer arrives, and goes nowhere.
 				time.Sleep(tc.answerAfter)

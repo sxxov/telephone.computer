@@ -20,7 +20,7 @@ const Deadline = 5 * time.Second
 func ReadZone(ctx context.Context, host corev1.PlatformHostService) (*time.Location, error) {
 	ctx, cancel := context.WithTimeout(ctx, Deadline)
 	defer cancel()
-	res, err := host.TimeZone(ctx, &corev1.TimeZoneRequest{})
+	res, err := host.ReadTimeZone(ctx, &corev1.ReadTimeZoneRequest{})
 	if err != nil {
 		return nil, fmt.Errorf("read the time zone: %w", err)
 	}

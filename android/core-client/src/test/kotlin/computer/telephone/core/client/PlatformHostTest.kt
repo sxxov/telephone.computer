@@ -16,14 +16,14 @@ class PlatformHostTest {
             assertEquals(Secret.SESSION_TOKEN, it.secret)
             ReadSecretResponse.Found(value = "t")
         }
-        host.onTimeZone = { TimeZoneResponse(name = "UTC") }
+        host.onReadTimeZone = { ReadTimeZoneResponse(name = "UTC") }
         host.onWriteSecret = {}
         val method = "/core.v1.PlatformHostService/"
         val request = readWire("secret_request")
         assertContentEquals(readWire("secret_found"), host.answer(method + "ReadSecret", request))
         host.onReadSecret = { ReadSecretResponse.Missing }
         assertContentEquals(readWire("secret_missing"), host.answer(method + "ReadSecret", request))
-        assertContentEquals(readWire("time_zone"), host.answer(method + "TimeZone", ByteArray(0)))
+        assertContentEquals(readWire("time_zone"), host.answer(method + "ReadTimeZone", ByteArray(0)))
         assertContentEquals(ByteArray(0), host.answer(method + "WriteSecret", request))
         val unknown = assertFailsWith<CoreAPIException.Malformed> { host.answer(method + "Nope", ByteArray(0)) }
         assertEquals("unknown method ${method}Nope", unknown.message)

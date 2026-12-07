@@ -22,8 +22,8 @@ service PlatformHostService {
   rpc WriteSecret(WriteSecretRequest) returns (WriteSecretResponse);
   // DeleteSecret deletes a secret, if there is one.
   rpc DeleteSecret(DeleteSecretRequest) returns (DeleteSecretResponse);
-  // TimeZone names the device's time zone, which decides where a day ends for the core.
-  rpc TimeZone(TimeZoneRequest) returns (TimeZoneResponse);
+  // ReadTimeZone names the device's time zone, which decides where a day ends for the core.
+  rpc ReadTimeZone(ReadTimeZoneRequest) returns (ReadTimeZoneResponse);
   // PostNotifications shows each chat's notification, replacing the one this app last showed for that chat, so a
   // repeated call shows each message once. Its request is the one host call that carries content (C21): the
   // implementation hands it to the OS notification and nowhere else, never to a log, a store or an error.
@@ -87,11 +87,11 @@ message DeleteSecretRequest {
 // DeleteSecretResponse is empty: the store holds no such secret now.
 message DeleteSecretResponse {}
 
-// TimeZoneRequest is empty.
-message TimeZoneRequest {}
+// ReadTimeZoneRequest is empty.
+message ReadTimeZoneRequest {}
 
-// TimeZoneResponse is the device's time zone.
-message TimeZoneResponse {
+// ReadTimeZoneResponse is the device's time zone.
+message ReadTimeZoneResponse {
   // Its IANA name, such as Asia/Kuala_Lumpur.
   string name = 1 [(privacy.v1.sensitivity) = SENSITIVITY_NONE];
 }

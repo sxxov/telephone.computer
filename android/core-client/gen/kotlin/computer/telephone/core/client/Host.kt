@@ -167,23 +167,23 @@ data object DeleteSecretResponse : ProtoCodec<DeleteSecretResponse> {
     override fun write(w: ProtoWriter, value: DeleteSecretResponse) {}
 }
 
-// TimeZoneRequest is empty.
-data object TimeZoneRequest : ProtoCodec<TimeZoneRequest> {
-    override fun read(r: ProtoReader): TimeZoneRequest {
+// ReadTimeZoneRequest is empty.
+data object ReadTimeZoneRequest : ProtoCodec<ReadTimeZoneRequest> {
+    override fun read(r: ProtoReader): ReadTimeZoneRequest {
         while (true) r.skip(r.next() ?: break)
         return this
     }
 
-    override fun write(w: ProtoWriter, value: TimeZoneRequest) {}
+    override fun write(w: ProtoWriter, value: ReadTimeZoneRequest) {}
 }
 
-// TimeZoneResponse is the device's time zone.
-data class TimeZoneResponse(
+// ReadTimeZoneResponse is the device's time zone.
+data class ReadTimeZoneResponse(
     // Its IANA name, such as Asia/Kuala_Lumpur.
     val name: String = "",
 ) {
-    companion object : ProtoCodec<TimeZoneResponse> {
-        override fun read(r: ProtoReader): TimeZoneResponse {
+    companion object : ProtoCodec<ReadTimeZoneResponse> {
+        override fun read(r: ProtoReader): ReadTimeZoneResponse {
             var name = ""
             while (true) {
                 val tag = r.next() ?: break
@@ -192,10 +192,10 @@ data class TimeZoneResponse(
                     else -> r.skip(tag)
                 }
             }
-            return TimeZoneResponse(name = name)
+            return ReadTimeZoneResponse(name = name)
         }
 
-        override fun write(w: ProtoWriter, value: TimeZoneResponse) {
+        override fun write(w: ProtoWriter, value: ReadTimeZoneResponse) {
             w.string(1, value.name)
         }
     }

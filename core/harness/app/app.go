@@ -15,8 +15,8 @@ import (
 // ErrLocked is a keychain the app cannot read, as before the device's first unlock.
 var ErrLocked = errors.New("the keychain is locked")
 
-// ErrNoZone is a host that does not answer TimeZone, as an app that has not implemented it.
-var ErrNoZone = errors.New("the host does not answer TimeZone")
+// ErrNoZone is a host that does not answer ReadTimeZone, as an app that has not implemented it.
+var ErrNoZone = errors.New("the host does not answer ReadTimeZone")
 
 // Host answers the platform host's calls as the app does: the session token, or none, or a keychain it cannot read,
 // or, as no app should, an answer with no outcome; and the device's time zone, UTC unless it names one, or no answer.
@@ -73,7 +73,7 @@ func (h Host) Call(procedure string, req []byte) ([]byte, error) {
 		return proto.Marshal(&corev1.ReadSecretResponse{
 			Outcome: &corev1.ReadSecretResponse_Found_{Found: &corev1.ReadSecretResponse_Found{Value: value}},
 		})
-	case corev1.PlatformHostServiceTimeZoneProcedure:
+	case corev1.PlatformHostServiceReadTimeZoneProcedure:
 		if h.NoZone {
 			return nil, ErrNoZone
 		}
@@ -81,7 +81,7 @@ func (h Host) Call(procedure string, req []byte) ([]byte, error) {
 		if zone == "" {
 			zone = "UTC"
 		}
-		return proto.Marshal(&corev1.TimeZoneResponse{Name: zone})
+		return proto.Marshal(&corev1.ReadTimeZoneResponse{Name: zone})
 	}
 	return nil, fmt.Errorf("the tests' host does not answer %s", procedure)
 }

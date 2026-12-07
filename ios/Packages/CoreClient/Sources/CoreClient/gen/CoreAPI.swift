@@ -497,8 +497,8 @@ public protocol PlatformHost: Sendable {
     func writeSecret(_ request: WriteSecretRequest) throws
     /// DeleteSecret deletes a secret, if there is one.
     func deleteSecret(_ request: DeleteSecretRequest) throws
-    /// TimeZone names the device's time zone, which decides where a day ends for the core.
-    func timeZone() throws -> TimeZoneResponse
+    /// ReadTimeZone names the device's time zone, which decides where a day ends for the core.
+    func readTimeZone() throws -> ReadTimeZoneResponse
     /// PostNotifications shows each chat's notification, replacing the one this app last showed for that chat, so a
     /// repeated call shows each message once. Its request is the one host call that carries content (C21): the
     /// implementation hands it to the OS notification and nowhere else, never to a log, a store or an error.
@@ -524,8 +524,8 @@ extension PlatformHost {
             var reader = ProtoReader(request)
             try deleteSecret(DeleteSecretRequest(proto: &reader))
             return DeleteSecretResponse().encoded()
-        case "/core.v1.PlatformHostService/TimeZone":
-            return try timeZone().encoded()
+        case "/core.v1.PlatformHostService/ReadTimeZone":
+            return try readTimeZone().encoded()
         case "/core.v1.PlatformHostService/PostNotifications":
             var reader = ProtoReader(request)
             try postNotifications(PostNotificationsRequest(proto: &reader))
@@ -553,8 +553,8 @@ public struct FakePlatformHost: PlatformHost {
     public var onDeleteSecret: @Sendable (DeleteSecretRequest) throws -> Void = { _ in throw CoreAPIError.unimplemented("deleteSecret") }
     public func deleteSecret(_ request: DeleteSecretRequest) throws { try onDeleteSecret(request) }
 
-    public var onTimeZone: @Sendable () throws -> TimeZoneResponse = { throw CoreAPIError.unimplemented("timeZone") }
-    public func timeZone() throws -> TimeZoneResponse { try onTimeZone() }
+    public var onReadTimeZone: @Sendable () throws -> ReadTimeZoneResponse = { throw CoreAPIError.unimplemented("readTimeZone") }
+    public func readTimeZone() throws -> ReadTimeZoneResponse { try onReadTimeZone() }
 
     public var onPostNotifications: @Sendable (PostNotificationsRequest) throws -> Void = { _ in throw CoreAPIError.unimplemented("postNotifications") }
     public func postNotifications(_ request: PostNotificationsRequest) throws { try onPostNotifications(request) }

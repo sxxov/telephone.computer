@@ -502,8 +502,8 @@ interface PlatformHost {
     fun writeSecret(request: WriteSecretRequest)
     // DeleteSecret deletes a secret, if there is one.
     fun deleteSecret(request: DeleteSecretRequest)
-    // TimeZone names the device's time zone, which decides where a day ends for the core.
-    fun timeZone(): TimeZoneResponse
+    // ReadTimeZone names the device's time zone, which decides where a day ends for the core.
+    fun readTimeZone(): ReadTimeZoneResponse
     // PostNotifications shows each chat's notification, replacing the one this app last showed for that chat, so a
     // repeated call shows each message once. Its request is the one host call that carries content (C21): the
     // implementation hands it to the OS notification and nowhere else, never to a log, a store or an error.
@@ -526,7 +526,7 @@ fun PlatformHost.answer(method: String, request: ByteArray): ByteArray =
             deleteSecret(DeleteSecretRequest.read(ProtoReader(request)))
             encode(DeleteSecretResponse, DeleteSecretResponse)
         }
-        "/core.v1.PlatformHostService/TimeZone" -> encode(timeZone(), TimeZoneResponse)
+        "/core.v1.PlatformHostService/ReadTimeZone" -> encode(readTimeZone(), ReadTimeZoneResponse)
         "/core.v1.PlatformHostService/PostNotifications" -> {
             postNotifications(PostNotificationsRequest.read(ProtoReader(request)))
             encode(PostNotificationsResponse, PostNotificationsResponse)
@@ -553,9 +553,9 @@ class FakePlatformHost : PlatformHost {
 
     override fun deleteSecret(request: DeleteSecretRequest) = onDeleteSecret(request)
 
-    var onTimeZone: () -> TimeZoneResponse = { throw CoreAPIException.Unimplemented("timeZone") }
+    var onReadTimeZone: () -> ReadTimeZoneResponse = { throw CoreAPIException.Unimplemented("readTimeZone") }
 
-    override fun timeZone(): TimeZoneResponse = onTimeZone()
+    override fun readTimeZone(): ReadTimeZoneResponse = onReadTimeZone()
 
     var onPostNotifications: (PostNotificationsRequest) -> Unit = { throw CoreAPIException.Unimplemented("postNotifications") }
 

@@ -7,9 +7,9 @@ import computer.telephone.core.client.PlatformHost
 import computer.telephone.core.client.PostNotificationsRequest
 import computer.telephone.core.client.ReadSecretRequest
 import computer.telephone.core.client.ReadSecretResponse
+import computer.telephone.core.client.ReadTimeZoneResponse
 import computer.telephone.core.client.RemoveNotificationsRequest
 import computer.telephone.core.client.Secret
-import computer.telephone.core.client.TimeZoneResponse
 import computer.telephone.core.client.WriteSecretRequest
 import java.io.File
 import java.io.FileOutputStream
@@ -76,7 +76,7 @@ class DeviceHost(
         }
     }
 
-    override fun timeZone() = TimeZoneResponse(name = TimeZone.getDefault().id)
+    override fun readTimeZone() = ReadTimeZoneResponse(name = TimeZone.getDefault().id)
 
     // This host draws no notification, and answers rather than refuses, so the core's notify pass never fails on it.
     override fun postNotifications(request: PostNotificationsRequest) = Unit

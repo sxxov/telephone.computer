@@ -7,9 +7,9 @@ import computer.telephone.core.client.FakePlatformHost
 import computer.telephone.core.client.LifecycleServiceClient
 import computer.telephone.core.client.ObserveTimelineRequest
 import computer.telephone.core.client.Observed
+import computer.telephone.core.client.ReadTimeZoneResponse
 import computer.telephone.core.client.SendRequest
 import computer.telephone.core.client.StartRequest
-import computer.telephone.core.client.TimeZoneResponse
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -21,7 +21,7 @@ import java.time.ZoneId
 class GoCoreTransportTest {
     // The host names the device's time zone, as the app does: the core reads it each time a timeline opens.
     private val host =
-        FakePlatformHost().apply { onTimeZone = { TimeZoneResponse(name = ZoneId.systemDefault().id) } }
+        FakePlatformHost().apply { onReadTimeZone = { ReadTimeZoneResponse(name = ZoneId.systemDefault().id) } }
     private val transport = GoCoreTransport(host)
     private val core = CoreAPIClient(transport)
     private val lifecycle = LifecycleServiceClient(transport)

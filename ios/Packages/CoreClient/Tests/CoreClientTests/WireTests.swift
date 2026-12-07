@@ -98,12 +98,12 @@ struct WireTests {
             #expect(request.secret == .sessionToken)
             return .found(.init(value: "t"))
         }
-        host.onTimeZone = { TimeZoneResponse(name: "UTC") }
+        host.onReadTimeZone = { ReadTimeZoneResponse(name: "UTC") }
         host.onWriteSecret = { _ in }
         let read = try #require(String(bytes: Golden.readWire("method_read_secret"), encoding: .utf8))
         let write = try #require(String(bytes: Golden.readWire("method_write_secret"), encoding: .utf8))
         let delete = try #require(String(bytes: Golden.readWire("method_delete_secret"), encoding: .utf8))
-        let timeZone = try #require(String(bytes: Golden.readWire("method_time_zone"), encoding: .utf8))
+        let timeZone = try #require(String(bytes: Golden.readWire("method_read_time_zone"), encoding: .utf8))
         let unknown = read + "Nope"
         #expect(
             try host.answer(read, Golden.readWire("secret_request")) == Golden.readWire("secret_found")
