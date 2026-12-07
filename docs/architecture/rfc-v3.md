@@ -672,6 +672,7 @@ ios/                                   project.yml (XcodeGen; no hand-edited pbx
   Packages/CoreClient/                 generated client over the xcframework + a generated fake for previews and tests
   Packages/DesignSystem/               generated tokens, ~20 components, previews
   Packages/Features/<Area>/            Chats, Conversation, Spaces, Settings, FirstRun, Search, Memories, Billing
+  Packages/Media/                      the one preparer: a pick becomes what the chat accepts, by the platform's codecs
   Extensions/NotificationService/      slim core, Wake with a doorbell
   Extensions/PairingLiveActivity/      kept
 android/                               one Gradle build

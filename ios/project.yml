@@ -13,6 +13,8 @@ packages:
     path: Packages/DesignSystem
   Features:
     path: Packages/Features
+  Media:
+    path: Packages/Media
 targets:
   Telephone:
     type: application
@@ -22,6 +24,7 @@ targets:
       - package: CoreBinding
       - package: CoreClient
       - package: Features
+      - package: Media
     scheme: {}
     info:
       path: App/Info.plist

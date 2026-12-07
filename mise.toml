@@ -273,6 +273,11 @@ depends = ["build:core:ios"]
 dir = "ios/Packages/CoreBinding"
 run = "go run {{config_root}}/tools/cmd/heavy xcodebuild test -quiet -scheme CoreBinding {{vars.ios_simulator}} -derivedDataPath {{config_root}}/.build/ios-core-binding"
 
+[tasks."test:media:ios"]
+description = "Run ios/Packages/Media's tests on the iPhone 17 Simulator: the platform's codecs prepare each kind of fixture"
+dir = "ios/Packages/Media"
+run = "go run {{config_root}}/tools/cmd/heavy xcodebuild test -quiet -scheme Media {{vars.ios_simulator}} -derivedDataPath {{config_root}}/.build/ios-media"
+
 # The iOS app (ios/project.yml, RFC 6.2). XcodeGen writes the project, which is never committed, and xcodebuild keeps
 # its derived data in .build/ios.
 [tasks."build:ios:project"]
