@@ -1,0 +1,28 @@
+Subject: [PATCH] handlewhatsapp: hide the placeholder of a message deleted for me
+
+Upstream: not sent. The pull request below is the owner's to send (O-2).
+
+A message the user deletes for themselves on their phone ("Delete for me") vanishes from WhatsApp without a trace,
+on that phone and on every linked device. A delete for everyone is different: it leaves "This message was deleted"
+in its place. `handleWADeleteForMe` queues the first as a `MessageRemove` with `OnlyForMe` set, which bridgev2 sends
+as a plain redaction, so a client that draws a placeholder for a redacted event (as Beeper and most Matrix clients do)
+shows "This message was deleted" for a message the chat on the phone shows nothing for.
+
+bridgev2 already carries the distinction: `simplevent.MessageRemove.HidePlaceholder` (`RemoteMessageRemoveWithoutPlaceholder`)
+makes the redaction say `com.beeper.dont_render_redacted_placeholder`. This sets it for a delete for me. A delete for
+everyone (a revoke) is unchanged and keeps its placeholder.
+---
+--- a/pkg/connector/handlewhatsapp.go
++++ b/pkg/connector/handlewhatsapp.go
+@@ -773,8 +773,9 @@
+ 			PortalKey: wa.makeWAPortalKey(chatJID),
+ 			Timestamp: evt.Timestamp,
+ 		},
+-		TargetMessage: waid.MakeMessageID(chatJID, senderJID, evt.MessageID),
+-		OnlyForMe:     true,
++		TargetMessage:   waid.MakeMessageID(chatJID, senderJID, evt.MessageID),
++		OnlyForMe:       true,
++		HidePlaceholder: true,
+ 	}).Success
+ }
+

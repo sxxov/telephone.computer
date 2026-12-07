@@ -773,8 +773,9 @@ func (wa *WhatsAppClient) handleWADeleteForMe(ctx context.Context, evt *events.D
 			PortalKey: wa.makeWAPortalKey(chatJID),
 			Timestamp: evt.Timestamp,
 		},
-		TargetMessage: waid.MakeMessageID(chatJID, senderJID, evt.MessageID),
-		OnlyForMe:     true,
+		TargetMessage:   waid.MakeMessageID(chatJID, senderJID, evt.MessageID),
+		OnlyForMe:       true,
+		HidePlaceholder: true,
 	}).Success
 }
 

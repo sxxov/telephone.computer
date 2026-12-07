@@ -14,6 +14,7 @@ import (
 	"go.mau.fi/whatsmeow/appstate"
 	"go.mau.fi/whatsmeow/proto/waE2E"
 	"go.mau.fi/whatsmeow/proto/waHistorySync"
+	"go.mau.fi/whatsmeow/proto/waSyncAction"
 	"go.mau.fi/whatsmeow/types"
 	"go.mau.fi/whatsmeow/types/events"
 	"google.golang.org/protobuf/proto"
@@ -208,6 +209,43 @@ func TestAFirstReadHereReadsEveryMessageTheUserHadNotRead(t *testing.T) {
 			})
 		})
 	}
+}
+
+// The pairing-history case's account links, and its phone sends the long chat with three messages it received. The
+// user deletes the middle one for themselves on the phone, which WhatsApp tells the companion as an app-state mutation.
+// The message leaves no row here, as it leaves no trace in WhatsApp: "This message was deleted" is a delete for
+// everyone's.
+func TestADeleteForMeOnThePhoneLeavesNoTraceOfTheMessage(t *testing.T) {
+	t.Parallel()
+	entries := phone.ReadRecordedCase(t, "pairing-history")
+	notice, chunk := findRecentHistory(t, entries)
+	synctest.Test(t, func(t *testing.T) {
+		h := linkHistory(t, notice)
+		conv := h.pushReceived(chunk, 3, 0, time.Now().Add(-time.Hour))
+		time.Sleep(settle)
+		held := listHistoryIDs(conv.GetMessages())
+		if got := h.listMessageIDs(longChat); !slices.Equal(got, held) {
+			t.Fatalf("before the delete the core holds %v; want the phone's %v", got, held)
+		}
+
+		deleted := held[1]
+		err := h.server.ServeAppState(h.client.Client.Store.GetJID(), &events.AppState{
+			Index: []string{appstate.IndexDeleteMessageForMe, longChat.String(), deleted, "0", "0"},
+			SyncActionValue: &waSyncAction.SyncActionValue{Timestamp: proto.Int64(time.Now().UnixMilli()),
+				DeleteMessageForMeAction: &waSyncAction.DeleteMessageForMeAction{DeleteMedia: proto.Bool(false)}},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		synctest.Wait()
+		want := []string{held[0], held[2]}
+		if got := h.listMessageIDs(longChat); !slices.Equal(got, want) {
+			t.Errorf("after a delete for me of %s the core holds %v; want %v, no row of it", deleted, got, want)
+		}
+		if errs := h.started.logged.String(); errs != "" {
+			t.Errorf("bridgev2 or the connector logged errors: %s", errs)
+		}
+	})
 }
 
 // readOnPhone has the account's phone read its chat up to msg, which the chat received, with its read receipts off, as
