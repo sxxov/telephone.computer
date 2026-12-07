@@ -66,10 +66,10 @@ type DeviceServiceClient interface {
 	// a call within Pace of either sends none: a challenge already sent to the token serves, and a device that gets none
 	// calls again after Pace. A proven token rings only the device that proved it last: it leaves any other device that
 	// held it, another account's included, and that device's endpoints stop working. A device keeps endpoints for
-	// server/identity's linkedMax linked accounts at most: a new one past that replaces the endpoint set longest ago,
-	// which stops working. A token the gateway refuses, or one of another sender's project, answers FailedPrecondition,
-	// and so does a challenge that matches none sent to the token within server/identity's challengeFor: a restart
-	// forgets them, and the device calls again without one.
+	// server/identity's linkedMax linked accounts at most: a new one past that answers ResourceExhausted and evicts none,
+	// and KeepLinkedAccounts frees the slots of accounts the device no longer holds. A token the gateway refuses, or one
+	// of another sender's project, answers FailedPrecondition, and so does a challenge that matches none sent to the
+	// token within server/identity's challengeFor: a restart forgets them, and the device calls again without one.
 	SetPushRegistration(context.Context, *v1.SetPushRegistrationRequest) (*v1.SetPushRegistrationResponse, error)
 	// KeepLinkedAccounts deletes the calling device's push endpoints for every linked-account reference it omits.
 	KeepLinkedAccounts(context.Context, *v1.KeepLinkedAccountsRequest) (*v1.KeepLinkedAccountsResponse, error)
@@ -198,10 +198,10 @@ type DeviceServiceHandler interface {
 	// a call within Pace of either sends none: a challenge already sent to the token serves, and a device that gets none
 	// calls again after Pace. A proven token rings only the device that proved it last: it leaves any other device that
 	// held it, another account's included, and that device's endpoints stop working. A device keeps endpoints for
-	// server/identity's linkedMax linked accounts at most: a new one past that replaces the endpoint set longest ago,
-	// which stops working. A token the gateway refuses, or one of another sender's project, answers FailedPrecondition,
-	// and so does a challenge that matches none sent to the token within server/identity's challengeFor: a restart
-	// forgets them, and the device calls again without one.
+	// server/identity's linkedMax linked accounts at most: a new one past that answers ResourceExhausted and evicts none,
+	// and KeepLinkedAccounts frees the slots of accounts the device no longer holds. A token the gateway refuses, or one
+	// of another sender's project, answers FailedPrecondition, and so does a challenge that matches none sent to the
+	// token within server/identity's challengeFor: a restart forgets them, and the device calls again without one.
 	SetPushRegistration(context.Context, *v1.SetPushRegistrationRequest) (*v1.SetPushRegistrationResponse, error)
 	// KeepLinkedAccounts deletes the calling device's push endpoints for every linked-account reference it omits.
 	KeepLinkedAccounts(context.Context, *v1.KeepLinkedAccountsRequest) (*v1.KeepLinkedAccountsResponse, error)
