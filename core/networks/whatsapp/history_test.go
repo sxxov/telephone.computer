@@ -143,35 +143,14 @@ func TestAnOldWhatsAppChatKeepsItsUnreadCountAtPairing(t *testing.T) {
 	notice, chunk := findRecentHistory(t, entries)
 	synctest.Test(t, func(t *testing.T) {
 		h := linkHistory(t, notice)
-		pushed := proto.CloneOf(chunk)
-		conv := pushed.Conversations[slices.IndexFunc(pushed.Conversations, matchChat(longChat))]
-		received := slices.DeleteFunc(conv.Messages, func(msg *waHistorySync.HistorySyncMsg) bool {
-			return isNotice(msg) || msg.GetMessage().GetKey().GetFromMe()
-		})
 		const unread = 2
-		conv.Messages = makeMessages(received, unread, 0)
-		newest := time.Now().AddDate(0, -2, 0)
-		for i, msg := range conv.Messages {
-			msg.Message.MessageTimestamp = proto.Uint64(uint64(newest.Add(-time.Duration(i) * time.Minute).Unix()))
-		}
-		conv.LastMsgTimestamp = proto.Uint64(uint64(newest.Unix()))
-		conv.UnreadCount = proto.Uint32(unread)
-		pushed.Conversations = []*waHistorySync.Conversation{conv}
-		h.push(pushed, notice.Message.GetProtocolMessage().GetHistorySyncNotification(), 0)
+		conv := h.pushReceived(chunk, unread, unread, time.Now().AddDate(0, -2, 0))
 		time.Sleep(settle)
 
 		if got, want := h.listMessageIDs(longChat), listHistoryIDs(conv.GetMessages()); !slices.Equal(got, want) {
 			t.Fatalf("the core holds %d messages of the old chat; want the %d the phone sent", len(got), len(want))
 		}
-		var row coredb.Chat
-		err := h.started.store.Read(t.Context(), func(q *coredb.Queries) (err error) {
-			row, err = q.LoadChat(t.Context(), h.findKey(longChat))
-			return err
-		})
-		if err != nil {
-			t.Fatal(err)
-		}
-		if row.Unread != unread {
+		if row, _ := h.loadChat(longChat); row.Unread != unread {
 			t.Errorf("the old chat has %d unread messages; want %d", row.Unread, unread)
 		}
 	})
@@ -187,7 +166,7 @@ func TestAnOldWhatsAppChatKeepsItsUnreadCountAtPairing(t *testing.T) {
 //   - five unread after three read: a read for the five;
 //   - the same, read on the primary up to the third unread first (its own read-self receipt): a read for the last two;
 //   - more unread than the first screen's worth: a read for each message of that screen. The read position is just
-//     before the screen, since the messages the backfill queue brings later are older than it (What is wrong, slice 13).
+//     before the screen, since the messages the backfill queue brings later are older than it.
 func TestAFirstReadHereReadsEveryMessageTheUserHadNotRead(t *testing.T) {
 	t.Parallel()
 	entries := phone.ReadRecordedCase(t, "pairing-history")
@@ -207,20 +186,7 @@ func TestAFirstReadHereReadsEveryMessageTheUserHadNotRead(t *testing.T) {
 			t.Parallel()
 			synctest.Test(t, func(t *testing.T) {
 				h := linkHistory(t, notice)
-				pushed := proto.CloneOf(chunk)
-				conv := pushed.Conversations[slices.IndexFunc(pushed.Conversations, matchChat(longChat))]
-				received := slices.DeleteFunc(conv.Messages, func(msg *waHistorySync.HistorySyncMsg) bool {
-					return isNotice(msg) || msg.GetMessage().GetKey().GetFromMe()
-				})
-				conv.Messages = makeMessages(received, tc.held, 0)
-				newest := time.Now().Add(-time.Hour)
-				for i, msg := range conv.Messages {
-					msg.Message.MessageTimestamp = proto.Uint64(uint64(newest.Add(-time.Duration(i) * time.Minute).Unix()))
-				}
-				conv.LastMsgTimestamp = proto.Uint64(uint64(newest.Unix()))
-				conv.UnreadCount = proto.Uint32(uint32(tc.unread))
-				pushed.Conversations = []*waHistorySync.Conversation{conv}
-				h.push(pushed, notice.Message.GetProtocolMessage().GetHistorySyncNotification(), 0)
+				conv := h.pushReceived(chunk, tc.held, tc.unread, time.Now().Add(-time.Hour))
 				time.Sleep(settle)
 				if tc.readOnPhone > 0 {
 					h.readOnPhone(conv.Messages[tc.unread-tc.readOnPhone])
@@ -266,21 +232,13 @@ func (h *linkedHistory) readOnPhone(msg *waHistorySync.HistorySyncMsg) {
 // readNewestHere has the user read chat in this app up to its newest message, as the app does when it opens the chat,
 // and waits for bridgev2 to hand the read to the connector.
 func (h *linkedHistory) readNewestHere(chat types.JID) {
-	ctx := h.t.Context()
-	var row coredb.Chat
-	var parts []coredb.Message
-	err := h.started.store.Read(ctx, func(q *coredb.Queries) (err error) {
-		if row, err = q.LoadChat(ctx, h.findKey(chat)); err != nil {
-			return err
-		}
-		parts, err = q.ListChatParts(ctx, row.ID)
-		return err
-	})
-	if err != nil || len(parts) == 0 {
-		h.t.Fatalf("the parts of %s: %d, %v", chat, len(parts), err)
+	row, parts := h.loadChat(chat)
+	if len(parts) == 0 {
+		h.t.Fatalf("the core holds no message of %s", chat)
 	}
 	newest := parts[len(parts)-1]
-	if err := h.started.matrix.ReadViaOutbox(ctx, row.ID, newest.SourceID.String, newest.Part, time.Now()); err != nil {
+	err := h.started.matrix.ReadViaOutbox(h.t.Context(), row.ID, newest.SourceID.String, newest.Part, time.Now())
+	if err != nil {
 		h.t.Fatal(err)
 	}
 	synctest.Wait()
@@ -573,6 +531,27 @@ func (h *linkedHistory) push(chunk *waHistorySync.HistorySync, notice *waE2E.His
 	return kept
 }
 
+// pushReceived has the phone send chunk's long chat alone, made of held messages the chat received, a minute apart
+// and the newest at newest, the newest unread of them unread as its unread count says. It returns the chat as the
+// phone sent it.
+func (h *linkedHistory) pushReceived(chunk *waHistorySync.HistorySync, held, unread int,
+	newest time.Time) *waHistorySync.Conversation {
+	pushed := proto.CloneOf(chunk)
+	conv := pushed.Conversations[slices.IndexFunc(pushed.Conversations, matchChat(longChat))]
+	received := slices.DeleteFunc(conv.Messages, func(msg *waHistorySync.HistorySyncMsg) bool {
+		return isNotice(msg) || msg.GetMessage().GetKey().GetFromMe()
+	})
+	conv.Messages = makeMessages(received, held, 0)
+	for i, msg := range conv.Messages {
+		msg.Message.MessageTimestamp = proto.Uint64(uint64(newest.Add(-time.Duration(i) * time.Minute).Unix()))
+	}
+	conv.LastMsgTimestamp = proto.Uint64(uint64(newest.Unix()))
+	conv.UnreadCount = proto.Uint32(uint32(unread))
+	pushed.Conversations = []*waHistorySync.Conversation{conv}
+	h.push(pushed, h.notice.Message.GetProtocolMessage().GetHistorySyncNotification(), 0)
+	return conv
+}
+
 // keep has the phone keep chunk on the media host, and returns notice with what names the blob the fake's.
 func (h *linkedHistory) keep(chunk *waHistorySync.HistorySync,
 	notice *waE2E.HistorySyncNotification) *waE2E.HistorySyncNotification {
@@ -636,37 +615,36 @@ func (h *linkedHistory) findRequest(conv *waHistorySync.Conversation, sends []ph
 
 // listMessageIDs lists the WhatsApp ids of the messages the core holds of chat, in its timeline's order.
 func (h *linkedHistory) listMessageIDs(chat types.JID) []string {
-	var ids []string
-	err := h.started.store.Read(h.t.Context(), func(q *coredb.Queries) error {
-		row, err := q.LoadChat(h.t.Context(), h.findKey(chat))
-		if err != nil {
+	_, parts := h.loadChat(chat)
+	ids := make([]string, 0, len(parts))
+	for _, part := range parts {
+		source := part.SourceID.String
+		ids = append(ids, source[strings.LastIndex(source, ":")+1:])
+	}
+	return ids
+}
+
+// loadChat loads the core's row of chat and its parts, in its timeline's order.
+func (h *linkedHistory) loadChat(chat types.JID) (row coredb.Chat, parts []coredb.Message) {
+	ctx := h.t.Context()
+	err := h.started.store.Read(ctx, func(q *coredb.Queries) (err error) {
+		if row, err = q.LoadChat(ctx, h.findKey(chat)); err != nil {
 			return err
 		}
-		parts, err := q.ListChatParts(h.t.Context(), row.ID)
-		for _, part := range parts {
-			source := part.SourceID.String
-			ids = append(ids, source[strings.LastIndex(source, ":")+1:])
-		}
+		parts, err = q.ListChatParts(ctx, row.ID)
 		return err
 	})
 	if err != nil {
-		h.t.Fatalf("the messages of %s: %v", chat, err)
+		h.t.Fatalf("the chat %s: %v", chat, err)
 	}
-	return ids
+	return row, parts
 }
 
 // checkTagged checks the pinned chat is pinned and the archived chat archived in the core, and the long chat neither.
 func (h *linkedHistory) checkTagged(when string) {
 	for chat, want := range map[types.JID][2]bool{pinnedChat: {true, false}, archivedChat: {false, true},
 		longChat: {false, false}} {
-		var row coredb.Chat
-		err := h.started.store.Read(h.t.Context(), func(q *coredb.Queries) (err error) {
-			row, err = q.LoadChat(h.t.Context(), h.findKey(chat))
-			return err
-		})
-		if err != nil {
-			h.t.Fatalf("the chat %s: %v", chat, err)
-		}
+		row, _ := h.loadChat(chat)
 		if got := [2]bool{row.PinnedRank.Valid, row.Archived}; got != want {
 			h.t.Errorf("%s, the chat %s is pinned, archived: %v; want %v", when, chat, got, want)
 		}
