@@ -33,16 +33,15 @@ public struct Accepts: Hashable, Sendable {
         return mimeTypes.contains(essence) || mimeTypes.contains(type + "/*")
     }
 
-    /// The first MIME type of a file type, its own before its supertypes', that the chat takes. One file goes by
-    /// several names (an m4a is `audio/x-m4a` and, as MPEG-4 audio, `audio/mp4`), and a chat may list any one of them.
-    /// A file of no known type goes as plain bytes.
+    /// The MIME type a file of this type goes as. One file goes by several names (an m4a is `audio/x-m4a` and, as
+    /// MPEG-4 audio, `audio/mp4`), so a name the chat lists exactly wins, since that is the one the network knows;
+    /// otherwise the first a wildcard admits, the type's own before its supertypes'. A file of no known type goes as
+    /// plain bytes.
     func chooseMIMEType(of type: UTType?) -> String? {
-        guard let type else {
-            return admits("application/octet-stream") ? "application/octet-stream" : nil
-        }
-        let supertypes = type.supertypes.sorted { $0.identifier < $1.identifier }
-        let names = ([type] + supertypes).flatMap { $0.tags[.mimeType] ?? [] }
-        return (names.isEmpty ? ["application/octet-stream"] : names).first(where: admits)
+        let supertypes = type?.supertypes.sorted { $0.identifier < $1.identifier } ?? []
+        let named = ([type].compactMap(\.self) + supertypes).flatMap { $0.tags[.mimeType] ?? [] }
+        let names = named.isEmpty ? ["application/octet-stream"] : named
+        return names.first(where: mimeTypes.contains) ?? names.first(where: admits)
     }
 
     /// The scale, at most 1, that brings a frame of this size within the chat's bounds.
