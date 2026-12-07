@@ -40,4 +40,8 @@ textClipped, the dynamicType ones, EmptyState's glass), plus SU-2's fade on Sugg
   rows, are a keep.
 - CollectionTimeline, explained (2026-12-08): a cell waiting for reuse kept its UIHostingConfiguration. Its SwiftUI
   answered the textClipped pass, which walks every text size, with no element. The list now drops a cell's content
-  when the cell leaves the screen. The taller chat is back on the board, and its dynamicType keep is gone.
+  when the cell leaves the screen. The taller chat is back on the board, and its dynamicType keep is gone: "Dynamic
+  Type unsupported, no element" came and went with that textClipped in every V2-200 probe of hosted cells (p3, p5,
+  p6), dropping a leaving cell's content alone cleared both (p6's E2), and the board, its two-row room included,
+  audits without it (p8). Why it stayed with two rows before is not isolated. The chief architect rules whether this
+  change to the cell's lifetime stands, with the timeline benchmark's numbers before and after it.

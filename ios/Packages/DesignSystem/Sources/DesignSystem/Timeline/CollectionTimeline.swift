@@ -209,10 +209,9 @@ public struct CollectionTimeline<Row: ObservedRow, Cell: View>: UIViewRepresenta
             }
         }
 
-        /// Draws the row at path in cell, in the SwiftUI the list is given.
         private func draw(_ path: IndexPath, in cell: UICollectionViewCell) {
-            guard let row = feed?.rows[path.item], let draw = self.cell else { return }
-            cell.contentConfiguration = UIHostingConfiguration { draw(row) }.margins(.all, 0)
+            guard let row = feed?.rows[path.item], let makeCell = self.cell else { return }
+            cell.contentConfiguration = UIHostingConfiguration { makeCell(row) }.margins(.all, 0)
         }
 
         /// A cell off the screen lets go of its row's SwiftUI. Kept in the hidden cell, that SwiftUI still answers the
@@ -338,7 +337,6 @@ struct Placement {
             }
         }
 
-        /// The whole chat, taller than its room.
         static func makeTallerChat() -> some View {
             CollectionTimeline(feed: makeFeed(chat), cell: makeBubble).frame(height: screenRoom)
         }

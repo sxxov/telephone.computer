@@ -8,9 +8,9 @@ import UIKit
 /// its cells out as on screen; the cells take the text size from the traits, the list's SwiftUI from the environment.
 @MainActor
 struct CollectionTimelineTallerChatTests {
-    /// It opens at its newest row, whole, from the first snapshot (RFC 6.4).
+    /// From the first snapshot (RFC 6.4).
     @Test func aChatTallerThanItsRoomOpensAtItsNewestRow() throws {
-        try Self.openTallerChat { list, variant in
+        try Self.openTallerChatInEveryVariant { list, variant in
             #expect(list.contentSize.height > list.bounds.height, "\(variant.name)")
             #expect(abs(list.contentOffset.y - list.bottomOffset) < 0.5, "\(variant.name)")
             let last = list.numberOfItems(inSection: 0) - 1
@@ -21,9 +21,9 @@ struct CollectionTimelineTallerChatTests {
 
     /// Opening at the newest row takes the oldest rows off the screen, and the cells that drew them wait for reuse
     /// with no SwiftUI content: hosted text kept in a cell off the screen is what the accessibility audit read as
-    /// clipped, naming no element (proposal 0034). A cell the list shows again without dequeuing it draws its row.
+    /// clipped, naming no element (proposal 0034).
     @Test func onlyTheRowsOnTheScreenHoldContent() throws {
-        try Self.openTallerChat { list, variant in
+        try Self.openTallerChatInEveryVariant { list, variant in
             let shown = Set(list.visibleCells.map(ObjectIdentifier.init))
             let waiting = list.subviews.compactMap { $0 as? UICollectionViewCell }
                 .filter { !shown.contains(ObjectIdentifier($0)) }
@@ -37,8 +37,20 @@ struct CollectionTimelineTallerChatTests {
         }
     }
 
-    /// Opens the taller chat in each variant and hands its list, laid out, to check.
-    private static func openTallerChat(
+    /// UIKit shows a cell again without dequeuing it when its row leaves and returns within one layout pass, as the
+    /// list's settle at the bottom does when it opens, so a cell that let go of its row must draw it again.
+    @Test func aRowShownAgainWithinALayoutPassDrawsItsRow() throws {
+        try Self.openTallerChatInEveryVariant { list, variant in
+            list.contentOffset.y = -list.adjustedContentInset.top
+            list.layoutIfNeeded()
+            #expect(abs(list.contentOffset.y - list.bottomOffset) < 0.5, "\(variant.name)")
+            for cell in list.visibleCells {
+                #expect(cell.contentConfiguration != nil, "\(variant.name)")
+            }
+        }
+    }
+
+    private static func openTallerChatInEveryVariant(
         _ check: (AnchoredCollectionView, Variant) throws -> Void
     ) throws {
         let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
