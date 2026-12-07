@@ -475,41 +475,28 @@ func TestARefusalWithoutTheSignedOutDetailEndsNothing(t *testing.T) {
 	}
 }
 
-// answerLate answers each request through next once released is closed, as a server whose answer arrives late.
-type answerLate struct {
-	next     http.RoundTripper
-	released chan struct{}
-}
-
-func (a answerLate) RoundTrip(req *http.Request) (*http.Response, error) {
-	<-a.released
-	return a.next.RoundTrip(req)
-}
-
 // A refusal as signed out that arrives once a sign-in has started a new session refuses the last session's token, and
 // leaves the new one: Run reads the new session's state with it.
 func TestALateRefusalOfTheLastSessionLeavesTheNewOne(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		refusal, err1 := backend.RefuseSignedOut()
+		release := make(chan struct{})
 		refused, err2 := backend.RefuseState(refusal)
 		next, err3 := backend.AnswerState("", backend.MakePaidState(2), 24*time.Hour)
 		if err := errors.Join(err1, err2, err3); err != nil {
 			t.Fatal(err)
 		}
-		s := coreSQLite.Open(t)
-		stubbed := stub.New(t, refused, next)
-		late := answerLate{next: stubbed.Transport, released: make(chan struct{})}
+		stubbed := stub.New(t, stub.HoldUntil(refused, release), next)
 		keychain := app.NewKeychain("t")
-		host := app.Host{Keychain: keychain}
-		windows := New(s, NewClient(late, backend.Server, host.Serve()), host.Serve())
+		windows := newSync(coreSQLite.Open(t), stubbed.Transport, app.Host{Keychain: keychain})
 		stop := startWindows(t, windows)
 		defer stop()
 		synctest.Wait() // the first read of the state waits for its answer
 		if err := windows.StartSession(t.Context(), "t-2"); err != nil {
 			t.Fatal(err)
 		}
-		close(late.released)
+		close(release)
 		time.Sleep(2 * uploadBackoffMax)
 		synctest.Wait()
 		if token := keychain.ReadToken(); token != "t-2" {

@@ -63,9 +63,10 @@ func New(s *store.Store, client *Client, host corev1.PlatformHostService) *Sync 
 // could not reach the server, that pass is due no sooner than uploadBackoffMin from now, so a server that is down or
 // serves no uploads meets one window a pass, never every window due back to back. An upload the device cannot
 // authenticate, with a keychain it cannot read or with a session the server refused, ends the pass with its error and
-// leaves the window as it was; a refusal as signed out has Run end the session (refuseSession). Signed out, it ends the pass with ErrSignedOut, and forgets every window and every
-// chat's plan, the user's who signed out. A pass on a state read in a session that has since ended (StartSession,
-// CloseSession) plans and uploads nothing, and fails with errSessionEnded.
+// leaves the window as it was; a refusal as signed out has Run end the session (refuseSession). Signed out, it ends the
+// pass with ErrSignedOut, and forgets every window and every chat's plan, the user's who signed out. A pass on a state
+// read in a session that has since ended (StartSession, CloseSession) plans and uploads nothing, and fails with
+// errSessionEnded.
 func (s *Sync) Pass(ctx context.Context, assigned AssignedState, foreground bool) (time.Time, error) {
 	select {
 	case s.turn <- struct{}{}:

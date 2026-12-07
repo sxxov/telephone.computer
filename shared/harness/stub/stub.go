@@ -31,6 +31,8 @@ type Exchange struct {
 	check func(header http.Header, body []byte) error
 	// hung, in an exchange Hold makes, never answers.
 	hung bool
+	// release, in an exchange HoldUntil makes, is closed when it answers.
+	release <-chan struct{}
 }
 
 // Request is what a request must be to match: its method, its URL and its body. Headers never match, so a cassette
@@ -67,6 +69,13 @@ func Expect(method, url string, check func(header http.Header, body []byte) erro
 // context's error, as a request to a host that accepted the connection and went silent does.
 func Hold(e Exchange) Exchange {
 	e.hung = true
+	return e
+}
+
+// HoldUntil is e from a server whose answer arrives late: the request it takes waits until release is closed, then is
+// answered as e says, or fails with its context's error if that ends first.
+func HoldUntil(e Exchange, release <-chan struct{}) Exchange {
+	e.release = release
 	return e
 }
 
@@ -203,6 +212,13 @@ func (s *stub) RoundTrip(req *http.Request) (*http.Response, error) {
 	if e.hung {
 		<-req.Context().Done()
 		return nil, context.Cause(req.Context())
+	}
+	if e.release != nil {
+		select {
+		case <-e.release:
+		case <-req.Context().Done():
+			return nil, context.Cause(req.Context())
+		}
 	}
 	return e.Response.buildHTTPResponse(req), nil
 }

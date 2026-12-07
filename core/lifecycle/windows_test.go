@@ -155,7 +155,8 @@ func TestTheLifecycleDrivesTheMemoryWindows(t *testing.T) {
 				if tc.noServer {
 					url = ""
 				}
-				if _, err := c.Start(t.Context(), &corev1.StartRequest{DataDirectory: makeInstalledDirectory(t), ServerUrl: url}); err != nil {
+				req := &corev1.StartRequest{DataDirectory: makeInstalledDirectory(t), ServerUrl: url}
+				if _, err := c.Start(t.Context(), req); err != nil {
 					t.Fatal(errors.Join(err, closeLifecycle(c, br)))
 				}
 				errs := []error{c.store.Load().Write(t.Context(), backend.SeedHistory("alice", sentAt))}

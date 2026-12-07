@@ -22,9 +22,9 @@ import (
 	"telephone.computer/shared/refusal"
 )
 
-// RefuseSignedOut refuses a call without a live session (refusal.ErrSignIn): Gate's answer, and a handler's whose device
-// was signed out while the call ran. Its SignedOut detail lets the client tell a lost session from a provider token
-// refusal.
+// RefuseSignedOut refuses a call without a live session (refusal.ErrSignIn): Gate's answer, and a handler's whose
+// device was signed out while the call ran. Its SignedOut detail lets the client tell a lost session from a provider
+// token refusal.
 func RefuseSignedOut() error {
 	return refusal.BuildSignedOut()
 }

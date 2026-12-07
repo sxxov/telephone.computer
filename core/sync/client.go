@@ -49,7 +49,7 @@ type Client struct {
 	state apiv1connect.StateServiceClient
 	auth  apiv1connect.AuthServiceClient
 	// windows, which New sets, ends the session a call carried that our server refuses as signed out
-	// (refuseSession); a client with none only fails the call.
+	// (refuseSession).
 	windows *Sync
 }
 
@@ -180,8 +180,8 @@ func estimateUplink(req proto.Message) time.Duration {
 // outcome with errNoOutcome. Only Missing signs the device out. A call to a method that needs no session
 // (procedure.IsSessionFree) carries none, and reads nothing.
 //
-// It is the one place that reads our server's refusal of the session: a call refused with the SignedOut detail, whatever
-// its code or method, fails with errSessionRefused, and hands the session's end to the memory windows' Run
+// It is the one place that reads our server's refusal of the session: a call refused with the SignedOut detail,
+// whatever its code or method, fails with errSessionRefused, and hands the session's end to the memory windows' Run
 // (refuseSession), so every call that carries the session ends it alike. It counts the token's changes before it reads
 // the token, so the count it hands over is never newer than the token the call carried.
 func (c *Client) authorizeSession(host corev1.PlatformHostService) connect.UnaryInterceptorFunc {
@@ -190,10 +190,7 @@ func (c *Client) authorizeSession(host corev1.PlatformHostService) connect.Unary
 			if procedure.IsSessionFree(req.Spec().Procedure) {
 				return next(ctx, req)
 			}
-			var changes uint64
-			if c.windows != nil {
-				changes = c.windows.tokenChanges.Load()
-			}
+			changes := c.windows.tokenChanges.Load()
 			read, err := host.ReadSecret(ctx, &corev1.ReadSecretRequest{Secret: corev1.Secret_SECRET_SESSION_TOKEN})
 			if err != nil {
 				return nil, fmt.Errorf("read the session token: %w", err)
@@ -205,9 +202,7 @@ func (c *Client) authorizeSession(host corev1.PlatformHostService) connect.Unary
 				if !refusal.FindSignedOut(err) {
 					return res, err
 				}
-				if c.windows != nil {
-					c.windows.refuseSession(changes)
-				}
+				c.windows.refuseSession(changes)
 				return nil, fmt.Errorf("%w: %w", errSessionRefused, err)
 			case *corev1.ReadSecretResponse_Missing_:
 				return nil, ErrSignedOut

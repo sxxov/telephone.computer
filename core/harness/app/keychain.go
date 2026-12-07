@@ -2,9 +2,9 @@ package app
 
 import "sync"
 
-// Keychain is the device's keychain as it changes: a Host given one reads the session token from it, and its writes
-// and deletes change it, so a test sees the core sign out, or in again, and then call with what it holds. The core reads
-// it from several goroutines, so it is safe for concurrent use.
+// Keychain is the device's keychain as it changes: a Host given one reads the session token from it, and its writes and
+// deletes change it, so a test sees the core sign out, or in again, and then call with what it holds. The core reads it
+// from several goroutines, so it is safe for concurrent use.
 type Keychain struct {
 	mu    sync.Mutex
 	token string // "" for none

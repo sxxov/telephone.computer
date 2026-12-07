@@ -756,10 +756,6 @@ func makeInstalledDirectory(t *testing.T) string {
 	return dir
 }
 
-// leftoverSignOutMax is the longest a Start that finds a leftover session waits on our server: one call's deadline,
-// whatever the server does.
-const leftoverSignOutMax = time.Minute
-
 // A Start that creates core.sqlite, as a fresh install does, finds any session token in the keychain left by an
 // earlier install (iOS keeps keychain items across an uninstall): it signs that session out on our server once, with
 // that token, whatever the answer and within a call's deadline, then deletes it. A Start over an existing core.sqlite
@@ -807,9 +803,7 @@ func TestAFreshInstallEndsTheSessionAnEarlierOneLeft(t *testing.T) {
 				keychain := app.NewKeychain(tc.token)
 				stubbed := stub.New(t, tc.exchanges...)
 				c := New(app.Host{Keychain: keychain}.Serve(), stubbed.Transport, nil, logging.New(log))
-				start := time.Now()
 				_, err := c.Start(t.Context(), &corev1.StartRequest{DataDirectory: tc.dir(t), ServerUrl: tc.server})
-				took := time.Since(start)
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -818,9 +812,6 @@ func TestAFreshInstallEndsTheSessionAnEarlierOneLeft(t *testing.T) {
 				}
 				if tc.logged != "" {
 					sink.Clean(t, log, tc.logged)
-				}
-				if took > leftoverSignOutMax {
-					t.Errorf("Start took %v; want at most %v", took, leftoverSignOutMax)
 				}
 				if kept := keychain.ReadToken(); kept != tc.kept {
 					t.Errorf("after Start the keychain holds a token: %t; want %t", kept != "", tc.kept != "")

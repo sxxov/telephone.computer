@@ -15,11 +15,25 @@ import (
 
 	"telephone.computer/core/harness/app"
 	"telephone.computer/core/harness/backend"
+	"telephone.computer/core/store"
 	coresync "telephone.computer/core/sync"
 	apiv1 "telephone.computer/shared/gen/api/v1"
 	"telephone.computer/shared/harness/sink"
 	"telephone.computer/shared/harness/stub"
+	"telephone.computer/shared/harness/templates"
 )
+
+// coreSQLite is a fresh core.sqlite for each test, which the memory windows a client serves need.
+var coreSQLite = templates.New(store.Open)
+
+// newClient returns the core's server client over transport, signed in with the token "t", as the core builds it:
+// through the memory windows that end the session it carries.
+func newClient(t *testing.T, transport http.RoundTripper) *coresync.Client {
+	host := app.Host{Token: "t"}.Serve()
+	client := coresync.NewClient(transport, backend.Server, host)
+	coresync.New(coreSQLite.Open(t), client, host)
+	return client
+}
 
 // The server's answers are what the core's client reads from them: a receipt, a delay, a refusal with its code and
 // fields, a state under its ETag, and Not Modified to a read naming that ETag, each with its max-age; and a read that
@@ -42,7 +56,7 @@ func TestTheClientReadsTheServersAnswers(t *testing.T) {
 		t.Fatal(err)
 	}
 	stubbed := stub.New(t, answered, pending, refused, state, unchanged, failed)
-	client := coresync.NewClient(stubbed.Transport, backend.Server, app.Host{Token: "t"}.Serve())
+	client := newClient(t, stubbed.Transport)
 	if got, err := client.UploadWindow(t.Context(), req); err != nil || !proto.Equal(got, backend.Receipt) {
 		t.Errorf("the first upload = %v, %v; want the receipt", got, err)
 	}
@@ -79,7 +93,7 @@ func TestSentSaysWhenEachReadAndUploadReachedTheServer(t *testing.T) {
 		}
 		start := time.Now()
 		stubbed := stub.New(t, answered, state)
-		client := coresync.NewClient(stubbed.Transport, backend.Server, app.Host{Token: "t"}.Serve())
+		client := newClient(t, stubbed.Transport)
 		_, err1 = client.UploadWindow(t.Context(), req)
 		time.Sleep(time.Minute)
 		_, _, _, err2 = client.FetchState(t.Context(), "")
@@ -118,8 +132,7 @@ func TestAStateIsAnsweredOnlyToTheETagItNames(t *testing.T) {
 		t.Fatal(err)
 	}
 	failed := &sink.T{TB: t}
-	client := coresync.NewClient(stub.New(failed, unchanged).Transport, backend.Server,
-		app.Host{Token: "t"}.Serve())
+	client := newClient(t, stub.New(failed, unchanged).Transport)
 	if _, _, _, err := client.FetchState(t.Context(), `"6"`); err == nil {
 		t.Error("a read naming another ETag was answered")
 	}

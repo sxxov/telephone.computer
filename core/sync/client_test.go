@@ -20,6 +20,12 @@ import (
 	"telephone.computer/shared/window"
 )
 
+// newClient returns the server client of memory windows over a core.sqlite of their own, as the core builds it, over
+// transport, as the device signed in as h.
+func newClient(t *testing.T, transport http.RoundTripper, h app.Host) *Client {
+	return newSync(coreSQLite.Open(t), transport, h).client
+}
+
 // listBearers lists the Authorization each request the stub was sent carried.
 func listBearers(stubbed *http.Client) []string {
 	var out []string
@@ -65,7 +71,7 @@ func TestTheClientCallsWithTheSessionWithinItsDeadline(t *testing.T) {
 			t.Parallel()
 			synctest.Test(t, func(t *testing.T) {
 				stubbed := stub.New(t, tc.exchanges...)
-				client := NewClient(stubbed.Transport, backend.Server, tc.host.Serve())
+				client := newClient(t, stubbed.Transport, tc.host)
 				start := time.Now()
 				got, err := client.UploadWindow(t.Context(), req)
 				switch {
@@ -130,7 +136,7 @@ func TestTheClientReadsNoAnswerOverItsBound(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	client := NewClient(stub.New(t, long).Transport, backend.Server, app.Host{Token: "t"}.Serve())
+	client := newClient(t, stub.New(t, long).Transport, app.Host{Token: "t"})
 	if _, err := client.UploadWindow(t.Context(), req); connect.CodeOf(err) != connect.CodeResourceExhausted {
 		t.Errorf("an answer of %d bytes = %v; want it unread, as resource exhausted", answerBytesMax+1, err)
 	}
@@ -147,7 +153,7 @@ func TestTheClientFollowsNoRedirect(t *testing.T) {
 			t.Fatal(err)
 		}
 		stubbed := stub.New(t, moved)
-		client := NewClient(stubbed.Transport, backend.Server, app.Host{Token: "t"}.Serve())
+		client := newClient(t, stubbed.Transport, app.Host{Token: "t"})
 		if got, err := client.UploadWindow(t.Context(), req); err == nil {
 			t.Errorf("an upload answered %d = %v; want an error", status, got)
 		}
@@ -214,7 +220,7 @@ func TestOnlyTheSignedOutDetailMarksARefusedSession(t *testing.T) {
 			if err := errors.Join(err1, err2); err != nil {
 				t.Fatal(err)
 			}
-			client := NewClient(stub.New(t, exchange).Transport, backend.Server, app.Host{Token: "t"}.Serve())
+			client := newClient(t, stub.New(t, exchange).Transport, app.Host{Token: "t"})
 			_, err := client.UploadWindow(t.Context(), req)
 			if errors.Is(err, errSessionRefused) != tc.signedOut || connect.CodeOf(err) != tc.code {
 				t.Errorf("UploadWindow = %v; want refused as signed out %t, with %v", err, tc.signedOut, tc.code)
@@ -233,7 +239,7 @@ func TestSignOutCarriesTheSessionWithinItsDeadline(t *testing.T) {
 		}
 		stubbed := stub.New(t, stub.Hold(stub.Exchange{Request: stub.Request{Method: http.MethodPost,
 			URL: backend.Server + apiv1connect.AuthServiceSignOutProcedure, Body: body}}))
-		client := NewClient(stubbed.Transport, backend.Server, app.Host{Token: "session-" + sink.Sentinel}.Serve())
+		client := newClient(t, stubbed.Transport, app.Host{Token: "session-" + sink.Sentinel})
 		start := time.Now()
 		if _, err := client.SignOut(t.Context()); !errors.Is(err, errDeadline) {
 			t.Errorf("SignOut = %v; want %v", err, errDeadline)

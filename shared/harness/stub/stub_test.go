@@ -206,6 +206,42 @@ func TestAHungExchangeWaitsUntilTheRequestEnds(t *testing.T) {
 	})
 }
 
+// A held exchange takes its request as any other does, and answers it once released, however long that takes.
+func TestAHeldExchangeAnswersOnceReleased(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		stubbed := &sink.T{TB: t}
+		release := make(chan struct{})
+		client := New(stubbed, HoldUntil(buildExchange("GET", api, "", 200, "late"), release))
+		answered := make(chan string, 1)
+		go func() {
+			resp, err := client.Get(api)
+			if err != nil {
+				answered <- err.Error()
+				return
+			}
+			defer func() { _ = resp.Body.Close() }()
+			body, err := io.ReadAll(resp.Body)
+			answered <- string(body) + fmt.Sprint(err)
+		}()
+		start := time.Now()
+		time.Sleep(time.Hour)
+		synctest.Wait()
+		select {
+		case got := <-answered:
+			t.Fatalf("answered %q before the release", got)
+		default:
+		}
+		close(release)
+		if got := <-answered; got != "late<nil>" || time.Since(start) != time.Hour {
+			t.Errorf("answered %q after %v; want %q at the release, an hour in", got, time.Since(start), "late<nil>")
+		}
+		if failures := stubbed.End(); len(failures) != 0 {
+			t.Errorf("failed with %q; want the exchange taken", failures)
+		}
+	})
+}
+
 // A restarted server answers from its new stub alone, which knows nothing of the requests the last one took.
 func TestARestartedServerAnswersFromItsNewStub(t *testing.T) {
 	t.Parallel()
