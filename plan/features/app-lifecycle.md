@@ -274,6 +274,10 @@ already has `allowBackup="false"` and both backup rule files (V3-11's C102 part,
     default would share one chat's saved state with every other, and keying by the route would put the chat's key
     into the activity's saved state, which outlives the process. iOS's `NavigationStack(path:)` saves nothing unless
     asked, so slice 1 needs no twin.
+  - For the security engineer: `docs/product.md` NF-3 still says "no app-level encryption", while the Android host
+    now seals the session token with AES-GCM under a Keystore key, as host.proto and this file's Design ask (iOS's
+    keychain does the same inside the OS). V2-197 named its backup test in NF-3 and left that wording, which is
+    yours or the owner's to settle: "OS protection" may already cover a Keystore key.
   - Decided: a failed `Start` shows the core's error text under a fixed title. Start's errors name at most the data
     directory's path, never content (`core/lifecycle/lifecycle.go` `Start`).
 

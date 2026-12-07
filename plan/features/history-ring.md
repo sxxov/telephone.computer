@@ -136,6 +136,12 @@ How it works today, layer by layer.
   - While the chat is in full sync and still open, the gap is drawn dashed: "asking for more".
   - This deletes the boards' impossible samples and the `Int` parameters. Slice 3. How the ring reads is the
     owner's call (below).
+- **Slice 3's open ring, as built (V2-227), has three doubts for the art director.**
+  - At the bar's size the "asking" gap holds about one dash, and the filled arm's round caps eat into the 0.12 gap, so
+    open and asking are hard to tell apart. `share.ringOpenGap` and the dash are the art director's to set.
+  - The open-to-closed change is a cross-fade of two rings through `ContentSwitch`, not the gap sweeping shut.
+  - Android's accessibility value is two plurals, not the one string the ticket names (a count of one reads "1 message");
+    iOS builds the same words inline, since the package has no string resources.
 - **"Exact" means only that the phone has no more.** WhatsApp's flag is the phone's. A replacement phone (CN-7)
   holds less than the chat ever had, so no copy may say "the whole chat" or "all messages". The drawer says what the
   phone holds: "Your phone has no older ones".

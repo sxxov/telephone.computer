@@ -124,6 +124,15 @@ As built on 2026-12-04, after V2-04's three slices and their follow-ups (d316dc1
   - A login that connects after bridgev2 refuses a send with `ErrNotLoggedIn`, but before `WaitSend` commits
     (`outcome.go:39`), finds no waiting row in `SendBridgeStatus`, so the send waits for the next connect. Slice 4
     wakes the outbox after the wait commits if the login is connected by then.
+  - V2-179 is parked. In the unchanged app-sends setup, pairing connects the account before any Foreground.
+    Background runs, but its lifecycle `connected` flag is false, so it skips `holdConnections`.
+    The failing regression received one send on the fake phone and saw `SENT`. Lifecycle statement coverage in that
+    run shows no calls to `holdConnections` or `disconnectAccounts`. A `HoldOutbox` call only in
+    `disconnectAccounts` leaves this path open. Specify how Background holds the outbox when an account connected
+    outside Foreground, including during linking.
+  - Slice 4's rule to queue every disconnected login also covers `StateBadCredentials`. The unchanged
+    `TestASendOfASignedOutLoginFailsRatherThanWaits` passes and requires `FAILED_RETRYABLE` for that state.
+    The slice needs a claim-time rule for signed-out accounts if that behavior is to be preserved without a hand-over.
 - **Waiting sends never wake after a Foreground.**
   - The only wake is `SendBridgeStatus` seeing the login connected.
   - bridgev2 drops a connected state that repeats the last one within its TTL (bridgestate.go:310,
@@ -193,6 +202,22 @@ As built on 2026-12-04, after V2-04's three slices and their follow-ups (d316dc1
   - `core/store/chat.go#buildChatRow` always sends an empty `ChatCapabilities`, although `roomState.write` stores each
     chat's RoomFeatures. Every screen would hide Send.
   - `Send` never refuses `CHAT_READ_ONLY` or `TOO_LONG`, though chat.proto says those are its refusals (slice 11).
+  - **Slice 11 (V2-181) built the seven fields RoomFeatures states, with `TOO_LONG` and `KIND_NOT_ALLOWED`
+    (`core/store/capabilities.go`, `features.go`); `send` and `CHAT_READ_ONLY` do not fit its design and are not built.**
+    - `event.RoomFeatures` has no "the account may post" field. mautrix-whatsapp returns the same `whatsappCaps` for an
+      announcement group as for any group (`connector/capabilities.go#GetCapabilities`). "Only admins may post" is the
+      room's power levels: `wrapGroupInfo` sets `EventsDefault` to `adminPL` (`chatinfo.go:284`), and bridgev2 sends
+      `m.room.power_levels` through `SendState` (`portal.go:5132`). `core/bridge/intent.go#SendState` reads only name,
+      avatar, bridge info and features (`state.go#roomState.readEvent`), `GetPowerLevels` answers empty
+      (`bridge.go:246`), and rooms have no membership (`intent.go#EnsureJoined`), so neither the level to post, nor the
+      account's own level, nor "left the group" ever reaches core.sqlite.
+    - Left false, `ChatCapabilities.send` means a composer driven by it hides Send everywhere until this is built.
+    - A fix touches `core/bridge/state.go` (keep `events_default`, the account's own level and whether the account is in
+      the room, from the power levels and member list bridgev2 hands the Matrix side), a `core/store` migration and
+      query, and `BuildChatCapabilities`, which then sets `send` and lets `Send` refuse `CHAT_READ_ONLY`. The fake phone
+      also needs an announcement group (`IsAnnounce` in its group info). It wants the core engineer's word on the
+      column.
+    - Never derive `send` from the features present or from `portal.Metadata`.
 - **What a media send carries is wrong, and it is worked out on the wrong side.**
   - The core decodes image headers (`readImageSize`, which imports image/gif, jpeg, png and go.mau.fi/webp) but never
     sets a video's or a voice note's duration (`describeAttachment`). WhatsApp then shows 0:00
@@ -212,8 +237,13 @@ As built on 2026-12-04, after V2-04's three slices and their follow-ups (d316dc1
   `intent.DownloadMedia` reads it whole and whatsmeow's `Upload` copies it again. `StagedLimit` refuses files over
   100 MiB, though WhatsApp takes 2 GB documents. whatsmeow already has `UploadReader` (upload.go:115), but
   mautrix-whatsapp never streams, and our `DownloadMediaToFile` returns `errNoMedia`. Fix it upstream (slice 20).
-- **Erasing a chat leaves its sends' files on disk until the next start.** `intent.DeleteRoom` cascades the outbox
-  rows (0012_outbox.sql) and never unstages their files (slice 10).
+- **Erasing a chat leaves its sends' files on disk until the next start.** Fixed for `intent.DeleteRoom` by slice 10
+  (V2-180). Still open: `store.DeleteAccount` (`core/store/store.go`, an unlinked account's chats and
+  messages) cascades the outbox the same way and never deletes their staged files, which wait for `sweepStaged`.
+  `DeleteRoom` decodes the names inside its erase and fails the erase on a media it cannot decode, as
+  `releaseFromOutbox` does; slice 22's exclusive claim should keep the erase's delete in the same rule. Slice 8 keeps
+  the files of failed-retryable and `UNKNOWN` rows: if those rows leave the outbox, `ListChatStagedSends` widens with
+  `ListStagedSends`, or an erase misses their files.
 - **flushWaitingSends leaves a row it cannot read claimed until restart** (its "does not read back" branch). This
   goes with slice 6's rewrite.
 - **Delete-for-me cannot reach the user's other devices.** bridgev2 has no outgoing "delete for me" event (only the

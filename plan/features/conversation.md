@@ -232,6 +232,40 @@ Chief architect: if slice 4 cannot explain iOS's audit reporting `textClipped` w
     slice 4 brought you a finding that is not yet ruled, slice 6 stops before that preview and waits on your ruling.
     It is never trimmed, and gets no keep.
 
+The V2-198 200-row first-snapshot benchmark seeds replies and zero reactions. It measures the additional lookup, with aggregation under load still unmeasured. When measuring page sizes for V2-205, include a window with reactions to exercise the aggregation.
+
+V2-198 review found that the reaction read groups by source ID. A network that emits several parts for one message
+would repeat the reactions on every part, since the store drops the target part that bridgev2 supplies. WhatsApp emits
+one part per message. Before a multi-part network ships, conversation and whatsapp-fidelity should decide whether the
+reaction row keeps the target part or the timeline draws message-level reactions only on the first part, using the
+same first-part rule as quotes.
+
+V2-199 (slice 3) built the draft as designed, with these choices and doubts for the owner of this file:
+- `ObserveDraft` streams `ObserveDraftResponse {snapshot, rows, changes}` of one `Draft {key, text, reply_to_key,
+  revision}`, not a bare `Draft`. Codegen requires every server stream to have the observed-query shape, with a
+  `string key = 1` row (`tools/cmd/codegen/codegen.go#findObservedRow`). `key` is the chat key. The row is empty at
+  revision 0 while there is no draft, and absent once the chat is gone, as `ObserveChat` is.
+- `SetDraftResponse` is `Kept` or `Stale`, both empty: `ObserveDraft` already shows what stands. A key that names no
+  chat fails with `store.ErrNoChat`, as `Send` does.
+- A removal by `SetDraft` deletes the row, as the slice says. So after a removal, as after a send, any revision is
+  taken: a late write from a closed screen can bring back text that another screen cleared. Keeping an empty row with
+  its revision would close that gap without changing the API. Slice 10's one-at-a-time ordering covers a single
+  screen. Decide whether two screens clearing and typing at once matters.
+- `reply_to` is stored as the app gives it, unchecked. A target deleted after it was drafted leaves a key that
+  `Send` refuses (`errReplyNotHeld`). Slice 10 must clear the strip when `Send` refuses, or the core must drop the
+  reply when its target goes. Not decided here.
+- Draft writes use `Write`, not `Erase`, as an edit's overwrite does (`EditPart`). Overwritten or cleared draft text
+  may stay in WAL frames until a checkpoint reuses them. A chat's or an account's erase scrubs it
+  (`core/store/draft_test.go`). The security review may ask for `Erase` on a clear. That would truncate the WAL on
+  every clear, on the typing path.
+- The flow test (`core/flows/appsends/draft_test.go`) checks that no observer sees the sent text both as a row and as
+  a draft. It cannot tell two writes in a row from one, since both commit before any observer reads: a mutation that
+  moved the delete into a second write passed it. The one write is proven beside `outbox.go`
+  (`TestASendTakesItsChatsDraftInTheWriteThatMakesItsRow`): a trigger that refuses the draft's delete, or the row's
+  insert, must roll both back. It catches the delete moved to a later write and to an earlier one.
+- A future `Forward` must not reach `SendViaOutbox` as it stands, or it clears the target chat's draft. It needs a
+  write without the delete.
+
 ## Slices
 
 Every slice reads this file first. Every app slice has the art director judge its changed images (blocking). No slice

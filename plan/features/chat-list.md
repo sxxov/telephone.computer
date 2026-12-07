@@ -192,6 +192,113 @@ reads the server's `funded` from it. Nothing on the phone reads the assignments 
 - `media-and-chat-info` (also mine) owns `FetchMedia` and the cache, which avatars and the badge need.
 - `history-ring` and `suggestions` read slice 23's reader. Neither reads the held state another way.
 
+**WhatsApp's list, as checked** (V2-236, 2026-12-06). WhatsApp for Android 2.26.43.75 on `telephone-wa-primary`
+(Android 16, the test number). iOS not checked: no iPhone was at hand, so every answer is Android's and each says where
+an iOS slice must not assume it. Screenshots are in the main checkout's `docs/scratch/chat-list-whatsapp/`, cropped to
+the row or the bar. They show the test number's own chat (the one with itself), except
+`a-marked-unread-muted-trailing.png`, which is the trailing edge only (time, mute glyph, dot) of another chat, because
+the self chat cannot be muted.
+- **(a) Marked unread: answered (Android).** A solid green dot with no number, in the count's place; the time stays
+  grey. Muted makes no difference to the dot: it stays green, and the mute glyph sits to its left. So slice 3's "grey
+  when muted" has no Android precedent (see What is wrong). `a-marked-unread-unmuted-row.png`,
+  `a-marked-unread-muted-trailing.png`.
+- **(b) Ticks in a right-to-left row: answered (Android, Arabic).** The row mirrors: title and avatar on the right, the
+  time and the dot on the left. The own-message ticks move to the leading edge of the second line, before the preview,
+  and the glyph is not mirrored (the same slant as in the left-to-right row). `b-rtl-arabic-row-ticks.png`.
+- **(c) A voice note at the largest text: answered (Android).**
+  - The preview is a microphone glyph and the long form "Voice message (0:07)", after the ticks.
+  - At Android's own largest size (font scale 2.0) the long form still fits on one line, and the title truncates first.
+  - At 3.2, past what Settings offers, the preview truncates with an ellipsis ("Voice me…"). At no size does it
+    switch to the short form "0:07".
+  - The row never stacks: the title, time, ticks and preview stay on two lines at every size.
+  - `c-voice-note-row-default-text.png`, `c-voice-note-row-largest-android-setting-2-0.png`,
+    `c-voice-note-row-beyond-settings-3-2.png`.
+- **(d) A chat with no message: answered for a group (Android).**
+  - WhatsApp lets you create a group with no members, and its row has two lines, not one: a person-plus glyph and
+    "Add members to start chatting" as the second line, with the creation time on the first. Clear chat changes nothing.
+  - A one-to-one chat with no message has no row in WhatsApp at all, so the group is the only empty row there is.
+  - The quiet row of slice 3 (22 (d)) therefore keeps a second line, unlike its empty one, if a chat of ours ever
+    has no activity (a group with no messages is the case). Wording and glyph are WhatsApp's, so the core carries no
+    such text: the apps would word a kind, as they do for the preview.
+  - `d-new-group-no-message-row.png` (a group I made with no members and deleted afterwards).
+- **(e) A move while scrolled: not answered.** It needs a list long enough to scroll and a message from another
+  person into a chat lower in it. The test number has two chats and D8 has no second sender (see Owner below).
+- **(f) The Archived row: partly answered (Android).**
+  - One chat that was both marked unread and muted gave "Archived 1". Marked chats are counted, and a muted chat is
+    counted. `f-archived-row-counts-one-marked-muted-chat.png`.
+  - With nothing archived unread, the row stays and shows no number. `f-archived-row-nothing-unread.png`.
+  - Archiving that chat took it out of the Chats tab's badge (2 to 1).
+  - Open: chats or messages. A chat with two unread messages would tell, and none can be made (see Owner below).
+  - Also seen, for V2-273's (k): the archive screen carries the line "These chats stay archived when new messages are
+    received. Tap to change", so a setting decides whether an arrival unarchives.
+- **(g) Swipe and long-press: answered (Android).**
+  - There are no row swipes. A swipe toward the left changes the tab (to Updates); a swipe toward the right does
+    nothing.
+  - A long press starts selection mode. Its top bar, in order: Back and the count, Pin, Delete, Mute (or Unmute), Archive,
+    More. The self chat has no Mute.
+  - More, in order: Add chat shortcut, View contact (a person's chat only), Mark as unread (Mark as read when marked),
+    Select all, Lock chat, Add to Favorites, Add to list, Clear chat, Block (a person's chat only; Block was the last
+    item seen).
+  - Mute asks "Mute message notifications" with 8 hours (the default), 1 week and Always, then OK. That is
+    `MuteDuration`'s list exactly.
+  - Inside the archive, the same bar is Delete, Unarchive, More: no Pin and no Mute.
+  - `g-longpress-selection-bar-self-chat.png`, `g-longpress-overflow-menu-self-chat.png`.
+- **Slice 29's questions** (V2-273, 2026-12-06; WhatsApp for Android 2.26.43.75, the same build as above; iOS not
+  checked, no iPhone at hand, so every answer below is Android's). The test number has no sender (D8), so a missed call,
+  "someone added" and a message from another person into a chat could not be made. Where an own action stood in for
+  an arrival, the line says so. Four member-less groups of my own stood in for a long list, and were deleted after.
+  Screenshots are in the main checkout's `docs/scratch/chat-list-whatsapp/`, cropped to the test chats.
+- **(h) Pins: answered (Android).**
+  - **Order: the newest pin is on top.** I created A, B, C, D (D newest), then pinned B, then D, then A. The list read
+    A, D, B, with C below. That is neither creation order (D, C, B, A), nor oldest pin first (B, D, A), nor activity.
+    A message sent to B (the oldest pin) changed its time to 10:57 and left it last of the pins. The order held after a
+    force-stop and reopen. Pinned chats stay above every unpinned one, whatever its time.
+    `h-pin-order-newest-pin-first-after-send-to-oldest.png`.
+  - This is `PinChat`'s rule ("lowest rank − 1, so the newest pin is on top"), as the design has it. Slice 9's test
+    for 3 pins in another order should expect newest pin first. Observed once with three pins; the same phone made all
+    of them, so it does not show what a pin made on another device does (see What is wrong).
+  - **The limit is 3, and the refusal is a bottom sheet, not a toast.** A fourth pin (made from the selection bar's Pin)
+    pins nothing and opens a sheet with a pin illustration, the title "You can only pin 3 chats", the line "Pin extra
+    chats, customize your lists and more when you subscribe to WhatsApp Plus.", the green button "Explore WhatsApp
+    Plus", the grey button "Add to list instead", and a close X at the top right. The chat stays selected behind the
+    sheet. `h-fourth-pin-refusal-sheet.png`.
+  - The limit is for this free account; the sheet says a subscription raises it, so 3 is not a constant of the
+    protocol. Slice 7's `TOO_MANY` words must not name 3 or Plus (the core cannot know either).
+  - Also seen: archiving a pinned chat unpins it (the row came back with no pin glyph).
+- **(i) A draft in the row: answered (Android).**
+  - The row's second line becomes the word "Draft:" in green, then the text in the preview's grey, in place of the
+    last message and its ticks. `i-draft-row-self-chat.png`.
+  - **The row's time becomes the draft's save time** (11:02 PM, where the chat's last message was dated 11/4/26), and
+    **the chat moves up with it**: the self chat, which sat below a group last touched at 10:55 PM, rose above it,
+    staying under the pinned chats.
+  - Clearing the text restored the old preview, the old date and the old place, at once.
+  - In a group with no members, where the second line is "Add members to start chatting", a draft changed the time
+    (to 11:02 PM) and left that line as it was: the empty-group line wins over "Draft:". Not checked: a long draft
+    (truncation), a draft with a reply or a picked file, a draft in a pinned or an archived chat.
+  - Slice 20 is therefore not one preview case: WhatsApp's draft also sets the time and the order, so the core's
+    sort and `last_activity_at` must follow the draft's time too (see What is wrong).
+- **(j) A call or a group event as the newest item: partly answered (Android).**
+  - **Not answered:** a missed call (needs another person to call the test number; I would not ring a real contact),
+    and "someone added" (needs a real contact in the group). So the words of a call's row and its glyph are unrecorded.
+  - **A group event, as far as a member-less group shows it.** I renamed my group. The chat showed a centred line
+    'You changed the group name from "zz-v2273-C" to "zz-v2273-C-renamed"' and the row's time went to the event's time
+    (10:55 PM to 11:04 PM). The row's second line stayed "Add members to start chatting", so the event's own wording
+    in the row is unseen. The chat was already first among the unpinned, so whether an event moves a chat is also
+    unseen.
+  - Needed to finish: a second number, or the owner's phone, as in V2-236's digest line.
+- **(k) An archived chat gets a message: partly answered (Android; own actions stand in for an arrival).**
+  - The setting is **"Keep chats archived"**, under Settings, Chats, Archived chats ("Archived chats will remain
+    archived when you receive a new message"). The archive screen's line is the same switch: with it on the line reads
+    "These chats stay archived when new messages are received. Tap to change"; with it off, "These chats are
+    unarchived when new messages are received. Tap to change". It was on when I first saw it (I did not see the switch
+    before I touched it), so on is the default. `k-keep-chats-archived-setting-off.png`,
+    `k-archive-screen-keep-on-own-send-stays-archived.png`.
+  - **On:** an own group event (a rename) and an own send into an archived group each left it archived, with its time
+    updated. **Off:** the same rename brought the chat back to the main list.
+  - Not seen: a message from another person (no sender), an own send with the setting off, and muted chats.
+- Slice 7's, 9's, 20's and 27's builders: (j) is the open one. Until it is answered, slice 27's words and glyphs for a
+  call stay this file's belief.
+
 ## What is wrong
 
 **What I would delete, redesign or stop doing.**
@@ -204,6 +311,22 @@ reads the server's `funded` from it. Nothing on the phone reads the assignments 
   - So after a send the preview changes, but the chat keeps its place and its unread count. WhatsApp puts it on top,
     read (C150).
   - I found this by reading, not on a device. Slice 1 starts with the failing test that proves it.
+  - **Built (V2-234).** `writeOwnPart` in `core/bridge/write.go` is the one rule, called from `updateChat` and from
+    `SendViaOutbox`. Two things differ from this file's text:
+    - The flow test is `core/flows/appsends/chatorder_test.go`, over `network.Connector`, not the WhatsApp fake: the fake
+      serves no message from another person, so no chat there can hold unread. `app.ReadInbox` is the harness's read of
+      the list.
+    - A send reads the received parts up to it too, as an own part from another device already did, so the earlier
+      message's row is `read`, not `delivered`. Six outbox expectations changed for it (`expectReadRow`); the card said
+      "tests unchanged" and "then the received parts' status", which cannot both hold.
+    - The test re-reads the list's snapshot after the send; it does not watch a next update, as the card said.
+    - Open: `SendAttachment` shares the write and so moves the chat, untested by a flow of its own.
+    - Open, found by a probe (not kept): the send's time is the phone's clock (`time.Now()` in `core/chat/send.go`),
+      and the read anchor is that row's position. A send stamped before messages the chat already holds (a phone clock
+      behind the network's) counts them unread again: a read chat with one unread arrival went from 1 to 2 after such a
+      send. `CountUnreadAfter` counts by position and `ReadChat` writes the count. This is the anchor the card pinned;
+      `whatsapp-fidelity`'s slice 13 (a stored read position) is the fix, and a send there should read up to the
+      chat's newest part as of the send.
   - Redesign: one rule, "a part the user sent moves the chat and reads it up to the part", promoted from `updateChat`
     and called from both writes in the same transaction (rule of two). It keeps today's anchor. `whatsapp-fidelity`'s
     slice 13 then moves every caller to a stored read position (ruled 2026-12-04), so that slice needs V2-234.
@@ -287,6 +410,74 @@ reads the server's `funded` from it. Nothing on the phone reads the assignments 
 - **Process note, for the lead.** On 2026-12-05 `tickets new` gave V2-256 to this feature and to `whatsapp-fidelity` at
   once, and the other session's body overwrote mine. I left theirs and re-carded mine as V2-267. Two sessions carding
   at the same time can collide.
+- **Where WhatsApp's list, as checked on Android, differs from this file** (V2-236; the slices are unchanged, these are
+  for the feature's owner).
+  - Slice 3 draws a muted `marked_unread` grey. WhatsApp Android's dot is green muted or not (a). Counts of a muted chat
+    were not checked here, so the Outcome's "muted counts in grey" stands unproved.
+  - Slice 3 keeps `SummaryLine`'s long form while it fits and falls back to "0:07" otherwise. WhatsApp Android never
+    falls back: it keeps "Voice message (0:07)" and ellipsises it (c).
+  - The design system's row stacks at accessibility sizes. WhatsApp Android never stacks, even at 3.2 (c). iOS was not
+    checked.
+  - Slice 3's right-to-left ticks: Android does not mirror the glyph and puts it at the leading edge (b), so iOS's
+    mirrored ticks differ from it. What WhatsApp on iOS does is unchecked.
+  - Slice 14's top bar lists Pin, Mute, Archive and Mark unread. WhatsApp Android's bar is Pin, Delete, Mute, Archive
+    and More, with Mark as unread inside More (g). Slice 10's iOS swipes have no Android row swipe to copy, since
+    Android has none.
+  - Slice 10's iOS swipes (leading Unread then Pin, trailing Archive then More) came from this file's guess for WhatsApp
+    on iOS, and Android could not confirm or refute them: (g) needs checking on an iPhone, as do (a), (b) and (c).
+  - (d) is a group's row with a second line, WhatsApp's own text. Slice 3's quiet row (no time, an empty second line)
+    has no match: a chat of ours with no activity should draw WhatsApp's second line and the creation time, not an
+    empty one. Whether a chat of ours can have no activity is for the owner of `whatsapp-fidelity` to say.
+  - (e) and the Archived count's unit (chats or messages) are unanswered, so slices 5, 13 and 4 still rest on this file's
+    guesses for them.
+- **Where WhatsApp's pins, draft and archive, as checked on Android, differ from this file** (V2-273; the slices are
+  unchanged, these are for the feature's owner).
+  - **Slice 20 undersells the draft.** WhatsApp's draft is more than a preview case: it also replaces the row's time
+    with the draft's save time and moves the chat up to it (i). Slice 20's `InboxPreview.Draft` alone draws "Draft:"
+    on a chat that stays where it was, with its old time. The core's `last_activity_at` and the order's `sort_ts` have to
+    follow the draft's time, and the draft's removal must put both back. That makes the inbox read the draft table, so
+    `Observe` must wake on a draft write (it re-reads on every commit today, so it will). The draft is "one per chat,
+    kept in core.sqlite" now, so the data is there.
+  - **An empty group's line beats the draft** (i): a chat with no activity keeps its second line over "Draft:"; slice 20
+    and slice 3's quiet row (d) need one rule for which line wins.
+  - **Slice 7's `TOO_MANY` carries no number and no upsell** (h). The refusal is a sheet whose title says "3 chats" and
+    whose body sells WhatsApp Plus; neither is the core's to know. The core has no source of the limit, so slice 7's
+    plan (take it from the connector, else refuse nothing) stands, and the apps word the refusal themselves, as a
+    plain "You can only pin as many chats as WhatsApp allows" until a connector names it.
+  - **Slice 9 can only test the order of pins made on this phone.** The newest-pin-first order was seen for pins made
+    on the phone itself. Whether a pin made on another device, or one that arrives in a history sync, takes the same
+    order (by pin time) is the open question slice 9 already holds. Its expected order for three pins pinned
+    B, D, A is A, D, B.
+  - **Our core already keeps an archived chat archived on arrival** (`arrivalWrite.updateChat` never touches
+    `archived`), which is WhatsApp's "Keep chats archived" on, its default (k). WhatsApp also has the setting off,
+    where an arrival unarchives the chat; our design has no such setting. Whether the product offers it is a call for
+    the owner of `settings-and-devices` and me, not a slice yet. Unverified: how the source's own unarchive (setting
+    off) reaches us, since no sender could prove it.
+  - **A pin on an archived chat** is an unknown here: `PinChat` unarchives (`queries.sql:88`), while WhatsApp's
+    archive bar has no Pin (g). Slice 7 should not offer Pin inside the archive.
+  - **(j) stays open.** The words of a missed call's row and its glyph, and whether an event moves the chat up, need a
+    second sender. Slice 27 builds on this file's belief meanwhile. Slice 29 is not closed on (j) alone.
+
+- **Built (V2-238): the archive's counts.** `ObserveInboxCounts` streams one `InboxCount` keyed "archive", from
+  `CountArchive` (`core/store/queries.sql`). Three things differ from this file's text:
+  - The codegen plugin allows a oneof only as the sole member of its own message (`tools/cmd/codegen/codegen.go`
+    `checkMessage`), so `InboxCount` carries `InboxView view = 2`, and `InboxView { oneof view { Archive archive } }`
+    holds the case. Slice 18 adds its `Space` case to `InboxView`.
+  - The row is always there, with zeros for an empty archive. The apps show the Archived row while `chats > 0`.
+  - `unread_chats` counts chats. Whether WhatsApp's Archived number counts chats or messages is still open (22 (f)),
+    and one query changes it.
+- **Built (V2-239): the one reader of the Spaces.** `core/store/spaces.go`: `NewSpaces(*GetStateResponse)` builds a
+  `Spaces`, as `NewFunded` builds `Funded`. `ListHolding(chatKey)` returns `[]SpaceRef{Key, Name}` in `GetState`'s
+  order, and `ListKeys(ctx, q, spaceKey)` returns a Space's chat keys (every chat's through `ListChatKeys` under
+  Select All, else the state's named keys as given, as `Funded.ListKeys` does; a Space the state does not name lists
+  none). Notes for its callers:
+  - Nothing in `core/` read Space assignments before it (grepped `GetSpaces`, `GetChats`, `GetSelectAll`), so there is
+    no second reader to convert.
+  - No `isChatFunded`-style helper was added: a caller builds `Spaces` from `ReadHeldState`, as `isChatFunded` does for
+    `Funded`.
+  - The lookup scans the state's own slices, with no index: `server/authz/spaces.go` fills `Space.chats` in query
+    order, so the schema does not promise them sorted, and a map would copy the state. `ListHolding` over 1000 keys per
+    Space is a scan per row; slice 18's bench decides whether an index is worth it, built once per state read.
 
 Owner: a Space's view of the list (CH-14's pills; the chief architect left what it shows to you) needs two calls. First, each pill's count is (a) its chats with unread, as WhatsApp's chips and Archived row count, or (b) its unread messages. Second, an archived chat assigned to a Space is (a) kept in the archive alone, or (b) shown in the Space's view too. Meanwhile (a) and (a), which V2-265 builds; either change is one query to undo.
 
@@ -307,6 +498,18 @@ Chief architect: CH-14's Space pills need the phone to know which Space each cha
 Chief architect (joins `conversation`'s per-chat commit filter line, already in the digest): the inbox watches every chat, so a per-chat filter cannot help it, and during a full sync each commit re-reads and diffs 1000 rows while iOS keeps the list subscribed under a pushed conversation; I would have `Observe` wake the inbox only on commits that wrote a `chat` row or a chat's newest part; slice 19 measures the cost first.
   Ruled (chief architect, 2026-12-04): as one answer with `conversation`'s Observe line, rejected until measured. Slice 19 measures and waits on nothing of mine. A filter lands only if the re-reads during another chat's full sync pass 5% of one core on a test phone, or the jank harness leaves its budget, and then as one mechanism in `store.Observe` for every observed query, derived from what the commit wrote. Measure this one against a full sync: the `message_seq` trigger writes `chat` on every message insert (`core/store/0002_read_model.sql:123`), so "a commit that wrote a `chat` row" may spare the inbox nothing.
   Taken (owner, 2026-12-05): slice 19 (V2-266) carries the bar and the trigger caveat. Its numbers, and slice 16's and 18's benches, go under this line.
+  - **Built (V2-240): slice 16's bench.** `BenchmarkInboxOfManyChats` on an M4 Pro (3100 chats of 100 messages, first
+    snapshot, 20 runs): one page (500) 22.6 ms, 3000 chats 29.8 ms; the old read (1000 of 1100 chats) on the same
+    machine 12.1 ms. The 3.4 ms this file quotes above is stale. The cost follows the chats held more than the limit
+    (500 to 3000 rows adds a third), so the first suspect is `ListInbox` sorting and joining every chat before `LIMIT`
+    cuts. Nobody has read the query plan; slice 19 should, before it judges the re-reads against its 5% bar.
+  - **Built (V2-240): where the refusal lives.** The core has no protovalidate step (no `core/v1` field carries
+    `buf.validate`; the dispatcher only unmarshals), so `core/inbox`'s `ObserveInbox` refuses `limit == 0` with
+    `errNoLimit` before it reads the store, and the store trusts the limit. `ObserveTimeline` and `ObserveContacts`
+    take `limit` with no such check (a 0 gives an empty window); not changed here.
+  - **Built (V2-240): callers.** The Go harness's `app.ReadInbox` asks for `app.InboxWindow` (100, beside
+    `TimelineWindow`); iOS `InboxModel` asks for `Tokens.Count.inboxPage` (500). Slices 24 and 25 grow it. Android has no
+    `observeInbox` caller yet.
 
 ## Slices
 

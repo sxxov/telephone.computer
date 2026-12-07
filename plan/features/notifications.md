@@ -393,6 +393,34 @@ The core and server slices below need none of them.
   notification shows the chat's name and "New message"; v1 showed a count (C61).
 - **Owner (already asked, V2-68): does a reply from a notification mark the chat read?** Slice 22 waits on it. Whether
   to offer Reply at all is parity (C150), so slice 22 first records WhatsApp's actions on each OS.
+- **Slice 6 (V2-329) shapes, decided by the contracts engineer.** (a) The chat's group flag is
+  `ChatNotification.kind`, inbox's `ChatKind`, not a new `group` bool: the enum exists once. (b)
+  `RemoveNotifications` takes `repeated RemoveNotificationsRequest.Chat { chat_key }`, since the plugin refuses a
+  repeated scalar. (c) With previews off, the core posts a line with an empty `text`, and the app draws the Owner
+  line's copy. If the owner's answer also hides the sender, slice 8 empties `sender_name` too, with no schema change. Review renamed the line's `id` to `key` (a message's or a reaction's) and `sender` to `sender_name`, as TimelineRow names them. (d)
+  The settings row holds `previews` alone. `settings-and-devices`' muted list (ID-6) adds its field when it is cut. (e)
+  iOS has no production `PlatformHost`, only the generated `FakePlatformHost`. Whichever iOS slice first builds the
+  app's host answers both calls.
+
+- **Slice 11 (V2-334) built; what slice 5 and the contracts engineer need.**
+  - (a) The cap's refusal is `ResourceExhausted` on `SetPushRegistration` with no `Retry-After` header, from a login the
+    device holds no endpoint for at `linkedMax` (8). Nothing else on that call answers that code (a gateway refusal
+    and a stale challenge are `FailedPrecondition`), and `core/sync`'s only `ResourceExhausted` reader is the upload's,
+    which needs a `Retry-After`. Slice 5 matches on the call and the code, and keeps the refusal on the account.
+  - (b) A refusal commits the call's token proof and sets no endpoint, then answers: the echo is spent, so a rollback
+    would strand every kept account on the old token. The test holds it: at the cap, a changed token's echo naming one
+    more is refused and the device holds the new token.
+  - (b2) For the chief architect: the ensure calls `KeepLinkedAccounts` last (Design 1), so a device at the cap with a
+    stale slot refuses a newly linked account on the very ensure that frees the slot. Proposal: slice 5's ensure
+    retries the references refused with `ResourceExhausted` once, after `KeepLinkedAccounts`; otherwise that account
+    gets its endpoint only at the next trigger.
+  - (c) `KeepLinkedAccounts` answers without waiting for the bucket (unlike `Revoke`): an endpoint is no data, and a
+    restore that brings one back is dropped by the next ensure's call. An empty list deletes every endpoint of the
+    calling device and keeps its registration.
+  - (d) `KeepLinkedAccountsRequest.references` bounds no count (`limits.codegen.go:25`), so the call has no read limit
+    and the list reaches `json_each` unbounded. The contracts engineer's schema: a `max_items` of `linkedMax` would
+    bound it, but the list is the device's whole `account` table, so the bound is a product call (more than eight
+    accounts is legal on the core, refused only by the server).
 
 ## Slices
 

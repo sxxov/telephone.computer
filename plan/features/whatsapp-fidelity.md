@@ -150,6 +150,15 @@ the carried patches below.
   delete for me may leave quotes too. Line for the product steward, carried from V2-94: check both on the emulator.
   Until the answer, slice 5 keeps clearing (the custody-safe side); keeping a copy would be one branch in
   `writeRedaction`.
+- **A whole-row delete can leave an unread badge.** `DeleteMessagePart` removes the part, and the history count
+  follows it through `message_count_delete`, but the current incremental `chat.unread` has no delete path. The
+  read-position design in slice 13 should recompute after a whole-row delete as well as after an arrival.
+- **The app's message summary cannot express an opened view-once part.** The erase keeps only the media kind
+  and view limit. `core/store/summary.go` serves the media kind only.
+  The conversation and media owners need to carry the opened state through to the bubble.
+- **The two part-deletion query names obscure which one leaves a row.** Rename `DeletePart` to `TombstonePart`
+  and `DeleteMessagePart` to `DeletePart` together with their callers in a follow-up. Slice 5 uses the names
+  specified in its ticket.
 - **The fake serves almost nothing a contact does.** `ServePhoneMessage` takes only the primary's own DMs, every
   `Serve*` refuses while the companion has no socket, and there are no calls, typing, groups or group receipts. So
   slices 9, 11, 12 and 16 test at the Matrix side against a stand-in network, and slices 26 to 28 bring the fake up

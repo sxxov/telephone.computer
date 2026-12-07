@@ -200,6 +200,10 @@ checks no account id.
     - Leaving Google off blocks this Outcome.
   - Slice 10 (V2-219) builds the id check. It is `spaces-and-billing`'s mechanism, which I also own. Once it lands,
     O-18's note that whoever sets the Google ids turns the bypass off is stale; slice 11 rewrites it.
+  - Blocks V2-219 (2026-12-07): the composed server mounts `unserved.RegisterChats`, which returns Unimplemented
+    (`server/services/services.go:42,57`). The existing handler in `server/chats/register.go:18` has no production
+    caller. Slice 10 needs an accepted registration and preserves the RPC answer. Make it depend on V2-343,
+    which owns mounting the handler and can use the existing bypass for its memory-upload flow.
 - **Owner: O-18 asks for two Google client ids, and it most likely needs three.**
   - Credential Manager's `setServerClientId` takes the **Web** client id
     ([Android's guide](https://developer.android.com/identity/sign-in/credential-manager-siwg-implementation)).
@@ -243,6 +247,18 @@ checks no account id.
     throwaway app and no product code. If the value survives, I cut one slice: Android's host keeps the session token
     in Block Store too, and slice 4's leftover path signs the old install out on Android as on iOS. If it does not,
     the line below opens.
+  - Partial measurement (2026-12-07): on the headless `telephone-capture-36` Google Play image (Android 16,
+    API 36, `BE2A.250530.026.D1`), Play services `26.44.32 (260400-1015688330)`, the probe used
+    `setShouldBackupToCloud(false)` and app backup disabled. Android Backup was off and no Google account was
+    present. In each trial, the store and immediate read gave matching SHA-256 digests of a new random 32-byte
+    value. A full uninstall followed by the same signer returned an empty result. A fresh write followed by a
+    full uninstall and a different signer also returned empty. With same-signer retention absent, the latter
+    result cannot establish signer isolation on its own.
+  - [Google's guide](https://developer.android.com/identity/block-store#same_device_uninstall_and_reinstall)
+    documents same-device retention with Android Backup enabled. The per-value cloud flag controls cloud sync,
+    and the guide also describes device-to-device transfer. Google says that Play services keeps the value in
+    its private directory and checks the package and signing certificate for API reads. The Backup-enabled
+    run, physical Pixel measurements and the security engineer's T1 ruling on session-token custody are pending.
 - **Owner, only if slice 16 finds Block Store does not survive a reinstall: may the device list show a reinstalled
   Android phone twice until one row is revoked by hand?** It is the same question as `settings-and-devices`'s Owner
   line on the device list, and one answer serves both. Meanwhile the hand revoke stands, and nothing is built for it.
@@ -318,6 +334,15 @@ checks no account id.
   - 12 and 13 (Apple): O-6, under the Owner line on "one tap".
   - 14 (the Outcome's evidence): slice 11.
   - Block Store's Android slice: slice 16's result.
+
+- **Account erasure needs its own confirmation outcome** (V2-218 review follow-up, for the feature owner).
+  `FinishSignInResponse.SignedIn` starts a session and carries a name for first-run. `CONFIRM_DELETION` reuses the
+  provider flow to confirm the caller's identity. Decide whether to add a `Confirmed` outcome or rename the success
+  arm before the account-erasure slice serves this purpose.
+- **The app bindings could generate the existing server identity types** (V2-218 review follow-up, for the chief
+  architect). `buf.gen.core.yaml` already carries `api.v1.Plan` into Swift and Kotlin. Consider extending that input
+  to `api.v1.Provider`, `api.v1.Platform` and `api.v1.DeviceDescription` so the core can retire its parallel
+  types and the mapping code.
 
 ## Slices
 
