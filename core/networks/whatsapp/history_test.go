@@ -12,6 +12,7 @@ import (
 	"go.mau.fi/mautrix-whatsapp/pkg/connector"
 	"go.mau.fi/mautrix-whatsapp/pkg/waid"
 	"go.mau.fi/whatsmeow/appstate"
+	"go.mau.fi/whatsmeow/proto/waCommon"
 	"go.mau.fi/whatsmeow/proto/waE2E"
 	"go.mau.fi/whatsmeow/proto/waHistorySync"
 	"go.mau.fi/whatsmeow/proto/waSyncAction"
@@ -262,20 +263,9 @@ func TestADisappearingMessageLeavesNoTraceOnceItsTimerRunsOut(t *testing.T) {
 		time.Sleep(settle)
 		held := listHistoryIDs(conv.GetMessages())
 
-		account := types.JID{User: notice.Info.Sender.User, Server: notice.Info.Sender.Server}
-		text := &waE2E.Message{ExtendedTextMessage: &waE2E.ExtendedTextMessage{Text: proto.String(sink.Sentinel),
-			ContextInfo: &waE2E.ContextInfo{Expiration: proto.Uint32(1)}}}
 		const id = "3EB0DD0000000000"
-		err := h.server.ServePhoneMessage(h.client.Client.Store.GetJID(), &events.Message{
-			Info: types.MessageInfo{MessageSource: types.MessageSource{Chat: longChat, Sender: account, IsFromMe: true},
-				ID: id, Timestamp: time.Now(), Type: "text"},
-			RawMessage: &waE2E.Message{DeviceSentMessage: &waE2E.DeviceSentMessage{
-				DestinationJID: proto.String(longChat.String()), Message: text}},
-		})
-		if err != nil {
-			t.Fatal(err)
-		}
-		synctest.Wait()
+		h.sendFromPhone(longChat, id, "", &waE2E.Message{ExtendedTextMessage: &waE2E.ExtendedTextMessage{
+			Text: proto.String(sink.Sentinel), ContextInfo: &waE2E.ContextInfo{Expiration: proto.Uint32(1)}}})
 		if got, want := h.listMessageIDs(longChat), append(slices.Clone(held), id); !slices.Equal(got, want) {
 			t.Fatalf("once the text arrives the core holds %v; want %v", got, want)
 		}
@@ -289,6 +279,55 @@ func TestADisappearingMessageLeavesNoTraceOnceItsTimerRunsOut(t *testing.T) {
 			t.Errorf("bridgev2 or the connector logged errors: %s", errs)
 		}
 	})
+}
+
+// The pairing-history case's account links, its phone sends the long chat's history, and then the user sends a text in
+// the chat from the phone and deletes it for everyone. Its row stays, a tombstone with no text, which the timeline draws
+// as "This message was deleted", as WhatsApp does.
+func TestADeleteForEveryoneOnThePhoneLeavesItsTombstone(t *testing.T) {
+	t.Parallel()
+	entries := phone.ReadRecordedCase(t, "pairing-history")
+	notice, chunk := findRecentHistory(t, entries)
+	synctest.Test(t, func(t *testing.T) {
+		h := linkHistory(t, notice)
+		h.pushReceived(chunk, 3, 0, time.Now().Add(-time.Hour))
+		time.Sleep(settle)
+
+		const id = "3EB0DE0000000000"
+		h.sendFromPhone(longChat, id, "", &waE2E.Message{Conversation: proto.String(sink.Sentinel)})
+		h.sendFromPhone(longChat, "3EB0DE0000000001", types.EditAttributeSenderRevoke, &waE2E.Message{
+			ProtocolMessage: &waE2E.ProtocolMessage{Type: waE2E.ProtocolMessage_REVOKE.Enum(),
+				Key: &waCommon.MessageKey{RemoteJID: proto.String(longChat.String()), FromMe: proto.Bool(true),
+					ID: proto.String(id)}}})
+		_, parts := h.loadChat(longChat)
+		i := slices.IndexFunc(parts, func(part coredb.Message) bool { return strings.HasSuffix(part.SourceID.String, id) })
+		switch {
+		case i < 0:
+			t.Error("the core holds no row of the text deleted for everyone; want its tombstone")
+		case !parts[i].Deleted || parts[i].Text != "":
+			t.Errorf("the text deleted for everyone is deleted %v, with %d bytes of text; want a tombstone with none",
+				parts[i].Deleted, len(parts[i].Text))
+		}
+		if errs := h.started.logged.String(); errs != "" {
+			t.Errorf("bridgev2 or the connector logged errors: %s", errs)
+		}
+	})
+}
+
+// sendFromPhone has the account's phone send msg in chat with id, as the user, in the device-sent envelope WhatsApp
+// gives a companion what its primary sent; edit is the stanza's edit attribute, such as a revoke's.
+func (h *linkedHistory) sendFromPhone(chat types.JID, id types.MessageID, edit types.EditAttribute, msg *waE2E.Message) {
+	account := types.JID{User: h.notice.Info.Sender.User, Server: h.notice.Info.Sender.Server}
+	err := h.server.ServePhoneMessage(h.client.Client.Store.GetJID(), &events.Message{
+		Info: types.MessageInfo{MessageSource: types.MessageSource{Chat: chat, Sender: account, IsFromMe: true},
+			ID: id, Timestamp: time.Now(), Type: "text", Edit: edit},
+		RawMessage: &waE2E.Message{DeviceSentMessage: &waE2E.DeviceSentMessage{
+			DestinationJID: proto.String(chat.String()), Message: msg}},
+	})
+	if err != nil {
+		h.t.Fatal(err)
+	}
+	synctest.Wait()
 }
 
 // readOnPhone has the account's phone read its chat up to msg, which the chat received, with its read receipts off, as
