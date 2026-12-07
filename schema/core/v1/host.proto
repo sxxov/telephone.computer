@@ -117,16 +117,17 @@ message ChatNotification {
   repeated NotificationLine lines = 5;
 }
 
-// NotificationLine is one message in a chat's notification.
+// NotificationLine is one message, or one reaction to this account's message, in a chat's notification.
 message NotificationLine {
-  // The message, which identifies its line (iOS's request), so a re-post replaces it.
-  string id = 1 [(privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER];
-  // The sender's display name, resolved by the core.
-  string sender = 2 [(privacy.v1.sensitivity) = SENSITIVITY_CONTENT];
-  // What the message says, as the line shows it: its text, or the line for its media or reaction. Empty when this
-  // device's previews are off.
+  // The line's identity, its message's or its reaction's, which names its notification request on iOS, so a re-post
+  // replaces it.
+  string key = 1 [(privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER];
+  // For a reaction, whoever reacted.
+  string sender_name = 2 [(privacy.v1.sensitivity) = SENSITIVITY_CONTENT];
+  // What the line says: the message's text, or the line for its media or the reaction. Empty when this device's
+  // previews are off.
   string text = 3 [(privacy.v1.sensitivity) = SENSITIVITY_CONTENT];
-  // When the message was sent.
+  // When the message was sent, or the reaction made.
   google.protobuf.Timestamp sent_at = 4;
 }
 

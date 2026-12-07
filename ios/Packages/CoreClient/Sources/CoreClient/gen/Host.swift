@@ -121,21 +121,22 @@ public struct ChatNotification: Hashable, Sendable {
     }
 }
 
-/// NotificationLine is one message in a chat's notification.
+/// NotificationLine is one message, or one reaction to this account's message, in a chat's notification.
 public struct NotificationLine: Hashable, Sendable {
-    /// The message, which identifies its line (iOS's request), so a re-post replaces it.
-    public var id: String
-    /// The sender's display name, resolved by the core.
-    public var sender: String
-    /// What the message says, as the line shows it: its text, or the line for its media or reaction. Empty when this
-    /// device's previews are off.
+    /// The line's identity, its message's or its reaction's, which names its notification request on iOS, so a re-post
+    /// replaces it.
+    public var key: String
+    /// For a reaction, whoever reacted.
+    public var senderName: String
+    /// What the line says: the message's text, or the line for its media or the reaction. Empty when this device's
+    /// previews are off.
     public var text: String
-    /// When the message was sent.
+    /// When the message was sent, or the reaction made.
     public var sentAt: Date
 
-    public init(id: String = "", sender: String = "", text: String = "", sentAt: Date) {
-        self.id = id
-        self.sender = sender
+    public init(key: String = "", senderName: String = "", text: String = "", sentAt: Date) {
+        self.key = key
+        self.senderName = senderName
         self.text = text
         self.sentAt = sentAt
     }
@@ -373,25 +374,25 @@ extension ChatNotification: Redacting {
 
 extension NotificationLine: ProtoMessage {
     init(proto r: inout ProtoReader) throws {
-        var id: String = ""
-        var sender: String = ""
+        var key: String = ""
+        var senderName: String = ""
         var text: String = ""
         var sentAt: Date? = nil
         while let tag = try r.next() {
             switch tag.field {
-            case 1: id = try r.string()
-            case 2: sender = try r.string()
+            case 1: key = try r.string()
+            case 2: senderName = try r.string()
             case 3: text = try r.string()
             case 4: sentAt = try r.message(Date.self)
             default: try r.skip(tag.wire)
             }
         }
-        self.init(id: id, sender: sender, text: text, sentAt: try required(sentAt, "core.v1.NotificationLine.sent_at"))
+        self.init(key: key, senderName: senderName, text: text, sentAt: try required(sentAt, "core.v1.NotificationLine.sent_at"))
     }
 
     func write(to w: inout ProtoWriter) {
-        w.string(1, id)
-        w.string(2, sender)
+        w.string(1, key)
+        w.string(2, senderName)
         w.string(3, text)
         w.message(4, sentAt)
     }
@@ -399,7 +400,7 @@ extension NotificationLine: ProtoMessage {
 
 extension NotificationLine: Redacting {
     public var customMirror: Mirror {
-        Mirror(self, children: ["id": Redacted(), "sender": Redacted(), "text": Redacted(), "sentAt": sentAt], displayStyle: .struct)
+        Mirror(self, children: ["key": Redacted(), "senderName": Redacted(), "text": Redacted(), "sentAt": sentAt], displayStyle: .struct)
     }
 }
 

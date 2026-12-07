@@ -272,42 +272,43 @@ data class ChatNotification(
     }
 }
 
-// NotificationLine is one message in a chat's notification.
+// NotificationLine is one message, or one reaction to this account's message, in a chat's notification.
 data class NotificationLine(
-    // The message, which identifies its line (iOS's request), so a re-post replaces it.
-    val id: String = "",
-    // The sender's display name, resolved by the core.
-    val sender: String = "",
-    // What the message says, as the line shows it: its text, or the line for its media or reaction. Empty when this
-    // device's previews are off.
+    // The line's identity, its message's or its reaction's, which names its notification request on iOS, so a re-post
+    // replaces it.
+    val key: String = "",
+    // For a reaction, whoever reacted.
+    val senderName: String = "",
+    // What the line says: the message's text, or the line for its media or the reaction. Empty when this device's
+    // previews are off.
     val text: String = "",
-    // When the message was sent.
+    // When the message was sent, or the reaction made.
     val sentAt: Instant,
 ) {
-    override fun toString(): String = "NotificationLine(id=[redacted], sender=[redacted], text=[redacted], sentAt=${sentAt})"
+    override fun toString(): String = "NotificationLine(key=[redacted], senderName=[redacted], text=[redacted], sentAt=${sentAt})"
 
     companion object : ProtoCodec<NotificationLine> {
         override fun read(r: ProtoReader): NotificationLine {
-            var id = ""
-            var sender = ""
+            var key = ""
+            var senderName = ""
             var text = ""
             var sentAt: Instant? = null
             while (true) {
                 val tag = r.next() ?: break
                 when (tag ushr 3) {
-                    1 -> id = r.string()
-                    2 -> sender = r.string()
+                    1 -> key = r.string()
+                    2 -> senderName = r.string()
                     3 -> text = r.string()
                     4 -> sentAt = r.message(TimestampCodec)
                     else -> r.skip(tag)
                 }
             }
-            return NotificationLine(id = id, sender = sender, text = text, sentAt = required(sentAt, "core.v1.NotificationLine.sent_at"))
+            return NotificationLine(key = key, senderName = senderName, text = text, sentAt = required(sentAt, "core.v1.NotificationLine.sent_at"))
         }
 
         override fun write(w: ProtoWriter, value: NotificationLine) {
-            w.string(1, value.id)
-            w.string(2, value.sender)
+            w.string(1, value.key)
+            w.string(2, value.senderName)
             w.string(3, value.text)
             w.message(4, value.sentAt, TimestampCodec)
         }

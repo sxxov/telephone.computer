@@ -594,17 +594,18 @@ func (x *ChatNotification) GetLines() []*NotificationLine {
 	return nil
 }
 
-// NotificationLine is one message in a chat's notification.
+// NotificationLine is one message, or one reaction to this account's message, in a chat's notification.
 type NotificationLine struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// The message, which identifies its line (iOS's request), so a re-post replaces it.
-	Id string `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
-	// The sender's display name, resolved by the core.
-	Sender string `protobuf:"bytes,2,opt,name=sender,proto3" json:"sender,omitempty"`
-	// What the message says, as the line shows it: its text, or the line for its media or reaction. Empty when this
-	// device's previews are off.
+	// The line's identity, its message's or its reaction's, which names its notification request on iOS, so a re-post
+	// replaces it.
+	Key string `protobuf:"bytes,1,opt,name=key,proto3" json:"key,omitempty"`
+	// For a reaction, whoever reacted.
+	SenderName string `protobuf:"bytes,2,opt,name=sender_name,json=senderName,proto3" json:"sender_name,omitempty"`
+	// What the line says: the message's text, or the line for its media or the reaction. Empty when this device's
+	// previews are off.
 	Text string `protobuf:"bytes,3,opt,name=text,proto3" json:"text,omitempty"`
-	// When the message was sent.
+	// When the message was sent, or the reaction made.
 	SentAt        *timestamppb.Timestamp `protobuf:"bytes,4,opt,name=sent_at,json=sentAt,proto3" json:"sent_at,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -640,16 +641,16 @@ func (*NotificationLine) Descriptor() ([]byte, []int) {
 	return file_core_v1_host_proto_rawDescGZIP(), []int{10}
 }
 
-func (x *NotificationLine) GetId() string {
+func (x *NotificationLine) GetKey() string {
 	if x != nil {
-		return x.Id
+		return x.Key
 	}
 	return ""
 }
 
-func (x *NotificationLine) GetSender() string {
+func (x *NotificationLine) GetSenderName() string {
 	if x != nil {
-		return x.Sender
+		return x.SenderName
 	}
 	return ""
 }
@@ -948,10 +949,11 @@ const file_core_v1_host_proto_rawDesc = "" +
 	"\x05title\x18\x02 \x01(\tB\x04\x88\xb5\x18\x01R\x05title\x12%\n" +
 	"\x04kind\x18\x03 \x01(\x0e2\x11.core.v1.ChatKindR\x04kind\x12\x14\n" +
 	"\x05muted\x18\x04 \x01(\bR\x05muted\x12/\n" +
-	"\x05lines\x18\x05 \x03(\v2\x19.core.v1.NotificationLineR\x05lines\"\x95\x01\n" +
-	"\x10NotificationLine\x12\x14\n" +
-	"\x02id\x18\x01 \x01(\tB\x04\x88\xb5\x18\x02R\x02id\x12\x1c\n" +
-	"\x06sender\x18\x02 \x01(\tB\x04\x88\xb5\x18\x01R\x06sender\x12\x18\n" +
+	"\x05lines\x18\x05 \x03(\v2\x19.core.v1.NotificationLineR\x05lines\"\xa0\x01\n" +
+	"\x10NotificationLine\x12\x16\n" +
+	"\x03key\x18\x01 \x01(\tB\x04\x88\xb5\x18\x02R\x03key\x12%\n" +
+	"\vsender_name\x18\x02 \x01(\tB\x04\x88\xb5\x18\x01R\n" +
+	"senderName\x12\x18\n" +
 	"\x04text\x18\x03 \x01(\tB\x04\x88\xb5\x18\x01R\x04text\x123\n" +
 	"\asent_at\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\x06sentAt\"\x1b\n" +
 	"\x19PostNotificationsResponse\"\x85\x01\n" +
