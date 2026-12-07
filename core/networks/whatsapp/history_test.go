@@ -25,7 +25,6 @@ import (
 	"telephone.computer/core/bridge"
 	"telephone.computer/core/harness/phone"
 	"telephone.computer/core/networks/whatsapp/config"
-	"telephone.computer/core/replay"
 	coredb "telephone.computer/core/store/gen"
 	"telephone.computer/shared/canon"
 	"telephone.computer/shared/harness/sink"
@@ -73,7 +72,7 @@ const (
 //     A backfill after that asks for nothing.
 func TestTheHistoryReplayKeepsAllThePhoneSentAndAChatsBackfillFetchesTheRest(t *testing.T) {
 	entries := phone.ReadRecordedCase(t, "pairing-history")
-	notice, chunk := findRecentHistory(t, entries)
+	notice, chunk := phone.FindRecentHistory(t, entries)
 	pin, archive := makeChatState(t, pinnedChat, archivedChat)
 	synctest.Test(t, func(t *testing.T) {
 		h := linkHistory(t, notice)
@@ -142,7 +141,7 @@ func TestTheHistoryReplayKeepsAllThePhoneSentAndAChatsBackfillFetchesTheRest(t *
 func TestAnOldWhatsAppChatKeepsItsUnreadCountAtPairing(t *testing.T) {
 	t.Parallel()
 	entries := phone.ReadRecordedCase(t, "pairing-history")
-	notice, chunk := findRecentHistory(t, entries)
+	notice, chunk := phone.FindRecentHistory(t, entries)
 	synctest.Test(t, func(t *testing.T) {
 		h := linkHistory(t, notice)
 		const unread = 2
@@ -172,7 +171,7 @@ func TestAnOldWhatsAppChatKeepsItsUnreadCountAtPairing(t *testing.T) {
 func TestAFirstReadHereReadsEveryMessageTheUserHadNotRead(t *testing.T) {
 	t.Parallel()
 	entries := phone.ReadRecordedCase(t, "pairing-history")
-	notice, chunk := findRecentHistory(t, entries)
+	notice, chunk := phone.FindRecentHistory(t, entries)
 	for _, tc := range []struct {
 		name                      string
 		held, unread, readOnPhone int
@@ -219,7 +218,7 @@ func TestAFirstReadHereReadsEveryMessageTheUserHadNotRead(t *testing.T) {
 func TestADeleteForMeOnThePhoneLeavesNoTraceOfTheMessage(t *testing.T) {
 	t.Parallel()
 	entries := phone.ReadRecordedCase(t, "pairing-history")
-	notice, chunk := findRecentHistory(t, entries)
+	notice, chunk := phone.FindRecentHistory(t, entries)
 	synctest.Test(t, func(t *testing.T) {
 		h := linkHistory(t, notice)
 		conv := h.pushReceived(chunk, 3, 0, time.Now().Add(-time.Hour))
@@ -255,7 +254,7 @@ func TestADeleteForMeOnThePhoneLeavesNoTraceOfTheMessage(t *testing.T) {
 func TestADisappearingMessageLeavesNoTraceOnceItsTimerRunsOut(t *testing.T) {
 	t.Parallel()
 	entries := phone.ReadRecordedCase(t, "pairing-history")
-	notice, chunk := findRecentHistory(t, entries)
+	notice, chunk := phone.FindRecentHistory(t, entries)
 	synctest.Test(t, func(t *testing.T) {
 		h := linkHistory(t, notice)
 		conv := h.pushReceived(chunk, 3, 0, time.Now().Add(-time.Hour))
@@ -286,7 +285,7 @@ func TestADisappearingMessageLeavesNoTraceOnceItsTimerRunsOut(t *testing.T) {
 func TestADeleteForEveryoneOnThePhoneLeavesItsTombstone(t *testing.T) {
 	t.Parallel()
 	entries := phone.ReadRecordedCase(t, "pairing-history")
-	notice, chunk := findRecentHistory(t, entries)
+	notice, chunk := phone.FindRecentHistory(t, entries)
 	synctest.Test(t, func(t *testing.T) {
 		h := linkHistory(t, notice)
 		h.pushReceived(chunk, 3, 0, time.Now().Add(-time.Hour))
@@ -318,7 +317,7 @@ func TestADeleteForEveryoneOnThePhoneLeavesItsTombstone(t *testing.T) {
 func TestAChatMarkedUnreadOnThePhoneIsUnreadHereUntilItIsMarkedRead(t *testing.T) {
 	t.Parallel()
 	entries := phone.ReadRecordedCase(t, "pairing-history")
-	notice, chunk := findRecentHistory(t, entries)
+	notice, chunk := phone.FindRecentHistory(t, entries)
 	synctest.Test(t, func(t *testing.T) {
 		h := linkHistory(t, notice)
 		const unread = 2
@@ -430,7 +429,7 @@ func (h *linkedHistory) readNewestHere(chat types.JID) {
 // chunk reaches the core.
 func TestAPairingChunkWhoseBlobIsGoneComesBackOnRequest(t *testing.T) {
 	entries := phone.ReadRecordedCase(t, "pairing-history")
-	notice, chunk := findRecentHistory(t, entries)
+	notice, chunk := phone.FindRecentHistory(t, entries)
 	synctest.Test(t, func(t *testing.T) {
 		h := linkHistory(t, notice)
 		first, id := h.lose(chunk)
@@ -479,7 +478,7 @@ func TestAChunkWhoseBlobIsGoneIsAskedForOnce(t *testing.T) {
 
 func runAskedOnce(t *testing.T, naming bool) {
 	entries := phone.ReadRecordedCase(t, "pairing-history")
-	notice, chunk := findRecentHistory(t, entries)
+	notice, chunk := phone.FindRecentHistory(t, entries)
 	synctest.Test(t, func(t *testing.T) {
 		h := linkHistory(t, notice)
 		_, id := h.lose(chunk)
@@ -517,27 +516,6 @@ func (h *linkedHistory) checkAskedOnce(id types.MessageID) {
 	if got := h.server.ListReceiptRetries(); !slices.Equal(got, want) {
 		h.t.Fatalf("the connector sent re-upload requests %+v; want %+v, one for the gone chunk", got, want)
 	}
-}
-
-// findRecentHistory returns the case's recent history notification, the phone's message, and the chunk the tap fetched
-// for it.
-func findRecentHistory(t *testing.T, entries []replay.RecordingEntry) (*events.Message, *waHistorySync.HistorySync) {
-	var notice *events.Message
-	for _, entry := range entries {
-		switch line := entry.Decoded.(type) {
-		case *events.Message:
-			if line.Message.GetProtocolMessage().GetHistorySyncNotification().GetSyncType() ==
-				waE2E.HistorySyncType_RECENT {
-				notice = line
-			}
-		case *events.HistorySync:
-			if notice != nil && line.Data.GetSyncType() == waHistorySync.HistorySync_RECENT {
-				return notice, line.Data
-			}
-		}
-	}
-	t.Fatal("the case holds no recent history chunk after its notification")
-	return nil, nil
 }
 
 // rewriteChunk returns chunk with the long chat's recorded messages made into sent, each older than the one before, and
@@ -745,12 +723,7 @@ func (h *linkedHistory) serve(kept *waE2E.HistorySyncNotification) types.Message
 	h.pushes++
 	msg := *h.notice
 	msg.Info.ID = fmt.Sprintf("%s%02d", msg.Info.ID[:len(msg.Info.ID)-2], h.pushes)
-	msg.Info.Timestamp = time.Now()
-	protocol := proto.CloneOf(h.notice.Message.GetProtocolMessage())
-	protocol.HistorySyncNotification = kept
-	msg.Message = &waE2E.Message{ProtocolMessage: protocol}
-	msg.RawMessage = msg.Message
-	if err := h.server.ServePhoneMessage(h.client.Client.Store.GetJID(), &msg); err != nil {
+	if err := h.server.ServeHistoryNotification(h.client.Client.Store.GetJID(), &msg, kept); err != nil {
 		h.t.Fatal(err)
 	}
 	return msg.Info.ID
@@ -849,7 +822,7 @@ func (h *linkedHistory) findKey(chat types.JID) string {
 func TestTheHistoryRingFollowsAFullSyncOfAChatToItsStart(t *testing.T) {
 	const firstAnswer, secondAnswer = 50, 30 // two requests' worth of older messages, as the phone answers them
 	entries := phone.ReadRecordedCase(t, "pairing-history")
-	notice, chunk := findRecentHistory(t, entries)
+	notice, chunk := phone.FindRecentHistory(t, entries)
 	synctest.Test(t, func(t *testing.T) {
 		h := linkHistory(t, notice)
 		pushed := rewriteChunk(chunk)
