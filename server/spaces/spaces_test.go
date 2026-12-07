@@ -149,15 +149,15 @@ func TestUnassigningAChatRingsEachRegisteredDevice(t *testing.T) {
 	if _, err := s.Create(ana, makeCreateRequest(chatA)); err != nil {
 		t.Fatal(err)
 	}
-	phone, err := handler.RegisterDevice(ctx, f, "ana", "fcm-phone")
+	phone, err := handler.RegisterDevice(ctx, f, "ana", apiv1.PushGateway_PUSH_GATEWAY_FCM, "fcm-phone")
 	if err != nil {
 		t.Fatal(err)
 	}
-	tablet, err := handler.RegisterDevice(ctx, f, "ana", "fcm-tablet")
+	tablet, err := handler.RegisterDevice(ctx, f, "ana", apiv1.PushGateway_PUSH_GATEWAY_FCM, "fcm-tablet")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := handler.RegisterDevice(ctx, f, "ben", "fcm-ben"); err != nil {
+	if _, err := handler.RegisterDevice(ctx, f, "ben", apiv1.PushGateway_PUSH_GATEWAY_FCM, "fcm-ben"); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := s.Unassign(ana, apiv1server.SpaceServiceUnassignRequest{SpaceId: space, Chats: makeChats(chatA)}); err != nil {

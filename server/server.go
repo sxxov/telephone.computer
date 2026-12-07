@@ -24,6 +24,7 @@ import (
 	"telephone.computer/server/identity"
 	"telephone.computer/server/identity/oidc"
 	"telephone.computer/server/push"
+	"telephone.computer/server/push/apns"
 	"telephone.computer/server/push/fcm"
 	"telephone.computer/server/replica"
 	"telephone.computer/server/services"
@@ -155,11 +156,19 @@ func listen(ctx context.Context, srv *http.Server, listener net.Listener, logger
 	return err
 }
 
-// configureGateways returns the push gateways cfg configures: FCM's sender when FCM_SERVICE_ACCOUNT is set, which
-// reaches Google directly, never through a proxy the environment names.
+// configureGateways returns the push gateways cfg configures: FCM's sender when FCM_SERVICE_ACCOUNT is set, and APNs'
+// when APNS_KEY is, each of which reaches its service directly, never through a proxy the environment names.
 func configureGateways(cfg config.Config) push.Gateways {
-	if !cfg.FCM.IsOn() {
-		return push.Gateways{}
+	var gateways push.Gateways
+	if cfg.FCM.IsOn() {
+		gateways.FCM = fcm.New(cfg.FCM, &http.Client{Transport: direct.NewTransport()})
 	}
-	return push.Gateways{FCM: fcm.New(cfg.FCM, &http.Client{Transport: direct.NewTransport()})}
+	if cfg.APNs.IsOn() {
+		// APNs takes only HTTP/2, so its transport offers nothing else.
+		transport := direct.NewTransport()
+		transport.Protocols = new(http.Protocols)
+		transport.Protocols.SetHTTP2(true)
+		gateways.APNs = apns.New(cfg.APNs, &http.Client{Transport: transport})
+	}
+	return gateways
 }

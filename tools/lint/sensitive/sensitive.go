@@ -47,9 +47,10 @@ var Analyzer = scope.Confine(&analysis.Analyzer{
 	Name: "sensitive",
 	Doc: "reports revealing a shared/sensitive value outside its readers: raw content outside server/ingest and " +
 		"server/llm, a secret outside the packages that check or use a credential, or an opaque push identifier outside " +
-		"server/push/fcm and core/doorbell; in the content path and secret and identifier readers, a revealed value " +
-		"going elsewhere than a new sensitive value, its encoder or consumer, or a fact; and in server/ingest and " +
-		"server/llm, an error made outside them leaving them without sensitive.WrapErr, and generated code",
+		"server/push/fcm, server/push/apns and core/doorbell; in the content path and secret and identifier readers, a " +
+		"revealed value going elsewhere than a new sensitive value, its encoder or consumer, or a fact; and in " +
+		"server/ingest and server/llm, an error made outside them leaving them without sensitive.WrapErr, and " +
+		"generated code",
 	Run:      run,
 	Requires: []*analysis.Analyzer{given.Analyzer},
 })

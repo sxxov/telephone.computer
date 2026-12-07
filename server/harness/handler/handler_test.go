@@ -139,7 +139,7 @@ func TestRegisterDeviceRingsTheNewDeviceAtItsToken(t *testing.T) {
 	t.Parallel()
 	ctx, f := t.Context(), control.Open(t)
 	const user = "00000000-0000-4000-8000-000000000001"
-	device, err := handler.RegisterDevice(ctx, f, user, "fcm-1")
+	device, err := handler.RegisterDevice(ctx, f, user, apiv1.PushGateway_PUSH_GATEWAY_FCM, "fcm-1")
 	if err != nil {
 		t.Fatal(err)
 	}

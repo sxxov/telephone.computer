@@ -15,6 +15,7 @@ import (
 	"connectrpc.com/connect"
 
 	"telephone.computer/server/api/gen/api/v1/apiv1server"
+	"telephone.computer/server/harness/apple"
 	"telephone.computer/server/harness/bucket"
 	"telephone.computer/server/harness/endpoint"
 	"telephone.computer/server/harness/firebase"
@@ -47,6 +48,22 @@ func setRegistration(ctx context.Context, s *Service, held, token, reference, ch
 	}
 	res, err := s.SetPushRegistration(ctx, apiv1server.SetPushRegistrationRequest{
 		Gateway: apiv1.PushGateway_PUSH_GATEWAY_FCM, Token: token, Login: reference,
+		Challenge: sensitive.NewSecret(challenge),
+	})
+	return session.ReadCaller(ctx).Device, res, err
+}
+
+// setAPNsRegistration is setRegistration's twin, not a gateway parameter of it: a helper taking a generated enum and
+// answering a generated message is a hand mapper (tools/lint/mappers).
+func setAPNsRegistration(ctx context.Context, s *Service, held, token, reference, challenge string) (
+	string, *apiv1.SetPushRegistrationResponse, error,
+) {
+	ctx, err := endpoint.Admit(ctx, s.control, apiv1connect.DeviceServiceSetPushRegistrationProcedure, held)
+	if err != nil {
+		return "", nil, err
+	}
+	res, err := s.SetPushRegistration(ctx, apiv1server.SetPushRegistrationRequest{
+		Gateway: apiv1.PushGateway_PUSH_GATEWAY_APNS, Token: token, Login: reference,
 		Challenge: sensitive.NewSecret(challenge),
 	})
 	return session.ReadCaller(ctx).Device, res, err
@@ -533,6 +550,76 @@ func TestAChallengeToAnotherProjectsTokenIsRefused(t *testing.T) {
 					t.Fatal(err)
 				}
 				_, res, err := setRegistration(ctx, s, held, "fcm-foreign", "", "")
+				if err == nil || connect.CodeOf(err) != tc.want || res != nil {
+					t.Fatalf("the call = %v, %v; want %v", res, err, tc.want)
+				}
+				if form, holds := sink.FindSentinel(err.Error()); holds {
+					t.Errorf("the refusal quotes the answer, %s", form)
+				}
+			})
+		})
+	}
+}
+
+// An APNs token is proven as an FCM token is: the first call sends it a challenge, in the background, and the echo
+// sets the registration and gives the linked account its endpoint.
+func TestAnAPNsTokenIsProvenByABackgroundChallenge(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		log := sink.New(t)
+		f := controlFile.Open(t)
+		sender, client := apple.New(t,
+			apple.ExpectRing("apns-1", apple.Form{PushType: "background", Priority: "5", Expiration: "0"}))
+		s := buildServiceWaitingOn(f, log, (&bucket.Landing{}).Wait, push.Gateways{APNs: sender})
+		ctx := t.Context()
+		held, err := signIn(ctx, s, "ana", 1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, res, err := setAPNsRegistration(ctx, s, held, "apns-1", "ref-a", ""); err != nil || res.GetProven() {
+			t.Fatalf("the first call = %v, %v; want unproven", res, err)
+		}
+		rung := apple.ReadRings(t, client)
+		if len(rung) != 1 || rung[0].Doorbell.GetChallenge() == "" || rung[0].Doorbell.GetLogin() != "" {
+			t.Fatalf("APNs rang %+v, want one challenge naming no linked account", rung)
+		}
+		device, res, err := setAPNsRegistration(ctx, s, held, "apns-1", "ref-a", rung[0].Doorbell.GetChallenge())
+		if err != nil || !res.GetProven() {
+			t.Fatalf("the echo = %v, %v; want proven", res, err)
+		}
+		parseSecret(t, res.GetEndpoint())
+		if n, err := countRows(f, "push_registrations", "device_id = ? AND gateway = ?", device, apiv1.PushGateway_PUSH_GATEWAY_APNS); err != nil || n != 1 {
+			t.Errorf("the device has %d APNs registrations, %v; want one", n, err)
+		}
+	})
+}
+
+// A challenge APNs refuses for the token is refused with FailedPrecondition: a token no install takes, or another
+// app's. Any other refusal is the server's to retry, and no refusal quotes the answer.
+func TestAChallengeAPNsRefusesIsRefused(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		status int
+		body   string
+		want   connect.Code
+	}{
+		"unregistered":        {http.StatusGone, `{"reason":"Unregistered","x":"` + sink.Sentinel + `"}`, connect.CodeFailedPrecondition},
+		"a bad device token":  {http.StatusBadRequest, apple.BadDeviceToken, connect.CodeFailedPrecondition},
+		"another app's token": {http.StatusBadRequest, `{"reason":"DeviceTokenNotForTopic"}`, connect.CodeFailedPrecondition},
+		"APNs down":           {http.StatusServiceUnavailable, sink.Sentinel, connect.CodeUnknown},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			synctest.Test(t, func(t *testing.T) {
+				log := sink.New(t)
+				sender, _ := apple.New(t, apple.ExpectSend("apns-1", tc.status, tc.body))
+				s := buildServiceWaitingOn(controlFile.Open(t), log, (&bucket.Landing{}).Wait, push.Gateways{APNs: sender})
+				ctx := t.Context()
+				held, err := signIn(ctx, s, "ana", 1)
+				if err != nil {
+					t.Fatal(err)
+				}
+				_, res, err := setAPNsRegistration(ctx, s, held, "apns-1", "", "")
 				if err == nil || connect.CodeOf(err) != tc.want || res != nil {
 					t.Fatalf("the call = %v, %v; want %v", res, err, tc.want)
 				}

@@ -10,7 +10,7 @@ func ServeRoute(text sensitive.Text, media sensitive.Media, token sensitive.Secr
 	slog.Info("window", "text", sensitive.RevealText(text)) // want `RevealText reveals raw content: only server/ingest and server/llm may`
 	reveal := sensitive.RevealMedia                         // want `RevealMedia reveals raw content`
 	_ = reveal(media)
-	_ = sensitive.RevealSecret(token)       // want `RevealSecret reveals a secret: only server/identity, server/llm, server/replica, server/billing, server/push/fcm and server/google may`
+	_ = sensitive.RevealSecret(token)       // want `RevealSecret reveals a secret: only server/identity, server/llm, server/replica, server/billing, server/push/fcm, server/push/apns and server/google may`
 	slog.Info("window", "text", text)       // a redacted value is fine
 	wrapped := sensitive.NewText("a reply") // wrapping is allowed anywhere
 	_ = wrapped
@@ -18,5 +18,5 @@ func ServeRoute(text sensitive.Text, media sensitive.Media, token sensitive.Secr
 }
 
 func revealDoorbell(id sensitive.Identifier) {
-	_ = sensitive.RevealIdentifier(id) // want `RevealIdentifier reveals an opaque push identifier: only server/push/fcm and core/doorbell may`
+	_ = sensitive.RevealIdentifier(id) // want `RevealIdentifier reveals an opaque push identifier: only server/push/fcm, server/push/apns and core/doorbell may`
 }

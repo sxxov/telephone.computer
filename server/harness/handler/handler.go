@@ -68,15 +68,17 @@ func SignIn(ctx context.Context, f *database.File, user string, provider apiv1.P
 	})
 }
 
-// RegisterDevice seeds the registration that the handler would write after verifying the FCM token.
-func RegisterDevice(ctx context.Context, f *database.File, user, token string) (device string, err error) {
+// RegisterDevice seeds the registration that the handler would write after proving the token at gateway.
+func RegisterDevice(ctx context.Context, f *database.File, user string, gateway apiv1.PushGateway, token string) (
+	device string, err error,
+) {
 	_, device, err = SignIn(ctx, f, user, apiv1.Provider_PROVIDER_DEV)
 	if err != nil {
 		return "", err
 	}
 	return device, f.Write(ctx, func(tx *sql.Tx) error {
 		_, err := controldb.New(tx).SetPushRegistration(ctx, controldb.SetPushRegistrationParams{
-			DeviceID: device, Gateway: apiv1.PushGateway_PUSH_GATEWAY_FCM, Token: token,
+			DeviceID: device, Gateway: gateway, Token: token,
 		})
 		return err
 	})

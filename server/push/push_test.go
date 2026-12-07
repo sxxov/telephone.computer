@@ -16,6 +16,7 @@ import (
 	"telephone.computer/server/api"
 	"telephone.computer/server/deferred"
 	serverv1 "telephone.computer/server/gen/server/v1"
+	"telephone.computer/server/harness/apple"
 	"telephone.computer/server/harness/endpoint"
 	"telephone.computer/server/harness/firebase"
 	"telephone.computer/server/harness/handler"
@@ -46,9 +47,14 @@ const reference = "linked-a"
 func answerRefused(status int) stub.Exchange { return firebase.ExpectSend(status, sink.Sentinel) }
 
 // registerDevice signs user's device in to f and registers it, as a proven SetPushRegistration does: its FCM token is
-// "fcm-" and user, and reference has the endpoint whose secret is secret. It returns the device's id.
+// "fcm-" and user, and reference has the endpoint whose secret is secret. It returns the device's id. registerDeviceAt
+// registers token at gateway instead.
 func registerDevice(t *testing.T, f *database.File, user string) string {
-	device, err := handler.RegisterDevice(t.Context(), f, user, "fcm-"+user)
+	return registerDeviceAt(t, f, user, apiv1.PushGateway_PUSH_GATEWAY_FCM, "fcm-"+user)
+}
+
+func registerDeviceAt(t *testing.T, f *database.File, user string, gateway apiv1.PushGateway, token string) string {
+	device, err := handler.RegisterDevice(t.Context(), f, user, gateway, token)
 	if err == nil {
 		err = f.Write(t.Context(), func(tx *sql.Tx) error {
 			return controldb.New(tx).SetPushLinkedAccount(t.Context(), controldb.SetPushLinkedAccountParams{
@@ -75,11 +81,18 @@ func startRinger(t *testing.T, f *database.File, log io.Writer, sends ...stub.Ex
 	*push.Bells, *deferred.Ticker, *http.Client,
 ) {
 	sender, client := firebase.New(t, sends...)
-	bells := push.NewBells(f, push.Gateways{FCM: sender})
+	bells, ticker := startBells(t, f, log, push.Gateways{FCM: sender})
+	return bells, ticker, client
+}
+
+// startBells returns the server's doorbells over f, sent through gateways, with the ticker that runs them as the
+// server does, logging to log.
+func startBells(t *testing.T, f *database.File, log io.Writer, gateways push.Gateways) (*push.Bells, *deferred.Ticker) {
+	bells := push.NewBells(f, gateways)
 	ticker := scheduler.MakeTicker(t, f, map[serverv1.DeferredKind]deferred.Handler{
 		serverv1.DeferredKind_DEFERRED_KIND_DOORBELL: bells.Send,
 	}, logging.New(log))
-	return bells, ticker, client
+	return bells, ticker
 }
 
 // rang is a doorbell FCM rang, as a test compares it: the token, the collapse key and the linked account it names.
@@ -316,36 +329,58 @@ func TestAFailingDoorbellAgesThroughItsRings(t *testing.T) {
 }
 
 // A token no install takes is dropped, its linked accounts' endpoints with it, and the doorbell is done: nothing rings
-// the device again until it registers again.
+// the device again until it registers again. FCM says so with a 404; APNs with a 410, or a 400 whose reason is
+// BadDeviceToken.
 func TestATokenNoInstallTakesIsDropped(t *testing.T) {
 	t.Parallel()
-	synctest.Test(t, func(t *testing.T) {
-		log := sink.New(t)
-		f := control.Open(t)
-		device := registerDevice(t, f, "ana")
-		_, ticker, _ := startRinger(t, f, log, firebase.ExpectSend(http.StatusNotFound, firebase.Unregistered))
-		if err := ring(t.Context(), f, device, reference); err != nil {
-			t.Fatal(err)
-		}
-		tick(t, ticker)
-		if got := listPending(t, f, time.Now()); len(got) != 0 {
-			t.Errorf("control.db holds %v, want the doorbell done", got)
-		}
-		for _, table := range []string{"push_registrations", "push_linked_accounts"} {
-			var n int
-			if err := f.Read(t.Context(), func(tx *sql.Tx) error {
-				return tx.QueryRowContext(t.Context(), "SELECT count(*) FROM "+table).Scan(&n)
-			}); err != nil || n != 0 {
-				t.Errorf("%s holds %d rows, %v; want the token's gone", table, n, err)
-			}
-		}
-		if err := ring(t.Context(), f, device, reference); err != nil {
-			t.Fatal(err)
-		}
-		if got := listPending(t, f, time.Now()); len(got) != 0 {
-			t.Errorf("ringing the dropped device scheduled %v, want nothing", got)
-		}
-	})
+	for name, tc := range map[string]struct {
+		gateway  apiv1.PushGateway
+		gateways func(t *testing.T) push.Gateways
+	}{
+		"FCM's unregistered": {apiv1.PushGateway_PUSH_GATEWAY_FCM, func(t *testing.T) push.Gateways {
+			sender, _ := firebase.New(t, firebase.ExpectSend(http.StatusNotFound, firebase.Unregistered))
+			return push.Gateways{FCM: sender}
+		}},
+		"APNs' unregistered": {apiv1.PushGateway_PUSH_GATEWAY_APNS, func(t *testing.T) push.Gateways {
+			sender, _ := apple.New(t, apple.ExpectSend("token-ana", http.StatusGone, apple.Unregistered))
+			return push.Gateways{APNs: sender}
+		}},
+		"APNs' bad device token": {apiv1.PushGateway_PUSH_GATEWAY_APNS, func(t *testing.T) push.Gateways {
+			sender, _ := apple.New(t, apple.ExpectSend("token-ana", http.StatusBadRequest, apple.BadDeviceToken))
+			return push.Gateways{APNs: sender}
+		}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			synctest.Test(t, func(t *testing.T) {
+				log := sink.New(t)
+				f := control.Open(t)
+				device := registerDeviceAt(t, f, "ana", tc.gateway, "token-ana")
+				_, ticker := startBells(t, f, log, tc.gateways(t))
+				if err := ring(t.Context(), f, device, reference); err != nil {
+					t.Fatal(err)
+				}
+				tick(t, ticker)
+				if got := listPending(t, f, time.Now()); len(got) != 0 {
+					t.Errorf("control.db holds %v, want the doorbell done", got)
+				}
+				for _, table := range []string{"push_registrations", "push_linked_accounts"} {
+					var n int
+					if err := f.Read(t.Context(), func(tx *sql.Tx) error {
+						return tx.QueryRowContext(t.Context(), "SELECT count(*) FROM "+table).Scan(&n)
+					}); err != nil || n != 0 {
+						t.Errorf("%s holds %d rows, %v; want the token's gone", table, n, err)
+					}
+				}
+				if err := ring(t.Context(), f, device, reference); err != nil {
+					t.Fatal(err)
+				}
+				if got := listPending(t, f, time.Now()); len(got) != 0 {
+					t.Errorf("ringing the dropped device scheduled %v, want nothing", got)
+				}
+			})
+		})
+	}
 }
 
 // RingUser rings each of the user's registered devices for the server's changes, and no one else's.

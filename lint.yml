@@ -52,9 +52,9 @@ places:
   # and the one function per secret that uses it: the API key into a request's header, the bucket's key into the
   # storage client's signer, an ID token (a sign-in's or a Pub/Sub push's) and the development key into the token's
   # decoding, a sign-in's nonce into its digest, an invite link's token into the digest control.db finds the link by,
-  # the App Store key into its signer, a store API's token and FCM's access token into a request's header, a doorbell
-  # into FCM's message body or the core OS push decoder, a Google service account's key into its parser, and a push
-  # token's echoed challenge into its constant-time comparison.
+  # the App Store key and the APNs key into their signers, a store API's token, FCM's access token and APNs' provider
+  # token into a request's header, a doorbell into FCM's message body, APNs' payload or the core OS push decoder, a
+  # Google service account's key into its parser, and a push token's echoed challenge into its constant-time comparison.
   encoders:
     - server/llm.encode
     - server/llm.encodeForm
@@ -68,6 +68,9 @@ places:
     - server/billing.authorize
     - server/push/fcm.authorize
     - server/push/fcm.encodeMessage
+    - server/push/apns.parseKey
+    - server/push/apns.authorize
+    - server/push/apns.encodePayload
     - core/doorbell.Decode
     - server/google.parseKey
     - server/identity.echoes
@@ -84,12 +87,14 @@ places:
   # API key; server/replica signs the bucket's requests with its key; server/billing signs its requests to the App
   # Store Server API with the owner's App Store Connect key, and sends Play the access token server/google gives for
   # the Play service account; server/push/fcm sends FCM the access token server/google gives for the FCM service
-  # account; server/google signs a service account's assertions with its key.
-  secret-readers: [server/identity, server/llm, server/replica, server/billing, server/push/fcm, server/google]
+  # account; server/push/apns signs its provider tokens with the APNs key and sends them; server/google signs a service
+  # account's assertions with its key.
+  secret-readers: [server/identity, server/llm, server/replica, server/billing, server/push/fcm, server/push/apns,
+    server/google]
 
-  # The packages that may reveal an opaque push identifier (sensitive.RevealIdentifier): server/push/fcm writes the
-  # doorbell into the FCM request, and core/doorbell decodes the OS push payload.
-  identifier-readers: [server/push/fcm, core/doorbell]
+  # The packages that may reveal an opaque push identifier (sensitive.RevealIdentifier): server/push/fcm and
+  # server/push/apns write the doorbell into their gateway's request, and core/doorbell decodes the OS push payload.
+  identifier-readers: [server/push/fcm, server/push/apns, core/doorbell]
 
   # The packages that issue or check a credential a schema message carries, so they may use a field that declares
   # SENSITIVITY_SECRET (tools/lint/content): server/identity, which checks a sign-in's ID token and nonce and

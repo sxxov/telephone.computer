@@ -161,6 +161,7 @@ work
 workspace
 
 # Names a product or a protocol gives, which our code names as they do.
+apple # Apple, whose push service server/harness/apple stands in for
 appstore # Apple's App Store Server API
 play # Google's Play Developer API
 fcm # Firebase Cloud Messaging, Google's push service
