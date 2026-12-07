@@ -417,6 +417,8 @@ swiftlint:
         why: SwiftUI's Shape names it
       - source: 'test[A-Z]\w*\(\)'
         why: XCTest runs an instance method whose name begins with test and that takes nothing
+      - source: 'collectionView\(\s*_\s+\w+:\s*UICollectionView\b'
+        why: UIKit's UICollectionViewDelegate names its methods for the collection view they are about
   question_name:
     exclude: *protocol-methods
 
@@ -540,7 +542,3 @@ accessibility:
       - name: ChatListRowBoard
         path: ios/Packages/DesignSystem/Sources/DesignSystem/Lists/ChatListRow.swift
         why: *swap
-      - name: CollectionTimelineBoard
-        path: ios/Packages/DesignSystem/Sources/DesignSystem/Timeline/CollectionTimeline.swift
-        why: the audit finds Dynamic Type unsupported on the timeline and names no element, while a live text size
-          change re-measures every row (proposal 0034, the owner, 2026-12-04)

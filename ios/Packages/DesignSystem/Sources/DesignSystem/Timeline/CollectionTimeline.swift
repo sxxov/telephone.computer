@@ -59,8 +59,7 @@ public struct CollectionTimeline<Row: ObservedRow, Cell: View>: UIViewRepresenta
             view.glide = glide
             view.willDrag = { [weak self] in self?.stopGlides() }
             let registration = RowRegistration<String> { [weak self] cell, path, _ in
-                guard let self, let row = feed?.rows[path.item], let draw = self.cell else { return }
-                cell.contentConfiguration = UIHostingConfiguration { draw(row) }.margins(.all, 0)
+                self?.draw(path, in: cell)
             }
             source = UICollectionViewDiffableDataSource(collectionView: view) { view, path, id in
                 view.dequeueConfiguredReusableCell(using: registration, for: path, item: id)
@@ -210,6 +209,31 @@ public struct CollectionTimeline<Row: ObservedRow, Cell: View>: UIViewRepresenta
             }
         }
 
+        /// Draws the row at path in cell, in the SwiftUI the list is given.
+        private func draw(_ path: IndexPath, in cell: UICollectionViewCell) {
+            guard let row = feed?.rows[path.item], let draw = self.cell else { return }
+            cell.contentConfiguration = UIHostingConfiguration { draw(row) }.margins(.all, 0)
+        }
+
+        /// A cell off the screen lets go of its row's SwiftUI. Kept in the hidden cell, that SwiftUI still answers the
+        /// accessibility audit, which reads its text as clipped at the larger text sizes it tries and names no
+        /// element; hiding the cell from accessibility does not stop it, and a list of UIKit's own text cells has none
+        /// of it (proposal 0034).
+        public func collectionView(
+            _ collectionView: UICollectionView, didEndDisplaying cell: UICollectionViewCell,
+            forItemAt indexPath: IndexPath
+        ) {
+            cell.contentConfiguration = nil
+        }
+
+        /// UIKit can show a cell again without dequeuing it, as when a row leaves the screen and comes back within a
+        /// layout pass, so the row is drawn again here.
+        public func collectionView(
+            _ collectionView: UICollectionView, willDisplay cell: UICollectionViewCell, forItemAt indexPath: IndexPath
+        ) {
+            if cell.contentConfiguration == nil { draw(indexPath, in: cell) }
+        }
+
         // The user's drag unpins the list; where it comes to rest pins it again if that is the bottom.
         public func scrollViewWillBeginDragging(_ scrollView: UIScrollView) {
             view?.pinned = false
@@ -299,14 +323,14 @@ struct Placement {
 }
 
 #if DEBUG
-    /// The list as a chat shorter than its room shows it. The audit misreads a chat taller than its room (proposal
-    /// 0034), so CollectionTimelineOpeningTests holds that one's opening.
+    /// The list as a chat taller than its room and one shorter show it.
     struct CollectionTimelineBoard: BoardSource {
         /// The room a conversation gives the list between its bars; a board has no screen to fill.
         private static let screenRoom: CGFloat = 360
 
         var board: Board {
             Board(page: .conversation) {
+                Sample("A chat taller than its room opens at the newest row, every row drawn") { Self.makeTallerChat() }
                 Sample("A chat shorter than its room starts at the top") {
                     CollectionTimeline(feed: Self.makeFeed(Array(Self.chat.prefix(2))), cell: Self.makeBubble)
                         .frame(height: Self.screenRoom)
@@ -314,7 +338,7 @@ struct Placement {
             }
         }
 
-        /// The whole chat, taller than its room, as CollectionTimelineOpeningTests opens it.
+        /// The whole chat, taller than its room.
         static func makeTallerChat() -> some View {
             CollectionTimeline(feed: makeFeed(chat), cell: makeBubble).frame(height: screenRoom)
         }
