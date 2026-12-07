@@ -363,6 +363,7 @@ core/                         Go module telephone.computer/core; its root packag
   chat/       ChatService: one chat's bar, timeline and history sync
   message/    MessageService: what the user does to one message, reactions first
   contact/    ContactService: the picker's contacts
+  session/    SessionService: sign-in with a provider's ID token, sign-out, and the session the root shows
   store/      core.sqlite: one baseline schema, sqlc queries, one writer + WAL readers, observe → diffs, FTS
   bridge/     our Matrix side: bridgev2's MatrixConnector and MatrixAPI, writing product rows directly; outgoing
               commands enter through QueueMatrixEvent; the C130 policy; link steps; per-chat capabilities

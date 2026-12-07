@@ -20,6 +20,7 @@ import (
 	"telephone.computer/core/inbox"
 	"telephone.computer/core/lifecycle"
 	"telephone.computer/core/message"
+	"telephone.computer/core/session"
 	"telephone.computer/shared/logging"
 )
 
@@ -57,7 +58,7 @@ func New(host corev1.PlatformHostService, transport http.RoundTripper, network *
 		Message:      message.New(life.LoadStore, life.LoadMatrix),
 		Notification: corev1.UnimplementedNotificationService{},
 		Push:         corev1.UnimplementedPushService{},
-		Session:      corev1.UnimplementedSessionService{},
+		Session:      session.New(life.LoadSync, log),
 		Suggestion:   corev1.UnimplementedSuggestionService{},
 	}}
 }
