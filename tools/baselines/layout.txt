@@ -1,4 +1,0 @@
-# The layout's baseline (tools/baselines, proposal 0029): what tools/lint/layout's arch tests find in the tree today. It
-# only shrinks. go test ./layout fails on a finding not listed here and on an entry found less often than it says, so
-# the change that fixes a finding lowers its entry by hand. Format: see tools/baselines.
-rules: mounts sharedowners testsubject

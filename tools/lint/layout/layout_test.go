@@ -18,18 +18,14 @@ import (
 
 	"google.golang.org/protobuf/types/descriptorpb"
 
-	"telephone.computer/tools/internal/baselines"
 	"telephone.computer/tools/internal/findings"
 	"telephone.computer/tools/internal/fixture"
 	"telephone.computer/tools/internal/protoset"
 	"telephone.computer/tools/internal/scope"
 )
 
-// rules are every rule these tests hold to the baseline, as its rules line names them.
+// rules are every rule these tests hold, as lint.yml's layout section names them.
 var rules = []string{"mounts", "sharedowners", "testsubject"}
-
-// baselineFile sits with the analyzers' baselines, where the gate holds every baseline to shrinking.
-const baselineFile = "../../baselines/layout.txt"
 
 // sides are the product modules' folders, whose Go these rules place: the core, the server, and what the two share.
 var sides = listSides()
@@ -111,33 +107,15 @@ func readRepository(t *testing.T) []goFile {
 	return repository.files
 }
 
-// holdToBaseline fails the test on each finding of ran's rules that the baseline does not tolerate, and on each entry
-// of theirs found less often than it says: the change that fixes a finding lowers its entry.
-func holdToBaseline(t *testing.T, ran []string, found []baselines.Finding) {
+// failOnFindings fails the test on each finding, and on a rule of lint.yml's layout section that these tests do not
+// hold.
+func failOnFindings(t *testing.T, found []findings.Finding) {
 	t.Helper()
-	file, err := findings.Read(baselineFile)
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, problem := range file.CheckRules(rules) {
-		t.Errorf("%s: %s", baselineFile, problem)
-	}
 	if err := scope.Lint.CheckRules("layout", rules); err != nil {
 		t.Error(err)
 	}
-	var entries []baselines.Entry
-	for _, entry := range file.Entries {
-		if slices.Contains(ran, entry.Rule) {
-			entries = append(entries, entry)
-		}
-	}
-	over, stale := baselines.Compare(entries, found)
-	for _, finding := range over {
+	for _, finding := range found {
 		t.Errorf("%s", finding)
-	}
-	for _, entry := range stale {
-		t.Errorf("%s: the tree now holds %d of %s: lower its entry to that, or remove it at 0", baselineFile,
-			entry.Count, entry.Key)
 	}
 }
 
@@ -165,14 +143,14 @@ func listSubjects(stem string) []string {
 
 // findStrayTests returns each test beside code that names no code file of its folder by that file's stem, alone or
 // with one of testKinds: a test of anything else, such as a flow across packages, has its home in a flows tree.
-func findStrayTests(files []goFile) []baselines.Finding {
+func findStrayTests(files []goFile) []findings.Finding {
 	code := map[string]bool{}
 	for _, f := range files {
 		if !f.isTest() {
 			code[f.path] = true
 		}
 	}
-	var findings []baselines.Finding
+	var found []findings.Finding
 	for _, f := range files {
 		if !isBesideCode(f) {
 			continue
@@ -181,14 +159,14 @@ func findStrayTests(files []goFile) []baselines.Finding {
 		if slices.ContainsFunc(listSubjects(stem), func(subject string) bool { return code[dir+"/"+subject+".go"] }) {
 			continue
 		}
-		findings = append(findings, baselines.Finding{
-			Key: baselines.Key{Rule: "testsubject", File: f.path},
-			Pos: f.path,
+		found = append(found, findings.Finding{
+			Rule: "testsubject",
+			Pos:  f.path,
 			Message: fmt.Sprintf("%s.go is no file of %s: name a test for the one file it tests, or move it to its "+
 				"flow's folder under core/flows or server/flows", stem, dir),
 		})
 	}
-	return findings
+	return found
 }
 
 // listSharedPackages returns the folders of the packages under shared/ that stand alone: a package nested in another
@@ -214,7 +192,7 @@ func listSharedPackages(files []goFile) []string {
 // findOneSidedPackages returns each side, core or server, that imports no package of a shared package's folder. Its
 // tests count, since the harness serves only tests. A package one side alone imports moves to that side, and one
 // that only another shared package imports moves into its importer's folder.
-func findOneSidedPackages(files []goFile) []baselines.Finding {
+func findOneSidedPackages(files []goFile) []findings.Finding {
 	type importer struct{ side, dir string }
 	packages := listSharedPackages(files)
 	imported := map[importer]bool{}
@@ -235,20 +213,20 @@ func findOneSidedPackages(files []goFile) []baselines.Finding {
 			}
 		}
 	}
-	var findings []baselines.Finding
+	var found []findings.Finding
 	for _, dir := range packages {
 		for _, side := range sides {
 			if side != scope.ShortenPath(scope.Shared) && !imported[importer{side, dir}] {
-				findings = append(findings, baselines.Finding{
-					Key: baselines.Key{Rule: "sharedowners", File: dir, Scope: side},
-					Pos: dir,
+				found = append(found, findings.Finding{
+					Rule: "sharedowners",
+					Pos:  dir,
 					Message: fmt.Sprintf("nothing in %s imports %s: shared/ holds only what the core and the server "+
 						"both import, so move it to its one importer", side, dir),
 				})
 			}
 		}
 	}
-	return findings
+	return found
 }
 
 // A mounter is a generated name that mounts a service wherever product code names it: its package's import path, its
@@ -345,9 +323,9 @@ func findMountSites(files []goFile) map[mounter][]string {
 // findMountProblems returns each service of schema/ in set that is not mounted exactly once by each of its mounters:
 // every mount when there are more, or its absence. It reads the services from the schema, so a service the schema
 // gains is held at once, and one in a package no rule knows fails.
-func findMountProblems(fsys fs.FS, set []*descriptorpb.FileDescriptorProto, files []goFile) []baselines.Finding {
+func findMountProblems(fsys fs.FS, set []*descriptorpb.FileDescriptorProto, files []goFile) []findings.Finding {
 	sites := findMountSites(files)
-	var findings []baselines.Finding
+	var found []findings.Finding
 	for _, file := range set {
 		source := "schema/" + file.GetName()
 		if _, err := fs.Stat(fsys, source); err != nil {
@@ -356,22 +334,21 @@ func findMountProblems(fsys fs.FS, set []*descriptorpb.FileDescriptorProto, file
 		for _, service := range file.GetService() {
 			mounters, known := listMounters(file.GetPackage(), service)
 			if !known {
-				findings = append(findings, baselines.Finding{
-					Key: baselines.Key{Rule: "mounts", File: source, Scope: service.GetName()},
-					Pos: source,
-					Message: fmt.Sprintf("no rule says how package %s's services mount: add its case to listMounters",
-						file.GetPackage()),
+				found = append(found, findings.Finding{
+					Rule: "mounts",
+					Pos:  source,
+					Message: fmt.Sprintf("no rule says how %s of package %s mounts: add its case to listMounters",
+						service.GetName(), file.GetPackage()),
 				})
 			}
 			for _, m := range mounters {
-				key := baselines.Key{Rule: "mounts", File: source, Scope: service.GetName() + "." + m.name}
 				switch at := sites[m]; {
 				case len(at) == 0:
-					findings = append(findings, baselines.Finding{Key: key, Pos: source,
+					found = append(found, findings.Finding{Rule: "mounts", Pos: source,
 						Message: fmt.Sprintf("%s is never mounted: mount it once, through %s", service.GetName(), m)})
 				case len(at) > 1:
 					for _, pos := range at {
-						findings = append(findings, baselines.Finding{Key: key, Pos: pos,
+						found = append(found, findings.Finding{Rule: "mounts", Pos: pos,
 							Message: fmt.Sprintf("%s is mounted %d times, through %s: a service mounts once, where "+
 								"its side serves all of them", service.GetName(), len(at), m)})
 					}
@@ -379,7 +356,7 @@ func findMountProblems(fsys fs.FS, set []*descriptorpb.FileDescriptorProto, file
 			}
 		}
 	}
-	return findings
+	return found
 }
 
 func buildSchema(t *testing.T) []*descriptorpb.FileDescriptorProto {
@@ -394,22 +371,24 @@ func buildSchema(t *testing.T) []*descriptorpb.FileDescriptorProto {
 }
 
 func TestTestsBesideCodeNameTheirFile(t *testing.T) {
-	holdToBaseline(t, []string{"testsubject"}, findStrayTests(readRepository(t)))
+	failOnFindings(t, findStrayTests(readRepository(t)))
 }
 
 func TestEverySharedPackageIsImportedByTheCoreAndTheServer(t *testing.T) {
-	holdToBaseline(t, []string{"sharedowners"}, findOneSidedPackages(readRepository(t)))
+	failOnFindings(t, findOneSidedPackages(readRepository(t)))
 }
 
 func TestEveryServiceOfTheSchemaIsMountedOnce(t *testing.T) {
 	root := os.DirFS(fixture.FindRepositoryRoot(t))
-	holdToBaseline(t, []string{"mounts"}, findMountProblems(root, buildSchema(t), readRepository(t)))
+	failOnFindings(t, findMountProblems(root, buildSchema(t), readRepository(t)))
 }
 
-func formatFindings(findings []baselines.Finding) []string {
+// formatFindings returns each finding as its rule, its position and its message up to the remedy, in order.
+func formatFindings(found []findings.Finding) []string {
 	var out []string
-	for _, f := range findings {
-		out = append(out, f.Key.String()+" @ "+f.Pos)
+	for _, f := range found {
+		fault, _, _ := strings.Cut(f.Message, ": ")
+		out = append(out, f.Rule+" @ "+f.Pos+": "+fault)
 	}
 	slices.Sort(out)
 	return out
@@ -420,7 +399,10 @@ func makeGoFile(pkg, body string) *fstest.MapFile {
 }
 
 func TestATestBesideCodeFailsWhenItNamesNoFile(t *testing.T) {
-	stray := func(file string) []string { return []string{"testsubject " + file + "# @ " + file} }
+	stray := func(file string) []string {
+		stem := strings.TrimSuffix(path.Base(file), "_test.go")
+		return []string{"testsubject @ " + file + ": " + stem + ".go is no file of " + path.Dir(file)}
+	}
 	for name, c := range map[string]struct {
 		file string
 		body string
@@ -470,9 +452,9 @@ func TestASharedPackageFailsWhenOneSideImportsNone(t *testing.T) {
 		"server/state/state.go":      makeGoFile("state", `import _ "telephone.computer/shared/server"`),
 	}
 	want := []string{
-		"sharedowners shared/inner#core @ shared/inner",
-		"sharedowners shared/inner#server @ shared/inner",
-		"sharedowners shared/server#core @ shared/server",
+		"sharedowners @ shared/inner: nothing in core imports shared/inner",
+		"sharedowners @ shared/inner: nothing in server imports shared/inner",
+		"sharedowners @ shared/server: nothing in core imports shared/server",
 	}
 	if got := formatFindings(findOneSidedPackages(readGoFiles(t, fsys))); !slices.Equal(got, want) {
 		t.Errorf("got %q, want %q", got, want)
@@ -513,18 +495,18 @@ func TestAServiceFailsWhenMountedTwiceOrNever(t *testing.T) {
 		want      []string
 	}{
 		"the server API": {"api.v1", services, []string{
-			"mounts schema/t/v1/t.proto#NeverService.NewNeverServiceHandler @ schema/t/v1/t.proto",
-			"mounts schema/t/v1/t.proto#TwiceService.NewTwiceServiceHandler @ server/services/services.go:3:53",
-			"mounts schema/t/v1/t.proto#TwiceService.NewTwiceServiceHandler @ server/services/services.go:3:89",
+			"mounts @ schema/t/v1/t.proto: NeverService is never mounted",
+			"mounts @ server/services/services.go:3:53: TwiceService is mounted 2 times, through apiv1server.NewTwiceServiceHandler",
+			"mounts @ server/services/services.go:3:89: TwiceService is mounted 2 times, through apiv1server.NewTwiceServiceHandler",
 		}},
 		"the core API": {"core.v1", core, []string{
-			"mounts schema/t/v1/t.proto#ReadService.Services @ core/api/api.go:4:30",
-			"mounts schema/t/v1/t.proto#ReadService.Services @ core/core.go:3:9",
+			"mounts @ core/api/api.go:4:30: ReadService is mounted 2 times, through corev1.Services{}",
+			"mounts @ core/core.go:3:9: ReadService is mounted 2 times, through corev1.Services{}",
 		}},
 		"a package no rule knows": {"elsewhere.v1", services, []string{
-			"mounts schema/t/v1/t.proto#NeverService @ schema/t/v1/t.proto",
-			"mounts schema/t/v1/t.proto#OnceService @ schema/t/v1/t.proto",
-			"mounts schema/t/v1/t.proto#TwiceService @ schema/t/v1/t.proto",
+			"mounts @ schema/t/v1/t.proto: no rule says how NeverService of package elsewhere.v1 mounts",
+			"mounts @ schema/t/v1/t.proto: no rule says how OnceService of package elsewhere.v1 mounts",
+			"mounts @ schema/t/v1/t.proto: no rule says how TwiceService of package elsewhere.v1 mounts",
 		}},
 	} {
 		t.Run(name, func(t *testing.T) {

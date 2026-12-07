@@ -9,9 +9,9 @@ import (
 	"strings"
 	"testing"
 
-	"telephone.computer/tools/internal/baselines"
 	"telephone.computer/tools/internal/command"
 	"telephone.computer/tools/internal/driver"
+	"telephone.computer/tools/internal/findings"
 	"telephone.computer/tools/internal/fixture"
 )
 
@@ -27,7 +27,7 @@ func TestSwiftFormatOnTheFixture(t *testing.T) {
 	if !command.IsInstalled("swift") {
 		t.Fatal("swift is not on PATH; run the tests through mise")
 	}
-	lint := func(dir string) ([]baselines.Finding, error) {
+	lint := func(dir string) ([]findings.Finding, error) {
 		var stderr bytes.Buffer
 		err := command.Run(t.Context(), command.Spec{Dir: dir, Stderr: &stderr}, "swift", "format", "lint", "--strict",
 			"--recursive", "--parallel", dir) // as check:swift-format
@@ -35,7 +35,7 @@ func TestSwiftFormatOnTheFixture(t *testing.T) {
 		if err != nil && (!errors.As(err, &failed) || failed.ReadExitCode() != 1) { // 1: it found something
 			return nil, fmt.Errorf("%w\n%s", err, stderr.Bytes())
 		}
-		var found []baselines.Finding
+		var found []findings.Finding
 		for line := range strings.Lines(stderr.String()) {
 			m := swiftFormatFinding.FindStringSubmatch(strings.TrimSuffix(line, "\n"))
 			if m == nil {
@@ -49,7 +49,7 @@ func TestSwiftFormatOnTheFixture(t *testing.T) {
 			if err != nil {
 				return nil, err
 			}
-			found = append(found, baselines.Finding{Pos: filepath.ToSlash(rel) + ":" + m[2], Message: m[3]})
+			found = append(found, findings.Finding{Pos: filepath.ToSlash(rel) + ":" + m[2], Message: m[3]})
 		}
 		return found, nil
 	}

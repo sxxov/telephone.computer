@@ -16,8 +16,8 @@ import (
 
 	"gopkg.in/yaml.v3"
 
-	"telephone.computer/tools/internal/baselines"
 	"telephone.computer/tools/internal/driver"
+	"telephone.computer/tools/internal/findings"
 	"telephone.computer/tools/internal/fixture"
 	"telephone.computer/tools/internal/mise"
 )
@@ -216,12 +216,12 @@ var verificationSwitches = []string{"disabledependencyverification", "dependency
 // beyond a gradle command's flags (checkGradleVerifiesEveryDependency): mise.toml, android/'s Gradle files and the
 // metadata. It walks android/ under root, and reads mise.toml and the metadata by the path file gives each, a path from
 // root.
-func findLoosenedVerification(root string, file func(path string) string) ([]baselines.Finding, error) {
+func findLoosenedVerification(root string, file func(path string) string) ([]findings.Finding, error) {
 	found, err := checkGradleFilesLoosen(root)
 	if err != nil {
 		return nil, err
 	}
-	for _, find := range []func(func(string) string) ([]baselines.Finding, error){checkMiseLoosens, checkMetadataLoosens} {
+	for _, find := range []func(func(string) string) ([]findings.Finding, error){checkMiseLoosens, checkMetadataLoosens} {
 		more, err := find(file)
 		if err != nil {
 			return nil, err
@@ -232,18 +232,18 @@ func findLoosenedVerification(root string, file func(path string) string) ([]bas
 }
 
 // makeFindingAt returns a finding at a line of a file under the root.
-func makeFindingAt(file string, line int, message string) baselines.Finding {
-	return baselines.Finding{Pos: file + ":" + strconv.Itoa(line), Message: message}
+func makeFindingAt(file string, line int, message string) findings.Finding {
+	return findings.Finding{Pos: file + ":" + strconv.Itoa(line), Message: message}
 }
 
 // checkMiseLoosens: mise.toml names verificationProperty nowhere. It reads the text, so a run line, [env] and a task's
 // env table count alike, whichever variable carries it.
-func checkMiseLoosens(file func(string) string) ([]baselines.Finding, error) {
+func checkMiseLoosens(file func(string) string) ([]findings.Finding, error) {
 	src, err := os.ReadFile(file("mise.toml"))
 	if err != nil {
 		return nil, err
 	}
-	var found []baselines.Finding
+	var found []findings.Finding
 	for i, line := range strings.Split(string(src), "\n") {
 		if strings.Contains(line, verificationProperty) {
 			found = append(found, makeFindingAt("mise.toml", i+1, "names "+verificationProperty+", which a task's flags or "+
@@ -290,12 +290,12 @@ func readAndroidBuild(root string) ([]androidFile, error) {
 
 // checkGradleFilesLoosen: under android/ (readAndroidBuild), no gradle.properties sets a key that ends in
 // verificationProperty, and no build code names a verificationSwitches entry.
-func checkGradleFilesLoosen(root string) ([]baselines.Finding, error) {
+func checkGradleFilesLoosen(root string) ([]findings.Finding, error) {
 	files, err := readAndroidBuild(root)
 	if err != nil {
 		return nil, err
 	}
-	var found []baselines.Finding
+	var found []findings.Finding
 	for _, file := range files {
 		for i, line := range file.lines {
 			key := strings.TrimSpace(line)
@@ -320,7 +320,7 @@ func checkGradleFilesLoosen(root string) ([]baselines.Finding, error) {
 
 // checkMetadataLoosens: the metadata's configuration is the reviewed one. Comments, blank lines and indentation change
 // nothing Gradle does.
-func checkMetadataLoosens(file func(string) string) ([]baselines.Finding, error) {
+func checkMetadataLoosens(file func(string) string) ([]findings.Finding, error) {
 	const metadata = "android/gradle/verification-metadata.xml"
 	src, err := os.ReadFile(file(metadata))
 	if err != nil {
@@ -329,7 +329,7 @@ func checkMetadataLoosens(file func(string) string) ([]baselines.Finding, error)
 	text := string(src)
 	start, end := strings.Index(text, "<configuration>"), strings.Index(text, "</configuration>")
 	if strings.Count(text, "<configuration") != 1 || start < 0 || end < start {
-		return []baselines.Finding{makeFindingAt(metadata, 1, "has not one <configuration> block")}, nil
+		return []findings.Finding{makeFindingAt(metadata, 1, "has not one <configuration> block")}, nil
 	}
 	var lines []string
 	for _, line := range strings.Split(xmlComment.ReplaceAllString(text[start+len("<configuration>"):end], ""), "\n") {
@@ -340,7 +340,7 @@ func checkMetadataLoosens(file func(string) string) ([]baselines.Finding, error)
 	if slices.Equal(lines, reviewedVerification) {
 		return nil, nil
 	}
-	return []baselines.Finding{makeFindingAt(metadata, strings.Count(text[:start], "\n")+1,
+	return []findings.Finding{makeFindingAt(metadata, strings.Count(text[:start], "\n")+1,
 		"configures dependency verification other than as reviewed: "+strings.Join(reviewedVerification, ""))}, nil
 }
 
@@ -612,7 +612,7 @@ const (
 // would take as a build setting. In the Android build's code (readAndroidBuild) the one line that names SERVER_URL is
 // serverField, in serverScript: a field that build-logic's conventions set on a build type or a variant would override
 // defaultConfig's. It reads project.yml by the path file gives it, a path from root, and walks android/ under root.
-func checkAppsTakeTheServer(root string, file func(path string) string) ([]baselines.Finding, error) {
+func checkAppsTakeTheServer(root string, file func(path string) string) ([]findings.Finding, error) {
 	src, err := os.ReadFile(file("ios/project.yml"))
 	if err != nil {
 		return nil, err
@@ -640,8 +640,8 @@ func checkAppsTakeTheServer(root string, file func(path string) string) ([]basel
 
 // checkProjectServer finds, under node of ios/project.yml, each TelephoneServer other than $(TELEPHONE_SERVER) and each
 // TELEPHONE_SERVER key.
-func checkProjectServer(node *yaml.Node) []baselines.Finding {
-	var found []baselines.Finding
+func checkProjectServer(node *yaml.Node) []findings.Finding {
+	var found []findings.Finding
 	want := "$(" + serverVariable + ")"
 	if node.Kind == yaml.MappingNode {
 		for pair := range slices.Chunk(node.Content, 2) {
@@ -699,7 +699,7 @@ func TestDependencyVerificationStaysStrict(t *testing.T) {
 // The rules report each bad task in testdata, as mise reads it, at its header's # want mark, and each loosening
 // in its android/ at its line's, and nothing else.
 func TestTaskRulesOnTheFixture(t *testing.T) {
-	lint := func(dir string) ([]baselines.Finding, error) {
+	lint := func(dir string) ([]findings.Finding, error) {
 		all, err := mise.ListTasks(t.Context(), dir, mise.MakeIsolated(dir))
 		if err != nil {
 			return nil, err
@@ -740,7 +740,7 @@ func TestTaskRulesOnTheFixture(t *testing.T) {
 			problems = append(problems, rule(all)...)
 		}
 		for _, p := range problems {
-			found = append(found, baselines.Finding{Pos: "mise.toml:" + strconv.Itoa(lines[p.task]), Message: p.msg})
+			found = append(found, findings.Finding{Pos: "mise.toml:" + strconv.Itoa(lines[p.task]), Message: p.msg})
 		}
 		return found, nil
 	}

@@ -1,5 +1,5 @@
 // Package driver runs analyzers over the packages of a pattern list, tests included, and turns their diagnostics into
-// findings that a baseline can hold.
+// findings.
 package driver
 
 import (
@@ -16,13 +16,13 @@ import (
 	"golang.org/x/tools/go/analysis/checker"
 	"golang.org/x/tools/go/packages"
 
-	"telephone.computer/tools/internal/baselines"
+	"telephone.computer/tools/internal/findings"
 )
 
 // Run loads patterns in dir with env added to the environment, runs analyzers on every package and its tests, and
 // returns their findings once each, in file order, with files relative to dir. A package that does not load is an
 // error, never a pass.
-func Run(dir string, env []string, analyzers []*analysis.Analyzer, patterns ...string) ([]baselines.Finding, error) {
+func Run(dir string, env []string, analyzers []*analysis.Analyzer, patterns ...string) ([]findings.Finding, error) {
 	// NeedModule gives each pass its package's module (analysis.Pass.Module), which a rule about the module reads.
 	mode := packages.LoadSyntax | packages.NeedModule
 	config := &packages.Config{Mode: mode, Tests: true, Dir: dir, Env: append(os.Environ(), env...)}
@@ -58,9 +58,9 @@ func Run(dir string, env []string, analyzers []*analysis.Analyzer, patterns ...s
 	return collectFindings(abs, graph)
 }
 
-func collectFindings(dir string, graph *checker.Graph) ([]baselines.Finding, error) {
+func collectFindings(dir string, graph *checker.Graph) ([]findings.Finding, error) {
 	type located struct {
-		finding  baselines.Finding
+		finding  findings.Finding
 		position token.Position
 	}
 	var errs []error
@@ -75,8 +75,8 @@ func collectFindings(dir string, graph *checker.Graph) ([]baselines.Finding, err
 			if rel, err := filepath.Rel(dir, position.Filename); err == nil {
 				position.Filename = filepath.ToSlash(rel)
 			}
-			finding := baselines.Finding{
-				Key:     baselines.Key{Rule: act.Analyzer.Name, File: position.Filename, Scope: findScope(act.Package, diagnostic.Pos)},
+			finding := findings.Finding{
+				Rule:    act.Analyzer.Name,
 				Pos:     fmt.Sprintf("%s:%d:%d", position.Filename, position.Line, position.Column),
 				Message: diagnostic.Message,
 			}
@@ -87,19 +87,9 @@ func collectFindings(dir string, graph *checker.Graph) ([]baselines.Finding, err
 		return cmp.Or(cmp.Compare(a.position.Filename, b.position.Filename), cmp.Compare(a.position.Offset, b.position.Offset),
 			cmp.Compare(a.finding.Rule, b.finding.Rule))
 	})
-	findings := make([]baselines.Finding, len(all))
+	found := make([]findings.Finding, len(all))
 	for i, item := range all {
-		findings[i] = item.finding
+		found[i] = item.finding
 	}
-	return baselines.MergeDuplicates(findings), errors.Join(errs...) // a package and its test variant share files
-}
-
-// findScope names the top-level declaration that holds pos, in whichever of the package's files holds it.
-func findScope(pkg *packages.Package, pos token.Pos) string {
-	for _, file := range pkg.Syntax {
-		if file.FileStart <= pos && pos <= file.FileEnd {
-			return baselines.FindScope(file, pos)
-		}
-	}
-	return ""
+	return findings.MergeDuplicates(found), errors.Join(errs...) // a package and its test variant share files
 }

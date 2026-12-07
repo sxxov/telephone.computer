@@ -60,7 +60,7 @@ func makePassingStep(name string) steps.Step { return steps.Step{Name: name, Arg
 func TestStepsRunEveryTierThroughItsTask(t *testing.T) {
 	t.Parallel()
 	var run [][]string
-	for _, step := range ListSteps("main") {
+	for _, step := range ListSteps() {
 		if slices.Contains(step.Args, "go") {
 			t.Errorf("step %s starts go itself: %q", step.Name, step.Args)
 		}
@@ -91,11 +91,11 @@ var ranTask = regexp.MustCompile(`^\[([^\]]+)\] \$ `)
 func TestTheTiersStepRunsNothingCheckRan(t *testing.T) {
 	t.Parallel()
 	fixture.FindOutside(t, "mise.toml")
-	i := slices.IndexFunc(ListSteps("main"), func(step steps.Step) bool { return slices.Contains(step.Args, "check:test") })
+	i := slices.IndexFunc(ListSteps(), func(step steps.Step) bool { return slices.Contains(step.Args, "check:test") })
 	if i < 0 {
 		t.Fatal("no step runs check:test")
 	}
-	tiers := ListSteps("main")[i].Args
+	tiers := ListSteps()[i].Args
 	var stderr strings.Builder
 	spec := command.Spec{Dir: fixture.FindRepositoryRoot(t), Stderr: &stderr}
 	if err := command.Run(t.Context(), spec, tiers[0], slices.Insert(tiers[1:], 1, "--dry-run")...); err != nil {

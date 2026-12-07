@@ -1,14 +1,10 @@
-// Command accessibility holds the iOS accessibility audit's findings to tools/baselines/iosaudit.txt. The audit
+// Command accessibility judges the iOS accessibility audit's findings. The audit
 // (ios/Packages/DesignSystem/Catalogue/Audit) writes one report a page and variant into a folder, as test:ios-l3 has
-// it do; each finding counts under its audit type, in the file and declaration of the view its page shows
-// (tools/lint/catalogue's Pages), less those of a view lint.yml keeps for its rule. It fails on a finding the baseline
-// does not hold, on an entry found less often than it says, and on a run that left a page out or audited one in other
-// variants than the rest. Every rule is judged; the baseline holds no entry, and a deliberate exception is a keep.
+// it do; each finding is reported under its audit type, at the file of the view its page shows (tools/lint/catalogue's
+// Pages), less those of a view lint.yml keeps for its rule. It fails on any finding, and on a run that left a page out
+// or audited one in other variants than the rest. A deliberate exception is a keep, with its why.
 //
-//	accessibility [-dry-run] [-verbose] [-shrink [-yes]] [-diff [-base main]] [-findings folder]
-//
-// -diff prints how each rule moved since the merge base with -base, and judges nothing. -shrink lowers stale entries
-// and writes only with -yes; nothing adds an entry but the commit that lands its rule.
+//	accessibility [-dry-run] [-verbose] [-findings folder]
 package main
 
 import (
@@ -21,8 +17,8 @@ import (
 	"slices"
 	"strings"
 
-	"telephone.computer/tools/internal/baselines"
 	"telephone.computer/tools/internal/findings"
+	"telephone.computer/tools/internal/rules"
 	"telephone.computer/tools/internal/scope"
 	"telephone.computer/tools/lint/catalogue"
 )
@@ -30,15 +26,10 @@ import (
 // folder is where test:ios-l3 has the audit write its reports, from the repository's root.
 var folder = flag.String("findings", ".build/ios-catalogue/audit", "the folder of the audit's reports")
 
-var check = findings.Check{
-	Name:     "accessibility",
-	Baseline: "tools/baselines/iosaudit.txt",
-	Header: `The iOS accessibility audit's baseline (tools/baselines, RFC 9.3): what each of Xcode's audit types finds today,
-by the page's view. It only shrinks. mise run test:ios-l3 fails on a finding not listed here and on an entry found
-less often than it says; go run ./tools/cmd/accessibility -shrink -yes lowers stale entries. Format: see tools/baselines.
-A deliberate exception is a keep in lint.yml's accessibility section, with its why.`,
+var check = rules.Check{
+	Name:    "accessibility",
 	Section: "accessibility",
-	Extra: func(root string) ([]string, []baselines.Finding, error) {
+	Extra: func(root string) ([]string, []findings.Finding, error) {
 		pages, err := catalogue.ListPages(root)
 		if err != nil {
 			return nil, nil, err
@@ -83,35 +74,35 @@ func readReports(dir string) ([]report, error) {
 	return reports, nil
 }
 
-// judge keys each report's findings by its page's view, less those of a view its rule keeps (lint.yml), and returns
-// the rules the reports ran, which must agree; it fails on a report of a page the catalogue does not hold, and on a
-// page the reports leave out or audited in other variants than the first page.
-func judge(pages []catalogue.Page, reports []report, keep map[string]scope.Rule) ([]string, []baselines.Finding, error) {
+// judge places each report's findings at the file of its page's view, less those of a view its rule keeps (lint.yml),
+// and returns the rules the reports ran, which must agree; it fails on a report of a page the catalogue does not hold,
+// and on a page the reports leave out or audited in other variants than the first page.
+func judge(pages []catalogue.Page, reports []report, keep map[string]scope.Rule) ([]string, []findings.Finding, error) {
 	byName := map[string]catalogue.Page{}
 	variants := map[string][]string{}
 	for _, page := range pages {
 		byName[page.Name] = page
 		variants[page.Name] = nil
 	}
-	var rules []string
-	var found []baselines.Finding
+	var ran []string
+	var found []findings.Finding
 	for i, r := range reports {
 		page, ok := byName[r.Page]
 		if !ok {
 			return nil, nil, fmt.Errorf("a report names page %q, which the catalogue does not hold", r.Page)
 		}
 		if i == 0 {
-			rules = r.Rules
-		} else if !slices.Equal(rules, r.Rules) {
-			return nil, nil, fmt.Errorf("%s in %s ran rules %v, others %v", r.Page, r.Variant, r.Rules, rules)
+			ran = r.Rules
+		} else if !slices.Equal(ran, r.Rules) {
+			return nil, nil, fmt.Errorf("%s in %s ran rules %v, others %v", r.Page, r.Variant, r.Rules, ran)
 		}
 		variants[r.Page] = append(variants[r.Page], r.Variant)
 		for _, f := range r.Findings {
 			if keep[f.Rule].Keeps(page.Declaration, page.File) {
 				continue
 			}
-			found = append(found, baselines.Finding{
-				Key:     baselines.Key{Rule: f.Rule, File: page.File, Scope: page.Declaration},
+			found = append(found, findings.Finding{
+				Rule:    f.Rule,
 				Pos:     page.File,
 				Message: r.Page + " in " + r.Variant + ": " + f.Message,
 			})
@@ -124,14 +115,12 @@ func judge(pages []catalogue.Page, reports []report, keep map[string]scope.Rule)
 				page.Name, strings.Join(got, " "), pages[0].Name, strings.Join(want, " "))
 		}
 	}
-	return rules, found, nil
+	return ran, found, nil
 }
 
 func main() {
-	opts, err := findings.ParseOptions(".", flag.CommandLine, os.Args[1:])
-	if err != nil {
-		fmt.Fprintln(os.Stderr, "accessibility:", err)
-		os.Exit(2)
-	}
+	var opts rules.Options
+	opts.Register(flag.CommandLine)
+	flag.Parse()
 	os.Exit(check.Run(".", nil, opts, os.Stdout, os.Stderr))
 }

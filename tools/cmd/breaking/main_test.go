@@ -43,9 +43,9 @@ func TestRunPassesAnAddedField(t *testing.T) {
 	}
 }
 
-// The baseline resolves buf.yaml's deps from its own buf.lock, as the working tree does. The lock is the repository's,
+// The base resolves buf.yaml's deps from its own buf.lock, as the working tree does. The lock is the repository's,
 // so buf finds its pinned commit in its module cache, filled before the Go tests run (mise.toml's check:test).
-func TestRunComparesABaselineThatImportsADependency(t *testing.T) {
+func TestRunComparesABaseThatImportsADependency(t *testing.T) {
 	t.Parallel()
 	lock, err := os.ReadFile(fixture.FindOutside(t, "buf.lock"))
 	if err != nil {

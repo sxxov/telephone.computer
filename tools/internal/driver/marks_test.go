@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"telephone.computer/tools/internal/baselines"
 	"telephone.computer/tools/internal/driver"
+	"telephone.computer/tools/internal/findings"
 )
 
 // Each mark on a line is one: a line with two holds both, in order.
@@ -48,7 +48,7 @@ func TestCompare(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	met := []baselines.Finding{
+	met := []findings.Finding{
 		{Pos: "a.txt:2:5", Message: "a bad thing"},
 		{Pos: "a.txt:4", Message: "the other thing"},
 		{Pos: "a.txt:5:1", Message: "the other thing"},
@@ -70,7 +70,7 @@ func TestCompareReportsEachFindingWithoutAMarkOfItsOwn(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	unmet := []baselines.Finding{
+	unmet := []findings.Finding{
 		{Pos: "a.txt:1:1", Message: "a bad thing"},
 		{Pos: "a.txt:2:5", Message: "a good thing"},
 		{Pos: "a.txt:4", Message: "the other thing"},

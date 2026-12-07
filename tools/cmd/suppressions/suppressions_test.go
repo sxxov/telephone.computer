@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"telephone.computer/tools/internal/baselines"
 	"telephone.computer/tools/internal/driver"
+	"telephone.computer/tools/internal/findings"
 	"telephone.computer/tools/internal/fixture"
 	"telephone.computer/tools/internal/git"
 )
@@ -17,7 +17,7 @@ import (
 // not SwiftLint's marker in another case, nor outside ios/; not a Kotlin annotation's import or a name in a comment.
 func TestFindOnTheFixture(t *testing.T) {
 	t.Parallel()
-	find := func(root string) ([]baselines.Finding, error) {
+	find := func(root string) ([]findings.Finding, error) {
 		var files []string
 		err := filepath.WalkDir(root, func(path string, entry fs.DirEntry, err error) error {
 			if err != nil || entry.IsDir() {

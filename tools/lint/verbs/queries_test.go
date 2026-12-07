@@ -4,7 +4,7 @@ import (
 	"slices"
 	"testing"
 
-	"telephone.computer/tools/internal/baselines"
+	"telephone.computer/tools/internal/findings"
 	"telephone.computer/tools/internal/fixture"
 	"telephone.computer/tools/internal/scope"
 	"telephone.computer/tools/lint"
@@ -33,17 +33,17 @@ func TestCheckQueriesJudgesEachQueryName(t *testing.T) {
 	}
 	var got []string
 	for _, finding := range found {
-		got = append(got, finding.Pos+" "+finding.Key.String())
+		got = append(got, finding.Pos+" "+finding.Rule)
 	}
 	want := []string{
-		"core/store/queries.sql:4 verbs core/store/queries.sql#Funding",
-		"core/store/queries.sql:10 verbs core/store/queries.sql#GetChat",
-		"server/store/a.sql:1 verbs server/store/a.sql#Extant",
+		"core/store/queries.sql:4 verbs",
+		"core/store/queries.sql:10 verbs",
+		"server/store/a.sql:1 verbs",
 	}
 	if !slices.Equal(got, want) {
 		t.Errorf("findings %q, want %q", got, want)
 	}
-	if !slices.ContainsFunc(found, func(f baselines.Finding) bool {
+	if !slices.ContainsFunc(found, func(f findings.Finding) bool {
 		return f.Message == "query GetChat begins with "+
 			`"get", which names no action: begin with the verb that says what it does`
 	}) {

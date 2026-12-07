@@ -8,8 +8,8 @@ import (
 	"golang.org/x/tools/go/analysis"
 	"golang.org/x/tools/go/analysis/analysistest"
 
-	"telephone.computer/tools/internal/baselines"
 	"telephone.computer/tools/internal/driver"
+	"telephone.computer/tools/internal/findings"
 	"telephone.computer/tools/internal/fixture"
 	"telephone.computer/tools/lint/disk"
 )
@@ -34,24 +34,22 @@ func TestNoDiskOnExportData(t *testing.T) {
 		"and sends it only in net/http's requests"
 	cases := []struct {
 		name, pattern string
-		want          baselines.Finding
+		want          findings.Finding
 	}{{
 		name: "net/http names Conn and Listener", pattern: "./server/llm",
-		want: baselines.Finding{
-			Key: baselines.Key{Rule: "disk", File: "server/llm/llm.go", Scope: "Hijacked"}, Pos: "server/llm/llm.go:9:12",
+		want: findings.Finding{
+			Rule: "disk", Pos: "server/llm/llm.go:9:12",
 			Message: "w.(http.Hijacker).Hijack (func() (net.Conn, *bufio.ReadWriter, error))" + refusal,
 		},
 	}, {
 		name: "a packet connection with no Conn or PacketConn", pattern: "./server/ingest",
-		want: baselines.Finding{
-			Key: baselines.Key{Rule: "disk", File: "server/ingest/ingest.go", Scope: "Opened"},
-			Pos: "server/ingest/ingest.go:9:6", Message: "packets.UDP (func() *net.UDPConn)" + refusal,
+		want: findings.Finding{
+			Rule: "disk", Pos: "server/ingest/ingest.go:9:6", Message: "packets.UDP (func() *net.UDPConn)" + refusal,
 		},
 	}, {
 		name: "a listener with no Listener", pattern: "./server/ingest/listen",
-		want: baselines.Finding{
-			Key: baselines.Key{Rule: "disk", File: "server/ingest/listen/listen.go", Scope: "Listened"},
-			Pos: "server/ingest/listen/listen.go:9:6", Message: "listeners.TCP (func() *net.TCPListener)" + refusal,
+		want: findings.Finding{
+			Rule: "disk", Pos: "server/ingest/listen/listen.go:9:6", Message: "listeners.TCP (func() *net.TCPListener)" + refusal,
 		},
 	}}
 	for _, c := range cases {
@@ -62,7 +60,7 @@ func TestNoDiskOnExportData(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if want := []baselines.Finding{c.want}; !slices.Equal(found, want) {
+			if want := []findings.Finding{c.want}; !slices.Equal(found, want) {
 				t.Fatalf("Run =\n%v\nwant\n%v", found, want)
 			}
 		})

@@ -15,7 +15,7 @@ model of 2026-11-11.
 - Sprint 2 grew from 30 to 94 tickets, 64 after its first day. The RFC (24k words) was read 306 times.
 
 **Change.**
-1. One agent carries a ticket to green. It self-checks against its recipe and `mise run audit --diff`, runs `mise run
+1. One agent carries a ticket to green. It self-checks against its recipe and `mise run audit`, runs `mise run
    check`, and fixes its own review findings in the same session (`SendMessage`). A fresh agent only past the soft line
    (item 5).
 2. Only high-risk branches (`risk=high`: schema, migration, boundary, shared owner, recipe or reference, upstream patch

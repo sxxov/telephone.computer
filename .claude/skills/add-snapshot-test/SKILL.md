@@ -21,8 +21,9 @@ description: Snapshot a design system component's board or a feature screen (L3)
    - Android: `gradle -p android :designsystem:recordRoborazziDebug` (a feature: its module), then
      `mise run test:android-l3`;
    - iOS: `TEST_RUNNER_SNAPSHOT_TESTING_RECORD=failed mise run test:ios-l3`, then `mise run test:ios-l3`.
-5. iOS audit: `mise run test:ios-l3` audits each listed page, every screenful in each variant, and fails any finding:
-   `tools/baselines/iosaudit.txt` holds none, and every rule is judged. Fix it at its component. A finding the audit
+5. iOS audit: `mise run test:ios-l3` audits each listed page, every screenful in each variant, and fails any finding
+   (`tools/cmd/accessibility/main.go#judge`): no list holds an old one, and every rule is judged. Fix it at its
+   component. A finding the audit
    gets wrong is a proposal (see Anti-patterns); only the owner adds its keep to lint.yml's `accessibility`. One page:
    `TEST_RUNNER_AUDIT_PAGES=<Page> mise run heavy -- xcodebuild test -project ios/Catalogue.xcodeproj -scheme Catalogue -only-testing:CatalogueAudit -destination <Simulator>`.
 6. Look at each changed image, list them in the commit body for the art director, commit them after their change.
@@ -57,6 +58,6 @@ description: Snapshot a design system component's board or a feature screen (L3)
 - A lower precision, or a re-record to pass: find what moved, and fix it at its component or token.
 - A preview under any annotation but `@BoardPreviews` or `@ScreenPreviews` (`@PreviewLightDark`, its own
   `fontScale`), or an iOS preview that sets its own appearance or text size: it skips a variant.
-- An audit finding quieted by a suppression, a lower level, a narrower audit type or a raised baseline entry: fix the
+- An audit finding quieted by a suppression, a lower level or a narrower audit type: fix the
   label, target or text at its component, by that component's recipe. A finding the audit gets wrong is a proposal
   to the chief architect, naming the check and the element.

@@ -7,7 +7,7 @@ import (
 	"slices"
 	"strings"
 
-	"telephone.computer/tools/internal/baselines"
+	"telephone.computer/tools/internal/findings"
 	"telephone.computer/tools/internal/scope"
 	"telephone.computer/tools/internal/sqlc"
 	"telephone.computer/tools/lint"
@@ -15,7 +15,7 @@ import (
 
 // CheckQueries judges each sqlc query's name as a method's: sqlc makes it the name of a method of the database's
 // Queries, in a generated file the analyzer never judges.
-func CheckQueries(root string) ([]baselines.Finding, error) {
+func CheckQueries(root string) ([]findings.Finding, error) {
 	r, err := parseRule(lint.LexiconText, scope.Lint.Analyzers["verbs"])
 	if err != nil {
 		return nil, err
@@ -23,7 +23,7 @@ func CheckQueries(root string) ([]baselines.Finding, error) {
 	return r.checkQueries(root)
 }
 
-func (r rule) checkQueries(root string) ([]baselines.Finding, error) {
+func (r rule) checkQueries(root string) ([]findings.Finding, error) {
 	config, err := os.ReadFile(filepath.Join(root, "sqlc.yaml"))
 	if err != nil {
 		return nil, err
@@ -42,23 +42,23 @@ func (r rule) checkQueries(root string) ([]baselines.Finding, error) {
 			files = append(files, found...)
 		}
 	}
-	var findings []baselines.Finding
+	var all []findings.Finding
 	for _, file := range slices.Compact(slices.Sorted(slices.Values(files))) {
 		found, err := r.checkQueryFile(root, file)
 		if err != nil {
 			return nil, err
 		}
-		findings = append(findings, found...)
+		all = append(all, found...)
 	}
-	return findings, nil
+	return all, nil
 }
 
-func (r rule) checkQueryFile(root, file string) ([]baselines.Finding, error) {
+func (r rule) checkQueryFile(root, file string) ([]findings.Finding, error) {
 	text, err := os.ReadFile(filepath.Join(root, file))
 	if err != nil {
 		return nil, err
 	}
-	var findings []baselines.Finding
+	var found []findings.Finding
 	for i, line := range strings.Split(string(text), "\n") {
 		match := sqlc.QueryHeader.FindStringSubmatch(line)
 		if match == nil {
@@ -66,12 +66,12 @@ func (r rule) checkQueryFile(root, file string) ([]baselines.Finding, error) {
 		}
 		// A query answers a question through its rows, which sqlc types, so its result is not judged.
 		if message := r.describeFault(match[1], true, nil); message != "" && !r.kept.Keeps(match[1], file) {
-			findings = append(findings, baselines.Finding{
-				Key:     baselines.Key{Rule: Analyzer.Name, File: file, Scope: match[1]},
+			found = append(found, findings.Finding{
+				Rule:    Analyzer.Name,
 				Pos:     fmt.Sprintf("%s:%d", file, i+1),
 				Message: "query " + message,
 			})
 		}
 	}
-	return findings, nil
+	return found, nil
 }

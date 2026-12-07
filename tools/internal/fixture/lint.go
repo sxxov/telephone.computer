@@ -6,8 +6,8 @@ import (
 	"regexp"
 	"testing"
 
-	"telephone.computer/tools/internal/baselines"
 	"telephone.computer/tools/internal/driver"
+	"telephone.computer/tools/internal/findings"
 )
 
 // Lint holds a linter's rules to the marks in the files of the folder dir, as driver.ReadMarks reads mark (such as
@@ -19,7 +19,7 @@ import (
 // A config whose path, as written, lies outside the test's module fails the test before the linter runs: name a config
 // from elsewhere by FindOutside, so that go test reruns the test when the config changes.
 func Lint(t testing.TB, dir string, mark *regexp.Regexp, configs []string,
-	lint func(dir string) ([]baselines.Finding, error)) {
+	lint func(dir string) ([]findings.Finding, error)) {
 	t.Helper()
 	module, err := findNearest(".", "go.mod")
 	if err != nil {

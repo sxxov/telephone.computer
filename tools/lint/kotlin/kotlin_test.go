@@ -9,8 +9,8 @@ import (
 	"strings"
 	"testing"
 
-	"telephone.computer/tools/internal/baselines"
 	"telephone.computer/tools/internal/driver"
+	"telephone.computer/tools/internal/findings"
 	"telephone.computer/tools/internal/fixture"
 )
 
@@ -31,18 +31,18 @@ func TestKotlinRulesFindTheMarks(t *testing.T) {
 			// The list is what the rules found over these fixtures, so it is read from the repository
 			// (fixture.FindOutside), not from the copy. The fixtures, a folder Lint walks, stay where they are.
 			list := fixture.FindOutside(t, "android/lint/"+set+"/src/test/findings.txt")
-			read := func(string) ([]baselines.Finding, error) {
+			read := func(string) ([]findings.Finding, error) {
 				listed, err := os.ReadFile(list)
 				if err != nil {
 					return nil, err
 				}
-				var found []baselines.Finding
+				var found []findings.Finding
 				for line := range strings.Lines(string(listed)) {
 					pos, message, ok := strings.Cut(strings.TrimSuffix(line, "\n"), ": ")
 					if !ok {
 						return nil, fmt.Errorf("findings.txt: %q is not file:line: message", line)
 					}
-					found = append(found, baselines.Finding{Pos: pos, Message: message})
+					found = append(found, findings.Finding{Pos: pos, Message: message})
 				}
 				return found, nil
 			}

@@ -42,3 +42,5 @@ already does it right. It holds steps, not reasons: the manifesto and the RFC ho
 - "Copy the nearest file": name the reference module.
 - A path in plain prose: unchecked, it rots. Put it in a code span.
 - A ban without the right move: say what to do instead.
+- A step that adds an entry to a list of old findings: no check keeps one. A recipe for a new rule says to fix every
+  finding the rule reports in the branch that adds it, as the `add-tool-test` recipe does.

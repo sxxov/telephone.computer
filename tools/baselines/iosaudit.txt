@@ -1,5 +1,0 @@
-# The iOS accessibility audit's baseline (tools/baselines, RFC 9.3): what each of Xcode's audit types finds today,
-# by the page's view. It only shrinks. mise run test:ios-l3 fails on a finding not listed here and on an entry found
-# less often than it says; go run ./tools/cmd/accessibility -shrink -yes lowers stale entries. Format: see tools/baselines.
-# A deliberate exception is a keep in lint.yml's accessibility section, with its why.
-rules: contrast dynamicType elementDetection hitRegion sufficientElementDescription textClipped trait

@@ -15,7 +15,7 @@ description: Start the one review a `review-me` ticket gets before its gate when
 2. Once `git -C <worktree> status --short` prints nothing, write the inputs, unread, to a folder `<dir>`, leaving out
    the generated copies, which `mise run check:gen` holds to upstream plus the patches the diff keeps:
    `git diff main...<branch> --output=<dir>/<branch>.diff -- . ':!third_party/gen'`,
-   `mise -C <worktree> run audit --diff > <dir>/<branch>.audit` and
+   `mise -C <worktree> run audit > <dir>/<branch>.audit 2>&1` and
    `git log --reverse --format=%h --name-only main..<branch> --output=<dir>/<branch>.commits -- . ':!third_party/gen'`.
 3. Start step 1's reviewer (Agent tool, `subagent_type` `conformance-reviewer` or `security-engineer`) with only
    this prompt (the security engineer's adds: "Also judge custody: raw content, logs, secrets, deletion."): "Run the
@@ -33,8 +33,7 @@ description: Start the one review a `review-me` ticket gets before its gate when
 6. PROPOSE lines, and NIT lines the author left, wait for the weekly steward pass. Never send them one at a time.
 
 ## Weekly sweep
-At the steward pass, with `<from>` the last sweep's commit, write `mise run audit --diff --base <from> >
-<dir>/sweep.audit`, then for each of `core`, `server`, `shared`, `schema`, `tools`, `ios` and `android` that
+At the steward pass, with `<from>` the last sweep's commit, write `mise run audit > <dir>/sweep.audit 2>&1`, then for each of `core`, `server`, `shared`, `schema`, `tools`, `ios` and `android` that
 changed, tests included:
 `git diff <from>..main --output=<dir>/sweep-<d>.diff -- <d> ':!**/gen/**' ':!**/testdata/**'`.
 Start one conformance reviewer per file (`model: "sonnet"` on the call) with step 3's prompt, `In flight: none`, the

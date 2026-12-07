@@ -11,7 +11,7 @@ import (
 	"strconv"
 	"strings"
 
-	"telephone.computer/tools/internal/baselines"
+	"telephone.computer/tools/internal/findings"
 )
 
 // Marks are a fixture's inline expectations: at each file:line, the file relative to the fixture's root and
@@ -58,24 +58,24 @@ func ReadMarks(root, ext string, mark *regexp.Regexp) (Marks, error) {
 	return marks, err
 }
 
-// Compare returns how findings differ from the marks, line by line. At each line, findings are paired with the marks
+// Compare returns how found differs from the marks, line by line. At each line, findings are paired with the marks
 // they match, as many pairs as can be made; then a finding left over is reported as not matching a mark left over,
 // while one is left, and as unexpected once none is; and a mark left over, as one that no finding met. So each finding
 // meets a mark of its own: a line with one mark and two findings fails, though both match it. A finding's Pos is
 // file:line or file:line:column, the file as in the marks.
-func (m Marks) Compare(findings []baselines.Finding) []string {
-	lines := map[string][]int{} // the findings at each line, by their index in findings
-	for i, finding := range findings {
+func (m Marks) Compare(found []findings.Finding) []string {
+	lines := map[string][]int{} // the findings at each line, by their index in found
+	for i, finding := range found {
 		at := finding.Pos
 		if strings.Count(at, ":") > 1 {
 			at = at[:strings.LastIndex(at, ":")]
 		}
 		lines[at] = append(lines[at], i)
 	}
-	problems := make([]string, len(findings)) // each finding's problem, "" when it met a mark
-	open := maps.Clone(m)                     // each line's marks that no finding met
+	problems := make([]string, len(found)) // each finding's problem, "" when it met a mark
+	open := maps.Clone(m)                  // each line's marks that no finding met
 	for at, indexes := range lines {
-		met := matchMarks(findings, indexes, m[at])
+		met := matchMarks(found, indexes, m[at])
 		var left []*regexp.Regexp
 		for j, pattern := range m[at] {
 			if met[j] < 0 {
@@ -83,7 +83,7 @@ func (m Marks) Compare(findings []baselines.Finding) []string {
 			}
 		}
 		for _, i := range indexes {
-			finding := findings[i]
+			finding := found[i]
 			switch {
 			case slices.Contains(met, i):
 			case len(left) > 0:
@@ -112,12 +112,12 @@ func (m Marks) Compare(findings []baselines.Finding) []string {
 // many pairs as can be made (a maximum bipartite matching, by augmenting paths): met[j] is the finding pattern j met,
 // or -1. Two patterns that both match one message are paired so that neither is left unmet when another finding could
 // meet one of them.
-func matchMarks(findings []baselines.Finding, at []int, patterns []*regexp.Regexp) []int {
+func matchMarks(found []findings.Finding, at []int, patterns []*regexp.Regexp) []int {
 	met := slices.Repeat([]int{-1}, len(patterns))
 	var augment func(i int, seen []bool) bool
 	augment = func(i int, seen []bool) bool {
 		for j, pattern := range patterns {
-			if seen[j] || !pattern.MatchString(findings[i].Message) {
+			if seen[j] || !pattern.MatchString(found[i].Message) {
 				continue
 			}
 			seen[j] = true

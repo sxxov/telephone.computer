@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"telephone.computer/tools/internal/baselines"
 	"telephone.computer/tools/internal/command"
+	"telephone.computer/tools/internal/findings"
 	"telephone.computer/tools/internal/fixture"
 )
 
@@ -20,9 +20,9 @@ var productMark = regexp.MustCompile(`(?://|<!--) want "([^"]*)"`)
 const staging = "https://telephone-computer-staging-v3.fly.dev"
 
 // buildJudge runs judge over every product under dir, its findings at each refused product's first line.
-func buildJudge(t *testing.T, dev bool) func(dir string) ([]baselines.Finding, error) {
-	return func(dir string) ([]baselines.Finding, error) {
-		var found []baselines.Finding
+func buildJudge(t *testing.T, dev bool) func(dir string) ([]findings.Finding, error) {
+	return func(dir string) ([]findings.Finding, error) {
+		var found []findings.Finding
 		err := filepath.WalkDir(dir, func(path string, entry fs.DirEntry, err error) error {
 			if err != nil || entry.IsDir() {
 				return err
@@ -32,7 +32,7 @@ func buildJudge(t *testing.T, dev bool) func(dir string) ([]baselines.Finding, e
 				return err
 			}
 			rel, err := filepath.Rel(dir, path)
-			found = append(found, baselines.Finding{Pos: filepath.ToSlash(rel) + ":1", Message: v.refusal})
+			found = append(found, findings.Finding{Pos: filepath.ToSlash(rel) + ":1", Message: v.refusal})
 			return err
 		})
 		return found, err

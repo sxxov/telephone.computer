@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"telephone.computer/tools/internal/baselines"
+	"telephone.computer/tools/internal/findings"
 	"telephone.computer/tools/internal/fixture"
 	"telephone.computer/tools/internal/mise"
 )
@@ -530,8 +530,8 @@ var idSetting = regexp.MustCompile(`^\s*(applicationId|applicationIdSuffix|names
 // the check, not an install that opens or runs nothing. A finding sits at the script's first line of the id, or its
 // first line when it sets none. vars is [vars] as mise renders it, and file gives a script's path from the repository's
 // root.
-func checkAppIDsHeld(vars map[string]string, file func(path string) string) ([]baselines.Finding, error) {
-	var found []baselines.Finding
+func checkAppIDsHeld(vars map[string]string, file func(path string) string) ([]findings.Finding, error) {
+	var found []findings.Finding
 	for _, id := range appIDs {
 		src, err := os.ReadFile(file(id.script))
 		if err != nil {

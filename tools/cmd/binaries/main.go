@@ -4,7 +4,7 @@
 // belongs in an ignored folder, such as .build/; committed, it is code that no rule reads, or an archive that can hold
 // any, and a stray one costs every clone its size. A database copied from a device or a server holds what it stored:
 // messages, memories, a network's keys. A file the repository needs comes by proposal, which names it in Allowed
-// (RFC §12, on proposal 0007). There is no baseline.
+// (RFC §12, on proposal 0007).
 //
 // It reads the first bytes of each file git lists, so an ignored build folder is not read, nor a symlink or a
 // submodule, which hold no bytes of their own.
@@ -25,7 +25,7 @@ import (
 	"path/filepath"
 	"slices"
 
-	"telephone.computer/tools/internal/baselines"
+	"telephone.computer/tools/internal/findings"
 	"telephone.computer/tools/internal/git"
 )
 
@@ -148,8 +148,8 @@ func run(root string, files []string, verbose bool, stdout, stderr io.Writer) in
 
 // Find returns a finding, at the file's first line, for each of files (slash-separated from root) in one of Formats
 // that allowed does not name.
-func Find(root string, files, allowed []string) ([]baselines.Finding, error) {
-	var found []baselines.Finding
+func Find(root string, files, allowed []string) ([]findings.Finding, error) {
+	var found []findings.Finding
 	for _, file := range files {
 		if slices.Contains(allowed, file) {
 			continue
@@ -159,7 +159,7 @@ func Find(root string, files, allowed []string) ([]baselines.Finding, error) {
 			return nil, err
 		}
 		if format != "" {
-			found = append(found, baselines.Finding{
+			found = append(found, findings.Finding{
 				Pos: file + ":1",
 				Message: fmt.Sprintf("%s: build output and data belong in an ignored folder, and a file the "+
 					"repository needs comes by proposal (tools/cmd/binaries.Allowed)", format),

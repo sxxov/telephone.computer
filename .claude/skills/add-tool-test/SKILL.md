@@ -7,15 +7,17 @@ description: Write a test of our tooling: a Go analyzer, a Kotlin rule, an arch 
 
 ## Steps
 1. A bug fix or a new rule starts here: mark what the test must find, and watch it fail.
-2. Analyzer: `analysistest`, `// want` marks in `testdata/src/<pkg>`; build-excluded files:
+2. A new rule: run it over the repository and fix every finding it reports in the branch that adds it. A finding fails
+   the check (`tools/internal/rules/check.go#Check.Run`); no list keeps an old one to pass later.
+3. Analyzer: `analysistest`, `// want` marks in `testdata/src/<pkg>`; build-excluded files:
    `tools/internal/driver/marks.go`, whose line holds a mark for each finding there: `// want "a" // want "b"`. A run
    that must fail: `analysistest.Run` with a recording `analysistest.Testing` (`shared/harness/sink#T`), over a second
    root (`testdata/<case>/src`), asserting the error it records.
-3. A test that hands go list a folder of its testdata (`analysistest.Run`,
+4. A test that hands go list a folder of its testdata (`analysistest.Run`,
    `tools/internal/workspace/package.go#ListPackages`, `tools/internal/driver/driver.go#Run`): name the folder through
    `tools/internal/fixture/listed.go#PrepareListed`, which `tools/lint/listed` enforces.
-4. Arch test, a rule over the repository's files: a `tools/` package of tests only, each rule with cases that fail.
-5. A tool's own test: files by `tools/internal/fixture/fixture.go#Write`, a repository by `fixture.Repo`, a linter's
+5. Arch test, a rule over the repository's files: a `tools/` package of tests only, each rule with cases that fail.
+6. A tool's own test: files by `tools/internal/fixture/fixture.go#Write`, a repository by `fixture.Repo`, a linter's
    fixture by `tools/internal/fixture/lint.go#Lint`, generated code from a go.work testdata (`tools/lint/content`).
    A file outside `tools/` by `tools/internal/fixture/outside.go#FindOutside`; only the gate rechecks a folder it walks.
    Packages it loads through go/packages: call `packages.Load` in its test files, where
@@ -36,9 +38,12 @@ description: Write a test of our tooling: a Go analyzer, a Kotlin rule, an arch 
 
 ## Done when
 - The test fails without the change and passes with it, and `mise run check` passes within 30 s.
+- A new rule: `mise run check` passes with it switched on, every finding it reports fixed in the same branch.
 - A Kotlin rule: `mise run check:android`.
 
 ## Anti-patterns
+- A list of what a new rule finds today, to pass it until later: fix each finding in the branch. A fix too large for
+  one branch splits the rule, or narrows it by proposal; a deliberate exception is the owner's keep in `lint.yml`.
 - A test of a test runner, a shell script, a deploy wizard or a linter's built-in rule (RFC §9.4): test what we wrote.
 - A runner of ours in `tools/` (`tools/cmd/uncached`) is a tool: test what it selects and the commands it builds,
   through `fixture.FakeRunner`, never by running the tests it runs.

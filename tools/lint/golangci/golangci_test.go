@@ -10,11 +10,11 @@ import (
 	"strings"
 	"testing"
 
-	"telephone.computer/tools/internal/baselines"
 	"telephone.computer/tools/internal/command"
 	"telephone.computer/tools/internal/driver"
 	"telephone.computer/tools/internal/findings"
 	"telephone.computer/tools/internal/fixture"
+	"telephone.computer/tools/internal/rules"
 	"telephone.computer/tools/internal/scope"
 	"telephone.computer/tools/internal/workspace"
 )
@@ -30,10 +30,10 @@ func TestLintRulesOnTheFixture(t *testing.T) {
 	}
 	// the fixture's folders, as go.work's modules
 	patterns := workspace.ListPatterns([]string{"core", "server", "shared", "tools"})
-	lint := func(dir string) ([]baselines.Finding, error) {
+	lint := func(dir string) ([]findings.Finding, error) {
 		// as check:lint runs it, through tools/cmd/work -configurations
 		builds := workspace.ListBuilds(workspace.Configurations, patterns, "GOWORK=off")
-		return findings.MergeAcross(builds, func(build workspace.Build) ([]baselines.Finding, error) {
+		return rules.MergeAcrossBuilds(builds, func(build workspace.Build) ([]findings.Finding, error) {
 			return runLintIn(t, dir, build.Env, build.Patterns)
 		})
 	}
@@ -86,7 +86,7 @@ func countRefusedImports(dir string) (int, error) {
 // runLintIn runs golangci-lint over patterns in dir with env added, as check:lint does, and returns its issues: every
 // one, though check:lint shows only the first at a line (--uniq-by-line), so that each line's findings meet its marks
 // one to one.
-func runLintIn(t *testing.T, dir string, env, patterns []string) ([]baselines.Finding, error) {
+func runLintIn(t *testing.T, dir string, env, patterns []string) ([]findings.Finding, error) {
 	args := append([]string{"run", "--allow-parallel-runners", "--uniq-by-line=false", "--output.json.path=stdout"},
 		patterns...)
 	out, err := command.CaptureOutput(t.Context(), command.Spec{Dir: dir, Env: env},
@@ -107,10 +107,10 @@ func runLintIn(t *testing.T, dir string, env, patterns []string) ([]baselines.Fi
 	if err := json.NewDecoder(bytes.NewReader(out)).Decode(&report); err != nil { // its counts follow the report
 		return nil, fmt.Errorf("read golangci-lint's report: %w\n%s", err, out)
 	}
-	var found []baselines.Finding
+	var found []findings.Finding
 	for _, issue := range report.Issues {
 		pos := filepath.ToSlash(issue.Pos.Filename) + ":" + strconv.Itoa(issue.Pos.Line)
-		found = append(found, baselines.Finding{Pos: pos, Message: issue.FromLinter + ": " + issue.Text})
+		found = append(found, findings.Finding{Pos: pos, Message: issue.FromLinter + ": " + issue.Text})
 	}
 	return found, nil
 }

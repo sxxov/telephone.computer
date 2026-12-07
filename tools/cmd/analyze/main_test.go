@@ -20,7 +20,7 @@ const (
 
 // TestEveryFinderIsOn is the meta-test of what the check finds outside the analyzers: each function a rule's package
 // in tools/lint declares that finds, from the repository's root, what no analyzer reads (a func(root string)
-// ([]baselines.Finding, error)) runs among finders under its package's name, and the analysed rule runs too.
+// ([]findings.Finding, error)) runs among finders under its package's name, and the analysed rule runs too.
 func TestEveryFinderIsOn(t *testing.T) {
 	t.Parallel()
 	running := map[string]string{}
@@ -47,7 +47,7 @@ func TestEveryFinderIsOn(t *testing.T) {
 }
 
 // listDeclaredFinders returns the full name of each exported function of a tools/lint package, outside its tests,
-// whose signature is a finder's: one string parameter, the root, and the results []baselines.Finding and error.
+// whose signature is a finder's: one string parameter, the root, and the results []findings.Finding and error.
 func listDeclaredFinders(t *testing.T) []string {
 	t.Helper()
 	files, err := filepath.Glob(filepath.Join(lint, "*", "*.go"))
@@ -72,7 +72,7 @@ func listDeclaredFinders(t *testing.T) []string {
 	return names
 }
 
-// isFinder reports whether a function's type is func(string) ([]baselines.Finding, error).
+// isFinder reports whether a function's type is func(string) ([]findings.Finding, error).
 func isFinder(fn *ast.FuncType) bool {
 	params, results := fn.Params.List, fn.Results
 	if len(params) != 1 || len(params[0].Names) > 1 || !isIdent(params[0].Type, "string") ||
@@ -84,7 +84,7 @@ func isFinder(fn *ast.FuncType) bool {
 		return false
 	}
 	selector, ok := slice.Elt.(*ast.SelectorExpr)
-	return ok && isIdent(selector.X, "baselines") && selector.Sel.Name == "Finding"
+	return ok && isIdent(selector.X, "findings") && selector.Sel.Name == "Finding"
 }
 
 func isIdent(expr ast.Expr, name string) bool {

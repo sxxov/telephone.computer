@@ -7,7 +7,7 @@ rule covered names, file contents, test placement or prose, and reviewers were t
 `logindrive.go` beside `login.go`, `chatOf` explained by its comment, a 124-line manual in `core/replay/doc.go`, and
 flow tests beside the code they drive.
 
-**The rules.** Each one blocks outside a shrink-only baseline that lists declarations, not files.
+**The rules.** Each one blocks: no list of old findings holds one back ([proposal 0036](0036-no-check-keeps-a-list-of-old-findings.md)).
 1. **Verb names.** A function's first word is a verb from `tools/lint/verbs.txt`. `get`, `handle`, `process`, `do` and
    `manage` are banned. `is`, `has` and `can` return a bool. There is no bare `xOf`.
    - Exempt: generated code, `New`/`NewT` returning `T`, a method an interface declares, and a zero-argument accessor

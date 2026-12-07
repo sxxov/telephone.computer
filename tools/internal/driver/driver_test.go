@@ -9,8 +9,8 @@ import (
 
 	"golang.org/x/tools/go/analysis"
 
-	"telephone.computer/tools/internal/baselines"
 	"telephone.computer/tools/internal/driver"
+	"telephone.computer/tools/internal/findings"
 	"telephone.computer/tools/internal/fixture"
 )
 
@@ -35,18 +35,18 @@ var bad = &analysis.Analyzer{
 
 func TestRun(t *testing.T) {
 	dir := fixture.PrepareListed(t, filepath.Join("testdata", "fixture"))
-	findings, err := driver.Run(dir, offline, []*analysis.Analyzer{bad}, "./...")
+	found, err := driver.Run(dir, offline, []*analysis.Analyzer{bad}, "./...")
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Each finding once, though the package is analyzed alone and again with its tests; in file order; keyed by
-	// declaration; with paths relative to the folder analyzed.
-	want := []baselines.Finding{
-		{Key: baselines.Key{Rule: "bad", File: "inner/inner.go", Scope: "T.Bad"}, Pos: "inner/inner.go:5:10", Message: "named Bad"},
-		{Key: baselines.Key{Rule: "bad", File: "inner/inner.go", Scope: "Bad"}, Pos: "inner/inner.go:7:6", Message: "named Bad"},
+	// Each finding once, though the package is analyzed alone and again with its tests; in file order; with paths
+	// relative to the folder analyzed.
+	want := []findings.Finding{
+		{Rule: "bad", Pos: "inner/inner.go:5:10", Message: "named Bad"},
+		{Rule: "bad", Pos: "inner/inner.go:7:6", Message: "named Bad"},
 	}
-	if !slices.Equal(findings, want) {
-		t.Fatalf("Run =\n%v\nwant\n%v", findings, want)
+	if !slices.Equal(found, want) {
+		t.Fatalf("Run =\n%v\nwant\n%v", found, want)
 	}
 }
 

@@ -12,9 +12,9 @@ import (
 
 	"gopkg.in/yaml.v3"
 
-	"telephone.computer/tools/internal/baselines"
 	"telephone.computer/tools/internal/command"
 	"telephone.computer/tools/internal/driver"
+	"telephone.computer/tools/internal/findings"
 	"telephone.computer/tools/internal/fixture"
 	"telephone.computer/tools/internal/tokens"
 	"telephone.computer/tools/lint/swiftlint"
@@ -100,7 +100,7 @@ func listOwnRules(t *testing.T, config []byte) []string {
 
 // runSwiftLint lints a folder as check:swiftlint does, with the generated custom rules where the configuration reads
 // them, and returns its findings, each file relative to the folder.
-func runSwiftLint(t *testing.T) func(dir string) ([]baselines.Finding, error) {
+func runSwiftLint(t *testing.T) func(dir string) ([]findings.Finding, error) {
 	t.Helper()
 	if !command.IsInstalled("swiftlint") {
 		t.Fatal("swiftlint is not on PATH; run the tests through mise")
@@ -113,7 +113,7 @@ func runSwiftLint(t *testing.T) func(dir string) ([]baselines.Finding, error) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return func(dir string) ([]baselines.Finding, error) {
+	return func(dir string) ([]findings.Finding, error) {
 		fixture.Write(t, dir, map[string]string{filepath.ToSlash(child): string(rules)})
 		out, err := command.CaptureOutput(t.Context(), command.Spec{Dir: dir}, "swiftlint", "lint", "--strict", "--quiet",
 			"--no-cache", "--reporter", "json", "--config", filepath.Join(dir, ".swiftlint.yml")) // as check:swiftlint
@@ -130,14 +130,14 @@ func runSwiftLint(t *testing.T) func(dir string) ([]baselines.Finding, error) {
 		if err := json.Unmarshal(out, &violations); err != nil {
 			return nil, fmt.Errorf("read swiftlint's report: %w\n%s", err, out)
 		}
-		found := make([]baselines.Finding, 0, len(violations))
+		found := make([]findings.Finding, 0, len(violations))
 		for _, v := range violations {
 			rel, err := filepath.Rel(dir, v.File) // SwiftLint names a file by its real path
 			if err != nil {
 				return nil, err
 			}
 			pos := filepath.ToSlash(rel) + ":" + strconv.Itoa(v.Line)
-			found = append(found, baselines.Finding{Pos: pos, Message: v.Reason + " (" + v.Rule + ")"})
+			found = append(found, findings.Finding{Pos: pos, Message: v.Reason + " (" + v.Rule + ")"})
 		}
 		return found, nil
 	}

@@ -113,15 +113,15 @@ description = "Run golangci-lint (.golangci.yml) over go.work's modules, once pe
 run = "go run ./tools/cmd/work -configurations golangci-lint run --allow-serial-runners {patterns}"
 
 [tasks."check:analyzers"]
-description = "Run our own analyzers (the rules in tools/lint) over go.work's modules, tests included, in each build the checks load, against tools/baselines/analyzers.txt; it judges the sqlc queries' names too"
+description = "Run our own analyzers (the rules in tools/lint) over go.work's modules, tests included, in each build the checks load, failing on any finding; it judges the sqlc queries' names too"
 run = "go run ./tools/cmd/analyze"
 
 [tasks."check:analyzers-v1"]
-description = "Run the analyzers that also hold v1's connector runtime (rules.V1, packages/go.work) against tools/baselines/analyzers-v1.txt"
+description = "Run the analyzers that also hold v1's connector runtime (rules.V1, packages/go.work), failing on any finding"
 run = "go run ./tools/cmd/analyze -v1"
 
 [tasks."check:audit"]
-description = "Run the shrink-only audit (tools/cmd/audit, RFC 11.5) against tools/baselines/audit.txt"
+description = "Run the audit (tools/cmd/audit, RFC 11.5), failing on any finding"
 run = "go run ./tools/cmd/audit"
 
 [tasks."check:links"]
@@ -145,7 +145,7 @@ description = "Tidy every workspace module (a replace to each workspace module i
 run = "go run ./tools/cmd/tidy"
 
 [tasks.audit]
-description = "The audit's metrics and carried patches (--diff: what moved since the fork from main; --shrink --yes)"
+description = "The audit's metrics and carried patches (--verbose: the rules, patterns and builds it judges)"
 run = "go run ./tools/cmd/audit"
 
 [tasks.t]
@@ -153,7 +153,7 @@ description = "The plan's tickets and owner steps, one file each in the main che
 run = "go run ./tools/cmd/tickets"
 
 [tasks.gate]
-description = "The merge gate: machine lock, main plus the named branches rebased, check, baselines only shrink, then at once the Go tests uncached and Android L3 (-merge -yes fast-forwards main on green)"
+description = "The merge gate: machine lock, main plus the named branches rebased, check, then at once the Go tests uncached and Android L3 (-merge -yes fast-forwards main on green)"
 run = "go run ./tools/cmd/gate"
 
 [tasks.nightly]
@@ -299,7 +299,7 @@ run = "rm -f {{vars.ios_product}} && {{vars.xcodebuild_ios}} TELEPHONE_SERVER=$T
 # since Liquid Glass and the system's controls draw only in an app's window, so they run on the Simulator rather than
 # in a package test. More clones compete with checks for memory and can lose a whole XCTest shard under load.
 [tasks."test:ios-l3"]
-description = "iOS L3 on the iPhone 17 Simulator (RFC 9.1): every design system board and feature screen preview in light, dark and the largest text against its image in ios/Packages/DesignSystem/Catalogue/Tests/__Snapshots__ (TEST_RUNNER_SNAPSHOT_TESTING_RECORD=all rewrites them), and audited for accessibility in twelve shards on two Simulator clones, its findings held to tools/baselines/iosaudit.txt by tools/cmd/accessibility"
+description = "iOS L3 on the iPhone 17 Simulator (RFC 9.1): every design system board and feature screen preview in light, dark and the largest text against its image in ios/Packages/DesignSystem/Catalogue/Tests/__Snapshots__ (TEST_RUNNER_SNAPSHOT_TESTING_RECORD=all rewrites them), and audited for accessibility in twelve shards on two Simulator clones, each of its findings failing tools/cmd/accessibility"
 run = [
   "rm -rf .build/ios-catalogue/audit",
   "xcodegen generate --quiet --spec ios/catalogue.yml --use-cache --cache-path .build/ios-catalogue/xcodegen.cache",

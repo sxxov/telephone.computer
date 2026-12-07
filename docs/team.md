@@ -27,7 +27,7 @@ A role is defined in `.claude/agents/<slug>.md`, and that file is the brief a se
 | **Quality, tooling and devices** | Test architect (`test-architect`) | tiers and budgets (RFC §9), harness pieces, `core/replay` (player, recorder framework, scrubber) and goldens, L4 race and L5 system tests, the flake policy, the `add-test` and `add-tool-test` recipes | — |
 | | App test engineer (`app-test-engineer`) | L3 snapshots from previews, accessibility audits, L6 device journeys, two-device e2e scenarios | — |
 | | Device lab engineer (`device-lab-engineer`) | emulators and simulators, the WhatsApp primary emulator and its companion slots, build and install scripts (the tooling engineer owns `mise.toml`), signing, installs on the owner's phone, host disk and load, release builds | — |
-| | Tooling engineer (`tooling-engineer`) | Go analyzers, SwiftLint, detekt and Konsist rules, meta-tests, the audit and baselines, `mise` tasks, the gate and its lock | — |
+| | Tooling engineer (`tooling-engineer`) | Go analyzers, SwiftLint, detekt and Konsist rules, meta-tests, the audit, `mise` tasks, the gate and its lock | — |
 | | Systems debugger (`systems-debugger`) | hard bugs across process, OS and runtime boundaries: deadlocks, SQLite locks, `0xdead10cc`, gomobile and cgo, memory budgets, sockets, Fly machines; profiling and diagnostics tools | — |
 | | Agent efficiency consultant (`agent-efficiency-consultant`) | `agents.md`, this file, the manifesto, recipe format and the names-exist test, role definitions, session caps and the per-feature targets of [proposal 0031](proposals/0031-a-feature-has-one-owner-who-designs-it-and-cuts-its-slices.md), doc size caps, memory hygiene | — |
 
@@ -114,7 +114,7 @@ session (a slice that stopped on the design goes to the owner's session, with it
 An agent that starts from a hand-off file reads it before the code, and replaces it when it stops.
 
 **Continuity.** Sessions do not persist, so a role's memory is its artefacts: code, recipes, reference modules, replay
-cases, checklists, baselines. Keep them true. A private diary does not count, and neither does a ledger.
+cases, checklists. Keep them true. A private diary does not count, and neither does a ledger.
 
 **Standing duties** run at the weekly steward pass, and whenever a role is idle. Each role file lists its own.
 
@@ -147,7 +147,7 @@ tool's ticket lands, use the nearest current equivalent and say which one you us
   is the limit; there is no dollar target per ticket. Every call still resends everything an agent has read and done,
   so a session stays short ([proposal 0021](proposals/0021-lean-execution.md)'s caps). How many sessions a feature
   takes is its owner's call; the lead reports sessions and calls per feature.
-- **One agent carries a slice to green.** It builds, self-checks against its recipe and `mise run audit --diff`,
+- **One agent carries a slice to green.** It builds, self-checks against its recipe and `mise run audit`,
   runs `mise run check`, and reports. The delivery lead continues the same agent (`SendMessage`) for its rebase and
   its review fixes. A fresh agent of the role, started from the hand-off file ("Hand off", above), only when the
   last one passed the soft line. A slice that stops on the design, or whose gate fails twice, goes up to the owner's

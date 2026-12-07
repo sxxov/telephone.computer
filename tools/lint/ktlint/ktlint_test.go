@@ -9,9 +9,9 @@ import (
 	"strconv"
 	"testing"
 
-	"telephone.computer/tools/internal/baselines"
 	"telephone.computer/tools/internal/command"
 	"telephone.computer/tools/internal/driver"
+	"telephone.computer/tools/internal/findings"
 	"telephone.computer/tools/internal/fixture"
 )
 
@@ -23,7 +23,7 @@ func TestKtlintOnTheFixture(t *testing.T) {
 	if !command.IsInstalled("ktlint") {
 		t.Fatal("ktlint is not on PATH; run the tests through mise")
 	}
-	lint := func(dir string) ([]baselines.Finding, error) {
+	lint := func(dir string) ([]findings.Finding, error) {
 		// The report goes to its own file: ktlint logs to stdout too.
 		report := filepath.Join(t.TempDir(), "ktlint.json")
 		err := command.Run(t.Context(), command.Spec{Dir: dir}, "ktlint", "--reporter=json,output="+report, "--relative")
@@ -46,11 +46,11 @@ func TestKtlintOnTheFixture(t *testing.T) {
 		if err := json.Unmarshal(out, &files); err != nil {
 			return nil, fmt.Errorf("read ktlint's report: %w\n%s", err, out)
 		}
-		var found []baselines.Finding
+		var found []findings.Finding
 		for _, file := range files {
 			for _, e := range file.Errors {
 				pos := filepath.ToSlash(file.File) + ":" + strconv.Itoa(e.Line)
-				found = append(found, baselines.Finding{Pos: pos, Message: e.Message + " (" + e.Rule + ")"})
+				found = append(found, findings.Finding{Pos: pos, Message: e.Message + " (" + e.Rule + ")"})
 			}
 		}
 		return found, nil

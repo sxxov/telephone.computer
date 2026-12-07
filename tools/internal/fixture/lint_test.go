@@ -7,8 +7,8 @@ import (
 	"testing"
 
 	"telephone.computer/shared/harness/sink"
-	"telephone.computer/tools/internal/baselines"
 	"telephone.computer/tools/internal/driver"
+	"telephone.computer/tools/internal/findings"
 	"telephone.computer/tools/internal/fixture"
 )
 
@@ -16,19 +16,19 @@ func TestLint(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
 		name  string
-		found []baselines.Finding
+		found []findings.Finding
 		want  []string
 	}{
 		{
 			name: "every mark met",
-			found: []baselines.Finding{
+			found: []findings.Finding{
 				{Pos: "a.txt:2:1", Message: "a bad thing"},
 				{Pos: "sub/b.txt:1", Message: "here"},
 			},
 		},
 		{
 			name: "a finding no mark expects, and a mark no finding meets",
-			found: []baselines.Finding{
+			found: []findings.Finding{
 				{Pos: "a.txt:1", Message: "a bad thing"},
 				{Pos: "a.txt:2", Message: "a bad thing"},
 			},
@@ -41,7 +41,7 @@ func TestLint(t *testing.T) {
 			var linted string
 			configs := []string{filepath.Join("testdata", "lint.yml")}
 			fixture.Lint(fake, filepath.Join("testdata", "lint"), driver.SlashMark, configs,
-				func(dir string) ([]baselines.Finding, error) {
+				func(dir string) ([]findings.Finding, error) {
 					linted = dir
 					return tc.found, nil
 				})
@@ -68,7 +68,7 @@ func TestLintRefusesAConfigOutsideTheModule(t *testing.T) {
 	config := filepath.Join("..", "..", "..", "lint.yml")
 	ran := false
 	fixture.Lint(fake, filepath.Join("testdata", "lint"), driver.SlashMark, []string{config},
-		func(string) ([]baselines.Finding, error) {
+		func(string) ([]findings.Finding, error) {
 			ran = true
 			return nil, nil
 		})

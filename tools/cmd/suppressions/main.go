@@ -7,7 +7,7 @@
 //     Android Lint's @SuppressLint, tools:ignore, tools:keep and noinspection.
 //
 // A rule that is wrong for a case changes through a proposal, for every case at once (RFC 10.3); a command would
-// switch it off in one place, and nothing would count it. There is no baseline. Go's directives are the suppress
+// switch it off in one place, and nothing would count it. Go's directives are the suppress
 // analyzer's (tools/lint/suppress).
 //
 // It reads the files git lists under each ban's folder, tracked or new but not ignored, so a package's build folder
@@ -27,7 +27,7 @@ import (
 	"slices"
 	"strings"
 
-	"telephone.computer/tools/internal/baselines"
+	"telephone.computer/tools/internal/findings"
 	"telephone.computer/tools/internal/git"
 	"telephone.computer/tools/internal/scope"
 )
@@ -129,8 +129,8 @@ func listRoots() []string {
 
 // Find returns a finding, at file:line, for each ban's marker that starts on a line of a file the ban's folder holds,
 // in files (slash-separated from root): one a line for each ban, in the bans' order.
-func Find(root string, files []string) ([]baselines.Finding, error) {
-	var found []baselines.Finding
+func Find(root string, files []string) ([]findings.Finding, error) {
+	var found []findings.Finding
 	for _, file := range files {
 		bans := slices.DeleteFunc(slices.Clone(Bans), func(ban Ban) bool { return !scope.IsWithin(file, ban.Root) })
 		if len(bans) == 0 {
@@ -150,7 +150,7 @@ func Find(root string, files []string) ([]baselines.Finding, error) {
 		}
 		slices.SortFunc(starts, func(a, b start) int { return cmp.Or(cmp.Compare(a.line, b.line), cmp.Compare(a.ban, b.ban)) })
 		for _, at := range slices.Compact(starts) {
-			found = append(found, baselines.Finding{
+			found = append(found, findings.Finding{
 				Pos: fmt.Sprintf("%s:%d", file, at.line),
 				Message: fmt.Sprintf("%s switches rules off in one place: fix the code, "+
 					"or propose a change to the rule", bans[at.ban].Command),

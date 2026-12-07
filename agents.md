@@ -29,6 +29,8 @@ Each item goes when its ticket lands. Meanwhile use the nearest current tool and
 - Beside code sit only unit tests of one file. Behaviour tests go in `flows/<flow>/` through the public API, and test
   support in `harness/<stand-in>/`. There are no size caps: split when a name stops fitting, never to fit a count.
 - A change that touches a declaration breaking these fixes it in the same change.
+- No check keeps a list of old findings: a finding fails it, and a new rule fixes every finding it reports in the
+  branch that adds it ([proposal 0036](docs/proposals/0036-no-check-keeps-a-list-of-old-findings.md)).
 
 ## Every change
 1. A ticket's `feature:` names its file, `plan/features/<id>.md`: build to its design, and if the design does not fit

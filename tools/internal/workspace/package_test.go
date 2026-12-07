@@ -9,8 +9,8 @@ import (
 	"strings"
 	"testing"
 
-	"telephone.computer/tools/internal/baselines"
 	"telephone.computer/tools/internal/driver"
+	"telephone.computer/tools/internal/findings"
 	"telephone.computer/tools/internal/fixture"
 	"telephone.computer/tools/internal/workspace"
 )
@@ -30,7 +30,7 @@ func TestUnanalysed(t *testing.T) {
 		{Name: "linux", Env: []string{"GOOS=linux", "CGO_ENABLED=0"}, Modules: []string{"server"}},
 	}
 	fixture.Lint(t, filepath.Join("testdata", "unbuilt"), driver.SlashMark, nil,
-		func(dir string) ([]baselines.Finding, error) {
+		func(dir string) ([]findings.Finding, error) {
 			// server/gen's files stay where the server links them, through a symlink to a folder under testdata/
 			linked, moved := filepath.Join(dir, "server", "gen"), filepath.Join(dir, "server", "testdata", "sneak")
 			if err := os.Rename(linked, moved); err != nil {
@@ -58,7 +58,7 @@ func TestUnanalysed(t *testing.T) {
 func TestUnanalysedVendor(t *testing.T) {
 	t.Parallel()
 	fixture.Lint(t, filepath.Join("testdata", "vendored"), driver.SlashMark, nil,
-		func(dir string) ([]baselines.Finding, error) {
+		func(dir string) ([]findings.Finding, error) {
 			fixture.CreateRepo(t, dir).RunGit("add", "--all")
 			unread, err := workspace.ListUnanalysedPackages(t.Context(), fixture.PrepareListed(t, dir), nil, "core")
 			return collectFindings(unread), err
@@ -153,14 +153,14 @@ func TestTheRecorderBuildReadsWhatOnlyItCompiles(t *testing.T) {
 }
 
 // collectFindings returns the files ListUnanalysedPackages reports, each at its package clause: "linked", or "unbuilt".
-func collectFindings(unread []workspace.UnreadPackageFile) []baselines.Finding {
-	var found []baselines.Finding
+func collectFindings(unread []workspace.UnreadPackageFile) []findings.Finding {
+	var found []findings.Finding
 	for _, file := range unread {
 		message := "unbuilt"
 		if file.Linked {
 			message = "linked"
 		}
-		found = append(found, baselines.Finding{Pos: file.File + ":" + strconv.Itoa(file.Line), Message: message})
+		found = append(found, findings.Finding{Pos: file.File + ":" + strconv.Itoa(file.Line), Message: message})
 	}
 	return found
 }
