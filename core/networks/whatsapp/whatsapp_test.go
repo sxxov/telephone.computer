@@ -325,41 +325,75 @@ func TestOnlyAFullHistoryFlowAsksThePhoneForFullSync(t *testing.T) {
 	}
 }
 
-// Two links live together, as the core keeps one per flow: one by the plain pairing-code flow, then one by its full-history
-// flow, both waiting on the number. Each pairing asks for its own link's choice, whichever was created last: the
-// plain one's for no full sync, then the full-history one's for it.
-func TestEachOfTwoLinksTogetherAsksThePhoneForItsOwnChoice(t *testing.T) {
+// Each account's phone sees its own full-history choice even when both links are showing codes at the same time.
+func TestTwoPairingCodeLinksCompleteWithTheirOwnFullHistoryChoices(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		server := phone.New(t)
-		handset := server.AddPhone(user)
 		started := startBridge(t, server)
 		u, err := started.br.GetUserByMXID(t.Context(), bridge.UserID)
 		if err != nil {
 			t.Fatal(err)
 		}
-		var processes []bridgev2.LoginProcessUserInput
-		for _, flow := range []string{connector.LoginFlowIDPhone, connector.LoginFlowIDPhone + "-full-sync"} {
-			process, err := started.br.Network.CreateLogin(t.Context(), u, flow)
+		links := []struct {
+			number  string
+			flow    string
+			full    bool
+			handset *phone.Phone
+			process bridgev2.LoginProcess
+			field   string
+			code    string
+			login   *bridgev2.UserLogin
+		}{
+			{number: user, flow: connector.LoginFlowIDPhone},
+			{number: "15550000002", flow: connector.LoginFlowIDPhone + fullSyncFlowSuffix, full: true},
+		}
+		for i := range links {
+			link := &links[i]
+			link.handset = server.AddPhone(link.number)
+			process, err := started.br.Network.CreateLogin(t.Context(), u, link.flow)
 			if err != nil {
 				t.Fatal(err)
 			}
 			defer process.Cancel()
-			if step, err := process.Start(t.Context()); err != nil || step.Type != bridgev2.LoginStepTypeUserInput {
-				t.Fatalf("the %s link gave %+v, %v; want the number step", flow, step, err)
+			step, err := process.Start(t.Context())
+			if err != nil || step.Type != bridgev2.LoginStepTypeUserInput {
+				t.Fatalf("the %s link did not ask for a number: %v", link.flow, err)
 			}
-			processes = append(processes, process.(bridgev2.LoginProcessUserInput))
+			link.process = process
+			link.field = step.UserInputParams.Fields[0].ID
 		}
-		for i, want := range []bool{false, true} {
-			step, err := processes[i].SubmitUserInput(t.Context(), map[string]string{"phone_number": "+" + user})
+		for i, link := range links {
+			step, err := link.process.(bridgev2.LoginProcessUserInput).SubmitUserInput(t.Context(),
+				map[string]string{link.field: "+" + link.number})
 			if err != nil || step.Type != bridgev2.LoginStepTypeDisplayAndWait {
-				t.Fatalf("link %d gave %+v, %v; want a code to show", i, step, err)
+				t.Fatalf("link %d did not show a code: %v", i, err)
 			}
-			asked, err := handset.ReadPairingRequest()
+			links[i].code = step.DisplayAndWaitParams.Data
+		}
+		for i := range links {
+			link := &links[i]
+			asked, err := link.handset.ReadPairingRequest()
 			if err != nil || asked == nil {
-				t.Fatalf("the phone was asked %v, %v; want link %d's registration", asked, err, i)
+				t.Fatalf("link %d did not reach its phone: %v", i, err)
 			}
-			if got := asked.GetRequireFullSync(); got != want {
-				t.Errorf("link %d's pairing asked for full sync: %t; want %t", i, got, want)
+			if got := asked.GetRequireFullSync(); got != link.full {
+				t.Errorf("link %d asked for full sync: %t; want %t", i, got, link.full)
+			}
+			if err := link.handset.EnterPairingCode(link.code); err != nil {
+				t.Fatalf("link %d could not enter the code: %v", i, err)
+			}
+			ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+			step, err := link.process.(bridgev2.LoginProcessDisplayAndWait).Wait(ctx)
+			cancel()
+			if err != nil || step.Type != bridgev2.LoginStepTypeComplete {
+				t.Fatalf("link %d did not complete: %v", i, err)
+			}
+			link.login = step.CompleteParams.UserLogin
+		}
+		for i, link := range links {
+			if link.login.RemoteName != "+"+link.number || !link.login.Client.IsLoggedIn() {
+				t.Errorf("link %d logged in as %q: %t; want its own account logged in", i, link.login.RemoteName,
+					link.login.Client.IsLoggedIn())
 			}
 		}
 	})

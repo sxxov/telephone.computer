@@ -38,7 +38,6 @@ import (
 	"go.mau.fi/libsignal/ecc"
 	"go.mau.fi/whatsmeow"
 	waBinary "go.mau.fi/whatsmeow/binary"
-	"go.mau.fi/whatsmeow/proto/waWa6"
 	"go.mau.fi/whatsmeow/socket"
 	"go.mau.fi/whatsmeow/store"
 	"go.mau.fi/whatsmeow/types"
@@ -80,7 +79,7 @@ type Server struct {
 	mu         sync.Mutex
 	sessions   map[*session]struct{}
 	companions map[types.JID]*linkedCompanion
-	phone      *Phone // the phone that pairs a companion asking to, or nil
+	phones     map[types.JID]*Phone
 	offline    bool
 	files      map[string][]byte
 	gone       map[string]bool
@@ -124,7 +123,8 @@ func New(t testing.TB) *Server {
 	ctx, cancel := context.WithCancel(context.Background())
 	s := &Server{t: t, ctx: ctx, intermediate: keys.NewKeyPair(), static: keys.NewKeyPair(), chatPath: chat.Path,
 		webHost: web.Host, sessions: map[*session]struct{}{}, companions: map[types.JID]*linkedCompanion{},
-		files: map[string][]byte{}, gone: map[string]bool{}, mediaKeys: map[string][]byte{}, failing: map[string]int{},
+		phones: map[types.JID]*Phone{}, files: map[string][]byte{}, gone: map[string]bool{},
+		mediaKeys: map[string][]byte{}, failing: map[string]int{},
 		fetches: map[string]int{}, prekeys: map[types.JID]int{}}
 	s.http = httptest.NewTestServer(t, http.HandlerFunc(s.serveHTTP))
 	t.Cleanup(func() {
@@ -243,7 +243,8 @@ func (s *Server) serveSession(open *session) error {
 		lid = companion.lid
 	}
 	s.mu.Unlock()
-	if err := s.greetPairing(transport, payload, lid); err != nil {
+	pairing, err := s.greetPairing(transport, payload, lid)
+	if err != nil {
 		return err
 	}
 	for {
@@ -260,7 +261,7 @@ func (s *Server) serveSession(open *session) error {
 			switch node.Attrs["type"] {
 			case "get", "set":
 				if node.Attrs["xmlns"] == "md" {
-					if err := s.findPhone().registerPairing(transport, node); err != nil {
+					if err := s.registerPairing(transport, pairing, node); err != nil {
 						return err
 					}
 					continue
@@ -405,22 +406,11 @@ type Phone struct {
 
 	mu       sync.Mutex
 	appState *appState
-	// transport is the pairing companion's socket.
-	transport *noiseTransport
-	// registration is the pairing companion's keys.
-	registration *waWa6.ClientPayload_DevicePairingRegistrationData
-	// refs are the references of the QR codes offered to it.
-	refs []string
-	// sealed is the companion's ephemeral key, sealed under the code.
-	sealed []byte
-	// ref is the pairing's reference, which the phone's answers repeat.
-	ref []byte
-	// shared is what the phone's and the companion's ephemeral keys agree on.
-	shared []byte
+	qr       *pairingOffer
+	code     *codePairing
 }
 
-// AddPhone gives the fake a phone for user's account, which links each companion that asks it to, in place of any phone
-// the fake had. The companion becomes the account's device 1.
+// AddPhone gives the fake a phone for user's account. A companion that pairs with it becomes the account's device 1.
 func (s *Server) AddPhone(user string) *Phone {
 	return s.AddPhoneWithLID(user, types.JID{User: user + "0", Device: 1, Server: types.HiddenUserServer})
 }
@@ -431,7 +421,7 @@ func (s *Server) AddPhoneWithLID(user string, lid types.JID) *Phone {
 	phone := s.makePhone(user, lid)
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.phone = phone
+	s.phones[types.NewJID(user, types.DefaultUserServer)] = phone
 	return phone
 }
 
@@ -441,12 +431,6 @@ func (s *Server) makePhone(user string, lid types.JID) *Phone {
 	device := s.openDeviceContainer().NewDevice()
 	s.saveLinkedDevice(device, types.NewJID(user, types.DefaultUserServer), device.IdentityKey)
 	return &Phone{server: s, user: user, lid: lid, store: device}
-}
-
-func (s *Server) findPhone() *Phone {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.phone
 }
 
 // formatNow is the time a node of WhatsApp's server carries, in Unix seconds.
