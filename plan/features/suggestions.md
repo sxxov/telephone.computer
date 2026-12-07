@@ -12,11 +12,21 @@ send. Everyone in my Space sees the same suggestions. If I need something else, 
 options. Once someone replies or the message changes, the old suggestions go, and if a chat leaves the Space, nothing
 from it shows any more." (SU-1 to SU-6, SP-4, C24, C104, C48, C12, CH-12, CH-13.)
 
-**Proof.** The test number (D8) is linked to the owner's iPhone build (V1-23) and to an Android device. A second
-WhatsApp account and a second server account are members of the same Space (the third Owner line). Both members have
-assigned a group they share. Screen recordings on both platforms show:
-1. One member's chat states a fact, and it becomes a memory. The second account then asks about it in the group. On
-   both phones the inline group shows under the question within 60 s of its arrival, with the app in the foreground.
+**Proof.** The stand (the third Owner line, ruled 2026-12-07; slices 21 and 23 set it up):
+- Member A is the test number's own server account (D8, staging's payment bypass), on an iOS Simulator and an Android
+  emulator. Member B is a second server account, made by test sign-in, on a second Android emulator. Both link the
+  test number (D8) as companions, and both are members of one Space with at least two seats.
+- The second person is the owner's own WhatsApp account. It is added to a test group, `zz-suggestions`, and to a 1:1
+  chat with the test number. It sends only when the owner chooses, from the owner's iPhone. That is why A's iOS
+  recordings run on a Simulator. The owner's account is never linked to a build.
+- A assigns the group and the 1:1 chat; B assigns the group only.
+
+Both members share one WhatsApp account, so their copies of the group have the same message ids. Two different
+accounts' copies are proved by slice 5's flow test on the WhatsApp fake's two accounts. Screen recordings on both
+platforms show:
+1. The owner's account states a fact in its 1:1 chat with the test number, and it becomes a memory in A's file. The
+   owner's account then asks about it in the group. On both members' phones the inline group shows under the
+   question within 60 s of its arrival, with the app in the foreground.
    The 60 s is the live upload's wait (about 20 s, RFC §7.3) plus one generation, inside §7.3's 60 s interactive
    deadline. The group shows no real reply yet, a first option in full with its Send, and a second that fades out.
    Nothing on screen jumps when the options arrive. A phone whose own upload of the question was answered before any
@@ -28,9 +38,9 @@ assigned a group they share. Screen recordings on both platforms show:
 4. The fading option opens the reply sheet: the message, three options, each with "From n memories · Space", and Ask.
    Typing in Ask gives three other options, and the other member's phone never sees them. Dragging the sheet down
    leaves the reply strip with the options' count.
-5. A real reply from the second account shows first in the group. The old options go, and new ones arrive once the
-   message is in view again.
-6. The member whose chat held the fact unassigns that chat. The server refuses the options citing it at once. On the
+5. A real reply from the owner's account (a WhatsApp reply to the question) shows first in the group. The old options
+   go, and new ones arrive once the message is in view again.
+6. A, whose 1:1 chat held the fact, unassigns that chat. The server refuses the options citing it at once. On the
    other member's open chat they are gone after one doorbell (at most 10 s, RFC §7.8); on iOS before O-6, at the next
    open or foreground. Later options never use it.
 7. The chat opened from All shows the funding Space's options. Opened from a second Space it is assigned to (C12 lets
@@ -134,7 +144,8 @@ There is no conversation screen, so nothing draws them with data (`conversation`
   2026-12-04. C12 already lets a chat be in several Spaces (batch 2's hand-off). The funding Space for All and each
   Space's name come from `chat-list`'s one reader of the held `GetState` (its slice 23, V2-239), never a second read.
 - `first-run` reads `FIRST_SUGGESTION_READY` from the server.
-- `account-erasure` (V4-06) runs the erasure steps. This feature adds the cache's step (slice 7).
+- `account-erasure` runs the erasure steps. Its V2-408 builds the cache's step, `suggest.ForgetOwner`, inside the
+  deletion's own transaction, by the chief architect's ruling of 2026-12-07; I review it.
 - `spaces-and-billing` owns Assign, Unassign, membership and entitlements. Their revocations reach the cache through
   slice 7, which also makes their writes ring every member's devices, not only the caller's.
 
@@ -206,9 +217,9 @@ There is no conversation screen, so nothing draws them with data (`conversation`
   `docs/decisions.md` C92 is only "no polling". The owner's C92 of 2026-10-06 also said "Paid AI functionality testing
   is authorized using the arranged credits" (`git show f5529c5d6:docs/requirements/decisions.md`, line 102); the
   rewrite of 2026-11-03 (4cbf842ad) kept only its product half, and O-20 asked the owner again for V2-40's run the next
-  day. Whether that grant still covers eval runs is the owner's, so slices 2 and 15 wait on O-20 as V2-40 does, and
-  slice 3 waits through slice 2 (the fifth Owner line). The decisions log is the delivery lead's file, so its lost half
-  is noted here, not fixed.
+  day. Ruled (owner, 2026-12-07, H12, the fifth Owner line): the runs are approved under one cap of US$10, shared with
+  `memories`' V2-40 and V2-35, each run stopping above US$1. O-20 is closed, so slices 2, 3 and 15 wait on no owner.
+  The decisions log is the delivery lead's file, so the new grant is recorded there by them, not here.
 - **Generating options inside every window is the wrong default** (RFC §7.5 step 7).
   - SU-1's flags are permanent, so a history import flags old messages nobody will open. Each generation costs about
     82 micro-USD at v1's baseline, once per target and Space.
@@ -240,7 +251,9 @@ There is no conversation screen, so nothing draws them with data (`conversation`
 - **An erased member's ids outlive them** (V2-19b's open erasure question). With slice 5, `target_revs` hold no owner
   id. I propose that erasure deletes the erased owner's dependent cache rows, then their `chat_epochs` rows, in one
   control transaction before the tenant file goes; an owner id is never reused, and the grant check refuses a racing
-  `Put` for an erased owner's chats. Slice 20 asks the security engineer to rule it; slice 7 builds the answer.
+  `Put` for an erased owner's chats. The chief architect ruled the step into the deletion's own transaction
+  (2026-12-07, `account-erasure`'s RFC §7.7 line), and `account-erasure`'s V2-408 builds it. Slice 20 still asks the
+  security engineer about the conditions; slice 7 no longer builds it.
 - **`ObserveSuggestions` duplicates the timeline and cannot pick a Space.**
   - `ReplyTarget.message` is a whole `TimelineRow`. V2-19a's hand-off says the core must re-send it whenever the
     timeline row changes, and each app joins two streams by key to place one group.
@@ -299,16 +312,25 @@ There is no conversation screen, so nothing draws them with data (`conversation`
   instead.
 
 Owner: Which flagged messages get options when they come into view? (a) Every one, as SU-1 and SU-2 read; a generation costs about 82 micro-USD at v1's baseline, once per target and Space, and again whenever its options go stale. (b) Only a chat's newest 3 flagged messages, or those under 24 hours old; older ones draw as plain bubbles. Undoing either is one constant in the core. Meanwhile (a), with at most 2 generations in flight per chat and the cost per suggestion recorded.
+  Ruled (owner, 2026-12-07): (a), every one, as built (2 in flight per chat).
 
 Owner: Generate and Ask are not metered: BI-4 counts only memorised messages, so a Space's suggestions are bounded by nothing but OpenAI's spend limit (NF-10). (a) Keep them unmetered. (b) Count each generation or Ask as some number of messages of the Space's month; eager generation for live flags would then count for targets nobody opens. Undoing either is one line in the handler's admission. Meanwhile (a).
+  Ruled (owner, 2026-12-07): (b), count them against the Space's month; this feature's owner proposes how many messages each counts as (eager generation then counts unopened targets).
 
 Owner: The proof needs a second person: a second WhatsApp account in a group with the test number, signed in as a second member of the same Space (D8 allows a second number when a case needs messages from another person). (a) A second test number, a SIM for you to buy. (b) Your own account at cutover (V5-01). Meanwhile the L4 flows use the WhatsApp fake's second account (V2-120), and proof items 2, 5 and 6 wait.
   Ruled (owner, 2026-12-07): the owner's own WhatsApp account. Add the owner's number to the test group (it is only in `docs/scratch/owner-contacts.md`, git-ignored; keep it out of committed files), and ask the owner when to send: a builder writes what to send, and to which chat, as an Owner step under "## Owner actions due" in `docs/scratch/dispatch/digest.md`.
+  Answered (memory-ai-engineer, 2026-12-07): the ruling makes the owner's account the second person, not a second member: it only sends. So the second Space member is a second server account made by test sign-in, linking the test number as one more companion on its own emulator. Nothing on the server ties a WhatsApp account to one user: `canon.FormatChatKey` digests network, account and conversation only, and `chats` and `space_assignments` key on the owner. The stand is re-sliced in three parts:
+  - Slice 21 (V2-418) is the WhatsApp half: the group with the owner's number, the 1:1 chat, and both users linking the test number. It checks first that WhatsApp's companion limit allows this and that the server accepts it, and stops here if either refuses.
+  - Slice 23 is the Space half: create, join and assign.
+  - Slice 22 asks for the owner's sends in one Owner step and records items 1 to 6. Slice 19 is the rest of the proof.
+  Slices 23, 22 and 19 are not carded: the Space flows in the apps (`spaces-and-billing` slices 9, 10, 12, 18, 19 and 22) are not carded and wait on the chief architect's rulings. V2-420 and V2-421 were carded for slices 22 and 19 on 2026-12-07 and dropped the same day for that reason; their bodies are the cards to reopen. The Proof's stand says which device runs what.
 
 Owner: Where does SU-6's "not processed yet" show? (a) Nowhere in the timeline: a quiet line in the chat's drawer says new messages are still being read, which the core knows from its own unanswered windows. (b) A skeleton group under each new incoming message until it is classified, which collapses for most messages, a jump CH-12 forbids. Meanwhile no screen draws it, and no server watermark is built.
+  Ruled (owner, 2026-12-07): nowhere, as built: no screen draws it.
 
 Owner: May this feature's three eval runs spend on your OpenAI key? Slices 2, 3 and 15 each run 135 cases once, about US$0.01 a run at v1's baseline of 82 micro-USD a case, each stopping above US$1. Your C92 of 2026-10-06 authorized paid AI testing on the arranged credits, but the decisions log's rewrite of 2026-11-03 dropped that half, and O-20 has asked again since for V2-40's run. (a) The 2026-10-06 grant covers eval runs made for a change, these included: O-20 leaves V2-376's and V2-386's needs. (b) They wait with V2-40 on O-20. Undoing either is one field on two tickets. Meanwhile no paid run starts: V2-376 and V2-386 need O-20.
   Ruled (owner, 2026-12-07): approve all, capped at US$10 in total: `memories`' V2-40 paid run, this feature's eval runs (each stops above US$1), and the recordings of OpenAI envelopes (and the no-credit `insufficient_quota` key). O-20 is closed, so V2-376 waits only on V2-369 and V2-386 only on V2-19; the cap is written into their Notes.
+  Answered (memory-ai-engineer, 2026-12-07): V2-376 needs V2-369 alone and V2-386 needs V2-19 alone. The cap and its check (add up the costs earlier commit bodies record; stop if a run could pass US$1 or the total US$10) are in the Notes of all three paid runs: V2-376, V2-380 (slice 3 re-records the baseline, so it is paid too) and V2-386.
 
 Security engineer: The cache's security conditions after the grant check (slice 20, V2-374). (1) Condition 4 of the V2-19b ruling (main checkout, `docs/scratch/review-2026-11-21/V2-19b.security.ruling`; not in git) says no handler reads the cache until `access_epoch` moves on every assignment, membership and entitlement change; the ruled design deletes `access_epoch` and has `Find` and `Put` decide grants in their own transaction. Its new words, or why it stands. (2) The erasure question that ruling left open: I propose that erasure deletes the erased owner's dependent cache rows, then their `chat_epochs` rows, in one control transaction before the tenant file goes; `target_revs` hold no owner id after slice 5; an owner id is never reused, and the grant check refuses a racing `Put` for an erased owner's chats. (3) T7's "which member's memory": an option carries `memory_ids` only, and the Sources sheet reads them through `MemoryService` under authz. Meanwhile slices 1 to 6 go on, and slice 7 waits.
 
@@ -334,7 +356,7 @@ Every slice reads this file first. Every server slice keeps the security conditi
 - a tap fills the composer, and options never overwrite what the person typed (SU-5).
 
 Each schema change is its own first commit, then `mise run gen`. Slices marked **high** run on the big model (0031,
-"Models by layer"); the rest run on the small one. Every slice is carded except 18 and 19, each for the reason under
+"Models by layer"); the rest run on the small one. Every slice is carded except 18, 19, 22 and 23, each for the reason under
 it. The numbers are names other files cite, so they never change; the ticket ids give the build order.
 
 **Done, as history:**
@@ -348,7 +370,10 @@ it. The numbers are names other files cite, so they never change; the ticket ids
 - `memories` slice 6 (V2-347, content in a response), before slice 9 answers option text;
 - `memories` slice 7 (V2-149), before slices 5, 7 and 8 touch `server/search`;
 - `chat-list` slice 23 (V2-239, the held-state reader), before slice 14;
-- `conversation` slices 6, 7 and 8 (V3-05, V2-202, V2-204), before slices 16 and 17.
+- `conversation` slices 6, 7 and 8 (V3-05, V2-202, V2-204), before slices 16 and 17;
+- `linking`'s V2-398 and V2-399 (the test number linked on iOS and Android), before slice 21;
+- `spaces-and-billing` slices 9, 10, 12, 18, 19 and 22 (create, assign and join, in the core and both apps), before
+  slice 23. None is carded yet.
 
 1. **The suggestion task in the gateway, verbatim.** **V2-369**, memory-ai-engineer. High: content path.
    - Reference: `server/llm/classify.go` and `tasks.go`. Recipe: `add-test`.
@@ -372,8 +397,8 @@ it. The numbers are names other files cite, so they never change; the ticket ids
    - The dataset stays byte for byte, as the classify port left its own. The Go grader marks the `context_used` cases
      whose fact lies outside the 8 preceding messages (`window.ContextMessages`) or a quoted message as
      `beyond_bundle`. It reports them in a metric that no threshold gates.
-   - Run `mise run eval -- -task generate_suggestion`. It is paid, so it waits on the fifth Owner line (O-20
-     in its needs); it stops if a run would pass US$1.
+   - Run `mise run eval -- -task generate_suggestion`. It is paid, under the fifth Owner line's cap: US$10 in total
+     with `memories`' V2-40 and V2-35 and slices 3 and 15, and it stops if the run would pass US$1.
    - Done when every gated metric meets `evals/thresholds.json` against v1's baseline, and the commit body records the
      run's id, its metrics and its cost. The baseline is re-recorded only if the runner requires the prompt revision
      to match. If it does, then run `bun tc gate`, since v1's scripts read the same file. If that fails, stop and say
@@ -392,6 +417,7 @@ it. The numbers are names other files cite, so they never change; the ticket ids
      - an injection case inside `ask`.
    - A new metric, `cited`: the share of options stating a recall fact that cite that fact's memory. It gets a
      threshold, with its rationale written as the others are.
+   - The re-recording is a paid run under slice 2's cap.
    - Done when every existing metric stays within tolerance of slice 2's run, `cited` and the ask cases meet their
      thresholds, and the baseline and its cost are recorded.
    - Must not: add a second prompt for Ask, or a refine task.
@@ -461,13 +487,13 @@ it. The numbers are names other files cite, so they never change; the ticket ids
      chat that loses its grant in the same transaction, with the checkpoint.
    - Those writes and slice 6's deletes ring the affected Spaces' members' devices through `deferred`, as
      `authz.BumpMembers` rings, not only the caller.
-   - `server/identity/erasure.go` deletes the rows of every chat of the erased tenant before the tenant file, as slice
-     20's ruling says.
+   - An erased member's rows are not this slice's. The deletion's own transaction deletes them through
+     `suggest.ForgetOwner`, in `account-erasure`'s V2-408 (the chief architect's ruling of 2026-12-07 on RFC §7.7's
+     account-deletion steps), which I review. This slice never touches `server/identity`.
    - RFC §7.6, in this slice's commit, as the first ruling words it.
    - Done when unit tests in `server/authz` and `server/suggest` show an unassigned chat's rows refused on the next
-     `Find`, a `Put` racing the unassign never writing, a lapsed Space's rows refused with no write, and an erased
-     member's rows gone; a flow test shows an Unassign ringing each member's devices once; the measurement is in the
-     commit body.
+     `Find`, a `Put` racing the unassign never writing, and a lapsed Space's rows refused with no write; a flow test
+     shows an Unassign ringing each member's devices once; the measurement is in the commit body.
    - Must not: let any handler read the cache before this slice merges.
    - Needs slices 6 and 20, and V2-149.
 8. **The prompt's inputs are assembled in ingest.** **V2-377**, memory-ai-engineer. High: content path.
@@ -498,7 +524,7 @@ it. The numbers are names other files cite, so they never change; the ticket ids
    - Option text leaves through V2-347's generated setter. Each model call writes its usage record.
    - Done when flow tests over the OpenAI stub show a miss then a hit, two members joining one run, another member's
      flag answered by `Get`, a refusal for an unassigned chat, one race test per §7.6 trigger, and no content in any
-     log line.
+     log line. An account's erasure is V2-408's to test, since its rows go in the deletion's own transaction.
    - Must not: meter by the second Owner line's (b) before it is answered, or log a word.
    - Needs slices 3, 7 and 8, and V2-347.
 10. **Ask is served.** **V2-382**, server-engineer. High.
@@ -558,8 +584,9 @@ it. The numbers are names other files cite, so they never change; the ticket ids
     - Run slice 9's generation path over the eval cases' memories through `server/search`, not the runner's cosine.
     - Record recall_search, the share of hits from each candidate source, and the cost per suggestion in the commit
       body. If the people source adds nothing, delete it here.
+    - The run is paid, under slice 2's cap.
     - Done when the numbers are recorded and any deletion's tests pass.
-    - Needs slice 9, and the fifth Owner line (O-20 in its needs).
+    - Needs slice 9.
 16. **Suggestions on iOS.** **V3-06**, rewritten (without the sparkle and Sources); chat-ux-engineer, to this design.
     - Files: `ConversationScreen.swift` and `ConversationModel.swift` (V3-05), and `TimelineCell` (V2-204).
     - A row with `reply` draws `SuggestionGroup`:
@@ -586,14 +613,64 @@ it. The numbers are names other files cite, so they never change; the ticket ids
     - Recipe: `add-snapshot-test`.
     - Done when the audit lists nothing on `SuggestionGroup`.
     - Must not: drop the fade.
-19. **Prove it.** The product steward with me. Not carded: it waits on the third Owner line's account.
+19. **Prove it.** The product steward with me. Normal. Not carded: it waits on slice 22. V2-421, dropped, is its card
+    to reopen.
     - Every Outcome item, recorded on both platforms, linked from the SU-1 to SU-6 parity rows.
-    - Done when every item has a link, or a slice here for its gap.
-    - Needs the third Owner line's account, V1-23, and slices 1 to 17.
+      - Items 1 to 6 are slice 22's recordings, linked rather than redone.
+      - Item 7 is recorded here, by A assigning the group to a second Space too.
+      - "Also required" links slices 2, 3 and 15's runs, slice 9's race tests and the art director's verdict.
+    - Done when every item has a link, or a line under "What is wrong" for its gap.
+    - Must not: change product code.
+    - Needs slices 15 and 22. The owner's iPhone is not a member device, so V1-23 no longer gates the proof.
 20. **The security conditions read the grant check.** **V2-374**, security-engineer. High: custody.
-    - A ruling under this file's "Security engineer:" line, which is in git, as the chief architect's sit under theirs:
-      condition 4's new words for the grant check, or why it stands; the erasure of an erased member's `chat_epochs`
-      and cache rows (this file's proposal); whether option `memory_ids` read through `MemoryService` meet T7's
-      "which member's memory".
-    - Done when the ruling states the three answers.
+    - A ruling under this file's "Security engineer:" line, which is in git, as the chief architect's sit under theirs.
+      It answers:
+      - condition 4's new words for the grant check, or why it stands;
+      - whether option `memory_ids` read through `MemoryService` meet T7's "which member's memory".
+    - The erasure question is the chief architect's ruling of 2026-12-07, built by `account-erasure`'s V2-408. The
+      security engineer reviews it there and says here only whether it meets the conditions.
+    - Done when the ruling states the answers.
     - Must not: change code or any other condition.
+21. **The proof's stand: the WhatsApp half.** **V2-418**, device-lab-engineer. Normal.
+    - Check these first, and stop here if one fails:
+      - the stand's server has both the test number's payment bypass and test sign-in;
+      - the test number's primary has room for two more companions;
+      - A's iOS build links the test number on a Simulator;
+      - the server accepts a second user, B, linking the same WhatsApp account.
+    - Devices:
+      - A, the test number's own server user, links from an iOS Simulator and from `telephone-capture-36`;
+      - B, a test sign-in user, links from a new AVD, `telephone-member-b`.
+    - Chats: the test number makes `zz-suggestions` with the owner's number, and sends one labelled synthetic line in
+      it and one in its 1:1 chat with the owner's account, so both chats exist on every companion.
+    - Done when all three member devices show both chats, the owner's account is in the group, and the stand is
+      written under Proof as "The stand, as set up".
+    - Must not: link or sign in to any account of the owner's, send from it, or write the owner's number or name in a
+      committed file.
+    - Needs `linking`'s V2-398 and V2-399.
+22. **Items 1 to 6, with the owner's sends.** Product steward. Normal. Not carded: it waits on slice 23. V2-420,
+    dropped, is its card to reopen; its reply cue is replaced by the fixed time below.
+    - One Owner step under the digest's "## Owner actions due" (H14) lists every send in one sitting, each with its chat
+      and words. Each send is timed by the owner's own clock, since a parked ticket cannot cue them:
+      - the fact, in the 1:1 chat;
+      - 3 minutes later, the question, in the group;
+      - 10 minutes after the question, a WhatsApp reply to it (swipe to reply).
+      The ticket parks until the owner names a time.
+    - At that time, both members' apps are in the foreground on the group and recording before the first send. Item
+      1's 60 s runs from the question's arrival.
+    - The order on the devices: items 1, 2 and 4 inside the 10 minutes; the reply (item 5); then item 3 on the new
+      options; then item 6, with A unassigning the 1:1 chat. Item 2 reads the usage records for one generation.
+    - Recordings go in `docs/scratch/suggestions-proof/`, listed under Proof by path. That folder is git-ignored,
+      because the recordings show the owner's account.
+    - Done when items 1 to 6 each have a recording, or a line under "What is wrong" where one fails.
+    - Must not: send from the owner's account, change product code, or re-run a failing item until it passes.
+    - Needs slices 11, 16, 17 and 23.
+23. **The proof's stand: the Space half.** Device-lab-engineer. Normal. Not carded: the Space flows it drives are
+    not carded yet.
+    - On slice 21's stand:
+      - A creates a Space with at least two seats, through the payment bypass;
+      - B joins it by A's invite link, and A lets B in;
+      - A assigns `zz-suggestions` and the 1:1 chat with the owner's account, and B assigns `zz-suggestions` only.
+    - Done when both members' inboxes show the group under the Space, A's shows the 1:1 chat assigned and B's shows it
+      unassigned, and the stand's lines in Proof say so.
+    - Must not: as slice 21.
+    - Needs slice 21, and `spaces-and-billing` slices 9, 10, 12, 18, 19 and 22.

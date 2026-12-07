@@ -52,7 +52,7 @@ Done means:
 - `app-lifecycle` slices 1 and 4 (V3-01, V2-197), no app gives a screen the core;
 - `sending` slices 12 and 16 (V2-187, V2-193), no command outbox and no `MarkRead`, so no list action and no read here;
 - `conversation` slice 6 (V3-05), nothing for a row's tap to open;
-- `media-and-chat-info` slice 4 (`FetchMedia`, not yet carded), so no picture or badge.
+- `media-and-chat-info` slices 4 and 5 (V2-300 `FetchMedia`, V2-303 avatar paths), so no picture or badge.
 
 ## Design
 
@@ -164,11 +164,12 @@ reads the server's `funded` from it. Nothing on the phone reads the assignments 
   Spaces hold a chat, as a list of (key, name), since a chat may be in several Spaces (SP-2), and which chats a Space
   holds. It serves the inbox's Space view, the pills' counts, `history-ring`'s `ChatRow` and `suggestions`'
   `space_name`. There is no table and no feed.
-- **Pictures come through `FetchMedia(ref)`** (`media-and-chat-info`, by the ruling).
-  - A row carries a reference, and the core answers the network's file from its media cache. The app scales the file
-    with the platform's decoder, so the core decodes no image.
+- **Pictures come from the core's media cache** (`media-and-chat-info`, by the ruling).
+  - A chat's avatar arrives on the row as `avatar_path`, which the core fills once it has fetched the file
+    (`media-and-chat-info` slice 5, V2-303), so the list calls nothing for it. The app scales the file with the
+    platform's decoder, so the core decodes no image.
   - The network's logo is embedded in its package on `bridge.Network`, beside `AppURL`, and `FetchMedia` serves it
-    under a reference of its own on `InboxRow` (slice 26). No app bundles a logo.
+    under a reference of its own on `InboxRow` (slice 26), the one picture the list fetches. No app bundles a logo.
 - **Calls and group events are a chat's newest item, as WhatsApp shows them.** `whatsapp-fidelity`'s V2-254 gives
   `MessageSummary` the row's kind. The apps word the kind, and the core decides whether the item is the preview and
   moves the chat (slice 27, after the steward's check 29 (j)).
@@ -183,7 +184,8 @@ reads the server's `funded` from it. Nothing on the phone reads the assignments 
 - `app-lifecycle` owns the app shell, the core's start and the navigation stack. This feature adds its route cases to
   the one route switch.
 - `spaces-and-billing` owns which chats are in which Space, and where a Space is created. This feature draws the pills
-  and the Space view.
+  and the Space view. Hand-off to its owner: the pill bar's "+" (slice 32) waits on your `Route.NewSpace` and New
+  Space screens (your slices 8, 13 and 19); when you card them, slice 32 cards on their ids.
 - `search` owns the search field under the title. It adds its slot to `ChatsScreen` in its own iOS and Android
   slices, and I review them. `settings-and-devices` owns the avatar button that opens Settings, and the muted view. A
   control is not drawn until its screen exists, so no control is dead.
@@ -221,14 +223,18 @@ the self chat cannot be muted.
     has no activity (a group with no messages is the case). Wording and glyph are WhatsApp's, so the core carries no
     such text: the apps would word a kind, as they do for the preview.
   - `d-new-group-no-message-row.png` (a group I made with no members and deleted afterwards).
-- **(e) A move while scrolled: not answered.** It needs a list long enough to scroll and a message from another
-  person into a chat lower in it. The test number has two chats and D8 has no second sender (see Owner below).
+- **(e) A move while scrolled: not answered yet.** It needs a list long enough to scroll and a message from another
+  person into a chat lower in it. D8 has no second sender; the owner ruled the second side is the owner's own
+  WhatsApp account (H14, the Owner line below). V2-236 set up a group for it, scrolled the list mid-way, and waits on
+  the owner's send (its step under the digest's "Owner actions due"); the answer goes here once it is read.
 - **(f) The Archived row: partly answered (Android).**
   - One chat that was both marked unread and muted gave "Archived 1". Marked chats are counted, and a muted chat is
     counted. `f-archived-row-counts-one-marked-muted-chat.png`.
   - With nothing archived unread, the row stays and shows no number. `f-archived-row-nothing-unread.png`.
   - Archiving that chat took it out of the Chats tab's badge (2 to 1).
-  - Open: chats or messages. A chat with two unread messages would tell, and none can be made (see Owner below).
+  - Open: chats or messages. A chat with two unread messages from another person tells. By the owner's ruling (H14,
+    the Owner line below) the owner's own account sends them into a second group V2-236 set up, in the same step as
+    (e).
   - Also seen, for V2-273's (k): the archive screen carries the line "These chats stay archived when new messages are
     received. Tap to change", so a setting decides whether an arrival unarchives.
 - **(g) Swipe and long-press: answered (Android).**
@@ -244,9 +250,10 @@ the self chat cannot be muted.
   - Inside the archive, the same bar is Delete, Unarchive, More: no Pin and no Mute.
   - `g-longpress-selection-bar-self-chat.png`, `g-longpress-overflow-menu-self-chat.png`.
 - **Slice 29's questions** (V2-273, 2026-12-06; WhatsApp for Android 2.26.43.75, the same build as above; iOS not
-  checked, no iPhone at hand, so every answer below is Android's). The test number has no sender (D8), so a missed call,
-  "someone added" and a message from another person into a chat could not be made. Where an own action stood in for
-  an arrival, the line says so. Four member-less groups of my own stood in for a long list, and were deleted after.
+  checked, no iPhone at hand, so every answer below is Android's). The test number had no sender (D8), so a missed call,
+  "someone added" and a message from another person into a chat could not be made; since the owner's ruling (H14, the
+  Owner line below) the owner's own account is that sender, for (j) and (k). Where an own action stood in for an
+  arrival, the line says so. Four member-less groups of my own stood in for a long list, and were deleted after.
   Screenshots are in the main checkout's `docs/scratch/chat-list-whatsapp/`, cropped to the test chats.
 - **(h) Pins: answered (Android).**
   - **Order: the newest pin is on top.** I created A, B, C, D (D newest), then pinned B, then D, then A. The list read
@@ -285,7 +292,9 @@ the self chat cannot be muted.
     (10:55 PM to 11:04 PM). The row's second line stayed "Add members to start chatting", so the event's own wording
     in the row is unseen. The chat was already first among the unpinned, so whether an event moves a chat is also
     unseen.
-  - Needed to finish: a second number, or the owner's phone, as in V2-236's digest line.
+  - To finish, by the owner's ruling (H14): V2-273 adds the owner's account to a test-number group and asks, as one
+    Owner step in the digest, for a call to the test number left unanswered and a group event from the owner's side
+    (the owner leaving or being added), then records the row's words, glyph and place for each.
 - **(k) An archived chat gets a message: partly answered (Android; own actions stand in for an arrival).**
   - The setting is **"Keep chats archived"**, under Settings, Chats, Archived chats ("Archived chats will remain
     archived when you receive a new message"). The archive screen's line is the same switch: with it on the line reads
@@ -295,9 +304,11 @@ the self chat cannot be muted.
     `k-archive-screen-keep-on-own-send-stays-archived.png`.
   - **On:** an own group event (a rename) and an own send into an archived group each left it archived, with its time
     updated. **Off:** the same rename brought the chat back to the main list.
-  - Not seen: a message from another person (no sender), an own send with the setting off, and muted chats.
-- Slice 7's, 9's, 20's and 27's builders: (j) is the open one. Until it is answered, slice 27's words and glyphs for a
-  call stay this file's belief.
+  - Not seen: a message from another person (no sender), an own send with the setting off, and muted chats. The
+    owner's account sends that message into an archived test-number group, with the setting on and then off, in
+    V2-273's Owner step (H14).
+- Slice 7's, 9's and 20's builders build on (h) and (i) as they stand. (j) and (k) wait on the owner's step, and
+  slice 27 waits on (j).
 
 ## What is wrong
 
@@ -380,7 +391,8 @@ the self chat cannot be muted.
     `add-network` step that adds the field.
     - Slice 26 adds the logo and its reference.
     - Slice 17 draws the pictures and the badge.
-    - Both wait on `media-and-chat-info` slice 4, which is not carded yet.
+    - Slice 26 (V2-416) waits on `media-and-chat-info` slice 4 (V2-300); slices 17 and 30 (V2-417, V2-419) on its
+      slice 5 (V2-303) and slice 26.
 - **`marked_unread` is carried and never drawn.** Both `ChatListRow`s ignore it, so a chat marked unread looks read.
   WhatsApp shows an unread mark with no number. Slice 3.
 - **The skeleton row has no caller.** `ChatListRow.skeleton` stands for "a chat still arriving". But the list's
@@ -405,58 +417,95 @@ the self chat cannot be muted.
 - **Calls and events in the row are mine to decide** (the chief architect's ruling on `whatsapp-fidelity`'s kinds
   line). Until slice 27, V2-256 keeps the list unchanged by an event.
   - Decision: the row shows them as WhatsApp's does (C150). I believe WhatsApp's row reads "Missed voice call" with
-    its glyph and that the chat moves up, but slice 29 (j) checks first.
+    its glyph and that the chat moves up, but slice 29 (j) checks first, with the owner's account ringing and acting
+    in a group (H14), and slice 27 waits on that answer.
   - V2-254's schema commit gives `MessageSummary` the kind, as that ruling allows.
 - **Process note, for the lead.** On 2026-12-05 `tickets new` gave V2-256 to this feature and to `whatsapp-fidelity` at
   once, and the other session's body overwrote mine. I left theirs and re-carded mine as V2-267. Two sessions carding
   at the same time can collide.
 - **Where WhatsApp's list, as checked on Android, differs from this file** (V2-236; the slices are unchanged, these are
-  for the feature's owner).
+  for the feature's owner). Answered by me on 2026-12-07 under each line. Where WhatsApp on iOS is unchecked, both
+  apps build to Android's answer meanwhile, and the iPhone recordings (the Owner line below) revise it as one
+  snapshot re-record.
   - Slice 3 draws a muted `marked_unread` grey. WhatsApp Android's dot is green muted or not (a). Counts of a muted chat
     were not checked here, so the Outcome's "muted counts in grey" stands unproved.
+    - Answered: slice 3 draws the mark green, muted or not, on both platforms. A muted count stays grey until slice 21
+      records otherwise.
   - Slice 3 keeps `SummaryLine`'s long form while it fits and falls back to "0:07" otherwise. WhatsApp Android never
     falls back: it keeps "Voice message (0:07)" and ellipsises it (c).
+    - Answered: slice 3 deletes the fallback on both platforms; the long form ellipsises.
   - The design system's row stacks at accessibility sizes. WhatsApp Android never stacks, even at 3.2 (c). iOS was not
     checked.
+    - Answered: the stack stays on both platforms until the iPhone recordings show WhatsApp on iOS (C150's reference).
+      Slice 3 still must not change the row's height rule.
   - Slice 3's right-to-left ticks: Android does not mirror the glyph and puts it at the leading edge (b), so iOS's
     mirrored ticks differ from it. What WhatsApp on iOS does is unchecked.
+    - Answered: slice 3 puts the ticks at the leading edge of the second line, unmirrored, on both platforms.
   - Slice 14's top bar lists Pin, Mute, Archive and Mark unread. WhatsApp Android's bar is Pin, Delete, Mute, Archive
     and More, with Mark as unread inside More (g). Slice 10's iOS swipes have no Android row swipe to copy, since
     Android has none.
+    - Answered: slice 14's bar is Pin, Mute, Archive, then More holding Mark as unread (Mark as read on a marked
+      chat); inside the archive it is Unarchive, then More. There is no row swipe on Android. Delete joins the bar in a
+      slice here once `media-and-chat-info`'s `DeleteChat` (its slice 19, V2-320) is served, since no control is drawn
+      before its command.
   - Slice 10's iOS swipes (leading Unread then Pin, trailing Archive then More) came from this file's guess for WhatsApp
     on iOS, and Android could not confirm or refute them: (g) needs checking on an iPhone, as do (a), (b) and (c).
+    - Answered: slice 10 builds the guess meanwhile, since the swipes are one model's actions and their order is one
+      list to change; the iPhone recordings (Owner line below) confirm or change it. Inside the archive slice 10
+      offers no Pin and no Mute, as (g) found on Android.
   - (d) is a group's row with a second line, WhatsApp's own text. Slice 3's quiet row (no time, an empty second line)
     has no match: a chat of ours with no activity should draw WhatsApp's second line and the creation time, not an
     empty one. Whether a chat of ours can have no activity is for the owner of `whatsapp-fidelity` to say.
+    - Answered: slice 3 keeps the quiet row's two-line height and draws nothing new; a second line for an empty group
+      becomes a slice here only if `whatsapp-fidelity`'s owner says such a chat reaches us.
   - (e) and the Archived count's unit (chats or messages) are unanswered, so slices 5, 13 and 4 still rest on this file's
     guesses for them.
+    - Answered by the owner's ruling (H14): V2-236 reads both once the owner's account has sent (its Owner step).
+      Slices 5 and 13 wait on V2-236 directly, so they build to the answer. Slice 4 is built counting chats; if
+      (f) finds messages, one query changes in a new slice here.
 - **Where WhatsApp's pins, draft and archive, as checked on Android, differ from this file** (V2-273; the slices are
-  unchanged, these are for the feature's owner).
+  unchanged, these are for the feature's owner). Answered by me on 2026-12-07 under each line.
   - **Slice 20 undersells the draft.** WhatsApp's draft is more than a preview case: it also replaces the row's time
     with the draft's save time and moves the chat up to it (i). Slice 20's `InboxPreview.Draft` alone draws "Draft:"
     on a chat that stays where it was, with its old time. The core's `last_activity_at` and the order's `sort_ts` have to
     follow the draft's time, and the draft's removal must put both back. That makes the inbox read the draft table, so
     `Observe` must wake on a draft write (it re-reads on every commit today, so it will). The draft is "one per chat,
     kept in core.sqlite" now, so the data is there.
+    - Answered: slice 20 is rewritten to (i), no longer waits on V2-273, and builds the time and the order with the
+      preview.
   - **An empty group's line beats the draft** (i): a chat with no activity keeps its second line over "Draft:"; slice 20
     and slice 3's quiet row (d) need one rule for which line wins.
+    - Answered: one rule in slice 20: a chat with no activity keeps its own second line, and its draft still sets the
+      time and the order.
   - **Slice 7's `TOO_MANY` carries no number and no upsell** (h). The refusal is a sheet whose title says "3 chats" and
     whose body sells WhatsApp Plus; neither is the core's to know. The core has no source of the limit, so slice 7's
     plan (take it from the connector, else refuse nothing) stands, and the apps word the refusal themselves, as a
     plain "You can only pin as many chats as WhatsApp allows" until a connector names it.
+    - Answered: `TOO_MANY` carries no number and no upsell (slice 7). The apps word it from the row's `network_name`,
+      "You can only pin as many chats as <network> allows", so no network is named in Swift or Kotlin (slices 10
+      and 14).
   - **Slice 9 can only test the order of pins made on this phone.** The newest-pin-first order was seen for pins made
     on the phone itself. Whether a pin made on another device, or one that arrives in a history sync, takes the same
     order (by pin time) is the open question slice 9 already holds. Its expected order for three pins pinned
     B, D, A is A, D, B.
+    - Answered: slice 9 expects A, D, B for pins made B, D, A, and no longer waits on V2-273, since (h) is answered.
+      A pin from another device or a history sync is what its test delivers, by the pin's time.
   - **Our core already keeps an archived chat archived on arrival** (`arrivalWrite.updateChat` never touches
     `archived`), which is WhatsApp's "Keep chats archived" on, its default (k). WhatsApp also has the setting off,
     where an arrival unarchives the chat; our design has no such setting. Whether the product offers it is a call for
     the owner of `settings-and-devices` and me, not a slice yet. Unverified: how the source's own unarchive (setting
     off) reaches us, since no sender could prove it.
+    - Answered: no setting of ours yet. (k)'s real arrival, sent by the owner's account (H14), shows whether WhatsApp's
+      own unarchive reaches us as app state. If it does, the source's switch already governs our list and we need no
+      setting; if not, a slice here makes an arrival follow the source's switch, with `settings-and-devices`' owner.
   - **A pin on an archived chat** is an unknown here: `PinChat` unarchives (`queries.sql:88`), while WhatsApp's
     archive bar has no Pin (g). Slice 7 should not offer Pin inside the archive.
+    - Answered: neither app offers Pin or Mute inside the archive (slices 10 and 14). `PinChat`'s unarchive stays for a
+      pin that comes from the source.
   - **(j) stays open.** The words of a missed call's row and its glyph, and whether an event moves the chat up, need a
     second sender. Slice 27 builds on this file's belief meanwhile. Slice 29 is not closed on (j) alone.
+    - Answered by the owner's ruling (H14): the owner's account is the second sender, in V2-273's Owner step. Slice 27
+      no longer builds on belief: it waits on V2-273's (j).
 
 - **Built (V2-238): the archive's counts.** `ObserveInboxCounts` streams one `InboxCount` keyed "archive", from
   `CountArchive` (`core/store/queries.sql`). Three things differ from this file's text:
@@ -484,18 +533,26 @@ the self chat cannot be muted.
   - `InboxView.Space` carries the name alone: the key is `InboxCount.key`, as the archive's is, so a pill's key is what
     `space_key` takes. A Space's id is a UUID, so it cannot collide with the archive's "archive".
   - `core/inbox` refuses a Space key with `INBOX_FILTER_ARCHIVED` (`errSpaceInArchive`): an archived chat is in the
-    archive alone. Owner's (b), archived chats shown in a Space too, would drop that refusal and the `archived` term.
+    archive alone, which the owner ruled on 2026-12-07 (the Owner line below), so the refusal stays.
   - Bench (M4 Pro, first snapshot of 1000 of 3100 chats): All 8.5-9.5 ms, a Space naming 1000 chats one by one
     5.5-5.7 ms, so no table; the counts with that Space 0.8 ms. `Spaces.ListSpaces` was added for the counts' rows.
   - A held state that names a Space the phone has no chats for gives an empty list and a count of zeros.
 
 Owner: a Space's view of the list (CH-14's pills; the chief architect left what it shows to you) needs two calls. First, each pill's count is (a) its chats with unread, as WhatsApp's chips and Archived row count, or (b) its unread messages. Second, an archived chat assigned to a Space is (a) kept in the archive alone, or (b) shown in the Space's view too. Meanwhile (a) and (a), which V2-265 builds; either change is one query to undo.
+  Ruled (owner, 2026-12-07): (1)(a), its count is chats with unread; (2)(a), an archived chat assigned to a Space stays in the archive alone. Both as built (V2-265).
 
 Owner: in the list, the picker and the bar, a chat with no picture shows (a) its initials, which C135's grey and V2-23's look use today, or (b) WhatsApp's grey silhouette; V2-70 left it to you; either costs one `Avatar` change on each platform to undo; meanwhile (a).
+  Ruled (owner, 2026-12-07): (a), initials, as built.
+
+Owner: slices 22 (e), (f) and 29 (j), (k) need a second WhatsApp sender into the test number (D8 has none): a message from another person while the list is scrolled, two unread messages into an archived chat, a missed call and a group event from another member; which account sends them?
+  Ruled (owner, 2026-12-07, H14): the owner's own WhatsApp account. Its number lives only in the git-ignored owner contacts file in `docs/scratch`, never in a committed file. V2-236 and V2-273 each add it to a test-number group and write what to send, ring or add, and to which chat, as one Owner step under the digest's "Owner actions due", then park on it. V2-236's step is written; V2-273's comes when it runs.
+
+Owner: WhatsApp on iOS is the reference (C150), and 22 (a), (b), (c), (d) and (g) were read on Android only: no iPhone was at hand. Can you screen-record WhatsApp on your iPhone for a chat marked unread (and muted), a right-to-left row's ticks, a voice note at the largest text, and a chat's swipes and long-press? This is the digest's V2-236 line, not a second question. Meanwhile both apps build to Android's answers and slice 10's swipes to this file's guess; each difference the recordings show is one snapshot re-record or one action list to reorder.
 
 Chief architect: avatars, network badges and CH-9's media need one way to turn a media reference into pixels, and none exists; I propose one core command `FetchMedia(ref, max_pixel_size)` answering a file in the core's media cache the user can clear (CH-9), served through bridgev2's direct media (`Network.Download`), which already mints these references, with each network package embedding its logo and `InboxRow` carrying a `network_icon` reference beside `network_name`, so no app bundles a logo; `media-and-chat-info` (also mine) builds it; please rule before slice 17.
   Ruled (chief architect, 2026-12-04): with `sending`'s media line and `linking`'s `app_url`, accepted with a change. `FetchMedia(ref)` answers the network's file, cached in RFC §5.4's `media` table, with no `max_pixel_size`: the app scales with the platform's decoder (`CGImageSource` thumbnails on iOS, `ImageDecoder` on Android), so the core decodes no image, the network's or the user's. The references are already the Matrix side's (`GenerateContentURI`, fetched through bridgev2's direct media). The network's logo is embedded in its package on `bridge.Network`, beside `AppURL`, and `FetchMedia` serves it under a reference of its own; `BridgeName.NetworkIcon` points at maunium.net and is never fetched. RFC §5.5's commands gain `FetchMedia` in its schema commit. The cache comes with its erase: a deleted message, chat or account removes its cached files (`whatsapp-fidelity`'s line), and the security engineer reviews that. `media-and-chat-info`'s `FetchMedia` ruling, which builds the command and the cache, governs their shape.
   Taken (owner, 2026-12-05): slice 26 adds the logo on `bridge.Network` and its reference, and slice 17 draws both; each waits on `media-and-chat-info` slice 4.
+  Carded (2026-12-07): slice 26 is V2-416 (needs V2-300); slice 17 is V2-417 on iOS and slice 30 V2-419 on Android, drawing the avatar from V2-303's `avatar_path` and the badge through `FetchMedia`.
 
 Chief architect: proposal 0015 gave the list's size to the core, and `inboxLimit` (1000) silently drops every chat past it while CH-1 asks for the source's whole order; I propose `ObserveInboxRequest.limit`, grown by a `count.inboxPage` token as the reader nears the end, as `conversation` pages its timeline, deleting `inboxLimit`; please rule before slice 16; meanwhile the 1000 stays.
   Ruled (chief architect, 2026-12-04): accepted. It reverses the size half of my ruling on proposal 0015: a silent cut breaks CH-1, and both observed lists page one way, by the request's `limit` grown by a count token. RFC §5.5's `ObserveInbox` row changes in slice 16's schema commit, as slice 2's `archived` changes it. The re-read grows with `limit`, so slice 16's bench at 3000 also feeds the Observe ruling below.
@@ -527,9 +584,9 @@ Every slice reads this file first. Every app slice has the art director judge it
 puts a page size, a limit, a mute span or a network name in Swift or Kotlin, and none logs a title or a preview.
 A slice runs on the small model unless it says "big model" (an upstream patch, or a module others copy).
 
-Build order, as carded: 1, 2, 22, 29, 3, 4, 23, 16, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 24, 25, 18, 19, 27, 20.
-Not carded yet: 17, 21, 26 and 28, each for the reason under it. The numbers are names other files cite, so they never
-change, and a new slice takes the next number.
+Build order, as carded: 1, 2, 22, 29, 3, 4, 23, 16, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 24, 25, 18, 19, 27, 20,
+then on 2026-12-07 26, 17, 30, 28, 31 and 21. Not carded yet: 32, for the reason under it. The numbers are names
+other files cite, so they never change, and a new slice takes the next number.
 
 **Done, as history:**
 - V2-23: the design system's `ChatListRow` and `UnreadBadge` on both platforms.
@@ -563,17 +620,20 @@ change, and a new slice takes the next number.
      - `tools/cmd/codegen` fixtures, if one names a deleted value.
    - Done when the tests pass and `mise run check` passes.
    - Must not change: the order, the row's fields, the clock wake, `inboxLimit`.
-3. **The row shows what WhatsApp's row shows** (V2-96's minors). Both design systems. **V2-237**, me. Needs V2-236
-   (slice 22) and V2-144 (the boards' re-record).
+3. **The row shows what WhatsApp's row shows** (V2-96's minors). Both design systems. **V2-237**, me. Needs V2-144
+   (the boards' re-record). 22 (a) to (d) are answered, so it no longer waits on V2-236, whose open part is (e) and
+   (f).
    - Recipe: `add-snapshot-test`.
    - Files: `ios/Packages/DesignSystem/Sources/DesignSystem/Lists/ChatListRow.swift` and `UnreadBadge.swift`,
      `Conversation/SummaryLine.swift`, and `android/designsystem/.../ChatListRow.kt` with its `UnreadBadge` and
      `SummaryLine.kt`.
    - Change:
-     - `ChatListRow` on both platforms draws `marked_unread` with `unread` 0 as 22 (a) recorded, grey when muted;
-     - the right-to-left ticks match 22 (b) on both platforms;
-     - `SummaryLine` keeps the long form while it fits (22 (c));
-     - the quiet row follows 22 (d), keeping the row's two-line height unless WhatsApp's differs.
+     - `ChatListRow` on both platforms draws `marked_unread` with `unread` 0 as 22 (a) recorded: a dot with no
+       number in the unread colour, muted or not;
+     - the right-to-left ticks sit at the leading edge of the second line, unmirrored, on both platforms (22 (b));
+     - `SummaryLine` keeps the long form at every size and ellipsises it, with no fallback to "0:07" (22 (c));
+     - the quiet row keeps the row's two-line height and draws nothing new (22 (d)); the row still stacks at
+       accessibility sizes until the iPhone recordings say otherwise.
    - Delete `ChatListRow.skeleton` and `ChatListRowSkeleton`, and their board samples. `first-run` released them.
    - Done when both boards have a sample per change and the art director passed them.
    - Must not change: the row's height rule, the core.
@@ -582,13 +642,15 @@ change, and a new slice takes the next number.
    - Schema commit first: `InboxService.ObserveInboxCounts`, in `ObserveInboxResponse`'s shape, over one row type:
      `InboxCount {key; oneof view {Archive archive}; chats; unread_chats}`. The archive is one row with a fixed key.
      Slice 18 adds a `Space` case to the oneof.
-   - `unread_chats` counts archived chats with `unread > 0` or `marked_unread`, unless 22 (f) says otherwise.
+   - `unread_chats` counts archived chats with `unread > 0` or `marked_unread`, unless 22 (f) says otherwise. Built
+     so (V2-238). (f)'s unit is read once the owner's own account has sent (H14); if it is messages, a new slice here
+     changes the one query.
    - The read goes through `store.Observe` in `core/store/inbox.go`, with a query beside `ListInbox`.
    - Done when store tests cover archive and unarchive, a read, a mark, and an arrival into an archived chat.
    - Must not change: `ListInbox`, `buildInboxRow`.
 5. **The iOS chat list.** **V3-04**, rewritten. Me, big model: it becomes the list reference module.
-   - Needs V3-01 (`app-lifecycle` slice 1), V2-235, V2-237 and V2-240 (the request's `limit`, which it sends as one
-     page).
+   - Needs V3-01 (`app-lifecycle` slice 1), V2-235, V2-236 (22 (e), read once the owner's own account has sent, by
+     the owner's ruling H14), V2-237 and V2-240 (the request's `limit`, which it sends as one page).
    - No app-screen recipe exists yet. Follow RFC §6.3 and `InboxList.swift`'s shape.
    - Files:
      - `ios/Packages/Features/Chats/ChatsScreen.swift`;
@@ -653,7 +715,7 @@ change, and a new slice takes the next number.
    - Done when the harness's app state shows the archive mutation from `SetArchived`, and a flow test keeps it.
    - Must not change: how pins go.
 9. **Pins sit in WhatsApp's order.** **V2-247**, mautrix engineer, big model (it may carry upstream patches). Needs
-   V2-273 (slice 29's (h)).
+   nothing: 29 (h) is answered (newest pin on top; pinned B, D, A reads A, D, B).
    - Takes in V2-28's pin-time patch (`history-ring`'s hand-off).
    - Read whatsmeow's history sync and app-state code to confirm `Conversation.pinned` and `events.Pin`'s timestamp
      are the pin's time.
@@ -667,12 +729,15 @@ change, and a new slice takes the next number.
    - Done when the test passes. Must not: invent an order the source did not give.
 10. **iOS row actions.** **V2-249**, me. Needs V3-04, V2-243 and V2-236. Archive reaches WhatsApp after slice 8.
     - Files: `ChatsScreen.swift` and its model.
-    - In 22 (g)'s order:
+    - In this file's guess for WhatsApp on iOS, since 22 (g) found no row swipes on Android; the iPhone recordings
+      (Owner line) may reorder it:
       - `.swipeActions`, leading: Unread or Read, then Pin or Unpin;
       - trailing: Archive or Unarchive, then More, a menu with Mute and its spans from `MuteDuration`;
       - `.contextMenu` with the same actions.
+    - Inside the archive: Unarchive and Unread or Read only, no Pin and no Mute (22 (g)).
     - An action shows only when the row's account's `capabilities` allow it, read from `ObserveSyncStatus`.
-    - Each outcome is switched exhaustively, and a refusal (`TOO_MANY`) shows the core's reason.
+    - Each outcome is switched exhaustively. `TOO_MANY` carries no number, so the app words it from the row's
+      `network_name`: "You can only pin as many chats as <network> allows."
     - Done when model tests over the fake show each command and outcome, and the snapshots and the art director pass.
     - Must not change: `ChatListRow`, the list's motion.
 11. **The core starts a new chat** (CH-14). Core. **V2-252**, core engineer, big model for custody: the contact key
@@ -697,7 +762,8 @@ change, and a new slice takes the next number.
     - Done when model tests show both outcomes, and the snapshots and the art director pass.
     - Must not: list contacts in the app beyond what the core streams.
 13. **The Android chat list and archive** (V3-11 (c)). **V2-267**, android engineer, to slices 5 and 6.
-    - Needs V2-197 (`app-lifecycle` slice 4), V2-235, V2-237, V2-238, V2-240 and V2-241.
+    - Needs V2-197 (`app-lifecycle` slice 4), V2-235, V2-236 (22 (e), after the owner's send, H14), V2-237, V2-238,
+      V2-240 and V2-241.
     - Files: `android/feature/chats` (`ChatsScreen.kt`, a new `ChatsViewModel.kt`) and a day-and-time formatter in
       `android/designsystem`.
     - Change:
@@ -713,9 +779,11 @@ change, and a new slice takes the next number.
     - Must not change: `ChatListRow.kt`'s layout, or the conversation module.
 14. **Android row actions.** **V2-258**, android engineer, to slice 10's design. Needs V2-243, V2-249 and V2-267.
     - Files: `ChatsScreen.kt` and `ChatsViewModel.kt`.
-    - Long-press starts selection mode, as WhatsApp Android does: Pin, Mute, Archive and Mark unread in the top bar,
-      by the account's capabilities.
-    - Swipe to archive only if 22 (g) found WhatsApp Android does it.
+    - Long-press starts selection mode, as WhatsApp Android does (22 (g)), by the account's capabilities: Pin, Mute,
+      Archive, then More holding Mark as unread (or read); inside the archive, Unarchive and More. Delete joins in a
+      later slice once `DeleteChat` (V2-320) is served.
+    - No row swipes: WhatsApp Android has none.
+    - `TOO_MANY` is worded as in slice 10.
     - Done when the view model tests show each command and outcome, and the art director passed the images.
     - Must not change: the list's keys or item animation.
 15. **Android new chat.** **V2-260**, android engineer, to slice 12's design. Needs V2-252, V2-253 and V2-267.
@@ -731,15 +799,17 @@ change, and a new slice takes the next number.
       Observe line.
     - Done when a store test shows a grown limit listing more of a 3000-chat list, in order.
     - Must not change: the order or the row.
-17. **Pictures and badges.** Both apps. Not carded: it waits on `media-and-chat-info` slice 4 (`FetchMedia`) and
-    slice 26.
-    - Files: both `ChatListRow`s and `Avatar`s, and the list's view models.
-    - Each row asks `FetchMedia` for its avatar and its network icon, scales the file with the platform's decoder
-      (`CGImageSource` thumbnails, `ImageDecoder`) at the row's size, and draws the badge on the avatar (NF-5).
-    - Pictures arrive without moving anything (C146): the initials stay until the picture is ready. A path that has
-      vanished draws the initials and fetches again.
-    - Done when the boards show a picture and a badge, and the art director passed them.
-    - Must not: bundle a network's logo in an app, or keep a second cache.
+17. **Pictures and badges on iOS.** **V2-417**, me. Needs V2-303 (`media-and-chat-info` slice 5, the row's
+    `avatar_path`), V2-416 (slice 26) and V3-04. Android is slice 30.
+    - Files: the design system's `Avatar` and `ChatListRow`, and the list's model.
+    - The avatar is the row's `avatar_path`; the badge is one `FetchMedia(network_icon)` per network. Each file is
+      scaled with `CGImageSource` thumbnails at the avatar's size, through one decode function promoted from
+      `ios/Packages/Media`'s `Photo.swift` (rule of two), after the core's pixel cap check (T5).
+    - Pictures arrive without moving anything (C146): the initials (the owner's ruling) stay until the picture is
+      ready. A vanished path or a refused fetch draws the initials, and the next update tries again.
+    - Done when the boards show a picture, a badge and both, a model test shows the swap and one badge fetch per
+      network, and the art director passed them.
+    - Must not: bundle a network's logo in an app, keep a second cache, or log a path.
 18. **Spaces in the list: the core** (CH-14's pills). **V2-265**, core engineer. Needs V2-238 and V2-239.
     - Schema commit:
       - `ObserveInboxRequest.space_key`, where empty means All;
@@ -752,7 +822,7 @@ change, and a new slice takes the next number.
       A table is the ruled fallback, and I decide on it.
     - Done when store tests show a Space's view, a chat in two Spaces, an unassign dropping a chat at once (C12), and
       the counts.
-    - The pills themselves are slice 28.
+    - The pills themselves are slices 28 and 31.
 19. **The list in the jank harness, and the Observe measurement.** **V2-266**, me. Needs V3-04 and V2-267.
     - Add a list case to `ios/Benchmark` and to `android/benchmark`: 1000 rows, an arrival moving a chat to the top
       every 500 ms, at the top and scrolled halfway.
@@ -761,15 +831,23 @@ change, and a new slice takes the next number.
       "wrote a `chat` row" filter would spare, given that the `message_seq` trigger writes `chat` on every insert.
     - Done when both are measured, with the numbers in the commit body and under the Observe line.
     - Must not: change product code to pass it. A miss becomes a slice here.
-20. **A chat's draft in its row.** **V2-274**, me. Needs V2-273 (29 (i)), V2-199 (`conversation` slice 3) and V2-237.
-    - If WhatsApp marks it, `InboxPreview` gains a `Draft` case the core fills from the draft table, and both rows
-      draw it. If WhatsApp shows nothing, the ticket is dropped.
-21. **Prove it** (V3-04's old done; the product steward with me). Not carded until slices 17 and 26 are. It carries
-    `-gate G4`, which V3-04's old done condition held.
+20. **A chat's draft in its row, its time and its place.** **V2-274**, me. Needs V2-199 (`conversation` slice 3) and
+    V2-237; 29 (i) is answered.
+    - `InboxPreview` gains a `Draft` case (`SENSITIVITY_CONTENT`) the core fills from the draft table, and both rows
+      draw "Draft:" in the accent colour, then the text, with no ticks.
+    - The draft table has no time (`revision` is a counter), so a migration adds `saved_ts`, written by `SetDraft`.
+      The row's time and the order use the later of the chat's `sort_ts` and `saved_ts`, read in the query and never
+      written to `chat`, so clearing the draft restores both. Pinned chats keep their order.
+    - A chat with no activity keeps its own second line, and its draft still sets its time and place.
+    - Done when store tests show the preview, the move and its undoing, the bench before and after is in the commit
+      body, and both boards and the art director pass.
+21. **Prove it** (V3-04's old done; the product steward with me). **V3-14**, `gate: G4`, moved off V3-04.
     - Record every item of the Outcome on the owner's iPhone build and an Android device beside WhatsApp, linked from
-      the chat parity rows CH-1, CH-2, CH-13 and CH-14.
+      the chat parity rows CH-1, CH-2, CH-13 and CH-14. The second sender is the owner's own account (H14), asked for
+      as one Owner step in the digest.
     - Done when every row has an evidence link or a slice here for its gap, and the art director passed it.
-    - Needs V1-23, `linking`, `sending` slice 16 (V2-193), and slices 1 to 20 except 18, plus 24 to 27 and 29.
+    - Needs V1-23, `linking`'s V2-398 and V2-399, `sending` slice 16 (V2-193), `conversation`'s V3-05, and slices 1
+      to 20 except 18, plus 24 to 27, 29 and 30.
 22. **What WhatsApp's list does, checked on the emulator.** **V2-236**, the product steward.
     - Seven questions, (a) to (g), each answered here under Design with its screenshot:
       - (a) the marked-unread mark;
@@ -780,6 +858,8 @@ change, and a new slice takes the next number.
       - (f) what the Archived row counts;
       - (g) the swipe and long-press actions.
     - Slices 3, 4, 5, 6, 10, 13 and 14 build on the answers. The slower checks are slice 29, so these close quickly.
+    - (e) and (f) need a second sender: the owner's own account, by the owner's ruling (H14). V2-236 has set up the
+      groups and parks on the owner's send; slices 5 and 13 wait on it, slice 3 no longer does.
 23. **One reader of the held state names a chat's Spaces.** Core. **V2-239**, core engineer.
     - In `core/store`, beside `funded.go`, built as `NewFunded` is, over `ReadHeldState`'s `GetStateResponse`.
     - It reads two ways: the Spaces holding a chat, as a list of (key, name) in `GetState`'s order, and a Space's chat
@@ -794,21 +874,30 @@ change, and a new slice takes the next number.
     - Done when a 3000-chat fake list grows to its end.
 25. **The Android list grows a page at a time.** **V2-263**, android engineer, to slice 24's design. Needs V2-240,
     V2-267 and V2-261.
-26. **The network's logo reaches the row.** Core. Not carded: it waits on `media-and-chat-info` slice 4.
-    - A `bridge.Network` field holds the package's embedded logo, added with its `add-network` step (approved by the
-      ruling on `linking`'s `app_url`).
-    - `InboxRow.network_icon` carries a reference that `FetchMedia` serves. `BridgeName.NetworkIcon` is never fetched.
+26. **The network's logo reaches the row.** Core. **V2-416**, core engineer. Needs V2-300 (`media-and-chat-info`
+    slice 4).
+    - A `bridge.Network` field holds the package's embedded logo (a PNG), added with its `add-network` step (approved
+      by the ruling on `linking`'s `app_url`).
+    - `InboxRow.network_icon` carries a reference the core mints per network, which `FetchMedia` serves by writing the
+      embedded file once to `<data>/logos/`, outside the media cache: it belongs to no chat, so no `media` row, sweep
+      or Clear sees it. `BridgeName.NetworkIcon` is never fetched.
     - Done when a flow test fetches the WhatsApp logo through the row's reference.
+    - Must not: change the cache's erase or sweep, or name a network in `core/inbox` or `core/media`.
 27. **A call or a group event in the row.** **V2-269**, me. Needs V2-254, V2-256, V2-273 and V2-237.
     - The core takes a `CALL` or `EVENT` row as the preview, and moves the chat for it, where 29 (j) says WhatsApp
       does. `NOTICE` rows stay out.
+    - 29 (j) is read from the owner's own account ringing the test number and leaving a group (the owner's ruling,
+      H14), so this slice waits on that answer and builds nothing on this file's belief.
     - Both `SummaryLine`s word each kind with WhatsApp's glyph. One event-wording function per platform is shared with
       `conversation`'s slice 18.
-    - Done when store tests and both boards show a missed call and a member added, and the art director passed them.
-28. **The Space pills on both apps.** Not carded: it waits on `spaces-and-billing`'s file (at design) naming where a
-    Space is created and what Chats shows with no Space.
-    - Needs slices 5, 13 and 18. A `PillBar` (R-7) under the search field, each pill with its count. A tap or a
-      sideways swipe switches the list's `space_key`.
+    - Done when store tests and both boards show a missed call and a group event, and the art director passed them.
+28. **The Space pills on iOS.** **V2-422**, me. Needs V3-04 and V2-241; slice 18 is built.
+    - `spaces-and-billing`'s "Where a Space is reached" answers what the bar shows: All, each Space, then "+". "+"
+      opens New Space, which does not exist yet, so it is slice 32 and `PillBar`'s add button becomes optional.
+    - A `PillBar` (R-7) under the title (the search field joins above it in `search`'s slice), each Space's pill with
+      its `unread_chats` (the owner's ruling: chats with unread). No bar with no Space.
+    - A tap or a sideways swipe switches the list's `space_key`. The Archived row shows under All only (the owner's
+      ruling: an archived chat stays in the archive alone). A selected Space that goes falls back to All (C12).
 29. **WhatsApp's pins, drafts, calls and archived arrivals, checked on the emulator.** **V2-273**, the product steward.
     - Four questions, answered as slice 22's are:
       - (h) the pin order and the pin limit's words;
@@ -816,3 +905,17 @@ change, and a new slice takes the next number.
       - (j) a call or a group event as the newest item;
       - (k) an archived chat getting a message.
     - Slices 7 (the refusal's words), 9, 20 and 27 build on the answers.
+    - (h) and (i) are answered, so slices 9 and 20 no longer wait on it. (j) and (k)'s real arrival come from the
+      owner's own account (H14): the ticket adds it to a test-number group and asks, as one Owner step in the digest,
+      for an unanswered call, the owner leaving a group, and a message into an archived group with "Keep chats
+      archived" on and then off. It runs after V2-236, which holds the same emulator for its own send.
+30. **Pictures and badges on Android.** **V2-419**, android engineer, to slice 17's design. Needs V2-303, V2-416,
+    V2-267 and V2-417.
+    - `Avatar.kt` and `ChatListRow.kt` take a decoded image and a badge; `ChatsViewModel` decodes with `ImageDecoder`
+      at the avatar's size, through one decode function in `android/media` (the media cells reuse it).
+    - Done as slice 17, with Roborazzi previews.
+31. **The Space pills on Android.** **V2-423**, android engineer, to slice 28's design. Needs V2-267 and V2-422.
+32. **New Space from the pill bar.** Not carded: it waits on `spaces-and-billing`'s `Route.NewSpace` (its slice 8)
+    and its New Space screens (its slices 13 and 19), none carded yet, since no control is drawn before its screen.
+    - Both apps: `PillBar`'s "+" last, always shown, also with no Space (then the bar is All and "+"), pushing
+      `Route.NewSpace`.
