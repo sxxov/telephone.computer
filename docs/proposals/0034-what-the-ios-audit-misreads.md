@@ -38,3 +38,6 @@ textClipped, the dynamicType ones, EmptyState's glass), plus SU-2's fade on Sugg
 - CollectionTimeline: the two textClipped stayed in a board room of whole rows (probe-9), not a keep, so the taller
   chat left the board for CollectionTimelineOpeningTests until V2-96. The three dynamicType, which stay with whole
   rows, are a keep.
+- CollectionTimeline, explained (2026-12-08): a cell waiting for reuse kept its UIHostingConfiguration. Its SwiftUI
+  answered the textClipped pass, which walks every text size, with no element. The list now drops a cell's content
+  when the cell leaves the screen. The taller chat is back on the board, and its dynamicType keep is gone.
