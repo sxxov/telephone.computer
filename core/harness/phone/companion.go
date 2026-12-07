@@ -35,6 +35,12 @@ func (p *Phone) FindCompanion() types.JID {
 	return types.JID{User: p.user, Device: p.lid.Device, Server: types.DefaultUserServer}
 }
 
+// MakeCompanionLID returns the LID of the companion a case recorded, from account, the sender of the case's messages
+// from the phone: the account's LID, with the device a case's companion is.
+func MakeCompanionLID(account types.JID) types.JID {
+	return types.JID{User: account.User, Device: 1, Server: account.Server}
+}
+
 // linkCompanion links the companion that is jid, whose LID is p.lid, from bundle, the keys it gave the server: the
 // phone starts its session with the companion from them, and the fake logs the companion in with its LID from then on.
 func (p *Phone) linkCompanion(jid types.JID, bundle *prekey.Bundle) error {

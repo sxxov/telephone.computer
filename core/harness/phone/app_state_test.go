@@ -172,7 +172,7 @@ func TestTheRecordedAppStateKeyShareBootstrapsEveryCollection(t *testing.T) {
 		}()
 		server := New(checked)
 		account := findFirstMessage(t, entries).Info.Sender
-		client := server.LinkDeviceWithLID(user, types.JID{User: account.User, Device: 1, Server: account.Server})
+		client := server.LinkDeviceWithLID(user, MakeCompanionLID(account))
 		if err := client.Connect(); err != nil {
 			t.Fatal(err)
 		}

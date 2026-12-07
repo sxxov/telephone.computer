@@ -120,7 +120,7 @@ func TestAChatMarkedUnreadOnThePhoneIsUnreadHereUntilItIsMarkedRead(t *testing.T
 	synctest.Test(t, func(t *testing.T) {
 		server := phone.New(t)
 		account := notice.Info.Sender
-		handset := server.AddPhoneWithLID(user, types.JID{User: account.User, Device: 1, Server: account.Server})
+		handset := server.AddPhoneWithLID(user, phone.MakeCompanionLID(account))
 		c, network := linkCore(t, server, handset)
 		companion := handset.FindCompanion()
 		if err := server.ShareAppStateKey(companion); err != nil {

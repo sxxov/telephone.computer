@@ -66,7 +66,7 @@ func TestTheFakeDispatchesPairingHistoryMessagesThroughWhatsmeow(t *testing.T) {
 		}()
 		server := New(checked)
 		account := findFirstMessage(t, entries).Info.Sender
-		client := server.LinkDeviceWithLID(user, types.JID{User: account.User, Device: 1, Server: account.Server})
+		client := server.LinkDeviceWithLID(user, MakeCompanionLID(account))
 		client.ManualHistorySyncDownload = true
 		seen := WatchDispatched(client)
 		for _, entry := range entries {

@@ -573,7 +573,7 @@ type linkedHistory struct {
 func linkHistory(t *testing.T, notice *events.Message) *linkedHistory {
 	server := phone.New(t)
 	account := notice.Info.Sender
-	handset := server.AddPhoneWithLID(user, types.JID{User: account.User, Device: 1, Server: account.Server})
+	handset := server.AddPhoneWithLID(user, phone.MakeCompanionLID(account))
 	// The backfill queue and the Matrix side's history end once the bridge has stopped, which startBridge's cleanup
 	// does before this one runs. A pass the stop meets as it closes the database waits out bridgev2's error backoff, a
 	// minute, first.
