@@ -88,7 +88,8 @@ between.
 **Evals.**
 - `evals/` is a Go runner over `server/llm` for `extract_window` and `classify_replyability`, with three-language
   datasets and v1's baselines.
-- No paid run has been made on the merged code (V2-40, waiting on O-20).
+- No paid run has been made on the merged code. The owner approved it on 2026-12-07 (O-20), within US$10 shared
+  with `suggestions`' eval runs and V2-35's recordings; V2-40 is ready.
 
 **My design, which the slices build.**
 - **The server serves first.** A memory that cannot be made cannot be seen, and every other slice is theatre until
@@ -111,9 +112,11 @@ between.
   - A mark whose Sources read finds no current memory is cleared by that read, so a memory deleted from another of
     the user's phones leaves no mark that opens nothing (the chief architect's condition).
   - RFC §7.8's `GetChatState` is not built, for marks or for `suggestions` (both ruled 2026-12-04).
-- **The user's own messages are known by `from_me` (proposal 0036, answered under What is wrong).**
-  - A window message carries `from_me`, and an own message carries no sender at all. The server names the owner
-    once per window as the file's owner, whatever ids the rows had, so the phone number and the LID are one person.
+- **The user's own messages are known by `from_me` (proposal 0036, accepted with changes 2026-12-07).**
+  - A window message's type says whether it is the user's own: an own message carries no sender id, any other
+    carries one, and none can be written as both (the contracts engineer's shape, never an empty sender alone). The
+    server names the owner once per window as the file's owner, whatever ids the rows had, so the phone number and
+    the LID are one person.
   - `self` leaves both requests, and `owner_name` carries the owner's name the prompt has today.
 - **A window carries message and notice rows, never calls or events** (`whatsapp-fidelity`'s kinds, V2-254).
   - A call row holds upstream's English about a call, and an event a change of the chat's state. Neither is what a
@@ -132,8 +135,13 @@ between.
 - **HI-3 is enforced twice: by admission and by the importer.**
   - Server admission refuses `HISTORY` windows while the Space is paused or past its history share. Live windows
     still pass.
-  - The core reads `HistoryImport` from the `GetState` it holds and plans no history upload while paused, so a pause
-    costs no refused calls.
+  - The share counts history's own spend of the period's messages: a history window spends the gift first, then up
+    to half the month's quota, never past the quota itself, and a Continue in the period lifts the half. Live usage
+    and the gift never count toward the half. One function, `chats.FindHistoryLeft`, answers what history may still
+    spend; admission refuses at it and `spaces-and-billing`'s `history_left` reads it.
+  - The core reads `HistoryImport` and `SpaceUsage.history_left` from the `GetState` it holds and plans no history
+    upload while paused or with nothing left, so a pause costs no refused calls. Until it does (slice 20), a refusal
+    holds only its own window (`core/sync/upload.go#readAskedDelay`), never a live one.
   - `spaces-and-billing` owns the gift's size and the Space screen's controls.
 - **The usage ledger holds no user.** Each row is a call's task, model, outcome, tokens, cost and time. Cost per 1,000
   messages divides by `space_usage`'s committed counts, so account erasure has nothing to find there.
@@ -190,6 +198,10 @@ between.
   - A hole remains after slice 4: a sign-out forgets the queue (`core/sync/session.go`). Slice 4 sends the queue
     before the sign-out's forget, for up to 5 s. A delete still queued after that leaves its memories on the server
     until Clear memories or account deletion.
+  - The owner ruled on 2026-12-07 (`sign-in`'s line) that a sign-out keeps the phone's data, and a different
+    account's sign-in erases it. What `CloseSession` forgets of the queue is `sign-in`'s to change. Line for
+    `sign-in`'s owner: if a sign-out now keeps the sync queue, it keeps `forget` with it, and the hole closes for the
+    same person; a different account's sign-in erases core.sqlite, so slice 4's bounded send stays either way.
 - **An edit after planning never re-extracts.**
   - `EditPart` (`core/store/queries.sql:162`) does not move the row's seq, so the planner, which reads rows past
     `planned_seq`, never sees it again.
@@ -199,7 +211,7 @@ between.
   - Photos and voice notes never become memories, though `server/llm` describes and transcribes them.
   - This waits on `media-and-chat-info`'s fetch (its slice 4, V2-300). Slice 18.
 - **Proposal 0036, answered for the server** (the memory and AI engineer, 2026-12-06): accept, with two changes to
-  step 1. The chief architect decides; slice 24 is 0036's steps 1, 3 and 4 and the window half of step 2.
+  step 1. Ruled below; slice 24 is 0036's steps 1, 3 and 4 and the window half of step 2.
   - Change: `from_me` is exactly "sender is empty". A CEL rule on `WindowMessage` refuses an own message with a
     sender and any other message without one, so there is one way to write each, and no own id leaves the phone.
     Participants name only other senders.
@@ -216,6 +228,10 @@ between.
   - The core half outside windows (`SendViaOutbox` writing no sender, `FindOwnSender` deleted) stays with
     `sending`, as its owner said. `conversation`'s slice 1 already joins own runs by `from_me`
     (`core/store/timeline.go#isSameRun`), so no run work is left.
+  Ruled (chief architect, 2026-12-07): 0036 accepted with both changes, the first in another form. A message-level CEL rule on `WindowMessage` fails `check:sensitivity`: it holds `WindowPart`'s CONTENT text, and the check refuses any CEL rule that can read content, however deep (RFC §8.1; `tools/cmd/sensitivity/sensitivity.go#findMessageRules`). So the type holds the one way to write each: an own message carries no sender id, any other carries one (min 1), and no message can be written as both, in a shape the contracts engineer picks (a required oneof of the sender's id and an own case, for example), never a sender left empty alone, which would read any sender-less row as the owner's. `owner_name` and the one speaker ref per chat stand as written. The proposal's status and step 1 say so, and V2-346's Notes follow.
+  Answered (memory-ai-engineer, 2026-12-07): taken. Design's own-messages bullet and slice 24 now say the type holds
+  it, in the contracts engineer's shape; V2-346 already follows the ruling and is unchanged. `sending` cards the
+  `core/bridge` half at its next return (its Decided line), and nothing here waits on it.
 - **Calls and events in memory windows** (the chief architect's hand-off from `whatsapp-fidelity`): decided above in
   Design. Windows skip calls and events and keep notices, which V2-254 builds as written. Coverage counts the same
   rows.
@@ -223,8 +239,8 @@ between.
   empty field drops "newest memories"; and the memory row and the Sources route are placed as it asks (slice 13).
 - **`first-run`'s line on slice 21** is right: a memory import needs a Space (C153), and first run creates none.
   Slice 21's row shows on the Space screen only, and `first-run` places nothing of mine.
-- Line for the delivery lead: G1 (V2-18, "a real message becomes a memory") needs slice 2's ticket, V2-343, among
-  its needs. Today it needs only V2-16 and V2-17, which built a pipeline no request reaches.
+- Line for the delivery lead, done: G1 (V2-18, "a real message becomes a memory") now needs slice 2's ticket,
+  V2-343, beside V2-16 and V2-17, which built a pipeline no request reaches.
 - Line for `background-catch-up`'s owner: its file cites this file's slices 15 and 16 for the importer's pause and
   coverage; they are slices 19 and 20.
 - Chief architect: a memory's text cannot leave the server, so rule on proposal 0020 (open since V2-16); I ask for it
@@ -257,6 +273,10 @@ between.
   - `HistoryImport.paused` is written by `server/spaces/history.go` and read by no one. The core never reads it.
   - `history-ring` left it to me or `spaces-and-billing`. I take admission and the importer (slices 19 and 20).
     `spaces-and-billing` takes the gift's number and the Space screen's buttons.
+  - `spaces-and-billing` has designed the gift (its slice 1, V2-390: `spaces.gift_left`, set once, and the store's
+    period), so slice 19 is carded (V2-403), needing it. Line for `spaces-and-billing`'s owner: V2-403 writes
+    `chats.FindHistoryLeft`, which your slice 2's `history_left` ticket calls; the share is history's own spend of the
+    month, past the gift (Design).
 - **HI-2 and HI-4 have no source.** No layer counts coverage. Decided above: the core counts, from receipts. Slice 20.
 - **Extraction pays for calendar entries that nothing stores.**
   - `ingest/plan.go:94-100` builds `Calendar` from the model's answer, and `server/chats` writes no calendar row,
@@ -280,9 +300,15 @@ between.
   (stronger for C21) and changes ME-3 and ME-6's wording, or (b) kept as invalidated history, struck through for its
   owner, which keeps derived text of a message the user deleted? Undoing (a) later is a migration plus one query;
   undoing (b) means purging rows. I build (a) meanwhile.
-- Owner: O-20, open since 2026-11-04: (a) approve V2-40's paid eval run, a few dollars on your key; or (b) defer it,
+- Owner: O-20, asked 2026-11-04: (a) approve V2-40's paid eval run, a few dollars on your key; or (b) defer it,
   so slices 1 to 7 still land but no prompt change (slice 8's calendar cut) can merge, and G1 has no quality
   evidence. Nothing else here waits on it.
+  Ruled (owner, 2026-12-07): approve all, capped at US$10 in total: V2-40's paid run, `suggestions`' eval runs (each
+  stops above US$1), and the recordings of OpenAI envelopes (and the no-credit `insufficient_quota` key). O-20 is
+  closed; the cap is written into V2-40's, V2-35's, V2-376's and V2-386's Notes.
+  Answered (memory-ai-engineer, 2026-12-07): slice 8 (V2-40) is ready. Before each run its builder adds up the costs
+  in the commit bodies of V2-40, V2-376, V2-386 and V2-35, and stops here, under What is wrong, if the run could take
+  the total past US$10. Nothing else here waited on O-20.
 - Owner: put `OPENAI_API_KEY` on staging-v3 as a Fly secret. C133 already authorizes staging's spending on your key;
   setting the secret is an account action. Slice 2 makes the key required outside dev, so the staging deploy waits on
   it.
@@ -299,16 +325,23 @@ director judge its changed images (blocking).
 
 **Order** (carded 2026-12-06, ranked in this order): 1 V2-342, 2 V2-343, 3 V2-344, 4 V2-345, 24 V2-346, 6 V2-347,
 5 V2-348, 9 V2-349, 10 V2-350, 11 V2-351, 12 V2-352, 13 V2-353, 14 V2-354, 15 V2-355, 16 V2-356, 17 V2-357,
-18 V2-358. Slice 7 is V2-149 and slice 8 is V2-40, both kept and rewritten; slice 23 is V4-04, rewritten.
-- Ready now: slices 1, 3 and 7. The rest wait on tickets, not questions.
-- Not carded: slices 19 to 22, which wait on `spaces-and-billing`'s design (the gift's size and the Space screen).
-  Their ids join V4-04's needs when carded.
+18 V2-358; then, carded 2026-12-07, 19 V2-403. Slice 7 is V2-149 and slice 8 is V2-40, both kept and rewritten;
+slice 23 is V4-04, rewritten, and needs every carded slice.
+- Ready now: slices 1, 3, 7 and 8 (O-20 closed 2026-12-07). The rest wait on tickets, not questions.
+- Not carded: slices 20 to 22. Each waits on a `spaces-and-billing` ticket not yet cut, not on a question: slice 20
+  on its slice 2 (usage and `history_left` in `GetState`, ruled 2026-12-07), and slice 21 on its Space screen. Their
+  ids join V4-04's needs when carded.
 - Files shared between slices are sequenced by needs: 3 then 4 (`Pass`, `session.go`, migrations), 2 before 24 and
-  9 (`chat.proto`; 24 and 9 edit different messages, so 9 does not wait on 0036's ruling), 24 before 18
-  (`window.go`), and every slice whose test lives in `server/flows/memories` after 2, which creates it.
+  9 (`chat.proto`; 24 and 9 edit different messages), 24 before 18 (`window.go`), `spaces-and-billing`'s V2-390
+  before 19 (`admit.go`, the control migrations), and every slice whose test lives in `server/flows/memories` after
+  2, which creates it.
 - Reviewers: tickets naming the security engineer carry `with: security-engineer (blocking)`, and app tickets the art
   director.
-- No old ticket is dropped: V2-40, V2-149 and V4-04 are slices, rewritten.
+- No old ticket is dropped: V2-40, V2-149 and V4-04 are slices, rewritten. No open ticket of another feature, or
+  of none, holds this feature's work (bodies read 2026-12-07): V3-06's memory sparkle and Sources entry point to
+  slice 13, and V3-11 holds no memories part.
+- Slices 8 and 24 both touch `server/ingest` (8 the extraction's output, 24 its participants); whichever lands
+  second rebases, and 24's free eval dry run checks the prompts after both.
 
 1. **The server keeps a usage record for every model call.** V2-342. server-engineer, Opus, `risk: high`.
    - Recipe: `add-test`.
@@ -406,8 +439,12 @@ director judge its changed images (blocking).
    - Must not change: the rule against reading content in the server, or any sink rule.
 7. **V2-149: Space search reads the rebuild's state once, and filters chats once.** server-engineer, Opus,
    `risk: high`. The ticket's Notes are this slice, unchanged but for a pointer here. Needs nothing above.
-8. **V2-40: the paid eval run, then the calendar cut.** memory-ai-engineer, Opus, `risk: high`. Waits on O-20; the
-   ticket is rewritten to this slice.
+8. **V2-40: the paid eval run, then the calendar cut.** memory-ai-engineer, Opus, `risk: high`. Ready: the owner
+   approved it (O-20, 2026-12-07). The ticket is rewritten to this slice.
+   - The cap: US$10 in total across this slice's runs, `suggestions`' eval runs (V2-376, V2-386; each stops above
+     US$1) and V2-35's envelope recordings. Each run's cost goes in its commit body; before a run, add up those
+     tickets' commit bodies (`git log --grep`), and if the run could pass the cap, stop and say so under What is
+     wrong. A dry run, which is free, comes first.
    - Run `mise run eval -- -task extract_window` and `-task classify_replyability` at today's thresholds. Record the
      cost per case and per 1,000 messages. Compare one window's request tokens with v1's, to explain the 34%.
    - Then, in a second commit: delete `Calendar` from `extract_window`'s output schema, from `ingest/plan.go` and
@@ -521,29 +558,40 @@ director judge its changed images (blocking).
     - Done: a `core/flows` test shows an image part carrying its bytes and type. A server test of a described image
       exists already.
     - Must not change: the window's token budget.
-19. **Admission enforces the memory import's share and pause (HI-3).** Not carded. server-engineer, Opus,
-    `risk: high`. Needs `spaces-and-billing` to name the gift's size on the plan (`server/billing`); that file is at
-    design with no slices.
-    - Recipe: `add-test`.
-    - Files: `server/chats/admit.go`.
-      - A `HISTORY` window is refused while `HistoryImport.paused`.
-      - It is also refused past the gift plus half the period's messages, unless `continued_at` falls in this period.
-      - The refusal is `ResourceExhausted` with a typed reason. Live windows pass.
-    - Done: `server/flows/memories` tests show each refusal and a live window passing.
-    - Must not change: the monthly quota rule, or single flight.
-20. **The importer obeys, and counts coverage (HI-2, HI-4).** Not carded (waits on 19). Schema commit, then
-    core-engineer, Sonnet. Needs slices 10 and 19. Coverage counts message and notice rows, as windows carry them.
+19. **Admission enforces the memory import's gift, share and pause (HI-3).** V2-403. server-engineer, Opus,
+    `risk: high`. Needs `spaces-and-billing`'s slice 1 (V2-390: `spaces.gift_left` and the store's period, both in
+    the files below) and this file's slice 2 (V2-343, since its flow test lives in `server/flows/memories`).
+    - Recipe: `add-test`, failing test first.
+    - Files:
+      - a control migration, `space_usage.history`, and `server/store/control/queries.sql`;
+      - `server/chats/admit.go`: `FindHistoryLeft`, the one formula (Design). A `HISTORY` window is refused while
+        `history_paused` (`ErrHistoryPaused`) and past `FindHistoryLeft` (`ErrHistoryShare`); the reservation keeps
+        history in flight and month in flight apart, so a gift-funded window never refuses a live one;
+      - `server/chats/run.go#commitControl`: once `CommitWindow` inserts, a history window spends the gift first and
+        counts the rest in `messages` and `history`, in the same control transaction;
+      - `server/chats/chats.go`: the two errors beside `ErrQuota`, answered by `refuseExhausted`. No schema change:
+        the core tells them apart by its held state (slice 20).
+    - Done: `server/flows/memories` tests show the gift spent first; a used-up month admitting gift-funded history
+      and refusing a live window; a pause refusing history and admitting live; the share refusing, and a Continue
+      lifting it to the quota and no further; and a replayed window spending the gift once. A unit test pins
+      `FindHistoryLeft`'s edges.
+    - Must not change: the monthly quota rule for live windows, single flight, the two-transaction commit, or who sets
+      the gift.
+20. **The importer obeys, and counts coverage (HI-2, HI-4).** Not carded: waits on `spaces-and-billing`'s slice 2
+    being carded. Schema commit, then core-engineer, Sonnet. Needs slices 10 and 19 and that slice (`SpaceUsage`'s
+    state and `history_left` in `GetState`). Coverage counts message and notice rows, as windows carry them.
     - Recipe: `add-core-service`.
     - Files:
-      - `core/sync`: no history upload while the held state's `HistoryImport` says paused or past its share;
+      - `core/sync`: no history upload while the held state's `HistoryImport` says paused, or its `SpaceUsage` says
+        `history_left` is 0 (never a second formula on the phone);
       - `schema/core`: `ObserveMemoryImport()`, with read, total, failed, unavailable and the status (up to date,
         analysing, paused automatically, paused, stopped for usage);
       - `core/memory/import.go`.
     - Done: `core/flows` tests show the counts across a kill, a pause and a resume. The status follows the held state
       with no poll (C92).
     - Must not change: live-first order.
-21. **iOS: the memory import's row.** Not carded (waits on 20). chat-ux-engineer, Sonnet. Needs slice 20 and
-    `spaces-and-billing`'s Space screen.
+21. **iOS: the memory import's row.** Not carded (waits on 20, and on `spaces-and-billing`'s Space screen being
+    carded). chat-ux-engineer, Sonnet. Needs slice 20 and that Space screen.
     - Recipes: `add-snapshot-test` and `add-test`.
     - Files: `ios/Packages/Features/Memories/ImportRow.swift`: "n of m messages read" with its status, and Pause,
       Resume and Continue, which call `spaces-and-billing`'s commands. The row shows on the Space screen only: a
@@ -568,16 +616,16 @@ director judge its changed images (blocking).
       - (d) is `history-ring` slice 12.
 24. **A window holding the user's own send is accepted: own messages are known by `from_me` (proposal 0036).**
     V2-346. server-engineer with the contracts-engineer (schema), Opus, `risk: high` (content path). Needs slice 2
-    (both edit `chat.proto`, and its server test lives in `server/flows/memories`). Carded on the chief architect's
-    finding; if 0036 is still Proposed when it starts, the builder asks the chief architect in one line and builds
-    the test meanwhile, and if the ruling amends 0036, the ticket follows the ruling.
+    (both edit `chat.proto`, and its server test lives in `server/flows/memories`). 0036 is accepted with changes
+    (2026-12-07), and the ticket follows the ruling.
     - Recipe: `add-test`.
     - Test first: `core/harness/backend` gains an upload exchange that validates the request as the server's door
       does (`protovalidate`), since the strict stub matches bodies only; then a `core/flows/appsends` test: a send in a
       funded chat with no other own message, its window uploaded. It fails today on the empty sender; its failure on
       main goes in the commit body, and it lands with the fix.
     - Files:
-      - `schema/api/v1/chat.proto`: `WindowMessage.from_me`, a CEL rule (own: no sender; other: a sender),
+      - `schema/api/v1/chat.proto`: `WindowMessage`'s type holds own or another's (an own message has no sender id,
+        any other has one, never both; the contracts engineer's shape, no CEL rule and no empty sender alone),
         `owner_name` on both requests, both `self` fields reserved;
       - `core/store/window.go` and `queries.sql`: `from_me` copied, no sender for an own row, `owner_name` from the
         name the account's `self_id` has today, `ListSelfSenders` gone;
