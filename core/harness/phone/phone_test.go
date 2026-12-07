@@ -3,6 +3,7 @@ package phone
 import (
 	"context"
 	"errors"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -53,6 +54,7 @@ func TestALinkedClientRunsWhatsmeowsOwnCodeAgainstTheFake(t *testing.T) {
 		"its media goes up and comes back":           {then: uploadAndDownloadMedia},
 		"its history comes from the phone's blob":    {then: serveHistoryFromThePhonesBlob},
 		"the phone opens its re-upload request":      {then: openTheReuploadRequest},
+		"the phone records the reads":                {then: recordTheReads},
 		"its account has no profile picture":         {then: showNoProfilePicture},
 		"it reconnects once the network is back":     {then: reconnectOnceTheNetworkIsBack},
 		"it gives up a silent socket and reconnects": {then: giveUpASilentSocketAndReconnect},
@@ -148,6 +150,33 @@ func openTheReuploadRequest(t *testing.T, server *Server, client *whatsmeow.Clie
 	want := []ReceiptRetry{{ID: info.ID, To: own, RMRJID: own, StanzaID: info.ID}}
 	if got := server.ListReceiptRetries(); !slices.Equal(got, want) {
 		t.Errorf("the fake took %+v; want %+v", got, want)
+	}
+}
+
+// A client's read of two messages, as whatsmeow's MarkRead sends it, reaches the fake with both ids, the chat and, in a
+// group, whose messages they are; the fake records it and answers nothing.
+func recordTheReads(t *testing.T, server *Server, client *whatsmeow.Client, _ <-chan any) {
+	at := time.Unix(1_700_000_000, 0)
+	contact := types.NewJID("15550001111", types.DefaultUserServer)
+	group := types.NewJID("120363000000000001", types.GroupServer)
+	member := types.NewJID("15550002222", types.DefaultUserServer)
+	ctx := t.Context()
+	if err := client.MarkRead(ctx, []types.MessageID{"A1", "A2"}, at, contact, contact); err != nil {
+		t.Fatal(err)
+	}
+	if err := client.MarkRead(ctx, []types.MessageID{"B1"}, at, group, member); err != nil {
+		t.Fatal(err)
+	}
+	synctest.Wait()
+	want := []Read{
+		{IDs: []types.MessageID{"A1", "A2"}, Chat: contact, At: at},
+		{IDs: []types.MessageID{"B1"}, Chat: group, Participant: member, At: at},
+	}
+	if got := server.ListReads(); !reflect.DeepEqual(got, want) {
+		t.Errorf("the fake took %+v; want %+v", got, want)
+	}
+	if got := server.ListReads(); len(got) != 0 {
+		t.Errorf("a second listing held %+v; want the reads taken once", got)
 	}
 }
 

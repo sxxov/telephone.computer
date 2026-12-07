@@ -89,6 +89,7 @@ type Server struct {
 	fetches    map[string]int    // how many times each file was fetched
 	sends      []Send            // what companions sent, not yet taken
 	retries    []ReceiptRetry    // the re-upload requests companions sent, not yet taken
+	reads      []Read            // the reads companions sent, not yet taken
 	answers    []time.Time       // when the fake says the next messages companions send were sent (AnswerSend)
 	prekeys    map[types.JID]int // how many prekeys each device has uploaded
 	uploads    int
@@ -287,8 +288,13 @@ func (s *Server) serveSession(open *session) error {
 			}
 			answer = &ack
 		case "receipt":
-			if node.Attrs["type"] == "server-error" {
+			switch node.Attrs["type"] {
+			case "server-error":
 				if err := s.recordReceiptRetry(node); err != nil {
+					return err
+				}
+			case "read", "read-self":
+				if err := s.recordRead(node); err != nil {
 					return err
 				}
 			}
