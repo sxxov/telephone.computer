@@ -30,8 +30,10 @@ var sessionEnds = map[string]struct {
 	token string
 	end   func(context.Context, *Sync) error
 }{
-	"signed out":      {end: func(ctx context.Context, s *Sync) error { return s.CloseSession(ctx) }},
-	"signed in again": {token: "t-2", end: func(ctx context.Context, s *Sync) error { return s.StartSession(ctx, "t-2", google) }},
+	"signed out": {end: func(ctx context.Context, s *Sync) error { return s.CloseSession(ctx) }},
+	"signed in again": {token: "t-2", end: func(ctx context.Context, s *Sync) error {
+		return s.StartSession(ctx, "t-2", google)
+	}},
 }
 
 // readHeld returns what core.sqlite holds of the user's: the chats with a window waiting, those planned, and whether it

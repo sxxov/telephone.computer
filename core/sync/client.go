@@ -179,15 +179,13 @@ func (c *Client) SignIn(ctx context.Context, provider corev1.SignInProvider, idT
 		req.Provider = apiv1.Provider_PROVIDER_DEV
 	case corev1.SignInProvider_SIGN_IN_PROVIDER_UNSPECIFIED:
 	}
-	if c.device != nil {
-		req.Device = &apiv1.DeviceDescription{Model: c.device.GetModel()}
-		switch c.device.GetPlatform() {
-		case corev1.DevicePlatform_DEVICE_PLATFORM_IOS:
-			req.Device.Platform = apiv1.Platform_PLATFORM_IOS
-		case corev1.DevicePlatform_DEVICE_PLATFORM_ANDROID:
-			req.Device.Platform = apiv1.Platform_PLATFORM_ANDROID
-		case corev1.DevicePlatform_DEVICE_PLATFORM_UNSPECIFIED:
-		}
+	req.Device = &apiv1.DeviceDescription{Model: c.device.GetModel()}
+	switch c.device.GetPlatform() {
+	case corev1.DevicePlatform_DEVICE_PLATFORM_IOS:
+		req.Device.Platform = apiv1.Platform_PLATFORM_IOS
+	case corev1.DevicePlatform_DEVICE_PLATFORM_ANDROID:
+		req.Device.Platform = apiv1.Platform_PLATFORM_ANDROID
+	case corev1.DevicePlatform_DEVICE_PLATFORM_UNSPECIFIED:
 	}
 	ctx, cancel := context.WithTimeout(ctx, callOverhead)
 	defer cancel()
@@ -208,9 +206,9 @@ func estimateUplink(req proto.Message) time.Duration {
 }
 
 // authorizeSession sets each call's Authorization to the session token, read from the host's keychain within the call's
-// own deadline. A keychain that holds none (Missing) fails the call with ErrSignedOut before it is sent; one that
-// cannot be read, such as before the device's first unlock, fails it with the host's error, and an answer with no
-// outcome with errNoOutcome. Only Missing signs the device out. A call to a method that needs no session
+// own deadline. A keychain that holds no token, or an empty one, fails the call with ErrSignedOut before it is sent;
+// one that cannot be read, such as before the device's first unlock, fails it with the host's error, and an answer with
+// no outcome with errNoOutcome. A call to a method that needs no session
 // (procedure.IsSessionFree) carries none, and reads nothing.
 //
 // It is the one place that reads our server's refusal of the session: a call refused with the SignedOut detail,

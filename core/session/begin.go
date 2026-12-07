@@ -10,7 +10,8 @@ import (
 	"telephone.computer/shared/digest"
 )
 
-// nonceBytes is the randomness of each attempt's nonce: 256 bits, past the 128 our server's SignIn asks at least.
+// nonceBytes is the randomness of each attempt's nonce, whose base64url SignIn takes within
+// apiv1.SignInRequest_NonceMinLen and apiv1.SignInRequest_NonceMaxLen.
 const nonceBytes = 32
 
 // BeginSignIn starts an attempt to sign in with req's provider through the platform's native credential API, in
@@ -20,11 +21,7 @@ const nonceBytes = 32
 // with Apple or Google begins: any other request, the web flow, the dev provider and a deletion's re-confirmation
 // among them, fails with errors.ErrUnsupported and leaves the attempt in progress as it was.
 func (s *Service) BeginSignIn(_ context.Context, req *corev1.BeginSignInRequest) (*corev1.BeginSignInResponse, error) {
-	windows, err := s.loadSync()
-	if err != nil {
-		return nil, err
-	}
-	if _, err := windows.LoadClient(); err != nil {
+	if _, err := s.loadSync(); err != nil {
 		return nil, err
 	}
 	switch {

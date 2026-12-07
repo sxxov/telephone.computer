@@ -16,9 +16,9 @@ var errSessionEnded = errors.New("the device's session ended while the state was
 
 // CloseSession ends the device's session: it forgets every window, every chat's plan and the server's state
 // (forgetSession), then deletes the session token, and then its provider, from the host's keychain, so a later sign-in
-// uploads none of this user's queue. Account deletion ends the session alike, once the server has answered it. A forget that committed but
-// left the WAL untruncated still deletes the token, and returns ErrNotScrubbed after; any other error leaves the token
-// as it was, and signing out again finishes it.
+// uploads none of this user's queue. Account deletion ends the session alike, once the server has answered it. A
+// forget that committed but left the WAL untruncated still deletes the token, and returns ErrNotScrubbed after; any
+// other error leaves the token as it was, and signing out again finishes it.
 func (s *Sync) CloseSession(ctx context.Context) error {
 	return s.endSession(ctx, nil, func() error { return s.deleteToken(ctx) })
 }
@@ -97,8 +97,9 @@ func (s *Sync) ReadSessionState(ctx context.Context) (*corev1.SessionState, erro
 	}}}, nil
 }
 
-// readSessionSecret returns the value host's keychain holds of secret, "" for none. A keychain the host cannot read fails it
-// with the host's error, and an answer with neither the value nor its absence with errNoOutcome.
+// readSessionSecret returns the value host's keychain holds of secret, "" for none or an empty one. A keychain the
+// host cannot read fails it with the host's error, and an answer with neither the value nor its absence with
+// errNoOutcome.
 func readSessionSecret(ctx context.Context, host corev1.PlatformHostService, secret corev1.Secret) (string, error) {
 	read, err := host.ReadSecret(ctx, &corev1.ReadSecretRequest{Secret: secret})
 	if err != nil {

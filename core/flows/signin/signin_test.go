@@ -37,11 +37,13 @@ const (
 	givenName    = "n-" + sink.Sentinel
 )
 
+// signedOut, noServer and signedInByGoogle are the states the session's stream sends, as describeState words them.
 const (
-	signedOut        = "signed out"
-	signedInByGoogle = "signed in with SIGN_IN_PROVIDER_GOOGLE"
-	noServer         = "no server"
+	signedOut = "signed out"
+	noServer  = "no server"
 )
+
+var signedInByGoogle = "signed in with " + corev1.SignInProvider_SIGN_IN_PROVIDER_GOOGLE.String()
 
 // A sign-in with the ID token the platform returned starts the session: the core gives the app only the digest of the
 // nonce it holds, sends our server that nonce with the token and Start's device, keeps the session token beside its
