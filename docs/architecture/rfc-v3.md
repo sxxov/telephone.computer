@@ -1296,6 +1296,7 @@ needed, is the one file each rule exempts.
 | Webhooks | One decoder per store, with signature verification | Typed events |
 | Web push → server | The push relay (`server/push`), a route admitted without a session: the secret in its path, whose digest alone finds an endpoint; its body, read through `http.MaxBytesReader` and dropped unread, and its headers, never read; a refusal quotes nothing, and the route is logged by its pattern, never its path | A doorbell owed to the endpoint's device, naming its linked account |
 | FCM → server | `server/push/fcm`, FCM's one client, with the access tokens `server/google` gives: a send's status, whose 404, or a 400 whose error detail names the field `message.token` and nothing else of the answer, says the token reaches no install, while any other refusal fails the send for a retry; a refusal quotes nothing | A doorbell rung, or dropped as one no install takes |
+| APNs → server | `server/push/apns`, APNs' one client, which signs its provider token (ES256) with the APNs key: a send's status, and for a 400 or a 403 the `reason` of its JSON answer and nothing else of it. A 410, or a 400 whose reason is `BadDeviceToken`, says the token reaches no install; a 400 whose reason is `DeviceTokenNotForTopic` says the token is another app's; a 403 whose reason is `ExpiredProviderToken` signs a new provider token for the next send; any other refusal fails the send for a retry. A refusal quotes nothing | A doorbell rung, or dropped as one no install takes |
 | Google token endpoint → server | `server/google`, the one source of a service account's access tokens: the endpoint's answer, refused whole unless it is a 200 of at most 64 KiB that decodes, holding an access token every byte of which is printable ASCII (0x21 to 0x7E) and a lifetime over a minute; a refusal names the status alone and quotes nothing | A token held until a minute before it ends, an hour at most |
 | Identity providers → server | `server/identity/oidc`: the token's signature against its provider's published keys, then issuer, audience, expiry, issue time and nonce; a refusal quotes nothing | A verified identity; `SignIn` takes its nonce once |
 | Environment → server | `server/config.Load`, once at boot, which names each variable that is unset or does not parse, never its value | One typed `Config`; no other code of ours reads the environment. The Go runtime and libraries read a few variables of their own (`GOTRACEBACK`, `GODEBUG`, crypto/x509's certificate files, proxies, the AWS SDK's own), which `server/config`'s doc lists, and the deploy sets none of them |
@@ -1316,9 +1317,9 @@ is on, and the audit (§11.5) counts any regressions. A new boundary is decided 
 `scope.Boundaries` entry land in their own commit, before the code that validates. An answer that only paces its own
 client is no boundary: a status and a time to wait before the next call, read where the call is made and passed to
 nothing else, as `server/sentry` reads Sentry's. An answer whose content the server stores, serves or acts on gets a
-row, as APNs' word that a device token is gone will. The data directory is no boundary: the server and its restore
-wrote what it holds, so code trusts its files as it trusts their rows, and a file put there by hand is the hand's to
-answer for.
+row, as FCM's and APNs' word that a device token is gone does. The data directory is no boundary: the server and its
+restore wrote what it holds, so code trusts its files as it trusts their rows, and a file put there by hand is the
+hand's to answer for.
 
 ### 8.4 Derived values have one owner
 

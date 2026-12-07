@@ -104,11 +104,11 @@ places:
   # The packages that validate what enters: a call's session header and the Connect interceptor, the store webhooks'
   # decoders, the identity providers' tokens, the server's environment, the bucket's listing that a restore reads,
   # OpenAI's answers (server/llm checks each against its schema, the memory contract and the call it answers), FCM's
-  # answers to a send (server/push/fcm), Google's token endpoint's answers (server/google), the kernel's answers on the
-  # machine and the build (server/harden checks the process's uids and gids, the swap and the binary's build
-  # information at boot, server/alert the data volume's blocks), the Matrix side, a recording (core/replay checks its
-  # format version, its listed types and, in review, every value against the scrubber's rules), the OS push
-  # decoder (core/doorbell), and generated code (RFC 8.3). The push relay (server/push) looks the secret in its path up
+  # and APNs' answers to a send (server/push/fcm, server/push/apns), Google's token endpoint's answers
+  # (server/google), the kernel's answers on the machine and the build (server/harden checks the process's uids and
+  # gids, the swap and the binary's build information at boot, server/alert the data volume's blocks), the Matrix
+  # side, a recording (core/replay checks its format version, its listed types and, in review, every value against
+  # the scrubber's rules), the OS push decoder (core/doorbell), and generated code (RFC 8.3). The push relay (server/push) looks the secret in its path up
   # by digest and drops its body unread.
   boundaries:
     - server/identity/session
@@ -119,6 +119,7 @@ places:
     - server/replica
     - server/llm
     - server/push/fcm
+    - server/push/apns
     - server/google
     - server/harden
     - server/alert
