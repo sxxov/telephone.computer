@@ -17,7 +17,6 @@ import (
 	"testing/synctest"
 	"time"
 
-	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 	"maunium.net/go/mautrix/bridgev2"
 	"maunium.net/go/mautrix/bridgev2/database"
@@ -33,7 +32,6 @@ import (
 	"telephone.computer/core/store"
 	"telephone.computer/shared/chime"
 	apiv1 "telephone.computer/shared/gen/api/v1"
-	"telephone.computer/shared/gen/api/v1/apiv1connect"
 	"telephone.computer/shared/harness/sink"
 	"telephone.computer/shared/harness/stub"
 	"telephone.computer/shared/harness/templates"
@@ -762,18 +760,14 @@ func makeInstalledDirectory(t *testing.T) string {
 // keeps the token and sends nothing. Start answers as it would have either way, and its log never holds the token.
 func TestAFreshInstallEndsTheSessionAnEarlierOneLeft(t *testing.T) {
 	t.Parallel()
-	body, err := proto.Marshal(&apiv1.SignOutRequest{})
+	signedOut, err := backend.AnswerSignOut()
 	if err != nil {
 		t.Fatal(err)
 	}
-	signOut := stub.Request{Method: http.MethodPost, URL: backend.Server + apiv1connect.AuthServiceSignOutProcedure,
-		Body: body}
-	answered, err := proto.Marshal(&apiv1.SignOutResponse{})
+	unanswered, err := backend.BuildSignOutExchange(stub.Response{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	signedOut := stub.Exchange{Request: signOut, Response: stub.Response{Status: http.StatusOK,
-		Header: http.Header{"Content-Type": {"application/proto"}}, Body: answered}}
 	fresh := func(t *testing.T) string { return t.TempDir() }
 	const leftover = "t-" + sink.Sentinel
 	for name, tc := range map[string]struct {
@@ -788,7 +782,7 @@ func TestAFreshInstallEndsTheSessionAnEarlierOneLeft(t *testing.T) {
 		"a fresh install": {dir: fresh, server: backend.Server, token: leftover,
 			exchanges: []stub.Exchange{signedOut}, bearers: []string{"Bearer " + leftover}},
 		"a fresh install whose server does not answer": {dir: fresh, server: backend.Server, token: leftover,
-			exchanges: []stub.Exchange{stub.Hold(stub.Exchange{Request: signOut})}, bearers: []string{"Bearer " + leftover},
+			exchanges: []stub.Exchange{stub.Hold(unanswered)}, bearers: []string{"Bearer " + leftover},
 			logged: sink.FormatLine(slog.LevelWarn,
 				"our server did not take the sign-out of the session an earlier install left")},
 		"a fresh install that names no server": {dir: fresh, token: leftover},

@@ -1,5 +1,6 @@
-// Package backend is our server, as the memory windows (core/sync) meet it, in the core's tests: the server's URL,
-// its answers to an upload and to a read of its state, built from the generated types for the strict stub
+// Package backend is our server, as the core's server client (core/sync) meets it, in the core's tests: the server's
+// URL, its answers to an upload, to a read of its state and to a sign-in or sign-out, built from the generated types
+// for the strict stub
 // (shared/harness/stub). The app they meet is core/harness/app's.
 package backend
 
@@ -43,12 +44,11 @@ func AnswerPending(after time.Duration) *apiv1.UploadWindowResponse {
 
 // AnswerUpload is the server answering an upload of req with res, as the generated types encode both.
 func AnswerUpload(req *apiv1.UploadWindowRequest, res *apiv1.UploadWindowResponse) (stub.Exchange, error) {
-	body, err := proto.Marshal(res)
+	answer, err := answerProto(res)
 	if err != nil {
 		return stub.Exchange{}, err
 	}
-	return BuildUploadExchange(req, stub.Response{Status: http.StatusOK,
-		Header: http.Header{"Content-Type": {"application/proto"}}, Body: body})
+	return BuildUploadExchange(req, answer)
 }
 
 // RefuseUpload is the server refusing an upload of req with code, as Connect writes the error, with header's fields
@@ -160,4 +160,46 @@ func RefuseSignedOut() (stub.Response, error) {
 // token while the session lives.
 func RefuseUnauthenticated() (stub.Response, error) {
 	return stub.AnswerConnectError(connect.NewError(connect.CodeUnauthenticated, errors.New("refused")))
+}
+
+// ExpectSignIn is the server taking a SignIn whose request check passes, answered by res. The request's nonce is new
+// on every send, so check judges the decoded request in place of a body matched whole.
+func ExpectSignIn(check func(*apiv1.SignInRequest) error, res stub.Response) stub.Exchange {
+	return stub.Expect(http.MethodPost, Server+apiv1connect.AuthServiceSignInProcedure,
+		func(_ http.Header, body []byte) error {
+			req := &apiv1.SignInRequest{}
+			if err := proto.Unmarshal(body, req); err != nil {
+				return err
+			}
+			return check(req)
+		}, res)
+}
+
+// AnswerSignIn is the server signing a device in with the session token it issued.
+func AnswerSignIn(token string) (stub.Response, error) {
+	return answerProto(&apiv1.SignInResponse{SessionToken: token})
+}
+
+// BuildSignOutExchange is the server taking a SignOut, answered by res.
+func BuildSignOutExchange(res stub.Response) (stub.Exchange, error) {
+	body, err := proto.Marshal(&apiv1.SignOutRequest{})
+	return stub.Exchange{
+		Request:  stub.Request{Method: http.MethodPost, URL: Server + apiv1connect.AuthServiceSignOutProcedure, Body: body},
+		Response: res,
+	}, err
+}
+
+// AnswerSignOut is the server signing the session's device out.
+func AnswerSignOut() (stub.Exchange, error) {
+	res, err := answerProto(&apiv1.SignOutResponse{})
+	if err != nil {
+		return stub.Exchange{}, err
+	}
+	return BuildSignOutExchange(res)
+}
+
+func answerProto(res proto.Message) (stub.Response, error) {
+	body, err := proto.Marshal(res)
+	return stub.Response{Status: http.StatusOK, Header: http.Header{"Content-Type": {"application/proto"}}, Body: body},
+		err
 }
