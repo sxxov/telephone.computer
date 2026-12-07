@@ -15,6 +15,8 @@ packages:
     path: Packages/Features
   Media:
     path: Packages/Media
+  Platform:
+    path: Packages/Platform
 targets:
   Telephone:
     type: application
@@ -25,6 +27,7 @@ targets:
       - package: CoreClient
       - package: Features
       - package: Media
+      - package: Platform
     scheme: {}
     info:
       path: App/Info.plist
@@ -34,8 +37,8 @@ targets:
         UIApplicationSceneManifest:
           UIApplicationSupportsMultipleScenes: false
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
-        # The server the core talks to (RFC 5.7), which nothing reads until the core has a server client. xcodebuild
-        # takes TELEPHONE_SERVER from mise.toml's [env], through build:ios and dev:ios.
+        # The server the core talks to (RFC 5.7), which the app hands the core's Start. xcodebuild takes
+        # TELEPHONE_SERVER from mise.toml's [env], through build:ios and dev:ios.
         TelephoneServer: $(TELEPHONE_SERVER)
     settings:
       base:

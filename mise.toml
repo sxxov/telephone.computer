@@ -278,6 +278,19 @@ description = "Run ios/Packages/Media's tests on the iPhone 17 Simulator: the pl
 dir = "ios/Packages/Media"
 run = "go run {{config_root}}/tools/cmd/heavy xcodebuild test -quiet -scheme Media {{vars.ios_simulator}} -derivedDataPath {{config_root}}/.build/ios-media"
 
+# The package's own runner has no entitlements, so the keychain refuses it; DeviceHost's real-keychain tests run in a
+# bundle an empty app hosts (ios/Packages/Platform/HostedTests/project.yml), whose project XcodeGen writes into
+# .build/ios-keychain. Both launch on the iPhone 17 Simulator, as test:core-binding:ios does, and a launch beside its
+# run died with Mach error -308, so when test:ios-l6 schedules both this one waits.
+[tasks."test:platform:ios"]
+description = "Run ios/Packages/Platform's tests on the iPhone 17 Simulator: the package's own, then DeviceHost against the real keychain in a hosted bundle"
+wait_for = ["test:core-binding:ios"]
+run = [
+  "cd ios/Packages/Platform && go run {{config_root}}/tools/cmd/heavy xcodebuild test -quiet -scheme Platform {{vars.ios_simulator}} -derivedDataPath {{config_root}}/.build/ios-platform",
+  "mkdir -p .build/ios-keychain && xcodegen generate --quiet --spec ios/Packages/Platform/HostedTests/project.yml --project .build/ios-keychain",
+  "go run ./tools/cmd/heavy xcodebuild test -quiet -project .build/ios-keychain/Keychain.xcodeproj -scheme KeychainTests {{vars.ios_simulator}} -derivedDataPath .build/ios-keychain/derived",
+]
+
 # The iOS app (ios/project.yml, RFC 6.2). XcodeGen writes the project, which is never committed, and xcodebuild keeps
 # its derived data in .build/ios.
 [tasks."build:ios:project"]
@@ -308,8 +321,8 @@ run = [
 ]
 
 [tasks."test:ios-l6"]
-description = "iOS L6 (RFC 9.1) on the Simulator: the core binding through gomobile's glue; the device journeys join it"
-depends = ["test:core-binding:ios"]
+description = "iOS L6 (RFC 9.1) on the Simulator: the core binding through gomobile's glue, and the platform package with the real keychain; the device journeys join them"
+depends = ["test:core-binding:ios", "test:platform:ios"]
 
 [tasks."check:swiftlint"]
 description = "Lint the iOS app's Swift (ios/.swiftlint.yml): the stock rules, and the custom rules it reads from ios/gen (tools/lint/swiftlint)"

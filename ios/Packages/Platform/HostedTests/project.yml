@@ -1,0 +1,45 @@
+# DeviceHost's real-keychain tests. The keychain answers only code a signed app carries, and the package's own runner
+# is none, so KeychainHost, an empty app of its own, hosts them: never the Telephone app, which starts a core at
+# launch. Both run on the Simulator signed to run locally, with no team, and neither ships. XcodeGen writes the project
+# into .build/ios-keychain (mise run test:platform:ios), so nothing here is generated in the tree.
+name: Keychain
+include:
+  - ../../../base.yml
+settings:
+  base:
+    GENERATE_INFOPLIST_FILE: YES
+packages:
+  CoreClient:
+    path: ../../CoreClient
+  Platform:
+    path: ../../Platform
+targets:
+  KeychainHost:
+    type: application
+    platform: iOS
+    sources: [KeychainHost]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: computer.telephone.keychain-host
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        TARGETED_DEVICE_FAMILY: "1"
+  KeychainTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources: [KeychainTests]
+    dependencies:
+      - target: KeychainHost
+      - package: CoreClient
+      - package: Platform
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: computer.telephone.keychain-tests
+schemes:
+  KeychainTests:
+    build:
+      targets:
+        KeychainHost: all
+        KeychainTests: [test]
+    test:
+      targets:
+        - KeychainTests

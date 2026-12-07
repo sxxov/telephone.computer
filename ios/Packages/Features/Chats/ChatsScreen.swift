@@ -1,11 +1,15 @@
+import CoreClient
 import SwiftUI
 
-/// ChatsScreen is the list of chats, every network merged: the app's first screen (Route.chats). It holds no list yet:
-/// InboxList draws one once the app shell gives the screen the process's core.
+/// ChatsScreen is the list of chats, every network merged: the app's first screen (Route.chats).
 public struct ChatsScreen: View {
-    public init() {}
+    private let core: any CoreAPI
+
+    public init(core: any CoreAPI) {
+        self.core = core
+    }
 
     public var body: some View {
-        ContentUnavailableView("Chats", systemImage: "bubble.left.and.bubble.right")
+        InboxList(core: core)
     }
 }

@@ -28,8 +28,7 @@ final class InboxModel {
     }
 }
 
-/// InboxList draws the chat list from the core: each chat's title, in the core's order. ChatsScreen shows it once the
-/// app shell gives the screen the process's core.
+/// InboxList draws the chat list from the core: each chat's title, in the core's order. ChatsScreen shows it.
 public struct InboxList: View {
     @State private var model: InboxModel
 
