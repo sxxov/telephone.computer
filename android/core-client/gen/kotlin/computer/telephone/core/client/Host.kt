@@ -277,7 +277,7 @@ data class NotificationLine(
     // The line's identity, its message's or its reaction's, which names its notification request on iOS, so a re-post
     // replaces it.
     val key: String = "",
-    // For a reaction, whoever reacted.
+    // Whoever sent the message, or made the reaction, by the display name the core resolves.
     val senderName: String = "",
     // What the line says: the message's text, or the line for its media or the reaction. Empty when this device's
     // previews are off.
