@@ -22,9 +22,9 @@ struct PreparerTests {
         let photo = try #require(preparation.prepared)
         #expect(photo.mimeType == "image/jpeg")
         #expect((photo.width, photo.height) == (320, 240))
-        #expect(try readImage(photo.file) == ImageHeader(type: UTType.jpeg.identifier, width: 320, height: 240))
+        #expect(try readImageHeader(photo.file) == ImageHeader(type: UTType.jpeg.identifier, width: 320, height: 240))
         #expect(photo.bytes == Int64(try Data(contentsOf: photo.file).count))
-        let thumbnail = try readImage(#require(photo.thumbnail))
+        let thumbnail = try readImageHeader(#require(photo.thumbnail))
         #expect(thumbnail == ImageHeader(type: UTType.jpeg.identifier, width: 96, height: 72))
         #expect(try listFiles(data).count == 2)
     }
@@ -43,7 +43,7 @@ struct PreparerTests {
         let format = try #require(try await track.load(.formatDescriptions).first)
         #expect(CMFormatDescriptionGetMediaSubType(format) == kCMVideoCodecType_H264)
         #expect(try await track.load(.naturalSize) == CGSize(width: 320, height: 240))
-        let thumbnail = try readImage(#require(video.thumbnail))
+        let thumbnail = try readImageHeader(#require(video.thumbnail))
         #expect(thumbnail == ImageHeader(type: UTType.jpeg.identifier, width: 96, height: 72))
     }
 
@@ -57,7 +57,7 @@ struct PreparerTests {
             .file(source), as: .image, accepting: accepts, previewing: previews)
         let photo = try #require(preparation.prepared)
         #expect((photo.width, photo.height) == (240, 320))
-        #expect(try readImage(photo.file) == ImageHeader(type: UTType.jpeg.identifier, width: 240, height: 320))
+        #expect(try readImageHeader(photo.file) == ImageHeader(type: UTType.jpeg.identifier, width: 240, height: 320))
         let written = try readProperties(photo.file)
         #expect(written[kCGImagePropertyGPSDictionary] == nil)
         #expect((written[kCGImagePropertyOrientation] as? Int ?? 1) == 1)
@@ -66,7 +66,7 @@ struct PreparerTests {
     @Test func aTurnedVideoGoesUprightWithoutItsLocation() async throws {
         let data = try makeDataDirectory()
         let source = try findFixture("video-turned.mov")
-        #expect(try await readLocations(AVURLAsset(url: source)) > 0)
+        #expect(try await countLocationItems(AVURLAsset(url: source)) > 0)
         let accepts = Accepts(
             mimeTypes: ["video/mp4"], maxBytes: 1 << 24, maxWidth: 320, maxHeight: 320, maxDurationMs: 60_000)
         let preparation = try await Preparer(dataDirectory: data).prepare(
@@ -77,8 +77,8 @@ struct PreparerTests {
         let track = try #require(try await exported.loadTracks(withMediaType: .video).first)
         #expect(try await track.load(.naturalSize) == CGSize(width: 240, height: 320))
         #expect(try await track.load(.preferredTransform) == .identity)
-        #expect(try await readLocations(exported) == 0)
-        let thumbnail = try readImage(#require(video.thumbnail))
+        #expect(try await countLocationItems(exported) == 0)
+        let thumbnail = try readImageHeader(#require(video.thumbnail))
         #expect(thumbnail == ImageHeader(type: UTType.jpeg.identifier, width: 72, height: 96))
     }
 
@@ -225,13 +225,12 @@ private func readProperties(_ file: URL) throws -> [CFString: Any] {
     return try #require(CGImageSourceCopyPropertiesAtIndex(image, 0, nil) as? [CFString: Any])
 }
 
-/// How many of a movie's metadata items say where it was taken.
-private func readLocations(_ asset: AVAsset) async throws -> Int {
+private func countLocationItems(_ asset: AVAsset) async throws -> Int {
     let items = try await asset.load(.metadata)
     return items.filter { $0.identifier?.rawValue.localizedCaseInsensitiveContains("location") ?? false }.count
 }
 
-private func readImage(_ file: URL) throws -> ImageHeader {
+private func readImageHeader(_ file: URL) throws -> ImageHeader {
     let image = try #require(CGImageSourceCreateWithURL(file as CFURL, nil))
     let properties = try #require(CGImageSourceCopyPropertiesAtIndex(image, 0, nil) as? [CFString: Any])
     return ImageHeader(

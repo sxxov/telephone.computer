@@ -1,6 +1,7 @@
 import CoreGraphics
 import Foundation
 import ImageIO
+import UniformTypeIdentifiers
 
 /// Prepares a photo: ImageIO decodes it downsampled to the chat's bounds, upright, and writes it as JPEG, which also
 /// turns HEIC into what every network takes.
@@ -8,7 +9,7 @@ enum Photo {
     static func prepare(
         _ source: URL, accepting accepts: Accepts, previewing previews: Previews, into outputs: Outputs
     ) throws -> Preparation {
-        guard accepts.admits(JPEG.mimeType),
+        guard let mimeType = UTType.jpeg.preferredMIMEType, accepts.admits(mimeType),
             let image = CGImageSourceCreateWithURL(source as CFURL, [kCGImageSourceShouldCache: false] as CFDictionary),
             let shown = measureShownSize(image)
         else {
@@ -21,17 +22,17 @@ enum Photo {
         else {
             return .refused(.notConvertible)
         }
-        let file = outputs.makeFile(extension: JPEG.pathExtension)
+        let file = outputs.makeFile(as: .jpeg)
         try JPEG.write(frame, to: file)
-        let bytes = try outputs.measureBytes(file)
+        let bytes = try file.measureBytes()
         guard bytes <= accepts.maxBytes else {
             return .refused(.tooLarge)
         }
-        let thumbnailFile = outputs.makeFile(extension: JPEG.pathExtension)
+        let thumbnailFile = outputs.makeFile(as: .jpeg)
         try JPEG.write(thumbnail, to: thumbnailFile)
         return .prepared(
             PreparedFile(
-                file: file, mimeType: JPEG.mimeType, bytes: bytes, width: frame.width, height: frame.height,
+                file: file, mimeType: mimeType, bytes: bytes, width: frame.width, height: frame.height,
                 durationMs: 0, waveform: Data(), thumbnail: thumbnailFile))
     }
 

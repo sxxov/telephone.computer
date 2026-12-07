@@ -40,6 +40,7 @@ public struct Accepts: Hashable, Sendable {
     func chooseMIMEType(of type: UTType?) -> String? {
         let supertypes = type?.supertypes.sorted { $0.identifier < $1.identifier } ?? []
         let named = ([type].compactMap(\.self) + supertypes).flatMap { $0.tags[.mimeType] ?? [] }
+        // `UTType.data` carries no MIME tag, so plain bytes' name is written out.
         let names = named.isEmpty ? ["application/octet-stream"] : named
         return names.first(where: mimeTypes.contains) ?? names.first(where: admits)
     }

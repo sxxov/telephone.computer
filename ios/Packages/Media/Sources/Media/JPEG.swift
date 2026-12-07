@@ -5,9 +5,6 @@ import UniformTypeIdentifiers
 
 /// Writes decoded frames as JPEG with no metadata, so neither a photo's location nor its camera leaves the phone.
 enum JPEG {
-    static let mimeType = "image/jpeg"
-    static let pathExtension = "jpg"
-
     /// Writes the frame as it is drawn, at the codec's default quality.
     static func write(_ frame: CGImage, to file: URL) throws {
         guard

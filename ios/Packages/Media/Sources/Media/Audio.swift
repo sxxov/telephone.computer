@@ -4,7 +4,7 @@ import UniformTypeIdentifiers
 
 /// Prepares audio: a recording the app made, which goes as a voice note with its waveform, or an audio file the user
 /// picked. Either is copied as it is when the chat takes its type.
-enum Recording {
+enum Audio {
     static func prepare(
         _ source: URL, asVoice: Bool, accepting accepts: Accepts, previewing previews: Previews,
         into outputs: Outputs
@@ -20,11 +20,11 @@ enum Recording {
         guard let type, let mimeType = accepts.chooseMIMEType(of: type) else {
             return .refused(.notConvertible)
         }
-        let bytes = try outputs.measureBytes(source)
+        let bytes = try source.measureBytes()
         guard bytes <= accepts.maxBytes else {
             return .refused(.tooLarge)
         }
-        let file = outputs.makeFile(extension: type.preferredFilenameExtension ?? "")
+        let file = outputs.makeFile(as: type)
         try FileManager.default.copyItem(at: source, to: file)
         let waveform = asVoice ? try measureWaveform(audio, bars: previews.waveformBars) : Data()
         return .prepared(

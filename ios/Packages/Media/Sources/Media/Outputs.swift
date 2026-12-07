@@ -1,4 +1,5 @@
 import Foundation
+import UniformTypeIdentifiers
 
 /// The files one preparation writes in the preparer's directory, each under a fresh name. Scratch files are gone when
 /// the preparation answers; the files it hands over stay only if it prepared something, so a refusal, a failure or a
@@ -13,15 +14,15 @@ final class Outputs {
     }
 
     /// Names a file the preparation may hand over.
-    func makeFile(extension pathExtension: String) -> URL {
-        let file = makeName(extension: pathExtension)
+    func makeFile(as type: UTType?) -> URL {
+        let file = makeName(as: type)
         kept.append(file)
         return file
     }
 
     /// Names a file that is removed however the preparation ends.
-    func makeScratch(extension pathExtension: String) -> URL {
-        let file = makeName(extension: pathExtension)
+    func makeScratch(as type: UTType?) -> URL {
+        let file = makeName(as: type)
         scratch.append(file)
         return file
     }
@@ -34,13 +35,11 @@ final class Outputs {
         }
     }
 
-    /// The size of a file on disk.
-    func measureBytes(_ file: URL) throws -> Int64 {
-        Int64(try file.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0)
-    }
-
-    private func makeName(extension pathExtension: String) -> URL {
+    private func makeName(as type: UTType?) -> URL {
         let name = UUID().uuidString
-        return directory.appending(path: pathExtension.isEmpty ? name : name + "." + pathExtension)
+        guard let pathExtension = type?.preferredFilenameExtension else {
+            return directory.appending(path: name)
+        }
+        return directory.appending(path: name + "." + pathExtension)
     }
 }

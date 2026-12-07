@@ -20,7 +20,7 @@ public enum Pick {
             guard let type = provider.registeredContentTypes.first(where: { $0.conforms(to: wanted) }) else {
                 return nil
             }
-            let staged = outputs.makeScratch(extension: type.preferredFilenameExtension ?? "")
+            let staged = outputs.makeScratch(as: type)
             return try await withCheckedThrowingContinuation { continuation in
                 _ = provider.loadFileRepresentation(for: type, openInPlace: false) { lent, _, error in
                     guard let lent else {

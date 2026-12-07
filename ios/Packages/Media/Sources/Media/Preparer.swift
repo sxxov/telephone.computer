@@ -38,7 +38,7 @@ public struct Preparer: Sendable {
 
     /// Removes a prepared file the caller will not send, with its thumbnail. `SendAttachment` removes a sent one.
     public func delete(_ prepared: PreparedFile) {
-        for file in [prepared.file, prepared.thumbnail].compactMap(\.self) where isInDirectory(file) {
+        for file in [prepared.file, prepared.thumbnail].compactMap(\.self) {
             try? FileManager.default.removeItem(at: file)
         }
     }
@@ -64,14 +64,10 @@ public struct Preparer: Sendable {
         case .video:
             return try await Video.prepare(source, accepting: accepts, previewing: previews, into: outputs)
         case .voice, .audio:
-            return try Recording.prepare(
+            return try Audio.prepare(
                 source, asVoice: kind == .voice, accepting: accepts, previewing: previews, into: outputs)
         case .file:
             return try Document.prepare(source, accepting: accepts, into: outputs)
         }
-    }
-
-    private func isInDirectory(_ file: URL) -> Bool {
-        file.standardizedFileURL.deletingLastPathComponent() == directory.standardizedFileURL
     }
 }

@@ -1,16 +1,16 @@
 import AVFoundation
 import Foundation
+import UniformTypeIdentifiers
 
 /// Prepares a video: AVFoundation exports it as H.264 in MP4, scaled into the chat's bounds and upright, with its
 /// personal metadata (location, device) dropped, and its first frame as the thumbnail.
 enum Video {
-    static let mimeType = "video/mp4"
-
     static func prepare(
         _ source: URL, accepting accepts: Accepts, previewing previews: Previews, into outputs: Outputs
     ) async throws -> Preparation {
         let asset = AVURLAsset(url: source)
-        guard accepts.admits(mimeType), let track = try? await asset.loadTracks(withMediaType: .video).first,
+        guard let mimeType = UTType.mpeg4Movie.preferredMIMEType, accepts.admits(mimeType),
+            let track = try? await asset.loadTracks(withMediaType: .video).first,
             let (duration, isExportable) = try? await asset.load(.duration, .isExportable), isExportable
         else {
             return .refused(.notConvertible)
@@ -25,9 +25,9 @@ enum Video {
         session.videoComposition = composition
         session.shouldOptimizeForNetworkUse = true
         session.metadataItemFilter = .forSharing()
-        let file = outputs.makeFile(extension: "mp4")
+        let file = outputs.makeFile(as: .mpeg4Movie)
         try await session.export(to: file, as: .mp4)
-        let bytes = try outputs.measureBytes(file)
+        let bytes = try file.measureBytes()
         guard bytes <= accepts.maxBytes else {
             return .refused(.tooLarge)
         }
@@ -36,7 +36,7 @@ enum Video {
             return .refused(.notConvertible)
         }
         let shown = try await measureShownSize(exportedTrack)
-        let thumbnail = outputs.makeFile(extension: JPEG.pathExtension)
+        let thumbnail = outputs.makeFile(as: .jpeg)
         try await writeFirstFrame(exported, to: thumbnail, previewing: previews)
         return .prepared(
             PreparedFile(
