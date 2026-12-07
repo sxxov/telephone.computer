@@ -15,9 +15,12 @@ import (
 // errNoChat is a part for a chat whose row is gone, such as one the user deleted while bridgev2 kept its portal.
 var errNoChat = errors.New("no such chat")
 
+// writePartEdit replaces a part's content. The part shows as edited only when its sender edited it: a network marks
+// the edits it makes itself, such as a late decrypt or a media retry, so that no client draws "Edited" for them.
 func writePartEdit(ctx context.Context, q *coredb.Queries, target eventIDRef, c *event.MessageEventContent,
 	raw map[string]any, editedMs int64,
 ) error {
+	unrendered, _ := raw["com.beeper.dont_render_edited"].(bool)
 	if c.NewContent != nil {
 		c = c.NewContent
 		raw, _ = raw["m.new_content"].(map[string]any)
@@ -25,6 +28,10 @@ func writePartEdit(ctx context.Context, q *coredb.Queries, target eventIDRef, c 
 	body, err := buildContent(c, raw)
 	if err != nil {
 		return err
+	}
+	if unrendered {
+		return q.RewritePart(ctx, coredb.RewritePartParams{ChatID: target.chat, SourceID: formatSourceID(target.message),
+			Part: target.part, Text: body.text, Markup: body.markup, MediaJson: body.media})
 	}
 	return q.EditPart(ctx, coredb.EditPartParams{ChatID: target.chat, SourceID: formatSourceID(target.message),
 		Part: target.part, Text: body.text, Markup: body.markup, MediaJson: body.media, EditedTs: editedMs})

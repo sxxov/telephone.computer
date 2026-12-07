@@ -166,6 +166,12 @@ RETURNING rowid;
 UPDATE message SET text = @text, markup = @markup, media_json = @media_json, edited_ts = @edited_ts
 WHERE chat_id = @chat_id AND source_id = @source_id AND part = @part;
 
+-- RewritePart replaces a message part's content the sender did not edit: the network re-sent it, as it does a message
+-- it decrypted late. The part keeps the time of its sender's last edit, if any.
+-- name: RewritePart :exec
+UPDATE message SET text = @text, markup = @markup, media_json = @media_json
+WHERE chat_id = @chat_id AND source_id = @source_id AND part = @part;
+
 -- DeletePart deletes a message part for everyone: its row stays without its content, the message it replied to,
 -- or its copy of that message.
 -- name: DeletePart :exec

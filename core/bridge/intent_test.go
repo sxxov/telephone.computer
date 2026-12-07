@@ -442,12 +442,26 @@ func quotePart(target networkid.MessageID, partID networkid.PartID,
 func makeEdit(key networkid.PortalKey, msg networkid.MessageID, sender bridgev2.EventSender, n int,
 	body string,
 ) *simplevent.Message[string] {
+	return makeEditWithExtra(key, msg, sender, n, body, nil)
+}
+
+// makeUnrenderedEdit returns what a network sends for a message it re-sent, such as one decrypted late: its new text,
+// marked as an edit no one made.
+func makeUnrenderedEdit(key networkid.PortalKey, msg networkid.MessageID, sender bridgev2.EventSender, n int,
+	body string,
+) *simplevent.Message[string] {
+	return makeEditWithExtra(key, msg, sender, n, body, map[string]any{"com.beeper.dont_render_edited": true})
+}
+
+func makeEditWithExtra(key networkid.PortalKey, msg networkid.MessageID, sender bridgev2.EventSender, n int,
+	body string, extra map[string]any,
+) *simplevent.Message[string] {
 	return &simplevent.Message[string]{EventMeta: makeEventMeta(key, bridgev2.RemoteEventEdit, sender, n), Data: body,
 		TargetMessage: msg, ConvertEditFunc: func(_ context.Context, _ *bridgev2.Portal, _ bridgev2.MatrixAPI,
 			existing []*database.Message, body string,
 		) (*bridgev2.ConvertedEdit, error) {
 			return &bridgev2.ConvertedEdit{ModifiedParts: []*bridgev2.ConvertedEditPart{{Part: existing[0],
-				Type: event.EventMessage, Content: makeText(body)}}}, nil
+				Type: event.EventMessage, Content: makeText(body), TopLevelExtra: extra}}}, nil
 		}}
 }
 
@@ -558,6 +572,19 @@ var partCases = map[string]struct {
 		events: []bridgev2.RemoteEvent{makeMessage(dm, "m1", alice, 1, makeText("hi")),
 			makeEdit(dm, "m1", alice, 2, "hello")},
 		want: []coredb.Message{changeRow(expectReceivedRow("m1", 1, "hello"),
+			func(m *coredb.Message) { m.EditedTs = deriveEventTime(2).UnixMilli() })},
+		unread: 1,
+	},
+	"an edit a network marks as unrendered changes the text and shows no edit": {
+		events: []bridgev2.RemoteEvent{makeMessage(dm, "m1", alice, 1, makeText("hi")),
+			makeUnrenderedEdit(dm, "m1", alice, 2, "hello")},
+		want:   []coredb.Message{expectReceivedRow("m1", 1, "hello")},
+		unread: 1,
+	},
+	"an unrendered edit leaves the time of an earlier edit": {
+		events: []bridgev2.RemoteEvent{makeMessage(dm, "m1", alice, 1, makeText("hi")),
+			makeEdit(dm, "m1", alice, 2, "hello"), makeUnrenderedEdit(dm, "m1", alice, 3, "hello again")},
+		want: []coredb.Message{changeRow(expectReceivedRow("m1", 1, "hello again"),
 			func(m *coredb.Message) { m.EditedTs = deriveEventTime(2).UnixMilli() })},
 		unread: 1,
 	},

@@ -2349,6 +2349,34 @@ func (q *Queries) RetryFailedUploads(ctx context.Context, now int64) error {
 	return err
 }
 
+const rewritePart = `-- name: RewritePart :exec
+UPDATE message SET text = ?1, markup = ?2, media_json = ?3
+WHERE chat_id = ?4 AND source_id = ?5 AND part = ?6
+`
+
+type RewritePartParams struct {
+	Text      string
+	Markup    markup.HTML
+	MediaJson string
+	ChatID    int64
+	SourceID  sql.NullString
+	Part      string
+}
+
+// RewritePart replaces a message part's content the sender did not edit: the network re-sent it, as it does a message
+// it decrypted late. The part keeps the time of its sender's last edit, if any.
+func (q *Queries) RewritePart(ctx context.Context, arg RewritePartParams) error {
+	_, err := q.db.ExecContext(ctx, rewritePart,
+		arg.Text,
+		arg.Markup,
+		arg.MediaJson,
+		arg.ChatID,
+		arg.SourceID,
+		arg.Part,
+	)
+	return err
+}
+
 const searchMessages = `-- name: SearchMessages :many
 SELECT rowid FROM (
   SELECT m.rowid, m.sort_ts, m.seq FROM search_rebuild AS r
