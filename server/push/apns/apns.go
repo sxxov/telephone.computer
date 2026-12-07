@@ -31,11 +31,11 @@ import (
 )
 
 // APNs' hosts: production's, which TestFlight's and the App Store's builds' tokens belong to, and the sandbox, which a
-// development build's do. A send goes to <host><DevicePath><token>.
+// development build's do; each refuses the other's tokens as BadDeviceToken. A send goes to <host><DevicePath><token>.
 const (
-	Production  = "https://api.push.apple.com"
-	Development = "https://api.sandbox.push.apple.com"
-	DevicePath  = "/3/device/"
+	Production = "https://api.push.apple.com"
+	Sandbox    = "https://api.sandbox.push.apple.com"
+	DevicePath = "/3/device/"
 )
 
 // AlertKey is the loc-key of the line an alert doorbell shows when the app's Notification Service Extension writes
@@ -79,11 +79,11 @@ var reasons = []string{
 	"TooManyRequests", "InternalServerError", "ServiceUnavailable", "Shutdown",
 }
 
-// Sender rings APNs tokens for one app, with provider tokens one APNs key signs.
+// Sender rings APNs tokens for one app, in either environment, with provider tokens one APNs key signs.
 type Sender struct {
-	host, topic, keyID, teamID string
-	key                        sensitive.Secret
-	client                     *http.Client
+	topic, keyID, teamID string
+	key                  sensitive.Secret
+	client               *http.Client
 
 	tokenMu sync.Mutex
 	// token is the provider token in use, signed at signedAt; empty before the first send and after APNs calls it
@@ -95,16 +95,11 @@ type Sender struct {
 // New returns a Sender for the app and key apns configures, which reaches APNs through client. APNs takes only HTTP/2,
 // so client's transport must speak it.
 func New(apns config.APNs, client *http.Client) *Sender {
-	host := Production
-	if apns.Development {
-		host = Development
-	}
-	return &Sender{
-		host: host, topic: apns.Topic, keyID: apns.KeyID, teamID: apns.TeamID, key: apns.Key, client: client,
-	}
+	return &Sender{topic: apns.Topic, keyID: apns.KeyID, teamID: apns.TeamID, key: apns.Key, client: client}
 }
 
-// Send rings token with bell. A linked account's doorbell goes as an alert, at once and kept for an offline device,
+// Send rings token with bell, in the environment gateway names: APNs' sandbox for PUSH_GATEWAY_APNS_SANDBOX, a
+// development build's, and production for any other. A linked account's doorbell goes as an alert, at once and kept for an offline device,
 // since without the filtering entitlement iOS shows what a push wakes the Notification Service Extension for; it
 // carries a generic line, which the extension replaces with what it posts. A server change and a challenge show
 // nothing, so they go in the background, when the device's power allows, and are not kept: APNs keeps one notification
@@ -112,7 +107,7 @@ func New(apns config.APNs, client *http.Client) *Sender {
 // foreground. No doorbell carries an apns-collapse-id: notifications that share one show as one, which would leave one
 // notification per linked account. It returns ErrGone when no install takes the token, or ErrForeign when the token
 // belongs to another app.
-func (s *Sender) Send(ctx context.Context, token string, bell *apiv1.Doorbell) error {
+func (s *Sender) Send(ctx context.Context, gateway apiv1.PushGateway, token string, bell *apiv1.Doorbell) error {
 	ctx, cancel := context.WithTimeout(ctx, requestTimeout)
 	defer cancel()
 	encoded, err := chime.Encode(bell)
@@ -129,7 +124,11 @@ func (s *Sender) Send(ctx context.Context, token string, bell *apiv1.Doorbell) e
 	if err != nil {
 		return err
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, s.host+DevicePath+url.PathEscape(token),
+	host := Production
+	if gateway == apiv1.PushGateway_PUSH_GATEWAY_APNS_SANDBOX {
+		host = Sandbox
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, host+DevicePath+url.PathEscape(token),
 		bytes.NewReader(body))
 	if err != nil {
 		return err

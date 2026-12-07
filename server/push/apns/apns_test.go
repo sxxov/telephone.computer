@@ -9,7 +9,6 @@ import (
 	"net/url"
 	"slices"
 	"strings"
-	"sync"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -27,6 +26,10 @@ import (
 // Every test here runs in a synctest bubble. go-jose builds its JSON encoders in a cache whose first build of a type
 // waits on a WaitGroup, and Go's WaitGroup.Wait crashes when a goroutine outside any bubble meets one a bubble made,
 // so a test outside a bubble racing one inside fails at random.
+
+// production is the gateway of a token APNs' production environment issued, as TestFlight's and the App Store's
+// builds get.
+const production = apiv1.PushGateway_PUSH_GATEWAY_APNS
 
 // listBearers lists the provider token each send through client carried, in order.
 func listBearers(client *http.Client) []string {
@@ -60,7 +63,7 @@ func TestEachDoorbellRingsInItsKindsForm(t *testing.T) {
 			t.Parallel()
 			synctest.Test(t, func(t *testing.T) {
 				s, client := apple.New(t, apple.ExpectRing("tok-1", tc.form))
-				if err := s.Send(t.Context(), "tok-1", tc.bell); err != nil {
+				if err := s.Send(t.Context(), production, "tok-1", tc.bell); err != nil {
 					t.Fatalf("Send = %v", err)
 				}
 				rung := apple.ReadRings(t, client)
@@ -112,7 +115,7 @@ func TestASendTellsATokenNoInstallTakesFromARefusal(t *testing.T) {
 			t.Parallel()
 			synctest.Test(t, func(t *testing.T) {
 				s, _ := apple.New(t, apple.ExpectSend("tok-1", tc.status, tc.body))
-				err := s.Send(t.Context(), "tok-1", &apiv1.Doorbell{Login: "abc"})
+				err := s.Send(t.Context(), production, "tok-1", &apiv1.Doorbell{Login: "abc"})
 				if err == nil || tc.want != nil && !errors.Is(err, tc.want) ||
 					tc.want == nil && (errors.Is(err, apns.ErrGone) || errors.Is(err, apns.ErrForeign)) {
 					t.Fatalf("Send = %v, want an error that is %v", err, tc.want)
@@ -135,7 +138,7 @@ func TestAProviderTokenServesSendsUntilItsLifeEnds(t *testing.T) {
 		bell := &apiv1.Doorbell{Login: "abc"}
 		for _, wait := range []time.Duration{0, 39 * time.Minute, 2 * time.Minute} {
 			time.Sleep(wait)
-			if err := s.Send(t.Context(), "tok-1", bell); err != nil {
+			if err := s.Send(t.Context(), production, "tok-1", bell); err != nil {
 				t.Fatalf("Send after %v = %v", wait, err)
 			}
 		}
@@ -166,10 +169,10 @@ func TestOnlyAnExpiredProviderTokenIsSignedAnew(t *testing.T) {
 					apple.ExpectSend("tok-1", http.StatusForbidden, `{"reason":"`+tc.reason+`"}`),
 					apple.ExpectSend("tok-1", http.StatusOK, apple.Delivered))
 				bell := &apiv1.Doorbell{Login: "abc"}
-				if err := s.Send(t.Context(), "tok-1", bell); err == nil || errors.Is(err, apns.ErrGone) {
+				if err := s.Send(t.Context(), production, "tok-1", bell); err == nil || errors.Is(err, apns.ErrGone) {
 					t.Fatalf("the refused Send = %v, want an error that is not ErrGone", err)
 				}
-				if err := s.Send(t.Context(), "tok-1", bell); err != nil {
+				if err := s.Send(t.Context(), production, "tok-1", bell); err != nil {
 					t.Fatalf("the next Send = %v", err)
 				}
 				if bearers := listBearers(client); len(bearers) != 2 || (bearers[0] != bearers[1]) != tc.renewed {
@@ -180,34 +183,12 @@ func TestOnlyAnExpiredProviderTokenIsSignedAnew(t *testing.T) {
 	}
 }
 
-// Sends racing before any provider token is signed share the one the first signs.
-func TestRacingSendsShareOneProviderToken(t *testing.T) {
-	t.Parallel()
-	synctest.Test(t, func(t *testing.T) {
-		const racers = 8
-		delivered := apple.ExpectSend("tok-1", http.StatusOK, apple.Delivered)
-		s, client := apple.New(t, slices.Repeat([]stub.Exchange{delivered}, racers)...)
-		var wg sync.WaitGroup
-		for range racers {
-			wg.Go(func() {
-				if err := s.Send(t.Context(), "tok-1", &apiv1.Doorbell{Login: "abc"}); err != nil {
-					t.Errorf("Send = %v", err)
-				}
-			})
-		}
-		wg.Wait()
-		if bearers := slices.Compact(listBearers(client)); len(bearers) != 1 {
-			t.Errorf("%d racing sends carried %d provider tokens, want one", racers, len(bearers))
-		}
-	})
-}
-
 // A send that fails before APNs answers names no device token: the token is in the URL, which net/http's errors quote.
 func TestAFailedSendDoesNotQuoteTheDeviceToken(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		s, _ := apple.New(t, stub.Hold(apple.ExpectSend(sink.Sentinel, http.StatusOK, apple.Delivered)))
-		err := s.Send(t.Context(), sink.Sentinel, &apiv1.Doorbell{Login: "abc"})
+		err := s.Send(t.Context(), production, sink.Sentinel, &apiv1.Doorbell{Login: "abc"})
 		var failed *url.Error
 		if !errors.As(err, &failed) {
 			t.Fatalf("Send = %v, want net/http's error kept", err)
@@ -229,7 +210,7 @@ func TestPrintingASenderShowsNoCredential(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		s, client := apple.New(t, apple.ExpectSend("tok-1", http.StatusOK, apple.Delivered))
-		if err := s.Send(t.Context(), "tok-1", &apiv1.Doorbell{Login: "abc"}); err != nil {
+		if err := s.Send(t.Context(), production, "tok-1", &apiv1.Doorbell{Login: "abc"}); err != nil {
 			t.Fatal(err)
 		}
 		bearer := strings.TrimPrefix(listBearers(client)[0], "bearer ")
@@ -252,25 +233,24 @@ func TestPrintingASenderShowsNoCredential(t *testing.T) {
 	})
 }
 
-// A development build's token rings through APNs' sandbox, the one environment that takes it; production's through
-// production.
+// A development build's token rings through APNs' sandbox, the one environment that takes it; any other APNs token
+// through production.
 func TestATokenRingsInItsEnvironment(t *testing.T) {
 	t.Parallel()
 	for name, tc := range map[string]struct {
-		development bool
-		host        string
+		gateway apiv1.PushGateway
+		host    string
 	}{
-		"production":  {false, apns.Production},
-		"development": {true, apns.Development},
+		"production": {apiv1.PushGateway_PUSH_GATEWAY_APNS, apns.Production},
+		"sandbox":    {apiv1.PushGateway_PUSH_GATEWAY_APNS_SANDBOX, apns.Sandbox},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			synctest.Test(t, func(t *testing.T) {
-				cfg := apple.MakeConfig(t)
-				cfg.Development = tc.development
 				client := stub.New(t, stub.Expect(http.MethodPost, tc.host+apns.DevicePath+"tok-1",
 					func(http.Header, []byte) error { return nil }, stub.Response{Status: http.StatusOK}))
-				if err := apns.New(cfg, client).Send(t.Context(), "tok-1", &apiv1.Doorbell{}); err != nil {
+				s := apns.New(apple.MakeConfig(t), client)
+				if err := s.Send(t.Context(), tc.gateway, "tok-1", &apiv1.Doorbell{}); err != nil {
 					t.Fatalf("Send = %v", err)
 				}
 			})

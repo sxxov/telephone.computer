@@ -329,8 +329,8 @@ func TestAFailingDoorbellAgesThroughItsRings(t *testing.T) {
 }
 
 // A token no install takes is dropped, its linked accounts' endpoints with it, and the doorbell is done: nothing rings
-// the device again until it registers again. FCM says so with a 404; APNs with a 410, or a 400 whose reason is
-// BadDeviceToken.
+// the device again until it registers again. FCM says so with a 404; APNs, in either environment, with a 410, or a 400
+// whose reason is BadDeviceToken.
 func TestATokenNoInstallTakesIsDropped(t *testing.T) {
 	t.Parallel()
 	for name, tc := range map[string]struct {
@@ -347,6 +347,10 @@ func TestATokenNoInstallTakesIsDropped(t *testing.T) {
 		}},
 		"APNs' bad device token": {apiv1.PushGateway_PUSH_GATEWAY_APNS, func(t *testing.T) push.Gateways {
 			sender, _ := apple.New(t, apple.ExpectSend("token-ana", http.StatusBadRequest, apple.BadDeviceToken))
+			return push.Gateways{APNs: sender}
+		}},
+		"APNs sandbox's unregistered": {apiv1.PushGateway_PUSH_GATEWAY_APNS_SANDBOX, func(t *testing.T) push.Gateways {
+			sender, _ := apple.New(t, apple.ExpectSandboxSend("token-ana", http.StatusGone, apple.Unregistered))
 			return push.Gateways{APNs: sender}
 		}},
 	} {

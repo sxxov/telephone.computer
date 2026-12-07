@@ -26,8 +26,9 @@ func (g Gateways) Send(ctx context.Context, gateway apiv1.PushGateway, token, co
 	switch {
 	case gateway == apiv1.PushGateway_PUSH_GATEWAY_FCM && g.FCM != nil:
 		return convertRefusal(g.FCM.Send(ctx, token, collapse, bell))
-	case gateway == apiv1.PushGateway_PUSH_GATEWAY_APNS && g.APNs != nil:
-		return convertRefusal(g.APNs.Send(ctx, token, bell))
+	case (gateway == apiv1.PushGateway_PUSH_GATEWAY_APNS || gateway == apiv1.PushGateway_PUSH_GATEWAY_APNS_SANDBOX) &&
+		g.APNs != nil:
+		return convertRefusal(g.APNs.Send(ctx, gateway, token, bell))
 	}
 	return ErrNoGateway
 }

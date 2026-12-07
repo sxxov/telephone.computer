@@ -199,7 +199,6 @@ func TestLoadNamesEveryMissingVariableAtOnce(t *testing.T) {
 			"an APNs key alone", map[string]string{"APNS_KEY": appStoreKey},
 			[]string{
 				"APNS_KEY_ID is not set", "APNS_TEAM_ID is not set", "APNS_TOPIC is not set",
-				"APNS_ENVIRONMENT is not set",
 			},
 			[]string{"APNS_KEY is not set", "APNS_KEY does not parse"},
 		},
@@ -273,7 +272,6 @@ func TestLoadNamesAValueThatDoesNotParseWithoutTheValue(t *testing.T) {
 		{"an APNs key id in lower case", "APNS_KEY_ID", strings.ToLower(sink.Sentinel)},
 		{"a team id of 11 characters", "APNS_TEAM_ID", "ABCDE12345X" + sink.Sentinel},
 		{"a topic of one word", "APNS_TOPIC", sink.Sentinel},
-		{"an environment Apple does not name", "APNS_ENVIRONMENT", "sandbox" + sink.Sentinel},
 		{"a package name of one word", "PLAY_PACKAGE_NAME", sink.Sentinel},
 		{"a service account key that is not JSON", "PLAY_SERVICE_ACCOUNT_KEY", sink.Sentinel},
 		{"a service account holding an EC key", "PLAY_SERVICE_ACCOUNT_KEY",

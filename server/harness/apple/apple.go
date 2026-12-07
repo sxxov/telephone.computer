@@ -54,8 +54,7 @@ var key = sync.OnceValue(func() *ecdsa.PrivateKey {
 	return k
 })
 
-// MakeConfig is the configuration of APNs' production environment for the stubbed app, with the stubbed key as its
-// .p8 file.
+// MakeConfig is the configuration of APNs for the stubbed app, with the stubbed key as its .p8 file.
 func MakeConfig(t testing.TB) config.APNs {
 	t.Helper()
 	der, err := x509.MarshalPKCS8PrivateKey(key())
@@ -70,6 +69,13 @@ func MakeConfig(t testing.TB) config.APNs {
 
 // FormatSendURL is where a send to token goes in production.
 func FormatSendURL(token string) string { return apns.Production + apns.DevicePath + token }
+
+// ExpectSandboxSend is ExpectSend for a token of APNs' sandbox, a development build's.
+func ExpectSandboxSend(token string, status int, body string) stub.Exchange {
+	return stub.Expect(http.MethodPost, apns.Sandbox+apns.DevicePath+token, func(header http.Header, _ []byte) error {
+		return checkHeader(header)
+	}, stub.Response{Status: status, Body: stub.Body(body)})
+}
 
 // Form is what a send's headers say of its doorbell: its push type, priority and expiration.
 type Form struct{ PushType, Priority, Expiration string }
@@ -147,6 +153,9 @@ func ReadRings(t testing.TB, client *http.Client) []Rang {
 	var rung []Rang
 	for _, sent := range stub.ListSent(client) {
 		token, ok := strings.CutPrefix(sent.URL, apns.Production+apns.DevicePath)
+		if !ok {
+			token, ok = strings.CutPrefix(sent.URL, apns.Sandbox+apns.DevicePath)
+		}
 		if !ok {
 			continue
 		}
