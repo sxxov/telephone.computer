@@ -3,7 +3,8 @@
 // mapping. A method of a generated interface, such as a service's, is no mapper: the schema gave it its request and
 // its response. Nor is composing a protobuf message from the package's own store rows, which sqlc writes to its gen/,
 // or those rows from a message (composes), in one function per message: a second function in the package that builds
-// a literal of a composed message is counted.
+// a literal of a composed message is counted. A test's own function is neither: a fixture that wraps generated values
+// in a generated message builds what a case gives or expects, which no schema change should generate.
 package mappers
 
 import (
@@ -39,7 +40,7 @@ func run(pass *analysis.Pass) (any, error) {
 	composed := map[*types.TypeName]bool{}
 	var builders []builder
 	for _, file := range pass.Files {
-		if scope.IsGeneratedFile(pass, file) {
+		if scope.IsGeneratedFile(pass, file) || scope.IsTestFile(pass, file) {
 			continue
 		}
 		for _, decl := range file.Decls {
@@ -58,7 +59,7 @@ func run(pass *analysis.Pass) (any, error) {
 			if mapsBetween(rows, in, out, composed) && !implementsGenerated(pass.Pkg, sig.Recv(), fn.Name.Name) {
 				pass.Reportf(fn.Name.Pos(), "%s maps between generated types by hand", fn.Name.Name)
 			}
-			if fn.Body != nil && !scope.IsTestFile(pass, file) {
+			if fn.Body != nil {
 				builders = append(builders, builder{fn, collectLiterals(pass, fn.Body)})
 			}
 		}
