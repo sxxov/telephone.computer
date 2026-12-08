@@ -8,7 +8,14 @@ description: Serve a core API service (a `service` in schema/core/v1) from its o
 ## Steps
 1. Declare the service and its methods in `schema/core/v1/<name>.proto`, in a commit of their own, and run
    `mise run gen`: `corev1.Services` gains a field and the generator an `Unimplemented<Name>Service`, which the root
-   sets until the package exists.
+   sets until the package exists. The generator holds each message to what the apps' types can say
+   (`tools/cmd/codegen/codegen.go#checkMessage`): a oneof is the only member of its message, so a row with a oneof and
+   other fields wraps the oneof in a message of its own; a message or timestamp that may be absent is `optional`, as
+   `last_activity_at` in `schema/core/v1/inbox.proto`, which the apps read as absent; and a message field added to an
+   existing request is `optional`, so the apps' calls of its default constructor (Swift's `StartRequest()`) still
+   build. An observed method answers `bool snapshot = 1; repeated <Row> rows = 2; repeated RowChange changes = 3;`
+   with rows that start with `string key = 1` (`tools/cmd/codegen/codegen.go#findObservedRow`), so a stream of one
+   state answers one keyed row, as `ObserveSetupResponse` does in `schema/core/v1/setup.proto`.
 2. Create `core/<name>/<name>.go`: the package doc says what the service serves; `Service` embeds the
    `Unimplemented<Name>Service`, so a method it does not define fails with `errors.ErrUnsupported`; one field per
    read it needs, as a function value (`func() (*store.Store, error)`), never the lifecycle itself.
