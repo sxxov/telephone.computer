@@ -1,6 +1,6 @@
 // Package names says what the syntax and the types an analyzer or audit metric sees name: the identifier an
-// expression names, the name a file gives an import, an object's full name, the named type a type stands for, and
-// whether a type is a bool or a number.
+// expression names, the name a file gives an import, an object's full name, the named type a type stands for, the type
+// a type parameter acts as, and whether a type is a bool or a number.
 package names
 
 import (
@@ -27,6 +27,17 @@ func ListTerms(constraint types.Type) []types.Type {
 		all = append(all, ListTerms(embedded)...)
 	}
 	return all
+}
+
+// FindCoreType returns the type t stands for wherever it is used: its underlying type, or for a type parameter whose
+// constraint names one term, as ~map[K]V does, that term's, which a lookup, a send or an index on it acts on.
+func FindCoreType(t types.Type) types.Type {
+	if param, ok := types.Unalias(t).(*types.TypeParam); ok {
+		if terms := ListTerms(param.Constraint()); len(terms) == 1 {
+			return terms[0].Underlying()
+		}
+	}
+	return t.Underlying()
 }
 
 // FindBinding returns the name file gives the package at importPath, the path's last element when the import names

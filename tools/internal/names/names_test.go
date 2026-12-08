@@ -36,6 +36,8 @@ const C = 1
 
 func G[E any](e E) E { return e }
 
+func K[M ~map[string]int, S interface{ ~[]int | ~[]uint }](m M, s S) {}
+
 func F() {
 	var local int
 	_ = local
@@ -211,6 +213,27 @@ func TestBinding(t *testing.T) {
 		}
 		if local, dot := names.FindBinding(file, "example.com/a/pkg"); local != tc.local || dot != tc.dot {
 			t.Errorf("%s: Binding = %q, %v; want %q, %v", tc.name, local, dot, tc.local, tc.dot)
+		}
+	}
+}
+
+// FindCoreType gives a type's underlying type, and a type parameter's one term's, but not a choice of several.
+func TestCoreType(t *testing.T) {
+	t.Parallel()
+	pkg, _, _ := checkSource(t)
+	params := pkg.Scope().Lookup("K").Type().(*types.Signature).Params()
+	typ := pkg.Scope().Lookup("T").Type()
+	for _, tc := range []struct {
+		name string
+		t    types.Type
+		want string
+	}{
+		{"a named struct", typ, "struct{f int}"},
+		{"a type parameter of one term", params.At(0).Type(), "map[string]int"},
+		{"a type parameter of two terms", params.At(1).Type(), "interface{~[]int | ~[]uint}"},
+	} {
+		if got := names.FindCoreType(tc.t).String(); got != tc.want {
+			t.Errorf("%s: FindCoreType = %s, want %s", tc.name, got, tc.want)
 		}
 	}
 }

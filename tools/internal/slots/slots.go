@@ -50,11 +50,11 @@ func listPlaces(info *types.Info, expr ast.Expr, stack []ast.Node) []types.Type 
 	}
 	switch parent := stack[len(stack)-1].(type) {
 	case *ast.SendStmt:
-		if ch, ok := unwrapContainer(findType(info, parent.Chan)).(*types.Chan); ok && parent.Value == expr {
+		if ch, ok := names.FindCoreType(findType(info, parent.Chan)).(*types.Chan); ok && parent.Value == expr {
 			return []types.Type{ch.Elem()}
 		}
 	case *ast.IndexExpr: // a map's key; a slice's, an array's or a string's index is no place
-		if m, ok := unwrapContainer(findType(info, parent.X)).(*types.Map); ok && parent.Index == expr {
+		if m, ok := names.FindCoreType(findType(info, parent.X)).(*types.Map); ok && parent.Index == expr {
 			return []types.Type{m.Key()}
 		}
 	case *ast.CallExpr:
@@ -111,16 +111,6 @@ func listPlaces(info *types.Info, expr ast.Expr, stack []ast.Node) []types.Type 
 		}
 	}
 	return nil
-}
-
-// unwrapContainer uses the underlying type of the only term when t is a single-term type parameter.
-func unwrapContainer(t types.Type) types.Type {
-	if param, ok := types.Unalias(t).(*types.TypeParam); ok {
-		if terms := names.ListTerms(param.Constraint()); len(terms) == 1 {
-			return terms[0].Underlying()
-		}
-	}
-	return t.Underlying()
 }
 
 func findType(info *types.Info, expr ast.Expr) types.Type {
