@@ -176,17 +176,14 @@ func (c *Connector) SendMessageStatus(ctx context.Context, ms *bridgev2.MessageS
 ) {
 	part, ok := parseEventID(evt.SourceEventID)
 	if ok && part.kind == sendIDKind {
-		var staged string
-		err := c.write(ctx, "send status", func(q *coredb.Queries) (err error) {
-			staged, err = writeSendOutcome(ctx, q, part, ms, evt.NewEventID)
-			return err
+		err := c.commitThenDeleteStaged(ctx, c.write, "send status", func(q *coredb.Queries) ([]string, error) {
+			staged, err := writeSendOutcome(ctx, q, part, ms, evt.NewEventID)
+			return []string{staged}, err
 		})
 		if err != nil {
 			// bridgev2 takes no answer: the send's row stays as it was.
 			c.log.ErrorContext(ctx, "a send's outcome was not recorded", logging.Attr.LogErrClass(err))
-			return
 		}
-		c.deleteStaged(ctx, staged)
 		return
 	}
 	if !ok || part.kind != partIDKind || ms.Status != event.MessageStatusSuccess || len(ms.DeliveredTo) == 0 {

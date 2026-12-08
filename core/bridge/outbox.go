@@ -207,14 +207,10 @@ func (c *Connector) releaseIgnoredSend(ctx context.Context, rowid int64, res bri
 		return nil
 	}
 	ctx = context.WithoutCancel(ctx)
-	var staged string
-	err := c.write(ctx, "send", func(q *coredb.Queries) (err error) {
-		staged, err = releaseFromOutbox(ctx, q, rowid)
-		return err
+	err := c.commitThenDeleteStaged(ctx, c.write, "send", func(q *coredb.Queries) ([]string, error) {
+		staged, err := releaseFromOutbox(ctx, q, rowid)
+		return []string{staged}, err
 	})
-	if err == nil {
-		c.deleteStaged(ctx, staged)
-	}
 	return errors.Join(fmt.Errorf("send: %w", errNotQueued), err)
 }
 

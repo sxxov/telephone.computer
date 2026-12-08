@@ -119,6 +119,24 @@ func parseStagedName(media string) (string, error) {
 	return name, nil
 }
 
+// commitThenDeleteStaged runs fn in commit's transaction (Connector.write or Connector.erase) and, once it has
+// committed, deletes the staged files fn named: a file goes only after the write that let its send go from the outbox,
+// so a write that fails leaves every file its rows still name.
+func (c *Connector) commitThenDeleteStaged(ctx context.Context,
+	commit func(context.Context, string, func(*coredb.Queries) error) error, what string,
+	fn func(*coredb.Queries) ([]string, error),
+) error {
+	var staged []string
+	err := commit(ctx, what, func(q *coredb.Queries) (err error) {
+		staged, err = fn(q)
+		return err
+	})
+	if err == nil {
+		c.deleteStaged(ctx, staged...)
+	}
+	return err
+}
+
 // deleteStaged deletes the staged files named, in the media directory, of sends that left the outbox; "" names none. A
 // file left behind is logged, and goes at the bridge's next start (sweepStaged).
 func (c *Connector) deleteStaged(ctx context.Context, names ...string) {

@@ -332,24 +332,19 @@ func (i *intent) DeleteRoom(ctx context.Context, room id.RoomID, puppetsOnly boo
 	if !ok || puppetsOnly {
 		return nil
 	}
-	var staged []string
-	err := i.c.erase(ctx, "delete room", func(q *coredb.Queries) error {
+	return i.c.commitThenDeleteStaged(ctx, i.c.erase, "delete room", func(q *coredb.Queries) ([]string, error) {
 		sends, err := q.ListChatStagedSends(ctx, chat)
 		if err != nil {
-			return err
+			return nil, err
 		}
-		staged = make([]string, len(sends))
+		staged := make([]string, len(sends))
 		for n, media := range sends {
 			if staged[n], err = parseStagedName(media); err != nil {
-				return err
+				return nil, err
 			}
 		}
-		return q.DeleteChat(ctx, chat)
+		return staged, q.DeleteChat(ctx, chat)
 	})
-	if err == nil {
-		i.c.deleteStaged(ctx, staged...)
-	}
-	return err
 }
 
 // EnsureJoined has nothing to do: rooms here have no membership.
