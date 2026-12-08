@@ -245,7 +245,11 @@ func (c *checker) findSelected(sel *ast.SelectorExpr) protoreflect.FieldDescript
 		owner := selection.Recv()
 		index := selection.Index()
 		for _, i := range index[:len(index)-1] { // through embedded fields to the struct that declares it
-			st, ok := names.FindNamed(owner).Underlying().(*types.Struct)
+			if ptr, ok := owner.Underlying().(*types.Pointer); ok {
+				owner = ptr.Elem()
+			}
+			// owner's struct may be unnamed, as a decoder's target that embeds a library's type is.
+			st, ok := owner.Underlying().(*types.Struct)
 			if !ok {
 				return nil
 			}

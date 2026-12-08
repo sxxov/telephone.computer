@@ -69,3 +69,22 @@ func Facts(r *fixturev1.EchoRequest, n *fixturev1.Notes) {
 	}
 	_ = fmt.Errorf("%d lines", len(r.GetLines()))
 }
+
+// Unnamed reads fields through what an unnamed struct embeds, as a decoder's target embeds a library's claims: a
+// generated message's content field is still content, and a plain field is not.
+func Unnamed(r *fixturev1.EchoRequest) {
+	held := struct {
+		*fixturev1.EchoRequest
+		Note string
+	}{EchoRequest: r}
+	log.Print(held.Text) // want `passes content field fixture.v1.EchoRequest.text to log.Print`
+	log.Print(held.Note)
+	var stamped struct {
+		stamp
+		Note string
+	}
+	log.Print(stamped.Issuer)
+}
+
+// stamp is a named struct with a plain field, which an unnamed struct embeds.
+type stamp struct{ Issuer string }
