@@ -190,6 +190,19 @@ places:
     - tools/internal/scope
     - tools/internal/given
     - tools/internal/privacy
+    # What the custody packages above import from tools/internal, and what that imports in turn, which
+    # tools/internal/scope's custody test keeps listed: a change to what an analyzer reads changes the analyzer.
+    - tools/internal/command
+    - tools/internal/descriptors
+    - tools/internal/driver
+    - tools/internal/findings
+    - tools/internal/git
+    - tools/internal/holds
+    - tools/internal/names
+    - tools/internal/protoset
+    - tools/internal/reach
+    - tools/internal/slots
+    - tools/internal/workspace
     - tools/cmd/sensitivity
     - lint.yml
     - android/gradle/verification-metadata.xml
