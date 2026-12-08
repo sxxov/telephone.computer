@@ -2,6 +2,9 @@ import CoreClient
 import DesignSystem
 import SwiftUI
 
+/// The read-only line and a send refused for it say the same words.
+private let readOnlySentence = "You can't send messages to this chat."
+
 /// ConversationScreen is one chat (Route.conversation): its bar, its timeline, and the composer, or the line that says
 /// the source takes no message here (RFC 6.4). It is pushed on the app's stack, whose bar it fills.
 public struct ConversationScreen: View {
@@ -63,7 +66,7 @@ public struct ConversationScreen: View {
             .padding(.bottom, Tokens.Space.x2)
         case .readOnly:
             // A bar the width of the screen, as the source draws it, so the words keep the most room per line.
-            Text(ConversationModel.Unsent.readOnly)
+            Text(readOnlySentence)
                 .font(Tokens.Typography.supporting)
                 .foregroundStyle(.textSecondary)
                 .multilineTextAlignment(.center)
@@ -85,13 +88,10 @@ public struct ConversationScreen: View {
 }
 
 extension ConversationModel.Unsent {
-    /// What the read-only line and a send refused for it both say.
-    static let readOnly = "You can't send messages to this chat."
-
     /// What the alert says to the person whose words stayed in the composer.
     var explanation: String {
         switch self {
-        case .refused(.chatReadOnly): Self.readOnly
+        case .refused(.chatReadOnly): readOnlySentence
         case .refused(.tooLong): "This message is too long for this chat."
         case .refused(.tooLarge): "This file is too large for this chat."
         case .refused(.kindNotAllowed): "This chat doesn't take this kind of message."
