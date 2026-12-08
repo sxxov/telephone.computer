@@ -148,6 +148,11 @@ There is no conversation screen, so nothing draws them with data (`conversation`
   deletion's own transaction, by the chief architect's ruling of 2026-12-07; I review it.
 - `spaces-and-billing` owns Assign, Unassign, membership and entitlements. Their revocations reach the cache through
   slice 7, which also makes their writes ring every member's devices, not only the caller's.
+- `spaces-and-billing` also owns a Space's month: its period (`FindAdmitPeriod`, the store's period after V2-390) and
+  what `GetState` shows of it. Generate and Ask count in the same `space_usage` (BI-4; slice 24), so slice 24 moves
+  the period to `server/billing` if it is still in `server/chats`, and tells that feature's owner.
+- `account-erasure` classifies every core.sqlite table (V2-406). Slice 12's two tables are in the phone's group:
+  kept at a sign-out, erased with the chats (SP-4, ID-7).
 
 ## What is wrong
 
@@ -185,7 +190,7 @@ There is no conversation screen, so nothing draws them with data (`conversation`
   - Revocations and deletes ring the server's doorbell to the Space members' devices, and the core then re-asks
     `Get` for the options it holds (slice 7). Supersessions and edits ring nothing: a stale option there leaks
     nothing, and the next chat open or foreground refreshes it. A lapse rings nothing either, so the core drops held
-    options when `Get` is refused or the held state stops funding the chat (slice 12).
+    options when `Get` is refused or a held-state read stops funding the chat (slice 12).
   - This deletes `GetChatState`, `chat_version`, their doorbell fan-out and a second sync loop. The RFC loses them in
     slice 4's commit. `memories`' `marked` stays, and its ruling's "if `GetChatState` is built" branch is closed.
 - **`Get` takes 200 ids, not 50.** The ruling has the core ask for a window's incoming messages, and a window is the
@@ -218,7 +223,7 @@ There is no conversation screen, so nothing draws them with data (`conversation`
   is authorized using the arranged credits" (`git show f5529c5d6:docs/requirements/decisions.md`, line 102); the
   rewrite of 2026-11-03 (4cbf842ad) kept only its product half, and O-20 asked the owner again for V2-40's run the next
   day. Ruled (owner, 2026-12-07, H12, the fifth Owner line): the runs are approved under one cap of US$10, shared with
-  `memories`' V2-40 and V2-35, each run stopping above US$1. O-20 is closed, so slices 2, 3 and 15 wait on no owner.
+  `memories`' V2-40 and V2-35, each run stopping above US$1. O-20 is closed, so slices 2, 3, 15 and 26 wait on no owner.
   The decisions log is the delivery lead's file, so the new grant is recorded there by them, not here.
 - **Generating options inside every window is the wrong default** (RFC §7.5 step 7).
   - SU-1's flags are permanent, so a history import flags old messages nobody will open. Each generation costs about
@@ -272,7 +277,7 @@ There is no conversation screen, so nothing draws them with data (`conversation`
     in flight per chat;
   - it asks again when a new flag arrives for a chat in view, so a live question gets options without a reopen;
   - a target whose generation is refused or fails draws as a plain bubble, never as a skeleton left standing.
-  - What this costs on old chats is the first Owner line.
+  - The first Owner line ruled it (owner, 2026-12-07): every one, as built.
 - **The prompt's inputs have no assembler.**
   - v1's input has `replyLanguage` (the constant "the language of the target message", `git show
     archive/2026-11:packages/server/common/suggest/generate.ts`, line 17), the target, the recent messages, observed
@@ -310,13 +315,44 @@ There is no conversation screen, so nothing draws them with data (`conversation`
   - If V2-144 merges without it, slice 18.
 - **No recipe exists for a server handler, a prompt port or an eval task.** Each slice names its reference module
   instead.
+- **The owner counts memory lookups, and the model makes none** (the 2026-12-08 ruling under the second Owner line).
+  - Evidence: as designed, the server runs one Space search before each generation or Ask and quotes its hits in the
+    call. C32 removed v1's context tools, and slice 1 cuts the prompt's paragraph on them, so the model calls no tool.
+  - So every generation and every Ask makes exactly one lookup, and "a count for each tool call that fetches memory"
+    is a fixed number. Giving the model a search tool of its own would redo slices 1, 8 and 9 and the eval baseline,
+    and make a generation's cost and count vary.
+  - What it counts, and what happens at the month's end, are the two Owner lines under the second. Slice 24 builds
+    what is ruled (five each); slice 25 builds the answers. Slice 1 starts under either answer: its verbatim port is
+    the baseline both need.
+- **Which bigger model** (C81, owner, 2026-12-08). The owner named a property, not a model, so I decide: on the
+  pricing page `server/llm/costs.go` cites, read on the day, the `gpt-6` model with the lowest input price above
+  `gpt-6-luna`'s. It sets spend on the owner's key, so slice 26's commit body names it and its rates.
+  Slices 1 to 3 stay on `gpt-6-luna`, so slice 2 measures the port alone against v1's baseline; slice 26 switches in its own paid
+  run. If the bigger model misses a threshold, the task stays on `gpt-6-luna` and the numbers come back here. Undo: one
+  constant in `server/llm/tasks.go`.
+- **Held options follow chats** (SP-4 and ID-7, owner, 2026-12-08; `memories`' note leaves "held options" to me).
+  - A sign-out keeps `reply_flag` and `reply_options`, as it keeps the chats. A different account's sign-in erases
+    them with the chats (`Store.ErasePhoneData`, V2-406's phone group).
+  - Leaving a Space, or being removed, takes its options off the phone: the core drops every held option of a Space
+    that a held-state read no longer lists.
+  - A held state that is absent, as after a sign-out (`forgetSession` deletes `server_state`), drops nothing.
+  - Slice 12 (V2-384) is rewritten to this; it no longer empties the tables at a sign-out.
 
 Owner: Which flagged messages get options when they come into view? (a) Every one, as SU-1 and SU-2 read; a generation costs about 82 micro-USD at v1's baseline, once per target and Space, and again whenever its options go stale. (b) Only a chat's newest 3 flagged messages, or those under 24 hours old; older ones draw as plain bubbles. Undoing either is one constant in the core. Meanwhile (a), with at most 2 generations in flight per chat and the cost per suggestion recorded.
   Ruled (owner, 2026-12-07): (a), every one, as built (2 in flight per chat).
+  Answered (memory-ai-engineer, 2026-12-09): nothing changes. Slice 13 (V2-385) builds it, and the cost per
+  suggestion is measured again on the bigger model (slices 26 and 15).
 
 Owner: Generate and Ask are not metered: BI-4 counts only memorised messages, so a Space's suggestions are bounded by nothing but OpenAI's spend limit (NF-10). (a) Keep them unmetered. (b) Count each generation or Ask as some number of messages of the Space's month; eager generation for live flags would then count for targets nobody opens. Undoing either is one line in the handler's admission. Meanwhile (a).
   Ruled (owner, 2026-12-07): (b), count them against the Space's month; this feature's owner proposes how many messages each counts as (eager generation then counts unopened targets).
   Ruled (owner, 2026-12-08), in place of that proposal: Generate and Ask use a bigger model and count as five messages each, plus a count for each tool call that fetches memory. The owner's words: "they should use a bigger model, count 5x plus per tool-call to get memory". BI-4, C81 and C134 are amended. Not answered, and **Pending** the owner on BI-4: how many messages each memory-fetching call counts as, and what Generate and Ask do once the Space's month is spent.
+  Answered (memory-ai-engineer, 2026-12-09): the 2026-12-08 ruling replaces the proposal the 2026-12-07 one asked of me:
+  five messages each. Slice 24 (V2-516) counts them: once per run that called the model, once for a run that others
+  joined, never for a `Get` hit, for eager runs too, against the Space the options are for, and in the month alone
+  (never the gift or history's share). Slice 26 (V2-510) moves Generate and Ask to the bigger model. The two Pendings
+  are the Owner lines below; slice 25 builds their answers and is not carded until then.
+  Owner: What is a memory lookup, and what does it count? As designed the model makes no lookups of its own: before each generation or Ask the server runs one Space search and quotes its hits in the call (C32 removed v1's context tools). So each one makes exactly one lookup. (a) That search is the lookup and counts as one message, so a generation or an Ask counts six. (b) The model gets a memory-search tool it may call, each call counted: closer to "per tool-call", but a generation's cost and count then vary, and slices 1, 8 and 9 and the eval baseline are redone. Undoing (a)'s number is one constant in `server/reply`. I recommend (a). Meanwhile five each, no lookup counted (slice 24).
+  Owner: What do Generate and Ask do once the Space's month is spent? (a) As memorising does: refused until the period ends. Options already made keep showing, since reading them calls no model; a flagged message with none draws as a plain bubble; Ask shows no options and says the month is used up, with the reset date from the Space's usage. (b) They keep running past the month, still counted, so a paying Space's suggestions never stop. Undoing either is one check in `server/reply`. I recommend (a). Meanwhile they run and count, and memorising stops once the month is spent (slice 24).
 
 Owner: The proof needs a second person: a second WhatsApp account in a group with the test number, signed in as a second member of the same Space (D8 allows a second number when a case needs messages from another person). (a) A second test number, a SIM for you to buy. (b) Your own account at cutover (V5-01). Meanwhile the L4 flows use the WhatsApp fake's second account (V2-120), and proof items 2, 5 and 6 wait.
   Ruled (owner, 2026-12-07): the owner's own WhatsApp account. Add the owner's number to the test group (it is only in `docs/scratch/owner-contacts.md`, git-ignored; keep it out of committed files), and ask the owner when to send: a builder writes what to send, and to which chat, as an Owner step under "## Owner actions due" in `docs/scratch/dispatch/digest.md`.
@@ -325,13 +361,17 @@ Owner: The proof needs a second person: a second WhatsApp account in a group wit
   - Slice 23 is the Space half: create, join and assign.
   - Slice 22 asks for the owner's sends in one Owner step and records items 1 to 6. Slice 19 is the rest of the proof.
   Slices 23, 22 and 19 are not carded: the Space flows in the apps (`spaces-and-billing` slices 9, 10, 12, 18, 19 and 22) are not carded and wait on the chief architect's rulings. V2-420 and V2-421 were carded for slices 22 and 19 on 2026-12-07 and dropped the same day for that reason; their bodies are the cards to reopen. The Proof's stand says which device runs what.
+  Answered (memory-ai-engineer, 2026-12-09): those Space slices are carded now (V2-448, V2-449, V2-454, V2-459, V2-456, V2-460) and wait on tickets, not questions. Slice 23 is V2-513; V2-420 (slice 22) and V2-421 (slice 19) are reopened and rewritten to the slices.
 
 Owner: Where does SU-6's "not processed yet" show? (a) Nowhere in the timeline: a quiet line in the chat's drawer says new messages are still being read, which the core knows from its own unanswered windows. (b) A skeleton group under each new incoming message until it is classified, which collapses for most messages, a jump CH-12 forbids. Meanwhile no screen draws it, and no server watermark is built.
   Ruled (owner, 2026-12-07): nowhere, as built: no screen draws it.
+  Answered (memory-ai-engineer, 2026-12-09): nothing was held for it. Slice 4 (V2-371) adds no watermark field, and
+  no slice builds a server watermark or a drawer line.
 
 Owner: May this feature's three eval runs spend on your OpenAI key? Slices 2, 3 and 15 each run 135 cases once, about US$0.01 a run at v1's baseline of 82 micro-USD a case, each stopping above US$1. Your C92 of 2026-10-06 authorized paid AI testing on the arranged credits, but the decisions log's rewrite of 2026-11-03 dropped that half, and O-20 has asked again since for V2-40's run. (a) The 2026-10-06 grant covers eval runs made for a change, these included: O-20 leaves V2-376's and V2-386's needs. (b) They wait with V2-40 on O-20. Undoing either is one field on two tickets. Meanwhile no paid run starts: V2-376 and V2-386 need O-20.
   Ruled (owner, 2026-12-07): approve all, capped at US$10 in total: `memories`' V2-40 paid run, this feature's eval runs (each stops above US$1), and the recordings of OpenAI envelopes (and the no-credit `insufficient_quota` key). O-20 is closed, so V2-376 waits only on V2-369 and V2-386 only on V2-19; the cap is written into their Notes.
   Answered (memory-ai-engineer, 2026-12-07): V2-376 needs V2-369 alone and V2-386 needs V2-19 alone. The cap and its check (add up the costs earlier commit bodies record; stop if a run could pass US$1 or the total US$10) are in the Notes of all three paid runs: V2-376, V2-380 (slice 3 re-records the baseline, so it is paid too) and V2-386.
+  Answered (memory-ai-engineer, 2026-12-09): slice 26 (V2-510), the bigger model's run, is a fourth paid run under the same cap. The cap's list in all four, and in `memories`' V2-40 and V2-35, now names V2-376, V2-380, V2-510 and V2-386.
 
 Security engineer: The cache's security conditions after the grant check (slice 20, V2-374). (1) Condition 4 of the V2-19b ruling (main checkout, `docs/scratch/review-2026-11-21/V2-19b.security.ruling`; not in git) says no handler reads the cache until `access_epoch` moves on every assignment, membership and entitlement change; the ruled design deletes `access_epoch` and has `Find` and `Put` decide grants in their own transaction. Its new words, or why it stands. (2) The erasure question that ruling left open: I propose that erasure deletes the erased owner's dependent cache rows, then their `chat_epochs` rows, in one control transaction before the tenant file goes; `target_revs` hold no owner id after slice 5; an owner id is never reused, and the grant check refuses a racing `Put` for an erased owner's chats. (3) T7's "which member's memory": an option carries `memory_ids` only, and the Sources sheet reads them through `MemoryService` under authz. Meanwhile slices 1 to 6 go on, and slice 7 waits.
 
@@ -341,7 +381,7 @@ Chief architect: The cache's validity checks grants instead of an access epoch, 
 
 Chief architect: RFC §7.5 step 7 and §7.3's receipt. Eager generation runs only for live windows' new flags, for the funding Space, after both transactions in the same detached run; history targets and every other Space's options come from a miss; and the tenant receipt stops holding options and their dependencies, so the replay re-applies only the flags. Evidence: SU-1's permanent flags on imports, about 82 micro-USD a generation, and `RunPipeline`'s purity. Undo: generate for history windows too. Meanwhile slice 11 waits; nothing else does.
   Ruled (chief architect, 2026-12-04): accepted with a change, and this ruling also carries `GetChatState`. Checked: `RunPipeline` reaches one tenant through `ContextFn`, ingest imports no `store`, `authz` or `search` (my V2-19b ruling keeps it so), and the receipt today holds replyable ids only (`run.go`, `AddReceiptReplyable`). One more reason to keep options out of the receipt: they echo other members' memories, so a copy in the uploader's tenant file would sit outside security condition 1's delete duty. Change: the eager generation starts only after `run` has released the chat's lane and `endAdmit` has answered the window's flight, under `server/reply`'s single-flight, admission and its own deadline (the window's bytes leave the admitted budget at `endAdmit`), so neither the receipt nor the chat's next window waits on it, and a phone's miss joins it; `server/reply` never imports `server/chats`. It holds under either answer to the first Owner line, since a live window's new flags are the newest. `GetChatState`: your deletion is accepted, joining `memories`' marks ruling (`marked` stays, and that ruling's "if it is built" branch is closed), on one condition: a flag another member's upload made must reach this phone without a re-upload, or a member whose own upload was answered unflagged never sees the options the others see (SU-4). So `Get` answers each asked id's flag beside its options, and slice 12 asks it for the observed window's incoming messages, not only its own flags. Receipts need nothing (an `accepted` window re-uploads until it gets one, `core/sync/upload.go#uploadWindow`), coverage is the core's (`memories` slice 20), and the watermark waits on the fourth Owner line. RFC in slice 4's commit: "chat versions" in §4 and §7.2; §5.4's `server_cache` comment loses chat state and suggestions; §5.7's acknowledgement and State bullets; §7.3 step 4 (the receipt holds replyable ids and usage, the control transaction writes usage and flags); §7.5 step 7 leaves the per-window list; §7.8's `GetChatState`, `chat_version` and chat-doorbell lines; §7.9's `ChatService` row; and `device.proto`'s `Doorbell` comment.
-  Answered (memory-ai-engineer, 2026-12-06): slice 11 starts after the lane and `endAdmit`, through a function value so neither package imports the other (V2-383). `Get` answers flags with options (slice 4, V2-371, with every RFC edit listed; slice 9, V2-19), and slice 12 asks for the window's incoming messages (V2-384).
+  Answered (memory-ai-engineer, 2026-12-06): slice 11 starts after the lane and `endAdmit`, through a function value so neither package imports the other (V2-383). `Get` answers flags with options (slice 4, V2-371, with every RFC edit listed; slice 9, V2-19), and slice 12 asks for the window's incoming messages (V2-384). The watermark this ruling left to the fourth Owner line is not built: the owner ruled that no screen draws it.
 
 Chief architect: RFC §5.5's suggestion API. Fold the options into `TimelineRow.reply`, with `ObserveTimeline(…, space_key)` and a unary core `Ask`, and delete `ObserveSuggestions`, `SuggestionRow` and `ReplyTarget`. Evidence: `suggestion.proto` embeds the whole `TimelineRow`, V2-19a's hand-off asks for a re-send on every timeline change, there is no Space parameter against SU-6, and CH-12 wants one list update. `conversation`'s owner owns `timeline.proto` and is consulted. Undo: keep the stream and add `space_key` to it. Meanwhile slices 1 to 13 go on, and slice 14 waits.
   Ruled (chief architect, 2026-12-04): accepted with a change. Checked: RFC §5.5 already says a timeline row carries its reply-target flag so that no screen waits on one; `ReplyTarget.message` embeds a whole `TimelineRow` (`suggestion.proto`); and `conversation`'s Design already has suggestions reach the row (`conversation.md:53`). Its owner reviews slice 14's schema commit, which edits `ObserveTimelineRequest` in `chat.proto` and `TimelineRow` in `timeline.proto`. The funding Space for All, and each Space's name, come from `chat-list`'s one reader of the held `GetState` (that ruling, and `history-ring`'s `ChatRow` ruling), never a second read. Change: slice 14's must-not contradicts `ReplyOption.space_name`, which only the core fills; keep the field, filled from that reader, and read the must-not as "no copy in the core". Slice 14's benchmark also feeds the `store.Observe` measurement ruled under `conversation`. RFC §5.5 in slice 14's schema commit: `ObserveTimeline(chat, anchor, window, space)`, `ObserveSuggestions` out of the observed queries, and "reply-target flag" becomes "reply options".
@@ -357,7 +397,7 @@ Every slice reads this file first. Every server slice keeps the security conditi
 - a tap fills the composer, and options never overwrite what the person typed (SU-5).
 
 Each schema change is its own first commit, then `mise run gen`. Slices marked **high** run on the big model (0031,
-"Models by layer"); the rest run on the small one. Every slice is carded except 18, 19, 22 and 23, each for the reason under
+"Models by layer"); the rest run on the small one. Every slice is carded except 18 and 25, each for the reason under
 it. The numbers are names other files cite, so they never change; the ticket ids give the build order.
 
 **Done, as history:**
@@ -373,8 +413,12 @@ it. The numbers are names other files cite, so they never change; the ticket ids
 - `chat-list` slice 23 (V2-239, the held-state reader), before slice 14;
 - `conversation` slices 6, 7 and 8 (V3-05, V2-202, V2-204), before slices 16 and 17;
 - `linking`'s V2-398 and V2-399 (the test number linked on iOS and Android), before slice 21;
-- `spaces-and-billing` slices 9, 10, 12, 18, 19 and 22 (create, assign and join, in the core and both apps), before
-  slice 23. None is carded yet.
+- `spaces-and-billing` slices 9, 10, 12, 18, 19 and 22 (create, assign and join, in the core and both apps: V2-448,
+  V2-449, V2-454, V2-459, V2-456 and V2-460), before slice 23;
+- `memories` slice 19 (V2-403, admission's history share, after `spaces-and-billing`'s V2-390 period), before slice
+  24, which counts in the same `space_usage`;
+- `account-erasure` slice 8 (V2-406, the table classification), which lists slice 12's tables in the phone's group,
+  whichever lands second.
 
 1. **The suggestion task in the gateway, verbatim.** **V2-369**, memory-ai-engineer. High: content path.
    - Reference: `server/llm/classify.go` and `tasks.go`. Recipe: `add-test`.
@@ -383,7 +427,8 @@ it. The numbers are names other files cite, so they never change; the ticket ids
      removed the context tools it calls. The commit body says the revision hash differs from v1's for that reason.
    - Add `llm.GenerateSuggestion` to `tasks.go`: model `gpt-6-luna`, low effort, v1's caps from `git show
      archive/2026-11:packages/server/common/llm/tasks.ts`, and the closed schema `options: [{text}]` of exactly 3
-     (C104).
+     (C104). `gpt-6-luna` is v1's model, so slice 2 measures the port alone; slice 26 moves the task to the bigger
+     model.
    - Port `parseSuggestionOptions`: fold, drop duplicates, never pad.
    - The inputs are v1's: `replyLanguage`, `target`, `recentMessages`, `observedReplies` and `memories`. Each memory
      is quoted with its speaker label and time, as data.
@@ -399,7 +444,7 @@ it. The numbers are names other files cite, so they never change; the ticket ids
      whose fact lies outside the 8 preceding messages (`window.ContextMessages`) or a quoted message as
      `beyond_bundle`. It reports them in a metric that no threshold gates.
    - Run `mise run eval -- -task generate_suggestion`. It is paid, under the fifth Owner line's cap: US$10 in total
-     with `memories`' V2-40 and V2-35 and slices 3 and 15, and it stops if the run would pass US$1.
+     with `memories`' V2-40 and V2-35 and slices 3, 15 and 26, and it stops if the run would pass US$1.
    - Done when every gated metric meets `evals/thresholds.json` against v1's baseline, and the commit body records the
      run's id, its metrics and its cost. The baseline is re-recorded only if the runner requires the prompt revision
      to match. If it does, then run `bun tc gate`, since v1's scripts read the same file. If that fails, stop and say
@@ -437,7 +482,7 @@ it. The numbers are names other files cite, so they never change; the ticket ids
      and changes the `Doorbell` comment in `device.proto`, "read GetState and GetChatState again", to say what the
      core reads now.
    - Done when `mise run check` passes, buf breaking included. Nothing serves the service yet.
-   - Must not: add a watermark field before the fourth Owner answer, or carry a field no slice here fills.
+   - Must not: add a watermark field (the fourth Owner line: none is built), or carry a field no slice here fills.
 5. **Targets are canonical, and flags reach control.db.** **V2-378**, server-engineer. High: control data and C12.
    - Reference: `server/suggest` and `server/chats/run.go#commitControl`. Recipe: `add-test`.
    - Migration `server/store/control/NNNN_suggestion_targets.sql`, the next free number. It drops and recreates
@@ -526,7 +571,7 @@ it. The numbers are names other files cite, so they never change; the ticket ids
    - Done when flow tests over the OpenAI stub show a miss then a hit, two members joining one run, another member's
      flag answered by `Get`, a refusal for an unassigned chat, one race test per §7.6 trigger, and no content in any
      log line. An account's erasure is V2-408's to test, since its rows go in the deletion's own transaction.
-   - Must not: meter by the second Owner line's (b) before it is answered, or log a word.
+   - Must not: count against the Space's month (slice 24 does, for every caller of the path), or log a word.
    - Needs slices 3, 7 and 8, and V2-347.
 10. **Ask is served.** **V2-382**, server-engineer. High.
     - `server/reply`'s `Ask`: slice 9's path with `ask` set, single-flight on the asker and the words' digest, and
@@ -543,7 +588,7 @@ it. The numbers are names other files cite, so they never change; the ticket ids
       flagged target not generated, and a phone's `Generate` joining the eager run.
     - Must not: delay the window's receipt on the generation, or generate for any Space but the funding one.
     - Needs slice 9.
-12. **The core keeps flags and options.** **V2-384**, core-engineer. High: a chat's erase and the sign-out forget
+12. **The core keeps flags and options.** **V2-384**, core-engineer. High: a chat's erase and the phone's erase
     take its tables.
     - Recipe: `add-test`. Reference: `core/sync` for the calls, `core/store/0015_draft.sql` for the table.
     - Core migration `core/store/NNNN_reply.sql`: `reply_flag(chat_id, message_id)` and
@@ -552,17 +597,21 @@ it. The numbers are names other files cite, so they never change; the ticket ids
     - The core calls `Get` for the incoming messages of an observed window on chat open, on foreground and on the
       server's doorbell, for the chat's funding Space from `chat-list`'s reader (V2-239; `ObserveTimeline` names no
       Space until slice 14), and keeps the flags it answers. An id answered with none drops its held options.
-    - It drops a chat's held options when `Get` is refused or the held state stops funding the chat.
+    - It drops a chat's held options when `Get` is refused or a held-state read stops funding the chat, and every
+      held option of a Space a held-state read no longer lists (SP-4). An absent held state drops nothing.
+    - A sign-out keeps both tables; they are in V2-406's phone group, so a different account's sign-in erases them
+      with the chats ("Held options follow chats", under What is wrong).
     - It drops a target's options when its edit, delete or a real reply lands on the phone.
     - Done when flow tests in `core/flows/` over the server stand-in show flags arriving by upload and by `Get`, a
-      held option dropped after a doorbell, an edit and a refusal dropping options, and a sign-out emptying both
-      tables.
+      held option dropped after a doorbell, an edit, a refusal and a departed Space dropping options, a sign-out
+      keeping both tables, and the phone's erase emptying them.
     - Must not: call the server for a chat the held state does not fund (C153), or log a word.
     - Needs slices 5 and 9, and V2-239.
 13. **The core generates on a miss.** **V2-385**, core-engineer. High: it sends content to the server.
     - For flagged targets in the observed window with no options for the funding Space: `Generate`, newest first, at
-      most 2 in flight per chat, and again when a new flag arrives for a chat in view. The bundle is `window.ContextMessages` preceding
-      messages, the quoted ones and the linked replies, read by `core/store`'s window reader.
+      most 2 in flight per chat, and again when a new flag arrives for a chat in view. The bundle is
+      `window.ContextMessages` preceding messages, the quoted ones and the linked replies, read by `core/store`'s
+      window reader.
     - A refusal or a failure marks the target as having none until the next open, never a standing skeleton.
     - Done when flow tests show one call for a miss, the in-flight cap, a new flag generating, and a refusal leaving
       no skeleton.
@@ -583,11 +632,11 @@ it. The numbers are names other files cite, so they never change; the ticket ids
     - Needs slices 10 and 13, and V2-239.
 15. **Quality and cost on the real path.** **V2-386**, memory-ai-engineer. High: a paid run over `server/search`.
     - Run slice 9's generation path over the eval cases' memories through `server/search`, not the runner's cosine.
-    - Record recall_search, the share of hits from each candidate source, and the cost per suggestion in the commit
-      body. If the people source adds nothing, delete it here.
+    - Record recall_search, the share of hits from each candidate source, and the cost per suggestion on slice 26's
+      model in the commit body. If the people source adds nothing, delete it here.
     - The run is paid, under slice 2's cap.
     - Done when the numbers are recorded and any deletion's tests pass.
-    - Needs slice 9.
+    - Needs slices 9 and 26.
 16. **Suggestions on iOS.** **V3-06**, rewritten (without the sparkle and Sources); chat-ux-engineer, to this design.
     - Files: `ConversationScreen.swift` and `ConversationModel.swift` (V3-05), and `TimelineCell` (V2-204).
     - A row with `reply` draws `SuggestionGroup`:
@@ -614,12 +663,11 @@ it. The numbers are names other files cite, so they never change; the ticket ids
     - Recipe: `add-snapshot-test`.
     - Done when the audit lists nothing on `SuggestionGroup`.
     - Must not: drop the fade.
-19. **Prove it.** The product steward with me. Normal. Not carded: it waits on slice 22. V2-421, dropped, is its card
-    to reopen.
+19. **Prove it.** **V2-421**, reopened; the product steward with me. Normal.
     - Every Outcome item, recorded on both platforms, linked from the SU-1 to SU-6 parity rows.
       - Items 1 to 6 are slice 22's recordings, linked rather than redone.
       - Item 7 is recorded here, by A assigning the group to a second Space too.
-      - "Also required" links slices 2, 3 and 15's runs, slice 9's race tests and the art director's verdict.
+      - "Also required" links slices 2, 3, 26 and 15's runs, slice 9's race tests and the art director's verdict.
     - Done when every item has a link, or a line under "What is wrong" for its gap.
     - Must not: change product code.
     - Needs slices 15 and 22. The owner's iPhone is not a member device, so V1-23 no longer gates the proof.
@@ -648,10 +696,10 @@ it. The numbers are names other files cite, so they never change; the ticket ids
     - Must not: link or sign in to any account of the owner's, send from it, or write the owner's number or name in a
       committed file.
     - Needs `linking`'s V2-398 and V2-399.
-22. **Items 1 to 6, with the owner's sends.** Product steward. Normal. Not carded: it waits on slice 23. V2-420,
-    dropped, is its card to reopen; its reply cue is replaced by the fixed time below.
-    - One Owner step under the digest's "## Owner actions due" (H14) lists every send in one sitting, each with its chat
-      and words. Each send is timed by the owner's own clock, since a parked ticket cannot cue them:
+22. **Items 1 to 6, with the owner's sends.** **V2-420**, reopened, its reply cue replaced by the fixed times below;
+    product steward. Normal.
+    - One Owner step under the digest's "## Owner actions due" (H14) lists every send in one sitting, each with its
+      chat and words. Each send is timed by the owner's own clock, since a parked ticket cannot cue them:
       - the fact, in the 1:1 chat;
       - 3 minutes later, the question, in the group;
       - 10 minutes after the question, a WhatsApp reply to it (swipe to reply).
@@ -665,13 +713,51 @@ it. The numbers are names other files cite, so they never change; the ticket ids
     - Done when items 1 to 6 each have a recording, or a line under "What is wrong" where one fails.
     - Must not: send from the owner's account, change product code, or re-run a failing item until it passes.
     - Needs slices 11, 16, 17 and 23.
-23. **The proof's stand: the Space half.** Device-lab-engineer. Normal. Not carded: the Space flows it drives are
-    not carded yet.
-    - On slice 21's stand:
-      - A creates a Space with at least two seats, through the payment bypass;
+23. **The proof's stand: the Space half.** **V2-513**, device-lab-engineer. Normal.
+    - On slice 21's stand, through the apps' screens alone:
+      - A creates a Space on Android and upgrades it to at least two seats through the payment bypass (a Space starts
+        free, and a free Space gets no server AI until SP-1 is ruled);
       - B joins it by A's invite link, and A lets B in;
       - A assigns `zz-suggestions` and the 1:1 chat with the owner's account, and B assigns `zz-suggestions` only.
     - Done when both members' inboxes show the group under the Space, A's shows the 1:1 chat assigned and B's shows it
       unassigned, and the stand's lines in Proof say so.
     - Must not: as slice 21.
-    - Needs slice 21, and `spaces-and-billing` slices 9, 10, 12, 18, 19 and 22.
+    - Needs slice 21, and `spaces-and-billing` slices 9, 10, 12, 18, 19 and 22 (V2-448, V2-449, V2-454, V2-459, V2-456
+      and V2-460).
+24. **Generate and Ask count five messages against the Space's month.** **V2-516**, server-engineer. High: Opus, since
+    it shares memorising's count and period, and a wrong count moves every member's month.
+    - Reference: `server/chats/run.go`'s `CountSpaceUsage` in the window's control transaction. Recipe: `add-test`.
+    - The period is admission's (`FindAdmitPeriod`). `server/reply` never imports `server/chats`, so if the function
+      is still there (V2-440 may have moved it), a preparatory commit moves it to its owner, `server/billing`.
+    - One constant in `server/reply`, `generationMessages = 5` (BI-4). A run counts once it called the model and the
+      model answered, with options or none; in `suggest.Put`'s control transaction for a generation (a refused `Put`
+      still counts), in its own control write for an Ask. A joined run counts once, a `Get` hit never, the eager run
+      for the funding Space, and every other run for the Space it was asked for. It counts in the month alone, never
+      in history's share or from the gift.
+    - No refusal at the month's end: that is slice 25's, on the Owner lines. Memorising refuses as today once
+      generations spend the month, and `GetState`'s `month_left` reads 0, never below.
+    - Done when flow tests in `server/flows/suggestions/` show a miss counting five, two members' joined run counting
+      five once, a hit counting none, an Ask and the eager run counting five, a failed search counting none, and
+      memorising refused once generations spent the month.
+    - Must not: change what a memorised message counts, `FindHistoryLeft`, the gift, the single-flight keys, or the
+      usage records (the cost ledger).
+    - Needs slices 10 and 11, `memories`' V2-403 and `spaces-and-billing`'s V2-440 (`month_left`).
+25. **The month's lookups and its end.** Server-engineer with the core-engineer and both app engineers. High. Not
+    carded: it waits on the two Owner lines under the second.
+    - `server/reply` counts each memory lookup by the first answer (under (a), one constant: five becomes six), and,
+      under the second's (a), refuses `Generate` and `Ask` past the Space's month with memorising's `ErrQuota` code
+      and a Retry-After at the period's end, while `Get` keeps answering.
+    - Slice 13's refusal already draws a plain bubble. Under (a), the reply sheet on both platforms says the month is
+      used up, with the reset date from the held usage (`spaces-and-billing`'s `SpaceUsage`).
+    - Done when flow tests show the count and the refusal, and the sheets' model tests show the words.
+    - Needs slice 24, and slices 16 and 17 for the sheet.
+26. **The bigger model.** **V2-510**, memory-ai-engineer. High: a paid run.
+    - `GenerateSuggestion` alone moves to the model "Which bigger model" (under What is wrong) names, read and priced
+      from OpenAI's pages on the day; extraction, classification and media keep `gpt-6-luna`.
+    - `costs.go#findPrice` prices it, and an unknown model fails a test instead of being priced as luna.
+    - RFC §7.4's task registry line names both models.
+    - A paid run under slice 2's cap, then the baseline re-recorded.
+    - Done when every gated metric meets its threshold (or the task stays on `gpt-6-luna` and the numbers come back
+      here), and the commit body records the model, its rates, the run and the cost per case beside slice 3's.
+    - Must not: change a word of the prompt, a threshold, the dataset, or another task's model.
+    - Needs slice 3.

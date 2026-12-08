@@ -7,7 +7,8 @@ status: building
 ## Outcome
 
 "I open the app and I'm in my chats. I take a call or switch to another app, come back, and I'm where I was, already
-up to date. If I or the phone killed it, it opens to my chats again and nothing I sent is lost."
+up to date. If the phone killed it, it opens where I was; if I swiped it away, it opens to my chats; and nothing I
+sent is lost."
 
 Proof, on the owner's iPhone with the free-provisioned build, and on the Pixel with the test number (D8), one real
 WhatsApp account linked on each:
@@ -21,13 +22,15 @@ WhatsApp account linked on each:
   method slice 8 chooses);
 - away two minutes (disconnected), then back: the probe or the connect runs, and what arrived while away shows;
 - a one-minute phone call taken mid-chat: back in the same chat, and new messages arrive;
-- two kills, one a swipe from the app switcher and one during a send (`devicectl` or `adb shell am kill`): the app
-  reopens per the Owner line below, and the send reads sent, failed or unknown, never gone;
+- three kills: a swipe from the app switcher (Recents on the Pixel) with a chat open reopens on Chats; a system kill
+  in the background with a chat open (`devicectl` or `adb shell am kill`) reopens that chat, above Chats; and one
+  during a send leaves the send sent, failed or unknown, never gone (slices 13 and 14);
 - one night locked with the app in the background: no `0xdead10cc` in the device's crash list.
 
 Blocked today by: V1-23 (no install on the owner's iPhone yet), `linking` (no link screens, so no real account in
-v3), `chat-list` and `conversation` (V3-04, V3-05: no iOS conversation exists), and V3-09 (no journey harness:
-`mise run test:ios-l6` runs only the binding's test). Slice 8 collects the proof once those land.
+v3), `chat-list` and `conversation` (V3-04: no iOS list row pushes a chat; neither app's route switch draws the
+conversation yet), and V3-09 (no journey harness: `mise run test:ios-l6` runs only the binding's test). Slice 8
+collects the proof once those land.
 
 ## Design
 
@@ -43,10 +46,18 @@ As built today, by layer, then what this file commits to.
 - `Foreground` connects every account, or, if they are still connected, probes each within `probeDeadline` (3 s) and
   resets every connection if one fails.
 - `Background` stops the foreground loops, keeps the connections for `backgroundGrace` (30 s) ending
-  `deadlineMargin` (1 s) before the request's deadline, then disconnects. With no deadline it disconnects at once
-  until slice 5 lands `stopBound` (7 s): a missing deadline then reads as `stopBound` after the call is received,
-  so Android's grace is 6 s and the connections close before the freezer's 10 s whenever the `Background` gets the
-  turn in time (What is wrong, ruled).
+  `deadlineMargin` (1 s) before the request's deadline, then disconnects. A missing deadline reads as `stopBound`
+  (7 s, V2-207) after the call is received, so Android's grace is 6 s and the connections close before the
+  freezer's 10 s whenever the `Background` gets the turn in time (What is wrong, ruled).
+- Which accounts are connected is one bool today, `connected`, that only `Foreground` and a refresh set, so an
+  account a link connected while it was false is missed: `Background` leaves it connected and the next `Foreground`
+  connects a connected client. A pairing code is typed in WhatsApp, so a person's link can complete after the
+  `Background`'s grace. Slice 12 (V2-507) makes `connected` the set of open accounts, whoever opened them: a
+  completed link reports its account through one function value `core/account` is given (proposal 0030 item 4), and
+  the lifecycle, under the turn, adds it, or disconnects it at once if the app is `away` (a `Background` or `Wake`
+  has disconnected the rest since the last `Foreground`). Before any `Foreground` it stays connected, as the flows that link with no
+  lifecycle call rely on. Slice 10 reads `away`, and `background-catch-up` slice 4's "a `Background` that takes the
+  turn while the core is already away" is the same fact.
 - `Wake` runs one bounded pass, a doorbell's or a refresh's. Its kind, its optional deadline and `wakeBound` are
   `background-catch-up`'s and `notifications`'.
 - `NetworkChanged` records connectivity, and in the foreground resets every connection on each `online` report.
@@ -65,15 +76,20 @@ As built today, by layer, then what this file commits to.
 
 **Server.** Nothing. This feature never calls the server; the core's sync does, under `memories`.
 
-**iOS (almost nothing).** `ios/App/TelephoneApp.swift` is a `WindowGroup` showing `ChatsScreen()`, a
-`ContentUnavailableView` placeholder. No core is created; `InboxList` (`ios/Packages/Features/Chats/InboxList.swift`)
-is built and drawn only in previews. `GoCoreTransport` (`ios/Packages/CoreBinding`) works and is tested on the
-Simulator. There is no `PlatformHost`, no data directory, no adaptor, no `NavigationStack`, no Conversation feature,
-no extension and no entitlements. Info.plist carries `TelephoneServer` from mise's env (`ios/project.yml`).
+**iOS (slices 1 and 9 built).** `ios/App/TelephoneApp.swift` makes `GoCoreTransport` over `DeviceHost` and
+`CoreStart` (`ios/Packages/Platform`), which sends `Start` in `DataDirectory.prepare`'s directory with Info.plist's
+`TelephoneServer`, then `Foreground` on the first `.active`. The root shows the launch colour until `Start` answers,
+then `RouteStack` (`ios/App/RouteStack.swift`: one `NavigationStack` over `[Route]`, root Chats,
+`popOnlyFromTheEdge()`), or the failure screen. The route switch draws `.conversation` as `EmptyView`: `conversation`'s screen exists (V3-05)
+but its case is not wired, and no list row pushes it. There is no adaptor (slice 3, blocked), no extension and no
+entitlements.
 
-**Android (almost nothing).** `TelephoneApplication` installs the stripping handler only; `MainActivity` shows
-`ChatsScreen()`. `GoCoreTransport` exists. No core is created, no host, no adaptor, no navigation library. The manifest
-already has `allowBackup="false"` and both backup rule files (V3-11's C102 part, landed with the shell).
+**Android (slice 4 built).** `TelephoneApplication` makes `GoCoreTransport` over `DeviceHost` (secrets sealed under a
+Keystore key in `noBackupFilesDir/secrets`) and `CoreStart`, which sends `Start` in `noBackupFilesDir/core` with
+`BuildConfig.SERVER_URL`, then `Foreground` on the first ON_START. `MainActivity`'s root is gated on `Start`;
+`RouteStack.kt` keeps the Navigation 3 stack in the activity's `ViewModel`, never saved, and draws
+`Route.Conversation` as nothing. `ChatsScreen` is still its empty frame. There is no adaptor (slice 6). The manifest
+has `allowBackup="false"` and both backup rule files, held by `BackupRulesTest`.
 
 **The design this file commits to.**
 - **One core per process, started before anything reads it.** The app makes `GoCoreTransport` and the clients in
@@ -139,19 +155,29 @@ already has `allowBackup="false"` and both backup rule files (V3-11's C102 part,
   far-left edge swipe (CH-5, C151): iOS 26's content swipe is off at the stack (slice 9). Android: Navigation 3 or
   type-safe Navigation Compose over the generated `Route`, with the system's predictive back, which is already
   edge-only.
-- **After a kill the app opens to Chats** until the owner rules (What is wrong). Navigation within a living process is
-  kept by the stack's typed path, nothing more.
+- **After a kill** (the owner's ruling (b), 2026-12-07): the system's kill reopens the chat that was open, above Chats;
+  a swipe-kill, or no open chat, opens on Chats. Each OS draws the line by its own convention: iOS keeps
+  `@SceneStorage` across a system kill and drops it on a swipe in the app switcher; Android returns saved instance
+  state after it ended the process and drops it with a task swiped from Recents. That kept state holds only a
+  content-free marker, fresh per pushed chat. The chat's key, encoded as its `Route.Conversation`, sits beside the
+  marker in one file in the data directory: not backed up, under its protection class, never in iOS's restoration
+  archive or Android's saved state. Each launch reads the file and deletes it at once. It restores only when the
+  markers match, the root opens the stack, and the core still has the chat. The stack writes the file again, equal to
+  its path, so a launch that never shows the stack (signing in, first run, a failed `Start`) leaves none, and no
+  other owner's root state needs to know the file. Slices 13 (iOS, V2-508) and 14 (Android, V2-509). Within a
+  living process the stack's typed path keeps navigation, nothing more.
 - **Account status reads the lifecycle** (answering `linking` slice 7's line). `SYNC_STATE_PAUSED` and
   `SYNC_STATE_WAITING_FOR_NETWORK` are the lifecycle's facts, not the bridge's: when `Background` or a `Wake`'s end
   has disconnected the accounts, every linked account reads `PAUSED`, and in the foreground after a `NetworkChanged`
   offline, every account not `UNLINKED` reads `WAITING_FOR_NETWORK` instead of `CONNECTING` or `RECONNECTING`.
-  `UNLINKED` always wins. `core/lifecycle` hands `core/account` one function value reporting (away, offline) and a
+  `UNLINKED` always wins. "Away" is slice 12's `away`. `core/lifecycle` hands `core/account` one function value
+  reporting (away, offline) and a
   signal when either changes (proposal 0030 item 4), so `ObserveSyncStatus` emits on a lifecycle change with no
   database write. Slice 10 (V2-216).
 
 ## What is wrong
 
-- **V2-196 is blocked on Swift lifecycle submission.** The core records arrival synchronously in
+- **Chief architect:** V2-196 is blocked on Swift lifecycle submission. The core records arrival synchronously in
   `core/api/api.go:69`. The generated `LifecycleServiceClient` and `CoreTransport.unary` hop to the generic
   executor before `GoCoreTransport.call` invokes that entry point. An adaptor can drop a queued Background on its
   own actor, but a Background already past that check can still arrive after a newer Foreground and disconnect a
@@ -161,6 +187,14 @@ already has `allowBackup="false"` and both backup rule files (V3-11's C102 part,
   The chief architect and contracts engineer need to settle a Swift lifecycle boundary that submits synchronously
   through `ApiCore.call` and delivers the answer asynchronously. The generated fake needs the same contract so its
   tests can distinguish hand-off from completion. See the V2-196 dispatch hand-off for the reproducer.
+  Proposed (ios-engineer, owner of this file, 2026-12-09): for the lifecycle service alone, codegen's Swift client
+  hands the request over before its first suspension. A non-`async` submit on `CoreTransport` calls `ApiCore.call` on
+  the caller's thread and returns a handle the caller awaits for the answer. `GoCoreTransport` implements it, and
+  `FakeLifecycleService` records the hand-off at submit and the answer when its test releases it. This is
+  contracts-engineer work (codegen and the transport protocol), carded once you rule; slice 3 then needs it.
+  Android does not share the problem: Kotlin's generated client switches no dispatcher, and `GoCoreTransport.call`
+  reaches `core.call` inside `suspendCancellableCoroutine`'s block, before any suspension. So slice 6 (V2-212) no
+  longer waits on slice 3 and goes first, and iOS copies it.
 
 - **V3-01 tooling and custody evidence (2026-12-05).** The generated `PlatformHost.timeZone()` signature is
   mandatory, but SwiftLint's `verb_name` flags its witness (`ios/Packages/Platform/Sources/Platform/DeviceHost.swift:62`
@@ -179,10 +213,7 @@ already has `allowBackup="false"` and both backup rule files (V3-11's C102 part,
   as `ios/Benchmark`'s is, not targets in `ios/project.yml`. There, `tools/lint/tasks`' rule that any xcodebuild of
   `Telephone.xcodeproj` builds the app (for `tools/cmd/https`) refused the task, and the project resolves CoreBinding,
   so a keychain test needed a gomobile bind. The ruling's substance holds: an empty signed host, never the Telephone
-  app. For the chief architect (V3-01 review, 2026-12-08): amend ruling (2) to allow the separate spec. Its place
-  stays beside its sources: `ios/Benchmark/project.yml` is the closer precedent (a test host's own spec, its project
-  written into `.build`), where `ios/catalogue.yml` writes its project into `ios/` beside the app's; say if it should
-  move to `ios/keychain.yml` instead.
+  app. The amendment this asks for is the next line.
   Decided, as owner: (a) the start sequencing is `CoreStart` in `ios/Packages/Platform`, Android's `CoreStart.kt`'s
   twin, tested over `FakeLifecycleService`; slice 3's `LifecycleAdaptor` absorbs it there rather than moving it out
   of `ios/App`. (b) The package doc sits in `Package.swift`, as every other iOS package's does, not in a
@@ -191,6 +222,11 @@ already has `allowBackup="false"` and both backup rule files (V3-11's C102 part,
   already inside: in v3 every file is made after the first `prepare` set the directory's class, so each inherits it.
   (d) The failure screen's title is the app's one literal string, Android's text, until iOS has a string catalogue;
   its message is the error's `localizedDescription`, which for gomobile's NSError is the Go error's own text.
+- **Chief architect:** (V3-01 review, 2026-12-08) amend ruling (2) above to allow the hosted keychain bundle its own
+  XcodeGen spec, `ios/Packages/Platform/HostedTests/project.yml`, which writes its project into
+  `.build/ios-keychain`. Keep it beside its sources: `ios/Benchmark/project.yml` is the closer precedent, a test
+  host's own spec with its project written into `.build`. `ios/catalogue.yml` instead writes its project into `ios/`
+  beside the app's. Say if it should move to `ios/keychain.yml`.
 
 - **Chief architect:** batch-4 item 8 calls Background's optional deadline "a comment only, no wire", but the
   generated types make it required on both apps: Swift `public var deadline: Date` and `try required(deadline, ...)`
@@ -226,6 +262,10 @@ already has `allowBackup="false"` and both backup rule files (V3-11's C102 part,
   reopen the last chat. `docs/product.md` is silent, so C150 makes it WhatsApp on iOS's behaviour, which nobody has
   recorded; one look on the owner's phone settles it.
   Ruled (owner, 2026-12-07): (b), the last chat after a system kill, Chats after a swipe-kill (Apple's convention).
+  Answered: built to the ruling in Design ("After a kill"). Carded as slice 13 (iOS, V2-508), with the chat key in
+  the data directory and only a content-free marker in scene storage. Android follows the same convention through
+  saved instance state, so its twin is slice 14 (V2-509), after V2-508. Both run their builder's check of the OS
+  convention first. The proof with a real conversation joins slice 8.
 - **A longer OS grant for a link in progress waits on numbers** (`linking`'s ruled line). The chief architect ruled
   that the adaptor's background task already keeps a link alive up to `backgroundGrace` on iOS, that a link waiting
   on the person may hold `Background` to the OS's deadline in the core, and that any OS mechanism granting more (as
@@ -285,6 +325,8 @@ already has `allowBackup="false"` and both backup rule files (V3-11's C102 part,
   Play foreground-service declaration. (a) Keep 6 s: the default, built by V2-207. (b) Add the service for the 30 s
   after leaving: a lifecycle row the chief architect rules on before any ticket, on top of (a).
   Ruled (owner, 2026-12-07): (a), keep about 7 s (V2-207 as built); no foreground service.
+  Answered: nothing to card. V2-207 stands, and the Outcome's Pixel line already says 6 s. Option (b) is closed, and
+  no lifecycle row is proposed.
 - **Settled with V3-01's rewrite** (kept here as the record of why): V3-01's App Group line is superseded (Design);
   its L6 journey moved to slice 8, since V3-09's harness needs V3-05; the overrun count is dropped (both apps' lint
   refuses every log call, product.md T1, and the core answers `deadlineMargin` early by construction); the "no Swift
@@ -306,7 +348,8 @@ already has `allowBackup="false"` and both backup rule files (V3-11's C102 part,
     key's `toString()`, which for `Route.Conversation` is `Conversation(chatKey=[redacted])` for every chat, so the
     default would share one chat's saved state with every other, and keying by the route would put the chat's key
     into the activity's saved state, which outlives the process. iOS's `NavigationStack(path:)` saves nothing unless
-    asked, so slice 1 needs no twin.
+    asked, so slice 1 needs no twin. The reopen ruling keeps all of this. Slice 14 adds only a content-free marker
+    to that saved state; the chat key stays in the data directory.
   - For the security engineer: `docs/product.md` NF-3 still says "no app-level encryption", while the Android host
     now seals the session token with AES-GCM under a Keystore key, as host.proto and this file's Design ask (iOS's
     keychain does the same inside the OS). V2-197 named its backup test in NF-3 and left that wording, which is
@@ -317,12 +360,21 @@ already has `allowBackup="false"` and both backup rule files (V3-11's C102 part,
   - V2-179: `Background` disconnects only when `l.connected`, which only `Foreground` sets, so an account whose link
     connected it before the first `Foreground` stays connected after `Background`: the fake phone received a send
     after `Background`. Track the connections a link opens when deciding what `Background` disconnects.
+    Answered: real, and `sending` agrees (its return of 2026-12-08). It is not its slice 4: V2-179 tests the held
+    send only after a `Foreground`. It is mine, slice 12 (V2-507), with the failing test this item names (link with
+    no `Foreground`, `Background`, then `Send`: the phone must take nothing), the person's case beside it (a link
+    completed while away), and the second symptom (a `Foreground` connecting a connected client) as an L1 case.
   - V3-01: say which file-protection properties need hardware evidence: the unhosted Platform suite got
     `errSecMissingEntitlement` (now hosted, `test:platform:ios`), and two Foundation APIs returned no protection class
     on the iOS 27.0 Simulator, so the class a file gets is proven only on a device.
+    Answered: one property, the data directory's protection class (`completeUntilFirstUserAuthentication`) and so the
+    class of each file made in it, including slice 13's. The keychain item's accessibility was read back on the
+    Simulator by the hosted bundle (V3-01, Built), and existence and backup exclusion are Simulator-proved. The class
+    is read on the owner's iPhone in slice 8 and stamped by the security engineer. It is not a merge condition.
   - V2-207: `core/lifecycle/lifecycle_test.go` sleeps `later` (5 s) for every scenario with concurrent calls, even when
     the foreground probe ended at 3 s and nothing follows, so a case cannot show when its concurrent calls finished;
     sleep only when a scenario has steps after them.
+    Answered: folded into slice 12 (V2-507) as its own commit, since that slice adds a case to the same table.
 - **From slice 9 (V2-214), for the owner of `conversation` and this file.** Built: SwiftUI has no modifier for the
   content swipe (searched iOS 27.2's SwiftUI interface), so `Platform`'s `popOnlyFromTheEdge()` is a background view on
   the `NavigationStack` that finds the stack's `UINavigationController` among its host's children and disables
@@ -331,12 +383,23 @@ already has `allowBackup="false"` and both backup rule files (V3-11's C102 part,
   Simulator, since `RouteStack` draws `.conversation` as `EmptyView` and no list row links to it, so "a conversation
   on the Simulator" waits on the route switch and `chat-list`'s row. V2-208 should add V2-214 to its needs and then
   check the reply drag in the app once a conversation can be pushed.
+- **Hand-offs from this return (2026-12-09)**, each written here, not in the other file:
+  - `linking` (slice 6, the bridge-restart method): slice 12 (V2-507) also gives `account.New` a function value,
+    the completed link's report. Whichever lands second takes both into the signature.
+  - `background-catch-up` (slices 3 and 4): slice 12 turns `connected` into the set of open accounts and adds
+    `away`. Slice 3's "a Wake finds the connections live and keeps them" and slice 4's "already away" read those.
+    Whichever lands second converts the other's code.
+  - `notifications` (slice 17, the move into the App Group): the data directory now also holds slice 13's file, the
+    open chat beside its marker, besides core.sqlite. Move it with the rest. Losing it costs only one reopen.
+  - `conversation` (both apps' route cases): slices 13 and 14 restore `Route.Conversation` before the first frame;
+    a key whose chat is gone never reaches the screen.
 
 ## Slices
 
 No recipe covers an app shell or a platform adaptor yet (V3-07). Where a slice names none, the RFC section it cites is
-the recipe, as AGENTS.md says; tests follow `add-test`. Build order: 2, 7, then 1, 3, 4, 5, 6 (1 and 4 may run beside 2
-and 7), then 9 and 10; 8 and 11 wait as each says.
+the recipe, as AGENTS.md says; tests follow `add-test`. Built: 1, 2, 4, 5, 7 and 9. Build order from here: 6, 12
+and 13, which share no file, then 14; 10 after 12 and `linking` slice 7; 3 waits on its Chief architect line (What
+is wrong); 8 and 11 wait as each says. Numbers are names other files cite, so they never change; a new slice takes the next.
 
 1. **iOS: the app starts the core and opens on Chats** (V3-01, rewritten). ios-engineer, risk high (the
    keychain host and the data directory's protection are custody; the security engineer reviews).
@@ -363,7 +426,8 @@ and 7), then 9 and 10; 8 and 11 wait as each says.
      pass; the existing lifecycle L1 tests pass unchanged.
    - Must not change: the wire, `WakeRequest` (`background-catch-up` slice 1's), any lifecycle behaviour.
 3. **iOS: the lifecycle adaptor** (V2-196). ios-engineer, Opus, risk high (it orders the calls that open and close
-   every connection). Needs slices 1, 2 and 7.
+   every connection). Needs slices 1, 2 and 7 (built), and the Chief architect line on Swift submission (What is
+   wrong) and the codegen ticket it rules. Blocked until then; it copies slice 6 if that lands first.
    - Files: `ios/Packages/Platform/LifecycleAdaptor.swift` and its test; `ios/App/TelephoneApp.swift` (scene phase,
      `beginBackgroundTask`, `NWPathMonitor` feeding the adaptor; slice 1's direct calls move in).
    - Done: Swift Testing with the generated lifecycle fake, whose closures suspend until the test releases them,
@@ -396,8 +460,10 @@ and 7), then 9 and 10; 8 and 11 wait as each says.
      to `probeDeadline`, still disconnects, by `stopBound` less `deadlineMargin` (6 s after it was sent); one sent alone
      keeps the connections for 6 s, then disconnects. `mise run check`.
    - Must not change: iOS's path, which always states a deadline when it has one.
-6. **Android: the lifecycle adaptor** (V2-212, V3-11 (b), second half). android-engineer, Sonnet. Needs slices 4, 5
-   and 7, and slice 3 as the reference it copies.
+6. **Android: the lifecycle adaptor** (V2-212, V3-11 (b), second half). android-engineer, Opus, risk high (it orders
+   the calls that open and close every connection, and is now the first adaptor). Needs slices 4, 5 and 7, all
+   built. It no longer waits on slice 3: Kotlin's hand-off reaches the core before any suspension (What is wrong, the
+   Chief architect line on Swift submission), so this adaptor is the first, and iOS copies it.
    - Files: `android/app` (`ProcessLifecycleOwner` ON_START and ON_STOP, the default network callback, the adaptor),
      its test in `app/src/test` with the generated lifecycle fake and Turbine.
    - Done: the same five rules as slice 3, with ON_STOP sending no deadline; on the emulator a switch back within 6 s
@@ -413,8 +479,11 @@ and 7), then 9 and 10; 8 and 11 wait as each says.
 8. **The Outcome's evidence on real devices.** ios-engineer, with the device-lab engineer and V3-09's journeys.
    Starts once V1-23, `linking` and V3-04/V3-05 have landed: run each Outcome line on the owner's iPhone and the Pixel,
    record numbers and the crash list in the commit body, and close the feature on it. The Pixel's freeze is measured
-   first, both paths five times (slice 5's method); a smallest below 10 s returns `stopBound` to What is wrong. Not
-   carded: it waits on the reopen Owner line above and on other features' tickets.
+   first, both paths five times (slice 5's method); a smallest below 10 s returns `stopBound` to What is wrong. It
+   also reads the data directory's protection class on the iPhone (stamped by the security engineer), and proves
+   slices 13 and 14 with a real conversation: a system kill reopens it, a swipe opens Chats. Not carded: it waits on
+   other features' tickets (V1-23, `linking`'s link screens, V3-04, and `conversation`'s route case on both apps), and
+   on slices 3, 6, 12, 13 and 14.
 9. **iOS: going back is only the edge swipe** (V2-214). ios-engineer, Sonnet. Needs slice 1 and V3-05 (a pushed
    conversation to prove it in).
    - Files: the stack (where slice 1 put it), and `ios/Packages/Platform` if UIKit's
@@ -438,3 +507,38 @@ and 7), then 9 and 10; 8 and 11 wait as each says.
       list with each PR link or "awaiting O-2".
     - Done: judged first by RFC §5.3's steps; the lifecycle L1 tests pass unchanged, plus one showing a second
       `Background` after a `Foreground` stops the unknown-error reconnect. `mise run check`.
+12. **The core: every account a link opened is the lifecycle's to close** (V2-507). core-engineer, Opus, risk high
+    (which connections open and close, under the turn, with a caller that is not a lifecycle call). Needs nothing open.
+    - Files: `core/lifecycle/lifecycle.go` (`connected` as the set of open accounts, `away`, the link's report),
+      `core/account` (`account.go`, `link_run.go`'s `completed` step reporting through one function value),
+      `core/core.go` (the wiring), their tests, `core/flows/appsends`, and `core/harness/app` if the test needs a
+      link split around a `Background`.
+    - Done: failing tests first. In `core/flows/appsends`, two cases: a link with no `Foreground`, then `Background`;
+      and a link completed while away. In each, `Send` leaves `WAITING_NETWORK` with nothing at the phone, then the
+      phone takes it once after `Foreground`. In the lifecycle table, a `Foreground` never
+      connects a connected client and a link completed while away is disconnected at once. One L1 test shows a link
+      completing during `Close` does not deadlock. As its own commit, the table sleeps `later` only when a case has
+      steps after its concurrent calls. `mise run check`.
+    - Must not change: the schema, every bound, V2-179's outbox hold and release, `startAppSends`' setup, and the
+      flows that link with no `Foreground` (the account stays connected until the first `Background`).
+13. **iOS: after a system kill, the last chat** (V2-508). ios-engineer, risk high (a chat key on disk; the security
+    engineer reviews). Needs slice 1 (built).
+    - First: a scratch probe outside the repo shows `@SceneStorage` survives a background-and-terminate on the
+      Simulator and not a swipe in the app switcher; if not, stop here.
+    - Files: a new type in `ios/Packages/Platform` that owns the file (marker and encoded `Route.Conversation`), its
+      tests, `ios/App/RouteStack.swift` and `TelephoneApp.swift` (the scene's marker, the restore before the first
+      frame).
+    - Done: Swift Testing over a temporary directory: a launch reads and deletes the file; a matching marker restores;
+      no marker, another marker or an unreadable file restores nothing; back to Chats deletes it; a chat the core no
+      longer has opens Chats; a launch that never opens the stack leaves no file. `mise run build:ios`,
+      `test:platform:ios`, `mise run check`.
+    - Must not change: no chat key in scene storage, `UserDefaults`, a log or the restoration archive; `DataDirectory`;
+      how screens push; no lifecycle call.
+14. **Android: after a system kill, the last chat** (V2-509). android-engineer, risk high (as 13). Needs slice 13
+    as its reference.
+    - Files: `android/app`'s `RouteStack.kt` (the marker in its `SavedStateHandle`), `MainActivity.kt`, a new class
+      owning the file in `noBackupFilesDir/core`, tests in `app/src/test`.
+    - Done: slice 13's tests, in Kotlin; on the emulator a background kill and a swipe from Recents, with no chat open,
+      both open Chats. `mise run check` and `check:android`.
+    - Must not change: the backup settings and rules, the stack in the activity's `ViewModel`, routes' saved state
+      keyed by number, no chat key in saved state.

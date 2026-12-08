@@ -87,7 +87,7 @@ As built on 2026-12-04, after V2-04's three slices and their follow-ups (d316dc1
   - `chat-list` slice 1 calls one own-part rule (the chat to the top, read up to the part) from `SendViaOutbox`'s
     write transaction.
   - `conversation`'s draft slice deletes the chat's draft (`DeleteDraft`) in the same write, and keys own runs by
-    `from_me` in its slice 1. `FindOwnSender` stays until proposal 0036 is answered.
+    `from_me` in its slice 1. `FindOwnSender` stays until proposal 0041 is answered.
   - `media-and-chat-info` promotes `staged.go`'s delete-after-commit and start-time sweep to one owner in
     `core/bridge` before its slice 4 (the rule of two). Slices 8, 10, 20 and 22 below use whichever owner exists.
   - `chat-list` slice 7 and `media-and-chat-info` slice 19 ride on slice 12's command outbox.
@@ -145,6 +145,46 @@ As built on 2026-12-04, after V2-04's three slices and their follow-ups (d316dc1
       lifecycle does not know it holds (`l.connected` false), so the OS suspends a live socket, and the next Foreground
       connects a client that is already connected. That is `app-lifecycle`'s (hand-off below), and slice 4 does not
       wait on it.
+    - Built (mautrix-engineer, 2026-12-08, V2-179). That lifecycle gap now costs sends. The Foreground connects a
+      client that is already connected, so whatsmeow answers `ErrAlreadyConnected`, and mautrix-whatsapp reports
+      `UNKNOWN_ERROR` (`connector/client.go:273`). Slice 4's rule holds the login on that state.
+      `unknown_error_auto_reconnect` stays unset (`core/networks/whatsapp/config/config.go:70`), so the hold lasts
+      until the next Background disconnects the login and a Foreground connects it. The replay hit this:
+      `startAppSends` linked with no Foreground before it. It now sends Foreground first, as both apps do once Start
+      answers (`ios/.../Platform/CoreStart.swift#sendForeground`, `android/.../app/CoreStart.kt:63`). Linking needs an
+      active screen, so no app path links before a Foreground. The replay's setup changed and its assertions did not.
+      A Wake refresh leaves `l.connected` true, so the next Foreground probes rather than reconnects. `app-lifecycle`
+      should still treat a client that is already connected as connected, so no Foreground reports an error over a
+      live socket.
+    - The slice's design did not hold in two places, and the security review (V2-179 verdict, 2026-12-08) found both.
+      As built:
+      - "The release needs no new code" was wrong. bridgev2 delivers a state after the call that sent it, from a
+        queue (bridgestate.go:354-379), and retries a failed write 2 s and then 4 s later. KeepAliveRestored also
+        sends Connected at any moment (handlewhatsapp.go:250). So a Connected can land after `HoldOutbox` and let a
+        disconnected login go. `outboxHolds` therefore keeps the lifecycle's mark (`parked`) apart from the reported
+        state. `HoldOutbox` sets the mark, a new `Connector.ReleaseOutbox` clears it, and a reported Connected lets a
+        login go only when it carries no mark. The lifecycle calls `ReleaseOutbox` just before each connection it
+        opens (`connectAccounts`, a doorbell's pass) and `HoldOutbox` once each ends (`disconnectAccounts`, after
+        `runBackgroundSync`), through `Service.parkOutbox`.
+      - "HoldOutbox in `disconnectAccounts` only" was too narrow. A doorbell's pass reports Connected (WhatsApp's
+        `ConnectBackground`, `handlewhatsapp.go:178`) and ends with a disconnect that reports no state
+        (`connector/client.go:340`), so the outbox holds after it too.
+    - mautrix-whatsapp reports a live connection as `TRANSIENT_DISCONNECT` with `wa-phone-offline` once the phone has
+      been unseen for 12 days (`WhatsAppClient.FillBridgeState`, phoneping.go:33-37, upstream's own TODO calls it
+      wrong). WhatsApp still takes this device's sends then, so holding them would be a regression. The network says
+      which states keep a live connection: `bridge.Network.Live` (a `LiveState`), set by
+      `core/networks/whatsapp#isLiveWithPhoneOffline`. `core/bridge` names no network's error code. The upstream fix
+      (have `FillBridgeState` keep Connected and say the warning another way) needs the owner's go-ahead to publish
+      and would let the hook go.
+    - `isSignedOut` moved from `outcome.go` to `bridge.go`, beside `SendBridgeStatus`, its second reader.
+    - V2-179's Done when asks for the replay to pass "unchanged". Its shared setup changed (above), and its assertions
+      did not; the ticket's wording should say so.
+    - A risk for slice 6. A login that reported Connected but whose client still says it is not logged in has each
+      refused send woken again by the `ErrNotLoggedIn` branch's wake: flush, refusal, wake, flush. Today the door's
+      `sendGap` paces this loop to one hand-over a second until the client's next state holds or signs out the login.
+      Slice 6 deletes `sendGap`, which makes the loop unpaced. Slice 6 should wake from the refusal only on a let-go
+      that came after the hand-over began, for example a per-login connect count read before `handOver` and compared
+      after it.
   - Slice 4's rule to queue every disconnected login also covers `StateBadCredentials`. The unchanged
     `TestASendOfASignedOutLoginFailsRatherThanWaits` passes and requires `FAILED_RETRYABLE` for that state.
     The slice needs a claim-time rule for signed-out accounts if that behavior is to be preserved without a hand-over.
@@ -366,10 +406,10 @@ As built on 2026-12-04, after V2-04's three slices and their follow-ups (d316dc1
   Answered (mautrix-engineer, 2026-12-05): `notifications` builds the move; no slice here moves recovery (Design,
   "Process death"). Slices 8, 12 and 23 change what recovery does wherever it stands when they land.
 - Chief architect: the user's own rows need no sender. Timeline runs could key own rows by `from_me`, which deletes `FindOwnSender` and the empty sender in a chat with no message of the user's from another device (core/store, `conversation`).
-  Ruled (chief architect, 2026-12-04): proposal, `docs/proposals/0036-the-users-own-messages-are-known-by-from-me.md`. The line misses the memory windows: an own row's sender is how ingest, replyability and Remember tell the owner's messages (the `self` lists), and an empty one already gets its window refused by `WindowMessage.sender`'s `min_len: 1`, a bug the proposal's first step proves with a test. Meanwhile `conversation` may key own runs by `from_me` in its slice 1, and `FindOwnSender` stays until the memory and AI engineer answers.
-  Answered (mautrix-engineer, 2026-12-05): no slice here touches `FindOwnSender` until 0036 is decided; its steps
+  Ruled (chief architect, 2026-12-04): proposal, `docs/proposals/0041-the-users-own-messages-are-known-by-from-me.md`. The line misses the memory windows: an own row's sender is how ingest, replyability and Remember tell the owner's messages (the `self` lists), and an empty one already gets its window refused by `WindowMessage.sender`'s `min_len: 1`, a bug the proposal's first step proves with a test. Meanwhile `conversation` may key own runs by `from_me` in its slice 1, and `FindOwnSender` stays until the memory and AI engineer answers.
+  Answered (mautrix-engineer, 2026-12-05): no slice here touches `FindOwnSender` until 0041 is decided; its steps
   in `core/bridge` become a slice then.
-  Decided (chief architect, 2026-12-07): 0036 is accepted (its status line). Card the `core/bridge` slice at your next return (`SendViaOutbox` writes no sender, `FindOwnSender` goes); nothing waits on it, since V2-346 stops windows reading an own row's sender.
+  Decided (chief architect, 2026-12-07): 0041 is accepted (its status line). Card the `core/bridge` slice at your next return (`SendViaOutbox` writes no sender, `FindOwnSender` goes); nothing waits on it, since V2-346 stops windows reading an own row's sender.
   Answered (mautrix-engineer, 2026-12-08): slice 27 (V2-487), carded. It needs V2-346: before V2-346, an own row with no sender
   gets its whole window refused (`WindowMessage.sender`'s `min_len: 1`), which today happens only in a chat with no
   other-device message of the user's.
@@ -649,7 +689,7 @@ functions of `core/bridge/outbox.go`, so each waits on the one before.
       100 MiB where the source states none.
     - Done when: a 300 MiB file sends to the fake within the phone's memory budget (`core/harness/budget`). The PR is
       the owner's to send (O-2).
-- **27. A send from this phone keeps no sender id: the user's own rows are known by `from_me`** (proposal 0036, step 2's
+- **27. A send from this phone keeps no sender id: the user's own rows are known by `from_me`** (proposal 0041, step 2's
     outbox half). V2-487. Risk medium. Needs V2-346 (`memories` slice 24), which stops windows reading an own row's
     sender.
     - `core/bridge/outbox.go#Connector.SendViaOutbox` writes the row with no sender. Delete `FindOwnSender` (its query

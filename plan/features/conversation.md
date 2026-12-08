@@ -116,11 +116,11 @@ How it works today, layer by layer.
   C150). `TimelineRow.Reaction` also cannot say which reaction is the user's own, so CH-6's "remove their own" has
   nothing to act on. Redesign: the row carries its reactions, ordered by count and then first use (the order
   `count.reactionsShown` assumes), each with `mine`, and `edited`. Slice 1.
-- **Own runs split in two** (from `sending`'s line and proposal 0036). `isSameRun` compares senders, and the user's
+- **Own runs split in two** (from `sending`'s line and proposal 0041). `isSameRun` compares senders, and the user's
   rows can carry two ids, the phone number and the LID, so one person's messages break into runs that WhatsApp draws as
   one. The chief architect allows conversation to key own runs by `from_me` now. Two own rows join a run whatever
   their ids, and other rows join by sender. Slice 1. `FindOwnSender`, `ListSelfSenders` and the memory windows wait
-  on 0036.
+  on 0041.
 - **Capabilities allow nothing.** A composer driven by capabilities would hide Send, Attach, React and Reply in every
   chat. Until it is fixed, an app has to ignore capabilities, which is the network-name habit RFC §5.5 forbids. The
   rows must come from bridgev2's room features.
@@ -390,7 +390,7 @@ Every other slice runs on the small model, and goes up once if its gate fails tw
        reads one row past each edge, so the window's oldest row has its neighbour too. A row with no row before it is
        the chat's first and opens a day.
    - In `isSameRun`, two rows that are both `from_me` join a run whatever their senders. Other rows join by sender
-     as today. The day rule is unchanged. This is proposal 0036's run half, allowed now.
+     as today. The day rule is unchanged. This is proposal 0041's run half, allowed now.
    - Read reactions for the whole window in one query, as `readQuotedParts` does.
    - Done when:
      - unit tests in `core/store/timeline_test.go` cover the order, `mine`, edited, a day boundary in a non-UTC zone,
@@ -398,7 +398,7 @@ Every other slice runs on the small model, and goes up once if its gate fails tw
      - a flow test in `core/flows/phonesends` shows a reaction and an edit from the WhatsApp harness on the row;
      - `timeline_bench_test.go` at window=200 is no worse than 20% over main.
    - Must not change: `buildQuote`, the key format, `store.Diff`, or the run rule for rows not the user's. Must not
-     touch `FindOwnSender`, `ListSelfSenders` or `core/store/window.go`, which wait on proposal 0036.
+     touch `FindOwnSender`, `ListSelfSenders` or `core/store/window.go`, which wait on proposal 0041.
 2. **Moved: `sending`'s slice 11 (V2-181)** maps capabilities, with `Send`'s refusals. The number stays so other files'
    references hold.
 3. **One draft per chat, in the core.** Big model. **V2-199.**

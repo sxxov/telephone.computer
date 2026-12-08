@@ -22,8 +22,8 @@ log, and screenshots and recordings that show it stay in a git-ignored `docs/scr
 the test number's DM and group from the primary, writes what the owner sends, and to which chat, as Owner steps under
 "## Owner actions due" in `docs/scratch/dispatch/digest.md`, and parks until the owner says it is sent. In one DM and
 one group with the test number:
-- before our phone links, the owner sends one message and the primary sends 60 short fillers after it, so the first
-  backfill (50) leaves it out; after the link, the owner replies to it, and sends a text, a formatted text and a
+- before our phone links, the owner sends one message and the primary sends 30 short fillers after it, so the first
+  backfill (20) leaves it out; after the link, the owner replies to it, and sends a text, a formatted text and a
   voice note; edits one; deletes one for everyone; reacts; rings once and hangs up;
 - in the group, the owner renames it, changes its photo and turns on disappearing messages; the primary removes the
   owner and adds them back (two accounts are all there are; a third member's ticks are slice 28's, over the fake);
@@ -47,7 +47,7 @@ Until each lands, the core's half is proved over the fake WhatsApp (`core/harnes
 
 ## Design
 
-As built on 2026-12-07, on mautrix-whatsapp v0.2611.0, mautrix-go v0.33.0 and whatsmeow 19d61352436f, each with
+As built on 2026-12-08, on mautrix-whatsapp v0.2611.0, mautrix-go v0.33.0 and whatsmeow 19d61352436f, each with
 the carried patches below.
 
 - **The shape (RFC §5.3).** WhatsApp reaches the core only as bridgev2 events. `core/networks/whatsapp` gives
@@ -96,12 +96,14 @@ the carried patches below.
   connects, or probes every login with whatsmeow's keepalive (patch whatsmeow 0001) and resets on a failure;
   `NetworkChanged` resets; a reset reconnects a client asleep in its backoff at once (patch whatsmeow 0004, V2-117).
   Every bridge state reaches `SendBridgeStatus`, which keeps only its `StateEvent` and the login's name.
-- **History.** The backfill queue runs uncapped and manual, 50 messages at first per chat, older on demand
-  (`config.BuildBridge`); a lost blob is asked for again (mautrix-whatsapp 0008, whatsmeow 0005). `UnreadHoursThreshold`
-  is 0, so no backfill is force-marked read for its age (CH-1). `history-ring` owns what is drawn of it.
-- **Carried patches (19):** mautrix-whatsapp 0002, 0005–0012; whatsmeow 0001–0005; mautrix-go 0001–0005. mautrix-whatsapp
-  0012 is a backport of a change upstream merged (`befe5f4`, after v0.2611.0), dropped at the bump to the first release
-  holding it; the other 18 are "Upstream: not sent". By the owner's ruling on O-2 (2026-12-07), nothing goes upstream
+- **History.** The backfill queue runs uncapped and manual, 20 messages at first per chat (the owner's ruling,
+  2026-12-07; `bridge.InitialBackfill`, which is 50 until slice 34 lands), older on demand (`config.BuildBridge`);
+  a lost blob is asked for again (mautrix-whatsapp 0008, whatsmeow 0005). `UnreadHoursThreshold` is 0, so no
+  backfill is force-marked read for its age (CH-1). `history-ring` owns what is drawn of it.
+- **Carried patches (17):** mautrix-whatsapp 0002, 0005, 0006, 0008–0012; whatsmeow 0001, 0003–0005; mautrix-go
+  0001–0005. whatsmeow 0002 and mautrix-whatsapp 0007 went with the account-wide full-history link (`linking`'s
+  V2-436, cff7ce2c9). mautrix-whatsapp 0012 is a backport of a change upstream merged (`befe5f4`, after v0.2611.0),
+  dropped at the bump to the first release holding it; the other 16 are "Upstream: not sent". By the owner's ruling on O-2 (2026-12-07), nothing goes upstream
   until the app is fully built and the owner has verified each bug; we carry them meanwhile.
 - **Apps and server.** Both apps' design systems draw `deleted`, `edited` and the ticks (`Bubble.swift`, `Bubble.kt`),
   but no screen shows a chat yet. The server serves `DeleteSource` (`server/chats/forget.go`), and nothing in the core
@@ -128,7 +130,7 @@ the carried patches below.
   moves `user_portal.last_read`, forward only, on the user's own remote read, a backfill's `ReadUpTo` (also before the
   batch) and a backfill sent `MarkRead`; mautrix-whatsapp 0010 answers a position before the batch when more are
   unread than it holds (`history_test.go#TestAFirstReadHereReadsEveryMessageTheUserHadNotRead`). What stays wrong:
-  - A chat with more unread than its first 50: the older unread the queue brings later sit before the position, so a
+  - A chat with more unread than its first backfill brings: the older unread the queue brings later sit before the position, so a
     read here sends them no receipt and their sender keeps grey ticks. Slice 13 (V2-268) makes mautrix-whatsapp's
     answer the position from the unread count, not from the batch, and its test covers it.
   - `callReadReceiptHandler` still writes the position unconditionally (upstream `Put`), so a read here of an older
@@ -140,12 +142,12 @@ the carried patches below.
   - Not proved over a real phone or the test number, and the fake serves no group receipt, so a group's per-sender
     reads are untested. Slice 30 records both on the test number, with the owner's account reading.
   - The test sits in `core/networks/whatsapp/history_test.go`, not `core/flows/`: it needs `linkHistory`'s
-    pairing-history fixtures, which no harness package offers yet. Slice 32 moves it with the other three, once the
-    Chief architect line on the harness's log sink is ruled; its read goes over `Services` once `ChatService.MarkRead`
-    is served (V2-193).
+    pairing-history fixtures, which no harness package offers yet, and it reads through the Matrix side's
+    `ReadViaOutbox`, which no core RPC serves until `ChatService.MarkRead` (V2-193). Slice 36 (V2-505) moves it then,
+    over slice 32's helpers.
 - **An unread count is a count of rows, and backfilled history never adds to it.** `updateChat` counts only parts
-  after where the chat ended before the write. A chat with 80 unread whose first backfill brought 50 shows 50 for good,
-  though the queue later brings the other 30. Redesign, ruled: the chat keeps the user's read position, and unread is
+  after where the chat ended before the write. A chat with 30 unread whose first backfill brought 20 shows 20 for good,
+  though the queue later brings the other 10. Redesign, ruled: the chat keeps the user's read position, and unread is
   what it received after that position, recomputed on every write that touches the chat. This deletes `NoteMessages`'
   unread sum and `arrivalWrite.before`'s part in unread (slice 13).
   - When the phone's unread count exceeds the first batch, mautrix-whatsapp gives no `ReadUpTo`, and a position just
@@ -153,7 +155,15 @@ the carried patches below.
     on a held part at or before it, and none is held. So the Matrix side takes the position as a time through an
     optional `MatrixAPI` interface beside `StreamOrderReadingMatrixAPI` (`portal.go:4078-4084`), and mautrix-whatsapp
     computes it from the conversation's unread count and the phone's buffered messages, not from the batch.
-  - `chat-list`'s slice 1 (V2-234) has landed on today's anchor, so slice 13 (V2-268) can start.
+  - `chat-list`'s slice 1 (V2-234) has landed on today's anchor; slice 13 (V2-268) now waits only on slice 32 (its
+    flow test uses `pushReceived` from the harness) and slice 34 (the first backfill's size its test is written to).
+- **The first backfill is 50 messages; the owner ruled 20** (2026-12-07, a digest line). `bridge.InitialBackfill`
+  (`core/bridge/bridge.go`) sets bridgev2's `MaxInitialMessages` and mautrix-whatsapp's
+  `Backfill.Threads.MaxInitialMessages` (`config/config.go`), so one constant changes: slice 34 (V2-490). Slice 13's
+  test, the Outcome's fillers and slices 22 and 30 are written to 20 now; slice 30 waits on slice 34 so its recording
+  links at 20.
+  - Line for `history-ring`: slice 34 here changes the constant, so your own return on the ruling need not card it;
+    what is drawn of the first screen stays yours.
 - **A removal left "This message was deleted" for a delete for me, a disappeared message and an opened view-once.**
   Shipped (V2-248, 5656f37a1; V2-250, d44fc8f4c): `writeRedaction`'s three ways (Design), with mautrix-whatsapp 0011
   and mautrix-go 0005 setting the flag; over the fake, `history_test.go`'s
@@ -194,8 +204,9 @@ the carried patches below.
   `core/flows/phonesends` (`TestAChatMarkedUnreadOnThePhoneIsUnreadHereUntilItIsMarkedRead`, over
   `core/harness/phone/history.go`), as proposal 0029 places a behaviour. The delete-for-me, disappearing,
   delete-for-everyone and first-read tests are behaviour tests in the same wrong place. A flow cannot read the core's
-  log, so moving them loses their "nothing logged an error" checks unless the harness gets one (Chief architect line
-  below). From now on every slice here names a `core/flows/` folder for a behaviour, never `history_test.go` or
+  log, so moving them loses their "nothing logged an error" checks unless the harness gets one (the Chief architect
+  line below, ruled 2026-12-08: it does). Slice 32 moves the three removals and slice 3's old-chat test; slice 36
+  moves the first read once a flow can read. From now on every slice here names a `core/flows/` folder for a behaviour, never `history_test.go` or
   `whatsapp_test.go`.
 - **Notices.** `conversation` left me the call on what the store keeps ("No notice reaches the timeline"). There are
   two kinds, and today they are handled the other way round from what the timeline needs.
@@ -260,11 +271,15 @@ the carried patches below.
   Read receipts and formatting wait on V2-107's case. "Fails without its fix" cannot hold for a fix that removed our
   code; the done condition becomes "a replay asserts the behaviour". V1-14's redelivered edit, which V2-103 also
   carried, waits on a ruling (Chief architect line below), so it is slice 24, apart.
-- **Nineteen patches carried, none sent.** The RFC says the count only shrinks; it went from 0 to 19 in five weeks,
-  and slices 13, 15, 19, 25 and 31 add about six more. Each bump rebases all of them (slice 21). The owner ruled on
+- **Seventeen patches carried, none sent.** The RFC says the count only shrinks; it went from 0 to 19 in five weeks,
+  then to 17 when the account-wide full-history link went (`linking`'s V2-436), and slices 13, 15, 19, 25 and 31 add
+  about six more. Each bump rebases all of them (slice 21). The owner ruled on
   O-2 (below): we carry them until the app is fully built, then the owner verifies each bug before any goes upstream.
   So every upstream slice keeps its PR text in the patch header, ready for that review, and reads upstream main
   first, since one (0012) had already merged.
+  - Ruled (owner, 2026-12-07, `linking`'s line): whatsmeow 0002 and mautrix-whatsapp 0007 go with the account-wide
+    full-history link, and `linking` cards the deletion.
+    Answered (mautrix-engineer, 2026-12-08): it landed (V2-436, cff7ce2c9); the count is 17 under Design.
 - **Patch numbers collide between features' files.** `sending` names whatsmeow 0006, `linking` mautrix-whatsapp 0010,
   `chat-list` two more. Rule: a slice takes the next free number in its module's folder when it commits; a number in a
   feature file is a placeholder, and the later merge renumbers.
@@ -359,6 +374,13 @@ the carried patches below.
   WhatsApp flow after pairing finds them. Slice 32 does both, and with them promotes the "start a core over the fake's
   WhatsApp and link it by code" setup that `core/flows/phonesends` (`linkCore`), `appsends` and `linking` each repeat
   (V2-251's suggestion) to one harness helper; not `core/harness/app`, which `core`'s own tests import.
+  Answered (mautrix-engineer, 2026-12-08): slice 32 is rewritten to it and carded (V2-489, Opus: the core's log
+  writer changes hands). Two constraints shape it. `core/networks/whatsapp`'s tests are internal and import
+  `core/harness/phone`, so that package cannot import `core` or the WhatsApp network: the phone's half (pushing
+  pairing history, `sendFromPhone` as a `Phone` method) moves there, and the link helper goes in a new harness
+  package beside it. And the first-read test reads through `ReadViaOutbox`, which no core RPC serves before V2-193,
+  so slice 32 moves the three removals and slice 3's old-chat unread test to `core/flows/phonesends`, and slice 36
+  (V2-505) moves the first read after V2-193. Slice 13 (V2-268) waits on slice 32.
 - From the maintenance break (V2-429, 2026-12-08), for `core/harness/phone`; the first slice that needs each builds it:
   - V2-246: the fake answers a `privacy` get with 501 (`phone.go` `answerInfoQuery`), so `MarkRead` never sends
     `read-self`; answer it with settings a test can set.
@@ -367,6 +389,9 @@ the carried patches below.
     and leave `ServePhoneMessage` to replays.
   - V2-110: `serveSession` routes each query through a nested switch on xmlns and child tag; the next slice to add an
     IQ makes it a table of (xmlns, child tag) to handler, so each later IQ is one row.
+  Answered (mautrix-engineer, 2026-12-08): the `Phone` send method is slice 32's (V2-489), since the tests it moves
+  use `sendFromPhone`. The `privacy` answer is slice 13's (V2-268) if its reads need `read-self`, and it builds the
+  IQ table first; otherwise both go to slice 28 (V2-272), whose group-info query is the next IQ.
 - Doubt (chief architect, V2-429, 2026-12-08), to prove by replay before any fix: bridgev2 keeps a reaction's sender as
   a reference to a ghost row, and refuses to save a reaction whose sender has none (foreign keys on, as the app opens
   the network's database). mautrix-whatsapp sends the user's reaction as their LID everywhere but a phone-number DM
@@ -375,6 +400,8 @@ the carried patches below.
   user's LID ghost row, the reaction may go to WhatsApp unsaved: the same reaction then goes twice, and taking it back
   finds nothing to remove. The core/bridge tests met exactly this with a chat that named no members. If a replay shows
   it, the fix is upstream's (AGENTS.md), and the mautrix engineer checks upstream first.
+  Answered (mautrix-engineer, 2026-12-08): slice 35 (V2-491) is the proof, over slice 28's group on the fake, with
+  no patch; if it fails, the failure goes here and the upstream fix is sliced from it.
 - Chief architect, with the security engineer: V1-14's redelivered edit (slice 24) needs the fake to open an edit re-sealed under the scrubbed recording's synthetic `messageSecret`, which today's whatsapptest strips before a send. Keeping that synthetic secret in a recording and in the fake: allowed, or does the replay build its own secret at run time? Rule before slice 24.
 
 ## Slices
@@ -399,8 +426,8 @@ message, V2-250 (d44fc8f4c, mautrix-whatsapp 0011, mautrix-go 0005); slice 23, a
 unread here, V2-251 (43fb5ea06, mautrix-whatsapp 0012).
 
 Listed in build order, each with its ticket. The numbers are names other features' files cite, so they never change;
-new slices take the next number. Opus runs a slice with `risk: high` (an upstream patch, the erase path, the memory
-windows or a recording); every other slice runs on the small model.
+new slices take the next number. Opus runs a slice with `risk: high` (an upstream patch, the erase path, the core's
+log, the memory windows or a recording); every other slice runs on the small model.
 
 - **29. WhatsApp's answers to this file's open questions, read off the primary with the owner sending.** V2-424. The
   product steward, small model. Needs nothing.
@@ -421,6 +448,21 @@ windows or a recording); every other slice runs on the small model.
   - mautrix-go: `DisappearLoop` makes its context in `StartConnectors`, before the goroutine.
   - Test first: an at-once stop passes 200 runs under synctest. Then delete the wait at `chats_test.go:114`.
   - Must not change: when the loop runs.
+- **32. A flow links a core over the fake WhatsApp in one call and checks its log, and the pairing-history behaviour
+  tests move there.** V2-489. Opus: the core's log writer changes hands. As the chief architect ruled (V2-429).
+  - `core.New` takes its log's writer from its caller (`core/api` passes `io.Discard`, a flow `sink.New(t)`), and
+    `core/core.go`'s `logOutput` goes.
+  - The phone's half of `linkedHistory` (`pushReceived` and what it calls) and `sendFromPhone` (as a `Phone` method)
+    move to `core/harness/phone`, which must not import `core` or the network (an import cycle with
+    `core/networks/whatsapp`'s internal tests).
+  - One helper in a new harness package beside `phone` (not `core/harness/app`) starts a core over the fake's
+    WhatsApp and links it by code; `phonesends`' `linkCore`, `appsends`' and `linking`'s setups convert to it.
+  - The delete-for-me, disappearing, delete-for-everyone and old-chat-unread tests move to `core/flows/phonesends`
+    over the core's services, each keeping its log check. The first read waits for slice 36.
+  - Must not change: what each test asserts; the apps' log.
+- **34. A chat's first backfill brings its latest 20 messages.** V2-490. Small model. The owner's ruling.
+  - `bridge.InitialBackfill` becomes 20; tests read the constant, and no literal of the old size is left in `core/`.
+  - Must not change: the queue's batches, the on-demand size (`older = 50` is that), `UnreadHoursThreshold`.
 - **9. A row keeps its kind: message, notice, call or event.** V2-254. Opus: the memory windows. `conversation`'s
   owner reviews the schema.
   - Schema commit: `TimelineRow.kind` and `MessageSummary.kind` (`MESSAGE`, `NOTICE`, `CALL`, `EVENT`) and a `call`
@@ -472,11 +514,12 @@ windows or a recording); every other slice runs on the small model.
     delivered the same, from per-member delivery receipts.
   - Done when a part in a three-person group stays delivered after one read and turns read after the second.
   - Must not change: a DM's ticks; statuses only move forward.
-- **13. Unread is counted from the chat's read position.** V2-268. Opus: store and upstream. Its needs, 8 (V2-68) and
-  `chat-list`'s slice 1 (V2-234), have both landed.
-  - Test first, over the fake in a `core/flows/` folder: a chat the phone gives 60 unread, whose first backfill brings
-    50, shows 60 once the queue brings the rest, and a read here sends reads for all 60. Today it shows 50 and the
-    older 10 get no read.
+- **13. Unread is counted from the chat's read position.** V2-268. Opus: store and upstream. Needs 8 (V2-68) and
+  `chat-list`'s slice 1 (V2-234), both landed, and 32 and 34 (V2-489, V2-490).
+  - Tests first, sizes from `bridge.InitialBackfill`: a chat the phone gives 30 unread, whose first backfill brings
+    20, shows 30 once the queue brings the rest (a flow in `core/flows/phonesends`), and a read here sends reads for
+    all 30 (a case of the first-read test, which stays in `history_test.go` until slice 36). Today it shows 20 and
+    the older 10 get no read.
   - A whole-row delete recomputes unread too.
   - mautrix-go: the optional `MatrixAPI` interface for a read position as a time, which `markBackfillReadUpTo` calls
     when no held part is at or before it. mautrix-whatsapp: the position from the conversation's unread count over
@@ -511,9 +554,20 @@ windows or a recording); every other slice runs on the small model.
     receipt with its participant (`add-tool-test`).
   - Over the fake, in a `core/flows/` folder: the group's members are kept, the rename and add are one `EVENT` row
     each, and a sent part turns read only after both other members' reads.
+- **35. A reaction the user sends in a phone-number group is saved once and can be taken back.** V2-491. Small model,
+  no patch. Needs 28 and 32. The chief architect's Doubt, proved before any fix.
+  - In `core/flows/appsends`, over 28's group addressed by phone number with no LID chat yet: `React`, the same
+    reaction again, then its removal; the fake gets one reaction and one removal, and nothing logs an error.
+  - If it fails, the failure goes under What is wrong and the upstream fix is sliced from it; nothing is patched or
+    worked around here. A control with the user's LID ghost present tells the Doubt from another cause.
+- **36. A first read through the app's `MarkRead` turns every unread message blue, proved in a flow.** V2-505. Small
+  model. Needs 32, 13 and `sending`'s V2-193 (`MarkRead`).
+  - `TestAFirstReadHereReadsEveryMessageTheUserHadNotRead`, with slice 13's 30-unread case, moves to
+    `core/flows/phonesends` and reads through `Services.Chat.MarkRead`; `readNewestHere` goes.
+  - Must not change: what it asserts.
 - **30. The Outcome's script, sent by the owner to the test number, is recorded and replays through
   mautrix-whatsapp.** V2-425. Opus: a recording of real content; the security engineer stamps each case. Needs V2-107
-  (devclient).
+  (devclient) and 34 (V2-490), so the link backfills 20.
   - `record-a-replay-case`, one case per run, at human pace, with the owner's account sending as the Outcome says:
     the DM script, the group script, a reply naming its target in the other id form (PN or LID; on a miss, record it,
     and `AltTargetFindingNetworkAPI` is its own slice), and whether pairing history carries a disappearing message
@@ -535,7 +589,7 @@ windows or a recording); every other slice runs on the small model.
   slice 30 (V2-425), slices 11–14, 18, 25 and 28 (V2-94, V2-256, V2-257, V2-268, V2-262, V2-426, V2-272), the chat
   screens (`conversation`'s V3-05, V2-202 and V2-211; `chat-list`'s V3-04, V2-267 and V2-269), the link screens
   (`linking`'s V2-398 and V2-399) and the install on the owner's iPhone (V1-23); `conversation`'s slice 18 joins its
-  needs once carded. No second account to wait for: the owner sends, and the reply's target and its 60 fillers go
+  needs once carded. No second account to wait for: the owner sends, and the reply's target and its 30 fillers go
   before the links.
   - As written under Outcome, both phones linked at once so one run of the owner's sends serves both; the owner reports
     the five blue ticks as an Owner step. A table under Design, "The Outcome, as proved", one row per Outcome line and
@@ -560,12 +614,6 @@ Not carded, each with what it waits on:
     behaviour changes for the product steward.
   - Done when `mise run gate` passes on the bump and the patch count is what it was less the merged ones.
   - Must not change: the config overrides beyond what the new example config forces; each is golden-diffed.
-- **32. The behaviour tests leave `history_test.go` for `core/flows/`.** Small model. Waits on the Chief architect
-  line on the harness's log sink.
-  - Promote `linkedHistory` and `pushReceived` to `core/harness/phone` (`add-tool-test`), then move the delete-for-me,
-    disappearing, delete-for-everyone and first-read tests to a `core/flows/` folder over them, keeping or dropping
-    the "nothing logged an error" check as ruled.
-  - Must not change: what each test asserts.
 - **33. Each carried patch, listed with its bug for the owner's review.** Waits on the app being fully built (the O-2
   ruling).
   - One table: each patch, the bug it fixes as a person sees it, how to see it on the test number, and its PR text.

@@ -537,6 +537,27 @@ the self chat cannot be muted.
   - Bench (M4 Pro, first snapshot of 1000 of 3100 chats): All 8.5-9.5 ms, a Space naming 1000 chats one by one
     5.5-5.7 ms, so no table; the counts with that Space 0.8 ms. `Spaces.ListSpaces` was added for the counts' rows.
   - A held state that names a Space the phone has no chats for gives an empty list and a count of zeros.
+- **Built (V2-237): slice 3, the row.** Branch `t3/v2-237-the-chat-row-shows-what-whatsapp-s-row-s`, tip b803a8aa7.
+  Differences from this file's text, and what a later slice should know:
+  - `UnreadBadge(nil)` is the marked-unread dot, at the count's least size (20 on Android's snapshot, the same capsule
+    as the count). The ink is the accent whether muted or not. A marked chat with a count draws the count alone.
+    The dot's spoken label is "Marked unread" (a new `ds_marked_unread` string on Android).
+  - iOS's tick mirroring was `TickShape` flipping in a right-to-left layout, not the row's position (the ticks were
+    already at the leading edge). `TickShape` now has a fixed layout direction. The ink also shifts by 0.08 em in a
+    right-to-left layout, because the mirror had been giving the gap beside the words and the fixed shape touched the
+    text without it. This is at the owning component, so right-to-left bubbles' ticks are unmirrored too (no board
+    image of one changed, since none is drawn).
+  - `placeholder` is gone from `ChatListRow` on both platforms, not only `skeleton`: its only other caller was the
+    ContentSwitch board. That board (both platforms) now shows `BubbleSkeleton` becoming a `Bubble`, on the person's
+    own side: a bubble of someone else's, in the largest text, failed the audit's contrast on its time, which a probe
+    could not explain (the same bubble passes on the Bubble board).
+  - `SummaryLine` no longer picks between the long and the short form. Quote and ReplyStrip share it, so a quoted voice
+    note ellipsises at the largest text ("Voice message (0:…") where it showed "0:07". WhatsApp's quote not checked.
+  - lint.yml's `dynamicType` keeps (SummaryLine, Quote, ReplyStrip, ChatListRow boards) excused `ViewThatFits`; the
+    audit reports no such finding without it, so the section went. `textClipped` keeps stay: they are about two-line
+    previews and glyph labels.
+  - The art director's pass on the changed images is what the branch waits on (the iPhone recordings may revise the
+    right-to-left and the muted-dot answers as one re-record).
 
 Owner: a Space's view of the list (CH-14's pills; the chief architect left what it shows to you) needs two calls. First, each pill's count is (a) its chats with unread, as WhatsApp's chips and Archived row count, or (b) its unread messages. Second, an archived chat assigned to a Space is (a) kept in the archive alone, or (b) shown in the Space's view too. Meanwhile (a) and (a), which V2-265 builds; either change is one query to undo.
   Ruled (owner, 2026-12-07): (1)(a), its count is chats with unread; (2)(a), an archived chat assigned to a Space stays in the archive alone. Both as built (V2-265).
@@ -585,6 +606,19 @@ Chief architect (joins `conversation`'s per-chat commit filter line, already in 
     flow over it shows an unread count; `core/flows/appsends/chatorder_test.go` runs over `network.Connector` for lack
     of a `ServeContactMessage` (a DM from a second JID). The first slice that needs an arrival in a flow adds it to
     `core/harness/phone`.
+
+- **Built (V2-274): slice 20, the draft in the row.** Branch `t3/v2-274-a-chat-s-unsent-draft-shows-in-its-row-a`.
+  Differences from this file's text, and what a later slice should know:
+  - `ListInbox` returns `activity_ts`, the later of `chat.sort_ts` and the draft's `saved_ts` (migration 0016,
+    written by `store.SetDraft` from the core's clock), and `draft`, the text. It joins only a draft that holds text, so
+    a reply-only draft changes nothing. Order and `last_activity_at` use `activity_ts`; nothing is written to `chat`.
+  - A chat with a message previews the draft; a chat with none keeps `Empty` and takes the draft's time and place. A
+    chat with `sort_ts > 0` and no message (none known) would also keep `Empty`.
+  - A pinned chat keeps its rank, and its row's time shows the draft's time. Not checked on WhatsApp: a draft in a
+    pinned or an archived chat, a long draft's truncation.
+  - "Draft:" is `accentFill`, which is near-black or near-white in this palette, not WhatsApp's green (C135).
+  - Bench (M4 Pro, machine busy, so noisy): 3000 chats 12.7-15.2 ms before, 15.6-16.8 after. The join is the likely cost;
+    `ListInbox` still sorts every chat before `LIMIT` (V2-429's plan-reading item).
 
 ## Slices
 

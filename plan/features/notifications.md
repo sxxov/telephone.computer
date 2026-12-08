@@ -9,7 +9,7 @@ status: building
 "When someone messages me, my phone shows who it is and what they said, the way WhatsApp would, within a couple of
 seconds, even with the app closed or swiped away. Muted chats stay quiet. While I'm in the app, other chats still
 ping me and the one I'm reading doesn't. Tapping a notification opens that chat. The push that wakes my phone carries
-nothing anyone can read."
+nothing anyone but my phone can read."
 
 Proof, with one real WhatsApp account linked in v3 on each device: the test number on the Pixel (D8), and the owner's
 iPhone once O-6 exists.
@@ -24,14 +24,20 @@ iPhone once O-6 exists.
   - A chat read on the primary phone loses its notifications.
 - **App open (NO-3).** A message in another chat notifies with sound and vibration, the open chat stays quiet, and a
   tap opens the chat.
-- **Previews off on this device.** The notification shows what WhatsApp on iOS shows with previews off (see the Owner
-  line).
+- **Previews off on this device.** The notification shows the sender and no text, as WhatsApp on iOS does (owner,
+  2026-12-07).
 - **iOS, on the owner's iPhone after O-6.** The same script, with the app suspended and with it swiped away.
   - No `0xdead10cc` appears in the device's crash list.
   - The extension's peak memory footprint is recorded against its limit.
-  - Muted chats behave as the owner chose at O-6.
-- **NO-4.** One doorbell captured at the server's gateway call holds only `{"doorbell": "<base64url>"}`, which decodes
-  to one opaque reference.
+  - A muted chat's message, and a doorbell that finds nothing new, land passive and silent in Notification Center,
+    with no entitlement (owner, 2026-12-07).
+- **NO-4 (amended 2026-12-07).** One doorbell captured at the server's gateway call holds only
+  `{"doorbell": "<base64url>"}`. It decodes to one opaque reference and, when the push fit the gateway, the network's
+  push byte-equal to what the relay received, which the server cannot open.
+- **CN-5.** With the test number's primary phone kept offline past 12 days (or the fake phone's last-seen), one
+  notification asks to open WhatsApp on it, and it goes once the phone is seen.
+- **Reply.** A reply typed into a notification reaches the chat once, with the app killed, and the chat reads up to
+  it (owner, 2026-12-07).
 
 Blocked today by four features:
 - `app-lifecycle`: no app starts the core.
@@ -46,8 +52,10 @@ The core and server slices below need none of them.
 **Built, and kept: the server's relay and doorbell queue** (V2-20, proposal 0019, `server/push`).
 - The relay, `POST /push/{secret}` (`server/push/push.go#MakeRelay`):
   - finds the linked account by the secret's digest;
-  - reads nothing of the push and keeps nothing;
-  - rings in the same write transaction;
+  - reads nothing of the push and keeps nothing; slice 26 makes it ring the push at once, still keeping nothing
+    (Design 6);
+  - rings in the same write transaction (from slice 26, only the content-free fallback; the at-once ring is a
+    gateway call with no transaction open);
   - answers 201, or 410 for an unknown secret, or 503 with Retry-After.
 - `push.Ring` (`push.go:40`) schedules a `deferred` doorbell keyed by device and linked account.
   - A doorbell not yet claimed absorbs the next ring.
@@ -209,7 +217,8 @@ The core and server slices below need none of them.
    - **What the pass reads at claim time.**
      - Read state: a message read since needs nothing.
      - `muted_until`: a muted chat's row is marked `muted`.
-     - The device's preview switch: with previews off, the line follows the Owner question.
+     - The device's preview switch: with previews off, each line keeps `sender_name` and its `text` is empty, and the
+       app draws "New message" (owner, 2026-12-07: WhatsApp on iOS shows the sender and no text).
    - **Bounds and lines.** v1's are kept: 8 chats, 6 lines per chat, a 160-rune preview. A message with media and no
      caption gets WhatsApp's line for that media.
    - **The host calls**, in process (C21: content goes only to the OS notification).
@@ -218,9 +227,25 @@ The core and server slices below need none of them.
      - `PlatformHost.RemoveNotifications(chat_keys)`: when a chat is read anywhere.
    - **What the app decides: presentation only.**
      - A muted chat shows nothing wherever the OS allows: Android, and the iOS app.
-     - Only the iOS extension, which must show something, shows a muted chat, in the form the owner picks at O-6.
+     - Only the iOS extension, which must show something, shows a muted chat: passive and silent in Notification
+       Center, with no entitlement (owner, 2026-12-07). A doorbell that finds nothing due shows the generic line the
+       same way.
      - The app drops the chat on screen (NO-3), and hides a doorbell's own alert while in the foreground.
      - A tap opens `Route.conversation`.
+     - A chat notification offers Reply. The typed words go through `ChatService.Send`, whose send already reads the
+       chat up to it (V2-234), in the app, never the extension (slice 22).
+   - **Notices: the second kind of item** (slices 23, 15; `spaces-and-billing`'s slice 23).
+     - A notice is a notification that belongs to no chat. Its first two producers are this file's CN-5 reminder and
+       `spaces-and-billing`'s join request, so they share one shape (rule of two).
+     - It has a key, which replaces on re-post; a typed kind, whose words the app writes, as for "New message"; and
+       a `routes.v1.Route` its tap opens, so the apps need no tap code per kind. It goes out in
+       `PostNotificationsRequest` beside the chats, and is removed by key in `RemoveNotificationsRequest`.
+     - A producer hands `core/notify` the whole set it wants shown now, never an edge. The pass posts the new ones,
+       then records their keys in `notice_shown`; it removes and forgets the ones no longer wanted. A kill between
+       post and record re-posts under the same key, so each shows visibly once, and a missed state event loses
+       nothing.
+     - Only the app process posts notices. The extension kind posts none, and the app's next sync shows them.
+     - Notices ignore the preview switch and muting: they hold no message content and belong to no chat.
    - **When the pass runs.**
      - In `Wake`, after the sync and before the windows pass.
      - In the app process, after each commit that wrote due rows while any account is connected, in any lifecycle
@@ -231,13 +256,41 @@ The core and server slices below need none of them.
    - **Who draws what.**
      - `settings-and-devices`, also mine, draws the preview switch and the muted list (ID-6) over this service's
        calls.
-     - `first-run` draws Get a Nudge over each app's permission check and request (NO-2).
+     - `first-run` draws Get a Nudge over each app's permission check and request (NO-2). The check lives beside each
+       app's adaptor (`ios/Packages/Platform`, `android/app`). Whichever lands first builds it, and the others use
+       it: slice 20 (V2-340) or slice 14 here, `first-run`'s slices 10 and 11, or `settings-and-devices`' slices 7
+       and 8 (V2-373, V2-375).
      - `whatsapp-fidelity` holds read state.
-5. **CN-5's reminder comes from the bridge** (slice 15).
-   - mautrix-whatsapp sets the bridge state `wa-phone-offline` once the primary phone has gone 12 days unseen
-     (`handlewhatsapp.go:70`, `phoneping.go:37`).
-   - The notify pass posts the reminder when an account's state turns to it, and removes it when the state clears.
-   - This replaces a fixed 12–14-day timer; see the Owner line.
+5. **CN-5's reminder comes from the network's own report** (slice 15, V2-499; CN-5 and C130 amended 2026-12-07,
+   RFC §5.3 ruled 2026-12-08).
+   - mautrix-whatsapp reports the primary phone unseen once it has gone 12 days unseen (`connector/phoneping.go:31-60`).
+     `whatsapp-fidelity`'s V2-264 maps that, inside `core/networks/whatsapp`, to the account's reason
+     `PHONE_OFFLINE`. No network's word reaches `core/notify` (RFC §5.3), and nothing else stores the bridge state.
+   - While an account's reason is `PHONE_OFFLINE`, the notify pass shows one notice for it, and removes it once the
+     reason clears. It hands the whole set each time, so the notice shows once.
+   - No timer of ours: a phone in daily use never sees it, as Beeper shows it.
+6. **A network's push rides the doorbell, rung at once and never written** (slices 25-27; NO-4 and C154 amended
+   2026-12-07; the chief architect's L38 ruling, 2026-12-08).
+   - **Server.** The relay copies the push's body and the three headers web push encrypts with (`Content-Encoding`,
+     `Crypto-Key`, `Encryption`), unparsed and bounded, into the doorbell. It rings the device in the same request
+     through the send the deferred doorbell uses, and writes nothing of the push.
+     - Fallback: a doorbell over its gateway's payload limit (each gateway package holds its own, 4 KB, and refuses
+       with a typed error), or a ring that fails, writes today's content-free deferred doorbell. A doorbell without
+       the push means "connect".
+     - Only content-free rings fold (slice 10's fold). The relay does no size arithmetic of its own.
+   - **Schema.** `api.v1.Doorbell` gains the push as one message, in `SENSITIVITY_CONTENT`. CONTENT keeps it out of
+     logs and off disk, where SECRET keeps it only out of logs (the security engineer, 2026-12-08; settled in slice 25
+     with the contracts engineer). `server.v1.Doorbell` gains nothing.
+   - **Core.** `core/doorbell` validates the doorbell and gives only the push field to the named account's network
+     package. `bridge.Network`'s push function turns it into the connector's `RawData`, `{}` when there is none.
+     - WhatsApp's returns `{}`. mautrix-whatsapp opens no web push, so it gains nothing until a carried patch opens
+       it with the login's own keys. That patch is written only on O-24's capture and track N's evidence.
+     - Meta's returns mautrix-meta's relayed form. `more-networks`' V2-433 fills it (and V2-395, Instagram's), or
+       slice 27 if that lands second.
+   - **Apps.** No change. Android keeps the doorbell in memory, never in WorkManager's `Data`. iOS's extension hands
+     `userInfo` to `Wake`.
+   - **Residual (T6).** The gateways see each push's size and timing. The security engineer states this in
+     `docs/product.md`'s T6, and slice 26 drops its Pending clause.
 
 ## What is wrong
 
@@ -333,7 +386,7 @@ The core and server slices below need none of them.
     registered under the wrong one answers `BadDeviceToken`, which drops it, so the iOS slices must pick the gateway
     from the build's `aps-environment` (TestFlight is production).
   - The alert's generic line is `loc-key` `DOORBELL_NEW_MESSAGE` (`apns.AlertKey`). The iOS app's strings must hold
-    it ("New message", the Owner line's meanwhile) by slice 19, or iOS shows the key itself when the extension runs
+    it ("New message", the line the owner's previews ruling also uses) by slice 19, or iOS shows the key itself when the extension runs
     out of time. If app code ever needs the name, it moves to the schema first.
   - The alert carries no sound and no badge: the extension decides both (a muted chat is passive, Design 3).
   - An alert is kept four weeks for an offline device (FCM's default TTL; APNs' cap is 30 days).
@@ -359,10 +412,8 @@ The core and server slices below need none of them.
 - **V2-26 dissolved** into slices 1, 9, 13 and 17, and its done condition moved to slice 16; dropped. "And in the dev
   client" went with it: `core/flows/notify` drives the same `Wake` in process against the fake phone.
 - **V4-07 is slice 16, blocked until slices 13 and 14 are carded** (the Firebase Owner line). Its needs name what is
-  carded: `app-lifecycle`'s V2-212, `sign-in`'s V2-225 and slice 8 here; slices 13 to 15 join them when carded. V4-14
-  is slice 12 and needs no O-6; the live send is slice 21 (V4-10).
-- **Slice 15's reminder has no host call.** Slice 6's `PostNotifications` is per chat. Slice 15 adds its own field or
-  call in a schema commit first, when carded.
+  carded: `app-lifecycle`'s V2-212, `sign-in`'s V2-225, slice 8 here, slice 15 (V2-499) and slice 26 (V2-498);
+  slices 13 and 14 join them when carded. V4-14 is slice 12 and needs no O-6; the live send is slice 21 (V4-10).
 - **V4-10 carries Sign in with Apple, which belongs to `sign-in`.** It moves there. V4-10 keeps the device proof, the
   connection owner, the lock discipline and the entitlement request (slice 21).
 - **V4-05's done condition names NO-3, which is this feature's** (slice 14). `settings-and-devices` keeps NO-2's switch
@@ -384,6 +435,7 @@ The core and server slices below need none of them.
   - (c) No entitlement: it alerts like any other.
   - Undo: one flag in the extension. Meanwhile I build (b).
   - Ruled (owner, 2026-12-07): (b), no entitlement; the message lands passive in Notification Center.
+  - Taken: Design 4, and slice 19 (V2-341) as built; V4-10 requests no entitlement.
 - **Owner: may a network's push ciphertext be relayed to the phone unchanged?** (V2-26; this changes NO-4 and T6.)
   - (a) No, as today. Meta accounts connect for `refreshFor` on each doorbell, which costs seconds of radio and
     extension time. Undo: nothing.
@@ -437,6 +489,11 @@ The core and server slices below need none of them.
     that `RawData` is always `{}`. Slices are yours to cut: the server (schema commit first, then the relay and the
     gateways' limits), and the core (`core/doorbell` and the per-network function), which lands with or after
     `more-networks` slice 1, since Meta is the first connector that opens its push.
+  - Taken: Design 6. Slice 25 (V2-492) is the schema, in `SENSITIVITY_CONTENT`, the class the security engineer
+    asked for, which the contracts engineer confirms there. Slice 26 (V2-498) is the relay and the gateways' limits;
+    the security engineer drops T6's Pending clause in its branch, so no ticket of its own. Slice 27 (V2-503) is the
+    core, after `more-networks`' V2-431. The `bridge.Network` push function is slice 27's, with WhatsApp's `{}`,
+    since `more-networks` adds no field in V2-431.
 - **Owner: CN-5's reminder.** product.md says "every 12–14 days the app reminds", and RFC §5.3 says the same.
   - (a) A fixed reminder every 12–14 days, which nags people who open WhatsApp daily.
   - (b) Remind only when WhatsApp reports the primary phone unseen for 12 days: Beeper's bridge state, which never
@@ -458,6 +515,7 @@ The core and server slices below need none of them.
     reason; Design 5's and slice 15's `wa-phone-offline` would put a network's word in `core/notify`, which RFC §5.3
     forbids outside `networks/`, and a second store of the bridge state would be a second owner. Slice 15 may be
     carded now, needing slice 8 (V2-337) and V2-264.
+  - Taken: Design 5 rewritten. Slice 15 is V2-499, needing V2-337, V2-264 and slice 23's notices (V2-493).
 - **Owner (at O-6): what an empty iOS doorbell shows.** Once a linked account's pushes ring at once (slice 10), a burst
   can bring a doorbell whose message an earlier one already posted, and without the filtering entitlement the
   extension must show something.
@@ -467,22 +525,60 @@ The core and server slices below need none of them.
   - (c) Request the filtering entitlement (the muted-chats Owner line's (a)) and show nothing.
   - Undo: one branch in the extension. Meanwhile slice 19 builds (b), and records what iOS shows.
   - Ruled (owner, 2026-12-07): (b), the same line, passive and silent, as built (slice 19).
+  - Taken: slice 19 (V2-341) as written.
 - **Owner: what a person sees when an account is refused at the cap of 8.** The ninth account on one phone links but
   gets no doorbell.
   - (a) Nothing; it notifies only while the app is open.
   - (b) A line on the account's row in Settings' Chat apps: "Notifications off: too many accounts on this phone".
   - Undo: one row state. Meanwhile (a), with the refusal kept in the core so (b) can read it.
   - Ruled (owner, 2026-12-07): (b), a line on the account's row: "Notifications off: too many accounts on this phone".
+  - Taken: slice 24. V2-500 reports the refusal V2-336 keeps in `SyncStatusRow`; V2-501 (iOS) and V2-502 (Android)
+    draw the line on `settings-and-devices`' Chat apps rows, V2-368 and V2-402. I own that file too, and its slices
+    5 and 6 name these at its next session.
 - **Owner: register the v3 Android app (`computer.telephone.messenger.v3`) in the Firebase project.** That is a console
   step, and `android/` has no `google-services.json`. Slice 13 waits on it.
 - **Owner: what does WhatsApp on iOS show with "Show Preview" off?** One look on your phone. Meanwhile the
   notification shows the chat's name and "New message"; v1 showed a count (C61).
   Ruled (owner, 2026-12-07): it shows the sender (the chat's or the person's name) and no text, for example "New
   message". So `sender_name` stays; only the text goes.
+  Taken: Design 4 and slice 8 (V2-337's Notes and Done when say so). No schema change: slice 6's (c) already empties
+  only `text`.
 - **Owner (already asked, V2-68): does a reply from a notification mark the chat read?** Slice 22 waits on it. Whether
   to offer Reply at all is parity (C150), so slice 22 first records WhatsApp's actions on each OS.
   Ruled (owner, 2026-12-07): yes, it marks the chat read up to the reply (the product steward still checks WhatsApp
   first).
+  Taken: `whatsapp-fidelity` answered on 2026-12-07 that the core needs nothing more. The read goes through
+  `sending`'s `MarkRead` (V2-193), and V2-234's send already reads the chat up to it. The steward's check is that
+  file's V2-424 (f). Slice 22's iOS half is V2-504, needing V2-424. Its Android half joins slice 13, which waits on
+  the Firebase line.
+- **Asks from other owners, answered 2026-12-08.**
+  - `spaces-and-billing` ("A join request's notification is not a chat's"): yes, the notify pass takes a second kind
+    of item, a notice (Design 4). Answered there too.
+    - `spaces-and-billing`'s slice 23 is a producer. On each held-state read it hands V2-493's function the whole
+      set of pending requests the person may answer, one notice each. A notice carries a key from the request, the
+      join-request kind with the person's and the Space's names, and the Space's route.
+    - The Space route in `routes.proto` is `spaces-and-billing`'s to add, with its Space screen. Until then V2-506
+      opens the chats list.
+    - The words are the apps'. iOS draws them in V2-506. Android draws them in slice 13 here, which is not carded: it
+      waits on the Firebase Owner line, so Android's join-request notification, and V4-02's proof of it, wait too.
+    - Delivery: a request reaches the phone as a server-change doorbell (FCM `NORMAL`, iOS background), so in Doze it
+      may wait for a maintenance window. After an iOS force-quit it shows only at the next launch. If that is too
+      slow for SP-5, ringing it as an alert is a server change and an Owner question for that file.
+  - `media-and-chat-info` ("may the extension's core fetch a photo?"): not in slice 43. Four facts decide it.
+    - Slice 1 (V2-327) has no footprint number yet.
+    - A fetch must never delay the text notification.
+    - An extension write moves the connection lock's generation (slice 18b).
+    - `PostNotifications` has no attachment.
+    So the extension fetches nothing for now. Slice 28 here (not carded) weighs a photo once slice 19 (V2-341)
+    records the extension's peak memory and time. It would add the attachment to the host call and fetch one photo
+    under slice 43's rule, streamed to disk, only while time is left, and post text first. On Android the pass runs in
+    the app's process, so slice 43's arrival fetch can feed a re-post under the same tag. That is part of slice 28 too.
+  - For the `account-erasure` owner (security-engineer): slice 23a (V2-493) adds `notice_shown(source, key)` to
+    core.sqlite. Its keys name a Space's join request or an account. It belongs in `ErasePhoneData`'s phone group,
+    with the phone's chats, so a next account starts with no notice marked shown. Whichever of V2-493 and V2-406
+    lands second classifies it.
+  - `first-run` (the permission check): taken in Design 4. Whichever of slices 14 and 20 here, `first-run`'s 10 and
+    11, and `settings-and-devices`' 7 and 8 lands first builds it, and the others use it. V2-340's Notes say so.
 - **Slice 6 (V2-329) shapes, decided by the contracts engineer.** (a) The chat's group flag is
   `ChatNotification.kind`, inbox's `ChatKind`, not a new `group` bool: the enum exists once. (b)
   `RemoveNotifications` takes `repeated RemoveNotificationsRequest.Chat { chat_key }`, since the plugin refuses a
@@ -500,10 +596,8 @@ The core and server slices below need none of them.
   - (b) A refusal commits the call's token proof and sets no endpoint, then answers: the echo is spent, so a rollback
     would strand every kept account on the old token. The test holds it: at the cap, a changed token's echo naming one
     more is refused and the device holds the new token.
-  - (b2) For the chief architect: the ensure calls `KeepLinkedAccounts` last (Design 1), so a device at the cap with a
-    stale slot refuses a newly linked account on the very ensure that frees the slot. Proposal: slice 5's ensure
-    retries the references refused with `ResourceExhausted` once, after `KeepLinkedAccounts`; otherwise that account
-    gets its endpoint only at the next trigger.
+  - (b2) Raised as its own Chief architect line below ("a stale slot refuses a new account on the ensure that frees
+    it").
   - (c) `KeepLinkedAccounts` answers without waiting for the bucket (unlike `Revoke`): an endpoint is no data, and a
     restore that brings one back is dropped by the next ensure's call. An empty list deletes every endpoint of the
     calling device and keeps its registration.
@@ -511,6 +605,19 @@ The core and server slices below need none of them.
     and the list reaches `json_each` unbounded. The contracts engineer's schema: a `max_items` of `linkedMax` would
     bound it, but the list is the device's whole `account` table, so the bound is a product call (more than eight
     accounts is legal on the core, refused only by the server).
+- **Chief architect: a stale slot refuses a new account on the ensure that frees it** (slice 11's (b2)).
+  - Evidence: the ensure calls `KeepLinkedAccounts` last, after registering every live account (Design 1, ruled), so
+    a device at the cap of 8 whose stale slot an unlink left refuses the newly linked account on the very ensure that
+    frees the slot. That account gets its endpoint only at the next trigger: a token rotation, a launch, or a login
+    turning connected in the foreground.
+  - Proposal: slice 5's ensure retries, once and after `KeepLinkedAccounts`, the references refused with
+    `ResourceExhausted`. Your ruling's condition holds: the drop still comes from the one read of `account`, after
+    every live account is registered.
+  - Cost: one more call on a rare path. Meanwhile slice 5 (V2-336) builds no retry, and slice 24a's row shows the
+    refusal until the next trigger.
+- **The notify pass had no shape for what is no chat's.** Slice 15's reminder had no host call (slice 6's is per
+  chat), and `spaces-and-billing`'s slice 23 needs a join request that opens a Space. Answered by Design 4's notices,
+  slice 23 (V2-493 in the core, V2-506 on iOS), which both producers use.
 
 ## Slices
 
@@ -520,8 +627,15 @@ Each slice opens this file first.
 - Tests follow `add-test`, and core services follow `add-core-service`.
 - Schema commits land first, in their own commit, and the contracts engineer reviews them.
 - Carded in build order (2026-12-06): 3, 1, 2, 6, 7, 10, 18a, 4, 11, 9, 5, 8, 12, 17, 18b, 20, 19, 21; 16 is carded
-  blocked. Not carded: 13 and 14 (the Firebase Owner line), 15 (the CN-5 Owner line), 22 (V2-68). V2-26 and V2-116
-  are dropped: these slices hold them.
+  blocked. V2-26 and V2-116 are dropped: these slices hold them.
+- Carded in build order (2026-12-08), after the owner's and the chief architect's rulings:
+  - 25 (V2-492), 23 (V2-493), 26 (V2-498), 15 (V2-499);
+  - 24a, 24b and 24c (V2-500, V2-501, V2-502);
+  - 27 (V2-503), 22's iOS half (V2-504), 23's iOS half (V2-506).
+  None is dropped: no old ticket held these slices.
+- Not carded:
+  - 13 and 14, which wait on the Firebase Owner line; 22's Android half rides slice 13;
+  - 28, which waits on slice 19's numbers.
 
 1. **Measure a refresh Wake's memory against the extension's limit** (V2-327; V2-26 (a), part). core-engineer, Sonnet.
    - Read:
@@ -646,7 +760,7 @@ Each slice opens this file first.
      - a pass killed between post and delete re-posts under the same id;
      - a muted chat posts with `muted`;
      - a read on the phone calls `RemoveNotifications`;
-     - previews off posts no text;
+     - previews off posts each line's `sender_name` and no `text` (owner, 2026-12-07);
      - a message stored while a refresh `Wake` holds the connections posts before that `Wake` ends.
 
      The commit body records whether any message arrived by forward backfill in the fake's offline case.
@@ -717,8 +831,8 @@ Each slice opens this file first.
     - Must not change: FCM's path, or the payload's one key.
 13. **Android: a doorbell wakes the core and notifies** (V2-26 (b); V4-07, first half). android-engineer, Sonnet.
     Not carded: it waits on the Firebase Owner line. A doorbell `Wake` names the doorbell kind (slice 3).
-    - Needs: `app-lifecycle` slices 4 and 6, `sign-in` and `linking` on Android, slices 5 and 8 here, and the Firebase
-      Owner line.
+    - Needs: `app-lifecycle` slices 4 and 6, `sign-in` and `linking` on Android, slices 5, 8 and 23a (V2-493) here,
+      `sending`'s V2-185 and V2-193 and `whatsapp-fidelity`'s V2-424 for Reply, and the Firebase Owner line.
     - Files, all in `android/app`:
       - Firebase Messaging, from the version catalog.
       - A `FirebaseMessagingService`. Its `onMessageReceived` starts a `shortService` foreground service with the data
@@ -727,6 +841,10 @@ Each slice opens this file first.
       - `onNewToken`, and each launch, call `SetPushToken`.
       - The host's `PostNotifications` and `RemoveNotifications`: one MessagingStyle notification per chat, tagged by
         chat key, on a "Messages" channel at high importance. A `muted` chat is not posted.
+      - Notices (slice 23): one notification each, tagged by its key, in the app's words for its kind; the tap opens
+        its `Route`. V2-506 is the iOS twin.
+      - Reply (slice 22's Android half): a `RemoteInput` action whose handler calls `ChatService.Send`, as V2-504
+        does on iOS.
       - Tests in `app/src/test`.
     - Done:
       - An L1 test shows the doorbell never enters WorkManager's `Data` or any file.
@@ -737,18 +855,20 @@ Each slice opens this file first.
     Needs slice 13 and `conversation`'s route (V2-202). Not carded: slice 13 is not.
     - Files:
       - The notifier drops the chat on screen.
-      - `POST_NOTIFICATIONS` status and request, for `first-run`'s Get a Nudge.
+      - `POST_NOTIFICATIONS` status and request, for `first-run`'s Get a Nudge: use the check if `first-run`'s
+        slice 11 or `settings-and-devices`' slice 8 (V2-375) built it, else build it in `android/app` for them.
       - The tap's `PendingIntent` opens `Route.conversation(chat_key)`.
       - An L1 test of the built `Notification`'s style and lines. The system draws a notification, so no board can.
     - Done: NO-3's three behaviours hold on the emulator. `mise run check`.
     - Must not change: the notify pass, since the app decides presentation only.
-15. **CN-5's reminder from the bridge's phone-offline state.** core-engineer, Sonnet. Needs slice 8. Not carded: it
-    waits on the CN-5 Owner line.
-    - Files: a schema commit first, giving the host a reminder to post (slice 6's calls are per chat); `core/notify`
-      posts one reminder when an account's bridge state turns to `wa-phone-offline`, and removes
-      it when the state clears. A flow test drives the fake phone's last-seen.
-    - Done: the reminder comes once per edge, never on every state event. `mise run check`.
-    - Must not change: the bridge-state rows.
+15. **CN-5's reminder while the network reports the primary phone unseen** (V2-499). core-engineer, Sonnet. Needs
+    slice 8 (V2-337), slice 23 (V2-493) and `whatsapp-fidelity`'s V2-264.
+    - Files: a producer in `core/notify` that syncs the "phone unseen" notices: one per account whose reason is
+      `PHONE_OFFLINE` (V2-264), keyed by the account, with the network's and account's names, opening `Route.chats`
+      until Settings has a route. It runs in the app kind at each `Wake`, at each `Foreground`, and after each commit
+      that changes an account's reason. A flow test drives the fake phone's last-seen.
+    - Done: one notice at the first state and none again on repeats; removed once the phone is seen. `mise run check`.
+    - Must not change: V2-264's reason and mapping; the bridge-state rows. No network's error code in `core/notify`.
 16. **Android's Outcome on the Pixel, with a real account** (V4-07, rewritten and blocked until 13 and 14 are carded;
     V2-26's done condition). android-engineer, with the device-lab engineer.
     - Run the Outcome's Android lines with the test number.
@@ -825,8 +945,8 @@ Each slice opens this file first.
       and `userInfo` as JSON. It fills `bestAttemptContent` from `PostNotifications`:
       - `threadIdentifier` is the chat key;
       - a `muted` chat gets `interruptionLevel = .passive` and no sound;
-      - a doorbell that finds nothing due gets the generic line, passive and silent (the empty-doorbell Owner line's
-        meanwhile);
+      - a doorbell that finds nothing due gets the generic line, passive and silent (the empty-doorbell Owner line,
+        ruled (b));
       - further chats are added as further requests, if an extension may add them. Record whether it may.
       - Its `Wake` frees the connection lock before it answers; in `serviceExtensionTimeWillExpire` it sends an
         end-signal `Background` at once, which ends that `Wake` and frees the lock (Design 3).
@@ -851,8 +971,11 @@ Each slice opens this file first.
       - `UNUserNotificationCenterDelegate`:
         - `willPresent` hides doorbell alerts, muted chats and the open chat's, and shows other chats' with sound;
         - `didReceive` opens `Route.conversation`.
-      - The permission check and request, for `first-run`.
+      - The permission check and request, for `first-run`, in `ios/Packages/Platform`: built here unless `first-run`
+        or `settings-and-devices` (V2-373) built it first.
       - `PostNotifications` and `RemoveNotifications` in the app's host.
+      - The token's gateway follows the build's `aps-environment`: `APNS_SANDBOX` for development, `APNS` otherwise
+        (slice 12's decision).
     - Done:
       - L1 tests cover the presentation rule.
       - On the Simulator, a local notification for another chat shows in the foreground, the open chat's does not, and
@@ -868,14 +991,83 @@ Each slice opens this file first.
       - the systems debugger proves the four lock release points and that no transaction is open in core.sqlite or a
         network file when either process may be suspended (ruled);
       - the Outcome's iOS lines;
-      - the entitlement request, if the owner picks (a) under the O-6 Owner line.
+      - no entitlement request: the owner ruled (b) for muted chats and empty doorbells.
     - Done: a message to the test number notifies within seconds with the app suspended, and with it swiped away, and
       no `0xdead10cc` occurs. Otherwise the owner decides NO-1's iOS scope from the numbers.
-22. **Reply from a notification** (parity). Not carded. ios-engineer and android-engineer, Sonnet. Waits on the V2-68
-    Owner answer and `sending`'s door.
-    - First record WhatsApp's notification actions on iOS and on Android.
-    - Then `UNTextInputNotificationAction` and Android's `RemoteInput` call `sending`'s send, with the core started in
-      the background.
-    - Done: a reply from a notification reaches the chat once, with the app killed beforehand. `mise run check`.
+22. **Reply from a notification** (parity; the owner ruled it reads the chat up to the reply). Sonnet.
+    - iOS: V2-504, ios-engineer. Needs slice 20 (V2-340), `sending`'s V2-185 (the outbox flushed in the background)
+      and V2-193 (`MarkRead`), and `whatsapp-fidelity`'s V2-424 (f), the steward's check that WhatsApp reads the chat
+      on a reply.
+    - Android: rides slice 13 (not carded).
+    - `UNTextInputNotificationAction` and Android's `RemoteInput` call `ChatService.Send`, with the core started in
+      the background. V2-234's send reads the chat up to it, so no new core call is needed. The commit body records
+      WhatsApp's notification actions as V2-424 read them.
+    - Done: a reply from a notification reaches the chat once, with the app killed beforehand, and the chat reads as
+      read. `mise run check`.
     - Must not change: sending is always explicit (C104). A reply is the person's tap and words, never a suggestion
-      sent by itself.
+      sent by itself. The extension never sends.
+23. **Notices: what is no chat's** (Design 4). Two tickets.
+    - **23a. The core** (V2-493). core-engineer, risk high (CONTENT on the host call, and a table the erase takes).
+      Needs slice 8 (V2-337) and slice 18a (V2-332), whose process kind keeps the extension from posting notices.
+      If codegen cannot emit the imported `routes.v1.Route`, it stops and says so here.
+      - Schema commit first, reviewed by the contracts engineer, in `host.proto`. `Notice` holds a key, a
+        `routes.v1.Route`, and a kind oneof: a join request, or the primary phone unseen. It rides
+        `PostNotificationsRequest`, and is removed by key.
+      - `notice_shown(source, key)` in `core/store`, in the phone's erase group.
+      - `core/notify`'s sync function for producers (a function value, proposal 0030).
+      - The extension kind posts none.
+      - Done: a flow test shows a notice posts once across syncs and goes when unwanted; a kill re-posts under the
+        same key; `logtest` clean. `mise run check`.
+      - Must not change: chats' posting, the due rows, the claim.
+    - **23b. iOS** (V2-506). ios-engineer, Sonnet. Needs slice 20 (V2-340) and 23a.
+      - One request per notice key, in the app's words per kind.
+      - The tap hands the `Route` to the router; a route not yet known opens the chats list.
+      - Android's twin is in slice 13.
+24. **The cap's refusal on Settings' Chat apps row** (the owner's ruling on the cap). Three tickets.
+    - **24a** (V2-500). core-engineer, Sonnet. Needs slice 5 (V2-336) and `linking`'s V2-177.
+      - Schema commit first: `SyncStatusRow` says whether this phone gets notifications for the account.
+      - Filled from the refusal V2-336 keeps. It clears when a later ensure gets an endpoint. After an unlink that is
+        the second ensure, or the first if the stale-slot line is ruled.
+      - V2-264 adds a reason to the same message, so whichever lands second regenerates.
+    - **24b** (V2-501). ios-engineer. Needs 24a and `settings-and-devices`' V2-368. The row's second line reads
+      "Notifications off: too many accounts on this phone". Snapshot; the art director's pass.
+    - **24c** (V2-502). android-engineer. Needs 24b and V2-402. The same on Android: board; the art director.
+25. **Schema: the doorbell carries the push** (V2-492). contracts-engineer with the security engineer, risk high.
+    - `api.v1.Doorbell` gains the push: the body and the three encryption headers, each bounded.
+    - The class is `SENSITIVITY_CONTENT`. If the analyzer refuses it outside a request, stop and say so here.
+    - The body's bound has one source, which slice 26 reads.
+    - `Doorbell`'s comment is rewritten; `server.v1.Doorbell` gains nothing.
+    - Done: gen, check and buf breaking pass; generated types redact the field.
+26. **The relay rings the push at once** (V2-498). server-engineer with the security engineer, Opus, risk high.
+    Needs 25.
+    - `MakeRelay` reads the body and the three headers into `shared/sensitive` types, and rings in the request. It
+      writes nothing of them.
+    - It falls back to `Ring`'s content-free deferred doorbell on a gateway's typed too-large error or a failed ring.
+    - Only content-free rings fold.
+    - FCM and APNs each refuse over their own limit.
+    - T6's Pending clause goes, written by the security engineer in the branch.
+    - Done: L4 tests show:
+      - the bytes are byte-equal at the stub, and no table holds them;
+      - an oversize push falls back on each gateway;
+      - a failed ring falls back;
+      - two pushes do not fold;
+      - `logtest` is clean.
+    - Must not change: the secret lookup, the challenge proof, server-change pacing, the payload's one key.
+27. **The core hands the push to its network only** (V2-503). core-engineer, Opus, risk high. Needs 25, slice 5
+    (V2-336) and `more-networks`' V2-431.
+    - `core/doorbell` returns the reference and the push field alone.
+    - `bridge.Network` gains the push function, `{}` with none.
+    - WhatsApp's is `{}` until O-24's patch.
+    - Meta's is filled by V2-433 and V2-395, or here if they landed first.
+    - Done:
+      - unit tests of the decode;
+      - a flow test that only the named account's function gets the push;
+      - WhatsApp still gets `{}`;
+      - `logtest` is clean, and no file holds the push.
+    - Must not change: one doorbell runs one account; a doorbell with no push runs as today; the apps.
+28. **A photo in a notification** (`media-and-chat-info`'s ask). Not carded: waits on slice 19's recorded footprint
+    and time, and on `media-and-chat-info`'s slice 43 (its download rule).
+    - iOS: the extension fetches one photo under the rule, streamed to disk, only while time is left after the text
+      is ready. The host call gains an attachment, and the text posts first if the fetch is late.
+    - Android: a re-post under the chat's tag once slice 43's arrival fetch has the file.
+    - Cut only if slice 19 leaves headroom under `budget.Phone`. Otherwise this becomes a line under What is wrong.

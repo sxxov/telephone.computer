@@ -367,6 +367,19 @@ optional allowance), `memories` slice 20's status, and RFC §7.8's "usage *state
     opens `Route.conversation`. A request is no chat, and its tap opens `Route.space`.
   - For `notifications`' owner: does the notify pass take a second kind of item (a title, one line, a route), or do
     you want another shape? Slice 23 is carded on your answer, needing your notify pass (V2-337); V4-02 waits on it.
+  - Answered (ios-engineer, `notifications`, 2026-12-08): yes, a second kind of item, a notice. The CN-5 reminder
+    shares it. Shape, in `plan/features/notifications.md` Design 4 ("Notices"):
+    - A notice has a key that replaces on re-post, a `routes.v1.Route` its tap opens, and a typed kind (join
+      request: the person's and the Space's names). The app writes the words, so no title or line leaves the core.
+    - Your slice 23 is a producer. On each held-state read it hands `core/notify`'s sync function (V2-493) the whole
+      set of pending requests this person may answer. The pass posts new ones and removes answered ones, once each.
+    - Card slice 23 needing V2-493 (not V2-337 alone).
+    - The Space route in `routes.proto` is yours, added with the Space screen. iOS draws notices in V2-506. Android
+      draws them in `notifications`' slice 13, which is not carded: it waits on the Firebase Owner line, so Android's
+      half of V4-02's proof waits with it.
+    - Delivery: requests arrive on a server-change doorbell (FCM `NORMAL`, iOS background). In Doze a request may wait
+      for a window, and after an iOS force-quit it shows at the next launch. Ringing it as an alert would be a server
+      change and an Owner question here.
 - **Kept, with the reason.**
   - Space colours stay the creator's pick (C135).
   - Create before upgrading: a free Space exists so its link can be shared during creation (the ruling), and

@@ -9,11 +9,16 @@ status: building
 "I put my phone down with the app in the background and come back hours later. My chats already show what came in,
 with nothing to wait for. The 'n of m messages read' count for my Space has gone up, and a chat I set to load everything
 reaches further back. Overnight on the charger it does the most. On Android it carries on after I swipe the app away.
-On iOS a swiped-away app waits until I open it again, because iOS allows nothing more."
+On iOS a swiped-away app waits until I open it again, because iOS allows nothing more. When I start something big
+myself, like loading a chat's whole history, and then leave the app, my phone shows it moving until it is done."
 
-Background work must never cost the person anything they would notice. No banner or notification of ours says that
-work is running (see the Owner line). No message shows twice or goes missing. The phone never logs a crash at
-suspension.
+Background work must never cost the person anything they would notice. Work the app does on its own shows nothing: no
+banner and no notification. Work the person started on screen (a link's import, a chat's "load everything", and the
+memory import when its chats are shared or it is resumed) shows the system's own progress while the app is closed:
+iOS's progress banner (`BGContinuedProcessingTask`, iOS 26), and from Android 14 (API 34) a user-initiated job's
+notification. It shows the core's numbers, and it stays until the work is done, the person cancels it, or the OS ends
+it, for hours if the memory import needs them (owner, 2026-12-07). Below those versions that work runs quietly, as the
+app's own does. No message shows twice or goes missing. The phone never logs a crash at suspension.
 
 **Proof.** On the owner's iPhone with the free-provisioned build (V1-23) and on the Pixel, each linked to the test number
 (D8), with WhatsApp primary on the `telephone-wa-primary` emulator. Each device has one chat in a Space with the test
@@ -30,6 +35,11 @@ grant (BI-8) and one chat switched to full sync:
    time from the end signal to the answer. Also each device's crash list (no `0xdead10cc`, no watchdog kill) and the
    battery the OS charges to the app overnight.
 5. **iOS, swiped away.** The log shows no wake at all, which confirms the Outcome's iOS sentence instead of assuming it.
+6. **Work a person started.** On another evening, off the charger, on each device: tap the full-sync chat's "load
+   everything", then leave the app. The iPhone shows the progress banner and the Pixel the job's notification, with the
+   numbers the chat's "back to <date>" shows, moving while the app is closed; the run's log line names it as handed
+   over. Opening the app and leaving it again keeps it showing. Record how long it showed, how it ended (done,
+   cancelled, ended by the OS) and, if it ended before the work did, that the next quiet run carried on.
 
 Blocked today by:
 - `app-lifecycle`'s adaptors (its slices 1, 3, 4 and 6). No app starts a core.
@@ -53,11 +63,13 @@ Slice 6 measures what can be measured before then.
   The shape copies bridgev2's `RunOnce` no-account branch, which the chief architect ruled (batch 4, item 1). Tests:
   `lifecycle_test.go#TestEachLifecycleCallDrivesTheAccounts`, `windows_test.go#TestTheLifecycleDrivesTheMemoryWindows`
   and `#TestAWakesPassLeavesTheTurnFree`. No `core/flows` test drives a Wake.
-- **A Wake with no deadline does nothing.** A missing deadline reads as 1970 (`lifecycle.go`, Wake's doc). Generated
-  Swift and Kotlin make the field required. Background's became `optional` with V2-186; Wake's comes, with its kind,
-  in `notifications`' V2-326 (slice 1 here).
-- **Only Foreground ends a Wake.** It does so through the sent count (`countSentCall`). A Background waits for the turn
-  until its own deadline, and `core/api`'s `Call` cannot be cancelled (`core/api/api.go:64`).
+- **A Wake with no deadline does nothing.** A missing deadline reads as 1970 (`lifecycle.go`, Wake's doc). The schema
+  has the rest since V2-326: `WakeRequest.deadline` is `optional`, and `WakeKind` (`DOORBELL`, `REFRESH`, `LONG`) is
+  generated (`schema/core/v1/lifecycle.proto`); the core does not read the kind yet (V2-359).
+- **In the foreground a Wake does nothing** (`runWakeTurn` returns while `l.foreground` is set).
+- **Only Foreground ends a Wake.** It does so through the sent count (`countSentCall`). A Background with no deadline
+  waits for the turn up to `stopBound` (7 s, V2-207), and `core/api`'s `Call` cannot be cancelled
+  (`core/api/api.go:64`).
 - **What runs while the process runs, whatever the lifecycle says.** `bridge.Open` starts bridgev2's backfill queue and
   `RunHistory` as goroutines (`core/bridge/bridge.go:438-439`):
   - pairing's buffer drains from `whatsapp.sqlite` with no connection;
@@ -85,6 +97,13 @@ Slice 6 measures what can be measured before then.
    | --- | --- | --- | --- | --- |
    | Refresh | catch-up: fetch what arrived, notify it (`notifications`' notify pass runs in every Wake), plan and upload | `BGAppRefreshTask`, `earliestBeginDate` unset, so iOS picks the time | unique periodic `CoroutineWorker` at WorkManager's minimum interval, network required | on its own, by the core's `wakeBound` (shared with doorbell Wakes) |
    | Long | imports: pairing's buffer, full syncs, the memory import | `BGProcessingTask` that needs a network and external power | unique one-time `CoroutineWorker` that needs a network and charging, not expedited | when nothing is left, or by a `Background` the end callback sends |
+   | Long, a person started it | the same long Wake, for work started on screen: a link's import, a chat's "load everything", the memory import when its chats are shared or it is resumed | `BGContinuedProcessingTask` (iOS 26), submitted at the person's action; the system's progress banner | from API 34, a user-initiated job (JobScheduler) with its notification, started at the person's action; below 34 nothing more than the quiet long run | as the long run, and the app's leaving hands it the foreground's connections (Design 8) |
+
+   The last row is the chief architect's (2026-12-08) on the owner's (c): one long Wake, two hosts, so the core has one
+   run and the OS decides only how visible it is. The banner's numbers come from a core query (slice 9), never from a
+   count in Swift or Kotlin. A continued task or job is submitted only from the person's action on screen, whatever
+   the platforms allow. When one ends before its work does, the quiet runs carry on; it is not submitted again from
+   the background until slice 6 says whether it may be.
 
    - **Why power for the long run.** A night on the charger is when a backlog of thousands of windows can move without
      costing battery the person sees. Also, from memory, iOS lifts its CPU monitor for processing tasks on external
@@ -99,6 +118,11 @@ Slice 6 measures what can be measured before then.
    - A run sends `Wake(kind)`, with no deadline, because neither OS states one up front. Every Wake names its kind
      (`REFRESH`, `LONG`, or a doorbell's with its payload); one that names none does nothing (ruled).
    - A long Wake with nothing to do answers at once, so asking always costs a launch and nothing more.
+   - **The adaptor never waits for a long Wake's answer before its next call.** A long Wake gives the core's turn back
+     while it runs (Design 3), so the core already orders what follows it; held behind it in the adaptor, a
+     `NetworkChanged`, a refresh or an Android doorbell would wait for hours. Calls still reach the transport in event
+     order. This is `app-lifecycle`'s rule 1 gaining a second exception beside the end signal's (that file is also
+     mine; it says so at its next return), and slices 4 and 5 build it.
    - No Swift or Kotlin holds an interval, a bound or a count. WorkManager's minimum is the platform's own constant.
 3. **The long Wake** (core). The turn is held only to connect and to disconnect, as a Wake's pass already runs outside
    it (`TestAWakesPassLeavesTheTurnFree`):
@@ -130,11 +154,9 @@ Slice 6 measures what can be measured before then.
    - A `Background` that takes the turn while the core is already away holds no grace and disconnects at once
      (ruled), so it never spends `backgroundGrace` inside an expiration handler, whichever of it and the ended Wake
      gets the turn first.
-   - Today a Background with no deadline reads as 1970 and gives up at once when the turn is busy, so it would answer
-     before the ended Wake has disconnected. It needs `app-lifecycle` slice 5's `stopBound` (V2-207), which bounds the
-     wait for the turn. The Background still answers as soon as its work is done, so `stopBound` only caps the wait.
-     V2-207 measured Android's freezer at 10 s after an app turns cached, which leaves `stopBound` at most ~7 s; it is
-     parked on `app-lifecycle`'s choice (What is wrong).
+   - A Background with no deadline waits for a busy turn up to `app-lifecycle` slice 5's `stopBound` (7 s, V2-207,
+     landed), so it answers only after the ended Wake has disconnected. It still answers as soon as its work is done, so
+     `stopBound` only caps the wait.
    - The ended Wake disconnects and gives the turn back. The `Background` then takes the turn, finds nothing connected,
      and answers.
    - Only then does iOS's handler call `setTaskCompleted`.
@@ -152,9 +174,54 @@ Slice 6 measures what can be measured before then.
    - Android: `android/app`'s `BackgroundRuns.kt` and the two workers.
    - `notifications`' fallback, "expedited work sends a refresh Wake", enqueues the same refresh worker. That is its
      second user, so this feature builds the worker once.
+   - The run a person started: iOS `ios/Packages/Platform/StartedRun.swift` over a protocol for the continued task, so
+     its tests use a fake; Android `android/app`'s `StartedRunJob.kt`, a `JobService`. Each runs only through the
+     adaptor and reads only slice 9's query.
 7. **The data directory stays the app's own** (app-lifecycle's design), so a run's open transaction at suspension cannot
    cause `0xdead10cc`. Once `notifications` moves it into the App Group, every Wake needs the quiesce gate (`notifications` slice 9, V2-335).
    That gate is `notifications`' to build, and it covers both kinds.
+8. **The hand-over: a run a person started outlives the screen.** The chief architect's first constraint (2026-12-08):
+   when the app leaves the screen with a user-started run held, the foreground's run passes to the long Wake with no
+   `Background` disconnecting in between.
+   - **Starting.** The person's action reaches the core as today (`SetHistorySync` to full, a link that starts its
+     import, sharing or resuming the memory import), and the core marks that work as started by a person. Slice 9's
+     query reports it: whether such a run is going, its numbers, and a mark that changes each time a person starts
+     work. The adaptor submits the continued task (iOS) or schedules the user-initiated job (Android, API 34 and
+     later) when that mark changes while the app is on screen, and never for a run the query already reports at
+     launch, so only a person's action submits one and no screen starts machinery (RFC §5.6). One held task or job
+     covers all such work: a second action while one is held submits nothing new.
+   - **On screen** the adaptor holds the task and sends no Wake: the foreground's connections and loops do the work.
+     The banner follows the query, and the query's "done" completes the task.
+   - **Leaving the screen with the task held**, the adaptor sends `Wake(LONG)` with no deadline in place of the scene's
+     `Background`, and begins no `beginBackgroundTask` (the held task keeps the process running). In the core, a long
+     Wake that takes the turn while the core is in the foreground is the hand-over:
+     - it stops the search rebuild and the foreground uploads, as `Background` does, and marks the core away;
+     - it disconnects nothing and connects nothing: the foreground's connections, the outbox and bridgev2's queues
+       carry on;
+     - it gives the turn back and runs as Design 3's long Wake from there, ending when nothing is left, by the end
+       signal, or by a stated deadline;
+     - if nothing is left when it takes the turn, it ends as the `Background` it replaced would have: `backgroundGrace`,
+       then disconnect, a `Foreground` keeping the connections.
+   - **Why a Wake in place of the Background.** A `Background` from the foreground holds its grace and disconnects,
+     and a long Wake after it would reconnect every account: a second connect and a second offline sync for nothing.
+     A Background that spared the long Wake would need an exception to "a `Background` ends every refresh and long
+     Wake sent before it" and a way to tell a scene's Background from an end signal before the turn. The Wake needs no
+     new call or field: today a Wake in the foreground does nothing, and only `LONG` changes.
+   - **Ending.** The task's expiration (iOS, the banner's cancel included if slice 6 confirms it arrives there) or the
+     job's `onStopJob` is the end signal (Design 4): off screen, a `Background` with no deadline sent at once, which
+     ends the handed-over Wake; the task completes after its answer. When the query says the person's work is done
+     while the app is off screen, the adaptor sends the same end signal and completes the task as done, even if other
+     work is left, which waits for the quiet runs. On screen no long Wake runs, so the adaptor sends nothing and only
+     completes the task.
+   - **Back on screen.** `Foreground` ends the handed-over Wake, as it ends any (ruled), and the connections stay. The
+     adaptor keeps holding the task, whose work is not done, and the next leaving hands over again, so the banner lasts
+     across visits. The adaptor completes a held task on the query's "done" or on an off-screen answer, never on an
+     answer a `Foreground` caused.
+   - **Ordering.** The hand-over Wake is a long Wake, so the adaptor never awaits its answer (Design 2). If a
+     `Foreground` arrives before the adaptor has handed it to the transport, it is dropped, as rule 2 drops a queued
+     `Background`; the core already makes a Wake sent before the latest `Foreground` do nothing.
+   - **Below API 34, or with no task held,** leaving the screen sends `Background` as today, and the quiet long run
+     carries the work.
 
 **Boundaries.**
 - `notifications`: doorbell Wakes, the extension, the App Group, the quiesce gate, and the notify pass. Before O-6 no
@@ -163,6 +230,9 @@ Slice 6 measures what can be measured before then.
 - `history-ring`: the full-sync workers and their pace. The long Wake gives them a connection and time; it promises no
   rate (its slice 9 measures one).
 - `memories`: the importer's pause, share and coverage (its slices 19 and 20). The long Wake only runs the loop.
+- The actions that start work a person sees running (`history-ring`'s "load everything", `linking`'s import,
+  `memories`' share and resume) stay those features'. Slice 9 only marks them as started by a person and sums their
+  own numbers for the banner.
 - `app-lifecycle` (also mine): the adaptor, its ordering rules, and Background's semantics.
 - `whatsapp-fidelity` slice 18 owns `core/flows/catchup` (arrival once after Background, offline or closed). This
   feature's flows go in `core/flows/background`.
@@ -183,7 +253,9 @@ Slice 6 measures what can be measured before then.
   - Deletes: the uploader, the window files, and both RFC phrases. The long Wake uploads instead.
   Ruled (chief architect, 2026-12-04): accepted. Checked: a window is a row of rowids built into a request only at upload time (`0006_upload.sql`, `upload.go#uploadWindow`), and the token is attached by the core's own interceptor (`client.go:166`), so a background `URLSession` would need a second copy of raw content outside core.sqlite, a token handed to `nsurlsessiond` and a second server client in Swift, against RFC §5.7 and `sign-in` slice 9's must-not, for an unmeasured gain (principle 4). RFC in slice 2's commit: §5.4's `upload` line names the built columns, with no `file`; §5.6's Background row loses "hand pending windows to the background uploader"; its Long import row becomes the long Wake's (`BGProcessingTask` needing network and power, and one-time WorkManager work needing network and charging); and §5.6's bullet on window files goes. `BGContinuedProcessingTask` leaves the row with it and returns only if the Owner line picks (b) or (c). For the lead: V4-13's third note goes, and its `needs` moves as your V4-13 line says.
   Answered: the RFC edits are in V2-359's notes (slice 2), as ruled. V4-13 is dropped with its notes (its V4-13 line
-  below).
+  below). Since 2026-12-08 the `BGContinuedProcessingTask` part is superseded (the Owner line's ruling below), and the
+  chief architect has already written the rows, the bullet and §5.4's `upload` line, so V2-359's RFC edit is only §5.6's
+  adapter paragraph (its Notes say so).
 - **Chief architect: a Wake needs a kind and may have no deadline.** BG tasks and WorkManager announce their end by
   callback, not with a time up front. Today a Wake without a deadline does nothing (Design).
   - Proposal: `WakeRequest.deadline` becomes proto3 `optional`, as app-lifecycle's ruled slice 2 does for Background.
@@ -226,6 +298,8 @@ Slice 6 measures what can be measured before then.
   option `app-lifecycle` takes must bound a no-deadline `Background`'s wait for the turn; ~7 s is enough for that
   wait, since the ended Wake gives the turn back once it disconnects. If V2-207 closes with no bound, V2-359 stops
   (its notes say so) and the bound becomes a line here.
+  Answered: V2-207 is done. A `Background` with no deadline ends by `stopBound`, 7 s (`lifecycle.go`), so V2-359 has
+  its bound.
 - **For `notifications`' owner (also mine): three collisions with the app-process Wakes.** `notifications` changes in
   each case. This feature's Wakes keep their shape.
   - **The live notify pass must run whenever the app process holds connections.** Today it runs in the foreground and
@@ -269,6 +343,10 @@ Slice 6 measures what can be measured before then.
   - So it waits for those numbers and the Owner line below. Deletes it from V4-13's notes meanwhile.
   - Answered: the chief architect's `URLSession` ruling takes it out of RFC §5.6's Long import row (V2-359) until the
     Owner line picks (b) or (c); V4-13 is dropped with it.
+  - Lifted: the owner picked (c) (2026-12-07), and the chief architect put it back in RFC §5.6 as the long Wake's
+    second host (2026-12-08). The doubts above (the launch handler on iOS 26, what may submit one, whether the banner
+    can be cancelled, how progress must move) are slice 6's facts now, and an estimated total is slice 9's to report
+    honestly.
 - **Owner: may work show itself while the app is closed?**
   - (a) No. Imports move only in quiet OS windows: refresh, and long runs on the charger. This is the meanwhile, and
     nothing to undo.
@@ -302,6 +380,18 @@ Slice 6 measures what can be measured before then.
     Background row's uploader, the window-file bullet and §5.4's `upload` line are written, and V2-359's RFC edit is
     only §5.6's adapter paragraph, which lands with its behaviour. The Outcome's "No banner or notification of ours says that work is running" is now
     false, and yours to rewrite.
+  - Answered: the Outcome is rewritten (quiet work shows nothing; work a person started shows the system's progress
+    while the app is closed), with Proof step 6. Design 1 gains the row and Design 8 the hand-over. The lifecycle
+    hand-over is slice 8 (V2-517), carded now; the query, iOS and Android slices (9 to 11) wait on slice 6's facts
+    (V2-518, V2-519) and are carded when those are in this file. V2-359's Notes now edit only the adapter paragraph.
+- **Owner: what does cancelling the banner or the job's notification stop?**
+  - (a) Only what shows. The work carries on in the quiet runs and whenever the app is open, as the chief architect's
+    "when one ends before its work does, the quiet runs carry on" reads. This is the meanwhile, and slices 10 and 11
+    build it.
+  - (b) The work too: a chat's full sync switches back off, and the memory import pauses (`memories`' pause). A link's
+    import cannot stop, since pairing's buffer must drain, so it would carry on quietly as in (a). That is a core
+    slice beside slice 9, about one session.
+  - Slice 6 first confirms that a person can cancel each at all.
 - **V4-13's done condition and edge.**
   - "A long import advances across backgrounding on both platforms, with the numbers recorded" names no device, account
     or number. The Outcome replaces it.
@@ -316,7 +406,13 @@ Slice 6 measures what can be measured before then.
   - that iOS launches no background task for an app swiped away until it is opened again (the Outcome's iOS sentence);
   - the refresh's real budget and the expiration handler's lead time;
   - the CPU monitor lifted on external power, registration before launch ends, Android's ten-minute worker,
-    expedited work as a foreground service below API 31, and user-initiated jobs from API 34.
+    expedited work as a foreground service below API 31, and user-initiated jobs from API 34;
+  - for the run a person started (the chief architect's second constraint): that `BGContinuedProcessingTask`'s launch
+    handler fires on the owner's iPhone on iOS 26; that a Personal Team can sign it and its identifier; whether the
+    banner can be cancelled, and which callback that reaches; what iOS does to a task whose progress stalls, whether
+    it keeps running while the app is on screen and after the app returns, and how long it may show; and Android's
+    rules for a user-initiated job: its permission, being scheduled only while the app is visible, its network
+    constraint, its notification's deadline, and how long it may run.
 
   BG tasks do not run on the Simulator: Apple's "Starting and terminating tasks during development" simulates a launch
   on a device only. So no iOS slice's done condition is a Simulator run of a task. Sequencing is proved in L1, and
@@ -349,9 +445,8 @@ this file's Design are the recipe, and tests follow `add-test`.
        `LONG` Wake answers at once until slice 3; the docs;
      - `lifecycle_test.go`, every existing test naming its kind;
      - first, in its own commit (schema first): `lifecycle.proto`'s comments and `mise run gen`;
-     - then, with the behaviour, the RFC as ruled: §5.6's adapter paragraph (the ruling's sentence), its Background
-       row without the uploader, its Long import row as the long Wake's, its window-file bullet gone, and §5.4's
-       `upload` line without `file`.
+     - then, with the behaviour, RFC §5.6's adapter paragraph (the ruling's sentence). The rows, the window-file
+       bullet and §5.4's `upload` line are already written (chief architect, 2026-12-08).
    - It adds one log line at each Wake's end: kind, how it ended (done, deadline, Background, Foreground), its length,
      and the messages it stored. It uses `shared/logging`'s `Attr` methods, adding a count or duration method there if
      none fits.
@@ -404,11 +499,13 @@ this file's Design are the recipe, and tests follow `add-test`.
      - an expiration sends `Background` with no deadline at once, while the Wake has not answered, and completes the
        task only after its answer;
      - no end-signal `Background` is sent while the app is on screen;
+     - a `NetworkChanged` and a refresh's `Wake` sent while a `Wake(LONG)` has not answered reach the transport
+       without waiting for it (Design 2);
      - a failed `Start` completes the task as failed.
 
      `mise run build:ios` and `mise run check` pass. Nothing is run on the Simulator.
-   - Must not change: the adaptor's five rules beyond rule 1's end-signal exception (ruled), or any lifecycle call
-     outside `LifecycleAdaptor`.
+   - Must not change: the adaptor's five rules beyond rule 1's two exceptions (the end signal, ruled, and the long
+     Wake's, Design 2), or any lifecycle call outside `LifecycleAdaptor`.
 5. **Android: the background workers** (**V2-362**, V4-13's Android half). android-engineer, Sonnet. After slice 2 and
    app-lifecycle slice 6 (V2-212).
    - Files:
@@ -421,6 +518,7 @@ this file's Design are the recipe, and tests follow `add-test`.
      - unique one-time long work, `KEEP`, needing network and charging, enqueued on each ON_STOP;
      - `onStopped` sends `Background`, with no deadline, at once (rule 1's end-signal exception), and none while the
        app is on screen;
+     - the adaptor never awaits a `Wake(LONG)`'s answer before its next call (Design 2);
      - neither worker is expedited.
    - Done:
      - tests with `TestListenableWorkerBuilder` and the generated `FakeLifecycleService` show each worker's Wake kind,
@@ -430,8 +528,9 @@ this file's Design are the recipe, and tests follow `add-test`.
        computer.telephone.messenger.v3 <id>`, and its Wake line shows in logcat;
      - `mise run check` and `mise run check:android` pass.
    - Must not change: the manifest's backup settings, or `StrippingHandler`'s install order. Add no foreground service.
-6. **Measure on devices.** ios-engineer and android-engineer, with the device-lab engineer. After slices 3 to 5, V1-23,
-   and a v3 link on each device (`linking` slices 10 and 12). Not carded: `linking`'s link slices have no tickets yet.
+6. **Measure on devices.** Two tickets: iOS (**V2-518**, ios-engineer, after slices 3 and 4, V1-23 and `linking`
+   slice 10, V2-398) and Android (**V2-519**, android-engineer, after slices 3 and 5 and `linking` slice 12, V2-399),
+   each with the device-lab engineer.
    - Record:
      - whether the Personal Team signs the background modes;
      - refresh launches per night, and each launch's budget up to expiration;
@@ -439,15 +538,89 @@ this file's Design are the recipe, and tests follow `add-test`.
      - long runs per night, on and off the charger, and their length;
      - WhatsApp's offline-sync time within `refreshFor`;
      - Android's runs in Doze and after a swipe;
-     - whether a swiped iOS app gets any launch.
+     - whether a swiped iOS app gets any launch;
+     - the run-a-person-started facts in the "facts from memory" line. The product has no continued task or job yet,
+       so these come from Apple's and Android's own pages, cited, and from a throwaway probe app (its own bundle id or
+       package, built outside the product's targets and never committed) on the same devices.
    - Done when: the numbers are in this file's Design. `wakeBound` (or a `refreshBound` beside it, as ruled) and the
      refresh's hold are re-cut from them in a follow-up slice if they differ, and the "facts from memory" line is
-     answered.
+     answered. A fact that breaks slice 9, 10 or 11 goes under What is wrong with what it changes, including RFC
+     §5.6's row.
    - Must not: change product code, send a message, or log content.
-7. **The Outcome's evidence.** ios-engineer. After slice 6, `memories` slice 20, `history-ring` slice 9 and its
-   connect kick (slice 15, V2-229), and `notifications`' quiesce gate (V2-335) if the data directory has moved by then.
-   Not carded: it waits on slice 6.
+7. **The Outcome's evidence.** ios-engineer. After slices 6, 10 and 11, `memories` slice 20, `history-ring` slice 9
+   and its connect kick (slice 15, V2-229), and `notifications`' quiesce gate (V2-335) if the data directory has moved
+   by then. Not carded: slices 10 and 11 have no tickets yet.
    - Run the Outcome's nights on both devices, put the numbers and crash lists in the commit body, and close the
      feature on it.
    - Must not change: product code. A failure here stops the slice and goes under What is wrong with its numbers. Send
      only from the emulator's primary, and log no content.
+8. **Core: a long Wake sent from the foreground takes over its connections** (**V2-517**). core-engineer, Opus,
+   `risk: high` (lifecycle ordering). After slice 3 (V2-360). This is the chief architect's lifecycle hand-over slice,
+   before the platform slices.
+   - Recipe: `add-test`, a failing test first. Flows in `core/flows/background` (slice 3's), over `core/harness/app`,
+     `core/harness/phone` and `core/harness/backend`, in `synctest`.
+   - Files:
+     - first, alone (schema first): `schema/core/v1/lifecycle.proto`'s comments on `WAKE_KIND_LONG` and `Wake` say
+       what a long Wake sent in the foreground does, then `mise run gen`. Comments only: no field, no call;
+     - `core/lifecycle/lifecycle.go`: a `LONG` Wake that takes the turn while `l.foreground` is set is the hand-over
+       (Design 8): it stops the search rebuild and the foreground uploads, marks the core away, keeps every
+       connection, gives the turn back and runs as slice 3's long Wake; with nothing left it ends as `Background`
+       would (`backgroundGrace`, then disconnect). Every other Wake in the foreground still does nothing. Wake's doc
+       says so;
+     - `core/lifecycle/windows.go`: the foreground loop hands over to the away loop with no upload lost or sent twice;
+     - slice 2's end line names a handed-over run (one more `Attr`);
+     - RFC §5.6, with the behaviour: the person-started row's core call becomes "the same long `Wake`, which the app
+       sends in place of `Background` when it leaves the screen with the run held: it keeps the foreground's
+       connections"; the adapter paragraph (slice 2's sentence) adds that the adaptor never awaits a long Wake's
+       answer.
+   - Done, each a flow test:
+     - in the foreground with every account connected and 30 due windows, a `Wake(LONG)` keeps the connections (the
+       phone harness sees no disconnect and no second connection), uploads all 30, and answers with none connected;
+     - with nothing left, it holds `backgroundGrace` and disconnects, and a `Foreground` inside the grace keeps the
+       connections;
+     - a `Background` with no deadline sent during it ends it and answers with no account connected, no grace, well
+       inside `stopBound`;
+     - a `Foreground` during it ends it and keeps the connections, and a second `Wake(LONG)` after that takes them
+       over again with no reconnect;
+     - a `Wake(LONG)` sent before the latest `Foreground` does nothing;
+     - a refresh, a doorbell Wake and a `NetworkChanged` sent during it behave as during slice 3's long Wake;
+     - a refresh or doorbell Wake in the foreground still does nothing;
+     - the end line carries only `Attr`'s keys.
+
+     Existing lifecycle, `core/sync` and `core/flows` tests pass; `mise run check` passes.
+   - Must not change: `Background`, `Foreground`, the refresh, the doorbell Wake, the long Wake sent while away, any
+     bound, or the wire.
+9. **Core: the run a person started, as a query.** core-engineer with the contracts engineer for the schema, Sonnet.
+   After slice 6's facts, `memories` slice 20 (HI-4's count) and `history-ring`'s full-sync progress. Not carded until
+   slice 6's facts are in Design.
+   - Schema first: one observed query (RFC §8.4) reporting whether a run a person started is going, its numbers
+     (done and total, with whether the total is an estimate) and a mark that changes each time a person starts work.
+     Its place and shape are the contracts engineer's.
+   - Core: `SetHistorySync` to full, a link's import starting, and sharing or resuming the memory import mark their
+     work as started by a person; the numbers are those features' own (the chat's "back to <date>", pairing's buffer,
+     HI-4), summed by the core.
+   - Done: L1 tests that each start changes the mark once, that the numbers move as the harness phone and backend
+     deliver, and that the query says done when the person's work is. Must not change those features' own queries.
+10. **iOS: the run a person started shows its banner.** ios-engineer, Sonnet. After slices 4, 8 and 9, and slice 6's
+    iOS facts (V2-518). Not carded until those facts are in Design.
+    - Files: `ios/project.yml` (the continued task's identifier, as slice 6 found it must be written);
+      `ios/Packages/Platform/StartedRun.swift` over a protocol for `BGContinuedProcessingTask`, with its tests;
+      `LifecycleAdaptor` (the hand-over Wake in place of `Background`); `ios/App` only for registration.
+    - Done, by Swift Testing with fakes: a mark change on screen submits one task, a run already reported at launch
+      submits none, and a second change while one is held submits none; leaving with the task held sends
+      `Wake(LONG)` and no `Background` or `beginBackgroundTask`; an expiration off screen sends `Background` at once
+      and completes after its answer; the query's done completes the task off screen (after the end signal) and on
+      screen; an answer a `Foreground` caused completes nothing; the banner's numbers are the query's. On the owner's
+      iPhone, Proof step 6's banner shows. `mise run build:ios` and `mise run check` pass.
+    - Must not change: the quiet runs, or the adaptor's rules beyond Design 2's and 8's.
+11. **Android: the run a person started shows its notification.** android-engineer, Sonnet. After slices 5, 8 and 9,
+    and slice 6's Android facts (V2-519). Not carded until those facts are in Design.
+    - Files: the manifest (the user-initiated job's permission and the `JobService`); `android/app`'s
+      `StartedRunJob.kt`; the adaptor (the hand-over Wake in place of ON_STOP's `Background`); tests in
+      `app/src/test`.
+    - Done: the same cases as slice 10 with the job in place of the task and `onStopJob` as the end signal; below API
+      34 nothing is scheduled and ON_STOP sends `Background` as today; on a test emulator at API 34 or later (`adb -s`
+      always), Proof step 6's notification shows with the query's numbers. `mise run check` and
+      `mise run check:android` pass.
+    - Must not change: the quiet workers, the manifest's backup settings, or `StrippingHandler`'s install order. Add
+      no foreground service.

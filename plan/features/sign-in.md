@@ -240,6 +240,24 @@ V2-222) built it.
   `DEV_SIGN_IN_KEY` can sign in as any dev account there. That includes a build on the owner's iPhone, which is how
   far V1-23's build travels. Redesign: local dev only (Design, slice 6, V2-223). Staging is reached from the app with
   Google once O-18 lands. Deletes: staging's key in any binary.
+  - Built (2026-12-09, V2-223): the core half and the build inputs. Decisions, for the security review:
+    - The key sits in `core/lifecycle` (`LoadDevKey`), not on `core/sync`'s `Client`: `tools/lint/content` taints every
+      value a secret field reaches through a local, so a client built with the key taints every answer and error of
+      our server's. `core/session` signs (`signDevToken`), as the slice says.
+    - A dev attempt is `BeginSignIn(DEV, NATIVE, SIGN_IN)`, which answers a nonce digest the app ignores, then
+      `FinishSignIn(Native{})`: the core signs for the held nonce and ignores any token the app hands over. No key:
+      REFUSED, nothing sent.
+    - The dev account is `dev.Subject` ("dev"), the user `mise run dev:seed` gives the Space Dev, so a dev build finds it.
+    - `shared/identity/dev` (proposal 0029's name: the dev identity provider) holds `Sign` and `Check`; `Check` serves
+      only stand-ins today (the core flow test), and the server keeps checking with `oidc.Check`.
+    - The key reaches a build through the build command's environment, `TELEPHONE_DEV_SIGN_IN_KEY=$(cat<server/.dev/
+      dev-sign-in-key)` before `go run ./tools/cmd/heavy` (one word, so `tools/lint/tasks` reads it), never as an
+      argument: heavy shows a slot holder's arguments to every waiting job. xcodebuild takes the variable as a build
+      setting (proved: dev:ios's Info.plist `TelephoneDevSignInKey` equals the file, build:ios's is empty); Gradle reads
+      it in a debug build only (`BuildConfig.DEV_SIGN_IN_KEY`; defaultConfig's "" covers release and benchmark).
+      [env] sets it empty.
+  - Open: neither app hands that value to `Start` yet. Android's slice 7 and the iOS sign-in slice wire it, beside
+    `device` and `identity`, and show "Sign in as dev" only when it is non-empty.
 - **Staging cannot offer Google today.**
   - The cause: `config.Load` refuses `PAYMENT_BYPASS` beside `GOOGLE_CLIENT_IDS`, and `fly.toml:37` has the bypass on.
     V2-29 is done, but BI-8's id check, which was to lift that refusal, was not built (`server/spaces/spaces.go:120`
@@ -316,6 +334,32 @@ V2-222) built it.
   - Decided (feature owner, 2026-12-08): the Backup-enabled run on the dedicated Play AVD with the lab account is the
     measurement, and the Pixel only confirms it if free, with no Google account of ours. V2-220 is back to todo.
     If the value survives, the Android slice that keeps the token there waits on T1's answer, not on the Pixel.
+  - Result (2026-12-08): **it survives, but only while the phone's Android Backup is on.** Headless
+    `telephone-capture-36` (`emulator-5556`), Google Play image, Android 16, API 36, fingerprint
+    `google/sdk_gphone64_arm64/emu64a:16/BE2A.250530.026.D1/13818094:user/release-keys`, Play services
+    `26.46.33 (260400-1025939565)`. Same probe as before: Block Store client 16.4.0, one 32-byte random value under
+    one key, `setShouldBackupToCloud(false)`, manifest `allowBackup="false"`; signers' certificate SHA-256s start
+    `61ab1761` (original) and `212ec4a1` (alternate). No Google account was on the AVD in any run: the lab account's
+    sign-in stopped at a reCAPTCHA, which an agent does not solve. Backup was switched with `bmgr enable`; the
+    active transport was Play services' `BackupTransportService`.
+    1. Backup on, store `b6b0b945…` (the read-back matched), uninstall, reinstall the original: read `b6b0b945…`.
+    2. Uninstall, install the alternate signer: absent. Uninstall, reinstall the original: `b6b0b945…` again, so a
+       foreign signer neither reads the value nor wipes it.
+    3. Backup off, uninstall, reinstall the original: absent. Backup back on, uninstall, reinstall: still absent, so
+       an uninstall while Backup is off deletes the value; it is not hidden.
+    4. Backup on, store `37f64467…`, uninstall, reinstall the original: read `37f64467…` (repeats run 1).
+    5. Cleanup: the value deleted through the API, the probe uninstalled, Backup set back off as found, no account.
+  - What it means: no Google account is needed; Play services keeps the value across an uninstall exactly when the
+    system's Backup is on at uninstall time, even with the app's own `allowBackup` off. Our reinstall sign-out would
+    work only for people with Backup on, so the hand revoke stays as the fallback either way.
+    Not run: the Settings > Google > Backup toggle (it needs the account), and the Pixel (not attached).
+  - Documented, for T1: Play services keeps the value in its own private data directory and answers
+    `retrieveBytes` only to the same package and signing certificate (matched by run 2). With the cloud flag off the
+    value still travels in a device-to-device restore to a new phone; with it on, it is also in the cloud backup,
+    end-to-end encrypted only when the phone has a screen lock. Google's guide now says new sign-in restoration should
+    use Credential Manager's Restore Credentials instead of Block Store. The security engineer's answer (where the
+    value lives, who can read it, whether a session token may live there) is pending: this session could not reach
+    one. The Android slice that would keep the token there waits on it.
 - **Owner, only if slice 16 finds Block Store does not survive a reinstall: may the device list show a reinstalled
   Android phone twice until one row is revoked by hand?** It is the same question as `settings-and-devices`'s Owner
   line on the device list, and one answer serves both. Meanwhile the hand revoke stands, and nothing is built for it.

@@ -28,12 +28,14 @@ rows of the memories parity checklist:
 5. Chat info's Memories section lists the chat's memories, newest first. A superseded one is struck through, with
    "Replaced by" and the newer text (ME-2). Deleting one, and then Clear memories, each leave the list and the marks
    right after a relaunch (ME-6).
-6. Search, Memories scope: "wine" finds memory 1, and tapping it opens its Sources sheet (CH-11).
+6. Search, Memories scope: "wine" finds memory 1, and tapping it opens its Sources sheet (CH-11). On a second
+   member's phone in the same Space, "wine" finds it "Shared by" the first member; once the chat is unassigned, it
+   does not (C12).
 7. A chat of 5,000 or more messages is added to the Space. The memory import shows "n of m messages read" rising. It
    pauses and resumes from the Space screen, and it survives two app kills (HI-2, HI-4). A Space past its history
    share shows "automatically paused to save usage" with Continue (HI-3).
-8. Signing out and in again on the same phone brings every mark back, with no model call (staging's usage records
-   show none).
+8. Signing out and in again on the same phone keeps every mark, with no model call (staging's usage records show
+   none), and a message deleted while signed out loses its memories once signed back in.
 9. Evals: `mise run eval` for `extract_window` and `classify_replyability` passes at `evals/thresholds.json`. The
    cost per 1,000 messages from staging's usage records is in the commit body (V2-40).
 
@@ -73,7 +75,7 @@ between.
 - `core/store/window.go` composes the upload: text only, and the revision from `edited_ts`. Each message carries
   its row's sender, and `self` lists the owner's sender ids from `ListSelfSenders`. A send from this phone in a chat
   with no own message from another device has sender "" (`core/bridge/outbox.go`'s `FindOwnSender` finds none), and
-  `WindowMessage.sender`'s `min_len: 1` refuses its whole window at the server's door (proposal 0036, found by
+  `WindowMessage.sender`'s `min_len: 1` refuses its whole window at the server's door (proposal 0041, found by
   reading).
 - `core/sync/client.go` has `RegisterChats`, `DeleteSource`, `Remember` and `ClearMemories`, and nothing calls any
   of them. It has no `MemoryService` client.
@@ -103,16 +105,18 @@ between.
   - The summary gains `marked`: every message of the upload that a current memory of the caller's cites, made by
     this window or any before it. The server computes it at answer time with `ListCitingMemories`, so a pending
     answer, a receipt and a replay all agree, and nothing new is stored.
-  - Because it covers messages the processed set skipped, a second phone, a reinstall and a sign-in again all get
-    their marks back from re-uploading, at no model cost.
+  - Because it covers messages the processed set skipped, a second phone and a reinstall get their marks back from
+    re-uploading, at no model cost.
   - The core writes `message.memory_mark` from it, and from Remember's answer. A local delete or edit clears the mark.
     A message in a funded chat that is planned and has no answer yet reads `PENDING`.
+  - A mark is the message's, so it follows the chats (owner, 2026-12-08, on SP-4): a sign-out keeps it, and a
+    different account's sign-in erases it with the messages. It is the only thing of a memory the phone keeps.
   - After `DeleteMemory`, Undo or Clear memories, the core asks `BySources` for the affected messages and rewrites
     their marks.
   - A mark whose Sources read finds no current memory is cleared by that read, so a memory deleted from another of
     the user's phones leaves no mark that opens nothing (the chief architect's condition).
   - RFC §7.8's `GetChatState` is not built, for marks or for `suggestions` (both ruled 2026-12-04).
-- **The user's own messages are known by `from_me` (proposal 0036, accepted with changes 2026-12-07).**
+- **The user's own messages are known by `from_me` (proposal 0041, accepted with changes 2026-12-07).**
   - A window message's type says whether it is the user's own: an own message carries no sender id, any other
     carries one, and none can be written as both (the contracts engineer's shape, never an empty sender alone). The
     server names the owner once per window as the file's owner, whatever ids the rows had, so the phone number and
@@ -128,9 +132,19 @@ between.
   - A delete becomes a durable `forget` row in core.sqlite. `Sync.Pass` sends it with `DeleteSource` before any
     upload, so a kill never loses one (C10).
   - An edit of a planned row re-queues the message as a `WINDOW_KIND_EDIT` window.
+- **The memory queue follows the chats past a sign-out** (my answer to `sign-in`, 2026-12-09).
+  - Once `sign-in`'s slice 18 knows whose data the phone holds, a session's end keeps `plan`, `upload`, `edit` and
+    `forget` together, and only the held state goes. A different account's sign-in erases all four with the chats;
+    the same account's next session resumes where the last one stopped.
+  - All four, never `plan` alone: `planned_seq` says "in a window", so a kept plan without its unsent windows and
+    edits would skip their messages for good, and without `plan` a delete made while signed out queues no `forget`
+    (C10).
+  - It also spares the same account a re-upload of its whole history, and keeps the marks true with no re-upload.
+    The planner plans and uploads nothing while signed out, since it plans only from a held state.
 - **Coverage is counted on the phone.**
-  - "n of m messages read": m is the funded chats' message and notice parts on the phone, and n those in windows
-    with a receipt. Failed and unavailable come from the receipt's summary.
+  - "n of m messages read", per Space: m is the message and notice parts on the phone of the chats that Space funds
+    (the held state's funding Space, the one the planner reads; a chat in several Spaces counts once, under its
+    funder), and n those in windows with a receipt. Failed and unavailable come from the receipt's summary.
   - RFC §8.4 gives quota presentation to the server. Coverage is not quota, and only the phone knows m.
 - **HI-3 is enforced twice: by admission and by the importer.**
   - Server admission refuses `HISTORY` windows while the Space is paused or past its history share. Live windows
@@ -143,11 +157,28 @@ between.
     upload while paused or with nothing left, so a pause costs no refused calls. Until it does (slice 20), a refusal
     holds only its own window (`core/sync/upload.go#readAskedDelay`), never a live one.
   - `spaces-and-billing` owns the gift's size and the Space screen's controls.
+  - Generate and Ask, metered by the owner's ruling of 2026-12-08 (five messages each, plus the memory-fetching
+    calls), spend the month as a live window does: `space_usage.messages`, never `history`. So
+    `FindHistoryLeft`'s inputs and formula are unchanged: their spend lowers history's room only through "never past
+    the quota", as live usage does. `suggestions` (mine too) builds that admission once BI-4's Pending is answered.
 - **The usage ledger holds no user.** Each row is a call's task, model, outcome, tokens, cost and time. Cost per 1,000
   messages divides by `space_usage`'s committed counts, so account erasure has nothing to find there.
 - **Sources sheet scope.** A mark's sheet shows only the owner's memories ("Yours"). "Shared by X" appears only
-  where Space search shows another member's memory: a suggestion's memory line, which is `suggestions`' sheet. It
-  uses the same component.
+  where another member's memory is shown: a suggestion's memory line (`suggestions`' sheet) and a shared hit in
+  search. Both use `MemoryRow`'s shared form, which opens nothing: its sources are another person's messages, which
+  a member never reads (C12).
+- **Shared memories in search** (owner, 2026-12-07, on `search`'s Owner line).
+  - `MemoryService.Search` across the person's chats also answers `shared`: other members' current memories from
+    chats assigned to any Space the person is in, each granted by `authz.Check(ReadMemories)` at query time, so an
+    unassigned or unpaid chat drops at once (C12).
+  - It is Space search's grant and fan-out (`server/search`, RFC §7.6), one file open per member per query: §7.5's
+    BM25 candidates through `ingest.MatchMemories` (proposal 0024), reranked exactly by the query's vector, so hits
+    from different files compare. The vector is one embedding call per query, made only once a chat is granted,
+    recorded in `usage_ledger` and spending nothing of a Space's month. No RFC section changes.
+  - A shared hit carries the memory's id, text, date and its owner's user id, and nothing of the owner's chat (no
+    chat key, no sources). The phone names the owner from the held state's `SpaceMember.name`.
+  - The person's own memories come only in the own answer, so none shows twice. A one-chat search has no shared
+    part.
 
 **Boundaries.**
 - `whatsapp-fidelity` gives me the delete hook, `core/bridge/write.go#writeRedaction`, and its whole-chat erase. I
@@ -159,17 +190,19 @@ between.
     owner: whichever of V2-94 and slice 4 lands second writes that row.
   - Its slice 9 (V2-254) gives rows their kind and skips calls and events in windows, as decided above. I review
     its `core/store/window.go` line.
-- `sending` (mautrix-engineer) keeps `FindOwnSender` and `SendViaOutbox`'s sender until 0036's core half is its slice.
+- `sending` (mautrix-engineer) keeps `FindOwnSender` and `SendViaOutbox`'s sender until 0041's core half is its slice.
   After slice 24 no window reads an own row's sender, so that slice only deletes.
 - `conversation` gives me the long-press menu's Remember this slot: its slice 12 (V2-209) on iOS and its slice 13
   (V2-210) on Android. Its slice 6 (V3-05) is the iOS conversation screen whose mark opens the Sources sheet.
 - `media-and-chat-info` draws chat info and its headed Memories frame. I fill that frame.
 - `media-and-chat-info`'s attachment fetch is the one way a window gets media bytes. I am its second reader.
-- `history-ring` owns Study mode's row (its slice 12, once V4-04's part (d)) and the drawer's credit rule. V4-04 is
-  now slice 23 and holds no (d): history-ring's slice 12 joins its needs when carded.
-- `search` hosts the Memories scope and draws my memory row (its slices 13 and 14). I serve `MemoryService.Search`
-  and name `MemoryHit`'s fields.
-  - `MemoryRow` is a design-system component taking plain values, as `SearchHitRow` is, so `search` can draw it.
+- `history-ring` owns Study mode's row (its slice 12, V2-497, once V4-04's part (d)) and the drawer's credit rule.
+  V2-497 is among V4-04's needs.
+- `search` hosts the Memories scope and draws my memory row (its slices 13 and 14, V2-464 and V2-465, on the
+  person's own memories; its slice 19 the shared ones, on slice 25). I serve `MemoryService.Search` and name
+  `MemoryHit`'s fields.
+  - `MemoryRow` is a design-system component taking plain values, as `SearchHitRow` is, so `search` can draw it. Its
+    shared form ("Shared by" and a name) comes with it in slices 13 and 16.
   - The Sources sheet opens through a route, `Route.MemorySources(chat_key, message_id)` in `schema/routes`, which
     each app maps. A mark opens it with its own message, and a memory hit with the cited message `MemoryHit`
     carries. Slice 13 adds both.
@@ -177,6 +210,10 @@ between.
 - `first-run` reads no setup fact of mine: its ruling reserves the four server-held steps, so nothing waits on
   CHATS_REGISTERED or SYNC_RUNNING. I review its slice 7 (V2-290), which reports over `core/sync`'s client.
 - `sign-in` changes `core/sync`'s handling of `Unauthenticated` (its slice 4, V2-221). I review its sync change.
+  Its slice 18 moves the memory queue out of `forgetSession` (Design, "The memory queue follows the chats"); I
+  review that change too.
+- `spaces-and-billing` places an empty slot for the memory import on the Space screen (V2-452, V2-457), and owns
+  `PauseHistory`, `ResumeHistory` and `ContinueHistory` (V2-449). Slices 21 and 22 fill the slot.
 - `suggestions` (mine too) shares `server/search`, `ingest.MatchMemories`, the receipt's replyable ids and V2-149.
 
 ## What is wrong
@@ -190,7 +227,7 @@ between.
 - **The core never registers a chat.** `core/sync/client.go#RegisterChats` has no caller.
   - So Select All covers nothing (C55), and every upload of a Select All Space would be refused. Slice 3.
 - **A window holding the user's own send from this phone is refused** (the chief architect, by reading; proposal
-  0036). Such a row has sender "", which `WindowMessage.sender`'s `min_len: 1` refuses, so the whole window never
+  0041). Such a row has sender "", which `WindowMessage.sender`'s `min_len: 1` refuses, so the whole window never
   uploads and its chat's memories stop there. Slice 24, test first.
 - **A delete never reaches the server** (`client.go:130` has no caller; `whatsapp-fidelity` found the same).
   - C10 fails for every network delete. A deleted message's memories keep feeding Space search.
@@ -202,6 +239,16 @@ between.
     account's sign-in erases it. What `CloseSession` forgets of the queue is `sign-in`'s to change. Line for
     `sign-in`'s owner: if a sign-out now keeps the sync queue, it keeps `forget` with it, and the hole closes for the
     same person; a different account's sign-in erases core.sqlite, so slice 4's bounded send stays either way.
+  - Answered (`sign-in`'s owner, 2026-12-08, its "A sign-out drops the deletes owed to the server"): its slice 18
+    (needs V2-345) keeps `forget` past a session's end, and a different account's sign-in erases it with the chats;
+    V2-345's bounded send stays. A delete made while signed out still queues nothing, since `plan` goes at sign-out;
+    keeping `plan` was left to me.
+  - Line for `sign-in`'s owner (2026-12-09): yes, keep `plan`, and with it `upload` and `edit`, beside `forget`
+    (Design, "The memory queue follows the chats"). `plan` alone would strand its unsent windows and edits, since
+    `planned_seq` already counts them. Only the held state goes at a session's end. So slice 18's "Must not change"
+    loses plans, windows and `edit`, and `account-erasure`'s phone list gains them with `forget`. Marks need nothing:
+    they are message columns, kept and erased with the messages (V2-350 no longer clears them at sign-out). V2-345 and
+    V2-348 now say to list their tables beside `plan` until slice 18 moves all four.
 - **An edit after planning never re-extracts.**
   - `EditPart` (`core/store/queries.sql:162`) does not move the row's seq, so the planner, which reads rows past
     `planned_seq`, never sees it again.
@@ -210,8 +257,8 @@ between.
 - **Windows carry no media** (`core/store/window.go:41` sets only id and text).
   - Photos and voice notes never become memories, though `server/llm` describes and transcribes them.
   - This waits on `media-and-chat-info`'s fetch (its slice 4, V2-300). Slice 18.
-- **Proposal 0036, answered for the server** (the memory and AI engineer, 2026-12-06): accept, with two changes to
-  step 1. Ruled below; slice 24 is 0036's steps 1, 3 and 4 and the window half of step 2.
+- **Proposal 0041, answered for the server** (the memory and AI engineer, 2026-12-06): accept, with two changes to
+  step 1. Ruled below; slice 24 is 0041's steps 1, 3 and 4 and the window half of step 2.
   - Change: `from_me` is exactly "sender is empty". A CEL rule on `WindowMessage` refuses an own message with a
     sender and any other message without one, so there is one way to write each, and no own id leaves the phone.
     Participants name only other senders.
@@ -228,7 +275,7 @@ between.
   - The core half outside windows (`SendViaOutbox` writing no sender, `FindOwnSender` deleted) stays with
     `sending`, as its owner said. `conversation`'s slice 1 already joins own runs by `from_me`
     (`core/store/timeline.go#isSameRun`), so no run work is left.
-  Ruled (chief architect, 2026-12-07): 0036 accepted with both changes, the first in another form. A message-level CEL rule on `WindowMessage` fails `check:sensitivity`: it holds `WindowPart`'s CONTENT text, and the check refuses any CEL rule that can read content, however deep (RFC §8.1; `tools/cmd/sensitivity/sensitivity.go#findMessageRules`). So the type holds the one way to write each: an own message carries no sender id, any other carries one (min 1), and no message can be written as both, in a shape the contracts engineer picks (a required oneof of the sender's id and an own case, for example), never a sender left empty alone, which would read any sender-less row as the owner's. `owner_name` and the one speaker ref per chat stand as written. The proposal's status and step 1 say so, and V2-346's Notes follow.
+  Ruled (chief architect, 2026-12-07): 0041 accepted with both changes, the first in another form. A message-level CEL rule on `WindowMessage` fails `check:sensitivity`: it holds `WindowPart`'s CONTENT text, and the check refuses any CEL rule that can read content, however deep (RFC §8.1; `tools/cmd/sensitivity/sensitivity.go#findMessageRules`). So the type holds the one way to write each: an own message carries no sender id, any other carries one (min 1), and no message can be written as both, in a shape the contracts engineer picks (a required oneof of the sender's id and an own case, for example), never a sender left empty alone, which would read any sender-less row as the owner's. `owner_name` and the one speaker ref per chat stand as written. The proposal's status and step 1 say so, and V2-346's Notes follow.
   Answered (memory-ai-engineer, 2026-12-07): taken. Design's own-messages bullet and slice 24 now say the type holds
   it, in the contracts engineer's shape; V2-346 already follows the ruling and is unchanged. `sending` cards the
   `core/bridge` half at its next return (its Decided line), and nothing here waits on it.
@@ -237,8 +284,17 @@ between.
   rows.
 - **`search`'s three lines** are answered in Boundaries: its slices are 13 and 14; `Search` needs a query, so its
   empty field drops "newest memories"; and the memory row and the Sources route are placed as it asks (slice 13).
-- **`first-run`'s line on slice 21** is right: a memory import needs a Space (C153), and first run creates none.
-  Slice 21's row shows on the Space screen only, and `first-run` places nothing of mine.
+- Line for `search`'s owner (2026-12-09), answering its line "`memories` (and `suggestions`, which share
+  `server/search`)": the server half is slice 25, **V2-511**. `Search` gains no flag: without `chat_key` it also
+  answers `shared`, each `SharedMemory` with its owner's user id and no chat key or sources; your core names the
+  owner from the held state's `SpaceMember.name` (`spaces-and-billing`'s V2-443). A tap on a shared row opens
+  nothing (Design, "Sources sheet scope"). `MemoryRow`'s shared form is in V2-353 (iOS) and V2-356 (Android). So
+  your slice 19 can be carded needing V2-511, V2-353, V2-356, V2-464, V2-465 and `spaces-and-billing`'s V2-443
+  (`SpaceMember.name`); V4-04 needs it once it is.
+- **`first-run`'s line on slice 21** (2026-12-08, its "`memories` slice 21 says"): right. A memory import needs a
+  paid Space (C153, C134), and a Space now starts free (owner, 2026-12-08), so first run draws the memory import row
+  nowhere: First Space opens `spaces-and-billing`'s New Space, whose Space screen shows the row once the Space is
+  upgraded. Importing Chats' `ImportRow` is the phone's import from the network, a different thing. Slice 21 says so.
 - Line for the delivery lead, done: G1 (V2-18, "a real message becomes a memory") now needs slice 2's ticket,
   V2-343, beside V2-16 and V2-17, which built a pipeline no request reaches.
 - Line for `background-catch-up`'s owner: its file cites this file's slices 15 and 16 for the importer's pause and
@@ -277,7 +333,16 @@ between.
     period), so slice 19 is carded (V2-403), needing it. Line for `spaces-and-billing`'s owner: V2-403 writes
     `chats.FindHistoryLeft`, which your slice 2's `history_left` ticket calls; the share is history's own spend of the
     month, past the gift (Design).
-- **HI-2 and HI-4 have no source.** No layer counts coverage. Decided above: the core counts, from receipts. Slice 20.
+  - Answered (`spaces-and-billing`'s owner, 2026-12-08, its "Hand-offs answered"): V2-441 is that ticket and calls
+    `FindHistoryLeft` alone; usage is V2-440, and the Space screens V2-452 and V2-457. So slices 20 to 22 are carded:
+    V2-512, V2-514 and V2-515.
+  - Line for `spaces-and-billing`'s owner (2026-12-09): your Space screen's slot is filled by V2-514 (iOS) and V2-515
+    (Android). Each adds `MemoryImportRow` to its design system and, inside your Spaces module, the slot's model over
+    the core's `ObserveMemoryImport(space_id)` (V2-512) and your `PauseHistory`, `ResumeHistory` and
+    `ContinueHistory` (V2-449), since no feature module imports another. Nothing else of your screen changes; no row
+    shows while the status is none, so SP-1's answer changes no app.
+- **HI-2 and HI-4 have no source.** No layer counts coverage. Decided above: the core counts, from receipts. Slice 20
+  (V2-512).
 - **Extraction pays for calendar entries that nothing stores.**
   - `ingest/plan.go:94-100` builds `Calendar` from the model's answer, and `server/chats` writes no calendar row,
     since D15 dropped the store.
@@ -293,14 +358,15 @@ between.
   - These are for `suggestions`' design session to delete or port. Noted here because I own `evals/`.
 - **Extraction costs 34% more than v1.** Round 1 measured 118.6 micro-USD a case against v1's 88.2. Nobody has asked
   why. V2-40's paid run records it, and slice 8 compares the request sizes.
-- **product.md says "invalidates" where the code deletes.** ME-3 says deleting a source invalidates, and ME-6 says
-  clearing a chat invalidates. `forget.go` deletes the memories whole, as `chat.proto`'s DeleteSource doc says ("goes,
-  at once and for good"). Edits invalidate and keep history, as ME-3 says. The Owner line below decides the wording.
+- **product.md said "invalidates" where the code deletes.** Closed: the owner ruled (a) below, and ME-3 and ME-6 now
+  say "outright" (the product steward's wording). Edits invalidate and keep history, as ME-3 says.
 - Owner: is a deleted source's memory (a) deleted outright, as built, which keeps nothing of the message on the server
   (stronger for C21) and changes ME-3 and ME-6's wording, or (b) kept as invalidated history, struck through for its
   owner, which keeps derived text of a message the user deleted? Undoing (a) later is a migration plus one query;
   undoing (b) means purging rows. I build (a) meanwhile.
   Ruled (owner, 2026-12-07): (a), deleted outright, as built.
+  Answered (memory-ai-engineer, 2026-12-09): taken; nothing to build. ME-3's and ME-6's wording is the product
+  steward's, and product.md already says "outright".
 - Owner: O-20, asked 2026-11-04: (a) approve V2-40's paid eval run, a few dollars on your key; or (b) defer it,
   so slices 1 to 7 still land but no prompt change (slice 8's calendar cut) can merge, and G1 has no quality
   evidence. Nothing else here waits on it.
@@ -322,9 +388,17 @@ between.
     chats: kept at sign-out, removed when a different account signs in ("lifecycle follows chats, removed if
     different account signs in"). SP-4 and ID-7 are amended. This file's Design keeps no memory text on disk, so what
     "kept" covers on the phone (marks, held options) is the owners' to say, with `sign-in` and `account-erasure`.
+  - Answered (memory-ai-engineer, 2026-12-09), on metering: Generate and Ask spend `space_usage.messages`, never
+    `history`, so admission's `FindHistoryLeft` and V2-403 are unchanged (Design, "HI-3 is enforced twice"); agreed
+    with `suggestions`' owner, who is me. Their own admission waits on BI-4's Pending, in `suggestions`.
+  - Answered (memory-ai-engineer, 2026-12-09), on SP-4: of memories, the phone keeps only marks, which are message
+    columns: kept at sign-out, erased with the messages when a different account signs in (V2-350). The memory
+    queue follows too (Design). Shared memories reach the phone only in a search's answer, held in memory while shown,
+    so nothing of them is on disk to keep. Held options are `suggestions`' to say at its next return.
   - Ruled (owner, 2026-12-08): a Space starts free and the plan only upgrades it (`spaces-and-billing`'s first Owner
     line). Whether a free Space is memorised, and with what allowance, is **Pending** the owner on SP-1; until then
-    admission funds only a paid Space, as built.
+    admission funds only a paid Space, as built. Nothing here waits on it: `authz.Check` decides what is funded, and
+    the import row shows only when the core's status is not none (slices 20 to 22), so the answer changes no app.
 
 ## Slices
 
@@ -338,12 +412,13 @@ director judge its changed images (blocking).
 
 **Order** (carded 2026-12-06, ranked in this order): 1 V2-342, 2 V2-343, 3 V2-344, 4 V2-345, 24 V2-346, 6 V2-347,
 5 V2-348, 9 V2-349, 10 V2-350, 11 V2-351, 12 V2-352, 13 V2-353, 14 V2-354, 15 V2-355, 16 V2-356, 17 V2-357,
-18 V2-358; then, carded 2026-12-07, 19 V2-403. Slice 7 is V2-149 and slice 8 is V2-40, both kept and rewritten;
-slice 23 is V4-04, rewritten, and needs every carded slice.
+18 V2-358; then, carded 2026-12-07, 19 V2-403; then, carded 2026-12-09, 25 V2-511, 20 V2-512, 21 V2-514,
+22 V2-515. Slice 7 is V2-149 and slice 8 is V2-40, both kept and rewritten; slice 23 is V4-04, rewritten, and needs
+every carded slice, `search`'s V2-464 and V2-465, and `history-ring`'s V2-497.
 - Ready now: slices 1, 3, 7 and 8 (O-20 closed 2026-12-07). The rest wait on tickets, not questions.
-- Not carded: slices 20 to 22. Each waits on a `spaces-and-billing` ticket not yet cut, not on a question: slice 20
-  on its slice 2 (usage and `history_left` in `GetState`, ruled 2026-12-07), and slice 21 on its Space screen. Their
-  ids join V4-04's needs when carded.
+- Every slice is carded. Two of other features' slices join V4-04's needs when carded: `search`'s slice 19 (shared
+  memories in its scope, on V2-511), and `sign-in`'s slice 18, which keeps the memory queue past a sign-out (the
+  Outcome's proof 8).
 - Files shared between slices are sequenced by needs: 3 then 4 (`Pass`, `session.go`, migrations), 2 before 24 and
   9 (`chat.proto`; 24 and 9 edit different messages), 24 before 18 (`window.go`), `spaces-and-billing`'s V2-390
   before 19 (`admit.go`, the control migrations), and every slice whose test lives in `server/flows/memories` after
@@ -351,8 +426,10 @@ slice 23 is V4-04, rewritten, and needs every carded slice.
 - Reviewers: tickets naming the security engineer carry `with: security-engineer (blocking)`, and app tickets the art
   director.
 - No old ticket is dropped: V2-40, V2-149 and V4-04 are slices, rewritten. No open ticket of another feature, or
-  of none, holds this feature's work (bodies read 2026-12-07): V3-06's memory sparkle and Sources entry point to
-  slice 13, and V3-11 holds no memories part.
+  of none, holds this feature's work (bodies read 2026-12-07, and again 2026-12-09 for the import, "Shared by" and
+  HI-2 to HI-4): V3-06's memory sparkle and Sources entry point to slice 13, V3-11 holds no memories part, and
+  first run's `ImportRow` (V2-279, V2-282) is the network import, not this one.
+- Slice 25 (V2-511) and V2-352 both edit `server/chats/memories.go` and `memory.proto`; V2-511 needs V2-352.
 - Slices 8 and 24 both touch `server/ingest` (8 the extraction's output, 24 its participants); whichever lands
   second rebases, and 24's free eval dry run checks the prompts after both.
 
@@ -486,12 +563,12 @@ slice 23 is V4-04, rewritten, and needs every carded slice.
       - `core/store/NNNN_memory_mark.sql`: `message.memory_mark`;
       - `core/sync/upload.go`: set and clear marks from an answer that carries a summary (its `marked`); an answer
         without one changes no mark, so its rows stay `PENDING`;
-      - `core/sync/session.go`: the sign-out's forget clears every mark;
       - `core/store/queries.sql`: `forget` and `edit` rows clear the mark;
       - `core/store/timeline.go:164`: read the column, with `PENDING` for a planned row of a funded chat with no
         answer yet.
-    - Done: a `core/flows` test over the server stand-in shows marked, pending and cleared rows. A sign-out and sign-in
-      again restores the marks from the re-upload.
+    - A mark is the message's: a sign-out keeps it, and `forgetSession` never touches it (Design).
+    - Done: a `core/flows` test over the server stand-in shows marked, pending and cleared rows. A sign-out keeps the
+      marks, and a sign-in again's re-upload clears one whose memory went meanwhile.
     - Must not change: what `TimelineRow` diffs emit for unchanged rows (CH-12).
 11. **The core's MemoryService.** V2-351. Schema commit, then core-engineer, Opus, `risk: high` (memory text crosses
     the core in CONTENT fields). Needs slices 6 and 10.
@@ -531,7 +608,8 @@ slice 23 is V4-04, rewritten, and needs every carded slice.
     - Files:
       - a schema commit: `schema/routes/v1/routes.proto` gains `MemorySources(chat_key, message_id)`;
       - `ios/Packages/DesignSystem`: `MemoryRow` taking plain values (current; superseded, struck through with
-        "Replaced by"; invalidated), which `search` draws too;
+        "Replaced by"; invalidated; shared, "Shared by" and a name, opening nothing), which `search` and
+        `suggestions`' sheet draw too;
       - `ios/Packages/Features/Memories/` with `SourcesSheet` and `SourcesModel`, which the app maps from the route.
         `MessageBody`'s `onMemories` pushes it.
     - Done: snapshots of each row state and of a deleted source, at the largest text size; a model test over the fake
@@ -554,7 +632,8 @@ slice 23 is V4-04, rewritten, and needs every carded slice.
 16. **Android: the Sources sheet and Remember this.** V2-356. android-engineer, Sonnet. Needs slices 13 and 14, as
     their previews show them, and `conversation`'s V2-202 (the view model) and V2-210 (selection mode).
     - Recipes: `add-snapshot-test` and `add-test`.
-    - Files: `android/feature/memories/`. Remember this sits in selection mode's top bar or overflow (CH-7).
+    - Files: `android/designsystem`'s `MemoryRow` with its shared form, and `android/feature/memories/`. Remember this
+      sits in selection mode's top bar or overflow (CH-7).
     - Done: snapshots and model tests matching iOS's.
     - Must not change: selection mode's other actions.
 17. **Android: chat info's Memories section.** V2-357. android-engineer, Sonnet. Needs slices 15 and 16 and
@@ -590,46 +669,54 @@ slice 23 is V4-04, rewritten, and needs every carded slice.
       `FindHistoryLeft`'s edges.
     - Must not change: the monthly quota rule for live windows, single flight, the two-transaction commit, or who sets
       the gift.
-20. **The importer obeys, and counts coverage (HI-2, HI-4).** Not carded: waits on `spaces-and-billing`'s slice 2
-    being carded. Schema commit, then core-engineer, Sonnet. Needs slices 10 and 19 and that slice (`SpaceUsage`'s
-    state and `history_left` in `GetState`). Coverage counts message and notice rows, as windows carry them.
-    - Recipe: `add-core-service`.
+20. **The importer obeys, and counts coverage (HI-2, HI-4).** V2-512. Schema commit, then core-engineer, Sonnet.
+    Needs slices 10 (V2-350) and 19 (V2-403), and `spaces-and-billing`'s V2-440 (`SpaceUsage`'s state in `GetState`)
+    and V2-441 (`history_left`). Coverage counts message and notice rows, as windows carry them.
+    - Recipe: `add-core-service`. Reference: `core/inbox/inbox.go#Service.ObserveInbox`.
     - Files:
-      - `core/sync`: no history upload while the held state's `HistoryImport` says paused, or its `SpaceUsage` says
-        `history_left` is 0 (never a second formula on the phone);
-      - `schema/core`: `ObserveMemoryImport()`, with read, total, failed, unavailable and the status (up to date,
-        analysing, paused automatically, paused, stopped for usage);
-      - `core/memory/import.go`.
-    - Done: `core/flows` tests show the counts across a kill, a pause and a resume. The status follows the held state
-      with no poll (C92).
-    - Must not change: live-first order.
-21. **iOS: the memory import's row.** Not carded (waits on 20, and on `spaces-and-billing`'s Space screen being
-    carded). chat-ux-engineer, Sonnet. Needs slice 20 and that Space screen.
-    - Recipes: `add-snapshot-test` and `add-test`.
-    - Files: `ios/Packages/Features/Memories/ImportRow.swift`: "n of m messages read" with its status, and Pause,
-      Resume and Continue, which call `spaces-and-billing`'s commands. The row shows on the Space screen only: a
-      memory import needs a Space (C153), which first run never creates, and `first-run`'s own import row is the
-      phone's import from the network, a different thing.
-    - Done: snapshots of each status, and a model test of Pause and Resume over the fake core.
+      - `core/sync`: no new history window, and unsent ones wait, while the held state's `HistoryImport` says paused
+        or its `SpaceUsage` says `history_left` is 0 (never a second formula on the phone); live and edit go on;
+      - `schema/core`: `ObserveMemoryImport(space_id)`, with read, total, failed, unavailable and the status (none,
+        up to date, reading, paused, paused automatically, stopped for usage). None means the Space funds no memory
+        now, so the apps draw no row, and SP-1's Pending changes no app;
+      - `core/memory/import.go`, wired in `core/core.go`.
+    - Done: `core/flows` tests show a paused or spent Space uploading live and no history with no refused call, the
+      counts across a kill, a pause and a resume, and each status. The status follows the held state with no poll
+      (C92).
+    - Must not change: live-first order, `readAskedDelay`'s per-window hold, or the held state's one reader.
+21. **iOS: the memory import's row.** V2-514. chat-ux-engineer, Sonnet. Needs slice 20 and `spaces-and-billing`'s
+    V2-452 (the Space screen and its empty slot) and V2-449 (`PauseHistory`, `ResumeHistory`, `ContinueHistory`).
+    - Recipes: `add-snapshot-test` and `add-test`. Reference: slice 13's `MemoryRow`.
+    - Files: `ios/Packages/DesignSystem`'s `MemoryImportRow` over plain values: "n of m messages read", a bar, the
+      status in words and the one action the caller passes; and in `ios/Packages/Features/Spaces`, the slot's model
+      over `ObserveMemoryImport(space_id)` and `SpaceService`, drawing no row while the status is none. It is not
+      first run's `ImportRow`.
+    - The row shows on the Space screen only, and first run draws it nowhere: a memory import needs a paid Space
+      (C153, C134), a Space starts free (owner, 2026-12-08), and first run's First Space opens New Space, whose Space
+      screen shows the row once the Space is upgraded. Importing Chats' `ImportRow` is the phone's import from the
+      network, a different thing.
+    - Done: snapshots of each status as owner and member, and a model test of Pause, Resume, Continue and a hidden
+      row over the fake core.
     - Must not change: the Space screen's layout, which `spaces-and-billing` owns.
-22. **Android: the memory import's row.** Not carded (waits on 21). android-engineer, Sonnet. Needs slice 21.
+22. **Android: the memory import's row.** V2-515. android-engineer, Sonnet. Needs slice 21 and `spaces-and-billing`'s
+    V2-457 (the Android Space screen).
     - Recipes: `add-snapshot-test` and `add-test`.
-    - Files: `android/feature/memories/ImportRow.kt`.
+    - Files: `android/designsystem`'s `MemoryImportRow` and `android/feature/spaces`' slot model, as slice 21.
     - Done: snapshots and a model test matching slice 21's.
     - Must not change: the Space screen's layout.
 23. **Prove it.** V4-04, rewritten. memory-ai-engineer with the device-lab-engineer and the product-steward. After
-    slices 1 to 22 and 24, `search`'s slices 13 and 14, and `history-ring`'s slice 12; V4-04 needs every carded one,
-    and the rest join when carded.
+    every other slice, `search`'s slices 13, 14 and 19, `sign-in`'s slice 18, and `history-ring`'s slice 12
+    (V2-497). V4-04 needs every carded one; `search`'s slice 19 and `sign-in`'s slice 18 join when carded.
     - Make the Outcome's nine recordings on both platforms, and link them from the ME and HI rows of the memories
       parity checklist.
     - V4-04's old parts map as follows:
       - (a) is slices 11, 13, 14 and 16;
-      - (b) is slices 11, 12, 15 and 17, with `search`;
+      - (b) is slices 11, 12, 15, 17 and 25, with `search`;
       - (c) is slices 19 to 22;
       - (d) is `history-ring` slice 12.
-24. **A window holding the user's own send is accepted: own messages are known by `from_me` (proposal 0036).**
+24. **A window holding the user's own send is accepted: own messages are known by `from_me` (proposal 0041).**
     V2-346. server-engineer with the contracts-engineer (schema), Opus, `risk: high` (content path). Needs slice 2
-    (both edit `chat.proto`, and its server test lives in `server/flows/memories`). 0036 is accepted with changes
+    (both edit `chat.proto`, and its server test lives in `server/flows/memories`). 0041 is accepted with changes
     (2026-12-07), and the ticket follows the ruling.
     - Recipe: `add-test`.
     - Test first: `core/harness/backend` gains an upload exchange that validates the request as the server's door
@@ -649,3 +736,22 @@ slice 23 is V4-04, rewritten, and needs every carded slice.
       `mise run check` and `mise run gate` pass.
     - Must not change: `RunPipeline`'s purity, `window.DeriveKey`, `llm.ExtractParticipant`'s shape, the evals'
       datasets, or `core/bridge` (`sending`'s).
+25. **Search also finds the Space's shared memories, each with its owner.** V2-511. Schema commit, then
+    server-engineer, Opus, `risk: high` (server authz, content in a response). Needs slice 12 (V2-352, which it
+    extends; V2-149 through it). The security engineer blocks it.
+    - Recipe: `add-test`.
+    - Files:
+      - `schema/api/v1/memory.proto`: `MemoryServiceSearchResponse.shared`, `repeated SharedMemory` (id, content,
+        created_at, owner `user_id`; no chat key, no sources);
+      - `server/search`: `SearchWords(ctx, actor, words, limit)` sharing `Search`'s grant, fan-out and exact rerank
+        (Design, "Shared memories in search"), over every Space of `authz.ReadSpaces(actor)`, the actor's own chats
+        left out, one file open per member, the query embedded once through `server/llm`, and no epochs;
+      - `server/chats/memories.go`: `Search` without `chat_key` fills `shared` through a function value
+        `NewMemories` takes (proposal 0030), wired in `server/server.go`.
+    - Done: `server/flows/memories` tests with two members show a shared hit with its owner's id and no chat key;
+      none after an unassign, for a chat never assigned, for a non-member, or for a lapsed Space; one's own memories
+      never in `shared`; one embedding row in `usage_ledger` per query, none with no chat granted. `buf breaking`,
+      `mise run check` and `mise run gate` pass.
+    - Must not change: `Search`'s plan for suggestions and Ask (candidates, rerank, epochs), V2-149's single read,
+      `authz.Check`'s rules, or V2-352's own answer.
+    - `search` builds its slice 19 on this.
