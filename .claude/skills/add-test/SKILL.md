@@ -17,9 +17,12 @@ description: Write a test of product code, named for the behaviour and placed by
    `server/flows/<flow>/` runs over the server `server.Run` boots, called through its Connect clients
    (`server/flows/restore`, booted by `server/harness/host`). Tiers and budgets: RFC §9. Run one by hand with
    `mise exec -- go test ./<pkg>`, whose GOFLAGS carry `-tags=sqlite_fts5`: a bare `go test` of a package that opens
-   core.sqlite fails its migration with "no such module: fts5". Write a table of named cases, with `t.Parallel()` in the test and in each case. Then fake only what the case needs:
+   core.sqlite fails its migration with "no such module: fts5". Write a table of named cases, with `t.Parallel()` in
+   the test and in each case. Then fake only what the case needs:
    - time: run the case in `synctest.Test`, whose clock starts at 2000-01-01 UTC and moves only when every goroutine
-     in it waits; a `time.Sleep` there advances it at once. A fake it calls talks over `net.Pipe`, never a socket;
+     in it waits; a `time.Sleep` there advances it at once. A fake it calls talks over `net.Pipe`, never a socket. A
+     package whose tests sign or parse a JWT runs every test in a bubble: Go's `WaitGroup.Wait` crashes outside one on
+     a group a bubble made, and go-jose's encoder cache makes one (`server/push/apns/apns_test.go`);
    - SQLite: a package variable `templates.New(open)` of the product's opener; `Open(t)` per test, in its bubble;
    - HTTP: hand `stub.New(t, exchanges...)` to the code as its client, with bodies from generated types, or
      `Expect` for a body that differs on every send. A server in the bubble runs on `httptest.NewTestServer`;
@@ -32,6 +35,8 @@ description: Write a test of product code, named for the behaviour and placed by
    - kill -9: `killer.Crash(t, path, child)` re-runs the test and kills it after `child`; one death per test. Make
      its folders with `shared/harness/killer/killer.go#MakeParentDir`, never `t.TempDir()`, whose copy in the killed
      child no cleanup removes;
+   - a bench: seed the content its path reads or deletes, at the size its budget names: an erase over empty rows
+     measures nothing (`core/store/store_bench_test.go#BenchmarkADeleteForEveryone` seeds what it deletes);
    - C21: send `sink.Sentinel` as the content; log to `sink.New(t)`, made before the server, so it is checked
      again once the server closes. Check each answer with `sink.FindSentinel`, the log with `sink.Clean(t, w, line)`.
 3. Go output the apps consume: a Go test writes it to `tools/cmd/codegen/testdata/<name>.txt` with `-update` (a case per
@@ -47,7 +52,11 @@ description: Write a test of product code, named for the behaviour and placed by
    (`tools/internal/scope/scope.go#Harness`), named in one word for the stand-in it plays, never a product or imported
    package's name nor `<pkg>test` (proposal 0029). Only tests import one; its own test uses `sink.T`. Setup that
    one package's tests share stays beside them; it may take the test's `*testing.T` and fail it, but never calls
-   `t.Helper()`, which marks a harness helper, so `mise run audit` counts none.
+   `t.Helper()`, which marks a harness helper, so `mise run audit` counts none; nor does a closure in a test, such as
+   a table's step.
+7. The audit reads tests too. Its literals rule takes a number of 64 or more that equals a shared or generated bound
+   for that bound: use the bound's constant where the number is the bound, and name it where it is not
+   (`const pageChats, grownChats = 500, 1200`).
 
 ## Reference
 - `core/sync/state_test.go#TestANewStateForgetsWhatItNoLongerAssigns`: L1, a table of cases, the clock and the strict
