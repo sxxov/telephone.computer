@@ -34,7 +34,7 @@ func parseServiceAccount(v string) (ServiceAccount, string, error) {
 	if err := json.Unmarshal([]byte(v), &file); err != nil {
 		return ServiceAccount{}, "", err
 	}
-	key, err := ParseStoreKey(file.PrivateKey)
+	key, err := ParsePrivateKey(file.PrivateKey)
 	if _, ok := key.(*rsa.PrivateKey); err == nil && (!ok || file.Type != "service_account" ||
 		!strings.Contains(file.ClientEmail, "@")) {
 		err = errors.New("not a service account's RSA key")

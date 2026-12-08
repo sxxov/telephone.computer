@@ -225,7 +225,7 @@ func (s *Sender) signToken(now time.Time) (sensitive.Secret, error) {
 // parsed for each signing, so no parsed key, which prints its private numbers, outlives the call. It is the APNs key's
 // one consumer (scope.Encoders).
 func parseKey(secret sensitive.Secret) (*ecdsa.PrivateKey, error) {
-	parsed, err := config.ParseStoreKey(sensitive.RevealSecret(secret))
+	parsed, err := config.ParsePrivateKey(sensitive.RevealSecret(secret))
 	key, ok := parsed.(*ecdsa.PrivateKey)
 	if err != nil || !ok {
 		return nil, errKey

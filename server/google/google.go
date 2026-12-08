@@ -148,10 +148,10 @@ func (t *Tokens) signAssertion(now time.Time) (string, error) {
 // reaches an error.
 var errKey = errors.New("google: the service account's key does not sign")
 
-// parseKey is the RSA key secret holds, which server/config.Load checked at boot (config.ParseStoreKey), so it parses.
+// parseKey is the RSA key secret holds, which server/config.Load checked at boot (config.ParsePrivateKey), so it parses.
 // It is the service account's key's one consumer (scope.Encoders), the one place it is revealed.
 func parseKey(secret sensitive.Secret) (*rsa.PrivateKey, error) {
-	parsed, err := config.ParseStoreKey(sensitive.RevealSecret(secret))
+	parsed, err := config.ParsePrivateKey(sensitive.RevealSecret(secret))
 	key, ok := parsed.(*rsa.PrivateKey)
 	if err != nil || !ok {
 		return nil, errKey

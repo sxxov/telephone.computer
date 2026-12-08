@@ -1,9 +1,7 @@
 package config
 
 import (
-	"crypto/x509"
 	"encoding/json"
-	"encoding/pem"
 	"errors"
 	"regexp"
 	"strings"
@@ -114,17 +112,6 @@ func findSold(name string) (apiv1.Plan, bool) {
 	var plan apiv1.Plan
 	err := plan.Scan(name)
 	return plan, err == nil && plan.SoldInStores()
-}
-
-// ParseStoreKey parses a PKCS #8 PEM private key, as the stores' consoles give one out. Load checks each store key with
-// it, and that the key is its store's kind, so a key a Config holds always parses: server/billing parses it again for
-// each use, so no parsed key outlives the call.
-func ParseStoreKey(v string) (any, error) {
-	block, _ := pem.Decode([]byte(v))
-	if block == nil || block.Type != "PRIVATE KEY" {
-		return nil, errors.New("not a PKCS #8 PEM private key")
-	}
-	return x509.ParsePKCS8PrivateKey(block.Bytes)
 }
 
 var storeVars = []variable{

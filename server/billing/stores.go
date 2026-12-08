@@ -157,11 +157,11 @@ func (p *playStoreAPI) readPurchase(ctx context.Context, token string) ([]byte, 
 var errKey = errors.New("the store's key is not the kind its store signs with")
 
 // parseKey is the key secret holds, which server/config.Load checked at boot is its store's kind
-// (config.ParseStoreKey), so it parses. The key is parsed for each use, so no parsed key, which prints its private
+// (config.ParsePrivateKey), so it parses. The key is parsed for each use, so no parsed key, which prints its private
 // numbers, outlives the call. It is the App Store key's one consumer (scope.Encoders), the one place billing reveals
 // it; the Play service account's key is server/google's.
 func parseKey[K any](secret sensitive.Secret) (K, error) {
-	parsed, err := config.ParseStoreKey(sensitive.RevealSecret(secret))
+	parsed, err := config.ParsePrivateKey(sensitive.RevealSecret(secret))
 	key, ok := parsed.(K)
 	if err != nil || !ok {
 		return key, errKey
