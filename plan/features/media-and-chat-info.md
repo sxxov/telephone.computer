@@ -105,7 +105,7 @@ Attach, and `android/feature` has `chats` and `conversation` only.
 - `sending` (mautrix engineer) owns every write through the door: `SendAttachment`, the command outbox (its slice 12)
   that chat admin actions and Forward ride on, and what a media send carries (its slice 18: the core states what a
   chat accepts, and this feature's one preparer per platform, slices 26 and 27, turns the user's media into it). Its
-  slice 19 moves one's own sent file into this feature's cache.
+  slice 19 moves one's own sent file into this feature's cache, where it expires as every entry does (slice 46).
 - `conversation` (also mine) owns the timeline, `TimelineCell`, the long-press menu and the bar. This feature adds the
   media cells to `TimelineCell`, and the Forward and Message info items to the menu, each once its command is served.
   There is no Star item: the owner left Star out of v1. `conversation.md`'s "owns ... Star" and its menu line naming
@@ -114,8 +114,9 @@ Attach, and `android/feature` has `chats` and `conversation` only.
 - `whatsapp-fidelity` (mautrix engineer) keeps members (its slice 10), group receipts (its slice 12) and the erase of a
   deleted message. It asked that the erase also remove the message's cached file; slice 4 builds that hook.
 - `linking` owns unlink's erase (V2-110); the cache's rows cascade from `chat`, and its files go with them (slice 4).
-- `settings-and-devices` draws the Storage row that shows the cache's size and calls Clear (slice 6 serves both), and
-  the media auto-download rows slice 43 will serve.
+- `settings-and-devices` draws the Storage row that shows the cache's size and calls Clear (slice 6 serves both) and
+  states how long the cache keeps a file (slice 46 serves the period), and the media auto-download rows slice 43 will
+  serve.
 - `account-erasure` owns the phone's one erase (V2-406, V2-407); this feature's tables and files join it (What is
   wrong).
 - `memories` places its section in chat info, and `history-ring` its Study mode row there (its slice 12).
@@ -157,6 +158,8 @@ Attach, and `android/feature` has `chats` and `conversation` only.
   - view-once media is never fetched and never cached. A linked device cannot open it on WhatsApp either, so its cell
     says to open it on the phone (C150);
   - Clear removes every entry not `kept`;
+  - a message's entry not `kept` expires a set time after it arrived (slice 46), one's own sent media included; a
+    kept entry never expires, since no network serves it again, and pictures and logos go only when replaced;
   - the directory stays inside the data directory, which C102 keeps out of device backups.
 - **`FetchMedia(ref, max_pixel_size)`, as I proposed in `chat-list`, would make the core decode a contact's images**
   to resize them. Go's decoders are memory-safe but slow on a phone, and they cannot read HEIC or video. Redesign:
@@ -318,11 +321,26 @@ Attach, and `android/feature` has `chats` and `conversation` only.
   chat takes votes. Slice 13 still only displays.
 - **Star is out of v1** (the owner's 2026-12-07 ruling, as Beeper does). Slice 22 is deleted; its number is not reused.
   No core star command exists, so nothing goes from code.
-- **One's own sent media is a cache entry that expires** (the owner's ruling on `sending`'s third Owner line, L2:
-  "keep as a transient cache that expires. chat provider always source of truth"). That replaces "the cache its
-  option (1) needs". `sending`'s slice 19 moves the sent file into this cache as an ordinary entry (not kept, so Clear
-  removes it and the network serves it again); the expiry (a column on `media` and a sweep in `core/media`) and its
-  period are that slice's design, line for the mautrix engineer below.
+- **Media the phone keeps expires** (the owner's ruling on `sending`'s third Owner line, L2: "keep as a transient
+  cache that expires. chat provider always source of truth"). The cache had no expiry: an entry ended only by an erase
+  or Clear, so the expiry is this cache's, and it is one rule for every entry, as `sending`'s return asked (its Owner
+  line's option (1)). Design, slice 46 (V2-488):
+  - A message's media entry that is not `kept` is removed once its `fetched_ts` is older than one period, a named
+    constant in `core/media`. The clock counts from when the file reached the phone, not from when it was last looked
+    at: a cell with a path never asks the core, so the core cannot see a view, and no app reports one.
+  - Kept entries never expire (no network serves a vCard or a thumbnail again). Nor do a chat's or person's picture
+    and the network's logo (slice 5, `chat-list`): their ref changes when the picture does, so the file is never
+    stale, and expiring it would only download every picture again each period; Clear and the erases still remove
+    them. One's own sent media is a message's entry: `sending`'s slice 19 moves the sent file in, and it expires with
+    the rest.
+  - The expiry runs at the core's start beside slice 24's sweep and once a day after, behind any user fetch; rows go
+    in one transaction, files after commit through slice 24's owner. Time comes from one `now` in `core/media` that
+    both stamps `fetched_ts` and runs the expiry, handed in where `core.New` is called, as its HTTP transport is, so
+    the flow harness moves it; `sending` slice 19's test moves the same one.
+  - An expired file fetches again under the download rule, and answers GONE where the source no longer serves it.
+  - `ObserveMediaCache` (slice 6) carries the period, so Storage states it with no number in an app.
+  - The period is the Owner line below. Its options differ by that one constant, so slice 46 is carded with the
+    recommended 30 days meanwhile, as slice 4 was carded under the auto-download line.
 
 **Lines for other roles.**
 - Security engineer: T5 (slice 25, V2-298) is done. You review slices 29 and 30 (a new parser of a contact's
@@ -336,7 +354,10 @@ Attach, and `android/feature` has `chats` and `conversation` only.
   `SendAttachment` stages and removes the thumbnail as it does the file. Slice 18 also fills Forward's
   `SendAttachment` call (slice 20, V2-323) with the dimensions, duration and waveform `MessageMedia` holds, if V2-323
   lands first. Your slice 19 (own sent media) now follows the owner's L2 ruling: an ordinary cache entry that
-  expires; its expiry column, sweep and period are yours to design in `sending.md`, in this file's `core/media`.
+  expires. The expiry is this file's slice 46 (V2-488), one rule for every entry not kept, so slice 19 adds no
+  column, sweep or period; it needs V2-300 and V2-488, and its test moves the clock through V2-488's seam in
+  `core/media`. The period is this file's Owner line below, which answers yours (its option (1)): drop your Owner line
+  on it, or point it here.
 - `app-lifecycle` (ios-engineer): V3-01, once it creates the data directory, calls `Preparer.clear()` before any
   screen can attach, and its Android twin calls V2-306's clear the same way. Slice 43 asks your `NetworkChanged`
   adaptors to report whether the network costs, once the chief architect rules the line below.
@@ -347,6 +368,10 @@ Attach, and `android/feature` has `chats` and `conversation` only.
   memory and time limits); I add it to slice 43 or a slice after it.
 - `settings-and-devices`: Storage gains WhatsApp's "Media auto-download" rows (Photos, Audio, Videos, Documents, each
   Never, Wi-Fi, or Wi-Fi and cellular), served by slice 43 once it is ruled and carded; card your slices on it then.
+  Storage also states how long the phone keeps media, from the period `ObserveMediaCache` carries once slice 46
+  (V2-488) merges, under the size and Clear (for example "Media downloads again after 30 days"; the words are yours).
+- Product steward: CH-9 and C150 still say attachments download "on demand", which the owner's auto-download ruling
+  and the cache's expiry change; I leave both texts to you and the owner, and this file builds to the rulings.
 - Delivery lead and `search`: V4-08 is not deleted. It is rewritten as this file's slice 23 (the proof), so G5
   (V4-11) still waits on media and chat info but no longer on search's part (c); `search` names the ticket G5 waits
   on for CH-11. `search.md`'s "deletes V4-08 after its slice 2" and `app-lifecycle.md`'s list naming V4-08 are stale.
@@ -388,7 +413,9 @@ Owner: voting on a received poll — (1) display with live counts only in v1, si
   Answered (chat-ux-engineer, 2026-12-08): slice 38 (V2-468) in the core, slices 39 (V2-470) and 40 (V2-473) in the
   apps; slice 13 stays display only.
 
-`sending` asked how one's own sent photo shows after the send (its third Owner line). The owner ruled neither option: a cache entry that expires, the source the truth (L2). `sending`'s slice 19 builds it in this cache, as written under What is wrong.
+`sending` asked how one's own sent photo shows after the send (its third Owner line). The owner ruled neither option: a cache entry that expires, the source the truth (L2). `sending`'s slice 19 moves the file into this cache, and slice 46 here expires it with every other entry, as written under "Media the phone keeps expires".
+
+Owner: how long the phone keeps a media file it can download again (every photo, video, GIF, sticker, voice note, audio and document fetched into the cache, one's own sent media included, as your "transient cache that expires" asks; never a contact card, a location's map or WhatsApp's blurred preview, which no network serves again, nor a chat's or person's picture, which is replaced when it changes), counted from when it reached the phone; Storage states the figure under the cache's size and Clear. After it, the file downloads again when its bubble shows or is tapped, under the auto-download settings, and shows "no longer available" where the source no longer serves it, which for old WhatsApp media rests on the primary phone answering a re-request — (1) 30 days [recommended; built meanwhile: about a month of media on the phone, and the most recent month opens offline]; (2) 7 days, the least storage and the most downloading again; (3) 90 days, closest to WhatsApp, which keeps media until the user deletes it. Undo: one constant. Your answer here also settles `sending`'s Owner line on one's own sends (its option (1)).
 
 Owner: Android 7 to 9 (API 24 to 28, which the app supports) has no Opus encoder, and WhatsApp takes voice notes only as Ogg Opus — (1) on those phones the microphone hides in a chat that takes only Ogg Opus, and a picked audio file still sends [recommended; built meanwhile as a refusal]; (2) bundle libopus, a native library, by proposal. Undo: (1) to (2) is the library and one branch in the preparer. Applies only once slice 27 confirms the API level.
 
@@ -462,8 +489,10 @@ in `core/flows/<flow>/` through `core.Services` over the fake phone (`core/harne
 
 Numbers are names other files cite, so they never change; new slices take the next number. "Opus" marks a slice that
 touches custody (sensitive types, logs, erase, keys) or an upstream patch, carded risk high; every other slice runs on
-the small model. Build order, as carded: 24, 1, 2, 37; then 4, 13; then 3, 5, 6, 27, 21; then 7, 8, 29, 30; then
-9, 10, 14, 15, 16, 17, 18, 31, 32, 38, 44, 39, 45, 41, 40, 42, 19, 33, 34, 20, 35, 36; then 23. Not carded: 11 and 12
+the small model. Build order, as carded: 24, 1, 2, 37; then 4, 13; then 3, 5, 6, 27, 21, 46; then 7, 8, 29, 30; then
+9, 10, 14, 15, 16, 17, 18, 31, 32, 38, 44, 39, 45, 41, 40, 42, 19, 33, 34, 20, 35, 36; then 23. Slice 46 was carded
+last (2026-12-08) and ranks after 36, but needs only 4, 5 and 6, so it is ready once they merge; `sending`'s slice 19
+waits on it. Not carded: 11 and 12
 (wait on `sending` slice 18's ticket), 43 (waits on its Chief architect line).
 
 **Done, as history:**
@@ -587,6 +616,17 @@ the small model. Build order, as carded: 24, 1, 2, 37; then 4, 13; then 3, 5, 6,
    - Done when a flow test shows Clear during a waiting photo send leaves the send's staged file and a kept vCard, and a
      cleared photo's row loses its path and fetches again.
    - `settings-and-devices` draws the row; this slice draws nothing.
+46. **Media the phone keeps expires.** V2-488. Core engineer, Opus (erase). Needs slices 4, 5 and 6.
+    - Recipe `add-test`. The design under "Media the phone keeps expires": a message's entry not `kept` goes once its
+      `fetched_ts` is older than one constant in `core/media` (30 days until the Owner line is ruled); pictures and
+      logos never expire; at start and daily after, rows in one transaction and files after commit through slice
+      24's owner; one `now` stamps and expires, handed in where `core.New` is called. Schema commit first:
+      `ObserveMediaCache`'s message gains the period in days.
+    - Done when flow tests in `core/flows/media` show a photo past the period losing its path and file and fetching
+      again from the fake, one inside it staying, a kept vCard, a location's kept map and a contact's picture past it
+      staying, a waiting send's staged file untouched, and the cache stream carrying the period and its size
+      following.
+    - Must not: remove a kept entry or anything in `sending/`, log a path, or fetch.
 27. **One Android preparer, to slice 26's design.** V2-306. Android engineer, Opus (as 26). Needs slices 25 and 26
     (done).
     - A new `android/media` module: `ImageDecoder`, `MediaCodec` and `MediaMuxer`, `MediaMetadataRetriever`; a new
@@ -763,7 +803,7 @@ the small model. Build order, as carded: 24, 1, 2, 37; then 4, 13; then 3, 5, 6,
     27 and 44.
 22. **Star.** Deleted: the owner left Star out of v1 (2026-12-07). It never had a ticket.
 23. **Prove it.** V4-08, rewritten. Me with the product steward and the device-lab engineer. Needs V1-23 and every
-    carded slice above; slices 11, 12 and 43 join its needs when they are carded.
+    carded slice above, slice 46 (V2-488) included; slices 11, 12 and 43 join its needs when they are carded.
     - Make the Outcome's seven recordings on both platforms with the test number, beside WhatsApp.
     - Done when every CH-7, CH-9 and CH-10 row has an evidence link or a slice here for its gap, and the art director
       passed it.
