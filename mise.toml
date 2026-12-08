@@ -36,6 +36,11 @@ GOFLAGS = "-tags=sqlite_fts5 -trimpath"
 # each task that builds an app reads the server the build carries with tools/cmd/https, which refuses all but this one,
 # over https, and in a dev:* task's build loopback; tools/lint/tasks/tasks_test.go holds every app build to it.
 TELEPHONE_SERVER = "https://telephone-computer-staging-v3.fly.dev"
+# The local dev server's sign-in key a dev build's core signs dev tokens with (StartRequest.dev_sign_in_key): empty, so
+# a key in a shell's environment reaches no build. dev:ios and dev:android alone set it, on their run line, from
+# server/.dev/dev-sign-in-key, which dev:server offers the dev provider with; staging's DEV_SIGN_IN_KEY would sign in
+# there as any dev account, so it never enters a build. tools/lint/tasks/devkey_test.go holds every task to it.
+TELEPHONE_DEV_SIGN_IN_KEY = ""
 # The port the local server (dev:server) listens on, on this Mac.
 DEV_SERVER_PORT = "8787"
 # The fake timeline stream the apps' jank harnesses play: build:fake-timeline writes it, and the Android benchmark
@@ -311,10 +316,10 @@ depends = ["build:core:ios", "build:ios:project"]
 run = "rm -f {{vars.ios_product}} && {{vars.xcodebuild_ios}} TELEPHONE_SERVER=$TELEPHONE_SERVER && go run ./tools/cmd/https {{vars.ios_product}}"
 
 [tasks."dev:ios"]
-description = "Build the iOS app for the Simulator against the local server, mise run dev:server on DEV_SERVER_PORT, then fail unless the built app carries it or staging-v3 (tools/cmd/https -dev)"
+description = "Build the iOS app for the Simulator against the local server, mise run dev:server on DEV_SERVER_PORT, holding its dev sign-in key (server/.dev/dev-sign-in-key, which tools/cmd/seed makes if missing), then fail unless the built app carries that server or staging-v3 (tools/cmd/https -dev)"
 depends = ["build:core:ios", "build:ios:project"]
 env = { TELEPHONE_SERVER = "http://localhost:{{env.DEV_SERVER_PORT}}" }
-run = "rm -f {{vars.ios_product}} && {{vars.xcodebuild_ios}} TELEPHONE_SERVER=$TELEPHONE_SERVER && go run ./tools/cmd/https -dev {{vars.ios_product}}"
+run = "rm -f {{vars.ios_product}} && go run ./tools/cmd/seed key server/.dev/dev-sign-in-key && {{vars.xcodebuild_ios}} TELEPHONE_SERVER=$TELEPHONE_SERVER TELEPHONE_DEV_SIGN_IN_KEY=$(cat<server/.dev/dev-sign-in-key) && go run ./tools/cmd/https -dev {{vars.ios_product}}"
 
 # The design system's catalogue boards as images (RFC 9.3): the catalogue app (ios/catalogue.yml) hosts the tests,
 # since Liquid Glass and the system's controls draw only in an app's window, so they run on the Simulator rather than
@@ -357,10 +362,10 @@ run = "rm -f {{vars.android_debug_product}} && go run ./tools/cmd/heavy gradle -
 # may not never runs. monkey opens the app; with system keys off, as a device without hardware keys has none, it
 # injects the launch rather than aborting.
 [tasks."dev:android"]
-description = "Install the debug Android app on the device ANDROID_SERIAL names and open it, against the local server, mise run dev:server on DEV_SERVER_PORT, which adb reverse carries from the device's loopback to this Mac's; it fails first unless the build carries that or staging-v3 (tools/cmd/https -dev)"
+description = "Install the debug Android app on the device ANDROID_SERIAL names and open it, against the local server, mise run dev:server on DEV_SERVER_PORT, which adb reverse carries from the device's loopback to this Mac's, holding its dev sign-in key (server/.dev/dev-sign-in-key, which tools/cmd/seed makes if missing); it fails first unless the build carries that server or staging-v3 (tools/cmd/https -dev)"
 depends = ["build:core:android"]
 env = { TELEPHONE_SERVER = "http://localhost:{{env.DEV_SERVER_PORT}}" }
-run = "rm -f {{vars.android_debug_product}} {{vars.android_debug_apk}} && go run ./tools/cmd/heavy gradle --no-daemon -p android :app:assembleDebug && go run ./tools/cmd/https -dev {{vars.android_debug_product}} && adb -s $ANDROID_SERIAL reverse tcp:$DEV_SERVER_PORT tcp:$DEV_SERVER_PORT && adb -s $ANDROID_SERIAL install -r {{vars.android_debug_apk}} && adb -s $ANDROID_SERIAL shell monkey --pct-syskeys 0 -p {{vars.android_debug_id}} -c android.intent.category.LAUNCHER 1"
+run = "rm -f {{vars.android_debug_product}} {{vars.android_debug_apk}} && go run ./tools/cmd/seed key server/.dev/dev-sign-in-key && TELEPHONE_DEV_SIGN_IN_KEY=$(cat<server/.dev/dev-sign-in-key) go run ./tools/cmd/heavy gradle --no-daemon -p android :app:assembleDebug && go run ./tools/cmd/https -dev {{vars.android_debug_product}} && adb -s $ANDROID_SERIAL reverse tcp:$DEV_SERVER_PORT tcp:$DEV_SERVER_PORT && adb -s $ANDROID_SERIAL install -r {{vars.android_debug_apk}} && adb -s $ANDROID_SERIAL shell monkey --pct-syskeys 0 -p {{vars.android_debug_id}} -c android.intent.category.LAUNCHER 1"
 
 [tasks."test:android-l3"]
 description = "Android L3 on the JVM (RFC 9.1): Roborazzi compares the previews of designsystem and every feature module with their src/test/snapshots; gradle -p android recordRoborazziDebug rewrites them"

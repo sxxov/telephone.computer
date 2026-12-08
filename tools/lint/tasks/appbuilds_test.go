@@ -564,7 +564,7 @@ func checkAppIDsHeld(vars map[string]string, file func(path string) string) ([]f
 }
 
 // Every app build talks to our server over https but a dev task's, which talks to the local server
-// (checkServerStaysTLS), and each app takes it from TELEPHONE_SERVER alone (checkAppsTakeTheServer); the ids an install
+// (checkServerStaysTLS), and each app takes it from TELEPHONE_SERVER alone (checkAppsTakeTheirInputs); the ids an install
 // opens or runs by are the build's (checkAppIDsHeld). It reads mise.toml's [env], [vars] and tasks through mise, and
 // ios/project.yml and the ids' scripts through fixture.FindOutside; it walks android/ at the repository's root, as
 // TestDependencyVerificationStaysStrict does, and keys its cached result on serverScript (fixture.FindOutside).
@@ -583,7 +583,7 @@ func TestEveryBuildTalksToTheServerOverTLSButTheDevTasks(t *testing.T) {
 	}
 	fixture.FindOutside(t, serverScript)
 	outside := func(path string) string { return fixture.FindOutside(t, path) }
-	found, err := checkAppsTakeTheServer(fixture.FindRepositoryRoot(t), outside)
+	found, err := checkAppsTakeTheirInputs(fixture.FindRepositoryRoot(t), outside)
 	if err != nil {
 		t.Fatal(err)
 	}

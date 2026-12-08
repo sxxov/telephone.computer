@@ -40,6 +40,9 @@ targets:
         # The server the core talks to (RFC 5.7), which the app hands the core's Start. xcodebuild takes
         # TELEPHONE_SERVER from mise.toml's [env], through build:ios and dev:ios.
         TelephoneServer: $(TELEPHONE_SERVER)
+        # The local dev server's sign-in key, which the app hands the core's Start (dev_sign_in_key): empty but in a
+        # dev:ios build, which passes server/.dev/dev-sign-in-key's (mise.toml's TELEPHONE_DEV_SIGN_IN_KEY).
+        TelephoneDevSignInKey: $(TELEPHONE_DEV_SIGN_IN_KEY)
     settings:
       base:
         # Side by side with v0.x (computer.telephone.messenger, "telephone.computer") until cutover takes its ids.

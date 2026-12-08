@@ -4,11 +4,13 @@ name: Telephone
 settings:
   base:
     TELEPHONE_SERVER: http://192.168.1.22:8787 # want "sets TELEPHONE_SERVER, which mise\.toml's \[env\] and a dev task alone set"
+    TELEPHONE_DEV_SIGN_IN_KEY: c3RhZ2luZw # want "sets TELEPHONE_DEV_SIGN_IN_KEY, which mise\.toml's \[env\] and a dev task alone set"
 targets:
   Telephone:
     info:
       properties:
         TelephoneServer: $(TELEPHONE_SERVER)
+        TelephoneDevSignInKey: $(TELEPHONE_DEV_SIGN_IN_KEY)
   Quoted:
     info:
       properties:
@@ -17,6 +19,7 @@ targets:
     info:
       properties:
         TelephoneServer: http://192.168.1.22:8787 # want "sets TelephoneServer to http://192\.168\.1\.22:8787: an app takes it from \$\(TELEPHONE_SERVER\) alone"
+        TelephoneDevSignInKey: c3RhZ2luZw # want "sets TelephoneDevSignInKey to c3RhZ2luZw: an app takes it from \$\(TELEPHONE_DEV_SIGN_IN_KEY\) alone"
 targetTemplates:
   Braced:
     info:

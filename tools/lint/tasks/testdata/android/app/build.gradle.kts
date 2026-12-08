@@ -11,6 +11,19 @@ android {
     }
 }
 
+android {
+    buildTypes {
+        debug {
+            val devKey = providers.environmentVariable("TELEPHONE_DEV_SIGN_IN_KEY").orElse("").get()
+            buildConfigField("String", "DEV_SIGN_IN_KEY", "\"$devKey\"")
+            buildConfigField("String", "DEV_SIGN_IN_KEY", "\"c3RhZ2luZw\"") // # want "names DEV_SIGN_IN_KEY but in the debug field that reads TELEPHONE_DEV_SIGN_IN_KEY alone, or the release field's empty value"
+        }
+        release {
+            buildConfigField("String", "DEV_SIGN_IN_KEY", "\"\"")
+        }
+    }
+}
+
 androidComponents {
     onVariants(selector().all()) { variant ->
         variant.buildConfigFields?.put("SERVER_URL", BuildConfigField("String", "\"http://192.168.1.22:8787\"", null)) // # want "names SERVER_URL but in the one field"

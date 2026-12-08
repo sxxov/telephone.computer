@@ -556,7 +556,7 @@ var envReference = regexp.MustCompile(`\{\{\s*env\.(\w+)\s*\}\}`)
 // reverse, as dev:android sets up; the emulator's alias for it, 10.0.2.2, is on a phone whichever host on its network
 // has that address. The core trusts the URL Start is given (RFC 8.3), and its net/http is outside both iOS's App
 // Transport Security and Android's cleartext policy. tools/cmd/https reads what a task's build carries
-// (checkAppBuildsReadTheirServer); this rule and checkAppsTakeTheServer hold the inputs too, so a build no task reads,
+// (checkAppBuildsReadTheirServer); this rule and checkAppsTakeTheirInputs hold the inputs too, so a build no task reads,
 // Xcode's or Android Studio's Run or a gradle command through mise run heavy, takes no other server from this
 // repository. A run line sets TELEPHONE_SERVER for no task, dev ones included (checkAppBuildsReadTheirServer). env is
 // [env] as mise renders it (mise.ReadEnv), and renders the dev tasks' references to it. vars is [vars] as mise renders
@@ -598,21 +598,49 @@ func isLocal(raw string) bool {
 	return err == nil && addr.Unmap().IsLoopback()
 }
 
-// serverField is the one line of the Android build that names SERVER_URL, in serverScript: BuildConfig's field, which
-// the app hands the core, read from serverVariable alone.
-const (
-	serverScript = "android/app/build.gradle.kts"
-	serverField  = `buildConfigField("String", "SERVER_URL", ` +
-		`"\"${providers.environmentVariable("` + serverVariable + `").get()}\"")`
-)
+// serverScript is the Android app's build script, the one file of the Android build that may name an appInput's field.
+const serverScript = "android/app/build.gradle.kts"
 
-// checkAppsTakeTheServer: each app's build takes the server from TELEPHONE_SERVER alone, so a literal in it can't put a
-// build on plain http past checkServerStaysTLS, in a build no task reads. In ios/project.yml every TelephoneServer, the
-// Info.plist key the app reads, is exactly $(TELEPHONE_SERVER), and nothing sets TELEPHONE_SERVER, which xcodebuild
-// would take as a build setting. In the Android build's code (readAndroidBuild) the one line that names SERVER_URL is
-// serverField, in serverScript: a field that build-logic's conventions set on a build type or a variant would override
-// defaultConfig's. It reads project.yml by the path file gives it, a path from root, and walks android/ under root.
-func checkAppsTakeTheServer(root string, file func(path string) string) ([]findings.Finding, error) {
+// appInput is a value mise.toml hands each app's build through its environment, and where each build takes it: the
+// Info.plist key ios/project.yml sets, and the BuildConfig field of the Android build, whose only lines are lines, in
+// serverScript, described as reading.
+type appInput struct {
+	variable string
+	plistKey string
+	field    string
+	lines    []string
+	reading  string
+}
+
+// appInputs are the server the core talks to, which BuildConfig holds in one field in defaultConfig, and the local dev
+// server's sign-in key, which only a debug build reads from the environment: a release build, the benchmark build the
+// application convention makes from it included, holds none.
+var appInputs = []appInput{
+	{
+		variable: serverVariable, plistKey: "TelephoneServer", field: "SERVER_URL",
+		lines: []string{`buildConfigField("String", "SERVER_URL", ` +
+			`"\"${providers.environmentVariable("` + serverVariable + `").get()}\"")`},
+		reading: "the one field that reads " + serverVariable + " alone",
+	},
+	{
+		variable: devKeyVariable, plistKey: "TelephoneDevSignInKey", field: "DEV_SIGN_IN_KEY",
+		lines: []string{
+			`val devKey = providers.environmentVariable("` + devKeyVariable + `").orElse("").get()`,
+			`buildConfigField("String", "DEV_SIGN_IN_KEY", "\"$devKey\"")`,
+			`buildConfigField("String", "DEV_SIGN_IN_KEY", "\"\"")`,
+		},
+		reading: "the debug field that reads " + devKeyVariable + " alone, or the release field's empty value",
+	},
+}
+
+// checkAppsTakeTheirInputs: each app's build takes each appInput from its variable alone, so a literal in it can't put
+// a build on plain http past checkServerStaysTLS, or a key past checkDevKeyStaysLocal, in a build no task reads. In
+// ios/project.yml every plistKey, the Info.plist key the app reads, is exactly $(variable), and nothing sets variable,
+// which xcodebuild would take as a build setting. In the Android build's code (readAndroidBuild) each line that names
+// field is one of its lines, in serverScript: a field that build-logic's conventions set on a build type or a variant
+// would override the app's. It reads project.yml by the path file gives it, a path from root, and walks android/ under
+// root.
+func checkAppsTakeTheirInputs(root string, file func(path string) string) ([]findings.Finding, error) {
 	src, err := os.ReadFile(file("ios/project.yml"))
 	if err != nil {
 		return nil, err
@@ -621,43 +649,46 @@ func checkAppsTakeTheServer(root string, file func(path string) string) ([]findi
 	if err := yaml.Unmarshal(src, &project); err != nil {
 		return nil, fmt.Errorf("ios/project.yml: %w", err)
 	}
-	found := checkProjectServer(&project)
 	files, err := readAndroidBuild(root)
 	if err != nil {
 		return nil, err
 	}
-	for _, f := range files {
-		for i, line := range f.lines {
-			if !f.properties && strings.Contains(line, "SERVER_URL") &&
-				(f.rel != serverScript || strings.TrimSpace(line) != serverField) {
-				found = append(found, makeFindingAt(f.rel, i+1, "names SERVER_URL but in the one field that reads "+
-					serverVariable+" alone, in "+serverScript+": "+serverField))
+	var found []findings.Finding
+	for _, input := range appInputs {
+		found = append(found, checkProjectInput(&project, input)...)
+		for _, f := range files {
+			for i, line := range f.lines {
+				if !f.properties && strings.Contains(line, input.field) &&
+					(f.rel != serverScript || !slices.Contains(input.lines, strings.TrimSpace(line))) {
+					found = append(found, makeFindingAt(f.rel, i+1, "names "+input.field+" but in "+input.reading+
+						", in "+serverScript+": "+strings.Join(input.lines, " or ")))
+				}
 			}
 		}
 	}
 	return found, nil
 }
 
-// checkProjectServer finds, under node of ios/project.yml, each TelephoneServer other than $(TELEPHONE_SERVER) and each
-// TELEPHONE_SERVER key.
-func checkProjectServer(node *yaml.Node) []findings.Finding {
+// checkProjectInput finds, under node of ios/project.yml, each of input's plistKey other than $(variable) and each
+// variable key.
+func checkProjectInput(node *yaml.Node, input appInput) []findings.Finding {
 	var found []findings.Finding
-	want := "$(" + serverVariable + ")"
+	want := "$(" + input.variable + ")"
 	if node.Kind == yaml.MappingNode {
 		for pair := range slices.Chunk(node.Content, 2) {
 			key, value := pair[0], pair[1]
 			switch {
-			case key.Value == "TelephoneServer" && (value.Kind != yaml.ScalarNode || value.Value != want):
-				found = append(found, makeFindingAt("ios/project.yml", key.Line, "sets TelephoneServer to "+value.Value+
-					": an app takes it from "+want+" alone"))
-			case key.Value == serverVariable:
-				found = append(found, makeFindingAt("ios/project.yml", key.Line, "sets "+serverVariable+", which mise.toml's "+
-					"[env] and a dev task alone set"))
+			case key.Value == input.plistKey && (value.Kind != yaml.ScalarNode || value.Value != want):
+				found = append(found, makeFindingAt("ios/project.yml", key.Line, "sets "+input.plistKey+" to "+
+					value.Value+": an app takes it from "+want+" alone"))
+			case key.Value == input.variable:
+				found = append(found, makeFindingAt("ios/project.yml", key.Line, "sets "+input.variable+", which "+
+					"mise.toml's [env] and a dev task alone set"))
 			}
 		}
 	}
 	for _, child := range node.Content {
-		found = append(found, checkProjectServer(child)...)
+		found = append(found, checkProjectInput(child, input)...)
 	}
 	return found
 }
@@ -710,7 +741,7 @@ func TestTaskRulesOnTheFixture(t *testing.T) {
 		if err != nil {
 			return nil, err
 		}
-		apps, err := checkAppsTakeTheServer(dir, file)
+		apps, err := checkAppsTakeTheirInputs(dir, file)
 		if err != nil {
 			return nil, err
 		}
@@ -733,6 +764,7 @@ func TestTaskRulesOnTheFixture(t *testing.T) {
 		}
 		found = append(found, ids...)
 		problems = append(problems, checkServerStaysTLS(env, vars, all)...)
+		problems = append(problems, checkDevKeyStaysLocal(env, vars, all)...)
 		for _, rule := range varsRules {
 			problems = append(problems, rule(vars, all)...)
 		}

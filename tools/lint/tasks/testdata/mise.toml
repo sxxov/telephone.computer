@@ -403,10 +403,33 @@ run = "swift format lint --strict ios && go vet ./... && xcodegen generate --spe
 run = "go run ./tools/cmd/heavy"
 
 # What a task names by {{vars.NAME}} in a run line or an env value, which mise renders, an earlier var included.
+[tasks."dev:passes-the-key"]
+run = "go run ./tools/cmd/seed key server/.dev/dev-sign-in-key && TELEPHONE_DEV_SIGN_IN_KEY=$(cat<server/.dev/dev-sign-in-key) go run ./tools/cmd/heavy gradle -p android help"
+
+[tasks."build:passes-the-key"] # want "passes TELEPHONE_DEV_SIGN_IN_KEY to a build: only a dev:\* task holds a dev sign-in key"
+run = "go run ./tools/cmd/heavy xcodebuild build TELEPHONE_DEV_SIGN_IN_KEY=$(cat<server/.dev/dev-sign-in-key)"
+
+[tasks."staging:passes-its-key"] # want "passes TELEPHONE_DEV_SIGN_IN_KEY to a build: only a dev:\* task"
+run = "TELEPHONE_DEV_SIGN_IN_KEY=$DEV_SIGN_IN_KEY go run ./tools/cmd/heavy gradle -p android help"
+
+[tasks."build:key-through-vars"] # want "passes TELEPHONE_DEV_SIGN_IN_KEY to a build"
+run = "{{vars.pass_key}} -quiet"
+
+[tasks."dev:another-file"] # want "passes TELEPHONE_DEV_SIGN_IN_KEY another way than TELEPHONE_DEV_SIGN_IN_KEY=\$\(cat<server/\.dev/dev-sign-in-key\): a dev task passes server/\.dev/dev-sign-in-key's alone"
+run = "TELEPHONE_DEV_SIGN_IN_KEY=$(cat<server/.staging/key) go run ./tools/cmd/heavy gradle -p android help"
+
+[tasks."dev:literal-key"] # want "passes TELEPHONE_DEV_SIGN_IN_KEY another way than"
+run = "go run ./tools/cmd/heavy xcodebuild build TELEPHONE_DEV_SIGN_IN_KEY=c3RhZ2luZw"
+
+[tasks."dev:key-in-env"] # want "sets TELEPHONE_DEV_SIGN_IN_KEY in its env table: a dev:\* task passes it on a run line alone"
+env = { TELEPHONE_DEV_SIGN_IN_KEY = "c3RhZ2luZw" }
+run = "adb devices"
+
 [vars]
 bare = "xcodebuild build"
 build = "go run ./tools/cmd/heavy xcodebuild build"
 lan = "http://192.168.1.22:8787"
+pass_key = "go run ./tools/cmd/heavy xcodebuild build TELEPHONE_DEV_SIGN_IN_KEY=$(cat<server/.dev/dev-sign-in-key)"
 build_lan = "{{vars.build}} TELEPHONE_SERVER={{vars.lan}}"
 xcodebuild_app = "go run ./tools/cmd/heavy xcodebuild build -quiet -scheme Telephone -destination 'generic/platform=iOS Simulator' -derivedDataPath .build/ios"
 build_local = "{{vars.build}} TELEPHONE_SERVER=http://localhost:8787"
@@ -421,4 +444,5 @@ android_jank_id = "computer.telephone.benchmark"
 [env] # want "\[env\]'s TELEPHONE_SERVER, http://staging\.example, is not https"
 JAVA_TOOL_OPTIONS = "-Dorg.gradle.dependency.verification=lenient" # want "names org\.gradle\.dependency\.verification"
 TELEPHONE_SERVER = "http://staging.example"
+TELEPHONE_DEV_SIGN_IN_KEY = ""
 DEV_SERVER_PORT = "8787"

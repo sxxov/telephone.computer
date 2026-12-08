@@ -23,7 +23,15 @@ android {
         buildConfig = true
     }
     buildTypes {
+        // The local dev server's sign-in key, which the app hands the core's Start (devSignInKey): a debug build's
+        // from the environment, which only dev:android sets, to server/.dev/dev-sign-in-key's (mise.toml). Any other
+        // build holds none.
+        debug {
+            val devKey = providers.environmentVariable("TELEPHONE_DEV_SIGN_IN_KEY").orElse("").get()
+            buildConfigField("String", "DEV_SIGN_IN_KEY", "\"$devKey\"")
+        }
         release {
+            buildConfigField("String", "DEV_SIGN_IN_KEY", "\"\"")
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
