@@ -23,9 +23,9 @@ import (
 var errSignedIn = errors.New("the ID token has signed in already: sign in with the provider again for a new one")
 
 // SignIn checks the request's ID token and signs its device in: the person the token names, created at their first
-// sign-in, gets a new device and its session, in the transaction that takes the token's nonce. A token that does not
-// pass answers oidc's refusal, Unauthenticated, saying which check failed; the provider's keys out of reach answer
-// Unavailable.
+// sign-in, gets a new device and its session, in the transaction that takes the token's nonce, and the answer names
+// them by the id GetState answers. A token that does not pass answers oidc's refusal, Unauthenticated, saying which
+// check failed; the provider's keys out of reach answer Unavailable.
 func (s *Service) SignIn(ctx context.Context, req apiv1server.SignInRequest) (*apiv1.SignInResponse, error) {
 	who, err := s.checkSignInToken(ctx, req.Provider, req.IdToken, req.Nonce)
 	if err != nil {
@@ -35,6 +35,7 @@ func (s *Service) SignIn(ctx context.Context, req apiv1server.SignInRequest) (*a
 	if err != nil {
 		return nil, err
 	}
+	var user string
 	err = s.control.Write(ctx, func(tx *sql.Tx) error {
 		now := time.Now()
 		q := controldb.New(tx)
@@ -47,10 +48,11 @@ func (s *Service) SignIn(ctx context.Context, req apiv1server.SignInRequest) (*a
 		}); err != nil {
 			return err
 		}
-		user, err := q.FindUserBySubject(ctx, controldb.FindUserBySubjectParams{Provider: req.Provider, Subject: subject})
+		found, err := q.FindUserBySubject(ctx, controldb.FindUserBySubjectParams{Provider: req.Provider, Subject: subject})
 		if err != nil {
 			return err
 		}
+		user = found
 		if err := s.keepEmail(ctx, q, user, who.Email, now); err != nil {
 			return err
 		}
@@ -62,7 +64,7 @@ func (s *Service) SignIn(ctx context.Context, req apiv1server.SignInRequest) (*a
 	if err != nil {
 		return nil, err
 	}
-	return &apiv1.SignInResponse{SessionToken: token}, nil
+	return &apiv1.SignInResponse{SessionToken: token, UserId: user}, nil
 }
 
 // keepEmail keeps the digest of the email user signed in with now, or none when their provider verified none, and moves

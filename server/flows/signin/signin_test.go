@@ -149,6 +149,82 @@ func TestOnlyALostSessionAnswersSignedOut(t *testing.T) {
 	}
 }
 
+// A device must know whose data it may show before it uses the session SignIn starts, so SignIn names the person as
+// GetState does: one provider subject signing in again is the same id, another subject is another, and a refused
+// sign-in names no one.
+func TestASignInAnswersWhoSignedIn(t *testing.T) {
+	t.Parallel()
+	url, stop, err := host.Boot(host.BuildEnvironment(t.TempDir(), t.TempDir(), map[string]string{
+		"DEV_SIGN_IN_KEY": host.DevKey,
+	}), io.Discard)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := stop(); err != nil {
+			t.Errorf("the server stopped with %v, want a clean drain", err)
+		}
+	})
+	auth := apiv1connect.NewAuthServiceClient(host.NewClient(""), url)
+	signIn := func(req *apiv1.SignInRequest) string {
+		res, err := auth.SignIn(t.Context(), req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		state, err := apiv1connect.NewStateServiceClient(host.NewClient(res.GetSessionToken()), url).
+			GetState(t.Context(), &apiv1.GetStateRequest{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if res.GetUserId() == "" || res.GetUserId() != state.GetUserId() {
+			t.Fatalf("SignIn answered user %q, and its session's GetState %q; want the same id", res.GetUserId(),
+				state.GetUserId())
+		}
+		return res.GetUserId()
+	}
+	firstReq, err := host.SignInDev("agent-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	laterReq, err := host.SignInDev("agent-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	otherReq, err := host.SignInDev("agent-2")
+	if err != nil {
+		t.Fatal(err)
+	}
+	first, later, other := signIn(firstReq), signIn(laterReq), signIn(otherReq)
+	if later != first {
+		t.Errorf("a later sign-in by the same subject answered user %q, want the first's %q", later, first)
+	}
+	if other == first {
+		t.Errorf("a sign-in by another subject answered the first subject's user %q", other)
+	}
+	bad, err := host.SignInDev("agent-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	bad.IdToken = "not a token"
+	for _, test := range []struct {
+		name string
+		req  *apiv1.SignInRequest
+	}{
+		{"a token that does not pass", bad},
+		{"a token whose nonce signed in already", firstReq},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+			// A client of its own: one shared by parallel calls may dial a connection it never uses, which the server's
+			// drain waits on past its timeout.
+			res, err := apiv1connect.NewAuthServiceClient(host.NewClient(""), url).SignIn(t.Context(), test.req)
+			if connect.CodeOf(err) != connect.CodeUnauthenticated || res.GetUserId() != "" {
+				t.Errorf("SignIn = user %q, %v; want no user and Unauthenticated", res.GetUserId(), err)
+			}
+		})
+	}
+}
+
 // The dev client's first Space through the composed server: on staging, whose payment bypass server/fly.toml turns
 // on, the Space is paid for at once, GetState over GET shows it under a new ETag, and the same ETag then
 // answers 304.
