@@ -309,7 +309,7 @@ analyzers:
         text: ^"ios/(gen/custom_rules\.yml)?"
         why: SwiftLint lints from ios/, where .swiftlint.yml reads the rules tools/cmd/generate writes to ios/gen; the
           generator writes lint.yml's paths from there
-      - path: tools/lint/layout/layout_test.go
+      - path: tools/lint/layout/mounts_test.go
         text: ^"schema/"
         why: protoc names a schema file from schema/, the root mise run gen gives it
       - path: tools/lint/door/door_test.go
