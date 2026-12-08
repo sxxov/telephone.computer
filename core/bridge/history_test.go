@@ -8,8 +8,8 @@ import (
 	"maunium.net/go/mautrix/bridgev2/networkid"
 	"maunium.net/go/mautrix/event"
 
+	"telephone.computer/core/harness/network"
 	coredb "telephone.computer/core/store/gen"
-	"telephone.computer/shared/harness/templates"
 )
 
 // makeBackfillMessage returns a message of one part in a chat's history, which a sender sent at their nth time.
@@ -78,7 +78,7 @@ func TestAChatsHistoryArrivesInOneBatch(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			b, err := start(t.Context(), coreSQLite.Open(t), templates.Empty.Open(t),
+			b, err := start(t.Context(), coreSQLite.Open(t), network.Database.Open(t),
 				&world{info: bridgev2.ChatInfo{CanBackfill: true}, history: tc.history})
 			if err != nil {
 				t.Fatal(err)

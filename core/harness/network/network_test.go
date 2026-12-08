@@ -14,7 +14,6 @@ import (
 
 	"telephone.computer/core/bridge"
 	"telephone.computer/core/harness/network"
-	"telephone.computer/shared/harness/templates"
 	"telephone.computer/shared/logging"
 )
 
@@ -53,7 +52,7 @@ func TestABridgeStartsWithItsAccountsUnconnectedAndStopsWhole(t *testing.T) {
 		testnet := &network.Connector{ID: "testnet",
 			Client: func(ul *bridgev2.UserLogin) bridgev2.NetworkAPI { return clients[string(ul.ID)] },
 			Reset:  func(*bridgev2.Bridge) { resets++ }}
-		br, err := bridge.Build(templates.Empty.Open(t), network.NoMatrix{}, testnet, nil, logging.New(io.Discard))
+		br, err := bridge.Build(network.Database.Open(t), network.NoMatrix{}, testnet, nil, logging.New(io.Discard))
 		if err != nil {
 			t.Fatal(err)
 		}

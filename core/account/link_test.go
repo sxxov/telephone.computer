@@ -25,7 +25,6 @@ import (
 	"telephone.computer/core/store"
 	"telephone.computer/shared/canon"
 	"telephone.computer/shared/harness/sink"
-	"telephone.computer/shared/harness/templates"
 	"telephone.computer/shared/logging"
 )
 
@@ -53,7 +52,7 @@ func startLinking(t *testing.T, log io.Writer, process func() bridgev2.LoginProc
 	testnet := &network.Connector{ID: "testnet", Flows: []bridgev2.LoginFlow{{ID: "code", Name: "Pairing code",
 		Description: "Type a code into the app"}}, Link: func(string) bridgev2.LoginProcess { return process() },
 		Client: func(*bridgev2.UserLogin) bridgev2.NetworkAPI { return &remote{} }}
-	built, err := bridge.Build(templates.Empty.Open(t), bridge.New(s, t.TempDir(), logging.New(io.Discard)), testnet,
+	built, err := bridge.Build(network.Database.Open(t), bridge.New(s, t.TempDir(), logging.New(io.Discard)), testnet,
 		bridge.BuildConfig(), logging.New(io.Discard))
 	if err != nil {
 		t.Fatal(err)

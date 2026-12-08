@@ -35,7 +35,6 @@ import (
 	apiv1 "telephone.computer/shared/gen/api/v1"
 	"telephone.computer/shared/harness/sink"
 	"telephone.computer/shared/harness/stub"
-	"telephone.computer/shared/harness/templates"
 	"telephone.computer/shared/logging"
 )
 
@@ -341,7 +340,7 @@ func TestEachLifecycleCallDrivesTheAccounts(t *testing.T) {
 			t.Parallel()
 			synctest.Test(t, func(t *testing.T) {
 				a, b := newClient(closed), newClient(closed)
-				c, br, err := startLifecycle(templates.Empty.Open(t), nil, nil, a, b)
+				c, br, err := startLifecycle(network.Database.Open(t), nil, nil, a, b)
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -669,7 +668,7 @@ func TestTheCoreNamesEachNetworkByItsConnector(t *testing.T) {
 		if names := New(nil, nil, nil, logging.New(io.Discard)).ListNetworkNames(); names != nil {
 			t.Errorf("a core with no bridge names %v; want none", names)
 		}
-		c, br, err := startLifecycle(templates.Empty.Open(t), nil, nil)
+		c, br, err := startLifecycle(network.Database.Open(t), nil, nil)
 		if err != nil {
 			t.Fatal(err)
 		}

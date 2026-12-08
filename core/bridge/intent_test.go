@@ -25,10 +25,10 @@ import (
 
 	corev1 "telephone.computer/core/api/gen/core/v1"
 	"telephone.computer/core/bridge/markup"
+	"telephone.computer/core/harness/network"
 	"telephone.computer/core/store"
 	coredb "telephone.computer/core/store/gen"
 	"telephone.computer/shared/harness/sink"
-	"telephone.computer/shared/harness/templates"
 )
 
 // makeReadReceipt returns a sender's read of a chat up to a message, on any of their devices.
@@ -86,7 +86,7 @@ func TestReadsMoveTheChatsUnreadCountAndItsPartsStatus(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			dmType := database.RoomTypeDM
-			b, err := start(t.Context(), coreSQLite.Open(t), templates.Empty.Open(t),
+			b, err := start(t.Context(), coreSQLite.Open(t), network.Database.Open(t),
 				&world{info: bridgev2.ChatInfo{Type: &dmType}})
 			if err != nil {
 				t.Fatal(err)
@@ -126,7 +126,7 @@ func TestADeliveryThatFailsToRecordLogsNoneOfTheMessage(t *testing.T) {
 	side := sink.New(t)
 	s := coreSQLite.Open(t)
 	dmType := database.RoomTypeDM
-	b, err := startLogging(t.Context(), s, templates.Empty.Open(t), &world{info: bridgev2.ChatInfo{Type: &dmType}},
+	b, err := startLogging(t.Context(), s, network.Database.Open(t), &world{info: bridgev2.ChatInfo{Type: &dmType}},
 		side)
 	if err != nil {
 		t.Fatal(err)
@@ -182,7 +182,7 @@ func TestAContactsReadIsAReceiptRow(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			b, err := start(t.Context(), coreSQLite.Open(t), templates.Empty.Open(t),
+			b, err := start(t.Context(), coreSQLite.Open(t), network.Database.Open(t),
 				&world{info: bridgev2.ChatInfo{Type: tc.kind}})
 			if err != nil {
 				t.Fatal(err)
@@ -249,7 +249,7 @@ func TestAChatTakesItsRoomsNameKindAndFeatures(t *testing.T) {
 	} {
 		t.Run(caseName, func(t *testing.T) {
 			t.Parallel()
-			b, err := start(t.Context(), coreSQLite.Open(t), templates.Empty.Open(t),
+			b, err := start(t.Context(), coreSQLite.Open(t), network.Database.Open(t),
 				&world{info: tc.info, features: features})
 			if err != nil {
 				t.Fatal(err)
@@ -313,7 +313,7 @@ func TestTheNetworksTagsPinArchiveAndMuteTheChat(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			synctest.Test(t, func(t *testing.T) {
-				b, err := start(t.Context(), coreSQLite.Open(t), templates.Empty.Open(t), &world{info: tc.made})
+				b, err := start(t.Context(), coreSQLite.Open(t), network.Database.Open(t), &world{info: tc.made})
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -341,7 +341,7 @@ func TestTheNetworksTagsPinArchiveAndMuteTheChat(t *testing.T) {
 func TestPinnedChatsSitByWhenEachGotItsPinnedTagNewestFirstSinceBridgev2GivesNoTagOrder(t *testing.T) {
 	t.Parallel()
 	pinned := tagChatInfo(PinnedTag, time.Time{})
-	b, err := start(t.Context(), coreSQLite.Open(t), templates.Empty.Open(t), &world{info: pinned})
+	b, err := start(t.Context(), coreSQLite.Open(t), network.Database.Open(t), &world{info: pinned})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -368,7 +368,7 @@ func TestPinnedChatsSitByWhenEachGotItsPinnedTagNewestFirstSinceBridgev2GivesNoT
 // A chat deleted on the network goes with its rows.
 func TestAChatDeletedOnTheNetworkIsGone(t *testing.T) {
 	t.Parallel()
-	b, err := start(t.Context(), coreSQLite.Open(t), templates.Empty.Open(t), &world{})
+	b, err := start(t.Context(), coreSQLite.Open(t), network.Database.Open(t), &world{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -600,7 +600,7 @@ func TestNetworkMessagesBecomePartsOfTheirChat(t *testing.T) {
 	for name, tc := range partCases {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			b, err := start(t.Context(), coreSQLite.Open(t), templates.Empty.Open(t), &world{})
+			b, err := start(t.Context(), coreSQLite.Open(t), network.Database.Open(t), &world{})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -622,7 +622,7 @@ func TestNetworkMessagesBecomePartsOfTheirChat(t *testing.T) {
 // A part bridgev2 sends to a chat whose row is gone fails, rather than vanishing as a part the chat already holds.
 func TestAPartForAChatWhoseRowIsGoneFails(t *testing.T) {
 	t.Parallel()
-	b, err := start(t.Context(), coreSQLite.Open(t), templates.Empty.Open(t), &world{})
+	b, err := start(t.Context(), coreSQLite.Open(t), network.Database.Open(t), &world{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -647,7 +647,7 @@ func TestAPartForAChatWhoseRowIsGoneFails(t *testing.T) {
 // A media part keeps its caption as its text, and names the network's media, which the network fetches on demand.
 func TestAMediaPartKeepsItsCaptionAndNamesTheNetworksMedia(t *testing.T) {
 	t.Parallel()
-	b, err := start(t.Context(), coreSQLite.Open(t), templates.Empty.Open(t), &world{})
+	b, err := start(t.Context(), coreSQLite.Open(t), network.Database.Open(t), &world{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -739,7 +739,7 @@ func TestReactionsBecomeRowsOfTheirChat(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			b, err := start(t.Context(), coreSQLite.Open(t), templates.Empty.Open(t), &world{})
+			b, err := start(t.Context(), coreSQLite.Open(t), network.Database.Open(t), &world{})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -816,7 +816,7 @@ func TestAPersonsRowIsTheirGhostsProfile(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			b, err := start(t.Context(), coreSQLite.Open(t), templates.Empty.Open(t),
+			b, err := start(t.Context(), coreSQLite.Open(t), network.Database.Open(t),
 				&world{people: map[networkid.UserID]bridgev2.UserInfo{alice.Sender: tc.profile}})
 			if err != nil {
 				t.Fatal(err)
@@ -863,7 +863,7 @@ func TestDeletingAChatOrAccountErasesItsContentWithTheStoreOpen(t *testing.T) {
 					t.Error(err)
 				}
 			})
-			b, err := start(ctx, s, templates.Empty.Open(t), &world{})
+			b, err := start(ctx, s, network.Database.Open(t), &world{})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -942,7 +942,7 @@ func TestADeletedMessagesTextLeavesCoreSQLiteAndItsWAL(t *testing.T) {
 					t.Error(err)
 				}
 			})
-			b, err := start(t.Context(), s, templates.Empty.Open(t), &world{})
+			b, err := start(t.Context(), s, network.Database.Open(t), &world{})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -987,7 +987,7 @@ func TestAMessageRedactionLeavesWhatItsContentCallsFor(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			ctx := t.Context()
-			b, err := start(ctx, coreSQLite.Open(t), templates.Empty.Open(t), &world{})
+			b, err := start(ctx, coreSQLite.Open(t), network.Database.Open(t), &world{})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -1063,7 +1063,7 @@ func TestAMessageRedactionLeavesWhatItsContentCallsFor(t *testing.T) {
 	t.Run("an edit that drops one part keeps the message's reactions", func(t *testing.T) {
 		t.Parallel()
 		ctx := t.Context()
-		b, err := start(ctx, coreSQLite.Open(t), templates.Empty.Open(t), &world{})
+		b, err := start(ctx, coreSQLite.Open(t), network.Database.Open(t), &world{})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -1218,7 +1218,7 @@ func TestAReplyToAMessageDeletedForEveryoneKeepsNoCopy(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			n := &world{}
-			b, err := start(t.Context(), coreSQLite.Open(t), templates.Empty.Open(t), n)
+			b, err := start(t.Context(), coreSQLite.Open(t), network.Database.Open(t), n)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -1259,7 +1259,7 @@ func TestAReplyToAMessageDeletedForEveryoneKeepsNoCopy(t *testing.T) {
 // A copy whose sender the network did not name makes bridgev2 no ghost: there is no one to name.
 func TestACopyWithNoSenderMakesNoGhost(t *testing.T) {
 	t.Parallel()
-	b, err := start(t.Context(), coreSQLite.Open(t), templates.Empty.Open(t), &world{})
+	b, err := start(t.Context(), coreSQLite.Open(t), network.Database.Open(t), &world{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1317,7 +1317,7 @@ func receiveReplyWithCopy(t *testing.T, chat networkid.PortalKey, from bridgev2.
 		events = append(events, &simplevent.PreConvertedMessage{
 			EventMeta: makeEventMeta(chat, bridgev2.RemoteEventMessage, from, 2), ID: "m2", Data: converted})
 	}
-	b, err := start(t.Context(), coreSQLite.Open(t), templates.Empty.Open(t), n)
+	b, err := start(t.Context(), coreSQLite.Open(t), network.Database.Open(t), n)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1337,7 +1337,7 @@ func receiveReplyWithCopy(t *testing.T, chat networkid.PortalKey, from bridgev2.
 // chat lacks, one deleted for everyone, one in another chat and an event that names no part are not found.
 func TestAConnectorFetchesAPartsEventFromItsRow(t *testing.T) {
 	t.Parallel()
-	b, err := start(t.Context(), coreSQLite.Open(t), templates.Empty.Open(t), &world{})
+	b, err := start(t.Context(), coreSQLite.Open(t), network.Database.Open(t), &world{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1485,7 +1485,7 @@ func TestEachMediaPartThisSideWritesPreviewsInTheListAsItsKind(t *testing.T) {
 	for name, tc := range previewCases {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			b, err := start(t.Context(), coreSQLite.Open(t), templates.Empty.Open(t), &world{})
+			b, err := start(t.Context(), coreSQLite.Open(t), network.Database.Open(t), &world{})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -1513,7 +1513,7 @@ func TestEachMediaPartThisSideWritesPreviewsInTheListAsItsKind(t *testing.T) {
 // whose link no one has checked, and markup reaches a row only through the one sanitizer, so the media drops it.
 func TestALocationKeepsItsPlaceInItsMediaAndNotInItsText(t *testing.T) {
 	t.Parallel()
-	b, err := start(t.Context(), coreSQLite.Open(t), templates.Empty.Open(t), &world{})
+	b, err := start(t.Context(), coreSQLite.Open(t), network.Database.Open(t), &world{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1536,7 +1536,7 @@ func TestALocationKeepsItsPlaceInItsMediaAndNotInItsText(t *testing.T) {
 func TestAVoiceNoteKeepsItsAudioAndANegativeLengthAsNone(t *testing.T) {
 	t.Parallel()
 	for ms, want := range map[int]int{7000: 7000, -1000: 0} {
-		b, err := start(t.Context(), coreSQLite.Open(t), templates.Empty.Open(t), &world{})
+		b, err := start(t.Context(), coreSQLite.Open(t), network.Database.Open(t), &world{})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -1560,7 +1560,7 @@ func TestAVoiceNoteKeepsItsAudioAndANegativeLengthAsNone(t *testing.T) {
 
 func TestViewLimitedMediaKeepsItsLimitInTheRow(t *testing.T) {
 	t.Parallel()
-	b, err := start(t.Context(), coreSQLite.Open(t), templates.Empty.Open(t), &world{})
+	b, err := start(t.Context(), coreSQLite.Open(t), network.Database.Open(t), &world{})
 	if err != nil {
 		t.Fatal(err)
 	}

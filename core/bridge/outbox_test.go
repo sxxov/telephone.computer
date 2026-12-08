@@ -23,11 +23,11 @@ import (
 	"maunium.net/go/mautrix/event"
 
 	corev1 "telephone.computer/core/api/gen/core/v1"
+	"telephone.computer/core/harness/network"
 	"telephone.computer/core/store"
 	coredb "telephone.computer/core/store/gen"
 	"telephone.computer/shared/canon"
 	"telephone.computer/shared/harness/sink"
-	"telephone.computer/shared/harness/templates"
 	"telephone.computer/shared/sensitive"
 )
 
@@ -83,7 +83,7 @@ func TestASendFromThisDeviceTakesTheUsersIDInItsChat(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			b, err := start(t.Context(), coreSQLite.Open(t), templates.Empty.Open(t), &world{
+			b, err := start(t.Context(), coreSQLite.Open(t), network.Database.Open(t), &world{
 				send: func(*bridgev2.MatrixMessage) (*bridgev2.MatrixMessageResponse, error) {
 					return &bridgev2.MatrixMessageResponse{DB: &database.Message{ID: "s1", Timestamp: deriveEventTime(9)}}, nil
 				}})
@@ -157,7 +157,7 @@ func TestASendFromThisDeviceEndsAsTheNetworkAnswered(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			b, err := start(t.Context(), coreSQLite.Open(t), templates.Empty.Open(t), &world{send: tc.send})
+			b, err := start(t.Context(), coreSQLite.Open(t), network.Database.Open(t), &world{send: tc.send})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -196,7 +196,7 @@ func TestTextThatLooksLikeABridgeCommandIsSentAsWritten(t *testing.T) {
 				return &bridgev2.MatrixMessageResponse{DB: &database.Message{ID: "s1", SenderID: me.Sender,
 					Timestamp: deriveEventTime(9)}}, nil
 			}
-			b, err := start(t.Context(), coreSQLite.Open(t), templates.Empty.Open(t), &world{send: send})
+			b, err := start(t.Context(), coreSQLite.Open(t), network.Database.Open(t), &world{send: send})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -320,8 +320,12 @@ func TestTheUsersReactionFromThisDeviceIsARowOfItsChat(t *testing.T) {
 	for name, tc := range reactionCases {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			n := &world{manyReactions: tc.many}
-			b, err := start(t.Context(), coreSQLite.Open(t), templates.Empty.Open(t), n)
+			// The chat names the user among its members, as a network's chat does: bridgev2 keeps a reaction's sender
+			// as a reference to a member's row, so a reaction by a user no chat names is refused.
+			members := bridgev2.ChatMemberMap{}.Set(bridgev2.ChatMember{EventSender: me}).
+				Set(bridgev2.ChatMember{EventSender: alice})
+			n := &world{manyReactions: tc.many, info: bridgev2.ChatInfo{Members: &bridgev2.ChatMemberList{MemberMap: members}}}
+			b, err := start(t.Context(), coreSQLite.Open(t), network.Database.Open(t), n)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -360,7 +364,7 @@ func TestTheOutboxSendsAtAHumanPaceAcrossChats(t *testing.T) {
 			return &bridgev2.MatrixMessageResponse{DB: &database.Message{ID: networkid.MessageID(fmt.Sprintf("s%d", len(went))),
 				SenderID: me.Sender, Timestamp: deriveEventTime(9)}}, nil
 		}}
-		b, err := start(t.Context(), coreSQLite.Open(t), templates.Empty.Open(t), n)
+		b, err := start(t.Context(), coreSQLite.Open(t), network.Database.Open(t), n)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -573,7 +577,7 @@ func TestASendOfASignedOutLoginFailsRatherThanWaits(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		n := &world{}
-		b, err := start(t.Context(), coreSQLite.Open(t), templates.Empty.Open(t), n)
+		b, err := start(t.Context(), coreSQLite.Open(t), network.Database.Open(t), n)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -630,7 +634,7 @@ func TestAFileSendReachesTheNetworkWithTheFileOnThisDevice(t *testing.T) {
 					Timestamp: deriveEventTime(9)}}, nil
 			}}
 			var err error
-			if b, err = start(t.Context(), coreSQLite.Open(t), templates.Empty.Open(t), n); err != nil {
+			if b, err = start(t.Context(), coreSQLite.Open(t), network.Database.Open(t), n); err != nil {
 				t.Fatal(err)
 			}
 			t.Cleanup(b.bridge.Stop)
@@ -702,7 +706,7 @@ func TestTheOutboxSendsOnlyARegularFileInItsMediaDirectory(t *testing.T) {
 			if err := os.Mkdir(media, 0o700); err != nil {
 				t.Fatal(err)
 			}
-			b, err := start(t.Context(), coreSQLite.Open(t), templates.Empty.Open(t), &world{media: media})
+			b, err := start(t.Context(), coreSQLite.Open(t), network.Database.Open(t), &world{media: media})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -752,7 +756,7 @@ func TestAFileSendLeavingTheOutboxDeletesItsStagedFile(t *testing.T) {
 				return &bridgev2.MatrixMessageResponse{DB: &database.Message{ID: "s1", SenderID: me.Sender,
 					Timestamp: deriveEventTime(9)}}, nil
 			}}
-			b, err := start(t.Context(), coreSQLite.Open(t), templates.Empty.Open(t), n)
+			b, err := start(t.Context(), coreSQLite.Open(t), network.Database.Open(t), n)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -827,7 +831,7 @@ func TestASendTakesItsChatsDraftInTheWriteThatMakesItsRow(t *testing.T) {
 				return &bridgev2.MatrixMessageResponse{DB: &database.Message{ID: "s1", SenderID: me.Sender,
 					Timestamp: deriveEventTime(9)}}, nil
 			}
-			b, err := start(t.Context(), s, templates.Empty.Open(t), &world{send: send})
+			b, err := start(t.Context(), s, network.Database.Open(t), &world{send: send})
 			if err != nil {
 				t.Fatal(err)
 			}

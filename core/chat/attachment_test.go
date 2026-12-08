@@ -16,7 +16,6 @@ import (
 	"telephone.computer/core/harness/app"
 	"telephone.computer/core/harness/network"
 	"telephone.computer/core/store"
-	"telephone.computer/shared/harness/templates"
 	"telephone.computer/shared/logging"
 )
 
@@ -38,7 +37,7 @@ func openBridgedService(t *testing.T) (*Service, sendable, string) {
 	media := t.TempDir()
 	log := logging.New(io.Discard)
 	matrix := bridge.New(s, media, log)
-	built, err := bridge.Build(templates.Empty.Open(t), matrix, &network.Connector{ID: "testnet"}, bridge.BuildConfig(),
+	built, err := bridge.Build(network.Database.Open(t), matrix, &network.Connector{ID: "testnet"}, bridge.BuildConfig(),
 		log)
 	if err != nil {
 		t.Fatal(err)

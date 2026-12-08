@@ -18,10 +18,10 @@ import (
 	"maunium.net/go/mautrix/bridgev2/simplevent"
 	"maunium.net/go/mautrix/event"
 
+	"telephone.computer/core/harness/network"
 	"telephone.computer/core/store"
 	coredb "telephone.computer/core/store/gen"
 	"telephone.computer/shared/harness/sink"
-	"telephone.computer/shared/harness/templates"
 )
 
 // A restart lets go the staged file of each send it lets go: of one whose dispatch had begun when the process died,
@@ -175,7 +175,7 @@ func TestAStagedFileGoesWithOneSend(t *testing.T) {
 		MimeTypes: map[string]event.CapabilitySupportLevel{"image/jpeg": event.CapLevelFullySupported},
 	}}}
 	n := &world{features: photos, media: media}
-	b, err := start(t.Context(), coreSQLite.Open(t), templates.Empty.Open(t), n)
+	b, err := start(t.Context(), coreSQLite.Open(t), network.Database.Open(t), n)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -219,7 +219,7 @@ func TestAnErasedChatTakesItsSendsFiles(t *testing.T) {
 		MimeTypes: map[string]event.CapabilitySupportLevel{"image/jpeg": event.CapLevelFullySupported},
 	}}}
 	n := &world{features: photos, media: media}
-	b, err := start(t.Context(), coreSQLite.Open(t), templates.Empty.Open(t), n)
+	b, err := start(t.Context(), coreSQLite.Open(t), network.Database.Open(t), n)
 	if err != nil {
 		t.Fatal(err)
 	}

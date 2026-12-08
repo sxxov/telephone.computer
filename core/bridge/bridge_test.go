@@ -261,7 +261,7 @@ func TestALoginsStateIsItsAccounts(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			b, err := start(t.Context(), coreSQLite.Open(t), templates.Empty.Open(t), &world{})
+			b, err := start(t.Context(), coreSQLite.Open(t), network.Database.Open(t), &world{})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -301,7 +301,7 @@ func TestAReadInThisAppReadsTheChatAndReachesTheNetwork(t *testing.T) {
 			t.Parallel()
 			dmType := database.RoomTypeDM
 			n := &world{info: bridgev2.ChatInfo{Type: &dmType}}
-			b, err := start(t.Context(), coreSQLite.Open(t), templates.Empty.Open(t), n)
+			b, err := start(t.Context(), coreSQLite.Open(t), network.Database.Open(t), n)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -342,7 +342,7 @@ func TestAReadInThisAppReadsTheChatAndReachesTheNetwork(t *testing.T) {
 // the network's ids among it; errors.Is still sees bridgev2's error and the cause it wraps.
 func TestAReadBridgev2FailsOnReturnsNoneOfItsText(t *testing.T) {
 	t.Parallel()
-	s, upstream := coreSQLite.Open(t), templates.Empty.Open(t)
+	s, upstream := coreSQLite.Open(t), network.Database.Open(t)
 	b, err := start(t.Context(), s, upstream, &world{})
 	if err != nil {
 		t.Fatal(err)

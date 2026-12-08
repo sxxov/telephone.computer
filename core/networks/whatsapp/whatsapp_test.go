@@ -2,8 +2,6 @@ package whatsapp
 
 import (
 	"bytes"
-	"context"
-	"database/sql"
 	"encoding/json"
 	"errors"
 	"log/slog"
@@ -76,17 +74,9 @@ func TestOnceTheCoreStartsLibsignalLogsToTheCore(t *testing.T) {
 	})
 }
 
-// The templates of a case's databases: core.sqlite, and bridgev2's, where mautrix-whatsapp keeps whatsmeow's device
-// store too, which refuses SQLite without foreign keys. bridgev2's opens as the app opens it (store.OpenNetwork): in
-// SQLite's default rollback journal a link's 800 prekey inserts each create, sync and delete a journal file, which
-// takes seconds of kernel time a case, which the gate's disk and swap contention stretch toward the test binary's
-// timeout; in WAL the package takes a quarter of the time.
-var (
-	coreSQLite     = templates.New(store.Open)
-	upstreamSQLite = templates.New(func(_ context.Context, path string) (*sql.DB, error) {
-		return store.OpenNetwork(path)
-	})
-)
+// coreSQLite is the template of a case's core.sqlite. Its other database is bridgev2's (network.Database), where
+// mautrix-whatsapp keeps whatsmeow's device store too, which refuses SQLite without foreign keys.
+var coreSQLite = templates.New(store.Open)
 
 // user is the account the fake's phone pairs the connector to.
 const user = "15550000001"
@@ -223,7 +213,7 @@ func startBridge(t *testing.T, server *phone.Server) started {
 	media := t.TempDir()
 	connector := bridge.New(core, media, logging.New(logged)).SetDialSettings(server.MakeWebSettings()).
 		SetHistory(product.History)
-	built, err := bridge.Build(upstreamSQLite.Open(t), connector, product.Connector, product.Config,
+	built, err := bridge.Build(network.Database.Open(t), connector, product.Connector, product.Config,
 		slog.New(slog.NewJSONHandler(logged, &slog.HandlerOptions{Level: slog.LevelError})))
 	if err != nil {
 		t.Fatal(err)

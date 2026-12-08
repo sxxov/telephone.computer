@@ -18,7 +18,6 @@ import (
 	"telephone.computer/core/harness/network"
 	apiv1 "telephone.computer/shared/gen/api/v1"
 	"telephone.computer/shared/harness/stub"
-	"telephone.computer/shared/harness/templates"
 	"telephone.computer/shared/window"
 )
 
@@ -147,7 +146,7 @@ func TestTheLifecycleDrivesTheMemoryWindows(t *testing.T) {
 					t.Fatal(err)
 				}
 				stubbed := stub.New(t, exchanges...)
-				c, br, err := startLifecycle(templates.Empty.Open(t), app.Host{Token: "t"}.Serve(), stubbed.Transport, a, b)
+				c, br, err := startLifecycle(network.Database.Open(t), app.Host{Token: "t"}.Serve(), stubbed.Transport, a, b)
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -193,7 +192,7 @@ func TestAWakesPassLeavesTheTurnFree(t *testing.T) {
 		exchanges[1] = stub.Hold(exchanges[1])
 		stubbed := stub.New(t, exchanges...)
 		dir := makeInstalledDirectory(t)
-		c, br, err := startLifecycle(templates.Empty.Open(t), app.Host{Token: "t"}.Serve(), stubbed.Transport, a, b)
+		c, br, err := startLifecycle(network.Database.Open(t), app.Host{Token: "t"}.Serve(), stubbed.Transport, a, b)
 		if err != nil {
 			t.Fatal(err)
 		}

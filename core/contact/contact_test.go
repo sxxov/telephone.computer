@@ -21,7 +21,6 @@ import (
 	"telephone.computer/core/store"
 	coredb "telephone.computer/core/store/gen"
 	"telephone.computer/shared/canon"
-	"telephone.computer/shared/harness/templates"
 	"telephone.computer/shared/logging"
 )
 
@@ -89,7 +88,7 @@ func TestThePickerListsAnAccountsContactsAsItsConnectorNamesThem(t *testing.T) {
 		testnet := &network.Connector{ID: "testnet",
 			Client: func(*bridgev2.UserLogin) bridgev2.NetworkAPI { return book }}
 		logger := logging.New(io.Discard)
-		built, err := bridge.Build(templates.Empty.Open(t), bridge.New(s, t.TempDir(), logger), testnet,
+		built, err := bridge.Build(network.Database.Open(t), bridge.New(s, t.TempDir(), logger), testnet,
 			bridge.BuildConfig(), logger)
 		if err != nil {
 			t.Fatal(err)
