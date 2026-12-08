@@ -18,29 +18,38 @@ import java.text.NumberFormat
 
 // UnreadBadge is a chat's or a Space's unread count: the number on the accent (C135), not the error red Material's
 // Badge takes, or on the quiet grey for a muted chat, as WhatsApp greys a muted chat's count. It grows with the text
-// from its least height.
+// from its least height. With no count it is the mark of a chat marked unread: the same capsule, empty and always on
+// the accent, as WhatsApp's dot stays green on a muted chat.
 @Composable
 fun UnreadBadge(
-    unread: Int,
+    unread: Int?,
     modifier: Modifier = Modifier,
     muted: Boolean = false,
 ) {
     val colors = TelephoneTheme.colors
-    val label = stringResource(R.string.ds_unread, formatCount(unread))
+    val label =
+        if (unread == null) {
+            stringResource(R.string.ds_marked_unread)
+        } else {
+            stringResource(R.string.ds_unread, formatCount(unread))
+        }
+    val quiet = muted && unread != null
     Box(
         modifier
             .heightIn(min = Tokens.Size.count)
             .widthIn(min = Tokens.Size.count)
-            .background(if (muted) colors.contentAvatarFill else colors.accentFill, CircleShape)
+            .background(if (quiet) colors.contentAvatarFill else colors.accentFill, CircleShape)
             .padding(horizontal = Tokens.Space.x1_5)
             .clearAndSetSemantics { contentDescription = label },
         contentAlignment = Alignment.Center,
     ) {
-        Text(
-            formatCount(unread),
-            style = Tokens.Typography.captionStrong.merge(TextStyle(fontFeatureSettings = TABULAR)),
-            color = if (muted) colors.textSecondary else colors.textOnAccent,
-        )
+        if (unread != null) {
+            Text(
+                formatCount(unread),
+                style = Tokens.Typography.captionStrong.merge(TextStyle(fontFeatureSettings = TABULAR)),
+                color = if (quiet) colors.textSecondary else colors.textOnAccent,
+            )
+        }
     }
 }
 

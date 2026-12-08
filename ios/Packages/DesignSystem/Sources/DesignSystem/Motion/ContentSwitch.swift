@@ -53,29 +53,29 @@ public struct ContentSwitch<Value: Hashable, Content: View>: View {
 }
 
 #if DEBUG
-    /// A placeholder row that becomes its content, as the catalogue shows it: both states, side by side, since a
+    /// A placeholder bubble that becomes its message, as the catalogue shows it: both states, side by side, since a
     /// snapshot shows no motion.
     struct ContentSwitchBoard: BoardSource {
         var board: Board {
-            Board(page: .screen) {
+            Board(page: .conversation) {
                 Sample("Before: a placeholder at its final size") {
-                    ContentSwitch(false) { arrived in row(arrived) }
+                    ContentSwitch(false) { arrived in message(arrived) }
                 }
                 Sample("After: the content, faded in over it") {
-                    ContentSwitch(true) { arrived in row(arrived) }
+                    ContentSwitch(true) { arrived in message(arrived) }
                 }
             }
         }
 
-        private func row(_ arrived: Bool) -> some View {
-            ChatListRow(
-                .makeSample("Aisyah Rahman", initials: "AR", .message(.makeSample("See you at the station"))) {
-                    $0.unread = 2
-                },
-                time: "09:41", placeholder: !arrived
-            )
+        @ViewBuilder private func message(_ arrived: Bool) -> some View {
+            Group {
+                if arrived {
+                    Bubble(.makeSample("A message of a few words", fromMe: true), time: "09:41")
+                } else {
+                    BubbleSkeleton(mine: true)
+                }
+            }
             .padding(.horizontal, Tokens.Layout.screenMarginList)
-            .background(.surfaceScreenRaised)
         }
     }
 

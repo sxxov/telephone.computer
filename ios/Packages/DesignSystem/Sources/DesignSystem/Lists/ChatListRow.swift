@@ -4,44 +4,25 @@ import SwiftUI
 /// ChatListRow is one chat in the chat list, as WhatsApp lays it out (CH-1): the avatar, the source's name and the
 /// time of the last activity, then two lines of the last message's preview, with the person's own ticks before it,
 /// and the mute and pin marks and the unread count after it. It is always as tall as two preview lines, so a row never
-/// changes height as its preview does, and its placeholder is the same row with its words and picture still arriving
-/// (C146): the skeleton row, at its final size. It is named apart from the core's ChatRow, which a screen imports too.
+/// changes height as its preview does. It is named apart from the core's ChatRow, which a screen imports too.
 public struct ChatListRow: View {
     private let chat: InboxRow
     private let time: String?
     private let avatar: Image?
-    private let placeholder: Bool
     @Environment(\.dynamicTypeSize) private var textSize
 
     /// chat is the chat as the core gives it, time its last activity as the chat list formats it ("09:41",
     /// "Yesterday"), or nil for a chat with none, which shows no time, and avatar its picture, which the screen
-    /// resolves. placeholder draws the row while its chat is still arriving: its words and picture as skeleton shapes
-    /// at their final size.
-    public init(_ chat: InboxRow, time: String?, avatar: Image? = nil, placeholder: Bool = false) {
+    /// resolves.
+    public init(_ chat: InboxRow, time: String?, avatar: Image? = nil) {
         self.chat = chat
         self.time = time
         self.avatar = avatar
-        self.placeholder = placeholder
-    }
-
-    /// The placeholder row the list shows for a chat still arriving.
-    public static var skeleton: ChatListRow {
-        ChatListRow(
-            .makeSample(
-                "Aisyah Rahman", initials: "AR", .message(.makeSample("A preview as long as most of them are"))),
-            time: "09:41", placeholder: true)
     }
 
     public var body: some View {
         HStack(spacing: Tokens.Layout.rowLeadingGap) {
-            Group {
-                if placeholder {
-                    Circle().fill(.skeletonInk).frame(
-                        width: Avatar.Size.chatRow.points, height: Avatar.Size.chatRow.points)
-                } else {
-                    Avatar(initials: chat.initials, image: avatar, size: .chatRow)
-                }
-            }
+            Avatar(initials: chat.initials, image: avatar, size: .chatRow)
             VStack(alignment: .leading, spacing: Tokens.Space.x0_5) {
                 // At the accessibility sizes the time and the marks go under the name, as the system's own rows
                 // stack, so the name and the preview keep the row's width.
@@ -73,12 +54,9 @@ public struct ChatListRow: View {
                     }
                 }
             }
-            .skeleton(placeholder)
         }
         .padding(.vertical, Tokens.Layout.rowPaddingV)
         .accessibilityElement(children: .combine)
-        // A skeleton row is no element at all, as on Android: its words are bars, so it would be a stop saying nothing.
-        .accessibilityHidden(placeholder)
     }
 
     @ViewBuilder private var timeText: some View {
@@ -108,23 +86,23 @@ public struct ChatListRow: View {
         }
     }
 
-    /// The mute and pin marks and the unread count. A chat still arriving has none to stand in for.
-    @ViewBuilder private var marks: some View {
-        if !placeholder {
-            HStack(spacing: Tokens.Space.x1) {
-                if chat.muted {
-                    Image(systemName: "speaker.slash.fill").accessibilityLabel("Muted")
-                }
-                if chat.pinned {
-                    Image(systemName: "pin.fill").accessibilityLabel("Pinned")
-                }
-                if chat.unread > 0 {
-                    UnreadBadge(Int(chat.unread), muted: chat.muted)
-                }
+    /// The mute and pin marks, then the unread count, or with none, the dot of a chat marked unread.
+    private var marks: some View {
+        HStack(spacing: Tokens.Space.x1) {
+            if chat.muted {
+                Image(systemName: "speaker.slash.fill").accessibilityLabel("Muted")
             }
-            .font(Tokens.Typography.caption)
-            .foregroundStyle(.textSecondary)
+            if chat.pinned {
+                Image(systemName: "pin.fill").accessibilityLabel("Pinned")
+            }
+            if chat.unread > 0 {
+                UnreadBadge(Int(chat.unread), muted: chat.muted)
+            } else if chat.markedUnread {
+                UnreadBadge(nil)
+            }
         }
+        .font(Tokens.Typography.caption)
+        .foregroundStyle(.textSecondary)
     }
 }
 
@@ -167,11 +145,32 @@ public struct ChatListRow: View {
                     .padding(.horizontal, Tokens.Layout.screenMarginList)
                     .background(.surfacePlain)
                 }
-                Sample("The skeleton row: a chat still arriving, at its final size") {
+                Sample(
+                    "Marked unread: a dot on the accent, muted or not; then marked with a count, which the count wins"
+                ) {
                     VStack(spacing: 0) {
-                        ChatListRow.skeleton
+                        ChatListRow(
+                            .makeSample(
+                                "Aisyah Rahman", initials: "AR", .message(.makeSample("See you at the station"))
+                            ) {
+                                $0.markedUnread = true
+                            }, time: "09:41")
                         Divider()
-                        ChatListRow.skeleton
+                        ChatListRow(
+                            .makeSample(
+                                "Family", initials: "F",
+                                .message(.makeSample("Dinner at 7, don't be late", senderName: "Mum"))
+                            ) {
+                                $0.kind = .group
+                                $0.markedUnread = true
+                                $0.muted = true
+                            }, time: "Tuesday")
+                        Divider()
+                        ChatListRow(
+                            .makeSample("Wei Jie", initials: "WJ", .message(.makeSample("Sent you the slides"))) {
+                                $0.markedUnread = true
+                                $0.unread = 2
+                            }, time: "Yesterday")
                     }
                     .padding(.horizontal, Tokens.Layout.screenMarginList)
                     .background(.surfacePlain)

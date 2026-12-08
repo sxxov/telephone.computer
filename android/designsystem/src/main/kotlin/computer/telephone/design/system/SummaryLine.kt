@@ -1,9 +1,11 @@
 package computer.telephone.design.system
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.InlineTextContent
 import androidx.compose.foundation.text.appendInlineContent
 import androidx.compose.material3.Icon
@@ -11,13 +13,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.layout.IntrinsicMeasurable
-import androidx.compose.ui.layout.IntrinsicMeasureScope
-import androidx.compose.ui.layout.Layout
-import androidx.compose.ui.layout.Measurable
-import androidx.compose.ui.layout.MeasureResult
-import androidx.compose.ui.layout.MeasureScope
-import androidx.compose.ui.layout.MultiContentMeasurePolicy
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.Placeholder
@@ -27,8 +22,8 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.withStyle
-import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.unit.dp
 import computer.telephone.core.client.MediaKind
 import computer.telephone.core.client.MessageSummary
 
@@ -39,8 +34,8 @@ import computer.telephone.core.client.MessageSummary
 // before the person's own message the room its status mark takes (STATUS_ROOM), which the caller draws the mark over,
 // so a second line wraps to the leading edge. The glyphs are in the text, an em square on its line's centre, so a line
 // of media is as tall as a line of words; the caller sets its type and ink (style, with its colour) and lines, and
-// inside an active Skeleton each line is a bar. A voice note's length is the line's news, so where the whole line
-// overflows its lines, it is the glyph and the length.
+// inside an active Skeleton each line is a bar. The last line ends in an ellipsis: a voice note's long form ("Voice
+// message (0:07)") is never swapped for its short one, as WhatsApp keeps it and cuts it short.
 @Composable
 fun SummaryLine(
     summary: MessageSummary,
@@ -76,65 +71,7 @@ fun SummaryLine(
             }
         }
     }
-    if (summary.mediaKind != MediaKind.VOICE || summary.deleted) {
-        SkeletonText(line(resolveSummaryText(summary)), style, modifier, lines = lines, inlineContent = inline)
-        return
-    }
-    val whole = line(resolveSummaryText(summary))
-    Layout(
-        contents =
-            listOf(
-                { SkeletonText(whole, style, lines = lines, inlineContent = inline) },
-                { SkeletonText(whole, style, lines = lines.first..Int.MAX_VALUE, inlineContent = inline) },
-                {
-                    SkeletonText(
-                        line(formatVoiceDuration(summary.durationMs)),
-                        style,
-                        lines = lines,
-                        inlineContent = inline,
-                    )
-                },
-            ),
-        modifier = modifier,
-        measurePolicy = WholeOrLength,
-    )
-}
-
-// A voice note's line: the whole line where its lines hold it, else the glyph and the length. Its parts: the whole line
-// at the lines, the whole line with no limit, never drawn, and the glyph and the length. Where the second is taller,
-// the lines cut the whole line. Chosen in the one measure pass, so no frame draws it cut short. Asked its own size
-// (a bubble asks how wide its parts would be), it is the whole line's.
-private object WholeOrLength : MultiContentMeasurePolicy {
-    override fun MeasureScope.measure(
-        measurables: List<List<Measurable>>,
-        constraints: Constraints,
-    ): MeasureResult {
-        val (limited, unlimited, glyphAndLength) = measurables
-        val wholeLine = limited.single().measure(constraints)
-        val uncut = unlimited.single().measure(constraints.copy(maxHeight = Constraints.Infinity))
-        val placeable = if (uncut.height > wholeLine.height) glyphAndLength.single().measure(constraints) else wholeLine
-        return layout(placeable.width, placeable.height) { placeable.place(0, 0) }
-    }
-
-    override fun IntrinsicMeasureScope.minIntrinsicWidth(
-        measurables: List<List<IntrinsicMeasurable>>,
-        height: Int,
-    ): Int = measurables.first().single().minIntrinsicWidth(height)
-
-    override fun IntrinsicMeasureScope.maxIntrinsicWidth(
-        measurables: List<List<IntrinsicMeasurable>>,
-        height: Int,
-    ): Int = measurables.first().single().maxIntrinsicWidth(height)
-
-    override fun IntrinsicMeasureScope.minIntrinsicHeight(
-        measurables: List<List<IntrinsicMeasurable>>,
-        width: Int,
-    ): Int = measurables.first().single().minIntrinsicHeight(width)
-
-    override fun IntrinsicMeasureScope.maxIntrinsicHeight(
-        measurables: List<List<IntrinsicMeasurable>>,
-        width: Int,
-    ): Int = measurables.first().single().maxIntrinsicHeight(width)
+    SkeletonText(line(resolveSummaryText(summary)), style, modifier, lines = lines, inlineContent = inline)
 }
 
 // The notice a message deleted for everyone shows in place of its words: "You deleted this message" for the person's
@@ -250,8 +187,15 @@ private fun SummaryLinePreview() {
                 preview = true,
             )
         }
+        Sample("A voice note in a line too narrow for it: the long form, cut short with an ellipsis") {
+            Box(Modifier.width(NARROW)) {
+                Lines(listOf(makeSampleSummary("", kind = MediaKind.VOICE, durationMs = 7_000)))
+            }
+        }
     }
 }
+
+private val NARROW = 150.dp
 
 // Lines in the chat list's preview type, one under another.
 @Composable

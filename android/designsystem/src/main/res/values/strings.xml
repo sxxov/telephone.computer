@@ -46,6 +46,7 @@
         <item quantity="other">%1$s messages on this phone, all your phone has</item>
     </plurals>
     <string name="ds_unread">%1$s unread</string>
+    <string name="ds_marked_unread">Marked unread</string>
     <string name="ds_muted">Muted</string>
     <string name="ds_pinned">Pinned</string>
     <string name="ds_search">Search</string>

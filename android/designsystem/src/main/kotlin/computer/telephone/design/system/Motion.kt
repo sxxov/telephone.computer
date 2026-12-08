@@ -11,7 +11,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.material3.MotionScheme
@@ -141,28 +141,27 @@ private fun LazyListState.estimateDistanceToStart(): Float {
     return (first.offset - first.index * pitch).toFloat()
 }
 
-// A placeholder row that becomes its content: both states, one under the other, since a snapshot shows no motion.
+// A placeholder bubble that becomes its message: both states, one under the other, since a snapshot shows no motion.
 @BoardPreviews
 @Composable
 private fun ContentSwitchPreview() {
-    Board(Page.Screen) {
+    Board(Page.Conversation) {
         Sample("Before: a placeholder at its final size") {
-            ContentSwitch(false) { arrived -> SwitchedRow(arrived) }
+            ContentSwitch(false) { arrived -> SwitchedMessage(arrived) }
         }
         Sample("After: the content, faded in over it") {
-            ContentSwitch(true) { arrived -> SwitchedRow(arrived) }
+            ContentSwitch(true) { arrived -> SwitchedMessage(arrived) }
         }
     }
 }
 
 @Composable
-private fun SwitchedRow(arrived: Boolean) {
-    ChatListRow(
-        makeSampleChat("Aisyah Rahman", "AR", makeSamplePreview("See you at the station")).copy(unread = 2),
-        "09:41",
-        Modifier
-            .background(TelephoneTheme.colors.surfaceScreenRaised)
-            .padding(horizontal = Tokens.Layout.screenMarginList),
-        placeholder = !arrived,
-    )
+private fun SwitchedMessage(arrived: Boolean) {
+    Box(Modifier.padding(horizontal = Tokens.Layout.screenMarginList)) {
+        if (arrived) {
+            Bubble(makeSampleRow("A message of a few words", fromMe = true), time = "09:41")
+        } else {
+            BubbleSkeleton(mine = true)
+        }
+    }
 }

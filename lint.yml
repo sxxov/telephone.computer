@@ -539,19 +539,3 @@ accessibility:
         path: ios/Packages/DesignSystem/Sources/DesignSystem/Conversation/SuggestionGroup.swift
         why: the second suggestion fades into its group, which opens the reply sheet, and its words fade with it, as
           the design has it (SU-2, the owner, 2026-12-04)
-  dynamicType:
-    keep:
-      - name: SummaryLineBoard
-        path: ios/Packages/DesignSystem/Sources/DesignSystem/Conversation/SummaryLine.swift
-        why: &swap the audit reads a ViewThatFits as partly following Dynamic Type even when both of its children are
-          the same text, and a voice note's line keeps its swap to its length where the whole line no longer fits
-          (proposal 0034, the owner, 2026-12-04)
-      - name: QuoteBoard
-        path: ios/Packages/DesignSystem/Sources/DesignSystem/Conversation/Quote.swift
-        why: *swap
-      - name: ReplyStripBoard
-        path: ios/Packages/DesignSystem/Sources/DesignSystem/Conversation/ReplyStrip.swift
-        why: *swap
-      - name: ChatListRowBoard
-        path: ios/Packages/DesignSystem/Sources/DesignSystem/Lists/ChatListRow.swift
-        why: *swap

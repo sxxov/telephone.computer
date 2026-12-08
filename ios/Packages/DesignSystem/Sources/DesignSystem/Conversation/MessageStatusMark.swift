@@ -120,17 +120,25 @@ struct Ticks: View {
     let count: Int
     let emSize: CGFloat
 
+    @Environment(\.layoutDirection) private var direction
+
     var body: some View {
-        TickShape(count: count)
+        TickShape(count: count, endsLeft: direction == .rightToLeft)
             .stroke(style: StrokeStyle(lineWidth: emSize * 0.11, lineCap: .round, lineJoin: .round))
             .frame(maxWidth: emSize * markWidth)
             .frame(height: emSize * 0.7)
     }
 }
 
-/// The ticks' path in a box markWidth ems wide: each tick a short arm down to the right and a long one up.
+/// The ticks' path in a box markWidth ems wide: each tick a short arm down to the right and a long one up. A tick is a
+/// letter-like mark, not a direction: WhatsApp draws it the same way round in a right-to-left row, so it never mirrors.
+/// What does follow the layout is the room the mark leaves at its end, beside the words: endsLeft moves the ink over so
+/// that room is on the left, as mirroring the path used to.
 struct TickShape: Shape {
     let count: Int
+    let endsLeft: Bool
+
+    nonisolated var layoutDirectionBehavior: LayoutDirectionBehavior { .fixed }
 
     nonisolated func path(in rect: CGRect) -> Path {
         let unit = rect.width / markWidth
@@ -147,6 +155,6 @@ struct TickShape: Shape {
         path.move(to: CGPoint(x: last + start.x, y: rect.minY + start.y))
         path.addLine(to: CGPoint(x: last + unit * 0.3, y: rect.maxY))
         path.addLine(to: CGPoint(x: last + unit * 0.88, y: rect.minY))
-        return path
+        return endsLeft ? path.offsetBy(dx: unit * 0.08, dy: 0) : path
     }
 }
