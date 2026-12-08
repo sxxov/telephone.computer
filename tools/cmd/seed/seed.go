@@ -18,11 +18,10 @@ import (
 	"telephone.computer/server/identity/oidc"
 	apiv1 "telephone.computer/shared/gen/api/v1"
 	"telephone.computer/shared/gen/api/v1/apiv1connect"
+	"telephone.computer/shared/identity/dev"
 )
 
 const (
-	// Subject is the dev user's account at the dev provider: the dev client signs in as it to find the Space.
-	Subject = "dev"
 	// SpaceID is the dev user's Space, fixed so that seeding again finds it.
 	SpaceID = "00000000-0000-4000-8000-0000000000de"
 	// SpaceName is what the dev user sees the Space called.
@@ -53,7 +52,7 @@ func ensureKey(path string) error {
 // are, gives them the Space, and signs the seeding device out. It says on out what the dev user holds, quoting no key,
 // token or session.
 func seed(ctx context.Context, client *http.Client, url string, key []byte, out io.Writer) error {
-	req, err := oidc.SignInDev(key, Subject)
+	req, err := oidc.SignInDev(key, dev.Subject)
 	if err != nil {
 		return err
 	}

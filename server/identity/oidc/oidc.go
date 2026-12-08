@@ -26,6 +26,7 @@ import (
 	"telephone.computer/server/config"
 	"telephone.computer/shared/digest"
 	apiv1 "telephone.computer/shared/gen/api/v1"
+	"telephone.computer/shared/identity/dev"
 	"telephone.computer/shared/sensitive"
 )
 
@@ -34,12 +35,6 @@ const MaxAge = 5 * time.Minute
 
 // leeway is the clock skew allowed between a provider and the server, either way.
 const leeway = 30 * time.Second
-
-// The dev provider's tokens name this issuer and this audience.
-const (
-	DevIssuer   = "telephone.computer/dev"
-	DevAudience = "telephone.computer"
-)
 
 // Where Apple and Google publish their signing keys, and below, the issuers their tokens name.
 const (
@@ -138,7 +133,7 @@ func New(cfg config.Identity, restored time.Time, client *http.Client, logger *s
 	}
 	if cfg.DevKey.CountBytes() > 0 {
 		c.providers[apiv1.Provider_PROVIDER_DEV] = provider{
-			issuers: []string{DevIssuer}, audiences: []string{DevAudience}, algorithm: jose.HS256, secret: cfg.DevKey,
+			issuers: []string{dev.Issuer}, audiences: []string{dev.Audience}, algorithm: jose.HS256, secret: cfg.DevKey,
 		}
 	}
 	return c
@@ -272,34 +267,12 @@ func buildRefusal(err error) error {
 // refuse refuses a token that failed the check why names, one of the Err values: a *connect.Error made for the call.
 func refuse(why error) error { return connect.NewError(connect.CodeUnauthenticated, why) }
 
-// SignDev returns a dev provider token for subject, signed with key, issued at now, carrying the digest of nonce: what
-// the dev client, e2e tests and gate G1 sign in with on a dev or staging server.
-func SignDev(key []byte, subject, nonce string, now time.Time) (string, error) {
-	return SignDevWith(key, subject, "", nonce, now)
-}
-
-// SignDevWith is SignDev, vouching too for email as verified unless it is empty, as Google and Apple vouch for an
-// account's: what an invite by email is matched to.
-func SignDevWith(key []byte, subject, email, nonce string, now time.Time) (string, error) {
-	signer, err := jose.NewSigner(jose.SigningKey{Algorithm: jose.HS256, Key: key}, (&jose.SignerOptions{}).WithType("JWT"))
-	if err != nil {
-		return "", err
-	}
-	return jwt.Signed(signer).Claims(claims{
-		Claims: jwt.Claims{
-			Issuer: DevIssuer, Audience: jwt.Audience{DevAudience}, Subject: subject,
-			IssuedAt: jwt.NewNumericDate(now), Expiry: jwt.NewNumericDate(now.Add(MaxAge)),
-		},
-		Nonce: digest.Sum(digest.SignInNonce, nonce), Email: email, EmailVerified: email != "",
-	}).Serialize()
-}
-
-// SignInDev returns a sign-in as subject through the dev provider: a token SignDev signs with key, issued now,
+// SignInDev returns a sign-in as subject through the dev provider: a token dev.Sign signs with key, issued now,
 // carrying a random nonce. The caller sets the Device it signs in from; taking it here would make this a hand mapper
 // from one generated type to another (tools/lint/mappers).
 func SignInDev(key []byte, subject string) (*apiv1.SignInRequest, error) {
 	nonce := rand.Text()
-	token, err := SignDev(key, subject, nonce, time.Now())
+	token, err := dev.Sign(key, subject, "", nonce, time.Now())
 	if err != nil {
 		return nil, err
 	}
@@ -307,12 +280,12 @@ func SignInDev(key []byte, subject string) (*apiv1.SignInRequest, error) {
 }
 
 // ConfirmDev returns a deletion of subject's account through the dev provider, confirmed as SignInDev signs in: a
-// fresh token SignDev signs with key, issued now, carrying a random nonce. It lives here, beside SignInDev, rather
+// fresh token dev.Sign signs with key, issued now, carrying a random nonce. It lives here, beside SignInDev, rather
 // than in the tests that delete: the request carries the token and nonce in fields marked SENSITIVITY_SECRET, which
 // only server/identity may fill (lint.yml's secret-fields).
 func ConfirmDev(key []byte, subject string) (*apiv1.DeleteAccountRequest, error) {
 	nonce := rand.Text()
-	token, err := SignDev(key, subject, nonce, time.Now())
+	token, err := dev.Sign(key, subject, "", nonce, time.Now())
 	if err != nil {
 		return nil, err
 	}

@@ -22,6 +22,7 @@ import (
 	"telephone.computer/shared/gen/api/v1/apiv1connect"
 	"telephone.computer/shared/harness/sink"
 	"telephone.computer/shared/harness/templates"
+	"telephone.computer/shared/identity/dev"
 	"telephone.computer/shared/logging"
 	"telephone.computer/shared/sensitive"
 )
@@ -88,7 +89,7 @@ func TestSeedGivesTheDevUserTheirSpaceOnce(t *testing.T) {
 	}
 
 	// The dev client signs in as the dev user and finds the Space, and the only device signed in is its own.
-	req, err := oidc.SignInDev(key, Subject)
+	req, err := oidc.SignInDev(key, dev.Subject)
 	if err != nil {
 		t.Fatal(err)
 	}

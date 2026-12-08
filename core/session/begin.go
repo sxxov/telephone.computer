@@ -18,8 +18,9 @@ const nonceBytes = 32
 // place of any attempt before it, whose ID token then fails at our server. It makes the attempt's nonce, nonceBytes
 // of randomness in base64url, keeps it in memory, and answers its digest (digest.SignInNonce), which the platform asks
 // the provider to embed. The nonce itself never leaves the core but in our server's SignIn. Only a native sign-in
-// with Apple or Google begins: any other request, the web flow, the dev provider and a deletion's re-confirmation
-// among them, fails with errors.ErrUnsupported and leaves the attempt in progress as it was.
+// with Apple, Google or the dev provider begins: any other request, the web flow and a deletion's re-confirmation
+// among them, fails with errors.ErrUnsupported and leaves the attempt in progress as it was. A dev attempt has no
+// platform credential to wait for: its FinishSignIn signs the token itself (signInNatively), so the app needs no key.
 func (s *Service) BeginSignIn(_ context.Context, req *corev1.BeginSignInRequest) (*corev1.BeginSignInResponse, error) {
 	if _, err := s.loadSync(); err != nil {
 		return nil, err
@@ -28,7 +29,8 @@ func (s *Service) BeginSignIn(_ context.Context, req *corev1.BeginSignInRequest)
 	case req.GetVia() != corev1.SignInVia_SIGN_IN_VIA_NATIVE,
 		req.GetPurpose() != corev1.SignInPurpose_SIGN_IN_PURPOSE_SIGN_IN,
 		req.GetProvider() != corev1.SignInProvider_SIGN_IN_PROVIDER_APPLE &&
-			req.GetProvider() != corev1.SignInProvider_SIGN_IN_PROVIDER_GOOGLE:
+			req.GetProvider() != corev1.SignInProvider_SIGN_IN_PROVIDER_GOOGLE &&
+			req.GetProvider() != corev1.SignInProvider_SIGN_IN_PROVIDER_DEV:
 		return nil, errors.ErrUnsupported
 	}
 	random := make([]byte, nonceBytes)

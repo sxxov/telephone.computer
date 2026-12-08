@@ -23,6 +23,7 @@ import (
 	apiv1 "telephone.computer/shared/gen/api/v1"
 	"telephone.computer/shared/harness/sink"
 	"telephone.computer/shared/harness/stub"
+	"telephone.computer/shared/identity/dev"
 	"telephone.computer/shared/logging"
 	"telephone.computer/shared/sensitive"
 )
@@ -297,41 +298,42 @@ func TestOneFetchServesEveryCheck(t *testing.T) {
 	})
 }
 
-// The dev provider checks its tokens as the others do, with the key the configuration names, DevSignIn's among them,
-// and only a server configured with one offers it, as Offered says.
+// The dev provider checks its tokens as the others do, with the key the configuration names: a token the shared signer
+// makes (dev.Sign), which a local dev build's core and tools/cmd/seed sign with, passes, so the signer and this check
+// cannot drift. Only a server configured with a key offers the provider, as ListOffered says.
 func TestTheDevProviderPassesOnlyTokensSignedWithItsKey(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
-		dev := New(config.Identity{DevKey: sensitive.NewSecret(sink.Sentinel)}, time.Time{},
+		checker := New(config.Identity{DevKey: sensitive.NewSecret(sink.Sentinel)}, time.Time{},
 			stub.New(t), logging.New(sink.New(t)))
-		token, err := SignDev([]byte(sink.Sentinel), "agent-1", nonce, time.Now())
+		token, err := dev.Sign([]byte(sink.Sentinel), "agent-1", "", nonce, time.Now())
 		if err != nil {
 			t.Fatal(err)
 		}
-		if who, err := dev.Check(t.Context(), apiv1.Provider_PROVIDER_DEV, sensitive.NewSecret(token), sensitive.NewSecret(nonce), time.Now()); err != nil || who.Subject != "agent-1" {
+		if who, err := checker.Check(t.Context(), apiv1.Provider_PROVIDER_DEV, sensitive.NewSecret(token), sensitive.NewSecret(nonce), time.Now()); err != nil || who.Subject != "agent-1" {
 			t.Errorf("a dev token = %+v, %v; want agent-1", who, err)
 		}
 		req, err := SignInDev([]byte(sink.Sentinel), "agent-2")
 		if err != nil {
 			t.Fatal(err)
 		}
-		if who, err := dev.Check(t.Context(), req.GetProvider(), sensitive.NewSecret(req.GetIdToken()),
+		if who, err := checker.Check(t.Context(), req.GetProvider(), sensitive.NewSecret(req.GetIdToken()),
 			sensitive.NewSecret(req.GetNonce()), time.Now()); err != nil || who.Subject != "agent-2" {
 			t.Errorf("DevSignIn's sign-in = %+v, %v; want agent-2's", who, err)
 		}
-		other, err := SignDev([]byte(strings.Repeat("k", config.DevKeyBytesMin)), "agent-1", nonce, time.Now())
+		other, err := dev.Sign([]byte(strings.Repeat("k", config.DevKeyBytesMin)), "agent-1", "", nonce, time.Now())
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, err := dev.Check(t.Context(), apiv1.Provider_PROVIDER_DEV, sensitive.NewSecret(other), sensitive.NewSecret(nonce), time.Now()); !errors.Is(err, ErrSignature) {
+		if _, err := checker.Check(t.Context(), apiv1.Provider_PROVIDER_DEV, sensitive.NewSecret(other), sensitive.NewSecret(nonce), time.Now()); !errors.Is(err, ErrSignature) {
 			t.Errorf("a dev token signed with another key = %v, want %v", err, ErrSignature)
 		}
-		if _, err := dev.Check(t.Context(), apiv1.Provider_PROVIDER_GOOGLE, sensitive.NewSecret(token), sensitive.NewSecret(nonce), time.Now()); !errors.Is(err, ErrNotOffered) {
+		if _, err := checker.Check(t.Context(), apiv1.Provider_PROVIDER_GOOGLE, sensitive.NewSecret(token), sensitive.NewSecret(nonce), time.Now()); !errors.Is(err, ErrNotOffered) {
 			t.Errorf("a dev token as Google's = %v, want %v", err, ErrNotOffered)
 		}
 		production := New(config.Identity{Google: []string{client}}, time.Time{}, stub.New(t),
 			logging.New(sink.New(t)))
-		if got := dev.ListOffered(); !slices.Equal(got, []apiv1.Provider{apiv1.Provider_PROVIDER_DEV}) {
+		if got := checker.ListOffered(); !slices.Equal(got, []apiv1.Provider{apiv1.Provider_PROVIDER_DEV}) {
 			t.Errorf("with a dev key alone, Offered = %v, want the dev provider", got)
 		}
 		if got := production.ListOffered(); !slices.Equal(got, []apiv1.Provider{apiv1.Provider_PROVIDER_GOOGLE}) {
@@ -370,14 +372,14 @@ func TestARestoredServerRefusesTokensIssuedBeforeItsRestore(t *testing.T) {
 				if tc.restored {
 					floor = restored
 				}
-				dev := New(config.Identity{DevKey: sensitive.NewSecret(sink.Sentinel)}, floor,
+				checker := New(config.Identity{DevKey: sensitive.NewSecret(sink.Sentinel)}, floor,
 					stub.New(t), logging.New(sink.New(t)))
 				issued := restored.Add(tc.issued)
-				token, err := SignDev([]byte(sink.Sentinel), "agent-1", nonce, issued)
+				token, err := dev.Sign([]byte(sink.Sentinel), "agent-1", "", nonce, issued)
 				if err != nil {
 					t.Fatal(err)
 				}
-				_, err = dev.Check(t.Context(), apiv1.Provider_PROVIDER_DEV, sensitive.NewSecret(token),
+				_, err = checker.Check(t.Context(), apiv1.Provider_PROVIDER_DEV, sensitive.NewSecret(token),
 					sensitive.NewSecret(nonce), issued.Add(time.Minute))
 				if !errors.Is(err, tc.want) {
 					t.Errorf("Check = %v, want %v", err, tc.want)

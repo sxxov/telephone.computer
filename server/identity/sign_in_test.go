@@ -8,9 +8,9 @@ import (
 	"time"
 
 	"telephone.computer/server/api/gen/api/v1/apiv1server"
-	"telephone.computer/server/identity/oidc"
 	apiv1 "telephone.computer/shared/gen/api/v1"
 	"telephone.computer/shared/harness/sink"
+	"telephone.computer/shared/identity/dev"
 	"telephone.computer/shared/sensitive"
 )
 
@@ -34,7 +34,7 @@ func TestSignInKeepsTheEmailItsProviderVerified(t *testing.T) {
 		} {
 			time.Sleep(time.Second)
 			nonce := formatNonce(i)
-			token, err := oidc.SignDevWith(devKey, "ana", step.email, nonce, time.Now())
+			token, err := dev.Sign(devKey, "ana", step.email, nonce, time.Now())
 			if err != nil {
 				t.Fatal(err)
 			}

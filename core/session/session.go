@@ -21,7 +21,9 @@ type Service struct {
 	// loadSync returns the memory windows, which hold the session and our server's client: the lifecycle's
 	// ErrNotStarted before Start, and coresync.ErrNoServer in a core that names no server.
 	loadSync func() (*coresync.Sync, error)
-	log      *slog.Logger
+	// loadDevKey returns the local dev server's sign-in key Start held, "" for none: what a dev attempt signs with.
+	loadDevKey func() string
+	log        *slog.Logger
 
 	mu sync.Mutex
 	// attempt is the sign-in in progress, from its BeginSignIn until the FinishSignIn that ends it or the next
@@ -29,8 +31,8 @@ type Service struct {
 	attempt *attempt
 }
 
-func New(loadSync func() (*coresync.Sync, error), log *slog.Logger) *Service {
-	return &Service{loadSync: loadSync, log: log}
+func New(loadSync func() (*coresync.Sync, error), loadDevKey func() string, log *slog.Logger) *Service {
+	return &Service{loadSync: loadSync, loadDevKey: loadDevKey, log: log}
 }
 
 // attempt is one sign-in in progress: the provider it signs in with, and the nonce whose digest that provider embeds

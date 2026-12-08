@@ -90,6 +90,10 @@ type Service struct {
 	// for a core that names none.
 	windows   atomic.Pointer[coresync.Sync]
 	transport http.RoundTripper
+	// devKey is the local dev server's sign-in key Start held (StartRequest.dev_sign_in_key), which only a dev:* task
+	// gives a build; nil until Start. It stays here, out of the server's client, so no answer of our server's carries
+	// a secret's taint.
+	devKey atomic.Pointer[string]
 
 	// turn holds a token while a lifecycle call runs. Foreground, NetworkChanged and Close wait for it as long as it
 	// takes; Background and Wake only until their deadline, or until a Foreground the app sent after them ends them. It is
@@ -162,6 +166,7 @@ func (l *Service) Start(ctx context.Context, req *corev1.StartRequest) (*corev1.
 		client = coresync.NewClient(l.transport, url, req.GetDevice(), l.host)
 	}
 	windows := coresync.New(s, client, l.host)
+	l.devKey.Store(new(req.GetDevSignInKey()))
 	if created {
 		l.endLeftoverSession(ctx, windows, client)
 	}
@@ -267,6 +272,14 @@ func (l *Service) LoadSync() (*coresync.Sync, error) {
 		return nil, ErrNotStarted
 	}
 	return nil, coresync.ErrNoServer
+}
+
+// LoadDevKey returns the local dev server's sign-in key Start held, "" before Start and in a build no dev:* task made.
+func (l *Service) LoadDevKey() string {
+	if key := l.devKey.Load(); key != nil {
+		return *key
+	}
+	return ""
 }
 
 // LoadMatrix returns the network's Matrix side, or ErrNotStarted while there is none, as LoadBridge.

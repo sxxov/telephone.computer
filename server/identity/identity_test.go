@@ -31,6 +31,7 @@ import (
 	"telephone.computer/shared/harness/sink"
 	"telephone.computer/shared/harness/stub"
 	"telephone.computer/shared/harness/templates"
+	"telephone.computer/shared/identity/dev"
 	"telephone.computer/shared/logging"
 	"telephone.computer/shared/refusal"
 	"telephone.computer/shared/sensitive"
@@ -65,7 +66,7 @@ func buildServiceWaitingOn(f *database.File, log io.Writer, landed func(context.
 // makeSignInRequest makes the request of a device signing in as the dev account subject, with nonce. The subject holds
 // the sentinel, so a token quoted anywhere, in any encoding, fails the test.
 func makeSignInRequest(subject, nonce string) (apiv1server.SignInRequest, error) {
-	token, err := oidc.SignDev(devKey, subject+sink.Sentinel, nonce, time.Now())
+	token, err := dev.Sign(devKey, subject+sink.Sentinel, "", nonce, time.Now())
 	return apiv1server.SignInRequest{
 		Provider: apiv1.Provider_PROVIDER_DEV, IdToken: sensitive.NewSecret(token), Nonce: sensitive.NewSecret(nonce),
 		Device: apiv1server.DeviceDescription{Platform: apiv1.Platform_PLATFORM_IOS, Model: "iPhone18,1"},

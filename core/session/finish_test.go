@@ -27,8 +27,9 @@ import (
 var coreSQLite = templates.New(store.Open)
 
 // No log line holds what a sign-in carries: the platform's ID token, the given name, the session token our server
-// issued, or the attempt's nonce, whether our server refuses the sign-in, cannot be reached, or signs the device in.
-// Each case ends with a sign-out our server does not take, whose line proves the log is the core's.
+// issued, the attempt's nonce, or the dev key a dev sign-in signs with, whether our server refuses the sign-in, cannot
+// be reached, or signs the device in. Each case ends with a sign-out our server does not take, whose line proves the
+// log is the core's.
 func TestNoLogLineHoldsWhatASignInCarries(t *testing.T) {
 	t.Parallel()
 	anyRequest := func(*apiv1.SignInRequest) error { return nil }
@@ -39,19 +40,26 @@ func TestNoLogLineHoldsWhatASignInCarries(t *testing.T) {
 	if err := errors.Join(err1, err2, err3, err4); err != nil {
 		t.Fatal(err)
 	}
-	for name, signIn := range map[string]stub.Response{
-		"our server refuses the token":   refused,
-		"our server is unavailable":      unavailable,
-		"our server signs the device in": signedIn,
+	google, dev := corev1.SignInProvider_SIGN_IN_PROVIDER_GOOGLE, corev1.SignInProvider_SIGN_IN_PROVIDER_DEV
+	for name, tc := range map[string]struct {
+		provider corev1.SignInProvider
+		signIn   stub.Response
+	}{
+		"our server refuses the token":     {google, refused},
+		"our server is unavailable":        {google, unavailable},
+		"our server signs the device in":   {google, signedIn},
+		"our server refuses the dev token": {dev, refused},
+		"our server signs the dev user in": {dev, signedIn},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			synctest.Test(t, func(t *testing.T) {
 				log := sink.New(t)
-				stubbed := stub.New(t, backend.ExpectSignIn(anyRequest, signIn), signOut)
-				sessions := makeSessions(t, stubbed.Transport, app.Host{Keychain: app.NewKeychain("t-0")}, log)
+				stubbed := stub.New(t, backend.ExpectSignIn(anyRequest, tc.signIn), signOut)
+				sessions := makeSessions(t, stubbed.Transport, "k-"+sink.Sentinel, app.Host{Keychain: app.NewKeychain("t-0")},
+					log)
 				_, err := sessions.BeginSignIn(t.Context(), &corev1.BeginSignInRequest{
-					Provider: corev1.SignInProvider_SIGN_IN_PROVIDER_GOOGLE,
+					Provider: tc.provider,
 					Via:      corev1.SignInVia_SIGN_IN_VIA_NATIVE,
 					Purpose:  corev1.SignInPurpose_SIGN_IN_PURPOSE_SIGN_IN,
 				})
@@ -84,10 +92,10 @@ func TestNoLogLineHoldsWhatASignInCarries(t *testing.T) {
 }
 
 // makeSessions returns the session service over the memory windows of a fresh core.sqlite, which reach our server
-// through transport and the app through host, logging to log.
-func makeSessions(t *testing.T, transport http.RoundTripper, host app.Host, log io.Writer) *Service {
+// through transport, signing as dev with devKey ("" for none), and the app through host, logging to log.
+func makeSessions(t *testing.T, transport http.RoundTripper, devKey string, host app.Host, log io.Writer) *Service {
 	served := host.Serve()
 	device := &corev1.DeviceDescription{Platform: corev1.DevicePlatform_DEVICE_PLATFORM_ANDROID, Model: "Pixel 9"}
 	windows := coresync.New(coreSQLite.Open(t), coresync.NewClient(transport, backend.Server, device, served), served)
-	return New(func() (*coresync.Sync, error) { return windows, nil }, logging.New(log))
+	return New(func() (*coresync.Sync, error) { return windows, nil }, func() string { return devKey }, logging.New(log))
 }

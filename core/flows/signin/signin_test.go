@@ -59,7 +59,7 @@ func TestASignInWithTheProvidersTokenStartsTheSession(t *testing.T) {
 		}
 		keychain := app.NewKeychain("")
 		c := startCore(t, keychain, stub.New(t, backend.ExpectSignIn(checkSignIn(&digested), signedIn)).Transport,
-			backend.Server)
+			backend.Server, "")
 		stream := followSession(t, c.Services.Session)
 		digested = beginNativeSignIn(t, c.Services.Session)
 		done, err := c.Services.Session.FinishSignIn(t.Context(), answerNatively(idToken, givenName))
@@ -137,7 +137,7 @@ func TestAnAttemptThatDoesNotSignInChangesNothing(t *testing.T) {
 					exchanges = append(exchanges, exchange)
 				}
 				keychain := app.NewKeychain("")
-				c := startCore(t, keychain, stub.New(t, exchanges...).Transport, backend.Server)
+				c := startCore(t, keychain, stub.New(t, exchanges...).Transport, backend.Server, "")
 				stream := followSession(t, c.Services.Session)
 				first = beginNativeSignIn(t, c.Services.Session)
 				if tc.again {
@@ -195,7 +195,7 @@ func TestSignOutEndsTheSessionWhateverOurServerAnswers(t *testing.T) {
 				}
 				stubbed := stub.New(t, backend.ExpectSignIn(checkSignIn(&digested), signedIn), signOut)
 				keychain := app.NewKeychain("")
-				c := startCore(t, keychain, stubbed.Transport, backend.Server)
+				c := startCore(t, keychain, stubbed.Transport, backend.Server, "")
 				stream := followSession(t, c.Services.Session)
 				digested = beginNativeSignIn(t, c.Services.Session)
 				if _, err := c.Services.Session.FinishSignIn(t.Context(), answerNatively(idToken, "")); err != nil {
@@ -227,7 +227,7 @@ func TestSignOutEndsTheSessionWhateverOurServerAnswers(t *testing.T) {
 func TestACoreWithNoServerReportsNoServer(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
-		c := startCore(t, app.NewKeychain(""), stub.New(t).Transport, "")
+		c := startCore(t, app.NewKeychain(""), stub.New(t).Transport, "", "")
 		stream := followSession(t, c.Services.Session)
 		if got, want := stream.readStates(t), []string{noServer}; !slices.Equal(got, want) {
 			t.Errorf("the session's stream sent %q; want %q", got, want)
@@ -235,12 +235,12 @@ func TestACoreWithNoServerReportsNoServer(t *testing.T) {
 	})
 }
 
-// startCore starts a fresh install's core over keychain, reaching server ("" for none) through transport, and closes
-// it when the test ends.
-func startCore(t *testing.T, keychain *app.Keychain, transport http.RoundTripper, server string) *core.Core {
+// startCore starts a fresh install's core over keychain, reaching server ("" for none) through transport, holding
+// devKey as a dev:* task's build does ("" for none), and closes it when the test ends.
+func startCore(t *testing.T, keychain *app.Keychain, transport http.RoundTripper, server, devKey string) *core.Core {
 	c := core.New(app.Host{Keychain: keychain}.Serve(), transport, nil)
 	_, err := c.Services.Lifecycle.Start(t.Context(),
-		&corev1.StartRequest{DataDirectory: t.TempDir(), ServerUrl: server, Device: device})
+		&corev1.StartRequest{DataDirectory: t.TempDir(), ServerUrl: server, Device: device, DevSignInKey: devKey})
 	if err != nil {
 		t.Fatal(err)
 	}

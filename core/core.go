@@ -58,7 +58,7 @@ func New(host corev1.PlatformHostService, transport http.RoundTripper, network *
 		Message:      message.New(life.LoadStore, life.LoadMatrix),
 		Notification: corev1.UnimplementedNotificationService{},
 		Push:         corev1.UnimplementedPushService{},
-		Session:      session.New(life.LoadSync, log),
+		Session:      session.New(life.LoadSync, life.LoadDevKey, log),
 		Setup:        corev1.UnimplementedSetupService{},
 		Suggestion:   corev1.UnimplementedSuggestionService{},
 	}}

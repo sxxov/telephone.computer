@@ -13,7 +13,6 @@ import (
 	"telephone.computer/server/api/gen/api/v1/apiv1server"
 	"telephone.computer/server/harness/bucket"
 	"telephone.computer/server/harness/endpoint"
-	"telephone.computer/server/identity/oidc"
 	"telephone.computer/server/identity/session"
 	"telephone.computer/server/push"
 	controldb "telephone.computer/server/store/control/gen"
@@ -21,6 +20,7 @@ import (
 	apiv1 "telephone.computer/shared/gen/api/v1"
 	"telephone.computer/shared/gen/api/v1/apiv1connect"
 	"telephone.computer/shared/harness/sink"
+	"telephone.computer/shared/identity/dev"
 	"telephone.computer/shared/refusal"
 	"telephone.computer/shared/sensitive"
 )
@@ -28,7 +28,7 @@ import (
 // makeDeleteRequest makes the request of a device deleting its account with a fresh dev token for subject, made with
 // nonce.
 func makeDeleteRequest(subject, nonce string) (apiv1server.DeleteAccountRequest, error) {
-	token, err := oidc.SignDev(devKey, subject+sink.Sentinel, nonce, time.Now())
+	token, err := dev.Sign(devKey, subject+sink.Sentinel, "", nonce, time.Now())
 	return apiv1server.DeleteAccountRequest{
 		Provider: apiv1.Provider_PROVIDER_DEV, IdToken: sensitive.NewSecret(token), Nonce: sensitive.NewSecret(nonce),
 	}, err
