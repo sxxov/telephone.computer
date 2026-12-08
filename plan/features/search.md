@@ -9,10 +9,11 @@ status: building
 "I tap the search field at the top of Chats and type a few letters of something someone said. Before I have finished
 typing, the messages that say it are there, newest first, with my words picked out. It doesn't matter which app or chat
 they came from, or whether the chat is archived. I tap one and the chat opens at that message, which is marked for a
-moment. In a chat, I tap the magnifying glass and search only that chat. Two Chinese characters work as well as an
-English or a Malay word, and *kafe* finds *Kafé*. What I searched for last time is there when I come back, and I can
-clear it. In the same field I can search what the app remembers of my chats." (CH-11, C60, C127, C150; the mock-ups'
-Search and ChatSearch screens.)
+moment. A name finds its chat, above the messages. In a chat, I tap the magnifying glass and search only that chat.
+Two Chinese characters work as well as an English or a Malay word, and *kafe* finds *Kafé*. What I searched for last
+time is there when I come back, and I can clear it. In the same field I can search what the app remembers of my chats, and what my Space shares with me."
+(CH-11, C60, C127, C150; the mock-ups' Search and ChatSearch screens; the owner's two rulings of 2026-12-07 under What
+is wrong.)
 
 **Proof.** Screen recordings on the owner's iPhone build (V1-23) and on an Android device. Each is linked to the test
 number (D8), with WhatsApp on the Android emulator as the primary phone and at least 20k messages of real history
@@ -28,8 +29,9 @@ loaded. They show:
 5. Search within one chat, from the conversation bar and from chat info. Only that chat's messages are shown.
 6. Recent searches after a kill and relaunch. Clearing them. After sign-out, a sign-in as another person, or account
    erasure, none are left.
-7. Once `memories` serves its search: the Memories scope, the All scope with both sections, and a chat's search on
-   the Memories scope.
+7. Once `memories` serves its search: the Memories scope, the All scope with its sections, and a chat's search on
+   the Memories scope. A Space member's shared memory shows with its owner's name.
+8. A group's name and a person's name, typed in part, find their chats in a "Chats" section above the messages.
 
 The art director passes the recordings. The links go in the chat parity checklist's CH-11 row.
 
@@ -109,6 +111,16 @@ reaches it yet.
   - The local rows go in the first snapshot. Memory rows arrive later as an update, below a placeholder row of their
     final size (CH-12). The app never merges two sources.
   - Only what the index holds is searched: messages and notices, never calls or room events (V2-254).
+  - Under All, with no `chat_key`, the chats whose names match come first, as a "Chats" section (the owner's ruling
+    of 2026-12-07). Messages, then memories, follow.
+- **A chat hit carries** the chat's key, title, avatar, initials and network, and the title's highlight ranges.
+  - A chat matches when `tokenizer.MatchName` marks every term of the query in its title, by the rules messages are
+    found by. A direct chat's title is the person's name, so everyone the person has a chat with is found by name.
+  - The core reads every chat's title in the same re-read and matches in Go: names are not in `message_fts`, and a
+    second FTS table for a few thousand titles would buy nothing slice 15's benchmark does not show it needs.
+  - Chats come by last activity, archived included, never a community (`space_kind`), never under Messages, Memories
+    or a set `chat_key`. A tap opens the chat through the existing `Route.Conversation`.
+  - People with no chat are slice 18's, which waits on a line under What is wrong.
 - **A message hit carries what its cell draws:**
   - the chat's key, title and network;
   - the sender's name, from the same `display_name` the timeline uses;
@@ -116,7 +128,10 @@ reaches it yet.
   - a snippet, with its highlight ranges in UTF-16 code units, which both platforms' attributed strings index by;
   - `message_key`, the timeline row key (`store.FormatTimelineKey`), which `ObserveTimeline` takes as its anchor.
 - **A memory hit carries what `memories` names** (its What is wrong): `id`, `chat_key`, `content`, `created_at`,
-  `state`, `source_count`, and the chat's title, which the core resolves.
+  `state`, `source_count`, one cited message's `message_id` (for its Sources route), and the chat's title, which the
+  core resolves. A Space member's shared memory will also carry its owner's name (slice 19).
+  - Memories are asked for only with a query: `MemoryService.Search` refuses an empty one (`min_len 1`), so the empty
+    field shows no newest memories (`memories`' answer).
 - **Highlights and snippets come from `shared/tokenizer`.** `message_fts` is contentless, so FTS5's `highlight()` and
   `snippet()` cannot run. The tokenizer finds the ranges in the row's text by the rules it searches by: a Latin word
   matches a word's start under case and diacritic folding, and a Chinese run matches as a substring. The core cuts the
@@ -130,6 +145,9 @@ reaches it yet.
   - It is erased with the last user's rows: `core/sync`'s `forgetSessionWindows`, which both `forgetSession`
     (sign-out, a refused session) and `RefreshState` (a state naming another user) call inside one `store.Erase`,
     deletes it too. Unlinking an account does not.
+  - `account-erasure`'s V2-406 lists every core.sqlite table as the session's, the phone's or the store's own.
+    `recent_search` is the session's, forgotten with the session, and a deletion's flow test (its V2-411) shows it
+    empty.
 - **Screens.** System components come first, and the mock-ups guide content, not pixels (NF-5, C137).
   - Global search is the Chats screen's own field. On iOS it is `.searchable` under the large title (R-6). On Android
     it is `SearchField`, which expands to full screen as M3's search does. Results replace the list in place, as
@@ -142,26 +160,37 @@ reaches it yet.
   - A chat's memories are searched on `ChatSearch`'s Memories scope. Chat info's Memories section is `memories`'
     own (its slice 15), so this feature adds no `Route.ChatMemories`.
   - Scopes (All, Messages, Memories) are a `PillBar` (R-7). They show only once Memories works, so no control is dead.
+  - Under All the sections are "Chats", "Messages on this phone" (3 rows) and "Memories" (2 rows), the last two each
+    followed by "View all…", which selects its pill. Before the pills, the sections are "Chats" and "Messages".
   - Sort is a glass circle with a system menu: Relevance, Newest first and Oldest first, with a checkmark.
-  - With the field empty, recent searches show, and once `memories` serves them, the newest memories.
+  - With the field empty, recent searches show.
   - A tap on a message hit pushes `Route.Message(chat_key, message_key)`. The conversation opens its window anchored
     there and marks the row through `conversation`'s `scroll(to:)` (its slice 16, V2-213). The list keeps one scroll
     writer.
+  - A tap on a chat hit pushes `Route.Conversation(chat_key)`. A tap on a memory hit pushes `memories`'
+    `Route.MemorySources(chat_key, message_id)`, which the app maps to its Sources sheet.
+  - Flows, not tickets, meet the art director (`docs/team.md`), and no slice waits on a verdict of its own. I ask for
+    the art director, with every changed image at once, when slices 8 to 12 have merged (the messages flow, whole),
+    and again when 14 and 17 have, before any of it goes to the owner. A finding comes back as a change.
+  - Until slice 14 draws the pills, the apps ask for All and skip any hit kind they do not draw yet, so a core slice
+    that lands first breaks no screen. Opening any hit records the search.
 - **Package shape.**
   - iOS: a `Search` area in `ios/Packages/Features`, with `SearchModel`, `SearchResults` and the `ChatSearch` screen.
   - Android: `android/feature/search`, with the same three.
   - `SearchHitRow` is a design-system component on both platforms (C139): iOS beside `ChatListRow` in
-    `DesignSystem/Lists`, Android in `design/system`.
+    `DesignSystem/Lists`, Android in `design/system`. It has a message form and a chat form (slice 17).
 
 **Boundaries.**
 - `memories` owns the server's `MemoryService.Search` (its slice 12: the caller's own file, through
   `ingest.MatchMemories`, `limit` at most 50), each memory row's content, its Sources sheet and Delete. The mock-ups
   give memories no screen of their own and make search their browser ("Memories have no screen of their own",
-  `2-review-1.md`). So this feature hosts the Memories scope and the newest memories on an empty field, and draws the
-  row `memories` designs.
+  `2-review-1.md`). So this feature hosts the Memories scope and draws the row `memories` designs: `MemoryRow` in each
+  design system (its V2-353 and V2-356), and its Sources sheet behind `Route.MemorySources` (V2-353).
+- `memories` (with `suggestions`, which share `server/search`) owns the server side of the Space's shared memories
+  that the owner ruled into the Memories scope; the line under What is wrong asks for it.
 - `suggestions` and `memories` own Space search (`server/search`, `ingest.MatchMemories`) and V2-149.
-- `chat-list` owns the Chats screen and leaves me the slot under its title (its Boundaries), and reviews slices 9 and
-  10. It also owns the new-chat picker's field.
+- `chat-list` owns the Chats screen and leaves me the slot under its title (its Boundaries), and reviews slices 9,
+  10 and 17. It also owns the new-chat picker's field and `ContactService`, which slice 18 would call.
 - `conversation` (mine) owns the anchored window and `scroll(to:)`. This feature adds the bar's search button and the
   open at a message.
 - `media-and-chat-info` (mine) draws chat info's Search button, which opens `Route.ChatSearch`. It already gives this
@@ -175,8 +204,8 @@ reaches it yet.
 - `sign-in` owns `core/sync/session.go`'s session end, whose shared forget slice 6 adds one delete to (its owner and
   the `memories` owner review). Whatever its Owner line on sign-out decides, `forgetSession` runs, so recent searches
   go.
-- `account-erasure` owns erasing the person's data. It has no core path yet; when it gets one, it must empty
-  `recent_search` too (a line under What is wrong).
+- `account-erasure` owns erasing the person's data. Its V2-406 classifies every core.sqlite table, with
+  `recent_search` in the session's list (slice 6), and its V2-411 shows the table empty after a deletion.
 
 ## What is wrong
 
@@ -255,6 +284,10 @@ reaches it yet.
   path yet; that is the line below.
 - `account-erasure` (at design): when its core erase is built, it must empty `recent_search`, or call the shared
   forget, which does after slice 6. Its flow test should show the table empty.
+  Answered (chat-ux-engineer, 2026-12-08): `plan/features/account-erasure.md` answers it ("For `search`'s owner"): a
+  deletion runs the shared forget, its V2-411 shows `recent_search` empty, and its V2-406 lists every core.sqlite
+  table as the session's, the phone's or the store's own, failing a table left out. `recent_search` is the
+  session's; whichever of V2-285 and V2-406 lands second puts it in that list, as slice 6 and V2-285's Notes say.
 - `memories`: three lines for its owner.
   - Its file cites my memory slices as "11 and 12"; they are 13 and 14. Its slice 23 waits on my slice 14.
   - It serves no cross-chat "newest memories": `Search` needs a query, and `ListChatMemories` is per chat. My empty
@@ -264,35 +297,84 @@ reaches it yet.
     (no feature imports another). For my slice 14 to draw a memory hit, the row must be a design-system component
     taking plain values, as `SearchHitRow` is, and the Sources sheet must open through a route (for example
     `Route.MemorySources(memory_id)`) that the app maps. Its slice 13 can place them so from the start.
+  - Answered (`memories`, in its Boundaries): its file names my slices 13 and 14; `Search` needs a query, so the empty
+    field shows no newest memories; `MemoryRow` is a design-system component on both platforms (V2-353, V2-356), and
+    the Sources sheet opens through `Route.MemorySources(chat_key, message_id)`, with the cited message the hit
+    carries.
+  - Answered (chat-ux-engineer, 2026-12-08): taken. Newest memories leave the Design and slice 13, `MemoryHit` gains
+    the cited `message_id`, and slices 13 and 14 are carded (V2-464, V2-465) on V2-351, V2-352, V2-353 and V2-356.
 - Owner: CH-11 and the mock-ups list messages and memories, but the feature's row and WhatsApp (C150) also find chats
   and people by name. Options:
   - (a) Add a "Chats" section first in All, matching chat titles and saved contact names through the tokenizer. It
     costs one core slice and one app slice, and undoing it deletes a section.
   - (b) Messages and memories only, as CH-11 says. Nothing to undo.
+  - Ruled (owner, 2026-12-07): (a), a "Chats" section first in All, then messages and memories.
 
-  Until you rule, I build messages first, which both options need. Slice 15 waits.
+  Answered (chat-ux-engineer, 2026-12-08): built as (a) in two parts. Chats by title come now: slice 15 (V2-462) in
+  the core, slice 17 (V2-463) in the apps. A direct chat's title is the person's name, so everyone the person has a
+  chat with is found. People with no chat yet are slice 18, which waits on the Owner and Chief architect lines below.
 - Owner: the mock-ups show memories "Shared by Mei". That is Space search: authorised per chat (C12), costing server
   work per query, and needing an active Space. Options:
   - (a) The Memories scope searches my own memories only, and needs no Space (`MemoryService` reads only the
     caller's).
   - (b) It also searches my Space's shared memories. That costs a server fan-out per query and an owner chip per row.
+  - Ruled (owner, 2026-12-07): (b), also the Space's memories (from chats the person may read, C12): a server fan-out
+    per query and an owner chip per row.
 
-  Until you rule, slice 13 builds (a), which (b) extends without rework. `memories`' slice 12 builds (a) too.
+  Answered (chat-ux-engineer, 2026-12-08): slices 13 and 14 (V2-464, V2-465) build the person's own memories on
+  `memories`' V2-352, which reads only the caller's file; (b) extends them without rework as slice 19. Slice 19 waits
+  on the `memories` line below, since no server path yet returns a Space's shared memories for a query.
+- `memories` (and `suggestions`, which share `server/search`): the owner ruled on 2026-12-07 that the Memories scope
+  also finds the Space's shared memories, from chats the person may read (C12), with the owner's name per row. V2-352
+  reads only the caller's file, and Space search (`ingest.MatchMemories` over the Space's tenants) serves only
+  suggestions and Ask. I need:
+  - one server answer to a person's query that adds the active Space's memories from chats assigned to it, each read
+    through `server/authz/` and dropped at once when its chat is unassigned (C12), through the one MATCH step
+    (proposal 0024), so a query costs one fan-out, not one per member;
+  - each such memory's owner's display name. Its source messages are on the owner's phone, not this one, so what a
+    tap on a shared memory opens is yours to name ("Shared by", as your line on the Sources sheet's scope puts it);
+  - `MemoryRow` with a "Shared by" form, on both platforms.
+  Whether that is `Search` gaining a Space flag or a second method is yours. Slice 19 is carded when it has a ticket.
+- `memories`: your V4-04 takes my slices 13 and 14 "when carded". They are V2-464 and V2-465.
 
 - V2-288 requires the art director to pass the component boards. `docs/team.md` schedules art review for an assembled
   flow, but V2-291 and V2-292 both need V2-288 before they can build its screens. The delivery lead needs to route the
   recorded boards to the art director or resolve when this slice gets its verdict.
+  Answered (chat-ux-engineer, 2026-12-08): `docs/team.md` is right and my slices were wrong. V2-288 and V2-291 to
+  V2-294 no longer wait on a verdict of their own; the flow's images meet the art director at once, before the Proof
+  goes to the owner, and a finding comes back as a change. V2-288's branch holds its commit (99d5915c5). For the
+  delivery lead: the ticket still reads `blocked` with `with: art-director`; move it to `review-me` on its branch,
+  which my session could not.
+- Owner: which people with no chat the "Chats" section finds (your ruling's "saved contact names"). Options:
+  - (a) People the phone already knows: someone who wrote in a group I share with them, with a name from the network,
+    but with whom I have no direct chat. No network call while I type; someone who never wrote is not found here, and
+    the new-chat button (`chat-list`) still finds them.
+  - (b) Also the network's contact list, as the new-chat picker shows it. That list is the connector's, per account,
+    so search would either read it on each keystroke or keep a copy of it on the phone.
+  I would build (a): it costs one core slice and one app slice, and (b) extends it later. Slice 18 waits on this and
+  on the Chief architect line below.
+- Chief architect: for people with no chat, the core cannot tell who a direct chat is with:
+  - `person` is keyed by network, not account, and `StartChat` needs an `account_key`;
+  - no column ties a direct chat to its other person, so a person with a chat would show twice, once by the chat's
+    title and once by name.
+  I would add `chat.peer_id`, bridgev2's `Portal.OtherUserID`, written where the Matrix side writes the portal, so a
+  person hit is a `person` row with a source name (`name <> ''`) that no direct chat names, on the account whose chat
+  they last wrote in. This adds a column to RFC §5.4's `chat` and touches the bridge's portal write, so it is yours.
+  Slice 18 waits on it.
 
 ## Slices
 
 **Order.**
-- Slices 2, 3 and 8 can start now. Slices 4 to 6 follow in the core.
+- Slices 2 and 3 can start now; slice 8 is built and waits on its merge. Slices 4 to 6 follow in the core.
 - Slices 7, 9 to 12 are carded and wait on their tickets: `app-lifecycle`'s app shells (V3-01, V2-197), `chat-list`'s
   Chats screens (V3-04, V2-267) and `conversation`'s slices 6, 7 and 16 (V3-05, V2-202, V2-213).
-- Slices 13 and 14 are not carded: they wait on `memories`' slice 12 (`MemoryService.Search`) and on where its memory
-  row lives (the `memories` line above), neither carded yet.
-- Slice 15 waits on the first Owner line. Slice 16 is carded once 13 and 14 are.
-- No old ticket is dropped: none carried this feature. V4-08's (c) is this file; `media-and-chat-info` deletes V4-08.
+- Carded 2026-12-08, in build order: 15 (V2-462) after slice 5; 17 (V2-463) after 15, 9 and 10; 13 (V2-464) after
+  slice 5 and `memories`' V2-351 and V2-352; 14 (V2-465) after 13, 17, 12 and `memories`' V2-353 and V2-356.
+- Not carded: slice 18 waits on the Owner and Chief architect lines on people with no chat, slice 19 on the
+  `memories` line. Slice 16 is carded once
+  they are, so its needs name every slice.
+- No old ticket is dropped: none carried this feature. V4-08 is now `media-and-chat-info`'s proof; its old (c) is
+  this file.
 
 **Every slice keeps these.** No log line or error carries a query, a snippet or a title. No network name appears in
 Swift or Kotlin. One scroll writer per list. No feature imports another.
@@ -372,6 +454,9 @@ Swift or Kotlin. One scroll writer per list. No feature imports another.
      STRICT. A record upserts `searched_at` and trims the table to the newest 20, a constant in `core/search`.
    - `core/sync`'s `forgetSessionWindows`, which `forgetSession` and `RefreshState`'s another-user erase both call,
      deletes every row, and is renamed to say so. Sign-out and a sign-in as another user leave none.
+   - `account-erasure`'s V2-406 lists every core.sqlite table as the session's, the phone's or the store's own, and
+     its test fails a table left out. `recent_search` belongs in its session list, forgotten with the session as
+     above. Whichever of V2-285 and V2-406 lands second makes that one edit.
    - RFC §5.4 changes in its commit; `app_state` leaves it there unless `first-run`'s slice 5 took it first.
    - Done when unit and flow tests show the order, the trim, and an empty table after `CloseSession` and after a
      sign-in as another user.
@@ -386,16 +471,16 @@ Swift or Kotlin. One scroll writer per list. No feature imports another.
    - Done when a test on each platform opens at a key and lands on it, a key the phone lacks opens at the newest
      row, and the deep link opens the same route.
    - Must not: add a second scroll writer, or change `ObserveTimeline`.
-8. **`SearchHitRow` in both design systems.** **V2-288**, me, with the art director. Needs nothing.
+8. **`SearchHitRow` in both design systems.** **V2-288**, me. Needs nothing. Built on its branch (99d5915c5).
    - Files: `ios/Packages/DesignSystem/Sources/DesignSystem/Lists/SearchHitRow.swift` and
      `android/designsystem/src/main/kotlin/computer/telephone/design/system/SearchHitRow.kt`.
    - It draws the title and time on the first line, then "Sender: snippet" with the ranges in semibold, over two lines
      at most. It takes plain values (strings, ranges and a date), never a generated type.
    - Recipe: `add-snapshot-test`. Board rows cover a short hit, a long hit cut with "…", Chinese, an emoji before the
      range, the largest text, and dark mode.
-   - Done when the boards are recorded on both platforms and the art director passed them.
+   - Done when the boards are recorded on both platforms. The art director judges them with the flow (Design).
    - Must not: change a token's value without the art director, or touch a feature screen.
-9. **iOS search.** **V2-291**, me, with the art director. Needs V2-284, V2-289, V2-288 and V3-04.
+9. **iOS search.** **V2-291**, me. Needs V2-284, V2-289, V2-288 and V3-04.
    - Copy `ios/Packages/Features/Chats/InboxList.swift`'s shape: an `@Observable` model over `CoreAPI`, a view that
      runs it in `.task(id: query)` so each query re-subscribes, and previews over `FakeCoreAPI`.
    - Add `Search` to `areas` in `ios/Packages/Features/Package.swift`. Create `Search/SearchModel.swift` and
@@ -405,11 +490,12 @@ Swift or Kotlin. One scroll writer per list. No feature imports another.
    - `ChatsScreen` gains `.searchable(placement: .navigationBarDrawer(displayMode: .always))` and a search slot. The
      app (`ios/App`) fills the slot with `SearchResults`.
    - Sort is a glass circle button with a `Menu` and `Picker`: Relevance, Newest first, Oldest first.
-   - Each hit is `SearchHitRow`; an own message passes "You" as its sender.
+   - Each hit is `SearchHitRow`; an own message passes "You" as its sender. The model asks for All and skips a hit
+     kind it does not draw.
    - With no hits, it shows "No results for “…”". A tap on a hit pushes `Route.Message`.
    - Recipes: `add-snapshot-test` (previews of results, no results, Chinese, the largest text) and `add-test` (the model
      over `FakeCoreAPI`: one subscription per query, and a tap pushes the route).
-   - Done when the snapshots and tests pass and the art director passed them.
+   - Done when the snapshots and tests pass.
    - Must not: import another feature, filter or sort in Swift, or draw scope pills or recent searches.
 10. **Android search.** **V2-292**, Android engineer, to this design. Needs V2-284, V2-289, V2-288, V2-291 (its
     token) and V2-267.
@@ -418,7 +504,7 @@ Swift or Kotlin. One scroll writer per list. No feature imports another.
     - `ChatsScreen.kt` gains a search slot. Its `SearchField` expands to full screen while focused, as M3's search
       does, and Back closes it. `android/app` fills the slot.
     - Recipes: `add-test` and `add-snapshot-test`.
-    - Done when the tests pass and the art director passed it.
+    - Done when the tests pass.
     - Must not: import another feature, or filter or sort in Kotlin.
 11. **Recent searches on screen.** **V2-293**, me, both platforms. Needs V2-285, V2-291 and V2-292.
     - With the field empty, `SearchResults` lists `ObserveRecentSearches`, newest first. A tap fills the field. A swipe
@@ -426,7 +512,7 @@ Swift or Kotlin. One scroll writer per list. No feature imports another.
     - Opening a hit calls `RecordSearch`.
     - Files: the two `SearchModel`s or view models and the two `SearchResults`.
     - Recipes: `add-snapshot-test` and `add-test`.
-    - Done when the tests show the record on open, not on typing, and the art director passed it.
+    - Done when the tests show the record on open, not on typing.
     - Must not: keep a copy of the list in the app.
 12. **Search within a chat.** **V2-294**, me, both platforms. Needs V2-291 and V2-292.
     - Schema commit: `Route.ChatSearch { chat_key }` (deep link `/chats/{chat_key}/search`).
@@ -436,36 +522,75 @@ Swift or Kotlin. One scroll writer per list. No feature imports another.
       It pushes the route, which shows `SearchResults` with `chat_key` set and the prompt "Search".
     - Chat info's Search button (`media-and-chat-info`) pushes the same route once chat info exists.
     - Recipes: `add-snapshot-test` and `add-test`.
-    - Done when only the chat's hits show, a tap lands on the message, and the art director passed the bar.
+    - Done when only the chat's hits show and a tap lands on the message.
     - Must not: hide the ring's slot, or add search state to the conversation model.
-13. **Memories in search: the core.** Not carded: needs `memories`' slice 12 (`MemoryService.Search`, the caller's
-    own file), which has no ticket yet. Risk high when carded (the query goes to the server).
-    - Schema commit: `MemoryHit` in `SearchRow`'s oneof, with the fields `memories` names (Design).
-    - Files: `schema/core/v1/search.proto`, `core/search/`, and `core/flows/search/`.
+13. **Memories in search: the core.** **V2-464**, core engineer, risk high (the query leaves the phone). Needs V2-284
+    and `memories`' V2-351 (the core's `MemoryService` client) and V2-352 (`MemoryService.Search`, the caller's own
+    file).
+    - Schema commit: `MemoryHit memory = 4` and a placeholder row in `SearchRow`'s oneof, with the fields `memories`
+      names (Design), the cited `message_id` among them.
+    - Files: `schema/core/v1/search.proto`, `core/search/`, `core/core.go` and `core/flows/search/`.
     - `core/search` takes the server call as a function value (proposal 0030 item 4), never `core/sync` itself.
-    - `ObserveSearch` with scope All or Memories sends the local snapshot first, with one placeholder row for the
-      section. It then calls the server once per query and `chat_key`, and replaces the placeholder. A local commit
-      never repeats the call.
-    - An empty query on scope All or Memories returns the newest memories, if `memories` serves them (its line above).
+    - `ObserveSearch` with scope All or Memories and a query sends the local snapshot first, with one placeholder row
+      for the section. It then calls the server once per query and `chat_key`, and replaces the placeholder, or
+      removes it when there are no hits or the call fails. A local commit never repeats the call.
+    - An empty query makes no call and shows no placeholder. With no session, the scope answers its local rows with
+      no placeholder and no error.
+    - Until slice 14 lands, an All search asks the server for rows the apps skip. I accept that window: the query
+      goes only where the design sends it, and V2-465 is next in rank.
     - Recipe: `add-test`, with a flow test over the server stand-in.
-    - Done when the flow tests show the placeholder, then the hits, with one server call per query.
+    - Done when the flow tests show the placeholder, then the hits, with one server call per query, and a failed call
+      leaves no placeholder and no log line with the query.
     - Must not: send the query anywhere but `MemoryService.Search`, or write it or its answer to disk.
-14. **Memories in search: the apps and the scopes.** Not carded: needs slices 12 and 13, and `memories`' row as a
-    design-system component with its Sources sheet behind a route (the `memories` line above).
+14. **Memories in search: the apps and the scopes.** **V2-465**, me, both platforms. Needs V2-464, V2-463, V2-294,
+    and `memories`' V2-353 and V2-356 (`MemoryRow` in each design system, `Route.MemorySources`).
     - Both platforms show a `PillBar` with All, Messages and Memories, on Chats' search and on `ChatSearch`. Under All,
-      the sections "Messages on this phone" and "Memories" show 3 and 2 rows, each followed by "View all…", which
-      selects its scope.
-    - The memory row and its Sources sheet are `memories`' components; a tap on a memory hit pushes its route.
+      "Chats" (slice 17's), then "Messages on this phone" and "Memories" with 3 and 2 rows, each followed by "View
+      all…", which selects its pill.
+    - The placeholder row draws as a skeleton of the section's size (CH-12).
+    - The memory row and its Sources sheet are `memories`' components; a tap on a memory hit pushes
+      `Route.MemorySources(chat_key, message_id)`.
     - Recipes: `add-snapshot-test` and `add-test`.
-    - Done when the art director passed both platforms.
-    - Must not: draw a memory row of this feature's own.
-15. **Chats and people by name.** Not carded: waits on the first Owner line. If (a):
-    - `tokenizer.MatchesName`;
-    - a "Chats" section first in All, listing chat titles, then saved contact names;
-    - a tap on a person goes through `ContactService.StartChat`.
-
-    Two sessions: the core, then the apps.
-16. **Prove it** (the product steward with me). Not carded until slices 13 and 14 are. Every item of the Outcome,
+    - Done when snapshots show each pill, All's sections and the placeholder, and model tests show the scope, "View
+      all…" and the tap.
+    - Must not: draw a memory row of this feature's own, or "Shared by" (slice 19).
+15. **Chats by name: the core.** **V2-462**, core engineer, risk high (new content-bearing fields: titles in a new
+    hit). Needs V2-278 and V2-284.
+    - Recipes: `add-core-service` (into `core/search`) and `add-test`.
+    - Schema commit: `ChatHit chat = 3` in `SearchRow`'s oneof: key, title, avatar, initials, network name and
+      `title_highlights`, marked as `chat.proto`'s `ChatRow` marks the same fields.
+    - `tokenizer.MatchName(query, name) ([]Range, bool)` in `shared/tokenizer`: true when every term is marked, by
+      slice 3's rules.
+    - One sqlc query lists every chat's key, title, avatar, kind and network, archived included, no community, by last
+      activity; `core/search` matches the titles in Go. Under All with no `chat_key` the matching chats come first, at
+      most `limit` of them, in the same re-read as the messages.
+    - Done when the flow tests show a group and a direct chat found by a prefix, by `kafe` for `Kafé` and by two
+      Chinese characters; an archived chat found; chats before messages; a rename live; none under Messages or a set
+      `chat_key`. A benchmark times one re-read over 3,000 chats; past 10 ms, its numbers come here.
+    - Must not: list people with no chat (slice 18), change `ListInbox` or a migration, or match outside
+      `shared/tokenizer`.
+16. **Prove it** (the product steward with me). Not carded until slices 18 and 19 are. Every item of the Outcome,
     recorded and linked from CH-11.
-    - Needs V1-23 and slices 2 to 14.
-    - Done when the row has its links and the art director passed them.
+    - Needs V1-23 and slices 2 to 15 and 17 to 19.
+    - Done when the row has its links and the art director passed the flow's images and the recordings.
+17. **Chats by name: the apps.** **V2-463**, me, both platforms. Needs V2-462, V2-291 and V2-292.
+    - `SearchHitRow` gains a chat form in each design system: the avatar or the initials, and the title with its
+      ranges in semibold; plain values only.
+    - `SearchResults` shows the chat hits under "Chats", then the messages under "Messages", each header only with
+      rows. A tap on a chat pushes `Route.Conversation(chat_key)`.
+    - Recipes: `add-snapshot-test` and `add-test`.
+    - Done when snapshots show chats with messages, chats alone, Chinese and the largest text, and a model test shows
+      the tap's route, on both platforms.
+    - Must not: draw `ChatListRow`'s preview, unread count or marks, or sort or match in the app.
+18. **People with no chat.** Not carded: waits on the Owner line (which people) and the Chief architect line (a
+    direct chat's other person, and the account `StartChat` takes). If both are ruled as I would:
+    - the core lists `person` rows with a source name that no direct chat names, matched by `MatchName`, after the
+      chats in the "Chats" section, each with the account whose chat they last wrote in;
+    - a tap calls `ContactService.StartChat(account_key, contact_key)` and opens the chat its outcome names; a refusal
+      shows the picker's own sentence for it.
+
+    Two sessions: the core (risk high: the bridge's portal write), then the apps.
+19. **Shared memories in search.** Not carded: waits on the `memories` line (the server's answer with the Space's
+    memories, and `MemoryRow`'s "Shared by" form). Then `MemoryHit` gains the owner's name, the core passes what the
+    server returns, and both apps draw "Shared by" through `memories`' row. A chat unassigned from the Space drops
+    its memories from the next answer (C12).

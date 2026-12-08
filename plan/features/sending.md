@@ -10,8 +10,8 @@ status: building
 a delete, and my read. It shows in the chat the moment I tap, and if I'm offline or the app dies on the way, it goes
 when it can, never twice and never lost. Nothing sends unless I tapped Send."
 
-Proof, on a real phone of each platform linked to the test number's WhatsApp (C130: human pace, one chat at a time,
-never the owner's account): in one chat, send each kind above once, from the app's composer and long-press menu. Turn
+Proof, on a real phone of each platform linked to the test number's WhatsApp (C130: every send a tester's own tap,
+never bulk or scripted, never the owner's account): in one chat, send each kind above once, from the app's composer and long-press menu. Turn
 airplane mode on, send a text and a reaction, kill the app, turn airplane mode off and open the app. Kill the app again
 in the middle of a video's upload and reopen it. The test number's primary phone then shows every message, edit, delete
 and reaction exactly once, with its caption, duration, thumbnail and waveform as sent, and the reads as blue ticks; the
@@ -47,11 +47,16 @@ As built on 2026-12-04, after V2-04's three slices and their follow-ups (d316dc1
     `FindOwnSender`) and claims it in `outbox` in one transaction. It then builds the Matrix event under
     `formatSendEventID` (`$c<chat>|<rowid>`) and hands it over through `dispatch`, `runInTurn` and `handOver`, which
     calls `QueueMatrixEvent`.
-  - `runInTurn` is C130's pace: one hand-over at a time across every chat, starting at least `sendGap` (1 s) after
-    the last one started. The turn is held for the whole hand-over.
+  - Built today: `runInTurn` paces every hand-over across all chats, one at a time, each starting at least `sendGap`
+    (1 s) after the last one started, holding the `turn` channel (`core/bridge/bridge.go:51-72`) for the whole
+    hand-over. C130 as amended (owner, 2026-12-07; RFC §5.3 as the chief architect ruled 2026-12-08) has no pause of
+    ours and no order across chats, so slice 6 deletes `runInTurn`, `turn` and `sendGap`.
   - With `PortalEventBuffer` 0 (recorded in `core/networks/whatsapp/config/testdata/upstream.diff`), bridgev2 handles
-    the event synchronously (`portal.go#queueEvent`). So the network's whole send, a media upload included, runs
-    inside the RPC and inside the turn.
+    the event synchronously, one event at a time per portal under the portal's own lock (`portal.go#queueEvent`). So
+    the network's whole send, a media upload included, runs inside the RPC and inside the turn today. After slice 6
+    a chat's order is its goroutine handing its sends over in rowid order over that lock, and nothing orders sends
+    across chats.
+  - A network's rate-limit answer backs off that account's sends (C130): nothing does today (slice 26, not carded).
   - `ReactViaOutbox` dispatches first and writes the reaction row only after bridgev2 answers with its event id.
     `UnreactViaOutbox` deletes the row once bridgev2 takes the redaction. `ReadViaOutbox`
     (`core/bridge/bridge.go`) writes the read locally and queues a receipt; nothing calls it.
@@ -130,9 +135,24 @@ As built on 2026-12-04, after V2-04's three slices and their follow-ups (d316dc1
     run shows no calls to `holdConnections` or `disconnectAccounts`. A `HoldOutbox` call only in
     `disconnectAccounts` leaves this path open. Specify how Background holds the outbox when an account connected
     outside Foreground, including during linking.
+    - Answered (mautrix-engineer, 2026-12-08): the outbox holds a login's sends only when the login is not
+      connected. An account the lifecycle never disconnects is still connected, so its send going out `SENT` is right,
+      and the regression's setup was wrong, not the hold. Slice 4's test takes the path a person takes: Foreground,
+      then Background past its grace, then `Send`. `HoldOutbox` stays in `disconnectAccounts`, the one place the
+      lifecycle drops a connection; the hold on `NetworkChanged` offline moves to slice 7, beside the wake its
+     reconnect needs.
+    - What the run did show is the lifecycle's: a Background after linking keeps an account connected that the
+      lifecycle does not know it holds (`l.connected` false), so the OS suspends a live socket, and the next Foreground
+      connects a client that is already connected. That is `app-lifecycle`'s (hand-off below), and slice 4 does not
+      wait on it.
   - Slice 4's rule to queue every disconnected login also covers `StateBadCredentials`. The unchanged
     `TestASendOfASignedOutLoginFailsRatherThanWaits` passes and requires `FAILED_RETRYABLE` for that state.
     The slice needs a claim-time rule for signed-out accounts if that behavior is to be preserved without a hand-over.
+    - Answered (mautrix-engineer, 2026-12-08): a signed-out login is not held. The hold is for a login a connection
+      will bring back; `isSignedOut` (`outcome.go:75`) already names the states no connection ends. So a login is held
+      after `HoldOutbox`, or while its last reported bridge state is neither connected, backfilling nor signed out
+      (one that reported none yet is not), and is let go by a connected or backfilling state. A signed-out login's send is handed over as today, bridgev2 answers
+      `ErrNotLoggedIn`, and the row fails retryable; the unchanged test keeps passing and nothing is remapped.
 - **Waiting sends never wake after a Foreground.**
   - The only wake is `SendBridgeStatus` seeing the login connected.
   - bridgev2 drops a connected state that repeats the last one within its TTL (bridgestate.go:310,
@@ -151,11 +171,12 @@ As built on 2026-12-04, after V2-04's three slices and their follow-ups (d316dc1
   - A text in any chat waits behind a 100 MiB upload in another.
   - Two sends claim in order A, B and can take the turn B, A (`outbox.go:153` and `:387`), so even one chat's order
     is not held.
-  - Redesign: the RPC answers once the row is claimed. Each chat's sends are handed over in order, off the RPC, and
-    C130 paces when hand-overs start, not when they end (slice 6). This deletes `sendViaOutbox`'s `taken` and
-    SendAttachment's "remove the app's file only if taken" branch.
-- **A claimed send that was never handed over is marked unknown after a kill.** A send is claimed before it waits for
-  its turn in `runInTurn`, so a process death in the wait makes a send the network never saw `UNKNOWN` and drops its
+  - Redesign: the RPC answers once the row is claimed. Each chat's sends are handed over in order, off the RPC, from
+    one goroutine per chat, with no pause between them and no wait on another chat (slice 6, C130 as amended). This
+    deletes `runInTurn`, `turn`, `sendGap`, `sendViaOutbox`'s `taken` and SendAttachment's "remove the app's file only
+    if taken" branch.
+- **A claimed send that was never handed over is marked unknown after a kill.** A send is claimed before it is handed
+  over (today it waits in `runInTurn`; after slice 6, behind its chat's earlier sends), so a process death in the wait makes a send the network never saw `UNKNOWN` and drops its
   file (`outbox.go:153`, `store/outbox.go:28`). Slice 12's `attempts` tells the two apart: a command with no dispatch
   begun goes back to waiting at recovery, and slice 8 keeps the file of one that did.
 - **A staged file can be lost to a second send naming it.** `buildMessageContent` opens the staged file before the
@@ -184,8 +205,9 @@ As built on 2026-12-04, after V2-04's three slices and their follow-ups (d316dc1
   - bridgev2 answers `ErrHandlerBackgrounded` with Queued and Success when a handler outlives its wait
     (`bridgev2/portal.go:443`) and may still add or remove the reaction later. `checkHandled` returns an error, and
     no row is written (`outbox.go:294`).
-  - The row is written after the turn is released (`outbox.go:309`), so on a network with one reaction per sender a
-    slow first write can overwrite the second's emoji.
+  - The row is written after bridgev2 answers, outside any order (`outbox.go:309`), so on a network with one reaction
+    per sender a slow first write can overwrite the second's emoji. Slice 6 deletes the turn, which does not change
+    this: two reactions are ordered only once they are commands handed over by their chat's goroutine (slice 15).
   - Slice 15 takes the late answer as the confirmation and writes each outcome in dispatch order.
 - **Only a message survives a kill.**
   - `React` writes nothing until bridgev2 answers, and offline it fails the RPC. message.proto promises "The reaction
@@ -218,6 +240,10 @@ As built on 2026-12-04, after V2-04's three slices and their follow-ups (d316dc1
       also needs an announcement group (`IsAnnounce` in its group info). It wants the core engineer's word on the
       column.
     - Never derive `send` from the features present or from `portal.Metadata`.
+    - Answered (mautrix-engineer, 2026-12-08): split. Slice 11 (V2-181) is what its branch built (9143504e0) and merges
+      as it is; `send` and `CHAT_READ_ONLY` are slice 24 (V2-485), which reads the power levels and membership above. Until
+      slice 24 merges `send` stays false, so a composer gated on it hides Send everywhere: `conversation` must not gate
+      Send on `ChatCapabilities.send` before then (hand-off below), and slice 24 is ranked first after V2-181.
 - **What a media send carries is wrong, and it is worked out on the wrong side.**
   - The core decodes image headers (`readImageSize`, which imports image/gif, jpeg, png and go.mau.fi/webp) but never
     sets a video's or a voice note's duration (`describeAttachment`). WhatsApp then shows 0:00
@@ -248,7 +274,11 @@ As built on 2026-12-04, after V2-04's three slices and their follow-ups (d316dc1
   goes with slice 6's rewrite.
 - **Delete-for-me cannot reach the user's other devices.** bridgev2 has no outgoing "delete for me" event (only the
   incoming `RemoteDeleteOnlyForMe`, networkinterface.go:1330), while WhatsApp syncs it through app state. The
-  upstream route belongs to `whatsapp-fidelity`.
+  upstream route belongs to `whatsapp-fidelity` (its slice 19, waiting on its Chief architect line). Meanwhile, as
+  the owner ruled, a delete for me erases on this phone only (slice 25), and the app says the primary phone keeps the
+  message. `event.RoomFeatures.DeleteForMe` (mautrix-whatsapp sets it false, `connector/capabilities.go:189`) means
+  the synced kind, so nothing gates the local erase on it; once `whatsapp-fidelity`'s slice 19 sets it, the same
+  `Delete` sends the for-me event too and the prompt's sentence goes.
 - **Settled V2-04 notes**, so the ticket's notes can go:
   - (b) is fixed. The core names every staged file (abd4198b7), and `SendAttachment` needs the open bridge, which
     sweeps when it starts.
@@ -262,9 +292,59 @@ As built on 2026-12-04, after V2-04's three slices and their follow-ups (d316dc1
   - Reaction rows keeping no part id is moot for WhatsApp, where a message has one part. It goes to `more-networks`
     for Meta's albums.
 - Owner: CN-5's "one chat at a time" — (1) a send in one chat starts once C130's gap has passed since the last start in any chat, so a text goes while a video uploads in another chat, as WhatsApp and Beeper (portal_event_buffer 64) do [recommended]; (2) one network send at a time across every chat, as built, so any text waits for every upload. Undo: one line in runInTurn. Slice 6 builds (1) unless told otherwise.
+  Ruled (owner, 2026-12-07): sends are not serialised across chats; a text goes while a video uploads elsewhere. Not
+  (1) as written: the next line's ruling removes the gap (1) paced each start by. CN-5 and C130 amended 2026-12-07.
 - Owner: C130's gap between sends is 1 s, our number (C130 and Beeper name none) — keep 1 s (ten picked photos take ten seconds to start), or 0.5 s. Undo: the sendGap constant.
+  Ruled (owner, 2026-12-07): neither; the owner questioned the premise: neither Beeper nor WhatsApp Web adds a fixed
+  delay between sends. Reading: C130's "human-paced" means every send is the user's own act (never bulk, scheduled or
+  by an agent), not an artificial gap. So no fixed gap (`sendGap` goes); sends go at once, in order per chat; a
+  network's rate-limit answer still backs off. Overturnable if the owner meant otherwise. CN-5 and C130 amended
+  2026-12-07.
+  Answered (mautrix-engineer, 2026-12-08), for both rulings: slice 6 (V2-183) is rewritten to the chief architect's
+  ruling below. The back-off is slice 26, not carded: no field of what bridgev2 hands back says "rate limited" yet.
+- Chief architect: the two rulings above contradict the locked RFC. §5.3's C130 policy (`docs/architecture/rfc-v3.md`
+  lines 420-421) lists "human pacing" and "one chat at a time" as what wraps the one door; the owner ruled sends are
+  not serialised across chats and carry no fixed gap, "human-paced" read as "each send is the user's own act". Rule
+  how §5.3's list reads before slice 6 builds the door without the gap.
+  Ruled (chief architect, 2026-12-08): the owner's reading stands, and the door goes; it is not kept with a gap of
+  zero. RFC §5.3's C130 list now reads: every send is the person's own act (no bulk, scheduled or agent sends, and no
+  pause of ours between sends); a chat's sends go in the order the person made them, and no send waits on another
+  chat's; a network's rate-limit answer backs off that account's sends; a ban or checkpoint stops sync, with no
+  automatic re-pair; and the primary-phone reminder (`notifications`' ruling). Checked: with `PortalEventBuffer` 0,
+  bridgev2 already handles one event at a time per portal, under the portal's own lock (`portal.go#queueEvent`), so
+  per-chat order needs only that the core hand a chat's sends over in rowid order, which slice 6's goroutine per chat
+  does. Nothing orders sends across chats, and nothing should. Changes: slice 6 (V2-183, its Notes annotated) deletes
+  `runInTurn`, the `turn` channel and `sendGap`, so every event goes straight to `handOver`, a message from its chat's
+  goroutine; its done conditions keep the text sent beside a held upload and the same-chat order. The back-off stays
+  where the `attempts` ruling (2026-12-04) put it: `next_at`, written from the network's own refusal by the slice that
+  adds it, with no number of ours. My 2026-12-07 `more-networks` ruling's "the C130 door stays per bridge" is
+  superseded: there is no door to keep. If the owner meant a gap after all, it comes back as one pacer per account in
+  front of `handOver`.
+  Answered (mautrix-engineer, 2026-12-08): the Design and slice 6 say so. Slice 6 (V2-183) deletes `runInTurn`, the
+  `turn` channel and its seeding (`core/bridge/bridge.go:51-72`) and `sendGap`, with
+  `TestTheOutboxSendsAtAHumanPaceAcrossChats` (its replacement is the done condition that a text to a second chat goes
+  while the first chat's upload is held) and `TestASendWhoseContextEndsAtTheDoorIsLetGo` (its replacement: a send
+  whose RPC context ends once it is claimed is still handed over and sent). V2-179 no longer names `sendGap`.
 - Owner: one's own sent photo or video after the send — (1) the staged file becomes the message's copy on this phone, in the media cache the user can clear (CH-9), as WhatsApp keeps a sender's media [recommended]; (2) it is deleted and the bubble shows a placeholder until downloaded again from WhatsApp. Undo: (1) to (2) is one deletion. The second half of the question, "may a failed media send offer no retry", goes away by design: slice 8 keeps a retryable send's file. Slice 19 waits on this answer and is not carded.
+  Ruled (owner, 2026-12-07): neither option as written. Owner's words: "keep as a transient cache that expires. chat
+  provider always source of truth". The sent file stays on this phone only as a cache entry that expires, and the
+  chat's provider stays the source of truth for the media after that.
+  Answered (mautrix-engineer, 2026-12-08): slice 19 is re-sliced to it and not carded, for two reasons found by reading.
+  (a) `media-and-chat-info`'s cache has no expiry: its rules (that file's "Nothing says where a cached file dies")
+  end an entry only by an erase or Clear, so the expiry is that owner's to add (hand-off below). (b) The provider
+  cannot serve one's own send back today: mautrix-whatsapp's `HandleMatrixMessage` answers a send with
+  `MessageMetadata{SenderDeviceID}` alone (`connector/handlematrix.go:159`), never the upload's `DirectMediaMeta`
+  (set only for incoming media, `msgconv/wa-media.go:116`), so `downloadMessageDirectMedia` has no keys for it
+  (`directmedia.go:197`), and once the cache entry expires the bubble could never fetch it again. Slice 19 carries
+  that upstream fix (mautrix-whatsapp keeps the upload's media keys on a Matrix send), the PR the owner's to send.
 - Owner: Delete "for me" (message.proto: "from this account alone") — (1) ship it erasing the message on this phone only, while WhatsApp would also erase it on the user's primary phone, until an upstream event lets it sync; (2) hide "Delete for me" until it syncs, as C150's parity asks. Undo: one capability flag. Meanwhile slice 14 builds delete for everyone only and refuses a delete with `for_everyone` cleared `NOT_ALLOWED`; `ChatCapabilities` has no "for me" flag yet, and the "for me" half is not carded.
+  Ruled (owner, 2026-12-07): (1), ship it local-only, behind a confirmation prompt that has a "don't ask again" option;
+  the prompt says WhatsApp on the primary phone keeps the message. The chief architect's half (`whatsapp-fidelity`'s
+  slice 19 line, an upstream for-me event) stays open.
+  Answered (mautrix-engineer, 2026-12-08): slice 25 (V2-486) is the local half, carded. The core erases the message on this
+  phone through the same path as a delete for me made on the primary phone, and sends nothing. The prompt, its
+  sentence and where "don't ask again" is kept are `conversation`'s (hand-off below). Slice 14 no longer refuses a
+  delete for me.
 - **V2-04 and V2-147 are dropped** (2026-12-05). This file holds V2-04's notes, and slices 13, 14, 16 and 17 are its
   remaining slice 3; its replay cases wait on V2-107, and the fake phone's `ListSends` stands in. Every V2-147 item
   sits in a slice: 4 (the connect race), 5 (the URI decoder, `BuildConfig`'s comment), 6 (claim order, ignored and
@@ -290,10 +370,34 @@ As built on 2026-12-04, after V2-04's three slices and their follow-ups (d316dc1
   Answered (mautrix-engineer, 2026-12-05): no slice here touches `FindOwnSender` until 0036 is decided; its steps
   in `core/bridge` become a slice then.
   Decided (chief architect, 2026-12-07): 0036 is accepted (its status line). Card the `core/bridge` slice at your next return (`SendViaOutbox` writes no sender, `FindOwnSender` goes); nothing waits on it, since V2-346 stops windows reading an own row's sender.
+  Answered (mautrix-engineer, 2026-12-08): slice 27 (V2-487), carded. It needs V2-346: before V2-346, an own row with no sender
+  gets its whole window refused (`WindowMessage.sender`'s `min_len: 1`), which today happens only in a chat with no
+  other-device message of the user's.
 - Chief architect: slice 12's outbox keeps RFC §5.4's command_id, message_rowid and state, plus next_at for a network's rate limit (CN-5), but drops `attempts`. CH-4 makes a retry the user's tap, so nothing retries on its own.
   Ruled (chief architect, 2026-12-04): rejected as to `attempts`, and `next_at` waits for a writer. Things do go again on their own: recovery's re-send after a kill (the `UNKNOWN` ruling) and a read sent again at the next wake (slice 16). `attempts` counts the dispatches begun, so recovery re-sends once and fails a second interruption retryable. `next_at` has no writer until CN-5's back-off exists, so slice 12 leaves it out, and the back-off's slice adds it with whatever WhatsApp's rate-limit refusal carries. RFC §5.4's outbox line changes in slice 12's commit to the table it creates. The `event` column holds only what no row holds (a reaction's emoji, an edit's old text), never a copy of a message row's content.
   Answered (mautrix-engineer, 2026-12-05): slice 12 is rewritten to it. `attempts` counts hand-overs begun, so it
   also tells a command never handed over (V2-147) from an interrupted one; a user's Retry starts the count again.
+- From the maintenance break (V2-429, 2026-12-08):
+  - V2-181: a slice that says "from the source's X" names the mautrix field it reads: slice 11 named `RoomFeatures`
+    for "may post", which `RoomFeatures` does not hold (`event/capabilities.go`, `connector/chatinfo.go:284`).
+  - V2-298: once slice 18 deletes `readImageSize`, add a depguard rule barring `image/*`, `golang.org/x/image` and
+    `go.mau.fi/webp` from `core/` (the network connectors excepted), so T5's "the core's own code runs no image or
+    video codec" is enforced; today `core/chat/attachment.go` blank-imports them and nothing stops a new import.
+  - Answered (mautrix-engineer, 2026-12-08): V2-181's lesson is applied in slice 24, which names the power levels'
+    `events_default` and the member list. V2-298's rule is in slice 18's done condition.
+- Owner: how long one's own sent photo or video stays on this phone before the bubble fetches it again from WhatsApp (your "transient cache that expires") — (1) the same expiry as every other cached media, one number `media-and-chat-info` asks you for [recommended: one rule, one Storage figure]; (2) a fixed 30 days for one's own sends, whatever the rest does; (3) until Clear or the OS needs space, with no timer. Undo: one constant. Meanwhile slice 19 is not carded (it also waits on the upstream fix and the cache).
+- Hand-offs from this return (2026-12-08), each written here and not in the other file:
+  - `media-and-chat-info` (chat-ux engineer): the owner ruled one's own sent media "a transient cache that expires,
+    chat provider always source of truth". The cache needs an expiry: an entry's `fetched_ts` (or an expiry column)
+    and a rule that ends it, and the owner's number for how long, which is that file's Owner line to ask. Slice 19
+    waits on it and on V2-300.
+  - `conversation` (chat-ux engineer): (a) "Delete for me" calls `Delete` with `for_everyone` cleared once slice 25
+    merges, behind a confirmation that says the primary phone keeps the message, with "don't ask again"; where that
+    choice is kept is that file's design (a core setting, so both apps and a reinstall agree, is my suggestion). The
+    sentence goes once `ChatCapabilities` says a delete for me syncs, which `whatsapp-fidelity` slice 19 adds. (b) Its
+    read-only line on `capabilities.send` false shows in every chat until slice 24 merges.
+  - `app-lifecycle` (iOS engineer): its maintenance-break V2-179 item is real and is not slice 4's: an account a link
+    connected stays connected after `Background`, and the next `Foreground` connects a connected client.
 
 ## Slices
 
@@ -308,14 +412,24 @@ next number. Slices 1–3 shipped as V2-04 (bbbefd882 through fd2cedc0a). Slices
 functions of `core/bridge/outbox.go`, so each waits on the one before.
 
 - **4. The outbox hands a send over only while its account is connected.** V2-179. Risk high.
-   - Test first, in `core/flows/appsends`: after `Background`, `Send` leaves the row `WAITING_NETWORK`, not
-     `FAILED_RETRYABLE`, and the fake took nothing.
-   - The outbox keeps, per login, whether it is connected:
-     - `SendBridgeStatus` sets it: connected or backfilling means connected, any other state means not;
-     - the lifecycle clears it when it disconnects the accounts (`disconnectAccounts`) and when `NetworkChanged`
-       reports offline, through a new exported `Connector.HoldOutbox`.
-   - A send to a login that is not connected is written `WAITING_NETWORK` in its claim transaction and is not handed
-     over.
+   - Test first, in `core/flows/appsends`: after `Foreground`, then `Background` past its grace (the path a person
+     takes; the lifecycle disconnects only accounts it connected), `Send` leaves the row `WAITING_NETWORK`, not
+     `FAILED_RETRYABLE`, and the fake took nothing; after the next `Foreground` the fake took it once and the row is
+     sent.
+   - The outbox keeps, per login, whether it holds that login's sends:
+     - `SendBridgeStatus` sets it: a connected or backfilling state lets the login go; a signed-out state
+       (`isSignedOut`) lets it go too, since no connection ends it; any other reported state holds it. A login that
+       has reported no state yet is not held, as today, so tests over `core/harness/network` keep passing;
+     - the lifecycle holds it when it disconnects the accounts (`disconnectAccounts`), through a new exported
+       `Connector.HoldOutbox`.
+   - The release is already there: every reconnect after `disconnectAccounts` goes through the client's `Connect`,
+     which sends Connecting before Connected (mautrix-whatsapp `connector/client.go:261`), so bridgev2's dedup never
+     drops that Connected, `SendBridgeStatus` lets the login go, and `wakeOutbox` hands its waiting sends over. The
+     `NetworkChanged` hold waits for slice 7: its reconnect is a reset that may repeat Connected unseen, so it needs
+     slice 7's `WakeOutbox`.
+   - A send to a held login is written `WAITING_NETWORK` in its claim transaction and is not handed over. A signed-out
+     login's send is handed over as today and fails retryable (`TestASendOfASignedOutLoginFailsRatherThanWaits`
+     passes unchanged).
    - `writeSendOutcome`'s `ErrNotLoggedIn` branch (`outcome.go:39`): once the wait commits, wake the outbox if the
      login is connected by then, so a connect between the refusal and the commit does not strand the send.
    - Must not change: `writeSendOutcome`'s mapping (nothing remaps an error), and no upstream patch.
@@ -326,17 +440,60 @@ functions of `core/bridge/outbox.go`, so each waits on the one before.
       `queries.sql`) inside the erase, then call `deleteStaged` after it commits, as
       `core/bridge/outbox.go` deletes a released send's file after its commit.
     - Done when: in `core/bridge/staged_test.go`, a chat erased with a waiting photo leaves no file.
-- **11. A chat's capabilities reach its row and gate its sends.** V2-181. Risk medium.
+- **11. A chat's capabilities reach its row and gate its sends.** V2-181. Risk medium. Built on its branch
+    (9143504e0); it merges as built, and `send` is slice 24.
     - Map the RoomFeatures `roomState.write` stores (`chat.capabilities`, `event.RoomFeatures` as JSON) to
-      `ChatCapabilities` (send, reply, edit, delete_for_everyone, react, attach, voice, max_text_length) in one
-      function in `core/store`, beside `core/store/chat.go#buildChatRow`, which fills it.
-    - `Send` refuses `CHAT_READ_ONLY` and `TOO_LONG`, and `SendAttachment` refuses `KIND_NOT_ALLOWED`, from the same
-      mapping. Later slices read the stored RoomFeatures' limits (edit and delete max age, a file kind's max size)
-      through the same reader.
-    - Done when: an L1 test in `core/store/chat_test.go` covers each field, and a flow test shows a read-only group
-      refusing `Send` with nothing written (if the fake phone cannot present an announcement group, add it to
-      `core/harness/phone`).
-    - Must not change: no network name. A capability the source does not state stays false.
+      `ChatCapabilities` (reply, edit, delete_for_everyone, react, attach, voice, max_text_length) in one function in
+      `core/store` (`BuildChatCapabilities`, `ReadChatFeatures`), which `core/store/chat.go#buildChatRow` fills from.
+    - `Send` refuses `TOO_LONG`, and `SendAttachment` refuses `KIND_NOT_ALLOWED`, from the same mapping. Later slices
+      read the stored RoomFeatures' limits (edit and delete max age, a file kind's max size) through the same reader.
+    - Done when: an L1 test in `core/store/chat_test.go` covers each field, and a flow test shows a too-long text
+      refused with nothing sent.
+    - Must not change: no network name. A capability the source does not state stays false, `send` included.
+- **24. A chat's row says whether the account may post, and `Send` refuses a read-only chat.** V2-485. Risk medium;
+    consult the core engineer on the column. Needs slice 11.
+    - The source states it in the room, not in RoomFeatures: mautrix-whatsapp sets an announcement group's
+      `EventsDefault` to `adminPL` (`connector/chatinfo.go:284`), and bridgev2 sends `m.room.power_levels`
+      (`portal.go:5132`) and the members through `SendState` and `EnsureJoined`. Today `core/bridge/state.go`'s
+      `roomState.readEvent` keeps none of them, and `GetPowerLevels` answers empty (`bridge.go:246`).
+    - First read how bridgev2 hands the Matrix side the user's own membership (`CreateRoom`'s invite list, a member
+      event through `SendState`, a leave when the account leaves the group). If the user's leave never reaches the
+      Matrix side, stop and write that here; the power levels half may go on alone.
+    - Keep, per chat, the level a message needs (`events_default`, or `events["m.room.message"]` when set), the
+      account's own level (`users[UserID]`, else `users_default`), and whether the account is a member (its
+      `m.room.member` membership is join), in a `core/store` migration (next free number) written by `roomState`.
+    - `BuildChatCapabilities` sets `send` when the account is a member and its level reaches the message level; a chat
+      with no power levels stated stays `send` true only if the account is a member, as a DM is. `Send` and
+      `SendAttachment` refuse `CHAT_READ_ONLY` from it, with nothing written.
+    - Add an announcement group (`IsAnnounce` in its group info) and leaving a group to `core/harness/phone` if absent.
+    - Done when: a flow test in `core/flows/appsends` shows an announcement group's row with `send` false and `Send`
+      refused `CHAT_READ_ONLY` with no row and nothing on the fake, the same group made open again sending, a group
+      the account left read-only, and a DM sending.
+    - Must not change: never derive `send` from the features present, from `portal.Metadata` or from a network name.
+- **25. Delete for me erases a message on this phone only** (C156, the owner's 2026-12-07 ruling). V2-486. Risk high
+    (erase path). Needs nothing: it touches no outbox code.
+    - Schema commit first: `DeleteRequest.for_everyone`'s comment says that cleared it erases the message on this
+      phone only, while the network and the user's other devices keep it until a network syncs a delete for me;
+      `DeleteResponse.Queued`'s says the outbox sends a deletion only for everyone.
+    - New `core/message/delete.go#Service.Delete` (recipe `add-core-service`), shaped like
+      `core/message/reaction.go#Service.React`. With `for_everyone` set it refuses `NOT_ALLOWED` until slice 14.
+    - With it cleared, any held message (`IsHeld`), the user's or a contact's, is erased through `Connector.erase` and
+      `writeRedaction` with `DontRenderPlaceholder` set: the path a delete for me made on the primary phone already
+      takes, so reactions, a reply's copy and the rest go as they do for it. One exported method in a new
+      `core/bridge/delete.go`, not in `outbox.go`. Nothing is sent and no command is written.
+    - A row the outbox still holds (pending or waiting) is refused `NOT_ALLOWED` with nothing changed. A failed or
+      unknown send's row, which has no network id, is erased by its rowid, and a staged file it names is deleted
+      after commit as slice 10 does.
+    - `media-and-chat-info`'s V2-300 deletes cached files from `writeRedaction`'s callers; whichever of the two merges
+      second covers the other's.
+    - Done when, in `core/flows/appsends`:
+      - a contact's message and one of the user's own, each deleted for me, are gone from the timeline at once, and
+        the fake's `ListSends` holds nothing new;
+      - an edit and a reaction the fake phone then sends to the erased message bring nothing of it back (if either
+        does, fix it in the arrival write, for both kinds of delete for me);
+      - a pending send's delete for me is refused with the row unchanged, and a failed send's row is erased.
+    - Must not change: the incoming delete for me's own path, `Connector.erase`'s WAL truncation, nothing of the
+      message in a log.
 - **5. A send's id is minted at the tap.** V2-182. Risk high. Needs slice 4.
    - Before coding, read `bridgev2/database/message.go#GetPartByTxnID`. If it does not match on `send_txn_id` when
      `OutgoingMessageReID` is set, stop and record that here.
@@ -358,11 +515,17 @@ functions of `core/bridge/outbox.go`, so each waits on the one before.
      - an L1 test in `core/bridge/outbox_test.go` over `core/harness/network#Start` shows the same row dispatched
        twice reaching the network once, the row sent, and the id the network took equal to the row's `command_id`.
    - Must not change: the row's key (its rowid), the statuses, or that errors stay `sensitive`.
-- **6. Sends are handed over off the RPC, in order per chat.** V2-183. Risk high. Needs slice 5. Builds the Owner
-   line's option (1), as the digest says; undo is one line in `runInTurn`.
+- **6. Sends are handed over off the RPC, in order per chat.** V2-183. Risk high. Needs slice 5. Built to C130 as
+   amended and the chief architect's 2026-12-08 ruling: no pause of ours, no order across chats.
    - `SendViaOutbox` returns once the row is claimed. A goroutine per chat with claimed rows hands them over in rowid
-     order, under the bridge's `BackgroundCtx`, so the RPC's context ending never strands a claimed send.
-   - `runInTurn` paces starts: take the turn, wait out the gap, record the start, give the turn back, then hand over.
+     order, under the bridge's `BackgroundCtx`, so the RPC's context ending never strands a claimed send. Each send
+     goes straight to `handOver` once the chat's send before it has been answered; bridgev2's per-portal lock
+     (`PortalEventBuffer` 0) does the rest.
+   - Delete `runInTurn`, `sendGap`, and the `turn` channel with its seeding (`core/bridge/bridge.go:51-72`); reactions
+     and reads call `handOver` directly until slices 15 and 16 make them commands.
+   - In `core/bridge/outbox_test.go`, delete `TestTheOutboxSendsAtAHumanPaceAcrossChats` (the done condition on a
+     second chat replaces it) and replace `TestASendWhoseContextEndsAtTheDoorIsLetGo` with a send whose RPC context
+     ends once it is claimed, still handed over and sent.
    - A send bridgev2 ignores fails for good and releases its file. A row that cannot be read back does the same
      (`flushWaitingSends`' "does not read back" branch).
    - `flushWaitingSends` folds into the per-chat hand-over: a woken login starts its chats' goroutines. `Close`
@@ -375,7 +538,8 @@ functions of `core/bridge/outbox.go`, so each waits on the one before.
      - a text to a second chat reaches the fake while the first chat's photo upload is held;
      - two `Send`s to one chat, made at once from two goroutines, reach the fake in the order of their rows;
      - a send bridgev2 ignores ends `FAILED_PERMANENT` with its file gone.
-   - Must not change: `PortalEventBuffer` 0 (the reason is under Design), per-chat order, or `sendGap`.
+   - Must not change: `PortalEventBuffer` 0 (the reason is under Design), or per-chat order. Add no pacer: if the
+     owner overturns the reading, it comes back as one pacer per account in front of `handOver`.
 - **22. A staged file is taken by one send.** V2-184. Risk high (custody: `staged.go`). Needs slice 6.
     - Taking a staged name for a send, and deleting it when the send leaves, are exclusive with any other claim of
       that name: a second send naming a file already taken is refused (`errStagedTwice`) with nothing written, even
@@ -387,12 +551,13 @@ functions of `core/bridge/outbox.go`, so each waits on the one before.
       row is claimed, the other is refused with no row, and the file is deleted only once the claimed send leaves.
     - Must not change: `os.Root`, `O_EXCL`, `StagedLimit`, or `sweepStaged`'s rule (a file no outbox row names goes).
 - **7. The lifecycle wakes and flushes the outbox** (RFC §5.6). V2-185. Risk high. Needs slices 4 and 22.
-   - Export `Connector.WakeOutbox(ctx)` in `core/bridge/outbox.go`. It marks a login connected and hands over its
-     waiting sends.
+   - Export `Connector.WakeOutbox(ctx)` in `core/bridge/outbox.go`. It lets go slice 4's hold on a login and hands
+     over its waiting sends, each chat's from its goroutine (slice 6).
    - `core/lifecycle/lifecycle.go` calls it once a login is proved connected:
      - after `Foreground`'s probe passes (in the branch that connects, probe once the connect returns, within
        `probeDeadline`);
-     - after `NetworkChanged` reports online and the reset reconnects;
+     - after `NetworkChanged` reports online and the reset reconnects (and `NetworkChanged` offline calls slice 4's
+       `HoldOutbox`, moved here because only this wake lets that hold go);
      - after `Wake` connects.
    - `Background` waits, within its grace, for the hand-overs in flight, then holds the outbox before it disconnects.
    - Done when: a text sent in Background shows `WAITING_NETWORK`; after `Foreground` the fake took it exactly once
@@ -437,7 +602,7 @@ functions of `core/bridge/outbox.go`, so each waits on the one before.
 - **9. Prove on the test number that a resent id reaches the chat once.** V2-189. Risk high. Needs V2-107's devclient
    and slice 8.
    - Send a text, kill the process after WhatsApp's acknowledgement and before bridgev2 writes its row, start again,
-     and Retry. Human pace, one chat (C130), the test number only.
+     and Retry. Every send the tester's own act, never scripted in bulk (C130), one chat, the test number only.
    - Done when: the test number's phone shows one message, and the result is written under the `UNKNOWN` ruling
      above. If it shows two, write that there and stop: the owner's digest line on how an unknown send reads follows.
 - **13. Edit** (PU-4; V2-04's remainder). V2-190. Risk medium. Needs slices 11 and 12.
@@ -448,14 +613,13 @@ functions of `core/bridge/outbox.go`, so each waits on the one before.
       `TOO_LONG`.
     - Done when: the fake's `ListSends` holds a MESSAGE_EDIT of the original id with the new text, and the row shows it
       edited at once.
-- **14. Delete for everyone** (PU-4; V2-04's remainder). V2-215. Risk high (erase path). Needs slices 11 and 12.
-    - New `core/message/delete.go#Service.Delete`.
+- **14. Delete for everyone** (PU-4; V2-04's remainder). V2-215. Risk high (erase path). Needs slices 11, 12 and 25.
+    - `core/message/delete.go#Service.Delete`, which slice 25 creates, serves `for_everyone` set.
     - For everyone: erase the row at once through `Connector.erase` and `writeRedaction`, as an incoming delete is
-      erased, and queue the redaction of its event id. Refuse `TOO_OLD` by the stored RoomFeatures' `delete_max_age`.
-    - With `for_everyone` cleared, refuse `NOT_ALLOWED` until the owner answers the "Delete for me" line; then a
-      second slice erases on this phone only and sends nothing, or the capability hides it.
-    - Done when: the fake holds one REVOKE of the original id, the row is gone at once, and a delete for me is refused
-      with nothing changed.
+      erased, and queue the redaction of its event id. Refuse `NOT_ALLOWED` by `delete_for_everyone` and `TOO_OLD` by
+      the stored RoomFeatures' `delete_max_age`.
+    - Done when: the fake holds one REVOKE of the original id, the row is gone at once, and slice 25's delete for me
+      still sends nothing.
 - **15. A reaction shows at the tap and survives a kill, and its row is what the network took.** V2-192. Risk high (the unreact erase).
     Needs slice 12.
     - `React` and `Unreact` write a command the timeline draws as the user's reaction straight away. bridgev2's
@@ -463,7 +627,8 @@ functions of `core/bridge/outbox.go`, so each waits on the one before.
     - An answer of Queued and Success with `ErrHandlerBackgrounded` (`bridgev2/portal.go:443`) keeps the reaction
       shown and waits for the late outcome; it is not an error.
     - Outcomes are written in the order the reactions were handed over, so on a network with one reaction per sender
-      the last tapped stands.
+      the last tapped stands. With the turn gone (slice 6), that order is the chat's goroutine handing its reaction
+      commands over in order, as it does sends.
     - Done when: a `React` sent in Background shows on the row at once, and after `Foreground` the fake holds exactly
       one reaction; two reactions to one message in quick succession leave the second's emoji on the row.
 - **16. MarkRead** (V2-04's remainder). V2-193. Risk medium. Needs slices 7 and 12.
@@ -484,8 +649,34 @@ functions of `core/bridge/outbox.go`, so each waits on the one before.
       100 MiB where the source states none.
     - Done when: a 300 MiB file sends to the fake within the phone's memory budget (`core/harness/budget`). The PR is
       the owner's to send (O-2).
+- **27. A send from this phone keeps no sender id: the user's own rows are known by `from_me`** (proposal 0036, step 2's
+    outbox half). V2-487. Risk medium. Needs V2-346 (`memories` slice 24), which stops windows reading an own row's
+    sender.
+    - `core/bridge/outbox.go#Connector.SendViaOutbox` writes the row with no sender. Delete `FindOwnSender` (its query
+      in `core/store/queries.sql`, then `mise run gen`) and the comment that cites it.
+    - Before deleting, grep `core/` for every reader of `message.sender` that could meet an own row (search, quotes,
+      notifications, the inbox's preview). Each must decide "mine" by `from_me`; if one reads the sender for an own
+      row, stop and write it here.
+    - In `core/bridge/outbox_test.go`, `TestASendFromThisDeviceTakesTheUsersIDInItsChat` becomes "a send from this
+      device keeps no sender", and `expectPendingRow` expects none.
+    - Done when: in `core/flows/appsends`, a send in a chat with no other-device message of the user's has a row with
+      `from_me` and no sender, both pending and once sent, and V2-346's flow test (that send's window accepted) passes.
+    - Must not change: rows that arrive from the network keep the sender bridgev2 gives, an own message sent from the
+      primary phone included. Rebase onto whichever of V2-182 to V2-187 merged first.
 
 Not carded yet, each with what it waits on:
+
+- **26. A network's rate-limit answer backs off that account's sends** (C130, the 2026-12-04 `attempts` ruling: `next_at`
+    with no number of ours). Waits on evidence of what the refusal carries.
+    - Read: whatsmeow fails a refused message send only as `ErrServerReturnedError` with WhatsApp's ack code
+      (`send.go:468`), and which code means "rate limited" is not documented; `ErrIQRateOverLimit` (429,
+      `errors.go:198`) covers IQ calls such as a media upload's connection, not the message. bridgev2 wraps either as
+      Retriable with a generic reason (`messagestatus.go:93`), so the core cannot tell it from any retryable failure.
+    - Meanwhile a rate-limited send fails retryable and the user's Retry is the back-off.
+    - Once a recording (V2-107's recorder) holds a real rate-limit refusal, never provoked on purpose on the test
+      number: map it inside `core/networks/whatsapp` to a reason bridgev2 carries (as `PHONE_OFFLINE` is mapped), add
+      `next_at` to the outbox (slice 12's table) from what the refusal says, and hold that account's sends until then.
+      Needs slice 12.
 
 - **23. An interrupted send goes again once, on its own.** Waits on slice 9 passing; needs slices 7 and 12, and
     `notifications`' slice 18 (recovery in the app's `Start`).
@@ -506,11 +697,24 @@ Not carded yet, each with what it waits on:
       §8.3), and the thumbnail, written in the data directory by the app, is staged and sent as `info.thumbnail_url`.
     - Delete `readImageSize` and its image imports: the core decodes none of the user's media.
     - Done when: the fake's opened voice note has its seconds and waveform, a video has its thumbnail, and
-      `photos_test.go` passes.
+      `photos_test.go` passes; and a depguard rule in the golangci-lint config bars `image/*`, `golang.org/x/image`
+      and `go.mau.fi/webp` from `core/`, the network connectors excepted (V2-298), so no new import brings a codec
+      back.
     - Contract for `media-and-chat-info` and `conversation`: every attach point calls the platform's one preparer,
       which transcodes to the advertised types.
-- **19. Your own sent photo stays viewable after the send.** Waits on the owner's answer above and
-    `media-and-chat-info`'s media cache.
-    - For answer (1): when a send succeeds, its staged file moves into the cache, and the row names the moved file.
+- **19. Your own sent photo or video shows from a cache entry that expires, then from the network** (the owner's
+    2026-12-07 ruling). Risk high (custody and upstream). Waits on `media-and-chat-info`'s cache expiry (hand-off
+    above); needs V2-300 (its slice 4, the cache) and slice 8 (which keeps a retryable send's file).
+    - Upstream first: carry a mautrix-whatsapp patch (next free number) so `HandleMatrixMessage` keeps the upload's
+      media keys as `DirectMediaMeta` on the message it answers (`connector/handlematrix.go:159`), as incoming media
+      keeps them (`msgconv/wa-media.go:116`), so `downloadMessageDirectMedia` can serve one's own send. The PR is the
+      owner's to send (O-2). If bridgev2 never stores a Matrix send's metadata, stop and write it here.
+    - When a send is sent, its staged file moves into the cache as an entry that is not kept, under the cache's
+      expiry; Clear removes it too. The row's media ref is the network's, so once the entry is gone `FetchMedia`
+      fetches it from the network, the source of truth. A failed send's file stays in `sending/` (slice 8).
+    - Done when, in `core/flows/media`: a sent photo shows from the cache at once with no fetch; after its entry
+      expires (the cache's clock moved), `FetchMedia` fetches it from the fake; Clear does the same; and a chat erase
+      leaves no file.
+    - Must not change: `sending/`'s rules, and a pending file never enters the cache.
 - **21. The Outcome's proof on both platforms** with the test number, as written under Outcome. Waits on
-    `conversation`'s composer wired to these calls and slices 4–18. The feature closes on it.
+    `conversation`'s composer wired to these calls and slices 4–20, 24 and 25. The feature closes on it.
