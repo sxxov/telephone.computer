@@ -9,7 +9,7 @@ import (
 // Custody lists the repository's paths whose change the security engineer reviews before it merges (proposal 0028),
 // each a folder, for every file under it, or one file: the packages that may reveal content, a secret or a push
 // identifier, and lint.yml's place custody. A file named for erasure counts wherever it is (IsCustodyFile).
-var Custody = slices.Concat(listCustodyFolders(ContentPath), listCustodyFolders(SecretReaders), listCustodyFolders(IdentifierReaders),
+var Custody = slices.Concat(listFolders(ContentPath), listFolders(SecretReaders), listFolders(IdentifierReaders),
 	listPlace("custody"))
 
 // erasure are the words a file's name holds when it deletes a user's data: an account's or a chat's erasure, a
@@ -22,13 +22,4 @@ func IsCustodyFile(file string) bool {
 	name := strings.ToLower(path.Base(file))
 	return slices.ContainsFunc(erasure, func(w string) bool { return strings.Contains(name, w) }) ||
 		slices.ContainsFunc(Custody, func(p string) bool { return file == p || strings.HasPrefix(file, p+"/") })
-}
-
-// listCustodyFolders returns pkgPaths, packages of ours, as Custody's folders.
-func listCustodyFolders(pkgPaths []string) []string {
-	out := make([]string, 0, len(pkgPaths))
-	for _, p := range pkgPaths {
-		out = append(out, ShortenPath(p))
-	}
-	return out
 }

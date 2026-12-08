@@ -102,6 +102,18 @@ func IsTestFile(pass *analysis.Pass, file *ast.File) bool {
 // Products are the product modules (lint.yml's place products).
 var Products = listPlacePackages("products")
 
+// ProductFolders are Products as folders from the repository's root, where a walk of their files starts.
+var ProductFolders = listFolders(Products)
+
+// listFolders returns pkgPaths, packages of ours, as folders from the repository's root.
+func listFolders(pkgPaths []string) []string {
+	out := make([]string, 0, len(pkgPaths))
+	for _, p := range pkgPaths {
+		out = append(out, ShortenPath(p))
+	}
+	return out
+}
+
 // IsProduct reports whether the pass is over product code, in one of Products.
 func IsProduct(pass *analysis.Pass) bool {
 	return IsUnder(pass.Pkg.Path(), Products...)
