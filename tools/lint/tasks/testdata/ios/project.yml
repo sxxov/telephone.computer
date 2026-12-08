@@ -11,6 +11,18 @@ targets:
       properties:
         TelephoneServer: $(TELEPHONE_SERVER)
         TelephoneDevSignInKey: $(TELEPHONE_DEV_SIGN_IN_KEY)
+    settings:
+      configs:
+        Release:
+          TELEPHONE_DEV_SIGN_IN_KEY: ""
+          TELEPHONE_SERVER: "" # want "sets TELEPHONE_SERVER, which mise\.toml's \[env\] and a dev task alone set"
+        Debug:
+          TELEPHONE_DEV_SIGN_IN_KEY: "" # want "sets TELEPHONE_DEV_SIGN_IN_KEY, which mise\.toml's \[env\] and a dev task alone set"
+  Signed:
+    settings:
+      configs:
+        Release:
+          TELEPHONE_DEV_SIGN_IN_KEY: c3RhZ2luZw # want "sets TELEPHONE_DEV_SIGN_IN_KEY, which mise\.toml's \[env\] and a dev task alone set"
   Quoted:
     info:
       properties:

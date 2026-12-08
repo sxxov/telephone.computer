@@ -44,6 +44,11 @@ targets:
         # dev:ios build, which passes server/.dev/dev-sign-in-key's (mise.toml's TELEPHONE_DEV_SIGN_IN_KEY).
         TelephoneDevSignInKey: $(TELEPHONE_DEV_SIGN_IN_KEY)
     settings:
+      configs:
+        # No Release build holds a dev key, even one an xcodebuild run outside mise has in its environment: a build
+        # setting outranks the environment, as Android's release field holds "".
+        Release:
+          TELEPHONE_DEV_SIGN_IN_KEY: ""
       base:
         # Side by side with v0.x (computer.telephone.messenger, "telephone.computer") until cutover takes its ids.
         PRODUCT_BUNDLE_IDENTIFIER: computer.telephone.messenger.v3

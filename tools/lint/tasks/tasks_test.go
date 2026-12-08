@@ -610,6 +610,9 @@ type appInput struct {
 	field    string
 	lines    []string
 	reading  string
+	// emptyInRelease: ios/project.yml sets variable to "" for the Release configuration, as Android's release field
+	// holds "", since a build setting outranks the environment an xcodebuild run outside mise may carry it in.
+	emptyInRelease bool
 }
 
 // appInputs are the server the core talks to, which BuildConfig holds in one field in defaultConfig, and the local dev
@@ -629,14 +632,15 @@ var appInputs = []appInput{
 			`buildConfigField("String", "DEV_SIGN_IN_KEY", "\"$devKey\"")`,
 			`buildConfigField("String", "DEV_SIGN_IN_KEY", "\"\"")`,
 		},
-		reading: "the debug field that reads " + devKeyVariable + " alone, or the release field's empty value",
+		reading:        "the debug field that reads " + devKeyVariable + " alone, or the release field's empty value",
+		emptyInRelease: true,
 	},
 }
 
 // checkAppsTakeTheirInputs: each app's build takes each appInput from its variable alone, so a literal in it can't put
 // a build on plain http past checkServerStaysTLS, or a key past checkDevKeyStaysLocal, in a build no task reads. In
 // ios/project.yml every plistKey, the Info.plist key the app reads, is exactly $(variable), and nothing sets variable,
-// which xcodebuild would take as a build setting. In the Android build's code (readAndroidBuild) each line that names
+// which xcodebuild would take as a build setting, but for an emptyInRelease variable's "" in Release, which it must. In the Android build's code (readAndroidBuild) each line that names
 // field is one of its lines, in serverScript: a field that build-logic's conventions set on a build type or a variant
 // would override the app's. It reads project.yml by the path file gives it, a path from root, and walks android/ under
 // root.
@@ -655,7 +659,12 @@ func checkAppsTakeTheirInputs(root string, file func(path string) string) ([]fin
 	}
 	var found []findings.Finding
 	for _, input := range appInputs {
-		found = append(found, checkProjectInput(&project, input)...)
+		projectFound, emptied := checkProjectInput(&project, input, nil)
+		found = append(found, projectFound...)
+		if input.emptyInRelease && !emptied {
+			found = append(found, makeFindingAt("ios/project.yml", 1, "sets "+input.variable+` to "" under no `+
+				"settings.configs.Release, so a Release build takes it from the environment"))
+		}
 		for _, f := range files {
 			for i, line := range f.lines {
 				if !f.properties && strings.Contains(line, input.field) &&
@@ -670,27 +679,40 @@ func checkAppsTakeTheirInputs(root string, file func(path string) string) ([]fin
 }
 
 // checkProjectInput finds, under node of ios/project.yml, each of input's plistKey other than $(variable) and each
-// variable key.
-func checkProjectInput(node *yaml.Node, input appInput) []findings.Finding {
-	var found []findings.Finding
+// variable key, but for variable set to "" under settings.configs.Release when input is emptyInRelease, which it
+// reports it found. keys is the path of mapping keys from the document to node.
+func checkProjectInput(node *yaml.Node, input appInput, keys []string) (found []findings.Finding, emptied bool) {
 	want := "$(" + input.variable + ")"
-	if node.Kind == yaml.MappingNode {
-		for pair := range slices.Chunk(node.Content, 2) {
-			key, value := pair[0], pair[1]
-			switch {
-			case key.Value == input.plistKey && (value.Kind != yaml.ScalarNode || value.Value != want):
-				found = append(found, makeFindingAt("ios/project.yml", key.Line, "sets "+input.plistKey+" to "+
-					value.Value+": an app takes it from "+want+" alone"))
-			case key.Value == input.variable:
-				found = append(found, makeFindingAt("ios/project.yml", key.Line, "sets "+input.variable+", which "+
-					"mise.toml's [env] and a dev task alone set"))
-			}
+	if node.Kind != yaml.MappingNode {
+		for _, child := range node.Content {
+			childFound, childEmptied := checkProjectInput(child, input, keys)
+			found, emptied = append(found, childFound...), emptied || childEmptied
 		}
+		return found, emptied
 	}
-	for _, child := range node.Content {
-		found = append(found, checkProjectInput(child, input)...)
+	for pair := range slices.Chunk(node.Content, 2) {
+		key, value := pair[0], pair[1]
+		switch {
+		case key.Value == input.plistKey && (value.Kind != yaml.ScalarNode || value.Value != want):
+			found = append(found, makeFindingAt("ios/project.yml", key.Line, "sets "+input.plistKey+" to "+
+				value.Value+": an app takes it from "+want+" alone"))
+		case key.Value == input.variable && input.emptyInRelease && value.ShortTag() == "!!str" &&
+			value.Value == "" && isReleaseSettings(keys):
+			emptied = true
+		case key.Value == input.variable:
+			found = append(found, makeFindingAt("ios/project.yml", key.Line, "sets "+input.variable+", which "+
+				"mise.toml's [env] and a dev task alone set"))
+		}
+		childFound, childEmptied := checkProjectInput(value, input, append(slices.Clip(keys), key.Value))
+		found, emptied = append(found, childFound...), emptied || childEmptied
 	}
-	return found
+	return found, emptied
+}
+
+// isReleaseSettings reports whether keys ends in settings.configs.Release, the build settings XcodeGen gives the
+// Release configuration alone.
+func isReleaseSettings(keys []string) bool {
+	return len(keys) >= 3 && slices.Equal(keys[len(keys)-3:], []string{"settings", "configs", "Release"})
 }
 
 func TestTasksKeepTheRules(t *testing.T) {
