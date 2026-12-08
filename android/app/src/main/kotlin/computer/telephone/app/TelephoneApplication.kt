@@ -2,6 +2,7 @@ package computer.telephone.app
 
 import android.app.Application
 import android.content.Context
+import android.net.ConnectivityManager
 import androidx.lifecycle.ProcessLifecycleOwner
 import computer.telephone.core.binding.GoCoreTransport
 import computer.telephone.core.client.CoreAPIClient
@@ -30,12 +31,11 @@ class TelephoneApplication : Application() {
     override fun onCreate() {
         super.onCreate()
         val transport = GoCoreTransport(DeviceHost(File(noBackupFilesDir, "secrets"), KeystoreKeys()))
-        coreStart =
-            CoreStart(
-                lifecycle = LifecycleServiceClient(transport),
-                core = CoreAPIClient(transport),
-                process = ProcessLifecycleOwner.get().lifecycle,
-            )
-        MainScope().launch { coreStart.start(File(noBackupFilesDir, "core"), BuildConfig.SERVER_URL) }
+        val main = MainScope()
+        val calls = LifecycleCalls(LifecycleServiceClient(transport), main)
+        coreStart = CoreStart(calls, CoreAPIClient(transport))
+        ProcessLifecycleOwner.get().lifecycle.addObserver(calls)
+        reportDefaultNetwork(getSystemService(ConnectivityManager::class.java), calls)
+        main.launch { coreStart.start(File(noBackupFilesDir, "core"), BuildConfig.SERVER_URL) }
     }
 }

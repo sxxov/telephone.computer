@@ -2,6 +2,9 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
+    <!-- The default network's callback, which the core's NetworkChanged reports. -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+
     <!-- No backup and no device transfer: source sessions, keys and raw history stay on this phone (C21, C102). The
          rules exclude everything for the Android versions that read them, and allowBackup covers the rest.
          tools:targetApi is the newest API level an attribute here needs: 33, for predictive back. -->
