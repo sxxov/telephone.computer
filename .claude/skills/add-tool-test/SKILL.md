@@ -12,7 +12,8 @@ description: Write a test of our tooling: a Go analyzer, a Kotlin rule, an arch 
 3. Analyzer: `analysistest`, `// want` marks in `testdata/src/<pkg>`; build-excluded files:
    `tools/internal/driver/marks.go`, whose line holds a mark for each finding there: `// want "a" // want "b"`. A run
    that must fail: `analysistest.Run` with a recording `analysistest.Testing` (`shared/harness/sink#T`), over a second
-   root (`testdata/<case>/src`), asserting the error it records.
+   root (`testdata/<case>/src`), asserting the error it records. Some fixtures are unformatted on purpose (a
+   suppression or a bypass the rule must find), so format only the files you wrote: `gofmt -w tools` rewrites them.
 4. A test that hands go list a folder of its testdata (`analysistest.Run`,
    `tools/internal/workspace/package.go#ListPackages`, `tools/internal/driver/driver.go#Run`): name the folder through
    `tools/internal/fixture/listed.go#PrepareListed`, which `tools/lint/listed` enforces.
