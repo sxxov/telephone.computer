@@ -8,7 +8,10 @@ description: Serve a core API service (a `service` in schema/core/v1) from its o
 ## Steps
 1. Declare the service and its methods in `schema/core/v1/<name>.proto`, in a commit of their own, and run
    `mise run gen`: `corev1.Services` gains a field and the generator an `Unimplemented<Name>Service`, which the root
-   sets until the package exists. The generator holds each message to what the apps' types can say
+   sets until the package exists. That commit carries what gen writes from it and the root's stub, as `check:gen`
+   holds every gen/ folder to schema/ at each commit; callers come after. A server enum the apps read joins
+   `buf.gen.apps.yaml`: its file in the input paths, its full name in both plugins' types; the core template's inputs
+   would give Go a second descriptor tree of it. The generator holds each message to what the apps' types can say
    (`tools/cmd/codegen/codegen.go#checkMessage`): a oneof is the only member of its message, so a row with a oneof and
    other fields wraps the oneof in a message of its own; a message or timestamp that may be absent is `optional`, as
    `last_activity_at` in `schema/core/v1/inbox.proto`, which the apps read as absent; and a message field added to an
