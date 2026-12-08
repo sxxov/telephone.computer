@@ -548,8 +548,34 @@ data class InboxRow(
     }
 }
 
-// InboxPreview is a chat row's newest message, or that it has none.
+// InboxPreview is a chat row's newest message, its unsent draft, or that it has neither.
 sealed interface InboxPreview {
+    // Draft is what the user left unsent in the chat's composer, which a row shows in place of the newest message.
+    data class Draft(
+        // The draft's text.
+        val text: String = "",
+    ) : InboxPreview {
+        override fun toString(): String = "Draft(text=[redacted])"
+
+        companion object : ProtoCodec<InboxPreview.Draft> {
+            override fun read(r: ProtoReader): InboxPreview.Draft {
+                var text = ""
+                while (true) {
+                    val tag = r.next() ?: break
+                    when (tag ushr 3) {
+                        1 -> text = r.string()
+                        else -> r.skip(tag)
+                    }
+                }
+                return InboxPreview.Draft(text = text)
+            }
+
+            override fun write(w: ProtoWriter, value: InboxPreview.Draft) {
+                w.string(1, value.text)
+            }
+        }
+    }
+
     // Message is the newest message.
     data class Message(
         // The message, whose sender_name is its sender's in a group, and empty in a direct chat.
@@ -590,6 +616,7 @@ sealed interface InboxPreview {
                 when (tag ushr 3) {
                     1 -> value = r.message(InboxPreview.Message)
                     2 -> { r.skip(tag); value = InboxPreview.Empty }
+                    3 -> value = r.message(InboxPreview.Draft)
                     else -> r.skip(tag)
                 }
             }
@@ -600,6 +627,7 @@ sealed interface InboxPreview {
             when (value) {
                 is InboxPreview.Message -> w.message(1, value, InboxPreview.Message)
                 InboxPreview.Empty -> w.empty(2)
+                is InboxPreview.Draft -> w.message(3, value, InboxPreview.Draft)
             }
         }
     }

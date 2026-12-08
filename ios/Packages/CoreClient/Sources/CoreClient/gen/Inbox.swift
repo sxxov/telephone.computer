@@ -264,12 +264,24 @@ public struct InboxRow: ObservedRow {
     }
 }
 
-/// InboxPreview is a chat row's newest message, or that it has none.
+/// InboxPreview is a chat row's newest message, its unsent draft, or that it has neither.
 public enum InboxPreview: Hashable, Sendable {
     /// Message is the newest message.
     case message(Message)
     /// Empty says the chat has no message on the phone.
     case empty
+    /// Draft is what the user left unsent in the chat's composer, which a row shows in place of the newest message.
+    case draft(Draft)
+
+    /// Draft is what the user left unsent in the chat's composer, which a row shows in place of the newest message.
+    public struct Draft: Hashable, Sendable {
+        /// The draft's text.
+        public var text: String
+
+        public init(text: String = "") {
+            self.text = text
+        }
+    }
 
     /// Message is the newest message.
     public struct Message: Hashable, Sendable {
@@ -683,6 +695,7 @@ extension InboxPreview: ProtoMessage {
             switch tag.field {
             case 1: value = .message(try r.message(InboxPreview.Message.self))
             case 2: try r.skip(tag.wire); value = .empty
+            case 3: value = .draft(try r.message(InboxPreview.Draft.self))
             default: try r.skip(tag.wire)
             }
         }
@@ -693,7 +706,31 @@ extension InboxPreview: ProtoMessage {
         switch self {
         case .message(let v): w.message(1, v)
         case .empty: w.empty(2)
+        case .draft(let v): w.message(3, v)
         }
+    }
+}
+
+extension InboxPreview.Draft: ProtoMessage {
+    init(proto r: inout ProtoReader) throws {
+        var text: String = ""
+        while let tag = try r.next() {
+            switch tag.field {
+            case 1: text = try r.string()
+            default: try r.skip(tag.wire)
+            }
+        }
+        self.init(text: text)
+    }
+
+    func write(to w: inout ProtoWriter) {
+        w.string(1, text)
+    }
+}
+
+extension InboxPreview.Draft: Redacting {
+    public var customMirror: Mirror {
+        Mirror(self, children: ["text": Redacted()], displayStyle: .struct)
     }
 }
 

@@ -225,12 +225,19 @@ enum ChatKind {
   CHAT_KIND_GROUP = 2;
 }
 
-// InboxPreview is a chat row's newest message, or that it has none.
+// InboxPreview is a chat row's newest message, its unsent draft, or that it has neither.
 message InboxPreview {
   // The preview.
   oneof preview {
     Message message = 1;
     Empty empty = 2;
+    Draft draft = 3;
+  }
+
+  // Draft is what the user left unsent in the chat's composer, which a row shows in place of the newest message.
+  message Draft {
+    // The draft's text.
+    string text = 1 [(privacy.v1.sensitivity) = SENSITIVITY_CONTENT];
   }
 
   // Message is the newest message.
