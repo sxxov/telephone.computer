@@ -430,28 +430,6 @@ func (q *Queries) FindOwnSender(ctx context.Context, chatID int64) (string, erro
 	return sender, err
 }
 
-const findWaitingAccount = `-- name: FindWaitingAccount :one
-SELECT a.login_id FROM chat AS c JOIN account AS a ON a.id = c.account_id
-WHERE c.id = ?1 AND EXISTS (
-  SELECT 1 FROM outbox AS o JOIN message AS m ON m.rowid = o.message_rowid
-  WHERE m.chat_id = c.id AND m.status = ?2
-)
-`
-
-type FindWaitingAccountParams struct {
-	ChatID  int64
-	Waiting core.MessageStatus
-}
-
-// FindWaitingAccount returns the account of a chat that holds a send waiting for that account to connect: a later send
-// to the chat waits behind it.
-func (q *Queries) FindWaitingAccount(ctx context.Context, arg FindWaitingAccountParams) (string, error) {
-	row := q.db.QueryRowContext(ctx, findWaitingAccount, arg.ChatID, arg.Waiting)
-	var login_id string
-	err := row.Scan(&login_id)
-	return login_id, err
-}
-
 const forgetCopiesOf = `-- name: ForgetCopiesOf :exec
 UPDATE message SET quote_sender = '', quote_from_me = 0, quote_text = '', quote_media_json = ''
 WHERE chat_id = ?1 AND reply_to = ?2
@@ -556,6 +534,27 @@ type HoldsDeletedParams struct {
 // HoldsDeleted reports whether a chat holds a message deleted for everyone: a part of it is a tombstone.
 func (q *Queries) HoldsDeleted(ctx context.Context, arg HoldsDeletedParams) (bool, error) {
 	row := q.db.QueryRowContext(ctx, holdsDeleted, arg.ChatID, arg.SourceID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
+const holdsWaitingSend = `-- name: HoldsWaitingSend :one
+SELECT EXISTS (
+  SELECT 1 FROM outbox AS o JOIN message AS m ON m.rowid = o.message_rowid
+  WHERE m.chat_id = ?1 AND m.status = ?2
+)
+`
+
+type HoldsWaitingSendParams struct {
+	ChatID  int64
+	Waiting core.MessageStatus
+}
+
+// HoldsWaitingSend is whether a chat holds a send waiting for its account to connect: a later send to the chat
+// waits behind it.
+func (q *Queries) HoldsWaitingSend(ctx context.Context, arg HoldsWaitingSendParams) (bool, error) {
+	row := q.db.QueryRowContext(ctx, holdsWaitingSend, arg.ChatID, arg.Waiting)
 	var exists bool
 	err := row.Scan(&exists)
 	return exists, err

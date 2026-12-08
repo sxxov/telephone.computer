@@ -312,13 +312,12 @@ UPDATE message SET status = @waiting WHERE rowid = @rowid AND status = @pending;
 -- name: ReadChatAccount :one
 SELECT a.login_id, a.state FROM chat AS c JOIN account AS a ON a.id = c.account_id WHERE c.id = @chat_id;
 
--- FindWaitingAccount returns the account of a chat that holds a send waiting for that account to connect: a later send
--- to the chat waits behind it.
--- name: FindWaitingAccount :one
-SELECT a.login_id FROM chat AS c JOIN account AS a ON a.id = c.account_id
-WHERE c.id = @chat_id AND EXISTS (
+-- HoldsWaitingSend is whether a chat holds a send waiting for its account to connect: a later send to the chat
+-- waits behind it.
+-- name: HoldsWaitingSend :one
+SELECT EXISTS (
   SELECT 1 FROM outbox AS o JOIN message AS m ON m.rowid = o.message_rowid
-  WHERE m.chat_id = c.id AND m.status = @waiting
+  WHERE m.chat_id = @chat_id AND m.status = @waiting
 );
 
 -- FindNextWaitingSend returns the first send, in the order the user made them, that waits for an account to connect.

@@ -8,6 +8,7 @@ package whatsapp
 import (
 	"go.mau.fi/mautrix-whatsapp/pkg/connector"
 	"maunium.net/go/mautrix/bridgev2"
+	"maunium.net/go/mautrix/bridgev2/status"
 
 	"telephone.computer/core/bridge"
 	"telephone.computer/core/networks/whatsapp/config"
@@ -15,12 +16,22 @@ import (
 )
 
 // New is WhatsApp as the core's network: mautrix-whatsapp's connector and the bridge under the config package's
-// configs, the liveness probe, and what the phone has handed over of each chat's history (history); its clients dial as
-// bridgev2's default does (bridge.Connector.GetHTTPClientSettings). Its connector is the only one the core builds a
+// configs, the liveness probe, what the phone has handed over of each chat's history (history), and the state its client
+// reports while connected with the phone long unseen (isLiveWithPhoneOffline); its clients dial as bridgev2's default
+// does (bridge.Connector.GetHTTPClientSettings). Its connector is the only one the core builds a
 // WhatsApp bridge over, so no WhatsApp bridge exists without libsignal's logger routed to the core's (whatsApp.Init).
 func New() *bridge.Network {
 	network := &connector.WhatsAppConnector{Config: config.BuildNetwork()}
-	return &bridge.Network{Connector: whatsApp{network}, Config: config.BuildBridge(), Probe: probe, History: history}
+	return &bridge.Network{Connector: whatsApp{network}, Config: config.BuildBridge(), Probe: probe, History: history,
+		Live: isLiveWithPhoneOffline}
+}
+
+// isLiveWithPhoneOffline reports whether a state is the Connected mautrix-whatsapp's client rewrites when the account's
+// phone has not been seen for 12 days (WhatsAppClient.FillBridgeState): a transient disconnect with wa-phone-offline,
+// reported while the connection is up and WhatsApp still takes this device's sends. Upstream marks the rewrite as
+// wrong in a TODO.
+func isLiveWithPhoneOffline(state status.BridgeState) bool {
+	return state.StateEvent == status.StateTransientDisconnect && state.Error == connector.WAPhoneOffline
 }
 
 // whatsApp is mautrix-whatsapp's connector, whose Init first routes libsignal's process-wide logger to the bridge's,

@@ -18,6 +18,7 @@ import (
 	signal "go.mau.fi/libsignal/logger"
 	"go.mau.fi/mautrix-whatsapp/pkg/connector"
 	"go.mau.fi/mautrix-whatsapp/pkg/waid"
+	"go.mau.fi/util/jsontime"
 	"go.mau.fi/whatsmeow"
 	"go.mau.fi/whatsmeow/proto/waE2E"
 	"go.mau.fi/whatsmeow/types"
@@ -25,7 +26,9 @@ import (
 	waLog "go.mau.fi/whatsmeow/util/log"
 	"google.golang.org/protobuf/proto"
 	"maunium.net/go/mautrix/bridgev2"
+	"maunium.net/go/mautrix/bridgev2/database"
 	"maunium.net/go/mautrix/bridgev2/networkid"
+	"maunium.net/go/mautrix/bridgev2/status"
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
 
@@ -785,4 +788,30 @@ func readChatParts(t *testing.T, started started, chat int64) []coredb.Message {
 		t.Fatal(err)
 	}
 	return parts
+}
+
+// mautrix-whatsapp's client reports a connection whose phone was last seen 13 days ago as a transient disconnect with
+// wa-phone-offline (WhatsAppClient.FillBridgeState), and the bridge reads that state as live. A dropped socket's and a
+// missed keepalive's transient disconnects are not, nor is the Connected of a phone seen lately, which is reported
+// as it is.
+func TestAConnectionWhosePhoneIsLongUnseenIsLive(t *testing.T) {
+	away := &connector.WhatsAppClient{UserLogin: &bridgev2.UserLogin{UserLogin: &database.UserLogin{
+		Metadata: &waid.UserLoginMetadata{PhoneLastSeen: jsontime.Unix{Time: time.Now().Add(-13 * 24 * time.Hour)}}}}}
+	if reported := away.FillBridgeState(status.BridgeState{StateEvent: status.StateConnected}); !isLiveWithPhoneOffline(
+		reported) {
+		t.Errorf("a connection whose phone is long unseen reports %s (%s), which is not live", reported.StateEvent,
+			reported.Error)
+	}
+	for _, code := range []status.BridgeStateErrorCode{connector.WADisconnected, connector.WAKeepaliveTimeout} {
+		if dropped := (status.BridgeState{StateEvent: status.StateTransientDisconnect, Error: code}); isLiveWithPhoneOffline(
+			dropped) {
+			t.Errorf("a transient disconnect with %s is live, want it not", code)
+		}
+	}
+	seen := &connector.WhatsAppClient{UserLogin: &bridgev2.UserLogin{UserLogin: &database.UserLogin{
+		Metadata: &waid.UserLoginMetadata{PhoneLastSeen: jsontime.Unix{Time: time.Now().Add(-time.Hour)}}}}}
+	if reported := seen.FillBridgeState(status.BridgeState{StateEvent: status.StateConnected}); reported.StateEvent !=
+		status.StateConnected {
+		t.Errorf("a connection whose phone was seen an hour ago reports %s, want it connected", reported.StateEvent)
+	}
 }

@@ -50,8 +50,10 @@ type Connector struct {
 	dial   *exhttp.ClientSettings
 	// turn is the outbox's door (runInTurn): it holds when the next send may go, and a dispatch takes it while it runs.
 	turn chan time.Time
-	// holds is, per login, whether the outbox holds its sends until it connects.
+	// holds is, per login, whether the outbox holds its sends until it connects, and live the states besides Connected
+	// and Backfilling in which the network's client says its connection is up (SetLiveState), or nil for none.
 	holds outboxHolds
+	live  LiveState
 	// media is the directory of the files the user sends from this device (OutboxFile.Staged), and stagedLimit the
 	// largest file WriteStaged writes there: StagedLimit, which a test lowers.
 	media       string
@@ -70,8 +72,19 @@ var (
 // bridgev2 expects no error back.
 func New(s *store.Store, media string, log *slog.Logger) *Connector {
 	c := &Connector{store: s, log: log, turn: make(chan time.Time, 1), media: media,
-		stagedLimit: StagedLimit, history: newHistory(), holds: outboxHolds{held: map[networkid.UserLoginID]bool{}}}
+		stagedLimit: StagedLimit, history: newHistory(), holds: newOutboxHolds()}
 	c.turn <- time.Time{}
+	return c
+}
+
+// LiveState reports whether a login whose client reported state has its connection up, though the state is neither
+// Connected nor Backfilling: a network whose client reports a live connection as another state says which here.
+type LiveState func(state status.BridgeState) bool
+
+// SetLiveState sets the states, besides Connected and Backfilling, in which the network's client has its connection
+// up, and returns c.
+func (c *Connector) SetLiveState(live LiveState) *Connector {
+	c.live = live
 	return c
 }
 
@@ -139,25 +152,27 @@ func (c *Connector) NewUserIntent(_ context.Context, user id.UserID, token strin
 func (c *Connector) BotIntent() bridgev2.MatrixAPI { return &intent{c: c, mxid: botID} }
 
 // SendBridgeStatus records a login's state on its account. The bridge's own state, which names no login, is not
-// recorded. A login that is connected wakes the sends left waiting for it (wakeOutbox), if any. The outbox holds the
-// sends of a login in any other state, but one signed out, which no connection ends: bridgev2 refuses its sends, and
-// they fail (writeSendOutcome).
+// recorded. A login that is connected, Connected, Backfilling or in a state the network calls live (SetLiveState), lets
+// its sends go and wakes those left waiting for it (wakeOutbox), if any, unless the lifecycle has parked it
+// (outboxHolds). The outbox holds the sends of a login in any other state, but one signed out, which no connection
+// ends: bridgev2 refuses its sends, and they fail (writeSendOutcome).
 func (c *Connector) SendBridgeStatus(ctx context.Context, state *status.BridgeState) error {
 	if state.UserID == "" || state.RemoteID == "" {
 		return nil
 	}
-	connected := state.StateEvent == status.StateConnected || state.StateEvent == status.StateBackfilling
+	connected := state.StateEvent == status.StateConnected || state.StateEvent == status.StateBackfilling ||
+		c.live != nil && c.live(*state)
 	waits := false
 	err := c.write(ctx, "bridge status", func(q *coredb.Queries) error {
 		// Set in the write that finds the waiting sends, as SendViaOutbox and flushWaitingSends read it in theirs.
-		c.holds.setHold(state.RemoteID, !connected && !isSignedOut(state.StateEvent))
+		c.holds.setReported(state.RemoteID, !connected && !isSignedOut(state.StateEvent))
 		account, err := q.ReadAccount(ctx, coredb.ReadAccountParams{Network: c.readNetworkID(),
 			LoginID: string(state.RemoteID)})
 		if err != nil {
 			return err
 		}
 		if err := q.SetAccountState(ctx, coredb.SetAccountStateParams{ID: account, State: string(state.StateEvent),
-			Name: state.RemoteName}); err != nil || !connected {
+			Name: state.RemoteName}); err != nil || !connected || c.holds.isHeld(state.RemoteID) {
 			return err
 		}
 		_, waiting := store.ReadOutboxStatuses()
@@ -403,13 +418,15 @@ func Stop(br *bridgev2.Bridge) {
 }
 
 // Network is the connector, bridge configuration and liveness probe supplied by a network package, how its clients
-// dial (nil for bridgev2's default), and what it tells of its chats' history beyond bridgev2's (History).
+// dial (nil for bridgev2's default), what it tells of its chats' history beyond bridgev2's (History), and the states
+// besides Connected and Backfilling in which its client's connection is up (LiveState; nil for none).
 type Network struct {
 	Connector bridgev2.NetworkConnector
 	Config    *bridgeconfig.BridgeConfig
 	Probe     Probe
 	Dial      *exhttp.ClientSettings
 	History   History
+	Live      LiveState
 }
 
 // Probe proves a login's connection alive by a round trip to its network: the one thing a network package adds to
@@ -436,7 +453,7 @@ func Open(ctx context.Context, dir string, s *store.Store, network *Network, log
 	if err := os.MkdirAll(sending, 0700); err != nil {
 		return nil, nil, errors.Join(err, db.Close())
 	}
-	matrix := New(s, sending, log).SetHistory(network.History)
+	matrix := New(s, sending, log).SetHistory(network.History).SetLiveState(network.Live)
 	if network.Dial != nil {
 		matrix.SetDialSettings(*network.Dial)
 	}

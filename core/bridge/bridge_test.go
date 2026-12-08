@@ -74,6 +74,9 @@ type world struct {
 	offline atomic.Bool
 	// refused, if set, runs each time the login says it is not logged in, before bridgev2 has its answer.
 	refused func()
+	// live is the states besides Connected and Backfilling in which the network calls its client's connection up, or
+	// nil for none.
+	live LiveState
 }
 
 var (
@@ -184,7 +187,7 @@ func startLogging(ctx context.Context, s *store.Store, upstream *sql.DB, n *worl
 	error,
 ) {
 	logged := &sink.Writer{}
-	matrix := New(s, n.media, logging.New(io.MultiWriter(logged, side)))
+	matrix := New(s, n.media, logging.New(io.MultiWriter(logged, side))).SetLiveState(n.live)
 	testnet := &network.Connector{ID: testNetwork,
 		Client: func(*bridgev2.UserLogin) bridgev2.NetworkAPI { return client{n} }}
 	built, err := Build(upstream, matrix, testnet, BuildConfig(),

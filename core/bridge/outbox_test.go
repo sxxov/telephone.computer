@@ -653,6 +653,96 @@ func TestASendRefusedAsItsLoginConnectsGoesOnceItWaits(t *testing.T) {
 	})
 }
 
+// startCounting starts a bridge of n, whose network takes each message the user sends from this device as s1, s2 and
+// so on, appending its body to went, and has the network send the user's chat its first message.
+func startCounting(t *testing.T, n *world, went *[]string) *bridged {
+	n.send = func(msg *bridgev2.MatrixMessage) (*bridgev2.MatrixMessageResponse, error) {
+		*went = append(*went, msg.Content.Body)
+		return &bridgev2.MatrixMessageResponse{DB: &database.Message{
+			ID: networkid.MessageID(fmt.Sprintf("s%d", len(*went))), SenderID: me.Sender, Timestamp: deriveEventTime(9),
+		}}, nil
+	}
+	b, err := start(t.Context(), coreSQLite.Open(t), network.Database.Open(t), n)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(b.bridge.Stop)
+	if err := b.send(makeMessage(dm, "m1", alice, 1, makeText("hi"))); err != nil {
+		t.Fatal(err)
+	}
+	return b
+}
+
+// reportState has the login report a state, as bridgev2 delivers one, with the error code given, or "" for none.
+func (b *bridged) reportState(t *testing.T, state status.BridgeStateEvent, code status.BridgeStateErrorCode) {
+	reported := status.BridgeState{StateEvent: state, Error: code}.Fill(b.login)
+	if err := b.bridge.Matrix.SendBridgeStatus(t.Context(), &reported); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// A Connected that bridgev2 delivers after the lifecycle disconnected the login lets no send go to the disconnected
+// client: bridgev2 delivers a state after the call that sent it, and retries one this side failed to write. The send
+// waits until the lifecycle connects the login again and it reports itself connected, then goes once.
+func TestAConnectedDeliveredAfterTheLifecycleDisconnectsLetsNoSendGo(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		var went []string
+		b := startCounting(t, &world{}, &went)
+		b.matrix.HoldOutbox(b.login.ID)
+		b.reportState(t, status.StateConnected, "")
+		if err := b.sendFromApp(t.Context(), dm, 9, "hello"); err != nil {
+			t.Fatal(err)
+		}
+		synctest.Wait()
+		waits := []coredb.Message{expectReadRow("m1", 1, "hi"), expectWaitingRow(9, "hello")}
+		got, err := b.readChatRows(t.Context(), dm)
+		if err != nil || !reflect.DeepEqual(got.parts, waits) || len(went) != 0 {
+			t.Errorf("disconnected: parts %+v, %v and the network had %q; want %+v and nothing", got.parts, err, went,
+				waits)
+		}
+
+		b.matrix.ReleaseOutbox(b.login.ID)
+		b.reportState(t, status.StateConnected, "")
+		// The send goes in its turn at the door, sendGap after the last.
+		time.Sleep(sendGap)
+		synctest.Wait()
+		want := []coredb.Message{expectReadRow("m1", 1, "hi"), expectSentRow("s1", 9, "hello")}
+		if got, err = b.readChatRows(t.Context(), dm); err != nil || !reflect.DeepEqual(got.parts, want) ||
+			!reflect.DeepEqual(went, []string{"hello"}) {
+			t.Errorf("connected: parts %+v, %v and the network had %q; want %+v and hello", got.parts, err, went, want)
+		}
+	})
+}
+
+// A login whose client reports its live connection as another state, one the network names (LiveState), keeps its
+// sends going, as mautrix-whatsapp reports a connection whose phone has long been unseen; the same state with another
+// error holds them.
+func TestASendOfALoginInAStateTheNetworkCallsLiveGoes(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		const phoneAway status.BridgeStateErrorCode = "phone-away"
+		var went []string
+		b := startCounting(t, &world{live: func(state status.BridgeState) bool { return state.Error == phoneAway }},
+			&went)
+		b.reportState(t, status.StateTransientDisconnect, phoneAway)
+		if err := b.sendFromApp(t.Context(), dm, 9, "hello"); err != nil {
+			t.Fatal(err)
+		}
+		b.reportState(t, status.StateTransientDisconnect, "")
+		if err := b.sendFromApp(t.Context(), dm, 10, "bye"); err != nil {
+			t.Fatal(err)
+		}
+		synctest.Wait()
+		want := []coredb.Message{expectReadRow("m1", 1, "hi"), expectSentRow("s1", 9, "hello"),
+			expectWaitingRow(10, "bye")}
+		got, err := b.readChatRows(t.Context(), dm)
+		if err != nil || !reflect.DeepEqual(got.parts, want) || !reflect.DeepEqual(went, []string{"hello"}) {
+			t.Errorf("parts %+v, %v and the network had %q; want %+v and hello", got.parts, err, went, want)
+		}
+	})
+}
+
 // A file the user sends from this device reaches the network's connector as a Matrix client sends one: of its kind,
 // its body the caption or, with none, the file's name, with the file's name, type, size and pixels; and the connector
 // reads the file from this device through its content URI. The send's row holds the caption as its text and the media
