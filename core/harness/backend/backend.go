@@ -15,11 +15,15 @@ import (
 	"time"
 
 	"connectrpc.com/connect"
+	"github.com/go-jose/go-jose/v4"
+	"github.com/go-jose/go-jose/v4/jwt"
 	"google.golang.org/protobuf/proto"
 
+	"telephone.computer/shared/digest"
 	apiv1 "telephone.computer/shared/gen/api/v1"
 	"telephone.computer/shared/gen/api/v1/apiv1connect"
 	"telephone.computer/shared/harness/stub"
+	"telephone.computer/shared/identity/dev"
 	"telephone.computer/shared/refusal"
 )
 
@@ -173,6 +177,35 @@ func ExpectSignIn(check func(*apiv1.SignInRequest) error, res stub.Response) stu
 			}
 			return check(req)
 		}, res)
+}
+
+// CheckDevToken returns the subject token names when it is a dev token (shared/identity/dev) signed with key, for
+// dev.Issuer and dev.Audience, valid at now, carrying the digest of nonce, as our server checks a dev sign-in. It
+// allows no clock skew: the core that signs and the test that checks read one clock.
+func CheckDevToken(key []byte, token, nonce string, now time.Time) (string, error) {
+	tok, err := jwt.ParseSigned(token, []jose.SignatureAlgorithm{jose.HS256})
+	if err != nil {
+		return "", err
+	}
+	var got struct {
+		jwt.Claims
+		Nonce string `json:"nonce"`
+	}
+	if err := tok.Claims(key, &got); err != nil {
+		return "", err
+	}
+	switch {
+	case got.Issuer != dev.Issuer:
+		return "", fmt.Errorf("the dev token names the issuer %q", got.Issuer)
+	case got.Expiry == nil:
+		return "", errors.New("the dev token never expires")
+	case got.Nonce != digest.Sum(digest.SignInNonce, nonce):
+		return "", errors.New("the dev token carries another nonce's digest")
+	}
+	if err := got.ValidateWithLeeway(jwt.Expected{AnyAudience: []string{dev.Audience}, Time: now}, 0); err != nil {
+		return "", err
+	}
+	return got.Subject, nil
 }
 
 // AnswerSignIn is the server signing a device in with the session token it issued.

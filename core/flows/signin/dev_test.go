@@ -25,8 +25,8 @@ const devKey = "k-" + sink.Sentinel
 
 // A local dev build signs in as the dev user with no provider: the core signs the dev token itself with the key Start
 // held, for the nonce whose digest it answered BeginSignIn with, and the app's native answer carries no token. Our
-// server is sent a token the shared dev provider checks with that key as the dev user's, with that nonce, and the
-// session starts as a native one does.
+// server is sent a token that its stand-in (backend.CheckDevToken) checks with that key as the dev user's, with that
+// nonce, and the session starts as a native one does.
 func TestADevBuildSignsInAsTheDevUser(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
@@ -83,11 +83,11 @@ func TestABuildWithNoDevKeyRefusesTheDevSignIn(t *testing.T) {
 }
 
 // checkDevSignIn passes a SignIn through the dev provider that names the device as Start described it, whose token
-// the dev provider checks with devKey, now, as the dev user's, for the nonce sent, whose digest is the one
+// backend.CheckDevToken passes with devKey, now, as the dev user's, for the nonce sent, whose digest is the one
 // BeginSignIn answered, as *digested holds it once the test began the attempt.
 func checkDevSignIn(digested *string) func(*apiv1.SignInRequest) error {
 	return func(req *apiv1.SignInRequest) error {
-		subject, err := dev.Check([]byte(devKey), req.GetIdToken(), req.GetNonce(), time.Now())
+		subject, err := backend.CheckDevToken([]byte(devKey), req.GetIdToken(), req.GetNonce(), time.Now())
 		switch {
 		case req.GetProvider() != apiv1.Provider_PROVIDER_DEV:
 			return fmt.Errorf("the sign-in names %v", req.GetProvider())

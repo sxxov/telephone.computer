@@ -1,35 +1,45 @@
 package dev
 
 import (
-	"errors"
+	"reflect"
 	"testing"
 	"time"
+
+	"github.com/go-jose/go-jose/v4"
+	"github.com/go-jose/go-jose/v4/jwt"
+
+	"telephone.computer/shared/digest"
 )
 
-// A token Sign makes passes Check with the same key and nonce while it lasts, and names its subject; another key,
-// another nonce, or a time past its expiry refuses it.
-func TestCheckPassesOnlyTheTokenSignMadeForItsNonce(t *testing.T) {
+// A token Sign makes verifies with its key alone, and carries the dev provider's issuer and audience, the subject,
+// the times it was issued and expires lifetime later, the digest of the nonce, and the email as verified.
+func TestSignMakesATokenForItsSubjectNonceAndKey(t *testing.T) {
 	t.Parallel()
 	key := []byte("0123456789abcdef0123456789abcdef")
 	issued := time.Date(2026, 12, 9, 12, 0, 0, 0, time.UTC)
-	token, err := Sign(key, Subject, "", "the-nonce", issued)
+	token, err := Sign(key, Subject, "dev@telephone.test", "the-nonce", issued)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got, err := Check(key, token, "the-nonce", issued.Add(time.Minute)); err != nil || got != Subject {
-		t.Errorf("Check = %q, %v; want %q", got, err, Subject)
+	tok, err := jwt.ParseSigned(token, []jose.SignatureAlgorithm{jose.HS256})
+	if err != nil {
+		t.Fatal(err)
 	}
-	for name, tc := range map[string]struct {
-		key   []byte
-		nonce string
-		at    time.Time
-	}{
-		"another key":     {key: []byte("fedcba9876543210fedcba9876543210"), nonce: "the-nonce", at: issued},
-		"another nonce":   {key: key, nonce: "another-nonce", at: issued},
-		"past its expiry": {key: key, nonce: "the-nonce", at: issued.Add(lifetime + leeway + time.Second)},
-	} {
-		if got, err := Check(tc.key, token, tc.nonce, tc.at); !errors.Is(err, ErrRefused) {
-			t.Errorf("%s: Check = %q, %v; want ErrRefused", name, got, err)
-		}
+	if tok.Claims([]byte("fedcba9876543210fedcba9876543210"), &claims{}) == nil {
+		t.Error("the token verifies with another key")
+	}
+	var got claims
+	if err := tok.Claims(key, &got); err != nil {
+		t.Fatal(err)
+	}
+	want := claims{
+		Claims: jwt.Claims{
+			Issuer: Issuer, Audience: jwt.Audience{Audience}, Subject: Subject,
+			IssuedAt: jwt.NewNumericDate(issued), Expiry: jwt.NewNumericDate(issued.Add(lifetime)),
+		},
+		Nonce: digest.Sum(digest.SignInNonce, "the-nonce"), Email: "dev@telephone.test", EmailVerified: true,
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("the token's claims = %+v; want %+v", got, want)
 	}
 }
