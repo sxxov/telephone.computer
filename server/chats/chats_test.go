@@ -416,7 +416,7 @@ func TestARestartBetweenTheTwoTransactionsAppliesTheReceipt(t *testing.T) {
 	t.Parallel()
 	dir, bucket := killer.MakeParentDir(t), killer.MakeParentDir(t)
 	killer.Crash(t, dir, func(t testing.TB, dir string) {
-		h := boot(t, dir, t.TempDir())
+		h := boot(t, dir, filepath.Join(dir, "child-bucket"))
 		ctx := h.signIn(t)
 		locked, err := sql.Open("sqlite", filepath.Join(dir, store.ControlFile))
 		if err != nil {

@@ -56,7 +56,7 @@ func TestCrashReportsAnyEndButSIGKILLWithTheChildsOutput(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			path, parent := filepath.Join(t.TempDir(), "left"), &sink.T{TB: t}
+			path, parent := filepath.Join(MakeParentDir(t), "left"), &sink.T{TB: t}
 			Crash(parent, path, tc.child)
 			t.Log("past Crash") // a child that stopped at Crash never logs this
 			reports := parent.End()
@@ -82,7 +82,7 @@ func TestCrashReportsAnyEndButSIGKILLWithTheChildsOutput(t *testing.T) {
 // at the first Crash, and never reach its own.
 func TestASecondDeathInOneTestIsReported(t *testing.T) {
 	t.Parallel()
-	dir, parent := t.TempDir(), &sink.T{TB: t}
+	dir, parent := MakeParentDir(t), &sink.T{TB: t}
 	Crash(parent, filepath.Join(dir, "first"), func(testing.TB, string) {})
 	Crash(parent, filepath.Join(dir, "second"), func(t testing.TB, _ string) { t.Errorf("the second child ran") })
 	if reports := parent.End(); len(reports) != 1 || !strings.Contains(reports[0], "dies once") {
