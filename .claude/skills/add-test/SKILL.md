@@ -22,8 +22,12 @@ description: Write a test of product code, named for the behaviour and placed by
    - time: run the case in `synctest.Test`, whose clock starts at 2000-01-01 UTC and moves only when every goroutine
      in it waits; a `time.Sleep` there advances it at once. A fake it calls talks over `net.Pipe`, never a socket. A
      package whose tests sign or parse a JWT runs every test in a bubble: Go's `WaitGroup.Wait` crashes outside one on
-     a group a bubble made, and go-jose's encoder cache makes one (`server/push/apns/apns_test.go`);
-   - SQLite: a package variable `templates.New(open)` of the product's opener; `Open(t)` per test, in its bubble;
+     a group a bubble made, and go-jose's encoder cache makes one (`server/push/apns/apns_test.go`). A rule on age
+     takes its times from the bubble's clock, never a replay's recorded dates
+     (`core/networks/whatsapp/history_test.go#TestAnOldWhatsAppChatKeepsItsUnreadCountAtPairing`);
+   - SQLite: a package variable `templates.New(open)` of the product's opener; `Open(t)` per test, in its bubble.
+     bridgev2's own file is `core/harness/network/database.go#Database`, opened as the app opens it, foreign keys on:
+     a chat a case makes names its members, the user too, whose rows bridgev2's reactions reference;
    - HTTP: hand `stub.New(t, exchanges...)` to the code as its client, with bodies from generated types, or
      `Expect` for a body that differs on every send. A server in the bubble runs on `httptest.NewTestServer`;
    - OpenAI: `stub.ReplayCassette(t, "testdata/<name>.json")` on synthetic inputs, never a real chat, recorded once with
@@ -66,7 +70,11 @@ description: Write a test of product code, named for the behaviour and placed by
   over the booted server and its Connect clients.
 - `server/chats/chats_race_test.go#TestRacingWindowsOfOneChat`: L4, racing uploads. C21:
   `server/chats/chats_test.go#TestASpendLimitKeepsTheWindow`.
-- Code that drives bridgev2, at L1: bridgev2's own Bridge in a test, `core/harness/network/network.go#Start`.
+- Code that drives bridgev2, at L1: bridgev2's own Bridge in a test, `core/harness/network/network.go#Start`. A flag
+  no network's connector emits yet is sent as bridgev2's event content, parsed and raw:
+  `core/bridge/intent_test.go#TestAMessageRedactionLeavesWhatItsContentCallsFor`.
+- A typed refusal, its detail read as a client decodes it:
+  `server/flows/signin/signin_test.go#TestOnlyALostSessionAnswersSignedOut` (`shared/refusal/refusal.go#FindSignedOut`).
 - The harness: `shared/harness/templates/templates.go#Template` (over `store.OpenControl`),
   `shared/harness/sink/sink.go#Clean` (and `FindSentinel`), `shared/harness/stub/stub.go#ReplayCassette` (and `Expect`),
   `core/harness/golden/golden.go#Check` (and `EncodeHex`), `server/harness/disk` and `server/harness/endpoint`;
