@@ -70,7 +70,7 @@ func BenchmarkADeleteForEveryone(b *testing.B) {
 						b.Fatal(err)
 					}
 					deleted := func(q *coredb.Queries) error {
-						return q.DeletePart(context.Background(), coredb.DeletePartParams{ChatID: seedChatID,
+						return q.MarkPartDeleted(context.Background(), coredb.MarkPartDeletedParams{ChatID: seedChatID,
 							SourceID: sql.NullString{String: fmt.Sprintf("3EB0%016X", n), Valid: true}})
 					}
 					if how != "Erase, then a message's write" {

@@ -93,7 +93,7 @@ func dumpIndex(ctx context.Context, s *Store) (string, error) {
 var oldTextChanges = map[string]func(*coredb.Queries, int64) error{
 	"deleted": func(q *coredb.Queries, rowid int64) error { return q.DeleteMessage(context.Background(), rowid) },
 	"deleted for everyone": func(q *coredb.Queries, _ int64) error {
-		return q.DeletePart(context.Background(), coredb.DeletePartParams{ChatID: seedChatID,
+		return q.MarkPartDeleted(context.Background(), coredb.MarkPartDeletedParams{ChatID: seedChatID,
 			SourceID: sql.NullString{String: "m1", Valid: true}})
 	},
 	"edited": func(q *coredb.Queries, rowid int64) error {

@@ -175,7 +175,7 @@ func setQuotedPart(m coredb.InsertMessageParams, partID string) coredb.InsertMes
 // deleteForEveryone deletes the message id's only part for everyone, as its sender did.
 func deleteForEveryone(id string) func(*coredb.Queries) error {
 	return func(q *coredb.Queries) error {
-		return q.DeletePart(context.Background(), coredb.DeletePartParams{ChatID: seedChatID,
+		return q.MarkPartDeleted(context.Background(), coredb.MarkPartDeletedParams{ChatID: seedChatID,
 			SourceID: sql.NullString{String: id, Valid: true}, Part: ""})
 	}
 }

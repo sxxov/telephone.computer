@@ -172,9 +172,9 @@ WHERE chat_id = @chat_id AND source_id = @source_id AND part = @part;
 UPDATE message SET text = @text, markup = @markup, media_json = @media_json
 WHERE chat_id = @chat_id AND source_id = @source_id AND part = @part;
 
--- DeletePart deletes a message part for everyone: its row stays without its content, the message it replied to,
--- or its copy of that message.
--- name: DeletePart :exec
+-- MarkPartDeleted marks a message part deleted for everyone: its row stays as the placeholder, without its content,
+-- the message it replied to, or its copy of that message. DeleteMessagePart is the one that takes the row.
+-- name: MarkPartDeleted :exec
 UPDATE message SET deleted = 1, text = '', markup = '', media_json = '', reply_to = '', reply_to_part = NULL,
   quote_sender = '', quote_from_me = 0, quote_text = '', quote_media_json = ''
 WHERE chat_id = ? AND source_id = ? AND part = ?;

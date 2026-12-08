@@ -65,7 +65,7 @@ func seedReactedChat(t *testing.T, q *coredb.Queries) (reactedChat, error) {
 		}
 		keys = append(keys, store.FormatTimelineKey(rowid))
 	}
-	if err := q.DeletePart(ctx, coredb.DeletePartParams{ChatID: chat, SourceID: sql.NullString{String: "m2",
+	if err := q.MarkPartDeleted(ctx, coredb.MarkPartDeletedParams{ChatID: chat, SourceID: sql.NullString{String: "m2",
 		Valid: true}}); err != nil {
 		return reactedChat{}, err
 	}

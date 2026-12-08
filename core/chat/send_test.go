@@ -50,7 +50,7 @@ func seedSendable(t *testing.T, s *store.Store) sendable {
 			}
 			*keys[source] = store.FormatTimelineKey(rowid)
 		}
-		return q.DeletePart(ctx, coredb.DeletePartParams{ChatID: chats[seeded.chat],
+		return q.MarkPartDeleted(ctx, coredb.MarkPartDeletedParams{ChatID: chats[seeded.chat],
 			SourceID: sql.NullString{String: "m2", Valid: true}})
 	}); err != nil {
 		t.Fatal(err)

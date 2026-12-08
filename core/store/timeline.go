@@ -239,8 +239,8 @@ func classifyRunPosition(above, below bool) corev1.RunPosition {
 // carried, as sent, whether or not the phone holds the target, so the quote never waits on it; else the part of it that
 // quoted holds, as the phone holds it now: the part the reply names, or its first where it names none, as bridgev2's
 // GetFirstOrSpecificPartByID finds it; else none, for a target the phone lacks and a reply that carried no copy. A
-// reply deleted for everyone replies to none, since DeletePart clears it. A copy shows as sent even once its target is
-// edited, since whether WhatsApp shows the edit is unobserved.
+// reply deleted for everyone replies to none, since MarkPartDeleted clears it. A copy shows as sent even once its
+// target is edited, since whether WhatsApp shows the edit is unobserved.
 func buildQuote(row coredb.ListTimelineAtOrBeforeRow,
 	quoted map[string][]coredb.ListQuotedPartsRow) (*corev1.TimelineRow_Quote, error) {
 	parts := quoted[row.ReplyTo]

@@ -193,25 +193,6 @@ func (q *Queries) DeleteMessageReactions(ctx context.Context, arg DeleteMessageR
 	return err
 }
 
-const deletePart = `-- name: DeletePart :exec
-UPDATE message SET deleted = 1, text = '', markup = '', media_json = '', reply_to = '', reply_to_part = NULL,
-  quote_sender = '', quote_from_me = 0, quote_text = '', quote_media_json = ''
-WHERE chat_id = ? AND source_id = ? AND part = ?
-`
-
-type DeletePartParams struct {
-	ChatID   int64
-	SourceID sql.NullString
-	Part     string
-}
-
-// DeletePart deletes a message part for everyone: its row stays without its content, the message it replied to,
-// or its copy of that message.
-func (q *Queries) DeletePart(ctx context.Context, arg DeletePartParams) error {
-	_, err := q.db.ExecContext(ctx, deletePart, arg.ChatID, arg.SourceID, arg.Part)
-	return err
-}
-
 const deleteReaction = `-- name: DeleteReaction :exec
 DELETE FROM reaction WHERE chat_id = ? AND source_id = ? AND sender = ? AND emoji_id = ?
 `
@@ -1978,6 +1959,25 @@ type MarkInterruptedSendsParams struct {
 // waiting; one that has left the outbox's statuses keeps its own.
 func (q *Queries) MarkInterruptedSends(ctx context.Context, arg MarkInterruptedSendsParams) error {
 	_, err := q.db.ExecContext(ctx, markInterruptedSends, arg.Unknown, arg.Pending)
+	return err
+}
+
+const markPartDeleted = `-- name: MarkPartDeleted :exec
+UPDATE message SET deleted = 1, text = '', markup = '', media_json = '', reply_to = '', reply_to_part = NULL,
+  quote_sender = '', quote_from_me = 0, quote_text = '', quote_media_json = ''
+WHERE chat_id = ? AND source_id = ? AND part = ?
+`
+
+type MarkPartDeletedParams struct {
+	ChatID   int64
+	SourceID sql.NullString
+	Part     string
+}
+
+// MarkPartDeleted marks a message part deleted for everyone: its row stays as the placeholder, without its content,
+// the message it replied to, or its copy of that message. DeleteMessagePart is the one that takes the row.
+func (q *Queries) MarkPartDeleted(ctx context.Context, arg MarkPartDeletedParams) error {
+	_, err := q.db.ExecContext(ctx, markPartDeleted, arg.ChatID, arg.SourceID, arg.Part)
 	return err
 }
 

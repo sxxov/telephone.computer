@@ -56,7 +56,7 @@ func writeRedaction(ctx context.Context, q *coredb.Queries, target eventIDRef, r
 			err = q.MarkPartOpened(ctx, coredb.MarkPartOpenedParams{ChatID: target.chat, SourceID: sourceID,
 				Part: target.part})
 		default:
-			err = q.DeletePart(ctx, coredb.DeletePartParams{ChatID: target.chat, SourceID: sourceID, Part: target.part})
+			err = q.MarkPartDeleted(ctx, coredb.MarkPartDeletedParams{ChatID: target.chat, SourceID: sourceID, Part: target.part})
 		}
 		if err != nil {
 			return err

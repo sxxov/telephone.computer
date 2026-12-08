@@ -712,7 +712,7 @@ func TestNetworkSQLiteErasesDeletedContent(t *testing.T) {
 var textDeletes = map[string]func(*coredb.Queries, int64) error{
 	"deleted": func(q *coredb.Queries, rowid int64) error { return q.DeleteMessage(context.Background(), rowid) },
 	"deleted for everyone": func(q *coredb.Queries, _ int64) error {
-		return q.DeletePart(context.Background(), coredb.DeletePartParams{ChatID: seedChatID,
+		return q.MarkPartDeleted(context.Background(), coredb.MarkPartDeletedParams{ChatID: seedChatID,
 			SourceID: sql.NullString{String: "m1", Valid: true}})
 	},
 	"its chat deleted": func(q *coredb.Queries, _ int64) error { return q.DeleteChat(context.Background(), seedChatID) },

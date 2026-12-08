@@ -32,7 +32,7 @@ type inboxChat struct {
 	id, kind, title, avatar string
 	// messages are written in order, into this chat; the newest's time is the chat's last activity.
 	messages []coredb.InsertMessageParams
-	// deleted deletes every message for everyone once it is written, as DeletePart does.
+	// deleted deletes every message for everyone once it is written, as MarkPartDeleted does.
 	deleted                        bool
 	unread                         int64
 	pinned, archived, markedUnread bool
@@ -69,7 +69,7 @@ func writeChats(chats ...inboxChat) func(*coredb.Queries) error {
 					return err
 				}
 				if c.deleted {
-					if err := q.DeletePart(ctx, coredb.DeletePartParams{ChatID: chat, SourceID: m.SourceID}); err != nil {
+					if err := q.MarkPartDeleted(ctx, coredb.MarkPartDeletedParams{ChatID: chat, SourceID: m.SourceID}); err != nil {
 						return err
 					}
 				}
