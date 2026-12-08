@@ -7,12 +7,6 @@ import PackageDescription
 
 let areas = ["Chats", "Conversation"]
 
-let conversationTests = Target.testTarget(
-    name: "ConversationTests",
-    dependencies: ["Conversation", "CoreClient", "DesignSystem"],
-    path: "Tests/ConversationTests",
-)
-
 let package = Package(
     name: "Features",
     platforms: [.iOS(.v26)],
@@ -25,5 +19,5 @@ let package = Package(
             path: area,
             swiftSettings: [.defaultIsolation(MainActor.self)],
         )
-    } + [conversationTests]
+    } + [.testTarget(name: "ConversationTests", dependencies: ["Conversation", "CoreClient", "DesignSystem"])]
 )

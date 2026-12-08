@@ -12,8 +12,7 @@ final class ConversationModel {
     private(set) var chat: ChatRow?
     /// Set once either stream has failed. What they gave stays, and the screen says it stopped.
     private(set) var failed = false
-    /// The composer's words.
-    var text = ""
+    var composerText = ""
     /// Why the last send wrote nothing, until the person has read it.
     var unsent: Unsent?
     /// Set while a send waits on the core, so a second tap cannot send the same words twice.
@@ -40,15 +39,19 @@ final class ConversationModel {
         _ = await (row, timeline)
     }
 
-    /// Sends the composer's words. A queued send clears the field; a refused one keeps the words and says why.
+    /// Sends the composer's words. A queued send takes them out of the field, leaving what was typed while the core
+    /// answered; a refused one keeps them and says why.
     func send() async {
         guard !sending else { return }
         sending = true
         defer { sending = false }
+        let words = composerText
         do {
-            switch try await core.send(SendRequest(chatKey: chatKey, text: text)) {
+            switch try await core.send(SendRequest(chatKey: chatKey, text: words)) {
             case .queued:
-                text = ""
+                if composerText.hasPrefix(words) {
+                    composerText.removeFirst(words.count)
+                }
             case .refused(let refused):
                 unsent = .refused(refused.reason)
             }
@@ -83,7 +86,6 @@ final class ConversationModel {
 }
 
 extension ConversationModel {
-    /// The conversation's foot.
     enum Foot: Equatable {
         /// The chat's row is not in yet, so what the source allows is unknown.
         case waiting

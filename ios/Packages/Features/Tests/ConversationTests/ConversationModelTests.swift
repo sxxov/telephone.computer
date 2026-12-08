@@ -16,20 +16,39 @@ import Testing
             return .queued(SendResponse.Queued(key: "new"))
         }
         let model = ConversationModel(core: core, chatKey: "chat")
-        model.text = "On my way"
+        model.composerText = "On my way"
         await model.send()
         #expect(sent.all == [SendRequest(chatKey: "chat", text: "On my way")])
-        #expect(model.text.isEmpty)
+        #expect(model.composerText.isEmpty)
         #expect(model.unsent == nil)
+    }
+
+    @Test func wordsTypedWhileASendWaitsOnTheCoreStayInTheField() async {
+        let (started, start) = AsyncStream<Void>.makeStream()
+        let (answer, answering) = AsyncStream<Void>.makeStream()
+        var core = FakeCoreAPI()
+        core.onSend = { _ in
+            start.yield()
+            for await _ in answer { break }
+            return .queued(SendResponse.Queued(key: "new"))
+        }
+        let model = ConversationModel(core: core, chatKey: "chat")
+        model.composerText = "On my way"
+        let send = Task { await model.send() }
+        for await _ in started { break }
+        model.composerText += " now"
+        answering.yield()
+        await send.value
+        #expect(model.composerText == " now")
     }
 
     @Test func aRefusedSendKeepsTheWordsAndSaysWhy() async {
         var core = FakeCoreAPI()
         core.onSend = { _ in .refused(SendResponse.Refused(reason: .tooLong)) }
         let model = ConversationModel(core: core, chatKey: "chat")
-        model.text = "On my way"
+        model.composerText = "On my way"
         await model.send()
-        #expect(model.text == "On my way")
+        #expect(model.composerText == "On my way")
         #expect(model.unsent == .refused(.tooLong))
     }
 
@@ -37,24 +56,25 @@ import Testing
         var core = FakeCoreAPI()
         core.onSend = { _ in throw CoreAPIError.malformed("core.v1.SendResponse") }
         let model = ConversationModel(core: core, chatKey: "chat")
-        model.text = "On my way"
+        model.composerText = "On my way"
         await model.send()
-        #expect(model.text == "On my way")
+        #expect(model.composerText == "On my way")
         #expect(model.unsent == .failed)
     }
 
     @Test func theTimelineIsTheChatsNewestPage() async {
         let asked = Recorder<ObserveTimelineRequest>()
+        let row = TimelineRow.makeSample("Are you still coming tonight?")
         var core = Self.makeCore(capabilities: ChatCapabilities(send: true))
         core.onObserveTimeline = { request in
             asked.record(request)
-            return Self.makeStream(Self.makeRow())
+            return Self.makeStream(row)
         }
         let model = ConversationModel(core: core, chatKey: "chat")
         await model.observe()
         let page = UInt32(Tokens.Count.timelinePage)
         #expect(asked.all == [ObserveTimelineRequest(chatKey: "chat", limit: page)])
-        #expect(model.feed.rows.map(\.key) == ["row"])
+        #expect(model.feed.rows == [row])
         #expect(!model.failed)
     }
 
@@ -83,6 +103,7 @@ import Testing
 
     /// A core whose chat has these capabilities and whose timeline holds one row, each stream ending after a snapshot.
     private static func makeCore(capabilities: ChatCapabilities) -> FakeCoreAPI {
+        let row = TimelineRow.makeSample("Are you still coming tonight?")
         var core = FakeCoreAPI()
         core.onObserveChat = { request in
             makeStream(
@@ -90,7 +111,7 @@ import Testing
                     key: request.chatKey, title: "Aisyah", kind: .direct, capabilities: capabilities, initials: "A",
                     history: ChatHistory(sync: .default)))
         }
-        core.onObserveTimeline = { _ in makeStream(makeRow()) }
+        core.onObserveTimeline = { _ in makeStream(row) }
         return core
     }
 
@@ -99,13 +120,6 @@ import Testing
             stream.yield(.snapshot([row]))
             stream.finish()
         }
-    }
-
-    private nonisolated static func makeRow() -> TimelineRow {
-        TimelineRow(
-            key: "row", text: "Are you still coming tonight?", sentAt: .now, status: .read, quote: .empty,
-            memory: .noMemoryMark, run: .alone,
-            summary: MessageSummary(text: "Are you still coming tonight?", mediaKind: .noMediaKind))
     }
 }
 

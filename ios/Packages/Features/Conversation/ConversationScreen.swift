@@ -6,6 +6,8 @@ import SwiftUI
 /// the source takes no message here (RFC 6.4). It is pushed on the app's stack, whose bar it fills.
 public struct ConversationScreen: View {
     @State private var model: ConversationModel
+    @Environment(\.locale) private var locale
+    @Environment(\.timeZone) private var timeZone
     private let onAttach: (() -> Void)?
 
     /// onAttach opens the attachment picker. Attach is drawn only while the chat takes files and there is a picker.
@@ -17,7 +19,7 @@ public struct ConversationScreen: View {
     public var body: some View {
         ConversationColumn {
             CollectionTimeline(feed: model.feed) { row in
-                Bubble(row, time: row.sentAt.formatted(date: .omitted, time: .shortened))
+                Bubble(row, time: row.sentAt.formatted(timeStyle))
             }
         } reply: {
             EmptyView()
@@ -55,13 +57,13 @@ public struct ConversationScreen: View {
             EmptyView()
         case .composer(let attach):
             Composer(
-                text: $model.text, onAttach: attach ? onAttach : nil,
+                text: $model.composerText, onAttach: attach ? onAttach : nil,
                 onSend: { Task { await model.send() } }
             )
             .padding(.bottom, Tokens.Space.x2)
         case .readOnly:
             // A bar the width of the screen, as the source draws it, so the words keep the most room per line.
-            Text("You can't send messages to this chat")
+            Text(ConversationModel.Unsent.readOnly)
                 .font(Tokens.Typography.supporting)
                 .foregroundStyle(.textSecondary)
                 .multilineTextAlignment(.center)
@@ -72,16 +74,24 @@ public struct ConversationScreen: View {
         }
     }
 
+    /// A message's time as the person's clock shows it, from the environment, so a snapshot can pin it.
+    private var timeStyle: Date.FormatStyle {
+        Date.FormatStyle(date: .omitted, time: .shortened, locale: locale, timeZone: timeZone)
+    }
+
     private var isUnsentShown: Binding<Bool> {
         Binding(get: { model.unsent != nil }, set: { if !$0 { model.unsent = nil } })
     }
 }
 
 extension ConversationModel.Unsent {
+    /// What the read-only line and a send refused for it both say.
+    static let readOnly = "You can't send messages to this chat."
+
     /// What the alert says to the person whose words stayed in the composer.
     var explanation: String {
         switch self {
-        case .refused(.chatReadOnly): "You can't send messages to this chat."
+        case .refused(.chatReadOnly): Self.readOnly
         case .refused(.tooLong): "This message is too long for this chat."
         case .refused(.tooLarge): "This file is too large for this chat."
         case .refused(.kindNotAllowed): "This chat doesn't take this kind of message."
@@ -97,9 +107,9 @@ extension ConversationModel.Unsent {
 
         public var body: some View {
             var core = FakeCoreAPI()
-            core.onObserveChat = { _ in .makeStream(.makePreview("Aisyah", initials: "A")) }
+            core.onObserveChat = { _ in .makeStream([.makePreview("Aisyah", initials: "A")]) }
             core.onObserveTimeline = { _ in AsyncThrowingStream { _ in } }
-            return NavigationStack { ConversationScreen(core: core, chatKey: "aisyah", onAttach: {}) }
+            return NavigationStack { ConversationScreen(core: core, chatKey: "aisyah") }
         }
     }
 
@@ -108,18 +118,16 @@ extension ConversationModel.Unsent {
         public init() {}
 
         public var body: some View {
+            let rows = [
+                TimelineRow.makeSample("Are you still coming tonight?"),
+                .makeSample("Yes! Leaving work now", fromMe: true, run: .first),
+                .makeSample("Should I bring anything?", fromMe: true, run: .last),
+                .makeSample("Just yourself. And maybe some ice"),
+            ]
             var core = FakeCoreAPI()
-            core.onObserveChat = { _ in .makeStream(.makePreview("Aisyah", initials: "A")) }
-            core.onObserveTimeline = { _ in
-                .makeStream(
-                    TimelineRow.makePreviews([
-                        ("Aisyah", "Are you still coming tonight?"),
-                        ("", "Yes! Leaving work now"),
-                        ("", "Should I bring anything?"),
-                        ("Aisyah", "Just yourself. And maybe some ice"),
-                    ]))
-            }
-            return NavigationStack { ConversationScreen(core: core, chatKey: "aisyah", onAttach: {}) }
+            core.onObserveChat = { _ in .makeStream([.makePreview("Aisyah", initials: "A")]) }
+            core.onObserveTimeline = { _ in .makeStream(rows) }
+            return NavigationStack { ConversationScreen(core: core, chatKey: "aisyah") }
         }
     }
 
@@ -129,11 +137,11 @@ extension ConversationModel.Unsent {
 
         public var body: some View {
             var core = FakeCoreAPI()
-            core.onObserveChat = { _ in .makeStream(.makePreview("Aisyah", initials: "A")) }
+            core.onObserveChat = { _ in .makeStream([.makePreview("Aisyah", initials: "A")]) }
             core.onObserveTimeline = { _ in
                 AsyncThrowingStream { $0.finish(throwing: CoreAPIError.malformed("core.v1.ObserveTimelineResponse")) }
             }
-            return NavigationStack { ConversationScreen(core: core, chatKey: "aisyah", onAttach: {}) }
+            return NavigationStack { ConversationScreen(core: core, chatKey: "aisyah") }
         }
     }
 
@@ -146,10 +154,6 @@ extension ConversationModel.Unsent {
         fileprivate nonisolated static func makeStream<Row>(_ rows: [Row]) -> Self where Element == Observed<Row> {
             AsyncThrowingStream { $0.yield(.snapshot(rows)) }
         }
-
-        fileprivate nonisolated static func makeStream<Row>(_ row: Row) -> Self where Element == Observed<Row> {
-            makeStream([row])
-        }
     }
 
     extension ChatRow {
@@ -161,34 +165,4 @@ extension ConversationModel.Unsent {
                 history: ChatHistory(sync: .default))
         }
     }
-
-    extension TimelineRow {
-        /// Rows of text, oldest first, each from its sender (empty for the person's own), joined into runs as the core
-        /// joins them: a sender's messages in a row. Every row has one time, so the images stay the same day to day.
-        fileprivate nonisolated static func makePreviews(_ messages: [PreviewMessage]) -> [TimelineRow] {
-            let senders = messages.map(\.sender)
-            let before = [nil] + senders.dropLast().map(Optional.some)
-            let after = senders.dropFirst().map(Optional.some) + [nil]
-            return messages.enumerated().map { index, message in
-                let fromMe = message.sender.isEmpty
-                let run: RunPosition =
-                    switch (before[index] == message.sender, after[index] == message.sender) {
-                    case (false, false): .alone
-                    case (false, true): .first
-                    case (true, true): .middle
-                    case (true, false): .last
-                    }
-                return TimelineRow(
-                    key: "\(index)", fromMe: fromMe,
-                    text: message.text, sentAt: Date(timeIntervalSince1970: 0), status: .read, quote: .empty,
-                    memory: .noMemoryMark, run: run,
-                    summary: MessageSummary(
-                        senderName: message.sender, fromMe: fromMe, text: message.text, mediaKind: .noMediaKind),
-                    opensDay: index == 0)
-            }
-        }
-    }
-
-    /// A message of a preview: its sender, empty for the person's own, and its words.
-    private typealias PreviewMessage = (sender: String, text: String)
 #endif

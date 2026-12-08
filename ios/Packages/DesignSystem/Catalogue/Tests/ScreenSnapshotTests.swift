@@ -19,6 +19,10 @@ extension Snapshots {
         /// How many turns in a row a screen's drawing stays the same before it counts as settled.
         private static let still = 3
 
+        /// The clock a screen formats its times by, so its images do not change with the host's locale or zone.
+        private static let locale = Locale(identifier: "en_US")
+        private static let timeZone = TimeZone.gmt
+
         @Test func everyScreenMatchesItsImages() async throws {
             let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
             let window = try #require(scenes.first?.keyWindow)
@@ -26,7 +30,10 @@ extension Snapshots {
             var compared: Set<String> = []
             for screen in CatalogueScreen.all {
                 for variant in Variant.all {
-                    let controller = UIHostingController(rootView: variant.sized(screen.view))
+                    let pinned = variant.sized(screen.view)
+                        .environment(\.locale, Self.locale)
+                        .environment(\.timeZone, Self.timeZone)
+                    let controller = UIHostingController(rootView: pinned)
                     variant.apply(to: &controller.traitOverrides)
                     window.rootViewController = controller
                     let image = try await captureSettled(controller.view, screen: screen.id)
