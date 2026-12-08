@@ -755,9 +755,9 @@ beside them (neither waits on nor holds up those); then 18, 20, 11, 12, 13 and 1
       `SignOut` with the old token; a sign-in made first keeps its token; an existing data directory keeps its token.
       `mise run check`.
     - Must not change: slice 4's refusal path, `endSession`'s order, or an existing core.sqlite's `Start`.
-20. **The core sets the person's name, and `SIGNED_IN` carries it** (not carded: it waits on `spaces-and-billing`'s
-    slice 5 being carded). contracts-engineer for the schema commit, then core-engineer, Sonnet. Needs that slice
-    (`AuthService.SetName`, `users.name` and `GetStateResponse.name` on the server).
+20. **The core sets the person's name, and `SIGNED_IN` carries it** (V2-444). contracts-engineer for the schema
+    commit, then core-engineer, Sonnet. Needs `spaces-and-billing`'s slice 5 (V2-443: `AuthService.SetName`,
+    `users.name` and `GetStateResponse.name` on the server).
     - Recipe: `add-core-service` for the new method on an existing service, and `add-test`, failing flow test first
       in `core/flows/signin/`.
     - Commit 1, the contracts engineer, alone: `schema/core/v1/session.proto` gains `SetName(SetNameRequest)`,
