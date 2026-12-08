@@ -68,6 +68,13 @@ android_debug_id = "computer.telephone.messenger.v3"
 android_benchmark_apk = "android/app/build/outputs/apk/benchmark/app-benchmark.apk"
 android_jank_apk = "android/benchmark/build/outputs/apk/benchmark/benchmark-benchmark.apk"
 android_jank_id = "computer.telephone.benchmark"
+# install:iphone signs with the owner's free Personal Team (an Apple Development identity in the login keychain, no
+# secret in the repository), installs on the iPhone the owner named phone in Xcode, and opens the app by its id,
+# ios/project.yml's PRODUCT_BUNDLE_IDENTIFIER. A free profile lasts 7 days, so the task runs again before it ends.
+iphone_team = "98RTH74GX6"
+iphone_name = "phone"
+iphone_id = "computer.telephone.messenger.v3"
+iphone_product = ".build/ios-device/Build/Products/Debug-iphoneos/Telephone.app"
 # The Simulator every iOS test task runs on.
 ios_simulator = "-destination 'platform=iOS Simulator,name=iPhone 17'"
 
@@ -316,6 +323,11 @@ run = "xcodegen generate --quiet --spec ios/project.yml --use-cache --cache-path
 description = "Build the iOS app for the Simulator, against TELEPHONE_SERVER (staging-v3), then fail unless the built app carries it (tools/cmd/https)"
 depends = ["build:core:ios", "build:ios:project"]
 run = "rm -f {{vars.ios_product}} && {{vars.xcodebuild_ios}} TELEPHONE_SERVER=$TELEPHONE_SERVER && go run ./tools/cmd/https {{vars.ios_product}}"
+
+[tasks."install:iphone"]
+description = "Build the iOS app for a physical iPhone, signed by the owner's free Personal Team, against TELEPHONE_SERVER (staging-v3), fail unless the built app carries it (tools/cmd/https), install it on the iPhone named phone and open it"
+depends = ["build:core:ios", "build:ios:project"]
+run = "rm -f {{vars.iphone_product}}/Info.plist && go run ./tools/cmd/heavy xcodebuild build -quiet -project ios/Telephone.xcodeproj -scheme Telephone -destination 'generic/platform=iOS' -derivedDataPath .build/ios-device -allowProvisioningUpdates DEVELOPMENT_TEAM={{vars.iphone_team}} TELEPHONE_SERVER=$TELEPHONE_SERVER && go run ./tools/cmd/https {{vars.iphone_product}}/Info.plist && xcrun devicectl device install app --device {{vars.iphone_name}} {{vars.iphone_product}} && xcrun devicectl device process launch --device {{vars.iphone_name}} {{vars.iphone_id}}"
 
 [tasks."dev:ios"]
 description = "Build the iOS app for the Simulator against the local server, mise run dev:server on DEV_SERVER_PORT, holding its dev sign-in key (server/.dev/dev-sign-in-key, which tools/cmd/seed makes if missing), then fail unless the built app carries that server or staging-v3 (tools/cmd/https -dev)"
