@@ -83,24 +83,25 @@ run = "go run ./tools/cmd/work golangci-lint fmt --diff {modules}"
 description = "Vet every package in the Go workspace"
 run = "go vet work"
 
-# Every go test has -timeout, a stop for hung tests: a test that waits on what never comes fails in minutes, not after
-# go test's default 10. It is no budget; RFC 9.1's budgets are measured. Check's packages take seconds today (the
-# slowest under 2 s), so 2 minutes per package stops only a hang.
+# Every go test has -timeout, a stop for hung tests. It is no budget; RFC 9.1's budgets are measured. The slowest
+# packages take 15 to 37 s alone (core/store, core/replay, core/networks/whatsapp, core/flows/appsends, server), and
+# several times that while other worktrees' heavy jobs load the host (load average 170 to 340), where a 2-minute stop
+# failed gates in packages their branches never touched; 10 minutes, as under the race detector, stops only a hang.
 # tools/cmd/breaking's and tools/cmd/sensitivity's tests run buf over buf.lock's deps, which buf reads from its module cache.
 # check:buf's lint downloads them there, and check runs its tasks unordered, so the Go tests wait for check:buf, here
 # and under the race detector. Both test each build this machine runs (workspace.Tested): the host's, and the core's
 # recorder build, whose taps no other build compiles.
 [tasks."check:test"]
-description = "Test every package in the Go workspace, in each build this machine tests (workspace.Tested), stopping a hung package after 2 minutes (the test cache selects what reruns)"
+description = "Test every package in the Go workspace, in each build this machine tests (workspace.Tested), stopping a hung package after 10 minutes (the test cache selects what reruns)"
 depends = ["check:buf"]
-run = "go run ./tools/cmd/heavy go run ./tools/cmd/work -tested go test -timeout=2m {patterns}"
+run = "go run ./tools/cmd/heavy go run ./tools/cmd/work -tested go test -timeout=10m {patterns}"
 
 # check:test-loaded waits for check:test, so it takes a slot only once check:test has freed its own, and finds the
-# packages go list builds for it already in the build cache: the slot wait comes before go test, and 2m stays a stop.
+# packages go list builds for it already in the build cache: the slot wait comes before go test, and 10m stays a stop.
 [tasks."check:test-loaded"]
-description = "Rerun uncached each tools test that loads packages through go/packages, which go list reads outside what go test tracks as the test's input, so check:test's cache would keep a pass from before they changed (tools/cmd/uncached), stopping a hung package after 2 minutes as check:test does"
+description = "Rerun uncached each tools test that loads packages through go/packages, which go list reads outside what go test tracks as the test's input, so check:test's cache would keep a pass from before they changed (tools/cmd/uncached), stopping a hung package after 10 minutes as check:test does"
 depends = ["check:test"]
-run = "go run ./tools/cmd/heavy go run ./tools/cmd/uncached -timeout=2m"
+run = "go run ./tools/cmd/heavy go run ./tools/cmd/uncached -timeout=10m"
 
 # Under the race detector, which slows a test 2 to 20 times, the stop for hung tests is 10 minutes per package.
 [tasks."test:race"]
