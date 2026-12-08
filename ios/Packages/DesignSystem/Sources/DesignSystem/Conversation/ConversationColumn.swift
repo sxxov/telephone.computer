@@ -27,9 +27,11 @@ public struct ConversationColumn<Timeline: View, Reply: View, ComposerContent: V
     public var body: some View {
         timeline
             .safeAreaInset(edge: .bottom, spacing: 0) {
+                // Each part is one subview even when it draws nothing, as a screen with no reply, or a foot still
+                // waiting on its chat, does: an empty view adds none, and BottomInset finds its parts by place.
                 BottomInset {
-                    reply
-                    composer
+                    ZStack { reply }
+                    ZStack { composer }
                     Text(verbatim: " ")
                         .font(Tokens.Typography.body)
                         .lineLimit(Tokens.Count.timelineKeptLines, reservesSpace: true)

@@ -1,14 +1,15 @@
 import SwiftUI
 
 /// Composer is the bottom of a conversation (CH-8): Attach, the message field and Send, as three Liquid Glass shapes
-/// (R-3). The field grows line by line as the words do, keeping the corner it has at one line. Send is off while the
-/// field is empty, and sending is always a tap on it; the composer has no refine button (SU-3). It floats over the
-/// timeline, which the conversation keeps clear of it as the keyboard's bottom inset does.
+/// (R-3). Attach is drawn only when it has an action: a chat whose source takes no files, or a screen with no picker
+/// yet, shows the field and Send alone. The field grows line by line as the words do, keeping the corner it has at one
+/// line. Send is off while the field is empty, and sending is always a tap on it; the composer has no refine button
+/// (SU-3). It floats over the timeline, which the conversation keeps clear of it as the keyboard's bottom inset does.
 public struct Composer: View {
     @Binding private var text: String
     private let placeholder: String
     private let focus: FocusState<Bool>.Binding?
-    private let onAttach: () -> Void
+    private let onAttach: (() -> Void)?
     private let onSend: () -> Void
     @StandaloneHit private var hit
     @FieldShape private var fieldShape
@@ -18,7 +19,7 @@ public struct Composer: View {
         text: Binding<String>,
         placeholder: String = "Message",
         focus: FocusState<Bool>.Binding? = nil,
-        onAttach: @escaping () -> Void,
+        onAttach: (() -> Void)?,
         onSend: @escaping () -> Void
     ) {
         _text = text
@@ -31,16 +32,18 @@ public struct Composer: View {
     public var body: some View {
         GlassEffectContainer(spacing: Tokens.Space.x2) {
             HStack(alignment: .bottom, spacing: Tokens.Space.x2) {
-                Button(action: onAttach) {
-                    StandaloneGlyph(symbol: "plus")
-                        .foregroundStyle(.textPrimary)
-                        .frame(width: hit, height: hit)
-                        .contentShape(.circle)
+                if let onAttach {
+                    Button(action: onAttach) {
+                        StandaloneGlyph(symbol: "plus")
+                            .foregroundStyle(.textPrimary)
+                            .frame(width: hit, height: hit)
+                            .contentShape(.circle)
+                    }
+                    .buttonStyle(.plain)
+                    .glassEffect(.regular.interactive(), in: .circle)
+                    .accessibilityLabel("Attach")
+                    .standaloneIconButton()
                 }
-                .buttonStyle(.plain)
-                .glassEffect(.regular.interactive(), in: .circle)
-                .accessibilityLabel("Attach")
-                .standaloneIconButton()
                 field
                 Button(action: onSend) {
                     StandaloneGlyph(symbol: "arrow.up")
@@ -97,6 +100,9 @@ public struct Composer: View {
                             "I'll pick up the cake on the way, and the candles if the shop still has them. "
                                 + "Anything else we need?"),
                         onAttach: {}, onSend: {})
+                }
+                Sample("No Attach: the field and Send alone") {
+                    Composer(text: .constant("On my way"), onAttach: nil, onSend: {})
                 }
             }
         }
