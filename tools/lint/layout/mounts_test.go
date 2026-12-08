@@ -207,9 +207,9 @@ func buildSchema(t *testing.T) []*descriptorpb.FileDescriptorProto {
 	return set.GetFile()
 }
 
-// loadTyped loads the packages patterns name from dir, with their syntax and types, failing on one that does not
-// load. env is added to the go command's environment.
-func loadTyped(t *testing.T, dir string, env []string, patterns ...string) []*packages.Package {
+// loadTypedPackages loads the packages patterns name from dir, with their syntax and types, failing on one that does
+// not load. env is added to the go command's environment.
+func loadTypedPackages(t *testing.T, dir string, env []string, patterns ...string) []*packages.Package {
 	t.Helper()
 	mode := packages.NeedName | packages.NeedFiles | packages.NeedSyntax | packages.NeedTypes | packages.NeedTypesInfo
 	pkgs, err := packages.Load(&packages.Config{Mode: mode, Dir: dir, Env: append(os.Environ(), env...)}, patterns...)
@@ -235,7 +235,7 @@ func TestEveryServiceOfTheSchemaIsMountedOnce(t *testing.T) {
 	}
 	var builds [][]*packages.Package
 	for _, build := range workspace.ListBuilds(workspace.Configurations, patterns) {
-		builds = append(builds, loadTyped(t, root, build.Env, build.Patterns...))
+		builds = append(builds, loadTypedPackages(t, root, build.Env, build.Patterns...))
 	}
 	sites := findMountSites(root, builds...)
 	failOnFindings(t, findMountProblems(os.DirFS(root), buildSchema(t), sites))
@@ -341,7 +341,7 @@ func TestAServiceFailsWhenMountedTwiceNeverOrLeftUnset(t *testing.T) {
 			fixture.Write(t, dir, generated)
 			fixture.Write(t, dir, c.files)
 			fixture.Write(t, dir, map[string]string{"go.mod": "module " + scope.Root + "\n", "schema/t/v1/t.proto": ""})
-			pkgs := loadTyped(t, dir, []string{"GOWORK=off", "GOFLAGS=-mod=mod", "GOPROXY=off"}, "./...")
+			pkgs := loadTypedPackages(t, dir, []string{"GOWORK=off", "GOFLAGS=-mod=mod", "GOPROXY=off"}, "./...")
 			set := []*descriptorpb.FileDescriptorProto{fixture.BuildProto(t, c.pkg, c.schema, nil)}
 			// The packages come twice, as from two builds that share each file: a site counts once.
 			got := formatFindings(findMountProblems(os.DirFS(dir), set, findMountSites(dir, pkgs, pkgs)))

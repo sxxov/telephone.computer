@@ -11,7 +11,7 @@ import (
 	"telephone.computer/tools/internal/names"
 )
 
-// recordCall records what call gives the parameters it reaches, and what append, copy and the appenders write into
+// recordCall records what call gives the parameters it reaches, and what append, copy and the Appenders write into
 // their first argument. A method expression's call gives the receiver its first argument and the parameters the rest,
 // but one of a buffer's write methods, which writes into its first argument what no recorded call shows.
 func (x *Index) recordCall(call *ast.CallExpr) {
@@ -42,7 +42,7 @@ func (x *Index) recordCall(call *ast.CallExpr) {
 		return
 	}
 	x.recordWriterCall(call, fn)
-	if slices.Contains(appenders, fn.FullName()) {
+	if slices.Contains(Appenders, fn.FullName()) {
 		into := 0
 		if sel, ok := ast.Unparen(call.Fun).(*ast.SelectorExpr); ok {
 			if s := x.info.Selections[sel]; s != nil && s.Kind() == types.MethodExpr {
@@ -149,11 +149,6 @@ var destinations = map[string]int{
 	"encoding/json.Unmarshal": 1, "(*encoding/json.Decoder).Decode": 0, "errors.As": 1, "io.ReadFull": 1,
 	"io.ReadAtLeast": 1, "unicode/utf8.EncodeRune": 0,
 }
-
-// appenders are the functions whose first result extends their first argument, as append's does: they write the
-// result's bytes into that argument's array when it has room, whether or not the result is kept, so the argument holds
-// what the result holds. The result is what an analyzer judges, as a marshal's is by what it encodes.
-var appenders = []string{"(google.golang.org/protobuf/proto.MarshalOptions).MarshalAppend"}
 
 // decoders are the destinations' functions that run their target's UnmarshalJSON and UnmarshalText methods, and those
 // of what it holds.

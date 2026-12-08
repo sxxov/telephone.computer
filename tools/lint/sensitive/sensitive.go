@@ -159,13 +159,12 @@ func isAbstract(sel *types.Selection) bool {
 
 // isBinaryMarshal reports whether fn serializes a message to bytes. The sink checks the bytes that leave.
 func isBinaryMarshal(fn *types.Func) bool {
-	switch names.FormatFull(fn) {
-	case "google.golang.org/protobuf/proto.Marshal",
-		"(google.golang.org/protobuf/proto.MarshalOptions).Marshal",
-		"(google.golang.org/protobuf/proto.MarshalOptions).MarshalAppend":
+	switch name := names.FormatFull(fn); name {
+	case "google.golang.org/protobuf/proto.Marshal", "(google.golang.org/protobuf/proto.MarshalOptions).Marshal":
 		return true
+	default:
+		return slices.Contains(given.Appenders, name)
 	}
-	return false
 }
 
 // mark says what a value holds.
