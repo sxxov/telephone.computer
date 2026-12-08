@@ -29,8 +29,8 @@ var errNoKind = errors.New("send attachment: the attachment names no kind")
 // copy of it (bridge's WriteStaged), which it sends and then deletes, writes the pending row and answers its key, and
 // the app's file goes once bridgev2 has taken the send; one it did not take stays, as the row stays pending. A file
 // larger than the outbox stages, or of a kind the chat's room features do not state it takes, is refused, and stays
-// where the app wrote it. A photo goes with the size its header
-// declares, as a Matrix client sends one; a header the core cannot read sends it with none, and the network sizes it.
+// where the app wrote it. A photo goes with the size its header declares, as a Matrix client sends one; a header the
+// core cannot read sends it with none, and the network sizes it.
 func (s *Service) SendAttachment(ctx context.Context, req *corev1.SendAttachmentRequest) (
 	*corev1.SendAttachmentResponse, error,
 ) {

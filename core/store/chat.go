@@ -66,7 +66,8 @@ func findChatID(ctx context.Context, q *coredb.Queries, key string) (int64, erro
 // buildChatRow returns a chat as its conversation's bar draws it at now, as buildInboxRow draws it in the list: its
 // title is the chat's own and its initials are the title's, and it is muted while its mute has not ended. Its
 // capabilities are always present, since the apps' decoders require them, and are what its stored room features state
-// (BuildChatCapabilities), so no screen offers an action the source may refuse. Its history is buildChatHistory's, with credits when a Space funds the chat.
+// (BuildChatCapabilities), so no screen offers an action the source may refuse. Its history is buildChatHistory's,
+// with credits when a Space funds the chat.
 func buildChatRow(chat coredb.ListChatBarRow, funded bool, networks map[string]string, now time.Time) (
 	*corev1.ChatRow, error,
 ) {
