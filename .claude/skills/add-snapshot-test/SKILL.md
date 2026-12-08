@@ -7,15 +7,21 @@ description: Snapshot a design system component's board or a feature screen (L3)
 
 ## Steps
 1. Write the component's board on both platforms, sample for sample: each state it takes, on the surface it sits on,
-   titled by what it shows. Build its rows from the core's generated types, never a copy of their fields.
+   titled by what it shows. Build each sample from the component's public input: the core's generated types where it
+   takes them, never a copy of their fields, and plain values where the component owns no generated type. Settle each
+   title before recording: it names the image and swift-format holds its line, so a title changed later costs a
+   second record.
 2. Android: a `private` preview in the component's file under `@BoardPreviews`, drawing `Board(Page.<Surface>)` of
    `Sample`s. Roborazzi's scanner finds every preview in the module's package, so nothing lists it. A feature
    screen's preview is under `@ScreenPreviews` instead, drawing the screen in `TelephoneTheme` on the whole phone.
 3. iOS: in the component's file, under `#if DEBUG`, a `struct <Name>Board: BoardSource` whose `board` is a
    `Board(page:)` of `Sample`s, and on one line `#Preview("<Name>") { <Name>Board() }`. List it in `Catalogue.boards`,
-   in the order a person meets it; `tools/lint/catalogue` fails until you do. A feature screen's preview draws one view
-   of its own, which its snapshot draws too: under `#if DEBUG`, a `public struct <Screen><State>: View` that builds the
-   screen from the core's generated fake, and `#Preview("<State>") { <Screen><State>() }` on one line, listed in
+   in the order a person meets it; `tools/lint/catalogue` fails until you do. Samples that extend a type go in
+   `<Type>+Sample.swift`, a nested type's named in full, as SwiftLint's `file_name` asks
+   (`ios/Packages/DesignSystem/Sources/DesignSystem/Lists/InboxPreview.Message+Sample.swift`). A feature screen's
+   preview draws one view of its own, which its snapshot draws too: under `#if DEBUG`, a
+   `public struct <Screen><State>: View` that builds the screen from the core's generated fake, and
+   `#Preview("<State>") { <Screen><State>() }` on one line, listed in
    `ios/Packages/DesignSystem/Catalogue/Pages/CatalogueScreen.swift#CatalogueScreen.all`.
 4. Record what changed, then run again to verify:
    - Android: `gradle -p android :designsystem:recordRoborazziDebug` (a feature: its module), then
