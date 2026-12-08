@@ -11,9 +11,9 @@ import (
 	"telephone.computer/tools/internal/names"
 )
 
-// recordCall records what call gives the parameters it reaches, and what append and copy write into their first
-// argument. A method expression's call gives the receiver its first argument and the parameters the rest, but one of a
-// buffer's write methods, which writes into its first argument what no recorded call shows.
+// recordCall records what call gives the parameters it reaches, and what append, copy and the appenders write into
+// their first argument. A method expression's call gives the receiver its first argument and the parameters the rest,
+// but one of a buffer's write methods, which writes into its first argument what no recorded call shows.
 func (x *Index) recordCall(call *ast.CallExpr) {
 	x.called[names.FindIdent(call.Fun)] = true
 	if lit, ok := ast.Unparen(call.Fun).(*ast.FuncLit); ok {
@@ -42,6 +42,10 @@ func (x *Index) recordCall(call *ast.CallExpr) {
 		return
 	}
 	x.recordWriterCall(call, fn)
+	if slices.Contains(appenders, fn.FullName()) && len(call.Args) > 0 {
+		x.give(call.Args[0], value{call, 0}, true)
+		x.recordReached(call.Args[0], call)
+	}
 	if i, ok := FindCallDestination(x.info, call); ok && i < len(call.Args) {
 		x.recordDestination(call, fn, i)
 		if fn.Pkg() != x.pkg {
@@ -137,6 +141,11 @@ var destinations = map[string]int{
 	"encoding/json.Unmarshal": 1, "(*encoding/json.Decoder).Decode": 0, "errors.As": 1, "io.ReadFull": 1,
 	"io.ReadAtLeast": 1, "unicode/utf8.EncodeRune": 0,
 }
+
+// appenders are the functions whose first result extends their first argument, as append's does: they write the
+// result's bytes into that argument's array when it has room, whether or not the result is kept, so the argument holds
+// what the result holds. The result is what an analyzer judges, as a marshal's is by what it encodes.
+var appenders = []string{"(google.golang.org/protobuf/proto.MarshalOptions).MarshalAppend"}
 
 // decoders are the destinations' functions that run their target's UnmarshalJSON and UnmarshalText methods, and those
 // of what it holds.
