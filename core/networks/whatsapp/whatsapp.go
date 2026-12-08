@@ -6,9 +6,6 @@
 package whatsapp
 
 import (
-	"context"
-	"strings"
-
 	"go.mau.fi/mautrix-whatsapp/pkg/connector"
 	"maunium.net/go/mautrix/bridgev2"
 
@@ -28,7 +25,7 @@ func New() *bridge.Network {
 
 // whatsApp is mautrix-whatsapp's connector, whose Init first routes libsignal's process-wide logger to the bridge's,
 // which is the core's (bridge.Build): bridgev2.NewBridge calls it once, before any account exists, let alone connects.
-// Its link flow is upstream's pairing code, offered plain and with account-wide full sync (fullSyncFlowSuffix).
+// Its link flow is upstream's pairing code.
 type whatsApp struct{ *connector.WhatsAppConnector }
 
 func (w whatsApp) Init(br *bridgev2.Bridge) {
@@ -36,39 +33,17 @@ func (w whatsApp) Init(br *bridgev2.Bridge) {
 	w.WhatsAppConnector.Init(br)
 }
 
-// With account-wide full sync the phone sends about a year of every chat at pairing, not three months (RFC §5.3).
-// WhatsApp fixes it at pairing, so it is a link-time option, off unless the user picks it (C130).
-const fullSyncFlowSuffix = "-full-sync"
-
 // linkDescription is the line the owner approved for the Link WhatsApp screen (C127). The apps draw it as the flow's
 // detail, so the screens carry no network's words of their own.
 const linkDescription = "We only use your number to get your link code from WhatsApp. We never message your contacts."
 
-// GetLoginFlows is the pairing-code flow in the owner's words, then it again with account-wide full sync. Upstream's QR
-// flow is not offered: the product never shows a QR code (CN-1), since the phone that links runs WhatsApp itself.
+// GetLoginFlows is the pairing-code flow in the owner's words. Upstream's QR flow is not offered: the product never
+// shows a QR code (CN-1), since the phone that links runs WhatsApp itself.
 func (w whatsApp) GetLoginFlows() []bridgev2.LoginFlow {
 	for _, flow := range w.WhatsAppConnector.GetLoginFlows() {
-		if flow.ID != connector.LoginFlowIDPhone {
-			continue
-		}
-		return []bridgev2.LoginFlow{
-			{ID: flow.ID, Name: flow.Name, Description: linkDescription},
-			{ID: flow.ID + fullSyncFlowSuffix, Name: flow.Name + ", full history",
-				Description: linkDescription + " Your phone sends about a year of every chat, not three months."},
+		if flow.ID == connector.LoginFlowIDPhone {
+			return []bridgev2.LoginFlow{{ID: flow.ID, Name: flow.Name, Description: linkDescription}}
 		}
 	}
 	return nil
-}
-
-// CreateLogin is upstream's login process for the flow, which asks the phone for account-wide full sync when its
-// pairing connects if the flow's id ends in fullSyncFlowSuffix. The choice is the link's own (carried patches whatsmeow
-// 0002 and mautrix-whatsapp 0007), so links that live together each pair with theirs.
-func (w whatsApp) CreateLogin(ctx context.Context, user *bridgev2.User, flowID string) (bridgev2.LoginProcess, error) {
-	flow, full := strings.CutSuffix(flowID, fullSyncFlowSuffix)
-	process, err := w.WhatsAppConnector.CreateLogin(ctx, user, flow)
-	if err != nil {
-		return nil, err
-	}
-	process.(*connector.WALogin).RequireFullSync = full
-	return process, nil
 }

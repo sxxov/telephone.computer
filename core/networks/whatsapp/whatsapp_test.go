@@ -134,12 +134,12 @@ func TestTheConnectorLinksTheAccountOverTheFake(t *testing.T) {
 // link runs a link from its start to its last step, as the user and the phone's owner do.
 type link func(t *testing.T, process bridgev2.LoginProcess, handset *phone.Phone) *bridgev2.LoginStep
 
-// The apps draw one row per network and start its first flow, so WhatsApp's first flow is the pairing code, in the words
-// the owner approved, and no flow shows a QR code (CN-1).
+// The apps draw one row per network and start its first flow, so WhatsApp offers the pairing code alone, in the words
+// the owner approved, and no flow shows a QR code (CN-1) or asks for account-wide history.
 func TestOnlyThePairingCodeFlowIsOffered(t *testing.T) {
 	flows := New().Connector.GetLoginFlows()
-	if len(flows) == 0 || flows[0].ID != connector.LoginFlowIDPhone || flows[0].Name != "Pairing code" {
-		t.Fatalf("the first flow is %+v; want the pairing code", flows)
+	if len(flows) != 1 || flows[0].ID != connector.LoginFlowIDPhone || flows[0].Name != "Pairing code" {
+		t.Fatalf("the flows are %+v; want the pairing code alone", flows)
 	}
 	const owners = "We only use your number to get your link code from WhatsApp. We never message your contacts."
 	if flows[0].Description != owners {
@@ -260,63 +260,8 @@ func linkByCode(prepare func(*testing.T, *whatsmeow.Client) func()) link {
 	}
 }
 
-// Account-wide full sync is a link-time option, since WhatsApp fixes it at pairing (RFC §5.3): the pairing-code flow
-// comes again with it, and only a link by that one asks the phone for it, in the registration its
-// pairing sends as it connects. The cases run in order, a link each, which the user cancels once the phone has the
-// registration, when the link shows its code: a link by the plain flow after one with full sync asks for none, so
-// the choice is each link's own.
-func TestOnlyAFullHistoryFlowAsksThePhoneForFullSync(t *testing.T) {
-	for _, test := range []struct {
-		flow string
-		want bool // whether the pairing asks for full sync
-	}{
-		{flow: connector.LoginFlowIDPhone},
-		{flow: connector.LoginFlowIDPhone + "-full-sync", want: true},
-		{flow: connector.LoginFlowIDPhone},
-	} {
-		t.Run(test.flow, func(t *testing.T) {
-			synctest.Test(t, func(t *testing.T) {
-				server := phone.New(t)
-				handset := server.AddPhone(user)
-				started := startBridge(t, server)
-				u, err := started.br.GetUserByMXID(t.Context(), bridge.UserID)
-				if err != nil {
-					t.Fatal(err)
-				}
-				offered := map[string]bool{}
-				for _, flow := range started.br.Network.GetLoginFlows() {
-					offered[flow.ID] = true
-				}
-				if !offered[test.flow] {
-					t.Fatalf("the connector offers no flow %q; it offers %v", test.flow, offered)
-				}
-				process, err := started.br.Network.CreateLogin(t.Context(), u, test.flow)
-				if err != nil {
-					t.Fatal(err)
-				}
-				defer process.Cancel()
-				step, err := process.Start(t.Context())
-				if err == nil && step.Type == bridgev2.LoginStepTypeUserInput {
-					step, err = process.(bridgev2.LoginProcessUserInput).SubmitUserInput(t.Context(),
-						map[string]string{step.UserInputParams.Fields[0].ID: "+" + user})
-				}
-				if err != nil || step.Type != bridgev2.LoginStepTypeDisplayAndWait {
-					t.Fatalf("the link gave %+v, %v; want a code to show", step, err)
-				}
-				asked, err := handset.ReadPairingRequest()
-				if err != nil || asked == nil {
-					t.Fatalf("the phone was asked %v, %v; want the pairing's registration", asked, err)
-				}
-				if got := asked.GetRequireFullSync(); got != test.want {
-					t.Errorf("the pairing asked for full sync: %t; want %t", got, test.want)
-				}
-			})
-		})
-	}
-}
-
-// Each account's phone sees its own full-history choice even when both links are showing codes at the same time.
-func TestTwoPairingCodeLinksCompleteWithTheirOwnFullHistoryChoices(t *testing.T) {
+// Two accounts' pairing-code links complete side by side, each with its own phone, even when both show codes at the same time.
+func TestTwoPairingCodeLinksCompleteTogether(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		server := phone.New(t)
 		started := startBridge(t, server)
@@ -327,7 +272,6 @@ func TestTwoPairingCodeLinksCompleteWithTheirOwnFullHistoryChoices(t *testing.T)
 		links := []struct {
 			number  string
 			flow    string
-			full    bool
 			handset *phone.Phone
 			process bridgev2.LoginProcess
 			field   string
@@ -335,7 +279,7 @@ func TestTwoPairingCodeLinksCompleteWithTheirOwnFullHistoryChoices(t *testing.T)
 			login   *bridgev2.UserLogin
 		}{
 			{number: user, flow: connector.LoginFlowIDPhone},
-			{number: "15550000002", flow: connector.LoginFlowIDPhone + fullSyncFlowSuffix, full: true},
+			{number: "15550000002", flow: connector.LoginFlowIDPhone},
 		}
 		for i := range links {
 			link := &links[i]
@@ -362,13 +306,6 @@ func TestTwoPairingCodeLinksCompleteWithTheirOwnFullHistoryChoices(t *testing.T)
 		}
 		for i := range links {
 			link := &links[i]
-			asked, err := link.handset.ReadPairingRequest()
-			if err != nil || asked == nil {
-				t.Fatalf("link %d did not reach its phone: %v", i, err)
-			}
-			if got := asked.GetRequireFullSync(); got != link.full {
-				t.Errorf("link %d asked for full sync: %t; want %t", i, got, link.full)
-			}
 			if err := link.handset.EnterPairingCode(link.code); err != nil {
 				t.Fatalf("link %d could not enter the code: %v", i, err)
 			}

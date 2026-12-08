@@ -15,7 +15,6 @@ import (
 	"github.com/google/uuid"
 
 	"go.mau.fi/whatsmeow/proto/waAdv"
-	"go.mau.fi/whatsmeow/proto/waCompanionReg"
 	"go.mau.fi/whatsmeow/types"
 	"go.mau.fi/whatsmeow/util/keys"
 	waLog "go.mau.fi/whatsmeow/util/log"
@@ -238,10 +237,6 @@ type Device struct {
 	CompanionMetaNonce    string
 
 	FacebookUUID uuid.UUID
-
-	// DeviceProps, when set, is what this device tells the phone of itself as it pairs, in place of the package-wide
-	// DeviceProps, so that one process can pair devices that ask for different things, such as RequireFullSync.
-	DeviceProps *waCompanionReg.DeviceProps
 
 	Initialized   bool
 	Deleted       bool

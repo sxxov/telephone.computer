@@ -16,7 +16,6 @@ import (
 	"go.mau.fi/util/random"
 	waBinary "go.mau.fi/whatsmeow/binary"
 	"go.mau.fi/whatsmeow/proto/waAdv"
-	"go.mau.fi/whatsmeow/proto/waCompanionReg"
 	"go.mau.fi/whatsmeow/proto/waWa6"
 	"go.mau.fi/whatsmeow/types"
 	"go.mau.fi/whatsmeow/util/gcmutil"
@@ -92,17 +91,6 @@ func (s *Server) greetPairing(transport *noiseTransport, payload *waWa6.ClientPa
 	return offer, transport.write(waBinary.Node{Tag: "iq", Attrs: waBinary.Attrs{
 		"from": types.ServerJID, "id": "pair-device", "type": "set", "xmlns": "md",
 	}, Content: []waBinary.Node{{Tag: "pair-device", Content: refs}}})
-}
-
-// ReadPairingRequest reads the most recent code request's device properties, including its full-sync choice.
-func (p *Phone) ReadPairingRequest() (*waCompanionReg.DeviceProps, error) {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	if p.code == nil {
-		return nil, nil
-	}
-	props := new(waCompanionReg.DeviceProps)
-	return props, proto.Unmarshal(p.code.registration.GetDeviceProps(), props)
 }
 
 // registerPairing routes companion_hello by account and accepts companion_finish from the same socket and reference.
