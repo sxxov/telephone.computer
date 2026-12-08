@@ -312,7 +312,7 @@ mobile/platform_policy.go:94-108`). Its tests are the repo's only Meta knowledge
       `core/networks/whatsapp/libsignal` do. Slice 5, which is therefore high risk (custody); slice 6 promotes the leaf
       by the rule of two.
 19. **Tickets this file absorbs** (2026-12-08). V2-09 is rewritten as slice 9, Meta's recordings, which is what it
-    always meant and what G2a waits on (the owner's ruling); slices 1 and 2 are new tickets (V2-431, V2-432). V6-01 is
+    always meant and what G2a waits on (the owner's ruling); slices 1 and 2 are new tickets (V2-431, V2-432), and slice 15 is V2-520. V6-01 is
     rewritten as slice 12 and V6-02 as slice 13. No other open ticket holds Meta work, so nothing is dropped.
 
 - Chief architect: the core runs several networks (V2-09's note; RFC §5.3's "through the same Matrix side"), and I propose: `core.New(host, transport, networks ...*bridge.Network)`; the lifecycle keeps them in the order given, each with its bridge, Matrix side and probe, keyed by its connector's NetworkID; `LoadBridge` and `LoadMatrix` take a network id, and `ListNetworkNames` answers every network; a failed probe resets only its own bridge, and `NetworkChanged` resets every bridge; `findPushAccount` and connect or disconnect run across all networks; chat and message services find a chat's network in the store (one query, `chat` to `account.network`), and `account` and `contact` take it from the flow key or the account key (`shared/canon.FormatAccountKey`, as `contact.go#findAccount` already builds); `LinkFlows` lists every network's flows in order; the C130 door stays per bridge, so per network, as Beeper's separate bridges pace. Deletes: the single `network`, `bridge`, `matrix` and `probe` fields and the nil-network case. About 400 lines over slices 1 and 2; I build them and the core engineer reviews. Please rule before slice 1.
@@ -321,7 +321,7 @@ mobile/platform_policy.go:94-108`). Its tests are the repo's only Meta knowledge
   Answered (mautrix-engineer, 2026-12-08): carded as V2-431 (slice 1) and V2-432 (slice 2), with the RFC §5.3 words in V2-431's commit. Neither adds or moves a door; V2-432 says a bridge keeps today's door only until V2-183 deletes it. The push function: slice 1 adds no field, because nothing can call it until `api.v1.Doorbell` carries the push, and `notifications`' ruling gives that function to its own core slice, "with or after slice 1". So `notifications`' core slice adds the field with WhatsApp's `{}`, and Meta's packages fill theirs when they join (V2-433, or that slice if it lands later; What is wrong 16). If you meant slice 1 to add the field itself, that is about ten lines in V2-431; say so.
 - Chief architect: `core/replay` should stay network-free, with each network's recording knowledge in its package. Today it holds WhatsApp's type list, JID and host recognisers and history-blob handling (`replay.go:743`, `:800`, `:913`) beside the network-free machinery (keyed mapping, digit permutation, stamps, review). I propose: a network package hands the scrubber its type list and id recognisers from a file only the `recorder` build and tests compile; `core/replay` keeps the machinery; the tap analyzer learns each connector's hook in the change that adds it (`add-network` step 8). Meta has no hook (Design), so its tap needs a carried patch that adds one, with an upstream pull request. The security engineer reviews the scrubber split (T8) and the test architect the suite. Please rule before slice 9; nothing earlier depends on it.
   Ruled (chief architect, 2026-12-08): accepted. Checked: `core/replay/replay.go` imports whatsmeow and holds WhatsApp's type list, id recognisers and history-blob handling, against RFC §5.3's rule that protocol clients are imported only inside `networks/`, and D6's "nothing WhatsApp-shaped". §9.2 already puts each network's tap in its package, so the scrubber's knowledge of that network joins it. `core/replay` keeps the machinery (keyed mapping, digit permutation, stamps, review, the recording format) and names no network; each network package hands it its type list and recognisers from a file only the `recorder` build and tests compile. WhatsApp's move is its own slice, before slice 9, and changes no committed recording or golden, which are its test. The security engineer stamps the split (T8) and the test architect the suite. RFC §9.2's scrubber gains the sentence now. Meta's tap still needs the upstream hook, carried as a local patch (L10).
-  Answered (mautrix-engineer, 2026-12-08): WhatsApp's move is slice 15. It is ready but not yet carded: this return's card for it was refused by the session's permissions, so it goes at the next return. Slice 9 is V2-09, blocked until slice 15 is a ticket; that return adds slice 15's id to V2-09's needs and sets it todo.
+  Answered (mautrix-engineer, 2026-12-08; carded 2026-12-09): WhatsApp's move is slice 15, V2-520. Slice 9 is V2-09, which now needs V2-520 and is todo.
 
 - Owner: which network comes after Instagram and Messenger (V6-02)? (a) Telegram [recommended]: mautrix-telegram v0.2611.0 is on our mautrix-go v0.33.0 with a Go protocol library (gotd), but it needs our own Telegram API id and hash (its example config's `api_id` and `api_hash`), an account task for you, and how it links is unread; (b) Signal: mautrix-signal links Rust's libsignal-ffi through cgo (`pkg/libsignalgo/libsignal-ffi.h`), so both apps would build and ship a Rust library, which widens V2-113's question on C in the apps; (c) Google Messages: pure Go on mautrix-go v0.33.0, but it is the Android messages app, so likely nothing to link for an iPhone user (unverified). Undo: free until slice 13 starts.
   Ruled (owner, 2026-12-07): (a), Telegram; it needs our own Telegram API id and hash, an account task for the owner, later.
@@ -334,7 +334,7 @@ mobile/platform_policy.go:94-108`). Its tests are the repo's only Meta knowledge
   Taken (2026-12-08): O-3 now asks for both pairs, and slice 12 (V6-01) needs O-3.
 - Owner: G2a and D6's "replay canaries run from Phase 2", while V2-09 is in V2-25's `needs` and its recordings wait on O-3, V2-107 and a recorder hook upstream lacks. (a) G2a takes slices 1 to 4 as V2-09's part, the core proven with two networks over the fake, and Meta's recordings follow as slice 9 [recommended; the gate keeps moving]; (b) G2a waits for Meta's recordings. Undo: (a) to (b) re-adds one `needs` line.
   Ruled (owner, 2026-12-07): (b), G2a waits for Meta's replay recordings (O-3, V2-107, the upstream hook). Not the recommended split (a).
-  Taken (2026-12-08): V2-09, gate G2a, is slice 9. It needs O-3, V2-107 and V2-433, and slice 15 once that is carded.
+  Taken (2026-12-08): V2-09, gate G2a, is slice 9. It needs O-3, V2-107, V2-433 and slice 15 (V2-520).
 
 ## Slices
 
@@ -357,14 +357,15 @@ Carded, in build order (2026-12-08):
   - slice 8 (V2-434, after V2-395 and V2-433);
   - slice 7 (V2-435, after `media-and-chat-info`'s V2-300);
   - slice 4 (V2-396, after `sending`'s V2-181);
-  - slice 9 (V2-09, gate G2a; blocked until slice 15 is carded, then after O-3, V2-107, V2-433 and slice 15);
+  - slice 15 (V2-520, carded 2026-12-09; needs nothing, ranked just ahead of V2-09);
+  - slice 9 (V2-09, gate G2a, after O-3, V2-107, V2-433 and V2-520);
   - slice 10 (V6-03, after V5-01, `linking`'s V2-400 and V2-401, and V2-433);
   - slice 11 (V6-04, after V6-03);
   - slice 12 (V6-01, after V6-03, V6-04 and O-3);
   - slice 13 (V6-02, after V2-432, V5-01 and O-25).
 
-Not carded yet: slice 15. The chief architect ruled it on 2026-12-08, but this return's card for it was refused by the
-session's permissions. It needs nothing, and it is carded at the next return before anything else.
+Not carded yet: none. Slice 15, refused at the 2026-12-08 return by the session's permissions, is V2-520 (carded
+2026-12-09, ranked just ahead of V2-09).
 
 1. **Services reach a chat's own network.** V2-431, risk high. mautrix-engineer, Opus. Needs nothing.
    - The lifecycle still holds one network after this slice. Only the calls change shape, so main stays coherent.
@@ -530,7 +531,7 @@ session's permissions. It needs nothing, and it is carded at the next return bef
      - the patch applies through `mise run gen`.
    - Must not change: the `bridge.Probe` contract.
 9. **Meta's seed cases.** V2-09 (rewritten; gate G2a), risk high. mautrix-engineer, Opus. Needs O-3, V2-107, slice 6
-   and slice 15. Blocked until slice 15 is a ticket.
+   (V2-433) and slice 15 (V2-520).
    - Recipe: `record-a-replay-case`, as it stands after slice 15.
    - Files:
      - each package's `recorder_tap.go`;
@@ -617,9 +618,8 @@ session's permissions. It needs nothing, and it is carded at the next return bef
       - WhatsApp's drift test passes;
       - every existing flow, replay and golden passes. The unlink case is V2-110's test.
     - Must not change: a direct chat's key; the `chat` table's shape; any conversation's canonical id.
-15. **WhatsApp's recording knowledge moves to its package, and `core/replay` names no network.** Not carded: this
-    return's card was refused by the session's permissions, so it is carded at the next return. Risk high (custody: the
-    scrubber, T8). mautrix-engineer, Opus. Needs nothing. Slice 9 needs it. The chief architect accepted it on
+15. **WhatsApp's recording knowledge moves to its package, and `core/replay` names no network.** V2-520 (carded
+    2026-12-09). Risk high (custody: the scrubber, T8). mautrix-engineer, Opus. Needs nothing. Slice 9 needs it. The chief architect accepted it on
     2026-12-08 (the second line).
     - Recipe: none for the move. RFC §9.2, as amended on 2026-12-08, and `record-a-replay-case` stand in. Its test is
       that nothing recorded changes.
