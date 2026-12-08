@@ -64,7 +64,8 @@ content in a database, log, queue or snapshot. Old text: `git show archive/2026-
   never reaches disk, logs, error reports, analytics, queues or backups (C21).
 - Raw chats stay private to their owner. Space members read the memories of assigned chats, never raw messages, and
   unassigning revokes access at once (C12).
-- Memories are immutable and cite their sources; a source edit or delete invalidates only the memories citing it (C10).
+- Memories are immutable and cite their sources; a source edit invalidates only the memories citing it, and a source
+  delete deletes only those (C10).
 - Server AI needs an active Space; tapping a suggestion fills the composer, and sending is always explicit (C153, C104).
 - The chat behaves exactly like the source app; where the spec is silent, WhatsApp on iOS is the reference (C150).
 

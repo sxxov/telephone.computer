@@ -233,7 +233,9 @@ group to the section, test tier and gate that delivers it. Summary:
   - unassigning revokes at once.
 - **Identity** (ID-1…ID-4): Apple or Google sign-in only; one user is one tenant; several phones per account, each
   message processed once.
-- **Notifications** (NO-1…NO-4): background on both OSes, through content-free pushes the device decrypts locally.
+- **Notifications** (NO-1…NO-4): background on both OSes, through pushes nothing but the phone can read (a network's
+  own push relayed as bytes only the phone's keys open, or a doorbell), after which the device fetches and decrypts
+  locally (owner, 2026-12-07).
 - **Platforms** (NF-5, NF-6): iOS 26+ (iOS 27 design language) and Android phones (Material 3 Expressive). The UI is
   in English; the AI understands English, Chinese and Malay.
 
@@ -249,7 +251,7 @@ It was never written down. This is 01 §3.3, with the residual risk of D2 stated
 | T3 A breach or legal demand yields bulk history | No raw content persisted server-side | Same, enforced by types, lint and hardening (§7.4) | — |
 | T4 One tenant's raw residue visible to another's processing | The process holding raw content never holds two tenants, and nothing survives the job | No shared mutable state in the content path, no disk, request-scoped values | A logic or memory-disclosure bug in the server process could cross tenants. The process-per-request option (§7.4) restores 01's defence |
 | T5 Hostile content compromises the pipeline and pivots | The process holding raw content has only a job capability and the LLM key | No native decoders; media goes unparsed to OpenAI; a memory-safe runtime | An exploit would land in the process that holds every tenant file and the push and store keys. Same option |
-| T6 Push providers read content | Payload-free doorbells | Same | — |
+| T6 Push providers read content | Payload-free doorbells | A doorbell carries at most the network's own push, as bytes only the phone's keys open (owner, 2026-12-07) | — |
 | T7 Prompt injection: a hostile message becomes a memory, is shared into a Space and steers other members' suggestions | (not treated) | Memories are quoted as data with role-labelled speakers. Extraction treats content as data. Suggestions never send. Injection cases are in the eval set. Provenance shows in the Sources sheet | Some steering of suggestion *text* is possible; the user always reviews before sending |
 | Accepted by the owner | OpenAI sees the raw text of chats in a Space (C83, C136) | | |
 
@@ -322,7 +324,7 @@ flowchart LR
   Vol -. "continuous replication" .-> Bucket[("object storage")]
   Server -- "raw text, in request memory only" --> OpenAI["OpenAI"]
   WA -- "web push (encrypted, opaque)" --> Server
-  Server -- "content-free doorbell" --> APNs["APNs / FCM"] --> Phone
+  Server -- "doorbell (the push it cannot read)" --> APNs["APNs / FCM"] --> Phone
   Stores["App Store / Play"] -- "server notifications" --> Server
 ```
 
@@ -416,12 +418,17 @@ messages, edits, redactions, reactions, read receipts, typing and tags. bridgev2
 `SendMessageStatus` updates the row in place. Whether a network echoes sends is upstream's concern. A send is a
 `message` row from the tap, so nothing is matched by words.
 
-**The C130 policy wraps that one door, for every network.** It covers:
-- human pacing;
-- one chat at a time;
-- no bulk, scheduled or agent sends;
+**The C130 policy covers that one door, for every network** (owner, 2026-12-07: "human-paced" means each send is the
+person's own act, not a gap):
+- every send is the person's own act: no bulk, scheduled or agent sends, and no pause of ours between sends;
+- a chat's sends go in the order the person made them, and no send waits on another chat's. bridgev2 already handles a
+  portal's events one at a time (`PortalEventBuffer` 0), so the outbox hands each chat's sends over in order and
+  orders nothing across chats;
+- a network's rate-limit answer backs off that account's sends, by what the answer says;
 - a ban or checkpoint stops sync, with no automatic re-pair;
-- the 12–14-day "open WhatsApp on your phone" reminder, as a local notification (CN-5).
+- the "open WhatsApp on your phone" reminder, a local notification only while the account's network reports its
+  primary phone unseen (mautrix-whatsapp's bridge state at 12 days, which the network package maps to the account's
+  reason), as Beeper does; no timer of ours (CN-5).
 
 **History.**
 - bridgev2's backfill queue is on, with no cap. The first screen's worth arrives at link, then the queue runs newest
@@ -431,7 +438,7 @@ messages, edits, redactions, reactions, read receipts, typing and tags. bridgev2
   where the network allows it. Beeper keeps about a year, which is the benchmark.
 - **Full sync is the user's choice, per chat** (owner, 2026-11-02). The conversation's history ring and its drawer
   (§6.4) switch the chat to full sync. For WhatsApp that means repeated on-demand history requests to the phone until
-  the chat's start. An account-wide full sync is a link-time option, because WhatsApp fixes it at pairing.
+  the chat's start. There is no account-wide full sync at link (owner, 2026-12-07).
 
 **Linking is generic.**
 - bridgev2's link flows reach the apps as steps, through `ObserveLink` and `SubmitLinkStep`.
@@ -488,7 +495,7 @@ person(network, id, pn, lid, saved_name, push_name, business_name, avatar)   -- 
 outbox(command_id, message_rowid, attempts, next_at, state)                   -- the only outbox
 media(ref, path, size, pinned_by_command)            -- cache the user can clear; a pending send's files are pinned (CH-9)
 history(account_id, chat_id, progress, state, reason)                      -- the phone import's progress per chat (HI-1)
-upload(window_key, chat_id, kind, range, file, state, accepted_at, next_at)  -- memory windows held until their receipt
+upload(window_key, chat_id, kind, rowids, first_ts, next_at, failures)  -- memory windows held until their receipt
 draft(chat_id, text, reply_to, revision)             app_state(key, value)   -- first-run progress, recent searches
 setup_fact(id, state, reason, since, budget)         -- C131's checklist, one per device
 server_cache(key, etag, version, body, fetched_at)   -- state, chat state, suggestions, memory marks
@@ -525,7 +532,7 @@ handle`, and a `PlatformHost` callback interface.
 | Lifecycle (5) | `Start(config)` (the data directory among it), `Foreground()`, `Background(deadline)`, `Wake(deadline, doorbell)`, `NetworkChanged(online)` |
 | Session (4) | `ObserveSession()`, `BeginSignIn(provider, via, purpose)`, `FinishSignIn(result)`, `SignOut()` |
 | Observed queries (~15) | `ObserveInbox(filter, limit, space_key)` (all networks merged in the core; an empty `space_key` is every chat, else one Space's; `limit` is how many chats the list holds, first in its order, grown a page at a time), `ObserveTimeline(chat, anchor, window)`, `ObserveChat`, `ObserveChatInfo`, `ObserveSetup`, `ObserveSyncStatus`, `ObserveAccount`, `ObserveSpaces`, `ObserveSpace`, `ObserveSuggestions(chat)`, `ObserveMemories`, `ObserveSearch(query, scope)`, `ObserveDraft`, `ObserveGallery`, `ObserveLink(flow)`, `ObserveContacts(account, query)` |
-| Commands (~35) | send, send attachment, retry, react, star, mark read, forward (one chat), `StartChat(account, contact)`, edit, delete, pin/archive/mute, leave/report/chat admin, link/unlink, `SubmitLinkStep` (any network), Remember this, Ask, memory import pause/resume/cancel/continue, create Space, assign chats, Select All, invite, join, ask to join, accept or decline a join request, role changes, plan actions, settings, erase |
+| Commands (~35) | send, send attachment, retry, react, mark read, forward (one chat), `StartChat(account, contact)`, edit, delete, pin/archive/mute, the chat actions its connector handles, link/unlink, `SubmitLinkStep` (any network), Remember this, Ask, memory import pause/resume/cancel/continue, create Space, assign chats, Select All, make or revoke the Space's link, ask to join, accept or decline a join request, role changes, plan actions, settings, erase |
 | Platform host (~11, answered by Swift/Kotlin) | keychain, push token, notification post, background scheduling, open file, device security, time zone, store purchase hand-off |
 
 - **Observed queries** return a complete first snapshot (a page read from WAL readers in milliseconds), then keyed
@@ -539,6 +546,9 @@ handle`, and a `PlatformHost` callback interface.
 - **New chat goes through bridgev2** (CH-14). `ObserveContacts` lists an account's contacts from the connector's
   `GetContactList` and `SearchUsers`, and `StartChat` calls `ResolveIdentifier` with `createChat`, so no network adds
   code for it. The compose button shows only for accounts whose connector implements them.
+- **Chat info shows only what the connector handles** (owner, 2026-12-07, as Beeper does). `ObserveChatInfo` reports
+  each chat action the chat's connector handles (the bridgev2 interface it implements and the chat's `RoomFeatures`),
+  and the apps draw only those, never by network name. Star is not in v1.
 
 ### 5.6 Lifecycle and background
 
@@ -546,17 +556,19 @@ handle`, and a `PlatformHost` callback interface.
 | --- | --- | --- | --- |
 | Process start | `Start` | `App.init` | `Application.onCreate` |
 | Foreground | `Foreground`: probe each account (the network package's liveness probe, for WhatsApp a keepalive IQ, with a 3 s deadline; reconnect at once on failure), then wake the outbox and sync | `scenePhase == .active` | `ProcessLifecycleOwner` ON_START |
-| Background | `Background(deadline)`: flush the outbox, hand pending windows to the background uploader; keep the connections for a grace of at most 30 s, ending before the deadline; then disconnect, let open transactions finish, hold new ones, and answer | inside `beginBackgroundTask`, ended after the answer | ON_STOP |
+| Background | `Background(deadline)`: flush the outbox; keep the connections for a grace of at most 30 s, ending before the deadline; then disconnect, let open transactions finish, hold new ones, and answer | inside `beginBackgroundTask`, ended after the answer | ON_STOP |
 | Push doorbell | `Wake(deadline, doorbell)`: connect the one account the doorbell names, wait for its offline sync, run `notify`, plan and queue windows, stop | Notification Service Extension (§5.8) | FCM data message → short foreground service or expedited WorkManager |
 | Catch-up | `Wake(deadline)`: connect every account for at most 20 s, ending before the deadline | `BGAppRefreshTask` | WorkManager |
-| Long import | upload loop | `BGContinuedProcessingTask` (iOS 26) and `BGProcessingTask` while running; a background `URLSession` uploads already-written window files while suspended | WorkManager |
+| Long run | `Wake(LONG)`: connect every account and run the imports and the memory windows until nothing is left or `Background` ends it | `BGProcessingTask`, needing network and power | one-time WorkManager work, needing network and charging |
+| Work a person started (owner, 2026-12-07): a link's import, a chat's full sync, the memory import | the same long `Wake`; the app shows the core's own progress (§8.4) | `BGContinuedProcessingTask` (iOS 26), submitted only at the person's action on screen: the system's progress banner | from API 34, a user-initiated job (JobScheduler) with its notification, started at the person's action; below 34, the quiet run above |
 
 - **One platform adapter** maps OS events to these calls, in order: it awaits each call's answer before it makes the
   next, except `Foreground`, which it sends at once and which ends a running `Background` or `Wake`. It passes on the
   deadline the OS states and never picks one: where the OS states none, as Android's ON_STOP does, it sends none, and
   the core bounds the call by a constant of its own (§8.4). Screens never start or stop machinery.
 - **The lifecycle drives bridgev2's own calls.** Each account's client connects and disconnects. `Wake` with a doorbell
-  runs `ConnectBackground` for the one account the doorbell names, with `RawData` `{}`, or connects that account
+  runs `ConnectBackground` for the one account the doorbell names, with the `RawData` that account's network package
+  makes from the doorbell's push (`{}` when it carries none, §5.8), or connects that account
   for at most 20 s when its connector has no background mode. Without a doorbell, `Wake` connects every account for at
   most 20 s. Those are `RunOnce`'s two branches, 20 s included, but `Wake` does not call it: `RunOnce` serves a process
   that runs the bridge once, so it starts the connectors and stops the whole bridge when it returns, while the core's
@@ -569,7 +581,6 @@ handle`, and a `PlatformHost` callback interface.
 - **What iOS can do in the background**, stated plainly:
   - a suspended iOS app cannot *plan* new windows; that needs the core running;
   - the memory import advances in the foreground and in BG tasks;
-  - a background `URLSession` only delivers windows already written as files;
   - because the server processes apart from the connection (§7.3), the phone may sleep the moment an upload is
     accepted.
 - **Process death is already handled well**, and that handling is kept:
@@ -604,11 +615,15 @@ The existing design is kept, and it generalizes. bridgev2 already has a push-reg
 1. Each account registers its network's push channel with our endpoint through `PushableNetworkAPI`, WhatsApp included.
    For WhatsApp that is web push to `https://<server>/push/<secret>`.
 2. The network posts encrypted, opaque pushes to it.
-3. The server rings a content-free APNs or FCM doorbell. It names the account by an opaque reference, which the core
-   minted when it registered the channel, and carries nothing of the network's push.
+3. The server rings an APNs or FCM doorbell at once, carrying the network's push as it came (its body and its
+   encryption headers, unread) when the gateway can carry it, and otherwise a doorbell with nothing of it (owner,
+   2026-12-07; §7.7). Either names the account by an opaque reference, which the core minted when it registered the
+   channel.
 4. The phone wakes the core, which connects that account alone, fetches and decrypts locally and decides what to show.
-   mautrix-whatsapp answers a push's `pn` to WhatsApp when it has one; ours never has one, since the relay drops the
-   push and the core passes `RawData` `{}` (§5.6), and track N measures whether that costs deliveries.
+   The account's network package turns the doorbell's push into its connector's `RawData`: mautrix-meta opens its own
+   relayed push (draft web push, whose keys travel in its headers). mautrix-whatsapp opens none and reads only an
+   opened push, so WhatsApp's gets `{}` until a carried patch opens it with the login's own push keys, written only if
+   track N shows an unanswered `pn` costs deliveries. No code of ours decrypts a push.
 
 **Android** already works: 0.73–0.87 s median from push to notification.
 
@@ -780,7 +795,6 @@ The highest-risk screen is built first, as a measured spike (gate G3).
 - identity, devices and state;
 - store webhooks and billing;
 - the push relay and the APNs and FCM senders;
-- invite email;
 - a ticker over a `deferred` table, which runs each row as it falls due.
 
 There are no worker app, relay app, deploy CLI or VM pool: one `fly.toml`, one Dockerfile stage producing a static
@@ -803,9 +817,10 @@ binary, `fly deploy`.
 
 ```text
 /data/control.db            identity, sessions, devices, push registrations, chats (canonical ids), chat versions,
-                            Spaces, members, roles, assignments (incl. select_all), invites, entitlements,
-                            store subscriptions and events, space usage + committed windows, suggestion cache +
-                            dependencies, epochs, replyable targets, state versions, deletion log, deferred
+                            Spaces, members, roles, assignments (incl. select_all), invite links, join requests,
+                            entitlements, store subscriptions and events, space usage + committed windows,
+                            suggestion cache + dependencies, epochs, replyable targets, state versions, deletion
+                            log, deferred
 /data/tenants/<uuid>.db     memories (active flag, vector BLOB), citations, supersessions, invalidations,
                             processed(chat_key, source_id, revision, outcome), deleted_source, receipts, memory_fts
 ```
@@ -834,6 +849,9 @@ binary, `fly deploy`.
   - A copy leaves the bucket only through erasure (§7.7), never because its file is missing. The bucket keeps no
     versions, and Fly's scheduled volume snapshots are off: an older backup would bring back deleted accounts, revoked
     sessions and unassignments (C12).
+  - A move of `REPLICA` leaves its old location just such an older backup. control.db records the location the
+    server last copied to, and a boot whose `REPLICA` differs refuses to serve until `REPLICA_PURGED` names the old
+    one, which the operator has purged; the server never deletes it itself (chief architect, 2026-12-08).
   - A restore drill with thousands of files is a Phase 1 gate.
 - **Restores** run on a boot that finds no `control.db`, once the lost machine and its volume are destroyed: tenant
   files first, `control.db` last, then the suggestion cache is emptied, since its rows may cite memories newer than
@@ -928,7 +946,6 @@ execution, so a retry joins the run:
 row as it falls due: it wakes at each commit to `control.db` and at the next row's `due_at`, and reads at least once a
 minute, so an idle server makes one query a minute:
 - store rechecks (C38);
-- invite-email retries;
 - account-erasure steps (§7.7);
 - deletion of a cancelled Space's state 30 days after cancelling (BI-6, C49);
 - doorbells (§7.8).
@@ -1034,7 +1051,7 @@ It cost a great deal, measured:
   - read memories;
   - assign or unassign a chat;
   - set Select All;
-  - invite;
+  - invite: make or revoke the Space's link (link only, owner, 2026-12-07);
   - accept or decline a join request;
   - remove a member;
   - set a role;
@@ -1044,7 +1061,7 @@ It cost a great deal, measured:
   - change the plan.
 - **Rules (SP-5, SP-6).** Owner and admin may invite, accept or decline join requests, remove members, and see usage
   and seats. Only the owner, who holds the store subscription, may change the plan, set a role, remove an admin,
-  transfer ownership (§7.7) or delete. Accepting a request, like joining by invite, needs a free seat (BI-3). The last
+  transfer ownership (§7.7) or delete. Accepting a request needs a free seat (BI-3). The last
   owner cannot be removed or leave.
 - **Reads** require membership, an active entitlement, and the chat assigned to the Space by its owner (C17, C45).
 - **Enforcement.** The queries that read `space_members` or `space_assignments` are `server/authz`'s own, generated
@@ -1112,8 +1129,8 @@ yet" from "no reply needed" (SU-6, S11).
   removes the bucket's copy, then the file and its WAL, so a file still present means its erasure is unfinished. Every
   boot, before serving, erases the file of every logged deletion and re-queues every erasure not finished. With no
   other backup (§7.2), the deletion screen states how long these steps take, not a backup retention (ME-7, NF-2).
-- **A Space owner deleting their account while members still pay** is blocked until they transfer ownership or delete
-  the Space (§16).
+- **A Space owner cannot delete their account** until they transfer ownership of each Space they own or delete it
+  (ID-5, C126, §16).
 - **Billing.**
   - App Store Server Notifications v2 (JWS verified) and Google Play RTDN (Pub/Sub push, OIDC verified), plus the
     stores' APIs for rechecks.
@@ -1125,10 +1142,11 @@ yet" from "no reply needed" (SU-6, S11).
     must subscribe and the old subscription must be cancelled; the Space runs through the current period.
   - The staging-only payment bypass by phone number (BI-8) is a configuration flag absent from production config. It
     checks the account's own id, which `RegisterChats` carries.
-- **Push relay.** `POST /push/<secret>` receives a source's web push, finds the registration, keeps nothing of the push
-  and queues a doorbell for the registration's device, naming its linked account reference. Revoking a device deletes
-  its registrations in the same transaction.
-- **Invite email** goes through Resend, once the owner supplies the account. Failures go to `deferred`.
+- **Push relay.** `POST /push/<secret>` receives a source's web push and finds its endpoint. It rings the endpoint's
+  device at once, with the push's body and encryption headers copied unread into the doorbell, and writes nothing of
+  them (owner, 2026-12-07). A push the gateway cannot carry, or a ring that fails, queues the content-free doorbell
+  instead (§7.8). Either names the endpoint's linked account reference. Revoking a device deletes its registrations in
+  the same transaction.
 
 ### 7.8 How devices learn of server changes
 
@@ -1147,10 +1165,12 @@ yet" from "no reply needed" (SU-6, S11).
 
   Window commits, invalidations and cache writes bump `chat_version`.
 - **Doorbells are durable and coalesced.**
-  - Writes put doorbell rows in `deferred`, keyed by device and linked account, so a restart loses none.
-  - A linked account's push folds only into a doorbell not yet claimed; once that one is sent, the next push rings
-    at once. A device gets at most one doorbell per 10 s for the server's changes. Each has its own collapse id, so
-    one linked account's pushes never hide another's.
+  - Writes put doorbell rows in `deferred`, keyed by device and linked account, so a restart loses none. A row never
+    holds a network's push: a linked account's push rings at once carrying it (§7.7), and only one that cannot becomes
+    a content-free row, so what a restart loses is at most the push itself, and the device connects instead.
+  - A linked account's content-free ring folds only into a doorbell not yet claimed; once that one is sent, the next
+    rings at once. A device gets at most one doorbell per 10 s for the server's changes. Each has its own collapse id,
+    so one linked account's pushes never hide another's.
   - Chat doorbells go only to devices whose user has that canonical chat: the uploader's other phones (ID-3) and
     members who share the source group (C40).
 - This meets C120's requirement ("devices learn of server changes without polling"). It deletes `change_entries`,
@@ -1172,7 +1192,7 @@ typed detail message from the schema.
 | `ChatService` | `RegisterChats`, `UploadWindow`, `DeleteSource`, `GetChatState`, `Remember`, `ClearMemories` |
 | `MemoryService` | `List`, `Search`, `BySources`, `Delete` |
 | `SuggestionService` | `Get`, `Generate` (miss, with the context bundle), `Ask` |
-| `SpaceService` | `Create` (idempotent, with its selection), `Update`, `Assign`, `Unassign`, `SetSelectAll`, `Invite`, `CreateLink`, `Join` (an invite), `RequestToJoin` (a link), `AcceptJoinRequest`, `DeclineJoinRequest`, `Leave`, `RemoveMember`, `SetRole`, `TransferOwnership` (the subscription stays, §7.7), `Delete`, `Usage`, `PauseHistory`, `ResumeHistory`, `ContinueHistory` |
+| `SpaceService` | `Create` (idempotent, with its selection), `Update`, `Assign`, `Unassign`, `SetSelectAll`, `CreateLink`, `RevokeLink`, `RequestToJoin` (a link), `AcceptJoinRequest`, `DeclineJoinRequest`, `Leave`, `RemoveMember`, `SetRole`, `TransferOwnership` (the subscription stays, §7.7), `Delete`, `Usage`, `PauseHistory`, `ResumeHistory`, `ContinueHistory` |
 | `BillingService` | `VerifyPurchase`, `Restore` |
 | Plain HTTP | `/webhooks/apple`, `/webhooks/google`, `/push/<secret>`, `/healthz` |
 
@@ -1297,7 +1317,7 @@ needed, is the one file each rule exempts.
 | --- | --- | --- |
 | Network → server | `server/identity/session`'s `Gate`, on the headers before the body is read: a call to a method that needs a session carries a token, which only its digest's device row admits, and nothing else on it is checked; a refusal quotes nothing. Then the call's read limit: the most bytes its schema's bounds allow (`ReadBytesMax`), or the limit every service shares where a field is unbounded; a call admitted without a session always has its own. Then the generated codecs, which refuse a request that does not decode with one fixed error that never quotes it, and a Connect interceptor running protovalidate | Handlers get typed, valid messages and run as the session's `Caller` |
 | Webhooks | One decoder per store, with signature verification | Typed events |
-| Web push → server | The push relay (`server/push`), a route admitted without a session: the secret in its path, whose digest alone finds an endpoint; its body, read through `http.MaxBytesReader` and dropped unread, and its headers, never read; a refusal quotes nothing, and the route is logged by its pattern, never its path | A doorbell owed to the endpoint's device, naming its linked account |
+| Web push → server | The push relay (`server/push`), a route admitted without a session: the secret in its path, whose digest alone finds an endpoint; its body, read through `http.MaxBytesReader`, and the three headers web push encrypts with (`Content-Encoding`, `Crypto-Key`, `Encryption`), each bounded, copied unread into the doorbell and never written; no other header is read; a refusal quotes nothing, and the route is logged by its pattern, never its path | A doorbell owed to the endpoint's device, naming its linked account, carrying the push when its gateway takes it |
 | FCM → server | `server/push/fcm`, FCM's one client, with the access tokens `server/google` gives: a send's status, whose 404, or a 400 whose error detail names the field `message.token` and nothing else of the answer, says the token reaches no install, while any other refusal fails the send for a retry; a refusal quotes nothing | A doorbell rung, or dropped as one no install takes |
 | APNs → server | `server/push/apns`, APNs' one client, which signs its provider token (ES256) with the APNs key: a send's status, and for a refusal the `reason` of its JSON answer, when Apple documents it, and nothing else of it. A 410, or a 400 whose reason is `BadDeviceToken`, says the token reaches no install; a 400 whose reason is `DeviceTokenNotForTopic` says the token is another app's; a 403 whose reason is `ExpiredProviderToken` signs a new provider token for the next send; any other refusal fails the send for a retry. A refusal names its status and a reason Apple documents, and quotes nothing else | A doorbell rung, or dropped as one no install takes |
 | Google token endpoint → server | `server/google`, the one source of a service account's access tokens: the endpoint's answer, refused whole unless it is a 200 of at most 64 KiB that decodes, holding an access token every byte of which is printable ASCII (0x21 to 0x7E) and a lifetime over a minute; a refusal names the status alone and quotes nothing | A token held until a minute before it ends, an hour at most |
@@ -1308,7 +1328,7 @@ needed, is the one file each rule exempts.
 | OpenAI → server | `server/llm`, the only OpenAI client: each answer against the schema its request sent, refused whole if it breaks it; then each memory against the memory contract, and every ref an answer writes against the refs its call showed, dropping what fails with its reason; a refusal quotes nothing | Typed outputs that hold what passed, and what was dropped with its reason; `server/ingest` resolves their refs and trusts them |
 | Source network → core | The upstream connector converts; the Matrix side maps bridgev2's calls into product rows | Store and queries trust them |
 | Server → core | The generated Connect client (tolerant decode) | Trusted |
-| OS push → core | `core/doorbell` decodes the doorbell from the OS payload and applies the schema's protovalidate rules. A refusal quotes nothing | The core uses the validated linked account reference and hands the original payload to bridgev2 for that linked account |
+| OS push → core | `core/doorbell` decodes the doorbell from the OS payload and applies the schema's protovalidate rules. A refusal quotes nothing | The core uses the validated linked account reference, and gives the doorbell's push field alone, never the OS payload, to that account's network package, which makes its connector's `RawData` |
 | Core ↔ UI (in process), `Start`'s config included | None: both sides use generated types | Trusted |
 | Database → code | sqlc-typed rows | Trusted |
 | Fixture files → tests | The test harness's own decoders (`tools/internal/scope` lists its packages), which only tests import | Tests get typed fixtures |
@@ -1395,6 +1415,9 @@ gate per batch, so the lock does not queue lanes for hours (the sibling's lesson
      same-type placeholders; inline thumbnails stay keyed bytes until a case needs a valid placeholder image. Timestamps
      become relative.
    - **Untouched:** structure and field presence.
+   - **Per network.** `core/replay`'s machinery (keyed mapping, digit permutation, stamps, review, the recording
+     format) names no network. Each network package gives it the types to read and the ids to map, from a file only
+     the recorder build and tests compile (chief architect, 2026-12-08).
    - **Tested.** The scrubber is privacy-critical tooling: tests of its own prove no key material or original
      identifier survives. A diff summary is reviewed before anything is committed.
 3. **Seed cases:**
@@ -1980,6 +2003,19 @@ other query reads. On the chief architect's ruling on V2-03 (c)'s review, §5.6 
 with `RawData` `{}`, never the doorbell and never empty (upstream's returns json.Unmarshal's error on empty), so no
 key of the OS's or a gateway's payload reaches any connector.
 
+**2026-12-08:** On the owner's rulings of 2026-12-07, the chief architect amended in place: §5.3's C130 list (sends go
+at once, in order per chat, with no pause of ours and no wait on another chat; the primary-phone reminder only while
+the network reports the phone unseen) and its History (no account-wide full sync at link); §5.5's
+commands row and its chat-info rule (no star; only the chat actions the connector handles); §5.6's long-run rows
+(work a person started shows the system's progress, `BGContinuedProcessingTask` and a user-initiated job), with the
+background uploader, which was never built, gone from §5.4 and §5.6; §2, §2.1's T6, §4, §5.6, §5.8, §7.7, §7.8, §8.3
+and Appendix A for a network's push relayed to the phone as bytes only its keys open, rung at once and never written,
+with a content-free doorbell as the fallback. That supersedes, from the 2026-11-04 rulings above, "carries nothing of
+the network's push" and "`RawData` `{}`": the OS payload still never reaches a connector, only the doorbell's push
+field, through its network package. §5.5, §7.1, §7.2, §7.3, §7.6, §7.7 and §7.9 drop email invites (link only). On the
+chief architect's rulings the same day: §7.7's Space owner line follows ID-5, §7.2 refuses to serve after a `REPLICA`
+move until the old location is named purged, and §9.2's scrubber keeps each network's knowledge in its package.
+
 **Owner decisions:**
 
 | # | Decision | Locked as |
@@ -2073,7 +2109,7 @@ a real platform. Ids are from `01-requirements.md` §3.1 (to become `docs/produc
 | SP-1…SP-7 (Spaces, creation, Select All, sharing, revocation, invites, roles) | §7.6 `authz`, §7.9 `SpaceService` | L4 | G5 |
 | ID-1…ID-4 (sign-in, tenant, several phones, profile) | §7.7, §7.3 processed set | L4, L6 | G5 |
 | BI-1…BI-8 (store plans, verification, seats, quotas, gift, cancellation, restore, staging bypass) | §7.7, §7.3 admission | L4 with store fixtures, sandboxes (owner) | G5 |
-| NO-1…NO-4 (background notifications, previews, in-app behaviour, content-free pushes) | §5.6, §5.8, §7.7, §7.8 | L6, device runs | G5; iOS at G2b (Phase 4, D7) |
+| NO-1…NO-4 (background notifications, previews, in-app behaviour, pushes nothing but the phone can read) | §5.6, §5.8, §7.7, §7.8 | L6, device runs | G5; iOS at G2b (Phase 4, D7) |
 | FR-1…FR-3 (first run, budgets, copy) | §5.4 `app_state`, `setup_fact`, §5.7 | L1, L6 | G5 |
 | NF-1, NF-3, NF-4 (custody, data at rest, separation) | §2.1, §5.4, §7.2, §7.4 | analyzers, L4 | every gate |
 | NF-5, NF-7 (native platforms, accessibility) | §6 | L3 audits, owner review | G3, G4 |
