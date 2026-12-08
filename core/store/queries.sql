@@ -443,21 +443,26 @@ ORDER BY r.source_id, count DESC, first_ts, r.emoji;
 -- its kind is direct_kind (bridgev2's RoomTypeDM). The list holds the archived chats or the rest, as archived says.
 -- A chat of space_kind (bridgev2's RoomTypeSpace, a WhatsApp community) holds chats and is no chat of the list. A chat
 -- without a message has has_message clear, and its message columns are their types' zero, its status no_status.
+-- A chat with a draft that holds text carries it in draft, and its activity_ts is the later of its sort_ts and the
+-- draft's save time, so the unpinned chats sit by it and clearing the draft puts the chat back; nothing is written to
+-- the chat. A draft that holds only a reply (no text) is no draft here.
 -- name: ListInbox :many
 SELECT c.key, c.kind = @direct_kind AS direct, c.title, c.avatar, c.pinned_rank IS NOT NULL AS pinned, c.archived,
-  c.muted_until, c.unread, c.marked_unread, c.sort_ts, a.network, a.login_id, m.rowid IS NOT NULL AS has_message,
+  c.muted_until, c.unread, c.marked_unread, CAST(max(c.sort_ts, coalesce(d.saved_ts, 0)) AS INTEGER) AS activity_ts,
+  coalesce(d.text, '') AS draft, a.network, a.login_id, m.rowid IS NOT NULL AS has_message,
   coalesce(m.from_me, 0) AS from_me, coalesce(m.text, '') AS text, coalesce(m.media_json, '') AS media_json,
   coalesce(m.status, CAST(@no_status AS TEXT)) AS status, coalesce(m.deleted, 0) AS deleted,
   coalesce(p.display_name, '') AS sender_name
 FROM chat AS c
 JOIN account AS a ON a.id = c.account_id
+LEFT JOIN draft AS d ON d.chat_id = c.id AND d.text <> ''
 LEFT JOIN message AS m ON m.rowid = (
   SELECT n.rowid FROM message AS n WHERE n.chat_id = c.id ORDER BY n.sort_ts DESC, n.seq DESC LIMIT 1
 )
 LEFT JOIN person AS p ON p.network = a.network AND p.id = m.sender
 WHERE c.kind <> @space_kind AND c.archived = @archived
   AND (NOT CAST(@in_space AS BOOLEAN) OR c.key IN (SELECT j.value FROM json_each(CAST(@space_keys AS TEXT)) AS j))
-ORDER BY c.pinned_rank IS NULL, c.pinned_rank, c.sort_ts DESC, c.id DESC
+ORDER BY c.pinned_rank IS NULL, c.pinned_rank, activity_ts DESC, c.id DESC
 LIMIT @limit;
 
 -- CountArchive returns how many chats the archive holds and how many of them have something unread: messages, or the

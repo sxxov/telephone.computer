@@ -396,6 +396,152 @@ func TestANewMessageTakesItsChatToTheTopOfTheList(t *testing.T) {
 	})
 }
 
+// readInboxSnapshot reads the main list's first snapshot as a screen that just opened would.
+func readInboxSnapshot(t *testing.T, s *Store) *corev1.ObserveInboxResponse {
+	snapshot, err := receiveNext(observeInbox(t, s, corev1.InboxFilter_INBOX_FILTER_ALL))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return snapshot
+}
+
+// writeInboxDraft keeps text as a chat's draft at revision, as the composer does.
+func writeInboxDraft(t *testing.T, s *Store, id, text string, revision uint64) {
+	if kept, err := s.SetDraft(t.Context(), &corev1.SetDraftRequest{ChatKey: formatInboxKey(id), Text: text,
+		Revision: revision}); err != nil || !kept {
+		t.Fatalf("writing %s's draft: kept %t (%v), want it kept", id, kept, err)
+	}
+}
+
+// findInboxRow returns the row of chat id in snapshot.
+func findInboxRow(t *testing.T, snapshot *corev1.ObserveInboxResponse, id string) *corev1.InboxRow {
+	for _, row := range snapshot.GetRows() {
+		if row.GetKey() == formatInboxKey(id) {
+			return row
+		}
+	}
+	t.Fatalf("the list holds no chat %s", id)
+	return nil
+}
+
+// A draft is the chat's preview and sets its time and place by when it was saved, among the unpinned chats alone; no
+// chat is written, so clearing the draft puts back the preview, the time and the place. A chat with no message keeps
+// its own second line and takes the draft's time and place, and a draft older than the chat's newest activity moves
+// nothing.
+func TestADraftIsAChatsPreviewTimeAndPlaceUntilItIsCleared(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		s := coreSQLite.Open(t)
+		inAnHour := time.Now().Add(time.Hour).UnixMilli()
+		if err := s.Write(t.Context(), writeChats(
+			inboxChat{id: "pinned", title: "Pinned", pinned: true,
+				messages: []coredb.InsertMessageParams{makeMessage("bob", 1000, "p")}},
+			inboxChat{id: "newest", title: "Newest", messages: []coredb.InsertMessageParams{makeMessage("bob", 5000, "n")}},
+			inboxChat{id: "older", title: "Older", messages: []coredb.InsertMessageParams{makeMessage("bob", 2000, "o")}},
+			inboxChat{id: "ahead", title: "Ahead",
+				messages: []coredb.InsertMessageParams{makeMessage("bob", inAnHour, "a")}},
+			inboxChat{id: "quiet", title: "Quiet"},
+		)); err != nil {
+			t.Fatal(err)
+		}
+		ids := []string{"pinned", "newest", "older", "ahead", "quiet"}
+		order := func(snapshot *corev1.ObserveInboxResponse) string { return describeInbox(snapshot, ids...) }
+		before := readInboxSnapshot(t, s)
+		if got, want := order(before), "snapshot pinned ahead newest older quiet"; got != want {
+			t.Fatalf("before any draft: got %q, want %q", got, want)
+		}
+		draftedAt := time.Now()
+		for _, id := range []string{"older", "quiet", "pinned", "ahead"} {
+			writeInboxDraft(t, s, id, sink.Sentinel+id, 1)
+		}
+		during := readInboxSnapshot(t, s)
+		// The ahead chat's newest message is later than its draft, so it keeps its time and its place among the rest.
+		if got, want := order(during), "snapshot pinned ahead quiet older newest"; got != want {
+			t.Errorf("with drafts: got %q, want %q", got, want)
+		}
+		for id, want := range map[string]struct {
+			draft bool
+			at    time.Time
+		}{
+			"older":  {true, draftedAt},
+			"pinned": {true, draftedAt},
+			"ahead":  {true, time.UnixMilli(inAnHour)},
+			"quiet":  {false, draftedAt},
+		} {
+			row := findInboxRow(t, during, id)
+			if got := row.GetPreview().GetDraft().GetText(); want.draft && got != sink.Sentinel+id {
+				t.Errorf("%s: the preview's draft text matches %t, want its draft", id, got == sink.Sentinel+id)
+			}
+			if !want.draft && row.GetPreview().GetEmpty() == nil {
+				t.Errorf("%s: preview %v, want the quiet chat to keep its own", id, row.GetPreview())
+			}
+			if got := row.GetLastActivityAt().AsTime(); !got.Equal(want.at.Truncate(time.Millisecond)) {
+				t.Errorf("%s: time %v, want %v", id, got, want.at)
+			}
+		}
+		for _, id := range []string{"older", "quiet", "pinned", "ahead"} {
+			writeInboxDraft(t, s, id, "", 2)
+		}
+		after := readInboxSnapshot(t, s)
+		if got := order(after); got != order(before) {
+			t.Errorf("after the drafts were cleared: got %q, want %q", got, order(before))
+		}
+		for _, id := range ids {
+			if got, want := findInboxRow(t, after, id), findInboxRow(t, before, id); !proto.Equal(got, want) {
+				t.Errorf("%s: row %v after its draft was cleared, want %v", id, got, want)
+			}
+		}
+	})
+}
+
+// The open list changes when a draft is written or cleared, with no other write.
+func TestAnOpenListMovesAChatWhenItsDraftIsWrittenAndCleared(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		s := coreSQLite.Open(t)
+		if err := s.Write(t.Context(), writeChats(
+			inboxChat{id: "a", title: "A", messages: []coredb.InsertMessageParams{makeMessage("bob", 2000, "a")}},
+			inboxChat{id: "b", title: "B", messages: []coredb.InsertMessageParams{makeMessage("bob", 1000, "b")}},
+		)); err != nil {
+			t.Fatal(err)
+		}
+		updates := observeInbox(t, s, corev1.InboxFilter_INBOX_FILTER_ALL)
+		if snapshot, err := receiveNext(updates); err != nil || describeInbox(snapshot, "a", "b") != "snapshot a b" {
+			t.Fatalf("got %q (%v), want the snapshot a b", describeInbox(snapshot, "a", "b"), err)
+		}
+		for i, want := range []string{`update b, move a after "b"`, `move b after "a", update b`} {
+			writeInboxDraft(t, s, "b", []string{sink.Sentinel, ""}[i], uint64(i+1))
+			update, err := receiveNext(updates)
+			if err != nil || describeInbox(update, "a", "b") != want {
+				t.Fatalf("write %d: got %q (%v), want %q", i+1, describeInbox(update, "a", "b"), err, want)
+			}
+		}
+	})
+}
+
+// A draft that replies to a message and holds no text has nothing to preview, and the chat stays where it was.
+func TestADraftWithNoTextLeavesItsRowAsItWas(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		s := coreSQLite.Open(t)
+		if err := s.Write(t.Context(), writeChats(
+			inboxChat{id: "a", title: "A", messages: []coredb.InsertMessageParams{makeMessage("bob", 2000, "a")}},
+			inboxChat{id: "b", title: "B", messages: []coredb.InsertMessageParams{makeMessage("bob", 1000, "b")}},
+		)); err != nil {
+			t.Fatal(err)
+		}
+		before := readInboxSnapshot(t, s)
+		if kept, err := s.SetDraft(t.Context(), &corev1.SetDraftRequest{ChatKey: formatInboxKey("b"),
+			ReplyToKey: "row", Revision: 1}); err != nil || !kept {
+			t.Fatalf("kept %t (%v), want the reply kept", kept, err)
+		}
+		after := readInboxSnapshot(t, s)
+		if !proto.Equal(before, after) {
+			t.Errorf("a reply with no text changed the list: got %v, want %v", after, before)
+		}
+	})
+}
+
 // BenchmarkInboxOfManyChats reads the first snapshot of a list of one page of chats (count.inboxPage) and of 3000,
 // out of 3100 that each hold their newest message among many: what the chat list waits for before its first frame, and
 // what each commit costs it. It reads 1000 of them as All and as a Space that names those 1000 one by one, which the

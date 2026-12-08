@@ -78,17 +78,22 @@ func listSpaceKeys(ctx context.Context, q *coredb.Queries, spaces Spaces, spaceK
 
 // buildInboxRow returns a chat as the list draws it at now. Its title is the chat's own, which bridgev2 keeps as the
 // source names it (a direct chat's as its person's), and its initials are the title's. Its preview names the sender in
-// a group alone. It is muted while its mute has not ended.
+// a group alone, and is its draft's text while the chat has a draft and a message; a chat with no message keeps its
+// empty preview over its draft, which still sets its time. It is muted while its mute has not ended.
 func buildInboxRow(chat coredb.ListInboxRow, networks map[string]string, now time.Time) (*corev1.InboxRow, error) {
 	row := &corev1.InboxRow{Key: chat.Key, Title: chat.Title, Initials: deriveInitials(chat.Title), Avatar: chat.Avatar,
 		AccountKey: canon.FormatAccountKey(chat.Network, chat.LoginID), NetworkName: networks[chat.Network],
 		Kind: classifyChat(chat.Direct), Unread: uint32(chat.Unread), MarkedUnread: chat.MarkedUnread, Pinned: chat.Pinned,
 		Archived: chat.Archived, Muted: !findChatMuteEnd(chat.MutedUntil, now).IsZero(),
 		Preview: &corev1.InboxPreview{Preview: &corev1.InboxPreview_Empty_{Empty: &corev1.InboxPreview_Empty{}}}}
-	if chat.SortTs > 0 {
-		row.LastActivityAt = timestamppb.New(time.UnixMilli(chat.SortTs))
+	if chat.ActivityTs > 0 {
+		row.LastActivityAt = timestamppb.New(time.UnixMilli(chat.ActivityTs))
 	}
 	if !chat.HasMessage {
+		return row, nil
+	}
+	if chat.Draft != "" {
+		row.Preview.Preview = &corev1.InboxPreview_Draft_{Draft: &corev1.InboxPreview_Draft{Text: chat.Draft}}
 		return row, nil
 	}
 	senderName := chat.SenderName
