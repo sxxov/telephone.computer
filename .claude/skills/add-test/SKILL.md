@@ -15,8 +15,9 @@ description: Write a test of product code, named for the behaviour and placed by
    network `core.New` is given, read and driven as the network itself does; a recording's reader; an error a
    refusal is compared to. `core/flows/<flow>/` runs over `core.New`'s `Services` (`core/flows/linking`).
    `server/flows/<flow>/` runs over the server `server.Run` boots, called through its Connect clients
-   (`server/flows/restore`, booted by `server/harness/host`). Tiers and budgets: RFC §9. Write a
-   table of named cases, with `t.Parallel()` in the test and in each case. Then fake only what the case needs:
+   (`server/flows/restore`, booted by `server/harness/host`). Tiers and budgets: RFC §9. Run one by hand with
+   `mise exec -- go test ./<pkg>`, whose GOFLAGS carry `-tags=sqlite_fts5`: a bare `go test` of a package that opens
+   core.sqlite fails its migration with "no such module: fts5". Write a table of named cases, with `t.Parallel()` in the test and in each case. Then fake only what the case needs:
    - time: run the case in `synctest.Test`, whose clock starts at 2000-01-01 UTC and moves only when every goroutine
      in it waits; a `time.Sleep` there advances it at once. A fake it calls talks over `net.Pipe`, never a socket;
    - SQLite: a package variable `templates.New(open)` of the product's opener; `Open(t)` per test, in its bubble;
