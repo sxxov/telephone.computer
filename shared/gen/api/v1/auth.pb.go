@@ -193,12 +193,15 @@ func (x *SignInRequest) GetDevice() *DeviceDescription {
 	return nil
 }
 
-// SignInResponse is the session the device calls with from now on.
+// SignInResponse is the session the device calls with from now on, and whose session it is.
 type SignInResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// An opaque secret, sent as Authorization: Bearer <session_token> on every other call. The server keeps only its
 	// digest. It lasts until the device signs out or is revoked.
-	SessionToken  string `protobuf:"bytes,1,opt,name=session_token,json=sessionToken,proto3" json:"session_token,omitempty"`
+	SessionToken string `protobuf:"bytes,1,opt,name=session_token,json=sessionToken,proto3" json:"session_token,omitempty"`
+	// The user id of the person the token names, as GetState answers it. It is here so the device knows whose data it
+	// may show before it uses the session: a phone holding another account's chats erases them before it starts this one.
+	UserId        string `protobuf:"bytes,2,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -236,6 +239,13 @@ func (*SignInResponse) Descriptor() ([]byte, []int) {
 func (x *SignInResponse) GetSessionToken() string {
 	if x != nil {
 		return x.SessionToken
+	}
+	return ""
+}
+
+func (x *SignInResponse) GetUserId() string {
+	if x != nil {
+		return x.UserId
 	}
 	return ""
 }
@@ -425,9 +435,10 @@ const file_api_v1_auth_proto_rawDesc = "" +
 	"\bprovider\x18\x01 \x01(\x0e2\x10.api.v1.ProviderB\v\xbaH\b\xc8\x01\x01\x82\x01\x02\x10\x01R\bprovider\x12)\n" +
 	"\bid_token\x18\x02 \x01(\tB\x0e\xbaH\ar\x05\x10\x01\x18\x80 \x88\xb5\x18\x04R\aidToken\x12$\n" +
 	"\x05nonce\x18\x03 \x01(\tB\x0e\xbaH\ar\x05\x10\x16\x18\x80\x01\x88\xb5\x18\x04R\x05nonce\x129\n" +
-	"\x06device\x18\x04 \x01(\v2\x19.api.v1.DeviceDescriptionB\x06\xbaH\x03\xc8\x01\x01R\x06device\";\n" +
+	"\x06device\x18\x04 \x01(\v2\x19.api.v1.DeviceDescriptionB\x06\xbaH\x03\xc8\x01\x01R\x06device\"Z\n" +
 	"\x0eSignInResponse\x12)\n" +
-	"\rsession_token\x18\x01 \x01(\tB\x04\x88\xb5\x18\x04R\fsessionToken\"\x10\n" +
+	"\rsession_token\x18\x01 \x01(\tB\x04\x88\xb5\x18\x04R\fsessionToken\x12\x1d\n" +
+	"\auser_id\x18\x02 \x01(\tB\x04\x88\xb5\x18\x02R\x06userId\"\x10\n" +
 	"\x0eSignOutRequest\"\x11\n" +
 	"\x0fSignOutResponse\"\xa2\x01\n" +
 	"\x14DeleteAccountRequest\x129\n" +
