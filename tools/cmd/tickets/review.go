@@ -40,16 +40,18 @@ func chooseReviewer(t Ticket, changed []string) string {
 }
 
 // listChanged lists the files branch changes since it left main, from the root of the repository in root, less the
-// generated copies in third_party/gen; no branch changes nothing.
+// generated copies in third_party/gen; no branch changes nothing. A rename lists both its names, since a file moved out
+// of custody changes custody as one edited there does.
 func listChanged(root, branch string) ([]string, error) {
 	if branch == "" {
 		return nil, nil
 	}
-	out, err := git.RunOutput(root, "diff", "--name-only", "main..."+branch, "--", ".", ":!third_party/gen")
+	out, err := git.RunRaw(root, nil, "diff", "--name-only", "--no-renames", "-z", "main..."+branch, "--", ".",
+		":!third_party/gen")
 	if err != nil {
 		return nil, fmt.Errorf("the files %s changes: %w", branch, err)
 	}
-	return strings.Fields(out), nil
+	return strings.FieldsFunc(string(out), func(r rune) bool { return r == 0 }), nil
 }
 
 // addReview returns queue's tickets, each with a copy of its fields that names its reviewer under "review".
