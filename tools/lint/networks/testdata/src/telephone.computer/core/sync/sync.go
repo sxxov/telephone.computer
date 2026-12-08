@@ -73,6 +73,15 @@ func BadLookup(server string, c chat, seen map[string]bool, counts map[api.Netwo
 	return ok || oneToOne[server] || labels[c.kind] != "" // want `branches on a network outside core/networks`
 }
 
+// A map typed by a type parameter is looked up as the map its constraint names.
+func BadGenericLookup[M ~map[api.Network]int, S ~map[string]bool](counts M, seen S, c chat) bool {
+	if counts[c.kind] > 0 { // want `branches on a network outside core/networks`
+		return true
+	}
+	_ = M{api.Network_WHATSAPP: 1} // want `branches on a network outside core/networks`
+	return seen["g.us"] // want `branches on a network outside core/networks`
+}
+
 // Words that are also servers key a map as words, a whole address keys one chat or person, and a network's name may
 // be a map's value: data, not a branch.
 var words = map[string]bool{"lid": true, "broadcast": true, "newsletter": true}

@@ -14,6 +14,7 @@ import (
 	"golang.org/x/tools/go/analysis"
 	"golang.org/x/tools/go/types/typeutil"
 
+	"telephone.computer/tools/internal/names"
 	"telephone.computer/tools/internal/scope"
 )
 
@@ -25,8 +26,8 @@ var Analyzer = scope.Confine(&analysis.Analyzer{
 	Run:  run,
 })
 
-// names are mautrix bridges' network ids, compared without case.
-var names = map[string]bool{
+// networkIDs are mautrix bridges' network ids, compared without case.
+var networkIDs = map[string]bool{
 	"whatsapp": true, "instagram": true, "messenger": true, "facebook": true, "meta": true, "signal": true,
 	"telegram": true, "gmessages": true, "googlechat": true, "imessage": true, "slack": true, "discord": true,
 	"twitter": true, "linkedin": true, "bluesky": true,
@@ -103,7 +104,7 @@ func checkSwitch(pass *analysis.Pass, stmt *ast.SwitchStmt) {
 // checkMapKeys reports each key of a map literal that names a network (isKey): the map is a branch on it, taken by
 // lookup.
 func checkMapKeys(pass *analysis.Pass, lit *ast.CompositeLit) {
-	if _, ok := pass.TypesInfo.TypeOf(lit).Underlying().(*types.Map); !ok {
+	if _, ok := names.FindCoreType(pass.TypesInfo.TypeOf(lit)).(*types.Map); !ok {
 		return
 	}
 	for _, elt := range lit.Elts {
@@ -120,7 +121,7 @@ func checkLookup(pass *analysis.Pass, index *ast.IndexExpr) {
 	if typ == nil {
 		return
 	}
-	m, ok := typ.Underlying().(*types.Map)
+	m, ok := names.FindCoreType(typ).(*types.Map)
 	if ok && (isKey(pass, index.Index) || isNetworkType(m.Key())) {
 		pass.Reportf(index.Pos(), message)
 	}
@@ -138,7 +139,7 @@ func isKey(pass *analysis.Pass, expr ast.Expr) bool {
 		return true
 	}
 	text, ok := readLowerString(pass, expr)
-	return ok && (names[text] || isServer(text))
+	return ok && (networkIDs[text] || isServer(text))
 }
 
 // isName reports whether expr is a string constant equal to a network's name, or naming a WhatsApp address format: a
@@ -153,7 +154,7 @@ func isName(pass *analysis.Pass, expr ast.Expr) bool {
 			return true
 		}
 	}
-	return names[text] || isServer(text)
+	return networkIDs[text] || isServer(text)
 }
 
 // isServer reports whether text is a server alone: one that is no ordinary word, or any one after an @.
