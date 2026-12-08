@@ -393,5 +393,5 @@ description = "Start the test number's WhatsApp primary headless on emulator-558
 run = "go run ./tools/cmd/heavy emulator -avd telephone-wa-primary -port 5584 -no-snapshot -no-boot-anim -crash-report-mode never -no-window"
 
 [tasks."wa-primary:stop"]
-description = "Shut the WhatsApp primary down cleanly and wait until the emulator exits"
-run = "adb -s emulator-5584 shell svc power shutdown && adb -s emulator-5584 wait-for-disconnect"
+description = "Shut the WhatsApp primary down cleanly and wait until the emulator exits; a primary already gone is stopped"
+run = "adb -s emulator-5584 get-state >/dev/null 2>&1 || exit 0; adb -s emulator-5584 shell svc power shutdown && adb -s emulator-5584 wait-for-disconnect"
