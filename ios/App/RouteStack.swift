@@ -1,5 +1,6 @@
 import Chats
 import CoreClient
+import Platform
 import SwiftUI
 
 /// RouteStack is the app's one navigation stack over the generated Route, opening on Chats, and the one switch that
@@ -14,6 +15,7 @@ struct RouteStack: View {
             drawRoute(.chats)
                 .navigationDestination(for: Route.self, destination: drawRoute)
         }
+        .popOnlyFromTheEdge()
     }
 
     @ViewBuilder
