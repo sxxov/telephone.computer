@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"net/http"
 	"net/url"
 	"time"
@@ -16,6 +15,7 @@ import (
 
 	"telephone.computer/server/config"
 	"telephone.computer/server/google"
+	"telephone.computer/shared/direct"
 	"telephone.computer/shared/sensitive"
 )
 
@@ -182,19 +182,14 @@ func callStoreAPI(ctx context.Context, client *http.Client, target string, beare
 		return nil, 0, err
 	}
 	authorize(req, bearer)
-	res, err := client.Do(req)
+	status, answer, err := direct.Exchange(client, req, answerBytesMax+1)
 	if err != nil {
 		return nil, 0, fmt.Errorf("%w: %w", ErrStoreUnavailable, err)
 	}
-	answer, err := io.ReadAll(io.LimitReader(res.Body, answerBytesMax+1))
-	if err := errors.Join(err, res.Body.Close()); err != nil {
-		return nil, 0, fmt.Errorf("%w: %w", ErrStoreUnavailable, err)
+	if status == http.StatusTooManyRequests || status >= http.StatusInternalServerError || len(answer) > answerBytesMax {
+		return nil, 0, fmt.Errorf("%w: it answered %d", ErrStoreUnavailable, status)
 	}
-	if res.StatusCode == http.StatusTooManyRequests || res.StatusCode >= http.StatusInternalServerError ||
-		len(answer) > answerBytesMax {
-		return nil, 0, fmt.Errorf("%w: it answered %d", ErrStoreUnavailable, res.StatusCode)
-	}
-	return answer, res.StatusCode, nil
+	return answer, status, nil
 }
 
 // authorize gives req bearer, a store API's token, as its Authorization header. It is the tokens' one consumer
