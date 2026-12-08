@@ -59,6 +59,9 @@ func TestCustodyCoversTheToolsItsToolsImport(t *testing.T) {
 	}
 	byPath := map[string]*packages.Package{}
 	for _, pkg := range pkgs {
+		for _, problem := range pkg.Errors { // a package that does not list hides its imports
+			t.Fatalf("%s does not load: %v", pkg.PkgPath, problem)
+		}
 		byPath[pkg.PkgPath] = pkg
 	}
 	internal := scope.Tools + "/internal"

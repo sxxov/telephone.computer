@@ -42,9 +42,17 @@ func (x *Index) recordCall(call *ast.CallExpr) {
 		return
 	}
 	x.recordWriterCall(call, fn)
-	if slices.Contains(appenders, fn.FullName()) && len(call.Args) > 0 {
-		x.give(call.Args[0], value{call, 0}, true)
-		x.recordReached(call.Args[0], call)
+	if slices.Contains(appenders, fn.FullName()) {
+		into := 0
+		if sel, ok := ast.Unparen(call.Fun).(*ast.SelectorExpr); ok {
+			if s := x.info.Selections[sel]; s != nil && s.Kind() == types.MethodExpr {
+				into = 1 // a method expression takes its receiver first
+			}
+		}
+		if into < len(call.Args) {
+			x.give(call.Args[into], value{call, 0}, true)
+			x.recordReached(call.Args[into], call)
+		}
 	}
 	if i, ok := FindCallDestination(x.info, call); ok && i < len(call.Args) {
 		x.recordDestination(call, fn, i)

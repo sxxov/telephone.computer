@@ -20,6 +20,7 @@ import (
 	"telephone.computer/tools/internal/protoset"
 	"telephone.computer/tools/internal/scope"
 	"telephone.computer/tools/internal/served"
+	"telephone.computer/tools/internal/workspace"
 )
 
 // mountOptions are lint.yml's settings for the rule mounts: the generated packages whose functions mount a service,
@@ -76,10 +77,22 @@ type mountSite struct {
 // that shadows an import mounts nothing and a dot import mounts as a named one does: each reference to a mounting
 // function, and each composite literal of a mounting type, in a package that is neither test support nor generated
 // (tests are not loaded), which is where the mounter's package defines it. A stand-in that serves one service, or
-// binds the host, for its tests mounts nothing the product serves. root is the folder positions are written from.
-func findMountSites(pkgs []*packages.Package, root string) map[mounter][]mountSite {
+// binds the host, for its tests mounts nothing the product serves. Each build compiles its own files, as a file under
+// a build tag or for one system is in one build alone, so the sites are those of every build, once each where builds
+// share a file. root is the folder positions are written from.
+func findMountSites(root string, builds ...[]*packages.Package) map[mounter][]mountSite {
 	sites := map[mounter][]mountSite{}
-	for _, pkg := range pkgs {
+	seen := map[mounter]map[string]bool{}
+	add := func(m mounter, site mountSite) {
+		if seen[m] == nil {
+			seen[m] = map[string]bool{}
+		}
+		if !seen[m][site.pos] {
+			seen[m][site.pos] = true
+			sites[m] = append(sites[m], site)
+		}
+	}
+	for _, pkg := range slices.Concat(builds...) {
 		if scope.IsGenerated(pkg.PkgPath) || scope.IsUnder(pkg.PkgPath, scope.Harness...) {
 			continue
 		}
@@ -97,12 +110,12 @@ func findMountSites(pkgs []*packages.Package, root string) map[mounter][]mountSi
 				case *ast.Ident:
 					if fn, ok := pkg.TypesInfo.Uses[n].(*types.Func); ok && fn.Pkg() != nil && fn.Signature().Recv() == nil {
 						m := mounter{path: fn.Pkg().Path(), name: fn.Name()}
-						sites[m] = append(sites[m], mountSite{pos: formatPos(n.Pos())})
+						add(m, mountSite{pos: formatPos(n.Pos())})
 					}
 				case *ast.CompositeLit:
 					if named, ok := types.Unalias(pkg.TypesInfo.TypeOf(n)).(*types.Named); ok && named.Obj().Pkg() != nil {
 						m := mounter{path: named.Obj().Pkg().Path(), name: named.Obj().Name(), literal: true}
-						sites[m] = append(sites[m], readLiteralFields(n, formatPos(n.Pos())))
+						add(m, readLiteralFields(n, formatPos(n.Pos())))
 					}
 				}
 				return true
@@ -217,10 +230,14 @@ func loadTyped(t *testing.T, dir string, env []string, patterns ...string) []*pa
 func TestEveryServiceOfTheSchemaIsMountedOnce(t *testing.T) {
 	root := fixture.FindRepositoryRoot(t)
 	var patterns []string
-	for _, product := range scope.Products {
-		patterns = append(patterns, product+"/...")
+	for _, folder := range scope.ProductFolders {
+		patterns = append(patterns, "./"+folder+"/...")
 	}
-	sites := findMountSites(loadTyped(t, root, nil, patterns...), root)
+	var builds [][]*packages.Package
+	for _, build := range workspace.ListBuilds(workspace.Configurations, patterns) {
+		builds = append(builds, loadTyped(t, root, build.Env, build.Patterns...))
+	}
+	sites := findMountSites(root, builds...)
 	failOnFindings(t, findMountProblems(os.DirFS(root), buildSchema(t), sites))
 }
 
@@ -326,7 +343,8 @@ func TestAServiceFailsWhenMountedTwiceNeverOrLeftUnset(t *testing.T) {
 			fixture.Write(t, dir, map[string]string{"go.mod": "module " + scope.Root + "\n", "schema/t/v1/t.proto": ""})
 			pkgs := loadTyped(t, dir, []string{"GOWORK=off", "GOFLAGS=-mod=mod", "GOPROXY=off"}, "./...")
 			set := []*descriptorpb.FileDescriptorProto{fixture.BuildProto(t, c.pkg, c.schema, nil)}
-			got := formatFindings(findMountProblems(os.DirFS(dir), set, findMountSites(pkgs, dir)))
+			// The packages come twice, as from two builds that share each file: a site counts once.
+			got := formatFindings(findMountProblems(os.DirFS(dir), set, findMountSites(dir, pkgs, pkgs)))
 			if !slices.Equal(got, c.want) {
 				t.Errorf("got %q, want %q", got, c.want)
 			}

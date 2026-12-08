@@ -25,3 +25,14 @@ func logAppendedSecret(message *corev1.WriteSecretRequest) {
 	_, _ = proto.MarshalOptions{}.MarshalAppend(buf, message)
 	slog.Info("marshal", "data", buf[:cap(buf)]) // want `a revealed secret goes where it may leave`
 }
+
+func logAppendedThroughTheMethodExpression(message *corev1.WriteSecretRequest) {
+	buf := make([]byte, 0, 1024)
+	_, _ = proto.MarshalOptions.MarshalAppend(proto.MarshalOptions{}, buf, message)
+	slog.Info("marshal", "data", buf[:cap(buf)]) // want `a revealed secret goes where it may leave`
+}
+
+func logReappended(message *corev1.WriteSecretRequest, buf []byte) {
+	buf, _ = proto.MarshalOptions{}.MarshalAppend(buf[:0], message)
+	slog.Info("marshal", "data", buf) // want `a revealed secret goes where it may leave`
+}
