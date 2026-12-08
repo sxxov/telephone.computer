@@ -17,7 +17,6 @@ import (
 	"time"
 
 	"maunium.net/go/mautrix/bridgev2"
-	"maunium.net/go/mautrix/bridgev2/bridgeconfig"
 	"maunium.net/go/mautrix/bridgev2/database"
 
 	corev1 "telephone.computer/core/api/gen/core/v1"
@@ -55,7 +54,7 @@ func startLinking(t *testing.T, log io.Writer, process func() bridgev2.LoginProc
 		Description: "Type a code into the app"}}, Link: func(string) bridgev2.LoginProcess { return process() },
 		Client: func(*bridgev2.UserLogin) bridgev2.NetworkAPI { return &remote{} }}
 	built, err := bridge.Build(templates.Empty.Open(t), bridge.New(s, t.TempDir(), logging.New(io.Discard)), testnet,
-		&bridgeconfig.BridgeConfig{}, logging.New(io.Discard))
+		bridge.BuildConfig(), logging.New(io.Discard))
 	if err != nil {
 		t.Fatal(err)
 	}
