@@ -28,15 +28,7 @@ import (
 var rules = []string{"mounts", "sharedowners", "testsubject"}
 
 // sides are the product modules' folders, whose Go these rules place: the core, the server, and what the two share.
-var sides = listSides()
-
-func listSides() []string {
-	var folders []string
-	for _, product := range scope.Products {
-		folders = append(folders, scope.ShortenPath(product))
-	}
-	return folders
-}
+var sides = scope.ProductFolders
 
 // A goFile is one Go file of the tree: its slash-separated path from the repository's root, and its syntax.
 type goFile struct {

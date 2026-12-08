@@ -9,7 +9,9 @@ import (
 // FindWriterInputs returns the expressions written by calls directly on or into the variable that dst is rooted in.
 // This index includes writes through io.Writer methods, buffer write methods, io.WriteString and the fmt.Fprint family.
 // It is separate from ListWritten and the walk's values so callers choose how to handle writes to arbitrary writers.
-func (x *Index) FindWriterInputs(dst ast.Expr) []ast.Expr { return x.writerInputs[x.FindRoot(dst)] }
+func (x *Index) FindWriterInputs(dst ast.Expr) []ast.Expr {
+	return x.writerInputs[x.FindRootVariable(dst)]
+}
 
 // recordWriterCall indexes the destination and operands of a statically named write call.
 func (x *Index) recordWriterCall(call *ast.CallExpr, fn *types.Func) {
@@ -42,7 +44,7 @@ func (x *Index) recordWriterCall(call *ast.CallExpr, fn *types.Func) {
 }
 
 func (x *Index) recordWriterInputs(dst ast.Expr, args []ast.Expr) {
-	if v := x.FindRoot(dst); v != nil {
+	if v := x.FindRootVariable(dst); v != nil {
 		x.writerInputs[v] = append(x.writerInputs[v], args...)
 	}
 }

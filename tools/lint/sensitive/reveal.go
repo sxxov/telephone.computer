@@ -65,7 +65,7 @@ func (f *revealWalk) judgeHolding(x ast.Expr, whole bool) mark {
 	return f.decideOnce(heldKey{x, whole}, func() (m mark) {
 		walk.VisitLeaves(x, func(leaf ast.Expr, result int, hidden bool) { m |= f.judgeLeaf(leaf, result, hidden, whole) })
 		if !whole && !names.IsNumber(t) && !isLiteral(x) {
-			m |= f.readTyped(t)
+			m |= f.markType(t)
 		}
 		return m
 	})
@@ -80,7 +80,7 @@ type heldKey struct {
 
 // decideOnce returns what decide finds for key, once each settling round: a key being decided gives what it was decided
 // to hold so far where it is reached again, and grew says a round decided a key to hold more than before, so that
-// settle decides again until none does. What it decides only grows.
+// settleFieldMarks decides again until none does. What it decides only grows.
 func (f *revealWalk) decideOnce(key heldKey, decide func() mark) mark {
 	if f.deciding[key] || f.round[key] == f.rounds {
 		return f.decided[key]
@@ -195,7 +195,7 @@ func (f *revealWalk) judgeLeaf(x ast.Expr, result int, hidden, whole bool) mark 
 					m |= f.judgeHolding(x.X, true)
 				}
 			} else if !names.IsNumber(info.TypeOf(x)) {
-				m |= f.judgeWalked(x.X) &^ f.readTyped(info.TypeOf(x.X)) // what its type holds anyway is not followed
+				m |= f.judgeWalked(x.X) &^ f.markType(info.TypeOf(x.X)) // what its type holds anyway is not followed
 				if f.kind == revealed && f.isForeign(x.X) {
 					m |= revealed
 				}
@@ -220,12 +220,12 @@ func (f *revealWalk) judgeLeaf(x ast.Expr, result int, hidden, whole bool) mark 
 			t = findResultType(info, x, result)
 		}
 		if t != nil && !names.IsNumber(t) && !names.IsBoolean(t) {
-			m |= f.readTyped(t)
+			m |= f.markType(t)
 		}
 		return m
 	}
 	if t := info.TypeOf(x); t != nil && !names.IsNumber(t) && !names.IsBoolean(t) && !isLiteral(x) {
-		m |= f.readTyped(t)
+		m |= f.markType(t)
 	}
 	return m
 }
@@ -320,7 +320,7 @@ func (f *revealWalk) judgeResult(x ast.Expr, i int) mark {
 	var m mark
 	f.walk.VisitResultLeaves(x, i, func(leaf ast.Expr, result int, hidden bool) { m |= f.judgeLeaf(leaf, result, hidden, false) })
 	if !names.IsNumber(t) {
-		m |= f.readTyped(t)
+		m |= f.markType(t)
 	}
 	return m
 }
@@ -347,7 +347,7 @@ func (f *revealWalk) judgeReturned(callee ast.Node, i int) mark {
 			m |= f.judgeLeaf(leaf, result, hidden, false)
 		})
 		if t := results.At(i).Type(); !names.IsNumber(t) {
-			m |= f.readTyped(t)
+			m |= f.markType(t)
 		}
 		return m
 	})
@@ -360,7 +360,7 @@ type returnOf struct {
 }
 
 // readField returns what the walk finds the package gives field, or whole, what it gives it whole, each leaf judged by
-// what the fields settled so far hold (settle).
+// what the fields settled so far hold (settleFieldMarks).
 func (f *revealWalk) readField(field *types.Var, whole bool) mark {
 	walk := f.walk
 	if whole {
@@ -371,22 +371,23 @@ func (f *revealWalk) readField(field *types.Var, whole bool) mark {
 	return m
 }
 
-// readTyped returns what any value of type t holds: what the package's fields of the structs t holds
-// (scope.ListElements) hold (byField), through named types; and on the content path, an http.Response what its Body
-// does.
-func (f *revealWalk) readTyped(t types.Type) mark {
-	m := f.decideOnce(heldKey{t, false}, func() mark { return f.readTypedIn(t, map[types.Type]bool{}) })
+// markType returns what any value of type t holds. An http.Response holds what its Body does, which is where an
+// OpenAI answer is read from.
+func (f *revealWalk) markType(t types.Type) mark {
+	m := f.decideOnce(heldKey{t, false}, func() mark { return f.markTypeFields(t, map[types.Type]bool{}) })
 	if f.kind == answered && formatTypeName(t)+".Body" == answerBody {
 		m |= answered
 	}
 	return m
 }
 
-func (f *revealWalk) readTypedIn(t types.Type, seen map[types.Type]bool) mark {
+// markTypeFields returns what the package's struct fields that t holds hold (byField). A tuple, a call's results,
+// holds what each result does.
+func (f *revealWalk) markTypeFields(t types.Type, seen map[types.Type]bool) mark {
 	var m mark
 	if tuple, ok := t.(*types.Tuple); ok {
 		for v := range tuple.Variables() {
-			m |= f.readTypedIn(v.Type(), seen)
+			m |= f.markTypeFields(v.Type(), seen)
 		}
 		return m
 	}
@@ -397,22 +398,22 @@ func (f *revealWalk) readTypedIn(t types.Type, seen map[types.Type]bool) mark {
 		seen[held] = true
 		switch u := held.(type) {
 		case *types.Named:
-			m |= f.readTypedIn(u.Underlying(), seen)
+			m |= f.markTypeFields(u.Underlying(), seen)
 		case *types.Struct:
 			for field := range u.Fields() {
 				m |= f.byField[field.Origin()]
-				m |= f.readTypedIn(field.Type(), seen)
+				m |= f.markTypeFields(field.Type(), seen)
 			}
 		}
 	}
 	return m
 }
 
-// settle decides what each of the package's struct fields holds (byField), which typed and judgeLeaf read: what the
-// package gives it, and what a decoder writes into a value that holds it (given.FindCallDestination) where it may hold
-// text; and what it is given whole (wholeField); and every value of the package's files (decideOnce), until none holds
-// more.
-func (f *revealWalk) settle() {
+// settleFieldMarks decides what each of the package's struct fields holds (byField), which markType and judgeLeaf
+// read: what the package gives it, and what a decoder writes into a value that holds it (given.FindCallDestination)
+// where it may hold text; and what it is given whole (wholeField); and every value of the package's files
+// (decideOnce), until none holds more.
+func (f *revealWalk) settleFieldMarks() {
 	info := f.pass.TypesInfo
 	var fields []*types.Var
 	for _, obj := range info.Defs {

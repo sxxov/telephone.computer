@@ -67,11 +67,8 @@ func findOutsideBuilds(root string) ([]string, []findings.Finding, error) {
 // none compiles, and a file one links from a package of ours no pattern matches. Neither the lint nor an analyzer
 // reads it, so every rule would pass it by.
 func findUnanalysed(root string) ([]findings.Finding, error) {
-	folders := make([]string, len(scope.Products))
-	for i, product := range scope.Products {
-		folders[i] = scope.ShortenPath(product)
-	}
-	unread, err := workspace.ListUnanalysedPackages(context.Background(), root, workspace.Configurations, folders...)
+	unread, err := workspace.ListUnanalysedPackages(context.Background(), root, workspace.Configurations,
+		scope.ProductFolders...)
 	if err != nil {
 		return nil, err
 	}

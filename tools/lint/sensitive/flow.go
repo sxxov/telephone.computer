@@ -503,7 +503,7 @@ func (f *flow) keepsWriteIn(lhs ast.Expr, through bool, m mark, seen map[*types.
 
 // findLocalRoot returns the root the flow rule may follow. Package variables leave it at once.
 func (f *flow) findLocalRoot(expr ast.Expr) *types.Var {
-	v := f.known.FindRoot(expr)
+	v := f.known.FindRootVariable(expr)
 	if v == nil || v.IsField() || v.Pkg() != nil && v.Parent() == v.Pkg().Scope() {
 		return nil
 	}
@@ -871,7 +871,7 @@ func (f *flow) settleWalks() {
 		f.walks = append(f.walks, f.makeRevealWalk(revealedIdentifier))
 	}
 	for _, walk := range f.walks {
-		walk.settle()
+		walk.settleFieldMarks()
 	}
 }
 

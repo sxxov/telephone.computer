@@ -434,7 +434,7 @@ func (x *Index) markLate(body *ast.BlockStmt, ftype *ast.FuncType) {
 		return
 	}
 	late := func(target ast.Expr) {
-		if v := x.FindRoot(target); v != nil && named[v] {
+		if v := x.FindRootVariable(target); v != nil && named[v] {
 			x.late[v] = true
 		}
 	}
@@ -466,30 +466,6 @@ func (x *Index) markLate(body *ast.BlockStmt, ftype *ast.FuncType) {
 		}
 		return true
 	})
-}
-
-// FindRoot returns the variable expr names through fields, indexes, slices, dereferences and address-taking, or nil.
-func (x *Index) FindRoot(expr ast.Expr) *types.Var {
-	switch expr := ast.Unparen(expr).(type) {
-	case *ast.Ident:
-		v, _ := x.info.ObjectOf(expr).(*types.Var)
-		return v
-	case *ast.SelectorExpr:
-		if sel := x.info.Selections[expr]; sel != nil && sel.Kind() == types.FieldVal {
-			return x.FindRoot(expr.X)
-		}
-	case *ast.IndexExpr:
-		return x.FindRoot(expr.X)
-	case *ast.StarExpr:
-		return x.FindRoot(expr.X)
-	case *ast.SliceExpr:
-		return x.FindRoot(expr.X)
-	case *ast.UnaryExpr:
-		if expr.Op == token.AND {
-			return x.FindRoot(expr.X)
-		}
-	}
-	return nil
 }
 
 // handBack gives what a function writes through each tracked parameter to each value the parameter is given, as to

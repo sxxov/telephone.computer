@@ -102,7 +102,7 @@ func run(pass *analysis.Pass) (any, error) {
 func reportInputs(pass *analysis.Pass, walk *given.Walk, name string, arg ast.Expr) {
 	switch name {
 	case "rootOf":
-		if v := walk.FindRoot(arg); v != nil {
+		if v := walk.FindRootVariable(arg); v != nil {
 			pass.Reportf(arg.Pos(), "root is %s", v.Name())
 		} else {
 			pass.Reportf(arg.Pos(), "no variable root")
