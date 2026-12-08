@@ -39,7 +39,9 @@ TELEPHONE_SERVER = "https://telephone-computer-staging-v3.fly.dev"
 # The local dev server's sign-in key a dev build's core signs dev tokens with (StartRequest.dev_sign_in_key): empty, so
 # a key in a shell's environment reaches no build. dev:ios and dev:android alone set it, on their run line, from
 # server/.dev/dev-sign-in-key, which dev:server offers the dev provider with; staging's DEV_SIGN_IN_KEY would sign in
-# there as any dev account, so it never enters a build. tools/lint/tasks/devkey_test.go holds every task to it.
+# there as any dev account, so it never enters a build. They set it in the build's environment, never as an argument:
+# tools/cmd/heavy shows a slot holder's arguments to every job waiting for a slot. xcodebuild takes an environment
+# variable as a build setting. tools/lint/tasks/devkey_test.go holds every task to it.
 TELEPHONE_DEV_SIGN_IN_KEY = ""
 # The port the local server (dev:server) listens on, on this Mac.
 DEV_SERVER_PORT = "8787"
@@ -319,7 +321,7 @@ run = "rm -f {{vars.ios_product}} && {{vars.xcodebuild_ios}} TELEPHONE_SERVER=$T
 description = "Build the iOS app for the Simulator against the local server, mise run dev:server on DEV_SERVER_PORT, holding its dev sign-in key (server/.dev/dev-sign-in-key, which tools/cmd/seed makes if missing), then fail unless the built app carries that server or staging-v3 (tools/cmd/https -dev)"
 depends = ["build:core:ios", "build:ios:project"]
 env = { TELEPHONE_SERVER = "http://localhost:{{env.DEV_SERVER_PORT}}" }
-run = "rm -f {{vars.ios_product}} && go run ./tools/cmd/seed key server/.dev/dev-sign-in-key && {{vars.xcodebuild_ios}} TELEPHONE_SERVER=$TELEPHONE_SERVER TELEPHONE_DEV_SIGN_IN_KEY=$(cat<server/.dev/dev-sign-in-key) && go run ./tools/cmd/https -dev {{vars.ios_product}}"
+run = "rm -f {{vars.ios_product}} && go run ./tools/cmd/seed key server/.dev/dev-sign-in-key && TELEPHONE_DEV_SIGN_IN_KEY=$(cat<server/.dev/dev-sign-in-key) {{vars.xcodebuild_ios}} TELEPHONE_SERVER=$TELEPHONE_SERVER && go run ./tools/cmd/https -dev {{vars.ios_product}}"
 
 # The design system's catalogue boards as images (RFC 9.3): the catalogue app (ios/catalogue.yml) hosts the tests,
 # since Liquid Glass and the system's controls draw only in an app's window, so they run on the Simulator rather than

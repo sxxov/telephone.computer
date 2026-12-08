@@ -1,6 +1,7 @@
 package tasks_test
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -21,7 +22,9 @@ const (
 // server's alone. A build that held staging's DEV_SIGN_IN_KEY could sign in there as any dev account, wherever it
 // travelled. [env] sets devKeyVariable empty, so a key in a shell's environment never reaches a build; no task's env
 // table sets it, where it would outlast the one command that builds; and a run line names it only in a dev:* task, as
-// devKeyPass alone, read when the command runs, since mise renders a template at load, before dev:* makes the file.
+// devKeyPass alone, read when the command runs, since mise renders a template at load, before dev:* makes the file. It
+// sets the command's environment, never an argument: tools/cmd/heavy shows a slot holder's arguments to every job
+// waiting for a slot, other builders' logs among them.
 // A report never quotes the value it found, which may be a key. env is [env] as mise renders it (mise.ReadEnv); vars is [vars] (mise.ReadVars), whose references a task's env and
 // run lines are read with filled in (checkVarsFilledIn). A problem with [env] names no task.
 func checkDevKeyStaysLocal(env, vars map[string]string, tasks map[string]mise.Task) []problem {
@@ -38,15 +41,23 @@ func checkDevKeyStaysLocal(env, vars map[string]string, tasks map[string]mise.Ta
 			}
 		}
 		for _, script := range listScripts(task) {
-			for _, word := range strings.Fields(renderTemplate(script, varsReference, vars)) {
-				switch {
-				case !strings.Contains(word, devKeyVariable):
-				case !strings.HasPrefix(name, "dev:"):
-					found = append(found, problem{name, "passes " + devKeyVariable + " to a build: only a dev:* " +
-						"task holds a dev sign-in key, the local dev server's"})
-				case word != devKeyPass:
-					found = append(found, problem{name, "passes " + devKeyVariable + " another way than " +
-						devKeyPass + ": a dev task passes " + devKeyFile + "'s alone"})
+			cmds, _ := splitShellCommands(renderTemplate(script, varsReference, vars))
+			for _, cmd := range cmds {
+				words := strings.Fields(cmd)
+				program := slices.IndexFunc(words, func(word string) bool { return !strings.Contains(word, "=") })
+				for i, word := range words {
+					switch {
+					case !strings.Contains(word, devKeyVariable):
+					case !strings.HasPrefix(name, "dev:"):
+						found = append(found, problem{name, "passes " + devKeyVariable + " to a build: only a dev:* " +
+							"task holds a dev sign-in key, the local dev server's"})
+					case word != devKeyPass:
+						found = append(found, problem{name, "passes " + devKeyVariable + " another way than " +
+							devKeyPass + ": a dev task passes " + devKeyFile + "'s alone"})
+					case program >= 0 && i > program:
+						found = append(found, problem{name, "passes " + devKeyVariable + " as an argument, which " +
+							"tools/cmd/heavy shows every job waiting for a slot: set it before the command"})
+					}
 				}
 			}
 		}

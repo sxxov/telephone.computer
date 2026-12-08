@@ -18,20 +18,21 @@ android {
         // The server the core will talk to, from mise.toml's [env]: staging, or the local server under dev:android.
         // It is the core's alone, as Start's serverUrl: the core is the only server client (RFC 5.7).
         buildConfigField("String", "SERVER_URL", "\"${providers.environmentVariable("TELEPHONE_SERVER").get()}\"")
+        // The local dev server's sign-in key, which the app hands the core's Start (devSignInKey): none here, so every
+        // build type but debug, the benchmark one the application convention makes from release included, holds none.
+        buildConfigField("String", "DEV_SIGN_IN_KEY", "\"\"")
     }
     buildFeatures {
         buildConfig = true
     }
     buildTypes {
-        // The local dev server's sign-in key, which the app hands the core's Start (devSignInKey): a debug build's
-        // from the environment, which only dev:android sets, to server/.dev/dev-sign-in-key's (mise.toml). Any other
-        // build holds none.
+        // A debug build's dev sign-in key is the environment's, which only dev:android sets, to
+        // server/.dev/dev-sign-in-key's (mise.toml).
         debug {
             val devKey = providers.environmentVariable("TELEPHONE_DEV_SIGN_IN_KEY").orElse("").get()
             buildConfigField("String", "DEV_SIGN_IN_KEY", "\"$devKey\"")
         }
         release {
-            buildConfigField("String", "DEV_SIGN_IN_KEY", "\"\"")
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")

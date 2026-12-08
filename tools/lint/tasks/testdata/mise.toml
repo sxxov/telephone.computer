@@ -421,6 +421,9 @@ run = "TELEPHONE_DEV_SIGN_IN_KEY=$(cat<server/.staging/key) go run ./tools/cmd/h
 [tasks."dev:literal-key"] # want "passes TELEPHONE_DEV_SIGN_IN_KEY another way than"
 run = "go run ./tools/cmd/heavy xcodebuild build TELEPHONE_DEV_SIGN_IN_KEY=c3RhZ2luZw"
 
+[tasks."dev:key-as-argument"] # want "passes TELEPHONE_DEV_SIGN_IN_KEY as an argument, which tools/cmd/heavy shows every job waiting for a slot: set it before the command"
+run = "go run ./tools/cmd/heavy xcodebuild build TELEPHONE_DEV_SIGN_IN_KEY=$(cat<server/.dev/dev-sign-in-key)"
+
 [tasks."dev:key-in-env"] # want "sets TELEPHONE_DEV_SIGN_IN_KEY in its env table: a dev:\* task passes it on a run line alone"
 env = { TELEPHONE_DEV_SIGN_IN_KEY = "c3RhZ2luZw" }
 run = "adb devices"
