@@ -109,7 +109,8 @@ SELECT count(*) AS kept FROM push_linked_accounts WHERE device_id = @device_id;
 
 -- name: DeleteUnlistedPushLinkedAccounts :exec
 -- Deletes a device's endpoints of every linked account not in the JSON array of references; an empty array deletes
--- them all. The device's registration stays.
+-- them all. The device's registration stays. The list travels as JSON through json_each, not sqlc.slice, which writes an
+-- empty list as NULL, and NOT IN (NULL) deletes nothing; without the CAST sqlc types the parameter interface{}.
 DELETE FROM push_linked_accounts
 WHERE device_id = @device_id AND linked_account NOT IN (SELECT j.value FROM json_each(CAST(@references AS TEXT)) AS j);
 

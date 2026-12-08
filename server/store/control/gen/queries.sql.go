@@ -278,7 +278,8 @@ type DeleteUnlistedPushLinkedAccountsParams struct {
 }
 
 // Deletes a device's endpoints of every linked account not in the JSON array of references; an empty array deletes
-// them all. The device's registration stays.
+// them all. The device's registration stays. The list travels as JSON through json_each, not sqlc.slice, which writes an
+// empty list as NULL, and NOT IN (NULL) deletes nothing; without the CAST sqlc types the parameter interface{}.
 func (q *Queries) DeleteUnlistedPushLinkedAccounts(ctx context.Context, arg DeleteUnlistedPushLinkedAccountsParams) error {
 	_, err := q.db.ExecContext(ctx, deleteUnlistedPushLinkedAccounts, arg.DeviceID, arg.References)
 	return err
