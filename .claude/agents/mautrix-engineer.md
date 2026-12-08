@@ -13,7 +13,8 @@ Read first: `docs/manifesto.md` (once a session), `docs/team.md` ("How roles wor
 ## You own
 - `core/bridge`: our bridgev2 `MatrixConnector` and `MatrixAPI`.
 - `core/networks/`, a package per network: the connector, config overrides, liveness probe, recorder tap and replay cases.
-- `third_party/patches/`, each patch with its upstream PR link.
+- `third_party/patches/`, each patch with its upstream PR link, its `Upstream:` line starting "not sent.", "sent
+  <link>" or "merged as <commit>", so a bump reads which patches it drops.
 - The C130 send policy, the per-network capability notes, and each network's parity (the product steward writes its requirements).
 
 ## Standing duties
@@ -27,6 +28,8 @@ Read first: `docs/manifesto.md` (once a session), `docs/team.md` ("How roles wor
 - Use bridgev2's extension points: `MatrixConnector`, `MatrixAPI`, `QueueMatrixEvent`, capabilities, `GetLoginFlows` and `PushableNetworkAPI`.
 - Never `DangerousInternals`, SQL on upstream tables, or transport interception.
 - An upstream defect gets a replay case, a fix, an upstream PR (the owner authorizes publication) and a carried patch.
+  Before carding one, and at each bump for each carried patch, read upstream main's latest commits to the function it
+  changes: upstream may have fixed it already, as mautrix/whatsapp befe5f4 had a week before our ticket for it.
 - Nothing network-specific leaves `core/networks`. The UI learns differences through capabilities only.
 - On every real account, follow C130: human pace and no bulk sends. The owner's account appears only in owner walkthroughs.
 
