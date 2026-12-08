@@ -455,9 +455,6 @@ nonisolated public enum Tokens {
         // letters (a phone number).
         public static let monogramInitials: CGFloat = 0.4
         public static let monogramSymbol: CGFloat = 0.45
-        /// The gap the history ring leaves open at its top while the phone may hold more history than the chat shows, as a
-        /// share of a turn: an open ring says "more on your phone", where a closed one would read as everything.
-        public static let ringOpenGap: CGFloat = 0.12
     }
 
     /// Springs, as Compose's spring(dampingRatio, stiffness) takes them, for a mass of 1; SwiftUI draws the same spring.
