@@ -1,4 +1,5 @@
 import Chats
+import Conversation
 import SwiftUI
 
 /// One feature screen's preview, by its screen and the state it shows: the preview's own view, which the catalogue app
@@ -22,5 +23,8 @@ struct CatalogueScreen: Identifiable {
     static let all = [
         CatalogueScreen("InboxList", "TwoChats", InboxListTwoChats()),
         CatalogueScreen("InboxList", "Failed", InboxListFailed()),
+        CatalogueScreen("ConversationScreen", "Waiting", ConversationScreenWaiting()),
+        CatalogueScreen("ConversationScreen", "ShortChat", ConversationScreenShortChat()),
+        CatalogueScreen("ConversationScreen", "Failed", ConversationScreenFailed()),
     ]
 }

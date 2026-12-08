@@ -228,6 +228,13 @@ description = "Run the DesignSystem package's unit tests on the iPhone 17 Simula
 dir = "ios/Packages/DesignSystem"
 run = "go run {{config_root}}/tools/cmd/heavy xcodebuild test -quiet -scheme DesignSystem {{vars.ios_simulator}} -derivedDataPath {{config_root}}/.build/ios-design-system"
 
+# It launches on the Simulator check:design-system-ios uses, and a launch beside that run lost testmanagerd, so it waits.
+[tasks."check:features-ios"]
+description = "Run the Features package's unit tests, its screens' models over the core's generated fake, on the iPhone 17 Simulator"
+wait_for = ["check:design-system-ios"]
+dir = "ios/Packages/Features"
+run = "go run {{config_root}}/tools/cmd/heavy xcodebuild test -quiet -scheme Features {{vars.ios_simulator}} -derivedDataPath {{config_root}}/.build/ios-features"
+
 # The bound core (RFC §5.5): gomobile binds core/api alone, at core/go.mod's x/mobile. gomobile finds gobind on PATH, so
 # both are built from that pin. Each bind passes $GOFLAGS as flags, because gomobile sets its own GOFLAGS for iOS.
 [tasks."build:core"]
