@@ -2968,8 +2968,10 @@ func (q *Queries) UpsertChat(ctx context.Context, arg UpsertChatParams) (int64, 
 }
 
 const upsertDraft = `-- name: UpsertDraft :execrows
-INSERT INTO draft (chat_id, text, reply_to, revision) VALUES (?1, ?2, ?3, ?4)
-ON CONFLICT (chat_id) DO UPDATE SET text = excluded.text, reply_to = excluded.reply_to, revision = excluded.revision
+INSERT INTO draft (chat_id, text, reply_to, revision, saved_ts)
+VALUES (?1, ?2, ?3, ?4, ?5)
+ON CONFLICT (chat_id) DO UPDATE SET text = excluded.text, reply_to = excluded.reply_to, revision = excluded.revision,
+  saved_ts = excluded.saved_ts
 WHERE excluded.revision > draft.revision
 `
 
@@ -2978,6 +2980,7 @@ type UpsertDraftParams struct {
 	Text     string
 	ReplyTo  string
 	Revision int64
+	SavedTs  int64
 }
 
 // UpsertDraft writes a chat's draft unless the one stored has a revision at or above the write's, and returns the rows
@@ -2988,6 +2991,7 @@ func (q *Queries) UpsertDraft(ctx context.Context, arg UpsertDraftParams) (int64
 		arg.Text,
 		arg.ReplyTo,
 		arg.Revision,
+		arg.SavedTs,
 	)
 	if err != nil {
 		return 0, err

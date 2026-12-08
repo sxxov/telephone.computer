@@ -362,8 +362,10 @@ WHERE c.key = @key;
 -- UpsertDraft writes a chat's draft unless the one stored has a revision at or above the write's, and returns the rows
 -- it wrote: none for a stale write. With no draft stored, any revision is taken.
 -- name: UpsertDraft :execrows
-INSERT INTO draft (chat_id, text, reply_to, revision) VALUES (@chat_id, @text, @reply_to, @revision)
-ON CONFLICT (chat_id) DO UPDATE SET text = excluded.text, reply_to = excluded.reply_to, revision = excluded.revision
+INSERT INTO draft (chat_id, text, reply_to, revision, saved_ts)
+VALUES (@chat_id, @text, @reply_to, @revision, @saved_ts)
+ON CONFLICT (chat_id) DO UPDATE SET text = excluded.text, reply_to = excluded.reply_to, revision = excluded.revision,
+  saved_ts = excluded.saved_ts
 WHERE excluded.revision > draft.revision;
 
 -- name: DeleteDraft :exec

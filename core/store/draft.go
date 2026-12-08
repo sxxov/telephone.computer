@@ -39,7 +39,7 @@ func (s *Store) SetDraft(ctx context.Context, req *corev1.SetDraftRequest) (kept
 		}
 		// SQLite's integers stop at int64's range, a count no app's composer reaches.
 		written, err := q.UpsertDraft(ctx, coredb.UpsertDraftParams{ChatID: chat, Text: req.Text,
-			ReplyTo: req.ReplyToKey, Revision: int64(req.Revision)})
+			ReplyTo: req.ReplyToKey, Revision: int64(req.Revision), SavedTs: time.Now().UnixMilli()})
 		if err != nil || written == 0 {
 			return err
 		}

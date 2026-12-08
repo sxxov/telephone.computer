@@ -45,6 +45,7 @@ type Draft struct {
 	Text     string
 	ReplyTo  string
 	Revision int64
+	SavedTs  int64
 }
 
 type History struct {
