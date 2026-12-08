@@ -72,6 +72,8 @@ type leaves interface {
 
 var tabOf = func(c chat) string { return c.title } // want `tabOf is a bare xOf`
 
+var rowOf = (func(c chat) string { return c.title }) // want `rowOf is a bare xOf`
+
 var trimTitle = func(c chat) string { return c.title }
 
 var titled, hasTab = func(c chat) string { return c.title }, func() bool { return true } // want `titled does not begin with a verb`

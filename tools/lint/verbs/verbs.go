@@ -126,7 +126,7 @@ func (j *judge) judgeFuncVars(decl *ast.GenDecl, path string) {
 			continue
 		}
 		for i, ident := range spec.Names {
-			lit, ok := spec.Values[i].(*ast.FuncLit)
+			lit, ok := ast.Unparen(spec.Values[i]).(*ast.FuncLit)
 			if !ok || ident.Name == "_" {
 				continue
 			}
