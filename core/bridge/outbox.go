@@ -279,21 +279,24 @@ func newOutboxHolds() outboxHolds {
 
 // HoldOutbox holds login's sends until the lifecycle connects it again (ReleaseOutbox): the lifecycle calls it once a
 // connection it opened ends, since the client reports no state of that.
-func (c *Connector) HoldOutbox(login networkid.UserLoginID) { c.holds.park(login, true) }
+func (c *Connector) HoldOutbox(login networkid.UserLoginID) { c.holds.park(login) }
 
 // ReleaseOutbox lets login's sends go once it reports itself connected: the lifecycle calls it just before it opens a
 // connection, so the Connected that connection reports lets them go, and one delivered late before it does not.
-func (c *Connector) ReleaseOutbox(login networkid.UserLoginID) { c.holds.park(login, false) }
+func (c *Connector) ReleaseOutbox(login networkid.UserLoginID) { c.holds.release(login) }
 
-// park marks login as disconnected by the lifecycle, or clears the mark.
-func (h *outboxHolds) park(login networkid.UserLoginID, parked bool) {
+// park marks login as disconnected by the lifecycle.
+func (h *outboxHolds) park(login networkid.UserLoginID) {
 	h.Lock()
 	defer h.Unlock()
-	if parked {
-		h.parked[login] = true
-	} else {
-		delete(h.parked, login)
-	}
+	h.parked[login] = true
+}
+
+// release clears the lifecycle's mark on login (park).
+func (h *outboxHolds) release(login networkid.UserLoginID) {
+	h.Lock()
+	defer h.Unlock()
+	delete(h.parked, login)
 }
 
 // setReported records whether login's last reported state holds its sends.

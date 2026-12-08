@@ -78,7 +78,7 @@ type Service struct {
 	// lifecycle call: the lifecycle calls the bridge while it has its turn, so that call would wait on itself.
 	bridge atomic.Pointer[bridgev2.Bridge]
 	// matrix is the bridge's Matrix side, which keeps each chat's history (bridge.History) and holds each account's
-	// sends while the lifecycle has it disconnected (parkOutbox): nil while bridge is, and for a bridge built over
+	// sends while the lifecycle has it disconnected (holdOutbox): nil while bridge is, and for a bridge built over
 	// another Matrix side.
 	matrix atomic.Pointer[bridge.Connector]
 	// probe is the network package's liveness probe, which Foreground runs on each account.
@@ -468,8 +468,8 @@ func (l *Service) runWakeTurn(ctx context.Context, payload sensitive.Identifier)
 	}
 	if ul := l.findDoorbellAccount(account); ul != nil {
 		// The pass's connection ends with it, so the outbox holds the account's sends again after it.
-		l.parkOutbox(ul, false)
-		defer l.parkOutbox(ul, true)
+		l.releaseOutbox(ul)
+		defer l.holdOutbox(ul)
 		return runBackgroundSync(ctx, ul, params), true
 	}
 	return nil, true
@@ -569,36 +569,38 @@ func (l *Service) NetworkChanged(_ context.Context, req *corev1.NetworkChangedRe
 }
 
 // connectAccounts connects as bridgev2's StartLogins does, but starts no backfill queue: StartLogins starts another on
-// every call. Each account's sends go once its connection reports itself up (parkOutbox). The caller has the turn.
+// every call. Each account's sends go once its connection reports itself up (releaseOutbox). The caller has the turn.
 func (l *Service) connectAccounts(ctx context.Context) {
 	l.visitAccounts(func(ul *bridgev2.UserLogin) {
-		l.parkOutbox(ul, false)
+		l.releaseOutbox(ul)
 		ul.Client.Connect(ul.Log.WithContext(ctx))
 	})
 }
 
 // disconnectAccounts calls each account's client, never UserLogin.Disconnect, which disconnects an account once in its
 // life, so the next Background would leave it connected. The outbox holds each account's sends first, until it
-// connects again (parkOutbox). The caller has the turn.
+// connects again (releaseOutbox). The caller has the turn.
 func (l *Service) disconnectAccounts() {
 	l.connected = false
 	l.visitAccounts(func(ul *bridgev2.UserLogin) {
-		l.parkOutbox(ul, true)
+		l.holdOutbox(ul)
 		ul.Client.Disconnect()
 	})
 }
 
-// parkOutbox holds ul's sends in the outbox as the lifecycle ends a connection of ul's, or lets them go once ul reports
-// itself connected as the lifecycle opens one (bridge.Connector's HoldOutbox and ReleaseOutbox): a client the
-// lifecycle disconnects reports no state, and fails a send it is handed. A bridge over another Matrix side holds no
-// outbox.
-func (l *Service) parkOutbox(ul *bridgev2.UserLogin, parked bool) {
-	matrix := l.matrix.Load()
-	switch {
-	case matrix == nil:
-	case parked:
+// holdOutbox holds ul's sends in the outbox as the lifecycle ends a connection of ul's (bridge.Connector's
+// HoldOutbox): a client the lifecycle disconnects reports no state, and fails a send it is handed. A bridge over another
+// Matrix side holds no outbox.
+func (l *Service) holdOutbox(ul *bridgev2.UserLogin) {
+	if matrix := l.matrix.Load(); matrix != nil {
 		matrix.HoldOutbox(ul.ID)
-	default:
+	}
+}
+
+// releaseOutbox lets ul's sends go once ul reports itself connected, as the lifecycle opens a connection of ul's
+// (bridge.Connector's ReleaseOutbox). A bridge over another Matrix side holds no outbox.
+func (l *Service) releaseOutbox(ul *bridgev2.UserLogin) {
+	if matrix := l.matrix.Load(); matrix != nil {
 		matrix.ReleaseOutbox(ul.ID)
 	}
 }

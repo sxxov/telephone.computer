@@ -50,10 +50,11 @@ type Connector struct {
 	dial   *exhttp.ClientSettings
 	// turn is the outbox's door (runInTurn): it holds when the next send may go, and a dispatch takes it while it runs.
 	turn chan time.Time
-	// holds is, per login, whether the outbox holds its sends until it connects, and live the states besides Connected
-	// and Backfilling in which the network's client says its connection is up (SetLiveState), or nil for none.
+	// holds is, per login, whether the outbox holds its sends until it connects.
 	holds outboxHolds
-	live  LiveState
+	// live names the states besides Connected and Backfilling in which the network's client says its connection is up
+	// (SetLiveState), or is nil for none.
+	live LiveState
 	// media is the directory of the files the user sends from this device (OutboxFile.Staged), and stagedLimit the
 	// largest file WriteStaged writes there: StagedLimit, which a test lowers.
 	media       string
@@ -152,10 +153,10 @@ func (c *Connector) NewUserIntent(_ context.Context, user id.UserID, token strin
 func (c *Connector) BotIntent() bridgev2.MatrixAPI { return &intent{c: c, mxid: botID} }
 
 // SendBridgeStatus records a login's state on its account. The bridge's own state, which names no login, is not
-// recorded. A login that is connected, Connected, Backfilling or in a state the network calls live (SetLiveState), lets
-// its sends go and wakes those left waiting for it (wakeOutbox), if any, unless the lifecycle has parked it
-// (outboxHolds). The outbox holds the sends of a login in any other state, but one signed out, which no connection
-// ends: bridgev2 refuses its sends, and they fail (writeSendOutcome).
+// recorded. A login in Connected, Backfilling or a state the network calls live (SetLiveState) lets its sends go and
+// wakes those left waiting for it (wakeOutbox), if any, unless the lifecycle has parked it (outboxHolds). The outbox
+// holds the sends of a login in any other state, but one signed out, which no connection ends: bridgev2 refuses its
+// sends, and they fail (writeSendOutcome).
 func (c *Connector) SendBridgeStatus(ctx context.Context, state *status.BridgeState) error {
 	if state.UserID == "" || state.RemoteID == "" {
 		return nil
