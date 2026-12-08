@@ -20,6 +20,9 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.LayoutDirection
 import computer.telephone.core.client.ChatKind
 import computer.telephone.core.client.InboxPreview
@@ -71,7 +74,7 @@ fun ChatListRow(
                 }
             }
             Row(verticalAlignment = Alignment.Top) {
-                LastMessage(chat.preview, Modifier.weight(1f))
+                PreviewLine(chat.preview, Modifier.weight(1f))
                 if (!stacked) Marks(chat, Modifier.padding(start = Tokens.Space.x2))
             }
         }
@@ -116,23 +119,39 @@ private fun Time(
     )
 }
 
-// The last message: the person's own ticks before it, and in a group who sent it. The ticks sit over the room the
-// line's first run keeps for them, so the line's second line wraps to the leading edge, under the ticks.
+// A draft is "Draft:" in the accent, then its text, with no ticks, since nothing was sent. The last message has the
+// person's own ticks before it, and in a group who sent it. The ticks sit over the room the line's first run keeps for
+// them, so the line's second line wraps to the leading edge, under the ticks.
 @Composable
-private fun LastMessage(
+private fun PreviewLine(
     preview: InboxPreview,
     modifier: Modifier = Modifier,
 ) {
-    val message = preview as? InboxPreview.Message
-    val style = Tokens.Typography.supporting.copy(color = TelephoneTheme.colors.textSecondary)
+    val colors = TelephoneTheme.colors
+    val style = Tokens.Typography.supporting.copy(color = colors.textSecondary)
     Box(modifier) {
-        if (message != null) {
-            SummaryLine(message.summary, style, preview = true, lines = 2..2)
-        } else {
-            SkeletonText(AnnotatedString(""), style, lines = 2..2)
-        }
-        if (message != null && message.summary.fromMe) {
-            MessageStatusMark(message.status, MarkSurface.Page, Modifier.align(Alignment.TopStart))
+        when (preview) {
+            is InboxPreview.Message -> {
+                SummaryLine(preview.summary, style, preview = true, lines = 2..2)
+                if (preview.summary.fromMe) {
+                    MessageStatusMark(preview.status, MarkSurface.Page, Modifier.align(Alignment.TopStart))
+                }
+            }
+
+            is InboxPreview.Draft -> {
+                val label = stringResource(R.string.ds_draft)
+                val line =
+                    buildAnnotatedString {
+                        withStyle(SpanStyle(color = colors.accentFill)) { append(label) }
+                        append(" ")
+                        append(preview.text)
+                    }
+                SkeletonText(line, style, lines = 2..2)
+            }
+
+            InboxPreview.Empty -> {
+                SkeletonText(AnnotatedString(""), style, lines = 2..2)
+            }
         }
     }
 }
@@ -191,6 +210,9 @@ private fun ChatListRowPreview() {
         Sample("The person's own in right-to-left words; then a right-to-left layout") {
             Rows(rightToLeft)
             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) { Rows(inRightToLeft) }
+        }
+        Sample("A draft, with no ticks; a long one; then a quiet chat's own line") {
+            Rows(drafts)
         }
         Sample("A quiet chat, with no message and so no time; then one pinned") { Rows(quiet) }
     }
@@ -283,6 +305,17 @@ private val rightToLeft =
 
 private val inRightToLeft =
     listOf(makeSampleChat("Wei Jie", "WJ", makeSamplePreview("Sent you the slides", fromMe = true)) to "Yesterday")
+
+private val drafts =
+    listOf(
+        makeSampleChat("Aisyah Rahman", "AR", InboxPreview.Draft("See you at the station")) to "09:44",
+        makeSampleChat(
+            "Family",
+            "F",
+            InboxPreview.Draft("Dinner at 7 on Saturday, and please bring the folding chairs from the garage"),
+        ).copy(kind = ChatKind.GROUP, unread = 2) to "09:41",
+        makeSampleChat("Book club", "BC", InboxPreview.Empty).copy(kind = ChatKind.GROUP) to "09:40",
+    )
 
 // A chat with no activity, as the core sends one: no message and no last activity, so the list formats no time.
 private val quiet =

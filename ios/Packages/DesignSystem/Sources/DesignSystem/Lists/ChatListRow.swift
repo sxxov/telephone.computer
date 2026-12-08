@@ -67,13 +67,18 @@ public struct ChatListRow: View {
         }
     }
 
-    /// The last message: the person's own ticks before it, and in a group who sent it. The ticks sit over the room
-    /// the line's first run keeps for them, so the line's second line wraps to the leading edge, under the ticks.
+    /// A draft is "Draft:" in the accent, then its text, with no ticks, since nothing was sent. The last message has
+    /// the person's own ticks before it, and in a group who sent it. The ticks sit over the room the line's first run
+    /// keeps for them, so the line's second line wraps to the leading edge, under the ticks.
     private var previewLine: some View {
         Group {
-            if case .message(let message) = chat.preview {
+            switch chat.preview {
+            case .message(let message):
                 SummaryLine(message.summary, preview: true, lines: 2)
-            } else {
+            case .draft(let draft):
+                Text("\(Text("Draft:").foregroundStyle(.accentFill)) \(Text(verbatim: draft.text))")
+                    .lineLimit(2, reservesSpace: true)
+            case .empty:
                 Text(verbatim: "").lineLimit(2, reservesSpace: true)
             }
         }
@@ -258,6 +263,32 @@ public struct ChatListRow: View {
                                 $0.pinned = true
                                 $0.lastActivityAt = nil
                             }, time: nil)
+                    }
+                    .padding(.horizontal, Tokens.Layout.screenMarginList)
+                    .background(.surfacePlain)
+                }
+                Sample("A draft, with no ticks; a long one; then a quiet chat's own line") {
+                    VStack(spacing: 0) {
+                        ChatListRow(
+                            .makeSample("Aisyah Rahman", initials: "AR", .draft(.init(text: "See you at the station"))),
+                            time: "09:44")
+                        Divider()
+                        ChatListRow(
+                            .makeSample(
+                                "Family", initials: "F",
+                                .draft(
+                                    .init(
+                                        text:
+                                            "Dinner at 7 on Saturday, and please bring the folding chairs "
+                                            + "from the garage"
+                                    ))
+                            ) {
+                                $0.kind = .group
+                                $0.unread = 2
+                            }, time: "09:41")
+                        Divider()
+                        ChatListRow(
+                            .makeSample("Book club", initials: "BC", .empty) { $0.kind = .group }, time: "09:40")
                     }
                     .padding(.horizontal, Tokens.Layout.screenMarginList)
                     .background(.surfacePlain)

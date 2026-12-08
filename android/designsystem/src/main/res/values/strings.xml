@@ -48,6 +48,7 @@
     <string name="ds_unread">%1$s unread</string>
     <string name="ds_marked_unread">Marked unread</string>
     <string name="ds_muted">Muted</string>
+    <string name="ds_draft">Draft:</string>
     <string name="ds_pinned">Pinned</string>
     <string name="ds_search">Search</string>
 </resources>
