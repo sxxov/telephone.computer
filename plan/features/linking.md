@@ -31,8 +31,9 @@ out.
 
 ## Design
 
-As built on main at d8ad8fed9. Slice 2 (V2-173) merged at be17cccef; no other slice has merged since fd2cedc0a, where
-the design was read.
+Read whole at d8ad8fed9. Checked again at 6074fd7eb: slice 3 (V2-174) merged at ed50c5b34 (slice 2, V2-173, at
+be17cccef) and no other slice has; the cited anchors were spot-checked and two line numbers moved; and the fake phone
+now links a second account by pairing code (6ad3027ed), which the two-account tests below use.
 
 **Core API: `schema/core/v1/account.proto` (`AccountService`).**
 - Served: `LinkFlows`, `StartLink`, `SubmitLinkStep`, `CancelLink`, `ObserveLink`.
@@ -66,7 +67,7 @@ the design was read.
 - `core/store/store.go:127` (`DeleteAccount`) cascades an account's chats and messages, then truncates the WAL. Only
   tests call it (`core/bridge/intent_test.go`'s "account" arm).
 - `store.OpenNetwork` (`core/store/store.go:62`) returns a bare `*sql.DB` for `networks/<name>.sqlite`, opened by
-  `bridge.Open` (`core/bridge/bridge.go:408`), so `shared/database`'s `File.Checkpoint` cannot reach it.
+  `bridge.Open` (`core/bridge/bridge.go:400`), so `shared/database`'s `File.Checkpoint` cannot reach it.
 - `bridge.BuildConfig` (`core/bridge/build.go:24`) leaves `cleanup_on_logout` off, so bridgev2 keeps a logged-out
   login's portals.
 
@@ -74,9 +75,10 @@ the design was read.
 - `whatsapp.go#GetLoginFlows` returns two flows, both described in the owner's Link WhatsApp line (V2-173):
   - upstream's "Pairing code";
   - the same again with `-full-sync`, which sets account-wide full sync at pairing through the carried patches
-    whatsmeow 0002 and mautrix-whatsapp 0007.
+    whatsmeow 0002 and mautrix-whatsapp 0007. Ruled out (owner L19, chief architect 2026-12-08); slice 16 deletes it.
   - Upstream's QR flow is not offered.
-- `config/config.go:16` sets `DeviceName = "telephone.computer"` as `OSName`.
+- `config/config.go` sets `DeviceName = "Chrome (Linux)"` as `OSName` (V2-174). The owner's L70 reverses it to the
+  product's own name (slice 17).
 - Upstream separately pairs as `PairClientChrome` with the name "Chrome (Linux)"
   (`third_party/gen/go.mau.fi/mautrix-whatsapp/pkg/connector/login.go:232`).
 - WhatsApp's own login steps, in that same `login.go`:
@@ -91,7 +93,7 @@ the design was read.
   the fake WhatsApp servers.
 - `core/networks/whatsapp/testdata/pairing-history` holds a recorded pairing's history.
 - No v3 build has linked real WhatsApp through these steps.
-- The fake phone takes every `md` IQ as pairing (`core/harness/phone/phone.go:261`), so it cannot answer
+- The fake phone takes every `md` IQ as pairing (`core/harness/phone/phone.go:264`), so it cannot answer
   `remove-companion-device`.
 
 **Server.**
@@ -128,8 +130,8 @@ the design was read.
   - The app's rule becomes "one row per network, which starts that network's first flow". That needs no schema
     change.
   - V3-03's old Notes ("pairing code first, then QR") are gone; V3-03 is rewritten as slice 9.
-  - Built (V2-173, be17cccef): the QR flows are gone, and the pairing-code flow is first. The full-sync twin stays
-    until the owner answers the full-history line below.
+  - Built (V2-173, be17cccef): the QR flows are gone, and the pairing-code flow is first. The full-sync twin goes in
+    slice 16 (V2-436), as the full-history line below rules.
 - **A network's copy has no home.**
   - The flow and step words are upstream's: "…to pair the bridge to your WhatsApp account".
   - The owner's approved Link WhatsApp line ("We only use your number to get your link code from WhatsApp. We never
@@ -150,7 +152,9 @@ the design was read.
 - **CN-1's countdown has nothing to count.**
   - bridgev2's `LoginDisplayAndWaitParams` has no expiry. V2-05 dropped `expires_at` and drafted no upstream change;
     there is none in `third_party/patches`.
-  - Until a ruling, the code screen always shows "Get a new code" and no countdown.
+  - The owner chose an upstream `ExpiresAt` (L18). How it is carried waits on the Chief architect line "CN-1's
+    countdown by a carried `ExpiresAt`" below. Until then, the code screen always shows "Get a new code" and no
+    countdown.
 - **"Get a new code" makes the person retype their number.**
   - A Failed row ends the run (`core/account/link_run.go:88`), so a restart begins at the number again.
   - Fix in the app: the view model keeps what was typed on this screen, in memory only, and fills in a restarted
@@ -160,15 +164,17 @@ the design was read.
     (`third_party/gen/go.mau.fi/mautrix-whatsapp/pkg/connector/login.go:217-243`). FR-2 requires a budget.
   - The app shows "Asking {network} for a code" from `Accepted` until the next row. The connector's own 30 s plus
     30 s bounds that wait and ends in Failed with the reason.
-- **The linked-device name contradicts a decision already made.**
-  - C130 and CN-4 set the name Beeper's bridges use. `core/networks/whatsapp/config/config.go:15` still says "the name
-    is the owner's call". It is not an open question.
-  - Slice 3 sets it. Its proof is what the primary's Linked devices list reads.
+- **The linked-device name.**
   - Built (V2-174): `os_name` is "Chrome (Linux)". Beeper publishes no browser-style value (bridge-manager's template
-    ships "Beeper (self-hosted)", `browser_name: unknown`), so the name is CN-4's example and upstream's own pairing
-    name; the digest asks the owner. Slice 10 must also record whether the phone's list reads `os_name` on the
-    pairing-code path or the pairing call's own "Chrome (Linux)" (research U3), and whether a Chrome icon
-    (`browser_name: chrome`, left unchanged here) is wanted.
+    ships "Beeper (self-hosted)", `browser_name: unknown`), so the name was CN-4's example and upstream's own pairing
+    name, and the digest asked the owner.
+  - Ruled (owner, 2026-12-07, L70): the product's own name. C130 and CN-4 now say so. Slice 17 (V2-437) sets
+    `os_name` back to "telephone.computer".
+  - Still unknown (research U3): whether the phone's list reads `os_name` on the pairing-code path, or the name the
+    pairing call passes ("Chrome (Linux)", which whatsmeow says WhatsApp's server checks against `Browser (OS)`).
+    Slice 10 records which. If the list reads the pairing call's name, the product's name cannot reach it on this path,
+    and that becomes an Owner line here; no slice patches the pairing call meanwhile. `browser_name` (the icon) stays
+    unchanged.
 - **`SubmitLinkStep`'s doc says something false.**
   - `schema/core/v1/account.proto:86` says `Accepted` means "the connector has the values". On a failed check
     (`core/account/link.go:113`), the connector has nothing.
@@ -178,6 +184,7 @@ the design was read.
   - The core fails it with "which this app cannot use yet" (`core/account/link_run.go:26`).
   - Slice 10 records whether the test number ever meets it.
   - The Failed screen names the official app as the fallback, which CN-5 already promises.
+  - Ruled (owner, 2026-12-07, L75c): keep failing it in v1; the messages stand as written. No slice.
 - **Kept, with evidence:**
   - The link run itself: one goroutine, in memory only, ending on any connector error. It mirrors bridgev2's
     provisioning.
@@ -219,7 +226,11 @@ the design was read.
       deletes only its staged files: 0.74 s. In this core only an unlink deletes a login; bridgev2's other callers of
       `Delete` (provisioning, commands, another Matrix user's login) never run here. The network's own chat delete
       keeps its per-chat erase.
-    - **Blocks V2-110 (review 2026-12-06): an unlink erases a shared chat bridgev2 keeps for another account.**
+    - **Blocked V2-110 (review 2026-12-06): an unlink erases a shared chat bridgev2 keeps for another account.**
+      Resolved by the chief architect's option 1 (the line "Whose is a group two of the user's accounts share"):
+      `more-networks` slice 14 (V2-430) turns on `SplitPortals` with a per-network shared bit, so every portal has a
+      receiver and the case below cannot occur. V2-110 needs V2-430 and adds a two-logins test; it writes no
+      shared-chat code. What follows is the record of the finding and the options.
       - Mechanism: a shared portal (a WhatsApp group) has no receiver, so `CreateRoom` files its one chat row under
         `portal.CapState.Source`'s account and keys it `canon.FormatChatKey(network, that login, portal)`. On unlink,
         bridgev2's `getLogoutAction` returns `CleanupActionNull` ("user has another login in portal") while another of
@@ -245,18 +256,21 @@ the design was read.
           slice 14). Its cost is in the Chief architect line "Whose is a group two of the user's accounts share".
         - (c) Re-home only, keeping A's key. No server effect, but a digest of A's account id stays on the phone
           after A's unlink, against this file's Outcome ("nothing of that account is left on this phone").
-        - I recommended (a). Since then `more-networks` chose (b) by `SplitPortals`. I disagree with that as written,
-          because it unshares every group's canonical id. So the choice goes to the chief architect (the line named
-          above), and V2-110 stays blocked until it is ruled.
-    - Open: the lifecycle's `Close` does not wait for an `Unlink` in flight, so a close mid-unlink can stop the bridge
-      or close the store under it; the retry above finishes the erase, but whether `Close` should wait (as it waits
-      for link runs) is `app-lifecycle`'s call.
-    - Open: a person whose row went with the account, who later writes in a chat of another account on the same
-      network, or to a relink before slice 6 drops the network file, never gets a person row back and shows no name:
-      the file's ghost row still holds the name, and `Ghost.UpdateName` (bridgev2/ghost.go:163) writes the Matrix side
-      only when the name changes. Options under the erase-scope Owner line: keep person rows while another account
-      on the network remains (one condition in `DeleteUnusedPeople`), or have a relink refetch ghosts' info
-      (bridgev2's aggressive update).
+        - I recommended (a). `more-networks` chose (b) by `SplitPortals`, and I objected that it unshares every
+          group's canonical id. The chief architect ruled (b) with a per-network shared bit (option 1), which answers
+          the objection.
+    - Open, `app-lifecycle`'s: the lifecycle's `Close` does not wait for an `Unlink` in flight, so a close mid-unlink
+      can stop the bridge or close the store under it; the retry above finishes the erase, but whether `Close` should
+      wait (as it waits for link runs) is that owner's call. Handed over in architect-rulings-3's hand-offs; no return
+      is queued, and no slice here waits on it.
+    - A person whose row went with the account, who later writes in a chat of another account on the same network, or
+      to a relink before slice 6 drops the network file, never gets a person row back and shows no name: the file's
+      ghost row still holds the name, and `Ghost.UpdateName` (bridgev2/ghost.go:163) writes the Matrix side only when
+      the name changes. Ruled (owner, L20): (ii), the names are refetched rather than kept. Slice 18 (V2-438) builds
+      it for both cases, a relink and a first message in another account's chat, since the candidate bridgev2 path
+      would refetch a ghost's name wherever this phone lacks it (`Ghost.reconcileProfile`, fed by the core's
+      `GetMembers`, which answers nothing today); read, not yet run. If no designed path reaches the second case, it
+      comes back here as an Owner line, and if only an upstream change can, the slice stops and says so here.
     - `account-erasure` handed me V2-02's shared group across two logins and V2-72's `person` rows. They are the
       blocking finding above and the Open line just above it, and nothing more is needed here.
 - **An offline unlink leaves the session keys behind.**
@@ -276,8 +290,12 @@ the design was read.
     mautrix-whatsapp only logs a failed request. So the core answers `UNLINKED_HERE_ONLY` when the account's last
     bridge state was not `CONNECTED` as Unlink began.
   - Known gap: a request lost while connected reads `UNLINKED`. Closing it needs bridgev2's interface to return the
-    error, which is an upstream change (O-2). Slice 5's pull request text names it. Settings' "Remove this phone from
-    WhatsApp's Linked devices too" copy is mine, and its words follow the owner's erase-scope answer.
+    error, which is an upstream change (O-2). Slice 5's pull request text names it.
+  - Settings' words for `UNLINKED_HERE_ONLY`, final now that the erase scope is ruled (everything of the account
+    leaves this phone): "Unlinked from this phone. {network} couldn't be reached, so it may still list this phone.
+    Remove it there too." `{network}` is the account's `network_name`, so no network branch is needed in an app.
+    `settings-and-devices` draws it (its slice 5 and 6); the art director and the steward may tighten the words, not
+    the claim.
 - **Logout cannot empty the network file.**
   - bridgev2 has no delete for `ghost` rows, which hold contacts' names
     (`third_party/gen/maunium.net/go/mautrix/bridgev2/database/upgrades/00-latest.sql:72`).
@@ -301,19 +319,44 @@ the design was read.
     0007. Undo by re-applying both patches from git.
   - (b) Keep it as a row under "Other ways to link". Undo by hiding the row.
   - I recommend (a). Meanwhile the app shows each network's first flow only.
+  - Ruled (owner, 2026-12-07): (a), drop it; delete the `-full-sync` flows and patches whatsmeow 0002 and
+    mautrix-whatsapp 0007.
+  - Chief architect: the locked RFC still offers it: §5.3's History (`docs/architecture/rfc-v3.md` line 434) says "An
+    account-wide full sync is a link-time option, because WhatsApp fixes it at pairing." Rule its removal before the
+    slice that deletes the flows and patches.
+  - Ruled (chief architect, 2026-12-08): removed. RFC §5.3's History loses that sentence; full sync is per chat only,
+    from the history ring and Study mode (C155). Checked: `core/networks/whatsapp/whatsapp.go` still offers the
+    `-full-sync` twin of the pairing-code flow (`fullSyncFlowSuffix`, which sets `WALogin.RequireFullSync`), and
+    whatsmeow 0002 (`Device.DeviceProps`) exists only for mautrix-whatsapp 0007; no other patch or code uses either.
+    One slice deletes them together: the twin flow, `fullSyncFlowSuffix` and `CreateLogin`'s suffix handling, their
+    cases in `whatsapp_test.go`, both patches and their regenerated copies in `third_party/gen` (`mise run gen`).
+    `whatsapp-fidelity`'s patch count drops by two. The linked device's name (L70) needs no per-device props, since
+    it is the package-wide `DeviceProps` that the connector's config sets, so nothing else waits on 0002. Yours to
+    card (mautrix-engineer, a small model).
+  - Taken: slice 16 (V2-436), carded first, with `core/harness/phone`'s `ReadPairingRequest` (only the full-sync
+    tests call it) and `third_party/LICENSING.md`'s two rows.
 - Owner: CN-1's countdown.
   - (a) An upstream `ExpiresAt`, which means publishing a change (O-2), with a carried patch meanwhile.
   - (b) A code life the core stamps per network, measured once.
   - (c) No countdown; "Get a new code" always shows.
   - Each is one slice to undo. (c) runs until you rule; I recommend (a) after it.
+  - Ruled (owner, 2026-12-07): (a), an upstream `ExpiresAt`, carried as a local patch; it is not sent upstream, since
+    the owner's O-2 ruling keeps patches local until the owner verifies them.
+  - Taken: slice 14 is designed to it, and waits on the Chief architect line "CN-1's countdown by a carried
+    `ExpiresAt`" below, since it adds two patches where RFC §5.3 says the count only shrinks.
 - Owner: V2-110's erase scope, asked 2026-11-22.
   - My default, which slices 4 to 6 build: erase the account's chats and messages, its rows and keys in the network
     file, and the person rows no other account uses. Keep `server_state`, which is the user's and goes at sign-out.
   - The alternative is to keep person rows, so a relink shows names at once.
   - Each choice costs one query and one test to undo.
+  - Ruled (owner, 2026-12-07): the default as built (chats, messages, rows, keys, and person rows no other account
+    uses; `server_state` kept). The gap V2-110's builder found (a person whose row went shows no name later) is closed
+    by (ii): a relink refetches the names it cannot show.
+  - Taken: slices 4 to 6 stand as built and designed. Slice 18 (V2-438) refetches the names.
 - Owner: A physical-iPhone proof needs WhatsApp on that same iPhone.
   - (a) Your own account at cutover.
   - (b) A second test number on a test iPhone, which is an account and a spend.
+  - Ruled (owner, 2026-12-07): (a), the owner's own account at cutover (V5-01).
   - Meanwhile the Simulator with the emulator primary is the proof. O-8, the guide's look, still gates slice 11's
     guide, but not its bare Live Activity.
   - The same iPhone proves that `whatsapp://app` opens WhatsApp on iOS, which the chief architect's `app_url` ruling
@@ -383,13 +426,42 @@ the design was read.
     - Then V2-110, which needs slice 14. It gains a two-logins test: A and B share group G, and `Unlink(A)` leaves
       B's G chat, messages and canonical id whole. It writes no code for shared chats.
     - The finding then cannot occur, and nothing is built twice.
-  - What waits on the ruling:
+  - What waited on the ruling (released 2026-12-08: V2-110 now needs V2-430, and the rest wait on V2-110 as before):
     - V2-110, and through it V2-175 to V2-178;
     - `app-lifecycle`'s V2-216, `whatsapp-fidelity`'s V2-264 and `settings-and-devices`' V2-368, through V2-177;
     - `account-erasure`'s deletion, which runs this unlink.
   - When it is ruled, the line goes to `more-networks`' owner for slice 14 and to me for V2-110's `needs` and Notes.
     `suggestions`' owner should read option 1's done condition.
   Ruled (chief architect, 2026-12-07): option 1, in the order recommended. Checked: `makeWAPortalKey` (mautrix-whatsapp `connector/id.go:16-28`) gives a group or newsletter a receiver only under `SplitPortals`; `CreateRoom` writes `Shared: key.Receiver == ""` (`core/bridge/intent.go:317`); and `FormatChatKey` includes the login while `formatChatRoomID` names a chat row, so two accounts' portals for one group get two chat keys and two rooms with no collision. A chat per account is what `0002_read_model.sql` and C150 say and what bridgev2's own setting builds, so V2-110's finding becomes impossible rather than handled; option 2 would add a re-home path and let bridgev2 choose which account speaks. The shared bit comes from a per-network fact on `bridge.Network` beside `AppURL`, as the `app_url` ruling places such facts; `CreateRoom` writes `shared` from it, its no-receiver branch through `portal.CapState.Source` goes (bridgev2 refuses a key without a receiver once split, `portal.go:228`), and so does `canon.FormatCanonicalID`'s "would share nothing". Slice 14 drops its need on V2-110 and carries the fact, that deletion and a test that one group's canonical id is the same from two of the user's accounts and from another user's (V2-378 keys targets by it); it lands before V5-01, since `ErrCannotDisableSplitPortals` makes the switch one-way. Its drift test compares each package's statement with the connector's key under the setting off, by whatever route the mautrix engineer finds. Then V2-110 needs slice 14, gains the two-logins test, and writes no shared-chat code.
+  Taken: `more-networks` carded slice 14 as V2-430 and set V2-110 to need it (todo, 2026-12-08). V2-110's Notes and
+  Done when carry the two-logins test and drop any shared-chat code; slice 4 below says the same. V2-175 to V2-178
+  gained a sentence each: V2-175's offline test keeps B's portal for a shared group, V2-176 counts the logins
+  bridgev2 still holds, V2-177 lists two accounts as two rows, and V2-178 re-homes nothing.
+- Chief architect: CN-1's countdown by a carried `ExpiresAt`. The owner chose it (L18, above). It needs a ruling,
+  because RFC §5.3 carries patches for upstream defects and says their count only shrinks, and this adds two for a
+  missing feature.
+  - What upstream knows. bridgev2's `LoginDisplayAndWaitParams` has no expiry
+    (`third_party/gen/maunium.net/go/mautrix/bridgev2/login.go:235`). whatsmeow says a pairing code's own expiry is
+    unknown, but the login socket closes once its QR codes run out, so a code is usable for 160 s from connect
+    (`third_party/gen/go.mau.fi/whatsmeow/pair-code.go:83`). mautrix-whatsapp holds that schedule (`qrIntervals`, one
+    minute then five of 20 s, from `WALogin.StartTime`) and ends the wait in `ErrLoginTimeout` when the socket goes.
+  - My design, one slice, risk high (two carried patches), mautrix-engineer with the contracts engineer for the
+    schema:
+    1. Schema commit: `LinkStepKind.DisplayAndWait` gains `expires_at` (a timestamp, NONE): "when the network stops
+       accepting this code or QR; unset for none".
+    2. A mautrix-go patch: `LoginDisplayAndWaitParams.ExpiresAt` (`time.Time`, `json:"expires_at,omitzero"`), a field
+       only, set by connectors that know it.
+    3. A mautrix-whatsapp patch: the pairing-code step sets it to `StartTime` plus the sum of `qrIntervals`, the
+       socket's real end. Each patch's header holds its pull request's text, unsent (L10).
+    4. `core/account/link_run.go` copies it onto the row; a test over the fake phone shows a code row carries it and
+       that the link fails at that time.
+    5. The apps count down to it, then show "Get a new code" at zero: V3-03 and V2-399 gain the countdown, and slice
+       11's Live Activity counts to the same time.
+  - Alternatives: (b) the core stamps 160 s for WhatsApp itself, with no patch, which restates a fact the connector
+    holds (as the shared-bit ruling allows, with a drift test); (c) no countdown, as built.
+  - I recommend the design above: the connector is the only part that knows when its socket closes.
+  - Until it is ruled, slice 14 is not carded and the code screen shows no countdown. (The queued return
+    `linking-owner-1207` asked for it to be carded; this line comes first because of the RFC's patch rule.)
 - **Placement:**
   - Settings-and-devices (V4-05, ios-engineer) draws the linked-apps list and its Unlink over `ObserveSyncStatus` and
     `Unlink`. That includes CN-6's wording ("Link a chat app", "3 apps linked") and two accounts on one network told
@@ -406,6 +478,12 @@ the design was read.
     - slice 15 is V2-400 on iOS and V2-401 on Android (`more-networks` slice 10).
   - A deleted account's cached media files go with the media cache's own erase (`media-and-chat-info`'s `FetchMedia`
     ruling: "a deleted message, chat or account removes its cached files"). Slice 4 adds no file erase.
+- From the maintenance break (V2-429, 2026-12-08):
+  - V2-173: a network's link words live only in upstream's flow `Name` and `Description`, and
+    `core/networks/whatsapp/whatsapp.go` `GetLoginFlows` rebuilds upstream's list by hand to overwrite them; a
+    `bridge.Network` field for the flow words the package fills would leave upstream's list alone.
+  - V2-174: CN-4 says "the same name Beeper uses", but Beeper publishes none (bridge-manager's `whatsapp.tpl.yaml`
+    says "Beeper (self-hosted)"); CN-4 should say "or CN-4's example" so a builder need not stop at the conflict.
 
 ## Slices
 
@@ -418,14 +496,15 @@ What no slice changes:
 
 A schema change is its own first commit, through `mise run gen`.
 
-Carded in build order: V2-173 (done), V2-174, V2-110, V2-175, V2-176, V2-177, V2-178, then (2026-12-07) V2-398,
-V2-399, V2-400, V2-401. V3-03 (slice 9) keeps its earlier rank, since it waits on V3-01 and leads the iOS path.
-V2-110 is blocked on the Chief architect line "Whose is a group two of the user's accounts share", and V2-175 to
-V2-178 wait behind it. Not carded yet, and why:
+Carded in build order: V2-173 (done), V2-174 (done), V2-110, V2-175, V2-176, V2-177, V2-178, then (2026-12-07)
+V2-398, V2-399, V2-400, V2-401, then (2026-12-08) V2-436 and V2-437 ranked ahead of V2-110 (both are ready, and
+V2-398 and V2-399 need V2-437), and V2-438 after V2-178. V3-03 (slice 9) keeps its earlier rank, since it waits on
+V3-01 and leads the iOS path. V2-110 needs `more-networks`' V2-430 (the shared-group ruling), and V2-175 to V2-178 and
+V2-438 wait behind it. Not carded yet, and why:
 - Slice 8, until `whatsapp://app` is proven on both platforms (V2-399 on Android; the physical-iPhone Owner line on
   iOS).
 - Slice 11, which is recut at my next return from slice 10's numbers (V2-398).
-- Slice 14, which waits on the owner.
+- Slice 14, which waits on the Chief architect line "CN-1's countdown by a carried `ExpiresAt`".
 
 1. **V2-05 Expose generic login steps** (done, e126a2f22).
 2. **WhatsApp offers the pairing-code flow alone, in the owner's words** (V2-173, done, be17cccef). mautrix-engineer,
@@ -444,8 +523,9 @@ V2-178 wait behind it. Not carded yet, and why:
    - Must not change:
      - the schema;
      - `CreateLogin`'s suffix handling;
-     - the full-sync patches, which wait on the owner.
-3. **The linked device carries the CN-4 name** (V2-174). mautrix-engineer, Sonnet.
+     - the full-sync patches, which waited on the owner (now slice 16).
+3. **The linked device carries the CN-4 name** (V2-174, done, ed50c5b34). mautrix-engineer, Sonnet. Its value,
+   "Chrome (Linux)", is reversed by slice 17 (owner L70).
    - Recipe: `add-network`, step 3 (the config golden).
    - Files: `core/networks/whatsapp/config/config.go`, its `testdata/upstream.diff`, and `config_test.go`.
    - First read how Beeper ships mautrix-whatsapp's `os_name` and `browser_name`, and cite the source in the commit
@@ -456,13 +536,15 @@ V2-178 wait behind it. Not carded yet, and why:
      - slice 10's run screenshots the primary's Linked devices list reading it.
    - Must not change: upstream's `PairClientChrome` pairing name.
 4. **Unlink erases the account from `core.sqlite` through bridgev2's logout** (V2-110, rewritten). core-engineer,
-   Opus (an erase; `risk: high`). It builds the default under the erase-scope Owner line. Blocked 2026-12-07 on its
-   review's shared-chat finding, now the Chief architect line "Whose is a group two of the user's accounts share". The
-   ruling sets its `needs` and whether it gains the two-logins test or the re-home.
+   Opus (an erase; `risk: high`). It builds the default under the erase-scope Owner line, as the owner ruled it. Its
+   review's shared-chat finding was ruled (option 1, under "Whose is a group two of the user's accounts share"): it
+   needs `more-networks`' V2-430, which turns on split portals, rebases on it, gains the two-logins test, and writes
+   no shared-chat code (no re-home, no re-key).
    - Recipes: `add-core-service` (step 2: account gains a `loadStore` read), then `add-test`, failing test first.
    - Files:
      - `core/account/unlink.go`, new:
-       - Parse the key with `shared/canon` and find the `UserLogin`.
+       - Find the `UserLogin` through `bridge.FindLogin`, and through the account row (`Store.FindAccountLogin`) when
+         the logout finished but the erase did not. An account key is a digest, so `shared/canon` cannot parse it.
        - Call `ul.Delete(ctx, status.BridgeState{StateEvent: status.StateLoggedOut}, bridgev2.DeleteOpts{LogoutRemote:
          true, BlockingCleanup: true})`.
        - Then call `Store.DeleteAccount`.
@@ -482,6 +564,7 @@ V2-178 wait behind it. Not carded yet, and why:
      - The flow test links through the fake phone, receives messages and a contact name that hold
        `sink.Sentinel` (`shared/harness/sink`), and calls `Unlink`.
      - After that, `core.sqlite` and its WAL hold no sentinel, and the fake phone no longer lists the companion.
+     - Two logins: A and B share group G, and `Unlink(A)` leaves B's G chat, its messages and its canonical id whole.
      - The bench unlinks 500 chats in under 2 s on the Mac. If it is slower, the Matrix side's `DeleteRoom` skips its
        per-chat erase while its account is being unlinked, and `DeleteAccount`'s single truncation covers it.
    - Must not change:
@@ -514,7 +597,8 @@ V2-178 wait behind it. Not carded yet, and why:
      - the patch applies through the carried-patch tooling, and its header holds the pull request's text, which names
        the gap: `LogoutRemote` returns no error, so a request lost while connected reads as `UNLINKED`.
    - Ghost names may remain. Slice 6 takes them.
-   - Must not change: another login's rows in the same file; whatsmeow (the fix is mautrix-whatsapp's).
+   - Must not change: another login's rows in the same file; whatsmeow (the fix is mautrix-whatsapp's). With split
+     portals (option 1), that includes B's portal for a group A and B share; the offline test has one.
 6. **A network's file goes with its last account** (V2-176). core-engineer, Opus (an erase on a live core;
    `risk: high`), the security engineer reviewing the erase. Needs V2-175.
    - Recipe: `add-test`, failing test first.
@@ -564,7 +648,7 @@ V2-178 wait behind it. Not carded yet, and why:
      state mautrix declares.
 8. **`LinkFlow.app_url`.** mautrix-engineer, Sonnet.
    - Ruled (accepted with a change). Not carded until `whatsapp://app` is proven on Android (slice 12) and on an
-     iPhone (the Owner line).
+     iPhone. The owner ruled the iPhone proof is their own account at cutover (L7), so its iOS half waits for V5-01.
    - Recipes: `add-recipe`, to change `add-network`, then `add-test`.
    - Files:
      - First commit: `schema/core/v1/account.proto`. It adds `app_url` (NONE): "the network's own app, which the
@@ -593,7 +677,7 @@ V2-178 wait behind it. Not carded yet, and why:
    - Must not change: the core API. A missing field gets a line here, never a workaround.
 10. **iOS links the test number, and the trip to WhatsApp is measured** (V2-398). This is V3-03's old done condition.
     ios-engineer, Sonnet.
-    - Needs slices 2 (done), 3 (V2-174) and 9 (V3-03), and `app-lifecycle`'s adaptor (V2-196), without which
+    - Needs slices 9 (V3-03) and 17 (V2-437), and `app-lifecycle`'s adaptor (V2-196), without which
       `Background` is never called and the numbers mean nothing.
     - It writes its results in a bullet "Measured: iOS linking" under What is wrong, and edits no other part of this
       file.
@@ -603,7 +687,8 @@ V2-178 wait behind it. Not carded yet, and why:
       - the chats appear, with the time from Complete to the first row recorded;
       - the link has been repeated after 0, 30, 60 and 120 s in the background, and the four results are written under
         What is wrong here;
-      - slice 3's Linked devices screenshot is taken;
+      - slice 17's Linked devices screenshot is taken, with which name the list shows (`os_name` or the pairing
+        call's "Chrome (Linux)");
       - whether a passkey step appeared is noted.
     - Must not change: any product code. A fix becomes a new slice.
 11. **iOS: pairing survives the trip to WhatsApp.**
@@ -620,7 +705,7 @@ V2-178 wait behind it. Not carded yet, and why:
 12. **Android link screens and the PiP guide** (V2-399). This takes in V3-11's link part and V4-01's PiP.
     android-engineer, Sonnet.
     - Needs `app-lifecycle` slices 4 (V2-197) and 6 (V2-212), `first-run` slice 9's Android flow page (V2-282), and
-      slices 2 (done), 3 (V2-174) and 9 (V3-03, whose screens it matches). It uses V3-07's `add-screen` if that has landed.
+      slices 9 (V3-03, whose screens it matches) and 17 (V2-437). It uses V3-07's `add-screen` if that has landed.
     - The guide's step pictures stay v1's kept art until O-8 decides them. CN-2 already decides the slideshow itself.
     - It writes its results in a bullet "Measured: Android linking" under What is wrong.
     - Files:
@@ -650,11 +735,12 @@ V2-178 wait behind it. Not carded yet, and why:
       - the old device's identity key is gone from `networks/whatsapp.sqlite` and its WAL after the relink;
       - a key that names no account, or a connected one, fails the link with fixed copy.
     - Must not change: CN-5. A relink is never automatic.
-14. **CN-1's countdown.**
-    - Blocked: it waits on the owner's ruling, and on the chief architect's if the ruling is (a) or (b).
-    - Files follow the option chosen.
-    - Done when the code screen and the Live Activity count down to the code's real end, and "Get a new code" shows at
-      zero.
+14. **CN-1's countdown.** mautrix-engineer with the contracts engineer, Opus (two carried patches; `risk: high`).
+    - The owner chose (a), an upstream `ExpiresAt` carried locally (L18). Blocked on the Chief architect line "CN-1's
+      countdown by a carried `ExpiresAt`", whose five steps are this slice's files if accepted as written.
+    - Done when a WhatsApp code row carries `expires_at` 160 s from connect, the link fails at that time against the
+      fake phone, and the code screens (V3-03, V2-399) and slice 11's Live Activity count down to it, with "Get a new
+      code" at zero.
 15. **The cookies step on both apps** (V2-400 iOS, needs V3-03; V2-401 Android, needs V2-399 and V2-400). ios-engineer and
     android-engineer, `risk: high`: session cookies are the account's keys, and link values live in memory only.
     - Lands before the first cookies network's apps slice (`more-networks` slice 10, CN-3). Its first cookies network
@@ -677,3 +763,38 @@ V2-178 wait behind it. Not carded yet, and why:
         submitted answer from a bundled page;
       - after submit and after Back, no store on the device holds the page's cookie;
       - the security engineer's verdict passes.
+16. **WhatsApp drops the account-wide full-history link and its two patches** (V2-436). mautrix-engineer, Sonnet. No
+    needs. Ruled by the owner (L19) and the chief architect (2026-12-08) under the full-history Owner line.
+    - Recipes: `add-network`, then `add-test`.
+    - Files:
+      - `core/networks/whatsapp/whatsapp.go`: the `-full-sync` twin, `fullSyncFlowSuffix` and `CreateLogin`'s suffix
+        handling go.
+      - `core/networks/whatsapp/whatsapp_test.go`: the full-sync cases go.
+      - `core/harness/phone/pairing.go#ReadPairingRequest`, if no caller remains.
+      - `third_party/patches/go.mau.fi/whatsmeow/0002-…` and `third_party/patches/go.mau.fi/mautrix-whatsapp/0007-…`,
+        deleted, and `third_party/gen` regenerated (`mise run gen`); a later patch that no longer applies gets fresh
+        context lines only.
+      - `third_party/LICENSING.md`: the two patches' rows.
+    - Done when `LinkFlows` offers one WhatsApp flow, `core/flows/linking` links through it, and `mise run check`
+      passes with `check:gen`.
+    - Must not change: the pairing-code flow's id and words; per-chat full sync; any other patch's behaviour; the
+      schema.
+17. **The linked device carries the product's own name** (V2-437). mautrix-engineer, Sonnet. No needs. Owner L70.
+    - Recipe: `add-network`, step 3 (the config golden).
+    - Files: `core/networks/whatsapp/config/config.go` (`DeviceName` becomes "telephone.computer", its comment says
+      why), `testdata/upstream.diff`, `config_test.go`.
+    - Done when the golden shows it and `mise run check` passes. Slice 10 (V2-398, which needs it, as V2-399 does)
+      records which name the phone's list shows.
+    - Must not change: upstream's pairing call and its "Chrome (Linux)"; `browser_name`.
+18. **A contact whose name went with an unlinked account shows it again** (V2-438). core-engineer, Opus (it writes
+    contact names back after an erase, and touches bridgev2's member sync; `risk: high`). Needs V2-110.
+    - The erase-scope Owner line's (ii), for both cases in the person-row bullet under Unlinking.
+    - Recipe: `add-test`, a failing flow test first, with two accounts on the fake phone.
+    - Files: `core/bridge/bridge.go` (`GetMembers`, `GetMemberInfo`) and whatever core file bridgev2's designed path
+      needs; `core/flows/linking/unlink_test.go`. First try bridgev2's `Ghost.reconcileProfile`, fed by `GetMembers`
+      answering from `chat` membership and `person` rows; then the connector's `AggressiveUpdateInfo` capability. No
+      SQL on upstream tables, no wrapper, no `person` write outside the Matrix side's intent. If only an upstream change
+      can do it, stop and write it here.
+    - Done when, with B still linked: A unlinked and linked again shows P's name in A's chats; P writing to B for the
+      first time shows P's name; membership is unchanged by the member sync; the security engineer's verdict passes.
+    - Must not change: V2-110's erase; the network file; the server.

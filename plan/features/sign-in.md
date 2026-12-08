@@ -12,11 +12,12 @@ delete the app and install it again, it asks me again."
 
 **Proof.** Each line below runs on a fresh install, against staging-v3, with a real Google account. Tap counts and
 times are recorded in the closing commit's body.
-- **iOS.** On the Simulator and on the owner's iPhone (V1-23's build), Continue with Google reaches the next first-run
-  screen. The count runs from the first tap to the signed-in screen, the system's "wants to use google.com" alert
-  included. After O-6, Continue with Apple does the same in one tap plus Face ID.
-- **Android.** On the Pixel and on `telephone-wa-primary`, Continue with Google signs in from the Credential Manager
-  sheet in one tap.
+- **iOS.** On a Simulator of ours (the Owner line on the lab account on iOS), Continue with Google reaches the next
+  first-run screen. The count runs from the first tap to the signed-in screen, the system's "wants to use google.com"
+  alert included. After O-6, Continue with Apple does the same on the owner's iPhone (V1-23's build) in one tap plus
+  Face ID; the feature stays open until it does (the owner's ruling on "one tap").
+- **Android.** On a dedicated Google Play AVD of ours, Continue with Google signs in from the Credential Manager sheet
+  in one tap.
 - **Back out.** A cancel at the alert, the sheet or the web page puts the app back on the same screen. Nothing shows,
   and no device row is added on the server.
 - **Fail.** Run the app with the network off. It says it cannot reach us, and a tap after the network returns signs
@@ -25,16 +26,17 @@ times are recorded in the closing commit's body.
   - On iOS, where the old token survives, `DeviceService.List` from the new session shows one device for that phone,
     once the leftover sign-out reached the server.
   - On Android, the same holds if Block Store keeps the token across a reinstall (slice 16). If it does not, the old
-    row stays listed until it is revoked by hand, and whether the list may show it is the owner's (What is wrong).
+    row stays listed until it is revoked by hand, as the owner ruled (What is wrong).
 - **Revoke.** Revoke the device from another phone's session. Within one sync pass, the revoked phone shows sign-in.
 - **Sign out, then in.** With WhatsApp linked, sign out and sign in with the same account: the chats are there. Sign
   out and sign in with another account: no chat and no linked WhatsApp, and WhatsApp's Linked Devices on the primary
   phone no longer lists this one.
 - **The art director passed** the sign-in screen on both platforms, light and dark.
 
-Who signs in with which real Google account is an Owner line under What is wrong. Until O-18 lands, the evidence
-runs against `mise run dev:server` with the dev provider (slice 6). That counts toward each slice, never toward this
-Outcome.
+The real Google account is the lab account the owner made (`telephone-lab-google` in the macOS Keychain), signed in
+only on a dedicated Play AVD of ours, never the owner's devices or AVDs (the owner's ruling); whether an iOS Simulator
+of ours may sign in with it is an Owner line under What is wrong. Until O-18 lands, the evidence runs against `mise
+run dev:server` with the dev provider (slice 6). That counts toward each slice, never toward this Outcome.
 
 ## Design
 
@@ -53,7 +55,9 @@ As built today, by layer.
 - Then, in one control.db write, it:
   1. takes the nonce once (`sign_in_nonces`);
   2. creates the user at their first sign-in, keyed by the digest of the provider's subject (`users`);
-  3. keeps the digest of a verified email for invites (SP-5);
+  3. keeps the digest of a verified email for invites (SP-5). This goes with `spaces-and-billing`'s invite-email
+     removal (chief architect, 2026-12-08: invites are by link only), so no sign-in asks a provider for an email. A
+     token with no email keeps none (`keepEmail`), so dropping the scope waits on nothing;
   4. adds a new `devices` row holding the digest of a fresh 256-bit session token.
 - A session belongs to its device. `SignOut` and `Revoke` delete the row and answer once the bucket holds that (T9).
 - The session gate digests the bearer token before any handler runs.
@@ -70,20 +74,23 @@ Apple ids are set. `PAYMENT_BYPASS = "true"`. `config.Load` refuses the bypass b
 (`server/config/config.go:349-357`). `server/spaces/spaces.go:120` pays for every Space whenever the bypass is on, and
 checks no account id.
 
-**Core (half built, no door).**
-- `core/sync/session.go`:
-  - `StartSession(token)` and `CloseSession` forget every window, every plan and the held server state through
-    `store.Erase`, then write or delete the token in the host's keychain (V4-06 (d), `c44cded2b`).
-  - Nothing outside tests calls either.
-- `core/sync/client.go`:
-  - `authorizeSession` reads the token from the host on every call. Missing fails the call with `ErrSignedOut`, and the
-    pass then forgets the session's rows.
-  - The client holds only `ChatService` and `StateService`, with no `AuthService`.
-- `core/sync/upload.go:95` and `run.go:35`: when our server answers `Unauthenticated` (a revoked or unknown session),
-  the call fails like a network error. The token stays, and Run retries every `uploadBackoffMin` for good.
-- Sync exists only when `StartRequest.server_url` is set (`core/lifecycle/lifecycle.go:156`).
-- `schema/core/v1` has no sign-in call, no sign-out call and no session state. RFC §5.5's table has no such family.
-- The host (`host.proto`) has the keychain and `TimeZone`. Nothing gives the core the device's model.
+**Core (the native door built; web, dev and the apps to come).** Slices 15, 3, 4 and 5 (V2-217, V2-218, V2-221,
+V2-222) built it.
+- `schema/core/v1/session.proto`: `SessionService` with `ObserveSession`, `BeginSignIn`, `FinishSignIn` and
+  `SignOut` (RFC §5.5's Session row). `StartRequest` carries `device`, `identity` and `dev_sign_in_key`; the host's
+  keychain holds `SECRET_SESSION_PROVIDER` beside the token.
+- `core/session/` (`core/core.go` builds it over `LoadSync`): `BeginSignIn` makes the nonce for a NATIVE sign-in and
+  refuses WEB, DEV and `CONFIRM_DELETION` with `errors.ErrUnsupported` until slices 8 and 6 and `account-erasure`'s
+  slice 6; `FinishSignIn` sends `SignIn` and calls `StartSession`; `SignOut` sends once, then `CloseSession`;
+  `ObserveSession` reads the keychain at subscribe and at each `WatchSession` change.
+- `core/sync/session.go`: `StartSession` and `CloseSession` forget every window, every plan and the held server
+  state through `store.Erase`, then write the provider and the token, or delete the token and then the provider.
+- `core/sync/client.go`: `Client` holds `AuthService`. `authorizeSession` reads the token on every call; missing
+  fails the call with `ErrSignedOut`. A call refused with the `SignedOut` detail hands the end to Run, which ends the
+  session if the refused token is still current (counted by `tokenChanges`).
+- `core/lifecycle/lifecycle.go`: a `Start` that creates core.sqlite ends a leftover token by `endLeftoverSession`
+  inside `Start`, which slice 19 (V2-405) replaces.
+- Sync exists only when `StartRequest.server_url` is set.
 
 **Apps (nothing).**
 - `ios/App/TelephoneApp.swift` and Android's `MainActivity` show `ChatsScreen()`.
@@ -99,10 +106,11 @@ checks no account id.
     in Go. So the core makes the nonce and gives the app only the value the provider must embed.
   - Then the core takes the provider's answer, calls `SignIn` and starts the session. No app code knows the nonce, the
     session token or the server.
+  - No flow asks a provider for an email: nothing reads one once invites are by link only (Server, step 3).
 - **A new core service, `SessionService`** (`schema/core/v1/session.proto`, package `core/session`):
   - `ObserveSession` streams one state: `NO_SERVER` (no `server_url`), `SIGNED_OUT` or `SIGNED_IN`. `SIGNED_IN` names
     the provider signed in with, which `settings-and-devices` shows ("Signed in with Google") and `account-erasure`
-    re-confirms with. The core keeps it beside the token in the host's keychain (`SECRET_SESSION_PROVIDER`), written
+    re-confirms with, and, from slice 20, the person's name from the held `GetState` ("" until a state names one). The core keeps it beside the token in the host's keychain (`SECRET_SESSION_PROVIDER`), written
     before the token and deleted after it, so it survives a restart and no token stands without one.
   - `BeginSignIn(provider, via)` makes the nonce and keeps it in memory for this attempt. A new Begin replaces it.
     - `via` NATIVE (Credential Manager, `ASAuthorization`) answers the nonce digest the provider must embed.
@@ -130,7 +138,14 @@ checks no account id.
   - `SignOut` sends `AuthService.SignOut` once, then calls `CloseSession` whatever the answer. A sign-out the server
     never saw leaves a device row that the device list shows and can revoke. A person who taps Sign out is never kept
     signed in. It keeps the phone's chats, messages and network logins (the owner's ruling): `CloseSession` forgets
-    only the account's queue and held server state, so the same account signing back in finds its chats.
+    only the account's upload queue (windows and plans) and held server state, so the same account signing back in
+    finds its chats. Once slice 18 lands, it also keeps the deletes owed to the server's memories (`memories`'
+    `forget` rows), which the same account's next session sends and a different account's sign-in erases (What is
+    wrong, "A sign-out drops the deletes owed to the server").
+  - `SetName(name)` sets the person's name on our server (`AuthService.SetName`, `spaces-and-billing`'s slice 5) and
+    reads the state again, so `SIGNED_IN` carries the name `GetState` holds. `first-run`'s About You and the Settings
+    header read and set the name through this one service (slice 20). The name is IDENTIFIER, as `users.name` is: a
+    name the person chose for others to see, unlike the provider's given name, which is CONTENT and only a prefill.
   - `account-erasure` reuses Begin and Finish for `DeleteAccount`'s re-confirmation (C126), with the
     `CONFIRM_DELETION` purpose. Its Finish sends `DeleteAccount` itself and answers DELETED, OWNS_SPACE or NOT_YOU,
     never the token (the chief architect's ruling of 2026-12-07, `account-erasure`'s slice 6). So the provider dance
@@ -220,6 +235,7 @@ checks no account id.
     - (2) Slice 13 checks Apple's docs before any code. On a no, it stops, and I bring the Apple exchange back as a
       proposal.
     - (3) §5.5's Session row lands in slice 3's schema commit (V2-218); §5.7's hosts and T1's line in slice 8.
+  - Built (2026-12-08): the native half (V2-218, V2-222; Design, "Core"). The web half is slice 8 (V2-224).
 - **The dev provider must not ship in a staging build** (V3-02's Notes asked for it). A build that holds staging's
   `DEV_SIGN_IN_KEY` can sign in as any dev account there. That includes a build on the owner's iPhone, which is how
   far V1-23's build travels. Redesign: local dev only (Design, slice 6, V2-223). Staging is reached from the app with
@@ -255,6 +271,7 @@ checks no account id.
   - Redesign: our server's refusal with the `SignedOut` detail ends the session (slice 4, V2-221).
   - That slice touches `core/sync`'s run loop, which `memories` owns, and `core/lifecycle`'s `Start`, which
     `app-lifecycle` designs. Both owners review it (the ticket names them).
+  - Built (V2-221).
 - **The gate's refusal should say "signed out" in a typed detail** (a Chief architect line, ruled).
   - RFC §7.9 gives errors a typed detail, but `RefuseSignedOut` carries only a code and fixed text, so the core cannot
     tell "your session is gone" from "this provider token failed" (`SignIn` and `DeleteAccount` answer
@@ -264,6 +281,7 @@ checks no account id.
   Ruled (chief architect, 2026-12-04): accepted. RFC §7.9 already gives every error a typed detail. The contracts engineer adds the `SignedOut` message in its own schema commit, the server engineer sets it in `RefuseSignedOut`, and the core ends the session on that detail alone, deleting its per-call exception. Slice 4 may go by the call until then.
   - Answered (owner, 2026-12-05): slice 15 (V2-217) lands the schema message and the server's detail, and slice 4
     waits on it, so the per-call exception is never written.
+  - Built (V2-217, V2-221).
 - **iOS keeps the keychain across uninstall.**
   - So a reinstalled app finds a live token. V3-02's "a fresh install signs in" then passes only on a Simulator that
     never had the app.
@@ -271,6 +289,7 @@ checks no account id.
   - Redesign: a new core.sqlite ends a leftover session (Design, slice 4, V2-221).
   - Kept the other way, a reinstall would skip one tap. It would also show a signed-in phone with no chats, and it
     would differ from Android. I chose consistency.
+  - Built (V2-221); slice 19 (V2-405) makes it kill-safe and moves the sign-out out of `Start`.
 - **An Android reinstall leaves a ghost device row** (a Chief architect line, ruled).
   - The Keystore-backed store goes with the app, so the new install has no token to sign the old one out with.
     `SignIn` always adds a device (`server/identity/sign_in.go`), so the device list shows that phone twice until the
@@ -294,9 +313,13 @@ checks no account id.
     and the guide also describes device-to-device transfer. Google says that Play services keeps the value in
     its private directory and checks the package and signing certificate for API reads. The Backup-enabled
     run, physical Pixel measurements and the security engineer's T1 ruling on session-token custody are pending.
+  - Decided (feature owner, 2026-12-08): the Backup-enabled run on the dedicated Play AVD with the lab account is the
+    measurement, and the Pixel only confirms it if free, with no Google account of ours. V2-220 is back to todo.
+    If the value survives, the Android slice that keeps the token there waits on T1's answer, not on the Pixel.
 - **Owner, only if slice 16 finds Block Store does not survive a reinstall: may the device list show a reinstalled
   Android phone twice until one row is revoked by hand?** It is the same question as `settings-and-devices`'s Owner
   line on the device list, and one answer serves both. Meanwhile the hand revoke stands, and nothing is built for it.
+  Ruled (owner, 2026-12-07): (a), list it, revocable, as built (`settings-and-devices`' line).
 - **Owner: "one tap" is true only for Google on Android, and for Apple on iOS once O-6 lands.**
   - Google on iOS through `ASWebAuthenticationSession` shows the system's "wants to use google.com to sign in" alert,
     then the account page: three taps at best.
@@ -308,10 +331,23 @@ checks no account id.
       This is my default meanwhile, so slices 12 and 13 are not carded until O-6 lands. Undo: none, since the slices
       still run.
     - (b) Keep the feature open until Apple ships on iOS.
+  - Ruled (owner, 2026-12-07): (b), the feature stays open until Sign in with Apple ships on iOS (O-6). Not the
+    default (a).
 - **Owner: who proves it with a real Google account?**
   - (a) The owner's own account, on the owner's iPhone during G4.
   - (b) A test Google account. It is free, but it is an account, so it is the owner's to create.
   - Meanwhile every slice proves itself on `dev:server`.
+  - Ruled (owner, 2026-12-07): (b), the throwaway Google account the owner made for V2-220 (H15) serves both. It is
+    in the macOS Keychain as generic password item `telephone-lab-google` (its account field is the email). Only a
+    dedicated Play AVD of ours signs in with it, never the owner's devices or AVDs.
+  - Taken: the Proof's Android line runs on a dedicated Play AVD, not the Pixel or `telephone-wa-primary`. iOS has no
+    device the ruling allows, so it is the line below.
+- **Owner: may an iOS Simulator of ours sign in with the lab Google account?** Not blocking: slice 11 waits on O-18
+  anyway. The ruling names only a dedicated Play AVD, so the Proof's iOS Google line has no device.
+  - (a) Yes, on a Simulator device made for it and erased after the run, never one the owner uses. Default, and my
+    recommendation: the same throwaway account, on a disposable device of ours, as on Android. Undo: erase it.
+  - (b) No: the iOS Google line runs on the owner's iPhone with the owner's own account during G4, by the owner.
+  - Meanwhile the dev provider carries every iOS slice on the Simulator.
 - **Owner: what stays on the phone when the person signs out, or another person signs in on it?**
   - Today `StartSession` and `CloseSession` forget only windows, plans and the server state. Chats, messages and the
     linked network logins stay.
@@ -332,8 +368,8 @@ checks no account id.
     the phone. A sign-out by itself keeps the data (the same person signing back in finds it). Not one of the options
     above; `account-erasure`'s and `settings-and-devices`' Owner lines carry the same ruling.
   - Taken:
-    - Sign-out: slice 5's `SignOut` (V2-222, done) already keeps the data, so nothing is built for it, and
-      `settings-and-devices` may draw Sign out over it.
+    - Sign-out: slice 5's `SignOut` (V2-222, done) already keeps the data, so nothing is built for it but slice 18's
+      keeping of `forget` (the line on deletes owed, below), and `settings-and-devices` may draw Sign out over it.
     - A different account: the core must know, at sign-in and before the session starts, whose data the phone holds.
       Today nothing tells it: `SignIn` answers only the token, and the user id in the held server state goes at every
       sign-out. So `SignIn` answers the user id (slice 17, one `schema/api` field the same caller already reads from
@@ -347,6 +383,11 @@ checks no account id.
     - `SignIn`'s new answer is inside this feature (proposal 0031 item 7): `AuthService.SignIn` is its call, RFC
       §7.7 names none of its answer's fields, and the id is one the same caller reads from `GetState`. So slice 17
       (V2-404) is carded. `data_owner` changes RFC §5.4, so it is the line below, and slice 18 waits on it too.
+  - Ruled (owner, 2026-12-08), on the product steward's SP-4 question (a Space's shared memories on the phone at
+    sign-out): their lifecycle follows the chats: kept at sign-out, removed when a different account signs in. The
+    owner's words: "lifecycle follows chats, removed if different account signs in". SP-4 no longer lists signing out
+    among what takes them off the phone, and ID-7 and C126 name them; so whatever the phone holds of them goes in the
+    erase a different account's sign-in runs, and nothing at a sign-out.
 - **Chief architect: core.sqlite gains `data_owner`, the user id whose data the phone holds** (RFC §5.4).
   - Why: the owner's ruling erases the phone's data when a different account signs in, and a sign-out keeps it, so
     the phone must know past a sign-out whose data it holds. `server_state` holds the id only while signed in, since
@@ -364,6 +405,42 @@ checks no account id.
   - Options: (a) no warning, as ruled (default); (b) when the answer names another account and the phone holds linked
     logins, the screen asks "This phone has another account's chats. Signing in erases them." before the erase, and a
     cancel signs the new session out. (b) costs one screen state and a pending sign-in in the core. Undo: one slice.
+- **A sign-out drops the deletes owed to the server** (`memories`' line for me, 2026-12-07: "if a sign-out now keeps
+  the sync queue, it keeps `forget` with it").
+  - As built, the premise is false: `forgetSession` (`core/sync/session.go`) deletes every window, every plan and the
+    held state at every session end, `StartSession`'s included. `memories`' V2-345 adds `forget` to that list and
+    sends the queue, bounded to 5 s, before a sign-out's forget. A delete still queued after that never reaches the
+    server's memories, even when the same person signs back in (C10).
+  - Ruled (feature owner, 2026-12-08): a session's end keeps `forget`, as the owner's ruling keeps the phone's data,
+    and the same account's next session sends it on its first pass. It lands in slice 18, never before: until
+    `data_owner` exists the core cannot tell that the next account is the same one, and a kept row would be sent under
+    another account's token. Slice 18 moves `forget` from `account-erasure`'s V2-406 session list to its phone list,
+    so a different account's sign-in erases it with the chats (V2-407), and a deletion does the same. V2-345's
+    bounded send stays, for the different account, as `memories`' line says. Plans, windows and the held state still
+    go at every session end; the `edit` queue (`memories`' slice 5) goes too, since the next session's re-plan uploads
+    an edited message at its revision.
+  - For `memories`' owner: a delete made while signed out still queues nothing, since the chat's `plan` row went at
+    the sign-out and V2-345 writes `forget` only for a chat with one. Once slice 18 lands, keeping `plan` past a
+    sign-out is as safe as keeping `forget` (a different account erases both), and would also spare the same account
+    a re-plan of its whole history. Whether to keep it is yours (the plan is your design); if you want it, say so
+    under your line and slice 18 keeps `plan` with `forget`.
+  - For `account-erasure`'s owner (security-engineer): slice 18 moves `forget` from V2-406's session list to its
+    phone list, so `ErasePhoneData` gains one delete. You hold the lists and the custody review, so slice 18's ticket
+    names you as its reviewer; if V2-406 lands after V2-345, list `forget` in the phone group from the start.
+  - No RFC section says what a session end forgets, so nothing changes there; the `data_owner` line above already
+    holds slice 18.
+- **The person's name has no core reader** (`settings-and-devices`' line, "The profile has nowhere to live", for me
+  and `spaces-and-billing`'s owner, who is me).
+  - `spaces-and-billing`'s slice 5 builds `users.name`, `AuthService.SetName` and `GetStateResponse.name` on the
+    server alone, and its file says the core exposes it as this feature's `SessionService.SetName`
+    (`spaces-and-billing.md`, Design, "A name is the person's profile", and Boundaries).
+  - Taken: it is this feature's slice 20. `SessionService.SetName`, and `SIGNED_IN` carrying the name read from the
+    held `GetState` (`store.ReadHeldState`, which `chat-list`'s reader of the Spaces reads too), so `first-run`'s
+    About You and the Settings header read one call. `settings-and-devices` cards the header after slice 20.
+  - `ObserveSession` wakes today only on a session change (`WatchSession`), so slice 20 makes it wake on a held-state
+    write as well. The name reads "" while signed in until the first `GetState` answers, and again from each session
+    end until the next, since `forgetSession` erases the held state. What the header draws then is
+    `settings-and-devices`'.
 - **ID-4's name is lost for Apple users unless sign-in catches it.**
   - Apple returns the person's name only on the first authorization, in the credential, never in the token.
   - Nothing on the server or the core holds a profile name.
@@ -400,15 +477,23 @@ checks no account id.
   - Answered (owner, 2026-12-05): slice 13 opens on the check of Apple's docs and records it; on a no, it stops and
     the line returns to the chief architect before any route. Slice 13 is not carded until O-6 (the "one tap" line).
 - **The Terms and Privacy links have no v3 target.** v1's screen links pages that v3 does not serve or name. First-run
-  holds the legal pages, and its Owner line asks for their text and address. Slices 7 and 9 take their URLs from the
-  build's env, and they stay empty, hiding the line, until first-run names them.
-- **Slices not carded yet, and what releases each.**
-  - 11 (staging): O-18's ids and the Owner line on whose Google account proves it.
-  - 12 and 13 (Apple): O-6, under the Owner line on "one tap".
-  - 14 (the Outcome's evidence): slices 11 and 18, and `settings-and-devices`' Sign out row (the Proof's "Sign out,
-    then in" line).
-  - 18 (a different account's sign-in erases): the chief architect's `data_owner` line. Its needs are carded
-    (V2-404, V2-405, V2-407).
+  holds the legal pages. Slices 7 and 9 take their URLs from the build's env, and they stay empty, hiding the line,
+  until first-run names them.
+  - Ruled (owner, 2026-12-07, `first-run`'s line): `first-run`'s owner drafts both from NF-1 and NF-2, the server
+    serves them at `/terms` and `/privacy`, and the owner reviews and publishes. The slice that serves them sets the
+    env's two URLs; nothing here changes meanwhile.
+- **Slices not carded yet, and what releases each.** A slice waiting on an owner step (O-18, O-6) is not carded
+  either: it could not start, and its brief depends on what the step gives.
+  - 11 (staging): O-18's ids. Android's run uses the lab account (ruled); iOS's waits on the Owner line on the lab
+    account on iOS, and Android's half may run alone if that line is still open.
+  - 12 and 13 (Apple): O-6. The owner ruled the feature stays open until Apple ships on iOS.
+  - 14 (the Outcome's evidence): slices 11, 12, 13 and 18, and `settings-and-devices`' Sign out row (the Proof's "Sign
+    out, then in" line).
+  - 18 (a different account's sign-in erases, and a sign-out keeps the deletes owed): the chief architect's
+    `data_owner` line. Its needs are carded (V2-404, V2-405, V2-407, and `memories`' V2-345).
+  - 20 (the person's name in the core): `spaces-and-billing`'s slice 5, which builds `AuthService.SetName` and is
+    not carded yet. Its line was ruled (chief architect, 2026-12-07), so nothing but the card holds it; I own that
+    feature too and card it in its next session, then this one after it.
   - Block Store's Android slice: slice 16's result.
 
 - **Account erasure needs its own confirmation outcome** (V2-218 review follow-up, for the feature owner).
@@ -474,6 +559,15 @@ checks no account id.
   no provider, which reads SIGNED_IN with `SIGN_IN_PROVIDER_UNSPECIFIED`.
 - **Decided (V2-222): every end of a session deletes the provider after the token**, the refusal path's included,
   through `core/sync`'s one `deleteToken`; its forget-then-token order and its "still current" check are unchanged.
+- From the maintenance break (V2-429, 2026-12-08):
+  - V2-221: the session's identity is split between `session` (moved before the forget) and `tokenChanges` (moved after
+    the token) in `core/sync/sync.go`, because `endSession`'s order means no one count says which token a call
+    carried; one `sessionEpoch` holding both, with a doc table of who reads which, would keep the next caller from
+    picking the wrong one.
+  - V2-219: before carding a server flow's slice, check the composed mux for each RPC it needs:
+    `server/services/services.go` still mounted `unserved.RegisterChats` while V2-219 needed a real registration.
+  - V2-222's log check: ruled in `whatsapp-fidelity`'s "What is wrong" (2026-12-08): a flow's core logs to a sink the
+    harness hands it, so a C21 log check stays in the flow.
 
 ## Slices
 
@@ -483,75 +577,10 @@ failing test first. UI slices follow `add-snapshot-test` and end on the art dire
 file's Design first. Each carded slice names its ticket; the ticket holds the full brief.
 
 Slices 1 (the server signs a device in and out, V2-12, `75f4755a9`) and 2 (the phone forgets a session's queue before
-its token changes, V4-06 (d), `c44cded2b`) shipped. The numbers stay, since other features cite them. Build order:
-15, 3, 10, 16, 4, 5, 6, 8, 7, 9, with 17 and 19 beside them (neither waits on nor holds up those); then 18, 11, 12,
-13 and 14 as they are released.
+its token changes, V4-06 (d), `c44cded2b`) shipped, and so did 15 (V2-217), 3 (V2-218), 4 (V2-221) and 5 (V2-222).
+The numbers stay, since other features cite them. Build order of what is left: 10, 16, 6, 8, 7, 9, with 17 and 19
+beside them (neither waits on nor holds up those); then 18, 20, 11, 12, 13 and 14 as they are released.
 
-15. **The gate's refusal says signed out in a typed detail** (V2-217). server-engineer with the contracts engineer,
-    risk high (the session gate).
-    - Commit 1: `message SignedOut {}` in `schema/api/v1/auth.proto`, `mise run gen`. Commit 2: `RefuseSignedOut`
-      adds it, one fresh error per refusal.
-    - Done: in `server/flows/signin`, a revoked device's call carries exactly one `SignedOut`; a `SignIn` whose token
-      fails carries none. `mise run check`.
-    - Must not change: which calls are refused, the code and text, the gate's order, and the provider-token refusals.
-3. **The schema: the core's `SessionService` and what `Start` gains** (V2-218). contracts-engineer, Sonnet.
-   - Read: RFC §5.5 and §8.1; `schema/core/v1/account.proto` as the shape of a service with an observed stream;
-     `schema/core/v1/host.proto`; `schema/api/v1/auth.proto`.
-   - Files:
-     - `schema/core/v1/session.proto`, new. It holds `ObserveSession` (`SIGNED_IN` names its provider),
-       `BeginSignIn` with its purpose (SIGN_IN, CONFIRM_DELETION), `FinishSignIn` (the ID token and the credential's
-       given name, the callback URL, or the cancel report) and `SignOut`, as Design words them.
-     - `schema/core/v1/lifecycle.proto`: `StartRequest.device` (platform, model; NONE), `.identity` (client ids;
-       NONE), `.dev_sign_in_key` (SECRET).
-     - `schema/core/v1/host.proto`: `SECRET_SESSION_PROVIDER`.
-     - RFC §5.5's Session row (the ruling), and `mise run gen` output.
-   - Sensitivity: the ID token, the callback URL, the authorization URL, the nonce digest and the dev key are SECRET.
-     The given name is CONTENT.
-   - Done: generated Go, Swift and Kotlin have the service, and `mise run check:gen` and `mise run check` pass. It
-     lands in its own commit.
-   - Must not change: `schema/api` (the server's API is enough as it is), or any lifecycle call's behaviour.
-4. **The core: our server's refusal of the session ends it, and so does a leftover token on a new install** (V2-221).
-   core-engineer, risk high (it erases and deletes the token). Needs slice 15. The `memories` owner reviews the sync
-   change, and the `app-lifecycle` owner the `Start` change.
-   - The interceptor that attaches the token reads the `SignedOut` detail, and only that; it hands the end to Run,
-     which calls `CloseSession` outside any pass's turn, and only if the refused session is still current. Run then
-     idles signed out. `AuthService` joins `Client`.
-   - `Start` notes whether core.sqlite existed before `store.Open` (an `os.Stat`; `Open` does not say). If it did not
-     and the keychain holds a token, it sends `AuthService.SignOut` with that token once, bounded, ignoring the
-     answer, then `CloseSession`.
-   - Files: `core/sync/client.go`, `run.go`, `upload.go`, `state.go`, `core/lifecycle/lifecycle.go`, and their tests.
-   - Done: failing tests first, then: a refusal with the detail ends the session (no token, no window or plan) and
-     Run makes no further call; the code alone changes nothing; a late refusal of an old token leaves a new one; a
-     fresh data directory signs a leftover token out, and an existing one keeps it. `mise run check`.
-   - Must not change: how any other refusal is handled, `ErrSignedOut`'s meaning, or `endSession`'s order (forget,
-     then change the token).
-5. **The core: `SessionService` with native tokens** (V2-222). core-engineer, Opus, risk high (it writes the session
-   token: custody). Needs slices 3 and 4.
-   - Recipe: `add-core-service`, which covers the package, `core.New`, depguard and the RFC §5.2 row. The flow test
-     goes in `core/flows/signin/`.
-   - Files:
-     - `core/session/session.go` (doc, `Service`, `New` over `life.LoadSync`);
-     - `begin.go` (nonce: 32 random bytes, base64url; its digest through `digest.Sum(digest.SignInNonce, …)`);
-     - `finish.go` (`SignIn` with `Start`'s `device`, then `StartSession` with the token and the provider; the given
-       name as the app passed it from the credential, since the core decodes no provider data here);
-     - `sign_out.go`;
-     - `observe.go` (`NO_SERVER`, `SIGNED_OUT`, `SIGNED_IN` with its provider, from the keychain at subscribe and from
-       each session change);
-     - `core/sync/session.go` (the provider written before the token, deleted after it);
-     - `core/core.go`, `.golangci.yml`, `core/lifecycle/lifecycle.go` (a `LoadSync` accessor).
-   - Done, by `core/flows/signin` tests against the strict stub server:
-     - the request carries the held nonce, and the provider was given its digest;
-     - a passed `SignIn` puts the token and the provider in the fake keychain, and the stream goes `SIGNED_OUT` to
-       `SIGNED_IN` naming that provider;
-     - a refused `SignIn` leaves the keychain and the stream untouched and answers REFUSED;
-     - an unreachable server answers UNREACHABLE;
-     - a second `BeginSignIn` makes the first attempt's token fail;
-     - `SignOut` answered Unavailable still ends the session;
-     - no log line holds the sentinel token (`shared/harness/sink`).
-     - `mise run check` passes.
-   - Must not change: `core/sync/session.go`'s forget-then-token order, slice 4's refusal path, `schema/`, or the
-     server. What `SignOut` forgets stays as `CloseSession`'s, which the owner's ruling keeps: a sign-out keeps the
-     phone's data.
 6. **The dev provider for local dev builds** (V2-223). core-engineer with the security engineer's review, Opus, risk
    high (a key in a build). Needs slice 5.
    - Preparatory commit: `oidc.SignDevWith` and its claims move from `server/identity/oidc` to a `shared/` package. Its
@@ -601,7 +630,7 @@ its token changes, V4-06 (d), `c44cded2b`) shipped. The numbers stay, since othe
        the `id_token` carries the `nonce` sent in the authorization request.
      - If either is false, stop and write it under What is wrong.
    - Files:
-     - `core/session/web.go`: the authorization URL (`response_type=code`, scopes `openid email profile`, PKCE S256,
+     - `core/session/web.go`: the authorization URL (`response_type=code`, scopes `openid profile`, PKCE S256,
        `nonce` = the digest, `state`);
      - `FinishSignIn(callback_url)` checks `state`; `core/session/oidc` posts the code and verifier to Google's token
        endpoint and reads `id_token` and its `given_name`. The answer is bounded, with no redirect followed and its
@@ -639,18 +668,19 @@ its token changes, V4-06 (d), `c44cded2b`) shipped. The numbers stay, since othe
     - Done: `server/flows` tests show an allowlisted user's Space paid and another user's Space unpaid on one server,
       and `mise run check` passes.
     - Must not change: production's refusal of the bypass.
-11. **Staging: Google from a fresh install** (V3-02's old Done when; not carded: O-18 and the Owner line on whose
-    account). ios-engineer, Sonnet. It needs O-18 and slices 7, 9 and 10.
+11. **Staging: Google from a fresh install** (V3-02's old Done when; not carded: O-18). ios-engineer, Sonnet. It needs
+    O-18 and slices 7, 9 and 10.
     - Set `GOOGLE_CLIENT_IDS` in `server/fly.toml` and the ids in `mise.toml`, rewrite O-18's stale bypass note, then
       deploy by `mise run deploy:staging`.
-    - Sign in on the Simulator and the emulator with the Owner line's account.
+    - Sign in with the lab account (`telephone-lab-google`) on a dedicated Play AVD of ours, `adb -s` always, and on
+      iOS as the Owner line on the lab account on iOS rules.
     - Done: both reach the next screen against staging-v3. `DeviceService.List` shows each device once. The tap
       counts and times are in the commit body.
 12. **iOS: Sign In with Apple** (from V4-10; not carded until O-6). ios-engineer, Sonnet. It needs O-6 and slice 9.
     - Files:
       - the entitlement in `ios/project.yml`;
       - `Platform`'s `AppleSignIn` over `ASAuthorizationAppleIDProvider`, with `nonce` = the digest and the
-        `fullName` and `email` scopes;
+        `fullName` scope alone (nothing reads an email);
       - the credential's name passed into `FinishSignIn`;
       - the Apple button on the screen, per Apple's guidelines;
       - `APPLE_CLIENT_IDS` on staging.
@@ -667,14 +697,15 @@ its token changes, V4-06 (d), `c44cded2b`) shipped. The numbers stay, since othe
       from the callback's fragment, calling no Apple endpoint; the fragment's decode goes through slice 8's boundary.
       Custom Tabs bring the redirect back to the app. About You asks for the name.
     - Done: the emulator signs in with an Apple ID against staging.
-14. **The Outcome's evidence.** ftue-growth-specialist, with the device-lab engineer. It runs after slice 11 (and 12
-    for (b)). Run each Outcome line on both platforms, record the numbers, get the art director's pass, and close the
-    feature on it.
+14. **The Outcome's evidence.** ftue-growth-specialist, with the device-lab engineer. It runs after slices 11, 12, 13
+    and 18 (the owner ruled the feature stays open until Apple ships on iOS). Run each Outcome line on both
+    platforms, record the numbers, get the art director's pass, and close the feature on it.
 16. **Android: whether Block Store survives a reinstall** (V2-220). android-engineer with the security engineer,
     Sonnet. Needs nothing.
     - A throwaway one-activity app outside the repo stores a random value with `setShouldBackupToCloud(false)`; it
-      is uninstalled, reinstalled with the same signer (then another), and reads it back. On a Google Play image AVD
-      of ours and the Pixel, `adb -s` always.
+      is uninstalled, reinstalled with the same signer (then another), and reads it back. With Android Backup on and
+      the lab account signed in, on a dedicated Google Play image AVD of ours; the Pixel confirms only if free, with
+      no account of ours. `adb -s` always.
     - With the security engineer: where Block Store keeps it, who can read it, and whether a session token may live
       there (T1).
     - Done: the result written under the Block Store line of What is wrong, as the commit, with its Evidence.
@@ -688,8 +719,9 @@ its token changes, V4-06 (d), `c44cded2b`) shipped. The numbers stay, since othe
     - Must not change: `SignIn`'s checks, refusals and one write, the gate, or any core code.
 18. **A different account's sign-in erases the phone first** (not carded: it waits on the chief architect's
     `data_owner` line). core-engineer, Opus, risk high (an erase). Needs slices 17 (V2-404) and 19 (V2-405, whose
-    explicit-token `SignOut` it uses), and `account-erasure`'s V2-407 (`account.ErasePhoneData`, which `core/core.go`
-    hands to `core/session` as a function value).
+    explicit-token `SignOut` it uses), `account-erasure`'s V2-407 (`account.ErasePhoneData`, which `core/core.go`
+    hands to `core/session` as a function value), and `memories`' V2-345 (the `forget` queue this slice keeps). The
+    `memories` owner reviews the change to `forgetSession`.
     - Recipe: `add-test`, failing flow test first, in `core/flows/signin/`.
     - Files: a `core/store` migration adding `data_owner` (one row, the user id, STRICT) with RFC §5.4's line in the
       same commit; its queries; and
@@ -699,12 +731,19 @@ its token changes, V4-06 (d), `c44cded2b`) shipped. The numbers stay, since othe
     - `account-erasure`'s slice 8 (V2-406) lists `data_owner` in the phone's group, deleted in the erase's last
       transaction; whichever of V2-406 and this slice lands second adds it there. After a deletion the next account
       to sign in claims an empty phone.
+    - A session's end keeps `forget` (What is wrong, "A sign-out drops the deletes owed to the server"):
+      `core/sync/session.go`'s `forgetSession` no longer deletes it, and V2-406's lists move it from the session's
+      to the phone's, so `ErasePhoneData` deletes it. V2-345's bounded send before a sign-out stays.
+    - No v3 install is in a person's hands before cutover (V5-01), so the migration seeds no row: an install signed in
+      when it lands claims its data at its next sign-in.
     - Done, by flow tests against the strict stub server and the fake phone: with a linked account, sign out and in
-      as the same account, and the chats and the login stay; sign in as another, and the networks' tables are empty,
-      no `networks/<name>.sqlite` stays, the fake phone's companion is gone, and the row names the new account; an
-      erase that fails partway leaves no token and the old row, and the next sign-in erases; no log line holds the
-      session token. `mise run check`.
-    - Must not change: `SignOut`, `CloseSession`'s forget, the erase itself (`account-erasure`'s), or slice 4's paths.
+      as the same account, and the chats and the login stay; a delete queued when the sign-out's bounded send was
+      refused reaches `DeleteSource` on the same account's first pass after it signs back in; sign in as another, and
+      the networks' tables and `forget` are empty, no `DeleteSource` is sent, no `networks/<name>.sqlite` stays, the
+      fake phone's companion is gone, and the row names the new account; an erase that fails partway leaves no token
+      and the old row, and the next sign-in erases; no log line holds the session token. `mise run check`.
+    - Must not change: `SignOut`, what else `forgetSession` deletes (plans, windows, the held state, `edit`), the
+      erase itself (`account-erasure`'s) beyond the table it gains, or slice 4's paths.
 19. **A leftover token is deleted before the store opens, and signed out after `Start` answers** (V2-405).
     core-engineer, risk high (it deletes the token). Needs nothing. The `app-lifecycle` owner reviews `Start`, the
     `memories` owner Run.
@@ -716,3 +755,26 @@ its token changes, V4-06 (d), `c44cded2b`) shipped. The numbers stay, since othe
       `SignOut` with the old token; a sign-in made first keeps its token; an existing data directory keeps its token.
       `mise run check`.
     - Must not change: slice 4's refusal path, `endSession`'s order, or an existing core.sqlite's `Start`.
+20. **The core sets the person's name, and `SIGNED_IN` carries it** (not carded: it waits on `spaces-and-billing`'s
+    slice 5 being carded). contracts-engineer for the schema commit, then core-engineer, Sonnet. Needs that slice
+    (`AuthService.SetName`, `users.name` and `GetStateResponse.name` on the server).
+    - Recipe: `add-core-service` for the new method on an existing service, and `add-test`, failing flow test first
+      in `core/flows/signin/`.
+    - Commit 1, the contracts engineer, alone: `schema/core/v1/session.proto` gains `SetName(SetNameRequest)`,
+      `name` (1 to 64 characters, IDENTIFIER, as `users.name` is) answering OK, REFUSED or UNREACHABLE as
+      `FinishSignIn`'s failures read, and `SessionState.SignedIn.name` (IDENTIFIER); RFC §5.5's Session row names
+      `SetName`; `mise run gen`.
+    - Then:
+      - `core/sync/client.go`: `AuthService.SetName` on `Client`;
+      - `core/session/set_name.go`: calls it, and on OK reads `GetState` again (`Sync.RefreshState`, past its max-age)
+        before answering, so the stream shows the new name;
+      - `core/session/observe.go`: `SIGNED_IN` carries `store.ReadHeldState`'s `name`, "" until a state names one;
+        the stream also wakes on a write of the held state, not only on `WatchSession`.
+    - Done: flow tests against the strict stub server: `SetName` sends the name and the stream's `SIGNED_IN` then
+      carries it; a state another phone's `SetName` changed shows on the next pass; a refused `SetName` leaves the
+      stream as it was and answers REFUSED; a sign-out reads `SIGNED_OUT`, and a sign-in reads "" until its first
+      `GetState`. `mise run check`.
+    - Must not change: the server, `FinishSignIn`'s given name (a prefill, CONTENT), `forgetSession`, or what
+      `ObserveSession` answers for `NO_SERVER` and `SIGNED_OUT`.
+    - Then `settings-and-devices` cards the Settings header after it, and `first-run`'s About You (its slice 12)
+      calls `SetName`.
