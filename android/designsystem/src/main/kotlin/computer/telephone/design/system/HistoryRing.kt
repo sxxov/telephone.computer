@@ -23,12 +23,12 @@ import computer.telephone.core.client.ChatHistory
 import computer.telephone.core.client.HistorySync
 
 // HistoryRing shows how much of a chat's history is on the phone (HI-5, C155), at the top end of the conversation's
-// bar, before search. Its three arms count this chat's messages: a faded arm for all the source has shown, a filled
-// arm for what is loaded, and a dashed arm after it for what is found and still loading. While the source may hold
-// more than it has shown, until the phone says it has no more, the ring is open: the arms end short of a gap, and a
-// closed ring says that nothing older is left. The core gives the numbers, and the ring
-// only draws them. It is an icon on its own (R-11), at the standalone icon's size; the bar's button around it opens
-// the history drawer.
+// bar, before search. Its three arms count this chat's messages: a faded arm for all the chat knows of, a filled arm
+// for what is loaded, and a dashed arm after it for what is found and still loading. The ring is always a closed circle
+// over that known total (the owner's ruling), so a full ring says "everything the chat knows of is here", never
+// "nothing older exists": whether the phone holds older messages is the history drawer's sentence and the screen
+// reader's value. The core gives the numbers, and the ring only draws them. It is an icon on its own (R-11), at the
+// standalone icon's size; the bar's button around it opens the history drawer.
 @Composable
 fun HistoryRing(
     history: ChatHistory,
@@ -37,95 +37,69 @@ fun HistoryRing(
     val colors = TelephoneTheme.colors
     val label = stringResource(R.string.ds_history)
     val value = describeHistory(history)
-    ContentSwitch(
-        RingGap.read(history),
-        modifier.clearAndSetSemantics {
-            contentDescription = label
-            stateDescription = value
-        },
-    ) { gap ->
-        val shares = RingShares(history, gap)
-        Canvas(Modifier.size(standaloneIcon())) {
-            val arm = Tokens.Size.ringArm.toPx()
-            val inset = Offset(arm / 2, arm / 2)
-            val box = Size(size.width - arm, size.height - arm)
-            val dashed = Stroke(arm, pathEffect = PathEffect.dashPathEffect(floatArrayOf(arm, arm)))
-            drawArc(
-                colors.textTertiary,
-                startAngle = START,
-                sweepAngle = shares.span * TURN,
-                useCenter = false,
-                topLeft = inset,
-                size = box,
-                style = Stroke(arm),
-            )
-            drawArc(
-                colors.textSecondary,
-                startAngle = START + shares.loaded * TURN,
-                sweepAngle = shares.loading * TURN,
-                useCenter = false,
-                topLeft = inset,
-                size = box,
-                style = dashed,
-            )
-            if (gap == RingGap.Asking) {
-                drawArc(
-                    colors.textSecondary,
-                    startAngle = START + shares.span * TURN,
-                    sweepAngle = (1f - shares.span) * TURN,
-                    useCenter = false,
-                    topLeft = inset,
-                    size = box,
-                    style = dashed,
-                )
-            }
-            drawArc(
-                colors.textPrimary,
-                startAngle = START,
-                sweepAngle = shares.loaded * TURN,
-                useCenter = false,
-                topLeft = inset,
-                size = box,
-                style = Stroke(arm, cap = StrokeCap.Round),
-            )
-        }
+    val shares = RingShares(history)
+    Canvas(
+        modifier
+            .size(standaloneIcon())
+            .clearAndSetSemantics {
+                contentDescription = label
+                stateDescription = value
+            },
+    ) {
+        val arm = Tokens.Size.ringArm.toPx()
+        val inset = Offset(arm / 2, arm / 2)
+        val box = Size(size.width - arm, size.height - arm)
+        drawArc(
+            colors.textTertiary,
+            startAngle = START,
+            sweepAngle = TURN,
+            useCenter = false,
+            topLeft = inset,
+            size = box,
+            style = Stroke(arm),
+        )
+        drawArc(
+            colors.textSecondary,
+            startAngle = START + shares.loaded * TURN,
+            sweepAngle = shares.loading * TURN,
+            useCenter = false,
+            topLeft = inset,
+            size = box,
+            style = Stroke(arm, pathEffect = PathEffect.dashPathEffect(floatArrayOf(arm, arm))),
+        )
+        drawArc(
+            colors.textPrimary,
+            startAngle = START,
+            sweepAngle = shares.loaded * TURN,
+            useCenter = false,
+            topLeft = inset,
+            size = box,
+            style = Stroke(arm, cap = StrokeCap.Round),
+        )
     }
 }
 
-// What the ring's last stretch says: nothing older is left, the phone may hold more, or the chat is asking for it.
-private enum class RingGap {
-    Closed,
-    Open,
-    Asking,
-    ;
-
-    companion object {
-        fun read(history: ChatHistory): RingGap =
-            when {
-                !history.totalEstimated -> Closed
-                history.sync == HistorySync.FULL -> Asking
-                else -> Open
-            }
-    }
-}
-
-// The ring's words for a screen reader, with the count on the phone.
+// The ring's words for a screen reader: what is loaded of what the chat knows, and whether the phone has older
+// messages, which the ring's closed shape does not say.
 @Composable
 private fun describeHistory(history: ChatHistory): String {
-    val count = formatCount(history.loaded)
+    if (history.total == 0L) return stringResource(R.string.ds_history_none)
     val plural = if (history.totalEstimated) R.plurals.ds_history_estimated else R.plurals.ds_history_exact
-    return pluralStringResource(plural, history.loaded.coerceAtMost(Int.MAX_VALUE.toLong()).toInt(), count)
+    return pluralStringResource(
+        plural,
+        history.total.coerceAtMost(Int.MAX_VALUE.toLong()).toInt(),
+        formatCount(history.loaded),
+        formatCount(history.total),
+    )
 }
 
-// The ring's arms as shares of a turn: the faded arm's span, and the filled and dashed arms within it, which are shares
-// of total. A chat with no history has none. The core keeps loaded and loading within total.
+// The ring's filled and dashed arms as shares of a whole turn, which are their shares of total. A chat with no history
+// has none. The core keeps loaded and loading within total.
 private class RingShares(
     history: ChatHistory,
-    gap: RingGap,
 ) {
-    val span = if (gap == RingGap.Closed) 1f else 1f - Tokens.Share.ringOpenGap
-    val loaded = if (history.total > 0) span * history.loaded.toFloat() / history.total else 0f
-    val loading = if (history.total > 0) span * history.loading.toFloat() / history.total else 0f
+    val loaded = if (history.total > 0) history.loaded.toFloat() / history.total else 0f
+    val loading = if (history.total > 0) history.loading.toFloat() / history.total else 0f
 }
 
 // The ring starts at the top and turns clockwise, a whole turn in degrees.
@@ -146,12 +120,12 @@ private fun HistoryRingPreview() {
                 RingButton(total = 2000, loaded = 2000, loading = 0, estimated = true)
             }
         }
-        Sample("Asking for more (full sync); complete") {
+        Sample("Full sync finding more; complete") {
             Row(
                 Modifier.padding(horizontal = Tokens.Layout.screenMarginList),
                 horizontalArrangement = Arrangement.spacedBy(Tokens.Layout.item),
             ) {
-                RingButton(total = 2000, loaded = 2000, loading = 0, estimated = true, sync = HistorySync.FULL)
+                RingButton(total = 3000, loaded = 1200, loading = 1800, estimated = true, sync = HistorySync.FULL)
                 RingButton(total = 5000, loaded = 5000, loading = 0, estimated = false)
             }
         }
