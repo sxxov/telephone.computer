@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"sync"
 	"time"
 
 	"maunium.net/go/mautrix/bridgev2"
@@ -99,8 +100,9 @@ func BuildOutboxPart(part store.MessagePart) OutboxPart {
 // start (store.Open). A send bridgev2 did not take leaves the row pending and unclaimed, and
 // returns the error.
 //
-// A send whose login was not logged in waits for it to connect (writeSendOutcome, flushWaitingSends), and a later send
-// to its chat waits behind it, so the chat's sends reach the network in the order the user made them.
+// A send whose login the outbox holds (outboxHolds) waits for it to connect, handed to no one, as does one whose login
+// bridgev2 found not logged in (writeSendOutcome, flushWaitingSends); and a later send to its chat waits behind it, so
+// the chat's sends reach the network in the order the user made them.
 //
 // The row's sender is the user's id on the network in the chat, as the chat's rows hold it (coredb's FindOwnSender),
 // since bridgev2 names the user by no id of the network's: "" in a chat whose rows hold no message the user sent from
@@ -124,14 +126,24 @@ func (c *Connector) SendViaOutbox(ctx context.Context, chat int64, text OutboxTe
 	}
 	pending, waiting := store.ReadOutboxStatuses()
 	var rowid int64
-	var behind string
+	var login networkid.UserLoginID
+	status := pending
 	if err := c.write(ctx, "send", func(q *coredb.Queries) error {
 		sender, err := q.FindOwnSender(ctx, chat)
 		if err != nil && !errors.Is(err, sql.ErrNoRows) {
 			return err
 		}
-		status := pending
-		behind, err = q.FindWaitingAccount(ctx, coredb.FindWaitingAccountParams{ChatID: chat, Waiting: waiting})
+		account, err := q.ReadChatAccount(ctx, chat)
+		if err != nil {
+			return err
+		}
+		login = networkid.UserLoginID(account.LoginID)
+		// The hold is read in the write that claims the send, as SendBridgeStatus lets the login go in its own: a
+		// connection that comes between finds the send waiting, and wakes the outbox.
+		if c.holds.isHeld(login) {
+			status = waiting
+		}
+		_, err = q.FindWaitingAccount(ctx, coredb.FindWaitingAccountParams{ChatID: chat, Waiting: waiting})
 		switch {
 		case err == nil:
 			status = waiting
@@ -167,8 +179,9 @@ func (c *Connector) SendViaOutbox(ctx context.Context, chat int64, text OutboxTe
 	}); err != nil {
 		return 0, err
 	}
-	if behind != "" {
-		c.wakeOutbox(networkid.UserLoginID(behind))
+	if status == waiting {
+		// It goes behind the chat's waiting sends, once the outbox lets its login go (flushWaitingSends).
+		c.wakeOutbox(login)
 		return rowid, nil
 	}
 	evt, err := buildMessageEvent(chat, rowid, body, text.ReplyTo, text.At)
@@ -241,6 +254,44 @@ func isIgnored(res bridgev2.EventHandlingResult) bool {
 	return res.Ignored && res.EventID == "" || !res.Success && !res.Queued && res.Error == nil
 }
 
+// errHeld is a login whose sends the outbox holds (outboxHolds).
+var errHeld = errors.New("the outbox holds the login's sends")
+
+// outboxHolds is, per login, whether the outbox holds the login's sends rather than hand them to bridgev2: a client
+// that is not connected answers a send it is handed with a retryable failure, since bridgev2 calls a login logged in
+// while its tokens are valid, connected or not (NetworkAPI.IsLoggedIn). A login it does not name has reported no
+// state yet, and is not held: bridgev2 refuses its sends while it is not logged in, and they wait (writeSendOutcome).
+type outboxHolds struct {
+	sync.Mutex
+	held map[networkid.UserLoginID]bool
+}
+
+// HoldOutbox holds login's sends until it reports itself connected: the lifecycle calls it as it disconnects the
+// login, which reports no state of that.
+func (c *Connector) HoldOutbox(login networkid.UserLoginID) { c.holds.setHold(login, true) }
+
+// setHold holds login's sends, or lets them go.
+func (h *outboxHolds) setHold(login networkid.UserLoginID, held bool) {
+	h.Lock()
+	defer h.Unlock()
+	h.held[login] = held
+}
+
+// isHeld reports whether the outbox holds login's sends.
+func (h *outboxHolds) isHeld(login networkid.UserLoginID) bool {
+	h.Lock()
+	defer h.Unlock()
+	return h.held[login]
+}
+
+// isLetGo reports whether the outbox lets login's sends go as the login reported: connected, or signed out.
+func (h *outboxHolds) isLetGo(login networkid.UserLoginID) bool {
+	h.Lock()
+	defer h.Unlock()
+	held, reported := h.held[login]
+	return reported && !held
+}
+
 // wakeOutbox dispatches, in the background, the sends left waiting for login to connect (flushWaitingSends). The
 // bridge's background context bounds it, so it ends as the bridge stops.
 func (c *Connector) wakeOutbox(login networkid.UserLoginID) {
@@ -248,8 +299,10 @@ func (c *Connector) wakeOutbox(login networkid.UserLoginID) {
 }
 
 // flushWaitingSends dispatches the sends left waiting for login to connect, each in its turn at the door, in the order
-// the user made them: it takes the first, sets it pending again, and hands it to bridgev2. It stops once none waits, or
-// once one waits again, as the login is still not logged in; that send goes at the next wake.
+// the user made them: it takes the first, sets it pending again, and hands it to bridgev2. It stops once none waits,
+// once one waits again, as the login is still not logged in, or once the outbox holds the login's sends again; the rest
+// go at the next wake. The hold is read in the write that takes the send, the one SendBridgeStatus lets the login go
+// in, so a connection that comes between finds the send still waiting and wakes the outbox again.
 func (c *Connector) flushWaitingSends(ctx context.Context, login networkid.UserLoginID) {
 	pending, waiting := store.ReadOutboxStatuses()
 	for more := true; more; {
@@ -257,6 +310,9 @@ func (c *Connector) flushWaitingSends(ctx context.Context, login networkid.UserL
 		err := c.runInTurn(ctx, func() bool {
 			var send coredb.FindNextWaitingSendRow
 			err := c.write(ctx, "flush", func(q *coredb.Queries) (err error) {
+				if c.holds.isHeld(login) {
+					return errHeld
+				}
 				send, err = q.FindNextWaitingSend(ctx, coredb.FindNextWaitingSendParams{Network: c.readNetworkID(),
 					LoginID: string(login), Waiting: waiting})
 				if err != nil {
@@ -265,7 +321,7 @@ func (c *Connector) flushWaitingSends(ctx context.Context, login networkid.UserL
 				return q.ResumeSend(ctx, coredb.ResumeSendParams{Pending: pending, Rowid: send.Rowid, Waiting: waiting})
 			})
 			if err != nil {
-				if !errors.Is(err, sql.ErrNoRows) {
+				if !errors.Is(err, sql.ErrNoRows) && !errors.Is(err, errHeld) {
 					c.log.ErrorContext(ctx, "a waiting send was not dispatched", logging.Attr.LogErrClass(err))
 				}
 				return false

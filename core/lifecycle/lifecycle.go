@@ -570,10 +570,17 @@ func (l *Service) connectAccounts(ctx context.Context) {
 }
 
 // disconnectAccounts calls each account's client, never UserLogin.Disconnect, which disconnects an account once in its
-// life, so the next Background would leave it connected. The caller has the turn.
+// life, so the next Background would leave it connected. The outbox holds each account's sends first, until it
+// connects again: a disconnected client reports no state, and fails a send it is handed. The caller has the turn.
 func (l *Service) disconnectAccounts() {
 	l.connected = false
-	l.visitAccounts(func(ul *bridgev2.UserLogin) { ul.Client.Disconnect() })
+	matrix := l.matrix.Load()
+	l.visitAccounts(func(ul *bridgev2.UserLogin) {
+		if matrix != nil {
+			matrix.HoldOutbox(ul.ID)
+		}
+		ul.Client.Disconnect()
+	})
 }
 
 // visitAccounts runs fn on every account at once, and returns when every run has. With no bridge there is no account.

@@ -2113,16 +2113,21 @@ func (q *Queries) ReadChat(ctx context.Context, arg ReadChatParams) error {
 	return err
 }
 
-const readChatAccountState = `-- name: ReadChatAccountState :one
-SELECT a.state FROM chat AS c JOIN account AS a ON a.id = c.account_id WHERE c.id = ?1
+const readChatAccount = `-- name: ReadChatAccount :one
+SELECT a.login_id, a.state FROM chat AS c JOIN account AS a ON a.id = c.account_id WHERE c.id = ?1
 `
 
-// ReadChatAccountState returns the last bridge state of the account a chat is in (account.state).
-func (q *Queries) ReadChatAccountState(ctx context.Context, chatID int64) (string, error) {
-	row := q.db.QueryRowContext(ctx, readChatAccountState, chatID)
-	var state string
-	err := row.Scan(&state)
-	return state, err
+type ReadChatAccountRow struct {
+	LoginID string
+	State   string
+}
+
+// ReadChatAccount returns the login of the account a chat is in, and its last bridge state (account.state).
+func (q *Queries) ReadChatAccount(ctx context.Context, chatID int64) (ReadChatAccountRow, error) {
+	row := q.db.QueryRowContext(ctx, readChatAccount, chatID)
+	var i ReadChatAccountRow
+	err := row.Scan(&i.LoginID, &i.State)
+	return i, err
 }
 
 const readChatEnd = `-- name: ReadChatEnd :one

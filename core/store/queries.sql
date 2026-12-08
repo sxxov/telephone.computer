@@ -308,9 +308,9 @@ DELETE FROM outbox WHERE message_rowid NOT IN (SELECT rowid FROM message WHERE s
 -- name: WaitSend :exec
 UPDATE message SET status = @waiting WHERE rowid = @rowid AND status = @pending;
 
--- ReadChatAccountState returns the last bridge state of the account a chat is in (account.state).
--- name: ReadChatAccountState :one
-SELECT a.state FROM chat AS c JOIN account AS a ON a.id = c.account_id WHERE c.id = @chat_id;
+-- ReadChatAccount returns the login of the account a chat is in, and its last bridge state (account.state).
+-- name: ReadChatAccount :one
+SELECT a.login_id, a.state FROM chat AS c JOIN account AS a ON a.id = c.account_id WHERE c.id = @chat_id;
 
 -- FindWaitingAccount returns the account of a chat that holds a send waiting for that account to connect: a later send
 -- to the chat waits behind it.

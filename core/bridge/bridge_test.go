@@ -72,6 +72,8 @@ type world struct {
 	media string
 	// offline is a login that is not logged in, as a client whose connection is down says: bridgev2 hands it nothing.
 	offline atomic.Bool
+	// refused, if set, runs each time the login says it is not logged in, before bridgev2 has its answer.
+	refused func()
 }
 
 var (
@@ -83,9 +85,18 @@ var (
 // client is a login's client of the test network.
 type client struct{ n *world }
 
-func (c client) Connect(context.Context)                                  {}
-func (c client) Disconnect()                                              {}
-func (c client) IsLoggedIn() bool                                         { return !c.n.offline.Load() }
+func (c client) Connect(context.Context) {}
+func (c client) Disconnect()             {}
+func (c client) IsLoggedIn() bool {
+	if !c.n.offline.Load() {
+		return true
+	}
+	if c.n.refused != nil {
+		c.n.refused()
+	}
+	return false
+}
+
 func (c client) LogoutRemote(context.Context)                             {}
 func (c client) IsThisUser(_ context.Context, user networkid.UserID) bool { return user == me.Sender }
 

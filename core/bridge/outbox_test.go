@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"sync"
 	"syscall"
 	"testing"
 	"testing/synctest"
@@ -599,6 +600,55 @@ func TestASendOfASignedOutLoginFailsRatherThanWaits(t *testing.T) {
 		}
 		if last := got.parts[len(got.parts)-1]; last.Status != corev1.MessageStatus_MESSAGE_STATUS_FAILED_RETRYABLE {
 			t.Errorf("the send is %s; want failed for now", last.Status)
+		}
+	})
+}
+
+// A login that connects after bridgev2 refused a send, as it was not logged in, but before the send's wait is written,
+// finds no send waiting as it connects: the send goes once its wait is written all the same, rather than waiting for
+// the next connection.
+func TestASendRefusedAsItsLoginConnectsGoesOnceItWaits(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		var went []string
+		n := &world{send: func(msg *bridgev2.MatrixMessage) (*bridgev2.MatrixMessageResponse, error) {
+			went = append(went, msg.Content.Body)
+			return &bridgev2.MatrixMessageResponse{DB: &database.Message{ID: "s1", SenderID: me.Sender,
+				Timestamp: deriveEventTime(9)}}, nil
+		}}
+		var b *bridged
+		var connect sync.Once
+		n.refused = func() {
+			connect.Do(func() {
+				n.offline.Store(false)
+				connected := status.BridgeState{StateEvent: status.StateConnected}.Fill(b.login)
+				if err := b.bridge.Matrix.SendBridgeStatus(t.Context(), &connected); err != nil {
+					t.Error(err)
+				}
+			})
+		}
+		b, err := start(t.Context(), coreSQLite.Open(t), network.Database.Open(t), n)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(b.bridge.Stop)
+		if err := b.send(makeMessage(dm, "m1", alice, 1, makeText("hi"))); err != nil {
+			t.Fatal(err)
+		}
+		n.offline.Store(true)
+		if err := b.sendFromApp(t.Context(), dm, 9, "hello"); err != nil {
+			t.Fatal(err)
+		}
+		// The wake's send goes in its turn at the door, sendGap after the refused one.
+		time.Sleep(sendGap)
+		synctest.Wait()
+		got, err := b.readChatRows(t.Context(), dm)
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := []coredb.Message{expectReadRow("m1", 1, "hi"), expectSentRow("s1", 9, "hello")}
+		if !reflect.DeepEqual(got.parts, want) || !reflect.DeepEqual(went, []string{"hello"}) {
+			t.Errorf("parts %+v and the network had %q; want %+v and hello", got.parts, went, want)
 		}
 	})
 }

@@ -84,9 +84,10 @@ type appSends struct {
 	unnamed types.MessageID
 }
 
-// startAppSends starts the core, links it by pairing code as the recording's device of the account, has the account's
-// phone open its own chat, which the case's first send goes to, and sends the app to the background, for the case to
-// begin at the next connection. The core then running closes as t's bubble ends.
+// startAppSends starts the core and brings the app to the foreground, as the app does at launch, links it by pairing
+// code as the recording's device of the account, has the account's phone open its own chat, which the case's first
+// send goes to, and sends the app to the background, which disconnects the account, for the case to begin at the next
+// connection. The core then running closes as t's bubble ends.
 func startAppSends(t *testing.T, entries []replay.RecordingEntry) *appSends {
 	server := phone.New(t)
 	handset := server.AddPhoneWithLID(user, phone.FindRecordedCompanion(t, entries))
@@ -94,6 +95,9 @@ func startAppSends(t *testing.T, entries []replay.RecordingEntry) *appSends {
 		ids: map[types.MessageID]types.MessageID{}, keys: map[types.MessageID]string{}, rows: 1}
 	network := whatsapp.New()
 	c := played.startCore(network)
+	if _, err := c.Services.Lifecycle.Foreground(t.Context(), &corev1.ForegroundRequest{}); err != nil {
+		t.Fatal(err)
+	}
 	app.LinkByCode(t, c.Services.Account, "Pairing code", user, handset.EnterPairingCode)
 	synctest.Wait()
 	own := findFirstSend(t, entries).Response.Chat

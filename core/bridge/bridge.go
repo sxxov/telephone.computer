@@ -50,6 +50,8 @@ type Connector struct {
 	dial   *exhttp.ClientSettings
 	// turn is the outbox's door (runInTurn): it holds when the next send may go, and a dispatch takes it while it runs.
 	turn chan time.Time
+	// holds is, per login, whether the outbox holds its sends until it connects.
+	holds outboxHolds
 	// media is the directory of the files the user sends from this device (OutboxFile.Staged), and stagedLimit the
 	// largest file WriteStaged writes there: StagedLimit, which a test lowers.
 	media       string
@@ -68,7 +70,7 @@ var (
 // bridgev2 expects no error back.
 func New(s *store.Store, media string, log *slog.Logger) *Connector {
 	c := &Connector{store: s, log: log, turn: make(chan time.Time, 1), media: media,
-		stagedLimit: StagedLimit, history: newHistory()}
+		stagedLimit: StagedLimit, history: newHistory(), holds: outboxHolds{held: map[networkid.UserLoginID]bool{}}}
 	c.turn <- time.Time{}
 	return c
 }
@@ -137,7 +139,9 @@ func (c *Connector) NewUserIntent(_ context.Context, user id.UserID, token strin
 func (c *Connector) BotIntent() bridgev2.MatrixAPI { return &intent{c: c, mxid: botID} }
 
 // SendBridgeStatus records a login's state on its account. The bridge's own state, which names no login, is not
-// recorded. A login that is connected wakes the sends left waiting for it (wakeOutbox), if any.
+// recorded. A login that is connected wakes the sends left waiting for it (wakeOutbox), if any. The outbox holds the
+// sends of a login in any other state, but one signed out, which no connection ends: bridgev2 refuses its sends, and
+// they fail (writeSendOutcome).
 func (c *Connector) SendBridgeStatus(ctx context.Context, state *status.BridgeState) error {
 	if state.UserID == "" || state.RemoteID == "" {
 		return nil
@@ -145,6 +149,8 @@ func (c *Connector) SendBridgeStatus(ctx context.Context, state *status.BridgeSt
 	connected := state.StateEvent == status.StateConnected || state.StateEvent == status.StateBackfilling
 	waits := false
 	err := c.write(ctx, "bridge status", func(q *coredb.Queries) error {
+		// Set in the write that finds the waiting sends, as SendViaOutbox and flushWaitingSends read it in theirs.
+		c.holds.setHold(state.RemoteID, !connected && !isSignedOut(state.StateEvent))
 		account, err := q.ReadAccount(ctx, coredb.ReadAccountParams{Network: c.readNetworkID(),
 			LoginID: string(state.RemoteID)})
 		if err != nil {
@@ -169,6 +175,20 @@ func (c *Connector) SendBridgeStatus(ctx context.Context, state *status.BridgeSt
 	return err
 }
 
+// isSignedOut reports whether a login in a bridge state is signed out, which no connection ends: bridgev2's own wait
+// for a login to connect excludes these states. A login that reported no state yet ("") is not. The switch names every
+// state mautrix declares, so the exhaustive lint fails on one it adds until it is placed here.
+func isSignedOut(state status.BridgeStateEvent) bool {
+	switch state {
+	case status.StateBadCredentials, status.StateLoggedOut, status.StateUnconfigured:
+		return true
+	case status.StateStarting, status.StateRunning, status.StateBridgeUnreachable, status.StateConnecting,
+		status.StateBackfilling, status.StateConnected, status.StateTransientDisconnect, status.StateUnknownError:
+		return false
+	}
+	return false
+}
+
 // SendMessageStatus records what became of the user's message on the network: a send from this device, which the
 // network took or refused (writeSendOutcome); or a delivery receipt, the recipient's device having the message.
 func (c *Connector) SendMessageStatus(ctx context.Context, ms *bridgev2.MessageStatus,
@@ -176,13 +196,18 @@ func (c *Connector) SendMessageStatus(ctx context.Context, ms *bridgev2.MessageS
 ) {
 	part, ok := parseEventID(evt.SourceEventID)
 	if ok && part.kind == sendIDKind {
+		var waits networkid.UserLoginID
 		err := c.commitThenDeleteStaged(ctx, c.write, "send status", func(q *coredb.Queries) ([]string, error) {
-			staged, err := writeSendOutcome(ctx, q, part, ms, evt.NewEventID)
+			staged, login, err := writeSendOutcome(ctx, q, part, ms, evt.NewEventID)
+			waits = login
 			return []string{staged}, err
 		})
 		if err != nil {
 			// bridgev2 takes no answer: the send's row stays as it was.
 			c.log.ErrorContext(ctx, "a send's outcome was not recorded", logging.Attr.LogErrClass(err))
+		} else if waits != "" && c.holds.isLetGo(waits) {
+			// The login connected after bridgev2 refused the send, and found no send waiting then.
+			c.wakeOutbox(waits)
 		}
 		return
 	}
