@@ -484,6 +484,9 @@ now links a second account by pairing code (6ad3027ed), which the two-account te
     `bridge.Network` field for the flow words the package fills would leave upstream's list alone.
   - V2-174: CN-4 says "the same name Beeper uses", but Beeper publishes none (bridge-manager's `whatsapp.tpl.yaml`
     says "Beeper (self-hosted)"); CN-4 should say "or CN-4's example" so a builder need not stop at the conflict.
+  - Chief architect: `core/store/store.go` `Store.DeleteAccount` (erase an unlinked account's row, chats and
+    messages) has no product caller, only tests; check what unlink runs in its place, then call it from there or
+    remove it.
 
 ## Slices
 

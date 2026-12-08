@@ -182,6 +182,9 @@ the account's other phones, which blocks nothing. Slices 13 to 15 stay uncarded,
   `TestASpaceOwnerCannotDeleteTheirAccount`). Reword the line to ID-5's words. Open since V4-06's slice (a),
   2026-11-21. Still open on 2026-12-07 (L28 in `architect-rulings-3.md`'s later list). No slice waits on it: the
   reword is one RFC line, and slice 4's commit can carry it if it is ruled first.
+  Ruled (chief architect, 2026-12-08): yes. RFC §7.7 now reads as ID-5 and C126 do, and as `authz.DepartSpaces`
+  already does: a Space owner cannot delete their account until they transfer or delete each Space they own. §16's
+  product line already said so. No slice; slice 4 carries nothing for it.
 - **Chief architect: a REPLICA move leaves every deleted account in the old location.**
   - Evidence: `replica.Erase` reaches only the current `REPLICA`. `server/fly.toml`'s note asks a person to purge the
     old prefix, and nothing checks that anyone did. RFC §7.2 forbids deleting copies automatically. Open since
@@ -194,6 +197,16 @@ the account's other phones, which blocks nothing. Slices 13 to 15 stay uncarded,
       the check.
   - Slice 14 if (b). Still open on 2026-12-07 (L27 in `architect-rulings-3.md`'s later list); slice 14 stays
     uncarded.
+  - Ruled (chief architect, 2026-12-08): (b). An old prefix is the older backup RFC §7.2 forbids: a restore from it
+    brings back every account deleted after the move, against ID-5 and the deletion screen's "backups within 24
+    hours" (L9). The failure is a person forgetting a rare step, so the boot makes it unforgettable: control.db
+    records the `REPLICA` it last copied to, and a boot whose `REPLICA` differs refuses to serve until
+    `REPLICA_PURGED` names the old one, then records the new one. The server never deletes the old prefix itself (a
+    copy leaves the bucket only through erasure). I considered having the boot list the old prefix instead of taking
+    the operator's word; it cannot reach another bucket, account or endpoint, and a second path for those costs more
+    than the word. `REPLICA_PURGED` is read once by `server/config`, and fly.toml's note becomes the procedure. RFC
+    §7.2 gains the rule now. Slice 14 is yours to card (server-engineer); its tests cover a first boot, the same
+    `REPLICA`, a move without and with `REPLICA_PURGED`, and a restore.
 - **Chief architect: a deletion's provider token should stay in the core.**
   - Evidence: V2-222 says Begin and Finish, for a `CONFIRM_DELETION` attempt, "answer the provider token to the
     caller instead of signing in". The core's caller is the app. V2-218's `FinishSignIn` answers no token, so either
@@ -274,6 +287,31 @@ the account's other phones, which blocks nothing. Slices 13 to 15 stay uncarded,
     ME-7 and NF-2 first; the screens (V2-414, V2-415) copy them from there. The 24 hours hold against the design: the
     late-work alert fires at one hour and the retries never stop. If the phone's erase (the owner's other ruling)
     needs a sentence on the screen, V2-413 adds it as the steward's reading, which the owner may reword.
+  - Ruled (owner, 2026-12-08): keep the steward's sentence, "This phone's chats and linked accounts are erased too."
+    NF-2 no longer marks it as the steward's wording, so V2-414 and V2-415 copy it as the owner's. The same day's
+    SP-4 ruling (a Space's shared memories on the phone follow the chats: "lifecycle follows chats, removed if
+    different account signs in") puts whatever the phone holds of them in `ErasePhoneData` (slices 8 and 9).
+- **Security engineer: ME-7's 24 hours hold only while three things stay true, and no check holds any of them**
+  (V2-413's check, 2026-12-08).
+  - What holds, read from the code: control.db's rows go in the deletion's transaction, and `AwaitLanded` keeps the
+    answer until the bucket's control.db, one object overwritten whole with no versions, holds the deletion. The
+    tenant file and its copy go in the deferred erasure, which never gives up. `MeasureAge` counts from when the row
+    first fell due, which neither a retry (`ClaimDeferred`) nor the boot's `RequeueErasure` resets, so the late-work
+    alert fires one hour in. A pass's snapshot left by a killed process goes at the next boot (`removeLeftovers`).
+  1. **A REPLICA move.** The old location keeps every account's copies, deleted ones included, until someone purges
+     it by hand ("a REPLICA move leaves every deleted account in the old location", above). Until slice 14 lands, a
+     move makes the 24 hours untrue for every account. Once it lands they hold as far as the operator's word that
+     `REPLICA_PURGED` names a purged location.
+  2. **The bucket's soft delete.** Tigris keeps a deleted object for 7 to 90 days while a bucket's soft delete is on
+     (https://www.tigrisdata.com/docs/buckets/soft-delete). It is set per bucket and is off unless turned on, but
+     Tigris documents no S3 call that reads it, and the restore drill checks only versioning (T9). Proposed fix: the
+     drill reads the setting through Tigris's own API and fails while it is on. Until then T9 names it.
+  3. **The alert reaching a person.** `SENTRY_DSN` is optional outside dev (`server/config`), so a deployment without
+     it logs a stuck erasure and tells no one; staging's `server/fly.toml` sets it. Whether Sentry's alert reaches a
+     person is the Sentry project's setting, which the repo does not hold. Proposed fix: require `SENTRY_DSN` outside
+     dev.
+  - Not a break today: the erasure misses `suggestion_cache` and its sibling rows (Design, "what is missed"), but no
+    product code writes them. It stays true only while V2-408 lands before `suggest.Put` has a caller.
 - **Nothing makes a new table part of the erasure.**
   - Evidence: 0015 added four tables naming an owner with no cascade, and the erasure missed them. Only a review would
     have caught it. On the phone, `recent_search`'s place in the forget rests on `search`'s own note. `suggestions`'

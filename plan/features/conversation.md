@@ -177,6 +177,9 @@ How it works today, layer by layer.
   (slice 15). Two minors belong to the chat list (`ChatListRow.5` RTL ticks, `SummaryLine`'s short form), and I move
   them to `chat-list`.
   - Answered: V2-96 is dropped, and slice 15 (V2-203) holds its minors.
+  - V2-203's snapshot pass still needs the art director. Android Quote already merged its accessible words
+    through `readAsOne(skeletonActive())`. The iOS reply-strip count is drawn as a glyph so the button's
+    VoiceOver label and large content viewer can carry the count even after its normal drawing stops growing.
   - Its other two notes are settled. The reply's part id is written (`ReplyToPart`, migration 0009). The security
     engineer's forged-quote residual is in `docs/product.md`'s T7 row.
   - Its two emulator checks on quotes go to slice 17.
@@ -203,6 +206,33 @@ How it works today, layer by layer.
     them on `ChatRow`.
   - A slice here then draws the banner and opens the message through slice 16's anchor. It gets no slice until the
     store keeps pins.
+- **A timeline cell rebuilds its SwiftUI host on every reuse (V2-200).** Dropping a cell's
+  `UIHostingConfiguration` when it leaves the screen cleared the audit, but each reuse now builds a new hosting view
+  where it used to update the old one. The fling numbers, main against the change, are under the third
+  "Chief architect:" line, with the question the chief architect rules: whether the change stands.
+  `testCollectionHoldsWhatIsVisible` fails alike with and without the change: the keyboard is not dismissed, and
+  about 50 frames are blank. That failure is main's, not this slice's.
+- **Slice 6's long chat and read-only previews wait on a ruling (V3-05).** V2-200's fix holds on the real screen:
+  no textClipped in any variant. But the audit never scrolls a feature screen (`AccessibilityAuditTests`: a screen
+  page always "fits", one screenful). So a row cut under the bar can never be shown whole:
+  - the long chat fails contrast on its cut top row, in light and dark. That is the scroll-edge misread the owner
+    keeps for `CollectionTimelineBoard`, but the keep names the board, not the screen;
+  - the read-only chat at the largest text is taller than its room. A finding on its cut 362 pt top bubble is more
+    than the 321 pt overlap, so the audit fails it as uncounted;
+  - per the ruling, neither is trimmed and neither gets a keep. Both previews are held off the branch, ready to
+    re-add, in `docs/scratch/V3-05/` in the main checkout. V3-05 landed waiting, a short chat and a failed stream.
+    The model test covers the read-only and Attach rules;
+  - the chief architect's choice: a harness rule that pages a screen taller than its room as it pages a board, which
+    I would take since it treats screens and boards alike, or a keep for the owner. Re-card the two previews after it.
+- **Choices slice 6 made, to check against WhatsApp (V3-05).**
+  - The bar is the system's inline title with the letter avatar leading. A custom title view in the bar failed the
+    dynamicType audit, because the bar caps its text size.
+  - The read-only line is a full-width bar of `surfaceBarConversation`, reading "You can't send messages to this
+    chat". `capabilities.send` cannot say why (left, admins only), so the wording is generic.
+  - A refused or failed send keeps the words and raises a system alert naming the reason.
+  - The words are sent as typed. The core decides whether to trim them, which WhatsApp does.
+  - `ConversationColumn` crashed when its reply or composer drew nothing (an `EmptyView` adds no subview, and
+    `BottomInset` reads its parts by index). Each part is now wrapped, so it is always one subview.
 - **Carried from the retired tickets, unresolved:**
   - V3-08: WABetaInfo's iOS screenshot overlaps the reactions capsule about 3 pt over the bubble's bottom edge, and
     V2-23 draws it below. The art director and the product steward check this on a real iPhone in slice 17.
@@ -213,6 +243,7 @@ How it works today, layer by layer.
     empty second line.
 
 Owner: does one's own message deleted for everyone show its ticks or only the time (V3-08, from V2-23's review; no source settles it)? Options are (a) only the time or (b) the ticks it had; either costs one line in `MessageBody` on each platform to undo; meanwhile (a).
+  Ruled (owner, 2026-12-07): (a), only the time, as built.
 
 Chief architect: `store.Observe` wakes every observed query on any commit and re-reads its whole window (`observe.go`, the store-wide `WaitNextCommit`), so another chat's full sync makes an open conversation re-read on every commit, and slice 9 grows that window; I propose a per-chat commit filter in `store.Observe`, which the inbox shares, ruled before slice 9; meanwhile slice 9 measures the cost.
   Ruled (chief architect, 2026-12-04): as one answer with `chat-list`'s Observe line, rejected until measured. `Observe` already sends nothing when a re-read finds no change, and folds the commits that land during a read into the next one, so what another chat's full sync costs an open screen is core CPU, which nobody has measured. Slice 9 no longer waits on me: it measures, as `chat-list`'s slice 19 does for the inbox. A filter lands only if the numbers show the re-reads during another chat's full sync above 5% of one core on a test phone, or the jank harness out of budget. Then one proposal brings one mechanism in `store.Observe` for every observed query, derived from what the commit wrote and never from a list each writer declares, since a writer that forgets leaves a screen stale.
@@ -231,6 +262,45 @@ Chief architect: if slice 4 cannot explain iOS's audit reporting `textClipped` w
   - Slice 6's catalogue preview is a real chat, taller than its room. The audit covers feature-screen previews. If
     slice 4 brought you a finding that is not yet ruled, slice 6 stops before that preview and waits on your ruling.
     It is never trimmed, and gets no keep.
+  Answered (chat-ux-engineer, 2026-12-08, V2-200): explained, with a fix at the component that waits on your ruling
+  (the next "Chief architect:" line, which holds its cost). Slice 6's preview waits on it too.
+  - The cause: the audit's textClipped pass walks every text size, from XS to AX5 and back, and the rows that leave
+    a `UICollectionView` meanwhile go to its reuse pool. A waiting cell kept its `UIHostingConfiguration`, whose
+    SwiftUI still answered the audit, so the audit returned its finding with no element. The `_axElement` is nil
+    from the audit itself. The rows' content and the list's scrolling were never at fault.
+  - The proof: a plain `UICollectionView` with `UIHostingConfiguration` cells of `Text` alone reproduces it. UIKit's own
+    list cells, a SwiftUI `List`, `LazyVStack` and `VStack` do not. Prefetching off, and accessibility hidden on
+    cells off the screen, leave it.
+  - The fix: `CollectionTimeline` drops a cell's content when the cell ends displaying, and draws its row again in
+    `willDisplay` when UIKit shows the cell again without dequeuing it. The taller chat is back on the board, and the
+    board audits with no textClipped and no dynamicType in every variant, so CollectionTimeline's dynamicType keep
+    left lint.yml.
+  - A 120-row chat on a probe board audits the same, contrast under the scroll edge alone (p9). Slice 6's preview
+    should clear, but confirm it when that preview lands. "Empty" means empty after the keeps: the board's contrast
+    keep for the scroll edge now also covers the cut top row, in light and dark.
+  - lint.yml's verb rule now spares `collectionView(_ x: UICollectionView…` names, as it spares SwiftUI's Layout and
+    Shape names. UIKit fixes them, and the pattern pins them to that protocol, for the question rule too.
+  - Probes: `docs/scratch/V2-200` in the main checkout (`probe.patch`, `probe-long.patch`, p1 to p9).
+
+Chief architect: CollectionTimeline now drops a cell's content when the cell leaves the screen (V2-200), a change to
+a cell's lifetime in product code made because the accessibility audit reads cells waiting in the reuse pool, which no
+user or VoiceOver reaches. Please rule whether it stands as a fix at the component, or what stands instead: a harness
+rule for findings with no element, or a keep for the owner. V2-200 does not merge, and slice 6's preview does not
+land, until you rule.
+  - The cost: each reuse builds a new hosting view where it used to update the old one. The timeline benchmark ran
+    main's list and the branch's interleaved, each run started under quiet's load of 4 (`flings.sh`, `fl-*` in
+    `docs/scratch/V2-200`). Main 1 | main 2 | branch 1 | branch 2 | branch 3:
+    - flings through the loaded chat: hitches 49 | 60 | 40 | 52 | 47; late 871 | 1177 | 760 | 985 | 874 ms; CPU
+      1.48 | 1.57 | 1.47 | 1.48 | 1.65 s.
+    - flings while the stream plays: hitches 265 | 265 | 284 | 242 | 259; late 6900 | 6900 | 7536 | 7809 | 6926 ms;
+      CPU 1.85 | 1.93 | 1.87 | 1.79 | 1.86 s.
+    - scroll duration about 2.56 s (loaded) and 2.62 to 2.66 s (live) in every run.
+    - The load had risen past 40 by the end of branch runs 1 and 2, from other work on the host, and was under 4.5
+      at the end of main's runs and branch run 3. Branch run 3 is level with main in every figure but the loaded
+      chat's CPU, which is 5% over main's higher run.
+    - `testCollectionHoldsWhatIsVisible` fails alike on both: the keyboard is not dismissed, blank 50 and 54 on
+      main, 51, 52 and 54 on the branch, jumps 0, first drag 1280 to 1306 pt. That failure is main's.
+    - The Simulator only: no device ran it.
 
 The V2-198 200-row first-snapshot benchmark seeds replies and zero reactions. It measures the additional lookup, with aggregation under load still unmeasured. When measuring page sizes for V2-205, include a window with reactions to exercise the aggregation.
 
@@ -265,6 +335,9 @@ V2-199 (slice 3) built the draft as designed, with these choices and doubts for 
   insert, must roll both back. It catches the delete moved to a later write and to an earlier one.
 - A future `Forward` must not reach `SendViaOutbox` as it stands, or it clears the target chat's draft. It needs a
   write without the delete.
+- From the maintenance break (V2-429, 2026-12-08), suggested by V2-198: the timeline benchmark
+  (`core/store/timeline_bench_test.go`) builds a 50k-message chat with replies and no reactions; seed a reacted window
+  beside the first snapshot, so the reactions join is measured where it costs.
 
 ## Slices
 

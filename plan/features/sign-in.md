@@ -568,6 +568,11 @@ V2-222) built it.
     `server/services/services.go` still mounted `unserved.RegisterChats` while V2-219 needed a real registration.
   - V2-222's log check: ruled in `whatsapp-fidelity`'s "What is wrong" (2026-12-08): a flow's core logs to a sink the
     harness hands it, so a C21 log check stays in the flow.
+  - V2-221, V2-222: `core/harness/app`'s `Host` answers a fixed `Token` after a write or delete unless a test opts into
+    its `Keychain`, and `Keep` takes the session token alone, so a test of another secret's order reads the Keychain
+    from inside `Keep`. A keychain that behaves as one by default (a pointer `Host` whose calls change what it holds),
+    recording every write keyed by `corev1.Secret` in order, would let sign-in's tests watch the session end as the
+    apps' keychain sees it. The owner's to slice with sign-in's next harness need.
 
 ## Slices
 

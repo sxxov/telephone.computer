@@ -577,6 +577,14 @@ Chief architect (joins `conversation`'s per-chat commit filter line, already in 
   - **Built (V2-240): callers.** The Go harness's `app.ReadInbox` asks for `app.InboxWindow` (100, beside
     `TimelineWindow`); iOS `InboxModel` asks for `Tokens.Count.inboxPage` (500). Slices 24 and 25 grow it. Android has no
     `observeInbox` caller yet.
+- From the maintenance break (V2-429, 2026-12-08):
+  - V2-240: `ListInbox`'s cost follows the chats held, not its `LIMIT` (500 rows of 3100 took 22.6 ms, 3000 took
+    29.8 ms, `BenchmarkInboxOfManyChats`): read the query plan of `core/store/queries.sql`'s `ListInbox` and index its
+    order.
+  - V2-234: the fake phone serves only the primary's own messages (`ServePhoneMessage` refuses any other sender), so no
+    flow over it shows an unread count; `core/flows/appsends/chatorder_test.go` runs over `network.Connector` for lack
+    of a `ServeContactMessage` (a DM from a second JID). The first slice that needs an arrival in a flow adds it to
+    `core/harness/phone`.
 
 ## Slices
 

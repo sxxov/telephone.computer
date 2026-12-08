@@ -383,6 +383,7 @@ The core and server slices below need none of them.
   - (b) No entitlement: the muted message lands passive in Notification Center, which WhatsApp would not list.
   - (c) No entitlement: it alerts like any other.
   - Undo: one flag in the extension. Meanwhile I build (b).
+  - Ruled (owner, 2026-12-07): (b), no entitlement; the message lands passive in Notification Center.
 - **Owner: may a network's push ciphertext be relayed to the phone unchanged?** (V2-26; this changes NO-4 and T6.)
   - (a) No, as today. Meta accounts connect for `refreshFor` on each doorbell, which costs seconds of radio and
     extension time. Undo: nothing.
@@ -391,12 +392,72 @@ The core and server slices below need none of them.
     base64, past FCM's 4 KB data limit, so some pushes could not be relayed. Undo: drop a field and RFC §8.3's Web push
     row.
   - Meanwhile (a), and `more-networks` measures Meta's background sync with `{}`.
+  - Ruled (owner, 2026-12-07): (b), yes. Gateways carry bytes only the phone's keys open; NO-4 becomes "nothing the
+    server or a gateway can read" (`docs/product.md`'s NO-4 and C154 amended 2026-12-07); pushes over FCM's 4 KB
+    fall back to connecting. The security engineer updates T6.
+  - Chief architect: this ruling contradicts the locked RFC, which has the relay keep nothing of a push: §2 (line 236,
+    "content-free pushes"), §5.8 steps 3 and 4 (lines 607-610: the doorbell "carries nothing of the network's push"),
+    §7.7's push relay (line 1126, "keeps nothing of the push") and §8.3's web-push row (line 1298, the body "dropped
+    unread"), and line 1948 again. Rule how those rows carry the ciphertext, and the over-4 KB fallback, before a slice relays it.
+  - Ruled (chief architect, 2026-12-08): the push travels inside a doorbell that is rung at once, never at rest, and
+    each network package says how its connector reads it. Checked: mautrix-meta opens a relayed push itself, but its
+    `PushKeys.Decrypt` reads draft web push (`aesgcm`), whose salt and server key travel in the `Encryption` and
+    `Crypto-Key` headers, not in the body (`messagix/pushcrypto/decrypt.go`), so the body alone opens nothing.
+    mautrix-whatsapp makes web push keys, but nothing upstream opens its web push, and its `ConnectBackground` reads
+    only JSON that is already open, returning the decode error for anything else (`connector/client.go:346-355`). The
+    design:
+    1. Server. The relay reads the body (to `RelayBytesMax`) and the three headers web push encrypts with
+       (`Content-Encoding`, `Crypto-Key`, `Encryption`), each bounded and copied unparsed, and rings the endpoint's
+       device in the request, through the same send the deferred doorbell uses, with them in the doorbell. Nothing of
+       the push is written. The deferred row stays the content-free doorbell, written as today when the push does not
+       fit the gateway or the at-once ring fails; a doorbell without the push means "connect", as today. Only
+       content-free rings fold.
+    2. Size. Each gateway package holds its own payload limit (FCM's data payload and APNs' payload, 4 KB each) and
+       refuses an encoded doorbell over it before sending, with its own typed error; the relay then rings the
+       content-free doorbell. The relay does no size arithmetic of its own.
+    3. Schema. `api.v1.Doorbell` gains the push as one message (the body and the three header values), bounded from
+       `RelayBytesMax` and the header bounds. Its sensitivity class is the contracts and security engineers' pick,
+       and must give two properties: nothing logs it, and nothing writes it to disk. `CONTENT`'s rules give both;
+       `SECRET`, a credential's class, gives only the first. `server.v1.Doorbell`, the deferred payload, gains
+       nothing.
+    4. Core. `core/doorbell` stays the boundary and still never passes on the OS payload: it validates the doorbell
+       and gives the push field alone to the named account's network package. `bridge.Network` gains the function
+       that turns it into its connector's `RawData`, `{}` when the doorbell has none. Meta's gives mautrix-meta's
+       relayed form (`pushcrypto.WebPushData`). WhatsApp's gives `{}` until a carried mautrix-whatsapp patch opens a
+       relayed web push with the login's own push keys, as mautrix-meta does, never a decrypt in our code; that patch
+       is written only once a recorder-build capture shows what WhatsApp's push holds and track N shows that an
+       unanswered `pn` costs deliveries.
+    5. Apps. Android keeps the doorbell in memory, never in WorkManager's `Data`; iOS's extension hands it to `Wake`
+       as today.
+
+    RFC amended now: §2's Notifications line, §2.1's T6 row (the promise; the residual, gateways seeing each push's
+    size and timing, is the security engineer's to state in product.md's T6), §4's diagram, §5.6's doorbell sentence,
+    §5.8's steps 3 and 4, §7.7's push relay, §7.8's durable doorbells, §8.3's web-push and OS-push rows, and
+    Appendix A; §16 records that this supersedes the 2026-11-04 rulings that a doorbell carries nothing of the push and
+    that `RawData` is always `{}`. Slices are yours to cut: the server (schema commit first, then the relay and the
+    gateways' limits), and the core (`core/doorbell` and the per-network function), which lands with or after
+    `more-networks` slice 1, since Meta is the first connector that opens its push.
 - **Owner: CN-5's reminder.** product.md says "every 12–14 days the app reminds", and RFC §5.3 says the same.
   - (a) A fixed reminder every 12–14 days, which nags people who open WhatsApp daily.
   - (b) Remind only when WhatsApp reports the primary phone unseen for 12 days: Beeper's bridge state, which never
     fires for an active phone.
   - Undo: (b) to (a) adds one timer.
   - Slice 15 waits on this answer, uncarded; (b) is my recommendation.
+  - Ruled (owner, 2026-12-07): (b), only when WhatsApp reports the phone unseen for 12 days, as Beeper does. CN-5 and
+    C130 amended 2026-12-07.
+  - Chief architect: §5.3's C130 policy in the locked RFC (`docs/architecture/rfc-v3.md` line 424) still names "the
+    12–14-day 'open WhatsApp on your phone' reminder, as a local notification". Rule its rewording to the owner's (b)
+    before slice 15 is carded.
+  - Ruled (chief architect, 2026-12-08): RFC §5.3's last C130 bullet now reads: the "open WhatsApp on your phone"
+    reminder, a local notification only while the account's network reports its primary phone unseen, as Beeper shows
+    it; no timer of ours. Checked: mautrix-whatsapp's `FillBridgeState` sets its `wa-phone-offline` error, with
+    bridgev2's `open_native` user action, once the phone has gone 12 days unseen (`connector/phoneping.go:31-60`), and
+    today `SendBridgeStatus` keeps only the state event and the name (`core/bridge/bridge.go#SendBridgeStatus`).
+    `whatsapp-fidelity`'s slice 17 (V2-264, todo) already stores that as the account's reason, `PHONE_OFFLINE`, mapped
+    inside `core/networks/whatsapp` by a function `bridge.Network` carries. So slice 15 needs V2-264 and reads the
+    reason; Design 5's and slice 15's `wa-phone-offline` would put a network's word in `core/notify`, which RFC §5.3
+    forbids outside `networks/`, and a second store of the bridge state would be a second owner. Slice 15 may be
+    carded now, needing slice 8 (V2-337) and V2-264.
 - **Owner (at O-6): what an empty iOS doorbell shows.** Once a linked account's pushes ring at once (slice 10), a burst
   can bring a doorbell whose message an earlier one already posted, and without the filtering entitlement the
   extension must show something.
@@ -405,17 +466,23 @@ The core and server slices below need none of them.
     Notification Center.
   - (c) Request the filtering entitlement (the muted-chats Owner line's (a)) and show nothing.
   - Undo: one branch in the extension. Meanwhile slice 19 builds (b), and records what iOS shows.
+  - Ruled (owner, 2026-12-07): (b), the same line, passive and silent, as built (slice 19).
 - **Owner: what a person sees when an account is refused at the cap of 8.** The ninth account on one phone links but
   gets no doorbell.
   - (a) Nothing; it notifies only while the app is open.
   - (b) A line on the account's row in Settings' Chat apps: "Notifications off: too many accounts on this phone".
   - Undo: one row state. Meanwhile (a), with the refusal kept in the core so (b) can read it.
+  - Ruled (owner, 2026-12-07): (b), a line on the account's row: "Notifications off: too many accounts on this phone".
 - **Owner: register the v3 Android app (`computer.telephone.messenger.v3`) in the Firebase project.** That is a console
   step, and `android/` has no `google-services.json`. Slice 13 waits on it.
 - **Owner: what does WhatsApp on iOS show with "Show Preview" off?** One look on your phone. Meanwhile the
   notification shows the chat's name and "New message"; v1 showed a count (C61).
+  Ruled (owner, 2026-12-07): it shows the sender (the chat's or the person's name) and no text, for example "New
+  message". So `sender_name` stays; only the text goes.
 - **Owner (already asked, V2-68): does a reply from a notification mark the chat read?** Slice 22 waits on it. Whether
   to offer Reply at all is parity (C150), so slice 22 first records WhatsApp's actions on each OS.
+  Ruled (owner, 2026-12-07): yes, it marks the chat read up to the reply (the product steward still checks WhatsApp
+  first).
 - **Slice 6 (V2-329) shapes, decided by the contracts engineer.** (a) The chat's group flag is
   `ChatNotification.kind`, inbox's `ChatKind`, not a new `group` bool: the enum exists once. (b)
   `RemoveNotifications` takes `repeated RemoveNotificationsRequest.Chat { chat_key }`, since the plugin refuses a

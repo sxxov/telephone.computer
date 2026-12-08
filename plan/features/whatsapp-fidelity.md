@@ -68,9 +68,9 @@ the carried patches below.
 - **Removals.** Every redaction of a part goes through `Connector.erase`, and `writeRedaction` is the one place a
   removal is known, three ways: `DontRenderPlaceholder` (a delete for me, a disappeared message) deletes the part's
   row (`DeleteMessagePart`); a raw `com.beeper.view_limited` marks a view-once part opened (`MarkPartOpened`);
-  anything else keeps a tombstone (`DeletePart`: `deleted`, content cleared). The message's reactions go once none
-  of its parts is left live, or when a view-once is opened (`DeleteMessageReactions`), and `ForgetCopiesOf` clears
-  each reply's copy; the WAL is truncated after
+  anything else keeps a tombstone (`MarkPartDeleted`: `deleted`, content cleared). The message's reactions go once
+  none of its parts is left live, or when a view-once is opened (`DeleteMessageReactions`), and `ForgetCopiesOf`
+  clears each reply's copy; the WAL is truncated after
   (`TestADeletedMessagesTextLeavesCoreSQLiteAndItsWAL`). A remove whose target the phone never held redacts the
   target's deterministic event id (mautrix-go 0002), so replies still forget it. A redaction of a reaction deletes its
   row. mautrix-whatsapp 0011 and mautrix-go 0005 set the placeholder flag for a delete for me and a disappeared
@@ -180,9 +180,6 @@ the carried patches below.
 - **The app's message summary cannot express an opened view-once part.** The store marks the part opened
   (`MarkPartOpened`), but `core/store/summary.go` serves the media kind only. Line for `conversation` and
   `media-and-chat-info`: carry the opened state through to the bubble.
-- **The two part-deletion query names obscure which one leaves a row.** Slice 14 (V2-94), which adds the third
-  reader of tombstones, renames `DeletePart` to `TombstonePart` and `DeleteMessagePart` to `DeletePart` with their
-  callers.
 - **The fake serves almost nothing a contact does.** `ServePhoneMessage` takes only the primary's own DMs, every
   `Serve*` refuses while the companion has no socket, and there are no calls, typing, groups or group receipts. So
   slices 9, 11, 12 and 16 test at the Matrix side against a stand-in network, and slices 26 to 28 bring the fake up
@@ -355,6 +352,29 @@ the carried patches below.
   Answered (mautrix-engineer, 2026-12-07): the local-only delete and its prompt are `sending`'s; slice 19 still waits
   on the chief architect's half, and when it lands the prompt's sentence about the primary goes.
 - Chief architect: the behaviour tests in `core/networks/whatsapp/history_test.go` (delete for me, disappearing, delete for everyone, the first read) belong in `core/flows/` by proposal 0029, as V2-251's review did for its own. They use `linkHistory`'s pairing-history fixtures, and a flow cannot read the core's log, so a move loses their "nothing logged an error" checks. My proposal: promote `linkedHistory` and `pushReceived` to `core/harness/phone`, and give the harness a log sink a flow can assert empty of errors (`add-tool-test`), then move the four in one slice (32). Is the log sink in the harness allowed, or do the moved tests drop that check? Rule before slice 32; until then new slices put behaviour tests in `core/flows/`.
+  Ruled (chief architect, 2026-12-08, V2-429, which also answers V2-68's and V2-222's suggestions): allowed, and as
+  proposed. The moved tests keep their checks: `core.New` takes its log's writer from its caller (`core/api` hands it
+  `io.Discard`, a flow `sink.New(t)`), and `core/core.go`'s package variable `logOutput` goes, so no flow shares one
+  process-wide writer with another. `linkedHistory` and `pushReceived` move to `core/harness/phone`, where any
+  WhatsApp flow after pairing finds them. Slice 32 does both, and with them promotes the "start a core over the fake's
+  WhatsApp and link it by code" setup that `core/flows/phonesends` (`linkCore`), `appsends` and `linking` each repeat
+  (V2-251's suggestion) to one harness helper; not `core/harness/app`, which `core`'s own tests import.
+- From the maintenance break (V2-429, 2026-12-08), for `core/harness/phone`; the first slice that needs each builds it:
+  - V2-246: the fake answers a `privacy` get with 501 (`phone.go` `answerInfoQuery`), so `MarkRead` never sends
+    `read-self`; answer it with settings a test can set.
+  - V2-250: a test that has the primary send a message it makes hand-builds `MessageInfo` and the `DeviceSentMessage`
+    envelope (`history_test.go` `sendFromPhone`); a `Phone` method taking a chat, an id and a message would build both
+    and leave `ServePhoneMessage` to replays.
+  - V2-110: `serveSession` routes each query through a nested switch on xmlns and child tag; the next slice to add an
+    IQ makes it a table of (xmlns, child tag) to handler, so each later IQ is one row.
+- Doubt (chief architect, V2-429, 2026-12-08), to prove by replay before any fix: bridgev2 keeps a reaction's sender as
+  a reference to a ghost row, and refuses to save a reaction whose sender has none (foreign keys on, as the app opens
+  the network's database). mautrix-whatsapp sends the user's reaction as their LID everywhere but a phone-number DM
+  (`handlematrix.go` `PreHandleMatrixReaction`), while a group's members are keyed by its addressing
+  (`chatinfo.go` `wrapGroupInfo`, `pcp.JID`). In a phone-number-addressed group, before any LID chat has made the
+  user's LID ghost row, the reaction may go to WhatsApp unsaved: the same reaction then goes twice, and taking it back
+  finds nothing to remove. The core/bridge tests met exactly this with a chat that named no members. If a replay shows
+  it, the fix is upstream's (AGENTS.md), and the mautrix engineer checks upstream first.
 - Chief architect, with the security engineer: V1-14's redelivered edit (slice 24) needs the fake to open an edit re-sealed under the scrubbed recording's synthetic `messageSecret`, which today's whatsapptest strips before a send. Keeping that synthetic secret in a recording and in the fake: allowed, or does the replay build its own secret at run time? Rule before slice 24.
 
 ## Slices
@@ -395,7 +415,6 @@ windows or a recording); every other slice runs on the small model.
 - **14. A reply that arrives after its target's delete keeps no copy** (V2-94). Opus: the erase path.
   - `writeRedaction` of a target the chat never held records its chat and source id in a `deleted_message` table;
     `HoldsDeleted` reads it beside tombstones; an account's erase deletes its rows.
-  - In the same change, `DeletePart` becomes `TombstonePart` and `DeleteMessagePart` becomes `DeletePart`.
   - Done when an L1 test deletes an unheld target, then backfills an older reply to it, and the reply holds no copy.
   - Must not change: the table holds ids only; mautrix-go 0002's redaction of the deterministic id.
 - **15. bridgev2's Stop right after Start stops the disappearing loop** (V2-118). Opus: upstream.

@@ -300,6 +300,7 @@ between.
   (stronger for C21) and changes ME-3 and ME-6's wording, or (b) kept as invalidated history, struck through for its
   owner, which keeps derived text of a message the user deleted? Undoing (a) later is a migration plus one query;
   undoing (b) means purging rows. I build (a) meanwhile.
+  Ruled (owner, 2026-12-07): (a), deleted outright, as built.
 - Owner: O-20, asked 2026-11-04: (a) approve V2-40's paid eval run, a few dollars on your key; or (b) defer it,
   so slices 1 to 7 still land but no prompt change (slice 8's calendar cut) can merge, and G1 has no quality
   evidence. Nothing else here waits on it.
@@ -312,6 +313,18 @@ between.
 - Owner: put `OPENAI_API_KEY` on staging-v3 as a Fly secret. C133 already authorizes staging's spending on your key;
   setting the secret is an account action. Slice 2 makes the key required outside dev, so the staging deploy waits on
   it.
+- Note (product steward, 2026-12-08), for admission (`admit.go`, slice 19), which counts the Space's month:
+  - Ruled (owner, 2026-12-08), on `suggestions`' metering line: Generate and Ask use a bigger model and count as five
+    messages each, plus a count for each tool call that fetches memory ("they should use a bigger model, count 5x
+    plus per tool-call to get memory"). BI-4 and C134 are amended; how many messages one memory-fetching call counts
+    as, and what Generate and Ask do once the month is spent, are **Pending** the owner on BI-4.
+  - Ruled (owner, 2026-12-08), from the steward's SP-4 question: a Space's shared memories on the phone follow its
+    chats: kept at sign-out, removed when a different account signs in ("lifecycle follows chats, removed if
+    different account signs in"). SP-4 and ID-7 are amended. This file's Design keeps no memory text on disk, so what
+    "kept" covers on the phone (marks, held options) is the owners' to say, with `sign-in` and `account-erasure`.
+  - Ruled (owner, 2026-12-08): a Space starts free and the plan only upgrades it (`spaces-and-billing`'s first Owner
+    line). Whether a free Space is memorised, and with what allowance, is **Pending** the owner on SP-1; until then
+    admission funds only a paid Space, as built.
 
 ## Slices
 

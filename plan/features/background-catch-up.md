@@ -277,6 +277,31 @@ Slice 6 measures what can be measured before then.
     and visible, and it can be cancelled from the banner. About two sessions per platform; undone by deleting the
     request.
   - (c) (b) for the memory import too. That is a long, mostly unattended job, so its banner would sit for hours.
+  - Ruled (owner, 2026-12-07): (c), for work the user started (iOS's progress banner, Android's user-initiated job),
+    and for the memory import too, even when its banner shows for hours.
+  - Chief architect: your `URLSession` ruling (2026-12-04) has slice 2's commit (V2-359) rewrite RFC §5.6's Long
+    import row (`docs/architecture/rfc-v3.md` line 552) as the long Wake's, with `BGContinuedProcessingTask` out
+    until this line picked (b) or (c). The owner picked (c): rule how the row names iOS's progress banner and
+    Android's user-initiated job (the row names WorkManager), for the memory import too, before those slices are
+    carded.
+  - Ruled (chief architect, 2026-12-08): `BGContinuedProcessingTask` stays in RFC §5.6, and the part of my 2026-12-04
+    `URLSession` ruling that took it out of the Long import row is superseded; the rest of that ruling stands. The row
+    now names two hosts for the one long `Wake`, so the core has one run and the OS decides only how visible it is.
+    Quiet runs stay on `BGProcessingTask` and WorkManager. Work a person started on screen (a link's import, a chat's
+    "load everything", and the memory import when its chats are shared or it is resumed) runs under the system's
+    progress UI: `BGContinuedProcessingTask` on iOS, and from API 34 a user-initiated job on Android (JobScheduler,
+    with its notification). Below API 34 (`minSdk` is 24) the run stays quiet, as today. The banner's numbers come
+    from the core's observed queries (RFC §8.4), never from a count in Swift or Kotlin. Our rule, whatever the
+    platforms allow: a continued task or job is submitted only from the person's action on screen. When one ends
+    before its work does, the quiet runs carry on; whether it may be submitted again from the background waits on
+    slice 6, and until then it is not. Two constraints on your slices. First, how the adaptor hands the foreground run
+    to the long `Wake` when the app leaves the screen with a user-started run held, with no `Background` disconnecting
+    in between, is your design, in a lifecycle slice before the two platform slices. Second, those slices wait on
+    slice 6's facts (the launch handler on iOS 26, free provisioning, whether the banner can be cancelled, Android's
+    rules for these jobs); the RFC row names the mechanisms, and if a fact differs, the row changes in that slice. Since no background uploader or window file was ever built, the RFC now says so: the Long import row, the
+    Background row's uploader, the window-file bullet and §5.4's `upload` line are written, and V2-359's RFC edit is
+    only §5.6's adapter paragraph, which lands with its behaviour. The Outcome's "No banner or notification of ours says that work is running" is now
+    false, and yours to rewrite.
 - **V4-13's done condition and edge.**
   - "A long import advances across backgrounding on both platforms, with the numbers recorded" names no device, account
     or number. The Outcome replaces it.

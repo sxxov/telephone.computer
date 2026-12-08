@@ -151,6 +151,17 @@ already has `allowBackup="false"` and both backup rule files (V3-11's C102 part,
 
 ## What is wrong
 
+- **V2-196 is blocked on Swift lifecycle submission.** The core records arrival synchronously in
+  `core/api/api.go:69`. The generated `LifecycleServiceClient` and `CoreTransport.unary` hop to the generic
+  executor before `GoCoreTransport.call` invokes that entry point. An adaptor can drop a queued Background on its
+  own actor, but a Background already past that check can still arrive after a newer Foreground and disconnect a
+  visible app. The iOS Simulator target's Swift SIL shows the hops. In a macOS probe of the actual generated client
+  with a recording transport, two ordered main-actor `Task.immediate` calls reversed at transport entry in 12 of
+  10,000 trials. Waiting for the Background answer to ensure arrival would delay the very Foreground meant to end it.
+  The chief architect and contracts engineer need to settle a Swift lifecycle boundary that submits synchronously
+  through `ApiCore.call` and delivers the answer asynchronously. The generated fake needs the same contract so its
+  tests can distinguish hand-off from completion. See the V2-196 dispatch hand-off for the reproducer.
+
 - **V3-01 tooling and custody evidence (2026-12-05).** The generated `PlatformHost.timeZone()` signature is
   mandatory, but SwiftLint's `verb_name` flags its witness (`ios/Packages/Platform/Sources/Platform/DeviceHost.swift:62`
   in the slice patch). Proposal 0029 already exempts interface witnesses. The tooling owner needs to settle how that
@@ -161,6 +172,25 @@ already has `allowBackup="false"` and both backup rule files (V3-11's C102 part,
   and the injected keychain errors passed. Settle the signed keychain test host and directory protection measurement
   with the security engineer. The build and empty-inbox launch passed. See the V3-01 dispatch hand-off.
   Ruled (chief architect, 2026-12-07): taking the tooling and security engineers' parts, (1) the witness is fixed at its source, not exempted. `PlatformHostService.TimeZone` is the one host RPC whose name is not a verb, and lint.yml's source exemptions are for protocols the app does not declare, while this one our schema declares; renaming it `ReadTimeZone` (with `ReadTimeZoneRequest` and `ReadTimeZoneResponse`, as buf's STANDARD lint wants) gives a verb in Go, Swift and Kotlin at once and adds no exemption, and a later host RPC named without a verb is caught at its witness the same way. It is V3-01's first commit, a schema commit through `mise run gen` with every caller and twin (the core, its harness, codegen's dispatch test and wire goldens, Android's `DeviceHost.kt`, and both apps' tests); `schema/core` is outside `buf breaking`. (2) The real keychain round trip runs in a hosted unit-test bundle: a test-only empty host app in `ios/project.yml`, signed to run locally on the Simulator with no team (not the Telephone app, whose `App.init` starts the core), holding only the real-keychain tests: write, read, delete, Missing, and the item's `kSecAttrAccessible` read back as after-first-unlock-this-device-only. The injected-status seam and the data directory's tests stay in the package runner. The Simulator implements no Data Protection, so no host reads a class back there: the Simulator test proves existence and backup exclusion, and the class's readback joins this feature's device proof before G4, stamped by the security engineer, not a merge condition. If the hosted bundle still answers -34018, an entitlements file with the default access group comes first; only a need for an Apple team becomes an Owner line (an account), and the real round trip is never dropped. If the Simulator returns no `kSecAttrAccessible`, that one assertion joins the device proof.
+  Built (V3-01, 2026-12-07): the hosted bundle (`KeychainHost` and `KeychainTests`) passed on the iPhone 17 Simulator
+  with no entitlements file, and the Simulator does return `kSecAttrAccessible` (after-first-unlock-this-device-only),
+  so only the directory's protection class is left for the device proof. One departure from the ruling's letter: the
+  bundle has its own XcodeGen spec, `ios/Packages/Platform/HostedTests/project.yml`, written into `.build/ios-keychain`
+  as `ios/Benchmark`'s is, not targets in `ios/project.yml`. There, `tools/lint/tasks`' rule that any xcodebuild of
+  `Telephone.xcodeproj` builds the app (for `tools/cmd/https`) refused the task, and the project resolves CoreBinding,
+  so a keychain test needed a gomobile bind. The ruling's substance holds: an empty signed host, never the Telephone
+  app. For the chief architect (V3-01 review, 2026-12-08): amend ruling (2) to allow the separate spec. Its place
+  stays beside its sources: `ios/Benchmark/project.yml` is the closer precedent (a test host's own spec, its project
+  written into `.build`), where `ios/catalogue.yml` writes its project into `ios/` beside the app's; say if it should
+  move to `ios/keychain.yml` instead.
+  Decided, as owner: (a) the start sequencing is `CoreStart` in `ios/Packages/Platform`, Android's `CoreStart.kt`'s
+  twin, tested over `FakeLifecycleService`; slice 3's `LifecycleAdaptor` absorbs it there rather than moving it out
+  of `ios/App`. (b) The package doc sits in `Package.swift`, as every other iOS package's does, not in a
+  `Platform.swift` that would hold an empty type. (c) `DataDirectory.prepare` is v1's `LocalDatabaseDirectory.prepare`
+  step for step (create with the class, set the class, exclude from backup, every call). Like v1 it re-classes no file
+  already inside: in v3 every file is made after the first `prepare` set the directory's class, so each inherits it.
+  (d) The failure screen's title is the app's one literal string, Android's text, until iOS has a string catalogue;
+  its message is the error's `localizedDescription`, which for gomobile's NSError is the Go error's own text.
 
 - **Chief architect:** batch-4 item 8 calls Background's optional deadline "a comment only, no wire", but the
   generated types make it required on both apps: Swift `public var deadline: Date` and `try required(deadline, ...)`
@@ -195,6 +225,7 @@ already has `allowBackup="false"` and both backup rule files (V3-11's C102 part,
   never in iOS's restoration archive, which backups may hold; about one session, undone by deleting it. (c) Always
   reopen the last chat. `docs/product.md` is silent, so C150 makes it WhatsApp on iOS's behaviour, which nobody has
   recorded; one look on the owner's phone settles it.
+  Ruled (owner, 2026-12-07): (b), the last chat after a system kill, Chats after a swipe-kill (Apple's convention).
 - **A longer OS grant for a link in progress waits on numbers** (`linking`'s ruled line). The chief architect ruled
   that the adaptor's background task already keeps a link alive up to `backgroundGrace` on iOS, that a link waiting
   on the person may hold `Background` to the OS's deadline in the core, and that any OS mechanism granting more (as
@@ -253,6 +284,7 @@ already has `allowBackup="false"` and both backup rule files (V3-11's C102 part,
   iPhone, needs a foreground service, which shows a notification in the shade for as long as it runs and needs a
   Play foreground-service declaration. (a) Keep 6 s: the default, built by V2-207. (b) Add the service for the 30 s
   after leaving: a lifecycle row the chief architect rules on before any ticket, on top of (a).
+  Ruled (owner, 2026-12-07): (a), keep about 7 s (V2-207 as built); no foreground service.
 - **Settled with V3-01's rewrite** (kept here as the record of why): V3-01's App Group line is superseded (Design);
   its L6 journey moved to slice 8, since V3-09's harness needs V3-05; the overrun count is dropped (both apps' lint
   refuses every log call, product.md T1, and the core answers `deadlineMargin` early by construction); the "no Swift
@@ -281,6 +313,24 @@ already has `allowBackup="false"` and both backup rule files (V3-11's C102 part,
     yours or the owner's to settle: "OS protection" may already cover a Keystore key.
   - Decided: a failed `Start` shows the core's error text under a fixed title. Start's errors name at most the data
     directory's path, never content (`core/lifecycle/lifecycle.go` `Start`).
+- **From the maintenance break (V2-429, 2026-12-08), for the owner to card or rule:**
+  - V2-179: `Background` disconnects only when `l.connected`, which only `Foreground` sets, so an account whose link
+    connected it before the first `Foreground` stays connected after `Background`: the fake phone received a send
+    after `Background`. Track the connections a link opens when deciding what `Background` disconnects.
+  - V3-01: say which file-protection properties need hardware evidence: the unhosted Platform suite got
+    `errSecMissingEntitlement` (now hosted, `test:platform:ios`), and two Foundation APIs returned no protection class
+    on the iOS 27.0 Simulator, so the class a file gets is proven only on a device.
+  - V2-207: `core/lifecycle/lifecycle_test.go` sleeps `later` (5 s) for every scenario with concurrent calls, even when
+    the foreground probe ended at 3 s and nothing follows, so a case cannot show when its concurrent calls finished;
+    sleep only when a scenario has steps after them.
+- **From slice 9 (V2-214), for the owner of `conversation` and this file.** Built: SwiftUI has no modifier for the
+  content swipe (searched iOS 27.2's SwiftUI interface), so `Platform`'s `popOnlyFromTheEdge()` is a background view on
+  the `NavigationStack` that finds the stack's `UINavigationController` among its host's children and disables
+  `interactiveContentPopGestureRecognizer`, also for a stack born with a screen pushed (the case after a system kill,
+  per the Owner ruling above). Proved by `PopOnlyFromTheEdgeTests` in a real window; no drag was recorded on the
+  Simulator, since `RouteStack` draws `.conversation` as `EmptyView` and no list row links to it, so "a conversation
+  on the Simulator" waits on the route switch and `chat-list`'s row. V2-208 should add V2-214 to its needs and then
+  check the reply drag in the app once a conversation can be pushed.
 
 ## Slices
 
@@ -291,7 +341,7 @@ and 7), then 9 and 10; 8 and 11 wait as each says.
 1. **iOS: the app starts the core and opens on Chats** (V3-01, rewritten). ios-engineer, risk high (the
    keychain host and the data directory's protection are custody; the security engineer reviews).
    - Read: RFC §5.5, §5.6's table, §6.2, §6.3; this file's Design; v1's `LocalDatabaseDirectory.swift` (path above).
-   - Files: new `ios/Packages/Platform` (`Package.swift`, `Platform.swift` with the package doc, `DataDirectory.swift`,
+   - Files: new `ios/Packages/Platform` (`Package.swift` with the package doc, `DataDirectory.swift`,
      `DeviceHost.swift`, tests in `Tests/PlatformTests`); `ios/project.yml` (the package); `ios/App/TelephoneApp.swift`
      (transport, client, `Start` with `dataDirectory` and Info.plist's `TelephoneServer`, root view gated on `Start`,
      `Foreground` on the first `.active`); the `NavigationStack` over `[Route]` and the route switch in `ios/App`;

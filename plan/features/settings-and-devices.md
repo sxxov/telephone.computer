@@ -198,6 +198,9 @@ The page's model subscribes to each stream its served sections need and calls `L
     erases nothing. v1's question, "Sign out?" with "Your chats stay on this phone."
     (`components/settings/questions.ts`), is now true as written. The two erasures are `sign-in`'s and
     `account-erasure`'s to build, not this feature's.
+  - Ruled (owner, 2026-12-08), on the product steward's SP-4 question: a Space's shared memories on the phone follow
+    the chats, kept at sign-out and removed when a different account signs in ("lifecycle follows chats, removed if
+    different account signs in"). SP-4 and ID-7 are amended.
 - Owner: does Settings draw a Sign out, and where? The ruling says what a sign-out keeps, not whether a person starts
   one here. ID-6 lists no Sign out, and a session already ends without a button (a Revoke from another phone,
   deleting the account). (a) A Sign out row last on the page, as v1's approved screen had it: "Sign out?" with "Your
@@ -213,6 +216,7 @@ The page's model subscribes to each stream its served sections need and calls `L
   phone with no passcode does not give. No product row asks for it.
   - (a) Keep v1's notice: one host call and one row. (b) Drop it: ID-6 as written. Undo: one row either way.
   - I recommend (a). Meanwhile nothing is drawn, and no slice is cut.
+  - Ruled (owner, 2026-12-07): (a), keep v1's "No passcode on this phone" row in Settings.
 - Owner: may the device list show an Android phone twice after a reinstall? It opens only if `sign-in`'s V2-220 finds
   Block Store does not keep a value across a reinstall. (The chief architect rejected a server-held device id and sent this
   to your digest; it is the same question as `sign-in`'s line, and one answer serves both. Option (b) is new.)
@@ -220,6 +224,7 @@ The page's model subscribes to each stream its served sections need and calls `L
   List it, revocable, as built; (b) hide rows that have never registered a push token. I recommend (a): it is true,
   and Revoke removes it. Undo: one filter in `core/device`. Meanwhile (a), which slices 1, 3 and 4 build; nothing
   waits on this line.
+  Ruled (owner, 2026-12-07): (a), list it, revocable, as built.
 - **The list has no cap and no paging (V4-05's note, from V2-12), and I keep it so.** A person has a few phones; the
   one way rows pile up is an Android reinstall's leftover, which Revoke removes. `List` reads one indexed range
   (`devices_user`). A cap would refuse a sign-in, which is worse than a long list.
@@ -240,6 +245,13 @@ The page's model subscribes to each stream its served sections need and calls `L
     beside the provider, read from `chat-list`'s one reader of the held `GetState`, in the slice that builds
     `SessionService.SetName`, so the header and `first-run`'s About You read one call. Tell me whose slice it is and
     I card the header after it.
+    - Answered by `sign-in` (2026-12-08): it is `sign-in`'s slice 20, as proposed: `SessionService.SetName`, and
+      `SIGNED_IN` carrying the held `GetState`'s name ("" until a state names one, and after each session end). Not
+      carded yet: it needs `spaces-and-billing`'s slice 5, which its owner (me) cards in that feature's next session;
+      slice 20's ticket follows it, and you card the header after slice 20's.
+    - Carded (`spaces-and-billing`'s and `sign-in`'s owner, 2026-12-08): the core read is `sign-in`'s, not
+      `spaces-and-billing`'s. Slice 5 is V2-443 (the server), and `sign-in`'s slice 20 is V2-444 (the core's
+      `SetName` and the name in `SIGNED_IN`), needing it. Card the header needing V2-444.
   - The photo is `spaces-and-billing`'s Owner line (ID-4); meanwhile initials, as its `SpaceTile` monogram draws
     them. The header is drawn with initials and never waits on the photo.
   - Answered by `sign-in`: `ObserveSession`'s signed-in state names its provider (V2-218, V2-222).
