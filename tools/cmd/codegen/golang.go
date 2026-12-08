@@ -3,9 +3,10 @@ package main
 import (
 	"path"
 	"strconv"
-	"strings"
 
 	"google.golang.org/protobuf/compiler/protogen"
+
+	"telephone.computer/tools/internal/served"
 )
 
 // generateGolang writes the core's dispatcher, one file per Go package: Services, with a field per service; an
@@ -78,10 +79,11 @@ func writeHostClient(g *protogen.GeneratedFile, s *protogen.Service) {
 	}
 	g.P(")")
 	g.P()
-	g.P("// New", s.GoName, "Client is the ", s.GoName, " that call answers: the app binding's PlatformHost, which")
+	constructor := served.FormatHostConstructor(s.GoName)
+	g.P("// ", constructor, " is the ", s.GoName, " that call answers: the app binding's PlatformHost, which")
 	g.P("// takes a procedure name and the request's bytes, and returns the answer's bytes. Each method runs call on a")
 	g.P("// goroutine of its own, and returns once it answers or ctx ends, whichever is first.")
-	g.P("func New", s.GoName, "Client(call func(procedure string, request []byte) ([]byte, error)) ", s.GoName, " {")
+	g.P("func ", constructor, "(call func(procedure string, request []byte) ([]byte, error)) ", s.GoName, " {")
 	g.P("return ", client, "(call)")
 	g.P("}")
 	g.P()
@@ -180,11 +182,11 @@ func writeObservedResponses(g *protogen.GeneratedFile, a *api, streams []*protog
 // streaming methods.
 func writeInterfaces(g *protogen.GeneratedFile, services []*protogen.Service) (unary, streams []*protogen.Method) {
 	ctx := g.QualifiedGoIdent(goContext.Ident("Context"))
-	g.P("// Services is every service of this package, a field each, which Call and Subscribe dispatch to.")
+	g.P("// ", served.ServicesType, " is every service of this package, a field each, which Call and Subscribe dispatch to.")
 	g.P("// The core sets each field to its service's package, or to the service's Unimplemented stub.")
-	g.P("type Services struct {")
+	g.P("type ", served.ServicesType, " struct {")
 	for _, s := range services {
-		g.P(formatServiceField(s), " ", s.GoName)
+		g.P(served.FormatServicesField(s.GoName), " ", s.GoName)
 	}
 	g.P("}")
 	for _, s := range services {
@@ -213,9 +215,6 @@ func writeInterfaces(g *protogen.GeneratedFile, services []*protogen.Service) (u
 	g.P(")")
 	return unary, streams
 }
-
-// formatServiceField returns the field of Services that holds s: its name less "Service".
-func formatServiceField(s *protogen.Service) string { return strings.TrimSuffix(s.GoName, "Service") }
 
 // writeUnimplemented writes each service's Unimplemented stub, which its package embeds so that a method it does not
 // define fails with its procedure's name and errors.ErrUnsupported.
@@ -254,12 +253,12 @@ func writeEntrypoints(g *protogen.GeneratedFile, unary, streams []*protogen.Meth
 	g.P("var ErrUnknownProcedure = ", goErrors.Ident("New"), "(\"unknown procedure\")")
 	g.P()
 	g.P("// Call runs a unary method of services: it decodes request, calls the method and encodes its answer.")
-	g.P("func Call(ctx ", ctx, ", services *Services, procedure string, request []byte) ([]byte, error) {")
+	g.P("func Call(ctx ", ctx, ", services *", served.ServicesType, ", procedure string, request []byte) ([]byte, error) {")
 	g.P("switch procedure {")
 	for _, m := range unary {
 		g.P("case ", formatClientProcedureConst(m), ":")
-		g.P("return unary(ctx, request, &", m.Input.GoIdent, "{}, services.", formatServiceField(m.Parent), ".",
-			m.GoName, ")")
+		field := served.FormatServicesField(m.Parent.GoName)
+		g.P("return unary(ctx, request, &", m.Input.GoIdent, "{}, services.", field, ".", m.GoName, ")")
 	}
 	g.P("}")
 	g.P("return nil, ", goFmt.Ident("Errorf"), "(\"%w %s\", ErrUnknownProcedure, procedure)")
@@ -267,13 +266,13 @@ func writeEntrypoints(g *protogen.GeneratedFile, unary, streams []*protogen.Meth
 	g.P()
 	g.P("// Subscribe runs a streaming method of services, passing each encoded update to send,")
 	g.P("// and returns when the method does.")
-	g.P("func Subscribe(ctx ", ctx, ", services *Services, procedure string, request []byte,",
+	g.P("func Subscribe(ctx ", ctx, ", services *", served.ServicesType, ", procedure string, request []byte,",
 		" send func([]byte) error) error {")
 	g.P("switch procedure {")
 	for _, m := range streams {
 		g.P("case ", formatClientProcedureConst(m), ":")
-		g.P("return stream(ctx, request, &", m.Input.GoIdent, "{}, services.", formatServiceField(m.Parent), ".",
-			m.GoName, ", send)")
+		field := served.FormatServicesField(m.Parent.GoName)
+		g.P("return stream(ctx, request, &", m.Input.GoIdent, "{}, services.", field, ".", m.GoName, ", send)")
 	}
 	g.P("}")
 	g.P("return ", goFmt.Ident("Errorf"), "(\"%w %s\", ErrUnknownProcedure, procedure)")

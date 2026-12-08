@@ -38,7 +38,7 @@ description: Serve a core API service (a `service` in schema/core/v1) from its o
 - `core/account/link_test.go#startLinking`: a service over a bridge the test opens, with no lifecycle.
 - `core/inbox/inbox.go#Service.ObserveInbox`: the smallest service, one stream over two reads.
 - `core/core.go#New`: the one `Services` literal. `core/core_test.go#TestNewServesEveryService`: no field is unset.
-- `tools/cmd/codegen/golang.go#formatServiceField`: how a service's name becomes its field.
+- `tools/internal/served/served.go#FormatServicesField`: how a service's name becomes its field.
 
 ## Done when
 - `mise run check` passes, the depguard `services` rule included.

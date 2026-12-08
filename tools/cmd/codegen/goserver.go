@@ -11,6 +11,7 @@ import (
 
 	"telephone.computer/tools/internal/privacy"
 	"telephone.computer/tools/internal/scope"
+	"telephone.computer/tools/internal/served"
 )
 
 var (
@@ -118,13 +119,13 @@ func (s *server) generateServerFile(f *protogen.File) error {
 		}
 		g.P("}")
 		g.P()
-		impl := formatLowerCamel(svc.GoName)
-		g.P("// New", svc.GoName, "Handler serves srv over Connect, at the path it returns. Its codecs fail a request that")
+		impl, constructor := formatLowerCamel(svc.GoName), served.FormatHandlerConstructor(svc.GoName)
+		g.P("// ", constructor, " serves srv over Connect, at the path it returns. Its codecs fail a request that")
 		g.P("// does not decode without quoting it, and each call whose request the schema bounds reads no more of one than")
 		g.P("// ReadBytesMax: no option replaces either.")
-		g.P("func New", svc.GoName, "Handler(srv ", name, "Server, opts ...", goConnect.Ident("HandlerOption"), ") (string, ",
+		g.P("func ", constructor, "(srv ", name, "Server, opts ...", goConnect.Ident("HandlerOption"), ") (string, ",
 			goHTTP.Ident("Handler"), ") {")
-		g.P("return ", s.connect.Ident("New"+svc.GoName+"Handler"), "(", impl, "{srv}, withFixed(opts)...)")
+		g.P("return ", s.connect.Ident(constructor), "(", impl, "{srv}, withFixed(opts)...)")
 		g.P("}")
 		g.P()
 		g.P("type ", impl, " struct{ srv ", name, "Server }")
