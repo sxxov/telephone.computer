@@ -2,7 +2,7 @@ import Foundation
 
 /// What became of one pick: a file the chat accepts, or why there is none.
 public enum Preparation: Hashable, Sendable {
-    /// The file is in the preparer's directory, ready for `SendAttachment`. A caller that does not send it deletes it.
+    /// The file is in the preparer's directory, ready for `SendAttachment`. A caller that does not send it discards it.
     case prepared(PreparedFile)
     /// Nothing was written.
     case refused(Refusal)

@@ -130,7 +130,7 @@ struct PreparerTests {
             mimeTypes: ["image/jpeg"], maxBytes: 1 << 20, maxWidth: 320, maxHeight: 320, maxDurationMs: 0)
         let preparation = try await preparer.prepare(
             .file(try findFixture("photo.heic")), as: .image, accepting: accepts, previewing: previews)
-        preparer.delete(try #require(preparation.prepared))
+        preparer.discard(try #require(preparation.prepared))
         #expect(try listFiles(data).isEmpty)
     }
 

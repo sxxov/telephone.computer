@@ -99,6 +99,7 @@ dial
 diff
 differ
 disable
+discard
 disconnect
 dismiss
 dispatch

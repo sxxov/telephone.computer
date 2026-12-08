@@ -37,7 +37,7 @@ public struct Preparer: Sendable {
     }
 
     /// Removes a prepared file the caller will not send, with its thumbnail. `SendAttachment` removes a sent one.
-    public func delete(_ prepared: PreparedFile) {
+    public func discard(_ prepared: PreparedFile) {
         for file in [prepared.file, prepared.thumbnail].compactMap(\.self) {
             try? FileManager.default.removeItem(at: file)
         }
