@@ -90,6 +90,24 @@ func TestASecondDeathInOneTestIsReported(t *testing.T) {
 	}
 }
 
+// A child makes no folder, which no cleanup would remove: the one MakeParentDir makes is the parent's, handed through
+// Crash.
+func TestOnlyTheParentMakesTheFolder(t *testing.T) {
+	t.Parallel()
+	dir := MakeParentDir(t)
+	Crash(t, dir, func(t testing.TB, handed string) {
+		if own := MakeParentDir(t); own != "" {
+			t.Errorf("the child made %q", own)
+		}
+		if info, err := os.Stat(handed); err != nil || !info.IsDir() {
+			t.Errorf("the child was handed %q, no folder (%v)", handed, err)
+		}
+	})
+	if dir == "" {
+		t.Error("the parent got no folder")
+	}
+}
+
 // go test splits -test.run at each slash and matches each level of a test's name on its own, unanchored.
 func TestThePatternMatchesEachLevelOfTheNameAlone(t *testing.T) {
 	t.Parallel()

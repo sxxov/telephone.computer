@@ -22,7 +22,7 @@ func TestSearchRebuildResumesAfterAProcessKill(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			path := filepath.Join(t.TempDir(), "core.sqlite")
+			path := filepath.Join(killer.MakeParentDir(t), "core.sqlite")
 			var rowids []int64
 			if _, child := killer.ParseChild(t.Name()); !child {
 				messages := makeNumbered(130)

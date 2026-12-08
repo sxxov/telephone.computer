@@ -414,7 +414,7 @@ func TestASpendLimitKeepsTheWindow(t *testing.T) {
 // restart gives the receipt once each file has had a pass since its boot.
 func TestARestartBetweenTheTwoTransactionsAppliesTheReceipt(t *testing.T) {
 	t.Parallel()
-	dir, bucket := t.TempDir(), t.TempDir()
+	dir, bucket := killer.MakeParentDir(t), killer.MakeParentDir(t)
 	killer.Crash(t, dir, func(t testing.TB, dir string) {
 		h := boot(t, dir, t.TempDir())
 		ctx := h.signIn(t)

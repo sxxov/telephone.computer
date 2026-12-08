@@ -15,7 +15,7 @@ import (
 // clock, as Killed does.
 func TestAWriteThatReturnedSurvivesKillMinus9(t *testing.T) {
 	t.Parallel()
-	path := filepath.Join(t.TempDir(), "core.sqlite")
+	path := filepath.Join(killer.MakeParentDir(t), "core.sqlite")
 	killer.Crash(t, path, func(t testing.TB, path string) {
 		s, err := Open(context.Background(), path)
 		if err != nil {

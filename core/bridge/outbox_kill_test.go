@@ -20,7 +20,7 @@ import (
 // it or not. A send the network had answered keeps the answer. It runs on the real clock, as Killed does.
 func TestASendTheProcessDiedDispatchingIsUnknownAtTheNextStart(t *testing.T) {
 	t.Parallel()
-	dir := t.TempDir()
+	dir := killer.MakeParentDir(t)
 	killer.Crash(t, dir, func(t testing.TB, dir string) {
 		s, err := store.Open(t.Context(), filepath.Join(dir, "core.sqlite"))
 		if err != nil {

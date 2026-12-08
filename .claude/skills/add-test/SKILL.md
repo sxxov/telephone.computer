@@ -28,7 +28,9 @@ description: Write a test of product code, named for the behaviour and placed by
      case may write it;
    - a race: start the racers in the bubble, wait on a `sync.WaitGroup`, and assert the one outcome. An interleaving
      the bubble cannot force is closed by construction, and the commit body shows it failing with its window widened;
-   - kill -9: `killer.Crash(t, path, child)` re-runs the test and kills it after `child`; one death per test;
+   - kill -9: `killer.Crash(t, path, child)` re-runs the test and kills it after `child`; one death per test. Make
+     its folders with `shared/harness/killer/killer.go#MakeParentDir`, never `t.TempDir()`, whose copy in the killed
+     child no cleanup removes;
    - C21: send `sink.Sentinel` as the content; log to `sink.New(t)`, made before the server, so it is checked
      again once the server closes. Check each answer with `sink.FindSentinel`, the log with `sink.Clean(t, w, line)`.
 3. Go output the apps consume: a Go test writes it to `tools/cmd/codegen/testdata/<name>.txt` with `-update` (a case per
