@@ -190,7 +190,7 @@ func buildTimelineRow(read []coredb.ListTimelineAtOrBeforeRow, i int, zone *time
 			Emoji: group.Emoji, Count: uint32(group.Count), Mine: group.Mine,
 		})
 	}
-	// The app words a call; the text a call's row keeps is upstream's English, for the chat list meanwhile.
+	// The app words a call in the timeline; the row keeps upstream's English only for the inbox's preview and a quote.
 	text := row.Text
 	if row.Kind == corev1.RowKind_ROW_KIND_CALL {
 		text = ""
@@ -265,24 +265,21 @@ func buildQuote(row coredb.ListTimelineAtOrBeforeRow,
 	carried := row.QuoteSender != "" || row.QuoteFromMe || row.QuoteText != "" || row.QuoteMediaJson != ""
 	var summary *corev1.MessageSummary
 	var err error
+	kind := corev1.RowKind_ROW_KIND_MESSAGE
 	switch {
 	case row.ReplyTo == "" || held && part.Deleted || !carried && !held:
 		return &corev1.TimelineRow_Quote{Quote: &corev1.TimelineRow_Quote_Empty_{Empty: &corev1.TimelineRow_Quote_Empty{}}},
 			nil
 	case carried:
 		summary, err = buildSummary(row.QuoteSenderName, row.QuoteFromMe, row.QuoteText, row.QuoteMediaJson, false)
-		if err == nil {
-			summary.Kind = corev1.RowKind_ROW_KIND_MESSAGE
-		}
 	default:
 		summary, err = buildSummary(part.SenderName, part.FromMe, part.Text, part.MediaJson, false)
-		if err == nil {
-			summary.Kind = part.Kind
-		}
+		kind = part.Kind
 	}
 	if err != nil {
 		return nil, err
 	}
+	summary.Kind = kind
 	return &corev1.TimelineRow_Quote{Quote: &corev1.TimelineRow_Quote_Message_{
 		Message: &corev1.TimelineRow_Quote_Message{Summary: summary}}}, nil
 }

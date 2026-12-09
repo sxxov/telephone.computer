@@ -70,13 +70,6 @@ func TestSearchFindsMessagesAsSearchtextIndexesThemAndFollowsEditsAndDeletes(t *
 	})
 }
 
-// makeCall returns a call's part as the Matrix side writes it: from its caller, its text upstream's words for it.
-func makeCall(sender string, sortTS int64, text string) coredb.InsertMessageParams {
-	m := makeMessage(sender, sortTS, text)
-	m.Kind = corev1.RowKind_ROW_KIND_CALL
-	return m
-}
-
 // A call's text, upstream's words for it, is never indexed, so a search finds no call. Every change to its row
 // leaves message_fts alone, so it is never told to delete a row it does not hold, which would corrupt the contentless
 // table: no change encodes its text.
@@ -85,10 +78,11 @@ func TestSearchFindsNoCallAndItsRowNeverTouchesTheIndex(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		var encoded int
 		s := openSearchFixture(t, filepath.Join(t.TempDir(), "core.sqlite"),
-			encoder.CopyMigrations(t, Migrations, searchNow), func(int64) { encoded++ })
+			encoder.CopyMigrations(t, Migrations, afterEveryMigration), func(int64) { encoded++ })
 		defer closeSearchFixture(t, s)
 		var rowids []int64
-		if err := s.Write(t.Context(), seedMessages(&rowids, makeCall("alice", 1000, "Incoming call"))); err != nil {
+		incoming := setKind(makeMessage("alice", 1000, "Incoming call"), corev1.RowKind_ROW_KIND_CALL)
+		if err := s.Write(t.Context(), seedMessages(&rowids, incoming)); err != nil {
 			t.Fatal(err)
 		}
 		call := rowids[0]

@@ -14,6 +14,7 @@ import (
 
 	"github.com/mattn/go-sqlite3"
 
+	corev1 "telephone.computer/core/api/gen/core/v1"
 	coredb "telephone.computer/core/store/gen"
 	"telephone.computer/shared/harness/encoder"
 	"telephone.computer/shared/harness/sink"
@@ -36,11 +37,11 @@ func TestSearchSQLKeepsMigrationSevenEncoding(t *testing.T) {
 	}
 }
 
-// A file from before the search rebuild is migrated through searchBeforeRebuild; searchNow, after every migration's
-// name, copies them all, since the rebuild runs today's queries, which name the columns added since.
+// A file from before the search rebuild is migrated through searchBeforeRebuild. The rebuild itself runs today's
+// queries, which name the columns added since, so its fixtures copy every migration (afterEveryMigration).
 const (
 	searchBeforeRebuild = "0010_drop_account_self_id.sql"
-	searchNow           = "9"
+	afterEveryMigration = "9"
 )
 
 func openSearchFixture(t testing.TB, path string, migrations fs.FS, encoded func(int64)) *Store {
@@ -99,12 +100,12 @@ func TestSearchMigrationQueuesANewerFormatBehindTheActiveRebuild(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		path := filepath.Join(t.TempDir(), "core.sqlite")
 		seedPendingSearch(t, path, makeNumbered(130))
-		s := openSearchFixture(t, path, encoder.CopyMigrations(t, Migrations, searchNow, 8), encoder.IgnoreFormat)
+		s := openSearchFixture(t, path, encoder.CopyMigrations(t, Migrations, afterEveryMigration, 8), encoder.IgnoreFormat)
 		if err := s.Close(); err != nil {
 			t.Fatal(err)
 		}
 		var formats []int64
-		s = openSearchFixture(t, path, encoder.CopyMigrations(t, Migrations, searchNow, 8, 9), func(format int64) {
+		s = openSearchFixture(t, path, encoder.CopyMigrations(t, Migrations, afterEveryMigration, 8, 9), func(format int64) {
 			formats = append(formats, format)
 		})
 		defer closeSearchFixture(t, s)
@@ -140,7 +141,7 @@ func TestOpeningALargeSearchIndexSchedulesRebuildWithoutEncoding(t *testing.T) {
 		path := filepath.Join(t.TempDir(), "core.sqlite")
 		seedPendingSearch(t, path, makeLargeChat())
 		var calls int
-		current := openSearchFixture(t, path, encoder.CopyMigrations(t, Migrations, searchNow, 8), func(int64) {
+		current := openSearchFixture(t, path, encoder.CopyMigrations(t, Migrations, afterEveryMigration, 8), func(int64) {
 			calls++
 		})
 		defer closeSearchFixture(t, current)
@@ -182,12 +183,12 @@ func TestSearchKeepsOrderedUniqueMatchesDuringRebuild(t *testing.T) {
 		messages[rebuild.Batch].Text = "matchword sharedmatch 明天 见"
 		messages[129].Text = "matchword sharedmatch 明天见"
 		rowids := seedPendingSearch(t, path, messages)
-		before := openSearchFixture(t, path, encoder.CopyMigrations(t, Migrations, searchNow), encoder.IgnoreFormat)
+		before := openSearchFixture(t, path, encoder.CopyMigrations(t, Migrations, afterEveryMigration), encoder.IgnoreFormat)
 		assertRebuildMatches(t, before, "matchword 明天见", "matchword 明天见", 3, []int64{rowids[129], rowids[0]})
 		closeSearchFixture(t, before)
 
 		var formats []int64
-		s := openSearchFixture(t, path, encoder.CopyMigrations(t, Migrations, searchNow, 8), func(format int64) {
+		s := openSearchFixture(t, path, encoder.CopyMigrations(t, Migrations, afterEveryMigration, 8), func(format int64) {
 			formats = append(formats, format)
 		})
 		defer closeSearchFixture(t, s)
@@ -223,7 +224,7 @@ func TestSearchKeepsTiedRowsInOrderAcrossRebuildRanges(t *testing.T) {
 		messages := makeNumbered(130)
 		messages[0].Text = "matchword"
 		rowids := seedPendingSearch(t, path, messages)
-		before := openSearchFixture(t, path, encoder.CopyMigrations(t, Migrations, searchNow), encoder.IgnoreFormat)
+		before := openSearchFixture(t, path, encoder.CopyMigrations(t, Migrations, afterEveryMigration), encoder.IgnoreFormat)
 		if err := before.Write(ctx, func(q *coredb.Queries) error {
 			account, err := q.ReadAccount(ctx, coredb.ReadAccountParams{Network: testNetwork, LoginID: "account"})
 			if err != nil {
@@ -242,7 +243,7 @@ func TestSearchKeepsTiedRowsInOrderAcrossRebuildRanges(t *testing.T) {
 		want := []int64{rowids[0]}
 		assertRebuildMatches(t, before, "matchword", "matchword", 1, want)
 		closeSearchFixture(t, before)
-		s := openSearchFixture(t, path, encoder.CopyMigrations(t, Migrations, searchNow, 8), encoder.IgnoreFormat)
+		s := openSearchFixture(t, path, encoder.CopyMigrations(t, Migrations, afterEveryMigration, 8), encoder.IgnoreFormat)
 		defer closeSearchFixture(t, s)
 		startSearchRebuild(t, s)
 		assertRebuildMatches(t, s, "matchword", "eightword", 1, want)
@@ -257,15 +258,15 @@ func TestSearchRebuildPassesOverACall(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		path := filepath.Join(t.TempDir(), "core.sqlite")
-		before := openSearchFixture(t, path, encoder.CopyMigrations(t, Migrations, searchNow), encoder.IgnoreFormat)
+		before := openSearchFixture(t, path, encoder.CopyMigrations(t, Migrations, afterEveryMigration), encoder.IgnoreFormat)
 		var rowids []int64
 		if err := before.Write(t.Context(), seedMessages(&rowids, makeMessage("alice", 1000, "matchword lunch"),
-			makeCall("alice", 2000, "matchword call"))); err != nil {
+			setKind(makeMessage("alice", 2000, "matchword call"), corev1.RowKind_ROW_KIND_CALL))); err != nil {
 			t.Fatal(err)
 		}
 		closeSearchFixture(t, before)
 		var encoded []int64
-		s := openSearchFixture(t, path, encoder.CopyMigrations(t, Migrations, searchNow, 8), func(format int64) {
+		s := openSearchFixture(t, path, encoder.CopyMigrations(t, Migrations, afterEveryMigration, 8), func(format int64) {
 			encoded = append(encoded, format)
 		})
 		defer closeSearchFixture(t, s)
@@ -333,7 +334,7 @@ func TestRemovingTextDuringSearchRebuildScrubsItsPostingsAndFile(t *testing.T) {
 					}
 				}
 				rowids := seedPendingSearch(t, path, messages)
-				s := openSearchFixture(t, path, encoder.CopyMigrations(t, Migrations, searchNow, 8), encoder.IgnoreFormat)
+				s := openSearchFixture(t, path, encoder.CopyMigrations(t, Migrations, afterEveryMigration, 8), encoder.IgnoreFormat)
 				defer closeSearchFixture(t, s)
 				startSearchRebuild(t, s)
 				assertIndexedSentinel(t, s, true)

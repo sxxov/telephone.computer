@@ -25,9 +25,9 @@ type rowContent struct {
 //
 // A part is a message unless the network marks it otherwise. A notice is one the network could pass on only in its
 // own words, and is kept as a message is. A call is a part upstream marks with a call action: its media holds the
-// action, which says whether it was by video, and its text keeps upstream's body, which the chat list shows until it
-// words a call itself. Upstream marks other parts with actions too, such as a notice of missing history, so only a
-// call's makes a call.
+// action, which names the call's medium when the network does, and its text keeps upstream's body, so the inbox's
+// preview and a quote show a call by the body upstream sent. Upstream marks other parts with actions too, such as a
+// notice of missing history, so only a call's makes a call.
 func buildContent(c *event.MessageEventContent, raw map[string]any) (rowContent, error) {
 	if action := c.BeeperActionMessage; action != nil && action.Type == event.BeeperActionMessageCall {
 		media, err := json.Marshal(&event.MessageEventContent{MsgType: c.MsgType, BeeperActionMessage: action})

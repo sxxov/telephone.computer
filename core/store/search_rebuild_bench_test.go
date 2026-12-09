@@ -14,7 +14,7 @@ func BenchmarkRebuildStepOfA50kMessageChat(b *testing.B) {
 	ctx := b.Context()
 	path := filepath.Join(b.TempDir(), "core.sqlite")
 	seedPendingSearch(b, path, makeLargeChat())
-	s := openSearchFixture(b, path, encoder.CopyMigrations(b, Migrations, searchNow, 8), encoder.IgnoreFormat)
+	s := openSearchFixture(b, path, encoder.CopyMigrations(b, Migrations, afterEveryMigration, 8), encoder.IgnoreFormat)
 	defer closeSearchFixture(b, s)
 	var durations []time.Duration
 	var next int64 = 7

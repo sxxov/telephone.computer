@@ -119,14 +119,12 @@ func TestAMemoryWindowCarriesNoCall(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		s := coreSQLite.Open(t)
-		call := func(id string, sortTS int64) coredb.InsertMessageParams {
-			m := makePart("alice", sortTS, "Incoming call", id, "", "")
-			m.Kind = corev1.RowKind_ROW_KIND_CALL
-			return m
-		}
+		call := corev1.RowKind_ROW_KIND_CALL
 		var rowids []int64
 		if err := s.Write(t.Context(), seedMessages(&rowids, makePart("alice", 1000, "before", "m0", "", ""),
-			call("call-1", 2000), makePart("alice", 3000, "lunch?", "m1", "", ""), call("call-2", 4000))); err != nil {
+			setKind(makePart("alice", 2000, "Incoming call", "call-1", "", ""), call),
+			makePart("alice", 3000, "lunch?", "m1", "", ""),
+			setKind(makePart("alice", 4000, "Incoming call", "call-2", "", ""), call))); err != nil {
 			t.Fatal(err)
 		}
 		req, err := s.BuildWindowUpload(t.Context(), coredb.ListDueUploadsRow{ChatID: seedChatID, ChatKey: seedKey,

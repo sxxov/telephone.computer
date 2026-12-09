@@ -21,9 +21,10 @@ var errMediaJSON = errors.New("a message part's media does not decode")
 // for the user's own), its text, and its media as media_json holds it. The read that shows it decides whose name
 // senderName is. A part deleted for everyone shows only that it was. Its text is the row's (the body, or a media part's
 // caption); with neither, a document shows its file name and a contact card its contact's name. A call's text is
-// upstream's words for it, which the chat list shows until it words a call itself. classifyMedia is the one place a
-// part's media kind is worked out, so every read that shows one calls this. The read sets the line's kind from the
-// row it read, as each row type holds it.
+// upstream's words for it, kept so the inbox's preview and a quote show a call by the body upstream sent.
+// classifyMedia is the one place a part's media kind is worked out, so every read that shows one calls this. The read
+// sets the line's kind from the row it read: taking the generated enum here would make this a hand mapper between
+// generated types (the audit's mappers rule).
 func buildSummary(senderName string, fromMe bool, text, mediaJSON string, deleted bool) (
 	*corev1.MessageSummary, error,
 ) {
@@ -67,7 +68,7 @@ var capKinds = map[event.CapabilityMsgType]corev1.MediaKind{
 // GetCapMsgType classes it, as bridgev2 does to check a send against a chat's capabilities, so a GIF, a voice note and
 // a sticker are what mautrix's connectors mark as one. A voice note carries its length from its info. A file of
 // text/vcard is a contact card, which mautrix's connectors name <contact>.vcf; any other file is a document. A call's
-// part holds no media, only upstream's call action, which says whether it was by video.
+// part holds no media, only upstream's call action, which names its medium when the network does.
 func classifyMedia(mediaJSON string) (media, error) {
 	if mediaJSON == "" {
 		return media{kind: corev1.MediaKind_MEDIA_KIND_NONE}, nil

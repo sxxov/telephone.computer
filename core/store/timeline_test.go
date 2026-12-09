@@ -158,11 +158,6 @@ const voice = `{"msgtype":"m.audio","info":{"mimetype":"audio/ogg","duration":70
 // videoCall is a video call's media, as media_json holds it: upstream's call action alone.
 const videoCall = `{"msgtype":"m.text","body":"","com.beeper.action_message":{"type":"call","call_type":"video"}}`
 
-func setKind(m coredb.InsertMessageParams, kind corev1.RowKind) coredb.InsertMessageParams {
-	m.Kind = kind
-	return m
-}
-
 // reply is the row each quote case observes: bob's answer to the message "q".
 var reply = makePart("bob", 9000, "Sounds good", "r", "", "q")
 

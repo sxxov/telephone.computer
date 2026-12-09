@@ -102,6 +102,28 @@ func makeMessage(sender string, sortTS int64, text string) coredb.InsertMessageP
 		Text: text, Status: status, Kind: corev1.RowKind_ROW_KIND_MESSAGE}
 }
 
+// completeSummary returns a copy of a case's expected line, or nil for none, with what the case leaves unset as a line
+// of a message of text alone gives it.
+func completeSummary(s *corev1.MessageSummary) *corev1.MessageSummary {
+	s = proto.CloneOf(s)
+	if s == nil {
+		return nil
+	}
+	if s.MediaKind == corev1.MediaKind_MEDIA_KIND_UNSPECIFIED {
+		s.MediaKind = corev1.MediaKind_MEDIA_KIND_NONE
+	}
+	if s.Kind == corev1.RowKind_ROW_KIND_UNSPECIFIED {
+		s.Kind = corev1.RowKind_ROW_KIND_MESSAGE
+	}
+	return s
+}
+
+// setKind returns m as a row of kind: a notice or a call as the Matrix side writes one, its text the network's words.
+func setKind(m coredb.InsertMessageParams, kind corev1.RowKind) coredb.InsertMessageParams {
+	m.Kind = kind
+	return m
+}
+
 // makeNumbered returns n messages from bob, a second apart, whose text is their index.
 func makeNumbered(n int) []coredb.InsertMessageParams {
 	out := make([]coredb.InsertMessageParams, n)

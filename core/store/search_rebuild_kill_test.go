@@ -29,7 +29,7 @@ func TestSearchRebuildResumesAfterAProcessKill(t *testing.T) {
 				messages[0].Text, messages[6].Text, messages[129].Text = "matchword", "matchword", "matchword"
 				rowids = seedPendingSearch(t, path, messages)
 			}
-			migrations := encoder.CopyMigrations(t, Migrations, searchNow, 8)
+			migrations := encoder.CopyMigrations(t, Migrations, afterEveryMigration, 8)
 			killer.Crash(t, path, func(t testing.TB, path string) {
 				calls := 0
 				s := openSearchFixture(t, path, migrations, func(format int64) {
