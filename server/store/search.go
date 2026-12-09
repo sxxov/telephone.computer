@@ -9,6 +9,7 @@ import (
 	tenantdb "telephone.computer/server/store/tenant/gen"
 	"telephone.computer/shared/database"
 	"telephone.computer/shared/logging"
+	"telephone.computer/shared/tokenizer"
 	"telephone.computer/shared/tokenizer/rebuild"
 	rebuilddb "telephone.computer/shared/tokenizer/rebuild/gen"
 )
@@ -17,7 +18,7 @@ import (
 func isSearchRebuildOpen(ctx context.Context, f *database.File) (open bool, err error) {
 	err = f.Read(ctx, func(tx *sql.Tx) error {
 		state, err := rebuilddb.New(tx).SearchRebuildProgress(ctx)
-		open = state.Cursor < state.HighWater
+		open = tokenizer.IsRebuildRangeOpen(state.Cursor, state.HighWater)
 		return err
 	})
 	return open, err

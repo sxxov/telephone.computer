@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"telephone.computer/shared/database"
+	"telephone.computer/shared/tokenizer"
 	rebuilddb "telephone.computer/shared/tokenizer/rebuild/gen"
 )
 
@@ -38,7 +39,7 @@ func RunStep(ctx context.Context, f *database.File, open func(*sql.Tx) Index) (d
 		if err != nil {
 			return err
 		}
-		if state.Cursor == state.HighWater {
+		if !tokenizer.IsRebuildRangeOpen(state.Cursor, state.HighWater) {
 			done = true
 			return nil
 		}
@@ -58,7 +59,7 @@ func RunStep(ctx context.Context, f *database.File, open func(*sql.Tx) Index) (d
 		if err := q.AdvanceSearchRebuild(ctx, cursor); err != nil {
 			return err
 		}
-		done = cursor == state.HighWater && state.Target == state.Desired
+		done = !tokenizer.IsRebuildRangeOpen(cursor, state.HighWater) && state.Target == state.Desired
 		return nil
 	})
 	return done && err == nil, err

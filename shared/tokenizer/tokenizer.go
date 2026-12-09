@@ -159,11 +159,14 @@ func ParseQueryAs(format int64, query string) (Plan, error) {
 	}
 }
 
+// IsRebuildRangeOpen reports whether a rebuild still has a source range (cursor, highWater].
+func IsRebuildRangeOpen(cursor, highWater int64) bool { return cursor < highWater }
+
 // ParseQueryForRanges plans a query for each side of a rebuild's range (shared/tokenizer/rebuild): rows in (cursor,
 // highWater] are matched in source, every other row in target. While no range is open the source plan is empty, and an
 // empty plan matches nothing, so its side never reaches MATCH.
 func ParseQueryForRanges(source, target, cursor, highWater int64, query string) (inSource, inTarget Plan, err error) {
-	if cursor < highWater {
+	if IsRebuildRangeOpen(cursor, highWater) {
 		if inSource, err = ParseQueryAs(source, query); err != nil {
 			return Plan{}, Plan{}, err
 		}
