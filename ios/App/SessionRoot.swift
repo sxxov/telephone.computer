@@ -1,6 +1,6 @@
 import CoreClient
-import Features
 import Platform
+import SignIn
 import SwiftUI
 
 /// SessionRoot is the one place the core's session picks what the window draws: Sign In while signed out, the
