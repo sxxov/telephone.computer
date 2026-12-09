@@ -6,10 +6,13 @@ import (
 	"errors"
 	"log/slog"
 	"reflect"
+	"strconv"
 	"strings"
 	"testing"
 	"testing/synctest"
 	"time"
+
+	sqlite3 "modernc.org/sqlite/lib"
 
 	"telephone.computer/server/llm"
 	"telephone.computer/shared/harness/sink"
@@ -68,10 +71,10 @@ func TestTheLedgerRecordsEveryCallWithoutItsTenant(t *testing.T) {
 			t.Fatal(err)
 		}
 		want := []map[string]any{
-			{"id": int64(1), "at": at, "task": "extract_window", "model": luna, "outcome": "ok", "known": int64(1),
+			{"id": int64(1), "at": at, "task": string(llm.ExtractWindow), "model": luna, "outcome": string(llm.OK), "known": int64(1),
 				"input_tokens": int64(1200), "cached_tokens": int64(800), "output_tokens": int64(90),
 				"reasoning_tokens": int64(40), "cost_micros": int64(310)},
-			{"id": int64(2), "at": at, "task": "embed", "model": embedModel, "outcome": "timeout", "known": int64(0),
+			{"id": int64(2), "at": at, "task": string(llm.Embed), "model": embedModel, "outcome": string(llm.Timeout), "known": int64(0),
 				"input_tokens": int64(0), "cached_tokens": int64(0), "output_tokens": int64(0),
 				"reasoning_tokens": int64(0), "cost_micros": int64(25)},
 		}
@@ -96,8 +99,8 @@ func TestALedgerWriteThatFailsIsLoggedByItsCode(t *testing.T) {
 		NewLedger(f, logging.New(log))(t.Context(), llm.Usage{
 			Tenant: user, Task: llm.ExtractWindow, Model: luna, Outcome: llm.OK, Known: true, CostMicros: 310,
 		})
-		// 1 is SQLITE_ERROR, which a missing table fails with.
-		sink.Clean(t, log, sink.FormatLine(slog.LevelError, NotInLedger)+`,"sqlite_code":1}`)
+		sink.Clean(t, log, sink.FormatLine(slog.LevelError, NotInLedger)+`,"sqlite_code":`+
+			strconv.Itoa(sqlite3.SQLITE_ERROR)+"}")
 		if strings.Contains(log.String(), user) {
 			t.Errorf("the log names the tenant:\n%s", log)
 		}

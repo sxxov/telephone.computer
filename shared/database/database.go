@@ -61,7 +61,8 @@ func (f *File) Write(ctx context.Context, fn func(*sql.Tx) error) error {
 	return nil
 }
 
-// WriteQuiet commits a representation-only change on the writer without waking observers.
+// WriteQuiet commits a change no WaitNextCommit reader needs to see, such as a search rebuild's step or a usage row,
+// on the writer without waking observers.
 func (f *File) WriteQuiet(ctx context.Context, fn func(*sql.Tx) error) error {
 	return Write(ctx, f.writer, fn)
 }
