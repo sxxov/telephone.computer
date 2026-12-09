@@ -11,8 +11,9 @@ A person can say: "I made a Space for my family in under a minute. I picked the 
 and it gave me a link at once, which I shared in our WhatsApp group. Then I upgraded it once through the store, and it
 started memorising. My sister tapped the link, signed in and asked to join, and I let her in from the Space's screen.
 Before anything was spent I could see the price, the seats, this month's messages and the import gift. I can pause the
-import, change the plan, hand the Space over or delete it. When I stopped paying, everything paused and nothing was
-lost." (SP-1 to SP-7, BI-1 to BI-8, HI-3, C12, C46, C134, C138.)
+import, change the plan, hand the Space over or delete it. When I stopped paying, the Space kept its people, its
+memories and its suggestions, made nothing new, and showed a banner asking me to upgrade; nothing was lost. A chat in
+two of my Spaces costs each of them half." (SP-1 to SP-8, BI-1 to BI-8, HI-3, C12, C46, C48, C134, C138.)
 
 **Proof.** Two people, each signed in to a real Google account against staging-v3 (Google on staging is `sign-in`
 slice 11). D8 gives one number, and staging's bypass upgrades the Spaces of a user whose `RegisterChats` carried it
@@ -39,10 +40,12 @@ Every time and every count goes in the closing commit's body. "(B)" marks a line
   On A, the Space screen shows the month's messages used and left, the gift left and the reset date, and B, a member,
   sees the same state, messages and gift (owner, 2026-12-07). After a chat with about 100 new messages is assigned
   and processed, "used" moves by what staging's `space_usage` committed.
-- **Seats and plan change (B).** B's new Space is free: its link takes A's request, and Accept says the Space needs an
-  upgrade. B upgrades to Personal: Accept is still refused (one seat). B changes to Team: Accept goes through. A Team
-  Space with more members than Personal's seats is downgraded: it keeps everyone, shows the banner and refuses the
-  next accept (BI-3).
+- **Seats and plan change (B).** B's new Space is liminal: it shows the upgrade banner, its link takes A's request,
+  and Accept says the Space needs an upgrade. B upgrades to Personal: the banner goes, and Accept is still refused (one
+  seat). B changes to Team: Accept goes through. A Team Space with more members than Personal's seats is downgraded: it
+  keeps everyone, shows BI-3's banner and refuses the next accept.
+- **One Space waiting at a time.** With a never-upgraded Space of A's in hand, A's "+" opens that Space's Plan screen,
+  not a second Space (SP-8).
 - **Roles.** A makes B an admin. B sees usage and seats but no plan control. A's Transfer shows the subscription line
   first (SP-6). The last owner cannot leave.
 - **Sharing follows assignment.** A takes a chat out, and B loses that chat's memories at once on the server. B's
@@ -50,8 +53,13 @@ Every time and every count goes in the closing commit's body. "(B)" marks a line
   chat out: the Space now lists the rest one by one (C12).
 - **Asked to join, told at once.** B asks to join A's Space; A's phone posts one notification, and tapping it opens
   the Space (owner, 2026-12-07; slice 23).
-- **Lapse and return (B).** Cancel in Play's sandbox. When the period ends, the Space reads paused. Resubscribe: it
-  resumes with nothing lost (BI-6).
+- **Lapse and return (B).** A is a member of B's Team Space and assigns one of A's chats to it, and its options are
+  made (B links no network, so A's chat is the Space's only source). Then B cancels in Play's sandbox. When the period ends,
+  the Space is liminal again: the banner shows (Upgrade to B alone), A is still a member, the options already made
+  still show, and no new memory or option is made. B removes A, and A's new request through the link waits. B
+  resubscribes: the banner goes, the request can be accepted, and nothing was lost (BI-6, SP-8).
+- **Shared costs.** A puts one chat in two of A's upgraded Spaces; after about 100 new messages are processed, each
+  Space's `space_usage` moved by half of them (BI-4; slice 29).
 - **Restore (B).** Reinstall, sign in, tap Restore purchases on the Plan screen: the Space reads paid with no new
   order (BI-7).
 - **The art director passed** every Spaces screen on both platforms, in light and dark, at the largest text size.
@@ -112,7 +120,11 @@ As built on main at 137ea1724, by layer; since then only V2-239 (the core's read
   mechanism is this feature's.
 - Account deletion refuses a Space owner (`server/identity/delete.go`). The screen that says so is
   `account-erasure`'s, and its OWNS_SPACE button opens this feature's Space screen.
-- Not built: BI-6's deletion 30 days after a Space stops paying. Authz already pauses a lapsed Space's reads.
+- A lapsed Space loses every read and every call to a model: `authz` decides them all by "an active entitlement"
+  (`ListFunding`'s join on `entitlements.until`). So today its stored options and its memories vanish from its
+  members' phones (`suggestions`' core drops held options once `Get` is refused), which BI-6 and SP-8 now forbid, and
+  its link still accepts up to its last plan's seats, which SP-8 forbids too. Nothing deletes a lapsed Space, which
+  is now BI-6's rule.
 
 **Core.**
 - `core/sync` holds `GetState` whole in `server_state` (`store.ReadHeldState`), refreshes it by ETag
@@ -153,27 +165,49 @@ screen shows. Split off, billing would be a paywall with no Space, and the Space
   another), so the flow takes what to do at its end from its caller: `RouteStack`'s `NewSpace` shows the Space screen
   (the default), and first run's root hands First Space a New Space that ends back in first run (`first-run`'s slice
   16). Agreed with `first-run`'s line, "`spaces-and-billing` (mine too)": the screens, calls and copy are the same
-  from either door, and leaving Plan with "Not now" leaves a free Space from either.
+  from either door, and leaving Plan with "Not now" leaves a liminal Space, with its banner, from either.
 - A chat may be in several Spaces (SP-2; `space_assignments`, a row per Space and chat). The assign sheet is a list of
-  switches, not a picker. `ChatRow` carries a list of (key, name). The Space that pays is the one the chat was
-  assigned to first among paid ones (C48; `authz.Process`'s Grant names it), and the others reuse its memories with
-  no second charge; a chat first assigned to a free Space is SP-1's Pending (below).
+  switches, not a picker. `ChatRow` carries a list of (key, name). No one Space pays for a chat: its processing is
+  prorated across every paid Space holding it, and all of them reuse its memories with no second charge (BI-4, C48;
+  owner, 2026-12-09). A liminal Space pays nothing and funds nothing ("Shared costs", below).
+- The upgrade banner and its prompt (SP-8; owner, 2026-12-09, G2 and G4) are one component in each design system,
+  because four features draw them: this feature's Space screen, `chat-list`'s view of a Space's chats (its pill),
+  `memories`' Remember this and `history-ring`'s full sync in a chat whose Spaces are all liminal. Its Upgrade opens
+  the route `SpacePlan(space_id)`, this feature's Plan screen for that Space, so no feature module imports another.
 
-**A Space starts free** (SP-1, SP-2, BI-1; owner, 2026-12-08: "it should start off as a free space, the link should
-be minted then. the payment screen only upgrades the space").
+**A Space starts liminal** (SP-1, SP-2, SP-8, BI-1, BI-6; owner, 2026-12-08: "it should start off as a free space,
+the link should be minted then. the payment screen only upgrades the space"; owner, 2026-12-09: a Space not yet paid,
+or whose payment lapsed, is a "liminal space", "like a paid space but with nothing that costs me money"). The word
+"liminal" is this file's, the schema's comments' and the spec's; it never reaches the UI (G2).
 - `Create` takes no plan. The Space is `PLAN_FREE`, unpaid, with no gift; its link is minted during creation: the
   core's `CreateSpace` calls the server's `Create`, then `CreateLink`, and answers the link, so the app makes one call
   and never holds a Space with no link. A retry on the same id mints a fresh link over the lost one (`SetLink` keeps
   one a Space). The server's `Create` answers nothing new.
-- `Space.entitlement` is absent while a Space is unpaid (free or lapsed), and present with no `until` for a grant with
-  no end (the bypass, Enterprise); `SpaceUsage.state` reads unpaid for both, and the plan tells free from lapsed.
-- `PLAN_FREE`'s options hold what a free Space gets, so the owner's answer to SP-1's Pending is one schema edit and no
-  code. Meanwhile (What is wrong): one seat (its owner), no monthly messages, no gift, not sold.
-- Unpaid, it gets no server AI and funds no chat (authz, as built). Requests through its link wait: `RequestToJoin` is
-  not seat-checked, and `AcceptJoinRequest` answers `ErrNoSeat` until the owner upgrades.
+- Liminal is unpaid: `Space.entitlement` is absent, and present with no `until` for a grant with no end (the bypass,
+  Enterprise). `SpaceUsage.state` reads unpaid for both kinds of liminal Space, and the plan tells them apart:
+  `PLAN_FREE` was never upgraded; a lapsed Space keeps its last plan. The cap, New Space's redirect and the banner all
+  read that, and no layer keeps a second flag.
+- `PLAN_FREE`'s options are the ruling, no longer a meanwhile: one seat (its owner), no monthly messages, no gift, not
+  sold.
+- No AI at all: no memorising, reply options, Ask or Remember this, no allowance, and it funds no chat (authz, as
+  built). What it keeps costs nothing: its members read the memories already made by their words alone, never by
+  meaning, and see the options already made (G1; `memories` designs the words-only search, slice 6 opens authz to
+  both reads).
+- Requests through its link wait, never and once upgraded alike: `RequestToJoin` is not seat-checked, and
+  `AcceptJoinRequest` on any unpaid Space answers `ErrNotPaid`, whatever its last plan's seats (SP-5, SP-8; V2-446).
+- One never-upgraded Space a person at a time (SP-8, BI-1). `Create` refuses a second `PLAN_FREE` Space the caller
+  owns (after its idempotency check, so a retry of the same id is never refused); a lapsed Space neither counts nor
+  is capped. New Space never meets the refusal in the ordinary way: with one in hand it opens that Space's Plan
+  screen, which also offers deleting it to start again (G3). A never-upgraded Space lives until its owner deletes it.
+- A lapsed Space keeps its members, its suggestions and its members' memories indefinitely and is liminal again; it
+  is never deleted (BI-6, C49). Nothing in this feature deletes a Space but its owner.
 - The upgrade is a purchase (`VerifyPurchase`), or on staging the bypass, which moves from `Create` to the upgrade: a
   bypass case of `Purchase` naming the plan, honoured only for a user V2-219 allows. One door upgrades a Space.
-- A lapsed Space keeps its last plan and reads unpaid; the app tells it from a free one by the plan.
+- **The banner** (G2): one, on the Space screen (above its sections) and on its pill's view of the chats; Upgrade on
+  it to the Space's owner alone, opening `SpacePlan(space_id)`. In a chat whose Spaces are all liminal, Remember this
+  and turning on full sync show the same words as a prompt, listing each of those Spaces the person owns with its own
+  Upgrade (G4). Its words are drafted below for the owner (What is wrong, the banner's Owner line), and live once in
+  each design system (slice 30).
 
 **Enterprise is set by hand, per contract** (owner, 2026-12-07, L75a: "its monthly quota set per contract", provisioned
 by an operator; 5,000,000 stays the default).
@@ -195,8 +229,8 @@ by an operator; 5,000,000 stays the default).
 1. **Choose Chats.** Select All first, then every chat, as Chats orders them. Continue stays disabled until one is
    chosen (SP-2). Deselecting one under Select All switches to the explicit list.
 2. **Name.** The name (1 to 64 characters, as `space.proto` bounds it) and the icon's colour, with the initial shown
-   live. Continue calls `CreateSpace` once, which creates the free Space and answers its minted link. The person's own
-   name was asked in first run's About You (`first-run`'s (a)), so this screen does not ask it.
+   live. Continue calls `CreateSpace` once, which creates the liminal Space and answers its minted link. The
+   person's own name was asked in first run's About You (`first-run`'s (a)), so this screen does not ask it.
 3. **Invite.** The link, its expiry, Share (the system share sheet) and SP-5's "Anyone with the link can ask to join".
    Continue goes on; the link stays on the Space screen.
 4. **Plan.** Personal, Team and Company. Each shows:
@@ -207,22 +241,31 @@ by an operator; 5,000,000 stays the default).
    - FR-3's line that memorising counts against monthly usage.
 
    Below them: Restore purchases (BI-7). The Enterprise row stays hidden (owner, 2026-12-07). Buy calls the core's
-   `BeginPurchase`, then the store's sheet, then `FinishPurchase`. "Not now" leaves the Space free.
+   `BeginPurchase`, then the store's sheet, then `FinishPurchase`. "Not now" leaves the Space liminal, with its
+   banner. The same screen is the route `SpacePlan(space_id)`, which the banner's Upgrade and Change plan open.
 
 Then the flow calls the end its caller gave it: from `RouteStack` the Space screen opens; from First Space, first run
 goes on.
 
+When New Space opens while the person owns a never-upgraded Space (`PLAN_FREE` in `ObserveSpaces`), it shows that
+Space's Plan screen instead of Choose Chats, with Delete this Space below the plans; deleting it goes on to Choose
+Chats (SP-8, G3). If the server refuses `CreateSpace` all the same (another phone made one meanwhile), the core
+refreshes the held state before it answers the refusal, and the flow does the same with the Space `ObserveSpaces` now
+lists.
+
 **The Space screen** (SP-6). Top to bottom:
+- the upgrade banner, while the Space is liminal (G2), with Upgrade to its owner alone;
 - name and icon, editable by the owner and admins;
 - the link card: Share, the link's expiry, Revoke;
-- pending requests, to the owner and admins: name, "asked 2 h ago", Accept and Decline. With no free seat (a free
-  Space, or a full one) Accept says the Space needs an upgrade, and the owner sees Upgrade;
+- pending requests, to the owner and admins: name, "asked 2 h ago", Accept and Decline. On a liminal Space Accept
+  says the Space needs an upgrade (`ErrNotPaid`), and on a full one that it needs more seats (`ErrNoSeat`); the owner
+  sees Upgrade;
 - members: name with initials (ID-4: no photo in v1), role and joined date. The initials are the core's, beside the
   name in `ObserveSpaces`, by `core/store/initials.go`'s one rule, as every avatar's are; no app derives them. A
   member's row opens role, remove and transfer, as SP-6 allows the caller;
 - usage, to every member: the state, the month's messages left of the quota, the gift left and the reset date; seats
-  used of seats to owners and admins. It shows free with Upgrade, the downgrade banner (BI-3), and the paused or
-  lapsed state;
+  used of seats to owners and admins. It shows the liminal state by the banner's label (SP-6), the downgrade banner
+  (BI-3), and the paused or month-used-up states;
 - `memories`' import row, in the slot this screen keeps for it between usage and the plan controls: an empty, named
   place in the Spaces module, which `memories`' V2-514 (iOS) and V2-515 (Android) fill with `MemoryImportRow` and its
   model over `ObserveMemoryImport(space_id)` and this feature's `PauseHistory`, `ResumeHistory` and
@@ -247,7 +290,8 @@ The screen has no control a role cannot use: a control is drawn only when the ca
 **Usage reaches the phone in `GetState`** (chief architect, 2026-12-07). This answers `history-ring` (V2-230's
 optional allowance), `memories` slice 20's status, and RFC §7.8's "usage *states*".
 - `Space` gains `SpaceUsage`:
-  - `state`: live, month used up, history paused, unpaid (V2-440), and history paused automatically (V2-441);
+  - `state`: live, month used up, history paused, unpaid (SP-8's liminal, never upgraded or lapsed; V2-440), and
+    history paused automatically (V2-441);
   - `period_ends_at`;
   - `month_quota`;
   - `month_left`;
@@ -262,11 +306,29 @@ optional allowance), `memories` slice 20's status, and RFC §7.8's "usage *state
 
 **The gift and the period** (BI-4, BI-5; this answers `memories` slice 19).
 - `Plan` gains an `import_gift_messages` option: 10,000 a seat, so 10,000, 100,000 and 1,000,000, with Enterprise at
-  Company's until the owner sets it, and 0 for `PLAN_FREE` meanwhile.
+  Company's until the owner sets it, and 0 for `PLAN_FREE` (a liminal Space gets no allowance, BI-5).
 - `spaces.gift_left` is set when a Space is first paid (its first linked purchase, or the bypass's upgrade) and never
   again, by one function. `memories`' V2-403 spends it: a history window commits to the gift before `space_usage`.
-- Admission's period is the funding Space's store period (`store_subscriptions.period_start`). A grant with no end
-  (bypass, Enterprise) keeps the UTC month.
+- Each Space counts in its own period: its store period (`store_subscriptions.period_start`), or the UTC month for a
+  grant with no end (bypass, Enterprise). A chat shared by paid Spaces counts each Space's share in that Space's own
+  period, so no Space's period is ever another's.
+
+**Shared costs** (BI-4, C48; owner, 2026-12-09: "can we implement proration of usage across all paid spaces? seems
+like the only fair option rather than the oldest always bearing", and G5). This replaces the oldest-paid-Space
+funding that `authz.Process`'s Grant names today. Slice 29, behind its Chief architect line.
+- Who pays: every Space holding the chat with an active entitlement and month left. A liminal Space never pays. A
+  window of n messages splits into equal shares among them: n div k each, and the remainder, one message each, to
+  the Spaces with the most month left (ties by id), so one-message windows alternate rather than land on one Space.
+  A share larger than a Space's month left takes what is left, and the rest re-splits among the others.
+- When it stops: memorising refuses only once every paid Space holding the chat is spent, with what admission already
+  says when a month is spent (BI-4).
+- History: each Space's share of a history window spends that Space's own gift first, then its month, as V2-403
+  orders one Space's (G5).
+- Not shared: reply options and Ask belong to one Space (SU-4), so they count against that Space alone.
+- The phone: `FundedChats` names no payer. It gains only All's Space (SU-6): `all_spaces`, each key's first paid
+  Space by assignment, and `select_all_space` for the chats Select All alone covers. The drawer's allowance is each
+  paid Space's own `history_left` from its `SpaceUsage`, read beside `ChatRow`'s list of Spaces, so no payer's id
+  reaches `GetState` (`history-ring`'s open line, answered in What is wrong).
 
 **Purchases cross three layers, and a kill at any point loses nothing.**
 - The app owns only the store library. StoreKit 2 and Play Billing live in each app's platform side, as
@@ -310,8 +372,9 @@ optional allowance), `memories` slice 20's status, and RFC §7.8's "usage *state
   as `SpaceUsage.state`.
 - Commands proxy the server and refresh `GetState` at once (`RefreshState`), so the screen moves without waiting for a
   doorbell:
-  - `CreateSpace` (free, answering its link; New Space mints the id once when it opens, and the server's `Create` is
-    idempotent on it, so a retry after a lost answer is the same Space), `UpdateSpace`, `DeleteSpace`;
+  - `CreateSpace` (liminal, answering its link; New Space mints the id once when it opens, and the server's `Create`
+    is idempotent on it, so a retry after a lost answer is the same Space; the server's refusal of a second
+    never-upgraded Space passes through, after a refresh), `UpdateSpace`, `DeleteSpace`;
   - `AssignChats`, `UnassignChats`, `SetSelectAll`;
   - `CreateInviteLink`, which answers the whole URL (the Space screen's new link after a revoke or expiry), and
     `RevokeInviteLink`;
@@ -326,20 +389,29 @@ optional allowance), `memories` slice 20's status, and RFC §7.8's "usage *state
 **Apps.**
 - `ios/Packages/Features/Spaces` and `android/feature/spaces` hold the Spaces list, New Space, the Space screen, the
   assign sheet and Join.
-- Routes `Spaces`, `Space(space_id)`, `NewSpace` and `JoinSpace(space_id)` join `routes.proto`, and each app's
-  `RouteStack` draws them. `Space(space_id)` is also the route a join request's notice opens.
+- Routes `Spaces`, `Space(space_id)`, `NewSpace`, `SpacePlan(space_id)` and `JoinSpace(space_id)` join
+  `routes.proto`, and each app's `RouteStack` draws them. `Space(space_id)` is also the route a join request's notice
+  opens; `SpacePlan(space_id)` is the one every Upgrade opens, from any feature.
 - New Space's flow takes its end from its caller (Where a Space is reached), so first run can host it without a
   route.
-- The UI says "Space" for a Space, free or paid, and "group" only for a source group (SP-7). Titles are Title Case.
+- The upgrade banner is `UpgradeBanner` in `ios/Packages/DesignSystem` and `android/designsystem`, holding its words
+  as those packages hold their components' words (slice 30).
+- The UI says "Space" for a Space, liminal or paid, and "group" only for a source group (SP-7); "liminal" is never
+  shown (G2). Titles are Title Case.
 
 **Boundaries.**
-- `chat-list` draws the pills and the Space view. Its "+" pushes `NewSpace`.
+- `chat-list` draws the pills and the Space view, and places `UpgradeBanner` at the top of a liminal Space's view
+  (G2). Its "+" pushes `NewSpace`.
 - `media-and-chat-info` draws chat info's frame; this feature fills the Space section.
-- `settings-and-devices` keeps the page; this feature adds the Spaces row (V2-453, V2-458), which are in V4-05's needs.
-- `memories` owns admission's spending of the gift and share (V2-403), the importer (20) and the import row (21, 22).
-  This feature owns the gift's size, `GetState`'s usage, the commands and the screen's slot.
-- `history-ring`'s drawer shows `history_left` and the confirmation's Space name. `suggestions` owns the cache's
-  revocation on Assign, Unassign and membership (V2-381).
+- `settings-and-devices` keeps the page; this feature adds the Spaces row (V2-453), which is in V4-05's needs.
+- `memories` owns admission's spending of the gift and share (V2-403), the importer (20), the import row (21, 22),
+  the words-only search a liminal Space's members get (G1), and Remember this's upgrade prompt in an all-liminal
+  chat (G4), drawn with `UpgradeBanner`. This feature owns the gift's size, `GetState`'s usage, proration's split
+  (slice 29), the commands, authz's liminal reads (slice 6) and the screen's slot.
+- `history-ring`'s drawer shows each paid Space's `history_left` and the confirmation's Space names, and full sync's
+  upgrade prompt in an all-liminal chat (G4), drawn with `UpgradeBanner`. `suggestions` owns the cache's revocation on
+  Assign, Unassign and membership (V2-381), and keeps showing a liminal Space's stored options once slice 6 answers
+  `Get` for them.
 - `sign-in` owns `SessionService`, the bypass's id check (V2-219) and `SetName` (V2-444). I own `sign-in` too.
 - `notifications` owns the notify pass, its notices (V2-493) and their drawing (V2-506 on iOS; its slice 13 on
   Android). Slice 23 (V2-539) is a producer: it hands the pass the whole set of pending join requests this person may
@@ -374,21 +446,24 @@ optional allowance), `memories` slice 20's status, and RFC §7.8's "usage *state
     `server/billing` reads it back. A Personal subscription bought on the 20th would get a fresh quota on the 1st.
   - Slice 1 (V2-390).
 - **The gift is not built.** No server code names it, and `memories`' V2-403 waits on its size. Slice 1 (V2-390).
-- **A Space is paid from birth; the owner ruled it starts free (2026-12-08).**
+- **A Space is paid from birth; the owner ruled it starts liminal (2026-12-08, 2026-12-09).**
   - Evidence: `CreateRequest.plan` is required (`in: [1, 2, 3]`), and the bypass grants in `Create`.
-  - Redesign (Design, "A Space starts free"): slice 27 (V2-446). It deletes the plan from `Create`, the bypass's grant
-    at creation, and `CreateSpace`'s "paid already" answer the old design had.
-  - It also deletes two carded slices: the link's paid check (V2-392, dropped: a free Space's link is the ruling) and
-    the never-paid half of the 30-day sweep (V2-393, dropped; slice 6 below).
-- **A free Space's terms are Pending the owner (SP-1), asked by the product steward, not again here.**
-  - Open: what a free Space gets (memories, suggestions, an allowance), how many it seats, how many one person may
-    own, how long one lives unpaid, how it differs from a lapsed Space, and which Space funds a chat first assigned to
-    a free one.
-  - Meanwhile, by what is built: no server AI, so it funds no chat; one seat, so requests wait for the upgrade; no
-    monthly messages and no gift; no cap on how many; nothing deletes it. The numbers are `PLAN_FREE`'s options, so
-    the answer is one schema edit.
-  - Slice 6 (BI-6's 30-day deletion of a lapsed Space) waits on it: if a lapsed Space falls back to free, deleting it
-    is wrong.
+  - Redesign (Design, "A Space starts liminal"): slice 27 (V2-446). It deletes the plan from `Create`, the bypass's
+    grant at creation, and `CreateSpace`'s "paid already" answer the old design had.
+  - It also deletes two carded slices: the link's paid check (V2-392, dropped: a liminal Space's link is the ruling)
+    and the 30-day sweep (V2-393, dropped: nothing is deleted, by either half; both tickets carry the note).
+- **A liminal Space's terms are ruled (owner, 2026-12-09, both batches); what is built breaks three of them.**
+  - Ruled: no AI and no allowance; one seat before the first upgrade; one never-upgraded Space a person at a time,
+    living until deleted; a lapsed Space keeps its members, suggestions and memories indefinitely; its members read
+    the memories already made by their words, and the options already made keep showing; requests wait for an
+    upgrade; one banner, Upgrade to the owner alone, never the word "liminal"; New Space opens the waiting Space's
+    Plan screen; the same prompt for Remember this and full sync in an all-liminal chat.
+  - Broken by what is built (Design, Server): no cap on never-upgraded Spaces; a lapsed Space's link accepts up to its
+    last plan's seats; a lapsed Space's stored options and memories are refused to its members, so they vanish.
+  - Redesign: the cap and the accept go into V2-446 and the stored reads into slice 6, both behind the liminal Space's
+    Chief architect line (extended 2026-12-10, below); the banner is slice 30 (V2-540), its words the Owner line below.
+  - Built as `docs/product.md` now words them, attributed there to the owner (2026-12-09), though the ruling line
+    still calls them the steward's readings: a lapsed Space is outside the cap, and its new requests wait.
 - **The email invite promised an email that was never sent, and could not match.**
   - Evidence: `space.proto`'s `Invite` comment; no Resend client; the match is on the digest of the email the invitee
     signs in with, which Apple's Hide My Email never matches. `SpaceInvite` sends the address as written to every
@@ -426,12 +501,19 @@ optional allowance), `memories` slice 20's status, and RFC §7.8's "usage *state
     Android half waits on `notifications`' slice 13. Decided, to revert if the owner disagrees: a request rides the
     doorbell's delay in v1, since it is less urgent than a message and an alert would be a server change; the proof
     records the delay.
-- **The free Space changes RFC rows and schema the chief architect has not ruled** (raised 2026-12-09, below).
+- **The liminal Space changes RFC rows and schema the chief architect has not ruled** (raised 2026-12-09, extended
+  2026-12-10, below).
   - Evidence: RFC §1's summary says Spaces are "paid and store-billed"; §7.7's bypass "checks the account's own id" at
     creation; §7.9's `BillingService` is `VerifyPurchase` and `Restore` with no bypass case. `space.proto` has no
     `PLAN_FREE`, its `Entitlement` comment reads unset `until` as the bypass's grant, and `CreateRequest.plan` is
-    required.
+    required. §7.6's Reads give every read to "an active entitlement", which G1 and BI-6 now overrule for reads that
+    cost nothing.
   - V2-446 was carded before the line, so it is blocked until the ruling; everything after it waits on it by needs.
+- **One Space pays for a chat; the owner ruled every paid Space holding it shares the cost (2026-12-09).**
+  - Evidence: RFC §7.6's funding names "the first paid Space it was assigned to"; `authz.Process`'s Grant names one
+    payer; `space_usage` takes a window whole into one Space's row; `history-ring`'s open line would add that one
+    payer's id to `FundedChats`.
+  - Redesign: Design, "Shared costs", slice 29, behind its Chief architect line below (raised 2026-12-10). Not carded.
 - **Enterprise's per-contract quota has no home and no way in** (owner, 2026-12-07, L75a).
   - Evidence: `PLAN_ENTERPRISE`'s option is 5,000,000 for every Enterprise Space; `CreateRequest`'s comment says
     "Enterprise is an operator's to provision", and nothing provisions it: `server/cmd/server` has no operator
@@ -444,8 +526,10 @@ optional allowance), `memories` slice 20's status, and RFC §7.8's "usage *state
   `ObserveSpaces` (V2-447, V2-448); V2-443, V2-452 and V2-457 say so.
 - **Kept, with the reason.**
   - Space colours stay the creator's pick (C135).
-  - Create before upgrading: a free Space exists so its link can be shared during creation (the ruling), and
+  - Create before upgrading: a liminal Space exists so its link can be shared during creation (the ruling), and
     `VerifyPurchase` needs a Space the caller owns.
+  - `PLAN_FREE` keeps its name: it is the plan of a Space never upgraded, which a lapsed Space (liminal too, keeping
+    its last plan) is not, so `PLAN_LIMINAL` would name the wrong set.
 - **Hand-offs answered (2026-12-08).**
   - `memories` ("Line for `spaces-and-billing`'s owner"): yes. V2-441 is slice 2's `history_left` ticket; it needs
     V2-403 and calls `chats.FindHistoryLeft` and nothing else, and its unit test pins the two equal. `memories` slice
@@ -457,8 +541,8 @@ optional allowance), `memories` slice 20's status, and RFC §7.8's "usage *state
 - **Hand-offs answered (2026-12-09).**
   - `first-run` ("`spaces-and-billing` (mine too)"): agreed. New Space takes its end from its caller, its default the
     Space screen (V2-451, V2-456 build it), and first run's root hands First Space a New Space that ends back in first
-    run (`first-run`'s slice 16). Screens, calls and copy do not change. Leaving its Plan with "Not now" leaves a free
-    Space, which `first-run.md` says at its next session.
+    run (`first-run`'s slice 16). Screens, calls and copy do not change. Leaving its Plan with "Not now" leaves a
+    liminal Space with its banner, which `first-run.md` now says (2026-12-10).
   - `memories` ("Line for `spaces-and-billing`'s owner (2026-12-09)"): the slot needs no other shape. V2-452 and
     V2-457 keep it empty and named between usage and the plan controls, and V2-514 and V2-515 fill it inside the
     Spaces module. `ObserveSpaces` drops `HistoryImport`, so the import's status has one source for the app,
@@ -466,6 +550,37 @@ optional allowance), `memories` slice 20's status, and RFC §7.8's "usage *state
   - `settings-and-devices` ("The header's initials had no source"): agreed; the core gives Space members' initials
     (What is wrong, "Initials had two possible owners"). As `sign-in`'s owner I leave V2-523 as carded, after V2-444.
   - `notifications` (slice 23): above, under "A join request's notification is not a chat's".
+- **Hand-offs (2026-12-10), from the owner's liminal and proration rulings.** Each owner answers in its own file.
+  - For `history-ring`'s owner (its open Chief architect line, a payer's id in `FundedChats`): with proration there
+    is no one payer, so I propose you withdraw that line. The drawer reads, for each Space in `ChatRow`'s list, that
+    Space's paid state and its own `history_left` from the held `SpaceUsage` (V2-440, V2-441), through V2-239's
+    reader; a full sync stops only when every paid Space's is spent (G5). `FundedChats` names no payer (only All's
+    Space, for `suggestions`). This is Design, "Shared costs", and slice 29's Chief architect line names it, so the
+    chief architect rules both together.
+    Your slice 19 then needs V2-441 and your slice 16, not slice 29: the split changes how much each Space spends,
+    not what the drawer reads. The full-sync prompt in an all-liminal chat (G4) is `UpgradeBanner` (V2-540),
+    whose Upgrade pushes `SpacePlan(space_id)` (V2-447).
+  - For `memories`' owner: Remember this's prompt in an all-liminal chat (G4) is `UpgradeBanner` (V2-540), carded
+    today, so your slice 28 can be carded needing it. Your two 2026-12-10 lines, taken: `authz.ReadMemoryWords` is
+    the action slice 6 builds, as your G1 Chief architect line proposes, and my liminal line now names it so both
+    are ruled together; your room rule, assignment-ordered Grant and RFC §7.3 step 1 are in my proration line as you
+    wrote them; no `committed_window_shares` row, since nothing shows or audits a window's split. Slice 29 builds the
+    split in `admit.go` with you reviewing it, and your slice 27 is the core's side.
+  - For `suggestions`' owner (your Boundaries' open hand-off, 2026-12-10), taken into my lines:
+    - All's Space: the Grant now names the paying set in assignment order, not by id, and my proration line adds
+      `FundedChats`' `all_spaces` and `select_all_space`, the first paid Space by assignment, for All alone, read
+      through V2-239's reader.
+    - No AI for a liminal Space: as you wrote; `Generate`, `Ask` and the eager run keep the paid decision.
+    - A lapsed Space's options: slice 6 opens `Get` alone to a liminal Space's members (membership and assignment, no
+      entitlement), as your `suggest.Find` change takes it; your slice 28 builds on it once both are ruled.
+    - Your slice 27's Upgrade (and every Upgrade) pushes `SpacePlan(space_id)` (V2-447), the Plan screen for one
+      Space, which the Space screen's Upgrade opens too.
+  - For `chat-list`'s owner: a liminal Space's view of its chats (its pill) shows `UpgradeBanner` (V2-540) at the
+    top, Upgrade to the Space's owner alone, pushing `SpacePlan(space_id)` (G2). Whether a Space is liminal is
+    `SpaceUsage.state` unpaid in the held state (V2-440), read through V2-239's reader.
+  - For the security engineer (authz's reviewer): slice 6 opens two reads to an unpaid Space's members (stored
+    options and words-only memory search), and V2-446 refuses Accept on any unpaid Space. Both are in the liminal
+    Space's Chief architect line; slice 6 is `risk: high` when carded.
 
 Owner: SP-2 lists creation's steps as chats, name, invites, plan, and the mock-up v5 you approved had invites before the plan. (a) As written: invites are collected before paying, held on the phone, and sent once the plan activates, and Personal shows an invite step it cannot use. (b) Mine: chats, name, plan and Buy, then the Space screen opens with Invite people first; 3 screens instead of v1's 7. (c) Plan first, then chats and name. Undo: one screen moves in each app's flow. Meanwhile (b).
 Ruled (owner, 2026-12-07): (a), as SP-2 and the approved mock-up: chats, name, invites, plan; invites are held on the phone until the purchase. Not the recommended pay-first order (b), which was the meanwhile.
@@ -473,6 +588,9 @@ Ruled (owner, 2026-12-08), asked by the product steward (what creation's invite 
 Answered (ftue-growth-specialist, 2026-12-08): built as Design's "A Space starts free" and "New Space": four screens, the free Space created and its link minted on Name's Continue, Invite shares it, Plan upgrades or "Not now". Slice 27 (V2-446); V2-392 and V2-393 dropped; the Pending's meanwhile is in What is wrong.
 Ruled (owner, 2026-12-09), asked by the product steward (what a free Space gets): a free Space is a "liminal space": like a paid Space with nothing that costs money, so no AI at all (no memorising, reply options, Ask or Remember this) and no allowance. It exists from creation, once its chats are picked, until the payment completes, and again once a payment lapses, and it always shows a banner prompting an upgrade to continue. The owner's words: "it should be like a paid space but with nothing that costs me money (e.g. no ai at all). currently a free space should probably be labelled "liminal space", because it should only exist in the moment a user creates a space, selected their chats, but hasn't completed the payment flow, or has their payments expire. a "liminal space" should always have a banner that prompts users to upgrade to continue". Before its first upgrade it seats its owner alone, and join requests wait, accepted after the upgrade. A never-upgraded one lives indefinitely, one per person at a time, so V2-393's never-paid deletion goes. A lapsed Space keeps its members and suggestions indefinitely and reverts to a liminal Space, not paused then deleted after 30 days ("keep them indefinitely, but revert to liminal space"), so slice 6 has nothing left to delete. A chat in several paid Spaces has its usage prorated across all of them, not funded by the oldest ("can we implement proration of usage across all paid spaces? seems like the only fair option rather than the oldest always bearing"). SP-1's Pending is replaced by SP-8; PU-2, SP-2, SP-5, SP-6, SP-7, BI-1, BI-4, BI-5, BI-6, SU-6, HI-5, ME-1, ME-5, NF-1, NF-4, C46, C48, C49, C134, C138 and C153 are amended. The product steward's readings, each marked in SP-8, C46 or C48 and overturnable by the owner: the one-per-person cap counts only never-upgraded Spaces, so a lapsed one is outside it; a lapsed Space's new requests also wait for an upgrade; a liminal Space's members keep reading the memories already made (awaiting the owner, and not in NF-4, which says "paid", since a member's only read is search and its query is an embedding call); proration is in equal shares; All shows the options of the paid Space the chat was first assigned to. Still **Pending** the owner (SP-8, BI-4): the banner's words and placement, and whether "liminal" shows in the UI; New Space when the person already has a never-upgraded liminal Space; Remember this and a full sync's confirmation in a chat whose Spaces are all liminal; what a chat's processing does once one of its paid Spaces has spent its month, and whose gift its history spends.
 Ruled (owner, 2026-12-09, second batch), asked by the product steward, each the recommended option: (G1) members of a liminal Space read the memories already made of its assigned chats by word search only, with no call that costs money, and nothing new is made; this replaces the steward's reading above and NF-4's "awaits the owner". (G2) The banner is one, on the Space's screen and on its pill's view of the chats; only the Space's owner sees Upgrade on it; the word "liminal" never reaches the UI (it stays a spec term). (G3) New Space while the person already has a never-paid liminal Space opens that Space's plan screen instead of refusing. (G4) Remember this, or turning on full sync, in a chat whose Spaces are all liminal shows the same upgrade prompt as the banner. (G5) When a chat is shared by paid Spaces and one has spent its month, the Spaces with allowance left share the cost; memorising stops only when all are spent; and each Space's gift pays its own share of the chat's history. SP-8, BI-4, HI-5, ME-5, CH-11, NF-4, C46, C48, C134 and C153 are amended. Still **Pending** the owner (SP-8): the banner's words; meanwhile this feature drafts them for the owner's review. Still the product steward's readings, unruled: lapsed Spaces outside the one-per-person cap, a lapsed Space's new requests waiting, equal shares among the Spaces that pay, and All's Space.
+Answered (ftue-growth-specialist, 2026-12-10): both batches built into Design ("A Space starts liminal", "The banner", "Shared costs", New Space's redirect). The second batch answers what the first left Pending, so nothing here waits on the owner but the banner's words, drafted in the Owner line below and drawn meanwhile. `PLAN_FREE`'s options (1 seat, 0 messages, 0 gift, not sold) are now the ruling. The one-per-person cap and Accept refused on any unpaid Space go into V2-446, and the reads a liminal Space keeps (stored options, memories by their words) into slice 6, rewritten from the 30-day deletion to "a lapsed Space reverts to liminal"; both are behind the liminal Space's Chief architect line, extended today. Proration is slice 29, behind a new Chief architect line, and not carded. The banner is slice 30 (V2-540), ready now. V2-392 and V2-393 stay dropped with the steward's notes. The readings the ruling line leaves to the steward (a lapsed Space outside the cap, its new requests waiting, equal shares, All's Space) are built as `docs/product.md` words them, which attributes them to the owner (2026-12-09); All's Space needs one field, in the proration line.
+
+Owner: the liminal Space's banner words (SP-8: "drafted by `spaces-and-billing` for the owner's review"). (a) Mine: to the Space's owner, "Family needs an upgrade for memories and suggestions." with Upgrade; to anyone else, "Family needs an upgrade for memories and suggestions. Only its owner can upgrade it."; in a chat whose Spaces are all liminal, "These Spaces need an upgrade for memories and suggestions." over each Space the person owns with its own Upgrade; the state's label in a Space's usage (SP-6), "Needs an upgrade". The same words before a first upgrade and after a lapse, since "upgrade to continue" fits both. (b) Name what stops: "Family is not upgraded: no new memories, suggestions or Ask." (c) Your own words. Undo: one string per platform, in each design system's `UpgradeBanner` (V2-540). I recommend (a). Meanwhile (a), which V2-540 draws.
 
 Owner: email invites (SP-5, C138). (a) Keep them, built after O-8 gives Resend and a sending domain; they reach only invitees who sign in with that exact address, which Apple's Hide My Email never does. (b) Link only in v1, shared from the share sheet, which is how a person in WhatsApp shares anyway; this deletes `Invite`, `RevokeInvite`, `Join`, `Invitation`, `space_invites`, `users.email_digest` and O-8's Resend item. (c) Both, link first. Undo: (b) is a deletion that a later slice can rebuild from git. I recommend (b). Meanwhile no screen offers email.
 Ruled (owner, 2026-12-07): (b), link only, shared from the share sheet; delete the email invite code and O-8's Resend item.
@@ -517,9 +635,11 @@ Chief architect: the Select All freeze in `server/authz` (slice 3) is RFC §7.6 
 Ruled (chief architect, 2026-12-08): conformance, as you read it. RFC §7.6 says "Deselecting one chat writes the explicit list in one transaction, which freezes it", and C12 says Select All takes in future chats until one is deselected. The refusal (`spaces.ErrSelectAll`) was a stopgap while the server could not list a person's chats, which V2-344 and V2-343 end. The freeze takes the chats the server holds registered at that instant, so V2-391's needs stand, and its done condition should add that a chat registered after Select All was turned on stays assigned through the freeze. No RFC change.
 Answered (ftue-growth-specialist, 2026-12-08): V2-391's Done when has the case.
 
-Chief architect: a Space starts free (owner, 2026-12-08; C134, SP-1 and BI-1 amended). The RFC and schema rows it moves, all in V2-446's schema commit: (1) RFC §1's summary, "paid and store-billed, one subscription per Space", becomes "free to start; one store subscription per Space upgrades it" (memories still come only from a paid Space, as the line above it says). (2) §7.6's Reads keep "an active entitlement", so a free Space gets no server AI and funds no chat, the meanwhile of SP-1's Pending; its link and join requests work as for any Space, and Accept needs a free seat, which a free Space's one seat (its owner) never has. (3) §7.7's bypass upgrades at the plan screen, not at creation: a staging case of `VerifyPurchase`'s `Purchase` naming the plan, honoured for V2-219's allowed users only, so one door upgrades a Space and the gift is set by one function. (4) §7.9: `SpaceService.Create` takes no plan; `BillingService` is `VerifyPurchase` (a store proof, or staging's bypass case), `Restore` and `ListPlans` (ruled, with `bypass` added). (5) Schema: `PLAN_FREE` appended with its meanwhile options (1 seat, 0 messages, 0 gift, not sold), so the owner's SP-1 answer is one edit; `CreateRequest.plan` reserved; `Space.entitlement` absent means unpaid (free or lapsed) and present with no `until` a grant with no end, and `Entitlement`'s comment says so; `SpaceUsage.state` unpaid covers both, and the plan tells them apart. (6) No server answer carries the link: the core's `CreateSpace` calls `Create` then `CreateLink` and answers it, and a retry mints a fresh link over the lost one, since `Create` keeps only the token's digest. V2-446 is blocked until this is ruled.
+Chief architect: a Space starts liminal (owner, 2026-12-08 and 2026-12-09; SP-8 new, C134, SP-1, BI-1 and BI-6 amended; rewritten 2026-12-10 from "starts free", unruled until now). A liminal Space is one with no entitlement, never upgraded (`PLAN_FREE`) or lapsed (its last plan kept), and has nothing that costs money. The RFC and schema rows it moves, in V2-446's schema commit unless said: (1) RFC §1's summary, "paid and store-billed, one subscription per Space", becomes "liminal, with no AI, until one store subscription per Space upgrades it" (memories still come only from a paid Space, as the line above it says). (2) §7.6's Reads: every call that embeds, calls a model or funds a chat keeps "an active entitlement", so a liminal Space gets no server AI and funds no chat; two reads that cost nothing are opened to a liminal Space's members, in slice 6 (not V2-446): `suggestions`' `Get` of the options already stored (BI-6: "keep them indefinitely"), and a search of the assigned chats' memories by their words, with no embedding (G1): `authz.ReadMemoryWords`, beside `ReadMemories`, granted on membership and the chat assigned by its owner with or without an entitlement, by the same `ListFunding` read with its paid filter lifted, while `ReadMemories` stays paid only, so suggestions, Ask and the cache's epochs never read a liminal Space (`memories`' own Chief architect line on G1 proposes this action and the Space search sentence; rule the two together). Its link and join requests work as for any Space, but Accept needs an active entitlement as well as a free seat (`ErrNotPaid`), so a lapsed Team Space cannot fill its old seats (SP-5, SP-8). (2a) One never-upgraded Space a person: `Create` refuses a second `PLAN_FREE` Space its caller owns (`FailedPrecondition`), checked after `Create`'s idempotency on the id, so a retry is never refused; a lapsed Space neither counts nor is capped (BI-1, SP-8). No deletion of any Space but its owner's (BI-6, C49). (3) §7.7's bypass upgrades at the plan screen, not at creation: a staging case of `VerifyPurchase`'s `Purchase` naming the plan, honoured for V2-219's allowed users only, so one door upgrades a Space and the gift is set by one function. (4) §7.9: `SpaceService.Create` takes no plan; `BillingService` is `VerifyPurchase` (a store proof, or staging's bypass case), `Restore` and `ListPlans` (ruled, with `bypass` added). (5) Schema: `PLAN_FREE` appended with its ruled options (1 seat, 0 messages, 0 gift, not sold), its comment naming it the plan of a Space never upgraded; `CreateRequest.plan` reserved; `Space.entitlement` absent means unpaid (liminal: never upgraded or lapsed) and present with no `until` a grant with no end, and `Entitlement`'s comment says so; `SpaceUsage.state` unpaid covers both, and the plan tells them apart. (6) No server answer carries the link: the core's `CreateSpace` calls `Create` then `CreateLink` and answers it, and a retry mints a fresh link over the lost one, since `Create` keeps only the token's digest. V2-446 is blocked until this is ruled.
 
 Chief architect: Enterprise's monthly quota is set per contract by hand (owner, 2026-12-07, L75a; C134). `spaces.month_quota INTEGER` (a new control migration; empty means `Plan`'s option, 5,000,000 for Enterprise), read by one function that admission and `SpaceUsage.month_quota` both call. Set by an operator command of the server binary, run on the Fly machine over `fly ssh console`: it names the Space, the quota and the contract's end (or none), and in one control.db transaction through `server/authz` makes the Space Enterprise, grants or ends its entitlement, sets the quota, sets the gift once and bumps the members. No API method and no app UI, so no Connect row and no §8.3 boundary beyond the command's flags, which it validates. RFC §7.7's billing gains "Enterprise is granted by an operator command, its quota per contract", and §7.10 names the command. Slice 28 is carded on the ruling.
+
+Chief architect: a chat's processing is prorated across every paid Space holding it (owner, 2026-12-09; BI-4 and C48 amended, G5), replacing "the first paid Space it was assigned to". What moves, in slice 29 (Design, "Shared costs"): (1) RFC §7.6's funding and §7.3 step 1 ("The funding Space follows C48: the oldest assignment" becomes "the paying Spaces are every paid Space holding the chat (C48)"): the one Funding query answers, per chat, every Space holding it with an active entitlement, and `authz.Process`'s Grant names that set in assignment order, where it names one payer today, so the first stays readable for `suggestions`' All (SU-6); still one decision per request. (2) §7.7's usage: admission splits a window of n messages among the set's Spaces with room (`memories`' rule: the month left for live and edit windows; for history the Space's own `FindHistoryLeft`, its gift first, and none while it has paused its import, by `memories`' meanwhile until the owner answers its Owner line on a paused Space), n div k each and the remainder one message each to those with the most room (ties by id), so one-message windows alternate; a share past a Space's room takes what is left and the excess re-splits; every share commits to its own Space's `space_usage` (messages, and history after its gift) in its own period, in admission's one control transaction, idempotent on `committed_windows`; admission refuses only when the rooms together cannot hold the window. No new table: `space_usage` counts shares, and a window's split keeps no row of its own (`memories`' optional `committed_window_shares` is not needed: nothing shows or audits a split). (3) Reply options and Ask are one Space's (SU-4) and never split. (4) Schema: no payer anywhere. A Space's spend shows in its own `SpaceUsage`, so `history-ring`'s open line (a payer's id in `FundedChats`) is withdrawn by this one, if you agree. One additive field for SU-6 alone: All shows the options of the paid Space the chat was first assigned to (owner, 2026-12-09, the steward's reading), which the phone cannot work out. `FundedChats` is `select_all` and sorted `keys` today, so it gains `all_spaces`, a map from each key to the paid Space that chat was first assigned to, and `select_all_space`, that Space for the chats Select All alone covers (the paid Space whose Select All came first); both IDENTIFIER, the first of the Grant's assignment-ordered set, read only through V2-239's reader by `suggestions` and `chat-list`, never as a payer. Both owners are told (What is wrong, hand-offs 2026-12-10). Slice 29 is carded on the ruling, needing V2-390, V2-403 and V2-441.
 
 ## Slices
 
@@ -532,16 +652,17 @@ authz, billing or custody are `risk: high` (Opus); the rest run on the small mod
 **Build order** (ranked in this order). Carded 2026-12-06: 1 V2-390, 3 V2-391. Carded 2026-12-08: 26 V2-439, 2
 V2-440 and V2-441, 4 V2-442, 5 V2-443 (with `sign-in`'s V2-444), 7 V2-445, 27 V2-446, 8 V2-447, 9 V2-448, 10 V2-449,
 11 V2-450, 13 V2-451, 15 V2-452, 14 V2-453, 12 V2-454, 16 V2-455, 19 V2-456, 21 V2-457, 20 V2-458, 18 V2-459, 22
-V2-460, 24 V2-461; 25 is V4-02, blocked on the uncarded below. Carded 2026-12-09: 23 V2-539. Dropped: V2-392,
-V2-393.
-- Ready now: 1, 26, 7 and 4. 27 (V2-446) is blocked on its Chief architect line (the free Space), and 8 onward wait on
-  it by needs. The rest wait on tickets.
+V2-460, 24 V2-461; 25 is V4-02, blocked on the uncarded below. Carded 2026-12-09: 23 V2-539. Carded 2026-12-10:
+30 V2-540. Dropped: V2-392, V2-393.
+- Ready now: 1, 26, 7, 4 and 30. 27 (V2-446) is blocked on its Chief architect line (the liminal Space), and 8 onward
+  wait on it by needs. The rest wait on tickets. 15 (V2-452) also needs 30, which it places.
 - Shared files are sequenced by needs: `space.proto` and `authz/spaces.go` run 1, 26, 2, 5; `Create` and billing run
   1, V2-219, 7, 27; the iOS package and the Android module are both made by 13, so every other app slice needs it.
 - Merged 2026-12-09 (owner: a screen is one ticket built by one session on both apps): 19 V2-456 into 13, 21 V2-457
   into 15, 20 V2-458 into 14, 18 V2-459 into 12. 16 and 22 (the scheme and the verified App Link) and 24 (Play
   Billing) stay split as platform machinery, Android after iOS.
-- Not carded: 6 (waits on SP-1's Pending), 17 (waits on O-6), 28 (waits on its Chief architect line).
+- Not carded: 6 (waits on the liminal Space's Chief architect line), 17 (waits on O-6), 28 and 29 (each waits on its
+  Chief architect line).
 
 1. **The gift and the store's period.** V2-390. server-engineer, Opus, `risk: high`. `memories`' V2-403 waits on
    it. The gift's set-once is one function, which 27 calls again at the bypass's upgrade.
@@ -554,10 +675,16 @@ V2-393.
    fragment) and `assetlinks.json`; RFC §7.9's plain-HTTP row.
 5. **A person's name.** V2-443. server-engineer with the contracts engineer, Opus, `risk: high` (an IDENTIFIER on
    `users`, erased with it). Needs 26 and 2. The core's side is `sign-in`'s slice 20, V2-444, needing it.
-6. **A lapsed Space is deleted 30 days on** (BI-6: membership and suggestions go; members' memories stay). Not
-   carded: waits on the owner's SP-1 answer on how a lapsed Space differs from a free one. If it stays as BI-6 reads,
-   it is V2-393's lapsed half: a `space_expiry` deferred step scheduled in `billing.entitle`, deleting through
-   `authz.DeleteSpace`.
+6. **A lapsed Space reverts to liminal, and its members keep what was made** (BI-6, SP-8, G1; rewritten 2026-12-10
+   from the 30-day deletion, which the owner ruled out). Not carded: waits on the liminal Space's Chief architect
+   line. server-engineer, Opus, `risk: high` (authz). In `server/authz`, two reads that cost nothing are decided for
+   a liminal Space's members as for a paid one's: `suggestions`' `Get` of stored options, and `ReadMemoryWords`, a
+   new action beside `ReadMemories` for the words-only search of the assigned chats' memories (`memories`' slice 26
+   searches through it, G1); `ReadMemories` and every call that embeds, calls a model or funds a chat still need an
+   active entitlement. Nothing is deleted. A `server/flows` test: a Team Space with a member, options and memories
+   lapses; the member still gets the stored options and is granted `ReadMemoryWords` but not `ReadMemories`;
+   generation, Ask and processing are refused; a resubscription restores everything; a never-upgraded Space's member
+   (none but its owner) is granted the same reads over nothing. Needs 27 (V2-446).
 7. **`ListPlans` and three store slots.** V2-445. server-engineer with the contracts engineer, Opus, `risk: high`.
 8. **The core's schema: `SpaceService` and the routes.** V2-447. contracts-engineer, Sonnet. Needs 2, 5, 7 and 27.
 9. **The core: Spaces, creating and assigning.** V2-448. core-engineer, Sonnet. Needs 8. `chat-list`'s Space pills
@@ -570,14 +697,16 @@ V2-393.
       words as iOS's.
 13. **New Space, on both apps** (four screens; makes `ios/Packages/Features/Spaces` and `android/feature/spaces`; its
     end given by its caller, for `first-run`'s First Space). V2-451. ftue-growth-specialist, Sonnet. Needs 10 and 11.
-    The Space it creates is liminal until its upgrade (SP-8, owner, 2026-12-09).
+    The Space it creates is liminal until its upgrade (SP-8, owner, 2026-12-09). Its Plan screen is also the route
+    `SpacePlan(space_id)`, and with a never-upgraded Space in hand New Space opens that Space's Plan screen, with
+    Delete to start again (G3).
     - Android: the same four screens word for word; Share through `Intent.createChooser`; `RouteStack.kt`'s
       `NewSpace` destination.
 14. **The Spaces list and Settings' row, on both apps.** V2-453. ftue-growth-specialist, Sonnet. Needs 13 and V2-366
     (Settings, both apps).
     - Android: `android/feature/spaces/SpacesScreen.kt`, the `Spaces` destination, and the row in Android's Settings.
-15. **The Space screen, on both apps.** V2-452. ftue-growth-specialist, Sonnet. Needs 13. `memories`' slice 21
-    places its row in it.
+15. **The Space screen, on both apps.** V2-452. ftue-growth-specialist, Sonnet. Needs 13 and 30. `memories`' slice
+    21 places its row in it; the upgrade banner (30) heads it while the Space is liminal.
     - Android: `android/feature/spaces`' `SpaceScreen.kt` and one file per section, split as on iOS; the `Space`
       destination in `RouteStack.kt`.
 16. **iOS: joining by link** (the `telephonecomputer` scheme). V2-455. chat-ux-engineer, Sonnet. Needs 15 and 4.
@@ -600,18 +729,32 @@ V2-393.
 24. **Android: Play Billing: buy, change plan, restore, acknowledge.** V2-461. android-engineer, Opus, `risk: high`.
     Needs 11, 13, 15 and O-7.
 25. **The Outcome's evidence.** V4-02, rewritten; gate G5. ftue-growth-specialist with the device-lab-engineer, the
-    android-engineer and the art director. Needs every carded slice but 17 (23's V2-539 included), V2-219, V2-381,
-    `memories`' V2-514, `notifications`' V2-506 and O-7; blocked until `sign-in` slice 11 (O-18) and
-    `notifications`' slice 13 (Android's notices) are carded and join its needs.
+    android-engineer and the art director. Needs every carded slice but 17 (23's V2-539 and 30's V2-540 included),
+    V2-219, V2-381, `memories`' V2-514, `notifications`' V2-506 and O-7; blocked until `sign-in` slice 11 (O-18),
+    `notifications`' slice 13 (Android's notices), and this feature's slices 6 and 29 are carded and join its needs.
 26. **Invites are the link alone: the email invite and the email digest are deleted.** V2-439. server-engineer with
     the contracts engineer (reserved names first), Opus, `risk: high` (identity, authz and a custody deletion).
-27. **A Space starts free, and the plan only upgrades it.** V2-446. server-engineer with the contracts engineer,
-    Opus, `risk: high`. `PLAN_FREE` with the meanwhile's options; `Create` without a plan; the bypass as a case of
-    `Purchase`, for V2-219's allowed users. Needs 1, V2-219 and 7. Blocked until the chief architect rules the free
-    Space's line; the ruling's RFC edits go in its schema commit.
+27. **A Space starts liminal, and the plan only upgrades it.** V2-446. server-engineer with the contracts engineer,
+    Opus, `risk: high`. `PLAN_FREE` with its ruled options; `Create` without a plan, refusing a second never-upgraded
+    Space; Accept refused on any unpaid Space; the bypass as a case of `Purchase`, for V2-219's allowed users. Needs
+    1, V2-219 and 7. Blocked until the chief architect rules the liminal Space's line; the ruling's RFC edits go in
+    its schema commit.
 28. **Enterprise is granted by hand, with its contract's quota** (owner, 2026-12-07). Not carded: waits on its Chief
     architect line. server-engineer, Opus, `risk: high` (authz and entitlements). `spaces.month_quota` and the one
     quota function (V2-440 makes it); the server binary's operator command, run over `fly ssh console`, granting,
     changing or ending an Enterprise contract through `server/authz` in one transaction; a `server/flows` test that an
     Enterprise Space with a contract quota of 7,000,000 is admitted to it and shows it in `SpaceUsage.month_quota`,
     and one with none shows 5,000,000. Needs 2 (V2-440) and 27.
+29. **A chat's cost is shared by every paid Space holding it** (owner, 2026-12-09; BI-4, C48, G5). Not carded: waits
+    on its Chief architect line. server-engineer, Opus, `risk: high` (authz and the usage ledger), `memories`' owner
+    reviewing the split. A schema commit first: `FundedChats`' `all_spaces` and `select_all_space`. `authz`'s
+    Funding and `Process`'s Grant name every paid Space holding the chat, in assignment order; admission splits each
+    window into equal shares by Design's "Shared costs", each committed to its own Space's `space_usage` in its own
+    period, a history share spending that Space's gift first; refused only once the rooms together cannot hold it. A `server/flows` test: a chat in two
+    paid Spaces moves each by half of an even window, alternates one-message windows, shifts the whole cost to the
+    other once one is spent, and is refused once both are; a liminal Space holding it pays nothing. Needs 1
+    (V2-390), `memories`' V2-403 and 2 (V2-441).
+30. **The upgrade banner and prompt, in both design systems** (owner, 2026-12-09, G2 and G4). V2-540.
+    ftue-growth-specialist, Sonnet. `UpgradeBanner` over `Callout`, its words the Owner line's draft (a), Upgrade to
+    the Space's owner alone, calling back with the Space's id; the prompt's form for several Spaces. Placed by 15
+    (V2-452), `chat-list`'s Space view, `memories`' Remember this and `history-ring`'s full sync.

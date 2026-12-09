@@ -237,6 +237,19 @@ the carried patches below.
     (`message_history_notice`), so slice 9 must not read every action message as a call.
   - A call's outcome is an upstream change too and has no slice until the product steward shows WhatsApp's call rows
     matter for G4 (slice 29 (e): missed, declined and answered rows, and which count).
+  - Found building slice 9 (V2-254, 2026-12-10): **upstream never says whether a call is by video.**
+    `handleWACallStart` gets `""` for a one-to-one `CallOffer` (`handlewhatsapp.go:97`) and `evt.Type` for a group's
+    `CallOfferNotice` (`:99`), which is `"group"`; the media is in whatsmeow's `CallOfferNotice.Media`
+    (`"audio"`/`"video"`), and a `CallOffer` carries it only in its `Data` node. So `call_type` is never `"video"`,
+    every call is a voice call here, and a group call's body reads "Incoming group call". The core reads
+    `call_type == "video"` as video (`core/store/summary.go#classifyMedia`), so the fix is upstream alone: a
+    mautrix-whatsapp patch passing the media (voice for audio) for both events. Next free slice; it needs slice 27's
+    fake call offer to prove it, and the product steward's slice 29 (e) to say whether G4 needs it.
+  - Also from slice 9: the core's runs (`core/store/timeline.go#isSameRun`) still join a call or a notice to the
+    sender's messages around it. The ruling has `conversation` end a run at any row that is not a message, and the
+    core decides runs, so its slice 18 changes `isSameRun` (whether a `NOTICE` joins is its call). Rows written before
+    migration 0018 are all `message`, a call among them, since nothing in such a row tells it apart; they stay
+    searchable and in memory windows. A reply's carried copy of its target is a message's: no kind is kept for it.
 - **Groups never show read or delivered ticks right.** `writeReadBy` moves nothing in a group, and a delivery to one
   device makes a group message delivered. WhatsApp turns a group message blue once every member has read it. The
   Matrix side keeps no members to count against. Slices 10 and 12.

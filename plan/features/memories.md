@@ -277,6 +277,17 @@ between.
     1,000 messages cannot be tracked.
   - A month of work (V2-14 to V2-17, V2-112, V2-135) has produced no memory on staging. Every UI slice was carded
     ahead of a server that answers Unimplemented. Slices 1 and 2 come before anything else.
+  - Built (server engineer, 2026-12-10, V2-343, at review): the server serves both services over a real gateway and
+    `chats.NewLedger`, and `OPENAI_API_KEY` is required outside dev. Staging stays dark until the Owner line's secret
+    is set: once this merges, a staging boot (a deploy, or the restore drill's machines) refuses without it.
+    `services.BuildMux` now takes the `*chats.Service`; `server/flows/memories` builds the mux itself, since
+    `server.Run`'s gateway reaches OpenAI, so later slices' flow tests reuse its `serve`.
+  - Open (V2-343, by reading): a run is detached from its call, and `server.Run` closes control.db once calls drain,
+    without waiting for runs in flight. A window mid-run at a deploy fails its commit and is logged `NotProcessed`;
+    the device uploads it again and the receipt rule makes it once, so nothing is lost, but a deploy under load logs
+    errors. A fix gives `chats.Service` a drain that `Run` waits on before closing the files.
+  - Open (V2-343): a dev server (ENVIRONMENT=dev) boots without the key, and OpenAI refuses every model call, so each
+    window uploaded to it logs `NotProcessed` at Error. A dev or e2e stack that wants memories sets the key.
 - **The core never registers a chat.** `core/sync/client.go#RegisterChats` has no caller.
   - So Select All covers nothing (C55), and every upload of a Select All Space would be refused. Slice 3.
 - **A window holding the user's own send from this phone is refused** (the chief architect, by reading; proposal

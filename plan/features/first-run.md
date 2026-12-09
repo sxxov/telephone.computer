@@ -144,7 +144,8 @@ in 906bfdac7).
   SYNC_RUNNING", "CHATS_REGISTERED never passes") and `suggestions.md` ("reads `FIRST_SUGGESTION_READY`") can go. A
   server log of those facts, if ever wanted, is yours and reads your own rows.
 - `memories` slice 21 says "`first-run` places the same row [the memory import's] in first run". It does not: a
-  memory import needs a paid Space (C153, C134), and a Space now starts free (owner, 2026-12-08). First Space pushes
+  memory import needs a paid Space (C153, C134), and a Space now starts liminal, with no AI (SP-8; owner, 2026-12-08
+  and 2026-12-09). First Space pushes
   `spaces-and-billing`'s New Space, whose Space screen shows that row once the Space is upgraded; first run draws the
   row nowhere. Importing Chats' `ImportRow` (slice 9) is a different thing: the phone's import from the network, not
   the server's reading of it. For the `memories` owner: that line can say so.
@@ -154,7 +155,11 @@ in 906bfdac7).
   run, so slice 16 gives New Space's flow what to do at its end from its caller, its default the Space screen, and
   the root hands First Space a New Space that ends there (Design, "The apps draw and call"). New Space's screens,
   calls and copy do not change. Its Plan screen says the same usage sentence as First Space (Copy) until the owner
-  words FR-3's line.
+  words FR-3's line. Leaving its Plan with "Not now" leaves a liminal Space (SP-8; owner, 2026-12-09): it has no AI
+  and shows the upgrade banner on its Space screen and its pill's view until its owner upgrades it, and first run
+  goes on as it does after an upgrade. If the person already has a never-upgraded Space (a kill after Name, or a
+  second phone), New Space opens that Space's Plan screen instead of making another (G3), and its end returns to
+  first run the same way.
 - **For the `notifications` owner** (ios-engineer): V2-116's Notes say "V4-01's reconciler adopts it as
   SETUP_STEP_PUSH_REGISTERED's". There is no reconciler (ruled); slice 14 here reads the registration your slice 4
   (V2-333) stores, as a function value, and your ensure stays yours.
@@ -193,8 +198,9 @@ in 906bfdac7).
     characters after trimming (`users.name`'s bounds), since ID-4 gives every person a name and New Space never asks
     it. On REFUSED or UNREACHABLE the page says so with Try again, and offers "Set it later in Settings", which passes
     the screen with no name, so a dead network never strands first run (FR-2).
-  - `FIRST_SPACE` passes on "Not now", or when New Space reaches its end (the Space made, upgraded or left free). A
-    kill inside New Space reopens First Space; a Space made before the kill is kept and shows in Chats' pills.
+  - `FIRST_SPACE` passes on "Not now", or when New Space reaches its end (the Space made, upgraded or left liminal
+    with its banner). A kill inside New Space reopens First Space; a Space made before the kill is kept and shows in
+    Chats' pills.
 - **Progress is one typed table**, `setup_screen(screen, passed_at)` in core.sqlite. `app_state` leaves RFC §5.4
   entirely (ruled): its other use is `search`'s `recent_search`, and a new need gets its own sqlc-typed table.
   - It is the phone's, not the session's. A kill resumes from it.
@@ -595,8 +601,9 @@ Not carded yet, and what releases each:
     - Needs: slice 9 (V2-279) alone. New Space comes from the caller, as a view that reports its end (Design,
       "The apps draw and call"); the root composes `spaces-and-billing`'s flow (slice 16).
     - Files: `FirstSpaceScreen` and its view model in each first-run module (iOS's target and Android's module).
-    - A Space left free at New Space's end is a liminal Space (owner, 2026-12-09, `spaces-and-billing`'s What is
-      wrong): the screen shows only what the core reports, and SP-8's Pending parts go to the feature owner.
+    - A Space left unpaid at New Space's end is a liminal Space with its banner (owner, 2026-12-09,
+      `spaces-and-billing`'s Design): the screen shows only what the core reports; the Space screen draws the banner
+      and New Space the redirect, never First Space.
     - Create a Space shows the given New Space, whose end returns and passes `FIRST_SPACE`; backing out passes
       nothing; Not now passes it. Copy: Design's, with no number.
     - Done: boards; view-model tests over a stand-in New Space (each way passes once or not at all); the art
