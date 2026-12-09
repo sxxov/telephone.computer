@@ -200,6 +200,20 @@ type TargetRev struct {
 	Rev       int64
 }
 
+type UsageLedger struct {
+	ID              int64
+	At              int64
+	Task            string
+	Model           string
+	Outcome         string
+	Known           bool
+	InputTokens     int64
+	CachedTokens    int64
+	OutputTokens    int64
+	ReasoningTokens int64
+	CostMicros      int64
+}
+
 type User struct {
 	ID          string
 	Provider    api.Provider

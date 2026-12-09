@@ -882,6 +882,43 @@ func (q *Queries) RecolorSpace(ctx context.Context, arg RecolorSpaceParams) (int
 	return result.RowsAffected()
 }
 
+const recordUsage = `-- name: RecordUsage :exec
+INSERT INTO usage_ledger (at, task, model, outcome, known, input_tokens, cached_tokens, output_tokens, reasoning_tokens,
+  cost_micros)
+VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9,
+  ?10)
+`
+
+type RecordUsageParams struct {
+	At              int64
+	Task            string
+	Model           string
+	Outcome         string
+	Known           bool
+	InputTokens     int64
+	CachedTokens    int64
+	OutputTokens    int64
+	ReasoningTokens int64
+	CostMicros      int64
+}
+
+// Records one model call's usage, which names no user.
+func (q *Queries) RecordUsage(ctx context.Context, arg RecordUsageParams) error {
+	_, err := q.db.ExecContext(ctx, recordUsage,
+		arg.At,
+		arg.Task,
+		arg.Model,
+		arg.Outcome,
+		arg.Known,
+		arg.InputTokens,
+		arg.CachedTokens,
+		arg.OutputTokens,
+		arg.ReasoningTokens,
+		arg.CostMicros,
+	)
+	return err
+}
+
 const registerChat = `-- name: RegisterChat :exec
 INSERT INTO chats (owner_id, chat_key, canonical_id, registered_at)
 VALUES (?1, ?2, ?3, ?4)

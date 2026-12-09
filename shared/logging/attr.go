@@ -201,3 +201,8 @@ func (Attrs) LogAge(d time.Duration) slog.Attr {
 
 // LogPercent logs a share, such as of the data volume in use, in whole percent.
 func (Attrs) LogPercent(n int) slog.Attr { return buildAttr("percent", slog.IntValue(n), asExtra) }
+
+// LogSQLiteCode logs a SQLite result code, which says why a statement failed without the text its error carries.
+func (Attrs) LogSQLiteCode(code int) slog.Attr {
+	return buildAttr("sqlite_code", slog.IntValue(code), asExtra)
+}

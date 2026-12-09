@@ -282,3 +282,10 @@ SELECT gateway, token FROM push_registrations WHERE device_id = @device_id;
 -- Drops a device's registration once its gateway takes no install with the token, unless the device has set another
 -- since; its linked accounts' endpoints go with it.
 DELETE FROM push_registrations WHERE device_id = @device_id AND gateway = @gateway AND token = @token;
+
+-- name: RecordUsage :exec
+-- Records one model call's usage, which names no user.
+INSERT INTO usage_ledger (at, task, model, outcome, known, input_tokens, cached_tokens, output_tokens, reasoning_tokens,
+  cost_micros)
+VALUES (@at, @task, @model, @outcome, @known, @input_tokens, @cached_tokens, @output_tokens, @reasoning_tokens,
+  @cost_micros);

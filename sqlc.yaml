@@ -93,6 +93,8 @@ sql:
             go_type: { import: telephone.computer/shared/gen/api/v1, type: Store }
           - column: deferred.kind
             go_type: { import: telephone.computer/server/gen/server/v1, type: DeferredKind }
+          - column: usage_ledger.known
+            go_type: bool
   # A tenant file (RFC §7.2). Its boolean columns are INTEGER in a STRICT table, read and written as bool.
   - engine: sqlite
     schema: [server/store/tenant, shared/database/schema.sql]

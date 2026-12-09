@@ -131,6 +131,16 @@ func OpenControl(ctx context.Context, path string) (*database.File, error) {
 	return f, err
 }
 
+// ReadSQLiteCode returns the SQLite result code err wraps, if a statement on a file Open opened failed: the driver's
+// errors are known here alone.
+func ReadSQLiteCode(err error) (code int, ok bool) {
+	var e *sqlite.Error
+	if errors.As(err, &e) {
+		return e.Code(), true
+	}
+	return 0, false
+}
+
 // OpenTenant opens and migrates the tenant file at path, creating it if need be, as Open does.
 func OpenTenant(ctx context.Context, path string) (*database.File, error) {
 	f, _, err := openFile(ctx, filesDriver, path, tenant.Migrations)
