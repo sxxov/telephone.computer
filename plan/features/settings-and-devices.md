@@ -6,17 +6,21 @@ status: building
 ---
 ## Outcome
 
-"I tap my picture on Chats and Settings opens on one page. I see the chat apps linked on this phone, every phone
-signed in to my account, whether this phone notifies me and shows previews, the chats I muted, how much media this
-phone holds, my Spaces, and how to delete my account. I can link or unlink an app, sign out a phone I lost, turn
-previews off on this phone, unmute a chat and clear media. Each change shows at once, and it is still there after I
-kill the app." (ID-3, ID-6, CN-6, NO-2, CH-9.)
+"I tap the person button on Chats and Settings opens on one page. I see my name, the chat apps linked on this phone, every
+phone signed in to my account, whether this phone notifies me and shows previews, the chats I muted, how much media
+this phone holds and how long it keeps it, my Spaces, a warning if this phone has no passcode, and how to delete my
+account. I can change my name, link or unlink an app, sign out a phone I lost, turn previews off on this phone,
+unmute a chat and clear media. Each change shows at once, and it is still there after I kill the app." (ID-3, ID-4,
+ID-6, CN-6, NO-2, CH-9.)
 
 **Proof.** Two devices signed in to one real Google account against staging-v3: the iOS Simulator (the owner's
 iPhone once O-6 exists) and the Pixel. The test number (D8) is linked on both, each a companion of
 `telephone-wa-primary`. Which Google account is `sign-in`'s Owner line; until O-18 lands every slice proves itself
 on `mise run dev:server`, which counts toward the slice, never toward this Outcome. Each line runs on both platforms,
 and the closing commit's body records it.
+- **Profile (ID-4).** Each phone's page opens on the name set in first run's About You, its initials in the avatar,
+  and "Signed in with Google". Change the name on the iPhone: its header shows it at once, and the Pixel's within one
+  sync pass.
 - **Devices (ID-3).** Each phone lists both. Its own row reads "This phone"; the other is named by its model as a
   person says it ("iPhone", "Pixel 9") with the day it signed in. Revoke the Pixel from the iPhone: the row goes at
   once, the Pixel shows sign-in within one sync pass (`sign-in`'s Revoke line), and a kill and relaunch of the iPhone
@@ -30,17 +34,22 @@ and the closing commit's body records it.
   section says notifications are off and its row opens the system's page for the app.
 - **Muted chats (ID-6).** Mute a chat on the primary phone: within seconds it is listed under Muted chats. Unmute it
   there: the primary phone shows it unmuted.
-- **Storage (CH-9).** After 20 photos are opened, the row shows their size. Clear: it reads zero, a photo waiting to
-  send is still sent, and an opened photo loads again.
+- **Storage (CH-9).** After 20 photos are opened, the row shows their size, and the footer states how long the phone
+  keeps media, the period the core carries. Clear: it reads zero, a photo waiting to send is still sent, and an
+  opened photo loads again. Once slice 15 is carded: set Videos to "Wi-Fi and cellular" on the Pixel's cellular, and
+  a new video fetches on arrival.
+- **No passcode (ID-6).** On the Pixel with no screen lock, Privacy shows "No passcode on this phone"; set a PIN and
+  return, and it is gone. The Simulator cannot set a passcode, so iOS's half is the owner's iPhone once O-6 exists,
+  and until then the snapshots.
 - **Spaces and Delete account** rows open their owners' screens. Their behaviour is proved in `spaces-and-billing`
   and `account-erasure`, never here.
 - **The art director passed** the Settings page and Muted chats on both platforms, light, dark and the largest text,
   with VoiceOver and TalkBack reading every row.
 
-Blocked today by: `app-lifecycle` (no app starts the core), `sign-in` (no session on a phone), `linking` (`Unlink`
-and `ObserveSyncStatus` answer `ErrUnsupported`), `notifications` (no preview switch) and `media-and-chat-info` (no
-cache). Slice 1 (V2-363, V2-364) needs none of them and can start now; slice 2 (V2-365) needs `chat-list`'s V2-235
-and V2-240.
+Blocked today by: `app-lifecycle` (no app starts the core), `sign-in` (no session on a phone, no name),
+`linking` (`Unlink` and `ObserveSyncStatus` answer `ErrUnsupported`), `notifications` (no preview switch) and
+`media-and-chat-info` (no cache, no expiry, no download settings). Slice 1 (V2-363, V2-364) needs none of them and can
+start now; slice 2 (V2-365) needs `chat-list`'s V2-235 and V2-240.
 
 ## Design
 
@@ -54,37 +63,46 @@ no dead control.
 
 **The page, as it will stand.** One page of grouped rows, in ID-6's order, as v1's approved Settings screen had it
 (`packages/client/messenger/src/features/account/screens/SettingsScreen.tsx`, frozen). WhatsApp on iOS drills down
-from a list of categories, because it has about 40 settings; ID-6 has eight rows, so one page keeps each one tap
-away. Muted chats is the only page pushed from it.
+from a list of categories, because it has about 40 settings; ID-6 has about a dozen rows, so one page keeps each
+one tap away. Muted chats is the only page pushed from it; the name is changed in a sheet over it.
 
 | Section | Rows | Call it draws over | Whose | Served today |
 | --- | --- | --- | --- | --- |
-| Profile | photo, name, "Signed in with Google" | the person's name (`users.name`, read into `GetStateResponse.name`); the session's provider | `spaces-and-billing` (its slice 5); `sign-in` | no: the name is ruled, not built; the photo is `spaces-and-billing`'s Owner line |
-| Chat apps | a row per linked account; "Link a chat app"; the count footer | `AccountService.ObserveSyncStatus`, `Unlink`; `linking`'s first screen | `linking` (its slices 4, 7) | no: both answer `ErrUnsupported` |
+| Profile | initials, name, "Signed in with Google"; a tap changes the name | `ObserveSession`'s `SIGNED_IN` (`name`, `initials`, the provider); `SessionService.SetName` | `sign-in` (its slice 20, V2-444, over `spaces-and-billing`'s V2-443); the initials this feature's V2-523 | no: carded, not built. No photo in v1 (owner, 2026-12-07) |
+| Chat apps | a row per linked account; "Link a chat app"; the count footer | `AccountService.ObserveSyncStatus`, `Unlink`; `linking`'s first screen | `linking` (its slices 4, 7); the ninth account's line `notifications`' V2-500 to V2-502 | no: both answer `ErrUnsupported` |
 | Devices | a row per signed-in device; Revoke | `DeviceService.ListDevices`, `RevokeDevice` (core, new) over the server's `DeviceService.List`, `Revoke` | this feature | server yes; core no |
 | Notifications | the permission row; "Show sender and message preview"; Muted chats | the app's own permission check; `NotificationService.ObserveNotificationSettings`, `SetPreviews`; `ObserveInbox(MUTED)`, `SetMuted` | `notifications` (its slices 6, 8); `chat-list` | no |
 | Spaces | Spaces | `spaces-and-billing`'s route | `spaces-and-billing` | no |
-| Storage | "Photos and media" with its size; Clear | `ObserveMediaCache`, `ClearMediaCache` | `media-and-chat-info` (its slice 6) | no |
-| Privacy | Delete account | `account-erasure`'s route | `account-erasure` | no |
+| Storage | "Photos and media" with its size; Clear; the period media is kept; Media auto-download (Photos, Audio, Videos, Documents) | `ObserveMediaCache` with its period, `ClearMediaCache`; `ObserveMediaDownloads`, `SetMediaDownload` | `media-and-chat-info` (its slices 6, 46 and 43) | no: 6 and 46 carded (V2-304, V2-488); 43 waits on its Chief architect line |
+| Privacy | "No passcode on this phone"; Delete account | the app's own device-security read; `account-erasure`'s route | this feature; `account-erasure` | no |
 | (last) | Sign out | `SessionService.SignOut` | `sign-in` | the call yes (V2-222, `core/session/sign_out.go`); the row waits on the Owner (What is wrong) |
 
-- **Who adds which row.** This feature's slices draw Chat apps, Devices, Notifications and Storage. The Spaces and
-  Delete account rows are one navigation row each: `spaces-and-billing` and `account-erasure` add them in the slice
-  that builds the screen they open, at the place this table gives, with the words below. That keeps a row and its
-  screen in one commit, and no slice here waits on three other features.
-- **With no server** (`ObserveSession` answers `NO_SERVER`, a local build): Chat apps, Notifications and Storage show;
-  Profile, Devices, Spaces, Delete account and Sign out do not.
+- **Who adds which row.** This feature's slices draw Profile, Chat apps, Devices, Notifications, Storage and the
+  passcode row. The Spaces and Delete account rows are one navigation row each: `spaces-and-billing` and
+  `account-erasure` add them in the slice that builds the screen they open (V2-453 and V2-458; V2-414 and V2-415), at
+  the place this table gives, with the words below. That keeps a row and its screen in one commit, and no slice here
+  waits on three other features. `notifications` adds one state to a Chat apps row (V2-501, V2-502), over this
+  feature's rows (the owner's ruling of 2026-12-07 on its ninth-account line, which I agree with).
+- **With no server** (`ObserveSession` answers `NO_SERVER`, a local build): Chat apps, Notifications, Storage and the
+  passcode row show, since the chats on the phone exist without a server; Profile, Devices, Spaces, Delete account and
+  Sign out do not.
 - **The words** are v1's approved ones where v1 had the row
   (`packages/client/messenger/src/features/account/settings-text.ts`, `devices.ts`, and the groups in
   `components/settings/`): "Chat apps", "Link a chat app", "3 apps linked. Your logins stay on this phone.",
   "Devices", "This phone", "Revoke iPhone?", "It will be signed out of your account.", "Notifications", "Turn on
   notifications", "Allow notifications", "Show sender and message preview", "Applies to this phone only. Your
   lock-screen settings still apply.", "Muted chats", "Storage", "Photos and media", "They load again when you open
-  them.", "Could not clear the cache. Try again.", "Delete account". A new line is the product steward's and the art
-  director's before it ships.
+  them.", "Could not clear the cache. Try again.", "Signed in with Google", "No passcode on this phone" with "This
+  phone has no passcode, so anyone holding it can read the chats stored on it. Set a passcode or screen lock in the
+  phone's settings to protect them." (`features/security/notice.ts`), "Delete account". From `first-run`'s approved
+  copy: "Name", "Couldn't save your name.". New, for the steward and the art director: "Connecting…", "Add your
+  name", "Save", and Storage's "Photos and media stay on this phone for 30 days, then load again when you open them.",
+  which replaces v1's "They load again when you open them." and whose number is the core's. A new line is the product
+  steward's and the art director's before it ships.
 - **The entry.** CH-14: the person's avatar beside the large title "Chats" opens Settings. `chat-list` gave this
-  button to this feature (`chat-list.md`, Boundaries). Until ID-4's photo exists it draws the platform's person
-  symbol.
+  button to this feature (`chat-list.md`, Boundaries). It draws the platform's person symbol. Decided (2026-12-09):
+  it stays the symbol in v1, since no photo exists in v1 (ID-4) and initials would make Chats read the session for
+  one toolbar glyph; the photo, after v1, replaces it.
 
 **The device list, by layer.**
 - **Server (built, kept; `sign-in`'s slice 1, V2-12, `75f4755a9`).** `schema/api/v1/device.proto`:
@@ -125,6 +143,13 @@ away. Muted chats is the only page pushed from it.
   "Couldn't load your devices.", with Try Again.
 
 **The other sections, as this feature draws them.**
+- **Profile** (ID-4; the owner's 2026-12-07 ruling in `spaces-and-billing`: a name and initials in v1, no photo).
+  The design system's `Avatar` with `SIGNED_IN.initials`, the name (or "Add your name" while it is ""), and "Signed
+  in with Google" or Apple under it. The initials come from the core (V2-523), by the rule every other avatar's come
+  by, so neither app works them out. A tap opens a sheet (iOS) or a dialog (Android) with one "Name" field, Cancel and
+  Save; Save calls `SetName` once, and OK closes it while the header redraws from the stream; REFUSED and UNREACHABLE
+  keep it open with "Couldn't save your name.". Save's bound is the one first run's About You reads, never a number
+  in an app. This is where About You's "Set it later in Settings" leads.
 - **Chat apps.** One row per `SyncStatusRow`: the network's name as the title, the account's name under it, and a
   state word only when the account is not working: `UNLINKED` reads "Needs attention" (v1's), and `CONNECTING`,
   `RECONNECTING` and `WAITING_FOR_NETWORK` read "Connecting…" (new, for the steward and the art director). Two
@@ -134,7 +159,9 @@ away. Muted chats is the only page pushed from it.
   line, meanwhile "Remove this phone from WhatsApp's Linked devices too." (`linking` words it finally once its
   erase-scope line is answered); `UNLINKED` shows nothing, and the row leaves through
   the stream. The footer counts the rows (v1's `linkedCaption`). "Link a chat app" pushes `linking`'s first screen
-  (V3-03 on iOS).
+  (V3-03 on iOS). An account the server refused a push endpoint at the phone's cap of 8 reads "Notifications off:
+  too many accounts on this phone" as its second line, under any state word, which takes precedence; `notifications`
+  draws it (V2-501, V2-502) from V2-500's field on `SyncStatusRow`.
 - **Notifications.** Three rows:
   - the permission row, from the app's own check, never the core's (`first-run` decided the core never learns it):
     "Turn on notifications" asks through the system prompt while undecided, "Allow notifications" opens the system's
@@ -150,6 +177,22 @@ away. Muted chats is the only page pushed from it.
     `limit` (`chat-list`'s V2-240, which refuses a request without one) and never grows it: a person mutes few chats.
 - **Storage.** "Photos and media" with the size `ObserveMediaCache` streams, formatted by the platform's byte
   formatter, and Clear, which calls `ClearMediaCache` and shows v1's failure line if it fails.
+  - The footer states how long the phone keeps media: "Photos and media stay on this phone for 30 days, then load
+    again when you open them.", its number the period in days `ObserveMediaCache` carries once `media-and-chat-info`'s
+    V2-488 adds it, through each platform's plural. The period is that feature's open Owner line (30 days meanwhile),
+    so no app writes a number, and slices 9 and 10 need V2-488.
+  - Media auto-download, WhatsApp on iOS's "Media auto-download" (the owner's 2026-12-07 ruling (3) in
+    `media-and-chat-info`, which I agree with): four rows, Photos, Audio, Videos and Documents, each showing its choice
+    (Never, Wi-Fi, or Wi-Fi and cellular), a tap opening the platform's picker of the three, over
+    `ObserveMediaDownloads` and `SetMediaDownload`. They go under the size and Clear, in Storage, as ID-6 lists them.
+    Slice 15, not carded: `media-and-chat-info`'s slice 43 serves the calls and waits on its Chief architect line.
+- **Privacy.** "No passcode on this phone" with v1's line under it, only while the phone has none (the owner's
+  2026-12-07 ruling), first in Privacy, above `account-erasure`'s Delete account. The read is the app's own, as the
+  notification permission is: iOS's `LAContext.canEvaluatePolicy(.deviceOwnerAuthentication)` failing with
+  `passcodeNotSet` (any other answer reads as protected, so the row never shows on a guess), Android's
+  `KeyguardManager.isDeviceSecure`. It lives in `ios/Packages/Platform` and `android/app`, reaches the screen as an
+  injected value, and is read on appear and on each return to the foreground. Not tappable: iOS has no link to its
+  passcode page.
 
 **Apps, as built today.** Nothing: `ios/App/TelephoneApp.swift` shows `ChatsScreen()`, `ios/Packages/Features` has
 one area, `Chats`, and `android/feature` has `chats` and `conversation`. `schema/routes/v1/routes.proto` has `Chats`
@@ -211,12 +254,21 @@ The page's model subscribes to each stream its served sections need and calls `L
   Sign out is cut as an iOS and an Android ticket, each needing the ticket that erases the phone when a different
   account signs in: a Sign out before it lets the next person to sign in on the phone read the last one's chats
   (`sign-in`'s line).
+  - Still open (2026-12-09). Nothing else waits on it: the header (slice 11) is carded without it, and Sign out stays
+    uncut.
 - Owner: does Settings warn when the phone has no passcode? v1 did ("No passcode on this phone", in its Privacy
   group), RFC §5.5's host family names "device security", and C102 rests data at rest on the OS's protection, which a
   phone with no passcode does not give. No product row asks for it.
   - (a) Keep v1's notice: one host call and one row. (b) Drop it: ID-6 as written. Undo: one row either way.
   - I recommend (a). Meanwhile nothing is drawn, and no slice is cut.
   - Ruled (owner, 2026-12-07): (a), keep v1's "No passcode on this phone" row in Settings.
+  - Taken (2026-12-09): slices 13 (iOS, V2-521) and 14 (Android, V2-522), one read and one row each, v1's words
+    (Design, Privacy).
+  - Decided: the "host call" is the app's own read in `Platform` and `android/app`, not a core `PlatformHostService`
+    method. Only this row reads it, the core decides nothing on it, and the notification permission already set the
+    shape (`first-run`: the core never learns it); a host method would be a core round trip that asks the app what
+    the app knows. For the chief architect, as information: RFC §5.5's host family lists "device security" among its
+    examples, and no core call is built for it. Undo: the read moves behind a host method if the core ever needs it.
 - Owner: may the device list show an Android phone twice after a reinstall? It opens only if `sign-in`'s V2-220 finds
   Block Store does not keep a value across a reinstall. (The chief architect rejected a server-held device id and sent this
   to your digest; it is the same question as `sign-in`'s line, and one answer serves both. Option (b) is new.)
@@ -225,6 +277,7 @@ The page's model subscribes to each stream its served sections need and calls `L
   and Revoke removes it. Undo: one filter in `core/device`. Meanwhile (a), which slices 1, 3 and 4 build; nothing
   waits on this line.
   Ruled (owner, 2026-12-07): (a), list it, revocable, as built.
+  Taken: slices 1, 3 and 4 (V2-364, V2-366, V2-367) build it as written; no filter is added.
 - **The list has no cap and no paging (V4-05's note, from V2-12), and I keep it so.** A person has a few phones; the
   one way rows pile up is an Android reinstall's leftover, which Revoke removes. `List` reads one indexed range
   (`devices_user`). A cap would refuse a sign-in, which is worse than a long list.
@@ -252,12 +305,28 @@ The page's model subscribes to each stream its served sections need and calls `L
     - Carded (`spaces-and-billing`'s and `sign-in`'s owner, 2026-12-08): the core read is `sign-in`'s, not
       `spaces-and-billing`'s. Slice 5 is V2-443 (the server), and `sign-in`'s slice 20 is V2-444 (the core's
       `SetName` and the name in `SIGNED_IN`), needing it. Card the header needing V2-444.
-  - The photo is `spaces-and-billing`'s Owner line (ID-4); meanwhile initials, as its `SpaceTile` monogram draws
-    them. The header is drawn with initials and never waits on the photo.
+    - Carded (2026-12-09): slice 11 is V2-523 (the initials, below), V2-524 (iOS) and V2-525 (Android), after V2-444.
+  - The photo: ruled (owner, 2026-12-07, `spaces-and-billing`'s line, which I agree with): a name and initials in v1,
+    the photo after v1 (ID-4). The header draws the design system's `Avatar` with initials and never waits on a photo.
   - Answered by `sign-in`: `ObserveSession`'s signed-in state names its provider (V2-218, V2-222).
-  - Decided: "Signed in with Google" still waits for the header (slice 11). Alone, it names a provider but not which
-    Google account, so it tells the person nothing they can act on, and a section of one caption would move when the
-    name and photo arrive above it.
+  - Decided: "Signed in with Google" comes with the header (slice 11), never alone. Alone, it names a provider but not
+    which Google account, so it tells the person nothing they can act on.
+- **The header's initials had no source, and an app may not make them.** Every avatar's initials come from the core
+  (`InboxRow.initials`, `ChatRow.initials`, by `core/store/initials.go`), and the Avatar's doc says so; V2-444 gives
+  `SIGNED_IN` the name alone, and V2-443's line "the apps draw initials ... by their own rule" would put the rule in
+  Swift and Kotlin twice.
+  - Decided: slice 11's first ticket, V2-523 (core engineer), adds `SessionState.SignedIn.initials`, made by the
+    store's one rule. It is the one change this feature makes to `sign-in`'s call (the "What no slice changes" line
+    names it).
+  - For `sign-in`'s owner (ftue-growth-specialist): V2-523 adds that field to your `SIGNED_IN` after V2-444; object
+    here before it starts, or fold it into V2-444 and tell me, and I drop V2-523. For `spaces-and-billing`'s owner
+    (the same): a Space member's initials (V2-452) want the same rule, so the core, not the app, should give them
+    beside `SpaceMember.name`.
+- **`notifications`' phone-unseen notice (V2-499) opens Chats "until `settings-and-devices` adds a route to Settings'
+  Chat apps".** For `notifications`' owner (me): no such route is needed. `Settings` (`/settings`, V2-366) opens the
+  page with Chat apps second, just under the profile, where the account's row shows on opening, so the notice's
+  route becomes `Route.settings` once V2-366 lands; V2-499 can name it then. A route to a section would be a second
+  way into one page.
 - **An unlink must say whether the network confirmed it.** Answered by `linking`: `UnlinkResponse.outcome`, a closed
   `UnlinkOutcome` (`UNLINKED`, `UNLINKED_HERE_ONLY`), built in V2-175, which slice 5 needs. Its known gap (a request
   lost while connected reads `UNLINKED`) is `linking`'s, upstream; the "Linked devices too" line is `linking`'s copy,
@@ -276,6 +345,16 @@ The page's model subscribes to each stream its served sections need and calls `L
   Spaces after Notifications (the Design table). V4-05 used to hold the deletion screen's copy: it states how long
   erasure takes, and no backup retention, since the bucket is the only backup (RFC §7.7). That goes to
   `account-erasure`. When your slices are carded, add their ids to V4-05's `needs`, or tell me and I will.
+  - Done: V2-414 and V2-415 (Delete account) and V2-453 and V2-458 (Spaces) are in V4-05's needs. The passcode row
+    (slices 13, 14) goes above Delete account in Privacy, whichever lands first.
+- **From `media-and-chat-info` (2026-12-08): Storage states how long the phone keeps media** (its "Media the phone
+  keeps expires", slice 46, V2-488). Taken: slices 9 and 10 (V2-370, V2-372) draw the period under the size and
+  Clear, in my words (Design, Storage), from `ObserveMediaCache`'s period, so V2-370 now needs V2-488. The period is
+  that feature's open Owner line (30 days meanwhile); no app writes the number.
+- **From `media-and-chat-info`: Storage gains WhatsApp's "Media auto-download" rows** (the owner's 2026-12-07 ruling
+  (3) there). Agreed and designed (Design, Storage); slice 15, not carded: it needs that feature's slice 43, which
+  waits on its Chief architect line ((a) `unmetered`, (b) the settings' table and calls). I card it, iOS then
+  Android, at the session after slice 43 has a ticket.
 - **For `notifications`' owner (me): its slice 14 uses Android's permission check if slice 8 (V2-375) built it
   first**, and V2-340 builds iOS's, which slice 7 (V2-373) waits on, so iOS has one builder.
 - **Why I keep one page, not WhatsApp's drill-down.** C150 makes WhatsApp on iOS the reference only where the spec is
@@ -290,15 +369,19 @@ screens follow `add-snapshot-test` and end on the art director's pass. No recipe
 `ios/Packages/Features/Chats/ChatsScreen.swift` and `android/feature/chats` are the shape to copy.
 
 What no slice changes: the server's `DeviceService` and `AuthService`; another feature's call, except the one each
-slice names; the frozen v1 under `packages/`, whose words are copied, never imported.
+slice names (slice 11's V2-523 adds `initials` to `sign-in`'s `SIGNED_IN`); the frozen v1 under `packages/`, whose
+words are copied, never imported.
 
 No slice runs on Opus or carries `risk: high`. Slice 1 is the nearest: it calls the server with the session token and
 signs another phone out. But it reads the token only through `core/sync`'s existing per-call interceptor, adds no
-secret, log, erase or sensitive type, and the server's `Revoke` already decides whose device it is (V2-12).
+secret, log, erase or sensitive type, and the server's `Revoke` already decides whose device it is (V2-12). Slice 11's
+V2-523 adds a field derived from a name already in `SIGNED_IN`, kept out of logs as the name is; slices 13 and 14 read
+whether a passcode is set, never a key.
 
 Build order, as carded: 1 (V2-363, V2-364), 2 (V2-365), 3 (V2-366), 4 (V2-367), 5 (V2-368), 9 (V2-370), 10
-(V2-372), 7 (V2-373), 8 (V2-375), 6 (V2-402), 12 (V4-05). Not carded: 11, for the reasons under it. The numbers are
-names other files cite, so they never change.
+(V2-372), 7 (V2-373), 8 (V2-375), 6 (V2-402), 13 (V2-521), 14 (V2-522), 11 (V2-523, V2-524, V2-525), 12 (V4-05).
+Not carded: 11's Sign out and 15, for the reasons under each. The numbers are names other files cite, so they never
+change.
 
 1. **The core lists and revokes the account's devices.** Ruled; needs no other feature. Two tickets:
    - **V2-363**, contracts-engineer with the core engineer, Sonnet: commit 1 below and the RFC commit (§7.8 loses
@@ -410,26 +493,57 @@ names other files cite, so they never change.
      `Settings.ACTION_APP_NOTIFICATION_SETTINGS`) goes in `android/app` beside the adaptor, shared with `first-run`'s
      Get a Nudge and `notifications`' slice 14; this slice builds it if neither has.
    - Done as slice 7, with Roborazzi and Robolectric; the ticket spells it out.
-9. **iOS: Storage** (CH-9). **V2-370**, ios-engineer, Sonnet. Needs V2-366 and `media-and-chat-info`'s V2-304.
+9. **iOS: Storage** (CH-9). **V2-370**, ios-engineer, Sonnet. Needs V2-366 and `media-and-chat-info`'s V2-304 and
+   V2-488 (the period).
    - Files: `ios/Packages/Features/Settings/StorageSection.swift`; the model subscribes to `ObserveMediaCache` and
-     calls `ClearMediaCache`. The size goes through `ByteCountFormatter` (`.file`).
-   - Done: snapshots of zero, 240 MB and a failed clear; a test that Clear calls the core once while a clear runs.
-     `mise run check`, the art director's pass.
-   - Must not change: what the cache keeps; that is `media-and-chat-info`'s.
+     calls `ClearMediaCache`. The size goes through `ByteCountFormatter` (`.file`); the footer's period is
+     `ObserveMediaCache`'s, through the strings catalog's plural (Design, Storage).
+   - Done: snapshots of zero, 240 MB, a failed clear, and the footer at 30 days and 1 day; a test that Clear calls the
+     core once while a clear runs. `mise run check`, the art director's pass.
+   - Must not change: what the cache keeps or for how long; that is `media-and-chat-info`'s.
 10. **Android: Storage.** **V2-372**, android-engineer, Sonnet. Needs V2-367 and V2-370.
-    `Formatter.formatShortFileSize`. Done as slice 9, with Roborazzi; the ticket spells it out.
-11. **Profile header, "Signed in with Google" and Sign out.** Not cut.
-    - The header (name with initials, and "Signed in with Google" under it) waits on `spaces-and-billing`'s slice 5
-      (the person's name) being carded, and on a core read of the name (What is wrong, the hand-off under "The
-      profile has nowhere to live"). I cut it, iOS then Android, at the session after both have tickets, needing them.
-    - Sign out waits on its Owner line (What is wrong) and, if ruled in, on the ticket that erases the phone when a
-      different account signs in. I cut it, iOS then Android, at the session after both, needing that ticket. The
-      core's `SignOut` is built, so it is two app tickets and no core work.
+    `Formatter.formatShortFileSize`, and the period through a `plurals` resource. Done as slice 9, with Roborazzi; the
+    ticket spells it out.
+11. **Profile: the name, its initials and "Signed in with Google"; and Sign out.**
+    - The profile is three tickets, after `sign-in`'s V2-444 (which needs `spaces-and-billing`'s V2-443):
+      - **V2-523**, core-engineer with the contracts engineer, Sonnet: `SessionState.SignedIn.initials`, from the
+        store's one rule (What is wrong, "The header's initials had no source"). Done by `core/flows/signin` tests:
+        "Aisyah Rahman" carries "AR", a name set on another phone shows with its initials, no name and a name of no
+        letter carry "". Must not change V2-444's answers or the initials rule.
+      - **V2-524**, ios-engineer, Sonnet. Needs V2-366 and V2-523. `ProfileSection.swift` and `NameSheet.swift`;
+        Profile drawn first, hidden with `NO_SERVER`; the sheet's Save over `SetName` (Design, Profile). Done:
+        snapshots of a name, no name, a name of no letter, and the sheet empty, filled and failed; Swift Testing that
+        Save calls `SetName` once and each answer's state; the Simulator against `dev:server`, a name set surviving a
+        kill. Must not change: the core, other rows, `Avatar`.
+      - **V2-525**, android-engineer, Sonnet. Needs V2-367 and V2-524: the same in `android/feature/settings`
+        (`ProfileSection.kt`, `NameDialog.kt`, an `AlertDialog`), Roborazzi and Robolectric.
+    - Sign out: not cut. It waits on its Owner line (What is wrong) and, if ruled in, on the ticket that erases the
+      phone when a different account signs in. I cut it, iOS then Android, at the session after both, needing that
+      ticket. The core's `SignOut` is built, so it is two app tickets and no core work.
 12. **The Outcome's evidence.** **V4-05**, rewritten; gate G5, sprint 4; status blocked. ios-engineer with the
     device-lab engineer, the android-engineer and the art director. Needs every carded app slice (V2-366, V2-367,
-    V2-368, V2-370, V2-372, V2-373, V2-375, V2-402), V3-03 (the iOS link), V2-307 and V2-308 (photos drawn) and V4-07
-    (Android notifications). It is blocked until `sign-in`'s slice 11 (Google on staging), the Spaces and Delete
-    account rows and Attach (`media-and-chat-info`'s slices 11 and 12) are carded and among its needs, and
-    `sign-in`'s Owner line on which Google account is answered; I set it to todo then. Run each Outcome line on both
-    platforms with the real account, including the round trips the app slices could not prove without a linked
-    number, record it, get the art director's pass, and close the feature on it.
+    V2-368, V2-370, V2-372, V2-373, V2-375, V2-402, V2-521, V2-522, V2-524, V2-525), the Spaces and Delete account
+    rows (V2-453, V2-458, V2-414, V2-415), V3-03 (the iOS link), V2-307 and V2-308 (photos drawn) and V4-07 (Android
+    notifications). It is blocked until `sign-in`'s slice 11 (Google on staging), Attach (`media-and-chat-info`'s
+    slices 11 and 12) and slice 15 here are carded and among its needs, and `sign-in`'s Owner line on which Google
+    account is answered; I set it to todo then. Run each Outcome line on both platforms with the real account,
+    including the round trips the app slices could not prove without a linked number, record it, get the art
+    director's pass, and close the feature on it.
+13. **iOS: No passcode on this phone** (ID-6, the owner's 2026-12-07 ruling). **V2-521**, ios-engineer, Sonnet. Needs
+    V2-366.
+    - Files: the device-security read in `ios/Packages/Platform`, injected; `ios/Packages/Features/Settings/
+      PrivacySection.swift`, new; `SettingsModel.swift` reads it on appear and on each return to `.active`;
+      `SettingsScreen.swift` places Privacy after Storage, with or without a server, the row above V2-414's Delete
+      account if that has landed (Design, Privacy).
+    - Done: snapshots with and without the row, light, dark and the largest text; Swift Testing that the row follows
+      an injected read and a return to `.active` reads again; the commit body records what the Simulator's read
+      answers. `mise run check`, the art director's pass.
+    - Must not change: the core or its API (no host method, no schema), other rows, `Platform`'s adaptor.
+14. **Android: No passcode on this phone.** **V2-522**, android-engineer, Sonnet. Needs V2-367 and V2-521.
+    `KeyguardManager.isDeviceSecure` in `android/app`, injected into `PrivacySection.kt`, read on each `ON_RESUME`.
+    Done as slice 13, with Roborazzi and Robolectric, and on a test emulator a PIN set by `adb -s <serial> shell
+    locksettings set-pin` removing the row.
+15. **Storage: Media auto-download** (CH-9, ID-6; `media-and-chat-info`'s ruling (3)). Not cut. Four rows (Design,
+    Storage) over `ObserveMediaDownloads` and `SetMediaDownload`, which `media-and-chat-info`'s slice 43 serves; that
+    slice waits on its Chief architect line. I cut it, iOS then Android, at the session after slice 43 has a ticket,
+    needing it, and add both to V4-05's needs.

@@ -74,7 +74,9 @@ and Fly snapshots are off (T9).
 - `deletion_log`: ME-7's "record of the deletion".
 - `store_events`: the stores' ids, for 30 days.
 - `sign_in_nonces`: digests, which expire.
-- `space_invites` to the person's address: the inviter's data, which expires.
+- `space_invites` to the person's address: the inviter's data, which expires. `spaces-and-billing`'s V2-439 drops
+  the table and `users.email_digest` (link-only invites, L11, 2026-12-08), so the server then keeps no digest of any
+  address.
 - Other members' memories of a shared chat: they come from their own copies of it (C12).
 - V2-342's `usage_ledger`, not built yet, will hold no user.
 - OpenAI keeps prompts for up to 30 days (NF-2).
@@ -112,11 +114,13 @@ It is added in the slice that builds the screen, and hidden on `NO_SERVER`.
 
 ## What is wrong
 
-The chief architect ruled two of this file's lines on 2026-12-07 (the §7.7 steps and the deletion's token,
-`architect-rulings-3.md`), and the owner ruled two (the phone's data, H10, and the deletion copy, L9, in
-`decisions-2026-12-07-rulings.md`). Taken in this return: slices 4 to 7, 10 to 12 and 16 are carded (V2-408 to
-V2-415). Still open: the §7.7 ID-5 reword and the REPLICA move (the architect's L28 and L27), and the Owner line on
-the account's other phones, which blocks nothing. Slices 13 to 15 stay uncarded, and Slices says on what.
+The chief architect ruled four of this file's lines (the §7.7 steps and the deletion's token on 2026-12-07; the ID-5
+reword, L28, and the REPLICA move, L27, on 2026-12-08, `architect-rulings-3.md`), and the owner ruled two (the phone's
+data, H10, and the deletion copy, L9, in `decisions-2026-12-07-rulings.md`, with the phone sentence on 2026-12-08).
+Carded so far: slices 1 to 12, 14, 16, 17 and 18. Slice 12 (V2-413) is closed by 40559fc70, which wrote the ruled
+words. Still open: the Owner lines on the account's other phones and on Sentry's alert, neither blocking a slice.
+Slices 13 and 15 stay uncarded: they wait on `sign-in`'s slice 18, which waits on its Chief architect line on
+`data_owner`.
 
 - **The erasure can run before the deletion has landed.**
   - Evidence: `queueErasure` makes the row due at once, inside the deletion's write, and the ticker wakes at the next
@@ -185,6 +189,7 @@ the account's other phones, which blocks nothing. Slices 13 to 15 stay uncarded,
   Ruled (chief architect, 2026-12-08): yes. RFC §7.7 now reads as ID-5 and C126 do, and as `authz.DepartSpaces`
   already does: a Space owner cannot delete their account until they transfer or delete each Space they own. §16's
   product line already said so. No slice; slice 4 carries nothing for it.
+  - Taken (2026-12-09): read in RFC §7.7 as amended; nothing to card. V2-408's Notes name only the steps' change.
 - **Chief architect: a REPLICA move leaves every deleted account in the old location.**
   - Evidence: `replica.Erase` reaches only the current `REPLICA`. `server/fly.toml`'s note asks a person to purge the
     old prefix, and nothing checks that anyone did. RFC §7.2 forbids deleting copies automatically. Open since
@@ -207,6 +212,8 @@ the account's other phones, which blocks nothing. Slices 13 to 15 stay uncarded,
     than the word. `REPLICA_PURGED` is read once by `server/config`, and fly.toml's note becomes the procedure. RFC
     §7.2 gains the rule now. Slice 14 is yours to card (server-engineer); its tests cover a first boot, the same
     `REPLICA`, a move without and with `REPLICA_PURGED`, and a restore.
+  - Taken (2026-12-09): slice 14 is V2-526, with the ruling's five cases and one more (a `REPLICA_PURGED` naming
+    another location still refuses). Its table joins V2-409's kept group, whichever lands second.
 - **Chief architect: a deletion's provider token should stay in the core.**
   - Evidence: V2-222 says Begin and Finish, for a `CONFIRM_DELETION` attempt, "answer the provider token to the
     caller instead of signing in". The core's caller is the app. V2-218's `FinishSignIn` answers no token, so either
@@ -284,9 +291,12 @@ the account's other phones, which blocks nothing. Slices 13 to 15 stay uncarded,
   - Ruled (owner, 2026-12-07): (a), "Erased from our servers and backups within 24 hours. OpenAI may keep what it
     processed for up to 30 days."
   - Taken (2026-12-07, L9 in `docs/scratch/decisions-2026-12-07-rulings.md`): slice 12 (V2-413) writes the words into
-    ME-7 and NF-2 first; the screens (V2-414, V2-415) copy them from there. The 24 hours hold against the design: the
-    late-work alert fires at one hour and the retries never stop. If the phone's erase (the owner's other ruling)
-    needs a sentence on the screen, V2-413 adds it as the steward's reading, which the owner may reword.
+    ME-7 and NF-2 first; the screens (V2-414, V2-415) copy them from there. The 24 hours hold against the design only
+    while three things stay true (the security engineer's line below): `REPLICA` has not moved unpurged (V2-526), the
+    bucket's soft delete is off (V2-527), and the late-work alert, which fires at one hour while the retries never
+    stop, reaches a person (V2-528, and the Owner line on Sentry's alert). If the phone's erase (the owner's other
+    ruling) needs a sentence on the screen, V2-413 adds it as the steward's reading, which the owner may reword.
+  - Done (2026-12-09): 40559fc70 wrote ME-7 and NF-2 as ruled, so V2-413 is closed by it.
   - Ruled (owner, 2026-12-08): keep the steward's sentence, "This phone's chats and linked accounts are erased too."
     NF-2 no longer marks it as the steward's wording, so V2-414 and V2-415 copy it as the owner's. The same day's
     SP-4 ruling (a Space's shared memories on the phone follow the chats: "lifecycle follows chats, removed if
@@ -312,6 +322,20 @@ the account's other phones, which blocks nothing. Slices 13 to 15 stay uncarded,
      dev.
   - Not a break today: the erasure misses `suggestion_cache` and its sibling rows (Design, "what is missed"), but no
     product code writes them. It stays true only while V2-408 lands before `suggest.Put` has a caller.
+  - Taken (2026-12-09), one ticket each:
+    1. V2-526 is slice 14, as the chief architect ruled L27 (b).
+    2. V2-527 (slice 17). Tigris documents no S3 read of the setting, only its CLI and dashboard, but it does document
+       listing soft-deleted objects over S3 (`?versions` with `X-Tigris-Soft-Delete: true`). So the drill tests the
+       property, not the setting: after phase 5 erases its synthetic deleted users, nothing of their keys may be
+       listed as deleted. The builder first proves the listing tells on from off on two throwaway buckets, and stops
+       here if it cannot.
+    3. V2-528 (slice 18) requires `SENTRY_DSN` in production only. Staging already sets it and the drill proves it
+       takes a report; requiring it on staging would make every `server/harness/host` boot need a DSN. Whether
+       Sentry's alert then notifies a person is the project's setting, outside the repo: the Owner line below.
+- **Owner: does Sentry tell you when the server logs an Error?** Not blocking a slice. A stuck erasure logs "deferred
+  work is late" at one hour, which `server/sentry` sends as an event; ME-7's 24 hours assume a person sees it within
+  23 hours. Sentry notifies only as the project's alert rules say, and the repo cannot read them. Asked: confirm the
+  project's issue alert emails you (or turn it on) for staging-v3 and, later, production. Undo: none needed.
 - **Nothing makes a new table part of the erasure.**
   - Evidence: 0015 added four tables naming an owner with no cascade, and the erasure missed them. Only a review would
     have caught it. On the phone, `recent_search`'s place in the forget rests on `search`'s own note. `suggestions`'
@@ -402,10 +426,35 @@ the account's other phones, which blocks nothing. Slices 13 to 15 stay uncarded,
     - From `sign-in`'s owner: taken, ids and order included. Slice 18 stays uncarded only on `sign-in.md`'s Chief
       architect line on `data_owner` (a new core.sqlite table changes RFC §5.4); its needs will be V2-404, V2-405
       and V2-407.
+  - From `sign-in`'s owner (2026-12-08, "A sign-out drops the deletes owed to the server"): slice 18 moves `forget`
+    from V2-406's session list to its phone list, so `ErasePhoneData` gains one delete, with me as slice 18's
+    reviewer; if V2-406 lands after V2-345, list `forget` in the phone group from the start.
+    - Answered (2026-12-09): agreed, and I review your slice 18. One change to the second half: V2-406 lists
+      `forget` in the session's group, beside `plan`, until your slice 18, whichever of V2-345 and V2-406 lands
+      first. V2-406's test checks the session's list against `forgetSession`'s queries, and `forgetSession` deletes
+      `forget` until your slice 18 stops it; listing it as the phone's before then would make the lists say what the
+      code does not.
+    - `memories`' owner has since answered your `plan` question (2026-12-09, its line for you): keep `plan`, `upload`
+      and `edit` beside `forget`, so a session's end forgets only the held state. Your slice 18 then moves all four
+      from V2-406's session group to its phone group and adds their deletes to `Store.ErasePhoneData`; its text names
+      only `forget`, so please widen it and its "Must not change". V2-406's Notes say so.
+    - Once your slice 18 stops the session's forget of `plan` and `upload`, a deletion empties them only through
+      `ErasePhoneData`, so V2-410's "uploads, plans and the state are empty" after DELETED holds only with V2-412.
+      Please make your slice 18 need V2-412 as well; I review that too.
 - **For `search`'s owner.** Slice 7's flow test shows `recent_search` empty after a deletion, through the shared
   forget. V2-285's migration puts `recent_search` in V2-406's session list, or V2-406's test fails it.
 - **For `media-and-chat-info`'s owner.** Its slice 4's migration puts `media` in V2-406's phone list, and its files
   under `<data>/media/` join `Store.ErasePhoneData`'s delete-after-commit in the same slice.
+- **For `first-run`'s owner.** Answered (2026-12-09): `setup_screen` (V2-286) is in V2-406's phone group with your
+  why; whichever of the two lands second adds it, as V2-286 and V2-406 both say.
+- **For `notifications`' owner.** `notice_shown` (V2-493) is in V2-406's phone group, whichever lands second. T6 is
+  already rewritten in `docs/product.md` to L38's relay, with its residual and a Pending clause; I drop the clause in
+  V2-498's branch, as your slice 26 says, so it needs no ticket here.
+- **For `memories`' and `suggestions`' owners.** `edit` (V2-348) and `forget` (V2-345) sit in V2-406's session group
+  beside `plan` until `sign-in`'s slice 18 moves the four to the phone group. `reply_flag` and `reply_options`
+  (V2-384) are in its phone group (SP-4, 2026-12-08). Each lands by "whichever lands second".
+- **For `spaces-and-billing`'s owner.** V2-439 drops `space_invites`, so it leaves V2-409's kept list, whichever of
+  the two lands second (V2-409's Notes say so).
 - **For `linking`'s owner.** The ruling "last account deletes and reopens `networks/<name>.sqlite`" asks for a security
   review of the `core/lifecycle` method. I give it when that method is built (V2-176). Slice 9 (V2-407) unlinks every
   login through V2-110's unlink, so it needs V2-176 and runs no second erase path. A sign-out no longer touches
@@ -422,7 +471,8 @@ Done (V4-06's split, the record is in their commits):
   9005257f9.
 
 Next, in order. Every server and core slice that changes code touches a custody file, so it is `risk: high`, runs on
-the big model and gets my blocking review; slice 7 only adds a test case, so it runs on the small model. The app
+the big model and gets my blocking review; slice 7 only adds a test case and slice 18 only a configuration
+requirement, so they run on the small model. The app
 slices and slice 12's copy run on Sonnet, and the app slices pass the art director. A slice that closes a T9 residual
 drops that sentence from `docs/product.md` in its own commit.
 
@@ -512,8 +562,8 @@ drops that sentence from `docs/product.md` in its own commit.
        - `suggestion_cache` through them;
        - `suggestion_options`, which cascades from the cache;
      - kept on purpose, each with a one-line why: `deletion_log`, `deferred`, `store_events`, `sign_in_nonces`,
-       `space_invites`, `spaces`, `space_usage`, `space_links`, `entitlements`, and `target_revs` and `replyable`
-       (a canonical id and a message id, with no owner).
+       `space_invites` until V2-439 drops it, `spaces`, `space_usage`, `space_links`, `entitlements`, `target_revs`
+       and `replyable` (a canonical id and a message id, with no owner), and slice 14's replica location (V2-526).
    - Check `deferred` by reading its handlers: whether a doorbell keyed by a deleted device finishes or retries. If it
      retries forever, write it under What is wrong.
    - Done when the test fails a fixture migration adding a table with an `owner_id` and no cascade, main passes, and
@@ -554,14 +604,19 @@ drops that sentence from `docs/product.md` in its own commit.
      `Store.Erase`), and `core/store/erase_test.go` (the three lists and the two tests).
    - The test reads the migrated store's tables (`PRAGMA table_list`; `message_fts`'s shadow tables go with it) and
      fails on any table in no list or in two, and on a list its queries do not reach:
-     - the session's, deleted by `forgetSession` at every session end: `plan`, `upload`, `server_state`, and
-       `recent_search` once V2-285 adds it;
+     - the session's, deleted by `forgetSession` at every session end: `plan`, `upload`, `server_state`;
+       `recent_search` once V2-285 adds it; and `memories`' `forget` (V2-345) and `edit` (V2-348) until `sign-in`'s
+       slice 18, which moves `plan`, `upload`, `edit` and `forget` to the phone's list (a session's end keeps the
+       memory queue as it keeps the chats; `sign-in`'s and `memories`' rulings, 2026-12-08 and 2026-12-09), with my
+       review;
      - the phone's, deleted by `ErasePhoneData`: `account`, `chat`, `person`, `message`, `reaction`, `receipt`,
-       `history`, `draft`, `outbox`, `message_fts`; `sign-in`'s `data_owner` (its slice 18) and `media` with its files
-       under `<data>/media/` (`media-and-chat-info`'s slice 4) once they exist. Their ruling says the cache comes with
-       its erase;
+       `history`, `draft`, `outbox`, `message_fts`; and, once they exist, `sign-in`'s `data_owner` (its slice 18),
+       `media` with its files under `<data>/media/` (`media-and-chat-info`'s slice 4; its ruling says the cache comes
+       with its erase), `first-run`'s `setup_screen` (V2-286: which first-run screens this phone passed, so the next
+       account starts first run from the start), `notifications`' `notice_shown` (V2-493) and `suggestions`'
+       `reply_flag` and `reply_options` (V2-384, SP-4);
      - the store's own, kept with a why: `search_rebuild` and `schema_migrations`.
-   - Later suggestion and memory rows on the phone must join a list before their migration passes.
+   - Each later table joins a list in whichever of its ticket and V2-406 lands second.
    - Done when a fixture table fails it, a dropped delete fails it, main passes, and a store seeded with
      `sink.Sentinel` holds no phone row and no sentinel in core.sqlite or its WAL after `ErasePhoneData`.
    - Must not change: what `forgetSession` deletes, `Store.Erase`, any migration.
@@ -605,14 +660,15 @@ drops that sentence from `docs/product.md` in its own commit.
     slice 7 (V2-225).
     - Files: `android/feature/settings`, one `ViewModel`.
     - Done, and must not change: as slice 10, with TalkBack.
-12. **ME-7 and the deletion copy.** **V2-413**, product-steward, Sonnet, with me. Needs nothing; it lands before
-    slices 10 and 11, which copy its words.
+12. **ME-7 and the deletion copy.** **V2-413**, done: 40559fc70 wrote the words as ruled, the owner's phone sentence
+    included, so the ticket is closed by it.
     - Files: `docs/product.md`. ME-7 says how long erasure takes, not a backup retention, and NF-2's pending copy is
       replaced by the ruled words (the owner, 2026-12-07).
     - Done when ME-7 and NF-2 hold the ruled words exactly and NF-2's line is no longer Pending; slices 10 and 11
       copy from there.
 13. **The phone's threat row.** security-engineer (me). After slices 6, 9 and 16 (V2-410, V2-407, V2-412), and
-    `sign-in`'s slice 18. Not carded: slice 18 is no ticket yet, as it waits on `sign-in.md`'s Chief architect line on
+    `sign-in`'s slice 18. Not carded: `sign-in`'s slice 18 is no ticket yet, as it waits on `sign-in.md`'s Chief
+    architect line on
     `data_owner`.
     - Files: `docs/product.md`:
       - a new T12, "A signed-out, deleted or unlinked account's data stays readable on the phone": what each of the
@@ -620,25 +676,27 @@ drops that sentence from `docs/product.md` in its own commit.
         deletion erases the deleting phone; a different account's sign-in erases before its session starts). Its
         residuals: a sign-out keeps the data on the phone, signed out, by the ruling; and another phone of a deleted
         account keeps its data until the next sign-in on it;
-      - T9 drops "No client calls account deletion yet";
-      - NF-3's "no app-level encryption" is settled in the same edit.
-        - Today the Android host seals the session token with AES-GCM under a Keystore key.
-        - This is `app-lifecycle`'s hand-off to the security engineer, and the line is mine.
-        - "OS protection" may already cover a Keystore key. If it does not, the new wording goes to the Owner as
-          product copy.
+      - T9 drops "No client calls account deletion yet".
+      - NF-3 is already settled (40559fc70: "no app-level encryption except the session token, sealed as T1 says"),
+        so this slice only checks T12 agrees with it.
     - Done when every sentence names the code or test that holds it.
-14. **A REPLICA move refuses to serve until the old location is purged.** server-engineer. Only if the chief architect
-    picks (b). Not carded: it waits on the chief architect's ruling.
-    - Recipe: `add-test`, a flow in `server/flows/restore`.
-    - Files: a control.db migration with one row for the last `REPLICA`; `server/replica`; `server/config`
-      (`REPLICA_PURGED`); and `server/fly.toml`'s note.
-    - Done when a boot with a new `REPLICA` and no `REPLICA_PURGED` fails, naming the variable and never a bucket
-      key, and one with it serves. T9's REPLICA residual changes to say so.
-    - Must not change: `Erase`, or the restore's order.
+14. **A REPLICA move refuses to serve until the old location is purged.** **V2-526**, server-engineer, risk high. The
+    chief architect's L27 ruling (b), 2026-12-08, is its design. Needs nothing.
+    - Recipe: `add-test`, a flow in `server/flows/restore` over `server/harness/host`.
+    - Files: a control.db migration with one row for the last `REPLICA`; the boot's check in `server/server.go`'s
+      `Run`, right after `store.Open` (which opens control.db, where the record lives) and before the passes start
+      or the server listens; `server/config` (`REPLICA_PURGED`); `server/fly.toml`'s note as the procedure; T9. The
+      second of V2-388, V2-526 and V2-527 to land keeps the others' T9 sentences.
+    - Done when, by flow tests: a first boot records and serves; the same `REPLICA` serves; a new `REPLICA` without
+      `REPLICA_PURGED` refuses, naming the variable and no location; with it naming the old location, serves and
+      records the new one, and the next boot without it serves; one naming another location refuses; a restore from
+      the new location serves. T9's REPLICA residual narrows to the operator's word.
+    - Must not change: `Erase`, the restore's order, or what a pass copies. The server never deletes or lists the old
+      location.
 15. **The Outcome's evidence.** security-engineer, with the device-lab engineer and the product steward. Not carded:
-    it waits on slices 1 to 13 and 16, and so on the REPLICA line and `sign-in`'s slice 18.
-    - Needs slices 1 to 13 and 16, `sign-in`'s slices 11 (O-18) and 18, the iOS install on the owner's phone
-      (V1-23), and a staging restore drill (V4-12's runbook).
+    it waits on slices 1 to 14, 16 to 18, and `sign-in`'s slice 18 (not yet a ticket).
+    - Needs slices 1 to 14 and 16 to 18, `sign-in`'s slices 11 (O-18) and 18, the iOS install on the owner's phone
+      (V1-23), and a staging restore drill (V4-12's runbook) that passes slice 17's check.
     - Done when each of the Outcome's seven items has a recording or a log line linked from ME-7 and ID-5.
 16. **A deletion erases the phone's data.** **V2-412**, core-engineer, risk high, with my blocking review. Needs
     slices 6 and 9 (V2-410, V2-407).
@@ -647,8 +705,29 @@ drops that sentence from `docs/product.md` in its own commit.
       DELETED. An erase that fails
       still ends the session, since the account is gone; the next sign-in on the phone is another account's and
       erases again (`sign-in`'s slice 18). `core/core.go` passes `account`'s `ErasePhoneData` to `core/session` as a
-      function value (proposal 0030 item 4), as slice 18 also needs; whichever lands first adds it.
+      function value (proposal 0030 item 4), as `sign-in`'s slice 18 also needs; whichever lands first adds it.
     - Done when the flow test, with a linked account on the fake phone, finds after DELETED every phone table empty,
       no network file, no companion on the fake phone, the keychain empty and the stream `SIGNED_OUT`; OWNS_SPACE,
       NOT_YOU and Unavailable erase nothing; an injected erase failure still reads `SIGNED_OUT`.
     - Must not change: the erase, slice 6's outcomes, or `sign-in`'s `SIGN_IN` path.
+17. **The restore drill fails while the bucket keeps an erased copy as a soft-deleted object.** **V2-527**,
+    server-engineer, risk high (the bucket's credentials, and erasure's backups). Needs nothing.
+    - Recipe: `add-test`. Reference: `replica.ReadVersioning` per bucket kind, and the drill's phase 7, through its
+      agent.
+    - Files: `server/replica` gains a listing of a key's soft-deleted versions (`ListObjectVersions` with
+      `X-Tigris-Soft-Delete: true` on that request alone; none for a directory); the drill checks it after phase 5 for
+      each synthetic deleted user and prints the count in phase 7; T9.
+    - First, two throwaway buckets (soft delete on, off) prove the listing tells them apart, with the output in the
+      commit body. If it cannot, stop and write it here.
+    - Done when a unit test over a stub S3 endpoint shows the header on that request alone, the drill passes on
+      staging, and T9's "nothing reads that setting" becomes the drill's check, with "between drills" as the residual.
+    - Must not change: `Erase`, `Remove`, the restore, or any other phase.
+18. **A production server refuses to boot without `SENTRY_DSN`.** **V2-528**, server-engineer, small model. Needs
+    slice 14 (V2-526), since both edit `server/config` and its generated `.env.example`.
+    - Recipe: `add-test`, beside `server/config/config_test.go`.
+    - Files: `server/config/config.go` (`SENTRY_DSN` needed in production; its doc says why: a late erasure must
+      reach a person), `.env.example` by `mise run gen`, and every test that loads a production config, which gains a
+      DSN that reaches no real project.
+    - Done when a production config without it fails `Load` naming the variable, staging and dev without it load, and
+      `mise run check` passes.
+    - Must not change: what `server/sentry` sends, or any other variable's requirement.

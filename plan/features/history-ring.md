@@ -225,6 +225,14 @@ How it works today, layer by layer.
   - `total`, which a network that gives counts will fill;
   - the `history` table and its triggers, which are cheap and exact;
   - the per-chat workers' resume.
+- **Slice 17's doubts for the art director (V2-494, built).**
+  - A chat with no history draws the faded arm as a whole circle (the ring is always closed), so "no history" and
+    "buffer draining at 0 loaded" look alike except for the dashes; the screen reader's "No messages" tells them apart.
+  - The dashed arm is thin at the bar's size, and at the largest text on Android it is hard to tell from the filled
+    arm's end. If it fails the art director's eye, the fix is the dash token, not the ring's shape.
+  - The accessibility plural follows `total` ("1 of 1 message loaded"), the noun the sentence ends on.
+  - Design's Apps bullet on the open gap, `share.ringOpenGap` and `RingGap`, and "Done, as history"'s V2-227 line are
+    stale since V2-494: both are gone from the code. For the owner to fold in; slice 6 should not read the gap from them.
 
 Owner: How does the ring read while a chat's total is unknown, as it always is for WhatsApp? (a) An open ring, whose gap closes only when the phone says it has no more; (b) a closed ring over the known total, as built, which reads full while the phone has more; (c) no fraction, a three-state glyph (all here, more on the phone, loading). Each is one component per platform to undo. Meanwhile (a).
   Ruled (owner, 2026-12-07): (b), a closed ring over the known total, but the core keeps discovering more in parallel before the import is done (owner: "attempt to discover more even before the import is done, in parallel, like buffer->consume"), so the known total grows ahead of the import instead of after it.

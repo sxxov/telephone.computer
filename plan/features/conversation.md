@@ -94,19 +94,27 @@ How it works today, layer by layer.
   - V2-193: MarkRead;
   - V2-192: a reaction shows at the tap, and lands in the rows slice 1 reads;
   - V2-190: Edit;
-  - V2-194: SetTyping.
-- `whatsapp-fidelity` (mautrix engineer) decides what the store keeps. Its slice 9 gives a row a kind (`MESSAGE`,
-  `NOTICE`, `CALL`, `EVENT`), and this feature draws each kind (slice 18). Its slice 16 brings typing to `ChatRow`, and
-  this feature draws it (slice 19).
+  - V2-194: SetTyping;
+  - V2-485: `capabilities.send` from the account's right to post, so the read-only line shows only where it should;
+  - V2-486: Delete for me, on this phone only (slice 23).
+- `whatsapp-fidelity` (mautrix engineer) decides what the store keeps. Its slice 9 (V2-254) gives a row a kind
+  (`MESSAGE`, `NOTICE`, `CALL`, `EVENT`) and its slice 11 (V2-256) the events' typed bodies, and this feature draws
+  each kind (slice 18). Its slice 16 (V2-259) brings typing to `ChatRow`, and this feature draws it (slice 19). Its
+  slice 31 (V2-427) serves a chat's live pins on `ChatRow`, and this feature draws the banner (slice 22).
 - `history-ring` owns the ring and its drawer, which sit in this feature's bar. Both bars leave its slot.
 - `suggestions` owns the reply sheet's behaviour and the inline group. Both enter this timeline through its own item
   animation. Its slice 14 edits `ObserveTimelineRequest` (adding `space_key`) and `TimelineRow` (adding `reply`). I
   review that schema commit, since I own `timeline.proto`.
-- `media-and-chat-info` owns media in bubbles, chat info and Star.
-- `chat-list` (also mine) pushes `Route.conversation`.
+- `media-and-chat-info` owns media in bubbles and chat info.
+- `chat-list` (also mine) pushes `Route.conversation`. This feature draws it: the route's case in each app's one
+  switch (`ios/App/RouteStack.swift`, `android/app/.../RouteStack.kt`) builds the screen from the route's chat key
+  (slices 20 and 21).
 - `search` (also mine) opens a chat at a message through slice 16's `scroll(to:)`.
 - `app-lifecycle` owns the app shell, the one core in each process and the navigation stack, which carries C151's
-  back-swipe setting.
+  back-swipe setting. After a system kill its slices 13 and 14 (V2-508, V2-509) restore `Route.Conversation` before
+  the first frame, and only for a chat the core still has. Both route cases take a restored route as they take a
+  pushed one: the same case, the same key, no check that the chat exists and no key saved by the screen. The screen's
+  first frame after a restore is its waiting state until the first snapshot lands, as after a tap.
 
 ## What is wrong
 
@@ -128,6 +136,8 @@ How it works today, layer by layer.
     was the same work and is gone.
   - Until V2-181 merges, a device shows the read-only line in every chat. Slices 6 and 7 build against the fake with
     capabilities set, and slice 17 needs V2-181.
+  - Answered (`sending`, 2026-12-08): `capabilities.send` comes from the account's right to post in `sending`'s
+    slice 24 (V2-485), so the read-only line shows in every chat until V2-485 merges too. Slice 17 needs both.
 - **There is no draft.** C150 and CH-8 ask for one draft per chat, kept across Space views. Redesign: the draft lives
   in the core (`ObserveDraft` and `SetDraft`, a `draft` row per chat in core.sqlite), never in a view model, so it
   survives a kill and is the same from every Space view. `Send` clears it in the same transaction that writes the
@@ -190,6 +200,7 @@ How it works today, layer by layer.
   - Answered: `whatsapp-fidelity` slice 16 fills `ChatRow.typing`, and `sending` serves `SetTyping` (V2-194).
   - I ask the mautrix engineer for that slice 16 now. It is core-only and in memory, so it need not wait for G4.
   - Slice 19 draws the bar's line and sends `SetTyping`. It is carded when slice 16 has a ticket.
+  - Answered (`whatsapp-fidelity`, 2026-12-07): slice 16 is V2-259 and needs nothing. Slice 19 is carded on it.
 - **No notice reaches the timeline.** A timeline row is a message part, and `queries.sql:123` says bridgev2's notices
   add no part. I have not traced whether the store keeps them anywhere, but none is drawn, so `TimelineNote`'s notice
   case has no source. What the store keeps is `whatsapp-fidelity`'s call; I draw what it keeps.
@@ -198,6 +209,15 @@ How it works today, layer by layer.
   - This feature draws `NOTICE`, `CALL` and `EVENT` with `TimelineNote`, and its run rule ends a run at any row that
     is not a message.
   - Slice 18, carded when `whatsapp-fidelity` slice 9 has a ticket.
+  - Answered (`whatsapp-fidelity`, 2026-12-07): slice 9 is V2-254, and the events' typed bodies come in slice 11
+    (V2-256). Its line for me: most `NOTICE` rows stand for a person's real message that upstream could not show (an
+    unknown type, a failed upload), which WhatsApp draws as that person's bubble, and that counts as unread.
+  - Decision, taking that line (the component is mine by the ruling): a `NOTICE` draws as a `Bubble` from its sender
+    with upstream's body, and quotes and reacts as a message does. Only `CALL` and `EVENT` draw as `TimelineNote`.
+    Upstream's system lines, still `NOTICE` today, become `EVENT` rows in `whatsapp-fidelity`'s slice 25 (V2-426),
+    and slice 24 words them.
+  - The run rule stays as ruled meanwhile: any row not `MESSAGE` ends a run, a `NOTICE` included. A bubble that
+    stands for a person's message would rather join its sender's run, which the "Chief architect:" line below asks.
 - **No pinned-message banner.** WhatsApp draws a chat's pinned messages as a banner over the timeline. Tapping it
   scrolls to the message. `media-and-chat-info` handed it to me (its "Chat info has no source" line).
   - The store keeps no pins: `roomState` drops pinned events, and `whatsapp-fidelity` slice 11's room-state events
@@ -206,6 +226,36 @@ How it works today, layer by layer.
     them on `ChatRow`.
   - A slice here then draws the banner and opens the message through slice 16's anchor. It gets no slice until the
     store keeps pins.
+  - Answered (`whatsapp-fidelity`, 2026-12-07): there is no bridgev2 pinned-events state. Its slice 31 (V2-427,
+    after slice 29 (d)'s pin rules and slice 25) carries the pin upstream as a typed event with target and expiry,
+    keeps a chat's pins and serves the live ones on `ChatRow`.
+  - Decision: the banner reads only `ChatRow`'s live pins, by whatever field V2-427's schema commit lands, which I
+    review. The core drops a pin that expired, was unpinned, or lost its target, so the app keeps no clock and reads no
+    expiry. Each pin gives its target's row key and the summary the reply strip already draws. Slice 22.
+- **No route reaches the screen.** Both apps' route switches draw `Route.Conversation` as nothing
+  (`RouteStack.swift`'s `EmptyView()`, `RouteStack.kt`'s `Unit`), and no slice replaced them: `chat-list`'s V3-04
+  pushes the route, and `app-lifecycle`'s V2-508 and V2-509 restore it, into an empty case. Its proof (its slice 8)
+  and slice 17 wait on it. The case is this feature's: slice 20 (iOS), slice 21 (Android).
+- **Delete for me has no item** (from `sending`'s return, the owner's L8 ruling, 2026-12-07). `sending`'s slice 25
+  (V2-486) serves `Delete` with `for_everyone` cleared, erasing the message on this phone only.
+  - The menu's Delete for me calls it behind a confirmation that says WhatsApp on the primary phone keeps the
+    message, with "Don't ask again".
+  - The sentence goes once `ChatCapabilities` says a delete for me syncs (`whatsapp-fidelity`'s slice 19). Until that
+    flag exists, the sentence shows every time.
+  - Decision: "Don't ask again" is kept in the core, not in `UserDefaults` or DataStore, since behaviour lives in the
+    core and the apps only draw and call it, so the two apps cannot drift on when the prompt shows. A reinstall
+    clears it with core.sqlite, which suits a prompt about this phone's copy.
+  - No core setting exists, and `media-and-chat-info` has asked for the first phone-kept choice (its "Chief
+    architect:" line (b), unruled). This is the second, so by the rule of two it goes in one general table, not one
+    table per choice. The "Chief architect:" line below asks for it. Slice 23 is not carded until it is ruled.
+- **Hand-offs from this return (2026-12-09)**, each written here, not in the other file:
+  - `whatsapp-fidelity`: V2-427's pins field needs, per live pin, the target's row key and its `MessageSummary` (a
+    line in V2-427's notes); I review its schema commit. V2-428 now needs slice 18 (V2-531).
+  - `app-lifecycle`: both route cases are carded, V2-529 (iOS) and V2-530 (Android), and take a restored route as a
+    pushed one. Your slice 8's proof can need them.
+  - `media-and-chat-info`: Delete for me's "Don't ask again" joins your "Chief architect:" line (b) as the second
+    phone-kept choice (my "Chief architect:" line below).
+  - `sending`: (a) is slice 23, not carded until the settings ruling; (b) is in slice 17's needs (V2-485).
 - **A timeline cell rebuilds its SwiftUI host on every reuse (V2-200).** Dropping a cell's
   `UIHostingConfiguration` when it leaves the screen cleared the audit, but each reuse now builds a new hosting view
   where it used to update the old one. The fling numbers, main against the change, are under the third
@@ -302,6 +352,10 @@ land, until you rule.
       main, 51, 52 and 54 on the branch, jumps 0, first drag 1280 to 1306 pt. That failure is main's.
     - The Simulator only: no device ran it.
 
+Chief architect: Delete for me's "Don't ask again" (the owner's L8 ruling) is a choice kept on the phone, the second after `media-and-chat-info`'s auto-download choice (its line (b)), so I ask that your ruling on (b) take its alternative: one STRICT phone-settings table in core.sqlite (`setting(name PRIMARY KEY, value)`, a row only for a choice the user changed, defaults as Go constants beside the code that reads them), served by one `ObserveSettings` and one `SetSetting` with a typed message per choice, in the RFC's §5.4 and §5.5. Slice 23 adds its row there; with a per-kind table for media instead, it would need a table of its own for one flag. Slice 23 is not carded until you rule.
+
+Chief architect: your ruling on `whatsapp-fidelity`'s kinds ends a run at any row that is not a message. Its owner's line (taken under What is wrong) shows most `NOTICE` rows are a person's real message that upstream could not show, which WhatsApp draws inside that person's run, and slice 18 draws them as bubbles. I ask that a `NOTICE` join runs by the message rule, and only `CALL` and `EVENT` end one. Meanwhile slice 18 (V2-531) builds the rule as ruled; your yes costs one predicate in `isSameRun` and one test case, in a slice here.
+
 The V2-198 200-row first-snapshot benchmark seeds replies and zero reactions. It measures the additional lookup, with aggregation under load still unmeasured. When measuring page sizes for V2-205, include a window with reactions to exercise the aggregation.
 
 V2-198 review found that the reaction read groups by source ID. A network that emits several parts for one message
@@ -358,12 +412,11 @@ puts a page size, limit or network name in Swift or Kotlin, and none logs or upl
 - V2-154 and V2-155: the names of the iOS timeline and of the Android app, which slices 5 and 7 build on.
 
 **Order.** Each slice's ticket is beside its title, carded in build order. Slice 6 is V3-05 and slice 17 is V3-08,
-each re-ranked into that order. Slices 18 and 19 wait on `whatsapp-fidelity` tickets that do not exist yet.
-- Ready today: slices 1 and 3 (core).
-- Every app slice waits on the spikes and on slice 6:
-  - slice 6 needs slice 4, which waits on V2-144, which is blocked;
-  - slices 5 and 7 wait on V2-21, V2-22, V2-154 and V2-155.
-- V2-144 is the critical path for this whole feature's screens.
+each re-ranked into that order. Slices 20, 21, 18, 19, 22 and 24 (V2-529 to V2-534) are ranked after slice 16 and
+before slice 17. Slice 23 waits on a ruling and is not carded.
+- Built: slices 1, 3, 4 and 6 (V2-198, V2-199, V2-200, V3-05).
+- Ready today: slice 20 (V2-529).
+- Slices 5 and 7 wait on the spikes (V2-21, V2-22) and V2-154; most later app slices wait on slice 7.
 
 **Models.** Slices 3, 4 and 6 run on the big model (`risk: high`):
 - slice 3 puts raw text at rest, sits in the erase cascade and writes inside `sending`'s outbox;
@@ -560,9 +613,10 @@ Every other slice runs on the small model, and goes up once if its gate fails tw
       Tapping one's own reaction takes it back (`mine`).
     - Every other item is wired by the slice that serves its command, never by capability alone. Capabilities
       allowing edit does not make `Edit` served.
-      - Edit, Delete and Forward: a slice here once `sending` serves each.
+      - Edit, Delete and Forward: a slice here once `sending` serves each. Delete for me is slice 23.
       - Remember this: `memories`.
-      - Star and Message info: `media-and-chat-info`.
+      - Message info: `media-and-chat-info`.
+      - No Star: Star is out of v1 (the owner, 2026-12-07).
     - No item is shown before its command answers.
     - Recipes `add-test` and `add-snapshot-test`.
     - Done when snapshots of the menu and palette exist and a model test over the fake shows React and Unreact.
@@ -625,30 +679,91 @@ Every other slice runs on the small model, and goes up once if its gate fails tw
       - V1-23;
       - `app-lifecycle`'s V3-01 (iOS shell), V2-197 (Android shell) and V2-214 (the iOS back swipe);
       - `chat-list`'s navigation (V3-04);
-      - `sending`'s V2-181 and V2-192;
-      - slices 1 to 14.
-      - Slices 18 and 19, and `chat-list`'s Android list, join its needs when they are carded.
-18. **Calls, events and notices draw as timeline notes** (the chief architect's ruling on `whatsapp-fidelity`'s line).
-    Not carded: needs `whatsapp-fidelity` slice 9's ticket.
-    - Core: `isSameRun` ends a run at any row whose `kind` is not `MESSAGE`. `opens_day` is unchanged, since a note
-      opens a day like any row.
-    - Both design systems: `TimelineCell` draws `TimelineNote` for `NOTICE`, `CALL` and `EVENT`, never a `Bubble`.
-      - A call is worded by the app ("Voice call", "Video call"), with its time.
-      - An event's typed body is worded by the app.
-      - A notice shows its body as upstream wrote it.
+      - `sending`'s V2-181, V2-485 (until both merge, a device shows the read-only line in every chat) and V2-192;
+      - `chat-list`'s Android list (V2-267);
+      - slices 1 to 14, and slices 18 to 21 (V2-531, V2-532, V2-529, V2-530).
+18. **Calls and events draw as timeline notes, and a notice as its sender's bubble** (the chief architect's ruling on
+    `whatsapp-fidelity`'s line; that file's line on notices, taken under What is wrong). **V2-531.**
+    - Core: `isSameRun` ends a run at any row whose `kind` is not `MESSAGE`, on either side, as ruled (a `NOTICE`
+      included until the "Chief architect:" line on it is ruled). `opens_day` is unchanged, since a note opens a day
+      like any row.
+    - Both design systems: `TimelineCell` (slice 8) draws `TimelineNote` for `CALL` and `EVENT`, never a `Bubble`.
+      - A call is worded by the app from its `call` message ("Voice call", "Video call"), with its time. Its row's
+        text is empty.
+      - An event is worded by the app from its typed body (V2-256), naming its actor.
+      - A `NOTICE` draws as a `Bubble` from its sender, with upstream's body as its text.
     - Recipes `add-test` (the run rule, in `core/store/timeline_test.go`) and `add-snapshot-test` (a board row per
-      kind).
-    - Done when both boards show each kind, the art director passed them, and a run of messages split by a call is
-      two runs.
-    - Must not: count, quote or react to a note, or put English in the core.
-    - Needs slice 8 and `whatsapp-fidelity` slice 9.
-19. **"typing…" in the bar, and the user's own typing sent** (WhatsApp's bar; C150). Not carded: needs
-    `whatsapp-fidelity` slice 16's ticket.
-    - Both bars draw `ChatRow.typing` in place of the subtitle while it is set. In a group, the bar names who is
-      typing.
+      kind, and per event sort).
+    - Done when both boards show each kind, the art director passed them, and a run of messages split by a call, an
+      event or a notice is two runs.
+    - Must not: count, quote, react to, swipe or long-press a note; put English in the core; or word a `NOTICE`.
+    - Words every event sort the schema holds when it is built. Upstream's system lines (a timer change, a kept
+      message, a pin) are `NOTICE` rows until `whatsapp-fidelity`'s slices 25 and 31 (V2-426, V2-427) make them
+      `EVENT` sorts; slice 24 words those.
+    - Needs slice 8 (V2-204), `whatsapp-fidelity`'s slices 9 (V2-254) and 11 (V2-256).
+19. **"typing…" in the bar, and the user's own typing sent** (WhatsApp's bar; C150). **V2-532.**
+    - Both bars draw `ChatRow.typing` as the title's second line while it is set. In a group, the bar names who is
+      typing. Neither bar has a second line today.
+      - iOS: the bar is the system's inline title (slice 6's choice: a custom title view failed the dynamicType
+        audit). Use the system's own subtitle if iOS 26 offers one; if it does not, stop and write it under What is
+        wrong, with no keep and no custom title view.
+      - Android: a second line in the top bar's title.
     - Both models call `SetTyping` (`sending`'s V2-194) as the field changes, and stop as it empties or the screen
       goes. The core paces the sends.
     - Recipes `add-test` and `add-snapshot-test`.
     - Done when model tests over the fake show both directions, and a board row shows the bar typing.
     - Must not: keep typing state in the model past `ChatRow`, or pace `SetTyping` in the app (the core does).
-    - Needs slices 6 and 7, `whatsapp-fidelity` slice 16, and V2-194.
+    - Needs slices 6 and 7 (V3-05, V2-202), `whatsapp-fidelity`'s slice 16 (V2-259), and V2-194.
+20. **iOS: the route to a chat opens its screen.** **V2-529.**
+    - In `ios/App/RouteStack.swift#drawRoute`, the `.conversation` case builds `ConversationScreen(core:chatKey:)`
+      from the route's chat key, in place of `EmptyView()`.
+    - A restored route (`app-lifecycle`'s V2-508) takes the same case: no check that the chat exists (the restore
+      checks), and no key kept by the screen.
+    - No recipe: the app target has no tests of its route switch, and this is one line in it.
+    - Done when `mise run build:ios` and `mise run check` pass, and on the Simulator a path starting with one
+      conversation route (a local change, never committed, until V3-04's tap lands) shows the screen.
+    - Must not: save the path or a chat key anywhere, push from the screen, or change `ConversationScreen`'s init.
+    - Shares `RouteStack.swift` with V2-508 (in flight): whichever merges second keeps both.
+21. **Android: the route to a chat opens its screen.** Android engineer. **V2-530.**
+    - In `android/app/.../RouteStack.kt#RouteStackDisplay`, `is Route.Conversation` builds the conversation screen
+      over slice 7's view model, from the route's chat key, in place of `Unit`.
+    - A restored route (V2-509) takes the same case, as in slice 20.
+    - The core reaches the view model as `ChatsScreen` takes it from the root (`RouteStack.kt`'s comment).
+    - Recipe: `add-test`.
+    - Done when a test shows the case builds the screen for the route's key, and `mise run check` and
+      `check:android` pass.
+    - Must not: put a chat key in saved state, or change the stack's `ViewModel` or its back handling.
+    - Needs slice 7 (V2-202). Shares `RouteStack.kt` with V2-509: whichever merges second keeps both.
+22. **The pinned-message banner** (WhatsApp's; `media-and-chat-info`'s hand-off). **V2-533.**
+    - First, on the emulator: how WhatsApp draws one pin and several (how many, which first), and what a tap does
+      (scrolls to the message, then shows the next pin). A difference from this slice changes only the banner's model.
+    - Both design systems: a `PinnedBanner` beside `Bubble`, a pin glyph and the pin's summary (the reply strip's
+      `MessageSummary`), with WhatsApp's marker of which pin shows when there are several.
+    - Both screens draw it under the bar while `ChatRow`'s live pins are not empty. The banner appearing or leaving
+      moves no visible row.
+    - A tap reopens the window anchored at the pin's row key and calls the list's `scroll(to:)` (slice 16), then shows
+      the next pin. A target the phone lacks does nothing, as slice 16's quote.
+    - Reads only `ChatRow`'s pins as V2-427's schema commit lands them. The core drops a lapsed pin, so the app keeps
+      no clock and reads no expiry.
+    - Recipes `add-test` and `add-snapshot-test` (one pin, several, the largest text).
+    - Done when model tests over the fake show a tap's anchor and the next pin, the boards show the banner, and the art
+      director passed them.
+    - Must not: keep pins in the model past `ChatRow`, add a second scroll writer, or pin or unpin (no command
+      exists).
+    - Needs `whatsapp-fidelity`'s slice 31 (V2-427), slice 16 (V2-213), and slices 6 and 7 (V3-05, V2-202).
+23. **Delete for me, behind its confirmation** (the owner's L8 ruling; `sending`'s hand-off). Not carded: waits on the
+    "Chief architect:" line on a phone-settings table.
+    - Both menus (slices 12 and 13) gain Delete for me on any held row, calling `Delete` with `for_everyone` cleared
+      (`sending`'s V2-486), and switching on its outcome exhaustively.
+    - Before it, a confirmation: "WhatsApp on your primary phone keeps this message", with Delete, Cancel and "Don't
+      ask again". The wording is the art director's and the product steward's.
+    - "Don't ask again" is a row of the ruled phone-settings table, observed by both models.
+    - The sentence goes once `ChatCapabilities` says a delete for me syncs (`whatsapp-fidelity`'s slice 19).
+    - Needs V2-486, V2-209, V2-210, and the settings table's ticket.
+24. **WhatsApp's system lines and pins draw as notes.** **V2-534.**
+    - Both design systems' `TimelineCell` words each event sort V2-426 (timer change, kept message) and V2-427 (a
+      pin) add, beside slice 18's words, naming the actor. Check each against WhatsApp on the emulator first.
+    - Recipe `add-snapshot-test`: a board row per new sort.
+    - Done when both boards show them and the art director passed them.
+    - Must not: put English in the core, or change the run rule.
+    - Needs slice 18 (V2-531) and `whatsapp-fidelity`'s slices 25 and 31 (V2-426, V2-427).

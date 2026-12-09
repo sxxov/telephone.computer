@@ -393,6 +393,39 @@ has `allowBackup="false"` and both backup rule files, held by `BackupRulesTest`.
     open chat beside its marker, besides core.sqlite. Move it with the rest. Losing it costs only one reopen.
   - `conversation` (both apps' route cases): slices 13 and 14 restore `Route.Conversation` before the first frame;
     a key whose chat is gone never reaches the screen.
+- **From slice 13 (V2-508, 2026-12-09): "After a kill" does not hold on the Simulator, so the slice stopped at its
+  probe.** A scratch app with one `@SceneStorage` string, shown with the process id (iPhone 17 Simulator, iOS 27.0,
+  Xcode 27.2): after Home then `xcrun simctl terminate`, a new process read the value back, as the Design expects.
+  After a swipe in the app switcher it also read the value back, twice: `launchctl list` showed no process after the
+  swipe, and the relaunch, once by `open` and once by tapping the icon, ran as a new pid (45030 to 46050; 46050 to
+  58549) and read the same value. So on the Simulator scene storage cannot tell a swipe from a system kill, and the
+  marker would reopen the chat after a swipe, against the ruling. A device may differ; none can run the probe until
+  V1-23. The probe and its steps are in the hand-off (`docs/scratch/dispatch/handoff/V2-508.handoff.md`). Two more
+  facts for whoever resumes: the Swift codec is internal to CoreClient (`ProtoMessage` and `encoded()`,
+  `gen/Wire.swift`), so `Platform` cannot encode `Route.Conversation` without a generator change, which the slice
+  forbids (Kotlin's `ProtoCodec` is public, so slice 14 can); and `observeChat`'s first snapshot (one row, or none)
+  already answers whether a chat key names a chat, so no core call is needed. Slice 14 (V2-509) waits on this answer.
+  Asked in the digest: (a) prove it on the owner's iPhone after V1-23 and build then; (b) take the swipe line from
+  something other than scene storage (a new design, the owner's call); (c) ruling (a), always Chats, meanwhile.
+
+- **Slice 6 (V2-212, android-engineer, 2026-12-09): built as written, with four things the slices after it need.**
+  The adaptor is `android/app/.../LifecycleCalls.kt` (named for what it makes; iOS's `LifecycleAdaptor` may copy the
+  name or keep its own). Reading `GoCoreTransport` and the generated client showed no dispatcher switch, as the ticket
+  said. (1) Rule 2's test proves itself: made dispatched, `handOverNext` fails
+  `foregroundFindsNoBackgroundTakenOffTheLineAndNotHandedOver` alone. iOS's slice 3 needs the same test shape: the
+  answer of the call in flight and a Foreground event queued back to back, then the order of hand-off. (2) The app
+  holds no `INTERNET` permission (V3-11 adds it), so the Go core opens no socket on Android today: the emulator run
+  showed a 4 s and a 60 s switch both leave Chats drawing in the same process, but a connection kept or reconnected
+  can only be seen once V3-11 lands, before slice 8. (3) Android calls the default network's `onLost` only when no
+  network replaces the lost one, and reports nothing at registration when there is none, so `reportDefaultNetwork`
+  reads `activeNetwork` once itself, after registering, so any change after that read still arrives as a callback.
+  `online` means the default network exists, not that it is validated; a captive portal reads online. (4) A lifecycle call that fails after
+  `Start` (only a schema mismatch can) crashes the process through the main scope, by choice: nothing retries it.
+  (5) Rule 1 as built: `Background` and `NetworkChanged` wait only on each other's answers, never on a
+  `Foreground`'s, which the `stopBound` ruling's "a `Background` behind a `Foreground`'s 3 s probe" needs; iOS's
+  adaptor should copy that reading. (6) The tests record hand-off order in a plain list, not Turbine as the slice's
+  Files line says: nothing here is a flow, and Turbine added nothing. (7) No L6 journey: none has a template until
+  V3-09; the emulator run above stands in, and slice 8's journeys replace it.
 
 ## Slices
 

@@ -284,6 +284,23 @@ As built on 2026-12-04, after V2-04's three slices and their follow-ups (d316dc1
       as it is; `send` and `CHAT_READ_ONLY` are slice 24 (V2-485), which reads the power levels and membership above. Until
       slice 24 merges `send` stays false, so a composer gated on it hides Send everywhere: `conversation` must not gate
       Send on `ChatCapabilities.send` before then (hand-off below), and slice 24 is ranked first after V2-181.
+    - Built (mautrix-engineer, 2026-12-09, V2-485; branch t3/v2-485-a-chat-s-row-says-whether-the-account-ma). Trace of
+      what bridgev2 hands the Matrix side: with `AutoJoinInvites` the room is made with `PowerLevelOverride` and the
+      invite list, and no `syncParticipants` follows, so `CreateRoom` now reads both (it read only `InitialState`);
+      later changes arrive through `SendState` as `m.room.power_levels` and `m.room.member` (state key `UserID`), the
+      user's own leave included (whatsapp's `evt.Leave` makes an `IsFromMe` member). The leave does reach the Matrix
+      side, so the stop rule did not apply. The design's three scalars did not hold: bridgev2 applies a change as the
+      bot against `GetPowerLevels`, and the empty answer put the bot at level 0, so `allowChange` refused an
+      announcement and saw no difference when a group opened again (the flow test's open-again step fails with the
+      empty answer), and an empty `GetMembers` invited and joined the user again on each sync. So the chat keeps
+      `power_levels` (the event as JSON), `membership`, and the two derived levels (`message_level`, `own_level`, so
+      `core/store`, which cannot import `bridge.UserID`, decides send by one comparison, `PostingRights.CanPost`).
+      `GetPowerLevels` and `GetMembers` answer from them, the bot at 9001 as `createMatrixRoom` sets it. An invite
+      for the user is ignored (the join follows at once, and a send must never meet the user invited). Pre-migration
+      chats default to joined with all levels zero, so they send until the room states more. Left as is: a full
+      member list that omits the user does not mark them left (bridgev2 kicks only with `KickMatrixUsers`, unset);
+      only an explicit leave does. The fake phone takes a send to a group without opening it (no sender keys), so no
+      flow proves a group send's wire form.
 - **What a media send carries is wrong, and it is worked out on the wrong side.**
   - The core decodes image headers (`readImageSize`, which imports image/gif, jpeg, png and go.mau.fi/webp) but never
     sets a video's or a voice note's duration (`describeAttachment`). WhatsApp then shows 0:00
