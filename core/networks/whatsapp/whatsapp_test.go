@@ -425,11 +425,11 @@ func TestWhatsAppSharesTheChatsItsConnectorKeysWithoutAReceiver(t *testing.T) {
 					t.Fatal(err)
 				}
 				if key.ID != id {
-					t.Fatalf("the connector made no portal of %s", chat)
+					t.Fatal("the connector made no portal of the chat")
 				}
-				if unkeyed := key.Receiver == ""; isShared(id) != unkeyed {
-					t.Errorf("shared is %t; want %t, as the connector's key has receiver %q", isShared(id), unkeyed,
-						key.Receiver)
+				if unkeyed, shared := key.Receiver == "", product.IsShared(id); shared != unkeyed {
+					t.Errorf("WhatsApp calls the chat shared %t; want %t, as the connector's key has a receiver: %t",
+						shared, unkeyed, !unkeyed)
 				}
 			})
 		})

@@ -394,7 +394,8 @@ func TestAGroupTwoAccountsShareIsAChatPerAccount(t *testing.T) {
 		for login, n := range received {
 			chat := canon.FormatChatKey("testnet", string(login), "group")
 			if account, want := listed[chat], canon.FormatAccountKey("testnet", string(login)); account != want {
-				t.Errorf("%s's chat of the group is listed under %q; want its account, %q", login, account, want)
+				t.Errorf("%s's chat of the group is listed %t, under its own account %t; want both", login,
+					account != "", account == want)
 			}
 			if rows := app.ReadTimeline(t, c.Services.Chat, chat); len(rows) != n {
 				t.Errorf("%s's chat of the group holds %d messages; want the %d its account received", login,

@@ -302,7 +302,8 @@ func TestAGroupsCanonicalIDIsTheSameFromEveryAccountInIt(t *testing.T) {
 	direct := func(b *bridged, account *bridgev2.UserLogin) string { return readCanonicalID(t, b, account, dm.ID) }
 	ids := []string{group(mine, first), group(mine, second), group(theirs, friend)}
 	if ids[0] != ids[1] || ids[0] != ids[2] {
-		t.Errorf("the group's canonical ids from the user's two accounts and the friend's are %q; want one", ids)
+		t.Errorf("the group's canonical id is the same from the user's second account %t and the friend's %t; want both",
+			ids[0] == ids[1], ids[0] == ids[2])
 	}
 	if mineFirst, mineSecond := direct(mine, first), direct(mine, second); mineFirst == mineSecond {
 		t.Error("the user's two accounts' DMs with Alice have one canonical id; want each account's own")

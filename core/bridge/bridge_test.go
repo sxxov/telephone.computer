@@ -10,6 +10,7 @@ import (
 	"reflect"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"maunium.net/go/mautrix/bridgev2"
@@ -266,6 +267,48 @@ func makeEventMeta(key networkid.PortalKey, t bridgev2.RemoteEventType, sender b
 	n int,
 ) simplevent.EventMeta {
 	return simplevent.EventMeta{Type: t, PortalKey: key, Sender: sender, Timestamp: deriveEventTime(n), CreatePortal: true}
+}
+
+// A bridge Open makes keeps its network's shared fact: a group the network shares is a shared chat, and a DM is not.
+func TestABridgeOpenedOverANetworkSharesWhatTheNetworkShares(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		ctx := t.Context()
+		s := coreSQLite.Open(t)
+		testnet := &network.Connector{ID: testNetwork, Groups: groups,
+			Client: func(*bridgev2.UserLogin) bridgev2.NetworkAPI { return client{&world{}} }}
+		br, matrix, err := Open(ctx, t.TempDir(), s,
+			&Network{Connector: testnet, Config: BuildConfig(), IsShared: testnet.IsShared}, logging.New(io.Discard))
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() {
+			synctest.Wait() // Open's loops start in goroutines of their own; once each waits, Stop can end them
+			Stop(br)
+		}()
+		user, err := br.GetUserByMXID(ctx, UserID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		account, err := user.NewLogin(ctx, &database.UserLogin{ID: login}, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		b := &bridged{store: s, matrix: matrix, login: account, errors: &sink.Writer{}}
+		if err := b.send(makeMessage(family, "g1", alice, 1, makeText("hi")),
+			makeMessage(dm, "d1", alice, 2, makeText("hi"))); err != nil {
+			t.Fatal(err)
+		}
+		for key, want := range map[networkid.PortalKey]bool{family: true, dm: false} {
+			got, err := b.readChatRows(ctx, key)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got.chat.Shared != want {
+				t.Errorf("%s's chat is shared %t; want %t, as the network says", key.ID, got.chat.Shared, want)
+			}
+		}
+	})
 }
 
 // A login's state, as bridgev2 reports it, is its account's, with the name the network gave it.
