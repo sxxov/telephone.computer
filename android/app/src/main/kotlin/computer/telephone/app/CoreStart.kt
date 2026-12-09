@@ -33,18 +33,18 @@ class CoreStart(
 
     val state: StateFlow<CoreState> = current.asStateFlow()
 
-    // start makes dataDirectory if it is missing and starts the core there. A failure is final: it means the data
-    // directory is unusable, so nothing retries it.
+    // start makes dataDirectory if it is missing and starts the core there, with the rest of request, the build's own
+    // (makeStartRequest). A failure is final: it means the data directory is unusable, so nothing retries it.
     suspend fun start(
         dataDirectory: File,
-        serverUrl: String,
+        request: StartRequest,
     ) {
         if (!dataDirectory.isDirectory && !dataDirectory.mkdirs()) {
             current.value = CoreState.Failed("the data directory could not be made")
             return
         }
         try {
-            calls.start(StartRequest(dataDirectory = dataDirectory.path, serverUrl = serverUrl))
+            calls.start(request.copy(dataDirectory = dataDirectory.path))
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (expected: Exception) {

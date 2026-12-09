@@ -1,5 +1,7 @@
 package computer.telephone.app
 
+import computer.telephone.core.client.DeviceDescription
+import computer.telephone.core.client.DevicePlatform
 import computer.telephone.core.client.FakeCoreAPI
 import computer.telephone.core.client.FakeLifecycleService
 import computer.telephone.core.client.StartRequest
@@ -42,16 +44,20 @@ class CoreStartTest {
     lateinit var directory: File
 
     @Test
-    fun startMakesTheDataDirectoryAndPassesItAndTheServer() =
+    fun startMakesTheDataDirectoryAndPassesItWithTheRestOfTheRequest() =
         runTest {
             val starts = Starts(backgroundScope)
             val core = FakeCoreAPI()
             val start = CoreStart(starts.calls, core)
             val data = File(directory, "no_backup/core")
-            backgroundScope.launch { start.start(data, SERVER) }
+            val device = DeviceDescription(platform = DevicePlatform.ANDROID, model = "Pixel 8")
+            backgroundScope.launch { start.start(data, StartRequest(serverUrl = SERVER, device = device)) }
             runCurrent()
             assertTrue(data.isDirectory)
-            assertEquals(listOf(StartRequest(dataDirectory = data.path, serverUrl = SERVER)), starts.requests)
+            assertEquals(
+                listOf(StartRequest(dataDirectory = data.path, serverUrl = SERVER, device = device)),
+                starts.requests,
+            )
             assertSame(core, assertIs<CoreState.Started>(start.state.value).core)
         }
 
@@ -61,7 +67,7 @@ class CoreStartTest {
             val answer = CompletableDeferred<Unit>()
             val starts = Starts(backgroundScope, answer)
             val start = CoreStart(starts.calls, FakeCoreAPI())
-            backgroundScope.launch { start.start(directory, SERVER) }
+            backgroundScope.launch { start.start(directory, StartRequest(serverUrl = SERVER)) }
             runCurrent()
             assertEquals(CoreState.Starting, start.state.value)
             answer.complete(Unit)
@@ -75,7 +81,7 @@ class CoreStartTest {
             val starts = Starts(backgroundScope)
             starts.service.onStart = { throw IOException("start: the network bridge could not start") }
             val start = CoreStart(starts.calls, FakeCoreAPI())
-            start.start(directory, SERVER)
+            start.start(directory, StartRequest(serverUrl = SERVER))
             assertEquals(
                 "start: the network bridge could not start",
                 assertIs<CoreState.Failed>(start.state.value).reason,
@@ -88,7 +94,7 @@ class CoreStartTest {
             val starts = Starts(backgroundScope)
             val file = File(directory, "file").apply { writeText("") }
             val start = CoreStart(starts.calls, FakeCoreAPI())
-            start.start(File(file, "core"), SERVER)
+            start.start(File(file, "core"), StartRequest(serverUrl = SERVER))
             assertIs<CoreState.Failed>(start.state.value)
             assertEquals(emptyList(), starts.requests)
         }

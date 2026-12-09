@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sign_in_continue_with_google">Continue with Google</string>
+    <string name="sign_in_as_dev">Sign in as dev</string>
+    <string name="sign_in_google_unavailable">Google is not available in this build.</string>
+    <string name="sign_in_signing_in">Signing in…</string>
+    <string name="sign_in_agree">By continuing you agree to the %1$s and %2$s.</string>
+    <string name="sign_in_terms">Terms of Service</string>
+    <string name="sign_in_privacy">Privacy Policy</string>
+    <string name="sign_in_refused">That sign-in did not work. Try again.</string>
+    <string name="sign_in_unreachable">We cannot reach telephone. Check your connection and try again.</string>
+</resources>

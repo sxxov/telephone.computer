@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Google's four-colour "G", the artwork its sign-in button guidelines ask for; the colours are Google's, not the theme's. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#4285F4"
+        android:pathData="M23.52,12.27c0,-0.85 -0.08,-1.67 -0.22,-2.45H12v4.64h6.46a5.52,5.52 0,0 1,-2.4 3.62v3h3.88c2.27,-2.09 3.58,-5.17 3.58,-8.81z" />
+    <path
+        android:fillColor="#34A853"
+        android:pathData="M12,24c3.24,0 5.96,-1.07 7.94,-2.91l-3.88,-3c-1.07,0.72 -2.45,1.15 -4.06,1.15 -3.12,0 -5.76,-2.11 -6.7,-4.94H1.3v3.1A12,12 0,0 0,12 24z" />
+    <path
+        android:fillColor="#FBBC05"
+        android:pathData="M5.3,14.3A7.2,7.2 0,0 1,4.92 12c0,-0.8 0.14,-1.57 0.38,-2.3V6.6H1.3A12,12 0,0 0,0 12c0,1.94 0.46,3.77 1.3,5.4l4,-3.1z" />
+    <path
+        android:fillColor="#EA4335"
+        android:pathData="M12,4.75c1.76,0 3.34,0.6 4.58,1.8l3.43,-3.43C17.95,1.19 15.23,0 12,0A12,12 0,0 0,1.3 6.6l4,3.1C6.24,6.86 8.88,4.75 12,4.75z" />
+</vector>

@@ -43,6 +43,12 @@ TELEPHONE_SERVER = "https://telephone-computer-staging-v3.fly.dev"
 # tools/cmd/heavy shows a slot holder's arguments to every job waiting for a slot. xcodebuild takes an environment
 # variable as a build setting. tools/lint/tasks/devkey_test.go holds every task to it.
 TELEPHONE_DEV_SIGN_IN_KEY = ""
+# What the Android sign-in screen offers (android/app/build.gradle.kts): the Google Web client id Credential Manager names
+# as the token's audience, which O-18 makes, and the two legal pages the terms line links to, which first-run names. Empty,
+# the build offers no Google and draws no terms line.
+TELEPHONE_GOOGLE_WEB_CLIENT_ID = ""
+TELEPHONE_TERMS_URL = ""
+TELEPHONE_PRIVACY_URL = ""
 # The port the local server (dev:server) listens on, on this Mac.
 DEV_SERVER_PORT = "8787"
 # The fake timeline stream the apps' jank harnesses play: build:fake-timeline writes it, and the Android benchmark

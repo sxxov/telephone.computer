@@ -3,6 +3,7 @@ package computer.telephone.app
 import android.app.Application
 import android.content.Context
 import android.net.ConnectivityManager
+import android.os.Build
 import androidx.lifecycle.ProcessLifecycleOwner
 import computer.telephone.core.binding.GoCoreTransport
 import computer.telephone.core.client.CoreAPIClient
@@ -16,7 +17,7 @@ import java.io.File
 // its calls, before the content providers start, so the handler that strips an uncaught throwable's message is in place
 // before any code of the app's can throw. onCreate makes the process's one core and starts it at once, in
 // noBackupFilesDir, which no backup or device transfer reads (C102); BuildConfig.SERVER_URL is the only server URL the
-// app reads.
+// app reads, and Start's request is the build's alone (makeStartRequest).
 class TelephoneApplication : Application() {
     private lateinit var coreStart: CoreStart
 
@@ -36,6 +37,13 @@ class TelephoneApplication : Application() {
         coreStart = CoreStart(calls, CoreAPIClient(transport))
         ProcessLifecycleOwner.get().lifecycle.addObserver(calls)
         reportDefaultNetwork(getSystemService(ConnectivityManager::class.java), calls)
-        main.launch { coreStart.start(File(noBackupFilesDir, "core"), BuildConfig.SERVER_URL) }
+        val request =
+            makeStartRequest(
+                BuildConfig.SERVER_URL,
+                Build.MODEL,
+                BuildConfig.GOOGLE_WEB_CLIENT_ID,
+                BuildConfig.DEV_SIGN_IN_KEY,
+            )
+        main.launch { coreStart.start(File(noBackupFilesDir, "core"), request) }
     }
 }
