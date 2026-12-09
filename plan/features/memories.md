@@ -27,10 +27,12 @@ rows of the memories parity checklist:
    in no Space, Remember this offers to add the chat to one (ME-5, C153).
 5. Chat info's Memories section lists the chat's memories, newest first. A superseded one is struck through, with
    "Replaced by" and the newer text (ME-2). Deleting one, and then Clear memories, each leave the list and the marks
-   right after a relaunch (ME-6).
+   right after a relaunch (ME-6). In a chat whose Spaces are all liminal, Remember this makes no memory and shows
+   the Space banner's upgrade prompt (ME-5, SP-8).
 6. Search, Memories scope: "wine" finds memory 1, and tapping it opens its Sources sheet (CH-11). On a second
-   member's phone in the same Space, "wine" finds it "Shared by" the first member; once the chat is unassigned, it
-   does not (C12).
+   member's phone in the same Space, "wine" finds it "Shared by" the first member; once the Space lapses, "wine"
+   still finds it, by its words, with no model call in staging's usage records (SP-8); once the chat is unassigned,
+   it does not (C12).
 7. A chat of 5,000 or more messages is added to the Space. The memory import shows "n of m messages read" rising. It
    pauses and resumes from the Space screen, and it survives two app kills (HI-2, HI-4). A Space past its history
    share shows "automatically paused to save usage" with Continue (HI-3).
@@ -142,9 +144,10 @@ between.
   - It also spares the same account a re-upload of its whole history, and keeps the marks true with no re-upload.
     The planner plans and uploads nothing while signed out, since it plans only from a held state.
 - **Coverage is counted on the phone.**
-  - "n of m messages read", per Space: m is the message and notice parts on the phone of the chats that Space funds
-    (the held state's funding Space, the one the planner reads; a chat in several Spaces counts once, under its
-    funder), and n those in windows with a receipt. Failed and unavailable come from the receipt's summary.
+  - "n of m messages read", per Space: m is the message and notice parts on the phone of the chats that Space holds
+    while it is paid, and n those in windows with a receipt. A chat in two paid Spaces counts in both, since both pay
+    for it (BI-4's proration, owner, 2026-12-09) and its reading is the same windows. A liminal Space has no count:
+    its status is none. Failed and unavailable come from the receipt's summary.
   - RFC §8.4 gives quota presentation to the server. Coverage is not quota, and only the phone knows m.
 - **HI-3 is enforced twice: by admission and by the importer.**
   - Server admission refuses `HISTORY` windows while the Space is paused or past its history share. Live windows
@@ -157,10 +160,44 @@ between.
     upload while paused or with nothing left, so a pause costs no refused calls. Until it does (slice 20), a refusal
     holds only its own window (`core/sync/upload.go#readAskedDelay`), never a live one.
   - `spaces-and-billing` owns the gift's size and the Space screen's controls.
-  - Generate and Ask, metered by the owner's ruling of 2026-12-08 (five messages each, plus the memory-fetching
-    calls), spend the month as a live window does: `space_usage.messages`, never `history`. So
-    `FindHistoryLeft`'s inputs and formula are unchanged: their spend lowers history's room only through "never past
-    the quota", as live usage does. `suggestions` (mine too) builds that admission once BI-4's Pending is answered.
+  - Generate and Ask (five messages each, plus one for each memory search the model makes, as many as it needs;
+    owner, 2026-12-08 and 2026-12-09) spend the month as a live window does: `space_usage.messages`, never
+    `history`. So `FindHistoryLeft`'s inputs and formula are unchanged: their spend lowers history's room only
+    through "never past the quota", as live usage does. Their admission, and their stop once the month is spent, are
+    `suggestions`' (mine too), whose Pendings are answered.
+  - `FindHistoryLeft` is one Space's, and stays so under proration: a Space's share of a window is checked against
+    its own room (next bullet).
+- **A chat's processing is shared by its paid Spaces** (BI-4, C48; owner, 2026-12-09, replacing the oldest Space).
+  - `authz.Process`'s Grant names every paid Space of the actor's that holds the chat, in assignment order, not only
+    the first. The first stays named, for `suggestions`' All (C48: the first assigned paid Space's options).
+  - Admission splits a window's messages into equal shares over the named Spaces that have room for it, by
+    `spaces-and-billing`'s split ("Shared costs", its slice 29: n div k each, the remainder one each to the Spaces
+    with the most month left, ties by id; a share larger than a Space's room takes the room and the rest re-splits).
+    Room is mine: for a live or edit window, the month left; for a history window, the Space's `FindHistoryLeft`,
+    which spends its own gift first, and none while it is paused. A window is refused only when the named Spaces'
+    rooms together cannot hold it, so memorising stops only when all are spent (G5).
+  - The reservation holds each Space's share apart, and `commitControl` counts each share in its Space's
+    `space_usage` (and `history`, after its gift) in the one control transaction, idempotent on `committed_windows`
+    as today. The usage ledger stays without user or Space; the shares are in `space_usage`.
+  - A Space that paused its import pays no history share; history goes on under the others, as a spent Space's does
+    (HI-3's third bullet). This is mine to decide meanwhile; it is under What is wrong as an Owner line.
+  - The core gates history per chat on all its paid Spaces: it holds a chat's history only while every one is
+    paused or has no `history_left`.
+- **A liminal Space has no AI** (SP-8, C153; owner, 2026-12-09).
+  - Nothing of a chat whose Spaces are all liminal is processed: `authz.Process` already refuses it (no paid Space,
+    `ErrNotFunded`), so the planner, which plans only funded chats, plans nothing.
+  - Remember this there makes no call: the core sees from the held state that the chat's Spaces are all liminal, and
+    answers them (each with whether the person owns it), so the app shows the banner's upgrade prompt, listing the
+    ones the person owns (ME-5, SP-8, G4).
+  - A person's own search is words only and makes no model call (slice 12), so it serves them whatever their
+    Spaces' state, as `List` and `BySources` do (ME-7).
+  - Members read the memories already made of a liminal Space's assigned chats by their words only (G1, NF-4, CH-11):
+    a second tier of the shared search. `server/authz` gains a read, `ReadMemoryWords`: members, and the chat
+    assigned by its owner, paid or not; `spaces-and-billing`'s slice 6 builds it. `ReadMemories` stays paid only, so
+    suggestions and Ask never read a liminal Space's memories. A chat granted only by `ReadMemoryWords` is searched by `ingest.MatchMemories`' BM25 candidates with no
+    embedding and no rerank; its hits follow the meaning-ranked ones in `shared`, interleaved across files by their
+    rank in each file, newest first on a tie, since BM25 scores of different files do not compare. A memory granted
+    both ways is in the first tier. A search granted only words makes no model call.
 - **The usage ledger holds no user.** Each row is a call's task, model, outcome, tokens, cost and time. Cost per 1,000
   messages divides by `space_usage`'s committed counts, so account erasure has nothing to find there.
 - **Sources sheet scope.** A mark's sheet shows only the owner's memories ("Yours"). "Shared by X" appears only
@@ -208,7 +245,7 @@ between.
   `MemoryService.Search` and name `MemoryHit`'s fields.
   - `MemoryRow` is a design-system component taking plain values, as `SearchHitRow` is, so `search` can draw it. Its
     shared form ("Shared by" and a name, or "Shared by a member" for an empty name; Design, "Sources sheet scope")
-    comes with it in slices 13 and 16.
+    comes with it in slice 13 (both apps).
   - The Sources sheet opens through a route, `Route.MemorySources(chat_key, message_id)` in `schema/routes`, which
     each app maps. A mark opens it with its own message, and a memory hit with the cited message `MemoryHit`
     carries. Slice 13 adds both.
@@ -219,7 +256,13 @@ between.
   Its slice 18 moves the memory queue out of `forgetSession` (Design, "The memory queue follows the chats"); I
   review that change too.
 - `spaces-and-billing` places an empty slot for the memory import on the Space screen (V2-452, V2-457), and owns
-  `PauseHistory`, `ResumeHistory` and `ContinueHistory` (V2-449). Slices 21 and 22 fill the slot.
+  `PauseHistory`, `ResumeHistory` and `ContinueHistory` (V2-449). Slice 21 fills the slot on both apps.
+  - It owns the liminal Space's banner and upgrade prompt, `UpgradeBanner` in each design system (its slice 30; SP-8,
+    G2, its words drafted for the owner), whose Upgrade opens `SpacePlan(space_id)`. Slice 28 shows it from Remember
+    this in an all-liminal chat.
+  - It owns `server/authz`'s liminal reads (its slice 6, which adds the words-only read slice 26 searches through)
+    and proration's split (its slice 29, in admission, which I review). I own room per Space (`FindHistoryLeft`,
+    V2-403) and the core's side (slice 27). Lines for it and the chief architect are under What is wrong.
 - `suggestions` (mine too) shares `server/search`, `ingest.MatchMemories`, the receipt's replyable ids and V2-149.
 
 ## What is wrong
@@ -298,16 +341,21 @@ between.
   `server/search`)": the server half is slice 25, **V2-511**. `Search` gains no flag: without `chat_key` it also
   answers `shared`, each `SharedMemory` with its owner's user id and no chat key or sources; your core names the
   owner from the held state's `SpaceMember.name` (`spaces-and-billing`'s V2-443). A tap on a shared row opens
-  nothing (Design, "Sources sheet scope"). `MemoryRow`'s shared form is in V2-353 (iOS) and V2-356 (Android). So
-  your slice 19 can be carded needing V2-511, V2-353, V2-356, V2-464, V2-465 and `spaces-and-billing`'s V2-443
-  (`SpaceMember.name`); V4-04 needs it once it is.
+  nothing (Design, "Sources sheet scope"). `MemoryRow`'s shared form is in V2-353, on both apps (V2-356 was merged
+  into it, 2026-12-09). So your slice 19 can be carded needing V2-511, V2-353, V2-464, V2-465 and
+  `spaces-and-billing`'s V2-443 (`SpaceMember.name`); V4-04 needs it once it is.
   - Carded (`search`, 2026-12-09): V2-537 and V2-538, both among V4-04's needs; Order and slice 23 say so.
+  - Line for `search`'s owner (2026-12-10): V2-465's and V2-538's Notes still say "V2-356 on Android"; V2-353 draws
+    `MemoryRow` on both apps, and their needs are already right.
+  - Line for `search`'s owner (2026-12-10), on the owner's G1: members of a liminal Space find its chats' memories
+    by their words. That is a second tier of `shared` from the same `Search` (slice 26), with the same
+    `SharedMemory` shape, so V2-537 and V2-538 change nothing for it.
 - **`search`'s two lines** (2026-12-09, its "`memories`: two lines for its owner").
   - The Order and slice 23 were half true: now they name V2-537 and V2-538 in V4-04's needs, and only `sign-in`'s
     slice 18 still joins when carded.
   - An empty member's name: ruled, as you would draw it. `MemoryRow`'s shared form draws "Shared by a member" for
-    an empty name, and callers pass the name as it is (Design, "Sources sheet scope"). V2-353 and V2-356 carry the
-    rule and a no-name snapshot, so V2-538 has its rule and draws none of its own.
+    an empty name, and callers pass the name as it is (Design, "Sources sheet scope"). V2-353 carries the rule and
+    a no-name snapshot on both apps, so V2-538 has its rule and draws none of its own.
 - **`first-run`'s line on slice 21** (2026-12-08, its "`memories` slice 21 says"): right. A memory import needs a
   paid Space (C153, C134), and a Space now starts free (owner, 2026-12-08), so first run draws the memory import row
   nowhere: First Space opens `spaces-and-billing`'s New Space, whose Space screen shows the row once the Space is
@@ -352,12 +400,12 @@ between.
     month, past the gift (Design).
   - Answered (`spaces-and-billing`'s owner, 2026-12-08, its "Hand-offs answered"): V2-441 is that ticket and calls
     `FindHistoryLeft` alone; usage is V2-440, and the Space screens V2-452 and V2-457. So slices 20 to 22 are carded:
-    V2-512, V2-514 and V2-515.
-  - Line for `spaces-and-billing`'s owner (2026-12-09): your Space screen's slot is filled by V2-514 (iOS) and V2-515
-    (Android). Each adds `MemoryImportRow` to its design system and, inside your Spaces module, the slot's model over
-    the core's `ObserveMemoryImport(space_id)` (V2-512) and your `PauseHistory`, `ResumeHistory` and
-    `ContinueHistory` (V2-449), since no feature module imports another. Nothing else of your screen changes; no row
-    shows while the status is none, so SP-1's answer changes no app.
+    V2-512, V2-514 and V2-515 (V2-515 since merged into V2-514).
+  - Line for `spaces-and-billing`'s owner (2026-12-09): your Space screen's slot is filled by V2-514, on both apps.
+    It adds `MemoryImportRow` to each design system and, inside your Spaces module, the slot's model over the core's
+    `ObserveMemoryImport(space_id)` (V2-512) and your `PauseHistory`, `ResumeHistory` and `ContinueHistory`
+    (V2-449), since no feature module imports another. Nothing else of your screen changes; no row shows while the
+    status is none, which is a liminal Space's (SP-8), so the banner alone speaks for it.
 - **HI-2 and HI-4 have no source.** No layer counts coverage. Decided above: the core counts, from receipts. Slice 20
   (V2-512).
 - **Extraction pays for calendar entries that nothing stores.**
@@ -423,6 +471,7 @@ between.
     line). Whether a free Space is memorised, and with what allowance, is **Pending** the owner on SP-1; until then
     admission funds only a paid Space, as built. Nothing here waits on it: `authz.Check` decides what is funded, and
     the import row shows only when the core's status is not none (slices 20 to 22), so the answer changes no app.
+    Answered (memory-ai-engineer, 2026-12-10): superseded by SP-8, the next bullet.
   - Ruled (owner, 2026-12-09), on SP-1's Pending: a Space not yet paid, or whose payment lapsed, is a "liminal space"
     with no AI at all ("it should be like a paid space but with nothing that costs me money (e.g. no ai at all)"), so
     it memorises nothing, has no allowance and funds no chat, as admission is built. SP-8 replaces SP-1's Pending; ME-1,
@@ -430,14 +479,34 @@ between.
     there is **Pending** (SP-8). The product steward's reading, awaiting the owner and not in NF-4 (which keeps "the
     Space is paid"): members of a liminal Space keep reading the memories already made; a member reads them only
     through search, whose query is one embedding call (Design, Space search), so nothing is built on it yet.
+    Answered (memory-ai-engineer, 2026-12-10). Admission needs nothing: a chat whose Spaces are all liminal is
+    refused by `authz.Process` (no paid Space), and the planner plans only funded chats. Which search a liminal Space
+    could have was words only, none, or the embedding as a cost the owner accepts; the owner has since chosen words
+    only (G1, below), so the steward need not put it. A person's own search (slice 12) is words only already, with no
+    model call, so it serves them in any Space. The members' search is Design's "A liminal Space has no AI": a
+    second tier of `shared`, granted by a new `authz` read, `ReadMemoryWords` (`spaces-and-billing`'s slice 6), with
+    BM25 candidates and no embedding or rerank. It contradicts RFC §7.6, so it waits on the Chief architect line
+    below (slice 26, not carded). What Remember this shows was Pending, and is now ruled (G4): the core half is in
+    slice 11 (V2-351, rewritten), and the prompt is slice 28, drawn with `spaces-and-billing`'s `UpgradeBanner` (its
+    slice 30), carded once that is.
   - Ruled (owner, 2026-12-09), replacing C48's oldest-Space funding: a chat's processing usage is prorated across all
     the paid Spaces holding it ("can we implement proration of usage across all paid spaces? seems like the only fair
     option rather than the oldest always bearing"), in equal shares (the product steward's reading). BI-4 and C48 are
     amended. What processing does once one of those Spaces has spent its month, and whose gift a chat's history
     spends, are **Pending** the owner on BI-4.
+    Answered (memory-ai-engineer, 2026-12-10). Both Pendings are ruled since (G5, below). Admission's side is
+    Design's "A chat's processing is shared by its paid Spaces": `Process` names every paid Space holding the chat,
+    and admission splits a window into equal shares over those with room, each checked against its own month or its
+    own `FindHistoryLeft` (so each Space's gift pays its own share), refusing only when together they cannot hold it.
+    My side for `spaces-and-billing`'s Chief architect line is the line for its owner below. Its slice 29 builds the
+    split in admission and slice 27 here the core's side; neither is carded until that line is ruled. V2-403 (slice 19) is unchanged and goes first: every rule it writes is
+    one Space's, and until slice 27 the Space that pays is the one `Process` names today, the first assigned.
   - Ruled (owner, 2026-12-09), on BI-4's two Pendings: one memory lookup counts one message on top of the five for
     the model turn, and once the month is spent reply options and Ask stop, options already made still showing and
     the reply sheet saying the month is used up, with Upgrade (`suggestions`' two Owner lines).
+    Answered (memory-ai-engineer, 2026-12-10), with G6 below: nothing changes here. Generate and Ask, and each memory
+    search their model makes, spend `space_usage.messages` alone, never `history`, so `FindHistoryLeft` and V2-403
+    stand (Design, "HI-3 is enforced twice"). Their count and their stop are `suggestions`' admission (mine too).
   - Ruled (owner, 2026-12-09, second batch), asked by the product steward, each the recommended option unless said:
     - (G1) Members of a liminal Space read the memories already made of its assigned chats by word search only, with
       no call that costs money, and nothing new is made. This replaces the steward's reading above. Space search
@@ -451,6 +520,47 @@ between.
     - (G6, not the recommendation) The model gets a memory-search tool for reply options and Ask and calls it as often
       as it needs, each call counting one message on top of the five (`suggestions`' lookup line). The "one lookup,
       six messages" above is replaced; admission counts what each turn's calls add.
+    - Answered (memory-ai-engineer, 2026-12-10): G1 is Design's "A liminal Space has no AI" (slice 26, waiting on
+      the Chief architect line below); G4 is slices 11 and 28; G5 is Design's "A chat's processing is shared by its
+      paid Spaces" (slice 27, waiting on `spaces-and-billing`'s lines); G6 changes nothing here (above).
+- Line for `spaces-and-billing`'s owner (2026-12-10), admission's side of proration (BI-4, C48, G5), for the Chief
+  architect line your slice 29 waits on (RFC §7.3, the ledger, the schema). Your "Shared costs" split is agreed as
+  written (n div k, the remainder to the most month left, ties by id, re-split past a Space's room). Take or change
+  the rest there; your slice 29 builds the split in `admit.go`, I review it, and slice 27 here is the core's side.
+  - `authz.Process`'s Grant names every paid Space of the actor's holding the chat, in assignment order (today it
+    names the first). The first stays readable for `suggestions`' All. RFC §7.3 step 1's "The funding Space follows
+    C48: the oldest assignment" becomes "the paying Spaces are every paid Space holding the chat (C48)".
+  - Room, which your split fills, is mine: the month left for live and edit windows; for history, the Space's
+    `FindHistoryLeft` (its own gift first, then up to its share of the month), and none while that Space has paused
+    its import (the Owner line below). Admission refuses only when their rooms together cannot hold the window.
+    `FindHistoryLeft` stays one Space's, so your V2-441's `history_left` is unchanged.
+  - The commit counts each Space's share in its own `space_usage.messages` and `history` (after its gift) in the one
+    control transaction, idempotent on `committed_windows`. I see no new ledger: `usage_ledger` holds no user or
+    Space by design, and a committed window's shares need no row of their own, since a replay commits nothing. If
+    your line wants each window's split kept (to show it, or to audit it), a `committed_window_shares(window, space,
+    messages, gift)` row in the same transaction would be it.
+  - No schema change on my side: `UploadWindowResponse` names no Space, and the core reads each Space's state from
+    `GetState`.
+- Chief architect: the owner's G1 (2026-12-09: members of a liminal Space read the memories already made of its
+  assigned chats by word search only, with no call that costs money) contradicts RFC §7.6 twice: "**Reads** require
+  membership, an active entitlement, and the chat assigned to the Space by its owner", and Space search "uses §7.5's
+  candidates and rerank" (the rerank needs the query's embedding, a paid call). I would:
+  - add one action to §7.6's list, "read memories by their words": membership and the chat assigned by its owner,
+    with or without an entitlement (`authz.ReadMemoryWords`, beside `ReadMemories`, decided by the same
+    `ListFunding` read with its paid filter lifted). "Read memories" stays paid only, so suggestions, Ask and the
+    suggestion cache's epochs never read a liminal Space and need no new check;
+  - add to Space search: "a chat granted only by its words gets §7.5's BM25 candidates with no embedding or rerank;
+    its hits follow the reranked ones, interleaved across files by rank".
+  The other shape, `ReadMemories` admitting a liminal Space with the Grant saying whether it is paid, I reject: every
+  caller would have to check it, and one that forgot would let a liminal Space spend the owner's money. The read is
+  `spaces-and-billing`'s slice 6 (its authz), so rule this with that slice's line on §7.6's Reads; slice 26 here is
+  the search tier, waits on both, and carries the Space search sentence in its first commit, with the security
+  engineer blocking.
+- Owner: a chat shared by two paid Spaces, one of which paused its memory import (HI-3). (a) The paused Space pays no
+  share of the chat's history, which goes on under the other, as with a spent month (HI-3's third bullet). (b) A
+  pause in any Space holding the chat stops that chat's history in all of them. Undo: one rule in admission and one
+  in the core. I recommend (a): a pause saves the pausing Space's usage, which (a) does, and (b) lets one Space stop
+  another's import. Meanwhile (a), in `spaces-and-billing`'s slice 29 and slice 27 here, neither carded yet.
 
 ## Slices
 
@@ -461,16 +571,25 @@ director judge its changed images (blocking).
 
 **Done, as history:**
 - V2-112: rebuild the server's memory search index in bounded steps (70f0055c4).
+- Slice 1, V2-342: the usage ledger (`chats.NewLedger`).
+- Slice 7, V2-149: Space search reads the rebuild's state once and filters chats once (72dd56c63).
 
 **Order** (carded 2026-12-06, ranked in this order): 1 V2-342, 2 V2-343, 3 V2-344, 4 V2-345, 24 V2-346, 6 V2-347,
-5 V2-348, 9 V2-349, 10 V2-350, 11 V2-351, 12 V2-352, 13 V2-353, 14 V2-354, 15 V2-355, 16 V2-356, 17 V2-357,
-18 V2-358; then, carded 2026-12-07, 19 V2-403; then, carded 2026-12-09, 25 V2-511, 20 V2-512, 21 V2-514,
-22 V2-515. Slice 7 is V2-149 and slice 8 is V2-40, both kept and rewritten; slice 23 is V4-04, rewritten, and needs
-every carded slice, `search`'s V2-464, V2-465, V2-537 and V2-538, and `history-ring`'s V2-497.
-- Ready now: slices 1, 3, 7 and 8 (O-20 closed 2026-12-07). The rest wait on tickets, not questions.
-- Every slice is carded. `search`'s slice 19 (shared memories in its scope, on V2-511) is carded as V2-537 (core)
-  and V2-538 (apps), both among V4-04's needs (2026-12-09). One other feature's slice joins V4-04's needs when
-  carded: `sign-in`'s slice 18, which keeps the memory queue past a sign-out (the Outcome's proof 8).
+5 V2-348, 9 V2-349, 10 V2-350, 11 V2-351, 12 V2-352, 13 V2-353, 14 V2-354, 15 V2-355, 18 V2-358; then, carded
+2026-12-07, 19 V2-403; then, carded 2026-12-09, 25 V2-511, 20 V2-512, 21 V2-514. Slices 16, 17 and 22 (V2-356,
+V2-357, V2-515) were merged into 13 to 15 and 21 and dropped (2026-12-09). Slice 7 is V2-149 and slice 8 is V2-40,
+both kept and rewritten; slice 23 is V4-04, rewritten, and needs every carded slice, `search`'s V2-464, V2-465,
+V2-537 and V2-538, and `history-ring`'s V2-497.
+- In progress: slice 2 (V2-343). Ready now: slices 3 and 8. The rest of the carded ones wait on tickets, not
+  questions.
+- Not carded (2026-12-10), each waiting on a question or an uncarded ticket, never a Pending alone: 26 (a liminal
+  Space's words-only search) on its Chief architect line and `spaces-and-billing`'s slice 6; 27 (the core's side of
+  proration) on `spaces-and-billing`'s slice 29 and its Chief architect line, and its meanwhile on the Owner line on
+  a paused Space; 28 (Remember this's upgrade prompt) on `spaces-and-billing`'s slice 30 (`UpgradeBanner`); 29 (the
+  import row's shared-chat words) on 27. Each joins V4-04's needs when carded.
+- `search`'s slice 19 (shared memories in its scope, on V2-511) is carded as V2-537 (core) and V2-538 (apps), both
+  among V4-04's needs (2026-12-09). One other feature's slice joins V4-04's needs when carded: `sign-in`'s slice 18,
+  which keeps the memory queue past a sign-out (the Outcome's proof 8).
 - Files shared between slices are sequenced by needs: 3 then 4 (`Pass`, `session.go`, migrations), 2 before 24 and
   9 (`chat.proto`; 24 and 9 edit different messages), 24 before 18 (`window.go`), `spaces-and-billing`'s V2-390
   before 19 (`admit.go`, the control migrations), and every slice whose test lives in `server/flows/memories` after
@@ -491,7 +610,8 @@ every carded slice, `search`'s V2-464, V2-465, V2-537 and V2-538, and `history-r
      - `server/store/control/NNNN_usage_ledger.sql`: `usage_ledger(at, task, model, outcome, known, input_tokens,
        cached_tokens, output_tokens, reasoning_tokens, cost_micros)`, STRICT, with no user id and no content;
      - `server/store/control/queries.sql`;
-     - a `RecordUsage` function in `server/chats`, beside `New`, which writes an `llm.Usage` without its `Tenant`.
+     - a `RecordUsage` query, and `chats.NewLedger`, which returns the `llm.Ledger` that writes an `llm.Usage`
+       without its `Tenant` (as built; the server engineer's note under What is wrong).
    - Done: a unit test beside it writes a known and an unknown usage and reads both rows back, and `mise run check`
      passes.
    - Must not change: `llm.Usage`'s fields, or the gateway's retry rules.
@@ -500,7 +620,8 @@ every carded slice, `search`'s V2-464, V2-465, V2-537 and V2-538, and `history-r
    - Files:
      - `server/config/config.go`: `OPENAI_API_KEY` as a `sensitive.Secret`, required in staging and production,
        revealed only by `server/llm` (already among `lint.yml`'s secret-readers);
-     - `server/server.go`: build `llm.New(&http.Client{Transport: llm.NewTransport()}, key, RecordUsage)` and
+     - `server/server.go`: build `llm.New(&http.Client{Transport: llm.NewTransport()}, key,
+       chats.NewLedger(data.Control, logger))` and
        `chats.New(data.Control, data.Tenants, boot, models, copies, logger)`;
      - `server/services/services.go`: mount `chats.Service` and `chats.NewMemories`, and delete `unserved` and
        `refuseUnserved`;
@@ -631,7 +752,8 @@ every carded slice, `search`'s V2-464, V2-465, V2-537 and V2-538, and `history-r
         - `ListMessageMemories(chat_key, message_id)`: the Sources sheet, each memory with its cited messages
           resolved from core.sqlite, or "deleted from the phone";
         - `Remember(chat_key, message_id)`, which answers the memories made, or `FAILED_PRECONDITION` with the
-          Spaces to add the chat to;
+          Spaces to add the chat to, or, in a chat whose Spaces are all liminal, with those Spaces, each with whether
+          the person owns it, and no call to the server (SP-8, G4);
         - `DeleteMemory(id)`;
         - `ClearChatMemories(chat_key)`;
       - `core/memory/` (package doc, `Service`, one file per verb group);
@@ -640,7 +762,8 @@ every carded slice, `search`'s V2-464, V2-465, V2-537 and V2-538, and `history-r
       and rewrites their marks. `ClearChatMemories` clears every mark in the chat. A `ListMessageMemories` that finds
       no current memory clears that message's mark (the chief architect's condition).
     - Done: `core/flows/memories` tests over the server stand-in cover each method, the marks after each, Remember's
-      Undo, and a refused Remember in a no-Space chat. Nothing but the mark is written to disk.
+      Undo, a refused Remember in a no-Space chat, and one in an all-liminal chat that makes no server call. Nothing
+      but the mark is written to disk.
     - Must not change: `core/sync`'s client deadlines (`rememberWait`).
 12. **MemoryService.Search on the server.** V2-352. Schema commit, then server-engineer, Opus, `risk: high`. Needs
     slices 6 and 7.
@@ -652,6 +775,7 @@ every carded slice, `search`'s V2-464, V2-465, V2-537 and V2-538, and `history-r
         (or the one chat) as its chat filter. No second MATCH function (proposal 0024).
     - Done: `server/flows/memories` tests show an English query, a Chinese two-character query, a Malay query and a
       chat filter, with only current memories.
+    - It makes no model call, so it serves a person whatever their Spaces' state (SP-8, ME-7).
     - Must not change: Space search's plan, or V2-149's single read.
     - `search` builds its slices 13 and 14 on this.
 13. **The Sources sheet opens from the mark, on both apps.** V2-353. chat-ux-engineer, Sonnet. Needs slice 11,
@@ -674,7 +798,8 @@ every carded slice, `search`'s V2-464, V2-465, V2-537 and V2-538, and `history-r
     selection mode too.
     - Recipes: `add-snapshot-test` and `add-test`.
     - Files: the menu's Remember this action, an Undo toast, and the no-Space offer, which opens `spaces-and-billing`'s
-      assign sheet. Until that sheet exists, the offer says the chat needs a Space and links to Spaces.
+      assign sheet. Until that sheet exists, the offer says the chat needs a Space and links to Spaces. The
+      all-liminal answer draws nothing here: slice 28 shows its upgrade prompt.
       - Android: in `android/feature/memories/`, Remember this sits in selection mode's top bar or overflow (CH-7),
         with an Undo snackbar and the same offer.
     - Done: snapshots and boards, and a model test on each app showing Remember, Undo and the offer.
@@ -715,6 +840,9 @@ every carded slice, `search`'s V2-464, V2-465, V2-537 and V2-538, and `history-r
       and refusing a live window; a pause refusing history and admitting live; the share refusing, and a Continue
       lifting it to the quota and no further; and a replayed window spending the gift once. A unit test pins
       `FindHistoryLeft`'s edges.
+    - Every rule is one Space's, the one `Process`'s Grant names today; `spaces-and-billing`'s slice 29 later splits a
+      window over every paid Space holding the chat and checks each share by these same rules, so the reservation
+      stays keyed by Space.
     - Must not change: the monthly quota rule for live windows, single flight, the two-transaction commit, or who sets
       the gift.
 20. **The importer obeys, and counts coverage (HI-2, HI-4).** V2-512. Schema commit, then core-engineer, Sonnet.
@@ -722,11 +850,15 @@ every carded slice, `search`'s V2-464, V2-465, V2-537 and V2-538, and `history-r
     and V2-441 (`history_left`). Coverage counts message and notice rows, as windows carry them.
     - Recipe: `add-core-service`. Reference: `core/inbox/inbox.go#Service.ObserveInbox`.
     - Files:
-      - `core/sync`: no new history window, and unsent ones wait, while the held state's `HistoryImport` says paused
-        or its `SpaceUsage` says `history_left` is 0 (never a second formula on the phone); live and edit go on;
+      - `core/sync`: no new history window of a chat, and its unsent ones wait, while its paying Space's
+        `HistoryImport` says paused or its `SpaceUsage` says `history_left` is 0 (never a second formula on the
+        phone); live and edit go on. Which Spaces pay for a chat is one function: today the first paid Space holding
+        it, as `Process` grants; slice 27 makes it every paid one, held only while all are held, once
+        `spaces-and-billing`'s slice 29 splits admission;
       - `schema/core`: `ObserveMemoryImport(space_id)`, with read, total, failed, unavailable and the status (none,
-        up to date, reading, paused, paused automatically, stopped for usage). None means the Space funds no memory
-        now, so the apps draw no row, and SP-1's Pending changes no app;
+        up to date, reading, paused, paused automatically, stopped for usage). The counts cover every chat the Space
+        holds while paid, a chat in two paid Spaces counting in both (Design, "Coverage"). None means the Space is
+        liminal or holds no chat, so the apps draw no row and the liminal banner speaks for it (SP-8);
       - `core/memory/import.go`, wired in `core/core.go`.
     - Done: `core/flows` tests show a paused or spent Space uploading live and no history with no refused call, the
       counts across a kill, a pause and a resume, and each status. The status follows the held state with no poll
@@ -752,13 +884,13 @@ every carded slice, `search`'s V2-464, V2-465, V2-537 and V2-538, and `history-r
 23. **Prove it.** V4-04, rewritten. memory-ai-engineer with the device-lab-engineer and the product-steward. After
     every other slice, `search`'s slices 13, 14 and 19, `sign-in`'s slice 18, and `history-ring`'s slice 12
     (V2-497). V4-04 needs every carded one, `search`'s slice 19 (V2-537, V2-538) among them; `sign-in`'s slice 18
-    joins when carded.
+    and this file's slices 26 to 29 join when carded.
     - Make the Outcome's nine recordings on both platforms, and link them from the ME and HI rows of the memories
       parity checklist.
     - V4-04's old parts map as follows:
-      - (a) is slices 11, 13, 14 and 16;
-      - (b) is slices 11, 12, 15, 17 and 25, with `search`;
-      - (c) is slices 19 to 22;
+      - (a) is slices 11, 13, 14 and 28;
+      - (b) is slices 11, 12, 15, 25 and 26, with `search`;
+      - (c) is slices 19, 20, 21, 27 and 29;
       - (d) is `history-ring` slice 12.
 24. **A window holding the user's own send is accepted: own messages are known by `from_me` (proposal 0041).**
     V2-346. server-engineer with the contracts-engineer (schema), Opus, `risk: high` (content path). Needs slice 2
@@ -795,9 +927,50 @@ every carded slice, `search`'s V2-464, V2-465, V2-537 and V2-538, and `history-r
       - `server/chats/memories.go`: `Search` without `chat_key` fills `shared` through a function value
         `NewMemories` takes (proposal 0030), wired in `server/server.go`.
     - Done: `server/flows/memories` tests with two members show a shared hit with its owner's id and no chat key;
-      none after an unassign, for a chat never assigned, for a non-member, or for a lapsed Space; one's own memories
-      never in `shared`; one embedding row in `usage_ledger` per query, none with no chat granted. `buf breaking`,
-      `mise run check` and `mise run gate` pass.
+      none after an unassign, for a chat never assigned, for a non-member, or for a lapsed Space (until slice 26 adds
+      its words tier); one's own memories never in `shared`; one embedding row in `usage_ledger` per query, none with
+      no chat granted. `buf breaking`, `mise run check` and `mise run gate` pass.
+    - The grant is built so a second tier can join it: per chat, which read granted it, not a yes or no alone.
     - Must not change: `Search`'s plan for suggestions and Ask (candidates, rerank, epochs), V2-149's single read,
       `authz.Check`'s rules, or V2-352's own answer.
     - `search` builds its slice 19 on this.
+26. **A liminal Space's members find its memories by their words (SP-8, G1).** Not carded: waits on the Chief
+    architect line on G1 and `spaces-and-billing`'s slice 6, which adds `authz.ReadMemoryWords`. server-engineer,
+    Opus, `risk: high` (server authz, C12). Needs slice 25 (V2-511) and that slice. The security engineer blocks it.
+    - Recipe: `add-test`, failing test first.
+    - Files:
+      - first commit: RFC §7.6's Space search sentence, as ruled;
+      - `server/search`: in `SearchWords`' grant, a chat refused `ReadMemories` and granted `ReadMemoryWords` joins a
+        words tier: `ingest.MatchMemories`' BM25 candidates, no embedding, no rerank, its hits after the reranked
+        tier, interleaved across files by rank, newest first on a tie, deduplicated against the first tier; a query
+        whose every grant is words makes no embedding call.
+    - Done: `server/flows/memories` tests with two members: after the Space lapses, B's words find A's memory with
+      A's id and `usage_ledger` gains no row; a word-less paraphrase finds nothing; after an unassign, nothing; a
+      memory granted through a paid and a lapsed Space comes once, in the first tier.
+    - Must not change: `ReadMemories`' rule, `Search`'s plan for suggestions and Ask, `SharedMemory`'s shape, or
+      V2-511's first tier.
+27. **The core plans a shared chat's history under all its paid Spaces (BI-4, C48, G5).** Not carded: waits on
+    `spaces-and-billing`'s slice 29 (the split in admission, behind its Chief architect line), and its pause rule on
+    the Owner line. core-engineer, Sonnet. Needs slice 20 (V2-512) and that slice.
+    - Recipe: `add-test`.
+    - Files: `core/sync`'s one paying-Spaces function (V2-512) names every paid Space holding the chat, from
+      `ChatRow`'s list and each Space's `SpaceUsage`; a chat's history is held only while every one is paused or has
+      no `history_left`.
+    - Done: `core/flows` tests over the server stand-in: history goes on while one of two Spaces is paused or spent,
+      and stops with no refused call once both are.
+    - Must not change: live-first order, `readAskedDelay`'s per-window hold, or the held state's one reader.
+28. **Remember this in an all-liminal chat shows the upgrade prompt (ME-5, SP-8, G4).** Not carded: waits on
+    `spaces-and-billing`'s slice 30 (`UpgradeBanner` in each design system) being carded. chat-ux-engineer, Sonnet.
+    Needs slices 11 and 14, and that ticket.
+    - Recipes: `add-snapshot-test` and `add-test`.
+    - Files: on both apps, in the Memories feature module, the all-liminal answer of `Remember` (V2-351) shows
+      `UpgradeBanner`'s prompt with the Spaces it names (SP-8: each the person owns), Upgrade pushing
+      `SpacePlan(space_id)`.
+    - Done: snapshots and Roborazzi boards of the prompt with one and two Spaces, as owner and as member, and a model
+      test on each app over the fake core.
+    - Must not change: the prompt's words, which are `spaces-and-billing`'s and the owner's.
+29. **The import row says when a shared chat goes on under another Space (HI-3).** Not carded: waits on slice 27.
+    core-engineer then chat-ux-engineer, Sonnet, one session. Needs slices 21 and 27.
+    - Files: `ObserveMemoryImport` gains, for a Space stopped for usage, how many of its chats go on under another
+      paid Space; `MemoryImportRow` says so in words the product steward drafts (HI-3's third bullet).
+    - Done: a `core/flows` test of the count, and snapshots and boards of the row with it.
