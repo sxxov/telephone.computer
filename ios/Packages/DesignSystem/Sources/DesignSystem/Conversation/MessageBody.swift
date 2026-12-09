@@ -86,7 +86,7 @@ struct MessageBody: View {
 
     /// The time, and Edited before it unless it is apart, joined by no-break spaces.
     private var label: String {
-        (row.edited && !editedApart ? "Edited \(time)" : time).replacing(" ", with: "\u{00A0}")
+        (row.edited && !editedApart ? "Edited \(time)" : time).bindWords()
     }
 
     private var memoryGlyph: Text {
