@@ -22,7 +22,7 @@ const (
 	answerBytesMax = 64 << 10
 )
 
-func (c *Client) ExchangeGoogle(ctx context.Context, clientID, redirectURI, code, verifier string) (
+func (c *Client) ExchangeGoogleCode(ctx context.Context, clientID, redirectURI, code, verifier string) (
 	idToken, givenName string, err error,
 ) {
 	ctx, cancel := context.WithTimeout(ctx, requestTimeout)
@@ -49,17 +49,17 @@ func (c *Client) ExchangeGoogle(ctx context.Context, clientID, redirectURI, code
 		body, err = io.ReadAll(io.LimitReader(res.Body, answerBytesMax+1))
 	}
 	err = errors.Join(err, res.Body.Close())
+	if err != nil || ctx.Err() != nil {
+		return "", "", ErrUnreachable
+	}
 	refusal := Refusal{status: res.StatusCode}
 	if res.StatusCode != http.StatusOK {
 		return "", "", refusal
 	}
-	if ctx.Err() != nil {
-		return "", "", ErrUnreachable
-	}
 	var answer struct {
 		IDToken string `json:"id_token"`
 	}
-	if err != nil || len(body) > answerBytesMax || json.Unmarshal(body, &answer) != nil || answer.IDToken == "" {
+	if len(body) > answerBytesMax || json.Unmarshal(body, &answer) != nil || answer.IDToken == "" {
 		return "", "", refusal
 	}
 	token, err := jwt.ParseSigned(answer.IDToken, []jose.SignatureAlgorithm{jose.RS256})
@@ -74,4 +74,27 @@ func (c *Client) ExchangeGoogle(ctx context.Context, clientID, redirectURI, code
 		return "", "", refusal
 	}
 	return answer.IDToken, claims.GivenName, nil
+}
+
+// ReadGoogleCallback binds the provider's answer to the pending attempt before interpreting a code or cancellation.
+func ReadGoogleCallback(callback, redirectURI, state string) (string, error) {
+	redirect, rawQuery, _ := strings.Cut(callback, "?")
+	if redirect != redirectURI || strings.Contains(rawQuery, "#") {
+		return "", ErrInvalidCallback
+	}
+	query, err := url.ParseQuery(rawQuery)
+	if err != nil || len(query["state"]) != 1 || query.Get("state") != state {
+		return "", ErrInvalidCallback
+	}
+	if providerError := query["error"]; len(providerError) != 0 {
+		if len(providerError) == 1 && providerError[0] == "access_denied" && !query.Has("code") {
+			return "", ErrCanceled
+		}
+		return "", ErrInvalidCallback
+	}
+	code := query.Get("code")
+	if len(query["code"]) != 1 || code == "" {
+		return "", ErrInvalidCallback
+	}
+	return code, nil
 }

@@ -24,10 +24,12 @@ type Service struct {
 	// ErrNotStarted before Start, and coresync.ErrNoServer in a core that names no server.
 	loadSync func() (*coresync.Sync, error)
 	// loadDevKey returns the local dev server's sign-in key Start held, "" for none: what a dev attempt signs with.
-	loadDevKey   func() string
+	loadDevKey func() string
+	// loadIdentity reads the provider configuration Start held. A nil configuration leaves web sign-in unavailable.
 	loadIdentity func() *corev1.ProviderClients
-	provider     *oidc.Client
-	log          *slog.Logger
+	// tokenEndpoint keeps provider HTTP exchanges outside the session service.
+	tokenEndpoint *oidc.Client
+	log           *slog.Logger
 
 	mu sync.Mutex
 	// attempt is the sign-in in progress, from its BeginSignIn until the FinishSignIn that ends it or the next
@@ -38,6 +40,6 @@ type Service struct {
 func New(loadSync func() (*coresync.Sync, error), loadDevKey func() string, loadIdentity func() *corev1.ProviderClients,
 	transport http.RoundTripper, log *slog.Logger,
 ) *Service {
-	return &Service{loadSync: loadSync, loadDevKey: loadDevKey, loadIdentity: loadIdentity, provider: oidc.New(transport),
+	return &Service{loadSync: loadSync, loadDevKey: loadDevKey, loadIdentity: loadIdentity, tokenEndpoint: oidc.New(transport),
 		log: log}
 }

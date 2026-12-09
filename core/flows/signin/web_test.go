@@ -28,7 +28,7 @@ const (
 	webToken = "eyJhbGciOiJSUzI1NiJ9.eyJnaXZlbl9uYW1lIjoiRml4dHVyZSJ9." + sink.Sentinel
 )
 
-func TestGoogleWebSignIn(t *testing.T) {
+func TestAGoogleWebSignInExchangesTheCodeAndStartsTheSession(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		var authorization url.Values
@@ -48,7 +48,7 @@ func TestGoogleWebSignIn(t *testing.T) {
 		keychain := app.NewKeychain("")
 		sessions := startWebCore(t, keychain, transport)
 		authorization = beginWebSignIn(t, sessions)
-		done, err := sessions.FinishSignIn(t.Context(), finishWebSignIn(authorization.Get("state")))
+		done, err := sessions.FinishSignIn(t.Context(), buildWebCallback(authorization.Get("state"), "code", webCode))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -59,10 +59,15 @@ func TestGoogleWebSignIn(t *testing.T) {
 	})
 }
 
-func TestGoogleWebSignInRefusals(t *testing.T) {
+func TestAWebSignInGoogleDoesNotCompleteChangesNothing(t *testing.T) {
 	t.Parallel()
 	refused := corev1.SignInFailure_SIGN_IN_FAILURE_REFUSED
+	canceled := corev1.SignInFailure_SIGN_IN_FAILURE_CANCELED
 	valid := answerWithWebToken(t)
+	withCode := func(state string) *corev1.FinishSignInRequest { return buildWebCallback(state, "code", webCode) }
+	withDenial := func(state string) *corev1.FinishSignInRequest {
+		return buildWebCallback(state, "error", "access_denied")
+	}
 	// A valid ID token and valid JSON beyond the response budget rule out a parse failure as the reason.
 	large := valid
 	const oversizePadding = 128 << 10
@@ -73,22 +78,26 @@ func TestGoogleWebSignInRefusals(t *testing.T) {
 		hold   bool
 		want   corev1.SignInFailure
 	}{
-		"wrong state": {finish: func(string) *corev1.FinishSignInRequest { return finishWebSignIn(sink.Sentinel) }, want: refused},
-		"too large":   {token: &large, finish: finishWebSignIn, want: refused},
-		"non-200":     {token: &stub.Response{Status: http.StatusBadRequest, Body: valid.Body}, finish: finishWebSignIn, want: refused},
+		"wrong state": {finish: func(string) *corev1.FinishSignInRequest { return withCode(sink.Sentinel) }, want: refused},
+		"too large":   {token: &large, finish: withCode, want: refused},
+		"non-200":     {token: &stub.Response{Status: http.StatusBadRequest, Body: valid.Body}, finish: withCode, want: refused},
 		"no ID token": {token: &stub.Response{Status: http.StatusOK, Body: stub.Body(`{"access_token":"ignored"}`)},
-			finish: finishWebSignIn, want: refused},
+			finish: withCode, want: refused},
 		"redirect": {token: &stub.Response{Status: http.StatusTemporaryRedirect,
-			Header: http.Header{"Location": {"https://other.invalid/"}}}, finish: finishWebSignIn, want: refused},
+			Header: http.Header{"Location": {"https://other.invalid/"}}}, finish: withCode, want: refused},
 		"malformed redirect": {token: &stub.Response{Status: http.StatusTemporaryRedirect,
-			Header: http.Header{"Location": {"https://%/?code=" + sink.Sentinel}}}, finish: finishWebSignIn, want: refused},
-		"deadline": {token: &valid, finish: finishWebSignIn, hold: true,
+			Header: http.Header{"Location": {"https://%/?code=" + sink.Sentinel}}}, finish: withCode, want: refused},
+		"deadline": {token: &valid, finish: withCode, hold: true,
 			want: corev1.SignInFailure_SIGN_IN_FAILURE_UNREACHABLE},
+		"Google page canceled": {finish: withDenial, want: canceled},
+		"Google page canceled with wrong state": {
+			finish: func(string) *corev1.FinishSignInRequest { return withDenial(sink.Sentinel) }, want: refused,
+		},
 		"canceled": {finish: func(string) *corev1.FinishSignInRequest {
 			return &corev1.FinishSignInRequest{Result: &corev1.FinishSignInRequest_Canceled_{
 				Canceled: &corev1.FinishSignInRequest_Canceled{},
 			}}
-		}, want: corev1.SignInFailure_SIGN_IN_FAILURE_CANCELED},
+		}, want: canceled},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -146,8 +155,8 @@ func beginWebSignIn(t *testing.T, sessions corev1.SessionService) url.Values {
 	return params
 }
 
-func finishWebSignIn(state string) *corev1.FinishSignInRequest {
-	query := url.Values{"state": {state}, "code": {webCode}}
+func buildWebCallback(state, field, value string) *corev1.FinishSignInRequest {
+	query := url.Values{"state": {state}, field: {value}}
 	return &corev1.FinishSignInRequest{Result: &corev1.FinishSignInRequest_Web_{
 		Web: &corev1.FinishSignInRequest_Web{CallbackUrl: callbackURI + "?" + query.Encode()},
 	}}

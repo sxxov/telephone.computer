@@ -93,7 +93,8 @@ type Service struct {
 	// devKey is the local dev server's sign-in key Start held (StartRequest.dev_sign_in_key), which only a dev:* task
 	// gives a build; nil until Start. It stays here, out of the server's client, so no answer of our server's carries
 	// a secret's taint.
-	devKey   atomic.Pointer[string]
+	devKey atomic.Pointer[string]
+	// identity is the provider configuration Start held. A nil configuration leaves web sign-in unavailable.
 	identity atomic.Pointer[corev1.ProviderClients]
 
 	// turn holds a token while a lifecycle call runs. Foreground, NetworkChanged and Close wait for it as long as it
@@ -284,6 +285,7 @@ func (l *Service) LoadDevKey() string {
 	return ""
 }
 
+// LoadIdentity returns nil when there is no provider configuration from Start to offer web sign-in.
 func (l *Service) LoadIdentity() *corev1.ProviderClients {
 	return l.identity.Load()
 }

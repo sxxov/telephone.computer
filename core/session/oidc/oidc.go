@@ -1,15 +1,17 @@
-// Package oidc owns the trust boundary between the core and an identity provider's token endpoint.
+// Package oidc owns the trust boundary for identity providers' web callbacks and token endpoints.
 package oidc
 
 import (
 	"errors"
 	"fmt"
 	"net/http"
-
-	"telephone.computer/shared/direct"
 )
 
-var ErrUnreachable = errors.New("token endpoint unreachable")
+var (
+	ErrUnreachable     = errors.New("token endpoint unreachable")
+	ErrInvalidCallback = errors.New("invalid provider callback")
+	ErrCanceled        = errors.New("sign-in canceled at provider")
+)
 
 // Refusal carries the HTTP status alone so the upstream's words cannot reach a log.
 type Refusal struct {
@@ -25,8 +27,5 @@ type Client struct {
 }
 
 func New(transport http.RoundTripper) *Client {
-	if transport == nil {
-		transport = direct.NewTransport()
-	}
 	return &Client{transport: transport}
 }

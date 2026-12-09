@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"net/url"
-	"strings"
 
 	corev1 "telephone.computer/core/api/gen/core/v1"
 	"telephone.computer/core/session/oidc"
@@ -64,33 +63,24 @@ func (s *Service) signInOnWeb(ctx context.Context, windows *coresync.Sync, clien
 		return finishOutcome{failure: corev1.SignInFailure_SIGN_IN_FAILURE_REFUSED}, nil
 	}
 	web := held.web
-	code := readCallbackCode(callback, web)
-	if code == "" {
+	code, err := oidc.ReadGoogleCallback(callback, web.redirectURI, web.state)
+	switch err {
+	case nil:
+	case oidc.ErrCanceled:
+		return finishOutcome{failure: corev1.SignInFailure_SIGN_IN_FAILURE_CANCELED}, nil
+	default:
 		return finishOutcome{failure: corev1.SignInFailure_SIGN_IN_FAILURE_REFUSED}, nil
 	}
-	token, name, err := s.provider.ExchangeGoogle(ctx, web.clientID, web.redirectURI, code, web.verifier)
+	token, name, err := s.tokenEndpoint.ExchangeGoogleCode(ctx, web.clientID, web.redirectURI, code, web.verifier)
 	if ctx.Err() != nil {
 		return finishOutcome{}, context.Cause(ctx)
 	}
 	switch err.(type) {
 	case nil:
-		return finishSignIn(ctx, windows, client, held, token, name)
+		return signInWithIDToken(ctx, windows, client, held, token, name)
 	case oidc.Refusal:
 		return finishOutcome{failure: corev1.SignInFailure_SIGN_IN_FAILURE_REFUSED}, nil
 	default:
 		return finishOutcome{failure: corev1.SignInFailure_SIGN_IN_FAILURE_UNREACHABLE}, nil
 	}
-}
-
-func readCallbackCode(callback string, web *webAttempt) string {
-	redirectURI, rawQuery, _ := strings.Cut(callback, "?")
-	if redirectURI != web.redirectURI || strings.Contains(rawQuery, "#") {
-		return ""
-	}
-	query, err := url.ParseQuery(rawQuery)
-	if err != nil || query.Has("error") || len(query["state"]) != 1 || query.Get("state") != web.state ||
-		len(query["code"]) != 1 {
-		return ""
-	}
-	return query.Get("code")
 }

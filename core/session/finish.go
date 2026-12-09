@@ -5,8 +5,6 @@ import (
 	"errors"
 	"time"
 
-	"connectrpc.com/connect"
-
 	corev1 "telephone.computer/core/api/gen/core/v1"
 	coresync "telephone.computer/core/sync"
 	"telephone.computer/shared/identity/dev"
@@ -72,39 +70,7 @@ func (s *Service) signInNatively(ctx context.Context, windows *coresync.Sync, cl
 			return finishOutcome{failure: corev1.SignInFailure_SIGN_IN_FAILURE_REFUSED}, nil
 		}
 	}
-	return finishSignIn(ctx, windows, client, held, idToken, givenName)
-}
-
-// The server verifies the ID token before the core stores its session or hands the provider's name to the app.
-func finishSignIn(ctx context.Context, windows *coresync.Sync, client *coresync.Client, held *attempt, idToken,
-	givenName string,
-) (finishOutcome, error) {
-	token, err := client.SignIn(ctx, held.provider, idToken, held.nonce)
-	if err != nil {
-		if ctx.Err() != nil {
-			return finishOutcome{}, context.Cause(ctx)
-		}
-		return finishOutcome{failure: readSignInFailure(err)}, nil
-	}
-	if err := windows.StartSession(ctx, token, held.provider); err != nil {
-		return finishOutcome{}, err
-	}
-	return finishOutcome{givenName: givenName}, nil
-}
-
-// readSignInFailure returns why a SignIn failed: REFUSED for our server's refusal of the token, its nonce or the
-// request (the codes it refuses those with); UNREACHABLE for any other failure, a server that did not answer within
-// the call's deadline or failed in itself included, since the person can only try again.
-func readSignInFailure(err error) corev1.SignInFailure {
-	switch connect.CodeOf(err) {
-	case connect.CodeUnauthenticated, connect.CodeInvalidArgument, connect.CodePermissionDenied,
-		connect.CodeFailedPrecondition:
-		return corev1.SignInFailure_SIGN_IN_FAILURE_REFUSED
-	case connect.CodeCanceled, connect.CodeUnknown, connect.CodeDeadlineExceeded, connect.CodeNotFound,
-		connect.CodeAlreadyExists, connect.CodeResourceExhausted, connect.CodeAborted, connect.CodeOutOfRange,
-		connect.CodeUnimplemented, connect.CodeInternal, connect.CodeUnavailable, connect.CodeDataLoss:
-	}
-	return corev1.SignInFailure_SIGN_IN_FAILURE_UNREACHABLE
+	return signInWithIDToken(ctx, windows, client, held, idToken, givenName)
 }
 
 // signDevToken returns a dev provider token for the dev user (dev.Subject), issued now and embedding the digest of

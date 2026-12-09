@@ -10,7 +10,7 @@ import (
 	"telephone.computer/shared/harness/stub"
 )
 
-func TestUnsupportedSignInLeavesTheAttemptInProgress(t *testing.T) {
+func TestSupportedSignInReplacesTheAttemptAndUnsupportedSignInKeepsIt(t *testing.T) {
 	t.Parallel()
 	native := func(provider corev1.SignInProvider) *corev1.BeginSignInRequest {
 		return &corev1.BeginSignInRequest{Provider: provider, Via: corev1.SignInVia_SIGN_IN_VIA_NATIVE,
@@ -33,7 +33,7 @@ func TestUnsupportedSignInLeavesTheAttemptInProgress(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			sessions := makeSessions(t, stub.New(t).Transport, "", app.Host{}, io.Discard)
+			sessions := makeSessions(t, stub.New(t).Transport, "", nil, app.Host{}, io.Discard)
 			before := &attempt{provider: corev1.SignInProvider_SIGN_IN_PROVIDER_APPLE, nonce: "held"}
 			sessions.attempt = before
 			begun, err := sessions.BeginSignIn(t.Context(), tc.req)
