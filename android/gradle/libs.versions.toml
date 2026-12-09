@@ -27,6 +27,10 @@ desugar-jdk-libs = "2.1.5"
 navigation3 = "1.2.2"
 # ProcessLifecycleOwner, at the version Navigation 3 moves the build's lifecycle to, so it moves nothing itself.
 lifecycle = "2.10.0"
+# Sign in with Google through Credential Manager (feature/signin). googleid's 1.2.1 needs credentials 1.6.0, the one
+# credentials-play-services-auth is then held to as well.
+credentials = "1.6.0"
+googleid = "1.2.1"
 
 [libraries]
 desugar-jdk-libs = { module = "com.android.tools:desugar_jdk_libs", version.ref = "desugar-jdk-libs" }
@@ -42,6 +46,10 @@ turbine = { module = "app.cash.turbine:turbine", version = "1.2.1" }
 androidx-activity-compose = { module = "androidx.activity:activity-compose", version.ref = "activity" }
 androidx-navigation3-ui = { module = "androidx.navigation3:navigation3-ui", version.ref = "navigation3" }
 androidx-lifecycle-process = { module = "androidx.lifecycle:lifecycle-process", version.ref = "lifecycle" }
+androidx-lifecycle-viewmodel = { module = "androidx.lifecycle:lifecycle-viewmodel", version.ref = "lifecycle" }
+androidx-credentials = { module = "androidx.credentials:credentials", version.ref = "credentials" }
+androidx-credentials-play-services-auth = { module = "androidx.credentials:credentials-play-services-auth", version.ref = "credentials" }
+google-googleid = { module = "com.google.android.libraries.identity.googleid:googleid", version.ref = "googleid" }
 compose-bom = { module = "androidx.compose:compose-bom", version.ref = "compose-bom" }
 compose-material3 = { module = "androidx.compose.material3:material3", version.ref = "material3" }
 compose-ui-tooling = { module = "androidx.compose.ui:ui-tooling" }
