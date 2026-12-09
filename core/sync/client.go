@@ -44,6 +44,9 @@ type Client struct {
 	chat  apiv1connect.ChatServiceClient
 	state apiv1connect.StateServiceClient
 	auth  apiv1connect.AuthServiceClient
+	// givenAuth is auth without authorizeSession: each call carries the token it is given (SignOutToken), reads no
+	// keychain, and hands no refusal to the memory windows, since the session it carries is not the keychain's.
+	givenAuth apiv1connect.AuthServiceClient
 	// device is the device as Start described it, which SignIn names to our server.
 	device *corev1.DeviceDescription
 	// windows, which New sets, ends the session a call carried that our server refuses as signed out
@@ -70,6 +73,8 @@ func NewClient(transport http.RoundTripper, baseURL string, device *corev1.Devic
 	c.chat = apiv1connect.NewChatServiceClient(hc, baseURL, opts)
 	c.state = apiv1connect.NewStateServiceClient(hc, baseURL, opts, connect.WithHTTPGet())
 	c.auth = apiv1connect.NewAuthServiceClient(hc, baseURL, opts)
+	c.givenAuth = apiv1connect.NewAuthServiceClient(hc, baseURL,
+		connect.WithClientOptions(connect.WithReadMaxBytes(answerBytesMax)))
 	return c
 }
 
@@ -199,6 +204,17 @@ func (c *Client) SignOut(ctx context.Context) (*apiv1.SignOutResponse, error) {
 	ctx, cancel := context.WithTimeout(ctx, callOverhead)
 	defer cancel()
 	return c.auth.SignOut(ctx, &apiv1.SignOutRequest{})
+}
+
+// SignOutToken ends on our server the session of token, a token the keychain no longer holds, and signs its device out
+// (RFC §7.7), within callOverhead. It reads no keychain, and a refusal as signed out ends no session on the device: a
+// session the keychain holds now is another one.
+func (c *Client) SignOutToken(ctx context.Context, token string) (*apiv1.SignOutResponse, error) {
+	ctx, cancel := context.WithTimeout(ctx, callOverhead)
+	defer cancel()
+	ctx, call := connect.NewClientContext(ctx)
+	call.RequestHeader().Set("Authorization", "Bearer "+token)
+	return c.givenAuth.SignOut(ctx, &apiv1.SignOutRequest{})
 }
 
 func estimateUplink(req proto.Message) time.Duration {

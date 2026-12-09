@@ -6,8 +6,10 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"log/slog"
 	"net/http"
+	"os"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -754,10 +756,25 @@ func makeInstalledDirectory(t *testing.T) string {
 	return dir
 }
 
-// A Start that creates core.sqlite, as a fresh install does, finds any session token in the keychain left by an
-// earlier install (iOS keeps keychain items across an uninstall): it signs that session out on our server once, with
-// that token, whatever the answer and within a call's deadline, then deletes it. A Start over an existing core.sqlite
-// keeps the token and sends nothing. Start answers as it would have either way, and its log never holds the token.
+// seedKeychain returns a keychain holding token ("" for none) and its provider, as a sign-in leaves it.
+func seedKeychain(t *testing.T, token string) *app.Keychain {
+	keychain := app.NewKeychain(token)
+	if token == "" {
+		return keychain
+	}
+	_, err := app.Host{Keychain: keychain}.Serve().WriteSecret(t.Context(), &corev1.WriteSecretRequest{
+		Secret: corev1.Secret_SECRET_SESSION_PROVIDER, Value: corev1.SignInProvider_SIGN_IN_PROVIDER_GOOGLE.String()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return keychain
+}
+
+// A Start that creates core.sqlite, as a fresh install does, deletes any session token, and its provider, an earlier
+// install left in the keychain (iOS keeps keychain items across an uninstall) before it answers, and sends nothing,
+// so it answers at once while our server holds every call. The foreground's Run then signs that session out on our
+// server once, with the old token, whatever the answer and within a call's deadline. A Start over an existing
+// core.sqlite keeps the token and sends nothing. The log never holds the token.
 func TestAFreshInstallEndsTheSessionAnEarlierOneLeft(t *testing.T) {
 	t.Parallel()
 	signedOut, err := backend.AnswerSignOut()
@@ -777,14 +794,11 @@ func TestAFreshInstallEndsTheSessionAnEarlierOneLeft(t *testing.T) {
 		exchanges []stub.Exchange
 		kept      string // the keychain's, after Start
 		bearers   []string
-		logged    string // a line the log holds, "" for none looked for
 	}{
 		"a fresh install": {dir: fresh, server: backend.Server, token: leftover,
 			exchanges: []stub.Exchange{signedOut}, bearers: []string{"Bearer " + leftover}},
 		"a fresh install whose server does not answer": {dir: fresh, server: backend.Server, token: leftover,
-			exchanges: []stub.Exchange{stub.Hold(unanswered)}, bearers: []string{"Bearer " + leftover},
-			logged: sink.FormatLine(slog.LevelWarn,
-				"our server did not take the sign-out of the session an earlier install left")},
+			exchanges: []stub.Exchange{stub.Hold(unanswered)}, bearers: []string{"Bearer " + leftover}},
 		"a fresh install that names no server": {dir: fresh, token: leftover},
 		"a fresh install with no token":        {dir: fresh, server: backend.Server},
 		"an existing install": {dir: makeInstalledDirectory, server: backend.Server, token: leftover,
@@ -794,30 +808,92 @@ func TestAFreshInstallEndsTheSessionAnEarlierOneLeft(t *testing.T) {
 			t.Parallel()
 			synctest.Test(t, func(t *testing.T) {
 				log := sink.New(t)
-				keychain := app.NewKeychain(tc.token)
+				keychain := seedKeychain(t, tc.token)
 				stubbed := stub.New(t, tc.exchanges...)
 				c := New(app.Host{Keychain: keychain}.Serve(), stubbed.Transport, nil, logging.New(log))
+				began := time.Now()
 				_, err := c.Start(t.Context(), &corev1.StartRequest{DataDirectory: tc.dir(t), ServerUrl: tc.server})
 				if err != nil {
 					t.Fatal(err)
 				}
+				took := time.Since(began)
+				token, provider := keychain.ReadToken(), keychain.ReadProvider()
+				sent := len(stub.ListSent(stubbed))
+				if tc.kept == "" {
+					// Run signs the session out of the foreground, so only a session Start kept has it read the state.
+					if err := sendForeground(c, nil, nil); err != nil {
+						t.Error(err)
+					}
+					time.Sleep(2 * time.Minute)
+					synctest.Wait()
+				}
 				if err := c.Close(func() {}); err != nil {
 					t.Error(err)
 				}
-				if tc.logged != "" {
-					sink.Clean(t, log, tc.logged)
+				if took != 0 || sent != 0 {
+					t.Errorf("Start took %v and sent %d calls; want none of either", took, sent)
 				}
-				if kept := keychain.ReadToken(); kept != tc.kept {
-					t.Errorf("after Start the keychain holds a token: %t; want %t", kept != "", tc.kept != "")
+				if token != tc.kept || (provider != "") != (tc.kept != "") {
+					t.Errorf("after Start the keychain holds a token: %t, a provider: %t; want %t", token != "",
+						provider != "", tc.kept != "")
 				}
 				var bearers []string
 				for _, sent := range stub.ListSent(stubbed) {
 					bearers = append(bearers, sent.Authorization)
 				}
 				if !slices.Equal(bearers, tc.bearers) {
-					t.Errorf("Start sent our server calls carrying %q; want %q", bearers, tc.bearers)
+					t.Errorf("our server was sent calls carrying %q; want %q", bearers, tc.bearers)
 				}
 			})
+		})
+	}
+}
+
+// A Start that would create core.sqlite, over a keychain that refuses the read of a leftover token or its delete,
+// fails before core.sqlite exists and sends nothing, so the next Start is still a fresh install's: with the keychain
+// answering, it deletes the token.
+func TestAFreshInstallWhoseKeychainRefusesFailsAndTriesAgain(t *testing.T) {
+	t.Parallel()
+	const leftover = "t-" + sink.Sentinel
+	refused := errors.New("the keychain refused the delete")
+	for name, refusing := range map[string]func(*app.Keychain) app.Host{
+		"a keychain that cannot be read": func(k *app.Keychain) app.Host { return app.Host{Keychain: k, Locked: true} },
+		"a keychain that takes no delete": func(k *app.Keychain) app.Host {
+			return app.Host{Keychain: k, Keep: func(string) error { return refused }}
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			log := sink.New(t)
+			keychain := seedKeychain(t, leftover)
+			stubbed := stub.New(t)
+			dir := t.TempDir()
+			start := &corev1.StartRequest{DataDirectory: dir, ServerUrl: backend.Server}
+			c := New(refusing(keychain).Serve(), stubbed.Transport, nil, logging.New(log))
+			if _, err := c.Start(t.Context(), start); err == nil {
+				t.Error("Start over a refusing keychain succeeded")
+			}
+			if _, err := os.Stat(filepath.Join(dir, "core.sqlite")); !errors.Is(err, fs.ErrNotExist) {
+				t.Errorf("after the failed Start core.sqlite: %v; want none", err)
+			}
+			if c.store.Load() != nil {
+				t.Error("the failed Start opened core.sqlite")
+			}
+			sink.Clean(t, log, sink.FormatLine(slog.LevelError,
+				"the session token an earlier install left could not be read and deleted"))
+			again := New(app.Host{Keychain: keychain}.Serve(), stubbed.Transport, nil, logging.New(log))
+			if _, err := again.Start(t.Context(), start); err != nil {
+				t.Fatal(err)
+			}
+			if err := again.Close(func() {}); err != nil {
+				t.Error(err)
+			}
+			if keychain.ReadToken() != "" || keychain.ReadProvider() != "" {
+				t.Error("after the next Start the keychain holds the token, or its provider; want neither")
+			}
+			if sent := len(stub.ListSent(stubbed)); sent != 0 {
+				t.Errorf("our server was sent %d calls; want none", sent)
+			}
 		})
 	}
 }

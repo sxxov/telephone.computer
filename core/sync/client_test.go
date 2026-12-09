@@ -229,6 +229,31 @@ func TestOnlyTheSignedOutDetailMarksARefusedSession(t *testing.T) {
 	}
 }
 
+// SignOutToken carries the token it is given, reading no keychain, and a server that does not answer is given up at
+// callOverhead.
+func TestSignOutTokenCarriesItsTokenWithinItsDeadline(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		body, err := proto.Marshal(&apiv1.SignOutRequest{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		stubbed := stub.New(t, stub.Hold(stub.Exchange{Request: stub.Request{Method: http.MethodPost,
+			URL: backend.Server + apiv1connect.AuthServiceSignOutProcedure, Body: body}}))
+		client := newClient(t, stubbed.Transport, app.Host{Token: "t", Locked: true})
+		start := time.Now()
+		if _, err := client.SignOutToken(t.Context(), "leftover-"+sink.Sentinel); !errors.Is(err, errDeadline) {
+			t.Errorf("SignOutToken = %v; want %v", err, errDeadline)
+		}
+		if took := time.Since(start); took != callOverhead {
+			t.Errorf("SignOutToken took %v; want %v", took, callOverhead)
+		}
+		if got, want := listBearers(stubbed), []string{"Bearer leftover-" + sink.Sentinel}; !slices.Equal(got, want) {
+			t.Errorf("SignOutToken carried %q; want %q", got, want)
+		}
+	})
+}
+
 // SignOut carries the session, and a server that does not answer is given up at callOverhead.
 func TestSignOutCarriesTheSessionWithinItsDeadline(t *testing.T) {
 	t.Parallel()

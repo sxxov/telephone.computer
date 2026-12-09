@@ -144,8 +144,10 @@ func New(host corev1.PlatformHostService, transport http.RoundTripper, network *
 
 // Start opens and migrates core.sqlite, and starts the configured network's bridge. The request's data directory must
 // exist. A second Start fails. When the request names our server, Start makes the memory windows, which the lifecycle
-// runs. A Start that creates core.sqlite ends the session an earlier install left (endLeftoverSession). The request is
-// trusted (RFC §8.3), its server's URL with it (coresync.NewClient).
+// runs. A Start that creates core.sqlite first takes the session token an earlier install left in the keychain
+// (coresync.TakeLeftoverToken), and hands it to the memory windows, which sign it out after Start answers
+// (Sync.SignOutLeftover); a keychain that refuses fails Start before core.sqlite exists, so the next Start tries
+// again. The request is trusted (RFC §8.3), its server's URL with it (coresync.NewClient).
 func (l *Service) Start(ctx context.Context, req *corev1.StartRequest) (*corev1.StartResponse, error) {
 	if !l.takeTurn(ctx) {
 		return nil, ctx.Err()
@@ -157,8 +159,15 @@ func (l *Service) Start(ctx context.Context, req *corev1.StartRequest) (*corev1.
 	path := filepath.Join(req.GetDataDirectory(), "core.sqlite")
 	// Open does not say whether it created the file. Any other answer than its absence, an unreadable directory's
 	// included, keeps the session.
-	_, err := os.Stat(path)
-	created := errors.Is(err, fs.ErrNotExist)
+	var leftover string
+	if _, err := os.Stat(path); errors.Is(err, fs.ErrNotExist) {
+		leftover, err = coresync.TakeLeftoverToken(ctx, l.host)
+		if err != nil {
+			l.log.ErrorContext(ctx, "the session token an earlier install left could not be read and deleted",
+				logging.Attr.LogErrClass(err))
+			return nil, errors.New("start: the session token an earlier install left could not be read and deleted")
+		}
+	}
 	s, err := store.Open(ctx, path)
 	if err != nil {
 		return nil, fmt.Errorf("start: %w", err)
@@ -168,10 +177,10 @@ func (l *Service) Start(ctx context.Context, req *corev1.StartRequest) (*corev1.
 		client = coresync.NewClient(l.transport, url, req.GetDevice(), l.host)
 	}
 	windows := coresync.New(s, client, l.host)
-	l.devKey.Store(new(req.GetDevSignInKey()))
-	if created {
-		l.endLeftoverSession(ctx, windows, client)
+	if leftover != "" && client != nil {
+		windows.SignOutLeftover(leftover)
 	}
+	l.devKey.Store(new(req.GetDevSignInKey()))
 	if l.network != nil {
 		br, matrix, err := bridge.Open(ctx, req.GetDataDirectory(), s, l.network, l.log)
 		if err != nil {
@@ -187,25 +196,6 @@ func (l *Service) Start(ctx context.Context, req *corev1.StartRequest) (*corev1.
 	}
 	l.store.Store(s)
 	return &corev1.StartResponse{}, nil
-}
-
-// endLeftoverSession ends the session whose token an earlier install left in the keychain, which iOS keeps across an
-// uninstall, so a fresh install asks to sign in. It signs that session out on our server, when the core names one (a
-// client), once and within the call's deadline, so its device row rings nobody; then it ends the session on the device
-// (CloseSession), whatever the server answered. A keychain with no token sends nothing. Its failures are logged by
-// class, and change nothing of Start's answer.
-func (l *Service) endLeftoverSession(ctx context.Context, windows *coresync.Sync, client *coresync.Client) {
-	if client != nil {
-		// A sign-out the server never saw leaves a device row the device list shows and revokes, so the session ends
-		// on the device all the same.
-		if _, err := client.SignOut(ctx); err != nil && !errors.Is(err, coresync.ErrSignedOut) {
-			l.log.WarnContext(ctx, "our server did not take the sign-out of the session an earlier install left",
-				logging.Attr.LogErrClass(err))
-		}
-	}
-	if err := windows.CloseSession(ctx); err != nil {
-		l.log.ErrorContext(ctx, "the session an earlier install left could not be ended", logging.Attr.LogErrClass(err))
-	}
 }
 
 // Close waits for the search rebuild, uploads and each Wake's pass, then calls closeLinks, which ends each account in

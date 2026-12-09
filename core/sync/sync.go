@@ -40,6 +40,9 @@ type Sync struct {
 	// refused holds, plus one, tokenChanges as of the newest call our server refused as signed out (refuseSession),
 	// until Run ends that session or finds a newer one in its place; 0 for none.
 	refused atomic.Uint64
+	// leftover holds, in memory only, the session token an earlier install left (SignOutLeftover) until Run takes it to
+	// sign it out; nil for none.
+	leftover atomic.Pointer[string]
 	// sessionChanged is closed at the session's next change, and replaced (WatchSession).
 	sessionChanged atomic.Pointer[chan struct{}]
 }

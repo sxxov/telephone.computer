@@ -17,6 +17,7 @@ import (
 	coredb "telephone.computer/core/store/gen"
 	apiv1 "telephone.computer/shared/gen/api/v1"
 	"telephone.computer/shared/gen/api/v1/apiv1connect"
+	"telephone.computer/shared/harness/sink"
 	"telephone.computer/shared/harness/stub"
 )
 
@@ -503,6 +504,98 @@ func TestALateRefusalOfTheLastSessionLeavesTheNewOne(t *testing.T) {
 			t.Errorf("after the late refusal the keychain holds another token than the new session's, or none")
 		}
 		if got, want := listBearers(stubbed), []string{"Bearer t", "Bearer t-2"}; !slices.Equal(got, want) {
+			t.Errorf("the server was sent %q; want %q", got, want)
+		}
+	})
+}
+
+// A token an earlier install left (SignOutLeftover) is signed out once, at Run's first pass, carrying that token and
+// never the keychain's, whatever our server answers, within a call's deadline: a session a sign-in started before the
+// send keeps its token, even when our server refuses the old one as signed out, and Run reads that session's state
+// with it. A KickRun after sends the old token no more.
+func TestRunSignsOutALeftoverTokenOnce(t *testing.T) {
+	t.Parallel()
+	const leftover = "t-" + sink.Sentinel
+	for name, tc := range map[string]struct {
+		token   string // the keychain's, as Run starts
+		answer  func() (stub.Exchange, error)
+		bearers []string
+	}{
+		"signed out, answered": {answer: backend.AnswerSignOut, bearers: []string{"Bearer " + leftover}},
+		"signed out, unanswered": {answer: func() (stub.Exchange, error) {
+			e, err := backend.BuildSignOutExchange(stub.Response{})
+			return stub.Hold(e), err
+		}, bearers: []string{"Bearer " + leftover}},
+		"signed in since, refused as signed out": {token: "t-2", answer: func() (stub.Exchange, error) {
+			refusal, err := backend.RefuseSignedOut()
+			if err != nil {
+				return stub.Exchange{}, err
+			}
+			return backend.BuildSignOutExchange(refusal)
+		}, bearers: []string{"Bearer " + leftover, "Bearer t-2", "Bearer t-2"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			synctest.Test(t, func(t *testing.T) {
+				signOut, err1 := tc.answer()
+				state := backend.MakePaidState(2)
+				tag, err2 := backend.DeriveETag(state)
+				first, err3 := backend.AnswerState("", state, 24*time.Hour)
+				unchanged, err4 := backend.AnswerState(tag, nil, 24*time.Hour)
+				if err := errors.Join(err1, err2, err3, err4); err != nil {
+					t.Fatal(err)
+				}
+				exchanges := []stub.Exchange{signOut}
+				if tc.token != "" {
+					exchanges = append(exchanges, first, unchanged)
+				}
+				stubbed := stub.New(t, exchanges...)
+				keychain := app.NewKeychain(tc.token)
+				windows := newSync(coreSQLite.Open(t), stubbed.Transport, app.Host{Keychain: keychain})
+				windows.SignOutLeftover(leftover)
+				stop := startWindows(t, windows)
+				defer stop()
+				time.Sleep(time.Minute)
+				synctest.Wait()
+				windows.KickRun()
+				time.Sleep(time.Minute + 2*uploadBackoffMax)
+				synctest.Wait()
+				if token := keychain.ReadToken(); token != tc.token {
+					t.Errorf("after the sign-out the keychain holds another token, or none; want the one it held")
+				}
+				if got := listBearers(stubbed); !slices.Equal(got, tc.bearers) {
+					t.Errorf("the server was sent %q; want %q", got, tc.bearers)
+				}
+			})
+		})
+	}
+}
+
+// A sign-out of a leftover token that Run's end cuts off, as the app going to the background does, had no answer: the
+// next Run sends it again, once.
+func TestALeftoverSignOutCutOffByRunsEndIsSentByTheNextRun(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		const leftover = "t-" + sink.Sentinel
+		held, err1 := backend.BuildSignOutExchange(stub.Response{})
+		answered, err2 := backend.AnswerSignOut()
+		if err := errors.Join(err1, err2); err != nil {
+			t.Fatal(err)
+		}
+		stubbed := stub.New(t, stub.Hold(held), answered)
+		windows := newSync(coreSQLite.Open(t), stubbed.Transport, app.Host{Keychain: app.NewKeychain("")})
+		windows.SignOutLeftover(leftover)
+		stop := startWindows(t, windows)
+		synctest.Wait() // the sign-out waits for its answer
+		stop()
+		stop = startWindows(t, windows)
+		defer stop()
+		time.Sleep(time.Minute)
+		synctest.Wait()
+		windows.KickRun()
+		synctest.Wait()
+		if got, want := listBearers(stubbed), []string{"Bearer " + leftover, "Bearer " + leftover}; !slices.Equal(got,
+			want) {
 			t.Errorf("the server was sent %q; want %q", got, want)
 		}
 	})
