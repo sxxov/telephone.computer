@@ -170,11 +170,11 @@ WHERE chat_id = @chat_id AND from_me = @from_me AND status IN (@was, @or_was) AN
 -- name: InsertMessage :one
 INSERT INTO message (
   chat_id, source_id, part, sort_ts, seq, sender, from_me, text, markup, reply_to, reply_to_part, media_json, status,
-  command_id, quote_sender, quote_from_me, quote_text, quote_media_json
+  command_id, quote_sender, quote_from_me, quote_text, quote_media_json, kind
 )
 SELECT
   c.id, @source_id, @part, @sort_ts, c.last_seq + 1, @sender, @from_me, @text, @markup, @reply_to, @reply_to_part,
-  @media_json, @status, @command_id, @quote_sender, @quote_from_me, @quote_text, @quote_media_json
+  @media_json, @status, @command_id, @quote_sender, @quote_from_me, @quote_text, @quote_media_json, @kind
 FROM chat AS c WHERE c.id = @chat_id
 ON CONFLICT (chat_id, source_id, part) DO NOTHING
 RETURNING rowid;
@@ -418,7 +418,7 @@ WHERE c.key = @chat_key AND m.rowid = @rowid;
 
 -- name: ListTimelineAtOrBefore :many
 SELECT m.rowid, m.sort_ts, m.seq, m.sender, m.from_me, m.text, m.media_json, m.deleted, m.reply_to, m.reply_to_part,
-  m.status, m.source_id, m.edited_ts, m.quote_sender, m.quote_from_me, m.quote_text, m.quote_media_json,
+  m.status, m.source_id, m.edited_ts, m.quote_sender, m.quote_from_me, m.quote_text, m.quote_media_json, m.kind,
   coalesce(p.display_name, '') AS sender_name, coalesce(qp.display_name, '') AS quote_sender_name
 FROM chat AS c
 JOIN account AS a ON a.id = c.account_id
@@ -431,7 +431,7 @@ LIMIT @limit;
 
 -- name: ListTimelineAfter :many
 SELECT m.rowid, m.sort_ts, m.seq, m.sender, m.from_me, m.text, m.media_json, m.deleted, m.reply_to, m.reply_to_part,
-  m.status, m.source_id, m.edited_ts, m.quote_sender, m.quote_from_me, m.quote_text, m.quote_media_json,
+  m.status, m.source_id, m.edited_ts, m.quote_sender, m.quote_from_me, m.quote_text, m.quote_media_json, m.kind,
   coalesce(p.display_name, '') AS sender_name, coalesce(qp.display_name, '') AS quote_sender_name
 FROM chat AS c
 JOIN account AS a ON a.id = c.account_id
@@ -446,7 +446,8 @@ LIMIT @limit;
 -- the name of their sender: every part of each id's message, deleted or not, by id and then part, so an id's first
 -- part, as bridgev2's GetFirstPartByID finds it, comes first. An id whose message the chat lacks has no row.
 -- name: ListQuotedParts :many
-SELECT m.source_id, m.part, m.from_me, m.text, m.media_json, m.deleted, coalesce(p.display_name, '') AS sender_name
+SELECT m.source_id, m.part, m.from_me, m.text, m.media_json, m.deleted, m.kind,
+  coalesce(p.display_name, '') AS sender_name
 FROM message AS m
 JOIN chat AS c ON c.id = m.chat_id
 JOIN account AS a ON a.id = c.account_id
@@ -478,7 +479,7 @@ SELECT c.key, c.kind = @direct_kind AS direct, c.title, c.avatar, c.pinned_rank 
   coalesce(d.text, '') AS draft, a.network, a.login_id, m.rowid IS NOT NULL AS has_message,
   coalesce(m.from_me, 0) AS from_me, coalesce(m.text, '') AS text, coalesce(m.media_json, '') AS media_json,
   coalesce(m.status, CAST(@no_status AS TEXT)) AS status, coalesce(m.deleted, 0) AS deleted,
-  coalesce(p.display_name, '') AS sender_name
+  coalesce(m.kind, 'message') AS kind, coalesce(p.display_name, '') AS sender_name
 FROM chat AS c
 JOIN account AS a ON a.id = c.account_id
 LEFT JOIN draft AS d ON d.chat_id = c.id AND d.text <> ''
@@ -543,15 +544,19 @@ SELECT chat_id FROM history WHERE sync = @full AND NOT complete ORDER BY chat_id
 -- name: SearchRebuildRows :many
 SELECT rowid FROM message WHERE rowid > @cursor AND rowid <= @high_water ORDER BY rowid LIMIT @batch_size;
 
+-- DeleteSearchPostings and InsertSearchPostings move a range of rows from one format's index to the next. They read
+-- the rows message_fts holds, as its triggers index them: those of text that people wrote.
 -- name: DeleteSearchPostings :exec
 INSERT INTO message_fts (message_fts, rowid, text)
 SELECT 'delete', rowid, searchtext_index_as(CAST(@format AS INTEGER), text) FROM message
-WHERE rowid > @cursor AND rowid <= @through AND text <> '';
+WHERE rowid > @cursor AND rowid <= @through AND text <> ''
+  AND kind IN ('message' /* enum core.v1.RowKind */, 'notice' /* enum core.v1.RowKind */);
 
 -- name: InsertSearchPostings :exec
 INSERT INTO message_fts (rowid, text)
 SELECT rowid, searchtext_index_as(CAST(@format AS INTEGER), text) FROM message
-WHERE rowid > @cursor AND rowid <= @through AND text <> '';
+WHERE rowid > @cursor AND rowid <= @through AND text <> ''
+  AND kind IN ('message' /* enum core.v1.RowKind */, 'notice' /* enum core.v1.RowKind */);
 
 -- SearchMessages matches each row against the plan for the format that indexed it. The state row is the outer
 -- loop of each CROSS JOIN, so an empty MATCH expression never opens the FTS5 cursor. Confirm values are JSON arrays.
@@ -622,18 +627,20 @@ WHERE c.key IN (SELECT value FROM json_each(CAST(@keys AS TEXT)));
 SELECT * FROM message WHERE rowid IN (SELECT value FROM json_each(CAST(@rowids AS TEXT))) AND chat_id = @chat_id;
 
 -- ListMessagesBefore returns a chat's rows a server could cite before a timeline position, newest first: a window's
--- context.
+-- context. A memory cites what people wrote, so a call or an event is none.
 -- name: ListMessagesBefore :many
 SELECT * FROM message
 WHERE chat_id = @chat_id AND (sort_ts, seq) < (@sort_ts, @seq) AND source_id IS NOT NULL AND NOT deleted
+  AND kind IN ('message' /* enum core.v1.RowKind */, 'notice' /* enum core.v1.RowKind */)
 ORDER BY sort_ts DESC, seq DESC
 LIMIT @limit;
 
 -- ListMessagesByID returns a chat's rows of the network ids ids, a JSON array, in timeline order: the messages a window
--- quotes.
+-- quotes, of what people wrote.
 -- name: ListMessagesByID :many
 SELECT * FROM message
 WHERE chat_id = @chat_id AND source_id IN (SELECT value FROM json_each(CAST(@ids AS TEXT))) AND NOT deleted
+  AND kind IN ('message' /* enum core.v1.RowKind */, 'notice' /* enum core.v1.RowKind */)
 ORDER BY sort_ts, seq;
 
 -- ListSelfSenders returns the distinct non-empty sender ids bridgev2 marked as the owner's in a chat.

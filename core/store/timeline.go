@@ -179,6 +179,7 @@ func buildTimelineRow(read []coredb.ListTimelineAtOrBeforeRow, i int, zone *time
 	if err != nil {
 		return nil, err
 	}
+	summary.Kind = row.Kind
 	quote, err := buildQuote(row, quoted)
 	if err != nil {
 		return nil, err
@@ -189,11 +190,16 @@ func buildTimelineRow(read []coredb.ListTimelineAtOrBeforeRow, i int, zone *time
 			Emoji: group.Emoji, Count: uint32(group.Count), Mine: group.Mine,
 		})
 	}
+	// The app words a call; the text a call's row keeps is upstream's English, for the chat list meanwhile.
+	text := row.Text
+	if row.Kind == corev1.RowKind_ROW_KIND_CALL {
+		text = ""
+	}
 	return &corev1.TimelineRow{
 		Key:        FormatTimelineKey(row.Rowid),
 		SenderName: findTimelineSenderName(row.SenderName, row.FromMe),
 		FromMe:     row.FromMe,
-		Text:       row.Text,
+		Text:       text,
 		SentAt:     timestamppb.New(time.UnixMilli(row.SortTs)),
 		Status:     row.Status,
 		Quote:      quote,
@@ -203,7 +209,8 @@ func buildTimelineRow(read []coredb.ListTimelineAtOrBeforeRow, i int, zone *time
 		Memory:     corev1.MemoryMark_MEMORY_MARK_NONE,
 		Summary:    summary,
 		OpensDay:   i == 0 || !isSameDay(read[i-1].SortTs, row.SortTs, zone),
-		Kind:       corev1.RowKind_ROW_KIND_MESSAGE,
+		Kind:       row.Kind,
+		Call:       summary.Call,
 		Run: classifyRunPosition(
 			i > 0 && isSameRun(read[i-1], row, zone),
 			i+1 < len(read) && isSameRun(row, read[i+1], zone),
@@ -241,7 +248,8 @@ func classifyRunPosition(above, below bool) corev1.RunPosition {
 // quoted holds, as the phone holds it now: the part the reply names, or its first where it names none, as bridgev2's
 // GetFirstOrSpecificPartByID finds it; else none, for a target the phone lacks and a reply that carried no copy. A
 // reply deleted for everyone replies to none, since MarkPartDeleted clears it. A copy shows as sent even once its
-// target is edited, since whether WhatsApp shows the edit is unobserved.
+// target is edited, since whether WhatsApp shows the edit is unobserved. A copy is a message's: the row keeps no kind
+// for it, and a person replies only to what someone wrote.
 func buildQuote(row coredb.ListTimelineAtOrBeforeRow,
 	quoted map[string][]coredb.ListQuotedPartsRow) (*corev1.TimelineRow_Quote, error) {
 	parts := quoted[row.ReplyTo]
@@ -263,8 +271,14 @@ func buildQuote(row coredb.ListTimelineAtOrBeforeRow,
 			nil
 	case carried:
 		summary, err = buildSummary(row.QuoteSenderName, row.QuoteFromMe, row.QuoteText, row.QuoteMediaJson, false)
+		if err == nil {
+			summary.Kind = corev1.RowKind_ROW_KIND_MESSAGE
+		}
 	default:
 		summary, err = buildSummary(part.SenderName, part.FromMe, part.Text, part.MediaJson, false)
+		if err == nil {
+			summary.Kind = part.Kind
+		}
 	}
 	if err != nil {
 		return nil, err

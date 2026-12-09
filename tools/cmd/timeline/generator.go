@@ -330,7 +330,7 @@ func (g *generator) pickAuthor() string {
 func (g *generator) buildMessage(sender string, status corev1.MessageStatus) coredb.InsertMessageParams {
 	g.writer = sender
 	return coredb.InsertMessageParams{SortTs: g.clock.UnixMilli(), Sender: sender,
-		FromMe: sender == self, Text: g.text.pickMessage(), Status: status}
+		FromMe: sender == self, Text: g.text.pickMessage(), Status: status, Kind: corev1.RowKind_ROW_KIND_MESSAGE}
 }
 
 // pickLiveStep picks the time between two live messages: seconds, as a chat runs while it is open.

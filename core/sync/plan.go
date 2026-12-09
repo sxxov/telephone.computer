@@ -144,7 +144,8 @@ type cutWindow struct {
 // It reads up to the first row the outbox still owns (store.IsInOutbox), a send the network has not accepted, and
 // leaves it and every row after it for a later plan: the send takes its network id when it is accepted, which writes no
 // new seq. A row with no network id that the outbox has let go of (failed, or unknown) is no message the server could
-// cite, and neither is one deleted for everyone; both are read and left out.
+// cite, and neither is one deleted for everyone, nor a call or an event, which no person wrote
+// (store.IsWrittenMessage); all are read and left out.
 //
 // The rest are cut in timeline order. A message sent at or after liveFrom, when the chat's planning began, is live, and
 // one sent before it is history; a window holds one kind, and messages of one day in zone. Within those, a window takes
@@ -161,7 +162,7 @@ func cutWindows(rows []coredb.Message, after int64, liveFrom time.Time, zone *ti
 	}
 	var kept []coredb.Message
 	for _, row := range rows[:read] {
-		if row.SourceID.Valid && !row.Deleted {
+		if row.SourceID.Valid && !row.Deleted && store.IsWrittenMessage(row.Kind) {
 			kept = append(kept, row)
 		}
 	}

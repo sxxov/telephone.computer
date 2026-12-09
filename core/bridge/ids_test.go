@@ -11,6 +11,7 @@ import (
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
 
+	corev1 "telephone.computer/core/api/gen/core/v1"
 	"telephone.computer/core/harness/network"
 	coredb "telephone.computer/core/store/gen"
 )
@@ -26,7 +27,7 @@ func TestEachIDThisSideMintsNamesWhatItWasMintedFor(t *testing.T) {
 	own := networkid.PortalKey{ID: awkward, Receiver: login}
 	part := coredb.Message{SourceID: formatSourceID(awkward), Part: awkward, SortTs: deriveEventTime(1).UnixMilli(),
 		Sender: awkward,
-		Text:   "hi", Status: statusDelivered}
+		Text:   "hi", Status: statusDelivered, Kind: corev1.RowKind_ROW_KIND_MESSAGE}
 	reactionTo := func(key networkid.PortalKey, t bridgev2.RemoteEventType, n int) *simplevent.Reaction {
 		return &simplevent.Reaction{EventMeta: makeEventMeta(key, t, contact, n), TargetMessage: awkward, EmojiID: awkward,
 			Emoji: "😂"}

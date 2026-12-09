@@ -2,7 +2,6 @@ package store
 
 import (
 	"database/sql"
-	"errors"
 	"path/filepath"
 	"slices"
 	"testing"
@@ -14,13 +13,8 @@ import (
 func BenchmarkRebuildStepOfA50kMessageChat(b *testing.B) {
 	ctx := b.Context()
 	path := filepath.Join(b.TempDir(), "core.sqlite")
-	previous := openSearchFixture(b, path, encoder.CopyMigrations(b, Migrations, searchBeforeRebuild),
-		encoder.IgnoreFormat)
-	_, err := seedLargeChat(previous)
-	if err := errors.Join(err, previous.Close()); err != nil {
-		b.Fatal(err)
-	}
-	s := openSearchFixture(b, path, encoder.CopyMigrations(b, Migrations, searchWithRebuild, 8), encoder.IgnoreFormat)
+	seedPendingSearch(b, path, makeLargeChat())
+	s := openSearchFixture(b, path, encoder.CopyMigrations(b, Migrations, searchNow, 8), encoder.IgnoreFormat)
 	defer closeSearchFixture(b, s)
 	var durations []time.Duration
 	var next int64 = 7

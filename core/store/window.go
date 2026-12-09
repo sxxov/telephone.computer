@@ -87,7 +87,8 @@ func (s *Store) BuildWindowUpload(ctx context.Context, u coredb.ListDueUploadsRo
 }
 
 // readWindowRows returns the rows of rowids, a JSON array, in its order, without those gone since, and only those of
-// the chat chatID: a window carries one chat's messages.
+// the chat chatID: a window carries one chat's messages. It carries only what people wrote (IsWrittenMessage),
+// whatever a plan queued, since this is where raw content leaves for the server.
 func readWindowRows(ctx context.Context, q *coredb.Queries, chatID int64, rowids string) ([]coredb.Message, error) {
 	var order []int64
 	if err := json.Unmarshal([]byte(rowids), &order); err != nil {
@@ -103,7 +104,7 @@ func readWindowRows(ctx context.Context, q *coredb.Queries, chatID int64, rowids
 	}
 	var rows []coredb.Message
 	for _, rowid := range order {
-		if row, ok := byRowid[rowid]; ok && !row.Deleted {
+		if row, ok := byRowid[rowid]; ok && !row.Deleted && IsWrittenMessage(row.Kind) {
 			rows = append(rows, row)
 		}
 	}

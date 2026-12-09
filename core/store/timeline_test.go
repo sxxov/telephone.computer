@@ -155,6 +155,14 @@ const photo = `{"msgtype":"m.image","info":{"mimetype":"image/jpeg","w":800,"h":
 // voice is a 7-second voice note's media, as media_json holds it.
 const voice = `{"msgtype":"m.audio","info":{"mimetype":"audio/ogg","duration":7000},"org.matrix.msc3245.voice":{}}`
 
+// videoCall is a video call's media, as media_json holds it: upstream's call action alone.
+const videoCall = `{"msgtype":"m.text","body":"","com.beeper.action_message":{"type":"call","call_type":"video"}}`
+
+func setKind(m coredb.InsertMessageParams, kind corev1.RowKind) coredb.InsertMessageParams {
+	m.Kind = kind
+	return m
+}
+
 // reply is the row each quote case observes: bob's answer to the message "q".
 var reply = makePart("bob", 9000, "Sounds good", "r", "", "q")
 
@@ -436,6 +444,17 @@ var lineCases = map[string]struct {
 		want:    &corev1.MessageSummary{SenderName: "Bobby", Deleted: true},
 		deleted: true,
 	},
+	"a notice, as a notice in the network's words": {
+		row: setKind(makePart("alice", 1000, "Unsupported message", "q", "", ""), corev1.RowKind_ROW_KIND_NOTICE),
+		want: &corev1.MessageSummary{SenderName: "Alice", Text: "Unsupported message",
+			Kind: corev1.RowKind_ROW_KIND_NOTICE},
+	},
+	"a video call, as a call by video, whose line keeps upstream's words and whose row has none": {
+		row: setKind(addMedia(makePart("alice", 1000, "Incoming video call", "call-q", "", ""), videoCall),
+			corev1.RowKind_ROW_KIND_CALL),
+		want: &corev1.MessageSummary{SenderName: "Alice", Text: "Incoming video call",
+			Kind: corev1.RowKind_ROW_KIND_CALL, Call: &corev1.CallStart{Medium: corev1.CallMedium_CALL_MEDIUM_VIDEO}},
+	},
 }
 
 func TestATimelineRowCarriesItsOwnLineForTheReplyStrip(t *testing.T) {
@@ -460,7 +479,16 @@ func TestATimelineRowCarriesItsOwnLineForTheReplyStrip(t *testing.T) {
 				want := completeSummary(c.want)
 				rows := update.GetRows()
 				if len(rows) != 1 || !proto.Equal(rows[0].Summary, want) || rows[0].Deleted != c.deleted {
-					t.Errorf("the rows are %v, want one whose line is %v and deleted %v", rows, want, c.deleted)
+					t.Fatalf("the rows are %v, want one whose line is %v and deleted %v", rows, want, c.deleted)
+				}
+				// The app words a call, so its row carries no text of the core's.
+				text := want.Text
+				if want.Kind == corev1.RowKind_ROW_KIND_CALL {
+					text = ""
+				}
+				if row := rows[0]; row.Kind != want.Kind || !proto.Equal(row.Call, want.Call) || row.Text != text {
+					t.Errorf("the row is of kind %v, call %v, text %q; want %v, %v, %q", row.Kind, row.Call, row.Text,
+						want.Kind, want.Call, text)
 				}
 			})
 		})

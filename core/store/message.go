@@ -5,11 +5,19 @@ import (
 	"database/sql"
 	"errors"
 
+	corev1 "telephone.computer/core/api/gen/core/v1"
 	coredb "telephone.computer/core/store/gen"
 )
 
 // ErrNoMessage is a timeline row's key that names no message: one FormatTimelineKey never wrote, or a row since gone.
 var ErrNoMessage = errors.New("the key names no message")
+
+// IsWrittenMessage reports whether a row of kind holds what a person wrote, a message or a notice, which search
+// indexes and memories cite. A call's and an event's text is the network's own words about it. queries.sql and the
+// search triggers state the same two kinds.
+func IsWrittenMessage(kind corev1.RowKind) bool {
+	return kind == corev1.RowKind_ROW_KIND_MESSAGE || kind == corev1.RowKind_ROW_KIND_NOTICE
+}
 
 // MessagePart is the message part a timeline row's key names, as the outbox names it to the network.
 type MessagePart struct {

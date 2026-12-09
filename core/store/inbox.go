@@ -104,6 +104,7 @@ func buildInboxRow(chat coredb.ListInboxRow, networks map[string]string, now tim
 	if err != nil {
 		return nil, err
 	}
+	summary.Kind = chat.Kind
 	row.Preview.Preview = &corev1.InboxPreview_Message_{Message: &corev1.InboxPreview_Message{Summary: summary,
 		Status: chat.Status}}
 	return row, nil

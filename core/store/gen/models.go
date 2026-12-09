@@ -82,6 +82,7 @@ type Message struct {
 	QuoteText      string
 	QuoteMediaJson string
 	ReplyToPart    sql.NullString
+	Kind           core.RowKind
 }
 
 type MessageFt struct {

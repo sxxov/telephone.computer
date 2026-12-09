@@ -36,9 +36,11 @@ func TestSearchSQLKeepsMigrationSevenEncoding(t *testing.T) {
 	}
 }
 
+// A file from before the search rebuild is migrated through searchBeforeRebuild; searchNow, after every migration's
+// name, copies them all, since the rebuild runs today's queries, which name the columns added since.
 const (
 	searchBeforeRebuild = "0010_drop_account_self_id.sql"
-	searchWithRebuild   = "0011_search_rebuild.sql"
+	searchNow           = "9"
 )
 
 func openSearchFixture(t testing.TB, path string, migrations fs.FS, encoded func(int64)) *Store {
@@ -64,12 +66,29 @@ func openSearchFixture(t testing.TB, path string, migrations fs.FS, encoded func
 	return s
 }
 
-// seedPendingSearch writes the original rows through the old triggers before installing the format request.
+// seedPendingSearch writes the original rows through the old triggers before installing the format request. It writes
+// each row's columns as the schema before the rebuild holds them, since today's InsertMessage names columns added
+// since.
 func seedPendingSearch(t testing.TB, path string, messages []coredb.InsertMessageParams) []int64 {
 	previous := openSearchFixture(t, path, encoder.CopyMigrations(t, Migrations, searchBeforeRebuild),
 		encoder.IgnoreFormat)
-	var rowids []int64
-	if err := errors.Join(previous.Write(t.Context(), seedMessages(&rowids, messages...)), previous.Close()); err != nil {
+	rowids := make([]int64, len(messages))
+	err := previous.Write(t.Context(), seedChat)
+	if err == nil {
+		err = previous.file.Write(t.Context(), func(tx *sql.Tx) error {
+			for i, m := range messages {
+				if err := tx.QueryRowContext(t.Context(), `INSERT INTO message
+  (chat_id, source_id, part, sort_ts, seq, sender, from_me, text, media_json, status)
+SELECT c.id, ?, ?, ?, c.last_seq + 1, ?, ?, ?, ?, ? FROM chat AS c WHERE c.id = ? RETURNING rowid`,
+					m.SourceID, m.Part, m.SortTs, m.Sender, m.FromMe, m.Text, m.MediaJson, m.Status, m.ChatID,
+				).Scan(&rowids[i]); err != nil {
+					return err
+				}
+			}
+			return nil
+		})
+	}
+	if err := errors.Join(err, previous.Close()); err != nil {
 		t.Fatal(err)
 	}
 	return rowids
@@ -80,12 +99,12 @@ func TestSearchMigrationQueuesANewerFormatBehindTheActiveRebuild(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		path := filepath.Join(t.TempDir(), "core.sqlite")
 		seedPendingSearch(t, path, makeNumbered(130))
-		s := openSearchFixture(t, path, encoder.CopyMigrations(t, Migrations, searchWithRebuild, 8), encoder.IgnoreFormat)
+		s := openSearchFixture(t, path, encoder.CopyMigrations(t, Migrations, searchNow, 8), encoder.IgnoreFormat)
 		if err := s.Close(); err != nil {
 			t.Fatal(err)
 		}
 		var formats []int64
-		s = openSearchFixture(t, path, encoder.CopyMigrations(t, Migrations, searchWithRebuild, 8, 9), func(format int64) {
+		s = openSearchFixture(t, path, encoder.CopyMigrations(t, Migrations, searchNow, 8, 9), func(format int64) {
 			formats = append(formats, format)
 		})
 		defer closeSearchFixture(t, s)
@@ -119,14 +138,9 @@ func TestOpeningALargeSearchIndexSchedulesRebuildWithoutEncoding(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		path := filepath.Join(t.TempDir(), "core.sqlite")
-		previous := openSearchFixture(t, path, encoder.CopyMigrations(t, Migrations, searchBeforeRebuild),
-			encoder.IgnoreFormat)
-		_, err := seedLargeChat(previous)
-		if err := errors.Join(err, previous.Close()); err != nil {
-			t.Fatal(err)
-		}
+		seedPendingSearch(t, path, makeLargeChat())
 		var calls int
-		current := openSearchFixture(t, path, encoder.CopyMigrations(t, Migrations, searchWithRebuild, 8), func(int64) {
+		current := openSearchFixture(t, path, encoder.CopyMigrations(t, Migrations, searchNow, 8), func(int64) {
 			calls++
 		})
 		defer closeSearchFixture(t, current)
@@ -168,12 +182,12 @@ func TestSearchKeepsOrderedUniqueMatchesDuringRebuild(t *testing.T) {
 		messages[rebuild.Batch].Text = "matchword sharedmatch 明天 见"
 		messages[129].Text = "matchword sharedmatch 明天见"
 		rowids := seedPendingSearch(t, path, messages)
-		before := openSearchFixture(t, path, encoder.CopyMigrations(t, Migrations, searchWithRebuild), encoder.IgnoreFormat)
+		before := openSearchFixture(t, path, encoder.CopyMigrations(t, Migrations, searchNow), encoder.IgnoreFormat)
 		assertRebuildMatches(t, before, "matchword 明天见", "matchword 明天见", 3, []int64{rowids[129], rowids[0]})
 		closeSearchFixture(t, before)
 
 		var formats []int64
-		s := openSearchFixture(t, path, encoder.CopyMigrations(t, Migrations, searchWithRebuild, 8), func(format int64) {
+		s := openSearchFixture(t, path, encoder.CopyMigrations(t, Migrations, searchNow, 8), func(format int64) {
 			formats = append(formats, format)
 		})
 		defer closeSearchFixture(t, s)
@@ -209,7 +223,7 @@ func TestSearchKeepsTiedRowsInOrderAcrossRebuildRanges(t *testing.T) {
 		messages := makeNumbered(130)
 		messages[0].Text = "matchword"
 		rowids := seedPendingSearch(t, path, messages)
-		before := openSearchFixture(t, path, encoder.CopyMigrations(t, Migrations, searchWithRebuild), encoder.IgnoreFormat)
+		before := openSearchFixture(t, path, encoder.CopyMigrations(t, Migrations, searchNow), encoder.IgnoreFormat)
 		if err := before.Write(ctx, func(q *coredb.Queries) error {
 			account, err := q.ReadAccount(ctx, coredb.ReadAccountParams{Network: testNetwork, LoginID: "account"})
 			if err != nil {
@@ -228,12 +242,38 @@ func TestSearchKeepsTiedRowsInOrderAcrossRebuildRanges(t *testing.T) {
 		want := []int64{rowids[0]}
 		assertRebuildMatches(t, before, "matchword", "matchword", 1, want)
 		closeSearchFixture(t, before)
-		s := openSearchFixture(t, path, encoder.CopyMigrations(t, Migrations, searchWithRebuild, 8), encoder.IgnoreFormat)
+		s := openSearchFixture(t, path, encoder.CopyMigrations(t, Migrations, searchNow, 8), encoder.IgnoreFormat)
 		defer closeSearchFixture(t, s)
 		startSearchRebuild(t, s)
 		assertRebuildMatches(t, s, "matchword", "eightword", 1, want)
 		finishSearchRebuild(t, s)
 		assertRebuildMatches(t, s, "matchword", "eightword", 1, want)
+	})
+}
+
+// The rebuild moves the rows message_fts holds and no other: a call in its range, never indexed, is neither deleted
+// from the old format, which would corrupt the contentless table, nor indexed in the new one.
+func TestSearchRebuildPassesOverACall(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		path := filepath.Join(t.TempDir(), "core.sqlite")
+		before := openSearchFixture(t, path, encoder.CopyMigrations(t, Migrations, searchNow), encoder.IgnoreFormat)
+		var rowids []int64
+		if err := before.Write(t.Context(), seedMessages(&rowids, makeMessage("alice", 1000, "matchword lunch"),
+			makeCall("alice", 2000, "matchword call"))); err != nil {
+			t.Fatal(err)
+		}
+		closeSearchFixture(t, before)
+		var encoded []int64
+		s := openSearchFixture(t, path, encoder.CopyMigrations(t, Migrations, searchNow, 8), func(format int64) {
+			encoded = append(encoded, format)
+		})
+		defer closeSearchFixture(t, s)
+		finishSearchRebuild(t, s)
+		if !slices.Equal(encoded, []int64{7, 8}) {
+			t.Errorf("the rebuild encoded in formats %v, want the message's old postings and its new", encoded)
+		}
+		assertRebuildMatches(t, s, "matchword", "eightword", 10, rowids[:1])
 	})
 }
 
@@ -293,7 +333,7 @@ func TestRemovingTextDuringSearchRebuildScrubsItsPostingsAndFile(t *testing.T) {
 					}
 				}
 				rowids := seedPendingSearch(t, path, messages)
-				s := openSearchFixture(t, path, encoder.CopyMigrations(t, Migrations, searchWithRebuild, 8), encoder.IgnoreFormat)
+				s := openSearchFixture(t, path, encoder.CopyMigrations(t, Migrations, searchNow, 8), encoder.IgnoreFormat)
 				defer closeSearchFixture(t, s)
 				startSearchRebuild(t, s)
 				assertIndexedSentinel(t, s, true)

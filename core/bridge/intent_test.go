@@ -550,7 +550,7 @@ func makeRemoval(key networkid.PortalKey, msg networkid.MessageID, sender bridge
 func expectReceivedRow(msg string, n int, body string) coredb.Message {
 	return coredb.Message{SourceID: formatSourceID(msg), SortTs: deriveEventTime(n).UnixMilli(),
 		Sender: string(alice.Sender), Text: body,
-		Status: statusDelivered}
+		Status: statusDelivered, Kind: corev1.RowKind_ROW_KIND_MESSAGE}
 }
 
 // expectReadRow returns expectReceivedRow's part once the user has read it, as a send of theirs after it reads it.
@@ -570,7 +570,7 @@ func markRead(part *coredb.Message) { part.Status = statusRead }
 func expectOwnRow(msg string, n int, body string) coredb.Message {
 	return coredb.Message{SourceID: formatSourceID(msg), SortTs: deriveEventTime(n).UnixMilli(),
 		Sender: string(me.Sender), FromMe: true,
-		Text: body, Status: statusSent}
+		Text: body, Status: statusSent, Kind: corev1.RowKind_ROW_KIND_MESSAGE}
 }
 
 // A part's statuses: the user's on the network, or on the contact's device; or a part to the user, on theirs, or read.
@@ -686,6 +686,144 @@ func TestNetworkMessagesBecomePartsOfTheirChat(t *testing.T) {
 			}
 			if !reflect.DeepEqual(got.parts, tc.want) || got.chat.Unread != tc.unread {
 				t.Errorf("parts %+v, %d unread; want %+v, %d unread", got.parts, got.chat.Unread, tc.want, tc.unread)
+			}
+		})
+	}
+}
+
+// makeCallStart returns a call's part as mautrix-whatsapp's convertCallStart builds it: a text from the caller in
+// upstream's English, marked as a call of callType, which upstream gives as "" for a call one to one and "group" for a
+// group's, and never as a medium.
+func makeCallStart(callType string) *event.MessageEventContent {
+	body := "Incoming call. Use the WhatsApp app to answer."
+	if callType != "" {
+		body = "Incoming " + callType + " call. Use the WhatsApp app to answer."
+	}
+	return &event.MessageEventContent{MsgType: event.MsgText, Body: body,
+		BeeperActionMessage: &event.BeeperActionMessage{Type: event.BeeperActionMessageCall,
+			CallType: event.BeeperActionMessageCallType(callType)}}
+}
+
+// makeCallLog returns a call's part as mautrix-meta's xmaCallLogToMatrix builds it, which names the medium:
+// "Audio call" or "Video call", marked as a call of callType, "voice" or "video".
+func makeCallLog(callType event.BeeperActionMessageCallType) *event.MessageEventContent {
+	body := "Audio call"
+	if callType == event.BeeperActionMessageCallTypeVideo {
+		body = "Video call"
+	}
+	return &event.MessageEventContent{MsgType: event.MsgText, Body: body,
+		BeeperActionMessage: &event.BeeperActionMessage{Type: event.BeeperActionMessageCall, CallType: callType}}
+}
+
+// makeNotice returns a part a network could only pass on as a notice, in its own words.
+func makeNotice(body string) *event.MessageEventContent {
+	return &event.MessageEventContent{MsgType: event.MsgNotice, Body: body}
+}
+
+// kindCases are the kinds of row a network's parts make: each case sends to the direct chat, which then holds rows of
+// the kinds want, each from Alice, with unread messages unread and its newest row previewed as preview.
+var kindCases = map[string]struct {
+	send    func(b *bridged) error
+	want    []corev1.RowKind
+	unread  int64
+	preview *corev1.MessageSummary
+}{
+	"a network's notice is a notice from its sender that counts": {
+		send: func(b *bridged) error {
+			return b.send(makeMessage(dm, "m1", alice, 1, makeNotice("Unsupported message")))
+		},
+		want: []corev1.RowKind{corev1.RowKind_ROW_KIND_NOTICE}, unread: 1,
+		preview: &corev1.MessageSummary{Text: "Unsupported message", Kind: corev1.RowKind_ROW_KIND_NOTICE},
+	},
+	"a notice upstream marks with an action other than a call is still a notice": {
+		send: func(b *bridged) error {
+			notice := makeNotice("Some messages are missing")
+			notice.BeeperActionMessage = &event.BeeperActionMessage{Type: "message_history_notice"}
+			return b.send(makeMessage(dm, "m1", alice, 1, notice))
+		},
+		want: []corev1.RowKind{corev1.RowKind_ROW_KIND_NOTICE}, unread: 1,
+		preview: &corev1.MessageSummary{Text: "Some messages are missing", Kind: corev1.RowKind_ROW_KIND_NOTICE},
+	},
+	"a call is one call from its caller that counts once, of a medium WhatsApp does not name": {
+		send: func(b *bridged) error { return b.send(makeMessage(dm, "call-1", alice, 1, makeCallStart(""))) },
+		want: []corev1.RowKind{corev1.RowKind_ROW_KIND_CALL}, unread: 1,
+		preview: &corev1.MessageSummary{Text: makeCallStart("").Body, Kind: corev1.RowKind_ROW_KIND_CALL,
+			Call: &corev1.CallStart{Medium: corev1.CallMedium_CALL_MEDIUM_UNKNOWN}},
+	},
+	"a group call names no medium either": {
+		send: func(b *bridged) error {
+			return b.send(makeMessage(dm, "call-1", alice, 1, makeCallStart("group")))
+		},
+		want: []corev1.RowKind{corev1.RowKind_ROW_KIND_CALL}, unread: 1,
+		preview: &corev1.MessageSummary{Text: makeCallStart("group").Body, Kind: corev1.RowKind_ROW_KIND_CALL,
+			Call: &corev1.CallStart{Medium: corev1.CallMedium_CALL_MEDIUM_UNKNOWN}},
+	},
+	"a call the network names as video is a video call": {
+		send: func(b *bridged) error { return b.send(makeMessage(dm, "call-1", alice, 1, makeCallLog("video"))) },
+		want: []corev1.RowKind{corev1.RowKind_ROW_KIND_CALL}, unread: 1,
+		preview: &corev1.MessageSummary{Text: makeCallLog("video").Body, Kind: corev1.RowKind_ROW_KIND_CALL,
+			Call: &corev1.CallStart{Medium: corev1.CallMedium_CALL_MEDIUM_VIDEO}},
+	},
+	"a call the network names as voice is a voice call": {
+		send: func(b *bridged) error { return b.send(makeMessage(dm, "call-1", alice, 1, makeCallLog("voice"))) },
+		want: []corev1.RowKind{corev1.RowKind_ROW_KIND_CALL}, unread: 1,
+		preview: &corev1.MessageSummary{Text: makeCallLog("voice").Body, Kind: corev1.RowKind_ROW_KIND_CALL,
+			Call: &corev1.CallStart{Medium: corev1.CallMedium_CALL_MEDIUM_VOICE}},
+	},
+	"a notice of bridgev2's own, which carries no message, writes nothing": {
+		send: func(b *bridged) error {
+			if err := b.send(makeMessage(dm, "m1", alice, 1, makeText("hi"))); err != nil {
+				return err
+			}
+			got, err := b.readChatRows(context.Background(), dm)
+			if err != nil {
+				return err
+			}
+			_, err = b.bridge.Bot.SendMessage(context.Background(), formatChatRoomID(got.chat.ID), event.EventMessage,
+				&event.Content{Parsed: makeNotice("Disappearing messages set to 1 day")}, nil)
+			return err
+		},
+		want: []corev1.RowKind{corev1.RowKind_ROW_KIND_MESSAGE}, unread: 1,
+		preview: &corev1.MessageSummary{Text: "hi", Kind: corev1.RowKind_ROW_KIND_MESSAGE},
+	},
+}
+
+func TestANetworksPartKeepsItsKind(t *testing.T) {
+	t.Parallel()
+	for name, tc := range kindCases {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			b, err := start(t.Context(), coreSQLite.Open(t), network.Database.Open(t), &world{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(b.bridge.Stop)
+			if err := tc.send(b); err != nil {
+				t.Fatal(err)
+			}
+			got, err := b.readChatRows(t.Context(), dm)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var kinds []corev1.RowKind
+			for _, part := range got.parts {
+				kinds = append(kinds, part.Kind)
+				if part.Sender != string(alice.Sender) || part.FromMe {
+					t.Errorf("a %v row from %q (from the user: %t); want Alice's", part.Kind, part.Sender, part.FromMe)
+				}
+			}
+			if !slices.Equal(kinds, tc.want) || got.chat.Unread != tc.unread {
+				t.Errorf("rows of kinds %v, %d unread; want %v, %d unread", kinds, got.chat.Unread, tc.want, tc.unread)
+			}
+			preview, err := readPreview(t.Context(), b.store)
+			if err != nil {
+				t.Fatal(err)
+			}
+			want := proto.CloneOf(tc.preview)
+			want.MediaKind = corev1.MediaKind_MEDIA_KIND_NONE
+			if !proto.Equal(preview, want) {
+				t.Errorf("the preview is of kind %v, call %v; want %v, %v, and its text as the row holds it",
+					preview.Kind, preview.Call, want.Kind, want.Call)
 			}
 		})
 	}

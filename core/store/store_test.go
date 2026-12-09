@@ -99,7 +99,7 @@ func makeMessage(sender string, sortTS int64, text string) coredb.InsertMessageP
 		status = corev1.MessageStatus_MESSAGE_STATUS_PENDING
 	}
 	return coredb.InsertMessageParams{ChatID: seedChatID, Sender: sender, FromMe: sender == "me", SortTs: sortTS,
-		Text: text, Status: status}
+		Text: text, Status: status, Kind: corev1.RowKind_ROW_KIND_MESSAGE}
 }
 
 // makeNumbered returns n messages from bob, a second apart, whose text is their index.

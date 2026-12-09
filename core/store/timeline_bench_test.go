@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 
@@ -17,30 +18,34 @@ import (
 // largeChat is the size of the chat the first-snapshot benchmarks open.
 const largeChat = 50_000
 
-// seedLargeChat writes seedKey's chat with largeChat messages from four senders, the user among them, as history
-// arrives: a transaction per thousand. Every fifth replies to the message three before it. It returns how long the
-// writes took.
+// makeLargeChat returns seedKey's chat's largeChat messages from four senders, the user among them. Every fifth replies
+// to the message three before it.
+func makeLargeChat() []coredb.InsertMessageParams {
+	senders := []string{"alice", "bob", "carol", "me"}
+	messages := make([]coredb.InsertMessageParams, largeChat)
+	for i := range messages {
+		m := makeMessage(senders[i%len(senders)], int64(i)*1000,
+			fmt.Sprintf("message %d of a long chat, about as long as most", i))
+		// A network message id as long as WhatsApp's.
+		m.SourceID = sql.NullString{String: fmt.Sprintf("3EB0%016X", i), Valid: true}
+		if i%5 == 4 {
+			m.ReplyTo = fmt.Sprintf("3EB0%016X", i-3)
+		}
+		messages[i] = m
+	}
+	return messages
+}
+
+// seedLargeChat writes seedKey's chat with makeLargeChat's messages as history arrives: a transaction per thousand. It
+// returns how long the writes took.
 func seedLargeChat(s *Store) (time.Duration, error) {
 	began := time.Now()
 	if err := s.Write(context.Background(), seedChat); err != nil {
 		return 0, err
 	}
-	senders := []string{"alice", "bob", "carol", "me"}
-	const batch = 1000
-	for start := 0; start < largeChat; start += batch {
-		messages := make([]coredb.InsertMessageParams, 0, batch)
-		for i := start; i < min(start+batch, largeChat); i++ {
-			m := makeMessage(senders[i%len(senders)], int64(i)*1000,
-				fmt.Sprintf("message %d of a long chat, about as long as most", i))
-			// A network message id as long as WhatsApp's.
-			m.SourceID = sql.NullString{String: fmt.Sprintf("3EB0%016X", i), Valid: true}
-			if i%5 == 4 {
-				m.ReplyTo = fmt.Sprintf("3EB0%016X", i-3)
-			}
-			messages = append(messages, m)
-		}
+	for batch := range slices.Chunk(makeLargeChat(), 1000) {
 		var rowids []int64
-		if err := s.Write(context.Background(), insertMessages(&rowids, messages...)); err != nil {
+		if err := s.Write(context.Background(), insertMessages(&rowids, batch...)); err != nil {
 			return 0, err
 		}
 	}

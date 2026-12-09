@@ -754,7 +754,7 @@ type line struct {
 func (l line) buildRow(chat int64) coredb.InsertMessageParams {
 	return coredb.InsertMessageParams{ChatID: chat, SourceID: sql.NullString{String: l.id, Valid: true},
 		SortTs: l.at.UnixMilli(), Sender: l.sender, FromMe: l.sender == self, Text: l.text, ReplyTo: l.replyTo,
-		Status: corev1.MessageStatus_MESSAGE_STATUS_DELIVERED}
+		Status: corev1.MessageStatus_MESSAGE_STATUS_DELIVERED, Kind: corev1.RowKind_ROW_KIND_MESSAGE}
 }
 
 func (l line) buildWire() *apiv1.WindowMessage {

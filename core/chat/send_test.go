@@ -53,7 +53,7 @@ func seedSendable(t *testing.T, s *store.Store) sendable {
 			}
 			rowid, err := q.InsertMessage(ctx, coredb.InsertMessageParams{ChatID: chat, Sender: "bob",
 				SourceID: sql.NullString{String: source, Valid: source != ""},
-				Status:   corev1.MessageStatus_MESSAGE_STATUS_DELIVERED})
+				Status:   corev1.MessageStatus_MESSAGE_STATUS_DELIVERED, Kind: corev1.RowKind_ROW_KIND_MESSAGE})
 			if err != nil {
 				return err
 			}

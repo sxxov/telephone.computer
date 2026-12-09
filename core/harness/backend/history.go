@@ -27,7 +27,7 @@ func SeedHistory(sender string, at ...time.Time) func(*coredb.Queries) error {
 		for i, sent := range at {
 			if _, err := q.InsertMessage(ctx, coredb.InsertMessageParams{ChatID: chat, Sender: sender, Text: "hi",
 				SourceID: sql.NullString{String: "M" + strconv.Itoa(i+1), Valid: true}, SortTs: sent.UnixMilli(),
-				Status: corev1.MessageStatus_MESSAGE_STATUS_DELIVERED}); err != nil {
+				Status: corev1.MessageStatus_MESSAGE_STATUS_DELIVERED, Kind: corev1.RowKind_ROW_KIND_MESSAGE}); err != nil {
 				return err
 			}
 		}

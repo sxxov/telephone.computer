@@ -5,11 +5,13 @@ import (
 
 	"maunium.net/go/mautrix/event"
 
+	corev1 "telephone.computer/core/api/gen/core/v1"
 	"telephone.computer/core/bridge/markup"
 )
 
 // rowContent is a message part's content as its row holds it.
 type rowContent struct {
+	kind   corev1.RowKind
 	text   string
 	markup markup.HTML
 	media  string
@@ -20,8 +22,23 @@ type rowContent struct {
 // The media names the network's file by content URI. A voice note also carries its length and waveform. A location's
 // media holds its geo URI, thumbnail info and the plain-text body with the pin's name, address and link. Its row text
 // stays empty so the fallback stays out of timeline text and search. Markup reaches a row only through markup.Sanitize.
+//
+// A part is a message unless the network marks it otherwise. A notice is one the network could pass on only in its
+// own words, and is kept as a message is. A call is a part upstream marks with a call action: its media holds the
+// action, which says whether it was by video, and its text keeps upstream's body, which the chat list shows until it
+// words a call itself. Upstream marks other parts with actions too, such as a notice of missing history, so only a
+// call's makes a call.
 func buildContent(c *event.MessageEventContent, raw map[string]any) (rowContent, error) {
-	return convertContent(c, c.URL != "" || c.File != nil, raw)
+	if action := c.BeeperActionMessage; action != nil && action.Type == event.BeeperActionMessageCall {
+		media, err := json.Marshal(&event.MessageEventContent{MsgType: c.MsgType, BeeperActionMessage: action})
+		return rowContent{kind: corev1.RowKind_ROW_KIND_CALL, text: c.Body, media: string(media)}, err
+	}
+	body, err := convertContent(c, c.URL != "" || c.File != nil, raw)
+	body.kind = corev1.RowKind_ROW_KIND_MESSAGE
+	if c.MsgType == event.MsgNotice {
+		body.kind = corev1.RowKind_ROW_KIND_NOTICE
+	}
+	return body, err
 }
 
 // convertContent takes whether the content has media from hasMedia rather than from its media fields: a reply's

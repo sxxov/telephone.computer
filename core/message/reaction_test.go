@@ -59,7 +59,7 @@ func seedReactedChat(t *testing.T, q *coredb.Queries) (reactedChat, error) {
 	var keys []string
 	for _, source := range []sql.NullString{{String: "m1", Valid: true}, {}, {String: "m2", Valid: true}} {
 		rowid, err := q.InsertMessage(ctx, coredb.InsertMessageParams{ChatID: chat, SourceID: source, Sender: "bob",
-			Status: corev1.MessageStatus_MESSAGE_STATUS_DELIVERED})
+			Status: corev1.MessageStatus_MESSAGE_STATUS_DELIVERED, Kind: corev1.RowKind_ROW_KIND_MESSAGE})
 		if err != nil {
 			return reactedChat{}, err
 		}

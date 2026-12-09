@@ -33,6 +33,7 @@ func makeRow(key, text string) *corev1.TimelineRow {
 // error is always nil.
 func makeUnquoted(r *corev1.TimelineRow) *corev1.TimelineRow {
 	r.Summary, _ = buildSummary(r.SenderName, r.FromMe, r.Text, "", false)
+	r.Summary.Kind = corev1.RowKind_ROW_KIND_MESSAGE
 	r.Quote = &corev1.TimelineRow_Quote{Quote: &corev1.TimelineRow_Quote_Empty_{Empty: &corev1.TimelineRow_Quote_Empty{}}}
 	r.Memory = corev1.MemoryMark_MEMORY_MARK_NONE
 	r.Run = corev1.RunPosition_RUN_POSITION_ALONE

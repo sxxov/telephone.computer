@@ -15,6 +15,7 @@ import (
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
 
+	corev1 "telephone.computer/core/api/gen/core/v1"
 	"telephone.computer/core/store"
 	coredb "telephone.computer/core/store/gen"
 	"telephone.computer/shared/logging"
@@ -113,7 +114,7 @@ func (c *Connector) SendViaOutbox(ctx context.Context, chat int64, text OutboxTe
 		part := networkid.PartID(text.ReplyTo.Part)
 		replyPart = &part
 	}
-	body := rowContent{text: text.Body}
+	body := rowContent{kind: corev1.RowKind_ROW_KIND_MESSAGE, text: text.Body}
 	if text.File != nil {
 		file, err := text.File.buildMessageContent(c.media, text.Body)
 		if err == nil {
@@ -161,7 +162,7 @@ func (c *Connector) SendViaOutbox(ctx context.Context, chat int64, text OutboxTe
 		rowid, err = q.InsertMessage(ctx, coredb.InsertMessageParams{ChatID: chat, SortTs: text.At.UnixMilli(),
 			Sender: sender, FromMe: true, Text: body.text, MediaJson: body.media, ReplyTo: text.ReplyTo.Message,
 			ReplyToPart: formatReplyPartID(replyPart), Status: status,
-			CommandID: sql.NullString{String: string(sendID), Valid: true}})
+			CommandID: sql.NullString{String: string(sendID), Valid: true}, Kind: body.kind})
 		if err != nil {
 			return err
 		}

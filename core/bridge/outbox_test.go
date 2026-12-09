@@ -48,7 +48,7 @@ func (b *bridged) sendFromApp(ctx context.Context, key networkid.PortalKey, n in
 // in a chat that holds no message the user sent from another device: its sender is no id.
 func expectPendingRow(n int, body string) coredb.Message {
 	return coredb.Message{SortTs: deriveEventTime(n).UnixMilli(), FromMe: true, Text: body,
-		Status: corev1.MessageStatus_MESSAGE_STATUS_PENDING}
+		Status: corev1.MessageStatus_MESSAGE_STATUS_PENDING, Kind: corev1.RowKind_ROW_KIND_MESSAGE}
 }
 
 // expectSentRow returns the row of a send from this device that the network took as msg, at the user's nth time, in a

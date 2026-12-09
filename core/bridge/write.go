@@ -211,7 +211,7 @@ func (a *arrivalWrite) insert(ctx context.Context, q *coredb.Queries, meta *data
 		Text: body.text, Markup: body.markup, ReplyTo: string(meta.ReplyTo.MessageID),
 		ReplyToPart: formatReplyPartID(meta.ReplyTo.PartID), MediaJson: body.media,
 		Status: status, QuoteSender: quote.sender, QuoteFromMe: quote.fromMe, QuoteText: quote.body.text,
-		QuoteMediaJson: quote.body.media})
+		QuoteMediaJson: quote.body.media, Kind: body.kind})
 	if errors.Is(err, sql.ErrNoRows) {
 		// No row came back: the chat, which exists, holds the part already.
 		return nil

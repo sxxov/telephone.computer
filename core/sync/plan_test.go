@@ -27,6 +27,7 @@ type rowOf struct {
 	text   string
 	status corev1.MessageStatus
 	gone   bool // deleted for everyone
+	call   bool // a call, which no person wrote
 }
 
 func (r rowOf) buildRow() coredb.Message {
@@ -34,9 +35,14 @@ func (r rowOf) buildRow() coredb.Message {
 	if status == corev1.MessageStatus_MESSAGE_STATUS_UNSPECIFIED {
 		status = corev1.MessageStatus_MESSAGE_STATUS_DELIVERED
 	}
+	kind := corev1.RowKind_ROW_KIND_MESSAGE
+	if r.call {
+		kind = corev1.RowKind_ROW_KIND_CALL
+	}
 	return coredb.Message{
 		Rowid: r.seq, SourceID: sql.NullString{String: r.id, Valid: r.id != ""}, Part: r.part,
 		SortTs: r.at.UnixMilli(), Seq: r.seq, Text: r.text, Status: status, Deleted: r.gone,
+		Kind: kind,
 	}
 }
 
@@ -173,6 +179,13 @@ func TestCutReadsUpToTheOutboxsSendsAndLeavesOutWhatNoOneCanCite(t *testing.T) {
 				{seq: 4, id: "M4", at: noon, gone: true}, {seq: 5, id: "M5", at: noon.Add(time.Second)},
 			},
 			want: []string{"live 1,5"}, through: 5,
+		},
+		"a call is read and left out": {
+			rows: []rowOf{
+				{seq: 1, id: "M1", at: noon}, {seq: 2, id: "call-2", at: noon.Add(time.Second), call: true},
+				{seq: 3, id: "M3", at: noon.Add(2 * time.Second)},
+			},
+			want: []string{"live 1,3"}, through: 3,
 		},
 	})
 }
