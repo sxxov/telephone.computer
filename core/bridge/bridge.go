@@ -216,8 +216,9 @@ func isSignedOut(state status.BridgeStateEvent) bool {
 	return false
 }
 
-// SendMessageStatus records what became of the user's message on the network: a send from this device, named by the
-// event id it went under, its row's command id, which the network took or refused (writeSendOutcome); or a delivery receipt, the recipient's device having the message.
+// SendMessageStatus records what became of the user's message on the network: a send from this device, which the
+// network took or refused (writeSendOutcome), found by its row's command id, the event id it went under; or a delivery
+// receipt, the recipient's device having the message.
 func (c *Connector) SendMessageStatus(ctx context.Context, ms *bridgev2.MessageStatus,
 	evt *bridgev2.MessageStatusEventInfo,
 ) {

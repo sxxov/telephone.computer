@@ -19,18 +19,18 @@ import (
 // errUnnamedSend is a send the network took that bridgev2 named no part for: it does with outgoing_message_re_id set.
 var errUnnamedSend = errors.New("bridgev2 named no part for a send the network took")
 
-// writeSendOutcome records what became of the send from this device whose row's command id is command, as bridgev2's
-// message status says; a row the user's erase of its chat removed takes nothing. A send the
-// network took takes the network's message and part ids, from the event id bridgev2 names its part by, the one this
-// side generates for it (outgoing_message_re_id), and is sent. One it refused fails, temporarily or for good, with the
-// reason's code alone (sanitizeReason): the status's message and error can quote the network's text. Either answer lets
-// the send go from the outbox, and it returns the name of the send's staged file, or "", to delete once the write
-// commits. One that reached no network, as its login was not logged in, waits for the login to connect, unless the
-// login is signed out: writeSendOutcome then returns the login it waits for. Any other status changes nothing.
-func writeSendOutcome(ctx context.Context, q *coredb.Queries, command id.EventID, ms *bridgev2.MessageStatus,
+// writeSendOutcome records what became of the send from this device whose row's command id is sendID, as bridgev2's
+// message status says; a row the user's erase of its chat removed takes nothing. A send the network took takes the
+// network's message and part ids, from the event id bridgev2 names its part by, the one this side generates for it
+// (outgoing_message_re_id), and is sent. One it refused fails, temporarily or for good, with the reason's code alone
+// (sanitizeReason): the status's message and error can quote the network's text. Either answer lets the send go from
+// the outbox, and it returns the name of the send's staged file, or "", to delete once the write commits. One that
+// reached no network, as its login was not logged in, waits for the login to connect, unless the login is signed out:
+// writeSendOutcome then returns the login it waits for. Any other status changes nothing.
+func writeSendOutcome(ctx context.Context, q *coredb.Queries, sendID id.EventID, ms *bridgev2.MessageStatus,
 	named id.EventID,
 ) (staged string, waits networkid.UserLoginID, err error) {
-	send, err := q.FindSendByCommandID(ctx, sql.NullString{String: string(command), Valid: true})
+	send, err := q.FindSendByCommandID(ctx, sql.NullString{String: string(sendID), Valid: true})
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", "", nil
 	} else if err != nil {
