@@ -283,3 +283,83 @@ const (
 	// ClearMemoriesRequest_ChatKeyLen is the (buf.validate.field).string.len of chat_key.
 	ClearMemoriesRequest_ChatKeyLen = 64
 )
+
+// SuggestionServiceGetRequest's bounds, as its fields' protovalidate rules state them.
+const (
+	// SuggestionServiceGetRequest_ChatKeyLen is the (buf.validate.field).string.len of chat_key.
+	SuggestionServiceGetRequest_ChatKeyLen = 64
+	// SuggestionServiceGetRequest_MessageIdsMinItems is the (buf.validate.field).repeated.min_items of message_ids.
+	SuggestionServiceGetRequest_MessageIdsMinItems = 1
+	// SuggestionServiceGetRequest_MessageIdsMaxItems is the (buf.validate.field).repeated.max_items of message_ids.
+	SuggestionServiceGetRequest_MessageIdsMaxItems = 200
+	// SuggestionServiceGetRequest_MessageIdsItemsMinLen is the (buf.validate.field).repeated.items.string.min_len of message_ids.
+	SuggestionServiceGetRequest_MessageIdsItemsMinLen = 1
+	// SuggestionServiceGetRequest_MessageIdsItemsMaxLen is the (buf.validate.field).repeated.items.string.max_len of message_ids.
+	SuggestionServiceGetRequest_MessageIdsItemsMaxLen = 256
+)
+
+// FlaggedMessage's bounds, as its fields' protovalidate rules state them.
+const (
+	// FlaggedMessage_IdMinLen is the (buf.validate.field).string.min_len of id.
+	FlaggedMessage_IdMinLen = 1
+	// FlaggedMessage_IdMaxLen is the (buf.validate.field).string.max_len of id.
+	FlaggedMessage_IdMaxLen = 256
+	// FlaggedMessage_OptionsMaxItems is the (buf.validate.field).repeated.max_items of options.
+	FlaggedMessage_OptionsMaxItems = 3
+)
+
+// SuggestionOption's bounds, as its fields' protovalidate rules state them.
+const (
+	// SuggestionOption_TextMinLen is the (buf.validate.field).string.min_len of text.
+	SuggestionOption_TextMinLen = 1
+	// SuggestionOption_MemoryIdsMaxItems is the (buf.validate.field).repeated.max_items of memory_ids.
+	SuggestionOption_MemoryIdsMaxItems = 20
+)
+
+// GenerateRequest's bounds, as its fields' protovalidate rules state them.
+const (
+	// GenerateRequest_ChatKeyLen is the (buf.validate.field).string.len of chat_key.
+	GenerateRequest_ChatKeyLen = 64
+	// GenerateRequest_ContextMaxItems is the (buf.validate.field).repeated.max_items of context.
+	GenerateRequest_ContextMaxItems = 64
+	// GenerateRequest_ParticipantsMaxItems is the (buf.validate.field).repeated.max_items of participants.
+	GenerateRequest_ParticipantsMaxItems = 1024
+	// GenerateRequest_SelfMaxItems is the (buf.validate.field).repeated.max_items of self.
+	GenerateRequest_SelfMaxItems = 1024
+	// GenerateRequest_SelfItemsMinLen is the (buf.validate.field).repeated.items.string.min_len of self.
+	GenerateRequest_SelfItemsMinLen = 1
+	// GenerateRequest_SelfItemsMaxLen is the (buf.validate.field).repeated.items.string.max_len of self.
+	GenerateRequest_SelfItemsMaxLen = 256
+)
+
+// GenerateResponse's bounds, as its fields' protovalidate rules state them.
+const (
+	// GenerateResponse_OptionsMaxItems is the (buf.validate.field).repeated.max_items of options.
+	GenerateResponse_OptionsMaxItems = 3
+)
+
+// AskRequest's bounds, as its fields' protovalidate rules state them.
+const (
+	// AskRequest_ChatKeyLen is the (buf.validate.field).string.len of chat_key.
+	AskRequest_ChatKeyLen = 64
+	// AskRequest_ContextMaxItems is the (buf.validate.field).repeated.max_items of context.
+	AskRequest_ContextMaxItems = 64
+	// AskRequest_ParticipantsMaxItems is the (buf.validate.field).repeated.max_items of participants.
+	AskRequest_ParticipantsMaxItems = 1024
+	// AskRequest_SelfMaxItems is the (buf.validate.field).repeated.max_items of self.
+	AskRequest_SelfMaxItems = 1024
+	// AskRequest_SelfItemsMinLen is the (buf.validate.field).repeated.items.string.min_len of self.
+	AskRequest_SelfItemsMinLen = 1
+	// AskRequest_SelfItemsMaxLen is the (buf.validate.field).repeated.items.string.max_len of self.
+	AskRequest_SelfItemsMaxLen = 256
+	// AskRequest_WordsMinLen is the (buf.validate.field).string.min_len of words.
+	AskRequest_WordsMinLen = 1
+	// AskRequest_WordsMaxLen is the (buf.validate.field).string.max_len of words.
+	AskRequest_WordsMaxLen = 1000
+)
+
+// AskResponse's bounds, as its fields' protovalidate rules state them.
+const (
+	// AskResponse_OptionsMaxItems is the (buf.validate.field).repeated.max_items of options.
+	AskResponse_OptionsMaxItems = 3
+)

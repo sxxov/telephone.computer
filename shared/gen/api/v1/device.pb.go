@@ -773,9 +773,10 @@ func (*KeepLinkedAccountsResponse) Descriptor() ([]byte, []int) {
 type Doorbell struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The linked account whose network pushed, by the reference the device gave it (SetPushRegistrationRequest.login):
-	// wake that linked account alone. Empty for the server's own changes: read GetState and GetChatState again. Bounded
-	// as the reference the device gave, so the core checks what the OS delivered against the same rules. The field keeps
-	// its first name, login, since buf breaking holds the name the wire carries.
+	// wake that linked account alone. Empty for the server's own changes: read GetState again, and ask
+	// SuggestionService.Get for the options the device holds. Bounded as the reference the device gave, so the core
+	// checks what the OS delivered against the same rules. The field keeps its first name, login, since buf breaking
+	// holds the name the wire carries.
 	Login string `protobuf:"bytes,1,opt,name=login,proto3" json:"login,omitempty"`
 	// Set only on the challenge doorbell that SetPushRegistration sends a token the device has not proven it holds:
 	// call SetPushRegistration again with it. Bounded as SetPushRegistrationRequest.challenge, which echoes it.

@@ -179,9 +179,10 @@ message KeepLinkedAccountsResponse {}
 // The core decodes it from the payload the OS delivered.
 message Doorbell {
   // The linked account whose network pushed, by the reference the device gave it (SetPushRegistrationRequest.login):
-  // wake that linked account alone. Empty for the server's own changes: read GetState and GetChatState again. Bounded
-  // as the reference the device gave, so the core checks what the OS delivered against the same rules. The field keeps
-  // its first name, login, since buf breaking holds the name the wire carries.
+  // wake that linked account alone. Empty for the server's own changes: read GetState again, and ask
+  // SuggestionService.Get for the options the device holds. Bounded as the reference the device gave, so the core
+  // checks what the OS delivered against the same rules. The field keeps its first name, login, since buf breaking
+  // holds the name the wire carries.
   string login = 1 [
     (privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER,
     (buf.validate.field).string = {

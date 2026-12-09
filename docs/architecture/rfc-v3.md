@@ -332,7 +332,7 @@ flowchart LR
 | --- | --- | --- |
 | Go core (phone) | Source sessions and keys, and upstream's bridge state (`networks/<network>.sqlite`, owned by upstream code). Raw history, chat state, drafts, outbox, local search, the memory-import plan and every window until its receipt, first-run progress and cached server answers (`core.sqlite`, ours) | Space or billing rules: it asks the server |
 | iOS and Android apps | View state only | Data copies, caches, business logic |
-| server | Identity, sessions, devices, Spaces, roles, assignments, entitlements, usage, suggestion cache, replyable flags, chat versions, epochs (`control.db`). Each user's memories, citations, supersessions, invalidations, vectors, FTS, processed set and receipts (`tenants/<id>.db`) | Raw content beyond one request; source credentials |
+| server | Identity, sessions, devices, Spaces, roles, assignments, entitlements, usage, suggestion cache, replyable flags, epochs (`control.db`). Each user's memories, citations, supersessions, invalidations, vectors, FTS, processed set and receipts (`tenants/<id>.db`) | Raw content beyond one request; source credentials |
 | Object storage | Replicas of the SQLite files | Anything else |
 
 ---
@@ -498,7 +498,7 @@ history(account_id, chat_id, progress, state, reason)                      -- th
 upload(window_key, chat_id, kind, rowids, first_ts, next_at, failures)  -- memory windows held until their receipt
 draft(chat_id, text, reply_to, revision)             app_state(key, value)   -- first-run progress, recent searches
 setup_fact(id, state, reason, since, budget)         -- C131's checklist, one per device
-server_cache(key, etag, version, body, fetched_at)   -- state, chat state, suggestions, memory marks
+server_cache(key, etag, version, body, fetched_at)   -- state, memory marks
 message_fts                                          -- FTS5 with the C105 tokenizer from shared/tokenizer
 ```
 
@@ -602,12 +602,13 @@ The core is the only server client.
   - **The upload.** `UploadWindow` carries the messages and a bounded context bundle: K preceding messages and every
     quoted target.
   - **The acknowledgement.** The ack is the server's receipt, given once the bucket holds it (§7.3). The core keeps a
-    window until it sees that receipt: in the upload's answer, in `GetChatState` or after a doorbell.
+    window until it sees that receipt: in the upload's answer or after a doorbell.
   - **Retries.** Re-uploading an unacknowledged window after `next_at` is always safe: it joins the server's in-flight
     run or hits its receipt.
-- **State.** `GetState` (user level) and `GetChatState` (per chat) run with versions at start, on foreground, on a
-  doorbell, on chat open and after the core's own mutations (§7.8).
-- **Suggestions** are read on chat open. A miss or Ask sends the target with its context in one request.
+- **State.** `GetState` runs with its version at start, on foreground, on a doorbell and after the core's own
+  mutations (§7.8).
+- **Suggestions.** The core asks `SuggestionService.Get` for an observed window's incoming messages on chat open, on
+  foreground and on a doorbell. A miss or Ask sends the target with its context in one request.
 - **Setup facts** (C131) live in `setup_fact`, with an owner, an `ensure` and a budget each. One reconciler runs on
   every trigger, and `ReportSetup` sends the content-free summary (FR-2).
 
@@ -819,7 +820,7 @@ binary, `fly deploy`.
 ### 7.2 Storage: a SQLite file per tenant
 
 ```text
-/data/control.db            identity, sessions, devices, push registrations, chats (canonical ids), chat versions,
+/data/control.db            identity, sessions, devices, push registrations, chats (canonical ids),
                             Spaces, members, roles, assignments (incl. select_all), invite links, join requests,
                             entitlements, store subscriptions and events, space usage + committed windows,
                             suggestion cache + dependencies, epochs, replyable targets, state versions, deletion
@@ -862,7 +863,7 @@ binary, `fly deploy`.
   - a window is acknowledged only once the bucket holds it (§7.3);
   - a write that removes access answers once a copy of `control.db` holding it has landed: account deletion (§7.7), a
     device's revocation, a chat's unassignment, a member's removal;
-  - state and chat versions are drawn from the clock, so a restored server never issues one a device already holds.
+  - state versions are drawn from the clock, so a restored server never issues one a device already holds.
 
 | | Turso DB per tenant (today) | **SQLite file per tenant (chosen)** | Postgres + `tenant_id` + RLS |
 | --- | --- | --- | --- |
@@ -905,10 +906,10 @@ wait_ms)`.
    2. run the pipeline (§7.5);
    3. commit one **tenant transaction**: memories, citations, supersessions, invalidations, `processed` rows for every
       message in the window (outcome processed, skipped or failed), and the receipt. The receipt also stores the
-      window's content-free control effects: replyable target ids, usage count, suggestion options and their
+      window's content-free control effects: the replyable target ids and the usage count, with no options and no
       dependencies;
-   4. commit one **control transaction**, idempotent on `committed_windows(window_key)`: usage, replyable flags,
-      suggestion cache rows (conditional, §7.6), chat versions and doorbells (into `deferred`).
+   4. commit one **control transaction**, idempotent on `committed_windows(window_key)`: usage and replyable flags
+      (no cache rows, no per-chat counters).
 
    The device's acknowledgement is the window's receipt, given once the control row exists and copies of both files
    taken after it have landed in the bucket (§7.2). After a crash between the two transactions, the next upload of the
@@ -1029,8 +1030,10 @@ It cost a great deal, measured:
   4. retrieve the chat's relevant active memories;
   5. extract, in one call returning 0..k memories, each with citations, which the gateway checks against the window
      the call showed (§8.3);
-  6. classify replyability for incoming messages;
-  7. generate options for replyable targets, for the funding Space.
+  6. classify replyability for incoming messages.
+
+  Options are made for a live window's new flags once its run has answered, for the funding Space, and otherwise on a
+  miss from the phone.
 - **Retrieval at Space scale.** Company plans add about 1.6M memories a month to a Space, so an exact scan of
   everything does not hold. Each member's file supplies candidates:
   - FTS5 BM25 over terms from the target and its context (C105 tokenization);
@@ -1158,15 +1161,6 @@ yet" from "no reply needed" (SU-6, S11).
   tens of KB at ≤ 100 members, or a `304`.
   - `state_version` bumps only when that state changes.
   - Usage counters do not bump it; only usage-state edges do (live work possible or not, history possible or not).
-- **`ChatService.GetChatState(chats, versions)`** returns per-chat derived data for the chats whose `chat_version`
-  changed:
-  - replyable targets and the processing watermark;
-  - which targets have suggestions;
-  - memory marks;
-  - coverage;
-  - the receipts of this device's windows.
-
-  Window commits, invalidations and cache writes bump `chat_version`.
 - **Doorbells are durable and coalesced.**
   - Writes put doorbell rows in `deferred`, keyed by device and linked account, so a restart loses none. A row never
     holds a network's push: a linked account's push rings at once carrying it (§7.7), and only one that cannot becomes
@@ -1174,12 +1168,10 @@ yet" from "no reply needed" (SU-6, S11).
   - A linked account's content-free ring folds only into a doorbell not yet claimed; once that one is sent, the next
     rings at once. A device gets at most one doorbell per 10 s for the server's changes. Each has its own collapse id,
     so one linked account's pushes never hide another's.
-  - Chat doorbells go only to devices whose user has that canonical chat: the uploader's other phones (ID-3) and
-    members who share the source group (C40).
 - This meets C120's requirement ("devices learn of server changes without polling"). It deletes `change_entries`,
   cursors, sweeps, resets and the doorbell claim loop.
-- **Why not keep the feed (02 kept it):** with at most 100 members and small state, a versioned snapshot plus per-chat
-  versions is one query each, with nothing to sweep or reset.
+- **Why not keep the feed (02 kept it):** with at most 100 members and small state, a versioned snapshot is one query,
+  with nothing to sweep or reset.
 
 ### 7.9 API
 
@@ -1192,9 +1184,9 @@ typed detail message from the schema.
 | `AuthService` | `SignIn` (registers the device), `SignOut`, `DeleteAccount` |
 | `DeviceService` | `List`, `Revoke`, `SetPushRegistration`, `KeepLinkedAccounts`, `ReportSetup` |
 | `StateService` | `GetState` |
-| `ChatService` | `RegisterChats`, `UploadWindow`, `DeleteSource`, `GetChatState`, `Remember`, `ClearMemories` |
+| `ChatService` | `RegisterChats`, `UploadWindow`, `DeleteSource`, `Remember`, `ClearMemories` |
 | `MemoryService` | `List`, `Search`, `BySources`, `Delete` |
-| `SuggestionService` | `Get`, `Generate` (miss, with the context bundle), `Ask` |
+| `SuggestionService` | `Get` (flags and options), `Generate` (a miss, with the context bundle), `Ask` |
 | `SpaceService` | `Create` (idempotent, with its selection), `Update`, `Assign`, `Unassign`, `SetSelectAll`, `CreateLink`, `RevokeLink`, `RequestToJoin` (a link), `AcceptJoinRequest`, `DeclineJoinRequest`, `Leave`, `RemoveMember`, `SetRole`, `TransferOwnership` (the subscription stays, §7.7), `Delete`, `Usage`, `PauseHistory`, `ResumeHistory`, `ContinueHistory` |
 | `BillingService` | `VerifyPurchase`, `Restore` |
 | Plain HTTP | `/webhooks/apple`, `/webhooks/google`, `/push/<secret>`, `/healthz` |

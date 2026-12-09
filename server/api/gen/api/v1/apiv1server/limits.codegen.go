@@ -25,6 +25,8 @@ func BoundedCalls() iter.Seq2[string, int] { return maps.All(readBytesMax) }
 //   - api.v1.DeviceService.KeepLinkedAccounts: api.v1.KeepLinkedAccountsRequest.references bounds no count
 //   - api.v1.ChatService.UploadWindow: api.v1.UploadWindowRequest: its bounds allow more bytes than a read limit holds
 //   - api.v1.ChatService.Remember: api.v1.RememberRequest: its bounds allow more bytes than a read limit holds
+//   - api.v1.SuggestionService.Generate: api.v1.GenerateRequest: its bounds allow more bytes than a read limit holds
+//   - api.v1.SuggestionService.Ask: api.v1.AskRequest: its bounds allow more bytes than a read limit holds
 var readBytesMax = map[string]int{
 	apiv1connect.DeviceServiceListProcedure:                2,
 	apiv1connect.DeviceServiceRevokeProcedure:              232,
@@ -64,6 +66,7 @@ var readBytesMax = map[string]int{
 	apiv1connect.ChatServiceDeleteSourceProcedure:          770415,
 	apiv1connect.ChatServiceClearMemoriesProcedure:         399,
 	apiv1connect.StateServiceGetStateProcedure:             2,
+	apiv1connect.SuggestionServiceGetProcedure:             308646,
 }
 
 // readLimits gives each call ReadBytesMax as its read limit, where it has one.

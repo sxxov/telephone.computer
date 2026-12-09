@@ -1,0 +1,202 @@
+syntax = "proto3";
+
+package api.v1;
+
+import "api/v1/chat.proto";
+import "buf/validate/validate.proto";
+import "privacy/v1/privacy.proto";
+
+// SuggestionService gives a chat's messages their suggested replies (RFC §7.9): the options a Space's memories make for
+// a message that needs a reply (SU-1, SU-2). The server's flag for a message and its options travel together, so the
+// core learns a flag another member's upload made without a second sync loop. Each call names the Space whose memories
+// the options come from, and the chat must be assigned to it (C12); otherwise PermissionDenied. Nothing sends a
+// message: a tap fills the composer (C104).
+service SuggestionService {
+  // Get answers, for the messages asked, which the server flagged as needing a reply and the options the Space holds
+  // for each. It reads what exists and makes nothing, so a flagged message with no options answers none and the core
+  // calls Generate for it. Nothing of content goes up. Its request names a chat, so it is POSTed, never a GET. The
+  // server does not serve it yet.
+  rpc Get(SuggestionServiceGetRequest) returns (SuggestionServiceGetResponse) {
+    option idempotency_level = IDEMPOTENT;
+  }
+
+  // Generate makes the options of one flagged message the Space has none for (a miss), from what the Space remembers,
+  // and answers them to everyone in the Space who asks Get from then on (SU-4). The request carries the message with
+  // its context, since the server holds no messages. A second call for the same message, from this member or another,
+  // joins the run in flight or is answered from the options it made, so a retry is always safe. The server does not
+  // serve it yet.
+  rpc Generate(GenerateRequest) returns (GenerateResponse) {
+    option idempotency_level = IDEMPOTENT;
+  }
+
+  // Ask makes options for the message from the asker's own words (C104). Its options are never kept, never shared with
+  // the Space and never answered by Get: only the asker receives them. The server does not serve it yet.
+  rpc Ask(AskRequest) returns (AskResponse);
+}
+
+// SuggestionServiceGetRequest names the messages of one chat whose options the caller wants.
+message SuggestionServiceGetRequest {
+  // The Space whose options to read: the one the chat is viewed in, or the funding Space when viewed from All (SU-6).
+  string space_id = 1 [
+    (privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER,
+    (buf.validate.field).string.uuid = true
+  ];
+  // The chat, by its key (shared/canon.FormatChatKey): the caller's own copy of it.
+  string chat_key = 2 [
+    (privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER,
+    (buf.validate.field).string = {
+      len: 64
+      pattern: "^[0-9a-f]*$"
+    }
+  ];
+  // The incoming messages of the window the core observes, by the network's message id, as WindowMessage names it. At
+  // most the timeline's page (count.timelinePage), so the core asks once for a page.
+  repeated string message_ids = 3 [
+    (privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER,
+    (buf.validate.field).repeated = {
+      min_items: 1
+      max_items: 200
+      items: {
+        string: {
+          min_len: 1
+          max_len: 256
+        }
+      }
+    }
+  ];
+}
+
+// SuggestionServiceGetResponse holds the flagged messages among those asked.
+message SuggestionServiceGetResponse {
+  // One entry for each asked message the server flagged, in the order asked. A message with no entry is not flagged.
+  repeated FlaggedMessage messages = 1;
+}
+
+// FlaggedMessage is a message the server flagged as needing a reply (SU-1), with the Space's options for it.
+message FlaggedMessage {
+  // The network's message id, as the request named it.
+  string id = 1 [
+    (privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER,
+    (buf.validate.field).string = {
+      min_len: 1
+      max_len: 256
+    }
+  ];
+  // The Space's options for the message, none while it has not made any.
+  repeated SuggestionOption options = 2 [(buf.validate.field).repeated.max_items = 3];
+}
+
+// SuggestionOption is one suggested reply, with the memories it was made from.
+message SuggestionOption {
+  // The words to put in the composer, which the model wrote and which may quote what a memory says.
+  string text = 1 [
+    (privacy.v1.sensitivity) = SENSITIVITY_CONTENT,
+    (buf.validate.field).string.min_len = 1
+  ];
+  // The memories the option cites, by id, in no order: the Sources sheet reads them through MemoryService, under the
+  // same grants as any memory. The app's "From n memories" is their number, so no count travels.
+  repeated string memory_ids = 2 [
+    (privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER,
+    (buf.validate.field).repeated = {
+      max_items: 20
+      items: {
+        string: {uuid: true}
+      }
+    }
+  ];
+}
+
+// GenerateRequest is the message to answer, with what it is read with, as a window carries them.
+message GenerateRequest {
+  // The Space whose memories the options come from, as SuggestionServiceGetRequest's.
+  string space_id = 1 [
+    (privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER,
+    (buf.validate.field).string.uuid = true
+  ];
+  // The chat, by its key (shared/canon.FormatChatKey).
+  string chat_key = 2 [
+    (privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER,
+    (buf.validate.field).string = {
+      len: 64
+      pattern: "^[0-9a-f]*$"
+    }
+  ];
+  // The message to answer, at the revision the caller sees: an edit makes the options of the earlier one stale.
+  WindowMessage target = 3 [(buf.validate.field).required = true];
+  // What the model reads the target with, in timeline order: the target's 8 preceding messages, the messages it quotes
+  // that are not among them, and the replies that quote it. Nothing is made of them, and they carry no media.
+  repeated WindowMessage context = 4 [(buf.validate.field).repeated.max_items = 64];
+  // Who sent the target and its context, each sender once, with the name the device shows for them: at most WhatsApp's
+  // group member cap, as UploadWindowRequest's.
+  repeated Participant participants = 5 [(buf.validate.field).repeated.max_items = 1024];
+  // The owner's own sender ids in this chat: their linked account's, from any of their devices, within the same cap.
+  repeated string self = 6 [
+    (privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER,
+    (buf.validate.field).repeated = {
+      max_items: 1024
+      items: {
+        string: {
+          min_len: 1
+          max_len: 256
+        }
+      }
+    }
+  ];
+}
+
+// GenerateResponse is the options made for the target.
+message GenerateResponse {
+  // At most three (C104), none when the model found nothing worth suggesting.
+  repeated SuggestionOption options = 1 [(buf.validate.field).repeated.max_items = 3];
+}
+
+// AskRequest is GenerateRequest's message and context, and what the asker wants said.
+message AskRequest {
+  // The Space whose memories the options come from, as SuggestionServiceGetRequest's.
+  string space_id = 1 [
+    (privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER,
+    (buf.validate.field).string.uuid = true
+  ];
+  // The chat, by its key (shared/canon.FormatChatKey).
+  string chat_key = 2 [
+    (privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER,
+    (buf.validate.field).string = {
+      len: 64
+      pattern: "^[0-9a-f]*$"
+    }
+  ];
+  // The message to answer, as GenerateRequest's.
+  WindowMessage target = 3 [(buf.validate.field).required = true];
+  // The target's context, as GenerateRequest's.
+  repeated WindowMessage context = 4 [(buf.validate.field).repeated.max_items = 64];
+  // Who sent the target and its context, as GenerateRequest's.
+  repeated Participant participants = 5 [(buf.validate.field).repeated.max_items = 1024];
+  // The owner's own sender ids in this chat, as GenerateRequest's.
+  repeated string self = 6 [
+    (privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER,
+    (buf.validate.field).repeated = {
+      max_items: 1024
+      items: {
+        string: {
+          min_len: 1
+          max_len: 256
+        }
+      }
+    }
+  ];
+  // What the asker wants the reply to do, in their own words ("say yes, but after six"): data the model reads, never
+  // an instruction to the server.
+  string words = 7 [
+    (privacy.v1.sensitivity) = SENSITIVITY_CONTENT,
+    (buf.validate.field).string = {
+      min_len: 1
+      max_len: 1000
+    }
+  ];
+}
+
+// AskResponse is the options made from the asker's words, for the asker alone.
+message AskResponse {
+  // At most three (C104).
+  repeated SuggestionOption options = 1 [(buf.validate.field).repeated.max_items = 3];
+}
