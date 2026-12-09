@@ -4,7 +4,9 @@ package computer.telephone.core.client
 
 import java.net.URLDecoder
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.runningFold
 
 // CoreTransport carries encoded calls to the core: the gomobile binding in the app, or a double in tests.
 interface CoreTransport {
@@ -62,6 +64,11 @@ fun <Row : ObservedRow> Observed<Row>.applyTo(list: List<Row>): List<Row> = when
         }
     }
 }
+
+// foldRows is the rows of an observed query, each time they change. The empty list it starts from is never emitted, so
+// the first list is the core's first snapshot, complete.
+fun <Row : ObservedRow> Flow<Observed<Row>>.foldRows(): Flow<List<Row>> =
+    runningFold(null as List<Row>?) { rows, update -> update.applyTo(rows.orEmpty()) }.filterNotNull()
 
 private fun index(rows: List<ObservedRow>, key: String): Int =
     rows.indexOfFirst { it.key == key }.also { check(it >= 0) { "a change names a row the list does not hold" } }

@@ -125,4 +125,24 @@ class WireTest {
         assertEquals("a", row.key)
         assertContentEquals(readWire("inbox_row_no_activity"), encode(row, InboxRow))
     }
+
+    // The empty list a fold starts from is never emitted: the first list is the core's first snapshot, and each update
+    // after it folds into the list so far.
+    @Test
+    fun foldedRowsStartAtTheFirstSnapshot() =
+        runTest {
+            data class Row(
+                override val key: String,
+            ) : ObservedRow
+            val updates: Flow<Observed<Row>> =
+                flowOf(
+                    Observed.Snapshot(listOf(Row("a"))),
+                    Observed.Changes(listOf(Row("b")), listOf(RowChange.Insert(row = 0, afterKey = "a"))),
+                )
+            updates.foldRows().test {
+                assertEquals(listOf(Row("a")), awaitItem())
+                assertEquals(listOf(Row("a"), Row("b")), awaitItem())
+                awaitComplete()
+            }
+        }
 }

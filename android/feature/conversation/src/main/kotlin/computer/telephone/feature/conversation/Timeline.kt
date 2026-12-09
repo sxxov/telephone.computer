@@ -22,7 +22,7 @@ import computer.telephone.core.client.CoreAPI
 import computer.telephone.core.client.MessageStatus
 import computer.telephone.core.client.ObserveTimelineRequest
 import computer.telephone.core.client.TimelineRow
-import computer.telephone.core.client.applyTo
+import computer.telephone.core.client.foldRows
 import computer.telephone.design.system.Bubble
 import computer.telephone.design.system.Tokens
 import computer.telephone.design.system.glideToStart
@@ -30,10 +30,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChangedBy
 import kotlinx.coroutines.flow.filter
-import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
-import kotlinx.coroutines.flow.runningFold
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
@@ -41,8 +39,7 @@ import java.time.format.DateTimeFormatter
 // run off the main thread, so a snapshot of thousands of rows costs no frame.
 fun CoreAPI.observeTimelineRows(request: ObserveTimelineRequest): Flow<List<TimelineRow>> =
     observeTimeline(request)
-        .runningFold(null as List<TimelineRow>?) { rows, update -> update.applyTo(rows.orEmpty()) }
-        .filterNotNull()
+        .foldRows()
         .flowOn(Dispatchers.Default)
 
 // Timeline draws a chat's rows, newest at the bottom (RFC 6.4), each as designsystem's Bubble in the place in its
