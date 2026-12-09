@@ -345,7 +345,7 @@ func readTitle(t *testing.T, c *core.Core, chat string) string {
 func TestAGroupTwoAccountsShareIsAChatPerAccount(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
-		clients := map[networkid.UserLoginID]*sendingClient{"first": {}, "second": {}}
+		clients := map[networkid.UserLoginID]*network.Taker{"first": {}, "second": {}}
 		testnet := &network.Connector{ID: "testnet", Groups: []networkid.PortalID{"group"},
 			Client: func(ul *bridgev2.UserLogin) bridgev2.NetworkAPI { return clients[ul.ID] }}
 		c := core.New(app.Host{}.Serve(), nil, &bridge.Network{Connector: testnet, Config: config.BuildBridge(),
@@ -408,51 +408,9 @@ func TestAGroupTwoAccountsShareIsAChatPerAccount(t *testing.T) {
 		}
 		for login, client := range clients {
 			want := []networkid.PortalKey{{ID: "group", Receiver: login}}
-			if got := client.listSentTo(); !slices.Equal(got, want) {
+			if got := client.ListSentTo(); !slices.Equal(got, want) {
 				t.Errorf("%s's account sent to %v; want its own chat of the group alone, %v", login, got, want)
 			}
 		}
 	})
-}
-
-// sendingClient is an account that takes every message the user sends, and records the portal of each. It implements
-// the calls a chat's creation and a send make; any other reaches the nil NetworkAPI it embeds, and panics.
-type sendingClient struct {
-	bridgev2.NetworkAPI
-	mu     sync.Mutex
-	sentTo []networkid.PortalKey
-}
-
-func (s *sendingClient) Connect(context.Context)                           {}
-func (s *sendingClient) Disconnect()                                       {}
-func (s *sendingClient) IsLoggedIn() bool                                  { return true }
-func (s *sendingClient) LogoutRemote(context.Context)                      {}
-func (s *sendingClient) IsThisUser(context.Context, networkid.UserID) bool { return false }
-
-func (s *sendingClient) GetUserInfo(context.Context, *bridgev2.Ghost) (*bridgev2.UserInfo, error) {
-	return nil, nil
-}
-
-func (s *sendingClient) GetChatInfo(context.Context, *bridgev2.Portal) (*bridgev2.ChatInfo, error) {
-	return &bridgev2.ChatInfo{Type: new(database.RoomTypeDefault)}, nil
-}
-
-func (s *sendingClient) GetCapabilities(context.Context, *bridgev2.Portal) *event.RoomFeatures {
-	return &event.RoomFeatures{MaxTextLength: 65536}
-}
-
-func (s *sendingClient) HandleMatrixMessage(_ context.Context, msg *bridgev2.MatrixMessage) (
-	*bridgev2.MatrixMessageResponse, error,
-) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.sentTo = append(s.sentTo, msg.Portal.PortalKey)
-	return &bridgev2.MatrixMessageResponse{DB: &database.Message{ID: networkid.MessageID(fmt.Sprintf("sent-%d",
-		len(s.sentTo))), Timestamp: time.Now()}}, nil
-}
-
-func (s *sendingClient) listSentTo() []networkid.PortalKey {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return slices.Clone(s.sentTo)
 }

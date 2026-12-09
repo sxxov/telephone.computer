@@ -1,7 +1,6 @@
 package appsends_test
 
 import (
-	"context"
 	"fmt"
 	"testing"
 	"testing/synctest"
@@ -30,7 +29,7 @@ func TestASendFromThisPhoneMovesItsChatToTheTopAndReadsIt(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		testnet := &network.Connector{ID: "testnet",
-			Client: func(*bridgev2.UserLogin) bridgev2.NetworkAPI { return takingClient{} }}
+			Client: func(*bridgev2.UserLogin) bridgev2.NetworkAPI { return &network.Taker{} }}
 		c := core.New(app.Host{}.Serve(), nil, &bridge.Network{Connector: testnet, Config: config.BuildBridge()})
 		if _, err := c.Services.Lifecycle.Start(t.Context(), &corev1.StartRequest{DataDirectory: t.TempDir()}); err != nil {
 			t.Fatal(err)
@@ -85,32 +84,6 @@ func TestASendFromThisPhoneMovesItsChatToTheTopAndReadsIt(t *testing.T) {
 				describeInbox(after))
 		}
 	})
-}
-
-// takingClient is a network account that takes every message the user sends.
-type takingClient struct{ bridgev2.NetworkAPI }
-
-func (takingClient) Connect(context.Context)                           {}
-func (takingClient) Disconnect()                                       {}
-func (takingClient) IsLoggedIn() bool                                  { return true }
-func (takingClient) LogoutRemote(context.Context)                      {}
-func (takingClient) IsThisUser(context.Context, networkid.UserID) bool { return false }
-func (takingClient) GetUserInfo(context.Context, *bridgev2.Ghost) (*bridgev2.UserInfo, error) {
-	return nil, nil
-}
-
-func (takingClient) GetChatInfo(context.Context, *bridgev2.Portal) (*bridgev2.ChatInfo, error) {
-	return &bridgev2.ChatInfo{}, nil
-}
-
-func (takingClient) GetCapabilities(context.Context, *bridgev2.Portal) *event.RoomFeatures {
-	return &event.RoomFeatures{MaxTextLength: 65536}
-}
-
-func (takingClient) HandleMatrixMessage(_ context.Context, msg *bridgev2.MatrixMessage) (*bridgev2.MatrixMessageResponse,
-	error,
-) {
-	return &bridgev2.MatrixMessageResponse{DB: &database.Message{ID: "sent", Timestamp: time.Now()}}, nil
 }
 
 // describeInbox words the list as each row's place and unread count, never a title.
