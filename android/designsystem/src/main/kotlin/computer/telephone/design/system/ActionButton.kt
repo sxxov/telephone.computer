@@ -2,6 +2,7 @@ package computer.telephone.design.system
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -24,6 +25,20 @@ fun ActionButton(
     prominence: Prominence = Prominence.Primary,
     enabled: Boolean = true,
 ) {
+    ActionButtonSurface(onClick, modifier, prominence, enabled) {
+        Text(title, style = Tokens.Typography.button, textAlign = TextAlign.Center)
+    }
+}
+
+// ActionButtonSurface is the button's fill, shape and ink over its content, which an action with a mark shares.
+@Composable
+internal fun ActionButtonSurface(
+    onClick: () -> Unit,
+    modifier: Modifier,
+    prominence: Prominence,
+    enabled: Boolean,
+    content: @Composable RowScope.() -> Unit,
+) {
     val colors = TelephoneTheme.colors
     val (fill, ink) =
         when (prominence) {
@@ -43,9 +58,8 @@ fun ActionButton(
                 disabledContainerColor = colors.stateDisabledFill,
                 disabledContentColor = colors.textDisabled,
             ),
-    ) {
-        Text(title, style = Tokens.Typography.button, textAlign = TextAlign.Center)
-    }
+        content = content,
+    )
 }
 
 // How prominent an action is.
