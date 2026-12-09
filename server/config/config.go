@@ -61,6 +61,9 @@ type Config struct {
 	// APNs is the key and app the server rings iOS devices through APNs with (server/push/apns); zero when APNS_KEY is
 	// unset, and then the server rings no device through APNs.
 	APNs APNs
+	// OpenAIKey is the OpenAI project's API key, which every model call sends; empty only in dev. Only server/llm
+	// reveals it.
+	OpenAIKey sensitive.Secret
 }
 
 // Replica is where server/replica keeps the data directory's copy: a bucket, or a directory on this machine.
@@ -101,6 +104,9 @@ type variable struct {
 
 // isInBucket requires the bucket's credentials when the replica is in a bucket.
 func isInBucket(c Config) bool { return c.Replica.Bucket != "" }
+
+// isDeployed requires the variable outside dev.
+func isDeployed(c Config) bool { return c.Environment != Dev }
 
 // isNeverRequired requires nothing: unset, the server goes without what the variable gives, as its comment says.
 func isNeverRequired(Config) bool { return false }
@@ -249,6 +255,16 @@ var serverVars = []variable{
 		set: func(c *Config, v string) (err error) {
 			c.PaymentBypass, err = strconv.ParseBool(v)
 			return err
+		},
+	},
+	{
+		// The example is empty, so it loads as unset: a key shown here would be a known one, and dev may go without.
+		name: "OPENAI_API_KEY", example: "", needed: isDeployed,
+		doc: "The OpenAI project's API key, which every model call (server/llm) sends. Required outside dev; unset " +
+			"in dev, OpenAI refuses every model call, so no window becomes memories.",
+		set: func(c *Config, v string) error {
+			c.OpenAIKey = sensitive.NewSecret(v)
+			return nil
 		},
 	},
 	{

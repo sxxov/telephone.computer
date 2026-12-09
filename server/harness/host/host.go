@@ -30,11 +30,12 @@ import (
 const DevKey = sink.Sentinel
 
 // BuildEnvironment returns a staging server's environment over the data directory dir, replicated to the directory
-// replica, listening on a free local port, with more set over it.
+// replica, listening on a free local port, with more set over it. Its OpenAI API key is the sentinel, so a key that
+// reached a log or an answer fails sink's checks; no flow booted here reaches OpenAI.
 func BuildEnvironment(dir, replica string, more map[string]string) map[string]string {
 	env := map[string]string{
 		"DATA_DIR": dir, "ADDR": "127.0.0.1:0", "REPLICA": "file://" + replica, "ENVIRONMENT": "staging",
-		"PUBLIC_URL": "https://server.test",
+		"PUBLIC_URL": "https://server.test", "OPENAI_API_KEY": sink.Sentinel,
 	}
 	maps.Copy(env, more)
 	return env

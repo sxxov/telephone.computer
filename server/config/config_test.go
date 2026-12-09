@@ -15,10 +15,13 @@ import (
 	"telephone.computer/shared/sensitive"
 )
 
+// openAIKey is the tests' OpenAI API key.
+const openAIKey = "sk-proj-example"
+
 // required is every variable a staging server needs, its replica in a directory, which needs no bucket's credentials.
 var required = map[string]string{
 	"DATA_DIR": "/data", "ADDR": ":8080", "REPLICA": "file:///srv/replica/", "ENVIRONMENT": "staging",
-	"PUBLIC_URL": "https://telephone-computer-staging-v3.fly.dev",
+	"PUBLIC_URL": "https://telephone-computer-staging-v3.fly.dev", "OPENAI_API_KEY": openAIKey,
 }
 
 // bucket is a full environment whose replica is in a bucket.
@@ -27,7 +30,7 @@ var bucket = map[string]string{
 	"PUBLIC_URL":          "https://telephone-computer-staging-v3.fly.dev",
 	"REPLICA":             "s3://backups/data/",
 	"AWS_ENDPOINT_URL_S3": "https://fly.storage.tigris.dev", "AWS_REGION": "auto",
-	"AWS_ACCESS_KEY_ID": "tid_example", "AWS_SECRET_ACCESS_KEY": "tsec_example",
+	"AWS_ACCESS_KEY_ID": "tid_example", "AWS_SECRET_ACCESS_KEY": "tsec_example", "OPENAI_API_KEY": openAIKey,
 }
 
 // mergeOver returns env with more set over it.
@@ -48,12 +51,12 @@ func makeGetenv(more map[string]string) func(string) string {
 func stripSecrets(c Config) (Config, []int) {
 	lengths := []int{
 		c.Identity.DevKey.CountBytes(), c.Replica.SecretAccessKey.CountBytes(), c.Billing.AppStore.Key.CountBytes(), c.Billing.Play.Account.Key.CountBytes(),
-		c.FCM.Account.Key.CountBytes(), c.APNs.Key.CountBytes(),
+		c.FCM.Account.Key.CountBytes(), c.APNs.Key.CountBytes(), c.OpenAIKey.CountBytes(),
 	}
 	c.Identity.DevKey, c.Replica.SecretAccessKey = sensitive.Secret{}, sensitive.Secret{}
 	c.Billing.AppStore.Key, c.Billing.Play.Account.Key, c.FCM.Account.Key = sensitive.Secret{}, sensitive.Secret{},
 		sensitive.Secret{}
-	c.APNs.Key = sensitive.Secret{}
+	c.APNs.Key, c.OpenAIKey = sensitive.Secret{}, sensitive.Secret{}
 	return c, lengths
 }
 
@@ -61,6 +64,7 @@ func TestLoadReadsEveryVariable(t *testing.T) {
 	t.Parallel()
 	staging := Config{
 		DataDir: "/data", Addr: ":8080", Environment: Staging, PublicURL: "https://telephone-computer-staging-v3.fly.dev",
+		OpenAIKey: sensitive.NewSecret(openAIKey),
 	}
 	for _, tc := range []struct {
 		name string
@@ -143,7 +147,8 @@ func TestPrintingOrLoggingAConfigurationShowsNoSecret(t *testing.T) {
 	c, err := Load(func(name string) string {
 		return mergeOver(mergeOver(mergeOver(bucket, stores), apns), map[string]string{
 			"DEV_SIGN_IN_KEY": sink.Sentinel, "AWS_SECRET_ACCESS_KEY": "tsec_" + sink.Sentinel,
-			"APP_STORE_KEY": marked, "APNS_KEY": marked,
+			"OPENAI_API_KEY": "sk-" + sink.Sentinel,
+			"APP_STORE_KEY":  marked, "APNS_KEY": marked,
 			"PLAY_SERVICE_ACCOUNT_KEY": encodeServiceAccountKey(map[string]string{"client_email": "b@x.iam.gserviceaccount.com"}),
 			"FCM_SERVICE_ACCOUNT":      encodeServiceAccountKey(nil),
 		})[name]
@@ -151,8 +156,8 @@ func TestPrintingOrLoggingAConfigurationShowsNoSecret(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	printed := fmt.Sprintf("%v %+v %#v %s %s %s %v %v %s", c, c, c, c.Identity.DevKey, c.Replica.SecretAccessKey,
-		c.Billing.AppStore.Key, c.FCM, c.APNs, c.APNs.Key)
+	printed := fmt.Sprintf("%v %+v %#v %s %s %s %v %v %s %s", c, c, c, c.Identity.DevKey, c.Replica.SecretAccessKey,
+		c.Billing.AppStore.Key, c.FCM, c.APNs, c.APNs.Key, c.OpenAIKey)
 	if form, holds := sink.FindSentinel(printed); holds {
 		t.Errorf("printing the configuration shows a secret, %s: %s", form, printed)
 	}
@@ -161,8 +166,25 @@ func TestPrintingOrLoggingAConfigurationShowsNoSecret(t *testing.T) {
 	}
 	logging.New(log).Info("configured", "config", c, "identity", c.Identity, "replica", c.Replica,
 		"key", c.Identity.DevKey, "secret", c.Replica.SecretAccessKey, "billing", c.Billing, "fcm", c.FCM,
-		"apns", c.APNs)
+		"apns", c.APNs, "openai", c.OpenAIKey)
 	sink.Clean(t, log, `"msg":"configured"`)
+}
+
+// A server outside dev refuses to boot without the OpenAI API key, which every model call needs; dev boots without
+// it.
+func TestOnlyDevBootsWithoutAnOpenAIKey(t *testing.T) {
+	t.Parallel()
+	for _, env := range []Environment{Staging, Production} {
+		_, err := Load(makeGetenv(map[string]string{"ENVIRONMENT": string(env), "OPENAI_API_KEY": ""}))
+		if err == nil || !strings.Contains(err.Error(), "OPENAI_API_KEY is not set") {
+			t.Errorf("a %s Load without OPENAI_API_KEY = %v, want it refused by name", env, err)
+		}
+	}
+	c, err := Load(makeGetenv(map[string]string{"ENVIRONMENT": string(Dev), "OPENAI_API_KEY": ""}))
+	if err != nil || c.OpenAIKey.CountBytes() > 0 {
+		t.Errorf("a dev Load without OPENAI_API_KEY = %d key bytes, %v; want it loaded without a key",
+			c.OpenAIKey.CountBytes(), err)
+	}
 }
 
 // A provider whose variable is unset is not offered, and the server boots without it.
