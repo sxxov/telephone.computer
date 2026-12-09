@@ -42,6 +42,15 @@ func buildReplyabilitySchema() schemaObject {
 	return buildClosedSchema(schemaObject{{"targets", schemaObject{{"type", "array"}, {"items", target}}}})
 }
 
+// buildJudgeScoresSchema asks for one judge score per option and one for the set, v1's suggestion_scores_v1.
+func buildJudgeScoresSchema() schemaObject {
+	score := schemaObject{{"type", "integer"}, {"minimum", JudgeScoreMin}, {"maximum", JudgeScoreMax}}
+	return buildClosedSchema(schemaObject{
+		{"scores", schemaObject{{"type", "array"}, {"minItems", 1}, {"maxItems", ReplyOptionsMax}, {"items", score}}},
+		{"distinctness", score},
+	})
+}
+
 func buildTextSchema() schemaObject {
 	return buildClosedSchema(schemaObject{{"text", schemaObject{{"type", "string"}}}})
 }

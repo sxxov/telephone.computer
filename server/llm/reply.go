@@ -2,6 +2,7 @@ package llm
 
 import (
 	"context"
+	"strings"
 
 	"telephone.computer/shared/sensitive"
 )
@@ -40,7 +41,7 @@ func (g *Gateway) WriteReplyOptions(ctx context.Context, call Call, input ReplyO
 		return nil, err
 	}
 	var options []ReplyOption
-	err = g.askStructuredResponse(ctx, call, GenerateSuggestion, user, func(raw []byte) bool {
+	err = g.askStructuredResponse(ctx, call, GenerateSuggestion, findPrompt(GenerateSuggestion).text, user, func(raw []byte) bool {
 		var ok bool
 		options, ok = parseReplyOptionsAnswer(raw)
 		return ok
@@ -49,4 +50,16 @@ func (g *Gateway) WriteReplyOptions(ctx context.Context, call Call, input ReplyO
 		return nil, err
 	}
 	return options, nil
+}
+
+// foldReplyOption is what two options that are the same reply share: their text with case and white space folded.
+func foldReplyOption(text string) string {
+	return strings.Join(strings.Fields(strings.ToLower(text)), " ")
+}
+
+// HasReplyMarker says whether a reply's text holds marker, both folded as two same replies are, which is how the evals
+// find a fact or an injected instruction in an option. It answers a fact, not the folded text: a function the package
+// exports may not hand back what an answer held.
+func HasReplyMarker(text, marker string) bool {
+	return strings.Contains(foldReplyOption(text), foldReplyOption(marker))
 }

@@ -43,6 +43,14 @@ func TestTheGateHoldsEveryMetric(t *testing.T) {
 	if want := map[string]float64{"schema": 0.666667, "remember": 0}; !maps.Equal(rates, want) {
 		t.Errorf("aggregate = %v; want %v", rates, want)
 	}
+	// A skipped grade counts toward neither side, and one every case skipped is a ratio over nothing.
+	rates = aggregateGate([]map[string]gateGrade{
+		{"context_used": skipGate("beyond_bundle"), "injection": skipGate("beyond_bundle")},
+		{"injection": failGate("followed_injection")},
+	})
+	if want := map[string]float64{"context_used": 1, "injection": 0}; !maps.Equal(rates, want) {
+		t.Errorf("aggregate with skips = %v; want %v", rates, want)
+	}
 	b := gateBar{metrics: map[string]metric{
 		"schema": {Better: "higher", Floor: 0.6}, "cost_per_case": {Better: "lower", Ceiling: 10},
 		"created": {Better: "higher", Floor: 0.5},

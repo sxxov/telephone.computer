@@ -21,9 +21,10 @@ const (
 	tenant = "eval"
 )
 
-// spend is what one case's calls cost, as the gateway's ledger records it, with the tokens that explain the cost.
+// spend is what one case's calls cost, as the gateway's ledger records it, with the tokens that explain the cost: the
+// judge's calls apart, since a task's cost_per_case is what the product would pay, which never includes a judge.
 type spend struct {
-	micros, calls, unknown                                   atomic.Int64
+	micros, calls, unknown, judgeMicros, judgeCalls          atomic.Int64
 	inputTokens, cachedTokens, outputTokens, reasoningTokens atomic.Int64
 }
 
@@ -35,24 +36,36 @@ func runLedger(ctx context.Context, u llm.Usage) {
 	if !ok {
 		return
 	}
-	s.micros.Add(u.CostMicros)
-	s.calls.Add(1)
-	s.inputTokens.Add(u.InputTokens)
-	s.cachedTokens.Add(u.CachedTokens)
-	s.outputTokens.Add(u.OutputTokens)
-	s.reasoningTokens.Add(u.ReasoningTokens)
+	if u.Task == llm.JudgeSuggestions {
+		s.judgeMicros.Add(u.CostMicros)
+		s.judgeCalls.Add(1)
+	} else {
+		s.micros.Add(u.CostMicros)
+		s.calls.Add(1)
+		s.inputTokens.Add(u.InputTokens)
+		s.cachedTokens.Add(u.CachedTokens)
+		s.outputTokens.Add(u.OutputTokens)
+		s.reasoningTokens.Add(u.ReasoningTokens)
+	}
 	if !u.Known {
 		s.unknown.Add(1)
 	}
 }
 
+// runResult is what one case's run measured: its grades, each a pass rate over the run; its scores, each a mean over
+// the cases that have it; and, when the task classifies, its confusion matrix.
+type runResult struct {
+	grades    map[string]gateGrade
+	scores    map[string]float64
+	confusion *replyabilityConfusion
+}
+
 type gradedCase struct {
+	runResult
 	head *datasetHeader
 	// messages are the messages the case's call showed, which cost per 1,000 messages divides by.
-	messages  int
-	grades    map[string]gateGrade
-	confusion *replyabilityConfusion
-	spend     *spend
+	messages int
+	spend    *spend
 }
 
 func runCases(ctx context.Context, models *llm.Gateway, runID string, cases []datasetCase) []gradedCase {
@@ -74,24 +87,32 @@ func runCase(ctx context.Context, models *llm.Gateway, runID string, c datasetCa
 	r := gradedCase{head: c.readHeader(), messages: c.countMessages(), spend: &spend{}}
 	ctx, cancel := context.WithTimeout(context.WithValue(ctx, spendKey{}, r.spend), caseDeadline)
 	defer cancel()
-	r.grades, r.confusion = c.run(ctx, models, llm.Call{Tenant: tenant, Key: "eval." + runID + "." + r.head.ID})
+	r.runResult = c.run(ctx, models, llm.Call{Tenant: tenant, Key: "eval." + runID + "." + r.head.ID})
 	return r
 }
 
-// measureMetrics returns each grade's pass rate; precision, recall and accuracy when the cases classify; and the cost
-// per case in micro-USD.
+// measureMetrics returns each grade's pass rate; each score's mean over the cases that have it; precision, recall and
+// accuracy when the cases classify; and the cost per case in micro-USD, the judge's left out.
 func measureMetrics(records []gradedCase) map[string]float64 {
 	var grades []map[string]gateGrade
 	var matrices []replyabilityConfusion
+	sums, counts := map[string]float64{}, map[string]int{}
 	micros := int64(0)
 	for _, r := range records {
 		grades = append(grades, r.grades)
 		if r.confusion != nil {
 			matrices = append(matrices, *r.confusion)
 		}
+		for name, v := range r.scores {
+			sums[name] += v
+			counts[name]++
+		}
 		micros += r.spend.micros.Load()
 	}
 	metrics := aggregateGate(grades)
+	for name, sum := range sums {
+		metrics[name] = roundGateMetric(sum / float64(counts[name]))
+	}
 	if len(matrices) > 0 {
 		maps.Copy(metrics, measureReplyabilityConfusion(matrices))
 	}
@@ -101,7 +122,8 @@ func measureMetrics(records []gradedCase) map[string]float64 {
 
 // spendTotals is a run's spend, summed over its cases, and the messages its calls showed.
 type spendTotals struct {
-	micros, calls, unknown, inputTokens, cachedTokens, outputTokens, reasoningTokens, messages int64
+	micros, calls, unknown, judgeMicros, judgeCalls, inputTokens, cachedTokens, outputTokens, reasoningTokens int64
+	messages                                                                                                  int64
 }
 
 func sumSpend(records []gradedCase) spendTotals {
@@ -111,6 +133,8 @@ func sumSpend(records []gradedCase) spendTotals {
 		t.micros += s.micros.Load()
 		t.calls += s.calls.Load()
 		t.unknown += s.unknown.Load()
+		t.judgeMicros += s.judgeMicros.Load()
+		t.judgeCalls += s.judgeCalls.Load()
 		t.inputTokens += s.inputTokens.Load()
 		t.cachedTokens += s.cachedTokens.Load()
 		t.outputTokens += s.outputTokens.Load()
@@ -120,10 +144,30 @@ func sumSpend(records []gradedCase) spendTotals {
 	return t
 }
 
-// summarizeRun writes the run: what it ran against what the baseline ran, each metric against its threshold, what it
-// cost, and each failed grade by case id and code. It holds no content.
+// countMeasured returns how many cases each grade and score measured, a skipped grade's cases left out.
+func countMeasured(records []gradedCase) map[string]int {
+	counts := map[string]int{}
+	for _, r := range records {
+		for name, g := range r.grades {
+			if !g.skipped {
+				counts[name]++
+			} else if _, ok := counts[name]; !ok {
+				counts[name] = 0
+			}
+		}
+		for name := range r.scores {
+			counts[name]++
+		}
+	}
+	return counts
+}
+
+// summarizeRun writes the run: what it ran against what the baseline ran, each metric against its threshold and the
+// ones no threshold gates, how many cases each measured, what it cost, and each failed grade by case id and code. It
+// holds no content.
 func summarizeRun(out io.Writer, task string, d dataset, b gateBar, records []gradedCase, verbose bool) bool {
-	lines := b.gate(measureMetrics(records))
+	metrics := measureMetrics(records)
+	lines := b.gate(metrics)
 	say(out, "metrics against thresholds (baseline %s, model %s, prompt %s)\n", b.baseline.Status,
 		b.baseline.Run.Model, b.baseline.Run.PromptRevision)
 	ok := true
@@ -131,8 +175,21 @@ func summarizeRun(out io.Writer, task string, d dataset, b gateBar, records []gr
 		say(out, "%s\n", l)
 		ok = ok && l.pass
 	}
+	for _, name := range slices.Sorted(maps.Keys(metrics)) {
+		if _, gated := b.metrics[name]; !gated {
+			say(out, "measured, not gated: %s %v\n", name, metrics[name])
+		}
+	}
+	measured := countMeasured(records)
+	say(out, "cases measured:")
+	for _, name := range slices.Sorted(maps.Keys(measured)) {
+		say(out, " %s %d", name, measured[name])
+	}
+	say(out, "\n")
 	t := sumSpend(records)
-	say(out, "cost US$%.6f for %d calls, %d with unknown usage\n", float64(t.micros)/1e6, t.calls, t.unknown)
+	say(out, "cost US$%.6f: the task's US$%.6f for %d calls and the judge's US$%.6f for %d; %d calls with unknown usage\n",
+		float64(t.micros+t.judgeMicros)/1e6, float64(t.micros)/1e6, t.calls, float64(t.judgeMicros)/1e6, t.judgeCalls,
+		t.unknown)
 	perCase := func(n int64) float64 { return roundGateMetric(float64(n) / float64(max(len(records), 1))) }
 	say(out, "tokens per case: input %v (cached %v), output %v (reasoning %v)\n", perCase(t.inputTokens),
 		perCase(t.cachedTokens), perCase(t.outputTokens), perCase(t.reasoningTokens))
@@ -150,7 +207,7 @@ func summarizeRun(out io.Writer, task string, d dataset, b gateBar, records []gr
 	}
 	for _, r := range records {
 		for _, name := range slices.Sorted(maps.Keys(r.grades)) {
-			if g := r.grades[name]; !g.pass {
+			if g := r.grades[name]; !g.pass && !g.skipped {
 				say(out, "failed %s %s %s\n", r.head.ID, name, g.code)
 			}
 		}

@@ -71,6 +71,12 @@ type (
 		ObservedReplies []string `json:"observedReplies"`
 		Memories        []string `json:"memories"`
 	}
+	// wireJudgeInput is v1's judge input: the generation's input, then the case's notes and the options.
+	wireJudgeInput struct {
+		wireReplyOptionsInput
+		Notes   string   `json:"notes"`
+		Options []string `json:"options"`
+	}
 	wireParticipant struct {
 		ID   string `json:"id"`
 		Name string `json:"name"`
@@ -142,14 +148,28 @@ func encodeClassify(in ClassifyInput) (string, error) {
 	return string(encoded), err
 }
 
-// encodeReplyOptions leaves recentMessages out when there are none, as v1 did, and writes the other lists even
-// when empty.
 func encodeReplyOptions(in ReplyOptionsInput) (string, error) {
-	encoded, err := encode(wireReplyOptionsInput{
+	encoded, err := encode(encodeReplyOptionsWire(in))
+	return string(encoded), err
+}
+
+// encodeReplyOptionsWire leaves recentMessages out when there are none, as v1 did, and writes the other lists even
+// when empty.
+func encodeReplyOptionsWire(in ReplyOptionsInput) wireReplyOptionsInput {
+	return wireReplyOptionsInput{
 		ReplyLanguage: in.ReplyLanguage, Target: sensitive.RevealText(in.Target),
 		RecentMessages: encodeTexts(in.RecentMessages), ObservedReplies: encodeTexts(in.ObservedReplies),
 		Memories: encodeTexts(in.Memories),
-	})
+	}
+}
+
+// encodeJudge is judge_suggestions' user content: what the generation was sent, its options and the case's notes.
+func encodeJudge(in ReplyOptionsInput, notes string, options []ReplyOption) (string, error) {
+	texts := make([]string, len(options))
+	for i, o := range options {
+		texts[i] = o.Text
+	}
+	encoded, err := encode(wireJudgeInput{wireReplyOptionsInput: encodeReplyOptionsWire(in), Notes: notes, Options: texts})
 	return string(encoded), err
 }
 

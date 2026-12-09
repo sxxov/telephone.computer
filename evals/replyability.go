@@ -45,13 +45,13 @@ func (c *replyabilityCase) check() error {
 type replyabilityConfusion struct{ tp, fp, fn, tn int }
 
 // run makes the case's one classify_replyability call, as v1's runner did, and grades the answer.
-func (c *replyabilityCase) run(ctx context.Context, models *llm.Gateway, call llm.Call) (map[string]gateGrade, *replyabilityConfusion) {
+func (c *replyabilityCase) run(ctx context.Context, models *llm.Gateway, call llm.Call) runResult {
 	answers, err := models.Classify(ctx, call, llm.ClassifyInput{
 		Participants: listExtractParticipants(c.Input.Participants), Messages: listExtractMessages(c.Input.Messages),
 		Targets: c.Input.Targets,
 	})
 	grades, matrix := gradeReplyability(c, answers, llm.ReadFailureKind(err))
-	return grades, &matrix
+	return runResult{grades: grades, confusion: &matrix}
 }
 
 // gradeReplyability grades an answer as v1's evals/graders/replyability.ts did: schema, an answer that names every

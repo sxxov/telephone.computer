@@ -83,7 +83,7 @@ func (g *Gateway) Extract(ctx context.Context, call Call, input ExtractInput) (E
 		return ExtractOutput{}, err
 	}
 	var answer []writtenAnswer
-	err = g.askStructuredResponse(ctx, call, ExtractWindow, user, func(raw []byte) bool {
+	err = g.askStructuredResponse(ctx, call, ExtractWindow, findPrompt(ExtractWindow).text, user, func(raw []byte) bool {
 		var ok bool
 		answer, ok = parseExtractAnswer(raw)
 		return ok

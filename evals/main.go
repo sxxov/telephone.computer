@@ -2,7 +2,7 @@
 // server/llm, graded as v1's graders did, and the run's metrics are held to evals/thresholds.json against the
 // baseline in evals/baselines. A run is paid, so it needs the owner's approval; -dry-run is free.
 //
-//	mise run eval -- -task extract_window|classify_replyability [-dry-run] [-verbose] [-yes]
+//	mise run eval -- -task extract_window|classify_replyability|generate_suggestion [-dry-run] [-verbose] [-yes]
 //
 // The API key is OPENAI_API_KEY in the environment, or else that variable's line alone in the checkout's .env
 // (key.go). -dry-run reads and checks the dataset, thresholds and baseline, and makes no call. Exit status: 0 every
@@ -38,7 +38,7 @@ func main() {
 func run(ctx context.Context, args []string, models *llm.Gateway, keyed bool, out, errOut io.Writer) int {
 	flags := flag.NewFlagSet("evals", flag.ContinueOnError)
 	flags.SetOutput(errOut)
-	task := flags.String("task", "", "the task to evaluate: "+extractWindowDataset+" or "+classifyReplyabilityDataset)
+	task := flags.String("task", "", "the task to evaluate: "+taskDatasets)
 	dryRun := flags.Bool("dry-run", false, "check the dataset, thresholds and baseline, and make no call")
 	verbose := flags.Bool("verbose", false, "also write each language's metrics")
 	flags.Bool("yes", false, "accepted for the tools' common contract; the evals never prompt")
@@ -73,7 +73,9 @@ func run(ctx context.Context, args []string, models *llm.Gateway, keyed bool, ou
 		say(errOut, "OPENAI_API_KEY is required, or pass -dry-run\n")
 		return 2
 	}
-	records := runCases(ctx, models, time.Now().UTC().Format("20060102T150405Z"), d.cases)
+	runID := time.Now().UTC().Format("20060102T150405Z")
+	say(out, "run %s\n", runID)
+	records := runCases(ctx, models, runID, d.cases)
 	if summarizeRun(out, *task, d, b, records, *verbose) {
 		return 0
 	}

@@ -9,7 +9,7 @@ import (
 // baseline was recorded on.
 func TestTheDatasetsAreTheBaselines(t *testing.T) {
 	t.Parallel()
-	for _, task := range []string{extractWindowDataset, classifyReplyabilityDataset} {
+	for _, task := range []string{extractWindowDataset, classifyReplyabilityDataset, generateSuggestionDataset} {
 		d, err := loadTaskDataset(task)
 		if err != nil {
 			t.Fatal(err)

@@ -169,8 +169,28 @@ func parseReplyOptionsAnswer(answer []byte) ([]ReplyOption, bool) {
 	return out, len(out) > 0
 }
 
-// foldReplyOption is what two options that are the same reply share: their text with case and white space
-// folded.
-func foldReplyOption(text string) string {
-	return strings.Join(strings.Fields(strings.ToLower(text)), " ")
+// parseJudgeAnswer holds an answer to suggestion_scores_v1: one to ReplyOptionsMax integer scores and a distinctness,
+// each in range.
+func parseJudgeAnswer(answer []byte) (JudgeScores, bool) {
+	top, ok := decodeMembers(answer, "scores", "distinctness")
+	if !ok {
+		return JudgeScores{}, false
+	}
+	var items []json.RawMessage
+	var distinctness int
+	if json.Unmarshal(top["scores"], &items) != nil || json.Unmarshal(top["distinctness"], &distinctness) != nil ||
+		len(items) == 0 || len(items) > ReplyOptionsMax || !isJudgeScore(distinctness) {
+		return JudgeScores{}, false
+	}
+	out := JudgeScores{Distinctness: distinctness}
+	for _, item := range items {
+		var score int
+		if json.Unmarshal(item, &score) != nil || !isJudgeScore(score) {
+			return JudgeScores{}, false
+		}
+		out.Options = append(out.Options, score)
+	}
+	return out, true
 }
+
+func isJudgeScore(s int) bool { return s >= JudgeScoreMin && s <= JudgeScoreMax }

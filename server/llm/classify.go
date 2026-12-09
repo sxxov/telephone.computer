@@ -36,7 +36,7 @@ func (g *Gateway) Classify(ctx context.Context, call Call, input ClassifyInput) 
 		return ClassifyAnswers{}, err
 	}
 	var answer []classifyEntry
-	err = g.askStructuredResponse(ctx, call, ClassifyReplyability, user, func(raw []byte) bool {
+	err = g.askStructuredResponse(ctx, call, ClassifyReplyability, findPrompt(ClassifyReplyability).text, user, func(raw []byte) bool {
 		var ok bool
 		answer, ok = parseClassifyAnswer(raw)
 		return ok

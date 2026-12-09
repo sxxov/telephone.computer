@@ -44,6 +44,8 @@ func findPrompt(task Task) prompt {
 		file = generateSuggestionPrompt
 	case Embed, Transcribe:
 		return prompt{} // no prompt: the model takes the input alone
+	case JudgeSuggestions:
+		return prompt{} // the evals hold the judge's prompt, so what they measure stays theirs
 	}
 	return prompt{text: strings.TrimSpace(file), revision: digest.Sum(digest.PromptRevision, file)[:revisionLength]}
 }

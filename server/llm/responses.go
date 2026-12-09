@@ -38,14 +38,17 @@ type (
 	}
 )
 
-// askStructuredResponse asks task's model with the user content, and hands the answer's text to parse, which keeps the
-// typed output and says whether the answer was usable. Every call's usage goes to the ledger, whatever its outcome.
-func (g *Gateway) askStructuredResponse(ctx context.Context, call Call, task Task, user any, parse func([]byte) bool) error {
+// askStructuredResponse asks task's model with the instructions and the user content, and hands the answer's text to
+// parse, which keeps the typed output and says whether the answer was usable. Every call's usage goes to the ledger,
+// whatever its outcome.
+func (g *Gateway) askStructuredResponse(ctx context.Context, call Call, task Task, instructions string, user any,
+	parse func([]byte) bool,
+) error {
 	config := findStructuredTask(task)
 	body, err := encode(responsesRequest{
 		Model: config.model, Store: false, Background: false, Reasoning: reasoning{Effort: config.effort},
 		MaxOutputTokens: config.maxOutputTokens,
-		Input:           []inputItem{{Role: "developer", Content: findPrompt(task).text}, {Role: "user", Content: user}},
+		Input:           []inputItem{{Role: "developer", Content: instructions}, {Role: "user", Content: user}},
 		Text:            textConfig{Format: format{Type: "json_schema", Name: config.schemaName, Strict: true, Schema: config.schema}},
 	})
 	if err != nil {

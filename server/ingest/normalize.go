@@ -123,7 +123,7 @@ func readMediaText(ctx context.Context, models *llm.Gateway, c llm.Call, media M
 			return sensitive.Text{}, err
 		}
 		return quoteText(audioLabel, text)
-	case llm.ExtractWindow, llm.ClassifyReplyability, llm.GenerateSuggestion, llm.Embed:
+	case llm.ExtractWindow, llm.ClassifyReplyability, llm.GenerateSuggestion, llm.JudgeSuggestions, llm.Embed:
 	}
 	return sensitive.Text{}, errUnreadableMedia
 }

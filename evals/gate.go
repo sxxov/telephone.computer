@@ -8,24 +8,34 @@ import (
 	"slices"
 )
 
-// gateGrade is a deterministic grade: a pass, or a content-free failure code.
+// gateGrade is a deterministic grade: a pass, or a content-free failure code. A skipped grade is one the case is
+// measured by elsewhere, named by its code: it counts toward neither side of the rate.
 type gateGrade struct {
-	pass bool
-	code string
+	pass, skipped bool
+	code          string
 }
 
 var gatePass = gateGrade{pass: true, code: "ok"}
 
 func failGate(code string) gateGrade { return gateGrade{code: code} }
 
+func skipGate(code string) gateGrade { return gateGrade{skipped: true, code: code} }
+
 // roundGateMetric rounds a metric to six decimals, so thresholds compare without float noise.
 func roundGateMetric(v float64) float64 { return math.Round(v*1e6) / 1e6 }
 
-// aggregateGate turns each grade into its pass rate over the cases it applies to.
+// aggregateGate turns each grade into its pass rate over the cases it applies to. A grade every case skipped is a
+// ratio over nothing, which is 1, as measureReplyabilityConfusion's are.
 func aggregateGate(all []map[string]gateGrade) map[string]float64 {
 	passed, applied := map[string]int{}, map[string]int{}
 	for _, grades := range all {
 		for name, g := range grades {
+			if g.skipped {
+				if _, ok := applied[name]; !ok {
+					applied[name] = 0
+				}
+				continue
+			}
 			applied[name]++
 			if g.pass {
 				passed[name]++
@@ -34,7 +44,10 @@ func aggregateGate(all []map[string]gateGrade) map[string]float64 {
 	}
 	rates := map[string]float64{}
 	for name, n := range applied {
-		rates[name] = roundGateMetric(float64(passed[name]) / float64(n))
+		rates[name] = 1
+		if n > 0 {
+			rates[name] = roundGateMetric(float64(passed[name]) / float64(n))
+		}
 	}
 	return rates
 }

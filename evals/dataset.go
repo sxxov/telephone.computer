@@ -17,14 +17,21 @@ import (
 // The datasets, thresholds and baselines, as v1's evals left them. Every case is synthetic: no real person's messages.
 //
 //go:embed thresholds.json baselines/extract_window.json baselines/classify_replyability.json
+//go:embed baselines/generate_suggestion.json
 //go:embed datasets/extract_window/*.jsonl datasets/classify_replyability/*.jsonl
+//go:embed datasets/generate_suggestion/*.jsonl
 var datasetFiles embed.FS
 
-// The tasks the runner evaluates: the pipeline's two calls. v1's runner evaluates the suggestion tasks.
+// The tasks the runner evaluates: the pipeline's two calls and the suggestion's. refine_suggestion stays v1's: the
+// product has no wand (C104).
 const (
 	extractWindowDataset        = "extract_window"
 	classifyReplyabilityDataset = "classify_replyability"
+	generateSuggestionDataset   = "generate_suggestion"
 )
+
+// taskDatasets names the tasks for -task and its errors.
+const taskDatasets = extractWindowDataset + ", " + classifyReplyabilityDataset + " or " + generateSuggestionDataset
 
 // casesPerLanguage is the fewest cases a language has per task, so one case moves a rate by about 3%.
 const casesPerLanguage = 30
@@ -51,12 +58,12 @@ type datasetHeader struct {
 }
 
 // datasetCase is one case of a task: its id, language and tags; what its expectation must hold beyond its keys; and its
-// call, graded.
+// calls, graded.
 type datasetCase interface {
 	readHeader() *datasetHeader
 	check() error
 	countMessages() int
-	run(ctx context.Context, models *llm.Gateway, call llm.Call) (map[string]gateGrade, *replyabilityConfusion)
+	run(ctx context.Context, models *llm.Gateway, call llm.Call) runResult
 }
 
 // dataset is one task's cases, and the digest of the files they came from, which a baseline names.
@@ -71,8 +78,10 @@ func loadTaskDataset(task string) (dataset, error) {
 		return loadDataset[extractCase](task)
 	case classifyReplyabilityDataset:
 		return loadDataset[replyabilityCase](task)
+	case generateSuggestionDataset:
+		return loadDataset[suggestionCase](task)
 	}
-	return dataset{}, fmt.Errorf("-task is %s or %s", extractWindowDataset, classifyReplyabilityDataset)
+	return dataset{}, fmt.Errorf("-task is %s", taskDatasets)
 }
 
 // loadDataset reads a task's files, one per language the product understands (llm.Languages), one case a line, as

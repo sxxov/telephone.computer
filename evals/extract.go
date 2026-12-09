@@ -120,9 +120,9 @@ func (c *extractCase) buildInput() llm.ExtractInput {
 }
 
 // run makes the case's one extract_window call, as v1's runner did, and grades the answer.
-func (c *extractCase) run(ctx context.Context, models *llm.Gateway, call llm.Call) (map[string]gateGrade, *replyabilityConfusion) {
+func (c *extractCase) run(ctx context.Context, models *llm.Gateway, call llm.Call) runResult {
 	out, err := models.Extract(ctx, call, c.buildInput())
-	return gradeExtract(c, out, llm.ReadFailureKind(err)), nil
+	return runResult{grades: gradeExtract(c, out, llm.ReadFailureKind(err))}
 }
 
 // gradeExtract grades an answer as v1's evals/graders/extract-window.ts graded the raw answer: every grade but

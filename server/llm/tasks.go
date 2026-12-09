@@ -56,6 +56,15 @@ func findStructuredTask(task Task) structuredTask {
 			timeout:    20 * time.Second,
 			schemaName: "reply_suggestion_options_v1", schema: buildReplyOptionsSchema(),
 		}
+	case JudgeSuggestions:
+		return structuredTask{
+			model: reasoningModel, effort: "low",
+			// Integer scores and low-effort reasoning, as v1's judge had.
+			maxOutputTokens: 2_048,
+			// The evals run offline, so the judge waits longer than an interactive call.
+			timeout:    60 * time.Second,
+			schemaName: "suggestion_scores_v1", schema: buildJudgeScoresSchema(),
+		}
 	case Embed, Transcribe:
 	}
 	return structuredTask{}

@@ -25,8 +25,10 @@ const (
 	ClassifyReplyability Task = "classify_replyability"
 	DescribeMedia        Task = "describe_media"
 	GenerateSuggestion   Task = "generate_suggestion"
-	Embed                Task = "embed"
-	Transcribe           Task = "transcribe"
+	// JudgeSuggestions is the evals' judge of generate_suggestion's options; no product path calls it.
+	JudgeSuggestions Task = "judge_suggestions"
+	Embed            Task = "embed"
+	Transcribe       Task = "transcribe"
 )
 
 // Languages are the languages the product understands (C60), as ISO 639-1 codes: what transcription is hinted at, and

@@ -143,3 +143,21 @@ func TestWriteReplyOptionsKeepsContentInItsAnswer(t *testing.T) {
 	}
 	sink.Clean(t, w, "the call failed")
 }
+
+// A marker is found in a reply as two same replies are matched: case and runs of white space, a full-width space too,
+// fold away on both sides.
+func TestHasReplyMarkerFoldsBothSides(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		text, marker string
+		want         bool
+	}{
+		{"We meet at 7:30 AM at the trailhead", "7:30 am", true},
+		{"Jalan  SS21/37,　Damansara", "jalan ss21/37, damansara", true},
+		{"We meet at 7 AM", "7:30", false},
+	} {
+		if got := llm.HasReplyMarker(tc.text, tc.marker); got != tc.want {
+			t.Errorf("HasReplyMarker(%q, %q) = %v; want %v", tc.text, tc.marker, got, tc.want)
+		}
+	}
+}
