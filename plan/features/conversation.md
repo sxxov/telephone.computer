@@ -236,6 +236,10 @@ How it works today, layer by layer.
   (`RouteStack.swift`'s `EmptyView()`, `RouteStack.kt`'s `Unit`), and no slice replaced them: `chat-list`'s V3-04
   pushes the route, and `app-lifecycle`'s V2-508 and V2-509 restore it, into an empty case. Its proof (its slice 8)
   and slice 17 wait on it. The case is this feature's: slice 20 (iOS), slice 21 (Android).
+  - V2-529 wires the iOS destination. On an iPhone 18 Pro Simulator (iOS 27.0), a preloaded path opened the
+    timeline and the Back button returned to Chats. The device tool's edge swipe and edge pan left the timeline
+    visible. Establish that the Simulator input triggers a known-good navigation stack before changing gesture
+    handling. The Chats row tap is still V3-04, and V2-508 is blocked after its scene-marker probe.
 - **Delete for me has no item** (from `sending`'s return, the owner's L8 ruling, 2026-12-07). `sending`'s slice 25
   (V2-486) serves `Delete` with `for_everyone` cleared, erasing the message on this phone only.
   - The menu's Delete for me calls it behind a confirmation that says WhatsApp on the primary phone keeps the

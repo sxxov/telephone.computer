@@ -236,6 +236,10 @@ V2-222) built it.
       proposal.
     - (3) §5.5's Session row lands in slice 3's schema commit (V2-218); §5.7's hosts and T1's line in slice 8.
   - Built (2026-12-08): the native half (V2-218, V2-222; Design, "Core"). The web half is slice 8 (V2-224).
+  - V2-224 evidence (2026-12-09): Google's installed-app redirect appendix describes custom-scheme
+    deprecation broadly. Its iOS redirect parameters and iOS integration guide still specify the reversed
+    client ID, and Google's published iOS SDK uses it with `/oauth2callback` in the code flow.
+    The core tests use a stub token endpoint. Slice 11 remains the first proof with the staging iOS client ID.
 - **The dev provider must not ship in a staging build** (V3-02's Notes asked for it). A build that holds staging's
   `DEV_SIGN_IN_KEY` can sign in as any dev account there. That includes a build on the owner's iPhone, which is how
   far V1-23's build travels. Redesign: local dev only (Design, slice 6, V2-223). Staging is reached from the app with
@@ -567,6 +571,23 @@ V2-222) built it.
   first (option (a) above makes that safe).
   - Decided (feature owner, 2026-12-07): it moves. Slice 19 hands the copy to Run, which sends it once, bounded, so
     `Start` waits on no call; the `app-lifecycle` owner reviews the `Start` change.
+- **Built (V2-405): a leftover sign-out cut off by Run's end is sent again** (for the `memories` owner, who reviews
+  Run). The ticket says Run sends the copy once and drops it. The audit's catchall rule forbids dropping the call's
+  error, and `core/sync` has no logger, so Run gives the error one meaning: a send cut off by Run's own context
+  (`Background`) got no answer, so Run keeps the copy and the next `Foreground`'s Run sends it. An answer of any kind,
+  or a timeout at `callOverhead`, drops it. A resend is harmless: it carries the explicit old token, and a refusal
+  ends nothing on the device. To reverse it, drop the put-back in `core/sync/run.go` and log the error from a logger
+  the windows are given.
+- **After V2-405, a `Start` that fails after the leftover delete loses the copy** (V2-405, for the feature owner).
+  Three paths lose it, each leaving the old device row revocable by hand, as an Android reinstall does:
+  - A missing data directory also stats core.sqlite as absent, so `Start` deletes the token before `store.Open`
+    fails. Such a directory has lost the data anyway.
+  - A `store.Open` or bridge failure after the delete.
+  - A keychain that deletes the token but refuses the provider's delete fails `Start` and leaves a stray provider,
+    which reads as `SIGNED_OUT` because the token decides. The tests' keychain cannot refuse the provider alone
+    (`Keep` sees the token only), so this path is untested.
+  - Design's file list (the `core/lifecycle/lifecycle.go` line) still names `endLeftoverSession`, which is gone:
+    `Start` calls `coresync.TakeLeftoverToken`, and Run sends `Client.SignOutToken`.
 - **A refusal outside Run waits for Run** (V2-221). The interceptor hands any refused call's end to Run, which runs only
   in the foreground: a `Wake` pass refused in the background ends the session at the next `Foreground`, and a process
   that dies first forgets the refusal until the next refused call. A refusal that lands in the instant between a token

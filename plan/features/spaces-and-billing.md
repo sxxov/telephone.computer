@@ -148,8 +148,12 @@ screen shows. Split off, billing would be a paywall with no Space, and the Space
   frame (its slices 16 and 17).
 - Remember this in a chat with no Space (V2-354) and chat info's "Add to a Space" open one assign sheet. It lists the
   person's Spaces, each with a switch for this chat, then New Space, which comes back with the chat assigned.
-- First run's First Space (`first-run`'s order, ruled (a)) pushes the same New Space route. There is one creation
-  flow.
+- First run's First Space (`first-run`'s order, ruled (a)) opens the same New Space flow. There is one creation flow.
+  First run cannot push its route (it is drawn instead of `RouteStack` until `DONE`, and no feature module imports
+  another), so the flow takes what to do at its end from its caller: `RouteStack`'s `NewSpace` shows the Space screen
+  (the default), and first run's root hands First Space a New Space that ends back in first run (`first-run`'s slice
+  16). Agreed with `first-run`'s line, "`spaces-and-billing` (mine too)": the screens, calls and copy are the same
+  from either door, and leaving Plan with "Not now" leaves a free Space from either.
 - A chat may be in several Spaces (SP-2; `space_assignments`, a row per Space and chat). The assign sheet is a list of
   switches, not a picker. `ChatRow` carries a list of (key, name). The Space that pays is the one the chat was
   assigned to first among paid ones (C48; `authz.Process`'s Grant names it), and the others reuse its memories with
@@ -157,7 +161,12 @@ screen shows. Split off, billing would be a paywall with no Space, and the Space
 
 **A Space starts free** (SP-1, SP-2, BI-1; owner, 2026-12-08: "it should start off as a free space, the link should
 be minted then. the payment screen only upgrades the space").
-- `Create` takes no plan. The Space is `PLAN_FREE`, unpaid, with no gift; its link is minted during creation.
+- `Create` takes no plan. The Space is `PLAN_FREE`, unpaid, with no gift; its link is minted during creation: the
+  core's `CreateSpace` calls the server's `Create`, then `CreateLink`, and answers the link, so the app makes one call
+  and never holds a Space with no link. A retry on the same id mints a fresh link over the lost one (`SetLink` keeps
+  one a Space). The server's `Create` answers nothing new.
+- `Space.entitlement` is absent while a Space is unpaid (free or lapsed), and present with no `until` for a grant with
+  no end (the bypass, Enterprise); `SpaceUsage.state` reads unpaid for both, and the plan tells free from lapsed.
 - `PLAN_FREE`'s options hold what a free Space gets, so the owner's answer to SP-1's Pending is one schema edit and no
   code. Meanwhile (What is wrong): one seat (its owner), no monthly messages, no gift, not sold.
 - Unpaid, it gets no server AI and funds no chat (authz, as built). Requests through its link wait: `RequestToJoin` is
@@ -166,11 +175,27 @@ be minted then. the payment screen only upgrades the space").
   bypass case of `Purchase` naming the plan, honoured only for a user V2-219 allows. One door upgrades a Space.
 - A lapsed Space keeps its last plan and reads unpaid; the app tells it from a free one by the plan.
 
+**Enterprise is set by hand, per contract** (owner, 2026-12-07, L75a: "its monthly quota set per contract", provisioned
+by an operator; 5,000,000 stays the default).
+- No app shows or sets it: the Plan screen hides Enterprise, and no `SpaceService` or `BillingService` call grants it.
+- The by-hand setting lives in control.db, on the Space: `spaces.month_quota`, empty for every Space but an
+  Enterprise one with a contract number, and empty meaning `Plan`'s `monthly_memorised_messages` option (5,000,000
+  for Enterprise). One function gives a Space's monthly quota, which admission and `SpaceUsage.month_quota` both call
+  (V2-440's Notes), so a contract changes one row and no code.
+- The operator's step: for each deal, run the server binary's provisioning command on the Fly machine over
+  `fly ssh console`, naming the Space, the contract's monthly quota and its end (or none). It makes the Space
+  Enterprise, grants its entitlement and sets the quota in one control.db transaction through `server/authz` (the one
+  door for entitlements), sets the gift once by V2-390's function, and bumps the members. The same command changes
+  the quota or ends the contract. No runbook exists, so the command's own usage text is the step, and RFC §7.10 names
+  the command.
+- This is slice 28, behind its Chief architect line (RFC §7.7's billing and §7.10's operations gain an operator
+  command), so it is not carded yet.
+
 **New Space: four screens, then the store's sheet** (the owner's (a), 2026-12-07, with the 2026-12-08 ruling).
 1. **Choose Chats.** Select All first, then every chat, as Chats orders them. Continue stays disabled until one is
    chosen (SP-2). Deselecting one under Select All switches to the explicit list.
 2. **Name.** The name (1 to 64 characters, as `space.proto` bounds it) and the icon's colour, with the initial shown
-   live. Continue creates the free Space (`CreateSpace`) and mints its link (`CreateInviteLink`). The person's own
+   live. Continue calls `CreateSpace` once, which creates the free Space and answers its minted link. The person's own
    name was asked in first run's About You (`first-run`'s (a)), so this screen does not ask it.
 3. **Invite.** The link, its expiry, Share (the system share sheet) and SP-5's "Anyone with the link can ask to join".
    Continue goes on; the link stays on the Space screen.
@@ -184,19 +209,24 @@ be minted then. the payment screen only upgrades the space").
    Below them: Restore purchases (BI-7). The Enterprise row stays hidden (owner, 2026-12-07). Buy calls the core's
    `BeginPurchase`, then the store's sheet, then `FinishPurchase`. "Not now" leaves the Space free.
 
-Then the Space screen opens.
+Then the flow calls the end its caller gave it: from `RouteStack` the Space screen opens; from First Space, first run
+goes on.
 
 **The Space screen** (SP-6). Top to bottom:
 - name and icon, editable by the owner and admins;
 - the link card: Share, the link's expiry, Revoke;
 - pending requests, to the owner and admins: name, "asked 2 h ago", Accept and Decline. With no free seat (a free
   Space, or a full one) Accept says the Space needs an upgrade, and the owner sees Upgrade;
-- members: name with initials (ID-4: no photo in v1), role and joined date. A member's row opens role, remove and
-  transfer, as SP-6 allows the caller;
+- members: name with initials (ID-4: no photo in v1), role and joined date. The initials are the core's, beside the
+  name in `ObserveSpaces`, by `core/store/initials.go`'s one rule, as every avatar's are; no app derives them. A
+  member's row opens role, remove and transfer, as SP-6 allows the caller;
 - usage, to every member: the state, the month's messages left of the quota, the gift left and the reset date; seats
   used of seats to owners and admins. It shows free with Upgrade, the downgrade banner (BI-3), and the paused or
   lapsed state;
-- `memories`' import row (its slices 21 and 22), in the slot this screen keeps for it;
+- `memories`' import row, in the slot this screen keeps for it between usage and the plan controls: an empty, named
+  place in the Spaces module, which `memories`' V2-514 (iOS) and V2-515 (Android) fill with `MemoryImportRow` and its
+  model over `ObserveMemoryImport(space_id)` and this feature's `PauseHistory`, `ResumeHistory` and
+  `ContinueHistory`. The row shows only when the import's status is not none;
 - Change plan (the owner), Restore purchases;
 - Leave, or for the owner, Delete. Transfer's confirmation says the new owner must subscribe and the old subscription
   be cancelled (SP-6).
@@ -273,14 +303,18 @@ optional allowance), `memories` slice 20's status, and RFC §7.8's "usage *state
   (`fact.replaces`).
 
 **The core: one `SpaceService`** (`schema/core/v1/space.proto`, `core/space`, by `add-core-service`).
-- `ObserveSpaces()` streams the held state's Spaces, members' and requesters' names, and usage, and wakes on the held
-  state's write. It reads through `core/store/spaces.go`, never a second parse.
+- `ObserveSpaces()` streams the held state's Spaces, members' and requesters' names and initials, and usage, and
+  wakes on the held state's write. It reads through `core/store/spaces.go`, never a second parse, and that reader
+  makes the initials with `core/store/initials.go`, as the inbox's rows get theirs. It carries no `HistoryImport`:
+  the import's status reaches the app only through `memories`' `ObserveMemoryImport`, and a paused import shows here
+  as `SpaceUsage.state`.
 - Commands proxy the server and refresh `GetState` at once (`RefreshState`), so the screen moves without waiting for a
   doorbell:
-  - `CreateSpace` (free; New Space mints the id once when it opens, and the server's `Create` is idempotent on it,
-    so a retry after a lost answer is the same Space), `UpdateSpace`, `DeleteSpace`;
+  - `CreateSpace` (free, answering its link; New Space mints the id once when it opens, and the server's `Create` is
+    idempotent on it, so a retry after a lost answer is the same Space), `UpdateSpace`, `DeleteSpace`;
   - `AssignChats`, `UnassignChats`, `SetSelectAll`;
-  - `CreateInviteLink`, which answers the whole URL, and `RevokeInviteLink`;
+  - `CreateInviteLink`, which answers the whole URL (the Space screen's new link after a revoke or expiry), and
+    `RevokeInviteLink`;
   - `RequestToJoin(token)`, answering the Space's id and name;
   - `AcceptJoinRequest`, `DeclineJoinRequest`;
   - `Leave`, `RemoveMember`, `SetRole`, `TransferOwnership`;
@@ -293,7 +327,9 @@ optional allowance), `memories` slice 20's status, and RFC §7.8's "usage *state
 - `ios/Packages/Features/Spaces` and `android/feature/spaces` hold the Spaces list, New Space, the Space screen, the
   assign sheet and Join.
 - Routes `Spaces`, `Space(space_id)`, `NewSpace` and `JoinSpace(space_id)` join `routes.proto`, and each app's
-  `RouteStack` draws them.
+  `RouteStack` draws them. `Space(space_id)` is also the route a join request's notice opens.
+- New Space's flow takes its end from its caller (Where a Space is reached), so first run can host it without a
+  route.
 - The UI says "Space" for a Space, free or paid, and "group" only for a source group (SP-7). Titles are Title Case.
 
 **Boundaries.**
@@ -305,7 +341,12 @@ optional allowance), `memories` slice 20's status, and RFC §7.8's "usage *state
 - `history-ring`'s drawer shows `history_left` and the confirmation's Space name. `suggestions` owns the cache's
   revocation on Assign, Unassign and membership (V2-381).
 - `sign-in` owns `SessionService`, the bypass's id check (V2-219) and `SetName` (V2-444). I own `sign-in` too.
-- `notifications` owns the notify pass and its host call; slice 23 needs a non-chat notification from it.
+- `notifications` owns the notify pass, its notices (V2-493) and their drawing (V2-506 on iOS; its slice 13 on
+  Android). Slice 23 (V2-539) is a producer: it hands the pass the whole set of pending join requests this person may
+  answer.
+- `first-run` (mine too) hosts New Space from First Space with its own end.
+- Initials are the core's (`core/store/initials.go`), for members and requesters as for `settings-and-devices`'
+  header (V2-523).
 - `account-erasure` owns the deletion screen. A Space owner's refusal there links to this feature's Space screen.
 
 ## What is wrong
@@ -366,7 +407,7 @@ optional allowance), `memories` slice 20's status, and RFC §7.8's "usage *state
   - `notifications`' host call is `PlatformHost.PostNotifications(chats)`: each item is a chat with lines, and a tap
     opens `Route.conversation`. A request is no chat, and its tap opens `Route.space`.
   - For `notifications`' owner: does the notify pass take a second kind of item (a title, one line, a route), or do
-    you want another shape? Slice 23 is carded on your answer, needing your notify pass (V2-337); V4-02 waits on it.
+    you want another shape?
   - Answered (ios-engineer, `notifications`, 2026-12-08): yes, a second kind of item, a notice. The CN-5 reminder
     shares it. Shape, in `plan/features/notifications.md` Design 4 ("Notices"):
     - A notice has a key that replaces on re-post, a `routes.v1.Route` its tap opens, and a typed kind (join
@@ -380,6 +421,27 @@ optional allowance), `memories` slice 20's status, and RFC §7.8's "usage *state
     - Delivery: requests arrive on a server-change doorbell (FCM `NORMAL`, iOS background). In Doze a request may wait
       for a window, and after an iOS force-quit it shows at the next launch. Ringing it as an alert would be a server
       change and an Owner question here.
+  - Answered (ftue-growth-specialist, 2026-12-09): taken as shaped. Slice 23 is V2-539, needing V2-493 and V2-448
+    (the held state's requests, with names); the `Space` route comes with V2-447. V4-02 needs V2-539 and V2-506; its
+    Android half waits on `notifications`' slice 13. Decided, to revert if the owner disagrees: a request rides the
+    doorbell's delay in v1, since it is less urgent than a message and an alert would be a server change; the proof
+    records the delay.
+- **The free Space changes RFC rows and schema the chief architect has not ruled** (raised 2026-12-09, below).
+  - Evidence: RFC §1's summary says Spaces are "paid and store-billed"; §7.7's bypass "checks the account's own id" at
+    creation; §7.9's `BillingService` is `VerifyPurchase` and `Restore` with no bypass case. `space.proto` has no
+    `PLAN_FREE`, its `Entitlement` comment reads unset `until` as the bypass's grant, and `CreateRequest.plan` is
+    required.
+  - V2-446 was carded before the line, so it is blocked until the ruling; everything after it waits on it by needs.
+- **Enterprise's per-contract quota has no home and no way in** (owner, 2026-12-07, L75a).
+  - Evidence: `PLAN_ENTERPRISE`'s option is 5,000,000 for every Enterprise Space; `CreateRequest`'s comment says
+    "Enterprise is an operator's to provision", and nothing provisions it: `server/cmd/server` has no operator
+    command, and no `SpaceService` call grants a plan.
+  - Redesign: Design, "Enterprise is set by hand, per contract": `spaces.month_quota` and an operator command.
+    Slice 28, behind its Chief architect line below.
+- **Initials had two possible owners.** V2-443 said the apps draw initials "by their own rule", which would write the
+  rule in Swift and Kotlin beside the core's `core/store/initials.go`. Settled with `settings-and-devices`' line ("The
+  header's initials had no source"): the core gives a member's and a requester's initials beside the name in
+  `ObserveSpaces` (V2-447, V2-448); V2-443, V2-452 and V2-457 say so.
 - **Kept, with the reason.**
   - Space colours stay the creator's pick (C135).
   - Create before upgrading: a free Space exists so its link can be shared during creation (the ruling), and
@@ -392,6 +454,18 @@ optional allowance), `memories` slice 20's status, and RFC §7.8's "usage *state
     V2-444, needing slice 5's V2-443; card the header needing V2-444. `sign-in.md`'s slice 20 still reads "not
     carded" until that file's next session.
   - `chat-list`: slice 9 is V2-448, so the Space pills can be cut on `ObserveSpaces`.
+- **Hand-offs answered (2026-12-09).**
+  - `first-run` ("`spaces-and-billing` (mine too)"): agreed. New Space takes its end from its caller, its default the
+    Space screen (V2-451, V2-456 build it), and first run's root hands First Space a New Space that ends back in first
+    run (`first-run`'s slice 16). Screens, calls and copy do not change. Leaving its Plan with "Not now" leaves a free
+    Space, which `first-run.md` says at its next session.
+  - `memories` ("Line for `spaces-and-billing`'s owner (2026-12-09)"): the slot needs no other shape. V2-452 and
+    V2-457 keep it empty and named between usage and the plan controls, and V2-514 and V2-515 fill it inside the
+    Spaces module. `ObserveSpaces` drops `HistoryImport`, so the import's status has one source for the app,
+    `ObserveMemoryImport`.
+  - `settings-and-devices` ("The header's initials had no source"): agreed; the core gives Space members' initials
+    (What is wrong, "Initials had two possible owners"). As `sign-in`'s owner I leave V2-523 as carded, after V2-444.
+  - `notifications` (slice 23): above, under "A join request's notification is not a chat's".
 
 Owner: SP-2 lists creation's steps as chats, name, invites, plan, and the mock-up v5 you approved had invites before the plan. (a) As written: invites are collected before paying, held on the phone, and sent once the plan activates, and Personal shows an invite step it cannot use. (b) Mine: chats, name, plan and Buy, then the Space screen opens with Invite people first; 3 screens instead of v1's 7. (c) Plan first, then chats and name. Undo: one screen moves in each app's flow. Meanwhile (b).
 Ruled (owner, 2026-12-07): (a), as SP-2 and the approved mock-up: chats, name, invites, plan; invites are held on the phone until the purchase. Not the recommended pay-first order (b), which was the meanwhile.
@@ -441,6 +515,10 @@ Chief architect: the Select All freeze in `server/authz` (slice 3) is RFC §7.6 
 Ruled (chief architect, 2026-12-08): conformance, as you read it. RFC §7.6 says "Deselecting one chat writes the explicit list in one transaction, which freezes it", and C12 says Select All takes in future chats until one is deselected. The refusal (`spaces.ErrSelectAll`) was a stopgap while the server could not list a person's chats, which V2-344 and V2-343 end. The freeze takes the chats the server holds registered at that instant, so V2-391's needs stand, and its done condition should add that a chat registered after Select All was turned on stays assigned through the freeze. No RFC change.
 Answered (ftue-growth-specialist, 2026-12-08): V2-391's Done when has the case.
 
+Chief architect: a Space starts free (owner, 2026-12-08; C134, SP-1 and BI-1 amended). The RFC and schema rows it moves, all in V2-446's schema commit: (1) RFC §1's summary, "paid and store-billed, one subscription per Space", becomes "free to start; one store subscription per Space upgrades it" (memories still come only from a paid Space, as the line above it says). (2) §7.6's Reads keep "an active entitlement", so a free Space gets no server AI and funds no chat, the meanwhile of SP-1's Pending; its link and join requests work as for any Space, and Accept needs a free seat, which a free Space's one seat (its owner) never has. (3) §7.7's bypass upgrades at the plan screen, not at creation: a staging case of `VerifyPurchase`'s `Purchase` naming the plan, honoured for V2-219's allowed users only, so one door upgrades a Space and the gift is set by one function. (4) §7.9: `SpaceService.Create` takes no plan; `BillingService` is `VerifyPurchase` (a store proof, or staging's bypass case), `Restore` and `ListPlans` (ruled, with `bypass` added). (5) Schema: `PLAN_FREE` appended with its meanwhile options (1 seat, 0 messages, 0 gift, not sold), so the owner's SP-1 answer is one edit; `CreateRequest.plan` reserved; `Space.entitlement` absent means unpaid (free or lapsed) and present with no `until` a grant with no end, and `Entitlement`'s comment says so; `SpaceUsage.state` unpaid covers both, and the plan tells them apart. (6) No server answer carries the link: the core's `CreateSpace` calls `Create` then `CreateLink` and answers it, and a retry mints a fresh link over the lost one, since `Create` keeps only the token's digest. V2-446 is blocked until this is ruled.
+
+Chief architect: Enterprise's monthly quota is set per contract by hand (owner, 2026-12-07, L75a; C134). `spaces.month_quota INTEGER` (a new control migration; empty means `Plan`'s option, 5,000,000 for Enterprise), read by one function that admission and `SpaceUsage.month_quota` both call. Set by an operator command of the server binary, run on the Fly machine over `fly ssh console`: it names the Space, the quota and the contract's end (or none), and in one control.db transaction through `server/authz` makes the Space Enterprise, grants or ends its entitlement, sets the quota, sets the gift once and bumps the members. No API method and no app UI, so no Connect row and no §8.3 boundary beyond the command's flags, which it validates. RFC §7.7's billing gains "Enterprise is granted by an operator command, its quota per contract", and §7.10 names the command. Slice 28 is carded on the ruling.
+
 ## Slices
 
 Every slice reads this file first; each ticket holds its recipe, files, done condition and what must not change.
@@ -452,11 +530,13 @@ authz, billing or custody are `risk: high` (Opus); the rest run on the small mod
 **Build order** (ranked in this order). Carded 2026-12-06: 1 V2-390, 3 V2-391. Carded 2026-12-08: 26 V2-439, 2
 V2-440 and V2-441, 4 V2-442, 5 V2-443 (with `sign-in`'s V2-444), 7 V2-445, 27 V2-446, 8 V2-447, 9 V2-448, 10 V2-449,
 11 V2-450, 13 V2-451, 15 V2-452, 14 V2-453, 12 V2-454, 16 V2-455, 19 V2-456, 21 V2-457, 20 V2-458, 18 V2-459, 22
-V2-460, 24 V2-461; 25 is V4-02, blocked on the uncarded below. Dropped: V2-392, V2-393.
-- Ready now: 1, 26, 7 and 4. The rest wait on tickets, not questions.
+V2-460, 24 V2-461; 25 is V4-02, blocked on the uncarded below. Carded 2026-12-09: 23 V2-539. Dropped: V2-392,
+V2-393.
+- Ready now: 1, 26, 7 and 4. 27 (V2-446) is blocked on its Chief architect line (the free Space), and 8 onward wait on
+  it by needs. The rest wait on tickets.
 - Shared files are sequenced by needs: `space.proto` and `authz/spaces.go` run 1, 26, 2, 5; `Create` and billing run
   1, V2-219, 7, 27; the iOS package is made by 13 and the Android module by 19, so every other app slice needs them.
-- Not carded: 6 (waits on SP-1's Pending), 17 (waits on O-6), 23 (waits on `notifications`' answer).
+- Not carded: 6 (waits on SP-1's Pending), 17 (waits on O-6), 28 (waits on its Chief architect line).
 
 1. **The gift and the store's period.** V2-390. server-engineer, Opus, `risk: high`. `memories`' V2-403 waits on
    it. The gift's set-once is one function, which 27 calls again at the bypass's upgrade.
@@ -481,8 +561,8 @@ V2-460, 24 V2-461; 25 is V4-02, blocked on the uncarded below. Dropped: V2-392, 
 11. **The core: one purchase at a time.** V2-450. core-engineer, Opus, `risk: high`. Needs 9.
 12. **iOS: chat info's Space section and the assign sheet.** V2-454. chat-ux-engineer, Sonnet. Needs 13 and
     `media-and-chat-info`'s V2-315. V2-354's offer then opens it.
-13. **iOS: New Space** (four screens; makes `ios/Packages/Features/Spaces`). V2-451. chat-ux-engineer, Sonnet. Needs
-    10 and 11.
+13. **iOS: New Space** (four screens; makes `ios/Packages/Features/Spaces`; its end given by its caller, for
+    `first-run`'s First Space). V2-451. chat-ux-engineer, Sonnet. Needs 10 and 11.
 14. **iOS: the Spaces list and Settings' row.** V2-453. chat-ux-engineer, Sonnet. Needs 13 and V2-366.
 15. **iOS: the Space screen.** V2-452. chat-ux-engineer, Sonnet. Needs 13. `memories`' slice 21 places its row in it.
 16. **iOS: joining by link** (the `telephonecomputer` scheme). V2-455. chat-ux-engineer, Sonnet. Needs 15 and 4.
@@ -498,17 +578,27 @@ V2-460, 24 V2-461; 25 is V4-02, blocked on the uncarded below. Dropped: V2-392, 
 21. **Android: the Space screen.** V2-457. android-engineer, Sonnet. Needs 15 and 19. `memories`' slice 22 places its
     row in it.
 22. **Android: joining by verified App Link.** V2-460. android-engineer, Sonnet. Needs 16, 21 and 4.
-23. **A join request tells the owner and admins** (owner, 2026-12-07). Not carded: waits on `notifications`' answer
-    (What is wrong). core-engineer, Sonnet: the core's held-state diff raises one notification per new request ("Aisha
-    asked to join Family") through the notify pass, whose tap opens `Space(space_id)`; a core flow test of one
-    notification per request across two refreshes, and none for the requester. Needs 15, 21 and V2-337.
+23. **A join request tells the owner and admins** (owner, 2026-12-07). V2-539. core-engineer, Sonnet. A producer of
+    `notifications`' notices: on each held-state write it hands `core/notify`'s sync function (V2-493) the whole set
+    of pending requests, each keyed `join/<space_id>/<user_id>`, of the join request kind (the person's and the
+    Space's names) and opening `Space(space_id)`; a core flow test of one notice per request across two refreshes,
+    its removal once answered, and none for a member or the requester. Needs V2-493 and 9 (V2-448). iOS draws it by
+    V2-506; Android by `notifications`' slice 13, uncarded.
 24. **Android: Play Billing: buy, change plan, restore, acknowledge.** V2-461. android-engineer, Opus, `risk: high`.
     Needs 11, 19, 21 and O-7.
 25. **The Outcome's evidence.** V4-02, rewritten; gate G5. ftue-growth-specialist with the device-lab-engineer, the
-    android-engineer and the art director. Needs every carded slice but 17, V2-219, V2-381 and O-7; blocked until
-    `sign-in` slice 11, `memories` slices 21 and 22, and slice 23 are carded and join its needs.
+    android-engineer and the art director. Needs every carded slice but 17 (23's V2-539 included), V2-219, V2-381,
+    `memories`' V2-514 and V2-515, `notifications`' V2-506 and O-7; blocked until `sign-in` slice 11 (O-18) and
+    `notifications`' slice 13 (Android's notices) are carded and join its needs.
 26. **Invites are the link alone: the email invite and the email digest are deleted.** V2-439. server-engineer with
     the contracts engineer (reserved names first), Opus, `risk: high` (identity, authz and a custody deletion).
 27. **A Space starts free, and the plan only upgrades it.** V2-446. server-engineer with the contracts engineer,
     Opus, `risk: high`. `PLAN_FREE` with the meanwhile's options; `Create` without a plan; the bypass as a case of
-    `Purchase`, for V2-219's allowed users. Needs 1, V2-219 and 7.
+    `Purchase`, for V2-219's allowed users. Needs 1, V2-219 and 7. Blocked until the chief architect rules the free
+    Space's line; the ruling's RFC edits go in its schema commit.
+28. **Enterprise is granted by hand, with its contract's quota** (owner, 2026-12-07). Not carded: waits on its Chief
+    architect line. server-engineer, Opus, `risk: high` (authz and entitlements). `spaces.month_quota` and the one
+    quota function (V2-440 makes it); the server binary's operator command, run over `fly ssh console`, granting,
+    changing or ending an Enterprise contract through `server/authz` in one transaction; a `server/flows` test that an
+    Enterprise Space with a contract quota of 7,000,000 is admitted to it and shows it in `SpaceUsage.month_quota`,
+    and one with none shows 5,000,000. Needs 2 (V2-440) and 27.

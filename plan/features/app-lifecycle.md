@@ -177,6 +177,34 @@ has `allowBackup="false"` and both backup rule files, held by `BackupRulesTest`.
 
 ## What is wrong
 
+- **Slice 12 (V2-507): a Foreground in a link's last seconds connects a connected client (core-engineer,
+  2026-12-09).** The report comes from the link's complete step, but mautrix-whatsapp's `onLoginComplete` caches the
+  login (`NewLogin`), connects its client, then waits up to 5 s for the prekey upload before it returns that step
+  (`third_party/gen/go.mau.fi/mautrix-whatsapp/pkg/connector/login.go:407-436`). A `Foreground` or refresh that takes
+  the turn in that gap sees a cached account outside `connected` and calls `Connect` on it, which mautrix-whatsapp
+  answers with an unknown-error state and stopped loops (`client.go:252-287`). The old bool happened to probe it when a
+  `Foreground` had run since the last `Background`, so a person back from WhatsApp within the grace was safe; that is a
+  regression for exactly that return. The fix needs the account known at `NewLogin`, not at the complete step: a hook
+  in `core/bridge` or the network package's `LoadUserLogin` reporting a new login under the turn, or bridgev2 telling
+  a new login apart. **Ruling wanted, V2-507 parked on it** (the review's BLOCK, 2026-12-09: no lifecycle-only move
+  covers a first link, a relink of an id the lifecycle closed, and `Start`'s loaded accounts at once; wrapping
+  `LoadUserLogin` or patching bridgev2 works around upstream code, so it is this file's owner's call). Options:
+  (a) the network package reports each login bridgev2 loads after `Start` (its `LoadUserLogin`) to the lifecycle,
+  which takes it under the turn, and `core/account`'s report goes; (b) an upstream bridgev2 hook for a new login, which
+  needs the owner to publish the PR, with V2-507 waiting on it; (c) accept the window (up to 5 s, at the end of a
+  first link) and merge V2-507 as it stands, with the window carded. The branch holds the rest of slice 12 and the
+  review's other findings, fixed; the ruling's change, or the acceptance, lands in it before it merges.
+- **Slice 12 (V2-507): the person's flow test asserts the disconnect, not a waiting send (core-engineer, 2026-12-09).**
+  The ticket asked that a `Send` after a link completed while away leaves `WAITING_NETWORK`. No chat can exist then:
+  the account is disconnected at once, so the phone's text that opens the chat cannot arrive, and the core API has no
+  `StartChat`. `TestALinkCompletedWhileTheAppIsAwayStaysDisconnectedUntilTheNextForeground` asserts that the phone reaches
+  no device of the account, then a send after the next `Foreground` goes once.
+  `TestALinkCompletedWithinTheGraceIsDisconnectedWhenTheGraceEnds` covers the away branch's outbox hold: removing it fails
+  that test with `FAILED_RETRYABLE`.
+- **Slice 12 (V2-507): `Background` keeps its grace after a `Foreground` with no account open (core-engineer,
+  2026-12-09).** The old bool made it so. Kept on purpose: a first link completing within the grace stays connected
+  until the grace ends. Pinned by `TestBackgroundAfterForegroundKeepsItsGraceWithNoAccountOpen`.
+
 - **Chief architect:** V2-196 is blocked on Swift lifecycle submission. The core records arrival synchronously in
   `core/api/api.go:69`. The generated `LifecycleServiceClient` and `CoreTransport.unary` hop to the generic
   executor before `GoCoreTransport.call` invokes that entry point. An adaptor can drop a queued Background on its
@@ -421,9 +449,15 @@ has `allowBackup="false"` and both backup rule files, held by `BackupRulesTest`.
   reads `activeNetwork` once itself, after registering, so any change after that read still arrives as a callback.
   `online` means the default network exists, not that it is validated; a captive portal reads online. (4) A lifecycle call that fails after
   `Start` (only a schema mismatch can) crashes the process through the main scope, by choice: nothing retries it.
-  (5) Rule 1 as built: `Background` and `NetworkChanged` wait only on each other's answers, never on a
-  `Foreground`'s, which the `stopBound` ruling's "a `Background` behind a `Foreground`'s 3 s probe" needs; iOS's
-  adaptor should copy that reading. (6) The tests record hand-off order in a plain list, not Turbine as the slice's
+  (5) Rule 1 as built, after review: a call queued after a `Foreground` waits for its answer too. The core lets
+  calls race for its turn (`takeTurn` is not FIFO) and a `Foreground` ends only the calls sent before it, so a
+  `Background` handed over while a `Foreground` runs could take the turn first and leave the core connected and
+  foregrounded with the app off screen. iOS's adaptor must copy this. Its cost, against the `stopBound` ruling's
+  "a `Background` behind a `Foreground`'s 3 s probe still disconnects 6 s after the call": the core now receives
+  that `Background` only after the probe, so it disconnects about 0.7 + 3 + 6 = 9.7 s after the app left, inside
+  the 10 s freeze but by 0.3 s; a `Foreground` whose connect runs long pushes it past the freeze (the ruling's
+  "not covered" case, now wider). Slice 8's Pixel measurement should time this path. The alternative, a core turn
+  that runs calls in the order received, is the core's to choose. (6) The tests record hand-off order in a plain list, not Turbine as the slice's
   Files line says: nothing here is a flow, and Turbine added nothing. (7) No L6 journey: none has a template until
   V3-09; the emulator run above stands in, and slice 8's journeys replace it.
 

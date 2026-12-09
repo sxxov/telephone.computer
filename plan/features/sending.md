@@ -234,6 +234,30 @@ As built on 2026-12-04, after V2-04's three slices and their follow-ups (d316dc1
   - Redesign: mint the id at the tap and keep it as `command_id`, so a re-dispatch or a Retry reuses it (slice 5).
     This deletes `sendIDKind`, `formatSendEventID` and the rowid branch of `parseEventID`.
   - Whether WhatsApp itself drops a resent id is unproven, and slice 9 proves it on the test number.
+  - The random fallback cannot be recognised, so it goes (resolved 2026-12-09, V2-182's stop). With
+    `OutgoingMessageReID`, bridgev2 replaces the input event id before it inserts the sent part
+    (`bridgev2/portal.go:1458`), and `GetPartByTxnID` matches only the saved `mxid` or `send_txn_id`
+    (`bridgev2/database/message.go:66,127`). `send_txn_id` is filled from `parseInputTransactionID`, which reads only
+    `NetworkTxnMXIDPrefix` (`portal.go:1258`, `:1588`). Under `RandomTxnMXIDPrefix` it is stored NULL
+    (`database/message.go:343`), so a repeat would reach the network again.
+  - Every network we ship or plan implements `TransactionIDGeneratingNetwork`, and none needs the fallback:
+    - WhatsApp: `mautrix-whatsapp/pkg/connector/connector.go:233`;
+    - Messenger and Instagram: mautrix-meta v0.2611.0 `pkg/connector/handlematrix.go:47` and
+      `pkg/igconnector/handlematrix.go:58`, each sending the id as its offline threading id;
+    - Telegram, `more-networks`' slice 13: mautrix-telegram v0.2611.0 `pkg/connector/handlematrix.go:467`, sending
+      it as Telegram's `random_id`.
+  - So the core sends only under `NetworkTxnMXIDPrefix`, and the type says so. `bridge.Network.Connector` and
+    `bridge.Build`'s network become `bridgev2.TransactionIDGeneratingNetwork`, so a connector that cannot name its
+    sends does not compile into the core. No bridgev2 patch is needed. A network that lacked the interface would need
+    a proposal before it is added, not a fallback in the outbox.
+  - What "once" rests on, in two layers:
+    - after bridgev2 saves the part, it recognises a repeat on every network (`portal.go:1406-1415`) and answers it
+      Ignored with the saved part's event id, after sending a success status. `isIgnored` already counts that as
+      sent, not ignored (`core/bridge/outbox.go:252`);
+    - before the save (a kill between the network's acknowledgement and bridgev2's insert), the repeat reaches the
+      network under the same id, and only that network can drop it. Slice 9 proves this for WhatsApp, and slice 23's
+      re-send on its own rests on that proof. Each later network needs the same proof before it ships, in its
+      `more-networks` slice.
 - **`UNKNOWN` and `FAILED_RETRYABLE` have no way out.** `Retry` is unserved (slice 8), and CH-4 names no unknown
   state. Once slice 9 proves a resent id reaches the chat once, slice 23 retires `UNKNOWN` (the chief architect's
   ruling below).
@@ -552,12 +576,19 @@ functions of `core/bridge/outbox.go`, so each waits on the one before.
     - Must not change: the incoming delete for me's own path, `Connector.erase`'s WAL truncation, nothing of the
       message in a log.
 - **5. A send's id is minted at the tap.** V2-182. Risk high. Needs slice 4.
-   - Before coding, read `bridgev2/database/message.go#GetPartByTxnID`. If it does not match on `send_txn_id` when
-     `OutgoingMessageReID` is set, stop and record that here.
+   - The stop rule fired and is resolved under "A send has no identity until the network answers": there is no
+     random fallback.
+   - `core/bridge/bridge.go#Network.Connector` and `core/bridge/build.go#Build`'s network parameter take
+     `bridgev2.TransactionIDGeneratingNetwork`. `core/harness/network.Connector` implements `GenerateTransactionID`
+     and adds the type to its `var _` lines. The WhatsApp wrapper (`core/networks/whatsapp/whatsapp.go#whatsApp`)
+     already gets it from the connector it embeds.
    - In `core/bridge/outbox.go#Connector.SendViaOutbox`, build the event id as `database.NetworkTxnMXIDPrefix` plus
-     `GenerateTransactionID` when `c.bridge.Network` implements `bridgev2.TransactionIDGeneratingNetwork`, else
-     `database.RandomTxnMXIDPrefix` plus `rand.Text()`. Write it as the row's `command_id` (`InsertMessage` in
-     `core/store/queries.sql`, then `mise run gen`).
+     the network's `GenerateTransactionID`. Read it through the one-value assertion
+     `c.bridge.Network.(bridgev2.TransactionIDGeneratingNetwork)`: `Build`'s type rules out a failure, so there is no
+     else branch, no `RandomTxnMXIDPrefix` and no `rand.Text()`. Write the id as the row's `command_id`
+     (`InsertMessage` in `core/store/queries.sql`, then `mise run gen`).
+   - A repeat bridgev2 recognises answers Ignored with the saved part's event id, after a success status. `isIgnored`
+     already counts that as sent. Keep it that way.
    - `Connector.SendMessageStatus` finds the row by `command_id` for a source event id that starts with
      `database.TxnMXIDPrefix`.
    - Set `DeduplicateMatrixMessages: true` in `core/bridge/build.go#BuildConfig` and update the config golden
@@ -565,12 +596,13 @@ functions of `core/bridge/outbox.go`, so each waits on the one before.
      comment keeps only the reasons (no command prefix, stable event ids, numbers from `tel:` only), not the fields.
    - Delete `sendIDKind`, `formatSendEventID` and the rowid branch of `parseEventID` (`core/bridge/ids.go`).
    - `core/bridge/uri.go#parseFileURI` and `parseMediaURI` call one decoder that takes the expected host.
-   - The stop rule also covers the random-prefix path: if bridgev2 cannot recognise a repeat under
-     `RandomTxnMXIDPrefix`, record which networks the guarantee holds for.
    - Done when:
      - the app-sends replay passes;
-     - an L1 test in `core/bridge/outbox_test.go` over `core/harness/network#Start` shows the same row dispatched
-       twice reaching the network once, the row sent, and the id the network took equal to the row's `command_id`.
+     - an L1 test in `core/bridge/outbox_test.go` over `core/harness/network#Start` shows:
+       - the same row dispatched twice reaches the network once;
+       - the row is sent;
+       - the id the network took (the test client's `send` records `msg.InputTransactionID`) is the row's
+         `command_id` without its `NetworkTxnMXIDPrefix`.
    - Must not change: the row's key (its rowid), the statuses, or that errors stay `sensitive`.
 - **6. Sends are handed over off the RPC, in order per chat.** V2-183. Risk high. Needs slice 5. Built to C130 as
    amended and the chief architect's 2026-12-08 ruling: no pause of ours, no order across chats.
@@ -583,8 +615,9 @@ functions of `core/bridge/outbox.go`, so each waits on the one before.
    - In `core/bridge/outbox_test.go`, delete `TestTheOutboxSendsAtAHumanPaceAcrossChats` (the done condition on a
      second chat replaces it) and replace `TestASendWhoseContextEndsAtTheDoorIsLetGo` with a send whose RPC context
      ends once it is claimed, still handed over and sent.
-   - A send bridgev2 ignores fails for good and releases its file. A row that cannot be read back does the same
-     (`flushWaitingSends`' "does not read back" branch).
+   - A send bridgev2 ignores (`isIgnored`) fails for good and releases its file. A row that cannot be read back does
+     the same (`flushWaitingSends`' "does not read back" branch). A recognised repeat, which answers Ignored with an
+     event id, is not ignored: it is sent (slice 5).
    - `flushWaitingSends` folds into the per-chat hand-over: a woken login starts its chats' goroutines. `Close`
      waits for every goroutine.
    - If the fake cannot hold an upload, add that to `core/harness/phone`.

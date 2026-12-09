@@ -314,6 +314,23 @@ mobile/platform_policy.go:94-108`). Its tests are the repo's only Meta knowledge
 19. **Tickets this file absorbs** (2026-12-08). V2-09 is rewritten as slice 9, Meta's recordings, which is what it
     always meant and what G2a waits on (the owner's ruling); slices 1 and 2 are new tickets (V2-431, V2-432), and slice 15 is V2-520. V6-01 is
     rewritten as slice 12 and V6-02 as slice 13. No other open ticket holds Meta work, so nothing is dropped.
+20. **Slice 14's leftovers** (mautrix-engineer, 2026-12-09, V2-430).
+    - The drift route each network's fact can copy: build the bridge with `SplitPortals` off and have the network's
+      fake send one event per kind of conversation id that the connector keys through its own key function (for
+      WhatsApp, a `w:gp2` notification from that JID, which `handleWAGroupInfoChange` keys for any server). Then read
+      the stored key back through bridgev2's `FindPortalReceiver`. Instagram's (V2-395) and Messenger's (V2-433)
+      packages need a fake event their connector keys by `ids.go`; neither has a fake server yet, so each slice finds
+      its own route or writes here why there is none.
+    - The canonical-id test sits in `core/bridge` (`intent_test.go`), not in `core/flows`. No core function computes
+      a canonical id yet, and the core API carries neither the chat's `shared` bit nor its portal id. Once memories'
+      or suggestions' chat registration computes it in the core, the test should move to a flow through that
+      function.
+    - `core/store/0005_chat_shared.sql`'s comment still says the shared bit comes from the portal's missing
+      receiver. The ticket barred touching that migration. A migration's comment cannot change without changing its
+      file, so the stale sentence stays unless the store owner rules otherwise.
+    - The flow test (two accounts, one group) passes with or without this change: the fake network picks keys that
+      carry receivers either way. What it guards is the split once `SplitPortals` is on. The red tests were the
+      canonical id and the shared bit.
 
 - Chief architect: the core runs several networks (V2-09's note; RFC §5.3's "through the same Matrix side"), and I propose: `core.New(host, transport, networks ...*bridge.Network)`; the lifecycle keeps them in the order given, each with its bridge, Matrix side and probe, keyed by its connector's NetworkID; `LoadBridge` and `LoadMatrix` take a network id, and `ListNetworkNames` answers every network; a failed probe resets only its own bridge, and `NetworkChanged` resets every bridge; `findPushAccount` and connect or disconnect run across all networks; chat and message services find a chat's network in the store (one query, `chat` to `account.network`), and `account` and `contact` take it from the flow key or the account key (`shared/canon.FormatAccountKey`, as `contact.go#findAccount` already builds); `LinkFlows` lists every network's flows in order; the C130 door stays per bridge, so per network, as Beeper's separate bridges pace. Deletes: the single `network`, `bridge`, `matrix` and `probe` fields and the nil-network case. About 400 lines over slices 1 and 2; I build them and the core engineer reviews. Please rule before slice 1.
   Ruled (chief architect, 2026-12-07): accepted. A bridgev2 `Bridge` takes one connector, RFC §5.3 already runs Instagram and Messenger through the same Matrix side, and §5.4 keeps a file per network, so a list of networks, each with its own bridge, Matrix side and probe, is the framework as designed; one core per network would duplicate the store and the turn. It keeps proposal 0030's direction (the lifecycle owns what it opens, services take function values, `LoadBridge` and `LoadMatrix` now with a network id) and deletes the nil-network case. RFC §5.3's "the same Matrix side" gains "one per network's bridge" in slice 1's commit. `linking`'s line on shared groups is ruled too (option 1): slice 14 no longer needs V2-110 and carries the shared-bit fact on `bridge.Network`; it and slice 1 both edit `bridge.Network`, and whichever lands second rebases.
