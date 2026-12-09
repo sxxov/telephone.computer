@@ -78,9 +78,10 @@ places:
   # The one function that sends what the request encoder wrote, to OpenAI.
   sender: [(*server/llm.Gateway).post]
 
-  # The gateway's calls whose results, but an error, may hold what an OpenAI answer held: the memories it extracted and
-  # the messages it classified, which the pipeline keeps.
-  answers: [(*server/llm.Gateway).Extract, (*server/llm.Gateway).Classify]
+  # The gateway's calls whose results, but an error, may hold what an OpenAI answer held: the memories it extracted,
+  # the messages it classified, which the pipeline keeps, and the reply options it wrote, which the suggestion cache
+  # keeps.
+  answers: [(*server/llm.Gateway).Extract, (*server/llm.Gateway).Classify, (*server/llm.Gateway).WriteReplyOptions]
 
   # The packages that check or use a secret, a credential: they may reveal one (sensitive.RevealSecret).
   # server/identity checks the sign-in providers' ID tokens and issues and checks sessions; server/llm sends OpenAI its

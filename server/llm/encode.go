@@ -64,6 +64,13 @@ type (
 		Messages     []wireMessage     `json:"messages"`
 		Targets      []string          `json:"targets"`
 	}
+	wireReplyOptionsInput struct {
+		ReplyLanguage   string   `json:"replyLanguage"`
+		Target          string   `json:"target"`
+		RecentMessages  []string `json:"recentMessages,omitempty"`
+		ObservedReplies []string `json:"observedReplies"`
+		Memories        []string `json:"memories"`
+	}
 	wireParticipant struct {
 		ID   string `json:"id"`
 		Name string `json:"name"`
@@ -145,6 +152,17 @@ func encodeClassify(in ClassifyInput) (string, error) {
 	}
 	encoded, err := encode(wireClassifyInput{
 		Participants: encodeParticipants(in.Participants), Messages: encodeMessages(in.Messages), Targets: targets,
+	})
+	return string(encoded), err
+}
+
+// encodeReplyOptions leaves recentMessages out when there are none, as v1 did, and writes the other lists even
+// when empty.
+func encodeReplyOptions(in ReplyOptionsInput) (string, error) {
+	encoded, err := encode(wireReplyOptionsInput{
+		ReplyLanguage: in.ReplyLanguage, Target: sensitive.RevealText(in.Target),
+		RecentMessages: encodeTexts(in.RecentMessages), ObservedReplies: encodeTexts(in.ObservedReplies),
+		Memories: encodeTexts(in.Memories),
 	})
 	return string(encoded), err
 }

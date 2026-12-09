@@ -16,6 +16,8 @@ var (
 	classifyReplyabilityPrompt string
 	//go:embed prompts/describe_media.md
 	describeMediaPrompt string
+	//go:embed prompts/generate_suggestion.md
+	generateSuggestionPrompt string
 )
 
 // revisionLength is how many hex digits of the digest name a revision, as many as v1's.
@@ -37,6 +39,8 @@ func findPrompt(task Task) prompt {
 		file = classifyReplyabilityPrompt
 	case DescribeMedia:
 		file = describeMediaPrompt
+	case GenerateSuggestion:
+		file = generateSuggestionPrompt
 	case Embed, Transcribe:
 		return prompt{} // no prompt: the model takes the input alone
 	}

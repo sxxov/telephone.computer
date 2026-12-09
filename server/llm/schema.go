@@ -7,8 +7,8 @@ import (
 	"telephone.computer/shared/sensitive"
 )
 
-// The structured outputs' schemas, v1's member for member and in v1's order (server/common/llm/extract-window.ts and
-// replyability.ts), with the bounds as this package's constants.
+// The structured outputs' schemas, v1's member for member and in v1's order (server/common/llm/extract-window.ts,
+// replyability.ts and suggestions.ts), with the bounds as this package's constants.
 
 func buildIDSchema() schemaObject {
 	return schemaObject{{"type", "string"}, {"minLength", 1}, {"maxLength", IDLengthMax}}
@@ -72,6 +72,14 @@ func buildReplyabilitySchema() schemaObject {
 
 func buildTextSchema() schemaObject {
 	return buildClosedSchema(schemaObject{{"text", schemaObject{{"type", "string"}}}})
+}
+
+// buildReplyOptionsSchema asks for exactly ReplyOptionsMax options (C104).
+func buildReplyOptionsSchema() schemaObject {
+	return buildClosedSchema(schemaObject{{"options", schemaObject{
+		{"type", "array"}, {"minItems", ReplyOptionsMax}, {"maxItems", ReplyOptionsMax},
+		{"items", buildTextSchema()},
+	}}})
 }
 
 // schemaObject is a JSON object whose members keep their order: a structured output's answer follows its schema's

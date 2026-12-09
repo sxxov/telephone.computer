@@ -13,3 +13,11 @@ const (
 	MemoriesMax       = 128
 	TimeZoneLengthMax = 100
 )
+
+// A suggestion's bounds: the schema asks for the count, and parseReplyOptionsAnswer holds each answer to both.
+const (
+	// ReplyOptionsMax is how many options one generation asks for (C104), and the most an answer may hold.
+	ReplyOptionsMax = 3
+	// ReplyOptionTextMax bounds an option, in characters: longer text is malformed, not a reply.
+	ReplyOptionTextMax = 4_000
+)

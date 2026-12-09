@@ -24,6 +24,7 @@ const (
 	ExtractWindow        Task = "extract_window"
 	ClassifyReplyability Task = "classify_replyability"
 	DescribeMedia        Task = "describe_media"
+	GenerateSuggestion   Task = "generate_suggestion"
 	Embed                Task = "embed"
 	Transcribe           Task = "transcribe"
 )

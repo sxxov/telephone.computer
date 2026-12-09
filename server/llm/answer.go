@@ -203,3 +203,43 @@ func parseTextAnswer(answer []byte) (string, bool) {
 
 // answerTextMax bounds a text answer: longer text is malformed, not a reading of one image.
 const answerTextMax = 4_000
+
+// parseReplyOptionsAnswer keeps an answer's options in order, trimmed, and drops blank, oversized and repeated ones. It
+// never pads: a repeat folded away leaves a shorter set, which still fills the group. An answer with none left is
+// unusable.
+func parseReplyOptionsAnswer(answer []byte) ([]ReplyOption, bool) {
+	top, ok := decodeMembers(answer, "options")
+	if !ok {
+		return nil, false
+	}
+	var items []json.RawMessage
+	if json.Unmarshal(top["options"], &items) != nil || items == nil || len(items) > ReplyOptionsMax {
+		return nil, false
+	}
+	var out []ReplyOption
+	seen := map[string]bool{}
+	for _, item := range items {
+		m, ok := decodeMembers(item, "text")
+		if !ok {
+			return nil, false
+		}
+		text, ok := decodeText(m["text"], 0, 1<<20)
+		if !ok {
+			return nil, false
+		}
+		text = strings.TrimSpace(text)
+		folded := foldReplyOption(text)
+		if text == "" || utf8.RuneCountInString(text) > ReplyOptionTextMax || seen[folded] {
+			continue
+		}
+		seen[folded] = true
+		out = append(out, ReplyOption{Text: text})
+	}
+	return out, len(out) > 0
+}
+
+// foldReplyOption is what two options that are the same reply share: their text with case and white space
+// folded.
+func foldReplyOption(text string) string {
+	return strings.Join(strings.Fields(strings.ToLower(text)), " ")
+}

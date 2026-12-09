@@ -47,6 +47,15 @@ func findStructuredTask(task Task) structuredTask {
 			timeout:         20 * time.Second,
 			schemaName:      "media_text_v1", schema: buildTextSchema(),
 		}
+	case GenerateSuggestion:
+		return structuredTask{
+			model: reasoningModel, effort: "low",
+			// ReplyOptionsMax concise replies and low-effort reasoning; one legacy reply fit in 1,024.
+			maxOutputTokens: 2_048,
+			// A suggestion is interactive: past v1's deadline the person has moved on.
+			timeout:    20 * time.Second,
+			schemaName: "reply_suggestion_options_v1", schema: buildReplyOptionsSchema(),
+		}
 	case Embed, Transcribe:
 	}
 	return structuredTask{}

@@ -19,17 +19,20 @@ import (
 )
 
 // The request bodies v1's gateway sent for the inputs below, in testdata/v1-requests.txt as v1's own code printed
-// them: extract_window, classify_replyability, describe_media, embeddings. The port sends the same bytes, so the model
+// them: extract_window, classify_replyability, describe_media, embeddings, and generate_suggestion for replyOptionsInput
+// and for contentOptionsInput, with the prompt's one cut (reply_test.go). The port sends the same bytes, so the model
 // reads what the evals measured.
 const (
 	extractRequest = iota
 	classifyRequest
 	describeRequest
 	embedRequest
+	replyOptionsRequest
+	contentOptionsRequest
 )
 
 func listV1Requests() ([]string, error) {
-	return stub.ReadLines("testdata/v1-requests.txt", embedRequest+1)
+	return stub.ReadLines("testdata/v1-requests.txt", contentOptionsRequest+1)
 }
 
 var (
@@ -135,6 +138,16 @@ func TestRequestsAreV1s(t *testing.T) {
 			stub.AnswerOpenAI(t, "gpt-6-luna-2026-09-30", `{"text":"OPEN 9-5"}`),
 			func(ctx context.Context, g *llm.Gateway) error {
 				_, err := g.DescribeImage(ctx, call, llm.Image{Type: "image/png", Bytes: png})
+				return err
+			}},
+		"generate_suggestion": {stub.OpenAIResponsesURL, replyOptionsRequest,
+			stub.AnswerOpenAI(t, "gpt-6-luna", threeOptions), func(ctx context.Context, g *llm.Gateway) error {
+				_, err := g.WriteReplyOptions(ctx, call, replyOptionsInput)
+				return err
+			}},
+		"generate_suggestion, with no recent messages or replies": {stub.OpenAIResponsesURL, contentOptionsRequest,
+			stub.AnswerOpenAI(t, "gpt-6-luna", threeOptions), func(ctx context.Context, g *llm.Gateway) error {
+				_, err := g.WriteReplyOptions(ctx, call, contentOptionsInput)
 				return err
 			}},
 		"embeddings": {stub.OpenAIEmbeddingsURL, embedRequest, embedded, func(ctx context.Context, g *llm.Gateway) error {
