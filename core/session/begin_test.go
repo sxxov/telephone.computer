@@ -10,9 +10,7 @@ import (
 	"telephone.computer/shared/harness/stub"
 )
 
-// Only a native sign-in with Apple, Google or the dev provider begins. The web flow, a deletion's re-confirmation and
-// an unnamed provider fail as unsupported, so the app sees the gap at once, and keep the attempt in progress as it was.
-func TestOnlyANativeSignInWithAppleGoogleOrTheDevProviderBegins(t *testing.T) {
+func TestUnsupportedSignInLeavesTheAttemptInProgress(t *testing.T) {
 	t.Parallel()
 	native := func(provider corev1.SignInProvider) *corev1.BeginSignInRequest {
 		return &corev1.BeginSignInRequest{Provider: provider, Via: corev1.SignInVia_SIGN_IN_VIA_NATIVE,
@@ -28,7 +26,7 @@ func TestOnlyANativeSignInWithAppleGoogleOrTheDevProviderBegins(t *testing.T) {
 	}{
 		"Apple":                     {req: native(corev1.SignInProvider_SIGN_IN_PROVIDER_APPLE), begun: true},
 		"Google":                    {req: native(corev1.SignInProvider_SIGN_IN_PROVIDER_GOOGLE), begun: true},
-		"the web flow":              {req: web},
+		"Google web without config": {req: web},
 		"the dev provider":          {req: native(corev1.SignInProvider_SIGN_IN_PROVIDER_DEV), begun: true},
 		"no provider":               {req: native(corev1.SignInProvider_SIGN_IN_PROVIDER_UNSPECIFIED)},
 		"a deletion's confirmation": {req: deletion},

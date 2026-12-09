@@ -593,6 +593,9 @@ handle`, and a `PlatformHost` callback interface.
 The core is the only server client.
 - **Client.** Connect clients are generated from `schema/api`. The session token sits in the keychain through
   `PlatformHost`. Each method has an explicit deadline; nothing relies on library defaults.
+- **Web sign-in.** The session token and every memory window go only to the server Start names. The core's Google
+  code exchange goes only to `https://oauth2.googleapis.com/token`, with the authorization code, PKCE verifier
+  and public OAuth parameters. The exchange follows no redirects and carries no content or session token.
 - **Memory windows.**
   - **Planning.** The planner cuts windows by day and token budget, newest-active chats first, live always first. It
     writes each window to `upload` with a stable `window_key` (a digest of chat, kind and source ids).

@@ -1,6 +1,7 @@
 // Package digest derives identities from values, the same way wherever the core or the server computes them: SHA-256
 // over a domain, a NUL byte and the value's canonical JSON, in lowercase hex. Chat keys, canonical chat ids and window
 // keys are digests, and so is every other identity either side hashes, each under a domain of its own.
+// Provider protocols with their own encoding use a separate function here.
 package digest
 
 import (

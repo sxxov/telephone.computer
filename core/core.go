@@ -40,8 +40,8 @@ type Core struct {
 	links    *account.Service
 }
 
-// New creates the process's core, which reaches the app through host and our server through transport: shared/direct's,
-// with no proxy, in the apps (core/api), and a strict stub in a test. The network is nil in a build without a network
+// New creates the process's core, which reaches the app through host and makes its HTTP calls through transport:
+// shared/direct's in the apps (core/api) and a strict stub in a test. The network is nil in a build without a network
 // package. The first New installs the process's default logger, so Go's log package and slog reach os_log and logcat
 // through it alone from then on.
 func New(host corev1.PlatformHostService, transport http.RoundTripper, network *bridge.Network) *Core {
@@ -58,7 +58,7 @@ func New(host corev1.PlatformHostService, transport http.RoundTripper, network *
 		Message:      message.New(life.LoadStore, life.LoadMatrix),
 		Notification: corev1.UnimplementedNotificationService{},
 		Push:         corev1.UnimplementedPushService{},
-		Session:      session.New(life.LoadSync, life.LoadDevKey, log),
+		Session:      session.New(life.LoadSync, life.LoadDevKey, life.LoadIdentity, transport, log),
 		Setup:        corev1.UnimplementedSetupService{},
 		Suggestion:   corev1.UnimplementedSuggestionService{},
 	}}

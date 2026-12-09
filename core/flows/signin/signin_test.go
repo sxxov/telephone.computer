@@ -238,9 +238,16 @@ func TestACoreWithNoServerReportsNoServer(t *testing.T) {
 // startCore starts a fresh install's core over keychain, reaching server ("" for none) through transport, holding
 // devKey as a dev:* task's build does ("" for none), and closes it when the test ends.
 func startCore(t *testing.T, keychain *app.Keychain, transport http.RoundTripper, server, devKey string) *core.Core {
+	return startCoreWithIdentity(t, keychain, transport, server, devKey, nil)
+}
+
+func startCoreWithIdentity(t *testing.T, keychain *app.Keychain, transport http.RoundTripper, server, devKey string,
+	identity *corev1.ProviderClients,
+) *core.Core {
 	c := core.New(app.Host{Keychain: keychain}.Serve(), transport, nil)
 	_, err := c.Services.Lifecycle.Start(t.Context(),
-		&corev1.StartRequest{DataDirectory: t.TempDir(), ServerUrl: server, Device: device, DevSignInKey: devKey})
+		&corev1.StartRequest{DataDirectory: t.TempDir(), ServerUrl: server, Device: device, DevSignInKey: devKey,
+			Identity: identity})
 	if err != nil {
 		t.Fatal(err)
 	}

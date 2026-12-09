@@ -93,7 +93,8 @@ type Service struct {
 	// devKey is the local dev server's sign-in key Start held (StartRequest.dev_sign_in_key), which only a dev:* task
 	// gives a build; nil until Start. It stays here, out of the server's client, so no answer of our server's carries
 	// a secret's taint.
-	devKey atomic.Pointer[string]
+	devKey   atomic.Pointer[string]
+	identity atomic.Pointer[corev1.ProviderClients]
 
 	// turn holds a token while a lifecycle call runs. Foreground, NetworkChanged and Close wait for it as long as it
 	// takes; Background and Wake only until their deadline, or until a Foreground the app sent after them ends them. It is
@@ -180,6 +181,7 @@ func (l *Service) Start(ctx context.Context, req *corev1.StartRequest) (*corev1.
 		l.matrix.Store(matrix)
 	}
 	if client != nil {
+		l.identity.Store(req.GetIdentity())
 		l.windows.Store(windows)
 	}
 	l.store.Store(s)
@@ -280,6 +282,10 @@ func (l *Service) LoadDevKey() string {
 		return *key
 	}
 	return ""
+}
+
+func (l *Service) LoadIdentity() *corev1.ProviderClients {
+	return l.identity.Load()
 }
 
 // LoadMatrix returns the network's Matrix side, or ErrNotStarted while there is none, as LoadBridge.

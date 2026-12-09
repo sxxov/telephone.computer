@@ -7,9 +7,11 @@ package session
 
 import (
 	"log/slog"
+	"net/http"
 	"sync"
 
 	corev1 "telephone.computer/core/api/gen/core/v1"
+	"telephone.computer/core/session/oidc"
 	coresync "telephone.computer/core/sync"
 )
 
@@ -22,8 +24,10 @@ type Service struct {
 	// ErrNotStarted before Start, and coresync.ErrNoServer in a core that names no server.
 	loadSync func() (*coresync.Sync, error)
 	// loadDevKey returns the local dev server's sign-in key Start held, "" for none: what a dev attempt signs with.
-	loadDevKey func() string
-	log        *slog.Logger
+	loadDevKey   func() string
+	loadIdentity func() *corev1.ProviderClients
+	provider     *oidc.Client
+	log          *slog.Logger
 
 	mu sync.Mutex
 	// attempt is the sign-in in progress, from its BeginSignIn until the FinishSignIn that ends it or the next
@@ -31,22 +35,9 @@ type Service struct {
 	attempt *attempt
 }
 
-func New(loadSync func() (*coresync.Sync, error), loadDevKey func() string, log *slog.Logger) *Service {
-	return &Service{loadSync: loadSync, loadDevKey: loadDevKey, log: log}
-}
-
-// attempt is one sign-in in progress: the provider it signs in with, and the nonce whose digest that provider embeds
-// in its ID token.
-type attempt struct {
-	provider corev1.SignInProvider
-	nonce    string
-}
-
-// takeAttempt ends the attempt in progress and returns it, nil for none.
-func (s *Service) takeAttempt() *attempt {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	taken := s.attempt
-	s.attempt = nil
-	return taken
+func New(loadSync func() (*coresync.Sync, error), loadDevKey func() string, loadIdentity func() *corev1.ProviderClients,
+	transport http.RoundTripper, log *slog.Logger,
+) *Service {
+	return &Service{loadSync: loadSync, loadDevKey: loadDevKey, loadIdentity: loadIdentity, provider: oidc.New(transport),
+		log: log}
 }
