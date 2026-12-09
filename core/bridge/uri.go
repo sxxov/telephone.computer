@@ -24,20 +24,23 @@ func formatFileURI(path string) id.ContentURIString {
 
 // parseFileURI is the path of the file on this device a content URI names, or false.
 func parseFileURI(uri id.ContentURIString) (string, bool) {
-	parsed, err := uri.Parse()
-	if err != nil || parsed.Homeserver != fileServer {
-		return "", false
-	}
-	b, err := base64.RawURLEncoding.DecodeString(parsed.FileID)
-	return string(b), err == nil && len(b) > 0
+	b, ok := decodeContentURI(uri, fileServer)
+	return string(b), ok
 }
 
 // parseMediaURI is the network media a content URI names, or false.
 func parseMediaURI(uri id.ContentURIString) (networkid.MediaID, bool) {
+	b, ok := decodeContentURI(uri, IDServerName)
+	return networkid.MediaID(b), ok
+}
+
+// decodeContentURI is the id a content URI this side minted on server holds, or false for one minted on another
+// server, or none: what formatFileURI and formatContentURI encode, each on a server of its own.
+func decodeContentURI(uri id.ContentURIString, server string) ([]byte, bool) {
 	parsed, err := uri.Parse()
-	if err != nil || parsed.Homeserver != IDServerName {
+	if err != nil || parsed.Homeserver != server {
 		return nil, false
 	}
 	b, err := base64.RawURLEncoding.DecodeString(parsed.FileID)
-	return networkid.MediaID(b), err == nil && len(b) > 0
+	return b, err == nil && len(b) > 0
 }
