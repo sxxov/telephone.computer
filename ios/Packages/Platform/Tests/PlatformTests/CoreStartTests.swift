@@ -14,7 +14,7 @@ struct CoreStartTests {
 
         await start.recordActive()
         #expect(await calls.names.isEmpty)
-        await start.start(server: "https://server.test") { directory }
+        await start.start(BuildConfiguration(server: "https://server.test")) { directory }
         await start.recordActive()
 
         #expect(await calls.names == ["start /data/core https://server.test", "foreground"])
@@ -24,11 +24,37 @@ struct CoreStartTests {
         }
     }
 
+    @Test func startHandsTheCoreWhatTheBuildAndThePhoneGive() async {
+        let calls = CallLog()
+        let start = CoreStart(lifecycle: calls.makeLifecycle(), core: FakeCoreAPI())
+        let build = BuildConfiguration(
+            server: "https://server.test", devSignInKey: "dev-key", googleIosClientId: "1-a.apps.googleusercontent.com",
+            googleRedirectScheme: "com.googleusercontent.apps.1-a")
+        let phone = DeviceDescription(platform: .ios, model: "iPhone18,1")
+
+        await start.start(build, device: phone) { directory }
+
+        let request = await calls.lastStart
+        #expect(request?.device == phone)
+        #expect(request?.devSignInKey == "dev-key")
+        #expect(request?.identity?.googleIosClientId == "1-a.apps.googleusercontent.com")
+        #expect(request?.identity?.googleRedirectScheme == "com.googleusercontent.apps.1-a")
+    }
+
+    @Test func aBuildWithNoGoogleClientHandsTheCoreNoIdentity() async {
+        let calls = CallLog()
+        let start = CoreStart(lifecycle: calls.makeLifecycle(), core: FakeCoreAPI())
+
+        await start.start(BuildConfiguration(server: "https://server.test")) { directory }
+
+        #expect(await calls.lastStart?.identity == nil)
+    }
+
     @Test func onlyTheFirstSceneActiveAfterStartSendsForeground() async {
         let calls = CallLog()
         let start = CoreStart(lifecycle: calls.makeLifecycle(), core: FakeCoreAPI())
 
-        await start.start(server: "https://server.test") { directory }
+        await start.start(BuildConfiguration(server: "https://server.test")) { directory }
         await start.recordActive()
         await start.recordActive()
 
@@ -39,7 +65,7 @@ struct CoreStartTests {
         let calls = CallLog(startFails: true)
         let start = CoreStart(lifecycle: calls.makeLifecycle(), core: FakeCoreAPI())
 
-        await start.start(server: "https://server.test") { directory }
+        await start.start(BuildConfiguration(server: "https://server.test")) { directory }
         await start.recordActive()
 
         #expect(await calls.names == ["start /data/core https://server.test"])
@@ -54,7 +80,9 @@ struct CoreStartTests {
         let calls = CallLog()
         let start = CoreStart(lifecycle: calls.makeLifecycle(), core: FakeCoreAPI())
 
-        await start.start(server: "https://server.test") { throw CocoaError(.fileWriteNoPermission) }
+        await start.start(BuildConfiguration(server: "https://server.test")) {
+            throw CocoaError(.fileWriteNoPermission)
+        }
 
         #expect(await calls.names.isEmpty)
         guard case .failed = start.state else {
@@ -67,6 +95,7 @@ struct CoreStartTests {
 /// CallLog records each lifecycle call the fake it makes receives.
 private actor CallLog {
     private(set) var names: [String] = []
+    private(set) var lastStart: StartRequest?
     private let startFails: Bool
 
     init(startFails: Bool = false) {
@@ -86,6 +115,7 @@ private actor CallLog {
 
     private func recordStart(_ request: StartRequest) throws {
         names.append("start \(request.dataDirectory) \(request.serverUrl)")
+        lastStart = request
         if startFails {
             // gomobile hands the app a Go error as an NSError whose description is the error's text.
             throw NSError(

@@ -43,6 +43,13 @@ targets:
         # The local dev server's sign-in key, which the app hands the core's Start (dev_sign_in_key): empty but in a
         # dev:ios build, which passes server/.dev/dev-sign-in-key's (mise.toml's TELEPHONE_DEV_SIGN_IN_KEY).
         TelephoneDevSignInKey: $(TELEPHONE_DEV_SIGN_IN_KEY)
+        # The Google client the web sign-in uses and the legal pages its terms line links, from mise.toml's [env].
+        # Nothing registers the redirect scheme as a URL type: the web authentication session takes its callback
+        # scheme itself, so the app answers no other app's link.
+        TelephoneGoogleIosClientId: $(TELEPHONE_GOOGLE_IOS_CLIENT_ID)
+        TelephoneGoogleRedirectScheme: $(TELEPHONE_GOOGLE_IOS_REDIRECT_SCHEME)
+        TelephoneTermsURL: $(TELEPHONE_TERMS_URL)
+        TelephonePrivacyURL: $(TELEPHONE_PRIVACY_URL)
     settings:
       configs:
         # No Release build holds a dev key, even one an xcodebuild run outside mise has in its environment: a build

@@ -1,5 +1,6 @@
 import Chats
 import Conversation
+import SignIn
 import SwiftUI
 
 /// One feature screen's preview, by its screen and the state it shows: the preview's own view, which the catalogue app
@@ -21,6 +22,11 @@ struct CatalogueScreen: Identifiable {
     /// Each feature screen's previews, by screen and state, in the order a person meets them. tools/lint/catalogue
     /// fails on a preview in ios/Packages/Features that this list leaves out.
     static let all = [
+        CatalogueScreen("SignInScreen", "Idle", SignInScreenIdle()),
+        CatalogueScreen("SignInScreen", "SigningIn", SignInScreenSigningIn()),
+        CatalogueScreen("SignInScreen", "Refused", SignInScreenRefused()),
+        CatalogueScreen("SignInScreen", "Unreachable", SignInScreenUnreachable()),
+        CatalogueScreen("SignInScreen", "Dev", SignInScreenDev()),
         CatalogueScreen("InboxList", "TwoChats", InboxListTwoChats()),
         CatalogueScreen("InboxList", "Failed", InboxListFailed()),
         CatalogueScreen("ConversationScreen", "Waiting", ConversationScreenWaiting()),

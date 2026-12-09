@@ -27,13 +27,20 @@ public final class CoreStart {
         self.core = core
     }
 
-    /// start prepares the data directory and starts the core there, talking to server. A failure is final, with no
+    /// start prepares the data directory and starts the core there, talking to the build's server and holding what the
+    /// build gave it for signing in (BuildConfiguration) and the phone's own description. A failure is final, with no
     /// retry: the data directory is unusable or the core could not start, and only a fix outside the app helps. Once
     /// Start has answered, it sends Foreground if a scene has already been active.
-    public func start(server: String, prepareDirectory: () throws -> URL = { try DataDirectory.prepare() }) async {
+    public func start(
+        _ build: BuildConfiguration, device: DeviceDescription = .describeThisPhone(),
+        prepareDirectory: () throws -> URL = { try DataDirectory.prepare() }
+    ) async {
         do {
             let directory = try prepareDirectory()
-            try await lifecycle.start(StartRequest(dataDirectory: directory.path, serverUrl: server))
+            try await lifecycle.start(
+                StartRequest(
+                    dataDirectory: directory.path, serverUrl: build.server, device: device, identity: build.identity,
+                    devSignInKey: build.devSignInKey))
         } catch {
             state = .failed(reason: error.localizedDescription)
             return

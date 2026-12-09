@@ -49,6 +49,10 @@ TELEPHONE_DEV_SIGN_IN_KEY = ""
 TELEPHONE_GOOGLE_WEB_CLIENT_ID = ""
 TELEPHONE_TERMS_URL = ""
 TELEPHONE_PRIVACY_URL = ""
+# The Google client the iOS app signs in with (StartRequest.identity): the iOS client id and its reversed scheme, which
+# the web sign-in session waits for. Empty until O-18 makes the client, and then the app offers no Google.
+TELEPHONE_GOOGLE_IOS_CLIENT_ID = ""
+TELEPHONE_GOOGLE_IOS_REDIRECT_SCHEME = ""
 # The port the local server (dev:server) listens on, on this Mac.
 DEV_SERVER_PORT = "8787"
 # The fake timeline stream the apps' jank harnesses play: build:fake-timeline writes it, and the Android benchmark

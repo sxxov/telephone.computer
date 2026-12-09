@@ -433,6 +433,8 @@ swiftlint:
         why: XCTest runs an instance method whose name begins with test and that takes nothing
       - source: 'collectionView\(\s*_\s+\w+:\s*UICollectionView\b'
         why: UIKit's UICollectionViewDelegate names its methods for the collection view they are about
+      - source: 'presentationAnchor\(for\s'
+        why: AuthenticationServices' ASWebAuthenticationPresentationContextProviding names it
   question_name:
     exclude: *protocol-methods
 

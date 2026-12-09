@@ -5,7 +5,7 @@
 // the system's semantic styles and platform checks here.
 import PackageDescription
 
-let areas = ["Chats", "Conversation"]
+let areas = ["Chats", "Conversation", "SignIn"]
 
 let package = Package(
     name: "Features",
@@ -19,5 +19,8 @@ let package = Package(
             path: area,
             swiftSettings: [.defaultIsolation(MainActor.self)],
         )
-    } + [.testTarget(name: "ConversationTests", dependencies: ["Conversation", "CoreClient", "DesignSystem"])]
+    } + [
+        .testTarget(name: "ConversationTests", dependencies: ["Conversation", "CoreClient", "DesignSystem"]),
+        .testTarget(name: "SignInTests", dependencies: ["SignIn", "CoreClient"]),
+    ]
 )
