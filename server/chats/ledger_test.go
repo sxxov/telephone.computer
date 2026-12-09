@@ -14,6 +14,7 @@ import (
 
 	sqlite3 "modernc.org/sqlite/lib"
 
+	"telephone.computer/server/harness/openai"
 	"telephone.computer/server/llm"
 	"telephone.computer/shared/harness/sink"
 	"telephone.computer/shared/logging"
@@ -28,13 +29,13 @@ func TestTheLedgerRecordsEveryCallWithoutItsTenant(t *testing.T) {
 		record := NewLedger(f, logging.New(sink.New(t)))
 		at := time.Now().UnixMilli()
 		record(t.Context(), llm.Usage{
-			Task: llm.ExtractWindow, Model: luna, Outcome: llm.OK, Known: true,
+			Task: llm.ExtractWindow, Model: openai.ReasoningModel, Outcome: llm.OK, Known: true,
 			InputTokens: 1200, CachedTokens: 800, OutputTokens: 90, ReasoningTokens: 40, CostMicros: 310,
 		})
 		ended, cancel := context.WithCancel(t.Context())
 		cancel()
 		record(ended, llm.Usage{
-			Tenant: user, Task: llm.Embed, Model: embedModel, Outcome: llm.Timeout, CostMicros: 25,
+			Tenant: user, Task: llm.Embed, Model: openai.EmbeddingModel, Outcome: llm.Timeout, CostMicros: 25,
 		})
 
 		var rows []map[string]any
@@ -71,10 +72,10 @@ func TestTheLedgerRecordsEveryCallWithoutItsTenant(t *testing.T) {
 			t.Fatal(err)
 		}
 		want := []map[string]any{
-			{"id": int64(1), "at": at, "task": string(llm.ExtractWindow), "model": luna, "outcome": string(llm.OK), "known": int64(1),
+			{"id": int64(1), "at": at, "task": string(llm.ExtractWindow), "model": openai.ReasoningModel, "outcome": string(llm.OK), "known": int64(1),
 				"input_tokens": int64(1200), "cached_tokens": int64(800), "output_tokens": int64(90),
 				"reasoning_tokens": int64(40), "cost_micros": int64(310)},
-			{"id": int64(2), "at": at, "task": string(llm.Embed), "model": embedModel, "outcome": string(llm.Timeout), "known": int64(0),
+			{"id": int64(2), "at": at, "task": string(llm.Embed), "model": openai.EmbeddingModel, "outcome": string(llm.Timeout), "known": int64(0),
 				"input_tokens": int64(0), "cached_tokens": int64(0), "output_tokens": int64(0),
 				"reasoning_tokens": int64(0), "cost_micros": int64(25)},
 		}
@@ -97,7 +98,7 @@ func TestALedgerWriteThatFailsIsLoggedByItsCode(t *testing.T) {
 			t.Fatal(err)
 		}
 		NewLedger(f, logging.New(log))(t.Context(), llm.Usage{
-			Tenant: user, Task: llm.ExtractWindow, Model: luna, Outcome: llm.OK, Known: true, CostMicros: 310,
+			Tenant: user, Task: llm.ExtractWindow, Model: openai.ReasoningModel, Outcome: llm.OK, Known: true, CostMicros: 310,
 		})
 		sink.Clean(t, log, sink.FormatLine(slog.LevelError, NotInLedger)+`,"sqlite_code":`+
 			strconv.Itoa(sqlite3.SQLITE_ERROR)+"}")

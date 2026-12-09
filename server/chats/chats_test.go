@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"database/sql"
-	"encoding/json"
 	"errors"
 	"io"
 	"log/slog"
@@ -22,6 +21,7 @@ import (
 	"telephone.computer/server/config"
 	"telephone.computer/server/harness/endpoint"
 	"telephone.computer/server/harness/handler"
+	"telephone.computer/server/harness/openai"
 	"telephone.computer/server/llm"
 	"telephone.computer/server/replica"
 	"telephone.computer/server/spaces"
@@ -41,68 +41,17 @@ import (
 )
 
 const (
-	luna       = "gpt-6-luna"
-	embedModel = "text-embedding-3-small"
-	user       = "00000000-0000-4000-8000-000000000001"
-	space      = "00000000-0000-4000-8000-00000000000a"
-	aisha, me  = "aisha@s.whatsapp.net", "me@s.whatsapp.net"
+	user      = "00000000-0000-4000-8000-000000000001"
+	space     = "00000000-0000-4000-8000-00000000000a"
+	aisha, me = "aisha@s.whatsapp.net", "me@s.whatsapp.net"
 )
 
 var chat = canon.FormatChatKey("testnet", "linked", "a")
 
-// The model's answer to the test window's replyability: its one message needs a reply.
-const replyable = `{"targets":[{"id":"s1","replyable":true}]}`
-
 // answerOneMemory returns what the model is asked, once, for the test window: makes' calls for one memory of its one
 // message.
 func answerOneMemory(t testing.TB) []stub.Exchange {
-	return answerMemory(t, "", "Aisha asked Daniel to dinner at Rasa.", nil)
-}
-
-// answerMemory returns what the model is asked, once, for a window whose messages say said: the query's embedding, an
-// extraction that writes one memory, content, of the window's first message, superseding the prior memories the
-// extraction was shown under the refs supersedes, that memory's embedding, and the replyability. With content "", the
-// extraction writes no memory, and nothing is embedded for it. The extraction is told apart from another window's by
-// holding said, and passes check too unless it is nil; the other calls are alike for every window, and take any
-// window's.
-func answerMemory(t testing.TB, said, content string, check func(body []byte) error, supersedes ...string,
-) []stub.Exchange {
-	memories := []any{}
-	if content != "" {
-		memories = append(memories, map[string]any{
-			"content": content, "sourceRefIds": []string{"s1"}, "speakerRef": "p1", "subjectRef": nil,
-			"supersedesIds": append([]string{}, supersedes...), "calendar": []any{},
-		})
-	}
-	answer, err := json.Marshal(map[string]any{"memories": memories})
-	if err != nil {
-		t.Fatal(err)
-	}
-	other := func(_ http.Header, body []byte) error {
-		if bytes.Contains(body, []byte("sourceRefIds")) {
-			return errors.New("an extraction")
-		}
-		return nil
-	}
-	extraction := func(_ http.Header, body []byte) error {
-		if !bytes.Contains(body, []byte("sourceRefIds")) || !bytes.Contains(body, []byte(said)) {
-			return errors.New("another task, or another window's extraction")
-		}
-		if check != nil {
-			return check(body)
-		}
-		return nil
-	}
-	vector := stub.AnswerOpenAIEmbeddings(t, embedModel, 1, llm.EmbedDims)
-	exchanges := []stub.Exchange{
-		stub.Expect(http.MethodPost, stub.OpenAIEmbeddingsURL, other, vector),
-		stub.Expect(http.MethodPost, stub.OpenAIResponsesURL, extraction, stub.AnswerOpenAI(t, luna, string(answer))),
-	}
-	if content != "" {
-		exchanges = append(exchanges, stub.Expect(http.MethodPost, stub.OpenAIEmbeddingsURL, other, vector))
-	}
-	return append(exchanges,
-		stub.Expect(http.MethodPost, stub.OpenAIResponsesURL, other, stub.AnswerOpenAI(t, luna, replyable)))
+	return openai.AnswerMemory(t, "", "Aisha asked Daniel to dinner at Rasa.", nil)
 }
 
 // upload is the test window of text from Aisha to the owner, as the device keys it, waiting wait.

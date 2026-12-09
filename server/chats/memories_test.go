@@ -20,6 +20,7 @@ import (
 	"connectrpc.com/connect"
 
 	"telephone.computer/server/api/gen/api/v1/apiv1server"
+	"telephone.computer/server/harness/openai"
 	"telephone.computer/server/replica"
 	"telephone.computer/server/store"
 	"telephone.computer/shared/database"
@@ -111,7 +112,7 @@ func TestADeletedSourceTakesItsMemoriesFromTheFileAndTheBucket(t *testing.T) {
 		bucket := t.TempDir()
 		h := boot(t, t.TempDir(), bucket)
 		ctx := h.signIn(t)
-		s := h.serve(stub.New(t, answerMemory(t, "Dinner at Rasa at 7?", "Aisha's code is "+sink.Sentinel, nil)...), log)
+		s := h.serve(stub.New(t, openai.AnswerMemory(t, "Dinner at Rasa at 7?", "Aisha's code is "+sink.Sentinel, nil)...), log)
 		_, release, err := h.tenants.Open(ctx, user)
 		if err != nil {
 			t.Fatal(err)
@@ -164,8 +165,8 @@ func TestADeleteTakesAnEditsOldMemoryFromTheFileAndTheBucket(t *testing.T) {
 		h := boot(t, t.TempDir(), bucket)
 		ctx := h.signIn(t)
 		s := h.serve(stub.New(t, slices.Concat(
-			answerMemory(t, "Dinner at Rasa at 7?", "Aisha's code is "+sink.Sentinel, nil),
-			answerMemory(t, "Dinner at Rasa at 8?", "Aisha changed her code.", nil))...), log)
+			openai.AnswerMemory(t, "Dinner at Rasa at 7?", "Aisha's code is "+sink.Sentinel, nil),
+			openai.AnswerMemory(t, "Dinner at Rasa at 8?", "Aisha changed her code.", nil))...), log)
 		_, release, err := h.tenants.Open(ctx, user)
 		if err != nil {
 			t.Fatal(err)
@@ -194,7 +195,7 @@ func TestADeleteThatCannotTruncateTheWALAnswersUnavailable(t *testing.T) {
 		bucket := t.TempDir()
 		h := boot(t, t.TempDir(), bucket)
 		ctx := h.signIn(t)
-		s := h.serve(stub.New(t, answerMemory(t, "Dinner at Rasa at 7?", "Aisha's code is "+sink.Sentinel, nil)...),
+		s := h.serve(stub.New(t, openai.AnswerMemory(t, "Dinner at Rasa at 7?", "Aisha's code is "+sink.Sentinel, nil)...),
 			log)
 		_, release, err := h.tenants.Open(ctx, user)
 		if err != nil {
@@ -289,9 +290,9 @@ func TestADeleteMakesWhatItsMemoriesSupersededCurrentAgain(t *testing.T) {
 			}
 			return nil
 		}
-		s := h.serve(stub.New(t, slices.Concat(answerMemory(t, "Dinner at Rasa at 7?", first, nil),
-			answerMemory(t, "Moved to 8.", "Dinner at Rasa at 8.", nil, "m1"),
-			answerMemory(t, "Lunch tomorrow?", "Lunch tomorrow.", shown))...), log)
+		s := h.serve(stub.New(t, slices.Concat(openai.AnswerMemory(t, "Dinner at Rasa at 7?", first, nil),
+			openai.AnswerMemory(t, "Moved to 8.", "Dinner at Rasa at 8.", nil, "m1"),
+			openai.AnswerMemory(t, "Lunch tomorrow?", "Lunch tomorrow.", shown))...), log)
 		checkSummarisedAs(t, s, ctx, upload("Dinner at Rasa at 7?", window.WaitMax, "m1"), 1)
 		checkSummarisedAs(t, s, ctx, upload("Moved to 8.", window.WaitMax, "m2"), 1)
 		if replaced := listCiting(t, s, ctx, "m1"); len(replaced) != 1 || replaced[0].GetState() != superseded ||
@@ -322,9 +323,9 @@ func TestAnEditMakesWhatItsOldMemoriesSupersededCurrentAgain(t *testing.T) {
 			}
 			return nil
 		}
-		s := h.serve(stub.New(t, slices.Concat(answerMemory(t, "Dinner at Rasa at 7?", first, nil),
-			answerMemory(t, "Moved to 8.", "Dinner at Rasa at 8.", nil, "m1"),
-			answerMemory(t, "Moved to 9.", "Dinner at Rasa at 9.", shown))...), log)
+		s := h.serve(stub.New(t, slices.Concat(openai.AnswerMemory(t, "Dinner at Rasa at 7?", first, nil),
+			openai.AnswerMemory(t, "Moved to 8.", "Dinner at Rasa at 8.", nil, "m1"),
+			openai.AnswerMemory(t, "Moved to 9.", "Dinner at Rasa at 9.", shown))...), log)
 		checkSummarisedAs(t, s, ctx, upload("Dinner at Rasa at 7?", window.WaitMax, "m1"), 1)
 		checkSummarisedAs(t, s, ctx, upload("Moved to 8.", window.WaitMax, "m2"), 1)
 		checkSummarisedAs(t, s, ctx, edit("Moved to 9.", revision, "m2"), 1)
@@ -348,9 +349,9 @@ func TestAMemoryAnEditInvalidatedStaysSoPastADelete(t *testing.T) {
 		h := boot(t, t.TempDir(), t.TempDir())
 		ctx := h.signIn(t)
 		const revision = "1759483860000"
-		s := h.serve(stub.New(t, slices.Concat(answerMemory(t, "Dinner at Rasa at 7?", "Dinner at Rasa at 7.", nil),
-			answerMemory(t, "Moved to 8.", "Dinner at Rasa at 8.", nil, "m1"),
-			answerMemory(t, "Dinner at Rasa at 7:30?", "Dinner at Rasa at 7:30.", nil))...), log)
+		s := h.serve(stub.New(t, slices.Concat(openai.AnswerMemory(t, "Dinner at Rasa at 7?", "Dinner at Rasa at 7.", nil),
+			openai.AnswerMemory(t, "Moved to 8.", "Dinner at Rasa at 8.", nil, "m1"),
+			openai.AnswerMemory(t, "Dinner at Rasa at 7:30?", "Dinner at Rasa at 7:30.", nil))...), log)
 		checkSummarisedAs(t, s, ctx, upload("Dinner at Rasa at 7?", window.WaitMax, "m1"), 1)
 		checkSummarisedAs(t, s, ctx, upload("Moved to 8.", window.WaitMax, "m2"), 1)
 		checkSummarisedAs(t, s, ctx, edit("Dinner at Rasa at 7:30?", revision, "m1"), 1)
@@ -408,12 +409,12 @@ func TestAMemorySupersedingOneDeletedMeanwhileIsLeftOut(t *testing.T) {
 		log := sink.New(t)
 		h := boot(t, t.TempDir(), t.TempDir())
 		ctx := h.signIn(t)
-		first := h.serve(stub.New(t, answerMemory(t, "Dinner at Rasa at 7?", "Dinner at Rasa at 7.", nil)...), log)
+		first := h.serve(stub.New(t, openai.AnswerMemory(t, "Dinner at Rasa at 7?", "Dinner at Rasa at 7.", nil)...), log)
 		checkSummarisedAs(t, first, ctx, upload("Dinner at Rasa at 7?", window.WaitMax, "m1"), 1)
 		open := make(chan struct{})
 		extraction := func(body []byte) bool { return bytes.Contains(body, []byte("sourceRefIds")) } // its output schema
 		s := h.serve(&http.Client{Transport: late{
-			stub.New(t, answerMemory(t, "Moved to 8.", "Dinner at Rasa at 8.", nil, "m1")...).Transport, open, extraction,
+			stub.New(t, openai.AnswerMemory(t, "Moved to 8.", "Dinner at Rasa at 8.", nil, "m1")...).Transport, open, extraction,
 		}}, log)
 		var uploads sync.WaitGroup
 		uploads.Go(func() { checkSummarisedAs(t, s, ctx, upload("Moved to 8.", window.WaitMax, "m2"), 0) })
@@ -444,8 +445,8 @@ func TestAnEditMakesItsMemoriesAgainFromTheNewText(t *testing.T) {
 			}
 			return nil
 		}
-		s := h.serve(stub.New(t, slices.Concat(answerMemory(t, "Dinner at Rasa at 7?", old, nil),
-			answerMemory(t, "Dinner at Rasa at 8?", edited, unshown))...), log)
+		s := h.serve(stub.New(t, slices.Concat(openai.AnswerMemory(t, "Dinner at Rasa at 7?", old, nil),
+			openai.AnswerMemory(t, "Dinner at Rasa at 8?", edited, unshown))...), log)
 		checkSummarisedAs(t, s, ctx, upload("Dinner at Rasa at 7?", window.WaitMax), 1)
 		checkSummarisedAs(t, s, ctx, edit("Dinner at Rasa at 8?", revision), 1)
 		checkSummarisedAs(t, s, ctx, makeHistory("Dinner at Rasa at 7?"), 0)
@@ -476,8 +477,8 @@ func TestRememberKeepsAMessageOnceUntilItsMemoryIsDeleted(t *testing.T) {
 			}
 			return nil
 		}
-		s := h.serve(stub.New(t, slices.Concat(answerOneMemory(t), answerMemory(t, "Dinner at Rasa at 7?", kept, remembering),
-			answerMemory(t, "Dinner at Rasa at 7?", kept, remembering))...), log)
+		s := h.serve(stub.New(t, slices.Concat(answerOneMemory(t), openai.AnswerMemory(t, "Dinner at Rasa at 7?", kept, remembering),
+			openai.AnswerMemory(t, "Dinner at Rasa at 7?", kept, remembering))...), log)
 		checkSummarisedAs(t, s, ctx, upload("Dinner at Rasa at 7?", window.WaitMax), 1)
 		w := upload("Dinner at Rasa at 7?", 0)
 		req := apiv1server.RememberRequest{ChatKey: chat, Message: w.Messages[0], Participants: w.Participants,
@@ -518,8 +519,8 @@ func TestARememberOfAnEditedMessagesOldTextMakesNothing(t *testing.T) {
 		h := boot(t, t.TempDir(), t.TempDir())
 		ctx := h.signIn(t)
 		const revision = "1759483860000"
-		s := h.serve(stub.New(t, slices.Concat(answerMemory(t, "Dinner at Rasa at 7?", "Dinner at 7.", nil),
-			answerMemory(t, "Dinner at Rasa at 8?", "Dinner at 8.", nil))...), log)
+		s := h.serve(stub.New(t, slices.Concat(openai.AnswerMemory(t, "Dinner at Rasa at 7?", "Dinner at 7.", nil),
+			openai.AnswerMemory(t, "Dinner at Rasa at 8?", "Dinner at 8.", nil))...), log)
 		checkSummarisedAs(t, s, ctx, upload("Dinner at Rasa at 7?", window.WaitMax), 1)
 		checkSummarisedAs(t, s, ctx, edit("Dinner at Rasa at 8?", revision), 1)
 		w := upload("Dinner at Rasa at 7?", 0)
@@ -543,7 +544,7 @@ func TestARememberThatKeptNothingAsksTheModelOnce(t *testing.T) {
 		log := sink.New(t)
 		h := boot(t, t.TempDir(), t.TempDir())
 		ctx := h.signIn(t)
-		s := h.serve(stub.New(t, answerMemory(t, "", "", nil)...), log)
+		s := h.serve(stub.New(t, openai.AnswerMemory(t, "", "", nil)...), log)
 		w := upload("Ok.", 0)
 		req := apiv1server.RememberRequest{ChatKey: chat, Message: w.Messages[0], Participants: w.Participants,
 			Self: w.Self}
@@ -565,8 +566,8 @@ func TestListPagesThroughAChatsMemoriesUntilTheyAreCleared(t *testing.T) {
 		log := sink.New(t)
 		h := boot(t, t.TempDir(), t.TempDir())
 		ctx := h.signIn(t)
-		s := h.serve(stub.New(t, slices.Concat(answerMemory(t, "Dinner at Rasa at 7?", "Dinner at Rasa.", nil),
-			answerMemory(t, "Lunch tomorrow?", "Lunch tomorrow.", nil))...), log)
+		s := h.serve(stub.New(t, slices.Concat(openai.AnswerMemory(t, "Dinner at Rasa at 7?", "Dinner at Rasa.", nil),
+			openai.AnswerMemory(t, "Lunch tomorrow?", "Lunch tomorrow.", nil))...), log)
 		checkSummarisedAs(t, s, ctx, upload("Dinner at Rasa at 7?", window.WaitMax, "m1"), 1)
 		time.Sleep(time.Second) // a later window, so a later memory
 		checkSummarisedAs(t, s, ctx, upload("Lunch tomorrow?", window.WaitMax, "m2"), 1)

@@ -168,6 +168,7 @@ play # Google's Play Developer API
 fcm # Firebase Cloud Messaging, Google's push service
 apns # the Apple Push Notification service, Apple's
 firebase # Google's
+openai # OpenAI, whose models server/harness/openai stands in for
 flyctl # Fly.io's command line, which tools/internal/flyctl runs
 git
 llm # the large language model the server's AI calls
