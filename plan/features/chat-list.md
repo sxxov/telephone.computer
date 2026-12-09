@@ -184,8 +184,16 @@ reads the server's `funded` from it. Nothing on the phone reads the assignments 
 - `app-lifecycle` owns the app shell, the core's start and the navigation stack. This feature adds its route cases to
   the one route switch.
 - `spaces-and-billing` owns which chats are in which Space, and where a Space is created. This feature draws the pills
-  and the Space view. Hand-off to its owner: the pill bar's "+" (slice 32) waits on your `Route.NewSpace` and New
-  Space screens (your slices 8, 13 and 19); when you card them, slice 32 cards on their ids.
+  and the Space view. The pill bar's "+" (slice 32) pushes its `Route.NewSpace` (its slice 8, V2-447), whose screens
+  are its slices 13 (V2-451) and 19 (V2-456); slice 32 is carded on those ids. A Space starts free (owner,
+  2026-12-08), so New Space ends on a Space that has its pill once the core holds the new state (`store.NewSpaces`
+  counts every Space `GetState` lists, with no plan filter), and Chats needs nothing from the purchase.
+  Hand-off to its owner, answering its line "the Space pills can be cut on `ObserveSpaces`" (V2-448): they need not
+  be, and your slice 9's note can say so. `ObserveInbox`'s
+  `InboxCount` already carries each Space's key, name and unread chats (V2-265), so the pills read one stream and
+  need nothing of V2-448; a pill that ever needs a Space's colour or plan reads `ObserveSpaces` then.
+  Hand-off to its owner: with no server (`NO_SERVER`) the bar draws no "+", as Settings draws no Spaces row, since
+  New Space cannot create anything; your "always shows All, each Space, then '+'" reads with a server.
 - `search` owns the search field under the title. It adds its slot to `ChatsScreen` in its own iOS and Android
   slices, and I review them. `settings-and-devices` owns the avatar button that opens Settings, and the muted view. A
   control is not drawn until its screen exists, so no control is dead.
@@ -627,7 +635,7 @@ puts a page size, a limit, a mute span or a network name in Swift or Kotlin, and
 A slice runs on the small model unless it says "big model" (an upstream patch, or a module others copy).
 
 Build order, as carded: 1, 2, 22, 29, 3, 4, 23, 16, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 24, 25, 18, 19, 27, 20,
-then on 2026-12-07 26, 17, 30, 28, 31 and 21. Not carded yet: 32, for the reason under it. The numbers are names
+then on 2026-12-07 26, 17, 30, 28, 31 and 21, and on 2026-12-09 32 (iOS, then Android). The numbers are names
 other files cite, so they never change, and a new slice takes the next number.
 
 **Done, as history:**
@@ -935,7 +943,8 @@ other files cite, so they never change, and a new slice takes the next number.
     - Done when store tests and both boards show a missed call and a group event, and the art director passed them.
 28. **The Space pills on iOS.** **V2-422**, me. Needs V3-04 and V2-241; slice 18 is built.
     - `spaces-and-billing`'s "Where a Space is reached" answers what the bar shows: All, each Space, then "+". "+"
-      opens New Space, which does not exist yet, so it is slice 32 and `PillBar`'s add button becomes optional.
+      opens New Space, which this slice does not wait for, so "+" is slice 32 and `PillBar`'s add button becomes
+      optional; until slice 32 there is no bar with no Space.
     - A `PillBar` (R-7) under the title (the search field joins above it in `search`'s slice), each Space's pill with
       its `unread_chats` (the owner's ruling: chats with unread). No bar with no Space.
     - A tap or a sideways swipe switches the list's `space_key`. The Archived row shows under All only (the owner's
@@ -957,7 +966,17 @@ other files cite, so they never change, and a new slice takes the next number.
       at the avatar's size, through one decode function in `android/media` (the media cells reuse it).
     - Done as slice 17, with Roborazzi previews.
 31. **The Space pills on Android.** **V2-423**, android engineer, to slice 28's design. Needs V2-267 and V2-422.
-32. **New Space from the pill bar.** Not carded: it waits on `spaces-and-billing`'s `Route.NewSpace` (its slice 8)
-    and its New Space screens (its slices 13 and 19), none carded yet, since no control is drawn before its screen.
+32. **New Space from the pill bar.** iOS **V2-535**, me, needing V2-447, V2-451 and V2-422; Android **V2-536**,
+    android engineer, to V2-535's design, needing V2-447, V2-456, V2-423 and V2-535. `spaces-and-billing`'s
+    `Route.NewSpace` is its slice 8 (V2-447) and its New Space screens its slices 13 and 19 (V2-451, V2-456).
     - Both apps: `PillBar`'s "+" last, always shown, also with no Space (then the bar is All and "+"), pushing
-      `Route.NewSpace`.
+      `Route.NewSpace`. This reverses slices 28 and 31's "no bar with no Space"; their no-Space preview is
+      re-recorded.
+    - With no server (`NO_SERVER`) "+" is not drawn, as Settings draws no Spaces row: New Space cannot create a
+      Space without the server. With no Space too, there is no bar.
+    - A Space starts free with its link minted (owner, 2026-12-08), so New Space ends on a Space that exists whether
+      or not it is upgraded; Chats waits on no purchase. Back in Chats, the selected pill stays as it was and the new
+      Space's pill arrives from `ObserveInbox` like any other.
+    - Must not: read `ObserveSpaces` or hold a Space in the app; change New Space or what it ends on.
+    - Done when previews show All and "+", Spaces then "+", and no server with no Space; a model test shows "+"
+      pushing `Route.NewSpace` and no "+" under `NO_SERVER`; the art director passed them.
