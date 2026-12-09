@@ -509,9 +509,9 @@ func TestALateRefusalOfTheLastSessionLeavesTheNewOne(t *testing.T) {
 	})
 }
 
-// A token an earlier install left (SignOutLeftover) is signed out once, at Run's first pass, carrying that token and
-// never the keychain's, whatever our server answers, within a call's deadline: a session a sign-in started before the
-// send keeps its token, even when our server refuses the old one as signed out, and Run reads that session's state
+// A token an earlier install left (QueueLeftoverSignOut) is signed out once, at Run's first pass, carrying that token
+// and never the keychain's, whatever our server answers, within a call's deadline: a session a sign-in started before
+// the send keeps its token, even when our server refuses the old one as signed out, and Run reads that session's state
 // with it. A KickRun after sends the old token no more.
 func TestRunSignsOutALeftoverTokenOnce(t *testing.T) {
 	t.Parallel()
@@ -552,7 +552,7 @@ func TestRunSignsOutALeftoverTokenOnce(t *testing.T) {
 				stubbed := stub.New(t, exchanges...)
 				keychain := app.NewKeychain(tc.token)
 				windows := newSync(coreSQLite.Open(t), stubbed.Transport, app.Host{Keychain: keychain})
-				windows.SignOutLeftover(leftover)
+				windows.QueueLeftoverSignOut(leftover)
 				stop := startWindows(t, windows)
 				defer stop()
 				time.Sleep(time.Minute)
@@ -584,7 +584,7 @@ func TestALeftoverSignOutCutOffByRunsEndIsSentByTheNextRun(t *testing.T) {
 		}
 		stubbed := stub.New(t, stub.Hold(held), answered)
 		windows := newSync(coreSQLite.Open(t), stubbed.Transport, app.Host{Keychain: app.NewKeychain("")})
-		windows.SignOutLeftover(leftover)
+		windows.QueueLeftoverSignOut(leftover)
 		stop := startWindows(t, windows)
 		synctest.Wait() // the sign-out waits for its answer
 		stop()

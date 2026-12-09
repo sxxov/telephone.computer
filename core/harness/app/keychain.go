@@ -1,6 +1,10 @@
 package app
 
-import "sync"
+import (
+	"sync"
+
+	corev1 "telephone.computer/core/api/gen/core/v1"
+)
 
 // Keychain is the device's keychain as it changes: a Host given one reads the session token and its provider from it,
 // and its writes and deletes change it, so a test sees the core sign out, or in again, and then call with what it
@@ -14,6 +18,15 @@ type Keychain struct {
 // NewKeychain returns a keychain holding token ("" for none) and no provider.
 func NewKeychain(token string) *Keychain {
 	return &Keychain{token: token}
+}
+
+// SeedKeychain returns a keychain holding token and provider, as a sign-in leaves it; "" for none of token
+// holds neither.
+func SeedKeychain(token string, provider corev1.SignInProvider) *Keychain {
+	if token == "" {
+		return &Keychain{}
+	}
+	return &Keychain{token: token, provider: provider.String()}
 }
 
 // ReadToken returns the session token the keychain holds, "" for none.

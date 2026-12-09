@@ -756,20 +756,6 @@ func makeInstalledDirectory(t *testing.T) string {
 	return dir
 }
 
-// seedKeychain returns a keychain holding token ("" for none) and its provider, as a sign-in leaves it.
-func seedKeychain(t *testing.T, token string) *app.Keychain {
-	keychain := app.NewKeychain(token)
-	if token == "" {
-		return keychain
-	}
-	_, err := app.Host{Keychain: keychain}.Serve().WriteSecret(t.Context(), &corev1.WriteSecretRequest{
-		Secret: corev1.Secret_SECRET_SESSION_PROVIDER, Value: corev1.SignInProvider_SIGN_IN_PROVIDER_GOOGLE.String()})
-	if err != nil {
-		t.Fatal(err)
-	}
-	return keychain
-}
-
 // A Start that creates core.sqlite, as a fresh install does, deletes any session token, and its provider, an earlier
 // install left in the keychain (iOS keeps keychain items across an uninstall) before it answers, and sends nothing,
 // so it answers at once while our server holds every call. The foreground's Run then signs that session out on our
@@ -808,7 +794,7 @@ func TestAFreshInstallEndsTheSessionAnEarlierOneLeft(t *testing.T) {
 			t.Parallel()
 			synctest.Test(t, func(t *testing.T) {
 				log := sink.New(t)
-				keychain := seedKeychain(t, tc.token)
+				keychain := app.SeedKeychain(tc.token, corev1.SignInProvider_SIGN_IN_PROVIDER_GOOGLE)
 				stubbed := stub.New(t, tc.exchanges...)
 				c := New(app.Host{Keychain: keychain}.Serve(), stubbed.Transport, nil, logging.New(log))
 				began := time.Now()
@@ -820,7 +806,8 @@ func TestAFreshInstallEndsTheSessionAnEarlierOneLeft(t *testing.T) {
 				token, provider := keychain.ReadToken(), keychain.ReadProvider()
 				sent := len(stub.ListSent(stubbed))
 				if tc.kept == "" {
-					// Run signs the session out of the foreground, so only a session Start kept has it read the state.
+					// Only a fresh install goes to the foreground, where Run sends the leftover's sign-out: a kept
+					// token would have Run read the state, which no exchange here answers.
 					if err := sendForeground(c, nil, nil); err != nil {
 						t.Error(err)
 					}
@@ -865,7 +852,7 @@ func TestAFreshInstallWhoseKeychainRefusesFailsAndTriesAgain(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			log := sink.New(t)
-			keychain := seedKeychain(t, leftover)
+			keychain := app.SeedKeychain(leftover, corev1.SignInProvider_SIGN_IN_PROVIDER_GOOGLE)
 			stubbed := stub.New(t)
 			dir := t.TempDir()
 			start := &corev1.StartRequest{DataDirectory: dir, ServerUrl: backend.Server}

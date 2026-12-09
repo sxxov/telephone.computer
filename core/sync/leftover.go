@@ -21,9 +21,10 @@ func TakeLeftoverToken(ctx context.Context, host corev1.PlatformHostService) (st
 	return token, nil
 }
 
-// SignOutLeftover hands Run token, one an earlier install left (TakeLeftoverToken), held in memory only: Run signs its
-// session out on our server once, ignoring the answer, so that install's device row rings nobody. A process that ends
-// before the answer loses it, and the row stays until it is revoked by hand. It needs the windows' client.
-func (s *Sync) SignOutLeftover(token string) {
+// QueueLeftoverSignOut hands Run token, one an earlier install left (TakeLeftoverToken), held in memory only: Run signs
+// its session out on our server once, ignoring the answer, so that install's device row rings nobody; a send Run's end
+// cuts off, the next Run sends again. A process that ends before the answer loses it, and the row stays until it is
+// revoked by hand. It sends nothing itself, and needs the windows' client.
+func (s *Sync) QueueLeftoverSignOut(token string) {
 	s.leftover.Store(&token)
 }

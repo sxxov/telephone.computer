@@ -145,8 +145,8 @@ func New(host corev1.PlatformHostService, transport http.RoundTripper, network *
 // Start opens and migrates core.sqlite, and starts the configured network's bridge. The request's data directory must
 // exist. A second Start fails. When the request names our server, Start makes the memory windows, which the lifecycle
 // runs. A Start that creates core.sqlite first takes the session token an earlier install left in the keychain
-// (coresync.TakeLeftoverToken), and hands it to the memory windows, which sign it out after Start answers
-// (Sync.SignOutLeftover); a keychain that refuses fails Start before core.sqlite exists, so the next Start tries
+// (coresync.TakeLeftoverToken), and queues it on the memory windows (Sync.QueueLeftoverSignOut), whose Run signs it
+// out after Start answers; a keychain that refuses fails Start before core.sqlite exists, so the next Start tries
 // again. The request is trusted (RFC §8.3), its server's URL with it (coresync.NewClient).
 func (l *Service) Start(ctx context.Context, req *corev1.StartRequest) (*corev1.StartResponse, error) {
 	if !l.takeTurn(ctx) {
@@ -178,7 +178,7 @@ func (l *Service) Start(ctx context.Context, req *corev1.StartRequest) (*corev1.
 	}
 	windows := coresync.New(s, client, l.host)
 	if leftover != "" && client != nil {
-		windows.SignOutLeftover(leftover)
+		windows.QueueLeftoverSignOut(leftover)
 	}
 	l.devKey.Store(new(req.GetDevSignInKey()))
 	if l.network != nil {

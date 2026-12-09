@@ -214,8 +214,13 @@ func (c *Client) SignOutToken(ctx context.Context, token string) (*apiv1.SignOut
 	ctx, cancel := context.WithTimeout(ctx, callOverhead)
 	defer cancel()
 	ctx, call := connect.NewClientContext(ctx)
-	call.RequestHeader().Set("Authorization", "Bearer "+token)
+	setSessionToken(call.RequestHeader(), token)
 	return c.givenAuth.SignOut(ctx, &apiv1.SignOutRequest{})
+}
+
+// setSessionToken sets header's Authorization to the session of token, as our server reads it.
+func setSessionToken(header http.Header, token string) {
+	header.Set("Authorization", "Bearer "+token)
 }
 
 func estimateUplink(req proto.Message) time.Duration {
@@ -246,7 +251,7 @@ func (c *Client) authorizeSession(host corev1.PlatformHostService) connect.Unary
 			if token == "" {
 				return nil, ErrSignedOut
 			}
-			req.Header().Set("Authorization", "Bearer "+token)
+			setSessionToken(req.Header(), token)
 			res, err := next(ctx, req)
 			if !refusal.FindSignedOut(err) {
 				return res, err

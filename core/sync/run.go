@@ -19,8 +19,8 @@ const commitPassGap = 10 * time.Second
 // or a commit alone. A pass that fails runs again after uploadBackoffMin, or sooner on a KickRun or a commit; what
 // failed stays on its windows. A call our server refused as signed out (refuseSession) has Run end that session first,
 // outside any pass's turn, unless a newer one has started since, and then read the state, signed out; an end that
-// fails is tried again after uploadBackoffMin. A token an earlier install left (SignOutLeftover) Run signs out first,
-// once, whatever the answer; a send that Run's end cuts off the next Run sends again.
+// fails is tried again after uploadBackoffMin. A token an earlier install left (QueueLeftoverSignOut) Run signs out
+// first, once, whatever the answer; a send that Run's end cuts off the next Run sends again.
 func (s *Sync) Run(ctx context.Context) {
 	var assigned AssignedState // holds for no time, so the first pass reads the state
 	for {
