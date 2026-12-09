@@ -2,6 +2,10 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
+    <!-- The core's own connections to our server and the identity providers' token endpoints: without it every socket
+         the core opens is refused, and a sign-in answers that the server cannot be reached. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+
     <!-- The default network's callback, whose changes become the core's NetworkChanged. -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
