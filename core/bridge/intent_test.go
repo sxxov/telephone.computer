@@ -298,14 +298,22 @@ func TestAGroupsCanonicalIDIsTheSameFromEveryAccountInIt(t *testing.T) {
 	}
 	t.Cleanup(theirs.bridge.Stop)
 	first, second, friend := mine.login, addLogin(t, mine, "second"), addLogin(t, theirs, "friend")
-	group := func(b *bridged, account *bridgev2.UserLogin) string { return readCanonicalID(t, b, account, family.ID) }
-	direct := func(b *bridged, account *bridgev2.UserLogin) string { return readCanonicalID(t, b, account, dm.ID) }
-	ids := []string{group(mine, first), group(mine, second), group(theirs, friend)}
+	for _, account := range []*bridgev2.UserLogin{first, second, friend} {
+		for _, id := range []networkid.PortalID{family.ID, dm.ID} {
+			said := makeMessage(networkid.PortalKey{ID: id, Receiver: account.ID}, networkid.MessageID(id), alice, 1,
+				makeText("hi"))
+			if res := account.QueueRemoteEvent(said); !res.Success {
+				t.Fatalf("Alice's message in %s on %s was not handled: %v", id, account.ID, res.Error)
+			}
+		}
+	}
+	ids := []string{readCanonicalID(t, mine, first, family.ID), readCanonicalID(t, mine, second, family.ID),
+		readCanonicalID(t, theirs, friend, family.ID)}
 	if ids[0] != ids[1] || ids[0] != ids[2] {
 		t.Errorf("the group's canonical id is the same from the user's second account %t and the friend's %t; want both",
 			ids[0] == ids[1], ids[0] == ids[2])
 	}
-	if mineFirst, mineSecond := direct(mine, first), direct(mine, second); mineFirst == mineSecond {
+	if readCanonicalID(t, mine, first, dm.ID) == readCanonicalID(t, mine, second, dm.ID) {
 		t.Error("the user's two accounts' DMs with Alice have one canonical id; want each account's own")
 	}
 }
@@ -323,15 +331,10 @@ func addLogin(t *testing.T, b *bridged, id networkid.UserLoginID) *bridgev2.User
 	return account
 }
 
-// readCanonicalID has Alice write in the conversation id names, on account, and reads the canonical id of the
-// account's chat of it.
+// readCanonicalID reads the canonical id of account's chat of the conversation id as the server computes it: from the
+// chat row's shared bit and the portal id bridgev2 holds for the chat's room, never from the key's receiver.
 func readCanonicalID(t *testing.T, b *bridged, account *bridgev2.UserLogin, id networkid.PortalID) string {
 	ctx := t.Context()
-	key := networkid.PortalKey{ID: id, Receiver: account.ID}
-	said := makeMessage(key, networkid.MessageID(id), alice, 1, makeText("hi"))
-	if res := account.QueueRemoteEvent(said); !res.Success {
-		t.Fatalf("the message in %s on %s was not handled: %v", id, account.ID, res.Error)
-	}
 	var chat coredb.Chat
 	if err := b.store.Read(ctx, func(q *coredb.Queries) error {
 		var err error

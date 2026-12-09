@@ -584,7 +584,7 @@ func linkHistory(t *testing.T, notice *events.Message) *linkedHistory {
 			<-histories
 		}
 	})
-	started := startBridge(t, server)
+	started := startBridge(t, server, New())
 	u, err := started.br.GetUserByMXID(t.Context(), bridge.UserID)
 	if err != nil {
 		t.Fatal(err)

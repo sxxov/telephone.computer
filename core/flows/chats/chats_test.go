@@ -363,7 +363,6 @@ func TestAGroupTwoAccountsShareIsAChatPerAccount(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		// Each account receives its own messages in the group: the first one, the second two.
 		received := map[networkid.UserLoginID]int{"first": 1, "second": 2}
 		for _, login := range []networkid.UserLoginID{"first", "second"} {
 			account, err := user.NewLogin(t.Context(), &database.UserLogin{ID: login}, nil)

@@ -26,7 +26,6 @@ import (
 	waLog "go.mau.fi/whatsmeow/util/log"
 	"google.golang.org/protobuf/proto"
 	"maunium.net/go/mautrix/bridgev2"
-	"maunium.net/go/mautrix/bridgev2/bridgeconfig"
 	"maunium.net/go/mautrix/bridgev2/database"
 	"maunium.net/go/mautrix/bridgev2/networkid"
 	"maunium.net/go/mautrix/bridgev2/status"
@@ -106,7 +105,7 @@ func TestTheConnectorLinksTheAccountOverTheFake(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				server := phone.New(t)
 				handset := server.AddPhone(user)
-				started := startBridge(t, server)
+				started := startBridge(t, server, New())
 				u, err := started.br.GetUserByMXID(t.Context(), bridge.UserID)
 				if err != nil {
 					t.Fatal(err)
@@ -209,22 +208,15 @@ type started struct {
 	media   string            // the outbox's media directory, where a file the app sends is staged
 }
 
-// startBridge starts bridgev2 over the product's WhatsApp network and the core's Matrix side, dialing server alone.
-func startBridge(t *testing.T, server *phone.Server) started {
-	product := New()
-	return startBridgeUnder(t, server, product, product.Config)
-}
-
-// startBridgeUnder is startBridge with the bridge under config rather than the product's.
-func startBridgeUnder(t *testing.T, server *phone.Server, product *bridge.Network,
-	config *bridgeconfig.BridgeConfig,
-) started {
+// startBridge starts bridgev2 over product, a WhatsApp network New made, and the core's Matrix side, dialing server
+// alone.
+func startBridge(t *testing.T, server *phone.Server, product *bridge.Network) started {
 	logged := &sink.Writer{}
 	core := coreSQLite.Open(t)
 	media := t.TempDir()
 	connector := bridge.New(core, media, logging.New(logged)).SetDialSettings(server.MakeWebSettings()).
 		SetHistory(product.History)
-	built, err := bridge.Build(network.Database.Open(t), connector, product.Connector, config,
+	built, err := bridge.Build(network.Database.Open(t), connector, product.Connector, product.Config,
 		slog.New(slog.NewJSONHandler(logged, &slog.HandlerOptions{Level: slog.LevelError})))
 	if err != nil {
 		t.Fatal(err)
@@ -275,7 +267,7 @@ func linkByCode(prepare func(*testing.T, *whatsmeow.Client) func()) link {
 func TestTwoPairingCodeLinksCompleteTogether(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		server := phone.New(t)
-		started := startBridge(t, server)
+		started := startBridge(t, server, New())
 		u, err := started.br.GetUserByMXID(t.Context(), bridge.UserID)
 		if err != nil {
 			t.Fatal(err)
@@ -364,7 +356,7 @@ func (c *connects) listTimes() []time.Duration {
 
 func linkAccount(t *testing.T, server *phone.Server) *bridgev2.UserLogin {
 	handset := server.AddPhone(user)
-	started := startBridge(t, server)
+	started := startBridge(t, server, New())
 	u, err := started.br.GetUserByMXID(t.Context(), bridge.UserID)
 	if err != nil {
 		t.Fatal(err)
@@ -401,9 +393,8 @@ func TestWhatsAppSharesTheChatsItsConnectorKeysWithoutAReceiver(t *testing.T) {
 				server := phone.New(t)
 				handset := server.AddPhone(user)
 				product := New()
-				unsplit := *product.Config
-				unsplit.SplitPortals = false
-				started := startBridgeUnder(t, server, product, &unsplit)
+				product.Config.SplitPortals = false
+				started := startBridge(t, server, product)
 				u, err := started.br.GetUserByMXID(t.Context(), bridge.UserID)
 				if err != nil {
 					t.Fatal(err)
@@ -667,7 +658,7 @@ type reply struct {
 // sender, on a device paired as the account ownPN and ownLID. Its convert fails t if bridgev2 or the connector logged
 // an error.
 func convertReply(t *testing.T, recorded *events.Message, quoted *waE2E.Message, participant string) reply {
-	started := startBridge(t, phone.New(t))
+	started := startBridge(t, phone.New(t), New())
 	br, network := started.br, started.network
 	// bridgev2's loops start in goroutines of their own; once each waits, Stop can end them.
 	synctest.Wait()
@@ -781,7 +772,7 @@ func TestTheConnectorKeepsPhoneSendsByLID(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		server := phone.New(t)
 		handset := server.AddPhoneWithLID(user, phone.FindRecordedCompanion(t, entries))
-		started := startBridge(t, server)
+		started := startBridge(t, server, New())
 		ctx := t.Context()
 		u, err := started.br.GetUserByMXID(ctx, bridge.UserID)
 		if err != nil {
