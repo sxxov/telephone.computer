@@ -18,14 +18,14 @@ import (
 type MemoryServer interface {
 	// List returns a chat's memories, newest first, a page at a time: those no longer current too, superseded or
 	// invalidated by an edit (ME-2, ME-3). It changes nothing, but its request names a chat, so it is POSTed, never a
-	// GET. The server does not serve it yet.
+	// GET.
 	List(ctx context.Context, req MemoryServiceListRequest) (*v1.MemoryServiceListResponse, error)
 	// BySources returns the memories of a chat that cite any of the messages named, oldest first: a message's memory
-	// mark and its memories (ME-4). It changes nothing, and is POSTed as List is. The server does not serve it yet.
+	// mark and its memories (ME-4). It changes nothing, and is POSTed as List is.
 	BySources(ctx context.Context, req BySourcesRequest) (*v1.BySourcesResponse, error)
 	// Delete deletes one of the caller's memories for good (ME-6), and Remember's Undo. A memory that is gone already
 	// changes nothing. It answers once the server's backup holds the change, so a restore never brings the memory back;
-	// a backup that has not taken it answers Unavailable, and the change stands. The server does not serve it yet.
+	// a backup that has not taken it answers Unavailable, and the change stands.
 	Delete(ctx context.Context, req MemoryServiceDeleteRequest) (*v1.MemoryServiceDeleteResponse, error)
 }
 

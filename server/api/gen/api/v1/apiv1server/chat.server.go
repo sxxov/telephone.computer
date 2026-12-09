@@ -27,13 +27,13 @@ type ChatServer interface {
 	// window again is always safe: it joins the server's run of it, or is answered from its receipt. A message at a later
 	// revision than the server processed it at (an edit) invalidates the memories citing it at an earlier one, and is
 	// extracted again (ME-3); one at an earlier revision, from a device that has not seen the edit, is skipped. A message
-	// DeleteSource named is skipped. The server does not serve it yet.
+	// DeleteSource named is skipped.
 	UploadWindow(ctx context.Context, req UploadWindowRequest) (*v1.UploadWindowResponse, error)
 	// DeleteSource tells the server that messages of a chat of the caller's were deleted (ME-3): every memory of the
 	// caller's citing one of them goes, at once and for good, and no window that still carries one makes a memory of it.
 	// It needs no Space, since it only takes away. It answers once the server's backup holds the change, so a restore
 	// never brings those memories back; a backup that has not taken it answers Unavailable, and the change stands.
-	// Calling it again is always safe. The server does not serve it yet.
+	// Calling it again is always safe.
 	DeleteSource(ctx context.Context, req DeleteSourceRequest) (*v1.DeleteSourceResponse, error)
 	// Remember makes memories of one message the caller asked to keep (Remember this, ME-5), whether or not a window
 	// processed it before, and answers them, so the app can offer Undo (MemoryService.Delete). The chat must be assigned
@@ -42,10 +42,10 @@ type ChatServer interface {
 	// the server could not finish answers Unavailable, with the header too. Calling it again for the message at the same
 	// revision joins its run, or answers the memories it made without making more; once they are deleted, it makes them
 	// again and counts nothing. It answers once the server's backup holds them; a backup that has not taken them answers
-	// Unavailable, and a retry answers them. The server does not serve it yet.
+	// Unavailable, and a retry answers them.
 	Remember(ctx context.Context, req RememberRequest) (*v1.RememberResponse, error)
 	// ClearMemories deletes every memory of a chat of the caller's (ME-6), and answers as DeleteSource does. The
-	// messages processed before are not processed again; later ones are. The server does not serve it yet.
+	// messages processed before are not processed again; later ones are.
 	ClearMemories(ctx context.Context, req ClearMemoriesRequest) (*v1.ClearMemoriesResponse, error)
 }
 
