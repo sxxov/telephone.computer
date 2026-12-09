@@ -253,6 +253,8 @@ Owner: Which account proves "load all of it" on a long chat? (a) Your own accoun
 Owner: One chat can be in two Spaces (`spaces-and-billing`, SP-2), so which Space does the drawer's confirmation name? (a) Each, "Memorising this chat in Family and Work uses…", with the remaining allowance of the one the server says pays (the one assigned first); (b) only the one the server says pays; (c) none by name, "in your Spaces". Each is one string per platform to undo. Meanwhile (a), which slice 16 (V2-397) builds; until it lands the confirmation names no Space at all.
   Ruled (owner, 2026-12-07): (a), name each Space, with the paying one's allowance (V2-397 as built).
   Taken: slice 16 (V2-397) names them; the paying one's allowance is slice 19.
+  Ruled (owner, 2026-12-09), on `spaces-and-billing`'s funding question: no one Space pays for a chat any more; its usage is prorated across all the paid Spaces holding it ("can we implement proration of usage across all paid spaces? seems like the only fair option rather than the oldest always bearing"). C48, BI-4 and HI-5 are amended. So "the paying one's allowance" above is each paid Space's own allowance (the product steward's reading in HI-5, which the owner may overturn), and a Space not yet paid or whose payment lapsed (a liminal Space, SP-8) memorises nothing. When one of the chat's paid Spaces has spent its month, what the full sync does, and whose gift its history spends, are **Pending** the owner on BI-4.
+  Ruled (owner, 2026-12-09, second batch), asked by the product steward, each the recommended option: (G5) when one of the chat's paid Spaces has spent its month, the Spaces with allowance left share the cost, memorising stops only when all of them are spent, and each Space's gift pays its own share of the chat's history. So the full sync stops only when every paid Space holding the chat is spent, and the confirmation's allowance is each paid Space's own (still the steward's reading of the display, in HI-5). (G4) In a chat whose Spaces are all liminal, turning on full sync shows the same upgrade prompt as the Space's banner (SP-8), in place of the credit confirmation. BI-4, HI-5 and C48 are amended. Not ruled: whether the phone still loads the chat's history after that prompt is dismissed.
 
 Chief architect: V2-07's line, answered by conforming to RFC §8.4 and not by an exception. Slice 4 deletes `HistoryCredits` and adds `ChatHistory.funded` and `confirm_full_sync`, with the threshold as a Go constant in `core/store`. The drawer shows the core's count beside `GetState`'s remaining allowance (V4-02). Object before slice 4 starts.
   Ruled (chief architect, 2026-12-04): accepted, no objection; slice 4 may start. It conforms to RFC §8.4's quota row: the core counts messages, the server states the allowance in `GetState`, and nothing on the phone prices. The constant's number is the owner's (0035's Owner line), and `funded` stays the server's word (`FundedChats`), never worked out on the phone from entitlements. RFC §6.4's "a confirmation states the credits it will use" changes in slice 4's commit to match the owner's ruling on 0035.
@@ -372,8 +374,9 @@ on.
    - Done when: recorded on both platforms, the audits pass, and the art director passed it. The product steward
      checks the copy against WhatsApp's own wording.
    - Must not: call the core, or decide whether to confirm. It reads `confirm_full_sync`.
-7. **iOS: the ring in the bar and the drawer behind it.** **V2-231.** chat-ux-engineer with the art director,
-   `risk: normal`. After conversation slice 6 (V3-05) and slice 6 here.
+7. **The ring in the bar and the drawer behind it, on both apps.** **V2-231.** chat-ux-engineer with the art
+   director, `risk: normal`, one session for both apps (owner, 2026-12-09). After conversation slices 6 and 7 (V3-05,
+   V2-202) and slice 6 here.
    - Recipes: `add-test` and `add-snapshot-test`.
    - In `ios/Packages/Features/Conversation/ConversationModel.swift`:
      - add `history` from `ObserveChat`, and `setSync(_:)`;
@@ -383,21 +386,16 @@ on.
    - In `ConversationScreen.swift`:
      - the bar's glass button holds `HistoryRing`, left of search, and opens `HistoryDrawer`;
      - the drawer is exposed as one entry that takes a chat key, for Study mode (slice 12).
+   - Android: `android/feature/conversation/.../ConversationViewModel.kt` gains `history` and `setSync`, with the same
+     confirm, cancel and failure rules. `ConversationScreen.kt`'s bar draws `HistoryRing` in a `FilledIconButton`
+     before search, opening `HistoryDrawer`. The drawer is one entry that takes a chat key.
    - Done when:
-     - model tests over `FakeCoreAPI` cover confirm, cancel and failure;
-     - the screen's previews show the ring in each slice 17 state;
+     - model tests over `FakeCoreAPI`, and view-model tests over the generated fake, cover confirm, cancel and
+       failure;
+     - each app's screen previews show the ring in each slice 17 state;
      - the art director passed them.
-   - Must not: keep any history state outside the model.
-8. **Android: the ring in the bar and the drawer behind it.** **V2-232.** Android engineer with the art director,
-   `risk: normal`. After conversation slice 7 (V2-202) and slice 6 here.
-   - Recipes: `add-test` and `add-snapshot-test`.
-   - `android/feature/conversation/.../ConversationViewModel.kt` gains `history` and `setSync`, with slice 7's
-     confirm, cancel and failure rules.
-   - `ConversationScreen.kt`'s bar draws `HistoryRing` in a `FilledIconButton` before search, opening `HistoryDrawer`.
-     The drawer is one entry that takes a chat key.
-   - Done when: view-model tests over the generated fake cover confirm, cancel and failure; the screen previews are
-     re-recorded in each slice 17 state; and the art director passed them.
-   - Must not: touch `Timeline.kt`'s scroll effect, or keep history state outside the view model.
+   - Must not: keep any history state outside the model (view model), or touch Android's `Timeline.kt` scroll effect.
+8. **Merged into slice 7** (V2-232, dropped 2026-12-09): one session builds both apps.
 9. **Measure full syncs on the test number.** **V2-496.** Mautrix engineer with the device-lab engineer,
    `risk: high`. After slices 18 and 7 and `linking`'s Simulator link (its slice 10, V2-398).
    - Set up: the Simulator linked to the test number, with WhatsApp primary on the emulator.
@@ -442,11 +440,11 @@ on.
     - If slice 9 shows that two at once cost nothing, this slice is dropped, and the drop is recorded here.
     - Must not change: slice 1's cancellation and hand-over rules, or `Step`.
 12. **Study mode opens the drawer.** **V2-497.** chat-ux-engineer with the art director, `risk: normal`. After
-    `media-and-chat-info`'s chat info (V2-315 on iOS, V2-316 on Android) and slices 7 and 8. It is V4-04's former (d),
+    `media-and-chat-info`'s chat info (V2-315, both apps) and slice 7. It is V4-04's former (d),
     and in V4-04's needs.
     - Recipes: `add-test` and `add-snapshot-test`.
     - Chat info's Memories section, on both platforms, gets one row, "Study mode", which calls the drawer's entry from
-      slices 7 and 8 with the chat key. No new screen.
+      slice 7 with the chat key. No new screen.
     - Done when: a model test on each platform shows the row opens the drawer for its chat, chat info's previews show
       the row, and the art director passed them.
     - Must not: copy the drawer or its confirmation rule.

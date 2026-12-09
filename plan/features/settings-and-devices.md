@@ -26,7 +26,7 @@ and the closing commit's body records it.
   once, the Pixel shows sign-in within one sync pass (`sign-in`'s Revoke line), and a kill and relaunch of the iPhone
   still lists one device.
 - **Chat apps (CN-6).** The test number's row names WhatsApp and the number, and its connection state. Unlink it: the
-  row goes, the footer reads "No apps linked. Your logins stay on this phone.", and the primary phone's Linked
+  row goes, the footer reads "No apps linked. Your linked accounts stay on this phone.", and the primary phone's Linked
   devices drops the companion (`linking`'s Unlink proof). "Link a chat app" opens `linking`'s first screen.
 - **Notifications (NO-2).** Previews off on the Pixel: its next notification shows no message text, while the
   iPhone's switch still reads on (and, once O-6 gives the server an APNs gateway, its notification shows sender and
@@ -88,17 +88,20 @@ one tap away. Muted chats is the only page pushed from it; the name is changed i
   Sign out do not.
 - **The words** are v1's approved ones where v1 had the row
   (`packages/client/messenger/src/features/account/settings-text.ts`, `devices.ts`, and the groups in
-  `components/settings/`): "Chat apps", "Link a chat app", "3 apps linked. Your logins stay on this phone.",
+  `components/settings/`): "Chat apps", "Link a chat app", "3 apps linked. Your linked accounts stay on this phone.",
   "Devices", "This phone", "Revoke iPhone?", "It will be signed out of your account.", "Notifications", "Turn on
   notifications", "Allow notifications", "Show sender and message preview", "Applies to this phone only. Your
   lock-screen settings still apply.", "Muted chats", "Storage", "Photos and media", "They load again when you open
-  them.", "Could not clear the cache. Try again.", "Signed in with Google", "No passcode on this phone" with "This
-  phone has no passcode, so anyone holding it can read the chats stored on it. Set a passcode or screen lock in the
-  phone's settings to protect them." (`features/security/notice.ts`), "Delete account". From `first-run`'s approved
-  copy: "Name", "Couldn't save your name.". New, for the steward and the art director: "Connecting…", "Add your
-  name", "Save", and Storage's "Photos and media stay on this phone for 30 days, then load again when you open them.",
-  which replaces v1's "They load again when you open them." and whose number is the core's. A new line is the product
-  steward's and the art director's before it ships.
+  them.", "Could not clear the cache. Try again.", "Signed in with Google", "No passcode on this phone" with "This phone
+  has no passcode, so anyone holding it can read the chats stored on it. Set a passcode or screen lock in the phone's
+  settings to protect them." (`features/security/notice.ts`), "Delete account". From `first-run`'s approved copy:
+  "Name", "Couldn't save your name.". New, for the steward and the art director: "Connecting…", "Add your name", "Save",
+  and Storage's "Photos and media stay on this phone for 30 days, then load again when you open them.", which replaces
+  v1's "They load again when you open them." and whose number is the core's. A new line is the product steward's and the
+  art director's before it ships.
+  - Ruled (owner, 2026-12-09), asked by the product steward: the Chat apps footer says "linked accounts" where v1 said
+    "logins", in every count ("No apps linked. Your linked accounts stay on this phone.", "1 app linked. …", "3 apps
+    linked. …"), as NF-2's Link Apps line already does. CN-6 is amended.
 - **The entry.** CH-14: the person's avatar beside the large title "Chats" opens Settings. `chat-list` gave this
   button to this feature (`chat-list.md`, Boundaries). It draws the platform's person symbol. Decided (2026-12-09):
   it stays the symbol in v1, since no photo exists in v1 (ID-4) and initials would make Chats read the session for
@@ -378,10 +381,10 @@ secret, log, erase or sensitive type, and the server's `Revoke` already decides 
 V2-523 adds a field derived from a name already in `SIGNED_IN`, kept out of logs as the name is; slices 13 and 14 read
 whether a passcode is set, never a key.
 
-Build order, as carded: 1 (V2-363, V2-364), 2 (V2-365), 3 (V2-366), 4 (V2-367), 5 (V2-368), 9 (V2-370), 10
-(V2-372), 7 (V2-373), 8 (V2-375), 6 (V2-402), 13 (V2-521), 14 (V2-522), 11 (V2-523, V2-524, V2-525), 12 (V4-05).
-Not carded: 11's Sign out and 15, for the reasons under each. The numbers are names other files cite, so they never
-change.
+Build order, as carded: 1 (V2-363, V2-364), 2 (V2-365), 3 and 4 (V2-366), 5 and 6 (V2-368), 9 and 10 (V2-370), 7
+and 8 (V2-373), 13 and 14 (V2-521), 11 (V2-523, V2-524), 12 (V4-05). Each screen's iOS and Android slices are one
+ticket that one session builds on both apps (owner, 2026-12-09). Not carded: 11's Sign out and 15, for the reasons
+under each. The numbers are names other files cite, so they never change.
 
 1. **The core lists and revokes the account's devices.** Ruled; needs no other feature. Two tickets:
    - **V2-363**, contracts-engineer with the core engineer, Sonnet: commit 1 below and the RFC commit (§7.8 loses
@@ -422,13 +425,14 @@ change.
    - Done: L1 tests in `core/store/inbox_test.go`: a chat muted for 8 hours is listed and leaves when the clock passes
      its end; an always-muted archived chat is listed; an unmuted chat is not. `mise run check`.
    - Must not change: the other filters' rows, or how the request's `limit` is read.
-3. **iOS: the Settings page, its entry from Chats, and Devices.** **V2-366**, ios-engineer, Sonnet. Needs V2-364,
-   `app-lifecycle`'s V3-01 (the core started, `ios/Packages/Platform`, the `NavigationStack`), `sign-in`'s V3-02 (a
-   session on the Simulator, through V2-222 and V2-223) and `chat-list`'s V3-04, which rebuilds `ChatsScreen` as the
-   list reference and leaves the avatar's slot to this slice, so the two never edit one toolbar in an unknown order.
+3. **The Settings page, its entry from Chats, and Devices, on both apps.** **V2-366**, ios-engineer, Sonnet. Needs
+   V2-364, `app-lifecycle`'s V3-01 (the core started, `ios/Packages/Platform`, the `NavigationStack`) and V2-197,
+   `sign-in`'s V3-02 (a session on the Simulator, through V2-222 and V2-223) and V2-225, and `chat-list`'s V3-04
+   (both apps), which rebuilds `ChatsScreen` as the list reference and leaves the avatar's slot to this slice, so the two
+   never edit one toolbar in an unknown order.
    - Commit 1, schema: `schema/routes/v1/routes.proto` gains `Settings` (`/settings`), at the next free number.
      `mise run gen`.
-   - Files:
+   - iOS files:
      - `ios/Packages/Features/Package.swift`: `Settings` joins `areas`;
      - `ios/Packages/Features/Settings/SettingsScreen.swift`: a `Form` under the large title "Settings", sections in
        Design's order, only Devices drawn; hidden with `NO_SERVER`;
@@ -438,112 +442,110 @@ change.
      - `ios/Packages/Features/Chats/ChatsScreen.swift`: the leading toolbar button, `person.crop.circle`, labelled
        "Settings", pushing `.settings`;
      - the app's route switch (where `app-lifecycle` put it): `.settings` draws `SettingsScreen`.
-   - Done: screen previews and snapshots of loading, three devices, `UNREACHABLE`, and the confirmation, light, dark
-     and largest text; Swift Testing over the generated fake that a Revoke lists again; on the Simulator against
-     `dev:server`, two dev sign-ins list two devices and one revokes the other. `mise run check`, the art director's
-     pass.
-   - Must not change: Chats' list, the `NavigationStack`'s path type, or anything in `Platform`'s adaptor.
-4. **Android: the Settings page, its entry from Chats, and Devices.** **V2-367**, android-engineer, Sonnet. Needs
-   V2-364 and V2-366 (the route and the shape to match, R-12), `app-lifecycle`'s V2-197, `sign-in`'s V2-225 and
-   `chat-list`'s V2-267 (the Android Chats screen whose top bar gains the avatar).
-   - Files: `android/feature/settings` (new module: `SettingsScreen.kt`, `SettingsViewModel.kt` with `StateFlow`,
+   - Android: `android/feature/settings` (new module: `SettingsScreen.kt`, `SettingsViewModel.kt` with `StateFlow`,
      `DevicesSection.kt`), `android/settings.gradle.kts`, `android/feature/chats`' top bar (the avatar button), and
-     the app's navigation for `Route.Settings`. Material 3 Expressive list items; the confirmation an `AlertDialog`.
-   - Done: Roborazzi boards of slice 3's states; a Robolectric test that a Revoke lists again; on the emulator
-     against `dev:server`, the same two-device revoke. `mise run check`, the art director's pass.
-   - Must not change: the manifest's backup rules, or the adaptor's ordering.
-5. **iOS: Chat apps** (CN-6). **V2-368**, ios-engineer, Sonnet. Needs V2-366 and `linking`'s V2-177
-   (`ObserveSyncStatus`), V2-175 (`UnlinkOutcome`, after V2-110's unlink) and V3-03 (iOS link screens), with
-   `app-lifecycle`'s V2-196 so a link on the Simulator survives the trip to WhatsApp. Not `linking`'s slice 10 (What is
-   wrong).
-   - Files: `ios/Packages/Features/Settings/ChatAppsSection.swift`; `SettingsModel.swift` subscribes to
+     the app's navigation for `Route.Settings`. Material 3 Expressive list items; the confirmation an `AlertDialog`;
+     the same sections, states and words as iOS (R-12).
+   - Done: screen previews and snapshots of loading, three devices, `UNREACHABLE`, and the confirmation, light, dark
+     and largest text, and Roborazzi boards of the same; Swift Testing and a Robolectric test over the generated fake
+     that a Revoke lists again; on the Simulator and on the emulator against `dev:server`, two dev sign-ins list two
+     devices and one revokes the other. `mise run check` and `check:android`, the art director's pass.
+   - Must not change: Chats' list, the `NavigationStack`'s path type, anything in `Platform`'s adaptor, the
+     manifest's backup rules, or the Android adaptor's ordering.
+4. **Merged into slice 3** (V2-367, dropped 2026-12-09): one session builds both apps.
+5. **Chat apps, on both apps** (CN-6). **V2-368**, ios-engineer, Sonnet. Needs V2-366 and `linking`'s V2-177
+   (`ObserveSyncStatus`), V2-175 (`UnlinkOutcome`, after V2-110's unlink), V3-03 (iOS link screens) and V2-399
+   (Android link screens, its slice 12), with `app-lifecycle`'s V2-196 so a link on the Simulator survives the trip to
+   WhatsApp. Not `linking`'s slice 10 (What is wrong).
+   - iOS files: `ios/Packages/Features/Settings/ChatAppsSection.swift`; `SettingsModel.swift` subscribes to
      `ObserveSyncStatus` and calls `Unlink`; the page draws the section first, with or without a server.
-   - "Link a chat app" pushes V3-03's route; if V3-03 left none, the slice stops and says so here.
-   - Done: snapshots of no app, one, two accounts on one network, and "Needs attention"; a test that Unlink removes
-     the row through the fake's stream and that `UNLINKED_HERE_ONLY` shows `linking`'s line; on the Simulator, the
-     test number, linked by V3-03's screens, unlinks and `telephone-wa-primary`'s Linked devices drops it. `mise run
-     check`, the art director's pass.
-   - Must not change: `linking`'s calls or copy; this slice only draws them.
-6. **Android: Chat apps.** **V2-402**, android-engineer, Sonnet. Needs V2-367, V2-368 (the words and states to match,
-   R-12) and `linking`'s V2-399 (Android link screens, its slice 12), whose route "Link a chat app" opens.
-   - Files: `android/feature/settings`' `ChatAppsSection.kt`, new; `SettingsViewModel.kt` collects `ObserveSyncStatus`
-     and calls `Unlink`; the page draws the section first, with or without a server.
-   - Done: Roborazzi boards of slice 5's states; a Robolectric test that Unlink removes the row through the fake's
-     stream and that `UNLINKED_HERE_ONLY` shows `linking`'s line; on `telephone-wa-primary`, the test number, linked
-     through V2-399's screens, unlinks and WhatsApp's Linked devices drops it. `mise run check`, the art director's
-     pass.
-   - Must not change: `linking`'s calls, screens or copy.
-7. **iOS: Notifications and Muted chats** (NO-2, ID-6). **V2-373**, ios-engineer, Sonnet. Needs V2-365 and V2-366,
-   `notifications`' V2-329 (the calls), V2-337 (served) and V2-340 (iOS's permission check), and `chat-list`'s V2-243
-   (`SetMuted` served).
+   - Android: `android/feature/settings`' `ChatAppsSection.kt`, new; `SettingsViewModel.kt` collects
+     `ObserveSyncStatus` and calls `Unlink`; the page draws the section first, with or without a server; the same
+     words and states as iOS (R-12).
+   - "Link a chat app" opens `linking`'s first screen (V3-03's route on iOS, V2-399's on Android); if it left none,
+     the slice stops and says so here.
+   - Done: snapshots and Roborazzi boards of no app, one, two accounts on one network, and "Needs attention"; a Swift
+     and a Robolectric test that Unlink removes the row through the fake's stream and that `UNLINKED_HERE_ONLY` shows
+     `linking`'s line; on the Simulator, the test number, linked by V3-03's screens, unlinks and
+     `telephone-wa-primary`'s Linked devices drops it; on `telephone-wa-primary`, the test number, linked through
+     V2-399's screens, unlinks and WhatsApp's Linked devices drops it. `mise run check` and `check:android`, the art
+     director's pass.
+   - Must not change: `linking`'s calls, screens or copy; this slice only draws them.
+6. **Merged into slice 5** (V2-402, dropped 2026-12-09): one session builds both apps.
+7. **Notifications and Muted chats, on both apps** (NO-2, ID-6). **V2-373**, ios-engineer, Sonnet. Needs V2-365 and
+   V2-366, `notifications`' V2-329 (the calls), V2-337 (served) and V2-340 (iOS's permission check), and `chat-list`'s
+   V2-243 (`SetMuted` served).
    - Commit 1, schema: `routes.proto` gains `MutedChats` (`/settings/muted`), at the next free number. `mise run gen`.
-   - Files:
+   - iOS files:
      - `ios/Packages/Features/Settings/NotificationsSection.swift`: the three rows; V2-340's permission check, read on
        appear and on each return to `.active`, injected from the app;
      - `MutedChatsScreen.swift` and `MutedChatsModel.swift`: `ObserveInbox(MUTED)` with one page's `limit`, drawn
        with `ChatListRow`, an Unmute swipe action sending `SetMuted` off;
      - the app's route switch: `.mutedChats`.
-   - Done: snapshots of each permission state, previews on and off, and Muted chats with three rows; a test that the
-     switch sends `SetPreviews(false)` and redraws from the stream; on the Simulator, the switch survives a kill.
-     `mise run check`, the art director's pass. The mute round trip with the primary needs a linked number, so it is
-     slice 12's, as are Storage's opened photos (slices 9 and 10) and Android's mute round trip (slice 8).
-   - Must not change: the notify pass or what a notification shows; this slice only flips the setting.
-8. **Android: Notifications and Muted chats.** **V2-375**, android-engineer, Sonnet. Needs V2-367 and V2-373.
-   - The permission check (`NotificationManagerCompat.areNotificationsEnabled`, `POST_NOTIFICATIONS`, and
+   - Android: the permission check (`NotificationManagerCompat.areNotificationsEnabled`, `POST_NOTIFICATIONS`, and
      `Settings.ACTION_APP_NOTIFICATION_SETTINGS`) goes in `android/app` beside the adaptor, shared with `first-run`'s
-     Get a Nudge and `notifications`' slice 14; this slice builds it if neither has.
-   - Done as slice 7, with Roborazzi and Robolectric; the ticket spells it out.
-9. **iOS: Storage** (CH-9). **V2-370**, ios-engineer, Sonnet. Needs V2-366 and `media-and-chat-info`'s V2-304 and
-   V2-488 (the period).
-   - Files: `ios/Packages/Features/Settings/StorageSection.swift`; the model subscribes to `ObserveMediaCache` and
+     Get a Nudge and `notifications`' slice 14; this slice builds it if neither has. `NotificationsSection.kt`,
+     `MutedChatsScreen.kt` and `MutedChatsViewModel.kt` in `android/feature/settings`, and the app's navigation for
+     `Route.MutedChats`; the same rows and words as iOS (R-12).
+   - Done: snapshots and Roborazzi boards of each permission state, previews on and off, and Muted chats with three
+     rows; a Swift and a Robolectric test that the switch sends `SetPreviews(false)` and redraws from the stream; on
+     the Simulator and the emulator, the switch survives a kill. `mise run check` and `check:android`, the art
+     director's pass. The mute round trip with the primary needs a linked number, so it is slice 12's on both apps, as
+     are Storage's opened photos (slices 9 and 10).
+   - Must not change: the notify pass or what a notification shows; this slice only flips the setting.
+8. **Merged into slice 7** (V2-375, dropped 2026-12-09): one session builds both apps.
+9. **Storage, on both apps** (CH-9). **V2-370**, ios-engineer, Sonnet. Needs V2-366 and `media-and-chat-info`'s
+   V2-304 and V2-488 (the period).
+   - iOS files: `ios/Packages/Features/Settings/StorageSection.swift`; the model subscribes to `ObserveMediaCache` and
      calls `ClearMediaCache`. The size goes through `ByteCountFormatter` (`.file`); the footer's period is
      `ObserveMediaCache`'s, through the strings catalog's plural (Design, Storage).
-   - Done: snapshots of zero, 240 MB, a failed clear, and the footer at 30 days and 1 day; a test that Clear calls the
-     core once while a clear runs. `mise run check`, the art director's pass.
+   - Android: `StorageSection.kt` in `android/feature/settings`; `Formatter.formatShortFileSize`, and the period
+     through a `plurals` resource.
+   - Done: snapshots and Roborazzi boards of zero, 240 MB, a failed clear, and the footer at 30 days and 1 day; a
+     Swift and a Robolectric test that Clear calls the core once while a clear runs. `mise run check` and
+     `check:android`, the art director's pass.
    - Must not change: what the cache keeps or for how long; that is `media-and-chat-info`'s.
-10. **Android: Storage.** **V2-372**, android-engineer, Sonnet. Needs V2-367 and V2-370.
-    `Formatter.formatShortFileSize`, and the period through a `plurals` resource. Done as slice 9, with Roborazzi; the
-    ticket spells it out.
+10. **Merged into slice 9** (V2-372, dropped 2026-12-09): one session builds both apps.
 11. **Profile: the name, its initials and "Signed in with Google"; and Sign out.**
-    - The profile is three tickets, after `sign-in`'s V2-444 (which needs `spaces-and-billing`'s V2-443):
+    - The profile is two tickets, after `sign-in`'s V2-444 (which needs `spaces-and-billing`'s V2-443):
       - **V2-523**, core-engineer with the contracts engineer, Sonnet: `SessionState.SignedIn.initials`, from the
         store's one rule (What is wrong, "The header's initials had no source"). Done by `core/flows/signin` tests:
         "Aisyah Rahman" carries "AR", a name set on another phone shows with its initials, no name and a name of no
         letter carry "". Must not change V2-444's answers or the initials rule.
-      - **V2-524**, ios-engineer, Sonnet. Needs V2-366 and V2-523. `ProfileSection.swift` and `NameSheet.swift`;
-        Profile drawn first, hidden with `NO_SERVER`; the sheet's Save over `SetName` (Design, Profile). Done:
-        snapshots of a name, no name, a name of no letter, and the sheet empty, filled and failed; Swift Testing that
-        Save calls `SetName` once and each answer's state; the Simulator against `dev:server`, a name set surviving a
-        kill. Must not change: the core, other rows, `Avatar`.
-      - **V2-525**, android-engineer, Sonnet. Needs V2-367 and V2-524: the same in `android/feature/settings`
-        (`ProfileSection.kt`, `NameDialog.kt`, an `AlertDialog`), Roborazzi and Robolectric.
+      - **V2-524**, ios-engineer, Sonnet, on both apps. Needs V2-366 and V2-523. `ProfileSection.swift` and
+        `NameSheet.swift`; Profile drawn first, hidden with `NO_SERVER`; the sheet's Save over `SetName` (Design,
+        Profile). Android: the same in `android/feature/settings` (`ProfileSection.kt`, `NameDialog.kt`, an
+        `AlertDialog`). Done: snapshots and Roborazzi boards of a name, no name, a name of no letter, and the editor
+        empty, filled and failed; Swift Testing and Robolectric that Save calls `SetName` once and each answer's
+        state; the Simulator and the emulator against `dev:server`, a name set surviving a kill. Must not change: the
+        core, other rows, `Avatar`. V2-525, its Android twin, was merged into it (dropped 2026-12-09).
     - Sign out: not cut. It waits on its Owner line (What is wrong) and, if ruled in, on the ticket that erases the
-      phone when a different account signs in. I cut it, iOS then Android, at the session after both, needing that
-      ticket. The core's `SignOut` is built, so it is two app tickets and no core work.
+      phone when a different account signs in. I cut it, one ticket for both apps, at the session after both, needing
+      that ticket. The core's `SignOut` is built, so it is app work and no core work.
 12. **The Outcome's evidence.** **V4-05**, rewritten; gate G5, sprint 4; status blocked. ios-engineer with the
-    device-lab engineer, the android-engineer and the art director. Needs every carded app slice (V2-366, V2-367,
-    V2-368, V2-370, V2-372, V2-373, V2-375, V2-402, V2-521, V2-522, V2-524, V2-525), the Spaces and Delete account
-    rows (V2-453, V2-458, V2-414, V2-415), V3-03 (the iOS link), V2-307 and V2-308 (photos drawn) and V4-07 (Android
-    notifications). It is blocked until `sign-in`'s slice 11 (Google on staging), Attach (`media-and-chat-info`'s
-    slices 11 and 12) and slice 15 here are carded and among its needs, and `sign-in`'s Owner line on which Google
+    device-lab engineer, the android-engineer and the art director. Needs every carded app slice (V2-366, V2-368,
+    V2-370, V2-373, V2-521, V2-524), the Spaces and Delete account rows (V2-453, V2-414), V3-03 (the iOS link), V2-307
+    (photos drawn) and V4-07 (Android notifications). It is blocked until `sign-in`'s slice 11 (Google on staging),
+    Attach (`media-and-chat-info`'s slices 11 and 12) and slice 15 here are carded and among its needs, and
+    `sign-in`'s Owner line on which Google
     account is answered; I set it to todo then. Run each Outcome line on both platforms with the real account,
     including the round trips the app slices could not prove without a linked number, record it, get the art
     director's pass, and close the feature on it.
-13. **iOS: No passcode on this phone** (ID-6, the owner's 2026-12-07 ruling). **V2-521**, ios-engineer, Sonnet. Needs
-    V2-366.
-    - Files: the device-security read in `ios/Packages/Platform`, injected; `ios/Packages/Features/Settings/
+13. **No passcode on this phone, on both apps** (ID-6, the owner's 2026-12-07 ruling). **V2-521**, ios-engineer,
+    Sonnet. Needs V2-366.
+    - iOS files: the device-security read in `ios/Packages/Platform`, injected; `ios/Packages/Features/Settings/
       PrivacySection.swift`, new; `SettingsModel.swift` reads it on appear and on each return to `.active`;
       `SettingsScreen.swift` places Privacy after Storage, with or without a server, the row above V2-414's Delete
       account if that has landed (Design, Privacy).
-    - Done: snapshots with and without the row, light, dark and the largest text; Swift Testing that the row follows
-      an injected read and a return to `.active` reads again; the commit body records what the Simulator's read
-      answers. `mise run check`, the art director's pass.
+    - Android: `KeyguardManager.isDeviceSecure` in `android/app`, injected into `PrivacySection.kt`, read on each
+      `ON_RESUME`, placed as on iOS.
+    - Done: snapshots and Roborazzi boards with and without the row, light, dark and the largest text; Swift Testing
+      and Robolectric that the row follows an injected read and a return to the foreground reads again; the commit
+      body records what the Simulator's read answers, and on a test emulator a PIN set by `adb -s <serial> shell
+      locksettings set-pin` removing the row. `mise run check`, the art director's pass.
     - Must not change: the core or its API (no host method, no schema), other rows, `Platform`'s adaptor.
-14. **Android: No passcode on this phone.** **V2-522**, android-engineer, Sonnet. Needs V2-367 and V2-521.
-    `KeyguardManager.isDeviceSecure` in `android/app`, injected into `PrivacySection.kt`, read on each `ON_RESUME`.
-    Done as slice 13, with Roborazzi and Robolectric, and on a test emulator a PIN set by `adb -s <serial> shell
-    locksettings set-pin` removing the row.
+14. **Merged into slice 13** (V2-522, dropped 2026-12-09): one session builds both apps.
 15. **Storage: Media auto-download** (CH-9, ID-6; `media-and-chat-info`'s ruling (3)). Not cut. Four rows (Design,
     Storage) over `ObserveMediaDownloads` and `SetMediaDownload`, which `media-and-chat-info`'s slice 43 serves; that
-    slice waits on its Chief architect line. I cut it, iOS then Android, at the session after slice 43 has a ticket,
-    needing it, and add both to V4-05's needs.
+    slice waits on its Chief architect line. I cut it, one ticket for both apps, at the session after slice 43 has a
+    ticket, needing it, and add it to V4-05's needs.

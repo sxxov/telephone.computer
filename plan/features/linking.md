@@ -662,13 +662,17 @@ V2-438 wait behind it. Not carded yet, and why:
      - `core/account/account.go` and `core/account/link.go`.
      - `.claude/skills/add-network/SKILL.md`.
    - Done when `LinkFlows` carries the URL, and a test with no network shows it empty.
-9. **iOS link screens** (V3-03, rewritten). ios-engineer, Sonnet. Needs V3-01 (`app-lifecycle` slice 1) and
-   `first-run` slice 9's flow page.
-   - No screen recipe exists, and V3-07 waits on this slice (What is wrong). RFC §6.3 and
-     `ios/Packages/Features/Chats/` stand in; this package becomes `add-screen`'s multi-step reference, so keep it plain.
+9. **The link screens, on both apps** (V3-03, rewritten; slice 12's Android screens merged into it 2026-12-09: one
+   session builds both apps). ftue-growth-specialist, Sonnet. Needs V3-01 (`app-lifecycle` slice 1), `first-run`
+   slice 9's flow page on both apps (V2-279), and `app-lifecycle` slices 4 (V2-197) and 6 (V2-212) for Android.
+   - No screen recipe exists, and V3-07 waits on this slice (What is wrong). RFC §6.3 and each app's Chats feature
+     (`ios/Packages/Features/Chats/`, `android/feature/chats/`) stand in; this becomes `add-screen`'s multi-step
+     reference, so keep it plain.
    - Files: a new `ios/Packages/Features/Linking/` package, with one `@Observable` view model per screen and snapshot
      tests (`add-snapshot-test`), wired from the app's routes. Each screen is `first-run`'s `FlowPage`.
-   - Screens:
+   - Android: `android/feature/linking/`, a new module wired from the app's routes, one view model per screen, the
+     same screens in Compose, Material 3 Expressive, with Roborazzi snapshots for every state.
+   - Screens, the same on both apps:
      - One row per network from `LinkFlows`, showing its first flow's `detail`.
      - `UserInput`, with a keyboard for each field type. A phone field has a country picker that defaults to +60.
      - "Asking {network} for a code", from `Accepted` until the next row.
@@ -676,7 +680,7 @@ V2-438 wait behind it. Not carded yet, and why:
      - Failed, with its message and "Start again", which fills in same-id fields from memory.
      - Complete, which goes to the chats.
      - Back, which calls `CancelLink`.
-   - Done when snapshots of every state pass in light and dark, and the art director passes them.
+   - Done when snapshots of every state pass on both apps in light and dark, and the art director passes them.
    - Must not change: the core API. A missing field gets a line here, never a workaround.
 10. **iOS links the test number, and the trip to WhatsApp is measured** (V2-398). This is V3-03's old done condition.
     ios-engineer, Sonnet.
@@ -705,18 +709,18 @@ V2-438 wait behind it. Not carded yet, and why:
         `backgroundGrace`, with no app code. If it died at the deadline, nothing extends it.
     - Done when slice 10's 60 s and 120 s runs link. Where they cannot, the code screen tells the person how long they
       have before they leave.
-12. **Android link screens and the PiP guide** (V2-399). This takes in V3-11's link part and V4-01's PiP.
-    android-engineer, Sonnet.
-    - Needs `app-lifecycle` slices 4 (V2-197) and 6 (V2-212), `first-run` slice 9's Android flow page (V2-282), and
-      slices 9 (V3-03, whose screens it matches) and 17 (V2-437). It uses V3-07's `add-screen` if that has landed.
+12. **Android: the PiP guide, and the test number linked on the device** (V2-399). Android-only machinery, kept per
+    platform by the owner's 2026-12-09 ruling; its screens moved into slice 9. This takes in V3-11's link part and
+    V4-01's PiP. android-engineer, Sonnet.
+    - Needs `app-lifecycle` slices 4 (V2-197) and 6 (V2-212), and slices 9 (V3-03, whose Android module it adds the
+      guide to) and 17 (V2-437).
     - The guide's step pictures stay v1's kept art until O-8 decides them. CN-2 already decides the slideshow itself.
     - It writes its results in a bullet "Measured: Android linking" under What is wrong.
     - Files:
-      - `android/feature/linking/`: slice 9's screens in Compose, Material 3 Expressive.
-      - The guide, copied from
+      - The guide, in slice 9's `android/feature/linking/`, copied from
         `packages/client/messenger/modules/connector-runtime/android/src/main/java/computer/telephone/connectors/pairing/*.kt`.
     - Done when:
-      - the Roborazzi snapshots pass and the art director passes them;
+      - the guide's Roborazzi snapshots pass and the art director passes them;
       - the test number links on `telephone-wa-primary` itself, with the guide showing over WhatsApp;
       - `adb -s <primary> shell am start -a android.intent.action.VIEW -d whatsapp://app` opens WhatsApp, recorded
         here for slice 8;
@@ -742,7 +746,7 @@ V2-438 wait behind it. Not carded yet, and why:
     - The owner chose (a), an upstream `ExpiresAt` carried locally (L18). Blocked on the Chief architect line "CN-1's
       countdown by a carried `ExpiresAt`", whose five steps are this slice's files if accepted as written.
     - Done when a WhatsApp code row carries `expires_at` 160 s from connect, the link fails at that time against the
-      fake phone, and the code screens (V3-03, V2-399) and slice 11's Live Activity count down to it, with "Get a new
+      fake phone, and the code screens (V3-03, on both apps) and slice 11's Live Activity count down to it, with "Get a new
       code" at zero.
 15. **The cookies step on both apps** (V2-400 iOS, needs V3-03; V2-401 Android, needs V2-399 and V2-400). ios-engineer and
     android-engineer, `risk: high`: session cookies are the account's keys, and link values live in memory only.

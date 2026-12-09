@@ -471,6 +471,8 @@ Owner: SP-2 lists creation's steps as chats, name, invites, plan, and the mock-u
 Ruled (owner, 2026-12-07): (a), as SP-2 and the approved mock-up: chats, name, invites, plan; invites are held on the phone until the purchase. Not the recommended pay-first order (b), which was the meanwhile.
 Ruled (owner, 2026-12-08), asked by the product steward (what creation's invite step holds before the purchase): a Space starts as a free Space, its invite link is minted at creation, and the payment screen only upgrades the Space. The owner's words: "it should start off as a free space, the link should be minted then. the payment screen only upgrades the space". This supersedes the 2026-12-07 line's "invites are held on the phone until the purchase", slice 4's "paid only" link (V2-392, todo), and the never-paid half of slice 6's 30-day sweep (V2-393, todo). SP-1, SP-2, SP-5, BI-1, BI-5, BI-6, BI-8, C46, C134 and C138 are amended. What a free Space gets (memories, suggestions, an allowance, seats, how many a person may own, how long one lives unpaid, and how it differs from a lapsed Space) is **Pending** the owner on SP-1; until answered the server's AI serves only a paid Space, as before.
 Answered (ftue-growth-specialist, 2026-12-08): built as Design's "A Space starts free" and "New Space": four screens, the free Space created and its link minted on Name's Continue, Invite shares it, Plan upgrades or "Not now". Slice 27 (V2-446); V2-392 and V2-393 dropped; the Pending's meanwhile is in What is wrong.
+Ruled (owner, 2026-12-09), asked by the product steward (what a free Space gets): a free Space is a "liminal space": like a paid Space with nothing that costs money, so no AI at all (no memorising, reply options, Ask or Remember this) and no allowance. It exists from creation, once its chats are picked, until the payment completes, and again once a payment lapses, and it always shows a banner prompting an upgrade to continue. The owner's words: "it should be like a paid space but with nothing that costs me money (e.g. no ai at all). currently a free space should probably be labelled "liminal space", because it should only exist in the moment a user creates a space, selected their chats, but hasn't completed the payment flow, or has their payments expire. a "liminal space" should always have a banner that prompts users to upgrade to continue". Before its first upgrade it seats its owner alone, and join requests wait, accepted after the upgrade. A never-upgraded one lives indefinitely, one per person at a time, so V2-393's never-paid deletion goes. A lapsed Space keeps its members and suggestions indefinitely and reverts to a liminal Space, not paused then deleted after 30 days ("keep them indefinitely, but revert to liminal space"), so slice 6 has nothing left to delete. A chat in several paid Spaces has its usage prorated across all of them, not funded by the oldest ("can we implement proration of usage across all paid spaces? seems like the only fair option rather than the oldest always bearing"). SP-1's Pending is replaced by SP-8; PU-2, SP-2, SP-5, SP-6, SP-7, BI-1, BI-4, BI-5, BI-6, SU-6, HI-5, ME-1, ME-5, NF-1, NF-4, C46, C48, C49, C134, C138 and C153 are amended. The product steward's readings, each marked in SP-8, C46 or C48 and overturnable by the owner: the one-per-person cap counts only never-upgraded Spaces, so a lapsed one is outside it; a lapsed Space's new requests also wait for an upgrade; a liminal Space's members keep reading the memories already made (awaiting the owner, and not in NF-4, which says "paid", since a member's only read is search and its query is an embedding call); proration is in equal shares; All shows the options of the paid Space the chat was first assigned to. Still **Pending** the owner (SP-8, BI-4): the banner's words and placement, and whether "liminal" shows in the UI; New Space when the person already has a never-upgraded liminal Space; Remember this and a full sync's confirmation in a chat whose Spaces are all liminal; what a chat's processing does once one of its paid Spaces has spent its month, and whose gift its history spends.
+Ruled (owner, 2026-12-09, second batch), asked by the product steward, each the recommended option: (G1) members of a liminal Space read the memories already made of its assigned chats by word search only, with no call that costs money, and nothing new is made; this replaces the steward's reading above and NF-4's "awaits the owner". (G2) The banner is one, on the Space's screen and on its pill's view of the chats; only the Space's owner sees Upgrade on it; the word "liminal" never reaches the UI (it stays a spec term). (G3) New Space while the person already has a never-paid liminal Space opens that Space's plan screen instead of refusing. (G4) Remember this, or turning on full sync, in a chat whose Spaces are all liminal shows the same upgrade prompt as the banner. (G5) When a chat is shared by paid Spaces and one has spent its month, the Spaces with allowance left share the cost; memorising stops only when all are spent; and each Space's gift pays its own share of the chat's history. SP-8, BI-4, HI-5, ME-5, CH-11, NF-4, C46, C48, C134 and C153 are amended. Still **Pending** the owner (SP-8): the banner's words; meanwhile this feature drafts them for the owner's review. Still the product steward's readings, unruled: lapsed Spaces outside the one-per-person cap, a lapsed Space's new requests waiting, equal shares among the Spaces that pay, and All's Space.
 
 Owner: email invites (SP-5, C138). (a) Keep them, built after O-8 gives Resend and a sending domain; they reach only invitees who sign in with that exact address, which Apple's Hide My Email never does. (b) Link only in v1, shared from the share sheet, which is how a person in WhatsApp shares anyway; this deletes `Invite`, `RevokeInvite`, `Join`, `Invitation`, `space_invites`, `users.email_digest` and O-8's Resend item. (c) Both, link first. Undo: (b) is a deletion that a later slice can rebuild from git. I recommend (b). Meanwhile no screen offers email.
 Ruled (owner, 2026-12-07): (b), link only, shared from the share sheet; delete the email invite code and O-8's Resend item.
@@ -535,7 +537,10 @@ V2-393.
 - Ready now: 1, 26, 7 and 4. 27 (V2-446) is blocked on its Chief architect line (the free Space), and 8 onward wait on
   it by needs. The rest wait on tickets.
 - Shared files are sequenced by needs: `space.proto` and `authz/spaces.go` run 1, 26, 2, 5; `Create` and billing run
-  1, V2-219, 7, 27; the iOS package is made by 13 and the Android module by 19, so every other app slice needs them.
+  1, V2-219, 7, 27; the iOS package and the Android module are both made by 13, so every other app slice needs it.
+- Merged 2026-12-09 (owner: a screen is one ticket built by one session on both apps): 19 V2-456 into 13, 21 V2-457
+  into 15, 20 V2-458 into 14, 18 V2-459 into 12. 16 and 22 (the scheme and the verified App Link) and 24 (Play
+  Billing) stay split as platform machinery, Android after iOS.
 - Not carded: 6 (waits on SP-1's Pending), 17 (waits on O-6), 28 (waits on its Chief architect line).
 
 1. **The gift and the store's period.** V2-390. server-engineer, Opus, `risk: high`. `memories`' V2-403 waits on
@@ -559,25 +564,33 @@ V2-393.
    build on its `ObserveSpaces`.
 10. **The core: links, joining, members and the import's commands.** V2-449. core-engineer, Sonnet. Needs 9.
 11. **The core: one purchase at a time.** V2-450. core-engineer, Opus, `risk: high`. Needs 9.
-12. **iOS: chat info's Space section and the assign sheet.** V2-454. chat-ux-engineer, Sonnet. Needs 13 and
-    `media-and-chat-info`'s V2-315. V2-354's offer then opens it.
-13. **iOS: New Space** (four screens; makes `ios/Packages/Features/Spaces`; its end given by its caller, for
-    `first-run`'s First Space). V2-451. chat-ux-engineer, Sonnet. Needs 10 and 11.
-14. **iOS: the Spaces list and Settings' row.** V2-453. chat-ux-engineer, Sonnet. Needs 13 and V2-366.
-15. **iOS: the Space screen.** V2-452. chat-ux-engineer, Sonnet. Needs 13. `memories`' slice 21 places its row in it.
+12. **Chat info's Space section and the assign sheet, on both apps.** V2-454. ftue-growth-specialist, Sonnet. Needs 13
+    and `media-and-chat-info`'s V2-315 (chat info, both apps). V2-354's offer then opens it.
+    - Android: `android/feature/spaces`' `SpaceSheet.kt` (a modal bottom sheet) and `ChatSpacesSection.kt`, the same
+      words as iOS's.
+13. **New Space, on both apps** (four screens; makes `ios/Packages/Features/Spaces` and `android/feature/spaces`; its
+    end given by its caller, for `first-run`'s First Space). V2-451. ftue-growth-specialist, Sonnet. Needs 10 and 11.
+    The Space it creates is liminal until its upgrade (SP-8, owner, 2026-12-09).
+    - Android: the same four screens word for word; Share through `Intent.createChooser`; `RouteStack.kt`'s
+      `NewSpace` destination.
+14. **The Spaces list and Settings' row, on both apps.** V2-453. ftue-growth-specialist, Sonnet. Needs 13 and V2-366
+    (Settings, both apps).
+    - Android: `android/feature/spaces/SpacesScreen.kt`, the `Spaces` destination, and the row in Android's Settings.
+15. **The Space screen, on both apps.** V2-452. ftue-growth-specialist, Sonnet. Needs 13. `memories`' slice 21
+    places its row in it.
+    - Android: `android/feature/spaces`' `SpaceScreen.kt` and one file per section, split as on iOS; the `Space`
+      destination in `RouteStack.kt`.
 16. **iOS: joining by link** (the `telephonecomputer` scheme). V2-455. chat-ux-engineer, Sonnet. Needs 15 and 4.
 17. **iOS: StoreKit: buy, change plan, restore.** Not carded: waits on O-6, and is not in the proof (owner,
     2026-12-07). ios-engineer, Opus, `risk: high`. A `StoreClient` in `ios/Packages/Platform` that loads products by
     `ListPlans`' ids, buys with `appAccountToken`, listens to `Transaction.updates` from launch, finishes only after
     `FinishPurchase`, and calls `CancelPurchase` on a cancelled sheet; an Xcode StoreKit configuration test of buy,
     kill and relaunch, change plan and restore; then G5's StoreKit sandbox line.
-18. **Android: chat info's Space section and the assign sheet.** V2-459. android-engineer, Sonnet. Needs 12, 19 and
-    V2-316.
-19. **Android: New Space** (makes `android/feature/spaces`). V2-456. android-engineer, Sonnet. Needs 13.
-20. **Android: the Spaces list and Settings' row.** V2-458. android-engineer, Sonnet. Needs 14, 19 and V2-367.
-21. **Android: the Space screen.** V2-457. android-engineer, Sonnet. Needs 15 and 19. `memories`' slice 22 places its
-    row in it.
-22. **Android: joining by verified App Link.** V2-460. android-engineer, Sonnet. Needs 16, 21 and 4.
+18. **Merged into slice 12** (V2-459, dropped 2026-12-09): one session builds both apps.
+19. **Merged into slice 13** (V2-456, dropped 2026-12-09): one session builds both apps.
+20. **Merged into slice 14** (V2-458, dropped 2026-12-09): one session builds both apps.
+21. **Merged into slice 15** (V2-457, dropped 2026-12-09): one session builds both apps.
+22. **Android: joining by verified App Link.** V2-460. android-engineer, Sonnet. Needs 16, 15 and 4.
 23. **A join request tells the owner and admins** (owner, 2026-12-07). V2-539. core-engineer, Sonnet. A producer of
     `notifications`' notices: on each held-state write it hands `core/notify`'s sync function (V2-493) the whole set
     of pending requests, each keyed `join/<space_id>/<user_id>`, of the join request kind (the person's and the
@@ -585,10 +598,10 @@ V2-393.
     its removal once answered, and none for a member or the requester. Needs V2-493 and 9 (V2-448). iOS draws it by
     V2-506; Android by `notifications`' slice 13, uncarded.
 24. **Android: Play Billing: buy, change plan, restore, acknowledge.** V2-461. android-engineer, Opus, `risk: high`.
-    Needs 11, 19, 21 and O-7.
+    Needs 11, 13, 15 and O-7.
 25. **The Outcome's evidence.** V4-02, rewritten; gate G5. ftue-growth-specialist with the device-lab-engineer, the
     android-engineer and the art director. Needs every carded slice but 17 (23's V2-539 included), V2-219, V2-381,
-    `memories`' V2-514 and V2-515, `notifications`' V2-506 and O-7; blocked until `sign-in` slice 11 (O-18) and
+    `memories`' V2-514, `notifications`' V2-506 and O-7; blocked until `sign-in` slice 11 (O-18) and
     `notifications`' slice 13 (Android's notices) are carded and join its needs.
 26. **Invites are the link alone: the email invite and the email digest are deleted.** V2-439. server-engineer with
     the contracts engineer (reserved names first), Opus, `risk: high` (identity, authz and a custody deletion).

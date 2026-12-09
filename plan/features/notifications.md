@@ -856,7 +856,7 @@ Each slice opens this file first.
     - Files:
       - The notifier drops the chat on screen.
       - `POST_NOTIFICATIONS` status and request, for `first-run`'s Get a Nudge: use the check if `first-run`'s
-        slice 11 or `settings-and-devices`' slice 8 (V2-375) built it, else build it in `android/app` for them.
+        slice 10 (V2-477) or `settings-and-devices`' slice 7 (V2-373) built it, else build it in `android/app` for them.
       - The tap's `PendingIntent` opens `Route.conversation(chat_key)`.
       - An L1 test of the built `Notification`'s style and lines. The system draws a notification, so no board can.
     - Done: NO-3's three behaviours hold on the emulator. `mise run check`.
@@ -1023,15 +1023,16 @@ Each slice opens this file first.
       - One request per notice key, in the app's words per kind.
       - The tap hands the `Route` to the router; a route not yet known opens the chats list.
       - Android's twin is in slice 13.
-24. **The cap's refusal on Settings' Chat apps row** (the owner's ruling on the cap). Three tickets.
+24. **The cap's refusal on Settings' Chat apps row** (the owner's ruling on the cap). Two tickets.
     - **24a** (V2-500). core-engineer, Sonnet. Needs slice 5 (V2-336) and `linking`'s V2-177.
       - Schema commit first: `SyncStatusRow` says whether this phone gets notifications for the account.
       - Filled from the refusal V2-336 keeps. It clears when a later ensure gets an endpoint. After an unlink that is
         the second ensure, or the first if the stale-slot line is ruled.
       - V2-264 adds a reason to the same message, so whichever lands second regenerates.
-    - **24b** (V2-501). ios-engineer. Needs 24a and `settings-and-devices`' V2-368. The row's second line reads
-      "Notifications off: too many accounts on this phone". Snapshot; the art director's pass.
-    - **24c** (V2-502). android-engineer. Needs 24b and V2-402. The same on Android: board; the art director.
+    - **24b** (V2-501), on both apps. ios-engineer. Needs 24a and `settings-and-devices`' V2-368 (both apps). The
+      row's second line reads "Notifications off: too many accounts on this phone". Snapshot and Roborazzi board; the
+      art director's pass.
+    - **24c**: merged into 24b (V2-502, dropped 2026-12-09): one session builds both apps.
 25. **Schema: the doorbell carries the push** (V2-492). contracts-engineer with the security engineer, risk high.
     - `api.v1.Doorbell` gains the push: the body and the three encryption headers, each bounded.
     - The class is `SENSITIVITY_CONTENT`. If the analyzer refuses it outside a request, stop and say so here.

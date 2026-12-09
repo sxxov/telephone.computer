@@ -635,8 +635,9 @@ puts a page size, a limit, a mute span or a network name in Swift or Kotlin, and
 A slice runs on the small model unless it says "big model" (an upstream patch, or a module others copy).
 
 Build order, as carded: 1, 2, 22, 29, 3, 4, 23, 16, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 24, 25, 18, 19, 27, 20,
-then on 2026-12-07 26, 17, 30, 28, 31 and 21, and on 2026-12-09 32 (iOS, then Android). The numbers are names
-other files cite, so they never change, and a new slice takes the next number.
+then on 2026-12-07 26, 17, 30, 28, 31 and 21, and on 2026-12-09 32. On 2026-12-09 slices 13, 14, 15, 25, 30 and 31
+merged into 5 and 6, 10, 12, 24, 17 and 28, each built by one session on both apps (owner's platform split). The numbers
+are names other files cite, so they never change, and a new slice takes the next number.
 
 **Done, as history:**
 - V2-23: the design system's `ChatListRow` and `UnreadBadge` on both platforms.
@@ -698,9 +699,11 @@ other files cite, so they never change, and a new slice takes the next number.
    - The read goes through `store.Observe` in `core/store/inbox.go`, with a query beside `ListInbox`.
    - Done when store tests cover archive and unarchive, a read, a mark, and an arrival into an archived chat.
    - Must not change: `ListInbox`, `buildInboxRow`.
-5. **The iOS chat list.** **V3-04**, rewritten. Me, big model: it becomes the list reference module.
-   - Needs V3-01 (`app-lifecycle` slice 1), V2-235, V2-236 (22 (e), read once the owner's own account has sent, by
-     the owner's ruling H14), V2-237 and V2-240 (the request's `limit`, which it sends as one page).
+5. **The chat list, on both apps.** **V3-04**, rewritten. Me, big model, one session for both apps (owner,
+   2026-12-09): each app's screen becomes its list reference module.
+   - Needs V3-01 (`app-lifecycle` slice 1), V2-197 (`app-lifecycle` slice 4, the core and Chats on Android), V2-235,
+     V2-236 (22 (e), read once the owner's own account has sent, by the owner's ruling H14), V2-237 and V2-240 (the
+     request's `limit`, which it sends as one page).
    - No app-screen recipe exists yet. Follow RFC §6.3 and `InboxList.swift`'s shape.
    - Files:
      - `ios/Packages/Features/Chats/ChatsScreen.swift`;
@@ -719,10 +722,17 @@ other files cite, so they never change, and a new slice takes the next number.
      largest text.
    - A model test over the fake shows the request and an applied move. A formatter test covers each label across a
      midnight in a non-UTC zone.
+   - Android: `android/feature/chats` (`ChatsScreen.kt`, a new `ChatsViewModel.kt`) and a day-and-time formatter in
+     `android/designsystem`. `ChatsViewModel` (`StateFlow`) over `observeInbox`; the `LazyColumn` uses stable keys
+     and `animateItem`, inside one lighter container with rounded top corners (CH-14), under a large top app bar
+     titled "Chats"; `time` is re-formatted when the date changes; a move while scrolled behaves as 22 (e) recorded;
+     the tap as on iOS. View model tests over the generated fake show the request and an applied move, and the
+     previews are recorded. Must not change `ChatListRow.kt`'s layout, or the conversation module.
    - Done when the snapshots are recorded, the tests pass, the Simulator shows a started core's list, and the art
-     director passed it.
+     director passed both apps' images.
    - Must not: format anything but `time`, keep rows anywhere but the model, or add a second scroll writer.
-6. **The iOS archive.** **V2-241**, me. Needs V2-238 and V3-04.
+6. **The archive, on both apps.** **V2-241**, me, one session for both apps (owner, 2026-12-09). Needs V2-238 and
+   V3-04.
    - A schema commit first adds `Route.Archived` (deep link `/chats/archived`) to `routes.proto`.
    - Files: `ChatsScreen.swift` and its model, plus an `ArchivedRow` in the design system's `Lists` if no system row
      fits.
@@ -730,8 +740,10 @@ other files cite, so they never change, and a new slice takes the next number.
      - the Archived row sits above the list while the archive's `chats > 0`, from `ObserveInboxCounts`, with
        `unread_chats` on its trailing edge as 22 (f) recorded, and pushes `Route.Archived`;
      - the archive screen is the same list asking `ARCHIVED`, titled "Archived".
-   - Done when the previews (with and without archived chats, and the archive screen) are recorded, a model test shows
-     both requests, and the art director passed it.
+   - Android: `ChatsViewModel` also observes `observeInboxCounts`, with the same archive route and tap; view model
+     tests over the generated fake show the archive's counts.
+   - Done when the previews (with and without archived chats, and the archive screen) are recorded on both apps, a
+     model test shows both requests, and the art director passed both apps' images.
    - Must not: put the Archived row into the list's rows.
 7. **The list's four commands, served.** Core, through `sending`'s door. **V2-243**, mautrix engineer, big model:
    the at-once write meets the source's own state across a restart.
@@ -777,8 +789,9 @@ other files cite, so they never change, and a new slice takes the next number.
      - this deletes `PinChat`'s "lowest − 1".
    - Ranks become comparable across accounts by the same time.
    - Done when the test passes. Must not: invent an order the source did not give.
-10. **iOS row actions.** **V2-249**, me. Needs V3-04, V2-243 and V2-236. Archive reaches WhatsApp after slice 8.
-    - Files: `ChatsScreen.swift` and its model.
+10. **Row actions, on both apps.** **V2-249**, me (one session, both apps: owner, 2026-12-09). Needs V3-04, V2-241,
+    V2-243 and V2-236. Archive reaches WhatsApp after slice 8.
+    - Files: `ChatsScreen.swift` and its model; on Android, `ChatsScreen.kt` and `ChatsViewModel.kt`.
     - In this file's guess for WhatsApp on iOS, since 22 (g) found no row swipes on Android; the iPhone recordings
       (Owner line) may reorder it:
       - `.swipeActions`, leading: Unread or Read, then Pin or Unpin;
@@ -788,8 +801,13 @@ other files cite, so they never change, and a new slice takes the next number.
     - An action shows only when the row's account's `capabilities` allow it, read from `ObserveSyncStatus`.
     - Each outcome is switched exhaustively. `TOO_MANY` carries no number, so the app words it from the row's
       `network_name`: "You can only pin as many chats as <network> allows."
-    - Done when model tests over the fake show each command and outcome, and the snapshots and the art director pass.
-    - Must not change: `ChatListRow`, the list's motion.
+    - Android: long-press starts selection mode, as WhatsApp Android does (22 (g)), by the account's capabilities:
+      Pin, Mute, Archive, then More holding Mark as unread (or read); inside the archive, Unarchive and More. Delete
+      joins in a later slice once `DeleteChat` (V2-320) is served. No row swipes: WhatsApp Android has none.
+      `TOO_MANY` is worded as on iOS.
+    - Done when model and view model tests over the fakes show each command and outcome, and the snapshots and the
+      art director pass.
+    - Must not change: `ChatListRow`, the list's motion; on Android, the list's keys or item animation.
 11. **The core starts a new chat** (CH-14). Core. **V2-252**, core engineer, big model for custody: the contact key
     is a phone number, and a resolve error can quote it, so every error is wrapped as sensitive. Needs V2-177.
     - `StartChat`, its request and its outcomes are already declared in `contacts.proto`; only the capability is new.
@@ -801,45 +819,22 @@ other files cite, so they never change, and a new slice takes the next number.
     - Done when a flow test over the WhatsApp harness starts a chat with a contact who has none, and its row is in
       `ObserveInbox`.
     - Must not: log the contact key, which is a phone number.
-12. **The iOS new chat.** **V2-253**, me. Needs V3-04 and V2-252.
+12. **The new chat, on both apps.** **V2-253**, me (one session, both apps: owner, 2026-12-09). Needs V3-04, V2-241
+    and V2-252.
     - A schema commit first: `Route.NewChat` (deep link `/chats/new`).
-    - Files: `ChatsScreen.swift`, and a new `ios/Packages/Features/Chats/NewChat.swift` with its model.
+    - Files: `ChatsScreen.swift`, and a new `ios/Packages/Features/Chats/NewChat.swift` with its model; on Android,
+      `android/feature/chats`, with a new `NewChatScreen.kt` and its view model.
     - Change:
       - a compose button at the top right of Chats, shown while any account has `start_chat`;
       - one such account opens its picker, and several first ask which account, by name and network;
       - the picker lists `ObserveContacts` with a search field (R-6);
-      - picking sends `StartChat`, and `Started` replaces the picker with `Route.conversation`.
-    - Done when model tests show both outcomes, and the snapshots and the art director pass.
+      - picking sends `StartChat`, and `Started` replaces the picker with `Route.conversation` (on Android,
+        navigates to the conversation).
+    - Done when model and view model tests show both outcomes, and the snapshots and the art director pass.
     - Must not: list contacts in the app beyond what the core streams.
-13. **The Android chat list and archive** (V3-11 (c)). **V2-267**, android engineer, to slices 5 and 6.
-    - Needs V2-197 (`app-lifecycle` slice 4), V2-235, V2-236 (22 (e), after the owner's send, H14), V2-237, V2-238,
-      V2-240 and V2-241.
-    - Files: `android/feature/chats` (`ChatsScreen.kt`, a new `ChatsViewModel.kt`) and a day-and-time formatter in
-      `android/designsystem`.
-    - Change:
-      - `ChatsViewModel` (`StateFlow`) over `observeInbox` and `observeInboxCounts`, with the same archive route and
-        tap as slices 5 and 6;
-      - the `LazyColumn` uses stable keys and `animateItem`, inside one lighter container with rounded top corners
-        (CH-14), under a large top app bar titled "Chats";
-      - `time` is re-formatted when the date changes;
-      - a move while scrolled behaves as 22 (e) recorded.
-    - Recipes `add-test` and `add-snapshot-test`.
-    - Done when the view model tests run over the generated fake, the previews are recorded, and the art director
-      passed them.
-    - Must not change: `ChatListRow.kt`'s layout, or the conversation module.
-14. **Android row actions.** **V2-258**, android engineer, to slice 10's design. Needs V2-243, V2-249 and V2-267.
-    - Files: `ChatsScreen.kt` and `ChatsViewModel.kt`.
-    - Long-press starts selection mode, as WhatsApp Android does (22 (g)), by the account's capabilities: Pin, Mute,
-      Archive, then More holding Mark as unread (or read); inside the archive, Unarchive and More. Delete joins in a
-      later slice once `DeleteChat` (V2-320) is served.
-    - No row swipes: WhatsApp Android has none.
-    - `TOO_MANY` is worded as in slice 10.
-    - Done when the view model tests show each command and outcome, and the art director passed the images.
-    - Must not change: the list's keys or item animation.
-15. **Android new chat.** **V2-260**, android engineer, to slice 12's design. Needs V2-252, V2-253 and V2-267.
-    - Files: `android/feature/chats`, with a new `NewChatScreen.kt` and its view model.
-    - The compose action at the top right opens the picker over `ObserveContacts`, and `StartChat`'s outcome navigates.
-    - Done as slice 12.
+13. **Merged into slices 5 and 6** (V2-267, dropped 2026-12-09): one session builds both apps.
+14. **Merged into slice 10** (V2-258, dropped 2026-12-09): one session builds both apps.
+15. **Merged into slice 12** (V2-260, dropped 2026-12-09): one session builds both apps.
 16. **The list's size is the request's.** Core. **V2-240**, core engineer. Needs V2-235.
     - A schema commit adds `ObserveInboxRequest.limit`, `count.inboxPage` in `schema/design/tokens.yaml` (start at
       500), and RFC §5.5's `ObserveInbox` row.
@@ -849,16 +844,19 @@ other files cite, so they never change, and a new slice takes the next number.
       Observe line.
     - Done when a store test shows a grown limit listing more of a 3000-chat list, in order.
     - Must not change: the order or the row.
-17. **Pictures and badges on iOS.** **V2-417**, me. Needs V2-303 (`media-and-chat-info` slice 5, the row's
-    `avatar_path`), V2-416 (slice 26) and V3-04. Android is slice 30.
-    - Files: the design system's `Avatar` and `ChatListRow`, and the list's model.
+17. **Pictures and badges, on both apps.** **V2-417**, me (one session, both apps: owner, 2026-12-09). Needs V2-303
+    (`media-and-chat-info` slice 5, the row's `avatar_path`), V2-416 (slice 26), V3-04, V2-241 and V2-306
+    (`android/media`).
+    - Files: the design system's `Avatar` and `ChatListRow`, and the list's model, on each app.
     - The avatar is the row's `avatar_path`; the badge is one `FetchMedia(network_icon)` per network. Each file is
       scaled with `CGImageSource` thumbnails at the avatar's size, through one decode function promoted from
       `ios/Packages/Media`'s `Photo.swift` (rule of two), after the core's pixel cap check (T5).
+    - Android: `Avatar.kt` and `ChatListRow.kt` take a decoded image and a badge; `ChatsViewModel` decodes with
+      `ImageDecoder` at the avatar's size, through one decode function in `android/media` (the media cells reuse it).
     - Pictures arrive without moving anything (C146): the initials (the owner's ruling) stay until the picture is
       ready. A vanished path or a refused fetch draws the initials, and the next update tries again.
-    - Done when the boards show a picture, a badge and both, a model test shows the swap and one badge fetch per
-      network, and the art director passed them.
+    - Done when the boards (Roborazzi previews on Android) show a picture, a badge and both, a model test and a view
+      model test show the swap and one badge fetch per network, and the art director passed them.
     - Must not: bundle a network's logo in an app, keep a second cache, or log a path.
 18. **Spaces in the list: the core** (CH-14's pills). **V2-265**, core engineer. Needs V2-238 and V2-239.
     - Schema commit:
@@ -873,7 +871,7 @@ other files cite, so they never change, and a new slice takes the next number.
     - Done when store tests show a Space's view, a chat in two Spaces, an unassign dropping a chat at once (C12), and
       the counts.
     - The pills themselves are slices 28 and 31.
-19. **The list in the jank harness, and the Observe measurement.** **V2-266**, me. Needs V3-04 and V2-267.
+19. **The list in the jank harness, and the Observe measurement.** **V2-266**, me. Needs V3-04 and V2-241.
     - Add a list case to `ios/Benchmark` and to `android/benchmark`: 1000 rows, an arrival moving a chat to the top
       every 500 ms, at the top and scrolled halfway.
     - Run it during a full sync of another chat. On a test phone, measure the inbox's re-reads as a share of one core.
@@ -918,12 +916,12 @@ other files cite, so they never change, and a new slice takes the next number.
       tickets' needs.
     - Done when L1 tests show two Spaces, Select All, none, and nothing held.
     - Must not: add a table, call the server, or log a key or a name.
-24. **The iOS list grows a page at a time.** **V2-261**, me. Needs V2-240 and V3-04.
-    - When the last row comes within half a page of view, the model asks again with `limit` grown by
-      `count.inboxPage`. It cancels the old subscription after the new snapshot lands.
-    - Done when a 3000-chat fake list grows to its end.
-25. **The Android list grows a page at a time.** **V2-263**, android engineer, to slice 24's design. Needs V2-240,
-    V2-267 and V2-261.
+24. **The list grows a page at a time, on both apps.** **V2-261**, me (one session, both apps: owner, 2026-12-09).
+    Needs V2-240, V3-04 and V2-241.
+    - When the last row comes within half a page of view, the model (on Android, `ChatsViewModel`) asks again with
+      `limit` grown by `count.inboxPage`. It cancels the old subscription after the new snapshot lands.
+    - Done when a 3000-chat fake list grows to its end on each app.
+25. **Merged into slice 24** (V2-263, dropped 2026-12-09): one session builds both apps.
 26. **The network's logo reaches the row.** Core. **V2-416**, core engineer. Needs V2-300 (`media-and-chat-info`
     slice 4).
     - A `bridge.Network` field holds the package's embedded logo (a PNG), added with its `add-network` step (approved
@@ -941,7 +939,8 @@ other files cite, so they never change, and a new slice takes the next number.
     - Both `SummaryLine`s word each kind with WhatsApp's glyph. One event-wording function per platform is shared with
       `conversation`'s slice 18.
     - Done when store tests and both boards show a missed call and a group event, and the art director passed them.
-28. **The Space pills on iOS.** **V2-422**, me. Needs V3-04 and V2-241; slice 18 is built.
+28. **The Space pills, on both apps.** **V2-422**, me (one session, both apps: owner, 2026-12-09). Needs V3-04
+    and V2-241; slice 18 is built.
     - `spaces-and-billing`'s "Where a Space is reached" answers what the bar shows: All, each Space, then "+". "+"
       opens New Space, which this slice does not wait for, so "+" is slice 32 and `PillBar`'s add button becomes
       optional; until slice 32 there is no bar with no Space.
@@ -960,18 +959,13 @@ other files cite, so they never change, and a new slice takes the next number.
       owner's own account (H14): the ticket adds it to a test-number group and asks, as one Owner step in the digest,
       for an unanswered call, the owner leaving a group, and a message into an archived group with "Keep chats
       archived" on and then off. It runs after V2-236, which holds the same emulator for its own send.
-30. **Pictures and badges on Android.** **V2-419**, android engineer, to slice 17's design. Needs V2-303, V2-416,
-    V2-267 and V2-417.
-    - `Avatar.kt` and `ChatListRow.kt` take a decoded image and a badge; `ChatsViewModel` decodes with `ImageDecoder`
-      at the avatar's size, through one decode function in `android/media` (the media cells reuse it).
-    - Done as slice 17, with Roborazzi previews.
-31. **The Space pills on Android.** **V2-423**, android engineer, to slice 28's design. Needs V2-267 and V2-422.
-32. **New Space from the pill bar.** iOS **V2-535**, me, needing V2-447, V2-451 and V2-422; Android **V2-536**,
-    android engineer, to V2-535's design, needing V2-447, V2-456, V2-423 and V2-535. `spaces-and-billing`'s
-    `Route.NewSpace` is its slice 8 (V2-447) and its New Space screens its slices 13 and 19 (V2-451, V2-456).
+30. **Merged into slice 17** (V2-419, dropped 2026-12-09): one session builds both apps.
+31. **Merged into slice 28** (V2-423, dropped 2026-12-09): one session builds both apps.
+32. **New Space from the pill bar, on both apps.** **V2-535**, me (one session, both apps: owner, 2026-12-09),
+    needing V2-447, V2-451 and V2-422 (V2-536 merged into it, dropped 2026-12-09). `spaces-and-billing`'s
+    `Route.NewSpace` is its slice 8 (V2-447) and its New Space screens its slice 13 (V2-451, both apps).
     - Both apps: `PillBar`'s "+" last, always shown, also with no Space (then the bar is All and "+"), pushing
-      `Route.NewSpace`. This reverses slices 28 and 31's "no bar with no Space"; their no-Space preview is
-      re-recorded.
+      `Route.NewSpace`. This reverses slice 28's "no bar with no Space"; its no-Space preview is re-recorded.
     - With no server (`NO_SERVER`) "+" is not drawn, as Settings draws no Spaces row: New Space cannot create a
       Space without the server. With no Space too, there is no bar.
     - A Space starts free with its link minted (owner, 2026-12-08), so New Space ends on a Space that exists whether

@@ -394,8 +394,8 @@ reaches it yet.
 **Order.**
 - Slices 2 and 3 can start now; slice 8 is built and waits on its merge. Slices 4 to 6 follow in the core.
 - Slices 7, 9 to 12 are carded and wait on their tickets: `app-lifecycle`'s app shells (V3-01, V2-197), `chat-list`'s
-  Chats screens (V3-04, V2-267) and `conversation`'s slices 6, 7 and 16 (V3-05, V2-202, V2-213).
-- Carded 2026-12-08, in build order: 15 (V2-462) after slice 5; 17 (V2-463) after 15, 9 and 10; 13 (V2-464) after
+  Chats screens (V3-04, V2-241) and `conversation`'s slices 6, 7 and 16 (V3-05, V2-202, V2-213).
+- Carded 2026-12-08, in build order: 15 (V2-462) after slice 5; 17 (V2-463) after 15 and 9; 13 (V2-464) after
   slice 5 and `memories`' V2-351 and V2-352; 14 (V2-465) after 13, 17, 12 and `memories`' V2-353 and V2-356.
 - Carded 2026-12-09, in build order: 19 as V2-537 (the core) after `memories`' V2-511, V2-464 and
   `spaces-and-billing`'s V2-443, then V2-538 (the apps) after V2-537, V2-465 and `memories`' V2-353 and V2-356. Both
@@ -509,7 +509,8 @@ Swift or Kotlin. One scroll writer per list. No feature imports another.
      range, the largest text, and dark mode.
    - Done when the boards are recorded on both platforms. The art director judges them with the flow (Design).
    - Must not: change a token's value without the art director, or touch a feature screen.
-9. **iOS search.** **V2-291**, me. Needs V2-284, V2-289, V2-288 and V3-04.
+9. **Search on Chats, on both apps.** **V2-291**, me (one session, both apps: owner, 2026-12-09). Needs V2-284,
+   V2-289, V2-288, V3-04 and V2-241.
    - Copy `ios/Packages/Features/Chats/InboxList.swift`'s shape: an `@Observable` model over `CoreAPI`, a view that
      runs it in `.task(id: query)` so each query re-subscribes, and previews over `FakeCoreAPI`.
    - Add `Search` to `areas` in `ios/Packages/Features/Package.swift`. Create `Search/SearchModel.swift` and
@@ -524,18 +525,14 @@ Swift or Kotlin. One scroll writer per list. No feature imports another.
    - With no hits, it shows "No results for “…”". A tap on a hit pushes `Route.Message`.
    - Recipes: `add-snapshot-test` (previews of results, no results, Chinese, the largest text) and `add-test` (the model
      over `FakeCoreAPI`: one subscription per query, and a tap pushes the route).
-   - Done when the snapshots and tests pass.
-   - Must not: import another feature, filter or sort in Swift, or draw scope pills or recent searches.
-10. **Android search.** **V2-292**, Android engineer, to this design. Needs V2-284, V2-289, V2-288, V2-291 (its
-    token) and V2-267.
-    - Create `android/feature/search` (package `computer.telephone.feature.search`) with `SearchViewModel.kt`
-      (`StateFlow`) and `SearchResults.kt`, under the same rules as slice 9, with `Tokens.Count.searchPage`.
-    - `ChatsScreen.kt` gains a search slot. Its `SearchField` expands to full screen while focused, as M3's search
-      does, and Back closes it. `android/app` fills the slot.
-    - Recipes: `add-test` and `add-snapshot-test`.
-    - Done when the tests pass.
-    - Must not: import another feature, or filter or sort in Kotlin.
-11. **Recent searches on screen.** **V2-293**, me, both platforms. Needs V2-285, V2-291 and V2-292.
+   - Android: create `android/feature/search` (package `computer.telephone.feature.search`) with
+     `SearchViewModel.kt` (`StateFlow`) and `SearchResults.kt`, under the same rules, with `Tokens.Count.searchPage`.
+     `ChatsScreen.kt` gains a search slot. Its `SearchField` expands to full screen while focused, as M3's search
+     does, and Back closes it. `android/app` fills the slot.
+   - Done when the snapshots and tests pass on both apps.
+   - Must not: import another feature, filter or sort in Swift or Kotlin, or draw scope pills or recent searches.
+10. **Merged into slice 9** (V2-292, dropped 2026-12-09): one session builds both apps.
+11. **Recent searches on screen.** **V2-293**, me, both platforms. Needs V2-285 and V2-291.
     - With the field empty, `SearchResults` lists `ObserveRecentSearches`, newest first. A tap fills the field. A swipe
       deletes one, and "Clear" deletes them all.
     - Opening a hit calls `RecordSearch`.
@@ -543,7 +540,7 @@ Swift or Kotlin. One scroll writer per list. No feature imports another.
     - Recipes: `add-snapshot-test` and `add-test`.
     - Done when the tests show the record on open, not on typing.
     - Must not: keep a copy of the list in the app.
-12. **Search within a chat.** **V2-294**, me, both platforms. Needs V2-291 and V2-292.
+12. **Search within a chat.** **V2-294**, me, both platforms. Needs V2-291.
     - Schema commit: `Route.ChatSearch { chat_key }` (deep link `/chats/{chat_key}/search`).
     - Files: `routes.proto`, a `ChatSearch` screen in each search feature, both conversation bars, and the app's route
       switch on each platform.
@@ -572,7 +569,7 @@ Swift or Kotlin. One scroll writer per list. No feature imports another.
       leaves no placeholder and no log line with the query.
     - Must not: send the query anywhere but `MemoryService.Search`, or write it or its answer to disk.
 14. **Memories in search: the apps and the scopes.** **V2-465**, me, both platforms. Needs V2-464, V2-463, V2-294,
-    and `memories`' V2-353 and V2-356 (`MemoryRow` in each design system, `Route.MemorySources`).
+    and `memories`' V2-353 and V2-354 (`MemoryRow` in each design system, `Route.MemorySources`).
     - Both platforms show a `PillBar` with All, Messages and Memories, on Chats' search and on `ChatSearch`. Under All,
       "Chats" (slice 17's), then "Messages on this phone" and "Memories" with 3 and 2 rows, each followed by "View
       all…", which selects its pill.
@@ -602,7 +599,7 @@ Swift or Kotlin. One scroll writer per list. No feature imports another.
     recorded and linked from CH-11.
     - Needs V1-23 and slices 2 to 15 and 17 to 19.
     - Done when the row has its links and the art director passed the flow's images and the recordings.
-17. **Chats by name: the apps.** **V2-463**, me, both platforms. Needs V2-462, V2-291 and V2-292.
+17. **Chats by name: the apps.** **V2-463**, me, both platforms. Needs V2-462 and V2-291.
     - `SearchHitRow` gains a chat form in each design system: the avatar or the initials, and the title with its
       ranges in semibold; plain values only.
     - `SearchResults` shows the chat hits under "Chats", then the messages under "Messages", each header only with
@@ -632,7 +629,7 @@ Swift or Kotlin. One scroll writer per list. No feature imports another.
         `chat_key`, an own and a shared memory of the same id both shown, and no log line with a text or an owner id.
       - Must not: change `MemoryHit`, the placeholder or the one call; ask the server for names; write a shared
         memory to core.sqlite.
-    - **The apps: V2-538**, me, both platforms. Needs V2-537, V2-465 and `memories`' V2-353 and V2-356.
+    - **The apps: V2-538**, me, both platforms. Needs V2-537, V2-465 and `memories`' V2-353 and V2-354.
       - Recipes: `add-snapshot-test` and `add-test`. Files: each platform's search model and `SearchResults`.
       - A shared row draws as `MemoryRow`'s shared form with its owner's name; its tap opens nothing.
       - Done when snapshots show shared rows in Memories and under All, and one with no name, and model tests show

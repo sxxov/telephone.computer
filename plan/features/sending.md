@@ -215,6 +215,16 @@ As built on 2026-12-04, after V2-04's three slices and their follow-ups (d316dc1
     one goroutine per chat, with no pause between them and no wait on another chat (slice 6, C130 as amended). This
     deletes `runInTurn`, `turn`, `sendGap`, `sendViaOutbox`'s `taken` and SendAttachment's "remove the app's file only
     if taken" branch.
+  - V2-183 is parked (mautrix engineer, 2026-12-09). With `PortalEventBuffer` 0, bridgev2's `queueEvent` holds
+    the portal lock only until `handleSingleEventWithDelayLogging` returns. After ten 30-second ticks it answers
+    `ErrHandlerBackgrounded` and unlocks while the send's handler still runs (mautrix v0.33.0, `portal.go:360-372`,
+    `:435-493`). WhatsApp can be in its media upload then: the connector removes both the global and response
+    header deadlines on its media client (`pkg/connector/proxy.go:69-86`), and converts and uploads media before
+    `Client.SendMessage` (`pkg/connector/handlematrix.go:98-104,146`).
+    A `synctest` over the real zero-buffer bridge and a held network handler saw the second send in the same chat
+    reach the fake before the first handler was released. As specified, a chat worker that moves on when
+    `QueueMatrixEvent` returns can do the same. The design needs an explicit completion contract for this case,
+    including shutdown while a handler is backgrounded. See `V2-183.handoff.md` for the reproducer.
 - **A claimed send that was never handed over is marked unknown after a kill.** A send is claimed before it is handed
   over (today it waits in `runInTurn`; after slice 6, behind its chat's earlier sends), so a process death in the wait makes a send the network never saw `UNKNOWN` and drops its
   file (`outbox.go:153`, `store/outbox.go:28`). Slice 12's `attempts` tells the two apart: a command with no dispatch
@@ -479,6 +489,20 @@ As built on 2026-12-04, after V2-04's three slices and their follow-ups (d316dc1
     read-only line on `capabilities.send` false shows in every chat until slice 24 merges.
   - `app-lifecycle` (iOS engineer): its maintenance-break V2-179 item is real and is not slice 4's: an account a link
     connected stays connected after `Background`, and the next `Foreground` connects a connected client.
+
+- From slice 5 (V2-182, 2026-12-09), for the owner to card or fold:
+  - The Design section still says the event id is `formatSendEventID` (`$c<chat>|<rowid>`) and
+    `DeduplicateMatrixMessages` is false. Both changed: a send goes under `generateSendEventID` (its network's id, kept
+    as `command_id`), `SendMessageStatus` finds it by `command_id`, and dedup is on.
+  - A waiting row with no `command_id`, which only a database written before slice 5 holds, is not sent under a new
+    id: `flushWaitingSends` has set it pending (`ResumeSend`) before it finds no id, logs it as a row that does not
+    read back, and stops. The row stays pending and claimed, the next wake goes on to the next waiting send, and the
+    next start marks it `UNKNOWN` (`reconcileOutbox`). The branch has no test. Slice 6's "fails for good" rule for
+    that branch replaces this.
+  - A status for a send whose row an erase removed changes nothing (`writeSendOutcome` finds no row). Before, it
+    logged an error from `releaseFromOutbox`.
+  - The test-number smoke was not run: no builder sends on a real account (C130). That a resent id reaches the chat
+    once on WhatsApp is still slice 9's to prove.
 
 ## Slices
 

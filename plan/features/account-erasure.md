@@ -637,13 +637,15 @@ drops that sentence from `docs/product.md` in its own commit.
      empty, no network file, no sentinel in core.sqlite or its WAL, and no companion on the fake phone; offline, the
      same but the companions; a stopped erase finished by a second call; and a link after the erase links.
    - Must not change: `Unlink`, V2-176's method, `Store.ErasePhoneData`, `forgetSession`, the keychain.
-10. **iOS: the Delete account screen and its row.** **V2-414**, ios-engineer, Sonnet.
-    - Needs: slice 6 (V2-410); slice 12 (V2-413), whose words it copies; `settings-and-devices`' V2-366; `sign-in`'s
-      slice 9 (V3-02, iOS sign-in, whose provider sheet it reuses). The copy is ruled (2026-12-07).
+10. **The Delete account screen and its row, on both apps.** **V2-414**, ios-engineer, Sonnet.
+    - Needs: slice 6 (V2-410); slice 12 (V2-413), whose words it copies; `settings-and-devices`' V2-366 (both apps);
+      `sign-in`'s slices 9 (V3-02, iOS sign-in) and 7 (V2-225, Android sign-in), whose provider sheet and credential
+      request it reuses. The copy is ruled (2026-12-07).
     - No end-to-end run in the slice: the dev provider has no deletion, so slice 15 proves it on staging.
-    - Recipe: the iOS feature recipe V2-366 used, and `add-snapshot-test`.
+    - Recipe: the feature shape V2-366 uses on each app, and `add-snapshot-test`.
     - Files: `ios/Packages/Features/Settings`: a Privacy row "Delete account" (last but one, hidden on `NO_SERVER`),
       and one `@Observable` model and view for the screen.
+      - Android: `android/feature/settings`, the same row, one `ViewModel` and one screen, routed from `android/app`.
     - The screen:
       - what goes and what stays, in the ruled copy;
       - a destructive "Delete account" button that opens the provider the session names (`ObserveSession`);
@@ -653,13 +655,10 @@ drops that sentence from `docs/product.md` in its own commit.
         - NOT_YOU: "Use the {provider} account you signed in with.";
         - CANCELED: nothing;
         - REFUSED and UNREACHABLE: an inline line, with the button live again.
-    - Done when snapshots in light, dark and the largest text pass, VoiceOver reads each control, and the art director
-      passes it.
+    - Done when snapshots and Roborazzi boards in light, dark and the largest text pass, VoiceOver and TalkBack read
+      each control, and the art director passes it.
     - Must not change: any other Settings row, or the core.
-11. **Android: the same.** **V2-415**, android-engineer, Sonnet. Needs slice 10 (V2-414), V2-367 and `sign-in`'s
-    slice 7 (V2-225).
-    - Files: `android/feature/settings`, one `ViewModel`.
-    - Done, and must not change: as slice 10, with TalkBack.
+11. **Merged into slice 10** (V2-415, dropped 2026-12-09): one session builds both apps.
 12. **ME-7 and the deletion copy.** **V2-413**, done: 40559fc70 wrote the words as ruled, the owner's phone sentence
     included, so the ticket is closed by it.
     - Files: `docs/product.md`. ME-7 says how long erasure takes, not a backup retention, and NF-2's pending copy is

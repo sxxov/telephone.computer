@@ -506,8 +506,8 @@ this file's Design are the recipe, and tests follow `add-test`.
      `mise run build:ios` and `mise run check` pass. Nothing is run on the Simulator.
    - Must not change: the adaptor's five rules beyond rule 1's two exceptions (the end signal, ruled, and the long
      Wake's, Design 2), or any lifecycle call outside `LifecycleAdaptor`.
-5. **Android: the background workers** (**V2-362**, V4-13's Android half). android-engineer, Sonnet. After slice 2 and
-   app-lifecycle slice 6 (V2-212).
+5. **Android: the background workers** (**V2-362**, V4-13's Android half). android-engineer, Sonnet. After slice 2,
+   app-lifecycle slice 6 (V2-212) and slice 4 (V2-361).
    - Files:
      - `android/gradle/libs.versions.toml` (WorkManager and `work-testing`, current stable);
      - `android/app`: `BackgroundRuns.kt`, `RefreshWorker` and `LongWorker`, each a `CoroutineWorker` calling the
@@ -529,7 +529,7 @@ this file's Design are the recipe, and tests follow `add-test`.
      - `mise run check` and `mise run check:android` pass.
    - Must not change: the manifest's backup settings, or `StrippingHandler`'s install order. Add no foreground service.
 6. **Measure on devices.** Two tickets: iOS (**V2-518**, ios-engineer, after slices 3 and 4, V1-23 and `linking`
-   slice 10, V2-398) and Android (**V2-519**, android-engineer, after slices 3 and 5 and `linking` slice 12, V2-399),
+   slice 10, V2-398) and Android (**V2-519**, android-engineer, after slices 3 and 5, its iOS twin V2-518 and `linking` slice 12, V2-399),
    each with the device-lab engineer.
    - Record:
      - whether the Personal Team signs the background modes;

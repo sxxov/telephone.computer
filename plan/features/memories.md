@@ -224,6 +224,10 @@ between.
 
 ## What is wrong
 
+- **Mixed-format Space search coverage (V2-149).** Format 7 is the only shipped query planner. The ingest test
+  checks selection with an unsupported format, and the SQLite fixture checks each MATCH arm with synthetic
+  format 8. Exercise both real planners through Space search when the next format ships.
+
 - **The pipeline has never run outside a test.**
   - `services.go:42-43` serves `unserved{}`, and there is no `OPENAI_API_KEY` in `server/config/config.go`.
   - RFC §7.5's `usage_ledger` exists nowhere, so `llm.Gateway`'s Ledger has no production sink, and the cost per
@@ -389,6 +393,13 @@ between.
   Answered (memory-ai-engineer, 2026-12-07): slice 8 (V2-40) is ready. Before each run its builder adds up the costs
   in the commit bodies of V2-40, V2-376, V2-386 and V2-35, and stops here, under What is wrong, if the run could take
   the total past US$10. Nothing else here waited on O-20.
+- Note (server engineer, 2026-12-09, V2-342), for slice 2 (V2-343): the ledger is `chats.NewLedger(data.Control,
+  logger)`, which returns the `llm.Ledger`, not a bare `RecordUsage`: a function that returns a ledger records nothing
+  (proposal 0029's verb rule), and `RecordUsage` is the query's name. So `server.go` builds
+  `llm.New(client, key, chats.NewLedger(data.Control, logger))` before `chats.New`. A failed insert is logged by its
+  SQLite result code (`sqlite_code`, through the new `store.ReadSQLiteCode` and `logging.Attr.LogSQLiteCode`), or
+  the error's class when no statement failed. Rows go through `WriteQuiet`, so the deferred ticker is not woken
+  once per model call.
 - Owner: put `OPENAI_API_KEY` on staging-v3 as a Fly secret. C133 already authorizes staging's spending on your key;
   setting the secret is an account action. Slice 2 makes the key required outside dev, so the staging deploy waits on
   it.
@@ -412,6 +423,34 @@ between.
     line). Whether a free Space is memorised, and with what allowance, is **Pending** the owner on SP-1; until then
     admission funds only a paid Space, as built. Nothing here waits on it: `authz.Check` decides what is funded, and
     the import row shows only when the core's status is not none (slices 20 to 22), so the answer changes no app.
+  - Ruled (owner, 2026-12-09), on SP-1's Pending: a Space not yet paid, or whose payment lapsed, is a "liminal space"
+    with no AI at all ("it should be like a paid space but with nothing that costs me money (e.g. no ai at all)"), so
+    it memorises nothing, has no allowance and funds no chat, as admission is built. SP-8 replaces SP-1's Pending; ME-1,
+    ME-5, NF-1 and C153 are amended. Remember this in a chat whose Spaces are all liminal makes no memory; what it shows
+    there is **Pending** (SP-8). The product steward's reading, awaiting the owner and not in NF-4 (which keeps "the
+    Space is paid"): members of a liminal Space keep reading the memories already made; a member reads them only
+    through search, whose query is one embedding call (Design, Space search), so nothing is built on it yet.
+  - Ruled (owner, 2026-12-09), replacing C48's oldest-Space funding: a chat's processing usage is prorated across all
+    the paid Spaces holding it ("can we implement proration of usage across all paid spaces? seems like the only fair
+    option rather than the oldest always bearing"), in equal shares (the product steward's reading). BI-4 and C48 are
+    amended. What processing does once one of those Spaces has spent its month, and whose gift a chat's history
+    spends, are **Pending** the owner on BI-4.
+  - Ruled (owner, 2026-12-09), on BI-4's two Pendings: one memory lookup counts one message on top of the five for
+    the model turn, and once the month is spent reply options and Ask stop, options already made still showing and
+    the reply sheet saying the month is used up, with Upgrade (`suggestions`' two Owner lines).
+  - Ruled (owner, 2026-12-09, second batch), asked by the product steward, each the recommended option unless said:
+    - (G1) Members of a liminal Space read the memories already made of its assigned chats by word search only, with
+      no call that costs money, and nothing new is made. This replaces the steward's reading above. Space search
+      (Design) needs a words-only path for a liminal Space, with no embedding call and so no vector rerank; its design
+      is this feature's. SP-8, NF-4, CH-11 and C153 are amended.
+    - (G4) Remember this in a chat whose Spaces are all liminal makes no memory and shows the same upgrade prompt as
+      the Space's banner (ME-5).
+    - (G5) A chat shared by paid Spaces when one has spent its month: the Spaces with allowance left share the cost,
+      memorising stops only when all are spent, and each Space's gift pays its own share of the chat's history (BI-4,
+      C48), so admission refuses a shared chat only once every paid Space holding it is spent.
+    - (G6, not the recommendation) The model gets a memory-search tool for reply options and Ask and calls it as often
+      as it needs, each call counting one message on top of the five (`suggestions`' lookup line). The "one lookup,
+      six messages" above is replaced; admission counts what each turn's calls add.
 
 ## Slices
 
@@ -441,7 +480,7 @@ every carded slice, `search`'s V2-464, V2-465, V2-537 and V2-538, and `history-r
 - No old ticket is dropped: V2-40, V2-149 and V4-04 are slices, rewritten. No open ticket of another feature, or
   of none, holds this feature's work (bodies read 2026-12-07, and again 2026-12-09 for the import, "Shared by" and
   HI-2 to HI-4): V3-06's memory sparkle and Sources entry point to slice 13, V3-11 holds no memories part, and
-  first run's `ImportRow` (V2-279, V2-282) is the network import, not this one.
+  first run's `ImportRow` (V2-279) is the network import, not this one.
 - Slice 25 (V2-511) and V2-352 both edit `server/chats/memories.go` and `memory.proto`; V2-511 needs V2-352.
 - Slices 8 and 24 both touch `server/ingest` (8 the extraction's output, 24 its participants); whichever lands
   second rebases, and 24's free eval dry run checks the prompts after both.
@@ -615,8 +654,8 @@ every carded slice, `search`'s V2-464, V2-465, V2-537 and V2-538, and `history-r
       chat filter, with only current memories.
     - Must not change: Space search's plan, or V2-149's single read.
     - `search` builds its slices 13 and 14 on this.
-13. **iOS: the Sources sheet opens from the mark.** V2-353. chat-ux-engineer, Sonnet. Needs slice 11 and
-    `conversation`'s slice 6 (V3-05, the iOS conversation screen).
+13. **The Sources sheet opens from the mark, on both apps.** V2-353. chat-ux-engineer, Sonnet. Needs slice 11,
+    `conversation`'s slice 6 (V3-05, the iOS conversation screen) and its V2-202 (Android's view model).
     - Recipes: `add-snapshot-test` and `add-test`.
     - Files:
       - a schema commit: `schema/routes/v1/routes.proto` gains `MemorySources(chat_key, message_id)`;
@@ -625,35 +664,31 @@ every carded slice, `search`'s V2-464, V2-465, V2-537 and V2-538, and `history-r
         opening nothing), which `search` and `suggestions`' sheet draw too, passing the name as it is;
       - `ios/Packages/Features/Memories/` with `SourcesSheet` and `SourcesModel`, which the app maps from the route.
         `MessageBody`'s `onMemories` pushes it.
-    - Done: snapshots of each row state (the shared form with a name and with an empty one among them) and of a
-      deleted source, at the largest text size; a model test over the fake core.
+      - Android: `android/designsystem`'s `MemoryRow` with the same states and shared form, and
+        `android/feature/memories/`'s Sources sheet and model, mapped from the generated `Route.MemorySources`.
+    - Done: snapshots and Roborazzi boards of each row state (the shared form with a name and with an empty one
+      among them) and of a deleted source, at the largest text size; a model test over the fake core on each app.
     - Must not change: the design system's mark.
-14. **iOS: Remember this, with Undo and the Space offer.** V2-354. chat-ux-engineer, Sonnet. Needs slice 13 and
-    `conversation`'s slice 12 (V2-209, the long-press menu).
+14. **Remember this, with Undo and the Space offer, on both apps.** V2-354. chat-ux-engineer, Sonnet. Needs slice 13
+    and `conversation`'s slice 12 (V2-209, the long-press menu), V2-202 (Android's view model); slice 12 holds Android's
+    selection mode too.
     - Recipes: `add-snapshot-test` and `add-test`.
     - Files: the menu's Remember this action, an Undo toast, and the no-Space offer, which opens `spaces-and-billing`'s
       assign sheet. Until that sheet exists, the offer says the chat needs a Space and links to Spaces.
-    - Done: snapshots, and a model test showing Remember, Undo and the offer.
-    - Must not change: the menu's item order (CH-7).
-15. **iOS: chat info's Memories section.** V2-355. chat-ux-engineer, Sonnet. Needs slice 13 and
-    `media-and-chat-info`'s slice 16 (V2-315).
+      - Android: in `android/feature/memories/`, Remember this sits in selection mode's top bar or overflow (CH-7),
+        with an Undo snackbar and the same offer.
+    - Done: snapshots and boards, and a model test on each app showing Remember, Undo and the offer.
+    - Must not change: the menu's item order (CH-7), or Android selection mode's other actions.
+15. **Chat info's Memories section, on both apps.** V2-355. chat-ux-engineer, Sonnet. Needs slice 13 and
+    `media-and-chat-info`'s slice 16 (V2-315, both apps).
     - Recipes: `add-snapshot-test` and `add-test`.
     - Files: `ChatMemoriesSection`: newest first, paged by `ListChatMemories`, swipe to delete, and "Clear memories"
       with a confirmation.
-    - Done: snapshots of empty, a page and a superseded row; a model test of delete and clear.
+      - Android: the section in `android/feature/memories/`, with swipe or long-press to delete as the platform does.
+    - Done: snapshots and boards of empty, a page and a superseded row; a model test on each app of delete and clear.
     - Must not change: chat info's frame, which `media-and-chat-info` draws.
-16. **Android: the Sources sheet and Remember this.** V2-356. android-engineer, Sonnet. Needs slices 13 and 14, as
-    their previews show them, and `conversation`'s V2-202 (the view model) and V2-210 (selection mode).
-    - Recipes: `add-snapshot-test` and `add-test`.
-    - Files: `android/designsystem`'s `MemoryRow` with its shared form (an empty name draws "Shared by a member",
-      as iOS's), and `android/feature/memories/`. Remember this sits in selection mode's top bar or overflow (CH-7).
-    - Done: snapshots and model tests matching iOS's.
-    - Must not change: selection mode's other actions.
-17. **Android: chat info's Memories section.** V2-357. android-engineer, Sonnet. Needs slices 15 and 16 and
-    `media-and-chat-info`'s slice 17 (V2-316).
-    - Recipes: `add-snapshot-test` and `add-test`.
-    - Done: snapshots and model tests matching slice 15's.
-    - Must not change: chat info's frame.
+16. **Merged into slices 13 and 14** (V2-356, dropped 2026-12-09): one session builds both apps.
+17. **Merged into slice 15** (V2-357, dropped 2026-12-09): one session builds both apps.
 18. **Media reaches memories.** V2-358. core-engineer, Opus, `risk: high` (a contact's raw media leaves the phone).
     Needs `media-and-chat-info`'s slice 4 (V2-300, the cache and `FetchMedia`) and slice 24 (both edit
     `core/store/window.go`).
@@ -697,26 +732,23 @@ every carded slice, `search`'s V2-464, V2-465, V2-537 and V2-538, and `history-r
       counts across a kill, a pause and a resume, and each status. The status follows the held state with no poll
       (C92).
     - Must not change: live-first order, `readAskedDelay`'s per-window hold, or the held state's one reader.
-21. **iOS: the memory import's row.** V2-514. chat-ux-engineer, Sonnet. Needs slice 20 and `spaces-and-billing`'s
-    V2-452 (the Space screen and its empty slot) and V2-449 (`PauseHistory`, `ResumeHistory`, `ContinueHistory`).
+21. **The memory import's row, on both apps.** V2-514. chat-ux-engineer, Sonnet. Needs slice 20 and
+    `spaces-and-billing`'s V2-452 (the Space screen on both apps and its empty slot) and V2-449 (`PauseHistory`,
+    `ResumeHistory`, `ContinueHistory`).
     - Recipes: `add-snapshot-test` and `add-test`. Reference: slice 13's `MemoryRow`.
     - Files: `ios/Packages/DesignSystem`'s `MemoryImportRow` over plain values: "n of m messages read", a bar, the
       status in words and the one action the caller passes; and in `ios/Packages/Features/Spaces`, the slot's model
       over `ObserveMemoryImport(space_id)` and `SpaceService`, drawing no row while the status is none. It is not
       first run's `ImportRow`.
+      - Android: `android/designsystem`'s `MemoryImportRow` and `android/feature/spaces`' slot model, the same.
     - The row shows on the Space screen only, and first run draws it nowhere: a memory import needs a paid Space
-      (C153, C134), a Space starts free (owner, 2026-12-08), and first run's First Space opens New Space, whose Space
-      screen shows the row once the Space is upgraded. Importing Chats' `ImportRow` is the phone's import from the
-      network, a different thing.
-    - Done: snapshots of each status as owner and member, and a model test of Pause, Resume, Continue and a hidden
-      row over the fake core.
+      (C153, C134), a Space is liminal, with no AI, until its upgrade (SP-8, owner, 2026-12-09), and first run's
+      First Space opens New Space, whose Space screen shows the row once the Space is upgraded. Importing Chats'
+      `ImportRow` is the phone's import from the network, a different thing.
+    - Done: snapshots and Roborazzi boards of each status as owner and member, and a model test on each app of Pause,
+      Resume, Continue and a hidden row over the fake core.
     - Must not change: the Space screen's layout, which `spaces-and-billing` owns.
-22. **Android: the memory import's row.** V2-515. android-engineer, Sonnet. Needs slice 21 and `spaces-and-billing`'s
-    V2-457 (the Android Space screen).
-    - Recipes: `add-snapshot-test` and `add-test`.
-    - Files: `android/designsystem`'s `MemoryImportRow` and `android/feature/spaces`' slot model, as slice 21.
-    - Done: snapshots and a model test matching slice 21's.
-    - Must not change: the Space screen's layout.
+22. **Merged into slice 21** (V2-515, dropped 2026-12-09): one session builds both apps.
 23. **Prove it.** V4-04, rewritten. memory-ai-engineer with the device-lab-engineer and the product-steward. After
     every other slice, `search`'s slices 13, 14 and 19, `sign-in`'s slice 18, and `history-ring`'s slice 12
     (V2-497). V4-04 needs every carded one, `search`'s slice 19 (V2-537, V2-538) among them; `sign-in`'s slice 18

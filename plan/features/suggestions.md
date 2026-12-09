@@ -158,6 +158,22 @@ There is no conversation screen, so nothing draws them with data (`conversation`
 
 **What I would delete, redesign or stop doing.**
 
+- **Slice 1 (V2-369) kept v1's input shapes, so the caller quotes** (memory-ai-engineer, 2026-12-09).
+  - `llm.ReplyOptionsInput` takes the target, the recent messages, the observed replies and the memories as
+    `sensitive.Text`. Each message and memory arrives already quoted as `<message …>` or `<memory …>`, because v1's
+    eval dataset holds memories as rendered strings and V2-376 passes them through as they are.
+  - So slice 8 does the quoting in ingest: it moves `plan.go#renderMemory`'s escaping onto sensitive text (rule of
+    two) and adds v1's `renderMessage`.
+  - v1's 32 KiB request bound has no field in the Go task registry, for any task. The caller bounds each part, so
+    slice 8 owns v1's `targetBytes`, `recentBytes` and `repliesBytes`.
+  - The prompt still says "message, memory and tool result text" in its data rule, though no call offers tools now.
+    The ticket allowed one cut only. Slice 3 or slice 26 may drop "and tool result" in its own eval run.
+  - The gateway call is `WriteReplyOptions`, because the verbs lint refuses `Suggest`. Slice 8's `WriteOptions`
+    calls it.
+  - v1's baseline records `promptRevision` 2888ff832e05, a plain SHA-256 of the file. The Go gateway's revision is
+    `digest.PromptRevision`, a different scheme, so it would differ even without the cut. `evals/gate.go` only
+    reads the field today; V2-376 must not compare the two revisions.
+
 - **The cache cannot be group-common.**
   - Evidence:
     - A row and a `target_rev` are keyed by `(owner_id, chat_key, message_id)`.
@@ -337,6 +353,15 @@ There is no conversation screen, so nothing draws them with data (`conversation`
     that a held-state read no longer lists.
   - A held state that is absent, as after a sign-out (`forgetSession` deletes `server_state`), drops nothing.
   - Slice 12 (V2-384) is rewritten to this; it no longer empties the tables at a sign-out.
+- **`Get` is `IDEMPOTENT`, not `NO_SIDE_EFFECTS`** (slice 4's builder, 2026-12-09).
+  - The codegen plugin refuses `NO_SIDE_EFFECTS` for a request holding identifiers, since Connect would serve it over
+    GET with the request in the URL, which access logs record. `MemoryService.List` is declared the same way.
+  - So the core POSTs `Get`, and slices 9 and 12 treat it as any other POST. Nothing else changes: it still reads only.
+  - The messages are `SuggestionServiceGetRequest`, `FlaggedMessage` and `SuggestionOption` (not `ReplyOption`, which
+    `schema/core/v1` already holds); `GenerateRequest` and `AskRequest` repeat the bundle's fields flat, as
+    `RememberRequest` does. `memory_ids` items are bounded as UUIDs, as `Memory.id` is.
+  - The service is mounted as `unserved` in `server/services`, because the mount tests require every schema service;
+    slice 9 replaces that line.
 
 Owner: Which flagged messages get options when they come into view? (a) Every one, as SU-1 and SU-2 read; a generation costs about 82 micro-USD at v1's baseline, once per target and Space, and again whenever its options go stale. (b) Only a chat's newest 3 flagged messages, or those under 24 hours old; older ones draw as plain bubbles. Undoing either is one constant in the core. Meanwhile (a), with at most 2 generations in flight per chat and the cost per suggestion recorded.
   Ruled (owner, 2026-12-07): (a), every one, as built (2 in flight per chat).
@@ -352,7 +377,10 @@ Owner: Generate and Ask are not metered: BI-4 counts only memorised messages, so
   (never the gift or history's share). Slice 26 (V2-510) moves Generate and Ask to the bigger model. The two Pendings
   are the Owner lines below; slice 25 builds their answers and is not carded until then.
   Owner: What is a memory lookup, and what does it count? As designed the model makes no lookups of its own: before each generation or Ask the server runs one Space search and quotes its hits in the call (C32 removed v1's context tools). So each one makes exactly one lookup. (a) That search is the lookup and counts as one message, so a generation or an Ask counts six. (b) The model gets a memory-search tool it may call, each call counted: closer to "per tool-call", but a generation's cost and count then vary, and slices 1, 8 and 9 and the eval baseline are redone. Undoing (a)'s number is one constant in `server/reply`. I recommend (a). Meanwhile five each, no lookup counted (slice 24).
+  Ruled (owner, 2026-12-09), asked by the product steward: (a), one memory lookup counts one message, on top of the five for the model turn, so a generation or an Ask with its one search counts six. BI-4 and C134 are amended.
+  Ruled (owner, 2026-12-09, later the same day), asked again by the product steward, replacing the line above: (b), not the recommended (a). The model gets a memory-search tool and calls it as often as it needs while generating options or answering Ask, each call counting one message on top of the five for the turn (owner's words on (b): "do this instead"). So a generation's count and cost vary, and slices 1, 8 and 9 and the eval baseline are redone, the eval runs staying inside H12's US$10. This reverses part of the retired C32's removal of the model's tools (now a server-side search of the Space's memories, never a call back to the phone, so D5 stands) and changes RFC §7.5's design of one Space search quoted into the call, which the chief architect rules: raise a "Chief architect:" line before carding. SU-4, BI-4 and C134 are amended. Not ruled: any cap on searches per turn, and what a turn does when the month runs out partway through it; this feature's owner proposes both as Owner lines, with numbers, before carding.
   Owner: What do Generate and Ask do once the Space's month is spent? (a) As memorising does: refused until the period ends. Options already made keep showing, since reading them calls no model; a flagged message with none draws as a plain bubble; Ask shows no options and says the month is used up, with the reset date from the Space's usage. (b) They keep running past the month, still counted, so a paying Space's suggestions never stop. Undoing either is one check in `server/reply`. I recommend (a). Meanwhile they run and count, and memorising stops once the month is spent (slice 24).
+  Ruled (owner, 2026-12-09), asked by the product steward: (a), reply options and Ask stop once the month is spent, until renewal or an upgrade; options already made keep showing, and the reply sheet says the month is used up, with Upgrade. BI-4 and C134 are amended. (The product steward: Upgrade is the ruled action where (a) named the reset date, so the date may stand beside it, never in its place.) Also ruled the same day (SP-8, BI-4, SU-6): a liminal Space, one not yet paid or whose payment lapsed, has no AI, so no generation, Ask or eager run for it, and a lapsed Space keeps its suggestions indefinitely ("keep them indefinitely, but revert to liminal space"); a chat's usage is prorated across all the paid Spaces holding it, and All shows the options of the paid Space the chat was first assigned to (the product steward's reading, which the owner may overturn).
 
 Owner: The proof needs a second person: a second WhatsApp account in a group with the test number, signed in as a second member of the same Space (D8 allows a second number when a case needs messages from another person). (a) A second test number, a SIM for you to buy. (b) Your own account at cutover (V5-01). Meanwhile the L4 flows use the WhatsApp fake's second account (V2-120), and proof items 2, 5 and 6 wait.
   Ruled (owner, 2026-12-07): the owner's own WhatsApp account. Add the owner's number to the test group (it is only in `docs/scratch/owner-contacts.md`, git-ignored; keep it out of committed files), and ask the owner when to send: a builder writes what to send, and to which chat, as an Owner step under "## Owner actions due" in `docs/scratch/dispatch/digest.md`.
@@ -374,6 +402,26 @@ Owner: May this feature's three eval runs spend on your OpenAI key? Slices 2, 3 
   Answered (memory-ai-engineer, 2026-12-09): slice 26 (V2-510), the bigger model's run, is a fourth paid run under the same cap. The cap's list in all four, and in `memories`' V2-40 and V2-35, now names V2-376, V2-380, V2-510 and V2-386.
 
 Security engineer: The cache's security conditions after the grant check (slice 20, V2-374). (1) Condition 4 of the V2-19b ruling (main checkout, `docs/scratch/review-2026-11-21/V2-19b.security.ruling`; not in git) says no handler reads the cache until `access_epoch` moves on every assignment, membership and entitlement change; the ruled design deletes `access_epoch` and has `Find` and `Put` decide grants in their own transaction. Its new words, or why it stands. (2) The erasure question that ruling left open: I propose that erasure deletes the erased owner's dependent cache rows, then their `chat_epochs` rows, in one control transaction before the tenant file goes; `target_revs` hold no owner id after slice 5; an owner id is never reused, and the grant check refuses a racing `Put` for an erased owner's chats. (3) T7's "which member's memory": an option carries `memory_ids` only, and the Sources sheet reads them through `MemoryService` under authz. Meanwhile slices 1 to 6 go on, and slice 7 waits.
+  Ruled (security engineer, 2026-12-09):
+  1. **Condition 4 (C12/T11).** No handler may read the cache until `suggest.Find` and `suggest.Put` enforce the
+     grant and epoch checks inside their own control read or write transactions on every path. Both use the same
+     `server/authz` decision as Space search: check the actor's membership once, use `ListFunding` once per distinct
+     owner, and read the clock once. The Space must still grant the actor every dependency `(owner_id, chat_key)`,
+     and the recorded chat epochs and target revision must still match. A lost grant or stale epoch makes `Find`
+     miss and `Put` write nothing. An entitlement lapse takes effect at the clock read even without a write.
+     Condition 1 still requires Unassign, SetSelectAll off, Leave, RemoveMember and Delete to delete affected rows
+     with a checkpoint and ring the affected Spaces' members' devices.
+  2. **Erasure.** The chief architect's 2026-12-07 ruling meets the conditions. In the account deletion's own control
+     transaction, `suggest.ForgetOwner` deletes every cache row linked to the erased owner by
+     `suggestion_dependencies` or `suggestion_option_memories`, then deletes that owner's `chat_epochs`. No surviving
+     cache row reads a deleted epoch. The tenant file is erased after this transaction lands. The ownerless
+     `target_revs` and `replyable` keep their canonical chat and message ids. Owner ids are never reused, and the same
+     commit removes the memberships the grant check reads, so a racing `Put` after that commit cannot restore the
+     erased owner's dependent rows. V2-408 implements and verifies this.
+  3. **T7 provenance.** An option's `memory_ids` meet the attribution requirement when the Sources sheet resolves
+     them through `MemoryService` under current authz for the suggestion's Space and displays the contributing
+     member from the authorized memory's provenance. A refused or missing source supplies neither its content nor
+     its attribution. The prompt still treats other members' memories as data.
 
 Chief architect: The cache's validity checks grants instead of an access epoch, and Space search asks authz once. `Find` and `Put` ask a new authz call, in their own control transaction, whether every dependency `(owner, chat)` is still granted to the Space; `access_epoch`, its column and its §7.6 trigger row go; and Space search replaces its Check per candidate (`search.go:130`) with one authz call that returns the chats the Space grants the actor. Evidence: no bump site exists and nine would be needed; an entitlement lapses with no write; search makes one Check per candidate. The grant check removes validity's dependence on write sites, not the delete duty: Unassign, SetSelectAll off, Leave, RemoveMember and Delete still delete dependent rows with a checkpoint and ring the members' devices (V2-19b's security condition 1), and condition 4 becomes "no handler reads the cache until `Find` and `Put` check grants". Undo: put the column back and bump it at the nine sites. Meanwhile no handler reads the cache, slices 1 to 6 go on, and slice 7 waits; the security engineer co-rules.
   Ruled (chief architect, 2026-12-04): accepted with a change. Checked: nothing but a test moves `spaces.access_epoch` (`suggest_test.go:81`); `authz.Check(ReadMemories)` already decides funding at its own clock read through `ListFunding`, whose joins on `space_members` and `entitlements.until` drop a departed member's chats, an unassigned chat and a lapsed Space's with no write of ours; and `search.go#grantChats` makes one Check per candidate against §7.6's one per request (V2-19b's hand-off already gave a batched decision to authz). A validity rule every writer must remember is the C12 leak; asking the one door cannot be forgotten. Changes: (1) `Find` and `Put` decide grants inside the transaction they read or write in, in a form no caller (`Get`, `Generate`, slice 11's eager run) can skip; whether they ask about a row's dependency chats or take the Space's granted set is the server engineer's, measured at a Space of 100 members; (2) your two authz calls are one decision in `server/authz` (`decideFunded`'s rule, the actor's membership once, `ListFunding` once per distinct owner, one clock read), so search and the cache never disagree on a grant; (3) on the phone, slice 12 also drops held options when `Get` is refused or the held state stops funding the chat, since a lapse rings nothing. RFC §7.6 changes in slice 7: authz decides once per transaction that acts on the decision, a row is valid while its two epochs hold and authz grants every dependency chat, and the trigger table's access row keeps only the delete with its checkpoint and the members' doorbell. I rule the architecture only: security condition 4 stands as written until the security engineer rewords it, so slice 7 waits on them and no handler reads the cache before.
@@ -411,10 +459,10 @@ it. The numbers are names other files cite, so they never change; the ticket ids
 - `memories` slice 6 (V2-347, content in a response), before slice 9 answers option text;
 - `memories` slice 7 (V2-149), before slices 5, 7 and 8 touch `server/search`;
 - `chat-list` slice 23 (V2-239, the held-state reader), before slice 14;
-- `conversation` slices 6, 7 and 8 (V3-05, V2-202, V2-204), before slices 16 and 17;
+- `conversation` slices 6, 7 and 8 (V3-05, V2-202, V2-204), before slice 16;
 - `linking`'s V2-398 and V2-399 (the test number linked on iOS and Android), before slice 21;
-- `spaces-and-billing` slices 9, 10, 12, 18, 19 and 22 (create, assign and join, in the core and both apps: V2-448,
-  V2-449, V2-454, V2-459, V2-456 and V2-460), before slice 23;
+- `spaces-and-billing` slices 9, 10, 12, 13 and 22 (create, assign and join, in the core and both apps: V2-448,
+  V2-449, V2-454, V2-451 and V2-460), before slice 23;
 - `memories` slice 19 (V2-403, admission's history share, after `spaces-and-billing`'s V2-390 period), before slice
   24, which counts in the same `space_usage`;
 - `account-erasure` slice 8 (V2-406, the table classification), which lists slice 12's tables in the phone's group,
@@ -637,7 +685,8 @@ it. The numbers are names other files cite, so they never change; the ticket ids
     - The run is paid, under slice 2's cap.
     - Done when the numbers are recorded and any deletion's tests pass.
     - Needs slices 9 and 26.
-16. **Suggestions on iOS.** **V3-06**, rewritten (without the sparkle and Sources); chat-ux-engineer, to this design.
+16. **Suggestions in the chat, on both apps.** **V3-06**, rewritten (without the sparkle and Sources); chat-ux-engineer,
+    to this design, one session for both apps (owner, 2026-12-09).
     - Files: `ConversationScreen.swift` and `ConversationModel.swift` (V3-05), and `TimelineCell` (V2-204).
     - A row with `reply` draws `SuggestionGroup`:
       - a tap on an option's words puts them in the composer, replacing what is there only when it is empty or holds
@@ -652,12 +701,11 @@ it. The numbers are names other files cite, so they never change; the ticket ids
       passed the recordings.
     - Must not: send on a tap, overwrite typed words, animate outside the list's own item animation, or name a
       network.
-    - Needs slice 14, V3-05 and V2-204.
-17. **Suggestions on Android.** **V3-13** (V3-11's part); android-engineer, to slice 16's design.
-    - Files: `ConversationViewModel.kt` and `ConversationScreen.kt`. The sheet opens from the row's `reply`, never
-      from `sheetOpen` (V2-202 moves it).
-    - Done and must not: as slice 16.
-    - Needs slices 14 and 16, V2-202 and V2-204.
+    - Android: `ConversationViewModel.kt` and `ConversationScreen.kt`. The sheet opens from the row's `reply`, never
+      from `sheetOpen` (V2-202 moves it). The same done condition, with view model tests over the generated fake and
+      the jank harness still running, and the same must-nots.
+    - Needs slice 14, V3-05, V2-202 and V2-204.
+17. **Merged into slice 16** (V3-13, dropped 2026-12-09): one session builds both apps.
 18. **The faded option's contrast**, only if V2-144 merged without it. Both design systems, with the art director.
     Not carded: V2-144 has not merged.
     - Recipe: `add-snapshot-test`.
@@ -722,7 +770,7 @@ it. The numbers are names other files cite, so they never change; the ticket ids
     - Done when both members' inboxes show the group under the Space, A's shows the 1:1 chat assigned and B's shows it
       unassigned, and the stand's lines in Proof say so.
     - Must not: as slice 21.
-    - Needs slice 21, and `spaces-and-billing` slices 9, 10, 12, 18, 19 and 22 (V2-448, V2-449, V2-454, V2-459, V2-456
+    - Needs slice 21, and `spaces-and-billing` slices 9, 10, 12, 13 and 22 (V2-448, V2-449, V2-454, V2-451
       and V2-460).
 24. **Generate and Ask count five messages against the Space's month.** **V2-516**, server-engineer. High: Opus, since
     it shares memorising's count and period, and a wrong count moves every member's month.
@@ -750,7 +798,7 @@ it. The numbers are names other files cite, so they never change; the ticket ids
     - Slice 13's refusal already draws a plain bubble. Under (a), the reply sheet on both platforms says the month is
       used up, with the reset date from the held usage (`spaces-and-billing`'s `SpaceUsage`).
     - Done when flow tests show the count and the refusal, and the sheets' model tests show the words.
-    - Needs slice 24, and slices 16 and 17 for the sheet.
+    - Needs slice 24, and slice 16 for the sheet on both apps.
 26. **The bigger model.** **V2-510**, memory-ai-engineer. High: a paid run.
     - `GenerateSuggestion` alone moves to the model "Which bigger model" (under What is wrong) names, read and priced
       from OpenAI's pages on the day; extraction, classification and media keep `gpt-6-luna`.

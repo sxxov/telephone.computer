@@ -399,6 +399,7 @@ Owner: Star and starred messages (CH-7, CH-10) have no path through bridgev2 or 
 Owner: WhatsApp's report, group invite link, promote or demote an admin, and the encryption security code reach no bridgev2 handler (report is refused upstream, the invite link is a bot command) — (1) chat info shows only what the connector handles, as Beeper does, so these rows are absent [recommended; CH-10 says "what the source supports", read as the connector]; (2) one carried patch per action. Undo: each row returns with its patch.
   Ruled (owner, 2026-12-07): (1), show only what the connector handles, as Beeper does.
   Answered (chat-ux-engineer, 2026-12-08): with the ruling below.
+  Ruled (owner, 2026-12-09), asked by the product steward (an encryption row with no security code): no. Where the chat has no security code, chat info shows no encryption row at all, not WhatsApp's "end-to-end encrypted" row without its code. CH-10 is amended.
 
 Chief architect: with the two rulings above, the locked RFC's §5.5 commands row (`docs/architecture/rfc-v3.md` line 528) still lists "star" and "leave/report/chat admin" among the core's commands. Rule whether the row drops star and names only what the connector handles, before a slice cuts the chat info rows.
   Ruled (chief architect, 2026-12-08): yes to both. RFC §5.5's commands row drops "star", and "leave/report/chat admin" becomes "the chat actions its connector handles". The row follows the rule new chat already does: chat info draws an action only where the core reports, through `ObserveChatInfo`, that the chat's connector handles it (the bridgev2 interface it implements, and the chat's `RoomFeatures`), never by network name or by a list in an app. Checked: the core has no star command (`schema/core/v1`), so no code goes. mautrix-whatsapp handles membership (leave among it), name, topic, avatar, the disappearing timer, mute, tags and deleting the chat, and nothing for report, the invite link, admin rights or the security code. The chat-info slices cut their rows to that, and a later connector that handles more shows more with no app change.
@@ -640,8 +641,8 @@ waits on it. Not carded: 11 and 12
       message's erase removes it. `MessageMedia` gains `thumbnail_path`.
     - Done when a flow test shows a photo's and a video's thumbnail path set before any fetch, and gone after a
       delete for everyone.
-7. **iOS media cells.** V2-307. Design system, me, small model. Needs slices 2, 4, 13 and 25, and `conversation` slice 8
-   (V2-204).
+7. **Media cells, on both apps.** V2-307. Design system, me, small model; one session builds both apps (owner,
+   2026-12-09). Needs slices 2, 4, 13 and 25, and `conversation` slice 8 (V2-204).
    - Recipe `add-snapshot-test`. First read `ios/Packages/DesignSystem/Sources/DesignSystem/Conversation/Bubble.swift`
      and `MessageBody.swift`; the media cell sits inside `Bubble` above the caption, never beside it.
    - New `Conversation/MediaContent.swift`: one view over `MessageMedia` that switches exhaustively on kind:
@@ -655,17 +656,16 @@ waits on it. Not carded: 11 and 12
      the core's rule (slice 4), never a kind list in Swift. No fetch logic in the design system. A path that fails to
      open draws the placeholder and asks again (ruling (4)). The conversation model answers it in slice 9.
    - Previews: each kind, fetched, held and not yet fetched, the largest text, dark.
-   - Done when the board shows every kind and the art director passed it.
+   - Android: `android/designsystem/.../MediaContent.kt` inside `Bubble.kt`, decoding with `ImageDecoder` at the target
+     size off the main thread (below API 28, `BitmapFactory` with `inJustDecodeBounds`, then `inSampleSize`). The same
+     kinds, previews and rules, the HELD download control and the pixel cap before decode included (T5).
+   - Done when each app's board shows every kind and the art director passed both.
    - Must not: change the timeline's heights after first layout (the size comes from width and height), cache images
      in the app beyond the system's, or decode on the main thread. It must not decode an image whose header declares
      more pixels than slice 4's generated cap: that draws the placeholder (T5).
-8. **Android media cells.** V2-308. Android engineer, small model, to slice 7's design. Needs slice 7.
-   - `android/designsystem/.../MediaContent.kt` inside `Bubble.kt`, decoding with `ImageDecoder` at the target size off
-     the main thread (below API 28, `BitmapFactory` with `inJustDecodeBounds`, then `inSampleSize`). The same kinds,
-     previews and rules, the HELD download control and the pixel cap before decode included (T5).
-   - Done when the board shows every kind and the art director passed it.
-29. **An animated WhatsApp sticker plays on iOS.** V2-309. Me, Opus (a new parser of a contact's content; the security
-    engineer reviews). Needs slices 7, 25 and 28.
+8. **Merged into slice 7** (V2-308, dropped 2026-12-09): one session builds both apps.
+29. **An animated WhatsApp sticker plays, on both apps.** V2-309. Me, Opus (a new parser of a contact's content; the
+    security engineer reviews); one session builds both apps (owner, 2026-12-09). Needs slices 7, 25 and 28.
     - lottie-ios behind the one `StickerAnimation` wrapper the import rule allows, chosen by the MIME type `FetchMedia`
       answered. How long it plays follows WhatsApp on iOS (C150), from the product steward.
     - Done when the wrapper keeps T5's rules, as the security engineer's V2-298 note under What is wrong lists them:
@@ -674,12 +674,13 @@ waits on it. Not carded: 11 and 12
       - no image or font provider reads beside the file;
       - a test shows that a JSON naming an image beside its file draws nothing from it.
       Also when the acknowledgements carry the licences that note lists.
-30. **An animated WhatsApp sticker plays on Android.** V2-310. Android engineer, Opus, to slice 29's design. Needs
-    slices 8 and 29.
-    - Done when the same T5 rules and licences hold: `fromJsonInputStream`, never `fromInputStream`, `fromAsset`,
-      `fromRawRes` or `fromUrl`, and no `ImageAssetDelegate` that reads a file.
-9. **iOS viewer.** V2-311. Me, small model. Needs slices 7 and 18 and the conversation screen (`conversation` slice 6,
-   V3-05).
+    - Android: lottie-android behind its own `StickerAnimation` wrapper. Done when the same T5 rules and licences hold:
+      `fromJsonInputStream`, never `fromInputStream`, `fromAsset`, `fromRawRes` or `fromUrl`, and no
+      `ImageAssetDelegate` that reads a file.
+30. **Merged into slice 29** (V2-310, dropped 2026-12-09): one session builds both apps.
+9. **The viewer, on both apps.** V2-311. Me, Opus (on Android a contact's file is handed to another app); one session
+   builds both apps (owner, 2026-12-09). Needs slices 7 and 18 and the conversation screens (`conversation` slices 6
+   and 7, V3-05 and V2-202).
    - A full-screen viewer for photos and videos (zoom, swipe across the chat's media in order over slice 18's
      `ObserveGallery`, share), opened from the cell. Documents and contact cards open in the system's
      `QLPreviewController` and contact view. A location opens the platform's maps through `geo` coordinates.
@@ -688,10 +689,10 @@ waits on it. Not carded: 11 and 12
      (`Route.MediaViewer{message_key}` in `routes.proto`, its own commit).
    - Done when model tests over the fake open, swipe and refetch a vanished path, and the art director passed the
      motion.
+   - Android: the same route, a Compose pager, the system's intents for documents, contacts and maps through a
+     `FileProvider` that names only the media directory.
    - Must not: write a second scroll writer into the timeline, or keep the chat's media list outside the model.
-10. **Android viewer.** V2-312. Android engineer, Opus (a contact's file handed to another app), to slice 9's design: the same route, a Compose pager,
-    the system's intents for documents, contacts and maps through a `FileProvider` that names only the media
-    directory. Needs slices 8 and 9 and `conversation` slice 7 (V2-202).
+10. **Merged into slice 9** (V2-312, dropped 2026-12-09): one session builds both apps.
 11. **Attach and record on iOS** (CH-8's Attach, V3-11's note). Not carded: needs `sending` slice 18, which has no
     ticket yet (its only wait, slice 25, is done), and slices 9, 26 and 37.
     - The composer's Attach opens the system's `PHPickerViewController` and document picker, and its microphone
@@ -730,26 +731,27 @@ waits on it. Not carded: 11 and 12
     - Done when flow tests in `core/flows/chats` show a direct chat and a group with an admin, a group where the user
       is not admin offers no rename, and a client lacking a handler offers none of its actions.
     - Must not: name a network outside `core/networks`.
-16. **iOS chat info.** V2-315. Me, small model. Needs slice 15 and `conversation` slice 6 (V3-05).
+16. **Chat info, on both apps.** V2-315. Me, small model; one session builds both apps (owner, 2026-12-09). Needs
+    slice 15 and `conversation` slices 6 and 7 (V3-05 and V2-202).
     - A `Route.ChatInfo{chat_key}` (its own routes commit), pushed by tapping the conversation's title. A system
-      `List`, as WhatsApp's: header (avatar, title, subtitle), description, "Media, links and docs" with the count,
-      mute (calls `chat-list`'s `SetMuted`), disappearing messages, members (groups), then the headed sections Memories,
-      Space and Privacy & Security, each an empty frame its owner fills; then the source app's link. Changing anything
-      is slice 33's.
+      `List` on iOS and Material 3's list in Compose on Android, as WhatsApp's: header (avatar, title, subtitle),
+      description, "Media, links and docs" with the count, mute (calls `chat-list`'s `SetMuted`), disappearing
+      messages, members (groups), then the headed sections Memories, Space and Privacy & Security, each an empty frame
+      its owner fills; then the source app's link. Changing anything is slice 33's.
     - Every row shows only when `ChatInfo` or its owner's data says so, an action's row only where `ChatInfoActions`
       reports it. No Star row (out of v1), and no report, invite link, admin rights or security code row for WhatsApp.
     - Done when previews cover a DM, a group as admin and as member, and the largest text, and the art director passed.
     - Must not: show a row whose action is unserved.
-17. **Android chat info.** V2-316. Android engineer, small model, to slice 16's design. Needs slice 16 and V2-202.
+17. **Merged into slice 16** (V2-316, dropped 2026-12-09): one session builds both apps.
 18. **The gallery: the core.** V2-317. Core engineer, Opus (links are content). Needs slice 4.
     - `ObserveGallery(chat_key, kind)` with kinds MEDIA (photos, videos, GIFs), DOCS and LINKS, newest first, paged as
       `conversation` pages its timeline. LINKS reads URLs from the rows' markup; first read `core/bridge/markup` to see
       whether links survive sanitizing, and stop here if they do not. `ChatInfo`'s count gains links.
     - Done when a flow test pages a 500-photo chat.
-31. **The iOS gallery.** V2-318. Me, small model. Needs slices 18, 9 and 16: a grid of media and lists of docs and
-    links from chat info, opening the viewer.
-32. **The Android gallery.** V2-319. Android engineer, small model, to slice 31's design. Needs slices 18, 10, 17 and
-    31.
+31. **The gallery, on both apps.** V2-318. Me, small model; one session builds both apps (owner, 2026-12-09). Needs
+    slices 18, 9 and 16: a grid of media and lists of docs and links from chat info, opening the viewer; on Android a
+    lazy grid and lists in Compose, with the system's intents.
+32. **Merged into slice 31** (V2-319, dropped 2026-12-09): one session builds both apps.
 19. **Chat actions: the core.** V2-320. Mautrix engineer, Opus (`DeleteChat` erases; the security engineer reviews).
     Needs `sending` slice 12 (V2-187), slice 15 and V2-272.
     - Commands `SetChatName`, `SetChatTopic`, `SetChatPicture`, `SetDisappearingTimer`, `LeaveChat`, `AddMembers`,
@@ -759,10 +761,10 @@ waits on it. Not carded: 11 and 12
       `convertRoomAvatar` passes it undecoded.
     - Done when the fake phone sees each action once, and a refusal puts the old state back.
     - Must not: offer an action `ChatInfoActions` does not allow.
-33. **iOS chat actions.** V2-321. Me, small model. Needs slices 19, 16 and 44: chat info's rows call slice 19's
-    commands, the picture through the system picker and slice 44's preparer.
-34. **Android chat actions.** V2-322. Android engineer, small model, to slice 33's design. Needs slices 19, 17, 33 and
-    45.
+33. **Chat actions, on both apps.** V2-321. Me, small model; one session builds both apps (owner, 2026-12-09). Needs
+    slices 19, 16, 44 and 45: chat info's rows call slice 19's commands, the picture through the system picker and
+    each app's preparer (slice 44 on iOS, slice 45 on Android).
+34. **Merged into slice 33** (V2-322, dropped 2026-12-09): one session builds both apps.
 20. **Forward and Message info: the core** (CH-7). V2-323. Core engineer with the mautrix engineer, Opus (a contact's
     file staged as a copy). Needs slice 4 and `whatsapp-fidelity` slice 12 (V2-257) for group receipts.
     - `Forward(message_key, chat_key)`: text through `Send`; media fetched into the cache, then `SendAttachment` from
@@ -770,10 +772,10 @@ waits on it. Not carded: 11 and 12
     - `ObserveMessageInfo(message_key)`: per member, delivered and read times from `receipt`.
     - Done when the fake receives a forwarded photo once, and a group message's info lists two readers.
     - Must not: forward to more than one chat, or copy a view-once message.
-35. **iOS Forward and Message info.** V2-324. Me, small model. Needs slices 20 and 7 and `conversation` slice 12
-    (V2-209): the menu's items, a chat picker over `ObserveInbox`, and the Message info screen.
-36. **Android Forward and Message info.** V2-325. Android engineer, small model, to slice 35's design. Needs slices 20
-    and 8, `conversation` slice 13 (V2-210) and slice 35.
+35. **Forward and Message info, on both apps.** V2-324. Me, small model; one session builds both apps (owner,
+    2026-12-09). Needs slices 20 and 7 and `conversation` slice 12 (V2-209, both apps): the items in the iOS
+    long-press menu and in Android's selection mode, a chat picker over `ObserveInbox`, and the Message info screen.
+36. **Merged into slice 35** (V2-325, dropped 2026-12-09): one session builds both apps.
 38. **A vote on a poll: the core.** V2-468. Mautrix engineer, Opus (the outbox's custody). Needs slice 13 and `sending`
     slice 12 (V2-187).
     - `VotePoll(message_key, option_ids)` in `message.proto`, queued through the command outbox to
@@ -782,14 +784,14 @@ waits on it. Not carded: 11 and 12
       capability reader, and reaches the row as `MessageMedia`'s "may vote".
     - Done when the fake receives one vote with the chosen option, the counts follow at once, and a refusal or a
       change behaves as V2-468 lists.
-39. **On iOS, tapping a poll option votes.** V2-470. Me, small model. Needs slices 38, 7 and 9: the poll case's
-    `onVote` (single choice replaces, multiple toggles, the picked one again takes it back), answered by the model.
-40. **On Android, tapping a poll option votes.** V2-473. Android engineer, small model, to slice 39's design. Needs
-    slices 39, 8 and 10.
-41. **iOS draws WhatsApp's blurred thumbnail.** V2-472. Me, small model. Needs slices 21 and 7: with
-    `thumbnail_path` and no `path`, the placeholder shows the thumbnail blurred, with the header check (T5).
-42. **Android draws WhatsApp's blurred thumbnail.** V2-474. Android engineer, small model, to slice 41's design. Needs
-    slices 41 and 8.
+39. **Tapping a poll option votes, on both apps.** V2-470. Me, small model; one session builds both apps (owner,
+    2026-12-09). Needs slices 38, 7 and 9: the poll case's `onVote` (single choice replaces, multiple toggles, the
+    picked one again takes it back), answered by the model.
+40. **Merged into slice 39** (V2-473, dropped 2026-12-09): one session builds both apps.
+41. **WhatsApp's blurred thumbnail, on both apps.** V2-472. Me, small model; one session builds both apps (owner,
+    2026-12-09). Needs slices 21 and 7: with `thumbnail_path` and no `path`, the placeholder shows the thumbnail
+    blurred, with the header check (T5).
+42. **Merged into slice 41** (V2-474, dropped 2026-12-09): one session builds both apps.
 43. **Attachments download as WhatsApp's settings say: the core.** Not carded: waits on its Chief architect line.
     Core engineer, Opus (files to disk at arrival; a new table in the erase).
     - The rule under What is wrong in `core/media`: at arrival for live messages, and for SHOWN fetches, per kind and

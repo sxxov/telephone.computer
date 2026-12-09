@@ -587,7 +587,7 @@ log, the memory windows or a recording); every other slice runs on the small mod
   - Done when each of the seven names a passing replay through mautrix-whatsapp over the fake.
 - **22. The Outcome's proof on both platforms, on screen.** V2-428. Small model, with the device lab engineer. Needs
   slice 30 (V2-425), slices 11–14, 18, 25 and 28 (V2-94, V2-256, V2-257, V2-268, V2-262, V2-426, V2-272), the chat
-  screens (`conversation`'s V3-05, V2-202 and V2-211; `chat-list`'s V3-04, V2-267 and V2-269), the link screens
+  screens (`conversation`'s V3-05, V2-202 and V2-211; `chat-list`'s V3-04, V2-241 and V2-269), the link screens
   (`linking`'s V2-398 and V2-399) and the install on the owner's iPhone (V1-23); `conversation`'s slice 18 joins its
   needs once carded. No second account to wait for: the owner sends, and the reply's target and its 30 fillers go
   before the links.

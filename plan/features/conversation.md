@@ -609,9 +609,9 @@ Every other slice runs on the small model, and goes up once if its gate fails tw
       largest text.
     - Must not: open the reply sheet (C151), or move the list.
     - Needs slices 8 and 10.
-12. **iOS long-press** (CH-6, CH-7). **V2-209.**
-    - The system `contextMenu` with the message as its preview. The reaction palette (WhatsApp's six plus a full
-      picker) is an overlay in the same view tree (RFC §6.4).
+12. **Long-press, on both apps** (CH-6, CH-7). **V2-209**, one session for both apps (owner, 2026-12-09).
+    - iOS: the system `contextMenu` with the message as its preview. The reaction palette (WhatsApp's six plus a
+      full picker) is an overlay in the same view tree (RFC §6.4).
     - On `TimelineCell` (slice 8), in `ConversationScreen.swift`, with the actions in `ConversationModel.swift`.
     - Actions this slice wires: Reply (slice 11's path), Copy, React and Unreact (`core/message`, served today).
       Tapping one's own reaction takes it back (`mine`).
@@ -623,18 +623,14 @@ Every other slice runs on the small model, and goes up once if its gate fails tw
       - No Star: Star is out of v1 (the owner, 2026-12-07).
     - No item is shown before its command answers.
     - Recipes `add-test` and `add-snapshot-test`.
-    - Done when snapshots of the menu and palette exist and a model test over the fake shows React and Unreact.
+    - Android: long-press on `TimelineCell` starts selection mode in `ConversationScreen.kt`: the actions sit in the
+      top bar and overflow, and the reaction palette sits above the selected message. The same actions, wired in
+      `ConversationViewModel.kt` by the same rule. Must not use a menu where Android's pattern is selection mode.
+    - Done when snapshots of the menu, selection mode and the palette exist on each app, and a model test (iOS) and a
+      view model test (Android) over the fake show React and Unreact.
     - Must not: show a disabled or dead item, or animate outside the design system's motion.
-    - Needs slices 1, 6, 8 and 11.
-13. **Android long-press: selection mode** (CH-7). Android engineer. **V2-210.**
-    - Long-press on `TimelineCell` starts selection mode in `ConversationScreen.kt`: the actions sit in the top bar
-      and overflow, and the reaction palette sits above the selected message. The actions are slice 12's, wired in
-      `ConversationViewModel.kt` by the same rule.
-    - Recipes `add-test` and `add-snapshot-test`.
-    - Done when snapshots of selection mode and the palette exist, and a view model test over the fake shows React
-      and Unreact.
-    - Must not: show an item whose command is unserved, or use a menu where Android's pattern is selection mode.
-    - Needs slices 1, 7, 8 and 11.
+    - Needs slices 1, 6, 7, 8 and 11.
+13. **Merged into slice 12** (V2-210, dropped 2026-12-09): one session builds both apps.
 14. **The send's callers: read and retry.** **V2-211.**
     - `ConversationModel.swift` and `ConversationViewModel.kt` call `MarkRead` with the newest row in view as the
       screen shows, and on each arrival while the list is pinned at the bottom.
@@ -684,7 +680,7 @@ Every other slice runs on the small model, and goes up once if its gate fails tw
       - `app-lifecycle`'s V3-01 (iOS shell), V2-197 (Android shell) and V2-214 (the iOS back swipe);
       - `chat-list`'s navigation (V3-04);
       - `sending`'s V2-181, V2-485 (until both merge, a device shows the read-only line in every chat) and V2-192;
-      - `chat-list`'s Android list (V2-267);
+      - `chat-list`'s list on both apps (V3-04);
       - slices 1 to 14, and slices 18 to 21 (V2-531, V2-532, V2-529, V2-530).
 18. **Calls and events draw as timeline notes, and a notice as its sender's bubble** (the chief architect's ruling on
     `whatsapp-fidelity`'s line; that file's line on notices, taken under What is wrong). **V2-531.**
@@ -728,7 +724,7 @@ Every other slice runs on the small model, and goes up once if its gate fails tw
       conversation route (a local change, never committed, until V3-04's tap lands) shows the screen.
     - Must not: save the path or a chat key anywhere, push from the screen, or change `ConversationScreen`'s init.
     - Shares `RouteStack.swift` with V2-508 (in flight): whichever merges second keeps both.
-21. **Android: the route to a chat opens its screen.** Android engineer. **V2-530.**
+21. **Android: the route to a chat opens its screen.** Android engineer. **V2-530.** Needs slice 20 (V2-529).
     - In `android/app/.../RouteStack.kt#RouteStackDisplay`, `is Route.Conversation` builds the conversation screen
       over slice 7's view model, from the route's chat key, in place of `Unit`.
     - A restored route (V2-509) takes the same case, as in slice 20.
@@ -757,13 +753,13 @@ Every other slice runs on the small model, and goes up once if its gate fails tw
     - Needs `whatsapp-fidelity`'s slice 31 (V2-427), slice 16 (V2-213), and slices 6 and 7 (V3-05, V2-202).
 23. **Delete for me, behind its confirmation** (the owner's L8 ruling; `sending`'s hand-off). Not carded: waits on the
     "Chief architect:" line on a phone-settings table.
-    - Both menus (slices 12 and 13) gain Delete for me on any held row, calling `Delete` with `for_everyone` cleared
+    - Both apps' menus (slice 12) gain Delete for me on any held row, calling `Delete` with `for_everyone` cleared
       (`sending`'s V2-486), and switching on its outcome exhaustively.
     - Before it, a confirmation: "WhatsApp on your primary phone keeps this message", with Delete, Cancel and "Don't
       ask again". The wording is the art director's and the product steward's.
     - "Don't ask again" is a row of the ruled phone-settings table, observed by both models.
     - The sentence goes once `ChatCapabilities` says a delete for me syncs (`whatsapp-fidelity`'s slice 19).
-    - Needs V2-486, V2-209, V2-210, and the settings table's ticket.
+    - Needs V2-486, V2-209, and the settings table's ticket.
 24. **WhatsApp's system lines and pins draw as notes.** **V2-534.**
     - Both design systems' `TimelineCell` words each event sort V2-426 (timer change, kept message) and V2-427 (a
       pin) add, beside slice 18's words, naming the actor. Check each against WhatsApp on the emulator first.

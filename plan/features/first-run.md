@@ -413,7 +413,9 @@ V2-286 (5), V2-287 (6), V2-290 (7). V4-01 is slice 13. V3-03 (`linking` slice 9)
 Carded in build order (2026-12-08, after the owner's rulings): V2-475 (17), V2-476 (18), V2-477 (10), V2-478 (11),
 V2-479 and V2-480 (12), V2-481 and V2-482 (15), V2-483 and V2-484 (16); O-26 is the owner's review. V2-286 is
 rewritten for the seven screens and is now risk high (it may touch the erase). V4-01 returns to todo, needing both
-roots. Not carded yet, and what releases each:
+roots. Merged 2026-12-09 (the owner's platform split): V2-478, V2-480, V2-482 and V2-484 into V2-477, V2-479,
+V2-481 and V2-483, one ticket for both apps each, built by ftue-growth-specialist; slice 9 merged too (V2-282 into V2-279).
+Not carded yet, and what releases each:
 - Slice 8, until slice 2's finding recuts it (slice 2 writes that line here).
 - Slice 14, once `notifications`' V2-333 (its slice 4, once V2-116) has landed and its registration read exists to
   cut it from.
@@ -537,8 +539,8 @@ roots. Not carded yet, and what releases each:
      - `core/setup/import.go`: the imported phase, and the fact's life ending there rather than at `DONE`.
    - Done: slice 2's test shows `BACKFILLING`, then `CONNECTED`, and the setup row reads imported. `mise run check`.
    - Must not change: the other state sends, or patches 0007 to 0009.
-9. **The flow page and the import row, in both design systems** (V2-279 iOS, then V2-282 Android, sample for
-   sample). ios-engineer and android-engineer, Sonnet, with the art director. It needs slice 3, since the row draws
+9. **The flow page and the import row, in both design systems** (V2-279, both apps, sample for sample; V2-282
+   merged into it 2026-12-09). ftue-growth-specialist, Sonnet, with the art director. It needs slice 3, since the row draws
    the generated `SetupImport`.
    - Recipe: `add-snapshot-test`.
    - Files:
@@ -549,30 +551,27 @@ roots. Not carded yet, and what releases each:
      optional secondary, and Skip in the bar. The import row has the app's name and logo, the phase, counts, a bar
      that is indeterminate until slice 8, and a stuck line with its fix.
    - Done: boards in light and dark, at the default and largest text size, and the art director's pass. `linking`
-     slices 9 and 12 then use the page.
+     slice 9 then uses the page on both apps.
    - Must not change: existing components.
-10. **iOS: Link apps, Importing Chats, Get a Nudge and All Set** (V2-477). ios-engineer, Sonnet. Re-cut 2026-12-08:
-    the root left for slice 16, so no root follows a list it cannot draw.
-    - Needs: slice 9 (V2-279) alone. Link apps takes `linking`'s screens from its caller, which the root composes
-      (slice 16; Design, "The apps draw and call"). `notifications` slice 20 (V2-340) is no longer waited on: the permission check is built here if V2-340 has not built it (Design, the
-      `notifications` hand-off).
+10. **Link apps, Importing Chats, Get a Nudge and All Set, on both apps** (V2-477). ftue-growth-specialist, Sonnet.
+    Re-cut 2026-12-08: the root left for slice 16, so no root follows a list it cannot draw.
+    - Needs: slice 9 (V2-279) alone. Link apps takes `linking`'s screens from its caller, which the root
+      composes (slice 16; Design, "The apps draw and call"). `notifications` slice 20 (V2-340) and slice 14 are no
+      longer waited on: each app's permission check is built here if absent (Design, the `notifications` hand-off).
     - Files: `ios/Packages/Features/FirstRun/` (new target), one view and `@Observable` view model per screen; the
       permission check in `ios/Packages/Platform` if absent.
+    - Android: `android/feature/firstrun` (new module, Compose), one composable and view model per screen; the
+      `POST_NOTIFICATIONS` check in `android/app` if absent.
     - Copy: Design's Copy for these screens.
-    - Done: snapshot boards of each state, stuck and denied included; view-model tests that each screen passes its
-      screen once and a denial passes nothing; the art director's pass; `mise run check`.
-    - Must not change: the core API (a missing field is a line here, never a workaround), `ios/App`, and the
-      lifecycle adaptor.
-11. **Android: the same four screens** (V2-478). android-engineer, Sonnet. Re-cut as slice 10.
-    - Needs: slice 9 (V2-282) alone; `linking`'s screens come from the root (slice 16). `notifications` slice 14 is
-      no longer waited on: the
-      `POST_NOTIFICATIONS` check is built here if absent.
-    - Files: `android/feature/firstrun` (new module, Compose); the check in `android/app` if absent.
-    - Done: slice 10's conditions, with Roborazzi. `mise run check`.
-    - Must not change: `android/app`'s root, the manifest's backup rules, and the adaptor's ordering.
-12. **How It Works and About You** (V2-479 iOS, V2-480 Android). ios-engineer and android-engineer, Sonnet. Carded on
-    the owner's ruling of the order (a).
-    - Needs: slice 9 (V2-279, V2-282) and `sign-in` slice 20 (V2-444: `SessionService.SetName` and `SIGNED_IN`'s
+    - Done: snapshot boards (Roborazzi on Android) of each state, stuck and denied included; view-model tests on both
+      apps that each screen passes its screen once and a denial passes nothing; the art director's pass;
+      `mise run check`.
+    - Must not change: the core API (a missing field is a line here, never a workaround), `ios/App`, `android/app`'s
+      root, the manifest's backup rules, and the lifecycle adaptors and their ordering.
+11. **Merged into slice 10** (V2-478, dropped 2026-12-09): one session builds both apps.
+12. **How It Works and About You, on both apps** (V2-479). ftue-growth-specialist, Sonnet. Carded on the owner's ruling
+    of the order (a).
+    - Needs: slice 9 (V2-279) and `sign-in` slice 20 (V2-444: `SessionService.SetName` and `SIGNED_IN`'s
       name), which needs `spaces-and-billing` slice 5 (V2-443).
     - How It Works: three flow pages in the platform's pager, Skip on each. About You: the name, prefilled as Design's
       `sign-in` hand-off says, Continue disabled until 1 to 64 characters, `SetName` on Continue, and "Set it later in
@@ -581,7 +580,7 @@ roots. Not carded yet, and what releases each:
       prefill's order); the art director's pass; `mise run check`.
     - Must not change: the core API, the roots, and `FlowPage`.
 13. **The Outcome's evidence** (V4-01, rewritten; gate G5). ftue-growth-specialist, with the device-lab engineer.
-    - V4-01 needs V2-290, both roots (V2-483, V2-484) and O-18, which stands in for `sign-in` slice 11 until it is
+    - V4-01 needs V2-290, the root on both apps (V2-483) and O-18, which stands in for `sign-in` slice 11 until it is
       carded; then that ticket joins its needs.
     - Run each Outcome line on both platforms, and record the numbers in the commit body.
     - Write any miss as a line under What is wrong.
@@ -592,19 +591,21 @@ roots. Not carded yet, and what releases each:
       step to the checklist: `DONE` once proven, `WORKING` before. Whether it reads stuck, and after which budget, is
       cut from V2-333's read at my next return; registration's retries stay `notifications`'.
     - Done: slice 7's stub-server test shows the step; `mise run check`.
-15. **First Space** (V2-481 iOS, V2-482 Android). ios-engineer and android-engineer, Sonnet.
-    - Needs: slice 9 alone. New Space comes from the caller, as a view that reports its end (Design, "The apps draw
-      and call"); the root composes `spaces-and-billing`'s flow (slice 16).
-    - Files: `FirstSpaceScreen` and its view model in each first-run module.
+15. **First Space, on both apps** (V2-481). ftue-growth-specialist, Sonnet.
+    - Needs: slice 9 (V2-279) alone. New Space comes from the caller, as a view that reports its end (Design,
+      "The apps draw and call"); the root composes `spaces-and-billing`'s flow (slice 16).
+    - Files: `FirstSpaceScreen` and its view model in each first-run module (iOS's target and Android's module).
+    - A Space left free at New Space's end is a liminal Space (owner, 2026-12-09, `spaces-and-billing`'s What is
+      wrong): the screen shows only what the core reports, and SP-8's Pending parts go to the feature owner.
     - Create a Space shows the given New Space, whose end returns and passes `FIRST_SPACE`; backing out passes
       nothing; Not now passes it. Copy: Design's, with no number.
     - Done: boards; view-model tests over a stand-in New Space (each way passes once or not at all); the art
       director's pass; `mise run check`.
     - Must not change: every other feature module, `Spaces` included, and the core API.
-16. **Each platform's root follows the setup row** (V2-483 iOS, V2-484 Android). ios-engineer and android-engineer,
-    Sonnet. Last, on purpose.
-    - Needs: that platform's sign-in root (V3-02, V2-225), its link screens (V3-03, V2-399), its New Space (V2-451,
-      V2-456), slices 5 and 6 (V2-286, V2-287), and every screen slice of that platform (10 or 11, 12, 15).
+16. **Each app's root follows the setup row** (V2-483, one ticket for both apps). ftue-growth-specialist, Sonnet.
+    Last, on purpose.
+    - Needs: each app's sign-in root (V3-02, V2-225), its link screens (V3-03) and Android's PiP guide (V2-399), New Space (V2-451), slices 5
+      and 6 (V2-286, V2-287), and every screen slice (10, 12, 15).
     - Files: `ios/App/TelephoneApp.swift`; `android/app`'s root. After `ObserveSession` reads `SIGNED_IN` or
       `NO_SERVER`, `ObserveSetup` picks the screen or Chats on `DONE`, every case named, no fallback; the given name
       reaches About You in memory only; the root hands Link apps `linking`'s screens and First Space a New Space that
