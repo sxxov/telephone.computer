@@ -638,6 +638,63 @@ V2-222) built it.
     from inside `Keep`. A keychain that behaves as one by default (a pointer `Host` whose calls change what it holds),
     recording every write keyed by `corev1.Secret` in order, would let sign-in's tests watch the session end as the
     apps' keychain sees it. The owner's to slice with sign-in's next harness need.
+- **V3-02 (slice 9) built, with these decisions** (ios-engineer, 2026-12-09; branch
+  `t3/v3-02-on-ios-continue-with-google-signs-in-and`):
+  - Evidence, iPhone 17 Simulator, local dev server (port 8791, since another worktree held 8787): a fresh install
+    opens on Sign In; "Sign in as dev" reaches the empty Chats in one tap; a relaunch opens on Chats with no Sign In
+    flash. For the Owner line on "one tap", with a placeholder Google client id: a **shared** session shows the system's
+    "wants to use accounts.google.com to sign in" alert, then Continue opens Google's page; an **ephemeral** session
+    shows no alert and opens Google's page at once. Cancel at the alert and the sheet's close each return to the same
+    screen with no line. Google's page answered "Error 401: invalid_client" for the placeholder, as expected before O-18.
+  - No URL type is registered for the reversed client id (the ticket named one): `ASWebAuthenticationSession` takes its
+    callback scheme itself, and an empty scheme before O-18 would be an invalid plist entry. Slice 11 confirms with a
+    real client id; if Google's redirect needs registration, `ios/project.yml` gains `CFBundleURLTypes` then.
+  - Env names, from `mise.toml`'s `[env]`, all empty today: `GOOGLE_IOS_CLIENT_ID`, `GOOGLE_IOS_REDIRECT_SCHEME`,
+    `TERMS_URL`, `PRIVACY_URL` (the last two as `first-run` names them; V2-476 sets them, so its `mise.toml` hunk may
+    conflict with the empty lines here). The app shows no Google button when the id or scheme is empty ("Google is not
+    available in this build.", v1's line) and no terms line without both pages.
+  - Failure mapping: a web session that failed other than by cancel hands the core an empty callback, which it refuses
+    (REFUSED); a `BeginSignIn` the core refuses (no identity) and any thrown `FinishSignIn` show REFUSED; only the
+    core's UNREACHABLE shows the network line. Android's slice 7 should map the same way.
+  - "Signing in…" is text only: an indeterminate spinner never settles, so the snapshot cannot hold it. The terms,
+    wait and failure lines share one slot (`View.show(when:)`), so the buttons never move.
+  - "Sign in as dev" is a plain text button, not `ActionButton`'s secondary: the Features lint bans `.secondary` as a
+    semantic colour even for a Prominence value. Google's button (`ProviderButton`) is v1's flat inset capsule with the
+    provider's mark, not Liquid Glass: a glass capsule's edge refracted the line above it (a faint ghost of its words)
+    and drew differently from run to run at the largest text, which failed the snapshot suite on identical code. It
+    never dims while a sign-in runs (v1's rule); the model ignores a second tap.
+  - Words nobody approved, for the art director and the owner: the title "telephone", "We couldn't sign you in. Please
+    try again.", "We can't reach telephone. Check your connection and try again.", "telephone could not read your
+    session" and "Try again". v1's three (terms, "Signing in…", "Google is not available in this build.") are as v1.
+  - Until O-18, `mise run build:ios` (staging, no dev key, no Google client) opens on Sign In with only "Google is not
+    available in this build." and nothing to tap; `dev:ios` shows the dev button beside that line.
+  - The art director's pass is pending: the screen's images (six states, light, dark, largest text) and
+    `ProviderButton`'s board.
+  - A failed `ObserveSession` shows "telephone could not read your session" with Try again (the keychain before the
+    first unlock, per the `ObserveSession` line above); it follows the stream again.
+  - `lint.yml`'s `verb_name` spares `presentationAnchor(for:)`, which AuthenticationServices names.
+- **V2-225 (Android slice 7), for the feature owner.**
+  - Built: `android/feature/signin`, `SessionRoot` over `ObserveSession`, Start's `device`, `identity.google_web_client_id`
+    and `dev_sign_in_key` from the build (`makeStartRequest`), and `TELEPHONE_GOOGLE_WEB_CLIENT_ID`, `_TERMS_URL` and
+    `_PRIVACY_URL` in mise's `[env]`, empty. Proved on `telephone-capture-36` against `dev:server`: a fresh install
+    shows the dev button, a tap signs in, the root moves to Chats, and a relaunch stays there. No real Google token was
+    taken (O-18), so no `aud`. With no Web client id the screen draws "Google is not available in this build."
+    (v1's words) instead of the button.
+  - The manifest had no `INTERNET` permission, so every socket the core opened failed and a sign-in answered
+    UNREACHABLE (the server never saw it). It is added; nothing before this slice made a network call from the app.
+  - The given name `FinishSignIn` answers is dropped: first-run's About You does not exist yet, so nothing reads it.
+    Whoever builds About You takes it from `FinishSignInResponse.SignedIn` in `SignInViewModel.settle`.
+  - The screen has no title or art: v1 had no approved words for one, so the buttons sit at the foot over an empty
+    page. The art director may want a mark or the product's name above them; that is a design call, not built.
+  - A phone with no Google account takes `GetSignInWithGoogleOption` after `GetGoogleIdOption` finds none
+    (Android Lint's CredentialManagerMisuse asks for the case). Untested on a device: the AVD has no account.
+  - Android's Credential Manager libraries bring `play-services-auth-blockstore` onto the classpath
+    (`credentials-play-services-auth`); slice 16's token-in-Block-Store work finds it already verified.
+  - `SessionRoot` collects `ObserveSession` inside `produceState` with no catch, so a stream that ends with the host's
+    error (the line "ends with the host's error on a keychain it cannot read" above) ends the process. I did not
+    check whether Android's `DeviceHost` can fail that read before first unlock; whoever owns that line decides.
+  - Designsystem gained `ProviderButton` (the secondary action button with a provider's mark) because `ActionButton`
+    was at detekt's parameter limit; iOS's sign-in slice will want the same component on its side.
 
 ## Slices
 
@@ -819,7 +876,8 @@ beside them (neither waits on nor holds up those); then 18, 20, 11, 12, 13 and 1
     `memories` owner Run.
     - `Start` reads and deletes a leftover token (then its provider) before `store.Open` on a new core.sqlite, and
       hands the copy, in memory only, to Run, which sends `SignOut` with it once, bounded, ignoring the answer, at the
-      top of its loop. A keychain that refuses the read or delete fails `Start` before core.sqlite exists.
+      top of its loop. A send that Run's own end cuts off (`Background`) got no answer, so the next Run sends it again
+      (built in V2-405; What is wrong, "a leftover sign-out cut off by Run's end is sent again"). A keychain that refuses the read or delete fails `Start` before core.sqlite exists.
       `endLeftoverSession` goes.
     - Done: the keychain is empty when `Start` answers, with the stub server holding every call; Run sends one
       `SignOut` with the old token; a sign-in made first keeps its token; an existing data directory keeps its token.

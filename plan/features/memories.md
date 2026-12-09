@@ -167,6 +167,11 @@ between.
   where another member's memory is shown: a suggestion's memory line (`suggestions`' sheet) and a shared hit in
   search. Both use `MemoryRow`'s shared form, which opens nothing: its sources are another person's messages, which
   a member never reads (C12).
+  - A member's name may be empty (`spaces-and-billing`'s V2-443 keeps an empty name empty, and `search`'s core
+    passes "" for an owner the held state does not name). The row owns the rule, so every caller draws it one way:
+    callers pass the name as it is, and an empty name draws the one string "Shared by a member", never "Shared by"
+    with a blank or a stand-in name. "A member" is true of every shared memory's owner (C12 shares only within a
+    Space), which is why it is not the Space screen's "Someone" for a requester who is not yet one (V2-452).
 - **Shared memories in search** (owner, 2026-12-07, on `search`'s Owner line).
   - `MemoryService.Search` across the person's chats also answers `shared`: other members' current memories from
     chats assigned to any Space the person is in, each granted by `authz.Check(ReadMemories)` at query time, so an
@@ -199,10 +204,11 @@ between.
 - `history-ring` owns Study mode's row (its slice 12, V2-497, once V4-04's part (d)) and the drawer's credit rule.
   V2-497 is among V4-04's needs.
 - `search` hosts the Memories scope and draws my memory row (its slices 13 and 14, V2-464 and V2-465, on the
-  person's own memories; its slice 19 the shared ones, on slice 25). I serve `MemoryService.Search` and name
-  `MemoryHit`'s fields.
+  person's own memories; its slice 19, V2-537 and V2-538, the shared ones, on slice 25). I serve
+  `MemoryService.Search` and name `MemoryHit`'s fields.
   - `MemoryRow` is a design-system component taking plain values, as `SearchHitRow` is, so `search` can draw it. Its
-    shared form ("Shared by" and a name) comes with it in slices 13 and 16.
+    shared form ("Shared by" and a name, or "Shared by a member" for an empty name; Design, "Sources sheet scope")
+    comes with it in slices 13 and 16.
   - The Sources sheet opens through a route, `Route.MemorySources(chat_key, message_id)` in `schema/routes`, which
     each app maps. A mark opens it with its own message, and a memory hit with the cited message `MemoryHit`
     carries. Slice 13 adds both.
@@ -291,6 +297,13 @@ between.
   nothing (Design, "Sources sheet scope"). `MemoryRow`'s shared form is in V2-353 (iOS) and V2-356 (Android). So
   your slice 19 can be carded needing V2-511, V2-353, V2-356, V2-464, V2-465 and `spaces-and-billing`'s V2-443
   (`SpaceMember.name`); V4-04 needs it once it is.
+  - Carded (`search`, 2026-12-09): V2-537 and V2-538, both among V4-04's needs; Order and slice 23 say so.
+- **`search`'s two lines** (2026-12-09, its "`memories`: two lines for its owner").
+  - The Order and slice 23 were half true: now they name V2-537 and V2-538 in V4-04's needs, and only `sign-in`'s
+    slice 18 still joins when carded.
+  - An empty member's name: ruled, as you would draw it. `MemoryRow`'s shared form draws "Shared by a member" for
+    an empty name, and callers pass the name as it is (Design, "Sources sheet scope"). V2-353 and V2-356 carry the
+    rule and a no-name snapshot, so V2-538 has its rule and draws none of its own.
 - **`first-run`'s line on slice 21** (2026-12-08, its "`memories` slice 21 says"): right. A memory import needs a
   paid Space (C153, C134), and a Space now starts free (owner, 2026-12-08), so first run draws the memory import row
   nowhere: First Space opens `spaces-and-billing`'s New Space, whose Space screen shows the row once the Space is
@@ -414,11 +427,11 @@ director judge its changed images (blocking).
 5 V2-348, 9 V2-349, 10 V2-350, 11 V2-351, 12 V2-352, 13 V2-353, 14 V2-354, 15 V2-355, 16 V2-356, 17 V2-357,
 18 V2-358; then, carded 2026-12-07, 19 V2-403; then, carded 2026-12-09, 25 V2-511, 20 V2-512, 21 V2-514,
 22 V2-515. Slice 7 is V2-149 and slice 8 is V2-40, both kept and rewritten; slice 23 is V4-04, rewritten, and needs
-every carded slice, `search`'s V2-464 and V2-465, and `history-ring`'s V2-497.
+every carded slice, `search`'s V2-464, V2-465, V2-537 and V2-538, and `history-ring`'s V2-497.
 - Ready now: slices 1, 3, 7 and 8 (O-20 closed 2026-12-07). The rest wait on tickets, not questions.
-- Every slice is carded. Two of other features' slices join V4-04's needs when carded: `search`'s slice 19 (shared
-  memories in its scope, on V2-511), and `sign-in`'s slice 18, which keeps the memory queue past a sign-out (the
-  Outcome's proof 8).
+- Every slice is carded. `search`'s slice 19 (shared memories in its scope, on V2-511) is carded as V2-537 (core)
+  and V2-538 (apps), both among V4-04's needs (2026-12-09). One other feature's slice joins V4-04's needs when
+  carded: `sign-in`'s slice 18, which keeps the memory queue past a sign-out (the Outcome's proof 8).
 - Files shared between slices are sequenced by needs: 3 then 4 (`Pass`, `session.go`, migrations), 2 before 24 and
   9 (`chat.proto`; 24 and 9 edit different messages), 24 before 18 (`window.go`), `spaces-and-billing`'s V2-390
   before 19 (`admit.go`, the control migrations), and every slice whose test lives in `server/flows/memories` after
@@ -608,12 +621,12 @@ every carded slice, `search`'s V2-464 and V2-465, and `history-ring`'s V2-497.
     - Files:
       - a schema commit: `schema/routes/v1/routes.proto` gains `MemorySources(chat_key, message_id)`;
       - `ios/Packages/DesignSystem`: `MemoryRow` taking plain values (current; superseded, struck through with
-        "Replaced by"; invalidated; shared, "Shared by" and a name, opening nothing), which `search` and
-        `suggestions`' sheet draw too;
+        "Replaced by"; invalidated; shared, "Shared by" and a name, or "Shared by a member" when the name is empty,
+        opening nothing), which `search` and `suggestions`' sheet draw too, passing the name as it is;
       - `ios/Packages/Features/Memories/` with `SourcesSheet` and `SourcesModel`, which the app maps from the route.
         `MessageBody`'s `onMemories` pushes it.
-    - Done: snapshots of each row state and of a deleted source, at the largest text size; a model test over the fake
-      core.
+    - Done: snapshots of each row state (the shared form with a name and with an empty one among them) and of a
+      deleted source, at the largest text size; a model test over the fake core.
     - Must not change: the design system's mark.
 14. **iOS: Remember this, with Undo and the Space offer.** V2-354. chat-ux-engineer, Sonnet. Needs slice 13 and
     `conversation`'s slice 12 (V2-209, the long-press menu).
@@ -632,8 +645,8 @@ every carded slice, `search`'s V2-464 and V2-465, and `history-ring`'s V2-497.
 16. **Android: the Sources sheet and Remember this.** V2-356. android-engineer, Sonnet. Needs slices 13 and 14, as
     their previews show them, and `conversation`'s V2-202 (the view model) and V2-210 (selection mode).
     - Recipes: `add-snapshot-test` and `add-test`.
-    - Files: `android/designsystem`'s `MemoryRow` with its shared form, and `android/feature/memories/`. Remember this
-      sits in selection mode's top bar or overflow (CH-7).
+    - Files: `android/designsystem`'s `MemoryRow` with its shared form (an empty name draws "Shared by a member",
+      as iOS's), and `android/feature/memories/`. Remember this sits in selection mode's top bar or overflow (CH-7).
     - Done: snapshots and model tests matching iOS's.
     - Must not change: selection mode's other actions.
 17. **Android: chat info's Memories section.** V2-357. android-engineer, Sonnet. Needs slices 15 and 16 and
@@ -706,7 +719,8 @@ every carded slice, `search`'s V2-464 and V2-465, and `history-ring`'s V2-497.
     - Must not change: the Space screen's layout.
 23. **Prove it.** V4-04, rewritten. memory-ai-engineer with the device-lab-engineer and the product-steward. After
     every other slice, `search`'s slices 13, 14 and 19, `sign-in`'s slice 18, and `history-ring`'s slice 12
-    (V2-497). V4-04 needs every carded one; `search`'s slice 19 and `sign-in`'s slice 18 join when carded.
+    (V2-497). V4-04 needs every carded one, `search`'s slice 19 (V2-537, V2-538) among them; `sign-in`'s slice 18
+    joins when carded.
     - Make the Outcome's nine recordings on both platforms, and link them from the ME and HI rows of the memories
       parity checklist.
     - V4-04's old parts map as follows:
