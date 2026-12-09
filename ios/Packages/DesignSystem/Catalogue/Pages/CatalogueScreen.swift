@@ -27,6 +27,7 @@ struct CatalogueScreen: Identifiable {
         CatalogueScreen("SignInScreen", "Refused", SignInScreenRefused()),
         CatalogueScreen("SignInScreen", "Unreachable", SignInScreenUnreachable()),
         CatalogueScreen("SignInScreen", "Dev", SignInScreenDev()),
+        CatalogueScreen("SignInScreen", "NoGoogle", SignInScreenNoGoogle()),
         CatalogueScreen("InboxList", "TwoChats", InboxListTwoChats()),
         CatalogueScreen("InboxList", "Failed", InboxListFailed()),
         CatalogueScreen("ConversationScreen", "Waiting", ConversationScreenWaiting()),

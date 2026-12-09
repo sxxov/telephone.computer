@@ -46,9 +46,11 @@ public struct SignInScreen: View {
                 .font(Tokens.Typography.screenTitle)
                 .foregroundStyle(.textPrimary)
             Spacer()
-            VStack(spacing: Tokens.Layout.item) {
+            VStack(spacing: Tokens.Space.x6) {
                 line
-                buttons
+                VStack(spacing: Tokens.Layout.item) {
+                    buttons
+                }
             }
         }
         .padding(.horizontal, Tokens.Layout.actionArea)
@@ -84,23 +86,24 @@ public struct SignInScreen: View {
 
     @ViewBuilder
     private var buttons: some View {
-        let waiting = model.state == .signingIn
         if model.offersGoogle {
             ProviderButton(SignInWords.google, provider: .google) {
                 Task { await model.signInWithGoogle() }
             }
-            .disabled(waiting)
         } else {
             Text(SignInWords.googleUnavailable)
                 .font(Tokens.Typography.supporting)
                 .foregroundStyle(.textSecondary)
         }
         if model.offersDev {
-            Button(SignInWords.dev) {
+            Button {
                 Task { await model.signInAsDev() }
+            } label: {
+                Text(SignInWords.dev)
+                    .font(Tokens.Typography.smallButton)
+                    .frame(maxWidth: .infinity, minHeight: Tokens.Size.hit)
+                    .contentShape(.rect)
             }
-            .font(Tokens.Typography.smallButton)
-            .disabled(waiting)
         }
     }
 }
@@ -109,9 +112,11 @@ public struct SignInScreen: View {
     private let previewLegal = SignInLegal(
         terms: URL(string: "https://telephone.test/terms"), privacy: URL(string: "https://telephone.test/privacy"))
 
-    private func makeSignInPreview(offersDev: Bool = false, state: SignInModel.State = .idle) -> SignInScreen {
+    private func makeSignInPreview(
+        offersGoogle: Bool = true, offersDev: Bool = false, state: SignInModel.State = .idle
+    ) -> SignInScreen {
         let model = SignInModel(
-            core: FakeCoreAPI(), offersGoogle: true, offersDev: offersDev,
+            core: FakeCoreAPI(), offersGoogle: offersGoogle, offersDev: offersDev,
             authenticate: { _ in .canceled }, state: state)
         return SignInScreen(model: model, legal: previewLegal)
     }
@@ -151,9 +156,17 @@ public struct SignInScreen: View {
         public var body: some View { makeSignInPreview(offersDev: true) }
     }
 
+    /// The screen in a build with no Google client: the line that says so, and the dev button alone.
+    public struct SignInScreenNoGoogle: View {
+        public init() {}
+
+        public var body: some View { makeSignInPreview(offersGoogle: false, offersDev: true) }
+    }
+
     #Preview("Idle") { SignInScreenIdle() }
     #Preview("SigningIn") { SignInScreenSigningIn() }
     #Preview("Refused") { SignInScreenRefused() }
     #Preview("Unreachable") { SignInScreenUnreachable() }
     #Preview("Dev") { SignInScreenDev() }
+    #Preview("NoGoogle") { SignInScreenNoGoogle() }
 #endif

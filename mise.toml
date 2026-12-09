@@ -50,7 +50,7 @@ TELEPHONE_GOOGLE_WEB_CLIENT_ID = ""
 TELEPHONE_TERMS_URL = ""
 TELEPHONE_PRIVACY_URL = ""
 # The Google client the iOS app signs in with (StartRequest.identity): the iOS client id and its reversed scheme, which
-# the web sign-in session waits for. Empty until O-18 makes the client, and then the app offers no Google.
+# the web sign-in session waits for. A build with either empty offers no Google.
 TELEPHONE_GOOGLE_IOS_CLIENT_ID = ""
 TELEPHONE_GOOGLE_IOS_REDIRECT_SCHEME = ""
 # The port the local server (dev:server) listens on, on this Mac.
