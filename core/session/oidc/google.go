@@ -12,11 +12,12 @@ import (
 
 	"github.com/go-jose/go-jose/v4"
 	"github.com/go-jose/go-jose/v4/jwt"
+
+	"telephone.computer/shared/google"
 )
 
 const (
-	googleTokenEndpoint = "https://oauth2.googleapis.com/token"
-	requestTimeout      = 20 * time.Second
+	requestTimeout = 20 * time.Second
 	// Google also sends an access token and expiry, which the core doesn't use.
 	answerBytesMax = 64 << 10
 )
@@ -33,7 +34,7 @@ func (c *Client) ExchangeGoogle(ctx context.Context, clientID, redirectURI, code
 		"code":          {code},
 		"code_verifier": {verifier},
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, googleTokenEndpoint, strings.NewReader(form.Encode()))
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, google.TokenURI, strings.NewReader(form.Encode()))
 	if err != nil {
 		return "", "", ErrUnreachable
 	}

@@ -22,6 +22,7 @@ import (
 
 	"telephone.computer/server/config"
 	"telephone.computer/server/google"
+	googleapi "telephone.computer/shared/google"
 	"telephone.computer/shared/harness/sink"
 	"telephone.computer/shared/harness/stub"
 	"telephone.computer/shared/sensitive"
@@ -68,7 +69,7 @@ func newTokens(t *testing.T, exchanges ...stub.Exchange) *google.Tokens {
 
 // answerAny answers status and body to any exchange, as the token endpoint.
 func answerAny(status int, body string) stub.Exchange {
-	return stub.Expect(http.MethodPost, google.TokenURI, func(http.Header, []byte) error { return nil },
+	return stub.Expect(http.MethodPost, googleapi.TokenURI, func(http.Header, []byte) error { return nil },
 		stub.Response{Status: status, Body: stub.Body(body)})
 }
 
@@ -76,7 +77,7 @@ func answerAny(status int, body string) stub.Exchange {
 // account's key signed, issued by the account to the endpoint, asking for scope, issued within the last minute and
 // valid for an hour; and answers with access, valid for expiresIn seconds.
 func answerGrant(access string, expiresIn int64) stub.Exchange {
-	return stub.Expect(http.MethodPost, google.TokenURI, func(header http.Header, body []byte) error {
+	return stub.Expect(http.MethodPost, googleapi.TokenURI, func(header http.Header, body []byte) error {
 		form, err := url.ParseQuery(string(body))
 		if err != nil || form.Get("grant_type") != "urn:ietf:params:oauth:grant-type:jwt-bearer" ||
 			header.Get("Content-Type") != "application/x-www-form-urlencoded" {
@@ -97,7 +98,7 @@ func answerGrant(access string, expiresIn int64) stub.Exchange {
 			return fmt.Errorf("the assertion claims no issue time or expiry: %+v", claims)
 		}
 		if since := time.Since(claims.IssuedAt.Time()); claims.Issuer != email || len(claims.Audience) != 1 ||
-			claims.Audience[0] != google.TokenURI || asked.Scope != scope || since < 0 || since > time.Minute ||
+			claims.Audience[0] != googleapi.TokenURI || asked.Scope != scope || since < 0 || since > time.Minute ||
 			claims.Expiry.Time().Sub(claims.IssuedAt.Time()) != time.Hour {
 			return fmt.Errorf("the assertion claims %+v and %+v", claims, asked)
 		}

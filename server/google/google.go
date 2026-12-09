@@ -23,11 +23,9 @@ import (
 	"github.com/go-jose/go-jose/v4/jwt"
 
 	"telephone.computer/server/config"
+	googleapi "telephone.computer/shared/google"
 	"telephone.computer/shared/sensitive"
 )
-
-// TokenURI is Google's token endpoint, which gives a service account's access tokens for its assertions.
-const TokenURI = "https://oauth2.googleapis.com/token"
 
 // How Tokens talks to Google. An exchange waits requestTimeout at most and reads answerBytesMax of an answer at most.
 // An assertion is valid for assertionLifetime, the most Google takes. A token is held for its lifetime, heldMax at
@@ -75,7 +73,7 @@ func (t *Tokens) FetchToken(ctx context.Context) (sensitive.Secret, error) {
 	ctx, cancel := context.WithTimeout(ctx, requestTimeout)
 	defer cancel()
 	form := url.Values{"grant_type": {"urn:ietf:params:oauth:grant-type:jwt-bearer"}, "assertion": {assertion}}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, TokenURI, strings.NewReader(form.Encode()))
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, googleapi.TokenURI, strings.NewReader(form.Encode()))
 	if err != nil {
 		return sensitive.Secret{}, err
 	}
@@ -135,7 +133,7 @@ func (t *Tokens) signAssertion(now time.Time) (string, error) {
 		return "", errKey
 	}
 	assertion, err := jwt.Signed(signer).Claims(map[string]any{
-		"iss": t.account.Email, "scope": t.scope, "aud": TokenURI, "iat": now.Unix(),
+		"iss": t.account.Email, "scope": t.scope, "aud": googleapi.TokenURI, "iat": now.Unix(),
 		"exp": now.Add(assertionLifetime).Unix(),
 	}).Serialize()
 	if err != nil {

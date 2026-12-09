@@ -13,19 +13,17 @@ import (
 	"testing"
 
 	"telephone.computer/server/config"
-	"telephone.computer/server/google"
 	"telephone.computer/server/push/fcm"
 	"telephone.computer/shared/chime"
 	apiv1 "telephone.computer/shared/gen/api/v1"
+	"telephone.computer/shared/google"
 	"telephone.computer/shared/harness/stub"
 	"telephone.computer/shared/sensitive"
 )
 
-// Project and TokenURI are the stubbed service account's Firebase project and token endpoint, and SendURL its sends'.
 const (
-	Project  = "telephone-computer"
-	TokenURI = google.TokenURI
-	SendURL  = fcm.Endpoint + Project + "/messages:send"
+	Project = "telephone-computer"
+	SendURL = fcm.Endpoint + Project + "/messages:send"
 )
 
 // MakeConfig is the configuration of a service account holding a new RSA key, whose public half it also returns.
@@ -66,7 +64,7 @@ func AnswerDelivered() stub.Exchange {
 func New(t testing.TB, sends ...stub.Exchange) (*fcm.Sender, *http.Client) {
 	t.Helper()
 	cfg, _ := MakeConfig(t)
-	exchanges := append([]stub.Exchange{stub.Expect(http.MethodPost, TokenURI,
+	exchanges := append([]stub.Exchange{stub.Expect(http.MethodPost, google.TokenURI,
 		func(http.Header, []byte) error { return nil }, stub.Response{Status: http.StatusOK, Body: stub.Body(
 			`{"access_token":"ya29.stub","expires_in":3599,"token_type":"Bearer"}`)})}, sends...)
 	client := stub.New(t, exchanges...)

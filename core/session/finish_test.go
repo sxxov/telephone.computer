@@ -19,6 +19,7 @@ import (
 	"telephone.computer/core/store"
 	coresync "telephone.computer/core/sync"
 	apiv1 "telephone.computer/shared/gen/api/v1"
+	"telephone.computer/shared/google"
 	"telephone.computer/shared/harness/sink"
 	"telephone.computer/shared/harness/stub"
 	"telephone.computer/shared/harness/templates"
@@ -96,9 +97,8 @@ func TestNoLogLineHoldsWhatAWebSignInCarries(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		const (
-			code          = "c-" + sink.Sentinel
-			token         = "eyJhbGciOiJSUzI1NiJ9.eyJnaXZlbl9uYW1lIjoiRml4dHVyZSJ9." + sink.Sentinel
-			tokenEndpoint = "https://oauth2.googleapis.com/token"
+			code  = "c-" + sink.Sentinel
+			token = "eyJhbGciOiJSUzI1NiJ9.eyJnaXZlbl9uYW1lIjoiRml4dHVyZSJ9." + sink.Sentinel
 		)
 		log := sink.New(t)
 		signedIn, err1 := backend.AnswerSignIn("s-" + sink.Sentinel)
@@ -107,7 +107,7 @@ func TestNoLogLineHoldsWhatAWebSignInCarries(t *testing.T) {
 		if err := errors.Join(err1, err2, err3); err != nil {
 			t.Fatal(err)
 		}
-		exchange := stub.Expect(http.MethodPost, tokenEndpoint, func(header http.Header, _ []byte) error {
+		exchange := stub.Expect(http.MethodPost, google.TokenURI, func(header http.Header, _ []byte) error {
 			if header.Get("Authorization") != "" {
 				return errors.New("the provider exchange carried an Authorization header")
 			}

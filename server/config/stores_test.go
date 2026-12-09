@@ -14,6 +14,7 @@ import (
 	"testing"
 
 	apiv1 "telephone.computer/shared/gen/api/v1"
+	"telephone.computer/shared/google"
 )
 
 // encodePKCS8 returns key as a PKCS #8 PEM, as the stores' consoles give keys out.
@@ -44,7 +45,7 @@ func encodeServiceAccountKey(fields map[string]string) string {
 	file := map[string]string{
 		"type": "service_account", "project_id": "telephone-test", "private_key_id": "0123", "private_key": playKey,
 		"client_email": "billing@telephone-test.iam.gserviceaccount.com", "client_id": "1",
-		"token_uri": "https://oauth2.googleapis.com/token",
+		"token_uri": google.TokenURI,
 	}
 	maps.Copy(file, fields)
 	b, err := json.Marshal(file)

@@ -19,15 +19,13 @@ import (
 	"telephone.computer/server/push/fcm"
 	"telephone.computer/shared/chime"
 	apiv1 "telephone.computer/shared/gen/api/v1"
+	"telephone.computer/shared/google"
 	"telephone.computer/shared/harness/sink"
 	"telephone.computer/shared/harness/stub"
 	"telephone.computer/shared/sensitive"
 )
 
-const (
-	tokenURI = firebase.TokenURI
-	sendURL  = firebase.SendURL
-)
+const sendURL = firebase.SendURL
 
 // newSender returns a Sender for a service account holding a new RSA key, reaching Google through exchanges, which can
 // check the assertion against the configured email and key.
@@ -46,7 +44,7 @@ func newSender(t *testing.T, exchanges ...func(*rsa.PublicKey, string) stub.Exch
 // valid for lifetime.
 func answerGrant(access string, lifetime time.Duration) func(*rsa.PublicKey, string) stub.Exchange {
 	return func(pub *rsa.PublicKey, email string) stub.Exchange {
-		return stub.Expect(http.MethodPost, tokenURI, func(_ http.Header, body []byte) error {
+		return stub.Expect(http.MethodPost, google.TokenURI, func(_ http.Header, body []byte) error {
 			form, err := url.ParseQuery(string(body))
 			if err != nil || form.Get("grant_type") != "urn:ietf:params:oauth:grant-type:jwt-bearer" {
 				return fmt.Errorf("not a JWT-bearer grant: %s, %v", body, err)
@@ -66,7 +64,7 @@ func answerGrant(access string, lifetime time.Duration) func(*rsa.PublicKey, str
 				return fmt.Errorf("the assertion claims no issue time or expiry: %+v", claims)
 			}
 			if since := time.Since(claims.IssuedAt.Time()); claims.Issuer != email || len(claims.Audience) != 1 ||
-				claims.Audience[0] != tokenURI || scope.Scope != fcm.Scope || since < 0 || since > time.Minute ||
+				claims.Audience[0] != google.TokenURI || scope.Scope != fcm.Scope || since < 0 || since > time.Minute ||
 				claims.Expiry.Time().Sub(claims.IssuedAt.Time()) != time.Hour {
 				return fmt.Errorf("the assertion claims %+v and %+v", claims, scope)
 			}

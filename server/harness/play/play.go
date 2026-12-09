@@ -10,7 +10,7 @@ import (
 	"net/http"
 	"time"
 
-	"telephone.computer/server/google"
+	"telephone.computer/shared/google"
 	"telephone.computer/shared/harness/stub"
 )
 
@@ -42,8 +42,8 @@ func (s Store) AnswerPurchase(token string, status int, body string) stub.Exchan
 func (s Store) encodeGrant(now time.Time) string {
 	encode := base64.RawURLEncoding.EncodeToString
 	signing := encode([]byte(`{"alg":"RS256","typ":"JWT"}`)) + "." + encode(fmt.Appendf(nil,
-		`{"aud":"https://oauth2.googleapis.com/token","exp":%d,"iat":%d,"iss":%q,`+
-			`"scope":"https://www.googleapis.com/auth/androidpublisher"}`, now.Add(time.Hour).Unix(), now.Unix(), s.Email))
+		`{"aud":%q,"exp":%d,"iat":%d,"iss":%q,"scope":"https://www.googleapis.com/auth/androidpublisher"}`,
+		google.TokenURI, now.Add(time.Hour).Unix(), now.Unix(), s.Email))
 	digest := sha256.Sum256([]byte(signing))
 	signature, err := rsa.SignPKCS1v15(nil, s.Key, crypto.SHA256, digest[:])
 	if err != nil {

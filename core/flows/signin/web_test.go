@@ -10,6 +10,7 @@ import (
 
 	"telephone.computer/shared/digest"
 	apiv1 "telephone.computer/shared/gen/api/v1"
+	"telephone.computer/shared/google"
 	"telephone.computer/shared/harness/sink"
 	"telephone.computer/shared/harness/stub"
 
@@ -22,7 +23,6 @@ const (
 	iosClientID    = "fixture.apps.googleusercontent.com"
 	callbackScheme = "com.googleusercontent.apps.fixture"
 	callbackURI    = callbackScheme + ":/oauth2callback"
-	tokenEndpoint  = "https://oauth2.googleapis.com/token"
 	webCode        = "code-" + sink.Sentinel
 	// The stub serves a compact JWT and our server stub accepts its synthetic signature.
 	webToken = "eyJhbGciOiJSUzI1NiJ9.eyJnaXZlbl9uYW1lIjoiRml4dHVyZSJ9." + sink.Sentinel
@@ -158,7 +158,7 @@ func answerWithWebToken(t *testing.T) stub.Response {
 }
 
 func expectWebCode(authorization *url.Values, answer stub.Response) stub.Exchange {
-	return stub.Expect(http.MethodPost, tokenEndpoint, func(header http.Header, body []byte) error {
+	return stub.Expect(http.MethodPost, google.TokenURI, func(header http.Header, body []byte) error {
 		form, err := url.ParseQuery(string(body))
 		verifier := form.Get("code_verifier")
 		if err != nil || len(form) != 5 || form.Get("code") != webCode ||
