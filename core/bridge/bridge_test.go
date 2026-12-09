@@ -43,9 +43,11 @@ var (
 	// me is the user, on any of their devices; alice is a contact.
 	me    = bridgev2.EventSender{IsFromMe: true, Sender: "me", SenderLogin: login}
 	alice = bridgev2.EventSender{Sender: "alice"}
-	// dm is the user's chat with Alice, which is theirs alone; family is a group, which every login in it shares.
+	// dm is the user's chat with Alice, which is theirs alone; family is a group, which every member shares (groups),
+	// as the login sees it.
 	dm     = networkid.PortalKey{ID: "alice", Receiver: login}
-	family = networkid.PortalKey{ID: "family"}
+	family = networkid.PortalKey{ID: "family", Receiver: login}
+	groups = []networkid.PortalID{family.ID}
 )
 
 // world is what the test network says of a case's chats: each login's client answers what bridgev2 asks from it,
@@ -187,9 +189,10 @@ func startLogging(ctx context.Context, s *store.Store, upstream *sql.DB, n *worl
 	error,
 ) {
 	logged := &sink.Writer{}
-	matrix := New(s, n.media, logging.New(io.MultiWriter(logged, side))).SetLiveState(n.live)
-	testnet := &network.Connector{ID: testNetwork,
+	testnet := &network.Connector{ID: testNetwork, Groups: groups,
 		Client: func(*bridgev2.UserLogin) bridgev2.NetworkAPI { return client{n} }}
+	matrix := New(s, n.media, logging.New(io.MultiWriter(logged, side))).SetLiveState(n.live).
+		SetIsShared(testnet.IsShared)
 	built, err := Build(upstream, matrix, testnet, BuildConfig(),
 		slog.New(slog.NewJSONHandler(logged, &slog.HandlerOptions{Level: slog.LevelError})))
 	if err != nil {

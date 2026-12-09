@@ -3,6 +3,8 @@ package chats_test
 import (
 	"context"
 	"errors"
+	"fmt"
+	"slices"
 	"sync"
 	"testing"
 	"testing/synctest"
@@ -22,6 +24,7 @@ import (
 	"telephone.computer/core/harness/network"
 	"telephone.computer/core/networks/whatsapp/config"
 	"telephone.computer/shared/canon"
+	"telephone.computer/shared/harness/sink"
 )
 
 // historian is an account's client whose chats have no history: it records the direction of each fetch bridgev2 makes.
@@ -334,4 +337,122 @@ func readTitle(t *testing.T, c *core.Core, chat string) string {
 		t.Fatalf("ObserveInbox = %v; want its snapshot", err)
 	}
 	return title
+}
+
+// A group two of the user's accounts are in is a chat per account, as the network's own app on two phones shows it:
+// the list holds it twice, once under each account, each chat holds only what its account received, and a send from
+// each goes through its own account.
+func TestAGroupTwoAccountsShareIsAChatPerAccount(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		clients := map[networkid.UserLoginID]*sendingClient{"first": {}, "second": {}}
+		testnet := &network.Connector{ID: "testnet", Groups: []networkid.PortalID{"group"},
+			Client: func(ul *bridgev2.UserLogin) bridgev2.NetworkAPI { return clients[ul.ID] }}
+		c := core.New(app.Host{}.Serve(), nil, &bridge.Network{Connector: testnet, Config: config.BuildBridge(),
+			IsShared: testnet.IsShared})
+		if _, err := c.Services.Lifecycle.Start(t.Context(), &corev1.StartRequest{DataDirectory: t.TempDir()}); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() {
+			synctest.Wait() // bridgev2's loops start in goroutines of their own; once each waits, Close can end them
+			if err := c.Close(); err != nil {
+				t.Error(err)
+			}
+		})
+		user, err := testnet.FindBridge().GetUserByMXID(t.Context(), bridge.UserID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		// Each account receives its own messages in the group: the first one, the second two.
+		received := map[networkid.UserLoginID]int{"first": 1, "second": 2}
+		for _, login := range []networkid.UserLoginID{"first", "second"} {
+			account, err := user.NewLogin(t.Context(), &database.UserLogin{ID: login}, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for i := range received[login] {
+				res := account.QueueRemoteEvent(&simplevent.PreConvertedMessage{
+					EventMeta: simplevent.EventMeta{Type: bridgev2.RemoteEventMessage, CreatePortal: true,
+						PortalKey: networkid.PortalKey{ID: "group", Receiver: login},
+						Sender:    bridgev2.EventSender{Sender: "alice"}, Timestamp: time.Now()},
+					ID: networkid.MessageID(fmt.Sprintf("%s-%d", login, i)),
+					Data: &bridgev2.ConvertedMessage{Parts: []*bridgev2.ConvertedMessagePart{{Type: event.EventMessage,
+						Content: &event.MessageEventContent{MsgType: event.MsgText, Body: sink.Sentinel}}}}})
+				if !res.Success {
+					t.Fatalf("%s's message %d was not handled: %v", login, i, res.Error)
+				}
+			}
+		}
+		synctest.Wait()
+		listed := map[string]string{}
+		for _, row := range app.ReadInbox(t, c.Services.Inbox) {
+			listed[row.GetKey()] = row.GetAccountKey()
+		}
+		if len(listed) != 2 {
+			t.Errorf("the list holds %d chats; want the group twice, once per account", len(listed))
+		}
+		for login, n := range received {
+			chat := canon.FormatChatKey("testnet", string(login), "group")
+			if account, want := listed[chat], canon.FormatAccountKey("testnet", string(login)); account != want {
+				t.Errorf("%s's chat of the group is listed under %q; want its account, %q", login, account, want)
+			}
+			if rows := app.ReadTimeline(t, c.Services.Chat, chat); len(rows) != n {
+				t.Errorf("%s's chat of the group holds %d messages; want the %d its account received", login,
+					len(rows), n)
+			}
+			if _, err := c.Services.Chat.Send(t.Context(), &corev1.SendRequest{ChatKey: chat,
+				Text: sink.Sentinel}); err != nil {
+				t.Fatal(err)
+			}
+			synctest.Wait()
+		}
+		for login, client := range clients {
+			want := []networkid.PortalKey{{ID: "group", Receiver: login}}
+			if got := client.listSentTo(); !slices.Equal(got, want) {
+				t.Errorf("%s's account sent to %v; want its own chat of the group alone, %v", login, got, want)
+			}
+		}
+	})
+}
+
+// sendingClient is an account that takes every message the user sends, and records the portal of each. It implements
+// the calls a chat's creation and a send make; any other reaches the nil NetworkAPI it embeds, and panics.
+type sendingClient struct {
+	bridgev2.NetworkAPI
+	mu     sync.Mutex
+	sentTo []networkid.PortalKey
+}
+
+func (s *sendingClient) Connect(context.Context)                           {}
+func (s *sendingClient) Disconnect()                                       {}
+func (s *sendingClient) IsLoggedIn() bool                                  { return true }
+func (s *sendingClient) LogoutRemote(context.Context)                      {}
+func (s *sendingClient) IsThisUser(context.Context, networkid.UserID) bool { return false }
+
+func (s *sendingClient) GetUserInfo(context.Context, *bridgev2.Ghost) (*bridgev2.UserInfo, error) {
+	return nil, nil
+}
+
+func (s *sendingClient) GetChatInfo(context.Context, *bridgev2.Portal) (*bridgev2.ChatInfo, error) {
+	return &bridgev2.ChatInfo{Type: new(database.RoomTypeDefault)}, nil
+}
+
+func (s *sendingClient) GetCapabilities(context.Context, *bridgev2.Portal) *event.RoomFeatures {
+	return &event.RoomFeatures{MaxTextLength: 65536}
+}
+
+func (s *sendingClient) HandleMatrixMessage(_ context.Context, msg *bridgev2.MatrixMessage) (
+	*bridgev2.MatrixMessageResponse, error,
+) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.sentTo = append(s.sentTo, msg.Portal.PortalKey)
+	return &bridgev2.MatrixMessageResponse{DB: &database.Message{ID: networkid.MessageID(fmt.Sprintf("sent-%d",
+		len(s.sentTo))), Timestamp: time.Now()}}, nil
+}
+
+func (s *sendingClient) listSentTo() []networkid.PortalKey {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return slices.Clone(s.sentTo)
 }

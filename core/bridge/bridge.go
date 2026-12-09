@@ -56,6 +56,8 @@ type Connector struct {
 	// live names the states besides Connected and Backfilling in which the network's client says its connection is up
 	// (SetLiveState), or is nil for none.
 	live LiveState
+	// isShared is the network's fact of which conversations every member shares (SetIsShared), or nil for none.
+	isShared func(networkid.PortalID) bool
 	// media is the directory of the files the user sends from this device (OutboxFile.Staged), and stagedLimit the
 	// largest file WriteStaged writes there: StagedLimit, which a test lowers.
 	media       string
@@ -87,6 +89,13 @@ type LiveState func(state status.BridgeState) bool
 // up, and returns c.
 func (c *Connector) SetLiveState(live LiveState) *Connector {
 	c.live = live
+	return c
+}
+
+// SetIsShared sets the network's fact of which conversations every member shares, by their portal id, and returns c.
+// Unset, the network shares none.
+func (c *Connector) SetIsShared(isShared func(networkid.PortalID) bool) *Connector {
+	c.isShared = isShared
 	return c
 }
 
@@ -460,8 +469,9 @@ func Stop(br *bridgev2.Bridge) {
 }
 
 // Network is the connector, bridge configuration and liveness probe supplied by a network package, how its clients
-// dial (nil for bridgev2's default), what it tells of its chats' history beyond bridgev2's (History), and the states
-// besides Connected and Backfilling in which its client's connection is up (LiveState; nil for none).
+// dial (nil for bridgev2's default), what it tells of its chats' history beyond bridgev2's (History), the states
+// besides Connected and Backfilling in which its client's connection is up (LiveState; nil for none), and which
+// conversations every member shares (IsShared; nil for none).
 type Network struct {
 	Connector bridgev2.NetworkConnector
 	Config    *bridgeconfig.BridgeConfig
@@ -469,6 +479,11 @@ type Network struct {
 	Dial      *exhttp.ClientSettings
 	History   History
 	Live      LiveState
+	// IsShared reports whether a portal id names a conversation that is the same for every member's account, such as
+	// a group, whose canonical id is then the conversation's own (shared/canon.FormatCanonicalID). Every other chat
+	// is one account's view, such as a direct chat, whose id names the other side. Only the network package knows
+	// which ids those are: under SplitPortals every portal's key names its login, so the key no longer tells.
+	IsShared func(networkid.PortalID) bool
 }
 
 // Probe proves a login's connection alive by a round trip to its network: the one thing a network package adds to
@@ -495,7 +510,7 @@ func Open(ctx context.Context, dir string, s *store.Store, network *Network, log
 	if err := os.MkdirAll(sending, 0700); err != nil {
 		return nil, nil, errors.Join(err, db.Close())
 	}
-	matrix := New(s, sending, log).SetHistory(network.History).SetLiveState(network.Live)
+	matrix := New(s, sending, log).SetHistory(network.History).SetLiveState(network.Live).SetIsShared(network.IsShared)
 	if network.Dial != nil {
 		matrix.SetDialSettings(*network.Dial)
 	}

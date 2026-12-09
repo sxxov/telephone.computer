@@ -26,6 +26,7 @@ import (
 	waLog "go.mau.fi/whatsmeow/util/log"
 	"google.golang.org/protobuf/proto"
 	"maunium.net/go/mautrix/bridgev2"
+	"maunium.net/go/mautrix/bridgev2/bridgeconfig"
 	"maunium.net/go/mautrix/bridgev2/database"
 	"maunium.net/go/mautrix/bridgev2/networkid"
 	"maunium.net/go/mautrix/bridgev2/status"
@@ -211,12 +212,19 @@ type started struct {
 // startBridge starts bridgev2 over the product's WhatsApp network and the core's Matrix side, dialing server alone.
 func startBridge(t *testing.T, server *phone.Server) started {
 	product := New()
+	return startBridgeUnder(t, server, product, product.Config)
+}
+
+// startBridgeUnder is startBridge with the bridge under config rather than the product's.
+func startBridgeUnder(t *testing.T, server *phone.Server, product *bridge.Network,
+	config *bridgeconfig.BridgeConfig,
+) started {
 	logged := &sink.Writer{}
 	core := coreSQLite.Open(t)
 	media := t.TempDir()
 	connector := bridge.New(core, media, logging.New(logged)).SetDialSettings(server.MakeWebSettings()).
 		SetHistory(product.History)
-	built, err := bridge.Build(network.Database.Open(t), connector, product.Connector, product.Config,
+	built, err := bridge.Build(network.Database.Open(t), connector, product.Connector, config,
 		slog.New(slog.NewJSONHandler(logged, &slog.HandlerOptions{Level: slog.LevelError})))
 	if err != nil {
 		t.Fatal(err)
@@ -371,6 +379,61 @@ func linkAccount(t *testing.T, server *phone.Server) *bridgev2.UserLogin {
 	}
 	synctest.Wait()
 	return step.CompleteParams.UserLogin
+}
+
+// WhatsApp's shared fact names the chats mautrix-whatsapp's own key leaves without a receiver when bridgev2's
+// SplitPortals is off, so the two cannot drift: for each kind of JID a chat has, the account's bridge, built with the
+// setting off, takes a group notification from that JID, which the connector keys by makeWAPortalKey as it keys every
+// chat, and bridgev2 answers the key it stored.
+func TestWhatsAppSharesTheChatsItsConnectorKeysWithoutAReceiver(t *testing.T) {
+	t.Parallel()
+	for name, chat := range map[string]types.JID{
+		"a group":                       types.NewJID("120363000000000001", types.GroupServer),
+		"a Channel":                     types.NewJID("120363000000000002", types.NewsletterServer),
+		"a direct chat by phone number": types.NewJID("15550000002", types.DefaultUserServer),
+		"a direct chat by LID":          types.NewJID("200000000000002", types.HiddenUserServer),
+		"a bot":                         types.NewJID("867051314767696", types.BotServer),
+		"a broadcast list":              types.NewJID("1700000000", types.BroadcastServer),
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			synctest.Test(t, func(t *testing.T) {
+				server := phone.New(t)
+				handset := server.AddPhone(user)
+				product := New()
+				unsplit := *product.Config
+				unsplit.SplitPortals = false
+				started := startBridgeUnder(t, server, product, &unsplit)
+				u, err := started.br.GetUserByMXID(t.Context(), bridge.UserID)
+				if err != nil {
+					t.Fatal(err)
+				}
+				process, err := started.network.CreateLogin(t.Context(), u, connector.LoginFlowIDPhone)
+				if err != nil {
+					t.Fatal(err)
+				}
+				account := linkByCode(nil)(t, process, handset).CompleteParams.UserLogin
+				synctest.Wait()
+				companion := account.Client.(*connector.WhatsAppClient).Client.Store.GetJID()
+				if err := server.ServeGroupAnnounce(companion, chat, true); err != nil {
+					t.Fatal(err)
+				}
+				synctest.Wait()
+				id := waid.MakePortalID(chat)
+				key, err := started.br.FindPortalReceiver(t.Context(), id, account.ID)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if key.ID != id {
+					t.Fatalf("the connector made no portal of %s", chat)
+				}
+				if unkeyed := key.Receiver == ""; isShared(id) != unkeyed {
+					t.Errorf("shared is %t; want %t, as the connector's key has receiver %q", isShared(id), unkeyed,
+						key.Receiver)
+				}
+			})
+		})
+	}
 }
 
 // What WhatsApp's ResetNetworkConnections, which the lifecycle calls when a probe fails or the network returns, does
@@ -623,7 +686,8 @@ func convertReply(t *testing.T, recorded *events.Message, quoted *waE2E.Message,
 		if err := device.LIDs.PutLIDMapping(ctx, ownLID, ownPN); err != nil {
 			t.Fatal(err)
 		}
-		portal, err := br.GetPortalByKey(ctx, networkid.PortalKey{ID: waid.MakePortalID(recorded.Info.Chat)})
+		portal, err := br.GetPortalByKey(ctx, networkid.PortalKey{ID: waid.MakePortalID(recorded.Info.Chat),
+			Receiver: waid.MakeUserLoginID(ownPN)})
 		if err != nil {
 			t.Fatal(err)
 		}

@@ -43,6 +43,7 @@ bridge.relay.message_formats.m.text: '<b>{{ .Sender.DisambiguatedName }}</b>: {{
 bridge.relay.message_formats.m.video: '<b>{{ .Sender.DisambiguatedName }}</b> sent a video{{ if .Caption }}: {{ .Caption }}{{ end }}' -> (unset)
 bridge.relay.prefer_default: true -> false
 bridge.relay.user_distinguishers: - "\U0001F7E6" - "\U0001F7E3" - "\U0001F7E9" - ⭕️ - "\U0001F536" - ⬛️ - "\U0001F535" - "\U0001F7E2" -> []
+bridge.split_portals: false -> true
 bridge.tag_only_on_create: true -> false
 bridge.unknown_error_max_auto_reconnects: 10 -> 0
 network.archive_tag: "" -> m.lowpriority

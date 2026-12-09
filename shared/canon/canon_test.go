@@ -50,10 +50,10 @@ func TestFormatChatKeyMatchesTheKeysBothFormerImplementationsAgreedOn(t *testing
 }
 
 // The canonical ids of WhatsApp groups and direct chats were computed by the server's former TypeScript
-// canonicalChatId, which shared only WhatsApp groups, so their ids stay. mautrix-whatsapp also gives no receiver to a
-// Channel (an @newsletter chat), so a Channel is shared as bridgev2 makes it, where the former code kept it its chat
-// key. A direct chat's LID re-ID keeps its old room, and so its chat key, as a chat of its own.
-func TestCanonicalIDSharesOnlyPortalsWithNoReceiver(t *testing.T) {
+// canonicalChatId, which shared only WhatsApp groups, so their ids stay. WhatsApp's package shares a Channel (an
+// @newsletter chat) too, as mautrix-whatsapp keys one, where the former code kept it its chat key. A direct chat's LID
+// re-ID keeps its old room, and so its chat key, as a chat of its own.
+func TestCanonicalIDSharesOnlyChatsItsNetworkCallsShared(t *testing.T) {
 	t.Parallel()
 	const group = "6aa036cebd4335029fde6d9e50674ad6c6533e90127f37b80cd7033af4ab335c"
 	// sha256 of "canonical_chat.v1", a NUL, then ["whatsapp",null,"120363000000000002@newsletter"].
@@ -86,8 +86,9 @@ func TestCanonicalIDSharesOnlyPortalsWithNoReceiver(t *testing.T) {
 			false, "38e1bfbc008092481966a3b61eb8d380f8ec6eb65206c4797c617d8701194f8c",
 		},
 		{
-			// split_portals gives a group a receiver: the id's shape decides nothing.
-			"a group's portal with a receiver is its chat key", "whatsapp", "60123456789", "120363000000000001@g.us",
+			// The shared bit is the network package's fact, never read here from the id's shape.
+			"a chat its network calls unshared is its chat key, whatever its id", "whatsapp", "60123456789",
+			"120363000000000001@g.us",
 			false, "761be09ba247188ea422c78cad02893427589f8fde428069c8e14d6640572cb6",
 		},
 	}

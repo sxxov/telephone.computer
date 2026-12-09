@@ -19,6 +19,8 @@ import (
 //   - a person's number reaches their row only through the tel: identifiers bridgev2 keeps (PhoneNumbersInProfile);
 //   - of a chat's tags, only those this side reads as pinned and archived are bridged (OnlyBridgeTags);
 //   - a chat's history is backfilled, up to its first MaxInitialMessages at once;
+//   - a chat is one account's view of a conversation, so each login in a group has a portal of its own (SplitPortals),
+//     which names that login as its receiver. bridgev2 refuses to turn it off once a bridge's database has run with it;
 //   - no message is a command to the bridge, so what the user writes reaches the chat as written, whatever it starts
 //     with: the empty CommandPrefix, which our carried patch to bridgev2 reads as no prefix (mautrix-go's 0003).
 func BuildConfig() *bridgeconfig.BridgeConfig {
@@ -29,6 +31,7 @@ func BuildConfig() *bridgeconfig.BridgeConfig {
 		PhoneNumbersInProfile: true,
 		OnlyBridgeTags:        []event.RoomTag{PinnedTag, ArchiveTag},
 		Backfill:              bridgeconfig.BackfillConfig{Enabled: true, MaxInitialMessages: InitialBackfill},
+		SplitPortals:          true,
 	}
 }
 

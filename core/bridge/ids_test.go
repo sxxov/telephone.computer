@@ -23,7 +23,7 @@ const awkward = "3EB0.A/B+C=:d e👍"
 func TestEachIDThisSideMintsNamesWhatItWasMintedFor(t *testing.T) {
 	t.Parallel()
 	contact := bridgev2.EventSender{Sender: awkward}
-	shared, own := networkid.PortalKey{ID: awkward}, networkid.PortalKey{ID: awkward, Receiver: login}
+	own := networkid.PortalKey{ID: awkward, Receiver: login}
 	part := coredb.Message{SourceID: formatSourceID(awkward), Part: awkward, SortTs: deriveEventTime(1).UnixMilli(),
 		Sender: awkward,
 		Text:   "hi", Status: statusDelivered}
@@ -38,8 +38,7 @@ func TestEachIDThisSideMintsNamesWhatItWasMintedFor(t *testing.T) {
 		parts     []coredb.Message
 		reactions []coredb.Reaction
 	}{
-		"a shared portal's message":      {key: shared, parts: []coredb.Message{part}},
-		"a login's own portal's message": {key: own, parts: []coredb.Message{part}},
+		"a portal's message": {key: own, parts: []coredb.Message{part}},
 		"the message's edit": {
 			key: own, events: []bridgev2.RemoteEvent{makeEdit(own, awkward, contact, 2, "hello")},
 			parts: []coredb.Message{changeRow(part, func(m *coredb.Message) {

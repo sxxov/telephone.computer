@@ -277,26 +277,17 @@ func decodeProfile(data any) (profile, error) {
 
 func (p profile) readNumber() string { return FindPhoneNumberInIDs(p.extra.Identifiers) }
 
-// CreateRoom makes a portal's chat, on the login that sees it, and answers its room id. bridgev2 names the portal by
-// the room id it asks for. A shared portal has no receiver, and is the chat of the login it was made for, which only
-// portal.CapState.Source names: bridgev2 sets it just before it calls Bot.CreateRoom.
+// CreateRoom makes a portal's chat, on the login that is its receiver, and answers its room id. bridgev2 names the
+// portal by the room id it asks for. Whether the chat is shared is the network's fact of its conversation, the same on
+// every login's portal of it.
 func (i *intent) CreateRoom(ctx context.Context, req *mautrix.ReqCreateRoom) (id.RoomID, error) {
 	key, ok := parsePortalRoomID(req.BeeperLocalRoomID)
 	if !ok {
 		return "", fmt.Errorf("create room: %w", errNotOurs)
 	}
-	login := key.Receiver
-	if login == "" {
-		portal, err := i.c.bridge.GetExistingPortalByKey(ctx, key)
-		if err != nil {
-			return "", fmt.Errorf("create room: %w", err)
-		}
-		if portal != nil {
-			login = portal.CapState.Source
-		}
-	}
-	if login == "" {
-		return "", errors.New("create room: no login sees the portal")
+	// SplitPortals gives every portal a receiver; one without is no chat of any login's.
+	if key.Receiver == "" {
+		return "", errors.New("create room: the portal has no receiver")
 	}
 	var state roomState
 	for _, evt := range req.InitialState {
@@ -318,16 +309,16 @@ func (i *intent) CreateRoom(ctx context.Context, req *mautrix.ReqCreateRoom) (id
 	network := i.c.readNetworkID()
 	var chat int64
 	err := i.c.write(ctx, "create room", func(q *coredb.Queries) error {
-		account, err := q.ReadAccount(ctx, coredb.ReadAccountParams{Network: network, LoginID: string(login)})
+		account, err := q.ReadAccount(ctx, coredb.ReadAccountParams{Network: network, LoginID: string(key.Receiver)})
 		if err != nil {
 			return err
 		}
 		chat, err = q.UpsertChat(ctx, coredb.UpsertChatParams{
-			Key: canon.FormatChatKey(network, string(login), string(key.ID)), AccountID: account, Kind: ptr.Val(state.kind),
-			Title: ptr.Val(state.title), Avatar: ptr.Val(state.avatar),
+			Key:       canon.FormatChatKey(network, string(key.Receiver), string(key.ID)),
+			AccountID: account, Kind: ptr.Val(state.kind), Title: ptr.Val(state.title), Avatar: ptr.Val(state.avatar),
 			// A room made with no features has none: json.Marshal never makes "".
 			Capabilities: cmp.Or(ptr.Val(state.capabilities), "{}"),
-			Shared:       key.Receiver == "",
+			Shared:       i.c.isShared != nil && i.c.isShared(key.ID),
 		})
 		if err != nil {
 			return err

@@ -28,6 +28,7 @@ import (
 	"telephone.computer/core/harness/network"
 	"telephone.computer/core/store"
 	coredb "telephone.computer/core/store/gen"
+	"telephone.computer/shared/canon"
 	"telephone.computer/shared/harness/sink"
 )
 
@@ -235,7 +236,7 @@ func TestAChatTakesItsRoomsNameKindAndFeatures(t *testing.T) {
 		kind   string
 		shared bool
 	}{
-		"a group, which every login in it shares, is the chat of the login that saw it": {
+		"a group, which the network says every member shares, is the chat of its receiver": {
 			key: family, info: bridgev2.ChatInfo{Name: &name}, title: name, shared: true,
 		},
 		"a renamed group": {
@@ -243,7 +244,7 @@ func TestAChatTakesItsRoomsNameKindAndFeatures(t *testing.T) {
 			events: []bridgev2.RemoteEvent{makeChatResync(family, 2, bridgev2.ChatInfo{Name: &renamed})}, title: renamed,
 			shared: true,
 		},
-		"a DM, whose portal has a receiver, is not shared": {
+		"a DM, which the network says is the login's own, is not shared": {
 			key: dm, info: bridgev2.ChatInfo{Type: &dmType}, kind: string(database.RoomTypeDM),
 		},
 	} {
@@ -272,10 +273,77 @@ func TestAChatTakesItsRoomsNameKindAndFeatures(t *testing.T) {
 					got.chat.Kind, got.chat.Capabilities, tc.title, tc.kind)
 			}
 			if got.chat.Shared != tc.shared {
-				t.Errorf("shared %t; want %t, which is the portal having no receiver", got.chat.Shared, tc.shared)
+				t.Errorf("shared %t; want %t, as the network says", got.chat.Shared, tc.shared)
 			}
 		})
 	}
+}
+
+// A group two of the user's accounts are in is a chat per account, and its canonical id is the conversation's own: the
+// same from either account's chat and from another user's account in it, so all of them share its suggestion targets.
+// A direct chat's is each account's own. Each id is computed as the server computes it, from the chat row's shared bit
+// and the portal id bridgev2 holds for the chat's room.
+func TestAGroupsCanonicalIDIsTheSameFromEveryAccountInIt(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	// mine is the user's core, theirs another user's: each over its own core.sqlite and bridgev2 database.
+	mine, err := start(ctx, coreSQLite.Open(t), network.Database.Open(t), &world{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(mine.bridge.Stop)
+	theirs, err := start(ctx, coreSQLite.Open(t), network.Database.Open(t), &world{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(theirs.bridge.Stop)
+	first, second, friend := mine.login, addLogin(t, mine, "second"), addLogin(t, theirs, "friend")
+	group := func(b *bridged, account *bridgev2.UserLogin) string { return readCanonicalID(t, b, account, family.ID) }
+	direct := func(b *bridged, account *bridgev2.UserLogin) string { return readCanonicalID(t, b, account, dm.ID) }
+	ids := []string{group(mine, first), group(mine, second), group(theirs, friend)}
+	if ids[0] != ids[1] || ids[0] != ids[2] {
+		t.Errorf("the group's canonical ids from the user's two accounts and the friend's are %q; want one", ids)
+	}
+	if mineFirst, mineSecond := direct(mine, first), direct(mine, second); mineFirst == mineSecond {
+		t.Error("the user's two accounts' DMs with Alice have one canonical id; want each account's own")
+	}
+}
+
+// addLogin links another account of the user's, id, to b's bridge.
+func addLogin(t *testing.T, b *bridged, id networkid.UserLoginID) *bridgev2.UserLogin {
+	user, err := b.bridge.GetUserByMXID(t.Context(), UserID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	account, err := user.NewLogin(t.Context(), &database.UserLogin{ID: id, RemoteName: string(id)}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return account
+}
+
+// readCanonicalID has Alice write in the conversation id names, on account, and reads the canonical id of the
+// account's chat of it.
+func readCanonicalID(t *testing.T, b *bridged, account *bridgev2.UserLogin, id networkid.PortalID) string {
+	ctx := t.Context()
+	key := networkid.PortalKey{ID: id, Receiver: account.ID}
+	said := makeMessage(key, networkid.MessageID(id), alice, 1, makeText("hi"))
+	if res := account.QueueRemoteEvent(said); !res.Success {
+		t.Fatalf("the message in %s on %s was not handled: %v", id, account.ID, res.Error)
+	}
+	var chat coredb.Chat
+	if err := b.store.Read(ctx, func(q *coredb.Queries) error {
+		var err error
+		chat, err = q.LoadChat(ctx, canon.FormatChatKey(testNetwork, string(account.ID), string(id)))
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	portal, err := b.bridge.GetPortalByMXID(ctx, formatChatRoomID(chat.ID))
+	if err != nil || portal == nil {
+		t.Fatalf("bridgev2 holds portal %v for the chat's room: %v", portal, err)
+	}
+	return canon.FormatCanonicalID(testNetwork, string(account.ID), string(portal.ID), chat.Shared)
 }
 
 // Each case runs in a bubble, whose clock starts at 2000-01-01 UTC: a mute ends a day later.

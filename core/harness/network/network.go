@@ -7,10 +7,12 @@ package network
 import (
 	"context"
 	"errors"
+	"slices"
 
 	"go.mau.fi/util/configupgrade"
 	"maunium.net/go/mautrix/bridgev2"
 	"maunium.net/go/mautrix/bridgev2/database"
+	"maunium.net/go/mautrix/bridgev2/networkid"
 	"maunium.net/go/mautrix/bridgev2/status"
 	"maunium.net/go/mautrix/id"
 )
@@ -31,9 +33,16 @@ type Connector struct {
 	// fails.
 	Flows []bridgev2.LoginFlow
 	Link  func(flowID string) bridgev2.LoginProcess
+	// Groups are the conversations every member shares, as a group is (IsShared); every other chat is one account's
+	// own. A chat's key names its account either way, as bridgev2's SplitPortals requires.
+	Groups []networkid.PortalID
 
 	bridge *bridgev2.Bridge
 }
+
+// IsShared reports whether the conversation id names is one of the network's groups: the network package's shared
+// fact (core/bridge.Network's IsShared), which the network's keys no longer tell.
+func (n *Connector) IsShared(id networkid.PortalID) bool { return slices.Contains(n.Groups, id) }
 
 var (
 	_ bridgev2.NetworkConnector        = (*Connector)(nil)
