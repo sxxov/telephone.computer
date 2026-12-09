@@ -17,6 +17,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"go.mau.fi/util/exhttp"
@@ -215,16 +216,15 @@ func isSignedOut(state status.BridgeStateEvent) bool {
 	return false
 }
 
-// SendMessageStatus records what became of the user's message on the network: a send from this device, which the
-// network took or refused (writeSendOutcome); or a delivery receipt, the recipient's device having the message.
+// SendMessageStatus records what became of the user's message on the network: a send from this device, named by the
+// event id it went under, its row's command id, which the network took or refused (writeSendOutcome); or a delivery receipt, the recipient's device having the message.
 func (c *Connector) SendMessageStatus(ctx context.Context, ms *bridgev2.MessageStatus,
 	evt *bridgev2.MessageStatusEventInfo,
 ) {
-	part, ok := parseEventID(evt.SourceEventID)
-	if ok && part.kind == sendIDKind {
+	if strings.HasPrefix(string(evt.SourceEventID), database.TxnMXIDPrefix) {
 		var waits networkid.UserLoginID
 		err := c.commitThenDeleteStaged(ctx, c.write, "send status", func(q *coredb.Queries) ([]string, error) {
-			staged, login, err := writeSendOutcome(ctx, q, part, ms, evt.NewEventID)
+			staged, login, err := writeSendOutcome(ctx, q, evt.SourceEventID, ms, evt.NewEventID)
 			waits = login
 			return []string{staged}, err
 		})
@@ -237,6 +237,7 @@ func (c *Connector) SendMessageStatus(ctx context.Context, ms *bridgev2.MessageS
 		}
 		return
 	}
+	part, ok := parseEventID(evt.SourceEventID)
 	if !ok || part.kind != partIDKind || ms.Status != event.MessageStatusSuccess || len(ms.DeliveredTo) == 0 {
 		return
 	}
@@ -473,7 +474,9 @@ func Stop(br *bridgev2.Bridge) {
 // besides Connected and Backfilling in which its client's connection is up (LiveState; nil for none), and which
 // conversations every member shares (IsShared; nil for none).
 type Network struct {
-	Connector bridgev2.NetworkConnector
+	// Connector names each send before the network takes it, so the outbox keeps that name and a repeat of the send
+	// reaches the chat once: a network that cannot does not run in the core.
+	Connector bridgev2.TransactionIDGeneratingNetwork
 	Config    *bridgeconfig.BridgeConfig
 	Probe     Probe
 	Dial      *exhttp.ClientSettings

@@ -240,8 +240,9 @@ func (b *bridged) readChatRows(ctx context.Context, key networkid.PortalKey) (ro
 			return err
 		}
 		for i := range r.parts {
-			// The row's own ids and seq are the store's; a case names a part by its network ids.
-			r.parts[i].Rowid, r.parts[i].ChatID, r.parts[i].Seq = 0, 0, 0
+			// The row's own ids and seq are the store's, and a send's command id its network's, random; a case names a
+			// part by its network ids.
+			r.parts[i].Rowid, r.parts[i].ChatID, r.parts[i].Seq, r.parts[i].CommandID = 0, 0, 0, sql.NullString{}
 		}
 		if r.reactions, err = q.ListChatReactions(ctx, r.chat.ID); err != nil {
 			return err

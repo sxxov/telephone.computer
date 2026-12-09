@@ -12,6 +12,7 @@ bridge.cleanup_on_logout.manual.relayed: nothing -> ""
 bridge.cleanup_on_logout.manual.shared_has_users: nothing -> ""
 bridge.cleanup_on_logout.manual.shared_no_users: nothing -> ""
 bridge.command_prefix: '!wa' -> ""
+bridge.deduplicate_matrix_messages: false -> true
 bridge.kick_matrix_users: true -> false
 bridge.mute_only_on_create: true -> false
 bridge.outgoing_message_re_id: false -> true

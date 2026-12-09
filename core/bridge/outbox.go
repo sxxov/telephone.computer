@@ -94,8 +94,8 @@ func BuildOutboxPart(part store.MessagePart) OutboxPart {
 
 // SendViaOutbox writes text as a pending row of chat at once, claimed by the outbox, with the chat moved to the top and
 // read up to the row (writeOwnPart) and its draft removed in the same transaction, since the send is what the user
-// drafted there, then queues its message event under the row's
-// event id (formatSendEventID), and returns the row's rowid. The row's status moves as the network answers
+// drafted there, then queues its message event under the event id its network mints for it (generateSendEventID), which the
+// row keeps as its command id, and returns the row's rowid. The row's status moves as the network answers
 // (writeSendOutcome), which lets the claim go; a claim the process dies holding makes the send unknown at the next
 // start (store.Open). A send bridgev2 did not take leaves the row pending and unclaimed, and
 // returns the error.
@@ -125,6 +125,7 @@ func (c *Connector) SendViaOutbox(ctx context.Context, chat int64, text OutboxTe
 		}
 	}
 	pending, waiting := store.ReadOutboxStatuses()
+	command := c.generateSendEventID(chat)
 	var rowid int64
 	var login networkid.UserLoginID
 	status := pending
@@ -159,7 +160,8 @@ func (c *Connector) SendViaOutbox(ctx context.Context, chat int64, text OutboxTe
 		}
 		rowid, err = q.InsertMessage(ctx, coredb.InsertMessageParams{ChatID: chat, SortTs: text.At.UnixMilli(),
 			Sender: sender, FromMe: true, Text: body.text, MediaJson: body.media, ReplyTo: text.ReplyTo.Message,
-			ReplyToPart: formatReplyPartID(replyPart), Status: status})
+			ReplyToPart: formatReplyPartID(replyPart), Status: status,
+			CommandID: sql.NullString{String: string(command), Valid: true}})
 		if err != nil {
 			return err
 		}
@@ -183,17 +185,29 @@ func (c *Connector) SendViaOutbox(ctx context.Context, chat int64, text OutboxTe
 		c.wakeOutbox(login)
 		return rowid, nil
 	}
-	evt, err := buildMessageEvent(chat, rowid, body, text.ReplyTo, text.At)
+	evt, err := buildMessageEvent(chat, command, body, text.ReplyTo, text.At)
 	if err != nil {
 		return rowid, err
 	}
 	return rowid, c.releaseIgnoredSend(ctx, rowid, c.dispatch(ctx, evt))
 }
 
+// generateSendEventID returns a new send's event id in chat: the message id its network gives it (GenerateTransactionID),
+// under the prefix bridgev2 reads that id from. bridgev2 sends the message under that id and keeps it with the part it
+// saves, so a repeat of the event, a re-dispatch or a retry, is answered with the part already sent; and one that comes
+// before the part is saved reaches the network under the same id, for the network to drop.
+func (c *Connector) generateSendEventID(chat int64) id.EventID {
+	network := c.bridge.Network.(bridgev2.TransactionIDGeneratingNetwork)
+	return id.EventID(database.NetworkTxnMXIDPrefix +
+		string(network.GenerateTransactionID(UserID, formatChatRoomID(chat), event.EventMessage)))
+}
+
 // buildMessageEvent returns the message event of the user's send to chat, at a time, as its row holds it: its text, or
 // its file with the text as its caption (OutboxFile.buildMessageContent), replying to a part, or to none for the zero
-// OutboxPart. bridgev2 keys it by the row's event id (formatSendEventID).
-func buildMessageEvent(chat, rowid int64, body rowContent, replyTo OutboxPart, at time.Time) (*event.Event, error) {
+// OutboxPart. bridgev2 keys it by the send's event id, its row's command id (generateSendEventID).
+func buildMessageEvent(chat int64, command id.EventID, body rowContent, replyTo OutboxPart, at time.Time) (*event.Event,
+	error,
+) {
 	content := &event.MessageEventContent{MsgType: event.MsgText, Body: body.text}
 	if body.media != "" {
 		if err := json.Unmarshal([]byte(body.media), content); err != nil {
@@ -207,7 +221,7 @@ func buildMessageEvent(chat, rowid int64, body rowContent, replyTo OutboxPart, a
 	if replyTo.Message != "" {
 		content.RelatesTo = (&event.RelatesTo{}).SetReplyTo(replyTo.formatEventID(chat))
 	}
-	return &event.Event{Type: event.EventMessage, ID: formatSendEventID(chat, rowid), RoomID: formatChatRoomID(chat),
+	return &event.Event{Type: event.EventMessage, ID: command, RoomID: formatChatRoomID(chat),
 		Timestamp: at.UnixMilli(), Content: event.Content{Parsed: content}}, nil
 }
 
@@ -252,6 +266,10 @@ func releaseFromOutbox(ctx context.Context, q *coredb.Queries, rowid int64) (str
 func isIgnored(res bridgev2.EventHandlingResult) bool {
 	return res.Ignored && res.EventID == "" || !res.Success && !res.Queued && res.Error == nil
 }
+
+// errUnnamedRow is a send's row that keeps no event id to send it under (generateSendEventID): sending it under a new one
+// could send it twice.
+var errUnnamedRow = errors.New("a send's row keeps no command id")
 
 // errHeld ends a flush whose login the outbox holds again (outboxHolds).
 var errHeld = errors.New("the outbox holds the login's sends")
@@ -356,8 +374,12 @@ func (c *Connector) flushWaitingSends(ctx context.Context, login networkid.UserL
 				}
 				return false
 			}
-			evt, err := buildMessageEvent(send.ChatID, send.Rowid, rowContent{text: send.Text, media: send.MediaJson},
+			evt, err := buildMessageEvent(send.ChatID, id.EventID(send.CommandID.String),
+				rowContent{text: send.Text, media: send.MediaJson},
 				OutboxPart{Message: send.ReplyTo, Part: send.ReplyToPart.String}, time.UnixMilli(send.SortTs))
+			if err == nil && !send.CommandID.Valid {
+				err = errUnnamedRow
+			}
 			if err != nil {
 				// A row this side wrote that does not read back: no dispatch can send it.
 				c.log.ErrorContext(ctx, "a waiting send was not dispatched", logging.Attr.LogErrClass(err))

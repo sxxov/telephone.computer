@@ -6,6 +6,7 @@ package network
 
 import (
 	"context"
+	"crypto/rand"
 	"errors"
 	"slices"
 
@@ -14,6 +15,7 @@ import (
 	"maunium.net/go/mautrix/bridgev2/database"
 	"maunium.net/go/mautrix/bridgev2/networkid"
 	"maunium.net/go/mautrix/bridgev2/status"
+	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
 )
 
@@ -45,8 +47,9 @@ type Connector struct {
 func (n *Connector) IsShared(id networkid.PortalID) bool { return slices.Contains(n.Groups, id) }
 
 var (
-	_ bridgev2.NetworkConnector        = (*Connector)(nil)
-	_ bridgev2.NetworkResettingNetwork = (*Connector)(nil)
+	_ bridgev2.NetworkConnector               = (*Connector)(nil)
+	_ bridgev2.NetworkResettingNetwork        = (*Connector)(nil)
+	_ bridgev2.TransactionIDGeneratingNetwork = (*Connector)(nil)
 )
 
 func (n *Connector) Init(br *bridgev2.Bridge) { n.bridge = br }
@@ -89,6 +92,12 @@ func (n *Connector) CreateLogin(_ context.Context, _ *bridgev2.User, flowID stri
 func (n *Connector) GetBridgeInfoVersion() (int, int) { return 1, 1 }
 
 func (n *Connector) ResetHTTPTransport() {}
+
+// GenerateTransactionID names a send before the network takes it, as every network the core runs does: random, as
+// WhatsApp's are, so two bridges a test opens over one store never mint the same.
+func (n *Connector) GenerateTransactionID(id.UserID, id.RoomID, event.Type) networkid.RawTransactionID {
+	return networkid.RawTransactionID("txn-" + rand.Text())
+}
 
 func (n *Connector) ResetNetworkConnections() {
 	if n.Reset != nil {

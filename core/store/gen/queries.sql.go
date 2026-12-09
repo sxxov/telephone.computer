@@ -347,7 +347,7 @@ func (q *Queries) FindNextUpload(ctx context.Context, keys string) (int64, error
 }
 
 const findNextWaitingSend = `-- name: FindNextWaitingSend :one
-SELECT m.rowid, m.chat_id, m.sort_ts, m.text, m.media_json, m.reply_to, m.reply_to_part
+SELECT m.rowid, m.chat_id, m.sort_ts, m.text, m.media_json, m.reply_to, m.reply_to_part, m.command_id
 FROM outbox AS o
 JOIN message AS m ON m.rowid = o.message_rowid
 JOIN chat AS c ON c.id = m.chat_id
@@ -371,6 +371,7 @@ type FindNextWaitingSendRow struct {
 	MediaJson   string
 	ReplyTo     string
 	ReplyToPart sql.NullString
+	CommandID   sql.NullString
 }
 
 // FindNextWaitingSend returns the first send, in the order the user made them, that waits for an account to connect.
@@ -385,6 +386,7 @@ func (q *Queries) FindNextWaitingSend(ctx context.Context, arg FindNextWaitingSe
 		&i.MediaJson,
 		&i.ReplyTo,
 		&i.ReplyToPart,
+		&i.CommandID,
 	)
 	return i, err
 }
@@ -428,6 +430,23 @@ func (q *Queries) FindOwnSender(ctx context.Context, chatID int64) (string, erro
 	var sender string
 	err := row.Scan(&sender)
 	return sender, err
+}
+
+const findSendByCommandID = `-- name: FindSendByCommandID :one
+SELECT rowid, chat_id FROM message WHERE command_id = ?1
+`
+
+type FindSendByCommandIDRow struct {
+	Rowid  int64
+	ChatID int64
+}
+
+// FindSendByCommandID returns the row of the send from this device whose outbox command is command_id.
+func (q *Queries) FindSendByCommandID(ctx context.Context, commandID sql.NullString) (FindSendByCommandIDRow, error) {
+	row := q.db.QueryRowContext(ctx, findSendByCommandID, commandID)
+	var i FindSendByCommandIDRow
+	err := row.Scan(&i.Rowid, &i.ChatID)
+	return i, err
 }
 
 const forgetCopiesOf = `-- name: ForgetCopiesOf :exec

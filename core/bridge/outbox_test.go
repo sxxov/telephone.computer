@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"sync"
 	"syscall"
 	"testing"
@@ -22,6 +23,7 @@ import (
 	"maunium.net/go/mautrix/bridgev2/networkid"
 	"maunium.net/go/mautrix/bridgev2/status"
 	"maunium.net/go/mautrix/event"
+	"maunium.net/go/mautrix/id"
 
 	corev1 "telephone.computer/core/api/gen/core/v1"
 	"telephone.computer/core/harness/network"
@@ -178,6 +180,76 @@ func TestASendFromThisDeviceEndsAsTheNetworkAnswered(t *testing.T) {
 			}
 		})
 	}
+}
+
+// A send goes under the id its network names it by from the tap, which its row keeps as its command id: the network
+// takes that id, and the same row dispatched again is answered with the part already sent, reaching the network no
+// second time and leaving the row sent.
+func TestASendDispatchedTwiceReachesTheNetworkOnce(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		// took are the ids the network took the user's sends under, in turn. bridgev2 hands each send to the client in the
+		// call that queues it.
+		var took []networkid.RawTransactionID
+		b, err := start(t.Context(), coreSQLite.Open(t), network.Database.Open(t), &world{
+			send: func(msg *bridgev2.MatrixMessage) (*bridgev2.MatrixMessageResponse, error) {
+				took = append(took, msg.InputTransactionID)
+				return &bridgev2.MatrixMessageResponse{DB: &database.Message{ID: networkid.MessageID(msg.InputTransactionID),
+					SenderID: me.Sender, Timestamp: deriveEventTime(9)}}, nil
+			}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(b.bridge.Stop)
+		if err := b.send(makeMessage(dm, "m1", alice, 1, makeText("hi"))); err != nil {
+			t.Fatal(err)
+		}
+		before, err := b.readChatRows(t.Context(), dm)
+		if err != nil {
+			t.Fatal(err)
+		}
+		rowid, err := b.matrix.SendViaOutbox(t.Context(), before.chat.ID, OutboxText{Body: "hello", At: deriveEventTime(9)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		readRow := func() coredb.Message {
+			var parts []coredb.Message
+			if err := b.store.Read(t.Context(), func(q *coredb.Queries) (err error) {
+				parts, err = q.ListChatParts(t.Context(), before.chat.ID)
+				return err
+			}); err != nil {
+				t.Fatal(err)
+			}
+			for _, part := range parts {
+				if part.Rowid == rowid {
+					return part
+				}
+			}
+			t.Fatalf("no row %d", rowid)
+			return coredb.Message{}
+		}
+		sent := readRow()
+		again, err := buildMessageEvent(before.chat.ID, id.EventID(sent.CommandID.String), rowContent{text: sent.Text},
+			OutboxPart{}, time.UnixMilli(sent.SortTs))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := b.matrix.releaseIgnoredSend(t.Context(), rowid, b.matrix.dispatch(t.Context(), again)); err != nil {
+			t.Errorf("the second dispatch answered %v; want the part already sent", err)
+		}
+		row := readRow()
+		command, named := strings.CutPrefix(row.CommandID.String, database.NetworkTxnMXIDPrefix)
+		if !named || len(took) != 1 || took[0] != networkid.RawTransactionID(command) {
+			t.Errorf("the network took %q for the row's command id %q; want it once, under that id", took,
+				row.CommandID.String)
+		}
+		if row.Status != corev1.MessageStatus_MESSAGE_STATUS_SENT || row.SourceID.String != command {
+			t.Errorf("the row is %v as %q; want sent as %q", row.Status, row.SourceID.String, command)
+		}
+		if logged := b.errors.String(); logged != "" {
+			t.Errorf("logged %s", logged)
+		}
+	})
 }
 
 // What the user writes reaches the network as written, whatever it starts with: bridgev2 takes no message in a chat
@@ -936,7 +1008,7 @@ func TestAFileSendLeavingTheOutboxDeletesItsStagedFile(t *testing.T) {
 // A send's media the outbox cannot read back from its row fails the send with an error that quotes none of it.
 func TestAnUnreadableSendsMediaFailsRedacted(t *testing.T) {
 	t.Parallel()
-	_, err := buildMessageEvent(1, 1, rowContent{media: "{" + sink.Sentinel}, OutboxPart{}, deriveEventTime(9))
+	_, err := buildMessageEvent(1, "$send", rowContent{media: "{" + sink.Sentinel}, OutboxPart{}, deriveEventTime(9))
 	if want := "send: " + sensitive.Redacted; err == nil || err.Error() != want {
 		t.Errorf("the send answered %v; want %q", err, want)
 	}

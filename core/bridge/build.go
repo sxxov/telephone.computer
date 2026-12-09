@@ -12,31 +12,29 @@ import (
 	"maunium.net/go/mautrix/event"
 )
 
-// BuildConfig is the bridgev2 configuration this side needs of every bridge:
-//   - the user, UserID, may send events and log in;
-//   - a send's part is named by the event id this side generates for it, which its row is keyed by; and a delete of
-//     a message bridgev2 never held redacts that event id, which its replies' rows name it by (OutgoingMessageReID);
-//   - a person's number reaches their row only through the tel: identifiers bridgev2 keeps (PhoneNumbersInProfile);
-//   - of a chat's tags, only those this side reads as pinned and archived are bridged (OnlyBridgeTags);
-//   - a chat's history is backfilled, up to its first MaxInitialMessages at once;
-//   - a chat is one account's view of a conversation, so each login in a group has a portal of its own (SplitPortals),
-//     which names that login as its receiver. bridgev2 refuses to turn it off once a bridge's database has run with it;
+// BuildConfig is the bridgev2 configuration this side needs of every bridge, for three reasons:
 //   - no message is a command to the bridge, so what the user writes reaches the chat as written, whatever it starts
-//     with: the empty CommandPrefix, which our carried patch to bridgev2 reads as no prefix (mautrix-go's 0003).
+//     with (the empty CommandPrefix is no prefix under our carried patch to bridgev2, mautrix-go's 0003);
+//   - every event id is stable and names its row: a part bridgev2 saves takes the id this side mints for it, and a send
+//     from this device goes under the id its network named it by at the tap, so bridgev2 answers a repeat with the
+//     part already sent;
+//   - a person's number reaches their row only through the tel: identifiers bridgev2 keeps.
 func BuildConfig() *bridgeconfig.BridgeConfig {
 	return &bridgeconfig.BridgeConfig{
-		CommandPrefix:         "",
-		Permissions:           bridgeconfig.PermissionConfig{string(UserID): {SendEvents: true, Login: true}},
-		OutgoingMessageReID:   true,
-		PhoneNumbersInProfile: true,
-		OnlyBridgeTags:        []event.RoomTag{PinnedTag, ArchiveTag},
-		Backfill:              bridgeconfig.BackfillConfig{Enabled: true, MaxInitialMessages: InitialBackfill},
-		SplitPortals:          true,
+		CommandPrefix:             "",
+		Permissions:               bridgeconfig.PermissionConfig{string(UserID): {SendEvents: true, Login: true}},
+		OutgoingMessageReID:       true,
+		DeduplicateMatrixMessages: true,
+		PhoneNumbersInProfile:     true,
+		OnlyBridgeTags:            []event.RoomTag{PinnedTag, ArchiveTag},
+		Backfill:                  bridgeconfig.BackfillConfig{Enabled: true, MaxInitialMessages: InitialBackfill},
+		// bridgev2 refuses to turn split portals off once a bridge's database has run with them.
+		SplitPortals: true,
 	}
 }
 
 // Build initializes one bridge over the network's SQLite database. The bridge owns the database once built.
-func Build(sqlite *sql.DB, matrix bridgev2.MatrixConnector, network bridgev2.NetworkConnector,
+func Build(sqlite *sql.DB, matrix bridgev2.MatrixConnector, network bridgev2.TransactionIDGeneratingNetwork,
 	config *bridgeconfig.BridgeConfig, log *slog.Logger,
 ) (*bridgev2.Bridge, error) {
 	db, err := dbutil.NewWithDB(sqlite, "sqlite3")

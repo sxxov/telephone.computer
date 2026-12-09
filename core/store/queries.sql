@@ -258,6 +258,10 @@ WHERE excluded.ts >= receipt.ts;
 -- name: ListChatReceipts :many
 SELECT * FROM receipt WHERE chat_id = ? ORDER BY reader, kind;
 
+-- FindSendByCommandID returns the row of the send from this device whose outbox command is command_id.
+-- name: FindSendByCommandID :one
+SELECT rowid, chat_id FROM message WHERE command_id = @command_id;
+
 -- MarkPartSent marks a send from this device that the network took: its row takes the network's ids and moves to
 -- sent.
 -- name: MarkPartSent :exec
@@ -340,7 +344,7 @@ SELECT EXISTS (
 
 -- FindNextWaitingSend returns the first send, in the order the user made them, that waits for an account to connect.
 -- name: FindNextWaitingSend :one
-SELECT m.rowid, m.chat_id, m.sort_ts, m.text, m.media_json, m.reply_to, m.reply_to_part
+SELECT m.rowid, m.chat_id, m.sort_ts, m.text, m.media_json, m.reply_to, m.reply_to_part, m.command_id
 FROM outbox AS o
 JOIN message AS m ON m.rowid = o.message_rowid
 JOIN chat AS c ON c.id = m.chat_id
