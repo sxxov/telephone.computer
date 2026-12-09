@@ -164,6 +164,20 @@ class LifecycleCallsTest {
         }
 
     @Test
+    fun foregroundBeforeStartAnswersDropsTheBackgroundBeforeIt() =
+        runTest {
+            val rig = Rig(backgroundScope)
+            backgroundScope.launch { rig.calls.start(StartRequest()) }
+            rig.process.moveTo(Lifecycle.State.STARTED)
+            rig.process.moveTo(Lifecycle.State.CREATED)
+            rig.process.moveTo(Lifecycle.State.STARTED)
+            runCurrent()
+            rig.core.answer("start")
+            runCurrent()
+            assertEquals(listOf("start", "foreground"), rig.core.takeHanded())
+        }
+
+    @Test
     fun nothingFollowsAFailedStart() =
         runTest {
             val rig = Rig(backgroundScope)
