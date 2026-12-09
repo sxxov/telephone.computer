@@ -70,8 +70,9 @@ func TestSeedGivesTheDevUserTheirSpaceOnce(t *testing.T) {
 	logger := logging.New(io.Discard)
 	tokens := oidc.New(config.Identity{DevKey: sensitive.NewSecret(string(key))}, time.Time{}, nil, logger)
 	bills := billing.New(config.StoreBilling{}, f, nil, nil, nil, logger)
-	ts := endpoint.Serve(services.BuildMux(f, tokens, bills, (&bucket.Landing{}).Wait, serving, push.Gateways{}, logger),
-		logger)
+	// Seeding makes no model call, so ChatService has no service behind it.
+	ts := endpoint.Serve(services.BuildMux(f, tokens, bills, nil, (&bucket.Landing{}).Wait, serving, push.Gateways{},
+		logger), logger)
 	t.Cleanup(ts.Close)
 
 	var out strings.Builder

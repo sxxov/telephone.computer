@@ -11,6 +11,7 @@ import (
 	"telephone.computer/server/api"
 	"telephone.computer/server/api/gen/api/v1/apiv1server"
 	"telephone.computer/server/billing"
+	"telephone.computer/server/chats"
 	"telephone.computer/server/config"
 	"telephone.computer/server/identity"
 	"telephone.computer/server/identity/oidc"
@@ -19,14 +20,13 @@ import (
 	"telephone.computer/server/spaces"
 	"telephone.computer/server/state"
 	"telephone.computer/shared/database"
-	apiv1 "telephone.computer/shared/gen/api/v1"
 )
 
-// BuildMux returns a mux serving every Connect service over control, and the stores' webhooks through bills. landed
-// waits for the bucket to hold control.db's writes so far, before a call that removes access answers. The other plain
-// routes, such as /healthz, are the caller's to add.
-func BuildMux(control *database.File, tokens *oidc.Checker, bills *billing.Service, landed func(context.Context) error,
-	cfg config.Config, gateways push.Gateways, logger *slog.Logger,
+// BuildMux returns a mux serving every Connect service over control, ChatService and MemoryService through windows,
+// and the stores' webhooks through bills. landed waits for the bucket to hold control.db's writes so far, before a
+// call that removes access answers. The other plain routes, such as /healthz, are the caller's to add.
+func BuildMux(control *database.File, tokens *oidc.Checker, bills *billing.Service, windows *chats.Service,
+	landed func(context.Context) error, cfg config.Config, gateways push.Gateways, logger *slog.Logger,
 ) *api.Mux {
 	mux := api.NewMux(logger, session.Gate(control))
 	ids := identity.New(control, tokens, landed, cfg.PublicURL, gateways, logger)
@@ -36,51 +36,9 @@ func BuildMux(control *database.File, tokens *oidc.Checker, bills *billing.Servi
 	api.Mount(mux, apiv1server.NewSpaceServiceHandler,
 		apiv1server.SpaceServer(spaces.New(control, landed, cfg.PaymentBypass)))
 	api.Mount(mux, apiv1server.NewBillingServiceHandler, apiv1server.BillingServer(bills))
-	api.Mount(mux, apiv1server.NewChatServiceHandler, apiv1server.ChatServer(unserved{}))
-	api.Mount(mux, apiv1server.NewMemoryServiceHandler, apiv1server.MemoryServer(unserved{}))
+	api.Mount(mux, apiv1server.NewChatServiceHandler, apiv1server.ChatServer(windows))
+	api.Mount(mux, apiv1server.NewMemoryServiceHandler, apiv1server.MemoryServer(chats.NewMemories(windows)))
 	mux.RouteWithBody(billing.AppleWebhookRoute, billing.WebhookBytesMax, http.HandlerFunc(bills.ServeAppleWebhook))
 	mux.RouteWithBody(billing.GoogleWebhookRoute, billing.WebhookBytesMax, http.HandlerFunc(bills.ServeGoogleWebhook))
 	return mux
-}
-
-// unserved refuses every ChatService and MemoryService call the gate admits as Unimplemented, which the core answers
-// by keeping the window to upload again later, and registering its chats again.
-type unserved struct{}
-
-func (unserved) UploadWindow(context.Context, apiv1server.UploadWindowRequest) (*apiv1.UploadWindowResponse, error) {
-	return nil, api.RefuseUnserved()
-}
-
-func (unserved) RegisterChats(context.Context, apiv1server.RegisterChatsRequest) (*apiv1.RegisterChatsResponse,
-	error,
-) {
-	return nil, api.RefuseUnserved()
-}
-
-func (unserved) DeleteSource(context.Context, apiv1server.DeleteSourceRequest) (*apiv1.DeleteSourceResponse, error) {
-	return nil, api.RefuseUnserved()
-}
-
-func (unserved) Remember(context.Context, apiv1server.RememberRequest) (*apiv1.RememberResponse, error) {
-	return nil, api.RefuseUnserved()
-}
-
-func (unserved) ClearMemories(context.Context, apiv1server.ClearMemoriesRequest) (*apiv1.ClearMemoriesResponse,
-	error,
-) {
-	return nil, api.RefuseUnserved()
-}
-
-func (unserved) List(context.Context, apiv1server.MemoryServiceListRequest) (*apiv1.MemoryServiceListResponse, error) {
-	return nil, api.RefuseUnserved()
-}
-
-func (unserved) BySources(context.Context, apiv1server.BySourcesRequest) (*apiv1.BySourcesResponse, error) {
-	return nil, api.RefuseUnserved()
-}
-
-func (unserved) Delete(context.Context, apiv1server.MemoryServiceDeleteRequest) (*apiv1.MemoryServiceDeleteResponse,
-	error,
-) {
-	return nil, api.RefuseUnserved()
 }

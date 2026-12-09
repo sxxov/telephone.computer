@@ -27,13 +27,13 @@ var control = templates.New(store.OpenControl)
 
 // Every method of every api.v1 service is served, behind the session gate: a call without a session finds its route,
 // and one the gate does not admit without a session, as it admits SignIn, is refused Unauthenticated before its
-// handler.
+// handler. No call reaches ChatService's handler, so it has no service behind it.
 func TestEveryServiceOfTheAPIIsMountedBehindTheGate(t *testing.T) {
 	t.Parallel()
 	logger := logging.New(io.Discard)
 	f := control.Open(t)
 	mux := services.BuildMux(f, oidc.New(config.Identity{}, time.Time{}, nil, logger),
-		billing.New(config.StoreBilling{}, f, nil, nil, nil, logger), (&bucket.Landing{}).Wait,
+		billing.New(config.StoreBilling{}, f, nil, nil, nil, logger), nil, (&bucket.Landing{}).Wait,
 		config.Config{PublicURL: "https://server.test"}, push.Gateways{}, logger)
 	ts := endpoint.Serve(mux, logger)
 	t.Cleanup(ts.Close)
@@ -74,7 +74,7 @@ func TestTheStoreWebhooksAreServedAsRoutes(t *testing.T) {
 	logger := logging.New(log)
 	f := control.Open(t)
 	mux := services.BuildMux(f, oidc.New(config.Identity{}, time.Time{}, nil, logger),
-		billing.New(config.StoreBilling{}, f, nil, nil, nil, logger), (&bucket.Landing{}).Wait,
+		billing.New(config.StoreBilling{}, f, nil, nil, nil, logger), nil, (&bucket.Landing{}).Wait,
 		config.Config{PublicURL: "https://server.test"}, push.Gateways{}, logger)
 	ts := endpoint.ServeInMemory(t, mux, logger)
 	for _, path := range []string{billing.AppleWebhookPath, billing.GoogleWebhookPath} {

@@ -18,11 +18,13 @@ import (
 	"telephone.computer/server/alert"
 	"telephone.computer/server/api"
 	"telephone.computer/server/billing"
+	"telephone.computer/server/chats"
 	"telephone.computer/server/config"
 	"telephone.computer/server/deferred"
 	serverv1 "telephone.computer/server/gen/server/v1"
 	"telephone.computer/server/identity"
 	"telephone.computer/server/identity/oidc"
+	"telephone.computer/server/llm"
 	"telephone.computer/server/push"
 	"telephone.computer/server/push/apns"
 	"telephone.computer/server/push/fcm"
@@ -77,9 +79,11 @@ func Run(ctx context.Context, cfg config.Config, logger *slog.Logger, ready func
 	if err := identity.RequeueErasure(ctx, data.Control, data.Unfinished, boot); err != nil {
 		return err
 	}
-	// The server's one Tenants, which server/chats takes too once it mounts: an erasure closes a deleted user's file in
-	// it to every holder.
+	// The server's one Tenants, which server/chats takes too: an erasure closes a deleted user's file in it to every
+	// holder.
 	erasure := identity.NewErasure(data.Control, data.Tenants, copies.Erase)
+	models := llm.New(&http.Client{Transport: llm.NewTransport()}, cfg.OpenAIKey, chats.NewLedger(data.Control, logger))
+	windows := chats.New(data.Control, data.Tenants, boot, models, copies, logger)
 
 	client := &http.Client{Transport: direct.NewTransport()}
 	tokens := oidc.New(cfg.Identity, restoredAt, client, logger)
@@ -96,7 +100,7 @@ func Run(ctx context.Context, cfg config.Config, logger *slog.Logger, ready func
 		}
 	}
 	gateways := configureGateways(cfg)
-	mux := services.BuildMux(data.Control, tokens, bills, copies.AwaitLanded, cfg, gateways, logger)
+	mux := services.BuildMux(data.Control, tokens, bills, windows, copies.AwaitLanded, cfg, gateways, logger)
 	mux.RouteWithoutBody("GET /healthz", api.ServeHealthz(data.ReadMarker, boot, func() string { return copies.ReadStatus().String() }, logger))
 	bells := push.NewBells(data.Control, gateways)
 	mux.RouteWithBody(push.Route, push.RelayBytesMax, bells.MakeRelay())

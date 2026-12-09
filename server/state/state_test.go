@@ -59,7 +59,8 @@ func mountMux(f *database.File) *api.Mux {
 	logger := logging.New(io.Discard)
 	tokens := oidc.New(config.Identity{}, time.Time{}, nil, logger)
 	bills := billing.New(config.StoreBilling{}, f, nil, nil, nil, logger)
-	return services.BuildMux(f, tokens, bills, (&bucket.Landing{}).Wait, serving, push.Gateways{}, logger)
+	// No test here uploads a window, so ChatService has no service behind it.
+	return services.BuildMux(f, tokens, bills, nil, (&bucket.Landing{}).Wait, serving, push.Gateways{}, logger)
 }
 
 // startServer serves mountMux(f) on loopback, as the server serves it; the caller closes it.

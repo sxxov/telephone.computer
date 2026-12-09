@@ -61,11 +61,6 @@ const ReadHeaderTimeout = 5 * time.Second
 // errInternal is all a call answers that panicked or failed on the server's side.
 var errInternal = errors.New("internal error")
 
-// RefuseUnserved gives each unserved call its own Connect error because its metadata is mutable.
-func RefuseUnserved() error {
-	return connect.NewError(connect.CodeUnimplemented, errors.ErrUnsupported)
-}
-
 // Mux routes every request: the Connect services and the plain routes.
 type Mux struct {
 	mux    *http.ServeMux
