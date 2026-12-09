@@ -1,5 +1,8 @@
 package computer.telephone.feature.signin
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -123,5 +126,27 @@ class SignInScreenTest {
         compose.waitForIdle()
         assertEquals(listOf(BeginSignInRequest(SignInProvider.DEV, SignInVia.NATIVE, SignInPurpose.SIGN_IN)), begins)
         assertEquals(listOf<FinishSignInRequest>(FinishSignInRequest.Native()), finishes)
+    }
+
+    // The core starts the session before its answer reaches the app, so the root can leave the screen with the attempt
+    // still running; the next time the session ends, the person is offered the buttons again.
+    @Test
+    fun aSignedInAnswerLeavesNothingBehindForTheNextSignOut() {
+        val answer = CompletableDeferred<FinishSignInResponse>()
+        core.onFinishSignIn = { answer.await() }
+        val model = SignInViewModel(core)
+        var shown by mutableStateOf(true)
+        compose.setContent {
+            TelephoneTheme { if (shown) SignInScreen(model, offer) { GoogleCredentials { error("not asked") } } }
+        }
+        compose.onNodeWithText("Sign in as dev").performClick()
+        shown = false
+        compose.waitForIdle()
+        answer.complete(FinishSignInResponse.SignedIn(givenName = ""))
+        compose.waitForIdle()
+        shown = true
+        compose.waitForIdle()
+        compose.onNodeWithText("Sign in as dev").assertIsEnabled()
+        compose.onNodeWithText("Continue with Google").assertIsEnabled()
     }
 }

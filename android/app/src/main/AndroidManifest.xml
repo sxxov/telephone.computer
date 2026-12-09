@@ -9,6 +9,10 @@
     <!-- The default network's callback, whose changes become the core's NetworkChanged. -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
+    <!-- Credential Manager's library pulls in androidx.biometric, whose permissions the app never uses. -->
+    <uses-permission android:name="android.permission.USE_BIOMETRIC" tools:node="remove" />
+    <uses-permission android:name="android.permission.USE_FINGERPRINT" tools:node="remove" />
+
     <!-- No backup and no device transfer: source sessions, keys and raw history stay on this phone (C21, C102). The
          rules exclude everything for the Android versions that read them, and allowBackup covers the rest.
          tools:targetApi is the newest API level an attribute here needs: 33, for predictive back. -->

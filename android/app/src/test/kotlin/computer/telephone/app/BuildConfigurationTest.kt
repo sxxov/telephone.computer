@@ -6,7 +6,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
-class StartConfigurationTest {
+class BuildConfigurationTest {
     @Test
     fun startCarriesTheDeviceTheBuildsClientIdAndTheDevKey() {
         val request = makeStartRequest("https://server.test", "Pixel 8", "web-client", "dev-key")

@@ -621,8 +621,7 @@ type appInput struct {
 var appInputs = []appInput{
 	{
 		variable: serverVariable, plistKey: "TelephoneServer", field: "SERVER_URL",
-		lines: []string{`buildConfigField("String", "SERVER_URL", ` +
-			`"\"${providers.environmentVariable("` + serverVariable + `").get()}\"")`},
+		lines:   []string{`buildConfigField("String", "SERVER_URL", quoteInput("` + serverVariable + `"))`},
 		reading: "the one field that reads " + serverVariable + " alone",
 	},
 	{

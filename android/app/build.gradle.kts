@@ -20,7 +20,7 @@ android {
         manifestPlaceholders["label"] = "telephone v3"
         // The server the core will talk to, from mise.toml's [env]: staging, or the local server under dev:android.
         // It is the core's alone, as Start's serverUrl: the core is the only server client (RFC 5.7).
-        buildConfigField("String", "SERVER_URL", "\"${providers.environmentVariable("TELEPHONE_SERVER").get()}\"")
+        buildConfigField("String", "SERVER_URL", quoteInput("TELEPHONE_SERVER"))
         // The local dev server's sign-in key, which the app hands the core's Start (devSignInKey): none here, so every
         // build type but debug, the benchmark one the application convention makes from release included, holds none.
         buildConfigField("String", "DEV_SIGN_IN_KEY", "\"\"")

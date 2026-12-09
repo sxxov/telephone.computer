@@ -14,7 +14,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -33,21 +33,22 @@ import computer.telephone.design.system.TelephoneTheme
 import computer.telephone.design.system.Tokens
 
 // SignInScreen is the host of the sign-in the root draws while the session is signed out: it ties model's state to the
-// screen, and gives a Google tap the activity context Credential Manager's sheet needs, through credentialsOf. It makes
-// the model idle again once the root has left it.
+// screen, and gives a Google tap the activity context Credential Manager's sheet needs, through makeCredentials. It
+// makes the model idle again on entry: the root may have left the screen before the core answered a sign-in, which
+// leaves "Signing in…" behind for the next time the session ends.
 @Composable
 fun SignInScreen(
     model: SignInViewModel,
     offer: SignInOffer,
-    credentialsOf: (Context) -> GoogleCredentials = { CredentialManagerGoogle(it, offer.googleWebClientId) },
+    makeCredentials: (Context) -> GoogleCredentials = { CredentialManagerGoogle(it, offer.googleWebClientId) },
 ) {
     val state by model.state.collectAsState()
     val context = LocalContext.current
-    DisposableEffect(model) { onDispose(model::reset) }
+    LaunchedEffect(model) { model.reset() }
     SignInContent(
         state = state,
         offer = offer,
-        onContinueWithGoogle = { model.continueWithGoogle(credentialsOf(context)) },
+        onContinueWithGoogle = { model.continueWithGoogle(makeCredentials(context)) },
         onSignInAsDev = model::signInAsDev,
     )
 }

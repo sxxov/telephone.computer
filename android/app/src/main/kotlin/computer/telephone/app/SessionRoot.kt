@@ -5,22 +5,20 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import computer.telephone.core.client.CoreAPI
-import computer.telephone.core.client.SessionRow
 import computer.telephone.core.client.SessionState
-import computer.telephone.core.client.applyTo
+import computer.telephone.core.client.foldRows
 import computer.telephone.feature.signin.SignInOffer
 import computer.telephone.feature.signin.SignInScreen
 import computer.telephone.feature.signin.SignInViewModel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.mapNotNull
-import kotlinx.coroutines.flow.runningFold
 
 // observeSessionState is the core's session, as ObserveSession streams it: one row, whole or changed, read as the state
 // it holds.
 fun observeSessionState(core: CoreAPI): Flow<SessionState> =
     core
         .observeSession()
-        .runningFold(emptyList<SessionRow>()) { rows, update -> update.applyTo(rows) }
+        .foldRows()
         .mapNotNull { rows -> rows.singleOrNull()?.state }
 
 // SessionRoot is the root over a started core: it follows the session, and draws Sign In while the core has a server
