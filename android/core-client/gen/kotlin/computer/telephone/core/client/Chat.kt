@@ -526,8 +526,8 @@ data class SendAttachmentRequest(
     val chatKey: String = "",
     // What the file is sent as.
     val kind: AttachmentKind,
-    // The absolute path of the file, in the data directory Start named. The core removes it once it is sent or fails
-    // for good. It may carry the user's own file name, so it is content: the core logs the row's key instead.
+    // The absolute path of the file, in the data directory Start named. The core removes it once it has made a staged
+    // copy for the outbox. It may carry the user's own file name, so it is content: the core logs the row's key instead.
     val path: String = "",
     // The file's MIME type.
     val mimeType: String = "",

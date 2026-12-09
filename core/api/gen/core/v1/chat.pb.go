@@ -1030,8 +1030,8 @@ type SendAttachmentRequest struct {
 	ChatKey string `protobuf:"bytes,1,opt,name=chat_key,json=chatKey,proto3" json:"chat_key,omitempty"`
 	// What the file is sent as.
 	Kind AttachmentKind `protobuf:"varint,2,opt,name=kind,proto3,enum=core.v1.AttachmentKind" json:"kind,omitempty"`
-	// The absolute path of the file, in the data directory Start named. The core removes it once it is sent or fails
-	// for good. It may carry the user's own file name, so it is content: the core logs the row's key instead.
+	// The absolute path of the file, in the data directory Start named. The core removes it once it has made a staged
+	// copy for the outbox. It may carry the user's own file name, so it is content: the core logs the row's key instead.
 	Path string `protobuf:"bytes,3,opt,name=path,proto3" json:"path,omitempty"`
 	// The file's MIME type.
 	MimeType string `protobuf:"bytes,4,opt,name=mime_type,json=mimeType,proto3" json:"mime_type,omitempty"`
