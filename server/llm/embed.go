@@ -53,7 +53,7 @@ type (
 // Embed returns a vector of EmbedDims for each text, in order: one to EmbedInputsMax texts, none blank or past
 // EmbedInputBytesMax, as the caller bounds them.
 func (g *Gateway) Embed(ctx context.Context, call Call, texts []sensitive.Text) ([][]float32, error) {
-	body, err := encode(embedRequest{Model: embedModel, Input: encodeEmbed(texts), Dimensions: g.dims,
+	body, err := encode(embedRequest{Model: embedModel, Input: encodeTexts(texts), Dimensions: g.dims,
 		EncodingFormat: "float"})
 	if err != nil {
 		return nil, err

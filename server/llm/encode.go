@@ -155,7 +155,7 @@ func encodeDescribe(image Image) []wireImage {
 	return []wireImage{{Type: "input_image", ImageURL: "data:" + image.Type + ";base64," + data, Detail: "auto"}}
 }
 
-func encodeEmbed(texts []sensitive.Text) []string {
+func encodeTexts(texts []sensitive.Text) []string {
 	out := make([]string, len(texts))
 	for i, text := range texts {
 		out[i] = sensitive.RevealText(text)

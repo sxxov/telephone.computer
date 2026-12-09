@@ -70,6 +70,10 @@ func buildReplyabilitySchema() schemaObject {
 	return buildClosedSchema(schemaObject{{"targets", schemaObject{{"type", "array"}, {"items", target}}}})
 }
 
+func buildTextSchema() schemaObject {
+	return buildClosedSchema(schemaObject{{"text", schemaObject{{"type", "string"}}}})
+}
+
 // schemaObject is a JSON object whose members keep their order: a structured output's answer follows its schema's
 // order, so content comes before the fields that cite it, as in v1.
 type schemaObject []schemaMember

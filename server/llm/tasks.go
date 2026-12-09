@@ -51,7 +51,3 @@ func findStructuredTask(task Task) structuredTask {
 	}
 	return structuredTask{}
 }
-
-func buildTextSchema() schemaObject {
-	return buildClosedSchema(schemaObject{{"text", schemaObject{{"type", "string"}}}})
-}
