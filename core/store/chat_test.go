@@ -82,7 +82,7 @@ func TestTheChatsRowCarriesWhatItsBarDraws(t *testing.T) {
 				snapshot, err := receiveNext(observeChat(t, s, "chat"))
 				want := proto.CloneOf(tc.want)
 				want.Key, want.AccountKey = formatInboxKey("chat"), canon.FormatAccountKey(testNetwork, "account")
-				want.NetworkName, want.Capabilities = "Test Network", &corev1.ChatCapabilities{}
+				want.NetworkName, want.Capabilities = "Test Network", &corev1.ChatCapabilities{Send: true}
 				want.History = &corev1.ChatHistory{TotalEstimated: true, Sync: corev1.HistorySync_HISTORY_SYNC_DEFAULT}
 				if rows := snapshot.GetRows(); err != nil || !snapshot.GetSnapshot() || len(rows) != 1 ||
 					!proto.Equal(rows[0], want) {
@@ -357,8 +357,50 @@ func TestTheChatsRowCapabilitiesAreWhatItsRoomFeaturesState(t *testing.T) {
 				t.Fatal(err)
 			}
 			snapshot, err := receiveNext(observeChat(t, s, "chat"))
-			if rows := snapshot.GetRows(); err != nil || len(rows) != 1 || !proto.Equal(rows[0].GetCapabilities(), tc.want) {
-				t.Errorf("got the snapshot %v (%v), want the capabilities %v", snapshot, err, tc.want)
+			// The features say nothing of posting: a room that states no rules lets a member post.
+			want := proto.CloneOf(tc.want)
+			want.Send = true
+			if rows := snapshot.GetRows(); err != nil || len(rows) != 1 || !proto.Equal(rows[0].GetCapabilities(), want) {
+				t.Errorf("got the snapshot %v (%v), want the capabilities %v", snapshot, err, want)
+			}
+		})
+	}
+}
+
+// A chat's row says the account may post when it is in the room and its level reaches the one a message needs, and a
+// room that states no rules lets a member post, as a direct chat's does.
+func TestTheChatsRowSaysWhetherTheAccountCanPost(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		chat inboxChat
+		want bool
+	}{
+		"a room that states no rules":    {chat: inboxChat{}, want: true},
+		"a member at the level needed":   {chat: inboxChat{membership: "join", messageLevel: 50, ownLevel: 50}, want: true},
+		"a member above the level":       {chat: inboxChat{membership: "join", messageLevel: 50, ownLevel: 100}, want: true},
+		"a member below the level":       {chat: inboxChat{membership: "join", messageLevel: 50}, want: false},
+		"a member where all may post":    {chat: inboxChat{membership: "join", ownLevel: 50}, want: true},
+		"an account that left the room":  {chat: inboxChat{membership: "leave"}, want: false},
+		"an account that left at levels": {chat: inboxChat{membership: "leave", ownLevel: 100}, want: false},
+		"an account the room banned":     {chat: inboxChat{membership: "ban"}, want: false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			s := coreSQLite.Open(t)
+			tc.chat.id = "chat"
+			if err := s.Write(t.Context(), writeChats(tc.chat)); err != nil {
+				t.Fatal(err)
+			}
+			snapshot, err := receiveNext(observeChat(t, s, "chat"))
+			if rows := snapshot.GetRows(); err != nil || len(rows) != 1 || rows[0].GetCapabilities().GetSend() != tc.want {
+				t.Errorf("got the snapshot %v (%v), want send %t", snapshot, err, tc.want)
+			}
+			chat, err := s.FindChatID(t.Context(), formatInboxKey("chat"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if rights, err := s.ReadChatPostingRights(t.Context(), chat); err != nil || rights.CanPost() != tc.want {
+				t.Errorf("the chat's posting rights are %+v (%v), want may post %t", rights, err, tc.want)
 			}
 		})
 	}

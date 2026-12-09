@@ -37,6 +37,24 @@ UPDATE chat SET kind = ? WHERE id = ?;
 -- name: SetChatCapabilities :exec
 UPDATE chat SET capabilities = ? WHERE id = ?;
 
+-- SetChatMembership is the account's membership in the room, as a member event of the account states it.
+-- name: SetChatMembership :exec
+UPDATE chat SET membership = ? WHERE id = ?;
+
+-- SetChatPowerLevels is the room's power levels, as JSON, with the level a message needs and the account's own.
+-- name: SetChatPowerLevels :exec
+UPDATE chat SET power_levels = ?, message_level = ?, own_level = ? WHERE id = ?;
+
+-- ReadChatRoomRules returns what the room states of who may post: the account's membership and the power levels as
+-- JSON.
+-- name: ReadChatRoomRules :one
+SELECT membership, power_levels FROM chat WHERE id = ?;
+
+-- ReadChatPostingRights returns what decides whether the account may post in a chat: its membership, the level a
+-- message needs and the account's own.
+-- name: ReadChatPostingRights :one
+SELECT membership, message_level, own_level FROM chat WHERE id = ?;
+
 -- name: DeleteChat :exec
 DELETE FROM chat WHERE id = ?;
 
@@ -488,7 +506,7 @@ WHERE c.kind <> @space_kind AND NOT c.archived
 -- exists, and none once it is gone. Its history is the chat's history row and the messages it holds (chat.messages).
 -- name: ListChatBar :many
 SELECT c.key, c.kind = @direct_kind AS direct, c.title, c.avatar, c.muted_until, a.network, a.login_id, h.sync,
-  h.pending, h.complete, c.messages AS loaded, c.capabilities
+  h.pending, h.complete, c.messages AS loaded, c.capabilities, c.membership, c.message_level, c.own_level
 FROM chat AS c
 JOIN account AS a ON a.id = c.account_id
 JOIN history AS h ON h.chat_id = c.id

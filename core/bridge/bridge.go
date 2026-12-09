@@ -11,6 +11,7 @@ package bridge
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -280,14 +281,54 @@ func (c *Connector) ParseContentURI(_ context.Context, uri id.ContentURIString) 
 	return media, nil
 }
 
-// GetPowerLevels answers the defaults: nobody acts in these rooms through Matrix but bridgev2 itself.
-func (c *Connector) GetPowerLevels(context.Context, id.RoomID) (*event.PowerLevelsEventContent, error) {
-	return &event.PowerLevelsEventContent{}, nil
+// botPowerLevel is the level bridgev2 gives the bridge bot in every room it makes (portal.go's createMatrixRoom): the
+// bot changes the room's rules as the source does, so no change is refused for want of a level.
+const botPowerLevel = 9001
+
+// GetPowerLevels answers a room's power levels as they stand (readRoomRules), with the bridge bot at its level, so a
+// change the source states in part reaches bridgev2 as a difference from them: an announcement group made open again
+// states the level a message needs alone.
+func (c *Connector) GetPowerLevels(ctx context.Context, room id.RoomID) (*event.PowerLevelsEventContent, error) {
+	levels := &event.PowerLevelsEventContent{}
+	if chat, ok := parseChatRoomID(room); ok {
+		_, stored, err := c.readRoomRules(ctx, chat)
+		if err != nil {
+			return nil, fmt.Errorf("get power levels: %w", err)
+		}
+		if err := json.Unmarshal([]byte(stored), levels); err != nil {
+			return nil, fmt.Errorf("get power levels: %w", err)
+		}
+	}
+	levels.EnsureUserLevel(botID, botPowerLevel)
+	return levels, nil
 }
 
-// GetMembers knows no members: rooms here keep no member list.
-func (c *Connector) GetMembers(context.Context, id.RoomID) (map[id.UserID]*event.MemberEventContent, error) {
-	return map[id.UserID]*event.MemberEventContent{}, nil
+// GetMembers answers the user's membership of a room as it stands, and no one else's: ghosts have none here. A sync of
+// the room's members then leaves a user who is in the room alone, instead of inviting them and joining them again.
+func (c *Connector) GetMembers(ctx context.Context, room id.RoomID) (map[id.UserID]*event.MemberEventContent, error) {
+	members := map[id.UserID]*event.MemberEventContent{}
+	if chat, ok := parseChatRoomID(room); ok {
+		membership, _, err := c.readRoomRules(ctx, chat)
+		if err != nil {
+			return nil, fmt.Errorf("get members: %w", err)
+		}
+		members[UserID] = &event.MemberEventContent{Membership: membership}
+	}
+	return members, nil
+}
+
+// readRoomRules returns the user's membership of a chat's room and its power levels, as JSON, as the room last stated
+// them. A chat that is gone has the room of one that states none.
+func (c *Connector) readRoomRules(ctx context.Context, chat int64) (membership event.Membership, levels string, err error) {
+	err = c.store.Read(ctx, func(q *coredb.Queries) error {
+		rules, err := q.ReadChatRoomRules(ctx, chat)
+		membership, levels = event.Membership(rules.Membership), rules.PowerLevels
+		return err
+	})
+	if errors.Is(err, sql.ErrNoRows) {
+		return event.MembershipJoin, "{}", nil
+	}
+	return membership, levels, err
 }
 
 func (c *Connector) GetMemberInfo(context.Context, id.RoomID, id.UserID) (*event.MemberEventContent, error) {

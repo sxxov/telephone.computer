@@ -8,10 +8,11 @@ import (
 
 // BuildChatCapabilities returns what features let the user do in a chat, as the apps draw it and the core gates a
 // send by it. A capability the source states at most as unsupported is false, and so is every one it does not state:
-// the zero level is mautrix's Unsupported. The features carry nothing about whether the account may post in the chat
-// (the source sets that in the room's power levels), so Send stays false until the Matrix side keeps them.
-func BuildChatCapabilities(features *event.RoomFeatures) *corev1.ChatCapabilities {
+// the zero level is mautrix's Unsupported. The features carry nothing about whether the account may post in the chat,
+// which the source sets in the room (its membership and power levels), so Send is what rights say.
+func BuildChatCapabilities(features *event.RoomFeatures, rights PostingRights) *corev1.ChatCapabilities {
 	return &corev1.ChatCapabilities{
+		Send:              rights.CanPost(),
 		Reply:             features.Reply.Partial(),
 		Edit:              features.Edit.Partial(),
 		DeleteForEveryone: features.Delete.Partial(),

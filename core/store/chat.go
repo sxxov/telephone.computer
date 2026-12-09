@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"maunium.net/go/mautrix/bridgev2/database"
+	"maunium.net/go/mautrix/event"
 
 	corev1 "telephone.computer/core/api/gen/core/v1"
 	coredb "telephone.computer/core/store/gen"
@@ -78,7 +79,9 @@ func buildChatRow(chat coredb.ListChatBarRow, funded bool, networks map[string]s
 	return &corev1.ChatRow{Key: chat.Key, Title: chat.Title, Initials: deriveInitials(chat.Title), Avatar: chat.Avatar,
 		AccountKey: canon.FormatAccountKey(chat.Network, chat.LoginID), NetworkName: networks[chat.Network],
 		Kind: classifyChat(chat.Direct), Muted: !findChatMuteEnd(chat.MutedUntil, now).IsZero(),
-		Capabilities: BuildChatCapabilities(features), History: buildChatHistory(chat, funded)}, nil
+		Capabilities: BuildChatCapabilities(features, PostingRights{Membership: event.Membership(chat.Membership),
+			MessageLevel: int(chat.MessageLevel), OwnLevel: int(chat.OwnLevel)}),
+		History: buildChatHistory(chat, funded)}, nil
 }
 
 // buildChatHistory returns the history ring's numbers (RFC §6.4): the messages the chat holds, those its network has

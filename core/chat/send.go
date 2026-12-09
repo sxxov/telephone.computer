@@ -19,12 +19,17 @@ var errReplyNotHeld = errors.New("send: the message replied to is not one the ch
 
 // Send writes the user's text as a pending row of the chat its key names, which the outbox sends to its network
 // (bridge's SendViaOutbox), replying to the row reply_to_key names, if any, and answers the row's key. A key that
-// names no chat fails with store.ErrNoChat, and a reply to a row the network does not hold with errReplyNotHeld. A text
-// longer than the chat's room features allow is refused, with nothing written.
+// names no chat fails with store.ErrNoChat, and a reply to a row the network does not hold with errReplyNotHeld. A chat
+// the account may not post in is refused before anything else, and so is a text longer than the chat's room features
+// allow, with nothing written.
 func (s *Service) Send(ctx context.Context, req *corev1.SendRequest) (*corev1.SendResponse, error) {
 	target, err := s.findSendTarget(ctx, req.GetChatKey(), req.GetReplyToKey())
 	if err != nil {
 		return nil, err
+	}
+	if !target.mayPost {
+		return &corev1.SendResponse{Outcome: &corev1.SendResponse_Refused_{
+			Refused: &corev1.SendResponse_Refused{Reason: corev1.SendRefusal_SEND_REFUSAL_CHAT_READ_ONLY}}}, nil
 	}
 	if limit := target.features.MaxTextLength; limit > 0 && utf8.RuneCountInString(req.GetText()) > limit {
 		return &corev1.SendResponse{Outcome: &corev1.SendResponse_Refused_{
@@ -39,12 +44,13 @@ func (s *Service) Send(ctx context.Context, req *corev1.SendRequest) (*corev1.Se
 		Key: store.FormatTimelineKey(rowid)}}}, nil
 }
 
-// sendTarget is where a send goes: the network's Matrix side, its chat's id, what the chat's source says it allows, and
-// the part it replies to, or the zero OutboxPart.
+// sendTarget is where a send goes: the network's Matrix side, its chat's id, what the chat's source says it allows,
+// whether the account may post there, and the part it replies to, or the zero OutboxPart.
 type sendTarget struct {
 	matrix   *bridge.Connector
 	chat     int64
 	features *event.RoomFeatures
+	mayPost  bool
 	replyTo  bridge.OutboxPart
 }
 
@@ -62,6 +68,11 @@ func (s *Service) findSendTarget(ctx context.Context, chatKey, replyToKey string
 	if target.features, err = st.ReadChatFeatures(ctx, target.chat); err != nil {
 		return sendTarget{}, err
 	}
+	rights, err := st.ReadChatPostingRights(ctx, target.chat)
+	if err != nil {
+		return sendTarget{}, err
+	}
+	target.mayPost = rights.CanPost()
 	if replyToKey != "" {
 		part, err := st.ReadMessagePart(ctx, replyToKey)
 		if err != nil {

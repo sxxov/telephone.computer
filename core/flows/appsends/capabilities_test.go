@@ -19,8 +19,8 @@ func TestAChatsRowSaysWhatItsSourceAllowsAndASendBeyondItIsRefused(t *testing.T)
 	synctest.Test(t, func(t *testing.T) {
 		a := startAppSends(t, entries)
 		chat := a.core.Services.Chat
-		wantCaps := &corev1.ChatCapabilities{Reply: true, Edit: true, DeleteForEveryone: true, React: true, Attach: true,
-			Voice: true, MaxTextLength: 65536}
+		wantCaps := &corev1.ChatCapabilities{Send: true, Reply: true, Edit: true, DeleteForEveryone: true,
+			React: true, Attach: true, Voice: true, MaxTextLength: 65536}
 		if got := app.ReadChat(t, chat, a.chat).GetCapabilities(); !proto.Equal(got, wantCaps) {
 			t.Errorf("the chat's capabilities are %v, want %v", got, wantCaps)
 		}

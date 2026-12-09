@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"slices"
 	"time"
 
 	"go.mau.fi/util/ptr"
@@ -106,8 +107,9 @@ func (i *intent) SendMessage(ctx context.Context, room id.RoomID, evtType event.
 	return &mautrix.RespSendEvent{EventID: evtID}, nil
 }
 
-// SendState writes the room state a chat keeps: its title, avatar, kind and capabilities.
-func (i *intent) SendState(ctx context.Context, room id.RoomID, evtType event.Type, _ string, content *event.Content,
+// SendState writes the room state a chat keeps: its title, avatar, kind, capabilities, power levels, and the user's own
+// membership.
+func (i *intent) SendState(ctx context.Context, room id.RoomID, evtType event.Type, stateKey string, content *event.Content,
 	_ time.Time,
 ) (*mautrix.RespSendEvent, error) {
 	chat, ok := parseChatRoomID(room)
@@ -115,7 +117,7 @@ func (i *intent) SendState(ctx context.Context, room id.RoomID, evtType event.Ty
 		return nil, fmt.Errorf("send state: %w", errNotOurs)
 	}
 	var state roomState
-	if err := state.readEvent(evtType, content.Parsed); err != nil {
+	if err := state.readEvent(evtType, stateKey, content.Parsed); err != nil {
 		return nil, fmt.Errorf("send state: %w", err)
 	}
 	err := i.c.write(ctx, "send state", func(q *coredb.Queries) error { return state.write(ctx, q, chat) })
@@ -298,9 +300,20 @@ func (i *intent) CreateRoom(ctx context.Context, req *mautrix.ReqCreateRoom) (id
 	}
 	var state roomState
 	for _, evt := range req.InitialState {
-		if err := state.readEvent(evt.Type, evt.Content.Parsed); err != nil {
+		if err := state.readEvent(evt.Type, ptr.Val(evt.StateKey), evt.Content.Parsed); err != nil {
 			return "", fmt.Errorf("create room: %w", err)
 		}
+	}
+	// The room's power levels are no initial state: bridgev2 hands them over as an override, and the members it joins
+	// as the invited, so the user is in the room when they are among them.
+	if req.PowerLevelOverride != nil {
+		if err := state.readPowerLevels(req.PowerLevelOverride); err != nil {
+			return "", fmt.Errorf("create room: %w", err)
+		}
+	}
+	state.membership = new(event.MembershipLeave)
+	if slices.Contains(req.Invite, UserID) || slices.Contains(req.BeeperInitialMembers, UserID) {
+		state.membership = new(event.MembershipJoin)
 	}
 	network := i.c.readNetworkID()
 	var chat int64
@@ -316,7 +329,10 @@ func (i *intent) CreateRoom(ctx context.Context, req *mautrix.ReqCreateRoom) (id
 			Capabilities: cmp.Or(ptr.Val(state.capabilities), "{}"),
 			Shared:       key.Receiver == "",
 		})
-		return err
+		if err != nil {
+			return err
+		}
+		return state.writeRules(ctx, q, chat)
 	})
 	if err != nil {
 		return "", err

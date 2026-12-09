@@ -14,7 +14,7 @@ import (
 
 // Send is a message a companion sent, as the fake took it: its id, where it went and its type, and the message the
 // account's phone opened, which the companion encrypted for its own devices; nil when the fake keeps no phone of the
-// companion's account.
+// companion's account, and for a message to a group, whose sender keys the fake does not keep.
 type Send struct {
 	ID      types.MessageID
 	To      types.JID
@@ -50,7 +50,7 @@ func (s *Server) acceptSend(open *session, node *waBinary.Node) (waBinary.Node, 
 	s.mu.Lock()
 	companion := s.companions[open.jid]
 	s.mu.Unlock()
-	if companion != nil {
+	if companion != nil && sent.To.Server != types.GroupServer {
 		message, err := companion.open(node)
 		if err != nil {
 			return waBinary.Node{}, fmt.Errorf("the phone opening message %s: %w", sent.ID, err)

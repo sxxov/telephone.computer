@@ -33,6 +33,10 @@ type inboxChat struct {
 	id, kind, title, avatar string
 	// features is the chat's stored room features, as JSON, or "" for none stated.
 	features string
+	// membership is the user's membership of the chat's room, or "" for the room that states none; messageLevel and
+	// ownLevel are the level a message needs there and the user's own.
+	membership             string
+	messageLevel, ownLevel int64
 	// messages are written in order, into this chat; the newest's time is the chat's last activity.
 	messages []coredb.InsertMessageParams
 	// deleted deletes every message for everyone once it is written, as MarkPartDeleted does.
@@ -86,9 +90,25 @@ func writeChats(chats ...inboxChat) func(*coredb.Queries) error {
 			if err := applyChatMarks(ctx, q, chat, c); err != nil {
 				return err
 			}
+			if err := applyChatRules(ctx, q, chat, c); err != nil {
+				return err
+			}
 		}
 		return nil
 	}
+}
+
+func applyChatRules(ctx context.Context, q *coredb.Queries, id int64, c inboxChat) error {
+	if c.membership != "" {
+		if err := q.SetChatMembership(ctx, coredb.SetChatMembershipParams{ID: id, Membership: c.membership}); err != nil {
+			return err
+		}
+	}
+	if c.messageLevel == 0 && c.ownLevel == 0 {
+		return nil
+	}
+	return q.SetChatPowerLevels(ctx, coredb.SetChatPowerLevelsParams{ID: id, PowerLevels: "{}",
+		MessageLevel: c.messageLevel, OwnLevel: c.ownLevel})
 }
 
 func applyChatMarks(ctx context.Context, q *coredb.Queries, id int64, c inboxChat) error {

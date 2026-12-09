@@ -38,6 +38,10 @@ type Chat struct {
 	Capabilities string
 	Shared       bool
 	Messages     int64
+	Membership   string
+	PowerLevels  string
+	MessageLevel int64
+	OwnLevel     int64
 }
 
 type Draft struct {

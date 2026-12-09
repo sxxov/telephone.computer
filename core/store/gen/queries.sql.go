@@ -666,7 +666,7 @@ func (q *Queries) InsertUpload(ctx context.Context, arg InsertUploadParams) erro
 
 const listChatBar = `-- name: ListChatBar :many
 SELECT c.key, c.kind = ?1 AS direct, c.title, c.avatar, c.muted_until, a.network, a.login_id, h.sync,
-  h.pending, h.complete, c.messages AS loaded, c.capabilities
+  h.pending, h.complete, c.messages AS loaded, c.capabilities, c.membership, c.message_level, c.own_level
 FROM chat AS c
 JOIN account AS a ON a.id = c.account_id
 JOIN history AS h ON h.chat_id = c.id
@@ -691,6 +691,9 @@ type ListChatBarRow struct {
 	Complete     bool
 	Loaded       int64
 	Capabilities string
+	Membership   string
+	MessageLevel int64
+	OwnLevel     int64
 }
 
 // ListChatBar returns the chat keyed key, with its account, as its conversation's bar draws it: one row while it
@@ -717,6 +720,9 @@ func (q *Queries) ListChatBar(ctx context.Context, arg ListChatBarParams) ([]Lis
 			&i.Complete,
 			&i.Loaded,
 			&i.Capabilities,
+			&i.Membership,
+			&i.MessageLevel,
+			&i.OwnLevel,
 		); err != nil {
 			return nil, err
 		}
@@ -1910,7 +1916,7 @@ func (q *Queries) ListTimelineReactions(ctx context.Context, arg ListTimelineRea
 }
 
 const loadChat = `-- name: LoadChat :one
-SELECT id, "key", account_id, kind, title, avatar, pinned_rank, archived, muted_until, unread, marked_unread, last_seq, sort_ts, capabilities, shared, messages FROM chat WHERE key = ?
+SELECT id, "key", account_id, kind, title, avatar, pinned_rank, archived, muted_until, unread, marked_unread, last_seq, sort_ts, capabilities, shared, messages, membership, power_levels, message_level, own_level FROM chat WHERE key = ?
 `
 
 // LoadChat returns a chat's row, by its key.
@@ -1934,6 +1940,10 @@ func (q *Queries) LoadChat(ctx context.Context, key string) (Chat, error) {
 		&i.Capabilities,
 		&i.Shared,
 		&i.Messages,
+		&i.Membership,
+		&i.PowerLevels,
+		&i.MessageLevel,
+		&i.OwnLevel,
 	)
 	return i, err
 }
@@ -2178,6 +2188,43 @@ func (q *Queries) ReadChatKind(ctx context.Context, id int64) (string, error) {
 	var kind string
 	err := row.Scan(&kind)
 	return kind, err
+}
+
+const readChatPostingRights = `-- name: ReadChatPostingRights :one
+SELECT membership, message_level, own_level FROM chat WHERE id = ?
+`
+
+type ReadChatPostingRightsRow struct {
+	Membership   string
+	MessageLevel int64
+	OwnLevel     int64
+}
+
+// ReadChatPostingRights returns what decides whether the account may post in a chat: its membership, the level a
+// message needs and the account's own.
+func (q *Queries) ReadChatPostingRights(ctx context.Context, id int64) (ReadChatPostingRightsRow, error) {
+	row := q.db.QueryRowContext(ctx, readChatPostingRights, id)
+	var i ReadChatPostingRightsRow
+	err := row.Scan(&i.Membership, &i.MessageLevel, &i.OwnLevel)
+	return i, err
+}
+
+const readChatRoomRules = `-- name: ReadChatRoomRules :one
+SELECT membership, power_levels FROM chat WHERE id = ?
+`
+
+type ReadChatRoomRulesRow struct {
+	Membership  string
+	PowerLevels string
+}
+
+// ReadChatRoomRules returns what the room states of who may post: the account's membership and the power levels as
+// JSON.
+func (q *Queries) ReadChatRoomRules(ctx context.Context, id int64) (ReadChatRoomRulesRow, error) {
+	row := q.db.QueryRowContext(ctx, readChatRoomRules, id)
+	var i ReadChatRoomRulesRow
+	err := row.Scan(&i.Membership, &i.PowerLevels)
+	return i, err
 }
 
 const readHistory = `-- name: ReadHistory :one
@@ -2683,6 +2730,43 @@ type SetChatKindParams struct {
 
 func (q *Queries) SetChatKind(ctx context.Context, arg SetChatKindParams) error {
 	_, err := q.db.ExecContext(ctx, setChatKind, arg.Kind, arg.ID)
+	return err
+}
+
+const setChatMembership = `-- name: SetChatMembership :exec
+UPDATE chat SET membership = ? WHERE id = ?
+`
+
+type SetChatMembershipParams struct {
+	Membership string
+	ID         int64
+}
+
+// SetChatMembership is the account's membership in the room, as a member event of the account states it.
+func (q *Queries) SetChatMembership(ctx context.Context, arg SetChatMembershipParams) error {
+	_, err := q.db.ExecContext(ctx, setChatMembership, arg.Membership, arg.ID)
+	return err
+}
+
+const setChatPowerLevels = `-- name: SetChatPowerLevels :exec
+UPDATE chat SET power_levels = ?, message_level = ?, own_level = ? WHERE id = ?
+`
+
+type SetChatPowerLevelsParams struct {
+	PowerLevels  string
+	MessageLevel int64
+	OwnLevel     int64
+	ID           int64
+}
+
+// SetChatPowerLevels is the room's power levels, as JSON, with the level a message needs and the account's own.
+func (q *Queries) SetChatPowerLevels(ctx context.Context, arg SetChatPowerLevelsParams) error {
+	_, err := q.db.ExecContext(ctx, setChatPowerLevels,
+		arg.PowerLevels,
+		arg.MessageLevel,
+		arg.OwnLevel,
+		arg.ID,
+	)
 	return err
 }
 

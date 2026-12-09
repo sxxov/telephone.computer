@@ -27,9 +27,9 @@ var errNoKind = errors.New("send attachment: the attachment names no kind")
 
 // SendAttachment sends the file at req's path, as its kind, with its caption, as Send sends text: the outbox stages a
 // copy of it (bridge's WriteStaged), which it sends and then deletes, writes the pending row and answers its key, and
-// the app's file goes once bridgev2 has taken the send; one it did not take stays, as the row stays pending. A file
-// larger than the outbox stages, or of a kind the chat's room features do not state it takes, is refused, and stays
-// where the app wrote it. A photo goes with the size its header declares, as a Matrix client sends one; a header the
+// the app's file goes once bridgev2 has taken the send; one it did not take stays, as the row stays pending. A chat
+// the account may not post in, a file larger than the outbox stages, or one of a kind the chat's room features do not
+// state it takes, is refused, and the file stays where the app wrote it. A photo goes with the size its header declares, as a Matrix client sends one; a header the
 // core cannot read sends it with none, and the network sizes it.
 func (s *Service) SendAttachment(ctx context.Context, req *corev1.SendAttachmentRequest) (
 	*corev1.SendAttachmentResponse, error,
@@ -41,6 +41,10 @@ func (s *Service) SendAttachment(ctx context.Context, req *corev1.SendAttachment
 	target, err := s.findSendTarget(ctx, req.GetChatKey(), req.GetReplyToKey())
 	if err != nil {
 		return nil, err
+	}
+	if !target.mayPost {
+		return &corev1.SendAttachmentResponse{Outcome: &corev1.SendAttachmentResponse_Refused_{
+			Refused: &corev1.SendAttachmentResponse_Refused{Reason: corev1.SendRefusal_SEND_REFUSAL_CHAT_READ_ONLY}}}, nil
 	}
 	if !store.HasFeaturesForKind(target.features, req.GetKind()) {
 		return &corev1.SendAttachmentResponse{Outcome: &corev1.SendAttachmentResponse_Refused_{
