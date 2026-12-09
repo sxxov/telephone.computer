@@ -400,6 +400,8 @@ Owner: WhatsApp's report, group invite link, promote or demote an admin, and the
   Ruled (owner, 2026-12-07): (1), show only what the connector handles, as Beeper does.
   Answered (chat-ux-engineer, 2026-12-08): with the ruling below.
   Ruled (owner, 2026-12-09), asked by the product steward (an encryption row with no security code): no. Where the chat has no security code, chat info shows no encryption row at all, not WhatsApp's "end-to-end encrypted" row without its code. CH-10 is amended.
+  Answered (chat-ux-engineer, 2026-12-10): built to it. Slice 16 (V2-315, which absorbed slice 17's V2-316) now says
+  that neither chat info's list nor its Privacy & Security frame draws an encryption row where the chat has no code.
 
 Chief architect: with the two rulings above, the locked RFC's §5.5 commands row (`docs/architecture/rfc-v3.md` line 528) still lists "star" and "leave/report/chat admin" among the core's commands. Rule whether the row drops star and names only what the connector handles, before a slice cuts the chat info rows.
   Ruled (chief architect, 2026-12-08): yes to both. RFC §5.5's commands row drops "star", and "leave/report/chat admin" becomes "the chat actions its connector handles". The row follows the rule new chat already does: chat info draws an action only where the core reports, through `ObserveChatInfo`, that the chat's connector handles it (the bridgev2 interface it implements, and the chat's `RoomFeatures`), never by network name or by a list in an app. Checked: the core has no star command (`schema/core/v1`), so no code goes. mautrix-whatsapp handles membership (leave among it), name, topic, avatar, the disappearing timer, mute, tags and deleting the chat, and nothing for report, the invite link, admin rights or the security code. The chat-info slices cut their rows to that, and a later connector that handles more shows more with no app change.
@@ -740,6 +742,9 @@ waits on it. Not carded: 11 and 12
       its owner fills; then the source app's link. Changing anything is slice 33's.
     - Every row shows only when `ChatInfo` or its owner's data says so, an action's row only where `ChatInfoActions`
       reports it. No Star row (out of v1), and no report, invite link, admin rights or security code row for WhatsApp.
+    - Where the chat has no security code (every chat today: no connector reports one), neither the list nor its
+      Privacy & Security frame draws an encryption row, not even WhatsApp's "end-to-end encrypted" row without its code
+      (owner, 2026-12-09; CH-10 amended).
     - Done when previews cover a DM, a group as admin and as member, and the largest text, and the art director passed.
     - Must not: show a row whose action is unserved.
 17. **Merged into slice 16** (V2-316, dropped 2026-12-09): one session builds both apps.
