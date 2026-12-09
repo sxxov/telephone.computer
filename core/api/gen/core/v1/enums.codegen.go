@@ -127,6 +127,33 @@ func (x RunPosition) Value() (driver.Value, error) { return storedValue(x, runPo
 // Scan sets x from its stored name.
 func (x *RunPosition) Scan(src any) error { return scanStored(x, src, runPositionStored) }
 
+// rowKindStored is each RowKind case's stored name, as the CHECK in enums.sql lists them.
+var rowKindStored = map[RowKind]string{
+	RowKind_ROW_KIND_MESSAGE: "message",
+	RowKind_ROW_KIND_NOTICE:  "notice",
+	RowKind_ROW_KIND_CALL:    "call",
+	RowKind_ROW_KIND_EVENT:   "event",
+}
+
+// Value is x's stored name.
+func (x RowKind) Value() (driver.Value, error) { return storedValue(x, rowKindStored) }
+
+// Scan sets x from its stored name.
+func (x *RowKind) Scan(src any) error { return scanStored(x, src, rowKindStored) }
+
+// callMediumStored is each CallMedium case's stored name, as the CHECK in enums.sql lists them.
+var callMediumStored = map[CallMedium]string{
+	CallMedium_CALL_MEDIUM_UNKNOWN: "unknown",
+	CallMedium_CALL_MEDIUM_VOICE:   "voice",
+	CallMedium_CALL_MEDIUM_VIDEO:   "video",
+}
+
+// Value is x's stored name.
+func (x CallMedium) Value() (driver.Value, error) { return storedValue(x, callMediumStored) }
+
+// Scan sets x from its stored name.
+func (x *CallMedium) Scan(src any) error { return scanStored(x, src, callMediumStored) }
+
 // mediaKindStored is each MediaKind case's stored name, as the CHECK in enums.sql lists them.
 var mediaKindStored = map[MediaKind]string{
 	MediaKind_MEDIA_KIND_NONE:     "none",

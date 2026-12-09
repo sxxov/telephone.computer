@@ -203,6 +203,7 @@ func buildTimelineRow(read []coredb.ListTimelineAtOrBeforeRow, i int, zone *time
 		Memory:     corev1.MemoryMark_MEMORY_MARK_NONE,
 		Summary:    summary,
 		OpensDay:   i == 0 || !isSameDay(read[i-1].SortTs, row.SortTs, zone),
+		Kind:       corev1.RowKind_ROW_KIND_MESSAGE,
 		Run: classifyRunPosition(
 			i > 0 && isSameRun(read[i-1], row, zone),
 			i+1 < len(read) && isSameRun(row, read[i+1], zone),

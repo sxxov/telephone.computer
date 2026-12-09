@@ -36,7 +36,24 @@ func makeUnquoted(r *corev1.TimelineRow) *corev1.TimelineRow {
 	r.Quote = &corev1.TimelineRow_Quote{Quote: &corev1.TimelineRow_Quote_Empty_{Empty: &corev1.TimelineRow_Quote_Empty{}}}
 	r.Memory = corev1.MemoryMark_MEMORY_MARK_NONE
 	r.Run = corev1.RunPosition_RUN_POSITION_ALONE
+	r.Kind = corev1.RowKind_ROW_KIND_MESSAGE
 	return r
+}
+
+// completeSummary returns a copy of a case's expected line, or nil for none, with what the case leaves unset as a line
+// of a message of text alone gives it.
+func completeSummary(s *corev1.MessageSummary) *corev1.MessageSummary {
+	s = proto.CloneOf(s)
+	if s == nil {
+		return nil
+	}
+	if s.MediaKind == corev1.MediaKind_MEDIA_KIND_UNSPECIFIED {
+		s.MediaKind = corev1.MediaKind_MEDIA_KIND_NONE
+	}
+	if s.Kind == corev1.RowKind_ROW_KIND_UNSPECIFIED {
+		s.Kind = corev1.RowKind_ROW_KIND_MESSAGE
+	}
+	return s
 }
 
 // makeRows builds timeline rows from "key" or "key:text" specs, so a test can say a row's content changed.

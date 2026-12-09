@@ -24,6 +24,7 @@ import computer.telephone.core.client.MediaKind
 import computer.telephone.core.client.MemoryMark
 import computer.telephone.core.client.MessageStatus
 import computer.telephone.core.client.MessageSummary
+import computer.telephone.core.client.RowKind
 import computer.telephone.core.client.RunPosition
 import computer.telephone.core.client.TimelineRow
 import java.time.Instant
@@ -125,7 +126,15 @@ fun makeSampleRow(
         quote = TimelineRow.Quote.Empty,
         memory = MemoryMark.NONE,
         run = run,
-        summary = MessageSummary(senderName = senderName, fromMe = fromMe, text = text, mediaKind = MediaKind.NONE),
+        summary =
+            MessageSummary(
+                senderName = senderName,
+                fromMe = fromMe,
+                text = text,
+                mediaKind = MediaKind.NONE,
+                kind = RowKind.MESSAGE,
+            ),
+        kind = RowKind.MESSAGE,
     )
 
 // A row as wide as the timeline with the bubble on its side, offered all of it but the far side (Layout.bubbleFarSide),

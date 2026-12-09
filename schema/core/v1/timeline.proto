@@ -39,6 +39,11 @@ message TimelineRow {
   MessageSummary summary = 13;
   // Set on the first row of a day in the device's time zone.
   bool opens_day = 14;
+  // What the row stands for, which decides how the conversation draws it and whether it joins a run.
+  RowKind kind = 15;
+  // The call a ROW_KIND_CALL row stands for; unset for every other kind. The app words it: the core sends no English
+  // for a call, so the row's text is empty.
+  optional CallStart call = 16;
 
   // Quote is the message a reply quotes, or that the message shows no quote.
   message Quote {
@@ -106,6 +111,45 @@ message MessageSummary {
   uint32 duration_ms = 5;
   // Set when the sender deleted it for everyone: text is then empty, and media_kind is MEDIA_KIND_NONE.
   bool deleted = 6;
+  // What it stands for, so the chat list can word a call as the source does.
+  RowKind kind = 7;
+  // The call a ROW_KIND_CALL summary stands for; unset for every other kind.
+  optional CallStart call = 8;
+}
+
+// RowKind is what a row of a chat stands for. Each is one row of the timeline, so its order, days and anchors are one
+// list; the kinds differ in how they are drawn, counted and searched.
+enum RowKind {
+  ROW_KIND_UNSPECIFIED = 0;
+  // A message a person sent.
+  ROW_KIND_MESSAGE = 1;
+  // A message from a person that the network could only pass on as a notice in its own words, such as a kind of
+  // message it does not carry. It counts as unread and is searchable, as a message is.
+  ROW_KIND_NOTICE = 2;
+  // A call a person started. It counts as unread, and is neither searched nor carried to memories.
+  ROW_KIND_CALL = 3;
+  // A change to the chat, such as its name or its members, by the person it names. It does not count as unread, and is
+  // neither searched nor carried to memories.
+  ROW_KIND_EVENT = 4;
+}
+
+// CallStart is a call a person started in a chat. The networks pass on its start alone, so it says nothing of whether
+// it was answered.
+message CallStart {
+  // Whether it was by voice or by video, as far as the network says.
+  CallMedium medium = 1;
+}
+
+// CallMedium is how a call was made. A network may not name it: WhatsApp passes on neither for a call that rings the
+// user, so the app words such a call without a medium rather than guess one.
+enum CallMedium {
+  CALL_MEDIUM_UNSPECIFIED = 0;
+  // The network did not name the medium.
+  CALL_MEDIUM_UNKNOWN = 1;
+  // A voice call.
+  CALL_MEDIUM_VOICE = 2;
+  // A video call.
+  CALL_MEDIUM_VIDEO = 3;
 }
 
 // MediaKind is what a message carries besides text, as the source's chat list names it: the product steward's list,

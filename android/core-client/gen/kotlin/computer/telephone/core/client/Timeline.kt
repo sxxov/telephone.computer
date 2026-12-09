@@ -17,6 +17,32 @@ enum class RunPosition(override val number: Int) : ProtoEnum {
     LAST(4),
 }
 
+// RowKind is what a row of a chat stands for. Each is one row of the timeline, so its order, days and anchors are one
+// list; the kinds differ in how they are drawn, counted and searched.
+enum class RowKind(override val number: Int) : ProtoEnum {
+    // A message a person sent.
+    MESSAGE(1),
+    // A message from a person that the network could only pass on as a notice in its own words, such as a kind of
+    // message it does not carry. It counts as unread and is searchable, as a message is.
+    NOTICE(2),
+    // A call a person started. It counts as unread, and is neither searched nor carried to memories.
+    CALL(3),
+    // A change to the chat, such as its name or its members, by the person it names. It does not count as unread, and is
+    // neither searched nor carried to memories.
+    EVENT(4),
+}
+
+// CallMedium is how a call was made. A network may not name it: WhatsApp passes on neither for a call that rings the
+// user, so the app words such a call without a medium rather than guess one.
+enum class CallMedium(override val number: Int) : ProtoEnum {
+    // The network did not name the medium.
+    UNKNOWN(1),
+    // A voice call.
+    VOICE(2),
+    // A video call.
+    VIDEO(3),
+}
+
 // MediaKind is what a message carries besides text, as the source's chat list names it: the product steward's list,
 // provisional until the owner's phone check. It holds only the kinds the core reads from what mautrix's connectors
 // mark; a live location, view-once media and a poll each join it with the read that sets it.
@@ -108,8 +134,13 @@ data class TimelineRow(
     val summary: MessageSummary,
     // Set on the first row of a day in the device's time zone.
     val opensDay: Boolean = false,
+    // What the row stands for, which decides how the conversation draws it and whether it joins a run.
+    val kind: RowKind,
+    // The call a ROW_KIND_CALL row stands for; unset for every other kind. The app words it: the core sends no English
+    // for a call, so the row's text is empty.
+    val call: CallStart? = null,
 ) : ObservedRow {
-    override fun toString(): String = "TimelineRow(key=[redacted], senderName=[redacted], fromMe=${fromMe}, text=[redacted], sentAt=${sentAt}, status=${status}, quote=${quote}, reactions=${reactions}, edited=${edited}, deleted=${deleted}, memory=${memory}, run=${run}, summary=${summary}, opensDay=${opensDay})"
+    override fun toString(): String = "TimelineRow(key=[redacted], senderName=[redacted], fromMe=${fromMe}, text=[redacted], sentAt=${sentAt}, status=${status}, quote=${quote}, reactions=${reactions}, edited=${edited}, deleted=${deleted}, memory=${memory}, run=${run}, summary=${summary}, opensDay=${opensDay}, kind=${kind}, call=${call})"
 
     // Quote is the message a reply quotes, or that the message shows no quote.
     sealed interface Quote {
@@ -217,6 +248,8 @@ data class TimelineRow(
             var run: RunPosition? = null
             var summary: MessageSummary? = null
             var opensDay = false
+            var kind: RowKind? = null
+            var call: CallStart? = null
             while (true) {
                 val tag = r.next() ?: break
                 when (tag ushr 3) {
@@ -234,10 +267,12 @@ data class TimelineRow(
                     12 -> run = r.enumValue(RunPosition.entries)
                     13 -> summary = r.message(MessageSummary)
                     14 -> opensDay = r.bool()
+                    15 -> kind = r.enumValue(RowKind.entries)
+                    16 -> call = r.message(CallStart)
                     else -> r.skip(tag)
                 }
             }
-            return TimelineRow(key = key, senderName = senderName, fromMe = fromMe, text = text, sentAt = required(sentAt, "core.v1.TimelineRow.sent_at"), status = required(status, "core.v1.TimelineRow.status"), quote = required(quote, "core.v1.TimelineRow.quote"), reactions = reactions, edited = edited, deleted = deleted, memory = required(memory, "core.v1.TimelineRow.memory"), run = required(run, "core.v1.TimelineRow.run"), summary = required(summary, "core.v1.TimelineRow.summary"), opensDay = opensDay)
+            return TimelineRow(key = key, senderName = senderName, fromMe = fromMe, text = text, sentAt = required(sentAt, "core.v1.TimelineRow.sent_at"), status = required(status, "core.v1.TimelineRow.status"), quote = required(quote, "core.v1.TimelineRow.quote"), reactions = reactions, edited = edited, deleted = deleted, memory = required(memory, "core.v1.TimelineRow.memory"), run = required(run, "core.v1.TimelineRow.run"), summary = required(summary, "core.v1.TimelineRow.summary"), opensDay = opensDay, kind = required(kind, "core.v1.TimelineRow.kind"), call = call)
         }
 
         override fun write(w: ProtoWriter, value: TimelineRow) {
@@ -255,6 +290,8 @@ data class TimelineRow(
             w.enumValue(12, value.run)
             w.message(13, value.summary, MessageSummary)
             w.bool(14, value.opensDay)
+            w.enumValue(15, value.kind)
+            value.call?.let { w.message(16, it, CallStart) }
         }
     }
 }
@@ -276,8 +313,12 @@ data class MessageSummary(
     val durationMs: Int = 0,
     // Set when the sender deleted it for everyone: text is then empty, and media_kind is MEDIA_KIND_NONE.
     val deleted: Boolean = false,
+    // What it stands for, so the chat list can word a call as the source does.
+    val kind: RowKind,
+    // The call a ROW_KIND_CALL summary stands for; unset for every other kind.
+    val call: CallStart? = null,
 ) {
-    override fun toString(): String = "MessageSummary(senderName=[redacted], fromMe=${fromMe}, text=[redacted], mediaKind=${mediaKind}, durationMs=${durationMs}, deleted=${deleted})"
+    override fun toString(): String = "MessageSummary(senderName=[redacted], fromMe=${fromMe}, text=[redacted], mediaKind=${mediaKind}, durationMs=${durationMs}, deleted=${deleted}, kind=${kind}, call=${call})"
 
     companion object : ProtoCodec<MessageSummary> {
         override fun read(r: ProtoReader): MessageSummary {
@@ -287,6 +328,8 @@ data class MessageSummary(
             var mediaKind: MediaKind? = null
             var durationMs = 0
             var deleted = false
+            var kind: RowKind? = null
+            var call: CallStart? = null
             while (true) {
                 val tag = r.next() ?: break
                 when (tag ushr 3) {
@@ -296,10 +339,12 @@ data class MessageSummary(
                     4 -> mediaKind = r.enumValue(MediaKind.entries)
                     5 -> durationMs = r.uint32()
                     6 -> deleted = r.bool()
+                    7 -> kind = r.enumValue(RowKind.entries)
+                    8 -> call = r.message(CallStart)
                     else -> r.skip(tag)
                 }
             }
-            return MessageSummary(senderName = senderName, fromMe = fromMe, text = text, mediaKind = required(mediaKind, "core.v1.MessageSummary.media_kind"), durationMs = durationMs, deleted = deleted)
+            return MessageSummary(senderName = senderName, fromMe = fromMe, text = text, mediaKind = required(mediaKind, "core.v1.MessageSummary.media_kind"), durationMs = durationMs, deleted = deleted, kind = required(kind, "core.v1.MessageSummary.kind"), call = call)
         }
 
         override fun write(w: ProtoWriter, value: MessageSummary) {
@@ -309,6 +354,33 @@ data class MessageSummary(
             w.enumValue(4, value.mediaKind)
             w.uint32(5, value.durationMs)
             w.bool(6, value.deleted)
+            w.enumValue(7, value.kind)
+            value.call?.let { w.message(8, it, CallStart) }
+        }
+    }
+}
+
+// CallStart is a call a person started in a chat. The networks pass on its start alone, so it says nothing of whether
+// it was answered.
+data class CallStart(
+    // Whether it was by voice or by video, as far as the network says.
+    val medium: CallMedium,
+) {
+    companion object : ProtoCodec<CallStart> {
+        override fun read(r: ProtoReader): CallStart {
+            var medium: CallMedium? = null
+            while (true) {
+                val tag = r.next() ?: break
+                when (tag ushr 3) {
+                    1 -> medium = r.enumValue(CallMedium.entries)
+                    else -> r.skip(tag)
+                }
+            }
+            return CallStart(medium = required(medium, "core.v1.CallStart.medium"))
+        }
+
+        override fun write(w: ProtoWriter, value: CallStart) {
+            w.enumValue(1, value.medium)
         }
     }
 }

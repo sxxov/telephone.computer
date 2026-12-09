@@ -11,7 +11,7 @@ extension TimelineRow {
     ) -> TimelineRow {
         var row = TimelineRow(
             key: text, fromMe: fromMe, text: text, sentAt: Date(timeIntervalSince1970: 0), status: status,
-            quote: .empty, memory: .noMemoryMark, run: run, summary: .makeSample(text, fromMe: fromMe))
+            quote: .empty, memory: .noMemoryMark, run: run, summary: .makeSample(text, fromMe: fromMe), kind: .message)
         change(&row)
         return row
     }

@@ -298,10 +298,7 @@ func TestEachInboxRowCarriesWhatItsCellDraws(t *testing.T) {
 				want.Key, want.AccountKey = formatInboxKey("chat"), canon.FormatAccountKey(testNetwork, "account")
 				want.NetworkName = "Test Network"
 				want.Preview = &corev1.InboxPreview{Preview: &corev1.InboxPreview_Empty_{Empty: &corev1.InboxPreview_Empty{}}}
-				if summary := proto.CloneOf(tc.summary); summary != nil {
-					if summary.MediaKind == corev1.MediaKind_MEDIA_KIND_UNSPECIFIED {
-						summary.MediaKind = corev1.MediaKind_MEDIA_KIND_NONE
-					}
+				if summary := completeSummary(tc.summary); summary != nil {
 					want.Preview.Preview = &corev1.InboxPreview_Message_{Message: &corev1.InboxPreview_Message{
 						Summary: summary, Status: tc.status}}
 				}

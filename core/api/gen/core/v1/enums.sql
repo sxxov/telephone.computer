@@ -20,6 +20,12 @@ CHECK (<column> IN ('connecting', 'syncing', 'connected', 'waiting_for_network',
 -- core.v1.RunPosition
 CHECK (<column> IN ('alone', 'first', 'middle', 'last') /* enum core.v1.RunPosition */)
 
+-- core.v1.RowKind
+CHECK (<column> IN ('message', 'notice', 'call', 'event') /* enum core.v1.RowKind */)
+
+-- core.v1.CallMedium
+CHECK (<column> IN ('unknown', 'voice', 'video') /* enum core.v1.CallMedium */)
+
 -- core.v1.MediaKind
 CHECK (<column> IN ('none', 'photo', 'video', 'voice', 'audio', 'document', 'sticker', 'gif', 'contact', 'location') /* enum core.v1.MediaKind */)
 

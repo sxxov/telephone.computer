@@ -53,7 +53,8 @@ class WireTest {
                         quote = TimelineRow.Quote.Empty,
                         memory = MemoryMark.NONE,
                         run = RunPosition.ALONE,
-                        summary = MessageSummary(mediaKind = MediaKind.NONE),
+                        summary = MessageSummary(mediaKind = MediaKind.NONE, kind = RowKind.MESSAGE),
+                        kind = RowKind.MESSAGE,
                     ),
                 )
             val a =
@@ -66,7 +67,8 @@ class WireTest {
                     quote = TimelineRow.Quote.Empty,
                     memory = MemoryMark.NONE,
                     run = RunPosition.ALONE,
-                    summary = MessageSummary(fromMe = true, mediaKind = MediaKind.NONE),
+                    summary = MessageSummary(fromMe = true, mediaKind = MediaKind.NONE, kind = RowKind.MESSAGE),
+                    kind = RowKind.MESSAGE,
                 )
             CoreAPIClient(Transport).observeTimeline(ObserveTimelineRequest(chatKey = "c")).test {
                 assertEquals(listOf(a), awaitItem().applyTo(start))

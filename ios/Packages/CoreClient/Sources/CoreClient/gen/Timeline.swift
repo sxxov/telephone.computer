@@ -15,6 +15,32 @@ public enum RunPosition: Int32, CaseIterable, Hashable, Sendable, ProtoEnum {
     case last = 4
 }
 
+/// RowKind is what a row of a chat stands for. Each is one row of the timeline, so its order, days and anchors are one
+/// list; the kinds differ in how they are drawn, counted and searched.
+public enum RowKind: Int32, CaseIterable, Hashable, Sendable, ProtoEnum {
+    /// A message a person sent.
+    case message = 1
+    /// A message from a person that the network could only pass on as a notice in its own words, such as a kind of
+    /// message it does not carry. It counts as unread and is searchable, as a message is.
+    case notice = 2
+    /// A call a person started. It counts as unread, and is neither searched nor carried to memories.
+    case call = 3
+    /// A change to the chat, such as its name or its members, by the person it names. It does not count as unread, and is
+    /// neither searched nor carried to memories.
+    case event = 4
+}
+
+/// CallMedium is how a call was made. A network may not name it: WhatsApp passes on neither for a call that rings the
+/// user, so the app words such a call without a medium rather than guess one.
+public enum CallMedium: Int32, CaseIterable, Hashable, Sendable, ProtoEnum {
+    /// The network did not name the medium.
+    case unknown = 1
+    /// A voice call.
+    case voice = 2
+    /// A video call.
+    case video = 3
+}
+
 /// MediaKind is what a message carries besides text, as the source's chat list names it: the product steward's list,
 /// provisional until the owner's phone check. It holds only the kinds the core reads from what mautrix's connectors
 /// mark; a live location, view-once media and a poll each join it with the read that sets it.
@@ -106,8 +132,13 @@ public struct TimelineRow: ObservedRow {
     public var summary: MessageSummary
     /// Set on the first row of a day in the device's time zone.
     public var opensDay: Bool
+    /// What the row stands for, which decides how the conversation draws it and whether it joins a run.
+    public var kind: RowKind
+    /// The call a ROW_KIND_CALL row stands for; unset for every other kind. The app words it: the core sends no English
+    /// for a call, so the row's text is empty.
+    public var call: CallStart?
 
-    public init(key: String = "", senderName: String = "", fromMe: Bool = false, text: String = "", sentAt: Date, status: MessageStatus, quote: TimelineRow.Quote, reactions: [TimelineRow.Reaction] = [], edited: Bool = false, deleted: Bool = false, memory: MemoryMark, run: RunPosition, summary: MessageSummary, opensDay: Bool = false) {
+    public init(key: String = "", senderName: String = "", fromMe: Bool = false, text: String = "", sentAt: Date, status: MessageStatus, quote: TimelineRow.Quote, reactions: [TimelineRow.Reaction] = [], edited: Bool = false, deleted: Bool = false, memory: MemoryMark, run: RunPosition, summary: MessageSummary, opensDay: Bool = false, kind: RowKind, call: CallStart? = nil) {
         self.key = key
         self.senderName = senderName
         self.fromMe = fromMe
@@ -122,6 +153,8 @@ public struct TimelineRow: ObservedRow {
         self.run = run
         self.summary = summary
         self.opensDay = opensDay
+        self.kind = kind
+        self.call = call
     }
 
     /// Quote is the message a reply quotes, or that the message shows no quote.
@@ -178,14 +211,31 @@ public struct MessageSummary: Hashable, Sendable {
     public var durationMs: UInt32
     /// Set when the sender deleted it for everyone: text is then empty, and media_kind is MEDIA_KIND_NONE.
     public var deleted: Bool
+    /// What it stands for, so the chat list can word a call as the source does.
+    public var kind: RowKind
+    /// The call a ROW_KIND_CALL summary stands for; unset for every other kind.
+    public var call: CallStart?
 
-    public init(senderName: String = "", fromMe: Bool = false, text: String = "", mediaKind: MediaKind, durationMs: UInt32 = 0, deleted: Bool = false) {
+    public init(senderName: String = "", fromMe: Bool = false, text: String = "", mediaKind: MediaKind, durationMs: UInt32 = 0, deleted: Bool = false, kind: RowKind, call: CallStart? = nil) {
         self.senderName = senderName
         self.fromMe = fromMe
         self.text = text
         self.mediaKind = mediaKind
         self.durationMs = durationMs
         self.deleted = deleted
+        self.kind = kind
+        self.call = call
+    }
+}
+
+/// CallStart is a call a person started in a chat. The networks pass on its start alone, so it says nothing of whether
+/// it was answered.
+public struct CallStart: Hashable, Sendable {
+    /// Whether it was by voice or by video, as far as the network says.
+    public var medium: CallMedium
+
+    public init(medium: CallMedium) {
+        self.medium = medium
     }
 }
 
@@ -205,6 +255,8 @@ extension TimelineRow: ProtoMessage {
         var run: RunPosition? = nil
         var summary: MessageSummary? = nil
         var opensDay: Bool = false
+        var kind: RowKind? = nil
+        var call: CallStart? = nil
         while let tag = try r.next() {
             switch tag.field {
             case 1: key = try r.string()
@@ -221,10 +273,12 @@ extension TimelineRow: ProtoMessage {
             case 12: run = try r.enumValue(RunPosition.self)
             case 13: summary = try r.message(MessageSummary.self)
             case 14: opensDay = try r.bool()
+            case 15: kind = try r.enumValue(RowKind.self)
+            case 16: call = try r.message(CallStart.self)
             default: try r.skip(tag.wire)
             }
         }
-        self.init(key: key, senderName: senderName, fromMe: fromMe, text: text, sentAt: try required(sentAt, "core.v1.TimelineRow.sent_at"), status: try required(status, "core.v1.TimelineRow.status"), quote: try required(quote, "core.v1.TimelineRow.quote"), reactions: reactions, edited: edited, deleted: deleted, memory: try required(memory, "core.v1.TimelineRow.memory"), run: try required(run, "core.v1.TimelineRow.run"), summary: try required(summary, "core.v1.TimelineRow.summary"), opensDay: opensDay)
+        self.init(key: key, senderName: senderName, fromMe: fromMe, text: text, sentAt: try required(sentAt, "core.v1.TimelineRow.sent_at"), status: try required(status, "core.v1.TimelineRow.status"), quote: try required(quote, "core.v1.TimelineRow.quote"), reactions: reactions, edited: edited, deleted: deleted, memory: try required(memory, "core.v1.TimelineRow.memory"), run: try required(run, "core.v1.TimelineRow.run"), summary: try required(summary, "core.v1.TimelineRow.summary"), opensDay: opensDay, kind: try required(kind, "core.v1.TimelineRow.kind"), call: call)
     }
 
     func write(to w: inout ProtoWriter) {
@@ -242,12 +296,14 @@ extension TimelineRow: ProtoMessage {
         w.enumValue(12, run)
         w.message(13, summary)
         w.bool(14, opensDay)
+        w.enumValue(15, kind)
+        if let v = call { w.message(16, v) }
     }
 }
 
 extension TimelineRow: Redacting {
     public var customMirror: Mirror {
-        Mirror(self, children: ["key": Redacted(), "senderName": Redacted(), "fromMe": fromMe, "text": Redacted(), "sentAt": sentAt, "status": status, "quote": quote, "reactions": reactions, "edited": edited, "deleted": deleted, "memory": memory, "run": run, "summary": summary, "opensDay": opensDay], displayStyle: .struct)
+        Mirror(self, children: ["key": Redacted(), "senderName": Redacted(), "fromMe": fromMe, "text": Redacted(), "sentAt": sentAt, "status": status, "quote": quote, "reactions": reactions, "edited": edited, "deleted": deleted, "memory": memory, "run": run, "summary": summary, "opensDay": opensDay, "kind": kind, "call": call as Any], displayStyle: .struct)
     }
 }
 
@@ -326,6 +382,8 @@ extension MessageSummary: ProtoMessage {
         var mediaKind: MediaKind? = nil
         var durationMs: UInt32 = 0
         var deleted: Bool = false
+        var kind: RowKind? = nil
+        var call: CallStart? = nil
         while let tag = try r.next() {
             switch tag.field {
             case 1: senderName = try r.string()
@@ -334,10 +392,12 @@ extension MessageSummary: ProtoMessage {
             case 4: mediaKind = try r.enumValue(MediaKind.self)
             case 5: durationMs = try r.uint32()
             case 6: deleted = try r.bool()
+            case 7: kind = try r.enumValue(RowKind.self)
+            case 8: call = try r.message(CallStart.self)
             default: try r.skip(tag.wire)
             }
         }
-        self.init(senderName: senderName, fromMe: fromMe, text: text, mediaKind: try required(mediaKind, "core.v1.MessageSummary.media_kind"), durationMs: durationMs, deleted: deleted)
+        self.init(senderName: senderName, fromMe: fromMe, text: text, mediaKind: try required(mediaKind, "core.v1.MessageSummary.media_kind"), durationMs: durationMs, deleted: deleted, kind: try required(kind, "core.v1.MessageSummary.kind"), call: call)
     }
 
     func write(to w: inout ProtoWriter) {
@@ -347,11 +407,30 @@ extension MessageSummary: ProtoMessage {
         w.enumValue(4, mediaKind)
         w.uint32(5, durationMs)
         w.bool(6, deleted)
+        w.enumValue(7, kind)
+        if let v = call { w.message(8, v) }
     }
 }
 
 extension MessageSummary: Redacting {
     public var customMirror: Mirror {
-        Mirror(self, children: ["senderName": Redacted(), "fromMe": fromMe, "text": Redacted(), "mediaKind": mediaKind, "durationMs": durationMs, "deleted": deleted], displayStyle: .struct)
+        Mirror(self, children: ["senderName": Redacted(), "fromMe": fromMe, "text": Redacted(), "mediaKind": mediaKind, "durationMs": durationMs, "deleted": deleted, "kind": kind, "call": call as Any], displayStyle: .struct)
+    }
+}
+
+extension CallStart: ProtoMessage {
+    init(proto r: inout ProtoReader) throws {
+        var medium: CallMedium? = nil
+        while let tag = try r.next() {
+            switch tag.field {
+            case 1: medium = try r.enumValue(CallMedium.self)
+            default: try r.skip(tag.wire)
+            }
+        }
+        self.init(medium: try required(medium, "core.v1.CallStart.medium"))
+    }
+
+    func write(to w: inout ProtoWriter) {
+        w.enumValue(1, medium)
     }
 }

@@ -31,7 +31,7 @@ struct WireTests {
     @Test func observedChangesApplyInOrder() async throws {
         let row = TimelineRow(
             key: "b", sentAt: Date(), status: .read, quote: .empty, memory: .noMemoryMark, run: .alone,
-            summary: MessageSummary(mediaKind: .noMediaKind))
+            summary: MessageSummary(mediaKind: .noMediaKind, kind: .message), kind: .message)
         var rows = [row]
         for try await update in CoreAPIClient(transport: Transport()).observeTimeline(.init(chatKey: "c")) {
             update.apply(to: &rows)

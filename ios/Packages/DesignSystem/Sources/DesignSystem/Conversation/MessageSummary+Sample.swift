@@ -8,6 +8,6 @@ extension MessageSummary {
     ) -> MessageSummary {
         MessageSummary(
             senderName: senderName, fromMe: fromMe, text: text, mediaKind: kind, durationMs: durationMs,
-            deleted: deleted)
+            deleted: deleted, kind: .message)
     }
 }

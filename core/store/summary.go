@@ -28,7 +28,7 @@ func buildSummary(senderName string, fromMe bool, text, mediaJSON string, delete
 	senderName = findTimelineSenderName(senderName, fromMe)
 	if deleted {
 		return &corev1.MessageSummary{SenderName: senderName, FromMe: fromMe, Deleted: true,
-			MediaKind: corev1.MediaKind_MEDIA_KIND_NONE}, nil
+			MediaKind: corev1.MediaKind_MEDIA_KIND_NONE, Kind: corev1.RowKind_ROW_KIND_MESSAGE}, nil
 	}
 	media, err := classifyMedia(mediaJSON)
 	if err != nil {
@@ -38,7 +38,7 @@ func buildSummary(senderName string, fromMe bool, text, mediaJSON string, delete
 		text = media.name
 	}
 	return &corev1.MessageSummary{SenderName: senderName, FromMe: fromMe, Text: text, MediaKind: media.kind,
-		DurationMs: media.durationMs}, nil
+		DurationMs: media.durationMs, Kind: corev1.RowKind_ROW_KIND_MESSAGE}, nil
 }
 
 // media is what classifyMedia finds in a part's media: its kind, a voice note's length, and the name a document or a

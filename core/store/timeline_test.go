@@ -395,10 +395,7 @@ func TestATimelineRowQuotesTheCopyItsReplyCarriedOrElseThePartAsThePhoneHoldsIt(
 					}
 					want := &corev1.TimelineRow_Quote{Quote: &corev1.TimelineRow_Quote_Empty_{
 						Empty: &corev1.TimelineRow_Quote_Empty{}}}
-					if summary := proto.CloneOf(c.want); summary != nil {
-						if summary.MediaKind == corev1.MediaKind_MEDIA_KIND_UNSPECIFIED {
-							summary.MediaKind = corev1.MediaKind_MEDIA_KIND_NONE
-						}
+					if summary := completeSummary(c.want); summary != nil {
 						want.Quote = &corev1.TimelineRow_Quote_Message_{
 							Message: &corev1.TimelineRow_Quote_Message{Summary: summary}}
 					}
@@ -460,10 +457,7 @@ func TestATimelineRowCarriesItsOwnLineForTheReplyStrip(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				want := proto.CloneOf(c.want)
-				if want.MediaKind == corev1.MediaKind_MEDIA_KIND_UNSPECIFIED {
-					want.MediaKind = corev1.MediaKind_MEDIA_KIND_NONE
-				}
+				want := completeSummary(c.want)
 				rows := update.GetRows()
 				if len(rows) != 1 || !proto.Equal(rows[0].Summary, want) || rows[0].Deleted != c.deleted {
 					t.Errorf("the rows are %v, want one whose line is %v and deleted %v", rows, want, c.deleted)
