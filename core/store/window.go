@@ -117,7 +117,8 @@ func readWindowContext(ctx context.Context, q *coredb.Queries, chatID int64, row
 	[]coredb.Message, error,
 ) {
 	bundle, err := q.ListMessagesBefore(ctx, coredb.ListMessagesBeforeParams{ChatID: chatID, SortTs: rows[0].SortTs,
-		Seq: rows[0].Seq, Limit: window.ContextMessages})
+		Seq: rows[0].Seq, Limit: window.ContextMessages,
+		Written: writtenMessageKinds[0], OrWritten: writtenMessageKinds[1]})
 	if err != nil {
 		return nil, err
 	}
@@ -137,7 +138,8 @@ func readWindowContext(ctx context.Context, q *coredb.Queries, chatID int64, row
 		if err != nil {
 			return nil, err
 		}
-		targets, err := q.ListMessagesByID(ctx, coredb.ListMessagesByIDParams{ChatID: chatID, Ids: string(ids)})
+		targets, err := q.ListMessagesByID(ctx, coredb.ListMessagesByIDParams{ChatID: chatID, Ids: string(ids),
+			Written: writtenMessageKinds[0], OrWritten: writtenMessageKinds[1]})
 		if err != nil {
 			return nil, err
 		}

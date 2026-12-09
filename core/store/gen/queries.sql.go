@@ -218,19 +218,28 @@ const deleteSearchPostings = `-- name: DeleteSearchPostings :exec
 INSERT INTO message_fts (message_fts, rowid, text)
 SELECT 'delete', rowid, searchtext_index_as(CAST(?1 AS INTEGER), text) FROM message
 WHERE rowid > ?2 AND rowid <= ?3 AND text <> ''
-  AND kind IN ('message' /* enum core.v1.RowKind */, 'notice' /* enum core.v1.RowKind */)
+  AND kind IN (?4, ?5)
 `
 
 type DeleteSearchPostingsParams struct {
-	Format  int64
-	Cursor  int64
-	Through int64
+	Format    int64
+	Cursor    int64
+	Through   int64
+	Written   core.RowKind
+	OrWritten core.RowKind
 }
 
 // DeleteSearchPostings and InsertSearchPostings move a range of rows from one format's index to the next. They read
-// the rows message_fts holds, as its triggers index them: those of text that people wrote.
+// the rows message_fts holds, as its triggers index them: those of text, of the kinds people write (written and
+// or_written).
 func (q *Queries) DeleteSearchPostings(ctx context.Context, arg DeleteSearchPostingsParams) error {
-	_, err := q.db.ExecContext(ctx, deleteSearchPostings, arg.Format, arg.Cursor, arg.Through)
+	_, err := q.db.ExecContext(ctx, deleteSearchPostings,
+		arg.Format,
+		arg.Cursor,
+		arg.Through,
+		arg.Written,
+		arg.OrWritten,
+	)
 	return err
 }
 
@@ -650,17 +659,25 @@ const insertSearchPostings = `-- name: InsertSearchPostings :exec
 INSERT INTO message_fts (rowid, text)
 SELECT rowid, searchtext_index_as(CAST(?1 AS INTEGER), text) FROM message
 WHERE rowid > ?2 AND rowid <= ?3 AND text <> ''
-  AND kind IN ('message' /* enum core.v1.RowKind */, 'notice' /* enum core.v1.RowKind */)
+  AND kind IN (?4, ?5)
 `
 
 type InsertSearchPostingsParams struct {
-	Format  int64
-	Cursor  int64
-	Through int64
+	Format    int64
+	Cursor    int64
+	Through   int64
+	Written   core.RowKind
+	OrWritten core.RowKind
 }
 
 func (q *Queries) InsertSearchPostings(ctx context.Context, arg InsertSearchPostingsParams) error {
-	_, err := q.db.ExecContext(ctx, insertSearchPostings, arg.Format, arg.Cursor, arg.Through)
+	_, err := q.db.ExecContext(ctx, insertSearchPostings,
+		arg.Format,
+		arg.Cursor,
+		arg.Through,
+		arg.Written,
+		arg.OrWritten,
+	)
 	return err
 }
 
@@ -1155,7 +1172,7 @@ SELECT c.key, c.kind = ?1 AS direct, c.title, c.avatar, c.pinned_rank IS NOT NUL
   coalesce(d.text, '') AS draft, a.network, a.login_id, m.rowid IS NOT NULL AS has_message,
   coalesce(m.from_me, 0) AS from_me, coalesce(m.text, '') AS text, coalesce(m.media_json, '') AS media_json,
   coalesce(m.status, CAST(?2 AS TEXT)) AS status, coalesce(m.deleted, 0) AS deleted,
-  coalesce(m.kind, 'message') AS kind, coalesce(p.display_name, '') AS sender_name
+  coalesce(m.kind, CAST(?3 AS TEXT)) AS kind, coalesce(p.display_name, '') AS sender_name
 FROM chat AS c
 JOIN account AS a ON a.id = c.account_id
 LEFT JOIN draft AS d ON d.chat_id = c.id AND d.text <> ''
@@ -1163,20 +1180,21 @@ LEFT JOIN message AS m ON m.rowid = (
   SELECT n.rowid FROM message AS n WHERE n.chat_id = c.id ORDER BY n.sort_ts DESC, n.seq DESC LIMIT 1
 )
 LEFT JOIN person AS p ON p.network = a.network AND p.id = m.sender
-WHERE c.kind <> ?3 AND c.archived = ?4
-  AND (NOT CAST(?5 AS BOOLEAN) OR c.key IN (SELECT j.value FROM json_each(CAST(?6 AS TEXT)) AS j))
+WHERE c.kind <> ?4 AND c.archived = ?5
+  AND (NOT CAST(?6 AS BOOLEAN) OR c.key IN (SELECT j.value FROM json_each(CAST(?7 AS TEXT)) AS j))
 ORDER BY c.pinned_rank IS NULL, c.pinned_rank, activity_ts DESC, c.id DESC
-LIMIT ?7
+LIMIT ?8
 `
 
 type ListInboxParams struct {
-	DirectKind string
-	NoStatus   string
-	SpaceKind  string
-	Archived   bool
-	InSpace    bool
-	SpaceKeys  string
-	Limit      int64
+	DirectKind  string
+	NoStatus    string
+	MessageKind string
+	SpaceKind   string
+	Archived    bool
+	InSpace     bool
+	SpaceKeys   string
+	Limit       int64
 }
 
 type ListInboxRow struct {
@@ -1207,7 +1225,8 @@ type ListInboxRow struct {
 // the rest by last activity, each with its account and its newest message part, if it has one. A chat is direct when
 // its kind is direct_kind (bridgev2's RoomTypeDM). The list holds the archived chats or the rest, as archived says.
 // A chat of space_kind (bridgev2's RoomTypeSpace, a WhatsApp community) holds chats and is no chat of the list. A chat
-// without a message has has_message clear, and its message columns are their types' zero, its status no_status.
+// without a message has has_message clear, and its message columns are their types' zero, its status no_status and
+// its kind message_kind.
 // A chat with a draft that holds text carries it in draft, and its activity_ts is the later of its sort_ts and the
 // draft's save time, so the unpinned chats sit by it and clearing the draft puts the chat back; nothing is written to
 // the chat. A draft that holds only a reply (no text) is no draft here.
@@ -1215,6 +1234,7 @@ func (q *Queries) ListInbox(ctx context.Context, arg ListInboxParams) ([]ListInb
 	rows, err := q.db.QueryContext(ctx, listInbox,
 		arg.DirectKind,
 		arg.NoStatus,
+		arg.MessageKind,
 		arg.SpaceKind,
 		arg.Archived,
 		arg.InSpace,
@@ -1267,25 +1287,29 @@ func (q *Queries) ListInbox(ctx context.Context, arg ListInboxParams) ([]ListInb
 const listMessagesBefore = `-- name: ListMessagesBefore :many
 SELECT rowid, chat_id, source_id, part, sort_ts, seq, sender, from_me, text, markup, reply_to, media_json, status, failure, edited_ts, deleted, command_id, quote_sender, quote_from_me, quote_text, quote_media_json, reply_to_part, kind FROM message
 WHERE chat_id = ?1 AND (sort_ts, seq) < (?2, ?3) AND source_id IS NOT NULL AND NOT deleted
-  AND kind IN ('message' /* enum core.v1.RowKind */, 'notice' /* enum core.v1.RowKind */)
+  AND kind IN (?4, ?5)
 ORDER BY sort_ts DESC, seq DESC
-LIMIT ?4
+LIMIT ?6
 `
 
 type ListMessagesBeforeParams struct {
-	ChatID int64
-	SortTs int64
-	Seq    int64
-	Limit  int64
+	ChatID    int64
+	SortTs    int64
+	Seq       int64
+	Written   core.RowKind
+	OrWritten core.RowKind
+	Limit     int64
 }
 
 // ListMessagesBefore returns a chat's rows a server could cite before a timeline position, newest first: a window's
-// context. A memory cites what people wrote, so a call or an event is none.
+// context. A memory cites only what people wrote, rows of the kind written or or_written.
 func (q *Queries) ListMessagesBefore(ctx context.Context, arg ListMessagesBeforeParams) ([]Message, error) {
 	rows, err := q.db.QueryContext(ctx, listMessagesBefore,
 		arg.ChatID,
 		arg.SortTs,
 		arg.Seq,
+		arg.Written,
+		arg.OrWritten,
 		arg.Limit,
 	)
 	if err != nil {
@@ -1336,19 +1360,26 @@ func (q *Queries) ListMessagesBefore(ctx context.Context, arg ListMessagesBefore
 const listMessagesByID = `-- name: ListMessagesByID :many
 SELECT rowid, chat_id, source_id, part, sort_ts, seq, sender, from_me, text, markup, reply_to, media_json, status, failure, edited_ts, deleted, command_id, quote_sender, quote_from_me, quote_text, quote_media_json, reply_to_part, kind FROM message
 WHERE chat_id = ?1 AND source_id IN (SELECT value FROM json_each(CAST(?2 AS TEXT))) AND NOT deleted
-  AND kind IN ('message' /* enum core.v1.RowKind */, 'notice' /* enum core.v1.RowKind */)
+  AND kind IN (?3, ?4)
 ORDER BY sort_ts, seq
 `
 
 type ListMessagesByIDParams struct {
-	ChatID int64
-	Ids    string
+	ChatID    int64
+	Ids       string
+	Written   core.RowKind
+	OrWritten core.RowKind
 }
 
 // ListMessagesByID returns a chat's rows of the network ids ids, a JSON array, in timeline order: the messages a window
-// quotes, of what people wrote.
+// quotes, of the kind written or or_written.
 func (q *Queries) ListMessagesByID(ctx context.Context, arg ListMessagesByIDParams) ([]Message, error) {
-	rows, err := q.db.QueryContext(ctx, listMessagesByID, arg.ChatID, arg.Ids)
+	rows, err := q.db.QueryContext(ctx, listMessagesByID,
+		arg.ChatID,
+		arg.Ids,
+		arg.Written,
+		arg.OrWritten,
+	)
 	if err != nil {
 		return nil, err
 	}

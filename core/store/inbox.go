@@ -29,9 +29,13 @@ func (s *Store) ObserveInbox(ctx context.Context, req *corev1.ObserveInboxReques
 	if err != nil {
 		return err
 	}
+	messageKind, err := corev1.RowKind_ROW_KIND_MESSAGE.Value()
+	if err != nil {
+		return err
+	}
 	params := inboxFilters[req.Filter]
 	params.DirectKind, params.SpaceKind = string(database.RoomTypeDM), string(database.RoomTypeSpace)
-	params.NoStatus, params.Limit = noStatus.(string), int64(req.Limit)
+	params.NoStatus, params.MessageKind, params.Limit = noStatus.(string), messageKind.(string), int64(req.Limit)
 	return Observe(ctx, s, func(ctx context.Context, q *coredb.Queries, now time.Time) ([]*corev1.InboxRow,
 		time.Time, error) {
 		inSpace := params

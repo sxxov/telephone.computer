@@ -26,11 +26,11 @@ func (m messageSearchIndex) ListRows(ctx context.Context, cursor, highWater, lim
 
 func (m messageSearchIndex) ReplacePostings(ctx context.Context, source, target, cursor, through int64) error {
 	if err := m.q.DeleteSearchPostings(ctx, coredb.DeleteSearchPostingsParams{
-		Format: source, Cursor: cursor, Through: through,
+		Format: source, Cursor: cursor, Through: through, Written: writtenMessageKinds[0], OrWritten: writtenMessageKinds[1],
 	}); err != nil {
 		return err
 	}
 	return m.q.InsertSearchPostings(ctx, coredb.InsertSearchPostingsParams{
-		Format: target, Cursor: cursor, Through: through,
+		Format: target, Cursor: cursor, Through: through, Written: writtenMessageKinds[0], OrWritten: writtenMessageKinds[1],
 	})
 }

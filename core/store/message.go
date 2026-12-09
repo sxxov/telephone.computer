@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"slices"
 
 	corev1 "telephone.computer/core/api/gen/core/v1"
 	coredb "telephone.computer/core/store/gen"
@@ -12,11 +13,15 @@ import (
 // ErrNoMessage is a timeline row's key that names no message: one FormatTimelineKey never wrote, or a row since gone.
 var ErrNoMessage = errors.New("the key names no message")
 
-// IsWrittenMessage reports whether a row of kind holds what a person wrote, a message or a notice, which search
-// indexes and memories cite. A call's and an event's text is the network's own words about it. queries.sql and the
-// search triggers state the same two kinds.
+// writtenMessageKinds are the kinds of row that hold what a person wrote, which search indexes and memories cite: a
+// call's and an event's text is the network's own words about it. The queries that read only these take them as their
+// written and or_written params; the search triggers keep a copy of their own, which tools/lint/migrations holds to
+// the enum.
+var writtenMessageKinds = [2]corev1.RowKind{corev1.RowKind_ROW_KIND_MESSAGE, corev1.RowKind_ROW_KIND_NOTICE}
+
+// IsWrittenMessage reports whether a row of kind holds what a person wrote (writtenMessageKinds).
 func IsWrittenMessage(kind corev1.RowKind) bool {
-	return kind == corev1.RowKind_ROW_KIND_MESSAGE || kind == corev1.RowKind_ROW_KIND_NOTICE
+	return slices.Contains(writtenMessageKinds[:], kind)
 }
 
 // MessagePart is the message part a timeline row's key names, as the outbox names it to the network.

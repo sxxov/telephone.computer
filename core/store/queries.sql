@@ -470,7 +470,8 @@ ORDER BY r.source_id, count DESC, first_ts, r.emoji;
 -- the rest by last activity, each with its account and its newest message part, if it has one. A chat is direct when
 -- its kind is direct_kind (bridgev2's RoomTypeDM). The list holds the archived chats or the rest, as archived says.
 -- A chat of space_kind (bridgev2's RoomTypeSpace, a WhatsApp community) holds chats and is no chat of the list. A chat
--- without a message has has_message clear, and its message columns are their types' zero, its status no_status.
+-- without a message has has_message clear, and its message columns are their types' zero, its status no_status and
+-- its kind message_kind.
 -- A chat with a draft that holds text carries it in draft, and its activity_ts is the later of its sort_ts and the
 -- draft's save time, so the unpinned chats sit by it and clearing the draft puts the chat back; nothing is written to
 -- the chat. A draft that holds only a reply (no text) is no draft here.
@@ -480,7 +481,7 @@ SELECT c.key, c.kind = @direct_kind AS direct, c.title, c.avatar, c.pinned_rank 
   coalesce(d.text, '') AS draft, a.network, a.login_id, m.rowid IS NOT NULL AS has_message,
   coalesce(m.from_me, 0) AS from_me, coalesce(m.text, '') AS text, coalesce(m.media_json, '') AS media_json,
   coalesce(m.status, CAST(@no_status AS TEXT)) AS status, coalesce(m.deleted, 0) AS deleted,
-  coalesce(m.kind, 'message') AS kind, coalesce(p.display_name, '') AS sender_name
+  coalesce(m.kind, CAST(@message_kind AS TEXT)) AS kind, coalesce(p.display_name, '') AS sender_name
 FROM chat AS c
 JOIN account AS a ON a.id = c.account_id
 LEFT JOIN draft AS d ON d.chat_id = c.id AND d.text <> ''
@@ -546,18 +547,19 @@ SELECT chat_id FROM history WHERE sync = @full AND NOT complete ORDER BY chat_id
 SELECT rowid FROM message WHERE rowid > @cursor AND rowid <= @high_water ORDER BY rowid LIMIT @batch_size;
 
 -- DeleteSearchPostings and InsertSearchPostings move a range of rows from one format's index to the next. They read
--- the rows message_fts holds, as its triggers index them: those of text that people wrote.
+-- the rows message_fts holds, as its triggers index them: those of text, of the kinds people write (written and
+-- or_written).
 -- name: DeleteSearchPostings :exec
 INSERT INTO message_fts (message_fts, rowid, text)
 SELECT 'delete', rowid, searchtext_index_as(CAST(@format AS INTEGER), text) FROM message
 WHERE rowid > @cursor AND rowid <= @through AND text <> ''
-  AND kind IN ('message' /* enum core.v1.RowKind */, 'notice' /* enum core.v1.RowKind */);
+  AND kind IN (@written, @or_written);
 
 -- name: InsertSearchPostings :exec
 INSERT INTO message_fts (rowid, text)
 SELECT rowid, searchtext_index_as(CAST(@format AS INTEGER), text) FROM message
 WHERE rowid > @cursor AND rowid <= @through AND text <> ''
-  AND kind IN ('message' /* enum core.v1.RowKind */, 'notice' /* enum core.v1.RowKind */);
+  AND kind IN (@written, @or_written);
 
 -- SearchMessages matches each row against the plan for the format that indexed it. The state row is the outer
 -- loop of each CROSS JOIN, so an empty MATCH expression never opens the FTS5 cursor. Confirm values are JSON arrays.
@@ -628,20 +630,20 @@ WHERE c.key IN (SELECT value FROM json_each(CAST(@keys AS TEXT)));
 SELECT * FROM message WHERE rowid IN (SELECT value FROM json_each(CAST(@rowids AS TEXT))) AND chat_id = @chat_id;
 
 -- ListMessagesBefore returns a chat's rows a server could cite before a timeline position, newest first: a window's
--- context. A memory cites what people wrote, so a call or an event is none.
+-- context. A memory cites only what people wrote, rows of the kind written or or_written.
 -- name: ListMessagesBefore :many
 SELECT * FROM message
 WHERE chat_id = @chat_id AND (sort_ts, seq) < (@sort_ts, @seq) AND source_id IS NOT NULL AND NOT deleted
-  AND kind IN ('message' /* enum core.v1.RowKind */, 'notice' /* enum core.v1.RowKind */)
+  AND kind IN (@written, @or_written)
 ORDER BY sort_ts DESC, seq DESC
 LIMIT @limit;
 
 -- ListMessagesByID returns a chat's rows of the network ids ids, a JSON array, in timeline order: the messages a window
--- quotes, of what people wrote.
+-- quotes, of the kind written or or_written.
 -- name: ListMessagesByID :many
 SELECT * FROM message
 WHERE chat_id = @chat_id AND source_id IN (SELECT value FROM json_each(CAST(@ids AS TEXT))) AND NOT deleted
-  AND kind IN ('message' /* enum core.v1.RowKind */, 'notice' /* enum core.v1.RowKind */)
+  AND kind IN (@written, @or_written)
 ORDER BY sort_ts, seq;
 
 -- ListSelfSenders returns the distinct non-empty sender ids bridgev2 marked as the owner's in a chat.
