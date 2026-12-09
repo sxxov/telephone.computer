@@ -20,16 +20,16 @@ var errSessionEnded = errors.New("the device's session ended while the state was
 // forget that committed but left the WAL untruncated still deletes the token, and returns ErrNotScrubbed after; any
 // other error leaves the token as it was, and signing out again finishes it.
 func (s *Sync) CloseSession(ctx context.Context) error {
-	return s.endSession(ctx, nil, func() error { return s.deleteToken(ctx) })
+	return s.endSession(ctx, nil, func() error { return deleteToken(ctx, s.host) })
 }
 
-// deleteToken deletes the session token, then its provider, so no token stands without one.
-func (s *Sync) deleteToken(ctx context.Context) error {
-	if _, err := s.host.DeleteSecret(ctx,
+// deleteToken deletes the session token from host's keychain, then its provider, so no token stands without one.
+func deleteToken(ctx context.Context, host corev1.PlatformHostService) error {
+	if _, err := host.DeleteSecret(ctx,
 		&corev1.DeleteSecretRequest{Secret: corev1.Secret_SECRET_SESSION_TOKEN}); err != nil {
 		return err
 	}
-	_, err := s.host.DeleteSecret(ctx, &corev1.DeleteSecretRequest{Secret: corev1.Secret_SECRET_SESSION_PROVIDER})
+	_, err := host.DeleteSecret(ctx, &corev1.DeleteSecretRequest{Secret: corev1.Secret_SECRET_SESSION_PROVIDER})
 	return err
 }
 
@@ -53,7 +53,7 @@ func (s *Sync) refuseSession(changes uint64) {
 func (s *Sync) endRefusedSession(ctx context.Context) error {
 	refused := s.refused.Load()
 	err := s.endSession(ctx, func() bool { return s.tokenChanges.Load()+1 == refused },
-		func() error { return s.deleteToken(ctx) })
+		func() error { return deleteToken(ctx, s.host) })
 	if err == nil {
 		s.refused.CompareAndSwap(refused, 0)
 	}
