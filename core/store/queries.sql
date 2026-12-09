@@ -179,15 +179,16 @@ FROM chat AS c WHERE c.id = @chat_id
 ON CONFLICT (chat_id, source_id, part) DO NOTHING
 RETURNING rowid;
 
--- EditPart replaces a message part's content, as its sender edited it.
+-- EditPart replaces a message part's content and its kind, as its sender edited it.
 -- name: EditPart :exec
-UPDATE message SET text = @text, markup = @markup, media_json = @media_json, edited_ts = @edited_ts
+UPDATE message SET kind = @kind, text = @text, markup = @markup, media_json = @media_json, edited_ts = @edited_ts
 WHERE chat_id = @chat_id AND source_id = @source_id AND part = @part;
 
 -- RewritePart replaces a message part's content the sender did not edit: the network re-sent it, as it does a message
--- it decrypted late. The part keeps the time of its sender's last edit, if any.
+-- it decrypted late, or a placeholder notice once its media arrives, which then takes the kind of what it holds. The
+-- part keeps the time of its sender's last edit, if any.
 -- name: RewritePart :exec
-UPDATE message SET text = @text, markup = @markup, media_json = @media_json
+UPDATE message SET kind = @kind, text = @text, markup = @markup, media_json = @media_json
 WHERE chat_id = @chat_id AND source_id = @source_id AND part = @part;
 
 -- MarkPartDeleted marks a message part deleted for everyone: its row stays as the placeholder, without its content,

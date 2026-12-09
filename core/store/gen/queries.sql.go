@@ -256,11 +256,12 @@ func (q *Queries) EditMessage(ctx context.Context, arg EditMessageParams) error 
 }
 
 const editPart = `-- name: EditPart :exec
-UPDATE message SET text = ?1, markup = ?2, media_json = ?3, edited_ts = ?4
-WHERE chat_id = ?5 AND source_id = ?6 AND part = ?7
+UPDATE message SET kind = ?1, text = ?2, markup = ?3, media_json = ?4, edited_ts = ?5
+WHERE chat_id = ?6 AND source_id = ?7 AND part = ?8
 `
 
 type EditPartParams struct {
+	Kind      core.RowKind
 	Text      string
 	Markup    markup.HTML
 	MediaJson string
@@ -270,9 +271,10 @@ type EditPartParams struct {
 	Part      string
 }
 
-// EditPart replaces a message part's content, as its sender edited it.
+// EditPart replaces a message part's content and its kind, as its sender edited it.
 func (q *Queries) EditPart(ctx context.Context, arg EditPartParams) error {
 	_, err := q.db.ExecContext(ctx, editPart,
+		arg.Kind,
 		arg.Text,
 		arg.Markup,
 		arg.MediaJson,
@@ -2570,11 +2572,12 @@ func (q *Queries) RetryFailedUploads(ctx context.Context, now int64) error {
 }
 
 const rewritePart = `-- name: RewritePart :exec
-UPDATE message SET text = ?1, markup = ?2, media_json = ?3
-WHERE chat_id = ?4 AND source_id = ?5 AND part = ?6
+UPDATE message SET kind = ?1, text = ?2, markup = ?3, media_json = ?4
+WHERE chat_id = ?5 AND source_id = ?6 AND part = ?7
 `
 
 type RewritePartParams struct {
+	Kind      core.RowKind
 	Text      string
 	Markup    markup.HTML
 	MediaJson string
@@ -2584,9 +2587,11 @@ type RewritePartParams struct {
 }
 
 // RewritePart replaces a message part's content the sender did not edit: the network re-sent it, as it does a message
-// it decrypted late. The part keeps the time of its sender's last edit, if any.
+// it decrypted late, or a placeholder notice once its media arrives, which then takes the kind of what it holds. The
+// part keeps the time of its sender's last edit, if any.
 func (q *Queries) RewritePart(ctx context.Context, arg RewritePartParams) error {
 	_, err := q.db.ExecContext(ctx, rewritePart,
+		arg.Kind,
 		arg.Text,
 		arg.Markup,
 		arg.MediaJson,

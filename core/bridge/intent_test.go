@@ -744,6 +744,14 @@ var kindCases = map[string]struct {
 		want: []corev1.RowKind{corev1.RowKind_ROW_KIND_NOTICE}, unread: 1,
 		preview: &corev1.MessageSummary{Text: "Some messages are missing", Kind: corev1.RowKind_ROW_KIND_NOTICE},
 	},
+	"a notice the network rewrites with the message it stood for becomes that message": {
+		send: func(b *bridged) error {
+			return b.send(makeMessage(dm, "m1", alice, 1, makeNotice("Failed to bridge media")),
+				makeUnrenderedEdit(dm, "m1", alice, 2, "hello"))
+		},
+		want: []corev1.RowKind{corev1.RowKind_ROW_KIND_MESSAGE}, unread: 1,
+		preview: &corev1.MessageSummary{Text: "hello", Kind: corev1.RowKind_ROW_KIND_MESSAGE},
+	},
 	"a call is one call from its caller that counts once, of a medium WhatsApp does not name": {
 		send: func(b *bridged) error { return b.send(makeMessage(dm, "call-1", alice, 1, makeCallStart(""))) },
 		want: []corev1.RowKind{corev1.RowKind_ROW_KIND_CALL}, unread: 1,

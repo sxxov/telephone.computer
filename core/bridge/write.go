@@ -31,10 +31,11 @@ func writePartEdit(ctx context.Context, q *coredb.Queries, target eventIDRef, c 
 	}
 	if unrendered {
 		return q.RewritePart(ctx, coredb.RewritePartParams{ChatID: target.chat, SourceID: formatSourceID(target.message),
-			Part: target.part, Text: body.text, Markup: body.markup, MediaJson: body.media})
+			Part: target.part, Text: body.text, Markup: body.markup, MediaJson: body.media, Kind: body.kind})
 	}
 	return q.EditPart(ctx, coredb.EditPartParams{ChatID: target.chat, SourceID: formatSourceID(target.message),
-		Part: target.part, Text: body.text, Markup: body.markup, MediaJson: body.media, EditedTs: editedMs})
+		Part: target.part, Text: body.text, Markup: body.markup, MediaJson: body.media, EditedTs: editedMs,
+		Kind: body.kind})
 }
 
 // writeRedaction honors bridgev2's placeholder and view-limit flags. Replies forget their copies even if the chat

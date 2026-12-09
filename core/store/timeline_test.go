@@ -247,7 +247,8 @@ var quoteCases = map[string]struct {
 			addQuoteCopy(reply, "alice", false, "Lunch at 12?", "")},
 		later: func(q *coredb.Queries) error {
 			return q.EditPart(context.Background(), coredb.EditPartParams{ChatID: seedChatID,
-				SourceID: sql.NullString{String: "q", Valid: true}, Part: "", Text: "Lunch at 1?", EditedTs: 9500})
+				SourceID: sql.NullString{String: "q", Valid: true}, Part: "", Text: "Lunch at 1?", EditedTs: 9500,
+				Kind: corev1.RowKind_ROW_KIND_MESSAGE})
 		},
 		want: &corev1.MessageSummary{SenderName: "Alice", Text: "Lunch at 12?"},
 	},
@@ -278,7 +279,8 @@ var quoteCases = map[string]struct {
 		rows: []coredb.InsertMessageParams{makePart("alice", 1000, "Lunch at 12?", "q", "", ""), reply},
 		later: func(q *coredb.Queries) error {
 			return q.EditPart(context.Background(), coredb.EditPartParams{ChatID: seedChatID,
-				SourceID: sql.NullString{String: "q", Valid: true}, Part: "", Text: "Lunch at 1?", EditedTs: 9500})
+				SourceID: sql.NullString{String: "q", Valid: true}, Part: "", Text: "Lunch at 1?", EditedTs: 9500,
+				Kind: corev1.RowKind_ROW_KIND_MESSAGE})
 		},
 		want: &corev1.MessageSummary{SenderName: "Alice", Text: "Lunch at 1?"},
 	},
@@ -319,7 +321,7 @@ var quoteCases = map[string]struct {
 		later: func(q *coredb.Queries) error {
 			return q.EditPart(context.Background(), coredb.EditPartParams{ChatID: seedChatID,
 				SourceID: sql.NullString{String: "q", Valid: true}, Part: "", Text: "look again", MediaJson: photo,
-				EditedTs: 9500})
+				EditedTs: 9500, Kind: corev1.RowKind_ROW_KIND_MESSAGE})
 		},
 		want: &corev1.MessageSummary{SenderName: "Alice", Text: "look again",
 			MediaKind: corev1.MediaKind_MEDIA_KIND_PHOTO},
