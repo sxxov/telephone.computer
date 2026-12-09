@@ -1,5 +1,6 @@
 import AuthenticationServices
 import CoreClient
+import Synchronization
 import UIKit
 
 /// WebSignIn runs the system's web authentication session for the core's authorization URL and answers what the core's
@@ -21,15 +22,16 @@ public final class WebSignIn: NSObject, ASWebAuthenticationPresentationContextPr
         }
         self.scene = scene
         return await withCheckedContinuation { continuation in
+            let answer = OneAnswer(continuation)
             let scheme = ASWebAuthenticationSession.Callback.customScheme(web.callbackScheme)
             let session = ASWebAuthenticationSession(url: url, callback: scheme) { callback, error in
-                continuation.resume(returning: Self.readSessionResult(callback: callback, error: error))
+                answer.give(Self.readSessionResult(callback: callback, error: error))
             }
             session.presentationContextProvider = self
             session.prefersEphemeralWebBrowserSession = false
             self.session = session
             if !session.start() {
-                continuation.resume(returning: Self.readSessionResult(callback: nil, error: nil))
+                answer.give(Self.readSessionResult(callback: nil, error: nil))
             }
         }
     }
@@ -48,5 +50,22 @@ public final class WebSignIn: NSObject, ASWebAuthenticationPresentationContextPr
     public func presentationAnchor(for session: ASWebAuthenticationSession) -> ASPresentationAnchor {
         guard let scene else { preconditionFailure("the session starts with a scene") }
         return scene.keyWindow ?? ASPresentationAnchor(windowScene: scene)
+    }
+}
+
+/// OneAnswer resumes its continuation once. A session that fails to start may also call its completion handler, and
+/// the header does not promise it never does, so whichever comes second is dropped.
+private final class OneAnswer: Sendable {
+    private let continuation: Mutex<CheckedContinuation<FinishSignInRequest, Never>?>
+
+    init(_ continuation: CheckedContinuation<FinishSignInRequest, Never>) {
+        self.continuation = Mutex(continuation)
+    }
+
+    func give(_ request: FinishSignInRequest) {
+        continuation.withLock { pending in
+            pending?.resume(returning: request)
+            pending = nil
+        }
     }
 }

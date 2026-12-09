@@ -6,7 +6,7 @@ import Observation
 /// A success changes the session, which the root follows by leaving the screen, so it sets nothing of its own.
 @Observable
 final class SignInModel {
-    /// What the screen shows under the buttons, in the place of the terms line.
+    /// What the screen shows over the buttons, in the place of the terms line.
     enum State: Equatable {
         case idle
         case signingIn

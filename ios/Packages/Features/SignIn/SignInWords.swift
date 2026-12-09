@@ -1,3 +1,4 @@
+import DesignSystem
 import Foundation
 
 /// SignInWords holds what the sign-in screen says. The terms line, "Signing in…" and the missing-Google line are v1's
@@ -23,17 +24,13 @@ enum SignInWords {
     /// are tied, so one never breaks across lines, and "and" is tied to the second, so a wrapped line breaks before it
     /// and never leaves "Policy." alone. Without pages the sentence is the same, for the room it takes.
     static func makeTerms(_ legal: SignInLegal?) -> AttributedString {
-        var terms = AttributedString(bindWords("Terms of Service"))
-        var privacy = AttributedString(bindWords("Privacy Policy"))
+        var terms = AttributedString("Terms of Service".bindWords())
+        var privacy = AttributedString("Privacy Policy".bindWords())
         terms.link = legal?.terms
         privacy.link = legal?.privacy
         terms.underlineStyle = .single
         privacy.underlineStyle = .single
         return AttributedString("By continuing you agree to the ") + terms + AttributedString(" and\u{00A0}") + privacy
             + AttributedString(".")
-    }
-
-    private static func bindWords(_ words: String) -> String {
-        words.replacingOccurrences(of: " ", with: "\u{00A0}")
     }
 }

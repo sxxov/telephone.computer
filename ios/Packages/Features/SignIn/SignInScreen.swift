@@ -15,7 +15,7 @@ public struct SignInLegal: Sendable {
 }
 
 /// SignInScreen is the app's first screen while no one is signed in: Continue with Google, and "Sign in as dev" in a
-/// build that holds the local server's key. Nothing asks for an email or a password. Under the buttons one line holds
+/// build that holds the local server's key. Nothing asks for an email or a password. Over the buttons one line holds
 /// the terms, or the wait ("Signing in…"), or why the last attempt failed, each in the same place, so the buttons never
 /// move under a finger (C146). Backing out leaves the screen as it was.
 public struct SignInScreen: View {

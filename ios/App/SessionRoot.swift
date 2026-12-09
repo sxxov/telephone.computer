@@ -3,16 +3,13 @@ import Platform
 import SignIn
 import SwiftUI
 
-/// SessionRoot is the one place the core's session picks what the window draws: Sign In while signed out, the
-/// navigation stack once signed in or when the build has no server. A sign-in, a sign-out, a revoked device and a
-/// deleted account all change the one state it follows, so no screen swaps the root itself.
+/// SessionRoot draws what SessionModel.root says, and follows the session again when the person taps Try again.
 struct SessionRoot: View {
     let core: any CoreAPI
     let build: BuildConfiguration
     @State private var model: SessionModel
     @State private var webSignIn = WebSignIn()
-    /// Counts the person's taps on Try again, each of which follows the session again.
-    @State private var attempt = 0
+    @State private var tryAgainTaps = 0
 
     init(core: any CoreAPI, build: BuildConfiguration) {
         self.core = core
@@ -38,10 +35,10 @@ struct SessionRoot: View {
                 ContentUnavailableView {
                     Label("telephone could not read your session", systemImage: "exclamationmark.triangle")
                 } actions: {
-                    Button("Try again") { attempt += 1 }
+                    Button("Try again") { tryAgainTaps += 1 }
                 }
             }
         }
-        .task(id: attempt) { await model.observe() }
+        .task(id: tryAgainTaps) { await model.observe() }
     }
 }
