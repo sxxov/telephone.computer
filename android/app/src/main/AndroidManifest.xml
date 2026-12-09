@@ -2,7 +2,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
-    <!-- The default network's callback, which the core's NetworkChanged reports. -->
+    <!-- The default network's callback, whose changes become the core's NetworkChanged. -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
     <!-- No backup and no device transfer: source sessions, keys and raw history stay on this phone (C21, C102). The

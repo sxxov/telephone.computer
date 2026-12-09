@@ -6,9 +6,10 @@ import android.os.Handler
 import android.os.Looper
 
 // reportDefaultNetwork hands calls each change of the default network, on the main thread, where calls runs: the
-// callback without a Handler, the one minSdk 24 has, runs on the OS's own thread. Android reports the network in use
-// as soon as the app listens, and nothing at all when there is none, so that case is read here, before any callback
-// can run. It calls onLost only when no network replaces the lost one; a switch arrives as onAvailable.
+// callback without a Handler (the Handler overload needs API 26) runs on the OS's own thread. Android reports the
+// network in use as soon as the app listens, and nothing at all when there is none, so that case is read here,
+// before any callback can run. It calls onLost only when no network replaces the lost one; a switch arrives as
+// onAvailable.
 fun reportDefaultNetwork(
     connectivity: ConnectivityManager,
     calls: LifecycleCalls,

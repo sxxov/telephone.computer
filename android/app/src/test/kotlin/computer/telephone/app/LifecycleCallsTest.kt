@@ -89,7 +89,7 @@ private fun TestScope.startRig(): Rig {
 @OptIn(ExperimentalCoroutinesApi::class)
 class LifecycleCallsTest {
     @Test
-    fun callsReachTheCoreInEventOrderEachAfterThePreviousAnswerButForeground() =
+    fun callsReachTheCoreInEventOrderEachAfterThePreviousAnswer() =
         runTest {
             val rig = startRig()
             rig.process.moveTo(Lifecycle.State.STARTED)
@@ -98,8 +98,10 @@ class LifecycleCallsTest {
             rig.calls.reportNetwork(null)
             rig.calls.reportNetwork(2)
             runCurrent()
-            // The Foreground has not answered, and holds up nothing.
-            assertEquals(listOf("foreground", "background"), rig.core.takeHanded())
+            assertEquals(listOf("foreground"), rig.core.takeHanded())
+            rig.core.answer("foreground")
+            runCurrent()
+            assertEquals(listOf("background"), rig.core.takeHanded())
             rig.core.answer("background")
             runCurrent()
             assertEquals(listOf("offline"), rig.core.takeHanded())
@@ -126,6 +128,22 @@ class LifecycleCallsTest {
             assertEquals(emptyList(), rig.core.takeHanded())
         }
 
+    // The core lets calls race for its turn and ends only those sent before a Foreground, so a Background handed over
+    // while a Foreground runs could take the turn first and leave the core connected with the app off screen.
+    @Test
+    fun aCallQueuedAfterAForegroundWaitsForItsAnswer() =
+        runTest {
+            val rig = startRig()
+            rig.process.moveTo(Lifecycle.State.STARTED)
+            rig.process.moveTo(Lifecycle.State.CREATED)
+            rig.calls.reportNetwork(null)
+            runCurrent()
+            assertEquals(listOf("foreground"), rig.core.takeHanded())
+            rig.core.answer("foreground")
+            runCurrent()
+            assertEquals(listOf("background"), rig.core.takeHanded())
+        }
+
     // The previous call's answer lets the queued Background go, and a Foreground arrives in the event that follows the
     // answer. Were there a suspension between taking the Background off the line and handing it over, the Foreground
     // would run inside it, find nothing to drop, and the Background would reach the core after it.
@@ -138,6 +156,8 @@ class LifecycleCallsTest {
             rig.process.moveTo(Lifecycle.State.CREATED)
             runCurrent()
             assertEquals(listOf("offline", "foreground"), rig.core.takeHanded())
+            rig.core.answer("foreground")
+            runCurrent()
             rig.core.answer("offline")
             backgroundScope.launch { rig.process.moveTo(Lifecycle.State.STARTED) }
             runCurrent()
@@ -157,7 +177,10 @@ class LifecycleCallsTest {
             assertEquals(listOf("start"), rig.core.takeHanded())
             rig.core.answer("start")
             runCurrent()
-            assertEquals(listOf("foreground", "background"), rig.core.takeHanded())
+            assertEquals(listOf("foreground"), rig.core.takeHanded())
+            rig.core.answer("foreground")
+            runCurrent()
+            assertEquals(listOf("background"), rig.core.takeHanded())
             rig.core.answer("background")
             runCurrent()
             assertEquals(listOf("offline"), rig.core.takeHanded())
@@ -195,6 +218,7 @@ class LifecycleCallsTest {
         runTest {
             val rig = startRig()
             rig.process.moveTo(Lifecycle.State.STARTED)
+            rig.core.answer("foreground")
             rig.process.moveTo(Lifecycle.State.CREATED)
             runCurrent()
             assertEquals(listOf(BackgroundRequest(deadline = null)), rig.core.backgrounds)

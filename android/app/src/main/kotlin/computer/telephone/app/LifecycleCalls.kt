@@ -36,6 +36,10 @@ class LifecycleCalls(
     // Set while a call from the waiting line has been handed over and has not answered.
     private var answering = false
 
+    // How many calls sent at once have been handed over and have not answered. The core lets calls race for its turn,
+    // and it ends only the calls sent before a Foreground, so a call sent after one must wait for its answer.
+    private var unansweredAtOnce = 0
+
     private var networkReported = false
     private var reportedNetwork: Long? = null
 
@@ -86,17 +90,23 @@ class LifecycleCalls(
         handOverAtOnce { foreground() }
     }
 
-    // handOverAtOnce hands a call to the transport now, waiting for no other call's answer and holding up none. It is
-    // the one path for calls that end what runs: Foreground today, and a background run's end signal once that exists.
+    // handOverAtOnce hands a call to the transport now, waiting for no other call's answer, and holds the waiting line
+    // until it answers. It is the one path for a call that ends what runs, so it takes the call instead of naming
+    // Foreground.
     private fun handOverAtOnce(call: suspend LifecycleService.() -> Unit) {
-        scope.launch(start = CoroutineStart.UNDISPATCHED) { lifecycle.call() }
+        unansweredAtOnce++
+        scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            lifecycle.call()
+            unansweredAtOnce--
+            handOverNext()
+        }
     }
 
-    // handOverNext hands the oldest waiting call to the transport once Start has answered and no call from the line is
+    // handOverNext hands the oldest waiting call to the transport once Start has answered and no handed-over call is
     // waiting for its answer. Taking the call off the line and the core's receipt of it happen with no suspension
     // between, so a Foreground cannot arrive after the one and before the other.
     private fun handOverNext() {
-        if (!started || answering) return
+        if (!started || answering || unansweredAtOnce > 0) return
         val next = waiting.removeFirstOrNull() ?: return
         answering = true
         scope.launch(start = CoroutineStart.UNDISPATCHED) {
