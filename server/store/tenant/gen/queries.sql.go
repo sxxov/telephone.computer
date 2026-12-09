@@ -557,29 +557,32 @@ func (q *Queries) ListExtant(ctx context.Context, ids []string) ([]string, error
 }
 
 const listMatchingMemories = `-- name: ListMatchingMemories :many
-SELECT id, chat_key, content, vector FROM (
-  SELECT m.id, m.chat_key, m.content, m.vector, bm25(memory_fts) AS score FROM search_rebuild AS r
-  CROSS JOIN memory_fts JOIN memories AS m ON m.rowid = memory_fts.rowid
-  WHERE r.id = 1 AND r.cursor < r.high_water AND CAST(?1 AS TEXT) <> ''
+WITH search_range AS (SELECT CAST(?3 AS INTEGER) AS cursor, CAST(?4 AS INTEGER) AS high_water),
+matches AS (
+  SELECT CAST(memory_fts.rowid AS INTEGER) AS memory_row, bm25(memory_fts) AS score
+  FROM search_range AS r CROSS JOIN memory_fts
+  WHERE CAST(?5 AS TEXT) <> ''
     AND memory_fts.rowid > r.cursor AND memory_fts.rowid <= r.high_water
-    AND memory_fts.text MATCH CAST(?1 AS TEXT) AND m.active = 1
-    AND m.chat_key IN (SELECT c.value FROM json_each(CAST(?2 AS TEXT)) AS c)
+    AND memory_fts.text MATCH CAST(?5 AS TEXT)
   UNION ALL
-  SELECT m.id, m.chat_key, m.content, m.vector, bm25(memory_fts) AS score FROM search_rebuild AS r
-  CROSS JOIN memory_fts JOIN memories AS m ON m.rowid = memory_fts.rowid
-  WHERE r.id = 1 AND CAST(?3 AS TEXT) <> ''
+  SELECT CAST(memory_fts.rowid AS INTEGER) AS memory_row, bm25(memory_fts) AS score
+  FROM search_range AS r CROSS JOIN memory_fts
+  WHERE CAST(?6 AS TEXT) <> ''
     AND (memory_fts.rowid <= r.cursor OR memory_fts.rowid > r.high_water)
-    AND memory_fts.text MATCH CAST(?3 AS TEXT) AND m.active = 1
-    AND m.chat_key IN (SELECT c.value FROM json_each(CAST(?2 AS TEXT)) AS c)
+    AND memory_fts.text MATCH CAST(?6 AS TEXT)
 )
-ORDER BY score, id LIMIT ?4
+SELECT m.id, m.chat_key, m.content, m.vector FROM matches JOIN memories AS m ON m.rowid = matches.memory_row
+WHERE m.active = 1 AND m.chat_key IN (SELECT c.value FROM json_each(CAST(?1 AS TEXT)) AS c)
+ORDER BY matches.score, m.id LIMIT ?2
 `
 
 type ListMatchingMemoriesParams struct {
-	SourceMatch string
 	Chats       string
-	TargetMatch string
 	Limit       int64
+	Cursor      int64
+	HighWater   int64
+	SourceMatch string
+	TargetMatch string
 }
 
 type ListMatchingMemoriesRow struct {
@@ -591,16 +594,17 @@ type ListMatchingMemoriesRow struct {
 
 // Space search's BM25 candidates (RFC 7.5): the active memories of chats, a JSON array of chat keys, whose content
 // matches an FTS5 expression of tokenizer's, best first. Each row is matched with the expression of the format that
-// indexed it: source_match in a rebuild's open range, target_match outside it. The state row is the outer loop of each
-// CROSS JOIN, so an empty expression never opens the FTS5 cursor. While a range is open each side is ranked by its own
-// expression's BM25, so the order among candidates may differ from before and after: the same rows are found while the
-// matches fit the limit, and past it the best of each side's ranking.
+// indexed it: source_match in a rebuild's open range, target_match outside it. The supplied range is the outer loop
+// of each CROSS JOIN, so an empty expression never opens the FTS5 cursor. Each side ranks by its own expression's
+// BM25, so the order can change during a rebuild and the limit can cut off different candidates.
 func (q *Queries) ListMatchingMemories(ctx context.Context, arg ListMatchingMemoriesParams) ([]ListMatchingMemoriesRow, error) {
 	rows, err := q.db.QueryContext(ctx, listMatchingMemories,
-		arg.SourceMatch,
 		arg.Chats,
-		arg.TargetMatch,
 		arg.Limit,
+		arg.Cursor,
+		arg.HighWater,
+		arg.SourceMatch,
+		arg.TargetMatch,
 	)
 	if err != nil {
 		return nil, err
@@ -1015,31 +1019,6 @@ func (q *Queries) Reinstate(ctx context.Context, ids []string) error {
 	}
 	_, err := q.db.ExecContext(ctx, query, queryParams...)
 	return err
-}
-
-const searchFormats = `-- name: SearchFormats :one
-SELECT source, target, cursor, high_water FROM search_rebuild WHERE id = 1
-`
-
-type SearchFormatsRow struct {
-	Source    int64
-	Target    int64
-	Cursor    int64
-	HighWater int64
-}
-
-// The rebuild's state as ListMatchingMemories' plans need it. The content path reads a tenant file through these
-// queries alone (server/ingest's depguard list), so it cannot take shared/tokenizer/rebuild's.
-func (q *Queries) SearchFormats(ctx context.Context) (SearchFormatsRow, error) {
-	row := q.db.QueryRowContext(ctx, searchFormats)
-	var i SearchFormatsRow
-	err := row.Scan(
-		&i.Source,
-		&i.Target,
-		&i.Cursor,
-		&i.HighWater,
-	)
-	return i, err
 }
 
 const searchRebuildRows = `-- name: SearchRebuildRows :many

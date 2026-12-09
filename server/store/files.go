@@ -10,7 +10,13 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"telephone.computer/shared/tokenizer"
 )
+
+// filesDriver opens every connection to control.db and the tenant files. Its private registration confines the
+// search encoders to those files.
+var filesDriver = buildSearchTextDriver(tokenizer.IndexTextAs)
 
 const (
 	// ControlFile is control.db's file name in the data directory.

@@ -26,6 +26,7 @@ import (
 	"telephone.computer/server/vector"
 	"telephone.computer/shared/database"
 	"telephone.computer/shared/sensitive"
+	rebuilddb "telephone.computer/shared/tokenizer/rebuild/gen"
 )
 
 // How many candidates each member's file supplies of each kind (RFC §7.5), before the exact rerank.
@@ -169,7 +170,12 @@ func (s *Searcher) readOwnerHits(ctx context.Context, owner string, chats []stri
 	found := map[string]candidate{}
 	err = f.Read(ctx, func(tx *sql.Tx) error {
 		db := tenantdb.New(tx)
-		rows, err := ingest.MatchMemories(ctx, db, q.Words, string(inChats), matchMax)
+		state, err := rebuilddb.New(tx).SearchRebuildProgress(ctx)
+		if err != nil {
+			return sensitive.WrapErr(err)
+		}
+		rows, err := ingest.MatchMemories(ctx, db, q.Words, string(inChats), matchMax,
+			state.Source, state.Target, state.Cursor, state.HighWater)
 		if err != nil {
 			return err
 		}

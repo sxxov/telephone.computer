@@ -30,7 +30,7 @@ type Index interface {
 }
 
 // RunStep converts up to Batch rows of f's open range, returning whether every format asked for is complete. The
-// postings and the cursor commit together, quietly: search answers do not change, so no observer has anything to see.
+// postings and the cursor commit together, quietly: the step changes no row that observers watch.
 // The step that exhausts a range commits the cursor that lets the store's trigger open the next one, if one is asked.
 func RunStep(ctx context.Context, f *database.File, open func(*sql.Tx) Index) (done bool, err error) {
 	err = f.WriteQuiet(ctx, func(tx *sql.Tx) error {
@@ -69,6 +69,9 @@ func RunStep(ctx context.Context, f *database.File, open func(*sql.Tx) Index) (d
 // ctx's. Each caller decides what a failure means for its store, so it logs nothing.
 func RunPaced(ctx context.Context, step func(context.Context) (done bool, err error)) error {
 	for {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
 		done, err := step(ctx)
 		if err != nil || done {
 			return err

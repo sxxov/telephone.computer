@@ -128,31 +128,26 @@ ORDER BY superseded_id, memory_id;
 -- name: ListMatchingMemories :many
 -- Space search's BM25 candidates (RFC 7.5): the active memories of chats, a JSON array of chat keys, whose content
 -- matches an FTS5 expression of tokenizer's, best first. Each row is matched with the expression of the format that
--- indexed it: source_match in a rebuild's open range, target_match outside it. The state row is the outer loop of each
--- CROSS JOIN, so an empty expression never opens the FTS5 cursor. While a range is open each side is ranked by its own
--- expression's BM25, so the order among candidates may differ from before and after: the same rows are found while the
--- matches fit the limit, and past it the best of each side's ranking.
-SELECT id, chat_key, content, vector FROM (
-  SELECT m.id, m.chat_key, m.content, m.vector, bm25(memory_fts) AS score FROM search_rebuild AS r
-  CROSS JOIN memory_fts JOIN memories AS m ON m.rowid = memory_fts.rowid
-  WHERE r.id = 1 AND r.cursor < r.high_water AND CAST(@source_match AS TEXT) <> ''
+-- indexed it: source_match in a rebuild's open range, target_match outside it. The supplied range is the outer loop
+-- of each CROSS JOIN, so an empty expression never opens the FTS5 cursor. Each side ranks by its own expression's
+-- BM25, so the order can change during a rebuild and the limit can cut off different candidates.
+WITH search_range AS (SELECT CAST(@cursor AS INTEGER) AS cursor, CAST(@high_water AS INTEGER) AS high_water),
+matches AS (
+  SELECT CAST(memory_fts.rowid AS INTEGER) AS memory_row, bm25(memory_fts) AS score
+  FROM search_range AS r CROSS JOIN memory_fts
+  WHERE CAST(@source_match AS TEXT) <> ''
     AND memory_fts.rowid > r.cursor AND memory_fts.rowid <= r.high_water
-    AND memory_fts.text MATCH CAST(@source_match AS TEXT) AND m.active = 1
-    AND m.chat_key IN (SELECT c.value FROM json_each(CAST(@chats AS TEXT)) AS c)
+    AND memory_fts.text MATCH CAST(@source_match AS TEXT)
   UNION ALL
-  SELECT m.id, m.chat_key, m.content, m.vector, bm25(memory_fts) AS score FROM search_rebuild AS r
-  CROSS JOIN memory_fts JOIN memories AS m ON m.rowid = memory_fts.rowid
-  WHERE r.id = 1 AND CAST(@target_match AS TEXT) <> ''
+  SELECT CAST(memory_fts.rowid AS INTEGER) AS memory_row, bm25(memory_fts) AS score
+  FROM search_range AS r CROSS JOIN memory_fts
+  WHERE CAST(@target_match AS TEXT) <> ''
     AND (memory_fts.rowid <= r.cursor OR memory_fts.rowid > r.high_water)
-    AND memory_fts.text MATCH CAST(@target_match AS TEXT) AND m.active = 1
-    AND m.chat_key IN (SELECT c.value FROM json_each(CAST(@chats AS TEXT)) AS c)
+    AND memory_fts.text MATCH CAST(@target_match AS TEXT)
 )
-ORDER BY score, id LIMIT @limit;
-
--- name: SearchFormats :one
--- The rebuild's state as ListMatchingMemories' plans need it. The content path reads a tenant file through these
--- queries alone (server/ingest's depguard list), so it cannot take shared/tokenizer/rebuild's.
-SELECT source, target, cursor, high_water FROM search_rebuild WHERE id = 1;
+SELECT m.id, m.chat_key, m.content, m.vector FROM matches JOIN memories AS m ON m.rowid = matches.memory_row
+WHERE m.active = 1 AND m.chat_key IN (SELECT c.value FROM json_each(CAST(@chats AS TEXT)) AS c)
+ORDER BY matches.score, m.id LIMIT @limit;
 
 -- name: SearchRebuildRows :many
 SELECT CAST(rowid AS INTEGER) AS rowid FROM memories WHERE rowid > CAST(@cursor AS INTEGER) AND rowid <= CAST(@high_water AS INTEGER)

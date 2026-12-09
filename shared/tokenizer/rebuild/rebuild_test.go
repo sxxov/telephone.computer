@@ -48,4 +48,18 @@ func TestRunPacedStepsUntilDoneFailedOrStopped(t *testing.T) {
 	}
 }
 
+// A rebuild canceled before its first step returns the cancellation without taking a step.
+func TestAnAlreadyCanceledRebuildRunsNoSteps(t *testing.T) {
+	t.Parallel()
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	err := RunPaced(ctx, func(context.Context) (bool, error) {
+		t.Error("the canceled rebuild ran a step")
+		return true, nil
+	})
+	if !errors.Is(err, context.Canceled) {
+		t.Errorf("the canceled rebuild returned %v, want context.Canceled", err)
+	}
+}
+
 var errDone = errors.New("done")

@@ -2,6 +2,7 @@ package store_test
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"io/fs"
 	"os"
@@ -31,6 +32,47 @@ func holdTenant(t *testing.T) (*store.Tenants, string, func() error) {
 		t.Fatal(err)
 	}
 	return tenants, store.FormatTenantFilePath(dir, "ana"), release
+}
+
+// The last holder's release closes the tenant file and forgets it.
+func TestTheLastTenantReleaseClosesTheFile(t *testing.T) {
+	t.Parallel()
+	tenants, _, releaseFirst := holdTenant(t)
+	ctx := t.Context()
+	file, releaseSecond, err := tenants.Open(ctx, "ana")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := releaseFirst(); err != nil {
+		t.Fatal(err)
+	}
+	shared, releaseShared, err := tenants.Open(ctx, "ana")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if shared != file {
+		t.Error("Open returned a different file while it was held")
+	}
+	read := func(*sql.Tx) error { return nil }
+	if err := file.Read(ctx, read); err != nil {
+		t.Fatalf("the held file could not be read: %v", err)
+	}
+	if err := errors.Join(releaseSecond(), releaseShared()); err != nil {
+		t.Fatal(err)
+	}
+	if err := file.Read(ctx, read); err == nil {
+		t.Error("the file could still be read after its last release")
+	}
+	reopened, releaseReopened, err := tenants.Open(ctx, "ana")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if reopened == file {
+		t.Error("Open reused the file after its last release")
+	}
+	if err := releaseReopened(); err != nil {
+		t.Fatal(err)
+	}
 }
 
 // Closing a user's tenant file for erasure waits for whoever holds it, then refuses every later open, so nothing

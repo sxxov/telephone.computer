@@ -15,7 +15,6 @@ import (
 	"context"
 	"crypto/rand"
 	"database/sql"
-	"database/sql/driver"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -30,36 +29,7 @@ import (
 	controldb "telephone.computer/server/store/control/gen"
 	"telephone.computer/server/store/tenant"
 	"telephone.computer/shared/database"
-	"telephone.computer/shared/tokenizer"
 )
-
-// filesDriver opens every connection to control.db and the tenant files. It is the "sqlite" driver's private
-// registration (sqlite.Driver), so its functions reach only the files the server opens: searchtext_index, which
-// 0004's migration indexed memory_fts with, pinned to format 7, and searchtext_index_as, with which memory_fts indexes
-// a memory's content in each format a rebuild names (rebuild.RunStep).
-var filesDriver = buildSearchTextDriver(tokenizer.IndexTextAs)
-
-func buildSearchTextDriver(indexAs func(format int64, text string) (string, error)) *sqlite.Driver {
-	d := &sqlite.Driver{}
-	d.MustRegisterDeterministicScalarFunction("searchtext_index", 1,
-		func(_ *sqlite.FunctionContext, args []driver.Value) (driver.Value, error) {
-			text, ok := args[0].(string)
-			if !ok {
-				return nil, fmt.Errorf("searchtext_index takes text, not %T", args[0])
-			}
-			return indexAs(7, text)
-		})
-	d.MustRegisterDeterministicScalarFunction("searchtext_index_as", 2,
-		func(_ *sqlite.FunctionContext, args []driver.Value) (driver.Value, error) {
-			format, isFormat := args[0].(int64)
-			text, isText := args[1].(string)
-			if !isFormat || !isText {
-				return nil, fmt.Errorf("searchtext_index_as takes a format and text, not %T and %T", args[0], args[1])
-			}
-			return indexAs(format, text)
-		})
-	return d
-}
 
 const (
 	// markerName is the volume marker's file name in the data directory.

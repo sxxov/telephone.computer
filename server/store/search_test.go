@@ -22,6 +22,7 @@ import (
 	"telephone.computer/shared/harness/encoder"
 	"telephone.computer/shared/harness/sink"
 	"telephone.computer/shared/tokenizer/rebuild"
+	rebuilddb "telephone.computer/shared/tokenizer/rebuild/gen"
 )
 
 const (
@@ -32,7 +33,7 @@ const (
 )
 
 // openSearchFixture opens the tenant file at path with migrations, as the server does, on a driver of its own whose
-// encoders report each format they encode in.
+// rebuild encoder reports each format it uses.
 func openSearchFixture(t testing.TB, path string, migrations fs.FS, encoded func(int64)) *database.File {
 	d := buildSearchTextDriver(func(format int64, text string) (string, error) {
 		encoded(format)
@@ -87,14 +88,15 @@ func seedPendingSearch(t testing.TB, path string, memories []tenantdb.AddMemoryP
 	}
 }
 
-func assertSearchProgress(t testing.TB, f *database.File, want [5]int64) {
-	var got [5]int64
-	err := f.Read(context.Background(), func(tx *sql.Tx) error {
-		return tx.QueryRow(`SELECT source, target, desired, cursor, high_water FROM search_rebuild`).
-			Scan(&got[0], &got[1], &got[2], &got[3], &got[4])
+func assertSearchProgress(t testing.TB, f *database.File, want rebuilddb.SearchRebuildProgressRow) {
+	var got rebuilddb.SearchRebuildProgressRow
+	err := f.Read(t.Context(), func(tx *sql.Tx) error {
+		var err error
+		got, err = rebuilddb.New(tx).SearchRebuildProgress(t.Context())
+		return err
 	})
 	if err != nil || got != want {
-		t.Fatalf("search progress = %v (%v), want %v", got, err, want)
+		t.Fatalf("search progress = %+v (%v), want %+v", got, err, want)
 	}
 }
 
@@ -116,8 +118,13 @@ func finishSearchRebuild(t testing.TB, f *database.File) {
 func findMatching(t testing.TB, f *database.File, source, target string, limit int64) []string {
 	var ids []string
 	err := f.Read(t.Context(), func(tx *sql.Tx) error {
+		state, err := rebuilddb.New(tx).SearchRebuildProgress(t.Context())
+		if err != nil {
+			return err
+		}
 		rows, err := tenantdb.New(tx).ListMatchingMemories(t.Context(), tenantdb.ListMatchingMemoriesParams{
-			SourceMatch: source, TargetMatch: target, Chats: `["chat"]`, Limit: limit,
+			Cursor: state.Cursor, HighWater: state.HighWater, SourceMatch: source, TargetMatch: target,
+			Chats: `["chat"]`, Limit: limit,
 		})
 		for _, row := range rows {
 			ids = append(ids, row.ID)
@@ -162,7 +169,7 @@ func TestOpeningALargeTenantFileOpensItsRebuildWithoutIndexing(t *testing.T) {
 	if calls.Load() != 0 {
 		t.Fatalf("opening the upgrade indexed %d memories, want 0", calls.Load())
 	}
-	assertSearchProgress(t, f, [5]int64{7, 8, 8, 0, largeTenant})
+	assertSearchProgress(t, f, rebuilddb.SearchRebuildProgressRow{Source: 7, Target: 8, Desired: 8, HighWater: largeTenant})
 	open, err := isSearchRebuildOpen(t.Context(), f)
 	if err != nil || !open {
 		t.Fatalf("the boot finds the rebuild open: %v (%v), want true", open, err)
@@ -172,7 +179,9 @@ func TestOpeningALargeTenantFileOpensItsRebuildWithoutIndexing(t *testing.T) {
 	if calls.Load() != rebuild.Batch {
 		t.Fatalf("one step indexed %d memories, want %d", calls.Load(), rebuild.Batch)
 	}
-	assertSearchProgress(t, f, [5]int64{7, 8, 8, rebuild.Batch, largeTenant})
+	assertSearchProgress(t, f, rebuilddb.SearchRebuildProgressRow{
+		Source: 7, Target: 8, Desired: 8, Cursor: rebuild.Batch, HighWater: largeTenant,
+	})
 	select {
 	case <-commit:
 		t.Error("a step that changes only how memories are indexed woke the file's observers")
@@ -183,13 +192,22 @@ func TestOpeningALargeTenantFileOpensItsRebuildWithoutIndexing(t *testing.T) {
 func TestSearchFindsTheSameMemoriesDuringARebuild(t *testing.T) {
 	t.Parallel()
 	path := filepath.Join(t.TempDir(), "tenant.db")
-	memories := makeNumberedMemories(130)
+	memories := makeNumberedMemories(132)
 	for _, i := range []int{0, 5, rebuild.Batch, rebuild.Batch + 1} {
 		memories[i].Content = fmt.Sprintf("matchword sharedword %d", i)
 	}
+	for _, i := range []int{1, 2, rebuild.Batch + 2, rebuild.Batch + 3} {
+		memories[i].Content = "matchword matchword sharedword"
+	}
+	memories[1].ChatKey, memories[rebuild.Batch+2].ChatKey = "unassigned", "unassigned"
 	seedPendingSearch(t, path, memories)
 	all := []string{"m000000", "m000005", "m000128", "m000129"}
 	before := openSearchFixture(t, path, encoder.CopyMigrations(t, tenant.Migrations, searchWithRebuild), encoder.IgnoreFormat)
+	if err := before.Write(t.Context(), func(tx *sql.Tx) error {
+		return tenantdb.New(tx).Invalidate(t.Context(), []string{"m000002", "m000131"})
+	}); err != nil {
+		t.Fatal(err)
+	}
 	assertMatching(t, before, `"matchword"*`, `"matchword"*`, 10, all...)
 	closeSearchFixture(t, before)
 
@@ -199,6 +217,8 @@ func TestSearchFindsTheSameMemoriesDuringARebuild(t *testing.T) {
 		switch step {
 		case "one step":
 			advanceSearchRebuild(t, f)
+			assertMatching(t, f, `"matchword"*`, "", 2, "m000128", "m000129")
+			assertMatching(t, f, "", `"eightword"*`, 2, "m000000", "m000005")
 		case "done":
 			finishSearchRebuild(t, f)
 		}
@@ -208,7 +228,7 @@ func TestSearchFindsTheSameMemoriesDuringARebuild(t *testing.T) {
 			t.Errorf("%s: a limit of 3 found %v", step, got)
 		}
 	}
-	assertSearchProgress(t, f, [5]int64{7, 8, 8, 130, 130})
+	assertSearchProgress(t, f, rebuilddb.SearchRebuildProgressRow{Source: 7, Target: 8, Desired: 8, Cursor: 132, HighWater: 132})
 	assertMatching(t, f, `"matchword"*`, "", 10)
 }
 
@@ -241,7 +261,7 @@ func TestAMemoryAddedDuringARebuildIsIndexedInItsRangesFormat(t *testing.T) {
 			t.Errorf("memory %s is indexed as %q, want format 8", id, got)
 		}
 	}
-	assertSearchProgress(t, f, [5]int64{7, 8, 8, 130, 130})
+	assertSearchProgress(t, f, rebuilddb.SearchRebuildProgressRow{Source: 7, Target: 8, Desired: 8, Cursor: 130, HighWater: 130})
 	assertMatching(t, f, "", `"eightword"*`, 10, "m000200", "m000201")
 }
 
@@ -260,7 +280,7 @@ func TestAChainedFormatChangeRunsEachRangeInTurn(t *testing.T) {
 	if calls.Load() != 0 {
 		t.Fatalf("the chained migration indexed %d memories at open, want 0", calls.Load())
 	}
-	assertSearchProgress(t, f, [5]int64{7, 8, 9, 0, 130})
+	assertSearchProgress(t, f, rebuilddb.SearchRebuildProgressRow{Source: 7, Target: 8, Desired: 9, HighWater: 130})
 	if err := addMemories(t.Context(), f, makeMemory(200, "matchword added")); err != nil {
 		t.Fatal(err)
 	}
@@ -268,13 +288,15 @@ func TestAChainedFormatChangeRunsEachRangeInTurn(t *testing.T) {
 	if advanceSearchRebuild(t, f) {
 		t.Fatal("the first step finished both formats")
 	}
-	assertSearchProgress(t, f, [5]int64{7, 8, 9, rebuild.Batch, 130})
+	assertSearchProgress(t, f, rebuilddb.SearchRebuildProgressRow{
+		Source: 7, Target: 8, Desired: 9, Cursor: rebuild.Batch, HighWater: 130,
+	})
 	assertMatching(t, f, `"matchword"*`, `"eightword"*`, 10, want...)
 	advanceSearchRebuild(t, f)
-	assertSearchProgress(t, f, [5]int64{8, 9, 9, 0, 131})
+	assertSearchProgress(t, f, rebuilddb.SearchRebuildProgressRow{Source: 8, Target: 9, Desired: 9, HighWater: 131})
 	assertMatching(t, f, `"eightword"*`, `"nineword"*`, 10, want...)
 	finishSearchRebuild(t, f)
-	assertSearchProgress(t, f, [5]int64{8, 9, 9, 131, 131})
+	assertSearchProgress(t, f, rebuilddb.SearchRebuildProgressRow{Source: 8, Target: 9, Desired: 9, Cursor: 131, HighWater: 131})
 	assertMatching(t, f, "", `"nineword"*`, 10, want...)
 }
 
@@ -315,9 +337,8 @@ func TestADeletedMemoryLeavesNoWordsOfEitherFormat(t *testing.T) {
 	}
 }
 
-// The boot lists the tenant files with a range open, and RebuildSearch runs each to its end through the server's
-// Tenants, a step at a time, letting go of each file between steps, passing over one closed for its erasure and
-// logging one it cannot open by its error's class alone.
+// The boot lists the tenant files with a range open. RebuildSearch finishes each through the server's Tenants,
+// skips files closed for erasure, and logs one it cannot open by its error's class alone.
 func TestTheBootsRebuildRunsEachOpenFileToItsEnd(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
@@ -362,13 +383,10 @@ func TestTheBootsRebuildRunsEachOpenFileToItsEnd(t *testing.T) {
 		}
 		RebuildSearch(ctx, data.Tenants, append(data.Rebuilding, "broken"), slog.New(slog.NewJSONHandler(w, nil)))
 		sink.Clean(t, w, "a memory search rebuild stopped")
-		data.Tenants.mu.Lock()
-		held := len(data.Tenants.files)
-		data.Tenants.mu.Unlock()
-		if held != 0 {
-			t.Errorf("the rebuild still holds %d tenant files", held)
-		}
-		for user, want := range map[string][5]int64{"open": {7, 7, 7, 300, 300}, "erased": {7, 7, 7, 0, 300}} {
+		for user, want := range map[string]rebuilddb.SearchRebuildProgressRow{
+			"open":   {Source: 7, Target: 7, Desired: 7, Cursor: 300, HighWater: 300},
+			"erased": {Source: 7, Target: 7, Desired: 7, HighWater: 300},
+		} {
 			f, err := OpenTenant(ctx, FormatTenantFilePath(dir, user))
 			if err != nil {
 				t.Fatal(err)

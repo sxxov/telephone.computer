@@ -10,6 +10,7 @@ import (
 	"telephone.computer/shared/harness/encoder"
 	"telephone.computer/shared/harness/killer"
 	"telephone.computer/shared/tokenizer/rebuild"
+	rebuilddb "telephone.computer/shared/tokenizer/rebuild/gen"
 )
 
 // A kill inside a step leaves its file at the cursor before it, and one between steps at the cursor after the last:
@@ -48,11 +49,15 @@ func TestAMemorySearchRebuildResumesAfterAProcessKill(t *testing.T) {
 			})
 			f := openSearchFixture(t, path, migrations, encoder.IgnoreFormat)
 			defer closeSearchFixture(t, f)
-			assertSearchProgress(t, f, [5]int64{7, 8, 8, tc.cursor, 130})
+			assertSearchProgress(t, f, rebuilddb.SearchRebuildProgressRow{
+				Source: 7, Target: 8, Desired: 8, Cursor: tc.cursor, HighWater: 130,
+			})
 			want := []string{"m000000", "m000006", "m000129"}
 			assertMatching(t, f, `"matchword"*`, `"eightword"*`, 10, want...)
 			finishSearchRebuild(t, f)
-			assertSearchProgress(t, f, [5]int64{7, 8, 8, 130, 130})
+			assertSearchProgress(t, f, rebuilddb.SearchRebuildProgressRow{
+				Source: 7, Target: 8, Desired: 8, Cursor: 130, HighWater: 130,
+			})
 			assertMatching(t, f, `"matchword"*`, `"eightword"*`, 10, want...)
 		})
 	}

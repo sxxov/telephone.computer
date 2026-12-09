@@ -3,8 +3,12 @@ package store
 import (
 	"context"
 	"database/sql"
+	"database/sql/driver"
 	"errors"
+	"fmt"
 	"log/slog"
+
+	"modernc.org/sqlite"
 
 	tenantdb "telephone.computer/server/store/tenant/gen"
 	"telephone.computer/shared/database"
@@ -13,6 +17,29 @@ import (
 	"telephone.computer/shared/tokenizer/rebuild"
 	rebuilddb "telephone.computer/shared/tokenizer/rebuild/gen"
 )
+
+// buildSearchTextDriver pins the original SQL function to migration 0004's encoding so replay builds the same postings.
+func buildSearchTextDriver(indexAs func(format int64, text string) (string, error)) *sqlite.Driver {
+	d := &sqlite.Driver{}
+	d.MustRegisterDeterministicScalarFunction("searchtext_index", 1,
+		func(_ *sqlite.FunctionContext, args []driver.Value) (driver.Value, error) {
+			text, ok := args[0].(string)
+			if !ok {
+				return nil, fmt.Errorf("searchtext_index takes text, not %T", args[0])
+			}
+			return tokenizer.IndexText7(text), nil
+		})
+	d.MustRegisterDeterministicScalarFunction("searchtext_index_as", 2,
+		func(_ *sqlite.FunctionContext, args []driver.Value) (driver.Value, error) {
+			format, isFormat := args[0].(int64)
+			text, isText := args[1].(string)
+			if !isFormat || !isText {
+				return nil, fmt.Errorf("searchtext_index_as takes a format and text, not %T and %T", args[0], args[1])
+			}
+			return indexAs(format, text)
+		})
+	return d
+}
 
 // isSearchRebuildOpen reports whether the tenant file f has a search rebuild's range open, for the boot to list it.
 func isSearchRebuildOpen(ctx context.Context, f *database.File) (open bool, err error) {
