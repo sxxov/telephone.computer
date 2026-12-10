@@ -348,7 +348,7 @@ func TestALoginsStateIsItsAccounts(t *testing.T) {
 // writes no account row: the account erased once the login is gone stays erased.
 func TestAStateOfADeletedLoginWritesNoAccount(t *testing.T) {
 	t.Parallel()
-	b, err := start(t.Context(), coreSQLite.Open(t), templates.Empty.Open(t), &world{})
+	b, err := start(t.Context(), coreSQLite.Open(t), network.Database.Open(t), &world{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -374,7 +374,7 @@ func TestAStateOfADeletedLoginWritesNoAccount(t *testing.T) {
 // account erased once the login is gone keeps no row, chat or text.
 func TestAMessageForADeletedLoginMakesNoChat(t *testing.T) {
 	t.Parallel()
-	b, err := start(t.Context(), coreSQLite.Open(t), templates.Empty.Open(t), &world{})
+	b, err := start(t.Context(), coreSQLite.Open(t), network.Database.Open(t), &world{})
 	if err != nil {
 		t.Fatal(err)
 	}

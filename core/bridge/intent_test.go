@@ -1071,7 +1071,7 @@ func TestDeletingAChatErasesItsContentWithTheStoreOpen(t *testing.T) {
 			t.Error(err)
 		}
 	})
-	b, err := start(ctx, s, templates.Empty.Open(t), &world{})
+	b, err := start(ctx, s, network.Database.Open(t), &world{})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -275,7 +275,7 @@ func TestAnUnlinkedAccountsChatLeavesItsRowsToTheAccountsErase(t *testing.T) {
 		MimeTypes: map[string]event.CapabilitySupportLevel{"image/jpeg": event.CapLevelFullySupported},
 	}}}
 	n := &world{features: photos, media: media}
-	b, err := start(t.Context(), coreSQLite.Open(t), templates.Empty.Open(t), n)
+	b, err := start(t.Context(), coreSQLite.Open(t), network.Database.Open(t), n)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -38,9 +38,8 @@ func (s *Service) Unlink(ctx context.Context, req *corev1.UnlinkRequest) (*corev
 	return &corev1.UnlinkResponse{}, unlinkAccount(ctx, br, st, login)
 }
 
-// unlinkAccount is the one way an account goes: through bridgev2's logout, which has the network forget this device
-// and deletes the account's chats as cleanup_on_logout says (bridge.BuildConfig), each through the Matrix side's
-// erase; then core.sqlite's erase of what is left of the account's rows, and of the people only its chats named.
+// unlinkAccount gives bridgev2 the login so it can ask the network to forget this device and clean up its portals.
+// One core.sqlite erase then takes the account's rows and the people only its chats named.
 func unlinkAccount(ctx context.Context, br *bridgev2.Bridge, st *store.Store, login networkid.UserLoginID) error {
 	if ul := br.GetCachedUserLoginByID(login); ul != nil {
 		ul.Delete(ctx, status.BridgeState{StateEvent: status.StateLoggedOut},

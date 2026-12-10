@@ -22,9 +22,10 @@ import (
 	"telephone.computer/core/store"
 	coredb "telephone.computer/core/store/gen"
 	"telephone.computer/shared/canon"
-	"telephone.computer/shared/harness/templates"
 	"telephone.computer/shared/logging"
 )
+
+const sharedGroup networkid.PortalID = "group"
 
 // chatter is a linked account's client whose chats bridgev2 can make rooms for, with no features.
 type chatter struct{ *remote }
@@ -52,10 +53,10 @@ func startUnlinking(t testing.TB, chats int) *linkedBridge {
 		t.Fatal(err)
 	}
 	client := &remote{}
-	testnet := &network.Connector{ID: "testnet",
+	testnet := &network.Connector{ID: "testnet", Groups: []networkid.PortalID{sharedGroup},
 		Client: func(*bridgev2.UserLogin) bridgev2.NetworkAPI { return chatter{client} }}
-	built, err := bridge.Build(templates.Empty.Open(t), bridge.New(s, t.TempDir(), logging.New(io.Discard)), testnet,
-		bridge.BuildConfig(), logging.New(io.Discard))
+	matrix := bridge.New(s, t.TempDir(), logging.New(io.Discard)).SetIsShared(testnet.IsShared)
+	built, err := bridge.Build(network.Database.Open(t), matrix, testnet, bridge.BuildConfig(), logging.New(io.Discard))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -170,4 +171,60 @@ func TestUnlinkLogsOutThroughBridgev2AndLeavesNoRowBehind(t *testing.T) {
 			})
 		})
 	}
+}
+
+// The canonical ID is used for a conversation's suggestion targets and is absent from the app-facing rows.
+func TestUnlinkKeepsTheSharedGroupsCanonicalIDForTheRemainingAccount(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		u := startUnlinking(t, 0)
+		ctx := t.Context()
+		other, err := u.login.User.NewLogin(ctx, &database.UserLogin{ID: "other"}, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, login := range []*bridgev2.UserLogin{u.login, other} {
+			portal, err := u.bridge.GetPortalByKey(ctx, networkid.PortalKey{ID: sharedGroup, Receiver: login.ID})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := portal.CreateMatrixRoom(ctx, login, &bridgev2.ChatInfo{Name: new("A shared group"),
+				Members: &bridgev2.ChatMemberList{IsFull: true}}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		synctest.Wait()
+		want := canon.FormatCanonicalID("testnet", string(u.login.ID), string(sharedGroup), true)
+		for _, login := range []networkid.UserLoginID{u.login.ID, other.ID} {
+			if got := readGroupCanonicalID(t, u, login); got != want {
+				t.Fatal("both accounts must have the group's canonical ID before unlink")
+			}
+		}
+		account := canon.FormatAccountKey("testnet", string(u.login.ID))
+		if _, err := u.service.Unlink(ctx, &corev1.UnlinkRequest{AccountKey: account}); err != nil {
+			t.Fatal(err)
+		}
+		synctest.Wait()
+		if got := readGroupCanonicalID(t, u, other.ID); got != want {
+			t.Error("unlink changed the group's canonical ID for the remaining account")
+		}
+	})
+}
+
+func readGroupCanonicalID(t *testing.T, u *linkedBridge, login networkid.UserLoginID) string {
+	ctx := t.Context()
+	portal, err := u.bridge.GetExistingPortalByKey(ctx, networkid.PortalKey{ID: sharedGroup, Receiver: login})
+	if err != nil || portal == nil || portal.MXID == "" {
+		t.Fatalf("the group must have a bridged room: %v", err)
+	}
+	key := canon.FormatChatKey("testnet", string(login), string(portal.ID))
+	var chat coredb.Chat
+	if err := u.store.Read(ctx, func(q *coredb.Queries) error {
+		var err error
+		chat, err = q.LoadChat(ctx, key)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	return canon.FormatCanonicalID("testnet", string(login), string(portal.ID), chat.Shared)
 }

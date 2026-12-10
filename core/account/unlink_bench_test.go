@@ -12,8 +12,8 @@ import (
 )
 
 // Unlinking an account of 500 chats, each a portal with a room as bridgev2 makes them, holding 20 messages from a
-// person of its own, which bridgev2's cleanup deletes one by one, each through the Matrix side's erase. The budget is
-// 2 s an unlink on the Mac.
+// person of its own. This measures bridgev2's portal cleanup and the account's single SQLite erase against a 2 s
+// budget on the Mac.
 func BenchmarkUnlinkingAnAccountOf500Chats(b *testing.B) {
 	for b.Loop() {
 		b.StopTimer()
@@ -55,6 +55,7 @@ func writeChatMessages(b *testing.B, u *linkedBridge, chats, messages int) {
 				if _, err := q.InsertMessage(ctx, coredb.InsertMessageParams{ChatID: chat.ID, Sender: sender,
 					SourceID: sql.NullString{String: "m" + strconv.Itoa(m), Valid: true}, SortTs: int64(m),
 					Text: strings.Repeat("a message of some length ", 4), Status: corev1.MessageStatus_MESSAGE_STATUS_DELIVERED,
+					Kind: corev1.RowKind_ROW_KIND_MESSAGE,
 				}); err != nil {
 					return err
 				}
