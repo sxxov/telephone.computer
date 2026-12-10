@@ -104,6 +104,16 @@ func openStaged(media, name string) (file *os.File, err error) {
 	return file, nil
 }
 
+// readStagedName returns the name in the media directory of the file the send of row rowid names, or "" for none. A
+// rowid that names no row fails with sql.ErrNoRows.
+func readStagedName(ctx context.Context, q *coredb.Queries, rowid int64) (string, error) {
+	media, err := q.SendMedia(ctx, rowid)
+	if err != nil {
+		return "", err
+	}
+	return parseStagedName(media)
+}
+
 // parseStagedName returns the name in the media directory of the file a send's row's media (media_json) names, or ""
 // for none.
 func parseStagedName(media string) (string, error) {

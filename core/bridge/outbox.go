@@ -246,11 +246,7 @@ func (c *Connector) releaseIgnoredSend(ctx context.Context, rowid int64, res bri
 // of its row, and returns the file's name in the media directory, or "" for none, for the caller to delete once the
 // transaction has committed (Connector.deleteStaged).
 func releaseFromOutbox(ctx context.Context, q *coredb.Queries, rowid int64) (string, error) {
-	media, err := q.SendMedia(ctx, rowid)
-	if err != nil {
-		return "", err
-	}
-	staged, err := parseStagedName(media)
+	staged, err := readStagedName(ctx, q, rowid)
 	if err != nil {
 		return "", err
 	}

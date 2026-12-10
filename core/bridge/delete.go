@@ -50,14 +50,10 @@ func (c *Connector) DeleteForMe(ctx context.Context, part store.MessagePart) err
 // deleteUnsentPart deletes the row of a send the network never took, and returns the name of the staged file it still
 // names, if any, for the caller to delete once the erase commits.
 func deleteUnsentPart(ctx context.Context, q *coredb.Queries, rowid int64) ([]string, error) {
-	media, err := q.SendMedia(ctx, rowid)
+	staged, err := readStagedName(ctx, q, rowid)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, store.ErrNoMessage
 	} else if err != nil {
-		return nil, err
-	}
-	staged, err := parseStagedName(media)
-	if err != nil {
 		return nil, err
 	}
 	pending, waiting := store.ReadOutboxStatuses()
