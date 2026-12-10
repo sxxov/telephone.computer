@@ -126,6 +126,15 @@ the carried patches below.
 
 ## What is wrong
 
+- **V2-255's baseline and replay need updating.** V2-485 (`a6cebe186`) made `GetPowerLevels` return the stored
+  room levels and the bot's level. bridgev2 uses them to apply partial updates, including reopening an
+  announcement group. Slice 10 still specifies an empty answer. With `AutoJoinInvites`, `createMatrixRoom`
+  supplies `BeeperInitialMembers`, `Invite` and `PowerLevelOverride` to `CreateRoom`, and `syncParticipants`
+  sends later membership and power-level changes through `SendState`. The reviewed `pairing-history` recent
+  chunk has 24 LID conversations and zero groups. The fake serves group notifications, and its IQ handler
+  returns 501 for the group-info query that `GetChatInfo` uses when importing a group. Preserve the landed
+  room rules and specify group evidence through a new recording or the group-info fixture in slice 28.
+  Both the existing room-rules test and the pairing-history replay pass at V2-255's starting tip.
 - **The first read in this app turned only the last few seconds blue.** Shipped (V2-68, a9fe55161): mautrix-go 0004
   moves `user_portal.last_read`, forward only, on the user's own remote read, a backfill's `ReadUpTo` (also before the
   batch) and a backfill sent `MarkRead`; mautrix-whatsapp 0010 answers a position before the batch when more are
@@ -240,11 +249,18 @@ the carried patches below.
   - Found building slice 9 (V2-254, 2026-12-10): **upstream never says whether a call is by video.**
     `handleWACallStart` gets `""` for a one-to-one `CallOffer` (`handlewhatsapp.go:97`) and `evt.Type` for a group's
     `CallOfferNotice` (`:99`), which is `"group"`; the media is in whatsmeow's `CallOfferNotice.Media`
-    (`"audio"`/`"video"`), and a `CallOffer` carries it only in its `Data` node. So `call_type` is never `"video"`,
-    every call is a voice call here, and a group call's body reads "Incoming group call". The core reads
-    `call_type == "video"` as video (`core/store/summary.go#classifyMedia`), so the fix is upstream alone: a
-    mautrix-whatsapp patch passing the media (voice for audio) for both events. Next free slice; it needs slice 27's
+    (`"audio"`/`"video"`), and a `CallOffer` carries it only in its `Data` node. So `call_type` never names a medium,
+    and a group call's body reads "Incoming group call". `CallStart.medium` is `CALL_MEDIUM_UNKNOWN` unless
+    `call_type` is `"voice"` or `"video"` (`core/store/summary.go#callMedia`; mautrix-meta's call logs name it), so
+    the fix is upstream alone: a mautrix-whatsapp patch in which `handleWACallStart` passes the media (`"voice"` for
+    audio) for both events. The review of V2-254 proposed it too. Next free slice; it needs slice 27's
     fake call offer to prove it, and the product steward's slice 29 (e) to say whether G4 needs it.
+  - From V2-254's review (2026-12-10), two decisions it declined, with why. (1) `buildSummary` does not take the row's
+    kind, so each read sets the line's kind and the call action stays the summary's sign of a call: with
+    `kind corev1.RowKind` as a parameter, the audit fails ("core/store/summary.go:27:6: buildSummary maps between
+    generated types by hand (mappers)"); a suggestion asks the mappers rule to count an overridden column's enum as
+    a row. (2) The schema commit keeps the core's MESSAGE fill: without it, core/store's inbox tests fail ("the apps'
+    decoders refuse the update: missing core.v1.MessageSummary.kind"), so it is what the check needs (RFC 8.1).
   - Also from slice 9: the core's runs (`core/store/timeline.go#isSameRun`) still join a call or a notice to the
     sender's messages around it. The ruling has `conversation` end a run at any row that is not a message, and the
     core decides runs, so its slice 18 changes `isSameRun` (whether a `NOTICE` joins is its call). Rows written before

@@ -218,6 +218,13 @@ How it works today, layer by layer.
     and slice 24 words them.
   - The run rule stays as ruled meanwhile: any row not `MESSAGE` ends a run, a `NOTICE` included. A bubble that
     stands for a person's message would rather join its sender's run, which the "Chief architect:" line below asks.
+  - Landed (`whatsapp-fidelity`, 2026-12-10): V2-254 is built on its branch. `TimelineRow.kind` is filled
+    (`RowKind`: `MESSAGE`, `NOTICE`, `CALL`; no `EVENT` writer yet), and a call's row carries an optional
+    `CallStart { medium }` (`CallMedium`: `UNKNOWN`, `VOICE`, `VIDEO`) with empty text, for the app to word.
+    `isSameRun` still joins a call into a run: that is your slice 18. Every WhatsApp call's medium is `UNKNOWN` until
+    upstream names it (a mautrix-whatsapp patch, in `whatsapp-fidelity`'s "What is wrong"), so word an unknown one
+    without a medium; Meta's calls name it. A quote's carried copy is `MESSAGE`; rows stored before migration 0018
+    are `MESSAGE`. A placeholder notice that the network rewrites with its real message takes that message's kind.
 - **No pinned-message banner.** WhatsApp draws a chat's pinned messages as a banner over the timeline. Tapping it
   scrolls to the message. `media-and-chat-info` handed it to me (its "Chat info has no source" line).
   - The store keeps no pins: `roomState` drops pinned events, and `whatsapp-fidelity` slice 11's room-state events

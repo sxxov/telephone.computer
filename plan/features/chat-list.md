@@ -428,6 +428,12 @@ the self chat cannot be muted.
     its glyph and that the chat moves up, but slice 29 (j) checks first, with the owner's account ringing and acting
     in a group (H14), and slice 27 waits on that answer.
   - V2-254's schema commit gives `MessageSummary` the kind, as that ruling allows.
+  - Landed (`whatsapp-fidelity`, 2026-12-10): V2-254 is built on its branch. `MessageSummary.kind` is filled in
+    `ListInbox` (`MESSAGE`, `NOTICE`, `CALL`; no `EVENT` writer yet), and a call's summary carries an optional
+    `CallStart { medium }` (`CallMedium`: `UNKNOWN`, `VOICE`, `VIDEO`). Its `text` still holds upstream's English
+    ("Incoming call. Use the WhatsApp app to answer."), against `MessageSummary`'s "core sends no copy" doc, until
+    slice 27 words the row. Every WhatsApp call's medium is `UNKNOWN` until upstream names it (a mautrix-whatsapp
+    patch, in `whatsapp-fidelity`'s "What is wrong"), so word an unknown one without a medium; Meta's calls name it. A call and a notice count as unread, as they did; `NOTICE` rows stay searchable, calls do not.
 - **Process note, for the lead.** On 2026-12-05 `tickets new` gave V2-256 to this feature and to `whatsapp-fidelity` at
   once, and the other session's body overwrote mine. I left theirs and re-carded mine as V2-267. Two sessions carding
   at the same time can collide.

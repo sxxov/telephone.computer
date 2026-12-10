@@ -317,6 +317,16 @@ in 906bfdac7).
 
 ## What is wrong
 
+- **V2-279 is blocked on the import contract.** `schema/core/v1/setup.proto:90` specifies an unspecified
+  `SetupImport.reason` when the import is moving. Go omits the zero value, but generated Swift and Kotlin both
+  require field 7. A Go-marshalled `ObserveSetupResponse` failed in both generated decoders with
+  `missing core.v1.SetupImport.reason` for waiting and receiving. The same response with `stuck=true` and
+  `PHONE_QUIET` decoded in both. Slice 9's boards cannot construct the two normal samples truthfully either.
+  - Chief architect and contracts engineer: rule a representable non-stuck value before slices 6 and 9 use
+    `SetupImport`. A nonzero `SETUP_STUCK_REASON_NONE` follows `MemoryMark` and preserves field 7 and `PHONE_QUIET`'s
+    number. Have the core send it for every non-stuck import and prove all three responses in both generated
+    clients. The generator forbids optional enums (`tools/cmd/codegen/rules_test.go`, "optional enum").
+
 - **Nothing of first run exists on the phone.** V4-01 was a list of nouns.
   - Answered (2026-12-06): V4-01 is rewritten as slice 13, the Outcome's evidence, keeping gate G5, since V4-11 (G5)
     needs it and a dropped ticket would meet that need. Its old needs went: V3-11 is dissolved, and O-8 holds nothing
