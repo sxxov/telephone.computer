@@ -740,7 +740,8 @@ type DeleteRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The message.
 	MessageKey string `protobuf:"bytes,1,opt,name=message_key,json=messageKey,proto3" json:"message_key,omitempty"`
-	// Set to delete one of the user's messages for everyone; cleared to delete it from this account alone.
+	// Set to delete one of the user's messages for everyone. Cleared, the message, the user's or a contact's, is erased
+	// on this phone only: the network and the user's other devices keep it until a network syncs a delete for me.
 	ForEveryone   bool `protobuf:"varint,2,opt,name=for_everyone,json=forEveryone,proto3" json:"for_everyone,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -864,7 +865,8 @@ type isDeleteResponse_Outcome interface {
 }
 
 type DeleteResponse_Queued_ struct {
-	// The row shows the message deleted, and the outbox sends the deletion.
+	// The delete took. The outbox sends a deletion only for everyone, whose row shows the message deleted; a delete
+	// for me sends nothing, and its row is gone.
 	Queued *DeleteResponse_Queued `protobuf:"bytes,1,opt,name=queued,proto3,oneof"`
 }
 
@@ -1268,7 +1270,7 @@ func (x *EditResponse_Refused) GetReason() EditRefusal {
 	return EditRefusal_EDIT_REFUSAL_UNSPECIFIED
 }
 
-// Queued says the row shows the message deleted.
+// Queued says the delete took.
 type DeleteResponse_Queued struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	unknownFields protoimpl.UnknownFields

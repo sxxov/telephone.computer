@@ -322,7 +322,8 @@ sealed interface EditResponse {
 data class DeleteRequest(
     // The message.
     val messageKey: String = "",
-    // Set to delete one of the user's messages for everyone; cleared to delete it from this account alone.
+    // Set to delete one of the user's messages for everyone. Cleared, the message, the user's or a contact's, is erased
+    // on this phone only: the network and the user's other devices keep it until a network syncs a delete for me.
     val forEveryone: Boolean = false,
 ) {
     override fun toString(): String = "DeleteRequest(messageKey=[redacted], forEveryone=${forEveryone})"
@@ -351,7 +352,7 @@ data class DeleteRequest(
 
 // DeleteResponse is a delete's closed outcome.
 sealed interface DeleteResponse {
-    // Queued says the row shows the message deleted.
+    // Queued says the delete took.
     data object Queued : DeleteResponse
 
     // Refused says why nothing changed.

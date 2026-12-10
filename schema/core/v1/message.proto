@@ -144,7 +144,8 @@ enum EditRefusal {
 message DeleteRequest {
   // The message.
   string message_key = 1 [(privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER];
-  // Set to delete one of the user's messages for everyone; cleared to delete it from this account alone.
+  // Set to delete one of the user's messages for everyone. Cleared, the message, the user's or a contact's, is erased
+  // on this phone only: the network and the user's other devices keep it until a network syncs a delete for me.
   bool for_everyone = 2;
 }
 
@@ -152,13 +153,14 @@ message DeleteRequest {
 message DeleteResponse {
   // What became of the tap.
   oneof outcome {
-    // The row shows the message deleted, and the outbox sends the deletion.
+    // The delete took. The outbox sends a deletion only for everyone, whose row shows the message deleted; a delete
+    // for me sends nothing, and its row is gone.
     Queued queued = 1;
     // Nothing changed.
     Refused refused = 2;
   }
 
-  // Queued says the row shows the message deleted.
+  // Queued says the delete took.
   message Queued {}
 
   // Refused says why nothing changed.

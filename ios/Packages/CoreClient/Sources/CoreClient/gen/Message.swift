@@ -145,7 +145,8 @@ public enum EditResponse: Hashable, Sendable {
 public struct DeleteRequest: Hashable, Sendable {
     /// The message.
     public var messageKey: String
-    /// Set to delete one of the user's messages for everyone; cleared to delete it from this account alone.
+    /// Set to delete one of the user's messages for everyone. Cleared, the message, the user's or a contact's, is erased
+    /// on this phone only: the network and the user's other devices keep it until a network syncs a delete for me.
     public var forEveryone: Bool
 
     public init(messageKey: String = "", forEveryone: Bool = false) {
@@ -156,7 +157,8 @@ public struct DeleteRequest: Hashable, Sendable {
 
 /// DeleteResponse is a delete's closed outcome.
 public enum DeleteResponse: Hashable, Sendable {
-    /// The row shows the message deleted, and the outbox sends the deletion.
+    /// The delete took. The outbox sends a deletion only for everyone, whose row shows the message deleted; a delete
+    /// for me sends nothing, and its row is gone.
     case queued
     /// Nothing changed.
     case refused(Refused)
