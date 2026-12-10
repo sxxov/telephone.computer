@@ -21,21 +21,20 @@ func (s *Service) Delete(ctx context.Context, req *corev1.DeleteRequest) (*corev
 	if err != nil {
 		return nil, err
 	}
-	allowed := !req.GetForEveryone()
-	if allowed {
-		matrix, err := s.loadMatrix()
-		if err != nil {
-			return nil, err
-		}
-		err = matrix.DeleteForMe(ctx, part)
-		allowed = !errors.Is(err, bridge.ErrDeleteWhileSending)
-		if allowed && err != nil {
-			return nil, err
-		}
+	notAllowed := &corev1.DeleteResponse{Outcome: &corev1.DeleteResponse_Refused_{Refused: &corev1.DeleteResponse_Refused{
+		Reason: corev1.DeleteRefusal_DELETE_REFUSAL_NOT_ALLOWED}}}
+	if req.GetForEveryone() {
+		return notAllowed, nil
 	}
-	if !allowed {
-		return &corev1.DeleteResponse{Outcome: &corev1.DeleteResponse_Refused_{Refused: &corev1.DeleteResponse_Refused{
-			Reason: corev1.DeleteRefusal_DELETE_REFUSAL_NOT_ALLOWED}}}, nil
+	matrix, err := s.loadMatrix()
+	if err != nil {
+		return nil, err
+	}
+	err = matrix.DeleteForMe(ctx, part)
+	if errors.Is(err, bridge.ErrDeleteWhileSending) {
+		return notAllowed, nil
+	} else if err != nil {
+		return nil, err
 	}
 	return &corev1.DeleteResponse{Outcome: &corev1.DeleteResponse_Queued_{Queued: &corev1.DeleteResponse_Queued{}}}, nil
 }
