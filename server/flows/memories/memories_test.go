@@ -1,27 +1,15 @@
 package memories_test
 
 import (
-	"context"
 	"database/sql"
-	"log/slog"
 	"net/http"
 	"testing"
 	"time"
 
 	"google.golang.org/protobuf/types/known/timestamppb"
 
-	"telephone.computer/server/billing"
-	"telephone.computer/server/chats"
-	"telephone.computer/server/config"
-	"telephone.computer/server/harness/endpoint"
 	"telephone.computer/server/harness/host"
 	"telephone.computer/server/harness/openai"
-	"telephone.computer/server/identity/oidc"
-	"telephone.computer/server/llm"
-	"telephone.computer/server/push"
-	"telephone.computer/server/replica"
-	"telephone.computer/server/services"
-	"telephone.computer/server/store"
 	"telephone.computer/shared/canon"
 	"telephone.computer/shared/database"
 	apiv1 "telephone.computer/shared/gen/api/v1"
@@ -29,7 +17,6 @@ import (
 	"telephone.computer/shared/harness/sink"
 	"telephone.computer/shared/harness/stub"
 	"telephone.computer/shared/logging"
-	"telephone.computer/shared/sensitive"
 	"telephone.computer/shared/window"
 )
 
@@ -37,37 +24,6 @@ import (
 const space = "00000000-0000-4000-8000-0000000000a1"
 
 var chat = canon.FormatChatKey("testnet", "linked", "a")
-
-// serve boots the server's mux as server.Run builds it, over a new data directory replicated to a directory bucket,
-// offering the dev provider and the payment bypass, with its model gateway sending through models and recording to
-// the usage ledger. It returns the server's URL and its control.db, which the test closes when it ends.
-//
-// The binary's gateway reaches OpenAI itself, so this builds the mux (services.BuildMux) rather than booting
-// server.Run, to hand the gateway the stub.
-func serve(t *testing.T, models *http.Client, logger *slog.Logger) (url string, control *database.File) {
-	dir := t.TempDir()
-	boot := time.Now()
-	data, err := store.Open(t.Context(), dir, boot, func(context.Context, string) error { return nil })
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() {
-		if err := data.Close(); err != nil {
-			t.Error(err)
-		}
-	})
-	copies := replica.New(config.Replica{Dir: t.TempDir()}, dir, logger)
-	gateway := llm.New(models, sensitive.NewSecret(sink.Sentinel), chats.NewLedger(data.Control, logger))
-	windows := chats.New(data.Control, data.Tenants, boot, gateway, copies, logger)
-	cfg := config.Config{PublicURL: "https://server.test", PaymentBypass: true,
-		Identity: config.Identity{DevKey: sensitive.NewSecret(host.DevKey)}}
-	tokens := oidc.New(cfg.Identity, time.Time{}, nil, logger)
-	bills := billing.New(config.StoreBilling{}, data.Control, tokens, nil, nil, logger)
-	ts := endpoint.Serve(services.BuildMux(data.Control, tokens, bills, windows, copies.AwaitLanded, cfg,
-		push.Gateways{}, logger), logger)
-	t.Cleanup(ts.Close)
-	return ts.URL, data.Control
-}
 
 // signIn signs in at url with the dev provider, as the apps do, and returns the client that calls with its session.
 func signIn(t *testing.T, url string) *http.Client {
@@ -117,7 +73,7 @@ func TestAnUploadedWindowBecomesAMemoryUntilItsMessageIsDeleted(t *testing.T) {
 	log := sink.New(t)
 	logger := logging.New(log)
 	models := stub.New(t, openai.AnswerMemory(t, "", "Aisha asked Daniel to dinner at Rasa.", nil)...)
-	url, control := serve(t, models, logger)
+	url, control := host.ServeModels(t, models, logger)
 	phone := signIn(t, url)
 	ctx := t.Context()
 	if _, err := apiv1connect.NewSpaceServiceClient(phone, url).Create(ctx, &apiv1.SpaceServiceCreateRequest{

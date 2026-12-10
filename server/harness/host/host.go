@@ -13,16 +13,27 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"testing"
+	"time"
 
 	"telephone.computer/server"
+	"telephone.computer/server/billing"
+	"telephone.computer/server/chats"
 	"telephone.computer/server/config"
 	"telephone.computer/server/harness/disk"
+	"telephone.computer/server/harness/endpoint"
 	"telephone.computer/server/identity/oidc"
+	"telephone.computer/server/llm"
+	"telephone.computer/server/push"
 	"telephone.computer/server/replica"
+	"telephone.computer/server/services"
+	"telephone.computer/server/store"
+	"telephone.computer/shared/database"
 	"telephone.computer/shared/direct"
 	apiv1 "telephone.computer/shared/gen/api/v1"
 	"telephone.computer/shared/harness/sink"
 	"telephone.computer/shared/logging"
+	"telephone.computer/shared/sensitive"
 )
 
 // DevKey is the dev sign-in key BuildEnvironment's more may set as DEV_SIGN_IN_KEY, which SignInDev signs with: the
@@ -115,4 +126,35 @@ func HasCopy(bucket, user string) (bool, error) {
 		return false, nil
 	}
 	return err == nil, err
+}
+
+// ServeModels boots the server's mux as server.Run builds it, over a new data directory replicated to a directory
+// bucket, offering the dev provider and the payment bypass, with its model gateway sending through models and
+// recording to the usage ledger. It returns the server's URL and its control.db, which close when t ends.
+//
+// The binary's gateway reaches OpenAI itself, so a flow whose windows run the pipeline serves here rather than at Boot,
+// to hand the gateway a stub.
+func ServeModels(t testing.TB, models *http.Client, logger *slog.Logger) (url string, control *database.File) {
+	dir := t.TempDir()
+	boot := time.Now()
+	data, err := store.Open(t.Context(), dir, boot, func(context.Context, string) error { return nil })
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := data.Close(); err != nil {
+			t.Error(err)
+		}
+	})
+	copies := replica.New(config.Replica{Dir: t.TempDir()}, dir, logger)
+	gateway := llm.New(models, sensitive.NewSecret(sink.Sentinel), chats.NewLedger(data.Control, logger))
+	windows := chats.New(data.Control, data.Tenants, boot, gateway, copies, logger)
+	cfg := config.Config{PublicURL: "https://server.test", PaymentBypass: true,
+		Identity: config.Identity{DevKey: sensitive.NewSecret(DevKey)}}
+	tokens := oidc.New(cfg.Identity, time.Time{}, nil, logger)
+	bills := billing.New(config.StoreBilling{}, data.Control, tokens, nil, nil, logger)
+	ts := endpoint.Serve(services.BuildMux(data.Control, tokens, bills, windows, copies.AwaitLanded, cfg,
+		push.Gateways{}, logger), logger)
+	t.Cleanup(ts.Close)
+	return ts.URL, data.Control
 }
