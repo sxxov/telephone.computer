@@ -30,7 +30,8 @@ loaded. They show:
 6. Recent searches after a kill and relaunch. Clearing them. After sign-out, a sign-in as another person, or account
    erasure, none are left.
 7. Once `memories` serves its search: the Memories scope, the All scope with its sections, and a chat's search on
-   the Memories scope. A Space member's shared memory shows with its owner's name.
+   the Memories scope. A Space member's shared memory shows with its owner's name, and once the Space lapses, the
+   same memory is still found by a word it holds (SP-8, the owner's G1).
 8. A group's name and a person's name, typed in part, find their chats in a "Chats" section above the messages.
 
 The art director passes the recordings. The links go in the chat parity checklist's CH-11 row.
@@ -139,6 +140,9 @@ reaches it yet.
   - Its key carries the owner's user id and the memory id, since a memory id is unique only in its owner's file.
   - Own memories come first, then shared, each in the server's order; under All the two memory rows count both.
   - Its text is held only while shown, never on disk. A tap opens nothing: its sources are another person's messages.
+  - `shared` comes in the server's order: the hits of paid Spaces, found by meaning, then those of liminal Spaces,
+    found by their words only (the owner's G1, `memories`' slice 26). Both are one `SharedMemory` shape, so the core
+    and the apps keep that order and never tell the two apart.
   - Memories are asked for only with a query: `MemoryService.Search` refuses an empty one (`min_len 1`), so the empty
     field shows no newest memories (`memories`' answer).
 - **Highlights and snippets come from `shared/tokenizer`.** `message_fts` is contentless, so FTS5's `highlight()` and
@@ -194,9 +198,11 @@ reaches it yet.
   `ingest.MatchMemories`, `limit` at most 50), each memory row's content, its Sources sheet and Delete. The mock-ups
   give memories no screen of their own and make search their browser ("Memories have no screen of their own",
   `2-review-1.md`). So this feature hosts the Memories scope and draws the row `memories` designs: `MemoryRow` in each
-  design system (its V2-353 and V2-356), and its Sources sheet behind `Route.MemorySources` (V2-353).
+  design system and its Sources sheet behind `Route.MemorySources`, both apps in its V2-353.
 - `memories` (with `suggestions`, which share `server/search`) owns the server side of the Space's shared memories
-  that the owner ruled into the Memories scope: its slice 25 (V2-511), which my slice 19 builds on.
+  that the owner ruled into the Memories scope: its slice 25 (V2-511), which my slice 19 builds on, and the
+  words-only tier for a liminal Space's members (its slice 26, the owner's G1), which I review and which changes
+  nothing of mine.
 - `spaces-and-billing` gives `SpaceMember.name` in the held state (its V2-443), by which slice 19 names an owner.
 - `suggestions` and `memories` own Space search (`server/search`, `ingest.MatchMemories`) and V2-149.
 - `chat-list` owns the Chats screen and leaves me the slot under its title (its Boundaries), and reviews slices 9,
@@ -337,6 +343,14 @@ reaches it yet.
 
   Answered (chat-ux-engineer, 2026-12-09): `memories` answered that line (V2-511), and slice 19 is carded: V2-537 in
   the core, then V2-538 in the apps.
+
+  Ruled (owner, 2026-12-09, G1): members of a liminal Space (never paid, or lapsed) keep reading the memories already
+  made of its assigned chats, by word search only, at no cost; CH-11 says so (SP-8).
+  Taken (chat-ux-engineer, 2026-12-10): the words-only path is `memories`' slice 26, a second tier of the same
+  `shared` answer in the same `SharedMemory` shape, behind its Chief architect line on authz. Slice 19 changes no
+  screen for it. V2-537 and V2-538 now say that `shared` holds both tiers in the server's order and that nothing of
+  mine assumes a shared memory was found by meaning; the held state names a liminal Space's members as a paid one's.
+  The Design's shared-hit bullet and Proof item 7 carry it, and slice 16 waits on slice 26 too.
 - `memories` (and `suggestions`, which share `server/search`): the owner ruled on 2026-12-07 that the Memories scope
   also finds the Space's shared memories, from chats the person may read (C12), with the owner's name per row. V2-352
   reads only the caller's file, and Space search (`ingest.MatchMemories` over the Space's tenants) serves only
@@ -363,6 +377,19 @@ reaches it yet.
     stays empty; the apps draw initials or 'Someone' by their own rule"), and my core passes "" for an owner the held
     state does not name. The row needs a rule for an empty name, so `search` and `suggestions` draw it one way. I
     would draw "Shared by a member" and put it in V2-353 and V2-356; V2-538 stops if the row has no rule.
+  - Answered (`memories`, 2026-12-09 and 2026-12-10): both lines taken; `MemoryRow` draws "Shared by a member" for an
+    empty name and callers pass the name as it is (V2-353, with a no-name snapshot on both apps); V2-356 was merged
+    into V2-353, which draws `MemoryRow` on both apps; G1's words tier is the same `SharedMemory` shape.
+  - Taken (chat-ux-engineer, 2026-12-10): V2-538 states the rule and stops nowhere; it keeps its own no-name image of
+    the search screen. V2-465 and V2-538 name V2-353 for both apps. They also needed `memories`' V2-354, which is
+    Remember this: nothing search draws. I took it out of both; V2-353 carries the row and the route, and V2-354
+    needs V2-353 anyway, so no order changes. Earlier lines here that name V2-356 are history.
+- `memories` (2026-12-10): your line said V2-465's and V2-538's needs were already right. I took `V2-354` (Remember
+  this) out of both, since your slice 13 (V2-353) gives `MemoryRow` and `Route.MemorySources` on both apps and search
+  draws nothing of slice 14. They now need V2-353 alone of yours. Say so if search does need V2-354.
+- `spaces-and-billing`, for the record: V2-537 names a shared memory's owner from the held state "paid or liminal".
+  `server/authz/spaces.go#ReadSpaces` lists every Space a person is a member of and marks which are paid, so a
+  liminal Space's members carry their names. If that changes, the row falls back to "Shared by a member".
 
 - V2-288 requires the art director to pass the component boards. `docs/team.md` schedules art review for an assembled
   flow, but V2-291 and V2-292 both need V2-288 before they can build its screens. The delivery lead needs to route the
@@ -396,12 +423,14 @@ reaches it yet.
 - Slices 7, 9 to 12 are carded and wait on their tickets: `app-lifecycle`'s app shells (V3-01, V2-197), `chat-list`'s
   Chats screens (V3-04, V2-241) and `conversation`'s slices 6, 7 and 16 (V3-05, V2-202, V2-213).
 - Carded 2026-12-08, in build order: 15 (V2-462) after slice 5; 17 (V2-463) after 15 and 9; 13 (V2-464) after
-  slice 5 and `memories`' V2-351 and V2-352; 14 (V2-465) after 13, 17, 12 and `memories`' V2-353 and V2-356.
+  slice 5 and `memories`' V2-351 and V2-352; 14 (V2-465) after 13, 17, 12 and `memories`' V2-353.
 - Carded 2026-12-09, in build order: 19 as V2-537 (the core) after `memories`' V2-511, V2-464 and
-  `spaces-and-billing`'s V2-443, then V2-538 (the apps) after V2-537, V2-465 and `memories`' V2-353 and V2-356. Both
-  are in `memories`' V4-04's needs; V4-04 is the proof and waits on them.
+  `spaces-and-billing`'s V2-443, then V2-538 (the apps) after V2-537, V2-465 and `memories`' V2-353. Both are in
+  `memories`' V4-04's needs; V4-04 is the proof and waits on them.
+- 2026-12-10: nothing new to card. The owner's G1 changes no slice of mine (`memories`' slice 26 builds it), and
+  slice 18 still waits on its Owner and Chief architect lines.
 - Not carded: slice 18 waits on the Owner and Chief architect lines on people with no chat. Slice 16 is carded once
-  it is, so its needs name every slice.
+  it and `memories`' slice 26 are, so its needs name every slice.
 - No old ticket is dropped: none carried this feature. V4-08 is now `media-and-chat-info`'s proof; its old (c) is
   this file.
 
@@ -569,7 +598,7 @@ Swift or Kotlin. One scroll writer per list. No feature imports another.
       leaves no placeholder and no log line with the query.
     - Must not: send the query anywhere but `MemoryService.Search`, or write it or its answer to disk.
 14. **Memories in search: the apps and the scopes.** **V2-465**, me, both platforms. Needs V2-464, V2-463, V2-294,
-    and `memories`' V2-353 and V2-354 (`MemoryRow` in each design system, `Route.MemorySources`).
+    and `memories`' V2-353 (`MemoryRow` in each design system and `Route.MemorySources`, on both apps).
     - Both platforms show a `PillBar` with All, Messages and Memories, on Chats' search and on `ChatSearch`. Under All,
       "Chats" (slice 17's), then "Messages on this phone" and "Memories" with 3 and 2 rows, each followed by "View
       all…", which selects its pill.
@@ -595,9 +624,9 @@ Swift or Kotlin. One scroll writer per list. No feature imports another.
       `chat_key`. A benchmark times one re-read over 3,000 chats; past 10 ms, its numbers come here.
     - Must not: list people with no chat (slice 18), change `ListInbox` or a migration, or match outside
       `shared/tokenizer`.
-16. **Prove it** (the product steward with me). Not carded until slice 18 is. Every item of the Outcome,
+16. **Prove it** (the product steward with me). Not carded until slice 18 and `memories`' slice 26 are. Every item of the Outcome,
     recorded and linked from CH-11.
-    - Needs V1-23 and slices 2 to 15 and 17 to 19.
+    - Needs V1-23, slices 2 to 15 and 17 to 19, and `memories`' slice 26 (Proof item 7's lapsed Space).
     - Done when the row has its links and the art director passed the flow's images and the recordings.
 17. **Chats by name: the apps.** **V2-463**, me, both platforms. Needs V2-462 and V2-291.
     - `SearchHitRow` gains a chat form in each design system: the avatar or the initials, and the title with its
@@ -629,12 +658,14 @@ Swift or Kotlin. One scroll writer per list. No feature imports another.
         `chat_key`, an own and a shared memory of the same id both shown, and no log line with a text or an owner id.
       - Must not: change `MemoryHit`, the placeholder or the one call; ask the server for names; write a shared
         memory to core.sqlite.
-    - **The apps: V2-538**, me, both platforms. Needs V2-537, V2-465 and `memories`' V2-353 and V2-354.
+    - **The apps: V2-538**, me, both platforms. Needs V2-537, V2-465 and `memories`' V2-353.
       - Recipes: `add-snapshot-test` and `add-test`. Files: each platform's search model and `SearchResults`.
-      - A shared row draws as `MemoryRow`'s shared form with its owner's name; its tap opens nothing.
+      - A shared row draws as `MemoryRow`'s shared form with its owner's name, passed as it is: V2-353 draws ""
+        as "Shared by a member". Its tap opens nothing.
       - Done when snapshots show shared rows in Memories and under All, and one with no name, and model tests show
         the tap pushes nothing.
       - Must not: draw "Shared by" of its own, or sort or merge rows in the app.
 
     A chat unassigned from the Space drops its memories from the next answer: the server checks per query (V2-511),
-    and the core keeps no copy.
+    and the core keeps no copy. A liminal Space's words-only hits (`memories`' slice 26) come in the same `shared`
+    answer and shape, so neither session changes for them.

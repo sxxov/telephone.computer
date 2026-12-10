@@ -13,7 +13,7 @@ back. My chats stay in WhatsApp." (ME-7, ID-5, C126)
 
 Proof, on staging with one real Google account signed in on the owner's iPhone and a Pixel, with a linked test number
 and a membership in someone else's Space:
-1. As the owner of a Space, Delete account is refused, and the screen says to transfer or delete the Space and to
+1. As the owner of a paid Space, Delete account is refused, and the screen says to transfer or delete the Space and to
    cancel the store subscription (ID-5). After the Space is deleted, the deletion goes through.
 2. Confirming with a different Google account is refused, and nothing changes.
 3. Once confirmed, the iPhone shows Sign In. The Pixel shows Sign In at its next call.
@@ -78,7 +78,13 @@ and Fly snapshots are off (T9).
   the table and `users.email_digest` (link-only invites, L11, 2026-12-08), so the server then keeps no digest of any
   address.
 - Other members' memories of a shared chat: they come from their own copies of it (C12).
-- V2-342's `usage_ledger`, not built yet, will hold no user.
+- A lapsed Space, which now keeps its members, suggestions and members' memories indefinitely as a liminal Space
+  (BI-6, C49, owner 2026-12-09), in place of the 30-day deletion. Nothing of the deleted person stays in it: their
+  membership cascades, their tenant file is erased, and V2-408 deletes the cache rows built from their memories
+  whatever the Space's state. With no sweep behind it, the deletion is now the only end of those rows.
+- V2-342's `usage_ledger`, not built yet, will hold no user. Proration (BI-4, C48) adds no row naming a person:
+  `space_usage` counts each Space's shares, and no `committed_window_shares` is built. A later row that names one
+  joins V2-409's groups.
 - OpenAI keeps prompts for up to 30 days (NF-2).
 
 **Server, what is missed.** `suggestion_cache`, `suggestion_dependencies`, `chat_epochs` and `target_revs` name the
@@ -121,6 +127,12 @@ Carded so far: slices 1 to 12, 14, 16, 17 and 18. Slice 12 (V2-413) is closed by
 words. Still open: the Owner lines on the account's other phones and on Sentry's alert, neither blocking a slice.
 Slices 13 and 15 stay uncarded: they wait on `sign-in`'s slice 18, which waits on its Chief architect line on
 `data_owner`.
+
+The owner's rulings of 2026-12-09 (SP-8, BI-4, BI-6; C46, C48, C49, C153; NF-1 and NF-4) change no slice of this
+file and card nothing. `docs/product.md` as of 2026-12-10 already holds the second batch's G1: a liminal Space's
+members read its memories by their words only, so NF-4 no longer says the read "awaits the owner". What they ask of
+me is the review of a liminal Space's two free reads, below, with T11's words for the slice that opens them; and
+SP-8's never-upgraded Space meets ID-5's refusal, an Owner line below. V2-408 gains a lapsed Space's case.
 
 - **The erasure can run before the deletion has landed.**
   - Evidence: `queueErasure` makes the row due at once, inside the deletion's write, and the ticker wakes at the next
@@ -336,6 +348,67 @@ Slices 13 and 15 stay uncarded: they wait on `sign-in`'s slice 18, which waits o
   work is late" at one hour, which `server/sentry` sends as an event; ME-7's 24 hours assume a person sees it within
   23 hours. Sentry notifies only as the project's alert rules say, and the repo cannot read them. Asked: confirm the
   project's issue alert emails you (or turn it on) for staging-v3 and, later, production. Undo: none needed.
+- **Security engineer: a liminal Space's two free reads** (`spaces-and-billing`'s hand-off of 2026-12-10, as
+  `authz`'s reviewer: its Chief architect line on a Space starting liminal, items (2) and (2a), and its slice 6).
+  - What opens: a liminal Space's members get `suggestions`' `Get` of stored options and `authz.ReadMemoryWords`
+    (the words-only search, `memories`' slice 26), on membership and the chat assigned by its owner, paid or not.
+    `ReadMemories`, `Process`, `Generate`, `Ask` and every embedding stay paid. V2-446 refuses Accept on an unpaid
+    Space (`ErrNotPaid`).
+  - Does the reading open a risk the owner should weigh first? No. The owner ruled it (G1, BI-6, C153: "keep them
+    indefinitely"), and it keeps C12 whole. Read in `server/authz/authz.go` (`decide`): Assign, SetSelectAll,
+    Leave, RemoveMember and Delete are decided by membership or role, never by `ListFunding`, so every revocation
+    works in a lapsed Space as in a paid one. With Accept refused while unpaid, a liminal Space's readers can only
+    leave. What is new is the residual, not a new risk: these reads have no end but a revocation. It goes in T11.
+  - Accepted, with these conditions on slice 6 (and on V2-446 for the third):
+    1. One paid test. T11 says `ListFunding`'s paid test is the only one. The words read uses that query's rows with
+       the paid test as one computed column, or one parameter, never a copy of the query without it.
+    2. GetState's `funded` and `Process` stay paid. A flow test shows a chat assigned only to a liminal Space absent
+       from `funded` and refused `Process`, so the phone uploads no raw content for it (NF-1, C153).
+    3. Accept and any other path that adds a member refuse an unpaid Space. `Join` goes with V2-439; if it outlives
+       that slice, it refuses too.
+    4. The words search opens another owner's tenant file only through `Data.Tenants`, so the erasure's `Close`
+       reaches it (T9). Its query travels as `sensitive.Text`, in memory only, as Space search's does. A test shows
+       no call to the model stub on that path.
+    5. Slice 6's flow test adds an unassign in a lapsed Space: the next `ReadMemoryWords` and `Get` are refused, and
+       `suggestions`' condition 1 deletes the affected cache rows with no entitlement check.
+  - T11, in slice 6's commit (the owner confirmed the reading, and slice 6 changes `authz.Check`, the two conditions
+    for rewording it). Its sentence "Check lets a member read another's memories of a chat only while both are
+    members, the Space is paid for and the owner assigned that chat to that Space, one by one or by Select All"
+    becomes: "Check lets a member read another's memories of a chat by their meaning (`ReadMemories`, through which
+    suggestions and Ask read them) only while both are members, the Space is paid for and the owner assigned that
+    chat to that Space, one by one or by Select All; by their words alone (`ReadMemoryWords`), and the options
+    already stored (`Get`), on the same terms paid or not, with no model call. A Space not paid for accepts no
+    member, so its readers can only leave." The residual gains: "A lapsed Space's members keep those two reads with
+    no end (BI-6, SP-8). Only the chat's owner unassigning it, a member leaving or being removed, the Space's
+    deletion, or an account's deletion ends them, and none of these needs a payment." I review that commit.
+  - For `suggestions`' owner, the rewording of condition 4 that your slice 28 waits on. Condition 4 (my ruling of
+    2026-12-09 under your Security engineer line) stands for every path but one. For `Get` of stored options alone,
+    the grant is membership and each dependency `(owner_id, chat_key)` assigned by its owner, paid or not: the same
+    decision as `ReadMemoryWords`, from the same `ListFunding` read and the same clock read. The recorded chat epochs
+    and target revision must still match. `Put`, `Generate`, `Ask` and the eager run keep the paid decision, so an
+    entitlement lapse still stops every write at the clock read. Please copy it under your line as the ruling's
+    amendment. Slice 28 also needs one erasure case: a member of a lapsed Space deletes their account, and the
+    other member's phone drops every held option built from their memories at its next `Get` (V2-408 deleted the
+    rows, so `Get` answers none, and your slice 12 drops an id answered with none).
+  - The gap until slice 28: slice 12's core asks nothing for an unpaid Space and keeps its held options. The
+    deleting member's departure leaves the other member's own chat assigned, so the held state still lists it. A
+    lapsed Space's phones then keep options built from a deleted member's memories, against the Outcome's proof 5,
+    until slice 28 makes the core ask `Get` there too. Not a server copy, so ME-7's 24 hours still hold. Slice 13's
+    T12 names it as a residual if slice 28 has not landed by then, and slice 15's proof 5 is recorded in a paid
+    Space.
+- **Owner: may deleting an account also delete a Space that was never upgraded?** Not blocking a slice. ID-5 refuses
+  any Space owner, and `authz.DepartSpaces` does. Since SP-8, a Space exists, liminal, from New Space's Name step,
+  and one never upgraded lives indefinitely. So a person who started a Space and never paid cannot delete their
+  account until they delete that Space. ID-5's text then tells them to cancel a store subscription they never had.
+  Such a Space seats its owner alone (SP-8), so no one else loses anything with it.
+  - (a) As built: refused; the OWNS_SPACE button opens the Space screen, where its owner deletes it. Nothing to
+    build.
+  - (b) The deletion also deletes each never-upgraded Space the person owns, in its own transaction, with that
+    Space's link and waiting requests. A paid or lapsed Space still refuses. One server slice (`DepartSpaces`,
+    `risk: high`) and one case in V4-06's flow. Undo: one condition.
+  - (c) As (a), but OWNS_SPACE leaves out the store sentence for a never-upgraded Space. One condition per app.
+  - I recommend (b): it is the only one where a person who never paid deletes their account in one step. Meanwhile
+    (a), which V2-414 draws.
 - **Nothing makes a new table part of the erasure.**
   - Evidence: 0015 added four tables naming an owner with no cascade, and the erasure missed them. Only a review would
     have caught it. On the phone, `recent_search`'s place in the forget rests on `search`'s own note. `suggestions`'
@@ -547,6 +620,8 @@ drops that sentence from `docs/product.md` in its own commit.
    - Done when:
      - a unit test in `server/identity` deletes an account with cache rows built from its memories, including another
        member's rows that depend on them, and finds none of them and no epoch row of it;
+     - the same holds for the rows of a Space whose entitlement has lapsed (BI-6 keeps them indefinitely, so the
+       deletion is their only end): `ForgetOwner` reads no entitlement;
      - no cache row left behind reads a deleted epoch (the ruling's added condition);
      - the deletion of an account with 5,000 chats and 10,000 cache rows is timed, and the number goes in the commit
        body. Over 500 ms, stop and write it under What is wrong.

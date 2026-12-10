@@ -259,6 +259,18 @@ now links a second account by pairing code (6ad3027ed), which the two-account te
         - I recommended (a). `more-networks` chose (b) by `SplitPortals`, and I objected that it unshares every
           group's canonical id. The chief architect ruled (b) with a per-network shared bit (option 1), which answers
           the objection.
+    - V2-110 replayed onto V2-430 and added a two-account WhatsApp flow. Unlinking A leaves B's group chat
+      and timeline intact. The account test verifies B keeps the group's canonical ID. Three 500-chat runs
+      after the full check took 715–725 ms on the M4 Pro.
+    - Review fix: when logout removed the login before portal cleanup, retry deletes its remaining portals
+      through bridgev2 before erasing the account row. The retry test verifies the old portal is gone and the
+      other account's room survives.
+    - Chief architect decision requested in the conformance verdict: accept `core/harness/launch` as the
+      app-launch stand-in or name the package for it. Moving its helper into `core/harness/app` creates an import
+      cycle from core's in-package tests.
+    - If the account erase commits but WAL truncation fails, `Store.Erase` returns `ErrNotScrubbed` after the
+      account row is gone. A retry by account key cannot find the row in that case. The WAL is still subject
+      to the store's next erase or last close. Review this failure path with the security engineer.
     - Open, `app-lifecycle`'s: the lifecycle's `Close` does not wait for an `Unlink` in flight, so a close mid-unlink
       can stop the bridge or close the store under it; the retry above finishes the erase, but whether `Close` should
       wait (as it waits for link runs) is that owner's call. Handed over in architect-rulings-3's hand-offs; no return

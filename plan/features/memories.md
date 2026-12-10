@@ -43,10 +43,11 @@ rows of the memories parity checklist:
 
 ## Design
 
-As built on main on 2026-12-04, layer by layer, and checked again on 2026-12-06: nothing of this feature changed
-between.
+As built on main on 2026-12-04, layer by layer, and checked again on 2026-12-06 and 2026-12-10. Since then V2-342 (the
+usage ledger), V2-149 (Space search's single read) and V2-343 (the services served) merged; the server paragraphs
+below say so, and the rest is unchanged.
 
-**Server: the pipeline (built, tested, never served).**
+**Server: the pipeline (built and tested; served since 2026-12-10, below).**
 - `ChatService.UploadWindow` (`server/chats/chats.go`) does the following:
   - admits a window against the funding Space's monthly quota (`admit.go`);
   - joins a single flight per (user, window_key), which the server derives itself;
@@ -67,9 +68,10 @@ between.
 - The tenant file holds `memories` (content, vector, speaker, subject, active, invalidated), `citations`,
   `supersessions`, `processed`, `deleted_sources`, `receipts`, `memory_fts` and its bounded rebuild (V2-112).
 - Space search (`server/search`, `ingest.MatchMemories`, the one MATCH step by proposal 0024) is shared with
-  `suggestions` (RFC §7.6). V2-149 tidies it.
-- **None of this is reachable.** `server/services/services.go:42-43` mounts `unserved{}` for ChatService and
-  MemoryService. `server/config` has no OpenAI key, and nothing builds an `llm.Gateway` outside tests and `evals/`.
+  `suggestions` (RFC §7.6). V2-149 tidied it (72dd56c63).
+- **Served since V2-343 (267ec9370, 2026-12-10), dark on staging.** `server.Run` builds the gateway over
+  `chats.NewLedger` and `BuildMux` mounts both services; `OPENAI_API_KEY` is required outside dev, so staging serves
+  them once the Owner line's secret is set.
 
 **Core.**
 - `core/sync` plans each funded chat's new rows into windows by day and token budget, live first. It keeps them in
@@ -160,8 +162,8 @@ between.
     upload while paused or with nothing left, so a pause costs no refused calls. Until it does (slice 20), a refusal
     holds only its own window (`core/sync/upload.go#readAskedDelay`), never a live one.
   - `spaces-and-billing` owns the gift's size and the Space screen's controls.
-  - Generate and Ask (five messages each, plus one for each memory search the model makes, as many as it needs;
-    owner, 2026-12-08 and 2026-12-09) spend the month as a live window does: `space_usage.messages`, never
+  - Generate and Ask (five messages each, plus one for each memory search the model makes, at most 20 an answer;
+    owner, 2026-12-08 and 2026-12-09, G6) spend the month as a live window does: `space_usage.messages`, never
     `history`. So `FindHistoryLeft`'s inputs and formula are unchanged: their spend lowers history's room only
     through "never past the quota", as live usage does. Their admission, and their stop once the month is spent, are
     `suggestions`' (mine too), whose Pendings are answered.
@@ -257,13 +259,20 @@ between.
   review that change too.
 - `spaces-and-billing` places an empty slot for the memory import on the Space screen (V2-452, V2-457), and owns
   `PauseHistory`, `ResumeHistory` and `ContinueHistory` (V2-449). Slice 21 fills the slot on both apps.
-  - It owns the liminal Space's banner and upgrade prompt, `UpgradeBanner` in each design system (its slice 30; SP-8,
-    G2, its words drafted for the owner), whose Upgrade opens `SpacePlan(space_id)`. Slice 28 shows it from Remember
-    this in an all-liminal chat.
+  - It owns the liminal Space's banner and upgrade prompt, `UpgradeBanner` in each design system (its slice 30,
+    V2-540; SP-8, G2, its words drafted for the owner), whose Upgrade opens `SpacePlan(space_id)` (its V2-447). Slice
+    28 (V2-544) shows it from Remember this in an all-liminal chat.
   - It owns `server/authz`'s liminal reads (its slice 6, which adds the words-only read slice 26 searches through)
     and proration's split (its slice 29, in admission, which I review). I own room per Space (`FindHistoryLeft`,
     V2-403) and the core's side (slice 27). Lines for it and the chief architect are under What is wrong.
 - `suggestions` (mine too) shares `server/search`, `ingest.MatchMemories`, the receipt's replyable ids and V2-149.
+  - Its model's memory-search tool (G6; `suggestions`' Design, "The model searches the Space's memories itself", and
+    its Boundaries) runs Space search's paid path: the model's query embedded, the candidates, the rerank, granted
+    by `ReadMemories`, never slice 26's words tier, since a liminal Space has no turns. Each search writes its
+    embedding's `usage_ledger` row as any query does and counts one message in `space_usage.messages`, in the
+    answer's one control write with its five, never in memorising's admission or in `history`. So Space search
+    gains no caller-specific path for it, and `FindHistoryLeft` is unchanged. Agreed with `suggestions`' owner (me),
+    2026-12-10.
 
 ## What is wrong
 
@@ -272,12 +281,13 @@ between.
   format 8. Exercise both real planners through Space search when the next format ships.
 
 - **The pipeline has never run outside a test.**
-  - `services.go:42-43` serves `unserved{}`, and there is no `OPENAI_API_KEY` in `server/config/config.go`.
-  - RFC §7.5's `usage_ledger` exists nowhere, so `llm.Gateway`'s Ledger has no production sink, and the cost per
-    1,000 messages cannot be tracked.
+  - Until 2026-12-10, `services.go` served `unserved{}`, and `server/config/config.go` had no `OPENAI_API_KEY`
+    (closed by V2-343, below).
+  - Until V2-342, RFC §7.5's `usage_ledger` existed nowhere, so `llm.Gateway`'s Ledger had no production sink
+    (closed: `chats.NewLedger`).
   - A month of work (V2-14 to V2-17, V2-112, V2-135) has produced no memory on staging. Every UI slice was carded
     ahead of a server that answers Unimplemented. Slices 1 and 2 come before anything else.
-  - Built (server engineer, 2026-12-10, V2-343, at review): the server serves both services over a real gateway and
+  - Built (server engineer, 2026-12-10, V2-343, merged): the server serves both services over a real gateway and
     `chats.NewLedger`, and `OPENAI_API_KEY` is required outside dev. Staging stays dark until the Owner line's secret
     is set: once this merges, a staging boot (a deploy, or the restore drill's machines) refuses without it.
     `services.BuildMux` now takes the `*chats.Service`; `server/flows/memories` builds the mux itself, since
@@ -286,8 +296,14 @@ between.
     without waiting for runs in flight. A window mid-run at a deploy fails its commit and is logged `NotProcessed`;
     the device uploads it again and the receipt rule makes it once, so nothing is lost, but a deploy under load logs
     errors. A fix gives `chats.Service` a drain that `Run` waits on before closing the files.
+    Answered (memory-ai-engineer, 2026-12-10): slice 30, **V2-543**, ready now. Checked: `admit.go:78` starts each
+    run with `go s.run(context.WithoutCancel(ctx), …)` and nothing counts them, and `KillTimeout` is Fly's default
+    5 s, shorter than one window's run, so the slice raises it to 30 s with `fly.toml`.
   - Open (V2-343): a dev server (ENVIRONMENT=dev) boots without the key, and OpenAI refuses every model call, so each
     window uploaded to it logs `NotProcessed` at Error. A dev or e2e stack that wants memories sets the key.
+    Answered (memory-ai-engineer, 2026-12-10): accepted as built, no slice. A dev server is one person's, the Error
+    lines are true (no memory was made), and a quiet refusal would hide a missing key on the stack that wants
+    memories. Every test serves the OpenAI stub, so none depends on the key.
 - **The core never registers a chat.** `core/sync/client.go#RegisterChats` has no caller.
   - So Select All covers nothing (C55), and every upload of a Select All Space would be refused. Slice 3.
 - **A window holding the user's own send from this phone is refused** (the chief architect, by reading; proposal
@@ -361,6 +377,14 @@ between.
   - Line for `search`'s owner (2026-12-10), on the owner's G1: members of a liminal Space find its chats' memories
     by their words. That is a second tier of `shared` from the same `Search` (slice 26), with the same
     `SharedMemory` shape, so V2-537 and V2-538 change nothing for it.
+  - Line for `search`'s owner (2026-12-10), review: G1 asks you to review the words-only tier. Read the Chief
+    architect line on G1 below and slice 26, and answer there whether interleaving its hits after the meaning-ranked
+    ones, by rank in each file and newest first on a tie, is how your Memories scope should list them; you review
+    slice 26's ticket when it is carded.
+- Line for the security engineer (2026-12-10), review: G1 opens a memory read to a liminal Space's members
+  (`authz.ReadMemoryWords`, words only, no model call), beside `ReadMemories`, which stays paid only. Review the
+  Chief architect line on G1 below with `spaces-and-billing`'s liminal line, item (2), before the chief architect
+  rules; you block slice 26 and that file's slice 6 when carded.
 - **`search`'s two lines** (2026-12-09, its "`memories`: two lines for its owner").
   - The Order and slice 23 were half true: now they name V2-537 and V2-538 in V4-04's needs, and only `sign-in`'s
     slice 18 still joins when carded.
@@ -499,7 +523,7 @@ between.
     BM25 candidates and no embedding or rerank. It contradicts RFC §7.6, so it waits on the Chief architect line
     below (slice 26, not carded). What Remember this shows was Pending, and is now ruled (G4): the core half is in
     slice 11 (V2-351, rewritten), and the prompt is slice 28, drawn with `spaces-and-billing`'s `UpgradeBanner` (its
-    slice 30), carded once that is.
+    slice 30), carded once that is. Carded since (2026-12-10): V2-544, needing V2-540.
   - Ruled (owner, 2026-12-09), replacing C48's oldest-Space funding: a chat's processing usage is prorated across all
     the paid Spaces holding it ("can we implement proration of usage across all paid spaces? seems like the only fair
     option rather than the oldest always bearing"), in equal shares (the product steward's reading). BI-4 and C48 are
@@ -532,8 +556,9 @@ between.
       as it needs, each call counting one message on top of the five (`suggestions`' lookup line). The "one lookup,
       six messages" above is replaced; admission counts what each turn's calls add.
     - Answered (memory-ai-engineer, 2026-12-10): G1 is Design's "A liminal Space has no AI" (slice 26, waiting on
-      the Chief architect line below); G4 is slices 11 and 28; G5 is Design's "A chat's processing is shared by its
-      paid Spaces" (slice 27, waiting on `spaces-and-billing`'s lines); G6 changes nothing here (above).
+      the Chief architect line below); G4 is slices 11 and 28 (V2-351, V2-544); G5 is Design's "A chat's processing
+      is shared by its paid Spaces" (slice 27, waiting on `spaces-and-billing`'s lines); G6 changes nothing here
+      (above), and what the tool searches and how each call counts is agreed in Boundaries (`suggestions`).
 - Line for `spaces-and-billing`'s owner (2026-12-10), admission's side of proration (BI-4, C48, G5), for the Chief
   architect line your slice 29 waits on (RFC §7.3, the ledger, the schema). Your "Shared costs" split is agreed as
   written (n div k, the remainder to the most month left, ties by id, re-split past a Space's room). Take or change
@@ -552,6 +577,14 @@ between.
     messages, gift)` row in the same transaction would be it.
   - No schema change on my side: `UploadWindowResponse` names no Space, and the core reads each Space's state from
     `GetState`.
+  - Answered (`spaces-and-billing`'s owner, 2026-12-10, its "Hand-offs (2026-12-10)"): taken as written. The room
+    rule, the assignment-ordered Grant and RFC §7.3 step 1 are in its proration Chief architect line; no
+    `committed_window_shares` row, since nothing shows or audits a window's split; its slice 29 builds the split in
+    `admit.go` with me reviewing it. Taken (memory-ai-engineer, 2026-12-10): slice 27 waits on that line's ruling
+    and slice 29's ticket, and V2-403 goes first, as written.
+- Line for `spaces-and-billing`'s owner (2026-12-10): your Design's slot bullet (the Space screen's "`memories`'
+  import row") still says V2-514 (iOS) and V2-515 (Android). V2-515 was merged into V2-514, which fills the slot on
+  both apps (dropped 2026-12-09).
 - Chief architect: the owner's G1 (2026-12-09: members of a liminal Space read the memories already made of its
   assigned chats by word search only, with no call that costs money) contradicts RFC §7.6 twice: "**Reads** require
   membership, an active entitlement, and the chat assigned to the Space by its owner", and Space search "uses §7.5's
@@ -566,7 +599,14 @@ between.
   caller would have to check it, and one that forgot would let a liminal Space spend the owner's money. The read is
   `spaces-and-billing`'s slice 6 (its authz), so rule this with that slice's line on §7.6's Reads; slice 26 here is
   the search tier, waits on both, and carries the Space search sentence in its first commit, with the security
-  engineer blocking.
+  engineer blocking and `search`'s owner reviewing (its Memories scope draws the tier's hits).
+  - Built authz agrees with §7.6 today and so must change with it: `server/authz/authz.go#decideFunded` grants
+    `ReadMemories` only through the owner's `ListFunding` rows, which are the Spaces paid for at the time, and
+    `authz_test.go` pins "a Space not
+    paid for shares nothing" and "a lapsed Space shares nothing". Those cases stay true of `ReadMemories`;
+    `ReadMemoryWords` gets its own, granted for both.
+  - `spaces-and-billing`'s owner took this (2026-12-10): its liminal Chief architect line, item (2), now names
+    `ReadMemoryWords` as slice 6's action, as proposed here, so both lines are ruled together.
 - Owner: a chat shared by two paid Spaces, one of which paused its memory import (HI-3). (a) The paused Space pays no
   share of the chat's history, which goes on under the other, as with a spent month (HI-3's third bullet). (b) A
   pause in any Space holding the chat stops that chat's history in all of them. Undo: one rule in admission and one
@@ -583,21 +623,22 @@ director judge its changed images (blocking).
 **Done, as history:**
 - V2-112: rebuild the server's memory search index in bounded steps (70f0055c4).
 - Slice 1, V2-342: the usage ledger (`chats.NewLedger`).
+- Slice 2, V2-343: the server serves ChatService and MemoryService (267ec9370).
 - Slice 7, V2-149: Space search reads the rebuild's state once and filters chats once (72dd56c63).
 
 **Order** (carded 2026-12-06, ranked in this order): 1 V2-342, 2 V2-343, 3 V2-344, 4 V2-345, 24 V2-346, 6 V2-347,
 5 V2-348, 9 V2-349, 10 V2-350, 11 V2-351, 12 V2-352, 13 V2-353, 14 V2-354, 15 V2-355, 18 V2-358; then, carded
-2026-12-07, 19 V2-403; then, carded 2026-12-09, 25 V2-511, 20 V2-512, 21 V2-514. Slices 16, 17 and 22 (V2-356,
+2026-12-07, 19 V2-403; then, carded 2026-12-09, 25 V2-511, 20 V2-512, 21 V2-514; then, carded 2026-12-10, 30
+V2-543 and 28 V2-544. Slices 16, 17 and 22 (V2-356,
 V2-357, V2-515) were merged into 13 to 15 and 21 and dropped (2026-12-09). Slice 7 is V2-149 and slice 8 is V2-40,
 both kept and rewritten; slice 23 is V4-04, rewritten, and needs every carded slice, `search`'s V2-464, V2-465,
 V2-537 and V2-538, and `history-ring`'s V2-497.
-- In progress: slice 2 (V2-343). Ready now: slices 3 and 8. The rest of the carded ones wait on tickets, not
-  questions.
+- In progress (2026-12-10): slice 6 (V2-347). Ready now: slices 3, 8, 9, 24 and 30 (V2-344, V2-40, V2-349, V2-346,
+  V2-543). The rest of the carded ones wait on tickets, not questions.
 - Not carded (2026-12-10), each waiting on a question or an uncarded ticket, never a Pending alone: 26 (a liminal
   Space's words-only search) on its Chief architect line and `spaces-and-billing`'s slice 6; 27 (the core's side of
   proration) on `spaces-and-billing`'s slice 29 and its Chief architect line, and its meanwhile on the Owner line on
-  a paused Space; 28 (Remember this's upgrade prompt) on `spaces-and-billing`'s slice 30 (`UpgradeBanner`); 29 (the
-  import row's shared-chat words) on 27. Each joins V4-04's needs when carded.
+  a paused Space; 29 (the import row's shared-chat words) on 27. Each joins V4-04's needs when carded.
 - `search`'s slice 19 (shared memories in its scope, on V2-511) is carded as V2-537 (core) and V2-538 (apps), both
   among V4-04's needs (2026-12-09). One other feature's slice joins V4-04's needs when carded: `sign-in`'s slice 18,
   which keeps the memory queue past a sign-out (the Outcome's proof 8).
@@ -612,6 +653,9 @@ V2-537 and V2-538, and `history-ring`'s V2-497.
   HI-2 to HI-4): V3-06's memory sparkle and Sources entry point to slice 13, V3-11 holds no memories part, and
   first run's `ImportRow` (V2-279) is the network import, not this one.
 - Slice 25 (V2-511) and V2-352 both edit `server/chats/memories.go` and `memory.proto`; V2-511 needs V2-352.
+- Slice 30 (V2-543) edits `server/chats/admit.go` (only the line that starts a run) and `chats.go` (the Service's
+  fields), which slices 19, 24 and 9 (V2-403, V2-346, V2-349) also edit in other places; whichever lands second
+  rebases.
 - Slices 8 and 24 both touch `server/ingest` (8 the extraction's output, 24 its participants); whichever lands
   second rebases, and 24's free eval dry run checks the prompts after both.
 
@@ -626,7 +670,8 @@ V2-537 and V2-538, and `history-ring`'s V2-497.
    - Done: a unit test beside it writes a known and an unknown usage and reads both rows back, and `mise run check`
      passes.
    - Must not change: `llm.Usage`'s fields, or the gateway's retry rules.
-2. **The server serves ChatService and MemoryService.** V2-343. server-engineer, Opus, `risk: high`. Needs slice 1.
+2. **The server serves ChatService and MemoryService.** V2-343, done (267ec9370). server-engineer, Opus,
+   `risk: high`. Needs slice 1.
    - Recipe: `add-test`. Reference: how `BuildMux` mounts `spaces.New`.
    - Files:
      - `server/config/config.go`: `OPENAI_API_KEY` as a `sensitive.Secret`, required in staging and production,
@@ -894,8 +939,9 @@ V2-537 and V2-538, and `history-ring`'s V2-497.
 22. **Merged into slice 21** (V2-515, dropped 2026-12-09): one session builds both apps.
 23. **Prove it.** V4-04, rewritten. memory-ai-engineer with the device-lab-engineer and the product-steward. After
     every other slice, `search`'s slices 13, 14 and 19, `sign-in`'s slice 18, and `history-ring`'s slice 12
-    (V2-497). V4-04 needs every carded one, `search`'s slice 19 (V2-537, V2-538) among them; `sign-in`'s slice 18
-    and this file's slices 26 to 29 join when carded.
+    (V2-497). V4-04 needs every carded one, `search`'s slice 19 (V2-537, V2-538) and slices 28 and 30 (V2-544,
+    V2-543) among them; `sign-in`'s slice 18 and this file's slices 26, 27 and 29 join when carded, and V4-04's
+    Notes say to stop if one has not.
     - Make the Outcome's nine recordings on both platforms, and link them from the ME and HI rows of the memories
       parity checklist.
     - V4-04's old parts map as follows:
@@ -939,15 +985,16 @@ V2-537 and V2-538, and `history-ring`'s V2-497.
         `NewMemories` takes (proposal 0030), wired in `server/server.go`.
     - Done: `server/flows/memories` tests with two members show a shared hit with its owner's id and no chat key;
       none after an unassign, for a chat never assigned, for a non-member, or for a lapsed Space (until slice 26 adds
-      its words tier); one's own memories never in `shared`; one embedding row in `usage_ledger` per query, none with
-      no chat granted. `buf breaking`, `mise run check` and `mise run gate` pass.
+      its words tier); one's own memories never in `shared`; one embedding row in `usage_ledger` per query with a
+      paid grant, none with no chat granted (and, from slice 26, none when every grant is words). `buf breaking`, `mise run check` and `mise run gate` pass.
     - The grant is built so a second tier can join it: per chat, which read granted it, not a yes or no alone.
     - Must not change: `Search`'s plan for suggestions and Ask (candidates, rerank, epochs), V2-149's single read,
       `authz.Check`'s rules, or V2-352's own answer.
     - `search` builds its slice 19 on this.
 26. **A liminal Space's members find its memories by their words (SP-8, G1).** Not carded: waits on the Chief
     architect line on G1 and `spaces-and-billing`'s slice 6, which adds `authz.ReadMemoryWords`. server-engineer,
-    Opus, `risk: high` (server authz, C12). Needs slice 25 (V2-511) and that slice. The security engineer blocks it.
+    Opus, `risk: high` (server authz, C12). Needs slice 25 (V2-511) and that slice. The security engineer blocks it,
+    and `search`'s owner reviews it (G1).
     - Recipe: `add-test`, failing test first.
     - Files:
       - first commit: RFC §7.6's Space search sentence, as ruled;
@@ -970,18 +1017,35 @@ V2-537 and V2-538, and `history-ring`'s V2-497.
     - Done: `core/flows` tests over the server stand-in: history goes on while one of two Spaces is paused or spent,
       and stops with no refused call once both are.
     - Must not change: live-first order, `readAskedDelay`'s per-window hold, or the held state's one reader.
-28. **Remember this in an all-liminal chat shows the upgrade prompt (ME-5, SP-8, G4).** Not carded: waits on
-    `spaces-and-billing`'s slice 30 (`UpgradeBanner` in each design system) being carded. chat-ux-engineer, Sonnet.
-    Needs slices 11 and 14, and that ticket.
+28. **Remember this in an all-liminal chat shows the upgrade prompt (ME-5, SP-8, G4).** V2-544 (carded
+    2026-12-10). chat-ux-engineer, Sonnet. Needs slices 11 and 14 (V2-351, V2-354), `spaces-and-billing`'s slice 30
+    (V2-540, `UpgradeBanner` in each design system) and its V2-447 (the `SpacePlan` route). Carded, not startable:
+    V2-447 waits on V2-446, which is blocked on `spaces-and-billing`'s liminal Chief architect line.
     - Recipes: `add-snapshot-test` and `add-test`.
-    - Files: on both apps, in the Memories feature module, the all-liminal answer of `Remember` (V2-351) shows
-      `UpgradeBanner`'s prompt with the Spaces it names (SP-8: each the person owns), Upgrade pushing
-      `SpacePlan(space_id)`.
-    - Done: snapshots and Roborazzi boards of the prompt with one and two Spaces, as owner and as member, and a model
-      test on each app over the fake core.
-    - Must not change: the prompt's words, which are `spaces-and-billing`'s and the owner's.
+    - Files: on both apps, in the Memories feature module, the all-liminal answer of `Remember` (V2-351, each Space
+      with its id, name and whether the person owns it) is passed whole to `UpgradeBanner`'s prompt, shown where
+      V2-354 shows its no-Space offer; Upgrade pushes `SpacePlan(space_id)`. Which Spaces show Upgrade, and every
+      word, are the component's.
+    - Done: snapshots and Roborazzi boards of the prompt with one Space owned, one not, two with one owned and two
+      with none owned; a model test on each app over the fake core of the prompt, its Upgrade and no mark set.
+    - Must not change: the prompt's words, which are `spaces-and-billing`'s and the owner's, or V2-354's toast and
+      offer.
 29. **The import row says when a shared chat goes on under another Space (HI-3).** Not carded: waits on slice 27.
     core-engineer then chat-ux-engineer, Sonnet, one session. Needs slices 21 and 27.
     - Files: `ObserveMemoryImport` gains, for a Space stopped for usage, how many of its chats go on under another
       paid Space; `MemoryImportRow` says so in words the product steward drafts (HI-3's third bullet).
     - Done: a `core/flows` test of the count, and snapshots and boards of the row with it.
+30. **A deploy waits for the memory runs in flight (What is wrong, the V2-343 run-drain finding).** V2-543 (carded
+    2026-12-10). server-engineer, Opus, `risk: high` (`server/chats`' run and commit). Needs nothing open.
+    - Recipe: `add-test`, failing test first.
+    - Files: `server/chats` counts the runs `admit.go` starts and gains `AwaitRuns(ctx)`; `server/server.go#Run`
+      waits on it once `listen`'s HTTP drain has ended, before the files close; `KillTimeout` and `server/fly.toml`'s
+      `kill_timeout` rise together to 30 s, since Fly's default 5 s is shorter than one window's run, while
+      `DrainTimeout` keeps its 4 s for calls and `server/cmd/server`'s `reportsTimeout` its 0.5 s. A run past the
+      deadline fails as today, and the device's re-upload makes it once. Staging is one machine, so a deploy with
+      runs in flight is down up to about 25 s longer; with none, no longer than today.
+    - Done: a `server/flows/memories` test holds a run at the OpenAI stub and sees `AwaitRuns` return only after its
+      receipt commits; a test beside `server.go` shows the shutdown's order with a held stand-in (no test boots
+      `server.Run`); a unit test of the bound; `mise run check` and `mise run gate` pass.
+    - Must not change: `RunPipeline`'s purity, the two-transaction commit, single flight, the lanes, the receipt rule
+      or admission.
