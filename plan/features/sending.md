@@ -53,9 +53,11 @@ As built on 2026-12-04, after V2-04's three slices and their follow-ups (d316dc1
     ours and no order across chats, so slice 6 deletes `runInTurn`, `turn` and `sendGap`.
   - With `PortalEventBuffer` 0 (recorded in `core/networks/whatsapp/config/testdata/upstream.diff`), bridgev2 handles
     the event synchronously, one event at a time per portal under the portal's own lock (`portal.go#queueEvent`). So
-    the network's whole send, a media upload included, runs inside the RPC and inside the turn today. After slice 6
-    a chat's order is its goroutine handing its sends over in rowid order over that lock, and nothing orders sends
-    across chats.
+    the network's whole send, a media upload included, runs inside the RPC and inside the turn today. The lock is not
+    the whole of a chat's order: after five minutes bridgev2 answers `ErrHandlerBackgrounded` and lets the lock go
+    while the handler still runs (the "V2-183 is parked" item). After slice 6 a chat's order is its goroutine handing
+    its sends over in rowid order, each once the send before it is finished (slice 6's completion contract), and
+    nothing orders sends across chats.
   - A network's rate-limit answer backs off that account's sends (C130): nothing does today (slice 26, not carded).
   - `ReactViaOutbox` dispatches first and writes the reaction row only after bridgev2 answers with its event id.
     `UnreactViaOutbox` deletes the row once bridgev2 takes the redaction. `ReadViaOutbox`
@@ -73,6 +75,8 @@ As built on 2026-12-04, after V2-04's three slices and their follow-ups (d316dc1
   `UNKNOWN`, removes its file name from the row, and releases it; a waiting send stays waiting. `notifications`'
   slice 18 moves the call out of `store.Open` into the app kind's `Start` (the chief architect's ruling below); this
   feature's slices change what recovery does, never where it runs, and never put it in the Matrix side's `Start`.
+  Slice 6 settles a send in one more place, `core/bridge/bridge.go#Stop`: a send handed over with no status when the
+  bridge stops. It settles it through the same `core/store` function recovery calls, and only for that send.
 - **bridgev2 config** (`core/bridge/build.go#BuildConfig`):
   - an empty `CommandPrefix`, which carried mautrix-go patch 0003 reads as "no commands", so "!bridge …" is sent as
     written;
@@ -225,6 +229,45 @@ As built on 2026-12-04, after V2-04's three slices and their follow-ups (d316dc1
     reach the fake before the first handler was released. As specified, a chat worker that moves on when
     `QueueMatrixEvent` returns can do the same. The design needs an explicit completion contract for this case,
     including shutdown while a handler is backgrounded. See `V2-183.handoff.md` for the reproducer.
+    - Answered (mautrix-engineer, 2026-12-11): the core can learn every terminal result, so bridgev2 needs no change
+      and slice 6 states the contract. It reads as follows in bridgev2 v0.33.0.
+      - Status arrives before the answer. Every exit of a message handler that reached the network reports a status
+        through `Matrix.SendMessageStatus`, our `Connector.SendMessageStatus`, and it does so before the handler's
+        done callback:
+        - a success at `portal.go:1476`;
+        - an error that carries `WithMSSError`, sent at `:613-617`;
+        - a recognised repeat at `:1414`.
+        mautrix-whatsapp never answers `Pending` (`handlematrix.go:164` only sets `RemovePending`), so no status
+        comes after an echo. Our `SendMessageStatus` is synchronous. So when `QueueMatrixEvent` answers, a send's
+        status has already arrived, unless the answer is `ErrHandlerBackgrounded`, and then the status arrives
+        when the handler ends.
+      - Three exits report no status:
+        - A failure before the network, `EventHandlingResultFailed.WithError` (`portal.go:1265`ff), and bridgev2's
+          `Ignored` with no event id. Both are synchronous and the handler has ended, so the send fails for good.
+        - A panic, which answers the zero result and sends its status from a new goroutine (`:588`). It reached
+          the code that may have sent, so the worker waits for that status and never fails it on the answer.
+        - A handler whose portal context ended, which returns before the status (`:609`). The portal's context is
+          a child of `Bridge.BackgroundCtx` (`:146`), and the handler runs under it (`getEventCtxWithLog`, `:526`).
+          So this is the bridge stopping, or the chat being deleted or merged (`unlockedDeleteCache`, `:5910`), and
+          each needs its own end to the wait.
+      - The stop order (`bridge.go#stop`, `:500-522`) is `PreStop`, then the logins disconnect, then `Matrix.Stop`,
+        then `BackgroundCtx` is cancelled. whatsmeow's upload and send take that context (`upload.go:282`,
+        `NewRequestWithContext`), so the cancel ends an upload that has no deadline. Nothing that runs before the
+        cancel can therefore wait for a hand-over. `PreStop` only stops new hand-overs, and the wait for the workers
+        runs after `br.Stop()` returns, in `core/bridge/bridge.go#Stop`.
+      - Considered and not taken:
+        - Setting bridgev2's exported `EventHandlingTimeoutTicks` (`portal.go:117`) high enough would keep every
+          send synchronous with no patch. But it is process-wide, so it would also take away the escape a stuck
+          incoming handler has, and that handler blocks the network's event loop under `PortalEventBuffer` 0.
+        - A bridgev2 patch that exposes the handler's end is not needed, because the status is the end, and
+          shutdown is settled the way recovery settles a kill.
+      - The limit: once the cancel ends a backgrounded handler, nothing reports its end. A send the network took
+        in the instant before the cancel is settled `UNKNOWN`, as a kill in that instant leaves it. Its late
+        success status changes nothing, since `MarkPartSent` and `FailPart` bind `status IN (pending, waiting)`.
+        Retry (slice 8) is the way out, and bridgev2's dedup or the network's (slice 9) keeps it to one message.
+      - A handler that never ends holds only its own chat's later sends, until the bridge stops. No timer of ours
+        cuts it, since a cut would let the next send overtake one that may still land, which is this bug. Other
+        chats are not held.
 - **A claimed send that was never handed over is marked unknown after a kill.** A send is claimed before it is handed
   over (today it waits in `runInTurn`; after slice 6, behind its chat's earlier sends), so a process death in the wait makes a send the network never saw `UNKNOWN` and drops its
   file (`outbox.go:153`, `store/outbox.go:28`). Slice 12's `attempts` tells the two apart: a command with no dispatch
@@ -370,6 +413,25 @@ As built on 2026-12-04, after V2-04's three slices and their follow-ups (d316dc1
   message. `event.RoomFeatures.DeleteForMe` (mautrix-whatsapp sets it false, `connector/capabilities.go:189`) means
   the synced kind, so nothing gates the local erase on it; once `whatsapp-fidelity`'s slice 19 sets it, the same
   `Delete` sends the for-me event too and the prompt's sentence goes.
+- **Slice 25 as built (V2-486, mautrix-engineer, 2026-12-10).** Decisions and what stays open:
+  - bridgev2 still holds a message erased by `Connector.DeleteForMe` (only the incoming delete for me runs
+    `DeleteAllParts`, portal.go:3962), so it forwards a later edit and reaction. The edit's write is an UPDATE that
+    finds no row. The reaction was written as a row no timeline shows. `writeReaction` now writes nothing for a
+    message the chat does not hold, for every caller (live, backfill, the outbox's). The 0003 migration's comment that
+    a reaction "may arrive after" its message no longer holds; a migration is never edited.
+  - A later reply carries its own copy of the erased message (`buildQuotedContent` reads the reply's event), as it
+    does after an incoming delete for me and in WhatsApp itself; left as parity, not fixed.
+  - A placeholder of a message deleted for everyone is deleted for me too (WhatsApp offers it), though `IsHeld`
+    calls it not held: the branch is "has a network id", not `IsHeld`.
+  - The pending-or-waiting refusal is a status check in the erase's own statement (`DeleteUnsentMessage`), so a
+    send that moves between the read and the erase cannot be erased while held. A row with a network id is never
+    pending today; slice 5 (V2-182, the id minted at the tap) gives pending rows an id, and must route them through
+    the same refusal.
+  - A send bridgev2 ignored stays `PENDING` outside the outbox (`releaseIgnoredSend`); the refusal reads the status,
+    as the ticket says, so that row cannot be deleted for me until Retry (V2-188) or slice 6 settles it.
+  - `media-and-chat-info`'s V2-300 had not merged: when it does, its cache delete covers `DeleteForMe`'s held path.
+  - The contact's message, pending and failed cases run on the test network: the WhatsApp fake serves no message
+    from another person, and holds no send.
 - **Settled V2-04 notes**, so the ticket's notes can go:
   - (b) is fixed. The core names every staged file (abd4198b7), and `SendAttachment` needs the open bridge, which
     sweeps when it starts.
@@ -504,6 +566,21 @@ As built on 2026-12-04, after V2-04's three slices and their follow-ups (d316dc1
   - The test-number smoke was not run: no builder sends on a real account (C130). That a resent id reaches the chat
     once on WhatsApp is still slice 9's to prove.
 
+- Hand-offs from this return (2026-12-11, slice 6's completion contract), each written here and not in the other
+  file:
+  - `linking` (core engineer), slice 6 (V2-176), "stops the bridge and every goroutine started on it": the per-chat
+    hand-overs stop through `core/bridge/bridge.go#Stop`, which waits for them after `br.Stop()` returns, once the
+    cancel of `BackgroundCtx` has ended their handlers. The restart calls that `Stop` and adds no wait of its own.
+    A send that was handed over and had no status when the bridge stopped is left `UNKNOWN` and released, as
+    recovery leaves a kill. A claimed send that was never handed over is set waiting when its worker ends, and the
+    restarted bridge's wake hands it over. The Matrix side's `Start` gains nothing.
+  - `notifications` (its bridge-restart reuse after the extension connects): the same as `linking`, and the method
+    takes no extra step for sends. When its slice 18 moves `reconcileOutbox` into the app kind's `Start`, the
+    `core/store` function that settles one interrupted send (slice 6's, which `reconcileOutbox` calls) stays in
+    `core/store`, where `Stop` also calls it.
+  - `app-lifecycle`: Background's grace is what bounds slice 7's wait for sends in flight. A send still uploading
+    when the grace ends keeps running and is not cut off.
+
 ## Slices
 
 Each slice: read this file, then only the files it names. Stop and write under "What is wrong" if the design does not
@@ -630,20 +707,76 @@ functions of `core/bridge/outbox.go`, so each waits on the one before.
    - Must not change: the row's key (its rowid), the statuses, or that errors stay `sensitive`.
 - **6. Sends are handed over off the RPC, in order per chat.** V2-183. Risk high. Needs slice 5. Built to C130 as
    amended and the chief architect's 2026-12-08 ruling: no pause of ours, no order across chats.
-   - `SendViaOutbox` returns once the row is claimed. A goroutine per chat with claimed rows hands them over in rowid
-     order, under the bridge's `BackgroundCtx`, so the RPC's context ending never strands a claimed send. Each send
-     goes straight to `handOver` once the chat's send before it has been answered; bridgev2's per-portal lock
-     (`PortalEventBuffer` 0) does the rest.
-   - Delete `runInTurn`, `sendGap`, and the `turn` channel with its seeding (`core/bridge/bridge.go:51-72`); reactions
+   - Resumes from its parked branch (`t3/v2-183-sends-are-handed-over-off-the-rpc-in-ord`, tip e19cbef6e). The
+     schema commit and the attachment path are done. `V2-183-order-repro.patch` (in
+     `docs/scratch/dispatch/handoff/`) is the failing test the completion contract below makes pass.
+   - `SendViaOutbox` returns once the row is claimed. A goroutine per chat with claimed rows (the chat's worker,
+     at most one per chat, whichever claim or wake starts it) hands them over in rowid order, under the bridge's `BackgroundCtx`, so the RPC's context ending never strands a
+     claimed send. Each send goes straight to `handOver` once the send before it in the chat is finished, with no
+     pause of ours.
+   - Finished means the send's terminal status reached `Connector.SendMessageStatus`. It does not mean that
+     `QueueMatrixEvent` returned: bridgev2 lets the portal lock go at `ErrHandlerBackgrounded` while the handler
+     still runs. The reading is under "The RPC and the door are held", Answered 2026-12-11. The contract:
+     - Before `handOver`, the worker registers a wait under the send's `command_id`. `SendMessageStatus` ends that
+       wait when any status other than `Pending` arrives for it: a success, a failure, or the `ErrNotLoggedIn`
+       refusal. It ends the wait once its write has returned, committed or not, and it hands the worker the result:
+       settled, waiting, or not recorded. So a failed write logs as today and never stalls the chat. The worker asks
+       for the chat's next claimed row after the one it handed over (by rowid), never for "the first pending", so a
+       row whose write failed is never handed over again.
+     - When `QueueMatrixEvent` answers, the worker reads the answer:
+       - if the wait has ended, the worker moves on;
+       - if `BackgroundCtx` has ended, the stop rule below settles the send;
+       - if bridgev2 answered `Ignored` with no event id, or a failure that reported no status (bridgev2 failed it
+         before the network), the worker fails it for good (`FAILED_PERMANENT`) and releases its file;
+       - if the answer is `ErrHandlerBackgrounded`, or the zero answer a panic gives (its status comes from a
+         goroutine), the worker waits.
+     - The wait has no deadline of ours. Three things end it:
+       - the send's status;
+       - the chat's erase, where `intent.DeleteRoom`, after its commit, ends the wait of the chat's send in flight,
+         as it deletes the chat's staged files after its commit (slice 10). bridgev2 cancels a portal's context
+         only in `unlockedDeleteCache` (`portal.go:5910`). Its merge (`portalreid.go:148-158`) deletes the source
+         portal and sends a tombstone (`SendState`, `m.room.tombstone`) instead of calling `DeleteRoom`, so that
+         tombstone ends the chat's wait too. The builder checks that every other caller (`Delete`, `RemoveMXID`)
+         reaches `DeleteRoom`, and writes here any that does not;
+       - `BackgroundCtx` ending.
+     - A recognised repeat answers `Ignored` with an event id after its success status, so it is sent (slice 5).
+       A row that cannot be read back fails for good too (`flushWaitingSends`' "does not read back" branch).
+     - Before each hand-over the worker reads the login's hold (`outboxHolds.isHeld`). A held login, a send whose
+       status set it waiting, and `PreStop` each end the worker. A worker that ends with sends still queued behind it
+       sets them waiting (`WaitSend`) in one write. So pending and claimed always means "handed over, or about to be,
+       by a running worker", and waiting means "for the wake". The wake starts the worker again over the waiting
+       sends, in rowid order.
+     - The `ErrNotLoggedIn` branch's wake fires only on a let-go that came after the hand-over began (a per-login
+       connect count read before `handOver` and compared after). Without it, deleting `sendGap` unpaces the
+       refusal loop under "A risk for slice 6".
+   - Shutdown follows upstream's stop order (`PreStop`, the logins disconnect, `Matrix.Stop`, then the cancel of
+     `BackgroundCtx`):
+     - `Connector.PreStop` closes the outbox to new hand-overs. A worker between sends ends, and its queued sends go
+       waiting. A wake after it starts no worker, and `SendViaOutbox` writes a send claimed after it waiting.
+     - `Connector.Stop` waits for nothing. A worker inside `QueueMatrixEvent` returns only once the cancel ends its
+       handler, and the cancel comes after `Matrix.Stop`.
+     - `core/bridge/bridge.go#Stop` waits for every worker after `br.Stop()` returns. That is the one wait, and
+       `core/lifecycle`'s close and `linking`'s bridge restart both reach it through `Stop`.
+     - A worker that ends with its send handed over and no status settles that send as recovery settles a kill:
+       `UNKNOWN`, its file's name taken from the row, and released from the outbox. It goes through one `core/store`
+       function, which `reconcileOutbox` then calls for every claimed send (the rule of two, in a preparatory
+       commit). This covers both a worker woken by the cancel and a `QueueMatrixEvent` answer once `BackgroundCtx`
+       has ended. The file goes at the next `sweepStaged`.
+     - A claimed send that was never handed over is waiting by then (above), so the next bridge's wake hands it
+       over: on a live core (`linking`'s restart) that is the restarted bridge's wake, and after a process death it
+       is the first wake after recovery, which leaves waiting sends waiting. If the settling write fails, the send
+       stays pending and claimed. No wake hands that send over, and the next start's recovery marks it `UNKNOWN`.
+     - A late status for a settled send changes nothing, since `MarkPartSent`, `FailPart` and `WaitSend` bind the
+       outbox's statuses.
+     - Nothing goes into the Matrix side's `Start`, which must stay safe to rerun on a live core.
+   - Delete `runInTurn`, `sendGap`, and the `turn` channel with its seeding (`core/bridge/bridge.go:51-72`). Reactions
      and reads call `handOver` directly until slices 15 and 16 make them commands.
    - In `core/bridge/outbox_test.go`, delete `TestTheOutboxSendsAtAHumanPaceAcrossChats` (the done condition on a
      second chat replaces it) and replace `TestASendWhoseContextEndsAtTheDoorIsLetGo` with a send whose RPC context
      ends once it is claimed, still handed over and sent.
-   - A send bridgev2 ignores (`isIgnored`) fails for good and releases its file. A row that cannot be read back does
-     the same (`flushWaitingSends`' "does not read back" branch). A recognised repeat, which answers Ignored with an
-     event id, is not ignored: it is sent (slice 5).
-   - `flushWaitingSends` folds into the per-chat hand-over: a woken login starts its chats' goroutines. `Close`
-     waits for every goroutine.
+   - `flushWaitingSends` folds into the per-chat hand-over: a woken login starts its chats' workers over their waiting
+     sends, in rowid order. A wake never hands over a pending send: that one's hand-over has begun, and a second
+     hand-over would re-send it on its own, which waits on slices 9 and 23.
    - If the fake cannot hold an upload, add that to `core/harness/phone`.
    - `core/chat/send.go#Service.sendViaOutbox` loses `taken`, and `core/chat/attachment.go` removes the app's file
      once it is staged. Change the comment on `SendAttachmentRequest.path` in its own schema commit.
@@ -652,8 +785,15 @@ functions of `core/bridge/outbox.go`, so each waits on the one before.
      - a text to a second chat reaches the fake while the first chat's photo upload is held;
      - two `Send`s to one chat, made at once from two goroutines, reach the fake in the order of their rows;
      - a send bridgev2 ignores ends `FAILED_PERMANENT` with its file gone.
-   - Must not change: `PortalEventBuffer` 0 (the reason is under Design), or per-chat order. Add no pacer: if the
-     owner overturns the reading, it comes back as one pacer per account in front of `handOver`.
+   - Done when, in `core/bridge` over the real zero-buffer bridge (`synctest`, as in the repro patch):
+     - `TestASendCannotPassAnEarlierSendStillRunningInItsChat` passes: the chat's second send reaches the network
+       only after the first's backgrounded handler reports;
+     - with a handler backgrounded, `Stop` returns, and the send is `UNKNOWN` and out of the outbox, as recovery
+       leaves it;
+     - a status whose write fails still lets the chat's next send go.
+   - Must not change: `PortalEventBuffer` 0 (the reason is under Design), per-chat order, bridgev2 (no patch), or
+     `EventHandlingTimeoutTicks`. Add no pacer and no timeout of ours on a hand-over. If the owner overturns the
+     reading, it comes back as one pacer per account in front of `handOver`.
 - **22. A staged file is taken by one send.** V2-184. Risk high (custody: `staged.go`). Needs slice 6.
     - Taking a staged name for a send, and deleting it when the send leaves, are exclusive with any other claim of
       that name: a second send naming a file already taken is refused (`errStagedTwice`) with nothing written, even
@@ -674,6 +814,12 @@ functions of `core/bridge/outbox.go`, so each waits on the one before.
        `HoldOutbox`, moved here because only this wake lets that hold go);
      - after `Wake` connects.
    - `Background` waits, within its grace, for the hand-overs in flight, then holds the outbox before it disconnects.
+     A send is in flight under slice 6's completion contract: its hand-over has begun and its status has not arrived.
+     Whether `QueueMatrixEvent` has returned does not decide it. One exported wait (for example
+     `Connector.AwaitHandOvers(ctx)`) ends when every worker's send in flight has its status, or when the grace ends.
+     A send still running when the grace ends is neither cut off nor settled: the bridge still runs, and its status
+     lands when its handler ends. The sends queued behind it go waiting at the hold (slice 6's hold read before each
+     hand-over).
    - Done when: a text sent in Background shows `WAITING_NETWORK`; after `Foreground` the fake took it exactly once
      and the row is sent; and a text whose upload the fake holds is sent, not cut off, when `Background` comes while
      it is in flight.

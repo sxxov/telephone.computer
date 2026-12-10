@@ -135,6 +135,19 @@ the carried patches below.
   returns 501 for the group-info query that `GetChatInfo` uses when importing a group. Preserve the landed
   room rules and specify group evidence through a new recording or the group-info fixture in slice 28.
   Both the existing room-rules test and the pairing-history replay pass at V2-255's starting tip.
+  Answered (mautrix-engineer, 2026-12-11): slice 10 keeps V2-485's room rules and `AutoJoinInvites`, and its group
+  evidence is neither a new recording (that waits on V2-107 and the owner) nor slice 28's group-info answer (V2-272
+  waits on V2-255 through V2-256 and V2-257). The fake already makes a group the way the connector learns of one
+  when the account is added: `ServeGroupCreated` reaches mautrix-whatsapp's `handleWAJoinedGroup`, whose
+  `ChatResync` carries the whole `wrapGroupInfo`, so bridgev2 makes the room with no group-info query; and
+  `ServeGroupRemoved` of a contact reaches `syncParticipants`. So the member rows are proved over those two in
+  `core/networks/whatsapp`, not in the pairing-history replay, which keeps its 24 DMs and asserts nothing about
+  members. A group in a recording (slice 30, V2-425) proves them again when it lands; the group-info query stays
+  slice 28's, for a group first seen through a member's message. Read for the roster: with no double puppet,
+  bridgev2's `getIntentAndUserMXIDFor` states the account's member as both the user and the account's own ghost
+  (`max_member_sync` stays upstream's -1, so every member is stated). The user's membership stays on `chat`;
+  the own ghost is a row marked as the account's, so slice 12 counts only the others. For `media-and-chat-info`'s
+  owner: its slice 14 and V2-313 still say "Must not change: `GetPowerLevels`' empty answer", which V2-485 ended.
 - **The first read in this app turned only the last few seconds blue.** Shipped (V2-68, a9fe55161): mautrix-go 0004
   moves `user_portal.last_read`, forward only, on the user's own remote read, a backfill's `ReadUpTo` (also before the
   batch) and a backfill sent `MarkRead`; mautrix-whatsapp 0010 answers a position before the batch when more are
@@ -508,12 +521,21 @@ log, the memory windows or a recording); every other slice runs on the small mod
   - Must not change: bridgev2's own notices stay dropped; `ListInbox`'s order; `CountUnreadAfter`.
 - **10. A chat keeps its members.** V2-255. Opus: an account's erase must cover the new table; the core engineer
   reviews the migration. After 9, so their migrations land in order.
-  - First read how `syncParticipants` sends membership; if no state reaches ours, stop and record it.
-  - A `chat_member` table (chat, person, role, joined), from `CreateRoom`'s initial state and `SendState` of members
-    and power levels; `GetMembers` and `GetMemberInfo` answer from it.
-  - Done when an L1 test adds and removes a member and the table matches, and the pairing-history replay's groups have
-    members.
-  - Must not change: `AutoJoinInvites`; `GetPowerLevels`' empty answer.
+  - Membership reaches ours (read at V2-255's start): with `AutoJoinInvites`, `createMatrixRoom` hands `CreateRoom`
+    the roster in `BeeperInitialMembers` and `Invite` and the levels in `PowerLevelOverride`; later changes come
+    through `syncParticipants` as `SendState` of `m.room.member` and `m.room.power_levels`.
+  - A `chat_member` table (chat, person, role, joined, own), ids and roles only, written from those; a member's role
+    follows the same `m.room.power_levels` write that stores the room's levels on `chat` (V2-485), in one
+    transaction. The user is never a row (its membership stays on `chat`); the account's own ghost, which bridgev2
+    states beside the user, is a row marked as the account's (the login's `IsThisUser`). `GetMembers` answers the
+    user's membership from `chat`, as now, plus each row; `GetMemberInfo` answers one member from the table.
+  - Done when an L1 test adds and removes a member and the table matches, and over the fake in
+    `core/networks/whatsapp`, a group made by `ServeGroupCreated` (the account and two contacts, one an admin) has
+    three rows, the account's own ghost marked, with their roles, and `ServeGroupRemoved` of a contact leaves two.
+    The pairing-history replay holds no group. The connector test stays in the network's package until a core RPC
+    serves members, as slice 13's first-read case stays until slice 36; slice 28's flow takes it over.
+  - Must not change: `AutoJoinInvites`; V2-485's stored room rules and the levels `GetPowerLevels` answers from them
+    (an announcement group made open again still sends); a member sync never invites the user again.
 - **11. Room-state changes are timeline events.** V2-256. Small model. Needs 9 and 10.
   - First read how bridgev2 sends a live rename and member change; with no actor or time, stop and record it.
   - Rename, photo, topic, timer, join, leave, removal and admin change write an `EVENT` row with actor, time and a

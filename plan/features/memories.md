@@ -612,6 +612,22 @@ below say so, and the rest is unchanged.
   pause in any Space holding the chat stops that chat's history in all of them. Undo: one rule in admission and one
   in the core. I recommend (a): a pause saves the pausing Space's usage, which (a) does, and (b) lets one Space stop
   another's import. Meanwhile (a), in `spaces-and-billing`'s slice 29 and slice 27 here, neither carded yet.
+- Security engineer (V2-347, slice 6, blocking): the custody paths the branch touches are `tools/lint/sensitive`,
+  `tools/lint/content` (doc and testdata), `tools/lint/opaque`'s test, `tools/internal/scope`, `lint.yml`'s comment,
+  `shared/sensitive`, and the content path (`server/ingest/plan.go` reveals a prior memory's Text and wraps it again;
+  `server/llm/encode.go` reveals it into the wire). Two of them 0020 implied but did not name. (1) `tools/lint/sensitive` lets `RevealText`, and no other Reveal, be called in one file
+  outside the content path: a generated `setters.codegen.go` in a go-server package (`scope.SettersFile`,
+  `isSetterFile`); the content path itself refuses generated code, so it could not go there. (2) `sensitive.Text`
+  gains `Scan` (wraps only; `tools/lint/opaque`'s method list gains it), and deliberately no `Value`, so `AddMemory`
+  binds content as a string with `CAST(@content AS TEXT)`. Also: Remember's answer now carries the text too, since it
+  shares `buildMemories`. The security verdict (2026-12-10) found the setter
+  opened a read-back route this branch made (set, then `proto.Marshal`), so `tools/lint/content` now refuses, in the
+  server and shared modules, `proto.Marshal`, `MarshalOptions.Marshal`/`MarshalAppend`, `anypb.New`, `Any.MarshalFrom`
+  and `ProtoReflect()` of a message holding content (`checkReadBack`), and custody lists `tools/cmd/codegen/goserver.go`
+  and `setters.go`.
+- contracts-engineer (V2-347): a memory's text is a plain string inside `server/llm` and `server/ingest` from the
+  model's answer to `AddMemory` (`ingest.Memory.Content`, `llm` answer decode); only the read side is a Text now. If
+  the write side should be one too, that is the content path's change, not this slice's.
 
 ## Slices
 
