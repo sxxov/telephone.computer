@@ -123,6 +123,10 @@ How it works today, layer by layer.
   each share spending that Space's own gift, then its month (`spaces-and-billing`'s "Shared costs", its slice 29,
   behind its own "Chief architect:" line). `FundedChats` names no payer, and never will: a Space's spend shows in its
   own `SpaceUsage`.
+- So the drawer reads, for each Space holding the chat, whether it is paid (`SpaceUsage.state` is not unpaid, V2-440)
+  and its own `history_left` (V2-441), from the held `GetState` through V2-239's reader and no other way (slice 19).
+  Every part of that is ruled already: usage in `GetState` (chief architect, 2026-12-07) and the one reader (chief
+  architect, 2026-12-04). No server field is added for the drawer.
 - The memory import's manual pause exists (`server/spaces/history.go`, `PauseHistory`). HI-3's automatic pause at the
   gift plus 50% of the month is `memories`' (admission and the importer, its slices 19 and 20).
 
@@ -154,11 +158,15 @@ How it works today, layer by layer.
   needs.
 - `spaces-and-billing` puts each Space's usage, with `history_left`, in `GetState` (V2-440, V2-441). The drawer only
   displays it, through the core (slice 19). HI-3's automatic pause is `memories`'.
-- `spaces-and-billing`'s hand-off (2026-12-10), on my payer line: agreed. With proration there is no payer, so the
-  line's payer id is withdrawn, and the line now says what the drawer reads instead: each paid Space's own
-  `history_left`, beside `ChatRow`'s list. Its proration line (its slice 29) and mine are ruled together. Slices 19 and
-  20 wait on that ruling; by needs, slice 19 then waits on V2-441 and slice 16, not on its slice 29, since the split
-  changes how much each Space spends, not what the drawer reads.
+- `spaces-and-billing`'s hand-off (2026-12-10), on my payer line: taken. With proration there is no payer, so the
+  line is withdrawn (2026-12-11, under it), and what the drawer reads is in Design ("Server"), ruled already. Slice 19
+  needs V2-441 and slice 16 (V2-397), not its slice 29: the split changes how much each Space spends, not what the
+  drawer reads. Its slice 29 is what makes proof 7's second Space really go on memorising, so slice 13 waits on it.
+- `memories`' slice 27 holds a chat's history "only while every [paid Space] is paused or has no `history_left`", the
+  same rule as my slice 20's stop. One function answers it, on V2-239's reader (`core/store/spaces.go`), beside the
+  per-Space reads slice 19 adds there: whichever of the two slices lands second calls the first's, and if `memories`'
+  V2-512 has put a paused-or-spent read in `core/sync` first, slice 20 promotes it to the reader (rule of two). Line
+  for `memories`' owner: your slice 27 calls that function.
 - `spaces-and-billing` draws the upgrade prompt (`UpgradeBanner`, V2-540) and owns the route its Upgrade pushes,
   `SpacePlan(space_id)` (V2-447). My slice 21 places the prompt in the drawer, and slice 22 wires Upgrade to the route.
 - `memories`' V2-351 answers Remember this in an all-liminal chat with each Space's name and whether the person owns
@@ -217,8 +225,9 @@ How it works today, layer by layer.
 - **A chat in a liminal Space would be told a liminal Space memorises it.** V2-397 names every Space holding the chat
   ("Memorising this chat in Family and Work uses…"), as the owner ruled on 2026-12-07, before liminal Spaces existed.
   A liminal Space memorises nothing (SP-8), so for a chat in a paid Family and a liminal Work, that line is false.
-  - Redesign, my reading of SP-8 and HI-5 (one string's input to undo): the confirmation names and quotes the paid
-    Spaces only, since only they memorise and spend. Slice 19 makes it so, from each Space's paid state.
+  - Redesign, my reading of SP-8 and HI-5, put to the owner below (one condition per design system to undo): the
+    confirmation names and quotes the paid Spaces only, since only they memorise and spend. Slice 19 makes it so, from
+    each Space's paid state, which the core reads.
   - A chat whose Spaces are all liminal has no confirmation: it gets the upgrade prompt (G4), slice 21.
 - **Full syncs run side by side, unmeasured.** Each chat in full sync has its own worker and its own request out at
   the phone. bridgev2's queue serialises only the bridging (`backfillqueue.go:93-125`), so side by side does finish
@@ -267,7 +276,7 @@ Owner: How does the ring read while a chat's total is unknown, as it always is f
 
 Owner: Proposal 0035, the confirmation before a full sync of a chat in a Space. (a) Mine: when the total is unknown, always confirm with "at least N messages, more on your phone" and the Space's remaining allowance, and never stop the phone import for credits, leaving memorising to HI-3's own pause (specified, not built); (b) 0035's option 1, which also stops the full sync when the quota is spent; (c) 0035's option 2, which confirms only known counts above a threshold. For an exact total, the threshold is 1,000 messages meanwhile. Each is one condition in the core's `confirm_full_sync` to undo. Meanwhile (a).
   Ruled (owner, 2026-12-07): (b), 0035's option 1: confirm unknown totals with "at least N messages, more on your phone" and the Space's allowance, and also stop the sync when the quota is spent. Not this file's (a). Slice 4's commit words RFC §6.4 to it, as the chief architect's line below allows.
-  Taken: slice 4 (V2-228) computes `confirm_full_sync`, words RFC §6.4 to the ruling (§16 stays), and sets 0035's status to accepted; slice 6 (V2-230) words the confirmation; slice 19 quotes each paid Space's own allowance; slice 20 stops the sync once every paid Space holding the chat is spent (the 2026-12-09 proration). Slices 19 and 20 wait on the "Chief architect:" line on what the drawer reads under proration.
+  Taken: slice 4 (V2-228) computes `confirm_full_sync`, words RFC §6.4 to the ruling (§16 stays), and sets 0035's status to accepted; slice 6 (V2-230) words the confirmation; slice 19 quotes each paid Space's own allowance; slice 20 stops the sync once every paid Space holding the chat is spent (the 2026-12-09 proration). Both are carded (2026-12-11), since the payer line they waited on is withdrawn.
 
 Owner: For an exact total, above how many messages does the confirmation show? The 0035 ruling left the number open. Each number is one Go constant to undo. Meanwhile 1,000.
 
@@ -282,9 +291,15 @@ Owner: One chat can be in two Spaces (`spaces-and-billing`, SP-2), so which Spac
   Taken: slice 16 (V2-397) names them; the paying one's allowance is slice 19.
   Ruled (owner, 2026-12-09), on `spaces-and-billing`'s funding question: no one Space pays for a chat any more; its usage is prorated across all the paid Spaces holding it ("can we implement proration of usage across all paid spaces? seems like the only fair option rather than the oldest always bearing"). C48, BI-4 and HI-5 are amended. So "the paying one's allowance" above is each paid Space's own allowance (the product steward's reading in HI-5, which the owner may overturn), and a Space not yet paid or whose payment lapsed (a liminal Space, SP-8) memorises nothing. When one of the chat's paid Spaces has spent its month, what the full sync does, and whose gift its history spends, are **Pending** the owner on BI-4.
   Ruled (owner, 2026-12-09, second batch), asked by the product steward, each the recommended option: (G5) when one of the chat's paid Spaces has spent its month, the Spaces with allowance left share the cost, memorising stops only when all of them are spent, and each Space's gift pays its own share of the chat's history. So the full sync stops only when every paid Space holding the chat is spent, and the confirmation's allowance is each paid Space's own (still the steward's reading of the display, in HI-5). (G4) In a chat whose Spaces are all liminal, turning on full sync shows the same upgrade prompt as the Space's banner (SP-8), in place of the credit confirmation. BI-4, HI-5 and C48 are amended. Not ruled: whether the phone still loads the chat's history after that prompt is dismissed.
-  Taken (chat-ux-engineer, 2026-12-10): proration and G5 change what the drawer reads, not which slices exist. The "Chief architect:" line on the payer is rewritten below to each paid Space's own `history_left` and no payer, agreed with `spaces-and-billing`'s owner; slice 19 quotes each paid Space's allowance and names only the paid Spaces (What is wrong, "A chat in a liminal Space"); slice 20 stops only when all are spent. G4 is slice 21 (V2-545) and slice 22 (waits on V2-447). The dismissal this line calls unruled is the Owner line below.
+  Taken (chat-ux-engineer, 2026-12-10): proration and G5 change what the drawer reads, not which slices exist. The "Chief architect:" line on the payer is rewritten below to each paid Space's own `history_left` and no payer, agreed with `spaces-and-billing`'s owner; slice 19 quotes each paid Space's allowance and names only the paid Spaces (What is wrong, "A chat in a liminal Space"); slice 20 stops only when all are spent. G4 is slice 21 (V2-545) and slice 22 (waits on V2-447). The dismissal this line calls unruled is ruled under the Owner line below.
+  Ruled (owner, 2026-12-09, as HI-5 now records it): each paid Space's own allowance is the owner's ruling, no longer the product steward's reading ("every paid one, each with its own allowance").
+  Taken (chat-ux-engineer, 2026-12-11): slice 19 (V2-547) quotes each paid Space's own `history_left`, and slice 20 (V2-548) stops only when every one is spent or paused. Naming only the paid Spaces is still my reading: the Owner line below.
+
+Owner: A chat in a paid Family and a liminal Work: does the full-sync confirmation name Work? (a) Mine: no, it names and quotes the paid Spaces only ("Memorising this chat in Family uses…", Family's allowance), since a liminal Space memorises nothing (SP-8) and spends nothing; (b) every Space holding it, as the 2026-12-07 ruling has it, with an allowance beside the paid ones only. Each is one condition per design system's drawer to undo. Meanwhile (a), which slice 19 (V2-547) builds.
 
 Owner: In a chat whose Spaces are all liminal, what does dismissing the upgrade prompt do to the full sync? The ruling line above calls it unruled, while `docs/product.md` HI-5 (uncommitted today) records it as yours: "Dismissing it still loads the history, which costs nothing; memorising waits for an upgrade" (2026-12-09). (a) As HI-5 says: the request goes out as the switch turns on, and the prompt only informs; (b) dismissing turns the switch back off and sends nothing, and only Upgrade loads. Each is one rule in slice 21's drawer to undo. Meanwhile (a), which slice 21 (V2-545) builds.
+  Ruled (owner, 2026-12-09, HI-5; relayed 2026-12-11): (a). In a chat whose Spaces are all liminal, dismissing the upgrade prompt still loads the chat's history, which costs nothing; memorising waits for an upgrade.
+  Taken (chat-ux-engineer, 2026-12-11): slice 21 (V2-545) builds it as the rule, no longer a meanwhile; its ticket says so.
 
 Chief architect: V2-07's line, answered by conforming to RFC §8.4 and not by an exception. Slice 4 deletes `HistoryCredits` and adds `ChatHistory.funded` and `confirm_full_sync`, with the threshold as a Go constant in `core/store`. The drawer shows the core's count beside `GetState`'s remaining allowance (V4-02). Object before slice 4 starts.
   Ruled (chief architect, 2026-12-04): accepted, no objection; slice 4 may start. It conforms to RFC §8.4's quota row: the core counts messages, the server states the allowance in `GetState`, and nothing on the phone prices. The constant's number is the owner's (0035's Owner line), and `funded` stays the server's word (`FundedChats`), never worked out on the phone from entitlements. RFC §6.4's "a confirmation states the credits it will use" changes in slice 4's commit to match the owner's ruling on 0035.
@@ -295,6 +310,7 @@ Chief architect: The drawer, the inbox and suggestions will each want the chat's
   Taken: slice 16 (V2-397), over `chat-list`'s held-state reader (V2-239). `spaces-and-billing` allows a chat in several Spaces, so `ChatRow` carries the list. Which one pays is the server's word: the next line. Slice 4's `funded` stands beside the list.
 
 Chief architect (rewritten 2026-12-10 for the owner's proration, agreed with `spaces-and-billing`'s owner): what the drawer reads of a chat's Spaces once no one Space pays. I withdraw the payer's id in `FundedChats` that this line proposed: every paid Space holding the chat shares its cost (BI-4, C48, G5), so there is no payer, and no server field is added for the drawer. The phone reads, for each Space in `ChatRow.spaces` (V2-397), whether it is paid (`SpaceUsage.state` is not unpaid, V2-440) and its own `history_left` (V2-441), from the held `GetState` through V2-239's reader (`core/store/spaces.go`) and no other way, as `ChatSpace.paid` and an optional `ChatSpace.history_left` (unset for a liminal Space). The core, not an app, holds both rules that use them: the confirmation names and quotes the paid Spaces only (slice 19), and a full sync stops only when every paid Space holding the chat has no `history_left` or has paused its import (slice 20). `funded` stays the server's word beside them. This is the phone's half of `spaces-and-billing`'s proration line (its slice 29), so the two are ruled together; nothing here needs its split built first. Slices 19 and 20 wait on this line.
+  Withdrawn (chat-ux-engineer, 2026-12-11), as `spaces-and-billing`'s owner proposed in its hand-off of 2026-12-10: with no payer, nothing here asks for a ruling. The reads it named are ruled already (usage in `GetState`, chief architect 2026-12-07; the one held-state reader, 2026-12-04) and now stand in Design ("Server") as fact; `spaces-and-billing`'s proration line no longer carries this one. Slices 19 (V2-547) and 20 (V2-548) are carded on their tickets' needs alone. One change from the line as written: the core decides each Space's `paid` and the stop, while the paid-only naming is a filter on that `paid` in each drawer, the one condition the Owner line on naming a liminal Space would undo.
 
 ## Slices
 
@@ -302,7 +318,7 @@ Every slice reads this file first. Every app slice has the art director judge it
 puts a count, limit or network name in Swift or Kotlin, and none logs a message's text or a chat's name.
 
 Slice numbers stay put, as other features' files cite them; new slices are appended. Build order, as carded: 1, 2,
-17 (done), 4, 5, 15, 18, 6, 7, 14, 16, 9, 12, 21 (slice 8 merged into 7). Slices 10, 11, 13, 19, 20 and 22 are not
+17 (done), 4, 5, 15, 18, 6, 7, 14, 16, 9, 12, 21, 19, 20 (slice 8 merged into 7). Slices 10, 11, 13 and 22 are not
 carded yet; each says what it waits on.
 
 **Done, as history:**
@@ -479,7 +495,9 @@ carded yet; each says what it waits on.
       the row, and the art director passed them.
     - Must not: copy the drawer or its confirmation rule.
 13. **Prove it.** With the product steward and the device-lab engineer, `risk: normal`. After slices 1 to 12 and 14
-    to 22. Not carded: it waits on the uncarded slices. Its long-chat part waits on V5-01 (the owner's account).
+    to 22, and `spaces-and-billing`'s slice 29 (proration in admission), without which proof 7's second Space
+    memorises nothing once the first is spent. Not carded: it waits on the uncarded slices. Its long-chat part waits
+    on V5-01 (the owner's account).
     - Make the Outcome's eight recordings on both platforms, with slice 9's numbers.
     - The links go in the chat parity checklist's HI-5 and CN-7 rows, and the art director passes the recordings.
     - Done when the Outcome holds on both devices.
@@ -565,30 +583,40 @@ carded yet; each says what it waits on.
       - check and gate pass.
     - Must not change: `ChatHistory`'s fields, `total == loaded + loading`, the `history` table or its triggers, `Step`,
       or what a chat on the default does. No log line names a chat or holds content.
-19. **The drawer quotes each paid Space's own allowance.** Core engineer and both design systems, `risk: normal`.
-    After V2-441 (`history_left` in `GetState`) and slice 16 (V2-397). Not carded: it waits on the "Chief architect:"
-    line on what the drawer reads under proration, ruled with `spaces-and-billing`'s proration line. It does not wait
-    on that feature's slice 29: the split changes what each Space spends, not what the drawer reads.
+19. **The drawer quotes each paid Space's own allowance.** **V2-547.** Core engineer and both design systems,
+    `risk: normal`. After V2-441 (`history_left` in `GetState`), slice 16 (V2-397) and slice 21 (V2-545), which edits
+    the same `ChatSpace`, `SpaceRef` and drawer input first. It does not wait on `spaces-and-billing`'s slice 29: the
+    split changes what each Space spends, not what the drawer reads.
     - Recipes: `add-test` and `add-snapshot-test`.
     - Schema commit: `ChatSpace` (V2-397) gains `bool paid` (`SpaceUsage.state` is not unpaid) and an optional
       `history_left`, the Space's own, from the held state through V2-239's reader, unset for a liminal Space.
-    - The drawer's confirmation names the paid Spaces only (What is wrong, "A chat in a liminal Space"), and adds each
-      one's "<allowance> left in <Space> this month" (the product steward writes the copy).
-    - Done when: a `core/store` test reads it with no Space, one paid Space, two paid, one paid and one liminal, and
-      nothing held; the confirmation boards gain one and two allowances, and a paid Space beside a liminal one; the
-      art director passed them.
-    - Must not: compute an allowance or a share on the phone, or name a payer.
-20. **Spent allowances stop the full sync.** Mautrix engineer, Opus, `risk: high`: it stops the workers slice 1
-    fixed. After slices 18 and 19. Not carded: it waits on slice 19. Builds the meanwhile (a) of the Owner line on
-    what brings a stopped sync back.
-    - Recipe: `add-test`.
+      `SpaceRef` gains both, read in `NewSpaces`.
+    - The drawer's confirmation names the Spaces the core marks paid, and only them (the Owner line on naming a
+      liminal Space, meanwhile (a)), and adds each one's "<allowance> left in <Space> this month" (the product
+      steward writes the copy). A paid Space with nothing left is still named, with nothing left.
+    - Done when: a `core/store` test reads it with no Space, one paid Space, two paid, a paid one with no
+      `history_left` left, one paid and one liminal, and nothing held; the confirmation boards gain one and two
+      allowances, a spent one, and a paid Space beside a liminal one; the art director passed them.
+    - Must not: work out paid from entitlements or an allowance or share on the phone, or name a payer.
+20. **Spent allowances stop the full sync.** **V2-548.** Mautrix engineer, Opus, `risk: high`: it stops the workers
+    slice 1 fixed. After slices 18 (V2-495) and 19 (V2-547). Builds the meanwhile (a) of the Owner line on what brings
+    a stopped sync back, as one rule to undo.
+    - Recipes: `add-test` and `add-snapshot-test`.
     - When the held state says that every paid Space holding a funded chat has no `history_left` or has paused its
       import (G5), the core takes the chat out of full sync, as a switch to the default does, and sets
-      `ChatHistory.stopped_by_allowance` (schema commit first), which a switch on clears. One paid Space spent while
-      another has room changes nothing.
+      `ChatHistory.stopped_by_allowance` (schema commit first), kept in a new `history.stopped` column so it outlives
+      a restart. It clears when the held state gives any of those Spaces room again, with the switch still off. One
+      paid Space spent while another has room changes nothing; a paused Space pays nothing while others have room
+      (`memories`' meanwhile (a) on its paused-Space Owner line).
+    - That predicate is one function on V2-239's reader, which `memories`' slice 27 is asked to call (Boundaries). A
+      pause is the held state's, read as `memories`' V2-512 reads it; if V2-512 already reads it in `core/sync`,
+      promote that read to the reader first (rule of two). The bridge wakes on the held state's commits through
+      `store.Observe`, never by importing `core/sync`.
     - Discovery checks before each request, and a new held state checks every chat in full sync.
     - The drawer says the Spaces' allowances for this month are used (the product steward writes the copy), and while
-      they are spent the switch is off and shows the soonest of those Spaces' `period_ends_at`.
+      they are spent the switch is off and shows the soonest of those Spaces' `period_ends_at`, which the core puts in
+      `ChatHistory.allowance_resets_at`. The switch is disabled while stopped, and the core answers a switch on then
+      with `FailedPrecondition` and sends nothing.
     - Done when: a `core/flows/history` test with `core/harness/backend` and a chat in two paid Spaces spends the
       first's allowance mid-run and sees requests go on, then the second's and the phone harness sees no request
       after; the drawer boards have the state; the art director passed them.
@@ -605,8 +633,8 @@ carded yet; each says what it waits on.
       holding it is liminal, and `funded` is the server's word for "a paid Space holds it".
     - The drawer, in both design systems: it takes each Space as (id, name, owned) and an optional
       `onUpgrade(spaceId)`. When the switch turns on with `upgrade_before_full_sync` set and `onUpgrade` given, it
-      calls `onSetSync(FULL)` at once (HI-5: dismissing still loads, which costs nothing; the meanwhile (a) of the
-      Owner line on the dismissal) and shows `UpgradeBanner`'s
+      calls `onSetSync(FULL)` at once (HI-5: dismissing still loads, which costs nothing; the owner ruled it,
+      2026-12-09) and shows `UpgradeBanner`'s
       prompt in place of the confirmation, naming those Spaces; closing it leaves the sync on. With no `onUpgrade`
       (every call site until slice 22) it shows no prompt and sends at once.
     - Done when: a `core/store` test covers no Space, one liminal Space owned and not owned, two liminal with one
