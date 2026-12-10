@@ -1,6 +1,9 @@
 package canon
 
-import "testing"
+import (
+	"slices"
+	"testing"
+)
 
 // The phone's former Go ChatKey and the server's former TypeScript digest both produced these keys.
 func TestFormatChatKeyMatchesTheKeysBothFormerImplementationsAgreedOn(t *testing.T) {
@@ -123,6 +126,27 @@ func TestAnAccountKeyNamesOneAccountOnOneNetwork(t *testing.T) {
 			t.Parallel()
 			if (key == tc.other) != tc.same {
 				t.Errorf("AccountKey = %s, and %s: same %t, want %t", key, tc.other, key == tc.other, tc.same)
+			}
+		})
+	}
+}
+
+// An account key finds the one id of its network that it names, and none on another network.
+func TestAnAccountKeyFindsTheIDItNames(t *testing.T) {
+	t.Parallel()
+	ids := slices.Values([]string{"60123456789", "60198765432"})
+	for name, tc := range map[string]struct {
+		network, key, want string
+	}{
+		"the second id":                   {"whatsapp", FormatAccountKey("whatsapp", "60198765432"), "60198765432"},
+		"an id the list lacks":            {"whatsapp", FormatAccountKey("whatsapp", "60100000000"), ""},
+		"the id's key on another network": {"whatsapp", FormatAccountKey("instagram", "60123456789"), ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			found, ok := FindAccountID(tc.network, tc.key, ids)
+			if found != tc.want || ok != (tc.want != "") {
+				t.Errorf("FindAccountID = %q, %t; want %q", found, ok, tc.want)
 			}
 		})
 	}

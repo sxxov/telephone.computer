@@ -8,7 +8,11 @@
 // with message ids that can count up or encode a time, so they are identifiers alike.
 package canon
 
-import "telephone.computer/shared/digest"
+import (
+	"iter"
+
+	"telephone.computer/shared/digest"
+)
 
 // FormatChatKey names one chat as one linked account sees it, so the same WhatsApp group has a different key on each
 // member's account. The null in its digest is a realm no network ever filled; it stays so that keys keep the values
@@ -23,6 +27,17 @@ func FormatChatKey(network, accountID, conversationID string) string {
 // core finds an account by the key of each of its account rows.
 func FormatAccountKey(network, accountID string) string {
 	return digest.Sum(digest.AccountKey, []any{network, accountID})
+}
+
+// FindAccountID returns the id among ids whose account key on network is accountKey. No parser reverses a key, so each
+// id's key is computed and compared.
+func FindAccountID(network, accountKey string, ids iter.Seq[string]) (string, bool) {
+	for id := range ids {
+		if FormatAccountKey(network, id) == accountKey {
+			return id, true
+		}
+	}
+	return "", false
 }
 
 // FormatCanonicalID names the conversation every participant shares, so members of one group on different accounts
