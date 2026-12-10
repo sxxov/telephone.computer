@@ -235,6 +235,14 @@ WHERE chat_id = ? AND source_id = ? AND part = ?;
 UPDATE message SET quote_sender = '', quote_from_me = 0, quote_text = '', quote_media_json = ''
 WHERE chat_id = @chat_id AND reply_to = @reply_to;
 
+-- HoldsMessage reports whether a chat holds a part of a message.
+-- name: HoldsMessage :one
+SELECT EXISTS (SELECT 1 FROM message WHERE chat_id = ? AND source_id = ?);
+
+-- ListMessageParts returns the parts a chat holds of a message.
+-- name: ListMessageParts :many
+SELECT part FROM message WHERE chat_id = ? AND source_id = ? ORDER BY part;
+
 -- HoldsDeleted reports whether a chat holds a message deleted for everyone: a part of it is a tombstone.
 -- name: HoldsDeleted :one
 SELECT EXISTS (SELECT 1 FROM message WHERE chat_id = ? AND source_id = ? AND deleted);
@@ -430,6 +438,12 @@ UPDATE message SET text = ?, markup = ?, edited_ts = ? WHERE rowid = ?;
 
 -- name: DeleteMessage :exec
 DELETE FROM message WHERE rowid = ?;
+
+-- DeleteUnsentMessage deletes the row of a send from this device that the outbox no longer holds, by its rowid: one
+-- the network failed or the process died sending, which has no source id to name it by. A send still pending or
+-- waiting is left as it is, and no row is affected.
+-- name: DeleteUnsentMessage :execrows
+DELETE FROM message WHERE rowid = @rowid AND status NOT IN (@pending, @waiting);
 
 -- ReadTimelinePosition returns where a row sits in its chat's timeline.
 -- name: ReadTimelinePosition :one

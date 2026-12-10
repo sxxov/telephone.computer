@@ -26,6 +26,8 @@ func IsWrittenMessage(kind corev1.RowKind) bool {
 
 // MessagePart is the message part a timeline row's key names, as the outbox names it to the network.
 type MessagePart struct {
+	// Rowid is its row's, which names a send the network has not accepted.
+	Rowid int64
 	// Chat is the id of its chat.
 	Chat int64
 	// Message and Part are the network's ids of the message and the part; Message is "" for a send the network has not
@@ -55,5 +57,5 @@ func (s *Store) ReadMessagePart(ctx context.Context, key string) (MessagePart, e
 	if errors.Is(err, sql.ErrNoRows) {
 		return MessagePart{}, ErrNoMessage
 	}
-	return MessagePart{Chat: row.ChatID, Message: row.SourceID.String, Part: row.Part, Deleted: row.Deleted}, err
+	return MessagePart{Rowid: rowid, Chat: row.ChatID, Message: row.SourceID.String, Part: row.Part, Deleted: row.Deleted}, err
 }

@@ -243,6 +243,27 @@ func (q *Queries) DeleteSearchPostings(ctx context.Context, arg DeleteSearchPost
 	return err
 }
 
+const deleteUnsentMessage = `-- name: DeleteUnsentMessage :execrows
+DELETE FROM message WHERE rowid = ?1 AND status NOT IN (?2, ?3)
+`
+
+type DeleteUnsentMessageParams struct {
+	Rowid   int64
+	Pending core.MessageStatus
+	Waiting core.MessageStatus
+}
+
+// DeleteUnsentMessage deletes the row of a send from this device that the outbox no longer holds, by its rowid: one
+// the network failed or the process died sending, which has no source id to name it by. A send still pending or
+// waiting is left as it is, and no row is affected.
+func (q *Queries) DeleteUnsentMessage(ctx context.Context, arg DeleteUnsentMessageParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, deleteUnsentMessage, arg.Rowid, arg.Pending, arg.Waiting)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const deleteUnusedPeople = `-- name: DeleteUnusedPeople :exec
 DELETE FROM person WHERE person.network = ?1 AND person.id NOT IN (
   SELECT m.sender FROM message AS m JOIN chat AS c ON c.id = m.chat_id JOIN account AS a ON a.id = c.account_id
@@ -588,6 +609,23 @@ type HoldsDeletedParams struct {
 // HoldsDeleted reports whether a chat holds a message deleted for everyone: a part of it is a tombstone.
 func (q *Queries) HoldsDeleted(ctx context.Context, arg HoldsDeletedParams) (bool, error) {
 	row := q.db.QueryRowContext(ctx, holdsDeleted, arg.ChatID, arg.SourceID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
+const holdsMessage = `-- name: HoldsMessage :one
+SELECT EXISTS (SELECT 1 FROM message WHERE chat_id = ? AND source_id = ?)
+`
+
+type HoldsMessageParams struct {
+	ChatID   int64
+	SourceID sql.NullString
+}
+
+// HoldsMessage reports whether a chat holds a part of a message.
+func (q *Queries) HoldsMessage(ctx context.Context, arg HoldsMessageParams) (bool, error) {
+	row := q.db.QueryRowContext(ctx, holdsMessage, arg.ChatID, arg.SourceID)
 	var exists bool
 	err := row.Scan(&exists)
 	return exists, err
@@ -1325,6 +1363,39 @@ func (q *Queries) ListInbox(ctx context.Context, arg ListInboxParams) ([]ListInb
 			return nil, err
 		}
 		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listMessageParts = `-- name: ListMessageParts :many
+SELECT part FROM message WHERE chat_id = ? AND source_id = ? ORDER BY part
+`
+
+type ListMessagePartsParams struct {
+	ChatID   int64
+	SourceID sql.NullString
+}
+
+// ListMessageParts returns the parts a chat holds of a message.
+func (q *Queries) ListMessageParts(ctx context.Context, arg ListMessagePartsParams) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, listMessageParts, arg.ChatID, arg.SourceID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var part string
+		if err := rows.Scan(&part); err != nil {
+			return nil, err
+		}
+		items = append(items, part)
 	}
 	if err := rows.Close(); err != nil {
 		return nil, err

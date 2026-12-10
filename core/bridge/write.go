@@ -77,10 +77,15 @@ func writeRedaction(ctx context.Context, q *coredb.Queries, target eventIDRef, r
 
 // writeReaction writes a sender's reaction, keyed as bridgev2 keys it, and whether it is the user's, from any device.
 // Its emoji is the one the network sent, as bridgev2 keeps it where a sender has one reaction to a message, else the
-// reaction's key.
+// reaction's key. A reaction to a message the chat does not hold writes nothing: bridgev2 names only messages it holds,
+// and it still holds one deleted for me here (Connector.DeleteForMe), which no reaction may bring back.
 func writeReaction(ctx context.Context, q *coredb.Queries, chat int64, meta *database.Reaction, parsed any,
 	fromMe bool,
 ) error {
+	held, err := q.HoldsMessage(ctx, coredb.HoldsMessageParams{ChatID: chat, SourceID: formatSourceID(meta.MessageID)})
+	if err != nil || !held {
+		return err
+	}
 	emoji := meta.Emoji
 	if emoji == "" {
 		if r, ok := parsed.(*event.ReactionEventContent); ok {
