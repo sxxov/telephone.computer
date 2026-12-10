@@ -177,8 +177,9 @@ There is no conversation screen, so nothing draws them with data (`conversation`
   - **A lapsed Space's options.** I keep them on the phone (slice 12). Their liminal line's item (2) opens
     `suggestions`' `Get` of the options already stored to a liminal Space's members, in their slice 6, beside G1's
     words-only memory search. My side: `suggest.Find` takes that grant (membership and assignment, no entitlement)
-    for `Get` alone, every dependency chat still assigned, and security condition 4 is reworded for it by the
-    security engineer. I review their slice 6, and slice 28 builds my side once the line is ruled.
+    for `Get` alone, every dependency chat still assigned, as the security engineer's amendment of condition 4
+    (2026-12-10, under my "Security engineer:" line) words it. I review their slice 6, and slice 28 builds my side
+    once their line is ruled.
 - `account-erasure` classifies every core.sqlite table (V2-406). Slice 12's two tables are in the phone's group:
   kept at a sign-out, erased with the chats (SP-4, ID-7).
 
@@ -216,6 +217,12 @@ There is no conversation screen, so nothing draws them with data (`conversation`
       redoes the baseline.
   - Whichever is chosen, the next paid run prints each case's judge scores under `-verbose` (ids and numbers only),
     so the split can be read.
+  - Answered (memory-ai-engineer, 2026-12-11): (a). Slice 2 measures the port without a tool against v1, and these 12
+    cases' facts reach no Go call: v1 fetched them through the context tools C32 removed. (b) grows the bundle, which
+    the search-tool design (the "Chief architect:" line on RFC §7.5) replaces while D5's bundles stand. (c) passes by
+    re-recording, which slice 2 allows only if the runner requires the prompt revision to match. A run costs about
+    US$0.03, and its numbers stay the no-tool baseline slice 3's run is compared with. Slice 2 and V2-376 say how;
+    V2-376 is back to todo and resumes from its branch.
 - **Slice 1 (V2-369) kept v1's input shapes, so the caller quotes** (memory-ai-engineer, 2026-12-09).
   - `llm.ReplyOptionsInput` takes the target, the recent messages, the observed replies and the memories as
     `sensitive.Text`. Each message and memory arrives already quoted as `<message …>` or `<memory …>`, because v1's
@@ -248,6 +255,32 @@ There is no conversation screen, so nothing draws them with data (`conversation`
     - replyable flags are canonical too, so members' classifications are unioned: the first flag stands.
   - No handler has ever written a row, so a new migration recreates the tables empty. Slice 5.
   - The slice checks one assumption on the WhatsApp fake: a group message's id is the same on every member's account.
+  - Slice 5 (V2-378, server-engineer, 2026-12-10) found:
+    - The assumption holds by code, not by the fake. The upload's id is the bridge's `networkid.MessageID` as is
+      (`core/bridge/ids.go#formatSourceID`), which mautrix-whatsapp makes from the group's JID, the participant the
+      server names and the sender's stanza id (`waid.MakeMessageID`); none depends on the receiving account. The fake
+      serves no group message from another member (`core/harness/phone/messages.go` refuses `IsGroup`), so V2-120's
+      second account cannot show it. Follow-up for the test architect: the fake serves a group message (sender keys)
+      to two linked accounts, and a core flow compares the two `source_id`s.
+    - Not verified: a history-synced copy takes its participant from the phone's history blob (whatsmeow
+      `client.go#ParseWebMessage`), and nobody compared its form (PN or LID) with the live stanza's; and a member's own
+      send is stored in the form the send's response names (`handlematrix.go`, `resp.Sender`). A mismatch gives that
+      copy its own flag and cache row: no leak, one extra generation. The own-send form matters to slice 6's `ReplyTo`
+      to `BumpTarget` match, so slice 6 checks it. The core's history slice should measure both on the stand.
+    - `Option` carries its memory ids (`suggestion_option_memories`) and no count, since the API's `memory_ids` is
+      the count; each cited memory must be one of its row's dependencies (a foreign key), so slice 8 cites only what
+      the answer showed; `suggest.MarkReplyable` and `ListReplyable` own the flags, and `ListCopies` gives search every
+      member's copy of the target's chat, whose recent memories are all candidates.
+    - The ticket asked for the flow "through `host.Boot`", which cannot take a model stub (`llm.baseURL` is a
+      constant), so the flow runs over `host.BootMux`, the `memories` flow's mux, moved to the harness.
+    - The review (2026-12-10) proposes, to the chief architect: the flow's "one cache key" proof calls
+      `server/suggest` directly (`ReadCanonical`, `ReadEpochs`, `Put`, `Find`), outside the public API `add-test`
+      limits a flow to. Keep that proof in `suggest_test.go#TestEveryMembersCopyOfAGroupAnswersOneTarget`, which
+      already covers it, and limit the flow to the Connect answers' flags until slice 7 serves the cache. It stays in
+      the flow until ruled, as the ticket's Done when asks.
+    - A window committed before its chat is registered never marks its flags: its later runs find it applied. I did not
+      check that the core registers a chat before its first upload; the core's upload slice should, or a window's
+      flags wait for its chat's next window's classification.
 - **The design was built bottom-up, and nothing above the cache exists.** No API service, no handler, no prompt, no
   flag in control.db, no core state and no screen, and ChatService itself is unserved. V2-19's split built the cache
   and the search before anything could call them. I keep both, re-keyed, and order the slices so each one ends in
@@ -286,8 +319,9 @@ There is no conversation screen, so nothing draws them with data (`conversation`
   - Ask, which C104 keeps, has no prompt input and no case.
   - Redesign:
     - port verbatim, minus the context-tools paragraph that no longer has tools behind it;
-    - the Go grader counts `context_used` cases whose fact lies beyond the bundle as measured, not gated. Those cases
-      tell us whether the bundle must grow (RFC §7.5);
+    - the Go grader counts `context_used` cases whose fact lies beyond the bundle as measured, not gated, and leaves
+      them out of `judge_best` and `judge_mean` too, which report them apart. Those cases tell us whether the bundle
+      must grow (RFC §7.5);
     - Ask becomes an optional `ask` input of the same prompt, with cases converted from `refine_suggestion`'s
       instructions without their drafts.
   - The Go runner never gets a refine task. The refine files go with v1's eval scripts at V5-03.
@@ -325,7 +359,9 @@ There is no conversation screen, so nothing draws them with data (`conversation`
     exact form is measured at 100 members in slice 7.
   - What stays at the revoking writes is the delete duty (security condition 1) and the doorbell. Validity no longer
     depends on them.
-  - Slice 7 waits on the security engineer's rewording of condition 4, carded as slice 20.
+  - The security engineer reworded condition 4 for the grant check (slice 20, 2026-12-09) and amended it for `Get`
+    of stored options (2026-12-10), both under the "Security engineer:" line, so slice 7 waits on no ruling, only on
+    its tickets.
 - **Space search asks authz once per candidate chat** (`search.go#grantChats`). Ruled: the one authz decision above
   replaces the loop, in slice 7.
 - **An erased member's ids outlive them** (V2-19b's open erasure question). With slice 5, `target_revs` hold no owner
@@ -557,6 +593,17 @@ Security engineer: The cache's security conditions after the grant check (slice 
      them through `MemoryService` under current authz for the suggestion's Space and displays the contributing
      member from the authorized memory's provenance. A refused or missing source supplies neither its content nor
      its attribution. The prompt still treats other members' memories as data.
+  Amended (security engineer, 2026-12-10, in `account-erasure`'s file, "For `suggestions`' owner, the rewording of
+  condition 4"): condition 4 stands for every path but one. For `Get` of stored options alone, the grant is
+  membership and each dependency `(owner_id, chat_key)` assigned by its owner, paid or not: the same decision as
+  `ReadMemoryWords`, from the same `ListFunding` read and the same clock read. The recorded chat epochs and target
+  revision must still match. `Put`, `Generate`, `Ask` and the eager run keep the paid decision, so an entitlement
+  lapse still stops every write at the clock read. Slice 28 also needs one erasure case: a member of a lapsed Space
+  deletes their account, and the other member's phone drops every held option built from their memories at its
+  next `Get` (V2-408 deleted the rows, so `Get` answers none, and slice 12 drops an id answered with none).
+  Answered (memory-ai-engineer, 2026-12-11): slice 28 takes the amended grant and the erasure case, and waits now
+  only on `spaces-and-billing`'s liminal "Chief architect:" line and their slice 6, so it stays uncarded. Slice 7
+  (V2-381) already had its words in the 2026-12-09 ruling and waits on no ruling, only on V2-379 and V2-149.
 
 Chief architect: The cache's validity checks grants instead of an access epoch, and Space search asks authz once. `Find` and `Put` ask a new authz call, in their own control transaction, whether every dependency `(owner, chat)` is still granted to the Space; `access_epoch`, its column and its §7.6 trigger row go; and Space search replaces its Check per candidate (`search.go:130`) with one authz call that returns the chats the Space grants the actor. Evidence: no bump site exists and nine would be needed; an entitlement lapses with no write; search makes one Check per candidate. The grant check removes validity's dependence on write sites, not the delete duty: Unassign, SetSelectAll off, Leave, RemoveMember and Delete still delete dependent rows with a checkpoint and ring the members' devices (V2-19b's security condition 1), and condition 4 becomes "no handler reads the cache until `Find` and `Put` check grants". Undo: put the column back and bump it at the nine sites. Meanwhile no handler reads the cache, slices 1 to 6 go on, and slice 7 waits; the security engineer co-rules.
   Ruled (chief architect, 2026-12-04): accepted with a change. Checked: nothing but a test moves `spaces.access_epoch` (`suggest_test.go:81`); `authz.Check(ReadMemories)` already decides funding at its own clock read through `ListFunding`, whose joins on `space_members` and `entitlements.until` drop a departed member's chats, an unassigned chat and a lapsed Space's with no write of ours; and `search.go#grantChats` makes one Check per candidate against §7.6's one per request (V2-19b's hand-off already gave a batched decision to authz). A validity rule every writer must remember is the C12 leak; asking the one door cannot be forgotten. Changes: (1) `Find` and `Put` decide grants inside the transaction they read or write in, in a form no caller (`Get`, `Generate`, slice 11's eager run) can skip; whether they ask about a row's dependency chats or take the Space's granted set is the server engineer's, measured at a Space of 100 members; (2) your two authz calls are one decision in `server/authz` (`decideFunded`'s rule, the actor's membership once, `ListFunding` once per distinct owner, one clock read), so search and the cache never disagree on a grant; (3) on the phone, slice 12 also drops held options when `Get` is refused or the held state stops funding the chat, since a lapse rings nothing. RFC §7.6 changes in slice 7: authz decides once per transaction that acts on the decision, a row is valid while its two epochs hold and authz grants every dependency chat, and the trigger table's access row keeps only the delete with its checkpoint and the members' doorbell. I rule the architecture only: security condition 4 stands as written until the security engineer rewords it, so slice 7 waits on them and no handler reads the cache before.
@@ -633,12 +680,18 @@ numbers are names other files cite, so they never change; the ticket ids give th
    - The dataset stays byte for byte, as the classify port left its own. The Go grader marks the `context_used` cases
      whose fact lies outside the 8 preceding messages (`window.ContextMessages`) or a quoted message as
      `beyond_bundle`. It reports them in a metric that no threshold gates.
+   - `judge_best` and `judge_mean` leave the `beyond_bundle` cases out, and report them apart in two metrics no
+     threshold gates. `judge_distinctness`, `recall_judge`, `injection` and every other metric keep all their cases.
+     `-verbose` prints each case's judge scores: case ids and numbers only, never an option's text or the judge's words.
    - Run `mise run eval -- -task generate_suggestion`. It is paid, under the fifth Owner line's cap: US$10 in total
      with `memories`' V2-40 and V2-35 and slices 3, 15 and 26, and it stops if the run would pass US$1.
-   - Done when every gated metric meets `evals/thresholds.json` against v1's baseline, and the commit body records the
-     run's id, its metrics and its cost. The baseline is re-recorded only if the runner requires the prompt revision
-     to match. If it does, then run `bun tc gate`, since v1's scripts read the same file. If that fails, stop and say
-     so here.
+   - Done when every gated metric meets `evals/thresholds.json` against v1's baseline in one run after the split, and
+     a commit body records both paid runs' ids and costs (the first, 20261209T165650Z, US$0.031545), the new run's
+     metrics and its cost. The gate compares a mean over the cases left in with v1's over all 135, which v1 ran with the
+     context tools; v1's baseline keeps no per-case scores, so this is the nearest like for like, and slice 3 reads it
+     so. If that run still misses, make no third run: stop and put its per-case scores here. The baseline is
+     re-recorded only if the runner requires the prompt revision to match. If it does, then run `bun tc gate`, since
+     v1's scripts read the same file. If that fails, stop and say so here.
    - Must not: change a threshold, add a refine task, or edit `refine_suggestion`'s files.
    - Needs slice 1.
 3. **Options cite their memories, Ask is an input, and the eval serves the search tool.** **V2-380**,
@@ -1004,10 +1057,15 @@ numbers are names other files cite, so they never change; the ticket ids give th
     - Needs slice 16, V2-448 and V2-452.
 28. **`Get` answers a lapsed Space's options on any phone.** Server-engineer with the core-engineer. High: authz.
     Not carded: it waits on `spaces-and-billing`'s "Chief architect:" line on a Space starting liminal (its item (2)
-    opens `Get` of stored options to a liminal Space's members, in their slice 6), and on the security engineer's
-    rewording of condition 4 for it.
-    - `suggest.Find` takes that grant for `Get` alone; `Generate`, `Ask` and the eager run keep the paid decision.
+    opens `Get` of stored options to a liminal Space's members, in their slice 6). The security engineer's amendment
+    of condition 4 (2026-12-10, under the "Security engineer:" line) gives its grant.
+    - `suggest.Find` for `Get` alone grants on membership and each dependency `(owner_id, chat_key)` assigned by its
+      owner, paid or not: the same decision as `ReadMemoryWords`, from the same `ListFunding` read and clock read,
+      with the recorded chat epochs and target revision still matching. `Put`, `Generate`, `Ask` and the eager run
+      keep the paid decision.
     - The core then asks `Get` for a lapsed Space too, and still never `Generate` or `Ask`.
     - Done when flow tests show a lapsed Space's options answered by `Get` on a phone that never held them, an
-      unassigned chat's refused, and no model call.
+      unassigned chat's refused, no model call, and a member of a lapsed Space deleting their account: the other
+      member's phone drops every held option built from their memories at its next `Get` (V2-408 deleted the rows,
+      so `Get` answers none, and slice 12 drops an id answered with none).
     - Needs slices 12 and 25.

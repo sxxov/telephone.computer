@@ -152,7 +152,9 @@ reads the server's `funded` from it. Nothing on the phone reads the assignments 
     comes from a network name.
 - **The Archived row and the Space pills are data, not rows in the list.** A second observed query,
   `ObserveInboxCounts`, carries one row for the archive (slice 4) and, from slice 18, one per Space. The list itself
-  never holds a synthetic row.
+  never holds a synthetic row. A Space's row also says whether it needs an upgrade (SP-8's liminal Space) and whether
+  the caller owns it (slice 33): its view then shows `spaces-and-billing`'s `UpgradeBanner` as the list's header,
+  never under All or in the archive (G2).
 - **A request names a screen's view, never a free filter** (SP-1, C46). The views are:
   - the list (`ALL`);
   - the archive (`ARCHIVED`);
@@ -191,9 +193,17 @@ reads the server's `funded` from it. Nothing on the phone reads the assignments 
   Hand-off to its owner, answering its line "the Space pills can be cut on `ObserveSpaces`" (V2-448): they need not
   be, and your slice 9's note can say so. `ObserveInbox`'s
   `InboxCount` already carries each Space's key, name and unread chats (V2-265), so the pills read one stream and
-  need nothing of V2-448; a pill that ever needs a Space's colour or plan reads `ObserveSpaces` then.
+  need nothing of V2-448. What the upgrade banner needs of a Space (unpaid, and whether the caller owns it) joins
+  that row too (slice 33), so the pills still read one stream; a pill that ever needs a Space's colour reads
+  `ObserveSpaces` then.
   Hand-off to its owner: with no server (`NO_SERVER`) the bar draws no "+", as Settings draws no Spaces row, since
   New Space cannot create anything; your "always shows All, each Space, then '+'" reads with a server.
+  Taken (2026-12-11), its hand-off of 2026-12-10: a liminal Space's view of its chats (its pill) shows `UpgradeBanner`
+  (V2-540) at the top, Upgrade to the Space's owner alone, pushing `SpacePlan(space_id)` (G2). Slice 33 (V2-546),
+  which also needs V2-451, since the Plan screen is each app's `SpacePlan` destination and no control is drawn
+  before its screen exists. Whether a Space is liminal is its held `SpaceUsage.state` unpaid (V2-440), read through
+  slice 23's reader. With no server (`NO_SERVER`) no `GetState` is read, so the held state is absent (an empty state), the counts
+  carry no Space, and there are no pills, no Space view and no banner; the apps add no `NO_SERVER` branch.
 - `search` owns the search field under the title. It adds its slot to `ChatsScreen` in its own iOS and Android
   slices, and I review them. `settings-and-devices` owns the avatar button that opens Settings, and the muted view. A
   control is not drawn until its screen exists, so no control is dead.
@@ -641,7 +651,7 @@ puts a page size, a limit, a mute span or a network name in Swift or Kotlin, and
 A slice runs on the small model unless it says "big model" (an upstream patch, or a module others copy).
 
 Build order, as carded: 1, 2, 22, 29, 3, 4, 23, 16, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 24, 25, 18, 19, 27, 20,
-then on 2026-12-07 26, 17, 30, 28, 31 and 21, and on 2026-12-09 32. On 2026-12-09 slices 13, 14, 15, 25, 30 and 31
+then on 2026-12-07 26, 17, 30, 28, 31 and 21, on 2026-12-09 32, and on 2026-12-11 33. On 2026-12-09 slices 13, 14, 15, 25, 30 and 31
 merged into 5 and 6, 10, 12, 24, 17 and 28, each built by one session on both apps (owner's platform split). The numbers
 are names other files cite, so they never change, and a new slice takes the next number.
 
@@ -980,3 +990,22 @@ are names other files cite, so they never change, and a new slice takes the next
     - Must not: read `ObserveSpaces` or hold a Space in the app; change New Space or what it ends on.
     - Done when previews show All and "+", Spaces then "+", and no server with no Space; a model test shows "+"
       pushing `Route.NewSpace` and no "+" under `NO_SERVER`; the art director passed them.
+33. **A liminal Space's view shows the upgrade banner, on both apps.** **V2-546**, me (one session, the core's two
+    fields and both apps: owner, 2026-12-09), needing V2-540, V2-440, V2-447, V2-422 and V2-451. `spaces-and-billing`'s
+    hand-off of 2026-12-10 (G2): its `UpgradeBanner` is its slice 30 (V2-540), `SpaceUsage` its slice 2 (V2-440), the
+    `SpacePlan` route its slice 8 (V2-447) and the Plan screen behind it its slice 13 (V2-451).
+    - Schema commit first: `InboxView.Space` gains `needs_upgrade` (the held `SpaceUsage.state` is unpaid) and `owned`
+      (the caller's `Space.role` is owner). The core fills both through slice 23's reader (`NewSpaces`, `SpaceRef`)
+      into the Space rows of `ObserveInboxCounts`. No usage, or an unspecified state, needs no upgrade. `SpaceRef.Owned`
+      is also `history-ring`'s V2-545's: whichever lands first adds it, and the other uses it.
+    - Both apps: in a Space's view whose row says `needs_upgrade`, `UpgradeBanner` heads the list (a header, not a
+      row) with that one Space; its Upgrade, which the component shows to the owner alone, pushes
+      `SpacePlan(space_id)`. Never under All or in the archive. When the Space is upgraded the banner goes and the
+      selected pill stays.
+    - With no server (`NO_SERVER`) the held state is empty, so there are no pills, no Space view and no banner; no
+      `NO_SERVER` branch is added.
+    - Must not: read `ObserveSpaces` or hold a Space in the app; write a banner string or an ownership check of its
+      own; change `UpgradeBanner`, the pills, "+" or the list's motion.
+    - Done when store tests show both fields by state and role, both apps' previews show the owner's and a member's
+      banner, a paid Space and All with none, model tests show Upgrade pushing `SpacePlan` and the banner going on an
+      upgrade, and the art director passed them.
