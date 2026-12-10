@@ -65,7 +65,8 @@ type Connector struct {
 	stagedLimit int64
 	// history is the chats' history as their network tells it, which RunHistory keeps (history.go).
 	history history
-	typing  typing
+	// typing is who is typing in each chat now, in memory only (typing.go).
+	typing typing
 }
 
 var (
@@ -129,7 +130,8 @@ func (c *Connector) Start(ctx context.Context) error {
 // PreStop has nothing to stop.
 func (c *Connector) PreStop() {}
 
-// Stop drops the bridge's typing indicators. The core closes core.sqlite after every bridge.
+// Stop ends the typing timers so none fires after the bridge, and wakes each open chat to an empty bar.
+// The core closes core.sqlite after every bridge.
 func (c *Connector) Stop() { c.typing.stop() }
 
 // GetCapabilities says this side takes a batch of history in one call, that the rooms it makes join everyone bridgev2

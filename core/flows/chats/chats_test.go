@@ -120,7 +120,7 @@ func TestTheBackfillQueueFetchesAChatsOlderHistoryOnceTheCoreStarts(t *testing.T
 				t.Error(err)
 			}
 		}()
-		openChat(t, testnet)
+		openChat(t, testnet, "chat")
 		time.Sleep(5 * time.Minute)
 		if n := client.countOlderFetches(); n != 1 {
 			t.Errorf("the chat's older history was fetched %d times in its first five minutes; want once", n)
@@ -145,7 +145,7 @@ func TestAFullSyncResumesWhenTheCoreStartsAgain(t *testing.T) {
 				t.Fatal(err)
 			}
 			if command {
-				openChat(t, testnet)
+				openChat(t, testnet, "chat")
 				time.Sleep(turn)
 				if _, err := c.Services.Chat.SetHistorySync(t.Context(), &corev1.SetHistorySyncRequest{
 					ChatKey: canon.FormatChatKey("testnet", "account", "chat"), Sync: corev1.HistorySync_HISTORY_SYNC_FULL,
@@ -165,9 +165,8 @@ func TestAFullSyncResumesWhenTheCoreStartsAgain(t *testing.T) {
 	})
 }
 
-// openChat links the account "account" in the bridge testnet was given and has the network make its chat "chat", which
-// can backfill, as a network makes a chat the user has on it.
-func openChat(t *testing.T, testnet *network.Connector) {
+// openChat links the test account and resyncs a chat so the flow drives it through the network's portal.
+func openChat(t *testing.T, testnet *network.Connector, portal networkid.PortalID) *bridgev2.UserLogin {
 	br := testnet.FindBridge()
 	user, err := br.GetUserByMXID(t.Context(), bridge.UserID)
 	if err != nil {
@@ -177,11 +176,14 @@ func openChat(t *testing.T, testnet *network.Connector) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	account.QueueRemoteEvent(&simplevent.ChatResync{
+	if res := account.QueueRemoteEvent(&simplevent.ChatResync{
 		EventMeta: simplevent.EventMeta{Type: bridgev2.RemoteEventChatResync, CreatePortal: true,
-			PortalKey: networkid.PortalKey{ID: "chat", Receiver: account.ID}},
+			PortalKey: networkid.PortalKey{ID: portal, Receiver: account.ID}},
 		ChatInfo: &bridgev2.ChatInfo{CanBackfill: true},
-	})
+	}); !res.Success {
+		t.Fatalf("the chat was not created: %v", res.Error)
+	}
+	return account
 }
 
 // A chat whose network gives it no batch of history still shows an exact total once its backfill has found its
@@ -195,7 +197,7 @@ func TestAChatWithNoHistoryShowsAnExactTotalAsItsConversationOpens(t *testing.T)
 		if _, err := c.Services.Lifecycle.Start(t.Context(), &corev1.StartRequest{DataDirectory: t.TempDir()}); err != nil {
 			t.Fatal(err)
 		}
-		openChat(t, testnet)
+		openChat(t, testnet, "chat")
 		time.Sleep(5 * time.Minute) // the backfill queue's first batches, which find the chat's start
 		ctx, cancel := context.WithCancel(t.Context())
 		var mu sync.Mutex
@@ -241,7 +243,7 @@ func TestAFullSyncBacksOffWhileItsBackfillsFail(t *testing.T) {
 		if _, err := c.Services.Lifecycle.Start(t.Context(), &corev1.StartRequest{DataDirectory: t.TempDir()}); err != nil {
 			t.Fatal(err)
 		}
-		openChat(t, testnet)
+		openChat(t, testnet, "chat")
 		time.Sleep(5 * time.Minute)
 		if _, err := c.Services.Chat.SetHistorySync(t.Context(), &corev1.SetHistorySyncRequest{
 			ChatKey: canon.FormatChatKey("testnet", "account", "chat"), Sync: corev1.HistorySync_HISTORY_SYNC_FULL,

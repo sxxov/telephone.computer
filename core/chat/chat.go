@@ -59,9 +59,9 @@ func (s *Service) ObserveTimeline(ctx context.Context, req *corev1.ObserveTimeli
 }
 
 // ObserveChat sends the chat's row as its conversation's bar draws it, from core.sqlite, then its keyed changes as
-// writes commit, a timed mute ends or contacts start or stop typing, until ctx ends: none once the chat is gone. Its
-// network is named as the inbox names it. As it opens, the Matrix side refreshes the chat's history from its network,
-// which the row's history then shows.
+// writes commit, a timed mute ends or contacts start or stop typing, until ctx ends: none once the chat is gone, so the
+// conversation closes. Its network is named as the inbox names it. As it opens, the Matrix side refreshes the chat's
+// history from its network, which the row's history then shows.
 func (s *Service) ObserveChat(ctx context.Context, req *corev1.ObserveChatRequest,
 	send func(*corev1.ObserveChatResponse) error,
 ) error {

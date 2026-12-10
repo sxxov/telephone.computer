@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"maunium.net/go/mautrix/bridgev2"
-	"maunium.net/go/mautrix/bridgev2/database"
 	"maunium.net/go/mautrix/bridgev2/networkid"
 	"maunium.net/go/mautrix/bridgev2/simplevent"
 
@@ -36,15 +35,9 @@ func TestTheChatBarShowsWhoIsTypingUntilTheyStopOrTimeOut(t *testing.T) {
 				t.Error(err)
 			}
 		}()
+		const group = "group"
+		account := openChat(t, testnet, group)
 		br := testnet.FindBridge()
-		user, err := br.GetUserByMXID(t.Context(), bridge.UserID)
-		if err != nil {
-			t.Fatal(err)
-		}
-		account, err := user.NewLogin(t.Context(), &database.UserLogin{ID: "account"}, nil)
-		if err != nil {
-			t.Fatal(err)
-		}
 		for _, name := range []string{"Alice", "Bob"} {
 			ghost, err := br.GetGhostByID(t.Context(), networkid.UserID(name))
 			if err != nil {
@@ -52,13 +45,7 @@ func TestTheChatBarShowsWhoIsTypingUntilTheyStopOrTimeOut(t *testing.T) {
 			}
 			ghost.UpdateInfo(t.Context(), &bridgev2.UserInfo{Name: &name})
 		}
-		portal := networkid.PortalKey{ID: "group", Receiver: account.ID}
-		if res := account.QueueRemoteEvent(&simplevent.ChatResync{
-			EventMeta: simplevent.EventMeta{Type: bridgev2.RemoteEventChatResync, CreatePortal: true, PortalKey: portal},
-			ChatInfo:  &bridgev2.ChatInfo{},
-		}); !res.Success {
-			t.Fatalf("the group was not created: %v", res.Error)
-		}
+		portal := networkid.PortalKey{ID: group, Receiver: account.ID}
 		synctest.Wait()
 
 		ctx, cancel := context.WithCancel(t.Context())
@@ -83,11 +70,11 @@ func TestTheChatBarShowsWhoIsTypingUntilTheyStopOrTimeOut(t *testing.T) {
 			checkTypists(t, updates[0].GetRows()[0], want)
 			updates = nil
 		}
-		reportTyping := func(name string, timeout time.Duration) {
+		reportTyping := func(name string, kind bridgev2.TypingType, timeout time.Duration) {
 			if res := account.QueueRemoteEvent(&simplevent.Typing{
 				EventMeta: simplevent.EventMeta{Type: bridgev2.RemoteEventTyping, PortalKey: portal,
 					Sender: bridgev2.EventSender{Sender: networkid.UserID(name)}},
-				Timeout: timeout, Type: bridgev2.TypingTypeText,
+				Timeout: timeout, Type: kind,
 			}); !res.Success {
 				t.Fatalf("the typing event was not handled: %v", res.Error)
 			}
@@ -95,25 +82,32 @@ func TestTheChatBarShowsWhoIsTypingUntilTheyStopOrTimeOut(t *testing.T) {
 
 		const timeout = 10 * time.Second
 		expectTyping()
-		reportTyping("Alice", timeout)
+		reportTyping("Alice", bridgev2.TypingTypeText, timeout)
 		expectTyping("Alice")
 		time.Sleep(time.Second)
-		reportTyping("Bob", timeout)
+		reportTyping("Bob", bridgev2.TypingTypeText, timeout)
 		expectTyping("Alice", "Bob")
 		checkTypists(t, app.ReadChat(t, c.Services.Chat, key), []string{"Alice", "Bob"})
 
 		time.Sleep(time.Second)
-		reportTyping("Alice", timeout)
+		reportTyping("Alice", bridgev2.TypingTypeText, timeout)
 		synctest.Wait()
 		time.Sleep(timeout - 2*time.Second)
 		synctest.Wait()
 		if len(updates) != 0 {
 			t.Fatalf("refreshing Alice's typing sent %d updates before the new timeout; want none", len(updates))
 		}
-		reportTyping("Bob", 0)
+		reportTyping("Bob", bridgev2.TypingTypeText, 0)
 		expectTyping("Alice")
 		time.Sleep(2 * time.Second)
 		expectTyping()
+
+		for _, recordingTimeout := range []time.Duration{timeout, 0} {
+			reportTyping("Alice", bridgev2.TypingTypeText, timeout)
+			expectTyping("Alice")
+			reportTyping("Alice", bridgev2.TypingTypeRecordingMedia, recordingTimeout)
+			expectTyping()
+		}
 	})
 }
 

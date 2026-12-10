@@ -10,28 +10,23 @@ import (
 	"maunium.net/go/mautrix/id"
 )
 
-// MarkTyping keeps contact typing in memory for the duration the network gave bridgev2.
+// MarkTyping keeps contact text typing for the duration the network gave bridgev2. A new activity such as recording
+// a voice note replaces the contact's text typing.
 func (i *intent) MarkTyping(_ context.Context, room id.RoomID, kind bridgev2.TypingType, timeout time.Duration) error {
 	chat, chatOK := parseChatRoomID(room)
 	sender, senderOK := parseGhostID(i.mxid)
-	if chatOK && senderOK && kind == bridgev2.TypingTypeText {
+	if kind != bridgev2.TypingTypeText {
+		timeout = 0
+	}
+	if chatOK && senderOK {
 		i.c.typing.mark(chat, string(sender), timeout)
 	}
 	return nil
 }
 
 // ReadTyping returns the active sender IDs in the order they started, and a channel closed when typing changes.
-// Taking both under one lock lets the chat observe every change that follows its read.
 func (c *Connector) ReadTyping(chat int64) ([]string, <-chan struct{}) {
-	state := &c.typing
-	state.mu.Lock()
-	defer state.mu.Unlock()
-	typists := state.chats[chat]
-	senders := make([]string, len(typists))
-	for i, typist := range typists {
-		senders[i] = typist.sender
-	}
-	return senders, state.changed
+	return c.typing.read(chat)
 }
 
 type typist struct {
@@ -47,6 +42,18 @@ type typing struct {
 
 func newTyping() typing {
 	return typing{chats: make(map[int64][]*typist), changed: make(chan struct{})}
+}
+
+// read takes the senders and wake channel under one lock so the chat can wake for changes after its read.
+func (s *typing) read(chat int64) ([]string, <-chan struct{}) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	typists := s.chats[chat]
+	senders := make([]string, len(typists))
+	for i, typist := range typists {
+		senders[i] = typist.sender
+	}
+	return senders, s.changed
 }
 
 func (s *typing) mark(chat int64, sender string, timeout time.Duration) {

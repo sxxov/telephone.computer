@@ -135,6 +135,8 @@ func (a *appSends) startCore(network *bridge.Network) *core.Core {
 			if err := a.core.Close(); err != nil {
 				a.t.Error(err)
 			}
+			// Settle bridge goroutines that may still touch the core's files before TempDir removes them.
+			synctest.Wait()
 		})
 	}
 	a.core = c

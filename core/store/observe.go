@@ -8,23 +8,24 @@ import (
 	coredb "telephone.computer/core/store/gen"
 )
 
-// Observe streams an observed query to send, in the responses observed builds, until ctx ends or send fails, and
-// returns why. read takes the instant it reads at, now, and returns the query's rows and the next instant they change
-// by the clock alone, or the zero time when only a write changes them. Observe sends a snapshot of read's rows first.
-// After each write commits, or at that instant, whichever comes first, it reads them again on a WAL reader and sends
-// the Diff from the rows it sent last, if they changed. Commits that land during a read or a send are taken together
-// by the next read, so a slow screen gets fewer, larger updates and never a stale one.
+// Observe is observeWaking with no wake channel from read.
 func Observe[R corev1.ObservedRow, U corev1.ObservedResponse[R]](ctx context.Context, s *Store,
 	read func(ctx context.Context, q *coredb.Queries, now time.Time) ([]R, time.Time, error),
 	observed ObservedDiff[R, U], send func(U) error) error {
-	return observe(ctx, s, func(ctx context.Context, q *coredb.Queries, now time.Time) ([]R, time.Time, <-chan struct{},
+	return observeWaking(ctx, s, func(ctx context.Context, q *coredb.Queries, now time.Time) ([]R, time.Time, <-chan struct{},
 		error) {
 		rows, changes, err := read(ctx, q, now)
 		return rows, changes, nil, err
 	}, observed, send)
 }
 
-func observe[R corev1.ObservedRow, U corev1.ObservedResponse[R]](ctx context.Context, s *Store,
+// observeWaking streams an observed query to send, in the responses observed builds, until ctx ends or send fails,
+// and returns why. read takes the instant it reads at, now, and returns the rows, the next instant they change by the
+// clock alone (zero if none), and an optional wake channel. It sends a snapshot of read's rows first. It reads them
+// again on a WAL reader after a commit, at that instant, or when the channel read returns closes, whichever comes
+// first, and sends the Diff if the rows changed. Commits and wakes during a read or a send are taken together by the
+// next read, so a slow screen can catch up in one update.
+func observeWaking[R corev1.ObservedRow, U corev1.ObservedResponse[R]](ctx context.Context, s *Store,
 	read func(ctx context.Context, q *coredb.Queries, now time.Time) ([]R, time.Time, <-chan struct{}, error),
 	observed ObservedDiff[R, U], send func(U) error) error {
 	var sent []R
