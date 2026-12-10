@@ -282,6 +282,8 @@ the carried patches below.
   on it.
 - **Typing is dropped** (`intent.MarkTyping` returns nil), so `ChatRow.typing` is never filled. Slice 16 (V2-259),
   carded at `conversation`'s ask; it needs nothing, so `conversation`'s slice 19 can card on it.
+  - V2-259 proves the chat-bar updates for text typing, pause and expiry over real bridgev2 with a stand-in
+    network. V2-271 still needs to prove the same path from WhatsApp chat presence through mautrix-whatsapp.
 - **A bridge state's reason is dropped.** `SendBridgeStatus` keeps `StateEvent` and drops `Error`. mautrix-whatsapp
   already says when the phone has not been seen in 12 days (`wa-phone-offline`, `phoneping.go:37`), which is CN-5's
   reminder, and a temporary ban (`wa-temporary-ban`, `handlewhatsapp.go:266-269`). Slice 17 keeps it on the account,

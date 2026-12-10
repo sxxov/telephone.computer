@@ -277,6 +277,12 @@ V2-222) built it.
     caller. Slice 10 needs an accepted registration and preserves the RPC answer. Make it depend on V2-343,
     which owns mounting the handler and can use the existing bypass for its memory-upload flow.
     - Taken: V2-219 needs V2-343 and is back to todo, so the dispatcher starts it once V2-343 lands; its branch stays.
+  - Blocks V2-219 (2026-12-10): V2-343 now serves `RegisterChats`. The session gate identifies a server user and
+    device, while `RegisterChatsRequest.account_id` is a client assertion with no proof of linked-account ownership.
+    Marking eligibility from it would let a signed-in caller who knows a listed number get their Spaces paid.
+    The feature owner and security engineer need to rule on a trusted eligibility signal before lifting the
+    provider restriction. The composed-server test reached both registrations and showed the unlisted user's
+    Space paid under today's global bypass.
 - **Owner: O-18 asks for two Google client ids, and it most likely needs three.**
   - Credential Manager's `setServerClientId` takes the **Web** client id
     ([Android's guide](https://developer.android.com/identity/sign-in/credential-manager-siwg-implementation)).
