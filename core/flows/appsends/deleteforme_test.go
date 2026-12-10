@@ -129,7 +129,7 @@ func makePhoneReaction(own types.JID, target types.MessageID) *events.Message {
 var errRefusedSend = errors.New("the network refused the send")
 
 // holder is an account's client that holds each send the user makes until release closes, then refuses it, and
-// counts the sends it was handed.
+// counts the messages it was handed.
 type holder struct {
 	network.Taker
 	release chan struct{}
@@ -144,8 +144,9 @@ func (h *holder) HandleMatrixMessage(context.Context, *bridgev2.MatrixMessage) (
 
 // A delete for me erases a contact's message on this phone, and the network's later edit and reaction to it bring
 // nothing of it back. A send still pending is refused with its row unchanged, since erasing it would not stop it; once
-// the network fails it, its row is erased. The network is handed nothing but the send itself. WhatsApp's fake serves
-// no message from another person, so the chats are a test network's.
+// the network fails it, its row is erased; the network took the send alone as a message. WhatsApp's fake serves no
+// message from another person, so the chats are a test network's, and the fake's test above, whose ListSends sees
+// every kind of event, shows that a delete for me sends nothing.
 func TestADeleteForMeErasesAContactsMessageAndAFailedSendButNotOneStillPending(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
@@ -249,7 +250,7 @@ func TestADeleteForMeErasesAContactsMessageAndAFailedSendButNotOneStillPending(t
 			t.Errorf("after the failed send's delete for me the chat shows %d rows, want none", len(rows))
 		}
 		if client.handed != 1 {
-			t.Errorf("the network was handed %d events, want the send alone", client.handed)
+			t.Errorf("the network was handed %d messages, want the send alone", client.handed)
 		}
 	})
 }
