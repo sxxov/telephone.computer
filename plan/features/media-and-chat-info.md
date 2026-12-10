@@ -712,10 +712,12 @@ waits on it. Not carded: 11 and 12
     voice notes there.
 14. **Chat info's room state.** V2-313. Mautrix engineer (offered in `whatsapp-fidelity`), Opus (store migration, the
     topic is content). Needs `whatsapp-fidelity` slice 10 (V2-255).
-    - `roomState` keeps the topic, the disappearing timer (`com.beeper.disappearing_timer`) and admins from power
-      levels into `chat` columns and `chat_member.role`.
+    - `roomState` keeps the topic and the disappearing timer (`com.beeper.disappearing_timer`) in `chat` columns.
+      Admins are read from `chat_member.role`, which V2-255 sets in the transaction that stores the room's levels; this
+      slice adds no second writer. The account's own ghost is a row marked as the account's; the user is never a row.
     - Done when L1 tests in `core/bridge` show a group's `GroupInfo` topic, timer and admin change each land.
-    - Must not change: `GetPowerLevels`' empty answer, or anything `whatsapp-fidelity` slice 11 writes as events.
+    - Must not change: V2-485's stored room rules and the levels `GetPowerLevels` answers from them, or anything
+      `whatsapp-fidelity` slice 11 writes as events.
 15. **ObserveChatInfo.** V2-314. Core engineer, Opus (CONTENT fields). Needs slices 14 and 5, `sending` slice 11
     (V2-181), `more-networks`' handler record (V2-396) and the fake's groups (`whatsapp-fidelity` slice 28, V2-272).
     - Recipe `add-test`. Schema commit: `ObserveChatInfo(chat_key)` in `chat.proto` streaming `ChatInfo`: title,
