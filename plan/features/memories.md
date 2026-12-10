@@ -624,7 +624,12 @@ below say so, and the rest is unchanged.
   opened a read-back route this branch made (set, then `proto.Marshal`), so `tools/lint/content` now refuses, in the
   server and shared modules, `proto.Marshal`, `MarshalOptions.Marshal`/`MarshalAppend`, `anypb.New`, `Any.MarshalFrom`
   and `ProtoReflect()` of a message holding content (`checkReadBack`), and custody lists `tools/cmd/codegen/goserver.go`
-  and `setters.go`.
+  and `setters.go`. Re-check 1 (2026-12-11) added `protodelim`; the builder found the list would never close
+  (`protoadapt.MessageV1Of`, `fmt.Stringer(r).String()`, a hand-declared getter interface, `var a any = r` then an
+  assertion, a method value `r.String`, a generic constrained by a getter), so the analyzer also refuses handing such
+  a message, or a hand-written struct holding one, to any interface, `proto.Message` included, so no protobuf
+  function that reads a message needs naming (`hand_over.go`). Not covered: `unsafe`, and reflection reached without
+  an interface.
 - contracts-engineer (V2-347): a memory's text is a plain string inside `server/llm` and `server/ingest` from the
   model's answer to `AddMemory` (`ingest.Memory.Content`, `llm` answer decode); only the read side is a Text now. If
   the write side should be one too, that is the content path's change, not this slice's.
