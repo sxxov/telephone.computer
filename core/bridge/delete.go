@@ -16,10 +16,11 @@ import (
 var ErrDeleteWhileSending = errors.New("the outbox still holds the send")
 
 // DeleteForMe erases a message on this phone alone and sends nothing: bridgev2 has no event that tells a network of a
-// delete for me, so the network and the user's other devices keep the message. A message the network holds goes as one
-// deleted for me on the primary phone does: every part of it, with its reactions and the replies' copies of it. So
-// does one deleted for everyone, whose placeholder WhatsApp lets the user delete for me too. A send the network never took, failed or lost with the process, goes by its rowid, with the
-// staged file it still names once the erase commits; one the outbox holds is left as it is, with ErrDeleteWhileSending.
+// delete for me, so the network and the user's other devices keep the message. A message the network holds goes as
+// one deleted for me on the primary phone does: every part of it, with its reactions and the replies' copies of it.
+// So does one deleted for everyone, whose placeholder WhatsApp lets the user delete for me too. A send the network
+// never took, failed or lost with the process, goes by its rowid, with the staged file it still names once the erase
+// commits; one the outbox holds is left as it is, with ErrDeleteWhileSending.
 func (c *Connector) DeleteForMe(ctx context.Context, part store.MessagePart) error {
 	if part.Message == "" {
 		return c.commitThenDeleteStaged(ctx, c.erase, "delete for me", func(q *coredb.Queries) ([]string, error) {

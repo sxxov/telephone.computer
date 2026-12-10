@@ -57,5 +57,6 @@ func (s *Store) ReadMessagePart(ctx context.Context, key string) (MessagePart, e
 	if errors.Is(err, sql.ErrNoRows) {
 		return MessagePart{}, ErrNoMessage
 	}
-	return MessagePart{Rowid: rowid, Chat: row.ChatID, Message: row.SourceID.String, Part: row.Part, Deleted: row.Deleted}, err
+	return MessagePart{Rowid: rowid, Chat: row.ChatID, Message: row.SourceID.String, Part: row.Part,
+		Deleted: row.Deleted}, err
 }

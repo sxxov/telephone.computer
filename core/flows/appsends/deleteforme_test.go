@@ -136,7 +136,9 @@ type holder struct {
 	handed  int
 }
 
-func (h *holder) HandleMatrixMessage(context.Context, *bridgev2.MatrixMessage) (*bridgev2.MatrixMessageResponse, error) {
+func (h *holder) HandleMatrixMessage(context.Context, *bridgev2.MatrixMessage) (*bridgev2.MatrixMessageResponse,
+	error,
+) {
 	h.handed++
 	<-h.release
 	return nil, errRefusedSend
