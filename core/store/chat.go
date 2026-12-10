@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"time"
 
@@ -17,30 +18,62 @@ import (
 // ObserveChat streams the chat req names as its conversation's bar draws it, as ChatService.ObserveChat does: a
 // snapshot of its one row, or of none when the phone holds no such chat, and then keyed changes, the chat's removal
 // once it is gone among them. networks names each network by its id (account.network), as its connector names it. A
-// timed mute ends by the clock, so the row changes then with no write.
+// timed mute or a change in the bridge's in-memory typing can also refresh the row.
 func (s *Store) ObserveChat(ctx context.Context, req *corev1.ObserveChatRequest, networks map[string]string,
+	readTyping func(chat int64) ([]string, <-chan struct{}),
 	send func(*corev1.ObserveChatResponse) error) error {
 	params := coredb.ListChatBarParams{DirectKind: string(database.RoomTypeDM), Key: req.ChatKey}
-	return Observe(ctx, s, func(ctx context.Context, q *coredb.Queries, now time.Time) ([]*corev1.ChatRow,
-		time.Time, error) {
+	return observe(ctx, s, func(ctx context.Context, q *coredb.Queries, now time.Time) ([]*corev1.ChatRow,
+		time.Time, <-chan struct{}, error) {
 		chats, err := q.ListChatBar(ctx, params)
 		if err != nil {
-			return nil, time.Time{}, err
+			return nil, time.Time{}, nil, err
 		}
 		rows := make([]*corev1.ChatRow, len(chats))
 		var changes time.Time
+		var wake <-chan struct{}
 		for i, chat := range chats {
 			funded, err := isChatFunded(ctx, q, chat.Key)
 			if err != nil {
-				return nil, time.Time{}, err
+				return nil, time.Time{}, nil, err
 			}
 			if rows[i], err = buildChatRow(chat, funded, networks, now); err != nil {
-				return nil, time.Time{}, err
+				return nil, time.Time{}, nil, err
+			}
+			if readTyping != nil {
+				var senders []string
+				senders, wake = readTyping(chat.ID)
+				if rows[i].Typing, err = listTypists(ctx, q, chat.ID, senders); err != nil {
+					return nil, time.Time{}, nil, err
+				}
 			}
 			changes = pickEarlierChatChange(changes, findChatMuteEnd(chat.MutedUntil, now))
 		}
-		return rows, changes, nil
+		return rows, changes, wake, nil
 	}, corev1.NewObserveChatResponse, send)
+}
+
+func listTypists(ctx context.Context, q *coredb.Queries, chat int64, senders []string) ([]*corev1.Typist, error) {
+	if len(senders) == 0 {
+		return nil, nil
+	}
+	ids, err := json.Marshal(senders)
+	if err != nil {
+		return nil, err
+	}
+	names, err := q.ListSenderNames(ctx, coredb.ListSenderNamesParams{ChatID: chat, Ids: string(ids)})
+	if err != nil {
+		return nil, err
+	}
+	bySender := make(map[string]string, len(names))
+	for _, name := range names {
+		bySender[name.ID] = name.DisplayName
+	}
+	typists := make([]*corev1.Typist, len(senders))
+	for i, sender := range senders {
+		typists[i] = &corev1.Typist{Name: bySender[sender]}
+	}
+	return typists, nil
 }
 
 // ErrNoChat is a chat key that names no chat the phone holds.

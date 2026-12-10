@@ -17,6 +17,16 @@ import (
 func Observe[R corev1.ObservedRow, U corev1.ObservedResponse[R]](ctx context.Context, s *Store,
 	read func(ctx context.Context, q *coredb.Queries, now time.Time) ([]R, time.Time, error),
 	observed ObservedDiff[R, U], send func(U) error) error {
+	return observe(ctx, s, func(ctx context.Context, q *coredb.Queries, now time.Time) ([]R, time.Time, <-chan struct{},
+		error) {
+		rows, changes, err := read(ctx, q, now)
+		return rows, changes, nil, err
+	}, observed, send)
+}
+
+func observe[R corev1.ObservedRow, U corev1.ObservedResponse[R]](ctx context.Context, s *Store,
+	read func(ctx context.Context, q *coredb.Queries, now time.Time) ([]R, time.Time, <-chan struct{}, error),
+	observed ObservedDiff[R, U], send func(U) error) error {
 	var sent []R
 	for first := true; ; first = false {
 		// Taken before the read: a commit after this point wakes the next read even if this read already saw it.
@@ -24,8 +34,9 @@ func Observe[R corev1.ObservedRow, U corev1.ObservedResponse[R]](ctx context.Con
 		now := time.Now()
 		var rows []R
 		var changes time.Time
+		var wake <-chan struct{}
 		if err := s.Read(ctx, func(q *coredb.Queries) (err error) {
-			rows, changes, err = read(ctx, q, now)
+			rows, changes, wake, err = read(ctx, q, now)
 			return err
 		}); err != nil {
 			return err
@@ -40,13 +51,13 @@ func Observe[R corev1.ObservedRow, U corev1.ObservedResponse[R]](ctx context.Con
 			}
 		}
 		sent = rows
-		if err := waitForChange(ctx, commit, changes); err != nil {
+		if err := waitForChange(ctx, commit, wake, changes); err != nil {
 			return err
 		}
 	}
 }
 
-func waitForChange(ctx context.Context, commit <-chan struct{}, at time.Time) error {
+func waitForChange(ctx context.Context, commit, wake <-chan struct{}, at time.Time) error {
 	var clock <-chan time.Time
 	if !at.IsZero() {
 		timer := time.NewTimer(time.Until(at))
@@ -57,6 +68,7 @@ func waitForChange(ctx context.Context, commit <-chan struct{}, at time.Time) er
 	case <-ctx.Done():
 		return ctx.Err()
 	case <-commit:
+	case <-wake:
 	case <-clock:
 	}
 	return nil

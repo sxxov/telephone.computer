@@ -65,6 +65,7 @@ type Connector struct {
 	stagedLimit int64
 	// history is the chats' history as their network tells it, which RunHistory keeps (history.go).
 	history history
+	typing  typing
 }
 
 var (
@@ -77,7 +78,7 @@ var (
 // bridgev2 expects no error back.
 func New(s *store.Store, media string, log *slog.Logger) *Connector {
 	c := &Connector{store: s, log: log, turn: make(chan time.Time, 1), media: media,
-		stagedLimit: StagedLimit, history: newHistory(), holds: newOutboxHolds()}
+		stagedLimit: StagedLimit, history: newHistory(), holds: newOutboxHolds(), typing: newTyping()}
 	c.turn <- time.Time{}
 	return c
 }
@@ -128,8 +129,8 @@ func (c *Connector) Start(ctx context.Context) error {
 // PreStop has nothing to stop.
 func (c *Connector) PreStop() {}
 
-// Stop leaves core.sqlite open: the core closes it after every bridge.
-func (c *Connector) Stop() {}
+// Stop drops the bridge's typing indicators. The core closes core.sqlite after every bridge.
+func (c *Connector) Stop() { c.typing.stop() }
 
 // GetCapabilities says this side takes a batch of history in one call, that the rooms it makes join everyone bridgev2
 // invites, and that a person's whole profile, their identifiers included, is set in one call (intent.SetProfile).

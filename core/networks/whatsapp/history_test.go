@@ -839,7 +839,7 @@ type ring struct {
 func (h *linkedHistory) observeRing(chat types.JID) *ring {
 	r := &ring{t: h.t}
 	go func() {
-		_ = h.started.store.ObserveChat(h.t.Context(), &corev1.ObserveChatRequest{ChatKey: h.findKey(chat)}, nil,
+		_ = h.started.store.ObserveChat(h.t.Context(), &corev1.ObserveChatRequest{ChatKey: h.findKey(chat)}, nil, nil,
 			func(update *corev1.ObserveChatResponse) error {
 				r.mu.Lock()
 				defer r.mu.Unlock()

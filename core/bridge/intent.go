@@ -159,11 +159,6 @@ func (i *intent) MarkUnread(ctx context.Context, room id.RoomID, unread bool) er
 	})
 }
 
-// MarkTyping keeps nothing: typing is not stored.
-func (i *intent) MarkTyping(context.Context, id.RoomID, bridgev2.TypingType, time.Duration) error {
-	return nil
-}
-
 // errNoMedia fails a media call: media reaches the apps from the network on demand, through content URIs this
 // side mints for bridgev2's direct media, and is never uploaded here. The one media this side serves is a file the
 // user sends from this device (intent.DownloadMedia).
@@ -350,7 +345,12 @@ func (i *intent) DeleteRoom(ctx context.Context, room id.RoomID, puppetsOnly boo
 				return nil, err
 			}
 		}
-		return staged, q.DeleteChat(ctx, chat)
+		if err := q.DeleteChat(ctx, chat); err != nil {
+			return nil, err
+		}
+		// SQLite may reuse the deleted chat's room ID.
+		i.c.typing.clear(chat)
+		return staged, nil
 	})
 }
 

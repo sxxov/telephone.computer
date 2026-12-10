@@ -709,7 +709,7 @@ func (q *Queries) InsertUpload(ctx context.Context, arg InsertUploadParams) erro
 }
 
 const listChatBar = `-- name: ListChatBar :many
-SELECT c.key, c.kind = ?1 AS direct, c.title, c.avatar, c.muted_until, a.network, a.login_id, h.sync,
+SELECT c.id, c.key, c.kind = ?1 AS direct, c.title, c.avatar, c.muted_until, a.network, a.login_id, h.sync,
   h.pending, h.complete, c.messages AS loaded, c.capabilities, c.membership, c.message_level, c.own_level
 FROM chat AS c
 JOIN account AS a ON a.id = c.account_id
@@ -723,6 +723,7 @@ type ListChatBarParams struct {
 }
 
 type ListChatBarRow struct {
+	ID           int64
 	Key          string
 	Direct       bool
 	Title        string
@@ -752,6 +753,7 @@ func (q *Queries) ListChatBar(ctx context.Context, arg ListChatBarParams) ([]Lis
 	for rows.Next() {
 		var i ListChatBarRow
 		if err := rows.Scan(
+			&i.ID,
 			&i.Key,
 			&i.Direct,
 			&i.Title,

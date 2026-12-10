@@ -24,7 +24,7 @@ import (
 // observeChat runs ObserveChat on the inbox test chat with the id, with testNetworks, as observeUpdates does.
 func observeChat(t testing.TB, s *Store, id string) <-chan observed[*corev1.ObserveChatResponse] {
 	return observeUpdates(t, func(ctx context.Context, send func(*corev1.ObserveChatResponse) error) error {
-		return s.ObserveChat(ctx, &corev1.ObserveChatRequest{ChatKey: formatInboxKey(id)}, testNetworks, send)
+		return s.ObserveChat(ctx, &corev1.ObserveChatRequest{ChatKey: formatInboxKey(id)}, testNetworks, nil, send)
 	})
 }
 

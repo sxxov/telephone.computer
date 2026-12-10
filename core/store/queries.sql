@@ -512,7 +512,7 @@ WHERE c.kind <> @space_kind AND NOT c.archived
 -- ListChatBar returns the chat keyed key, with its account, as its conversation's bar draws it: one row while it
 -- exists, and none once it is gone. Its history is the chat's history row and the messages it holds (chat.messages).
 -- name: ListChatBar :many
-SELECT c.key, c.kind = @direct_kind AS direct, c.title, c.avatar, c.muted_until, a.network, a.login_id, h.sync,
+SELECT c.id, c.key, c.kind = @direct_kind AS direct, c.title, c.avatar, c.muted_until, a.network, a.login_id, h.sync,
   h.pending, h.complete, c.messages AS loaded, c.capabilities, c.membership, c.message_level, c.own_level
 FROM chat AS c
 JOIN account AS a ON a.id = c.account_id

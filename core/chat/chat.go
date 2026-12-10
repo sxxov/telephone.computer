@@ -59,7 +59,7 @@ func (s *Service) ObserveTimeline(ctx context.Context, req *corev1.ObserveTimeli
 }
 
 // ObserveChat sends the chat's row as its conversation's bar draws it, from core.sqlite, then its keyed changes as
-// writes commit and as a timed mute ends, until ctx ends: none once the chat is gone, so the conversation closes. Its
+// writes commit, a timed mute ends or contacts start or stop typing, until ctx ends: none once the chat is gone. Its
 // network is named as the inbox names it. As it opens, the Matrix side refreshes the chat's history from its network,
 // which the row's history then shows.
 func (s *Service) ObserveChat(ctx context.Context, req *corev1.ObserveChatRequest,
@@ -69,10 +69,12 @@ func (s *Service) ObserveChat(ctx context.Context, req *corev1.ObserveChatReques
 	if err != nil {
 		return err
 	}
+	var readTyping func(int64) ([]string, <-chan struct{})
 	if matrix, err := s.loadMatrix(); err == nil {
 		matrix.RefreshHistory(ctx, req.ChatKey)
+		readTyping = matrix.ReadTyping
 	}
-	return st.ObserveChat(ctx, req, s.listNetworkNames(), send)
+	return st.ObserveChat(ctx, req, s.listNetworkNames(), readTyping, send)
 }
 
 // SetHistorySync switches the chat to full sync or back to the default, which its ChatRow's history then shows. A
