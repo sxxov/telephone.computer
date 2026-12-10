@@ -149,7 +149,8 @@ func (s *Service) UploadWindow(ctx context.Context, req apiv1server.UploadWindow
 	if committed > 0 {
 		o, found, err := s.readUserReceipt(ctx, user, req.WindowKey)
 		if err == nil && found {
-			o.summary.Replyable, err = s.readReplyable(ctx, suggest.Chat{Owner: user, Key: req.ChatKey}, req.Messages)
+			o.summary.Replyable, err = s.readReplyable(ctx, suggest.Chat{Owner: user, Key: req.ChatKey},
+				listMessageIDs(convertMessages(req.Messages)))
 		}
 		if err != nil {
 			return nil, err
@@ -311,14 +312,8 @@ func readReceipt(ctx context.Context, q *tenantdb.Queries, key string) (outcome,
 		committed: r.CommittedAt, space: r.SpaceID, messages: r.Messages}, true, nil
 }
 
-// readReplyable returns which of messages, a window of c, any member's window flagged.
-func (s *Service) readReplyable(ctx context.Context, c suggest.Chat, messages []apiv1server.WindowMessage) (
-	flagged []string, err error,
-) {
-	ids := make([]string, len(messages))
-	for i, m := range messages {
-		ids[i] = m.Id
-	}
+// readReplyable returns which of ids, a window's messages of c, any member's window flagged.
+func (s *Service) readReplyable(ctx context.Context, c suggest.Chat, ids []string) (flagged []string, err error) {
 	err = s.control.Read(ctx, func(tx *sql.Tx) (err error) {
 		flagged, err = suggest.ListReplyable(ctx, tx, c, ids)
 		return err
@@ -354,6 +349,14 @@ func convertMessages(in []apiv1server.WindowMessage) []ingest.Message {
 		}
 	}
 	return out
+}
+
+func listMessageIDs(messages []ingest.Message) []string {
+	ids := make([]string, len(messages))
+	for i, m := range messages {
+		ids[i] = m.ID
+	}
+	return ids
 }
 
 func (s *Service) releaseFile(ctx context.Context, release func() error) {

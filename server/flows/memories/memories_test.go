@@ -73,7 +73,7 @@ func TestAnUploadedWindowBecomesAMemoryUntilItsMessageIsDeleted(t *testing.T) {
 	log := sink.New(t)
 	logger := logging.New(log)
 	models := stub.New(t, openai.AnswerMemory(t, "", "Aisha asked Daniel to dinner at Rasa.", nil)...)
-	url, control := host.ServeModels(t, models, logger)
+	url, control := host.BootMux(t, models, logger)
 	phone := signIn(t, url)
 	ctx := t.Context()
 	if _, err := apiv1connect.NewSpaceServiceClient(phone, url).Create(ctx, &apiv1.SpaceServiceCreateRequest{

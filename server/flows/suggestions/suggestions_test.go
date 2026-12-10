@@ -121,7 +121,7 @@ func TestAGroupMessageHasOneReplyTargetForEveryMember(t *testing.T) {
 	log := sink.New(t)
 	models := stub.New(t, append(openai.AnswerNoReply(t, sink.Sentinel),
 		openai.AnswerMemory(t, sink.Sentinel, "", nil)...)...)
-	url, control := host.ServeModels(t, models, logging.New(log))
+	url, control := host.BootMux(t, models, logging.New(log))
 	ana, ben := signIn(t, url, "ana"), signIn(t, url, "ben")
 	joinSpace(t, ana, ben)
 
@@ -187,8 +187,7 @@ func joinSpace(t *testing.T, owner, other member) {
 	}
 }
 
-// putOption writes one option for k, as a generation that read the epochs as they stand would; no handler writes the
-// cache yet.
+// putOption writes one option for k, as a generation that read the epochs as they stand would.
 func putOption(t *testing.T, control *database.File, k suggest.Key) {
 	if err := control.Write(t.Context(), func(tx *sql.Tx) error {
 		epochs, err := suggest.ReadEpochs(t.Context(), tx, k.Space, k.Target, nil)

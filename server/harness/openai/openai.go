@@ -45,7 +45,7 @@ func AnswerNoReply(t testing.TB, said string) []stub.Exchange {
 	return answerWindow(t, said, "", nil, unreplyable)
 }
 
-// answerWindow is AnswerMemory's exchanges, the replyability answering classified.
+// answerWindow returns AnswerMemory's exchanges, with classified as the model's replyability answer.
 func answerWindow(t testing.TB, said, content string, check func(body []byte) error, classified string,
 	supersedes ...string,
 ) []stub.Exchange {

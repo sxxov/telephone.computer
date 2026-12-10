@@ -272,14 +272,6 @@ func (s *Service) commitControl(ctx context.Context, w work, o outcome, at time.
 	return o, err
 }
 
-func listMessageIDs(messages []ingest.Message) []string {
-	ids := make([]string, len(messages))
-	for i, m := range messages {
-		ids[i] = m.ID
-	}
-	return ids
-}
-
 // makeRecall returns the window's ContextFn over its tenant file f: the chat's active memories, nearest query first,
 // at most recallMax.
 func makeRecall(f *database.File, chat string) ingest.ContextFn {

@@ -128,13 +128,13 @@ func HasCopy(bucket, user string) (bool, error) {
 	return err == nil, err
 }
 
-// ServeModels boots the server's mux as server.Run builds it, over a new data directory replicated to a directory
+// BootMux boots the server's mux as server.Run builds it, over a new data directory replicated to a directory
 // bucket, offering the dev provider and the payment bypass, with its model gateway sending through models and
 // recording to the usage ledger. It returns the server's URL and its control.db, which close when t ends.
 //
 // The binary's gateway reaches OpenAI itself, so a flow whose windows run the pipeline serves here rather than at Boot,
 // to hand the gateway a stub.
-func ServeModels(t testing.TB, models *http.Client, logger *slog.Logger) (url string, control *database.File) {
+func BootMux(t testing.TB, models *http.Client, logger *slog.Logger) (url string, control *database.File) {
 	dir := t.TempDir()
 	boot := time.Now()
 	data, err := store.Open(t.Context(), dir, boot, func(context.Context, string) error { return nil })
