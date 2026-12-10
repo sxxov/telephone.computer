@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"encoding/json"
+	"maps"
 	"slices"
 	"strconv"
 	"time"
@@ -171,6 +172,21 @@ func listParticipants(ctx context.Context, q *coredb.Queries, chatID int64, rows
 			senders = append(senders, row.Sender)
 		}
 	}
+	names, err := listSenderNames(ctx, q, chatID, senders)
+	if err != nil {
+		return nil, err
+	}
+	var out []*apiv1.Participant
+	for _, id := range slices.Sorted(maps.Keys(names)) {
+		if name := names[id]; name != "" {
+			out = append(out, &apiv1.Participant{Id: id, Name: shortenText(name, apiv1.Participant_NameMaxLen)})
+		}
+	}
+	return out, nil
+}
+
+// listSenderNames gives each held sender's display name on the chat's network so callers can keep their own row order.
+func listSenderNames(ctx context.Context, q *coredb.Queries, chatID int64, senders []string) (map[string]string, error) {
 	ids, err := json.Marshal(senders)
 	if err != nil {
 		return nil, err
@@ -179,11 +195,9 @@ func listParticipants(ctx context.Context, q *coredb.Queries, chatID int64, rows
 	if err != nil {
 		return nil, err
 	}
-	var out []*apiv1.Participant
+	bySender := make(map[string]string, len(names))
 	for _, name := range names {
-		if name.DisplayName != "" {
-			out = append(out, &apiv1.Participant{Id: name.ID, Name: shortenText(name.DisplayName, apiv1.Participant_NameMaxLen)})
-		}
+		bySender[name.ID] = name.DisplayName
 	}
-	return out, nil
+	return bySender, nil
 }
