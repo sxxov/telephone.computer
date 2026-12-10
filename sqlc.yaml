@@ -124,7 +124,7 @@ sql:
         out: server/authz/internal/gen
         omit_unused_structs: true
         overrides: *control-overrides
-  # control.db's queries of the suggestion cache and its epochs, server/suggest's own (RFC §7.6).
+  # control.db's queries of the suggestion cache, its epochs and the reply flags, server/suggest's own (RFC §7.5, §7.6).
   - engine: sqlite
     schema: [server/store/control, shared/database/schema.sql]
     queries: server/suggest/queries.sql

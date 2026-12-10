@@ -20,8 +20,11 @@ const (
 	EmbeddingModel = "text-embedding-3-small"
 )
 
-// replyable is the model's answer to a window's replyability: its first message needs a reply.
-const replyable = `{"targets":[{"id":"s1","replyable":true}]}`
+// The model's answers to a window's replyability: its first message needs a reply, or it does not.
+const (
+	replyable   = `{"targets":[{"id":"s1","replyable":true}]}`
+	unreplyable = `{"targets":[{"id":"s1","replyable":false}]}`
+)
 
 // AnswerMemory returns what the model is asked, once, for a window whose messages say said: the query's embedding, an
 // extraction that writes one memory, content, of the window's first message, superseding the prior memories the
@@ -30,6 +33,21 @@ const replyable = `{"targets":[{"id":"s1","replyable":true}]}`
 // holding said, and passes check too unless it is nil; the other calls are alike for every window, and take any
 // window's.
 func AnswerMemory(t testing.TB, said, content string, check func(body []byte) error, supersedes ...string,
+) []stub.Exchange {
+	t.Helper()
+	return answerWindow(t, said, content, check, replyable, supersedes...)
+}
+
+// AnswerNoReply returns what the model is asked, once, for a window whose messages say said, which makes no memory, and
+// whose first message needs no reply: another member's classification of a message one member's flagged.
+func AnswerNoReply(t testing.TB, said string) []stub.Exchange {
+	t.Helper()
+	return answerWindow(t, said, "", nil, unreplyable)
+}
+
+// answerWindow is AnswerMemory's exchanges, the replyability answering classified.
+func answerWindow(t testing.TB, said, content string, check func(body []byte) error, classified string,
+	supersedes ...string,
 ) []stub.Exchange {
 	t.Helper()
 	memories := []any{}
@@ -68,5 +86,5 @@ func AnswerMemory(t testing.TB, said, content string, check func(body []byte) er
 		exchanges = append(exchanges, stub.Expect(http.MethodPost, stub.OpenAIEmbeddingsURL, other, vector))
 	}
 	return append(exchanges,
-		stub.Expect(http.MethodPost, stub.OpenAIResponsesURL, other, stub.AnswerOpenAI(t, ReasoningModel, replyable)))
+		stub.Expect(http.MethodPost, stub.OpenAIResponsesURL, other, stub.AnswerOpenAI(t, ReasoningModel, classified)))
 }

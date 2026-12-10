@@ -39,7 +39,7 @@ const (
 // Query is what a Space search looks for, as Actor asks it in Space.
 type Query struct {
 	Actor, Space string
-	// Target is the message to answer; its chat's recent memories are candidates.
+	// Target is the message to answer; the recent memories of every granted copy of its chat are candidates.
 	Target suggest.Target
 	// Words are the target's and its context's text, whose words the BM25 candidates match.
 	Words sensitive.Text
@@ -83,7 +83,7 @@ func NewSearcher(control *database.File, tenants *store.Tenants, deadline time.D
 // When no chat is granted it returns the refusal, a *connect.Error. A file that fails or misses the deadline is not
 // counted as answered, and the search goes on without it.
 func (s *Searcher) Search(ctx context.Context, q Query) (Found, error) {
-	granted, epochs, err := s.grantChats(ctx, q)
+	granted, copies, epochs, err := s.grantChats(ctx, q)
 	if err != nil {
 		return Found{}, err
 	}
@@ -99,7 +99,7 @@ func (s *Searcher) Search(ctx context.Context, q Query) (Found, error) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			hits, err := s.readOwnerHits(ctx, owner, granted[owner], q)
+			hits, err := s.readOwnerHits(ctx, owner, granted[owner], copies[owner], q)
 			found[i], answered[i] = hits, err == nil
 		}()
 	}
@@ -116,12 +116,14 @@ func (s *Searcher) Search(ctx context.Context, q Query) (Found, error) {
 	return r, nil
 }
 
-// grantChats reads the epochs in the transaction that granted the chats, so a cache write of options made from the
-// hits is conditional on what the grant saw.
-func (s *Searcher) grantChats(ctx context.Context, q Query) (map[string][]string, suggest.Epochs, error) {
-	granted := map[string][]string{}
-	var epochs suggest.Epochs
-	err := s.control.Read(ctx, func(tx *sql.Tx) error {
+// grantChats returns the chats granted, by owner, and of them the copies of the target's chat, with the epochs read in
+// the transaction that granted them, so a cache write of options made from the hits is conditional on what the grant
+// saw.
+func (s *Searcher) grantChats(ctx context.Context, q Query) (granted, copies map[string][]string,
+	epochs suggest.Epochs, err error,
+) {
+	granted, copies = map[string][]string{}, map[string][]string{}
+	err = s.control.Read(ctx, func(tx *sql.Tx) error {
 		candidates, err := authz.ListCandidates(ctx, tx, q.Space)
 		if err != nil {
 			return sensitive.WrapErr(err)
@@ -139,10 +141,19 @@ func (s *Searcher) grantChats(ctx context.Context, q Query) (map[string][]string
 			return sensitive.WrapErr(cmp.Or[error](refusal, connect.NewError(connect.CodePermissionDenied,
 				authz.ErrNotShared)))
 		}
+		all, err := suggest.ListCopies(ctx, tx, q.Target.Canonical)
+		if err != nil {
+			return sensitive.WrapErr(err)
+		}
+		for _, c := range all {
+			if slices.Contains(granted[c.Owner], c.Key) {
+				copies[c.Owner] = append(copies[c.Owner], c.Key)
+			}
+		}
 		epochs, err = suggest.ReadEpochs(ctx, tx, q.Space, q.Target, granted)
 		return sensitive.WrapErr(err)
 	})
-	return granted, epochs, err
+	return granted, copies, epochs, err
 }
 
 type candidate struct {
@@ -150,8 +161,10 @@ type candidate struct {
 	vector            []byte
 }
 
-// readOwnerHits reads only chats, those granted in owner's file.
-func (s *Searcher) readOwnerHits(ctx context.Context, owner string, chats []string, q Query) (hits []Hit, err error) {
+// readOwnerHits reads only chats, those granted in owner's file, of which copies are the target chat's.
+func (s *Searcher) readOwnerHits(ctx context.Context, owner string, chats, copies []string, q Query) (hits []Hit,
+	err error,
+) {
 	ctx, cancel := context.WithTimeout(ctx, s.deadline)
 	defer cancel()
 	f, release, err := s.tenants.Open(ctx, owner)
@@ -182,8 +195,8 @@ func (s *Searcher) readOwnerHits(ctx context.Context, owner string, chats []stri
 		for _, row := range rows {
 			found[row.ID] = candidate{row.ID, row.ChatKey, row.Content, row.Vector}
 		}
-		if q.Target.Owner == owner && slices.Contains(chats, q.Target.Key) {
-			rows, err := db.ListRecentMemories(ctx, tenantdb.ListRecentMemoriesParams{ChatKey: q.Target.Key, Limit: recentMax})
+		for _, chat := range copies {
+			rows, err := db.ListRecentMemories(ctx, tenantdb.ListRecentMemoriesParams{ChatKey: chat, Limit: recentMax})
 			if err != nil {
 				return sensitive.WrapErr(err)
 			}

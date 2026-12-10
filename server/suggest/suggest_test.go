@@ -3,6 +3,7 @@ package suggest_test
 import (
 	"database/sql"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -33,16 +34,22 @@ func addFamily(t *testing.T, f *database.File) {
 	})
 }
 
-var key = suggest.Key{Space: family, Target: suggest.Target{Chat: anas, Message: "m1"}, Model: "m", Prompt: "p"}
+// group is the canonical id of the group whose copies are anas and bobs.
+const group = "group-picnic"
+
+var key = suggest.Key{Space: family, Target: suggest.Target{Canonical: group, Message: "m1"}, Model: "m", Prompt: "p"}
 
 // searched are the epochs a search of family read before anything moved.
 var searched = suggest.Epochs{Chats: map[suggest.Chat]int64{anas: 0, bobs: 0}}
 
+// picnic is the memory of bob's chat every option cites.
+var picnic = suggest.Dependency{Chat: bobs, Memory: "b-picnic"}
+
 // buildEntry is a generation's write of one option, begun at began, from a memory of bob's chat.
 func buildEntry(text string, began int64, epochs suggest.Epochs) suggest.Entry {
 	return suggest.Entry{Key: key, Generation: time.UnixMilli(began), Epochs: epochs,
-		Dependencies: []suggest.Dependency{{Chat: bobs, Memory: "b-picnic"}},
-		Options:      []suggest.Option{{Text: text, Memories: 1}}}
+		Dependencies: []suggest.Dependency{picnic},
+		Options:      []suggest.Option{{Text: text, Memories: []suggest.Dependency{picnic}}}}
 }
 
 func writeControl(t *testing.T, f *database.File, fn func(*sql.Tx) error) {
@@ -53,9 +60,14 @@ func writeControl(t *testing.T, f *database.File, fn func(*sql.Tx) error) {
 
 // readTexts is the key's options while its row is valid, nil on a miss.
 func readTexts(t *testing.T, f *database.File) []string {
+	return readTargetTexts(t, f, key)
+}
+
+// readTargetTexts is k's options while its row is valid, nil on a miss.
+func readTargetTexts(t *testing.T, f *database.File, k suggest.Key) []string {
 	var texts []string
 	if err := f.Read(t.Context(), func(tx *sql.Tx) error {
-		options, ok, err := suggest.Find(t.Context(), tx, key)
+		options, ok, err := suggest.Find(t.Context(), tx, k)
 		if !ok {
 			return err
 		}
@@ -158,5 +170,100 @@ func TestARestoreEmptiesWhatWasWrittenBeforeIt(t *testing.T) {
 				t.Errorf("options %q, want %q", got, tc.want)
 			}
 		})
+	}
+}
+
+// register registers each owner's chat in control.db, its owner signed up first, as a copy of the canonical chat
+// copies names it by.
+func register(t *testing.T, f *database.File, copies map[suggest.Chat]string) {
+	writeControl(t, f, func(tx *sql.Tx) error {
+		q := controldb.New(tx)
+		for c, canonical := range copies {
+			if err := q.AddUser(t.Context(), controldb.AddUserParams{ID: c.Owner, Provider: apiv1.Provider_PROVIDER_DEV,
+				Subject: c.Owner, CreatedAt: 1}); err != nil {
+				return err
+			}
+			if err := q.RegisterChat(t.Context(), controldb.RegisterChatParams{OwnerID: c.Owner, ChatKey: c.Key,
+				CanonicalID: canonical, RegisteredAt: 1}); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
+// Each member's copy of one group names one target, so a row written through one member's copy is the row every
+// other member's finds, with the memories its options cite; another conversation's copy misses, and a chat never
+// registered names no target.
+func TestEveryMembersCopyOfAGroupAnswersOneTarget(t *testing.T) {
+	t.Parallel()
+	carls, dans := suggest.Chat{Owner: "carl", Key: "chat-carl"}, suggest.Chat{Owner: "dan", Key: "chat-dan"}
+	f := control.Open(t)
+	addFamily(t, f)
+	register(t, f, map[suggest.Chat]string{anas: group, bobs: group, carls: "group-other"})
+	targets := map[suggest.Chat]suggest.Key{}
+	var copies []suggest.Chat
+	if err := f.Read(t.Context(), func(tx *sql.Tx) (err error) {
+		for _, c := range []suggest.Chat{anas, bobs, carls, dans} {
+			canonical, ok, err := suggest.ReadCanonical(t.Context(), tx, c)
+			if err != nil {
+				return err
+			}
+			if ok {
+				targets[c] = suggest.Key{Space: family, Target: suggest.Target{Canonical: canonical, Message: "m1"},
+					Model: key.Model, Prompt: key.Prompt}
+			}
+		}
+		copies, err = suggest.ListCopies(t.Context(), tx, group)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := targets[dans]; ok || len(targets) != 3 {
+		t.Fatalf("targets %v; want one for each registered chat, and none for dan's", targets)
+	}
+	slices.SortFunc(copies, func(a, b suggest.Chat) int { return strings.Compare(a.Owner, b.Owner) })
+	if want := []suggest.Chat{anas, bobs}; !slices.Equal(copies, want) {
+		t.Errorf("the group's copies %v, want %v", copies, want)
+	}
+	entry := buildEntry("yes", 1, searched)
+	entry.Key = targets[anas]
+	writeControl(t, f, func(tx *sql.Tx) error {
+		_, err := suggest.Put(t.Context(), tx, entry, time.UnixMilli(10))
+		return err
+	})
+	if got := readTargetTexts(t, f, targets[bobs]); !slices.Equal(got, []string{"yes"}) {
+		t.Errorf("bob's copy finds %q, want ana's write", got)
+	}
+	if got := readTargetTexts(t, f, targets[carls]); got != nil {
+		t.Errorf("another conversation's copy finds %q, want a miss", got)
+	}
+	if err := f.Read(t.Context(), func(tx *sql.Tx) error {
+		options, _, err := suggest.Find(t.Context(), tx, targets[bobs])
+		if err == nil && (len(options) != 1 || !slices.Equal(options[0].Memories, []suggest.Dependency{picnic})) {
+			t.Errorf("options %v; want one citing %v", options, picnic)
+		}
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// An option citing a memory its row does not depend on is never written, since the row would stay valid after that
+// memory's chat moved.
+func TestAnOptionCitesOnlyItsRowsDependencies(t *testing.T) {
+	t.Parallel()
+	f := control.Open(t)
+	addFamily(t, f)
+	entry := buildEntry("yes", 1, searched)
+	entry.Options[0].Memories = append(entry.Options[0].Memories, suggest.Dependency{Chat: anas, Memory: "a-other"})
+	if err := f.Write(t.Context(), func(tx *sql.Tx) error {
+		_, err := suggest.Put(t.Context(), tx, entry, time.UnixMilli(10))
+		return err
+	}); err == nil {
+		t.Error("an option citing a memory outside its row's dependencies was written")
+	}
+	if got := readTexts(t, f); got != nil {
+		t.Errorf("options %q, want none", got)
 	}
 }

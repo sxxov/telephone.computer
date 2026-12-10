@@ -112,11 +112,17 @@ func (h *host) serve(client *http.Client, log *sink.Writer) *Service {
 	return New(h.control, h.tenants, h.booted, models, h.copies, logging.New(log))
 }
 
-// signIn signs the test user in on a new device, with chat assigned to a paid Personal Space of theirs, and returns
-// the context an upload of theirs runs in once the gate admits it.
+// signIn signs the test user in on a new device, with chat registered as their device registers it and assigned to a
+// paid Personal Space of theirs, and returns the context an upload of theirs runs in once the gate admits it.
 func (h *host) signIn(t testing.TB) context.Context {
 	upload, token := h.uploadDevice(t)
 	ctx := context.Background()
+	if err := h.control.Write(ctx, func(tx *sql.Tx) error {
+		return controldb.New(tx).RegisterChat(ctx, controldb.RegisterChatParams{OwnerID: user, ChatKey: chat,
+			CanonicalID: chat, RegisteredAt: 1})
+	}); err != nil {
+		t.Fatal(err)
+	}
 	admitted, err := endpoint.Admit(ctx, h.control, apiv1connect.SpaceServiceCreateProcedure, token)
 	if err != nil {
 		t.Fatal(err)

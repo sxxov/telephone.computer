@@ -41,6 +41,7 @@ import (
 	"telephone.computer/server/store"
 	controldb "telephone.computer/server/store/control/gen"
 	tenantdb "telephone.computer/server/store/tenant/gen"
+	"telephone.computer/server/suggest"
 	"telephone.computer/shared/database"
 	apiv1 "telephone.computer/shared/gen/api/v1"
 	"telephone.computer/shared/logging"
@@ -147,6 +148,9 @@ func (s *Service) UploadWindow(ctx context.Context, req apiv1server.UploadWindow
 	}
 	if committed > 0 {
 		o, found, err := s.readUserReceipt(ctx, user, req.WindowKey)
+		if err == nil && found {
+			o.summary.Replyable, err = s.readReplyable(ctx, suggest.Chat{Owner: user, Key: req.ChatKey}, req.Messages)
+		}
 		if err != nil {
 			return nil, err
 		}
@@ -187,6 +191,9 @@ type outcome struct {
 	// space and messages are the receipt's funding Space and the messages it counts there.
 	space    string
 	messages int64
+	// flagged are the messages this window's classification says need a reply, which the control transaction flags
+	// for every member; the summary answers every member's flags.
+	flagged []string
 }
 
 // answerOutcome gives the summary, with the receipt once the bucket holds both rows.
@@ -296,12 +303,27 @@ func readReceipt(ctx context.Context, q *tenantdb.Queries, key string) (outcome,
 	} else if err != nil {
 		return outcome{}, false, err
 	}
-	replyable, err := q.ListReceiptReplyable(ctx, key)
+	flagged, err := q.ListReceiptReplyable(ctx, key)
 	if err != nil {
 		return outcome{}, false, err
 	}
-	return outcome{summary: &apiv1.WindowSummary{Memories: uint32(r.Memories), Replyable: replyable},
+	return outcome{summary: &apiv1.WindowSummary{Memories: uint32(r.Memories)}, flagged: flagged,
 		committed: r.CommittedAt, space: r.SpaceID, messages: r.Messages}, true, nil
+}
+
+// readReplyable returns which of messages, a window of c, any member's window flagged.
+func (s *Service) readReplyable(ctx context.Context, c suggest.Chat, messages []apiv1server.WindowMessage) (
+	flagged []string, err error,
+) {
+	ids := make([]string, len(messages))
+	for i, m := range messages {
+		ids[i] = m.Id
+	}
+	err = s.control.Read(ctx, func(tx *sql.Tx) (err error) {
+		flagged, err = suggest.ListReplyable(ctx, tx, c, ids)
+		return err
+	})
+	return flagged, err
 }
 
 // work is one window's run: the window as ingest reads it, and its kind, which its receipt keeps.

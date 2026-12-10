@@ -129,7 +129,7 @@ var spaceMemories = []memory{
 // buildQuery returns ana's search in family for a target in her chat about a picnic with Cara.
 func buildQuery(actor string) search.Query {
 	return search.Query{Actor: actor, Space: family,
-		Target: suggest.Target{Chat: anas, Message: "m1"}, Words: sensitive.NewText("Picnic on Saturday?"),
+		Target: suggest.Target{Canonical: anas.Key, Message: "m1"}, Words: sensitive.NewText("Picnic on Saturday?"),
 		People: []string{"cara"}, Vector: []float32{1, 0}, Limit: 10}
 }
 
@@ -253,5 +253,31 @@ func TestADeletedMemoryIsFoundNoMore(t *testing.T) {
 	}
 	if got := listIDs(r.Hits); !slices.Equal(got, []string{"a-recent"}) {
 		t.Errorf("hits %v, want only ana's recent memory", got)
+	}
+}
+
+// The target's recent memories come from every granted copy of its chat, each member's own: with ana's and bob's
+// chats copies of one group, a query whose words and people match nothing finds the recent memories of both.
+func TestTheTargetsRecentMemoriesComeFromEveryCopyOfItsChat(t *testing.T) {
+	t.Parallel()
+	f, tenants := control.Open(t), openTenants(t)
+	fillSpace(t, f)
+	remember(t, tenants, spaceMemories...)
+	if err := f.Write(t.Context(), func(tx *sql.Tx) error {
+		// no product code but RegisterChats writes a registration
+		_, err := tx.ExecContext(t.Context(), "UPDATE chats SET canonical_id = 'group' WHERE chat_key IN (?, ?)",
+			anas.Key, bobs.Key)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	q := buildQuery("ana")
+	q.Target.Canonical, q.Words, q.People = "group", sensitive.NewText("Hello"), nil
+	r, err := search.NewSearcher(f, tenants, time.Minute).Search(t.Context(), q)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, want := listIDs(r.Hits), []string{"b-cara", "b-picnic", "a-recent"}; !slices.Equal(got, want) {
+		t.Errorf("hits %v, want %v", got, want)
 	}
 }

@@ -1,6 +1,7 @@
 // Package suggest keeps a Space's reply options (RFC §7.5, §7.6), which Space search's hits (server/search) are
-// generated from. The cache keeps the options group-common, valid only while the epochs its generation read still
-// hold, and a write is conditional on them in the same control transaction.
+// generated from, and which messages need a reply. A target is a message of a canonical chat, so every member of a
+// group answers one target with one row and one flag (C104). The cache keeps the options valid only while the epochs
+// its generation read still hold, and a write is conditional on them in the same control transaction.
 package suggest
 
 import (
@@ -20,10 +21,10 @@ type Key struct {
 	Model, Prompt string
 }
 
-// Option is a reply option: what the model wrote, as a memory's content is, and how many memories it came from.
+// Option is a reply option: what the model wrote, as a memory's content is, and the memories it cites.
 type Option struct {
 	Text     string
-	Memories int64
+	Memories []Dependency
 }
 
 // Dependency is a memory a row's options came from.
@@ -46,8 +47,8 @@ type Entry struct {
 // the epoch of every chat its options came from are those its generation read. A stale row, or none, is a miss.
 func Find(ctx context.Context, tx *sql.Tx, k Key) ([]Option, bool, error) {
 	db := suggestdb.New(tx)
-	ids, err := db.ListValidRow(ctx, suggestdb.ListValidRowParams{SpaceID: k.Space, OwnerID: k.Target.Owner,
-		ChatKey: k.Target.Key, MessageID: k.Target.Message, Model: k.Model, Prompt: k.Prompt})
+	ids, err := db.ListValidRow(ctx, suggestdb.ListValidRowParams{SpaceID: k.Space, CanonicalID: k.Target.Canonical,
+		MessageID: k.Target.Message, Model: k.Model, Prompt: k.Prompt})
 	if err != nil || len(ids) == 0 {
 		return nil, false, err
 	}
@@ -55,23 +56,33 @@ func Find(ctx context.Context, tx *sql.Tx, k Key) ([]Option, bool, error) {
 	if err != nil {
 		return nil, false, err
 	}
+	cited, err := db.ListOptionMemories(ctx, ids[0])
+	if err != nil {
+		return nil, false, err
+	}
 	options := make([]Option, len(rows))
+	at := make(map[int64]int, len(rows))
 	for i, row := range rows {
-		options[i] = Option{Text: row.Text, Memories: row.Memories}
+		options[i], at[row.Position] = Option{Text: row.Text}, i
+	}
+	for _, m := range cited {
+		o := &options[at[m.Position]]
+		o.Memories = append(o.Memories, Dependency{Chat{m.OwnerID, m.ChatKey}, m.MemoryID})
 	}
 	return options, true, nil
 }
 
 // Put writes e's row through tx, a control transaction, at at, only if every epoch e's search read still holds: the
 // Space's access epoch, the target's rev, and the epoch of each chat a dependency is of, which the search must have
-// been granted. It replaces a row of an older generation and leaves a newer one. It reports whether it wrote.
+// been granted. It replaces a row of an older generation and leaves a newer one. It reports whether it wrote. An
+// option may cite only a memory among e's dependencies, or the write fails.
 func Put(ctx context.Context, tx *sql.Tx, e Entry, at time.Time) (bool, error) {
 	db := suggestdb.New(tx)
 	if ok, err := isEntryCurrent(ctx, db, e); err != nil || !ok {
 		return false, err
 	}
-	rows, err := db.ListGeneration(ctx, suggestdb.ListGenerationParams{SpaceID: e.Space, OwnerID: e.Target.Owner,
-		ChatKey: e.Target.Key, MessageID: e.Target.Message, Model: e.Model, Prompt: e.Prompt})
+	rows, err := db.ListGeneration(ctx, suggestdb.ListGenerationParams{SpaceID: e.Space,
+		CanonicalID: e.Target.Canonical, MessageID: e.Target.Message, Model: e.Model, Prompt: e.Prompt})
 	if err != nil {
 		return false, err
 	}
@@ -83,7 +94,7 @@ func Put(ctx context.Context, tx *sql.Tx, e Entry, at time.Time) (bool, error) {
 			return false, err
 		}
 	}
-	id, err := db.AddRow(ctx, suggestdb.AddRowParams{SpaceID: e.Space, OwnerID: e.Target.Owner, ChatKey: e.Target.Key,
+	id, err := db.AddRow(ctx, suggestdb.AddRowParams{SpaceID: e.Space, CanonicalID: e.Target.Canonical,
 		MessageID: e.Target.Message, Model: e.Model, Prompt: e.Prompt, AccessEpoch: e.Epochs.Access,
 		TargetRev: e.Epochs.Target, Generation: e.Generation.UnixMilli(), WrittenAt: at.UnixMilli()})
 	if err != nil {
@@ -96,9 +107,14 @@ func Put(ctx context.Context, tx *sql.Tx, e Entry, at time.Time) (bool, error) {
 		}
 	}
 	for i, o := range e.Options {
-		if err := db.AddOption(ctx, suggestdb.AddOptionParams{CacheID: id, Position: int64(i),
-			Text: o.Text, Memories: o.Memories}); err != nil {
+		if err := db.AddOption(ctx, suggestdb.AddOptionParams{CacheID: id, Position: int64(i), Text: o.Text}); err != nil {
 			return false, err
+		}
+		for _, m := range o.Memories {
+			if err := db.AddOptionMemory(ctx, suggestdb.AddOptionMemoryParams{CacheID: id, Position: int64(i),
+				OwnerID: m.Owner, ChatKey: m.Key, MemoryID: m.Memory}); err != nil {
+				return false, err
+			}
 		}
 	}
 	return true, nil
@@ -144,8 +160,7 @@ func BumpChat(ctx context.Context, tx *sql.Tx, c Chat) error {
 // BumpTarget moves t's rev through tx, a control transaction, which its rows are stale after: with a real reply to it,
 // or an edit or delete of it.
 func BumpTarget(ctx context.Context, tx *sql.Tx, t Target) error {
-	return suggestdb.New(tx).BumpTarget(ctx, suggestdb.BumpTargetParams{OwnerID: t.Owner, ChatKey: t.Key,
-		MessageID: t.Message})
+	return suggestdb.New(tx).BumpTarget(ctx, suggestdb.BumpTargetParams{CanonicalID: t.Canonical, MessageID: t.Message})
 }
 
 // Expire deletes, in control.db open as control, every row written before before: at every boot, before is when the
@@ -164,7 +179,7 @@ func Expire(ctx context.Context, control *database.File, before time.Time) (n in
 
 // readTargetRev is t's rev: 0 until it moves.
 func readTargetRev(ctx context.Context, db *suggestdb.Queries, t Target) (int64, error) {
-	revs, err := db.ListTargetRev(ctx, suggestdb.ListTargetRevParams{OwnerID: t.Owner, ChatKey: t.Key, MessageID: t.Message})
+	revs, err := db.ListTargetRev(ctx, suggestdb.ListTargetRevParams{CanonicalID: t.Canonical, MessageID: t.Message})
 	if err != nil || len(revs) == 0 {
 		return 0, err
 	}
@@ -187,8 +202,33 @@ func readChatEpochs(ctx context.Context, db *suggestdb.Queries, owner string, ch
 // Chat is a chat by its owner and chat key: a tenant file, and a chat in it.
 type Chat struct{ Owner, Key string }
 
-// Target is the message options answer: Message of Chat.
+// Target is the message options answer: Message of the canonical chat Canonical, the conversation every member's copy
+// of it shares (canon.FormatCanonicalID), since a chat key differs on each member's account.
 type Target struct {
-	Chat
-	Message string
+	Canonical, Message string
+}
+
+// ReadCanonical returns, through tx, the canonical id of c from its registration (ChatService.RegisterChats), and false
+// when c was never registered.
+func ReadCanonical(ctx context.Context, tx *sql.Tx, c Chat) (string, bool, error) {
+	ids, err := suggestdb.New(tx).ListCanonicalID(ctx, suggestdb.ListCanonicalIDParams{OwnerID: c.Owner,
+		ChatKey: c.Key})
+	if err != nil || len(ids) == 0 {
+		return "", false, err
+	}
+	return ids[0], true, nil
+}
+
+// ListCopies returns, through tx, every registered chat that is a copy of the canonical chat canonical: one for each
+// member's account that holds it.
+func ListCopies(ctx context.Context, tx *sql.Tx, canonical string) ([]Chat, error) {
+	rows, err := suggestdb.New(tx).ListCopies(ctx, canonical)
+	if err != nil {
+		return nil, err
+	}
+	copies := make([]Chat, len(rows))
+	for i, row := range rows {
+		copies[i] = Chat{row.OwnerID, row.ChatKey}
+	}
+	return copies, nil
 }

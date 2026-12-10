@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"log/slog"
 	"net/http"
+	"slices"
 	"sync"
 	"testing"
 	"testing/synctest"
@@ -20,8 +21,10 @@ func TestRacingWindowsOfOneChat(t *testing.T) {
 	for name, tc := range map[string]struct {
 		second apiv1server.UploadWindowRequest
 		delete string
+		// flagged is what the second window's answer flags: the first window's flag of a message both hold.
+		flagged []string
 	}{
-		"two devices with overlapping messages":  {second: makeHistory(dinner)},
+		"two devices with overlapping messages":  {second: makeHistory(dinner), flagged: []string{"m1"}},
 		"a delete while the second window waits": {second: upload("Lunch tomorrow?", window.WaitMax, "m2"), delete: "m2"},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -43,8 +46,8 @@ func TestRacingWindowsOfOneChat(t *testing.T) {
 				uploads.Go(func() {
 					res, err := s.UploadWindow(second, tc.second)
 					if summary := res.GetSummary(); err != nil || summary == nil || summary.GetMemories() != 0 ||
-						len(summary.GetReplyable()) != 0 {
-						t.Errorf("second window = %v, %v; want an empty summary", res, err)
+						!slices.Equal(summary.GetReplyable(), tc.flagged) {
+						t.Errorf("second window = %v, %v; want a summary of no memory, flagging %q", res, err, tc.flagged)
 					}
 				})
 				synctest.Wait() // the second window has entered admission while the first is held

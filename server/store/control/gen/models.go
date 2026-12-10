@@ -74,6 +74,11 @@ type PushRegistration struct {
 	RungAt   int64
 }
 
+type Replyable struct {
+	CanonicalID string
+	MessageID   string
+}
+
 type SchemaMigration struct {
 	Version   int64
 	Name      string
@@ -167,8 +172,7 @@ type StoreSubscription struct {
 type SuggestionCache struct {
 	ID          int64
 	SpaceID     string
-	OwnerID     string
-	ChatKey     string
+	CanonicalID string
 	MessageID   string
 	Model       string
 	Prompt      string
@@ -190,14 +194,20 @@ type SuggestionOption struct {
 	CacheID  int64
 	Position int64
 	Text     string
-	Memories int64
+}
+
+type SuggestionOptionMemory struct {
+	CacheID  int64
+	Position int64
+	OwnerID  string
+	ChatKey  string
+	MemoryID string
 }
 
 type TargetRev struct {
-	OwnerID   string
-	ChatKey   string
-	MessageID string
-	Rev       int64
+	CanonicalID string
+	MessageID   string
+	Rev         int64
 }
 
 type UsageLedger struct {

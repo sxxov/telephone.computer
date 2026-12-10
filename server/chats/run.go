@@ -17,6 +17,7 @@ import (
 	"telephone.computer/server/replica"
 	controldb "telephone.computer/server/store/control/gen"
 	tenantdb "telephone.computer/server/store/tenant/gen"
+	"telephone.computer/server/suggest"
 	"telephone.computer/server/vector"
 	"telephone.computer/shared/database"
 	apiv1 "telephone.computer/shared/gen/api/v1"
@@ -132,9 +133,7 @@ func (s *Service) runWindow(ctx context.Context, w work, g authz.Grant) (outcome
 			return outcome{}, err
 		}
 	}
-	committed, err := s.commitControl(ctx, w.Tenant, w.Key, o.space, o.messages, g.At())
-	o.committed = max(o.committed, committed)
-	return o, err
+	return s.commitControl(ctx, w, o, g.At())
 }
 
 // makeMemories runs the pipeline over the window's fresh messages, unless there are none, and commits the tenant
@@ -160,7 +159,7 @@ func (s *Service) makeMemories(ctx context.Context, f *database.File, w work, g 
 			return outcome{}, err
 		}
 	}
-	o := outcome{summary: &apiv1.WindowSummary{Replyable: result.Replyable}, space: g.Space(),
+	o := outcome{summary: &apiv1.WindowSummary{}, flagged: result.Replyable, space: g.Space(),
 		messages: int64(len(fresh))}
 	err := f.Write(ctx, func(tx *sql.Tx) error {
 		q := tenantdb.New(tx)
@@ -235,30 +234,50 @@ func addMemory(ctx context.Context, q *tenantdb.Queries, w ingest.Window, result
 	return nil
 }
 
-// commitControl applies user's window keyed key once: it records the window as applied and counts its messages against
-// space's period holding at. It returns when the window's effects were applied, in Unix milliseconds: now, or the
-// first time.
-func (s *Service) commitControl(ctx context.Context, user, key, space string, messages int64, at time.Time) (int64,
-	error,
-) {
-	var committed int64
+// commitControl applies w's control effects, as its run or its receipt o made them, once: it records the window as
+// applied, counts its messages against o's Space's period holding at, and flags the messages o's classification says
+// need a reply, on the group every member shares. It returns o answering with every flag of w's messages, any member's,
+// and when the window's effects were applied, in Unix milliseconds: now, or the first time.
+func (s *Service) commitControl(ctx context.Context, w work, o outcome, at time.Time) (outcome, error) {
+	chat := suggest.Chat{Owner: w.Tenant, Key: w.ChatKey}
 	err := s.control.Write(ctx, func(tx *sql.Tx) error {
 		q := controldb.New(tx)
-		committed = readCommitTime()
-		n, err := q.CommitWindow(ctx, controldb.CommitWindowParams{UserID: user, WindowKey: key, CommittedAt: committed})
+		committed := readCommitTime()
+		n, err := q.CommitWindow(ctx, controldb.CommitWindowParams{UserID: w.Tenant, WindowKey: w.Key,
+			CommittedAt: committed})
 		if err != nil {
 			return err
 		}
 		if n == 0 {
-			committed, err = q.ReadWindowCommitted(ctx, controldb.ReadWindowCommittedParams{UserID: user, WindowKey: key})
-			return err
+			committed, err = q.ReadWindowCommitted(ctx, controldb.ReadWindowCommittedParams{UserID: w.Tenant,
+				WindowKey: w.Key})
+			if err != nil {
+				return err
+			}
+		} else {
+			start, _ := FindAdmitPeriod(at)
+			if err := q.CountSpaceUsage(ctx, controldb.CountSpaceUsageParams{
+				SpaceID: o.space, Period: start.UnixMilli(), Messages: o.messages,
+			}); err != nil {
+				return err
+			}
+			if err := suggest.MarkReplyable(ctx, tx, chat, o.flagged); err != nil {
+				return err
+			}
 		}
-		start, _ := FindAdmitPeriod(at)
-		return q.CountSpaceUsage(ctx, controldb.CountSpaceUsageParams{
-			SpaceID: space, Period: start.UnixMilli(), Messages: messages,
-		})
+		o.committed = max(o.committed, committed)
+		o.summary.Replyable, err = suggest.ListReplyable(ctx, tx, chat, listMessageIDs(w.Messages))
+		return err
 	})
-	return committed, err
+	return o, err
+}
+
+func listMessageIDs(messages []ingest.Message) []string {
+	ids := make([]string, len(messages))
+	for i, m := range messages {
+		ids[i] = m.ID
+	}
+	return ids
 }
 
 // makeRecall returns the window's ContextFn over its tenant file f: the chat's active memories, nearest query first,

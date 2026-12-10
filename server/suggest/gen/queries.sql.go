@@ -36,38 +36,71 @@ func (q *Queries) AddDependency(ctx context.Context, arg AddDependencyParams) er
 }
 
 const addOption = `-- name: AddOption :exec
-INSERT INTO suggestion_options (cache_id, position, text, memories) VALUES (?1, ?2, ?3, ?4)
+INSERT INTO suggestion_options (cache_id, position, text) VALUES (?1, ?2, ?3)
 `
 
 type AddOptionParams struct {
 	CacheID  int64
 	Position int64
 	Text     string
-	Memories int64
 }
 
 func (q *Queries) AddOption(ctx context.Context, arg AddOptionParams) error {
-	_, err := q.db.ExecContext(ctx, addOption,
+	_, err := q.db.ExecContext(ctx, addOption, arg.CacheID, arg.Position, arg.Text)
+	return err
+}
+
+const addOptionMemory = `-- name: AddOptionMemory :exec
+INSERT INTO suggestion_option_memories (cache_id, position, owner_id, chat_key, memory_id)
+VALUES (?1, ?2, ?3, ?4, ?5)
+ON CONFLICT (cache_id, position, owner_id, chat_key, memory_id) DO NOTHING
+`
+
+type AddOptionMemoryParams struct {
+	CacheID  int64
+	Position int64
+	OwnerID  string
+	ChatKey  string
+	MemoryID string
+}
+
+func (q *Queries) AddOptionMemory(ctx context.Context, arg AddOptionMemoryParams) error {
+	_, err := q.db.ExecContext(ctx, addOptionMemory,
 		arg.CacheID,
 		arg.Position,
-		arg.Text,
-		arg.Memories,
+		arg.OwnerID,
+		arg.ChatKey,
+		arg.MemoryID,
 	)
 	return err
 }
 
+const addReplyable = `-- name: AddReplyable :exec
+INSERT INTO replyable (canonical_id, message_id) VALUES (?1, ?2)
+ON CONFLICT (canonical_id, message_id) DO NOTHING
+`
+
+type AddReplyableParams struct {
+	CanonicalID string
+	MessageID   string
+}
+
+// Flags a message of a canonical chat as needing a reply; a flag already there stands.
+func (q *Queries) AddReplyable(ctx context.Context, arg AddReplyableParams) error {
+	_, err := q.db.ExecContext(ctx, addReplyable, arg.CanonicalID, arg.MessageID)
+	return err
+}
+
 const addRow = `-- name: AddRow :one
-INSERT INTO suggestion_cache (space_id, owner_id, chat_key, message_id, model, prompt, access_epoch, target_rev,
+INSERT INTO suggestion_cache (space_id, canonical_id, message_id, model, prompt, access_epoch, target_rev,
   generation, written_at)
-VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9,
-  ?10)
+VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)
 RETURNING id
 `
 
 type AddRowParams struct {
 	SpaceID     string
-	OwnerID     string
-	ChatKey     string
+	CanonicalID string
 	MessageID   string
 	Model       string
 	Prompt      string
@@ -80,8 +113,7 @@ type AddRowParams struct {
 func (q *Queries) AddRow(ctx context.Context, arg AddRowParams) (int64, error) {
 	row := q.db.QueryRowContext(ctx, addRow,
 		arg.SpaceID,
-		arg.OwnerID,
-		arg.ChatKey,
+		arg.CanonicalID,
 		arg.MessageID,
 		arg.Model,
 		arg.Prompt,
@@ -111,18 +143,17 @@ func (q *Queries) BumpChat(ctx context.Context, arg BumpChatParams) error {
 }
 
 const bumpTarget = `-- name: BumpTarget :exec
-INSERT INTO target_revs (owner_id, chat_key, message_id, rev) VALUES (?1, ?2, ?3, 1)
-ON CONFLICT (owner_id, chat_key, message_id) DO UPDATE SET rev = rev + 1
+INSERT INTO target_revs (canonical_id, message_id, rev) VALUES (?1, ?2, 1)
+ON CONFLICT (canonical_id, message_id) DO UPDATE SET rev = rev + 1
 `
 
 type BumpTargetParams struct {
-	OwnerID   string
-	ChatKey   string
-	MessageID string
+	CanonicalID string
+	MessageID   string
 }
 
 func (q *Queries) BumpTarget(ctx context.Context, arg BumpTargetParams) error {
-	_, err := q.db.ExecContext(ctx, bumpTarget, arg.OwnerID, arg.ChatKey, arg.MessageID)
+	_, err := q.db.ExecContext(ctx, bumpTarget, arg.CanonicalID, arg.MessageID)
 	return err
 }
 
@@ -130,7 +161,7 @@ const dropRow = `-- name: DropRow :exec
 DELETE FROM suggestion_cache WHERE id = ?1
 `
 
-// Deletes a row, with its dependencies and options.
+// Deletes a row, with its dependencies, its options and their memories.
 func (q *Queries) DropRow(ctx context.Context, id int64) error {
 	_, err := q.db.ExecContext(ctx, dropRow, id)
 	return err
@@ -148,6 +179,39 @@ func (q *Queries) Expire(ctx context.Context, before int64) (int64, error) {
 		return 0, err
 	}
 	return result.RowsAffected()
+}
+
+const listCanonicalID = `-- name: ListCanonicalID :many
+SELECT canonical_id FROM chats WHERE owner_id = ?1 AND chat_key = ?2
+`
+
+type ListCanonicalIDParams struct {
+	OwnerID string
+	ChatKey string
+}
+
+// The canonical id of an owner's chat, from its registration: none when it was never registered.
+func (q *Queries) ListCanonicalID(ctx context.Context, arg ListCanonicalIDParams) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, listCanonicalID, arg.OwnerID, arg.ChatKey)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var canonical_id string
+		if err := rows.Scan(&canonical_id); err != nil {
+			return nil, err
+		}
+		items = append(items, canonical_id)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listChatEpochs = `-- name: ListChatEpochs :many
@@ -199,19 +263,51 @@ func (q *Queries) ListChatEpochs(ctx context.Context, arg ListChatEpochsParams) 
 	return items, nil
 }
 
+const listCopies = `-- name: ListCopies :many
+SELECT owner_id, chat_key FROM chats WHERE canonical_id = ?1
+`
+
+type ListCopiesRow struct {
+	OwnerID string
+	ChatKey string
+}
+
+// The chats, by owner and key, that are copies of a canonical chat.
+func (q *Queries) ListCopies(ctx context.Context, canonicalID string) ([]ListCopiesRow, error) {
+	rows, err := q.db.QueryContext(ctx, listCopies, canonicalID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListCopiesRow
+	for rows.Next() {
+		var i ListCopiesRow
+		if err := rows.Scan(&i.OwnerID, &i.ChatKey); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listGeneration = `-- name: ListGeneration :many
 SELECT id, generation FROM suggestion_cache
-WHERE space_id = ?1 AND owner_id = ?2 AND chat_key = ?3 AND message_id = ?4
-  AND model = ?5 AND prompt = ?6
+WHERE space_id = ?1 AND canonical_id = ?2 AND message_id = ?3
+  AND model = ?4 AND prompt = ?5
 `
 
 type ListGenerationParams struct {
-	SpaceID   string
-	OwnerID   string
-	ChatKey   string
-	MessageID string
-	Model     string
-	Prompt    string
+	SpaceID     string
+	CanonicalID string
+	MessageID   string
+	Model       string
+	Prompt      string
 }
 
 type ListGenerationRow struct {
@@ -223,8 +319,7 @@ type ListGenerationRow struct {
 func (q *Queries) ListGeneration(ctx context.Context, arg ListGenerationParams) ([]ListGenerationRow, error) {
 	rows, err := q.db.QueryContext(ctx, listGeneration,
 		arg.SpaceID,
-		arg.OwnerID,
-		arg.ChatKey,
+		arg.CanonicalID,
 		arg.MessageID,
 		arg.Model,
 		arg.Prompt,
@@ -250,26 +345,34 @@ func (q *Queries) ListGeneration(ctx context.Context, arg ListGenerationParams) 
 	return items, nil
 }
 
-const listOptions = `-- name: ListOptions :many
-SELECT text, memories FROM suggestion_options WHERE cache_id = ?1 ORDER BY position
+const listOptionMemories = `-- name: ListOptionMemories :many
+SELECT position, owner_id, chat_key, memory_id FROM suggestion_option_memories WHERE cache_id = ?1
+ORDER BY position, owner_id, chat_key, memory_id
 `
 
-type ListOptionsRow struct {
-	Text     string
-	Memories int64
+type ListOptionMemoriesRow struct {
+	Position int64
+	OwnerID  string
+	ChatKey  string
+	MemoryID string
 }
 
-// A row's options, in order.
-func (q *Queries) ListOptions(ctx context.Context, cacheID int64) ([]ListOptionsRow, error) {
-	rows, err := q.db.QueryContext(ctx, listOptions, cacheID)
+// The memories a row's options cite, by option.
+func (q *Queries) ListOptionMemories(ctx context.Context, cacheID int64) ([]ListOptionMemoriesRow, error) {
+	rows, err := q.db.QueryContext(ctx, listOptionMemories, cacheID)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []ListOptionsRow
+	var items []ListOptionMemoriesRow
 	for rows.Next() {
-		var i ListOptionsRow
-		if err := rows.Scan(&i.Text, &i.Memories); err != nil {
+		var i ListOptionMemoriesRow
+		if err := rows.Scan(
+			&i.Position,
+			&i.OwnerID,
+			&i.ChatKey,
+			&i.MemoryID,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -283,19 +386,95 @@ func (q *Queries) ListOptions(ctx context.Context, cacheID int64) ([]ListOptions
 	return items, nil
 }
 
+const listOptions = `-- name: ListOptions :many
+SELECT position, text FROM suggestion_options WHERE cache_id = ?1 ORDER BY position
+`
+
+type ListOptionsRow struct {
+	Position int64
+	Text     string
+}
+
+// A row's options, in order.
+func (q *Queries) ListOptions(ctx context.Context, cacheID int64) ([]ListOptionsRow, error) {
+	rows, err := q.db.QueryContext(ctx, listOptions, cacheID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListOptionsRow
+	for rows.Next() {
+		var i ListOptionsRow
+		if err := rows.Scan(&i.Position, &i.Text); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listReplyable = `-- name: ListReplyable :many
+SELECT message_id FROM replyable WHERE canonical_id = ?1 AND message_id IN (/*SLICE:messages*/?)
+`
+
+type ListReplyableParams struct {
+	CanonicalID string
+	Messages    []string
+}
+
+// Which of a canonical chat's messages are flagged.
+func (q *Queries) ListReplyable(ctx context.Context, arg ListReplyableParams) ([]string, error) {
+	query := listReplyable
+	var queryParams []interface{}
+	queryParams = append(queryParams, arg.CanonicalID)
+	if len(arg.Messages) > 0 {
+		for _, v := range arg.Messages {
+			queryParams = append(queryParams, v)
+		}
+		query = strings.Replace(query, "/*SLICE:messages*/?", strings.Repeat(",?", len(arg.Messages))[1:], 1)
+	} else {
+		query = strings.Replace(query, "/*SLICE:messages*/?", "NULL", 1)
+	}
+	rows, err := q.db.QueryContext(ctx, query, queryParams...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var message_id string
+		if err := rows.Scan(&message_id); err != nil {
+			return nil, err
+		}
+		items = append(items, message_id)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listTargetRev = `-- name: ListTargetRev :many
-SELECT rev FROM target_revs WHERE owner_id = ?1 AND chat_key = ?2 AND message_id = ?3
+SELECT rev FROM target_revs WHERE canonical_id = ?1 AND message_id = ?2
 `
 
 type ListTargetRevParams struct {
-	OwnerID   string
-	ChatKey   string
-	MessageID string
+	CanonicalID string
+	MessageID   string
 }
 
 // A target's rev, once it has moved: no row is rev 0.
 func (q *Queries) ListTargetRev(ctx context.Context, arg ListTargetRevParams) ([]int64, error) {
-	rows, err := q.db.QueryContext(ctx, listTargetRev, arg.OwnerID, arg.ChatKey, arg.MessageID)
+	rows, err := q.db.QueryContext(ctx, listTargetRev, arg.CanonicalID, arg.MessageID)
 	if err != nil {
 		return nil, err
 	}
@@ -320,23 +499,22 @@ func (q *Queries) ListTargetRev(ctx context.Context, arg ListTargetRevParams) ([
 const listValidRow = `-- name: ListValidRow :many
 SELECT c.id FROM suggestion_cache AS c
 JOIN spaces AS s ON s.id = c.space_id
-WHERE c.space_id = ?1 AND c.owner_id = ?2 AND c.chat_key = ?3 AND c.message_id = ?4
-  AND c.model = ?5 AND c.prompt = ?6
+WHERE c.space_id = ?1 AND c.canonical_id = ?2 AND c.message_id = ?3
+  AND c.model = ?4 AND c.prompt = ?5
   AND c.access_epoch = s.access_epoch
   AND c.target_rev = coalesce((SELECT t.rev FROM target_revs AS t
-    WHERE t.owner_id = c.owner_id AND t.chat_key = c.chat_key AND t.message_id = c.message_id), 0)
+    WHERE t.canonical_id = c.canonical_id AND t.message_id = c.message_id), 0)
   AND NOT EXISTS (SELECT 1 FROM suggestion_dependencies AS d
     LEFT JOIN chat_epochs AS e ON e.owner_id = d.owner_id AND e.chat_key = d.chat_key
     WHERE d.cache_id = c.id AND d.chat_epoch != coalesce(e.epoch, 0))
 `
 
 type ListValidRowParams struct {
-	SpaceID   string
-	OwnerID   string
-	ChatKey   string
-	MessageID string
-	Model     string
-	Prompt    string
+	SpaceID     string
+	CanonicalID string
+	MessageID   string
+	Model       string
+	Prompt      string
 }
 
 // A key's row while it is valid (RFC 7.6): the Space's access epoch, the target's rev and the epoch of every chat it
@@ -344,8 +522,7 @@ type ListValidRowParams struct {
 func (q *Queries) ListValidRow(ctx context.Context, arg ListValidRowParams) ([]int64, error) {
 	rows, err := q.db.QueryContext(ctx, listValidRow,
 		arg.SpaceID,
-		arg.OwnerID,
-		arg.ChatKey,
+		arg.CanonicalID,
 		arg.MessageID,
 		arg.Model,
 		arg.Prompt,
