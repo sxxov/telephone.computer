@@ -66,7 +66,7 @@ func makeLinkRun(ctx context.Context, flow, network string, br *bridgev2.Bridge,
 // run runs the link's process on this goroutine alone, from its first step to its last: it waits with the connector
 // while a step displays something, takes the values SubmitLinkStep accepts while a step asks for them, and ends the
 // process once the link fails or is canceled. Every error the connector returns ends the link, as bridgev2's
-// provisioning treats them, and log says so.
+// provisioning treats them, and the service's log says so.
 func (r *linkRun) run(s *Service) {
 	var step *bridgev2.LoginStep
 	var err error
@@ -101,8 +101,7 @@ func (r *linkRun) run(s *Service) {
 			if ul := step.CompleteParams.UserLogin; ul != nil {
 				login = ul.ID
 			}
-			key := canon.FormatAccountKey(r.network, string(login))
-			if err := s.unlinkAccount(context.WithoutCancel(r.ctx), r.bridge, r.store, key); err != nil {
+			if err := s.unlinkAccount(context.WithoutCancel(r.ctx), r.bridge, r.store, login); err != nil {
 				s.log.ErrorContext(r.ctx, "a late link was not erased", logging.Attr.LogErrClass(err))
 			}
 			return
