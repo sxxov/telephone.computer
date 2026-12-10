@@ -342,13 +342,13 @@ func (i *intent) DeleteRoom(ctx context.Context, room id.RoomID, puppetsOnly boo
 	var staged []string
 	unlinked := false
 	err := i.c.store.Read(ctx, func(q *coredb.Queries) error {
-		login, err := q.ReadChatLogin(ctx, chat)
+		account, err := q.ReadChatAccount(ctx, chat)
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil
 		} else if err != nil {
 			return err
 		}
-		if unlinked = !i.c.holdsLogin(networkid.UserLoginID(login)); unlinked {
+		if unlinked = !i.c.holdsLogin(networkid.UserLoginID(account.LoginID)); unlinked {
 			staged, err = readStagedNames(ctx, q, chat)
 		}
 		return err

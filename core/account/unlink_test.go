@@ -75,17 +75,22 @@ func startUnlinking(t testing.TB, chats int) *linkedBridge {
 		service: New(func() (*bridgev2.Bridge, error) { return br.Bridge, nil },
 			func() (*store.Store, error) { return s, nil }, logging.New(io.Discard))}
 	for n := range chats {
-		portal, err := br.GetPortalByKey(ctx, u.makePortalKey(n))
-		if err != nil {
-			t.Fatal(err)
-		}
-		if err := portal.CreateMatrixRoom(ctx, u.login, &bridgev2.ChatInfo{Name: new("a chat"),
-			Members: &bridgev2.ChatMemberList{IsFull: true}}); err != nil {
-			t.Fatal(err)
-		}
+		makePortalRoom(t, u.login, u.makePortalKey(n))
 	}
 	u.login.BridgeState.Send(status.BridgeState{StateEvent: status.StateConnected})
 	return u
+}
+
+func makePortalRoom(t testing.TB, login *bridgev2.UserLogin, key networkid.PortalKey) {
+	ctx := t.Context()
+	portal, err := login.Bridge.GetPortalByKey(ctx, key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := portal.CreateMatrixRoom(ctx, login, &bridgev2.ChatInfo{Name: new("a chat"),
+		Members: &bridgev2.ChatMemberList{IsFull: true}}); err != nil {
+		t.Fatal(err)
+	}
 }
 
 // makePortalKey is the key of the account's nth chat, a direct chat of its own.
@@ -137,12 +142,24 @@ func TestUnlinkLogsOutThroughBridgev2AndLeavesNoRowBehind(t *testing.T) {
 		"unlinked": {want: left{loggedOut: 1}, unlink: func(t *testing.T, u *linkedBridge) {
 			unlink(t, u, string(u.login.ID))
 		}},
-		"logged out before its erase": {want: left{portal: true, loggedOut: 1},
+		"logged out before portal cleanup": {want: left{accounts: 1, loggedOut: 1},
 			unlink: func(t *testing.T, u *linkedBridge) {
-				u.login.Delete(t.Context(), status.BridgeState{StateEvent: status.StateLoggedOut},
+				ctx := t.Context()
+				other, err := u.login.User.NewLogin(ctx, &database.UserLogin{ID: "other"}, nil)
+				if err != nil {
+					t.Fatal(err)
+				}
+				key := networkid.PortalKey{ID: u.makePortalKey(0).ID, Receiver: other.ID}
+				makePortalRoom(t, other, key)
+
+				u.login.Delete(ctx, status.BridgeState{StateEvent: status.StateLoggedOut},
 					bridgev2.DeleteOpts{LogoutRemote: true, DontCleanupRooms: true})
 				synctest.Wait()
 				unlink(t, u, string(u.login.ID))
+				portal, err := u.bridge.GetExistingPortalByKey(ctx, key)
+				if err != nil || portal == nil || portal.MXID == "" {
+					t.Fatalf("the other account's room must survive the retry: %v", err)
+				}
 			}},
 		"an unknown key": {want: left{portal: true, chat: true, accounts: 1}, unlink: func(t *testing.T, u *linkedBridge) {
 			unlink(t, u, "another")
@@ -184,14 +201,7 @@ func TestUnlinkKeepsTheSharedGroupsCanonicalIDForTheRemainingAccount(t *testing.
 			t.Fatal(err)
 		}
 		for _, login := range []*bridgev2.UserLogin{u.login, other} {
-			portal, err := u.bridge.GetPortalByKey(ctx, networkid.PortalKey{ID: sharedGroup, Receiver: login.ID})
-			if err != nil {
-				t.Fatal(err)
-			}
-			if err := portal.CreateMatrixRoom(ctx, login, &bridgev2.ChatInfo{Name: new("A shared group"),
-				Members: &bridgev2.ChatMemberList{IsFull: true}}); err != nil {
-				t.Fatal(err)
-			}
+			makePortalRoom(t, login, networkid.PortalKey{ID: sharedGroup, Receiver: login.ID})
 		}
 		synctest.Wait()
 		want := canon.FormatCanonicalID("testnet", string(u.login.ID), string(sharedGroup), true)

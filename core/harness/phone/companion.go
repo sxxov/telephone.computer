@@ -112,7 +112,9 @@ func (c *linkedCompanion) send(transport *noiseTransport, attrs waBinary.Attrs, 
 func (s *Server) ListCompanions() []types.JID {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return slices.SortedFunc(maps.Keys(s.companions), func(a, b types.JID) int { return strings.Compare(a.String(), b.String()) })
+	return slices.SortedFunc(maps.Keys(s.companions), func(a, b types.JID) int {
+		return strings.Compare(a.String(), b.String())
+	})
 }
 
 // removeCompanion answers the query in which the companion on device's socket asks to be removed, as whatsmeow's

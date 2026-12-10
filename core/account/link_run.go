@@ -4,7 +4,6 @@ import (
 	"context"
 	"crypto/rand"
 	"errors"
-	"log/slog"
 	"strconv"
 	"sync"
 	"time"
@@ -68,7 +67,7 @@ func makeLinkRun(ctx context.Context, flow, network string, br *bridgev2.Bridge,
 // while a step displays something, takes the values SubmitLinkStep accepts while a step asks for them, and ends the
 // process once the link fails or is canceled. Every error the connector returns ends the link, as bridgev2's
 // provisioning treats them, and log says so.
-func (r *linkRun) run(log *slog.Logger) {
+func (r *linkRun) run(s *Service) {
 	var step *bridgev2.LoginStep
 	var err error
 	if params, ok := r.process.(bridgev2.LoginProcessWithParams); ok {
@@ -88,7 +87,7 @@ func (r *linkRun) run(log *slog.Logger) {
 				step, err = nil, r.ctx.Err()
 			}
 		case failed:
-			log.WarnContext(r.ctx, "a link failed", logging.Attr.LogErrClass(err))
+			s.log.WarnContext(r.ctx, "a link failed", logging.Attr.LogErrClass(err))
 			r.process.Cancel()
 			return
 		case canceled:
@@ -102,8 +101,9 @@ func (r *linkRun) run(log *slog.Logger) {
 			if ul := step.CompleteParams.UserLogin; ul != nil {
 				login = ul.ID
 			}
-			if err := unlinkAccount(context.WithoutCancel(r.ctx), r.bridge, r.store, login); err != nil {
-				log.ErrorContext(r.ctx, "a late link was not erased", logging.Attr.LogErrClass(err))
+			key := canon.FormatAccountKey(r.network, string(login))
+			if err := s.unlinkAccount(context.WithoutCancel(r.ctx), r.bridge, r.store, key); err != nil {
+				s.log.ErrorContext(r.ctx, "a late link was not erased", logging.Attr.LogErrClass(err))
 			}
 			return
 		case completed:

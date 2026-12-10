@@ -87,7 +87,7 @@ func (s *Service) StartLink(ctx context.Context, req *corev1.StartLinkRequest) (
 	s.runs.addRun(r)
 	go func() {
 		defer s.runs.running.Done()
-		r.run(s.log)
+		r.run(s)
 	}()
 	return &corev1.StartLinkResponse{LinkKey: r.key}, nil
 }

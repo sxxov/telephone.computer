@@ -168,7 +168,7 @@ func TestARunFailsWhenItsConnectorCannotGoOn(t *testing.T) {
 				r := makeRun(t, s)
 				ran := make(chan struct{})
 				go func() {
-					r.run(logging.New(log))
+					r.run(&Service{log: logging.New(log)})
 					close(ran)
 				}()
 				if tc.timeout {

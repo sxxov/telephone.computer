@@ -51,7 +51,8 @@ func TestUnlinkErasesTheAccountAndThePhoneForgetsTheDevice(t *testing.T) {
 			t.Fatal(err)
 		}
 		synctest.Wait() // the account connects again
-		if err := server.ServePhoneMessage(handset.FindCompanion(), makePhoneMessage("texted", sink.Sentinel, "")); err != nil {
+		texted := makePhoneMessage("texted", sink.Sentinel, "")
+		if err := server.ServePhoneMessage(handset.FindCompanion(), texted); err != nil {
 			t.Fatal(err)
 		}
 		synctest.Wait()

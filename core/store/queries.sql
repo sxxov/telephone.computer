@@ -334,10 +334,6 @@ SELECT EXISTS (
 -- name: ListStagedSends :many
 SELECT media_json FROM message WHERE rowid IN (SELECT message_rowid FROM outbox) AND media_json <> '';
 
--- ReadChatLogin returns the login id of a chat's account.
--- name: ReadChatLogin :one
-SELECT a.login_id FROM chat AS c JOIN account AS a ON a.id = c.account_id WHERE c.id = @chat_id;
-
 -- ListChatStagedSends is ListStagedSends for one chat's sends, read in the chat's erase: the erase cascades their
 -- outbox rows, and their staged files go once it commits.
 -- name: ListChatStagedSends :many

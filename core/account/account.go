@@ -6,6 +6,7 @@ package account
 
 import (
 	"log/slog"
+	"sync"
 
 	"maunium.net/go/mautrix/bridgev2"
 
@@ -25,6 +26,8 @@ type Service struct {
 	log       *slog.Logger
 	// runs is the link runs in progress, which StartLink starts: in memory alone.
 	runs linkRuns
+	// unlinkMu prevents a retry from cleaning up portals while the first logout is still deleting them.
+	unlinkMu sync.Mutex
 }
 
 func New(loadBridge func() (*bridgev2.Bridge, error), loadStore func() (*store.Store, error), log *slog.Logger,

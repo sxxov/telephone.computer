@@ -2315,18 +2315,6 @@ func (q *Queries) ReadChatKind(ctx context.Context, id int64) (string, error) {
 	return kind, err
 }
 
-const readChatLogin = `-- name: ReadChatLogin :one
-SELECT a.login_id FROM chat AS c JOIN account AS a ON a.id = c.account_id WHERE c.id = ?1
-`
-
-// ReadChatLogin returns the login id of a chat's account.
-func (q *Queries) ReadChatLogin(ctx context.Context, chatID int64) (string, error) {
-	row := q.db.QueryRowContext(ctx, readChatLogin, chatID)
-	var login_id string
-	err := row.Scan(&login_id)
-	return login_id, err
-}
-
 const readChatPostingRights = `-- name: ReadChatPostingRights :one
 SELECT membership, message_level, own_level FROM chat WHERE id = ?
 `
