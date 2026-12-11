@@ -89,16 +89,21 @@ func (f *File) Read(ctx context.Context, fn func(*sql.Tx) error) error {
 	return Read(ctx, f.readers, fn)
 }
 
-// ErrCheckpointBusy is why Checkpoint did not finish: a reader or a writer held the WAL past the busy timeout. What
-// committed stands, and a later Checkpoint copies it.
+// ErrCheckpointBusy is why CheckpointWAL did not finish: a reader or a writer held the WAL past the busy timeout. What
+// committed stands, and a later checkpoint copies it.
 var ErrCheckpointBusy = errors.New("database: a reader or a writer held the WAL, so the checkpoint did not finish")
 
 // Checkpoint copies every commit in the WAL into the file and truncates the WAL to nothing, on the writer
-// (wal_checkpoint(TRUNCATE)), so no frame written before a later delete stays on disk beside the file. It waits for
-// the writer's transaction before it, and for readers within the busy timeout; ErrCheckpointBusy if they outlast it.
+// (CheckpointWAL), so no frame written before a later delete stays on disk beside the file.
 func (f *File) Checkpoint(ctx context.Context) error {
+	return CheckpointWAL(ctx, f.writer)
+}
+
+// CheckpointWAL checkpoints a SQLite WAL into its database and truncates it. If a reader or writer outlasts the
+// connection's busy timeout, it returns ErrCheckpointBusy.
+func CheckpointWAL(ctx context.Context, db *sql.DB) error {
 	var busy, frames, copied int
-	if err := f.writer.QueryRowContext(ctx, "PRAGMA wal_checkpoint(TRUNCATE)").Scan(&busy, &frames, &copied); err != nil {
+	if err := db.QueryRowContext(ctx, "PRAGMA wal_checkpoint(TRUNCATE)").Scan(&busy, &frames, &copied); err != nil {
 		return err
 	}
 	if busy != 0 {
