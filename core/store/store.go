@@ -145,20 +145,6 @@ func (s *Store) FindAccountLogin(ctx context.Context, network, accountKey string
 	return found, err
 }
 
-// ReadAccountState returns the last bridge state recorded for an account, or empty if it has reported none.
-func (s *Store) ReadAccountState(ctx context.Context, network, loginID string) (string, error) {
-	var state string
-	err := s.Read(ctx, func(q *coredb.Queries) error {
-		account, err := q.FindAccount(ctx, coredb.FindAccountParams{Network: network, LoginID: loginID})
-		state = account.State
-		if errors.Is(err, sql.ErrNoRows) {
-			return nil
-		}
-		return err
-	})
-	return state, err
-}
-
 // DeleteAccount removes an unlinked account's row, its chats and messages, and the people no other account's chats
 // name, then truncates the WAL.
 func (s *Store) DeleteAccount(ctx context.Context, network, loginID string) error {

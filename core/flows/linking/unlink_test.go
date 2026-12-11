@@ -150,7 +150,7 @@ func TestAnOfflineUnlinkScrubsOnlyItsOwnAccount(t *testing.T) {
 		}
 
 		path := filepath.Join(data, "networks", network.Connector.GetName().NetworkID+".sqlite")
-		db := openUnlinkDatabase(t, path)
+		db := openNetworkFile(t, path)
 		kept, err := server.KeepMediaHistory(history, notice.Message.GetProtocolMessage().GetHistorySyncNotification())
 		if err != nil {
 			t.Fatal(err)
@@ -217,6 +217,49 @@ func TestAnOfflineUnlinkScrubsOnlyItsOwnAccount(t *testing.T) {
 	})
 }
 
+func TestUnlinkAfterBackgroundAnswersHereOnlyOnEveryAttempt(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		server := phone.New(t)
+		handset := server.AddPhone(user)
+		data := t.TempDir()
+		c := launch.StartCore(t, whatsapp.New(), server, data)
+		done := app.LinkByCode(t, c.Services.Account, "Pairing code", user, handset.EnterPairingCode)
+		synctest.Wait()
+		if err := c.Close(); err != nil {
+			t.Fatal(err)
+		}
+		c = launch.StartCore(t, whatsapp.New(), server, data)
+		defer func() {
+			if err := c.Close(); err != nil {
+				t.Error(err)
+			}
+		}()
+		if _, err := c.Services.Lifecycle.Foreground(t.Context(), &corev1.ForegroundRequest{}); err != nil {
+			t.Fatal(err)
+		}
+		synctest.Wait()
+		if _, err := c.Services.Lifecycle.Background(t.Context(), &corev1.BackgroundRequest{}); err != nil {
+			t.Fatal(err)
+		}
+		synctest.Wait()
+
+		req := &corev1.UnlinkRequest{AccountKey: done.GetKind().GetComplete().GetAccountKey()}
+		for attempt := range 2 {
+			unlinked, err := c.Services.Account.Unlink(t.Context(), req)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got, want := unlinked.GetOutcome(), corev1.UnlinkOutcome_UNLINK_OUTCOME_UNLINKED_HERE_ONLY; got != want {
+				t.Errorf("unlink attempt %d answered %v, want %v", attempt+1, got, want)
+			}
+		}
+		if listed := len(server.ListCompanions()); listed != 1 {
+			t.Errorf("the phone lists %d devices after unlink, want its companion still listed", listed)
+		}
+	})
+}
+
 func checkNetworkFiles(t *testing.T, path string, identity []byte, present bool) {
 	file, err := os.ReadFile(path)
 	if err != nil {
@@ -242,7 +285,7 @@ func checkNetworkFiles(t *testing.T, path string, identity []byte, present bool)
 	}
 }
 
-func openUnlinkDatabase(t *testing.T, path string) *dbutil.Database {
+func openNetworkFile(t *testing.T, path string) *dbutil.Database {
 	sqlite, err := store.OpenNetwork(path)
 	if err != nil {
 		t.Fatal(err)

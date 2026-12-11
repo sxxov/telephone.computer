@@ -5,6 +5,7 @@
 package account
 
 import (
+	"database/sql"
 	"log/slog"
 	"sync"
 
@@ -19,8 +20,8 @@ type Service struct {
 	// UnimplementedAccountService fails each method Service does not define with errors.ErrUnsupported, so an app sees
 	// the gap at once.
 	corev1.UnimplementedAccountService
-	// loadBridge returns the network's bridge, or the lifecycle's ErrNotStarted while there is none.
-	loadBridge func() (*bridgev2.Bridge, error)
+	// loadBridge returns the network's bridge and its file, or the lifecycle's ErrNotStarted while there is none.
+	loadBridge func() (*bridgev2.Bridge, *sql.DB, error)
 	// loadStore returns core.sqlite, or the lifecycle's ErrNotStarted before Start.
 	loadStore func() (*store.Store, error)
 	log       *slog.Logger
@@ -30,7 +31,7 @@ type Service struct {
 	unlinkMu sync.Mutex
 }
 
-func New(loadBridge func() (*bridgev2.Bridge, error), loadStore func() (*store.Store, error), log *slog.Logger,
+func New(loadBridge func() (*bridgev2.Bridge, *sql.DB, error), loadStore func() (*store.Store, error), log *slog.Logger,
 ) *Service {
 	return &Service{loadBridge: loadBridge, loadStore: loadStore, log: log}
 }

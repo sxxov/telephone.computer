@@ -56,7 +56,8 @@ func startUnlinking(t testing.TB, chats int) *linkedBridge {
 	testnet := &network.Connector{ID: "testnet", Groups: []networkid.PortalID{sharedGroup},
 		Client: func(*bridgev2.UserLogin) bridgev2.NetworkAPI { return chatter{client} }}
 	matrix := bridge.New(s, t.TempDir(), logging.New(io.Discard)).SetIsShared(testnet.IsShared)
-	built, err := bridge.Build(network.Database.Open(t), matrix, testnet, bridge.BuildConfig(), logging.New(io.Discard))
+	db := network.Database.Open(t)
+	built, err := bridge.Build(db, matrix, testnet, bridge.BuildConfig(), logging.New(io.Discard))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -72,7 +73,7 @@ func startUnlinking(t testing.TB, chats int) *linkedBridge {
 		}
 	})
 	u := &linkedBridge{store: s, bridge: br.Bridge, login: br.Accounts[0], client: client,
-		service: New(func() (*bridgev2.Bridge, error) { return br.Bridge, nil },
+		service: New(func() (*bridgev2.Bridge, *sql.DB, error) { return br.Bridge, db, nil },
 			func() (*store.Store, error) { return s, nil }, logging.New(io.Discard))}
 	for n := range chats {
 		makePortalRoom(t, u.login, u.makePortalKey(n))

@@ -7,6 +7,7 @@ package lifecycle
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -76,7 +77,7 @@ type Service struct {
 	// and a failed probe or a new network resets every connection. It is nil while the core links no network. Nothing
 	// the bridge calls back, the Matrix side's handlers and the accounts' bridge states among them, makes or waits on a
 	// lifecycle call: the lifecycle calls the bridge while it has its turn, so that call would wait on itself.
-	bridge atomic.Pointer[bridgev2.Bridge]
+	bridge atomic.Pointer[loadedBridge]
 	// matrix is the bridge's Matrix side, which keeps each chat's history (bridge.History) and holds each account's
 	// sends while the lifecycle has it disconnected (holdOutbox): nil while bridge is, and for a bridge built over
 	// another Matrix side.
@@ -182,12 +183,12 @@ func (l *Service) Start(ctx context.Context, req *corev1.StartRequest) (*corev1.
 	}
 	l.devKey.Store(new(req.GetDevSignInKey()))
 	if l.network != nil {
-		br, matrix, err := bridge.Open(ctx, req.GetDataDirectory(), s, l.network, l.log)
+		br, matrix, db, err := bridge.Open(ctx, req.GetDataDirectory(), s, l.network, l.log)
 		if err != nil {
 			l.log.ErrorContext(ctx, "the network bridge could not start", logging.Attr.LogErrClass(errors.Join(err, s.Close())))
 			return nil, errors.New("start: the network bridge could not start")
 		}
-		l.bridge.Store(br)
+		l.bridge.Store(&loadedBridge{Bridge: br, database: db})
 		l.matrix.Store(matrix)
 	}
 	if client != nil {
@@ -211,7 +212,7 @@ func (l *Service) Close(closeLinks func()) error {
 	if l.network != nil {
 		l.matrix.Store(nil)
 		if br := l.bridge.Swap(nil); br != nil {
-			bridge.Stop(br)
+			bridge.Stop(br.Bridge)
 		}
 		l.connected = false
 	} else if l.connected {
@@ -222,6 +223,12 @@ func (l *Service) Close(closeLinks func()) error {
 		return s.Close()
 	}
 	return nil
+}
+
+type loadedBridge struct {
+	*bridgev2.Bridge
+	// database is the handle the core opened, paired with the bridge that closes it.
+	database *sql.DB
 }
 
 // ListNetworkNames returns each network the core runs, by its id, named by its connector (bridgev2's BridgeName): the
@@ -238,11 +245,17 @@ func (l *Service) ListNetworkNames() map[string]string {
 // LoadBridge returns the network's bridge, or ErrNotStarted while there is none: before Start, and in a build without
 // a network.
 func (l *Service) LoadBridge() (*bridgev2.Bridge, error) {
+	br, _, err := l.LoadBridgeAndDatabase()
+	return br, err
+}
+
+// LoadBridgeAndDatabase pairs the bridge with the handle the core opened so Unlink can checkpoint the network file.
+func (l *Service) LoadBridgeAndDatabase() (*bridgev2.Bridge, *sql.DB, error) {
 	br := l.bridge.Load()
 	if br == nil {
-		return nil, ErrNotStarted
+		return nil, nil, ErrNotStarted
 	}
-	return br, nil
+	return br.Bridge, br.database, nil
 }
 
 // LoadStore returns core.sqlite, or ErrNotStarted before Start.

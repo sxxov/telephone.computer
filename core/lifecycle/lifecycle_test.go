@@ -199,7 +199,7 @@ func startLifecycle(db *sql.DB, host corev1.PlatformHostService, transport http.
 		return nil, nil, err
 	}
 	c := New(host, transport, nil, logging.New(io.Discard))
-	c.bridge.Store(br.Bridge)
+	c.bridge.Store(&loadedBridge{Bridge: br.Bridge})
 	c.probe = func(ctx context.Context, ul *bridgev2.UserLogin) error { return findClient(ul).probe(ctx) }
 	c.findPushAccount = func(reference string) *bridgev2.UserLogin {
 		for _, ul := range br.GetAllCachedUserLogins() {

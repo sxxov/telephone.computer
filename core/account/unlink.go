@@ -2,6 +2,7 @@ package account
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"slices"
 
@@ -17,7 +18,7 @@ import (
 // Unlink unlinks the account req names. The unlink continues if the caller cancels. An account whose logout was
 // interrupted can still be found by its key until the core store erase commits.
 func (s *Service) Unlink(ctx context.Context, req *corev1.UnlinkRequest) (*corev1.UnlinkResponse, error) {
-	br, err := s.loadBridge()
+	br, db, err := s.loadBridge()
 	if err != nil {
 		return nil, err
 	}
@@ -36,7 +37,7 @@ func (s *Service) Unlink(ctx context.Context, req *corev1.UnlinkRequest) (*corev
 		}
 		login = networkid.UserLoginID(found)
 	}
-	outcome, err := s.unlinkAccount(ctx, br, st, login)
+	outcome, err := s.unlinkAccount(ctx, br, db, st, login)
 	if err != nil {
 		return nil, err
 	}
@@ -45,25 +46,21 @@ func (s *Service) Unlink(ctx context.Context, req *corev1.UnlinkRequest) (*corev
 
 // unlinkAccount gives bridgev2 the login so it can ask the network to forget this device and clean up its portals.
 // One core.sqlite erase then takes the account's rows and the people only its chats named.
-func (s *Service) unlinkAccount(ctx context.Context, br *bridgev2.Bridge, st *store.Store,
+func (s *Service) unlinkAccount(ctx context.Context, br *bridgev2.Bridge, db *sql.DB, st *store.Store,
 	login networkid.UserLoginID,
 ) (corev1.UnlinkOutcome, error) {
 	s.unlinkMu.Lock()
 	defer s.unlinkMu.Unlock()
 
+	outcome := corev1.UnlinkOutcome_UNLINK_OUTCOME_UNLINKED_HERE_ONLY
 	if login == "" {
 		// A failed checkpoint may have left frames from an unlink whose core rows are already gone.
-		return corev1.UnlinkOutcome_UNLINK_OUTCOME_UNSPECIFIED, bridge.CheckpointNetworkWAL(ctx, br)
+		return outcome, store.CheckpointNetworkWAL(ctx, db)
 	}
 	network := br.Network.GetName().NetworkID
-	outcome := corev1.UnlinkOutcome_UNLINK_OUTCOME_UNLINKED_HERE_ONLY
 	if ul := br.GetCachedUserLoginByID(login); ul != nil {
-		state, err := st.ReadAccountState(ctx, network, string(login))
-		if err != nil {
-			return corev1.UnlinkOutcome_UNLINK_OUTCOME_UNSPECIFIED, err
-		}
 		// LogoutRemote has no result. A connection can still drop before the request reaches the network.
-		if state == string(status.StateConnected) {
+		if bridge.IsLoginConnected(ul) {
 			outcome = corev1.UnlinkOutcome_UNLINK_OUTCOME_UNLINKED
 		}
 		ul.Delete(ctx, status.BridgeState{StateEvent: status.StateLoggedOut},
@@ -72,7 +69,7 @@ func (s *Service) unlinkAccount(ctx context.Context, br *bridgev2.Bridge, st *st
 		return corev1.UnlinkOutcome_UNLINK_OUTCOME_UNSPECIFIED, err
 	}
 	err := st.DeleteAccount(ctx, network, string(login))
-	return outcome, errors.Join(err, bridge.CheckpointNetworkWAL(ctx, br))
+	return outcome, errors.Join(err, store.CheckpointNetworkWAL(ctx, db))
 }
 
 // deleteLoggedOutPortals finishes cleanup if logout deleted the login before its portals. Their room IDs must go

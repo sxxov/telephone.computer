@@ -54,7 +54,8 @@ func startLinking(t *testing.T, log io.Writer, process func() bridgev2.LoginProc
 	testnet := &network.Connector{ID: "testnet", Flows: []bridgev2.LoginFlow{{ID: "code", Name: "Pairing code",
 		Description: "Type a code into the app"}}, Link: func(string) bridgev2.LoginProcess { return process() },
 		Client: func(*bridgev2.UserLogin) bridgev2.NetworkAPI { return &remote{} }}
-	built, err := bridge.Build(network.Database.Open(t), bridge.New(s, t.TempDir(), logging.New(io.Discard)), testnet,
+	db := network.Database.Open(t)
+	built, err := bridge.Build(db, bridge.New(s, t.TempDir(), logging.New(io.Discard)), testnet,
 		bridge.BuildConfig(), logging.New(io.Discard))
 	if err != nil {
 		t.Fatal(err)
@@ -63,7 +64,8 @@ func startLinking(t *testing.T, log io.Writer, process func() bridgev2.LoginProc
 	if err != nil {
 		t.Fatal(err)
 	}
-	c := New(func() (*bridgev2.Bridge, error) { return br.Bridge, nil }, func() (*store.Store, error) { return s, nil },
+	c := New(func() (*bridgev2.Bridge, *sql.DB, error) { return br.Bridge, db, nil },
+		func() (*store.Store, error) { return s, nil },
 		logging.New(log))
 	return c, func() {
 		c.Close()
@@ -466,7 +468,7 @@ func TestAnAccountLinkedAfterItsLinkEndedIsKeptOnlyIfTheUserDidNotCancelIt(t *te
 				s.deaf = true
 				c, stop := startLinking(t, io.Discard, func() bridgev2.LoginProcess { return s })
 				defer stop()
-				br, err := c.loadBridge()
+				br, _, err := c.loadBridge()
 				if err != nil {
 					t.Fatal(err)
 				}

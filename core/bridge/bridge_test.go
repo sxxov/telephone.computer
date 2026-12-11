@@ -278,7 +278,7 @@ func TestABridgeOpenedOverANetworkSharesWhatTheNetworkShares(t *testing.T) {
 		s := coreSQLite.Open(t)
 		testnet := &network.Connector{ID: testNetwork, Groups: groups,
 			Client: func(*bridgev2.UserLogin) bridgev2.NetworkAPI { return client{&world{}} }}
-		br, matrix, err := Open(ctx, t.TempDir(), s,
+		br, matrix, _, err := Open(ctx, t.TempDir(), s,
 			&Network{Connector: testnet, Config: BuildConfig(), IsShared: testnet.IsShared}, logging.New(io.Discard))
 		if err != nil {
 			t.Fatal(err)

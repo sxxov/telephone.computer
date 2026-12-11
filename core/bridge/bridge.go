@@ -49,9 +49,7 @@ type Connector struct {
 	store  *store.Store
 	log    *slog.Logger
 	bridge *bridgev2.Bridge
-	// Keep the original handle for SQLite maintenance without reaching into the upstream database.
-	networkDB *sql.DB
-	dial      *exhttp.ClientSettings
+	dial   *exhttp.ClientSettings
 	// turn is the outbox's door (runInTurn): it holds when the next send may go, and a dispatch takes it while it runs.
 	turn chan time.Time
 	// holds is, per login, whether the outbox holds its sends until it connects.
@@ -534,23 +532,23 @@ type Network struct {
 type Probe func(ctx context.Context, login *bridgev2.UserLogin) error
 
 // Open opens the network's own database under dir and loads its existing logins, which the lifecycle connects, and
-// returns the bridge with its Matrix side over s.
+// returns the bridge with its Matrix side over s and the original SQL handle for SQLite maintenance.
 func Open(ctx context.Context, dir string, s *store.Store, network *Network, log *slog.Logger) (*bridgev2.Bridge,
-	*Connector, error,
+	*Connector, *sql.DB, error,
 ) {
 	networks := filepath.Join(dir, "networks")
 	if err := os.MkdirAll(networks, 0700); err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	name := network.Connector.GetName().NetworkID
 	db, err := store.OpenNetwork(filepath.Join(networks, name+".sqlite"))
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	// The files the user sends wait here until they leave the outbox (OutboxFile).
 	sending := filepath.Join(dir, "sending")
 	if err := os.MkdirAll(sending, 0700); err != nil {
-		return nil, nil, errors.Join(err, db.Close())
+		return nil, nil, nil, errors.Join(err, db.Close())
 	}
 	matrix := New(s, sending, log).SetHistory(network.History).SetLiveState(network.Live).SetIsShared(network.IsShared)
 	if network.Dial != nil {
@@ -558,16 +556,16 @@ func Open(ctx context.Context, dir string, s *store.Store, network *Network, log
 	}
 	br, err := Build(db, matrix, network.Connector, network.Config, log)
 	if err != nil {
-		return nil, nil, errors.Join(err, db.Close())
+		return nil, nil, nil, errors.Join(err, db.Close())
 	}
 	ctx = br.Log.WithContext(ctx)
 	if err := br.StartConnectors(ctx); err != nil {
 		Stop(br)
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	if _, err := br.GetUsersToStart(ctx); err != nil {
 		Stop(br)
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	// What bridgev2's Start does after it starts the logins, which the lifecycle connects instead: the backfill queue,
 	// which StartLogins alone starts, until the bridge stops; then the post-start pass, on the bridge's own context,
@@ -576,10 +574,5 @@ func Open(ctx context.Context, dir string, s *store.Store, network *Network, log
 	go br.RunBackfillQueue()
 	go matrix.RunHistory(br.BackgroundCtx)
 	go br.PostStart(br.BackgroundCtx)
-	return br, matrix, nil
-}
-
-// CheckpointNetworkWAL uses the handle the core opened, before handing its ownership to bridgev2.
-func CheckpointNetworkWAL(ctx context.Context, br *bridgev2.Bridge) error {
-	return store.CheckpointNetworkWAL(ctx, br.Matrix.(*Connector).networkDB)
+	return br, matrix, db, nil
 }

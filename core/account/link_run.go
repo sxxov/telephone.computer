@@ -3,6 +3,7 @@ package account
 import (
 	"context"
 	"crypto/rand"
+	"database/sql"
 	"errors"
 	"strconv"
 	"sync"
@@ -34,6 +35,7 @@ type linkRun struct {
 	key, flow string
 	network   string // the connector's network id, which names the account it links
 	bridge    *bridgev2.Bridge
+	database  *sql.DB
 	store     *store.Store // core.sqlite, which an account the user unlinked is erased from
 	process   bridgev2.LoginProcess
 	ctx       context.Context // ends when the link is canceled or its time runs out
@@ -53,14 +55,13 @@ type linkRun struct {
 	changed chan struct{}
 }
 
-// makeLinkRun makes the run of process, a link on flow through the connector of network over br and st, whose time runs
-// out linkLife after it starts unless the bridge stops first, when ctx ends.
-func makeLinkRun(ctx context.Context, flow, network string, br *bridgev2.Bridge, st *store.Store,
+// makeLinkRun binds the run to the bridge's lifetime. It keeps both stores in case the user cancels as the link completes.
+func makeLinkRun(ctx context.Context, flow, network string, br *bridgev2.Bridge, db *sql.DB, st *store.Store,
 	process bridgev2.LoginProcess,
 ) *linkRun {
 	ctx, cancel := context.WithTimeout(ctx, linkLife)
-	return &linkRun{key: rand.Text(), flow: flow, network: network, bridge: br, store: st, process: process, ctx: ctx,
-		cancel: cancel, submitted: make(chan linkAnswer, 1), changed: make(chan struct{})}
+	return &linkRun{key: rand.Text(), flow: flow, network: network, bridge: br, database: db, store: st, process: process,
+		ctx: ctx, cancel: cancel, submitted: make(chan linkAnswer, 1), changed: make(chan struct{})}
 }
 
 // run runs the link's process on this goroutine alone, from its first step to its last: it waits with the connector
@@ -101,7 +102,7 @@ func (r *linkRun) run(s *Service) {
 			if ul := step.CompleteParams.UserLogin; ul != nil {
 				login = ul.ID
 			}
-			if _, err := s.unlinkAccount(context.WithoutCancel(r.ctx), r.bridge, r.store, login); err != nil {
+			if _, err := s.unlinkAccount(context.WithoutCancel(r.ctx), r.bridge, r.database, r.store, login); err != nil {
 				s.log.ErrorContext(r.ctx, "a late link was not erased", logging.Attr.LogErrClass(err))
 			}
 			return

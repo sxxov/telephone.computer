@@ -36,7 +36,7 @@ type linkRuns struct {
 // LinkFlows lists each flow of the network the core runs, as its connector lists them: none while the core runs no
 // network.
 func (s *Service) LinkFlows(_ context.Context, _ *corev1.LinkFlowsRequest) (*corev1.LinkFlowsResponse, error) {
-	br, err := s.loadBridge()
+	br, _, err := s.loadBridge()
 	if err != nil {
 		return &corev1.LinkFlowsResponse{}, nil
 	}
@@ -55,7 +55,7 @@ func formatFlowKey(network, flow string) string { return network + "/" + flow }
 // process from its first step (linkRun.run), which ObserveLink streams. Starting a flow again cancels the link it
 // had.
 func (s *Service) StartLink(ctx context.Context, req *corev1.StartLinkRequest) (*corev1.StartLinkResponse, error) {
-	br, err := s.loadBridge()
+	br, db, err := s.loadBridge()
 	if err != nil {
 		return nil, err
 	}
@@ -83,7 +83,7 @@ func (s *Service) StartLink(ctx context.Context, req *corev1.StartLinkRequest) (
 		s.log.WarnContext(ctx, "the connector could not make a link", logging.Attr.LogErrClass(err))
 		return nil, errNotCreated
 	}
-	r := makeLinkRun(br.BackgroundCtx, req.GetFlowKey(), network, br, st, process)
+	r := makeLinkRun(br.BackgroundCtx, req.GetFlowKey(), network, br, db, st, process)
 	s.runs.addRun(r)
 	go func() {
 		defer s.runs.running.Done()
