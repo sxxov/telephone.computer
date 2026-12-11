@@ -2160,19 +2160,27 @@ func (q *Queries) MarkChatUnread(ctx context.Context, arg MarkChatUnreadParams) 
 
 const markInterruptedSends = `-- name: MarkInterruptedSends :exec
 UPDATE message SET status = ?1
-WHERE rowid IN (SELECT message_rowid FROM outbox) AND status = ?2
+WHERE rowid BETWEEN ?2 AND ?3
+  AND rowid IN (SELECT message_rowid FROM outbox) AND status = ?4
 `
 
 type MarkInterruptedSendsParams struct {
-	Unknown core.MessageStatus
-	Pending core.MessageStatus
+	Unknown  core.MessageStatus
+	FirstRow int64
+	LastRow  int64
+	Pending  core.MessageStatus
 }
 
 // MarkInterruptedSends marks the sends whose dispatch had begun when the last process died, as the file opens:
 // whether the network has them is unknown. A send waiting for its account to connect was never dispatched, and keeps
 // waiting; one that has left the outbox's statuses keeps its own.
 func (q *Queries) MarkInterruptedSends(ctx context.Context, arg MarkInterruptedSendsParams) error {
-	_, err := q.db.ExecContext(ctx, markInterruptedSends, arg.Unknown, arg.Pending)
+	_, err := q.db.ExecContext(ctx, markInterruptedSends,
+		arg.Unknown,
+		arg.FirstRow,
+		arg.LastRow,
+		arg.Pending,
+	)
 	return err
 }
 
@@ -2677,13 +2685,21 @@ func (q *Queries) RefuseChat(ctx context.Context, arg RefuseChatParams) error {
 }
 
 const releaseInterruptedSends = `-- name: ReleaseInterruptedSends :exec
-DELETE FROM outbox WHERE message_rowid NOT IN (SELECT rowid FROM message WHERE status = ?1)
+DELETE FROM outbox
+WHERE message_rowid BETWEEN ?1 AND ?2
+  AND message_rowid NOT IN (SELECT rowid FROM message WHERE status = ?3)
 `
+
+type ReleaseInterruptedSendsParams struct {
+	FirstRow int64
+	LastRow  int64
+	Waiting  core.MessageStatus
+}
 
 // ReleaseInterruptedSends lets go every send of the outbox but those waiting for their account to connect, once
 // MarkInterruptedSends has marked what was being dispatched.
-func (q *Queries) ReleaseInterruptedSends(ctx context.Context, waiting core.MessageStatus) error {
-	_, err := q.db.ExecContext(ctx, releaseInterruptedSends, waiting)
+func (q *Queries) ReleaseInterruptedSends(ctx context.Context, arg ReleaseInterruptedSendsParams) error {
+	_, err := q.db.ExecContext(ctx, releaseInterruptedSends, arg.FirstRow, arg.LastRow, arg.Waiting)
 	return err
 }
 
@@ -3171,13 +3187,20 @@ func (q *Queries) StartPlan(ctx context.Context, arg StartPlanParams) error {
 
 const unnameInterruptedSends = `-- name: UnnameInterruptedSends :exec
 UPDATE message SET media_json = json_remove(media_json, '$.url')
-WHERE rowid IN (SELECT message_rowid FROM outbox) AND status <> ?1 AND media_json <> ''
+WHERE rowid BETWEEN ?1 AND ?2
+  AND rowid IN (SELECT message_rowid FROM outbox) AND status <> ?3 AND media_json <> ''
 `
+
+type UnnameInterruptedSendsParams struct {
+	FirstRow int64
+	LastRow  int64
+	Waiting  core.MessageStatus
+}
 
 // UnnameInterruptedSends takes the content URI of its staged file out of the media of each send ReleaseInterruptedSends
 // is to let go, as UnnameSendFile does for one send: the bridge deletes the files no send names as it starts.
-func (q *Queries) UnnameInterruptedSends(ctx context.Context, waiting core.MessageStatus) error {
-	_, err := q.db.ExecContext(ctx, unnameInterruptedSends, waiting)
+func (q *Queries) UnnameInterruptedSends(ctx context.Context, arg UnnameInterruptedSendsParams) error {
+	_, err := q.db.ExecContext(ctx, unnameInterruptedSends, arg.FirstRow, arg.LastRow, arg.Waiting)
 	return err
 }
 

@@ -323,13 +323,15 @@ DELETE FROM outbox WHERE message_rowid = ?;
 -- waiting; one that has left the outbox's statuses keeps its own.
 -- name: MarkInterruptedSends :exec
 UPDATE message SET status = @unknown
-WHERE rowid IN (SELECT message_rowid FROM outbox) AND status = @pending;
+WHERE rowid BETWEEN @first_row AND @last_row
+  AND rowid IN (SELECT message_rowid FROM outbox) AND status = @pending;
 
 -- UnnameInterruptedSends takes the content URI of its staged file out of the media of each send ReleaseInterruptedSends
 -- is to let go, as UnnameSendFile does for one send: the bridge deletes the files no send names as it starts.
 -- name: UnnameInterruptedSends :exec
 UPDATE message SET media_json = json_remove(media_json, '$.url')
-WHERE rowid IN (SELECT message_rowid FROM outbox) AND status <> @waiting AND media_json <> '';
+WHERE rowid BETWEEN @first_row AND @last_row
+  AND rowid IN (SELECT message_rowid FROM outbox) AND status <> @waiting AND media_json <> '';
 
 -- SendHoldsFile is whether a send in the outbox names the staged file of the content URI url.
 -- name: SendHoldsFile :one
@@ -351,7 +353,9 @@ WHERE chat_id = @chat_id AND rowid IN (SELECT message_rowid FROM outbox) AND med
 -- ReleaseInterruptedSends lets go every send of the outbox but those waiting for their account to connect, once
 -- MarkInterruptedSends has marked what was being dispatched.
 -- name: ReleaseInterruptedSends :exec
-DELETE FROM outbox WHERE message_rowid NOT IN (SELECT rowid FROM message WHERE status = @waiting);
+DELETE FROM outbox
+WHERE message_rowid BETWEEN @first_row AND @last_row
+  AND message_rowid NOT IN (SELECT rowid FROM message WHERE status = @waiting);
 
 -- WaitSend sets a send from this device waiting for its account to connect, as bridgev2 found the account not connected
 -- and handed the send to no network. It stays in the outbox, and goes once the account connects (FindNextWaitingSend).

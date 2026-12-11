@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"math"
 
 	corev1 "telephone.computer/core/api/gen/core/v1"
 	coredb "telephone.computer/core/store/gen"
@@ -27,14 +28,29 @@ func IsInOutbox(status corev1.MessageStatus) bool {
 // stays, and goes once its account connects.
 func (s *Store) reconcileOutbox(ctx context.Context) error {
 	return s.Write(ctx, func(q *coredb.Queries) error {
-		pending, waiting := ReadOutboxStatuses()
-		if err := q.MarkInterruptedSends(ctx, coredb.MarkInterruptedSendsParams{
-			Unknown: corev1.MessageStatus_MESSAGE_STATUS_UNKNOWN, Pending: pending}); err != nil {
-			return err
-		}
-		if err := q.UnnameInterruptedSends(ctx, waiting); err != nil {
-			return err
-		}
-		return q.ReleaseInterruptedSends(ctx, waiting)
+		return settleInterruptedSends(ctx, q, 1, math.MaxInt64)
+	})
+}
+
+// SettleInterruptedOutboxSend resolves a claimed send whose hand-over ended without a recorded status. The network may
+// have taken the send, so it has the same outcome as one interrupted by process death.
+func SettleInterruptedOutboxSend(ctx context.Context, q *coredb.Queries, rowid int64) error {
+	return settleInterruptedSends(ctx, q, rowid, rowid)
+}
+
+func settleInterruptedSends(ctx context.Context, q *coredb.Queries, first, last int64) error {
+	pending, waiting := ReadOutboxStatuses()
+	if err := q.MarkInterruptedSends(ctx, coredb.MarkInterruptedSendsParams{
+		Unknown: corev1.MessageStatus_MESSAGE_STATUS_UNKNOWN, Pending: pending, FirstRow: first, LastRow: last,
+	}); err != nil {
+		return err
+	}
+	if err := q.UnnameInterruptedSends(ctx, coredb.UnnameInterruptedSendsParams{
+		Waiting: waiting, FirstRow: first, LastRow: last,
+	}); err != nil {
+		return err
+	}
+	return q.ReleaseInterruptedSends(ctx, coredb.ReleaseInterruptedSendsParams{
+		Waiting: waiting, FirstRow: first, LastRow: last,
 	})
 }
