@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"path/filepath"
+	"strings"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -22,6 +23,10 @@ import (
 	coredb "telephone.computer/core/store/gen"
 	"telephone.computer/shared/harness/sink"
 )
+
+const portalEventHandlingTick = 30 * time.Second
+
+var portalHandlerBackgroundAfter = time.Duration(bridgev2.EventHandlingTimeoutTicks) * portalEventHandlingTick
 
 func TestASendWhoseRPCContextEndsStillReachesTheNetwork(t *testing.T) {
 	t.Parallel()
@@ -62,16 +67,23 @@ func TestStoppingAnOutboxSettlesItsBackgroundedSendAndParksTheRest(t *testing.T)
 		var b *bridged
 		var started id.EventID
 		var room id.RoomID
-		n := &world{send: func(msg *bridgev2.MatrixMessage) (*bridgev2.MatrixMessageResponse, error) {
-			if msg.Content.Body == second {
-				t.Error("the second send reached the network before the first was settled")
-				return nil, errors.ErrUnsupported
-			}
-			started = msg.Event.ID
-			room = msg.Event.RoomID
-			<-b.bridge.BackgroundCtx.Done()
-			return nil, context.Canceled
-		}}
+		media := t.TempDir()
+		n := &world{
+			media: media,
+			features: event.RoomFeatures{File: event.FileFeatureMap{event.MsgImage: {
+				MimeTypes: map[string]event.CapabilitySupportLevel{"image/jpeg": event.CapLevelFullySupported},
+			}}},
+			send: func(msg *bridgev2.MatrixMessage) (*bridgev2.MatrixMessageResponse, error) {
+				if msg.Content.Body == second {
+					t.Error("the second send reached the network before the first was settled")
+					return nil, errors.ErrUnsupported
+				}
+				started = msg.Event.ID
+				room = msg.Event.RoomID
+				<-b.bridge.BackgroundCtx.Done()
+				return nil, context.Canceled
+			},
+		}
 		var err error
 		b, err = start(t.Context(), coreSQLite.Open(t), network.Database.Open(t), n)
 		if err != nil {
@@ -81,7 +93,19 @@ func TestStoppingAnOutboxSettlesItsBackgroundedSendAndParksTheRest(t *testing.T)
 			b.bridge.Stop()
 			t.Fatal(err)
 		}
-		if err := b.sendFromApp(t.Context(), dm, 9, sink.Sentinel); err != nil {
+		rows, err := b.readChatRows(t.Context(), dm)
+		if err != nil {
+			b.bridge.Stop()
+			t.Fatal(err)
+		}
+		name, fits, err := b.matrix.WriteStaged(strings.NewReader(sink.Sentinel))
+		if err != nil || !fits {
+			b.bridge.Stop()
+			t.Fatalf("could not stage the photo: %v", err)
+		}
+		photo := &OutboxFile{Kind: event.MsgImage, Staged: name, Name: "photo.jpg", Mime: "image/jpeg"}
+		if _, err := b.matrix.SendViaOutbox(t.Context(), rows.chat.ID,
+			OutboxText{At: deriveEventTime(9), File: photo}); err != nil {
 			b.bridge.Stop()
 			t.Fatal(err)
 		}
@@ -89,7 +113,7 @@ func TestStoppingAnOutboxSettlesItsBackgroundedSendAndParksTheRest(t *testing.T)
 			b.bridge.Stop()
 			t.Fatal(err)
 		}
-		time.Sleep(6 * time.Minute)
+		time.Sleep(portalHandlerBackgroundAfter)
 		synctest.Wait()
 		if started == "" {
 			t.Error("the first send never reached the network")
@@ -98,7 +122,7 @@ func TestStoppingAnOutboxSettlesItsBackgroundedSendAndParksTheRest(t *testing.T)
 		b.matrix.SendMessageStatus(t.Context(), &bridgev2.MessageStatus{Status: event.MessageStatusSuccess},
 			&bridgev2.MessageStatusEventInfo{SourceEventID: started,
 				NewEventID: b.matrix.GenerateDeterministicEventID(room, dm, "late", "")})
-		rows, err := b.readChatRows(t.Context(), dm)
+		rows, err = b.readChatRows(t.Context(), dm)
 		if err != nil || len(rows.parts) != 3 {
 			t.Fatalf("could not read both claimed sends: %v", err)
 		}
@@ -108,14 +132,75 @@ func TestStoppingAnOutboxSettlesItsBackgroundedSendAndParksTheRest(t *testing.T)
 				rows.parts[1].Status, rows.parts[2].Status)
 		}
 		if err := b.store.Read(t.Context(), func(q *coredb.Queries) error {
-			claimed, err := q.HoldsWaitingSend(t.Context(),
-				coredb.HoldsWaitingSendParams{ChatID: rows.chat.ID, Waiting: corev1.MessageStatus_MESSAGE_STATUS_UNKNOWN})
-			if claimed {
-				t.Error("the interrupted send is still claimed")
+			staged, err := q.ListChatStagedSends(t.Context(), rows.chat.ID)
+			if len(staged) != 0 {
+				t.Error("the interrupted attachment is still claimed")
 			}
 			return err
 		}); err != nil {
 			t.Fatal(err)
+		}
+		if left := listStagedFiles(t, media); len(left) != 0 {
+			t.Errorf("the outbox has %d staged files after stopping; want none", len(left))
+		}
+	})
+}
+
+func TestATombstonedChatsInterruptedSendLosesItsStagedFile(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		media := t.TempDir()
+		upload := make(chan struct{})
+		defer close(upload)
+		var room id.RoomID
+		b, err := start(t.Context(), coreSQLite.Open(t), network.Database.Open(t), &world{
+			media: media,
+			features: event.RoomFeatures{File: event.FileFeatureMap{event.MsgImage: {
+				MimeTypes: map[string]event.CapabilitySupportLevel{"image/jpeg": event.CapLevelFullySupported},
+			}}},
+			send: func(msg *bridgev2.MatrixMessage) (*bridgev2.MatrixMessageResponse, error) {
+				room = msg.Event.RoomID
+				<-upload
+				return nil, context.Canceled
+			},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(b.bridge.Stop)
+		if err := b.send(makeMessage(dm, "m1", alice, 1, makeText(sink.Sentinel))); err != nil {
+			t.Fatal(err)
+		}
+		rows, err := b.readChatRows(t.Context(), dm)
+		if err != nil {
+			t.Fatal(err)
+		}
+		name, fits, err := b.matrix.WriteStaged(strings.NewReader(sink.Sentinel))
+		if err != nil || !fits {
+			t.Fatalf("could not stage the photo: %v", err)
+		}
+		photo := &OutboxFile{Kind: event.MsgImage, Staged: name, Name: "photo.jpg", Mime: "image/jpeg"}
+		if _, err := b.matrix.SendViaOutbox(t.Context(), rows.chat.ID,
+			OutboxText{At: deriveEventTime(9), File: photo}); err != nil {
+			t.Fatal(err)
+		}
+		synctest.Wait()
+		if room == "" {
+			t.Fatal("the photo send never reached the network")
+		}
+		time.Sleep(portalHandlerBackgroundAfter)
+		if _, err := b.bridge.Bot.SendState(t.Context(), room, event.StateTombstone, "", &event.Content{
+			Parsed: &event.TombstoneEventContent{ReplacementRoom: formatChatRoomID(rows.chat.ID + 1)},
+		}, time.Now()); err != nil {
+			t.Fatal(err)
+		}
+		synctest.Wait()
+		rows, err = b.readChatRows(t.Context(), dm)
+		if err != nil || len(rows.parts) != 2 || rows.parts[1].Status != corev1.MessageStatus_MESSAGE_STATUS_UNKNOWN {
+			t.Fatalf("the interrupted photo did not settle as unknown (%v)", err)
+		}
+		if left := listStagedFiles(t, media); len(left) != 0 {
+			t.Errorf("the outbox has %d staged files after the tombstone; want none", len(left))
 		}
 	})
 }
@@ -226,8 +311,7 @@ func TestASendCannotPassAnEarlierSendStillRunningInItsChat(t *testing.T) {
 		secondResult := make(chan error, 1)
 		go func() { secondResult <- b.sendFromApp(t.Context(), dm, 10, second) }()
 
-		// Bridgev2 backgrounds a handler after ten 30-second ticks.
-		time.Sleep(6 * time.Minute)
+		time.Sleep(portalHandlerBackgroundAfter)
 		synctest.Wait()
 		select {
 		case <-tookSecond:

@@ -57,9 +57,10 @@ func TestASendTheProcessDiedDispatchingIsUnknownAtTheNextStart(t *testing.T) {
 			t.Fatal(err)
 		}
 		// The child exits with a test failure if the second hand-over never takes place.
+		const secondHandoverTimeout = 5 * time.Second
 		select {
 		case <-t.Context().Done():
-		case <-time.After(5 * time.Second):
+		case <-time.After(secondHandoverTimeout):
 		}
 		t.Error("the process survived its second send")
 	})

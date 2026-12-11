@@ -232,8 +232,23 @@ func (c *Connector) settleClaim(ctx context.Context, rowid int64, result workerS
 		return result
 	}
 	ctx = context.WithoutCancel(ctx)
-	err := c.write(ctx, "settle send", func(q *coredb.Queries) error {
-		return store.SettleInterruptedOutboxSend(ctx, q, rowid)
+	err := c.commitThenDeleteStaged(ctx, c.write, "settle send", func(q *coredb.Queries) ([]string, error) {
+		staged, err := readStagedName(ctx, q, rowid)
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, nil
+		}
+		if err != nil {
+			return nil, err
+		}
+		if err := store.SettleInterruptedOutboxSend(ctx, q, rowid); err != nil || staged == "" {
+			return nil, err
+		}
+		// A refusal can commit a waiting status before the worker hears about it.
+		held, err := q.SendHoldsFile(ctx, string(formatFileURI(staged)))
+		if err != nil || held {
+			return nil, err
+		}
+		return []string{staged}, nil
 	})
 	if err != nil {
 		c.log.ErrorContext(ctx, "an interrupted send could not be settled", logging.Attr.LogErrClass(err))
@@ -248,14 +263,14 @@ func (c *Connector) finishWorkerSend(command id.EventID, result workerSendResult
 	completeSendAttempt(c.workers.attempts[command], result)
 }
 
-func (c *Connector) finishChatWorkerSend(chat int64) {
+func (c *Connector) notifyChatWorkerOfInterruption(chat int64) {
 	if worker := c.workers.chats[chat]; worker != nil {
 		completeSendAttempt(worker.attempt, workerSendInterrupted)
 	}
 }
 
 func (c *Connector) removeChatWorker(chat int64) {
-	c.finishChatWorkerSend(chat)
+	c.notifyChatWorkerOfInterruption(chat)
 	delete(c.workers.chats, chat)
 }
 

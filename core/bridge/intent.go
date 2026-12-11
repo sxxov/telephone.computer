@@ -127,7 +127,7 @@ func (i *intent) SendState(ctx context.Context, room id.RoomID, evtType event.Ty
 	}
 	if evtType == event.StateTombstone {
 		i.c.workers.Lock()
-		i.c.finishChatWorkerSend(chat)
+		i.c.notifyChatWorkerOfInterruption(chat)
 		i.c.workers.Unlock()
 	}
 	return &mautrix.RespSendEvent{EventID: generateUnkeyedEventID()}, nil
