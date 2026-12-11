@@ -66,6 +66,14 @@ func OpenNetwork(path string) (*sql.DB, error) {
 		"&_txlock=immediate&_busy_timeout=%d", busyTimeout)))
 }
 
+// CheckpointNetworkWAL removes the frames left by erasing account data in the network file.
+func CheckpointNetworkWAL(ctx context.Context, db *sql.DB) error {
+	if err := database.CheckpointWAL(ctx, db); err != nil {
+		return fmt.Errorf("%w: network WAL: %w", ErrNotScrubbed, err)
+	}
+	return nil
+}
+
 // Store is an open core.sqlite: one writer connection and a pool of WAL readers.
 type Store struct {
 	file *database.File
@@ -135,6 +143,20 @@ func (s *Store) FindAccountLogin(ctx context.Context, network, accountKey string
 		return err
 	})
 	return found, err
+}
+
+// ReadAccountState returns the last bridge state recorded for an account, or empty if it has reported none.
+func (s *Store) ReadAccountState(ctx context.Context, network, loginID string) (string, error) {
+	var state string
+	err := s.Read(ctx, func(q *coredb.Queries) error {
+		account, err := q.FindAccount(ctx, coredb.FindAccountParams{Network: network, LoginID: loginID})
+		state = account.State
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil
+		}
+		return err
+	})
+	return state, err
 }
 
 // DeleteAccount removes an unlinked account's row, its chats and messages, and the people no other account's chats

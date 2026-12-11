@@ -101,7 +101,7 @@ func (r *linkRun) run(s *Service) {
 			if ul := step.CompleteParams.UserLogin; ul != nil {
 				login = ul.ID
 			}
-			if err := s.unlinkAccount(context.WithoutCancel(r.ctx), r.bridge, r.store, login); err != nil {
+			if _, err := s.unlinkAccount(context.WithoutCancel(r.ctx), r.bridge, r.store, login); err != nil {
 				s.log.ErrorContext(r.ctx, "a late link was not erased", logging.Attr.LogErrClass(err))
 			}
 			return

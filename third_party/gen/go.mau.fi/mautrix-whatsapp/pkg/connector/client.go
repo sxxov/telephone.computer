@@ -432,13 +432,18 @@ func (wa *WhatsAppClient) Disconnect() {
 }
 
 func (wa *WhatsAppClient) LogoutRemote(ctx context.Context) {
-	if cli := wa.Client; cli != nil {
-		err := cli.Logout(ctx)
-		if err != nil {
-			zerolog.Ctx(ctx).Err(err).Msg("Failed to log out")
-		}
+	cli := wa.Client
+	var logoutErr error
+	if cli != nil {
+		logoutErr = cli.Logout(ctx)
 	}
 	wa.Disconnect()
+	if logoutErr != nil {
+		zerolog.Ctx(ctx).Err(logoutErr).Msg("Failed to log out")
+		if err := cli.Store.Delete(ctx); err != nil {
+			zerolog.Ctx(ctx).Err(err).Msg("Failed to delete local device store on logout")
+		}
+	}
 	wa.Client = nil
 	err := wa.Main.DB.Conversation.DeleteAll(ctx, wa.UserLogin.ID)
 	if err != nil {

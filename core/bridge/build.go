@@ -51,5 +51,8 @@ func Build(sqlite *sql.DB, matrix bridgev2.MatrixConnector, network bridgev2.Tra
 	}
 	db.Log = dbutil.ZeroLogger(zerolog.Nop())
 	db.DeadlockDetection = false
+	if c, ok := matrix.(*Connector); ok {
+		c.networkDB = sqlite
+	}
 	return bridgev2.NewBridge("", db, WrapLog(log), config, matrix, network, commands.NewProcessor), nil
 }

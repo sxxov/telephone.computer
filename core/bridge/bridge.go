@@ -49,7 +49,9 @@ type Connector struct {
 	store  *store.Store
 	log    *slog.Logger
 	bridge *bridgev2.Bridge
-	dial   *exhttp.ClientSettings
+	// Keep the original handle for SQLite maintenance without reaching into the upstream database.
+	networkDB *sql.DB
+	dial      *exhttp.ClientSettings
 	// turn is the outbox's door (runInTurn): it holds when the next send may go, and a dispatch takes it while it runs.
 	turn chan time.Time
 	// holds is, per login, whether the outbox holds its sends until it connects.
@@ -569,4 +571,9 @@ func Open(ctx context.Context, dir string, s *store.Store, network *Network, log
 	go matrix.RunHistory(br.BackgroundCtx)
 	go br.PostStart(br.BackgroundCtx)
 	return br, matrix, nil
+}
+
+// CheckpointNetworkWAL uses the handle the core opened, before handing its ownership to bridgev2.
+func CheckpointNetworkWAL(ctx context.Context, br *bridgev2.Bridge) error {
+	return store.CheckpointNetworkWAL(ctx, br.Matrix.(*Connector).networkDB)
 }

@@ -1,0 +1,44 @@
+Subject: [PATCH] Delete the device store when remote logout fails
+
+Upstream: not sent. The pull request below is the owner's to send (O-2).
+
+An explicit unlink can leave WhatsApp's local device keys and sessions behind. If
+whatsmeow cannot send the remove-companion-device request, its Logout returns
+before deleting the device store. bridgev2 still deletes the user login, so it
+can no longer use that login to remove the orphaned store on a later attempt.
+
+After disconnecting, delete the local device store if Logout failed. Keep the
+existing per-login history cleanup. A phone that was unreachable may still list
+the companion. bridgev2's LogoutRemote returns no result, so a request lost while
+the account was known to be connected can still appear as UNLINKED to the caller.
+
+The fake-phone linking test replays recent history, disconnects WhatsApp, and
+unlinks one of two companions with separate portals for a shared group. It checks
+that the removed device's identity key is gone while the other portal survives.
+---
+--- a/pkg/connector/client.go
++++ b/pkg/connector/client.go
+@@ -432,13 +432,18 @@
+ }
+ 
+ func (wa *WhatsAppClient) LogoutRemote(ctx context.Context) {
+-	if cli := wa.Client; cli != nil {
+-		err := cli.Logout(ctx)
+-		if err != nil {
+-			zerolog.Ctx(ctx).Err(err).Msg("Failed to log out")
+-		}
++	cli := wa.Client
++	var logoutErr error
++	if cli != nil {
++		logoutErr = cli.Logout(ctx)
+ 	}
+ 	wa.Disconnect()
++	if logoutErr != nil {
++		zerolog.Ctx(ctx).Err(logoutErr).Msg("Failed to log out")
++		if err := cli.Store.Delete(ctx); err != nil {
++			zerolog.Ctx(ctx).Err(err).Msg("Failed to delete local device store on logout")
++		}
++	}
+ 	wa.Client = nil
+ 	err := wa.Main.DB.Conversation.DeleteAll(ctx, wa.UserLogin.ID)
+ 	if err != nil {
