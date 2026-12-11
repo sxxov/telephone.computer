@@ -125,6 +125,11 @@ func (i *intent) SendState(ctx context.Context, room id.RoomID, evtType event.Ty
 	if err != nil {
 		return nil, err
 	}
+	if evtType == event.StateTombstone {
+		i.c.workers.Lock()
+		i.c.finishChatWorkerSend(chat)
+		i.c.workers.Unlock()
+	}
 	return &mautrix.RespSendEvent{EventID: generateUnkeyedEventID()}, nil
 }
 
@@ -339,6 +344,9 @@ func (i *intent) DeleteRoom(ctx context.Context, room id.RoomID, puppetsOnly boo
 	if !ok || puppetsOnly {
 		return nil
 	}
+	// The room ID can be reused once the erase commits.
+	i.c.workers.Lock()
+	defer i.c.workers.Unlock()
 	var staged []string
 	unlinked := false
 	err := i.c.store.Read(ctx, func(q *coredb.Queries) error {
@@ -359,9 +367,12 @@ func (i *intent) DeleteRoom(ctx context.Context, room id.RoomID, puppetsOnly boo
 			i.c.typing.clear(chat)
 		}
 		i.c.deleteStaged(ctx, staged...)
+		if unlinked && err == nil {
+			i.c.removeChatWorker(chat)
+		}
 		return err
 	}
-	return i.c.commitThenDeleteStaged(ctx, i.c.erase, "delete room", func(q *coredb.Queries) ([]string, error) {
+	err = i.c.commitThenDeleteStaged(ctx, i.c.erase, "delete room", func(q *coredb.Queries) ([]string, error) {
 		staged, err := readStagedNames(ctx, q, chat)
 		if err != nil {
 			return nil, err
@@ -373,6 +384,10 @@ func (i *intent) DeleteRoom(ctx context.Context, room id.RoomID, puppetsOnly boo
 		i.c.typing.clear(chat)
 		return staged, nil
 	})
+	if err == nil {
+		i.c.removeChatWorker(chat)
+	}
+	return err
 }
 
 // readStagedNames returns the names of the staged files the chat's sends in the outbox hold.

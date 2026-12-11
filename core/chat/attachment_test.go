@@ -79,10 +79,7 @@ func TestAFileLargerThanTheOutboxStagesIsRefusedAndStays(t *testing.T) {
 	}
 }
 
-// An attachment bridgev2 takes no action on, as for a chat it holds no portal of, is answered queued, since its row is
-// written and stays pending, and its file stays where the app wrote it: the outbox let its staged copy go, so the
-// app's file is the one left to send it again.
-func TestAnAttachmentBridgev2DoesNotTakeStaysWhereTheAppWroteIt(t *testing.T) {
+func TestAClaimedAttachmentRemovesTheAppsOriginal(t *testing.T) {
 	t.Parallel()
 	c, rows, _ := openBridgedService(t)
 	path := filepath.Join(t.TempDir(), "notes.txt")
@@ -94,8 +91,8 @@ func TestAnAttachmentBridgev2DoesNotTakeStaysWhereTheAppWroteIt(t *testing.T) {
 	if err != nil || got.GetQueued().GetKey() == "" {
 		t.Errorf("SendAttachment = %v, %v; want queued, as its row is written", got, err)
 	}
-	if _, err := os.Stat(path); err != nil {
-		t.Errorf("the app's file: %v; want it where the app wrote it", err)
+	if _, err := os.Stat(path); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("the app's file: %v; want it removed once the send is claimed", err)
 	}
 }
 

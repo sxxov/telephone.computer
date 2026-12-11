@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"sync"
 	"time"
 
 	"maunium.net/go/mautrix/bridgev2"
@@ -18,7 +17,6 @@ import (
 	corev1 "telephone.computer/core/api/gen/core/v1"
 	"telephone.computer/core/store"
 	coredb "telephone.computer/core/store/gen"
-	"telephone.computer/shared/logging"
 	"telephone.computer/shared/sensitive"
 )
 
@@ -93,21 +91,8 @@ func BuildOutboxPart(part store.MessagePart) OutboxPart {
 	return OutboxPart{Message: part.Message, Part: part.Part}
 }
 
-// SendViaOutbox writes text as a pending row of chat at once, claimed by the outbox, with the chat moved to the top and
-// read up to the row (writeOwnPart) and its draft removed in the same transaction, since the send is what the user
-// drafted there, then queues its message event under the event id its network mints for it (generateSendEventID),
-// which the row keeps as its command id, and returns the row's rowid. The row's status moves as the network answers
-// (writeSendOutcome), which lets the claim go; a claim the process dies holding makes the send unknown at the next
-// start (store.Open). A send bridgev2 did not take leaves the row pending and unclaimed, and
-// returns the error.
-//
-// A send whose login the outbox holds (outboxHolds) waits for it to connect, handed to no one, as does one whose login
-// bridgev2 found not logged in (writeSendOutcome, flushWaitingSends); and a later send to its chat waits behind it, so
-// the chat's sends reach the network in the order the user made them.
-//
-// The row's sender is the user's id on the network in the chat, as the chat's rows hold it (coredb's FindOwnSender),
-// since bridgev2 names the user by no id of the network's: "" in a chat whose rows hold no message the user sent from
-// another device.
+// SendViaOutbox claims the send before its chat worker can start. The row, draft removal and new chat position
+// commit together, and the worker uses the bridge's lifetime so the RPC can end before the network answers.
 func (c *Connector) SendViaOutbox(ctx context.Context, chat int64, text OutboxText) (int64, error) {
 	var replyPart *networkid.PartID
 	if text.ReplyTo.Message != "" {
@@ -129,6 +114,8 @@ func (c *Connector) SendViaOutbox(ctx context.Context, chat int64, text OutboxTe
 	sendID := c.generateSendEventID(chat)
 	var rowid int64
 	var login networkid.UserLoginID
+	c.workers.Lock()
+	defer c.workers.Unlock()
 	status := pending
 	if err := c.write(ctx, "send", func(q *coredb.Queries) error {
 		sender, err := q.FindOwnSender(ctx, chat)
@@ -140,9 +127,7 @@ func (c *Connector) SendViaOutbox(ctx context.Context, chat int64, text OutboxTe
 			return err
 		}
 		login = networkid.UserLoginID(account.LoginID)
-		// The hold is read in the write that claims the send, as SendBridgeStatus lets the login go in its own: a
-		// connection that comes between finds the send waiting, and wakes the outbox.
-		if c.holds.isHeld(login) {
+		if c.workers.closed || c.holds.isHeld(login) {
 			status = waiting
 		}
 		behind, err := q.HoldsWaitingSend(ctx, coredb.HoldsWaitingSendParams{ChatID: chat, Waiting: waiting})
@@ -181,16 +166,13 @@ func (c *Connector) SendViaOutbox(ctx context.Context, chat int64, text OutboxTe
 	}); err != nil {
 		return 0, err
 	}
-	if status == waiting {
-		// It goes behind the chat's waiting sends, once the outbox lets its login go (flushWaitingSends).
-		c.wakeOutbox(login)
-		return rowid, nil
+	if status == pending {
+		worker := c.startChatWorker(chat, login)
+		if !worker.firstPending.Valid {
+			worker.firstPending = sql.NullInt64{Int64: rowid, Valid: true}
+		}
 	}
-	evt, err := buildMessageEvent(chat, sendID, body, text.ReplyTo, text.At)
-	if err != nil {
-		return rowid, err
-	}
-	return rowid, c.releaseIgnoredSend(ctx, rowid, c.dispatch(ctx, evt))
+	return rowid, nil
 }
 
 // generateSendEventID returns a new send's event id in chat: the message id its network gives it
@@ -204,11 +186,10 @@ func (c *Connector) generateSendEventID(chat int64) id.EventID {
 		string(network.GenerateTransactionID(UserID, formatChatRoomID(chat), event.EventMessage)))
 }
 
-// buildMessageEvent returns the message event of the user's send to chat, at a time, as its row holds it: its text, or
-// its file with the text as its caption (OutboxFile.buildMessageContent), replying to a part, or to none for the zero
-// OutboxPart. bridgev2 keys it by the send's event id, its row's command id (generateSendEventID).
-func buildMessageEvent(chat int64, sendID id.EventID, body rowContent, replyTo OutboxPart, at time.Time) (*event.Event,
-	error,
+// buildOutboxMessageEvent reconstructs the event from the claimed row. It uses the stored command ID so a resumed
+// send has the same identity, and the text column supplies the caption for an attachment.
+func buildOutboxMessageEvent(chat int64, sendID id.EventID, body rowContent, replyTo OutboxPart, at time.Time) (
+	*event.Event, error,
 ) {
 	content := &event.MessageEventContent{MsgType: event.MsgText, Body: body.text}
 	if body.media != "" {
@@ -227,50 +208,33 @@ func buildMessageEvent(chat int64, sendID id.EventID, body rowContent, replyTo O
 		Timestamp: at.UnixMilli(), Content: event.Content{Parsed: content}}, nil
 }
 
-// releaseIgnoredSend lets the send of a row go from the outbox if bridgev2 took no action on it (isIgnored): it reached
-// no network, so its row stays pending, and it goes even when the send's context has ended, as it has for a send that
-// waited at the door past it. Any other answer, a refusal too, reached the row as the send's message status.
-func (c *Connector) releaseIgnoredSend(ctx context.Context, rowid int64, res bridgev2.EventHandlingResult) error {
-	if !isIgnored(res) {
-		return nil
-	}
-	ctx = context.WithoutCancel(ctx)
-	err := c.commitThenDeleteStaged(ctx, c.write, "send", func(q *coredb.Queries) ([]string, error) {
-		staged, err := releaseFromOutbox(ctx, q, rowid)
-		return []string{staged}, err
-	})
-	return errors.Join(fmt.Errorf("send: %w", errNotQueued), err)
-}
-
 // releaseFromOutbox lets a send go from the outbox (coredb's ReleaseSend) and takes its staged file's content URI out
 // of its row, and returns the file's name in the media directory, or "" for none, for the caller to delete once the
 // transaction has committed (Connector.deleteStaged).
 func releaseFromOutbox(ctx context.Context, q *coredb.Queries, rowid int64) (string, error) {
 	staged, err := readStagedName(ctx, q, rowid)
-	if err != nil {
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil
+	}
+	var syntax *json.SyntaxError
+	var wrongType *json.UnmarshalTypeError
+	if err != nil && !errors.As(err, &syntax) && !errors.As(err, &wrongType) {
 		return "", err
 	}
+	// A damaged media reference cannot name a file reliably. The next sweep deletes its unclaimed file.
 	if err := q.UnnameSendFile(ctx, rowid); err != nil {
 		return "", err
 	}
 	return staged, q.ReleaseSend(ctx, rowid)
 }
 
-// isIgnored reports whether bridgev2 took no action on an event: it answers EventHandlingResultIgnored, which counts as
-// a success, for a room it holds no portal of, and the outbox's door answers it for an event whose context ended before
-// its turn; or it answered neither a success, a queueing nor an error. An ignored answer that names an event is no
-// such answer: bridgev2 has the event already (a message it sent, a reaction the user's already holds), and has sent
-// its success status.
+// isIgnored excludes an ignored answer naming a saved event: bridgev2 already has that event.
 func isIgnored(res bridgev2.EventHandlingResult) bool {
 	return res.Ignored && res.EventID == "" || !res.Success && !res.Queued && res.Error == nil
 }
 
-// errUnnamedRow is a send's row that keeps no event id to send it under (generateSendEventID): sending it under a new
-// one could send it twice.
-var errUnnamedRow = errors.New("a send's row keeps no command id")
-
-// errHeld ends a flush whose login the outbox holds again (outboxHolds).
-var errHeld = errors.New("the outbox holds the login's sends")
+// errUnnamedOutboxSend keeps a send with no command ID from getting a new identity that could send it twice.
+var errUnnamedOutboxSend = errors.New("a send's row keeps no command id")
 
 // outboxReport captures what a login last reported for dispatch. Zero means it has reported no state, so the report
 // neither holds its sends nor releases waiting sends.
@@ -292,127 +256,48 @@ const (
 //     disconnect reports no state, and bridgev2 delivers a state after the call that sent it, retrying one this side
 //     failed to write, so a Connected can land after the lifecycle ended that connection: a parked login stays held
 //     whatever it reports.
+//
+// The workers lock protects the holds so a change cannot race with claiming or taking the next send.
 type outboxHolds struct {
-	sync.Mutex
 	reported map[networkid.UserLoginID]outboxReport
 	parked   map[networkid.UserLoginID]bool
 }
 
-// newOutboxHolds returns holds that hold no login.
 func newOutboxHolds() outboxHolds {
 	return outboxHolds{reported: map[networkid.UserLoginID]outboxReport{}, parked: map[networkid.UserLoginID]bool{}}
 }
 
 // HoldOutbox holds login's sends until the lifecycle connects it again (ReleaseOutbox): the lifecycle calls it once a
 // connection it opened ends, since the client reports no state of that.
-func (c *Connector) HoldOutbox(login networkid.UserLoginID) { c.holds.park(login) }
+func (c *Connector) HoldOutbox(login networkid.UserLoginID) {
+	c.workers.Lock()
+	defer c.workers.Unlock()
+	c.holds.parked[login] = true
+}
 
 // ReleaseOutbox lets login's sends go once it reports itself connected: the lifecycle calls it just before it opens a
 // connection, so the Connected that connection reports lets them go, and one delivered late before it does not.
-func (c *Connector) ReleaseOutbox(login networkid.UserLoginID) { c.holds.release(login) }
-
-// park marks login as disconnected by the lifecycle.
-func (h *outboxHolds) park(login networkid.UserLoginID) {
-	h.Lock()
-	defer h.Unlock()
-	h.parked[login] = true
-}
-
-// release clears the lifecycle's mark on login (park).
-func (h *outboxHolds) release(login networkid.UserLoginID) {
-	h.Lock()
-	defer h.Unlock()
-	delete(h.parked, login)
-}
-
-// setReported records login's last reported state for dispatch.
-func (h *outboxHolds) setReported(login networkid.UserLoginID, report outboxReport) {
-	h.Lock()
-	defer h.Unlock()
-	h.reported[login] = report
+func (c *Connector) ReleaseOutbox(login networkid.UserLoginID) {
+	c.workers.Lock()
+	defer c.workers.Unlock()
+	delete(c.holds.parked, login)
 }
 
 // isHeld reports whether the outbox holds login's sends.
 func (h *outboxHolds) isHeld(login networkid.UserLoginID) bool {
-	h.Lock()
-	defer h.Unlock()
 	return h.parked[login] || h.reported[login] == reportWaiting
 }
 
 // isLetGo reports whether the outbox lets login's sends go as the login reported: connected, or signed out, and not
 // parked.
 func (h *outboxHolds) isLetGo(login networkid.UserLoginID) bool {
-	h.Lock()
-	defer h.Unlock()
 	report := h.reported[login]
 	return (report == reportConnected || report == reportSignedOut) && !h.parked[login]
 }
 
 // isConnected also checks whether the lifecycle parked the login, since Disconnect reports no bridge state.
 func (h *outboxHolds) isConnected(login networkid.UserLoginID) bool {
-	h.Lock()
-	defer h.Unlock()
 	return h.reported[login] == reportConnected && !h.parked[login]
-}
-
-// wakeOutbox dispatches, in the background, the sends left waiting for login to connect (flushWaitingSends). The
-// bridge's background context bounds it, so it ends as the bridge stops.
-func (c *Connector) wakeOutbox(login networkid.UserLoginID) {
-	go c.flushWaitingSends(c.bridge.BackgroundCtx, login)
-}
-
-// flushWaitingSends dispatches the sends left waiting for login to connect, each in its turn at the door, in the order
-// the user made them: it takes the first, sets it pending again, and hands it to bridgev2. It stops once none waits,
-// once one waits again, as the login is still not logged in, or once the outbox holds the login's sends again; the rest
-// go at the next wake. The hold is read in the write that takes the send, the one SendBridgeStatus lets the login go
-// in, so a connection that comes between finds the send still waiting and wakes the outbox again.
-func (c *Connector) flushWaitingSends(ctx context.Context, login networkid.UserLoginID) {
-	pending, waiting := store.ReadOutboxStatuses()
-	for more := true; more; {
-		more = false
-		err := c.runInTurn(ctx, func() bool {
-			var send coredb.FindNextWaitingSendRow
-			err := c.write(ctx, "flush", func(q *coredb.Queries) (err error) {
-				if c.holds.isHeld(login) {
-					return errHeld
-				}
-				send, err = q.FindNextWaitingSend(ctx, coredb.FindNextWaitingSendParams{Network: c.readNetworkID(),
-					LoginID: string(login), Waiting: waiting})
-				if err != nil {
-					return err
-				}
-				return q.ResumeSend(ctx, coredb.ResumeSendParams{Pending: pending, Rowid: send.Rowid, Waiting: waiting})
-			})
-			if err != nil {
-				if !errors.Is(err, sql.ErrNoRows) && !errors.Is(err, errHeld) {
-					c.log.ErrorContext(ctx, "a waiting send was not dispatched", logging.Attr.LogErrClass(err))
-				}
-				return false
-			}
-			var evt *event.Event
-			if !send.CommandID.Valid {
-				err = errUnnamedRow
-			} else {
-				evt, err = buildMessageEvent(send.ChatID, id.EventID(send.CommandID.String),
-					rowContent{text: send.Text, media: send.MediaJson},
-					OutboxPart{Message: send.ReplyTo, Part: send.ReplyToPart.String}, time.UnixMilli(send.SortTs))
-			}
-			if err != nil {
-				// A row this side wrote that does not read back: no dispatch can send it.
-				c.log.ErrorContext(ctx, "a waiting send was not dispatched", logging.Attr.LogErrClass(err))
-				return false
-			}
-			res := c.handOver(ctx, evt)
-			if err := c.releaseIgnoredSend(ctx, send.Rowid, res); err != nil {
-				c.log.ErrorContext(ctx, "a waiting send was not dispatched", logging.Attr.LogErrClass(err))
-			}
-			more = !errors.Is(res.Error, bridgev2.ErrNotLoggedIn)
-			return true
-		})
-		if err != nil {
-			return
-		}
-	}
 }
 
 // errUnnamedReaction is a reaction bridgev2 handled that it named no reaction event for: it does with
@@ -426,7 +311,7 @@ var errUnnamedReaction = errors.New("bridgev2 named no reaction for a reaction t
 // replaces the user's last, on a network where a sender has one reaction to a message, redacts the last through this
 // side before bridgev2 answers, so the new row replaces the last.
 func (c *Connector) ReactViaOutbox(ctx context.Context, chat int64, to OutboxPart, emoji string, at time.Time) error {
-	res := c.dispatch(ctx, &event.Event{Type: event.EventReaction, ID: generateUnkeyedEventID(),
+	res := c.handOver(ctx, &event.Event{Type: event.EventReaction, ID: generateUnkeyedEventID(),
 		RoomID: formatChatRoomID(chat), Timestamp: at.UnixMilli(), Content: event.Content{Parsed: &event.ReactionEventContent{
 			RelatesTo: event.RelatesTo{Type: event.RelAnnotation, EventID: to.formatEventID(chat), Key: emoji},
 		}}})
@@ -473,7 +358,7 @@ func (c *Connector) UnreactViaOutbox(ctx context.Context, chat int64, r OutboxRe
 // queueOutbox hands evt, the user's, to bridgev2 as Matrix delivers an event, and returns whether bridgev2 took it
 // (checkHandled).
 func (c *Connector) queueOutbox(ctx context.Context, what string, evt *event.Event) error {
-	return checkHandled(what, c.dispatch(ctx, evt))
+	return checkHandled(what, c.handOver(ctx, evt))
 }
 
 // checkHandled returns an error unless bridgev2 took an event, as it answered. An error bridgev2 returns can quote what
@@ -485,61 +370,6 @@ func checkHandled(what string, res bridgev2.EventHandlingResult) error {
 		return fmt.Errorf("%s: %w", what, sensitive.WrapErr(res.Error))
 	case isIgnored(res):
 		return fmt.Errorf("%s: %w", what, errNotQueued)
-	}
-	return nil
-}
-
-// dispatch hands evt to bridgev2 as the user's (handOver). A message event goes in its turn at the door (runInTurn);
-// one whose context ends before its turn is handed to no one, and bridgev2's answer is that it took no action.
-func (c *Connector) dispatch(ctx context.Context, evt *event.Event) bridgev2.EventHandlingResult {
-	if evt.Type.Class != event.MessageEventType {
-		return c.handOver(ctx, evt)
-	}
-	var res bridgev2.EventHandlingResult
-	if err := c.runInTurn(ctx, func() bool { res = c.handOver(ctx, evt); return true }); err != nil {
-		return bridgev2.EventHandlingResultIgnored
-	}
-	return res
-}
-
-// handOver hands evt to bridgev2 as the user's, as Matrix delivers an event: a room event is sent by UserID, and an
-// ephemeral one, such as a receipt, names its user in its content.
-func (c *Connector) handOver(ctx context.Context, evt *event.Event) bridgev2.EventHandlingResult {
-	if evt.Type.Class != event.EphemeralEventType {
-		evt.Sender = UserID
-	}
-	return c.bridge.QueueMatrixEvent(ctx, evt)
-}
-
-// sendGap is C130's human pace at the outbox's door: what the user sends to a chat (a message, a reaction, an edit or
-// a delete) goes to the network no sooner than this after the last began, across every chat of the bridge. The number
-// is ours: C130 names no figure, and Beeper publishes none.
-const sendGap = time.Second
-
-// runInTurn runs send in its turn at the outbox's door (C130): one at a time, each no sooner than sendGap after the
-// last that sent anything began, so a send after a quiet spell goes at once. send reports whether it sent anything.
-// runInTurn returns the context's error, having run nothing, if the context ends first.
-func (c *Connector) runInTurn(ctx context.Context, send func() bool) error {
-	var next time.Time
-	select {
-	case next = <-c.turn:
-	case <-ctx.Done():
-		return ctx.Err()
-	}
-	// The turn goes back however this returns, a panicking send too, so no later send waits for it forever.
-	defer func() { c.turn <- next }()
-	if wait := time.Until(next); wait > 0 {
-		timer := time.NewTimer(wait)
-		defer timer.Stop()
-		select {
-		case <-timer.C:
-		case <-ctx.Done():
-			return ctx.Err()
-		}
-	}
-	began := time.Now()
-	if send() {
-		next = began.Add(sendGap)
 	}
 	return nil
 }

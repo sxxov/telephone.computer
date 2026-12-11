@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"testing"
+	"time"
 
 	"maunium.net/go/mautrix/bridgev2"
 	"maunium.net/go/mautrix/bridgev2/database"
@@ -54,6 +55,11 @@ func TestASendTheProcessDiedDispatchingIsUnknownAtTheNextStart(t *testing.T) {
 		}
 		if err := b.sendFromApp(t.Context(), dm, 10, "bye"); err != nil {
 			t.Fatal(err)
+		}
+		// The child exits with a test failure if the second hand-over never takes place.
+		select {
+		case <-t.Context().Done():
+		case <-time.After(5 * time.Second):
 		}
 		t.Error("the process survived its second send")
 	})

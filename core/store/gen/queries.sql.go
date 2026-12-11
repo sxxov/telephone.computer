@@ -388,6 +388,57 @@ func (q *Queries) FindAccount(ctx context.Context, arg FindAccountParams) (Accou
 	return i, err
 }
 
+const findNextChatSend = `-- name: FindNextChatSend :one
+SELECT m.rowid, m.sort_ts, m.text, m.media_json, m.reply_to, m.reply_to_part, m.command_id, m.status
+FROM outbox AS o JOIN message AS m ON m.rowid = o.message_rowid
+WHERE m.chat_id = ?1 AND m.rowid > ?2
+  AND (m.status = ?3 OR (m.status = ?4 AND m.rowid >= ?5))
+ORDER BY m.rowid
+LIMIT 1
+`
+
+type FindNextChatSendParams struct {
+	ChatID       int64
+	AfterRow     int64
+	Waiting      core.MessageStatus
+	Pending      core.MessageStatus
+	FirstPending sql.NullInt64
+}
+
+type FindNextChatSendRow struct {
+	Rowid       int64
+	SortTs      int64
+	Text        string
+	MediaJson   string
+	ReplyTo     string
+	ReplyToPart sql.NullString
+	CommandID   sql.NullString
+	Status      core.MessageStatus
+}
+
+// FindNextChatSend skips pending claims left by an earlier worker whose outcome could not be written.
+func (q *Queries) FindNextChatSend(ctx context.Context, arg FindNextChatSendParams) (FindNextChatSendRow, error) {
+	row := q.db.QueryRowContext(ctx, findNextChatSend,
+		arg.ChatID,
+		arg.AfterRow,
+		arg.Waiting,
+		arg.Pending,
+		arg.FirstPending,
+	)
+	var i FindNextChatSendRow
+	err := row.Scan(
+		&i.Rowid,
+		&i.SortTs,
+		&i.Text,
+		&i.MediaJson,
+		&i.ReplyTo,
+		&i.ReplyToPart,
+		&i.CommandID,
+		&i.Status,
+	)
+	return i, err
+}
+
 const findNextUpload = `-- name: FindNextUpload :one
 SELECT CAST(coalesce(min(u.next_at), 0) AS INTEGER) FROM upload AS u JOIN chat AS c ON c.id = u.chat_id
 WHERE c.key IN (SELECT value FROM json_each(CAST(?1 AS TEXT)))
@@ -400,51 +451,6 @@ func (q *Queries) FindNextUpload(ctx context.Context, keys string) (int64, error
 	var column_1 int64
 	err := row.Scan(&column_1)
 	return column_1, err
-}
-
-const findNextWaitingSend = `-- name: FindNextWaitingSend :one
-SELECT m.rowid, m.chat_id, m.sort_ts, m.text, m.media_json, m.reply_to, m.reply_to_part, m.command_id
-FROM outbox AS o
-JOIN message AS m ON m.rowid = o.message_rowid
-JOIN chat AS c ON c.id = m.chat_id
-JOIN account AS a ON a.id = c.account_id
-WHERE a.network = ?1 AND a.login_id = ?2 AND m.status = ?3
-ORDER BY m.rowid
-LIMIT 1
-`
-
-type FindNextWaitingSendParams struct {
-	Network string
-	LoginID string
-	Waiting core.MessageStatus
-}
-
-type FindNextWaitingSendRow struct {
-	Rowid       int64
-	ChatID      int64
-	SortTs      int64
-	Text        string
-	MediaJson   string
-	ReplyTo     string
-	ReplyToPart sql.NullString
-	CommandID   sql.NullString
-}
-
-// FindNextWaitingSend returns the first send, in the order the user made them, that waits for an account to connect.
-func (q *Queries) FindNextWaitingSend(ctx context.Context, arg FindNextWaitingSendParams) (FindNextWaitingSendRow, error) {
-	row := q.db.QueryRowContext(ctx, findNextWaitingSend, arg.Network, arg.LoginID, arg.Waiting)
-	var i FindNextWaitingSendRow
-	err := row.Scan(
-		&i.Rowid,
-		&i.ChatID,
-		&i.SortTs,
-		&i.Text,
-		&i.MediaJson,
-		&i.ReplyTo,
-		&i.ReplyToPart,
-		&i.CommandID,
-	)
-	return i, err
 }
 
 const findOwnReaction = `-- name: FindOwnReaction :one
@@ -489,7 +495,8 @@ func (q *Queries) FindOwnSender(ctx context.Context, chatID int64) (string, erro
 }
 
 const findSendByCommandID = `-- name: FindSendByCommandID :one
-SELECT rowid, chat_id FROM message WHERE command_id = ?1
+SELECT m.rowid, m.chat_id FROM message AS m JOIN outbox AS o ON o.message_rowid = m.rowid
+WHERE m.command_id = ?1
 `
 
 type FindSendByCommandIDRow struct {
@@ -2111,6 +2118,45 @@ func (q *Queries) ListTimelineReactions(ctx context.Context, arg ListTimelineRea
 	return items, nil
 }
 
+const listWaitingChats = `-- name: ListWaitingChats :many
+SELECT DISTINCT m.chat_id
+FROM outbox AS o
+JOIN message AS m ON m.rowid = o.message_rowid
+JOIN chat AS c ON c.id = m.chat_id
+JOIN account AS a ON a.id = c.account_id
+WHERE a.network = ?1 AND a.login_id = ?2 AND m.status = ?3
+`
+
+type ListWaitingChatsParams struct {
+	Network string
+	LoginID string
+	Waiting core.MessageStatus
+}
+
+// ListWaitingChats gives a login's wake the chats that have work to resume.
+func (q *Queries) ListWaitingChats(ctx context.Context, arg ListWaitingChatsParams) ([]int64, error) {
+	rows, err := q.db.QueryContext(ctx, listWaitingChats, arg.Network, arg.LoginID, arg.Waiting)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []int64
+	for rows.Next() {
+		var chat_id int64
+		if err := rows.Scan(&chat_id); err != nil {
+			return nil, err
+		}
+		items = append(items, chat_id)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const loadChat = `-- name: LoadChat :one
 SELECT id, "key", account_id, kind, title, avatar, pinned_rank, archived, muted_until, unread, marked_unread, last_seq, sort_ts, capabilities, shared, messages, membership, power_levels, message_level, own_level FROM chat WHERE key = ?
 `
@@ -3205,7 +3251,8 @@ func (q *Queries) UnnameInterruptedSends(ctx context.Context, arg UnnameInterrup
 }
 
 const unnameSendFile = `-- name: UnnameSendFile :exec
-UPDATE message SET media_json = json_remove(media_json, '$.url') WHERE rowid = ? AND media_json <> ''
+UPDATE message SET media_json = CASE WHEN json_valid(media_json) THEN json_remove(media_json, '$.url') ELSE '' END
+WHERE rowid = ? AND media_json <> ''
 `
 
 // UnnameSendFile takes the content URI of a send's staged file out of its row's media, as the send leaves the outbox
@@ -3382,6 +3429,32 @@ func (q *Queries) UpsertReceipt(ctx context.Context, arg UpsertReceiptParams) er
 	return err
 }
 
+const waitQueuedChatSends = `-- name: WaitQueuedChatSends :exec
+UPDATE message SET status = ?1
+WHERE chat_id = ?2 AND rowid > ?3 AND rowid >= ?4
+  AND status = ?5 AND rowid IN (SELECT message_rowid FROM outbox)
+`
+
+type WaitQueuedChatSendsParams struct {
+	Waiting      core.MessageStatus
+	ChatID       int64
+	AfterRow     int64
+	FirstPending sql.NullInt64
+	Pending      core.MessageStatus
+}
+
+// WaitQueuedChatSends moves the worker's unstarted claims to the next wake without touching earlier attempts.
+func (q *Queries) WaitQueuedChatSends(ctx context.Context, arg WaitQueuedChatSendsParams) error {
+	_, err := q.db.ExecContext(ctx, waitQueuedChatSends,
+		arg.Waiting,
+		arg.ChatID,
+		arg.AfterRow,
+		arg.FirstPending,
+		arg.Pending,
+	)
+	return err
+}
+
 const waitSend = `-- name: WaitSend :exec
 UPDATE message SET status = ?1 WHERE rowid = ?2 AND status = ?3
 `
@@ -3393,7 +3466,7 @@ type WaitSendParams struct {
 }
 
 // WaitSend sets a send from this device waiting for its account to connect, as bridgev2 found the account not connected
-// and handed the send to no network. It stays in the outbox, and goes once the account connects (FindNextWaitingSend).
+// and handed the send to no network. It stays in the outbox until the account connects.
 func (q *Queries) WaitSend(ctx context.Context, arg WaitSendParams) error {
 	_, err := q.db.ExecContext(ctx, waitSend, arg.Waiting, arg.Rowid, arg.Pending)
 	return err

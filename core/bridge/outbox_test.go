@@ -160,24 +160,27 @@ func TestASendFromThisDeviceEndsAsTheNetworkAnswered(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			b, err := start(t.Context(), coreSQLite.Open(t), network.Database.Open(t), &world{send: tc.send})
-			if err != nil {
-				t.Fatal(err)
-			}
-			t.Cleanup(b.bridge.Stop)
-			if err := b.send(makeMessage(dm, "m1", alice, 1, makeText("hi"))); err != nil {
-				t.Fatal(err)
-			}
-			if err := b.sendFromApp(t.Context(), dm, 9, "hello"); err != nil {
-				t.Fatal(err)
-			}
-			got, err := b.readChatRows(t.Context(), dm)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if want := []coredb.Message{expectReadRow("m1", 1, "hi"), tc.want}; !reflect.DeepEqual(got.parts, want) {
-				t.Errorf("parts %+v; want %+v", got.parts, want)
-			}
+			synctest.Test(t, func(t *testing.T) {
+				b, err := start(t.Context(), coreSQLite.Open(t), network.Database.Open(t), &world{send: tc.send})
+				if err != nil {
+					t.Fatal(err)
+				}
+				t.Cleanup(b.bridge.Stop)
+				if err := b.send(makeMessage(dm, "m1", alice, 1, makeText("hi"))); err != nil {
+					t.Fatal(err)
+				}
+				if err := b.sendFromApp(t.Context(), dm, 9, "hello"); err != nil {
+					t.Fatal(err)
+				}
+				synctest.Wait()
+				got, err := b.readChatRows(t.Context(), dm)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if want := []coredb.Message{expectReadRow("m1", 1, "hi"), tc.want}; !reflect.DeepEqual(got.parts, want) {
+					t.Errorf("parts %+v; want %+v", got.parts, want)
+				}
+			})
 		})
 	}
 }
@@ -228,14 +231,15 @@ func TestASendDispatchedTwiceReachesTheNetworkOnce(t *testing.T) {
 			t.Fatalf("no row %d", rowid)
 			return coredb.Message{}
 		}
+		synctest.Wait()
 		sent := readRow()
-		again, err := buildMessageEvent(before.chat.ID, id.EventID(sent.CommandID.String), rowContent{text: sent.Text},
+		again, err := buildOutboxMessageEvent(before.chat.ID, id.EventID(sent.CommandID.String), rowContent{text: sent.Text},
 			OutboxPart{}, time.UnixMilli(sent.SortTs))
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err := b.matrix.releaseIgnoredSend(t.Context(), rowid, b.matrix.dispatch(t.Context(), again)); err != nil {
-			t.Errorf("the second dispatch answered %v; want the part already sent", err)
+		if res := b.matrix.handOver(t.Context(), again); !res.Ignored || res.EventID == "" {
+			t.Errorf("the second hand-over answered %v; want the part already sent", res.Error)
 		}
 		row := readRow()
 		command, named := strings.CutPrefix(row.CommandID.String, database.NetworkTxnMXIDPrefix)
@@ -263,34 +267,37 @@ func TestTextThatLooksLikeABridgeCommandIsSentAsWritten(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			var bodies []string
-			send := func(msg *bridgev2.MatrixMessage) (*bridgev2.MatrixMessageResponse, error) {
-				bodies = append(bodies, msg.Content.Body)
-				return &bridgev2.MatrixMessageResponse{DB: &database.Message{ID: "s1", SenderID: me.Sender,
-					Timestamp: deriveEventTime(9)}}, nil
-			}
-			b, err := start(t.Context(), coreSQLite.Open(t), network.Database.Open(t), &world{send: send})
-			if err != nil {
-				t.Fatal(err)
-			}
-			t.Cleanup(b.bridge.Stop)
-			if err := b.send(makeMessage(dm, "m1", alice, 1, makeText("hi"))); err != nil {
-				t.Fatal(err)
-			}
-			if err := b.sendFromApp(t.Context(), dm, 9, body); err != nil {
-				t.Fatal(err)
-			}
-			got, err := b.readChatRows(t.Context(), dm)
-			if err != nil {
-				t.Fatal(err)
-			}
-			want := []coredb.Message{expectReadRow("m1", 1, "hi"), expectSentRow("s1", 9, body)}
-			if !reflect.DeepEqual(got.parts, want) {
-				t.Errorf("parts %+v; want %+v", got.parts, want)
-			}
-			if want := []string{body}; !reflect.DeepEqual(bodies, want) {
-				t.Errorf("the network was sent %q; want %q", bodies, want)
-			}
+			synctest.Test(t, func(t *testing.T) {
+				var bodies []string
+				send := func(msg *bridgev2.MatrixMessage) (*bridgev2.MatrixMessageResponse, error) {
+					bodies = append(bodies, msg.Content.Body)
+					return &bridgev2.MatrixMessageResponse{DB: &database.Message{ID: "s1", SenderID: me.Sender,
+						Timestamp: deriveEventTime(9)}}, nil
+				}
+				b, err := start(t.Context(), coreSQLite.Open(t), network.Database.Open(t), &world{send: send})
+				if err != nil {
+					t.Fatal(err)
+				}
+				t.Cleanup(b.bridge.Stop)
+				if err := b.send(makeMessage(dm, "m1", alice, 1, makeText("hi"))); err != nil {
+					t.Fatal(err)
+				}
+				if err := b.sendFromApp(t.Context(), dm, 9, body); err != nil {
+					t.Fatal(err)
+				}
+				synctest.Wait()
+				got, err := b.readChatRows(t.Context(), dm)
+				if err != nil {
+					t.Fatal(err)
+				}
+				want := []coredb.Message{expectReadRow("m1", 1, "hi"), expectSentRow("s1", 9, body)}
+				if !reflect.DeepEqual(got.parts, want) {
+					t.Errorf("parts %+v; want %+v", got.parts, want)
+				}
+				if want := []string{body}; !reflect.DeepEqual(bodies, want) {
+					t.Errorf("the network was sent %q; want %q", bodies, want)
+				}
+			})
 		})
 	}
 }
@@ -424,137 +431,6 @@ func TestTheUsersReactionFromThisDeviceIsARowOfItsChat(t *testing.T) {
 	}
 }
 
-// What the user does in a chat reaches the network at a human pace (C130), one thing at a time across every chat: a
-// send or reaction goes at once when the door has been quiet for sendGap, and otherwise waits until sendGap after the
-// one before it began. A read is no send, and goes at once.
-func TestTheOutboxSendsAtAHumanPaceAcrossChats(t *testing.T) {
-	t.Parallel()
-	synctest.Test(t, func(t *testing.T) {
-		start0 := time.Now()
-		var went []time.Duration
-		n := &world{send: func(*bridgev2.MatrixMessage) (*bridgev2.MatrixMessageResponse, error) {
-			went = append(went, time.Since(start0))
-			return &bridgev2.MatrixMessageResponse{DB: &database.Message{ID: networkid.MessageID(fmt.Sprintf("s%d", len(went))),
-				SenderID: me.Sender, Timestamp: deriveEventTime(9)}}, nil
-		}}
-		b, err := start(t.Context(), coreSQLite.Open(t), network.Database.Open(t), n)
-		if err != nil {
-			t.Fatal(err)
-		}
-		t.Cleanup(b.bridge.Stop)
-		if err := b.send(makeMessage(dm, "m1", alice, 1, makeText("hi")),
-			makeMessage(family, "g1", alice, 1, makeText("hi all"))); err != nil {
-			t.Fatal(err)
-		}
-		if err := b.sendFromApp(t.Context(), dm, 9, "hello"); err != nil {
-			t.Fatal(err)
-		}
-		if err := b.sendFromApp(t.Context(), family, 10, "hello all"); err != nil {
-			t.Fatal(err)
-		}
-		chat, err := b.readChatRows(t.Context(), dm)
-		if err != nil {
-			t.Fatal(err)
-		}
-		err = b.matrix.ReactViaOutbox(t.Context(), chat.chat.ID, OutboxPart{Message: "m1"}, "👍", deriveEventTime(11))
-		if err != nil {
-			t.Fatal(err)
-		}
-		reacted := time.Since(start0)
-		if err := b.matrix.ReadViaOutbox(t.Context(), chat.chat.ID, "m1", "", deriveEventTime(12)); err != nil {
-			t.Fatal(err)
-		}
-		if read := time.Since(start0); read != reacted {
-			t.Errorf("the read went %v after the reaction; want at once", read-reacted)
-		}
-		time.Sleep(2 * sendGap)
-		if err := b.sendFromApp(t.Context(), dm, 13, "later"); err != nil {
-			t.Fatal(err)
-		}
-		want := []time.Duration{0, sendGap, 4 * sendGap}
-		if !reflect.DeepEqual(went, want) || reacted != 2*sendGap {
-			t.Errorf("sends went at %v and the reaction at %v; want %v and %v", went, reacted, want, 2*sendGap)
-		}
-	})
-}
-
-// A send whose context ends while it waits for its turn at the door reaches no network, and the outbox lets it go: its
-// row stays pending, and is not unknown at the next start, as a send whose dispatch had begun would be.
-func TestASendWhoseContextEndsAtTheDoorIsLetGo(t *testing.T) {
-	t.Parallel()
-	synctest.Test(t, func(t *testing.T) {
-		dir := t.TempDir()
-		s, err := store.Open(t.Context(), filepath.Join(dir, "core.sqlite"))
-		if err != nil {
-			t.Fatal(err)
-		}
-		upstream, err := store.OpenNetwork(filepath.Join(dir, "network.sqlite"))
-		if err != nil {
-			t.Fatal(err)
-		}
-		b, err := start(t.Context(), s, upstream, &world{send: func(*bridgev2.MatrixMessage) (
-			*bridgev2.MatrixMessageResponse, error,
-		) {
-			return &bridgev2.MatrixMessageResponse{DB: &database.Message{ID: "s1", SenderID: me.Sender,
-				Timestamp: deriveEventTime(9)}}, nil
-		}})
-		if err != nil {
-			t.Fatal(err)
-		}
-		if err := b.send(makeMessage(dm, "m1", alice, 1, makeText("hi"))); err != nil {
-			t.Fatal(err)
-		}
-		if err := b.sendFromApp(t.Context(), dm, 9, "hello"); err != nil {
-			t.Fatal(err)
-		}
-		// The door is busy for sendGap after the first send; this one's context ends before its turn.
-		ctx, cancel := context.WithTimeout(t.Context(), sendGap/2)
-		defer cancel()
-		if err := b.sendFromApp(ctx, dm, 10, "bye"); !errors.Is(err, errNotQueued) {
-			t.Errorf("the send answered %v; want that bridgev2 took no action", err)
-		}
-		b.bridge.Stop()
-		if err := s.Close(); err != nil {
-			t.Fatal(err)
-		}
-		if s, err = store.Open(t.Context(), filepath.Join(dir, "core.sqlite")); err != nil {
-			t.Fatal(err)
-		}
-		t.Cleanup(func() {
-			if err := s.Close(); err != nil {
-				t.Error(err)
-			}
-		})
-		got, err := (&bridged{store: s}).readChatRows(t.Context(), dm)
-		if err != nil {
-			t.Fatal(err)
-		}
-		want := []coredb.Message{expectReadRow("m1", 1, "hi"), expectSentRow("s1", 9, "hello"),
-			expectPendingRow(10, "bye")}
-		if !reflect.DeepEqual(got.parts, want) {
-			t.Errorf("parts %+v; want %+v", got.parts, want)
-		}
-	})
-}
-
-// A send that panics at the door still hands the door on: the next send through it goes, sendGap after the first
-// began.
-func TestASendThatPanicsAtTheDoorHandsItOn(t *testing.T) {
-	t.Parallel()
-	synctest.Test(t, func(t *testing.T) {
-		c := New(nil, t.TempDir(), nil)
-		func() {
-			defer func() { _ = recover() }()
-			_ = c.runInTurn(t.Context(), func() bool { panic("the network panicked") })
-		}()
-		ctx, cancel := context.WithTimeout(t.Context(), sendGap)
-		defer cancel()
-		if err := c.runInTurn(ctx, func() bool { return true }); err != nil {
-			t.Errorf("the send after the panic answered %v; want it gone", err)
-		}
-	})
-}
-
 // expectWaitingRow returns the row of a send from this device, at the user's nth time, that waits for its login to
 // connect, in a chat as expectPendingRow's.
 func expectWaitingRow(n int, body string) coredb.Message {
@@ -630,8 +506,6 @@ func TestASendWaitsForItsLoginToConnectThenGoes(t *testing.T) {
 		if err := b.bridge.Matrix.SendBridgeStatus(t.Context(), &connected); err != nil {
 			t.Fatal(err)
 		}
-		// The second goes in its turn at the door, sendGap after the first.
-		time.Sleep(sendGap)
 		synctest.Wait()
 		if got, err = b.readChatRows(t.Context(), dm); err != nil {
 			t.Fatal(err)
@@ -666,6 +540,7 @@ func TestASendOfASignedOutLoginFailsRatherThanWaits(t *testing.T) {
 		if err := b.sendFromApp(t.Context(), dm, 9, "hello"); err != nil {
 			t.Fatal(err)
 		}
+		synctest.Wait()
 		got, err := b.readChatRows(t.Context(), dm)
 		if err != nil {
 			t.Fatal(err)
@@ -711,8 +586,6 @@ func TestASendRefusedAsItsLoginConnectsGoesOnceItWaits(t *testing.T) {
 		if err := b.sendFromApp(t.Context(), dm, 9, "hello"); err != nil {
 			t.Fatal(err)
 		}
-		// The wake's send goes in its turn at the door, sendGap after the refused one.
-		time.Sleep(sendGap)
 		synctest.Wait()
 		got, err := b.readChatRows(t.Context(), dm)
 		if err != nil {
@@ -782,8 +655,6 @@ func TestAConnectedDeliveredAfterTheLifecycleDisconnectsLetsNoSendGo(t *testing.
 		if !IsLoginConnected(b.login) {
 			t.Error("the login still appears disconnected after reconnecting")
 		}
-		// The send goes in its turn at the door, sendGap after the last.
-		time.Sleep(sendGap)
 		synctest.Wait()
 		want := []coredb.Message{expectReadRow("m1", 1, "hi"), expectSentRow("s1", 9, "hello")}
 		if got, err = b.readChatRows(t.Context(), dm); err != nil || !reflect.DeepEqual(got.parts, want) ||
@@ -810,6 +681,7 @@ func TestASendOfALoginInAStateTheNetworkCallsLiveGoes(t *testing.T) {
 		if err := b.sendFromApp(t.Context(), dm, 9, "hello"); err != nil {
 			t.Fatal(err)
 		}
+		synctest.Wait()
 		b.reportState(t, status.StateTransientDisconnect, "")
 		if IsLoginConnected(b.login) {
 			t.Error("the login appears connected after a transient disconnect")
@@ -836,70 +708,73 @@ func TestAFileSendReachesTheNetworkWithTheFileOnThisDevice(t *testing.T) {
 	for name, caption := range map[string]string{"with a caption": "look", "with no caption": ""} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			media := t.TempDir()
-			var got *event.MessageEventContent
-			var read []byte
-			var b *bridged
-			// A network that takes JPEG photos with captions.
-			photos := event.RoomFeatures{File: event.FileFeatureMap{event.MsgImage: {
-				MimeTypes: map[string]event.CapabilitySupportLevel{"image/jpeg": event.CapLevelFullySupported},
-				Caption:   event.CapLevelFullySupported,
-			}}}
-			n := &world{features: photos, media: media, send: func(msg *bridgev2.MatrixMessage) (*bridgev2.MatrixMessageResponse,
-				error,
-			) {
-				got = msg.Content
+			synctest.Test(t, func(t *testing.T) {
+				media := t.TempDir()
+				var got *event.MessageEventContent
+				var read []byte
+				var b *bridged
+				// A network that takes JPEG photos with captions.
+				photos := event.RoomFeatures{File: event.FileFeatureMap{event.MsgImage: {
+					MimeTypes: map[string]event.CapabilitySupportLevel{"image/jpeg": event.CapLevelFullySupported},
+					Caption:   event.CapLevelFullySupported,
+				}}}
+				n := &world{features: photos, media: media, send: func(msg *bridgev2.MatrixMessage) (*bridgev2.MatrixMessageResponse,
+					error,
+				) {
+					got = msg.Content
+					var err error
+					read, err = b.bridge.Bot.DownloadMedia(t.Context(), msg.Content.URL, msg.Content.File)
+					if err != nil {
+						return nil, err
+					}
+					return &bridgev2.MatrixMessageResponse{DB: &database.Message{ID: "s1", SenderID: me.Sender,
+						Timestamp: deriveEventTime(9)}}, nil
+				}}
 				var err error
-				read, err = b.bridge.Bot.DownloadMedia(t.Context(), msg.Content.URL, msg.Content.File)
-				if err != nil {
-					return nil, err
+				if b, err = start(t.Context(), coreSQLite.Open(t), network.Database.Open(t), n); err != nil {
+					t.Fatal(err)
 				}
-				return &bridgev2.MatrixMessageResponse{DB: &database.Message{ID: "s1", SenderID: me.Sender,
-					Timestamp: deriveEventTime(9)}}, nil
-			}}
-			var err error
-			if b, err = start(t.Context(), coreSQLite.Open(t), network.Database.Open(t), n); err != nil {
-				t.Fatal(err)
-			}
-			t.Cleanup(b.bridge.Stop)
-			// Staged once the bridge has started, as the app stages a file to send it.
-			if err := os.WriteFile(filepath.Join(media, "photo.jpg"), []byte(sink.Sentinel), 0o600); err != nil {
-				t.Fatal(err)
-			}
-			if err := b.send(makeMessage(dm, "m1", alice, 1, makeText("hi"))); err != nil {
-				t.Fatal(err)
-			}
-			rows, err := b.readChatRows(t.Context(), dm)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if _, err := b.matrix.SendViaOutbox(t.Context(), rows.chat.ID, OutboxText{Body: caption, At: deriveEventTime(9),
-				File: &OutboxFile{
-					Kind: event.MsgImage, Staged: "photo.jpg", Name: "photo.jpg", Mime: "image/jpeg", Width: 640, Height: 480,
-				}}); err != nil {
-				t.Fatal(err)
-			}
-			wantBody := caption
-			if caption == "" {
-				wantBody = "photo.jpg"
-			}
-			if got == nil || got.MsgType != event.MsgImage || got.Body != wantBody || got.FileName != "photo.jpg" ||
-				got.Info == nil || got.Info.MimeType != "image/jpeg" || got.Info.Size != len(sink.Sentinel) ||
-				got.Info.Width != 640 || got.Info.Height != 480 {
-				t.Errorf("the connector got %+v; want an image %q of photo.jpg, its type, size and pixels", got, wantBody)
-			}
-			if !bytes.Equal(read, []byte(sink.Sentinel)) {
-				t.Errorf("the connector read %d bytes of the file; want the %d on this device", len(read),
-					len(sink.Sentinel))
-			}
-			if rows, err = b.readChatRows(t.Context(), dm); err != nil {
-				t.Fatal(err)
-			}
-			last := rows.parts[len(rows.parts)-1]
-			if last.Text != caption || last.MediaJson == "" || last.Status != corev1.MessageStatus_MESSAGE_STATUS_SENT {
-				t.Errorf("the send's row is %q with media %q, %s; want %q with its media, sent", last.Text,
-					last.MediaJson, last.Status, caption)
-			}
+				t.Cleanup(b.bridge.Stop)
+				// Staged once the bridge has started, as the app stages a file to send it.
+				if err := os.WriteFile(filepath.Join(media, "photo.jpg"), []byte(sink.Sentinel), 0o600); err != nil {
+					t.Fatal(err)
+				}
+				if err := b.send(makeMessage(dm, "m1", alice, 1, makeText("hi"))); err != nil {
+					t.Fatal(err)
+				}
+				rows, err := b.readChatRows(t.Context(), dm)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if _, err := b.matrix.SendViaOutbox(t.Context(), rows.chat.ID, OutboxText{Body: caption, At: deriveEventTime(9),
+					File: &OutboxFile{
+						Kind: event.MsgImage, Staged: "photo.jpg", Name: "photo.jpg", Mime: "image/jpeg", Width: 640, Height: 480,
+					}}); err != nil {
+					t.Fatal(err)
+				}
+				synctest.Wait()
+				wantBody := caption
+				if caption == "" {
+					wantBody = "photo.jpg"
+				}
+				if got == nil || got.MsgType != event.MsgImage || got.Body != wantBody || got.FileName != "photo.jpg" ||
+					got.Info == nil || got.Info.MimeType != "image/jpeg" || got.Info.Size != len(sink.Sentinel) ||
+					got.Info.Width != 640 || got.Info.Height != 480 {
+					t.Errorf("the connector got %+v; want an image %q of photo.jpg, its type, size and pixels", got, wantBody)
+				}
+				if !bytes.Equal(read, []byte(sink.Sentinel)) {
+					t.Errorf("the connector read %d bytes of the file; want the %d on this device", len(read),
+						len(sink.Sentinel))
+				}
+				if rows, err = b.readChatRows(t.Context(), dm); err != nil {
+					t.Fatal(err)
+				}
+				last := rows.parts[len(rows.parts)-1]
+				if last.Text != caption || last.MediaJson == "" || last.Status != corev1.MessageStatus_MESSAGE_STATUS_SENT {
+					t.Errorf("the send's row is %q with media %q, %s; want %q with its media, sent", last.Text,
+						last.MediaJson, last.Status, caption)
+				}
+			})
 		})
 	}
 }
@@ -967,52 +842,55 @@ func TestAFileSendLeavingTheOutboxDeletesItsStagedFile(t *testing.T) {
 	for name, refused := range map[string]bool{"the network takes it": false, "the network refuses it": true} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			media := t.TempDir()
-			photos := event.RoomFeatures{File: event.FileFeatureMap{event.MsgImage: {
-				MimeTypes: map[string]event.CapabilitySupportLevel{"image/jpeg": event.CapLevelFullySupported},
-			}}}
-			n := &world{features: photos, media: media, send: func(*bridgev2.MatrixMessage) (
-				*bridgev2.MatrixMessageResponse, error,
-			) {
-				if refused {
-					return nil, errors.New("refused")
+			synctest.Test(t, func(t *testing.T) {
+				media := t.TempDir()
+				photos := event.RoomFeatures{File: event.FileFeatureMap{event.MsgImage: {
+					MimeTypes: map[string]event.CapabilitySupportLevel{"image/jpeg": event.CapLevelFullySupported},
+				}}}
+				n := &world{features: photos, media: media, send: func(*bridgev2.MatrixMessage) (
+					*bridgev2.MatrixMessageResponse, error,
+				) {
+					if refused {
+						return nil, errors.New("refused")
+					}
+					return &bridgev2.MatrixMessageResponse{DB: &database.Message{ID: "s1", SenderID: me.Sender,
+						Timestamp: deriveEventTime(9)}}, nil
+				}}
+				b, err := start(t.Context(), coreSQLite.Open(t), network.Database.Open(t), n)
+				if err != nil {
+					t.Fatal(err)
 				}
-				return &bridgev2.MatrixMessageResponse{DB: &database.Message{ID: "s1", SenderID: me.Sender,
-					Timestamp: deriveEventTime(9)}}, nil
-			}}
-			b, err := start(t.Context(), coreSQLite.Open(t), network.Database.Open(t), n)
-			if err != nil {
-				t.Fatal(err)
-			}
-			t.Cleanup(b.bridge.Stop)
-			staged := filepath.Join(media, "photo.jpg")
-			if err := os.WriteFile(staged, []byte(sink.Sentinel), 0o600); err != nil {
-				t.Fatal(err)
-			}
-			if err := b.send(makeMessage(dm, "m1", alice, 1, makeText("hi"))); err != nil {
-				t.Fatal(err)
-			}
-			rows, err := b.readChatRows(t.Context(), dm)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if _, err := b.matrix.SendViaOutbox(t.Context(), rows.chat.ID, OutboxText{At: deriveEventTime(9),
-				File: &OutboxFile{Kind: event.MsgImage, Staged: "photo.jpg", Name: "photo.jpg", Mime: "image/jpeg"}}); err != nil {
-				t.Fatal(err)
-			}
-			if _, err := os.Lstat(staged); !errors.Is(err, fs.ErrNotExist) {
-				t.Errorf("the staged file is still there: %v", err)
-			}
-			if rows, err = b.readChatRows(t.Context(), dm); err != nil {
-				t.Fatal(err)
-			}
-			var kept event.MessageEventContent
-			last := rows.parts[len(rows.parts)-1]
-			if err := json.Unmarshal([]byte(last.MediaJson), &kept); err != nil || kept.URL != "" ||
-				kept.MsgType != event.MsgImage || kept.FileName != "photo.jpg" || kept.Info.Size != len(sink.Sentinel) {
-				t.Errorf("the row's media is %q, %v; want the photo's kind, name and size, naming no file",
-					last.MediaJson, err)
-			}
+				t.Cleanup(b.bridge.Stop)
+				staged := filepath.Join(media, "photo.jpg")
+				if err := os.WriteFile(staged, []byte(sink.Sentinel), 0o600); err != nil {
+					t.Fatal(err)
+				}
+				if err := b.send(makeMessage(dm, "m1", alice, 1, makeText("hi"))); err != nil {
+					t.Fatal(err)
+				}
+				rows, err := b.readChatRows(t.Context(), dm)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if _, err := b.matrix.SendViaOutbox(t.Context(), rows.chat.ID, OutboxText{At: deriveEventTime(9),
+					File: &OutboxFile{Kind: event.MsgImage, Staged: "photo.jpg", Name: "photo.jpg", Mime: "image/jpeg"}}); err != nil {
+					t.Fatal(err)
+				}
+				synctest.Wait()
+				if _, err := os.Lstat(staged); !errors.Is(err, fs.ErrNotExist) {
+					t.Errorf("the staged file is still there: %v", err)
+				}
+				if rows, err = b.readChatRows(t.Context(), dm); err != nil {
+					t.Fatal(err)
+				}
+				var kept event.MessageEventContent
+				last := rows.parts[len(rows.parts)-1]
+				if err := json.Unmarshal([]byte(last.MediaJson), &kept); err != nil || kept.URL != "" ||
+					kept.MsgType != event.MsgImage || kept.FileName != "photo.jpg" || kept.Info.Size != len(sink.Sentinel) {
+					t.Errorf("the row's media is %q, %v; want the photo's kind, name and size, naming no file",
+						last.MediaJson, err)
+				}
+			})
 		})
 	}
 }
@@ -1020,7 +898,7 @@ func TestAFileSendLeavingTheOutboxDeletesItsStagedFile(t *testing.T) {
 // A send's media the outbox cannot read back from its row fails the send with an error that quotes none of it.
 func TestAnUnreadableSendsMediaFailsRedacted(t *testing.T) {
 	t.Parallel()
-	_, err := buildMessageEvent(1, "$send", rowContent{media: "{" + sink.Sentinel}, OutboxPart{}, deriveEventTime(9))
+	_, err := buildOutboxMessageEvent(1, "$send", rowContent{media: "{" + sink.Sentinel}, OutboxPart{}, deriveEventTime(9))
 	if want := "send: " + sensitive.Redacted; err == nil || err.Error() != want {
 		t.Errorf("the send answered %v; want %q", err, want)
 	}

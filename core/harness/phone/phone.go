@@ -88,6 +88,8 @@ type Server struct {
 	failing    map[string]int    // how many more fetches of each file fail
 	fetches    map[string]int    // how many times each file was fetched
 	sends      []Send            // what companions sent, not yet taken
+	heldAck    chan time.Time
+	heldUpload *mediaUpload
 	retries    []ReceiptRetry    // the re-upload requests companions sent, not yet taken
 	reads      []Read            // the reads companions sent, not yet taken
 	answers    []time.Time       // when the fake says the next messages companions send were sent (AnswerSend)

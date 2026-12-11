@@ -31,11 +31,23 @@ func (s *Server) ListSends() []Send {
 	return sent
 }
 
+// HoldNextSend makes the next send show in ListSends while its acknowledgement waits for AnswerSend.
+func (s *Server) HoldNextSend() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.heldAck = make(chan time.Time, 1)
+}
+
 // AnswerSend has the fake acknowledge the next message a companion sends, of those it has not acknowledged yet, as
 // sent at at, as WhatsApp's server stamps it. A message the fake was told of no time for is acknowledged at its own.
 func (s *Server) AnswerSend(at time.Time) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.heldAck != nil {
+		s.heldAck <- at
+		s.heldAck = nil
+		return
+	}
 	s.answers = append(s.answers, at)
 }
 
@@ -58,11 +70,20 @@ func (s *Server) acceptSend(open *session, node *waBinary.Node) (waBinary.Node, 
 		sent.Message = message
 	}
 	s.mu.Lock()
-	defer s.mu.Unlock()
 	s.sends = append(s.sends, sent)
+	held := s.heldAck
 	at := formatNow()
 	if len(s.answers) > 0 {
 		at, s.answers = strconv.FormatInt(s.answers[0].Unix(), 10), s.answers[1:]
+	}
+	s.mu.Unlock()
+	if held != nil {
+		select {
+		case answer := <-held:
+			at = strconv.FormatInt(answer.Unix(), 10)
+		case <-s.ctx.Done():
+			return waBinary.Node{}, s.ctx.Err()
+		}
 	}
 	return waBinary.Node{Tag: "ack", Attrs: waBinary.Attrs{"class": "message", "id": sent.ID, "t": at}}, nil
 }

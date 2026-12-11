@@ -12,7 +12,7 @@ import (
 	"slices"
 	"syscall"
 
-	"maunium.net/go/mautrix/event"
+	"maunium.net/go/mautrix/id"
 
 	coredb "telephone.computer/core/store/gen"
 	"telephone.computer/shared/logging"
@@ -120,7 +120,9 @@ func parseStagedName(media string) (string, error) {
 	if media == "" {
 		return "", nil
 	}
-	var content event.MessageEventContent
+	var content struct {
+		URL id.ContentURIString `json:"url"`
+	}
 	if err := json.Unmarshal([]byte(media), &content); err != nil {
 		// A decoder's error can quote the media it read.
 		return "", sensitive.WrapErr(err)

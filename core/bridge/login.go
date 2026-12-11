@@ -46,5 +46,10 @@ func FindLogin(br *bridgev2.Bridge, accountKey string) *bridgev2.UserLogin {
 // IsLoginConnected reports whether the login last reported a live connection and the lifecycle has not parked it.
 func IsLoginConnected(ul *bridgev2.UserLogin) bool {
 	matrix, ok := ul.Bridge.Matrix.(*Connector)
-	return ok && matrix.holds.isConnected(ul.ID)
+	if !ok {
+		return false
+	}
+	matrix.workers.Lock()
+	defer matrix.workers.Unlock()
+	return matrix.holds.isConnected(ul.ID)
 }

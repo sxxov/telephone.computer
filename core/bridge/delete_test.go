@@ -101,7 +101,7 @@ func TestASendTheNetworkNeverTookIsDeletedForMeOnceTheOutboxLetsItGo(t *testing.
 	if err != nil {
 		t.Fatal(err)
 	}
-	n.offline.Store(true)
+	b.matrix.HoldOutbox(b.login.ID)
 	name, fits, err := b.matrix.WriteStaged(bytes.NewReader([]byte(sink.Sentinel)))
 	if err != nil || !fits {
 		t.Fatal(err)

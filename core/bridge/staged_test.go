@@ -35,7 +35,7 @@ func TestARestartLetsGoTheFilesOfTheSendsItLetsGo(t *testing.T) {
 	if err := os.Mkdir(media, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	open := func() (*store.Store, *bridged, *world) {
+	open := func() (*store.Store, *bridged) {
 		s, err := store.Open(t.Context(), filepath.Join(dir, "core.sqlite"))
 		if err != nil {
 			t.Fatal(err)
@@ -54,9 +54,9 @@ func TestARestartLetsGoTheFilesOfTheSendsItLetsGo(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		return s, b, n
+		return s, b
 	}
-	s, b, n := open()
+	s, b := open()
 	if err := b.send(makeMessage(dm, "m1", alice, 1, makeText("hi"))); err != nil {
 		t.Fatal(err)
 	}
@@ -64,7 +64,7 @@ func TestARestartLetsGoTheFilesOfTheSendsItLetsGo(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	n.offline.Store(true)
+	b.matrix.HoldOutbox(b.login.ID)
 	sends := map[string]int64{}
 	for i, name := range []string{"waits.jpg", "interrupted.jpg", "stray.jpg"} {
 		if err := os.WriteFile(filepath.Join(media, name), []byte(sink.Sentinel), 0o600); err != nil {
@@ -91,7 +91,7 @@ func TestARestartLetsGoTheFilesOfTheSendsItLetsGo(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	s, b, _ = open()
+	s, b = open()
 	t.Cleanup(func() {
 		b.bridge.Stop()
 		if err := s.Close(); err != nil {
@@ -229,8 +229,7 @@ func TestAnErasedChatTakesItsSendsFiles(t *testing.T) {
 		makeMessage(family, "g1", alice, 2, makeText("hi all"))); err != nil {
 		t.Fatal(err)
 	}
-	// Each chat's photo waits for its login to connect, holding its file.
-	n.offline.Store(true)
+	b.matrix.HoldOutbox(b.login.ID)
 	staged := map[networkid.PortalKey]string{}
 	for i, key := range []networkid.PortalKey{dm, family} {
 		rows, err := b.readChatRows(t.Context(), key)
@@ -248,7 +247,6 @@ func TestAnErasedChatTakesItsSendsFiles(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	// Queued without b.send, which fails on the errors bridgev2 logged as it found the login not connected.
 	logged := b.errors.String()
 	erase := &simplevent.ChatDelete{EventMeta: makeEventMeta(dm, bridgev2.RemoteEventChatDelete, me, 3)}
 	if res := b.login.QueueRemoteEvent(erase); !res.Success {

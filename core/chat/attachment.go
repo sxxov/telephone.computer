@@ -25,12 +25,8 @@ import (
 // errNoKind is an attachment that names no kind to send it as.
 var errNoKind = errors.New("send attachment: the attachment names no kind")
 
-// SendAttachment sends the file at req's path, as its kind, with its caption, as Send sends text: the outbox stages a
-// copy of it (bridge's WriteStaged), which it sends and then deletes, writes the pending row and answers its key, and
-// the app's file goes once bridgev2 has taken the send; one it did not take stays, as the row stays pending. A chat
-// the account may not post in, a file larger than the outbox stages, or one of a kind the chat's room features do not
-// state it takes, is refused, and the file stays where the app wrote it. A photo goes with the size its header declares, as a Matrix client sends one; a header the
-// core cannot read sends it with none, and the network sizes it.
+// SendAttachment stages the app's file before claiming the send. Once the claim commits, the staged copy is the
+// outbox's to send, and the app's file can go. A refusal leaves the file where the app wrote it.
 func (s *Service) SendAttachment(ctx context.Context, req *corev1.SendAttachmentRequest) (
 	*corev1.SendAttachmentResponse, error,
 ) {
@@ -58,18 +54,14 @@ func (s *Service) SendAttachment(ctx context.Context, req *corev1.SendAttachment
 			Refused: &corev1.SendAttachmentResponse_Refused{Reason: corev1.SendRefusal_SEND_REFUSAL_TOO_LARGE}}}, nil
 	}
 	// A staged file no row names goes at the bridge's next start (bridge's sweepStaged).
-	rowid, taken, err := s.sendViaOutbox(ctx, target, bridge.OutboxText{Body: req.GetCaption(), File: &file,
+	rowid, err := target.matrix.SendViaOutbox(ctx, target.chat, bridge.OutboxText{Body: req.GetCaption(), File: &file,
 		ReplyTo: target.replyTo, At: time.Now()})
 	if err != nil {
 		return nil, err
 	}
-	// A send bridgev2 did not take has had its staged copy let go (bridge's releaseIgnoredSend), so the app's file is
-	// the one copy left to send it again.
-	if taken {
-		if err := os.Remove(req.GetPath()); err != nil {
-			// The error quotes the path, which can hold the file's name, so the log says only what failed.
-			s.log.ErrorContext(ctx, "a sent attachment's file was not removed")
-		}
+	if err := os.Remove(req.GetPath()); err != nil {
+		// The error can quote the user's file name.
+		s.log.ErrorContext(ctx, "a staged attachment's original file was not removed")
 	}
 	return &corev1.SendAttachmentResponse{Outcome: &corev1.SendAttachmentResponse_Queued_{
 		Queued: &corev1.SendAttachmentResponse_Queued{Key: store.FormatTimelineKey(rowid)}}}, nil

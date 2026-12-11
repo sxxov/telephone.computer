@@ -46,14 +46,12 @@ const (
 // Connector is one bridge's Matrix side, writing to core.sqlite. Each network's bridgev2.Bridge has its own, all over
 // one store.
 type Connector struct {
-	store  *store.Store
-	log    *slog.Logger
-	bridge *bridgev2.Bridge
-	dial   *exhttp.ClientSettings
-	// turn is the outbox's door (runInTurn): it holds when the next send may go, and a dispatch takes it while it runs.
-	turn chan time.Time
-	// holds is, per login, whether the outbox holds its sends until it connects.
-	holds outboxHolds
+	store   *store.Store
+	log     *slog.Logger
+	bridge  *bridgev2.Bridge
+	dial    *exhttp.ClientSettings
+	workers outboxWorkers
+	holds   outboxHolds
 	// live names the states besides Connected and Backfilling in which the network's client says its connection is up
 	// (SetLiveState), or is nil for none.
 	live LiveState
@@ -78,10 +76,8 @@ var (
 // directory media (OutboxFile.Staged). It logs to log, a logger of shared/logging's, what it fails to record where
 // bridgev2 expects no error back.
 func New(s *store.Store, media string, log *slog.Logger) *Connector {
-	c := &Connector{store: s, log: log, turn: make(chan time.Time, 1), media: media,
-		stagedLimit: StagedLimit, history: newHistory(), holds: newOutboxHolds(), typing: newTyping()}
-	c.turn <- time.Time{}
-	return c
+	return &Connector{store: s, log: log, media: media, workers: newOutboxWorkers(), stagedLimit: StagedLimit,
+		history: newHistory(), holds: newOutboxHolds(), typing: newTyping()}
 }
 
 // LiveState reports whether a login whose client reported state has its connection up, though the state is neither
@@ -127,8 +123,13 @@ func (c *Connector) Start(ctx context.Context) error {
 	return nil
 }
 
-// PreStop has nothing to stop.
-func (c *Connector) PreStop() {}
+// PreStop closes the outbox before bridgev2 disconnects the accounts. Workers in flight can finish until it cancels
+// its background context.
+func (c *Connector) PreStop() {
+	c.workers.Lock()
+	defer c.workers.Unlock()
+	c.workers.closed = true
+}
 
 // Stop ends the typing timers so none fires after the bridge, and wakes each open chat to an empty bar.
 // The core closes core.sqlite after every bridge.
@@ -166,9 +167,18 @@ func (c *Connector) NewUserIntent(_ context.Context, user id.UserID, token strin
 // BotIntent acts as the bridge, which makes rooms and sets their state.
 func (c *Connector) BotIntent() bridgev2.MatrixAPI { return &intent{c: c, mxid: botID} }
 
+// handOver hands evt to bridgev2 as the user's, as Matrix delivers an event: a room event is sent by UserID, and an
+// ephemeral one, such as a receipt, names its user in its content.
+func (c *Connector) handOver(ctx context.Context, evt *event.Event) bridgev2.EventHandlingResult {
+	if evt.Type.Class != event.EphemeralEventType {
+		evt.Sender = UserID
+	}
+	return c.bridge.QueueMatrixEvent(ctx, evt)
+}
+
 // SendBridgeStatus records a login's state on its account. The bridge's own state, which names no login, is not
 // recorded. A login in Connected, Backfilling or a state the network calls live (SetLiveState) lets its sends go and
-// wakes those left waiting for it (wakeOutbox), if any, unless the lifecycle has parked it (outboxHolds). The outbox
+// wakes those left waiting for it, if any, unless the lifecycle has parked it (outboxHolds). The outbox
 // holds the sends of a login in any other state, but one signed out, which no connection ends: bridgev2 refuses its
 // sends, and they fail (writeSendOutcome). A deleted login's final status can arrive after the erase and would
 // recreate the account.
@@ -184,7 +194,9 @@ func (c *Connector) SendBridgeStatus(ctx context.Context, state *status.BridgeSt
 	case isSignedOut(state.StateEvent):
 		report = reportSignedOut
 	}
-	waits := false
+	c.workers.Lock()
+	defer c.workers.Unlock()
+	var recorded bool
 	err := c.write(ctx, "bridge status", func(q *coredb.Queries) error {
 		account, err := c.readLiveAccount(ctx, q, state.RemoteID)
 		if errors.Is(err, errLoginGone) {
@@ -192,25 +204,19 @@ func (c *Connector) SendBridgeStatus(ctx context.Context, state *status.BridgeSt
 		} else if err != nil {
 			return err
 		}
-		// Set in the write that finds the waiting sends, as SendViaOutbox and flushWaitingSends read it in theirs.
-		c.holds.setReported(state.RemoteID, report)
-		if err := q.SetAccountState(ctx, coredb.SetAccountStateParams{ID: account, State: string(state.StateEvent),
-			Name: state.RemoteName}); err != nil || !c.holds.isConnected(state.RemoteID) {
-			return err
-		}
-		_, waiting := store.ReadOutboxStatuses()
-		_, err = q.FindNextWaitingSend(ctx, coredb.FindNextWaitingSendParams{Network: c.readNetworkID(),
-			LoginID: string(state.RemoteID), Waiting: waiting})
-		if errors.Is(err, sql.ErrNoRows) {
-			return nil
-		}
-		waits = err == nil
-		return err
+		recorded = true
+		return q.SetAccountState(ctx, coredb.SetAccountStateParams{ID: account, State: string(state.StateEvent),
+			Name: state.RemoteName})
 	})
-	if waits {
-		c.wakeOutbox(state.RemoteID)
+	if err != nil || !recorded {
+		return err
 	}
-	return err
+	c.holds.reported[state.RemoteID] = report
+	if c.holds.isConnected(state.RemoteID) {
+		c.workers.connections[state.RemoteID]++
+		return c.wakeOutboxWorkers(ctx, state.RemoteID)
+	}
+	return nil
 }
 
 // isSignedOut reports whether a login in a bridge state is signed out, which no connection ends: bridgev2's own wait
@@ -259,19 +265,22 @@ func (c *Connector) SendMessageStatus(ctx context.Context, ms *bridgev2.MessageS
 	evt *bridgev2.MessageStatusEventInfo,
 ) {
 	if strings.HasPrefix(string(evt.SourceEventID), database.TxnMXIDPrefix) {
-		var waits networkid.UserLoginID
+		if ms.Status == event.MessageStatusPending {
+			return
+		}
+		result := workerSendSettled
 		err := c.commitThenDeleteStaged(ctx, c.write, "send status", func(q *coredb.Queries) ([]string, error) {
-			staged, login, err := writeSendOutcome(ctx, q, evt.SourceEventID, ms, evt.NewEventID)
-			waits = login
+			staged, waits, err := writeSendOutcome(ctx, q, evt.SourceEventID, ms, evt.NewEventID)
+			if waits {
+				result = workerSendWaiting
+			}
 			return []string{staged}, err
 		})
 		if err != nil {
-			// bridgev2 takes no answer: the send's row stays as it was.
 			c.log.ErrorContext(ctx, "a send's outcome was not recorded", logging.Attr.LogErrClass(err))
-		} else if waits != "" && c.holds.isLetGo(waits) {
-			// The login connected after bridgev2 refused the send, and found no send waiting then.
-			c.wakeOutbox(waits)
+			result = workerSendUnrecorded
 		}
+		c.finishWorkerSend(evt.SourceEventID, result)
 		return
 	}
 	part, ok := parseEventID(evt.SourceEventID)
@@ -299,7 +308,7 @@ var (
 // ReadViaOutbox is the user's read of a chat in this app up to a part, the message and part ids its row holds, at a
 // time. It reads the chat's rows as a read on another device does (writeReadToPart), then queues the read for bridgev2 as
 // Matrix delivers one, an ephemeral receipt of the part's event, which bridgev2 hands to the login's client as the read
-// of that exact message, through the outbox's door (queueOutbox). bridgev2 reports no answer from the network: a read
+// of that exact message, through queueOutbox. bridgev2 reports no answer from the network: a read
 // the network refused is logged there.
 func (c *Connector) ReadViaOutbox(ctx context.Context, chat int64, message, part string, at time.Time) error {
 	if err := c.write(ctx, "read", func(q *coredb.Queries) error {
@@ -498,9 +507,13 @@ func (c *Connector) erase(ctx context.Context, what string, fn func(*coredb.Quer
 // the backfill queue.
 const InitialBackfill = 50
 
-// Stop shuts down the bridge and ends the login state queues that bridgev2 keeps until the logins are deleted.
+// Stop waits for outbox settlement after bridgev2 cancels its background context. It also ends the login state
+// queues that bridgev2 keeps until the logins are deleted.
 func Stop(br *bridgev2.Bridge) {
 	br.Stop()
+	if matrix, ok := br.Matrix.(*Connector); ok {
+		matrix.workers.running.Wait()
+	}
 	for _, login := range br.GetAllCachedUserLogins() {
 		login.BridgeState.Destroy()
 	}

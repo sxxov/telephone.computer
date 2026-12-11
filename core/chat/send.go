@@ -35,7 +35,7 @@ func (s *Service) Send(ctx context.Context, req *corev1.SendRequest) (*corev1.Se
 		return &corev1.SendResponse{Outcome: &corev1.SendResponse_Refused_{
 			Refused: &corev1.SendResponse_Refused{Reason: corev1.SendRefusal_SEND_REFUSAL_TOO_LONG}}}, nil
 	}
-	rowid, _, err := s.sendViaOutbox(ctx, target, bridge.OutboxText{Body: req.GetText(), ReplyTo: target.replyTo,
+	rowid, err := target.matrix.SendViaOutbox(ctx, target.chat, bridge.OutboxText{Body: req.GetText(), ReplyTo: target.replyTo,
 		At: time.Now()})
 	if err != nil {
 		return nil, err
@@ -87,21 +87,4 @@ func (s *Service) findSendTarget(ctx context.Context, chatKey, replyToKey string
 		return sendTarget{}, err
 	}
 	return target, nil
-}
-
-// sendViaOutbox sends text through the target's outbox and returns the rowid of the row it wrote, and whether bridgev2
-// took the send. A row written is the send, pending, as the timeline draws it: when bridgev2 did not take its event at
-// once the row stays pending, so the send is answered as queued, and the log says so; the error is not logged, since
-// it can quote the text.
-func (s *Service) sendViaOutbox(ctx context.Context, target sendTarget, text bridge.OutboxText) (rowid int64,
-	taken bool, err error,
-) {
-	rowid, err = target.matrix.SendViaOutbox(ctx, target.chat, text)
-	if rowid == 0 {
-		return 0, false, err
-	}
-	if err != nil {
-		s.log.ErrorContext(ctx, "a send's row was written but bridgev2 did not take it")
-	}
-	return rowid, err == nil, nil
 }

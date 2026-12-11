@@ -81,12 +81,38 @@ func (s *Server) KeepMediaHistory(chunk *waHistorySync.HistorySync,
 	return kept, nil
 }
 
+type mediaUpload struct {
+	started chan struct{}
+	release chan struct{}
+}
+
+// HoldNextMediaUpload lets a test observe an upload before the fake answers it.
+func (s *Server) HoldNextMediaUpload() (<-chan struct{}, func()) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	held := &mediaUpload{started: make(chan struct{}), release: make(chan struct{})}
+	s.heldUpload = held
+	return held.started, func() { close(held.release) }
+}
+
 // uploadMedia keeps an encrypted upload, and answers where whatsmeow downloads it from.
 func (s *Server) uploadMedia(writer http.ResponseWriter, request *http.Request) {
 	data, err := io.ReadAll(request.Body)
 	if err != nil {
 		http.Error(writer, err.Error(), http.StatusBadRequest)
 		return
+	}
+	s.mu.Lock()
+	held := s.heldUpload
+	s.heldUpload = nil
+	s.mu.Unlock()
+	if held != nil {
+		close(held.started)
+		select {
+		case <-held.release:
+		case <-request.Context().Done():
+			return
+		}
 	}
 	s.mu.Lock()
 	s.uploads++

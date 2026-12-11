@@ -288,7 +288,8 @@ SELECT * FROM receipt WHERE chat_id = ? ORDER BY reader, kind;
 
 -- FindSendByCommandID returns the row of the send from this device whose outbox command is command_id.
 -- name: FindSendByCommandID :one
-SELECT rowid, chat_id FROM message WHERE command_id = @command_id;
+SELECT m.rowid, m.chat_id FROM message AS m JOIN outbox AS o ON o.message_rowid = m.rowid
+WHERE m.command_id = @command_id;
 
 -- MarkPartSent marks a send from this device that the network took: its row takes the network's ids and moves to
 -- sent.
@@ -312,7 +313,8 @@ SELECT media_json FROM message WHERE rowid = ?;
 -- UnnameSendFile takes the content URI of a send's staged file out of its row's media, as the send leaves the outbox
 -- and its file is deleted; the media's kind, name and size stay.
 -- name: UnnameSendFile :exec
-UPDATE message SET media_json = json_remove(media_json, '$.url') WHERE rowid = ? AND media_json <> '';
+UPDATE message SET media_json = CASE WHEN json_valid(media_json) THEN json_remove(media_json, '$.url') ELSE '' END
+WHERE rowid = ? AND media_json <> '';
 
 -- ReleaseSend lets a send go from the outbox: the network answered it, or bridgev2 took no action on it.
 -- name: ReleaseSend :exec
@@ -358,7 +360,7 @@ WHERE message_rowid BETWEEN @first_row AND @last_row
   AND message_rowid NOT IN (SELECT rowid FROM message WHERE status = @waiting);
 
 -- WaitSend sets a send from this device waiting for its account to connect, as bridgev2 found the account not connected
--- and handed the send to no network. It stays in the outbox, and goes once the account connects (FindNextWaitingSend).
+-- and handed the send to no network. It stays in the outbox until the account connects.
 -- name: WaitSend :exec
 UPDATE message SET status = @waiting WHERE rowid = @rowid AND status = @pending;
 
@@ -374,16 +376,29 @@ SELECT EXISTS (
   WHERE m.chat_id = @chat_id AND m.status = @waiting
 );
 
--- FindNextWaitingSend returns the first send, in the order the user made them, that waits for an account to connect.
--- name: FindNextWaitingSend :one
-SELECT m.rowid, m.chat_id, m.sort_ts, m.text, m.media_json, m.reply_to, m.reply_to_part, m.command_id
+-- ListWaitingChats gives a login's wake the chats that have work to resume.
+-- name: ListWaitingChats :many
+SELECT DISTINCT m.chat_id
 FROM outbox AS o
 JOIN message AS m ON m.rowid = o.message_rowid
 JOIN chat AS c ON c.id = m.chat_id
 JOIN account AS a ON a.id = c.account_id
-WHERE a.network = @network AND a.login_id = @login_id AND m.status = @waiting
+WHERE a.network = @network AND a.login_id = @login_id AND m.status = @waiting;
+
+-- FindNextChatSend skips pending claims left by an earlier worker whose outcome could not be written.
+-- name: FindNextChatSend :one
+SELECT m.rowid, m.sort_ts, m.text, m.media_json, m.reply_to, m.reply_to_part, m.command_id, m.status
+FROM outbox AS o JOIN message AS m ON m.rowid = o.message_rowid
+WHERE m.chat_id = @chat_id AND m.rowid > @after_row
+  AND (m.status = @waiting OR (m.status = @pending AND m.rowid >= sqlc.narg(first_pending)))
 ORDER BY m.rowid
 LIMIT 1;
+
+-- WaitQueuedChatSends moves the worker's unstarted claims to the next wake without touching earlier attempts.
+-- name: WaitQueuedChatSends :exec
+UPDATE message SET status = @waiting
+WHERE chat_id = @chat_id AND rowid > @after_row AND rowid >= sqlc.narg(first_pending)
+  AND status = @pending AND rowid IN (SELECT message_rowid FROM outbox);
 
 -- ResumeSend sets a waiting send pending again, as its dispatch begins.
 -- name: ResumeSend :exec

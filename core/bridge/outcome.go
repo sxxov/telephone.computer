@@ -6,7 +6,6 @@ import (
 	"errors"
 
 	"maunium.net/go/mautrix/bridgev2"
-	"maunium.net/go/mautrix/bridgev2/networkid"
 	"maunium.net/go/mautrix/bridgev2/status"
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
@@ -26,28 +25,28 @@ var errUnnamedSend = errors.New("bridgev2 named no part for a send the network t
 // (sanitizeReason): the status's message and error can quote the network's text. Either answer lets the send go from
 // the outbox, and it returns the name of the send's staged file, or "", to delete once the write commits. One that
 // reached no network, as its login was not logged in, waits for the login to connect, unless the login is signed out:
-// writeSendOutcome then returns the login it waits for. Any other status changes nothing.
+// writeSendOutcome then reports that it waits. Any other status changes nothing.
 func writeSendOutcome(ctx context.Context, q *coredb.Queries, sendID id.EventID, ms *bridgev2.MessageStatus,
 	named id.EventID,
-) (staged string, waits networkid.UserLoginID, err error) {
+) (staged string, waits bool, err error) {
 	send, err := q.FindSendByCommandID(ctx, sql.NullString{String: string(sendID), Valid: true})
 	if errors.Is(err, sql.ErrNoRows) {
-		return "", "", nil
+		return "", false, nil
 	} else if err != nil {
-		return "", "", err
+		return "", false, err
 	}
 	pending, waiting := store.ReadOutboxStatuses()
 	if ms.Status != event.MessageStatusSuccess && errors.Is(ms.InternalError, bridgev2.ErrNotLoggedIn) {
 		// bridgev2 found the login not logged in and handed the send to no network: it waits for the login to
-		// connect, still the outbox's (Connector.flushWaitingSends); unless the login is signed out, which no connection ends
+		// connect, unless the login is signed out, which no connection ends
 		// (bridgev2's own wait for a login excludes the same states), so it fails as bridgev2 said.
 		account, err := q.ReadChatAccount(ctx, send.ChatID)
 		if err != nil {
-			return "", "", err
+			return "", false, err
 		}
 		if !isSignedOut(status.BridgeStateEvent(account.State)) {
 			err := q.WaitSend(ctx, coredb.WaitSendParams{Waiting: waiting, Rowid: send.Rowid, Pending: pending})
-			return "", networkid.UserLoginID(account.LoginID), err
+			return "", true, err
 		}
 	}
 	var failed corev1.MessageStatus
@@ -55,31 +54,30 @@ func writeSendOutcome(ctx context.Context, q *coredb.Queries, sendID id.EventID,
 	case event.MessageStatusSuccess:
 		part, ok := parseEventID(named)
 		if !ok || part.kind != partIDKind || part.chat != send.ChatID {
-			return "", "", errUnnamedSend
+			return "", false, errUnnamedSend
 		}
 		if err := q.MarkPartSent(ctx, coredb.MarkPartSentParams{SourceID: formatSourceID(part.message), Part: part.part,
 			Sent: corev1.MessageStatus_MESSAGE_STATUS_SENT, Rowid: send.Rowid, ChatID: send.ChatID, Pending: pending,
 			Waiting: waiting}); err != nil {
-			return "", "", err
+			return "", false, err
 		}
 		staged, err := releaseFromOutbox(ctx, q, send.Rowid)
-		return staged, "", err
+		return staged, false, err
 	case event.MessageStatusRetriable:
 		failed = corev1.MessageStatus_MESSAGE_STATUS_FAILED_RETRYABLE
 	case event.MessageStatusFail:
 		failed = corev1.MessageStatus_MESSAGE_STATUS_FAILED_PERMANENT
 	case event.MessageStatusPending:
-		// The network has yet to answer.
-		return "", "", nil
+		return "", false, nil
 	default:
-		return "", "", nil
+		return "", false, nil
 	}
 	if err := q.FailPart(ctx, coredb.FailPartParams{Status: failed, Failure: string(sanitizeReason(ms.ErrorReason)),
 		Rowid: send.Rowid, ChatID: send.ChatID, Pending: pending, Waiting: waiting}); err != nil {
-		return "", "", err
+		return "", false, err
 	}
 	staged, err = releaseFromOutbox(ctx, q, send.Rowid)
-	return staged, "", err
+	return staged, false, err
 }
 
 // sanitizeReason returns why a send failed as its row keeps it: one of mautrix's reason codes, the closed set the apps
