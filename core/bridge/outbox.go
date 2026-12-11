@@ -272,6 +272,8 @@ var errUnnamedRow = errors.New("a send's row keeps no command id")
 // errHeld ends a flush whose login the outbox holds again (outboxHolds).
 var errHeld = errors.New("the outbox holds the login's sends")
 
+// outboxReport captures what a login last reported for dispatch. Zero means it has reported no state, so the report
+// neither holds its sends nor releases waiting sends.
 type outboxReport uint8
 
 const (
@@ -323,6 +325,7 @@ func (h *outboxHolds) release(login networkid.UserLoginID) {
 	delete(h.parked, login)
 }
 
+// setReported records login's last reported state for dispatch.
 func (h *outboxHolds) setReported(login networkid.UserLoginID, report outboxReport) {
 	h.Lock()
 	defer h.Unlock()
@@ -343,6 +346,13 @@ func (h *outboxHolds) isLetGo(login networkid.UserLoginID) bool {
 	defer h.Unlock()
 	report := h.reported[login]
 	return (report == reportConnected || report == reportSignedOut) && !h.parked[login]
+}
+
+// isConnected also checks whether the lifecycle parked the login, since Disconnect reports no bridge state.
+func (h *outboxHolds) isConnected(login networkid.UserLoginID) bool {
+	h.Lock()
+	defer h.Unlock()
+	return h.reported[login] == reportConnected && !h.parked[login]
 }
 
 // wakeOutbox dispatches, in the background, the sends left waiting for login to connect (flushWaitingSends). The

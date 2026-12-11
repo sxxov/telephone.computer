@@ -5,7 +5,6 @@ import (
 	"regexp"
 
 	"maunium.net/go/mautrix/bridgev2"
-	"maunium.net/go/mautrix/bridgev2/networkid"
 
 	"telephone.computer/shared/canon"
 )
@@ -47,12 +46,5 @@ func FindLogin(br *bridgev2.Bridge, accountKey string) *bridgev2.UserLogin {
 // IsLoginConnected reports whether the login last reported a live connection and the lifecycle has not parked it.
 func IsLoginConnected(ul *bridgev2.UserLogin) bool {
 	matrix, ok := ul.Bridge.Matrix.(*Connector)
-	return ok && matrix.isLoginConnected(ul.ID)
-}
-
-// isLoginConnected also checks whether the lifecycle parked the login, since Disconnect reports no bridge state.
-func (c *Connector) isLoginConnected(login networkid.UserLoginID) bool {
-	c.holds.Lock()
-	defer c.holds.Unlock()
-	return c.holds.reported[login] == reportConnected && !c.holds.parked[login]
+	return ok && matrix.holds.isConnected(ul.ID)
 }

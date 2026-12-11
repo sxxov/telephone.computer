@@ -195,7 +195,7 @@ func (c *Connector) SendBridgeStatus(ctx context.Context, state *status.BridgeSt
 		// Set in the write that finds the waiting sends, as SendViaOutbox and flushWaitingSends read it in theirs.
 		c.holds.setReported(state.RemoteID, report)
 		if err := q.SetAccountState(ctx, coredb.SetAccountStateParams{ID: account, State: string(state.StateEvent),
-			Name: state.RemoteName}); err != nil || !c.isLoginConnected(state.RemoteID) {
+			Name: state.RemoteName}); err != nil || !c.holds.isConnected(state.RemoteID) {
 			return err
 		}
 		_, waiting := store.ReadOutboxStatuses()
