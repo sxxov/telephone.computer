@@ -178,8 +178,14 @@ func (c *Connector) SendBridgeStatus(ctx context.Context, state *status.BridgeSt
 	if state.UserID == "" || state.RemoteID == "" {
 		return nil
 	}
-	connected := state.StateEvent == status.StateConnected || state.StateEvent == status.StateBackfilling ||
-		c.live != nil && c.live(*state)
+	report := reportWaiting
+	switch {
+	case state.StateEvent == status.StateConnected || state.StateEvent == status.StateBackfilling ||
+		c.live != nil && c.live(*state):
+		report = reportConnected
+	case isSignedOut(state.StateEvent):
+		report = reportSignedOut
+	}
 	waits := false
 	err := c.write(ctx, "bridge status", func(q *coredb.Queries) error {
 		account, err := c.readLiveAccount(ctx, q, state.RemoteID)
@@ -189,9 +195,9 @@ func (c *Connector) SendBridgeStatus(ctx context.Context, state *status.BridgeSt
 			return err
 		}
 		// Set in the write that finds the waiting sends, as SendViaOutbox and flushWaitingSends read it in theirs.
-		c.holds.setReported(state.RemoteID, !connected && !isSignedOut(state.StateEvent))
+		c.holds.setReported(state.RemoteID, report)
 		if err := q.SetAccountState(ctx, coredb.SetAccountStateParams{ID: account, State: string(state.StateEvent),
-			Name: state.RemoteName}); err != nil || !connected || c.holds.isHeld(state.RemoteID) {
+			Name: state.RemoteName}); err != nil || !c.isLoginConnected(state.RemoteID) {
 			return err
 		}
 		_, waiting := store.ReadOutboxStatuses()

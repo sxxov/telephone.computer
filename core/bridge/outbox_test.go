@@ -763,6 +763,9 @@ func TestAConnectedDeliveredAfterTheLifecycleDisconnectsLetsNoSendGo(t *testing.
 		b := startCounting(t, &world{}, &went)
 		b.matrix.HoldOutbox(b.login.ID)
 		b.reportState(t, status.StateConnected, "")
+		if IsLoginConnected(b.login) {
+			t.Error("a late Connected report made the parked login appear connected")
+		}
 		if err := b.sendFromApp(t.Context(), dm, 9, "hello"); err != nil {
 			t.Fatal(err)
 		}
@@ -776,6 +779,9 @@ func TestAConnectedDeliveredAfterTheLifecycleDisconnectsLetsNoSendGo(t *testing.
 
 		b.matrix.ReleaseOutbox(b.login.ID)
 		b.reportState(t, status.StateConnected, "")
+		if !IsLoginConnected(b.login) {
+			t.Error("the login still appears disconnected after reconnecting")
+		}
 		// The send goes in its turn at the door, sendGap after the last.
 		time.Sleep(sendGap)
 		synctest.Wait()
@@ -798,10 +804,16 @@ func TestASendOfALoginInAStateTheNetworkCallsLiveGoes(t *testing.T) {
 		b := startCounting(t, &world{live: func(state status.BridgeState) bool { return state.Error == phoneAway }},
 			&went)
 		b.reportState(t, status.StateTransientDisconnect, phoneAway)
+		if !IsLoginConnected(b.login) {
+			t.Error("the login appears disconnected in a state the network calls live")
+		}
 		if err := b.sendFromApp(t.Context(), dm, 9, "hello"); err != nil {
 			t.Fatal(err)
 		}
 		b.reportState(t, status.StateTransientDisconnect, "")
+		if IsLoginConnected(b.login) {
+			t.Error("the login appears connected after a transient disconnect")
+		}
 		if err := b.sendFromApp(t.Context(), dm, 10, "bye"); err != nil {
 			t.Fatal(err)
 		}

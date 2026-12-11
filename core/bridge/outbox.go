@@ -272,25 +272,33 @@ var errUnnamedRow = errors.New("a send's row keeps no command id")
 // errHeld ends a flush whose login the outbox holds again (outboxHolds).
 var errHeld = errors.New("the outbox holds the login's sends")
 
+type outboxReport uint8
+
+const (
+	reportWaiting outboxReport = iota + 1
+	reportConnected
+	reportSignedOut
+)
+
 // outboxHolds is, per login, whether the outbox holds the login's sends rather than hand them to bridgev2: a client
 // that is not connected answers a send it is handed with a retryable failure, since bridgev2 calls a login logged in
 // while its tokens are valid, connected or not (NetworkAPI.IsLoggedIn). Two things hold a login, kept apart:
-//   - reported is whether the login's last reported state holds it (SendBridgeStatus). A login it does not name has
-//     reported no state yet, and is not held by it: bridgev2 refuses its sends while it is not logged in, and they
-//     wait (writeSendOutcome).
+//   - reported records the login's last state relevant to dispatch (SendBridgeStatus). A login it does not name has
+//     reported no state yet and is not held by it: bridgev2 refuses its sends while it is not logged in, and they wait
+//     (writeSendOutcome).
 //   - parked are the logins the lifecycle disconnected (HoldOutbox) and has not connected since (ReleaseOutbox). A
 //     disconnect reports no state, and bridgev2 delivers a state after the call that sent it, retrying one this side
 //     failed to write, so a Connected can land after the lifecycle ended that connection: a parked login stays held
 //     whatever it reports.
 type outboxHolds struct {
 	sync.Mutex
-	reported map[networkid.UserLoginID]bool
+	reported map[networkid.UserLoginID]outboxReport
 	parked   map[networkid.UserLoginID]bool
 }
 
 // newOutboxHolds returns holds that hold no login.
 func newOutboxHolds() outboxHolds {
-	return outboxHolds{reported: map[networkid.UserLoginID]bool{}, parked: map[networkid.UserLoginID]bool{}}
+	return outboxHolds{reported: map[networkid.UserLoginID]outboxReport{}, parked: map[networkid.UserLoginID]bool{}}
 }
 
 // HoldOutbox holds login's sends until the lifecycle connects it again (ReleaseOutbox): the lifecycle calls it once a
@@ -315,18 +323,17 @@ func (h *outboxHolds) release(login networkid.UserLoginID) {
 	delete(h.parked, login)
 }
 
-// setReported records whether login's last reported state holds its sends.
-func (h *outboxHolds) setReported(login networkid.UserLoginID, held bool) {
+func (h *outboxHolds) setReported(login networkid.UserLoginID, report outboxReport) {
 	h.Lock()
 	defer h.Unlock()
-	h.reported[login] = held
+	h.reported[login] = report
 }
 
 // isHeld reports whether the outbox holds login's sends.
 func (h *outboxHolds) isHeld(login networkid.UserLoginID) bool {
 	h.Lock()
 	defer h.Unlock()
-	return h.parked[login] || h.reported[login]
+	return h.parked[login] || h.reported[login] == reportWaiting
 }
 
 // isLetGo reports whether the outbox lets login's sends go as the login reported: connected, or signed out, and not
@@ -334,8 +341,8 @@ func (h *outboxHolds) isHeld(login networkid.UserLoginID) bool {
 func (h *outboxHolds) isLetGo(login networkid.UserLoginID) bool {
 	h.Lock()
 	defer h.Unlock()
-	held, reported := h.reported[login]
-	return reported && !held && !h.parked[login]
+	report := h.reported[login]
+	return (report == reportConnected || report == reportSignedOut) && !h.parked[login]
 }
 
 // wakeOutbox dispatches, in the background, the sends left waiting for login to connect (flushWaitingSends). The
