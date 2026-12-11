@@ -5,6 +5,7 @@ import (
 	"io"
 	"maps"
 	"slices"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -203,6 +204,13 @@ func summarizeRun(out io.Writer, task string, d dataset, b gateBar, records []gr
 				say(out, " %s %v", name, metrics[name])
 			}
 			say(out, "\n")
+		}
+		for _, r := range records {
+			for _, name := range slices.Sorted(maps.Keys(r.scores)) {
+				if strings.HasPrefix(name, "judge_") || name == "recall_judge" {
+					say(out, "score %s %s %.6f\n", r.head.ID, name, r.scores[name])
+				}
+			}
 		}
 	}
 	for _, r := range records {

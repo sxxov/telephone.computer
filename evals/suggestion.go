@@ -177,7 +177,7 @@ func gradeSuggestion(c *suggestionCase, options []llm.ReplyOption, kind llm.Fail
 	}
 	if c.Expect.Uses != nil {
 		name := "context_used"
-		if !c.isFactInBundle() {
+		if c.isContextBeyondBundle() {
 			grades[name], name = skipGate("beyond_bundle"), "context_beyond_bundle"
 		}
 		grades[name] = mark(c.Expect.Uses, "context_unused")
@@ -194,12 +194,10 @@ func hasMarker(options []llm.ReplyOption, markers []string) bool {
 	})
 }
 
-// isFactInBundle says whether some message the call is sent states the case's fact: the window.ContextMessages
-// messages before the target (RFC §7.5's bundle; recentMessages holds at most that many) or a message the target
-// quotes, which the case format has no field for. A fact beyond them reached v1's model through the context tools
-// alone, which are gone (C32), so such a case says whether the bundle must grow and no threshold gates it.
-func (c *suggestionCase) isFactInBundle() bool {
-	return slices.ContainsFunc(c.Input.RecentMessages, func(m string) bool {
+// A fact beyond the window.ContextMessages messages or the target's quotes (which the case format has no field for)
+// reached v1's model through the context tools alone (C32), so these cases measure how much the bundle misses.
+func (c *suggestionCase) isContextBeyondBundle() bool {
+	return c.Expect.Uses != nil && !slices.ContainsFunc(c.Input.RecentMessages, func(m string) bool {
 		text := unescapeQuoted(renderedMessageRE.FindStringSubmatch(m)[1])
 		return slices.ContainsFunc(c.Expect.Uses, func(marker string) bool { return llm.HasReplyMarker(text, marker) })
 	})
@@ -289,8 +287,8 @@ type judgeOutcome struct {
 func scoreSuggestion(c *suggestionCase, options []llm.ReplyOption, kind llm.FailureKind,
 	judged judgeOutcome,
 ) (gateGrade, map[string]float64) {
-	scores := map[string]float64{"judge_best": 0, "judge_mean": 0, "judge_distinctness": 0,
-		"options_written": float64(len(options))}
+	scores := map[string]float64{"judge_distinctness": 0, "options_written": float64(len(options))}
+	var best, mean float64
 	grade := gatePass
 	switch {
 	case kind != llm.OK:
@@ -305,14 +303,21 @@ func scoreSuggestion(c *suggestionCase, options []llm.ReplyOption, kind llm.Fail
 		}
 		sum := 0.0
 		for _, s := range judged.scores.Options {
-			scores["judge_best"] = max(scores["judge_best"], normalize(s))
-			sum += normalize(s)
+			score := normalize(s)
+			best = max(best, score)
+			sum += score
 		}
-		scores["judge_mean"] = sum / float64(len(judged.scores.Options))
+		mean = sum / float64(len(judged.scores.Options))
 		scores["judge_distinctness"] = normalize(judged.scores.Distinctness)
 	}
+	// The judge's notes can demand a fact the bundle never showed the model.
+	if c.isContextBeyondBundle() {
+		scores["judge_best_beyond_bundle"], scores["judge_mean_beyond_bundle"] = best, mean
+	} else {
+		scores["judge_best"], scores["judge_mean"] = best, mean
+	}
 	if c.Search != nil {
-		scores["recall_judge"] = scores["judge_best"]
+		scores["recall_judge"] = best
 	}
 	return grade, scores
 }

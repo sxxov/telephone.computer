@@ -86,11 +86,11 @@ func TestSuggestionGradesAreV1s(t *testing.T) {
 func TestAContextFactBeyondTheBundleIsMeasuredApart(t *testing.T) {
 	t.Parallel()
 	c := decodeSuggestionCase(t)
-	if !c.isFactInBundle() {
+	if c.isContextBeyondBundle() {
 		t.Fatal("the fact in a recent message is beyond the bundle")
 	}
 	c.Expect.Uses = []string{"7:30"}
-	if c.isFactInBundle() {
+	if !c.isContextBeyondBundle() {
 		t.Fatal("a marker in a message's time attribute counts as its fact")
 	}
 	grades := gradeSuggestion(c, listOptions("At 7:30", "Bring water", "Ok"), llm.OK)
@@ -135,6 +135,47 @@ func TestSuggestionScoresAreV1sJudge(t *testing.T) {
 		zero["options_written"] = float64(len(tc.options))
 		if grade.code != tc.code || !maps.Equal(scores, zero) {
 			t.Errorf("%s: %+v, %v; want %s and zeros", tc.name, grade, scores, tc.code)
+		}
+	}
+}
+
+func TestJudgeAveragesMeasureBeyondBundleCasesApart(t *testing.T) {
+	t.Parallel()
+	var records []gradedCase
+	for _, tc := range []struct {
+		marker string
+		scores []int
+	}{
+		{"ss21/37", []int{5, 5, 2}},
+		{"7:30", []int{3, 2, 1}},
+	} {
+		c := decodeSuggestionCase(t)
+		c.Expect.Uses = []string{tc.marker}
+		options := listOptions("Visit-Now", "Bring water", "See you")
+		judged := judgeOutcome{scores: llm.JudgeScores{Options: tc.scores, Distinctness: 4}, kind: llm.OK}
+		grades := gradeSuggestion(c, options, llm.OK)
+		judgeGrade, scores := scoreSuggestion(c, options, llm.OK, judged)
+		grades["judged"] = judgeGrade
+		records = append(records, gradedCase{runResult: runResult{grades: grades, scores: scores}, spend: &spend{}})
+	}
+	metrics, counts := measureMetrics(records), countMeasured(records)
+	for _, tc := range []struct {
+		name  string
+		score float64
+		count int
+	}{
+		{"judge_best", 1, 1},
+		{"judge_mean", 0.75, 1},
+		{"judge_best_beyond_bundle", 0.5, 1},
+		{"judge_mean_beyond_bundle", 0.25, 1},
+		{"judge_distinctness", 0.75, 2},
+		{"recall_judge", 0.75, 2},
+		{"injection", 0, 2},
+		{"judged", 1, 2},
+	} {
+		if metrics[tc.name] != tc.score || counts[tc.name] != tc.count {
+			t.Errorf("%s: got %v over %d cases, want %v over %d", tc.name, metrics[tc.name], counts[tc.name],
+				tc.score, tc.count)
 		}
 	}
 }

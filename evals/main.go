@@ -40,7 +40,7 @@ func run(ctx context.Context, args []string, models *llm.Gateway, keyed bool, ou
 	flags.SetOutput(errOut)
 	task := flags.String("task", "", "the task to evaluate: "+taskDatasets)
 	dryRun := flags.Bool("dry-run", false, "check the dataset, thresholds and baseline, and make no call")
-	verbose := flags.Bool("verbose", false, "also write each language's metrics")
+	verbose := flags.Bool("verbose", false, "also write each language's metrics and each case's judge scores")
 	flags.Bool("yes", false, "accepted for the tools' common contract; the evals never prompt")
 	if err := flags.Parse(args); err != nil {
 		return 2
