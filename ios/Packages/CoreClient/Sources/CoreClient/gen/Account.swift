@@ -9,6 +9,14 @@ public enum LinkStepRefusal: Int32, CaseIterable, Hashable, Sendable, ProtoEnum 
     case stepPassed = 1
 }
 
+/// UnlinkOutcome describes whether the network dropped the device.
+public enum UnlinkOutcome: Int32, CaseIterable, Hashable, Sendable, ProtoEnum {
+    /// The network was told and dropped this device.
+    case unlinked = 1
+    /// The network could not be told, so its own list may still show this device.
+    case unlinkedHereOnly = 2
+}
+
 /// LinkDisplay is what a display-and-wait step shows.
 public enum LinkDisplay: Int32, CaseIterable, Hashable, Sendable, ProtoEnum {
     /// A code the user types into the network's app: WhatsApp's pairing code.
@@ -157,7 +165,7 @@ public struct LinkInput: Hashable, Sendable {
 
 /// SubmitLinkStepResponse is a submission's closed outcome.
 public enum SubmitLinkStepResponse: Hashable, Sendable {
-    /// The connector has the values; the link's next step, or this one with its error, follows in ObserveLink.
+    /// The submission was taken. ObserveLink carries the next step or this step with its error.
     case accepted
     /// Nothing was submitted.
     case refused(Refused)
@@ -198,9 +206,14 @@ public struct UnlinkRequest: Hashable, Sendable {
     }
 }
 
-/// UnlinkResponse is empty: the account is unlinked, and its rows are gone.
+/// UnlinkResponse reports the outcome after the account is unlinked from this phone.
 public struct UnlinkResponse: Hashable, Sendable {
-    public init() {}
+    /// Whether the network was reached.
+    public var outcome: UnlinkOutcome
+
+    public init(outcome: UnlinkOutcome) {
+        self.outcome = outcome
+    }
 }
 
 /// ObserveLinkRequest names the link in progress.
@@ -734,11 +747,19 @@ extension UnlinkRequest: Redacting {
 
 extension UnlinkResponse: ProtoMessage {
     init(proto r: inout ProtoReader) throws {
-        while let tag = try r.next() { try r.skip(tag.wire) }
-        self.init()
+        var outcome: UnlinkOutcome? = nil
+        while let tag = try r.next() {
+            switch tag.field {
+            case 1: outcome = try r.enumValue(UnlinkOutcome.self)
+            default: try r.skip(tag.wire)
+            }
+        }
+        self.init(outcome: try required(outcome, "core.v1.UnlinkResponse.outcome"))
     }
 
-    func write(to w: inout ProtoWriter) {}
+    func write(to w: inout ProtoWriter) {
+        w.enumValue(1, outcome)
+    }
 }
 
 extension ObserveLinkRequest: ProtoMessage {

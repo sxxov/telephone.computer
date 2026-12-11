@@ -9,6 +9,14 @@ enum class LinkStepRefusal(override val number: Int) : ProtoEnum {
     STEP_PASSED(1),
 }
 
+// UnlinkOutcome describes whether the network dropped the device.
+enum class UnlinkOutcome(override val number: Int) : ProtoEnum {
+    // The network was told and dropped this device.
+    UNLINKED(1),
+    // The network could not be told, so its own list may still show this device.
+    UNLINKED_HERE_ONLY(2),
+}
+
 // LinkDisplay is what a display-and-wait step shows.
 enum class LinkDisplay(override val number: Int) : ProtoEnum {
     // A code the user types into the network's app: WhatsApp's pairing code.
@@ -264,7 +272,7 @@ data class LinkInput(
 
 // SubmitLinkStepResponse is a submission's closed outcome.
 sealed interface SubmitLinkStepResponse {
-    // Accepted says the connector has the values.
+    // Accepted says the core took the submitted values.
     data object Accepted : SubmitLinkStepResponse
 
     // Refused says why nothing was submitted.
@@ -376,14 +384,28 @@ data class UnlinkRequest(
     }
 }
 
-// UnlinkResponse is empty: the account is unlinked, and its rows are gone.
-data object UnlinkResponse : ProtoCodec<UnlinkResponse> {
-    override fun read(r: ProtoReader): UnlinkResponse {
-        while (true) r.skip(r.next() ?: break)
-        return this
-    }
+// UnlinkResponse reports the outcome after the account is unlinked from this phone.
+data class UnlinkResponse(
+    // Whether the network was reached.
+    val outcome: UnlinkOutcome,
+) {
+    companion object : ProtoCodec<UnlinkResponse> {
+        override fun read(r: ProtoReader): UnlinkResponse {
+            var outcome: UnlinkOutcome? = null
+            while (true) {
+                val tag = r.next() ?: break
+                when (tag ushr 3) {
+                    1 -> outcome = r.enumValue(UnlinkOutcome.entries)
+                    else -> r.skip(tag)
+                }
+            }
+            return UnlinkResponse(outcome = required(outcome, "core.v1.UnlinkResponse.outcome"))
+        }
 
-    override fun write(w: ProtoWriter, value: UnlinkResponse) {}
+        override fun write(w: ProtoWriter, value: UnlinkResponse) {
+            w.enumValue(1, value.outcome)
+        }
+    }
 }
 
 // ObserveLinkRequest names the link in progress.

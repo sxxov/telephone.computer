@@ -83,13 +83,13 @@ message LinkInput {
 message SubmitLinkStepResponse {
   // What became of the tap.
   oneof outcome {
-    // The connector has the values; the link's next step, or this one with its error, follows in ObserveLink.
+    // The submission was taken. ObserveLink carries the next step or this step with its error.
     Accepted accepted = 1;
     // Nothing was submitted.
     Refused refused = 2;
   }
 
-  // Accepted says the connector has the values.
+  // Accepted says the core took the submitted values.
   message Accepted {}
 
   // Refused says why nothing was submitted.
@@ -121,8 +121,20 @@ message UnlinkRequest {
   string account_key = 1 [(privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER];
 }
 
-// UnlinkResponse is empty: the account is unlinked, and its rows are gone.
-message UnlinkResponse {}
+// UnlinkResponse reports the outcome after the account is unlinked from this phone.
+message UnlinkResponse {
+  // Whether the network was reached.
+  UnlinkOutcome outcome = 1 [(privacy.v1.sensitivity) = SENSITIVITY_NONE];
+}
+
+// UnlinkOutcome describes whether the network dropped the device.
+enum UnlinkOutcome {
+  UNLINK_OUTCOME_UNSPECIFIED = 0;
+  // The network was told and dropped this device.
+  UNLINK_OUTCOME_UNLINKED = 1;
+  // The network could not be told, so its own list may still show this device.
+  UNLINK_OUTCOME_UNLINKED_HERE_ONLY = 2;
+}
 
 // ObserveLinkRequest names the link in progress.
 message ObserveLinkRequest {

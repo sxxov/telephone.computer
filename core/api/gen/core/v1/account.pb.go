@@ -70,6 +70,58 @@ func (LinkStepRefusal) EnumDescriptor() ([]byte, []int) {
 	return file_core_v1_account_proto_rawDescGZIP(), []int{0}
 }
 
+// UnlinkOutcome describes whether the network dropped the device.
+type UnlinkOutcome int32
+
+const (
+	UnlinkOutcome_UNLINK_OUTCOME_UNSPECIFIED UnlinkOutcome = 0
+	// The network was told and dropped this device.
+	UnlinkOutcome_UNLINK_OUTCOME_UNLINKED UnlinkOutcome = 1
+	// The network could not be told, so its own list may still show this device.
+	UnlinkOutcome_UNLINK_OUTCOME_UNLINKED_HERE_ONLY UnlinkOutcome = 2
+)
+
+// Enum value maps for UnlinkOutcome.
+var (
+	UnlinkOutcome_name = map[int32]string{
+		0: "UNLINK_OUTCOME_UNSPECIFIED",
+		1: "UNLINK_OUTCOME_UNLINKED",
+		2: "UNLINK_OUTCOME_UNLINKED_HERE_ONLY",
+	}
+	UnlinkOutcome_value = map[string]int32{
+		"UNLINK_OUTCOME_UNSPECIFIED":        0,
+		"UNLINK_OUTCOME_UNLINKED":           1,
+		"UNLINK_OUTCOME_UNLINKED_HERE_ONLY": 2,
+	}
+)
+
+func (x UnlinkOutcome) Enum() *UnlinkOutcome {
+	p := new(UnlinkOutcome)
+	*p = x
+	return p
+}
+
+func (x UnlinkOutcome) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (UnlinkOutcome) Descriptor() protoreflect.EnumDescriptor {
+	return file_core_v1_account_proto_enumTypes[1].Descriptor()
+}
+
+func (UnlinkOutcome) Type() protoreflect.EnumType {
+	return &file_core_v1_account_proto_enumTypes[1]
+}
+
+func (x UnlinkOutcome) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use UnlinkOutcome.Descriptor instead.
+func (UnlinkOutcome) EnumDescriptor() ([]byte, []int) {
+	return file_core_v1_account_proto_rawDescGZIP(), []int{1}
+}
+
 // LinkDisplay is what a display-and-wait step shows.
 type LinkDisplay int32
 
@@ -114,11 +166,11 @@ func (x LinkDisplay) String() string {
 }
 
 func (LinkDisplay) Descriptor() protoreflect.EnumDescriptor {
-	return file_core_v1_account_proto_enumTypes[1].Descriptor()
+	return file_core_v1_account_proto_enumTypes[2].Descriptor()
 }
 
 func (LinkDisplay) Type() protoreflect.EnumType {
-	return &file_core_v1_account_proto_enumTypes[1]
+	return &file_core_v1_account_proto_enumTypes[2]
 }
 
 func (x LinkDisplay) Number() protoreflect.EnumNumber {
@@ -127,7 +179,7 @@ func (x LinkDisplay) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use LinkDisplay.Descriptor instead.
 func (LinkDisplay) EnumDescriptor() ([]byte, []int) {
-	return file_core_v1_account_proto_rawDescGZIP(), []int{1}
+	return file_core_v1_account_proto_rawDescGZIP(), []int{2}
 }
 
 // LinkCookieSourceType is the kind of place a cookies field's value is read from.
@@ -178,11 +230,11 @@ func (x LinkCookieSourceType) String() string {
 }
 
 func (LinkCookieSourceType) Descriptor() protoreflect.EnumDescriptor {
-	return file_core_v1_account_proto_enumTypes[2].Descriptor()
+	return file_core_v1_account_proto_enumTypes[3].Descriptor()
 }
 
 func (LinkCookieSourceType) Type() protoreflect.EnumType {
-	return &file_core_v1_account_proto_enumTypes[2]
+	return &file_core_v1_account_proto_enumTypes[3]
 }
 
 func (x LinkCookieSourceType) Number() protoreflect.EnumNumber {
@@ -191,7 +243,7 @@ func (x LinkCookieSourceType) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use LinkCookieSourceType.Descriptor instead.
 func (LinkCookieSourceType) EnumDescriptor() ([]byte, []int) {
-	return file_core_v1_account_proto_rawDescGZIP(), []int{2}
+	return file_core_v1_account_proto_rawDescGZIP(), []int{3}
 }
 
 // LinkFieldType is the kind of value a link field holds.
@@ -250,11 +302,11 @@ func (x LinkFieldType) String() string {
 }
 
 func (LinkFieldType) Descriptor() protoreflect.EnumDescriptor {
-	return file_core_v1_account_proto_enumTypes[3].Descriptor()
+	return file_core_v1_account_proto_enumTypes[4].Descriptor()
 }
 
 func (LinkFieldType) Type() protoreflect.EnumType {
-	return &file_core_v1_account_proto_enumTypes[3]
+	return &file_core_v1_account_proto_enumTypes[4]
 }
 
 func (x LinkFieldType) Number() protoreflect.EnumNumber {
@@ -263,7 +315,7 @@ func (x LinkFieldType) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use LinkFieldType.Descriptor instead.
 func (LinkFieldType) EnumDescriptor() ([]byte, []int) {
-	return file_core_v1_account_proto_rawDescGZIP(), []int{3}
+	return file_core_v1_account_proto_rawDescGZIP(), []int{4}
 }
 
 // SyncState is how an account's connection stands, from bridgev2's bridge state.
@@ -322,11 +374,11 @@ func (x SyncState) String() string {
 }
 
 func (SyncState) Descriptor() protoreflect.EnumDescriptor {
-	return file_core_v1_account_proto_enumTypes[4].Descriptor()
+	return file_core_v1_account_proto_enumTypes[5].Descriptor()
 }
 
 func (SyncState) Type() protoreflect.EnumType {
-	return &file_core_v1_account_proto_enumTypes[4]
+	return &file_core_v1_account_proto_enumTypes[5]
 }
 
 func (x SyncState) Number() protoreflect.EnumNumber {
@@ -335,7 +387,7 @@ func (x SyncState) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use SyncState.Descriptor instead.
 func (SyncState) EnumDescriptor() ([]byte, []int) {
-	return file_core_v1_account_proto_rawDescGZIP(), []int{4}
+	return file_core_v1_account_proto_rawDescGZIP(), []int{5}
 }
 
 // LinkFlowsRequest is empty.
@@ -780,7 +832,7 @@ type isSubmitLinkStepResponse_Outcome interface {
 }
 
 type SubmitLinkStepResponse_Accepted_ struct {
-	// The connector has the values; the link's next step, or this one with its error, follows in ObserveLink.
+	// The submission was taken. ObserveLink carries the next step or this step with its error.
 	Accepted *SubmitLinkStepResponse_Accepted `protobuf:"bytes,1,opt,name=accepted,proto3,oneof"`
 }
 
@@ -922,9 +974,11 @@ func (x *UnlinkRequest) GetAccountKey() string {
 	return ""
 }
 
-// UnlinkResponse is empty: the account is unlinked, and its rows are gone.
+// UnlinkResponse reports the outcome after the account is unlinked from this phone.
 type UnlinkResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Whether the network was reached.
+	Outcome       UnlinkOutcome `protobuf:"varint,1,opt,name=outcome,proto3,enum=core.v1.UnlinkOutcome" json:"outcome,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -957,6 +1011,13 @@ func (x *UnlinkResponse) ProtoReflect() protoreflect.Message {
 // Deprecated: Use UnlinkResponse.ProtoReflect.Descriptor instead.
 func (*UnlinkResponse) Descriptor() ([]byte, []int) {
 	return file_core_v1_account_proto_rawDescGZIP(), []int{11}
+}
+
+func (x *UnlinkResponse) GetOutcome() UnlinkOutcome {
+	if x != nil {
+		return x.Outcome
+	}
+	return UnlinkOutcome_UNLINK_OUTCOME_UNSPECIFIED
 }
 
 // ObserveLinkRequest names the link in progress.
@@ -1844,7 +1905,7 @@ func (x *SyncStatusRow) GetMessage() string {
 	return ""
 }
 
-// Accepted says the connector has the values.
+// Accepted says the core took the submitted values.
 type SubmitLinkStepResponse_Accepted struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	unknownFields protoimpl.UnknownFields
@@ -2266,8 +2327,9 @@ const file_core_v1_account_proto_rawDesc = "" +
 	"\x12CancelLinkResponse\"6\n" +
 	"\rUnlinkRequest\x12%\n" +
 	"\vaccount_key\x18\x01 \x01(\tB\x04\x88\xb5\x18\x02R\n" +
-	"accountKey\"\x10\n" +
-	"\x0eUnlinkResponse\"5\n" +
+	"accountKey\"H\n" +
+	"\x0eUnlinkResponse\x126\n" +
+	"\aoutcome\x18\x01 \x01(\x0e2\x16.core.v1.UnlinkOutcomeB\x04\x88\xb5\x18\x03R\aoutcome\"5\n" +
 	"\x12ObserveLinkRequest\x12\x1f\n" +
 	"\blink_key\x18\x01 \x01(\tB\x04\x88\xb5\x18\x02R\alinkKey\"\x86\x01\n" +
 	"\x13ObserveLinkResponse\x12\x1a\n" +
@@ -2349,7 +2411,11 @@ const file_core_v1_account_proto_rawDesc = "" +
 	"\amessage\x18\x05 \x01(\tB\x04\x88\xb5\x18\x01R\amessage*W\n" +
 	"\x0fLinkStepRefusal\x12!\n" +
 	"\x1dLINK_STEP_REFUSAL_UNSPECIFIED\x10\x00\x12!\n" +
-	"\x1dLINK_STEP_REFUSAL_STEP_PASSED\x10\x01*\x89\x01\n" +
+	"\x1dLINK_STEP_REFUSAL_STEP_PASSED\x10\x01*s\n" +
+	"\rUnlinkOutcome\x12\x1e\n" +
+	"\x1aUNLINK_OUTCOME_UNSPECIFIED\x10\x00\x12\x1b\n" +
+	"\x17UNLINK_OUTCOME_UNLINKED\x10\x01\x12%\n" +
+	"!UNLINK_OUTCOME_UNLINKED_HERE_ONLY\x10\x02*\x89\x01\n" +
 	"\vLinkDisplay\x12\x1c\n" +
 	"\x18LINK_DISPLAY_UNSPECIFIED\x10\x00\x12\x15\n" +
 	"\x11LINK_DISPLAY_CODE\x10\x01\x12\x13\n" +
@@ -2404,91 +2470,93 @@ func file_core_v1_account_proto_rawDescGZIP() []byte {
 	return file_core_v1_account_proto_rawDescData
 }
 
-var file_core_v1_account_proto_enumTypes = make([]protoimpl.EnumInfo, 5)
+var file_core_v1_account_proto_enumTypes = make([]protoimpl.EnumInfo, 6)
 var file_core_v1_account_proto_msgTypes = make([]protoimpl.MessageInfo, 31)
 var file_core_v1_account_proto_goTypes = []any{
 	(LinkStepRefusal)(0),                    // 0: core.v1.LinkStepRefusal
-	(LinkDisplay)(0),                        // 1: core.v1.LinkDisplay
-	(LinkCookieSourceType)(0),               // 2: core.v1.LinkCookieSourceType
-	(LinkFieldType)(0),                      // 3: core.v1.LinkFieldType
-	(SyncState)(0),                          // 4: core.v1.SyncState
-	(*LinkFlowsRequest)(nil),                // 5: core.v1.LinkFlowsRequest
-	(*LinkFlowsResponse)(nil),               // 6: core.v1.LinkFlowsResponse
-	(*LinkFlow)(nil),                        // 7: core.v1.LinkFlow
-	(*StartLinkRequest)(nil),                // 8: core.v1.StartLinkRequest
-	(*StartLinkResponse)(nil),               // 9: core.v1.StartLinkResponse
-	(*SubmitLinkStepRequest)(nil),           // 10: core.v1.SubmitLinkStepRequest
-	(*LinkInput)(nil),                       // 11: core.v1.LinkInput
-	(*SubmitLinkStepResponse)(nil),          // 12: core.v1.SubmitLinkStepResponse
-	(*CancelLinkRequest)(nil),               // 13: core.v1.CancelLinkRequest
-	(*CancelLinkResponse)(nil),              // 14: core.v1.CancelLinkResponse
-	(*UnlinkRequest)(nil),                   // 15: core.v1.UnlinkRequest
-	(*UnlinkResponse)(nil),                  // 16: core.v1.UnlinkResponse
-	(*ObserveLinkRequest)(nil),              // 17: core.v1.ObserveLinkRequest
-	(*ObserveLinkResponse)(nil),             // 18: core.v1.ObserveLinkResponse
-	(*LinkStep)(nil),                        // 19: core.v1.LinkStep
-	(*LinkStepKind)(nil),                    // 20: core.v1.LinkStepKind
-	(*LinkCookie)(nil),                      // 21: core.v1.LinkCookie
-	(*LinkCookieField)(nil),                 // 22: core.v1.LinkCookieField
-	(*LinkCookieSource)(nil),                // 23: core.v1.LinkCookieSource
-	(*LinkField)(nil),                       // 24: core.v1.LinkField
-	(*LinkOption)(nil),                      // 25: core.v1.LinkOption
-	(*ObserveSyncStatusRequest)(nil),        // 26: core.v1.ObserveSyncStatusRequest
-	(*ObserveSyncStatusResponse)(nil),       // 27: core.v1.ObserveSyncStatusResponse
-	(*SyncStatusRow)(nil),                   // 28: core.v1.SyncStatusRow
-	(*SubmitLinkStepResponse_Accepted)(nil), // 29: core.v1.SubmitLinkStepResponse.Accepted
-	(*SubmitLinkStepResponse_Refused)(nil),  // 30: core.v1.SubmitLinkStepResponse.Refused
-	(*LinkStepKind_DisplayAndWait)(nil),     // 31: core.v1.LinkStepKind.DisplayAndWait
-	(*LinkStepKind_UserInput)(nil),          // 32: core.v1.LinkStepKind.UserInput
-	(*LinkStepKind_Cookies)(nil),            // 33: core.v1.LinkStepKind.Cookies
-	(*LinkStepKind_Complete)(nil),           // 34: core.v1.LinkStepKind.Complete
-	(*LinkStepKind_Failed)(nil),             // 35: core.v1.LinkStepKind.Failed
-	(*RowChange)(nil),                       // 36: core.v1.RowChange
+	(UnlinkOutcome)(0),                      // 1: core.v1.UnlinkOutcome
+	(LinkDisplay)(0),                        // 2: core.v1.LinkDisplay
+	(LinkCookieSourceType)(0),               // 3: core.v1.LinkCookieSourceType
+	(LinkFieldType)(0),                      // 4: core.v1.LinkFieldType
+	(SyncState)(0),                          // 5: core.v1.SyncState
+	(*LinkFlowsRequest)(nil),                // 6: core.v1.LinkFlowsRequest
+	(*LinkFlowsResponse)(nil),               // 7: core.v1.LinkFlowsResponse
+	(*LinkFlow)(nil),                        // 8: core.v1.LinkFlow
+	(*StartLinkRequest)(nil),                // 9: core.v1.StartLinkRequest
+	(*StartLinkResponse)(nil),               // 10: core.v1.StartLinkResponse
+	(*SubmitLinkStepRequest)(nil),           // 11: core.v1.SubmitLinkStepRequest
+	(*LinkInput)(nil),                       // 12: core.v1.LinkInput
+	(*SubmitLinkStepResponse)(nil),          // 13: core.v1.SubmitLinkStepResponse
+	(*CancelLinkRequest)(nil),               // 14: core.v1.CancelLinkRequest
+	(*CancelLinkResponse)(nil),              // 15: core.v1.CancelLinkResponse
+	(*UnlinkRequest)(nil),                   // 16: core.v1.UnlinkRequest
+	(*UnlinkResponse)(nil),                  // 17: core.v1.UnlinkResponse
+	(*ObserveLinkRequest)(nil),              // 18: core.v1.ObserveLinkRequest
+	(*ObserveLinkResponse)(nil),             // 19: core.v1.ObserveLinkResponse
+	(*LinkStep)(nil),                        // 20: core.v1.LinkStep
+	(*LinkStepKind)(nil),                    // 21: core.v1.LinkStepKind
+	(*LinkCookie)(nil),                      // 22: core.v1.LinkCookie
+	(*LinkCookieField)(nil),                 // 23: core.v1.LinkCookieField
+	(*LinkCookieSource)(nil),                // 24: core.v1.LinkCookieSource
+	(*LinkField)(nil),                       // 25: core.v1.LinkField
+	(*LinkOption)(nil),                      // 26: core.v1.LinkOption
+	(*ObserveSyncStatusRequest)(nil),        // 27: core.v1.ObserveSyncStatusRequest
+	(*ObserveSyncStatusResponse)(nil),       // 28: core.v1.ObserveSyncStatusResponse
+	(*SyncStatusRow)(nil),                   // 29: core.v1.SyncStatusRow
+	(*SubmitLinkStepResponse_Accepted)(nil), // 30: core.v1.SubmitLinkStepResponse.Accepted
+	(*SubmitLinkStepResponse_Refused)(nil),  // 31: core.v1.SubmitLinkStepResponse.Refused
+	(*LinkStepKind_DisplayAndWait)(nil),     // 32: core.v1.LinkStepKind.DisplayAndWait
+	(*LinkStepKind_UserInput)(nil),          // 33: core.v1.LinkStepKind.UserInput
+	(*LinkStepKind_Cookies)(nil),            // 34: core.v1.LinkStepKind.Cookies
+	(*LinkStepKind_Complete)(nil),           // 35: core.v1.LinkStepKind.Complete
+	(*LinkStepKind_Failed)(nil),             // 36: core.v1.LinkStepKind.Failed
+	(*RowChange)(nil),                       // 37: core.v1.RowChange
 }
 var file_core_v1_account_proto_depIdxs = []int32{
-	7,  // 0: core.v1.LinkFlowsResponse.flows:type_name -> core.v1.LinkFlow
-	11, // 1: core.v1.SubmitLinkStepRequest.inputs:type_name -> core.v1.LinkInput
-	29, // 2: core.v1.SubmitLinkStepResponse.accepted:type_name -> core.v1.SubmitLinkStepResponse.Accepted
-	30, // 3: core.v1.SubmitLinkStepResponse.refused:type_name -> core.v1.SubmitLinkStepResponse.Refused
-	19, // 4: core.v1.ObserveLinkResponse.rows:type_name -> core.v1.LinkStep
-	36, // 5: core.v1.ObserveLinkResponse.changes:type_name -> core.v1.RowChange
-	20, // 6: core.v1.LinkStep.kind:type_name -> core.v1.LinkStepKind
-	31, // 7: core.v1.LinkStepKind.display_and_wait:type_name -> core.v1.LinkStepKind.DisplayAndWait
-	32, // 8: core.v1.LinkStepKind.user_input:type_name -> core.v1.LinkStepKind.UserInput
-	33, // 9: core.v1.LinkStepKind.cookies:type_name -> core.v1.LinkStepKind.Cookies
-	34, // 10: core.v1.LinkStepKind.complete:type_name -> core.v1.LinkStepKind.Complete
-	35, // 11: core.v1.LinkStepKind.failed:type_name -> core.v1.LinkStepKind.Failed
-	23, // 12: core.v1.LinkCookieField.sources:type_name -> core.v1.LinkCookieSource
-	2,  // 13: core.v1.LinkCookieSource.type:type_name -> core.v1.LinkCookieSourceType
-	3,  // 14: core.v1.LinkField.type:type_name -> core.v1.LinkFieldType
-	25, // 15: core.v1.LinkField.options:type_name -> core.v1.LinkOption
-	28, // 16: core.v1.ObserveSyncStatusResponse.rows:type_name -> core.v1.SyncStatusRow
-	36, // 17: core.v1.ObserveSyncStatusResponse.changes:type_name -> core.v1.RowChange
-	4,  // 18: core.v1.SyncStatusRow.state:type_name -> core.v1.SyncState
-	0,  // 19: core.v1.SubmitLinkStepResponse.Refused.reason:type_name -> core.v1.LinkStepRefusal
-	1,  // 20: core.v1.LinkStepKind.DisplayAndWait.display:type_name -> core.v1.LinkDisplay
-	24, // 21: core.v1.LinkStepKind.UserInput.fields:type_name -> core.v1.LinkField
-	21, // 22: core.v1.LinkStepKind.Cookies.initial_cookies:type_name -> core.v1.LinkCookie
-	22, // 23: core.v1.LinkStepKind.Cookies.fields:type_name -> core.v1.LinkCookieField
-	5,  // 24: core.v1.AccountService.LinkFlows:input_type -> core.v1.LinkFlowsRequest
-	8,  // 25: core.v1.AccountService.StartLink:input_type -> core.v1.StartLinkRequest
-	10, // 26: core.v1.AccountService.SubmitLinkStep:input_type -> core.v1.SubmitLinkStepRequest
-	13, // 27: core.v1.AccountService.CancelLink:input_type -> core.v1.CancelLinkRequest
-	15, // 28: core.v1.AccountService.Unlink:input_type -> core.v1.UnlinkRequest
-	17, // 29: core.v1.AccountService.ObserveLink:input_type -> core.v1.ObserveLinkRequest
-	26, // 30: core.v1.AccountService.ObserveSyncStatus:input_type -> core.v1.ObserveSyncStatusRequest
-	6,  // 31: core.v1.AccountService.LinkFlows:output_type -> core.v1.LinkFlowsResponse
-	9,  // 32: core.v1.AccountService.StartLink:output_type -> core.v1.StartLinkResponse
-	12, // 33: core.v1.AccountService.SubmitLinkStep:output_type -> core.v1.SubmitLinkStepResponse
-	14, // 34: core.v1.AccountService.CancelLink:output_type -> core.v1.CancelLinkResponse
-	16, // 35: core.v1.AccountService.Unlink:output_type -> core.v1.UnlinkResponse
-	18, // 36: core.v1.AccountService.ObserveLink:output_type -> core.v1.ObserveLinkResponse
-	27, // 37: core.v1.AccountService.ObserveSyncStatus:output_type -> core.v1.ObserveSyncStatusResponse
-	31, // [31:38] is the sub-list for method output_type
-	24, // [24:31] is the sub-list for method input_type
-	24, // [24:24] is the sub-list for extension type_name
-	24, // [24:24] is the sub-list for extension extendee
-	0,  // [0:24] is the sub-list for field type_name
+	8,  // 0: core.v1.LinkFlowsResponse.flows:type_name -> core.v1.LinkFlow
+	12, // 1: core.v1.SubmitLinkStepRequest.inputs:type_name -> core.v1.LinkInput
+	30, // 2: core.v1.SubmitLinkStepResponse.accepted:type_name -> core.v1.SubmitLinkStepResponse.Accepted
+	31, // 3: core.v1.SubmitLinkStepResponse.refused:type_name -> core.v1.SubmitLinkStepResponse.Refused
+	1,  // 4: core.v1.UnlinkResponse.outcome:type_name -> core.v1.UnlinkOutcome
+	20, // 5: core.v1.ObserveLinkResponse.rows:type_name -> core.v1.LinkStep
+	37, // 6: core.v1.ObserveLinkResponse.changes:type_name -> core.v1.RowChange
+	21, // 7: core.v1.LinkStep.kind:type_name -> core.v1.LinkStepKind
+	32, // 8: core.v1.LinkStepKind.display_and_wait:type_name -> core.v1.LinkStepKind.DisplayAndWait
+	33, // 9: core.v1.LinkStepKind.user_input:type_name -> core.v1.LinkStepKind.UserInput
+	34, // 10: core.v1.LinkStepKind.cookies:type_name -> core.v1.LinkStepKind.Cookies
+	35, // 11: core.v1.LinkStepKind.complete:type_name -> core.v1.LinkStepKind.Complete
+	36, // 12: core.v1.LinkStepKind.failed:type_name -> core.v1.LinkStepKind.Failed
+	24, // 13: core.v1.LinkCookieField.sources:type_name -> core.v1.LinkCookieSource
+	3,  // 14: core.v1.LinkCookieSource.type:type_name -> core.v1.LinkCookieSourceType
+	4,  // 15: core.v1.LinkField.type:type_name -> core.v1.LinkFieldType
+	26, // 16: core.v1.LinkField.options:type_name -> core.v1.LinkOption
+	29, // 17: core.v1.ObserveSyncStatusResponse.rows:type_name -> core.v1.SyncStatusRow
+	37, // 18: core.v1.ObserveSyncStatusResponse.changes:type_name -> core.v1.RowChange
+	5,  // 19: core.v1.SyncStatusRow.state:type_name -> core.v1.SyncState
+	0,  // 20: core.v1.SubmitLinkStepResponse.Refused.reason:type_name -> core.v1.LinkStepRefusal
+	2,  // 21: core.v1.LinkStepKind.DisplayAndWait.display:type_name -> core.v1.LinkDisplay
+	25, // 22: core.v1.LinkStepKind.UserInput.fields:type_name -> core.v1.LinkField
+	22, // 23: core.v1.LinkStepKind.Cookies.initial_cookies:type_name -> core.v1.LinkCookie
+	23, // 24: core.v1.LinkStepKind.Cookies.fields:type_name -> core.v1.LinkCookieField
+	6,  // 25: core.v1.AccountService.LinkFlows:input_type -> core.v1.LinkFlowsRequest
+	9,  // 26: core.v1.AccountService.StartLink:input_type -> core.v1.StartLinkRequest
+	11, // 27: core.v1.AccountService.SubmitLinkStep:input_type -> core.v1.SubmitLinkStepRequest
+	14, // 28: core.v1.AccountService.CancelLink:input_type -> core.v1.CancelLinkRequest
+	16, // 29: core.v1.AccountService.Unlink:input_type -> core.v1.UnlinkRequest
+	18, // 30: core.v1.AccountService.ObserveLink:input_type -> core.v1.ObserveLinkRequest
+	27, // 31: core.v1.AccountService.ObserveSyncStatus:input_type -> core.v1.ObserveSyncStatusRequest
+	7,  // 32: core.v1.AccountService.LinkFlows:output_type -> core.v1.LinkFlowsResponse
+	10, // 33: core.v1.AccountService.StartLink:output_type -> core.v1.StartLinkResponse
+	13, // 34: core.v1.AccountService.SubmitLinkStep:output_type -> core.v1.SubmitLinkStepResponse
+	15, // 35: core.v1.AccountService.CancelLink:output_type -> core.v1.CancelLinkResponse
+	17, // 36: core.v1.AccountService.Unlink:output_type -> core.v1.UnlinkResponse
+	19, // 37: core.v1.AccountService.ObserveLink:output_type -> core.v1.ObserveLinkResponse
+	28, // 38: core.v1.AccountService.ObserveSyncStatus:output_type -> core.v1.ObserveSyncStatusResponse
+	32, // [32:39] is the sub-list for method output_type
+	25, // [25:32] is the sub-list for method input_type
+	25, // [25:25] is the sub-list for extension type_name
+	25, // [25:25] is the sub-list for extension extendee
+	0,  // [0:25] is the sub-list for field type_name
 }
 
 func init() { file_core_v1_account_proto_init() }
@@ -2513,7 +2581,7 @@ func file_core_v1_account_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_core_v1_account_proto_rawDesc), len(file_core_v1_account_proto_rawDesc)),
-			NumEnums:      5,
+			NumEnums:      6,
 			NumMessages:   31,
 			NumExtensions: 0,
 			NumServices:   1,

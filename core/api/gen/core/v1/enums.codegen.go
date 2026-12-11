@@ -46,6 +46,18 @@ func (x LinkStepRefusal) Value() (driver.Value, error) { return storedValue(x, l
 // Scan sets x from its stored name.
 func (x *LinkStepRefusal) Scan(src any) error { return scanStored(x, src, linkStepRefusalStored) }
 
+// unlinkOutcomeStored is each UnlinkOutcome case's stored name, as the CHECK in enums.sql lists them.
+var unlinkOutcomeStored = map[UnlinkOutcome]string{
+	UnlinkOutcome_UNLINK_OUTCOME_UNLINKED:           "unlinked",
+	UnlinkOutcome_UNLINK_OUTCOME_UNLINKED_HERE_ONLY: "unlinked_here_only",
+}
+
+// Value is x's stored name.
+func (x UnlinkOutcome) Value() (driver.Value, error) { return storedValue(x, unlinkOutcomeStored) }
+
+// Scan sets x from its stored name.
+func (x *UnlinkOutcome) Scan(src any) error { return scanStored(x, src, unlinkOutcomeStored) }
+
 // linkDisplayStored is each LinkDisplay case's stored name, as the CHECK in enums.sql lists them.
 var linkDisplayStored = map[LinkDisplay]string{
 	LinkDisplay_LINK_DISPLAY_CODE:    "code",

@@ -19,7 +19,7 @@ interface CoreAPI {
     // CancelLink ends a link in progress, which leaves nothing linked.
     suspend fun cancelLink(request: CancelLinkRequest)
     // Unlink unlinks an account: the network forgets this device, and its chats and messages leave the phone.
-    suspend fun unlink(request: UnlinkRequest)
+    suspend fun unlink(request: UnlinkRequest): UnlinkResponse
     // ObserveLink streams a link in progress: its current step, as one row that each new step replaces, until the link
     // completes or fails, each sent as its last row, or is canceled.
     fun observeLink(request: ObserveLinkRequest): Flow<Observed<LinkStep>>
@@ -125,9 +125,8 @@ class CoreAPIClient(private val transport: CoreTransport) : CoreAPI {
         transport.unary("/core.v1.AccountService/CancelLink", request, CancelLinkRequest, CancelLinkResponse)
     }
 
-    override suspend fun unlink(request: UnlinkRequest) {
+    override suspend fun unlink(request: UnlinkRequest): UnlinkResponse =
         transport.unary("/core.v1.AccountService/Unlink", request, UnlinkRequest, UnlinkResponse)
-    }
 
     override fun observeLink(request: ObserveLinkRequest): Flow<Observed<LinkStep>> =
         transport.observe("/core.v1.AccountService/ObserveLink", request, ObserveLinkRequest, ObserveLinkResponse)
@@ -264,9 +263,9 @@ class FakeCoreAPI : CoreAPI {
 
     override suspend fun cancelLink(request: CancelLinkRequest) = onCancelLink(request)
 
-    var onUnlink: suspend (UnlinkRequest) -> Unit = { throw CoreAPIException.Unimplemented("unlink") }
+    var onUnlink: suspend (UnlinkRequest) -> UnlinkResponse = { throw CoreAPIException.Unimplemented("unlink") }
 
-    override suspend fun unlink(request: UnlinkRequest) = onUnlink(request)
+    override suspend fun unlink(request: UnlinkRequest): UnlinkResponse = onUnlink(request)
 
     var onObserveLink: (ObserveLinkRequest) -> Flow<Observed<LinkStep>> = { flow { throw CoreAPIException.Unimplemented("observeLink") } }
 

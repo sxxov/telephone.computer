@@ -5,6 +5,9 @@
 -- core.v1.LinkStepRefusal
 CHECK (<column> IN ('step_passed') /* enum core.v1.LinkStepRefusal */)
 
+-- core.v1.UnlinkOutcome
+CHECK (<column> IN ('unlinked', 'unlinked_here_only') /* enum core.v1.UnlinkOutcome */)
+
 -- core.v1.LinkDisplay
 CHECK (<column> IN ('code', 'qr', 'nothing', 'emoji') /* enum core.v1.LinkDisplay */)
 

@@ -16,7 +16,7 @@ public protocol CoreAPI: Sendable {
     /// CancelLink ends a link in progress, which leaves nothing linked.
     func cancelLink(_ request: CancelLinkRequest) async throws
     /// Unlink unlinks an account: the network forgets this device, and its chats and messages leave the phone.
-    func unlink(_ request: UnlinkRequest) async throws
+    func unlink(_ request: UnlinkRequest) async throws -> UnlinkResponse
     /// ObserveLink streams a link in progress: its current step, as one row that each new step replaces, until the link
     /// completes or fails, each sent as its last row, or is canceled.
     func observeLink(_ request: ObserveLinkRequest) -> AsyncThrowingStream<Observed<LinkStep>, any Error>
@@ -131,8 +131,8 @@ public struct CoreAPIClient: CoreAPI {
         _ = try await transport.unary("/core.v1.AccountService/CancelLink", request, CancelLinkResponse.self)
     }
 
-    public func unlink(_ request: UnlinkRequest) async throws {
-        _ = try await transport.unary("/core.v1.AccountService/Unlink", request, UnlinkResponse.self)
+    public func unlink(_ request: UnlinkRequest) async throws -> UnlinkResponse {
+        try await transport.unary("/core.v1.AccountService/Unlink", request, UnlinkResponse.self)
     }
 
     public func observeLink(_ request: ObserveLinkRequest) -> AsyncThrowingStream<Observed<LinkStep>, any Error> {
@@ -292,8 +292,8 @@ public struct FakeCoreAPI: CoreAPI {
     public var onCancelLink: @Sendable (CancelLinkRequest) async throws -> Void = { _ in throw CoreAPIError.unimplemented("cancelLink") }
     public func cancelLink(_ request: CancelLinkRequest) async throws { try await onCancelLink(request) }
 
-    public var onUnlink: @Sendable (UnlinkRequest) async throws -> Void = { _ in throw CoreAPIError.unimplemented("unlink") }
-    public func unlink(_ request: UnlinkRequest) async throws { try await onUnlink(request) }
+    public var onUnlink: @Sendable (UnlinkRequest) async throws -> UnlinkResponse = { _ in throw CoreAPIError.unimplemented("unlink") }
+    public func unlink(_ request: UnlinkRequest) async throws -> UnlinkResponse { try await onUnlink(request) }
 
     public var onObserveLink: @Sendable (ObserveLinkRequest) -> AsyncThrowingStream<Observed<LinkStep>, any Error> = { _ in .failed(CoreAPIError.unimplemented("observeLink")) }
     public func observeLink(_ request: ObserveLinkRequest) -> AsyncThrowingStream<Observed<LinkStep>, any Error> { onObserveLink(request) }
