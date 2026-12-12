@@ -23,12 +23,13 @@ type outboxWorkers struct {
 	running     sync.WaitGroup
 	closed      bool
 	chats       map[int64]*chatWorker
+	readers     map[int64]bool
 	attempts    map[id.EventID]*sendAttempt
 	connections map[networkid.UserLoginID]uint64
 }
 
 func newOutboxWorkers() outboxWorkers {
-	return outboxWorkers{chats: make(map[int64]*chatWorker), attempts: make(map[id.EventID]*sendAttempt),
+	return outboxWorkers{chats: make(map[int64]*chatWorker), readers: make(map[int64]bool), attempts: make(map[id.EventID]*sendAttempt),
 		connections: make(map[networkid.UserLoginID]uint64)}
 }
 
@@ -77,14 +78,22 @@ func (c *Connector) wakeOutboxWorkers(ctx context.Context, login networkid.UserL
 		return nil
 	}
 	_, waiting := store.ReadOutboxStatuses()
-	var chats []int64
+	var chats, reads []int64
 	err := c.store.Read(ctx, func(q *coredb.Queries) (err error) {
 		chats, err = q.ListWaitingChats(ctx, coredb.ListWaitingChatsParams{Network: c.readNetworkID(),
-			LoginID: string(login), Waiting: waiting})
+			LoginID: string(login), Send: corev1.CommandKind_COMMAND_KIND_SEND, Waiting: waiting})
+		if err != nil {
+			return err
+		}
+		reads, err = q.ListWaitingReadChats(ctx, coredb.ListWaitingReadChatsParams{Network: c.readNetworkID(),
+			LoginID: string(login), Read: corev1.CommandKind_COMMAND_KIND_READ})
 		return err
 	})
 	for _, chat := range chats {
 		c.startChatWorker(chat, login)
+	}
+	for _, chat := range reads {
+		c.startChatReadSender(chat, login)
 	}
 	return err
 }

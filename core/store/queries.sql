@@ -382,7 +382,7 @@ SELECT a.login_id, a.state FROM chat AS c JOIN account AS a ON a.id = c.account_
 -- HoldsWaitingSend is whether a chat holds a send waiting for its account to connect: a later send to the chat
 -- waits behind it.
 -- name: HoldsWaitingSend :one
-SELECT EXISTS (SELECT 1 FROM outbox WHERE chat_id = @chat_id AND state = @waiting);
+SELECT EXISTS (SELECT 1 FROM outbox WHERE chat_id = @chat_id AND kind = @send AND state = @waiting);
 
 -- ListWaitingChats gives a login's wake the chats that have work to resume.
 -- name: ListWaitingChats :many
@@ -390,7 +390,31 @@ SELECT DISTINCT o.chat_id
 FROM outbox AS o
 JOIN chat AS c ON c.id = o.chat_id
 JOIN account AS a ON a.id = c.account_id
-WHERE a.network = @network AND a.login_id = @login_id AND o.state = @waiting;
+WHERE a.network = @network AND a.login_id = @login_id AND o.kind = @send AND o.state = @waiting;
+
+-- WriteChatRead is the user's read of a chat, as the outbox keeps it for its network: the chat's one read command,
+-- named by the chat, which a newer read replaces, and which waits for its account to connect.
+-- name: WriteChatRead :exec
+INSERT INTO outbox (command_id, chat_id, kind, event, state)
+VALUES (@command_id, @chat_id, @read, @event, @waiting)
+ON CONFLICT (command_id) DO UPDATE SET event = excluded.event;
+
+-- FindChatRead returns the event of a chat's read command: the part the chat is read up to.
+-- name: FindChatRead :one
+SELECT event FROM outbox WHERE chat_id = @chat_id AND kind = @read;
+
+-- ReleaseChatRead lets a chat's read go once the network took it. A read the user made since, which replaced its
+-- event, stays.
+-- name: ReleaseChatRead :exec
+DELETE FROM outbox WHERE chat_id = @chat_id AND kind = @read AND event = @event;
+
+-- ListWaitingReadChats gives a login's wake the chats whose read it is to hand over.
+-- name: ListWaitingReadChats :many
+SELECT o.chat_id
+FROM outbox AS o
+JOIN chat AS c ON c.id = o.chat_id
+JOIN account AS a ON a.id = c.account_id
+WHERE a.network = @network AND a.login_id = @login_id AND o.kind = @read;
 
 -- FindNextChatSend returns a chat's first send to hand over, in the order they were written: one waiting, or one
 -- pending that no hand-over has begun. A pending send whose hand-over began is the network's to answer, even one whose

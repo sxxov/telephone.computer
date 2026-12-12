@@ -77,10 +77,13 @@ type appSends struct {
 	dir string
 	// chat is the key of the account's own chat, where the case sends.
 	chat string
-	ids  map[types.MessageID]types.MessageID // each recorded send's id, to the replay's
-	keys map[types.MessageID]string          // each recorded send's id, to its timeline row's key
-	last types.MessageID                     // the last served send's recorded id
-	rows int                                 // the chat's rows: the opener's and each served send's
+	// network is the network's id in a chat's key, and own the account's own chat, which its phone writes in.
+	network string
+	own     types.JID
+	ids     map[types.MessageID]types.MessageID // each recorded send's id, to the replay's
+	keys    map[types.MessageID]string          // each recorded send's id, to its timeline row's key
+	last    types.MessageID                     // the last served send's recorded id
+	rows    int                                 // the chat's rows: the opener's and each served send's
 	// unnamed is the replay's id of the last send whose line records none: a reaction, or its removal.
 	unnamed types.MessageID
 }
@@ -106,7 +109,8 @@ func startAppSends(t *testing.T, entries []replay.RecordingEntry) *appSends {
 		t.Fatalf("the phone's text to its own chat: %v", err)
 	}
 	synctest.Wait()
-	played.chat = canon.FormatChatKey(network.Connector.GetName().NetworkID, user, string(waid.MakePortalID(own)))
+	played.network, played.own = network.Connector.GetName().NetworkID, own
+	played.chat = canon.FormatChatKey(played.network, user, string(waid.MakePortalID(own)))
 	if rows := app.ReadTimeline(t, c.Services.Chat, played.chat); len(rows) != 1 {
 		t.Fatalf("the account's own chat shows %d rows; want the phone's one text", len(rows))
 	}

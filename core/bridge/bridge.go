@@ -304,24 +304,6 @@ var (
 	errNotOurs = errors.New("an id this side never minted")
 )
 
-// ReadViaOutbox is the user's read of a chat in this app up to a part, the message and part ids its row holds, at a
-// time. It reads the chat's rows as a read on another device does (writeReadToPart), then queues the read for bridgev2 as
-// Matrix delivers one, an ephemeral receipt of the part's event, which bridgev2 hands to the login's client as the read
-// of that exact message, through queueOutbox. bridgev2 reports no answer from the network: a read
-// the network refused is logged there.
-func (c *Connector) ReadViaOutbox(ctx context.Context, chat int64, message, part string, at time.Time) error {
-	if err := c.write(ctx, "read", func(q *coredb.Queries) error {
-		return writeReadToPart(ctx, q, chat, message, part)
-	}); err != nil {
-		return err
-	}
-	receipt := event.ReceiptEventContent{}
-	receipt.Set(formatPartEventID(chat, networkid.MessageID(message), networkid.PartID(part)), event.ReceiptTypeRead,
-		UserID, event.ReadReceipt{Timestamp: at})
-	return c.queueOutbox(ctx, "read", &event.Event{Type: event.EphemeralEventReceipt, RoomID: formatChatRoomID(chat),
-		Content: event.Content{Parsed: &receipt}, Mautrix: event.MautrixInfo{EventSource: event.SourceEphemeral}})
-}
-
 // GenerateContentURI names a network's media, which the network fetches when the user opens it.
 func (c *Connector) GenerateContentURI(_ context.Context, media networkid.MediaID) (id.ContentURIString, error) {
 	return formatContentURI(media), nil

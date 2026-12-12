@@ -1020,7 +1020,8 @@ func TestAnErasedChatOrRowTakesItsCommandsWithIt(t *testing.T) {
 		holds := map[networkid.PortalKey]bool{}
 		if err := b.store.Read(t.Context(), func(q *coredb.Queries) error {
 			for key, chat := range chats {
-				held, err := q.HoldsWaitingSend(t.Context(), coredb.HoldsWaitingSendParams{ChatID: chat, Waiting: waiting})
+				held, err := q.HoldsWaitingSend(t.Context(), coredb.HoldsWaitingSendParams{ChatID: chat,
+					Send: corev1.CommandKind_COMMAND_KIND_SEND, Waiting: waiting})
 				if err != nil {
 					return err
 				}

@@ -503,6 +503,23 @@ func (q *Queries) FindAccount(ctx context.Context, arg FindAccountParams) (Accou
 	return i, err
 }
 
+const findChatRead = `-- name: FindChatRead :one
+SELECT event FROM outbox WHERE chat_id = ?1 AND kind = ?2
+`
+
+type FindChatReadParams struct {
+	ChatID int64
+	Read   core.CommandKind
+}
+
+// FindChatRead returns the event of a chat's read command: the part the chat is read up to.
+func (q *Queries) FindChatRead(ctx context.Context, arg FindChatReadParams) (string, error) {
+	row := q.db.QueryRowContext(ctx, findChatRead, arg.ChatID, arg.Read)
+	var event string
+	err := row.Scan(&event)
+	return event, err
+}
+
 const findNextChatSend = `-- name: FindNextChatSend :one
 SELECT m.rowid, m.sort_ts, m.text, m.media_json, m.reply_to, m.reply_to_part, o.command_id
 FROM outbox AS o JOIN message AS m ON m.rowid = o.message_rowid
@@ -746,18 +763,19 @@ func (q *Queries) HoldsMessage(ctx context.Context, arg HoldsMessageParams) (boo
 }
 
 const holdsWaitingSend = `-- name: HoldsWaitingSend :one
-SELECT EXISTS (SELECT 1 FROM outbox WHERE chat_id = ?1 AND state = ?2)
+SELECT EXISTS (SELECT 1 FROM outbox WHERE chat_id = ?1 AND kind = ?2 AND state = ?3)
 `
 
 type HoldsWaitingSendParams struct {
 	ChatID  int64
+	Send    core.CommandKind
 	Waiting core.MessageStatus
 }
 
 // HoldsWaitingSend is whether a chat holds a send waiting for its account to connect: a later send to the chat
 // waits behind it.
 func (q *Queries) HoldsWaitingSend(ctx context.Context, arg HoldsWaitingSendParams) (bool, error) {
-	row := q.db.QueryRowContext(ctx, holdsWaitingSend, arg.ChatID, arg.Waiting)
+	row := q.db.QueryRowContext(ctx, holdsWaitingSend, arg.ChatID, arg.Send, arg.Waiting)
 	var exists bool
 	err := row.Scan(&exists)
 	return exists, err
@@ -2243,18 +2261,62 @@ SELECT DISTINCT o.chat_id
 FROM outbox AS o
 JOIN chat AS c ON c.id = o.chat_id
 JOIN account AS a ON a.id = c.account_id
-WHERE a.network = ?1 AND a.login_id = ?2 AND o.state = ?3
+WHERE a.network = ?1 AND a.login_id = ?2 AND o.kind = ?3 AND o.state = ?4
 `
 
 type ListWaitingChatsParams struct {
 	Network string
 	LoginID string
+	Send    core.CommandKind
 	Waiting core.MessageStatus
 }
 
 // ListWaitingChats gives a login's wake the chats that have work to resume.
 func (q *Queries) ListWaitingChats(ctx context.Context, arg ListWaitingChatsParams) ([]int64, error) {
-	rows, err := q.db.QueryContext(ctx, listWaitingChats, arg.Network, arg.LoginID, arg.Waiting)
+	rows, err := q.db.QueryContext(ctx, listWaitingChats,
+		arg.Network,
+		arg.LoginID,
+		arg.Send,
+		arg.Waiting,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []int64
+	for rows.Next() {
+		var chat_id int64
+		if err := rows.Scan(&chat_id); err != nil {
+			return nil, err
+		}
+		items = append(items, chat_id)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listWaitingReadChats = `-- name: ListWaitingReadChats :many
+SELECT o.chat_id
+FROM outbox AS o
+JOIN chat AS c ON c.id = o.chat_id
+JOIN account AS a ON a.id = c.account_id
+WHERE a.network = ?1 AND a.login_id = ?2 AND o.kind = ?3
+`
+
+type ListWaitingReadChatsParams struct {
+	Network string
+	LoginID string
+	Read    core.CommandKind
+}
+
+// ListWaitingReadChats gives a login's wake the chats whose read it is to hand over.
+func (q *Queries) ListWaitingReadChats(ctx context.Context, arg ListWaitingReadChatsParams) ([]int64, error) {
+	rows, err := q.db.QueryContext(ctx, listWaitingReadChats, arg.Network, arg.LoginID, arg.Read)
 	if err != nil {
 		return nil, err
 	}
@@ -2898,6 +2960,23 @@ type RefuseChatParams struct {
 // listed it: it plans nothing until another state lists it, then from its first row. ForgetUploads forgets its windows.
 func (q *Queries) RefuseChat(ctx context.Context, arg RefuseChatParams) error {
 	_, err := q.db.ExecContext(ctx, refuseChat, arg.Etag, arg.ChatID)
+	return err
+}
+
+const releaseChatRead = `-- name: ReleaseChatRead :exec
+DELETE FROM outbox WHERE chat_id = ?1 AND kind = ?2 AND event = ?3
+`
+
+type ReleaseChatReadParams struct {
+	ChatID int64
+	Read   core.CommandKind
+	Event  string
+}
+
+// ReleaseChatRead lets a chat's read go once the network took it. A read the user made since, which replaced its
+// event, stays.
+func (q *Queries) ReleaseChatRead(ctx context.Context, arg ReleaseChatReadParams) error {
+	_, err := q.db.ExecContext(ctx, releaseChatRead, arg.ChatID, arg.Read, arg.Event)
 	return err
 }
 
@@ -3639,6 +3718,33 @@ func (q *Queries) WaitUnstartedSends(ctx context.Context, arg WaitUnstartedSends
 		arg.FirstRow,
 		arg.LastRow,
 		arg.Pending,
+	)
+	return err
+}
+
+const writeChatRead = `-- name: WriteChatRead :exec
+INSERT INTO outbox (command_id, chat_id, kind, event, state)
+VALUES (?1, ?2, ?3, ?4, ?5)
+ON CONFLICT (command_id) DO UPDATE SET event = excluded.event
+`
+
+type WriteChatReadParams struct {
+	CommandID string
+	ChatID    int64
+	Read      core.CommandKind
+	Event     string
+	Waiting   core.MessageStatus
+}
+
+// WriteChatRead is the user's read of a chat, as the outbox keeps it for its network: the chat's one read command,
+// named by the chat, which a newer read replaces, and which waits for its account to connect.
+func (q *Queries) WriteChatRead(ctx context.Context, arg WriteChatReadParams) error {
+	_, err := q.db.ExecContext(ctx, writeChatRead,
+		arg.CommandID,
+		arg.ChatID,
+		arg.Read,
+		arg.Event,
+		arg.Waiting,
 	)
 	return err
 }

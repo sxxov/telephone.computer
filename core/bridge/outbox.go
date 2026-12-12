@@ -183,7 +183,8 @@ func (c *Connector) decideOutboxClaimState(ctx context.Context, q *coredb.Querie
 	if c.workers.closed || c.holds.isHeld(login) {
 		return waiting, login, nil
 	}
-	behind, err := q.HoldsWaitingSend(ctx, coredb.HoldsWaitingSendParams{ChatID: chat, Waiting: waiting})
+	behind, err := q.HoldsWaitingSend(ctx, coredb.HoldsWaitingSendParams{ChatID: chat,
+		Send: corev1.CommandKind_COMMAND_KIND_SEND, Waiting: waiting})
 	if err != nil {
 		return 0, "", err
 	} else if behind {

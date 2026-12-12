@@ -29,7 +29,6 @@ import (
 	"telephone.computer/shared/harness/sink"
 	"telephone.computer/shared/harness/templates"
 	"telephone.computer/shared/logging"
-	"telephone.computer/shared/sensitive"
 )
 
 // coreSQLite is the template of the core.sqlite files the cases' bridges write.
@@ -498,6 +497,8 @@ func TestAReadInThisAppReadsTheChatAndReachesTheNetwork(t *testing.T) {
 			if err := b.matrix.ReadViaOutbox(t.Context(), before.chat.ID, string(tc.upTo), "", deriveEventTime(3)); err != nil {
 				t.Fatal(err)
 			}
+			// The read is handed over off the call, by a worker the bridge's wait covers.
+			b.matrix.workers.running.Wait()
 			if logged := b.errors.String(); logged != "" {
 				t.Fatalf("bridgev2 logged errors: %s", logged)
 			}
@@ -519,9 +520,10 @@ func TestAReadInThisAppReadsTheChatAndReachesTheNetwork(t *testing.T) {
 	}
 }
 
-// A read bridgev2 fails on returns an error whose text is a constant, since bridgev2's can quote what it was handed,
-// the network's ids among it; errors.Is still sees bridgev2's error and the cause it wraps.
-func TestAReadBridgev2FailsOnReturnsNoneOfItsText(t *testing.T) {
+// A read bridgev2 fails on stays the chat's read command for the next wake, and the call that made it succeeds: the chat
+// is read on this phone whatever the network does, and bridgev2's error, which can quote the network's ids, is only
+// logged by class.
+func TestAReadBridgev2FailsOnStaysForTheNextWake(t *testing.T) {
 	t.Parallel()
 	s, upstream := coreSQLite.Open(t), network.Database.Open(t)
 	b, err := start(t.Context(), s, upstream, &world{})
@@ -545,12 +547,46 @@ func TestAReadBridgev2FailsOnReturnsNoneOfItsText(t *testing.T) {
 	if err := upstream.Close(); err != nil {
 		t.Fatal(err)
 	}
-	closed := upstream.PingContext(t.Context())
-	err = b.matrix.ReadViaOutbox(t.Context(), chat, sink.Sentinel, "", deriveEventTime(1))
-	if want := "read: " + sensitive.Redacted; err == nil || err.Error() != want {
-		t.Fatalf("Read returned %v, want %s", err, want)
+	if err := b.matrix.ReadViaOutbox(t.Context(), chat, sink.Sentinel, "", deriveEventTime(1)); err != nil {
+		t.Fatalf("Read returned %v, want the read made on this phone to succeed", err)
 	}
-	if !errors.Is(err, bridgev2.ErrDatabaseError) || !errors.Is(err, closed) {
-		t.Errorf("errors.Is sees neither bridgev2's error nor its cause (%v) in Read's", closed)
+	b.matrix.workers.running.Wait()
+	err = s.Read(t.Context(), func(q *coredb.Queries) error {
+		_, err := q.FindChatRead(t.Context(), coredb.FindChatReadParams{ChatID: chat, Read: corev1.CommandKind_COMMAND_KIND_READ})
+		return err
+	})
+	if err != nil {
+		t.Errorf("the chat's read command is %v, want it kept for the next wake", err)
+	}
+}
+
+// A read up to a row the network does not hold reads the chat on this phone and queues nothing for the network.
+func TestAReadUpToARowTheNetworkDoesNotHoldQueuesNothing(t *testing.T) {
+	t.Parallel()
+	dmType := database.RoomTypeDM
+	n := &world{info: bridgev2.ChatInfo{Type: &dmType}}
+	b, err := start(t.Context(), coreSQLite.Open(t), network.Database.Open(t), n)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(b.bridge.Stop)
+	if err := b.send(makeMessage(dm, "m1", alice, 1, makeText("a"))); err != nil {
+		t.Fatal(err)
+	}
+	before, err := b.readChatRows(t.Context(), dm)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := b.matrix.ReadViaOutbox(t.Context(), before.chat.ID, "", "", deriveEventTime(3)); err != nil {
+		t.Fatal(err)
+	}
+	b.matrix.workers.running.Wait()
+	got, err := b.readChatRows(t.Context(), dm)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.chat.Unread != 0 || len(n.read) != 0 {
+		t.Errorf("%d unread, the network told of reads %v; want the chat read here and the network told nothing",
+			got.chat.Unread, n.read)
 	}
 }
