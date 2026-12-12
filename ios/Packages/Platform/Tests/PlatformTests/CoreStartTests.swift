@@ -24,7 +24,7 @@ struct CoreStartTests {
         }
     }
 
-    @Test func startHandsTheCoreWhatTheBuildAndThePhoneGive() async {
+    @Test func startHandsTheCoreItsProcessAndWhatTheBuildAndThePhoneGive() async {
         let calls = CallLog()
         let start = CoreStart(lifecycle: calls.makeLifecycle(), core: FakeCoreAPI())
         let build = BuildConfiguration(
@@ -35,6 +35,7 @@ struct CoreStartTests {
         await start.start(build, device: phone) { directory }
 
         let request = await calls.lastStart
+        #expect(request?.process == .app)
         #expect(request?.device == phone)
         #expect(request?.devSignInKey == "dev-key")
         #expect(request?.identity?.googleIosClientId == "1-a.apps.googleusercontent.com")

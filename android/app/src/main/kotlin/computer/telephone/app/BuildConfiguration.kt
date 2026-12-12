@@ -10,7 +10,8 @@ import computer.telephone.feature.signin.SignInOffer
 // makeStartRequest is everything of Start's request but the data directory, from the build's configuration: the server,
 // the device as the platform names its model (never the name the person gave it), the provider client ids this build
 // offers, and the local dev server's sign-in key, which only a debug build under dev:android holds (mise.toml). Every
-// value is the build's own, so no id or key is written in Kotlin.
+// value is the build's own, so no id or key is written in Kotlin. The process is the app's: on Android the doorbell
+// wakes the app's own core.
 fun makeStartRequest(
     serverUrl: String,
     model: String,
