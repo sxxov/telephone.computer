@@ -1,8 +1,6 @@
 package linking_test
 
 import (
-	"bytes"
-	"os"
 	"path/filepath"
 	"testing"
 	"testing/synctest"
@@ -19,9 +17,9 @@ import (
 
 // An account WhatsApp signed out, as a ban or a checkpoint does, links again under its own key with its chats kept, and
 // the person types only WhatsApp's code: the core gives the connector the old account, which submits the number
-// itself, and what the phone sends next lands in the chat the account kept. Whatsmeow deletes the old device's keys as it is signed out, and the relink leaves none of their bytes in the
-// network file or its WAL. The same holds when the core restarted between the sign-out and the relink, as it does once
-// the person opens the app again.
+// itself, and what the phone sends next lands in the chat the account kept. Whatsmeow deletes the old device's keys
+// as it is signed out, and the relink leaves none of their bytes in the network file or its WAL. The same holds when
+// the core restarted between the sign-out and the relink, as it does once the person opens the app again.
 func TestASignedOutAccountRelinksInPlaceWithItsChats(t *testing.T) {
 	t.Parallel()
 	for name, restart := range map[string]bool{"at once": false, "after a restart": true} {
@@ -41,7 +39,8 @@ func TestASignedOutAccountRelinksInPlaceWithItsChats(t *testing.T) {
 				done := app.LinkByCode(t, c.Services.Account, "Pairing code", user, handset.EnterPairingCode)
 				account := done.GetKind().GetComplete().GetAccountKey()
 				synctest.Wait()
-				if err := server.ServePhoneMessage(handset.FindCompanion(), makePhoneMessage("kept", "a kept message", "")); err != nil {
+				kept := makePhoneMessage("kept", "a kept message", "")
+				if err := server.ServePhoneMessage(handset.FindCompanion(), kept); err != nil {
 					t.Fatal(err)
 				}
 				synctest.Wait()
@@ -84,7 +83,8 @@ func TestASignedOutAccountRelinksInPlaceWithItsChats(t *testing.T) {
 				}
 				synctest.Wait()
 				// The relinked account writes into the chat it kept, rather than a new one beside it.
-				if err := server.ServePhoneMessage(handset.FindCompanion(), makePhoneMessage("new", "a new message", "")); err != nil {
+				next := makePhoneMessage("new", "a new message", "")
+				if err := server.ServePhoneMessage(handset.FindCompanion(), next); err != nil {
 					t.Fatal(err)
 				}
 				synctest.Wait()
@@ -105,17 +105,4 @@ func TestASignedOutAccountRelinksInPlaceWithItsChats(t *testing.T) {
 			})
 		})
 	}
-}
-
-// holdsBytes reports whether the network file at path, or its WAL, holds key.
-func holdsBytes(t *testing.T, path string, key []byte) bool {
-	held := false
-	for _, file := range []string{path, path + "-wal"} {
-		read, err := os.ReadFile(file)
-		if err != nil && !os.IsNotExist(err) {
-			t.Fatal(err)
-		}
-		held = held || bytes.Contains(read, key)
-	}
-	return held
 }

@@ -31,10 +31,11 @@ func LinkByCode(t testing.TB, account corev1.AccountService, flow, number string
 	return enterLinkCode(t, steps, enter)
 }
 
-// LinkAgainByCode links again the unlinked account accountKey names, through the flow the caller's network names flow, as
-// the account's screen will once the network signed it out: the person types no number, so the link's first step is
-// the code, which enter types. It returns the step the link completed with, and fails t as LinkByCode does.
-func LinkAgainByCode(t testing.TB, account corev1.AccountService, flow, accountKey string, enter func(code string) error,
+// LinkAgainByCode relinks the signed-out account accountKey names through the flow named flow: the connector submits
+// the number itself, so the first step is the code, which enter types. It returns the complete step and fails t as
+// LinkByCode does.
+func LinkAgainByCode(t testing.TB, account corev1.AccountService, flow, accountKey string,
+	enter func(code string) error,
 ) *corev1.LinkStep {
 	t.Helper()
 	return enterLinkCode(t, followLink(t, account, startLinkFlow(t, account, flow, accountKey)), enter)

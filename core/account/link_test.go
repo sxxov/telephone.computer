@@ -19,6 +19,8 @@ import (
 
 	"maunium.net/go/mautrix/bridgev2"
 	"maunium.net/go/mautrix/bridgev2/database"
+	"maunium.net/go/mautrix/bridgev2/networkid"
+	"maunium.net/go/mautrix/bridgev2/status"
 
 	corev1 "telephone.computer/core/api/gen/core/v1"
 	"telephone.computer/core/bridge"
@@ -171,6 +173,88 @@ func startLink(t *testing.T, c *Service) string {
 		t.Fatal(err)
 	}
 	return started.LinkKey
+}
+
+// startRelink starts a link on the test network's flow that relinks the account login names.
+func startRelink(t *testing.T, c *Service, login networkid.UserLoginID) string {
+	started, err := c.StartLink(t.Context(), &corev1.StartLinkRequest{FlowKey: flow,
+		RelinkAccountKey: canon.FormatAccountKey("testnet", string(login))})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return started.LinkKey
+}
+
+// relinkable is a login process that can start on an account it replaces, as mautrix-whatsapp's can: the call names
+// the account.
+type relinkable struct{ *script }
+
+var _ bridgev2.LoginProcessWithOverride = relinkable{}
+
+func (p relinkable) StartWithOverride(ctx context.Context, old *bridgev2.UserLogin) (*bridgev2.LoginStep, error) {
+	return p.invoke(ctx, "relink "+string(old.ID), nil)
+}
+
+// addLogin links the account id on the service's bridge, as its connector would, and has it report state.
+func addLogin(t *testing.T, c *Service, id networkid.UserLoginID, state status.BridgeState) {
+	br, _, err := c.loadBridge()
+	if err != nil {
+		t.Fatal(err)
+	}
+	user, err := br.GetUserByMXID(t.Context(), bridge.UserID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ul, err := user.NewLogin(t.Context(), &database.UserLogin{ID: id}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ul.BridgeState.Send(state)
+	synctest.Wait()
+}
+
+// A relink starts only on an account the network signed out, whose last state asks the user to log in again, and
+// only through a process that can start on the account it replaces. Any other fails with the core's own words before
+// the connector is called, and its process is canceled: a key that names no account, an account still linked, one
+// the network paused (a temporary ban, which keeps its device and asks for a restart), and a process that cannot
+// relink.
+func TestARelinkStartsOnlyOnAnAccountTheNetworkSignedOut(t *testing.T) {
+	t.Parallel()
+	signedOut := status.BridgeState{StateEvent: status.StateBadCredentials}
+	relinks := func(s *script) bridgev2.LoginProcess { return relinkable{s} }
+	for name, tc := range map[string]struct {
+		state   *status.BridgeState // the account's last state; nil for no account
+		process func(*script) bridgev2.LoginProcess
+		want    string
+	}{
+		"no account": {process: relinks, want: failedRelinkGone},
+		"still linked": {state: &status.BridgeState{StateEvent: status.StateConnected}, process: relinks,
+			want: failedRelinkLinked},
+		"temporarily banned": {state: &status.BridgeState{StateEvent: status.StateBadCredentials,
+			UserAction: status.UserActionRestart}, process: relinks, want: failedRelinkPaused},
+		"a process that cannot relink": {state: &signedOut,
+			process: func(s *script) bridgev2.LoginProcess { return s }, want: failedRelinkUnsupported},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			synctest.Test(t, func(t *testing.T) {
+				s := newScript()
+				c, stop := startLinking(t, io.Discard, func() bridgev2.LoginProcess { return tc.process(s) })
+				defer stop()
+				if tc.state != nil {
+					addLogin(t, c, "old", *tc.state)
+				}
+				o := observeLink(c, startRelink(t, c, "old"))
+				if got := o.readShown(t).GetKind().GetFailed().GetMessage(); got != tc.want {
+					t.Errorf("the relink shows %q; want it failed with %q", got, tc.want)
+				}
+				s.checkIdle(t)
+				if s.canceled.Load() != 1 {
+					t.Errorf("the refused relink's process was canceled %d times; want once", s.canceled.Load())
+				}
+			})
+		})
+	}
 }
 
 // A link asks for the user's input as bridgev2's connector gives its fields, and checks and cleans each value as
@@ -459,20 +543,24 @@ func TestALinkBegunOnABridgeSinceUnloadedIsRefused(t *testing.T) {
 // The connector may link the account after the link ended, as a connector that finishes its last step regardless
 // does. A link whose time ran out shows it complete, and the core's Close keeps it; one the user canceled, or whose
 // flow they started again, is unlinked as Unlink unlinks an account, so canceling leaves nothing linked, and no chat
-// the account wrote meanwhile.
+// the account wrote meanwhile. A relink the user canceled keeps the account it relinked, which was the user's, with its
+// chats, before the relink began.
 func TestAnAccountLinkedAfterItsLinkEndedIsKeptOnlyIfTheUserDidNotCancelIt(t *testing.T) {
 	t.Parallel()
+	cancel := func(t *testing.T, c *Service, key string) func() {
+		if _, err := c.CancelLink(t.Context(), &corev1.CancelLinkRequest{LinkKey: key}); err != nil {
+			t.Fatal(err)
+		}
+		return func() {}
+	}
 	for name, tc := range map[string]struct {
 		end      func(t *testing.T, c *Service, key string) (wait func()) // nil lets the link's time run out
+		relink   bool                                                     // the link relinks the signed-out account
 		unlinked bool
 		shown    bool
 	}{
-		"canceled": {unlinked: true, end: func(t *testing.T, c *Service, key string) func() {
-			if _, err := c.CancelLink(t.Context(), &corev1.CancelLinkRequest{LinkKey: key}); err != nil {
-				t.Fatal(err)
-			}
-			return func() {}
-		}},
+		"a relink canceled": {relink: true, end: cancel},
+		"canceled":          {unlinked: true, end: cancel},
 		"restarted": {unlinked: true, end: func(t *testing.T, c *Service, _ string) func() {
 			startLink(t, c)
 			return func() {}
@@ -493,15 +581,26 @@ func TestAnAccountLinkedAfterItsLinkEndedIsKeptOnlyIfTheUserDidNotCancelIt(t *te
 			synctest.Test(t, func(t *testing.T) {
 				s := newScript()
 				s.deaf = true
-				c, stop := startLinking(t, io.Discard, func() bridgev2.LoginProcess { return s })
+				c, stop := startLinking(t, io.Discard, func() bridgev2.LoginProcess {
+					if tc.relink {
+						return relinkable{s}
+					}
+					return s
+				})
 				defer stop()
 				br, _, err := c.loadBridge()
 				if err != nil {
 					t.Fatal(err)
 				}
-				key := startLink(t, c)
+				var key, method string
+				if tc.relink {
+					addLogin(t, c, "late", status.BridgeState{StateEvent: status.StateBadCredentials})
+					key, method = startRelink(t, c, "late"), "relink late"
+				} else {
+					key, method = startLink(t, c), "start"
+				}
 				o := observeLink(c, key)
-				s.expectCall(t, "start", &bridgev2.LoginStep{Type: bridgev2.LoginStepTypeDisplayAndWait, StepID: "code",
+				s.expectCall(t, method, &bridgev2.LoginStep{Type: bridgev2.LoginStepTypeDisplayAndWait, StepID: "code",
 					DisplayAndWaitParams: &bridgev2.LoginDisplayAndWaitParams{Type: bridgev2.LoginDisplayTypeCode,
 						Data: "ABCD-1234"}}, nil)
 				<-s.calls // the core waits with the connector

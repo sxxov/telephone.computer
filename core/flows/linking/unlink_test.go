@@ -310,7 +310,7 @@ func checkNetworkFiles(t *testing.T, path string, identity []byte, present bool)
 	if (len(wal) > 0) != present {
 		t.Errorf("network WAL has frames: %t, want %t", len(wal) > 0, present)
 	}
-	if held := bytes.Contains(file, identity) || bytes.Contains(wal, identity); held != present {
+	if held := holdsBytes(t, path, identity); held != present {
 		t.Errorf("network file or WAL holds the identity key: %t, want %t", held, present)
 	}
 	_, fileHoldsHistory := sink.FindSentinel(string(file))
@@ -321,6 +321,19 @@ func checkNetworkFiles(t *testing.T, path string, identity []byte, present bool)
 	if held := fileHoldsHistory || walHoldsHistory; held != present {
 		t.Errorf("network file or WAL holds the history marker: %t, want %t", held, present)
 	}
+}
+
+// holdsBytes reports whether the network file at path, or its WAL, holds key.
+func holdsBytes(t *testing.T, path string, key []byte) bool {
+	held := false
+	for _, file := range []string{path, path + "-wal"} {
+		read, err := os.ReadFile(file)
+		if err != nil && !os.IsNotExist(err) {
+			t.Fatal(err)
+		}
+		held = held || bytes.Contains(read, key)
+	}
+	return held
 }
 
 func openNetworkFile(t *testing.T, path string) *dbutil.Database {

@@ -10,6 +10,8 @@ import (
 	"time"
 
 	"maunium.net/go/mautrix/bridgev2"
+	"maunium.net/go/mautrix/bridgev2/networkid"
+	"maunium.net/go/mautrix/bridgev2/status"
 
 	corev1 "telephone.computer/core/api/gen/core/v1"
 	"telephone.computer/core/bridge"
@@ -31,6 +33,7 @@ const (
 
 	failedRelinkGone        = "This account is no longer on this phone. Link it as a new account."
 	failedRelinkLinked      = "This account is still linked, so there is nothing to link again."
+	failedRelinkPaused      = "The network has paused this account for now. It comes back on its own."
 	failedRelinkUnsupported = "This network cannot link an account again in place."
 )
 
@@ -39,7 +42,10 @@ const (
 type linkRun struct {
 	key, flow string
 	// relink is the key of the signed-out account the link replaces, or "" for a new account.
-	relink   string
+	relink string
+	// relinked is the login the relink started on, once start found it, so only a link that completes as that login
+	// keeps it after the user canceled.
+	relinked networkid.UserLoginID
 	network  string // the connector's network id, which names the account it links
 	bridge   *bridgev2.Bridge
 	database *sql.DB
@@ -63,8 +69,8 @@ type linkRun struct {
 }
 
 // makeLinkRun binds the run to the bridge's lifetime. It keeps both stores in case the user cancels as the link completes.
-func makeLinkRun(ctx context.Context, flow, relink, network string, br *bridgev2.Bridge, db *sql.DB, st *store.Store,
-	process bridgev2.LoginProcess,
+func makeLinkRun(ctx context.Context, flow, relink, network string, br *bridgev2.Bridge, db *sql.DB,
+	st *store.Store, process bridgev2.LoginProcess,
 ) *linkRun {
 	ctx, cancel := context.WithTimeout(ctx, linkLife)
 	return &linkRun{key: rand.Text(), flow: flow, relink: relink, network: network, bridge: br, database: db, store: st,
@@ -120,22 +126,31 @@ func (r *linkRun) run(s *Service) {
 	}
 }
 
-// start starts the link's process: afresh, or on the account it relinks, as bridgev2's provisioning starts a login
-// that overrides another. A relink starts only on an account whose state asks the user to log in again, through a
-// process that can start on it; any other fails with the core's own words before the connector is called.
+// start starts the link's process: afresh, or on the account it relinks. A relink starts only on an account whose
+// last state asks the user to log in again, which bridgev2 fills in for bad credentials that name no other action, and
+// only through a process that implements LoginProcessWithOverride; any other fails with the core's own words before the
+// connector is called. Bad credentials that ask for something else, as a temporary ban asks for a restart, keep their
+// device, so the network has paused the account rather than signed it out.
 func (r *linkRun) start() (*bridgev2.LoginStep, error) {
 	var old *bridgev2.UserLogin
 	if r.relink != "" {
 		old = bridge.FindLogin(r.bridge, r.relink)
 		overrides, ok := r.process.(bridgev2.LoginProcessWithOverride)
+		var last status.BridgeState
+		if old != nil {
+			last = old.BridgeState.GetPrev()
+		}
 		switch {
 		case old == nil:
 			return nil, bridgev2.RespError{Err: failedRelinkGone}
-		case !bridge.IsLoginAwaitingRelink(old):
+		case last.StateEvent == status.StateBadCredentials && last.UserAction != status.UserActionRelogin:
+			return nil, bridgev2.RespError{Err: failedRelinkPaused}
+		case last.UserAction != status.UserActionRelogin:
 			return nil, bridgev2.RespError{Err: failedRelinkLinked}
 		case !ok:
 			return nil, bridgev2.RespError{Err: failedRelinkUnsupported}
 		}
+		r.relinked = old.ID
 		if _, params := r.process.(bridgev2.LoginProcessWithParams); !params {
 			return overrides.StartWithOverride(r.ctx, old)
 		}
@@ -186,14 +201,14 @@ const (
 //
 // A complete step means the connector has linked the account already, so it wins over everything else that ended the
 // link meanwhile: the link's time running out shows it as bridgev2's provisioning still returns it, and the core's
-// Close keeps the account. Only a user who canceled the link, or started its flow again, has it unlinked, and only a
-// new account: a relinked one was the user's before, with its chats.
+// Close keeps the account. Only a user who canceled the link, or started its flow again, has it unlinked, unless it
+// completed as the account it relinks, which was the user's before, with its chats.
 func (r *linkRun) advanceStep(step *bridgev2.LoginStep, err error) runNext {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if err == nil && step != nil && step.Type == bridgev2.LoginStepTypeComplete && step.CompleteParams != nil {
 		switch {
-		case r.over && r.unlink && r.relink == "":
+		case r.over && r.unlink && (r.relinked == "" || step.CompleteParams.UserLoginID != r.relinked):
 			return unlinking
 		case r.over:
 			return completed
