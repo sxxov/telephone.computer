@@ -700,6 +700,7 @@ ios/                                   project.yml (XcodeGen; no hand-edited pbx
   Extensions/PairingLiveActivity/      kept
 android/                               one Gradle build
   app/  core-client/  core-binding/  designsystem/  feature/<area>/  push/ (kept)  pairing/ (kept)
+  media/                               the one preparer: a pick becomes what the chat accepts, by the platform's codecs
   build-logic/                         the convention plugins every module applies
   lint/                                our detekt and Konsist rules and their tests (§10.3), compiled by this build
 ```
