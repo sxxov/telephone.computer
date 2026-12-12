@@ -37,7 +37,7 @@ func writeSendOutcome(ctx context.Context, q *coredb.Queries, sendID id.EventID,
 		return "", false, err
 	}
 	pending, waiting := store.ReadOutboxStatuses()
-	if waits, err := decideLoginWaitOutcome(ctx, q, send.ChatID, ms); err != nil || waits {
+	if waits, err := decideOutcomeWaitsForLogin(ctx, q, send.ChatID, ms); err != nil || waits {
 		if err == nil {
 			err = q.WaitSend(ctx, coredb.WaitSendParams{Waiting: waiting, Rowid: send.Rowid, Pending: pending})
 		}
@@ -77,11 +77,13 @@ func writeSendOutcome(ctx context.Context, q *coredb.Queries, sendID id.EventID,
 	return staged, false, err
 }
 
-// decideLoginWaitOutcome reports whether a command to chat that bridgev2 answered with ms waits for its login to connect:
-// bridgev2 found the login not logged in and handed the command to no network. A login signed out is not waited for,
-// as no connection ends that (bridgev2's own wait for a login excludes the same states), so its command fails as
-// bridgev2 said.
-func decideLoginWaitOutcome(ctx context.Context, q *coredb.Queries, chat int64, ms *bridgev2.MessageStatus) (bool, error) {
+// decideOutcomeWaitsForLogin reports whether a command to chat that bridgev2 answered with ms waits for its login to
+// connect: bridgev2 found the login not logged in and handed the command to no network. A login signed out is not
+// waited for, as no connection ends that (bridgev2's own wait for a login excludes the same states), so its command
+// fails as bridgev2 said.
+func decideOutcomeWaitsForLogin(ctx context.Context, q *coredb.Queries, chat int64, ms *bridgev2.MessageStatus) (
+	bool, error,
+) {
 	if ms.Status == event.MessageStatusSuccess || !errors.Is(ms.InternalError, bridgev2.ErrNotLoggedIn) {
 		return false, nil
 	}

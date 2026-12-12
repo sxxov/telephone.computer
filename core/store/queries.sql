@@ -488,8 +488,8 @@ SELECT rowid, sort_ts, text, media_json, reply_to, reply_to_part FROM message WH
 -- name: WaitQueuedChatCommands :exec
 UPDATE outbox SET state = @waiting WHERE chat_id = @chat_id AND state = @pending AND attempts = 0;
 
--- BeginCommandHandOver commits its count before the hand-over starts, so recovery can tell a send the network may have
--- from one it never saw.
+-- BeginCommandHandOver commits its count before the hand-over starts, so recovery can tell a command the network may
+-- have from one it never saw.
 -- name: BeginCommandHandOver :exec
 UPDATE outbox SET state = @pending, attempts = attempts + 1
 WHERE command_id = @command_id AND state IN (@pending, @waiting);

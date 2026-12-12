@@ -40,8 +40,9 @@ func (s *Service) React(ctx context.Context, req *corev1.ReactRequest) (*corev1.
 
 // Unreact takes back the user's reaction with req's emoji to the message its key names, from whichever device they
 // reacted, one still on its way included: it leaves the message at once (bridge's UnreactViaOutbox). A message the user
-// has no such reaction to is left as it is, and nothing reaches the network. A key that names no message fails with
-// store.ErrNoMessage.
+// has no such reaction to is left as it is, and nothing reaches the network: one its network does not hold has no
+// reaction, and which reaction of the user's another has is found as it is handed over. A key that names no message
+// fails with store.ErrNoMessage.
 func (s *Service) Unreact(ctx context.Context, req *corev1.UnreactRequest) (*corev1.UnreactResponse, error) {
 	st, err := s.loadStore()
 	if err != nil {
@@ -50,6 +51,8 @@ func (s *Service) Unreact(ctx context.Context, req *corev1.UnreactRequest) (*cor
 	part, err := st.ReadMessagePart(ctx, req.GetMessageKey())
 	if err != nil {
 		return nil, err
+	} else if !part.IsHeld() {
+		return &corev1.UnreactResponse{}, nil
 	}
 	matrix, err := s.loadMatrix()
 	if err != nil {

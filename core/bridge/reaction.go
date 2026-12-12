@@ -141,7 +141,7 @@ func (c *Connector) sendReaction(ctx context.Context, chat int64, command worker
 // names it (named, the event id of the user's reaction to the part with the network's emoji id), as a reaction that
 // arrives is; one taken back deletes the row it took back, as does one bridgev2 no longer holds a reaction for. Either
 // lets the command go, and so does a refusal, after which the timeline stops drawing it. One handed to no network, as
-// its login was not logged in, waits for the login to connect (decideLoginWaitOutcome).
+// its login was not logged in, waits for the login to connect (decideOutcomeWaitsForLogin).
 func writeReactionOutcome(ctx context.Context, q *coredb.Queries, command string, found coredb.FindCommandRow,
 	ms *bridgev2.MessageStatus, named id.EventID,
 ) (waits bool, err error) {
@@ -149,7 +149,7 @@ func writeReactionOutcome(ctx context.Context, q *coredb.Queries, command string
 	if err := json.Unmarshal([]byte(found.Event), &reaction); err != nil {
 		return false, err
 	}
-	if waits, err := decideLoginWaitOutcome(ctx, q, found.ChatID, ms); err != nil || waits {
+	if waits, err := decideOutcomeWaitsForLogin(ctx, q, found.ChatID, ms); err != nil || waits {
 		if err == nil {
 			pending, waiting := store.ReadOutboxStatuses()
 			err = q.WaitCommand(ctx, coredb.WaitCommandParams{Waiting: waiting, CommandID: command, Pending: pending})

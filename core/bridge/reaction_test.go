@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"maunium.net/go/mautrix/bridgev2"
+	"maunium.net/go/mautrix/bridgev2/status"
 
 	corev1 "telephone.computer/core/api/gen/core/v1"
 	"telephone.computer/core/harness/network"
@@ -248,6 +249,41 @@ func TestAReactionBridgev2RefusesLeavesTheOutbox(t *testing.T) {
 		if want := []coredb.Reaction{expectReactionRow(alice, 2, "", "😂")}; err != nil ||
 			!reflect.DeepEqual(got.reactions, want) {
 			t.Errorf("reactions %+v (%v), want alice's alone", got.reactions, err)
+		}
+	})
+}
+
+// A reaction handed to bridgev2 while the login is not logged in reaches no network and waits, still the outbox's;
+// once the login connects it goes, and its row is written.
+func TestAReactionMadeWhileTheLoginIsNotLoggedInWaitsThenGoes(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		n := &world{}
+		b := startReactions(t, n)
+		n.offline.Store(true)
+		if err := b.reactFromApp(t.Context(), 3, "👍"); err != nil {
+			t.Fatal(err)
+		}
+		synctest.Wait()
+		left, err := b.readReactionCommands(t.Context())
+		if want := []corev1.CommandKind{corev1.CommandKind_COMMAND_KIND_REACT}; err != nil ||
+			!reflect.DeepEqual(left, want) || len(n.reacted) > 0 {
+			t.Fatalf("offline the outbox holds %v (%v) and the network had %q, want the reaction kept and nothing sent",
+				left, err, n.reacted)
+		}
+		n.offline.Store(false)
+		b.reportState(t, status.StateConnected, "")
+		synctest.Wait()
+		got, err := b.readChatRows(t.Context(), dm)
+		if want := []coredb.Reaction{expectReactionRow(alice, 2, "", "😂"), expectReactionRow(me, 3, "", "👍")}; err != nil ||
+			!reflect.DeepEqual(got.reactions, want) {
+			t.Errorf("once connected the reactions are %+v (%v), want the user's 👍", got.reactions, err)
+		}
+		if want := []string{"👍"}; !reflect.DeepEqual(n.reacted, want) {
+			t.Errorf("the network was sent %q; want %q", n.reacted, want)
+		}
+		if left, err := b.readReactionCommands(t.Context()); err != nil || len(left) > 0 {
+			t.Errorf("the outbox holds reaction commands %v (%v), want none", left, err)
 		}
 	})
 }

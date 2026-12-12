@@ -121,10 +121,11 @@ func TestAReactionGoesOnlyToAMessageTheNetworkHolds(t *testing.T) {
 	}
 }
 
-// Taking back a reaction is queued for any message the chat holds, as the user's reaction to it may still be on its
+// Taking back a reaction is queued for any message the network holds, as the user's reaction to it may still be on its
 // way: which reaction of the user's it takes back, if any, is found as it is handed over (bridge's UnreactViaOutbox), so
-// a contact's reaction with the same emoji is never taken back. A key that names no message fails before it is queued.
-func TestTakingBackAReactionIsQueuedForAnyMessageTheChatHolds(t *testing.T) {
+// a contact's reaction with the same emoji is never taken back. A message the network does not hold has no reaction and
+// is left as it is, and a key that names no message fails, before either reaches the network.
+func TestTakingBackAReactionIsQueuedForAMessageTheNetworkHolds(t *testing.T) {
 	t.Parallel()
 	c, rows := openService(t)
 	for name, tc := range map[string]struct {
@@ -133,13 +134,13 @@ func TestTakingBackAReactionIsQueuedForAnyMessageTheChatHolds(t *testing.T) {
 	}{
 		"the user's own reaction":     {key: rows.sent, emoji: "👍", err: errNotStarted},
 		"a contact's reaction":        {key: rows.sent, emoji: "❤️", err: errNotStarted},
-		"a message with none":         {key: rows.pending, emoji: "👍", err: errNotStarted},
+		"a send not accepted yet":     {key: rows.pending, emoji: "👍"},
 		"a key that names no message": {key: "999", emoji: "👍", err: store.ErrNoMessage},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			got, err := c.Unreact(t.Context(), &corev1.UnreactRequest{MessageKey: tc.key, Emoji: tc.emoji})
-			if !errors.Is(err, tc.err) || got != nil {
+			if !errors.Is(err, tc.err) || err == nil && got == nil || err != nil && got != nil {
 				t.Errorf("Unreact = %v, %v; want %v", got, err, tc.err)
 			}
 		})

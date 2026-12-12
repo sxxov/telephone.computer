@@ -45,8 +45,8 @@ type BeginCommandHandOverParams struct {
 	Waiting   core.MessageStatus
 }
 
-// BeginCommandHandOver commits its count before the hand-over starts, so recovery can tell a send the network may have
-// from one it never saw.
+// BeginCommandHandOver commits its count before the hand-over starts, so recovery can tell a command the network may
+// have from one it never saw.
 func (q *Queries) BeginCommandHandOver(ctx context.Context, arg BeginCommandHandOverParams) error {
 	_, err := q.db.ExecContext(ctx, beginCommandHandOver, arg.Pending, arg.CommandID, arg.Waiting)
 	return err

@@ -72,6 +72,39 @@ func TestAReactionMadeBeforeTheCoreEndedShowsAfterItAndGoesOnce(t *testing.T) {
 	})
 }
 
+// A reaction made in a core just started, before its account has reported a connection, shows at once and waits for
+// it as a send does: bridgev2 hands it to no network while the login is not logged in, and it goes once the first
+// Foreground has connected the account, once.
+func TestAReactionMadeBeforeTheAccountHasConnectedShowsAndGoesOnceItHas(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		a := startAppSends(t, phone.ReadRecordedCase(t, "app-sends"))
+		opener := a.readOpenerKey()
+		if err := a.core.Close(); err != nil {
+			t.Fatal(err)
+		}
+		a.startCore(whatsapp.New())
+		synctest.Wait()
+		a.reactTo(opener, "👍")
+		synctest.Wait()
+		if got := a.describeReactions(opener); got != "👍1 mine" {
+			t.Errorf("before the account connected the message shows reactions %q, want the user's 👍", got)
+		}
+		if sends := a.server.ListSends(); len(sends) > 0 {
+			t.Fatalf("the phone took %d messages before the account connected, want none", len(sends))
+		}
+		if _, err := a.core.Services.Lifecycle.Foreground(t.Context(), &corev1.ForegroundRequest{}); err != nil {
+			t.Fatal(err)
+		}
+		synctest.Wait()
+		if got := describeSentReactions(a.server.ListSends()); got != "👍" {
+			t.Errorf("after the first Foreground the phone took reactions %q, want the 👍 once", got)
+		}
+		if got := a.describeReactions(opener); got != "👍1 mine" {
+			t.Errorf("once WhatsApp took it the message shows reactions %q, want the user's 👍", got)
+		}
+	})
+}
+
 // Two reactions to one message in quick succession leave the second on it, however late WhatsApp answers the first:
 // the second shows at its tap, goes only once the first is answered, and stands, as WhatsApp keeps one reaction of a
 // sender to a message.

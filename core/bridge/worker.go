@@ -131,7 +131,7 @@ func (c *Connector) sendChat(ctx context.Context, worker *chatWorker) {
 			return
 		}
 		if result == workerSendWaiting {
-			c.parkChatSends(ctx, worker)
+			c.parkChatCommands(ctx, worker)
 			// A connection may have reported success before the refusal's waiting status committed.
 			if !c.workers.closed && c.holds.isLetGo(worker.login) &&
 				c.workers.connections[worker.login] != attempt.connected {
@@ -152,7 +152,7 @@ func (c *Connector) takeChatCommand(ctx context.Context, worker *chatWorker) (wo
 		return command, nil
 	}
 	if c.workers.closed || c.holds.isHeld(worker.login) {
-		c.parkChatSends(ctx, worker)
+		c.parkChatCommands(ctx, worker)
 		return command, nil
 	}
 	pending, waiting := store.ReadOutboxStatuses()
@@ -184,7 +184,7 @@ func (c *Connector) takeChatCommand(ctx context.Context, worker *chatWorker) (wo
 	})
 	if err != nil {
 		c.log.ErrorContext(ctx, "a claimed command could not be picked up", logging.Attr.LogErrClass(err))
-		c.parkChatSends(ctx, worker)
+		c.parkChatCommands(ctx, worker)
 		return command, nil
 	} else if command.id == "" {
 		delete(c.workers.chats, worker.chat)
@@ -196,7 +196,7 @@ func (c *Connector) takeChatCommand(ctx context.Context, worker *chatWorker) (wo
 	return command, attempt
 }
 
-func (c *Connector) parkChatSends(ctx context.Context, worker *chatWorker) {
+func (c *Connector) parkChatCommands(ctx context.Context, worker *chatWorker) {
 	delete(c.workers.chats, worker.chat)
 	ctx = context.WithoutCancel(ctx)
 	pending, waiting := store.ReadOutboxStatuses()

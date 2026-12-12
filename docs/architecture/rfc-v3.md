@@ -492,8 +492,9 @@ message(rowid, chat_id, source_id, part, sort_ts, seq, sender, from_me, text, ma
   -- status: pending | waiting_network | sent | delivered | read | failed_retryable | failed_permanent | unknown (CH-4)
 reaction(chat_id, source_id, sender, emoji, ts)       receipt(chat_id, source_id, reader, kind, ts)
 person(network, id, pn, lid, saved_name, push_name, business_name, avatar)   -- ghosts; C122 naming, in one place
-outbox(command_id, chat_id, message_rowid, kind, event, state, attempts)      -- the only outbox; event holds what
-                                                     -- no row holds; attempts counts hand-overs begun
+outbox(seq, command_id, chat_id, message_rowid, kind, event, state, attempts)  -- the only outbox; event holds what
+                                                     -- no row holds; attempts counts hand-overs begun; seq is the
+                                                     -- order a chat hands its commands over in
 media(ref, path, size, pinned_by_command)            -- cache the user can clear; a pending send's files are pinned (CH-9)
 history(account_id, chat_id, progress, state, reason)                      -- the phone import's progress per chat (HI-1)
 upload(window_key, chat_id, kind, rowids, first_ts, next_at, failures)  -- memory windows held until their receipt
