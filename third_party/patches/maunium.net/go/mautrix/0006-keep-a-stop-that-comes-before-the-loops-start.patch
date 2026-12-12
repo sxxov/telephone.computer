@@ -1,0 +1,43 @@
+Subject: [PATCH] bridgev2: keep a stop that comes before the backfill queue and disappearing loop start
+
+Upstream: not sent. The pull request below is the owner's to send (O-2).
+
+`Bridge.Stop` stops the backfill queue by setting `stopBackfillQueue`, and the disappearing message loop by calling
+the cancel `DisappearLoop.Start` stored. Both loops are started with `go`, and each arms itself only once its goroutine
+runs: `RunBackfillQueue` clears the event, and `DisappearLoop.Start` swaps in its cancel. A stop that comes after the
+`go` but before the goroutine runs is therefore lost: the queue clears the event the stop set, the loop finds no cancel
+to call, and both run for the rest of the process, the queue polling a database the bridge has closed.
+
+This happens when a bridge is stopped right after it starts, as an app that restarts its bridge does (to drop a
+network's database once its last login logs out, or to take over from another process). Each loop now checks
+`IsStopping` once it has armed itself: a stop that came first is seen there, and one that comes later reaches the
+armed event or cancel as before.
+---
+--- a/bridgev2/backfillqueue.go
++++ b/bridgev2/backfillqueue.go
+@@ -83,6 +83,11 @@ func (br *Bridge) RunBackfillQueue() {
+ 	}
+ 	ctx, cancel := context.WithCancel(log.WithContext(context.Background()))
+ 	br.stopBackfillQueue.Clear()
++	if br.IsStopping() {
++		// Stop may have set the event before the Clear above, which would otherwise leave the queue running forever.
++		cancel()
++		return
++	}
+ 	stopChan := br.stopBackfillQueue.GetChan()
+ 	go func() {
+ 		<-stopChan
+--- a/bridgev2/disappear.go
++++ b/bridgev2/disappear.go
+@@ -33,6 +33,11 @@ func (dl *DisappearLoop) Start() {
+ 	if oldStop := dl.stop.Swap(&stop); oldStop != nil {
+ 		(*oldStop)()
+ 	}
++	if dl.br.IsStopping() {
++		// Stop may have run before the Swap above, when there was no cancel to call yet.
++		stop()
++		return
++	}
+ 	log.Debug().Msg("Disappearing message loop starting")
+ 	for {
+ 		nextCheck := time.Now().Add(DisappearCheckInterval)

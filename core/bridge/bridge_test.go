@@ -270,6 +270,36 @@ func makeEventMeta(key networkid.PortalKey, t bridgev2.RemoteEventType, sender b
 	return simplevent.EventMeta{Type: t, PortalKey: key, Sender: sender, Timestamp: deriveEventTime(n), CreatePortal: true}
 }
 
+// A loop of bridgev2's that begins only once its bridge has stopped ends at once (mautrix-go's carried patch 0006), so
+// a bridge the lifecycle stops right after Open, before the loops Open began are running, leaves none running.
+func TestALoopBegunAfterItsBridgeStoppedEndsAtOnce(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		config := BuildConfig()
+		config.Backfill.Queue.Enabled, config.Backfill.Queue.BatchDelay = true, 20
+		testnet := &network.Connector{ID: testNetwork,
+			Capabilities: &bridgev2.NetworkGeneralCapabilities{DisappearingMessages: true}}
+		br, _, _, err := Open(t.Context(), t.TempDir(), coreSQLite.Open(t), &Network{Connector: testnet, Config: config},
+			logging.New(io.Discard))
+		if err != nil {
+			t.Fatal(err)
+		}
+		synctest.Wait()
+		Stop(br)
+		ended := make(chan struct{})
+		go func() {
+			br.RunBackfillQueue()
+			br.DisappearLoop.Start()
+			close(ended)
+		}()
+		select {
+		case <-ended:
+		case <-time.After(time.Minute):
+			t.Fatal("a loop begun after its bridge stopped still runs a minute on")
+		}
+	})
+}
+
 // A bridge Open makes keeps its network's shared fact: a group the network shares is a shared chat, and a DM is not.
 func TestABridgeOpenedOverANetworkSharesWhatTheNetworkShares(t *testing.T) {
 	t.Parallel()

@@ -83,6 +83,11 @@ func (br *Bridge) RunBackfillQueue() {
 	}
 	ctx, cancel := context.WithCancel(log.WithContext(context.Background()))
 	br.stopBackfillQueue.Clear()
+	if br.IsStopping() {
+		// Stop may have set the event before the Clear above, which would otherwise leave the queue running forever.
+		cancel()
+		return
+	}
 	stopChan := br.stopBackfillQueue.GetChan()
 	go func() {
 		<-stopChan

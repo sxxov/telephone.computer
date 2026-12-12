@@ -33,6 +33,11 @@ func (dl *DisappearLoop) Start() {
 	if oldStop := dl.stop.Swap(&stop); oldStop != nil {
 		(*oldStop)()
 	}
+	if dl.br.IsStopping() {
+		// Stop may have run before the Swap above, when there was no cancel to call yet.
+		stop()
+		return
+	}
 	log.Debug().Msg("Disappearing message loop starting")
 	for {
 		nextCheck := time.Now().Add(DisappearCheckInterval)
