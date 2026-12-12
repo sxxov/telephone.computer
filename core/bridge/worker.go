@@ -101,7 +101,7 @@ func (c *Connector) sendChat(ctx context.Context, worker *chatWorker) {
 		after = send.Rowid
 		result := c.sendClaim(ctx, worker.chat, send, attempt)
 		c.workers.Lock()
-		delete(c.workers.attempts, id.EventID(send.CommandID.String))
+		delete(c.workers.attempts, id.EventID(send.CommandID))
 		worker.attempt = nil
 		if c.workers.chats[worker.chat] != worker {
 			c.workers.Unlock()
@@ -141,10 +141,7 @@ func (c *Connector) takeChatSend(ctx context.Context, worker *chatWorker, after 
 		if err != nil {
 			return err
 		}
-		if send.Status == waiting {
-			return q.ResumeSend(ctx, coredb.ResumeSendParams{Rowid: send.Rowid, Pending: pending, Waiting: waiting})
-		}
-		return nil
+		return q.ResumeSend(ctx, coredb.ResumeSendParams{Rowid: send.Rowid, Pending: pending, Waiting: waiting})
 	})
 	if err != nil {
 		if !errors.Is(err, sql.ErrNoRows) {
@@ -157,9 +154,7 @@ func (c *Connector) takeChatSend(ctx context.Context, worker *chatWorker, after 
 	}
 	attempt := &sendAttempt{result: make(chan workerSendResult, 1), connected: c.workers.connections[worker.login]}
 	worker.attempt = attempt
-	if send.CommandID.Valid {
-		c.workers.attempts[id.EventID(send.CommandID.String)] = attempt
-	}
+	c.workers.attempts[id.EventID(send.CommandID)] = attempt
 	return send, attempt
 }
 
@@ -182,10 +177,7 @@ func (c *Connector) parkChatSends(ctx context.Context, worker *chatWorker, after
 func (c *Connector) sendClaim(ctx context.Context, chat int64, send coredb.FindNextChatSendRow,
 	attempt *sendAttempt,
 ) workerSendResult {
-	if !send.CommandID.Valid {
-		return c.failClaim(ctx, chat, send.Rowid, errUnnamedOutboxSend)
-	}
-	evt, err := buildOutboxMessageEvent(chat, id.EventID(send.CommandID.String),
+	evt, err := buildOutboxMessageEvent(chat, id.EventID(send.CommandID),
 		rowContent{text: send.Text, media: send.MediaJson}, OutboxPart{Message: send.ReplyTo, Part: send.ReplyToPart.String},
 		time.UnixMilli(send.SortTs))
 	if err != nil {

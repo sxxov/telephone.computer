@@ -168,7 +168,9 @@ func (c *Connector) SendViaOutbox(ctx context.Context, chat int64, text OutboxTe
 		if err := q.DeleteDraft(ctx, chat); err != nil {
 			return err
 		}
-		return q.ClaimSend(ctx, rowid)
+		return q.ClaimSend(ctx, coredb.ClaimSendParams{CommandID: string(sendID), ChatID: chat,
+			MessageRowid: sql.NullInt64{Int64: rowid, Valid: true}, Kind: corev1.CommandKind_COMMAND_KIND_SEND,
+			State: status})
 	}); err != nil {
 		return 0, err
 	}
@@ -238,9 +240,6 @@ func releaseFromOutbox(ctx context.Context, q *coredb.Queries, rowid int64) (str
 func isIgnored(res bridgev2.EventHandlingResult) bool {
 	return res.Ignored && res.EventID == "" || !res.Success && !res.Queued && res.Error == nil
 }
-
-// errUnnamedOutboxSend keeps a send with no command ID from getting a new identity that could send it twice.
-var errUnnamedOutboxSend = errors.New("a send's row keeps no command id")
 
 // outboxReport captures what a login last reported for dispatch. Zero means it has reported no state, so the report
 // neither holds its sends nor releases waiting sends.

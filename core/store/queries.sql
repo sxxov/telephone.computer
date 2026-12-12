@@ -288,8 +288,8 @@ SELECT * FROM receipt WHERE chat_id = ? ORDER BY reader, kind;
 
 -- FindSendByCommandID returns the row of the send from this device whose outbox command is command_id.
 -- name: FindSendByCommandID :one
-SELECT m.rowid, m.chat_id FROM message AS m JOIN outbox AS o ON o.message_rowid = m.rowid
-WHERE m.command_id = @command_id;
+SELECT m.rowid, m.chat_id FROM outbox AS o JOIN message AS m ON m.rowid = o.message_rowid
+WHERE o.command_id = @command_id;
 
 -- MarkPartSent marks a send from this device that the network took: its row takes the network's ids and moves to
 -- sent.
@@ -302,9 +302,11 @@ WHERE rowid = @rowid AND chat_id = @chat_id AND status IN (@pending, @waiting);
 UPDATE message SET status = @status, failure = @failure
 WHERE rowid = @rowid AND chat_id = @chat_id AND status IN (@pending, @waiting);
 
--- ClaimSend is the outbox's claim on a send from this device, written with its pending row, before its dispatch.
+-- ClaimSend is the outbox's claim on a send from this device, written with its row, before its dispatch: its command,
+-- under the row's command id and in the row's status, with no hand-over begun.
 -- name: ClaimSend :exec
-INSERT INTO outbox (message_rowid) VALUES (?);
+INSERT INTO outbox (command_id, chat_id, message_rowid, kind, state)
+VALUES (@command_id, @chat_id, @message_rowid, @kind, @state);
 
 -- SendMedia is the media of a send's row, as the outbox wrote it, or '' for none.
 -- name: SendMedia :one
@@ -318,22 +320,33 @@ WHERE rowid = ? AND media_json <> '';
 
 -- ReleaseSend lets a send go from the outbox: the network answered it, or bridgev2 took no action on it.
 -- name: ReleaseSend :exec
-DELETE FROM outbox WHERE message_rowid = ?;
+DELETE FROM outbox WHERE message_rowid = CAST(@rowid AS INTEGER);
 
--- MarkInterruptedSends marks the sends whose dispatch had begun when the last process died, as the file opens:
--- whether the network has them is unknown. A send waiting for its account to connect was never dispatched, and keeps
--- waiting; one that has left the outbox's statuses keeps its own.
+-- RequeueUnhandedSends sets waiting each pending send whose hand-over never began: the network never saw it, so it
+-- goes at its account's next wake rather than becoming unknown.
+-- name: RequeueUnhandedSends :exec
+UPDATE outbox SET state = @waiting
+WHERE message_rowid BETWEEN CAST(@first_row AS INTEGER) AND CAST(@last_row AS INTEGER)
+  AND state = @pending AND attempts = 0;
+
+-- MarkInterruptedSends marks the sends whose hand-over had begun when the last process died, as the file opens:
+-- whether the network has them is unknown. A send waiting for its account to connect keeps waiting; one that has left
+-- the outbox's statuses keeps its own.
 -- name: MarkInterruptedSends :exec
 UPDATE message SET status = @unknown
-WHERE rowid BETWEEN @first_row AND @last_row
-  AND rowid IN (SELECT message_rowid FROM outbox) AND status = @pending;
+WHERE rowid IN (
+    SELECT message_rowid FROM outbox
+    WHERE message_rowid BETWEEN CAST(@first_row AS INTEGER) AND CAST(@last_row AS INTEGER) AND state = @pending
+  ) AND status = @pending;
 
 -- UnnameInterruptedSends takes the content URI of its staged file out of the media of each send ReleaseInterruptedSends
 -- is to let go, as UnnameSendFile does for one send: the bridge deletes the files no send names as it starts.
 -- name: UnnameInterruptedSends :exec
 UPDATE message SET media_json = json_remove(media_json, '$.url')
-WHERE rowid BETWEEN @first_row AND @last_row
-  AND rowid IN (SELECT message_rowid FROM outbox) AND status <> @waiting AND media_json <> '';
+WHERE rowid IN (
+    SELECT message_rowid FROM outbox
+    WHERE message_rowid BETWEEN CAST(@first_row AS INTEGER) AND CAST(@last_row AS INTEGER) AND state <> @waiting
+  ) AND media_json <> '';
 
 -- SendHoldsFile is whether a send in the outbox names the staged file of the content URI url.
 -- name: SendHoldsFile :one
@@ -349,20 +362,19 @@ SELECT media_json FROM message WHERE rowid IN (SELECT message_rowid FROM outbox)
 -- ListChatStagedSends is ListStagedSends for one chat's sends, read in the chat's erase: the erase cascades their
 -- outbox rows, and their staged files go once it commits.
 -- name: ListChatStagedSends :many
-SELECT media_json FROM message
-WHERE chat_id = @chat_id AND rowid IN (SELECT message_rowid FROM outbox) AND media_json <> '';
+SELECT m.media_json FROM outbox AS o JOIN message AS m ON m.rowid = o.message_rowid
+WHERE o.chat_id = @chat_id AND m.media_json <> '';
 
 -- ReleaseInterruptedSends lets go every send of the outbox but those waiting for their account to connect, once
 -- MarkInterruptedSends has marked what was being dispatched.
 -- name: ReleaseInterruptedSends :exec
 DELETE FROM outbox
-WHERE message_rowid BETWEEN @first_row AND @last_row
-  AND message_rowid NOT IN (SELECT rowid FROM message WHERE status = @waiting);
+WHERE message_rowid BETWEEN CAST(@first_row AS INTEGER) AND CAST(@last_row AS INTEGER) AND state <> @waiting;
 
 -- WaitSend sets a send from this device waiting for its account to connect, as bridgev2 found the account not connected
 -- and handed the send to no network. It stays in the outbox until the account connects.
 -- name: WaitSend :exec
-UPDATE message SET status = @waiting WHERE rowid = @rowid AND status = @pending;
+UPDATE outbox SET state = @waiting WHERE message_rowid = CAST(@rowid AS INTEGER) AND state = @pending;
 
 -- ReadChatAccount returns the login of the account a chat is in, and its last bridge state (account.state).
 -- name: ReadChatAccount :one
@@ -371,38 +383,36 @@ SELECT a.login_id, a.state FROM chat AS c JOIN account AS a ON a.id = c.account_
 -- HoldsWaitingSend is whether a chat holds a send waiting for its account to connect: a later send to the chat
 -- waits behind it.
 -- name: HoldsWaitingSend :one
-SELECT EXISTS (
-  SELECT 1 FROM outbox AS o JOIN message AS m ON m.rowid = o.message_rowid
-  WHERE m.chat_id = @chat_id AND m.status = @waiting
-);
+SELECT EXISTS (SELECT 1 FROM outbox WHERE chat_id = @chat_id AND state = @waiting);
 
 -- ListWaitingChats gives a login's wake the chats that have work to resume.
 -- name: ListWaitingChats :many
-SELECT DISTINCT m.chat_id
+SELECT DISTINCT o.chat_id
 FROM outbox AS o
-JOIN message AS m ON m.rowid = o.message_rowid
-JOIN chat AS c ON c.id = m.chat_id
+JOIN chat AS c ON c.id = o.chat_id
 JOIN account AS a ON a.id = c.account_id
-WHERE a.network = @network AND a.login_id = @login_id AND m.status = @waiting;
+WHERE a.network = @network AND a.login_id = @login_id AND o.state = @waiting;
 
 -- FindNextChatSend skips pending claims left by an earlier worker whose outcome could not be written.
 -- name: FindNextChatSend :one
-SELECT m.rowid, m.sort_ts, m.text, m.media_json, m.reply_to, m.reply_to_part, m.command_id, m.status
+SELECT m.rowid, m.sort_ts, m.text, m.media_json, m.reply_to, m.reply_to_part, o.command_id, o.state
 FROM outbox AS o JOIN message AS m ON m.rowid = o.message_rowid
-WHERE m.chat_id = @chat_id AND m.rowid > @after_row
-  AND (m.status = @waiting OR (m.status = @pending AND m.rowid >= sqlc.narg(first_pending)))
-ORDER BY m.rowid
+WHERE o.chat_id = @chat_id AND o.message_rowid > CAST(@after_row AS INTEGER)
+  AND (o.state = @waiting OR (o.state = @pending AND o.message_rowid >= sqlc.narg(first_pending)))
+ORDER BY o.message_rowid
 LIMIT 1;
 
 -- WaitQueuedChatSends moves the worker's unstarted claims to the next wake without touching earlier attempts.
 -- name: WaitQueuedChatSends :exec
-UPDATE message SET status = @waiting
-WHERE chat_id = @chat_id AND rowid > @after_row AND rowid >= sqlc.narg(first_pending)
-  AND status = @pending AND rowid IN (SELECT message_rowid FROM outbox);
+UPDATE outbox SET state = @waiting
+WHERE chat_id = @chat_id AND message_rowid > CAST(@after_row AS INTEGER) AND message_rowid >= sqlc.narg(first_pending)
+  AND state = @pending;
 
--- ResumeSend sets a waiting send pending again, as its dispatch begins.
+-- ResumeSend begins a send's hand-over: it sets the send pending, again if it waited, and counts the hand-over, in a
+-- commit before the hand-over starts, so recovery tells a send the network may have from one it never saw.
 -- name: ResumeSend :exec
-UPDATE message SET status = @pending WHERE rowid = @rowid AND status = @waiting;
+UPDATE outbox SET state = @pending, attempts = attempts + 1
+WHERE message_rowid = CAST(@rowid AS INTEGER) AND state IN (@pending, @waiting);
 
 -- FindAccount returns the account bridgev2 names by its network and id.
 -- name: FindAccount :one

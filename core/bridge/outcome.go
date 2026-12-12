@@ -29,7 +29,7 @@ var errUnnamedSend = errors.New("bridgev2 named no part for a send the network t
 func writeSendOutcome(ctx context.Context, q *coredb.Queries, sendID id.EventID, ms *bridgev2.MessageStatus,
 	named id.EventID,
 ) (staged string, waits bool, err error) {
-	send, err := q.FindSendByCommandID(ctx, sql.NullString{String: string(sendID), Valid: true})
+	send, err := q.FindSendByCommandID(ctx, string(sendID))
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", false, nil
 	} else if err != nil {

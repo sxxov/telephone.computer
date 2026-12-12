@@ -103,7 +103,13 @@ type NotifySetting struct {
 }
 
 type Outbox struct {
-	MessageRowid int64
+	CommandID    string
+	ChatID       int64
+	MessageRowid sql.NullInt64
+	Kind         core.CommandKind
+	Event        string
+	State        core.MessageStatus
+	Attempts     int64
 }
 
 type Person struct {

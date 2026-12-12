@@ -76,12 +76,28 @@ func (q *Queries) ClaimNotifyDue(ctx context.Context, arg ClaimNotifyDueParams) 
 }
 
 const claimSend = `-- name: ClaimSend :exec
-INSERT INTO outbox (message_rowid) VALUES (?)
+INSERT INTO outbox (command_id, chat_id, message_rowid, kind, state)
+VALUES (?1, ?2, ?3, ?4, ?5)
 `
 
-// ClaimSend is the outbox's claim on a send from this device, written with its pending row, before its dispatch.
-func (q *Queries) ClaimSend(ctx context.Context, messageRowid int64) error {
-	_, err := q.db.ExecContext(ctx, claimSend, messageRowid)
+type ClaimSendParams struct {
+	CommandID    string
+	ChatID       int64
+	MessageRowid sql.NullInt64
+	Kind         core.CommandKind
+	State        core.MessageStatus
+}
+
+// ClaimSend is the outbox's claim on a send from this device, written with its row, before its dispatch: its command,
+// under the row's command id and in the row's status, with no hand-over begun.
+func (q *Queries) ClaimSend(ctx context.Context, arg ClaimSendParams) error {
+	_, err := q.db.ExecContext(ctx, claimSend,
+		arg.CommandID,
+		arg.ChatID,
+		arg.MessageRowid,
+		arg.Kind,
+		arg.State,
+	)
 	return err
 }
 
@@ -470,11 +486,11 @@ func (q *Queries) FindAccount(ctx context.Context, arg FindAccountParams) (Accou
 }
 
 const findNextChatSend = `-- name: FindNextChatSend :one
-SELECT m.rowid, m.sort_ts, m.text, m.media_json, m.reply_to, m.reply_to_part, m.command_id, m.status
+SELECT m.rowid, m.sort_ts, m.text, m.media_json, m.reply_to, m.reply_to_part, o.command_id, o.state
 FROM outbox AS o JOIN message AS m ON m.rowid = o.message_rowid
-WHERE m.chat_id = ?1 AND m.rowid > ?2
-  AND (m.status = ?3 OR (m.status = ?4 AND m.rowid >= ?5))
-ORDER BY m.rowid
+WHERE o.chat_id = ?1 AND o.message_rowid > CAST(?2 AS INTEGER)
+  AND (o.state = ?3 OR (o.state = ?4 AND o.message_rowid >= ?5))
+ORDER BY o.message_rowid
 LIMIT 1
 `
 
@@ -493,8 +509,8 @@ type FindNextChatSendRow struct {
 	MediaJson   string
 	ReplyTo     string
 	ReplyToPart sql.NullString
-	CommandID   sql.NullString
-	Status      core.MessageStatus
+	CommandID   string
+	State       core.MessageStatus
 }
 
 // FindNextChatSend skips pending claims left by an earlier worker whose outcome could not be written.
@@ -515,7 +531,7 @@ func (q *Queries) FindNextChatSend(ctx context.Context, arg FindNextChatSendPara
 		&i.ReplyTo,
 		&i.ReplyToPart,
 		&i.CommandID,
-		&i.Status,
+		&i.State,
 	)
 	return i, err
 }
@@ -576,8 +592,8 @@ func (q *Queries) FindOwnSender(ctx context.Context, chatID int64) (string, erro
 }
 
 const findSendByCommandID = `-- name: FindSendByCommandID :one
-SELECT m.rowid, m.chat_id FROM message AS m JOIN outbox AS o ON o.message_rowid = m.rowid
-WHERE m.command_id = ?1
+SELECT m.rowid, m.chat_id FROM outbox AS o JOIN message AS m ON m.rowid = o.message_rowid
+WHERE o.command_id = ?1
 `
 
 type FindSendByCommandIDRow struct {
@@ -586,7 +602,7 @@ type FindSendByCommandIDRow struct {
 }
 
 // FindSendByCommandID returns the row of the send from this device whose outbox command is command_id.
-func (q *Queries) FindSendByCommandID(ctx context.Context, commandID sql.NullString) (FindSendByCommandIDRow, error) {
+func (q *Queries) FindSendByCommandID(ctx context.Context, commandID string) (FindSendByCommandIDRow, error) {
 	row := q.db.QueryRowContext(ctx, findSendByCommandID, commandID)
 	var i FindSendByCommandIDRow
 	err := row.Scan(&i.Rowid, &i.ChatID)
@@ -720,10 +736,7 @@ func (q *Queries) HoldsMessage(ctx context.Context, arg HoldsMessageParams) (boo
 }
 
 const holdsWaitingSend = `-- name: HoldsWaitingSend :one
-SELECT EXISTS (
-  SELECT 1 FROM outbox AS o JOIN message AS m ON m.rowid = o.message_rowid
-  WHERE m.chat_id = ?1 AND m.status = ?2
-)
+SELECT EXISTS (SELECT 1 FROM outbox WHERE chat_id = ?1 AND state = ?2)
 `
 
 type HoldsWaitingSendParams struct {
@@ -1109,8 +1122,8 @@ func (q *Queries) ListChatReceipts(ctx context.Context, chatID int64) ([]Receipt
 }
 
 const listChatStagedSends = `-- name: ListChatStagedSends :many
-SELECT media_json FROM message
-WHERE chat_id = ?1 AND rowid IN (SELECT message_rowid FROM outbox) AND media_json <> ''
+SELECT m.media_json FROM outbox AS o JOIN message AS m ON m.rowid = o.message_rowid
+WHERE o.chat_id = ?1 AND m.media_json <> ''
 `
 
 // ListChatStagedSends is ListStagedSends for one chat's sends, read in the chat's erase: the erase cascades their
@@ -2200,12 +2213,11 @@ func (q *Queries) ListTimelineReactions(ctx context.Context, arg ListTimelineRea
 }
 
 const listWaitingChats = `-- name: ListWaitingChats :many
-SELECT DISTINCT m.chat_id
+SELECT DISTINCT o.chat_id
 FROM outbox AS o
-JOIN message AS m ON m.rowid = o.message_rowid
-JOIN chat AS c ON c.id = m.chat_id
+JOIN chat AS c ON c.id = o.chat_id
 JOIN account AS a ON a.id = c.account_id
-WHERE a.network = ?1 AND a.login_id = ?2 AND m.status = ?3
+WHERE a.network = ?1 AND a.login_id = ?2 AND o.state = ?3
 `
 
 type ListWaitingChatsParams struct {
@@ -2287,8 +2299,10 @@ func (q *Queries) MarkChatUnread(ctx context.Context, arg MarkChatUnreadParams) 
 
 const markInterruptedSends = `-- name: MarkInterruptedSends :exec
 UPDATE message SET status = ?1
-WHERE rowid BETWEEN ?2 AND ?3
-  AND rowid IN (SELECT message_rowid FROM outbox) AND status = ?4
+WHERE rowid IN (
+    SELECT message_rowid FROM outbox
+    WHERE message_rowid BETWEEN CAST(?2 AS INTEGER) AND CAST(?3 AS INTEGER) AND state = ?4
+  ) AND status = ?4
 `
 
 type MarkInterruptedSendsParams struct {
@@ -2298,9 +2312,9 @@ type MarkInterruptedSendsParams struct {
 	Pending  core.MessageStatus
 }
 
-// MarkInterruptedSends marks the sends whose dispatch had begun when the last process died, as the file opens:
-// whether the network has them is unknown. A send waiting for its account to connect was never dispatched, and keeps
-// waiting; one that has left the outbox's statuses keeps its own.
+// MarkInterruptedSends marks the sends whose hand-over had begun when the last process died, as the file opens:
+// whether the network has them is unknown. A send waiting for its account to connect keeps waiting; one that has left
+// the outbox's statuses keeps its own.
 func (q *Queries) MarkInterruptedSends(ctx context.Context, arg MarkInterruptedSendsParams) error {
 	_, err := q.db.ExecContext(ctx, markInterruptedSends,
 		arg.Unknown,
@@ -2863,8 +2877,7 @@ func (q *Queries) RefuseChat(ctx context.Context, arg RefuseChatParams) error {
 
 const releaseInterruptedSends = `-- name: ReleaseInterruptedSends :exec
 DELETE FROM outbox
-WHERE message_rowid BETWEEN ?1 AND ?2
-  AND message_rowid NOT IN (SELECT rowid FROM message WHERE status = ?3)
+WHERE message_rowid BETWEEN CAST(?1 AS INTEGER) AND CAST(?2 AS INTEGER) AND state <> ?3
 `
 
 type ReleaseInterruptedSendsParams struct {
@@ -2881,17 +2894,43 @@ func (q *Queries) ReleaseInterruptedSends(ctx context.Context, arg ReleaseInterr
 }
 
 const releaseSend = `-- name: ReleaseSend :exec
-DELETE FROM outbox WHERE message_rowid = ?
+DELETE FROM outbox WHERE message_rowid = CAST(?1 AS INTEGER)
 `
 
 // ReleaseSend lets a send go from the outbox: the network answered it, or bridgev2 took no action on it.
-func (q *Queries) ReleaseSend(ctx context.Context, messageRowid int64) error {
-	_, err := q.db.ExecContext(ctx, releaseSend, messageRowid)
+func (q *Queries) ReleaseSend(ctx context.Context, rowid int64) error {
+	_, err := q.db.ExecContext(ctx, releaseSend, rowid)
+	return err
+}
+
+const requeueUnhandedSends = `-- name: RequeueUnhandedSends :exec
+UPDATE outbox SET state = ?1
+WHERE message_rowid BETWEEN CAST(?2 AS INTEGER) AND CAST(?3 AS INTEGER)
+  AND state = ?4 AND attempts = 0
+`
+
+type RequeueUnhandedSendsParams struct {
+	Waiting  core.MessageStatus
+	FirstRow int64
+	LastRow  int64
+	Pending  core.MessageStatus
+}
+
+// RequeueUnhandedSends sets waiting each pending send whose hand-over never began: the network never saw it, so it
+// goes at its account's next wake rather than becoming unknown.
+func (q *Queries) RequeueUnhandedSends(ctx context.Context, arg RequeueUnhandedSendsParams) error {
+	_, err := q.db.ExecContext(ctx, requeueUnhandedSends,
+		arg.Waiting,
+		arg.FirstRow,
+		arg.LastRow,
+		arg.Pending,
+	)
 	return err
 }
 
 const resumeSend = `-- name: ResumeSend :exec
-UPDATE message SET status = ?1 WHERE rowid = ?2 AND status = ?3
+UPDATE outbox SET state = ?1, attempts = attempts + 1
+WHERE message_rowid = CAST(?2 AS INTEGER) AND state IN (?1, ?3)
 `
 
 type ResumeSendParams struct {
@@ -2900,7 +2939,8 @@ type ResumeSendParams struct {
 	Waiting core.MessageStatus
 }
 
-// ResumeSend sets a waiting send pending again, as its dispatch begins.
+// ResumeSend begins a send's hand-over: it sets the send pending, again if it waited, and counts the hand-over, in a
+// commit before the hand-over starts, so recovery tells a send the network may have from one it never saw.
 func (q *Queries) ResumeSend(ctx context.Context, arg ResumeSendParams) error {
 	_, err := q.db.ExecContext(ctx, resumeSend, arg.Pending, arg.Rowid, arg.Waiting)
 	return err
@@ -3364,8 +3404,10 @@ func (q *Queries) StartPlan(ctx context.Context, arg StartPlanParams) error {
 
 const unnameInterruptedSends = `-- name: UnnameInterruptedSends :exec
 UPDATE message SET media_json = json_remove(media_json, '$.url')
-WHERE rowid BETWEEN ?1 AND ?2
-  AND rowid IN (SELECT message_rowid FROM outbox) AND status <> ?3 AND media_json <> ''
+WHERE rowid IN (
+    SELECT message_rowid FROM outbox
+    WHERE message_rowid BETWEEN CAST(?1 AS INTEGER) AND CAST(?2 AS INTEGER) AND state <> ?3
+  ) AND media_json <> ''
 `
 
 type UnnameInterruptedSendsParams struct {
@@ -3561,9 +3603,9 @@ func (q *Queries) UpsertReceipt(ctx context.Context, arg UpsertReceiptParams) er
 }
 
 const waitQueuedChatSends = `-- name: WaitQueuedChatSends :exec
-UPDATE message SET status = ?1
-WHERE chat_id = ?2 AND rowid > ?3 AND rowid >= ?4
-  AND status = ?5 AND rowid IN (SELECT message_rowid FROM outbox)
+UPDATE outbox SET state = ?1
+WHERE chat_id = ?2 AND message_rowid > CAST(?3 AS INTEGER) AND message_rowid >= ?4
+  AND state = ?5
 `
 
 type WaitQueuedChatSendsParams struct {
@@ -3587,7 +3629,7 @@ func (q *Queries) WaitQueuedChatSends(ctx context.Context, arg WaitQueuedChatSen
 }
 
 const waitSend = `-- name: WaitSend :exec
-UPDATE message SET status = ?1 WHERE rowid = ?2 AND status = ?3
+UPDATE outbox SET state = ?1 WHERE message_rowid = CAST(?2 AS INTEGER) AND state = ?3
 `
 
 type WaitSendParams struct {

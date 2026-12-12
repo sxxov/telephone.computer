@@ -20,6 +20,7 @@ import (
 	"maunium.net/go/mautrix/bridgev2"
 	"maunium.net/go/mautrix/bridgev2/database"
 	"maunium.net/go/mautrix/bridgev2/networkid"
+	"maunium.net/go/mautrix/bridgev2/simplevent"
 	"maunium.net/go/mautrix/bridgev2/status"
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
@@ -974,5 +975,67 @@ func TestASendTakesItsChatsDraftInTheWriteThatMakesItsRow(t *testing.T) {
 					len(got.parts) == 2, drafts[0].Text == "", committed)
 			}
 		})
+	}
+}
+
+// Erasing a chat erases the commands of its sends still in the outbox, and erasing a send's row erases its command,
+// each in the erase's own transaction: no command outlives what it was for, to be handed over at the next wake.
+func TestAnErasedChatOrRowTakesItsCommandsWithIt(t *testing.T) {
+	t.Parallel()
+	b, err := start(t.Context(), coreSQLite.Open(t), network.Database.Open(t), &world{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(b.bridge.Stop)
+	if err := b.send(makeMessage(dm, "m1", alice, 1, makeText("hi")),
+		makeMessage(family, "g1", alice, 2, makeText("hi all"))); err != nil {
+		t.Fatal(err)
+	}
+	b.matrix.HoldOutbox(b.login.ID)
+	chats := map[networkid.PortalKey]int64{}
+	var familySend int64
+	for i, key := range []networkid.PortalKey{dm, family} {
+		rows, err := b.readChatRows(t.Context(), key)
+		if err != nil {
+			t.Fatal(err)
+		}
+		chats[key] = rows.chat.ID
+		if familySend, err = b.matrix.SendViaOutbox(t.Context(), rows.chat.ID,
+			OutboxText{Body: "hello", At: deriveEventTime(9 + i)}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	readWaiting := func() map[networkid.PortalKey]bool {
+		_, waiting := store.ReadOutboxStatuses()
+		holds := map[networkid.PortalKey]bool{}
+		if err := b.store.Read(t.Context(), func(q *coredb.Queries) error {
+			for key, chat := range chats {
+				held, err := q.HoldsWaitingSend(t.Context(), coredb.HoldsWaitingSendParams{ChatID: chat, Waiting: waiting})
+				if err != nil {
+					return err
+				}
+				holds[key] = held
+			}
+			return nil
+		}); err != nil {
+			t.Fatal(err)
+		}
+		return holds
+	}
+	if got := readWaiting(); !got[dm] || !got[family] {
+		t.Fatalf("before the erases the outbox holds a send of dm: %t, of family: %t; want both", got[dm], got[family])
+	}
+
+	erase := &simplevent.ChatDelete{EventMeta: makeEventMeta(dm, bridgev2.RemoteEventChatDelete, me, 3)}
+	if res := b.login.QueueRemoteEvent(erase); !res.Success {
+		t.Fatalf("the chat's erase was not handled: %v", res.Error)
+	}
+	if err := b.store.Write(t.Context(), func(q *coredb.Queries) error {
+		return q.DeleteMessage(t.Context(), familySend)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if got := readWaiting(); got[dm] || got[family] {
+		t.Errorf("after the erases the outbox holds a send of dm: %t, of family: %t; want neither", got[dm], got[family])
 	}
 }
