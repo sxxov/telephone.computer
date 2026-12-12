@@ -945,14 +945,12 @@ func startNetworkLifecycle(t *testing.T, dir string, cl *client, account bool) *
 			t.Fatal(err)
 		}
 	}
-	// bridgev2 loses a stop that comes before the loops a start began are running.
-	synctest.Wait()
 	return c
 }
 
-// holdsSentinel reports whether the file at path holds the marker; a missing file holds none.
+// holdsSentinel reports whether the database at path or its WAL holds the marker; a missing file holds none.
 func holdsSentinel(t *testing.T, path string) bool {
-	_, held, err := sink.FindSentinelInFile(path)
+	held, err := sink.FindSentinelInDatabase(path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -983,11 +981,17 @@ func TestRestartBridgeOpensTheBridgeAgainOverAnEmptyFileOnlyWhenAsked(t *testing
 				if err := os.WriteFile(other, []byte(sink.Sentinel), 0600); err != nil {
 					t.Fatal(err)
 				}
-				if !holdsSentinel(t, file) && !holdsSentinel(t, file+"-wal") {
+				if !holdsSentinel(t, file) {
 					t.Fatal("the network file and its WAL hold no marker before the restart")
 				}
 				var ended int
-				if err := c.RestartBridge(ctx, func() { ended++ }, drop); err != nil {
+				endLinks := func() {
+					ended++
+					if _, err := c.LoadBridge(); !errors.Is(err, ErrNotStarted) {
+						t.Error("the restart ended the links with the old bridge still loaded, where a link could begin")
+					}
+				}
+				if err := c.RestartBridge(ctx, endLinks, drop); err != nil {
 					t.Fatal(err)
 				}
 				if ended != 1 {
@@ -1003,7 +1007,7 @@ func TestRestartBridgeOpensTheBridgeAgainOverAnEmptyFileOnlyWhenAsked(t *testing
 				if kept := restarted.DB.KV.Get(ctx, "marker") == sink.Sentinel; kept == drop {
 					t.Errorf("the restarted bridge kept what the file held: %t; want %t", kept, !drop)
 				}
-				if held := holdsSentinel(t, file) || holdsSentinel(t, file+"-wal"); held == drop {
+				if held := holdsSentinel(t, file); held == drop {
 					t.Errorf("the network file or its WAL holds the marker after the restart: %t; want %t", held, !drop)
 				}
 				if !holdsSentinel(t, other) {
@@ -1034,8 +1038,92 @@ func TestRestartBridgeDropsNothingWhileAnAccountRemains(t *testing.T) {
 		if kept, err := c.LoadBridge(); err != nil || kept != old {
 			t.Errorf("a drop with an account left restarted the bridge: %t (%v)", kept != old, err)
 		}
+		if matrix, err := c.LoadMatrix(); err != nil || matrix != old.Matrix {
+			t.Errorf("a drop with an account left loads another Matrix side (%v)", err)
+		}
 		if old.DB.KV.Get(t.Context(), "marker") != sink.Sentinel {
 			t.Error("a drop with an account left emptied the network file")
+		}
+	})
+}
+
+// Start removes the network's file before it opens the bridge when core.sqlite holds no account on the network, so a
+// drop a kill cut short, or that failed, ends there; a file an account owns opens as it was.
+func TestStartDropsTheNetworkFileNoAccountOwns(t *testing.T) {
+	t.Parallel()
+	for name, owned := range map[string]bool{"owned": true, "no account's": false} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			synctest.Test(t, func(t *testing.T) {
+				dir := t.TempDir()
+				testnet := &network.Connector{ID: "testnet",
+					Client: func(*bridgev2.UserLogin) bridgev2.NetworkAPI { return newClient(closed) }}
+				first := New(app.Host{}.Serve(), nil, &bridge.Network{Connector: testnet, Config: config.BuildBridge()},
+					logging.New(io.Discard))
+				if _, err := first.Start(t.Context(), &corev1.StartRequest{DataDirectory: dir}); err != nil {
+					t.Fatal(err)
+				}
+				br, err := first.LoadBridge()
+				if err != nil {
+					t.Fatal(err)
+				}
+				if owned {
+					user, err := br.GetUserByMXID(t.Context(), bridge.UserID)
+					if err != nil {
+						t.Fatal(err)
+					}
+					login, err := user.NewLogin(t.Context(), &database.UserLogin{ID: "account"}, nil)
+					if err != nil {
+						t.Fatal(err)
+					}
+					login.BridgeState.Send(status.BridgeState{StateEvent: status.StateConnected})
+				}
+				if err := br.DB.KV.SetWithError(t.Context(), "marker", sink.Sentinel); err != nil {
+					t.Fatal(err)
+				}
+				synctest.Wait() // the account's first state writes its row
+				if err := first.Close(func() {}); err != nil {
+					t.Fatal(err)
+				}
+				c := startNetworkLifecycle(t, dir, newClient(closed), false)
+				reopened, err := c.LoadBridge()
+				if err != nil {
+					t.Fatal(err)
+				}
+				if kept := reopened.DB.KV.Get(t.Context(), "marker") == sink.Sentinel; kept != owned {
+					t.Errorf("Start kept the network file: %t; want %t", kept, owned)
+				}
+			})
+		})
+	}
+}
+
+// Start lets go the staged files no send names, once per core: a restart sweeps none, so a send that has staged its
+// file but not yet queued it keeps the file across the restart.
+func TestOnlyStartSweepsTheStagedFiles(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		dir := t.TempDir()
+		sending := filepath.Join(dir, "sending")
+		if err := os.MkdirAll(sending, 0700); err != nil {
+			t.Fatal(err)
+		}
+		left, staged := filepath.Join(sending, "left"), filepath.Join(sending, "staged")
+		if err := os.WriteFile(left, nil, 0600); err != nil {
+			t.Fatal(err)
+		}
+		c := startNetworkLifecycle(t, dir, nil, false)
+		if _, err := os.Stat(left); !errors.Is(err, fs.ErrNotExist) {
+			t.Errorf("Start kept a staged file no send names (%v)", err)
+		}
+		if err := os.WriteFile(staged, nil, 0600); err != nil {
+			t.Fatal(err)
+		}
+		if err := c.RestartBridge(t.Context(), func() {}, false); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := os.Stat(staged); err != nil {
+			t.Errorf("a restart swept a staged file whose send is not yet queued (%v)", err)
 		}
 	})
 }
@@ -1086,7 +1174,6 @@ func TestRestartBridgeAnswersNotStartedOutsideStartAndClose(t *testing.T) {
 		if _, err := c.Start(t.Context(), &corev1.StartRequest{DataDirectory: t.TempDir()}); err != nil {
 			t.Fatal(err)
 		}
-		synctest.Wait()
 		if err := c.Close(func() {}); err != nil {
 			t.Fatal(err)
 		}

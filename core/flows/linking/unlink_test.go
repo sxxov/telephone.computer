@@ -75,16 +75,8 @@ func TestUnlinkErasesTheAccountAndThePhoneForgetsTheDevice(t *testing.T) {
 			}
 		}
 		network := filepath.Join(data, "networks", "whatsapp.sqlite")
-		var holdsName bool
-		for _, file := range []string{network, network + "-wal"} {
-			_, held, err := sink.FindSentinelInFile(file)
-			if err != nil {
-				t.Fatal(err)
-			}
-			holdsName = holdsName || held
-		}
-		if !holdsName {
-			t.Fatal("the network file and its WAL hold no contact named the marker before the unlink")
+		if named, err := sink.FindSentinelInDatabase(network); err != nil || !named {
+			t.Fatalf("the network file and its WAL hold no contact named the marker before the unlink (%v)", err)
 		}
 		files = append(files, network, network+"-wal")
 		if listed := server.ListCompanions(); len(listed) != 1 {
@@ -246,8 +238,6 @@ func TestUnlinkAfterBackgroundAnswersHereOnlyOnEveryAttempt(t *testing.T) {
 		}
 		c = launch.StartCore(t, whatsapp.New(), server, data)
 		defer func() {
-			// The unlink reopened the bridge, and bridgev2 loses a stop that comes before the loops a start began run.
-			synctest.Wait()
 			if err := c.Close(); err != nil {
 				t.Error(err)
 			}

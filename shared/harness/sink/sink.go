@@ -116,6 +116,17 @@ func FindSentinelInFile(path string) (form string, ok bool, err error) {
 	return form, ok, nil
 }
 
+// FindSentinelInDatabase reports whether the SQLite database at path, or its WAL beside it, holds the sentinel, as
+// FindSentinelInFile finds it in each. No database holds nothing.
+func FindSentinelInDatabase(path string) (ok bool, err error) {
+	for _, file := range []string{path, path + "-wal"} {
+		if _, ok, err = FindSentinelInFile(file); ok || err != nil {
+			return ok, err
+		}
+	}
+	return false, nil
+}
+
 // New returns a Writer for the log of the code under test, which t checks for the sentinel when it ends. Make it before
 // the server under test: a test's cleanups run last first, so the check runs after the server's own, such as its
 // Close, once its goroutines have returned and nothing writes to the log.

@@ -102,6 +102,7 @@ func TestARestartLetsGoTheFilesOfTheSendsItLetsGo(t *testing.T) {
 			t.Error(err)
 		}
 	})
+	b.matrix.SweepStaged(t.Context())
 	if left := listStagedFiles(t, media); !slices.Equal(left, []string{waits}) {
 		t.Errorf("the media directory holds %q; want the waiting send's file alone", left)
 	}

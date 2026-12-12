@@ -120,15 +120,11 @@ func (c *Connector) GetHTTPClientSettings() exhttp.ClientSettings {
 
 func (c *Connector) Init(br *bridgev2.Bridge) { c.bridge = br }
 
-// Start lets go the staged files no send in the outbox names (sweepStaged). The core opens core.sqlite before any
-// bridge. It runs again on a live core whenever the lifecycle restarts the bridge (RestartBridge), so it does nothing
-// else: a sweep reads only core.sqlite and the media directory, which outlive every bridge. A send that has staged its
-// file but not yet queued it loses the file to that sweep; the restart that drops the network's last account leaves
-// no chat for such a send to reach.
-func (c *Connector) Start(ctx context.Context) error {
-	c.sweepStaged(ctx)
-	return nil
-}
+// Start does nothing: the bridge runs again on a live core whenever the lifecycle restarts it (RestartBridge), and what
+// a start would sweep, the staged files no send names, outlives every bridge with core.sqlite and the media directory.
+// A sweep then would take the file of a send that has staged it but not yet queued it, so the lifecycle sweeps once
+// per core instead (SweepStaged).
+func (c *Connector) Start(context.Context) error { return nil }
 
 // PreStop closes the outbox before bridgev2 disconnects the accounts. Workers in flight can finish until it cancels
 // its background context.

@@ -33,12 +33,17 @@ type Service struct {
 	runs linkRuns
 	// unlinkMu prevents a retry from cleaning up portals while the first logout is still deleting them.
 	unlinkMu sync.Mutex
+	// unlinks holds a token while an Unlink runs, from its load of the bridge to the restart that drops the network's
+	// file, so a second loads the bridge the first reopened. Link runs never take it, so a restart, which waits for
+	// them, never waits on it. It is a channel, not a mutex, so a synctest bubble sees the wait.
+	unlinks chan struct{}
 }
 
 func New(loadBridge func() (*bridgev2.Bridge, *sql.DB, error), loadStore func() (*store.Store, error),
 	restartBridge func(ctx context.Context, closeLinks func(), drop bool) error, log *slog.Logger,
 ) *Service {
-	return &Service{loadBridge: loadBridge, loadStore: loadStore, restartBridge: restartBridge, log: log}
+	return &Service{loadBridge: loadBridge, loadStore: loadStore, restartBridge: restartBridge, log: log,
+		unlinks: make(chan struct{}, 1)}
 }
 
 // Close ends every link run, keeping any account it linked, and waits until no connector runs a step, so the bridge can

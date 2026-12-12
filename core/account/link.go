@@ -84,7 +84,11 @@ func (s *Service) StartLink(ctx context.Context, req *corev1.StartLinkRequest) (
 		return nil, errNotCreated
 	}
 	r := makeLinkRun(br.BackgroundCtx, req.GetFlowKey(), network, br, db, st, process)
-	s.runs.addRun(r)
+	if !s.runs.addRun(r, func() bool { loaded, _, err := s.loadBridge(); return err == nil && loaded == br }) {
+		r.cancel()
+		process.Cancel()
+		return nil, errBridgeRestarted
+	}
 	go func() {
 		defer s.runs.running.Done()
 		r.run(s)
@@ -202,9 +206,19 @@ func (s *Service) ObserveLink(ctx context.Context, req *corev1.ObserveLinkReques
 	}
 }
 
-// addRun adds the run, ending the run its flow had.
-func (runs *linkRuns) addRun(r *linkRun) {
+// errBridgeRestarted refuses a link begun on a bridge the lifecycle has since unloaded to restart it; the app starts
+// the link again, on the new bridge.
+var errBridgeRestarted = errors.New("link: the network restarted as the link began")
+
+// addRun adds the run, ending the run its flow had, and reports whether it did: it refuses the run once isLoaded says
+// its bridge is no longer the one loaded. It asks under the lock Close takes, so a restart, which unloads the bridge
+// before it ends the runs (Close), either ends the run or never sees it.
+func (runs *linkRuns) addRun(r *linkRun, isLoaded func() bool) bool {
 	runs.mu.Lock()
+	if !isLoaded() {
+		runs.mu.Unlock()
+		return false
+	}
 	if runs.byKey == nil {
 		runs.byKey, runs.byFlow = map[string]*linkRun{}, map[string]*linkRun{}
 	}
@@ -218,6 +232,7 @@ func (runs *linkRuns) addRun(r *linkRun) {
 	if old != nil {
 		old.end(true)
 	}
+	return true
 }
 
 func (runs *linkRuns) findRun(key string) *linkRun {

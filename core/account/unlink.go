@@ -19,8 +19,11 @@ import (
 // interrupted can still be found by its key until the core store erase commits. Once no account on the network
 // remains, its file goes whole, as the bridge restarts (restartBridge): bridgev2 deletes no contact (ghost), so their
 // names go only so, and with every portal one account's (SplitPortals) nothing else in the file outlives its account.
-// A drop that fails is the unlink's error, and the file then waits for the network's next last account to go.
+// A retry drops the file again, and the lifecycle's Start finishes a drop a kill cut short. Unlinks run one at a time,
+// so each loads the bridge the one before it reopened.
 func (s *Service) Unlink(ctx context.Context, req *corev1.UnlinkRequest) (*corev1.UnlinkResponse, error) {
+	s.unlinks <- struct{}{}
+	defer func() { <-s.unlinks }()
 	br, db, err := s.loadBridge()
 	if err != nil {
 		return nil, err
@@ -42,9 +45,8 @@ func (s *Service) Unlink(ctx context.Context, req *corev1.UnlinkRequest) (*corev
 	}
 	outcome, err := s.unlinkAccount(ctx, br, db, st, login)
 	// The restart ends the link runs and waits for them, and a run that unlinks a late account holds unlinkMu, so the
-	// drop runs after unlinkAccount has let it go. A key that named no login dropped nothing, so it restarts nothing:
-	// bridgev2 loses a stop that comes before the loops a start began are running.
-	if login != "" && len(br.GetAllCachedUserLogins()) == 0 {
+	// drop runs after unlinkAccount has let it go.
+	if len(br.GetAllCachedUserLogins()) == 0 {
 		err = errors.Join(err, s.restartBridge(ctx, s.Close, true))
 	}
 	if err != nil {

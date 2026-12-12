@@ -190,7 +190,7 @@ func (c *Connector) commitThenDeleteStaged(ctx context.Context,
 }
 
 // deleteStaged deletes the staged files named, in the media directory, of sends that left the outbox; "" names none. A
-// file left behind is logged, and goes at the bridge's next start (sweepStaged).
+// file left behind is logged, and goes as the core next starts (SweepStaged).
 func (c *Connector) deleteStaged(ctx context.Context, names ...string) {
 	names = slices.DeleteFunc(names, func(name string) bool { return name == "" })
 	if len(names) == 0 {
@@ -208,10 +208,11 @@ func (c *Connector) deleteStaged(ctx context.Context, names ...string) {
 	}
 }
 
-// sweepStaged deletes, as the bridge starts and before any send, each file in the media directory that no send in the
-// outbox names: one whose send the restart let go (store's reconcileOutbox), and one staged for a send the process died
-// before writing. A file the app stages before the core opens would go too; the app stages a file only to send it.
-func (c *Connector) sweepStaged(ctx context.Context) {
+// SweepStaged deletes each file in the media directory that no send in the outbox names: one whose send the restart let
+// go (store's reconcileOutbox), and one staged for a send the process died before writing. The lifecycle calls it once
+// per core, as it starts and before any send can stage a file: a file the app stages before the core opens would go
+// too, and the app stages a file only to send it.
+func (c *Connector) SweepStaged(ctx context.Context) {
 	kept := map[string]bool{}
 	err := c.store.Read(ctx, func(q *coredb.Queries) error {
 		sends, err := q.ListStagedSends(ctx)

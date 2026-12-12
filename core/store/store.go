@@ -150,13 +150,19 @@ func (s *Store) Write(ctx context.Context, fn func(*coredb.Queries) error) error
 // FindAccountLogin returns the login id of the network's account row that accountKey names (canon.FindAccountID), or
 // "" if none does.
 func (s *Store) FindAccountLogin(ctx context.Context, network, accountKey string) (string, error) {
-	var found string
-	err := s.Read(ctx, func(q *coredb.Queries) error {
-		logins, err := q.ListAccountLogins(ctx, network)
-		found, _ = canon.FindAccountID(network, accountKey, slices.Values(logins))
+	logins, err := s.ListAccountLogins(ctx, network)
+	found, _ := canon.FindAccountID(network, accountKey, slices.Values(logins))
+	return found, err
+}
+
+// ListAccountLogins returns the login id of each of the network's account rows.
+func (s *Store) ListAccountLogins(ctx context.Context, network string) ([]string, error) {
+	var logins []string
+	err := s.Read(ctx, func(q *coredb.Queries) (err error) {
+		logins, err = q.ListAccountLogins(ctx, network)
 		return err
 	})
-	return found, err
+	return logins, err
 }
 
 // DeleteAccount removes an unlinked account's row, its chats and messages, and the people no other account's chats

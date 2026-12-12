@@ -431,6 +431,31 @@ func TestALinkEndsWhenCanceledRestartedOrClosed(t *testing.T) {
 	}
 }
 
+// A link begun on a bridge the lifecycle unloaded meanwhile, to restart it, is refused and its process canceled, so the
+// restart's Close, which ends only the runs it finds, never leaves one pairing on the bridge it stops.
+func TestALinkBegunOnABridgeSinceUnloadedIsRefused(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		s := newScript()
+		c, stop := startLinking(t, io.Discard, func() bridgev2.LoginProcess { return s })
+		defer stop()
+		load, loads := c.loadBridge, 0
+		c.loadBridge = func() (*bridgev2.Bridge, *sql.DB, error) {
+			if loads++; loads > 1 {
+				return nil, nil, errors.New("the bridge is restarting")
+			}
+			return load()
+		}
+		if _, err := c.StartLink(t.Context(), &corev1.StartLinkRequest{FlowKey: flow}); !errors.Is(err, errBridgeRestarted) {
+			t.Fatalf("a link begun as the bridge was unloaded answered %v; want errBridgeRestarted", err)
+		}
+		s.checkIdle(t)
+		if canceled := s.canceled.Load(); canceled != 1 {
+			t.Errorf("the refused link's process was canceled %d times; want once", canceled)
+		}
+	})
+}
+
 // The connector may link the account after the link ended, as a connector that finishes its last step regardless
 // does. A link whose time ran out shows it complete, and the core's Close keeps it; one the user canceled, or whose
 // flow they started again, is unlinked as Unlink unlinks an account, so canceling leaves nothing linked, and no chat

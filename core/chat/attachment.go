@@ -53,7 +53,7 @@ func (s *Service) SendAttachment(ctx context.Context, req *corev1.SendAttachment
 		return &corev1.SendAttachmentResponse{Outcome: &corev1.SendAttachmentResponse_Refused_{
 			Refused: &corev1.SendAttachmentResponse_Refused{Reason: corev1.SendRefusal_SEND_REFUSAL_TOO_LARGE}}}, nil
 	}
-	// A staged file no row names goes at the bridge's next start (bridge's sweepStaged).
+	// A staged file no row names goes as the core next starts (bridge's SweepStaged).
 	rowid, err := target.matrix.SendViaOutbox(ctx, target.chat, bridge.OutboxText{Body: req.GetCaption(), File: &file,
 		ReplyTo: target.replyTo, At: time.Now()})
 	if err != nil {

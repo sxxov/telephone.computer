@@ -258,6 +258,51 @@ func TestUnlinkDropsTheNetworkFileOnlyWithItsLastAccount(t *testing.T) {
 	})
 }
 
+// Unlinks run one at a time, from the load of the bridge to the restart: a retry sent while the first unlink of the
+// network's last account still restarts the bridge loads only the bridge that restart reopens.
+func TestASecondUnlinkLoadsTheBridgeOnlyOnceTheFirstHasRestartedIt(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		u := startUnlinking(t, 1)
+		synctest.Wait()
+		load := u.service.loadBridge
+		var loads atomic.Int32
+		u.service.loadBridge = func() (*bridgev2.Bridge, *sql.DB, error) {
+			loads.Add(1)
+			return load()
+		}
+		restarting, restarted := make(chan struct{}), make(chan struct{})
+		u.service.restartBridge = func(context.Context, func(), bool) error {
+			close(restarting)
+			<-restarted
+			return nil
+		}
+		key := canon.FormatAccountKey("testnet", string(u.login.ID))
+		unlink := func() {
+			if _, err := u.service.Unlink(t.Context(), &corev1.UnlinkRequest{AccountKey: key}); err != nil {
+				t.Error(err)
+			}
+		}
+		go unlink()
+		<-restarting
+		done := make(chan struct{})
+		go func() {
+			defer close(done)
+			unlink()
+		}()
+		synctest.Wait()
+		if got := loads.Load(); got != 1 {
+			t.Errorf("a second unlink loaded the bridge while the first restarted it: %d loads; want 1", got)
+		}
+		u.service.restartBridge = func(context.Context, func(), bool) error { return nil }
+		close(restarted)
+		<-done
+		if got := loads.Load(); got != 2 {
+			t.Errorf("the second unlink loaded the bridge %d times in all; want once, after the restart", got-1)
+		}
+	})
+}
+
 func readGroupCanonicalID(t *testing.T, u *linkedBridge, login networkid.UserLoginID) string {
 	ctx := t.Context()
 	portal, err := u.bridge.GetExistingPortalByKey(ctx, networkid.PortalKey{ID: sharedGroup, Receiver: login})
