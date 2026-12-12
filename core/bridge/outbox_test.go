@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io/fs"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -861,8 +860,7 @@ func TestAFileSendLeavingTheOutboxDeletesItsStagedFile(t *testing.T) {
 					t.Fatal(err)
 				}
 				t.Cleanup(b.bridge.Stop)
-				staged := filepath.Join(media, "photo.jpg")
-				if err := os.WriteFile(staged, []byte(sink.Sentinel), 0o600); err != nil {
+				if err := os.WriteFile(filepath.Join(media, "photo.jpg"), []byte(sink.Sentinel), 0o600); err != nil {
 					t.Fatal(err)
 				}
 				if err := b.send(makeMessage(dm, "m1", alice, 1, makeText("hi"))); err != nil {
@@ -877,8 +875,8 @@ func TestAFileSendLeavingTheOutboxDeletesItsStagedFile(t *testing.T) {
 					t.Fatal(err)
 				}
 				synctest.Wait()
-				if _, err := os.Lstat(staged); !errors.Is(err, fs.ErrNotExist) {
-					t.Errorf("the staged file is still there: %v", err)
+				if left := listStagedFiles(t, media); len(left) != 0 {
+					t.Errorf("the media directory holds %d files; want the send's gone", len(left))
 				}
 				if rows, err = b.readChatRows(t.Context(), dm); err != nil {
 					t.Fatal(err)

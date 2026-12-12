@@ -10,11 +10,13 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"syscall"
 
 	"maunium.net/go/mautrix/id"
 
 	coredb "telephone.computer/core/store/gen"
+	"telephone.computer/shared/digest"
 	"telephone.computer/shared/logging"
 	"telephone.computer/shared/sensitive"
 )
@@ -30,9 +32,13 @@ const StagedLimit = 100 << 20
 var (
 	// errStagedTooLarge is a file larger than the outbox stages (Connector.stagedLimit).
 	errStagedTooLarge = errors.New("the file is larger than the outbox stages")
-	// errStagedTwice is a send of a file that a send in the outbox holds.
+	// errStagedTwice is a send of a staged file another send took (takeStaged).
 	errStagedTwice = errors.New("the staged file goes with another send")
 )
+
+// takenPrefix begins the name a send takes its staged file under (takeStaged). WriteStaged's names are rand.Text's,
+// upper case, so none begins with it, and a send naming a taken file is refused before it can move the file away.
+const takenPrefix = "send-"
 
 // WriteStaged writes the file src streams into the outbox's media directory under a name of its own, fresh each time,
 // and returns the name, an OutboxFile's Staged. It is the one way into the directory, so no two sends share a file, and
@@ -73,12 +79,46 @@ func writeStagedFile(root *os.Root, name string, src io.Reader, limit int64) err
 	return err
 }
 
+// takeStaged moves the staged file named name in the media directory to a name of the send command's own, and returns
+// that name for the send's row to name: a rename is one step, so of any sends naming one staged file only the first
+// finds it, and the others are refused (errStagedTwice), even while the first leaves the outbox and its file is
+// deleted. A taken name is never taken again. The caller deletes the taken file if it writes no send for it. An error
+// other than a refusal can quote both names, so it is a sensitive.Err.
+func (c *Connector) takeStaged(ctx context.Context, name string, command id.EventID) (string, error) {
+	if !isStagedName(name) {
+		return "", errNotStaged
+	} else if strings.HasPrefix(name, takenPrefix) {
+		return "", errStagedTwice
+	}
+	root, err := os.OpenRoot(c.media)
+	if err != nil {
+		return "", sensitive.WrapErr(err)
+	}
+	taken := takenPrefix + digest.Sum(digest.TakenFile, string(command))
+	renamed := root.Rename(name, taken)
+	if err := root.Close(); err != nil {
+		// The rename stands or not as it answered; the handle only leaks.
+		c.log.ErrorContext(ctx, "the media directory did not close", logging.Attr.LogErrClass(err))
+	}
+	if errors.Is(renamed, fs.ErrNotExist) {
+		return "", errStagedTwice
+	} else if renamed != nil {
+		return "", sensitive.WrapErr(renamed)
+	}
+	return taken, nil
+}
+
+// isStagedName reports whether name can be a file's name in the media directory: a bare name, with no path in it.
+func isStagedName(name string) bool {
+	return name != "" && filepath.Base(name) == name && filepath.IsLocal(name)
+}
+
 // openStaged opens the file named name in the directory media, for the outbox to send: a regular file there, and
 // nothing else. A name with a path in it, a symlink, and a device or a pipe, which a read never ends, are refused
 // (errNotStaged); os.Root refuses any way out of the directory. The file opens without blocking, so a pipe put in its
 // place after the check cannot hold the open, and is refused once open.
 func openStaged(media, name string) (file *os.File, err error) {
-	if name == "" || filepath.Base(name) != name || !filepath.IsLocal(name) {
+	if !isStagedName(name) {
 		return nil, errNotStaged
 	}
 	root, err := os.OpenRoot(media)

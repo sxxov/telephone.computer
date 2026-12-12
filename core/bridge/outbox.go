@@ -43,8 +43,9 @@ type OutboxText struct {
 type OutboxFile struct {
 	// Kind is the message's: event.MsgImage, MsgVideo, MsgAudio or MsgFile.
 	Kind event.MessageType
-	// Staged is the file's name in the media directory, as WriteStaged made it. The outbox deletes the file once its send
-	// leaves the outbox, so a file goes with one send (errStagedTwice).
+	// Staged is the file's name in the media directory, as WriteStaged made it. The send takes the file under a name of
+	// its own (takeStaged), which its row names, and the outbox deletes it once the send leaves the outbox, so a file
+	// goes with one send (errStagedTwice).
 	Staged string
 	// Name is the file's name as the chat shows it, and Mime its media type.
 	Name, Mime string
@@ -92,18 +93,31 @@ func BuildOutboxPart(part store.MessagePart) OutboxPart {
 }
 
 // SendViaOutbox claims the send before its chat worker can start. The row, draft removal and new chat position
-// commit together, and the worker uses the bridge's lifetime so the RPC can end before the network answers.
-func (c *Connector) SendViaOutbox(ctx context.Context, chat int64, text OutboxText) (int64, error) {
+// commit together, and the worker uses the bridge's lifetime so the RPC can end before the network answers. A file
+// send first takes its staged file (takeStaged), and a send refused after that deletes the file it took.
+func (c *Connector) SendViaOutbox(ctx context.Context, chat int64, text OutboxText) (rowid int64, err error) {
 	var replyPart *networkid.PartID
 	if text.ReplyTo.Message != "" {
 		part := networkid.PartID(text.ReplyTo.Part)
 		replyPart = &part
 	}
+	sendID := c.generateSendEventID(chat)
 	body := rowContent{kind: corev1.RowKind_ROW_KIND_MESSAGE, text: text.Body}
 	if text.File != nil {
-		file, err := text.File.buildMessageContent(c.media, text.Body)
+		taken, err := c.takeStaged(ctx, text.File.Staged, sendID)
+		if err != nil {
+			return 0, fmt.Errorf("send: %w", err)
+		}
+		defer func() {
+			if err != nil {
+				c.deleteStaged(ctx, taken)
+			}
+		}()
+		file := *text.File
+		file.Staged = taken
+		content, err := file.buildMessageContent(c.media, text.Body)
 		if err == nil {
-			body, err = buildContent(file, nil)
+			body, err = buildContent(content, nil)
 		}
 		if err != nil {
 			// The error can quote the file's path, which can hold its name.
@@ -111,8 +125,6 @@ func (c *Connector) SendViaOutbox(ctx context.Context, chat int64, text OutboxTe
 		}
 	}
 	pending, waiting := store.ReadOutboxStatuses()
-	sendID := c.generateSendEventID(chat)
-	var rowid int64
 	var login networkid.UserLoginID
 	c.workers.Lock()
 	defer c.workers.Unlock()
@@ -135,14 +147,6 @@ func (c *Connector) SendViaOutbox(ctx context.Context, chat int64, text OutboxTe
 			return err
 		} else if behind {
 			status = waiting
-		}
-		if text.File != nil {
-			held, err := q.SendHoldsFile(ctx, string(formatFileURI(text.File.Staged)))
-			if err != nil {
-				return err
-			} else if held {
-				return errStagedTwice
-			}
 		}
 		rowid, err = q.InsertMessage(ctx, coredb.InsertMessageParams{ChatID: chat, SortTs: text.At.UnixMilli(),
 			Sender: sender, FromMe: true, Text: body.text, MediaJson: body.media, ReplyTo: text.ReplyTo.Message,

@@ -10,7 +10,9 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
+	"testing/synctest"
 
 	"maunium.net/go/mautrix/bridgev2"
 	"maunium.net/go/mautrix/bridgev2/database"
@@ -18,7 +20,9 @@ import (
 	"maunium.net/go/mautrix/bridgev2/simplevent"
 	"maunium.net/go/mautrix/bridgev2/status"
 	"maunium.net/go/mautrix/event"
+	"maunium.net/go/mautrix/id"
 
+	corev1 "telephone.computer/core/api/gen/core/v1"
 	"telephone.computer/core/harness/network"
 	"telephone.computer/core/store"
 	coredb "telephone.computer/core/store/gen"
@@ -86,6 +90,7 @@ func TestARestartLetsGoTheFilesOfTheSendsItLetsGo(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
+	waits := readSendFile(t, s, sends["waits.jpg"])
 	b.bridge.Stop()
 	if err := s.Close(); err != nil {
 		t.Fatal(err)
@@ -98,10 +103,10 @@ func TestARestartLetsGoTheFilesOfTheSendsItLetsGo(t *testing.T) {
 			t.Error(err)
 		}
 	})
-	if left := listStagedFiles(t, media); !slices.Equal(left, []string{"waits.jpg"}) {
+	if left := listStagedFiles(t, media); !slices.Equal(left, []string{waits}) {
 		t.Errorf("the media directory holds %q; want the waiting send's file alone", left)
 	}
-	for name, want := range map[string]string{"waits.jpg": string(formatFileURI("waits.jpg")), "interrupted.jpg": ""} {
+	for name, want := range map[string]string{"waits.jpg": string(formatFileURI(waits)), "interrupted.jpg": ""} {
 		if url := readSendURL(t, s, sends[name]); url != want {
 			t.Errorf("the %s send's row names %q; want %q", name, url, want)
 		}
@@ -118,6 +123,15 @@ func listStagedFiles(t *testing.T, media string) []string {
 		names = append(names, entry.Name())
 	}
 	return names
+}
+
+// readSendFile returns the name in the media directory of the file the send of rowid took, as its row names it.
+func readSendFile(t *testing.T, s *store.Store, rowid int64) string {
+	name, ok := parseFileURI(id.ContentURIString(readSendURL(t, s, rowid)))
+	if !ok {
+		t.Fatalf("the send of row %d names no file", rowid)
+	}
+	return name
 }
 
 func readSendURL(t *testing.T, s *store.Store, rowid int64) string {
@@ -195,7 +209,7 @@ func TestAStagedFileGoesWithOneSend(t *testing.T) {
 	// The first send waits for its login to connect, holding the file.
 	n.offline.Store(true)
 	photo := &OutboxFile{Kind: event.MsgImage, Staged: name, Name: "photo.jpg", Mime: "image/jpeg"}
-	_, err = b.matrix.SendViaOutbox(t.Context(), rows.chat.ID, OutboxText{At: deriveEventTime(9), File: photo})
+	first, err := b.matrix.SendViaOutbox(t.Context(), rows.chat.ID, OutboxText{At: deriveEventTime(9), File: photo})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -203,12 +217,146 @@ func TestAStagedFileGoesWithOneSend(t *testing.T) {
 	if !errors.Is(err, errStagedTwice) {
 		t.Errorf("the second send of the file answered %v; want it refused", err)
 	}
-	if data, err := os.ReadFile(filepath.Join(media, name)); err != nil || !bytes.Equal(data, []byte(sink.Sentinel)) {
+	// A send naming the file the first send took it as is refused too.
+	taken := &OutboxFile{Kind: event.MsgImage, Staged: readSendFile(t, b.store, first), Name: "photo.jpg",
+		Mime: "image/jpeg"}
+	_, err = b.matrix.SendViaOutbox(t.Context(), rows.chat.ID, OutboxText{At: deriveEventTime(11), File: taken})
+	if !errors.Is(err, errStagedTwice) {
+		t.Errorf("a send of the file the first send took answered %v; want it refused", err)
+	}
+	data, err := os.ReadFile(filepath.Join(media, readSendFile(t, b.store, first)))
+	if err != nil || !bytes.Equal(data, []byte(sink.Sentinel)) {
 		t.Errorf("the first send's file holds %d bytes, %v; want its %d", len(data), err, len(sink.Sentinel))
 	}
 	if rows, err = b.readChatRows(t.Context(), dm); err != nil || len(rows.parts) != 2 {
 		t.Errorf("the chat holds %+v, %v; want the message and the first send alone", rows.parts, err)
 	}
+}
+
+// A send naming the staged file of a send that has just left the outbox, its release committed and its file not yet
+// deleted, is refused with no row: the delete that follows takes no file a send in the outbox names.
+func TestASendNamingTheFileOfASendLeavingTheOutboxIsRefused(t *testing.T) {
+	t.Parallel()
+	media := t.TempDir()
+	photos := event.RoomFeatures{File: event.FileFeatureMap{event.MsgImage: {
+		MimeTypes: map[string]event.CapabilitySupportLevel{"image/jpeg": event.CapLevelFullySupported},
+	}}}
+	n := &world{features: photos, media: media}
+	b, err := start(t.Context(), coreSQLite.Open(t), network.Database.Open(t), n)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(b.bridge.Stop)
+	if err := b.send(makeMessage(dm, "m1", alice, 1, makeText("hi"))); err != nil {
+		t.Fatal(err)
+	}
+	rows, err := b.readChatRows(t.Context(), dm)
+	if err != nil {
+		t.Fatal(err)
+	}
+	name, fits, err := b.matrix.WriteStaged(bytes.NewReader([]byte(sink.Sentinel)))
+	if err != nil || !fits {
+		t.Fatal(err)
+	}
+	n.offline.Store(true)
+	photo := &OutboxFile{Kind: event.MsgImage, Staged: name, Name: "photo.jpg", Mime: "image/jpeg"}
+	first, err := b.matrix.SendViaOutbox(t.Context(), rows.chat.ID, OutboxText{At: deriveEventTime(9), File: photo})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The first send leaves the outbox as commitThenDeleteStaged lets one go, held between its commit and its delete.
+	var released string
+	if err := b.matrix.write(t.Context(), "release", func(q *coredb.Queries) (err error) {
+		released, err = releaseFromOutbox(t.Context(), q, first)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	_, err = b.matrix.SendViaOutbox(t.Context(), rows.chat.ID, OutboxText{At: deriveEventTime(10), File: photo})
+	if !errors.Is(err, errStagedTwice) {
+		t.Errorf("the second send of the file answered %v; want it refused", err)
+	}
+	b.matrix.deleteStaged(t.Context(), released)
+	if rows, err = b.readChatRows(t.Context(), dm); err != nil || len(rows.parts) != 2 {
+		t.Errorf("the chat holds %d rows, %v; want the message and the first send alone", len(rows.parts), err)
+	}
+	if left := listStagedFiles(t, media); len(left) != 0 {
+		t.Errorf("the media directory holds %d files once the first send's is deleted; want none", len(left))
+	}
+}
+
+// Two sends racing to name one staged file: one takes it and the other is refused with no row, though the network
+// takes the first at once, so its file may go while the second is on its way. The file stays until the network has
+// read it, and goes once its send leaves the outbox.
+func TestAStagedFileIsTakenByOneOfTwoRacingSends(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		media := t.TempDir()
+		photos := event.RoomFeatures{File: event.FileFeatureMap{event.MsgImage: {
+			MimeTypes: map[string]event.CapabilitySupportLevel{"image/jpeg": event.CapLevelFullySupported},
+		}}}
+		var b *bridged
+		var read [][]byte
+		n := &world{features: photos, media: media, send: func(msg *bridgev2.MatrixMessage) (
+			*bridgev2.MatrixMessageResponse, error,
+		) {
+			data, err := b.bridge.Bot.DownloadMedia(t.Context(), msg.Content.URL, msg.Content.File)
+			if err != nil {
+				return nil, err
+			}
+			read = append(read, data)
+			return &bridgev2.MatrixMessageResponse{DB: &database.Message{ID: "s1", SenderID: me.Sender,
+				Timestamp: deriveEventTime(9)}}, nil
+		}}
+		var err error
+		if b, err = start(t.Context(), coreSQLite.Open(t), network.Database.Open(t), n); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(b.bridge.Stop)
+		if err := b.send(makeMessage(dm, "m1", alice, 1, makeText("hi"))); err != nil {
+			t.Fatal(err)
+		}
+		rows, err := b.readChatRows(t.Context(), dm)
+		if err != nil {
+			t.Fatal(err)
+		}
+		name, fits, err := b.matrix.WriteStaged(bytes.NewReader([]byte(sink.Sentinel)))
+		if err != nil || !fits {
+			t.Fatal(err)
+		}
+		photo := &OutboxFile{Kind: event.MsgImage, Staged: name, Name: "photo.jpg", Mime: "image/jpeg"}
+		answers := make([]error, 2)
+		var racers sync.WaitGroup
+		for i := range answers {
+			racers.Go(func() {
+				_, answers[i] = b.matrix.SendViaOutbox(t.Context(), rows.chat.ID, OutboxText{
+					At: deriveEventTime(9 + i), File: photo})
+			})
+		}
+		racers.Wait()
+		synctest.Wait()
+		taken := 0
+		for _, err := range answers {
+			if err == nil {
+				taken++
+			} else if !errors.Is(err, errStagedTwice) {
+				t.Errorf("a send answered %v; want it taken or refused as a second send of the file", err)
+			}
+		}
+		if taken != 1 {
+			t.Errorf("%d sends took the file; want one", taken)
+		}
+		if len(read) != 1 || !bytes.Equal(read[0], []byte(sink.Sentinel)) {
+			t.Errorf("the network read the file %d times; want once, its %d bytes", len(read), len(sink.Sentinel))
+		}
+		if rows, err = b.readChatRows(t.Context(), dm); err != nil || len(rows.parts) != 2 ||
+			rows.parts[1].Status != corev1.MessageStatus_MESSAGE_STATUS_SENT {
+			t.Errorf("the chat holds %d rows, %v; want the message and one send, sent", len(rows.parts), err)
+		}
+		if left := listStagedFiles(t, media); len(left) != 0 {
+			t.Errorf("the media directory holds %d files once the send left the outbox; want none", len(left))
+		}
+	})
 }
 
 // A chat erased with a send still in the outbox takes the send's staged file with it at once, not at the next start:
@@ -240,12 +388,13 @@ func TestAnErasedChatTakesItsSendsFiles(t *testing.T) {
 		if err != nil || !fits {
 			t.Fatal(err)
 		}
-		staged[key] = name
 		photo := &OutboxFile{Kind: event.MsgImage, Staged: name, Name: "photo.jpg", Mime: "image/jpeg"}
-		if _, err := b.matrix.SendViaOutbox(t.Context(), rows.chat.ID, OutboxText{At: deriveEventTime(9 + i),
-			File: photo}); err != nil {
+		rowid, err := b.matrix.SendViaOutbox(t.Context(), rows.chat.ID, OutboxText{At: deriveEventTime(9 + i),
+			File: photo})
+		if err != nil {
 			t.Fatal(err)
 		}
+		staged[key] = readSendFile(t, b.store, rowid)
 	}
 	logged := b.errors.String()
 	erase := &simplevent.ChatDelete{EventMeta: makeEventMeta(dm, bridgev2.RemoteEventChatDelete, me, 3)}

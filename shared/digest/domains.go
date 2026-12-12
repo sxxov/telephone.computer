@@ -56,4 +56,7 @@ const (
 	// corpus: the latest migration that makes the search index names it too, so a SQLite that tokenizes otherwise, as
 	// a go-sqlite3 bump could bring, makes the index anew.
 	IndexTokens Domain = "index_tokens.v1"
+	// TakenFile is the name a send's staged file goes under once the send takes it (core/bridge's takeStaged): the
+	// digest of the send's command id, which a network may write in any characters.
+	TakenFile Domain = "taken_file.v1"
 )
