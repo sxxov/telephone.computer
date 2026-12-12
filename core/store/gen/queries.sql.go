@@ -2943,8 +2943,7 @@ func (q *Queries) RetryFailedUploads(ctx context.Context, now int64) error {
 const retrySend = `-- name: RetrySend :one
 UPDATE message SET status = ?1, failure = ''
 WHERE rowid = ?2 AND status IN (?3, ?4) AND command_id IS NOT NULL
-  AND CASE WHEN media_json = '' THEN 1 WHEN json_valid(media_json) THEN json_extract(media_json, '$.url') IS NOT NULL
-    ELSE 0 END
+  AND CASE WHEN media_json = '' THEN 1 ELSE json_extract(media_json, '$.url') IS NOT NULL END
 RETURNING chat_id, CAST(command_id AS TEXT) AS command_id
 `
 

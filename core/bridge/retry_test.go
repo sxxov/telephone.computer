@@ -62,25 +62,9 @@ func TestARetryClaimsAgainOnlyAFailedSendWithItsIDAndFile(t *testing.T) {
 		}
 		return rowid
 	}
-	fail := func(rowid int64, unname func(q *coredb.Queries) error) {
-		if err := b.store.Write(t.Context(), func(q *coredb.Queries) error {
-			if err := q.SetMessageStatus(t.Context(), coredb.SetMessageStatusParams{
-				Status: corev1.MessageStatus_MESSAGE_STATUS_FAILED_RETRYABLE, Rowid: rowid}); err != nil {
-				return err
-			}
-			if err := q.ReleaseSend(t.Context(), rowid); err != nil {
-				return err
-			}
-			return unname(q)
-		}); err != nil {
-			t.Fatal(err)
-		}
-	}
-	keep := func(*coredb.Queries) error { return nil }
-
 	waiting := sendText()
 	unnamed := sendText()
-	fail(unnamed, keep)
+	failSendRetryable(t, b, rows.chat.ID, unnamed)
 	if _, err := raw.ExecContext(t.Context(), "UPDATE message SET command_id = NULL WHERE rowid = ?", unnamed); err != nil {
 		t.Fatal(err)
 	}
@@ -93,25 +77,45 @@ func TestARetryClaimsAgainOnlyAFailedSendWithItsIDAndFile(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	fail(fileless, func(q *coredb.Queries) error { return q.UnnameSendFile(t.Context(), fileless) })
+	failSendRetryable(t, b, rows.chat.ID, fileless)
+	if err := b.store.Write(t.Context(), func(q *coredb.Queries) error {
+		return q.UnnameSendFile(t.Context(), fileless)
+	}); err != nil {
+		t.Fatal(err)
+	}
 	retryable := sendText()
-	fail(retryable, keep)
+	failSendRetryable(t, b, rows.chat.ID, retryable)
 
 	for name, rowid := range map[string]int64{"a send still waiting": waiting, "a send with no command id": unnamed,
 		"a photo whose file is gone": fileless} {
 		before := readRowStatus(t, b, rowid)
-		if err := b.matrix.RetryViaOutbox(t.Context(), rowid); !errors.Is(err, ErrRetryRefused) {
+		if err := b.matrix.RetryViaOutbox(t.Context(), store.MessagePart{Rowid: rowid, Chat: rows.chat.ID}); !errors.Is(err, ErrRetryRefused) {
 			t.Errorf("a Retry of %s answered %v; want %v", name, err, ErrRetryRefused)
 		}
 		if after := readRowStatus(t, b, rowid); after != before {
 			t.Errorf("the refused Retry of %s moved it from %s to %s", name, before, after)
 		}
 	}
-	if err := b.matrix.RetryViaOutbox(t.Context(), retryable); err != nil {
+	if err := b.matrix.RetryViaOutbox(t.Context(), store.MessagePart{Rowid: retryable, Chat: rows.chat.ID}); err != nil {
 		t.Errorf("a Retry of a failed text answered %v; want it claimed", err)
 	}
 	if got := readRowStatus(t, b, retryable); got != corev1.MessageStatus_MESSAGE_STATUS_WAITING_NETWORK {
 		t.Errorf("the retried text is %s; want it waiting behind its held login", got)
+	}
+}
+
+// failSendRetryable fails the send of row rowid in chat as writeSendOutcome writes the network's temporary refusal:
+// the outbox lets it go and its row keeps its file.
+func failSendRetryable(t *testing.T, b *bridged, chat, rowid int64) {
+	pending, waiting := store.ReadOutboxStatuses()
+	if err := b.store.Write(t.Context(), func(q *coredb.Queries) error {
+		if err := q.FailPart(t.Context(), coredb.FailPartParams{Status: corev1.MessageStatus_MESSAGE_STATUS_FAILED_RETRYABLE,
+			Rowid: rowid, ChatID: chat, Pending: pending, Waiting: waiting}); err != nil {
+			return err
+		}
+		return q.ReleaseSend(t.Context(), rowid)
+	}); err != nil {
+		t.Fatal(err)
 	}
 }
 

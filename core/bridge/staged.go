@@ -225,7 +225,7 @@ func (c *Connector) SweepStaged(ctx context.Context) {
 		return err
 	})
 	if err != nil {
-		// Without the names the outbox keeps, no file is known to be let go.
+		// Without the names the sends keep, no file is known to be let go.
 		c.log.ErrorContext(ctx, "the staged files were not swept", logging.Attr.LogErrClass(err))
 		return
 	}

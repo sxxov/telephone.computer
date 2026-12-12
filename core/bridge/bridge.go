@@ -564,7 +564,7 @@ func Open(ctx context.Context, dir string, s *store.Store, network *Network, log
 	if err != nil {
 		return nil, nil, nil, err
 	}
-	// The files the user sends wait here until they leave the outbox (OutboxFile).
+	// The files the user sends wait here until they are sent or fail for good (OutboxFile).
 	sending := filepath.Join(dir, "sending")
 	if err := os.MkdirAll(sending, 0700); err != nil {
 		return nil, nil, nil, errors.Join(err, db.Close())

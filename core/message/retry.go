@@ -25,7 +25,7 @@ func (s *Service) Retry(ctx context.Context, req *corev1.RetryRequest) (*corev1.
 	if err != nil {
 		return nil, err
 	}
-	err = matrix.RetryViaOutbox(ctx, part.Rowid)
+	err = matrix.RetryViaOutbox(ctx, part)
 	if errors.Is(err, bridge.ErrRetryRefused) {
 		return &corev1.RetryResponse{Outcome: &corev1.RetryResponse_Refused_{Refused: &corev1.RetryResponse_Refused{
 			Reason: corev1.RetryRefusal_RETRY_REFUSAL_NOT_RETRYABLE}}}, nil

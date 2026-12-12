@@ -31,16 +31,8 @@ func TestASendTheProcessDiedDispatchingIsUnknownAtTheNextStart(t *testing.T) {
 	t.Parallel()
 	dir := killer.MakeParentDir(t)
 	killer.Crash(t, dir, func(t testing.TB, dir string) {
-		s, err := store.Open(t.Context(), filepath.Join(dir, "core.sqlite"))
-		if err != nil {
-			t.Fatal(err)
-		}
-		upstream, err := store.OpenNetwork(filepath.Join(dir, "network.sqlite"))
-		if err != nil {
-			t.Fatal(err)
-		}
 		sends := 0
-		b, err := start(t.Context(), s, upstream, &world{send: func(*bridgev2.MatrixMessage) (
+		b := startDyingBridge(t, dir, &world{send: func(*bridgev2.MatrixMessage) (
 			*bridgev2.MatrixMessageResponse, error,
 		) {
 			if sends++; sends == 2 {
@@ -52,9 +44,6 @@ func TestASendTheProcessDiedDispatchingIsUnknownAtTheNextStart(t *testing.T) {
 			return &bridgev2.MatrixMessageResponse{DB: &database.Message{ID: "s1", SenderID: me.Sender,
 				Timestamp: deriveEventTime(9)}}, nil
 		}})
-		if err != nil {
-			t.Fatal(err)
-		}
 		if err := b.send(makeMessage(dm, "m1", alice, 1, makeText("hi"))); err != nil {
 			t.Fatal(err)
 		}
@@ -64,13 +53,7 @@ func TestASendTheProcessDiedDispatchingIsUnknownAtTheNextStart(t *testing.T) {
 		if err := b.sendFromApp(t.Context(), dm, 10, "bye"); err != nil {
 			t.Fatal(err)
 		}
-		// The child exits with a test failure if the second hand-over never takes place.
-		const secondHandoverTimeout = 5 * time.Second
-		select {
-		case <-t.Context().Done():
-		case <-time.After(secondHandoverTimeout):
-		}
-		t.Error("the process survived its second send")
+		awaitDeath(t, "its second send")
 	})
 	s, err := store.Open(t.Context(), filepath.Join(dir, "core.sqlite"))
 	if err != nil {
@@ -105,19 +88,8 @@ func TestASendTheProcessDiedBeforeHandingOverWaitsThenGoesOnce(t *testing.T) {
 	photos := makePhotoFeatures()
 	killer.Crash(t, dir, func(t testing.TB, dir string) {
 		media := filepath.Join(dir, "sending")
-		if err := os.Mkdir(media, 0o700); err != nil {
-			t.Fatal(err)
-		}
-		s, err := store.Open(t.Context(), filepath.Join(dir, "core.sqlite"))
-		if err != nil {
-			t.Fatal(err)
-		}
-		upstream, err := store.OpenNetwork(filepath.Join(dir, "network.sqlite"))
-		if err != nil {
-			t.Fatal(err)
-		}
 		claimed := make(chan struct{})
-		b, err := start(t.Context(), s, upstream, &world{media: media, features: photos,
+		b := startDyingBridge(t, dir, &world{media: media, features: photos,
 			send: func(*bridgev2.MatrixMessage) (*bridgev2.MatrixMessageResponse, error) {
 				// The process dies in the first send's hand-over, once the photo behind it is claimed.
 				<-claimed
@@ -126,9 +98,6 @@ func TestASendTheProcessDiedBeforeHandingOverWaitsThenGoesOnce(t *testing.T) {
 				}
 				return nil, errors.New("the process survived its death")
 			}})
-		if err != nil {
-			t.Fatal(err)
-		}
 		if err := b.send(makeMessage(dm, "m1", alice, 1, makeText("hi"))); err != nil {
 			t.Fatal(err)
 		}
@@ -147,12 +116,7 @@ func TestASendTheProcessDiedBeforeHandingOverWaitsThenGoesOnce(t *testing.T) {
 			t.Fatal(err)
 		}
 		close(claimed)
-		const deathTimeout = 5 * time.Second
-		select {
-		case <-t.Context().Done():
-		case <-time.After(deathTimeout):
-		}
-		t.Error("the process survived the first send's hand-over")
+		awaitDeath(t, "the first send's hand-over")
 	})
 
 	synctest.Test(t, func(t *testing.T) {
@@ -218,18 +182,7 @@ func TestAPhotoTheProcessDiedUploadingCanBeRetriedAfterTheRestart(t *testing.T) 
 	photos := makePhotoFeatures()
 	killer.Crash(t, dir, func(t testing.TB, dir string) {
 		media := filepath.Join(dir, "sending")
-		if err := os.Mkdir(media, 0o700); err != nil {
-			t.Fatal(err)
-		}
-		s, err := store.Open(t.Context(), filepath.Join(dir, "core.sqlite"))
-		if err != nil {
-			t.Fatal(err)
-		}
-		upstream, err := store.OpenNetwork(filepath.Join(dir, "network.sqlite"))
-		if err != nil {
-			t.Fatal(err)
-		}
-		b, err := start(t.Context(), s, upstream, &world{media: media, features: photos,
+		b := startDyingBridge(t, dir, &world{media: media, features: photos,
 			send: func(*bridgev2.MatrixMessage) (*bridgev2.MatrixMessageResponse, error) {
 				// The process dies as the photo uploads.
 				if err := killer.CrashNow(); err != nil {
@@ -237,9 +190,6 @@ func TestAPhotoTheProcessDiedUploadingCanBeRetriedAfterTheRestart(t *testing.T) 
 				}
 				return nil, errors.New("the process survived its death")
 			}})
-		if err != nil {
-			t.Fatal(err)
-		}
 		if err := b.send(makeMessage(dm, "m1", alice, 1, makeText("hi"))); err != nil {
 			t.Fatal(err)
 		}
@@ -254,12 +204,7 @@ func TestAPhotoTheProcessDiedUploadingCanBeRetriedAfterTheRestart(t *testing.T) 
 			File: &OutboxFile{Kind: event.MsgImage, Staged: "photo.jpg", Name: "photo.jpg", Mime: "image/jpeg"}}); err != nil {
 			t.Fatal(err)
 		}
-		const deathTimeout = 5 * time.Second
-		select {
-		case <-t.Context().Done():
-		case <-time.After(deathTimeout):
-		}
-		t.Error("the process survived the photo's upload")
+		awaitDeath(t, "the photo's upload")
 	})
 
 	synctest.Test(t, func(t *testing.T) {
@@ -308,7 +253,7 @@ func TestAPhotoTheProcessDiedUploadingCanBeRetriedAfterTheRestart(t *testing.T) 
 			t.Fatalf("restarted: the photo is %s; want unknown", photo.Status)
 		}
 
-		if err := b.matrix.RetryViaOutbox(t.Context(), photo.Rowid); err != nil {
+		if err := b.matrix.RetryViaOutbox(t.Context(), store.MessagePart{Rowid: photo.Rowid, Chat: photo.ChatID}); err != nil {
 			t.Fatal(err)
 		}
 		synctest.Wait()
@@ -322,10 +267,46 @@ func TestAPhotoTheProcessDiedUploadingCanBeRetriedAfterTheRestart(t *testing.T) 
 		if left := listStagedFiles(t, media); len(left) != 0 {
 			t.Errorf("the media directory holds %d files once the photo is sent; want none", len(left))
 		}
-		if err := b.matrix.RetryViaOutbox(t.Context(), photo.Rowid); !errors.Is(err, ErrRetryRefused) {
+		if err := b.matrix.RetryViaOutbox(t.Context(), store.MessagePart{Rowid: photo.Rowid, Chat: photo.ChatID}); !errors.Is(err, ErrRetryRefused) {
 			t.Errorf("a Retry of the sent photo answered %v; want %v", err, ErrRetryRefused)
 		}
 	})
+}
+
+// deathTimeout is how long the process a case kills waits to die: its crash comes from the network's send, which a
+// case that never reaches it would wait for without end.
+const deathTimeout = 5 * time.Second
+
+// startDyingBridge starts, in the process a case kills, a bridge over dir's databases and n, making n's media
+// directory if it sends files.
+func startDyingBridge(t testing.TB, dir string, n *world) *bridged {
+	if n.media != "" {
+		if err := os.Mkdir(n.media, 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	s, err := store.Open(t.Context(), filepath.Join(dir, "core.sqlite"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	upstream, err := store.OpenNetwork(filepath.Join(dir, "network.sqlite"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := start(t.Context(), s, upstream, n)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return b
+}
+
+// awaitDeath waits for the process to die in what, and fails the case if it outlives deathTimeout.
+func awaitDeath(t testing.TB, what string) {
+	select {
+	case <-t.Context().Done():
+	case <-time.After(deathTimeout):
+	}
+	t.Errorf("the process survived %s", what)
 }
 
 // readSendStatuses returns the statuses of the sends from this device in dm, in order.

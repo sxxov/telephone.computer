@@ -457,16 +457,7 @@ func sendRefusedPhoto(t *testing.T, b *bridged, key networkid.PortalKey) string 
 		t.Fatal(err)
 	}
 	staged := readSendStagedName(t, b.store, rowid)
-	pending, waiting := store.ReadOutboxStatuses()
-	if err := b.store.Write(t.Context(), func(q *coredb.Queries) error {
-		if err := q.FailPart(t.Context(), coredb.FailPartParams{Status: corev1.MessageStatus_MESSAGE_STATUS_FAILED_RETRYABLE,
-			Rowid: rowid, ChatID: rows.chat.ID, Pending: pending, Waiting: waiting}); err != nil {
-			return err
-		}
-		return q.ReleaseSend(t.Context(), rowid)
-	}); err != nil {
-		t.Fatal(err)
-	}
+	failSendRetryable(t, b, rows.chat.ID, rowid)
 	return staged
 }
 

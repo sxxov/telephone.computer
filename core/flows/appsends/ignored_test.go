@@ -71,7 +71,7 @@ func TestAnIgnoredAttachmentFailsPermanentlyAndItsStagedCopyGoes(t *testing.T) {
 			t.Fatalf("SendAttachment did not queue the file: %v", err)
 		}
 		synctest.Wait()
-		a := appSends{t: t, core: c, chat: key}
+		a := appSends{t: t, core: c, chat: key, dir: dir}
 		status := a.readRowStatus(response.GetQueued().GetKey())
 		if status != corev1.MessageStatus_MESSAGE_STATUS_FAILED_PERMANENT {
 			t.Errorf("the ignored send is %s, want permanently failed", status)
@@ -79,8 +79,8 @@ func TestAnIgnoredAttachmentFailsPermanentlyAndItsStagedCopyGoes(t *testing.T) {
 		if _, err := os.Stat(path); !errors.Is(err, fs.ErrNotExist) {
 			t.Errorf("the app's file remains after queuing: %v", err)
 		}
-		if files, err := os.ReadDir(filepath.Join(dir, "sending")); err != nil || len(files) != 0 {
-			t.Errorf("the outbox has %d staged files after the ignored send: %v", len(files), err)
+		if staged := a.countStagedFiles(); staged != 0 {
+			t.Errorf("the outbox has %d staged files after the ignored send", staged)
 		}
 	})
 }

@@ -840,12 +840,16 @@ func TestTheOutboxSendsOnlyARegularFileInItsMediaDirectory(t *testing.T) {
 // network refused temporarily keeps its file and its URL, for the user's Retry.
 func TestAFileSendLeavingTheOutboxDeletesItsStagedFileUnlessItCanBeRetried(t *testing.T) {
 	t.Parallel()
-	for name, refusal := range map[string]error{
-		"the network takes it":            nil,
-		"the network refuses it for good": bridgev2.WrapErrorInStatus(errors.New("refused")).WithStatus(event.MessageStatusFail),
-		"the network refuses it for now":  errors.New("refused"),
+	for name, tc := range map[string]struct {
+		refusal error
+		kept    bool
+	}{
+		"the network takes it": {},
+		"the network refuses it for good": {
+			refusal: bridgev2.WrapErrorInStatus(errors.New("refused")).WithStatus(event.MessageStatusFail)},
+		"the network refuses it for now": {refusal: errors.New("refused"), kept: true},
 	} {
-		kept := refusal != nil && !errors.As(refusal, new(bridgev2.MessageStatus))
+		refusal, kept := tc.refusal, tc.kept
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			synctest.Test(t, func(t *testing.T) {

@@ -325,8 +325,7 @@ WHERE rowid = ? AND media_json <> '';
 -- name: RetrySend :one
 UPDATE message SET status = @status, failure = ''
 WHERE rowid = @rowid AND status IN (@failed, @unknown) AND command_id IS NOT NULL
-  AND CASE WHEN media_json = '' THEN 1 WHEN json_valid(media_json) THEN json_extract(media_json, '$.url') IS NOT NULL
-    ELSE 0 END
+  AND CASE WHEN media_json = '' THEN 1 ELSE json_extract(media_json, '$.url') IS NOT NULL END
 RETURNING chat_id, CAST(command_id AS TEXT) AS command_id;
 
 -- ReleaseSend lets a send go from the outbox: the network answered it, or bridgev2 took no action on it.

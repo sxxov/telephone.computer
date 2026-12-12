@@ -17,30 +17,22 @@ import (
 // was named by its command id or kept its staged file.
 var ErrRetryRefused = errors.New("the message is not a send that can go again")
 
-// RetryViaOutbox claims again the send whose row is rowid, which the network refused temporarily or whose hand-over
+// RetryViaOutbox claims again the send whose row part names, which the network refused temporarily or whose hand-over
 // was cut off, and hands it over as SendViaOutbox does a new one: under the command id it was first sent under, so the
 // network sends it once whether or not it took the first attempt, with the staged file its row still names, and with
 // no hand-over begun, so a cut-off retry is recovered as a first send is. Any other row fails with ErrRetryRefused,
 // left as it was.
-func (c *Connector) RetryViaOutbox(ctx context.Context, rowid int64) error {
+func (c *Connector) RetryViaOutbox(ctx context.Context, part store.MessagePart) error {
 	var login networkid.UserLoginID
 	var status corev1.MessageStatus
-	var chat int64
 	c.workers.Lock()
 	defer c.workers.Unlock()
-	if err := c.write(ctx, "retry", func(q *coredb.Queries) error {
-		part, err := q.ReadMessagePart(ctx, rowid)
-		if errors.Is(err, sql.ErrNoRows) {
-			return ErrRetryRefused
-		} else if err != nil {
-			return err
-		}
-		chat = part.ChatID
-		if status, login, err = c.decideOutboxClaimState(ctx, q, chat); err != nil {
+	if err := c.write(ctx, "retry", func(q *coredb.Queries) (err error) {
+		if status, login, err = c.decideOutboxClaimState(ctx, q, part.Chat); err != nil {
 			return err
 		}
 		failed, unknown := store.ReadRetryableStatuses()
-		send, err := q.RetrySend(ctx, coredb.RetrySendParams{Status: status, Rowid: rowid, Failed: failed,
+		send, err := q.RetrySend(ctx, coredb.RetrySendParams{Status: status, Rowid: part.Rowid, Failed: failed,
 			Unknown: unknown})
 		if errors.Is(err, sql.ErrNoRows) {
 			return ErrRetryRefused
@@ -48,13 +40,13 @@ func (c *Connector) RetryViaOutbox(ctx context.Context, rowid int64) error {
 			return err
 		}
 		return q.ClaimSend(ctx, coredb.ClaimSendParams{CommandID: send.CommandID, ChatID: send.ChatID,
-			MessageRowid: sql.NullInt64{Int64: rowid, Valid: true}, Kind: corev1.CommandKind_COMMAND_KIND_SEND,
+			MessageRowid: sql.NullInt64{Int64: part.Rowid, Valid: true}, Kind: corev1.CommandKind_COMMAND_KIND_SEND,
 			State: status})
 	}); err != nil {
 		return err
 	}
 	if pending, _ := store.ReadOutboxStatuses(); status == pending {
-		c.startChatWorker(chat, login)
+		c.startChatWorker(part.Chat, login)
 	}
 	return nil
 }

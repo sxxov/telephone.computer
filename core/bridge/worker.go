@@ -52,14 +52,13 @@ type sendAttempt struct {
 	connected uint64
 }
 
-func (c *Connector) startChatWorker(chat int64, login networkid.UserLoginID) *chatWorker {
-	if worker := c.workers.chats[chat]; worker != nil {
-		return worker
+func (c *Connector) startChatWorker(chat int64, login networkid.UserLoginID) {
+	if c.workers.chats[chat] != nil {
+		return
 	}
 	worker := &chatWorker{chat: chat, login: login}
 	c.workers.chats[chat] = worker
 	c.workers.running.Go(func() { c.sendChat(c.bridge.BackgroundCtx, worker) })
-	return worker
 }
 
 // wakeConnectedWorkers hands login's waiting sends over if it is connected and not parked. It counts the let-go as a
