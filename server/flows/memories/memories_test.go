@@ -53,8 +53,9 @@ func signInWithPaidChat(t *testing.T, url string) *http.Client {
 	return phone
 }
 
-// sayAs is message id of the chat, from Aisha to the owner, saying text at revision ("" for one never edited).
-func sayAs(id, revision, text string) *apiv1.WindowMessage {
+// buildMessage is Aisha's message id saying text at revision: "" for one never edited, as the core sends it, so a
+// later revision reads as an edit.
+func buildMessage(id, revision, text string) *apiv1.WindowMessage {
 	return &apiv1.WindowMessage{Id: id, Revision: revision, Sender: aisha,
 		SentAt: timestamppb.New(time.Date(2026, 10, 3, 9, 30, 0, 0, time.UTC)),
 		Parts:  []*apiv1.WindowPart{{Text: text}}}
@@ -97,7 +98,7 @@ func TestAnUploadedWindowBecomesAMemoryUntilItsMessageIsDeleted(t *testing.T) {
 	memories := apiv1connect.NewMemoryServiceClient(phone, url)
 
 	uploaded, err := windows.UploadWindow(ctx, buildUpload(apiv1.WindowKind_WINDOW_KIND_LIVE,
-		sayAs("m1", "", sink.Sentinel)))
+		buildMessage("m1", "", sink.Sentinel)))
 	if err != nil || uploaded.GetSummary().GetMemories() != 1 {
 		t.Fatalf("UploadWindow = %v, %v; want its summary of one memory", uploaded, err)
 	}

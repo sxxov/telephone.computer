@@ -196,9 +196,9 @@ func (h *host) isCommitted(t testing.TB) bool {
 // checkSummarised fails t unless res is the test window's: one memory, its message replyable and marked, with the
 // receipt or not.
 func checkSummarised(t testing.TB, res *apiv1.UploadWindowResponse, err error, receipt bool) {
-	made := res.GetSummary()
-	if err != nil || made.GetMemories() != 1 || !slices.Equal(made.GetReplyable(), []string{"m1"}) ||
-		!slices.Equal(made.GetMarked(), []string{"m1"}) || (res.GetReceipt() != nil) != receipt ||
+	summary := res.GetSummary()
+	if err != nil || summary.GetMemories() != 1 || !slices.Equal(summary.GetReplyable(), []string{"m1"}) ||
+		!slices.Equal(summary.GetMarked(), []string{"m1"}) || (res.GetReceipt() != nil) != receipt ||
 		(!receipt && res.GetPending().GetRetryAfterMs() < apiv1.WindowPending_RetryAfterMsGte) {
 		t.Errorf("UploadWindow = %v, %v; want one memory, m1 replyable and marked, and the receipt %v (else a retry the "+
 			"schema allows)", res, err, receipt)

@@ -14,14 +14,16 @@ import (
 	"telephone.computer/shared/logging"
 )
 
-// What the owner's phones send in the cases below, each message's text holding the sentinel, so no answer may.
+// What the owner's phones send in the cases below; say and the edit add the sentinel, so no answer may hold it.
 const (
 	dinner    = "Dinner at Rasa at 7?"
 	seeYou    = "See you there."
 	moved     = "Moved to 8."
 	movedEdit = "Dinner at Rasa at 8?"
-	editedAt  = "1759483860000"
 )
+
+// editRevision is the revision of dinner's edit to movedEdit.
+const editRevision = "1759483860000"
 
 // markStep is one call of a case: a delete of deletes, when it names any, then device's upload, answered with the
 // messages marked. A free step makes no model call.
@@ -39,7 +41,7 @@ type markStep struct {
 func TestAnAnswerNamesTheMessagesACurrentMemoryCites(t *testing.T) {
 	t.Parallel()
 	live, edit := apiv1.WindowKind_WINDOW_KIND_LIVE, apiv1.WindowKind_WINDOW_KIND_EDIT
-	say := func(id, text string) *apiv1.WindowMessage { return sayAs(id, "", text+" "+sink.Sentinel) }
+	say := func(id, text string) *apiv1.WindowMessage { return buildMessage(id, "", text+" "+sink.Sentinel) }
 	cases := []struct {
 		name    string
 		answers func(t *testing.T) [][]stub.Exchange
@@ -92,7 +94,7 @@ func TestAnAnswerNamesTheMessagesACurrentMemoryCites(t *testing.T) {
 		},
 		steps: []markStep{
 			{upload: buildUpload(live, say("m1", dinner)), marked: []string{"m1"}},
-			{upload: buildUpload(edit, sayAs("m1", editedAt, movedEdit+" "+sink.Sentinel))},
+			{upload: buildUpload(edit, buildMessage("m1", editRevision, movedEdit+" "+sink.Sentinel))},
 			{device: 1, upload: buildUpload(live, say("m1", dinner)), free: true},
 		},
 	}}
