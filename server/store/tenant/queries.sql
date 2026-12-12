@@ -68,6 +68,12 @@ WHERE m.chat_key = @chat_key AND c.message_id IN (sqlc.slice(ids));
 SELECT DISTINCT c.memory_id FROM citations c JOIN memories m ON m.id = c.memory_id
 WHERE m.chat_key = @chat_key AND c.message_id IN (sqlc.slice(ids)) ORDER BY c.memory_id;
 
+-- name: ListMarked :many
+-- Which of a chat's messages, by id, an active memory cites, each once: the phone marks only what a current memory
+-- reads, so a superseded or invalidated one marks nothing.
+SELECT DISTINCT c.message_id FROM citations c JOIN memories m ON m.id = c.memory_id
+WHERE m.chat_key = @chat_key AND m.active = 1 AND c.message_id IN (sqlc.slice(ids));
+
 -- name: DeleteMemories :exec
 -- Deletes memories, by id, with their citations and their supersessions either way.
 DELETE FROM memories WHERE id IN (sqlc.slice(ids));

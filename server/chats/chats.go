@@ -145,10 +145,10 @@ func (s *Service) UploadWindow(ctx context.Context, req apiv1server.UploadWindow
 		return nil, err
 	}
 	if committed > 0 {
-		o, found, err := s.readUserReceipt(ctx, user, req.WindowKey)
+		ids := listMessageIDs(convertMessages(req.Messages))
+		o, found, err := s.readUserReceipt(ctx, user, req.ChatKey, req.WindowKey, ids)
 		if err == nil && found {
-			o.summary.Replyable, err = s.readReplyable(ctx, suggest.Chat{Owner: user, Key: req.ChatKey},
-				listMessageIDs(convertMessages(req.Messages)))
+			o.summary.Replyable, err = s.readReplyable(ctx, suggest.Chat{Owner: user, Key: req.ChatKey}, ids)
 		}
 		if err != nil {
 			return nil, err
@@ -282,14 +282,22 @@ func (s *Service) checkGrant(ctx context.Context, user, chat, key string) (g aut
 	return g, committed, err
 }
 
-func (s *Service) readUserReceipt(ctx context.Context, user, key string) (o outcome, found bool, err error) {
+// readUserReceipt reads user's receipt of the window keyed key, whose messages of chat are ids, with the messages a
+// current memory cites as they are now: a delete, a supersession or an edit since the run changes them.
+func (s *Service) readUserReceipt(ctx context.Context, user, chat, key string, ids []string) (o outcome, found bool,
+	err error,
+) {
 	f, release, err := s.tenants.Open(ctx, user)
 	if err != nil {
 		return outcome{}, false, err
 	}
 	defer s.releaseFile(ctx, release)
 	err = f.Read(ctx, func(tx *sql.Tx) (err error) {
-		o, found, err = readReceipt(ctx, tenantdb.New(tx), key)
+		q := tenantdb.New(tx)
+		if o, found, err = readReceipt(ctx, q, key); err != nil || !found {
+			return err
+		}
+		o.summary.Marked, err = listMarked(ctx, q, chat, ids)
 		return err
 	})
 	return o, found, err
@@ -308,6 +316,27 @@ func readReceipt(ctx context.Context, q *tenantdb.Queries, key string) (outcome,
 	}
 	return outcome{summary: &apiv1.WindowSummary{Memories: uint32(r.Memories)}, flagged: flagged,
 		committed: r.CommittedAt, space: r.SpaceID, messages: r.Messages}, true, nil
+}
+
+// listMarked returns which of ids, a window's messages of chat, a current memory cites, in window order. It reads the
+// citations rather than the window's own memories, so a window whose messages an earlier window or another device's
+// made memories of names them too.
+func listMarked(ctx context.Context, q *tenantdb.Queries, chat string, ids []string) ([]string, error) {
+	cited, err := q.ListMarked(ctx, tenantdb.ListMarkedParams{ChatKey: chat, Ids: ids})
+	if err != nil {
+		return nil, err
+	}
+	isCited := make(map[string]bool, len(cited))
+	for _, id := range cited {
+		isCited[id] = true
+	}
+	var marked []string
+	for _, id := range ids {
+		if isCited[id] {
+			marked = append(marked, id)
+		}
+	}
+	return marked, nil
 }
 
 // readReplyable returns which of ids, a window's messages of c, any member's window flagged.

@@ -556,6 +556,52 @@ func (q *Queries) ListExtant(ctx context.Context, ids []string) ([]string, error
 	return items, nil
 }
 
+const listMarked = `-- name: ListMarked :many
+SELECT DISTINCT c.message_id FROM citations c JOIN memories m ON m.id = c.memory_id
+WHERE m.chat_key = ?1 AND m.active = 1 AND c.message_id IN (/*SLICE:ids*/?)
+`
+
+type ListMarkedParams struct {
+	ChatKey string
+	Ids     []string
+}
+
+// Which of a chat's messages, by id, an active memory cites, each once: the phone marks only what a current memory
+// reads, so a superseded or invalidated one marks nothing.
+func (q *Queries) ListMarked(ctx context.Context, arg ListMarkedParams) ([]string, error) {
+	query := listMarked
+	var queryParams []interface{}
+	queryParams = append(queryParams, arg.ChatKey)
+	if len(arg.Ids) > 0 {
+		for _, v := range arg.Ids {
+			queryParams = append(queryParams, v)
+		}
+		query = strings.Replace(query, "/*SLICE:ids*/?", strings.Repeat(",?", len(arg.Ids))[1:], 1)
+	} else {
+		query = strings.Replace(query, "/*SLICE:ids*/?", "NULL", 1)
+	}
+	rows, err := q.db.QueryContext(ctx, query, queryParams...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var message_id string
+		if err := rows.Scan(&message_id); err != nil {
+			return nil, err
+		}
+		items = append(items, message_id)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listMatchingMemories = `-- name: ListMatchingMemories :many
 WITH search_range AS (SELECT CAST(?3 AS INTEGER) AS cursor, CAST(?4 AS INTEGER) AS high_water),
 matches AS (

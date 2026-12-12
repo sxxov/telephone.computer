@@ -20,8 +20,11 @@ import (
 	"telephone.computer/shared/window"
 )
 
-// The test's Space, and its chat.
-const space = "00000000-0000-4000-8000-0000000000a1"
+// The test's Space, and its chat, between Aisha and the owner.
+const (
+	space     = "00000000-0000-4000-8000-0000000000a1"
+	aisha, me = "aisha@s.whatsapp.net", "me@s.whatsapp.net"
+)
 
 var chat = canon.FormatChatKey("testnet", "linked", "a")
 
@@ -38,14 +41,28 @@ func signIn(t *testing.T, url string) *http.Client {
 	return host.NewClient(res.GetSessionToken())
 }
 
-// buildUpload is a live window of the chat holding one message, m1, from Aisha to the owner, saying text, as the core
-// keys and sends it, waiting for its run.
-func buildUpload(text string) *apiv1.UploadWindowRequest {
-	const aisha, me = "aisha@s.whatsapp.net", "me@s.whatsapp.net"
-	req := &apiv1.UploadWindowRequest{ChatKey: chat, Kind: apiv1.WindowKind_WINDOW_KIND_LIVE,
-		Messages: []*apiv1.WindowMessage{{Id: "m1", Sender: aisha,
-			SentAt: timestamppb.New(time.Date(2026, 10, 3, 9, 30, 0, 0, time.UTC)),
-			Parts:  []*apiv1.WindowPart{{Text: text}}}},
+// signInWithPaidChat signs in at url and puts the chat in a Space the payment bypass pays for, and returns the phone's
+// client.
+func signInWithPaidChat(t *testing.T, url string) *http.Client {
+	phone := signIn(t, url)
+	if _, err := apiv1connect.NewSpaceServiceClient(phone, url).Create(t.Context(), &apiv1.SpaceServiceCreateRequest{
+		SpaceId: space, Name: "Family", Plan: apiv1.Plan_PLAN_PERSONAL, Chats: &apiv1.Chats{Keys: []string{chat}},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	return phone
+}
+
+// sayAs is message id of the chat, from Aisha to the owner, saying text at revision ("" for one never edited).
+func sayAs(id, revision, text string) *apiv1.WindowMessage {
+	return &apiv1.WindowMessage{Id: id, Revision: revision, Sender: aisha,
+		SentAt: timestamppb.New(time.Date(2026, 10, 3, 9, 30, 0, 0, time.UTC)),
+		Parts:  []*apiv1.WindowPart{{Text: text}}}
+}
+
+// buildUpload is a window of kind of the chat holding messages, as the core keys and sends it, waiting for its run.
+func buildUpload(kind apiv1.WindowKind, messages ...*apiv1.WindowMessage) *apiv1.UploadWindowRequest {
+	req := &apiv1.UploadWindowRequest{ChatKey: chat, Kind: kind, Messages: messages,
 		Participants: []*apiv1.Participant{{Id: aisha, Name: "Aisha"}, {Id: me, Name: "Daniel"}},
 		Self:         []string{me}, WaitMs: 10_000}
 	req.WindowKey = window.DeriveKey(req.GetChatKey(), req.GetKind(), window.ListSources(req.GetMessages(),
@@ -74,17 +91,13 @@ func TestAnUploadedWindowBecomesAMemoryUntilItsMessageIsDeleted(t *testing.T) {
 	logger := logging.New(log)
 	models := stub.New(t, openai.AnswerMemory(t, "", "Aisha asked Daniel to dinner at Rasa.", nil)...)
 	url, control := host.BootMux(t, models, logger)
-	phone := signIn(t, url)
+	phone := signInWithPaidChat(t, url)
 	ctx := t.Context()
-	if _, err := apiv1connect.NewSpaceServiceClient(phone, url).Create(ctx, &apiv1.SpaceServiceCreateRequest{
-		SpaceId: space, Name: "Family", Plan: apiv1.Plan_PLAN_PERSONAL, Chats: &apiv1.Chats{Keys: []string{chat}},
-	}); err != nil {
-		t.Fatal(err)
-	}
 	windows := apiv1connect.NewChatServiceClient(phone, url)
 	memories := apiv1connect.NewMemoryServiceClient(phone, url)
 
-	uploaded, err := windows.UploadWindow(ctx, buildUpload(sink.Sentinel))
+	uploaded, err := windows.UploadWindow(ctx, buildUpload(apiv1.WindowKind_WINDOW_KIND_LIVE,
+		sayAs("m1", "", sink.Sentinel)))
 	if err != nil || uploaded.GetSummary().GetMemories() != 1 {
 		t.Fatalf("UploadWindow = %v, %v; want its summary of one memory", uploaded, err)
 	}

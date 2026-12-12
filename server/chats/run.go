@@ -117,7 +117,11 @@ func (s *Service) runWindow(ctx context.Context, w work, g authz.Grant) (outcome
 		} else {
 			o, found, err = readReceipt(ctx, q, w.Key)
 		}
-		if err != nil || found {
+		if err != nil {
+			return err
+		}
+		if found {
+			o.summary.Marked, err = listMarked(ctx, q, w.ChatKey, listMessageIDs(w.Messages))
 			return err
 		}
 		if fresh, w.Context, err = readFresh(ctx, q, w.Window); err != nil {
@@ -169,6 +173,8 @@ func (s *Service) makeMemories(ctx context.Context, f *database.File, w work, g 
 ) {
 	var result ingest.Result
 	failed := false
+	// marked covers every message the device sent, the ones the processed set skipped too, so a second device marks them
+	ids := listMessageIDs(w.Messages)
 	if len(fresh) > 0 {
 		w.Messages = fresh
 		var err error
@@ -217,6 +223,9 @@ func (s *Service) makeMemories(ctx context.Context, f *database.File, w work, g 
 				}); err != nil {
 					return err
 				}
+			}
+			if o.summary.Marked, err = listMarked(ctx, q, w.ChatKey, ids); err != nil {
+				return err
 			}
 			o.committed = readCommitTime()
 			if w.Remember != "" {
