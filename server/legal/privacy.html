@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Privacy Policy</title>
+<style>
+  body { font: 16px/1.5 system-ui, sans-serif; max-width: 42rem; margin: 0 auto; padding: 1.5rem; }
+  .callout { border-left: 4px solid currentColor; padding-left: 1rem; }
+  @media (prefers-color-scheme: dark) { body { background: #000; color: #eee; } a { color: #9cf; } }
+</style>
+</head>
+<body>
+<main>
+<h1>Privacy Policy</h1>
+<p>Effective [Owner: the effective date].</p>
+<p>This policy is from [Owner: the legal entity] ("we"). It covers [Owner: the app's name]: the app on your phone and
+the server it talks to. It says what each one keeps, and why.</p>
+
+<h2>In short</h2>
+<ul>
+  <li>Your linked accounts and your chat history stay on your phone.</li>
+  <li>Messages from chats you add to a Space are processed on our servers and by OpenAI, to make memories and reply
+    suggestions. Our servers don't keep them.</li>
+  <li>We keep the memories and reply suggestions, and share them with the members of that Space. Members never see
+    your messages.</li>
+</ul>
+<p class="callout">Our servers never store or log your messages: they hold them only in memory while making memories
+and suggestions. We're working towards OpenAI not keeping them either.</p>
+
+<h2>What stays on your phone</h2>
+<ul>
+  <li>The sessions, keys and cookies of the accounts you link, such as WhatsApp, never leave your phone.</li>
+  <li>Your chat history is stored only on your phone.</li>
+  <li>The app keeps this data out of your phone's backups and out of transfers to a new phone. It relies on your
+    phone's own data protection, so a passcode on your phone matters.</li>
+</ul>
+
+<h2>What reaches our server, and why</h2>
+
+<h3>Your account</h3>
+<ul>
+  <li>You sign in with Apple or Google. We keep which one, a coded form (a digest) of your account id there, never the
+    id itself, and when you first signed in.</li>
+  <li>Your name, which you can change. People in your Spaces see it.</li>
+  <li>For each phone you sign in on: whether it is an iPhone or an Android phone, its model, when it signed in, and a
+    digest of its session. You can see your phones in Settings and sign one out.</li>
+  <li>To deliver notifications: each phone's push token from Apple or Google, and a random reference for each account
+    you link on it, so a notification reaches the right phone.</li>
+</ul>
+
+<h3>Your chats</h3>
+<ul>
+  <li>For each chat of an account you link, the app sends a digest of the chat's id: not its name, its number or its
+    messages. It lets a Space take in new chats when you choose "Select All". Since the digest is the same for
+    everyone in a chat, it also shows us which of our users share a chat.</li>
+  <li>Messages reach our server only from chats in a Space, and only to make memories or reply suggestions. They come
+    with the names and ids of the people who wrote them, and go on only to OpenAI.</li>
+  <li>On our server, messages (their text, media and transcripts) live only in memory while they are processed: never
+    on disk, or in any database, log, queue, snapshot, backup, error report or analytics.</li>
+  <li>We keep the ids of the messages we have processed, and of those you deleted, so each message is processed once
+    and a change to it reaches the memories that cite it.</li>
+</ul>
+
+<h3>Memories and reply suggestions</h3>
+<ul>
+  <li>A memory is a short note made from your messages. It is dated, it cites the messages it came from, and it is
+    yours. Your memories are kept in a file of their own on our server.</li>
+  <li>Memories restate what your chats said, so they can hold names, plans and other details from them. Who said
+    something, and whom it is about, are kept as digests, not as names or numbers.</li>
+  <li>Reply suggestions are made for a Space and kept for it, the same for all its members.</li>
+  <li>Deleting a message deletes the memories that cite it. Editing one replaces them. You can also delete a memory,
+    or clear a chat's memories.</li>
+</ul>
+
+<h3>What a Space's members see</h3>
+<ul>
+  <li>Members read the memories of the chats you add to the Space, including earlier ones. A memory is shared only
+    when every chat it cites is in the Space.</li>
+  <li>Members never see your messages, and never send as you. Sharing never passes on to another Space.</li>
+  <li>Taking a chat out of a Space stops its sharing at once. What a member already saw or copied can't be
+    recalled.</li>
+  <li>Leaving a Space removes its shared memories from this phone.</li>
+</ul>
+
+<h3>Spaces and purchases</h3>
+<ul>
+  <li>For each Space: its name and icon, its members and their roles, its invite link, requests to join, the chats
+    each member added, and how many messages it used each month.</li>
+  <li>Spaces are paid for through the App Store or Google Play. We check each purchase with Apple or Google, and keep
+    its plan, its status and its period. Your payment details stay with the store; we never receive them.</li>
+</ul>
+
+<h3>Notifications from your chat apps</h3>
+<ul>
+  <li>Your chat apps send their notifications for your phone to our server. It passes each one on through Apple or
+    Google, or only tells your phone to fetch it, without reading or keeping it. Only your phone's keys open it.</li>
+  <li>Apple, Google and our server see when each notification comes, its size, and which phone and account it is
+    for.</li>
+</ul>
+
+<h2>OpenAI</h2>
+<ul>
+  <li>OpenAI is our only AI provider. It sees the text and media of messages from chats in a Space.</li>
+  <li>Nothing is saved at OpenAI on our behalf, such as stored responses or files.</li>
+  <li>OpenAI keeps them up to 30 days to check for abuse, then deletes them unless the law requires otherwise, and
+    doesn't train on them.</li>
+  <li>Where OpenAI processes them: [Owner: OpenAI's data residency].</li>
+</ul>
+
+<h2>Where our server runs</h2>
+<ul>
+  <li>Our server runs on Fly.io, in Singapore.</li>
+  <li>Your phone's connection to us is encrypted as far as Fly.io's network edge, which then carries it to our server.
+    So Fly.io's network handles what the app sends, messages included, on its way.</li>
+  <li>Our one backup is a storage bucket at Tigris, through Fly.io, which may keep copies in other regions. It holds
+    what our server keeps, memories and reply suggestions included, and never your messages.</li>
+</ul>
+
+<h2>Error reports</h2>
+<ul>
+  <li>Our server sends error reports to Sentry. They carry no message content, request bodies, headers, or
+    identifiers of users or the people they chat with.</li>
+  <li>Apple and Google may collect crash reports from the app, as your phone's settings allow.</li>
+</ul>
+
+<h2>Deleting your data</h2>
+<ul>
+  <li>You can delete your account in Settings. You confirm it again with Apple or Google.</li>
+  <li>Your account and the memories you own will be erased. This can't be undone.</li>
+  <li>Deleting your account erases your memories and Space data. Your chats stay in WhatsApp, Instagram and
+    Messenger.</li>
+  <li>Erased from our servers and backups within 24 hours. OpenAI may keep what it processed for up to 30 days.</li>
+  <li>This phone's chats and linked accounts are erased too.</li>
+  <li>Only a record of the deletion stays.</li>
+  <li>If you own a Space, you first hand it to another member or delete it, and cancel its subscription in the App
+    Store or Google Play, which only you can do.</li>
+  <li>Signing out keeps your chats on the phone. If a different account signs in on it, the phone's chats, messages
+    and linked accounts are erased first.</li>
+  <li>When a Space stops being paid for, its AI features and sharing pause. Thirty days later its membership and
+    suggestions are deleted; each member's own memories stay theirs.</li>
+</ul>
+
+<h2>Your rights and contact</h2>
+<p>[Owner: the rights the governing law gives you over your data, and how to use them].</p>
+<p>Write to us at [Owner: a contact address].</p>
+
+<h2>Changes</h2>
+<p>[Owner: how a change to this policy is announced].</p>
+</main>
+</body>
+</html>
