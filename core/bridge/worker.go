@@ -64,6 +64,17 @@ func (c *Connector) startChatWorker(chat int64, login networkid.UserLoginID) *ch
 	return worker
 }
 
+// wakeConnectedWorkers hands login's waiting sends over if it is connected and not parked. It counts the let-go as a
+// connection, so sendChat starts again a worker whose send was refused before this let-go. The caller holds the
+// workers lock.
+func (c *Connector) wakeConnectedWorkers(ctx context.Context, login networkid.UserLoginID) error {
+	if !c.holds.isConnected(login) {
+		return nil
+	}
+	c.workers.connections[login]++
+	return c.wakeOutboxWorkers(ctx, login)
+}
+
 func (c *Connector) wakeOutboxWorkers(ctx context.Context, login networkid.UserLoginID) error {
 	if c.workers.closed {
 		return nil

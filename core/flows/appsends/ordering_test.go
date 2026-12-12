@@ -8,9 +8,7 @@ import (
 	"time"
 
 	"go.mau.fi/mautrix-whatsapp/pkg/waid"
-	"go.mau.fi/whatsmeow/proto/waE2E"
 	"go.mau.fi/whatsmeow/types"
-	"google.golang.org/protobuf/proto"
 
 	corev1 "telephone.computer/core/api/gen/core/v1"
 	"telephone.computer/core/harness/phone"
@@ -59,23 +57,7 @@ func TestATextReachesWhatsAppWhileAnotherChatUploadsAPhoto(t *testing.T) {
 		}
 		synctest.Wait()
 		second := canon.FormatChatKey(whatsapp.New().Connector.GetName().NetworkID, user, string(waid.MakePortalID(group)))
-		started, release := a.server.HoldNextMediaUpload()
-		defer release()
-		file := writeSentFile(t, a.dir, &waE2E.Message{ImageMessage: &waE2E.ImageMessage{
-			Mimetype: proto.String("image/jpeg"), Width: proto.Uint32(8), Height: proto.Uint32(8), FileLength: proto.Uint64(512),
-		}})
-		file.ChatKey = a.chat
-		go func() {
-			if res, err := a.core.Services.Chat.SendAttachment(t.Context(), file); err != nil || res.GetQueued() == nil {
-				t.Errorf("SendAttachment did not queue the photo: %v", err)
-			}
-		}()
-		synctest.Wait()
-		select {
-		case <-started:
-		default:
-			t.Fatal("the photo did not reach the upload server")
-		}
+		sendHeldPhoto(t, a)
 		go func() {
 			if res, err := a.core.Services.Chat.Send(t.Context(), &corev1.SendRequest{
 				ChatKey: second, Text: sink.Sentinel,

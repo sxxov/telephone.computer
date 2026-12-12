@@ -6,9 +6,12 @@ import (
 	"image/jpeg"
 	"os"
 	"path/filepath"
+	"sync"
 	"testing"
+	"testing/synctest"
 
 	"go.mau.fi/whatsmeow/proto/waE2E"
+	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/reflect/protoreflect"
 
 	corev1 "telephone.computer/core/api/gen/core/v1"
@@ -93,4 +96,28 @@ func clearUpload(message *waE2E.Message) (thumbnail bool) {
 		return true
 	})
 	return thumbnail
+}
+
+// sendHeldPhoto sends a photo to the case's chat whose upload the fake holds, and returns once the upload has begun,
+// with the photo's key and the release of its upload, which a case may call more than once and which runs as the case
+// ends.
+func sendHeldPhoto(t *testing.T, a *appSends) (photo string, release func()) {
+	started, releaseUpload := a.server.HoldNextMediaUpload()
+	release = sync.OnceFunc(releaseUpload)
+	t.Cleanup(release)
+	file := writeSentFile(t, a.dir, &waE2E.Message{ImageMessage: &waE2E.ImageMessage{
+		Mimetype: proto.String("image/jpeg"), Width: proto.Uint32(8), Height: proto.Uint32(8), FileLength: proto.Uint64(512),
+	}})
+	file.ChatKey = a.chat
+	res, err := a.core.Services.Chat.SendAttachment(t.Context(), file)
+	if err != nil || res.GetQueued() == nil {
+		t.Fatalf("the photo was not queued: %v", err)
+	}
+	synctest.Wait()
+	select {
+	case <-started:
+	default:
+		t.Fatal("the photo did not reach the upload server")
+	}
+	return res.GetQueued().GetKey(), release
 }

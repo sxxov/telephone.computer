@@ -215,11 +215,7 @@ func (c *Connector) SendBridgeStatus(ctx context.Context, state *status.BridgeSt
 		return err
 	}
 	c.holds.reported[state.RemoteID] = report
-	if c.holds.isConnected(state.RemoteID) {
-		c.workers.connections[state.RemoteID]++
-		return c.wakeOutboxWorkers(ctx, state.RemoteID)
-	}
-	return nil
+	return c.wakeConnectedWorkers(ctx, state.RemoteID)
 }
 
 // isSignedOut reports whether a login in a bridge state is signed out, which no connection ends: bridgev2's own wait
