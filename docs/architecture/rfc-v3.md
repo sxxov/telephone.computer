@@ -501,7 +501,7 @@ history(account_id, chat_id, progress, state, reason)                      -- th
 upload(window_key, chat_id, kind, rowids, first_ts, next_at, failures)  -- memory windows held until their receipt
 draft(chat_id, text, reply_to, revision)             app_state(key, value)   -- first-run progress, recent searches
 setup_fact(id, state, reason, since, budget)         -- C131's checklist, one per device
-server_cache(key, etag, version, body, fetched_at)   -- state, memory marks
+server_cache(key, etag, version, body, fetched_at)   -- state
 message_fts                                          -- FTS5 with the C105 tokenizer from shared/tokenizer
 ```
 
@@ -928,6 +928,9 @@ wait_ms)`.
 5. **Answer.**
    - If processing finished within `wait_ms`, the answer is the content-free summary, with a `next_at` while the
      bucket does not yet hold the receipt. Foreground live windows wait about 20 s.
+   - Every summary, a replay's too, names the upload's messages that a current memory cites, read when it answers:
+     the phone's memory marks. Nothing stores them, so a second phone or a reinstall gets its marks back by uploading
+     messages the processed set skips, with no model call.
    - Otherwise the answer is `accepted`. The device keeps the window, learns of the receipt later (§5.7), and
      re-uploads idempotently if none appears.
 

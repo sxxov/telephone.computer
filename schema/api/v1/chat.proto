@@ -255,6 +255,10 @@ message WindowSummary {
   uint32 memories = 1;
   // The incoming messages that need a reply (SU-1), by message id, in window order.
   repeated string replyable = 2 [(privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER];
+  // The upload's messages that a current memory of the caller's cites, by message id, in window order: made by this
+  // window or any before it, read when the server answers, so a replay and another device's upload of messages the
+  // server already processed name them too (ME-1's memory mark).
+  repeated string marked = 3 [(privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER];
 }
 
 // RegisterChatsRequest is chats of one of the caller's linked accounts.

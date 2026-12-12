@@ -663,7 +663,11 @@ type WindowSummary struct {
 	// How many memories the window made.
 	Memories uint32 `protobuf:"varint,1,opt,name=memories,proto3" json:"memories,omitempty"`
 	// The incoming messages that need a reply (SU-1), by message id, in window order.
-	Replyable     []string `protobuf:"bytes,2,rep,name=replyable,proto3" json:"replyable,omitempty"`
+	Replyable []string `protobuf:"bytes,2,rep,name=replyable,proto3" json:"replyable,omitempty"`
+	// The upload's messages that a current memory of the caller's cites, by message id, in window order: made by this
+	// window or any before it, read when the server answers, so a replay and another device's upload of messages the
+	// server already processed name them too (ME-1's memory mark).
+	Marked        []string `protobuf:"bytes,3,rep,name=marked,proto3" json:"marked,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -708,6 +712,13 @@ func (x *WindowSummary) GetMemories() uint32 {
 func (x *WindowSummary) GetReplyable() []string {
 	if x != nil {
 		return x.Replyable
+	}
+	return nil
+}
+
+func (x *WindowSummary) GetMarked() []string {
+	if x != nil {
+		return x.Marked
 	}
 	return nil
 }
@@ -1207,10 +1218,11 @@ const file_api_v1_chat_proto_rawDesc = "" +
 	"\aoutcome\"\x0f\n" +
 	"\rWindowReceipt\"?\n" +
 	"\rWindowPending\x12.\n" +
-	"\x0eretry_after_ms\x18\x01 \x01(\rB\b\xbaH\x05*\x03(\xe8\aR\fretryAfterMs\"O\n" +
+	"\x0eretry_after_ms\x18\x01 \x01(\rB\b\xbaH\x05*\x03(\xe8\aR\fretryAfterMs\"m\n" +
 	"\rWindowSummary\x12\x1a\n" +
 	"\bmemories\x18\x01 \x01(\rR\bmemories\x12\"\n" +
-	"\treplyable\x18\x02 \x03(\tB\x04\x88\xb5\x18\x02R\treplyable\"~\n" +
+	"\treplyable\x18\x02 \x03(\tB\x04\x88\xb5\x18\x02R\treplyable\x12\x1c\n" +
+	"\x06marked\x18\x03 \x03(\tB\x04\x88\xb5\x18\x02R\x06marked\"~\n" +
 	"\x14RegisterChatsRequest\x129\n" +
 	"\x05chats\x18\x01 \x03(\v2\x16.api.v1.RegisteredChatB\v\xbaH\b\x92\x01\x05\b\x01\x10\xe8\aR\x05chats\x12+\n" +
 	"\n" +
