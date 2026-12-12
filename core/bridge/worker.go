@@ -101,12 +101,13 @@ func (c *Connector) wakeOutboxWorkers(ctx context.Context, login networkid.UserL
 }
 
 // workerCommand is a chat's command its worker hands over: a send, with what its row sends, or the user's reaction or
-// their taking one back.
+// their taking one back. A taking back that finds no reaction of the user's to take back has nothing to take back.
 type workerCommand struct {
-	id       string
-	kind     corev1.CommandKind
-	send     coredb.ReadClaimedSendRow
-	reaction storedReaction
+	id                string
+	kind              corev1.CommandKind
+	send              coredb.ReadClaimedSendRow
+	reaction          storedReaction
+	nothingToTakeBack bool
 }
 
 // sendChat hands a chat's commands over one at a time, in the order they were claimed, each once the one before it is
@@ -157,30 +158,26 @@ func (c *Connector) takeChatCommand(ctx context.Context, worker *chatWorker) (wo
 	}
 	pending, waiting := store.ReadOutboxStatuses()
 	err := c.store.Write(ctx, func(q *coredb.Queries) error {
-		for {
-			next, err := q.FindNextChatCommand(ctx, coredb.FindNextChatCommandParams{ChatID: worker.chat,
-				Read: corev1.CommandKind_COMMAND_KIND_READ, Waiting: waiting, Pending: pending})
-			if errors.Is(err, sql.ErrNoRows) {
-				// Commits what takeReaction let go on the way.
-				command = workerCommand{}
-				return nil
-			} else if err != nil {
-				return err
-			}
-			command = workerCommand{id: next.CommandID, kind: next.Kind}
-			taken := true
-			if next.Kind == corev1.CommandKind_COMMAND_KIND_SEND {
-				command.send, err = q.ReadClaimedSend(ctx, next.MessageRowid.Int64)
-			} else {
-				command.reaction, taken, err = takeReaction(ctx, q, worker.chat, next)
-			}
-			if err != nil {
-				return err
-			} else if taken {
-				return q.BeginCommandHandOver(ctx, coredb.BeginCommandHandOverParams{CommandID: next.CommandID,
-					Pending: pending, Waiting: waiting})
-			}
+		next, err := q.FindNextChatCommand(ctx, coredb.FindNextChatCommandParams{ChatID: worker.chat,
+			Read: corev1.CommandKind_COMMAND_KIND_READ, Waiting: waiting, Pending: pending})
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil
+		} else if err != nil {
+			return err
 		}
+		command = workerCommand{id: next.CommandID, kind: next.Kind}
+		if next.Kind == corev1.CommandKind_COMMAND_KIND_SEND {
+			command.send, err = q.ReadClaimedSend(ctx, next.MessageRowid.Int64)
+		} else {
+			var found bool
+			command.reaction, found, err = takeReaction(ctx, q, worker.chat, next)
+			command.nothingToTakeBack = !found
+		}
+		if err != nil {
+			return err
+		}
+		return q.BeginCommandHandOver(ctx, coredb.BeginCommandHandOverParams{CommandID: next.CommandID,
+			Pending: pending, Waiting: waiting})
 	})
 	if err != nil {
 		c.log.ErrorContext(ctx, "a claimed command could not be picked up", logging.Attr.LogErrClass(err))

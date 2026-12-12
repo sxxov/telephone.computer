@@ -67,9 +67,10 @@ func (c *Connector) claimReaction(ctx context.Context, what string, chat int64, 
 	return nil
 }
 
-// takeReaction returns the reaction command next to hand over, and true; or false once it lets go a taking back that
-// finds no reaction of the user's with its emoji to take back, as none reached the network, and nothing goes. A taking
-// back names the row it finds, as the network keys it, in its event, for its outcome to delete.
+// takeReaction returns the reaction command next to hand over, and whether there is a reaction to hand over: false for
+// a taking back that finds no reaction of the user's with its emoji to take back, as none reached the network, which
+// sendReaction lets go. A taking back names the row it finds, as the network keys it, in its event, for its outcome to
+// delete.
 func takeReaction(ctx context.Context, q *coredb.Queries, chat int64, next coredb.FindNextChatCommandRow) (
 	storedReaction, bool, error,
 ) {
@@ -83,7 +84,7 @@ func takeReaction(ctx context.Context, q *coredb.Queries, chat int64, next cored
 	own, err := q.FindOwnReaction(ctx, coredb.FindOwnReactionParams{ChatID: chat, SourceID: reaction.Message,
 		Emoji: reaction.Emoji})
 	if errors.Is(err, sql.ErrNoRows) {
-		return reaction, false, q.ReleaseCommand(ctx, next.CommandID)
+		return reaction, false, nil
 	} else if err != nil {
 		return reaction, false, err
 	}
@@ -99,9 +100,13 @@ func takeReaction(ctx context.Context, q *coredb.Queries, chat int64, next cored
 // sendReaction hands a reaction command over as the Matrix event a client sends for it, under its command id: the
 // reaction to its part's event, or the redaction of the event bridgev2 keeps the reaction under. Its outcome is written
 // when its status comes (writeReactionOutcome). One bridgev2 took no action on is let go, and the timeline stops
-// drawing it; one cut off waits for the next wake, as handing it over again is harmless.
+// drawing it; one cut off waits for the next wake, as handing it over again is harmless. A taking back with nothing to
+// take back goes without a hand-over.
 func (c *Connector) sendReaction(ctx context.Context, chat int64, command workerCommand, attempt *workerAttempt,
 ) workerSendResult {
+	if command.nothingToTakeBack {
+		return c.releaseTakingBack(ctx, command.id)
+	}
 	reaction := command.reaction
 	evt := &event.Event{ID: id.EventID(command.id), RoomID: formatChatRoomID(chat), Timestamp: reaction.At}
 	if command.kind == corev1.CommandKind_COMMAND_KIND_REACT {
@@ -131,6 +136,23 @@ func (c *Connector) sendReaction(ctx context.Context, chat int64, command worker
 	}
 	if err != nil {
 		c.log.ErrorContext(ctx, "a reaction's hand-over could not be settled", logging.Attr.LogErrClass(err))
+		return workerSendUnrecorded
+	}
+	return workerSendSettled
+}
+
+// releaseTakingBack lets go the user's taking back of a reaction that never reached the network. It erases, as the
+// taking back of one that did does (writeReactionOutcome's caller): the user took the emoji back, so neither its
+// command nor the refused reaction's stays in the WAL. A separate transaction from the hand-over's, so the WAL's
+// truncation runs outside the workers' lock; a kill between the two leaves the command for the next wake to let go.
+func (c *Connector) releaseTakingBack(ctx context.Context, command string) workerSendResult {
+	ctx = context.WithoutCancel(ctx)
+	err := c.erase(ctx, "let go a taking back", func(q *coredb.Queries) error {
+		return q.ReleaseCommand(ctx, command)
+	})
+	if err != nil {
+		c.log.ErrorContext(ctx, "a taking back with nothing to take back was not let go",
+			logging.Attr.LogErrClass(err))
 		return workerSendUnrecorded
 	}
 	return workerSendSettled

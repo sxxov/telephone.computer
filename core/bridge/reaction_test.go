@@ -3,6 +3,7 @@ package bridge
 import (
 	"context"
 	"errors"
+	"path/filepath"
 	"reflect"
 	"testing"
 	"testing/synctest"
@@ -13,7 +14,9 @@ import (
 
 	corev1 "telephone.computer/core/api/gen/core/v1"
 	"telephone.computer/core/harness/network"
+	"telephone.computer/core/store"
 	coredb "telephone.computer/core/store/gen"
+	"telephone.computer/shared/harness/sink"
 )
 
 // reactFromApp is the user reacting with emoji to m1 from this device at their nth time, through the outbox's door.
@@ -249,6 +252,58 @@ func TestAReactionBridgev2RefusesLeavesTheOutbox(t *testing.T) {
 		if want := []coredb.Reaction{expectReactionRow(alice, 2, "", "😂")}; err != nil ||
 			!reflect.DeepEqual(got.reactions, want) {
 			t.Errorf("reactions %+v (%v), want alice's alone", got.reactions, err)
+		}
+	})
+}
+
+// The user taking back a reaction the network never had, as it refused it, leaves the emoji in neither core.sqlite
+// nor its WAL, with the file open throughout: taking a reaction back deletes it, whether or not it reached the network.
+// The WAL holds the emoji first, so the scan is seen to find it.
+func TestTakingBackAReactionTheNetworkNeverHadLeavesNoCopyOfIt(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		path := filepath.Join(t.TempDir(), "core.sqlite")
+		s, err := store.Open(t.Context(), path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() {
+			if err := s.Close(); err != nil {
+				t.Error(err)
+			}
+		})
+		b, err := start(t.Context(), s, network.Database.Open(t), &world{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(b.bridge.Stop)
+		if err := b.send(makeMessage(dm, "m1", alice, 1, makeText("hi"))); err != nil {
+			t.Fatal(err)
+		}
+		chat, err := b.readChatRows(t.Context(), dm)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := b.matrix.ReactViaOutbox(t.Context(), chat.chat.ID, OutboxPart{Message: "m9"}, sink.Sentinel,
+			deriveEventTime(2)); err != nil {
+			t.Fatal(err)
+		}
+		synctest.Wait()
+		if _, held, err := sink.FindSentinelInFile(path + "-wal"); err != nil || !held {
+			t.Fatalf("the WAL holds none of the emoji to begin with (%v)", err)
+		}
+		if err := b.matrix.UnreactViaOutbox(t.Context(), chat.chat.ID, OutboxPart{Message: "m9"}, sink.Sentinel,
+			deriveEventTime(3)); err != nil {
+			t.Fatal(err)
+		}
+		synctest.Wait()
+		if left, err := b.readReactionCommands(t.Context()); err != nil || len(left) > 0 {
+			t.Errorf("the outbox holds reaction commands %v (%v), want none", left, err)
+		}
+		for _, p := range []string{path, path + "-wal"} {
+			if form, held, err := sink.FindSentinelInFile(p); err != nil || held {
+				t.Errorf("once taken back, %s holds the emoji (%s), %v", filepath.Base(p), form, err)
+			}
 		}
 	})
 }
