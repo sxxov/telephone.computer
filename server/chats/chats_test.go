@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"sync"
 	"testing"
 	"testing/synctest"
@@ -192,13 +193,15 @@ func (h *host) isCommitted(t testing.TB) bool {
 	return at > 0
 }
 
-// checkSummarised fails t unless res is the test window's: one memory, its message replyable, with the receipt or not.
+// checkSummarised fails t unless res is the test window's: one memory, its message replyable and marked, with the
+// receipt or not.
 func checkSummarised(t testing.TB, res *apiv1.UploadWindowResponse, err error, receipt bool) {
-	if err != nil || res.GetSummary().GetMemories() != 1 || len(res.GetSummary().GetReplyable()) != 1 ||
-		res.GetSummary().GetReplyable()[0] != "m1" || (res.GetReceipt() != nil) != receipt ||
+	made := res.GetSummary()
+	if err != nil || made.GetMemories() != 1 || !slices.Equal(made.GetReplyable(), []string{"m1"}) ||
+		!slices.Equal(made.GetMarked(), []string{"m1"}) || (res.GetReceipt() != nil) != receipt ||
 		(!receipt && res.GetPending().GetRetryAfterMs() < apiv1.WindowPending_RetryAfterMsGte) {
-		t.Errorf("UploadWindow = %v, %v; want one memory, m1 replyable, and the receipt %v (else a retry the schema allows)",
-			res, err, receipt)
+		t.Errorf("UploadWindow = %v, %v; want one memory, m1 replyable and marked, and the receipt %v (else a retry the "+
+			"schema allows)", res, err, receipt)
 	}
 }
 
