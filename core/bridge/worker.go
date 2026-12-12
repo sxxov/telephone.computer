@@ -200,12 +200,12 @@ func (c *Connector) parkChatCommands(ctx context.Context, worker *chatWorker) {
 	delete(c.workers.chats, worker.chat)
 	ctx = context.WithoutCancel(ctx)
 	pending, waiting := store.ReadOutboxStatuses()
-	err := c.write(ctx, "park sends", func(q *coredb.Queries) error {
+	err := c.write(ctx, "park commands", func(q *coredb.Queries) error {
 		return q.WaitQueuedChatCommands(ctx, coredb.WaitQueuedChatCommandsParams{ChatID: worker.chat, Pending: pending,
 			Waiting: waiting})
 	})
 	if err != nil {
-		c.log.ErrorContext(ctx, "queued sends could not be parked", logging.Attr.LogErrClass(err))
+		c.log.ErrorContext(ctx, "queued commands could not be parked", logging.Attr.LogErrClass(err))
 	}
 }
 
@@ -299,12 +299,12 @@ func (c *Connector) settleClaim(ctx context.Context, rowid int64, result workerS
 func (c *Connector) finishWorkerSend(command id.EventID, result workerSendResult) {
 	c.workers.Lock()
 	defer c.workers.Unlock()
-	completeSendAttempt(c.workers.attempts[command], result)
+	completeWorkerAttempt(c.workers.attempts[command], result)
 }
 
 func (c *Connector) notifyChatWorkerOfInterruption(chat int64) {
 	if worker := c.workers.chats[chat]; worker != nil {
-		completeSendAttempt(worker.attempt, workerSendInterrupted)
+		completeWorkerAttempt(worker.attempt, workerSendInterrupted)
 	}
 }
 
@@ -313,7 +313,7 @@ func (c *Connector) removeChatWorker(chat int64) {
 	delete(c.workers.chats, chat)
 }
 
-func completeSendAttempt(attempt *workerAttempt, result workerSendResult) {
+func completeWorkerAttempt(attempt *workerAttempt, result workerSendResult) {
 	if attempt != nil {
 		select {
 		case attempt.result <- result:

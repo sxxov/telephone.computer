@@ -284,49 +284,6 @@ func (c *Connector) SendMessageStatus(ctx context.Context, ms *bridgev2.MessageS
 	}
 }
 
-// writeCommandOutcome writes what bridgev2's status ms says became of the outbox's command, and returns how its
-// hand-over ended for the chat's worker. A command the outbox no longer holds, as its chat was erased, takes nothing.
-func (c *Connector) writeCommandOutcome(ctx context.Context, command id.EventID, ms *bridgev2.MessageStatus,
-	named id.EventID,
-) workerSendResult {
-	var found coredb.FindCommandRow
-	err := c.store.Read(ctx, func(q *coredb.Queries) (err error) {
-		found, err = q.FindCommand(ctx, string(command))
-		return err
-	})
-	if errors.Is(err, sql.ErrNoRows) {
-		return workerSendSettled
-	}
-	result := workerSendSettled
-	if err == nil && found.Kind == corev1.CommandKind_COMMAND_KIND_SEND {
-		err = c.commitThenDeleteStaged(ctx, c.write, "send status", func(q *coredb.Queries) ([]string, error) {
-			staged, waits, err := writeSendOutcome(ctx, q, command, ms, named)
-			if waits {
-				result = workerSendWaiting
-			}
-			return []string{staged}, err
-		})
-	} else if err == nil {
-		// Taking a reaction back deletes its row, which an erase leaves in no WAL.
-		commit := c.write
-		if found.Kind == corev1.CommandKind_COMMAND_KIND_UNREACT {
-			commit = c.erase
-		}
-		err = commit(ctx, "reaction status", func(q *coredb.Queries) error {
-			waits, err := writeReactionOutcome(ctx, q, string(command), found, ms, named)
-			if waits {
-				result = workerSendWaiting
-			}
-			return err
-		})
-	}
-	if err != nil {
-		c.log.ErrorContext(ctx, "a command's outcome was not recorded", logging.Attr.LogErrClass(err))
-		return workerSendUnrecorded
-	}
-	return result
-}
-
 var (
 	// errNotQueued is an event bridgev2 took no action on, such as one for a room it holds no portal of.
 	errNotQueued = errors.New("bridgev2 ignored the event")
