@@ -116,6 +116,14 @@ now links a second account by pairing code (6ad3027ed), which the two-account te
 
 ## What is wrong
 
+- **V2-177: the account read model has no link order.** `ReadAccount` assigns `account.id` on the first
+  Matrix-side write. A complete link only publishes its `ObserveLink` row, and bridgev2 drains each login's
+  status queue independently. An L1 probe completed two links before either report reached the Matrix side:
+  `core.sqlite` held zero accounts. Delivering the second login's first status before the first produced row
+  IDs `[2, 1]` in link order. `ListAccounts` over those rows cannot fulfill the order specified by
+  `AccountService.ObserveSyncStatus`. Decide where to persist link completion order and how to order existing
+  accounts, or explicitly define the API's order as the read model's first observation.
+
 **Linking**
 - **A person cannot link at all.**
   - No app draws a step, and neither app starts a core. Everything is proven only against a fake.
@@ -507,6 +515,47 @@ now links a second account by pairing code (6ad3027ed), which the two-account te
   - Chief architect: `core/store/store.go` `Store.DeleteAccount` (erase an unlinked account's row, chats and
     messages) has no product caller, only tests; check what unlink runs in its place, then call it from there or
     remove it.
+- From slice 6 (V2-176, 2026-12-12), built as ruled: `lifecycle.RestartBridge(ctx, closeLinks, drop)`. The security
+  review's fixes are in.
+  - The upstream start/stop race is fixed by carried patch `third_party/patches/maunium.net/go/mautrix/0006`.
+    - The race: bridgev2's `RunBackfillQueue` and `DisappearLoop.Start` armed their stop inside the goroutine, so a
+      `Stop` that came first was lost.
+    - Each loop now checks `IsStopping` once armed. Sending its PR is the owner's (O-2).
+  - When a drop runs:
+    - `Unlink` drops whenever the bridge holds no login, so a retry drops again.
+    - `Start` removes the file before Open when core.sqlite holds no account on the network. This closes a kill
+      between the erase and the drop, a failed drop, and a late link a cancel unlinked.
+    - Its cost: a login whose first state had not reached core.sqlite when the app died goes with the file, and is
+      linked again.
+  - What a restart touches:
+    - `RestartBridge` unloads both pointers before `closeLinks`.
+    - `StartLink` registers a run only while its bridge is still the loaded one, checked under `runs.mu`.
+    - Unlinks run one at a time on a channel lock.
+    - The staged-file sweep runs once per core, in `Start`; `Connector.Start` does nothing.
+  - Under `-race`, the linking flows report races on process-wide globals that every bridge's open and first connect
+    write: `store.DeviceProps` in mautrix-whatsapp's `Init`, libsignal's logger and `store.SetWAVersion`.
+    - Parallel tests open bridges at once, and `main` shows the same class.
+    - A restart opens one more bridge, which raises the count. No race is on one connector instance's own fields.
+  - Connector reuse. The restart builds the new bridge over the same `bridge.Network.Connector` instance.
+    - mautrix-whatsapp's `Init` resets every per-bridge field. Its `firstClientConnectOnce` stays spent, though.
+    - So after a restart, the media-edit cache's expiry loop never starts again, which costs memory only.
+    - The WA version is not written into the new file either, until the next process.
+    - Ending it needs `bridge.Network` to build its connector per `Open`. That touches every network package and
+      test that builds a `Network`.
+  - For slice 18b, which restarts without the drop: `ObserveChat` binds the old Matrix side's `ReadTyping` for the
+    stream's life (`core/chat/chat.go`).
+    - An open conversation then reads typing from the stopped side until it reopens.
+    - The restart must wake streams once the new side is stored.
+  - Erase residue. `os.Remove` unlinks the file, and secure_delete does not reach it. The ghost names stay in the
+    freed blocks until the flash reuses them:
+    - Android's file-based encryption keys per user, so nothing discards them earlier.
+    - iOS keys each file, so removing it discards them.
+  - The fake phone links every companion of an account as one device. To let the same handset relink,
+    `core/harness/phone/companion.go` forgets the old identity.
+    - The review asked for a fresh device number per link instead.
+    - Not done: the phone reads `p.lid` both under `p.mu` (`makePairSuccess`) and outside it (`FindCompanion`), so
+      numbering each link anew needs the phone's LID guarded first. A first link would keep device 1, so no recorded
+      case moves.
 
 ## Slices
 
