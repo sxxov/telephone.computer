@@ -450,8 +450,8 @@ func (l *Service) returnTurn() { <-l.turn }
 // Each account's waiting sends go once its connection is proved: by the probe that passed, or by a probe of the new
 // connection (wakeProvedOutboxes), within probeDeadline of the connect, or within what is left of the failed probe's
 // deadline after a reset: Android sends ON_STOP's Background only once Foreground answers, and stopBound leaves room
-// for one probe ahead of it. It returns once every probe has passed or the reset is done. While the OS reports no network it probes nothing: NetworkChanged resets the connections once the
-// network returns.
+// for one probe ahead of it. It returns once every probe has passed or the reset is done. While the OS reports no
+// network it probes nothing: NetworkChanged resets the connections once the network returns.
 func (l *Service) Foreground(ctx context.Context, _ *corev1.ForegroundRequest) (*corev1.ForegroundResponse, error) {
 	l.countSentUnlessTracked(ctx, true)
 	l.takeTurn(context.Background())
@@ -459,7 +459,7 @@ func (l *Service) Foreground(ctx context.Context, _ *corev1.ForegroundRequest) (
 	l.foreground = true
 	l.startWindowUploads(ctx)
 	l.startSearchRebuild(ctx)
-	probed := time.Now().Add(probeDeadline)
+	probesEnd := time.Now().Add(probeDeadline)
 	switch {
 	case !l.connected:
 		l.connected = true
@@ -468,8 +468,8 @@ func (l *Service) Foreground(ctx context.Context, _ *corev1.ForegroundRequest) (
 		l.wakeProvedOutboxes(ctx, time.Now().Add(probeDeadline))
 	case l.offline:
 		// NetworkChanged resets the connections, and wakes the sends, once the network returns.
-	case l.probeAccounts(ctx, probed):
-		l.resetConnectionsThenWakeOutboxes(ctx, probed)
+	case l.probeAccounts(ctx, probesEnd):
+		l.resetConnectionsThenWakeOutboxes(ctx, probesEnd)
 	default:
 		l.visitAccounts(func(ul *bridgev2.UserLogin) { l.wakeOutbox(ctx, ul) })
 	}
@@ -671,8 +671,8 @@ func (l *Service) makePreemptible(ctx context.Context, sent uint64, until time.T
 // NetworkChanged records the device's connectivity. Offline, the outbox holds every account's sends, which a connection
 // with no network would fail. Back online in the foreground, it resets every connection at once, since a connection
 // made on the old network is dead, and the sends go once the new connections are proved within probeDeadline
-// (resetConnectionsThenWakeOutboxes); and it
-// kicks the upload loop: each window a failed upload holds back uploads at once.
+// (resetConnectionsThenWakeOutboxes); and it kicks the upload loop: each window a failed upload holds back uploads at
+// once.
 func (l *Service) NetworkChanged(ctx context.Context, req *corev1.NetworkChangedRequest,
 ) (*corev1.NetworkChangedResponse, error) {
 	l.takeTurn(context.Background())
