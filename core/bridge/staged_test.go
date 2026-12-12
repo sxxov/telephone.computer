@@ -28,10 +28,11 @@ import (
 	"telephone.computer/shared/harness/sink"
 )
 
-// A restart lets go the staged file of each send it lets go: of one whose dispatch had begun when the process died,
-// whose row then names no file, and any file no send names, such as one staged for a send the process died before
-// writing. A send waiting for its login to connect keeps its file and its row's URL, and goes with them once it does.
-func TestARestartLetsGoTheFilesOfTheSendsItLetsGo(t *testing.T) {
+// The sweep as a core starts again after its process died lets go the staged file of each send the reopened bridge
+// lets go: of one whose dispatch had begun when the process died, whose row then names no file, and any file no send
+// names, such as one staged for a send the process died before writing. A send waiting for its login to connect keeps
+// its file and its row's URL, and goes with them once it does.
+func TestTheSweepAfterADeathLetsGoTheFilesOfTheSendsItLetsGo(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
 	media := filepath.Join(dir, "sending")
