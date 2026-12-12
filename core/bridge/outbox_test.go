@@ -844,9 +844,7 @@ func TestAFileSendLeavingTheOutboxDeletesItsStagedFile(t *testing.T) {
 			t.Parallel()
 			synctest.Test(t, func(t *testing.T) {
 				media := t.TempDir()
-				photos := event.RoomFeatures{File: event.FileFeatureMap{event.MsgImage: {
-					MimeTypes: map[string]event.CapabilitySupportLevel{"image/jpeg": event.CapLevelFullySupported},
-				}}}
+				photos := makePhotoFeatures()
 				n := &world{features: photos, media: media, send: func(*bridgev2.MatrixMessage) (
 					*bridgev2.MatrixMessageResponse, error,
 				) {

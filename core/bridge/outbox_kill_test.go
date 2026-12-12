@@ -101,8 +101,7 @@ func TestASendTheProcessDiedBeforeHandingOverWaitsThenGoesOnce(t *testing.T) {
 	t.Parallel()
 	dir := killer.MakeParentDir(t)
 	media := filepath.Join(dir, "sending")
-	photos := event.RoomFeatures{File: event.FileFeatureMap{event.MsgImage: {
-		MimeTypes: map[string]event.CapabilitySupportLevel{"image/jpeg": event.CapLevelFullySupported}}}}
+	photos := makePhotoFeatures()
 	killer.Crash(t, dir, func(t testing.TB, dir string) {
 		media := filepath.Join(dir, "sending")
 		if err := os.Mkdir(media, 0o700); err != nil {

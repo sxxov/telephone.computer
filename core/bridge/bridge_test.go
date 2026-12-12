@@ -90,6 +90,13 @@ var (
 )
 
 // client is a login's client of the test network.
+// makePhotoFeatures returns a chat's features that take a JPEG photo, fresh for each case: its map holds pointers.
+func makePhotoFeatures() event.RoomFeatures {
+	return event.RoomFeatures{File: event.FileFeatureMap{event.MsgImage: {
+		MimeTypes: map[string]event.CapabilitySupportLevel{"image/jpeg": event.CapLevelFullySupported},
+	}}}
+}
+
 type client struct{ n *world }
 
 func (c client) Connect(context.Context) {}

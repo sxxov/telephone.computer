@@ -48,8 +48,7 @@ func TestTheSweepAfterADeathLetsGoTheFilesOfTheSendsItLetsGo(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		n := &world{media: media, features: event.RoomFeatures{File: event.FileFeatureMap{event.MsgImage: {
-			MimeTypes: map[string]event.CapabilitySupportLevel{"image/jpeg": event.CapLevelFullySupported}}}}}
+		n := &world{media: media, features: makePhotoFeatures()}
 		n.send = func(*bridgev2.MatrixMessage) (*bridgev2.MatrixMessageResponse, error) {
 			return &bridgev2.MatrixMessageResponse{DB: &database.Message{ID: "s1", SenderID: me.Sender,
 				Timestamp: deriveEventTime(9)}}, nil
@@ -190,9 +189,7 @@ func TestAFileIsStagedUnderANameOfItsOwn(t *testing.T) {
 func TestAStagedFileGoesWithOneSend(t *testing.T) {
 	t.Parallel()
 	media := t.TempDir()
-	photos := event.RoomFeatures{File: event.FileFeatureMap{event.MsgImage: {
-		MimeTypes: map[string]event.CapabilitySupportLevel{"image/jpeg": event.CapLevelFullySupported},
-	}}}
+	photos := makePhotoFeatures()
 	n := &world{features: photos, media: media}
 	b, err := start(t.Context(), coreSQLite.Open(t), network.Database.Open(t), n)
 	if err != nil {
@@ -266,9 +263,7 @@ func TestAFileSendWhoseWriteFailsDeletesTheFileItTook(t *testing.T) {
 func TestASendNamingTheFileOfASendLeavingTheOutboxIsRefused(t *testing.T) {
 	t.Parallel()
 	media := t.TempDir()
-	photos := event.RoomFeatures{File: event.FileFeatureMap{event.MsgImage: {
-		MimeTypes: map[string]event.CapabilitySupportLevel{"image/jpeg": event.CapLevelFullySupported},
-	}}}
+	photos := makePhotoFeatures()
 	n := &world{features: photos, media: media}
 	b, err := start(t.Context(), coreSQLite.Open(t), network.Database.Open(t), n)
 	if err != nil {
@@ -320,9 +315,7 @@ func TestAStagedFileIsTakenByOneOfTwoRacingSends(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		media := t.TempDir()
-		photos := event.RoomFeatures{File: event.FileFeatureMap{event.MsgImage: {
-			MimeTypes: map[string]event.CapabilitySupportLevel{"image/jpeg": event.CapLevelFullySupported},
-		}}}
+		photos := makePhotoFeatures()
 		var b *bridged
 		var read [][]byte
 		n := &world{features: photos, media: media, send: func(msg *bridgev2.MatrixMessage) (
@@ -392,9 +385,7 @@ func TestAStagedFileIsTakenByOneOfTwoRacingSends(t *testing.T) {
 func TestAnErasedChatTakesItsSendsFiles(t *testing.T) {
 	t.Parallel()
 	media := t.TempDir()
-	photos := event.RoomFeatures{File: event.FileFeatureMap{event.MsgImage: {
-		MimeTypes: map[string]event.CapabilitySupportLevel{"image/jpeg": event.CapLevelFullySupported},
-	}}}
+	photos := makePhotoFeatures()
 	n := &world{features: photos, media: media}
 	b, err := start(t.Context(), coreSQLite.Open(t), network.Database.Open(t), n)
 	if err != nil {
@@ -446,9 +437,7 @@ func TestAnErasedChatTakesItsSendsFiles(t *testing.T) {
 func TestAnUnlinkedAccountsChatLeavesItsRowsToTheAccountsErase(t *testing.T) {
 	t.Parallel()
 	media := t.TempDir()
-	photos := event.RoomFeatures{File: event.FileFeatureMap{event.MsgImage: {
-		MimeTypes: map[string]event.CapabilitySupportLevel{"image/jpeg": event.CapLevelFullySupported},
-	}}}
+	photos := makePhotoFeatures()
 	n := &world{features: photos, media: media}
 	b, err := start(t.Context(), coreSQLite.Open(t), network.Database.Open(t), n)
 	if err != nil {

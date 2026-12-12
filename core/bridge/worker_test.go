@@ -69,10 +69,8 @@ func TestStoppingAnOutboxSettlesItsBackgroundedSendAndParksTheRest(t *testing.T)
 		var room id.RoomID
 		media := t.TempDir()
 		n := &world{
-			media: media,
-			features: event.RoomFeatures{File: event.FileFeatureMap{event.MsgImage: {
-				MimeTypes: map[string]event.CapabilitySupportLevel{"image/jpeg": event.CapLevelFullySupported},
-			}}},
+			media:    media,
+			features: makePhotoFeatures(),
 			send: func(msg *bridgev2.MatrixMessage) (*bridgev2.MatrixMessageResponse, error) {
 				if msg.Content.Body == second {
 					t.Error("the second send reached the network before the first was settled")
@@ -154,10 +152,8 @@ func TestATombstonedChatsInterruptedSendLosesItsStagedFile(t *testing.T) {
 		defer close(upload)
 		var room id.RoomID
 		b, err := start(t.Context(), coreSQLite.Open(t), network.Database.Open(t), &world{
-			media: media,
-			features: event.RoomFeatures{File: event.FileFeatureMap{event.MsgImage: {
-				MimeTypes: map[string]event.CapabilitySupportLevel{"image/jpeg": event.CapLevelFullySupported},
-			}}},
+			media:    media,
+			features: makePhotoFeatures(),
 			send: func(msg *bridgev2.MatrixMessage) (*bridgev2.MatrixMessageResponse, error) {
 				room = msg.Event.RoomID
 				<-upload

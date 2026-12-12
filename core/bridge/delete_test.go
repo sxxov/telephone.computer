@@ -85,9 +85,7 @@ func TestASendTheNetworkNeverTookIsDeletedForMeOnceTheOutboxLetsItGo(t *testing.
 	t.Parallel()
 	ctx := t.Context()
 	media := t.TempDir()
-	photos := event.RoomFeatures{File: event.FileFeatureMap{event.MsgImage: {
-		MimeTypes: map[string]event.CapabilitySupportLevel{"image/jpeg": event.CapLevelFullySupported},
-	}}}
+	photos := makePhotoFeatures()
 	n := &world{features: photos, media: media}
 	b, err := start(ctx, coreSQLite.Open(t), network.Database.Open(t), n)
 	if err != nil {
