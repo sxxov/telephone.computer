@@ -19,12 +19,12 @@ private const val OPUS_RATE = 48_000
 private const val VOICE_BIT_RATE_PER_CHANNEL = 32_000
 private const val AAC_BIT_RATE_PER_CHANNEL = 96_000
 
-internal fun prepareAudio(
+internal fun Outputs.prepareAudio(
     source: File,
     sourceMime: String?,
     accepts: Accepts,
-    waveformBars: Int?,
-    outputs: Outputs,
+    asVoice: Boolean,
+    previews: Previews,
 ): Preparation =
     readMedia(source) { media ->
         val index = media.findTrack("audio") ?: return@readMedia Preparation.Refused(Refusal.NOT_CONVERTIBLE)
@@ -38,52 +38,43 @@ internal fun prepareAudio(
         media.selectTrack(index)
         val track = Track(media, format)
         val acceptedSource = chooseAudioMime(sourceMime, format, accepts)
-        val waveform = waveformBars?.let { Waveform(it, durationUs) }
         if (acceptedSource == null) {
-            prepareOpus(track, accepts, durationMs, waveform, outputs)
+            prepareOpus(track, accepts, asVoice, previews, durationUs)
         } else {
-            copyAudio(source, acceptedSource, accepts, outputs).let { file ->
-                if (file == null) {
-                    Preparation.Refused(Refusal.TOO_LARGE)
-                } else {
-                    if (waveform != null) decodePcm(media, format, outputs::checkActive, waveform::measure)
-                    describeAudio(file, acceptedSource, durationMs, waveform)
-                }
-            }
+            val file =
+                copyAudio(source, acceptedSource, accepts) ?: return@readMedia Preparation.Refused(Refusal.TOO_LARGE)
+            val waveform = if (asVoice) Waveform(previews.waveformBars, durationUs) else null
+            if (waveform != null) decodePcm(media, format, checkActive, waveform::measure)
+            describeAudio(file, acceptedSource, durationMs, waveform)
         }
     } ?: Preparation.Refused(Refusal.NOT_CONVERTIBLE)
 
-private fun copyAudio(
+private fun Outputs.copyAudio(
     source: File,
     mime: String,
     accepts: Accepts,
-    outputs: Outputs,
 ): File? {
     if (source.length() > accepts.maxBytes) return null
     val extension = MimeTypeMap.getSingleton().getExtensionFromMimeType(mime.substringBefore(';')) ?: "audio"
-    val file = outputs.createFile(extension)
-    val fits =
-        source.inputStream().use { input ->
-            file.outputStream().use { copyBytes(input, it, accepts.maxBytes, outputs::checkActive) }
-        }
-    return file.takeIf { fits }
+    return source.inputStream().use { input -> copyFile(input, extension, accepts.maxBytes) }
 }
 
-private fun prepareOpus(
+private fun Outputs.prepareOpus(
     track: Track,
     accepts: Accepts,
-    durationMs: Long,
-    waveform: Waveform?,
-    outputs: Outputs,
+    asVoice: Boolean,
+    previews: Previews,
+    durationUs: Long,
 ): Preparation {
-    if (waveform == null || !accepts.admits(OGG_OPUS)) {
+    if (!asVoice || !accepts.admits(OGG_OPUS)) {
         return Preparation.Refused(Refusal.NOT_CONVERTIBLE)
     }
-    val file = writeOpus(track, waveform, outputs)
+    val waveform = Waveform(previews.waveformBars, durationUs)
+    val file = writeOpus(track, waveform, this)
     return when {
         file == null -> Preparation.Refused(Refusal.NOT_CONVERTIBLE)
         file.length() > accepts.maxBytes -> Preparation.Refused(Refusal.TOO_LARGE)
-        else -> describeAudio(file, OGG_OPUS, durationMs, waveform)
+        else -> describeAudio(file, OGG_OPUS, durationUs / MICROS_PER_MILLI, waveform)
     }
 }
 
@@ -131,7 +122,7 @@ private fun writeOpus(
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q || channels !in 1..2) return null
     val target = MediaFormat.createAudioFormat(MediaFormat.MIMETYPE_AUDIO_OPUS, OPUS_RATE, channels)
     target.setInteger(MediaFormat.KEY_BIT_RATE, VOICE_BIT_RATE_PER_CHANNEL * channels)
-    return writeAudio(source, AudioEncoder(target, "ogg", MediaMuxer.OutputFormat.MUXER_OUTPUT_OGG), outputs, waveform)
+    return writeAudio(source, AudioTarget(target, "ogg", MediaMuxer.OutputFormat.MUXER_OUTPUT_OGG), outputs, waveform)
 }
 
 internal fun writeAac(
@@ -143,10 +134,10 @@ internal fun writeAac(
     val target = MediaFormat.createAudioFormat(MediaFormat.MIMETYPE_AUDIO_AAC, sampleRate, channels)
     target.setInteger(MediaFormat.KEY_BIT_RATE, AAC_BIT_RATE_PER_CHANNEL * channels)
     target.setInteger(MediaFormat.KEY_AAC_PROFILE, MediaCodecInfo.CodecProfileLevel.AACObjectLC)
-    return writeAudio(source, AudioEncoder(target, "m4a", MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4), outputs)
+    return writeAudio(source, AudioTarget(target, "m4a", MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4), outputs)
 }
 
-private class AudioEncoder(
+private class AudioTarget(
     val format: MediaFormat,
     val extension: String,
     val container: Int,
@@ -154,7 +145,7 @@ private class AudioEncoder(
 
 private fun writeAudio(
     source: Track,
-    target: AudioEncoder,
+    target: AudioTarget,
     outputs: Outputs,
     waveform: Waveform? = null,
 ): File? {
@@ -165,9 +156,9 @@ private fun writeAudio(
     MediaCodec.createByCodecName(encoder).useCodec { codec ->
         codec.configure(format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
         codec.start()
-        MuxedTrack(file, target.container).use { muxer ->
+        Muxer(file, target.container).use { muxer ->
             val encoded = EncodedSamples(codec, muxer)
-            writePcm(source, PcmWriter(encoded, pcm, outputs::checkActive), pcm, outputs::checkActive, waveform)
+            writePcm(source, PcmWriter(encoded, pcm, outputs.checkActive), pcm, outputs.checkActive, waveform)
             muxer.finish()
         }
     }

@@ -62,20 +62,20 @@ internal inline fun <T> MediaCodec.useCodec(block: (MediaCodec) -> T): T =
         release()
     }
 
-internal class MuxedTrack(
+internal class Muxer(
     file: File,
     outputFormat: Int,
-    private val otherFormat: MediaFormat? = null,
+    private val audioFormat: MediaFormat? = null,
 ) : AutoCloseable {
-    private val muxer = MediaMuxer(file.path, outputFormat)
-    private var primaryTrack = -1
-    private var otherTrack = -1
+    private val mediaMuxer = MediaMuxer(file.path, outputFormat)
+    private var encodedTrack = -1
+    private var audioTrack = -1
     private var started = false
 
     fun start(format: MediaFormat) {
-        otherFormat?.let { otherTrack = muxer.addTrack(it) }
-        primaryTrack = muxer.addTrack(format)
-        muxer.start()
+        audioFormat?.let { audioTrack = mediaMuxer.addTrack(it) }
+        encodedTrack = mediaMuxer.addTrack(format)
+        mediaMuxer.start()
         started = true
     }
 
@@ -83,15 +83,15 @@ internal class MuxedTrack(
         buffer: ByteBuffer,
         info: MediaCodec.BufferInfo,
     ) {
-        muxer.writeSampleData(primaryTrack, buffer, info)
+        mediaMuxer.writeSampleData(encodedTrack, buffer, info)
     }
 
-    fun copyOtherTrack(
+    fun copyAudioTrack(
         source: MediaExtractor,
         active: () -> Unit,
     ) {
         val info = MediaCodec.BufferInfo()
-        val maximum = checkNotNull(otherFormat).getInteger(MediaFormat.KEY_MAX_INPUT_SIZE)
+        val maximum = checkNotNull(audioFormat).getInteger(MediaFormat.KEY_MAX_INPUT_SIZE)
         val sample = ByteBuffer.allocateDirect(maximum)
         while (source.sampleTrackIndex != -1) {
             active()
@@ -103,7 +103,7 @@ internal class MuxedTrack(
                 check(count >= 0)
                 val sync = source.sampleFlags and MediaExtractor.SAMPLE_FLAG_SYNC != 0
                 info.set(0, count, timeUs, if (sync) MediaCodec.BUFFER_FLAG_KEY_FRAME else 0)
-                muxer.writeSampleData(otherTrack, sample, info)
+                mediaMuxer.writeSampleData(audioTrack, sample, info)
             }
             source.advance()
         }
@@ -112,7 +112,7 @@ internal class MuxedTrack(
     fun finish() {
         if (started) {
             started = false
-            muxer.stop()
+            mediaMuxer.stop()
         }
     }
 
@@ -120,14 +120,14 @@ internal class MuxedTrack(
         try {
             finish()
         } finally {
-            muxer.release()
+            mediaMuxer.release()
         }
     }
 }
 
 internal class EncodedSamples(
     val encoder: MediaCodec,
-    private val output: MuxedTrack,
+    private val output: Muxer,
 ) {
     private val info = MediaCodec.BufferInfo()
     var ended = false

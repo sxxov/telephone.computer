@@ -45,7 +45,7 @@ internal fun prepareVideo(
         video.selectTrack(index)
         val encoded =
             readVideoAudio(source, outputs) { audio ->
-                encodeVideo(Track(video, format), target, audio, file, outputs::checkActive)
+                encodeVideo(Track(video, format), target, audio, file, outputs.checkActive)
             }
         if (encoded != true) return@readMedia Preparation.Refused(Refusal.NOT_CONVERTIBLE)
         readPreparedVideo(file, target.frame, accepts, previews, outputs)
@@ -57,7 +57,7 @@ private fun MediaFormat.readInteger(
     fallback: Int,
 ): Int = if (containsKey(key)) getInteger(key) else fallback
 
-internal class VideoEncoder(
+internal class VideoTarget(
     val name: String,
     val format: MediaFormat,
     val frame: Frame,
@@ -68,7 +68,7 @@ private fun chooseVideoEncoder(
     frame: Frame,
     rate: Int,
     rotation: Int,
-): VideoEncoder? {
+): VideoTarget? {
     val mime = MediaFormat.MIMETYPE_VIDEO_AVC
     val color = MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface
     for (codec in MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos) {
@@ -76,12 +76,9 @@ private fun chooseVideoEncoder(
         val aligned = frame.roundDown(video.widthAlignment, video.heightAlignment)
         if (video.areSizeAndRateSupported(aligned.width, aligned.height, rate.toDouble())) {
             val format = planVideoFormat(mime, aligned, rate, color, video)
-            if (codec
-                    .getCapabilitiesForType(
-                        mime,
-                    ).isFormatSupported(format)
-            ) {
-                return VideoEncoder(codec.name, format, aligned, rotation)
+            val capabilities = codec.getCapabilitiesForType(mime)
+            if (capabilities.isFormatSupported(format)) {
+                return VideoTarget(codec.name, format, aligned, rotation)
             }
         }
     }
@@ -137,7 +134,7 @@ private fun <T> readVideoAudio(
 
 private fun encodeVideo(
     source: Track,
-    target: VideoEncoder,
+    target: VideoTarget,
     audio: Track?,
     file: File,
     active: () -> Unit,
@@ -148,7 +145,7 @@ private fun encodeVideo(
         val surface = encoder.createInputSurface()
         try {
             encoder.start()
-            MuxedTrack(file, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4, audio?.format).use { muxer ->
+            Muxer(file, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4, audio?.format).use { muxer ->
                 val samples = EncodedSamples(encoder, muxer)
                 useFrameSurface(surface, target) { frames ->
                     MediaCodec.createByCodecName(decoder).useCodec { codec ->
@@ -157,7 +154,7 @@ private fun encodeVideo(
                         renderFrames(source.media, codec, frames, samples, active)
                     }
                 }
-                if (audio != null) muxer.copyOtherTrack(audio.media, active)
+                if (audio != null) muxer.copyAudioTrack(audio.media, active)
                 muxer.finish()
             }
         } finally {
@@ -210,9 +207,7 @@ private fun readPreparedVideo(
             Preparation.Refused(Refusal.TOO_LONG)
         } else {
             val thumbnail =
-                if (previews.thumbnailSide >
-                    0
-                ) {
+                if (previews.thumbnailSide > 0) {
                     readVideoThumbnail(media, frame, previews.thumbnailSide, outputs)
                 } else {
                     null

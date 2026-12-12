@@ -102,10 +102,7 @@ class PreparerTest {
             val picture = readTracks(video.file).single { it.getString(MediaFormat.KEY_MIME) == "video/avc" }
             assertEquals(240, picture.getInteger(MediaFormat.KEY_WIDTH))
             assertEquals(320, picture.getInteger(MediaFormat.KEY_HEIGHT))
-            if (picture.containsKey(
-                    MediaFormat.KEY_ROTATION,
-                )
-            ) {
+            if (picture.containsKey(MediaFormat.KEY_ROTATION)) {
                 assertEquals(0, picture.getInteger(MediaFormat.KEY_ROTATION))
             }
             assertJpeg(checkNotNull(video.thumbnail), 72, 96)
@@ -159,16 +156,16 @@ class PreparerTest {
         runBlocking {
             val attachments =
                 listOf(
-                    "photo.heic" to AttachmentKind.IMAGE,
-                    "video.mov" to AttachmentKind.VIDEO,
-                    "recording.m4a" to AttachmentKind.VOICE,
-                    "document.pdf" to AttachmentKind.FILE,
+                    Triple("photo.heic", AttachmentKind.IMAGE, jpg),
+                    Triple("video.mov", AttachmentKind.VIDEO, mp4),
+                    Triple("recording.m4a", AttachmentKind.VOICE, opus),
+                    Triple("document.pdf", AttachmentKind.FILE, pdf),
                 )
-            for ((name, kind) in attachments) {
+            for ((name, kind, accepts) in attachments) {
                 val source = Pick.Local(copyFixture(name))
                 assertEquals(
                     Preparation.Refused(Refusal.NOT_CONVERTIBLE),
-                    preparer.prepare(source, kind, jpg.copy(mimeTypes = emptySet()), previews),
+                    preparer.prepare(source, kind, accepts.copy(mimeTypes = emptySet()), previews),
                 )
             }
             assertEquals(
@@ -188,6 +185,18 @@ class PreparerTest {
                     pdf.copy(maxBytes = 1),
                     previews,
                 ),
+            )
+            assertTrue(listOutputs().isEmpty())
+        }
+
+    @Test
+    fun refusesAnOverlongRecordingEvenWithoutAnAcceptedType() =
+        runBlocking {
+            val source = Pick.Local(copyFixture("recording.m4a"))
+            val accepts = opus.copy(mimeTypes = emptySet(), maxDurationMs = 100)
+            assertEquals(
+                Preparation.Refused(Refusal.TOO_LONG),
+                preparer.prepare(source, AttachmentKind.VOICE, accepts, previews),
             )
             assertTrue(listOutputs().isEmpty())
         }

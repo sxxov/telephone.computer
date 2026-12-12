@@ -34,7 +34,7 @@ private const val VALUE_COUNT_OFFSET = 4
 private const val VALUE_OFFSET = 8
 
 // BitmapFactory leaves EXIF rotation to the caller. Read only IFD0's orientation, without traversing any EXIF offsets
-// beyond that directory or invoking the older platform ExifInterface implementation.
+// beyond that directory. Android Lint rejects the framework reader for security bugs on older SDKs.
 internal fun readJpegOrientation(file: File): Orientation =
     DataInputStream(file.inputStream().buffered()).use { input ->
         try {

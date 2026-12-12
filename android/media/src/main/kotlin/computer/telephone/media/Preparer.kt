@@ -42,11 +42,7 @@ class Preparer(
             throw cancelled
         } catch (_: IOException) {
             null
-        } catch (_: IllegalStateException) {
-            null
-        } catch (_: IllegalArgumentException) {
-            null
-        } catch (_: SecurityException) {
+        } catch (_: RuntimeException) {
             null
         } finally {
             if (!delivered) withContext(Dispatchers.IO + NonCancellable) { outputs?.finish(null) }
@@ -73,18 +69,25 @@ private fun preparePick(
     previews: Previews,
     outputs: Outputs,
 ): Preparation =
-    if (kind == AttachmentKind.FILE) {
-        prepareDocument(pick, accepts, outputs)
-    } else {
-        val source = if (accepts.mimeTypes.isEmpty()) null else stagePick(pick, outputs)
-        if (source ==
-            null
-        ) {
-            Preparation.Refused(Refusal.NOT_CONVERTIBLE)
-        } else {
-            pick.prepareMedia(source, kind, accepts, previews, outputs)
+    when (kind) {
+        AttachmentKind.FILE -> {
+            prepareDocument(pick, accepts, outputs)
         }
-    }
+
+        AttachmentKind.IMAGE -> {
+            stagePick(pick, outputs)?.let { preparePhoto(it, accepts, previews, outputs) }
+        }
+
+        AttachmentKind.VIDEO -> {
+            stagePick(pick, outputs)?.let { prepareVideo(it, accepts, previews, outputs) }
+        }
+
+        AttachmentKind.AUDIO, AttachmentKind.VOICE -> {
+            stagePick(pick, outputs)?.let { source ->
+                outputs.prepareAudio(source, pick.readMimeType(), accepts, kind == AttachmentKind.VOICE, previews)
+            }
+        }
+    } ?: Preparation.Refused(Refusal.NOT_CONVERTIBLE)
 
 private fun stagePick(
     pick: Pick,
@@ -96,37 +99,7 @@ private fun stagePick(
         }
 
         is Pick.Content -> {
-            pick.open()?.use { input ->
-                outputs.createFile("pick").also { file ->
-                    file.outputStream().use { output -> copyBytes(input, output, Long.MAX_VALUE, outputs::checkActive) }
-                }
-            }
-        }
-    }
-
-private fun Pick.prepareMedia(
-    source: File,
-    kind: AttachmentKind,
-    accepts: Accepts,
-    previews: Previews,
-    outputs: Outputs,
-): Preparation =
-    when (kind) {
-        AttachmentKind.IMAGE -> {
-            preparePhoto(source, accepts, previews, outputs)
-        }
-
-        AttachmentKind.VIDEO -> {
-            prepareVideo(source, accepts, previews, outputs)
-        }
-
-        AttachmentKind.AUDIO, AttachmentKind.VOICE -> {
-            val bars = if (kind == AttachmentKind.VOICE) previews.waveformBars else null
-            prepareAudio(source, readMimeType(), accepts, bars, outputs)
-        }
-
-        AttachmentKind.FILE -> {
-            error("Document already handled")
+            pick.open()?.use { input -> outputs.copyFile(input, "pick", Long.MAX_VALUE) }
         }
     }
 

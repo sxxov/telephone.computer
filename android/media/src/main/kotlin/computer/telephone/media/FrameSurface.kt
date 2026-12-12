@@ -15,10 +15,11 @@ import java.util.concurrent.TimeUnit
 private const val MATRIX_ELEMENTS = 16
 private const val QUAD_VERTICES = 4
 private const val CORNER_COMPONENTS = 2
+private const val NANOS_PER_MICRO = 1_000L
 
 internal fun <T> useFrameSurface(
     output: Surface,
-    target: VideoEncoder,
+    target: VideoTarget,
     block: (FrameSurface) -> T,
 ): T =
     useEncoderWindow(output) { window ->
@@ -43,7 +44,7 @@ internal fun <T> useFrameSurface(
 /** Draws each decoded frame into the encoder's window. The texture transform accounts for the decoder's crop. */
 internal class FrameSurface(
     val surface: Surface,
-    target: VideoEncoder,
+    target: VideoTarget,
     private val window: EncoderWindow,
     private val image: SurfaceTexture,
     texture: Int,
@@ -58,10 +59,8 @@ internal class FrameSurface(
         GLES20.glUseProgram(program)
         GLES20.glViewport(0, 0, target.frame.width, target.frame.height)
         GLES20.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, texture)
-        val turn =
-            FloatArray(
-                MATRIX_ELEMENTS,
-            ).apply { Matrix.setRotateM(this, 0, -target.rotation.toFloat(), 0f, 0f, 1f) }
+        val turn = FloatArray(MATRIX_ELEMENTS)
+        Matrix.setRotateM(turn, 0, -target.rotation.toFloat(), 0f, 0f, 1f)
         GLES20.glUniformMatrix4fv(GLES20.glGetUniformLocation(program, "rotation"), 1, false, turn, 0)
         val coordinates = GLES20.glGetAttribLocation(program, "corner")
         GLES20.glEnableVertexAttribArray(coordinates)
@@ -78,7 +77,7 @@ internal class FrameSurface(
         GLES20.glUniformMatrix4fv(source, 1, false, sourceTransform, 0)
         GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, QUAD_VERTICES)
         check(GLES20.glGetError() == GLES20.GL_NO_ERROR)
-        window.submit(timeUs * MICROS_PER_MILLI)
+        window.submit(timeUs * NANOS_PER_MICRO)
     }
 }
 

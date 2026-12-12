@@ -8,7 +8,7 @@ import android.os.Build
 import java.io.File
 import java.io.IOException
 
-internal const val JPEG = "image/jpeg"
+private const val JPEG = "image/jpeg"
 private const val JPEG_QUALITY = 90
 private const val QUARTER_TURN = 90f
 private const val HALF_TURN = 2 * QUARTER_TURN
