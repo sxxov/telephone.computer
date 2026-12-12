@@ -666,7 +666,7 @@ type WindowSummary struct {
 	Replyable []string `protobuf:"bytes,2,rep,name=replyable,proto3" json:"replyable,omitempty"`
 	// The upload's messages that a current memory of the caller's cites, by message id, in window order: made by this
 	// window or any before it, read when the server answers, so a replay and another device's upload of messages the
-	// server already processed name them too (ME-1's memory mark).
+	// server already processed name them too (ME-4's memory mark).
 	Marked        []string `protobuf:"bytes,3,rep,name=marked,proto3" json:"marked,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache

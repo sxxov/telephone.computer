@@ -257,7 +257,7 @@ message WindowSummary {
   repeated string replyable = 2 [(privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER];
   // The upload's messages that a current memory of the caller's cites, by message id, in window order: made by this
   // window or any before it, read when the server answers, so a replay and another device's upload of messages the
-  // server already processed name them too (ME-1's memory mark).
+  // server already processed name them too (ME-4's memory mark).
   repeated string marked = 3 [(privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER];
 }
 
