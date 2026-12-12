@@ -49,7 +49,6 @@ func buildAdmitScope(input ExtractInput) admitScope {
 	return s
 }
 
-// Valid memories past s.maxMemories are dropped as OverLimit.
 func admitMemories(answer []writtenAnswer, s admitScope) ExtractOutput {
 	var out ExtractOutput
 	for _, m := range answer {

@@ -11,7 +11,7 @@ import (
 // entries: nothing stores one (D15), so a memory's dates live in its text.
 
 // ExtractInput is one extract_window call's input. Messages, participants and prior memories are named by short refs
-// (s1, p1, m1, c1), which ingest resolves; the model answers in them, and every ref it writes is checked against them.
+// (s1, p1, m1), which ingest resolves; the model answers in them, and every ref it writes is checked against them.
 type ExtractInput struct {
 	// MaxMemories is the most memories the call may return.
 	MaxMemories  int

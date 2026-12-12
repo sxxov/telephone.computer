@@ -8,9 +8,8 @@ import (
 )
 
 // Planning one window's extract_window call, ported from v1's memory/extract.ts, participants.ts and render.ts. The
-// input names everything by short refs (s1 a message, p1 a participant, m1 a prior memory); the model answers in
-// refs, server/llm keeps only memories whose refs the input showed, and the refs then
-// resolve to stored identities.
+// input names everything by short refs (s1 a message, p1 a participant, m1 a prior memory); the model answers in refs,
+// server/llm keeps only memories whose refs the input showed, and the refs then resolve to stored identities.
 
 const (
 	// memoriesMax is the most memories one window yields: about 150 output tokens each keeps that many near 5,000
@@ -68,8 +67,8 @@ func planExtraction(w Window, messages []foldedMessage, priors []Prior) plan {
 }
 
 // resolveMemory names a memory the gateway kept by stored identities: messages at their revisions, senders as sender
-// refs, prior memories by id. It spans its cited messages' send times as the call showed them,
-// cut to llm.InstantUnit, and ends one InstantUnit after the last, exclusive.
+// refs, prior memories by id. It spans its cited messages' send times as the call showed them, cut to llm.InstantUnit,
+// and ends one InstantUnit after the last, exclusive.
 func (p plan) resolveMemory(a llm.ExtractMemory) Memory {
 	source := func(ref string) Source {
 		m := p.messages[ref]

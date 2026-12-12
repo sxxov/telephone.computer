@@ -21,12 +21,10 @@ const (
 	tenant = "eval"
 )
 
-// spend is what one case's calls cost, as the gateway's ledger records it, with the tokens that explain the cost: a
-// cached input token costs a tenth of an uncached one, and output, reasoning included, five times an input one.
+// spend is what one case's calls cost, as the gateway's ledger records it, with the tokens that explain the cost.
 type spend struct {
-	micros, calls, unknown                  atomic.Int64
-	inputTokens, cachedTokens, outputTokens atomic.Int64
-	reasoningTokens                         atomic.Int64
+	micros, calls, unknown                                   atomic.Int64
+	inputTokens, cachedTokens, outputTokens, reasoningTokens atomic.Int64
 }
 
 type spendKey struct{}
