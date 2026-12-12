@@ -208,6 +208,17 @@ As built on 2026-12-04, after V2-04's three slices and their follow-ups (d316dc1
   `Service.Background` stops the uploads and disconnects, and makes no outbox call. Today an inline send ends before
   its RPC answers, so nothing is lost. Once slice 6 moves hand-overs off the RPC, Background must wait, within its
   grace, for the hand-overs in flight, or they are cut off mid-send. Slice 7 adds that.
+  - V2-185 is parked (mautrix-engineer, 2026-12-12). Slice 7 requires the lifecycle to disconnect at grace expiry
+    and lets a send still in flight finish on the running bridge. In the app-sends reproducer, the app sends a photo
+    and enters Background while the fake holds the media upload. Releasing it within the grace delivers one
+    message and marks the row sent. Releasing it after Background answers on time leaves the fake with zero
+    messages and the row `FAILED_RETRYABLE`. The row is pending until the upload is released. The current path
+    already waits out the grace, so a terminal-status wait takes the same disconnect path while the upload is held.
+    `disconnectAccounts` closes the WhatsApp socket through `WhatsAppClient.Disconnect`. The completed HTTPS upload
+    still needs that socket for `handleConvertedMatrixMessage` to send the message. Keeping the bridge and handler
+    alive leaves that send without a connection. RFC §5.6 requires the account disconnected on Background's
+    return. Resolve which result to require at expiry before building the wait. The focused reconnect text test
+    already passes and does not prove a lifecycle wake. Reproducer and test output are in the V2-185 hand-off.
 - **The RPC and the door are held for the network's whole send.**
   - `SendViaOutbox` dispatches inline, and `runInTurn` keeps the turn while `handOver` runs bridgev2 synchronously.
   - `Send` therefore answers only after WhatsApp acknowledges, though chat.proto says it "writes the message as a
@@ -285,6 +296,15 @@ As built on 2026-12-04, after V2-04's three slices and their follow-ups (d316dc1
   can open it while the first send releases it, claim it after, and lose the file to the first's `deleteStaged`.
   Today each `SendAttachment` stages its own copy, so only a caller bug reaches it, but custody should not rest on
   that. Slice 22 makes taking a staged file exclusive.
+  - As built (V2-184, 2026-12-12): `takeStaged` renames the staged file, through the media directory's `os.Root`,
+    to `send-` and `digest.Sum(TakenFile, command id)` before the claim's transaction. The row names the taken file,
+    and a send refused after the take deletes it. A name in the taken form is refused (`errStagedTwice`) before any
+    rename: otherwise a send naming another's taken file would move it away. The claim's `SendHoldsFile` check is
+    gone; `settleClaim` still uses the query. Open: (1) a crash between the rename and the commit leaves a taken file
+    no row names, which `sweepStaged` deletes at the next start, as its rule already says. (2) Slice 8 (Retry) keeps a
+    failed send's file: a retry re-sends the same row, so it must not take the file again (its row already names
+    the taken name, and `takeStaged` refuses that form). (3) Slice 12's commands should keep the taken name keyed by
+    the command id, so a command's file is found from its id alone.
 - **A send has no identity until the network answers, so "once" cannot be proved.**
   - The event id is `$c<chat>|<rowid>`. `message.command_id` (0002_read_model.sql:116, UNIQUE) is never written.
   - bridgev2 has the designed way:

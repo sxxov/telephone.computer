@@ -256,6 +256,26 @@ Attach, and `android/feature` has `chats` and `conversation` only.
     (a) writes only the user's own packets with no library. Slice 37 (V2-466). Android's `minSdk` is 24, below the
     API 29 that Ogg output and the Opus encoder are said to need: slice 27 frames packets as slice 37 does if the
     muxer cannot, and below 29, where no encoder exists, refuses as the Owner line below holds meanwhile.
+  - Built (V2-466, ios-engineer, 2026-12-12): `ios/Packages/Media/Sources/Media/Opus.swift` encodes into CAF (48 kHz,
+    960-frame packets, the encoder's default bitrate) and frames the packets as Ogg. Pre-skip is the CAF's priming
+    (312 on the Simulator), and the last granule is priming plus valid frames. ffmpeg decodes the result with no
+    warning, to exactly the fixture's 3.000 s. Decisions, each the owner of this file may reverse:
+    - Only a `.voice` pick converts. A picked `.audio` file for a chat that takes only Ogg Opus is still refused
+      `notConvertible`, because the ticket kept other kinds as they were. Converting it would be the same branch
+      without `asVoice`.
+    - The answer's MIME type is always `audio/ogg; codecs=opus`, even when the chat lists only `audio/ogg`.
+    - A recording with more than two channels is refused `notConvertible`, because mapping family 0 carries only mono
+      or stereo.
+    - `maxBytes` is checked against the Ogg file, not the m4a.
+  - Lengths checked: the 3 s fixture, and 48 kHz tones of 480, 4800, 47688, 47689 and 100000 frames. Those cover a
+    single audio page that is also the last, an end on a packet's edge and one frame past it, and several pages. ffmpeg
+    decodes each to exactly its frame count. The end guard is RFC 7845 4.4's: the last granule is never below the
+    previous page's.
+  - Unverified:
+    - Only mono was proven. Stereo goes through the same code but was never run, and no recorder exists yet to say
+      what the app records.
+    - Everything ran on the iPhone 17 Simulator (iOS 27) only. Nothing has run on a device, and WhatsApp has not yet
+      received a voice note (that is Proof 3, through Attach).
 - **The preparer's result is closed, but `prepare` also throws** (V2-305). A refusal is a `Refusal`. A failure of
   the disk or a codec (a full disk, a failed export, a cancellation) throws, and nothing that call wrote is left.
   Such an error can quote the source's path, which the schema treats as content. So a caller shows a generic failure
@@ -289,7 +309,13 @@ Attach, and `android/feature` has `chats` and `conversation` only.
   `mise run test:media:ios` runs by hand whenever `ios/Packages/Media` changes. Decided (chat-ux-engineer,
   2026-12-08): it joins `check` as `check:media-ios`, waiting for `check:features-ios` as that one waits for the
   design system's (two Simulator launches side by side lost testmanagerd). A test no check runs protects nothing, and
-  slice 37 is the next change to the package, so it carries the move.
+  slice 37 is the next change to the package, so it carries the move. Built (V2-466): `check:media-ios`. Seven runs
+  reached testing; three of them were killed (once with SIGKILL while preparing, twice with SIGTERM mid-run), with no
+  code change between those runs and the passing ones. Each kill overlapped another checkout's DesignSystem or
+  Features test on the same "iPhone 17" Simulator, started 10 to 25 s before it (the main checkout at 08:15, V2-184 at
+  08:19:40, V2-176 at 08:27:44 on 2026-12-12). The runs that passed overlapped none. `wait_for` orders the Simulator
+  launches within one check, not across checkouts, and this task now adds a third launch to every check. That is a
+  bug for the systems debugger (suggestions line).
 - **The phone's erase must take the cache with it** (`account-erasure`'s line for this file's owner). The owner ruled
   on 2026-12-07 that a deletion, or a different account's sign-in, erases the phone's data. V2-406 classifies every
   core.sqlite table as the session's, the phone's or the store's own, and its test fails a table left out; V2-407 is
