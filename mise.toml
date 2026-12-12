@@ -86,7 +86,7 @@ iphone_name = "phone"
 iphone_id = "computer.telephone.messenger.v3"
 iphone_product = ".build/ios-device/Build/Products/Debug-iphoneos/Telephone.app"
 # The Simulator every iOS test task runs on.
-ios_simulator = "-destination 'platform=iOS Simulator,name=iPhone 17'"
+ios_simulator = "-simulator 'iPhone 17'"
 
 # A heavy job (Gradle, xcodebuild, a gomobile bind, a Swift package's build, an emulator, go test over the workspace)
 # runs through tools/cmd/heavy, which waits for one of the machine's slots and for free disk over its floor, and says what
@@ -240,7 +240,7 @@ run = "go run ./tools/cmd/timeline -o $FAKE_TIMELINE"
 [tasks."test:ios-jank"]
 description = "Measure the timeline benchmark's two candidate lists over the fake stream on the iPhone 17 Simulator (ios/Benchmark): XCTest's scroll, CPU and memory metrics, the app's frame pacer, and its jump meter, on a quiet host"
 depends = ["quiet-host", "build:fake-timeline"]
-run = "mkdir -p .build/ios-benchmark && xcodegen generate --quiet --spec ios/Benchmark/project.yml --project .build/ios-benchmark && go run ./tools/cmd/heavy xcodebuild test -project .build/ios-benchmark/Benchmark.xcodeproj -scheme TimelineBenchmark {{vars.ios_simulator}} -derivedDataPath .build/ios-benchmark/derived"
+run = "mkdir -p .build/ios-benchmark && xcodegen generate --quiet --spec ios/Benchmark/project.yml --project .build/ios-benchmark && go run ./tools/cmd/heavy {{vars.ios_simulator}} xcodebuild test -project .build/ios-benchmark/Benchmark.xcodeproj -scheme TimelineBenchmark -derivedDataPath .build/ios-benchmark/derived"
 
 # The generated Swift client's tests. The Kotlin client's run in check:android's Gradle build, so check starts one.
 [tasks."check:core-client-ios"]
@@ -250,21 +250,20 @@ run = "go run ./tools/cmd/heavy swift test --package-path ios/Packages/CoreClien
 [tasks."check:design-system-ios"]
 description = "Run the DesignSystem package's unit tests on the iPhone 17 Simulator"
 dir = "ios/Packages/DesignSystem"
-run = "go run {{config_root}}/tools/cmd/heavy xcodebuild test -quiet -scheme DesignSystem {{vars.ios_simulator}} -derivedDataPath {{config_root}}/.build/ios-design-system"
+run = "go run {{config_root}}/tools/cmd/heavy {{vars.ios_simulator}} xcodebuild test -quiet -scheme DesignSystem -derivedDataPath {{config_root}}/.build/ios-design-system"
 
-# It launches on the Simulator check:design-system-ios uses, and a launch beside that run lost testmanagerd, so it waits.
+# The gate's check inherits one heavy slot, so its Simulator tests have to take turns on that slot's device.
 [tasks."check:features-ios"]
 description = "Run the Features package's unit tests, its screens' models over the core's generated fake, on the iPhone 17 Simulator"
 wait_for = ["check:design-system-ios"]
 dir = "ios/Packages/Features"
-run = "go run {{config_root}}/tools/cmd/heavy xcodebuild test -quiet -scheme Features {{vars.ios_simulator}} -derivedDataPath {{config_root}}/.build/ios-features"
+run = "go run {{config_root}}/tools/cmd/heavy {{vars.ios_simulator}} xcodebuild test -quiet -scheme Features -derivedDataPath {{config_root}}/.build/ios-features"
 
-# It launches on the Simulator check:features-ios uses, and a launch beside that run lost testmanagerd, so it waits.
 [tasks."check:media-ios"]
 description = "Run ios/Packages/Media's tests on the iPhone 17 Simulator: the platform's codecs prepare each kind of fixture"
 wait_for = ["check:features-ios"]
 dir = "ios/Packages/Media"
-run = "go run {{config_root}}/tools/cmd/heavy xcodebuild test -quiet -scheme Media {{vars.ios_simulator}} -derivedDataPath {{config_root}}/.build/ios-media"
+run = "go run {{config_root}}/tools/cmd/heavy {{vars.ios_simulator}} xcodebuild test -quiet -scheme Media -derivedDataPath {{config_root}}/.build/ios-media"
 
 # The bound core (RFC §5.5): gomobile binds core/api alone, at core/go.mod's x/mobile. gomobile finds gobind on PATH, so
 # both are built from that pin. Each bind passes $GOFLAGS as flags, because gomobile sets its own GOFLAGS for iOS.
@@ -310,7 +309,7 @@ run = "touch .build/core/android.bind && PATH={{config_root}}/.build/core/bin:$P
 description = "Run ios/Packages/CoreBinding's tests on the iPhone 17 Simulator: the Go core through Core.xcframework"
 depends = ["build:core:ios"]
 dir = "ios/Packages/CoreBinding"
-run = "go run {{config_root}}/tools/cmd/heavy xcodebuild test -quiet -scheme CoreBinding {{vars.ios_simulator}} -derivedDataPath {{config_root}}/.build/ios-core-binding"
+run = "go run {{config_root}}/tools/cmd/heavy {{vars.ios_simulator}} xcodebuild test -quiet -scheme CoreBinding -derivedDataPath {{config_root}}/.build/ios-core-binding"
 
 # The package's own runner has no entitlements, so the keychain refuses it; DeviceHost's real-keychain tests run in a
 # bundle an empty app hosts (ios/Packages/Platform/HostedTests/project.yml), whose project XcodeGen writes into
@@ -320,9 +319,9 @@ run = "go run {{config_root}}/tools/cmd/heavy xcodebuild test -quiet -scheme Cor
 description = "Run ios/Packages/Platform's tests on the iPhone 17 Simulator: the package's own, then DeviceHost against the real keychain in a hosted bundle"
 wait_for = ["test:core-binding:ios"]
 run = [
-  "cd ios/Packages/Platform && go run {{config_root}}/tools/cmd/heavy xcodebuild test -quiet -scheme Platform {{vars.ios_simulator}} -derivedDataPath {{config_root}}/.build/ios-platform",
+  "cd ios/Packages/Platform && go run {{config_root}}/tools/cmd/heavy {{vars.ios_simulator}} xcodebuild test -quiet -scheme Platform -derivedDataPath {{config_root}}/.build/ios-platform",
   "mkdir -p .build/ios-keychain && xcodegen generate --quiet --spec ios/Packages/Platform/HostedTests/project.yml --project .build/ios-keychain",
-  "go run ./tools/cmd/heavy xcodebuild test -quiet -project .build/ios-keychain/Keychain.xcodeproj -scheme KeychainTests {{vars.ios_simulator}} -derivedDataPath .build/ios-keychain/derived",
+  "go run ./tools/cmd/heavy {{vars.ios_simulator}} xcodebuild test -quiet -project .build/ios-keychain/Keychain.xcodeproj -scheme KeychainTests -derivedDataPath .build/ios-keychain/derived",
 ]
 
 # The iOS app (ios/project.yml, RFC 6.2). XcodeGen writes the project, which is never committed, and xcodebuild keeps
@@ -355,7 +354,7 @@ description = "iOS L3 on the iPhone 17 Simulator (RFC 9.1): every design system 
 run = [
   "rm -rf .build/ios-catalogue/audit",
   "xcodegen generate --quiet --spec ios/catalogue.yml --use-cache --cache-path .build/ios-catalogue/xcodegen.cache",
-  "TEST_RUNNER_AUDIT_FINDINGS={{config_root}}/.build/ios-catalogue/audit go run ./tools/cmd/heavy xcodebuild test -quiet -project ios/Catalogue.xcodeproj -scheme Catalogue {{vars.ios_simulator}} -derivedDataPath .build/ios-catalogue -parallel-testing-enabled YES -parallel-testing-worker-count 2",
+  "TEST_RUNNER_AUDIT_FINDINGS={{config_root}}/.build/ios-catalogue/audit go run ./tools/cmd/heavy {{vars.ios_simulator}} xcodebuild test -quiet -project ios/Catalogue.xcodeproj -scheme Catalogue -derivedDataPath .build/ios-catalogue -parallel-testing-enabled YES -parallel-testing-worker-count 2",
   "go run ./tools/cmd/accessibility",
 ]
 

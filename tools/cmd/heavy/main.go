@@ -4,7 +4,7 @@
 // a heavy job runs it through heavy (tools/lint/tasks/tasks_test.go), and so does mise run heavy -- <command>, for one
 // a task does not.
 //
-//	heavy [-dry-run] [-verbose] [-yes] command [args...]
+//	heavy [-dry-run] [-verbose] [-yes] [-simulator model] command [args...]
 package main
 
 import (
@@ -24,6 +24,7 @@ func main() {
 	var opts Options
 	flag.BoolVar(&opts.DryRun, "dry-run", false, "say which slots the command would take, and run nothing")
 	flag.BoolVar(&opts.Verbose, "verbose", false, "say which slot the command runs in, even when it did not wait")
+	flag.StringVar(&opts.Simulator, "simulator", "", "give xcodebuild the slot's private Simulator of this model")
 	flag.Bool("yes", false, "accepted for the tools' common contract; heavy never prompts")
 	flag.Parse()
 	gitDir, err := git.FindCommonDir("")

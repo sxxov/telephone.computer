@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"slices"
 	"syscall"
 	"time"
 
@@ -15,7 +16,10 @@ import (
 )
 
 // Options are heavy's flags.
-type Options struct{ DryRun, Verbose bool }
+type Options struct {
+	DryRun, Verbose bool
+	Simulator       string
+}
 
 type Job struct {
 	Slots lock.HeavySlots
@@ -30,7 +34,7 @@ type Job struct {
 // for it to exit, and either way heavy exits as a shell does for that signal, 128 plus its number.
 func (j Job) RunInSlot(ctx context.Context, args []string, opts Options) int {
 	if len(args) == 0 {
-		j.say("heavy: no command; usage: heavy [-dry-run] [-verbose] [-yes] command [args...]\n")
+		j.say("heavy: no command; usage: heavy [-dry-run] [-verbose] [-yes] [-simulator model] command [args...]\n")
 		return 2
 	}
 	if opts.DryRun {
@@ -39,6 +43,9 @@ func (j Job) RunInSlot(ctx context.Context, args []string, opts Options) int {
 		} else {
 			j.say("heavy: take one of %d slots in %s, once %s is free, then run: %s\n", j.Slots.Count, j.Slots.Dir,
 				lock.FormatGiB(j.Slots.Floor), command.FormatLine(args...))
+		}
+		if opts.Simulator != "" {
+			j.say("heavy: use the slot's private %s Simulator\n", opts.Simulator)
 		}
 		return 0
 	}
@@ -56,15 +63,28 @@ func (j Job) RunInSlot(ctx context.Context, args []string, opts Options) int {
 		j.say("heavy: %v\n", err)
 		return 2
 	}
+	defer func() {
+		if err := held.Release(); err != nil {
+			j.say("heavy: releasing %s: %v\n", held.Path, err)
+		}
+	}()
 	if waited || opts.Verbose {
 		j.say("heavy: %s runs in %s after %s\n", args[0], held.Path, steps.MeasureSince(start))
+	}
+	if opts.Simulator != "" {
+		id, err := selectSimulator(ctx, j.Run, opts.Simulator, held.Path)
+		if code, stopped := checkStopped(ctx); stopped {
+			return code
+		}
+		if err != nil {
+			j.say("heavy: selecting the slot's Simulator: %v\n", err)
+			return 2
+		}
+		args = append(slices.Clone(args), "-destination", "platform=iOS Simulator,id="+id)
 	}
 	spec := command.Spec{Env: []string{lock.SlotVar + "=" + held.Path}, Stdin: os.Stdin, Stdout: os.Stdout,
 		Stderr: os.Stderr}
 	err = j.Run(ctx, spec, args[0], args[1:]...)
-	if releaseErr := held.Release(); releaseErr != nil {
-		j.say("heavy: releasing %s: %v\n", held.Path, releaseErr)
-	}
 	var failed *command.Error
 	if code, ok := checkStopped(ctx); ok {
 		return code
