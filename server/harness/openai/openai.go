@@ -54,7 +54,7 @@ func answerWindow(t testing.TB, said, content string, check func(body []byte) er
 	if content != "" {
 		memories = append(memories, map[string]any{
 			"content": content, "sourceRefIds": []string{"s1"}, "speakerRef": "p1", "subjectRef": nil,
-			"supersedesIds": append([]string{}, supersedes...), "calendar": []any{},
+			"supersedesIds": append([]string{}, supersedes...),
 		})
 	}
 	answer, err := json.Marshal(map[string]any{"memories": memories})

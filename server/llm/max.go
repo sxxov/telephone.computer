@@ -8,10 +8,8 @@ const (
 	MemoryBytesMax         = 8 << 10
 	MemorySourcesMax       = 100
 	MemorySupersessionsMax = 100
-	CalendarEntriesMax     = 32
 	// MemoriesMax bounds one call's memories: a window's commit holds at most this many.
-	MemoriesMax       = 128
-	TimeZoneLengthMax = 100
+	MemoriesMax = 128
 )
 
 // A suggestion's bounds: the schema asks for the count, and parseReplyOptionsAnswer holds each answer to both.

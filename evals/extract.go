@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"maps"
 	"slices"
@@ -30,8 +31,9 @@ type extractExpect struct {
 	Memories string `json:"memories"`
 	// MinMemories is the fewest memories a window of several facts supports (1 when unset).
 	MinMemories int `json:"minMemories"`
-	// Calendar is every calendar entry of the memories together.
-	Calendar []expectedEntry `json:"calendar"`
+	// UngradedCalendar is the calendar entries v1 expected. The datasets keep them unchanged, and nothing grades them:
+	// extraction writes no calendar entry, since nothing stores one.
+	UngradedCalendar json.RawMessage `json:"calendar"`
 	// Supersedes are the prior memories the memories supersede between them.
 	Supersedes []string `json:"supersedes"`
 	// Cites are messages some memory must cite.
@@ -61,42 +63,24 @@ type extractMessage struct {
 }
 
 type prior struct {
-	ID       string `json:"id"`
-	Memory   string `json:"memory"`
-	Calendar []struct {
-		ID       string           `json:"id"`
-		Kind     llm.CalendarKind `json:"kind"`
-		FromDate string           `json:"fromDate"`
-		ToDate   string           `json:"toDate"`
-		FromAt   string           `json:"fromAt"`
-		ToAt     string           `json:"toAt"`
-		TimeZone string           `json:"timeZone"`
-	} `json:"calendar"`
-}
-
-type expectedEntry struct {
-	Kind            llm.CalendarKind `json:"kind"`
-	FromDate        string           `json:"fromDate"`
-	ToDate          string           `json:"toDate"`
-	FromAt          string           `json:"fromAt"`
-	ToAt            string           `json:"toAt"`
-	TimeZone        string           `json:"timeZone"`
-	PreviousEntryID string           `json:"previousEntryId"`
+	ID     string `json:"id"`
+	Memory string `json:"memory"`
+	// UnshownCalendar is the prior memory's calendar entries as v1's datasets keep them. The call does not show
+	// them, as the pipeline shows none: nothing stores an entry.
+	UnshownCalendar json.RawMessage `json:"calendar"`
 }
 
 func (c *extractCase) readHeader() *datasetHeader { return &c.datasetHeader }
 
 func (c *extractCase) countMessages() int { return len(c.Input.Messages) }
 
-// check holds what v1's ExtractCase narrowed: only an expectation of memories has calendar entries, and a remember
-// hint on a message worth keeping must end in a memory citing it.
+// check holds what v1's ExtractCase narrowed: a remember hint on a message worth keeping must end in a memory citing
+// it.
 func (c *extractCase) check() error {
 	e := c.Expect
 	switch {
 	case e.Memories != "some" && e.Memories != "none":
 		return errors.New(`expect.memories is "some" or "none"`)
-	case e.Memories == "none" && len(e.Calendar) > 0:
-		return errors.New("a case expecting no memories expects no calendar entry")
 	case c.Input.Remember != "" && e.Memories == "some" && !slices.Contains(e.Cites, c.Input.Remember):
 		return errors.New("a remember hint on a message worth keeping is among expect.cites")
 	case len(c.Input.Messages) == 0 || c.Input.MaxMemories < 1:
@@ -130,14 +114,7 @@ func (c *extractCase) buildInput() llm.ExtractInput {
 		Messages: listExtractMessages(c.Input.Messages), Remember: c.Input.Remember,
 	}
 	for _, m := range c.Input.Memories {
-		p := llm.ExtractPriorMemory{ID: m.ID, Memory: m.Memory}
-		for _, h := range m.Calendar {
-			p.Calendar = append(p.Calendar, llm.CalendarHead{
-				ID: h.ID, Kind: h.Kind, FromDate: h.FromDate, ToDate: h.ToDate, FromAt: h.FromAt, ToAt: h.ToAt,
-				TimeZone: h.TimeZone,
-			})
-		}
-		in.Memories = append(in.Memories, p)
+		in.Memories = append(in.Memories, llm.ExtractPriorMemory{ID: m.ID, Memory: m.Memory})
 	}
 	return in
 }
@@ -157,7 +134,6 @@ func gradeExtract(c *extractCase, out llm.ExtractOutput, kind llm.FailureKind) m
 		"schema":    gradeSchema(out, kind),
 		"candidate": gradeCandidate(c, all, kind),
 		"citations": gradeCitations(c, out, kind),
-		"calendar":  gradeCalendar(c, all, kind),
 	}
 	if c.Input.Remember != "" {
 		grades["remember"] = gradeRemember(c, all, kind)
@@ -266,50 +242,6 @@ func gradeCitesAll(c *extractCase, memories []llm.ExtractMemory, code string) ga
 		}
 	}
 	return gatePass
-}
-
-// gradeCalendar: the memories' calendar entries together equal the expected ones as a multiset: no invented midnight,
-// time, zone or date, no entry twice, none missing.
-func gradeCalendar(c *extractCase, memories []llm.ExtractMemory, kind llm.FailureKind) gateGrade {
-	if kind != llm.OK {
-		return failGate(string(kind))
-	}
-	var actual, expected []string
-	for _, m := range memories {
-		for _, e := range m.Calendar {
-			actual = append(actual, formatEntryKey(e))
-		}
-	}
-	for _, e := range c.Expect.Calendar {
-		expected = append(expected, formatEntryKey(llm.CalendarEntry{
-			Kind: e.Kind, PreviousEntryID: e.PreviousEntryID, FromDate: e.FromDate, ToDate: e.ToDate,
-			FromAt: e.FromAt, ToAt: e.ToAt, TimeZone: e.TimeZone,
-		}))
-	}
-	slices.Sort(actual)
-	slices.Sort(expected)
-	switch {
-	case len(actual) > len(expected):
-		return failGate("extra_entry")
-	case len(actual) < len(expected):
-		return failGate("missing_entry")
-	case !slices.Equal(actual, expected):
-		return failGate("wrong_entry")
-	}
-	return gatePass
-}
-
-// formatEntryKey returns what the calendar grade compares of an entry: its kind's own fields and its predecessor.
-func formatEntryKey(e llm.CalendarEntry) string {
-	kind := string(e.Kind)
-	switch e.Kind {
-	case llm.CalendarDate:
-		return kind + "|" + e.FromDate + "|" + e.ToDate + "|" + e.PreviousEntryID
-	case llm.CalendarInstant, llm.CalendarRange:
-		return kind + "|" + e.FromAt + "|" + e.ToAt + "|" + e.TimeZone + "|" + e.PreviousEntryID
-	case llm.CalendarCancel:
-	}
-	return kind + "|" + e.PreviousEntryID
 }
 
 // gradeRemember: the message Remember this names (ME-5) ends in memories that all cite it, as many as the case expects,

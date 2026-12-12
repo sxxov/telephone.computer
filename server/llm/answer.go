@@ -2,19 +2,12 @@ package llm
 
 import (
 	"encoding/json"
-	"regexp"
 	"strings"
 	"unicode/utf8"
 )
 
 // Decoding a model's answer, at the boundary: an answer that breaks its schema is unusable and is asked for again,
 // and one that keeps it is typed from here on. Ported from v1's arktype schemas, which reject unknown keys.
-
-var (
-	dateRE     = regexp.MustCompile(datePattern)
-	instantRE  = regexp.MustCompile(instantPattern)
-	timeZoneRE = regexp.MustCompile(TimeZonePattern)
-)
 
 // decodeMembers decodes a JSON object whose keys are exactly keys.
 func decodeMembers(raw json.RawMessage, keys ...string) (map[string]json.RawMessage, bool) {
@@ -63,11 +56,6 @@ func decodeIDs(raw json.RawMessage, least, most int) ([]string, bool) {
 	return out, true
 }
 
-func decodeMatching(raw json.RawMessage, re *regexp.Regexp) (string, bool) {
-	out, ok := decodeText(raw, 0, 1<<20)
-	return out, ok && re.MatchString(out)
-}
-
 // writtenAnswer is a memory as an answer wrote it, and the length of its JSON there, which the memory contract bounds.
 type writtenAnswer struct {
 	ExtractMemory
@@ -94,7 +82,7 @@ func parseExtractAnswer(answer []byte) ([]writtenAnswer, bool) {
 }
 
 func parseMemory(raw json.RawMessage) (ExtractMemory, bool) {
-	m, ok := decodeMembers(raw, "content", "sourceRefIds", "speakerRef", "subjectRef", "supersedesIds", "calendar")
+	m, ok := decodeMembers(raw, "content", "sourceRefIds", "speakerRef", "subjectRef", "supersedesIds")
 	if !ok {
 		return ExtractMemory{}, false
 	}
@@ -105,63 +93,6 @@ func parseMemory(raw json.RawMessage) (ExtractMemory, bool) {
 	out.SpeakerRef, each[2] = decodeID(m["speakerRef"])
 	out.SubjectRef, each[3] = decodeNullableID(m["subjectRef"])
 	out.SupersedesIDs, each[4] = decodeIDs(m["supersedesIds"], 0, MemorySupersessionsMax)
-	if each != [5]bool{true, true, true, true, true} {
-		return ExtractMemory{}, false
-	}
-	var entries []json.RawMessage
-	if json.Unmarshal(m["calendar"], &entries) != nil || entries == nil || len(entries) > CalendarEntriesMax {
-		return ExtractMemory{}, false
-	}
-	out.Calendar = make([]CalendarEntry, len(entries))
-	for i, entry := range entries {
-		if out.Calendar[i], ok = parseCalendarEntry(entry); !ok {
-			return ExtractMemory{}, false
-		}
-	}
-	return out, true
-}
-
-// Each kind of entry has exactly its own keys, as v1's schemas held it.
-func parseCalendarEntry(raw json.RawMessage) (CalendarEntry, bool) {
-	var head struct {
-		Kind CalendarKind `json:"kind"`
-	}
-	if json.Unmarshal(raw, &head) != nil {
-		return CalendarEntry{}, false
-	}
-	out := CalendarEntry{Kind: head.Kind}
-	var each [5]bool
-	switch head.Kind {
-	case CalendarDate:
-		m, ok := decodeMembers(raw, "kind", "previousEntryId", "fromDate", "toDate")
-		if !ok {
-			return CalendarEntry{}, false
-		}
-		out.PreviousEntryID, each[0] = decodeNullableID(m["previousEntryId"])
-		out.FromDate, each[1] = decodeMatching(m["fromDate"], dateRE)
-		out.ToDate, each[2] = decodeMatching(m["toDate"], dateRE)
-		each[3], each[4] = true, true
-	case CalendarInstant, CalendarRange:
-		m, ok := decodeMembers(raw, "kind", "previousEntryId", "fromAt", "toAt", "timeZone", "timeZoneSourceRefId")
-		if !ok {
-			return CalendarEntry{}, false
-		}
-		out.PreviousEntryID, each[0] = decodeNullableID(m["previousEntryId"])
-		out.FromAt, each[1] = decodeMatching(m["fromAt"], instantRE)
-		out.ToAt, each[2] = decodeMatching(m["toAt"], instantRE)
-		out.TimeZone, each[3] = decodeMatching(m["timeZone"], timeZoneRE)
-		each[3] = each[3] && out.TimeZone != "" && utf8.RuneCountInString(out.TimeZone) <= TimeZoneLengthMax
-		out.TimeZoneSourceRefID, each[4] = decodeID(m["timeZoneSourceRefId"])
-	case CalendarCancel:
-		m, ok := decodeMembers(raw, "kind", "previousEntryId")
-		if !ok {
-			return CalendarEntry{}, false
-		}
-		out.PreviousEntryID, each[0] = decodeID(m["previousEntryId"])
-		each[1], each[2], each[3], each[4] = true, true, true, true
-	default:
-		return CalendarEntry{}, false
-	}
 	return out, each == [5]bool{true, true, true, true, true}
 }
 

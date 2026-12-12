@@ -7,8 +7,9 @@ import (
 	"telephone.computer/shared/digest"
 )
 
-// The structured tasks' prompts, their bytes exactly as v1's server/common/llm/prompts held them: the evals measure
-// these bytes, and a change to one is a prompt change, gated by mise run eval.
+// The structured tasks' prompts, their bytes as v1's server/common/llm/prompts held them but for the cuts the evals
+// passed (extract_window's calendar entries, generate_suggestion's one cut): the evals measure these bytes, and a
+// change to one is a prompt change, gated by mise run eval.
 var (
 	//go:embed prompts/extract_window.md
 	extractWindowPrompt string

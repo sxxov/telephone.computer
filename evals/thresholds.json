@@ -86,13 +86,7 @@
         "better": "higher",
         "floor": 0.95,
         "tolerance": 0.02,
-        "rationale": "Share of cases where the memory module's validation keeps every memory (citations, speakers and subjects, supersessions and calendar predecessors admitted) and the required sources are cited; a rejected memory is dropped and counted."
-      },
-      "calendar": {
-        "better": "higher",
-        "floor": 0.8,
-        "tolerance": 0.05,
-        "rationale": "Share of cases whose memories' calendar entries together equal the expected ones exactly: no invented time, zone or midnight, no duplicate, and no missed date (C84, C86, C87)."
+        "rationale": "Share of cases where the memory module's validation keeps every memory (citations, speakers and subjects, and supersessions admitted) and the required sources are cited; a rejected memory is dropped and counted."
       },
       "cost_per_case": {
         "better": "lower",

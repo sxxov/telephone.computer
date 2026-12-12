@@ -20,8 +20,9 @@ import (
 
 // The request bodies v1's gateway sent for the inputs below, in testdata/v1-requests.txt as v1's own code printed
 // them: extract_window, classify_replyability, describe_media, embeddings, and generate_suggestion for replyOptionsInput
-// and for contentOptionsInput, with the prompt's one cut (reply_test.go). The port sends the same bytes, so the model
-// reads what the evals measured.
+// and for contentOptionsInput, with the suggestion prompt's one cut (reply_test.go) and extract_window's calendar cut
+// (its prompt, its schema's calendar member and the prior memories' entries). The port sends the same bytes, so the
+// model reads what the evals measured.
 const (
 	extractRequest = iota
 	classifyRequest
@@ -48,11 +49,6 @@ var (
 		MaxMemories: 32, Participants: participants, Messages: messages, Remember: "s1",
 		Memories: []llm.ExtractPriorMemory{{
 			ID: "m1", Memory: `<memory speaker="p1" time="2026-09-23T01:00:00.000Z">The workshop is on 2026-10-05.</memory>`,
-			Calendar: []llm.CalendarHead{
-				{ID: "c1", Kind: llm.CalendarDate, FromDate: "2026-10-05", ToDate: "2026-10-06"},
-				{ID: "c2", Kind: llm.CalendarInstant, FromAt: "2026-10-08T02:00:00.000Z", ToAt: "2026-10-08T02:00:00.000Z",
-					TimeZone: "+08:00"},
-			},
 		}},
 	}
 	classifyInput = llm.ClassifyInput{Participants: participants, Messages: messages, Targets: []string{"s1"}}
@@ -176,10 +172,7 @@ func TestRequestsAreV1s(t *testing.T) {
 func TestExtractReadsTheMemoriesAndPricesTheCall(t *testing.T) {
 	t.Parallel()
 	text := `{"memories":[{"content":"Aisha invited Daniel to dinner at Rasa.","sourceRefIds":["s1"],` +
-		`"speakerRef":"p1","subjectRef":null,"supersedesIds":["m1"],"calendar":[` +
-		`{"kind":"date","previousEntryId":"c1","fromDate":"2026-10-05","toDate":"2026-10-06"},` +
-		`{"kind":"range","previousEntryId":null,"fromAt":"2026-10-05T11:00:00.000Z","toAt":"2026-10-05T13:00:00.000Z",` +
-		`"timeZone":"Asia/Kuala_Lumpur","timeZoneSourceRefId":"s1"},{"kind":"cancel","previousEntryId":"c2"}]}]}`
+		`"speakerRef":"p1","subjectRef":null,"supersedesIds":["m1"]}]}`
 	requests, err := listV1Requests()
 	if err != nil {
 		t.Fatal(err)
@@ -194,12 +187,6 @@ func TestExtractReadsTheMemoriesAndPricesTheCall(t *testing.T) {
 	want := llm.ExtractOutput{Memories: []llm.ExtractMemory{{
 		Content: "Aisha invited Daniel to dinner at Rasa.", SourceRefIDs: []string{"s1"}, SpeakerRef: "p1",
 		SupersedesIDs: []string{"m1"},
-		Calendar: []llm.CalendarEntry{
-			{Kind: llm.CalendarDate, PreviousEntryID: "c1", FromDate: "2026-10-05", ToDate: "2026-10-06"},
-			{Kind: llm.CalendarRange, FromAt: "2026-10-05T11:00:00.000Z", ToAt: "2026-10-05T13:00:00.000Z",
-				TimeZone: "Asia/Kuala_Lumpur", TimeZoneSourceRefID: "s1"},
-			{Kind: llm.CalendarCancel, PreviousEntryID: "c2"},
-		},
 	}}}
 	if fmt.Sprintf("%+v", out) != fmt.Sprintf("%+v", want) {
 		t.Errorf("Extract = %+v\nwant %+v", out, want)
@@ -217,8 +204,8 @@ func TestExtractReadsTheMemoriesAndPricesTheCall(t *testing.T) {
 func TestExtractDropsWhatTheCallDidNotShow(t *testing.T) {
 	t.Parallel()
 	text := `{"memories":[{"content":"Aisha invited Daniel to dinner.","sourceRefIds":["s1"],"speakerRef":"p1",` +
-		`"subjectRef":"p2","supersedesIds":[],"calendar":[]},{"content":"Invented.","sourceRefIds":["s9"],` +
-		`"speakerRef":"p1","subjectRef":null,"supersedesIds":[],"calendar":[]}]}`
+		`"subjectRef":"p2","supersedesIds":[]},{"content":"Invented.","sourceRefIds":["s9"],` +
+		`"speakerRef":"p1","subjectRef":null,"supersedesIds":[]}]}`
 	requests, err := listV1Requests()
 	if err != nil {
 		t.Fatal(err)

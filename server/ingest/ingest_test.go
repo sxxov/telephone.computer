@@ -23,7 +23,8 @@ const (
 )
 
 // What v1's pipeline sent for the sample window, and the stored sender refs it made, in testdata/v1-window.txt as
-// v1's own planning code printed them: the port asks the model exactly what v1 asked.
+// v1's own planning code printed them, with extract_window's calendar cut: the port asks the model what v1 asked,
+// less the calendar entries nothing stores.
 const (
 	queryRequest = iota
 	extractRequest
@@ -66,17 +67,15 @@ func makeSample() ingest.Window {
 func makePrior() []ingest.Prior {
 	return []ingest.Prior{{ID: "P1", Content: `The workshop is on 2026-10-05 <b>"early"</b>`,
 		SpeakerRef: ingest.FormatSenderRef("chat-1", aisha), SubjectRef: ingest.FormatSenderRef("chat-1", me),
-		SourceStart: time.Date(2026, 9, 23, 1, 0, 0, 0, time.UTC),
-		Calendar:    []llm.CalendarHead{{ID: "e1", Kind: llm.CalendarDate, FromDate: "2026-10-05", ToDate: "2026-10-06"}}}}
+		SourceStart: time.Date(2026, 9, 23, 1, 0, 0, 0, time.UTC)}}
 }
 
-// The model's answers: one memory that cites s1, supersedes the workshop and moves its date, and one citing a
-// message it was never shown; then s1 needs a reply, s2 does not, and s3 is the owner's.
+// The model's answers: one memory that cites s1 and supersedes the workshop, and one citing a message it was never
+// shown; then s1 needs a reply, s2 does not, and s3 is the owner's.
 const (
 	memories = `{"memories":[{"content":"Aisha invited Daniel to dinner at Rasa.","sourceRefIds":["s1"],` +
-		`"speakerRef":"p1","subjectRef":"p2","supersedesIds":["m1"],"calendar":[{"kind":"date",` +
-		`"previousEntryId":"c1","fromDate":"2026-10-10","toDate":"2026-10-11"}]},{"content":"Invented.",` +
-		`"sourceRefIds":["s9"],"speakerRef":"p1","subjectRef":null,"supersedesIds":[],"calendar":[]}]}`
+		`"speakerRef":"p1","subjectRef":"p2","supersedesIds":["m1"]},{"content":"Invented.",` +
+		`"sourceRefIds":["s9"],"speakerRef":"p1","subjectRef":null,"supersedesIds":[]}]}`
 	replyable = `{"targets":[{"id":"s1","replyable":true},{"id":"s2","replyable":false},{"id":"s3","replyable":true}]}`
 )
 
@@ -112,7 +111,6 @@ func TestRunPipelineAsksWhatV1AskedAndResolvesTheAnswers(t *testing.T) {
 		Memories: []ingest.Memory{{Content: "Aisha invited Daniel to dinner at Rasa.",
 			Sources: []ingest.Source{{Message: "m1", Revision: "r1"}}, Speaker: v1[aishaRef], Subject: v1[meRef],
 			Supersedes:  []string{"P1"},
-			Calendar:    []ingest.Entry{{Kind: llm.CalendarDate, Previous: "e1", FromDate: "2026-10-10", ToDate: "2026-10-11"}},
 			SourceStart: stampMinute(30), SourceEnd: stampMinute(30).Add(time.Millisecond), Vector: unit}},
 		Counts: ingest.Counts{MediaSkipped: 1, Rejected: map[llm.AdmitReason]int{llm.CitationNotAdmitted: 1},
 			Targets: 2, WithoutText: 1, Foreign: 1},

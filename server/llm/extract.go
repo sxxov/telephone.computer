@@ -7,7 +7,8 @@ import (
 )
 
 // extract_window (C98): one window's evidence and its prior memories in, 0..k memories out, each with its citations,
-// speaker and subject, supersessions and calendar entries. Ported from v1's server/common/llm/extract-window.ts.
+// speaker and subject, and supersessions. Ported from v1's server/common/llm/extract-window.ts, less its calendar
+// entries: nothing stores one (D15), so a memory's dates live in its text.
 
 // ExtractInput is one extract_window call's input. Messages, participants and prior memories are named by short refs
 // (s1, p1, m1, c1), which ingest resolves; the model answers in them, and every ref it writes is checked against them.
@@ -44,12 +45,10 @@ type ExtractMessage struct {
 	Truncated bool
 }
 
-// ExtractPriorMemory is a prior memory as a call shows it: quoted, attributed data (ingest renders it), with its
-// current calendar entries.
+// ExtractPriorMemory is a prior memory as a call shows it: quoted, attributed data (ingest renders it).
 type ExtractPriorMemory struct {
-	ID       string
-	Memory   string
-	Calendar []CalendarHead
+	ID     string
+	Memory string
 }
 
 // ExtractOutput is what an answer yields: the memories that passed every check, and those dropped with their reasons,
@@ -74,7 +73,6 @@ type ExtractMemory struct {
 	// SubjectRef is "" when the memory is about no listed participant.
 	SubjectRef    string
 	SupersedesIDs []string
-	Calendar      []CalendarEntry
 }
 
 // Extract asks extract_window for one window's memories, and checks each against the memory contract and the refs

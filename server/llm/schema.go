@@ -18,33 +18,6 @@ func buildNullableIDSchema() schemaObject {
 	return schemaObject{{"anyOf", []any{buildIDSchema(), schemaObject{{"type", "null"}}}}}
 }
 
-func buildCalendarSchema() schemaObject {
-	date := schemaObject{{"type", "string"}, {"pattern", datePattern}}
-	instant := schemaObject{{"type", "string"}, {"pattern", instantPattern}}
-	return schemaObject{{"anyOf", []any{
-		buildClosedSchema(schemaObject{
-			{"kind", schemaObject{{"type", "string"}, {"enum", []CalendarKind{CalendarDate}}}},
-			{"previousEntryId", buildNullableIDSchema()},
-			{"fromDate", date},
-			{"toDate", date},
-		}),
-		buildClosedSchema(schemaObject{
-			{"kind", schemaObject{{"type", "string"}, {"enum", []CalendarKind{CalendarInstant, CalendarRange}}}},
-			{"previousEntryId", buildNullableIDSchema()},
-			{"fromAt", instant},
-			{"toAt", instant},
-			{"timeZone", schemaObject{
-				{"type", "string"}, {"minLength", 1}, {"maxLength", TimeZoneLengthMax}, {"pattern", TimeZonePattern},
-			}},
-			{"timeZoneSourceRefId", buildIDSchema()},
-		}),
-		buildClosedSchema(schemaObject{
-			{"kind", schemaObject{{"type", "string"}, {"enum", []CalendarKind{CalendarCancel}}}},
-			{"previousEntryId", buildIDSchema()},
-		}),
-	}}}
-}
-
 func buildExtractSchema() schemaObject {
 	memory := buildClosedSchema(schemaObject{
 		{"content", schemaObject{{"type", "string"}, {"minLength", 1}, {"maxLength", MemoryBytesMax}}},
@@ -55,7 +28,6 @@ func buildExtractSchema() schemaObject {
 		{"speakerRef", buildIDSchema()},
 		{"subjectRef", buildNullableIDSchema()},
 		{"supersedesIds", schemaObject{{"type", "array"}, {"items", buildIDSchema()}, {"maxItems", MemorySupersessionsMax}}},
-		{"calendar", schemaObject{{"type", "array"}, {"maxItems", CalendarEntriesMax}, {"items", buildCalendarSchema()}}},
 	})
 	return buildClosedSchema(schemaObject{
 		{"memories", schemaObject{{"type", "array"}, {"maxItems", MemoriesMax}, {"items", memory}}},

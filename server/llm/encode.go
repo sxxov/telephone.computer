@@ -85,18 +85,8 @@ type (
 		Truncated bool   `json:"truncated,omitempty"`
 	}
 	wirePrior struct {
-		ID       string     `json:"id"`
-		Memory   string     `json:"memory"`
-		Calendar []wireHead `json:"calendar"`
-	}
-	wireHead struct {
-		ID       string       `json:"id"`
-		Kind     CalendarKind `json:"kind"`
-		FromDate string       `json:"fromDate,omitempty"`
-		ToDate   string       `json:"toDate,omitempty"`
-		FromAt   string       `json:"fromAt,omitempty"`
-		ToAt     string       `json:"toAt,omitempty"`
-		TimeZone string       `json:"timeZone,omitempty"`
+		ID     string `json:"id"`
+		Memory string `json:"memory"`
 	}
 	// wireImage is describe_media's user content: one image as a data URL.
 	wireImage struct {
@@ -128,11 +118,7 @@ func encodeMessages(in []ExtractMessage) []wireMessage {
 func encodePriors(in []ExtractPriorMemory) []wirePrior {
 	out := make([]wirePrior, len(in))
 	for i, m := range in {
-		heads := make([]wireHead, len(m.Calendar))
-		for j, h := range m.Calendar {
-			heads[j] = wireHead(h)
-		}
-		out[i] = wirePrior{ID: m.ID, Memory: m.Memory, Calendar: heads}
+		out[i] = wirePrior(m)
 	}
 	return out
 }

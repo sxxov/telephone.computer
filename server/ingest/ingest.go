@@ -74,8 +74,6 @@ type Prior struct {
 	SpeakerRef, SubjectRef string
 	// SourceStart is when its first cited message was sent.
 	SourceStart time.Time
-	// Calendar are its current entries, by their stored ids.
-	Calendar []llm.CalendarHead
 }
 
 // ContextFn returns the chat's active memories nearest query, an embedding of the window's text, most relevant first.
@@ -99,7 +97,6 @@ type Memory struct {
 	Speaker, Subject string
 	// Supersedes are the ids of the prior memories it replaces.
 	Supersedes []string
-	Calendar   []Entry
 	// SourceStart and SourceEnd span its cited messages' send times, end exclusive.
 	SourceStart, SourceEnd time.Time
 	// Vector is the content's embedding.
@@ -109,17 +106,6 @@ type Memory struct {
 // Source is one cited message at one revision.
 type Source struct {
 	Message, Revision string
-}
-
-// Entry is one calendar entry: kind date (FromDate, ToDate), instant or range (FromAt, ToAt, TimeZone and the
-// message that states the zone), or cancel. Previous is the stored id of the entry it replaces, or "".
-type Entry struct {
-	Kind             llm.CalendarKind
-	Previous         string
-	FromDate, ToDate string
-	FromAt, ToAt     string
-	TimeZone         string
-	TimeZoneSource   Source
 }
 
 // Counts are content-free counts of what the window left out and how its calls answered.
