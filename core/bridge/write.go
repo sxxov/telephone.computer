@@ -128,6 +128,9 @@ func writeReadToPart(ctx context.Context, q *coredb.Queries, chat int64, message
 	at, err := q.ReadPartPosition(ctx, coredb.ReadPartPositionParams{ChatID: chat, SourceID: formatSourceID(message),
 		Part: part})
 	if errors.Is(err, sql.ErrNoRows) {
+		if err := q.ClearChatNotifyDue(ctx, chat); err != nil {
+			return err
+		}
 		return q.ReadChat(ctx, coredb.ReadChatParams{ID: chat})
 	} else if err != nil {
 		return err
@@ -135,10 +138,14 @@ func writeReadToPart(ctx context.Context, q *coredb.Queries, chat int64, message
 	return writeReadToPosition(ctx, q, chat, at.SortTs, at.Seq)
 }
 
-// writeReadToPosition is the user's read up to a position in a chat's timeline: the chat's unread count and mark, and
-// the status of the parts they received up to it. What is left unread is what the chat received after the position
-// (coredb's CountUnreadAfter).
+// writeReadToPosition is the user's read up to a position in a chat's timeline: the chat's unread count and mark, the
+// status of the parts they received up to it, and what of it was due to notify. What is left unread is what the chat
+// received after the position (coredb's CountUnreadAfter).
 func writeReadToPosition(ctx context.Context, q *coredb.Queries, chat, sortTs, seq int64) error {
+	if err := q.ClearNotifyDueTo(ctx, coredb.ClearNotifyDueToParams{ChatID: chat, SortTs: sortTs,
+		Seq: seq}); err != nil {
+		return err
+	}
 	unread, err := q.CountUnreadAfter(ctx, coredb.CountUnreadAfterParams{ChatID: chat, SortTs: sortTs, Seq: seq})
 	if err != nil {
 		return err
@@ -184,17 +191,18 @@ func startArrivalWrite(ctx context.Context, q *coredb.Queries, chat int64) (arri
 }
 
 // insert writes a message part bridgev2 sent, unless the chat holds it already, and counts it. fromMe is bridgev2's
-// decision that the user's own login sent it, from this device or another.
+// decision that the user's own login sent it, from this device or another. It answers the rowid of the part it wrote,
+// or 0 where the chat held it.
 func (a *arrivalWrite) insert(ctx context.Context, q *coredb.Queries, meta *database.Message,
 	c *event.MessageEventContent, raw map[string]any, fromMe bool,
-) error {
+) (int64, error) {
 	body, err := buildContent(c, raw)
 	if err != nil {
-		return err
+		return 0, err
 	}
 	quote, err := buildQuotedContent(c)
 	if err != nil {
-		return err
+		return 0, err
 	}
 	if quote != (quotedContent{}) {
 		// A reply to a message the chat holds deleted for everyone, live or in history that fills a gap after the
@@ -202,7 +210,7 @@ func (a *arrivalWrite) insert(ctx context.Context, q *coredb.Queries, meta *data
 		gone, err := q.HoldsDeleted(ctx, coredb.HoldsDeletedParams{ChatID: a.chat,
 			SourceID: formatSourceID(meta.ReplyTo.MessageID)})
 		if err != nil {
-			return err
+			return 0, err
 		}
 		if gone {
 			quote = quotedContent{}
@@ -212,7 +220,7 @@ func (a *arrivalWrite) insert(ctx context.Context, q *coredb.Queries, meta *data
 	if fromMe {
 		status = corev1.MessageStatus_MESSAGE_STATUS_SENT
 	}
-	_, err = q.InsertMessage(ctx, coredb.InsertMessageParams{ChatID: a.chat, SourceID: formatSourceID(meta.ID),
+	rowid, err := q.InsertMessage(ctx, coredb.InsertMessageParams{ChatID: a.chat, SourceID: formatSourceID(meta.ID),
 		Part: string(meta.PartID), SortTs: meta.Timestamp.UnixMilli(), Sender: string(meta.SenderID), FromMe: fromMe,
 		Text: body.text, Markup: body.markup, ReplyTo: string(meta.ReplyTo.MessageID),
 		ReplyToPart: formatReplyPartID(meta.ReplyTo.PartID), MediaJson: body.media,
@@ -220,16 +228,16 @@ func (a *arrivalWrite) insert(ctx context.Context, q *coredb.Queries, meta *data
 		QuoteMediaJson: quote.body.media, Kind: body.kind})
 	if errors.Is(err, sql.ErrNoRows) {
 		// No row came back: the chat, which exists, holds the part already.
-		return nil
+		return 0, nil
 	} else if err != nil {
-		return err
+		return 0, err
 	}
 	ts := meta.Timestamp.UnixMilli()
 	a.newest = max(a.newest, ts)
 	if fromMe && (a.own == nil || ts >= a.ownTs) {
 		a.own, a.ownTs = meta, ts
 	}
-	return nil
+	return rowid, nil
 }
 
 // updateChat adds the new messages to the chat's unread count, those received after where its timeline ended before the

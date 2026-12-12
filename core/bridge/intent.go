@@ -19,6 +19,7 @@ import (
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
 
+	corev1 "telephone.computer/core/api/gen/core/v1"
 	coredb "telephone.computer/core/store/gen"
 	"telephone.computer/shared/canon"
 	"telephone.computer/shared/sensitive"
@@ -66,7 +67,12 @@ func (i *intent) SendMessage(ctx context.Context, room id.RoomID, evtType event.
 		case *event.ReactionEventContent:
 			if meta := extra.ReactionMeta; meta != nil {
 				evtID = formatReactionEventID(chat, meta.MessageID, meta.MessagePartID, meta.SenderID, meta.EmojiID)
-				return writeReaction(ctx, q, chat, meta, parsed, i.user)
+				if err := writeReaction(ctx, q, chat, meta, parsed, i.user); err != nil {
+					return err
+				}
+				return q.MarkReactionDue(ctx, coredb.MarkReactionDueParams{ChatID: chat, SourceID: string(meta.MessageID),
+					Sender: string(meta.SenderID), EmojiID: string(meta.EmojiID),
+					MessageSourceID: formatSourceID(meta.MessageID)})
 			}
 		case *event.MessageEventContent:
 			if rel := parsed.RelatesTo; rel != nil && rel.Type == event.RelReplace {
@@ -91,8 +97,15 @@ func (i *intent) SendMessage(ctx context.Context, room id.RoomID, evtType event.
 			if err != nil {
 				return err
 			}
-			if err := arrived.insert(ctx, q, meta, parsed, content.Raw, i.user); err != nil {
+			written, err := arrived.insert(ctx, q, meta, parsed, content.Raw, i.user)
+			if err != nil {
 				return err
+			}
+			if written != 0 {
+				if err := q.MarkMessageDue(ctx, coredb.MarkMessageDueParams{Rowid: written,
+					Kind: corev1.RowKind_ROW_KIND_MESSAGE}); err != nil {
+					return err
+				}
 			}
 			return arrived.updateChat(ctx, q)
 		}

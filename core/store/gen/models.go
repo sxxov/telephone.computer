@@ -89,6 +89,19 @@ type MessageFt struct {
 	Text string
 }
 
+type NotifyDue struct {
+	ID            int64
+	ChatID        int64
+	MessageRowid  int64
+	ReactionRowid sql.NullInt64
+	ClaimedAt     sql.NullInt64
+}
+
+type NotifySetting struct {
+	ID       int64
+	Previews bool
+}
+
 type Outbox struct {
 	MessageRowid int64
 }

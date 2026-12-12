@@ -976,6 +976,119 @@ func TestReactionsBecomeRowsOfTheirChat(t *testing.T) {
 	}
 }
 
+func TestWhatMayNotifyIsMarkedDueAsItArrivesAndAReadClearsIt(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		events []bridgev2.RemoteEvent
+		want   []string
+	}{
+		"a message received live": {
+			events: []bridgev2.RemoteEvent{makeMessage(dm, "m1", alice, 1, makeText("hi"))},
+			want:   []string{"m1"},
+		},
+		"the user's own message, from another device": {
+			events: []bridgev2.RemoteEvent{makeMessage(dm, "m1", me, 1, makeText("hi"))},
+		},
+		"a network's notice": {
+			events: []bridgev2.RemoteEvent{makeMessage(dm, "m1", alice, 1, makeNotice("Unsupported message"))},
+		},
+		"a call": {
+			events: []bridgev2.RemoteEvent{makeMessage(dm, "call-1", alice, 1, makeCallStart(""))},
+		},
+		"an album, once by its first part": {
+			events: []bridgev2.RemoteEvent{makeAlbum(dm, "m1", alice, 1, "a", "b")},
+			want:   []string{"m1p0"},
+		},
+		"a contact's reaction to the user's message": {
+			events: []bridgev2.RemoteEvent{makeMessage(dm, "m1", me, 1, makeText("hi")),
+				makeReaction("m1", alice, 2, "", "👍")},
+			want: []string{"reaction to m1"},
+		},
+		"a contact's reaction to their own message": {
+			events: []bridgev2.RemoteEvent{makeMessage(dm, "m1", alice, 1, makeText("hi")),
+				makeReaction("m1", alice, 2, "", "👍")},
+			want: []string{"m1"},
+		},
+		"the user's reaction to their own message, from another device": {
+			events: []bridgev2.RemoteEvent{makeMessage(dm, "m1", me, 1, makeText("hi")),
+				makeReaction("m1", me, 2, "", "👍")},
+		},
+		"a contact's new reaction in place of theirs, once": {
+			events: []bridgev2.RemoteEvent{makeMessage(dm, "m1", me, 1, makeText("hi")),
+				makeReaction("m1", alice, 2, "", "👍"), makeReaction("m1", alice, 3, "", "😂")},
+			want: []string{"reaction to m1"},
+		},
+		"a reaction taken back": {
+			events: []bridgev2.RemoteEvent{makeMessage(dm, "m1", me, 1, makeText("hi")),
+				makeReaction("m1", alice, 2, "", "👍"), makeUnreaction("m1", alice, 3, "")},
+		},
+		"a read on another device up to the newest": {
+			events: []bridgev2.RemoteEvent{makeMessage(dm, "m1", alice, 1, makeText("a")),
+				makeMessage(dm, "m2", alice, 2, makeText("b")), makeReadReceipt("m2", me, 3)},
+		},
+		"a read up to an older message leaves the newer": {
+			events: []bridgev2.RemoteEvent{makeMessage(dm, "m1", alice, 1, makeText("a")),
+				makeMessage(dm, "m2", alice, 2, makeText("b")), makeReadReceipt("m1", me, 3)},
+			want: []string{"m2"},
+		},
+		"a read up to the newest takes a reaction to an older message": {
+			events: []bridgev2.RemoteEvent{makeMessage(dm, "m1", me, 1, makeText("a")),
+				makeMessage(dm, "m2", alice, 2, makeText("b")), makeReaction("m1", alice, 3, "", "👍"),
+				makeReadReceipt("m2", me, 4)},
+		},
+		"a contact's read is no read of the user's": {
+			events: []bridgev2.RemoteEvent{makeMessage(dm, "m1", me, 1, makeText("a")),
+				makeMessage(dm, "m2", alice, 2, makeText("b")), makeReadReceipt("m1", alice, 3)},
+			want: []string{"m2"},
+		},
+		"the user's message reads the chat up to it": {
+			events: []bridgev2.RemoteEvent{makeMessage(dm, "m1", alice, 1, makeText("a")),
+				makeMessage(dm, "m2", me, 2, makeText("b"))},
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			b, err := start(t.Context(), coreSQLite.Open(t), network.Database.Open(t), &world{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(b.bridge.Stop)
+			if err := b.send(tc.events...); err != nil {
+				t.Fatal(err)
+			}
+			got, err := b.claimDue(t.Context())
+			if err != nil || !reflect.DeepEqual(got, tc.want) {
+				t.Errorf("due %q, %v; want %q", got, err, tc.want)
+			}
+		})
+	}
+}
+
+// A contact's new reaction in place of theirs notifies again after a pass took the old one, as WhatsApp notifies each.
+// A row a pass holds is not taken again before its claim is old.
+func TestAReplacedReactionIsDueAgainAfterAPassClaimedIt(t *testing.T) {
+	t.Parallel()
+	b, err := start(t.Context(), coreSQLite.Open(t), network.Database.Open(t), &world{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(b.bridge.Stop)
+	if err := b.send(makeMessage(dm, "m1", me, 1, makeText("hi")), makeReaction("m1", alice, 2, "", "👍")); err != nil {
+		t.Fatal(err)
+	}
+	for i, want := range [][]string{{"reaction to m1"}, nil} {
+		if got, err := b.claimDue(t.Context()); err != nil || !reflect.DeepEqual(got, want) {
+			t.Fatalf("claim %d: due %q, %v; want %q", i, got, err, want)
+		}
+	}
+	if err := b.send(makeReaction("m1", alice, 3, "", "😂")); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := b.claimDue(t.Context()); err != nil || !reflect.DeepEqual(got, []string{"reaction to m1"}) {
+		t.Errorf("after the new reaction, due %q, %v; want it once", got, err)
+	}
+}
+
 func (b *bridged) readPerson(ctx context.Context, user networkid.UserID) (coredb.Person, error) {
 	var p coredb.Person
 	err := b.store.Read(ctx, func(q *coredb.Queries) error {
@@ -1106,6 +1219,9 @@ func TestDeletingAChatErasesItsContentWithTheStoreOpen(t *testing.T) {
 	}
 	if _, err := b.readChatRows(ctx, dm); !errors.Is(err, sql.ErrNoRows) {
 		t.Errorf("reading the deleted chat returned %v", err)
+	}
+	if due, err := b.claimDue(ctx); err != nil || due != nil {
+		t.Errorf("the deleted chat leaves due %q, %v", due, err)
 	}
 }
 

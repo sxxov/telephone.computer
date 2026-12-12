@@ -8,6 +8,7 @@ import (
 	"io"
 	"log/slog"
 	"reflect"
+	"slices"
 	"sync/atomic"
 	"testing"
 	"testing/synctest"
@@ -257,6 +258,36 @@ func (b *bridged) readChatRows(ctx context.Context, key networkid.PortalKey) (ro
 		return err
 	})
 	return r, err
+}
+
+// claimDue claims what a notify pass would take now, in every chat, and names each row by its message's source id and
+// part, "reaction to" the message for a reaction's, sorted.
+func (b *bridged) claimDue(ctx context.Context) ([]string, error) {
+	var due []string
+	err := b.store.Write(ctx, func(q *coredb.Queries) error {
+		claimed, err := q.ClaimNotifyDue(ctx, coredb.ClaimNotifyDueParams{Now: 1, Stale: 1})
+		if err != nil {
+			return err
+		}
+		for _, row := range claimed {
+			parts, err := q.ListChatParts(ctx, row.ChatID)
+			if err != nil {
+				return err
+			}
+			i := slices.IndexFunc(parts, func(p coredb.Message) bool { return p.Rowid == row.MessageRowid })
+			if i < 0 {
+				return fmt.Errorf("due row %d names no part of its chat", row.ID)
+			}
+			name := parts[i].SourceID.String + parts[i].Part
+			if row.ReactionRowid.Valid {
+				name = "reaction to " + name
+			}
+			due = append(due, name)
+		}
+		return nil
+	})
+	slices.Sort(due)
+	return due, err
 }
 
 // deriveEventTime returns the time of a case's nth event.

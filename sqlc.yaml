@@ -52,6 +52,8 @@ sql:
             go_type: { import: telephone.computer/core/api/gen/core/v1, type: HistorySync }
           - column: history.complete
             go_type: bool
+          - column: notify_setting.previews
+            go_type: bool
   # The search rebuild's state row, which core.sqlite and every tenant file declare alike (core/store's 0011, the
   # tenant's 0005), read and advanced by shared/tokenizer/rebuild for both.
   - engine: sqlite

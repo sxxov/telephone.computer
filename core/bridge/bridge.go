@@ -419,7 +419,7 @@ func (c *Connector) BatchSend(ctx context.Context, room id.RoomID, req *mautrix.
 				if !ok || !isTimelineType(evt.Type) {
 					continue
 				}
-				if err := arrived.insert(ctx, q, extra.MessageMeta, content, evt.Content.Raw,
+				if _, err := arrived.insert(ctx, q, extra.MessageMeta, content, evt.Content.Raw,
 					extra.MessageMeta.IsDoublePuppeted); err != nil {
 					return err
 				}

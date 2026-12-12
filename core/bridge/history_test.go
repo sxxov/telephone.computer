@@ -103,3 +103,31 @@ func TestAChatsHistoryArrivesInOneBatch(t *testing.T) {
 		})
 	}
 }
+
+// History marks nothing due to notify, neither a contact's message nor their reaction to the user's: the user saw it
+// on the network, or it is too old to notify.
+func TestHistoryIsNeverDueToNotify(t *testing.T) {
+	t.Parallel()
+	own := makeBackfillMessage("h1", me, 1, "a")
+	own.Reactions = []*bridgev2.BackfillReaction{{Sender: alice, Emoji: "👍", Timestamp: deriveEventTime(3)}}
+	b, err := start(t.Context(), coreSQLite.Open(t), network.Database.Open(t), &world{
+		info: bridgev2.ChatInfo{CanBackfill: true},
+		history: bridgev2.FetchMessagesResponse{Messages: []*bridgev2.BackfillMessage{own,
+			makeBackfillMessage("h2", alice, 2, "b")}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(b.bridge.Stop)
+	if err := b.send(makeChatResync(dm, 0, bridgev2.ChatInfo{CanBackfill: true})); err != nil {
+		t.Fatal(err)
+	}
+	got, err := b.readChatRows(t.Context(), dm)
+	if err != nil || len(got.parts) != 2 || len(got.reactions) != 1 {
+		t.Fatalf("history wrote parts %+v and reactions %+v, %v; want both messages and the reaction", got.parts,
+			got.reactions, err)
+	}
+	if due, err := b.claimDue(t.Context()); err != nil || due != nil {
+		t.Errorf("history left due %q, %v", due, err)
+	}
+}

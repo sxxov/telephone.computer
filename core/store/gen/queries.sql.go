@@ -34,6 +34,47 @@ func (q *Queries) ArchiveChat(ctx context.Context, id int64) error {
 	return err
 }
 
+const claimNotifyDue = `-- name: ClaimNotifyDue :many
+UPDATE notify_due SET claimed_at = CAST(?1 AS INTEGER)
+WHERE claimed_at IS NULL OR claimed_at < CAST(?2 AS INTEGER) RETURNING id, chat_id, message_rowid, reaction_rowid, claimed_at
+`
+
+type ClaimNotifyDueParams struct {
+	Now   int64
+	Stale int64
+}
+
+// ClaimNotifyDue stamps the rows a notify pass takes at now: those no pass holds, and those a pass claimed before stale
+// and never deleted, as one killed before its delete leaves them.
+func (q *Queries) ClaimNotifyDue(ctx context.Context, arg ClaimNotifyDueParams) ([]NotifyDue, error) {
+	rows, err := q.db.QueryContext(ctx, claimNotifyDue, arg.Now, arg.Stale)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []NotifyDue
+	for rows.Next() {
+		var i NotifyDue
+		if err := rows.Scan(
+			&i.ID,
+			&i.ChatID,
+			&i.MessageRowid,
+			&i.ReactionRowid,
+			&i.ClaimedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const claimSend = `-- name: ClaimSend :exec
 INSERT INTO outbox (message_rowid) VALUES (?)
 `
@@ -41,6 +82,35 @@ INSERT INTO outbox (message_rowid) VALUES (?)
 // ClaimSend is the outbox's claim on a send from this device, written with its pending row, before its dispatch.
 func (q *Queries) ClaimSend(ctx context.Context, messageRowid int64) error {
 	_, err := q.db.ExecContext(ctx, claimSend, messageRowid)
+	return err
+}
+
+const clearChatNotifyDue = `-- name: ClearChatNotifyDue :exec
+DELETE FROM notify_due WHERE chat_id = ?
+`
+
+// ClearChatNotifyDue deletes all a chat may notify, which a read of the whole chat reached.
+func (q *Queries) ClearChatNotifyDue(ctx context.Context, chatID int64) error {
+	_, err := q.db.ExecContext(ctx, clearChatNotifyDue, chatID)
+	return err
+}
+
+const clearNotifyDueTo = `-- name: ClearNotifyDueTo :exec
+DELETE FROM notify_due WHERE notify_due.chat_id = ?1 AND EXISTS (
+  SELECT 1 FROM message AS m WHERE m.rowid = notify_due.message_rowid AND (m.sort_ts, m.seq) <= (?2, ?3)
+)
+`
+
+type ClearNotifyDueToParams struct {
+	ChatID int64
+	SortTs int64
+	Seq    int64
+}
+
+// ClearNotifyDueTo deletes what a chat may notify up to a position in its timeline, which a read on any device
+// reached: its messages there, and the reactions to them.
+func (q *Queries) ClearNotifyDueTo(ctx context.Context, arg ClearNotifyDueToParams) error {
+	_, err := q.db.ExecContext(ctx, clearNotifyDueTo, arg.ChatID, arg.SortTs, arg.Seq)
 	return err
 }
 
@@ -136,6 +206,17 @@ DELETE FROM chat WHERE id = ?
 
 func (q *Queries) DeleteChat(ctx context.Context, id int64) error {
 	_, err := q.db.ExecContext(ctx, deleteChat, id)
+	return err
+}
+
+const deleteClaimedNotifyDue = `-- name: DeleteClaimedNotifyDue :exec
+DELETE FROM notify_due WHERE claimed_at = CAST(?1 AS INTEGER)
+`
+
+// DeleteClaimedNotifyDue deletes the rows a pass claimed at a time, once it posted them. A row due again since, or
+// claimed again by a later pass, stays.
+func (q *Queries) DeleteClaimedNotifyDue(ctx context.Context, claimedAt int64) error {
+	_, err := q.db.ExecContext(ctx, deleteClaimedNotifyDue, claimedAt)
 	return err
 }
 
@@ -2230,6 +2311,26 @@ func (q *Queries) MarkInterruptedSends(ctx context.Context, arg MarkInterruptedS
 	return err
 }
 
+const markMessageDue = `-- name: MarkMessageDue :exec
+INSERT INTO notify_due (chat_id, message_rowid)
+SELECT m.chat_id, m.rowid FROM message AS m
+WHERE m.rowid = ?1 AND NOT m.from_me AND m.kind = ?2 AND NOT EXISTS (
+  SELECT 1 FROM message AS o WHERE o.chat_id = m.chat_id AND o.source_id = m.source_id AND o.rowid <> m.rowid
+)
+`
+
+type MarkMessageDueParams struct {
+	Rowid int64
+	Kind  core.RowKind
+}
+
+// MarkMessageDue marks a part written live as due to notify when it is a message, of the message kind, that the account
+// received, and the first part of it the chat holds: a message notifies once, whatever its parts.
+func (q *Queries) MarkMessageDue(ctx context.Context, arg MarkMessageDueParams) error {
+	_, err := q.db.ExecContext(ctx, markMessageDue, arg.Rowid, arg.Kind)
+	return err
+}
+
 const markPartDeleted = `-- name: MarkPartDeleted :exec
 UPDATE message SET deleted = 1, text = '', markup = '', media_json = '', reply_to = '', reply_to_part = NULL,
   quote_sender = '', quote_from_me = 0, quote_text = '', quote_media_json = ''
@@ -2295,6 +2396,38 @@ func (q *Queries) MarkPartSent(ctx context.Context, arg MarkPartSentParams) erro
 		arg.ChatID,
 		arg.Pending,
 		arg.Waiting,
+	)
+	return err
+}
+
+const markReactionDue = `-- name: MarkReactionDue :exec
+INSERT INTO notify_due (chat_id, message_rowid, reaction_rowid)
+SELECT r.chat_id, m.rowid, r.rowid FROM reaction AS r
+JOIN message AS m ON m.chat_id = r.chat_id AND m.source_id = ?1 AND m.from_me
+WHERE r.chat_id = ?2 AND r.source_id = ?3 AND r.sender = ?4 AND r.emoji_id = ?5
+  AND NOT r.from_me
+ORDER BY m.seq LIMIT 1
+ON CONFLICT (reaction_rowid) DO UPDATE SET claimed_at = NULL
+`
+
+type MarkReactionDueParams struct {
+	MessageSourceID sql.NullString
+	ChatID          int64
+	SourceID        string
+	Sender          string
+	EmojiID         string
+}
+
+// MarkReactionDue marks a reaction written live as due to notify when a contact reacted to one of the account's own
+// messages, and names the message's first part. A sender's new reaction in place of theirs is due again, even after a
+// pass claimed the old one.
+func (q *Queries) MarkReactionDue(ctx context.Context, arg MarkReactionDueParams) error {
+	_, err := q.db.ExecContext(ctx, markReactionDue,
+		arg.MessageSourceID,
+		arg.ChatID,
+		arg.SourceID,
+		arg.Sender,
+		arg.EmojiID,
 	)
 	return err
 }

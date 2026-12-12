@@ -785,3 +785,46 @@ DELETE FROM server_state;
 -- UploadFailed records an upload that failed, and when to try again.
 -- name: UploadFailed :exec
 UPDATE upload SET window_key = @window_key, next_at = @next_at, failures = failures + 1 WHERE id = @id;
+
+-- MarkMessageDue marks a part written live as due to notify when it is a message, of the message kind, that the account
+-- received, and the first part of it the chat holds: a message notifies once, whatever its parts.
+-- name: MarkMessageDue :exec
+INSERT INTO notify_due (chat_id, message_rowid)
+SELECT m.chat_id, m.rowid FROM message AS m
+WHERE m.rowid = @rowid AND NOT m.from_me AND m.kind = @kind AND NOT EXISTS (
+  SELECT 1 FROM message AS o WHERE o.chat_id = m.chat_id AND o.source_id = m.source_id AND o.rowid <> m.rowid
+);
+
+-- MarkReactionDue marks a reaction written live as due to notify when a contact reacted to one of the account's own
+-- messages, and names the message's first part. A sender's new reaction in place of theirs is due again, even after a
+-- pass claimed the old one.
+-- name: MarkReactionDue :exec
+INSERT INTO notify_due (chat_id, message_rowid, reaction_rowid)
+SELECT r.chat_id, m.rowid, r.rowid FROM reaction AS r
+JOIN message AS m ON m.chat_id = r.chat_id AND m.source_id = @message_source_id AND m.from_me
+WHERE r.chat_id = @chat_id AND r.source_id = @source_id AND r.sender = @sender AND r.emoji_id = @emoji_id
+  AND NOT r.from_me
+ORDER BY m.seq LIMIT 1
+ON CONFLICT (reaction_rowid) DO UPDATE SET claimed_at = NULL;
+
+-- ClearNotifyDueTo deletes what a chat may notify up to a position in its timeline, which a read on any device
+-- reached: its messages there, and the reactions to them.
+-- name: ClearNotifyDueTo :exec
+DELETE FROM notify_due WHERE notify_due.chat_id = @chat_id AND EXISTS (
+  SELECT 1 FROM message AS m WHERE m.rowid = notify_due.message_rowid AND (m.sort_ts, m.seq) <= (@sort_ts, @seq)
+);
+
+-- ClearChatNotifyDue deletes all a chat may notify, which a read of the whole chat reached.
+-- name: ClearChatNotifyDue :exec
+DELETE FROM notify_due WHERE chat_id = ?;
+
+-- ClaimNotifyDue stamps the rows a notify pass takes at now: those no pass holds, and those a pass claimed before stale
+-- and never deleted, as one killed before its delete leaves them.
+-- name: ClaimNotifyDue :many
+UPDATE notify_due SET claimed_at = CAST(@now AS INTEGER)
+WHERE claimed_at IS NULL OR claimed_at < CAST(@stale AS INTEGER) RETURNING *;
+
+-- DeleteClaimedNotifyDue deletes the rows a pass claimed at a time, once it posted them. A row due again since, or
+-- claimed again by a later pass, stays.
+-- name: DeleteClaimedNotifyDue :exec
+DELETE FROM notify_due WHERE claimed_at = CAST(@claimed_at AS INTEGER);
