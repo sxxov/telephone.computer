@@ -96,8 +96,8 @@ type Service struct {
 	// findPushAccount takes the reference the core minted when it registered an account's push channel, which a doorbell
 	// names. It is nil while the core registers no push channel.
 	findPushAccount func(reference string) *bridgev2.UserLogin
-	// windows is the memory windows (core/sync), which Start makes when the app names our server; nil until then, and
-	// for a core that names none.
+	// windows is the memory windows (core/sync), which the app's Start makes when it names our server; nil until then,
+	// for a core that names none, and in the extension's core.
 	windows   atomic.Pointer[coresync.Sync]
 	transport http.RoundTripper
 	// devKey is the local dev server's sign-in key Start held (StartRequest.dev_sign_in_key), which only a dev:* task
@@ -368,7 +368,7 @@ func (l *Service) LoadStore() (*store.Store, error) {
 }
 
 // LoadSync returns the memory windows, which hold the device's session and our server's client: ErrNotStarted before
-// Start, and coresync.ErrNoServer after a Start that named no server.
+// Start, and coresync.ErrNoServer after a Start that named no server or was the extension's.
 func (l *Service) LoadSync() (*coresync.Sync, error) {
 	// Start stores the windows before the store, so a store loaded first finds the windows, if any, already there.
 	s := l.store.Load()

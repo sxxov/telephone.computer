@@ -101,31 +101,45 @@ func (h *historian) countOlderFetches() int {
 	return n
 }
 
-// Once the core has started, bridgev2's backfill queue runs under the product's config: a chat that can backfill, once
-// made, has its older history fetched within the queue's first batches, with no lifecycle call. bridgev2 starts the
-// queue only from StartLogins, which the core never calls.
-func TestTheBackfillQueueFetchesAChatsOlderHistoryOnceTheCoreStarts(t *testing.T) {
+// Once the app's core has started, bridgev2's backfill queue runs under the product's config: a chat that can
+// backfill, once made, has its older history fetched within the queue's first batches, with no lifecycle call.
+// bridgev2 starts the queue only from StartLogins, which the core never calls. The extension's core runs no queue, so
+// it fetches nothing.
+func TestTheBackfillQueueFetchesAChatsOlderHistoryOnceTheAppsCoreStarts(t *testing.T) {
 	t.Parallel()
-	synctest.Test(t, func(t *testing.T) {
-		client := &historian{}
-		testnet := &network.Connector{ID: "testnet",
-			Client: func(*bridgev2.UserLogin) bridgev2.NetworkAPI { return client }}
-		c := core.New(app.Host{}.Serve(), nil, &bridge.Network{Connector: testnet, Config: config.BuildBridge()})
-		if _, err := c.Services.Lifecycle.Start(t.Context(), &corev1.StartRequest{DataDirectory: t.TempDir()}); err != nil {
-			t.Fatal(err)
-		}
-		defer func() {
-			synctest.Wait() // bridgev2's loops start in goroutines of their own; once each waits, Close can end them
-			if err := c.Close(); err != nil {
-				t.Error(err)
-			}
-		}()
-		openChat(t, testnet, "chat")
-		time.Sleep(5 * time.Minute)
-		if n := client.countOlderFetches(); n != 1 {
-			t.Errorf("the chat's older history was fetched %d times in its first five minutes; want once", n)
-		}
-	})
+	for name, tc := range map[string]struct {
+		process corev1.ProcessKind
+		fetches int
+	}{
+		"the app's":       {process: corev1.ProcessKind_PROCESS_KIND_APP, fetches: 1},
+		"the extension's": {process: corev1.ProcessKind_PROCESS_KIND_EXTENSION},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			synctest.Test(t, func(t *testing.T) {
+				client := &historian{}
+				testnet := &network.Connector{ID: "testnet",
+					Client: func(*bridgev2.UserLogin) bridgev2.NetworkAPI { return client }}
+				c := core.New(app.Host{}.Serve(), nil, &bridge.Network{Connector: testnet, Config: config.BuildBridge()})
+				if _, err := c.Services.Lifecycle.Start(t.Context(), &corev1.StartRequest{DataDirectory: t.TempDir(),
+					Process: tc.process}); err != nil {
+					t.Fatal(err)
+				}
+				defer func() {
+					synctest.Wait() // bridgev2's loops start in goroutines of their own; once each waits, Close can end them
+					if err := c.Close(); err != nil {
+						t.Error(err)
+					}
+				}()
+				openChat(t, testnet, "chat")
+				time.Sleep(5 * time.Minute)
+				if n := client.countOlderFetches(); n != tc.fetches {
+					t.Errorf("the chat's older history was fetched %d times in its first five minutes; want %d", n,
+						tc.fetches)
+				}
+			})
+		})
+	}
 }
 
 // A chat's full sync is the chat's own state in core.sqlite, so it outlives the core: SetHistorySync asks the network

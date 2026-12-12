@@ -535,8 +535,9 @@ type Probe func(ctx context.Context, login *bridgev2.UserLogin) error
 
 // Open opens the network's own database under dir and loads its existing logins, which the lifecycle connects, and
 // returns the bridge with its Matrix side over s and the original SQL handle for SQLite maintenance. A background
-// bridge is bridgev2's own background mode, which RunOnce sets for a process that only syncs while the app is away: it
-// migrates nothing and runs no loop, so a second process over the app's files changes nothing the app holds.
+// bridge is bridgev2's own background mode, which RunOnce sets for a process that only syncs while the app is away:
+// past the schema upgrades it runs no data migration and no loop, and a chat it makes backfills nothing, so a second
+// process over the app's files leaves those to the app.
 func Open(ctx context.Context, dir string, s *store.Store, network *Network, background bool, log *slog.Logger) (
 	*bridgev2.Bridge, *Connector, *sql.DB, error,
 ) {
