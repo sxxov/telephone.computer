@@ -19,7 +19,7 @@ import (
 
 // An account WhatsApp signed out, as a ban or a checkpoint does, links again under its own key with its chats kept, and
 // the person types only WhatsApp's code: the core gives the connector the old account, which submits the number
-// itself. Whatsmeow deletes the old device's keys as it is signed out, and the relink leaves none of their bytes in the
+// itself, and what the phone sends next lands in the chat the account kept. Whatsmeow deletes the old device's keys as it is signed out, and the relink leaves none of their bytes in the
 // network file or its WAL. The same holds when the core restarted between the sign-out and the relink, as it does once
 // the person opens the app again.
 func TestASignedOutAccountRelinksInPlaceWithItsChats(t *testing.T) {
@@ -83,12 +83,18 @@ func TestASignedOutAccountRelinksInPlaceWithItsChats(t *testing.T) {
 					t.Errorf("the relink completed as %q; want %q", relinked, account)
 				}
 				synctest.Wait()
+				// The relinked account writes into the chat it kept, rather than a new one beside it.
+				if err := server.ServePhoneMessage(handset.FindCompanion(), makePhoneMessage("new", "a new message", "")); err != nil {
+					t.Fatal(err)
+				}
+				synctest.Wait()
 				after := app.ReadInbox(t, c.Services.Inbox)
 				if len(after) != 1 || after[0].GetKey() != before[0].GetKey() || after[0].GetAccountKey() != account {
 					t.Errorf("the inbox holds %d chats after the relink; want the account's one, kept", len(after))
 				}
-				if timeline := app.ReadTimeline(t, c.Services.Chat, before[0].GetKey()); len(timeline) != 1 {
-					t.Errorf("the kept chat shows %d messages after the relink; want its one", len(timeline))
+				if timeline := app.ReadTimeline(t, c.Services.Chat, before[0].GetKey()); len(timeline) != 2 {
+					t.Errorf("the kept chat shows %d messages after the relink; want its old one and the new one",
+						len(timeline))
 				}
 				if listed := server.ListCompanions(); len(listed) != 1 {
 					t.Errorf("the phone lists %v after the relink; want the core's new device", listed)
