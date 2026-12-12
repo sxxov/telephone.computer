@@ -1249,7 +1249,7 @@ func makeClaimedSendDirectory(t *testing.T) (dir string, chat, rowid int64) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	pending, _ := store.ReadOutboxStatuses()
+	pending, waiting := store.ReadOutboxStatuses()
 	if err := s.Write(t.Context(), func(q *coredb.Queries) error {
 		account, err := q.ReadAccount(t.Context(), coredb.ReadAccountParams{Network: "testnet", LoginID: "account"})
 		if err != nil {
@@ -1259,11 +1259,18 @@ func makeClaimedSendDirectory(t *testing.T) (dir string, chat, rowid int64) {
 			Capabilities: "{}"}); err != nil {
 			return err
 		}
+		command := sql.NullString{String: "send", Valid: true}
 		if rowid, err = q.InsertMessage(t.Context(), coredb.InsertMessageParams{ChatID: chat, Sender: "me", FromMe: true,
-			Text: sink.Sentinel, Status: pending, Kind: corev1.RowKind_ROW_KIND_MESSAGE}); err != nil {
+			Text: sink.Sentinel, Status: pending, CommandID: command, Kind: corev1.RowKind_ROW_KIND_MESSAGE}); err != nil {
 			return err
 		}
-		return q.ClaimSend(t.Context(), rowid)
+		if err := q.ClaimSend(t.Context(), coredb.ClaimSendParams{CommandID: command.String, ChatID: chat,
+			MessageRowid: sql.NullInt64{Int64: rowid, Valid: true}, Kind: corev1.CommandKind_COMMAND_KIND_SEND,
+			State: pending}); err != nil {
+			return err
+		}
+		return q.BeginSendHandOver(t.Context(), coredb.BeginSendHandOverParams{Rowid: rowid, Pending: pending,
+			Waiting: waiting})
 	}); err != nil {
 		t.Fatal(err)
 	}

@@ -2420,7 +2420,7 @@ type MarkInterruptedSendsParams struct {
 	Pending  core.MessageStatus
 }
 
-// MarkInterruptedSends marks the sends whose hand-over had begun when the last process died, as the file opens:
+// MarkInterruptedSends marks the sends whose hand-over had begun when the last process died, as the app's core starts:
 // whether the network has them is unknown. A send waiting for its account to connect keeps waiting; one that has left
 // the outbox's statuses keeps its own.
 func (q *Queries) MarkInterruptedSends(ctx context.Context, arg MarkInterruptedSendsParams) error {

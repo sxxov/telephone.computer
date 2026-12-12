@@ -56,13 +56,7 @@ func TestASendTheProcessDiedDispatchingIsUnknownAtTheNextStart(t *testing.T) {
 		}
 		awaitDeath(t, "its second send")
 	})
-	s, err := store.Open(t.Context(), filepath.Join(dir, "core.sqlite"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := s.ReconcileOutbox(t.Context()); err != nil {
-		t.Fatal(err)
-	}
+	s := openRestartedStore(t, dir)
 	t.Cleanup(func() {
 		if err := s.Close(); err != nil {
 			t.Error(err)
@@ -124,10 +118,7 @@ func TestASendTheProcessDiedBeforeHandingOverWaitsThenGoesOnce(t *testing.T) {
 	})
 
 	synctest.Test(t, func(t *testing.T) {
-		s, err := store.Open(t.Context(), filepath.Join(dir, "core.sqlite"))
-		if err != nil {
-			t.Fatal(err)
-		}
+		s := openRestartedStore(t, dir)
 		upstream, err := store.OpenNetwork(filepath.Join(dir, "network.sqlite"))
 		if err != nil {
 			t.Fatal(err)
@@ -209,10 +200,7 @@ func TestAPhotoTheProcessDiedUploadingCanBeRetriedAfterTheRestart(t *testing.T) 
 	})
 
 	synctest.Test(t, func(t *testing.T) {
-		s, err := store.Open(t.Context(), filepath.Join(dir, "core.sqlite"))
-		if err != nil {
-			t.Fatal(err)
-		}
+		s := openRestartedStore(t, dir)
 		upstream, err := store.OpenNetwork(filepath.Join(dir, "network.sqlite"))
 		if err != nil {
 			t.Fatal(err)
@@ -323,4 +311,17 @@ func readSendStatuses(t *testing.T, b *bridged) []corev1.MessageStatus {
 		}
 	}
 	return statuses
+}
+
+// openRestartedStore opens the core.sqlite a dead process left in dir and reconciles its outbox, as the app's core
+// does as it starts.
+func openRestartedStore(t testing.TB, dir string) *store.Store {
+	s, err := store.Open(t.Context(), filepath.Join(dir, "core.sqlite"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.ReconcileOutbox(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	return s
 }

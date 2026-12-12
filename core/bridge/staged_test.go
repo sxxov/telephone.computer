@@ -40,13 +40,7 @@ func TestTheSweepAfterADeathKeepsTheFilesOfTheSendsThatMayStillGo(t *testing.T) 
 		t.Fatal(err)
 	}
 	open := func() (*store.Store, *bridged) {
-		s, err := store.Open(t.Context(), filepath.Join(dir, "core.sqlite"))
-		if err != nil {
-			t.Fatal(err)
-		}
-		if err := s.ReconcileOutbox(t.Context()); err != nil {
-			t.Fatal(err)
-		}
+		s := openRestartedStore(t, dir)
 		upstream, err := store.OpenNetwork(filepath.Join(dir, "network.sqlite"))
 		if err != nil {
 			t.Fatal(err)
