@@ -32,7 +32,8 @@ WHERE m.command_id IS NOT NULL;
 UPDATE message SET
   status = CASE WHEN status = 'pending' /* enum core.v1.MessageStatus */ THEN 'unknown' /* enum core.v1.MessageStatus */
     ELSE 'failed_permanent' /* enum core.v1.MessageStatus */ END,
-  failure = CASE WHEN status = 'pending' /* enum core.v1.MessageStatus */ THEN failure ELSE 'm.event_not_handled' END,
+  failure = CASE WHEN status = 'pending' /* enum core.v1.MessageStatus */ THEN failure
+    ELSE 'm.event_not_handled' /* event.MessageStatusGenericError */ END,
   media_json = CASE WHEN json_valid(media_json) THEN json_remove(media_json, '$.url') ELSE '' END
 WHERE command_id IS NULL AND rowid IN (SELECT message_rowid FROM outbox);
 

@@ -34,6 +34,24 @@ func (q *Queries) ArchiveChat(ctx context.Context, id int64) error {
 	return err
 }
 
+const beginSendHandOver = `-- name: BeginSendHandOver :exec
+UPDATE outbox SET state = ?1, attempts = attempts + 1
+WHERE message_rowid = CAST(?2 AS INTEGER) AND state IN (?1, ?3)
+`
+
+type BeginSendHandOverParams struct {
+	Pending core.MessageStatus
+	Rowid   int64
+	Waiting core.MessageStatus
+}
+
+// BeginSendHandOver commits its count before the hand-over starts, so recovery can tell a send the network may have
+// from one it never saw.
+func (q *Queries) BeginSendHandOver(ctx context.Context, arg BeginSendHandOverParams) error {
+	_, err := q.db.ExecContext(ctx, beginSendHandOver, arg.Pending, arg.Rowid, arg.Waiting)
+	return err
+}
+
 const claimNotifyDue = `-- name: ClaimNotifyDue :many
 UPDATE notify_due SET claimed_at = CAST(?1 AS INTEGER)
 WHERE claimed_at IS NULL OR claimed_at < CAST(?2 AS INTEGER) RETURNING id, chat_id, message_rowid, reaction_rowid, claimed_at
@@ -486,7 +504,7 @@ func (q *Queries) FindAccount(ctx context.Context, arg FindAccountParams) (Accou
 }
 
 const findNextChatSend = `-- name: FindNextChatSend :one
-SELECT m.rowid, m.sort_ts, m.text, m.media_json, m.reply_to, m.reply_to_part, o.command_id, o.state
+SELECT m.rowid, m.sort_ts, m.text, m.media_json, m.reply_to, m.reply_to_part, o.command_id
 FROM outbox AS o JOIN message AS m ON m.rowid = o.message_rowid
 WHERE o.chat_id = ?1 AND o.message_rowid > CAST(?2 AS INTEGER)
   AND (o.state = ?3 OR (o.state = ?4 AND o.message_rowid >= ?5))
@@ -510,7 +528,6 @@ type FindNextChatSendRow struct {
 	ReplyTo     string
 	ReplyToPart sql.NullString
 	CommandID   string
-	State       core.MessageStatus
 }
 
 // FindNextChatSend skips pending claims left by an earlier worker whose outcome could not be written.
@@ -531,7 +548,6 @@ func (q *Queries) FindNextChatSend(ctx context.Context, arg FindNextChatSendPara
 		&i.ReplyTo,
 		&i.ReplyToPart,
 		&i.CommandID,
-		&i.State,
 	)
 	return i, err
 }
@@ -2903,49 +2919,6 @@ func (q *Queries) ReleaseSend(ctx context.Context, rowid int64) error {
 	return err
 }
 
-const requeueUnhandedSends = `-- name: RequeueUnhandedSends :exec
-UPDATE outbox SET state = ?1
-WHERE message_rowid BETWEEN CAST(?2 AS INTEGER) AND CAST(?3 AS INTEGER)
-  AND state = ?4 AND attempts = 0
-`
-
-type RequeueUnhandedSendsParams struct {
-	Waiting  core.MessageStatus
-	FirstRow int64
-	LastRow  int64
-	Pending  core.MessageStatus
-}
-
-// RequeueUnhandedSends sets waiting each pending send whose hand-over never began: the network never saw it, so it
-// goes at its account's next wake rather than becoming unknown.
-func (q *Queries) RequeueUnhandedSends(ctx context.Context, arg RequeueUnhandedSendsParams) error {
-	_, err := q.db.ExecContext(ctx, requeueUnhandedSends,
-		arg.Waiting,
-		arg.FirstRow,
-		arg.LastRow,
-		arg.Pending,
-	)
-	return err
-}
-
-const resumeSend = `-- name: ResumeSend :exec
-UPDATE outbox SET state = ?1, attempts = attempts + 1
-WHERE message_rowid = CAST(?2 AS INTEGER) AND state IN (?1, ?3)
-`
-
-type ResumeSendParams struct {
-	Pending core.MessageStatus
-	Rowid   int64
-	Waiting core.MessageStatus
-}
-
-// ResumeSend begins a send's hand-over: it sets the send pending, again if it waited, and counts the hand-over, in a
-// commit before the hand-over starts, so recovery tells a send the network may have from one it never saw.
-func (q *Queries) ResumeSend(ctx context.Context, arg ResumeSendParams) error {
-	_, err := q.db.ExecContext(ctx, resumeSend, arg.Pending, arg.Rowid, arg.Waiting)
-	return err
-}
-
 const retryFailedUploads = `-- name: RetryFailedUploads :exec
 UPDATE upload SET next_at = ?1 WHERE failures > 0 AND next_at > ?1
 `
@@ -3642,5 +3615,30 @@ type WaitSendParams struct {
 // and handed the send to no network. It stays in the outbox until the account connects.
 func (q *Queries) WaitSend(ctx context.Context, arg WaitSendParams) error {
 	_, err := q.db.ExecContext(ctx, waitSend, arg.Waiting, arg.Rowid, arg.Pending)
+	return err
+}
+
+const waitUnstartedSends = `-- name: WaitUnstartedSends :exec
+UPDATE outbox SET state = ?1
+WHERE message_rowid BETWEEN CAST(?2 AS INTEGER) AND CAST(?3 AS INTEGER)
+  AND state = ?4 AND attempts = 0
+`
+
+type WaitUnstartedSendsParams struct {
+	Waiting  core.MessageStatus
+	FirstRow int64
+	LastRow  int64
+	Pending  core.MessageStatus
+}
+
+// WaitUnstartedSends sets waiting each pending send whose hand-over never began: the network never saw it, so it goes
+// at its account's next wake rather than becoming unknown.
+func (q *Queries) WaitUnstartedSends(ctx context.Context, arg WaitUnstartedSendsParams) error {
+	_, err := q.db.ExecContext(ctx, waitUnstartedSends,
+		arg.Waiting,
+		arg.FirstRow,
+		arg.LastRow,
+		arg.Pending,
+	)
 	return err
 }

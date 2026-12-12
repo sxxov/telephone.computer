@@ -40,7 +40,7 @@ func SettleInterruptedOutboxSend(ctx context.Context, q *coredb.Queries, rowid i
 
 func settleInterruptedSends(ctx context.Context, q *coredb.Queries, first, last int64) error {
 	pending, waiting := ReadOutboxStatuses()
-	if err := q.RequeueUnhandedSends(ctx, coredb.RequeueUnhandedSendsParams{
+	if err := q.WaitUnstartedSends(ctx, coredb.WaitUnstartedSendsParams{
 		Waiting: waiting, Pending: pending, FirstRow: first, LastRow: last,
 	}); err != nil {
 		return err

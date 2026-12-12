@@ -85,8 +85,8 @@ func TestTheSweepAfterADeathLetsGoTheFilesOfTheSendsItLetsGo(t *testing.T) {
 	// The process dies as the second send's dispatch begins.
 	pending, waiting := store.ReadOutboxStatuses()
 	if err := s.Write(t.Context(), func(q *coredb.Queries) error {
-		return q.ResumeSend(t.Context(), coredb.ResumeSendParams{Pending: pending, Rowid: sends["interrupted.jpg"],
-			Waiting: waiting})
+		return q.BeginSendHandOver(t.Context(), coredb.BeginSendHandOverParams{Pending: pending,
+			Rowid: sends["interrupted.jpg"], Waiting: waiting})
 	}); err != nil {
 		t.Fatal(err)
 	}

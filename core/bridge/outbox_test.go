@@ -992,15 +992,14 @@ func TestAnErasedChatOrRowTakesItsCommandsWithIt(t *testing.T) {
 		t.Fatal(err)
 	}
 	b.matrix.HoldOutbox(b.login.ID)
-	chats := map[networkid.PortalKey]int64{}
-	var familySend int64
+	chats, sends := map[networkid.PortalKey]int64{}, map[networkid.PortalKey]int64{}
 	for i, key := range []networkid.PortalKey{dm, family} {
 		rows, err := b.readChatRows(t.Context(), key)
 		if err != nil {
 			t.Fatal(err)
 		}
 		chats[key] = rows.chat.ID
-		if familySend, err = b.matrix.SendViaOutbox(t.Context(), rows.chat.ID,
+		if sends[key], err = b.matrix.SendViaOutbox(t.Context(), rows.chat.ID,
 			OutboxText{Body: "hello", At: deriveEventTime(9 + i)}); err != nil {
 			t.Fatal(err)
 		}
@@ -1031,7 +1030,7 @@ func TestAnErasedChatOrRowTakesItsCommandsWithIt(t *testing.T) {
 		t.Fatalf("the chat's erase was not handled: %v", res.Error)
 	}
 	if err := b.store.Write(t.Context(), func(q *coredb.Queries) error {
-		return q.DeleteMessage(t.Context(), familySend)
+		return q.DeleteMessage(t.Context(), sends[family])
 	}); err != nil {
 		t.Fatal(err)
 	}

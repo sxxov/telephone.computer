@@ -141,7 +141,8 @@ func (c *Connector) takeChatSend(ctx context.Context, worker *chatWorker, after 
 		if err != nil {
 			return err
 		}
-		return q.ResumeSend(ctx, coredb.ResumeSendParams{Rowid: send.Rowid, Pending: pending, Waiting: waiting})
+		return q.BeginSendHandOver(ctx, coredb.BeginSendHandOverParams{Rowid: send.Rowid, Pending: pending,
+			Waiting: waiting})
 	})
 	if err != nil {
 		if !errors.Is(err, sql.ErrNoRows) {

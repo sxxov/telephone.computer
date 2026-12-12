@@ -322,9 +322,9 @@ WHERE rowid = ? AND media_json <> '';
 -- name: ReleaseSend :exec
 DELETE FROM outbox WHERE message_rowid = CAST(@rowid AS INTEGER);
 
--- RequeueUnhandedSends sets waiting each pending send whose hand-over never began: the network never saw it, so it
--- goes at its account's next wake rather than becoming unknown.
--- name: RequeueUnhandedSends :exec
+-- WaitUnstartedSends sets waiting each pending send whose hand-over never began: the network never saw it, so it goes
+-- at its account's next wake rather than becoming unknown.
+-- name: WaitUnstartedSends :exec
 UPDATE outbox SET state = @waiting
 WHERE message_rowid BETWEEN CAST(@first_row AS INTEGER) AND CAST(@last_row AS INTEGER)
   AND state = @pending AND attempts = 0;
@@ -395,7 +395,7 @@ WHERE a.network = @network AND a.login_id = @login_id AND o.state = @waiting;
 
 -- FindNextChatSend skips pending claims left by an earlier worker whose outcome could not be written.
 -- name: FindNextChatSend :one
-SELECT m.rowid, m.sort_ts, m.text, m.media_json, m.reply_to, m.reply_to_part, o.command_id, o.state
+SELECT m.rowid, m.sort_ts, m.text, m.media_json, m.reply_to, m.reply_to_part, o.command_id
 FROM outbox AS o JOIN message AS m ON m.rowid = o.message_rowid
 WHERE o.chat_id = @chat_id AND o.message_rowid > CAST(@after_row AS INTEGER)
   AND (o.state = @waiting OR (o.state = @pending AND o.message_rowid >= sqlc.narg(first_pending)))
@@ -408,9 +408,9 @@ UPDATE outbox SET state = @waiting
 WHERE chat_id = @chat_id AND message_rowid > CAST(@after_row AS INTEGER) AND message_rowid >= sqlc.narg(first_pending)
   AND state = @pending;
 
--- ResumeSend begins a send's hand-over: it sets the send pending, again if it waited, and counts the hand-over, in a
--- commit before the hand-over starts, so recovery tells a send the network may have from one it never saw.
--- name: ResumeSend :exec
+-- BeginSendHandOver commits its count before the hand-over starts, so recovery can tell a send the network may have
+-- from one it never saw.
+-- name: BeginSendHandOver :exec
 UPDATE outbox SET state = @pending, attempts = attempts + 1
 WHERE message_rowid = CAST(@rowid AS INTEGER) AND state IN (@pending, @waiting);
 
