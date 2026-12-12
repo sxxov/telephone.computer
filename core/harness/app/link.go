@@ -15,8 +15,35 @@ import (
 func LinkByCode(t testing.TB, account corev1.AccountService, flow, number string, enter func(code string) error,
 ) *corev1.LinkStep {
 	t.Helper()
-	ctx := t.Context()
-	flows, err := account.LinkFlows(ctx, &corev1.LinkFlowsRequest{})
+	key := startLinkFlow(t, account, flow, "")
+	steps := followLink(t, account, key)
+	asked := <-steps
+	fields := asked.GetKind().GetUserInput().GetFields()
+	if len(fields) != 1 || fields[0].GetType() != corev1.LinkFieldType_LINK_FIELD_TYPE_PHONE_NUMBER {
+		t.Fatalf("the link started with %v; want a step asking for the number", asked)
+	}
+	submitted, err := account.SubmitLinkStep(t.Context(), &corev1.SubmitLinkStepRequest{
+		LinkKey: key, StepKey: asked.GetKey(),
+		Inputs: []*corev1.LinkInput{{Id: fields[0].GetId(), Value: "+" + number}}})
+	if err != nil || submitted.GetAccepted() == nil {
+		t.Fatalf("the number gave %v, %v; want it accepted", submitted, err)
+	}
+	return enterLinkCode(t, steps, enter)
+}
+
+// LinkAgainByCode links again the unlinked account accountKey names, through the flow the caller's network names flow, as
+// the account's screen will once the network signed it out: the person types no number, so the link's first step is
+// the code, which enter types. It returns the step the link completed with, and fails t as LinkByCode does.
+func LinkAgainByCode(t testing.TB, account corev1.AccountService, flow, accountKey string, enter func(code string) error,
+) *corev1.LinkStep {
+	t.Helper()
+	return enterLinkCode(t, followLink(t, account, startLinkFlow(t, account, flow, accountKey)), enter)
+}
+
+// startLinkFlow starts a link on the flow LinkFlows names flow, relinking the account relink names ("" for a new
+// account), and returns the link's key.
+func startLinkFlow(t testing.TB, account corev1.AccountService, flow, relink string) string {
+	flows, err := account.LinkFlows(t.Context(), &corev1.LinkFlowsRequest{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -26,33 +53,23 @@ func LinkByCode(t testing.TB, account corev1.AccountService, flow, number string
 			key = f.GetKey()
 		}
 	}
-	started, err := account.StartLink(ctx, &corev1.StartLinkRequest{FlowKey: key})
+	started, err := account.StartLink(t.Context(), &corev1.StartLinkRequest{FlowKey: key, RelinkAccountKey: relink})
 	if err != nil {
 		t.Fatalf("StartLink of %q from %v: %v", flow, flows, err)
 	}
-	steps := followLink(t, account, started.GetLinkKey())
+	return started.GetLinkKey()
+}
 
-	asked := <-steps
-	fields := asked.GetKind().GetUserInput().GetFields()
-	if len(fields) != 1 || fields[0].GetType() != corev1.LinkFieldType_LINK_FIELD_TYPE_PHONE_NUMBER {
-		t.Fatalf("the link started with %v; want a step asking for the number", asked)
-	}
-	submitted, err := account.SubmitLinkStep(ctx, &corev1.SubmitLinkStepRequest{
-		LinkKey: started.GetLinkKey(), StepKey: asked.GetKey(),
-		Inputs: []*corev1.LinkInput{{Id: fields[0].GetId(), Value: "+" + number}}})
-	if err != nil || submitted.GetAccepted() == nil {
-		t.Fatalf("the number gave %v, %v; want it accepted", submitted, err)
-	}
-
+// enterLinkCode types the code the link's next row shows through enter, and returns the complete row that follows.
+func enterLinkCode(t testing.TB, steps <-chan *corev1.LinkStep, enter func(code string) error) *corev1.LinkStep {
 	code := <-steps
 	shows := code.GetKind().GetDisplayAndWait()
 	if shows.GetDisplay() != corev1.LinkDisplay_LINK_DISPLAY_CODE || shows.GetData() == "" {
-		t.Fatalf("the number gave %v; want a code to show", code)
+		t.Fatalf("the link showed %v; want a code to show", code)
 	}
 	if err := enter(shows.GetData()); err != nil {
 		t.Fatal(err)
 	}
-
 	done := <-steps
 	if done.GetKind().GetComplete() == nil {
 		t.Fatalf("the typed code gave %v; want the link complete", done)

@@ -12,6 +12,7 @@ import (
 	"maunium.net/go/mautrix/bridgev2"
 
 	corev1 "telephone.computer/core/api/gen/core/v1"
+	"telephone.computer/core/bridge"
 	"telephone.computer/core/store"
 	"telephone.computer/shared/canon"
 	"telephone.computer/shared/logging"
@@ -27,19 +28,25 @@ const (
 	failedPasskey = "This account asks for a passkey, which this app cannot use yet."
 	failedStep    = "The network asked for a step this app cannot show."
 	failedNetwork = "The network could not link the account. Start again."
+
+	failedRelinkGone        = "This account is no longer on this phone. Link it as a new account."
+	failedRelinkLinked      = "This account is still linked, so there is nothing to link again."
+	failedRelinkUnsupported = "This network cannot link an account again in place."
 )
 
 // linkRun is one link in progress: bridgev2's login process for a flow, which one goroutine runs (run), so the
 // process is never called from two at once.
 type linkRun struct {
 	key, flow string
-	network   string // the connector's network id, which names the account it links
-	bridge    *bridgev2.Bridge
-	database  *sql.DB
-	store     *store.Store // core.sqlite, which an account the user unlinked is erased from
-	process   bridgev2.LoginProcess
-	ctx       context.Context // ends when the link is canceled or its time runs out
-	cancel    context.CancelFunc
+	// relink is the key of the signed-out account the link replaces, or "" for a new account.
+	relink   string
+	network  string // the connector's network id, which names the account it links
+	bridge   *bridgev2.Bridge
+	database *sql.DB
+	store    *store.Store // core.sqlite, which an account the user unlinked is erased from
+	process  bridgev2.LoginProcess
+	ctx      context.Context // ends when the link is canceled or its time runs out
+	cancel   context.CancelFunc
 	// submitted takes the answer SubmitLinkStep accepted for the current step, to the goroutine that drives the link.
 	submitted chan linkAnswer
 
@@ -56,12 +63,12 @@ type linkRun struct {
 }
 
 // makeLinkRun binds the run to the bridge's lifetime. It keeps both stores in case the user cancels as the link completes.
-func makeLinkRun(ctx context.Context, flow, network string, br *bridgev2.Bridge, db *sql.DB, st *store.Store,
+func makeLinkRun(ctx context.Context, flow, relink, network string, br *bridgev2.Bridge, db *sql.DB, st *store.Store,
 	process bridgev2.LoginProcess,
 ) *linkRun {
 	ctx, cancel := context.WithTimeout(ctx, linkLife)
-	return &linkRun{key: rand.Text(), flow: flow, network: network, bridge: br, database: db, store: st, process: process,
-		ctx: ctx, cancel: cancel, submitted: make(chan linkAnswer, 1), changed: make(chan struct{})}
+	return &linkRun{key: rand.Text(), flow: flow, relink: relink, network: network, bridge: br, database: db, store: st,
+		process: process, ctx: ctx, cancel: cancel, submitted: make(chan linkAnswer, 1), changed: make(chan struct{})}
 }
 
 // run runs the link's process on this goroutine alone, from its first step to its last: it waits with the connector
@@ -69,13 +76,7 @@ func makeLinkRun(ctx context.Context, flow, network string, br *bridgev2.Bridge,
 // process once the link fails or is canceled. Every error the connector returns ends the link, as bridgev2's
 // provisioning treats them, and the service's log says so.
 func (r *linkRun) run(s *Service) {
-	var step *bridgev2.LoginStep
-	var err error
-	if params, ok := r.process.(bridgev2.LoginProcessWithParams); ok {
-		step, err = params.StartWithParams(r.ctx, bridgev2.LoginStartParams{})
-	} else {
-		step, err = r.process.Start(r.ctx)
-	}
+	step, err := r.start()
 	for {
 		switch r.advanceStep(step, err) {
 		case waiting:
@@ -107,9 +108,42 @@ func (r *linkRun) run(s *Service) {
 			}
 			return
 		case completed:
+			if r.relink != "" {
+				// The network's sign-out deleted the old device's keys, but the WAL keeps frames of them until it is
+				// truncated.
+				if err := store.CheckpointNetworkWAL(context.WithoutCancel(r.ctx), r.database); err != nil {
+					s.log.ErrorContext(r.ctx, "a relink left the old device's frames", logging.Attr.LogErrClass(err))
+				}
+			}
 			return
 		}
 	}
+}
+
+// start starts the link's process: afresh, or on the account it relinks, as bridgev2's provisioning starts a login
+// that overrides another. A relink starts only on an account whose state asks the user to log in again, through a
+// process that can start on it; any other fails with the core's own words before the connector is called.
+func (r *linkRun) start() (*bridgev2.LoginStep, error) {
+	var old *bridgev2.UserLogin
+	if r.relink != "" {
+		old = bridge.FindLogin(r.bridge, r.relink)
+		overrides, ok := r.process.(bridgev2.LoginProcessWithOverride)
+		switch {
+		case old == nil:
+			return nil, bridgev2.RespError{Err: failedRelinkGone}
+		case !bridge.IsLoginAwaitingRelink(old):
+			return nil, bridgev2.RespError{Err: failedRelinkLinked}
+		case !ok:
+			return nil, bridgev2.RespError{Err: failedRelinkUnsupported}
+		}
+		if _, params := r.process.(bridgev2.LoginProcessWithParams); !params {
+			return overrides.StartWithOverride(r.ctx, old)
+		}
+	}
+	if params, ok := r.process.(bridgev2.LoginProcessWithParams); ok {
+		return params.StartWithParams(r.ctx, bridgev2.LoginStartParams{Override: old})
+	}
+	return r.process.Start(r.ctx)
 }
 
 // submit hands the accepted answer to the connector, as the kind of step it answered, unless the link ended since
@@ -152,13 +186,14 @@ const (
 //
 // A complete step means the connector has linked the account already, so it wins over everything else that ended the
 // link meanwhile: the link's time running out shows it as bridgev2's provisioning still returns it, and the core's
-// Close keeps the account. Only a user who canceled the link, or started its flow again, has it unlinked.
+// Close keeps the account. Only a user who canceled the link, or started its flow again, has it unlinked, and only a
+// new account: a relinked one was the user's before, with its chats.
 func (r *linkRun) advanceStep(step *bridgev2.LoginStep, err error) runNext {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if err == nil && step != nil && step.Type == bridgev2.LoginStepTypeComplete && step.CompleteParams != nil {
 		switch {
-		case r.over && r.unlink:
+		case r.over && r.unlink && r.relink == "":
 			return unlinking
 		case r.over:
 			return completed

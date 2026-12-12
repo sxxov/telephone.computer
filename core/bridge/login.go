@@ -53,3 +53,15 @@ func IsLoginConnected(ul *bridgev2.UserLogin) bool {
 	defer matrix.workers.Unlock()
 	return matrix.holds.isConnected(ul.ID)
 }
+
+// IsLoginAwaitingRelink reports whether the login's last state asks the user to log in again: the network signed it
+// out, as WhatsApp does a device it removed. A temporary ban asks for a restart instead, and keeps its device.
+func IsLoginAwaitingRelink(ul *bridgev2.UserLogin) bool {
+	matrix, ok := ul.Bridge.Matrix.(*Connector)
+	if !ok {
+		return false
+	}
+	matrix.workers.Lock()
+	defer matrix.workers.Unlock()
+	return matrix.relogins[ul.ID]
+}

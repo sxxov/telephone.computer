@@ -53,6 +53,9 @@ type Connector struct {
 	dial    *exhttp.ClientSettings
 	workers outboxWorkers
 	holds   outboxHolds
+	// relogins is each login whose last state asks the user to log in again (status.UserActionRelogin), under the
+	// workers lock: what a relink may replace (IsLoginAwaitingRelink).
+	relogins map[networkid.UserLoginID]bool
 	// live names the states besides Connected and Backfilling in which the network's client says its connection is up
 	// (SetLiveState), or is nil for none.
 	live LiveState
@@ -81,7 +84,8 @@ var (
 // bridgev2 expects no error back.
 func New(s *store.Store, media string, log *slog.Logger) *Connector {
 	return &Connector{store: s, log: log, media: media, workers: newOutboxWorkers(), stagedLimit: StagedLimit,
-		history: newHistory(), holds: newOutboxHolds(), typing: newTyping()}
+		history: newHistory(), holds: newOutboxHolds(), relogins: map[networkid.UserLoginID]bool{},
+		typing: newTyping()}
 }
 
 // LiveState reports whether a login whose client reported state has its connection up, though the state is neither
@@ -179,7 +183,8 @@ func (c *Connector) handOver(ctx context.Context, evt *event.Event) bridgev2.Eve
 	return c.bridge.QueueMatrixEvent(ctx, evt)
 }
 
-// SendBridgeStatus records a login's state on its account. The bridge's own state, which names no login, is not
+// SendBridgeStatus records a login's state on its account, and whether the state asks the user to log in again,
+// which bridgev2 fills in for bad credentials that name no other action. The bridge's own state, which names no login, is not
 // recorded. A login in Connected, Backfilling or a state the network calls live (SetLiveState) lets its sends go and
 // wakes those left waiting for it, if any, unless the lifecycle has parked it (outboxHolds). The outbox
 // holds the sends of a login in any other state, but one signed out, which no connection ends: bridgev2 refuses its
@@ -215,6 +220,7 @@ func (c *Connector) SendBridgeStatus(ctx context.Context, state *status.BridgeSt
 		return err
 	}
 	c.holds.reported[state.RemoteID] = report
+	c.relogins[state.RemoteID] = state.UserAction == status.UserActionRelogin
 	if c.holds.isConnected(state.RemoteID) {
 		c.workers.connections[state.RemoteID]++
 		return c.wakeOutboxWorkers(ctx, state.RemoteID)

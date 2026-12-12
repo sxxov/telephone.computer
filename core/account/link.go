@@ -53,7 +53,8 @@ func formatFlowKey(network, flow string) string { return network + "/" + flow }
 
 // StartLink makes the flow's login process through its connector and returns at once; one goroutine then drives the
 // process from its first step (linkRun.run), which ObserveLink streams. Starting a flow again cancels the link it
-// had.
+// had. A link that names an account to relink starts the process on that account (linkRun.start), which only the user
+// asks for (CN-5).
 func (s *Service) StartLink(ctx context.Context, req *corev1.StartLinkRequest) (*corev1.StartLinkResponse, error) {
 	br, db, err := s.loadBridge()
 	if err != nil {
@@ -83,7 +84,7 @@ func (s *Service) StartLink(ctx context.Context, req *corev1.StartLinkRequest) (
 		s.log.WarnContext(ctx, "the connector could not make a link", logging.Attr.LogErrClass(err))
 		return nil, errNotCreated
 	}
-	r := makeLinkRun(br.BackgroundCtx, req.GetFlowKey(), network, br, db, st, process)
+	r := makeLinkRun(br.BackgroundCtx, req.GetFlowKey(), req.GetRelinkAccountKey(), network, br, db, st, process)
 	if !s.runs.addRun(r, func() bool { loaded, _, err := s.loadBridge(); return err == nil && loaded == br }) {
 		r.cancel()
 		process.Cancel()

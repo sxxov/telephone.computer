@@ -139,6 +139,21 @@ func (s *Server) removeCompanion(device types.JID, query *waBinary.Node) waBinar
 	return result
 }
 
+// SignOutCompanion signs the companion out from WhatsApp's side, as a ban, a checkpoint or the phone removing the
+// device does: the companion leaves its account's Linked devices, and its socket gets the stream error whatsmeow
+// takes for a removed device, on which it deletes its own keys.
+func (s *Server) SignOutCompanion(companion types.JID) error {
+	_, transport := s.findCompanionSocket(companion)
+	if transport == nil {
+		return errors.New("the linked companion has no active socket")
+	}
+	s.mu.Lock()
+	delete(s.companions, companion)
+	s.mu.Unlock()
+	return transport.write(waBinary.Node{Tag: "stream:error", Attrs: waBinary.Attrs{"code": "401"},
+		Content: []waBinary.Node{{Tag: "conflict", Attrs: waBinary.Attrs{"type": "device_removed"}}}})
+}
+
 func (s *Server) findCompanionSocket(to types.JID) (*linkedCompanion, *noiseTransport) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
