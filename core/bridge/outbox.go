@@ -126,29 +126,17 @@ func (c *Connector) SendViaOutbox(ctx context.Context, chat int64, text OutboxTe
 			return 0, fmt.Errorf("send: %w", sensitive.WrapErr(err))
 		}
 	}
-	pending, waiting := store.ReadOutboxStatuses()
 	var login networkid.UserLoginID
+	var status corev1.MessageStatus
 	c.workers.Lock()
 	defer c.workers.Unlock()
-	status := pending
 	if err := c.write(ctx, "send", func(q *coredb.Queries) error {
 		sender, err := q.FindOwnSender(ctx, chat)
 		if err != nil && !errors.Is(err, sql.ErrNoRows) {
 			return err
 		}
-		account, err := q.ReadChatAccount(ctx, chat)
-		if err != nil {
+		if status, login, err = c.decideOutboxClaimState(ctx, q, chat); err != nil {
 			return err
-		}
-		login = networkid.UserLoginID(account.LoginID)
-		if c.workers.closed || c.holds.isHeld(login) {
-			status = waiting
-		}
-		behind, err := q.HoldsWaitingSend(ctx, coredb.HoldsWaitingSendParams{ChatID: chat, Waiting: waiting})
-		if err != nil {
-			return err
-		} else if behind {
-			status = waiting
 		}
 		rowid, err = q.InsertMessage(ctx, coredb.InsertMessageParams{ChatID: chat, SortTs: text.At.UnixMilli(),
 			Sender: sender, FromMe: true, Text: body.text, MediaJson: body.media, ReplyTo: text.ReplyTo.Message,
@@ -174,13 +162,37 @@ func (c *Connector) SendViaOutbox(ctx context.Context, chat int64, text OutboxTe
 	}); err != nil {
 		return 0, err
 	}
-	if status == pending {
+	if pending, _ := store.ReadOutboxStatuses(); status == pending {
 		worker := c.startChatWorker(chat, login)
 		if !worker.firstPending.Valid {
 			worker.firstPending = sql.NullInt64{Int64: rowid, Valid: true}
 		}
 	}
 	return rowid, nil
+}
+
+// decideOutboxClaimState returns the state a claim on a send to chat takes, and the chat's login: waiting while the
+// outbox holds the login's sends or the chat holds a waiting send, which the claim goes behind, and pending otherwise.
+// The caller holds the workers lock, which the decision stands under until the claim commits.
+func (c *Connector) decideOutboxClaimState(ctx context.Context, q *coredb.Queries, chat int64) (
+	corev1.MessageStatus, networkid.UserLoginID, error,
+) {
+	pending, waiting := store.ReadOutboxStatuses()
+	account, err := q.ReadChatAccount(ctx, chat)
+	if err != nil {
+		return 0, "", err
+	}
+	login := networkid.UserLoginID(account.LoginID)
+	if c.workers.closed || c.holds.isHeld(login) {
+		return waiting, login, nil
+	}
+	behind, err := q.HoldsWaitingSend(ctx, coredb.HoldsWaitingSendParams{ChatID: chat, Waiting: waiting})
+	if err != nil {
+		return 0, "", err
+	} else if behind {
+		return waiting, login, nil
+	}
+	return pending, login, nil
 }
 
 // generateSendEventID returns a new send's event id in chat: the message id its network gives it
