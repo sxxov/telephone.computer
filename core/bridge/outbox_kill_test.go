@@ -155,10 +155,7 @@ func TestASendTheProcessDiedBeforeHandingOverWaitsThenGoesOnce(t *testing.T) {
 			t.Errorf("restarted: the sends are %v; want unknown, then waiting", got)
 		}
 
-		connected := status.BridgeState{StateEvent: status.StateConnected}.Fill(b.login)
-		if err := b.bridge.Matrix.SendBridgeStatus(t.Context(), &connected); err != nil {
-			t.Fatal(err)
-		}
+		b.reportState(t, status.StateConnected, "")
 		synctest.Wait()
 		if got := readSendStatuses(t, b); !slices.Equal(got, []corev1.MessageStatus{unknown, sent}) {
 			t.Errorf("connected: the sends are %v; want unknown, then sent", got)

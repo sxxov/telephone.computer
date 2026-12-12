@@ -502,10 +502,7 @@ func TestASendWaitsForItsLoginToConnectThenGoes(t *testing.T) {
 		if got, err = b.readChatRows(t.Context(), dm); err != nil || !reflect.DeepEqual(got.parts, waits) {
 			t.Errorf("restarted: parts %+v, %v; want %+v", got.parts, err, waits)
 		}
-		connected := status.BridgeState{StateEvent: status.StateConnected}.Fill(b.login)
-		if err := b.bridge.Matrix.SendBridgeStatus(t.Context(), &connected); err != nil {
-			t.Fatal(err)
-		}
+		b.reportState(t, status.StateConnected, "")
 		synctest.Wait()
 		if got, err = b.readChatRows(t.Context(), dm); err != nil {
 			t.Fatal(err)

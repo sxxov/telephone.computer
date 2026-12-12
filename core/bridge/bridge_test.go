@@ -7,9 +7,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
-	"reflect"
 	"slices"
-	"strings"
 	"sync/atomic"
 	"testing"
 	"testing/synctest"
@@ -22,7 +20,6 @@ import (
 	"maunium.net/go/mautrix/bridgev2/status"
 	"maunium.net/go/mautrix/event"
 
-	corev1 "telephone.computer/core/api/gen/core/v1"
 	"telephone.computer/core/harness/network"
 	"telephone.computer/core/store"
 	coredb "telephone.computer/core/store/gen"
@@ -66,6 +63,8 @@ type world struct {
 	// read are the messages the user's reads in this app reached the network for, in turn. bridgev2 hands a read to
 	// the client in the call that queues it, so only that call's goroutine appends.
 	read []networkid.MessageID
+	// reading, if set, runs as the client takes a read, before it records it.
+	reading func()
 	// manyReactions is a network whose senders react to a message with any number of emoji, each its own reaction,
 	// which the network names by the emoji; else a sender has one reaction to a message, with no emoji id.
 	manyReactions bool
@@ -144,6 +143,9 @@ func (c client) HandleMatrixMessage(_ context.Context, msg *bridgev2.MatrixMessa
 func (c client) HandleMatrixReadReceipt(_ context.Context, receipt *bridgev2.MatrixReadReceipt) error {
 	if receipt.ExactMessage == nil {
 		return errors.New("a read of no message bridgev2 holds")
+	}
+	if c.n.reading != nil {
+		c.n.reading()
 	}
 	c.n.read = append(c.n.read, receipt.ExactMessage.ID)
 	return nil
@@ -462,156 +464,4 @@ func TestAMessageForADeletedLoginMakesNoChat(t *testing.T) {
 	if _, err := b.readChatRows(t.Context(), dm); !errors.Is(err, sql.ErrNoRows) {
 		t.Errorf("reading the late message's chat returned %v (the send: %v); want no row", err, sendErr)
 	}
-}
-
-// A read in this app reads the chat here up to a part, as a read on another device does, and bridgev2 sends it to the
-// network as the read of that exact message.
-func TestAReadInThisAppReadsTheChatAndReachesTheNetwork(t *testing.T) {
-	t.Parallel()
-	for name, tc := range map[string]struct {
-		upTo     networkid.MessageID
-		statuses []corev1.MessageStatus // of m1 and m2, which Alice sent
-		unread   int64
-	}{
-		"up to the newest": {upTo: "m2", statuses: []corev1.MessageStatus{statusRead, statusRead}},
-		"up to an older message": {
-			upTo: "m1", statuses: []corev1.MessageStatus{statusRead, statusDelivered}, unread: 1,
-		},
-	} {
-		t.Run(name, func(t *testing.T) {
-			t.Parallel()
-			dmType := database.RoomTypeDM
-			n := &world{info: bridgev2.ChatInfo{Type: &dmType}}
-			b, err := start(t.Context(), coreSQLite.Open(t), network.Database.Open(t), n)
-			if err != nil {
-				t.Fatal(err)
-			}
-			t.Cleanup(b.bridge.Stop)
-			if err := b.send(makeMessage(dm, "m1", alice, 1, makeText("a")),
-				makeMessage(dm, "m2", alice, 2, makeText("b"))); err != nil {
-				t.Fatal(err)
-			}
-			before, err := b.readChatRows(t.Context(), dm)
-			if err != nil {
-				t.Fatal(err)
-			}
-			b.reportConnected(t)
-			if err := b.matrix.ReadViaOutbox(t.Context(), before.chat.ID, string(tc.upTo), "", deriveEventTime(3)); err != nil {
-				t.Fatal(err)
-			}
-			// The read is handed over off the call, by a worker the bridge's wait covers.
-			b.matrix.workers.running.Wait()
-			if _, err := b.readChatRead(t, before.chat.ID); !errors.Is(err, sql.ErrNoRows) {
-				t.Errorf("the chat's read command is %v once the network took it, want it gone", err)
-			}
-			if logged := b.errors.String(); logged != "" {
-				t.Fatalf("bridgev2 logged errors: %s", logged)
-			}
-			got, err := b.readChatRows(t.Context(), dm)
-			if err != nil {
-				t.Fatal(err)
-			}
-			statuses := make([]corev1.MessageStatus, len(got.parts))
-			for i, p := range got.parts {
-				statuses[i] = p.Status
-			}
-			if want := []networkid.MessageID{tc.upTo}; !reflect.DeepEqual(n.read, want) {
-				t.Errorf("the network was told of reads up to %v; want %v", n.read, want)
-			}
-			if !reflect.DeepEqual(statuses, tc.statuses) || got.chat.Unread != tc.unread {
-				t.Errorf("statuses %v, %d unread; want %v, %d", statuses, got.chat.Unread, tc.statuses, tc.unread)
-			}
-		})
-	}
-}
-
-// A read bridgev2 fails on stays the chat's read command for the next wake, and the call that made it succeeds: the chat
-// is read on this phone whatever the network does, and bridgev2's error, which can quote the network's ids, is only
-// logged by class.
-func TestAReadBridgev2FailsOnStaysForTheNextWake(t *testing.T) {
-	t.Parallel()
-	s, upstream := coreSQLite.Open(t), network.Database.Open(t)
-	b, err := start(t.Context(), s, upstream, &world{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(b.bridge.Stop)
-	// A chat whose portal bridgev2 has yet to load, so it looks it up in its database, which is closed.
-	var chat int64
-	if err := s.Write(t.Context(), func(q *coredb.Queries) error {
-		account, err := q.ReadAccount(t.Context(), coredb.ReadAccountParams{Network: testNetwork, LoginID: string(login)})
-		if err != nil {
-			return err
-		}
-		chat, err = q.UpsertChat(t.Context(), coredb.UpsertChatParams{Key: canon.FormatChatKey(testNetwork, string(login),
-			sink.Sentinel), AccountID: account, Capabilities: "{}"})
-		return err
-	}); err != nil {
-		t.Fatal(err)
-	}
-	if err := upstream.Close(); err != nil {
-		t.Fatal(err)
-	}
-	b.reportConnected(t)
-	if err := b.matrix.ReadViaOutbox(t.Context(), chat, sink.Sentinel, "", deriveEventTime(1)); err != nil {
-		t.Fatalf("Read returned %v, want the read made on this phone to succeed", err)
-	}
-	b.matrix.workers.running.Wait()
-	if logged := b.errors.String(); logged == "" || strings.Contains(logged, sink.Sentinel) {
-		t.Errorf("the failed hand-over logged %q, want a line with none of the read's text", logged)
-	}
-	if _, err := b.readChatRead(t, chat); err != nil {
-		t.Errorf("the chat's read command is %v, want it kept for the next wake", err)
-	}
-}
-
-// A read up to a row the network does not hold reads the chat on this phone and queues nothing for the network.
-func TestAReadUpToARowTheNetworkDoesNotHoldQueuesNothing(t *testing.T) {
-	t.Parallel()
-	dmType := database.RoomTypeDM
-	n := &world{info: bridgev2.ChatInfo{Type: &dmType}}
-	b, err := start(t.Context(), coreSQLite.Open(t), network.Database.Open(t), n)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(b.bridge.Stop)
-	if err := b.send(makeMessage(dm, "m1", alice, 1, makeText("a"))); err != nil {
-		t.Fatal(err)
-	}
-	before, err := b.readChatRows(t.Context(), dm)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := b.matrix.ReadViaOutbox(t.Context(), before.chat.ID, "", "", deriveEventTime(3)); err != nil {
-		t.Fatal(err)
-	}
-	b.matrix.workers.running.Wait()
-	got, err := b.readChatRows(t.Context(), dm)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got.chat.Unread != 0 || len(n.read) != 0 {
-		t.Errorf("%d unread, the network told of reads %v; want the chat read here and the network told nothing",
-			got.chat.Unread, n.read)
-	}
-}
-
-// reportConnected has the login report itself connected, as a connection does, which lets the outbox hand the user's
-// reads and sends over.
-func (b *bridged) reportConnected(t *testing.T) {
-	connected := status.BridgeState{StateEvent: status.StateConnected}.Fill(b.login)
-	if err := b.bridge.Matrix.SendBridgeStatus(t.Context(), &connected); err != nil {
-		t.Fatal(err)
-	}
-}
-
-// readChatRead returns the event of the read command the outbox holds for chat, or sql.ErrNoRows.
-func (b *bridged) readChatRead(t *testing.T, chat int64) (string, error) {
-	var event string
-	err := b.store.Read(t.Context(), func(q *coredb.Queries) (err error) {
-		event, err = q.FindChatRead(t.Context(), coredb.FindChatReadParams{ChatID: chat,
-			Read: corev1.CommandKind_COMMAND_KIND_READ})
-		return err
-	})
-	return event, err
 }

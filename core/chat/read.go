@@ -11,8 +11,9 @@ import (
 // MarkRead reads the chat its key names up to the row message_key names, on this phone at once, and has the chat's
 // network told where it is read up to (bridge's ReadViaOutbox): at once while the account is connected, and at its
 // next connection otherwise, the newest read of a chat being the one sent. A row the network does not hold yet, such as
-// the user's own send, reads the chat to its end and tells the network nothing. A key that names no chat fails with
-// store.ErrNoChat, and one that names no message of that chat with store.ErrNoMessage.
+// the user's own send, reads the chat to its end, and the network is told of the newest message the chat received. A
+// key that names no chat fails with store.ErrNoChat, and one that names no message of that chat with
+// store.ErrNoMessage.
 func (s *Service) MarkRead(ctx context.Context, req *corev1.MarkReadRequest) (*corev1.MarkReadResponse, error) {
 	st, err := s.loadStore()
 	if err != nil {

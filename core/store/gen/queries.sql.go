@@ -520,6 +520,26 @@ func (q *Queries) FindChatRead(ctx context.Context, arg FindChatReadParams) (str
 	return event, err
 }
 
+const findNewestReceivedPart = `-- name: FindNewestReceivedPart :one
+SELECT source_id, part FROM message
+WHERE chat_id = ? AND NOT from_me AND source_id IS NOT NULL AND NOT deleted
+ORDER BY sort_ts DESC, seq DESC LIMIT 1
+`
+
+type FindNewestReceivedPartRow struct {
+	SourceID sql.NullString
+	Part     string
+}
+
+// FindNewestReceivedPart returns the network ids of the newest message part a chat received that its network holds:
+// what the user's read of the whole chat reaches.
+func (q *Queries) FindNewestReceivedPart(ctx context.Context, chatID int64) (FindNewestReceivedPartRow, error) {
+	row := q.db.QueryRowContext(ctx, findNewestReceivedPart, chatID)
+	var i FindNewestReceivedPartRow
+	err := row.Scan(&i.SourceID, &i.Part)
+	return i, err
+}
+
 const findNextChatSend = `-- name: FindNextChatSend :one
 SELECT m.rowid, m.sort_ts, m.text, m.media_json, m.reply_to, m.reply_to_part, o.command_id
 FROM outbox AS o JOIN message AS m ON m.rowid = o.message_rowid
@@ -2256,29 +2276,23 @@ func (q *Queries) ListTimelineReactions(ctx context.Context, arg ListTimelineRea
 	return items, nil
 }
 
-const listWaitingChats = `-- name: ListWaitingChats :many
-SELECT DISTINCT o.chat_id
+const listWaitingReadChats = `-- name: ListWaitingReadChats :many
+SELECT o.chat_id
 FROM outbox AS o
 JOIN chat AS c ON c.id = o.chat_id
 JOIN account AS a ON a.id = c.account_id
-WHERE a.network = ?1 AND a.login_id = ?2 AND o.kind = ?3 AND o.state = ?4
+WHERE a.network = ?1 AND a.login_id = ?2 AND o.kind = ?3
 `
 
-type ListWaitingChatsParams struct {
+type ListWaitingReadChatsParams struct {
 	Network string
 	LoginID string
-	Send    core.CommandKind
-	Waiting core.MessageStatus
+	Read    core.CommandKind
 }
 
-// ListWaitingChats gives a login's wake the chats that have work to resume.
-func (q *Queries) ListWaitingChats(ctx context.Context, arg ListWaitingChatsParams) ([]int64, error) {
-	rows, err := q.db.QueryContext(ctx, listWaitingChats,
-		arg.Network,
-		arg.LoginID,
-		arg.Send,
-		arg.Waiting,
-	)
+// ListWaitingReadChats gives a login's wake the chats whose read it is to hand over.
+func (q *Queries) ListWaitingReadChats(ctx context.Context, arg ListWaitingReadChatsParams) ([]int64, error) {
+	rows, err := q.db.QueryContext(ctx, listWaitingReadChats, arg.Network, arg.LoginID, arg.Read)
 	if err != nil {
 		return nil, err
 	}
@@ -2300,23 +2314,29 @@ func (q *Queries) ListWaitingChats(ctx context.Context, arg ListWaitingChatsPara
 	return items, nil
 }
 
-const listWaitingReadChats = `-- name: ListWaitingReadChats :many
-SELECT o.chat_id
+const listWaitingSendChats = `-- name: ListWaitingSendChats :many
+SELECT DISTINCT o.chat_id
 FROM outbox AS o
 JOIN chat AS c ON c.id = o.chat_id
 JOIN account AS a ON a.id = c.account_id
-WHERE a.network = ?1 AND a.login_id = ?2 AND o.kind = ?3
+WHERE a.network = ?1 AND a.login_id = ?2 AND o.kind = ?3 AND o.state = ?4
 `
 
-type ListWaitingReadChatsParams struct {
+type ListWaitingSendChatsParams struct {
 	Network string
 	LoginID string
-	Read    core.CommandKind
+	Send    core.CommandKind
+	Waiting core.MessageStatus
 }
 
-// ListWaitingReadChats gives a login's wake the chats whose read it is to hand over.
-func (q *Queries) ListWaitingReadChats(ctx context.Context, arg ListWaitingReadChatsParams) ([]int64, error) {
-	rows, err := q.db.QueryContext(ctx, listWaitingReadChats, arg.Network, arg.LoginID, arg.Read)
+// ListWaitingSendChats gives a login's wake the chats whose waiting sends it resumes.
+func (q *Queries) ListWaitingSendChats(ctx context.Context, arg ListWaitingSendChatsParams) ([]int64, error) {
+	rows, err := q.db.QueryContext(ctx, listWaitingSendChats,
+		arg.Network,
+		arg.LoginID,
+		arg.Send,
+		arg.Waiting,
+	)
 	if err != nil {
 		return nil, err
 	}

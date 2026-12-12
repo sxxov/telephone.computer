@@ -29,8 +29,8 @@ type outboxWorkers struct {
 }
 
 func newOutboxWorkers() outboxWorkers {
-	return outboxWorkers{chats: make(map[int64]*chatWorker), readers: make(map[int64]bool), attempts: make(map[id.EventID]*sendAttempt),
-		connections: make(map[networkid.UserLoginID]uint64)}
+	return outboxWorkers{chats: make(map[int64]*chatWorker), readers: make(map[int64]bool),
+		attempts: make(map[id.EventID]*sendAttempt), connections: make(map[networkid.UserLoginID]uint64)}
 }
 
 type chatWorker struct {
@@ -80,7 +80,7 @@ func (c *Connector) wakeOutboxWorkers(ctx context.Context, login networkid.UserL
 	_, waiting := store.ReadOutboxStatuses()
 	var chats, reads []int64
 	err := c.store.Read(ctx, func(q *coredb.Queries) (err error) {
-		chats, err = q.ListWaitingChats(ctx, coredb.ListWaitingChatsParams{Network: c.readNetworkID(),
+		chats, err = q.ListWaitingSendChats(ctx, coredb.ListWaitingSendChatsParams{Network: c.readNetworkID(),
 			LoginID: string(login), Send: corev1.CommandKind_COMMAND_KIND_SEND, Waiting: waiting})
 		if err != nil {
 			return err

@@ -234,13 +234,12 @@ func (a *appSends) serveUnreadChat(n int) types.MessageID {
 	entries := phone.ReadRecordedCase(a.t, "pairing-history")
 	notice, chunk := phone.FindRecentHistory(a.t, entries)
 	conv := chunk.Conversations[slices.IndexFunc(chunk.Conversations, func(conv *waHistorySync.Conversation) bool {
-		return conv.GetID() == "941852884212266@lid"
+		return conv.GetID() == contactChat.String()
 	})]
 	received := slices.DeleteFunc(slices.Clone(conv.Messages), func(msg *waHistorySync.HistorySyncMsg) bool {
 		return msg.GetMessage().GetMessageStubType() != 0 || msg.GetMessage().GetKey().GetFromMe()
 	})
 	conv = proto.CloneOf(conv)
-	conv.ID = proto.String(contactChat.String())
 	conv.Messages = make([]*waHistorySync.HistorySyncMsg, n)
 	now := time.Now()
 	for i := range conv.Messages {

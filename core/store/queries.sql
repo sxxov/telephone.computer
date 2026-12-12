@@ -384,8 +384,8 @@ SELECT a.login_id, a.state FROM chat AS c JOIN account AS a ON a.id = c.account_
 -- name: HoldsWaitingSend :one
 SELECT EXISTS (SELECT 1 FROM outbox WHERE chat_id = @chat_id AND kind = @send AND state = @waiting);
 
--- ListWaitingChats gives a login's wake the chats that have work to resume.
--- name: ListWaitingChats :many
+-- ListWaitingSendChats gives a login's wake the chats whose waiting sends it resumes.
+-- name: ListWaitingSendChats :many
 SELECT DISTINCT o.chat_id
 FROM outbox AS o
 JOIN chat AS c ON c.id = o.chat_id
@@ -407,6 +407,13 @@ SELECT event FROM outbox WHERE chat_id = @chat_id AND kind = @read;
 -- event, stays.
 -- name: ReleaseChatRead :exec
 DELETE FROM outbox WHERE chat_id = @chat_id AND kind = @read AND event = @event;
+
+-- FindNewestReceivedPart returns the network ids of the newest message part a chat received that its network holds:
+-- what the user's read of the whole chat reaches.
+-- name: FindNewestReceivedPart :one
+SELECT source_id, part FROM message
+WHERE chat_id = ? AND NOT from_me AND source_id IS NOT NULL AND NOT deleted
+ORDER BY sort_ts DESC, seq DESC LIMIT 1;
 
 -- ListWaitingReadChats gives a login's wake the chats whose read it is to hand over.
 -- name: ListWaitingReadChats :many
