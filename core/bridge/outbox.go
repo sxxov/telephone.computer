@@ -168,8 +168,8 @@ func (c *Connector) SendViaOutbox(ctx context.Context, chat int64, text OutboxTe
 	return rowid, nil
 }
 
-// decideOutboxClaimState returns the state a claim on a send to chat takes, and the chat's login: waiting while the
-// outbox holds the login's sends or the chat holds a waiting send, which the claim goes behind, and pending otherwise.
+// decideOutboxClaimState returns the state a claim on a command to chat takes, and the chat's login: waiting while the
+// outbox holds the login's sends or the chat holds a waiting command, which the claim goes behind, and pending otherwise.
 // The caller holds the workers lock, which the decision stands under until the claim commits.
 func (c *Connector) decideOutboxClaimState(ctx context.Context, q *coredb.Queries, chat int64) (
 	corev1.MessageStatus, networkid.UserLoginID, error,
@@ -183,8 +183,8 @@ func (c *Connector) decideOutboxClaimState(ctx context.Context, q *coredb.Querie
 	if c.workers.closed || c.holds.isHeld(login) {
 		return waiting, login, nil
 	}
-	behind, err := q.HoldsWaitingSend(ctx, coredb.HoldsWaitingSendParams{ChatID: chat,
-		Send: corev1.CommandKind_COMMAND_KIND_SEND, Waiting: waiting})
+	behind, err := q.HoldsWaitingCommand(ctx, coredb.HoldsWaitingCommandParams{ChatID: chat,
+		Read: corev1.CommandKind_COMMAND_KIND_READ, Waiting: waiting})
 	if err != nil {
 		return 0, "", err
 	} else if behind {
@@ -326,59 +326,22 @@ func (h *outboxHolds) isConnected(login networkid.UserLoginID) bool {
 	return h.reported[login] == reportConnected && !h.parked[login]
 }
 
-// errUnnamedReaction is a reaction bridgev2 handled that it named no reaction event for: it does with
-// outgoing_message_re_id set.
-var errUnnamedReaction = errors.New("bridgev2 named no reaction for a reaction the network took")
-
-// ReactViaOutbox queues the user's reaction of emoji to a part of chat, at a time, and once the network has it, writes
-// its row. bridgev2 keeps the reaction under the event id of the user's reaction to the part with the emoji id the
-// network gives it (GenerateReactionEventID), as it keeps one that arrives, and answers that id, so the row is keyed as
-// one that arrives is: by the sender and emoji id the network gave. The event's own id names nothing. A reaction that
-// replaces the user's last, on a network where a sender has one reaction to a message, redacts the last through this
-// side before bridgev2 answers, so the new row replaces the last.
+// ReactViaOutbox queues the user's reaction of emoji to a part of chat, at a time, as a command of the chat, which the
+// timeline draws as the user's reaction from the tap (storedReaction) and which survives the process. The chat's
+// worker hands it over in its turn among the chat's commands, and once the network has it, writes its row
+// (writeReactionOutcome).
 func (c *Connector) ReactViaOutbox(ctx context.Context, chat int64, to OutboxPart, emoji string, at time.Time) error {
-	res := c.handOver(ctx, &event.Event{Type: event.EventReaction, ID: generateUnkeyedEventID(),
-		RoomID: formatChatRoomID(chat), Timestamp: at.UnixMilli(), Content: event.Content{Parsed: &event.ReactionEventContent{
-			RelatesTo: event.RelatesTo{Type: event.RelAnnotation, EventID: to.formatEventID(chat), Key: emoji},
-		}}})
-	if err := checkHandled("react", res); err != nil {
-		return err
-	} else if res.Ignored {
-		// bridgev2 has the reaction already, and its row stands as the first made it.
-		return nil
-	}
-	reaction, ok := parseEventID(res.EventID)
-	if !ok || reaction.kind != reactionIDKind || reaction.chat != chat {
-		return fmt.Errorf("react: %w", errUnnamedReaction)
-	}
-	return c.write(ctx, "react", func(q *coredb.Queries) error {
-		return writeReaction(ctx, q, chat, &database.Reaction{MessageID: networkid.MessageID(reaction.message),
-			SenderID: networkid.UserID(reaction.sender), EmojiID: networkid.EmojiID(reaction.emoji), Emoji: emoji,
-			Timestamp: at}, nil, true)
-	})
+	return c.claimReaction(ctx, "react", chat, corev1.CommandKind_COMMAND_KIND_REACT,
+		storedReaction{Message: to.Message, Part: to.Part, Emoji: emoji, At: at.UnixMilli()})
 }
 
-// OutboxReaction is one sender's reaction to a part, by what its row holds.
-type OutboxReaction struct {
-	To OutboxPart
-	// Sender is the network's id of who reacted, and EmojiID the network's id of the reaction.
-	Sender, EmojiID string
-}
-
-// UnreactViaOutbox queues the removal of the user's reaction to a part of chat at a time, the redaction of the event
-// bridgev2 keeps it under, and once bridgev2 has handed it to the network, deletes its row: bridgev2 tells this side of
-// no redaction the user sent.
-func (c *Connector) UnreactViaOutbox(ctx context.Context, chat int64, r OutboxReaction, at time.Time) error {
-	redacts := formatReactionEventID(chat, networkid.MessageID(r.To.Message), networkid.PartID(r.To.Part),
-		networkid.UserID(r.Sender), networkid.EmojiID(r.EmojiID))
-	reaction, _ := parseEventID(redacts)
-	content := &event.RedactionEventContent{Redacts: redacts}
-	if err := c.queueOutbox(ctx, "unreact", &event.Event{Type: event.EventRedaction, ID: generateUnkeyedEventID(),
-		Redacts: redacts, RoomID: formatChatRoomID(chat), Timestamp: at.UnixMilli(),
-		Content: event.Content{Parsed: content}}); err != nil {
-		return err
-	}
-	return c.erase(ctx, "unreact", func(q *coredb.Queries) error { return writeRedaction(ctx, q, reaction, content, nil) })
+// UnreactViaOutbox queues the user's taking back of their reaction of emoji to a part of chat, at a time, from whichever
+// device they reacted: the timeline stops drawing it at once, and the reaction it takes back is the one the user then
+// has (takeReaction), so a reaction still on its way is taken back once the network has it. Once bridgev2 has handed
+// the redaction to the network, the reaction's row goes.
+func (c *Connector) UnreactViaOutbox(ctx context.Context, chat int64, to OutboxPart, emoji string, at time.Time) error {
+	return c.claimReaction(ctx, "unreact", chat, corev1.CommandKind_COMMAND_KIND_UNREACT,
+		storedReaction{Message: to.Message, Part: to.Part, Emoji: emoji, At: at.UnixMilli()})
 }
 
 // queueOutbox hands evt, the user's, to bridgev2 as Matrix delivers an event, and returns whether bridgev2 took it

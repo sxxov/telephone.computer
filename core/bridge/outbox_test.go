@@ -302,135 +302,6 @@ func TestTextThatLooksLikeABridgeCommandIsSentAsWritten(t *testing.T) {
 	}
 }
 
-// reactFromApp is the user reacting with emoji to m1 from this device at their nth time, through the outbox's door.
-func (b *bridged) reactFromApp(ctx context.Context, n int, emoji string) error {
-	chat, err := b.readChatRows(ctx, dm)
-	if err != nil {
-		return err
-	}
-	return b.matrix.ReactViaOutbox(ctx, chat.chat.ID, OutboxPart{Message: "m1"}, emoji, deriveEventTime(n))
-}
-
-// unreactFromApp is the user taking back from this device, at their nth time, the reaction whose row holds emoji: the
-// door names it by what the row holds.
-func (b *bridged) unreactFromApp(ctx context.Context, n int, emoji string) error {
-	chat, err := b.readChatRows(ctx, dm)
-	if err != nil {
-		return err
-	}
-	for _, r := range chat.reactions {
-		if r.Sender == string(me.Sender) && r.Emoji == emoji {
-			return b.matrix.UnreactViaOutbox(ctx, chat.chat.ID, OutboxReaction{To: OutboxPart{Message: r.SourceID},
-				Sender:  r.Sender,
-				EmojiID: r.EmojiID}, deriveEventTime(n))
-		}
-	}
-	return fmt.Errorf("no row of the user's reaction %q", emoji)
-}
-
-// reactionCase is a case of the user's reactions from this device: on a network where a sender reacts more than once
-// (many), the steps the user takes, the reactions then in the chat, and what reached the network.
-type reactionCase struct {
-	many  bool
-	steps func(*bridged, context.Context) error
-	want  []coredb.Reaction
-	// reacted is what reached the network, in turn: each reaction's emoji, and "" for each taken back.
-	reacted []string
-}
-
-// reactionCases are TestTheUsersReactionFromThisDeviceIsARowOfItsChat's.
-var reactionCases = map[string]reactionCase{
-	"a reaction": {
-		steps:   func(b *bridged, ctx context.Context) error { return b.reactFromApp(ctx, 3, "👍") },
-		want:    []coredb.Reaction{expectReactionRow(alice, 2, "", "😂"), expectReactionRow(me, 3, "", "👍")},
-		reacted: []string{"👍"},
-	},
-	"a new reaction replaces the user's": {
-		steps: func(b *bridged, ctx context.Context) error {
-			return errors.Join(b.reactFromApp(ctx, 3, "👍"), b.reactFromApp(ctx, 4, "❤️"))
-		},
-		want:    []coredb.Reaction{expectReactionRow(alice, 2, "", "😂"), expectReactionRow(me, 4, "", "❤️")},
-		reacted: []string{"👍", "❤️"},
-	},
-	// A double tap, or a retry: bridgev2 has the reaction already, sends nothing and answers that it is done, and
-	// the row stands as the first made it.
-	"the same reaction twice": {
-		steps: func(b *bridged, ctx context.Context) error {
-			return errors.Join(b.reactFromApp(ctx, 3, "👍"), b.reactFromApp(ctx, 4, "👍"))
-		},
-		want:    []coredb.Reaction{expectReactionRow(alice, 2, "", "😂"), expectReactionRow(me, 3, "", "👍")},
-		reacted: []string{"👍"},
-	},
-	"a reaction taken back": {
-		steps: func(b *bridged, ctx context.Context) error {
-			if err := b.reactFromApp(ctx, 3, "👍"); err != nil {
-				return err
-			}
-			return b.unreactFromApp(ctx, 4, "👍")
-		},
-		want:    []coredb.Reaction{expectReactionRow(alice, 2, "", "😂")},
-		reacted: []string{"👍", ""},
-	},
-	"on a network where a sender reacts more than once, each reaction is kept": {
-		many: true,
-		steps: func(b *bridged, ctx context.Context) error {
-			return errors.Join(b.reactFromApp(ctx, 3, "👍"), b.reactFromApp(ctx, 4, "❤️"))
-		},
-		want: []coredb.Reaction{expectReactionRow(alice, 2, "", "😂"), expectReactionRow(me, 4, "❤️", "❤️"),
-			expectReactionRow(me, 3, "👍", "👍")},
-		reacted: []string{"👍", "❤️"},
-	},
-	"on a network where a sender reacts more than once, the reaction taken back alone goes": {
-		many: true,
-		steps: func(b *bridged, ctx context.Context) error {
-			if err := errors.Join(b.reactFromApp(ctx, 3, "👍"), b.reactFromApp(ctx, 4, "❤️")); err != nil {
-				return err
-			}
-			return b.unreactFromApp(ctx, 5, "👍")
-		},
-		want:    []coredb.Reaction{expectReactionRow(alice, 2, "", "😂"), expectReactionRow(me, 4, "❤️", "❤️")},
-		reacted: []string{"👍", "❤️", ""},
-	},
-}
-
-// The user's reaction from this device is a row of its chat once the network has it, keyed as the network keys it,
-// so taking it back from this device finds it; and taking it back removes its row. A contact's reaction stays.
-func TestTheUsersReactionFromThisDeviceIsARowOfItsChat(t *testing.T) {
-	t.Parallel()
-	for name, tc := range reactionCases {
-		t.Run(name, func(t *testing.T) {
-			t.Parallel()
-			// The chat names the user among its members, as a network's chat does: bridgev2 keeps a reaction's sender
-			// as a reference to a member's row, so a reaction by a user no chat names is refused.
-			members := bridgev2.ChatMemberMap{}.Set(bridgev2.ChatMember{EventSender: me}).
-				Set(bridgev2.ChatMember{EventSender: alice})
-			n := &world{manyReactions: tc.many, info: bridgev2.ChatInfo{Members: &bridgev2.ChatMemberList{MemberMap: members}}}
-			b, err := start(t.Context(), coreSQLite.Open(t), network.Database.Open(t), n)
-			if err != nil {
-				t.Fatal(err)
-			}
-			t.Cleanup(b.bridge.Stop)
-			if err := b.send(makeMessage(dm, "m1", alice, 1, makeText("hi")),
-				makeReaction("m1", alice, 2, "", "😂")); err != nil {
-				t.Fatal(err)
-			}
-			if err := tc.steps(b, t.Context()); err != nil {
-				t.Fatal(err)
-			}
-			got, err := b.readChatRows(t.Context(), dm)
-			if err != nil || !reflect.DeepEqual(got.reactions, tc.want) {
-				t.Errorf("reactions %+v, %v; want %+v", got.reactions, err, tc.want)
-			}
-			if !reflect.DeepEqual(n.reacted, tc.reacted) {
-				t.Errorf("the network was sent %q; want %q", n.reacted, tc.reacted)
-			}
-			if logged := b.errors.String(); logged != "" {
-				t.Errorf("bridgev2 or this side logged errors: %s", logged)
-			}
-		})
-	}
-}
-
 // expectWaitingRow returns the row of a send from this device, at the user's nth time, that waits for its login to
 // connect, in a chat as expectPendingRow's.
 func expectWaitingRow(n int, body string) coredb.Message {
@@ -1017,8 +888,8 @@ func TestAnErasedChatOrRowTakesItsCommandsWithIt(t *testing.T) {
 		holds := map[networkid.PortalKey]bool{}
 		if err := b.store.Read(t.Context(), func(q *coredb.Queries) error {
 			for key, chat := range chats {
-				held, err := q.HoldsWaitingSend(t.Context(), coredb.HoldsWaitingSendParams{ChatID: chat,
-					Send: corev1.CommandKind_COMMAND_KIND_SEND, Waiting: waiting})
+				held, err := q.HoldsWaitingCommand(t.Context(), coredb.HoldsWaitingCommandParams{ChatID: chat,
+					Read: corev1.CommandKind_COMMAND_KIND_READ, Waiting: waiting})
 				if err != nil {
 					return err
 				}

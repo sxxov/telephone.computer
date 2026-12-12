@@ -34,21 +34,21 @@ func (q *Queries) ArchiveChat(ctx context.Context, id int64) error {
 	return err
 }
 
-const beginSendHandOver = `-- name: BeginSendHandOver :exec
+const beginCommandHandOver = `-- name: BeginCommandHandOver :exec
 UPDATE outbox SET state = ?1, attempts = attempts + 1
-WHERE message_rowid = CAST(?2 AS INTEGER) AND state IN (?1, ?3)
+WHERE command_id = ?2 AND state IN (?1, ?3)
 `
 
-type BeginSendHandOverParams struct {
-	Pending core.MessageStatus
-	Rowid   int64
-	Waiting core.MessageStatus
+type BeginCommandHandOverParams struct {
+	Pending   core.MessageStatus
+	CommandID string
+	Waiting   core.MessageStatus
 }
 
-// BeginSendHandOver commits its count before the hand-over starts, so recovery can tell a send the network may have
+// BeginCommandHandOver commits its count before the hand-over starts, so recovery can tell a send the network may have
 // from one it never saw.
-func (q *Queries) BeginSendHandOver(ctx context.Context, arg BeginSendHandOverParams) error {
-	_, err := q.db.ExecContext(ctx, beginSendHandOver, arg.Pending, arg.Rowid, arg.Waiting)
+func (q *Queries) BeginCommandHandOver(ctx context.Context, arg BeginCommandHandOverParams) error {
+	_, err := q.db.ExecContext(ctx, beginCommandHandOver, arg.Pending, arg.CommandID, arg.Waiting)
 	return err
 }
 
@@ -91,6 +91,31 @@ func (q *Queries) ClaimNotifyDue(ctx context.Context, arg ClaimNotifyDueParams) 
 		return nil, err
 	}
 	return items, nil
+}
+
+const claimReaction = `-- name: ClaimReaction :exec
+INSERT INTO outbox (command_id, chat_id, kind, event, state) VALUES (?1, ?2, ?3, ?4, ?5)
+`
+
+type ClaimReactionParams struct {
+	CommandID string
+	ChatID    int64
+	Kind      core.CommandKind
+	Event     string
+	State     core.MessageStatus
+}
+
+// ClaimReaction is the outbox's claim on the user's reaction to a part, or on their taking one back: a command with no
+// row of its own, its part and emoji in its event, with no hand-over begun.
+func (q *Queries) ClaimReaction(ctx context.Context, arg ClaimReactionParams) error {
+	_, err := q.db.ExecContext(ctx, claimReaction,
+		arg.CommandID,
+		arg.ChatID,
+		arg.Kind,
+		arg.Event,
+		arg.State,
+	)
+	return err
 }
 
 const claimSend = `-- name: ClaimSend :exec
@@ -285,6 +310,30 @@ type DeleteMessagePartParams struct {
 // DeleteMessagePart leaves no placeholder when a message is deleted for me or disappears.
 func (q *Queries) DeleteMessagePart(ctx context.Context, arg DeleteMessagePartParams) error {
 	_, err := q.db.ExecContext(ctx, deleteMessagePart, arg.ChatID, arg.SourceID, arg.Part)
+	return err
+}
+
+const deleteMessageReactionCommands = `-- name: DeleteMessageReactionCommands :exec
+DELETE FROM outbox
+WHERE chat_id = ?1 AND kind IN (?2, ?3) AND json_extract(event, '$.message') = CAST(?4 AS TEXT)
+`
+
+type DeleteMessageReactionCommandsParams struct {
+	ChatID   int64
+	React    core.CommandKind
+	Unreact  core.CommandKind
+	SourceID string
+}
+
+// DeleteMessageReactionCommands lets go the user's reactions, and takings back, to a message erased on this phone, so
+// none reaches the network once the message is gone here.
+func (q *Queries) DeleteMessageReactionCommands(ctx context.Context, arg DeleteMessageReactionCommandsParams) error {
+	_, err := q.db.ExecContext(ctx, deleteMessageReactionCommands,
+		arg.ChatID,
+		arg.React,
+		arg.Unreact,
+		arg.SourceID,
+	)
 	return err
 }
 
@@ -520,6 +569,24 @@ func (q *Queries) FindChatRead(ctx context.Context, arg FindChatReadParams) (str
 	return event, err
 }
 
+const findCommand = `-- name: FindCommand :one
+SELECT chat_id, kind, event FROM outbox WHERE command_id = ?1
+`
+
+type FindCommandRow struct {
+	ChatID int64
+	Kind   core.CommandKind
+	Event  string
+}
+
+// FindCommand returns the chat, kind and event of the outbox's command command_id.
+func (q *Queries) FindCommand(ctx context.Context, commandID string) (FindCommandRow, error) {
+	row := q.db.QueryRowContext(ctx, findCommand, commandID)
+	var i FindCommandRow
+	err := row.Scan(&i.ChatID, &i.Kind, &i.Event)
+	return i, err
+}
+
 const findNewestReceivedPart = `-- name: FindNewestReceivedPart :one
 SELECT source_id, part FROM message
 WHERE chat_id = ? AND NOT from_me AND source_id IS NOT NULL AND NOT deleted
@@ -540,45 +607,44 @@ func (q *Queries) FindNewestReceivedPart(ctx context.Context, chatID int64) (Fin
 	return i, err
 }
 
-const findNextChatSend = `-- name: FindNextChatSend :one
-SELECT m.rowid, m.sort_ts, m.text, m.media_json, m.reply_to, m.reply_to_part, o.command_id
-FROM outbox AS o JOIN message AS m ON m.rowid = o.message_rowid
-WHERE o.chat_id = ?1 AND (o.state = ?2 OR (o.state = ?3 AND o.attempts = 0))
-ORDER BY o.message_rowid
+const findNextChatCommand = `-- name: FindNextChatCommand :one
+SELECT command_id, kind, event, message_rowid FROM outbox
+WHERE chat_id = ?1 AND kind <> ?2 AND (state = ?3 OR (state = ?4 AND attempts = 0))
+ORDER BY seq
 LIMIT 1
 `
 
-type FindNextChatSendParams struct {
+type FindNextChatCommandParams struct {
 	ChatID  int64
+	Read    core.CommandKind
 	Waiting core.MessageStatus
 	Pending core.MessageStatus
 }
 
-type FindNextChatSendRow struct {
-	Rowid       int64
-	SortTs      int64
-	Text        string
-	MediaJson   string
-	ReplyTo     string
-	ReplyToPart sql.NullString
-	CommandID   string
+type FindNextChatCommandRow struct {
+	CommandID    string
+	Kind         core.CommandKind
+	Event        string
+	MessageRowid sql.NullInt64
 }
 
-// FindNextChatSend returns a chat's first send to hand over, in the order they were written: one waiting, or one
-// pending that no hand-over has begun. A pending send whose hand-over began is the network's to answer, even one whose
-// outcome could not be written, so a worker never hands it over twice; a send the user retries is pending with none
-// begun, so it goes next, whatever its place among the chat's other sends.
-func (q *Queries) FindNextChatSend(ctx context.Context, arg FindNextChatSendParams) (FindNextChatSendRow, error) {
-	row := q.db.QueryRowContext(ctx, findNextChatSend, arg.ChatID, arg.Waiting, arg.Pending)
-	var i FindNextChatSendRow
+// FindNextChatCommand returns a chat's first command its worker hands over (any but a read), in the order they were
+// claimed: one waiting, or one pending that no hand-over has begun. A pending command whose hand-over began is the
+// network's to answer, even one whose outcome could not be written, so a worker never hands it over twice; a send the
+// user retries is claimed again, so it goes after the chat's commands already waiting, as its claim waits behind them.
+func (q *Queries) FindNextChatCommand(ctx context.Context, arg FindNextChatCommandParams) (FindNextChatCommandRow, error) {
+	row := q.db.QueryRowContext(ctx, findNextChatCommand,
+		arg.ChatID,
+		arg.Read,
+		arg.Waiting,
+		arg.Pending,
+	)
+	var i FindNextChatCommandRow
 	err := row.Scan(
-		&i.Rowid,
-		&i.SortTs,
-		&i.Text,
-		&i.MediaJson,
-		&i.ReplyTo,
-		&i.ReplyToPart,
 		&i.CommandID,
+		&i.Kind,
+		&i.Event,
+		&i.MessageRowid,
 	)
 	return i, err
 }
@@ -782,20 +848,20 @@ func (q *Queries) HoldsMessage(ctx context.Context, arg HoldsMessageParams) (boo
 	return exists, err
 }
 
-const holdsWaitingSend = `-- name: HoldsWaitingSend :one
-SELECT EXISTS (SELECT 1 FROM outbox WHERE chat_id = ?1 AND kind = ?2 AND state = ?3)
+const holdsWaitingCommand = `-- name: HoldsWaitingCommand :one
+SELECT EXISTS (SELECT 1 FROM outbox WHERE chat_id = ?1 AND kind <> ?2 AND state = ?3)
 `
 
-type HoldsWaitingSendParams struct {
+type HoldsWaitingCommandParams struct {
 	ChatID  int64
-	Send    core.CommandKind
+	Read    core.CommandKind
 	Waiting core.MessageStatus
 }
 
-// HoldsWaitingSend is whether a chat holds a send waiting for its account to connect: a later send to the chat
-// waits behind it.
-func (q *Queries) HoldsWaitingSend(ctx context.Context, arg HoldsWaitingSendParams) (bool, error) {
-	row := q.db.QueryRowContext(ctx, holdsWaitingSend, arg.ChatID, arg.Send, arg.Waiting)
+// HoldsWaitingCommand is whether a chat holds a command its worker hands over (any but a read) waiting for its account
+// to connect: a later command to the chat waits behind it.
+func (q *Queries) HoldsWaitingCommand(ctx context.Context, arg HoldsWaitingCommandParams) (bool, error) {
+	row := q.db.QueryRowContext(ctx, holdsWaitingCommand, arg.ChatID, arg.Read, arg.Waiting)
 	var exists bool
 	err := row.Scan(&exists)
 	return exists, err
@@ -2223,6 +2289,61 @@ func (q *Queries) ListTimelineAtOrBefore(ctx context.Context, arg ListTimelineAt
 	return items, nil
 }
 
+const listTimelineReactionCommands = `-- name: ListTimelineReactionCommands :many
+SELECT o.kind, CAST(json_extract(o.event, '$.message') AS TEXT) AS message,
+  CAST(json_extract(o.event, '$.emoji') AS TEXT) AS emoji, CAST(json_extract(o.event, '$.at') AS INTEGER) AS at,
+  CAST(coalesce(json_extract(c.capabilities, '$.reaction_count'), 0) AS INTEGER) AS reaction_count
+FROM outbox AS o JOIN chat AS c ON c.id = o.chat_id
+WHERE c.key = ?1 AND o.kind IN (?2, ?3)
+ORDER BY o.seq
+`
+
+type ListTimelineReactionCommandsParams struct {
+	ChatKey string
+	React   core.CommandKind
+	Unreact core.CommandKind
+}
+
+type ListTimelineReactionCommandsRow struct {
+	Kind          core.CommandKind
+	Message       string
+	Emoji         string
+	At            int64
+	ReactionCount int64
+}
+
+// ListTimelineReactionCommands returns a chat's reactions, and takings back, still in the outbox, in the order the user
+// made them: the message each is to, its emoji and when it was made, as core/bridge's storedReaction keeps them in the
+// command's event; with the most reactions the chat's source lets a sender put on a message (0 where it states none).
+func (q *Queries) ListTimelineReactionCommands(ctx context.Context, arg ListTimelineReactionCommandsParams) ([]ListTimelineReactionCommandsRow, error) {
+	rows, err := q.db.QueryContext(ctx, listTimelineReactionCommands, arg.ChatKey, arg.React, arg.Unreact)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListTimelineReactionCommandsRow
+	for rows.Next() {
+		var i ListTimelineReactionCommandsRow
+		if err := rows.Scan(
+			&i.Kind,
+			&i.Message,
+			&i.Emoji,
+			&i.At,
+			&i.ReactionCount,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listTimelineReactions = `-- name: ListTimelineReactions :many
 SELECT r.source_id, r.emoji, count(*) AS count, CAST(max(r.from_me) AS BOOLEAN) AS mine,
   CAST(min(r.ts) AS INTEGER) AS first_ts
@@ -2276,23 +2397,29 @@ func (q *Queries) ListTimelineReactions(ctx context.Context, arg ListTimelineRea
 	return items, nil
 }
 
-const listWaitingReadChats = `-- name: ListWaitingReadChats :many
-SELECT o.chat_id
+const listWaitingCommandChats = `-- name: ListWaitingCommandChats :many
+SELECT DISTINCT o.chat_id
 FROM outbox AS o
 JOIN chat AS c ON c.id = o.chat_id
 JOIN account AS a ON a.id = c.account_id
-WHERE a.network = ?1 AND a.login_id = ?2 AND o.kind = ?3
+WHERE a.network = ?1 AND a.login_id = ?2 AND o.kind <> ?3 AND o.state = ?4
 `
 
-type ListWaitingReadChatsParams struct {
+type ListWaitingCommandChatsParams struct {
 	Network string
 	LoginID string
 	Read    core.CommandKind
+	Waiting core.MessageStatus
 }
 
-// ListWaitingReadChats gives a login's wake the chats whose read it is to hand over.
-func (q *Queries) ListWaitingReadChats(ctx context.Context, arg ListWaitingReadChatsParams) ([]int64, error) {
-	rows, err := q.db.QueryContext(ctx, listWaitingReadChats, arg.Network, arg.LoginID, arg.Read)
+// ListWaitingCommandChats gives a login's wake the chats whose waiting commands (any but a read) it resumes.
+func (q *Queries) ListWaitingCommandChats(ctx context.Context, arg ListWaitingCommandChatsParams) ([]int64, error) {
+	rows, err := q.db.QueryContext(ctx, listWaitingCommandChats,
+		arg.Network,
+		arg.LoginID,
+		arg.Read,
+		arg.Waiting,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -2314,29 +2441,23 @@ func (q *Queries) ListWaitingReadChats(ctx context.Context, arg ListWaitingReadC
 	return items, nil
 }
 
-const listWaitingSendChats = `-- name: ListWaitingSendChats :many
-SELECT DISTINCT o.chat_id
+const listWaitingReadChats = `-- name: ListWaitingReadChats :many
+SELECT o.chat_id
 FROM outbox AS o
 JOIN chat AS c ON c.id = o.chat_id
 JOIN account AS a ON a.id = c.account_id
-WHERE a.network = ?1 AND a.login_id = ?2 AND o.kind = ?3 AND o.state = ?4
+WHERE a.network = ?1 AND a.login_id = ?2 AND o.kind = ?3
 `
 
-type ListWaitingSendChatsParams struct {
+type ListWaitingReadChatsParams struct {
 	Network string
 	LoginID string
-	Send    core.CommandKind
-	Waiting core.MessageStatus
+	Read    core.CommandKind
 }
 
-// ListWaitingSendChats gives a login's wake the chats whose waiting sends it resumes.
-func (q *Queries) ListWaitingSendChats(ctx context.Context, arg ListWaitingSendChatsParams) ([]int64, error) {
-	rows, err := q.db.QueryContext(ctx, listWaitingSendChats,
-		arg.Network,
-		arg.LoginID,
-		arg.Send,
-		arg.Waiting,
-	)
+// ListWaitingReadChats gives a login's wake the chats whose read it is to hand over.
+func (q *Queries) ListWaitingReadChats(ctx context.Context, arg ListWaitingReadChatsParams) ([]int64, error) {
+	rows, err := q.db.QueryContext(ctx, listWaitingReadChats, arg.Network, arg.LoginID, arg.Read)
 	if err != nil {
 		return nil, err
 	}
@@ -2730,6 +2851,34 @@ func (q *Queries) ReadChatRoomRules(ctx context.Context, id int64) (ReadChatRoom
 	return i, err
 }
 
+const readClaimedSend = `-- name: ReadClaimedSend :one
+SELECT rowid, sort_ts, text, media_json, reply_to, reply_to_part FROM message WHERE rowid = ?
+`
+
+type ReadClaimedSendRow struct {
+	Rowid       int64
+	SortTs      int64
+	Text        string
+	MediaJson   string
+	ReplyTo     string
+	ReplyToPart sql.NullString
+}
+
+// ReadClaimedSend returns what the row of a claimed send sends.
+func (q *Queries) ReadClaimedSend(ctx context.Context, rowid int64) (ReadClaimedSendRow, error) {
+	row := q.db.QueryRowContext(ctx, readClaimedSend, rowid)
+	var i ReadClaimedSendRow
+	err := row.Scan(
+		&i.Rowid,
+		&i.SortTs,
+		&i.Text,
+		&i.MediaJson,
+		&i.ReplyTo,
+		&i.ReplyToPart,
+	)
+	return i, err
+}
+
 const readHistory = `-- name: ReadHistory :one
 SELECT a.login_id, h.sync, h.complete,
   CAST(coalesce((SELECT min(m.sort_ts) FROM message AS m WHERE m.chat_id = c.id AND m.source_id IS NOT NULL), 0)
@@ -2997,6 +3146,16 @@ type ReleaseChatReadParams struct {
 // event, stays.
 func (q *Queries) ReleaseChatRead(ctx context.Context, arg ReleaseChatReadParams) error {
 	_, err := q.db.ExecContext(ctx, releaseChatRead, arg.ChatID, arg.Read, arg.Event)
+	return err
+}
+
+const releaseCommand = `-- name: ReleaseCommand :exec
+DELETE FROM outbox WHERE command_id = ?1
+`
+
+// ReleaseCommand lets a command go from the outbox: the network answered it, or there was nothing to hand over.
+func (q *Queries) ReleaseCommand(ctx context.Context, commandID string) error {
+	_, err := q.db.ExecContext(ctx, releaseCommand, commandID)
 	return err
 }
 
@@ -3683,20 +3842,61 @@ func (q *Queries) UpsertReceipt(ctx context.Context, arg UpsertReceiptParams) er
 	return err
 }
 
-const waitQueuedChatSends = `-- name: WaitQueuedChatSends :exec
+const waitCommand = `-- name: WaitCommand :exec
+UPDATE outbox SET state = ?1 WHERE command_id = ?2 AND state = ?3
+`
+
+type WaitCommandParams struct {
+	Waiting   core.MessageStatus
+	CommandID string
+	Pending   core.MessageStatus
+}
+
+// WaitCommand sets a command waiting for its account to connect: bridgev2 handed it to no network, or its hand-over was
+// cut off and handing it over again is harmless.
+func (q *Queries) WaitCommand(ctx context.Context, arg WaitCommandParams) error {
+	_, err := q.db.ExecContext(ctx, waitCommand, arg.Waiting, arg.CommandID, arg.Pending)
+	return err
+}
+
+const waitInterruptedReactions = `-- name: WaitInterruptedReactions :exec
+UPDATE outbox SET state = ?1 WHERE kind IN (?2, ?3) AND state = ?4
+`
+
+type WaitInterruptedReactionsParams struct {
+	Waiting core.MessageStatus
+	React   core.CommandKind
+	Unreact core.CommandKind
+	Pending core.MessageStatus
+}
+
+// WaitInterruptedReactions sets waiting each of the user's reactions, and their takings back, that the last process
+// left on its way, as the file opens: bridgev2 answers a reaction it holds already as done, and the network keeps one
+// reaction of a sender per emoji id, so it goes again at the next wake.
+func (q *Queries) WaitInterruptedReactions(ctx context.Context, arg WaitInterruptedReactionsParams) error {
+	_, err := q.db.ExecContext(ctx, waitInterruptedReactions,
+		arg.Waiting,
+		arg.React,
+		arg.Unreact,
+		arg.Pending,
+	)
+	return err
+}
+
+const waitQueuedChatCommands = `-- name: WaitQueuedChatCommands :exec
 UPDATE outbox SET state = ?1 WHERE chat_id = ?2 AND state = ?3 AND attempts = 0
 `
 
-type WaitQueuedChatSendsParams struct {
+type WaitQueuedChatCommandsParams struct {
 	Waiting core.MessageStatus
 	ChatID  int64
 	Pending core.MessageStatus
 }
 
-// WaitQueuedChatSends moves a chat's claims that no hand-over has begun to the next wake, leaving those begun to their
+// WaitQueuedChatCommands moves a chat's claims that no hand-over has begun to the next wake, leaving those begun to their
 // answers.
-func (q *Queries) WaitQueuedChatSends(ctx context.Context, arg WaitQueuedChatSendsParams) error {
-	_, err := q.db.ExecContext(ctx, waitQueuedChatSends, arg.Waiting, arg.ChatID, arg.Pending)
+func (q *Queries) WaitQueuedChatCommands(ctx context.Context, arg WaitQueuedChatCommandsParams) error {
+	_, err := q.db.ExecContext(ctx, waitQueuedChatCommands, arg.Waiting, arg.ChatID, arg.Pending)
 	return err
 }
 
@@ -3766,5 +3966,21 @@ func (q *Queries) WriteChatRead(ctx context.Context, arg WriteChatReadParams) er
 		arg.Event,
 		arg.Waiting,
 	)
+	return err
+}
+
+const writeCommandEvent = `-- name: WriteCommandEvent :exec
+UPDATE outbox SET event = ?1 WHERE command_id = ?2
+`
+
+type WriteCommandEventParams struct {
+	Event     string
+	CommandID string
+}
+
+// WriteCommandEvent replaces what a command keeps beyond its row: taking a reaction back names, as it is handed over,
+// the row it takes back.
+func (q *Queries) WriteCommandEvent(ctx context.Context, arg WriteCommandEventParams) error {
+	_, err := q.db.ExecContext(ctx, writeCommandEvent, arg.Event, arg.CommandID)
 	return err
 }

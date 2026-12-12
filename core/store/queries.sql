@@ -379,18 +379,64 @@ UPDATE outbox SET state = @waiting WHERE message_rowid = CAST(@rowid AS INTEGER)
 -- name: ReadChatAccount :one
 SELECT a.login_id, a.state FROM chat AS c JOIN account AS a ON a.id = c.account_id WHERE c.id = @chat_id;
 
--- HoldsWaitingSend is whether a chat holds a send waiting for its account to connect: a later send to the chat
--- waits behind it.
--- name: HoldsWaitingSend :one
-SELECT EXISTS (SELECT 1 FROM outbox WHERE chat_id = @chat_id AND kind = @send AND state = @waiting);
+-- HoldsWaitingCommand is whether a chat holds a command its worker hands over (any but a read) waiting for its account
+-- to connect: a later command to the chat waits behind it.
+-- name: HoldsWaitingCommand :one
+SELECT EXISTS (SELECT 1 FROM outbox WHERE chat_id = @chat_id AND kind <> @read AND state = @waiting);
 
--- ListWaitingSendChats gives a login's wake the chats whose waiting sends it resumes.
--- name: ListWaitingSendChats :many
+-- ListWaitingCommandChats gives a login's wake the chats whose waiting commands (any but a read) it resumes.
+-- name: ListWaitingCommandChats :many
 SELECT DISTINCT o.chat_id
 FROM outbox AS o
 JOIN chat AS c ON c.id = o.chat_id
 JOIN account AS a ON a.id = c.account_id
-WHERE a.network = @network AND a.login_id = @login_id AND o.kind = @send AND o.state = @waiting;
+WHERE a.network = @network AND a.login_id = @login_id AND o.kind <> @read AND o.state = @waiting;
+
+-- ClaimReaction is the outbox's claim on the user's reaction to a part, or on their taking one back: a command with no
+-- row of its own, its part and emoji in its event, with no hand-over begun.
+-- name: ClaimReaction :exec
+INSERT INTO outbox (command_id, chat_id, kind, event, state) VALUES (@command_id, @chat_id, @kind, @event, @state);
+
+-- FindCommand returns the chat, kind and event of the outbox's command command_id.
+-- name: FindCommand :one
+SELECT chat_id, kind, event FROM outbox WHERE command_id = @command_id;
+
+-- WriteCommandEvent replaces what a command keeps beyond its row: taking a reaction back names, as it is handed over,
+-- the row it takes back.
+-- name: WriteCommandEvent :exec
+UPDATE outbox SET event = @event WHERE command_id = @command_id;
+
+-- ReleaseCommand lets a command go from the outbox: the network answered it, or there was nothing to hand over.
+-- name: ReleaseCommand :exec
+DELETE FROM outbox WHERE command_id = @command_id;
+
+-- WaitCommand sets a command waiting for its account to connect: bridgev2 handed it to no network, or its hand-over was
+-- cut off and handing it over again is harmless.
+-- name: WaitCommand :exec
+UPDATE outbox SET state = @waiting WHERE command_id = @command_id AND state = @pending;
+
+-- WaitInterruptedReactions sets waiting each of the user's reactions, and their takings back, that the last process
+-- left on its way, as the file opens: bridgev2 answers a reaction it holds already as done, and the network keeps one
+-- reaction of a sender per emoji id, so it goes again at the next wake.
+-- name: WaitInterruptedReactions :exec
+UPDATE outbox SET state = @waiting WHERE kind IN (@react, @unreact) AND state = @pending;
+
+-- DeleteMessageReactionCommands lets go the user's reactions, and takings back, to a message erased on this phone, so
+-- none reaches the network once the message is gone here.
+-- name: DeleteMessageReactionCommands :exec
+DELETE FROM outbox
+WHERE chat_id = @chat_id AND kind IN (@react, @unreact) AND json_extract(event, '$.message') = CAST(@source_id AS TEXT);
+
+-- ListTimelineReactionCommands returns a chat's reactions, and takings back, still in the outbox, in the order the user
+-- made them: the message each is to, its emoji and when it was made, as core/bridge's storedReaction keeps them in the
+-- command's event; with the most reactions the chat's source lets a sender put on a message (0 where it states none).
+-- name: ListTimelineReactionCommands :many
+SELECT o.kind, CAST(json_extract(o.event, '$.message') AS TEXT) AS message,
+  CAST(json_extract(o.event, '$.emoji') AS TEXT) AS emoji, CAST(json_extract(o.event, '$.at') AS INTEGER) AS at,
+  CAST(coalesce(json_extract(c.capabilities, '$.reaction_count'), 0) AS INTEGER) AS reaction_count
+FROM outbox AS o JOIN chat AS c ON c.id = o.chat_id
+WHERE c.key = @chat_key AND o.kind IN (@react, @unreact)
+ORDER BY o.seq;
 
 -- WriteChatRead is the user's read of a chat, as the outbox keeps it for its network: the chat's one read command,
 -- named by the chat, which a newer read replaces, and which waits for its account to connect.
@@ -423,27 +469,30 @@ JOIN chat AS c ON c.id = o.chat_id
 JOIN account AS a ON a.id = c.account_id
 WHERE a.network = @network AND a.login_id = @login_id AND o.kind = @read;
 
--- FindNextChatSend returns a chat's first send to hand over, in the order they were written: one waiting, or one
--- pending that no hand-over has begun. A pending send whose hand-over began is the network's to answer, even one whose
--- outcome could not be written, so a worker never hands it over twice; a send the user retries is pending with none
--- begun, so it goes next, whatever its place among the chat's other sends.
--- name: FindNextChatSend :one
-SELECT m.rowid, m.sort_ts, m.text, m.media_json, m.reply_to, m.reply_to_part, o.command_id
-FROM outbox AS o JOIN message AS m ON m.rowid = o.message_rowid
-WHERE o.chat_id = @chat_id AND (o.state = @waiting OR (o.state = @pending AND o.attempts = 0))
-ORDER BY o.message_rowid
+-- FindNextChatCommand returns a chat's first command its worker hands over (any but a read), in the order they were
+-- claimed: one waiting, or one pending that no hand-over has begun. A pending command whose hand-over began is the
+-- network's to answer, even one whose outcome could not be written, so a worker never hands it over twice; a send the
+-- user retries is claimed again, so it goes after the chat's commands already waiting, as its claim waits behind them.
+-- name: FindNextChatCommand :one
+SELECT command_id, kind, event, message_rowid FROM outbox
+WHERE chat_id = @chat_id AND kind <> @read AND (state = @waiting OR (state = @pending AND attempts = 0))
+ORDER BY seq
 LIMIT 1;
 
--- WaitQueuedChatSends moves a chat's claims that no hand-over has begun to the next wake, leaving those begun to their
+-- ReadClaimedSend returns what the row of a claimed send sends.
+-- name: ReadClaimedSend :one
+SELECT rowid, sort_ts, text, media_json, reply_to, reply_to_part FROM message WHERE rowid = ?;
+
+-- WaitQueuedChatCommands moves a chat's claims that no hand-over has begun to the next wake, leaving those begun to their
 -- answers.
--- name: WaitQueuedChatSends :exec
+-- name: WaitQueuedChatCommands :exec
 UPDATE outbox SET state = @waiting WHERE chat_id = @chat_id AND state = @pending AND attempts = 0;
 
--- BeginSendHandOver commits its count before the hand-over starts, so recovery can tell a send the network may have
+-- BeginCommandHandOver commits its count before the hand-over starts, so recovery can tell a send the network may have
 -- from one it never saw.
--- name: BeginSendHandOver :exec
+-- name: BeginCommandHandOver :exec
 UPDATE outbox SET state = @pending, attempts = attempts + 1
-WHERE message_rowid = CAST(@rowid AS INTEGER) AND state IN (@pending, @waiting);
+WHERE command_id = @command_id AND state IN (@pending, @waiting);
 
 -- FindAccount returns the account bridgev2 names by its network and id.
 -- name: FindAccount :one

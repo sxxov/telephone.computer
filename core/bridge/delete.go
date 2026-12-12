@@ -7,6 +7,7 @@ import (
 
 	"maunium.net/go/mautrix/event"
 
+	corev1 "telephone.computer/core/api/gen/core/v1"
 	"telephone.computer/core/store"
 	coredb "telephone.computer/core/store/gen"
 )
@@ -43,7 +44,10 @@ func (c *Connector) DeleteForMe(ctx context.Context, part store.MessagePart) err
 				return err
 			}
 		}
-		return nil
+		// bridgev2 still holds the message, so a reaction queued to it would reach the network.
+		return q.DeleteMessageReactionCommands(ctx, coredb.DeleteMessageReactionCommandsParams{ChatID: part.Chat,
+			React: corev1.CommandKind_COMMAND_KIND_REACT, Unreact: corev1.CommandKind_COMMAND_KIND_UNREACT,
+			SourceID: part.Message})
 	})
 }
 

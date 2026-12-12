@@ -71,6 +71,8 @@ type world struct {
 	// reacted are the user's reactions in this app that reached the network, in turn, as their emoji; an unreaction
 	// as "". bridgev2 hands each to the client in the call that queues it.
 	reacted []string
+	// reacting, if set, runs as the client takes a reaction, before it records it.
+	reacting func()
 	// media is the outbox's media directory, or "" for one that holds no file.
 	media string
 	// offline is a login that is not logged in, as a client whose connection is down says: bridgev2 hands it nothing.
@@ -163,6 +165,9 @@ func (c client) PreHandleMatrixReaction(_ context.Context, msg *bridgev2.MatrixR
 }
 
 func (c client) HandleMatrixReaction(_ context.Context, msg *bridgev2.MatrixReaction) (*database.Reaction, error) {
+	if c.n.reacting != nil {
+		c.n.reacting()
+	}
 	c.n.reacted = append(c.n.reacted, msg.PreHandleResp.Emoji)
 	return nil, nil
 }

@@ -5,8 +5,10 @@ import (
 	"errors"
 	"slices"
 	"testing"
+	"testing/synctest"
 
 	"maunium.net/go/mautrix/bridgev2"
+	"maunium.net/go/mautrix/bridgev2/status"
 	"maunium.net/go/mautrix/event"
 
 	corev1 "telephone.computer/core/api/gen/core/v1"
@@ -151,4 +153,36 @@ func TestASendTheNetworkNeverTookIsDeletedForMeOnceTheOutboxLetsItGo(t *testing.
 	if err := b.matrix.DeleteForMe(ctx, unsent); !errors.Is(err, store.ErrNoMessage) {
 		t.Errorf("a second delete for me = %v; want ErrNoMessage", err)
 	}
+}
+
+// A reaction the user queued, while the outbox held their login, to a message they then delete for me never reaches
+// the network: bridgev2 still holds the message, so the erase lets the reaction go.
+func TestAReactionQueuedToAMessageDeletedForMeNeverReachesTheNetwork(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		n := &world{}
+		b := startReactions(t, n)
+		b.matrix.HoldOutbox(b.login.ID)
+		if err := b.reactFromApp(t.Context(), 3, "👍"); err != nil {
+			t.Fatal(err)
+		}
+		chat, err := b.readChatRows(t.Context(), dm)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := b.matrix.DeleteForMe(t.Context(), store.MessagePart{Chat: chat.chat.ID, Message: "m1"}); err != nil {
+			t.Fatal(err)
+		}
+		b.reportState(t, status.StateConnected, "")
+		if err := b.matrix.WakeOutbox(t.Context(), b.login.ID); err != nil {
+			t.Fatal(err)
+		}
+		synctest.Wait()
+		if len(n.reacted) > 0 {
+			t.Errorf("the network was sent %q; want nothing", n.reacted)
+		}
+		if left, err := b.readReactionCommands(t.Context()); err != nil || len(left) > 0 {
+			t.Errorf("the outbox holds reaction commands %v (%v), want none", left, err)
+		}
+	})
 }

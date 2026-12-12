@@ -25,11 +25,18 @@ func IsInOutbox(status corev1.MessageStatus) bool {
 // begun becomes unknown, since the process died before the network's answer was written: it lets it go, as no
 // hand-over of the last process can answer this one, and its row keeps naming its staged file, for the user's Retry.
 // One claimed but never handed over waits for its account to connect, as a send that found its account not connected
-// does, and goes at the next wake. Only the process that dispatches sends may call it, before any network can answer:
-// a second process over the same file, such as the Notification Service Extension's (RFC §5.8), would mark unknown a
-// send the first is still dispatching.
+// does, and goes at the next wake. A reaction, or its taking back, left on its way waits too, as handing it over again
+// is harmless (WaitInterruptedReactions), so the user's reaction is never left unknown. Only the process that
+// dispatches sends may call it, before any network can answer: a second process over the same file, such as the
+// Notification Service Extension's (RFC §5.8), would mark unknown a send the first is still dispatching.
 func (s *Store) ReconcileOutbox(ctx context.Context) error {
 	return s.Write(ctx, func(q *coredb.Queries) error {
+		pending, waiting := ReadOutboxStatuses()
+		if err := q.WaitInterruptedReactions(ctx, coredb.WaitInterruptedReactionsParams{Waiting: waiting,
+			React: corev1.CommandKind_COMMAND_KIND_REACT, Unreact: corev1.CommandKind_COMMAND_KIND_UNREACT,
+			Pending: pending}); err != nil {
+			return err
+		}
 		return settleInterruptedSends(ctx, q, 1, math.MaxInt64)
 	})
 }

@@ -17,7 +17,6 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
-	"strings"
 	"sync"
 	"time"
 
@@ -257,33 +256,21 @@ func (c *Connector) readLiveAccount(ctx context.Context, q *coredb.Queries, logi
 	return q.ReadAccount(ctx, coredb.ReadAccountParams{Network: c.readNetworkID(), LoginID: string(login)})
 }
 
-// SendMessageStatus records what became of the user's message on the network: a send from this device, which the
-// network took or refused (writeSendOutcome), found by its row's command id, the event id it went under; or a delivery
-// receipt, the recipient's device having the message.
+// SendMessageStatus records what became of the user's command on the network, found by its command id, the event id it
+// went under: a send from this device, which the network took or refused (writeSendOutcome), or the user's reaction or
+// their taking one back (writeReactionOutcome). Any other names a part: a delivery receipt, the recipient's device
+// having the message.
 func (c *Connector) SendMessageStatus(ctx context.Context, ms *bridgev2.MessageStatus,
 	evt *bridgev2.MessageStatusEventInfo,
 ) {
-	if strings.HasPrefix(string(evt.SourceEventID), database.TxnMXIDPrefix) {
-		if ms.Status == event.MessageStatusPending {
-			return
+	part, ok := parseEventID(evt.SourceEventID)
+	if !ok {
+		if ms.Status != event.MessageStatusPending {
+			c.finishWorkerSend(evt.SourceEventID, c.writeCommandOutcome(ctx, evt.SourceEventID, ms, evt.NewEventID))
 		}
-		result := workerSendSettled
-		err := c.commitThenDeleteStaged(ctx, c.write, "send status", func(q *coredb.Queries) ([]string, error) {
-			staged, waits, err := writeSendOutcome(ctx, q, evt.SourceEventID, ms, evt.NewEventID)
-			if waits {
-				result = workerSendWaiting
-			}
-			return []string{staged}, err
-		})
-		if err != nil {
-			c.log.ErrorContext(ctx, "a send's outcome was not recorded", logging.Attr.LogErrClass(err))
-			result = workerSendUnrecorded
-		}
-		c.finishWorkerSend(evt.SourceEventID, result)
 		return
 	}
-	part, ok := parseEventID(evt.SourceEventID)
-	if !ok || part.kind != partIDKind || ms.Status != event.MessageStatusSuccess || len(ms.DeliveredTo) == 0 {
+	if part.kind != partIDKind || ms.Status != event.MessageStatusSuccess || len(ms.DeliveredTo) == 0 {
 		return
 	}
 	err := c.write(ctx, "message status", func(q *coredb.Queries) error {
@@ -295,6 +282,49 @@ func (c *Connector) SendMessageStatus(ctx context.Context, ms *bridgev2.MessageS
 		// bridgev2 takes no answer: the part stays sent until the next receipt moves it on.
 		c.log.ErrorContext(ctx, "a delivery receipt was not recorded", logging.Attr.LogErrClass(err))
 	}
+}
+
+// writeCommandOutcome writes what bridgev2's status ms says became of the outbox's command, and returns how its
+// hand-over ended for the chat's worker. A command the outbox no longer holds, as its chat was erased, takes nothing.
+func (c *Connector) writeCommandOutcome(ctx context.Context, command id.EventID, ms *bridgev2.MessageStatus,
+	named id.EventID,
+) workerSendResult {
+	var found coredb.FindCommandRow
+	err := c.store.Read(ctx, func(q *coredb.Queries) (err error) {
+		found, err = q.FindCommand(ctx, string(command))
+		return err
+	})
+	if errors.Is(err, sql.ErrNoRows) {
+		return workerSendSettled
+	}
+	result := workerSendSettled
+	if err == nil && found.Kind == corev1.CommandKind_COMMAND_KIND_SEND {
+		err = c.commitThenDeleteStaged(ctx, c.write, "send status", func(q *coredb.Queries) ([]string, error) {
+			staged, waits, err := writeSendOutcome(ctx, q, command, ms, named)
+			if waits {
+				result = workerSendWaiting
+			}
+			return []string{staged}, err
+		})
+	} else if err == nil {
+		// Taking a reaction back deletes its row, which an erase leaves in no WAL.
+		commit := c.write
+		if found.Kind == corev1.CommandKind_COMMAND_KIND_UNREACT {
+			commit = c.erase
+		}
+		err = commit(ctx, "reaction status", func(q *coredb.Queries) error {
+			waits, err := writeReactionOutcome(ctx, q, string(command), found, ms, named)
+			if waits {
+				result = workerSendWaiting
+			}
+			return err
+		})
+	}
+	if err != nil {
+		c.log.ErrorContext(ctx, "a command's outcome was not recorded", logging.Attr.LogErrClass(err))
+		return workerSendUnrecorded
+	}
+	return result
 }
 
 var (

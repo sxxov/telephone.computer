@@ -133,6 +133,15 @@ func readTimelineReactions(ctx context.Context, q *coredb.Queries, chatKey strin
 	for _, group := range groups {
 		reactions[group.SourceID] = append(reactions[group.SourceID], group)
 	}
+	steps, single, err := readReactionSteps(ctx, q, chatKey)
+	if err != nil {
+		return nil, err
+	}
+	for _, id := range ids {
+		if steps[id] != nil {
+			reactions[id] = applyReactionSteps(reactions[id], id, steps[id], single)
+		}
+	}
 	return reactions, nil
 }
 

@@ -37,18 +37,11 @@ func writeSendOutcome(ctx context.Context, q *coredb.Queries, sendID id.EventID,
 		return "", false, err
 	}
 	pending, waiting := store.ReadOutboxStatuses()
-	if ms.Status != event.MessageStatusSuccess && errors.Is(ms.InternalError, bridgev2.ErrNotLoggedIn) {
-		// bridgev2 found the login not logged in and handed the send to no network: it waits for the login to
-		// connect, unless the login is signed out, which no connection ends
-		// (bridgev2's own wait for a login excludes the same states), so it fails as bridgev2 said.
-		account, err := q.ReadChatAccount(ctx, send.ChatID)
-		if err != nil {
-			return "", false, err
+	if waits, err := decideLoginWaitOutcome(ctx, q, send.ChatID, ms); err != nil || waits {
+		if err == nil {
+			err = q.WaitSend(ctx, coredb.WaitSendParams{Waiting: waiting, Rowid: send.Rowid, Pending: pending})
 		}
-		if !isSignedOut(status.BridgeStateEvent(account.State)) {
-			err := q.WaitSend(ctx, coredb.WaitSendParams{Waiting: waiting, Rowid: send.Rowid, Pending: pending})
-			return "", true, err
-		}
+		return "", waits, err
 	}
 	var failed corev1.MessageStatus
 	switch ms.Status {
@@ -82,6 +75,21 @@ func writeSendOutcome(ctx context.Context, q *coredb.Queries, sendID id.EventID,
 	}
 	staged, err = releaseFromOutbox(ctx, q, send.Rowid)
 	return staged, false, err
+}
+
+// decideLoginWaitOutcome reports whether a command to chat that bridgev2 answered with ms waits for its login to connect:
+// bridgev2 found the login not logged in and handed the command to no network. A login signed out is not waited for,
+// as no connection ends that (bridgev2's own wait for a login excludes the same states), so its command fails as
+// bridgev2 said.
+func decideLoginWaitOutcome(ctx context.Context, q *coredb.Queries, chat int64, ms *bridgev2.MessageStatus) (bool, error) {
+	if ms.Status == event.MessageStatusSuccess || !errors.Is(ms.InternalError, bridgev2.ErrNotLoggedIn) {
+		return false, nil
+	}
+	account, err := q.ReadChatAccount(ctx, chat)
+	if err != nil {
+		return false, err
+	}
+	return !isSignedOut(status.BridgeStateEvent(account.State)), nil
 }
 
 // sanitizeReason returns why a send failed as its row keeps it: one of mautrix's reason codes, the closed set the apps

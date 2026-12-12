@@ -81,8 +81,15 @@ func TestTheSweepAfterADeathKeepsTheFilesOfTheSendsThatMayStillGo(t *testing.T) 
 	// The process dies as the second send's dispatch begins.
 	pending, waiting := store.ReadOutboxStatuses()
 	if err := s.Write(t.Context(), func(q *coredb.Queries) error {
-		return q.BeginSendHandOver(t.Context(), coredb.BeginSendHandOverParams{Pending: pending,
-			Rowid: sends["interrupted.jpg"], Waiting: waiting})
+		parts, err := q.ListChatParts(t.Context(), rows.chat.ID)
+		if err != nil {
+			return err
+		}
+		interrupted := parts[slices.IndexFunc(parts, func(m coredb.Message) bool {
+			return m.Rowid == sends["interrupted.jpg"]
+		})]
+		return q.BeginCommandHandOver(t.Context(), coredb.BeginCommandHandOverParams{Pending: pending,
+			CommandID: interrupted.CommandID.String, Waiting: waiting})
 	}); err != nil {
 		t.Fatal(err)
 	}
