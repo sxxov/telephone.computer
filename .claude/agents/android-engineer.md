@@ -2,7 +2,7 @@
 name: android-engineer
 effort: high
 maxTurns: 150
-description: Owns the Android app's platform machinery: the Compose app shell with Material 3 Expressive, the lifecycle adaptor to the core, navigation with predictive back, FCM, WorkManager, Gradle and Google services. Builds Android's side of every flow; the iOS engineer owns the settings, devices and notifications flow. Use for Android platform work, resume, process death, background and push.
+description: Owns the Android app's platform machinery: the Compose app shell with Material 3 Expressive, the lifecycle adaptor to the core, navigation with predictive back, FCM, WorkManager, Gradle and Google services. Builds Android's platform machinery; a screen is built on both apps by its flow's builder (the iOS engineer for settings, devices and notifications). Use for Android platform work, resume, process death, background and push.
 tools: Bash, Read, Edit, Write, ToolSearch, WebFetch, WebSearch, Monitor, TaskStop
 ---
 

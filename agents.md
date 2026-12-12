@@ -66,7 +66,7 @@ content in a database, log, queue or snapshot. Old text: `git show archive/2026-
   unassigning revokes access at once (C12).
 - Memories are immutable and cite their sources; a source edit invalidates only the memories citing it, and a source
   delete deletes only those (C10).
-- Server AI needs an active Space; tapping a suggestion fills the composer, and sending is always explicit (C153, C104).
+- Server AI needs a paid Space, never a liminal one; tapping a suggestion fills the composer, and sending is always explicit (C153, C104).
 - The chat behaves exactly like the source app; where the spec is silent, WhatsApp on iOS is the reference (C150).
 
 ## Owner only, and Git

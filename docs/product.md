@@ -45,9 +45,9 @@ Lines citing "Rest" are defaults the owner locked without discussing each; any o
     Telegram comes next (owner, 2026-12-07). [D6]
   - Every network reaches the user through one chat UI ("one "target" the chat ui is written for"). What a chat offers
     follows what its source supports, never a per-network design. [D4]
-- **PU-2** The users are individuals, families and small teams, Malaysia first. A Space starts free, and its plan is
-  the paid unit: from one subscriber (Personal) up to 100 seats (Company), with Enterprise by contact (a free start:
-  owner, 2026-12-08). [C60, C134, C46]
+- **PU-2** The users are individuals, families and small teams, Malaysia first. A Space starts as a liminal Space,
+  with no AI (SP-8), and its plan is the paid unit: from one subscriber (Personal) up to 100 seats (Company), with
+  Enterprise by contact (a free start: owner, 2026-12-08; the liminal Space: owner, 2026-12-09). [C60, C134, C46]
 - **PU-3** Out of scope: calls; desktop and web clients; autonomous, bulk or scheduled sending; a shared raw inbox; CRM;
   workflow automation; tablet layouts. [C156, C28, C130]
 - **PU-4** v1 scope (Q4) [C156]:
@@ -93,8 +93,9 @@ Lines citing "Rest" are defaults the owner locked without discussing each; any o
   - Connector settings are upstream's shipped defaults, with reviewed overrides only.
   - The official app stays the fallback.
 - **CN-6** The user can link more apps and unlink them in Settings. The action is "Link a chat app" and the count "3
-  apps linked", never "Connect a network". A second account on the same network is told apart in rows and when
-  sending. [C127]
+  apps linked", never "Connect a network". The count's footer reads "3 apps linked. Your linked accounts stay on this
+  phone.", saying "linked accounts", never "logins" (owner, 2026-12-09). A second account on the same network is told
+  apart in rows and when sending. [C127]
 - **CN-7** A replacement phone relinks each source and gets whatever history the source provides. There is no custom
   transfer, and missing history is shown honestly. [C54]
 
@@ -135,12 +136,14 @@ ig, or messager, basically like a normal chat!) but with our additional ai featu
 - **CH-10** Chat settings show only what the connector handles for that chat, as Beeper does (owner, 2026-12-07):
   of the source's rows, the description, the media, links and docs gallery, mute, disappearing timer, members and
   exit, and opening the chat in its source app. Report, the group invite link, group permissions and promoting or
-  demoting an admin, the encryption security code and starred messages reach no handler, so they are absent in v1.
+  demoting an admin, the encryption security code and starred messages reach no handler, so they are absent in v1;
+  with no security code, chat info shows no encryption row either (owner, 2026-12-09).
   Memories (with Study mode, HI-5), Space, and Privacy & Security are headed sections. [C127, C137]
 - **CH-11** Global search covers chats on the phone by name, messages on the phone and memories, with All, Messages and
   Memories scopes, a sort order and recent searches; All shows a Chats section first, then messages and memories
   (owner, 2026-12-07). Memories include the user's own and, with an owner chip, those of the Space's chats the user
-  may read (SP-3; owner, 2026-12-07). Search within a chat covers that chat. Chinese queries of one or two characters
+  may read (SP-3; owner, 2026-12-07), a liminal Space's by their words only (SP-8; owner, 2026-12-09). Search within
+  a chat covers that chat. Chinese queries of one or two characters
   work. [C60, C127, C12]
 - **CH-12** Motion matches WhatsApp: a sent bubble rises from the composer, and nothing visible jumps on entering a
   chat, on sending, or when suggestions arrive. What the phone has shows at once; only what is still arriving shows a
@@ -178,7 +181,12 @@ These are two separate imports: onto the phone (HI-1, HI-5), and into memories (
     settings.
   - When the total is unknown, the confirmation says "at least N messages, more on your phone" with the Space's
     allowance, and the full sync stops when that quota is spent. A chat in several Spaces names each of them, with the
-    paying one's allowance. (Owner, 2026-12-07.)
+    paying one's allowance. (Owner, 2026-12-07.) Since a chat's usage is now shared by all its paid Spaces (BI-4;
+    owner, 2026-12-09), "the paying one" is every paid one, each with its own allowance (owner, 2026-12-09), and
+    the full sync stops only when all of them are spent (BI-4; owner, 2026-12-09).
+  - In a chat whose Spaces are all liminal, turning on full sync shows the same upgrade prompt as the Space's banner
+    (SP-8; owner, 2026-12-09). Dismissing it still loads the history, which costs nothing;
+    memorising waits for an upgrade (owner, 2026-12-09).
 - **HI-6** Work the user started, such as a full sync, and the memory import keep going while the app is closed and
   show their progress in the system's progress banner (iOS) or progress notification (Android), even when that lasts
   hours (owner, 2026-12-07). [C25]
@@ -186,7 +194,8 @@ These are two separate imports: onto the phone (HI-1, HI-5), and into memories (
 ## Memories
 
 - **ME-1** Memories are dated, immutable and cited. Each belongs to one owner and one chat. They are made only from
-  chats in an active Space, from content in English, Chinese or Malay, code-switching included. [C10, C153, C60]
+  chats in a paid Space, never a liminal one (SP-8), from content in English, Chinese or Malay, code-switching
+  included. [C10, C153, C60]
 - **ME-2** A superseded memory stays visible, struck through, with "Replaced by" and the new text. Ordinary retrieval
   leaves it out. [C10]
 - **ME-3** Deleting a source deletes the memories that cite it, and only those, outright: nothing of them is kept
@@ -196,8 +205,9 @@ These are two separate imports: onto the phone (HI-1, HI-5), and into memories (
   the owner ("Yours" or "Shared by X"), the date, the Space and the cited messages. A source shows its text only to its
   owner; a missing source reads "Deleted from the phone". [C127]
 - **ME-5** Remember this makes a memory from one message, with Undo. In a chat that is in no Space, it offers to add
-  the chat to a Space, because every server AI feature needs one (owner, Q2: "Space required (Recommended)"). [C127,
-  C153]
+  the chat to a Space, because every server AI feature needs one (owner, Q2: "Space required (Recommended)"), and a
+  paid one: in a chat whose Spaces are all liminal it makes no memory and shows the same upgrade prompt as the
+  Space's banner (SP-8; owner, 2026-12-09). [C127, C153]
 - **ME-6** The user can delete one of their own memories, and clear a chat's memories: as with deleting a source,
   every one of their memories citing the chat is deleted outright and stops feeding suggestions (owner, 2026-12-07).
   [C127, C10]
@@ -218,7 +228,9 @@ These are two separate imports: onto the phone (HI-1, HI-5), and into memories (
     continue.
   - The sync status reads: up to date, analysing latest messages, automatically paused to save usage, manually
     paused, or stopped for insufficient monthly usage, with Resume and Upgrade.
-  - A Space whose month is used up says live messages are paused, even while the gift keeps history running.
+  - A Space whose month is used up says live messages are paused, even while the gift keeps history running. A
+    chat it shares with a paid Space that has allowance left keeps going there, and the Space's screen says so
+    (owner, 2026-12-09).
 - **HI-4** Memory progress reads "n of m messages read", on the Space screen and in first run. [C131, C137]
 
 ## Suggestions and Ask
@@ -236,31 +248,31 @@ These are two separate imports: onto the phone (HI-1, HI-5), and into memories (
   tapping it reopens the sheet. Closing the strip, or sending, ends the reply. The composer has no refine button (the
   orchestrator's reading of "no edit text icon", which the owner kept: "Agent calls"). [C104, C137]
 - **SU-4** Options are per Space and common to all its members, with no per-sender variants. They may combine memories
-  from every member of that Space, never from another Space. They are in the conversation's language, never the
-  viewer's. [C104]
+  from every member of that Space, never from another Space. While writing options or answering Ask, the model
+  searches that Space's memories as often as it needs, each search counted (BI-4); the owner chose this over one
+  search before each answer (2026-12-09: "do this instead"). An answer makes at most 20 searches, and one that
+  has started finishes and is counted even if the month runs out during it (owner, 2026-12-09: "can we do 20").
+  They are in the conversation's language, never the viewer's. [C104, C134]
 - **SU-5** Options go stale after any reply, edit, delete, membership or assignment change. Options for another Space or
   an older draft never overwrite the composer. [C104, C150]
-- **SU-6** A chat in a Space shows its suggestions from any view. From All, they are the funding Space's: the one the
-  chat was first assigned to ("Rest"). Which Space funds a chat whose first Space is free and a later one paid is
-  **Pending** (SP-1), as is BI-4's funding Space then. No screen marks a message the model has not read yet (owner,
-  2026-12-07). [C48, C104]
+- **SU-6** A chat in a Space shows its suggestions from any view. From All, they are those of the paid Space the chat
+  was first assigned to ("Rest" named the funding Space; with BI-4's proration no one Space funds a chat; owner,
+  2026-12-09). A liminal Space makes no new options; those
+  already made keep showing (SP-8). No screen marks a message the model has not read yet (owner, 2026-12-07). [C48,
+  C104]
 
 ## Spaces and sharing
 
 - **SP-1** All is the one view that is not a Space, local, and it cannot be deleted. Every Space is created new, never
-  converted from a filter, and starts free; the plan screen only upgrades it (owner, 2026-12-08: "it should start off
-  as a free space, the link should be minted then. the payment screen only upgrades the space"). [C46]
-  - **Pending** the owner: what a free Space gets, and how it differs from a lapsed one (BI-6): whether it makes
-    memories and suggestions, and so counts as an active Space for server AI (C153, ME-1); with what allowance, beside
-    the gift a plan brings (BI-5); how many members it seats before an upgrade (BI-3, SP-5); how many free Spaces a
-    person may own (BI-1); how long one lives if never upgraded; and which Space funds a chat first assigned to a free
-    one (SU-6, BI-4). Until then the server's AI serves only a paid Space, as before this ruling.
+  converted from a filter, and starts as a liminal Space (SP-8); the plan screen only upgrades it (owner, 2026-12-08:
+  "it should start off as a free space, the link should be minted then. the payment screen only upgrades the space").
+  [C46]
 - **SP-2** Creating a Space: pick at least one chat, as Continue stays disabled until then (or Select All, which
   includes chats linked later; deselecting one switches to an explicit list); a name, which members see and which can
   change any time, and an optional icon, with the name's first letter when there is none; invites, by which step the
-  Space exists, free, and its link is minted, ready to share (owner, 2026-12-08); plan, which only upgrades the Space
-  (SP-1). This order is the owner's, as in the approved mock-up (owner, 2026-12-07). A chat may be in several Spaces.
-  [C12, C127, C138, C46]
+  Space exists, liminal (SP-8), and its link is minted, ready to share (owner, 2026-12-08); plan, which only upgrades
+  the Space (SP-1). This order is the owner's, as in the approved mock-up (owner, 2026-12-07). A chat may be in several
+  Spaces. [C12, C127, C138, C46]
 - **SP-3** Members read the memories their owners hold from assigned chats, including earlier ones. A memory is
   shared only when every chat it cites is assigned. Members never see raw messages, never send as another member, and
   sharing never passes on to a third Space. [C12]
@@ -272,10 +284,11 @@ These are two separate imports: onto the phone (HI-1, HI-5), and into memories (
 - **SP-5** An invite is a link, shared through the system share sheet, which suggested contacts get: "Anyone with the
   link can ask to join". There are no email invites (owner, 2026-12-07) and no invitation codes. The owner and the
   admins see pending requests and accept or decline them ("Owner or admins"); each request notifies them once, and the
-  notification opens the Space (owner, 2026-12-07). The plan's seats still cap joins (BI-3); a free Space's are
-  **Pending** (SP-1). A Space's link is minted when the Space is made, free, before any purchase (SP-2; owner,
-  2026-12-08). A link is for one Space, expires, can be revoked, and grants nothing until a request is accepted.
-  [C138, C08, C134]
+  notification opens the Space (owner, 2026-12-07). The plan's seats still cap joins (BI-3), and before its first
+  upgrade a liminal Space accepts no request: requests wait, and are accepted after an upgrade (SP-8; owner, 2026-12-09;
+  a lapsed one likewise, by SP-8's reading). A Space's link is minted when the Space is made, liminal, before any
+  purchase (SP-2; owner, 2026-12-08). A link is for one Space, expires, can be revoked, and grants nothing until a
+  request is accepted. [C138, C08, C134]
 - **SP-6** Roles are owner, admin and member, one per person per Space. A native Space detail screen manages members,
   roles, removal and transfer ("Rest"). [C08]
 
@@ -287,12 +300,42 @@ These are two separate imports: onto the phone (HI-1, HI-5), and into memories (
   | Change roles, remove an admin, transfer ownership, delete the Space | Yes | No | No |
 
   - "Admins see usage only": no one but the owner changes the plan or the subscription (ID-5). Members see the
-    Space's state (live, paused, month used up), the month's messages and the gift left (owner, 2026-12-07).
+    Space's state (live, paused, month used up, or liminal, SP-8, whose label is the banner's words, never the word
+    "liminal"), the month's messages and the gift left (owner, 2026-12-07).
   - Before a transfer, the app tells the owner that the new owner must subscribe and the old subscription must be
     cancelled; the Space keeps running through the current period.
   - The last owner cannot be removed or leave.
-- **SP-7** The UI says "Space" for a Space, free or paid, and "group" only for a source group chat. Screen titles are
-  Title Case; everything else is sentence case. [C46]
+- **SP-7** The UI says "Space" for a Space, liminal or paid, and "group" only for a source group chat. Screen titles
+  are Title Case; everything else is sentence case. [C46]
+- **SP-8** A liminal Space is a Space with nothing that costs money: no AI at all, so no memorising, reply options, Ask
+  or Remember this. A Space is liminal from its creation, once its chats are picked, until its payment completes, and
+  again once its payment lapses (BI-6). A liminal Space always shows a banner prompting an upgrade to continue. In the
+  owner's words (2026-12-09): "it should be like a paid space but with nothing that costs me money (e.g. no ai at all).
+  currently a free space should probably be labelled "liminal space", because it should only exist in the moment a
+  user creates a space, selected their chats, but hasn't completed the payment flow, or has their payments expire. a
+  "liminal space" should always have a banner that prompts users to upgrade to continue". [C46, C49, C153]
+  - Before its first upgrade it seats its owner alone: join requests through its link wait, and are accepted after an
+    upgrade (owner, 2026-12-09).
+  - One that was never upgraded lives indefinitely, and a person may have one at a time (owner, 2026-12-09). The cap
+    counts only never-upgraded Spaces, so a lapsed Space neither counts against it nor is capped by it (owner,
+    2026-12-09). Its owner can delete it from the Space's screen (the role table above), so the cap never locks
+    anyone out.
+  - A lapsed Space keeps its members (BI-6). As before a first upgrade, new requests wait for an upgrade (owner,
+    2026-12-09).
+  - Otherwise it works as a paid Space does: its chats, its link and roles. The suggestions already made keep showing,
+    and nothing new is made (owner, 2026-12-09: "keep them indefinitely"). Its members still read the memories
+    already made of its assigned chats (SP-3), by search on their words only, which costs nothing, never by meaning
+    (owner, 2026-12-09).
+  - The banner is one, on the Space's screen and on its pill's view of the chats; only the Space's owner sees Upgrade
+    on it. The word "liminal" never reaches the UI: it names the state in this spec only (SP-7; owner, 2026-12-09).
+  - New Space, when the person already has a never-upgraded liminal Space, opens that Space's plan screen instead of
+    making a second one (owner, 2026-12-09). That screen also offers deleting that Space to start again
+    (added 2026-12-09 after the owner asked whether the cap could lock an account; the owner may overturn).
+  - In a chat whose Spaces are all liminal, Remember this (ME-5) and turning on full sync (HI-5) show the same
+    upgrade prompt as the banner (owner, 2026-12-09).
+  - The banner's words, which also label this state where SP-6 shows it, are drafted by `spaces-and-billing` for
+    the owner's review (owner, 2026-12-09).
+  - For a chat in several liminal Spaces, the upgrade prompt lists each of them the person owns (owner, 2026-12-09).
 
 ## Identity and devices
 
@@ -319,28 +362,36 @@ These are two separate imports: onto the phone (HI-1, HI-5), and into memories (
 ## Plans and billing
 
 - **BI-1** Spaces are sold through the App Store and Google Play only ("Native only + SBP": Apple's Small Business
-  Program), one subscription per Space, which upgrades it from free (owner, 2026-12-08): Personal (1 seat, 50,000
-  memorised messages a month, US$20); Team (10 seats, 1,000,000, US$200, priority support); Company (100 seats,
-  5,000,000, about US$1,000, or US$999.99 where a store caps it, on-call support); Enterprise by contact, provisioned
-  by an operator, with its monthly quota set per contract (owner, 2026-12-07). A person may own up to three paid
-  Spaces at once on one store account (owner, 2026-12-07); how many free ones is **Pending** (SP-1). [C134]
+  Program), one subscription per Space, which upgrades it from liminal (SP-8; owner, 2026-12-08): Personal (1 seat,
+  50,000 memorised messages a month, US$20); Team (10 seats, 1,000,000, US$200, priority support); Company (100 seats,
+  5,000,000, about US$1,000, or US$999.99 where a store caps it, on-call support); Enterprise by contact, provisioned by
+  an operator, with its monthly quota set per contract (owner, 2026-12-07). A person may own up to three paid Spaces at
+  once on one store account (owner, 2026-12-07), and one never-upgraded liminal Space (SP-8; owner, 2026-12-09). [C134]
 - **BI-2** Purchases are verified with the stores. Plans, quotas and seats do not depend on who collects the money,
   because Stripe will come later for companies. [C134]
 - **BI-3** Seats include the owner. A downgrade below the member count keeps everyone, blocks new joins, and shows a
   banner until members are removed. [C134]
 - **BI-4** A memorised message is one whose processing the Space funded, counted per store period. Processing is paid
-  once, by the chat's funding Space; other Spaces reuse the memories free. Generating reply options and Ask also count
-  against the Space's month, generation counting even for flagged messages nobody opens (owner, 2026-12-07). They run
-  on a bigger model than memorising does, and each generation or Ask counts as five messages, plus a count for each
-  time the model looks up memories while answering (owner, 2026-12-08: "they should use a bigger model, count 5x plus
-  per tool-call to get memory"). **Pending** the owner: how many messages each lookup counts as, and what reply
-  options and Ask do once the month's messages are spent. When the month's messages run out, memorising stops until
-  renewal or an upgrade, and nothing is lost. [C134, C48, C81]
-- **BI-5** Each Space gets a one-time import gift of 10,000 messages per seat the first time it is paid for. Whether a
-  free Space gets any allowance is **Pending** (SP-1). [C134]
-- **BI-6** A Space that stops paying pauses its AI and sharing. Thirty days later its membership and suggestions are
-  deleted; its members' memories stay. How this differs from a free Space that was never upgraded, and how long that
-  one lives, is **Pending** (SP-1). [C49]
+  once: its usage is prorated across all the paid Spaces holding the chat, and every Space holding it reuses the
+  memories with no second charge (owner, 2026-12-09: "can we implement proration of usage across all paid spaces?
+  seems like the only fair option rather than the oldest always bearing"). Once one of them has spent its month, the
+  paid Spaces with allowance left share the cost, and the chat's memorising stops only when all of them are spent;
+  the chat's history spends each Space's own gift for that Space's share (owner, 2026-12-09). The Spaces sharing a
+  cost count equal shares of it (owner, 2026-12-09).
+  Generating reply options and Ask also count against the Space's month, generation counting even for flagged
+  messages nobody opens (owner, 2026-12-07). They run on a bigger model than memorising does, and each generation or
+  Ask counts as five messages, plus one for each memory search the model makes while answering, as many as it needs
+  (SU-4; owner, 2026-12-08: "they should use a bigger model, count 5x plus per tool-call to get memory"; one a
+  search, as often as the model needs: owner, 2026-12-09). When the month's
+  messages run out, memorising stops until renewal or an upgrade (for a chat it shares with other paid Spaces, once
+  all of them are spent, as above), and nothing is lost; reply options and Ask stop
+  too, and the reply sheet says the month is used up, with Upgrade (owner, 2026-12-09); options already made keep
+  showing (the recommended option the owner accepted, as `suggestions` wrote it). [C134, C48, C81]
+- **BI-5** Each Space gets a one-time import gift of 10,000 messages per seat the first time it is paid for. A liminal
+  Space gets no allowance (SP-8). [C134]
+- **BI-6** A Space that stops paying reverts to a liminal Space (SP-8) and keeps its members, its suggestions and its
+  members' memories indefinitely; it makes nothing new until it is upgraded again (owner, 2026-12-09: "keep them
+  indefinitely, but revert to liminal space"). [C49]
 - **BI-7** Restore purchases, and change plan, in the app. [C134]
 - **BI-8** On staging only, never production, a Space is upgraded without paying, for listed phone numbers: the
   test number is "the one we made an exception for payments on the db" (owner, D8). [C150, D8]
@@ -413,8 +464,8 @@ The owner's custody and privacy promises, and the threats they answer [C21, D2, 
 
 - **NF-1** Custody:
   - Source sessions, keys and cookies never leave the phone. Raw history is stored only on the phone.
-  - Raw content reaches our server only for chats in a Space, only to make memories or suggestions, and goes on only
-    to OpenAI.
+  - Raw content reaches our server only for chats in a paid Space (never only a liminal one, SP-8), only to make
+    memories or suggestions, and goes on only to OpenAI.
   - On our server, raw content (text, media, transcripts, prompts) lives only in memory while it is processed: never on
     disk, or in any database, log, queue, snapshot, backup, error report or analytics.
   - Nothing is saved at OpenAI on our behalf, such as stored responses or files; OpenAI's own retention is in NF-2.
@@ -459,7 +510,8 @@ The owner's custody and privacy promises, and the threats they answer [C21, D2, 
   `android/app/src/test/kotlin/computer/telephone/app/BackupRulesTest.kt` fails if the manifest or either backup rule
   file lets a backup or a transfer copy more. [C102, C54]
 - **NF-4** Each user's memories are kept apart from every other user's and stay theirs. Another member reads them only
-  while the chat is assigned, the Space is active and the reader is a member, checked on every read. [C12]
+  while the chat is assigned and the reader is a member, checked on every read; in a liminal Space, only by search on
+  their words, which costs nothing (SP-8; owner, 2026-12-09). [C12, C153]
 
 | Threat | Promise that answers it | Residual risk the owner accepts |
 | --- | --- | --- |

@@ -17,7 +17,7 @@ A role is defined in `.claude/agents/<slug>.md`, and that file is the brief a se
 | | Core engineer (`core-engineer`) | `core/{core,store,sync,notify}`, `shared/`, the core API's behaviour, lifecycle and wake, the server client, `cmd/devclient` | — |
 | | Contracts engineer (`contracts-engineer`) | `schema/`, buf, the codegen plugin, sqlc and migrations tooling, generated Swift and Kotlin clients, routes, the token generator | — |
 | **Apps and design** | iOS engineer (`ios-engineer`) | `ios/` shell: app lifecycle adaptor, navigation, the Notification Service Extension, App Group, background tasks, Apple services | **settings, devices and notifications**, on both platforms |
-| | Android engineer (`android-engineer`) | `android/` shell: lifecycle adaptor, navigation, FCM, WorkManager, Gradle, Google services | — (builds Android's side of every flow) |
+| | Android engineer (`android-engineer`) | `android/` shell: lifecycle adaptor, navigation, FCM, WorkManager, Gradle, Google services | — (Android's platform machinery; a screen's builder does both apps) |
 | | Chat UX design engineer (`chat-ux-engineer`) | the design system (tokens, ~20 components, motion), the timeline and composer on both platforms, the history ring and its drawer (Study mode's screens too), the jank harness | **chat**: inbox, conversation, history ring, media, chat info, search |
 | | FTUE and growth specialist (`ftue-growth-specialist`) | first-run copy and pacing, generic link rendering, permission timing, empty states, invites, plan and paywall moments, content-free activation numbers | **first run and linking**; **Spaces and billing** |
 | | Art director (`art-director`) | design judgement: every changed screen against the platform's design language and the owner's rules (C142, C148). Review only | — |
@@ -56,6 +56,10 @@ harness and structure work stay tickets with no feature.
   the design, makes the file true, answers each line under "What is wrong", and cuts the next slices. It orders,
   rewrites, merges and drops slices, existing tickets included. Its slices are written for the session that builds
   them: the recipe, the files, the done condition and what must not change.
+- **A screen is one slice on both apps** (owner, 2026-12-09). One session builds a screen or UI slice on iOS and
+  Android. Only platform machinery that shares nothing but the core's contract (lifecycle, push extensions, background
+  work, store billing, sign-in providers, link verification) is cut per platform: the Android ticket needs the iOS
+  one, and only the iOS build may change the core or schema.
 - **A slice session builds.** It starts from the feature file and builds one slice, a ticket whose `feature:` field
   names the feature. It adds its doubts under "What is wrong". When the design does not fit what it finds, it stops
   and says why there, and parks by "Hand off"; it never works around the design and never redesigns alone.

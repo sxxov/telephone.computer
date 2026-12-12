@@ -79,7 +79,7 @@ effect of them.
    - Docs describe only the present.
 7. **Migration: a clean rewrite in parallel tracks, judged by gate exit criteria on real platforms.**
    - The first gate: a real WhatsApp message becomes a memory on the new server, driven by the new core.
-   - iOS first, Android one milestone behind.
+   - iOS first for platform machinery; one session builds each screen on both apps (owner, 2026-12-09).
    - Nothing is migrated; the owner's phone pairs again at cutover. There are no production users.
 
 | | Today | Target (estimate) |
@@ -678,8 +678,10 @@ are hints only. Truth is re-read on foreground.
 | Flutter (the sibling's stack) | Same problem: no real Liquid Glass or M3 Expressive | Rejected. Copy its process, not its renderer |
 | Skip (SwiftUI → Compose) | iOS genuine; Android gets Material 3, not M3 Expressive | Only if the owner relaxes C137 on Android |
 
-**Order.** iOS goes first through G4: the owner's phone is an iPhone, and the Android emulator is shared. Android
-follows one milestone behind on the same core API and view-model contracts.
+**Order.** iOS goes first for platform machinery (the lifecycle adaptor, push extensions, background work, store
+billing, sign-in providers, link verification): the owner's phone is an iPhone. A screen is one slice that one
+session builds on both apps, on the same core API and view-model contracts; Android no longer runs a milestone behind
+(owner, 2026-12-09).
 
 ### 6.2 Layout
 
@@ -1835,7 +1837,7 @@ walkthroughs, not code volume. As an indication only, expect about two months of
 - **References.** The reference modules and recipes are written *from* this slice (§11.4).
 - **G4:** the owner walks through on their own account on the iPhone, against the parity checklist's CH-1…CH-8, CH-12
   and CH-13 rows (CH-9…CH-11 are G5).
-- **Android** builds the same slice on the same core API and passes the same checklist, one milestone behind.
+- **Android** is built in the same slice, on the same core API, and passes the same checklist (owner, 2026-12-09); only platform machinery runs iOS first.
 
 **Phase 4: the remaining flows, by flow owner.**
 - The flows: first run and linking (pairing code, Live Activity, PiP); Spaces and billing (store sandboxes, an owner
@@ -1874,7 +1876,7 @@ deletions that carry over: the dead history-request machinery, the dead tables, 
 | R3 | Upstream churn (whatsmeow, bridgev2, connectors) | Medium / medium | Pinned versions; replays on every bump; the changelog read per bump; live smoke on the test number. mautrix and Beeper carry the protocol fixes |
 | R3b | bridgev2's server-bridge assumptions leak again: echo semantics, room-creation timing, history loops | Medium / medium | The Matrix side implements the interface as designed, with a replay case for each assumption. Upstream defects are fixed upstream. Lint forbids the old workarounds |
 | R4 | Single-host loss, volume corruption, a restore bringing back deleted accounts or removed access | Low / high | The bucket as the only backup, copied every 10 s and 60 s; acknowledgements and access removals only once the bucket holds them; every boot re-applying the deletion log; a restore drill per gate; alerting (§7.10). Accepted: losing the host and the bucket together, or a bad change the bucket has copied, loses the server's data. Memories come back as devices upload their history again; accounts, Spaces and subscriptions are set up again |
-| R5 | Two UI codebases drift apart | Medium / medium | All logic in the core; one token source; one route table; one parity checklist per flow; Android one milestone behind on the same contracts |
+| R5 | Two UI codebases drift apart | Medium / medium | All logic in the core; one token source; one route table; one parity checklist per flow; one session builds each screen on both apps (owner, 2026-12-09) |
 | R6 | The SwiftUI timeline cannot meet "no jumps" | Medium / medium | The spike decides (G3); `UICollectionView` is the planned path |
 | R7 | GPL/AGPL licensing conflicts with store distribution | Medium / high (legal) | The owner settles the route before any external build (D9); internal builds are not blocked. Beeper distributes the same family, which is the benchmark |
 | R8 | Second-system effect: the rewrite grows features | Medium / high | Scope is `docs/product.md` only; gate exit criteria; no new product behaviour during the rewrite; delete as soon as replaced |
