@@ -71,8 +71,7 @@ func (i *intent) SendMessage(ctx context.Context, room id.RoomID, evtType event.
 					return err
 				}
 				return q.MarkReactionDue(ctx, coredb.MarkReactionDueParams{ChatID: chat, SourceID: string(meta.MessageID),
-					Sender: string(meta.SenderID), EmojiID: string(meta.EmojiID),
-					MessageSourceID: formatSourceID(meta.MessageID)})
+					Sender: string(meta.SenderID), EmojiID: string(meta.EmojiID)})
 			}
 		case *event.MessageEventContent:
 			if rel := parsed.RelatesTo; rel != nil && rel.Type == event.RelReplace {

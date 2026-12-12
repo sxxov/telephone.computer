@@ -801,7 +801,7 @@ WHERE m.rowid = @rowid AND NOT m.from_me AND m.kind = @kind AND NOT EXISTS (
 -- name: MarkReactionDue :exec
 INSERT INTO notify_due (chat_id, message_rowid, reaction_rowid)
 SELECT r.chat_id, m.rowid, r.rowid FROM reaction AS r
-JOIN message AS m ON m.chat_id = r.chat_id AND m.source_id = @message_source_id AND m.from_me
+JOIN message AS m ON m.chat_id = r.chat_id AND m.source_id = r.source_id AND m.from_me
 WHERE r.chat_id = @chat_id AND r.source_id = @source_id AND r.sender = @sender AND r.emoji_id = @emoji_id
   AND NOT r.from_me
 ORDER BY m.seq LIMIT 1

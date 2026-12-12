@@ -2403,19 +2403,18 @@ func (q *Queries) MarkPartSent(ctx context.Context, arg MarkPartSentParams) erro
 const markReactionDue = `-- name: MarkReactionDue :exec
 INSERT INTO notify_due (chat_id, message_rowid, reaction_rowid)
 SELECT r.chat_id, m.rowid, r.rowid FROM reaction AS r
-JOIN message AS m ON m.chat_id = r.chat_id AND m.source_id = ?1 AND m.from_me
-WHERE r.chat_id = ?2 AND r.source_id = ?3 AND r.sender = ?4 AND r.emoji_id = ?5
+JOIN message AS m ON m.chat_id = r.chat_id AND m.source_id = r.source_id AND m.from_me
+WHERE r.chat_id = ?1 AND r.source_id = ?2 AND r.sender = ?3 AND r.emoji_id = ?4
   AND NOT r.from_me
 ORDER BY m.seq LIMIT 1
 ON CONFLICT (reaction_rowid) DO UPDATE SET claimed_at = NULL
 `
 
 type MarkReactionDueParams struct {
-	MessageSourceID sql.NullString
-	ChatID          int64
-	SourceID        string
-	Sender          string
-	EmojiID         string
+	ChatID   int64
+	SourceID string
+	Sender   string
+	EmojiID  string
 }
 
 // MarkReactionDue marks a reaction written live as due to notify when a contact reacted to one of the account's own
@@ -2423,7 +2422,6 @@ type MarkReactionDueParams struct {
 // pass claimed the old one.
 func (q *Queries) MarkReactionDue(ctx context.Context, arg MarkReactionDueParams) error {
 	_, err := q.db.ExecContext(ctx, markReactionDue,
-		arg.MessageSourceID,
 		arg.ChatID,
 		arg.SourceID,
 		arg.Sender,

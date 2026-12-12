@@ -16,8 +16,9 @@ CREATE INDEX notify_due_chat ON notify_due (chat_id);
 
 CREATE INDEX notify_due_message ON notify_due (message_rowid);
 
--- A reaction taken back, or gone with its message or chat, no longer notifies. reaction has no rowid of its own for a
--- foreign key to name, so its delete takes the row.
+-- A reaction taken back, or gone with its message or chat, no longer notifies. reaction is keyed by its chat, message,
+-- sender and emoji id, so no foreign key can name its implicit rowid, and its delete takes the row. That rowid holds
+-- only while nothing rebuilds reaction: a VACUUM or a table rebuild may renumber it.
 CREATE TRIGGER notify_due_reaction_delete AFTER DELETE ON reaction BEGIN
   DELETE FROM notify_due WHERE reaction_rowid = OLD.rowid;
 END;
