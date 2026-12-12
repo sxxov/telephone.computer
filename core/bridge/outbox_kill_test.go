@@ -26,7 +26,8 @@ import (
 )
 
 // A send whose dispatch had begun when the process died is unknown once the next process reconciles the outbox, as the
-// app's core does as it starts: the network may have it or not. A send the network had answered keeps the answer. It runs on the real clock, as Killed does.
+// app's core does as it starts: the network may have it or not. A send the network had answered keeps the answer. It
+// runs on the real clock, as Killed does.
 func TestASendTheProcessDiedDispatchingIsUnknownAtTheNextStart(t *testing.T) {
 	t.Parallel()
 	dir := killer.MakeParentDir(t)

@@ -120,8 +120,17 @@ func TestTheBackfillQueueFetchesAChatsOlderHistoryOnceTheAppsCoreStarts(t *testi
 				client := &historian{}
 				testnet := &network.Connector{ID: "testnet",
 					Client: func(*bridgev2.UserLogin) bridgev2.NetworkAPI { return client }}
+				// The app's core starts first, as the extension's runs only over a data directory the app's has made.
+				dir := t.TempDir()
+				first := core.New(app.Host{}.Serve(), nil, nil)
+				if _, err := first.Services.Lifecycle.Start(t.Context(), &corev1.StartRequest{DataDirectory: dir}); err != nil {
+					t.Fatal(err)
+				}
+				if err := first.Close(); err != nil {
+					t.Fatal(err)
+				}
 				c := core.New(app.Host{}.Serve(), nil, &bridge.Network{Connector: testnet, Config: config.BuildBridge()})
-				if _, err := c.Services.Lifecycle.Start(t.Context(), &corev1.StartRequest{DataDirectory: t.TempDir(),
+				if _, err := c.Services.Lifecycle.Start(t.Context(), &corev1.StartRequest{DataDirectory: dir,
 					Process: tc.process}); err != nil {
 					t.Fatal(err)
 				}

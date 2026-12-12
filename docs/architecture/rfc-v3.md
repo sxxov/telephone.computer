@@ -592,7 +592,7 @@ handle`, and a `PlatformHost` callback interface.
   App Group's files, and its `Start` names it. Only the app's `Start` reconciles sends, since the app may be
   dispatching one while the extension runs; the extension never sends. Its bridge opens in bridgev2's background mode:
   no backfill queue, disappearing-message loop or post-start pass. It runs no memory windows, sweeps no staged file
-  and takes no keychain token.
+  and takes no keychain token, and it starts only over a core.sqlite the app's has made.
 
 ### 5.7 Talking to the server
 

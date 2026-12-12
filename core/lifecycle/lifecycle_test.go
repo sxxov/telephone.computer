@@ -793,8 +793,7 @@ func makeInstalledDirectory(t *testing.T) string {
 // install left in the keychain (iOS keeps keychain items across an uninstall) before it answers, and sends nothing,
 // so it answers at once while our server holds every call. The foreground's Run then signs that session out on our
 // server once, with the old token, whatever the answer and within a call's deadline. A Start over an existing
-// core.sqlite keeps the token and sends nothing, as does the extension's Start, which takes nothing of the app's. The
-// log never holds the token.
+// core.sqlite keeps the token and sends nothing. The log never holds the token.
 func TestAFreshInstallEndsTheSessionAnEarlierOneLeft(t *testing.T) {
 	t.Parallel()
 	signedOut, err := backend.AnswerSignOut()
@@ -810,7 +809,6 @@ func TestAFreshInstallEndsTheSessionAnEarlierOneLeft(t *testing.T) {
 	for name, tc := range map[string]struct {
 		dir       func(*testing.T) string
 		server    string
-		process   corev1.ProcessKind
 		token     string // the keychain's, before Start
 		exchanges []stub.Exchange
 		kept      string // the keychain's, after Start
@@ -824,8 +822,6 @@ func TestAFreshInstallEndsTheSessionAnEarlierOneLeft(t *testing.T) {
 		"a fresh install with no token":        {dir: fresh, server: backend.Server},
 		"an existing install": {dir: makeInstalledDirectory, server: backend.Server, token: leftover,
 			kept: leftover},
-		"the extension's Start over a fresh directory": {dir: fresh, server: backend.Server,
-			process: corev1.ProcessKind_PROCESS_KIND_EXTENSION, token: leftover, kept: leftover},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -835,8 +831,7 @@ func TestAFreshInstallEndsTheSessionAnEarlierOneLeft(t *testing.T) {
 				stubbed := stub.New(t, tc.exchanges...)
 				c := New(app.Host{Keychain: keychain}.Serve(), stubbed.Transport, nil, logging.New(log))
 				began := time.Now()
-				_, err := c.Start(t.Context(), &corev1.StartRequest{DataDirectory: tc.dir(t), ServerUrl: tc.server,
-					Process: tc.process})
+				_, err := c.Start(t.Context(), &corev1.StartRequest{DataDirectory: tc.dir(t), ServerUrl: tc.server})
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -871,6 +866,36 @@ func TestAFreshInstallEndsTheSessionAnEarlierOneLeft(t *testing.T) {
 				}
 			})
 		})
+	}
+}
+
+// The extension's Start over a directory where the app's has not made core.sqlite fails, creating nothing and taking no
+// token, so the app's next Start is still a fresh install's: it takes the session token an earlier install left.
+func TestTheExtensionsStartBeforeTheAppsFailsAndLeavesTheFreshInstallToTheApp(t *testing.T) {
+	t.Parallel()
+	const leftover = "t-" + sink.Sentinel
+	keychain := app.SeedKeychain(leftover, corev1.SignInProvider_SIGN_IN_PROVIDER_GOOGLE)
+	dir := t.TempDir()
+	extension := New(app.Host{Keychain: keychain}.Serve(), nil, nil, logging.New(io.Discard))
+	if _, err := extension.Start(t.Context(), &corev1.StartRequest{DataDirectory: dir,
+		Process: corev1.ProcessKind_PROCESS_KIND_EXTENSION}); err == nil {
+		t.Error("the extension's Start over a directory with no core.sqlite succeeded")
+	}
+	if _, err := os.Stat(filepath.Join(dir, "core.sqlite")); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("after the extension's Start core.sqlite: %v; want none", err)
+	}
+	if keychain.ReadToken() != leftover {
+		t.Fatal("the extension's Start took the token an earlier install left")
+	}
+	c := New(app.Host{Keychain: keychain}.Serve(), nil, nil, logging.New(io.Discard))
+	if _, err := c.Start(t.Context(), &corev1.StartRequest{DataDirectory: dir}); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.Close(func() {}); err != nil {
+		t.Error(err)
+	}
+	if keychain.ReadToken() != "" || keychain.ReadProvider() != "" {
+		t.Error("after the app's Start the keychain holds the token, or its provider; want neither")
 	}
 }
 
@@ -944,8 +969,8 @@ func TestLoadSyncAnswersByTheServerStartNamed(t *testing.T) {
 			t.Parallel()
 			c := New(app.Host{}.Serve(), stub.New(t).Transport, nil, logging.New(io.Discard))
 			if tc.start {
-				_, err := c.Start(t.Context(), &corev1.StartRequest{DataDirectory: t.TempDir(), ServerUrl: tc.server,
-					Process: tc.process})
+				_, err := c.Start(t.Context(), &corev1.StartRequest{DataDirectory: makeInstalledDirectory(t),
+					ServerUrl: tc.server, Process: tc.process})
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -1266,7 +1291,7 @@ func TestTheExtensionsStartRunsNoneOfTheAppsLoops(t *testing.T) {
 					Capabilities: &bridgev2.NetworkGeneralCapabilities{DisappearingMessages: true}}
 				c := New(app.Host{}.Serve(), nil, &bridge.Network{Connector: testnet, Config: config.BuildBridge()},
 					logging.New(io.Discard))
-				if _, err := c.Start(t.Context(), &corev1.StartRequest{DataDirectory: t.TempDir(),
+				if _, err := c.Start(t.Context(), &corev1.StartRequest{DataDirectory: makeInstalledDirectory(t),
 					Process: tc.process}); err != nil {
 					t.Fatal(err)
 				}
@@ -1297,7 +1322,7 @@ func TestTheExtensionsStartRunsNoneOfTheAppsLoops(t *testing.T) {
 func TestTheExtensionsStartLeavesTheAppsFiles(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
-		dir := t.TempDir()
+		dir := makeInstalledDirectory(t)
 		sending, networks := filepath.Join(dir, "sending"), filepath.Join(dir, "networks")
 		for _, made := range []string{sending, networks} {
 			if err := os.MkdirAll(made, 0700); err != nil {
