@@ -9,10 +9,9 @@ import Testing
 /// the CAF's packets, every one, in order and unchanged, and ends where the recording does.
 struct OpusTests {
     @Test func theOggFileHoldsEveryPacketTheCAFHolds() throws {
-        let directory = try makeDirectory()
+        let directory = try makeDataDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
-        let fixture = try #require(
-            Bundle.module.url(forResource: "recording", withExtension: "m4a", subdirectory: "Fixtures"))
+        let fixture = try findFixture("recording.m4a")
         let caf = directory.appending(path: "recording.caf")
         let ogg = directory.appending(path: "recording.ogg")
 
@@ -30,7 +29,7 @@ struct OpusTests {
     /// frame past it; and over two pages.
     @Test(arguments: [480, 4_800, 47_688, 47_689, 100_000])
     func theLastGranuleEndsWhereTheRecordingDoes(frames: Int) throws {
-        let directory = try makeDirectory()
+        let directory = try makeDataDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
         let tone = directory.appending(path: "tone.caf")
         let caf = directory.appending(path: "opus.caf")
@@ -50,12 +49,6 @@ struct OpusTests {
         #expect(pages.map { $0.flags & OggPage.endsStream != 0 }.filter(\.self).count == 1)
         #expect(try #require(pages.last).flags & OggPage.endsStream != 0)
     }
-}
-
-private func makeDirectory() throws -> URL {
-    let directory = URL.temporaryDirectory.appending(path: UUID().uuidString, directoryHint: .isDirectory)
-    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-    return directory
 }
 
 /// A mono 48 kHz tone of exactly this many frames, as float PCM in a CAF. The file is closed when this returns.

@@ -287,7 +287,7 @@ private func readImageHeader(_ file: URL) throws -> ImageHeader {
         height: try #require(properties[kCGImagePropertyPixelHeight] as? Int))
 }
 
-private func findFixture(_ name: String) throws -> URL {
+func findFixture(_ name: String) throws -> URL {
     let file = URL(filePath: name)
     return try #require(
         Bundle.module.url(
@@ -296,7 +296,7 @@ private func findFixture(_ name: String) throws -> URL {
 }
 
 /// A fresh data directory for one test, as the app's would be.
-private func makeDataDirectory() throws -> URL {
+func makeDataDirectory() throws -> URL {
     let data = URL.temporaryDirectory.appending(path: UUID().uuidString, directoryHint: .isDirectory)
     try FileManager.default.createDirectory(at: data, withIntermediateDirectories: true)
     return data

@@ -35,7 +35,6 @@ enum Audio {
             mimeType = Opus.oggMIMEType
             try Opus.encode(audio, to: caf)
             try Opus.writeOgg(from: caf, inputSampleRate: Int(audio.fileFormat.sampleRate), to: file)
-            try FileManager.default.removeItem(at: caf)
             // Only the Ogg file's own size says whether it fits; the recording's says nothing about it.
             bytes = try file.measureBytes()
             guard bytes <= accepts.maxBytes else {
