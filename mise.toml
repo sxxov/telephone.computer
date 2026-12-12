@@ -259,6 +259,13 @@ wait_for = ["check:design-system-ios"]
 dir = "ios/Packages/Features"
 run = "go run {{config_root}}/tools/cmd/heavy xcodebuild test -quiet -scheme Features {{vars.ios_simulator}} -derivedDataPath {{config_root}}/.build/ios-features"
 
+# It launches on the Simulator check:features-ios uses, and a launch beside that run lost testmanagerd, so it waits.
+[tasks."check:media-ios"]
+description = "Run ios/Packages/Media's tests on the iPhone 17 Simulator: the platform's codecs prepare each kind of fixture"
+wait_for = ["check:features-ios"]
+dir = "ios/Packages/Media"
+run = "go run {{config_root}}/tools/cmd/heavy xcodebuild test -quiet -scheme Media {{vars.ios_simulator}} -derivedDataPath {{config_root}}/.build/ios-media"
+
 # The bound core (RFC §5.5): gomobile binds core/api alone, at core/go.mod's x/mobile. gomobile finds gobind on PATH, so
 # both are built from that pin. Each bind passes $GOFLAGS as flags, because gomobile sets its own GOFLAGS for iOS.
 [tasks."build:core"]
@@ -304,11 +311,6 @@ description = "Run ios/Packages/CoreBinding's tests on the iPhone 17 Simulator: 
 depends = ["build:core:ios"]
 dir = "ios/Packages/CoreBinding"
 run = "go run {{config_root}}/tools/cmd/heavy xcodebuild test -quiet -scheme CoreBinding {{vars.ios_simulator}} -derivedDataPath {{config_root}}/.build/ios-core-binding"
-
-[tasks."test:media:ios"]
-description = "Run ios/Packages/Media's tests on the iPhone 17 Simulator: the platform's codecs prepare each kind of fixture"
-dir = "ios/Packages/Media"
-run = "go run {{config_root}}/tools/cmd/heavy xcodebuild test -quiet -scheme Media {{vars.ios_simulator}} -derivedDataPath {{config_root}}/.build/ios-media"
 
 # The package's own runner has no entitlements, so the keychain refuses it; DeviceHost's real-keychain tests run in a
 # bundle an empty app hosts (ios/Packages/Platform/HostedTests/project.yml), whose project XcodeGen writes into

@@ -100,6 +100,47 @@ struct PreparerTests {
         #expect(voice.thumbnail == nil)
     }
 
+    @Test func anM4ARecordingGoesAsOggOpusWhereTheChatTakesVoiceNotesOnlyAsThat() async throws {
+        let data = try makeDataDirectory()
+        let source = try findFixture("recording.m4a")
+        let accepts = Accepts(
+            mimeTypes: ["audio/ogg; codecs=opus"], maxBytes: 1 << 20, maxWidth: 0, maxHeight: 0,
+            maxDurationMs: 60_000)
+        let preparation = try await Preparer(dataDirectory: data).prepare(
+            .file(source), as: .voice, accepting: accepts, previewing: previews)
+        let voice = try #require(preparation.prepared)
+        #expect(voice.mimeType == "audio/ogg; codecs=opus")
+        #expect(abs(voice.durationMs - 3000) <= 50)
+        #expect(try voice.bytes == voice.file.resourceValues(forKeys: [.fileSizeKey]).fileSize.map(Int64.init))
+        #expect(try listFiles(data).map(\.lastPathComponent) == [voice.file.lastPathComponent])
+
+        let pages = try readOggPages(Data(contentsOf: voice.file))
+        try #require(pages.count >= 3)
+        #expect(pages.allSatisfy { $0.checksumHolds })
+        #expect(pages.map(\.sequence) == (0..<UInt32(pages.count)).map(\.self))
+        #expect(Set(pages.map(\.serial)).count == 1)
+        let others = Array(repeating: false, count: pages.count - 1)
+        #expect(pages.map { $0.flags & OggPage.beginsStream != 0 } == [true] + others)
+        #expect(pages.map { $0.flags & OggPage.endsStream != 0 } == others + [true])
+        let head = [UInt8](try #require(pages[0].packets.first))
+        #expect(pages[0].packets.count == 1)
+        #expect(Array(head.prefix(8)) == Array("OpusHead".utf8))
+        #expect(head[8] == 1)
+        #expect(head[9] == 1)
+        #expect(readLittleEndian(head, at: 12, bytes: 4) == 44_100)
+        #expect(pages[1].packets.count == 1)
+        #expect(try #require(pages[1].packets.first).prefix(8) == Data("OpusTags".utf8))
+        #expect(pages[0].granule == 0 && pages[1].granule == 0)
+        let preSkip = Int64(readLittleEndian(head, at: 10, bytes: 2))
+        let lastGranule = try #require(pages.last).granule
+        #expect(abs((lastGranule - preSkip) * 1000 / 48_000 - voice.durationMs) <= 1)
+
+        let bars = [UInt8](voice.waveform)
+        #expect(bars.count == previews.waveformBars)
+        #expect(bars.max() == 255)
+        #expect(voice.thumbnail == nil)
+    }
+
     @Test func aPDFGoesAsItIsUnderANameOfItsOwn() async throws {
         let data = try makeDataDirectory()
         let source = try findFixture("document.pdf")
@@ -185,13 +226,20 @@ struct RefusalCase: Sendable, CustomTestStringConvertible {
             accepts: Accepts(
                 mimeTypes: ["video/*"], maxBytes: 1000, maxWidth: 320, maxHeight: 320, maxDurationMs: 60_000),
             refusal: .tooLarge),
-        // The platform encodes Opus but writes no Ogg, so a chat that takes a voice note only as Ogg Opus gets none.
         RefusalCase(
-            testDescription: "a recording where the chat takes only Ogg Opus", fixture: "recording.m4a", kind: .voice,
+            testDescription: "a picked audio file where the chat takes only Ogg Opus", fixture: "recording.m4a",
+            kind: .audio,
             accepts: Accepts(
                 mimeTypes: ["audio/ogg; codecs=opus"], maxBytes: 1 << 20, maxWidth: 0, maxHeight: 0,
                 maxDurationMs: 60_000),
             refusal: .notConvertible),
+        RefusalCase(
+            testDescription: "a recording larger as Ogg Opus than the chat takes", fixture: "recording.m4a",
+            kind: .voice,
+            accepts: Accepts(
+                mimeTypes: ["audio/ogg; codecs=opus"], maxBytes: 100, maxWidth: 0, maxHeight: 0,
+                maxDurationMs: 60_000),
+            refusal: .tooLarge),
         RefusalCase(
             testDescription: "a recording longer than the chat takes", fixture: "recording.m4a", kind: .voice,
             accepts: Accepts(

@@ -3,7 +3,8 @@ import Foundation
 import UniformTypeIdentifiers
 
 /// Prepares audio: a recording the app made, which goes as a voice note with its waveform, or an audio file the user
-/// picked. Either is copied as it is when the chat takes its type.
+/// picked. Either is copied as it is when the chat takes its type. A recording for a chat that takes voice notes only
+/// as Ogg Opus is encoded into it.
 enum Audio {
     static func prepare(
         _ source: URL, asVoice: Bool, accepting accepts: Accepts, previewing previews: Previews,
@@ -17,15 +18,26 @@ enum Audio {
         guard durationMs <= accepts.maxDurationMs else {
             return .refused(.tooLong)
         }
-        guard let type, let mimeType = accepts.chooseMIMEType(of: type) else {
+        let file: URL
+        let mimeType: String
+        if let type, let ownMIMEType = accepts.chooseMIMEType(of: type) {
+            file = outputs.makeFile(as: type)
+            mimeType = ownMIMEType
+            try FileManager.default.copyItem(at: source, to: file)
+        } else if asVoice, accepts.admits(Opus.oggMIMEType), audio.processingFormat.channelCount <= Opus.maxChannels {
+            let caf = outputs.makeScratch(as: UTType(filenameExtension: "caf"))
+            file = outputs.makeFile(as: UTType(filenameExtension: "ogg"))
+            mimeType = Opus.oggMIMEType
+            try Opus.encode(audio, to: caf)
+            try Opus.writeOgg(from: caf, inputSampleRate: Int(audio.fileFormat.sampleRate), to: file)
+            try FileManager.default.removeItem(at: caf)
+        } else {
             return .refused(.notConvertible)
         }
-        let bytes = try source.measureBytes()
+        let bytes = try file.measureBytes()
         guard bytes <= accepts.maxBytes else {
             return .refused(.tooLarge)
         }
-        let file = outputs.makeFile(as: type)
-        try FileManager.default.copyItem(at: source, to: file)
         let waveform = asVoice ? try measureWaveform(audio, bars: previews.waveformBars) : Data()
         return .prepared(
             PreparedFile(
