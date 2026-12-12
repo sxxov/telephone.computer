@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"reflect"
 	"slices"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"testing/synctest"
@@ -494,11 +495,15 @@ func TestAReadInThisAppReadsTheChatAndReachesTheNetwork(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
+			b.reportConnected(t)
 			if err := b.matrix.ReadViaOutbox(t.Context(), before.chat.ID, string(tc.upTo), "", deriveEventTime(3)); err != nil {
 				t.Fatal(err)
 			}
 			// The read is handed over off the call, by a worker the bridge's wait covers.
 			b.matrix.workers.running.Wait()
+			if _, err := b.readChatRead(t, before.chat.ID); !errors.Is(err, sql.ErrNoRows) {
+				t.Errorf("the chat's read command is %v once the network took it, want it gone", err)
+			}
 			if logged := b.errors.String(); logged != "" {
 				t.Fatalf("bridgev2 logged errors: %s", logged)
 			}
@@ -547,15 +552,15 @@ func TestAReadBridgev2FailsOnStaysForTheNextWake(t *testing.T) {
 	if err := upstream.Close(); err != nil {
 		t.Fatal(err)
 	}
+	b.reportConnected(t)
 	if err := b.matrix.ReadViaOutbox(t.Context(), chat, sink.Sentinel, "", deriveEventTime(1)); err != nil {
 		t.Fatalf("Read returned %v, want the read made on this phone to succeed", err)
 	}
 	b.matrix.workers.running.Wait()
-	err = s.Read(t.Context(), func(q *coredb.Queries) error {
-		_, err := q.FindChatRead(t.Context(), coredb.FindChatReadParams{ChatID: chat, Read: corev1.CommandKind_COMMAND_KIND_READ})
-		return err
-	})
-	if err != nil {
+	if logged := b.errors.String(); logged == "" || strings.Contains(logged, sink.Sentinel) {
+		t.Errorf("the failed hand-over logged %q, want a line with none of the read's text", logged)
+	}
+	if _, err := b.readChatRead(t, chat); err != nil {
 		t.Errorf("the chat's read command is %v, want it kept for the next wake", err)
 	}
 }
@@ -589,4 +594,24 @@ func TestAReadUpToARowTheNetworkDoesNotHoldQueuesNothing(t *testing.T) {
 		t.Errorf("%d unread, the network told of reads %v; want the chat read here and the network told nothing",
 			got.chat.Unread, n.read)
 	}
+}
+
+// reportConnected has the login report itself connected, as a connection does, which lets the outbox hand the user's
+// reads and sends over.
+func (b *bridged) reportConnected(t *testing.T) {
+	connected := status.BridgeState{StateEvent: status.StateConnected}.Fill(b.login)
+	if err := b.bridge.Matrix.SendBridgeStatus(t.Context(), &connected); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// readChatRead returns the event of the read command the outbox holds for chat, or sql.ErrNoRows.
+func (b *bridged) readChatRead(t *testing.T, chat int64) (string, error) {
+	var event string
+	err := b.store.Read(t.Context(), func(q *coredb.Queries) (err error) {
+		event, err = q.FindChatRead(t.Context(), coredb.FindChatReadParams{ChatID: chat,
+			Read: corev1.CommandKind_COMMAND_KIND_READ})
+		return err
+	})
+	return event, err
 }

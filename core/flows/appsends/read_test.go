@@ -15,6 +15,7 @@ import (
 	corev1 "telephone.computer/core/api/gen/core/v1"
 	"telephone.computer/core/harness/app"
 	"telephone.computer/core/harness/phone"
+	"telephone.computer/core/networks/whatsapp"
 	"telephone.computer/shared/canon"
 )
 
@@ -132,6 +133,89 @@ func TestAReadMadeWhileTheAccountIsConnectedReachesThePhoneAtOnce(t *testing.T) 
 		reads := a.server.ListReads()
 		if len(reads) != 1 || len(reads[0].IDs) != 2 || !slices.Contains(reads[0].IDs, newest.id) {
 			t.Fatalf("the phone took reads %v, want one for the chat's 2 unread messages", reads)
+		}
+	})
+}
+
+// A read made while the account is disconnected survives the core's death: the process ends before the next
+// connection, and the core started again over the same files sends it once at its first Foreground.
+func TestAReadMadeBeforeTheCoreDiedIsSentOnceByTheCoreStartedAgain(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		a := startAppSends(t, phone.ReadRecordedCase(t, "app-sends"))
+		if _, err := a.core.Services.Lifecycle.Foreground(t.Context(), &corev1.ForegroundRequest{}); err != nil {
+			t.Fatal(err)
+		}
+		synctest.Wait()
+		newestID := a.serveUnreadChat(2)
+		time.Sleep(historySettle)
+		contact, newest := a.openUnreadChat(2, newestID)
+		a.server.ListReads()
+		if _, err := a.core.Services.Lifecycle.Background(t.Context(), &corev1.BackgroundRequest{}); err != nil {
+			t.Fatal(err)
+		}
+		synctest.Wait()
+		if _, err := a.core.Services.Chat.MarkRead(t.Context(), &corev1.MarkReadRequest{ChatKey: contact,
+			MessageKey: newest.key}); err != nil {
+			t.Fatal(err)
+		}
+		synctest.Wait()
+		if err := a.core.Close(); err != nil {
+			t.Fatal(err)
+		}
+		a.startCore(whatsapp.New())
+		synctest.Wait()
+		if got := a.readUnread(contact); got != 0 {
+			t.Errorf("after the restart the chat has %d unread messages, want the read kept", got)
+		}
+		if reads := a.server.ListReads(); len(reads) > 0 {
+			t.Fatalf("the phone took %d reads before the core's first Foreground, want none", len(reads))
+		}
+		if _, err := a.core.Services.Lifecycle.Foreground(t.Context(), &corev1.ForegroundRequest{}); err != nil {
+			t.Fatal(err)
+		}
+		synctest.Wait()
+		if reads := a.server.ListReads(); len(reads) != 1 || len(reads[0].IDs) != 2 {
+			t.Errorf("after the first Foreground the phone took reads %v, want the one made before the death", reads)
+		}
+	})
+}
+
+// A read made in a core just started, before its account has reported a connection, waits for it as a send does: the
+// phone takes none until the first Foreground has connected the account, and then one.
+func TestAReadMadeBeforeTheAccountHasConnectedGoesOnceItHas(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		a := startAppSends(t, phone.ReadRecordedCase(t, "app-sends"))
+		if _, err := a.core.Services.Lifecycle.Foreground(t.Context(), &corev1.ForegroundRequest{}); err != nil {
+			t.Fatal(err)
+		}
+		synctest.Wait()
+		newestID := a.serveUnreadChat(2)
+		time.Sleep(historySettle)
+		contact, newest := a.openUnreadChat(2, newestID)
+		if _, err := a.core.Services.Lifecycle.Background(t.Context(), &corev1.BackgroundRequest{}); err != nil {
+			t.Fatal(err)
+		}
+		synctest.Wait()
+		if err := a.core.Close(); err != nil {
+			t.Fatal(err)
+		}
+		a.startCore(whatsapp.New())
+		synctest.Wait()
+		a.server.ListReads()
+		if _, err := a.core.Services.Chat.MarkRead(t.Context(), &corev1.MarkReadRequest{ChatKey: contact,
+			MessageKey: newest.key}); err != nil {
+			t.Fatal(err)
+		}
+		synctest.Wait()
+		if reads := a.server.ListReads(); len(reads) > 0 {
+			t.Fatalf("the phone took %d reads before the account connected, want none", len(reads))
+		}
+		if _, err := a.core.Services.Lifecycle.Foreground(t.Context(), &corev1.ForegroundRequest{}); err != nil {
+			t.Fatal(err)
+		}
+		synctest.Wait()
+		if reads := a.server.ListReads(); len(reads) != 1 {
+			t.Errorf("after the first Foreground the phone took reads %v, want one", reads)
 		}
 	})
 }
