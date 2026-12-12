@@ -32,6 +32,7 @@ import (
 	"telephone.computer/core/harness/network"
 	"telephone.computer/core/networks/whatsapp/config"
 	"telephone.computer/core/store"
+	coredb "telephone.computer/core/store/gen"
 	coresync "telephone.computer/core/sync"
 	"telephone.computer/shared/chime"
 	apiv1 "telephone.computer/shared/gen/api/v1"
@@ -792,7 +793,8 @@ func makeInstalledDirectory(t *testing.T) string {
 // install left in the keychain (iOS keeps keychain items across an uninstall) before it answers, and sends nothing,
 // so it answers at once while our server holds every call. The foreground's Run then signs that session out on our
 // server once, with the old token, whatever the answer and within a call's deadline. A Start over an existing
-// core.sqlite keeps the token and sends nothing. The log never holds the token.
+// core.sqlite keeps the token and sends nothing, as does the extension's Start, which takes nothing of the app's. The
+// log never holds the token.
 func TestAFreshInstallEndsTheSessionAnEarlierOneLeft(t *testing.T) {
 	t.Parallel()
 	signedOut, err := backend.AnswerSignOut()
@@ -808,6 +810,7 @@ func TestAFreshInstallEndsTheSessionAnEarlierOneLeft(t *testing.T) {
 	for name, tc := range map[string]struct {
 		dir       func(*testing.T) string
 		server    string
+		process   corev1.ProcessKind
 		token     string // the keychain's, before Start
 		exchanges []stub.Exchange
 		kept      string // the keychain's, after Start
@@ -821,6 +824,8 @@ func TestAFreshInstallEndsTheSessionAnEarlierOneLeft(t *testing.T) {
 		"a fresh install with no token":        {dir: fresh, server: backend.Server},
 		"an existing install": {dir: makeInstalledDirectory, server: backend.Server, token: leftover,
 			kept: leftover},
+		"the extension's Start over a fresh directory": {dir: fresh, server: backend.Server,
+			process: corev1.ProcessKind_PROCESS_KIND_EXTENSION, token: leftover, kept: leftover},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -830,7 +835,8 @@ func TestAFreshInstallEndsTheSessionAnEarlierOneLeft(t *testing.T) {
 				stubbed := stub.New(t, tc.exchanges...)
 				c := New(app.Host{Keychain: keychain}.Serve(), stubbed.Transport, nil, logging.New(log))
 				began := time.Now()
-				_, err := c.Start(t.Context(), &corev1.StartRequest{DataDirectory: tc.dir(t), ServerUrl: tc.server})
+				_, err := c.Start(t.Context(), &corev1.StartRequest{DataDirectory: tc.dir(t), ServerUrl: tc.server,
+					Process: tc.process})
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -918,24 +924,28 @@ func TestAFreshInstallWhoseKeychainRefusesFailsAndTriesAgain(t *testing.T) {
 }
 
 // LoadSync tells its readers apart by what Start was told: not started, started with no server, or started with one,
-// whose memory windows it returns.
+// whose memory windows it returns. The extension's core runs no memory windows, so to it no server is named.
 func TestLoadSyncAnswersByTheServerStartNamed(t *testing.T) {
 	t.Parallel()
 	for name, tc := range map[string]struct {
 		start   bool
 		server  string
+		process corev1.ProcessKind
 		want    error
 		windows bool
 	}{
 		"before Start":            {want: ErrNotStarted},
 		"a Start with no server":  {start: true, want: coresync.ErrNoServer},
 		"a Start naming a server": {start: true, server: backend.Server, windows: true},
+		"the extension's Start naming a server": {start: true, server: backend.Server,
+			process: corev1.ProcessKind_PROCESS_KIND_EXTENSION, want: coresync.ErrNoServer},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			c := New(app.Host{}.Serve(), stub.New(t).Transport, nil, logging.New(io.Discard))
 			if tc.start {
-				_, err := c.Start(t.Context(), &corev1.StartRequest{DataDirectory: t.TempDir(), ServerUrl: tc.server})
+				_, err := c.Start(t.Context(), &corev1.StartRequest{DataDirectory: t.TempDir(), ServerUrl: tc.server,
+					Process: tc.process})
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -1156,6 +1166,177 @@ func TestOnlyStartSweepsTheStagedFiles(t *testing.T) {
 		}
 		if _, err := os.Stat(staged); err != nil {
 			t.Errorf("a restart swept a staged file whose send is not yet queued (%v)", err)
+		}
+	})
+}
+
+// Only the app's Start settles a send a dead process left claimed: it is unknown once Start answers, so before any
+// account connects, since the network may have it or not. The extension's Start, a second process over the app's data
+// directory, leaves it claimed, since the app may be dispatching it still. A Start that names no process is the app's.
+func TestOnlyTheAppsStartSettlesASendADeadProcessLeftClaimed(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		process corev1.ProcessKind
+		want    corev1.MessageStatus
+	}{
+		"the app's": {process: corev1.ProcessKind_PROCESS_KIND_APP,
+			want: corev1.MessageStatus_MESSAGE_STATUS_UNKNOWN},
+		"an unnamed process's": {want: corev1.MessageStatus_MESSAGE_STATUS_UNKNOWN},
+		"the extension's": {process: corev1.ProcessKind_PROCESS_KIND_EXTENSION,
+			want: corev1.MessageStatus_MESSAGE_STATUS_PENDING},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			dir, chat, rowid := makeClaimedSendDirectory(t)
+			c := New(app.Host{}.Serve(), nil, nil, logging.New(io.Discard))
+			if _, err := c.Start(t.Context(), &corev1.StartRequest{DataDirectory: dir, Process: tc.process}); err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() {
+				if err := c.Close(func() {}); err != nil {
+					t.Error(err)
+				}
+			})
+			s, err := c.LoadStore()
+			if err != nil {
+				t.Fatal(err)
+			}
+			var rows []coredb.Message
+			if err := s.Read(t.Context(), func(q *coredb.Queries) (err error) {
+				rows, err = q.ListMessagesByRowid(t.Context(), coredb.ListMessagesByRowidParams{
+					Rowids: fmt.Sprintf("[%d]", rowid), ChatID: chat})
+				return err
+			}); err != nil || len(rows) != 1 {
+				t.Fatalf("the send's row: %d rows, %v; want one", len(rows), err)
+			}
+			if rows[0].Status != tc.want {
+				t.Errorf("after Start the send is %s; want %s", rows[0].Status, tc.want)
+			}
+		})
+	}
+}
+
+// makeClaimedSendDirectory returns a data directory whose core.sqlite holds a send the outbox claimed and had begun to
+// dispatch when its process died, with the send's chat and row.
+func makeClaimedSendDirectory(t *testing.T) (dir string, chat, rowid int64) {
+	dir = t.TempDir()
+	s, err := store.Open(t.Context(), filepath.Join(dir, "core.sqlite"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	pending, _ := store.ReadOutboxStatuses()
+	if err := s.Write(t.Context(), func(q *coredb.Queries) error {
+		account, err := q.ReadAccount(t.Context(), coredb.ReadAccountParams{Network: "testnet", LoginID: "account"})
+		if err != nil {
+			return err
+		}
+		if chat, err = q.UpsertChat(t.Context(), coredb.UpsertChatParams{Key: "chat", AccountID: account,
+			Capabilities: "{}"}); err != nil {
+			return err
+		}
+		if rowid, err = q.InsertMessage(t.Context(), coredb.InsertMessageParams{ChatID: chat, Sender: "me", FromMe: true,
+			Text: sink.Sentinel, Status: pending, Kind: corev1.RowKind_ROW_KIND_MESSAGE}); err != nil {
+			return err
+		}
+		return q.ClaimSend(t.Context(), rowid)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return dir, chat, rowid
+}
+
+// The extension's Start opens the bridge as bridgev2 opens one in the background: it runs no post-start pass, which
+// writes the bridge's info version, and no disappearing-message loop. The app's runs both.
+func TestTheExtensionsStartRunsNoneOfTheAppsLoops(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		process corev1.ProcessKind
+		loops   bool
+	}{
+		"the app's":       {process: corev1.ProcessKind_PROCESS_KIND_APP, loops: true},
+		"the extension's": {process: corev1.ProcessKind_PROCESS_KIND_EXTENSION},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			synctest.Test(t, func(t *testing.T) {
+				testnet := &network.Connector{ID: "testnet",
+					Capabilities: &bridgev2.NetworkGeneralCapabilities{DisappearingMessages: true}}
+				c := New(app.Host{}.Serve(), nil, &bridge.Network{Connector: testnet, Config: config.BuildBridge()},
+					logging.New(io.Discard))
+				if _, err := c.Start(t.Context(), &corev1.StartRequest{DataDirectory: t.TempDir(),
+					Process: tc.process}); err != nil {
+					t.Fatal(err)
+				}
+				t.Cleanup(func() {
+					if err := c.Close(func() {}); err != nil {
+						t.Error(err)
+					}
+				})
+				synctest.Wait()
+				br, err := c.LoadBridge()
+				if err != nil {
+					t.Fatal(err)
+				}
+				if posted := br.DB.KV.Get(t.Context(), database.KeyBridgeInfoVersion) != ""; posted != tc.loops {
+					t.Errorf("the post-start pass ran: %t; want %t", posted, tc.loops)
+				}
+				if looped := !br.DisappearLoop.GetNextCheck().IsZero(); looped != tc.loops {
+					t.Errorf("the disappearing-message loop ran: %t; want %t", looped, tc.loops)
+				}
+			})
+		})
+	}
+}
+
+// The extension's Start leaves the app's files: a staged file no send names, which the app may have staged for a send
+// it has not yet queued, and the network's file while core.sqlite holds no account on it, which a link the app runs
+// may be writing.
+func TestTheExtensionsStartLeavesTheAppsFiles(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		dir := t.TempDir()
+		sending, networks := filepath.Join(dir, "sending"), filepath.Join(dir, "networks")
+		for _, made := range []string{sending, networks} {
+			if err := os.MkdirAll(made, 0700); err != nil {
+				t.Fatal(err)
+			}
+		}
+		staged, linking := filepath.Join(sending, "staged"), filepath.Join(networks, "testnet.sqlite")
+		if err := os.WriteFile(staged, nil, 0600); err != nil {
+			t.Fatal(err)
+		}
+		db, err := store.OpenNetwork(linking)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := db.ExecContext(t.Context(), "CREATE TABLE linking (marker TEXT); INSERT INTO linking VALUES (?)",
+			sink.Sentinel); err != nil {
+			t.Fatal(err)
+		}
+		if err := db.Close(); err != nil {
+			t.Fatal(err)
+		}
+		testnet := &network.Connector{ID: "testnet"}
+		c := New(app.Host{}.Serve(), nil, &bridge.Network{Connector: testnet, Config: config.BuildBridge()},
+			logging.New(io.Discard))
+		if _, err := c.Start(t.Context(), &corev1.StartRequest{DataDirectory: dir,
+			Process: corev1.ProcessKind_PROCESS_KIND_EXTENSION}); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() {
+			synctest.Wait()
+			if err := c.Close(func() {}); err != nil {
+				t.Error(err)
+			}
+		})
+		if _, err := os.Stat(staged); err != nil {
+			t.Errorf("the extension's Start swept a staged file (%v)", err)
+		}
+		if !holdsSentinel(t, linking) {
+			t.Error("the extension's Start removed the network file no account owns")
 		}
 	})
 }

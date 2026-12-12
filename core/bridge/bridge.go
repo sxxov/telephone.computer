@@ -534,9 +534,11 @@ type Network struct {
 type Probe func(ctx context.Context, login *bridgev2.UserLogin) error
 
 // Open opens the network's own database under dir and loads its existing logins, which the lifecycle connects, and
-// returns the bridge with its Matrix side over s and the original SQL handle for SQLite maintenance.
-func Open(ctx context.Context, dir string, s *store.Store, network *Network, log *slog.Logger) (*bridgev2.Bridge,
-	*Connector, *sql.DB, error,
+// returns the bridge with its Matrix side over s and the original SQL handle for SQLite maintenance. A background
+// bridge is bridgev2's own background mode, which RunOnce sets for a process that only syncs while the app is away: it
+// migrates nothing and runs no loop, so a second process over the app's files changes nothing the app holds.
+func Open(ctx context.Context, dir string, s *store.Store, network *Network, background bool, log *slog.Logger) (
+	*bridgev2.Bridge, *Connector, *sql.DB, error,
 ) {
 	path := formatNetworkPath(dir, network)
 	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
@@ -559,6 +561,7 @@ func Open(ctx context.Context, dir string, s *store.Store, network *Network, log
 	if err != nil {
 		return nil, nil, nil, errors.Join(err, db.Close())
 	}
+	br.Background = background
 	ctx = br.Log.WithContext(ctx)
 	if err := br.StartConnectors(ctx); err != nil {
 		Stop(br)
@@ -571,7 +574,11 @@ func Open(ctx context.Context, dir string, s *store.Store, network *Network, log
 	// What bridgev2's Start does after it starts the logins, which the lifecycle connects instead: the backfill queue,
 	// which StartLogins alone starts, until the bridge stops; then the post-start pass, on the bridge's own context,
 	// since Start's ends when Start answers. Beside the queue, the Matrix side keeps the chats' history rows and
-	// drives their full syncs through it, until the bridge stops.
+	// drives their full syncs through it, until the bridge stops. A background bridge runs none of them, as bridgev2's
+	// StartLogins and PostStart run none in the background: the full syncs go through the queue.
+	if background {
+		return br, matrix, db, nil
+	}
 	go br.RunBackfillQueue()
 	matrix.started.Go(func() { matrix.RunHistory(br.BackgroundCtx) })
 	matrix.started.Go(func() { br.PostStart(br.BackgroundCtx) })

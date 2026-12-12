@@ -44,6 +44,9 @@ func TestTheSweepAfterADeathKeepsTheFilesOfTheSendsThatMayStillGo(t *testing.T) 
 		if err != nil {
 			t.Fatal(err)
 		}
+		if err := s.ReconcileOutbox(t.Context()); err != nil {
+			t.Fatal(err)
+		}
 		upstream, err := store.OpenNetwork(filepath.Join(dir, "network.sqlite"))
 		if err != nil {
 			t.Fatal(err)

@@ -84,6 +84,9 @@ type Service struct {
 	matrix atomic.Pointer[bridge.Connector]
 	// directory is the data directory Start opened, under which RestartBridge opens the bridge again.
 	directory string
+	// background is set in the extension's core (StartRequest.process), a second process over the app's data
+	// directory: its bridge opens, and opens again, in bridgev2's background mode (bridge.Open).
+	background bool
 	// probe is the network package's liveness probe, which Foreground runs on each account, and which proves each new
 	// connection before the outbox hands sends to it (wakeProvedOutboxes).
 	probe bridge.Probe
@@ -151,11 +154,15 @@ func New(host corev1.PlatformHostService, transport http.RoundTripper, network *
 }
 
 // Start opens and migrates core.sqlite, and starts the configured network's bridge. The request's data directory must
-// exist. A second Start fails. When the request names our server, Start makes the memory windows, which the lifecycle
-// runs. A Start that creates core.sqlite first takes the session token an earlier install left in the keychain
-// (coresync.TakeLeftoverToken), and queues it on the memory windows (Sync.QueueLeftoverSignOut), whose Run signs it
-// out after Start answers; a keychain that refuses fails Start before core.sqlite exists, so the next Start tries
-// again. The request is trusted (RFC §8.3), its server's URL with it (coresync.NewClient).
+// exist. A second Start fails. The app's Start marks unknown each send a dead process left claimed
+// (store.ReconcileOutbox) before it opens the bridge, so before any network can answer. When the request names our
+// server, the app's Start makes the memory windows, which the lifecycle runs. An app's Start that creates core.sqlite
+// first takes the session token an earlier install left in the keychain (coresync.TakeLeftoverToken), and queues it
+// on the memory windows (Sync.QueueLeftoverSignOut), whose Run signs it out after Start answers; a keychain that
+// refuses fails Start before core.sqlite exists, so the next Start tries again. The extension's Start, a second
+// process over the app's data directory, takes and changes nothing of the app's: no send, no token, no memory windows,
+// no file, and its bridge runs no loop (bridge.Open's background). The request is trusted (RFC §8.3), its server's
+// URL with it (coresync.NewClient).
 func (l *Service) Start(ctx context.Context, req *corev1.StartRequest) (*corev1.StartResponse, error) {
 	if !l.takeTurn(ctx) {
 		return nil, ctx.Err()
@@ -164,11 +171,12 @@ func (l *Service) Start(ctx context.Context, req *corev1.StartRequest) (*corev1.
 	if l.store.Load() != nil {
 		return nil, errors.New("start: the core has already started")
 	}
+	extension := req.GetProcess() == corev1.ProcessKind_PROCESS_KIND_EXTENSION
 	path := filepath.Join(req.GetDataDirectory(), "core.sqlite")
 	// Open does not say whether it created the file. Any other answer than its absence, an unreadable directory's
 	// included, keeps the session.
 	var leftover string
-	if _, err := os.Stat(path); errors.Is(err, fs.ErrNotExist) {
+	if _, err := os.Stat(path); errors.Is(err, fs.ErrNotExist) && !extension {
 		leftover, err = coresync.TakeLeftoverToken(ctx, l.host)
 		if err != nil {
 			l.log.ErrorContext(ctx, "the session token an earlier install left could not be read and deleted",
@@ -180,8 +188,13 @@ func (l *Service) Start(ctx context.Context, req *corev1.StartRequest) (*corev1.
 	if err != nil {
 		return nil, fmt.Errorf("start: %w", err)
 	}
+	if !extension {
+		if err := s.ReconcileOutbox(ctx); err != nil {
+			return nil, errors.Join(fmt.Errorf("start: reconcile sends: %w", err), s.Close())
+		}
+	}
 	var client *coresync.Client
-	if url := req.GetServerUrl(); url != "" {
+	if url := req.GetServerUrl(); url != "" && !extension {
 		client = coresync.NewClient(l.transport, url, req.GetDevice(), l.host)
 	}
 	windows := coresync.New(s, client, l.host)
@@ -190,16 +203,21 @@ func (l *Service) Start(ctx context.Context, req *corev1.StartRequest) (*corev1.
 	}
 	l.devKey.Store(new(req.GetDevSignInKey()))
 	if l.network != nil {
-		l.directory = req.GetDataDirectory()
-		l.dropUnownedNetworkFile(ctx, s)
+		l.directory, l.background = req.GetDataDirectory(), extension
+		if !extension {
+			l.dropUnownedNetworkFile(ctx, s)
+		}
 		br, matrix, err := l.openBridge(ctx, s)
 		if err != nil {
 			l.log.ErrorContext(ctx, "the network bridge could not start", logging.Attr.LogErrClass(errors.Join(err, s.Close())))
 			return nil, errors.New("start: the network bridge could not start")
 		}
 		// Before any service loads the Matrix side, so no send has staged a file yet; once per core, since a restart's
-		// would take the file of a send that has staged it but not yet queued it.
-		matrix.SweepStaged(ctx)
+		// would take the file of a send that has staged it but not yet queued it, and in the app's alone, whose sends
+		// they are.
+		if !extension {
+			matrix.SweepStaged(ctx)
+		}
 		l.bridge.Store(br)
 		l.matrix.Store(matrix)
 	}
@@ -301,7 +319,7 @@ func (l *Service) dropUnownedNetworkFile(ctx context.Context, s *store.Store) {
 // openBridge opens the network's bridge over s, under the directory Start opened, for its caller to load. The caller
 // has the turn.
 func (l *Service) openBridge(ctx context.Context, s *store.Store) (*loadedBridge, *bridge.Connector, error) {
-	br, matrix, db, err := bridge.Open(ctx, l.directory, s, l.network, l.log)
+	br, matrix, db, err := bridge.Open(ctx, l.directory, s, l.network, l.background, l.log)
 	if err != nil {
 		return nil, nil, err
 	}

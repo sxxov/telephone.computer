@@ -320,7 +320,7 @@ func TestALoopBegunAfterItsBridgeStoppedEndsAtOnce(t *testing.T) {
 		testnet := &network.Connector{ID: testNetwork,
 			Capabilities: &bridgev2.NetworkGeneralCapabilities{DisappearingMessages: true}}
 		br, _, _, err := Open(t.Context(), t.TempDir(), coreSQLite.Open(t), &Network{Connector: testnet, Config: config},
-			logging.New(io.Discard))
+			false, logging.New(io.Discard))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -349,7 +349,7 @@ func TestABridgeOpenedOverANetworkSharesWhatTheNetworkShares(t *testing.T) {
 		testnet := &network.Connector{ID: testNetwork, Groups: groups,
 			Client: func(*bridgev2.UserLogin) bridgev2.NetworkAPI { return client{&world{}} }}
 		br, matrix, _, err := Open(ctx, t.TempDir(), s,
-			&Network{Connector: testnet, Config: BuildConfig(), IsShared: testnet.IsShared}, logging.New(io.Discard))
+			&Network{Connector: testnet, Config: BuildConfig(), IsShared: testnet.IsShared}, false, logging.New(io.Discard))
 		if err != nil {
 			t.Fatal(err)
 		}

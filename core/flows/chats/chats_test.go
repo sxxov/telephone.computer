@@ -129,9 +129,10 @@ func TestTheBackfillQueueFetchesAChatsOlderHistoryOnceTheCoreStarts(t *testing.T
 }
 
 // A chat's full sync is the chat's own state in core.sqlite, so it outlives the core: SetHistorySync asks the network
-// for the chat's older history, and a core started again over the same files asks again, with no command, while the
-// chat is short of its start. The network never answers, so each core asks once within the backfill queue's turn.
-func TestAFullSyncResumesWhenTheCoreStartsAgain(t *testing.T) {
+// for the chat's older history, and the app's core started again over the same files asks again, with no command,
+// while the chat is short of its start. The network never answers, so each app's core asks once within the backfill
+// queue's turn. The extension's core, which runs no backfill queue, asks nothing.
+func TestAFullSyncResumesWhenTheAppsCoreStartsAgain(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		dir := t.TempDir()
@@ -139,12 +140,21 @@ func TestAFullSyncResumesWhenTheCoreStartsAgain(t *testing.T) {
 		testnet := &network.Connector{ID: "testnet",
 			Client: func(*bridgev2.UserLogin) bridgev2.NetworkAPI { return client }}
 		turn := config.QueueBatchDelay*time.Second + bridgev2.BackfillQueueMaxEmptyBackoff
-		for i, command := range []bool{true, false} {
+		for i, step := range []struct {
+			process corev1.ProcessKind
+			command bool
+			asked   int
+		}{
+			{process: corev1.ProcessKind_PROCESS_KIND_APP, command: true, asked: 1},
+			{process: corev1.ProcessKind_PROCESS_KIND_EXTENSION, asked: 1},
+			{process: corev1.ProcessKind_PROCESS_KIND_APP, asked: 2},
+		} {
 			c := core.New(app.Host{}.Serve(), nil, &bridge.Network{Connector: testnet, Config: config.BuildBridge()})
-			if _, err := c.Services.Lifecycle.Start(t.Context(), &corev1.StartRequest{DataDirectory: dir}); err != nil {
+			if _, err := c.Services.Lifecycle.Start(t.Context(), &corev1.StartRequest{DataDirectory: dir,
+				Process: step.process}); err != nil {
 				t.Fatal(err)
 			}
-			if command {
+			if step.command {
 				openChat(t, testnet, "chat")
 				time.Sleep(turn)
 				if _, err := c.Services.Chat.SetHistorySync(t.Context(), &corev1.SetHistorySyncRequest{
@@ -154,8 +164,8 @@ func TestAFullSyncResumesWhenTheCoreStartsAgain(t *testing.T) {
 				}
 			}
 			time.Sleep(turn)
-			if n := client.countSlowFetches(); n != i+1 {
-				t.Errorf("core %d: the network was asked for the chat's older history %d times; want %d", i, n, i+1)
+			if n := client.countSlowFetches(); n != step.asked {
+				t.Errorf("core %d: the network was asked for the chat's older history %d times; want %d", i, n, step.asked)
 			}
 			synctest.Wait()
 			if err := c.Close(); err != nil {

@@ -555,10 +555,10 @@ handle`, and a `PlatformHost` callback interface.
 
 | Event | Core call | iOS | Android |
 | --- | --- | --- | --- |
-| Process start | `Start` | `App.init` | `Application.onCreate` |
+| Process start | `Start(process)`: the app's settles interrupted sends and runs the loops below; the extension's runs neither | `App.init`; the extension's own core in the Notification Service Extension | `Application.onCreate` |
 | Foreground | `Foreground`: probe each account (the network package's liveness probe, for WhatsApp a keepalive IQ, with a 3 s deadline; reconnect at once on failure), then wake the outbox and sync | `scenePhase == .active` | `ProcessLifecycleOwner` ON_START |
 | Background | `Background(deadline)`: flush the outbox; keep the connections for a grace of at most 30 s, ending before the deadline; then disconnect, let open transactions finish, hold new ones, and answer | inside `beginBackgroundTask`, ended after the answer | ON_STOP |
-| Push doorbell | `Wake(deadline, doorbell)`: connect the one account the doorbell names, wait for its offline sync, run `notify`, plan and queue windows, stop | Notification Service Extension (§5.8) | FCM data message → short foreground service or expedited WorkManager |
+| Push doorbell | `Wake(deadline, doorbell)`: connect the one account the doorbell names, wait for its offline sync, run `notify`, stop; in the app's process, plan and queue windows too | Notification Service Extension (§5.8) | FCM data message → short foreground service or expedited WorkManager |
 | Catch-up | `Wake(deadline)`: connect every account for at most 20 s, ending before the deadline | `BGAppRefreshTask` | WorkManager |
 | Long run | `Wake(LONG)`: connect every account and run the imports and the memory windows until nothing is left or `Background` ends it | `BGProcessingTask`, needing network and power | one-time WorkManager work, needing network and charging |
 | Work a person started (owner, 2026-12-07): a link's import, a chat's full sync, the memory import | the same long `Wake`; the app shows the core's own progress (§8.4) | `BGContinuedProcessingTask` (iOS 26), submitted only at the person's action on screen: the system's progress banner | from API 34, a user-initiated job (JobScheduler) with its notification, started at the person's action; below 34, the quiet run above |
@@ -586,8 +586,13 @@ handle`, and a `PlatformHost` callback interface.
     accepted.
 - **Process death is already handled well**, and that handling is kept:
   - sends are claimed durably before dispatch;
-  - interrupted sends reconcile at start;
-  - a send that had started dispatch becomes `unknown`.
+  - interrupted sends reconcile as the app's `Start` opens core.sqlite, before any network can answer: a send that
+    had started dispatch becomes `unknown`.
+- **Two processes on one data directory.** On iOS the Notification Service Extension starts its own core over the
+  App Group's files, and its `Start` names it. Only the app's `Start` reconciles sends, since the app may be
+  dispatching one while the extension runs; the extension never sends. Its bridge opens in bridgev2's background mode:
+  no backfill queue, disappearing-message loop or post-start pass. It runs no memory windows, sweeps no staged file
+  and takes no keychain token.
 
 ### 5.7 Talking to the server
 
