@@ -33,6 +33,9 @@ const (
 	// A message the user sends from this device: a text, or a file with its caption. Its message row holds what it
 	// sends.
 	CommandKind_COMMAND_KIND_SEND CommandKind = 1
+	// The user's read of a chat, up to the part its event names. It has no row of its own, and a chat holds at most one:
+	// a newer read replaces it, since the network is told only where the chat is read up to.
+	CommandKind_COMMAND_KIND_READ CommandKind = 2
 )
 
 // Enum value maps for CommandKind.
@@ -40,10 +43,12 @@ var (
 	CommandKind_name = map[int32]string{
 		0: "COMMAND_KIND_UNSPECIFIED",
 		1: "COMMAND_KIND_SEND",
+		2: "COMMAND_KIND_READ",
 	}
 	CommandKind_value = map[string]int32{
 		"COMMAND_KIND_UNSPECIFIED": 0,
 		"COMMAND_KIND_SEND":        1,
+		"COMMAND_KIND_READ":        2,
 	}
 )
 
@@ -78,10 +83,11 @@ var File_core_v1_outbox_proto protoreflect.FileDescriptor
 
 const file_core_v1_outbox_proto_rawDesc = "" +
 	"\n" +
-	"\x14core/v1/outbox.proto\x12\acore.v1*B\n" +
+	"\x14core/v1/outbox.proto\x12\acore.v1*Y\n" +
 	"\vCommandKind\x12\x1c\n" +
 	"\x18COMMAND_KIND_UNSPECIFIED\x10\x00\x12\x15\n" +
-	"\x11COMMAND_KIND_SEND\x10\x01B\x87\x01\n" +
+	"\x11COMMAND_KIND_SEND\x10\x01\x12\x15\n" +
+	"\x11COMMAND_KIND_READ\x10\x02B\x87\x01\n" +
 	"\vcom.core.v1B\vOutboxProtoP\x01Z.telephone.computer/core/api/gen/core/v1;corev1\xa2\x02\x03CXX\xaa\x02\aCore.V1\xca\x02\aCore\\V1\xe2\x02\x13Core\\V1\\GPBMetadata\xea\x02\bCore::V1b\x06proto3"
 
 var (

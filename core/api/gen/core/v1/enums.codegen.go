@@ -408,6 +408,7 @@ func (x *DeleteRefusal) Scan(src any) error { return scanStored(x, src, deleteRe
 // commandKindStored is each CommandKind case's stored name, as the CHECK in enums.sql lists them.
 var commandKindStored = map[CommandKind]string{
 	CommandKind_COMMAND_KIND_SEND: "send",
+	CommandKind_COMMAND_KIND_READ: "read",
 }
 
 // Value is x's stored name.

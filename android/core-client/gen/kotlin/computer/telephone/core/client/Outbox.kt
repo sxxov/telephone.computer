@@ -9,4 +9,7 @@ enum class CommandKind(override val number: Int) : ProtoEnum {
     // A message the user sends from this device: a text, or a file with its caption. Its message row holds what it
     // sends.
     SEND(1),
+    // The user's read of a chat, up to the part its event names. It has no row of its own, and a chat holds at most one:
+    // a newer read replaces it, since the network is told only where the chat is read up to.
+    READ(2),
 }

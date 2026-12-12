@@ -9,4 +9,7 @@ public enum CommandKind: Int32, CaseIterable, Hashable, Sendable, ProtoEnum {
     /// A message the user sends from this device: a text, or a file with its caption. Its message row holds what it
     /// sends.
     case send = 1
+    /// The user's read of a chat, up to the part its event names. It has no row of its own, and a chat holds at most one:
+    /// a newer read replaces it, since the network is told only where the chat is read up to.
+    case read = 2
 }
