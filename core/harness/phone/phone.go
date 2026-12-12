@@ -94,6 +94,7 @@ type Server struct {
 	heldUpload *mediaUpload
 	retries    []ReceiptRetry    // the re-upload requests companions sent, not yet taken
 	reads      []Read            // the reads companions sent, not yet taken
+	typings    []Typing          // the chat states companions sent, not yet taken
 	answers    []time.Time       // when the fake says the next messages companions send were sent (AnswerSend)
 	prekeys    map[types.JID]int // how many prekeys each device has uploaded
 	uploads    int
@@ -297,6 +298,10 @@ func (s *Server) serveSession(open *session) error {
 				return err
 			}
 			answer = &ack
+		case "chatstate":
+			if err := s.recordTyping(node); err != nil {
+				return err
+			}
 		case "receipt":
 			switch node.Attrs["type"] {
 			case "server-error":

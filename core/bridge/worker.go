@@ -24,12 +24,14 @@ type outboxWorkers struct {
 	closed      bool
 	chats       map[int64]*chatWorker
 	readers     map[int64]bool
+	typists     map[int64]*userTyping
 	attempts    map[id.EventID]*sendAttempt
 	connections map[networkid.UserLoginID]uint64
 }
 
 func newOutboxWorkers() outboxWorkers {
 	return outboxWorkers{chats: make(map[int64]*chatWorker), readers: make(map[int64]bool),
+		typists:  make(map[int64]*userTyping),
 		attempts: make(map[id.EventID]*sendAttempt), connections: make(map[networkid.UserLoginID]uint64)}
 }
 
