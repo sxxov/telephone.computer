@@ -618,6 +618,46 @@ The core and server slices below need none of them.
 - **The notify pass had no shape for what is no chat's.** Slice 15's reminder had no host call (slice 6's is per
   chat), and `spaces-and-billing`'s slice 23 needs a join request that opens a Space. Answered by Design 4's notices,
   slice 23 (V2-493 in the core, V2-506 on iOS), which both producers use.
+- **Slice 25 (V2-492) parked: under `SENSITIVITY_CONTENT` the server cannot fill the push** (contracts engineer,
+  2026-12-12). The ticket's stop condition holds.
+  - The declaration passes. On branch `t3/v2-492-the-doorbell-s-schema-carries-a-network`, `Doorbell.push`
+    (`WebPush`: `body` bytes ≤ 8192, `content_encoding` ≤ 64, `crypto_key` ≤ 512, `encryption` ≤ 256, all CONTENT,
+    size rules only) passes `check:sensitivity` and gen. Gen emits `apiv1.WebPush_BodyMaxLen`, the one source
+    slice 26's `RelayBytesMax` would read.
+  - The write is refused. The content analyzer refuses every use of a content field in the server and `shared`,
+    with no place that allows one (`tools/lint/content/content.go#isRefused`; `server/chats/memories.go:82` leaves
+    `Memory.content` unset for that reason). A Doorbell is in no RPC, so no generated handler converts a
+    `shared/sensitive` value into it, and `MakeRelay` has no lawful way to set `push`. SECRET has one:
+    `lint.yml`'s `secret-fields` place, which would gain `server/push` (today only `server/identity`, which writes
+    `Doorbell.challenge`).
+  - "Off disk" reaches the class through the type, which confirms the security engineer's claim. On the server, CONTENT
+    travels as `sensitive.Media` or `sensitive.Text`. Only `content-path` packages (`server/ingest`, `server/llm`) may
+    reveal those (`tools/lint/sensitive/sensitive.go:37-38`), and `tools/lint/disk` holds exactly those packages off
+    disk. A SECRET is revealed in `secret-readers`, which no disk rule covers. The enforcement lasts only while the
+    push is still a sensitive value or sits in a content-path package. `server/push` is neither: it writes the
+    database, so it cannot join `content-path` as it stands.
+  - Redaction differs from the Done when. protoc-gen-go's `String()` prints every field. In Go, the content analyzer
+    refuses `String()` and every sink on a message that holds either class. `buf.gen.apps.yaml` generates no Swift
+    or Kotlin `Doorbell`, since the apps never decode it.
+  - Also for slice 27: `core.v1.WakeRequest.doorbell` (`lifecycle.proto:115`) is IDENTIFIER and unbounded. Its
+    comment still says it carries nothing of the push. Once the push rides in it, it holds content.
+  - Options, for the security engineer and the chief architect:
+    - (a) Keep CONTENT, and fill it in a content-path package.
+      - The contracts engineer adds a codegen emission: a generated constructor that builds `WebPush` from
+        `shared/sensitive` values. The content analyzer refuses the field's write even in content-path packages
+        (`isRefused` judges all of `server`), and generated code is not judged, so the analyzer stays untouched.
+      - Slice 26 splits the at-once ring into its own package in `content-path`, with no store import. It takes the
+        relay's `sensitive.Media` and `Text`, builds the doorbell through the constructor, and hands it to the
+        gateway's send. `MakeRelay` keeps the secret lookup and the content-free fallback outside it.
+      - The ruling must name that package as the constructor's only caller. Otherwise the reveal escapes the disk
+        rule.
+    - (b) SECRET, with `server/push` in `secret-fields`. No tool keeps it off disk on the server. That rests on
+      slice 26's test that no table holds the bytes, and in the core on slice 27's test that no file holds it.
+    - Recommendation: (a). It costs one codegen emission and a package split in slice 26, and it keeps both
+      properties under a tool rather than a test.
+  - Checked: `tools/lint/content/content.go`, `tools/lint/sensitive/sensitive.go`, `tools/lint/disk/disk.go`,
+    `tools/cmd/sensitivity`, `lint.yml`'s places, and `server/identity/challenges.go:67`, which writes
+    `Doorbell.challenge` under `secret-fields`.
 
 ## Slices
 
@@ -905,7 +945,10 @@ Each slice opens this file first.
       - Files:
         - `schema/core/v1/lifecycle.proto`: the process kind on `StartRequest` (app, extension), as a schema commit
           first, reviewed by the contracts engineer;
-        - `core/store/store.go`: `reconcileOutbox` leaves `store.Open` (`store.go:88`);
+        - `core/store/store.go`: `reconcileOutbox` leaves `store.Open` (`store.go:88`). The function that settles one
+          interrupted send (`sending`'s slice 6, V2-183: `settleInterruptedSends` and its one-row
+          `SettleInterruptedOutboxSend` in `core/store/outbox.go`) stays in `core/store`, since the per-chat workers
+          `core/bridge/bridge.go#Stop` waits for also settle through it (`sending`'s hand-off, 2026-12-11);
         - `core/lifecycle`: the app kind's `Start` runs it, before any network can answer; the extension kind's runs no
           recovery, no backfill queue, no disappearing-message loop, no `PostStart`, no windows pass and no setup
           report loop;
@@ -914,8 +957,8 @@ Each slice opens this file first.
         - tests.
       - Done: an extension-kind `Start` on a data directory where a send is claimed leaves it claimed; an app-kind
         `Start` marks it as today; an extension-kind `Start` starts none of the loops above. `mise run check`.
-      - Must not change: what recovery does (`sending`'s), the app's `Start` effect, or the Matrix side's `Start`,
-        which never recovers.
+      - Must not change: what recovery does (`sending`'s), where one interrupted send settles (`core/store`, which
+        `Stop` calls), the app's `Start` effect, or the Matrix side's `Start`, which never recovers.
     - **18b. One connection lock, and the app sees the extension's writes** (V2-339). core-engineer, Opus. Needs 18a,
       slices 8 and 9, and `linking`'s slice 6 (V2-176), which builds the bridge-restart method this reuses without the
       removal.
@@ -927,7 +970,10 @@ Each slice opens this file first.
           `Wake`; an extension `Wake` only tries for it, and without it connects nothing, waits up to a few seconds
           for due rows and posts them; a writing extension moves the generation;
         - the app's `Foreground`, finding the generation moved, restarts the bridge (V2-176's method) and wakes every
-          observer through one `core/store` method;
+          observer through one `core/store` method. The restart adds no wait or step for sends of its own:
+          `core/bridge/bridge.go#Stop` waits for the per-chat hand-overs after `br.Stop()` returns, a handed-over
+          send with no status is settled as recovery settles a kill, and the restarted bridge's wake hands over the
+          rest (`sending`'s hand-off, 2026-12-11);
         - RFC §5.8 items 2–3, in the same commit;
         - tests using two processes.
       - Done:

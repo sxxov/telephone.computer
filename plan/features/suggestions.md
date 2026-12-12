@@ -187,6 +187,22 @@ There is no conversation screen, so nothing draws them with data (`conversation`
 
 **What I would delete, redesign or stop doing.**
 
+- **Slice 6's pre-tenant bump leaves a gap for stale generation** (server-engineer, V2-379, 2026-12-11).
+  - `server/search/search.go:153` reads the epochs from control.db, then reads the tenant's memories at line 184.
+    After the control bump commits and before the tenant edit commits, a search can see the new epoch with the
+    old memory. `server/suggest/suggest.go:123` accepts those epochs even if `Put` runs after the tenant edit and
+    cache cleanup. If it writes earlier, the row is current during the edit. WAL readers can run during the tenant
+    write, so starting that write sooner leaves the gap too.
+  - Reproduced on real SQLite with the shipped `Searcher`, `BumpChat` and `Put`: bump, search, delete the memory,
+    then put the option. No cache row exists for the cleanup at the time of the delete. `Put` returned true.
+    The failing test is `docs/scratch/dispatch/handoff/V2-379-post-bump-race.patch`.
+  - `Expire` is restore-only today (`server/server.go:75`, `server/suggest/suggest.go:169`), so an ordinary
+    restart also does not supply the crash cleanup the ticket describes.
+  - Parked for the feature owner and chief architect to rule on the ordering. The invariant needs to stop an
+    epoch observed while the tenant change is in flight from authorizing a write, even after that change ends.
+    One design to evaluate is a durable in-progress invalidation checked by the cache, with a new epoch when the
+    tenant outcome is known and restart recovery. A second bump alone still permits writes during the gap.
+
 - **Slice 2's paid run misses judge_best and judge_mean, and the beyond-bundle cases explain it** (memory-ai-engineer,
   V2-376, 2026-12-10; branch t3/v2-376-the-suggestion-prompt-s-go-port-meets-v1, commit 791faab9d).
   - Run 20261209T165650Z (gpt-6-luna, prompt 72326086a663, dataset b89c6c6cd6bb, 135 cases). It passes schema 1,
@@ -223,6 +239,16 @@ There is no conversation screen, so nothing draws them with data (`conversation`
     re-recording, which slice 2 allows only if the runner requires the prompt revision to match. A run costs about
     US$0.03, and its numbers stay the no-tool baseline slice 3's run is compared with. Slice 2 and V2-376 say how;
     V2-376 is back to todo and resumes from its branch.
+- **Slice 2's paid run passes all 11 gates after the judge split** (V2-376, 2026-12-11, `83a615384`).
+  - Run 20261211T025416Z, gpt-6-luna, prompt 72326086a663, dataset b89c6c6cd6bb, 135 cases. The 123 cases
+    in the gated judge averages scored 0.943089 best and 0.888211 mean. The 12 beyond the bundle scored
+    0.229167 best and 0.222222 mean. v1's baseline averages all 135. The context_used gate measured zero cases.
+  - The run's ledger recorded US$0.038782, including US$0.021621 for the judge. Generation and search
+    cost 127.12 micro-USD per case and 42.69 per written suggestion. The total includes reserved cost
+    for one generation timeout and four judge timeouts. Both runs together recorded US$0.070327.
+  - The per-case numeric log is `docs/scratch/dispatch/V2-376-eval-run-2.log`. Slice 3 can use these scores for
+    the comparison when the search tool is added. To compare the same cases in future gates, retain each
+    baseline's numeric per-case results. The original v1 baseline contains only aggregates.
 - **Slice 1 (V2-369) kept v1's input shapes, so the caller quotes** (memory-ai-engineer, 2026-12-09).
   - `llm.ReplyOptionsInput` takes the target, the recent messages, the observed replies and the memories as
     `sensitive.Text`. Each message and memory arrives already quoted as `<message …>` or `<memory …>`, because v1's

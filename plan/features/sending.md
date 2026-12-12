@@ -268,6 +268,14 @@ As built on 2026-12-04, after V2-04's three slices and their follow-ups (d316dc1
       - A handler that never ends holds only its own chat's later sends, until the bridge stops. No timer of ours
         cuts it, since a cut would let the next send overtake one that may still land, which is this bug. Other
         chats are not held.
+    - Checked in V2-183 against the patched bridgev2. Full portal deletes call `DeleteRoom`. A merge of two mapped
+      portals emits a tombstone, then calls `DeleteRoom` for puppets only. The re-ID paths that delete a portal
+      without a Matrix room cannot have an app send. `RemoveMXID` callers request a puppets-only delete and
+      `removeMXID` leaves the portal context alive, so the handler still reports. A missing portal signals
+      `ErrNoPortal` before its ignored result; the recorded status still decides that send. The permanent-failure
+      fallback covers an ignored answer without a terminal callback.
+    - WhatsApp flow tests start serially. Parallel connector starts raced on process-wide `store.DeviceProps` and
+      libsignal logging in the race detector. Concurrent sends still run inside a single bridge in the order test.
 - **A claimed send that was never handed over is marked unknown after a kill.** A send is claimed before it is handed
   over (today it waits in `runInTurn`; after slice 6, behind its chat's earlier sends), so a process death in the wait makes a send the network never saw `UNKNOWN` and drops its
   file (`outbox.go:153`, `store/outbox.go:28`). Slice 12's `attempts` tells the two apart: a command with no dispatch

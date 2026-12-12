@@ -301,6 +301,9 @@ now links a second account by pairing code (6ad3027ed), which the two-account te
   - The core knows only whether the account was connected. bridgev2's `LogoutRemote` returns no error, and
     mautrix-whatsapp only logs a failed request. So the core answers `UNLINKED_HERE_ONLY` when the account's last
     bridge state was not `CONNECTED` as Unlink began.
+  - V2-175 review found that the last `CONNECTED` row gives the wrong answer in both directions.
+    `BACKFILLING` and WhatsApp's `wa-phone-offline` can still reach the network. Background parks a login without
+    changing its row. Unlink uses the bridge's live-state predicate and lifecycle hold, as the outbox does.
   - Known gap: a request lost while connected reads `UNLINKED`. Closing it needs bridgev2's interface to return the
     error, which is an upstream change (O-2). Slice 5's pull request text names it.
   - Settings' words for `UNLINKED_HERE_ONLY`, final now that the erase scope is ruled (everything of the account
@@ -308,6 +311,11 @@ now links a second account by pairing code (6ad3027ed), which the two-account te
     Remove it there too." `{network}` is the account's `network_name`, so no network branch is needed in an app.
     `settings-and-devices` draws it (its slice 5 and 6); the art director and the steward may tighten the words, not
     the claim.
+  - V2-175 built the two outcomes from the last recorded bridge state and erases the local device store after a
+    failed remote logout. Its two-account fake-phone flow lost the removed account's key and history bytes from
+    the network file and WAL while keeping the other account's group. A repeated unlink can finish a failed
+    network checkpoint even after the core account row is gone. The connected-state confirmation gap above
+    still needs an upstream result from LogoutRemote.
 - **Logout cannot empty the network file.**
   - bridgev2 has no delete for `ghost` rows, which hold contacts' names
     (`third_party/gen/maunium.net/go/mautrix/bridgev2/database/upgrades/00-latest.sql:72`).
