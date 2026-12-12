@@ -12,4 +12,10 @@ public enum CommandKind: Int32, CaseIterable, Hashable, Sendable, ProtoEnum {
     /// The user's read of a chat, up to the part its event names. It has no row of its own, and a chat holds at most one:
     /// a newer read replaces it, since the network is told only where the chat is read up to.
     case read = 2
+    /// The user's reaction to a message part, its emoji in its event. It has no row of its own until the network takes it,
+    /// and the timeline draws it as the user's meanwhile.
+    case react = 3
+    /// The user's taking back of their reaction to a message part, by the emoji its event names. The reaction it takes
+    /// back is found as it is handed over, so one still on its way is taken back once the network has it.
+    case unreact = 4
 }

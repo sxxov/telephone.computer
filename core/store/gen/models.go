@@ -103,6 +103,7 @@ type NotifySetting struct {
 }
 
 type Outbox struct {
+	Seq          int64
 	CommandID    string
 	ChatID       int64
 	MessageRowid sql.NullInt64

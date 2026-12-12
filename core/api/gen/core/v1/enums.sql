@@ -87,7 +87,7 @@ CHECK (<column> IN ('not_allowed', 'too_old', 'too_long') /* enum core.v1.EditRe
 CHECK (<column> IN ('not_allowed', 'too_old') /* enum core.v1.DeleteRefusal */)
 
 -- core.v1.CommandKind
-CHECK (<column> IN ('send', 'read') /* enum core.v1.CommandKind */)
+CHECK (<column> IN ('send', 'read', 'react', 'unreact') /* enum core.v1.CommandKind */)
 
 -- core.v1.SignInProvider
 CHECK (<column> IN ('apple', 'google', 'dev') /* enum core.v1.SignInProvider */)
