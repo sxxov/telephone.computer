@@ -693,6 +693,41 @@ The core and server slices below need none of them.
   - Not covered: a doorbell `Wake` (slice 5 reruns the test with one), the windows pass (no server in the core), and a
     notify pass that posts (slice 8).
   - It needed `core/harness/footprint`, a third process runner (proposal 0042).
+- **Slice 18a (V2-332): what the extension's `Start` skips beyond the ruling's list** (decided, 2026-12-12).
+  - `SweepStaged`: it deletes every staged file no send names, so it would take a file the live app has staged and
+    not yet queued.
+  - `dropUnownedNetworkFile`: with no account in core.sqlite, it removes the network file, so it would remove the file
+    a link in progress in the app is writing.
+  - `TakeLeftoverToken`: over a missing core.sqlite it deletes the keychain's session token, and the extension
+    makes no windows that could sign it out.
+  - So "takes and changes nothing of the app's" is the rule, as RFC §5.6 now says.
+  - The bridge uses bridgev2's own `Bridge.Background`, the switch `RunOnce` sets. Beyond the disappearing-message
+    loop and `PostStart`, it also skips the split-portal migration and unknown-room cleanup, both the app's to run.
+    The core skips its own `RunBackfillQueue` and `RunHistory` too.
+  - No setup report loop exists yet (`Setup` is unimplemented), so `first-run`'s builder adds it on the app's side
+    only.
+  - The extension's core makes no memory windows, so `LoadSync` answers `ErrNoServer` there. A later slice that needs
+    our server in the extension (none does today) must make the client without the windows.
+  - Open for slice 19: in background mode a chat the extension's bridge creates gets no forward backfill
+    (`bridgev2/portal.go:5770`). Once its room exists, the app's core never runs that first backfill, so a chat first
+    met in the extension shows only what arrived. The backfill queue may catch up later. Slice 19 should check this on
+    the device and say whether the extension must not create chats.
+  - Open for slice 19: in background mode WhatsApp's connector fills no LID cache, and `migrateToLIDDMs` fails
+    unless the app has already run it (`mautrix-whatsapp/pkg/connector/connector.go:150`, `lidmigrate.go:171`). The
+    app always starts first, so the KV flag is set, but a WhatsApp upgrade that adds a migration would fail the
+    extension's `Start` until the app has run.
+  - Decided (review, 2026-12-12): an extension `Start` over a directory with no core.sqlite fails, creating nothing.
+    Had it created the file, the app's next `Start` would have read it as an existing install and kept the leftover
+    session token.
+  - To card before slice 19 (review's proposal; the ticket said not to change `Wake`): in the extension's core a
+    doorbell `Wake` still calls `releaseOutbox`, and a refresh still calls `wakeProvedOutboxes`. Once the account is
+    Connected and not parked, the outbox lets its waiting sends go (`core/bridge/outbox.go#isLetGo`), so the
+    extension would dispatch the app's sends, against "the extension never sends". An app cold start during that
+    dispatch would then reconcile a send still in flight. Fix: in the extension's core, `Wake` holds the outbox and
+    never releases it, with a test that a doorbell `Wake` leaves a waiting send pending.
+  - The apps' generated enums are closed (codegen allows `optional` only on a message), so both apps name
+    `ProcessKind.APP` at Start. "Unset reads as the app" holds only on the wire and for Go callers. Slice 19's
+    extension passes `.extension`.
 
 ## Slices
 

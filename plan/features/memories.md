@@ -276,6 +276,12 @@ below say so, and the rest is unchanged.
 
 ## What is wrong
 
+- **Slice 9 reads marks through `ListMarked`, not `ListCitingMemories` (V2-349, server-engineer, 2026-12-12,
+  decided).** `ListCitingMemories` answers memory ids of every citing memory, inactive ones too, which `DeleteSource`
+  and `BySources` need, so a sibling query answers the message ids an active memory cites (`citations_message` indexes
+  it). For slice 10: only an answer with a summary says anything about marks. A summary whose `marked` is empty clears
+  the window's marks; a pending answer with no summary (`wait_ms` 0, or a run still going) leaves them as they are.
+  `RememberResponse` carries no summary: there slice 10 marks from its `memories`, as the Design says.
 - **Slice 24's validating backend stand-in needs a boundary ruling (V2-346, server-engineer, 2026-12-12).** The
   ticket's test-first step has `core/harness/backend` run `protovalidate.Validate` on an upload, as `server/api` does,
   so the core's tests meet the server's door. The `validation` rule (`tools/lint/validation`, paths: every product
