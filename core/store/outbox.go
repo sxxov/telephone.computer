@@ -23,9 +23,9 @@ func IsInOutbox(status corev1.MessageStatus) bool {
 
 // reconcileOutbox settles each send the outbox still held as the file opened (RFC §5.6). One whose hand-over had begun
 // becomes unknown, since the process died before the network's answer was written: it lets it go, as no hand-over of
-// the last process can answer this one, and its row names its staged file no more; the bridge deletes the file as it
-// starts. One claimed but never handed over waits for its account to connect, as a send that found its account not
-// connected does, and goes at the next wake.
+// the last process can answer this one, and its row keeps naming its staged file, for the user's Retry. One claimed
+// but never handed over waits for its account to connect, as a send that found its account not connected does, and
+// goes at the next wake.
 func (s *Store) reconcileOutbox(ctx context.Context) error {
 	return s.Write(ctx, func(q *coredb.Queries) error {
 		return settleInterruptedSends(ctx, q, 1, math.MaxInt64)
@@ -47,11 +47,6 @@ func settleInterruptedSends(ctx context.Context, q *coredb.Queries, first, last 
 	}
 	if err := q.MarkInterruptedSends(ctx, coredb.MarkInterruptedSendsParams{
 		Unknown: corev1.MessageStatus_MESSAGE_STATUS_UNKNOWN, Pending: pending, FirstRow: first, LastRow: last,
-	}); err != nil {
-		return err
-	}
-	if err := q.UnnameInterruptedSends(ctx, coredb.UnnameInterruptedSendsParams{
-		Waiting: waiting, FirstRow: first, LastRow: last,
 	}); err != nil {
 		return err
 	}

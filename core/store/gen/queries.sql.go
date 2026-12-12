@@ -506,18 +506,15 @@ func (q *Queries) FindAccount(ctx context.Context, arg FindAccountParams) (Accou
 const findNextChatSend = `-- name: FindNextChatSend :one
 SELECT m.rowid, m.sort_ts, m.text, m.media_json, m.reply_to, m.reply_to_part, o.command_id
 FROM outbox AS o JOIN message AS m ON m.rowid = o.message_rowid
-WHERE o.chat_id = ?1 AND o.message_rowid > CAST(?2 AS INTEGER)
-  AND (o.state = ?3 OR (o.state = ?4 AND o.message_rowid >= ?5))
+WHERE o.chat_id = ?1 AND (o.state = ?2 OR (o.state = ?3 AND o.attempts = 0))
 ORDER BY o.message_rowid
 LIMIT 1
 `
 
 type FindNextChatSendParams struct {
-	ChatID       int64
-	AfterRow     int64
-	Waiting      core.MessageStatus
-	Pending      core.MessageStatus
-	FirstPending sql.NullInt64
+	ChatID  int64
+	Waiting core.MessageStatus
+	Pending core.MessageStatus
 }
 
 type FindNextChatSendRow struct {
@@ -530,15 +527,12 @@ type FindNextChatSendRow struct {
 	CommandID   string
 }
 
-// FindNextChatSend skips pending claims left by an earlier worker whose outcome could not be written.
+// FindNextChatSend returns a chat's first send to hand over, in the order they were written: one waiting, or one
+// pending that no hand-over has begun. A pending send whose hand-over began is the network's to answer, even one whose
+// outcome could not be written, so a worker never hands it over twice; a send the user retries is pending with none
+// begun, so it goes next, whatever its place among the chat's other sends.
 func (q *Queries) FindNextChatSend(ctx context.Context, arg FindNextChatSendParams) (FindNextChatSendRow, error) {
-	row := q.db.QueryRowContext(ctx, findNextChatSend,
-		arg.ChatID,
-		arg.AfterRow,
-		arg.Waiting,
-		arg.Pending,
-		arg.FirstPending,
-	)
+	row := q.db.QueryRowContext(ctx, findNextChatSend, arg.ChatID, arg.Waiting, arg.Pending)
 	var i FindNextChatSendRow
 	err := row.Scan(
 		&i.Rowid,
@@ -1138,14 +1132,21 @@ func (q *Queries) ListChatReceipts(ctx context.Context, chatID int64) ([]Receipt
 }
 
 const listChatStagedSends = `-- name: ListChatStagedSends :many
-SELECT m.media_json FROM outbox AS o JOIN message AS m ON m.rowid = o.message_rowid
-WHERE o.chat_id = ?1 AND m.media_json <> ''
+SELECT m.media_json FROM message AS m
+WHERE m.chat_id = ?1 AND m.source_id IS NULL AND m.media_json <> ''
+  AND (m.status IN (?2, ?3) OR m.rowid IN (SELECT o.message_rowid FROM outbox AS o))
 `
 
-// ListChatStagedSends is ListStagedSends for one chat's sends, read in the chat's erase: the erase cascades their
-// outbox rows, and their staged files go once it commits.
-func (q *Queries) ListChatStagedSends(ctx context.Context, chatID int64) ([]string, error) {
-	rows, err := q.db.QueryContext(ctx, listChatStagedSends, chatID)
+type ListChatStagedSendsParams struct {
+	ChatID  int64
+	Failed  core.MessageStatus
+	Unknown core.MessageStatus
+}
+
+// ListChatStagedSends is ListStagedSends for one chat's sends, read in the chat's erase: the erase deletes their rows
+// and cascades their outbox rows, and their staged files go once it commits.
+func (q *Queries) ListChatStagedSends(ctx context.Context, arg ListChatStagedSendsParams) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, listChatStagedSends, arg.ChatID, arg.Failed, arg.Unknown)
 	if err != nil {
 		return nil, err
 	}
@@ -1962,12 +1963,21 @@ func (q *Queries) ListSenderNames(ctx context.Context, arg ListSenderNamesParams
 }
 
 const listStagedSends = `-- name: ListStagedSends :many
-SELECT media_json FROM message WHERE rowid IN (SELECT message_rowid FROM outbox) AND media_json <> ''
+SELECT media_json FROM message
+WHERE source_id IS NULL AND media_json <> ''
+  AND (status IN (?1, ?2) OR rowid IN (SELECT message_rowid FROM outbox))
 `
 
-// ListStagedSends returns the media of the sends in the outbox that have media, each naming its staged file.
-func (q *Queries) ListStagedSends(ctx context.Context) ([]string, error) {
-	rows, err := q.db.QueryContext(ctx, listStagedSends)
+type ListStagedSendsParams struct {
+	Failed  core.MessageStatus
+	Unknown core.MessageStatus
+}
+
+// ListStagedSends returns the media of the sends that name a staged file: each in the outbox, and each the user can
+// Retry (store.ReadRetryableStatuses), which the outbox let go with its file. None of them has a network id, so the
+// read walks message_unsent alone.
+func (q *Queries) ListStagedSends(ctx context.Context, arg ListStagedSendsParams) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, listStagedSends, arg.Failed, arg.Unknown)
 	if err != nil {
 		return nil, err
 	}
@@ -2930,6 +2940,42 @@ func (q *Queries) RetryFailedUploads(ctx context.Context, now int64) error {
 	return err
 }
 
+const retrySend = `-- name: RetrySend :one
+UPDATE message SET status = ?1, failure = ''
+WHERE rowid = ?2 AND status IN (?3, ?4) AND command_id IS NOT NULL
+  AND CASE WHEN media_json = '' THEN 1 WHEN json_valid(media_json) THEN json_extract(media_json, '$.url') IS NOT NULL
+    ELSE 0 END
+RETURNING chat_id, CAST(command_id AS TEXT) AS command_id
+`
+
+type RetrySendParams struct {
+	Status  core.MessageStatus
+	Rowid   int64
+	Failed  core.MessageStatus
+	Unknown core.MessageStatus
+}
+
+type RetrySendRow struct {
+	ChatID    int64
+	CommandID string
+}
+
+// RetrySend sets a send from this device the user retries in status, pending or waiting, as the outbox claims it
+// again: one the network refused temporarily, or one whose hand-over was cut off before the network answered, under the
+// command id it was first sent under and with the staged file its media still names, if it has media. It returns the
+// send's chat and command id; any other row is left as it is, and none is returned.
+func (q *Queries) RetrySend(ctx context.Context, arg RetrySendParams) (RetrySendRow, error) {
+	row := q.db.QueryRowContext(ctx, retrySend,
+		arg.Status,
+		arg.Rowid,
+		arg.Failed,
+		arg.Unknown,
+	)
+	var i RetrySendRow
+	err := row.Scan(&i.ChatID, &i.CommandID)
+	return i, err
+}
+
 const rewritePart = `-- name: RewritePart :exec
 UPDATE message SET kind = ?1, text = ?2, markup = ?3, media_json = ?4
 WHERE chat_id = ?5 AND source_id = ?6 AND part = ?7
@@ -3051,21 +3097,6 @@ func (q *Queries) SearchRebuildRows(ctx context.Context, arg SearchRebuildRowsPa
 		return nil, err
 	}
 	return items, nil
-}
-
-const sendHoldsFile = `-- name: SendHoldsFile :one
-SELECT EXISTS (
-    SELECT 1 FROM outbox JOIN message ON message.rowid = outbox.message_rowid
-    WHERE message.media_json <> '' AND json_extract(message.media_json, '$.url') = ?1
-)
-`
-
-// SendHoldsFile is whether a send in the outbox names the staged file of the content URI url.
-func (q *Queries) SendHoldsFile(ctx context.Context, url string) (bool, error) {
-	row := q.db.QueryRowContext(ctx, sendHoldsFile, url)
-	var exists bool
-	err := row.Scan(&exists)
-	return exists, err
 }
 
 const sendMedia = `-- name: SendMedia :one
@@ -3375,27 +3406,6 @@ func (q *Queries) StartPlan(ctx context.Context, arg StartPlanParams) error {
 	return err
 }
 
-const unnameInterruptedSends = `-- name: UnnameInterruptedSends :exec
-UPDATE message SET media_json = json_remove(media_json, '$.url')
-WHERE rowid IN (
-    SELECT message_rowid FROM outbox
-    WHERE message_rowid BETWEEN CAST(?1 AS INTEGER) AND CAST(?2 AS INTEGER) AND state <> ?3
-  ) AND media_json <> ''
-`
-
-type UnnameInterruptedSendsParams struct {
-	FirstRow int64
-	LastRow  int64
-	Waiting  core.MessageStatus
-}
-
-// UnnameInterruptedSends takes the content URI of its staged file out of the media of each send ReleaseInterruptedSends
-// is to let go, as UnnameSendFile does for one send: the bridge deletes the files no send names as it starts.
-func (q *Queries) UnnameInterruptedSends(ctx context.Context, arg UnnameInterruptedSendsParams) error {
-	_, err := q.db.ExecContext(ctx, unnameInterruptedSends, arg.FirstRow, arg.LastRow, arg.Waiting)
-	return err
-}
-
 const unnameSendFile = `-- name: UnnameSendFile :exec
 UPDATE message SET media_json = CASE WHEN json_valid(media_json) THEN json_remove(media_json, '$.url') ELSE '' END
 WHERE rowid = ? AND media_json <> ''
@@ -3576,28 +3586,19 @@ func (q *Queries) UpsertReceipt(ctx context.Context, arg UpsertReceiptParams) er
 }
 
 const waitQueuedChatSends = `-- name: WaitQueuedChatSends :exec
-UPDATE outbox SET state = ?1
-WHERE chat_id = ?2 AND message_rowid > CAST(?3 AS INTEGER) AND message_rowid >= ?4
-  AND state = ?5
+UPDATE outbox SET state = ?1 WHERE chat_id = ?2 AND state = ?3 AND attempts = 0
 `
 
 type WaitQueuedChatSendsParams struct {
-	Waiting      core.MessageStatus
-	ChatID       int64
-	AfterRow     int64
-	FirstPending sql.NullInt64
-	Pending      core.MessageStatus
+	Waiting core.MessageStatus
+	ChatID  int64
+	Pending core.MessageStatus
 }
 
-// WaitQueuedChatSends moves the worker's unstarted claims to the next wake without touching earlier attempts.
+// WaitQueuedChatSends moves a chat's claims that no hand-over has begun to the next wake, leaving those begun to their
+// answers.
 func (q *Queries) WaitQueuedChatSends(ctx context.Context, arg WaitQueuedChatSendsParams) error {
-	_, err := q.db.ExecContext(ctx, waitQueuedChatSends,
-		arg.Waiting,
-		arg.ChatID,
-		arg.AfterRow,
-		arg.FirstPending,
-		arg.Pending,
-	)
+	_, err := q.db.ExecContext(ctx, waitQueuedChatSends, arg.Waiting, arg.ChatID, arg.Pending)
 	return err
 }
 

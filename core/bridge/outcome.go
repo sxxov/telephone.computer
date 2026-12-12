@@ -23,7 +23,8 @@ var errUnnamedSend = errors.New("bridgev2 named no part for a send the network t
 // network's message and part ids, from the event id bridgev2 names its part by, the one this side generates for it
 // (outgoing_message_re_id), and is sent. One it refused fails, temporarily or for good, with the reason's code alone
 // (sanitizeReason): the status's message and error can quote the network's text. Either answer lets the send go from
-// the outbox, and it returns the name of the send's staged file, or "", to delete once the write commits. One that
+// the outbox. A send sent or failed for good returns the name of its staged file, or "", to delete once the write
+// commits; one failed temporarily keeps its file, named by its row, for the user's Retry (RetryViaOutbox). One that
 // reached no network, as its login was not logged in, waits for the login to connect, unless the login is signed out:
 // writeSendOutcome then reports that it waits. Any other status changes nothing.
 func writeSendOutcome(ctx context.Context, q *coredb.Queries, sendID id.EventID, ms *bridgev2.MessageStatus,
@@ -75,6 +76,9 @@ func writeSendOutcome(ctx context.Context, q *coredb.Queries, sendID id.EventID,
 	if err := q.FailPart(ctx, coredb.FailPartParams{Status: failed, Failure: string(sanitizeReason(ms.ErrorReason)),
 		Rowid: send.Rowid, ChatID: send.ChatID, Pending: pending, Waiting: waiting}); err != nil {
 		return "", false, err
+	}
+	if store.IsRetryable(failed) {
+		return "", false, q.ReleaseSend(ctx, send.Rowid)
 	}
 	staged, err = releaseFromOutbox(ctx, q, send.Rowid)
 	return staged, false, err

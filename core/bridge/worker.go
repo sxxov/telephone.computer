@@ -33,11 +33,9 @@ func newOutboxWorkers() outboxWorkers {
 }
 
 type chatWorker struct {
-	chat  int64
-	login networkid.UserLoginID
-	// A pending row from an earlier worker can already have reached the network.
-	firstPending sql.NullInt64
-	attempt      *sendAttempt
+	chat    int64
+	login   networkid.UserLoginID
+	attempt *sendAttempt
 }
 
 type workerSendResult int
@@ -93,12 +91,11 @@ func (c *Connector) wakeOutboxWorkers(ctx context.Context, login networkid.UserL
 }
 
 func (c *Connector) sendChat(ctx context.Context, worker *chatWorker) {
-	for after := int64(0); ; {
-		send, attempt := c.takeChatSend(ctx, worker, after)
+	for {
+		send, attempt := c.takeChatSend(ctx, worker)
 		if attempt == nil {
 			return
 		}
-		after = send.Rowid
 		result := c.sendClaim(ctx, worker.chat, send, attempt)
 		c.workers.Lock()
 		delete(c.workers.attempts, id.EventID(send.CommandID))
@@ -108,7 +105,7 @@ func (c *Connector) sendChat(ctx context.Context, worker *chatWorker) {
 			return
 		}
 		if result == workerSendWaiting {
-			c.parkChatSends(ctx, worker, after)
+			c.parkChatSends(ctx, worker)
 			// A connection may have reported success before the refusal's waiting status committed.
 			if !c.workers.closed && c.holds.isLetGo(worker.login) &&
 				c.workers.connections[worker.login] != attempt.connected {
@@ -121,7 +118,7 @@ func (c *Connector) sendChat(ctx context.Context, worker *chatWorker) {
 	}
 }
 
-func (c *Connector) takeChatSend(ctx context.Context, worker *chatWorker, after int64) (
+func (c *Connector) takeChatSend(ctx context.Context, worker *chatWorker) (
 	coredb.FindNextChatSendRow, *sendAttempt,
 ) {
 	c.workers.Lock()
@@ -131,13 +128,13 @@ func (c *Connector) takeChatSend(ctx context.Context, worker *chatWorker, after 
 		return send, nil
 	}
 	if c.workers.closed || c.holds.isHeld(worker.login) {
-		c.parkChatSends(ctx, worker, after)
+		c.parkChatSends(ctx, worker)
 		return send, nil
 	}
 	pending, waiting := store.ReadOutboxStatuses()
 	err := c.store.Write(ctx, func(q *coredb.Queries) (err error) {
-		send, err = q.FindNextChatSend(ctx, coredb.FindNextChatSendParams{ChatID: worker.chat,
-			AfterRow: after, FirstPending: worker.firstPending, Pending: pending, Waiting: waiting})
+		send, err = q.FindNextChatSend(ctx, coredb.FindNextChatSendParams{ChatID: worker.chat, Pending: pending,
+			Waiting: waiting})
 		if err != nil {
 			return err
 		}
@@ -147,7 +144,7 @@ func (c *Connector) takeChatSend(ctx context.Context, worker *chatWorker, after 
 	if err != nil {
 		if !errors.Is(err, sql.ErrNoRows) {
 			c.log.ErrorContext(ctx, "a claimed send could not be picked up", logging.Attr.LogErrClass(err))
-			c.parkChatSends(ctx, worker, after)
+			c.parkChatSends(ctx, worker)
 		} else {
 			delete(c.workers.chats, worker.chat)
 		}
@@ -159,16 +156,13 @@ func (c *Connector) takeChatSend(ctx context.Context, worker *chatWorker, after 
 	return send, attempt
 }
 
-func (c *Connector) parkChatSends(ctx context.Context, worker *chatWorker, after int64) {
+func (c *Connector) parkChatSends(ctx context.Context, worker *chatWorker) {
 	delete(c.workers.chats, worker.chat)
-	if !worker.firstPending.Valid {
-		return
-	}
 	ctx = context.WithoutCancel(ctx)
 	pending, waiting := store.ReadOutboxStatuses()
 	err := c.write(ctx, "park sends", func(q *coredb.Queries) error {
-		return q.WaitQueuedChatSends(ctx, coredb.WaitQueuedChatSendsParams{ChatID: worker.chat,
-			AfterRow: after, FirstPending: worker.firstPending, Pending: pending, Waiting: waiting})
+		return q.WaitQueuedChatSends(ctx, coredb.WaitQueuedChatSendsParams{ChatID: worker.chat, Pending: pending,
+			Waiting: waiting})
 	})
 	if err != nil {
 		c.log.ErrorContext(ctx, "queued sends could not be parked", logging.Attr.LogErrClass(err))
@@ -236,23 +230,9 @@ func (c *Connector) settleClaim(ctx context.Context, rowid int64, result workerS
 		return result
 	}
 	ctx = context.WithoutCancel(ctx)
-	err := c.commitThenDeleteStaged(ctx, c.write, "settle send", func(q *coredb.Queries) ([]string, error) {
-		staged, err := readStagedName(ctx, q, rowid)
-		if errors.Is(err, sql.ErrNoRows) {
-			return nil, nil
-		}
-		if err != nil {
-			return nil, err
-		}
-		if err := store.SettleInterruptedOutboxSend(ctx, q, rowid); err != nil || staged == "" {
-			return nil, err
-		}
-		// A refusal can commit a waiting status before the worker hears about it.
-		held, err := q.SendHoldsFile(ctx, string(formatFileURI(staged)))
-		if err != nil || held {
-			return nil, err
-		}
-		return []string{staged}, nil
+	// An interrupted send keeps its staged file for the user's Retry, as one a kill interrupted does.
+	err := c.write(ctx, "settle send", func(q *coredb.Queries) error {
+		return store.SettleInterruptedOutboxSend(ctx, q, rowid)
 	})
 	if err != nil {
 		c.log.ErrorContext(ctx, "an interrupted send could not be settled", logging.Attr.LogErrClass(err))

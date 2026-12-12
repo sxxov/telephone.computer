@@ -835,11 +835,17 @@ func TestTheOutboxSendsOnlyARegularFileInItsMediaDirectory(t *testing.T) {
 	}
 }
 
-// Once a file send leaves the outbox, the network having taken or refused it, its staged file is deleted and its
-// row's media names no file: the row keeps the media's kind, name and size, and its URL is gone.
-func TestAFileSendLeavingTheOutboxDeletesItsStagedFile(t *testing.T) {
+// Once a file send leaves the outbox, the network having taken it or refused it for good, its staged file is deleted
+// and its row's media names no file: the row keeps the media's kind, name and size, and its URL is gone. One the
+// network refused temporarily keeps its file and its URL, for the user's Retry.
+func TestAFileSendLeavingTheOutboxDeletesItsStagedFileUnlessItCanBeRetried(t *testing.T) {
 	t.Parallel()
-	for name, refused := range map[string]bool{"the network takes it": false, "the network refuses it": true} {
+	for name, refusal := range map[string]error{
+		"the network takes it":            nil,
+		"the network refuses it for good": bridgev2.WrapErrorInStatus(errors.New("refused")).WithStatus(event.MessageStatusFail),
+		"the network refuses it for now":  errors.New("refused"),
+	} {
+		kept := refusal != nil && !errors.As(refusal, new(bridgev2.MessageStatus))
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			synctest.Test(t, func(t *testing.T) {
@@ -848,8 +854,8 @@ func TestAFileSendLeavingTheOutboxDeletesItsStagedFile(t *testing.T) {
 				n := &world{features: photos, media: media, send: func(*bridgev2.MatrixMessage) (
 					*bridgev2.MatrixMessageResponse, error,
 				) {
-					if refused {
-						return nil, errors.New("refused")
+					if refusal != nil {
+						return nil, refusal
 					}
 					return &bridgev2.MatrixMessageResponse{DB: &database.Message{ID: "s1", SenderID: me.Sender,
 						Timestamp: deriveEventTime(9)}}, nil
@@ -874,18 +880,21 @@ func TestAFileSendLeavingTheOutboxDeletesItsStagedFile(t *testing.T) {
 					t.Fatal(err)
 				}
 				synctest.Wait()
-				if left := listStagedFiles(t, media); len(left) != 0 {
+				left := listStagedFiles(t, media)
+				if kept && len(left) != 1 {
+					t.Errorf("the media directory holds %d files; want the send's kept", len(left))
+				} else if !kept && len(left) != 0 {
 					t.Errorf("the media directory holds %d files; want the send's gone", len(left))
 				}
 				if rows, err = b.readChatRows(t.Context(), dm); err != nil {
 					t.Fatal(err)
 				}
-				var kept event.MessageEventContent
+				var content event.MessageEventContent
 				last := rows.parts[len(rows.parts)-1]
-				if err := json.Unmarshal([]byte(last.MediaJson), &kept); err != nil || kept.URL != "" ||
-					kept.MsgType != event.MsgImage || kept.FileName != "photo.jpg" || kept.Info.Size != len(sink.Sentinel) {
-					t.Errorf("the row's media is %q, %v; want the photo's kind, name and size, naming no file",
-						last.MediaJson, err)
+				if err := json.Unmarshal([]byte(last.MediaJson), &content); err != nil || (content.URL != "") != kept ||
+					content.MsgType != event.MsgImage || content.FileName != "photo.jpg" || content.Info.Size != len(sink.Sentinel) {
+					t.Errorf("the row's media is %q, %v; want the photo's kind, name and size, naming its file %t",
+						last.MediaJson, err, kept)
 				}
 			})
 		})

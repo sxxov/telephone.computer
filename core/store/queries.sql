@@ -318,6 +318,17 @@ SELECT media_json FROM message WHERE rowid = ?;
 UPDATE message SET media_json = CASE WHEN json_valid(media_json) THEN json_remove(media_json, '$.url') ELSE '' END
 WHERE rowid = ? AND media_json <> '';
 
+-- RetrySend sets a send from this device the user retries in status, pending or waiting, as the outbox claims it
+-- again: one the network refused temporarily, or one whose hand-over was cut off before the network answered, under the
+-- command id it was first sent under and with the staged file its media still names, if it has media. It returns the
+-- send's chat and command id; any other row is left as it is, and none is returned.
+-- name: RetrySend :one
+UPDATE message SET status = @status, failure = ''
+WHERE rowid = @rowid AND status IN (@failed, @unknown) AND command_id IS NOT NULL
+  AND CASE WHEN media_json = '' THEN 1 WHEN json_valid(media_json) THEN json_extract(media_json, '$.url') IS NOT NULL
+    ELSE 0 END
+RETURNING chat_id, CAST(command_id AS TEXT) AS command_id;
+
 -- ReleaseSend lets a send go from the outbox: the network answered it, or bridgev2 took no action on it.
 -- name: ReleaseSend :exec
 DELETE FROM outbox WHERE message_rowid = CAST(@rowid AS INTEGER);
@@ -339,31 +350,20 @@ WHERE rowid IN (
     WHERE message_rowid BETWEEN CAST(@first_row AS INTEGER) AND CAST(@last_row AS INTEGER) AND state = @pending
   ) AND status = @pending;
 
--- UnnameInterruptedSends takes the content URI of its staged file out of the media of each send ReleaseInterruptedSends
--- is to let go, as UnnameSendFile does for one send: the bridge deletes the files no send names as it starts.
--- name: UnnameInterruptedSends :exec
-UPDATE message SET media_json = json_remove(media_json, '$.url')
-WHERE rowid IN (
-    SELECT message_rowid FROM outbox
-    WHERE message_rowid BETWEEN CAST(@first_row AS INTEGER) AND CAST(@last_row AS INTEGER) AND state <> @waiting
-  ) AND media_json <> '';
-
--- SendHoldsFile is whether a send in the outbox names the staged file of the content URI url.
--- name: SendHoldsFile :one
-SELECT EXISTS (
-    SELECT 1 FROM outbox JOIN message ON message.rowid = outbox.message_rowid
-    WHERE message.media_json <> '' AND json_extract(message.media_json, '$.url') = @url
-);
-
--- ListStagedSends returns the media of the sends in the outbox that have media, each naming its staged file.
+-- ListStagedSends returns the media of the sends that name a staged file: each in the outbox, and each the user can
+-- Retry (store.ReadRetryableStatuses), which the outbox let go with its file. None of them has a network id, so the
+-- read walks message_unsent alone.
 -- name: ListStagedSends :many
-SELECT media_json FROM message WHERE rowid IN (SELECT message_rowid FROM outbox) AND media_json <> '';
+SELECT media_json FROM message
+WHERE source_id IS NULL AND media_json <> ''
+  AND (status IN (@failed, @unknown) OR rowid IN (SELECT message_rowid FROM outbox));
 
--- ListChatStagedSends is ListStagedSends for one chat's sends, read in the chat's erase: the erase cascades their
--- outbox rows, and their staged files go once it commits.
+-- ListChatStagedSends is ListStagedSends for one chat's sends, read in the chat's erase: the erase deletes their rows
+-- and cascades their outbox rows, and their staged files go once it commits.
 -- name: ListChatStagedSends :many
-SELECT m.media_json FROM outbox AS o JOIN message AS m ON m.rowid = o.message_rowid
-WHERE o.chat_id = @chat_id AND m.media_json <> '';
+SELECT m.media_json FROM message AS m
+WHERE m.chat_id = @chat_id AND m.source_id IS NULL AND m.media_json <> ''
+  AND (m.status IN (@failed, @unknown) OR m.rowid IN (SELECT o.message_rowid FROM outbox AS o));
 
 -- ReleaseInterruptedSends lets go every send of the outbox but those waiting for their account to connect, once
 -- MarkInterruptedSends has marked what was being dispatched.
@@ -393,20 +393,21 @@ JOIN chat AS c ON c.id = o.chat_id
 JOIN account AS a ON a.id = c.account_id
 WHERE a.network = @network AND a.login_id = @login_id AND o.state = @waiting;
 
--- FindNextChatSend skips pending claims left by an earlier worker whose outcome could not be written.
+-- FindNextChatSend returns a chat's first send to hand over, in the order they were written: one waiting, or one
+-- pending that no hand-over has begun. A pending send whose hand-over began is the network's to answer, even one whose
+-- outcome could not be written, so a worker never hands it over twice; a send the user retries is pending with none
+-- begun, so it goes next, whatever its place among the chat's other sends.
 -- name: FindNextChatSend :one
 SELECT m.rowid, m.sort_ts, m.text, m.media_json, m.reply_to, m.reply_to_part, o.command_id
 FROM outbox AS o JOIN message AS m ON m.rowid = o.message_rowid
-WHERE o.chat_id = @chat_id AND o.message_rowid > CAST(@after_row AS INTEGER)
-  AND (o.state = @waiting OR (o.state = @pending AND o.message_rowid >= sqlc.narg(first_pending)))
+WHERE o.chat_id = @chat_id AND (o.state = @waiting OR (o.state = @pending AND o.attempts = 0))
 ORDER BY o.message_rowid
 LIMIT 1;
 
--- WaitQueuedChatSends moves the worker's unstarted claims to the next wake without touching earlier attempts.
+-- WaitQueuedChatSends moves a chat's claims that no hand-over has begun to the next wake, leaving those begun to their
+-- answers.
 -- name: WaitQueuedChatSends :exec
-UPDATE outbox SET state = @waiting
-WHERE chat_id = @chat_id AND message_rowid > CAST(@after_row AS INTEGER) AND message_rowid >= sqlc.narg(first_pending)
-  AND state = @pending;
+UPDATE outbox SET state = @waiting WHERE chat_id = @chat_id AND state = @pending AND attempts = 0;
 
 -- BeginSendHandOver commits its count before the hand-over starts, so recovery can tell a send the network may have
 -- from one it never saw.

@@ -39,13 +39,13 @@ type OutboxText struct {
 
 // OutboxFile is a file the user sends from this device: a photo, a video, an audio message or any other file. The
 // core stages it in the outbox's media directory (WriteStaged), and the outbox reads it from there each time it
-// dispatches the send (openStaged), so it stays there until the send leaves the outbox.
+// dispatches the send (openStaged), a Retry's included, so it stays there until the send is sent or fails for good.
 type OutboxFile struct {
 	// Kind is the message's: event.MsgImage, MsgVideo, MsgAudio or MsgFile.
 	Kind event.MessageType
 	// Staged is the file's name in the media directory, as WriteStaged made it. The send takes the file under a name of
-	// its own (takeStaged), which its row names, and the outbox deletes it once the send leaves the outbox, so a file
-	// goes with one send (errStagedTwice).
+	// its own (takeStaged), which its row names, and the outbox deletes it once the send is sent or fails for good, so a
+	// file goes with one send (errStagedTwice).
 	Staged string
 	// Name is the file's name as the chat shows it, and Mime its media type.
 	Name, Mime string
@@ -163,10 +163,7 @@ func (c *Connector) SendViaOutbox(ctx context.Context, chat int64, text OutboxTe
 		return 0, err
 	}
 	if pending, _ := store.ReadOutboxStatuses(); status == pending {
-		worker := c.startChatWorker(chat, login)
-		if !worker.firstPending.Valid {
-			worker.firstPending = sql.NullInt64{Int64: rowid, Valid: true}
-		}
+		c.startChatWorker(chat, login)
 	}
 	return rowid, nil
 }

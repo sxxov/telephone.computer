@@ -20,7 +20,6 @@ import (
 	corev1 "telephone.computer/core/api/gen/core/v1"
 	"telephone.computer/core/harness/network"
 	"telephone.computer/core/store"
-	coredb "telephone.computer/core/store/gen"
 	"telephone.computer/shared/harness/sink"
 )
 
@@ -129,22 +128,15 @@ func TestStoppingAnOutboxSettlesItsBackgroundedSendAndParksTheRest(t *testing.T)
 			t.Errorf("after stop, send statuses are %s and %s; want unknown and waiting",
 				rows.parts[1].Status, rows.parts[2].Status)
 		}
-		if err := b.store.Read(t.Context(), func(q *coredb.Queries) error {
-			staged, err := q.ListChatStagedSends(t.Context(), rows.chat.ID)
-			if len(staged) != 0 {
-				t.Error("the interrupted attachment is still claimed")
-			}
-			return err
-		}); err != nil {
-			t.Fatal(err)
-		}
-		if left := listStagedFiles(t, media); len(left) != 0 {
-			t.Errorf("the outbox has %d staged files after stopping; want none", len(left))
+		// The interrupted photo keeps its file for the user's Retry, and the late success, which no claim answers any
+		// more, takes neither the file nor the row.
+		if left := listStagedFiles(t, media); len(left) != 1 {
+			t.Errorf("the outbox has %d staged files after stopping; want the interrupted photo's", len(left))
 		}
 	})
 }
 
-func TestATombstonedChatsInterruptedSendLosesItsStagedFile(t *testing.T) {
+func TestATombstonedChatsInterruptedSendKeepsItsStagedFile(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		media := t.TempDir()
@@ -195,8 +187,8 @@ func TestATombstonedChatsInterruptedSendLosesItsStagedFile(t *testing.T) {
 		if err != nil || len(rows.parts) != 2 || rows.parts[1].Status != corev1.MessageStatus_MESSAGE_STATUS_UNKNOWN {
 			t.Fatalf("the interrupted photo did not settle as unknown (%v)", err)
 		}
-		if left := listStagedFiles(t, media); len(left) != 0 {
-			t.Errorf("the outbox has %d staged files after the tombstone; want none", len(left))
+		if left := listStagedFiles(t, media); len(left) != 1 {
+			t.Errorf("the outbox has %d staged files after the tombstone; want the photo's, kept for a Retry", len(left))
 		}
 	})
 }

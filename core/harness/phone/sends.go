@@ -31,6 +31,25 @@ func (s *Server) ListSends() []Send {
 	return sent
 }
 
+// RefuseNextSend has the fake refuse the next message a companion sends, answering it with the error code, as
+// WhatsApp's server answers a message it does not take: whatsmeow fails the send with ErrServerReturnedError, and
+// the bridge's connector reads the code as a temporary or a permanent failure. The fake keeps the message out of
+// ListSends and in ListRefusedSends.
+func (s *Server) RefuseNextSend(code int) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.refusals = append(s.refusals, code)
+}
+
+// ListRefusedSends is each message the fake refused (RefuseNextSend) since the last call, in the order it refused them.
+func (s *Server) ListRefusedSends() []Send {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	refused := s.refused
+	s.refused = nil
+	return refused
+}
+
 // HoldNextSend makes the next send show in ListSends while its acknowledgement waits for AnswerSend.
 func (s *Server) HoldNextSend() {
 	s.mu.Lock()
@@ -70,6 +89,14 @@ func (s *Server) acceptSend(open *session, node *waBinary.Node) (waBinary.Node, 
 		sent.Message = message
 	}
 	s.mu.Lock()
+	if len(s.refusals) > 0 {
+		code := s.refusals[0]
+		s.refusals = s.refusals[1:]
+		s.refused = append(s.refused, sent)
+		s.mu.Unlock()
+		return waBinary.Node{Tag: "ack", Attrs: waBinary.Attrs{"class": "message", "id": sent.ID, "t": formatNow(),
+			"error": strconv.Itoa(code)}}, nil
+	}
 	s.sends = append(s.sends, sent)
 	held := s.heldAck
 	at := formatNow()

@@ -20,6 +20,7 @@ import (
 	"maunium.net/go/mautrix/id"
 
 	corev1 "telephone.computer/core/api/gen/core/v1"
+	"telephone.computer/core/store"
 	coredb "telephone.computer/core/store/gen"
 	"telephone.computer/shared/canon"
 	"telephone.computer/shared/sensitive"
@@ -402,9 +403,12 @@ func (i *intent) DeleteRoom(ctx context.Context, room id.RoomID, puppetsOnly boo
 	return err
 }
 
-// readStagedNames returns the names of the staged files the chat's sends in the outbox hold.
+// readStagedNames returns the names of the staged files the chat's sends hold: those in the outbox, and those the user
+// can Retry.
 func readStagedNames(ctx context.Context, q *coredb.Queries, chat int64) ([]string, error) {
-	sends, err := q.ListChatStagedSends(ctx, chat)
+	failed, unknown := store.ReadRetryableStatuses()
+	sends, err := q.ListChatStagedSends(ctx, coredb.ListChatStagedSendsParams{ChatID: chat, Failed: failed,
+		Unknown: unknown})
 	if err != nil {
 		return nil, err
 	}

@@ -15,6 +15,7 @@ import (
 
 	"maunium.net/go/mautrix/id"
 
+	"telephone.computer/core/store"
 	coredb "telephone.computer/core/store/gen"
 	"telephone.computer/shared/digest"
 	"telephone.computer/shared/logging"
@@ -208,14 +209,15 @@ func (c *Connector) deleteStaged(ctx context.Context, names ...string) {
 	}
 }
 
-// SweepStaged deletes each file in the media directory that no send in the outbox names: one whose send the restart let
-// go (store's reconcileOutbox), and one staged for a send the process died before writing. The lifecycle calls it once
-// per core, as it starts and before any send can stage a file: a file the app stages before the core opens would go
-// too, and the app stages a file only to send it.
+// SweepStaged deletes each file in the media directory that no send names, of those in the outbox and those the user
+// can Retry (store.ReadRetryableStatuses): one whose send left the outbox and whose delete failed, and one staged for a
+// send the process died before writing. The lifecycle calls it once per core, as it starts and before any send can
+// stage a file: a file the app stages before the core opens would go too, and the app stages a file only to send it.
 func (c *Connector) SweepStaged(ctx context.Context) {
 	kept := map[string]bool{}
+	failed, unknown := store.ReadRetryableStatuses()
 	err := c.store.Read(ctx, func(q *coredb.Queries) error {
-		sends, err := q.ListStagedSends(ctx)
+		sends, err := q.ListStagedSends(ctx, coredb.ListStagedSendsParams{Failed: failed, Unknown: unknown})
 		for _, media := range sends {
 			name, decoded := parseStagedName(media)
 			kept[name], err = true, errors.Join(err, decoded)

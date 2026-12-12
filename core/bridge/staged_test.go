@@ -28,11 +28,11 @@ import (
 	"telephone.computer/shared/harness/sink"
 )
 
-// The sweep as a core starts again after its process died lets go the staged file of each send the reopened bridge
-// lets go: of one whose dispatch had begun when the process died, whose row then names no file, and any file no send
-// names, such as one staged for a send the process died before writing. A send waiting for its login to connect keeps
-// its file and its row's URL, and goes with them once it does.
-func TestTheSweepAfterADeathLetsGoTheFilesOfTheSendsItLetsGo(t *testing.T) {
+// The sweep as a core starts again after its process died deletes each file no send names, such as one staged for a
+// send the process died before writing. A send whose dispatch had begun when the process died is unknown, and keeps
+// its file and its row's URL for the user's Retry; a send waiting for its login to connect keeps them too, and goes
+// with them once it does.
+func TestTheSweepAfterADeathKeepsTheFilesOfTheSendsThatMayStillGo(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
 	media := filepath.Join(dir, "sending")
@@ -90,6 +90,7 @@ func TestTheSweepAfterADeathLetsGoTheFilesOfTheSendsItLetsGo(t *testing.T) {
 		t.Fatal(err)
 	}
 	waits := readSendStagedName(t, s, sends["waits.jpg"])
+	interrupted := readSendStagedName(t, s, sends["interrupted.jpg"])
 	b.bridge.Stop()
 	if err := s.Close(); err != nil {
 		t.Fatal(err)
@@ -103,10 +104,12 @@ func TestTheSweepAfterADeathLetsGoTheFilesOfTheSendsItLetsGo(t *testing.T) {
 		}
 	})
 	b.matrix.SweepStaged(t.Context())
-	if left := listStagedFiles(t, media); !slices.Equal(left, []string{waits}) {
-		t.Errorf("the media directory holds %q; want the waiting send's file alone", left)
+	kept := slices.Sorted(slices.Values([]string{waits, interrupted}))
+	if left := listStagedFiles(t, media); !slices.Equal(left, kept) {
+		t.Errorf("the media directory holds %q; want the waiting and the interrupted sends' files", left)
 	}
-	for name, want := range map[string]string{"waits.jpg": string(formatFileURI(waits)), "interrupted.jpg": ""} {
+	for name, want := range map[string]string{"waits.jpg": string(formatFileURI(waits)),
+		"interrupted.jpg": string(formatFileURI(interrupted))} {
 		if url := readSendURL(t, s, sends[name]); url != want {
 			t.Errorf("the %s send's row names %q; want %q", name, url, want)
 		}
@@ -381,7 +384,8 @@ func TestAStagedFileIsTakenByOneOfTwoRacingSends(t *testing.T) {
 }
 
 // A chat erased with a send still in the outbox takes the send's staged file with it at once, not at the next start:
-// the file holds the user's media, and the chat it was for is gone. Another chat's waiting send keeps its file.
+// the file holds the user's media, and the chat it was for is gone. So does a send the network refused temporarily,
+// which the outbox let go with its file kept for a Retry. Another chat's waiting send keeps its file.
 func TestAnErasedChatTakesItsSendsFiles(t *testing.T) {
 	t.Parallel()
 	media := t.TempDir()
@@ -415,6 +419,10 @@ func TestAnErasedChatTakesItsSendsFiles(t *testing.T) {
 		}
 		staged[key] = readSendStagedName(t, b.store, rowid)
 	}
+	failed := sendRefusedPhoto(t, b, dm)
+	if left := listStagedFiles(t, media); len(left) != 3 {
+		t.Fatalf("the media directory holds %d files before the erase; want the three photos'", len(left))
+	}
 	logged := b.errors.String()
 	erase := &simplevent.ChatDelete{EventMeta: makeEventMeta(dm, bridgev2.RemoteEventChatDelete, me, 3)}
 	if res := b.login.QueueRemoteEvent(erase); !res.Success {
@@ -427,9 +435,39 @@ func TestAnErasedChatTakesItsSendsFiles(t *testing.T) {
 		t.Fatalf("the erased chat reads back: %v", err)
 	}
 	if left := listStagedFiles(t, media); !slices.Equal(left, []string{staged[family]}) {
-		t.Errorf("the media directory holds %d files, the family's send's among them: %t; want that file alone",
-			len(left), slices.Contains(left, staged[family]))
+		t.Errorf("the media directory holds %d files, the family's send's among them: %t, the refused one's: %t; "+
+			"want the family's alone", len(left), slices.Contains(left, staged[family]), slices.Contains(left, failed))
 	}
+}
+
+// sendRefusedPhoto sends a photo to the chat key names that the network refuses temporarily, as writeSendOutcome writes
+// that answer, and returns its staged file's name.
+func sendRefusedPhoto(t *testing.T, b *bridged, key networkid.PortalKey) string {
+	rows, err := b.readChatRows(t.Context(), key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	name, fits, err := b.matrix.WriteStaged(bytes.NewReader([]byte(sink.Sentinel)))
+	if err != nil || !fits {
+		t.Fatal(err)
+	}
+	rowid, err := b.matrix.SendViaOutbox(t.Context(), rows.chat.ID, OutboxText{At: deriveEventTime(20),
+		File: &OutboxFile{Kind: event.MsgImage, Staged: name, Name: "refused.jpg", Mime: "image/jpeg"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	staged := readSendStagedName(t, b.store, rowid)
+	pending, waiting := store.ReadOutboxStatuses()
+	if err := b.store.Write(t.Context(), func(q *coredb.Queries) error {
+		if err := q.FailPart(t.Context(), coredb.FailPartParams{Status: corev1.MessageStatus_MESSAGE_STATUS_FAILED_RETRYABLE,
+			Rowid: rowid, ChatID: rows.chat.ID, Pending: pending, Waiting: waiting}); err != nil {
+			return err
+		}
+		return q.ReleaseSend(t.Context(), rowid)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	return staged
 }
 
 // A chat of a login bridgev2 deleted, as an unlink deletes it, leaves its rows to the account's erase, which deletes
