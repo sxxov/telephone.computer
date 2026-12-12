@@ -40,7 +40,7 @@ public final class CoreStart {
             try await lifecycle.start(
                 StartRequest(
                     dataDirectory: directory.path, serverUrl: build.server, device: device, identity: build.identity,
-                    devSignInKey: build.devSignInKey))
+                    devSignInKey: build.devSignInKey, process: .app))
         } catch {
             state = .failed(reason: error.localizedDescription)
             return

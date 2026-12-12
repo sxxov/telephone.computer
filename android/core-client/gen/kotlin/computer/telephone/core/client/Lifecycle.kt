@@ -5,6 +5,16 @@ package computer.telephone.core.client
 
 import java.time.Instant
 
+// ProcessKind names the process a core runs in. Two processes may open one data directory: on iOS the app and its
+// Notification Service Extension share the App Group's. Only the app's core settles the sends a dead process left
+// claimed, since a second core's settle would take a send the app is still dispatching, and only it runs the loops that
+// change what the app holds: the backfill queue, the disappearing-message loop and the memory windows.
+enum class ProcessKind(override val number: Int) : ProtoEnum {
+    APP(1),
+    // The iOS Notification Service Extension's: it reads what a doorbell brought and never sends.
+    EXTENSION(2),
+}
+
 // DevicePlatform names the app's platform. The core maps it to api.v1.Platform for server sign-in.
 enum class DevicePlatform(override val number: Int) : ProtoEnum {
     IOS(1),
@@ -39,8 +49,10 @@ data class StartRequest(
     val identity: ProviderClients? = null,
     // The local dev server's sign-in key. Only dev:* tasks set it.
     val devSignInKey: String = "",
+    // The process this core runs in. Left unset, it is the app's.
+    val process: ProcessKind,
 ) {
-    override fun toString(): String = "StartRequest(dataDirectory=[redacted], serverUrl=${serverUrl}, device=${device}, identity=${identity}, devSignInKey=[redacted])"
+    override fun toString(): String = "StartRequest(dataDirectory=[redacted], serverUrl=${serverUrl}, device=${device}, identity=${identity}, devSignInKey=[redacted], process=${process})"
 
     companion object : ProtoCodec<StartRequest> {
         override fun read(r: ProtoReader): StartRequest {
@@ -49,6 +61,7 @@ data class StartRequest(
             var device: DeviceDescription? = null
             var identity: ProviderClients? = null
             var devSignInKey = ""
+            var process: ProcessKind? = null
             while (true) {
                 val tag = r.next() ?: break
                 when (tag ushr 3) {
@@ -57,10 +70,11 @@ data class StartRequest(
                     3 -> device = r.message(DeviceDescription)
                     4 -> identity = r.message(ProviderClients)
                     5 -> devSignInKey = r.string()
+                    6 -> process = r.enumValue(ProcessKind.entries)
                     else -> r.skip(tag)
                 }
             }
-            return StartRequest(dataDirectory = dataDirectory, serverUrl = serverUrl, device = device, identity = identity, devSignInKey = devSignInKey)
+            return StartRequest(dataDirectory = dataDirectory, serverUrl = serverUrl, device = device, identity = identity, devSignInKey = devSignInKey, process = required(process, "core.v1.StartRequest.process"))
         }
 
         override fun write(w: ProtoWriter, value: StartRequest) {
@@ -69,6 +83,7 @@ data class StartRequest(
             value.device?.let { w.message(3, it, DeviceDescription) }
             value.identity?.let { w.message(4, it, ProviderClients) }
             w.string(5, value.devSignInKey)
+            w.enumValue(6, value.process)
         }
     }
 }

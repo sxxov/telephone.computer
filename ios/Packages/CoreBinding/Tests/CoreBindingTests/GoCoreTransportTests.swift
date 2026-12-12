@@ -17,7 +17,7 @@ func makeDeviceHost() -> FakePlatformHost {
 }
 
 @Test func startsTheCoreAndReceivesTheFirstSnapshot() async throws {
-    try await lifecycle.start(StartRequest(dataDirectory: NSTemporaryDirectory()))
+    try await lifecycle.start(StartRequest(dataDirectory: NSTemporaryDirectory(), process: .app))
     for try await update in core.observeTimeline(ObserveTimelineRequest(chatKey: "c", limit: 50)) {
         guard case .snapshot(let rows) = update else {
             Issue.record("the first update is not a snapshot")

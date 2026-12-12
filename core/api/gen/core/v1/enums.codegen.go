@@ -333,6 +333,18 @@ func (x Secret) Value() (driver.Value, error) { return storedValue(x, secretStor
 // Scan sets x from its stored name.
 func (x *Secret) Scan(src any) error { return scanStored(x, src, secretStored) }
 
+// processKindStored is each ProcessKind case's stored name, as the CHECK in enums.sql lists them.
+var processKindStored = map[ProcessKind]string{
+	ProcessKind_PROCESS_KIND_APP:       "app",
+	ProcessKind_PROCESS_KIND_EXTENSION: "extension",
+}
+
+// Value is x's stored name.
+func (x ProcessKind) Value() (driver.Value, error) { return storedValue(x, processKindStored) }
+
+// Scan sets x from its stored name.
+func (x *ProcessKind) Scan(src any) error { return scanStored(x, src, processKindStored) }
+
 // devicePlatformStored is each DevicePlatform case's stored name, as the CHECK in enums.sql lists them.
 var devicePlatformStored = map[DevicePlatform]string{
 	DevicePlatform_DEVICE_PLATFORM_IOS:     "ios",

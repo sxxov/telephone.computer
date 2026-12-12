@@ -65,6 +65,9 @@ CHECK (<column> IN ('not_on_network', 'unreachable') /* enum core.v1.StartChatRe
 -- core.v1.Secret
 CHECK (<column> IN ('session_token', 'session_provider') /* enum core.v1.Secret */)
 
+-- core.v1.ProcessKind
+CHECK (<column> IN ('app', 'extension') /* enum core.v1.ProcessKind */)
+
 -- core.v1.DevicePlatform
 CHECK (<column> IN ('ios', 'android') /* enum core.v1.DevicePlatform */)
 

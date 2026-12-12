@@ -57,6 +57,20 @@ message StartRequest {
   optional ProviderClients identity = 4;
   // The local dev server's sign-in key. Only dev:* tasks set it.
   string dev_sign_in_key = 5 [(privacy.v1.sensitivity) = SENSITIVITY_SECRET];
+  // The process this core runs in. Left unset, it is the app's.
+  ProcessKind process = 6;
+}
+
+// ProcessKind names the process a core runs in. Two processes may open one data directory: on iOS the app and its
+// Notification Service Extension share the App Group's. Only the app's core settles the sends a dead process left
+// claimed, since a second core's settle would take a send the app is still dispatching, and only it runs the loops that
+// change what the app holds: the backfill queue, the disappearing-message loop and the memory windows.
+enum ProcessKind {
+  // Read as the app's, so an app that names no process keeps the core it had.
+  PROCESS_KIND_UNSPECIFIED = 0;
+  PROCESS_KIND_APP = 1;
+  // The iOS Notification Service Extension's: it reads what a doorbell brought and never sends.
+  PROCESS_KIND_EXTENSION = 2;
 }
 
 // DeviceDescription is the platform and model the core maps to api.v1.DeviceDescription for server sign-in.

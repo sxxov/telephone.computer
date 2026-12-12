@@ -19,7 +19,7 @@ class FakeCoreAPITest {
     fun theLifecycleFakeFailsUntilAFunctionIsSet() =
         runTest {
             val fake = FakeLifecycleService()
-            assertFailsWith<CoreAPIException.Unimplemented> { fake.start(StartRequest()) }
+            assertFailsWith<CoreAPIException.Unimplemented> { fake.start(StartRequest(process = ProcessKind.APP)) }
             fake.onForeground = {}
             fake.foreground()
         }

@@ -5,6 +5,7 @@ import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
 import computer.telephone.core.client.BackgroundRequest
 import computer.telephone.core.client.FakeLifecycleService
+import computer.telephone.core.client.ProcessKind
 import computer.telephone.core.client.StartRequest
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -78,7 +79,7 @@ private class Rig(
 @OptIn(ExperimentalCoroutinesApi::class)
 private fun TestScope.startRig(): Rig {
     val rig = Rig(backgroundScope)
-    backgroundScope.launch { rig.calls.start(StartRequest()) }
+    backgroundScope.launch { rig.calls.start(StartRequest(process = ProcessKind.APP)) }
     runCurrent()
     rig.core.answer("start")
     runCurrent()
@@ -169,7 +170,7 @@ class LifecycleCallsTest {
     fun everythingWaitsForStartsAnswer() =
         runTest {
             val rig = Rig(backgroundScope)
-            backgroundScope.launch { rig.calls.start(StartRequest()) }
+            backgroundScope.launch { rig.calls.start(StartRequest(process = ProcessKind.APP)) }
             rig.process.moveTo(Lifecycle.State.STARTED)
             rig.process.moveTo(Lifecycle.State.CREATED)
             rig.calls.reportNetwork(null)
@@ -190,7 +191,7 @@ class LifecycleCallsTest {
     fun foregroundBeforeStartAnswersDropsTheBackgroundBeforeIt() =
         runTest {
             val rig = Rig(backgroundScope)
-            backgroundScope.launch { rig.calls.start(StartRequest()) }
+            backgroundScope.launch { rig.calls.start(StartRequest(process = ProcessKind.APP)) }
             rig.process.moveTo(Lifecycle.State.STARTED)
             rig.process.moveTo(Lifecycle.State.CREATED)
             rig.process.moveTo(Lifecycle.State.STARTED)
@@ -205,7 +206,7 @@ class LifecycleCallsTest {
         runTest {
             val rig = Rig(backgroundScope)
             rig.core.service.onStart = { throw IOException("start: the network bridge could not start") }
-            backgroundScope.launch { runCatching { rig.calls.start(StartRequest()) } }
+            backgroundScope.launch { runCatching { rig.calls.start(StartRequest(process = ProcessKind.APP)) } }
             rig.process.moveTo(Lifecycle.State.STARTED)
             rig.process.moveTo(Lifecycle.State.CREATED)
             rig.calls.reportNetwork(null)

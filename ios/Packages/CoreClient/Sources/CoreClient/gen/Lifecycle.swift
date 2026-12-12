@@ -3,6 +3,16 @@
 
 import Foundation
 
+/// ProcessKind names the process a core runs in. Two processes may open one data directory: on iOS the app and its
+/// Notification Service Extension share the App Group's. Only the app's core settles the sends a dead process left
+/// claimed, since a second core's settle would take a send the app is still dispatching, and only it runs the loops that
+/// change what the app holds: the backfill queue, the disappearing-message loop and the memory windows.
+public enum ProcessKind: Int32, CaseIterable, Hashable, Sendable, ProtoEnum {
+    case app = 1
+    /// The iOS Notification Service Extension's: it reads what a doorbell brought and never sends.
+    case `extension` = 2
+}
+
 /// DevicePlatform names the app's platform. The core maps it to api.v1.Platform for server sign-in.
 public enum DevicePlatform: Int32, CaseIterable, Hashable, Sendable, ProtoEnum {
     case ios = 1
@@ -37,13 +47,16 @@ public struct StartRequest: Hashable, Sendable {
     public var identity: ProviderClients?
     /// The local dev server's sign-in key. Only dev:* tasks set it.
     public var devSignInKey: String
+    /// The process this core runs in. Left unset, it is the app's.
+    public var process: ProcessKind
 
-    public init(dataDirectory: String = "", serverUrl: String = "", device: DeviceDescription? = nil, identity: ProviderClients? = nil, devSignInKey: String = "") {
+    public init(dataDirectory: String = "", serverUrl: String = "", device: DeviceDescription? = nil, identity: ProviderClients? = nil, devSignInKey: String = "", process: ProcessKind) {
         self.dataDirectory = dataDirectory
         self.serverUrl = serverUrl
         self.device = device
         self.identity = identity
         self.devSignInKey = devSignInKey
+        self.process = process
     }
 }
 
@@ -154,6 +167,7 @@ extension StartRequest: ProtoMessage {
         var device: DeviceDescription? = nil
         var identity: ProviderClients? = nil
         var devSignInKey: String = ""
+        var process: ProcessKind? = nil
         while let tag = try r.next() {
             switch tag.field {
             case 1: dataDirectory = try r.string()
@@ -161,10 +175,11 @@ extension StartRequest: ProtoMessage {
             case 3: device = try r.message(DeviceDescription.self)
             case 4: identity = try r.message(ProviderClients.self)
             case 5: devSignInKey = try r.string()
+            case 6: process = try r.enumValue(ProcessKind.self)
             default: try r.skip(tag.wire)
             }
         }
-        self.init(dataDirectory: dataDirectory, serverUrl: serverUrl, device: device, identity: identity, devSignInKey: devSignInKey)
+        self.init(dataDirectory: dataDirectory, serverUrl: serverUrl, device: device, identity: identity, devSignInKey: devSignInKey, process: try required(process, "core.v1.StartRequest.process"))
     }
 
     func write(to w: inout ProtoWriter) {
@@ -173,12 +188,13 @@ extension StartRequest: ProtoMessage {
         if let v = device { w.message(3, v) }
         if let v = identity { w.message(4, v) }
         w.string(5, devSignInKey)
+        w.enumValue(6, process)
     }
 }
 
 extension StartRequest: Redacting {
     public var customMirror: Mirror {
-        Mirror(self, children: ["dataDirectory": Redacted(), "serverUrl": serverUrl, "device": device as Any, "identity": identity as Any, "devSignInKey": Redacted()], displayStyle: .struct)
+        Mirror(self, children: ["dataDirectory": Redacted(), "serverUrl": serverUrl, "device": device as Any, "identity": identity as Any, "devSignInKey": Redacted(), "process": process], displayStyle: .struct)
     }
 }
 

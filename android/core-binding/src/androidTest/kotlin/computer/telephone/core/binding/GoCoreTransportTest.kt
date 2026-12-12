@@ -7,6 +7,7 @@ import computer.telephone.core.client.FakePlatformHost
 import computer.telephone.core.client.LifecycleServiceClient
 import computer.telephone.core.client.ObserveTimelineRequest
 import computer.telephone.core.client.Observed
+import computer.telephone.core.client.ProcessKind
 import computer.telephone.core.client.ReadTimeZoneResponse
 import computer.telephone.core.client.SendRequest
 import computer.telephone.core.client.StartRequest
@@ -33,7 +34,7 @@ class GoCoreTransportTest {
     @Test
     fun startsTheCoreAndReceivesTheFirstSnapshot() =
         runTest {
-            lifecycle.start(StartRequest(dataDirectory = dataDirectory))
+            lifecycle.start(StartRequest(process = ProcessKind.APP, dataDirectory = dataDirectory))
             core.observeTimeline(ObserveTimelineRequest(chatKey = "c", limit = 50)).test {
                 assertEquals(Observed.Snapshot(emptyList()), awaitItem())
                 cancelAndIgnoreRemainingEvents()

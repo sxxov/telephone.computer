@@ -2,6 +2,7 @@ package computer.telephone.app
 
 import computer.telephone.core.client.DeviceDescription
 import computer.telephone.core.client.DevicePlatform
+import computer.telephone.core.client.ProcessKind
 import computer.telephone.core.client.ProviderClients
 import computer.telephone.core.client.StartRequest
 import computer.telephone.feature.signin.SignInOffer
@@ -20,6 +21,7 @@ fun makeStartRequest(
     device = DeviceDescription(platform = DevicePlatform.ANDROID, model = model),
     identity = ProviderClients(googleWebClientId = googleWebClientId),
     devSignInKey = devSignInKey,
+    process = ProcessKind.APP,
 )
 
 // makeSignInOffer is what the sign-in screen offers, from the same configuration: "Sign in as dev" only where Start
