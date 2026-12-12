@@ -550,9 +550,11 @@ func (x *LinkFlow) GetDetail() string {
 type StartLinkRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The flow, as LinkFlows names it.
-	FlowKey       string `protobuf:"bytes,1,opt,name=flow_key,json=flowKey,proto3" json:"flow_key,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	FlowKey string `protobuf:"bytes,1,opt,name=flow_key,json=flowKey,proto3" json:"flow_key,omitempty"`
+	// The unlinked account this link replaces; empty for a new account.
+	RelinkAccountKey string `protobuf:"bytes,2,opt,name=relink_account_key,json=relinkAccountKey,proto3" json:"relink_account_key,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
 }
 
 func (x *StartLinkRequest) Reset() {
@@ -588,6 +590,13 @@ func (*StartLinkRequest) Descriptor() ([]byte, []int) {
 func (x *StartLinkRequest) GetFlowKey() string {
 	if x != nil {
 		return x.FlowKey
+	}
+	return ""
+}
+
+func (x *StartLinkRequest) GetRelinkAccountKey() string {
+	if x != nil {
+		return x.RelinkAccountKey
 	}
 	return ""
 }
@@ -2302,9 +2311,10 @@ const file_core_v1_account_proto_rawDesc = "" +
 	"\x03key\x18\x01 \x01(\tB\x04\x88\xb5\x18\x03R\x03key\x12'\n" +
 	"\fnetwork_name\x18\x02 \x01(\tB\x04\x88\xb5\x18\x03R\vnetworkName\x12\x18\n" +
 	"\x04name\x18\x03 \x01(\tB\x04\x88\xb5\x18\x03R\x04name\x12\x1c\n" +
-	"\x06detail\x18\x04 \x01(\tB\x04\x88\xb5\x18\x03R\x06detail\"3\n" +
+	"\x06detail\x18\x04 \x01(\tB\x04\x88\xb5\x18\x03R\x06detail\"g\n" +
 	"\x10StartLinkRequest\x12\x1f\n" +
-	"\bflow_key\x18\x01 \x01(\tB\x04\x88\xb5\x18\x03R\aflowKey\"4\n" +
+	"\bflow_key\x18\x01 \x01(\tB\x04\x88\xb5\x18\x03R\aflowKey\x122\n" +
+	"\x12relink_account_key\x18\x02 \x01(\tB\x04\x88\xb5\x18\x02R\x10relinkAccountKey\"4\n" +
 	"\x11StartLinkResponse\x12\x1f\n" +
 	"\blink_key\x18\x01 \x01(\tB\x04\x88\xb5\x18\x02R\alinkKey\"\x85\x01\n" +
 	"\x15SubmitLinkStepRequest\x12\x1f\n" +

@@ -156,22 +156,29 @@ data class LinkFlow(
 data class StartLinkRequest(
     // The flow, as LinkFlows names it.
     val flowKey: String = "",
+    // The unlinked account this link replaces; empty for a new account.
+    val relinkAccountKey: String = "",
 ) {
+    override fun toString(): String = "StartLinkRequest(flowKey=${flowKey}, relinkAccountKey=[redacted])"
+
     companion object : ProtoCodec<StartLinkRequest> {
         override fun read(r: ProtoReader): StartLinkRequest {
             var flowKey = ""
+            var relinkAccountKey = ""
             while (true) {
                 val tag = r.next() ?: break
                 when (tag ushr 3) {
                     1 -> flowKey = r.string()
+                    2 -> relinkAccountKey = r.string()
                     else -> r.skip(tag)
                 }
             }
-            return StartLinkRequest(flowKey = flowKey)
+            return StartLinkRequest(flowKey = flowKey, relinkAccountKey = relinkAccountKey)
         }
 
         override fun write(w: ProtoWriter, value: StartLinkRequest) {
             w.string(1, value.flowKey)
+            w.string(2, value.relinkAccountKey)
         }
     }
 }

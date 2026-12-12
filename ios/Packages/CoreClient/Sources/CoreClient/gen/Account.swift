@@ -117,9 +117,12 @@ public struct LinkFlow: Hashable, Sendable {
 public struct StartLinkRequest: Hashable, Sendable {
     /// The flow, as LinkFlows names it.
     public var flowKey: String
+    /// The unlinked account this link replaces; empty for a new account.
+    public var relinkAccountKey: String
 
-    public init(flowKey: String = "") {
+    public init(flowKey: String = "", relinkAccountKey: String = "") {
         self.flowKey = flowKey
+        self.relinkAccountKey = relinkAccountKey
     }
 }
 
@@ -560,17 +563,26 @@ extension LinkFlow: ProtoMessage {
 extension StartLinkRequest: ProtoMessage {
     init(proto r: inout ProtoReader) throws {
         var flowKey: String = ""
+        var relinkAccountKey: String = ""
         while let tag = try r.next() {
             switch tag.field {
             case 1: flowKey = try r.string()
+            case 2: relinkAccountKey = try r.string()
             default: try r.skip(tag.wire)
             }
         }
-        self.init(flowKey: flowKey)
+        self.init(flowKey: flowKey, relinkAccountKey: relinkAccountKey)
     }
 
     func write(to w: inout ProtoWriter) {
         w.string(1, flowKey)
+        w.string(2, relinkAccountKey)
+    }
+}
+
+extension StartLinkRequest: Redacting {
+    public var customMirror: Mirror {
+        Mirror(self, children: ["flowKey": flowKey, "relinkAccountKey": Redacted()], displayStyle: .struct)
     }
 }
 

@@ -52,6 +52,8 @@ message LinkFlow {
 message StartLinkRequest {
   // The flow, as LinkFlows names it.
   string flow_key = 1 [(privacy.v1.sensitivity) = SENSITIVITY_NONE];
+  // The unlinked account this link replaces; empty for a new account.
+  string relink_account_key = 2 [(privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER];
 }
 
 // StartLinkResponse names the new link, whose first step ObserveLink streams.
