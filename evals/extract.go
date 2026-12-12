@@ -86,6 +86,8 @@ type expectedEntry struct {
 
 func (c *extractCase) readHeader() *datasetHeader { return &c.datasetHeader }
 
+func (c *extractCase) countMessages() int { return len(c.Input.Messages) }
+
 // check holds what v1's ExtractCase narrowed: only an expectation of memories has calendar entries, and a remember
 // hint on a message worth keeping must end in a memory citing it.
 func (c *extractCase) check() error {

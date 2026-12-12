@@ -24,6 +24,8 @@ type replyabilityCase struct {
 
 func (c *replyabilityCase) readHeader() *datasetHeader { return &c.datasetHeader }
 
+func (c *replyabilityCase) countMessages() int { return len(c.Input.Messages) }
+
 // check holds what v1's ReplyabilityCase narrowed: the replyable targets are targets, once each.
 func (c *replyabilityCase) check() error {
 	seen := map[string]bool{}

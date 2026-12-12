@@ -55,6 +55,7 @@ type datasetHeader struct {
 type datasetCase interface {
 	readHeader() *datasetHeader
 	check() error
+	countMessages() int
 	run(ctx context.Context, models *llm.Gateway, call llm.Call) (map[string]gateGrade, *replyabilityConfusion)
 }
 

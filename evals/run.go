@@ -21,9 +21,12 @@ const (
 	tenant = "eval"
 )
 
-// spend is what one case's calls cost, as the gateway's ledger records it.
+// spend is what one case's calls cost, as the gateway's ledger records it, with the tokens that explain the cost: a
+// cached input token costs a tenth of an uncached one, and output, reasoning included, five times an input one.
 type spend struct {
-	micros, calls, unknown atomic.Int64
+	micros, calls, unknown                  atomic.Int64
+	inputTokens, cachedTokens, outputTokens atomic.Int64
+	reasoningTokens                         atomic.Int64
 }
 
 type spendKey struct{}
@@ -36,13 +39,19 @@ func runLedger(ctx context.Context, u llm.Usage) {
 	}
 	s.micros.Add(u.CostMicros)
 	s.calls.Add(1)
+	s.inputTokens.Add(u.InputTokens)
+	s.cachedTokens.Add(u.CachedTokens)
+	s.outputTokens.Add(u.OutputTokens)
+	s.reasoningTokens.Add(u.ReasoningTokens)
 	if !u.Known {
 		s.unknown.Add(1)
 	}
 }
 
 type gradedCase struct {
-	head      *datasetHeader
+	head *datasetHeader
+	// messages are the messages the case's call showed, which cost per 1,000 messages divides by.
+	messages  int
 	grades    map[string]gateGrade
 	confusion *replyabilityConfusion
 	spend     *spend
@@ -64,7 +73,7 @@ func runCases(ctx context.Context, models *llm.Gateway, runID string, cases []da
 }
 
 func runCase(ctx context.Context, models *llm.Gateway, runID string, c datasetCase) gradedCase {
-	r := gradedCase{head: c.readHeader(), spend: &spend{}}
+	r := gradedCase{head: c.readHeader(), messages: c.countMessages(), spend: &spend{}}
 	ctx, cancel := context.WithTimeout(context.WithValue(ctx, spendKey{}, r.spend), caseDeadline)
 	defer cancel()
 	r.grades, r.confusion = c.run(ctx, models, llm.Call{Tenant: tenant, Key: "eval." + runID + "." + r.head.ID})
@@ -92,6 +101,27 @@ func measureMetrics(records []gradedCase) map[string]float64 {
 	return metrics
 }
 
+// spendTotals is a run's spend, summed over its cases, and the messages its calls showed.
+type spendTotals struct {
+	micros, calls, unknown, inputTokens, cachedTokens, outputTokens, reasoningTokens, messages int64
+}
+
+func sumSpend(records []gradedCase) spendTotals {
+	var t spendTotals
+	for _, r := range records {
+		s := r.spend
+		t.micros += s.micros.Load()
+		t.calls += s.calls.Load()
+		t.unknown += s.unknown.Load()
+		t.inputTokens += s.inputTokens.Load()
+		t.cachedTokens += s.cachedTokens.Load()
+		t.outputTokens += s.outputTokens.Load()
+		t.reasoningTokens += s.reasoningTokens.Load()
+		t.messages += int64(r.messages)
+	}
+	return t
+}
+
 // summarizeRun writes the run: what it ran against what the baseline ran, each metric against its threshold, what it
 // cost, and each failed grade by case id and code. It holds no content.
 func summarizeRun(out io.Writer, task string, d dataset, b gateBar, records []gradedCase, verbose bool) bool {
@@ -103,11 +133,13 @@ func summarizeRun(out io.Writer, task string, d dataset, b gateBar, records []gr
 		say(out, "%s\n", l)
 		ok = ok && l.pass
 	}
-	var micros, calls, unknown int64
-	for _, r := range records {
-		micros, calls, unknown = micros+r.spend.micros.Load(), calls+r.spend.calls.Load(), unknown+r.spend.unknown.Load()
-	}
-	say(out, "cost US$%.6f for %d calls, %d with unknown usage\n", float64(micros)/1e6, calls, unknown)
+	t := sumSpend(records)
+	say(out, "cost US$%.6f for %d calls, %d with unknown usage\n", float64(t.micros)/1e6, t.calls, t.unknown)
+	perCase := func(n int64) float64 { return roundGateMetric(float64(n) / float64(max(len(records), 1))) }
+	say(out, "tokens per case: input %v (cached %v), output %v (reasoning %v)\n", perCase(t.inputTokens),
+		perCase(t.cachedTokens), perCase(t.outputTokens), perCase(t.reasoningTokens))
+	say(out, "cost per 1,000 messages shown: %v micro-USD over %d messages\n",
+		roundGateMetric(float64(t.micros)*1000/float64(max(t.messages, 1))), t.messages)
 	if verbose {
 		for _, lang := range llm.Languages {
 			metrics := measureMetrics(slices.DeleteFunc(slices.Clone(records), func(r gradedCase) bool { return r.head.Lang != lang }))
