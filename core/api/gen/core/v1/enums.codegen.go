@@ -405,6 +405,17 @@ func (x DeleteRefusal) Value() (driver.Value, error) { return storedValue(x, del
 // Scan sets x from its stored name.
 func (x *DeleteRefusal) Scan(src any) error { return scanStored(x, src, deleteRefusalStored) }
 
+// commandKindStored is each CommandKind case's stored name, as the CHECK in enums.sql lists them.
+var commandKindStored = map[CommandKind]string{
+	CommandKind_COMMAND_KIND_SEND: "send",
+}
+
+// Value is x's stored name.
+func (x CommandKind) Value() (driver.Value, error) { return storedValue(x, commandKindStored) }
+
+// Scan sets x from its stored name.
+func (x *CommandKind) Scan(src any) error { return scanStored(x, src, commandKindStored) }
+
 // signInProviderStored is each SignInProvider case's stored name, as the CHECK in enums.sql lists them.
 var signInProviderStored = map[SignInProvider]string{
 	SignInProvider_SIGN_IN_PROVIDER_APPLE:  "apple",

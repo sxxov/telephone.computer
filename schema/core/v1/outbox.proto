@@ -1,0 +1,14 @@
+syntax = "proto3";
+
+// What core.sqlite's outbox keeps of each command (RFC §5.4), which no app sends or reads: its stored names outlive
+// the binary that wrote them, so the schema holds them, as buf breaking holds the rest of the core API.
+package core.v1;
+
+// CommandKind is what a command of the outbox asks of its network, as the user did it in a chat. A new kind brings the
+// migration that rebuilds the outbox's CHECK.
+enum CommandKind {
+  COMMAND_KIND_UNSPECIFIED = 0;
+  // A message the user sends from this device: a text, or a file with its caption. Its message row holds what it
+  // sends.
+  COMMAND_KIND_SEND = 1;
+}
