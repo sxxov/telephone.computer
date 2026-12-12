@@ -399,6 +399,9 @@ reaches it yet.
   goes to the owner, and a finding comes back as a change. V2-288's branch holds its commit (99d5915c5). For the
   delivery lead: the ticket still reads `blocked` with `with: art-director`; move it to `review-me` on its branch,
   which my session could not.
+- V2-288 on current main: the iOS catalogue now judges textClipped (52ca78bb8), and SearchHitRowBoard reports the
+  intended two-line ellipsis in light, dark and largest text. Slice 8 requires the ellipsis and the snapshot recipe
+  reserves an intentional clipping keep for the owner. The owner question is in the dispatch digest.
 - Owner: which people with no chat the "Chats" section finds (your ruling's "saved contact names"). Options:
   - (a) People the phone already knows: someone who wrote in a group I share with them, with a name from the network,
     but with whom I have no direct chat. No network call while I type; someone who never wrote is not found here, and

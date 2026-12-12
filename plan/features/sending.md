@@ -206,8 +206,9 @@ As built on 2026-12-04, after V2-04's three slices and their follow-ups (d316dc1
     no outbox call. This was V2-04's open (c); slice 7 fixes it.
 - **Background does not flush the outbox.** RFC §5.6's Background row says to flush the outbox before disconnecting.
   `Service.Background` stops the uploads and disconnects, and makes no outbox call. Today an inline send ends before
-  its RPC answers, so nothing is lost. Once slice 6 moves hand-overs off the RPC, Background must wait, within its
-  grace, for the hand-overs in flight, or they are cut off mid-send. Slice 7 adds that.
+  its RPC answers, so nothing is lost. Once slice 6 moves hand-overs off the RPC, Background's grace is the flush:
+  the connections stay for it while the workers hand sends over. A send still running at its end is cut off (the
+  2026-12-12 answer below), and slice 7 proves both.
   - V2-185 is parked (mautrix-engineer, 2026-12-12). Slice 7 requires the lifecycle to disconnect at grace expiry
     and lets a send still in flight finish on the running bridge. In the app-sends reproducer, the app sends a photo
     and enters Background while the fake holds the media upload. Releasing it within the grace delivers one
@@ -219,6 +220,59 @@ As built on 2026-12-04, after V2-04's three slices and their follow-ups (d316dc1
     alive leaves that send without a connection. RFC §5.6 requires the account disconnected on Background's
     return. Resolve which result to require at expiry before building the wait. The focused reconnect text test
     already passes and does not prove a lifecycle wake. Reproducer and test output are in the V2-185 hand-off.
+    - Answered (mautrix-engineer, 2026-12-12): RFC §5.6 stands. "No lock at suspension" has `Background` answer only
+      once no account is connected, so no send keeps a connection past the grace. Slice 7 is rewritten to this:
+      - The grace is the flush. `holdConnections` keeps the connections for the whole grace, whatever is in flight,
+        and slice 6's workers hand sends over throughout it. A wait that ends when the sends in flight have their
+        status would change nothing anyone can see, so `Background` gains no wait and `AwaitHandOvers` is dropped.
+        That a send inside the grace is sent already passes (the reproducer's first case). It stays as a guard.
+      - At the grace's end the lifecycle holds the outbox and disconnects on time, as built (`disconnectAccounts`).
+        Nothing of ours cancels a send still running then; only `BackgroundCtx` does. It takes the status its handler
+        reports: with the socket closed, `FAILED_RETRYABLE`. If a `Foreground` has connected the account before the
+        handler sends, it is sent. If the process dies first, recovery marks it `UNKNOWN`. Retry (slice 8) is the
+        way out of both, the same rule as slice 4's send handed over just as the socket drops. Nothing remaps the
+        failure to waiting: that would re-send a handed-over send on its own, which waits on slices 9 and 23.
+      - The sends queued behind it in its chat go waiting at the hold (slice 6's hold read before each hand-over), and
+        the next connection's wake sends them.
+      - The proof that fails until the lifecycle wakes is `NetworkChanged`'s. Offline holds nothing today. Once slice 7
+        parks the login there, a reported Connected cannot let it go (`isLetGo` needs no park), and the online reset
+        goes through `ResetNetworkConnections`, not `connectAccounts`, so nothing but `WakeOutbox` releases it.
+    - Owner: a photo or video still uploading when the 30 s after leaving the app run out. (1) It fails, and a tap
+      on Retry sends it; a send cut off this way goes again on its own once slice 23's re-send covers it
+      [recommended, as RFC §5.6 has it]. (2) The upload keeps going after the app leaves the screen, as WhatsApp's
+      own does. That needs a platform background upload outside whatsmeow and a §5.6 change. Undo: none needed for
+      (1). Meanwhile slice 7 builds (1).
+  - Built (mautrix-engineer, 2026-12-12, V2-185). Decisions and what is left:
+    - A reset reconnects after it returns: whatsmeow's `ResetConnection` closes the socket at once and redials from
+      `autoReconnect`. A probe straight after it fails at once, so the proof waits first. `bridge.Network` gained
+      `AwaitReconnect` (WhatsApp's is whatsmeow's `WaitForConnection`, bounded by `probeDeadline`), and the probe runs
+      after it. `WaitForConnection` alone proves nothing: whatsmeow keeps `isLoggedIn` across reconnects, so it
+      returns on any open socket. The probe keeps its fail-at-once contract, so Foreground's probe of a dropped socket
+      still resets at once, not after a 3 s wait.
+    - The proof (`lifecycle.go#wakeProvedOutboxes`) runs only when a Matrix side holds an outbox, so
+      `core/lifecycle`'s tests (over `NoMatrix`) record no new probe. Its coverage is the `appsends` flow tests.
+    - Foreground's failed-probe reset also proves and wakes (`resetConnectionsThenWakeOutboxes`), which the slice did
+      not list: without it, a login parked offline during the grace stays parked after that reset. That proof runs
+      within what is left of the failed probe's deadline, so Foreground holds the turn no longer than before (review,
+      2026-12-12): Android sends ON_STOP's Background only once Foreground answers, and `stopBound` leaves room for one
+      probe. After a probe that ran out, nothing is left, and the reset's login stays held until the next proof.
+    - Proposed by the review, not built here: the `add-test` recipe asks for named cases with `t.Parallel()`, which
+      `core/flows/appsends` and `core/networks/whatsapp`'s tests do not use; the recipe or the packages change as one.
+    - Open: if the proof after a reset runs out (a reconnect slower than `probeDeadline`, as after airplane mode),
+      nothing lets the parked login go until the next Foreground whose probe passes, or a Background then Foreground.
+      A reported Connected cannot (`isLetGo` needs no park). A fix: `NetworkChanged` online parks nothing and lets go
+      on a Connected reported after the reset began, for example a per-login reset count, as slice 6's
+      connect count does for refusals. Not carded; the feature's owner decides.
+    - `NetworkChanged` online now holds the turn up to `probeDeadline` while it proves the reset, where it returned at
+      once. An account whose `Connect` failed while offline has no socket and no reconnect loop, so the reset does
+      nothing and the wait runs the full 3 s each time.
+    - Not smoke-tested on the test number. After a cold `Connect`, `WaitForConnection` returns at once (whatsmeow's
+      stale `isLoggedIn`), so the keepalive can go out before `<success>`. The fake answers it; if the real server
+      ignores a pre-auth IQ, every cold Foreground waits `probeDeadline` and its lifecycle wake never fires (the sends
+      still go by the reported Connected). The G4 walkthrough shows it first if no one runs it before.
+    - Foreground's probe-passes wake has no test that fails without it, and may never let go a park: `NetworkChanged`
+      waits for the turn Background holds, so the grace disconnects before an online inside it, and the next
+      Foreground connects. It stays as the slice wrote it, a let-go after every proved connection.
 - **The RPC and the door are held for the network's whole send.**
   - `SendViaOutbox` dispatches inline, and `runInTurn` keeps the turn while `handOver` runs bridgev2 synchronously.
   - `Send` therefore answers only after WhatsApp acknowledges, though chat.proto says it "writes the message as a
@@ -606,8 +660,45 @@ As built on 2026-12-04, after V2-04's three slices and their follow-ups (d316dc1
     takes no extra step for sends. When its slice 18 moves `reconcileOutbox` into the app kind's `Start`, the
     `core/store` function that settles one interrupted send (slice 6's, which `reconcileOutbox` calls) stays in
     `core/store`, where `Stop` also calls it.
-  - `app-lifecycle`: Background's grace is what bounds slice 7's wait for sends in flight. A send still uploading
-    when the grace ends keeps running and is not cut off.
+  - `app-lifecycle`: Background's grace is the outbox's flush. Slice 7 adds no wait to `Background`. At the grace's
+    end the lifecycle holds the outbox and disconnects on time, as RFC §5.6 has it. A send still uploading then is
+    not cancelled, but the disconnect cuts it off. It ends `FAILED_RETRYABLE` when its handler ends, or is sent if a
+    `Foreground` has connected the account by then, and Retry is its way out (rewritten 2026-12-12; this line
+    earlier said such a send is not cut off). Nothing changes in `app-lifecycle` for it. Keep the grace ending by
+    the deadline.
+
+- From slice 12 (V2-187, 2026-12-12), as built, for the core engineer's review of the table and the slices on it:
+  - `outbox` is now `command_id` (the network's send id, primary key), `chat_id`, `message_rowid` (nullable), `kind`
+    (`core.v1.CommandKind`, SEND alone, in `schema/core/v1/outbox.proto`), `event` ('{}' for a send), `state` and
+    `attempts` (`core/store/0019_outbox_commands.sql`). `kind` is a schema enum because `tools/lint/migrations` refuses
+    an untagged CHECK; a later kind adds itself with a migration that rebuilds the CHECK, as `server.v1.DeferredKind`
+    does. The enum is generated into both apps' clients, which never read it: a core-internal schema package (as
+    `schema/server/v1` is the server's) would keep it out of them, and is a suggestion, not built.
+  - `state` reuses `MessageStatus` (only pending and waiting_network are written). A trigger
+    (`outbox_send_state`) keeps a send's `message.status` equal to its command's state while both are pending or
+    waiting, so the outbox writes one column and the two cannot drift. Decided: one source (the command) beats two
+    writes per transition. Slices 13–16 inherit it: a command with no row needs no mirror, and `WHEN NEW.kind = 'send'`
+    keeps it off an edit's or a delete's target row.
+  - `ResumeSend` now begins every hand-over, waiting or not: state pending and `attempts + 1` in `takeChatSend`'s
+    commit, before `QueueMatrixEvent`. Recovery (`settleInterruptedSends`) first sets waiting each pending command
+    with `attempts` 0 (`RequeueUnhandedSends`); the rest is as before. The ruling's "attempts tells the two apart"
+    holds only with `state` beside it: a send refused while not logged in has `attempts` 1 and is waiting, and the
+    next hand-over's commit makes it 2.
+  - Open for slices 13–16: `FindNextChatSend` joins `message`, so it takes only commands with a row, ordered by
+    `message_rowid`. A command with no row (a read) or one whose row is another message (an edit, a delete) needs its
+    own order in the chat, the outbox's own rowid or a sequence column, chosen by the first slice that queues one.
+    The recovery queries still range over `message_rowid`, so a command with no row is neither requeued nor let go
+    by them.
+  - The slice 5 item on a waiting row with no `command_id` is settled: the migration ends such a claim as the outbox
+    did (unknown if pending, failed for good if waiting, its file unnamed for the sweep), and `errUnnamedOutboxSend`
+    is gone.
+  - `outbox.state`'s CHECK lists every `MessageStatus` name, as the lint requires, so slice 23's reserving of
+    `UNKNOWN` rebuilds this table's CHECK as well as `message.status`'s.
+  - The Design's "Process death" paragraph ("marks each send still claimed `UNKNOWN`") and RFC §5.6's recovery now
+    read short: a claimed send with no hand-over begun waits instead. Neither changed in this slice's commit (the
+    ticket named §5.4's line alone); the owner's next Design pass folds it in.
+  - The migration's carry-over has no committed test (no core/store test migrates a seeded older file). It was run
+    once by hand on a file migrated to 0018 with a pending, a waiting and two unnamed claims: each ended as above.
 
 ## Slices
 
@@ -841,16 +932,26 @@ functions of `core/bridge/outbox.go`, so each waits on the one before.
      - after `NetworkChanged` reports online and the reset reconnects (and `NetworkChanged` offline calls slice 4's
        `HoldOutbox`, moved here because only this wake lets that hold go);
      - after `Wake` connects.
-   - `Background` waits, within its grace, for the hand-overs in flight, then holds the outbox before it disconnects.
-     A send is in flight under slice 6's completion contract: its hand-over has begun and its status has not arrived.
-     Whether `QueueMatrixEvent` has returned does not decide it. One exported wait (for example
-     `Connector.AwaitHandOvers(ctx)`) ends when every worker's send in flight has its status, or when the grace ends.
-     A send still running when the grace ends is neither cut off nor settled: the bridge still runs, and its status
-     lands when its handler ends. The sends queued behind it go waiting at the hold (slice 6's hold read before each
-     hand-over).
-   - Done when: a text sent in Background shows `WAITING_NETWORK`; after `Foreground` the fake took it exactly once
-     and the row is sent; and a text whose upload the fake holds is sent, not cut off, when `Background` comes while
-     it is in flight.
+   - `Background` gains no code (answered 2026-12-12 under "Background does not flush"). Its grace is the flush:
+     `holdConnections` keeps the connections for the whole grace while slice 6's workers hand sends over. At the
+     grace's end `disconnectAccounts` holds the outbox and disconnects on time (RFC §5.6). A send still running then
+     is not cancelled, and it takes the status its handler reports: `FAILED_RETRYABLE` with the socket closed, or sent
+     if a `Foreground` has connected the account first. Retry (slice 8) is its way out. The sends queued behind it go
+     waiting at the hold (slice 6's hold read before each hand-over).
+   - Done when, in `core/flows/appsends`, under `synctest`:
+     - the proof of the wake, which fails until the lifecycle calls `WakeOutbox`: in the foreground, after
+       `NetworkChanged` offline a text's row is `WAITING_NETWORK` and the fake took nothing; after `NetworkChanged`
+       online the fake took it exactly once and the row is sent. If the fake phone does not survive the reset, add
+       that to `core/harness/phone`;
+     - a guard, which passes before this slice: a text sent in Background shows `WAITING_NETWORK`, and after
+       `Foreground` the fake took it exactly once and the row is sent;
+     - a guard, a send in flight inside the grace, which also passes before this slice: a photo whose upload the fake
+       holds, released before the grace ends, is sent once and its row is sent;
+     - a send in flight past the grace: a photo whose upload the fake holds past the deadline. `Background` answers by
+       its deadline, and the row is pending while the upload is held. Once released, the row is `FAILED_RETRYABLE` and
+       the fake took no message. A text sent to the same chat behind the photo is `WAITING_NETWORK`, and after the
+       next `Foreground` the fake took it exactly once and it is sent. The V2-185 hand-off's
+       `V2-185-background-grace.patch` is the start of these last two.
    - Must not change: the wake from `SendBridgeStatus`. Do not use `SendReconnectWait`: it waits only on
      `ErrNotLoggedIn`, which a login whose tokens are valid never returns. Nothing of ours polls `IsLoggedIn` or reads
      bridgev2's state queue. Recovery stays out of the Matrix side's `Start`.

@@ -388,6 +388,10 @@ in 906bfdac7).
   address for privacy and legal mail, the governing law and courts, and the effective date. Undo: an edit to two
   pages. Meanwhile slices 17 and 18 do not wait: each is a visible "[Owner: …]" blank in the drafts, which you fill at
   review (O-26), and no external build ships with a blank.
+  - Drafted (ftue-growth-specialist, 2026-12-12, V2-475): seven more blanks the drafts needed, each only yours: the
+    app's public name (the build's is still "telephone v3"), OpenAI's data residency (NF-2's Pending), the cap on
+    liability, the rights the governing law gives over data and how to use them, how a change to either page is
+    announced (one blank per page), and when an account may be suspended or ended, with what notice.
 - **Profile name.** Answered (2026-12-08): About You's name has its owner, `users.name` through `sign-in`'s
   `SessionService.SetName` (V2-443, V2-444; Design, Server). I design no profile call here.
   - An Apple user's name (the rulings' hand-off from `sign-in`): About You asks it, prefilled when there is one
@@ -406,6 +410,30 @@ in 906bfdac7).
     chat row and the first suggestion.
   - Revisit at external distribution (D9).
   - This deletes v1's `setup_summary.go` shape: counts, attempts and progress per fact.
+- **The legal drafts (slice 17, V2-475) hold only once these land, so O-26 publishes after them.**
+  - Email invites: the Privacy Policy names no email, as SP-5 and V2-439 decide, but today's server keeps an
+    invitee's address (`space_invites.email`) and a digest of the sign-in email (`users.email_digest`). V2-439
+    deletes both.
+  - Deletion: the policy quotes NF-2's "Erased from our servers and backups within 24 hours" word for word, while
+    T9's residuals say Tigris's soft delete can keep a deleted object 7 to 90 days, and no client calls deletion yet
+    (V4-05). The security engineer either confirms soft delete is off or the owner rewords NF-2's line.
+  - NF-2's copy ships only after V2-30 (error-report scrubbing); the policy quotes it.
+  - The push sentence ("passes each one on ..., or only tells your phone to fetch it") holds both as built (the relay
+    drops the push and rings) and as decided (it relays it), so nothing waits on `notifications`.
+  - Both pages carry the same inline `<style>` (review of V2-475). Slice 18 (V2-476), which promotes `/join`'s page
+    shape, serves one stylesheet or template for both.
+  - The security engineer's read of the Privacy Policy's custody claims against the threats table is owed: a builder
+    cannot start a session, so the branch went to review-me with risk high and that read as its condition.
+  - Chat keys and sender refs are unkeyed SHA-256 over network ids (`shared/canon/canon.go` FormatChatKey,
+    `server/ingest/ingest.go` FormatSenderRef), so whoever holds control.db or a tenant file and knows two phone
+    numbers can test whether they chat. The policy now says so; the threats table names this only for Google ids
+    (T10). Security engineer: add it to T3's or T10's residuals, or key the digests, and the sentence changes with it.
+- Owner: Terms of Service clauses no requirement sources, left out of the draft rather than guessed: (a) a minimum
+  age; (b) a line that a network may limit an account used through a third-party app (T2's exposure); (c) that the
+  person is answerable for adding chats whose other participants' words become memories others in the Space read;
+  (d) that we are not part of WhatsApp, Instagram or Messenger, nor approved by them.
+  Mine: (a) a blank, (b) to (d) in plain words, a sentence each. Undo: an edit to `server/legal/terms.html`.
+  Meanwhile the draft has none of the four.
 
 ## Slices
 

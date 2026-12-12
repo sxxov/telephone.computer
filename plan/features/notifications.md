@@ -303,6 +303,22 @@ The core and server slices below need none of them.
   - Redesign: due rows written in the live path, then claimed (Design 4).
   - Deletes: the cursor, its per-network lock (v1 `PushWork.kt`'s `locks`), and the outcomes for history, one's own
     message and reads elsewhere.
+  - Built by slice 7 (V2-330). What it decided, and what it leaves:
+    - Decided: a reaction's due row also names the reacted message's first own part (`message_rowid`), so one
+      position rule clears both kinds. A reaction to an older message is cleared by any read past that message,
+      even one sent before the reaction arrived. A message's row is written once, for its first part (an album).
+    - Decided: `reaction_rowid` names `reaction`'s implicit rowid. No foreign key can name it, so a trigger on
+      `reaction`'s delete takes the row (`0019_notify_due.sql`). A `VACUUM` may renumber implicit rowids. None runs
+      on core.sqlite; one added later must first give `reaction` a declared rowid.
+    - Open, for the owner of this feature: a message deleted for everyone before the pass claims it stays due. The
+      cause is that `MarkPartDeleted` (`core/bridge/write.go:60`) keeps the part. To reproduce: Alice's m1, then
+      her redaction of it; the due row stays. WhatsApp withdraws a revoked message's notification. Design 4 does not
+      say whether the pass skips a tombstone or posts "This message was deleted". Either the pass reads
+      `message.deleted` at claim, or the delete for everyone clears the row. The data serves both.
+    - Open: a notice the network later rewrites as the message it stood for (WhatsApp's decryption retry, an
+      unrendered edit) never becomes due. Notices write none, and the edit path writes no row. Proposal: the
+      unrendered edit that turns a notice into the message kind marks it due (`writePartEdit`).
+    - `ClaimNotifyDue` and `DeleteClaimedNotifyDue` have no caller yet. Slice 8's tests cover the delete.
 - **Chief architect: a linked account's pace delays the second message by up to 10 s.**
   - Evidence: `ConnectBackground` disconnects once the offline sync is done (`client.go:340`). A push 3 s later is then
     due at `rung_at + 10 s` (`push.go:61`), so NO-1's "as the source app would" fails for every burst.
@@ -658,6 +674,25 @@ The core and server slices below need none of them.
   - Checked: `tools/lint/content/content.go`, `tools/lint/sensitive/sensitive.go`, `tools/lint/disk/disk.go`,
     `tools/cmd/sensitivity`, `lint.yml`'s places, and `server/identity/challenges.go:67`, which writes
     `Doorbell.challenge` under `secret-fields`.
+- **Slice 1 (V2-327) measured: a refresh Wake's core peaks at 22.8–23.6 MiB of the 24 MiB limit in the test process,
+  so the margin is under 1.5 MiB and proves nothing either way.**
+  - `core/flows/notify/memory_test.go` runs a linked core in a child process under `/usr/bin/time -l` (macOS prints
+    `peak memory footprint`). Ten phone messages arrive while a refresh `Wake` holds its connections. Peaks over
+    three runs: linking alone 20.6–22.3 MiB; refresh Wake with no limit 22.8–23.6 MiB; with `GOMEMLIMIT=20MiB`
+    21.8–22.3 MiB. The limit saves about 1 MiB, inside the runs' own spread of about 2 MiB.
+  - The process is not the extension: it holds the fake WhatsApp, the harness, and a test binary whose protobuf init
+    is larger than the app's. It lacks the Swift host and the extension's own frameworks. So nothing is asserted
+    against `budget.Phone`: a bound within 0.4 MiB of the measure would flake, and a bound the process cannot
+    represent would mislead. G2b on the iPhone (slice 19, V2-341) gives the number the budget rests on.
+  - Largest live heap owners after the burst (flat, `inuse_space`, 7–12 MiB live): protobuf descriptor init
+    (`filedesc.(*Message).unmarshalFull`, 1.5–2.5 MiB, started by `core/replay`'s package init, which the harness
+    imports and the product does not), `runtime.mallocgc` (1.5–3.5 MiB, mostly new threads' structures via
+    `runtime.allocm`), and `strs.(*Builder).grow` (1.1–1.6 MiB, the same descriptor init). Two of three are protobuf
+    descriptors, so the product's own owners show only once the harness's are out of the picture, which is slice 19's
+    on-device profile.
+  - Not covered: a doorbell `Wake` (slice 5 reruns the test with one), the windows pass (no server in the core), and a
+    notify pass that posts (slice 8).
+  - It needed `core/harness/footprint`, a third process runner (proposal 0042).
 
 ## Slices
 

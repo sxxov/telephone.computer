@@ -291,6 +291,37 @@ now links a second account by pairing code (6ad3027ed), which the two-account te
       would refetch a ghost's name wherever this phone lacks it (`Ghost.reconcileProfile`, fed by the core's
       `GetMembers`, which answers nothing today); read, not yet run. If no designed path reaches the second case, it
       comes back here as an Owner line, and if only an upstream change can, the slice stops and says so here.
+      - Stopped (V2-438, 2026-12-12, read at 6a074f407): no designed bridgev2 path reaches either case for WhatsApp,
+        so the slice is parked and needs a ruling between the two options below.
+        - `reconcileProfile` never runs for a WhatsApp ghost. Its caller (bridgev2/portal.go:5128) needs
+          `member.UserInfo != nil`, and no member list from mautrix-whatsapp carries one (`chatinfo.go:183`, `:209`,
+          `:331`, `:353`, `:412`); only `startchat.go:187` does, for a chat the user starts. It also could not reach
+          the relink or the new chat: the core's `AutoJoinInvites` (`core/bridge/bridge.go:144`) makes room creation
+          skip `syncParticipants` (portal.go:5750), and `getInitialMemberList` (`:4864`) does not reconcile. Its
+          5-minute guard (ghost.go:429) also outlives the unlink, since the bridge restarts only with the last account
+          and the ghost cache keeps `lastSync`. And `core.sqlite` keeps no ghost membership to answer `GetMembers`
+          from (`core/bridge/state.go:51` keeps only the user's own).
+        - `AggressiveUpdateInfo` is already on (mautrix-whatsapp `capabilities.go:19`), so every sender lookup
+          (portal.go:2892, live and backfill) calls `UpdateInfoIfNecessary`. But WhatsApp's `GetUserInfo`
+          (`userinfo.go:196`) answers nil for a ghost with a name and `NameSet`, and queues a resync whose
+          `UpdateInfo` stops at `prepareName` (ghost.go:154) for an unchanged name. Nothing is pushed.
+        - The one lever is `NameSet`, which only bridgev2's own reconcile clears. Once it is false, the existing
+          sender path refetches from the whatsmeow store (`GetUserInfo` → `getUserInfo`) and pushes through
+          `intent.SetProfile`. That covers both cases: P's backfilled messages after a relink, and P's first message
+          to B.
+        - Option (a), upstream. Carry a bridgev2 patch adding an optional `MatrixConnector` interface, such as
+          `GhostProfileMissing(ctx, id.UserID) bool`. `UpdateInfoIfNecessary` would ask it while `NameSet` is true
+          and, on yes, clear `NameSet`, `AvatarSet` and `ContactInfoSet` before its early return. The core answers
+          from `person` (no row means missing). Its cost is one `core.sqlite` point read per remote event's sender,
+          backfill included. It is a local patch under O-2.
+        - Option (b), no patch. Have `DeleteUnusedPeople` return the ids it deletes (`RETURNING id`). Then, in
+          `core/account/unlink.go`, for each id bridgev2 has as a ghost (`GetExistingGhostByID`), clear its three
+          `*Set` flags and save it with `br.DB.Ghost.Update`. This keeps bridgev2's record true, since the Matrix side
+          no longer has the profile. It costs nothing per message and needs no patch. But it writes the network file at
+          unlink, which this slice's Must-not-change line rules out, and it sets bridgev2's fields from outside
+          `ghost.go`.
+        - I recommend (b), once the network-file line is relaxed for these three flags: it is about 30 lines plus the
+          flow test, adds no hot-path read, and carries no patch. Either option keeps V2-110's erase as it is.
     - `account-erasure` handed me V2-02's shared group across two logins and V2-72's `person` rows. They are the
       blocking finding above and the Open line just above it, and nothing more is needed here.
 - **An offline unlink leaves the session keys behind.**
@@ -556,6 +587,44 @@ now links a second account by pairing code (6ad3027ed), which the two-account te
     - Not done: the phone reads `p.lid` both under `p.mu` (`makePairSuccess`) and outside it (`FindCompanion`), so
       numbering each link anew needs the phone's LID guarded first. A first link would keep device 1, so no recorded
       case moves.
+
+**Relink (slice 13, V2-178), as built and decided**
+- The gate is bridgev2's own signal, not the state name. A relink starts only on a login whose last state carries
+  `UserAction: RELOGIN`. bridgev2 fills that in for every `BAD_CREDENTIALS` that names no other action
+  (`status/bridgestate.go:171`). A WhatsApp temporary ban is also `BAD_CREDENTIALS`, but it asks for `RESTART` and
+  keeps its device row (`handlewhatsapp.go:266`). Overriding it would leave the old device's keys as a live row, so it
+  is refused with its own copy: the network has paused the account, which comes back on its own. The check reads
+  bridgev2's own record, `BridgeStateQueue.GetPrev` (review: no second record in `core/bridge`). If `-race` ever flags
+  its unlocked `prevSent`, that is upstream's, carried by RFC §5.3's steps; the flow and L1 tests show no such race.
+  - The record is memory only. After a restart the signed-out login reports `BAD_CREDENTIALS` again on its first
+    connect (`client.go:252`, `WANotLoggedIn`), so a relink before the lifecycle's first connect is refused as "still
+    linked". The flow test relinks after `Foreground`. Apps should offer the relink only on an `UNLINKED` row, which is
+    the same report.
+- Start order is bridgev2's provisioning order (`provisioninglogin.go:500`): `StartWithParams{Override}` when the
+  process has it, else `StartWithOverride`. A process without `LoginProcessWithOverride` is refused, even one with
+  `StartWithParams`: only the former declares the process can log an account in again.
+  mautrix-whatsapp's `StartWithOverride` is `StartWithParams{Override}`, so the ticket's path is the same call.
+- A relink the user canceled as the connector completed it keeps the account (not `unlinkAccount`), when it completed
+  as the login it relinks. The account and its chats were the user's before the relink, and unlinking would erase what
+  the relink exists to keep. One that completed as another login is unlinked like any late link. Tested at L1.
+- A relink that completes (uncanceled) as a different login than the one it overrides links that account as new and
+  leaves the old one signed out. bridgev2's provisioning would delete the old login with `LogoutRemote`; here that
+  would erase its chats, which CN-5 keeps until the user unlinks. WhatsApp cannot reach this case, since the number is
+  the old login's.
+- Old keys: whatsmeow deletes the device row on `device_removed` (`connectionevents.go:40`), and secure_delete zeroes
+  it. The bytes stay in the file's old page and the WAL's frames until a truncating checkpoint, so a completed relink
+  runs `store.CheckpointNetworkWAL`. The flow test fails without it. Between the sign-out and the relink (or the next
+  erase or close) the old key is on disk. It is a key WhatsApp has already revoked. Checkpointing on the sign-out
+  itself would close that window; it is not built.
+  - The scrub is best effort. It runs as the new client starts writing, and a busy checkpoint
+    (`ErrCheckpointBusy`) is logged, not retried and not shown. Unlink returns the same failure to its caller. The
+    next erase, or the file's last close, truncates the WAL. For the security engineer's verdict: retry, surface, or
+    accept.
+- Product: the temporary ban narrows the ticket's "a ban or checkpoint" and its Done when ("an account whose bridge
+  state is `BAD_CREDENTIALS` relinks"): only one that asks for RELOGIN does. The apps show the banned account as
+  `UNLINKED`, like a signed-out one, and its relink answers "The network has paused this account for now. It comes
+  back on its own." The apps cannot yet tell the two apart before the tap. Owner question in the digest.
+- The fake phone signs a companion out with `SignOutCompanion` (the stream error whatsmeow takes for a removed device).
 
 ## Slices
 

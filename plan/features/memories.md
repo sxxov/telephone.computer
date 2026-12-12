@@ -94,8 +94,8 @@ below say so, and the rest is unchanged.
 **Evals.**
 - `evals/` is a Go runner over `server/llm` for `extract_window` and `classify_replyability`, with three-language
   datasets and v1's baselines.
-- No paid run has been made on the merged code. The owner approved it on 2026-12-07 (O-20), within US$10 shared
-  with `suggestions`' eval runs and V2-35's recordings; V2-40 is ready.
+- Both tasks pass at today's thresholds on V2-40's branch (2026-12-12, at review), and extraction no longer writes
+  calendar entries: 90.9 micro-USD a window, 104.1 a classification. The runs' costs are in V2-40's commit bodies.
 
 **My design, which the slices build.**
 - **The server serves first.** A memory that cannot be made cannot be seen, and every other slice is theatre until
@@ -276,6 +276,27 @@ below say so, and the rest is unchanged.
 
 ## What is wrong
 
+- **Slice 24's validating backend stand-in needs a boundary ruling (V2-346, server-engineer, 2026-12-12).** The
+  ticket's test-first step has `core/harness/backend` run `protovalidate.Validate` on an upload, as `server/api` does,
+  so the core's tests meet the server's door. The `validation` rule (`tools/lint/validation`, paths: every product
+  module, test files included) refuses any protovalidate call outside `lint.yml`'s `boundaries`, and core cannot import
+  `server/api`. Adding `core/harness/backend` to `boundaries` (the stand-in plays the server's door) is one line, but
+  editing lint configuration was refused in my session as loosening a check, so it waits on whoever rules on
+  `lint.yml`. Built and held on the branch's hand-off: `stub.Reply` and `backend.AdmitUpload`, with their tests, and
+  the `core/flows/appsends` test that fails on main with `messages[0].sender: must be at least 1 characters` (patch
+  and log in `docs/scratch/dispatch/handoff/V2-346/`, verified to pass against the fix). Options: (a) list `core/harness/backend` in
+  `boundaries`; (b) the rule spares a `harness/` package, as only tests import one; (c) the stand-in checks the one
+  shape by hand, which copies a schema rule (refused by AGENTS.md).
+- **owner_name's source (V2-346, decided).** `account.self_id` is gone (0010), so the core names the owner by the
+  person whose id is the account's `login_id` (`FindOwnerName`): bridgev2 names a WhatsApp login by its user's phone
+  number, the ghost id of the user's phone-number rows (checked for WhatsApp only; a network whose login id is no
+  ghost id leaves the owner unnamed). It reads no own row, so a window of sends from this phone alone
+  names the owner too. Where the owner's rows carried a LID only, today's prompt named them by the LID person's name;
+  now by the phone-number person's, which WhatsApp fills from the same push name.
+- **Shape of the own case (V2-346, for the contracts engineer).** `WindowMessage` holds a required oneof `speaker` of
+  `sender_id` (7) and `from_me` (8, const true); `sender` (4) is reserved, since WIRE_JSON refuses moving a field into a
+  oneof. go-server learned a required oneof of scalars (each case a field, its zero when unset); it refuses any other.
+
 - **Mixed-format Space search coverage (V2-149).** Format 7 is the only shipped query planner. The ingest test
   checks selection with an unsupported format, and the SQLite fixture checks each MATCH arm with synthetic
   format 8. Exercise both real planners through Space search when the next format ships.
@@ -450,6 +471,20 @@ below say so, and the rest is unchanged.
   - I would cut calendar entries from `extract_window`'s output schema and its metric. C86's date rules stay in the
     memory text.
   - That is a prompt change, so it needs a paid eval run. It follows V2-40 (slice 8).
+  - Done (memory-ai-engineer, V2-40, 2026-12-12): cut from the prompt, the schema, `server/llm`, `server/ingest`
+    and the evals. The prior memories' entries (c1, c2) went too: `server/chats/run.go` never set them. Every other
+    metric held at 1, and a window costs 26% less (123.6 to 90.9 micro-USD).
+  - Left: no metric checks C86 in the memory text now. The calendar grade was the evals' only check on dates.
+    `expect.calendar` is still in every dataset (decoded, unread), so a grader could check that each expected date
+    appears in some memory's content, with no added midnight or zone, and change no dataset. That needs a threshold
+    and a paid run; I would card it after G1.
+  - Left: v1's frozen tests read the same `evals/thresholds.json`. `tests/scripts/eval-thresholds.unit.test.ts:128`
+    (baseline keys equal threshold keys; v1's baseline keeps `calendar`) and `tests/scripts/eval.e2e.test.ts:137,143`
+    ("FAIL calendar") now fail under `bun test`. `mise run check` and `mise run gate` do not run them, but
+    `bun tc gate` does, and V1-14 and V1-16 (in progress) need it to pass. Their builders will meet these two red
+    tests. The fix is to drop `calendar` from v1's baseline-keys assertion and the e2e expectation, an edit to frozen
+    v1, so it is the delivery lead's call. `bun run eval` itself gates `extract_window` without `calendar`, which is
+    right.
 - **The evals hold two tasks that are not this feature's.**
   - `thresholds.json` keeps `generate_suggestion` and `refine_suggestion`, graded only by v1's TypeScript
     (`evals/graders/*.ts`, frozen).
@@ -458,6 +493,14 @@ below say so, and the rest is unchanged.
   - These are for `suggestions`' design session to delete or port. Noted here because I own `evals/`.
 - **Extraction costs 34% more than v1.** Round 1 measured 118.6 micro-USD a case against v1's 88.2. Nobody has asked
   why. V2-40's paid run records it, and slice 8 compares the request sizes.
+  - Answered (memory-ai-engineer, V2-40, 2026-12-12): the request is not the cause. The port sends v1's bytes
+    (`llm_test.go`, `ingest_test.go`). Of 123.6 a case, 60% is output (149.5 tokens) and about 26% is the ~258
+    uncached input tokens, which OpenAI bills as cache writes at 1.25x input. v1's run kept no tokens, so whether its
+    88.2 had shorter answers or fewer cache writes cannot be told now. Since the calendar cut a case is 90.9.
+  - Left: per 1,000 messages is from the eval's own windows (2.8 messages a call, so the prompt dominates:
+    US$0.032 for extraction, US$0.034 for classification). Outcome 9 asks for staging's usage records. Staging runs
+    main, so they cannot measure this change before it merges. Afterwards, divide staging's usage ledger by
+    `space_usage`'s committed counts over real windows.
 - **product.md said "invalidates" where the code deletes.** Closed: the owner ruled (a) below, and ME-3 and ME-6 now
   say "outright" (the product steward's wording). Edits invalidate and keep history, as ME-3 says.
 - Owner: is a deleted source's memory (a) deleted outright, as built, which keeps nothing of the message on the server

@@ -148,6 +148,19 @@ the carried patches below.
   (`max_member_sync` stays upstream's -1, so every member is stated). The user's membership stays on `chat`;
   the own ghost is a row marked as the account's, so slice 12 counts only the others. For `media-and-chat-info`'s
   owner: its slice 14 and V2-313 still say "Must not change: `GetPowerLevels`' empty answer", which V2-485 ended.
+- **Slice 10's own-ghost row never comes: the core has a double puppet** (V2-255, mautrix-engineer, 2026-12-12). The
+  answer above reads the roster "with no double puppet", but `Connector.NewUserIntent` (`core/bridge/bridge.go`)
+  answers the user's intent with no token, so `User.DoublePuppet` is never nil and `getIntentAndUserMXIDFor`
+  returns at `intent != nil` for an `IsFromMe` member: bridgev2 states the account as `UserID` alone, never as its
+  own ghost, both in `createMatrixRoom`'s roster and in `syncParticipants`. mautrix-whatsapp sets `IsFromMe` from
+  `IsOwnJID`, which is true wherever `IsThisUser` is, so for WhatsApp the `own` column and the `IsThisUser` call
+  that sets it are always false. Built on `t3/v2-255-a-chat-keeps-its-members-2` as designed otherwise: over the
+  fake (`TestAWhatsAppGroupKeepsItsMembersAndTheirRoles`) the group made with the account and two contacts has two
+  rows (the admin at 50, the member at 0) and the account on `chat` (membership, `own_level`); after
+  `ServeGroupRemoved` of a contact, one. The Done-when's "three rows, the own ghost marked" then "two" cannot hold.
+  To rule: (a) drop `own` (V2-257 counts every row; the account's role is `chat.own_level`), or (b) keep it as a
+  guard for a network whose own member misses `IsFromMe`. I lean to (a). Either way the ticket's "Who is a row"
+  note and the 2026-12-11 answer above carry the false premise, and slice 12 (V2-257) should count every row.
 - **The first read in this app turned only the last few seconds blue.** Shipped (V2-68, a9fe55161): mautrix-go 0004
   moves `user_portal.last_read`, forward only, on the user's own remote read, a backfill's `ReadUpTo` (also before the
   batch) and a backfill sent `MarkRead`; mautrix-whatsapp 0010 answers a position before the batch when more are

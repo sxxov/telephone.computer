@@ -125,6 +125,19 @@ Attach, and `android/feature` has `chats` and `conversation` only.
 
 ## What is wrong
 
+- **Chief architect, V2-306 review: name a shared test-fixture home.** Move the unchanged fixture bytes and
+  update SwiftPM's test resources in a preparatory commit before the Android media module, then point the Android
+  test assets at that home. Today they read `ios/Packages/Media/Tests/MediaTests/Fixtures`. The re-check leaves
+  this proposal open without blocking the ticket. It accepted the bounded JPEG reader because Android Lint
+  rejects framework `ExifInterface` for security bugs on older SDKs. An AndroidX replacement needs a proposal.
+
+- **V2-306's legacy device proof remains open.** The available Android images were API 36 and 36.1. On API 24–27
+  the preparer uses BitmapFactory sampling and reads only JPEG IFD0 orientation, because Android Lint rejects the
+  older framework ExifInterface and the slice adds no library. Instrumentation covers both TIFF byte orders and
+  an out-of-segment directory offset. The same fixture tests assert the HEIC and Opus refusals when run on the
+  older APIs. Run those cases on an older device when attaching from the composer.
+
+
 **What I would delete, redesign or stop doing.**
 - **Every incoming photo becomes the text "Failed to bridge image", after downloading it in full.** Evidence under
   Design. bridgev2's designed path is direct media, which `core/bridge` half-implements already. Redesign: the Matrix
