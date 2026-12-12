@@ -84,7 +84,8 @@ private fun preparePick(
 
         AttachmentKind.AUDIO, AttachmentKind.VOICE -> {
             stagePick(pick, outputs)?.let { source ->
-                outputs.prepareAudio(source, pick.readMimeType(), accepts, kind == AttachmentKind.VOICE, previews)
+                val audio = AudioSource(source, pick.readMimeType())
+                prepareAudio(audio, accepts, kind == AttachmentKind.VOICE, previews, outputs)
             }
         }
     } ?: Preparation.Refused(Refusal.NOT_CONVERTIBLE)

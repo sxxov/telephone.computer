@@ -19,14 +19,19 @@ private const val OPUS_RATE = 48_000
 private const val VOICE_BIT_RATE_PER_CHANNEL = 32_000
 private const val AAC_BIT_RATE_PER_CHANNEL = 96_000
 
-internal fun Outputs.prepareAudio(
-    source: File,
-    sourceMime: String?,
+internal class AudioSource(
+    val file: File,
+    val mimeType: String?,
+)
+
+internal fun prepareAudio(
+    source: AudioSource,
     accepts: Accepts,
     asVoice: Boolean,
     previews: Previews,
+    outputs: Outputs,
 ): Preparation =
-    readMedia(source) { media ->
+    readMedia(source.file) { media ->
         val index = media.findTrack("audio") ?: return@readMedia Preparation.Refused(Refusal.NOT_CONVERTIBLE)
         val format = media.getTrackFormat(index)
         if (media.findTrack("video") != null || !format.containsKey(MediaFormat.KEY_DURATION)) {
@@ -36,45 +41,44 @@ internal fun Outputs.prepareAudio(
         val durationMs = durationUs / MICROS_PER_MILLI
         if (durationMs > accepts.maxDurationMs) return@readMedia Preparation.Refused(Refusal.TOO_LONG)
         media.selectTrack(index)
-        val track = Track(media, format)
-        val acceptedSource = chooseAudioMime(sourceMime, format, accepts)
+        val acceptedSource = chooseAudioMime(source.mimeType, format, accepts)
         if (acceptedSource == null) {
-            prepareOpus(track, accepts, asVoice, previews, durationUs)
+            if (!asVoice || !accepts.admits(OGG_OPUS)) return@readMedia Preparation.Refused(Refusal.NOT_CONVERTIBLE)
+            val waveform = Waveform(previews.waveformBars, durationUs)
+            prepareOpus(Track(media, format), accepts.maxBytes, durationMs, waveform, outputs)
         } else {
             val file =
-                copyAudio(source, acceptedSource, accepts) ?: return@readMedia Preparation.Refused(Refusal.TOO_LARGE)
+                copyAudio(source.file, acceptedSource, accepts.maxBytes, outputs)
+                    ?: return@readMedia Preparation.Refused(Refusal.TOO_LARGE)
             val waveform = if (asVoice) Waveform(previews.waveformBars, durationUs) else null
-            if (waveform != null) decodePcm(media, format, checkActive, waveform::measure)
+            if (waveform != null) decodePcm(media, format, outputs.checkActive, waveform::measure)
             describeAudio(file, acceptedSource, durationMs, waveform)
         }
     } ?: Preparation.Refused(Refusal.NOT_CONVERTIBLE)
 
-private fun Outputs.copyAudio(
+private fun copyAudio(
     source: File,
     mime: String,
-    accepts: Accepts,
+    maxBytes: Long,
+    outputs: Outputs,
 ): File? {
-    if (source.length() > accepts.maxBytes) return null
+    if (source.length() > maxBytes) return null
     val extension = MimeTypeMap.getSingleton().getExtensionFromMimeType(mime.substringBefore(';')) ?: "audio"
-    return source.inputStream().use { input -> copyFile(input, extension, accepts.maxBytes) }
+    return source.inputStream().use { input -> outputs.copyFile(input, extension, maxBytes) }
 }
 
-private fun Outputs.prepareOpus(
+private fun prepareOpus(
     track: Track,
-    accepts: Accepts,
-    asVoice: Boolean,
-    previews: Previews,
-    durationUs: Long,
+    maxBytes: Long,
+    durationMs: Long,
+    waveform: Waveform,
+    outputs: Outputs,
 ): Preparation {
-    if (!asVoice || !accepts.admits(OGG_OPUS)) {
-        return Preparation.Refused(Refusal.NOT_CONVERTIBLE)
-    }
-    val waveform = Waveform(previews.waveformBars, durationUs)
-    val file = writeOpus(track, waveform, this)
+    val file = writeOpus(track, waveform, outputs)
     return when {
         file == null -> Preparation.Refused(Refusal.NOT_CONVERTIBLE)
-        file.length() > accepts.maxBytes -> Preparation.Refused(Refusal.TOO_LARGE)
-        else -> describeAudio(file, OGG_OPUS, durationUs / MICROS_PER_MILLI, waveform)
+        file.length() > maxBytes -> Preparation.Refused(Refusal.TOO_LARGE)
+        else -> describeAudio(file, OGG_OPUS, durationMs, waveform)
     }
 }
 
