@@ -54,6 +54,7 @@ evals
 files
 findings
 fixture
+footprint
 gate
 generate
 given
