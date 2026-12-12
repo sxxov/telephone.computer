@@ -18,6 +18,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 
 	"go.mau.fi/util/exhttp"
@@ -65,6 +66,9 @@ type Connector struct {
 	history history
 	// typing is who is typing in each chat now, in memory only (typing.go).
 	typing typing
+	// started is the goroutines Open starts on the bridge that write through this side, which Stop waits for, so none
+	// writes after the bridge stops: the history workers and bridgev2's post-start pass.
+	started sync.WaitGroup
 }
 
 var (
@@ -117,7 +121,10 @@ func (c *Connector) GetHTTPClientSettings() exhttp.ClientSettings {
 func (c *Connector) Init(br *bridgev2.Bridge) { c.bridge = br }
 
 // Start lets go the staged files no send in the outbox names (sweepStaged). The core opens core.sqlite before any
-// bridge.
+// bridge. It runs again on a live core whenever the lifecycle restarts the bridge (RestartBridge), so it does nothing
+// else: a sweep reads only core.sqlite and the media directory, which outlive every bridge. A send that has staged its
+// file but not yet queued it loses the file to that sweep; the restart that drops the network's last account leaves
+// no chat for such a send to reach.
 func (c *Connector) Start(ctx context.Context) error {
 	c.sweepStaged(ctx)
 	return nil
@@ -507,12 +514,15 @@ func (c *Connector) erase(ctx context.Context, what string, fn func(*coredb.Quer
 // the backfill queue.
 const InitialBackfill = 50
 
-// Stop waits for outbox settlement after bridgev2 cancels its background context. It also ends the login state
-// queues that bridgev2 keeps until the logins are deleted.
+// Stop waits for outbox settlement and the goroutines Open started after bridgev2 cancels its background context.
+// It also ends the login state queues that bridgev2 keeps until the logins are deleted. bridgev2's backfill queue is
+// not waited for: its loop sleeps a minute after a read fails, as one does once the bridge closes its database, and
+// its writes run on a context bridgev2 cancels as the bridge begins to stop.
 func Stop(br *bridgev2.Bridge) {
 	br.Stop()
 	if matrix, ok := br.Matrix.(*Connector); ok {
 		matrix.workers.running.Wait()
+		matrix.started.Wait()
 	}
 	for _, login := range br.GetAllCachedUserLogins() {
 		login.BridgeState.Destroy()
@@ -549,12 +559,11 @@ type Probe func(ctx context.Context, login *bridgev2.UserLogin) error
 func Open(ctx context.Context, dir string, s *store.Store, network *Network, log *slog.Logger) (*bridgev2.Bridge,
 	*Connector, *sql.DB, error,
 ) {
-	networks := filepath.Join(dir, "networks")
-	if err := os.MkdirAll(networks, 0700); err != nil {
+	path := formatNetworkPath(dir, network)
+	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
 		return nil, nil, nil, err
 	}
-	name := network.Connector.GetName().NetworkID
-	db, err := store.OpenNetwork(filepath.Join(networks, name+".sqlite"))
+	db, err := store.OpenNetwork(path)
 	if err != nil {
 		return nil, nil, nil, err
 	}
@@ -585,7 +594,18 @@ func Open(ctx context.Context, dir string, s *store.Store, network *Network, log
 	// since Start's ends when Start answers. Beside the queue, the Matrix side keeps the chats' history rows and
 	// drives their full syncs through it, until the bridge stops.
 	go br.RunBackfillQueue()
-	go matrix.RunHistory(br.BackgroundCtx)
-	go br.PostStart(br.BackgroundCtx)
+	matrix.started.Go(func() { matrix.RunHistory(br.BackgroundCtx) })
+	matrix.started.Go(func() { br.PostStart(br.BackgroundCtx) })
 	return br, matrix, db, nil
+}
+
+// RemoveNetworkFile removes the network's own database under dir, which Open opens, whole: the bridge over it must
+// have stopped. A file already gone is no error.
+func RemoveNetworkFile(dir string, network *Network) error {
+	return store.RemoveNetwork(formatNetworkPath(dir, network))
+}
+
+// formatNetworkPath is where the network's own database lives under the core's data directory dir.
+func formatNetworkPath(dir string, network *Network) string {
+	return filepath.Join(dir, "networks", network.Connector.GetName().NetworkID+".sqlite")
 }

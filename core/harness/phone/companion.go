@@ -48,6 +48,14 @@ func MakeCompanionLID(account types.JID) types.JID {
 // phone starts its session with the companion from them, and the fake logs the companion in with its LID from then on.
 func (p *Phone) linkCompanion(jid types.JID, bundle *prekey.Bundle) error {
 	address := p.lid.SignalAddress()
+	// The fake links every companion of an account as one device, where WhatsApp numbers each anew, so a companion
+	// linked again after it unlinked comes with an identity the phone has not seen there: the phone forgets the old
+	// one, as a phone forgets a device it unlinked, rather than refuse the new one as untrusted.
+	forgot := errors.Join(p.store.Identities.DeleteIdentity(p.server.ctx, address.String()),
+		p.store.Sessions.DeleteSession(p.server.ctx, address.String()))
+	if forgot != nil {
+		return fmt.Errorf("forgetting the companion the phone linked before: %w", forgot)
+	}
 	builder := signalSession.NewBuilderFromSignal(p.store, address, store.SignalProtobufSerializer)
 	if err := builder.ProcessBundle(p.server.ctx, bundle); err != nil {
 		return fmt.Errorf("setting up the phone's Signal session: %w", err)

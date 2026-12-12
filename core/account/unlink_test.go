@@ -7,6 +7,7 @@ import (
 	"io"
 	"path/filepath"
 	"strconv"
+	"sync/atomic"
 	"testing"
 	"testing/synctest"
 
@@ -42,6 +43,9 @@ type linkedBridge struct {
 	store   *store.Store
 	login   *bridgev2.UserLogin
 	client  *remote
+	// drops counts the service's calls of the lifecycle's RestartBridge, each of which asked to drop the network file;
+	// a call that did not ask fails the test.
+	drops atomic.Int32
 }
 
 // startUnlinking starts a linkedBridge whose account has as many chats as chats says, each made as bridgev2 makes a
@@ -72,9 +76,16 @@ func startUnlinking(t testing.TB, chats int) *linkedBridge {
 			t.Error(err)
 		}
 	})
-	u := &linkedBridge{store: s, bridge: br.Bridge, login: br.Accounts[0], client: client,
-		service: New(func() (*bridgev2.Bridge, *sql.DB, error) { return br.Bridge, db, nil },
-			func() (*store.Store, error) { return s, nil }, logging.New(io.Discard))}
+	u := &linkedBridge{store: s, bridge: br.Bridge, login: br.Accounts[0], client: client}
+	u.service = New(func() (*bridgev2.Bridge, *sql.DB, error) { return br.Bridge, db, nil },
+		func() (*store.Store, error) { return s, nil }, func(_ context.Context, closeLinks func(), drop bool) error {
+			if !drop {
+				t.Error("unlink restarted the bridge without dropping the network file")
+			}
+			closeLinks()
+			u.drops.Add(1)
+			return nil
+		}, logging.New(io.Discard))
 	for n := range chats {
 		makePortalRoom(t, u.login, u.makePortalKey(n))
 	}
@@ -218,6 +229,31 @@ func TestUnlinkKeepsTheSharedGroupsCanonicalIDForTheRemainingAccount(t *testing.
 		synctest.Wait()
 		if got := readGroupCanonicalID(t, u, other.ID); got != want {
 			t.Error("unlink changed the group's canonical ID for the remaining account")
+		}
+	})
+}
+
+// Unlink drops the network file only with the network's last account: never while another account on it remains, and
+// once, asking for the drop, when the last goes.
+func TestUnlinkDropsTheNetworkFileOnlyWithItsLastAccount(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		u := startUnlinking(t, 1)
+		ctx := t.Context()
+		other, err := u.login.User.NewLogin(ctx, &database.UserLogin{ID: "other"}, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		synctest.Wait()
+		for i, login := range []networkid.UserLoginID{u.login.ID, other.ID} {
+			key := canon.FormatAccountKey("testnet", string(login))
+			if _, err := u.service.Unlink(ctx, &corev1.UnlinkRequest{AccountKey: key}); err != nil {
+				t.Fatal(err)
+			}
+			synctest.Wait()
+			if drops, want := u.drops.Load(), int32(i); drops != want {
+				t.Errorf("after unlinking %d of 2 accounts the network file was dropped %d times; want %d", i+1, drops, want)
+			}
 		}
 	})
 }

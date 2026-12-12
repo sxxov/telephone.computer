@@ -34,7 +34,9 @@ import (
 // Unlinking an account leaves nothing of it in core.sqlite or its WAL, and the phone's Linked devices no longer list
 // this device. Before the unlink the account's own name, which its phone's first message carries, is in core.sqlite
 // itself, checkpointed there as the core closed and started again; and the text of its second message is in the WAL.
-// The core stays open through the unlink and the scan, as an app keeps it.
+// The name is also a contact's in the network file (bridgev2's ghost row), which no logout deletes: the account was the
+// network's last, so the whole file goes with it. The core stays open through the unlink and the scan, as an app keeps
+// it.
 func TestUnlinkErasesTheAccountAndThePhoneForgetsTheDevice(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		server := phone.New(t)
@@ -72,6 +74,19 @@ func TestUnlinkErasesTheAccountAndThePhoneForgetsTheDevice(t *testing.T) {
 				t.Fatalf("%s holds none of the marker before the unlink (%v)", filepath.Base(file), err)
 			}
 		}
+		network := filepath.Join(data, "networks", "whatsapp.sqlite")
+		var holdsName bool
+		for _, file := range []string{network, network + "-wal"} {
+			_, held, err := sink.FindSentinelInFile(file)
+			if err != nil {
+				t.Fatal(err)
+			}
+			holdsName = holdsName || held
+		}
+		if !holdsName {
+			t.Fatal("the network file and its WAL hold no contact named the marker before the unlink")
+		}
+		files = append(files, network, network+"-wal")
 		if listed := server.ListCompanions(); len(listed) != 1 {
 			t.Fatalf("the phone lists %v before the unlink; want the core's device", listed)
 		}
@@ -256,6 +271,37 @@ func TestUnlinkAfterBackgroundAnswersHereOnlyOnEveryAttempt(t *testing.T) {
 		}
 		if listed := len(server.ListCompanions()); listed != 1 {
 			t.Errorf("the phone lists %d devices after unlink, want its companion still listed", listed)
+		}
+	})
+}
+
+// A link started after the network's last account unlinked links on the bridge the unlink reopened, against the fake
+// phone, as on a fresh install.
+func TestALinkAfterTheLastAccountUnlinkedLinksOnTheReopenedBridge(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		server := phone.New(t)
+		handset := server.AddPhone(user)
+		c := launch.StartCore(t, whatsapp.New(), server, t.TempDir())
+		defer func() {
+			synctest.Wait()
+			if err := c.Close(); err != nil {
+				t.Error(err)
+			}
+		}()
+		done := app.LinkByCode(t, c.Services.Account, "Pairing code", user, handset.EnterPairingCode)
+		synctest.Wait()
+		account := done.GetKind().GetComplete().GetAccountKey()
+		if _, err := c.Services.Account.Unlink(t.Context(), &corev1.UnlinkRequest{AccountKey: account}); err != nil {
+			t.Fatal(err)
+		}
+		synctest.Wait()
+		again := app.LinkByCode(t, c.Services.Account, "Pairing code", user, handset.EnterPairingCode)
+		if relinked := again.GetKind().GetComplete().GetAccountKey(); relinked != account {
+			t.Errorf("the link after the unlink completed as %q; want %q", relinked, account)
+		}
+		if listed := server.ListCompanions(); len(listed) != 1 {
+			t.Errorf("the phone lists %v after the second link; want the core's new device", listed)
 		}
 	})
 }

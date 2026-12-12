@@ -11,6 +11,7 @@ import (
 
 	"maunium.net/go/mautrix/bridgev2"
 
+	"telephone.computer/core/account"
 	corev1 "telephone.computer/core/api/gen/core/v1"
 	"telephone.computer/core/bridge"
 	"telephone.computer/core/harness/app"
@@ -27,6 +28,59 @@ func TestNewServesEveryService(t *testing.T) {
 			t.Errorf("Services.%s is unset", services.Type().Field(i).Name)
 		}
 	}
+}
+
+// No service but the lifecycle holds the bridge or its Matrix side: each loads them per call (LoadBridge, LoadMatrix),
+// so after the lifecycle's RestartBridge swaps the bridge, every read reaches the new one. A link run holds the bridge
+// it links on, and the restart ends every run (account's Close) before it stops that bridge.
+func TestNoServiceKeepsTheBridgeAcrossARestart(t *testing.T) {
+	t.Parallel()
+	services := reflect.ValueOf(New(nil, nil, nil).Services)
+	for i := range services.NumField() {
+		name := services.Type().Field(i).Name
+		if name == "Lifecycle" {
+			continue
+		}
+		if path := findHeldBridge(services.Field(i).Elem().Type(), name, map[reflect.Type]bool{}); path != "" {
+			t.Errorf("%s holds the bridge across a restart", path)
+		}
+	}
+}
+
+// findHeldBridge returns the path, under path, of a field a value of typ holds the bridge or its Matrix side in, or ""
+// for none. It follows pointers, containers and structs; a function value loads per call, and seen ends a cycle.
+func findHeldBridge(typ reflect.Type, path string, seen map[reflect.Type]bool) string {
+	if typ == reflect.TypeFor[*bridgev2.Bridge]() || typ == reflect.TypeFor[*bridge.Connector]() {
+		return path
+	}
+	if seen[typ] {
+		return ""
+	}
+	seen[typ] = true
+	// A scalar holds nothing, a function value loads per call, and a channel or an interface names no type to follow.
+	kind := typ.Kind()
+	if kind == reflect.Pointer || kind == reflect.Slice || kind == reflect.Array {
+		return findHeldBridge(typ.Elem(), path, seen)
+	}
+	if kind == reflect.Map {
+		if held := findHeldBridge(typ.Key(), path, seen); held != "" {
+			return held
+		}
+		return findHeldBridge(typ.Elem(), path, seen)
+	}
+	if kind != reflect.Struct {
+		return ""
+	}
+	for i := range typ.NumField() {
+		field := typ.Field(i)
+		if typ == reflect.TypeFor[account.Service]() && field.Name == "runs" {
+			continue
+		}
+		if held := findHeldBridge(field.Type, path+"."+field.Name, seen); held != "" {
+			return held
+		}
+	}
+	return ""
 }
 
 type loggingNetwork struct{ *network.Connector }

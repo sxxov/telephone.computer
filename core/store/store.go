@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"io/fs"
 	"net/url"
+	"os"
 	"slices"
 
 	"github.com/mattn/go-sqlite3"
@@ -72,6 +73,19 @@ func CheckpointNetworkWAL(ctx context.Context, db *sql.DB) error {
 		return fmt.Errorf("%w: network WAL: %w", ErrNotScrubbed, err)
 	}
 	return nil
+}
+
+// RemoveNetwork removes the network file OpenNetwork opened at path whole, with its WAL and shared memory: the one way
+// to drop rows its connector never deletes, such as bridgev2's ghosts. Its handle must be closed first. A file already
+// gone is no error.
+func RemoveNetwork(path string) error {
+	var err error
+	for _, file := range []string{path, path + "-wal", path + "-shm"} {
+		if removed := os.Remove(file); !errors.Is(removed, fs.ErrNotExist) {
+			err = errors.Join(err, removed)
+		}
+	}
+	return err
 }
 
 // Store is an open core.sqlite: one writer connection and a pool of WAL readers.

@@ -65,8 +65,10 @@ func startLinking(t *testing.T, log io.Writer, process func() bridgev2.LoginProc
 		t.Fatal(err)
 	}
 	c := New(func() (*bridgev2.Bridge, *sql.DB, error) { return br.Bridge, db, nil },
-		func() (*store.Store, error) { return s, nil },
-		logging.New(log))
+		func() (*store.Store, error) { return s, nil }, func(context.Context, func(), bool) error {
+			t.Error("a link restarted the bridge")
+			return nil
+		}, logging.New(log))
 	return c, func() {
 		c.Close()
 		br.Stop()

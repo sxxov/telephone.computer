@@ -920,3 +920,181 @@ func TestLoadSyncAnswersByTheServerStartNamed(t *testing.T) {
 		})
 	}
 }
+
+// startNetworkLifecycle starts a lifecycle in dir over a test network, as Start starts the app's, whose one account,
+// if account is set, has cl for its client. It closes when t ends.
+func startNetworkLifecycle(t *testing.T, dir string, cl *client, account bool) *Service {
+	testnet := &network.Connector{ID: "testnet", Client: func(*bridgev2.UserLogin) bridgev2.NetworkAPI { return cl }}
+	c := New(app.Host{}.Serve(), nil, &bridge.Network{Connector: testnet, Config: config.BuildBridge()},
+		logging.New(io.Discard))
+	if _, err := c.Start(t.Context(), &corev1.StartRequest{DataDirectory: dir}); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		synctest.Wait()
+		if err := c.Close(func() {}); err != nil {
+			t.Error(err)
+		}
+	})
+	if account {
+		user, err := testnet.FindBridge().GetUserByMXID(t.Context(), bridge.UserID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := user.NewLogin(t.Context(), &database.UserLogin{ID: "account"}, nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// bridgev2 loses a stop that comes before the loops a start began are running.
+	synctest.Wait()
+	return c
+}
+
+// holdsSentinel reports whether the file at path holds the marker; a missing file holds none.
+func holdsSentinel(t *testing.T, path string) bool {
+	_, held, err := sink.FindSentinelInFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return held
+}
+
+// RestartBridge ends the links in progress, then opens the bridge again, which every later load reaches. Asked to
+// drop the network's file, it opens over an empty one: the file goes whole, its WAL with it, and another network's
+// file stays. Unasked, the bridge opens over what it held.
+func TestRestartBridgeOpensTheBridgeAgainOverAnEmptyFileOnlyWhenAsked(t *testing.T) {
+	t.Parallel()
+	for name, drop := range map[string]bool{"kept": false, "dropped": true} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			synctest.Test(t, func(t *testing.T) {
+				dir := t.TempDir()
+				c := startNetworkLifecycle(t, dir, nil, false)
+				ctx := t.Context()
+				old, err := c.LoadBridge()
+				if err != nil {
+					t.Fatal(err)
+				}
+				if err := old.DB.KV.SetWithError(ctx, "marker", sink.Sentinel); err != nil {
+					t.Fatal(err)
+				}
+				file := filepath.Join(dir, "networks", "testnet.sqlite")
+				other := filepath.Join(dir, "networks", "other.sqlite")
+				if err := os.WriteFile(other, []byte(sink.Sentinel), 0600); err != nil {
+					t.Fatal(err)
+				}
+				if !holdsSentinel(t, file) && !holdsSentinel(t, file+"-wal") {
+					t.Fatal("the network file and its WAL hold no marker before the restart")
+				}
+				var ended int
+				if err := c.RestartBridge(ctx, func() { ended++ }, drop); err != nil {
+					t.Fatal(err)
+				}
+				if ended != 1 {
+					t.Errorf("the restart ended the links %d times; want once", ended)
+				}
+				restarted, err := c.LoadBridge()
+				if err != nil || restarted == old {
+					t.Fatalf("after the restart LoadBridge answers the old bridge: %t (%v)", restarted == old, err)
+				}
+				if matrix, err := c.LoadMatrix(); err != nil || matrix != restarted.Matrix {
+					t.Errorf("after the restart LoadMatrix answers another bridge's Matrix side (%v)", err)
+				}
+				if kept := restarted.DB.KV.Get(ctx, "marker") == sink.Sentinel; kept == drop {
+					t.Errorf("the restarted bridge kept what the file held: %t; want %t", kept, !drop)
+				}
+				if held := holdsSentinel(t, file) || holdsSentinel(t, file+"-wal"); held == drop {
+					t.Errorf("the network file or its WAL holds the marker after the restart: %t; want %t", held, !drop)
+				}
+				if !holdsSentinel(t, other) {
+					t.Error("the restart removed another network's file")
+				}
+			})
+		})
+	}
+}
+
+// A drop waits for the network's last account: while the bridge holds one, such as one a link ending just now
+// linked, nothing restarts and the file stays.
+func TestRestartBridgeDropsNothingWhileAnAccountRemains(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		dir := t.TempDir()
+		c := startNetworkLifecycle(t, dir, newClient(alive), true)
+		old, err := c.LoadBridge()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := old.DB.KV.SetWithError(t.Context(), "marker", sink.Sentinel); err != nil {
+			t.Fatal(err)
+		}
+		if err := c.RestartBridge(t.Context(), func() {}, true); err != nil {
+			t.Fatal(err)
+		}
+		if kept, err := c.LoadBridge(); err != nil || kept != old {
+			t.Errorf("a drop with an account left restarted the bridge: %t (%v)", kept != old, err)
+		}
+		if old.DB.KV.Get(t.Context(), "marker") != sink.Sentinel {
+			t.Error("a drop with an account left emptied the network file")
+		}
+	})
+}
+
+// The accounts of the bridge a restart opens connect when the core had connected the old one's, as Foreground left
+// them; in the background they stay as Start leaves them.
+func TestRestartBridgeConnectsTheAccountsTheCoreHadConnected(t *testing.T) {
+	t.Parallel()
+	for name, foreground := range map[string]bool{"in the foreground": true, "in the background": false} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			synctest.Test(t, func(t *testing.T) {
+				cl := newClient(closed)
+				c := startNetworkLifecycle(t, t.TempDir(), cl, true)
+				var want []string
+				if foreground {
+					if _, err := c.Foreground(t.Context(), &corev1.ForegroundRequest{}); err != nil {
+						t.Fatal(err)
+					}
+					want = append(want, stampCall("connect", 0))
+				}
+				if err := c.RestartBridge(t.Context(), func() {}, false); err != nil {
+					t.Fatal(err)
+				}
+				want = append(want, stampCall("disconnect", 0))
+				if foreground {
+					want = append(want, stampCall("connect", 0))
+				}
+				if calls := cl.listCalls(); !slices.Equal(calls, want) {
+					t.Errorf("the account's client was called %v; want %v", calls, want)
+				}
+			})
+		})
+	}
+}
+
+// A lifecycle that has not started, or has closed, restarts nothing and ends no link.
+func TestRestartBridgeAnswersNotStartedOutsideStartAndClose(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		testnet := &network.Connector{ID: "testnet"}
+		c := New(app.Host{}.Serve(), nil, &bridge.Network{Connector: testnet, Config: config.BuildBridge()},
+			logging.New(io.Discard))
+		endLinks := func() { t.Error("a restart that cannot run ended the links") }
+		if err := c.RestartBridge(t.Context(), endLinks, true); !errors.Is(err, ErrNotStarted) {
+			t.Errorf("a restart before Start answered %v; want ErrNotStarted", err)
+		}
+		if _, err := c.Start(t.Context(), &corev1.StartRequest{DataDirectory: t.TempDir()}); err != nil {
+			t.Fatal(err)
+		}
+		synctest.Wait()
+		if err := c.Close(func() {}); err != nil {
+			t.Fatal(err)
+		}
+		if err := c.RestartBridge(t.Context(), endLinks, true); !errors.Is(err, ErrNotStarted) {
+			t.Errorf("a restart after Close answered %v; want ErrNotStarted", err)
+		}
+		if _, err := c.LoadBridge(); !errors.Is(err, ErrNotStarted) {
+			t.Error("a restart after Close opened a bridge")
+		}
+	})
+}

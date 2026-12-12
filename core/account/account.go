@@ -5,6 +5,7 @@
 package account
 
 import (
+	"context"
 	"database/sql"
 	"log/slog"
 	"sync"
@@ -24,20 +25,24 @@ type Service struct {
 	loadBridge func() (*bridgev2.Bridge, *sql.DB, error)
 	// loadStore returns core.sqlite, or the lifecycle's ErrNotStarted before Start.
 	loadStore func() (*store.Store, error)
-	log       *slog.Logger
+	// restartBridge stops the bridge, after ending every link in progress through closeLinks, and opens it again; with
+	// drop, over an empty network file (the lifecycle's RestartBridge).
+	restartBridge func(ctx context.Context, closeLinks func(), drop bool) error
+	log           *slog.Logger
 	// runs is the link runs in progress, which StartLink starts: in memory alone.
 	runs linkRuns
 	// unlinkMu prevents a retry from cleaning up portals while the first logout is still deleting them.
 	unlinkMu sync.Mutex
 }
 
-func New(loadBridge func() (*bridgev2.Bridge, *sql.DB, error), loadStore func() (*store.Store, error), log *slog.Logger,
+func New(loadBridge func() (*bridgev2.Bridge, *sql.DB, error), loadStore func() (*store.Store, error),
+	restartBridge func(ctx context.Context, closeLinks func(), drop bool) error, log *slog.Logger,
 ) *Service {
-	return &Service{loadBridge: loadBridge, loadStore: loadStore, log: log}
+	return &Service{loadBridge: loadBridge, loadStore: loadStore, restartBridge: restartBridge, log: log}
 }
 
 // Close ends every link run, keeping any account it linked, and waits until no connector runs a step, so the bridge can
-// stop. The lifecycle's Close calls it under its turn.
+// stop. The lifecycle's Close and RestartBridge call it under their turn.
 func (s *Service) Close() {
 	s.runs.mu.Lock()
 	all := s.runs.byKey

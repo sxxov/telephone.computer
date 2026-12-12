@@ -82,6 +82,8 @@ type Service struct {
 	// sends while the lifecycle has it disconnected (holdOutbox): nil while bridge is, and for a bridge built over
 	// another Matrix side.
 	matrix atomic.Pointer[bridge.Connector]
+	// directory is the data directory Start opened, under which RestartBridge opens the bridge again.
+	directory string
 	// probe is the network package's liveness probe, which Foreground runs on each account.
 	probe bridge.Probe
 	// findPushAccount takes the reference the core minted when it registered an account's push channel, which a doorbell
@@ -183,13 +185,11 @@ func (l *Service) Start(ctx context.Context, req *corev1.StartRequest) (*corev1.
 	}
 	l.devKey.Store(new(req.GetDevSignInKey()))
 	if l.network != nil {
-		br, matrix, db, err := bridge.Open(ctx, req.GetDataDirectory(), s, l.network, l.log)
-		if err != nil {
+		l.directory = req.GetDataDirectory()
+		if err := l.openBridge(ctx, s); err != nil {
 			l.log.ErrorContext(ctx, "the network bridge could not start", logging.Attr.LogErrClass(errors.Join(err, s.Close())))
 			return nil, errors.New("start: the network bridge could not start")
 		}
-		l.bridge.Store(&loadedBridge{Bridge: br, database: db})
-		l.matrix.Store(matrix)
 	}
 	if client != nil {
 		l.identity.Store(req.GetIdentity())
@@ -222,6 +222,58 @@ func (l *Service) Close(closeLinks func()) error {
 	if s := l.store.Swap(nil); s != nil {
 		return s.Close()
 	}
+	return nil
+}
+
+// RestartBridge stops the network's bridge and opens it again over core.sqlite, as Start opened it, all under the
+// turn. closeLinks first ends each link in progress (account's Close), since a link runs on the bridge it began on.
+// With drop, the network's file goes whole between the two (bridge.RemoveNetworkFile): what bridgev2 never deletes,
+// its contacts' names among it, goes only so, and the bridge opens again over an empty file. A drop waits for the
+// network's last account: while the bridge holds one, such as one a link ending just now linked, nothing restarts.
+// Every service loads the bridge per call (LoadBridge, LoadMatrix), so the next call reaches the new one, and one in
+// between gets ErrNotStarted. The accounts the new bridge holds connect if the core had connected the old one's. It
+// answers ErrNotStarted before Start, after Close and in a build without a network.
+func (l *Service) RestartBridge(ctx context.Context, closeLinks func(), drop bool) error {
+	if !l.takeTurn(ctx) {
+		return ctx.Err()
+	}
+	defer l.returnTurn()
+	s, old := l.store.Load(), l.bridge.Load()
+	if s == nil || old == nil || l.network == nil {
+		return ErrNotStarted
+	}
+	closeLinks()
+	if drop && len(old.GetAllCachedUserLogins()) > 0 {
+		return nil
+	}
+	l.matrix.Store(nil)
+	l.bridge.Store(nil)
+	bridge.Stop(old.Bridge)
+	var dropped error
+	if drop {
+		if err := bridge.RemoveNetworkFile(l.directory, l.network); err != nil {
+			dropped = fmt.Errorf("restart: the network file was not removed: %w", err)
+		}
+	}
+	if err := l.openBridge(ctx, s); err != nil {
+		l.log.ErrorContext(ctx, "the network bridge could not start again", logging.Attr.LogErrClass(err))
+		return errors.Join(dropped, errors.New("restart: the network bridge could not start"))
+	}
+	if l.connected {
+		l.connectAccounts(context.WithoutCancel(ctx))
+	}
+	return dropped
+}
+
+// openBridge opens the network's bridge over s, under the directory Start opened, and makes it the one every service
+// loads. The caller has the turn.
+func (l *Service) openBridge(ctx context.Context, s *store.Store) error {
+	br, matrix, db, err := bridge.Open(ctx, l.directory, s, l.network, l.log)
+	if err != nil {
+		return err
+	}
+	l.bridge.Store(&loadedBridge{Bridge: br, database: db})
+	l.matrix.Store(matrix)
 	return nil
 }
 

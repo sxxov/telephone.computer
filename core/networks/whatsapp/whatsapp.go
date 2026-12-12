@@ -52,8 +52,9 @@ func isShared(portal networkid.PortalID) bool {
 }
 
 // whatsApp is mautrix-whatsapp's connector, whose Init first routes libsignal's process-wide logger to the bridge's,
-// which is the core's (bridge.Build): bridgev2.NewBridge calls it once, before any account exists, let alone connects.
-// Its link flow is upstream's pairing code.
+// which is the core's (bridge.Build): bridgev2.NewBridge calls it before any of the bridge's accounts exists, let
+// alone connects, once per bridge the core opens over it, a restarted one's included (lifecycle's RestartBridge). Its
+// link flow is upstream's pairing code.
 type whatsApp struct{ *connector.WhatsAppConnector }
 
 func (w whatsApp) Init(br *bridgev2.Bridge) {

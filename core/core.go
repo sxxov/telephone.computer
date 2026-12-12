@@ -48,7 +48,7 @@ func New(host corev1.PlatformHostService, transport http.RoundTripper, network *
 	log := logging.New(logOutput)
 	defaultLog.Do(func() { logging.SetDefault(log) })
 	life := lifecycle.New(host, transport, network, log)
-	links := account.New(life.LoadBridgeAndDatabase, life.LoadStore, log)
+	links := account.New(life.LoadBridgeAndDatabase, life.LoadStore, life.RestartBridge, log)
 	return &Core{life: life, links: links, Services: corev1.Services{
 		Account:      links,
 		Inbox:        inbox.New(life.LoadStore, life.ListNetworkNames),
