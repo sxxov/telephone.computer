@@ -41,7 +41,8 @@ and suggestions. We're working towards OpenAI not keeping them either.</p>
 <h3>Your account</h3>
 <ul>
   <li>You sign in with Apple or Google. We keep which one, a coded form (a digest) of your account id there, never the
-    id itself, and when you first signed in.</li>
+    id itself, and when you first signed in. A digest can't be turned back into the id it was made from, but whoever
+    holds our data and already knows an id can check it against a digest. This holds for every digest below.</li>
   <li>Your name, which you can change. People in your Spaces see it.</li>
   <li>For each phone you sign in on: whether it is an iPhone or an Android phone, its model, when it signed in, and a
     digest of its session. You can see your phones in Settings and sign one out.</li>
@@ -51,9 +52,10 @@ and suggestions. We're working towards OpenAI not keeping them either.</p>
 
 <h3>Your chats</h3>
 <ul>
-  <li>For each chat of an account you link, the app sends a digest of the chat's id: not its name, its number or its
-    messages. It lets a Space take in new chats when you choose "Select All". Since the digest is the same for
-    everyone in a chat, it also shows us which of our users share a chat.</li>
+  <li>For each chat of an account you link, the app sends a digest made from the chat's id and your account's id at
+    that network (for a direct chat, your phone number and the other person's), not the chat's name or its messages.
+    It lets a Space take in new chats when you choose "Select All". For a group, the app also sends a digest of the
+    group's id alone, the same for everyone in it, which shows us which of our users share that group.</li>
   <li>Messages reach our server only from chats in a Space, and only to make memories or reply suggestions. They come
     with the names and ids of the people who wrote them, and go on only to OpenAI.</li>
   <li>On our server, messages (their text, media and transcripts) live only in memory while they are processed: never
@@ -88,7 +90,8 @@ and suggestions. We're working towards OpenAI not keeping them either.</p>
   <li>For each Space: its name and icon, its members and their roles, its invite link, requests to join, the chats
     each member added, and how many messages it used each month.</li>
   <li>Spaces are paid for through the App Store or Google Play. We check each purchase with Apple or Google, and keep
-    its plan, its status and its period. Your payment details stay with the store; we never receive them.</li>
+    the store's reference for it, its product and plan, its status and its period. We don't keep your payment
+    details.</li>
 </ul>
 
 <h3>Notifications from your chat apps</h3>
@@ -101,10 +104,10 @@ and suggestions. We're working towards OpenAI not keeping them either.</p>
 
 <h2>OpenAI</h2>
 <ul>
-  <li>OpenAI is our only AI provider. It sees the text and media of messages from chats in a Space.</li>
+  <li>OpenAI is our only AI provider. It sees the text and media of messages from chats in a Space. OpenAI keeps them
+    up to 30 days to check for abuse, then deletes them unless the law requires otherwise, and doesn't train on
+    them.</li>
   <li>Nothing is saved at OpenAI on our behalf, such as stored responses or files.</li>
-  <li>OpenAI keeps them up to 30 days to check for abuse, then deletes them unless the law requires otherwise, and
-    doesn't train on them.</li>
   <li>Where OpenAI processes them: [Owner: OpenAI's data residency].</li>
 </ul>
 
