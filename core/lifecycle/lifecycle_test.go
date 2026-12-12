@@ -146,6 +146,18 @@ func (c *client) probe(ctx context.Context) error {
 	return ctx.Err()
 }
 
+// awaitSlowRedial is the network's wait for a reset's reconnect over this client, whose redial outlasts any bound: it
+// fails once within runs out.
+func (c *client) awaitSlowRedial(within time.Duration) error {
+	c.mu.Lock()
+	c.record("await reconnect")
+	c.mu.Unlock()
+	waited, cancel := context.WithTimeout(context.Background(), within)
+	defer cancel()
+	<-waited.Done()
+	return errors.New("not reconnected")
+}
+
 // reset replaces c's connection, as a connector's ResetNetworkConnections does.
 func (c *client) reset() {
 	c.mu.Lock()
@@ -273,6 +285,16 @@ func setProbeConns(toA, toB conn) step {
 		b.set(toB)
 		return nil
 	}
+}
+
+// holdOutboxesBehindSlowRedials gives the core a Matrix side that holds each account's sends, so the lifecycle proves
+// each new connection before it wakes them, over a network whose redial after a reset outlasts any bound.
+func holdOutboxesBehindSlowRedials(c *Service, _, _ *client) error {
+	c.matrix.Store(bridge.New(nil, "", logging.New(io.Discard)))
+	c.awaitReconnect = func(ul *bridgev2.UserLogin, within time.Duration) error {
+		return findClient(ul).awaitSlowRedial(within)
+	}
+	return nil
 }
 
 // disableBackgroundSync gives a's account a connector with no background sync.
@@ -641,6 +663,16 @@ var scenarios = map[string]scenario{
 			stampCall("disconnect", min(probeDeadline+backgroundGrace, stopBound-deadlineMargin))},
 		b: []string{"connect@0s", "probe@0s", stampCall("reset", probeDeadline),
 			stampCall("disconnect", min(probeDeadline+backgroundGrace, stopBound-deadlineMargin))},
+	},
+	// Android sends ON_STOP's Background once Foreground answers, and stopBound leaves room for one probe ahead of it.
+	"a Foreground whose probe runs out proves its reset in what is left of that probe's deadline": {
+		steps: []step{sendForeground, setProbeConns(alive, halfOpen), holdOutboxesBehindSlowRedials, sendForeground,
+			sendBackgroundWithoutDeadline},
+		took: probeDeadline + stopBound - deadlineMargin,
+		a: []string{"connect@0s", "probe@0s", stampCall("reset", probeDeadline),
+			stampCall("disconnect", probeDeadline+stopBound-deadlineMargin)},
+		b: []string{"connect@0s", "probe@0s", stampCall("reset", probeDeadline),
+			stampCall("disconnect", probeDeadline+stopBound-deadlineMargin)},
 	},
 	// A free turn is taken even once the deadline has passed.
 	"Background whose deadline has passed still disconnects, at once": {

@@ -84,8 +84,12 @@ type Service struct {
 	matrix atomic.Pointer[bridge.Connector]
 	// directory is the data directory Start opened, under which RestartBridge opens the bridge again.
 	directory string
-	// probe is the network package's liveness probe, which Foreground runs on each account.
+	// probe is the network package's liveness probe, which Foreground runs on each account, and which proves each new
+	// connection before the outbox hands sends to it (wakeProvedOutboxes).
 	probe bridge.Probe
+	// awaitReconnect is the network package's wait for a reset's reconnect, before its probe (bridge.Network's
+	// AwaitReconnect); nil for a network whose reset returns reconnected.
+	awaitReconnect func(login *bridgev2.UserLogin, within time.Duration) error
 	// findPushAccount takes the reference the core minted when it registered an account's push channel, which a doorbell
 	// names. It is nil while the core registers no push channel.
 	findPushAccount func(reference string) *bridgev2.UserLogin
@@ -140,6 +144,7 @@ func New(host corev1.PlatformHostService, transport http.RoundTripper, network *
 	l := &Service{host: host, transport: transport, log: log, network: network, turn: make(chan struct{}, 1)}
 	if network != nil {
 		l.probe = network.Probe
+		l.awaitReconnect = network.AwaitReconnect
 	}
 	l.sent.stops = map[context.Context]context.CancelCauseFunc{}
 	return l
@@ -442,8 +447,11 @@ func (l *Service) returnTurn() { <-l.turn }
 // Foreground ends every Background and Wake sent before it. It starts the upload loop of the memory windows, which
 // runs until the next Background (Sync.Run). It connects every account if they are not connected; otherwise it probes
 // every account at once, each within probeDeadline, and resets every connection at once if a probe fails or runs out.
-// It returns once every probe has passed or the reset is done. While the OS reports no network it probes nothing:
-// NetworkChanged resets the connections once the network returns.
+// Each account's waiting sends go once its connection is proved: by the probe that passed, or by a probe of the new
+// connection (wakeProvedOutboxes), within probeDeadline of the connect, or within what is left of the failed probe's
+// deadline after a reset: Android sends ON_STOP's Background only once Foreground answers, and stopBound leaves room
+// for one probe ahead of it. It returns once every probe has passed or the reset is done. While the OS reports no network it probes nothing: NetworkChanged resets the connections once the
+// network returns.
 func (l *Service) Foreground(ctx context.Context, _ *corev1.ForegroundRequest) (*corev1.ForegroundResponse, error) {
 	l.countSentUnlessTracked(ctx, true)
 	l.takeTurn(context.Background())
@@ -451,25 +459,31 @@ func (l *Service) Foreground(ctx context.Context, _ *corev1.ForegroundRequest) (
 	l.foreground = true
 	l.startWindowUploads(ctx)
 	l.startSearchRebuild(ctx)
+	probed := time.Now().Add(probeDeadline)
 	switch {
 	case !l.connected:
 		l.connected = true
 		// A connection lives, and reconnects, on its own after Foreground answers, so it keeps ctx's values alone.
 		l.connectAccounts(context.WithoutCancel(ctx))
-	case !l.offline && l.probeAccounts(ctx):
-		l.bridge.Load().ResetNetworkConnections()
+		l.wakeProvedOutboxes(ctx, time.Now().Add(probeDeadline))
+	case l.offline:
+		// NetworkChanged resets the connections, and wakes the sends, once the network returns.
+	case l.probeAccounts(ctx, probed):
+		l.resetConnectionsThenWakeOutboxes(ctx, probed)
+	default:
+		l.visitAccounts(func(ul *bridgev2.UserLogin) { l.wakeOutbox(ctx, ul) })
 	}
 	return &corev1.ForegroundResponse{}, nil
 }
 
-// probeAccounts probes every account at once, each within probeDeadline, and reports whether one failed or ran out. The
-// first failure ends the other probes, since the reset that follows replaces every connection. With no bridge there is
-// no account, so none fails.
-func (l *Service) probeAccounts(ctx context.Context) bool {
+// probeAccounts probes every account at once, each until the probes' deadline, and reports whether one failed or ran
+// out. The first failure ends the other probes, since the reset that follows replaces every connection. With no bridge
+// there is no account, so none fails.
+func (l *Service) probeAccounts(ctx context.Context, deadline time.Time) bool {
 	if l.probe == nil {
 		return false
 	}
-	ctx, cancel := context.WithTimeout(ctx, probeDeadline)
+	ctx, cancel := context.WithDeadline(ctx, deadline)
 	defer cancel()
 	var failed atomic.Bool
 	l.visitAccounts(func(ul *bridgev2.UserLogin) {
@@ -565,6 +579,7 @@ func (l *Service) runWakeTurn(ctx context.Context, payload sensitive.Identifier)
 		l.connected = true
 		// The connections end when holdConnections disconnects them, so they keep ctx's values alone.
 		l.connectAccounts(context.WithoutCancel(ctx))
+		l.wakeProvedOutboxes(ctx, time.Now().Add(probeDeadline))
 		l.holdConnections(ctx, refreshFor)
 		return nil, true
 	}
@@ -653,21 +668,55 @@ func (l *Service) makePreemptible(ctx context.Context, sent uint64, until time.T
 	}
 }
 
-// NetworkChanged records the device's connectivity. Back online in the foreground, it resets every connection at once,
-// since a connection made on the old network is dead, and kicks the upload loop: each window a failed upload holds
-// back uploads at once.
-func (l *Service) NetworkChanged(_ context.Context, req *corev1.NetworkChangedRequest,
+// NetworkChanged records the device's connectivity. Offline, the outbox holds every account's sends, which a connection
+// with no network would fail. Back online in the foreground, it resets every connection at once, since a connection
+// made on the old network is dead, and the sends go once the new connections are proved within probeDeadline
+// (resetConnectionsThenWakeOutboxes); and it
+// kicks the upload loop: each window a failed upload holds back uploads at once.
+func (l *Service) NetworkChanged(ctx context.Context, req *corev1.NetworkChangedRequest,
 ) (*corev1.NetworkChangedResponse, error) {
 	l.takeTurn(context.Background())
 	defer l.returnTurn()
 	l.offline = !req.GetOnline()
+	if l.offline {
+		l.visitAccounts(l.holdOutbox)
+	}
 	if req.GetOnline() && l.foreground {
-		if br := l.bridge.Load(); br != nil {
-			br.ResetNetworkConnections()
-		}
+		l.resetConnectionsThenWakeOutboxes(ctx, time.Now().Add(probeDeadline))
 		l.kickWindowUploads()
 	}
 	return &corev1.NetworkChangedResponse{}, nil
+}
+
+// resetConnectionsThenWakeOutboxes resets every connection at once and wakes the outbox of each account whose new
+// connection is proved by deadline (wakeProvedOutboxes): the outbox held the sends of an account parked while it was
+// offline or disconnected, and no state the reset reports lets them go. The caller has the turn.
+func (l *Service) resetConnectionsThenWakeOutboxes(ctx context.Context, deadline time.Time) {
+	br := l.bridge.Load()
+	if br == nil {
+		return
+	}
+	br.ResetNetworkConnections()
+	l.wakeProvedOutboxes(ctx, deadline)
+}
+
+// wakeProvedOutboxes proves each account's new connection by deadline, and hands the waiting sends of each that passes
+// to it (wakeOutbox). A proof waits for the network's own reconnect first (awaitReconnect), since a reset returns
+// before it, then probes: a probe that passes after the old socket closed has proved the new one. An account that
+// fails keeps its sends until a later proof or its next Connect. With no outbox, while the OS reports no network, or
+// once the deadline has passed, it proves nothing. The caller has the turn.
+func (l *Service) wakeProvedOutboxes(ctx context.Context, deadline time.Time) {
+	if l.matrix.Load() == nil || l.probe == nil || l.offline || !time.Now().Before(deadline) {
+		return
+	}
+	proving, cancel := context.WithDeadline(ctx, deadline)
+	defer cancel()
+	l.visitAccounts(func(ul *bridgev2.UserLogin) {
+		if (l.awaitReconnect != nil && l.awaitReconnect(ul, time.Until(deadline)) != nil) || l.probe(proving, ul) != nil {
+			return
+		}
+		l.wakeOutbox(ctx, ul)
+	})
 }
 
 // connectAccounts connects as bridgev2's StartLogins does, but starts no backfill queue: StartLogins starts another on
@@ -704,6 +753,18 @@ func (l *Service) holdOutbox(ul *bridgev2.UserLogin) {
 func (l *Service) releaseOutbox(ul *bridgev2.UserLogin) {
 	if matrix := l.matrix.Load(); matrix != nil {
 		matrix.ReleaseOutbox(ul.ID)
+	}
+}
+
+// wakeOutbox lets go the outbox's hold on ul and hands ul's waiting sends over (bridge.Connector's WakeOutbox), once
+// the lifecycle has proved ul connected. A bridge over another Matrix side holds no outbox.
+func (l *Service) wakeOutbox(ctx context.Context, ul *bridgev2.UserLogin) {
+	matrix := l.matrix.Load()
+	if matrix == nil {
+		return
+	}
+	if err := matrix.WakeOutbox(ctx, ul.ID); err != nil {
+		l.log.ErrorContext(ctx, "waiting sends could not be woken", logging.Attr.LogErrClass(err))
 	}
 }
 

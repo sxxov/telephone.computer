@@ -289,6 +289,17 @@ func (c *Connector) ReleaseOutbox(login networkid.UserLoginID) {
 	delete(c.holds.parked, login)
 }
 
+// WakeOutbox lets go the lifecycle's hold on login (HoldOutbox) and hands its waiting sends over: the lifecycle calls
+// it once it has proved the login connected. A reset reconnects with no call of the lifecycle's to release the login
+// first, and its Connected can repeat the last state, which bridgev2 then drops, so no reported state lets a parked
+// login go there. Should the login last have reported itself not connected, its sends go when it reports Connected.
+func (c *Connector) WakeOutbox(ctx context.Context, login networkid.UserLoginID) error {
+	c.workers.Lock()
+	defer c.workers.Unlock()
+	delete(c.holds.parked, login)
+	return c.wakeConnectedWorkers(ctx, login)
+}
+
 // isHeld reports whether the outbox holds login's sends.
 func (h *outboxHolds) isHeld(login networkid.UserLoginID) bool {
 	return h.parked[login] || h.reported[login] == reportWaiting

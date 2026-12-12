@@ -531,9 +531,14 @@ type Network struct {
 	Connector bridgev2.TransactionIDGeneratingNetwork
 	Config    *bridgeconfig.BridgeConfig
 	Probe     Probe
-	Dial      *exhttp.ClientSettings
-	History   History
-	Live      LiveState
+	// AwaitReconnect waits up to within for a login's client to connect again after a reset closed its connection,
+	// which the client reopens on its own after the reset returns, and fails if within runs out first or the login was
+	// disconnected on purpose. It proves nothing alive: the lifecycle probes once it returns. Nil for a network whose
+	// reset returns once it has reconnected.
+	AwaitReconnect func(login *bridgev2.UserLogin, within time.Duration) error
+	Dial           *exhttp.ClientSettings
+	History        History
+	Live           LiveState
 	// IsShared reports whether a portal id names a conversation that is the same for every member's account, such as
 	// a group, whose canonical id is then the conversation's own (shared/canon.FormatCanonicalID). Every other chat
 	// is one account's view, such as a direct chat, whose id names the other side. Only the network package knows
