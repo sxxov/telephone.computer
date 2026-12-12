@@ -49,10 +49,7 @@ enum Opus {
         let source = try CAFPackets(reading: caf)
         let end = source.primingFrames + source.validFrames
         let encoded = source.count * source.framesPerPacket
-        // The last page's granule may trim only its own packets (RFC 7845 4.4), so the end falls within them.
-        guard source.count > 0, source.primingFrames <= UInt16.max, end <= encoded,
-            end > encoded - source.framesPerPacket
-        else {
+        guard source.count > 0, source.primingFrames <= UInt16.max, end <= encoded else {
             throw CocoaError(.fileReadCorruptFile)
         }
         guard FileManager.default.createFile(atPath: ogg.path(percentEncoded: false), contents: nil) else {
@@ -80,6 +77,10 @@ enum Opus {
             samples += frames
             framed += 1
             if framed == source.count {
+                // The last page's granule may trim only samples of its own packets (RFC 7845 4.4).
+                guard end >= pageStart else {
+                    throw CocoaError(.fileReadCorruptFile)
+                }
                 try stream.writePage(page, granule: end, flags: OggStream.endsStream)
             } else if samples - pageStart >= samplesPerPage {
                 try stream.writePage(page, granule: samples, flags: 0)

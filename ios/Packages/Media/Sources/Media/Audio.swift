@@ -20,7 +20,12 @@ enum Audio {
         }
         let file: URL
         let mimeType: String
+        let bytes: Int64
         if let type, let ownMIMEType = accepts.chooseMIMEType(of: type) {
+            bytes = try source.measureBytes()
+            guard bytes <= accepts.maxBytes else {
+                return .refused(.tooLarge)
+            }
             file = outputs.makeFile(as: type)
             mimeType = ownMIMEType
             try FileManager.default.copyItem(at: source, to: file)
@@ -31,12 +36,13 @@ enum Audio {
             try Opus.encode(audio, to: caf)
             try Opus.writeOgg(from: caf, inputSampleRate: Int(audio.fileFormat.sampleRate), to: file)
             try FileManager.default.removeItem(at: caf)
+            // Only the Ogg file's own size says whether it fits; the recording's says nothing about it.
+            bytes = try file.measureBytes()
+            guard bytes <= accepts.maxBytes else {
+                return .refused(.tooLarge)
+            }
         } else {
             return .refused(.notConvertible)
-        }
-        let bytes = try file.measureBytes()
-        guard bytes <= accepts.maxBytes else {
-            return .refused(.tooLarge)
         }
         let waveform = asVoice ? try measureWaveform(audio, bars: previews.waveformBars) : Data()
         return .prepared(
