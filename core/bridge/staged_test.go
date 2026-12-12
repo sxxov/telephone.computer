@@ -20,7 +20,6 @@ import (
 	"maunium.net/go/mautrix/bridgev2/simplevent"
 	"maunium.net/go/mautrix/bridgev2/status"
 	"maunium.net/go/mautrix/event"
-	"maunium.net/go/mautrix/id"
 
 	corev1 "telephone.computer/core/api/gen/core/v1"
 	"telephone.computer/core/harness/network"
@@ -90,7 +89,7 @@ func TestARestartLetsGoTheFilesOfTheSendsItLetsGo(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	waits := readSendFile(t, s, sends["waits.jpg"])
+	waits := readSendStagedName(t, s, sends["waits.jpg"])
 	b.bridge.Stop()
 	if err := s.Close(); err != nil {
 		t.Fatal(err)
@@ -125,11 +124,14 @@ func listStagedFiles(t *testing.T, media string) []string {
 	return names
 }
 
-// readSendFile returns the name in the media directory of the file the send of rowid took, as its row names it.
-func readSendFile(t *testing.T, s *store.Store, rowid int64) string {
-	name, ok := parseFileURI(id.ContentURIString(readSendURL(t, s, rowid)))
-	if !ok {
-		t.Fatalf("the send of row %d names no file", rowid)
+// readSendStagedName returns the name in the media directory of the file the send of rowid took, as its row names it.
+func readSendStagedName(t *testing.T, s *store.Store, rowid int64) string {
+	var name string
+	if err := s.Read(t.Context(), func(q *coredb.Queries) (err error) {
+		name, err = readStagedName(t.Context(), q, rowid)
+		return err
+	}); err != nil || name == "" {
+		t.Fatalf("the send of row %d names %q, %v; want its file", rowid, name, err)
 	}
 	return name
 }
@@ -218,18 +220,42 @@ func TestAStagedFileGoesWithOneSend(t *testing.T) {
 		t.Errorf("the second send of the file answered %v; want it refused", err)
 	}
 	// A send naming the file the first send took it as is refused too.
-	taken := &OutboxFile{Kind: event.MsgImage, Staged: readSendFile(t, b.store, first), Name: "photo.jpg",
+	taken := &OutboxFile{Kind: event.MsgImage, Staged: readSendStagedName(t, b.store, first), Name: "photo.jpg",
 		Mime: "image/jpeg"}
 	_, err = b.matrix.SendViaOutbox(t.Context(), rows.chat.ID, OutboxText{At: deriveEventTime(11), File: taken})
 	if !errors.Is(err, errStagedTwice) {
 		t.Errorf("a send of the file the first send took answered %v; want it refused", err)
 	}
-	data, err := os.ReadFile(filepath.Join(media, readSendFile(t, b.store, first)))
+	data, err := os.ReadFile(filepath.Join(media, readSendStagedName(t, b.store, first)))
 	if err != nil || !bytes.Equal(data, []byte(sink.Sentinel)) {
 		t.Errorf("the first send's file holds %d bytes, %v; want its %d", len(data), err, len(sink.Sentinel))
 	}
 	if rows, err = b.readChatRows(t.Context(), dm); err != nil || len(rows.parts) != 2 {
 		t.Errorf("the chat holds %+v, %v; want the message and the first send alone", rows.parts, err)
+	}
+}
+
+// A file send refused after it took its staged file, its write failing as one to a chat erased as the user taps send
+// fails, deletes the file it took: no row names it, so nothing else would until the next start.
+func TestAFileSendWhoseWriteFailsDeletesTheFileItTook(t *testing.T) {
+	t.Parallel()
+	media := t.TempDir()
+	b, err := start(t.Context(), coreSQLite.Open(t), network.Database.Open(t), &world{media: media})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(b.bridge.Stop)
+	name, fits, err := b.matrix.WriteStaged(bytes.NewReader([]byte(sink.Sentinel)))
+	if err != nil || !fits {
+		t.Fatal(err)
+	}
+	const erased = 1 << 20
+	photo := &OutboxFile{Kind: event.MsgImage, Staged: name, Name: "photo.jpg", Mime: "image/jpeg"}
+	if _, err := b.matrix.SendViaOutbox(t.Context(), erased, OutboxText{At: deriveEventTime(9), File: photo}); err == nil {
+		t.Error("the send to a chat with no row was taken")
+	}
+	if left := listStagedFiles(t, media); len(left) != 0 {
+		t.Errorf("the media directory holds %d files after the refused send; want none", len(left))
 	}
 }
 
@@ -394,7 +420,7 @@ func TestAnErasedChatTakesItsSendsFiles(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		staged[key] = readSendFile(t, b.store, rowid)
+		staged[key] = readSendStagedName(t, b.store, rowid)
 	}
 	logged := b.errors.String()
 	erase := &simplevent.ChatDelete{EventMeta: makeEventMeta(dm, bridgev2.RemoteEventChatDelete, me, 3)}

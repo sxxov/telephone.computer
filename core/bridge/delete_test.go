@@ -123,7 +123,7 @@ func TestASendTheNetworkNeverTookIsDeletedForMeOnceTheOutboxLetsItGo(t *testing.
 	if len(held.parts) != 2 || held.parts[1].Status != corev1.MessageStatus_MESSAGE_STATUS_WAITING_NETWORK {
 		t.Error("the refused delete changed the waiting send's row")
 	}
-	if left := listStagedFiles(t, media); !slices.Equal(left, []string{readSendFile(t, b.store, rowid)}) {
+	if left := listStagedFiles(t, media); !slices.Equal(left, []string{readSendStagedName(t, b.store, rowid)}) {
 		t.Errorf("the media directory holds %d files after the refused delete; want the waiting send's alone", len(left))
 	}
 

@@ -104,10 +104,11 @@ func (c *Connector) SendViaOutbox(ctx context.Context, chat int64, text OutboxTe
 	sendID := c.generateSendEventID(chat)
 	body := rowContent{kind: corev1.RowKind_ROW_KIND_MESSAGE, text: text.Body}
 	if text.File != nil {
-		taken, err := c.takeStaged(ctx, text.File.Staged, sendID)
-		if err != nil {
+		var taken string
+		if taken, err = c.takeStaged(ctx, text.File.Staged, sendID); err != nil {
 			return 0, fmt.Errorf("send: %w", err)
 		}
+		// The deferred delete reads the function's err, so every refusal below, the write's too, assigns it.
 		defer func() {
 			if err != nil {
 				c.deleteStaged(ctx, taken)
@@ -115,7 +116,8 @@ func (c *Connector) SendViaOutbox(ctx context.Context, chat int64, text OutboxTe
 		}()
 		file := *text.File
 		file.Staged = taken
-		content, err := file.buildMessageContent(c.media, text.Body)
+		var content *event.MessageEventContent
+		content, err = file.buildMessageContent(c.media, text.Body)
 		if err == nil {
 			body, err = buildContent(content, nil)
 		}
