@@ -190,8 +190,8 @@ func (c *Connector) commitThenDeleteStaged(ctx context.Context,
 	return err
 }
 
-// deleteStaged deletes the staged files named, in the media directory, of sends that left the outbox; "" names none. A
-// file left behind is logged, and goes as the core next starts (SweepStaged).
+// deleteStaged deletes the staged files named, in the media directory, of sends sent, failed for good or erased; ""
+// names none. A file left behind is logged, and goes as the core next starts (SweepStaged).
 func (c *Connector) deleteStaged(ctx context.Context, names ...string) {
 	names = slices.DeleteFunc(names, func(name string) bool { return name == "" })
 	if len(names) == 0 {
