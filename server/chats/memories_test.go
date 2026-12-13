@@ -87,8 +87,8 @@ func deleteSource(t testing.TB, s *Service, ctx context.Context, ids ...string) 
 	}
 }
 
-// listCited returns the messages the memories cite, each as its id@revision, in order: what tells the tests' memories
-// apart while no response carries a memory's content.
+// listCited returns the messages the memories cite, each as its id@revision, in order: a memory's sources tell the
+// tests' memories apart, as its text is a sensitive.Text that only the content path may reveal.
 func listCited(memories []apiv1server.Memory) []string {
 	var out []string
 	for _, m := range memories {

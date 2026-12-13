@@ -22,8 +22,8 @@ SELECT id, content, speaker, subject, source_start, vector FROM memories WHERE c
 -- A memory, whose content is bound as a string: the column reads as a sensitive.Text, which has no Value method.
 INSERT INTO memories (id, chat_key, window_key, content, speaker, subject, source_start, source_end, vector, model,
   prompt, created_at)
-VALUES (@id, @chat_key, @window_key, CAST(@content AS TEXT), @speaker, @subject, @source_start, @source_end, @vector, @model, @prompt,
-  @created_at);
+VALUES (@id, @chat_key, @window_key, CAST(@content AS TEXT), @speaker, @subject, @source_start, @source_end, @vector,
+  @model, @prompt, @created_at);
 
 -- name: AddCitation :exec
 INSERT INTO citations (memory_id, message_id, revision) VALUES (@memory_id, @message_id, @revision)

@@ -49,8 +49,8 @@ func (q *Queries) AddDeleted(ctx context.Context, arg AddDeletedParams) error {
 const addMemory = `-- name: AddMemory :exec
 INSERT INTO memories (id, chat_key, window_key, content, speaker, subject, source_start, source_end, vector, model,
   prompt, created_at)
-VALUES (?1, ?2, ?3, CAST(?4 AS TEXT), ?5, ?6, ?7, ?8, ?9, ?10, ?11,
-  ?12)
+VALUES (?1, ?2, ?3, CAST(?4 AS TEXT), ?5, ?6, ?7, ?8, ?9,
+  ?10, ?11, ?12)
 `
 
 type AddMemoryParams struct {
