@@ -11,6 +11,7 @@ import (
 	"errors"
 	"time"
 
+	"telephone.computer/server/authz"
 	suggestdb "telephone.computer/server/suggest/gen"
 	"telephone.computer/shared/database"
 )
@@ -50,13 +51,25 @@ type Entry struct {
 	Options      []Option
 }
 
-// Find returns k's options while its row is valid, reading through tx: the target's rev and the epoch of every chat its
-// options came from are those its generation read. A stale row, or none, is a miss.
-func Find(ctx context.Context, tx *sql.Tx, k Key) ([]Option, bool, error) {
+// Find returns k's options to actor while its row is valid, reading through tx: the target's rev and the epoch of every
+// chat its options came from are those its generation read, and k's Space shares every such chat with actor now
+// (authz.FilterSharedChats), decided in tx, so no caller can skip it. A stale row, an unshared one, or none, is a miss.
+func Find(ctx context.Context, tx *sql.Tx, actor string, k Key) ([]Option, bool, error) {
 	db := suggestdb.New(tx)
 	ids, err := db.ListValidRow(ctx, suggestdb.ListValidRowParams{SpaceID: k.Space, CanonicalID: k.Target.Canonical,
 		MessageID: k.Target.Message, Model: k.Model, Prompt: k.Prompt})
 	if err != nil || len(ids) == 0 {
+		return nil, false, err
+	}
+	deps, err := db.ListDependencyChats(ctx, ids[0])
+	if err != nil {
+		return nil, false, err
+	}
+	chats := make([]Chat, len(deps))
+	for i, d := range deps {
+		chats[i] = Chat{d.OwnerID, d.ChatKey}
+	}
+	if ok, err := isShared(ctx, tx, actor, k.Space, chats); err != nil || !ok {
 		return nil, false, err
 	}
 	rows, err := db.ListOptions(ctx, ids[0])
@@ -79,13 +92,21 @@ func Find(ctx context.Context, tx *sql.Tx, k Key) ([]Option, bool, error) {
 	return options, true, nil
 }
 
-// Put writes e's row through tx, a control transaction, at at, only if every epoch e's search read still holds: the
-// target's rev, and the epoch of each chat a dependency is of, which the search must have been granted; and only if no
-// invalidation of the target or of such a chat is in flight, since the tenant change it guards may not have committed
-// when the search read the epoch. It replaces a row of an older generation and leaves a newer one. It reports whether
-// it wrote. An option may cite only a memory among e's dependencies, or the write fails.
-func Put(ctx context.Context, tx *sql.Tx, e Entry, at time.Time) (bool, error) {
+// Put writes e's row for actor through tx, a control transaction, at at, only if e's Space shares every chat a
+// dependency is of with actor now (authz.FilterSharedChats), decided in tx, so no caller can skip it; only if every
+// epoch e's search read still holds: the target's rev, and the epoch of each such chat, which the search must have been
+// granted; and only if no invalidation of the target or of such a chat is in flight, since the tenant change it guards
+// may not have committed when the search read the epoch. It replaces a row of an older generation and leaves a newer
+// one. It reports whether it wrote. An option may cite only a memory among e's dependencies, or the write fails.
+func Put(ctx context.Context, tx *sql.Tx, actor string, e Entry, at time.Time) (bool, error) {
 	db := suggestdb.New(tx)
+	chats := make([]Chat, len(e.Dependencies))
+	for i, d := range e.Dependencies {
+		chats[i] = d.Chat
+	}
+	if ok, err := isShared(ctx, tx, actor, e.Space, chats); err != nil || !ok {
+		return false, err
+	}
 	if ok, err := isEntryCurrent(ctx, db, e); err != nil || !ok {
 		return false, err
 	}
@@ -125,6 +146,15 @@ func Put(ctx context.Context, tx *sql.Tx, e Entry, at time.Time) (bool, error) {
 		}
 	}
 	return true, nil
+}
+
+// isShared reports whether space shares every one of chats with actor now, by authz's one decision.
+func isShared(ctx context.Context, tx *sql.Tx, actor, space string, chats []Chat) (bool, error) {
+	asked := map[string][]string{}
+	for _, c := range chats {
+		asked[c.Owner] = append(asked[c.Owner], c.Key)
+	}
+	return authz.CheckSharedChats(ctx, tx, actor, space, asked)
 }
 
 func isEntryCurrent(ctx context.Context, db *suggestdb.Queries, e Entry) (bool, error) {

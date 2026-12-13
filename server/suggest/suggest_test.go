@@ -1,12 +1,15 @@
 package suggest_test
 
 import (
+	"context"
 	"database/sql"
 	"slices"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
+	"telephone.computer/server/harness/handler"
 	"telephone.computer/server/store"
 	controldb "telephone.computer/server/store/control/gen"
 	"telephone.computer/server/suggest"
@@ -20,18 +23,49 @@ var control = templates.New(store.OpenControl)
 
 const family = "space-family"
 
+// member is the member of family who reads and writes its rows: ana, whose chat and bob's are assigned there.
+const member = "ana"
+
 var (
 	anas      = suggest.Chat{Owner: "ana", Key: "chat-ana"}
 	bobs      = suggest.Chat{Owner: "bob", Key: "chat-bob"}
 	bobsOther = suggest.Chat{Owner: "bob", Key: "chat-bob-other"}
 )
 
-// addFamily adds family to control.db: the Space a cache row is of.
+// addFamily adds family to control.db, paid for with no end: ana owns it, bob is a member, and each assigned their chat
+// there, so it shares anas and bobs, and not bobsOther, with both.
 func addFamily(t *testing.T, f *database.File) {
 	writeControl(t, f, func(tx *sql.Tx) error {
-		return controldb.New(tx).AddSpace(t.Context(), controldb.AddSpaceParams{ID: family, Name: "Family",
-			Plan: apiv1.Plan_PLAN_TEAM, Color: apiv1.SpaceColor_SPACE_COLOR_BLUE})
+		ctx, q := t.Context(), controldb.New(tx)
+		if err := q.AddSpace(ctx, controldb.AddSpaceParams{ID: family, Name: "Family",
+			Plan: apiv1.Plan_PLAN_TEAM, Color: apiv1.SpaceColor_SPACE_COLOR_BLUE}); err != nil {
+			return err
+		}
+		for i, c := range []suggest.Chat{anas, bobs} {
+			if err := q.AddUser(ctx, controldb.AddUserParams{ID: c.Owner, Provider: apiv1.Provider_PROVIDER_DEV,
+				Subject: c.Owner, CreatedAt: 1}); err != nil {
+				return err
+			}
+			role := apiv1.Role_ROLE_MEMBER
+			if i == 0 {
+				role = apiv1.Role_ROLE_OWNER
+			}
+			if err := handler.AddMember(ctx, tx, family, c.Owner, role, int64(i)); err != nil {
+				return err
+			}
+			if err := assignChat(ctx, tx, c); err != nil {
+				return err
+			}
+		}
+		return q.GrantEntitlement(ctx, family)
 	})
+}
+
+// assignChat assigns c to family, as no product code but authz's writes may: a fixture.
+func assignChat(ctx context.Context, tx *sql.Tx, c suggest.Chat) error {
+	_, err := tx.ExecContext(ctx, "INSERT INTO space_assignments (space_id, owner_id, chat_key, assigned_at) "+
+		"VALUES (?, ?, ?, 1)", family, c.Owner, c.Key)
+	return err
 }
 
 // group is the canonical id of the group whose copies are anas and bobs.
@@ -76,7 +110,7 @@ func readTexts(t *testing.T, f *database.File) []string {
 func readTargetTexts(t *testing.T, f *database.File, k suggest.Key) []string {
 	var texts []string
 	if err := f.Read(t.Context(), func(tx *sql.Tx) error {
-		options, ok, err := suggest.Find(t.Context(), tx, k)
+		options, ok, err := suggest.Find(t.Context(), tx, member, k)
 		if !ok {
 			return err
 		}
@@ -131,7 +165,7 @@ func TestTheCacheServesARowOnlyWhileItsEpochsHold(t *testing.T) {
 			var wrote bool
 			for _, e := range tc.entries {
 				writeControl(t, f, func(tx *sql.Tx) (err error) {
-					wrote, err = suggest.Put(t.Context(), tx, e, time.UnixMilli(10))
+					wrote, err = suggest.Put(t.Context(), tx, member, e, time.UnixMilli(10))
 					return err
 				})
 			}
@@ -167,7 +201,7 @@ func TestARestoreEmptiesWhatWasWrittenBeforeIt(t *testing.T) {
 			f := control.Open(t)
 			addFamily(t, f)
 			writeControl(t, f, func(tx *sql.Tx) error {
-				_, err := suggest.Put(t.Context(), tx, buildEntry("yes", 1, searched), time.UnixMilli(10))
+				_, err := suggest.Put(t.Context(), tx, member, buildEntry("yes", 1, searched), time.UnixMilli(10))
 				return err
 			})
 			if _, err := suggest.Expire(t.Context(), f, tc.restored); err != nil {
@@ -236,7 +270,7 @@ func TestEveryMembersCopyOfAGroupAnswersOneTarget(t *testing.T) {
 	entry := buildEntry("yes", 1, searched)
 	entry.Key = targets[anas]
 	writeControl(t, f, func(tx *sql.Tx) error {
-		_, err := suggest.Put(t.Context(), tx, entry, time.UnixMilli(10))
+		_, err := suggest.Put(t.Context(), tx, member, entry, time.UnixMilli(10))
 		return err
 	})
 	if got := readTargetTexts(t, f, targets[bobs]); !slices.Equal(got, []string{"yes"}) {
@@ -246,7 +280,7 @@ func TestEveryMembersCopyOfAGroupAnswersOneTarget(t *testing.T) {
 		t.Errorf("another conversation's copy finds %q, want a miss", got)
 	}
 	if err := f.Read(t.Context(), func(tx *sql.Tx) error {
-		options, _, err := suggest.Find(t.Context(), tx, targets[bobs])
+		options, _, err := suggest.Find(t.Context(), tx, member, targets[bobs])
 		if err == nil && (len(options) != 1 || !slices.Equal(options[0].Memories, []suggest.Dependency{picnic})) {
 			t.Errorf("options %v; want one citing %v", options, picnic)
 		}
@@ -265,7 +299,7 @@ func TestAnOptionCitesOnlyItsRowsDependencies(t *testing.T) {
 	entry := buildEntry("yes", 1, searched)
 	entry.Options[0].Memories = append(entry.Options[0].Memories, suggest.Dependency{Chat: anas, Memory: "a-other"})
 	if err := f.Write(t.Context(), func(tx *sql.Tx) error {
-		_, err := suggest.Put(t.Context(), tx, entry, time.UnixMilli(10))
+		_, err := suggest.Put(t.Context(), tx, member, entry, time.UnixMilli(10))
 		return err
 	}); err == nil {
 		t.Error("an option citing a memory outside its row's dependencies was written")
@@ -273,4 +307,146 @@ func TestAnOptionCitesOnlyItsRowsDependencies(t *testing.T) {
 	if got := readTexts(t, f); got != nil {
 		t.Errorf("options %q, want none", got)
 	}
+}
+
+// revoke takes from family, in one transaction of f, as a revoking write or a deletion would: bob's chat's assignment,
+// bob's membership with his assignments, or bob's account with his memberships. A fixture, since only authz writes them.
+func revoke(t *testing.T, f *database.File, what string) {
+	writeControl(t, f, func(tx *sql.Tx) error {
+		statement := map[string]string{
+			"unassign": "DELETE FROM space_assignments WHERE space_id = ? AND owner_id = ? AND chat_key = 'chat-bob'",
+			"leave":    "DELETE FROM space_members WHERE space_id = ? AND user_id = ?",
+			"erase":    "DELETE FROM users WHERE ? != '' AND id = ?",
+		}[what]
+		_, err := tx.ExecContext(t.Context(), statement, family, bobs.Owner)
+		return err
+	})
+}
+
+// findAs is k's options to actor while its row is valid and shared with them, nil on a miss.
+func findAs(t *testing.T, f *database.File, actor string, k suggest.Key) []string {
+	var texts []string
+	if err := f.Read(t.Context(), func(tx *sql.Tx) error {
+		options, ok, err := suggest.Find(t.Context(), tx, actor, k)
+		if ok {
+			texts = []string{}
+			for _, o := range options {
+				texts = append(texts, o.Text)
+			}
+		}
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	return texts
+}
+
+// A row is served to a member only while family shares every chat its options came from with them, decided in the
+// transaction that reads it: the next Find after an unassign, a departure or an account's deletion misses, with no
+// write to the row; and one who is no member never finds it.
+func TestARowIsServedOnlyWhileItsChatsAreShared(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		revoke string
+		actor  string
+		want   []string
+	}{
+		"as written":                                  {"", member, []string{"yes"}},
+		"to its chat's owner":                         {"", bobs.Owner, []string{"yes"}},
+		"to one who is no member":                     {"", "eve", nil},
+		"once its chat is unassigned":                 {"unassign", member, nil},
+		"once its chat's owner left":                  {"leave", member, nil},
+		"once its chat's owner deleted their account": {"erase", member, nil},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			f := control.Open(t)
+			addFamily(t, f)
+			register(t, f, map[suggest.Chat]string{anas: group, bobs: group})
+			markTarget(t, f)
+			if !put(t, f, buildEntry("yes", 1, readEpochs(t, f, key))) {
+				t.Fatal("the row was not written")
+			}
+			if tc.revoke != "" {
+				revoke(t, f, tc.revoke)
+			}
+			if got := findAs(t, f, tc.actor, key); !slices.Equal(got, tc.want) {
+				t.Errorf("%s finds %q; want %q", tc.actor, got, tc.want)
+			}
+			if n := countRows(t, f); n != 1 {
+				t.Errorf("the cache holds %d rows; want the row, which Find never writes", n)
+			}
+		})
+	}
+}
+
+// A Put whose search was granted bob's chat writes nothing once family no longer shares it with the writer, whatever
+// took it away between the search and the write, and nothing for one who is no member, even with no dependency.
+func TestAPutWritesNothingTheSpaceNoLongerShares(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		revoke string
+		actor  string
+		none   bool
+	}{
+		"its chat unassigned after the search":                    {"unassign", member, false},
+		"its chat's owner left after the search":                  {"leave", member, false},
+		"its chat's owner deleted their account after the search": {"erase", member, false},
+		"written by one who is no member":                         {"", "eve", false},
+		"of no memory, by one who is no member":                   {"", "eve", true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			f := control.Open(t)
+			addFamily(t, f)
+			register(t, f, map[suggest.Chat]string{anas: group, bobs: group})
+			markTarget(t, f)
+			entry := buildEntry("yes", 1, readEpochs(t, f, key))
+			if tc.none {
+				entry.Dependencies, entry.Options[0].Memories = nil, nil
+			}
+			if tc.revoke != "" {
+				revoke(t, f, tc.revoke)
+			}
+			var wrote bool
+			writeControl(t, f, func(tx *sql.Tx) (err error) {
+				wrote, err = suggest.Put(t.Context(), tx, tc.actor, entry, time.UnixMilli(10))
+				return err
+			})
+			if wrote || countRows(t, f) != 0 {
+				t.Errorf("Put wrote %v, leaving %d rows; want nothing written", wrote, countRows(t, f))
+			}
+		})
+	}
+}
+
+// A paid period's end refuses family's row on the next Find, and every Put from then on, with no write at the lapse:
+// the decision reads the clock.
+func TestALapsedSpacesRowIsRefusedFromItsEnd(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		f := control.Open(t)
+		addFamily(t, f)
+		register(t, f, map[suggest.Chat]string{anas: group, bobs: group})
+		markTarget(t, f)
+		ends := time.Now().Add(time.Hour)
+		if err := handler.PayUntil(t.Context(), f, family, ends); err != nil {
+			t.Fatal(err)
+		}
+		epochs := readEpochs(t, f, key)
+		if !put(t, f, buildEntry("yes", 1, epochs)) {
+			t.Fatal("the row was not written while family was paid for")
+		}
+		time.Sleep(time.Until(ends.Add(-time.Millisecond)))
+		if got := findAs(t, f, member, key); !slices.Equal(got, []string{"yes"}) {
+			t.Errorf("a millisecond before the end, ana finds %q; want the row", got)
+		}
+		time.Sleep(time.Millisecond)
+		if got := findAs(t, f, member, key); got != nil {
+			t.Errorf("at the end, ana finds %q; want a miss", got)
+		}
+		if put(t, f, buildEntry("newer", 2, epochs)) {
+			t.Error("a Put after the end wrote")
+		}
+	})
 }

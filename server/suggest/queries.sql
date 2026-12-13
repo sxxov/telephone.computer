@@ -125,3 +125,7 @@ ON CONFLICT (canonical_id, message_id) DO NOTHING;
 -- name: ListReplyable :many
 -- Which of a canonical chat's messages are flagged.
 SELECT message_id FROM replyable WHERE canonical_id = @canonical_id AND message_id IN (sqlc.slice(messages));
+
+-- name: ListDependencyChats :many
+-- The chats, by owner and key, a row's options came from, each once: what its reader must still be shared.
+SELECT DISTINCT owner_id, chat_key FROM suggestion_dependencies WHERE cache_id = @cache_id ORDER BY owner_id, chat_key;

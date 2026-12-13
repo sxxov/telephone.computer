@@ -64,12 +64,24 @@ func (h *host) put(t testing.TB, from string, generation int64, epochs suggest.E
 		Options: []suggest.Option{{Text: "option", Memories: []suggest.Dependency{memory}}}}
 	var wrote bool
 	if err := h.control.Write(context.Background(), func(tx *sql.Tx) (err error) {
-		wrote, err = suggest.Put(context.Background(), tx, entry, time.UnixMilli(generation))
+		wrote, err = suggest.Put(context.Background(), tx, user, entry, time.UnixMilli(generation))
 		return err
 	}); err != nil {
 		t.Fatal(err)
 	}
 	return wrote
+}
+
+// assign assigns the test user's chat key to the test Space, so a row's options may come from it: a fixture, as no
+// product code but authz's writes adds an assignment.
+func (h *host) assign(t testing.TB, key string) {
+	if err := h.control.Write(context.Background(), func(tx *sql.Tx) error {
+		_, err := tx.Exec("INSERT INTO space_assignments (space_id, owner_id, chat_key, assigned_at) VALUES (?, ?, ?, 1)",
+			space, user, key)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
 }
 
 // holdTenant holds the test user's tenant writer until the returned release is called, so a change waits at its tenant
@@ -216,6 +228,9 @@ func TestEachTriggerCountsItsInvalidationBeforeItsTenantWrite(t *testing.T) {
 					memory = listCiting(t, s, ctx, "m1")[0].GetId()
 				}
 				from := cmp.Or(tc.from, chat)
+				if from != chat {
+					h.assign(t, from)
+				}
 				before := h.readEpochs(t)
 				release := h.holdTenant(t)
 				var triggered sync.WaitGroup

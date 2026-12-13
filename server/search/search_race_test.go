@@ -51,7 +51,7 @@ func TestAGenerationStartingDuringAMemoryDeleteCannotCacheIt(t *testing.T) {
 		Options: []suggest.Option{{Text: "A synthetic option", Memories: []suggest.Dependency{citation}}}}
 	put := func() (wrote bool) {
 		if err := file.Write(ctx, func(tx *sql.Tx) (err error) {
-			wrote, err = suggest.Put(ctx, tx, entry, time.Now())
+			wrote, err = suggest.Put(ctx, tx, query.Actor, entry, time.Now())
 			return err
 		}); err != nil {
 			t.Fatal(err)

@@ -148,9 +148,9 @@ func TestAGroupMessageHasOneReplyTargetForEveryMember(t *testing.T) {
 	if keys[0] != keys[1] {
 		t.Fatalf("Ana's copy keys %v and Ben's %v; want one key", keys[0], keys[1])
 	}
-	putOption(t, control, keys[0])
+	putOption(t, control, ana.id, keys[0])
 	if err := control.Read(t.Context(), func(tx *sql.Tx) error {
-		options, ok, err := suggest.Find(t.Context(), tx, keys[1])
+		options, ok, err := suggest.Find(t.Context(), tx, ben.id, keys[1])
 		if err == nil && (!ok || len(options) != 1) {
 			t.Errorf("Ben's copy finds %v, %v; want the option written for Ana's", options, ok)
 		}
@@ -187,14 +187,14 @@ func joinSpace(t *testing.T, owner, other member) {
 	}
 }
 
-// putOption writes one option for k, as a generation that read the epochs as they stand would.
-func putOption(t *testing.T, control *database.File, k suggest.Key) {
+// putOption writes one option for k as actor, as a generation that read the epochs as they stand would.
+func putOption(t *testing.T, control *database.File, actor string, k suggest.Key) {
 	if err := control.Write(t.Context(), func(tx *sql.Tx) error {
 		epochs, err := suggest.ReadEpochs(t.Context(), tx, k.Target, nil)
 		if err != nil {
 			return err
 		}
-		wrote, err := suggest.Put(t.Context(), tx, suggest.Entry{Key: k, Generation: time.UnixMilli(1),
+		wrote, err := suggest.Put(t.Context(), tx, actor, suggest.Entry{Key: k, Generation: time.UnixMilli(1),
 			Epochs: epochs, Options: []suggest.Option{{Text: "Saturday works"}}}, time.UnixMilli(2))
 		if err == nil && !wrote {
 			t.Error("the option was not written")

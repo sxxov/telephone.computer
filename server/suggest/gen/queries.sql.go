@@ -429,6 +429,39 @@ func (q *Queries) ListCopies(ctx context.Context, canonicalID string) ([]ListCop
 	return items, nil
 }
 
+const listDependencyChats = `-- name: ListDependencyChats :many
+SELECT DISTINCT owner_id, chat_key FROM suggestion_dependencies WHERE cache_id = ?1 ORDER BY owner_id, chat_key
+`
+
+type ListDependencyChatsRow struct {
+	OwnerID string
+	ChatKey string
+}
+
+// The chats, by owner and key, a row's options came from, each once: what its reader must still be shared.
+func (q *Queries) ListDependencyChats(ctx context.Context, cacheID int64) ([]ListDependencyChatsRow, error) {
+	rows, err := q.db.QueryContext(ctx, listDependencyChats, cacheID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListDependencyChatsRow
+	for rows.Next() {
+		var i ListDependencyChatsRow
+		if err := rows.Scan(&i.OwnerID, &i.ChatKey); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listGeneration = `-- name: ListGeneration :many
 SELECT id, generation FROM suggestion_cache
 WHERE space_id = ?1 AND canonical_id = ?2 AND message_id = ?3

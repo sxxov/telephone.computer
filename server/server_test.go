@@ -16,6 +16,7 @@ import (
 
 	"telephone.computer/server/config"
 	"telephone.computer/server/harness/disk"
+	"telephone.computer/server/harness/handler"
 	"telephone.computer/server/harness/host"
 	"telephone.computer/server/replica"
 	"telephone.computer/server/store"
@@ -151,6 +152,19 @@ func leaveInvalidation(ctx context.Context, dir string) error {
 			Color: apiv1.SpaceColor_SPACE_COLOR_BLUE}); err != nil {
 			return err
 		}
+		if err := handler.AddMember(ctx, tx, leftSpace, leftChat.Owner, apiv1.Role_ROLE_OWNER, 1); err != nil {
+			return err
+		}
+		// no product code but authz's writes adds an assignment
+		if _, err := tx.ExecContext(ctx, "INSERT INTO space_assignments (space_id, owner_id, chat_key, assigned_at) "+
+			"VALUES (?, ?, ?, 1)", leftSpace, leftChat.Owner, leftChat.Key); err != nil {
+			return err
+		}
+		// a dated paid period, which the boot keeps with the payment bypass off, as a store's purchase pays
+		if _, err := tx.ExecContext(ctx, "INSERT INTO entitlements (space_id, until) VALUES (?, ?)", leftSpace,
+			time.Now().Add(24*time.Hour).UnixMilli()); err != nil {
+			return err
+		}
 		if err := suggest.MarkReplyable(ctx, tx, leftChat, []string{"m1"}); err != nil {
 			return err
 		}
@@ -158,7 +172,7 @@ func leaveInvalidation(ctx context.Context, dir string) error {
 		if err != nil {
 			return err
 		}
-		if wrote, err := suggest.Put(ctx, tx, buildLeftEntry(epochs), time.UnixMilli(1)); err != nil || !wrote {
+		if wrote, err := suggest.Put(ctx, tx, leftChat.Owner, buildLeftEntry(epochs), time.UnixMilli(1)); err != nil || !wrote {
 			return errors.Join(err, errors.New("the row before the invalidation was not written"))
 		}
 		_, err = suggest.BeginInvalidation(ctx, tx, suggest.Invalidation{Chat: leftChat, Memories: true,
@@ -209,14 +223,14 @@ func TestBootFinishesTheInvalidationsALostProcessLeft(t *testing.T) {
 				}
 			}()
 			if err := f.Write(ctx, func(tx *sql.Tx) error {
-				if _, found, err := suggest.Find(ctx, tx, buildLeftEntry(suggest.Epochs{}).Key); err != nil || found {
+				if _, found, err := suggest.Find(ctx, tx, leftChat.Owner, buildLeftEntry(suggest.Epochs{}).Key); err != nil || found {
 					return errors.Join(err, errors.New("the row depending on the left invalidation is still found"))
 				}
 				epochs, err := readLeftEpochs(ctx, tx)
 				if err != nil {
 					return err
 				}
-				if wrote, err := suggest.Put(ctx, tx, buildLeftEntry(epochs), time.UnixMilli(2)); err != nil || !wrote {
+				if wrote, err := suggest.Put(ctx, tx, leftChat.Owner, buildLeftEntry(epochs), time.UnixMilli(2)); err != nil || !wrote {
 					return errors.Join(err, errors.New("a write after the boot was refused"))
 				}
 				return nil

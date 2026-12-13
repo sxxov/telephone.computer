@@ -50,7 +50,7 @@ func readEpochs(t *testing.T, f *database.File, k suggest.Key) suggest.Epochs {
 func put(t *testing.T, f *database.File, e suggest.Entry) bool {
 	var wrote bool
 	writeControl(t, f, func(tx *sql.Tx) (err error) {
-		wrote, err = suggest.Put(t.Context(), tx, e, time.UnixMilli(10))
+		wrote, err = suggest.Put(t.Context(), tx, member, e, time.UnixMilli(10))
 		return err
 	})
 	return wrote
