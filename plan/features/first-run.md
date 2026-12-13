@@ -326,6 +326,25 @@ in 906bfdac7).
     `setup_imports` in the shared wire fixture exercises waiting, receiving, stuck and imported in both clients.
     Slice 6 must emit `NONE` whenever not stuck, including recovery and `DONE`; slice 9 uses it for normal samples.
 
+- **The messenger outcome asks a journey to show import progress before Chats, which no conforming build reaches yet**
+  (app-test-engineer, 2026-12-13, building `plan/outcomes/messenger.json`'s first line).
+  - The outcome's brief named V2-279, V2-286 and V2-280. Those draw the import row in the design systems, say which
+    screen to show and stamp `last_data_at`, but none puts a screen on a device. The rows are slice 6 (V2-287), the
+    Importing Chats screen is slice 10 (V2-477), and only the root, slice 16 (V2-483), shows it.
+  - Slice 16 is last on purpose: a root follows the core's list only once it draws every screen in it, with no
+    fallback. Its needs are still open: V3-03 (`linking`'s screens, which `LINK` passes through), V2-479, V2-481,
+    V2-451 and V2-399.
+  - A fresh store reads `HOW_IT_WORKS`. So a root that followed `ObserveSetup` today would need How It Works, About
+    You and Link apps (with a linked account) before Importing. It would also stop the open-chat journeys
+    (`test:ios-journey`, `test:android-journey`) from opening on Chats, since the fake inbox writes no `setup_screen`
+    row.
+  - Not built, since each works around this design: a partial root with a fallback, a debug route to Importing, a
+    seed that writes `setup_screen`, and a preview-hosted Importing screen.
+  - Decision (custodian or owner): either (a) the outcome's first line waits for V2-483, and its builder starts
+    V2-286 (risk high), then V2-280 and V2-287 (core), then V2-279 and V2-477 (apps), with V3-03's linking in
+    parallel; or (b) the owner rules that a root may show Importing over a linked replay account before the other
+    screens exist, and slice 16 is re-cut for it. I recommend (a). Meanwhile the journeys prove Chats, a chat and
+    native back, and they gain the import step when V2-483 lands.
 - **Nothing of first run exists on the phone.** V4-01 was a list of nouns.
   - Answered (2026-12-06): V4-01 is rewritten as slice 13, the Outcome's evidence, keeping gate G5, since V4-11 (G5)
     needs it and a dropped ticket would meet that need. Its old needs went: V3-11 is dissolved, and O-8 holds nothing
