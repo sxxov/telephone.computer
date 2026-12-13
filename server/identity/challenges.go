@@ -8,6 +8,7 @@ import (
 
 	"telephone.computer/server/push"
 	apiv1 "telephone.computer/shared/gen/api/v1"
+	"telephone.computer/shared/random"
 	"telephone.computer/shared/sensitive"
 )
 
@@ -48,7 +49,7 @@ func newChallenges(gateways push.Gateways) *challenges {
 // push.Pace. The challenge is kept before the send to pace concurrent calls, and dropped if the send fails so the
 // device can ask again at once. Spending an echo leaves the asking device's pace in effect.
 func (c *challenges) send(ctx context.Context, device string, gateway apiv1.PushGateway, token string) error {
-	value, err := generateToken()
+	value, err := random.MakeToken()
 	if err != nil {
 		return err
 	}

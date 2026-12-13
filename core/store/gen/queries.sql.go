@@ -529,7 +529,7 @@ func (q *Queries) FailPart(ctx context.Context, arg FailPartParams) error {
 }
 
 const findAccount = `-- name: FindAccount :one
-SELECT id, network, login_id, name, state, last_data_at FROM account WHERE network = ? AND login_id = ?
+SELECT id, network, login_id, name, state, last_data_at, push_reference, push_token_digest FROM account WHERE network = ? AND login_id = ?
 `
 
 type FindAccountParams struct {
@@ -548,6 +548,8 @@ func (q *Queries) FindAccount(ctx context.Context, arg FindAccountParams) (Accou
 		&i.Name,
 		&i.State,
 		&i.LastDataAt,
+		&i.PushReference,
+		&i.PushTokenDigest,
 	)
 	return i, err
 }
@@ -770,6 +772,17 @@ func (q *Queries) ForgetPlan(ctx context.Context, chatID int64) error {
 	return err
 }
 
+const forgetPushTokenDigests = `-- name: ForgetPushTokenDigests :exec
+UPDATE account SET push_token_digest = ''
+`
+
+// ForgetPushTokenDigests forgets for which token every account's endpoint was given, keeping each reference: the
+// endpoints were a device's whose session ended, and our server deleted them with it.
+func (q *Queries) ForgetPushTokenDigests(ctx context.Context) error {
+	_, err := q.db.ExecContext(ctx, forgetPushTokenDigests)
+	return err
+}
+
 const forgetServerState = `-- name: ForgetServerState :exec
 DELETE FROM server_state
 `
@@ -980,6 +993,24 @@ func (q *Queries) InsertUpload(ctx context.Context, arg InsertUploadParams) erro
 		arg.NextAt,
 	)
 	return err
+}
+
+const keepAccountPushReference = `-- name: KeepAccountPushReference :one
+UPDATE account SET push_reference = coalesce(push_reference, CAST(?1 AS TEXT)) WHERE id = ?2
+RETURNING CAST(push_reference AS TEXT)
+`
+
+type KeepAccountPushReferenceParams struct {
+	Reference string
+	ID        int64
+}
+
+// KeepAccountPushReference gives an account reference unless it holds one already, and returns the one it holds.
+func (q *Queries) KeepAccountPushReference(ctx context.Context, arg KeepAccountPushReferenceParams) (string, error) {
+	row := q.db.QueryRowContext(ctx, keepAccountPushReference, arg.Reference, arg.ID)
+	var push_reference string
+	err := row.Scan(&push_reference)
+	return push_reference, err
 }
 
 const listAccountLogins = `-- name: ListAccountLogins :many
@@ -1921,6 +1952,41 @@ func (q *Queries) ListPlannedChats(ctx context.Context, keys string) ([]ListPlan
 			&i.PlannedSeq,
 			&i.RefusedEtag,
 		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listPushAccounts = `-- name: ListPushAccounts :many
+SELECT id, push_reference, push_token_digest FROM account ORDER BY id
+`
+
+type ListPushAccountsRow struct {
+	ID              int64
+	PushReference   sql.NullString
+	PushTokenDigest string
+}
+
+// ListPushAccounts returns each account's push reference, NULL before its first registration, and the digest of the
+// gateway token its endpoint was last given for.
+func (q *Queries) ListPushAccounts(ctx context.Context) ([]ListPushAccountsRow, error) {
+	rows, err := q.db.QueryContext(ctx, listPushAccounts)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListPushAccountsRow
+	for rows.Next() {
+		var i ListPushAccountsRow
+		if err := rows.Scan(&i.ID, &i.PushReference, &i.PushTokenDigest); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -3366,6 +3432,21 @@ func (q *Queries) SendMedia(ctx context.Context, rowid int64) (string, error) {
 	var media_json string
 	err := row.Scan(&media_json)
 	return media_json, err
+}
+
+const setAccountPushTokenDigest = `-- name: SetAccountPushTokenDigest :exec
+UPDATE account SET push_token_digest = ?1 WHERE id = ?2
+`
+
+type SetAccountPushTokenDigestParams struct {
+	PushTokenDigest string
+	ID              int64
+}
+
+// SetAccountPushTokenDigest records the digest of the gateway token an account's endpoint was given for.
+func (q *Queries) SetAccountPushTokenDigest(ctx context.Context, arg SetAccountPushTokenDigestParams) error {
+	_, err := q.db.ExecContext(ctx, setAccountPushTokenDigest, arg.PushTokenDigest, arg.ID)
+	return err
 }
 
 const setAccountState = `-- name: SetAccountState :exec

@@ -84,6 +84,22 @@ func TestWireBytesTheAppsDecode(t *testing.T) {
 		"refused_no_reason":      makeRefusal(0),
 		"refused_unknown_reason": makeRefusal(9),
 		"changes":                makeChanges(),
+		"setup_imports": &corev1.ObserveSetupResponse{
+			Snapshot: true,
+			Rows: []*corev1.SetupRow{{
+				Key: "setup", Screen: corev1.SetupScreen_SETUP_SCREEN_IMPORTING,
+				Imports: []*corev1.SetupImport{
+					{AccountKey: "first", Phase: corev1.SetupImportPhase_SETUP_IMPORT_PHASE_WAITING,
+						Reason: corev1.SetupStuckReason_SETUP_STUCK_REASON_NONE},
+					{AccountKey: "second", Phase: corev1.SetupImportPhase_SETUP_IMPORT_PHASE_RECEIVING,
+						Chats: 4, Messages: 9, Reason: corev1.SetupStuckReason_SETUP_STUCK_REASON_NONE},
+					{AccountKey: "third", Phase: corev1.SetupImportPhase_SETUP_IMPORT_PHASE_RECEIVING,
+						Chats: 4, Messages: 9, Stuck: true, Reason: corev1.SetupStuckReason_SETUP_STUCK_REASON_PHONE_QUIET},
+					{AccountKey: "fourth", Phase: corev1.SetupImportPhase_SETUP_IMPORT_PHASE_IMPORTED,
+						Chats: 7, Messages: 14, Reason: corev1.SetupStuckReason_SETUP_STUCK_REASON_NONE},
+				},
+			}},
+		},
 		// The platform host's: the core's call, and the app's answers.
 		"secret_request": &corev1.ReadSecretRequest{Secret: corev1.Secret_SECRET_SESSION_TOKEN},
 		"secret_found":   makeFound("t"),

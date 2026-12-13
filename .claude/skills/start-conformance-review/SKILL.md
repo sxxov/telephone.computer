@@ -6,6 +6,10 @@ description: Start the one review a `review-me` ticket gets before its gate when
 # Start a branch's review, or the weekly sweep
 
 ## Steps
+In custodian mode apply `docs/proposals/0043-build-to-demonstrated-outcomes.md` first: review a risky change before
+integration even if it is an intermediate step. Classify concurrency, privacy and boundary changes explicitly.
+Use a fresh independent reviewer for the delta with the prior verdict, and keep unresolved blockers open.
+
 1. Take `review-me` branches in the order `mise run t drive` gives, each to the reviewer its Review column names
    (`tools/cmd/tickets/review.go#chooseReviewer`); one it names none for goes straight to step 5. A branch its author
    reports as a step of its ticket (the ticket's Done when does not yet hold): write step 2's files and the drive's

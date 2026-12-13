@@ -14,6 +14,18 @@ import (
 // state again.
 var errSessionEnded = errors.New("the device's session ended while the state was read or used")
 
+// SessionMark is the device's session as MarkSession found it, so a record of what our server answered in that
+// session is dropped once the session has ended.
+type SessionMark struct {
+	ended uint64
+}
+
+// MarkSession returns the device's session as it stands. A caller takes it before the call to our server whose answer
+// it records.
+func (s *Sync) MarkSession() SessionMark {
+	return SessionMark{ended: s.session.Load()}
+}
+
 // CloseSession ends the device's session: it forgets every window, every chat's plan and the server's state
 // (forgetSession), then deletes the session token, and then its provider, from the host's keychain, so a later sign-in
 // uploads none of this user's queue. Account deletion ends the session alike, once the server has answered it. A
@@ -159,13 +171,18 @@ func (s *Sync) endSession(ctx context.Context, current func() bool, changeToken 
 	return err
 }
 
-// forgetSession forgets every window, unsent, every chat's plan and the server's state, in one change: they are the
-// user's whose session ended, and none goes to the next user's account. It erases (store's Erase), so neither
-// core.sqlite nor its WAL keeps the state, whose Spaces' names are the user's own words, once it returns. A chat the
-// next user's state lists plans afresh.
+// forgetSession forgets every window, unsent, every chat's plan, the server's state and for which push token each
+// account's endpoint was given, in one change: they are the user's whose session ended, and none goes to the next
+// user's account. Our server deleted the device's endpoints with its session, so the next session's registration
+// gives each account a new one under the reference it keeps. It erases (store's Erase), so neither core.sqlite nor its
+// WAL keeps the state, whose Spaces' names are the user's own words, once it returns. A chat the next user's state
+// lists plans afresh.
 func (s *Sync) forgetSession(ctx context.Context) error {
 	return s.store.Erase(ctx, func(q *coredb.Queries) error {
 		if err := forgetSessionWindows(ctx, q); err != nil {
+			return err
+		}
+		if err := q.ForgetPushTokenDigests(ctx); err != nil {
 			return err
 		}
 		return q.ForgetServerState(ctx)

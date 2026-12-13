@@ -108,4 +108,4 @@ CHECK (<column> IN ('how_it_works', 'about_you', 'link', 'importing', 'nudge', '
 CHECK (<column> IN ('waiting', 'receiving', 'imported') /* enum core.v1.SetupImportPhase */)
 
 -- core.v1.SetupStuckReason
-CHECK (<column> IN ('phone_quiet') /* enum core.v1.SetupStuckReason */)
+CHECK (<column> IN ('phone_quiet', 'none') /* enum core.v1.SetupStuckReason */)

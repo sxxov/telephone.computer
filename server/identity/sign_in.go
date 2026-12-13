@@ -16,6 +16,7 @@ import (
 	controldb "telephone.computer/server/store/control/gen"
 	"telephone.computer/shared/digest"
 	apiv1 "telephone.computer/shared/gen/api/v1"
+	"telephone.computer/shared/random"
 	"telephone.computer/shared/sensitive"
 )
 
@@ -31,7 +32,7 @@ func (s *Service) SignIn(ctx context.Context, req apiv1server.SignInRequest) (*a
 	if err != nil {
 		return nil, err
 	}
-	token, err := generateToken()
+	token, err := random.MakeToken()
 	if err != nil {
 		return nil, err
 	}

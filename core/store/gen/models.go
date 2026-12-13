@@ -13,12 +13,14 @@ import (
 )
 
 type Account struct {
-	ID         int64
-	Network    string
-	LoginID    string
-	Name       string
-	State      string
-	LastDataAt int64
+	ID              int64
+	Network         string
+	LoginID         string
+	Name            string
+	State           string
+	LastDataAt      int64
+	PushReference   sql.NullString
+	PushTokenDigest string
 }
 
 type Chat struct {

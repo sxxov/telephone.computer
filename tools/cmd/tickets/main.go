@@ -46,6 +46,7 @@ const usage = `usage: mise run t <verb> [flags] [args]; every verb takes -json
   set <id> key=value ...                any field but id, checked as a file is; a feature's are owner and status
   drive                                 the review queue, high-risk first, with each branch's reviewer; then what
                                         is in progress or blocked
+  outcome <messenger|memory>            scoped prerequisites on main and proof gaps in this checkout; never dispatch
   progress                              done and open, by gate and by sprint`
 
 func main() {
@@ -143,6 +144,8 @@ func run(root string, args []string, today string, out io.Writer) error {
 		return reportReady(out, p, features, p.Sort(func(t Ticket) bool { return p.IsReady(t) && matches(t, "role", o.role) }), o.json)
 	case "drive":
 		return reportDrive(out, root, p, o.json)
+	case "outcome":
+		return p.reportOutcome(".", args, o.json, out)
 	case "progress":
 		return reportProgress(out, p, o.json)
 	case "new":

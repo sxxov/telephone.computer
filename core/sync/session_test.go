@@ -229,6 +229,40 @@ func TestTheHeldStateLeavesTheFileAndItsWALAsTheSessionEnds(t *testing.T) {
 	}
 }
 
+// A session's end forgets for which push token each account's endpoint was given, and keeps its reference: our server
+// deleted the endpoints with the device's session, so the next session's registration asks each account a new one
+// under the same reference.
+func TestASessionsEndForgetsEachAccountsPushTokenAndKeepsItsReference(t *testing.T) {
+	t.Parallel()
+	for name, tc := range sessionEnds {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			s := coreSQLite.Open(t)
+			var account int64
+			err := s.Write(t.Context(), func(q *coredb.Queries) (err error) {
+				account, err = q.ReadAccount(t.Context(), coredb.ReadAccountParams{Network: "testnet", LoginID: "a"})
+				return err
+			})
+			reference := strings.Repeat("r", 43)
+			_, kerr := s.KeepPushReference(t.Context(), account, reference)
+			derr := s.Write(t.Context(), func(q *coredb.Queries) error {
+				return q.SetAccountPushTokenDigest(t.Context(),
+					coredb.SetAccountPushTokenDigestParams{PushTokenDigest: "digest", ID: account})
+			})
+			if err := errors.Join(err, kerr, derr); err != nil {
+				t.Fatal(err)
+			}
+			if err := tc.end(t.Context(), newSync(s, stub.New(t).Transport, app.Host{Token: "t"})); err != nil {
+				t.Fatal(err)
+			}
+			got, err := s.ListPushAccounts(t.Context())
+			if want := []store.PushAccount{{ID: account, Reference: reference}}; err != nil || !slices.Equal(got, want) {
+				t.Errorf("after the session's end the accounts are %+v, %v; want %+v", got, err, want)
+			}
+		})
+	}
+}
+
 // A session ends even while a reader holds the WAL past the busy timeout: the forget commits, so the token changes,
 // and the session's end returns ErrNotScrubbed after, as the WAL may still hold the forgotten state until the next
 // Erase truncates it. Keeping the token would undo a sign-out: the next read of the state would plan for the user who

@@ -7,6 +7,7 @@ import (
 
 	"telephone.computer/shared/digest"
 	apiv1 "telephone.computer/shared/gen/api/v1"
+	"telephone.computer/shared/random"
 	"telephone.computer/shared/sensitive"
 )
 
@@ -16,7 +17,7 @@ import (
 // CreateInviteLink mints an invite link that works until expires: CreateLink's answer, which holds the token and so is
 // the only place the token goes, and the digest control.db keeps of it.
 func CreateInviteLink(expires time.Time) (*apiv1.CreateLinkResponse, string, error) {
-	token, err := generateToken()
+	token, err := random.MakeToken()
 	if err != nil {
 		return nil, "", err
 	}

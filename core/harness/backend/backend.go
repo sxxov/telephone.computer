@@ -1,7 +1,6 @@
 // Package backend is our server, as the core's server client (core/sync) meets it, in the core's tests: the server's
-// URL, its answers to an upload, to a read of its state and to a sign-in or sign-out, built from the generated types
-// for the strict stub
-// (shared/harness/stub). The app they meet is core/harness/app's.
+// URL, its answers to an upload, to a read of its state, to a sign-in or sign-out and to a push registration, built
+// from the generated types for the strict stub (shared/harness/stub). The app they meet is core/harness/app's.
 package backend
 
 import (
@@ -211,6 +210,68 @@ func CheckDevToken(key []byte, token, nonce string, now time.Time) (string, erro
 // AnswerSignIn is the server signing a device in with the session token it issued.
 func AnswerSignIn(token string) (stub.Response, error) {
 	return answerProto(&apiv1.SignInResponse{SessionToken: token})
+}
+
+// ExpectPushProof is the server taking the SetPushRegistration that names no linked account, for token at FCM, echoing
+// challenge ("" for none), answered proven or, having sent the token a challenge doorbell, unproven.
+func ExpectPushProof(token, challenge string, proven bool) (stub.Exchange, error) {
+	res, err := answerProto(&apiv1.SetPushRegistrationResponse{Proven: proven})
+	return expectPushRegistration(func(req *apiv1.SetPushRegistrationRequest) error {
+		if req.GetLogin() != "" || req.GetToken() != token || req.GetChallenge() != challenge ||
+			req.GetGateway() != apiv1.PushGateway_PUSH_GATEWAY_FCM {
+			return errors.New("not the proof of the token at FCM with the challenge")
+		}
+		return nil
+	}, res), err
+}
+
+// ExpectPushEndpoint is the server taking a linked account's SetPushRegistration for token at FCM, whatever reference
+// the core minted for it, answered by res. ListPushReferences reads the references.
+func ExpectPushEndpoint(token string, res stub.Response) stub.Exchange {
+	return expectPushRegistration(func(req *apiv1.SetPushRegistrationRequest) error {
+		if req.GetLogin() == "" || req.GetToken() != token || req.GetChallenge() != "" ||
+			req.GetGateway() != apiv1.PushGateway_PUSH_GATEWAY_FCM {
+			return errors.New("not a linked account's call for the token at FCM")
+		}
+		return nil
+	}, res)
+}
+
+// ListPushReferences returns the linked-account reference each SetPushRegistration the stubbed server was sent names,
+// in order, skipping the calls that name none.
+func ListPushReferences(stubbed *http.Client) ([]string, error) {
+	var references []string
+	for _, sent := range stub.ListSent(stubbed) {
+		if sent.URL != Server+apiv1connect.DeviceServiceSetPushRegistrationProcedure {
+			continue
+		}
+		req := &apiv1.SetPushRegistrationRequest{}
+		if err := proto.Unmarshal([]byte(sent.Body), req); err != nil {
+			return nil, err
+		}
+		if req.GetLogin() != "" {
+			references = append(references, req.GetLogin())
+		}
+	}
+	return references, nil
+}
+
+// AnswerPushEndpoint is the server giving a linked account endpoint.
+func AnswerPushEndpoint(endpoint string) (stub.Response, error) {
+	return answerProto(&apiv1.SetPushRegistrationResponse{Proven: true, Endpoint: endpoint})
+}
+
+// expectPushRegistration is the server taking a SetPushRegistration whose decoded request check passes, answered by
+// res.
+func expectPushRegistration(check func(*apiv1.SetPushRegistrationRequest) error, res stub.Response) stub.Exchange {
+	return stub.Expect(http.MethodPost, Server+apiv1connect.DeviceServiceSetPushRegistrationProcedure,
+		func(_ http.Header, body []byte) error {
+			req := &apiv1.SetPushRegistrationRequest{}
+			if err := proto.Unmarshal(body, req); err != nil {
+				return err
+			}
+			return check(req)
+		}, res)
 }
 
 // BuildSignOutExchange is the server taking a SignOut, answered by res.

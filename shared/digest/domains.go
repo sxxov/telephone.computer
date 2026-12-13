@@ -29,6 +29,9 @@ const (
 	Session Domain = "session.v1"
 	// PushSecret is the secret in a device's web push endpoint, as control.db keeps it.
 	PushSecret Domain = "push_secret.v1"
+	// PushToken is a device's gateway and its token there, as core.sqlite keeps the one each linked account's endpoint
+	// was given for, so the core registers an account again only when the token changes and the token stays off disk.
+	PushToken Domain = "push_token.v1"
 	// Email is an email address in lower case, as control.db matches an invite to the address its invitee signed in
 	// with. It is personal data: an unkeyed SHA-256, which hashing candidate addresses reverses.
 	Email Domain = "email.v1"

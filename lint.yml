@@ -54,7 +54,8 @@ places:
   # decoding, a sign-in's nonce into its digest, an invite link's token into the digest control.db finds the link by,
   # the App Store key and the APNs key into their signers, a store API's token, FCM's access token and APNs' provider
   # token into a request's header, a doorbell into FCM's message body, APNs' payload or the core OS push decoder, a
-  # Google service account's key into its parser, and a push token's echoed challenge into its constant-time comparison.
+  # Google service account's key into its parser, a push token's echoed challenge into its constant-time comparison,
+  # and on the core that challenge into the call that echoes it.
   encoders:
     - server/llm.encode
     - server/llm.encodeForm
@@ -74,6 +75,7 @@ places:
     - core/doorbell.Decode
     - server/google.parseKey
     - server/identity.echoes
+    - core/push.echoChallenge
 
   # The one function that sends what the request encoder wrote, to OpenAI.
   sender: [(*server/llm.Gateway).post]
@@ -89,9 +91,10 @@ places:
   # Store Server API with the owner's App Store Connect key, and sends Play the access token server/google gives for
   # the Play service account; server/push/fcm sends FCM the access token server/google gives for the FCM service
   # account; server/push/apns signs its provider tokens with the APNs key and sends them; server/google signs a service
-  # account's assertions with its key.
+  # account's assertions with its key; core/push echoes the challenge a challenge doorbell carried to prove the
+  # device's push token.
   secret-readers: [server/identity, server/llm, server/replica, server/billing, server/push/fcm, server/push/apns,
-    server/google]
+    server/google, core/push]
 
   # The packages that may reveal an opaque push identifier (sensitive.RevealIdentifier): server/push/fcm and
   # server/push/apns write the doorbell into their gateway's request, and core/doorbell decodes the OS push payload.

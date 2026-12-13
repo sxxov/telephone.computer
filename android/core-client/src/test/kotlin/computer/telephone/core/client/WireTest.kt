@@ -119,6 +119,26 @@ class WireTest {
         assertFailsWith<CoreAPIException.Malformed> { SendResponse.read(ProtoReader(ByteArray(0))) }
     }
 
+    @Test
+    fun everyImportStateDecodesWithItsReason() {
+        val bytes = readWire("setup_imports")
+        val response = ObserveSetupResponse.read(ProtoReader(bytes))
+        assertTrue(response.snapshot)
+        val row = response.rows.single()
+        assertEquals(SetupScreen.IMPORTING, row.screen)
+        val receiving = SetupImportPhase.RECEIVING
+        val none = SetupStuckReason.NONE
+        assertEquals(
+            listOf(SetupImportPhase.WAITING, receiving, receiving, SetupImportPhase.IMPORTED),
+            row.imports.map { it.phase },
+        )
+        assertEquals(listOf(0, 4, 4, 7), row.imports.map { it.chats })
+        assertEquals(listOf(0, 9, 9, 14), row.imports.map { it.messages })
+        assertEquals(listOf(false, false, true, false), row.imports.map { it.stuck })
+        assertEquals(listOf(none, none, SetupStuckReason.PHONE_QUIET, none), row.imports.map { it.reason })
+        assertContentEquals(bytes, encode(response, ObserveSetupResponse))
+    }
+
     // An optional message the core leaves out decodes as null and writes nothing.
     @Test
     fun aChatWithNoActivityDecodesWithNoTime() {

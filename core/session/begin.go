@@ -6,6 +6,7 @@ import (
 
 	corev1 "telephone.computer/core/api/gen/core/v1"
 	"telephone.computer/shared/digest"
+	"telephone.computer/shared/random"
 )
 
 // BeginSignIn keeps the nonce in memory until SignIn so the platform can give the provider its digest alone.
@@ -23,7 +24,7 @@ func (s *Service) BeginSignIn(_ context.Context, req *corev1.BeginSignInRequest)
 	if req.GetPurpose() != corev1.SignInPurpose_SIGN_IN_PURPOSE_SIGN_IN || (!native && !web) {
 		return nil, errors.ErrUnsupported
 	}
-	nonce, err := makeAttemptSecret()
+	nonce, err := random.MakeToken()
 	if err != nil {
 		return nil, err
 	}

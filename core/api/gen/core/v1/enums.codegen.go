@@ -517,6 +517,7 @@ func (x *SetupImportPhase) Scan(src any) error { return scanStored(x, src, setup
 // setupStuckReasonStored is each SetupStuckReason case's stored name, as the CHECK in enums.sql lists them.
 var setupStuckReasonStored = map[SetupStuckReason]string{
 	SetupStuckReason_SETUP_STUCK_REASON_PHONE_QUIET: "phone_quiet",
+	SetupStuckReason_SETUP_STUCK_REASON_NONE:        "none",
 }
 
 // Value is x's stored name.

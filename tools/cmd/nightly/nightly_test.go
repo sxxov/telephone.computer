@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"telephone.computer/shared/harness/sink"
+	"telephone.computer/tools/internal/fixture"
 	"telephone.computer/tools/internal/lock"
 	"telephone.computer/tools/internal/steps"
 )
@@ -21,10 +22,40 @@ func TestStepsAreTheNightlyTiers(t *testing.T) {
 			t.Errorf("step %s is not a task", step.Name)
 		}
 	}
-	for _, want := range []string{"test:race", "test:ios-l3", "test:l5", "test:ios-l6", "test:android-l6"} {
+	for _, want := range []string{"test:race", "test:ios-l3", "test:l5", "test:ios-l6", "test:android-l6", "test:ios-journey", "test:android-journey"} {
 		if !strings.Contains(all.String(), want) {
 			t.Errorf("the nightly lacks %s:\n%s", want, all.String())
 		}
+	}
+}
+
+func TestMissingApplicationJourneyIsNotAGreenNight(t *testing.T) {
+	t.Parallel()
+	repo := fixture.NewRepo(t)
+	commit := repo.Commit("app", map[string]string{"app": "one"})
+	var out strings.Builder
+	night := Nightly{Dir: repo.Dir, Lock: filepath.Join(t.TempDir(), lock.File), Out: &out, Steps: []steps.Step{
+		{Name: "binding", Args: []string{"true"}}, {Name: "app", Task: "test:missing-journey"},
+	}}
+	if code := night.Run(false, false); code != 1 || !strings.Contains(out.String(), commit) ||
+		!strings.Contains(out.String(), "not implemented") || !strings.Contains(out.String(), "passing") {
+		t.Fatalf("exit %d; want incomplete evidence at %s:\n%s", code, commit, out.String())
+	}
+}
+
+func TestAnAppChangedDuringTheNightCannotProveTheCommit(t *testing.T) {
+	t.Parallel()
+	repo := fixture.NewRepo(t)
+	repo.Commit("app", map[string]string{"app": "one"})
+	var out strings.Builder
+	night := Nightly{Dir: repo.Dir, Lock: filepath.Join(t.TempDir(), lock.File), Out: &out, Steps: []steps.Step{
+		{Name: "app", Check: func(dir string) error {
+			fixture.Write(t, dir, map[string]string{"app": "two"})
+			return nil
+		}},
+	}}
+	if code := night.Run(false, false); code == 0 || strings.Contains(out.String(), "passing") {
+		t.Fatalf("exit %d; credited a moving tree:\n%s", code, out.String())
 	}
 }
 
@@ -40,8 +71,10 @@ func TestDryRunTakesNoLock(t *testing.T) {
 }
 
 func TestRedStepFailsTheNight(t *testing.T) {
+	repo := fixture.NewRepo(t)
+	repo.Commit("app", map[string]string{"app": "one"})
 	var out strings.Builder
-	n := Nightly{Dir: t.TempDir(), Lock: filepath.Join(t.TempDir(), lock.File), Out: &out, Steps: []steps.Step{
+	n := Nightly{Dir: repo.Dir, Lock: filepath.Join(t.TempDir(), lock.File), Out: &out, Steps: []steps.Step{
 		{Name: "race", Args: []string{"sh", "-c", "echo 'DATA RACE'; exit 1"}},
 		{Name: "after", Args: []string{"true"}},
 	}}
@@ -53,6 +86,8 @@ func TestRedStepFailsTheNight(t *testing.T) {
 
 // A nightly waits for a gate that holds the machine lock.
 func TestWaitsForTheGate(t *testing.T) {
+	repo := fixture.NewRepo(t)
+	repo.Commit("app", map[string]string{"app": "one"})
 	path := filepath.Join(t.TempDir(), lock.File)
 	gate, err := lock.Acquire(path, "gate", nil)
 	if err != nil {
@@ -60,7 +95,7 @@ func TestWaitsForTheGate(t *testing.T) {
 	}
 	out := &sink.Writer{}
 	ran := make(chan struct{}, 1)
-	n := Nightly{Dir: t.TempDir(), Lock: path, Out: out, Steps: []steps.Step{{Name: "pass", Check: func(string) error {
+	n := Nightly{Dir: repo.Dir, Lock: path, Out: out, Steps: []steps.Step{{Name: "pass", Check: func(string) error {
 		ran <- struct{}{}
 		return nil
 	}}}}

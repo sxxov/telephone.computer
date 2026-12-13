@@ -12,6 +12,25 @@ RETURNING id;
 -- name: ListAccountLogins :many
 SELECT login_id FROM account WHERE network = ?;
 
+-- ListPushAccounts returns each account's push reference, NULL before its first registration, and the digest of the
+-- gateway token its endpoint was last given for.
+-- name: ListPushAccounts :many
+SELECT id, push_reference, push_token_digest FROM account ORDER BY id;
+
+-- KeepAccountPushReference gives an account reference unless it holds one already, and returns the one it holds.
+-- name: KeepAccountPushReference :one
+UPDATE account SET push_reference = coalesce(push_reference, CAST(@reference AS TEXT)) WHERE id = @id
+RETURNING CAST(push_reference AS TEXT);
+
+-- SetAccountPushTokenDigest records the digest of the gateway token an account's endpoint was given for.
+-- name: SetAccountPushTokenDigest :exec
+UPDATE account SET push_token_digest = @push_token_digest WHERE id = @id;
+
+-- ForgetPushTokenDigests forgets for which token every account's endpoint was given, keeping each reference: the
+-- endpoints were a device's whose session ended, and our server deleted them with it.
+-- name: ForgetPushTokenDigests :exec
+UPDATE account SET push_token_digest = '';
+
 -- DeleteAccount removes an account, cascading to its chats and messages.
 -- name: DeleteAccount :exec
 DELETE FROM account WHERE network = ? AND login_id = ?;

@@ -27,6 +27,7 @@ import (
 	"telephone.computer/shared/gen/api/v1/apiv1connect"
 	"telephone.computer/shared/harness/sink"
 	"telephone.computer/shared/harness/stub"
+	"telephone.computer/shared/random"
 	"telephone.computer/shared/sensitive"
 )
 
@@ -99,8 +100,12 @@ func prove(ctx context.Context, t *testing.T, s *Service, client *http.Client, h
 // parseSecret returns the secret of an endpoint the server gave, or fails the test.
 func parseSecret(t *testing.T, pushURL string) string {
 	secret, ok := strings.CutPrefix(pushURL, publicURL+push.Path)
-	if !ok || len(secret) != base64.RawURLEncoding.EncodedLen(tokenBytes) || strings.Contains(secret, "/") {
-		t.Errorf("an endpoint is %q, want the server's push route and a secret of tokenBytes", pushURL)
+	token, err := random.MakeToken()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, decodes := base64.RawURLEncoding.DecodeString(secret); !ok || len(secret) != len(token) || decodes != nil {
+		t.Errorf("an endpoint is %q, want the server's push route and a secret as random.MakeToken makes", pushURL)
 	}
 	return secret
 }
