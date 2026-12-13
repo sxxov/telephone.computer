@@ -19,7 +19,7 @@ import (
 //go:embed thresholds.json baselines/extract_window.json baselines/classify_replyability.json
 //go:embed baselines/generate_suggestion.json
 //go:embed datasets/extract_window/*.jsonl datasets/classify_replyability/*.jsonl
-//go:embed datasets/generate_suggestion/*.jsonl
+//go:embed datasets/generate_suggestion/*.jsonl datasets/generate_suggestion/ask/*.jsonl thresholds.added.json
 var datasetFiles embed.FS
 
 // The tasks the runner evaluates: the pipeline's two calls and the suggestion's. refine_suggestion stays v1's: the
@@ -32,6 +32,15 @@ const (
 
 // taskDatasets names the tasks for -task and its errors.
 const taskDatasets = extractWindowDataset + ", " + classifyReplyabilityDataset + " or " + generateSuggestionDataset
+
+// listDatasetFolders is the folders under datasets/<task> that hold a task's files, one per language each: v1's own, and
+// the ask cases' folder, which v1's scripts never open, so v1's frozen checks keep reading only the cases they know.
+func listDatasetFolders(task string) []string {
+	if task == generateSuggestionDataset {
+		return []string{"", "ask/"}
+	}
+	return []string{""}
+}
 
 // casesPerLanguage is the fewest cases a language has per task, so one case moves a rate by about 3%.
 const casesPerLanguage = 30
@@ -84,10 +93,11 @@ func loadTaskDataset(task string) (dataset, error) {
 	return dataset{}, fmt.Errorf("-task is %s", taskDatasets)
 }
 
-// loadDataset reads a task's files, one per language the product understands (llm.Languages), one case a line, as
-// v1's eval-datasets.ts did: each line decodes into the case with no unknown key and passes its check, ids are unique
-// and carry their language, and every language covers what it must. The digest is v1's: SHA-256 over each language's
-// "task/lang\n" and file, in llm.Languages' order.
+// loadDataset reads a task's files, one per language the product understands (llm.Languages) in each of its folders,
+// one case a line, as v1's eval-datasets.ts did: each line decodes into the case with no unknown key and passes its
+// check, ids are unique and carry their language, and every language covers what it must. The digest is v1's,
+// SHA-256 over each language's "task/lang\n" and file in llm.Languages' order, followed by each further folder's
+// files, each after its "task/folder/lang\n": a task with v1's folder alone keeps v1's digest.
 func loadDataset[C any, P interface {
 	*C
 	datasetCase
@@ -95,33 +105,37 @@ func loadDataset[C any, P interface {
 	hash := sha256.New()
 	var all []datasetCase
 	ids := map[string]bool{}
+	tags := map[string][]string{}
+	counts := map[string]int{}
+	for _, folder := range listDatasetFolders(task) {
+		for _, lang := range llm.Languages {
+			name := "datasets/" + task + "/" + folder + lang + ".jsonl"
+			data, err := datasetFiles.ReadFile(name)
+			if err != nil {
+				return dataset{}, err
+			}
+			hash.Write([]byte(task + "/" + folder + lang + "\n"))
+			hash.Write(data)
+			for i, line := range strings.Split(string(data), "\n") {
+				if strings.TrimSpace(line) == "" {
+					continue
+				}
+				c := P(new(C))
+				if err := decodeCase(line, lang, c); err != nil {
+					return dataset{}, fmt.Errorf("%s:%d: %w", name, i+1, err)
+				}
+				if ids[c.readHeader().ID] {
+					return dataset{}, fmt.Errorf("%s:%d: case %s again", name, i+1, c.readHeader().ID)
+				}
+				ids[c.readHeader().ID] = true
+				tags[lang] = append(tags[lang], c.readHeader().Tags...)
+				all = append(all, c)
+				counts[lang]++
+			}
+		}
+	}
 	for _, lang := range llm.Languages {
-		name := "datasets/" + task + "/" + lang + ".jsonl"
-		data, err := datasetFiles.ReadFile(name)
-		if err != nil {
-			return dataset{}, err
-		}
-		hash.Write([]byte(task + "/" + lang + "\n"))
-		hash.Write(data)
-		var tags []string
-		count := 0
-		for i, line := range strings.Split(string(data), "\n") {
-			if strings.TrimSpace(line) == "" {
-				continue
-			}
-			c := P(new(C))
-			if err := decodeCase(line, lang, c); err != nil {
-				return dataset{}, fmt.Errorf("%s:%d: %w", name, i+1, err)
-			}
-			if ids[c.readHeader().ID] {
-				return dataset{}, fmt.Errorf("%s:%d: case %s again", name, i+1, c.readHeader().ID)
-			}
-			ids[c.readHeader().ID] = true
-			tags = append(tags, c.readHeader().Tags...)
-			all = append(all, c)
-			count++
-		}
-		if err := checkCovered(task, lang, count, tags); err != nil {
+		if err := checkCovered(task, lang, counts[lang], tags[lang]); err != nil {
 			return dataset{}, err
 		}
 	}

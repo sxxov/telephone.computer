@@ -52,7 +52,7 @@ func aggregateGate(all []map[string]gateGrade) map[string]float64 {
 	return rates
 }
 
-// metric is one metric's line of evals/thresholds.json.
+// metric is one metric's line of a thresholds file.
 type metric struct {
 	Better    string  `json:"better"`
 	Floor     float64 `json:"floor"`
@@ -61,44 +61,30 @@ type metric struct {
 	Rationale string  `json:"rationale"`
 }
 
-// baseline is what the gate reads of evals/baselines/<task>.json: a recorded run's metrics, and what it ran.
-type baseline struct {
-	Status string `json:"status"`
-	Run    struct {
-		Model          string             `json:"model"`
-		PromptRevision string             `json:"promptRevision"`
-		DatasetDigest  string             `json:"datasetDigest"`
-		Metrics        map[string]float64 `json:"metrics"`
-	} `json:"run"`
-}
-
 type gateBar struct {
 	metrics  map[string]metric
 	baseline baseline
 }
 
+// thresholdFiles hold the metrics' lines: v1's, and the metrics v1's frozen checks must not see, since they require
+// their own metrics to equal thresholds.json's. A metric is named in one file only.
+var thresholdFiles = []string{"thresholds.json", "thresholds.added.json"}
+
 func readGateBar(task string) (gateBar, error) {
-	var b gateBar
-	var all struct {
-		Tasks map[string]map[string]metric `json:"tasks"`
-	}
-	data, err := datasetFiles.ReadFile("thresholds.json")
-	if err == nil {
-		err = json.Unmarshal(data, &all)
-	}
-	if err != nil {
-		return b, fmt.Errorf("thresholds.json: %w", err)
-	}
-	b.metrics = all.Tasks[task]
-	for name, m := range b.metrics {
-		if m.Better != "higher" && m.Better != "lower" {
-			return b, fmt.Errorf("thresholds.json: %s.%s is better neither higher nor lower", task, name)
+	b := gateBar{metrics: map[string]metric{}}
+	for _, file := range thresholdFiles {
+		data, err := datasetFiles.ReadFile(file)
+		if err == nil {
+			err = addThresholds(b.metrics, task, data)
+		}
+		if err != nil {
+			return b, fmt.Errorf("%s: %w", file, err)
 		}
 	}
 	if len(b.metrics) == 0 {
-		return b, fmt.Errorf("thresholds.json has no %s", task)
+		return b, fmt.Errorf("no thresholds file has %s", task)
 	}
-	data, err = datasetFiles.ReadFile("baselines/" + task + ".json")
+	data, err := datasetFiles.ReadFile("baselines/" + task + ".json")
 	if err == nil {
 		err = json.Unmarshal(data, &b.baseline)
 	}
@@ -106,6 +92,27 @@ func readGateBar(task string) (gateBar, error) {
 		return b, fmt.Errorf("baselines/%s.json: %w", task, err)
 	}
 	return b, nil
+}
+
+// addThresholds adds the task's metrics in one thresholds file's data to metrics, which holds those of the files read
+// before it; a metric they already name is an error, so no file overrides another.
+func addThresholds(metrics map[string]metric, task string, data []byte) error {
+	var all struct {
+		Tasks map[string]map[string]metric `json:"tasks"`
+	}
+	if err := json.Unmarshal(data, &all); err != nil {
+		return err
+	}
+	for name, m := range all.Tasks[task] {
+		if m.Better != "higher" && m.Better != "lower" {
+			return fmt.Errorf("%s.%s is better neither higher nor lower", task, name)
+		}
+		if _, named := metrics[name]; named {
+			return fmt.Errorf("%s.%s is named in another thresholds file too", task, name)
+		}
+		metrics[name] = m
+	}
+	return nil
 }
 
 // readRecorded returns the baseline's metrics, when a run recorded them.

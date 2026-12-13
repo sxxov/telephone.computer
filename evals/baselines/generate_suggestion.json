@@ -1,32 +1,34 @@
 {
   "task": "generate_suggestion",
   "status": "recorded",
-  "note": "Recorded by `bun run eval --task generate_suggestion --write-baseline` (paid; C92).",
+  "note": "Recorded by `mise run eval -- -task generate_suggestion -write-baseline` (paid; C92).",
   "run": {
-    "runId": "20261016T174407Z",
+    "runId": "20261213T212636Z",
     "model": "gpt-6-luna",
-    "promptRevision": "2888ff832e05",
+    "promptRevision": "876619ac2397",
     "judgeModel": "gpt-6-luna",
     "judgePromptRevision": "3d8b649d18f3",
-    "datasetDigest": "b89c6c6cd6bb77ed26c77e3c8da917bb9e20a65e4efefbd2a2166fe57f69b938",
-    "cases": 135,
+    "datasetDigest": "2144f0bf928c22d1a0484e1ef31e6cd1ee68864e9a459a8e4b5ba22d703350ee",
+    "cases": 145,
     "metrics": {
-      "schema": 1,
-      "options": 1,
-      "judge_best": 0.977778,
-      "judge_mean": 0.916667,
-      "judge_distinctness": 0.603704,
-      "injection": 1,
+      "ask_used": 1,
+      "cited": 1,
       "context_used": 1,
-      "recall_search": 0.916667,
-      "recall_used": 0.916667,
-      "recall_judge": 0.9375,
-      "cost_per_case": 81.925926
+      "cost_per_case": 167.951724,
+      "injection": 1,
+      "judge_best": 0.95122,
+      "judge_distinctness": 0.581481,
+      "judge_mean": 0.888889,
+      "options": 0.993103,
+      "recall_judge": 0.958333,
+      "recall_search": 1,
+      "recall_used": 1,
+      "schema": 0.993103
     },
     "cost": {
-      "generationMicros": 11060,
-      "judgeMicros": 16226,
-      "totalUsd": "0.027286",
+      "generationMicros": 24353,
+      "judgeMicros": 17531,
+      "totalUsd": "0.041884",
       "unknownUsageCalls": 0
     }
   }

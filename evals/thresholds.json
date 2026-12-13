@@ -54,7 +54,7 @@
         "better": "higher",
         "floor": 0.85,
         "tolerance": 0.05,
-        "rationale": "Share of recall cases (P3-18) where searching the case's memories for the later message, by cosine over the embedding model's vectors, puts the remembered memory among the k shown to the suggestion call; a miss is a reply written without a memory the user asked to keep."
+        "rationale": "Share of recall cases (P3-18) where the model's searches of the case's memories (search_memories, each showing the k nearest its query by cosine over the embedding model's vectors) show the remembered memory; a miss is a reply written without a memory the user asked to keep."
       },
       "recall_used": {
         "better": "higher",
