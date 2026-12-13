@@ -35,11 +35,15 @@ public struct EmptyState: View {
             }
         } actions: {
             if let action {
+                // A screen action's type and size, as ActionButton's and Android's empty state's.
                 Button(action: action.run) {
-                    Text(action.title).labelInk(.textOnAccent)
+                    Text(action.title)
+                        .font(Tokens.Typography.button)
+                        .labelInk(.textOnAccent)
                 }
                 .buttonStyle(.glassProminent)
                 .tint(.accentFill)
+                .controlSize(.large)
             }
         }
     }

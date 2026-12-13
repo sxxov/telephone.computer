@@ -201,20 +201,30 @@ now links a second account by pairing code (6ad3027ed), which the two-account te
       lowered, no image excluded and no retry added. Complete in light was re-recorded to its settled image. So was
       ConversationScreen.ShortChat in light, which moved by 27 pixels on one row at the composer, at most 1 a
       channel. The composer's glass was not probed, so that image is not shown to have been the first image.
-    - Still blocking the gate: `test:ios-l3` now gets past its snapshots and fails at its accessibility judge
-      (`tools/cmd/accessibility`). It reports the same 28 findings on two runs in a row. Earlier runs never reached the
-      judge, since xcodebuild failed on the snapshots first. By group (causes not yet found):
-      - Contrast on "Continue", on the link flow's Starting and Asking (the primary waiting, its words at opacity
-        0) and on FlowPage's board. Number and NumberRefused draw the same primary not waiting, with no finding.
-      - Contrast on the secondary glass buttons: "Not now" (FlowPage's board) and "Get a new code" (Code).
-      - Contrast at the largest text only: "Create a Space", "Start again" (Failed), "Try again" (Networks Failed)
-        and the field name "Phone number" (Number, NumberRefused, Asking).
-      - Text clipped, six: an element with no label, on each screen that draws `LinkFields` (Number, NumberRefused
-        and Asking, in light and dark).
-      - Contrast on "Link a chat app", InboxList.Empty in light only. The EmptyState board draws the same action
-        without a finding.
-      - The list is in `docs/scratch/evidence/outcome-link-screens/ios-l3-67c225bad-audit-findings.txt`. The audit
-        reruns a few pages with `AUDIT_PAGES` (`AccessibilityAuditTests.pages`).
+    - `test:ios-l3` then got past its snapshots and failed at its accessibility judge (`tools/cmd/accessibility`), the
+      same 28 findings on every run; earlier runs never reached the judge. A probe ran the judge's audit passes on one
+      page at a time with one change at a time (`docs/scratch/evidence/outcome-link-screens/audit-probe/`). Sixteen
+      are fixed in the components:
+      - "Continue" waiting (Starting, Asking, FlowPage's board): its words sat at opacity 0, still in the accessibility
+        tree, so the audit measured ink that was not drawn. They are now hidden, which keeps the button's size and
+        leaves the tree; the button still reads "Continue, Waiting".
+      - Text clipped on the phone number (Number, NumberRefused, Asking): a single-line field, which the audit expects
+        to cut at a larger text size. It is now vertical and wraps; the phone pad has no return key to break a line.
+      - "Link a chat app" in light (InboxList.Empty): EmptyState's action now has a screen action's type and size, as
+        ActionButton's and Android's empty state's do. The EmptyState board fails the same way, but lint.yml keeps it.
+    - Twelve stay, and they need the owner. Each is the audit misreading text on Liquid Glass. The owner keeps the
+      same misread for ActionButtonBoard, EmptyStateBoard and others (lint.yml, `*glass`, 2026-12-04).
+      - The labels it fails measure 16:1 to 20:1 in the audit's own screenshots (`audit-probe/contrast-measured.txt`).
+      - Which ones: the secondary glass "Not now" (FlowPage) and "Get a new code" (Code), in light and dark.
+      - At the largest text, glass primaries with page text scrolled under them: "Create a Space", "Continue",
+        "Start again" and "Try again".
+      - Also at the largest text, the field name "Phone number" half under the bottom bar's glass (Number,
+        NumberRefused, Asking). It passes once scrolled clear.
+      - What the probe tried (runs 2 and 3):
+        - A hard scroll edge, or `safeAreaInset` in place of `safeAreaBar`, clears none of them.
+        - An opaque inset bar clears "Start again", but not "Phone number" or the secondaries.
+      - The way out is the owner's call: keep FlowPage's board and the two screens' previews under `*glass`, or drop
+        Liquid Glass from the flow's actions, which R-4 asks for.
   - The code's Copy is local to the phone on iOS (`localOnly`, never Handoff) and marked sensitive on Android 13 and
     later, so no clipboard preview or keyboard suggestion shows it.
   - Copy, mine under NF-6 until the owner words it: Networks "Link a Chat App" and "Pick an app you chat on. Its

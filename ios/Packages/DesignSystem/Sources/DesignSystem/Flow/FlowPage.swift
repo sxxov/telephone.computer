@@ -95,8 +95,13 @@ public struct FlowPage<Illustration: View>: View {
                     prominence: .primary, action: { if !primary.waiting { primary.run() } },
                     label: {
                         ZStack {
-                            Text(primary.title)
-                                .opacity(primary.waiting ? 0 : 1)
+                            // Hidden rather than transparent: a transparent Text stays in the accessibility tree,
+                            // where the audit measures ink that is not drawn. Hidden keeps its size and leaves it.
+                            if primary.waiting {
+                                Text(primary.title).hidden()
+                            } else {
+                                Text(primary.title)
+                            }
                             ProgressView()
                                 .tint(.textOnAccent)
                                 .opacity(primary.waiting ? 1 : 0)

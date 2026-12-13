@@ -49,7 +49,9 @@ struct LinkFields: View {
                 .keyboardType(.phonePad)
                 .fixedSize()
                 .accessibilityLabel(LinkingWords.countryCode)
-                TextField(field.name, text: bindTyped(field))
+                // Vertical, so a number too long for the row at a large text size wraps rather than being cut; the
+                // phone pad has no return key to break a line.
+                TextField(field.name, text: bindTyped(field), axis: .vertical)
                     .keyboardType(.phonePad)
                     .textContentType(.telephoneNumber)
             }
