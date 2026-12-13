@@ -241,18 +241,18 @@ the self chat cannot be muted.
     has no activity (a group with no messages is the case). Wording and glyph are WhatsApp's, so the core carries no
     such text: the apps would word a kind, as they do for the preview.
   - `d-new-group-no-message-row.png` (a group I made with no members and deleted afterwards).
-- **(e) A move while scrolled: not answered yet.** It needs a list long enough to scroll and a message from another
-  person into a chat lower in it. D8 has no second sender; the owner ruled the second side is the owner's own
-  WhatsApp account (H14, the Owner line below). V2-236 set up a group for it, scrolled the list mid-way, and waits on
-  the owner's send (its step under the digest's "Owner actions due"); the answer goes here once it is read.
+- **(e) A move while scrolled: answered (Android, 2026-12-14).** The list was scrolled so groups 09 to 01 filled the
+  screen and `zz-v2236-E` sat just below the fold; the owner's own account sent one message into E (H14). E moved to
+  the top, off screen, and every visible row moved one row lower: 10 to 02 now fill the screen. WhatsApp keeps the
+  first visible position, not the rows the person was looking at, so the visible content shifts; nothing else
+  changes but the Chats tab's badge (1). `e-before-2026-12-14.png` and `e-after-2026-12-14.png`.
 - **(f) The Archived row: partly answered (Android).**
   - One chat that was both marked unread and muted gave "Archived 1". Marked chats are counted, and a muted chat is
     counted. `f-archived-row-counts-one-marked-muted-chat.png`.
   - With nothing archived unread, the row stays and shows no number. `f-archived-row-nothing-unread.png`.
   - Archiving that chat took it out of the Chats tab's badge (2 to 1).
-  - Open: chats or messages. A chat with two unread messages from another person tells. By the owner's ruling (H14,
-    the Owner line below) the owner's own account sends them into a second group V2-236 set up, in the same step as
-    (e).
+  - It counts chats (2026-12-14): the owner's own account (H14) sent two messages into the archived `zz-v2236-F`,
+    with nothing else archived unread, and the row read "Archived 1". `f-archived-row-unit-2026-12-14.png`.
   - Also seen, for V2-273's (k): the archive screen carries the line "These chats stay archived when new messages are
     received. Tap to change", so a setting decides whether an arrival unarchives.
 - **(g) Swipe and long-press: answered (Android).**
@@ -482,11 +482,9 @@ the self chat cannot be muted.
     empty one. Whether a chat of ours can have no activity is for the owner of `whatsapp-fidelity` to say.
     - Answered: slice 3 keeps the quiet row's two-line height and draws nothing new; a second line for an empty group
       becomes a slice here only if `whatsapp-fidelity`'s owner says such a chat reaches us.
-  - (e) and the Archived count's unit (chats or messages) are unanswered, so slices 5, 13 and 4 still rest on this file's
-    guesses for them.
-    - Answered by the owner's ruling (H14): V2-236 reads both once the owner's account has sent (its Owner step).
-      Slices 5 and 13 wait on V2-236 directly, so they build to the answer. Slice 4 is built counting chats; if
-      (f) finds messages, one query changes in a new slice here.
+  - (e) and the Archived count's unit were read on 2026-12-14 (22 (e), (f)). A move while scrolled shifts the visible
+    rows one lower; slices 5 and 13 build to that. The Archived number counts chats, as slice 4 is built, so no query
+    changes.
 - **Where WhatsApp's pins, draft and archive, as checked on Android, differ from this file** (V2-273; the slices are
   unchanged, these are for the feature's owner). Answered by me on 2026-12-07 under each line.
   - **Slice 20 undersells the draft.** WhatsApp's draft is more than a preview case: it also replaces the row's time
@@ -537,8 +535,7 @@ the self chat cannot be muted.
     `checkMessage`), so `InboxCount` carries `InboxView view = 2`, and `InboxView { oneof view { Archive archive } }`
     holds the case. Slice 18 adds its `Space` case to `InboxView`.
   - The row is always there, with zeros for an empty archive. The apps show the Archived row while `chats > 0`.
-  - `unread_chats` counts chats. Whether WhatsApp's Archived number counts chats or messages is still open (22 (f)),
-    and one query changes it.
+  - `unread_chats` counts chats, as WhatsApp's Archived number does (22 (f)).
 - **Built (V2-239): the one reader of the Spaces.** `core/store/spaces.go`: `NewSpaces(*GetStateResponse)` builds a
   `Spaces`, as `NewFunded` builds `Funded`. `ListHolding(chatKey)` returns `[]SpaceRef{Key, Name}` in `GetState`'s
   order, and `ListKeys(ctx, q, spaceKey)` returns a Space's chat keys (every chat's through `ListChatKeys` under
@@ -688,8 +685,7 @@ are names other files cite, so they never change, and a new slice takes the next
    - Done when the tests pass and `mise run check` passes.
    - Must not change: the order, the row's fields, the clock wake, `inboxLimit`.
 3. **The row shows what WhatsApp's row shows** (V2-96's minors). Both design systems. **V2-237**, me. Needs V2-144
-   (the boards' re-record). 22 (a) to (d) are answered, so it no longer waits on V2-236, whose open part is (e) and
-   (f).
+   (the boards' re-record). 22 (a) to (g) are answered, so it does not wait on V2-236.
    - Recipe: `add-snapshot-test`.
    - Files: `ios/Packages/DesignSystem/Sources/DesignSystem/Lists/ChatListRow.swift` and `UnreadBadge.swift`,
      `Conversation/SummaryLine.swift`, and `android/designsystem/.../ChatListRow.kt` with its `UnreadBadge` and
@@ -709,16 +705,15 @@ are names other files cite, so they never change, and a new slice takes the next
    - Schema commit first: `InboxService.ObserveInboxCounts`, in `ObserveInboxResponse`'s shape, over one row type:
      `InboxCount {key; oneof view {Archive archive}; chats; unread_chats}`. The archive is one row with a fixed key.
      Slice 18 adds a `Space` case to the oneof.
-   - `unread_chats` counts archived chats with `unread > 0` or `marked_unread`, unless 22 (f) says otherwise. Built
-     so (V2-238). (f)'s unit is read once the owner's own account has sent (H14); if it is messages, a new slice here
-     changes the one query.
+   - `unread_chats` counts archived chats with `unread > 0` or `marked_unread`, as 22 (f) found WhatsApp counts.
+     Built so (V2-238).
    - The read goes through `store.Observe` in `core/store/inbox.go`, with a query beside `ListInbox`.
    - Done when store tests cover archive and unarchive, a read, a mark, and an arrival into an archived chat.
    - Must not change: `ListInbox`, `buildInboxRow`.
 5. **The chat list, on both apps.** **V3-04**, rewritten. Me, big model, one session for both apps (owner,
    2026-12-09): each app's screen becomes its list reference module.
    - Needs V3-01 (`app-lifecycle` slice 1), V2-197 (`app-lifecycle` slice 4, the core and Chats on Android), V2-235,
-     V2-236 (22 (e), read once the owner's own account has sent, by the owner's ruling H14), V2-237 and V2-240 (the
+     V2-236 (22 (e), read 2026-12-14: a move while scrolled shifts the visible rows), V2-237 and V2-240 (the
      request's `limit`, which it sends as one page).
    - No app-screen recipe exists yet. Follow RFC §6.3 and `InboxList.swift`'s shape.
    - Files:
