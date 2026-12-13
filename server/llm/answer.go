@@ -33,7 +33,7 @@ func decodeAnswerText(raw json.RawMessage, least, most int) (string, bool) {
 	return out, n >= least && n <= most
 }
 
-func decodeID(raw json.RawMessage) (string, bool) { return decodeAnswerText(raw, 1, IDLengthMax) }
+func decodeID(raw json.RawMessage) (string, bool) { return decodeAnswerText(raw, 1, RefLengthMax) }
 
 func decodeNullableID(raw json.RawMessage) (string, bool) {
 	if string(raw) == "null" {
@@ -138,8 +138,9 @@ const answerTextMax = 4_000
 
 // parseReplyOptionsAnswer keeps an answer's options in order, trimmed, and drops blank, oversized and repeated ones. It
 // never pads: a repeat folded away leaves a shorter set, which still fills the group. An answer with none left is
-// unusable.
-func parseReplyOptionsAnswer(answer []byte) ([]ReplyOption, bool) {
+// unusable. Each option's cited refs are admitted against shown (admitCitedRefs), whatever their count: a list past
+// its bound loses its tail, never the option.
+func parseReplyOptionsAnswer(answer []byte, shown map[string]bool) ([]ReplyOption, bool) {
 	top, ok := decodeAnswerMembers(answer, "options")
 	if !ok {
 		return nil, false
@@ -151,11 +152,15 @@ func parseReplyOptionsAnswer(answer []byte) ([]ReplyOption, bool) {
 	var out []ReplyOption
 	seen := map[string]bool{}
 	for _, item := range items {
-		m, ok := decodeAnswerMembers(item, "text")
+		m, ok := decodeAnswerMembers(item, "text", "memories")
 		if !ok {
 			return nil, false
 		}
 		text, ok := decodeAnswerText(m["text"], 0, 1<<20)
+		if !ok {
+			return nil, false
+		}
+		refs, ok := decodeIDs(m["memories"], 0, 1<<10)
 		if !ok {
 			return nil, false
 		}
@@ -165,7 +170,7 @@ func parseReplyOptionsAnswer(answer []byte) ([]ReplyOption, bool) {
 			continue
 		}
 		seen[folded] = true
-		out = append(out, ReplyOption{Text: text})
+		out = append(out, ReplyOption{Text: text, Memories: admitCitedRefs(refs, shown)})
 	}
 	return out, len(out) > 0
 }

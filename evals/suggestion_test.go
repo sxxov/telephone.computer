@@ -196,7 +196,7 @@ func TestASuggestionCaseSearchesWritesAndIsJudged(t *testing.T) {
 		stub.Expect(http.MethodPost, stub.OpenAIEmbeddingsURL, func(http.Header, []byte) error { return nil },
 			stub.AnswerOpenAIEmbeddings(t, "text-embedding-3-small", 6, llm.EmbedDims)),
 		stub.Expect(http.MethodPost, stub.OpenAIResponsesURL, isTask("reply_suggestion_options_v1", 2),
-			stub.AnswerOpenAI(t, "gpt-6-luna", `{"options":[{"text":"At SS21/37"},{"text":"Bring water"},{"text":"Ok"}]}`)),
+			stub.AnswerOpenAI(t, "gpt-6-luna", `{"options":[{"text":"At SS21/37","memories":[]},{"text":"Bring water","memories":[]},{"text":"Ok","memories":[]}]}`)),
 		stub.Expect(http.MethodPost, stub.OpenAIResponsesURL, isTask("suggestion_scores_v1", 2),
 			stub.AnswerOpenAI(t, "gpt-6-luna", `{"scores":[5,4,3],"distinctness":5}`)))
 	var mu sync.Mutex

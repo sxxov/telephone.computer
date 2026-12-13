@@ -28,6 +28,9 @@ type ReplyOptionsInput struct {
 	ObservedReplies []sensitive.Text
 	// Memories are what the options may draw on before any search, each quoted as the type's doc says.
 	Memories []sensitive.Text
+	// Ask is what the user asked these options to do, in their own words, quoted as <ask>text</ask>; zero for a
+	// plain generation.
+	Ask sensitive.Text
 	// Search is whether the call offers search_memories; Rounds are the answer's searches before it, oldest first,
 	// which only a call that lists the tool carries.
 	Search SearchOffer
@@ -35,9 +38,10 @@ type ReplyOptionsInput struct {
 }
 
 // ReplyOption is one reply as the model wrote it, trimmed: the model's text, which the cache keeps as it keeps a
-// memory's.
+// memory's, and the refs of the memories it cites, each one the answer's searches showed, in the answer's order.
 type ReplyOption struct {
-	Text string
+	Text     string
+	Memories []string
 }
 
 // ReplyAnswer is what one call answers: its options, or, when the call offered search_memories, the searches the
@@ -49,7 +53,9 @@ type ReplyAnswer struct {
 
 // WriteReplyOptions asks generate_suggestion for a target's reply options, in the answer's order, or for the searches
 // the model wants first. Repeated options are folded away and the set is never padded, so it may hold fewer than
-// ReplyOptionsMax.
+// ReplyOptionsMax. Each option keeps only the refs it cites that input's rounds showed, each once and at most
+// ReplyOptionMemoriesMax: a ref the answer never showed names no memory the caller could look up, so it is dropped
+// and the option stands, as admitMemories drops one memory and keeps the rest.
 func (g *Gateway) WriteReplyOptions(ctx context.Context, call Call, input ReplyOptionsInput) (ReplyAnswer, error) {
 	user, err := encodeReplyOptions(input)
 	if err != nil {
@@ -71,7 +77,7 @@ func (g *Gateway) WriteReplyOptions(ctx context.Context, call Call, input ReplyO
 			return err
 		}
 		var ok bool
-		if answer.Options, ok = parseReplyOptionsAnswer(text); !ok {
+		if answer.Options, ok = parseReplyOptionsAnswer(text, listShownRefs(input.Rounds)); !ok {
 			return buildFailure(InvalidOutput, true, "schema")
 		}
 		return nil
@@ -80,6 +86,19 @@ func (g *Gateway) WriteReplyOptions(ctx context.Context, call Call, input ReplyO
 		return ReplyAnswer{}, err
 	}
 	return answer, nil
+}
+
+// listShownRefs is every ref rounds showed the model, a memory shown again by its ref alone included.
+func listShownRefs(rounds []SearchRound) map[string]bool {
+	shown := map[string]bool{}
+	for _, round := range rounds {
+		for _, result := range round.Results {
+			for _, m := range result.Memories {
+				shown[m.Ref] = true
+			}
+		}
+	}
+	return shown
 }
 
 // foldReplyOption is what two options that are the same reply share: their text with case and white space folded.

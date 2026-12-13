@@ -99,7 +99,8 @@ func askSearches(t *testing.T, first int, queries ...string) stub.Response {
 	return stub.AnswerOpenAIFunctionCalls(t, luna, calls...)
 }
 
-const threeOptions = `{"options":[{"text":"19:00."},{"text":"19:00, at Rasa."},{"text":"19:00. Coming?"}]}`
+const threeOptions = `{"options":[{"text":"19:00.","memories":[]},{"text":"19:00, at Rasa.","memories":[]},` +
+	`{"text":"19:00. Coming?","memories":[]}]}`
 
 // makeTarget returns Aisha's question to Daniel, with no bundle.
 func makeTarget() ingest.Target {

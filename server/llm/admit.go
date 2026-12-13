@@ -4,7 +4,8 @@ import "slices"
 
 // Checking one call's memories, ported from v1's memory/validate.ts: each memory is checked on its
 // own, and an invalid one is dropped and its reason counted while the others stand. Every id the model writes must be
-// a ref the call showed.
+// a ref the call showed. A reply option's cited refs are checked the same way, against every ref its answer showed
+// (admitCitedRefs).
 
 // AdmitReason is why the checks dropped a memory. v1's no_primary_citation is gone: a call shows only the window's own
 // messages, so every citation the call admits is primary.
@@ -90,4 +91,15 @@ func findDropReason(m writtenAnswer, s admitScope) AdmitReason {
 func isAttributed(m ExtractMemory, s admitScope) bool {
 	sent := slices.ContainsFunc(m.SourceRefIDs, func(ref string) bool { return s.senders[ref] == m.SpeakerRef })
 	return s.participants[m.SpeakerRef] && sent && (m.SubjectRef == "" || s.participants[m.SubjectRef])
+}
+
+// admitCitedRefs keeps, of refs in the answer's order, each one shown holds, once, up to ReplyOptionMemoriesMax.
+func admitCitedRefs(refs []string, shown map[string]bool) []string {
+	var out []string
+	for _, ref := range refs {
+		if len(out) < ReplyOptionMemoriesMax && shown[ref] && !slices.Contains(out, ref) {
+			out = append(out, ref)
+		}
+	}
+	return out
 }

@@ -17,11 +17,13 @@ import (
 	"telephone.computer/shared/sensitive"
 )
 
-// sentRequest is what a test reads of a Responses request: its input items, its tools and its tool choice.
+// sentRequest is what a test reads of a Responses request: its input items, its tools, its tool choice and its output
+// schema.
 type sentRequest struct {
 	Input []struct {
 		Type      string `json:"type"`
 		Role      string `json:"role"`
+		Content   any    `json:"content"`
 		CallID    string `json:"call_id"`
 		Name      string `json:"name"`
 		Arguments string `json:"arguments"`
@@ -41,6 +43,11 @@ type sentRequest struct {
 		} `json:"parameters"`
 	} `json:"tools"`
 	ToolChoice string `json:"tool_choice"`
+	Text       struct {
+		Format struct {
+			Schema json.RawMessage `json:"schema"`
+		} `json:"format"`
+	} `json:"text"`
 }
 
 // expectRequest is a Responses exchange whose request passes check, answered by answer.

@@ -179,7 +179,7 @@ func readSearchCalls(output []json.RawMessage, offer SearchOffer) ([]SearchCall,
 // no other argument.
 func parseSearchCall(item searchCallItem) (SearchCall, bool) {
 	n := utf8.RuneCountInString(item.CallID)
-	if item.Name != searchToolName || n == 0 || n > IDLengthMax {
+	if item.Name != searchToolName || n == 0 || n > RefLengthMax {
 		return SearchCall{}, false
 	}
 	m, ok := decodeAnswerMembers(json.RawMessage(item.Arguments), "query")

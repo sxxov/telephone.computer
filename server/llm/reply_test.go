@@ -1,8 +1,11 @@
 package llm_test
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -35,7 +38,8 @@ var (
 	}
 )
 
-const threeOptions = `{"options":[{"text":"19:00."},{"text":"19:00, at Rasa."},{"text":"19:00. Coming?"}]}`
+const threeOptions = `{"options":[{"text":"19:00.","memories":[]},{"text":"19:00, at Rasa.","memories":[]},` +
+	`{"text":"19:00. Coming?","memories":[]}]}`
 
 // An answer's options keep their order, trimmed; a repeat after folding case and white space, a blank option and an
 // oversized one are dropped, and the set is never padded. An answer with no option left, or with more than three, is
@@ -48,13 +52,18 @@ func TestWriteReplyOptionsFoldsRepeatsAndNeverPads(t *testing.T) {
 		want []string
 	}{
 		"three": {threeOptions, []string{"19:00.", "19:00, at Rasa.", "19:00. Coming?"}},
-		"a repeat folded away": {`{"options":[{"text":" 19:00 at Rasa. "},{"text":"19:00　AT  rasa."},` +
-			`{"text":"Coming?"}]}`, []string{"19:00 at Rasa.", "Coming?"}},
-		"a blank and an oversized option": {`{"options":[{"text":" "},{"text":"19:00."},{"text":"` + long + `"}]}`,
-			[]string{"19:00."}},
-		"none left":            {`{"options":[{"text":""},{"text":"\n"},{"text":" "}]}`, nil},
-		"four":                 {`{"options":[{"text":"a"},{"text":"b"},{"text":"c"},{"text":"d"}]}`, nil},
-		"a key off the schema": {`{"options":[{"text":"a","why":"b"}]}`, nil},
+		"a repeat folded away": {`{"options":[{"text":" 19:00 at Rasa. ","memories":[]},` +
+			`{"text":"19:00　AT  rasa.","memories":[]},{"text":"Coming?","memories":[]}]}`,
+			[]string{"19:00 at Rasa.", "Coming?"}},
+		"a blank and an oversized option": {`{"options":[{"text":" ","memories":[]},{"text":"19:00.","memories":[]},` +
+			`{"text":"` + long + `","memories":[]}]}`, []string{"19:00."}},
+		"none left": {`{"options":[{"text":"","memories":[]},{"text":"\n","memories":[]},` +
+			`{"text":" ","memories":[]}]}`, nil},
+		"four": {`{"options":[{"text":"a","memories":[]},{"text":"b","memories":[]},{"text":"c","memories":[]},` +
+			`{"text":"d","memories":[]}]}`, nil},
+		"a key off the schema":   {`{"options":[{"text":"a","memories":[],"why":"b"}]}`, nil},
+		"no memories":            {`{"options":[{"text":"a"}]}`, nil},
+		"a memory that is no id": {`{"options":[{"text":"a","memories":[7]}]}`, nil},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -115,7 +124,7 @@ func TestWriteReplyOptionsKeepsContentInItsAnswer(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	option := `{"text":"At ` + sink.Sentinel + `"}`
+	option := `{"text":"At ` + sink.Sentinel + `","memories":[]}`
 	for name, tc := range map[string]struct {
 		answer stub.Response
 		ok     bool
@@ -160,5 +169,104 @@ func TestHasReplyMarkerFoldsBothSides(t *testing.T) {
 		if got := llm.HasReplyMarker(tc.text, tc.marker); got != tc.want {
 			t.Errorf("HasReplyMarker(%q, %q) = %v; want %v", tc.text, tc.marker, got, tc.want)
 		}
+	}
+}
+
+// showMemories is a round of one search that showed each ref, the first time with its memory and after that by its
+// ref alone, as ingest quotes a memory shown again.
+func showMemories(refs ...string) llm.SearchRound {
+	result := llm.SearchResult{}
+	for _, ref := range refs {
+		result.Memories = append(result.Memories, llm.SearchMemory{Ref: ref})
+	}
+	return llm.SearchRound{Calls: []llm.SearchCall{{ID: "c1", Query: sensitive.NewText("dinner")}},
+		Results: []llm.SearchResult{result}}
+}
+
+// writeCitedOptions is an answer of three options, each citing its refs.
+func writeCitedOptions(refs ...[]string) string {
+	options := make([]map[string]any, len(refs))
+	for i, r := range refs {
+		options[i] = map[string]any{"text": fmt.Sprintf("Option %d.", i+1), "memories": r}
+	}
+	answer, err := json.Marshal(map[string]any{"options": options})
+	if err != nil {
+		panic(err)
+	}
+	return string(answer)
+}
+
+// An option keeps, of the refs it cites, only those the answer's searches showed, each once and in the answer's order:
+// a ref no search showed, or one the model made up, names no memory, so it is dropped and the option stands. Past
+// llm.ReplyOptionMemoriesMax, the rest are dropped too, and the schema asks for no more.
+func TestAnOptionCitesOnlyTheMemoriesItsAnswerShowed(t *testing.T) {
+	t.Parallel()
+	var many []string
+	for i := range llm.ReplyOptionMemoriesMax + 5 {
+		many = append(many, "m"+strconv.Itoa(i+1))
+	}
+	for name, tc := range map[string]struct {
+		shown []llm.SearchRound
+		cited [][]string
+		want  [][]string
+	}{
+		"a ref never shown": {[]llm.SearchRound{showMemories("m1", "m2")},
+			[][]string{{"m1", "m3"}, {"m9"}, {}}, [][]string{{"m1"}, nil, nil}},
+		"a ref shown again, by its ref alone, in a later round": {
+			[]llm.SearchRound{showMemories("m1"), showMemories("m2", "m1")},
+			[][]string{{"m2", "m1", "m2"}, {"m1"}, {}}, [][]string{{"m2", "m1"}, {"m1"}, nil}},
+		"no search at all": {nil, [][]string{{"m1"}, {}, {}}, [][]string{nil, nil, nil}},
+		"refs past the bound": {[]llm.SearchRound{showMemories(many...)},
+			[][]string{many, {}, {}}, [][]string{many[:llm.ReplyOptionMemoriesMax], nil, nil}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			stubbed := stub.New(t, expectRequest(stub.AnswerOpenAI(t, "gpt-6-luna", writeCitedOptions(tc.cited...)),
+				func(r sentRequest) error {
+					if !strings.Contains(string(r.Text.Format.Schema), `"maxItems":`+strconv.Itoa(llm.ReplyOptionMemoriesMax)) {
+						return errors.New("the schema does not bound an option's memories")
+					}
+					return nil
+				}))
+			input := contentOptionsInput
+			input.Search, input.Rounds = llm.SearchOffered, tc.shown
+			out, err := llm.New(stubbed, apiKey, (&ledger{}).record).WriteReplyOptions(t.Context(), call, input)
+			if err != nil || len(out.Options) != len(tc.want) {
+				t.Fatalf("WriteReplyOptions = %+v, %v; want %d options", out, err, len(tc.want))
+			}
+			for i, o := range out.Options {
+				if !slices.Equal(o.Memories, tc.want[i]) {
+					t.Errorf("option %d cites %q; want %q", i+1, o.Memories, tc.want[i])
+				}
+			}
+		})
+	}
+}
+
+// Ask's words reach the model as the input's ask, quoted as the caller quoted them; a plain generation's input has no
+// ask, so it is v1's.
+func TestAskReachesTheModelAsTheInputsAsk(t *testing.T) {
+	t.Parallel()
+	for name, ask := range map[string]string{"asked": "<ask>say I am running late</ask>", "plain": ""} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			stubbed := stub.New(t, expectRequest(stub.AnswerOpenAI(t, "gpt-6-luna", threeOptions),
+				func(r sentRequest) error {
+					var user map[string]any
+					text, _ := r.Input[1].Content.(string)
+					if err := json.Unmarshal([]byte(text), &user); err != nil {
+						return err
+					}
+					if got, held := user["ask"]; held != (ask != "") || held && got != ask {
+						return fmt.Errorf("the input's ask is %q (held %v); want %q", got, held, ask)
+					}
+					return nil
+				}))
+			input := contentOptionsInput
+			input.Ask = sensitive.NewText(ask)
+			if _, err := llm.New(stubbed, apiKey, (&ledger{}).record).WriteReplyOptions(t.Context(), call, input); err != nil {
+				t.Fatal(err)
+			}
+		})
 	}
 }

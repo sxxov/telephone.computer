@@ -11,7 +11,7 @@ import (
 // replyability.ts and suggestions.ts), with the bounds as this package's constants.
 
 func buildIDSchema() schemaObject {
-	return schemaObject{{"type", "string"}, {"minLength", 1}, {"maxLength", IDLengthMax}}
+	return schemaObject{{"type", "string"}, {"minLength", 1}, {"maxLength", RefLengthMax}}
 }
 
 func buildNullableIDSchema() schemaObject {
@@ -55,11 +55,16 @@ func buildTextSchema() schemaObject {
 	return buildClosedSchema(schemaObject{{"text", schemaObject{{"type", "string"}}}})
 }
 
-// buildReplyOptionsSchema asks for exactly ReplyOptionsMax options (C104).
+// buildReplyOptionsSchema asks for exactly ReplyOptionsMax options (C104), each its text and then the refs of the
+// memories it cites.
 func buildReplyOptionsSchema() schemaObject {
+	option := buildClosedSchema(schemaObject{
+		{"text", schemaObject{{"type", "string"}}},
+		{"memories", schemaObject{{"type", "array"}, {"items", buildIDSchema()}, {"maxItems", ReplyOptionMemoriesMax}}},
+	})
 	return buildClosedSchema(schemaObject{{"options", schemaObject{
 		{"type", "array"}, {"minItems", ReplyOptionsMax}, {"maxItems", ReplyOptionsMax},
-		{"items", buildTextSchema()},
+		{"items", option},
 	}}})
 }
 

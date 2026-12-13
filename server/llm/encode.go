@@ -70,6 +70,7 @@ type (
 		RecentMessages  []string `json:"recentMessages,omitempty"`
 		ObservedReplies []string `json:"observedReplies"`
 		Memories        []string `json:"memories"`
+		Ask             string   `json:"ask,omitempty"`
 	}
 	// wireJudgeInput is v1's judge input: the generation's input, then the case's notes and the options.
 	wireJudgeInput struct {
@@ -153,13 +154,13 @@ func encodeReplyOptions(in ReplyOptionsInput) (string, error) {
 	return string(encoded), err
 }
 
-// encodeReplyOptionsWire leaves recentMessages out when there are none, as v1 did, and writes the other lists even
-// when empty.
+// encodeReplyOptionsWire leaves recentMessages out when there are none, as v1 did, and ask when there is none, so a
+// plain generation sends v1's input; it writes the other lists even when empty.
 func encodeReplyOptionsWire(in ReplyOptionsInput) wireReplyOptionsInput {
 	return wireReplyOptionsInput{
 		ReplyLanguage: in.ReplyLanguage, Target: sensitive.RevealText(in.Target),
 		RecentMessages: encodeTexts(in.RecentMessages), ObservedReplies: encodeTexts(in.ObservedReplies),
-		Memories: encodeTexts(in.Memories),
+		Memories: encodeTexts(in.Memories), Ask: sensitive.RevealText(in.Ask),
 	}
 }
 
