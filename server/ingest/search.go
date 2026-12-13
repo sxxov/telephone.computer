@@ -16,8 +16,8 @@ const (
 	// time.
 	searchesMax = 20
 	// searchBytesMax bounds the memories one search shows, in a request body's bytes, best first: about a dozen of
-	// average length, so twenty searches stay far inside the model's context. Those past it are not shown, and so
-	// never become a dependency of the answer.
+	// average length, so searchesMax searches stay far inside the model's context. One that would pass it is not shown,
+	// and so never becomes a dependency of the answer.
 	searchBytesMax = 16 << 10
 	// The speaker labels the prompt reads: a memory of a copy of the target's chat, or of another chat a member
 	// shares.
@@ -42,16 +42,13 @@ func runSearch(ctx context.Context, models *llm.Gateway, t Target, search Search
 }
 
 // quoteSearchResult is what one search shows the model of found: each memory the answer has not shown yet, quoted with
-// the next ref, best first while the result fits searchBytesMax, and each it has, named by its first ref alone. It
-// records the new ones' refs in refs and appends them to shown.
+// the next ref, and each it has, named by its first ref alone, best first while the result fits searchBytesMax. A
+// memory that would pass it is skipped, so one long memory cannot blank the rest. It records the new ones' refs in refs
+// and appends them to shown.
 func quoteSearchResult(found []Evidence, refs map[MemoryKey]string, shown *[]MemoryKey) llm.SearchResult {
 	var result llm.SearchResult
-	listed := map[MemoryKey]bool{}
 	bytes := 0
 	for _, e := range found {
-		if listed[e.MemoryKey] {
-			continue
-		}
 		m := llm.SearchMemory{Ref: refs[e.MemoryKey]}
 		if m.Ref == "" {
 			m.Ref = "m" + strconv.Itoa(len(refs)+1)
@@ -61,14 +58,15 @@ func quoteSearchResult(found []Evidence, refs map[MemoryKey]string, shown *[]Mem
 			}
 			m.Memory = renderMemory(memoryView{speaker: speaker, time: formatInstant(e.SourceStart), text: e.Content})
 		}
-		if bytes += llm.MeasureBody(m); bytes > searchBytesMax {
-			break
+		n := llm.MeasureBody(m)
+		if bytes+n > searchBytesMax {
+			continue
 		}
+		bytes += n
 		if refs[e.MemoryKey] == "" {
 			refs[e.MemoryKey] = m.Ref
 			*shown = append(*shown, e.MemoryKey)
 		}
-		listed[e.MemoryKey] = true
 		result.Memories = append(result.Memories, m)
 	}
 	return result

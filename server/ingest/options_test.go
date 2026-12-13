@@ -280,6 +280,31 @@ func TestAMemoryShownTwiceKeepsItsFirstRef(t *testing.T) {
 	}
 }
 
+// A best memory that alone measures past a search's bound is skipped, neither shown nor a dependency, and the smaller
+// ones after it are still shown, best first, taking the refs it never took: one long memory cannot blank a result.
+func TestAMemoryTooLongToShowLeavesTheRestShown(t *testing.T) {
+	t.Parallel()
+	long := ingest.Evidence{MemoryKey: ingest.MemoryKey{Owner: "eve", Chat: "chat-eve", Memory: "M9"},
+		Content: sensitive.NewText(strings.Repeat(`"`, 4_100)), SourceStart: time.Date(2026, 10, 1, 7, 0, 0, 0, time.UTC)}
+	var result []string
+	stubbed := stub.New(t, answerAfter(0, askSearches(t, 1, "dinner"), nil), embedQuery(t, "dinner"),
+		answerAfter(1, stub.AnswerOpenAI(t, luna, threeOptions), func(r optionsRequest) { result = listOutputs(r) }))
+	s := &space{found: map[string][]ingest.Evidence{"dinner": {long, dinner, booked}}}
+	w, err := ingest.WriteOptions(t.Context(), llm.New(stubbed, apiKey, func(context.Context, llm.Usage) {}),
+		makeTarget(), s.search)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(result) != 1 || !strings.HasPrefix(result[0], `{"memories":[{"id":"m1","memory":"<memory speaker=\"a participant in this chat\"`) ||
+		!strings.Contains(result[0], `{"id":"m2","memory":"<memory speaker=\"a participant in another chat\"`) ||
+		strings.Contains(result[0], `m3`) {
+		t.Errorf("result %q, want dinner as m1 and the booking as m2, the long memory left out", result)
+	}
+	if want := []ingest.MemoryKey{dinner.MemoryKey, booked.MemoryKey}; !slices.Equal(w.Shown, want) {
+		t.Errorf("showed %v, want %v", w.Shown, want)
+	}
+}
+
 // listQueries is the queries q0 to q(n-1).
 func listQueries(n int) []string {
 	out := make([]string, n)
