@@ -13,7 +13,7 @@
   ],
   "roots": ["V2-18", "V3-06", "V2-379", "V2-35", "O-21", "O-22", "V2-346", "V2-349", "V3-07", "V3-10"],
   "require": {
-    "core/cmd/devclient/main.go": "func main(",
+    "core/cmd/dev/client/main.go": "func main(",
     "server/suggest/suggest.go": "func Put(",
     "server/search/search.go": "func (s *Searcher) Search(",
     "schema/core/v1/suggestion.proto": "rpc Ask("
