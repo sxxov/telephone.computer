@@ -46,7 +46,7 @@ func writeGoserver(gen *protogen.Plugin, files []*protogen.File, prefix string) 
 			order = append(order, packages[dir])
 			writeServerCodecs(gen.NewGeneratedFile(dir+"/codecs.codegen.go", pkg), packages[dir].name)
 		}
-		s.g = gen.NewGeneratedFile(dir+"/"+path.Base(f.GeneratedFilenamePrefix)+".server.go", pkg)
+		s.g = gen.NewGeneratedFile(dir+"/"+path.Base(f.GeneratedFilenamePrefix)+scope.ServerFileSuffix, pkg)
 		s.pkg = packages[dir]
 		s.connect = protogen.GoImportPath(string(f.GoImportPath) + "/" + string(f.GoPackageName) + scope.ConnectSuffix)
 		if err := s.generateServerFile(f); err != nil {

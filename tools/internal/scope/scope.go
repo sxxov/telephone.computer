@@ -59,6 +59,12 @@ const (
 	ServerSuffix  = "server"
 )
 
+// ServerFileSuffix ends the name of each file go-server writes per schema file in a server package: a service's handler
+// interface, its Connect handler, and the converters of its requests and replies. Its reply converters are the one
+// generated code outside the content path that may reveal a Text, into a response's content field (tools/lint/sensitive,
+// proposal 0048).
+const ServerFileSuffix = ".server.go"
+
 // HostService is the one service the app answers and the core calls: the platform host. Every other service of the
 // core's schema is the core's, which the apps call. The schema marks it by nothing but its name, so the generator and
 // the tools that tell its side from the core's read the name here.

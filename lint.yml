@@ -42,7 +42,9 @@ places:
   sensitive: [shared/sensitive]
 
   # The packages that read raw content (RFC §7.4): the pipeline and its OpenAI client. Only they may reveal raw content
-  # (sensitive.RevealText and RevealMedia), and they hold the content path's own rules.
+  # (sensitive.RevealText and RevealMedia), and they hold the content path's own rules. The one exception is generated:
+  # go-server's server files (scope.ServerFileSuffix) reveal a Text into a response's content field, converting a
+  # handler's reply after it returns (proposal 0048).
   content-path: [server/ingest, server/llm]
 
   # Request encoders and consumers of secrets and identifiers. A revealed value may go to these functions

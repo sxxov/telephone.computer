@@ -16,9 +16,10 @@
 // No two of the types share a shape, so none converts into another: a Text is never a Secret, nor a Secret a Text.
 //
 // The types alone cannot stop a determined caller, so an analyzer enforces the rest:
-//   - RevealText and RevealMedia are used only in the content path, and RevealSecret only in the packages that check or
-//     use a credential, which tools/internal/scope lists as ContentPath and SecretReaders (and each here, by
-//     CountBytes);
+//   - RevealText and RevealMedia are used only in the content path, RevealText also in go-server's generated server
+//     files (scope.ServerFileSuffix), whose reply converters turn a handler's reply into its response after the
+//     handler returns, and RevealSecret only in the packages that check or use a credential, which
+//     tools/internal/scope lists as ContentPath and SecretReaders (and each here, by CountBytes);
 //   - every error that leaves the content path and was made outside it is an Err (tools/lint/sensitive/errs.go,
 //     a first cut that names what it misses);
 //   - first-party code under server/ and shared/ uses no unsafe, reflect.NewAt, reflect.Value.UnsafePointer or
@@ -44,7 +45,8 @@ type Text struct {
 
 func NewText(text string) Text { return Text{reveal: func() string { return text }} }
 
-// RevealText returns the text. Only the content path (scope.ContentPath) may call it.
+// RevealText returns the text. Only the content path (scope.ContentPath) and go-server's reply converters, in its
+// generated server files (scope.ServerFileSuffix), may call it.
 func RevealText(text Text) string {
 	if text.reveal == nil {
 		return ""

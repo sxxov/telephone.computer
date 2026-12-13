@@ -1,7 +1,8 @@
 // Package sensitive keeps raw content and the server's secrets in shared/sensitive values. They live in them, and they
 // print as [redacted]. Only server/ingest and server/llm may reveal raw content, through sensitive.RevealText and
-// sensitive.RevealMedia (scope.ContentPath), and only the packages that check or use a credential may reveal a secret,
-// through sensitive.RevealSecret (scope.SecretReaders). Only the push boundaries may reveal an opaque push identifier,
+// sensitive.RevealMedia (scope.ContentPath), but for go-server's generated server files (isServerFile), whose reply
+// converters reveal a Text into a response's content field after the handler returns (proposal 0048); only the packages
+// that check or use a credential may reveal a secret, through sensitive.RevealSecret (scope.SecretReaders). Only the push boundaries may reveal an opaque push identifier,
 // through sensitive.RevealIdentifier (scope.IdentifierReaders). A reveal anywhere else is reported; any other Reveal
 // function no package may call, until this analyzer names its readers. In those packages, a revealed value may only be
 // wrapped again, given to its encoder or consumer, or reduced to a fact (flow.go); and on the content path an error
@@ -33,11 +34,12 @@ var readers = map[string]struct {
 	what     string
 	packages []string
 	holds    mark
+	replies  bool // go-server's generated server files may call it too (isServerFile)
 }{
-	"RevealText":       {"raw content", scope.ContentPath, revealed},
-	"RevealMedia":      {"raw content", scope.ContentPath, revealed},
-	"RevealSecret":     {"a secret", scope.SecretReaders, revealedSecret},
-	"RevealIdentifier": {"an opaque push identifier", scope.IdentifierReaders, revealedIdentifier},
+	"RevealText":       {"raw content", scope.ContentPath, revealed, true},
+	"RevealMedia":      {"raw content", scope.ContentPath, revealed, false},
+	"RevealSecret":     {"a secret", scope.SecretReaders, revealedSecret, false},
+	"RevealIdentifier": {"an opaque push identifier", scope.IdentifierReaders, revealedIdentifier, false},
 }
 
 // Analyzer reports any use of a Reveal function or method of shared/sensitive outside the packages that may call it;
@@ -102,16 +104,26 @@ func checkReveals(pass *analysis.Pass) {
 				return true
 			}
 			reader, known := readers[obj.Name()]
+			allowed := scope.IsUnder(pass.Pkg.Path(), reader.packages...) || reader.replies && isServerFile(pass, file)
 			switch {
 			case !known:
 				pass.Reportf(ident.Pos(), "%s reveals a sensitive value, and no package may until the sensitive "+
 					"analyzer names its readers", obj.Name())
-			case !scope.IsUnder(pass.Pkg.Path(), reader.packages...):
+			case !allowed:
 				pass.Reportf(ident.Pos(), "%s reveals %s: only %s may", obj.Name(), reader.what, shortenPackages(reader.packages))
 			}
 			return true
 		})
 	}
+}
+
+// isServerFile reports whether file is one go-server writes per schema file (scope.ServerFileSuffix): generated, in a
+// generated package named for its server. Its reply converters turn a handler's reply into the response once the
+// handler has returned, so a Text revealed there reaches only Connect's encoder: no hand-written code holds the
+// response, and check:gen fails a file there that go-server did not write.
+func isServerFile(pass *analysis.Pass, file *ast.File) bool {
+	return strings.HasSuffix(pass.Pkg.Path(), scope.ServerSuffix) && scope.IsGeneratedFile(pass, file) &&
+		strings.HasSuffix(pass.Fset.Position(file.Package).Filename, scope.ServerFileSuffix)
 }
 
 // shortenPackages names packages as messages do (scope.ShortenPath), the last after "and": "server/ingest and
