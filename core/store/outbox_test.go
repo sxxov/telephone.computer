@@ -65,7 +65,7 @@ func TestAReactionLeftOnItsWayWaitsForTheNextWakeOnceTheFileOpens(t *testing.T) 
 	if got := readNextChatCommand(ctx, t, s, chat); got != "" {
 		t.Fatalf("before the file opens again the chat's next command is %q, want none: both were handed over", got)
 	}
-	if err := s.reconcileOutbox(ctx); err != nil {
+	if err := s.ReconcileOutbox(ctx); err != nil {
 		t.Fatal(err)
 	}
 	if got := readNextChatCommand(ctx, t, s, chat); got != "react" {

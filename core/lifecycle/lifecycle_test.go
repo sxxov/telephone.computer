@@ -1269,8 +1269,8 @@ func makeClaimedSendDirectory(t *testing.T) (dir string, chat, rowid int64) {
 			State: pending}); err != nil {
 			return err
 		}
-		return q.BeginSendHandOver(t.Context(), coredb.BeginSendHandOverParams{Rowid: rowid, Pending: pending,
-			Waiting: waiting})
+		return q.BeginCommandHandOver(t.Context(), coredb.BeginCommandHandOverParams{CommandID: command.String,
+			Pending: pending, Waiting: waiting})
 	}); err != nil {
 		t.Fatal(err)
 	}
