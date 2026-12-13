@@ -897,7 +897,9 @@ numbers are names other files cite, so they never change; the ticket ids give th
        Space), then `ingest.WriteOptions` with a `Search` that closes over `server/search` and the one authz
        decision, then `suggest.Put` with every memory the answer showed as a dependency and each option's cited ids.
        It runs detached with its own deadline, single-flight on (Space, canonical target, rev), so a retry or a
-       second member joins the run.
+       second member joins the run. A target no member's window flagged is refused as `FailedPrecondition`: Space
+       search's `suggest.ReadEpochs` answers `suggest.ErrNotFlagged` for it, since an invalidation counts flagged
+       targets alone and a row for an unflagged one would outlive an edit or a delete of it (slice 6).
    - Option text leaves through V2-347's generated setter. Each model call writes its usage record.
    - Done when flow tests over the OpenAI stub show a miss then a hit, two members joining one run, another member's
      flag answered by `Get`, a refusal for an unassigned chat, one race test per §7.6 trigger, and no content in any

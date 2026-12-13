@@ -58,11 +58,12 @@ func writeControl(t *testing.T, f *database.File, fn func(*sql.Tx) error) {
 	}
 }
 
-// markTarget flags key's target, as a member's window classifying it as needing a reply does: only a flagged target
-// is answered, so only one is invalidated.
+// markTarget flags key's target and the group's other test target, m2, as a member's window classifying them as
+// needing a reply does: only a flagged target is answered, so only one is read for or invalidated. bob's chat must be
+// registered as a copy of the group first.
 func markTarget(t *testing.T, f *database.File) {
 	writeControl(t, f, func(tx *sql.Tx) error {
-		return suggest.MarkReplyable(t.Context(), tx, bobs, []string{key.Target.Message})
+		return suggest.MarkReplyable(t.Context(), tx, bobs, []string{key.Target.Message, "m2"})
 	})
 }
 

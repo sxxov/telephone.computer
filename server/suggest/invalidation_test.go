@@ -161,6 +161,7 @@ func TestAnInvalidationCountsOnlyTargetsARowCanAnswer(t *testing.T) {
 			t.Errorf("Begin of %+v counted %+v, want nothing", c, inv)
 		}
 	}
+	markTarget(t, f)
 	if !put(t, f, buildEntry("yes", 1, readEpochs(t, f, key))) {
 		t.Error("a write was refused though nothing was in flight")
 	}
@@ -174,6 +175,8 @@ func TestAnUnfinishedCheckpointLeavesTheOtherWritersMark(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		f := control.Open(t)
 		addFamily(t, f)
+		register(t, f, map[suggest.Chat]string{bobs: group})
+		markTarget(t, f)
 		change := suggest.Invalidation{Chat: bobs, Memories: true}
 		first, second := begin(t, f, change), begin(t, f, change)
 		held, release := make(chan struct{}), make(chan struct{})
@@ -227,6 +230,8 @@ func TestAFinishOutlivesItsCaller(t *testing.T) {
 	t.Parallel()
 	f := control.Open(t)
 	addFamily(t, f)
+	register(t, f, map[suggest.Chat]string{bobs: group})
+	markTarget(t, f)
 	inv := begin(t, f, suggest.Invalidation{Chat: bobs, Memories: true})
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()

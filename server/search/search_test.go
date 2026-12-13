@@ -74,6 +74,10 @@ func fillSpace(t *testing.T, f *database.File) {
 				return err
 			}
 		}
+		// the query's target is flagged, as a member's window classifying it does: only a flagged target is answered
+		if err := suggest.MarkReplyable(t.Context(), tx, anas, []string{"m1"}); err != nil {
+			return err
+		}
 		return q.GrantEntitlement(t.Context(), family)
 	})
 	if err != nil {
@@ -265,9 +269,11 @@ func TestTheTargetsRecentMemoriesComeFromEveryCopyOfItsChat(t *testing.T) {
 	remember(t, tenants, spaceMemories...)
 	if err := f.Write(t.Context(), func(tx *sql.Tx) error {
 		// no product code but RegisterChats writes a registration
-		_, err := tx.ExecContext(t.Context(), "UPDATE chats SET canonical_id = 'group' WHERE chat_key IN (?, ?)",
-			anas.Key, bobs.Key)
-		return err
+		if _, err := tx.ExecContext(t.Context(), "UPDATE chats SET canonical_id = 'group' WHERE chat_key IN (?, ?)",
+			anas.Key, bobs.Key); err != nil {
+			return err
+		}
+		return suggest.MarkReplyable(t.Context(), tx, anas, []string{"m1"})
 	}); err != nil {
 		t.Fatal(err)
 	}

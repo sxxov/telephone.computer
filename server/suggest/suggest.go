@@ -8,11 +8,17 @@ package suggest
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"time"
 
 	suggestdb "telephone.computer/server/suggest/gen"
 	"telephone.computer/shared/database"
 )
+
+// ErrNotFlagged is why ReadEpochs refuses a target no member's window flagged as needing a reply: options are made
+// for flagged targets alone, and an invalidation counts only flagged targets, so a row for an unflagged one would
+// outlive an edit or a delete of it. A caller answers it as a failed precondition.
+var ErrNotFlagged = errors.New("the target is not flagged as needing a reply: options are made only for flagged targets")
 
 // Key is a cache row's key (RFC §7.6): the Space, the target, and the model and prompt revision of the generation. A
 // model or prompt change is a new key.

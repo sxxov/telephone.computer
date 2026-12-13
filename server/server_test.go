@@ -151,15 +151,15 @@ func leaveInvalidation(ctx context.Context, dir string) error {
 			Color: apiv1.SpaceColor_SPACE_COLOR_BLUE}); err != nil {
 			return err
 		}
+		if err := suggest.MarkReplyable(ctx, tx, leftChat, []string{"m1"}); err != nil {
+			return err
+		}
 		epochs, err := readLeftEpochs(ctx, tx)
 		if err != nil {
 			return err
 		}
 		if wrote, err := suggest.Put(ctx, tx, buildLeftEntry(epochs), time.UnixMilli(1)); err != nil || !wrote {
 			return errors.Join(err, errors.New("the row before the invalidation was not written"))
-		}
-		if err := suggest.MarkReplyable(ctx, tx, leftChat, []string{"m1"}); err != nil {
-			return err
 		}
 		_, err = suggest.BeginInvalidation(ctx, tx, suggest.Invalidation{Chat: leftChat, Memories: true,
 			Messages: []string{"m1"}})

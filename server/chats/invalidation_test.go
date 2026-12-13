@@ -45,6 +45,16 @@ func (h *host) readEpochs(t testing.TB) suggest.Epochs {
 	return epochs
 }
 
+// markTarget flags target, as a member's window classifying m1 as needing a reply does: only a flagged target is
+// read for or answered.
+func (h *host) markTarget(t testing.TB) {
+	if err := h.control.Write(context.Background(), func(tx *sql.Tx) error {
+		return suggest.MarkReplyable(context.Background(), tx, suggest.Chat{Owner: user, Key: chat}, []string{"m1"})
+	}); err != nil {
+		t.Fatal(err)
+	}
+}
+
 // put writes a row of the test Space's for target, from a memory of the test user's chat from, generated at generation
 // and conditional on epochs, and reports whether it wrote.
 func (h *host) put(t testing.TB, from string, generation int64, epochs suggest.Epochs) bool {
@@ -154,7 +164,7 @@ func TestEachTriggerCountsItsInvalidationBeforeItsTenantWrite(t *testing.T) {
 		"an edit window": {
 			answers: func(t testing.TB) []stub.Exchange { return openai.AnswerMemory(t, "Dinner at Rasa at 8?", "", nil) },
 			trigger: func(t testing.TB, s *Service, ctx context.Context, _ string) {
-				checkSummarisedAs(t, s, ctx, edit("Dinner at Rasa at 8?", "1759483860000"), 0)
+				checkSummarisedAs(t, s, ctx, edit("Dinner at Rasa at 8?", "1759483860000", "m2"), 0)
 			}},
 		"a supersession": {
 			answers: func(t testing.TB) []stub.Exchange {
@@ -195,6 +205,7 @@ func TestEachTriggerCountsItsInvalidationBeforeItsTenantWrite(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				h := boot(t, t.TempDir(), t.TempDir())
 				ctx := h.signIn(t)
+				h.markTarget(t)
 				s := h.serve(stub.New(t, tc.answers(t)...), sink.New(t))
 				var memory string
 				switch {
@@ -236,6 +247,7 @@ func TestAPanickingChangeStillFinishesItsInvalidation(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		h := boot(t, t.TempDir(), t.TempDir())
 		ctx := h.signIn(t)
+		h.markTarget(t)
 		s := h.serve(stub.New(t), sink.New(t))
 		before := h.readEpochs(t)
 		func() {
@@ -262,6 +274,7 @@ func TestAFailedBeginRunsNothing(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		h := boot(t, t.TempDir(), t.TempDir())
 		ctx := h.signIn(t)
+		h.markTarget(t)
 		s := h.serve(stub.New(t), sink.New(t))
 		before := h.readEpochs(t)
 		gone, cancel := context.WithCancel(ctx)

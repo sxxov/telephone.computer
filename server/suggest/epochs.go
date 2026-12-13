@@ -17,11 +17,22 @@ type Epochs struct {
 }
 
 // ReadEpochs reads through tx, the control transaction in which a search was granted its chats, the access epoch of
-// space, the rev of target, and the epoch of each chat granted, by owner: what a cache write is conditional on.
+// space, the rev of target, and the epoch of each chat granted, by owner: what a cache write is conditional on. It
+// refuses a target not flagged as needing a reply with ErrNotFlagged. A flag never clears (C24), and control.db's one
+// writer orders this read before any BeginInvalidation that could skip the target, so that begin sees the flag and
+// counts it.
 func ReadEpochs(ctx context.Context, tx *sql.Tx, space string, target Target, granted map[string][]string) (
 	epochs Epochs, err error,
 ) {
 	db := suggestdb.New(tx)
+	flagged, err := db.ListReplyable(ctx, suggestdb.ListReplyableParams{CanonicalID: target.Canonical,
+		Messages: []string{target.Message}})
+	if err != nil {
+		return epochs, err
+	}
+	if len(flagged) == 0 {
+		return epochs, ErrNotFlagged
+	}
 	epochs.Chats = map[Chat]int64{}
 	if epochs.Access, err = db.ReadAccessEpoch(ctx, space); err != nil {
 		return epochs, err
