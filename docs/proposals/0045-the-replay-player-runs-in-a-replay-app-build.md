@@ -1,7 +1,7 @@
 # 0045 · The replay player runs in a `replay` app build
 
-**Status.** Proposed 2026-12-13, for the chief architect (RFC §9.2) and the test architect. The security engineer
-reviews custody. **Author.** Core engineer, as the messenger outcome's builder (proposal 0043). **Tickets.** V3-09 (its
+**Status.** Accepted with amendments by the chief architect on 2026-12-13 (see "Ruling", which overrides the plan
+where they differ). The test architect and the security engineer review what it builds. **Author.** Core engineer, as the messenger outcome's builder (proposal 0043). **Tickets.** V3-09 (its
 replay-tag part), and the messenger outcome's link and send lines.
 
 ## Problem
@@ -43,9 +43,9 @@ Three commits, in order. Each passes `mise run check`.
    - Generalise `HasRecorderTag` to `HasBuildTag(pass, file, tags…)`. The layers analyzer then admits an import of
      `core/replay` from a file that needs `recorder` or `replay`.
    - Add `workspace.Replay` (the core, with the `replay` tag) to `Configurations` and `Tested`.
-   - Add a test that loads `./core/api` with no tag and finds neither `core/replay` nor the player among its
-     dependencies. That test is the proof that no release build carries a recording or the test root.
-   - Add `core/api/replay.go`, which only the `replay` build compiles: a replay account.
+   - Add a test that loads the bind (`./core/api`, for the binds' targets) without the replay tag and finds neither
+     `core/replay` nor the player among its dependencies (the ruling's commit 2).
+   - Add a replay account under `core/replay`, which `core/api` starts from a file only the `replay` build compiles.
      - Before `Start`, it gives the WhatsApp network the player's settings (`Network.Dial`, as `launch.StartCore`
        does).
      - It adds one phone, keyed to the committed case's companion LID.
@@ -57,20 +57,10 @@ Three commits, in order. Each passes `mise run check`.
 3. **Tooling: the binds.**
    - Add `build:core:ios-replay` and `build:core:android-replay`. They write `.build/core-replay/`, never the
      default `Core.xcframework` or `core.aar`.
-   - Only the journey tasks link those artefacts. The Xcode project's Release configuration and Gradle's release
-     variant cannot name them, and the lint in `tools/lint/tasks` holds that.
+   - Only the journey tasks link those artefacts, and the built product proves it (the ruling's commit 3).
 
-## Open questions for the chief architect
-
-1. **Who types the pairing code?** In a flow test, the test passes the code the link step shows to
-   `Phone.EnterPairingCode`, playing the person. In an app, nobody does. I propose that the replay account watch the
-   core's own link run (`ObserveLink`, in-process) and enter the code its step shows. The app's screens and the
-   core's steps run unchanged. The alternative is a journey step that reads the code on screen and hands it to the
-   player. That needs a channel from the UI test into the app's process, which iOS and Android both make awkward.
-2. **What answers an app send?** RFC §9.2 step 4 answers each call from the recording. No committed case holds a
-   send in a chat that pairing-history's history holds. So either the player acknowledges a send at the time it
-   takes it, as `AnswerSend` does in flow tests (the protocol fake answering, not a recorded line), or sends wait
-   for the missing case below. Until this is ruled, the journey's send line does not run.
+The two questions this proposal asked, who types the pairing code and what answers an app's send, are answered in
+the ruling.
 
 ## What it cannot show yet: missing cases
 
@@ -80,23 +70,14 @@ fake, so the player serves one case. Today's cases give:
 
 - **Link, then chats arrive:** pairing-history. Its history holds the chats, including one with a message the user
   received.
-- **Send, then one tick:** only if open question 2 allows the player's own acknowledgement. Otherwise this is
-  missing too.
+- **Send, then one tick:** missing too, since the ruling allows no acknowledgement the case does not record.
 - **Delivered and read ticks on an app send:** missing. pairing-history holds no send, and app-sends holds only
   `sender` receipts. phone-sends holds three delivered receipts, but in its own chats, and no read receipt.
 - **A received message appearing live:** missing. Every live `events.Message` in the cases is from me (phone-sends)
   or a protocol message (pairing-history).
 
-The case the journeys need is one recording from the test number:
-
-1. pairing;
-2. the recent history;
-3. an app send into a chat that history holds;
-4. that chat's delivered and read receipts;
-5. a reply from the other person.
-
-It needs the recorder (`core/cmd/devclient`, V2-107) and the owner sending the reply during the recording session
-(O-9; RFC §9.2 step 7).
+The case the journeys need is one recording from the test number. The ruling gives its script. It needs the recorder
+(`core/cmd/devclient`, V2-107) and the owner as the other person during the recording session (O-9; RFC §9.2 step 7).
 
 ## Cost
 
@@ -106,9 +87,190 @@ It needs the recorder (`core/cmd/devclient`, V2-107) and the owner sending the r
 - The binds are about 50 lines.
 - The work is over the ~300-line line, so it comes by this proposal.
 - Review is high-risk for custody. The test root's `WACertPubKey` swap and a recording must never reach a release
-  build, and the deps test plus the separate artefacts are the controls.
+  build. The controls are the deps test and the read of each built product (the ruling's commit 3).
 
-## If declined
+## Ruling
 
-The journeys stay on the fake inbox seed (`tools/cmd/inbox`), and link and send wait. The alternative is a live link
-to the test number (L7), which RFC §9.1 keeps off the nightly.
+**Chief architect, 2026-12-13: accepted with amendments.** I consulted the test architect's role (the player) and
+the security engineer's (custody) through their role files. The plan builds RFC §5.2's layout and §9.2 step 6 as
+written, so no RFC text changes now. `core/replay/decode.go` lists whatsmeow's types itself, so a replay build decodes
+a case with no network's file. When §9.2's "Per network" split moves those types into each network, the file of
+types to read compiles in the replay build too, while the ids to map stay the recorder's. §9.2's bullet changes in
+that commit.
+
+- **Deleted:** the open questions (answered below), the player's own acknowledgement as an option in a replay build,
+  the five-line case list, and "If declined".
+- **Changed:** commit 3's control moves from the build variant to the built product. The answer to the first
+  question moves from the replay account to the journey, since only `StartLink`'s caller holds the link's key.
+- **Added:** what commits 1 and 2 left unsaid, mainly the whole-case code and the lints the move brings.
+
+### The record-and-replay rule holds
+
+§9.2 replaces a hand-written fake of what a network delivers (`fakeconnector`): messages, receipts, history and app
+state. The Noise-level fake is the player that §9.2 steps 4 and 5 call for. Its handshake, its answers to info
+queries, its ack stanzas and its media host are WhatsApp's protocol, written once, as the server speaks it. Moving it
+to `core/replay/player` is §5.2's layout. The rule binds what the new whole-case code serves:
+
+- **Only the case.** The replay account serves only lines of the case it embeds, decoded by `replay.ReadRecording`
+  and nothing else. It builds no message, receipt, history or app state. It maps only ids and times (below), as the
+  flow tests map ids.
+- **One case per process,** chosen when the build is made. Until the case below lands, it is pairing-history.
+- **Times move to now.** Every recorded time moves from the scrubber's `Epoch` onto the replay's start (start plus
+  the recorded time's distance from `Epoch`), so a served message is not dated 2100.
+- **The protocol paces it, never a sleep.** Each stanza it serves waits for the companion's ack of the one before.
+  The lines after an app action wait for that action.
+- **What arrives while the companion is away waits for it.** Lines the case records after a disconnect are served at
+  the next connection. The player gains the offline sync's markers (whatsmeow's offline preview and its completion)
+  when a case records them. Today it holds nothing back for an offline sync.
+- **A restart resumes.** It keeps the phone's store, the companion it linked, the replay's start time and the last
+  line it served, in the directory it is given. A restart resumes after that line, at the same times, so nothing is
+  served twice or dated anew, as the outcome's "restart without duplicating" needs. The test root is made per process
+  and never written: each process's whatsmeow trusts that process's root.
+- **The journeys are one ordered pass over one install.** The saved position means the journeys run in the case's
+  order on one install. A fresh install starts the case again.
+
+### Commit 1, the move: accepted, with its licences named
+
+- **No harness licence travels with it.** The player keeps none of the harness's licences: the boundary rule's
+  decoding and temporary files, `helpers`, and `logging`'s Spec. It reads no fixture file, and its store goes in the
+  directory the caller gives.
+- **It takes only the `core/replay` licences it needs.** It stays network-specific. The content rule lets it write
+  an opaque message, which it needs to encrypt as the sender, and still reports every sink. The panics rule applies,
+  since in a replay build it handles what a person types. `lint.yml` lists `core/replay` among the boundaries for the
+  recording's decoder, not for the player, which is no new row of §8.3. The player passes the boundary analyzer as a
+  package outside that list would. If the list's entry hides a use in it, the entry narrows to `core/replay`'s own
+  package.
+- **No lint gains an exemption for the player.** If meeting those lints takes more than the ~150 lines counted, that
+  needs no second proposal.
+- **`Reporter` is accepted.** In a replay build its `Errorf` goes to the core's log by line number, quoting nothing,
+  and the socket closes.
+
+### Commit 2, the tag: accepted, amended
+
+- **One predicate over the set.** `HasBuildTag(pass, file, tags…)` reports a file whose `//go:build` line is false
+  whenever every listed tag is unset, evaluated once over the set. It is not `RequiresTag` per tag joined by "or":
+  `recorder || replay` must count, and `replay || ios` must not. Its analyzer tests hold both.
+- **Narrow.** The layers import rule admits a file that needs `recorder` or `replay`, and the panics rule widens to
+  replay-tagged files. The tap rule stays `recorder` alone, so a replay build never sets `NewMC` and records nothing.
+  `scope.Replay`'s doc and the layers message both say "the recorder"; they change in the same commit.
+- **No seam in the release build.** `NewCore` (`core/api/api.go`) builds `whatsapp.New()` inline. The tag chooses
+  between a pair of files: `//go:build !replay` holds today's line, and `//go:build replay` starts the replay account.
+  Untagged code gains no setter, registry, `init` hook, environment read or runtime flag (§9.4). The bound API is the
+  same in both builds, so the apps' code is too.
+- **The replay account lives under `core/replay`,** where whatsmeow's types may be named (the upstream rule). The
+  tagged file in `core/api` is the one call that starts it.
+- **A replay build reaches no WhatsApp server.** Every connection dials the player (`Network.Dial`), and whatsmeow
+  trusts only the process's test root, so a real server's chain fails.
+- **The dependency test loads the bind, not the host.** It loads `./core/api` for `GOOS=ios` and `GOOS=android` on
+  arm64, with the tags the binds set (`GOFLAGS`) and neither `recorder` nor `replay`. It fails on any package under
+  `core/replay` or `core/harness`. It also loads the replay build and finds the player there, so it cannot pass by
+  loading nothing.
+
+### Commit 3, the binds: amended, because the control is the product
+
+The plan's control does not hold:
+
+- `build:android` (staging) and `dev:android-journey` build the same `:app:assembleDebug`.
+- `CoreBinding/Package.swift` and `core-binding/build.gradle.kts` name `.build/core/…` literally.
+- So "the release variant cannot name them" separates nothing.
+
+Here a release build is every app build that is not a journey's, `install:iphone` included. Commit 3 now holds:
+
+- **Separate artefacts, chosen by one input.** `build:core:ios-replay` and `build:core:android-replay` write
+  `.build/core-replay/` only. A journey build picks it by an input only the journey tasks give: an environment value
+  or a Gradle property, named in the commit. Without that input, every build links `.build/core/`.
+- **Nothing replaces the default artefact.** Nothing overwrites, copies or links over `.build/core/`. mise skips a
+  bind whose output looks newer, so the next `build:ios` would ship a replaced artefact.
+- **The product proves it.** The boundary is held on what was built, as the server already is. Every installing task
+  runs the reader `tools/cmd/https`, which `tools/lint/tasks` requires.
+  - That reader also reads whether the product's core holds `telephone.computer/core/replay`. It reads this from the
+    binary itself, never from what the task says it built. The commit names how, and shows the reader refusing an
+    unmarked replay product, and passing the default one, on both platforms.
+  - It refuses such a product unless the task marks the build a journey's. It refuses a journey product that carries
+    any server but this Mac's loopback.
+  - `tools/lint/tasks` lets only the journey tasks mark one.
+  - Because the reader then reads more than its name says, a preparatory commit renames it.
+
+### Open question 1: who types the pairing code
+
+The journey, as a person does: it reads the code on the app's screen and types it on the phone, which is the player.
+The proposed in-process option does not hold. `ObserveLink` takes the link's key, and only `StartLink`'s caller, the
+app, receives it. The replay account could follow the run only through a seam in untagged code or a copy of the API's
+dispatch, and this ruling forbids both.
+
+- **The phone has a keypad.** The replay account opens a listener on loopback (127.0.0.1, never another interface),
+  in code only the replay build compiles. It takes two things:
+  - the question "what is your number", which the phone answers with its account's number;
+  - a code to enter (`EnterPairingCode`) or a QR to scan (`ScanPairingQR`).
+
+  It quotes nothing back and refuses a malformed input.
+- **The journey plays the person.** It asks the keypad for the number and types it into the link screen. It reads the
+  code from the screen by its accessibility label and gives it to the keypad. So the journey proves that the code
+  the screen draws is the one that links, which the in-process option could not.
+- **The port has one owner,** a journey variable in `mise.toml`. The journey tasks pass it to both journeys as an
+  argument, and the replay binds pass it to the replay-tagged code as a linker value (`-X`). Swift and Kotlin never
+  spell the port or the number. The number's one owner is the replay account, in Go.
+- **Both platforms reach it.** The Simulator shares the Mac's loopback with the UI test runner, and on Android the
+  journeys run on the app's device.
+- **The apps carry no hook.** The keypad is Go in the replay build. Swift and Kotlin change only in the journeys.
+
+The proposal judged a channel from the UI test awkward. This channel runs to the player, which plays the phone, and
+the phone is where a person types the code.
+
+### Open question 2: what answers an app's send
+
+The case, never the player's clock. The ack stanza is the player's protocol either way. The recording gives its time,
+its id and the result, as `appsends` already serves them: `AnswerSend` takes the line's time, and the recorded id
+maps to the sent one.
+
+- **Sends pair with lines in order.** The app's first send takes the case's first send line, its second the second,
+  and so on. Each must be of the same kind as its line: a text, a quote, a reaction or its removal.
+- **The line answers it.** The ack carries the line's time, moved to now, and the sent id stands in for the line's.
+  The lines after it, receipts and a reply, are then served, with ids and times mapped.
+- **A send of another kind** is a protocol break: reported, and the socket closes.
+- **A send past the case's last send line** gets no ack from the player.
+- **The player's own acknowledgement stays a flow-test control** and never runs in a replay build.
+  - §9.2 step 4 names a send's ack among what the recording answers.
+  - A tick from our clock would be a success no one recorded (proposal 0043, rule 2).
+  - The send line needs delivered and read ticks, a quote, a reply and a reaction, which only the new case holds,
+    so an unrecorded ack would buy nothing on the path.
+
+pairing-history holds no send, so the journeys' send line waits for the case below.
+
+### The recording the owner makes (O-9, with the V2-107 recorder)
+
+It is one run of `core/cmd/devclient` under the recorder tag: one companion, one case. The player replays it in
+order, so its script is the journeys' script. It takes about fifteen minutes, as O-9 plans.
+
+Before the session:
+
+- The recorder has a command for each of the script's recorder steps. It is V2-107's dev client, at
+  `core/cmd/dev/client` on its branch, which drives a case from stdin. The steps are: link by code, wait for the
+  history to finish, send a text, send a reply quoting a message, react, mark a message read, and disconnect then
+  reconnect. A command it lacks is added before the session.
+- V2-107's own case waits on O-22, another sitting with the owner. Both cases are recorded in one sitting.
+- The test number's primary (`telephone-wa-primary`) is online, with read receipts on and one of its four companion
+  slots free.
+- The owner's phone, the other person, has read receipts on. Its chat with the test number already holds messages
+  both ways, so the recent history holds the chat.
+
+The script, in order, with who acts:
+
+1. The recorder links by pairing code. Someone types the code on the test number's primary.
+2. The recent history and the app-state keys arrive. The recorder waits for the history to finish.
+3. The recorder sends a text into the owner's chat.
+4. The owner's phone, online, delivers it. The owner opens the chat, which reads it.
+5. The owner replies with a text that quotes it.
+6. The recorder reads the owner's reply.
+7. The recorder sends a reply quoting the owner's message. It is delivered and read as in step 4.
+8. The recorder reacts to the owner's message, and the owner reacts to the recorder's.
+9. The recorder disconnects. The owner sends two texts. The recorder reconnects, and they arrive by offline sync.
+
+Push is not in this case: the doorbell has its own. A restart needs no line of its own, because the replay account's
+saved position covers it. The scrubbed case is committed only with the security engineer's stamp (§8.3).
+
+### Review and tickets
+
+Each commit is high-risk for custody (proposal 0043, rule 4). The security engineer reviews all three, and the test
+architect reviews commits 1 and 2. They are V3-09's replay-tag part, carried by the messenger outcome's builder. The
+case is O-9's, recorded after V2-107 lands.
