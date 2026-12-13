@@ -379,7 +379,7 @@ depends = ["build:core:ios", "build:ios:project"]
 env = { TELEPHONE_SERVER = "http://localhost:{{env.DEV_SERVER_PORT}}" }
 run = [
   "curl -fsS -o /dev/null http://localhost:$DEV_SERVER_PORT/healthz",
-  "rm -f {{vars.ios_journey_product}} && go run ./tools/cmd/seed key server/.dev/dev-sign-in-key && TELEPHONE_DEV_SIGN_IN_KEY=$(cat<server/.dev/dev-sign-in-key) go run ./tools/cmd/heavy xcodebuild build-for-testing -quiet -project ios/Telephone.xcodeproj -scheme Telephone -destination 'generic/platform=iOS Simulator' -derivedDataPath .build/ios-journey TELEPHONE_SERVER=$TELEPHONE_SERVER && go run ./tools/cmd/https -dev {{vars.ios_journey_product}}",
+  "rm -f {{vars.ios_journey_product}} .build/ios-journey/Build/Products/*.xctestrun && go run ./tools/cmd/seed key server/.dev/dev-sign-in-key && TELEPHONE_DEV_SIGN_IN_KEY=$(cat<server/.dev/dev-sign-in-key) go run ./tools/cmd/heavy xcodebuild build-for-testing -quiet -project ios/Telephone.xcodeproj -scheme Telephone -destination 'generic/platform=iOS Simulator' -derivedDataPath .build/ios-journey TELEPHONE_SERVER=$TELEPHONE_SERVER && go run ./tools/cmd/https -dev {{vars.ios_journey_product}}",
   "xcrun simctl bootstatus ${IOS_SIMULATOR_UDID:?the Simulator UDID} -b",
   "xcrun simctl install $IOS_SIMULATOR_UDID .build/ios-journey/Build/Products/Debug-iphonesimulator/Telephone.app",
 ]

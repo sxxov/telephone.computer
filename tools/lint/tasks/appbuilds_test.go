@@ -54,9 +54,10 @@ var appTasks = []struct {
 // again, from whatever its build scripts, properties and environment say by then, and installs that unread build.
 var gradleInstall = regexp.MustCompile(`^(?::?app:)?(?:install|launch)([A-Z]\w*)?$`)
 
-// connectedRun is a Gradle task that runs the app's tests on a device, the app's own or a module's that targets the app,
-// the benchmark's or the journeys': in either project, or, unqualified, in every project. It builds and installs the app in the same
-// run, so no read can come between them; tools/cmd/jank builds, reads, then installs with adb.
+// connectedRun is a Gradle task that runs the app's tests on a device, the app's own or a module's that targets the
+// app, the benchmark's or the journeys': in either project, or, unqualified, in every project. It builds and installs
+// the app in the same run, so no read can come between them; tools/cmd/jank builds, reads, then installs with adb, and
+// dev:android-journey does the same before tools/cmd/journey runs the journeys.
 var connectedRun = regexp.MustCompile(`^(?::?(?:app|benchmark|journeys):)?(?:connected\w*|deviceCheck)$`)
 
 // adbInstalls are the words of adb, adb shell pm's included, that install the APKs that follow them.
@@ -213,7 +214,8 @@ func parseGradleSteps(args []string) ([]appStep, string) {
 		}
 		if connectedRun.MatchString(arg) {
 			return nil, "runs the app's tests on a device with Gradle's " + arg + ", which builds and installs the " +
-				"app again after any read: run tools/cmd/jank, which installs the build its read saw, with adb"
+				"app again after any read: run tools/cmd/jank, or dev:android-journey then tools/cmd/journey, which install " +
+				"the build their read saw, with adb"
 		}
 		if m := configWriter.FindStringSubmatch(arg); m != nil {
 			steps = append(steps, appStep{product: buildConfig(m[1]), writes: true})

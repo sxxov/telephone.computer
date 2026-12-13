@@ -10,9 +10,9 @@ import (
 
 // The lines of am instrument -r's report the verdict reads. Each test reports statusCode's started, then running for
 // each report while it runs (Macrobenchmark, for one, names each file it writes in one), then its end: passed, or
-// another code for a failure, an error, an ignored test or a failed assumption. The run ends with runCode's finished: the runner
-// itself finished, whatever its tests did. A crash or a refused run says crashed instead. am exits 0 in every case, a
-// command it refuses included, so the report is all a run's verdict rests on.
+// another code for a failure, an error, an ignored test or a failed assumption. The run ends with runCode's finished:
+// the runner itself finished, whatever its tests did. A crash or a refused run says crashed instead. am exits 0 in
+// every case, a command it refuses included, so the report is all a run's verdict rests on.
 const (
 	statusCode = "INSTRUMENTATION_STATUS_CODE: "
 	runCode    = "INSTRUMENTATION_CODE: "
