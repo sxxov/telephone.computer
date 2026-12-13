@@ -5,6 +5,7 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -21,6 +22,7 @@ import computer.telephone.core.client.ObserveTimelineRequest
 import computer.telephone.core.client.delimited
 import computer.telephone.design.system.TelephoneTheme
 import computer.telephone.feature.conversation.ConversationScreen
+import computer.telephone.feature.conversation.ConversationState
 import computer.telephone.feature.conversation.observeTimelineRows
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
@@ -48,7 +50,8 @@ class TimelineHarnessActivity : ComponentActivity() {
             TelephoneTheme {
                 val updates = remember { core.observeTimelineRows(ObserveTimelineRequest()) }
                 val rows by updates.collectAsState(initial = null)
-                ConversationScreen(chat = CHAT, rows = rows, sheetOpen = sheetOpen, onSend = {})
+                val composer = rememberTextFieldState()
+                ConversationScreen(ConversationState(CHAT, rows), composer, sheetOpen, onSend = {})
             }
         }
     }

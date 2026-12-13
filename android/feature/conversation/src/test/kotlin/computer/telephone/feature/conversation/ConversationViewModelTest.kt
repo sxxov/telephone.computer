@@ -1,5 +1,6 @@
 package computer.telephone.feature.conversation
 
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import computer.telephone.core.client.ChatCapabilities
 import computer.telephone.core.client.ChatHistory
 import computer.telephone.core.client.ChatKind
@@ -14,6 +15,7 @@ import computer.telephone.core.client.SendRequest
 import computer.telephone.core.client.SendResponse
 import computer.telephone.design.system.Tokens
 import computer.telephone.design.system.makeSampleRow
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
@@ -85,37 +87,90 @@ class ConversationViewModelTest {
         }
 
     @Test
-    fun aQueuedSendLeavesNothingUnsent() =
+    fun aQueuedSendTakesItsWordsOutOfTheComposer() =
         runTest {
             var sent: SendRequest? = null
             core.onSend = { request -> SendResponse.Queued("new").also { sent = request } }
             val model = ConversationViewModel(core, "family")
+            model.composer.setTextAndPlaceCursorAtEnd("Count me in")
 
-            model.send("Count me in")
+            model.send()
 
             assertEquals(SendRequest("family", "Count me in"), sent)
+            assertEquals("", model.composer.text.toString())
             assertNull(model.state.value.unsent)
         }
 
     @Test
-    fun aRefusedSendSaysWhy() =
+    fun wordsTypedWhileTheCoreAnswersStayInTheComposer() =
         runTest {
-            core.onSend = { SendResponse.Refused(SendRefusal.CHAT_READ_ONLY) }
             val model = ConversationViewModel(core, "family")
+            core.onSend = {
+                model.composer.edit { append(" and Ben") }
+                SendResponse.Queued("new")
+            }
+            model.composer.setTextAndPlaceCursorAtEnd("Count me in")
 
-            model.send("Count me in")
+            model.send()
 
-            assertEquals(Unsent.Refused(SendRefusal.CHAT_READ_ONLY), model.state.value.unsent)
+            assertEquals(" and Ben", model.composer.text.toString())
         }
 
     @Test
-    fun aSendTheCoreDoesNotAnswerSaysSo() =
+    fun aRefusedSendKeepsItsWordsAndSaysWhy() =
+        runTest {
+            core.onSend = { SendResponse.Refused(SendRefusal.CHAT_READ_ONLY) }
+            val model = ConversationViewModel(core, "family")
+            model.composer.setTextAndPlaceCursorAtEnd("Count me in")
+
+            model.send()
+
+            assertEquals(Unsent.Refused(SendRefusal.CHAT_READ_ONLY), model.state.value.unsent)
+            assertEquals("Count me in", model.composer.text.toString())
+        }
+
+    @Test
+    fun aSendTheCoreDoesNotAnswerKeepsItsWordsAndSaysSo() =
         runTest {
             core.onSend = { error("the core stopped") }
             val model = ConversationViewModel(core, "family")
+            model.composer.setTextAndPlaceCursorAtEnd("Count me in")
 
-            model.send("Count me in")
+            model.send()
 
             assertEquals(Unsent.Failed, model.state.value.unsent)
+            assertEquals("Count me in", model.composer.text.toString())
+        }
+
+    @Test
+    fun aSecondTapWhileTheCoreAnswersSendsNothing() =
+        runTest {
+            val answer = CompletableDeferred<SendResponse>()
+            var sends = 0
+            core.onSend = {
+                sends++
+                answer.await()
+            }
+            val model = ConversationViewModel(core, "family")
+            model.composer.setTextAndPlaceCursorAtEnd("Count me in")
+
+            model.send()
+            model.send()
+            answer.complete(SendResponse.Queued("new"))
+
+            assertEquals(1, sends)
+        }
+
+    @Test
+    fun readingWhyASendFailedClearsIt() =
+        runTest {
+            core.onSend = { SendResponse.Refused(SendRefusal.TOO_LONG) }
+            val model = ConversationViewModel(core, "family")
+            model.composer.setTextAndPlaceCursorAtEnd("Count me in")
+            model.send()
+
+            model.readUnsent()
+
+            assertNull(model.state.value.unsent)
         }
 }

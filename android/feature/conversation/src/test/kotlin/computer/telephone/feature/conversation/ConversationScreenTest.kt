@@ -1,5 +1,6 @@
 package computer.telephone.feature.conversation
 
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.assertIsDisplayed
@@ -10,15 +11,18 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.Density
 import computer.telephone.core.client.ChatCapabilities
 import computer.telephone.core.client.ChatHistory
 import computer.telephone.core.client.ChatKind
 import computer.telephone.core.client.ChatRow
 import computer.telephone.core.client.HistorySync
+import computer.telephone.core.client.SendRefusal
 import computer.telephone.design.system.LARGEST_FONT_SCALE
 import computer.telephone.design.system.TelephoneTheme
 import computer.telephone.design.system.makeSampleRow
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -39,14 +43,11 @@ class ConversationScreenTest {
             CompositionLocalProvider(LocalDensity provides Density(density.density, fontScale = LARGEST_FONT_SCALE)) {
                 TelephoneTheme {
                     ConversationScreen(
-                        chat =
-                            ChatRow(
-                                title = "Book club",
-                                kind = ChatKind.GROUP,
-                                capabilities = ChatCapabilities(),
-                                history = ChatHistory(sync = HistorySync.DEFAULT),
-                            ),
-                        rows = listOf(makeSampleRow(long).copy(key = "long"), makeSampleRow("now", fromMe = true)),
+                        ConversationState(
+                            chat = bookClub,
+                            rows = listOf(makeSampleRow(long).copy(key = "long"), makeSampleRow("now", fromMe = true)),
+                        ),
+                        rememberTextFieldState(),
                         sheetOpen = true,
                         onSend = {},
                     )
@@ -64,6 +65,52 @@ class ConversationScreenTest {
         // TalkBack reads the sheet's message whole, though the sheet shows four lines of it.
         compose.onNode(hasText(long, substring = true) and hasClickAction()).assertExists()
     }
+
+    @Test
+    fun aSendThatWroteNothingSaysWhyUntilItIsRead() {
+        var read = 0
+        compose.setContent {
+            TelephoneTheme {
+                ConversationScreen(
+                    ConversationState(chat = bookClub, rows = emptyList()),
+                    rememberTextFieldState("Count me in"),
+                    sheetOpen = false,
+                    onSend = {},
+                )
+                UnsentAlert(Unsent.Refused(SendRefusal.TOO_LONG), onRead = { read++ })
+            }
+        }
+        compose.onNodeWithText("Message not sent").assertIsDisplayed()
+        compose.onNodeWithText("This message is too long for this chat.").assertIsDisplayed()
+        compose.onNodeWithText("Count me in").assertExists()
+
+        compose.onNodeWithText("OK").performClick()
+
+        assertEquals(1, read)
+    }
+
+    @Test
+    fun aChatWhoseStreamsFailedSaysItStoppedUpdating() {
+        compose.setContent {
+            TelephoneTheme {
+                ConversationScreen(
+                    ConversationState(chat = bookClub, rows = emptyList(), failed = true),
+                    rememberTextFieldState(),
+                    sheetOpen = false,
+                    onSend = {},
+                )
+            }
+        }
+        compose.onNodeWithText("This chat stopped updating").assertIsDisplayed()
+    }
+
+    private val bookClub =
+        ChatRow(
+            title = "Book club",
+            kind = ChatKind.GROUP,
+            capabilities = ChatCapabilities(),
+            history = ChatHistory(sync = HistorySync.DEFAULT),
+        )
 
     private val long = List(40) { "The plan for Saturday, sentence $it of many." }.joinToString(" ")
 }

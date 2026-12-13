@@ -54,23 +54,24 @@ fun Sheet(
     }
 }
 
-// Alert is a dialog that asks before something happens: Material's, whose dim is its window's, the theme's
-// backgroundDimAmount (0.6), so it sets its window's dim to the modal scrim's. The dim is the window's black, so only
-// the scrim's alpha carries over.
+// Alert is a dialog that asks before something happens, or, with confirm alone, tells what just did not: Material's,
+// whose dim is its window's, the theme's backgroundDimAmount (0.6), so it sets its window's dim to the modal scrim's.
+// The dim is the window's black, so only the scrim's alpha carries over. Dismissing it outside its buttons is the
+// dismiss action, or confirm's when it has none, since a notice has nothing to cancel.
 @Composable
 fun Alert(
     title: String,
     message: String,
     confirm: AlertAction,
-    dismiss: AlertAction,
     modifier: Modifier = Modifier,
+    dismiss: AlertAction? = null,
 ) {
     val colors = TelephoneTheme.colors
     AlertDialog(
-        onDismissRequest = dismiss.onClick,
+        onDismissRequest = (dismiss ?: confirm).onClick,
         modifier = modifier,
         confirmButton = { AlertButton(confirm) },
-        dismissButton = { AlertButton(dismiss) },
+        dismissButton = dismiss?.let { { AlertButton(it) } },
         title = {
             ScrimDim()
             Text(title)

@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.input.TextFieldState
-import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -21,6 +20,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
 import computer.telephone.core.client.ChatCapabilities
@@ -35,40 +35,45 @@ import computer.telephone.core.client.TimelineRow
 import computer.telephone.design.system.Composer
 import computer.telephone.design.system.ContentSwitch
 import computer.telephone.design.system.ConversationColumn
+import computer.telephone.design.system.EmptyState
 import computer.telephone.design.system.ReplyActions
 import computer.telephone.design.system.ReplyChoices
 import computer.telephone.design.system.ReplySheet
 import computer.telephone.design.system.ScreenPreviews
+import computer.telephone.design.system.Symbols
 import computer.telephone.design.system.TelephoneTheme
 import computer.telephone.design.system.Tokens
 import computer.telephone.design.system.makeSampleRow
 import java.time.Instant
 import java.time.format.DateTimeFormatter
 
-// ConversationScreen is the chat its model observes, its composer's sends handed to the model.
+// ConversationScreen is the chat its model observes, over the composer the model holds, its sends handed to the model.
 @Composable
 fun ConversationScreen(
     model: ConversationViewModel,
     modifier: Modifier = Modifier,
 ) {
     val state by model.state.collectAsState()
-    ConversationScreen(state.chat, state.rows, sheetOpen = false, onSend = model::send, modifier = modifier)
+    ConversationScreen(state, model.composer, sheetOpen = false, onSend = model::send, modifier = modifier)
+    UnsentAlert(state.unsent, onRead = model::readUnsent)
 }
 
 // The bottom inset rides on the keyboard (imePadding), so the timeline shrinks in the same frame as the keyboard rises,
 // and the timeline's own drag hides the keyboard (imeNestedScroll). The reply sheet is offered only the room between
 // the bar and the composer, so the composer stays in view whatever the sheet answers. Until the first snapshot arrives,
-// rows is null and the timeline draws nothing, so its first frame is complete (RFC 6.4).
+// rows is null and the timeline draws nothing, so its first frame is complete (RFC 6.4). The composer keeps its words
+// until the model takes them, and once either stream fails, what they gave stays under the failure.
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalComposeUiApi::class)
 @Composable
 fun ConversationScreen(
-    chat: ChatRow?,
-    rows: List<TimelineRow>?,
+    state: ConversationState,
+    composer: TextFieldState,
     sheetOpen: Boolean,
-    onSend: (String) -> Unit,
+    onSend: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val composer = rememberTextFieldState()
+    val chat = state.chat
+    val rows = state.rows
     val colors = TelephoneTheme.colors
     val time = rememberTimeFormat()
     val target = remember(sheetOpen) { if (sheetOpen) rows?.lastOrNull { !it.fromMe } else null }
@@ -91,10 +96,7 @@ fun ConversationScreen(
                 Composer(
                     state = composer,
                     onAttach = {},
-                    onSend = {
-                        onSend(composer.text.toString())
-                        composer.clearText()
-                    },
+                    onSend = onSend,
                     modifier = Modifier.padding(bottom = Tokens.Space.x1).testTag(COMPOSER),
                 )
             },
@@ -105,6 +107,7 @@ fun ConversationScreen(
                     .consumeWindowInsets(bars)
                     .imePadding(),
         )
+        if (state.failed) EmptyState(Symbols.error, stringResource(R.string.conversation_stopped))
     }
 }
 
@@ -135,7 +138,7 @@ const val COMPOSER = "composer"
 @Composable
 private fun ConversationScreenPreview() {
     TelephoneTheme {
-        ConversationScreen(chat = sampleChat, rows = sampleRows, sheetOpen = false, onSend = {})
+        ConversationScreen(ConversationState(sampleChat, sampleRows), rememberTextFieldState(), false, {})
     }
 }
 
@@ -144,7 +147,7 @@ private fun ConversationScreenPreview() {
 @Composable
 private fun ConversationScreenSheetPreview() {
     TelephoneTheme {
-        ConversationScreen(chat = sampleChat, rows = sampleRows, sheetOpen = true, onSend = {})
+        ConversationScreen(ConversationState(sampleChat, sampleRows), rememberTextFieldState(), true, {})
     }
 }
 
@@ -155,8 +158,11 @@ private fun ConversationScreenSheetPreview() {
 private fun ConversationScreenLongSheetPreview() {
     TelephoneTheme {
         ConversationScreen(
-            chat = sampleChat,
-            rows = sampleRows + makeSampleMessage("g", "Ana", LONG_MESSAGE, "2026-11-08T09:43:00Z"),
+            ConversationState(
+                sampleChat,
+                sampleRows + makeSampleMessage("g", "Ana", LONG_MESSAGE, "2026-11-08T09:43:00Z"),
+            ),
+            rememberTextFieldState(),
             sheetOpen = true,
             onSend = {},
         )
@@ -169,12 +175,26 @@ private const val LONG_MESSAGE =
         "games, and I'll have the tickets on my phone. If it rains we go to the museum instead and have lunch " +
         "there. Let me know by Thursday evening whether that works for everyone."
 
+// A chat whose streams failed after its first page: what they gave, under the failure.
+@ScreenPreviews
+@Composable
+private fun ConversationScreenFailedPreview() {
+    TelephoneTheme {
+        ConversationScreen(
+            ConversationState(sampleChat, sampleRows, failed = true),
+            rememberTextFieldState(),
+            sheetOpen = false,
+            onSend = {},
+        )
+    }
+}
+
 // Before the first snapshot: the bars alone, and no timeline.
 @ScreenPreviews
 @Composable
 private fun ConversationScreenWaitingPreview() {
     TelephoneTheme {
-        ConversationScreen(chat = sampleChat, rows = null, sheetOpen = false, onSend = {})
+        ConversationScreen(ConversationState(sampleChat), rememberTextFieldState(), false, {})
     }
 }
 

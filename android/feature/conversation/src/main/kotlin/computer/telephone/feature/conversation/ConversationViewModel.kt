@@ -1,5 +1,7 @@
 package computer.telephone.feature.conversation
 
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.delete
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import computer.telephone.core.client.ChatRow
@@ -43,14 +45,21 @@ sealed interface Unsent {
 
 // ConversationViewModel holds one chat: its row and its newest page of messages, observed from its creation until its
 // owner clears it, so both of the core's subscriptions end with the stack's entry for the chat (RFC 6.3). The window
-// never moves here: it is the newest page, which a send or an arrival changes in place.
+// never moves here: it is the newest page, which a send or an arrival changes in place. It holds the composer's words
+// until a send takes them, so a refused send keeps them, as on iOS. They live in memory alone: a rotation keeps them,
+// and no saved state outside the process holds unsent words (the core owns drafts).
 class ConversationViewModel(
     private val core: CoreAPI,
     private val chatKey: String,
 ) : ViewModel() {
     private val current = MutableStateFlow(ConversationState())
 
+    // Set while a send waits on the core, so a second tap cannot send the same words twice.
+    private var sending = false
+
     val state: StateFlow<ConversationState> = current.asStateFlow()
+
+    val composer = TextFieldState()
 
     init {
         viewModelScope.launch {
@@ -68,23 +77,37 @@ class ConversationViewModel(
         }
     }
 
-    // send hands the core the composer's words, which the screen has already taken out of the field. A refused or
-    // unanswered send says why.
-    fun send(text: String) {
+    // send hands the core the composer's words. A queued send takes them out of the field, leaving what was typed while
+    // the core answered; a refused or unanswered one keeps them and says why.
+    fun send() {
+        if (sending) return
+        sending = true
+        val words = composer.text.toString()
         viewModelScope.launch {
             val unsent =
                 try {
-                    when (val answer = core.send(SendRequest(chatKey, text))) {
-                        is SendResponse.Queued -> null
-                        is SendResponse.Refused -> Unsent.Refused(answer.reason)
+                    when (val answer = core.send(SendRequest(chatKey, words))) {
+                        is SendResponse.Queued -> {
+                            if (composer.text.startsWith(words)) composer.edit { delete(0, words.length) }
+                            null
+                        }
+
+                        is SendResponse.Refused -> {
+                            Unsent.Refused(answer.reason)
+                        }
                     }
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (expected: Exception) {
                     // The binding throws the core's error as a plain Exception, so a failed Send has no narrower type.
                     Unsent.Failed
+                } finally {
+                    sending = false
                 }
             current.update { it.copy(unsent = unsent) }
         }
     }
+
+    // readUnsent clears why the last send wrote nothing, once the person has read it.
+    fun readUnsent() = current.update { it.copy(unsent = null) }
 }
