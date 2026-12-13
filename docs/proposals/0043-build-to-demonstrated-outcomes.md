@@ -73,7 +73,7 @@ Measured on main at `c418c52d1` from the plan, the dispatcher's events and 24 Co
 - **A limit is routine.** A thread stopped by a limit keeps its worktree and resumes at the reset (T3 resumes it);
   never relaunch it on another account while it can still resume. If it has not resumed 15 minutes after its reset,
   or its account is over its pacing line, the custodian moves its work (its branch and hand-off, not the thread) to
-  the next account. Only new starts move. Codex's full-reset credits are the owner's.
+  the next account. A thread itself never moves. Codex's full-reset credits are the owner's.
 
 ## Briefs
 
