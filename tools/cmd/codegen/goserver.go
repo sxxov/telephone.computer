@@ -42,9 +42,9 @@ func writeGoserver(gen *protogen.Plugin, files []*protogen.File, prefix string) 
 	for _, f := range files {
 		for _, svc := range f.Services {
 			for _, m := range svc.Methods {
-				s.markHeld(m.Input, s.received)
+				markHeld(m.Input, s.received)
 				if isReply(m) {
-					s.markHeld(m.Output, s.returned)
+					markHeld(m.Output, s.returned)
 				}
 			}
 		}
@@ -257,7 +257,7 @@ func (s *goserver) generateRequest(m *protogen.Message) error {
 		g.P("return r")
 	}
 	g.P("}")
-	for _, n := range s.listHeld(m) {
+	for _, n := range listHeld(m) {
 		if err := s.generateRequest(n); err != nil {
 			return err
 		}
@@ -265,31 +265,15 @@ func (s *goserver) generateRequest(m *protogen.Message) error {
 	return nil
 }
 
-// listHeld returns the messages m's fields hold, in field order, each a struct of its own: every one but a Timestamp,
-// which is a time.Time.
-func (s *goserver) listHeld(m *protogen.Message) []*protogen.Message {
-	var held []*protogen.Message
-	for _, f := range m.Fields {
-		if f.Message != nil && !s.isTimestamp(f) {
-			held = append(held, f.Message)
-		}
-	}
-	return held
-}
-
 // markHeld marks m, and every message it holds at any depth, in marked.
-func (s *goserver) markHeld(m *protogen.Message, marked map[*protogen.Message]bool) {
+func markHeld(m *protogen.Message, marked map[*protogen.Message]bool) {
 	if marked[m] {
 		return
 	}
 	marked[m] = true
-	for _, n := range s.listHeld(m) {
-		s.markHeld(n, marked)
+	for _, n := range listHeld(m) {
+		markHeld(n, marked)
 	}
-}
-
-func (s *goserver) isTimestamp(f *protogen.Field) bool {
-	return f.Message != nil && f.Message.Desc.FullName() == privacy.Timestamp
 }
 
 // generateField returns a field's Go type, the same in a request's struct and a reply's, and the expression that
@@ -324,7 +308,7 @@ func (s *goserver) generateField(f *protogen.Field, side string) (t []any, value
 		return nil, nil, errShape
 	case kind == protoreflect.BytesKind:
 		return list("[]byte"), get, nil
-	case s.isTimestamp(f):
+	case isTimestamp(f):
 		return list(goTime.Ident("Time")), append(get, ".AsTime()"), nil
 	case f.Message != nil && f.Message.GoIdent.GoImportPath != f.Parent.GoIdent.GoImportPath:
 		return nil, nil, errShape

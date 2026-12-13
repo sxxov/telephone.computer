@@ -127,7 +127,7 @@ func writeSwiftType(b *strings.Builder, a *api, m *protogen.Message, in string) 
 func formatSwiftField(f *protogen.Field) string {
 	t := ""
 	switch {
-	case f.Message != nil && f.Message.Desc.FullName() == privacy.Timestamp:
+	case isTimestamp(f):
 		t = "Date"
 	case f.Message != nil:
 		t = formatTypeName(f.Message.Desc)

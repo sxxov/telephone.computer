@@ -142,7 +142,7 @@ func checkSupported(f *protogen.Field) error {
 	case f.Desc.HasOptionalKeyword() && f.Message == nil:
 		return fmt.Errorf("optional is supported only on a message or timestamp")
 	case f.Message != nil:
-		if f.Message.Desc.FullName().Parent() == "google.protobuf" && f.Message.Desc.FullName() != privacy.Timestamp {
+		if f.Message.Desc.FullName().Parent() == "google.protobuf" && !isTimestamp(f) {
 			return fmt.Errorf("only %s is supported", privacy.Timestamp)
 		}
 		return nil
@@ -155,6 +155,24 @@ func checkSupported(f *protogen.Field) error {
 		return fmt.Errorf("%s is not supported", f.Desc.Kind())
 	}
 	return nil
+}
+
+// isTimestamp reports whether f holds a google.protobuf.Timestamp, the one message of that package a schema may use
+// (checkSupported), which each language gives its own time type.
+func isTimestamp(f *protogen.Field) bool {
+	return f.Message != nil && f.Message.Desc.FullName() == privacy.Timestamp
+}
+
+// listHeld returns the messages m's fields hold, in field order, each a struct of go-server's own: every one but a
+// Timestamp, which is a time.Time.
+func listHeld(m *protogen.Message) []*protogen.Message {
+	var held []*protogen.Message
+	for _, f := range m.Fields {
+		if f.Message != nil && !isTimestamp(f) {
+			held = append(held, f.Message)
+		}
+	}
+	return held
 }
 
 // printers are the Swift names of CustomStringConvertible's and CustomDebugStringConvertible's requirements.

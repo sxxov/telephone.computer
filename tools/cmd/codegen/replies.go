@@ -45,7 +45,7 @@ func (s *goserver) generateReply(m *protogen.Message) error {
 		case f.Desc.IsList():
 			after = append(after, append(append([]any{"for _, v := range r.", f.GoName, " {\nm.", f.GoName,
 				" = append(m.", f.GoName, ", "}, value("v")...), ")\n}"))
-		case s.isTimestamp(f):
+		case isTimestamp(f):
 			// A zero time is a time the handler did not set, which the response leaves unset too.
 			after = append(after, append(append([]any{"if !r.", f.GoName, ".IsZero() {\nm.", f.GoName, " = "},
 				value("r."+f.GoName)...), "\n}"))
@@ -65,7 +65,7 @@ func (s *goserver) generateReply(m *protogen.Message) error {
 		g.P("return m")
 	}
 	g.P("}")
-	for _, n := range s.listHeld(m) {
+	for _, n := range listHeld(m) {
 		if err := s.generateReply(n); err != nil {
 			return err
 		}
@@ -87,7 +87,7 @@ func (s *goserver) generateReplyValue(f *protogen.Field) (func(v string) []any, 
 			"only a sensitive.Text")
 	case content:
 		return func(v string) []any { return []any{goSensitive.Ident("RevealText"), "(", v, ")"} }, nil
-	case s.isTimestamp(f):
+	case isTimestamp(f):
 		return func(v string) []any { return []any{goTimestamppb.Ident("New"), "(", v, ")"} }, nil
 	case f.Message != nil:
 		return func(v string) []any { return []any{"to", f.Message.GoIdent.GoName, "(", v, ")"} }, nil

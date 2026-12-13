@@ -168,7 +168,7 @@ func formatExtends(supers []string) string {
 func formatKotlinField(f *protogen.Field) string {
 	t := ""
 	switch {
-	case f.Message != nil && f.Message.Desc.FullName() == privacy.Timestamp:
+	case isTimestamp(f):
 		t = "Instant"
 	case f.Message != nil:
 		t = formatTypeName(f.Message.Desc)
@@ -254,7 +254,7 @@ func writeKotlinCodec(b *strings.Builder, m *protogen.Message, in string) {
 }
 
 func formatKotlinCodec(f *protogen.Field) string {
-	if f.Message.Desc.FullName() == privacy.Timestamp {
+	if isTimestamp(f) {
 		return "TimestampCodec"
 	}
 	return formatTypeName(f.Message.Desc)
