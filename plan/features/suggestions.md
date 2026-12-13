@@ -487,8 +487,10 @@ There is no conversation screen, so nothing draws them with data (`conversation`
     runner serves over each case's memories. Slice 1's port and slice 2's run stand as the baseline without a tool,
     which slice 3's run is compared with. Slice 24 counts five plus the answer's searches, and slice 25 refuses
     at an answer's start.
-  - Held until the line is ruled: slices 3, 8 and 9 (V2-380, V2-377 and V2-19) are blocked, and everything that
-    needs them waits. Their ticket bodies are rewritten to this design once it is ruled.
+  - Ruled with changes (chief architect, 2026-12-14, under the last "Chief architect:" line): an answer's start reads
+    the target's flag and rev, ingest embeds each query, the `Search` closure asks authz once a search, and an answer
+    leaves the server only as the cache holds it. Where this bullet and the ruling differ, the ruling holds. Slices
+    3, 8, 9 and 10 carry it, and their ticket bodies are rewritten to it.
 - **A spent month stops Generate and Ask** (owner, 2026-12-09; BI-4, C134).
   - `server/reply` refuses `Generate`, `Ask` and the eager run at an answer's start once the asked Space's month is
     spent, by admission's period and count in one read, with memorising's quota code and the period's end. `Get`
@@ -647,6 +649,68 @@ Chief architect: RFC §5.5's suggestion API. Fold the options into `TimelineRow.
   Answered (memory-ai-engineer, 2026-12-06): slice 14 (V2-387) keeps `space_name` from `chat-list`'s reader (V2-239, which it needs), its must-not reads "no copy in the core", its schema commit carries RFC §5.5 and goes to `conversation`'s owner for review, and its benchmark number is the one `conversation`'s measurement reads.
 
 Chief architect: RFC §7.5's Context paragraph and the retired C32. The owner ruled (G6, 2026-12-09) that the model searches the Space's memories as often as it needs while writing options or answering Ask, at most 20 searches an answer, each counting one message on top of the five, and that a started answer finishes and is counted (SU-4, BI-4, C134). That replaces §7.5's one Space search quoted into the call, with no tool loop, and partly reverses C32's removal of the model's tools. C32's tools were live calls back to the phone; this one searches on the server, so D5's bundles stand and the phone sends nothing more. The proposal (What is wrong, "The model searches the Space's memories itself"): (1) `llm.GenerateSuggestion` offers one `search_memories(query)` tool with a closed schema; (2) the loop runs in `server/ingest`'s `WriteOptions`, over a `Search` function value that `server/reply` closes over `server/search` and the one authz decision, so ingest imports no `search` and content opens only in `server/ingest` and `server/llm`; (3) refs are numbered across the answer, every memory shown is a cache dependency, and an option may cite only what the answer showed; (4) after the 20th search the next call offers no tool; (5) the answer is counted once, five plus its searches, in `suggest.Put`'s transaction or Ask's write, and the month is checked only at its start; (6) `ingest.EmbedTarget` goes, since each search embeds the model's query. RFC §7.5's Context paragraph and §7.4's task registry line change in slice 8's commit. Evidence: the owner's ruling; `RunPipeline` already takes `ContextFn` as a function value, so the loop keeps ingest's import rule; v1's prompt names device tools only (`git show archive/2026-11:packages/server/common/suggest/generate.ts`, lines 20 to 30), so slice 1's cut stands. Undo: one search before the call, as now. Meanwhile slices 3, 8 and 9 (V2-380, V2-377, V2-19) are blocked, slice 2's run without a tool goes on as the baseline, and nothing for the tool is carded.
+  Ruled (chief architect, 2026-12-14): accepted, with five changes. Checked: `RunPipeline` embeds a window in ingest
+  and hands `ContextFn` the vector (`ingest.go:80`), so ingest can embed each query and `server/search` never calls
+  the gateway. On `t3/4ef043e9` (V2-381, not merged), `Put` decides the grant over its entry's dependency chats
+  (`authz.CheckSharedChats`) and checks the target's rev and each dependency chat's epoch and count, all in its own
+  transaction, and `Searcher.Search` decides its grant and reads its epochs in one control read on control.db's readers.
+  The model may answer without searching, so as designed nothing then reads the target's flag or rev: an entry with no
+  dependency and rev 0 passes `Put`, for an unflagged target too. Changes:
+  1. **An answer's start.** `server/reply` opens each Generate, Ask and eager run with one control read: authz's paid
+     decision, the month (slice 25), the target's flag (`suggest.ErrNotFlagged`, answered `FailedPrecondition` before
+     any model call) and its `target_rev`. That rev keys the single-flight and is the rev the answer's entry carries.
+  2. **Proposal 0046's finding 5, once V2-381 merges.** An answer's entry carries the start's `target_rev` and, for each
+     chat, the epoch read by the first search granted it, never a later one. `Put` compares those of the target and of
+     every chat a memory shown came from, so a change between two searches refuses the write, since epochs only grow
+     (Input A, unchanged). Input B's access epoch is gone, and nothing replaces it in the entry: `Put` decides the grant
+     again over every chat a memory shown came from, in its own transaction, so a chat unshared between two searches
+     refuses the write whatever later searches read. A chat unshared and shared again before the write passes, rightly:
+     `Find` serves the row only while every chat is shared, and an invalidation in between would have moved its epoch.
+     "Searches that read different values write nothing" counts only the target and the chats of memories shown, never
+     every chat granted, or any invalidation anywhere in the Space would shut the cache. Still binding from 0046 on
+     slices 8 and 9: a row depends on every memory the answer showed, cited or not; nothing is written while the target
+     or a dependency chat is marked in flight; the condition is decided in the write's own transaction; `Find` checks
+     no count; and no log line or error carries an id.
+  3. **The `Search` closure asks authz once a search.** Each call is one `Searcher.Search`, whose control read decides
+     the grant, reads the epochs and chooses the chats its tenant reads open: the transaction that acts on the decision
+     (RFC §7.6 as V2-381 words it). A grant held for the whole answer would cache a decision. Later searches would still
+     show the model the memories of a chat unshared mid-answer, and `Put`'s check refuses only Generate's row: Ask
+     writes none. The cost is bounded. V2-381 measured the granted-set form at 42 to 64 ms (100 members with Select All,
+     20,000 chats; `8b9152a9e`), on control.db's readers, which never wait on its writer: about 1.3 s of an answer of 20
+     searches in the largest Space. `server/ingest` embeds each query, as it embeds a window for `ContextFn`, and
+     `Search` takes the words and the vector. So `search.Query` keeps its fields, and search embeds nothing.
+  4. **An answer leaves only as the cache holds it.** An answer ends in one control write: its count, five plus one for
+     each search run, whether or not it wrote options (BI-4), and for a generation `Put`. Each caller of a generation,
+     the first and every joiner, then answers what `Find` answers it, so a refused `Put` answers none, and the phone
+     draws a plain bubble until its next open (slice 13). Ask's end write runs `Put`'s check over Ask's own entry: the
+     grant to the asker of every chat shown, the start's rev, the first-read epochs, and no mark. Ask answers no options
+     when it fails. `server/suggest` exports that check for both (rule of two). Otherwise a refused write would still
+     hand the phone options citing a deleted memory (C10) or an unshared chat (C12), which no `Get` repeats (proof items
+     2 and 6). Slice 15 records how often `Put` refuses, beside the searches per answer. A retry inside the run comes
+     only if that number asks for it.
+  5. **The bound and the wire.** A round's tool calls past the 20th run no search, count nothing, and are answered that
+     the searches are spent; the call after offers no tool. A memory that a later search shows again keeps its first
+     ref. An option cites at most `SuggestionOption_MemoryIdsMaxItems` refs (the generated bound), and slice 3's
+     admission drops the rest, as it drops refs the answer did not show.
+  RFC, classified. **Named by the line, in slice 8's commit:**
+  - §7.5's Context paragraph gains the tool: one `search_memories` tool; ingest runs the loop and embeds each query; at
+    most 20 searches; refs numbered across the answer; the start's read and the end's write; and an answer leaves only
+    as the cache holds it.
+  - The line's "§7.4's task registry line" is §7.5's "Kept verbatim" list (`rfc-v3.md`, lines 1031 to 1033).
+    `generate_suggestion`'s prompt swaps v1's paragraph on device tools for one on its tool, and the task offers the
+    tool.
+  - §7.5's Retrieval bullet, under the line's item (6): BM25 matches the terms of the model's query, and the rerank
+    uses its embedding.
+  **Covered by 0046's ruling, in slice 9's commit, against V2-381's words.** Slice 8 needs no slice 7 but slice 9
+  does, so §7.6 is edited once. Its conditional write gains: "An answer of several searches carries the `target_rev`
+  its start read and, for each chat, the epoch read by the first search granted it, so a change between two searches
+  refuses the write. The grant is decided at the write over every chat a memory shown came from."
+  **Neither, and unchanged:**
+  - §7.4's hardening option. Its search step now runs once a search and crosses the pipe as `ContextFn`'s query does.
+    That paragraph leaves the binding to the security engineer when the option is built.
+  - §2.1's T7. Search results are quoted as data, as memories are, and SU-4 bounds the searches.
+  So no proposal is needed. Slices 3, 8 and 9 are unblocked and carry this, and slice 10 carries change 4's Ask half.
+  Slices 9 and 10 go to the security engineer for custody review (change 4). Undo: as the line says.
 
 ## Slices
 
@@ -659,8 +723,7 @@ Every slice reads this file first. Every server slice keeps the security conditi
 
 Each schema change is its own first commit, then `mise run gen`. Slices marked **high** run on the big model (0031,
 "Models by layer"); the rest run on the small one. Every slice is carded except 18 (closed) and 28, each for the
-reason under it. Slices 3, 8 and 9 are blocked on the last "Chief architect:" line, and what needs them waits. The
-numbers are names other files cite, so they never change; the ticket ids give the build order.
+reason under it. The numbers are names other files cite, so they never change; the ticket ids give the build order.
 
 **Done, as history:**
 - V2-19 (a): the suggestion types in `schema/core`, and both design systems on the generated `ReplyOption`
@@ -723,10 +786,11 @@ numbers are names other files cite, so they never change; the ticket ids give th
    - Must not: change a threshold, add a refine task, or edit `refine_suggestion`'s files.
    - Needs slice 1.
 3. **Options cite their memories, Ask is an input, and the eval serves the search tool.** **V2-380**,
-   memory-ai-engineer. High. Blocked on the last "Chief architect:" line; its body is rewritten to this once ruled.
+   memory-ai-engineer. High.
    - Output: each option gains `memories`, the refs `m1`…`mk` that the answer's searches showed, numbered across the
-     answer (slice 8). The gateway admits only refs the answer showed, as `server/llm/admit.go` admits extraction's
-     source refs, and drops the rest. `ingest.WriteOptions` (slice 8) maps them to memory ids.
+     answer (slice 8). The gateway admits only refs the answer showed, at most `SuggestionOption_MemoryIdsMaxItems` an
+     option, as `server/llm/admit.go` admits extraction's source refs, and drops the rest. `ingest.WriteOptions`
+     (slice 8) maps them to memory ids.
    - The eval runner offers the task's `search_memories` tool and answers each search from the case's own memories,
      ranked by the runner's cosine, so a case's searches and cost vary as the product's do. It records searches per
      answer, the answer's time, and the cost per case beside slice 2's, which had no tool. A case that never searches
@@ -855,61 +919,75 @@ numbers are names other files cite, so they never change; the ticket ids give th
      shows an Unassign ringing each member's devices once; the measurement is in the commit body.
    - Must not: let any handler read the cache before this slice merges.
    - Needs slices 6 and 20, and V2-149.
-8. **The model searches, in a loop ingest runs.** **V2-377**, memory-ai-engineer. High: content path. Blocked on the
-   last "Chief architect:" line; its body is rewritten to this once ruled.
+8. **The model searches, in a loop ingest runs.** **V2-377**, memory-ai-engineer. High: content path.
    - Gateway: `llm.GenerateSuggestion` offers one function tool, `search_memories(query)`, closed schema, query
-     bounded; one paragraph of the prompt says what it is for and that its results are data. RFC §7.5's Context
-     paragraph and §7.4's task line change in this slice's commit, as the ruling words them.
+     bounded; one paragraph of the prompt says what it is for and that its results are data. RFC §7.5 changes in this
+     slice's commit as the ruling under the last "Chief architect:" line classifies it: the Context paragraph, the
+     "Kept verbatim" list and the Retrieval bullet. §7.6 is slice 9's.
    - New `server/ingest/suggest.go`, pure as `RunPipeline` is, with
      `WriteOptions(ctx, models, Target, Search, ask) (Written, error)`. `Search` is a function value from the model's
-     query (`sensitive.Text`) to `[]Evidence`. `Written` is the options, every memory shown, each option's cited
-     ids (slice 3) and the number of searches.
+     query (`sensitive.Text`) and its embedding to `[]Evidence`; `WriteOptions` embeds each query, as `RunPipeline`
+     embeds a window for `ContextFn`. `Written` is the options, every memory shown, each option's cited ids (slice 3)
+     and the number of searches run.
    - `WriteOptions` builds slice 1's input and runs the loop:
      - `replyLanguage` is v1's constant;
      - `recentMessages` and `observedReplies` come from the target's bundle, cut by v1's byte budgets;
      - each search's hits are quoted with refs numbered across the answer; each memory's speaker label is "a
        participant in this chat" or "a participant in another chat" by `Evidence.SameChat`, which the caller sets
        from canonical ids, and its time is its `source_start`;
-     - after the 20th search, the next call offers no tool.
-   - `search.Hit` gains `source_start`, selected by the three candidate queries. `server/search` takes the query's
-     text and embeds it, in place of a target's embedding.
+     - a memory a later search shows again keeps its first ref and is not quoted twice;
+     - after the 20th search, the next call offers no tool, and a round's calls past the 20th run no search, count
+       nothing, and are answered that the searches are spent.
+   - `search.Hit` gains `source_start`, selected by the three candidate queries. `server/search` embeds nothing:
+     `Query.Words` and `Query.Vector` are the model's query and its embedding.
    - `Written`'s search count is what slice 24 counts, one message a search.
    - Done when unit tests over the OpenAI stub show each label, the bundle's order, a two-search answer numbering
-     its refs across both, the 21st call offering no tool, and a search error ending the answer with its searches
-     counted; the sensitive analyzer passes with no new allowance.
+     its refs across both, a memory shown twice keeping its first ref, a round of calls past the 20th running no
+     search, the 21st call offering no tool, and a search error ending the answer with its searches counted; the
+     sensitive analyzer passes with no new allowance.
    - Must not: open content outside `server/ingest` and `server/llm`, import `store`, `authz` or `search` into
      ingest, change `MatchMemories`' ruled lines, or log a query.
-   - The cache condition for an answer of several searches (proposal 0046's ruling, finding 5), which the last
-     "Chief architect:" line must carry into RFC §7.5 and §7.6. An Entry carries the first search's access epoch and
-     target rev, and for each chat the epoch of the first search that read it. Equivalently, a generation whose
-     searches read different values writes nothing. Without that, a whole invalidation (or an Unassign) between two
-     searches lets the latest epochs pass `Put` while the answer cites what the first search read. Slice 9 builds to
-     it.
-   - Needs slice 1, V2-149, and the last "Chief architect:" line's ruling.
-9. **Get and Generate are served.** **V2-19**, rewritten; server-engineer. High. Blocked on the last "Chief
-   architect:" line; its body is rewritten to this once ruled.
+   - The cache condition for an answer of several searches (proposal 0046's finding 5, ruled 2026-12-14 under the
+     last "Chief architect:" line, change 2) is slice 9's to build. This slice's part is `Written`'s every memory
+     shown, cited or not, which slice 9 makes the entry's dependencies.
+   - Needs slice 1 and V2-149.
+9. **Get and Generate are served.** **V2-19**, rewritten; server-engineer. High.
    - Reference: `server/chats` for the service shape, and `admit.go`'s single-flight map with its
      `context.WithoutCancel` run (RFC §7.3's interactive calls).
    - New package `server/reply` (`reply.go` holds its doc), mounted in `server/services/services.go`:
      - `Get`: `authz.Check(actor, ReadMemories, chat)` once, then for each id its flag from `replyable` and, if
        flagged, `suggest.Find`;
-     - `Generate`: authz's paid decision for the Space (never `ReadMemories` alone, which G1 may open to a liminal
-       Space), then `ingest.WriteOptions` with a `Search` that closes over `server/search` and the one authz
-       decision, then `suggest.Put` with every memory the answer showed as a dependency and each option's cited ids.
-       It runs detached with its own deadline, single-flight on (Space, canonical target, rev), so a retry or a
-       second member joins the run. A target no member's window flagged is refused as `FailedPrecondition`: Space
-       search's `suggest.ReadEpochs` answers `suggest.ErrNotFlagged` for it, since an invalidation counts flagged
-       targets alone and a row for an unflagged one would outlive an edit or a delete of it (slice 6).
+     - `Generate` (the ruling under the last "Chief architect:" line, changes 1 to 4):
+       - It starts with one control read: authz's paid decision for the Space (never `ReadMemories` alone, which G1
+         may open to a liminal Space), the target's flag and its `target_rev` (slice 25 adds the month to the same
+         read). A target no member's window flagged is refused there as `FailedPrecondition`
+         (`suggest.ErrNotFlagged`), before any model call: an invalidation counts flagged targets alone, and a row
+         for an unflagged one would outlive an edit or a delete of it (slice 6).
+       - Then `ingest.WriteOptions`, whose `Search` runs one `Searcher.Search` a search, which asks authz itself, and
+         keeps for each chat the epoch read by the first search granted it, never a later one.
+       - Then one control write: `suggest.Put` with the start's rev, those epochs, every memory the answer showed as a
+         dependency, and each option's cited ids (slice 24 adds the count to the same write).
+       - It runs detached with its own deadline, single-flight on (Space, canonical target, `target_rev`), so a retry
+         or a second member joins the run. Each caller, the first and every joiner, then answers what `suggest.Find`
+         answers it, so a refused `Put` answers no options.
    - Option text leaves through V2-347's generated setter. Each model call writes its usage record.
+   - RFC §7.6's conditional write changes in this slice's commit, against V2-381's words, as the ruling quotes it.
    - Done when flow tests over the OpenAI stub show a miss then a hit, two members joining one run, another member's
-     flag answered by `Get`, a refusal for an unassigned chat, one race test per §7.6 trigger, and no content in any
-     log line. An account's erasure is V2-408's to test, since its rows go in the deletion's own transaction.
+     flag answered by `Get`, a refusal for an unassigned chat, an unflagged target refused before any model call, one
+     race test per §7.6 trigger, an invalidation and an unassign between two searches of one answer each writing no
+     row and answering no option, and no content in any log line. An account's erasure is V2-408's to test, since its
+     rows go in the deletion's own transaction.
    - Must not: count against the Space's month (slice 24 does, for every caller of the path), or log a word.
    - Needs slices 3, 7 and 8, and V2-347.
 10. **Ask is served.** **V2-382**, server-engineer. High.
     - `server/reply`'s `Ask`: slice 9's path with `ask` set, single-flight on the asker and the words' digest, and
       never `suggest.Put`.
-    - Done when a flow test shows Ask's options reaching only the asker, with no cache row and no log of the words.
+    - Its end write runs `Put`'s check over Ask's own entry (the grant to the asker of every chat shown, the start's
+      rev, the first-read epochs, no mark), and Ask answers no options when it fails (the ruling under the last
+      "Chief architect:" line, change 4). A preparatory commit exports that check from `server/suggest` for `Put`
+      and Ask both (rule of two).
+    - Done when a flow test shows Ask's options reaching only the asker, with no cache row and no log of the words,
+      and an unassign between two of Ask's searches answering no option.
     - Needs slice 9.
 11. **Live windows generate their options.** **V2-383**, server-engineer. High.
     - For `WINDOW_KIND_LIVE` only: after `run` has released the chat's lane and `endAdmit` has answered, for each new
@@ -976,8 +1054,8 @@ numbers are names other files cite, so they never change; the ticket ids give th
     - Needs slices 10 and 13, and V2-239.
 15. **Quality and cost on the real path.** **V2-386**, memory-ai-engineer. High: a paid run over `server/search`.
     - Run slice 9's generation path over the eval cases' memories through `server/search`, not the runner's cosine.
-    - Record recall_search, the share of hits from each candidate source, the searches per answer and the cost per
-      suggestion on slice 26's model in the commit body. If the people source adds nothing, delete it here.
+    - Record recall_search, the share of hits from each candidate source, the searches per answer, how often `Put`
+      refuses an answer, and the cost per suggestion on slice 26's model in the commit body. If the people source adds nothing, delete it here.
     - The run is paid, under slice 2's cap.
     - Done when the numbers are recorded and any deletion's tests pass.
     - Needs slices 9 and 26.
