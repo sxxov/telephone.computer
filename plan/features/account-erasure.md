@@ -420,8 +420,8 @@ SP-8's never-upgraded Space meets ID-5's refusal, an Owner line below. V2-408 ga
   - Slice 8's lists hold both, so neither rests on review.
   - Redesign: two arch tests, each classifying every table of its file and failing on any table it has not classified.
     1. control.db (slice 5): every table either cascades from `users` (checked through `PRAGMA foreign_key_list`),
-       is deleted by owner id in the deletion's transaction, or is kept on purpose, with its why. This also holds
-       V2-219's bypass mark, which "goes with the user's erasure".
+       is deleted by owner id in the deletion's transaction, or is kept on purpose, with its why. V2-219 adds no
+       table: the bypass reads the caller's `users` row (proposal 0051).
     2. core.sqlite (slice 8, V2-406): every table is the session's, forgotten when any session ends; the phone's,
        erased on a deletion or a different account's sign-in (the owner's ruling); or the store's own, kept with its
        why.

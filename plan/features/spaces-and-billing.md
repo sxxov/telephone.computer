@@ -16,10 +16,12 @@ memories and its suggestions, made nothing new, and showed a banner asking me to
 two of my Spaces costs each of them half." (SP-1 to SP-8, BI-1 to BI-8, HI-3, C12, C46, C48, C134, C138.)
 
 **Proof.** Two people, each signed in to a real Google account against staging-v3 (Google on staging is `sign-in`
-slice 11). D8 gives one number, and staging's bypass upgrades the Spaces of a user whose `RegisterChats` carried it
-(BI-8; V2-219 marks the user, V2-446 upgrades at the plan screen). So the two phones split the work:
+slice 11). D8 gives one number, and staging's bypass upgrades the Spaces of a sign-in on staging's list (BI-8 as
+proposal 0051 words it; V2-219 checks the sign-in, V2-446 upgrades at the plan screen). So the two phones split the
+work:
 - **A, the iOS Simulator,** links the test number as a companion of `telephone-wa-primary`. The bypass upgrades A's
-  Spaces, which proves the path with chats and memories: create, assign, invite, roles and usage.
+  Spaces, which proves the path with chats and memories: create, assign, invite, roles and usage. A's Google account
+  is on staging's list, which the owner sets (staging's secrets).
 - **B, the Pixel,** links no network. B's Google account is a Play licence tester (O-7), so B's upgrades are real
   Play sandbox purchases. B's own Space starts with Select All alone ("includes chats linked later", SP-2), which
   proves billing without the bypass.
@@ -116,8 +118,8 @@ As built on main at 137ea1724, by layer; since then only V2-239 (the core's read
   - refuses past `monthly_memorised_messages`;
   - has no gift and no history share.
 - The payment bypass grants every Space at creation whenever it is on (`server/spaces/spaces.go`, `Create`).
-  `config.Load` therefore refuses it beside Google or Apple. `sign-in`'s V2-219 narrows it to listed account ids; the
-  mechanism is this feature's.
+  `config.Load` therefore refuses it beside Google or Apple. `sign-in`'s V2-219 narrows it to dev and listed
+  sign-ins (proposal 0051); the mechanism is this feature's.
 - Account deletion refuses a Space owner (`server/identity/delete.go`). The screen that says so is
   `account-erasure`'s, and its OWNS_SPACE button opens this feature's Space screen.
 - A lapsed Space loses every read and every call to a model: `authz` decides them all by "an active entitlement"

@@ -283,6 +283,41 @@ V2-222) built it.
     The feature owner and security engineer need to rule on a trusted eligibility signal before lifting the
     provider restriction. The composed-server test reached both registrations and showed the unlisted user's
     Space paid under today's global bypass.
+  - Ruled (chief architect, 2026-12-14, with the security engineer's lens, standing in for this file's owner): the
+    signal is the sign-in the server verified, never a linked account's id. Proposal 0051 holds the RFC words.
+    - No form of `account_id` can be trusted. The server never sees a linked account (C21: sessions and keys stay on
+      the phone), so any phone number the app sends is a claim it cannot check, listed or not.
+    - The bypass pays only when the caller is a dev sign-in or a listed sign-in. A dev sign-in is made only with
+      staging's key, which agents' dev clients hold and no build does. A listed sign-in is an Apple or Google one
+      whose `users` row's `(provider, subject)` is on staging's list. The list names each by the digest that row
+      already keeps, so it is a new configuration variable beside `PAYMENT_BYPASS`, held as a Fly secret, never in
+      the repo.
+    - `config.Load` refuses the list without the bypass, an entry that is not a provider and a digest, and either in
+      production. It names the variable, never a value. The bypass with no list pays dev sign-ins alone, as today in
+      effect.
+    - No migration and no mark: the check reads the caller's `users` row where the bypass grants (`Create` today,
+      V2-446's upgrade later). Then `config.Load`'s refusal beside Apple and Google goes, since the bypass pays no
+      other sign-in of theirs.
+    - `RegisterChatsRequest.account_id` is deleted, its number and name reserved, in its own schema commit first.
+      Nothing sends or reads it, and `memories`' V2-344 no longer sends it. One identifier stops crossing to the
+      server.
+    - BI-8's "for listed phone numbers" and D8's "the one with staging's Space payment bypass" are the person's
+      words. Their rewording waits on the Owner line below. The check is built meanwhile, and until the list is set it
+      pays no one that today's bypass does not.
+    - Setting staging's list is the owner's: staging's secrets, after the lab account's first sign-in in slice 11.
+      No real subject, digest or number goes in the repo or a test. The tests make their own subjects.
+    - The kept test patch (`docs/scratch/dispatch/handoff/V2-219.test.patch`) gives the flow test's shape: one server,
+      two users. The listed user is now a listed subject, not a registered number.
+- **Owner: staging's payment bypass keys on the sign-in, not the phone number** (the chief architect's ruling above,
+  2026-12-14). BI-8 says the bypass is "for listed phone numbers", and D8 calls the test number "the one with
+  staging's Space payment bypass". The server can never check a number the app sends, so a number list would pay
+  anyone who signs in on staging once it offers Google.
+  - (a) The bypass pays for a dev sign-in, or for an Apple or Google sign-in you list. You set the list in staging's
+    secrets, for example the lab account after its first sign-in in slice 11. BI-8 and D8 are reworded as proposal
+    0051 says. This is the default, built meanwhile.
+  - (b) Keep "listed phone numbers". Then the bypass can never sit beside Google, so staging keeps refusing Google
+    while the bypass is on, and slice 11 waits.
+  - Cost to undo (a): restore the refusal beside Google and the old text.
 - **Owner: O-18 asks for two Google client ids, and it most likely needs three.**
   - Credential Manager's `setServerClientId` takes the **Web** client id
     ([Android's guide](https://developer.android.com/identity/sign-in/credential-manager-siwg-implementation)).
@@ -793,13 +828,15 @@ beside them (neither waits on nor holds up those); then 18, 20, 11, 12, 13 and 1
    - Must not change: no Google SDK, no `URLSession` in app code, and no server URL in Swift.
 10. **Staging may offer Google beside the payment bypass** (V2-219). server-engineer with the security engineer, Opus,
     risk high (billing is a custody folder).
-    - Read: RFC §7.7's bypass line, BI-8, and `server/spaces/spaces.go:120`.
-    - Failing test first: the bypass pays only for the Spaces of a user whose `RegisterChats` carried an account id on
-      a staging allowlist. The server keeps that the user may be bypassed, never the listed number.
-    - Then lift `config.Load`'s refusal beside Apple and Google. Rewrite `fly.toml`'s comment and product.md's T10
-      line with the security engineer.
-    - Done: `server/flows` tests show an allowlisted user's Space paid and another user's Space unpaid on one server,
-      and `mise run check` passes.
+    - Read: proposal 0051, RFC §7.7's bypass line, BI-8, and `server/spaces/spaces.go:120`.
+    - First, a schema commit deletes `RegisterChatsRequest.account_id`, reserving its number and name.
+    - Failing test first: the bypass pays only for the Spaces of a dev sign-in or of a sign-in whose
+      `(provider, subject)` digest is on staging's list (the ruling under "Staging cannot offer Google today").
+    - Then lift `config.Load`'s refusal beside Apple and Google. Rewrite `fly.toml`'s comment, and apply proposal
+      0051's words to RFC §7.7 and T10 with the security engineer. BI-8 and D8 wait on the Owner line.
+    - Done: `server/flows` tests on one server with the bypass and a list show a listed Google user's Space paid, an
+      unlisted Google user's Space unpaid, and a dev user's Space paid. `server/config` tests show the list loads beside
+      Google ids, and is refused without the bypass, when malformed, or in production. `mise run check` passes.
     - Must not change: production's refusal of the bypass.
 11. **Staging: Google from a fresh install** (V3-02's old Done when; not carded: O-18). ios-engineer, Sonnet. It needs
     O-18 and slices 7, 9 and 10.

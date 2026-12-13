@@ -808,8 +808,8 @@ V2-537 and V2-538, and `history-ring`'s V2-497.
    - Done: `core/flows` tests show that:
      - a linked fake account's chats are registered once;
      - a new chat is registered on the next pass;
-     - after `CloseSession` they are registered again;
-     - only a staging build sends `account_id`.
+     - after `CloseSession` they are registered again.
+   - `RegisterChatsRequest` carries no account id (proposal 0051).
    - Must not change: the pass's upload order, or `GetState`'s max-age rule.
 4. **A delete reaches memories, even across a kill.** V2-345. core-engineer, Opus, `risk: high` (C10, C12). Needs
    slice 3 and `whatsapp-fidelity`'s slice 5 (V2-248), which splits `writeRedaction`.
