@@ -435,6 +435,33 @@ has `allowBackup="false"` and both backup rule files, held by `BackupRulesTest`.
   already answers whether a chat key names a chat, so no core call is needed. Slice 14 (V2-509) waits on this answer.
   Asked in the digest: (a) prove it on the owner's iPhone after V1-23 and build then; (b) take the swipe line from
   something other than scene storage (a new design, the owner's call); (c) ruling (a), always Chats, meanwhile.
+  Ruled (chief architect, 2026-12-14): not the person's call, so the digest question is withdrawn. The person ruled
+  the behaviour, (b), and named (a), always Chats, as the default until (b) is built. What is open is the signal that
+  tells a swipe from a system kill, which is a design question, and perhaps one device run, which is an owner action.
+  - The swipe line comes from what iOS does to the scene's session, not from whether `@SceneStorage` survives.
+    UIKit destroys a scene's session when the person closes it in the app switcher, and calls
+    `application(_:didDiscardSceneSessions:)`, at the next launch if the process had gone (WWDC 2019, session 258;
+    `UISceneSession`'s documentation). Apple's documents disagree on whether preserved state outlives a force quit,
+    and the iOS 27 Simulator kept it.
+  - The builder's first step, in the scratch probe: add a `UIApplicationDelegateAdaptor` that records
+    `didDiscardSceneSessions` and the scene session's `persistentIdentifier` at each launch. Then repeat both kills on
+    the Simulator.
+    - If either signal tells them apart (a discard, or a new identifier, after the swipe alone), build (b) on it. The
+      data directory's file keeps the session's identifier beside the route, in place of a marker, and a launch
+      restores only when the identifier matches and no discard named it. Scene storage then holds nothing.
+    - If neither does on the Simulator, the app stays on (a), as it is now. The slice waits for one run of the same
+      probe on the owner's iPhone (V1-23 is done; the swipe needs a hand). A signal the device shows is built on.
+      If no signal on a device separates them, (b) cannot be built, and choosing (a) or (c) is the person's call;
+      it goes to them then, with (a) meanwhile.
+  - The file encodes `Route.Conversation` with the generated codec. Codegen makes each Swift message's `encoded()`,
+    and an initializer that decodes `Data`, public, as Kotlin's `ProtoCodec` is; `ProtoReader` and `ProtoWriter` stay
+    internal. That is a preparatory commit, the contracts engineer's code. It lifts the slice's "must not change the
+    generated code" for that alone. A `Redacting` value then reaches bytes outside CoreClient, as it already can in
+    Kotlin, so the security engineer's review of the slice covers the commit.
+  - `observeChat`'s first snapshot answers whether the chat is still there, as the hand-off found. No new call.
+  - Slice 14 (V2-509) needs none of this. Android drops saved instance state with a task swiped from Recents, and its
+    codec is public. It checks that convention first, as its ticket says. Whether it goes before V2-508 is the
+    custodian's sequencing, under the owner's iOS-first rule.
 
 - **Slice 6 (V2-212, android-engineer, 2026-12-09): built as written, with four things the slices after it need.**
   The adaptor is `android/app/.../LifecycleCalls.kt` (named for what it makes; iOS's `LifecycleAdaptor` may copy the
