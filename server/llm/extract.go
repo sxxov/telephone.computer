@@ -48,7 +48,7 @@ type ExtractMessage struct {
 // ExtractPriorMemory is a prior memory as a call shows it: quoted, attributed data (ingest renders it).
 type ExtractPriorMemory struct {
 	ID     string
-	Memory string
+	Memory sensitive.Text
 }
 
 // ExtractOutput is what an answer yields: the memories that passed every check, and those dropped with their reasons,

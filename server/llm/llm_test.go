@@ -48,7 +48,8 @@ var (
 	extractInput = llm.ExtractInput{
 		MaxMemories: 32, Participants: participants, Messages: messages, Remember: "s1",
 		Memories: []llm.ExtractPriorMemory{{
-			ID: "m1", Memory: `<memory speaker="p1" time="2026-09-23T01:00:00.000Z">The workshop is on 2026-10-05.</memory>`,
+			ID: "m1", Memory: sensitive.NewText(
+				`<memory speaker="p1" time="2026-09-23T01:00:00.000Z">The workshop is on 2026-10-05.</memory>`),
 		}},
 	}
 	classifyInput = llm.ClassifyInput{Participants: participants, Messages: messages, Targets: []string{"s1"}}

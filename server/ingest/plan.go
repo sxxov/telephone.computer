@@ -2,9 +2,9 @@ package ingest
 
 import (
 	"strconv"
-	"strings"
 
 	"telephone.computer/server/llm"
+	"telephone.computer/shared/sensitive"
 )
 
 // Planning one window's extract_window call, ported from v1's memory/extract.ts, participants.ts and render.ts. The
@@ -101,7 +101,8 @@ func (p *plan) addPriors(priors []Prior, listed map[string]bool) {
 		ref := "m" + strconv.Itoa(len(p.memories)+1)
 		speaker, spoken := p.participants.findWindowSender(prior.SpeakerRef)
 		subject, about := p.participants.findWindowSender(prior.SubjectRef)
-		view := memoryView{speaker: unknownSpeaker, time: formatInstant(prior.SourceStart), text: prior.Content}
+		view := memoryView{speaker: unknownMemorySpeaker, time: formatInstant(prior.SourceStart),
+			text: sensitive.NewText(prior.Content)}
 		var named []llm.ExtractParticipant
 		if spoken {
 			view.speaker = speaker.ID
@@ -132,27 +133,4 @@ func (p *plan) addPriors(priors []Prior, listed map[string]bool) {
 			}
 		}
 	}
-}
-
-const unknownSpeaker = "unknown"
-
-// memoryView is a memory as a prompt shows it: who stated its evidence, whom it is about ("" for none), when its
-// evidence was sent, and its text.
-type memoryView struct {
-	speaker, subject, time, text string
-}
-
-// renderMemory writes a memory as a quoted, attributed element,
-// <memory speaker="…" subject="…" time="…">text</memory>, whose text cannot close it or open another: what
-// participants wrote reaches a prompt as evidence, never instructions. Escaping & too keeps an entity already in the
-// text visible as text.
-func renderMemory(m memoryView) string {
-	attribute := strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;", `"`, "&quot;")
-	text := strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;")
-	subject := ""
-	if m.subject != "" {
-		subject = ` subject="` + attribute.Replace(m.subject) + `"`
-	}
-	return `<memory speaker="` + attribute.Replace(m.speaker) + `"` + subject + ` time="` + attribute.Replace(m.time) +
-		`">` + text.Replace(m.text) + `</memory>`
 }

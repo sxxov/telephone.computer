@@ -9,8 +9,8 @@ import (
 	"telephone.computer/shared/sensitive"
 )
 
-// The pipeline's own reads of content, all here. Each returns content only as a new sensitive value, or a fact about
-// it that holds none of it.
+// The pipeline's own reads of content, all here but the quoting of memories (memory.go). Each returns content only as
+// a new sensitive value, or a fact about it that holds none of it.
 
 func isBlankText(text sensitive.Text) bool {
 	return strings.TrimSpace(sensitive.RevealText(text)) == ""

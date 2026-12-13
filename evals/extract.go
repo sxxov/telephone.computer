@@ -114,7 +114,7 @@ func (c *extractCase) buildInput() llm.ExtractInput {
 		Messages: listExtractMessages(c.Input.Messages), Remember: c.Input.Remember,
 	}
 	for _, m := range c.Input.Memories {
-		in.Memories = append(in.Memories, llm.ExtractPriorMemory{ID: m.ID, Memory: m.Memory})
+		in.Memories = append(in.Memories, llm.ExtractPriorMemory{ID: m.ID, Memory: sensitive.NewText(m.Memory)})
 	}
 	return in
 }

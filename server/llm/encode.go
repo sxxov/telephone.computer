@@ -124,7 +124,7 @@ func encodeMessages(in []ExtractMessage) []wireMessage {
 func encodePriors(in []ExtractPriorMemory) []wirePrior {
 	out := make([]wirePrior, len(in))
 	for i, m := range in {
-		out[i] = wirePrior(m)
+		out[i] = wirePrior{ID: m.ID, Memory: sensitive.RevealText(m.Memory)}
 	}
 	return out
 }
