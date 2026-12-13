@@ -193,20 +193,6 @@ func TestTheReportDecidesTheRun(t *testing.T) {
 	}
 }
 
-// The instrumentation am instrument runs is the one the device lists for the harness's package, alone.
-func TestTheInstrumentationIsTheHarnesss(t *testing.T) {
-	listed := string(readTestdata(t, "instrumentation.txt"))
-	if got, why := findInstrumentRunner(listed, id); got != id+"/androidx.test.runner.AndroidJUnitRunner" || why != "" {
-		t.Errorf("findInstrumentRunner = %q, %q", got, why)
-	}
-	for _, listed := range []string{"", "instrumentation:computer.telephone.benchmarks/x.Runner (target=a)\n",
-		listed + "instrumentation:computer.telephone.benchmark/other.Runner (target=b)\n"} {
-		if got, why := findInstrumentRunner(listed, id); why == "" {
-			t.Errorf("findInstrumentRunner(%q) = %q; want a refusal", listed, got)
-		}
-	}
-}
-
 // A run is set up first: every flag named, no argument, and a device named, or it runs nothing.
 func TestARunNotSetUpRunsNothing(t *testing.T) {
 	for name, c := range map[string]struct {

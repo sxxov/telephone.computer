@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"telephone.computer/tools/internal/command"
+	"telephone.computer/tools/internal/instrument"
 )
 
 // build is the one Gradle run of a jank run: the app's benchmark build and the harness's test APK, which drives it.
@@ -95,19 +96,19 @@ func (h Harness) RunTests(ctx context.Context) int {
 	if err := h.runADB(ctx, &listed, "shell", "pm", "list", "instrumentation"); err != nil {
 		return h.fail(1, err.Error())
 	}
-	component, why := findInstrumentRunner(listed.String(), h.ID)
+	component, why := instrument.FindRunner(listed.String(), h.ID)
 	if h.DryRun {
 		component = h.ID + "/<its runner, as pm list instrumentation lists it>"
 	} else if why != "" {
 		return h.fail(1, why)
 	}
-	instrument := []string{"shell", "am", "instrument", "-w", "-r"}
+	amInstrument := []string{"shell", "am", "instrument", "-w", "-r"}
 	if strings.HasPrefix(h.Serial, emulators) {
-		instrument = append(instrument, "-e", "androidx.benchmark.suppressErrors", "EMULATOR")
+		amInstrument = append(amInstrument, "-e", "androidx.benchmark.suppressErrors", "EMULATOR")
 	}
-	instrument = append(instrument, "-e", "additionalTestOutputDir", out, component)
+	amInstrument = append(amInstrument, "-e", "additionalTestOutputDir", out, component)
 	var report bytes.Buffer
-	ran := h.runADB(ctx, io.MultiWriter(h.Out, &report), instrument...)
+	ran := h.runADB(ctx, io.MultiWriter(h.Out, &report), amInstrument...)
 	pulled := h.pull(ctx, out)
 	switch {
 	case h.DryRun:
@@ -115,7 +116,7 @@ func (h Harness) RunTests(ctx context.Context) int {
 	case ran != nil:
 		return h.fail(1, "the harness did not finish: "+ran.Error())
 	}
-	if why := readInstrumentFailure(report.String()); why != "" {
+	if why := instrument.FindFailure(report.String()); why != "" {
 		return h.fail(1, why)
 	}
 	if pulled != nil {
