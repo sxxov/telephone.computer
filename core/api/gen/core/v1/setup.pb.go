@@ -156,13 +156,15 @@ func (SetupImportPhase) EnumDescriptor() ([]byte, []int) {
 	return file_core_v1_setup_proto_rawDescGZIP(), []int{1}
 }
 
-// SetupStuckReason is why an import has stopped moving.
+// SetupStuckReason is whether an import has stopped moving, and why.
 type SetupStuckReason int32
 
 const (
 	SetupStuckReason_SETUP_STUCK_REASON_UNSPECIFIED SetupStuckReason = 0
 	// The account has sent nothing new within the core's budget: the person's phone is likely closed or offline.
 	SetupStuckReason_SETUP_STUCK_REASON_PHONE_QUIET SetupStuckReason = 1
+	// The import is moving or done: the app shows no stuck state.
+	SetupStuckReason_SETUP_STUCK_REASON_NONE SetupStuckReason = 2
 )
 
 // Enum value maps for SetupStuckReason.
@@ -170,10 +172,12 @@ var (
 	SetupStuckReason_name = map[int32]string{
 		0: "SETUP_STUCK_REASON_UNSPECIFIED",
 		1: "SETUP_STUCK_REASON_PHONE_QUIET",
+		2: "SETUP_STUCK_REASON_NONE",
 	}
 	SetupStuckReason_value = map[string]int32{
 		"SETUP_STUCK_REASON_UNSPECIFIED": 0,
 		"SETUP_STUCK_REASON_PHONE_QUIET": 1,
+		"SETUP_STUCK_REASON_NONE":        2,
 	}
 )
 
@@ -469,7 +473,7 @@ type SetupImport struct {
 	// The import has made no progress for too long, and the app shows why and what to do. It clears when the account
 	// sends something new.
 	Stuck bool `protobuf:"varint,6,opt,name=stuck,proto3" json:"stuck,omitempty"`
-	// Why the import is stuck. Unspecified unless stuck.
+	// Why the import is stuck, or NONE when it is not. Never unspecified: both apps require a reason on the wire.
 	Reason        SetupStuckReason `protobuf:"varint,7,opt,name=reason,proto3,enum=core.v1.SetupStuckReason" json:"reason,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -595,10 +599,11 @@ const file_core_v1_setup_proto_rawDesc = "" +
 	"\x1eSETUP_IMPORT_PHASE_UNSPECIFIED\x10\x00\x12\x1e\n" +
 	"\x1aSETUP_IMPORT_PHASE_WAITING\x10\x01\x12 \n" +
 	"\x1cSETUP_IMPORT_PHASE_RECEIVING\x10\x02\x12\x1f\n" +
-	"\x1bSETUP_IMPORT_PHASE_IMPORTED\x10\x03*Z\n" +
+	"\x1bSETUP_IMPORT_PHASE_IMPORTED\x10\x03*w\n" +
 	"\x10SetupStuckReason\x12\"\n" +
 	"\x1eSETUP_STUCK_REASON_UNSPECIFIED\x10\x00\x12\"\n" +
-	"\x1eSETUP_STUCK_REASON_PHONE_QUIET\x10\x012\xb3\x01\n" +
+	"\x1eSETUP_STUCK_REASON_PHONE_QUIET\x10\x01\x12\x1b\n" +
+	"\x17SETUP_STUCK_REASON_NONE\x10\x022\xb3\x01\n" +
 	"\fSetupService\x12M\n" +
 	"\fObserveSetup\x12\x1c.core.v1.ObserveSetupRequest\x1a\x1d.core.v1.ObserveSetupResponse0\x01\x12T\n" +
 	"\x0fPassSetupScreen\x12\x1f.core.v1.PassSetupScreenRequest\x1a .core.v1.PassSetupScreenResponseB\x86\x01\n" +

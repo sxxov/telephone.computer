@@ -34,10 +34,12 @@ public enum SetupImportPhase: Int32, CaseIterable, Hashable, Sendable, ProtoEnum
     case imported = 3
 }
 
-/// SetupStuckReason is why an import has stopped moving.
+/// SetupStuckReason is whether an import has stopped moving, and why.
 public enum SetupStuckReason: Int32, CaseIterable, Hashable, Sendable, ProtoEnum {
     /// The account has sent nothing new within the core's budget: the person's phone is likely closed or offline.
     case phoneQuiet = 1
+    /// The import is moving or done: the app shows no stuck state.
+    case noSetupStuckReason = 2
 }
 
 /// ObserveSetupRequest is empty: first run belongs to the phone.
@@ -108,7 +110,7 @@ public struct SetupImport: Hashable, Sendable {
     /// The import has made no progress for too long, and the app shows why and what to do. It clears when the account
     /// sends something new.
     public var stuck: Bool
-    /// Why the import is stuck. Unspecified unless stuck.
+    /// Why the import is stuck, or NONE when it is not. Never unspecified: both apps require a reason on the wire.
     public var reason: SetupStuckReason
 
     public init(accountKey: String = "", phase: SetupImportPhase, chats: UInt32 = 0, messages: UInt32 = 0, since: Date? = nil, stuck: Bool = false, reason: SetupStuckReason) {

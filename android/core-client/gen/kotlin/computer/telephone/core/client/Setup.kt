@@ -36,10 +36,12 @@ enum class SetupImportPhase(override val number: Int) : ProtoEnum {
     IMPORTED(3),
 }
 
-// SetupStuckReason is why an import has stopped moving.
+// SetupStuckReason is whether an import has stopped moving, and why.
 enum class SetupStuckReason(override val number: Int) : ProtoEnum {
     // The account has sent nothing new within the core's budget: the person's phone is likely closed or offline.
     PHONE_QUIET(1),
+    // The import is moving or done: the app shows no stuck state.
+    NONE(2),
 }
 
 // ObserveSetupRequest is empty: first run belongs to the phone.
@@ -170,7 +172,7 @@ data class SetupImport(
     // The import has made no progress for too long, and the app shows why and what to do. It clears when the account
     // sends something new.
     val stuck: Boolean = false,
-    // Why the import is stuck. Unspecified unless stuck.
+    // Why the import is stuck, or NONE when it is not. Never unspecified: both apps require a reason on the wire.
     val reason: SetupStuckReason,
 ) {
     override fun toString(): String = "SetupImport(accountKey=[redacted], phase=${phase}, chats=${chats}, messages=${messages}, since=${since}, stuck=${stuck}, reason=${reason})"
