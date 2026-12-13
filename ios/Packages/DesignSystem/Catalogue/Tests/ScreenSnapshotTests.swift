@@ -12,12 +12,17 @@ extension Snapshots {
     /// SNAPSHOT_TESTING_RECORD (TEST_RUNNER_SNAPSHOT_TESTING_RECORD through xcodebuild) rewrites the images.
     @MainActor
     struct ScreenSnapshotTests {
-        /// How many turns of the main run loop a screen may take to settle: a screen that is still changing after them
-        /// fails, rather than being drawn half filled.
-        private static let turns = 50
+        /// How long a screen may take to settle: a screen still changing after it fails, rather than being drawn half
+        /// filled. It is time, not turns, since a turn takes from tens of milliseconds to seconds as the host's load
+        /// changes.
+        private static let limit: Duration = .seconds(30)
 
-        /// How many turns in a row a screen's drawing stays the same before it counts as settled.
+        /// How many turns in a row, and for how long, a screen's drawing stays the same before it counts as settled. A
+        /// Liquid Glass control draws a first image, its rim a step off, for about a third of a second after the first
+        /// capture, then its settled one: fast turns can see the first image several times in a row, and a slow host
+        /// sees it for one or two turns. Only an image that holds for both is the settled one.
         private static let still = 3
+        private static let stillFor: Duration = .seconds(1)
 
         /// The clock a screen formats its times by, so its images do not change with the host's locale or zone.
         private static let locale = Locale(identifier: "en_US")
@@ -57,20 +62,28 @@ extension Snapshots {
         /// tasks run, then the run loop and the render, and draws again.
         private func captureSettled(_ view: UIView, screen: String) async throws -> UIImage {
             let renderer = UIGraphicsImageRenderer(bounds: view.bounds)
+            let clock = ContinuousClock()
+            let start = clock.now
             var last = Data()
             var unchanged = 0
-            for _ in 0..<Self.turns {
+            var since = start
+            while clock.now - start < Self.limit {
                 await Task.yield()
                 render(view)
                 let image = renderer.image { _ in _ = view.drawHierarchy(in: view.bounds, afterScreenUpdates: true) }
                 let data = try #require(image.pngData())
-                unchanged = data == last ? unchanged + 1 : 0
-                if unchanged == Self.still {
+                if data == last {
+                    unchanged += 1
+                } else {
+                    unchanged = 0
+                    since = clock.now
+                    last = data
+                }
+                if unchanged >= Self.still && clock.now - since >= Self.stillFor {
                     return image
                 }
-                last = data
             }
-            Issue.record("\(screen) still changed after \(Self.turns) turns of the run loop")
+            Issue.record("\(screen) still changed after \(Self.limit)")
             return renderer.image { _ in _ = view.drawHierarchy(in: view.bounds, afterScreenUpdates: true) }
         }
 
