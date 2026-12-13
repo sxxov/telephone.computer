@@ -483,6 +483,9 @@ func TestRememberKeepsAMessageOnceUntilItsMemoryIsDeleted(t *testing.T) {
 		if err != nil || !slices.Equal(listCited(first.Memories), []string{"m1@"}) {
 			t.Fatalf("Remember = %v, %v; want the memory it was asked for", first, err)
 		}
+		if n := first.Memories[0].Content.CountBytes(); n != len(kept) {
+			t.Errorf("Remember answers a memory of %d bytes of text; want the model's %d", n, len(kept))
+		}
 		again, err := s.Remember(ctx, req)
 		if err != nil || len(again.Memories) != 1 || again.Memories[0].Id != first.Memories[0].Id {
 			t.Errorf("Remember again = %v, %v; want the same memory, %s", again, err, first.Memories[0].Id)

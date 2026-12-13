@@ -91,8 +91,8 @@ func (m Memories) Delete(ctx context.Context, req apiv1server.MemoryServiceDelet
 }
 
 // buildMemories returns the memories ids name, read through q, as the API shows them, in the order of ids: each with
-// its sources, the memories that superseded it, and its state (classifyState). An id with no memory is left out.
-// Content stays unset: no server response carries a content field, and the content analyzer refuses the write.
+// its text, its sources, the memories that superseded it, and its state (classifyState). An id with no memory is left
+// out.
 func buildMemories(ctx context.Context, q *tenantdb.Queries, ids []string) ([]apiv1server.Memory, error) {
 	if len(ids) == 0 {
 		return nil, nil
@@ -111,7 +111,7 @@ func buildMemories(ctx context.Context, q *tenantdb.Queries, ids []string) ([]ap
 	}
 	byID := make(map[string]*apiv1server.Memory, len(rows))
 	for _, row := range rows {
-		byID[row.ID] = &apiv1server.Memory{Id: row.ID, ChatKey: row.ChatKey,
+		byID[row.ID] = &apiv1server.Memory{Id: row.ID, ChatKey: row.ChatKey, Content: row.Content,
 			SourceStart: time.UnixMilli(row.SourceStart), SourceEnd: time.UnixMilli(row.SourceEnd),
 			CreatedAt: time.UnixMilli(row.CreatedAt)}
 	}

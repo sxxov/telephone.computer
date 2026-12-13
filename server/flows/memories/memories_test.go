@@ -126,3 +126,45 @@ func TestAnUploadedWindowBecomesAMemoryUntilItsMessageIsDeleted(t *testing.T) {
 	}
 	sink.Clean(t, log, `"msg":"call","procedure":"`+apiv1connect.ChatServiceUploadWindowProcedure+`"`)
 }
+
+// A memory's text reaches its owner: List and BySources answer it as the model wrote it, and no log line holds it on
+// its way from the tenant file to the answer.
+func TestListAndBySourcesAnswerAMemorysText(t *testing.T) {
+	t.Parallel()
+	log := sink.New(t)
+	text := "Aisha asked Daniel to dinner at Rasa. " + sink.Sentinel
+	models := stub.New(t, openai.AnswerMemory(t, "", text, nil)...)
+	url, _ := host.BootMux(t, models, logging.New(log))
+	phone := signInWithPaidChat(t, url)
+	ctx := t.Context()
+	memories := apiv1connect.NewMemoryServiceClient(phone, url)
+	uploaded, err := apiv1connect.NewChatServiceClient(phone, url).UploadWindow(ctx, buildUpload(
+		apiv1.WindowKind_WINDOW_KIND_LIVE, buildMessage("m1", "", "Rasa on Friday?")))
+	if err != nil || uploaded.GetSummary().GetMemories() != 1 {
+		t.Fatalf("UploadWindow made %d memories, %v; want one", uploaded.GetSummary().GetMemories(), err)
+	}
+
+	listed, err := memories.List(ctx, &apiv1.MemoryServiceListRequest{ChatKey: chat, Limit: 10})
+	if err != nil {
+		t.Fatal(err)
+	}
+	cited, err := memories.BySources(ctx, &apiv1.BySourcesRequest{ChatKey: chat, MessageIds: []string{"m1"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, answer := range []struct {
+		call     string
+		memories []*apiv1.Memory
+	}{{"List", listed.GetMemories()}, {"BySources", cited.GetMemories()}} {
+		if got := answer.memories; len(got) != 1 || got[0].GetContent() != text {
+			first := ""
+			if len(got) > 0 {
+				first = got[0].GetContent()
+			}
+			t.Errorf("%s answers %d memories, the first holding %d bytes of text; want one holding the model's %d",
+				answer.call, len(got), len(first), len(text))
+		}
+	}
+	sink.Clean(t, log, `"msg":"call","procedure":"`+apiv1connect.MemoryServiceListProcedure+`"`,
+		`"msg":"call","procedure":"`+apiv1connect.MemoryServiceBySourcesProcedure+`"`)
+}
