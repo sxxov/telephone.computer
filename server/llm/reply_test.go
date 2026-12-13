@@ -73,7 +73,7 @@ func TestWriteReplyOptionsFoldsRepeatsAndNeverPads(t *testing.T) {
 				return
 			}
 			var got []string
-			for _, option := range out {
+			for _, option := range out.Options {
 				got = append(got, option.Text)
 			}
 			if err != nil || fmt.Sprint(got) != fmt.Sprint(tc.want) {
@@ -95,8 +95,9 @@ func TestWriteReplyOptionsRefused(t *testing.T) {
 		stub.AnswerOpenAIRefusal(t, "gpt-6-luna")))
 	out, err := llm.New(stubbed, apiKey, l.record).WriteReplyOptions(t.Context(), call, replyOptionsInput)
 	var f *llm.Failure
-	if !errors.As(err, &f) || f.Kind != llm.Refused || f.Retryable || f.Code != "refusal" || out != nil {
-		t.Errorf("WriteReplyOptions = %+v, %#v; want a final refusal and no options", out, err)
+	if !errors.As(err, &f) || f.Kind != llm.Refused || f.Retryable || f.Code != "refusal" || out.Options != nil ||
+		out.Searches != nil {
+		t.Errorf("WriteReplyOptions = %+v, %#v; want a final refusal and nothing answered", out, err)
 	}
 	if len(l.records) != 1 || l.records[0].Task != llm.GenerateSuggestion || l.records[0].Outcome != llm.Refused {
 		t.Errorf("usage %+v, want one refused record of generate_suggestion", l.records)
@@ -130,7 +131,7 @@ func TestWriteReplyOptionsKeepsContentInItsAnswer(t *testing.T) {
 		if tc.ok != (err == nil) {
 			t.Fatalf("%s: err %v, want ok %v", name, err, tc.ok)
 		}
-		if tc.ok && (len(out) != 1 || out[0].Text != "At "+sink.Sentinel) {
+		if tc.ok && (len(out.Options) != 1 || out.Options[0].Text != "At "+sink.Sentinel) {
 			t.Errorf("%s: WriteReplyOptions = %+v, want the option the model wrote", name, out)
 		}
 		printed := fmt.Sprintf("%v %+v %#v %v", err, err, err, l.records)

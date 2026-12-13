@@ -129,7 +129,8 @@ func (c *suggestionCase) run(ctx context.Context, models *llm.Gateway, call llm.
 		searched = &grade
 	}
 	input := c.buildInput(memories)
-	options, err := models.WriteReplyOptions(ctx, call, input)
+	answer, err := models.WriteReplyOptions(ctx, call, input)
+	options := answer.Options
 	kind := llm.ReadFailureKind(err)
 	r := runResult{grades: gradeSuggestion(c, options, kind)}
 	if searched != nil {

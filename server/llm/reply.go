@@ -2,18 +2,21 @@ package llm
 
 import (
 	"context"
+	"encoding/json"
 	"strings"
 
 	"telephone.computer/shared/sensitive"
 )
 
 // generate_suggestion (C104, SU-1): one target message and its context in, up to ReplyOptionsMax reply options
-// out, each a different approach. Ported from v1's server/common/llm/suggestions.ts; the call offers no context tools
-// (C32), so everything the model reads is in its input.
+// out, each a different approach. Ported from v1's server/common/llm/suggestions.ts. A call may offer search_memories
+// (search.go), and its answer is then either the options or the searches the model wants first: the caller runs them
+// and calls again with every round so far, so the model reads the Space's memories as its searches show them.
 
-// ReplyOptionsInput is one generate_suggestion call's input, v1's fields. The caller quotes each message and memory as
-// data, so its text cannot read as an instruction: a message as <message sender="…" time="…">text</message> and a
-// memory as <memory speaker="…" time="…">text</memory>, the speaker a label for where it was stated and the time when.
+// ReplyOptionsInput is one generate_suggestion call's input: v1's fields, the offer of search_memories and the answer's
+// searches so far. The caller quotes each message and memory as data, so its text cannot read as an instruction: a
+// message as <message sender="…" time="…">text</message> and a memory as <memory speaker="…" time="…">text</memory>,
+// the speaker a label for where it was stated and the time when.
 type ReplyOptionsInput struct {
 	// ReplyLanguage names the language the options are written in.
 	ReplyLanguage string
@@ -23,8 +26,12 @@ type ReplyOptionsInput struct {
 	RecentMessages []sensitive.Text
 	// ObservedReplies are the replies the target already has, which no option repeats.
 	ObservedReplies []sensitive.Text
-	// Memories are what the options may draw on, each quoted as the type's doc says.
+	// Memories are what the options may draw on before any search, each quoted as the type's doc says.
 	Memories []sensitive.Text
+	// Search is whether the call offers search_memories; Rounds are the answer's searches before it, oldest first,
+	// which only a call that lists the tool carries.
+	Search SearchOffer
+	Rounds []SearchRound
 }
 
 // ReplyOption is one reply as the model wrote it, trimmed: the model's text, which the cache keeps as it keeps a
@@ -33,23 +40,46 @@ type ReplyOption struct {
 	Text string
 }
 
-// WriteReplyOptions asks generate_suggestion for a target's reply options, in the answer's order. Repeats are folded
-// away and the set is never padded, so it may hold fewer than ReplyOptionsMax.
-func (g *Gateway) WriteReplyOptions(ctx context.Context, call Call, input ReplyOptionsInput) ([]ReplyOption, error) {
+// ReplyAnswer is what one call answers: its options, or, when the call offered search_memories, the searches the
+// model asked for instead, in the answer's order.
+type ReplyAnswer struct {
+	Options  []ReplyOption
+	Searches []SearchCall
+}
+
+// WriteReplyOptions asks generate_suggestion for a target's reply options, in the answer's order, or for the searches
+// the model wants first. Repeated options are folded away and the set is never padded, so it may hold fewer than
+// ReplyOptionsMax.
+func (g *Gateway) WriteReplyOptions(ctx context.Context, call Call, input ReplyOptionsInput) (ReplyAnswer, error) {
 	user, err := encodeReplyOptions(input)
 	if err != nil {
-		return nil, err
+		return ReplyAnswer{}, err
 	}
-	var options []ReplyOption
-	err = g.askStructuredResponse(ctx, call, GenerateSuggestion, findPrompt(GenerateSuggestion).text, user, func(raw []byte) bool {
+	rounds, err := encodeSearchRounds(input.Rounds)
+	if err != nil {
+		return ReplyAnswer{}, err
+	}
+	var answer ReplyAnswer
+	err = g.askResponse(ctx, call, GenerateSuggestion, findPrompt(GenerateSuggestion).text, user, rounds, input.Search, func(output []json.RawMessage) error {
+		searches, asked, err := readSearchCalls(output, input.Search)
+		if err != nil || asked {
+			answer.Searches = searches
+			return err
+		}
+		text, err := readResponsesText(output)
+		if err != nil {
+			return err
+		}
 		var ok bool
-		options, ok = parseReplyOptionsAnswer(raw)
-		return ok
+		if answer.Options, ok = parseReplyOptionsAnswer(text); !ok {
+			return buildFailure(InvalidOutput, true, "schema")
+		}
+		return nil
 	})
 	if err != nil {
-		return nil, err
+		return ReplyAnswer{}, err
 	}
-	return options, nil
+	return answer, nil
 }
 
 // foldReplyOption is what two options that are the same reply share: their text with case and white space folded.

@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"strings"
 	"unicode/utf8"
+
+	"telephone.computer/shared/sensitive"
 )
 
 // Decoding a model's answer, at the boundary: an answer that breaks its schema is unusable and is asked for again,
@@ -194,3 +196,21 @@ func parseJudgeAnswer(answer []byte) (JudgeScores, bool) {
 }
 
 func isJudgeScore(s int) bool { return s >= JudgeScoreMin && s <= JudgeScoreMax }
+
+// parseSearchAnswer reads one search an answer asks for: a call of search_memories with an id and a bounded query, and
+// no other argument.
+func parseSearchAnswer(item searchCallItem) (SearchCall, bool) {
+	n := utf8.RuneCountInString(item.CallID)
+	if item.Name != searchToolName || n == 0 || n > IDLengthMax {
+		return SearchCall{}, false
+	}
+	m, ok := decodeMembers(json.RawMessage(item.Arguments), "query")
+	if !ok {
+		return SearchCall{}, false
+	}
+	query, ok := decodeText(m["query"], 1, searchQueryMax)
+	if !ok {
+		return SearchCall{}, false
+	}
+	return SearchCall{ID: item.CallID, Query: sensitive.NewText(query)}, true
+}

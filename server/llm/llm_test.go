@@ -20,9 +20,10 @@ import (
 
 // The request bodies v1's gateway sent for the inputs below, in testdata/v1-requests.txt as v1's own code printed
 // them: extract_window, classify_replyability, describe_media, embeddings, and generate_suggestion for replyOptionsInput
-// and for contentOptionsInput, with the suggestion prompt's one cut (reply_test.go) and extract_window's calendar cut
-// (its prompt, its schema's calendar member and the prior memories' entries). The port sends the same bytes, so the
-// model reads what the evals measured.
+// and for contentOptionsInput, with the suggestion prompt's one cut and the search_memories paragraph that replaces it
+// (a call offering no tool sends v1's request otherwise), and extract_window's calendar cut (its prompt, its schema's
+// calendar member and the prior memories' entries). The port sends the same bytes, so the model reads what the evals
+// measured.
 const (
 	extractRequest = iota
 	classifyRequest
@@ -284,7 +285,8 @@ func TestFailures(t *testing.T) {
 			kind: llm.Refused, code: "content_filter"},
 		"an answer cut at its cap": {answers: []stub.Response{
 			stub.AnswerOpenAIIncomplete(t, "gpt-6-luna", "max_output_tokens")}, kind: llm.InvalidOutput, code: "incomplete"},
-		"a tool call, which no call offers": {answers: []stub.Response{stub.AnswerOpenAIFunctionCall(t, "gpt-6-luna", "read")},
+		"a tool call, which no call offers": {answers: []stub.Response{stub.AnswerOpenAIFunctionCalls(t, "gpt-6-luna",
+			stub.OpenAIFunctionCall{ID: "c", Name: "read", Arguments: "{}"})},
 			kind: llm.InvalidOutput, retryable: true, code: "tool_call"},
 		"another model": {answers: []stub.Response{answer("gpt-6-luna-mini")}, kind: llm.InvalidOutput,
 			retryable: true, code: "envelope"},

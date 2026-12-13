@@ -4,26 +4,30 @@ import (
 	"context"
 	"encoding/json"
 	"regexp"
+	"slices"
 )
 
 // A structured call through the Responses API, ported from v1's server/common/llm/structured.ts and openai.ts: the
-// task's prompt as the developer message, the input as the user message, and a strict JSON schema for the answer. No
-// call offers tools: the device context calls they answered are gone (RFC §7.5).
+// task's prompt as the developer message, the input as the user message, and a strict JSON schema for the answer. Only
+// generate_suggestion offers a tool, search_memories (search.go); the device context tools v1 offered are gone (RFC
+// §7.5).
 
 type (
 	responsesRequest struct {
-		Model           string      `json:"model"`
-		Store           bool        `json:"store"`
-		Background      bool        `json:"background"`
-		Reasoning       reasoning   `json:"reasoning"`
-		MaxOutputTokens int         `json:"max_output_tokens"`
-		Input           []inputItem `json:"input"`
-		Text            textConfig  `json:"text"`
+		Model           string       `json:"model"`
+		Store           bool         `json:"store"`
+		Background      bool         `json:"background"`
+		Reasoning       reasoning    `json:"reasoning"`
+		MaxOutputTokens int          `json:"max_output_tokens"`
+		Input           []any        `json:"input"`
+		Text            textConfig   `json:"text"`
+		Tools           []searchTool `json:"tools,omitempty"`
+		ToolChoice      string       `json:"tool_choice,omitempty"`
 	}
 	reasoning struct {
 		Effort string `json:"effort"`
 	}
-	inputItem struct {
+	responsesMessage struct {
 		Role    string `json:"role"`
 		Content any    `json:"content"`
 	}
@@ -44,13 +48,39 @@ type (
 func (g *Gateway) askStructuredResponse(ctx context.Context, call Call, task Task, instructions string, user any,
 	parse func([]byte) bool,
 ) error {
+	return g.askResponse(ctx, call, task, instructions, user, nil, SearchNone,
+		func(output []json.RawMessage) error {
+			text, err := readResponsesText(output)
+			if err == nil && !parse(text) {
+				err = buildFailure(InvalidOutput, true, "schema")
+			}
+			return err
+		})
+}
+
+// askResponse asks task's model with the instructions, the user content and the input items after it, offering
+// search_memories as offer says, and hands the answer's output items to read, which keeps what it decodes and says why
+// the answer was unusable. Every call's usage goes to the ledger, whatever its outcome.
+func (g *Gateway) askResponse(ctx context.Context, call Call, task Task, instructions string, user any, more []any,
+	offer SearchOffer, read func([]json.RawMessage) error,
+) error {
 	config := findStructuredTask(task)
-	body, err := encode(responsesRequest{
+	input := slices.Concat([]any{responsesMessage{Role: "developer", Content: instructions},
+		responsesMessage{Role: "user", Content: user}}, more)
+	request := responsesRequest{
 		Model: config.model, Store: false, Background: false, Reasoning: reasoning{Effort: config.effort},
 		MaxOutputTokens: config.maxOutputTokens,
-		Input:           []inputItem{{Role: "developer", Content: instructions}, {Role: "user", Content: user}},
+		Input:           input,
 		Text:            textConfig{Format: format{Type: "json_schema", Name: config.schemaName, Strict: true, Schema: config.schema}},
-	})
+	}
+	switch offer {
+	case SearchOffered:
+		request.Tools, request.ToolChoice = buildSearchTools(), "auto"
+	case SearchSpent:
+		request.Tools, request.ToolChoice = buildSearchTools(), "none"
+	case SearchNone:
+	}
+	body, err := encode(request)
 	if err != nil {
 		return err
 	}
@@ -60,10 +90,10 @@ func (g *Gateway) askStructuredResponse(ctx context.Context, call Call, task Tas
 		reserved: cost, answerMax: dispatchAnswerMax,
 	})
 	if err == nil {
-		var text []byte
-		text, spent, err = readResponsesAnswer(answer, config.model, cost)
-		if err == nil && !parse(text) {
-			err = buildFailure(InvalidOutput, true, "schema")
+		var output []json.RawMessage
+		output, spent, err = readResponsesAnswer(answer, config.model, cost)
+		if err == nil {
+			err = read(output)
 		}
 	}
 	g.recordUsage(ctx, call, task, config.model, ReadFailureKind(err), spent)
@@ -106,9 +136,9 @@ type (
 	}
 )
 
-// readResponsesAnswer returns the answer's message text, and its usage, or the reserved cost when the usage is
+// readResponsesAnswer returns a completed answer's output items, and its usage, or the reserved cost when the usage is
 // missing or inconsistent.
-func readResponsesAnswer(body []byte, model string, cost int64) ([]byte, costUsage, error) {
+func readResponsesAnswer(body []byte, model string, cost int64) ([]json.RawMessage, costUsage, error) {
 	var answer responsesAnswer
 	if json.Unmarshal(body, &answer) != nil || answer.Object != "response" || answer.Output == nil ||
 		!isResponseModel(model, answer.Model) {
@@ -124,12 +154,11 @@ func readResponsesAnswer(body []byte, model string, cost int64) ([]byte, costUsa
 	case answer.Status != "completed":
 		return nil, spent, buildFailure(InvalidOutput, true, "status")
 	}
-	text, err := readMessageText(answer.Output)
-	return text, spent, err
+	return answer.Output, spent, nil
 }
 
-// readMessageText returns the one assistant message's text among the output's items; reasoning items are skipped.
-func readMessageText(output []json.RawMessage) ([]byte, error) {
+// readResponsesText returns the one assistant message's text among the output's items; reasoning items are skipped.
+func readResponsesText(output []json.RawMessage) ([]byte, error) {
 	var text *string
 	for _, raw := range output {
 		var item outputItem

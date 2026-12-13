@@ -51,9 +51,11 @@ func TestOpenAIUnusableAnswersKeepTheirShapes(t *testing.T) {
 			Reason string `json:"reason"`
 		} `json:"incomplete_details"`
 		Output []struct {
-			Type    string `json:"type"`
-			Name    string `json:"name"`
-			Content []struct {
+			Type      string `json:"type"`
+			CallID    string `json:"call_id"`
+			Name      string `json:"name"`
+			Arguments string `json:"arguments"`
+			Content   []struct {
 				Type    string `json:"type"`
 				Refusal string `json:"refusal"`
 			} `json:"content"`
@@ -70,9 +72,11 @@ func TestOpenAIUnusableAnswersKeepTheirShapes(t *testing.T) {
 		incomplete.IncompleteDetails.Reason != "content_filter" || len(incomplete.Output) != 0 {
 		t.Errorf("AnswerOpenAIIncomplete = %+v, %v", incomplete, err)
 	}
-	if err := json.Unmarshal(AnswerOpenAIFunctionCall(t, "m", "read").Body, &call); err != nil || call.Status != "completed" ||
-		call.Model != "m" || len(call.Output) != 1 || call.Output[0].Type != "function_call" ||
-		call.Output[0].Name != "read" {
-		t.Errorf("AnswerOpenAIFunctionCall = %+v, %v", call, err)
+	if err := json.Unmarshal(AnswerOpenAIFunctionCalls(t, "m", OpenAIFunctionCall{"c1", "read", `{"a":1}`},
+		OpenAIFunctionCall{"c2", "write", "{}"}).Body, &call); err != nil || call.Status != "completed" || call.Model != "m" ||
+		len(call.Output) != 3 || call.Output[0].Type != "reasoning" || call.Output[1].Type != "function_call" ||
+		call.Output[1].CallID != "c1" || call.Output[1].Name != "read" || call.Output[1].Arguments != `{"a":1}` ||
+		call.Output[2].CallID != "c2" || call.Output[2].Name != "write" {
+		t.Errorf("AnswerOpenAIFunctionCalls = %+v, %v", call, err)
 	}
 }

@@ -3,6 +3,7 @@ package stub
 import (
 	"maps"
 	"net/http"
+	"strconv"
 	"testing"
 )
 
@@ -40,12 +41,25 @@ func AnswerOpenAIIncomplete(t testing.TB, model, reason string) Response {
 	return buildResponsesAnswer(t, model, "incomplete", []any{}, map[string]any{"incomplete_details": map[string]any{"reason": reason}})
 }
 
-// AnswerOpenAIFunctionCall is a completed Responses answer from model that calls the function name with no arguments,
-// and has no usage.
-func AnswerOpenAIFunctionCall(t testing.TB, model, name string) Response {
+// OpenAIFunctionCall is one function call a Responses answer makes: its call id, the function's name and its arguments, a
+// JSON object as a string.
+type OpenAIFunctionCall struct {
+	ID, Name, Arguments string
+}
+
+// AnswerOpenAIFunctionCalls is a completed Responses answer from model that makes calls, after a reasoning item, with
+// AnswerOpenAI's usage.
+func AnswerOpenAIFunctionCalls(t testing.TB, model string, calls ...OpenAIFunctionCall) Response {
 	t.Helper()
-	return buildResponsesAnswer(t, model, "completed",
-		[]any{map[string]any{"type": "function_call", "call_id": "c", "name": name, "arguments": "{}"}}, nil)
+	output := []any{map[string]any{"type": "reasoning", "summary": []any{}}}
+	for i, c := range calls {
+		output = append(output, map[string]any{"type": "function_call", "id": "fc_" + strconv.Itoa(i+1), "call_id": c.ID,
+			"name": c.Name, "arguments": c.Arguments, "status": "completed"})
+	}
+	return buildResponsesAnswer(t, model, "completed", output, map[string]any{"usage": map[string]any{
+		"input_tokens": 1000, "input_tokens_details": map[string]any{"cached_tokens": 200},
+		"output_tokens": 300, "output_tokens_details": map[string]any{"reasoning_tokens": 100}, "total_tokens": 1300,
+	}})
 }
 
 func buildResponsesAnswer(t testing.TB, model, status string, output []any, more map[string]any) Response {
