@@ -34,7 +34,8 @@ Measured on main at `c418c52d1` from the plan, the dispatcher's events and 24 Co
    `mise run t outcome <name>` (also `-json`) joins it to the plan and the checkout: the open frontier, parked
    branches, prior hand-offs, missing inputs and the tasks that prove it. A symbol probe locates code; it is not a
    build or a result. Tickets stay as the dependency graph, design record and progress notes, never as a queue of
-   launches.
+   launches. Every open ticket belongs to an outcome; `mise run t outcome` lists outcomes in order and any open ticket
+   none claims, which the custodian assigns before starting work.
 2. **The custodian owns integration and the next observed failure.** It picks the first missing input on the path to
    a demonstration and confirms the design, prior verdict, implementation and build configuration before starting a
    builder. If the proof is unreachable, it starts the prerequisite instead. No fake success, no unrelated backfill.
@@ -70,7 +71,9 @@ Measured on main at `c418c52d1` from the plan, the dispatcher's events and 24 Co
 - **Expiring headroom is spent first.** An account whose week resets within a day with room under its line takes the
   next bounded start (a review, a verification) out of turn.
 - **A limit is routine.** A thread stopped by a limit keeps its worktree and resumes at the reset (T3 resumes it);
-  never relaunch it on another account. Only new starts move. Codex's full-reset credits are the owner's.
+  never relaunch it on another account while it can still resume. If it has not resumed 15 minutes after its reset,
+  or its account is over its pacing line, the custodian moves its work (its branch and hand-off, not the thread) to
+  the next account. Only new starts move. Codex's full-reset credits are the owner's.
 
 ## Briefs
 
