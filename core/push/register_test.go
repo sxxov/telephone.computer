@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"net/http"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"connectrpc.com/connect"
@@ -21,6 +22,7 @@ import (
 	"telephone.computer/shared/harness/stub"
 	"telephone.computer/shared/harness/templates"
 	"telephone.computer/shared/logging"
+	"telephone.computer/shared/random"
 	"telephone.computer/shared/sensitive"
 )
 
@@ -107,14 +109,15 @@ func TestARefusedAccountRegistersAgainAndTheLogHoldsNoTokenEndpointOrReference(t
 		t.Fatalf("the accounts' calls named %d then %d references, the refused one's again: %t; want two different, "+
 			"then the refused one's", len(asked), len(again), len(again) == 1 && again[0] == asked[0])
 	}
-	accounts, err := st.ListPushAccounts(t.Context())
-	if err != nil {
+	accounts, err1 := st.ListPushAccounts(t.Context())
+	minted, err2 := random.MakeToken()
+	if err := errors.Join(err1, err2); err != nil {
 		t.Fatal(err)
 	}
 	for _, a := range accounts {
-		if a.TokenDigest == "" || len(a.Reference) != 43 {
-			t.Errorf("an account holds a reference of %d characters and a digest: %t; want 43 and one",
-				len(a.Reference), a.TokenDigest != "")
+		if a.TokenDigest == "" || len(a.Reference) != len(minted) {
+			t.Errorf("an account holds a reference of %d characters and a digest: %t; want a random token's %d and one",
+				len(a.Reference), a.TokenDigest != "", len(minted))
 		}
 	}
 	for _, reference := range asked {
@@ -161,4 +164,47 @@ func TestARegistrationWaitsForTheOneRunning(t *testing.T) {
 	if _, err := s.SetPushToken(ctx, setToken); !errors.Is(err, context.Canceled) {
 		t.Errorf("SetPushToken while another runs, canceled = %v; want context.Canceled", err)
 	}
+}
+
+// A session that ends between our server's answer to an account's call and the core's record of it leaves the account
+// with no token digest: our server deleted the endpoint with the session, so the next session's registration must ask
+// the account again rather than skip it as holding one for this token.
+func TestASessionEndedBetweenTheAnswerAndTheRecordLeavesTheAccountToRegisterAgain(t *testing.T) {
+	t.Parallel()
+	given, err1 := backend.AnswerPushEndpoint(endpoint)
+	proof, err2 := backend.ExpectPushProof(token, "", true)
+	server := &signingOut{server: serve(t, []error{err1, err2}, proof, backend.ExpectPushEndpoint(token, given)).Transport,
+		after: 2}
+	s, st := newService(t, server, sink.New(t), 1)
+	windows, err := s.loadSync()
+	if err != nil {
+		t.Fatal(err)
+	}
+	server.windows = windows
+	if _, err := s.SetPushToken(t.Context(), setToken); err != nil {
+		t.Fatal(err)
+	}
+	accounts, err := st.ListPushAccounts(t.Context())
+	if err != nil || len(accounts) != 1 || accounts[0].TokenDigest != "" || accounts[0].Reference == "" {
+		t.Errorf("after the session ended mid-registration the account holds a reference: %t and a digest: %t, %v; "+
+			"want the reference and no digest", len(accounts) == 1 && accounts[0].Reference != "",
+			len(accounts) == 1 && accounts[0].TokenDigest != "", err)
+	}
+}
+
+// signingOut is our server's transport, which signs the device out (CloseSession) once it has answered its after-th
+// call, so the sign-out lands between that answer and what the core does with it.
+type signingOut struct {
+	server  http.RoundTripper
+	after   int32
+	calls   atomic.Int32
+	windows *coresync.Sync
+}
+
+func (s *signingOut) RoundTrip(req *http.Request) (*http.Response, error) {
+	res, err := s.server.RoundTrip(req)
+	if err != nil || s.calls.Add(1) != s.after {
+		return res, err
+	}
+	return res, s.windows.CloseSession(req.Context())
 }

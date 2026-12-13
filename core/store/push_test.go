@@ -30,7 +30,10 @@ func TestAnAccountKeepsItsFirstPushReference(t *testing.T) {
 			t.Fatalf("KeepPushReference(%q) = %q, %v; want the first reference kept", offered, kept, err)
 		}
 	}
-	if err := s.SetPushTokenDigest(ctx, account, "digest"); err != nil {
+	if err := s.Write(ctx, func(q *coredb.Queries) error {
+		return q.SetAccountPushTokenDigest(ctx, coredb.SetAccountPushTokenDigestParams{PushTokenDigest: "digest",
+			ID: account})
+	}); err != nil {
 		t.Fatal(err)
 	}
 	got, err := s.ListPushAccounts(ctx)

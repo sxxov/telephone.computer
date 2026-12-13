@@ -39,12 +39,3 @@ func (s *Store) KeepPushReference(ctx context.Context, account int64, reference 
 	})
 	return kept, err
 }
-
-// SetPushTokenDigest records that the account's endpoint was given for the token whose digest is tokenDigest. An
-// account deleted meanwhile changes nothing.
-func (s *Store) SetPushTokenDigest(ctx context.Context, account int64, tokenDigest string) error {
-	return s.Write(ctx, func(q *coredb.Queries) error {
-		return q.SetAccountPushTokenDigest(ctx, coredb.SetAccountPushTokenDigestParams{PushTokenDigest: tokenDigest,
-			ID: account})
-	})
-}

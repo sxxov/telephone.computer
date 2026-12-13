@@ -14,6 +14,18 @@ import (
 // state again.
 var errSessionEnded = errors.New("the device's session ended while the state was read or used")
 
+// SessionMark is the device's session as MarkSession found it, so a record of what our server answered in that
+// session is dropped once the session has ended.
+type SessionMark struct {
+	ended uint64
+}
+
+// MarkSession returns the device's session as it stands. A caller takes it before the call to our server whose answer
+// it records.
+func (s *Sync) MarkSession() SessionMark {
+	return SessionMark{ended: s.session.Load()}
+}
+
 // CloseSession ends the device's session: it forgets every window, every chat's plan and the server's state
 // (forgetSession), then deletes the session token, and then its provider, from the host's keychain, so a later sign-in
 // uploads none of this user's queue. Account deletion ends the session alike, once the server has answered it. A

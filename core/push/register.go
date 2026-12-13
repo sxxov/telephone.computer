@@ -68,7 +68,7 @@ func (s *Service) register(ctx context.Context, challenge sensitive.Secret) erro
 		if account.TokenDigest == tokenDigest {
 			continue
 		}
-		switch err := s.registerAccount(ctx, st, client, account, tokenDigest); {
+		switch err := s.registerAccount(ctx, st, windows, client, account, tokenDigest); {
 		case errors.Is(err, errUnproven):
 			return nil
 		case err != nil:
@@ -82,15 +82,17 @@ func (s *Service) register(ctx context.Context, challenge sensitive.Secret) erro
 // account's reference, minting one at its first registration, asks our server for the endpoint under it, and then
 // records the token's digest, so a registration that stops before the record runs again. The reference is written
 // before the call that names it: a call made under a reference the process died before keeping would hold one of the
-// device's endpoint slots on our server under a name the device never lists. Nothing keeps the endpoint: it is a
+// device's endpoint slots on our server under a name the device never lists. The record is dropped if the session the
+// call was made in has ended by then, as our server deleted the endpoint with it. Nothing keeps the endpoint: it is a
 // secret, which only the network's own registration may hold.
-func (s *Service) registerAccount(ctx context.Context, st *store.Store, client *coresync.Client,
-	account store.PushAccount, tokenDigest string,
+func (s *Service) registerAccount(ctx context.Context, st *store.Store, windows *coresync.Sync,
+	client *coresync.Client, account store.PushAccount, tokenDigest string,
 ) error {
 	reference, err := keepReference(ctx, st, account)
 	if err != nil {
 		return err
 	}
+	mark := windows.MarkSession()
 	proven, _, err := client.SetPushRegistration(ctx, &apiv1.SetPushRegistrationRequest{Gateway: s.token.gateway,
 		Token: s.token.token, Login: reference})
 	switch {
@@ -99,7 +101,7 @@ func (s *Service) registerAccount(ctx context.Context, st *store.Store, client *
 	case !proven:
 		return errUnproven
 	}
-	return recordTokenDigest(ctx, st, account, tokenDigest)
+	return windows.RecordPushTokenDigest(ctx, mark, account.ID, tokenDigest)
 }
 
 // keepReference returns account's push reference, minting it at its first registration: random, so our server cannot
@@ -113,12 +115,6 @@ func keepReference(ctx context.Context, st *store.Store, account store.PushAccou
 		return "", err
 	}
 	return st.KeepPushReference(ctx, account.ID, minted)
-}
-
-// recordTokenDigest records that account's endpoint is for the token whose digest is tokenDigest, so the next
-// registration of the same token skips it.
-func recordTokenDigest(ctx context.Context, st *store.Store, account store.PushAccount, tokenDigest string) error {
-	return st.SetPushTokenDigest(ctx, account.ID, tokenDigest)
 }
 
 // deriveDigest returns the digest core.sqlite keeps of the token, with its gateway, so a token that moves to another

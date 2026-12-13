@@ -245,7 +245,11 @@ func TestASessionsEndForgetsEachAccountsPushTokenAndKeepsItsReference(t *testing
 			})
 			reference := strings.Repeat("r", 43)
 			_, kerr := s.KeepPushReference(t.Context(), account, reference)
-			if err := errors.Join(err, kerr, s.SetPushTokenDigest(t.Context(), account, "digest")); err != nil {
+			derr := s.Write(t.Context(), func(q *coredb.Queries) error {
+				return q.SetAccountPushTokenDigest(t.Context(),
+					coredb.SetAccountPushTokenDigestParams{PushTokenDigest: "digest", ID: account})
+			})
+			if err := errors.Join(err, kerr, derr); err != nil {
 				t.Fatal(err)
 			}
 			if err := tc.end(t.Context(), newSync(s, stub.New(t).Transport, app.Host{Token: "t"})); err != nil {
