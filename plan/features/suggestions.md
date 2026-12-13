@@ -202,6 +202,9 @@ There is no conversation screen, so nothing draws them with data (`conversation`
     epoch observed while the tenant change is in flight from authorizing a write, even after that change ends.
     One design to evaluate is a durable in-progress invalidation checked by the cache, with a new epoch when the
     tenant outcome is known and restart recovery. A second bump alone still permits writes during the gap.
+  - Answered (memory-ai-engineer, 2026-12-13): that design, ruled under slice 6 ("Ordering"). It brings back the
+    pending marks and boot sweep that RFC §7.6 deletes, so it waits on the chief architect's ruling of proposal 0046.
+    Until then V2-379 stays blocked and no trigger calls the cache.
 
 - **Slice 2's paid run misses judge_best and judge_mean, and the beyond-bundle cases explain it** (memory-ai-engineer,
   V2-376, 2026-12-10; branch t3/v2-376-the-suggestion-prompt-s-go-port-meets-v1, commit 791faab9d).
@@ -794,7 +797,24 @@ numbers are names other files cite, so they never change; the ticket ids give th
      exactly the dependent rows, and tests in `server/chats` fail if any trigger's bump is removed or moved into the
      tenant transaction. The L4 race tests through `Generate` are slice 9's.
    - Must not: make validity depend on the delete, or bump inside the tenant transaction.
-   - Needs slice 5.
+   - Needs slice 5, and the chief architect's ruling on proposal 0046.
+   - **Ordering (memory-ai-engineer, 2026-12-13; waits on proposal 0046, since it changes RFC §7.6's trigger
+     rows).** Each `chat_epochs` and `target_revs` row also counts the invalidations in flight on it (`pending`).
+     - `suggest.Begin` runs in the control transaction before the tenant transaction. It bumps each epoch and adds
+       one to its count, so existing rows are stale at once.
+     - `suggest.Finish` runs after the tenant transaction, whatever its outcome, under a context the call cannot
+       cancel. In one control transaction it bumps each epoch again, takes one from its count and deletes the
+       dependent rows, then checkpoints and returns their Spaces.
+     - `Put` writes nothing while any dependency chat or the target has a count. Every boot's `suggest.Recover`
+       bumps and clears each count an interrupted change left, and deletes those rows.
+     - Why: the reproduced race reads the epoch between the bump and the tenant commit. Only a durable mark refuses
+       that write before the tenant outcome is known, and only a bump after it refuses the write once the mark is
+       gone. The count, rather than a flag, keeps a second writer's mark when the first finishes. The mark is
+       durable, so a crash at any point leaves the cache shut for that chat until boot, never open. Validity never
+       depends on a delete. Proposal 0046 has the case table and the rejected alternatives.
+     - These replace `BumpChat` and `BumpTarget`. The done-when adds the custodian's race test
+       (`server/search/search_race_test.go`) and a boot test over a left mark. Each `server/chats` trigger test
+       holds the tenant writer and shows that a `Put` of the epochs read before the trigger writes nothing.
 7. **Revocation and deletes reach the cache and the phones.** **V2-381**, server-engineer. High; security engineer
    review.
    - `server/authz` gains one decision: the `(owner, chat)` pairs a Space grants an actor, by `decideFunded`'s rule
