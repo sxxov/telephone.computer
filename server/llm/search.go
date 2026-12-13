@@ -2,6 +2,7 @@ package llm
 
 import (
 	"encoding/json"
+	"unicode/utf8"
 
 	"telephone.computer/shared/sensitive"
 )
@@ -165,11 +166,29 @@ func readSearchCalls(output []json.RawMessage, offer SearchOffer) ([]SearchCall,
 		if item.Type != "function_call" {
 			continue
 		}
-		c, ok := parseSearchAnswer(item)
+		c, ok := parseSearchCall(item)
 		if offer != SearchOffered || !ok {
 			return nil, false, buildFailure(InvalidOutput, true, "tool_call")
 		}
 		calls = append(calls, c)
 	}
 	return calls, len(calls) > 0, nil
+}
+
+// parseSearchCall reads one search an answer asks for: a call of search_memories with an id and a bounded query, and
+// no other argument.
+func parseSearchCall(item searchCallItem) (SearchCall, bool) {
+	n := utf8.RuneCountInString(item.CallID)
+	if item.Name != searchToolName || n == 0 || n > IDLengthMax {
+		return SearchCall{}, false
+	}
+	m, ok := decodeAnswerMembers(json.RawMessage(item.Arguments), "query")
+	if !ok {
+		return SearchCall{}, false
+	}
+	query, ok := decodeAnswerText(m["query"], 1, searchQueryMax)
+	if !ok {
+		return SearchCall{}, false
+	}
+	return SearchCall{ID: item.CallID, Query: sensitive.NewText(query)}, true
 }

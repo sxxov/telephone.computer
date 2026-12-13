@@ -54,7 +54,7 @@ func expectRequest(answer stub.Response, check func(sentRequest) error) stub.Exc
 	}, answer)
 }
 
-func searchCall(id, arguments string) stub.OpenAIFunctionCall {
+func makeSearchCall(id, arguments string) stub.OpenAIFunctionCall {
 	return stub.OpenAIFunctionCall{ID: id, Name: "search_memories", Arguments: arguments}
 }
 
@@ -63,7 +63,7 @@ func searchCall(id, arguments string) stub.OpenAIFunctionCall {
 func TestASearchingCallOffersOneBoundedTool(t *testing.T) {
 	t.Parallel()
 	stubbed := stub.New(t, expectRequest(stub.AnswerOpenAIFunctionCalls(t, "gpt-6-luna",
-		searchCall("call_1", `{"query":"dinner time"}`), searchCall("call_2", `{"query":"Rasa"}`)),
+		makeSearchCall("call_1", `{"query":"dinner time"}`), makeSearchCall("call_2", `{"query":"Rasa"}`)),
 		func(r sentRequest) error {
 			if r.ToolChoice != "auto" || len(r.Tools) != 1 || r.Tools[0].Type != "function" ||
 				r.Tools[0].Name != "search_memories" || !r.Tools[0].Strict {
@@ -157,14 +157,14 @@ func TestASearchTheCallDidNotOfferIsUnusable(t *testing.T) {
 		offer llm.SearchOffer
 		call  stub.OpenAIFunctionCall
 	}{
-		"no tool offered":            {llm.SearchNone, searchCall("c", `{"query":"dinner"}`)},
-		"the searches spent":         {llm.SearchSpent, searchCall("c", `{"query":"dinner"}`)},
+		"no tool offered":            {llm.SearchNone, makeSearchCall("c", `{"query":"dinner"}`)},
+		"the searches spent":         {llm.SearchSpent, makeSearchCall("c", `{"query":"dinner"}`)},
 		"another function":           {llm.SearchOffered, stub.OpenAIFunctionCall{ID: "c", Name: "read", Arguments: `{"query":"a"}`}},
-		"an empty query":             {llm.SearchOffered, searchCall("c", `{"query":""}`)},
-		"a query past its bound":     {llm.SearchOffered, searchCall("c", `{"query":"`+strings.Repeat("a", 201)+`"}`)},
-		"an argument off its schema": {llm.SearchOffered, searchCall("c", `{"query":"a","limit":3}`)},
-		"arguments that are no JSON": {llm.SearchOffered, searchCall("c", `query=a`)},
-		"no call id":                 {llm.SearchOffered, searchCall("", `{"query":"a"}`)},
+		"an empty query":             {llm.SearchOffered, makeSearchCall("c", `{"query":""}`)},
+		"a query past its bound":     {llm.SearchOffered, makeSearchCall("c", `{"query":"`+strings.Repeat("a", 201)+`"}`)},
+		"an argument off its schema": {llm.SearchOffered, makeSearchCall("c", `{"query":"a","limit":3}`)},
+		"arguments that are no JSON": {llm.SearchOffered, makeSearchCall("c", `query=a`)},
+		"no call id":                 {llm.SearchOffered, makeSearchCall("", `{"query":"a"}`)},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -197,7 +197,7 @@ func TestASearchKeepsItsQueryInItsAnswer(t *testing.T) {
 		answer stub.Response
 		ok     bool
 	}{
-		"asked":                 {stub.AnswerOpenAIFunctionCalls(t, "gpt-6-luna", searchCall("c", query)), true},
+		"asked":                 {stub.AnswerOpenAIFunctionCalls(t, "gpt-6-luna", makeSearchCall("c", query)), true},
 		"another function":      {stub.AnswerOpenAIFunctionCalls(t, "gpt-6-luna", stub.OpenAIFunctionCall{ID: "c", Name: "read", Arguments: query}), false},
 		"refused after a round": {stub.AnswerOpenAIRefusal(t, "gpt-6-luna"), false},
 	} {

@@ -16,14 +16,9 @@ import (
 // WrittenOptions is what an answer wrote: its options, every memory it showed the model, cited or not, in the order
 // its refs number them, and how many searches it ran, which count one message each (BI-4).
 type WrittenOptions struct {
-	Options  []ReplyOption
+	Options  []llm.ReplyOption
 	Shown    []MemoryKey
 	Searches int
-}
-
-// ReplyOption is one option as the model wrote it, which the cache keeps as it keeps a memory's content.
-type ReplyOption struct {
-	Text string
 }
 
 // WriteOptions writes t's reply options. Each call offers the model search_memories until the answer has run
@@ -46,9 +41,7 @@ func WriteOptions(ctx context.Context, models *llm.Gateway, t Target, search Sea
 			return w, err
 		}
 		if len(answer.Searches) == 0 {
-			for _, o := range answer.Options {
-				w.Options = append(w.Options, ReplyOption{Text: o.Text})
-			}
+			w.Options = answer.Options
 			return w, nil
 		}
 		round := llm.SearchRound{Calls: answer.Searches}

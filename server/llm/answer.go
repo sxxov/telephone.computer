@@ -4,15 +4,14 @@ import (
 	"encoding/json"
 	"strings"
 	"unicode/utf8"
-
-	"telephone.computer/shared/sensitive"
 )
 
 // Decoding a model's answer, at the boundary: an answer that breaks its schema is unusable and is asked for again,
 // and one that keeps it is typed from here on. Ported from v1's arktype schemas, which reject unknown keys.
 
-// decodeMembers decodes a JSON object whose keys are exactly keys.
-func decodeMembers(raw json.RawMessage, keys ...string) (map[string]json.RawMessage, bool) {
+// decodeAnswerMembers decodes an object of an answer, or of a function call's arguments in it, whose keys are exactly
+// keys.
+func decodeAnswerMembers(raw json.RawMessage, keys ...string) (map[string]json.RawMessage, bool) {
 	var out map[string]json.RawMessage
 	if json.Unmarshal(raw, &out) != nil || out == nil || len(out) != len(keys) {
 		return nil, false
@@ -25,7 +24,7 @@ func decodeMembers(raw json.RawMessage, keys ...string) (map[string]json.RawMess
 	return out, true
 }
 
-func decodeText(raw json.RawMessage, least, most int) (string, bool) {
+func decodeAnswerText(raw json.RawMessage, least, most int) (string, bool) {
 	var out string
 	if json.Unmarshal(raw, &out) != nil || strings.HasPrefix(string(raw), "null") {
 		return "", false
@@ -34,7 +33,7 @@ func decodeText(raw json.RawMessage, least, most int) (string, bool) {
 	return out, n >= least && n <= most
 }
 
-func decodeID(raw json.RawMessage) (string, bool) { return decodeText(raw, 1, IDLengthMax) }
+func decodeID(raw json.RawMessage) (string, bool) { return decodeAnswerText(raw, 1, IDLengthMax) }
 
 func decodeNullableID(raw json.RawMessage) (string, bool) {
 	if string(raw) == "null" {
@@ -65,7 +64,7 @@ type writtenAnswer struct {
 }
 
 func parseExtractAnswer(answer []byte) ([]writtenAnswer, bool) {
-	top, ok := decodeMembers(answer, "memories")
+	top, ok := decodeAnswerMembers(answer, "memories")
 	if !ok {
 		return nil, false
 	}
@@ -84,13 +83,13 @@ func parseExtractAnswer(answer []byte) ([]writtenAnswer, bool) {
 }
 
 func parseMemory(raw json.RawMessage) (ExtractMemory, bool) {
-	m, ok := decodeMembers(raw, "content", "sourceRefIds", "speakerRef", "subjectRef", "supersedesIds")
+	m, ok := decodeAnswerMembers(raw, "content", "sourceRefIds", "speakerRef", "subjectRef", "supersedesIds")
 	if !ok {
 		return ExtractMemory{}, false
 	}
 	var out ExtractMemory
 	var each [5]bool
-	out.Content, each[0] = decodeText(m["content"], 1, MemoryBytesMax)
+	out.Content, each[0] = decodeAnswerText(m["content"], 1, MemoryBytesMax)
 	out.SourceRefIDs, each[1] = decodeIDs(m["sourceRefIds"], 1, MemorySourcesMax)
 	out.SpeakerRef, each[2] = decodeID(m["speakerRef"])
 	out.SubjectRef, each[3] = decodeNullableID(m["subjectRef"])
@@ -99,7 +98,7 @@ func parseMemory(raw json.RawMessage) (ExtractMemory, bool) {
 }
 
 func parseClassifyAnswer(answer []byte) ([]classifyEntry, bool) {
-	top, ok := decodeMembers(answer, "targets")
+	top, ok := decodeAnswerMembers(answer, "targets")
 	if !ok {
 		return nil, false
 	}
@@ -109,12 +108,12 @@ func parseClassifyAnswer(answer []byte) ([]classifyEntry, bool) {
 	}
 	out := make([]classifyEntry, len(items))
 	for i, item := range items {
-		m, ok := decodeMembers(item, "id", "replyable")
+		m, ok := decodeAnswerMembers(item, "id", "replyable")
 		if !ok {
 			return nil, false
 		}
 		var replyable *bool
-		target, ok := decodeText(m["id"], 0, 1<<20)
+		target, ok := decodeAnswerText(m["id"], 0, 1<<20)
 		if !ok || json.Unmarshal(m["replyable"], &replyable) != nil || replyable == nil {
 			return nil, false
 		}
@@ -124,11 +123,11 @@ func parseClassifyAnswer(answer []byte) ([]classifyEntry, bool) {
 }
 
 func parseTextAnswer(answer []byte) (string, bool) {
-	m, ok := decodeMembers(answer, "text")
+	m, ok := decodeAnswerMembers(answer, "text")
 	if !ok {
 		return "", false
 	}
-	out, ok := decodeText(m["text"], 0, 1<<20)
+	out, ok := decodeAnswerText(m["text"], 0, 1<<20)
 	out = strings.TrimSpace(out)
 	n := utf8.RuneCountInString(out)
 	return out, ok && n > 0 && n <= answerTextMax
@@ -141,7 +140,7 @@ const answerTextMax = 4_000
 // never pads: a repeat folded away leaves a shorter set, which still fills the group. An answer with none left is
 // unusable.
 func parseReplyOptionsAnswer(answer []byte) ([]ReplyOption, bool) {
-	top, ok := decodeMembers(answer, "options")
+	top, ok := decodeAnswerMembers(answer, "options")
 	if !ok {
 		return nil, false
 	}
@@ -152,11 +151,11 @@ func parseReplyOptionsAnswer(answer []byte) ([]ReplyOption, bool) {
 	var out []ReplyOption
 	seen := map[string]bool{}
 	for _, item := range items {
-		m, ok := decodeMembers(item, "text")
+		m, ok := decodeAnswerMembers(item, "text")
 		if !ok {
 			return nil, false
 		}
-		text, ok := decodeText(m["text"], 0, 1<<20)
+		text, ok := decodeAnswerText(m["text"], 0, 1<<20)
 		if !ok {
 			return nil, false
 		}
@@ -174,7 +173,7 @@ func parseReplyOptionsAnswer(answer []byte) ([]ReplyOption, bool) {
 // parseJudgeAnswer holds an answer to suggestion_scores_v1: one to ReplyOptionsMax integer scores and a distinctness,
 // each in range.
 func parseJudgeAnswer(answer []byte) (JudgeScores, bool) {
-	top, ok := decodeMembers(answer, "scores", "distinctness")
+	top, ok := decodeAnswerMembers(answer, "scores", "distinctness")
 	if !ok {
 		return JudgeScores{}, false
 	}
@@ -196,21 +195,3 @@ func parseJudgeAnswer(answer []byte) (JudgeScores, bool) {
 }
 
 func isJudgeScore(s int) bool { return s >= JudgeScoreMin && s <= JudgeScoreMax }
-
-// parseSearchAnswer reads one search an answer asks for: a call of search_memories with an id and a bounded query, and
-// no other argument.
-func parseSearchAnswer(item searchCallItem) (SearchCall, bool) {
-	n := utf8.RuneCountInString(item.CallID)
-	if item.Name != searchToolName || n == 0 || n > IDLengthMax {
-		return SearchCall{}, false
-	}
-	m, ok := decodeMembers(json.RawMessage(item.Arguments), "query")
-	if !ok {
-		return SearchCall{}, false
-	}
-	query, ok := decodeText(m["query"], 1, searchQueryMax)
-	if !ok {
-		return SearchCall{}, false
-	}
-	return SearchCall{ID: item.CallID, Query: sensitive.NewText(query)}, true
-}

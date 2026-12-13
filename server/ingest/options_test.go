@@ -295,8 +295,9 @@ func TestAMemoryTooLongToShowLeavesTheRestShown(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(result) != 1 || !strings.HasPrefix(result[0], `{"memories":[{"id":"m1","memory":"<memory speaker=\"a participant in this chat\"`) ||
-		!strings.Contains(result[0], `{"id":"m2","memory":"<memory speaker=\"a participant in another chat\"`) ||
+	first := `{"memories":[{"id":"m1","memory":"<memory speaker=\"a participant in this chat\"`
+	second := `{"id":"m2","memory":"<memory speaker=\"a participant in another chat\"`
+	if len(result) != 1 || !strings.HasPrefix(result[0], first) || !strings.Contains(result[0], second) ||
 		strings.Contains(result[0], `m3`) {
 		t.Errorf("result %q, want dinner as m1 and the booking as m2, the long memory left out", result)
 	}

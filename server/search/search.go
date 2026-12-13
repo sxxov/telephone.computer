@@ -3,8 +3,8 @@
 // one, with a deadline, and reads only the chats granted: the target chat's recent memories, the memories about the
 // same people, and the BM25 candidates of the model's query, which server/ingest's MatchMemories finds, since only
 // the content path may open them. It reranks the candidates exactly by the query's embedding and reports its coverage
-// (NF-11). It
-// never opens content: the words stay a sensitive.Text, and every error is wrapped in sensitive.WrapErr where it enters.
+// (NF-11). It never opens content: the words stay a sensitive.Text, and every error is wrapped in sensitive.WrapErr
+// where it enters.
 package search
 
 import (
