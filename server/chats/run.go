@@ -184,15 +184,16 @@ func (s *Service) makeMemories(ctx context.Context, f *database.File, w work, g 
 		messages: int64(len(fresh))}
 	edit := w.kind == apiv1.WindowKind_WINDOW_KIND_EDIT
 	supersedes := slices.ContainsFunc(result.Memories, func(m ingest.Memory) bool { return len(m.Supersedes) > 0 })
+	revised := listRevised(fresh)
 	inv := suggest.Invalidation{Chat: suggest.Chat{Owner: w.Tenant, Key: w.ChatKey}, Memories: edit || supersedes,
-		Messages: listRevised(fresh)}
+		Messages: revised}
 	for _, m := range fresh {
 		if m.ReplyTo != "" {
-			inv.Replies = append(inv.Replies, m.ReplyTo)
+			inv.Messages = append(inv.Messages, m.ReplyTo)
 		}
 	}
 	// an edit window, or a target's edit in any window, erases the options written from the old words
-	err := s.runInvalidation(ctx, inv, edit || len(inv.Messages) > 0, func() error {
+	err := s.runInvalidation(ctx, inv, edit || len(revised) > 0, func() error {
 		return f.Write(ctx, func(tx *sql.Tx) error {
 			q := tenantdb.New(tx)
 			kept, err := filterUndeleted(ctx, q, w.ChatKey, result.Memories)

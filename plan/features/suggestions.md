@@ -790,7 +790,9 @@ numbers are names other files cite, so they never change; the ticket ids give th
        `ClearMemories` and MemoryService's `Delete`;
      - as targets: each window message whose `ReplyTo` is a flagged target (a real reply, SU-2), each window message
        carrying a later revision (an edit, ME-3, which the core uploads in a live window as often as in an `EDIT`
-       one), and each deleted id.
+       one), and each deleted id. Of these, only a flagged message is counted (memory-ai-engineer, 2026-12-13):
+       options are made for flagged targets alone, so an unflagged id needs no `target_revs` row, and every delete
+       would otherwise keep one for good, which V2-19b's open retention question asks about.
    - Done when unit tests in `server/suggest` show a `Put` holding old epochs writing nothing and Finish deleting
      exactly the dependent rows, for a chat and a target, with ruling 0046's further tests; the custodian's race test
      (`server/search/search_race_test.go`) passes; a boot test recovers a left count, in place and from a restore; and

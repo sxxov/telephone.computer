@@ -100,19 +100,17 @@ func buildOther(epochs suggest.Epochs) suggest.Entry {
 func TestAnInvalidationRefusesEveryWriteUntilItFinishes(t *testing.T) {
 	t.Parallel()
 	for name, change := range map[string]suggest.Invalidation{
-		"a chat":               {Chat: bobs, Memories: true},
-		"a target":             {Chat: bobs, Messages: []string{"m1"}},
-		"a target named often": {Chat: bobs, Messages: []string{"m1", "m1"}, Replies: []string{"m1"}},
-		"a flagged reply":      {Chat: bobs, Replies: []string{"m1", "m3"}},
+		"a chat":                            {Chat: bobs, Memories: true},
+		"a target":                          {Chat: bobs, Messages: []string{"m1"}},
+		"a target named often":              {Chat: bobs, Messages: []string{"m1", "m1", "m1"}},
+		"a flagged and an unflagged target": {Chat: bobs, Messages: []string{"m1", "m3"}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			f := control.Open(t)
 			addFamily(t, f)
 			register(t, f, map[suggest.Chat]string{anas: group, bobs: group})
-			writeControl(t, f, func(tx *sql.Tx) error {
-				return suggest.MarkReplyable(t.Context(), tx, bobs, []string{"m1"})
-			})
+			markTarget(t, f)
 			before := readEpochs(t, f, key)
 			if !put(t, f, buildEntry("yes", 1, before)) || !put(t, f, buildOther(readEpochs(t, f, buildOther(before).Key))) {
 				t.Fatal("the rows before the invalidation were not written")
@@ -158,7 +156,7 @@ func TestAnInvalidationCountsOnlyTargetsARowCanAnswer(t *testing.T) {
 	f := control.Open(t)
 	addFamily(t, f)
 	register(t, f, map[suggest.Chat]string{bobs: group})
-	for _, c := range []suggest.Invalidation{{Chat: bobs, Replies: []string{"m1"}}, {Chat: anas, Messages: []string{"m1"}}} {
+	for _, c := range []suggest.Invalidation{{Chat: bobs, Messages: []string{"m1"}}, {Chat: anas, Messages: []string{"m1"}}} {
 		if inv := begin(t, f, c); !inv.IsEmpty() {
 			t.Errorf("Begin of %+v counted %+v, want nothing", c, inv)
 		}
@@ -259,6 +257,7 @@ func TestRecoverEndsWhatAnInterruptedProcessLeft(t *testing.T) {
 			f := control.Open(t)
 			addFamily(t, f)
 			register(t, f, map[suggest.Chat]string{anas: group, bobs: group})
+			markTarget(t, f)
 			before := readEpochs(t, f, key)
 			put(t, f, buildEntry("yes", 1, before))
 			var during suggest.Epochs

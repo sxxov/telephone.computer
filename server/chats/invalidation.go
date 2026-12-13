@@ -16,7 +16,7 @@ import (
 func (s *Service) runInvalidation(ctx context.Context, inv suggest.Invalidation, erases bool, change func() error) (
 	err error,
 ) {
-	if !inv.Memories && len(inv.Messages) == 0 && len(inv.Replies) == 0 {
+	if inv.IsEmpty() {
 		return change()
 	}
 	var begun suggest.InvalidationInFlight

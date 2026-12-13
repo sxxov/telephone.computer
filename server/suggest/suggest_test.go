@@ -58,6 +58,14 @@ func writeControl(t *testing.T, f *database.File, fn func(*sql.Tx) error) {
 	}
 }
 
+// markTarget flags key's target, as a member's window classifying it as needing a reply does: only a flagged target
+// is answered, so only one is invalidated.
+func markTarget(t *testing.T, f *database.File) {
+	writeControl(t, f, func(tx *sql.Tx) error {
+		return suggest.MarkReplyable(t.Context(), tx, bobs, []string{key.Target.Message})
+	})
+}
+
 // readTexts is the key's options while its row is valid, nil on a miss.
 func readTexts(t *testing.T, f *database.File) []string {
 	return readTargetTexts(t, f, key)
@@ -123,6 +131,7 @@ func TestTheCacheServesARowOnlyWhileItsEpochsHold(t *testing.T) {
 			f := control.Open(t)
 			addFamily(t, f)
 			register(t, f, map[suggest.Chat]string{anas: group, bobs: group})
+			markTarget(t, f)
 			if tc.before != nil {
 				tc.before(f)
 			}

@@ -11,20 +11,22 @@ import (
 	"telephone.computer/shared/database"
 )
 
-// finishTimeout bounds FinishInvalidation, which the caller's cancellation cannot stop: the writer's wait, its transaction and up
-// to two checkpoints, each of which waits out control.db's busy timeout at most.
+// finishTimeout bounds FinishInvalidation, which the caller's cancellation cannot stop: the writer's wait, its
+// transaction and up to two checkpoints, each of which waits out control.db's busy timeout at most.
 const finishTimeout = 30 * time.Second
 
 // Invalidation is what one tenant change touches that the cache's rows may depend on: the memories of Chat, when
-// Memories is set; Messages of Chat as targets, as an edit or a delete of each does; and Replies, the messages of Chat
-// that a window's messages reply to, as targets only when one is flagged, since a real reply is shown before the
-// options (SU-2).
+// Memories is set, and Messages of Chat as targets: each edited, deleted, or replied to by a real reply, which is shown
+// before the options (SU-2). Only a flagged message is counted as a target, since options are made for flagged targets
+// alone, so no target_revs row is kept for a message no row can answer.
 type Invalidation struct {
 	Chat     Chat
 	Memories bool
 	Messages []string
-	Replies  []string
 }
+
+// IsEmpty reports whether inv touches nothing, and so needs neither BeginInvalidation nor FinishInvalidation.
+func (inv Invalidation) IsEmpty() bool { return !inv.Memories && len(inv.Messages) == 0 }
 
 // InvalidationInFlight is the chats and canonical targets BeginInvalidation counted in flight, each once: what its
 // FinishInvalidation takes, so nothing is resolved twice and the finish clears exactly the counts its begin set.
@@ -37,33 +39,33 @@ type InvalidationInFlight struct {
 func (inv InvalidationInFlight) IsEmpty() bool { return len(inv.chats) == 0 && len(inv.targets) == 0 }
 
 // BeginInvalidation, through tx, the control transaction committed before c's tenant transaction (RFC §7.6), moves the
-// epoch of each chat and target c touches and counts an invalidation of each in flight, so a row recorded before is
-// stale at once and Put writes none until FinishInvalidation. A chat never registered has no target. It returns what
-// it counted, which the caller's FinishInvalidation must take once the tenant transaction has ended, however it
-// ended.
+// epoch of each chat and flagged target c touches and counts an invalidation of each in flight, so a row recorded
+// before is stale at once and Put writes none until FinishInvalidation. A chat never registered has no target. It
+// returns what it counted, which the caller's FinishInvalidation must take once the tenant transaction has ended,
+// however it ended.
 func BeginInvalidation(ctx context.Context, tx *sql.Tx, c Invalidation) (InvalidationInFlight, error) {
 	var inv InvalidationInFlight
 	if c.Memories {
 		inv.chats = []Chat{c.Chat}
 	}
-	if len(c.Messages) > 0 || len(c.Replies) > 0 {
+	db := suggestdb.New(tx)
+	if len(c.Messages) > 0 {
 		canonical, ok, err := ReadCanonical(ctx, tx, c.Chat)
 		if err != nil {
 			return InvalidationInFlight{}, err
 		}
 		if ok {
-			flagged, err := ListReplyable(ctx, tx, c.Chat, c.Replies)
+			flagged, err := db.ListReplyable(ctx, suggestdb.ListReplyableParams{CanonicalID: canonical,
+				Messages: c.Messages})
 			if err != nil {
 				return InvalidationInFlight{}, err
 			}
-			messages := slices.Concat(c.Messages, flagged)
-			slices.Sort(messages)
-			for _, m := range slices.Compact(messages) {
+			slices.Sort(flagged)
+			for _, m := range slices.Compact(flagged) {
 				inv.targets = append(inv.targets, Target{Canonical: canonical, Message: m})
 			}
 		}
 	}
-	db := suggestdb.New(tx)
 	for _, chat := range inv.chats {
 		if err := db.BeginChat(ctx, suggestdb.BeginChatParams{OwnerID: chat.Owner, ChatKey: chat.Key}); err != nil {
 			return InvalidationInFlight{}, err
