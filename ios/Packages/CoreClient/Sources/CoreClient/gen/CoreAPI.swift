@@ -424,8 +424,9 @@ public protocol LifecycleService: Sendable {
     /// or connects that account for core/lifecycle's refreshFor when its network has no background sync, and nothing when
     /// it names none the core knows. A refresh, which has no doorbell, connects every account for core/lifecycle's
     /// refreshFor. It answers before the deadline, once no account is connected. In the foreground the connections are
-    /// live already, so it does nothing. Not built yet: registering push channels, so no doorbell names an account the
-    /// core knows; and answering only once no transaction is open.
+    /// live already, so it does nothing. A challenge doorbell, which answers the app's SetPushToken, only echoes its
+    /// challenge to our server, in any state and with or without a deadline, and connects nothing. Not built yet: a
+    /// doorbell finding the account it names; and answering only once no transaction is open.
     func wake(_ request: WakeRequest) async throws
     /// NetworkChanged reports the device's connectivity. Back online in the foreground, the core resets every connection
     /// at once, since a connection made on the old network is dead; offline, it waits for the next report.
