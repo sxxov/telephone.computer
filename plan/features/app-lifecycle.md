@@ -223,6 +223,29 @@ has `allowBackup="false"` and both backup rule files, held by `BackupRulesTest`.
   Android does not share the problem: Kotlin's generated client switches no dispatcher, and `GoCoreTransport.call`
   reaches `core.call` inside `suspendCancellableCoroutine`'s block, before any suspension. So slice 6 (V2-212) no
   longer waits on slice 3 and goes first, and iOS copies it.
+  Ruled (chief architect, 2026-12-14): accepted, with one change: the submit replaces `call`, so the transport has one
+  unary path. Proposal 0052 holds the one RFC sentence it changes, §5.5's "only awaiting an answer orders them".
+  - `CoreTransport`'s unary requirement becomes one non-`async` `submit(method, request)`. It hands the call to the
+    core before it returns, and returns a handle whose `async throws` answer the caller awaits.
+  - `call` goes as a requirement. `unary` awaits `submit`'s answer, so every service rides the one path, and a
+    transport implements one method rather than two that could disagree. The other two transports, `WireTests`' and
+    the benchmark's `StreamTransport`, convert in the same commit.
+  - `GoCoreTransport.submit` calls `ApiCore.call` on the caller's thread, with a sink that fulfils the handle. The
+    core's `Call` only copies the request, counts it (`countSentCall`, a short mutex) and starts a goroutine, so no
+    app thread waits on the core, as RFC §5.5 says.
+  - Codegen gives the lifecycle service alone non-`async` methods, all five of them, each returning that handle. It
+    tells the service apart as `tools/internal/scope` already does: no proto option, no name in codegen. Every other
+    service keeps its `async throws` methods over `unary`.
+  - `FakeLifecycleService` records each call in hand-off order when the method is called, before anything suspends,
+    and answers the handle from its closure. So a test holds an answer while it sees the hand-off.
+  - Rejected: marking the generated chain `nonisolated(nonsending)`. That keeps the hand-off on the caller's actor
+    only while no function on the way hops, which no type states. A synchronous method cannot suspend, so the
+    Done-when's "no suspension point between the adaptor's check and the transport's call" becomes the compiler's
+    to check.
+  - Kotlin keeps its suspend client, for the reason above.
+  - The runtime and codegen change is the contracts engineer's code, in its own commit before slice 3's adaptor; one
+    builder may carry both. Slice 3 then makes the probe's arrival-order assertion
+    (`docs/scratch/dispatch/handoff/V2-196.probe.swift`) its rule-2 test over the fake.
 
 - **V3-01 tooling and custody evidence (2026-12-05).** The generated `PlatformHost.timeZone()` signature is
   mandatory, but SwiftLint's `verb_name` flags its witness (`ios/Packages/Platform/Sources/Platform/DeviceHost.swift:62`
