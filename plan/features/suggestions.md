@@ -330,6 +330,90 @@ There is no conversation screen, so nothing draws them with data (`conversation`
     - Reasoning items are not replayed, and their effect is not isolated. Every answer that searched dropped one round
       of reasoning and still matched the run without a tool. Only 6 answers made two searches, so nothing is known
       beyond one.
+  - **Ruled (chief architect, 2026-12-14).** Run 2 goes ahead on these three rulings, and slice 3 carries them.
+    1. **Searching: (b).** An answer's first call offers `search_memories` with `tool_choice` "required". Every later
+       call is as now: the tool is offered, and then none once 20 searches have run. This holds for Generate and Ask
+       alike, which share one loop.
+       - Quality. Only (b) both makes the Space's memories reach every answer and keeps the query the model's own.
+         - Run 1's answers that searched, with queries the model wrote, scored at V2-376's level.
+         - The 12 context cases have no memories. All of them searched, found nothing, and scored as in V2-376's run
+           2: 11 the same and 1 higher, all near the beyond-bundle floor. So an empty search did not hurt them, and
+           that is all they show.
+         - Whether a search that shows unrelated memories misleads an answer is unmeasured. The eval's search is a
+           stand-in (`evals/pool.go`) that shows a case only its own memories. The 9 social cases and 7 of the 10 ask
+           cases have none, so their required search in run 2 shows nothing. Slice 15, on `server/search`, measures
+           retrieval and unrelated hits first.
+       - Latency. Each added call, with its search, adds about 1.2 s.
+         - In run 1, one-call answers ran p50 1.0 s, and two-call answers p50 2.3 s and p90 3.7 s.
+         - Adding 1.2 s to each of the 61 one-call answers gives p50 2.24 s and p90 3.74 s, against 2.10 s and
+           3.67 s now. 84 of the 145 answers already made two calls or more.
+         - Proof item 1 allows 60 s.
+         - Ask feels it most. Its ten answers in run 1 each made one call, at about 1.0 s, and required they take
+           about 2.2 s, on the path where typing regenerates the options after a pause. I accept that. Ask's words
+           often name a fact the memories hold, and a separate rule for Ask would be a second path to keep.
+       - Cost. The required call costs about 70 to 85 micro-USD, not 40.
+         - One-call answers averaged 69 (leaving out `en-ask-04`'s 1,048), and two-call answers 152.
+         - That is about 35 more a case, near 160 against `cost_per_case`'s bar of 427.
+       - What it makes impossible:
+         - an answer that the Space's memories never reached;
+         - a one-call answer;
+         - an answer counted as five messages: every answer now counts at least six (the Owner line on it asks);
+         - a cache row with no memory dependency, unless its search shows none. A row depends on every memory shown,
+           cited or not (0046), so an edit or delete of a shown memory now invalidates options that never used it.
+           Slice 15's run on `server/search` measures what that costs. An answer can still show nothing, so the
+           start's read of the target's flag and rev (change 1 of the last "Chief architect:" line's ruling) is still
+           needed.
+       - Not (a). The prompt already says to search before calling something unknown, and 34 of the 100 targets
+         that end in a question mark still did not search. A prompt only asks, while (b) guarantees, and only one
+         paid run is left.
+       - Not (c). It would save about 1 s at p50, and only on answers that its one search settles. Against that:
+         - it is "one search before each answer", which SU-4 records the owner chose against (2026-12-09), so only
+           the owner can reopen it;
+         - its first query is the target's raw words, never the model's, so in a large Space a target such as "ok
+           see you then" brings back BM25 noise;
+         - a model handed results is even less likely to search again, which is the failure run 1 measured;
+         - whether a search the model never asked for counts reopens BI-4's "per tool-call";
+         - it adds a second way for memories to reach the model.
+       - Build:
+         - `llm.SearchOffer` gains `SearchRequired`, which lists the tool with `tool_choice` "required"
+           (`responses.go`).
+         - `readSearchCalls` accepts calls under it. A required call answered with options is invalid output
+           (`tool_call`), and it ends the answer as any failed call does.
+         - `WriteOptions` offers `SearchRequired` on the first call alone.
+         - The prompt does not change, so run 2 runs prompt 876619ac2397 and measures this change alone.
+         - RFC §7.5 and §7.11 change in slice 3's commit, in proposal 0047's amendment's words.
+       - Undo: the first call offers the tool as later calls do, `SearchRequired` goes, and 0047's two passages go
+         back.
+    2. **Proposal 0054 (proposed as 0053, renumbered because main took 0053): accepted, with one amendment.**
+       - A depguard rule, `api-bounds`, lets only `server/llm/max.go` name `shared/gen/api/v1` in the content path,
+         as 0024's `tenant-queries` rule does for `match.go`. It landed in the ruling's commit.
+       - The rename to `RefLengthMax` stands, because the model's refs are not API ids.
+       - The security engineer's half is pending. They read 0054 in this branch's high-risk review, before the merge.
+    3. **v1 (the custodian, 2026-12-14): option (1).** v1 stays frozen, and no v1 file changes.
+       - The ask cases go in `evals/datasets/generate_suggestion/ask/<lang>.jsonl`, which v1 never opens.
+         - v1 reads only `datasets/<task>/<lang>.jsonl` (`scripts/eval-datasets.ts`).
+         - The Go loader reads both sets, and its digest covers both.
+       - `cited` and `ask_used` go in `evals/thresholds.added.json`.
+         - The file has `thresholds.json`'s shape. The Go gate reads both files, and a metric named in both is an
+           error. V5-03 folds it into `thresholds.json` when v1's eval scripts retire.
+         - They stay out of `thresholds.json` because v1's suggestion dry run, which passes on main, requires its own
+           metrics to equal that file's `generate_suggestion` keys (`tests/scripts/eval.e2e.test.ts`).
+         - `recall_search`'s new rationale stays in `thresholds.json`, since v1 reads a rationale only as text.
+       - The baseline is re-recorded in `evals/baselines/generate_suggestion.json`, in v1's shape, with v1's keys
+         and no more. v1's parser rejects any key it does not declare, except under `metrics`
+         (`scripts/eval-thresholds.ts`, `RecordedBaseline`). So `cited` and `ask_used` may be recorded under
+         `metrics`, but searches per answer and answer time go only in the commit body.
+         - v1's suggestion dry run, which passes on main, survives the new baseline. Run with the fake on this
+           branch, every metric it asserts as passing scores 1, which no threshold of at most 1 − tolerance can fail.
+           The ones it asserts as failing (context_used 0, recall_search 0.083, recall_used 0) sit below floors
+           that no baseline lowers. The new digest only adds v1's "dataset changed" note.
+         - It does give `eval-thresholds.unit.test.ts`'s baseline test, already red on main for `calendar`, a
+           second cause: 145 cases against its 135, and metric names `thresholds.json` lacks. v1 takes no test
+           edits, so that test stays red until V5-03 retires v1's eval tests. V5-03 clears both causes.
+       - The check is that `bun tc gate` reports the same failures as main, by name, and no more: knip, and the two
+         tests on `calendar`, which are the e2e extraction dry run and the thresholds unit test's baseline test.
+         - If any other v1 test fails, stop and write it here.
+         - Main's failures are not this branch's concern.
 - **Slice 2's paid run misses judge_best and judge_mean, and the beyond-bundle cases explain it** (memory-ai-engineer,
   V2-376, 2026-12-10; branch t3/v2-376-the-suggestion-prompt-s-go-port-meets-v1, commit 791faab9d).
   - Run 20261209T165650Z (gpt-6-luna, prompt 72326086a663, dataset b89c6c6cd6bb, 135 cases). It passes schema 1,
@@ -729,6 +813,8 @@ Owner: When a Space's month is spent, who sees Upgrade in the reply sheet? Only 
 
 Owner (chief architect, 2026-12-14): Take a Space whose payment has lapsed. One member unassigns their copy of a group chat, and other members still have that group assigned. What happens to reply options written from the first member's copy? (a) They go for everyone, since "unassigning revokes access at once" (C12). Phones that already hold them keep showing them (SP-8), but a phone that holds none gets none, and nothing makes new ones until an upgrade. (b) They stay for the members whose own copy is still assigned, because those members hold the group's messages themselves. Undoing either: the grant checks the reader's copy of the target's chat instead of the asker's, one function in `server/suggest`. I recommend (a). Meanwhile (a) (proposal 0049, ruling 1; slice 9).
 
+Owner (chief architect, 2026-12-14): Every generation and every Ask now searches the Space's memories at least once (What is wrong, "Slice 3's first paid run misses", ruling 1). Under BI-4 each therefore counts at least six messages, never five. In run 1, 61 of 145 answers would have counted five, and the mean count rises from about 5.6 to at least 6. (a) Keep it: every search counts, the required one too. (b) The required first search counts nothing, so an answer counts five plus the searches after it. Undoing either is one line in slice 24's count. I recommend (a). Meanwhile (a).
+
 Security engineer: The cache's security conditions after the grant check (slice 20, V2-374). (1) Condition 4 of the V2-19b ruling (main checkout, `docs/scratch/review-2026-11-21/V2-19b.security.ruling`; not in git) says no handler reads the cache until `access_epoch` moves on every assignment, membership and entitlement change; the ruled design deletes `access_epoch` and has `Find` and `Put` decide grants in their own transaction. Its new words, or why it stands. (2) The erasure question that ruling left open: I propose that erasure deletes the erased owner's dependent cache rows, then their `chat_epochs` rows, in one control transaction before the tenant file goes; `target_revs` hold no owner id after slice 5; an owner id is never reused, and the grant check refuses a racing `Put` for an erased owner's chats. (3) T7's "which member's memory": an option carries `memory_ids` only, and the Sources sheet reads them through `MemoryService` under authz. Meanwhile slices 1 to 6 go on, and slice 7 waits.
   Ruled (security engineer, 2026-12-09):
   1. **Condition 4 (C12/T11).** No handler may read the cache until `suggest.Find` and `suggest.Put` enforce the
@@ -933,21 +1019,39 @@ reason under it. The numbers are names other files cite, so they never change; t
      answer (slice 8). The gateway admits only refs the answer showed, at most `SuggestionOption_MemoryIdsMaxItems` an
      option, as `server/llm/admit.go` admits extraction's source refs, and drops the rest. `ingest.WriteOptions`
      (slice 8) maps them to memory ids.
+   - Searching (ruled 2026-12-14 under What is wrong, "Slice 3's first paid run misses", ruling 1):
+     - An answer's first call offers `search_memories` with `tool_choice` "required" (`llm.SearchRequired`), for
+       Generate and Ask. Later calls are as slice 8 built them.
+     - A required call answered with options is invalid output.
+     - The prompt does not change.
+     - RFC §7.5 and §7.11 change in this slice's commit, in the words of proposal 0047's amendment.
    - The eval runner offers the task's `search_memories` tool and answers each search from the case's own memories,
      ranked by the runner's cosine, so a case's searches and cost vary as the product's do. It records searches per
      answer, the answer's time, and the cost per case beside slice 2's, which had no tool. A case that never searches
      yet needs a recall fact fails `context_used`.
    - Input: an optional `ask`, the asker's words, quoted as data, with one sentence in the prompt on what it is for;
      `WriteOptions` takes it.
-   - Dataset: new cases go in the existing files, so the digest moves and the baseline is re-recorded. Then run `bun
-     tc gate`; if v1's scripts refuse the new digest, stop and say so here. The new cases are:
+   - Dataset (ruling 3, the custodian's): the new cases go in `evals/datasets/generate_suggestion/ask/<lang>.jsonl`,
+     files v1 does not read. The Go loader reads both sets, so the digest moves and the baseline is re-recorded, in
+     v1's shape with v1's keys alone. The new cases are:
      - `ask` cases in all three languages, from `refine_suggestion`'s instructions without their drafts;
      - an injection case inside `ask`.
-   - A new metric, `cited`: the share of options stating a recall fact that cite that fact's memory. It gets a
-     threshold, with its rationale written as the others are.
+     Then `bun tc gate` must report the same failures as main and no more. If another fails, stop and say so here. No
+     v1 file changes.
+   - A new metric, `cited`: the share of options stating a recall fact that cite that fact's memory. It and
+     `ask_used` get thresholds in `evals/thresholds.added.json`, which v1 does not read, with rationales written as
+     the others are.
    - The re-recording is a paid run under slice 2's cap.
-   - Done when every existing metric stays within tolerance of slice 2's run, `cited` and the ask cases meet their
-     thresholds, and the baseline and its cost are recorded.
+   - Done when:
+     - unit tests over the OpenAI stub show that the first call sends `tool_choice` "required" and later calls do not,
+       and that a required call answered with options fails;
+     - in the run, every answer that ended in options made at least one search;
+     - every existing metric stays within tolerance of slice 2's run, by the bars written before run 1 (main checkout,
+       `docs/scratch/dispatch/V2-380-pass-bars.md`), and `cited` and the ask cases meet their thresholds;
+     - the baseline and its cost are recorded;
+     - the commit body gives the judge scores of the 9 social cases and the 10 ask cases against run 1's, since those
+       cases now search without needing to.
+     If run 2 misses a bar, there is no third run. Its numbers go under What is wrong for a new ruling.
    - Must not: add a second prompt for Ask, or a refine task.
    - Needs slices 2 and 8.
 4. **The API's suggestion schema.** **V2-371**, contracts-engineer. One commit; contracts. Normal.

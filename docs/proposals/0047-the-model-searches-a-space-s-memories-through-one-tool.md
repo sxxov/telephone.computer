@@ -1,9 +1,10 @@
 # 0047 · The model searches a Space's memories through one tool
 
-**Status.** Accepted by the chief architect on 2026-12-14. It holds the RFC words of the ruling under
-`plan/features/suggestions.md`'s last "Chief architect:" line, so builders copy them and do not reword them. **Author.**
-Chief architect, ruling that line for the memory outcome (proposal 0043). **Tickets.** V2-377 (slice 8), V2-19
-(slice 9) and V2-382 (slice 10).
+**Status.** Accepted by the chief architect on 2026-12-14, and amended the same day (see "Amendment: every answer
+searches at least once"). It holds the RFC words of the ruling under `plan/features/suggestions.md`'s last "Chief
+architect:" line, so builders copy them and do not reword them. **Author.** Chief architect, ruling that line for the
+memory outcome (proposal 0043). **Tickets.** V2-377 (slice 8), V2-19 (slice 9), V2-382 (slice 10) and, for the
+amendment, V2-380 (slice 3).
 
 ## Problem
 
@@ -69,7 +70,37 @@ tokenization);". "reranked exactly by vector" becomes "reranked exactly by the q
 
 Slice 9 lands after V2-381 and slice 8 does not need it. So §7.6 is edited once, over V2-381's words.
 
+## Amendment: every answer searches at least once
+
+Chief architect, 2026-12-14. The ruling and its evidence are under `plan/features/suggestions.md`, What is wrong,
+"Slice 3's first paid run misses".
+
+Slice 3's first paid run (20261213T203455Z) measured the loop as built: 61 of 145 answers wrote options without
+searching. The memory cases among them lost 0.47 on judge_best, while the answers that searched scored at V2-376's
+level. So an answer's first call offers `search_memories` with `tool_choice` "required", and every later call is as
+before.
+
+Unchanged: the tool, the loop, the bound of 20 and the count's rule. An answer now makes 1 to 20 searches over 2 to 21
+calls, so it counts at least six messages (BI-4).
+
+### In slice 3's commit (V2-380)
+
+§7.5, "Space memories": the bullet's first sentence becomes the following. Its sub-bullets, as proposal 0049 left
+them, are unchanged.
+
+> - **Space memories.** While writing options or answering Ask, the model searches the Space's memories on the server
+>   through one tool, `search_memories(query)`: an answer's first call must search, and later calls search as often as
+>   the model needs (SU-4). The device is asked nothing more.
+
+§7.11, the row "Suggestion miss or Ask", its v3 column:
+
+> 1 request: 1 control read, then 1 to 20 searches (each 1 control read and N local file reads) between 2 and 21 LLM
+> calls, then 1 conditional write
+
 ## Cost to undo
 
 Restore the five passages above, and go back to one search before the call: the line's own undo. No wire field
 changes. The comments on `GenerateResponse` and `AskResponse` go back to one cause of "none".
+
+To undo the amendment alone, the first call offers the tool as later calls do, and the two passages get back the words
+they had before slice 3's commit.
