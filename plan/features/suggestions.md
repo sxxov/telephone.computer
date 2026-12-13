@@ -489,8 +489,8 @@ There is no conversation screen, so nothing draws them with data (`conversation`
     at an answer's start.
   - Ruled with changes (chief architect, 2026-12-14, under the last "Chief architect:" line): an answer's start reads
     the target's flag and rev, ingest embeds each query, the `Search` closure asks authz once a search, and an answer
-    leaves the server only as the cache holds it. Where this bullet and the ruling differ, the ruling holds. Slices
-    3, 8, 9 and 10 carry it, and their ticket bodies are rewritten to it.
+    leaves the server only as the cache holds it. Where this bullet and the ruling differ, the ruling holds. Proposal
+    0047 holds its RFC words. Slices 3, 8, 9, 10, 24 and 25 carry it, and their ticket bodies are rewritten to it.
 - **A spent month stops Generate and Ask** (owner, 2026-12-09; BI-4, C134).
   - `server/reply` refuses `Generate`, `Ask` and the eager run at an answer's start once the asked Space's month is
     spent, by admission's period and count in one read, with memorising's quota code and the period's end. `Get`
@@ -676,41 +676,44 @@ Chief architect: RFC §7.5's Context paragraph and the retired C32. The owner ru
      (RFC §7.6 as V2-381 words it). A grant held for the whole answer would cache a decision. Later searches would still
      show the model the memories of a chat unshared mid-answer, and `Put`'s check refuses only Generate's row: Ask
      writes none. The cost is bounded. V2-381 measured the granted-set form at 42 to 64 ms (100 members with Select All,
-     20,000 chats; `8b9152a9e`), on control.db's readers, which never wait on its writer: about 1.3 s of an answer of 20
-     searches in the largest Space. `server/ingest` embeds each query, as it embeds a window for `ContextFn`, and
-     `Search` takes the words and the vector. So `search.Query` keeps its fields, and search embeds nothing.
-  4. **An answer leaves only as the cache holds it.** An answer ends in one control write: its count, five plus one for
-     each search run, whether or not it wrote options (BI-4), and for a generation `Put`. Each caller of a generation,
-     the first and every joiner, then answers what `Find` answers it, so a refused `Put` answers none, and the phone
-     draws a plain bubble until its next open (slice 13). Ask's end write runs `Put`'s check over Ask's own entry: the
-     grant to the asker of every chat shown, the start's rev, the first-read epochs, and no mark. Ask answers no options
-     when it fails. `server/suggest` exports that check for both (rule of two). Otherwise a refused write would still
-     hand the phone options citing a deleted memory (C10) or an unshared chat (C12), which no `Get` repeats (proof items
-     2 and 6). Slice 15 records how often `Put` refuses, beside the searches per answer. A retry inside the run comes
-     only if that number asks for it.
+     20,000 chats; `8b9152a9e`): about 1.3 s of an answer of 20 searches in the largest Space. The reads run on
+     control.db's readers (`File.Read`), so they never wait on its writer. But each one holds the WAL while it runs, so a
+     revocation's or a delete's truncation meets more readers. Erase's one more `Checkpoint` absorbs that, and the
+     NotScrubbed line counts what it does not. `server/ingest` embeds each query, as it embeds a window for
+     `ContextFn`, and `Search` takes the words and the vector. So `search.Query` keeps its fields, and search embeds
+     nothing.
+  4. **An answer leaves only as the cache holds it.** An answer ends in one control transaction: for a generation,
+     `Put`; for an Ask, `Put`'s check over Ask's own entry (the grant to the asker of every chat shown, the start's rev,
+     the first-read epochs, and no mark). Slice 24 adds the count to that transaction (five plus one for each search
+     run), whether or not it wrote options (BI-4). Each caller of a generation, the first and every joiner, then
+     answers what `Find` answers it. So a refused `Put` answers none, and the phone draws a plain bubble until its next
+     open (slice 13). Ask answers no options when its check fails. `server/suggest` exports the check for both (rule
+     of two). Otherwise a refused write would still hand the phone options citing a deleted memory (C10) or an
+     unshared chat (C12), which no `Get` repeats (proof items 2 and 6). `GenerateResponse`'s and `AskResponse`'s
+     comments then name this second cause of none, in slice 9's schema commit. A refused `Put` logs one constant line
+     with no id, so the stand and production show how often the cache refuses an answer: an eval run races nothing. A
+     retry inside the run comes only if that number asks for it.
   5. **The bound and the wire.** A round's tool calls past the 20th run no search, count nothing, and are answered that
      the searches are spent; the call after offers no tool. A memory that a later search shows again keeps its first
      ref. An option cites at most `SuggestionOption_MemoryIdsMaxItems` refs (the generated bound), and slice 3's
      admission drops the rest, as it drops refs the answer did not show.
-  RFC, classified. **Named by the line, in slice 8's commit:**
-  - §7.5's Context paragraph gains the tool: one `search_memories` tool; ingest runs the loop and embeds each query; at
-    most 20 searches; refs numbered across the answer; the start's read and the end's write; and an answer leaves only
-    as the cache holds it.
-  - The line's "§7.4's task registry line" is §7.5's "Kept verbatim" list (`rfc-v3.md`, lines 1031 to 1033).
-    `generate_suggestion`'s prompt swaps v1's paragraph on device tools for one on its tool, and the task offers the
-    tool.
-  - §7.5's Retrieval bullet, under the line's item (6): BM25 matches the terms of the model's query, and the rerank
-    uses its embedding.
-  **Covered by 0046's ruling, in slice 9's commit, against V2-381's words.** Slice 8 needs no slice 7 but slice 9
-  does, so §7.6 is edited once. Its conditional write gains: "An answer of several searches carries the `target_rev`
-  its start read and, for each chat, the epoch read by the first search granted it, so a change between two searches
-  refuses the write. The grant is decided at the write over every chat a memory shown came from."
-  **Neither, and unchanged:**
-  - §7.4's hardening option. Its search step now runs once a search and crosses the pipe as `ContextFn`'s query does.
-    That paragraph leaves the binding to the security engineer when the option is built.
-  - §2.1's T7. Search results are quoted as data, as memories are, and SU-4 bounds the searches.
-  So no proposal is needed. Slices 3, 8 and 9 are unblocked and carry this, and slice 10 carries change 4's Ask half.
-  Slices 9 and 10 go to the security engineer for custody review (change 4). Undo: as the line says.
+  RFC, classified. Proposal 0047 holds the words, and builders copy them:
+  - **Named by the line, in slice 8's commit.** §7.5 gains a "Space memories" bullet after Context, carrying changes 1
+    and 4 with the loop. The line's "§7.4's task registry line" is §7.5's "Kept verbatim" list (`rfc-v3.md`, lines
+    1031 to 1033). §7.5's Retrieval bullet follows the line's item (6).
+  - **Covered by 0046's ruling, in slice 9's commit.** §7.6's conditional write gains change 2, written over V2-381's
+    words. Slice 8 needs no slice 7 but slice 9 does, so §7.6 is edited once.
+  - **Named by neither, in slice 8's commit, hence 0047.** §7.11's row "Suggestion miss or Ask" claims one LLM call
+    and becomes up to 21 calls and 20 searches.
+  - **Unchanged.** §7.4's hardening option: its search step now runs once a search, and crosses the pipe as
+    `ContextFn`'s query does; that paragraph leaves the binding to the security engineer. §2.1's T7: search results
+    are quoted as data, as memories are, and SU-4 bounds the searches.
+  - **Also checked and unchanged.** §7.3's interactive calls (60 s deadline, single-flight), §7.8, and §7.9's
+    `SuggestionService` row.
+  Slices 3, 8 and 9 are unblocked and carry this. Slice 10 carries change 4's Ask half, slice 25 the month in the
+  start's read, and slice 24 the count in the end's transaction. Change 2 rests on V2-381's `Put` deciding the grant
+  over the dependency chats: if its security review changes that form, change 2 reopens. Slices 9 and 10 go to the
+  security engineer for custody review (change 4). Undo: as the line says.
 
 ## Slices
 
@@ -921,9 +924,8 @@ reason under it. The numbers are names other files cite, so they never change; t
    - Needs slices 6 and 20, and V2-149.
 8. **The model searches, in a loop ingest runs.** **V2-377**, memory-ai-engineer. High: content path.
    - Gateway: `llm.GenerateSuggestion` offers one function tool, `search_memories(query)`, closed schema, query
-     bounded; one paragraph of the prompt says what it is for and that its results are data. RFC §7.5 changes in this
-     slice's commit as the ruling under the last "Chief architect:" line classifies it: the Context paragraph, the
-     "Kept verbatim" list and the Retrieval bullet. §7.6 is slice 9's.
+     bounded; one paragraph of the prompt says what it is for and that its results are data. RFC §7.5 and §7.11
+     change in this slice's commit in proposal 0047's words; §7.6 is slice 9's.
    - New `server/ingest/suggest.go`, pure as `RunPipeline` is, with
      `WriteOptions(ctx, models, Target, Search, ask) (Written, error)`. `Search` is a function value from the model's
      query (`sensitive.Text`) and its embedding to `[]Evidence`; `WriteOptions` embeds each query, as `RunPipeline`
@@ -969,9 +971,11 @@ reason under it. The numbers are names other files cite, so they never change; t
          dependency, and each option's cited ids (slice 24 adds the count to the same write).
        - It runs detached with its own deadline, single-flight on (Space, canonical target, `target_rev`), so a retry
          or a second member joins the run. Each caller, the first and every joiner, then answers what `suggest.Find`
-         answers it, so a refused `Put` answers no options.
+         answers it, so a refused `Put` answers no options. A refused `Put` logs one constant line with no id.
+   - A schema commit first: `GenerateResponse`'s and `AskResponse`'s comments say an answer is also none when a
+     change raced it.
    - Option text leaves through V2-347's generated setter. Each model call writes its usage record.
-   - RFC §7.6's conditional write changes in this slice's commit, against V2-381's words, as the ruling quotes it.
+   - RFC §7.6's conditional write changes in this slice's commit, over V2-381's words, in proposal 0047's words.
    - Done when flow tests over the OpenAI stub show a miss then a hit, two members joining one run, another member's
      flag answered by `Get`, a refusal for an unassigned chat, an unflagged target refused before any model call, one
      race test per §7.6 trigger, an invalidation and an unassign between two searches of one answer each writing no
@@ -982,10 +986,10 @@ reason under it. The numbers are names other files cite, so they never change; t
 10. **Ask is served.** **V2-382**, server-engineer. High.
     - `server/reply`'s `Ask`: slice 9's path with `ask` set, single-flight on the asker and the words' digest, and
       never `suggest.Put`.
-    - Its end write runs `Put`'s check over Ask's own entry (the grant to the asker of every chat shown, the start's
-      rev, the first-read epochs, no mark), and Ask answers no options when it fails (the ruling under the last
-      "Chief architect:" line, change 4). A preparatory commit exports that check from `server/suggest` for `Put`
-      and Ask both (rule of two).
+    - It ends in one control transaction that runs `Put`'s check over Ask's own entry (the grant to the asker of every
+      chat shown, the start's rev, the first-read epochs, no mark), and Ask answers no options when it fails (the
+      ruling under the last "Chief architect:" line, change 4). Slice 24 adds Ask's count to that transaction. A
+      preparatory commit exports the check from `server/suggest` for `Put` and Ask both (rule of two).
     - Done when a flow test shows Ask's options reaching only the asker, with no cache row and no log of the words,
       and an unassign between two of Ask's searches answering no option.
     - Needs slice 9.
@@ -1054,8 +1058,8 @@ reason under it. The numbers are names other files cite, so they never change; t
     - Needs slices 10 and 13, and V2-239.
 15. **Quality and cost on the real path.** **V2-386**, memory-ai-engineer. High: a paid run over `server/search`.
     - Run slice 9's generation path over the eval cases' memories through `server/search`, not the runner's cosine.
-    - Record recall_search, the share of hits from each candidate source, the searches per answer, how often `Put`
-      refuses an answer, and the cost per suggestion on slice 26's model in the commit body. If the people source adds nothing, delete it here.
+    - Record recall_search, the share of hits from each candidate source, the searches per answer and the cost per
+      suggestion on slice 26's model in the commit body. If the people source adds nothing, delete it here.
     - The run is paid, under slice 2's cap.
     - Done when the numbers are recorded and any deletion's tests pass.
     - Needs slices 9 and 26.
@@ -1172,7 +1176,8 @@ reason under it. The numbers are names other files cite, so they never change; t
       `add-test`, failing test first. Rule of two: `server/reply` is the second reader, so a preparatory commit moves
       the read and the refusal to `server/billing`, beside slice 24's period.
     - At an answer's start, before any model call, `Generate`, `Ask` and the eager run read the asked Space's month
-      once; spent, `Generate` and `Ask` answer memorising's quota code with the time to the period's end, and the
+      once, in the start's control read that slice 9 opens (the ruling under the last "Chief architect:" line,
+      change 1); spent, `Generate` and `Ask` answer memorising's quota code with the time to the period's end, and the
       eager run starts nothing. An answer already started finishes and is counted (SU-4). `Get` never checks.
     - A liminal Space (never paid, or lapsed) is refused by authz's paid decision as built; tests hold it.
     - Done when flow tests show, at a spent month: `Generate` and `Ask` refused with the period's end, the eager run
