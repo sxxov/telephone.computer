@@ -24,7 +24,7 @@ struct RouteStack: View {
     private func drawRoute(_ route: Route) -> some View {
         switch route {
         case .chats:
-            ChatsScreen(core: core)
+            ChatsScreen(core: core) { path.append(.link) }
         case .conversation(let conversation):
             ConversationScreen(core: core, chatKey: conversation.chatKey)
         case .link:

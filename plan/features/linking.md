@@ -156,19 +156,22 @@ now links a second account by pairing code (6ad3027ed), which the two-account te
 - **Slice 9 cannot wait on V3-07's screen recipe.** V3-07 `needs: V3-03` and takes this link flow as `add-screen`'s
   multi-step reference, so waiting on it is a cycle. Slice 9 is V3-03, built to RFC §6.3 with Chats as the nearest
   screen. V3-07 then writes the recipe from it. Slice 12 uses the recipe if it has landed by then.
-- **Slice 9 (V3-03) is built on both apps, but nothing on a device reaches it yet** (ftue-growth-specialist,
-  2026-12-13).
+- **Slice 9 (V3-03) is built on both apps, and the journeys reach its first step** (ftue-growth-specialist,
+  2026-12-13 and 14).
   - Built: `ios/Packages/Features/Linking/` and `android/feature/linking/`, each with Networks and the link flow on
     `first-run`'s flow page, and the routes `Route.Link` (`/link`) and `Route.LinkFlow` (`/link/{flow_key}`), wired in
     both apps' `RouteStack`. The model and its nine tests run over the generated fake on each app.
-  - No conforming screen pushes `Route.Link`. Chats has no entry, Settings is not built (V2-366, V2-368), first
-    run's Link apps takes these screens from its caller (V2-477) and only the root shows it (V2-483), and neither
-    app handles deep links. So `test:ios-journey` and `test:android-journey` still stop at Chats. Not built, since
-    each works around the path: a debug route, a launch argument that opens `/link`, a preview host.
-  - Decision (owner): (a) Chats' empty state, with no linked account, offers "Link a chat app", which pushes
-    `Route.Link` (the design system's EmptyState board already samples "No chats yet"); or (b) the journeys reach
-    linking only through first run's root (V2-483) or Settings. Mine: (a), since it is the first thing a person
-    without an account sees, and it lets the journeys prove the first link screen now.
+  - The entry, built as the default until the owner rules: Chats with no chat at all, once the core's first update
+    says so, shows "No chats yet" with "Link a chat app", which pushes `Route.Link`. A Chats with rows never shows
+    it. `LinkJourney` on each app goes there on a fresh install signed out, opens WhatsApp's first step from the real
+    core (it asks for the phone number), and comes back to the empty Chats with Back twice: the step, which cancels
+    the link, then Networks. `test:ios-journey` and `test:android-journey` run it on its own fresh install before
+    the seeded journeys.
+  - Decision (owner, open): (a) Chats' empty state offers "Link a chat app" (built, above); or (b) the journeys reach
+    linking only through first run's root (V2-483) or Settings (V2-366, V2-368), and Chats' empty state loses its
+    action. Mine: (a), since it is the first thing a person without an account sees. Overturning it is one action on
+    each app, and `LinkJourney` then starts from the new entry. The empty state shows for an account linked with no
+    chat yet too, which slice 10's import row may change.
   - **The phone field has no country picker.** The slice asks for one that starts at +60, but neither app has a
     list of countries and their dial codes (no libphonenumber, no generated list), and the core API must not change.
     Built: an editable dial code before the number, starting at +60 (CN-1), sent as the code followed by the
@@ -182,15 +185,21 @@ now links a second account by pairing code (6ad3027ed), which the two-account te
     under the words. The waits that do take time (Starting, Asking) wait in the primary button.
   - Every wait's way out is Back: the navigation bar's on iOS, and the system's on Android, where no screen in the
     app draws a back arrow yet. Leaving calls CancelLink.
-  - **iOS L3 flakes on the link screens' glass primary** (blocks the gate until fixed). In each clean run a few of
-    these images differ from their reference by about one step a channel along the Liquid Glass primary's rim:
-    NumberRefused and Networks Failed in any variant, and once Complete at the largest text. The other link screens
-    and every board held. Measured in the snapshot window with its animation clock stopped: settled captures of
-    NumberRefused gave two images (3 and 5 of 8 mounts). Waiting a frame a turn made the settled ones agree (8 of 8)
-    but not a full run, and two seconds later they still alternate. So the glass keeps drawing over real time, and
-    `ScreenSnapshotTests`' rule (three equal turns) cannot hold it. No precision was lowered and no retry added. For
-    the iOS engineer: how the screen snapshots should capture a glass control, since these are the first feature
-    screens with one.
+  - **iOS L3 flaked on the link screens' glass primary; fixed in the screen snapshots' capture** (2026-12-14).
+    - Cause, measured on the Simulator (`docs/scratch/evidence/outcome-link-screens/glass-probe/`): a Liquid Glass
+      control draws a first image, its rim a step off, for about a third of a second after the first capture, then its
+      settled one. That held on every glass screen and on a bare `.glassProminent` button, so it is the glass, not
+      the page. `ScreenSnapshotTests` took an image as settled after four equal captures. Fast turns caught the first
+      image four times in a row, and the old rule returned it in 7 to 55% of mounts at turn gaps of 0 and 40 ms. It
+      never did at 150 ms or 1.5 s. Two committed references were that first image: Complete in light and the
+      conversation's ShortChat in light.
+    - The glass also draws a rare third image, one capture at a time, off by one a channel at the capsule's left end.
+      No capture rule that waits for stillness returned it, across 950 mounts.
+    - Fix: a screen counts as settled once its drawing holds for three turns and for a second, within a 30-second
+      limit, so neither a fast host nor a slow one takes the first image. Across 370 mounts at five turn gaps (0 to
+      1,500 ms), every capture of the failing screens returned the same bytes as its reference. No precision was
+      lowered, no image excluded and no retry added. The two references above were re-recorded to their settled
+      image.
   - The code's Copy is local to the phone on iOS (`localOnly`, never Handoff) and marked sensitive on Android 13 and
     later, so no clipboard preview or keyboard suggestion shows it.
   - Copy, mine under NF-6 until the owner words it: Networks "Link a Chat App" and "Pick an app you chat on. Its

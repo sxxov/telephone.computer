@@ -107,6 +107,7 @@ fun RouteStackDisplay(
                         ChatsScreen(
                             viewModel { ChatsViewModel(core) },
                             onOpen = { chatKey -> stack.push(Route.Conversation(chatKey)) },
+                            onLink = { stack.push(Route.Link) },
                         )
                     }
 

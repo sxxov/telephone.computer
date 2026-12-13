@@ -40,6 +40,7 @@ struct CatalogueScreen: Identifiable {
         CatalogueScreen("LinkFlowScreen", "Unsupported", LinkFlowScreenUnsupported()),
         CatalogueScreen("LinkFlowScreen", "Failed", LinkFlowScreenFailed()),
         CatalogueScreen("LinkFlowScreen", "Complete", LinkFlowScreenComplete()),
+        CatalogueScreen("InboxList", "Empty", InboxListEmpty()),
         CatalogueScreen("InboxList", "TwoChats", InboxListTwoChats()),
         CatalogueScreen("InboxList", "Failed", InboxListFailed()),
         CatalogueScreen("ConversationScreen", "Waiting", ConversationScreenWaiting()),

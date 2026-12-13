@@ -2,4 +2,7 @@
 <resources>
     <string name="chats_title">Chats</string>
     <string name="chats_stopped">Chats stopped updating</string>
+    <string name="chats_empty_title">No chats yet</string>
+    <string name="chats_empty_message">Link a chat app, and its chats show up here.</string>
+    <string name="chats_link">Link a chat app</string>
 </resources>

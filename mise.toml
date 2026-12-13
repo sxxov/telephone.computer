@@ -91,6 +91,7 @@ iphone_id = "computer.telephone.messenger.v3"
 iphone_product = ".build/ios-device/Build/Products/Debug-iphoneos/Telephone.app"
 # The iOS app as dev:ios-journey builds it with its journeys, whose server tools/cmd/https reads.
 ios_journey_product = ".build/ios-journey/Build/Products/Debug-iphonesimulator/Telephone.app/Info.plist"
+ios_journey_app = ".build/ios-journey/Build/Products/Debug-iphonesimulator/Telephone.app"
 # The Simulator every iOS test task runs on.
 ios_simulator = "-simulator 'iPhone 17'"
 
@@ -384,15 +385,20 @@ run = [
   "curl -fsS -o /dev/null http://localhost:$DEV_SERVER_PORT/healthz",
   "rm -f {{vars.ios_journey_product}} .build/ios-journey/Build/Products/*.xctestrun && go run ./tools/cmd/seed key server/.dev/dev-sign-in-key && TELEPHONE_DEV_SIGN_IN_KEY=$(cat<server/.dev/dev-sign-in-key) go run ./tools/cmd/heavy xcodebuild build-for-testing -quiet -project ios/Telephone.xcodeproj -scheme Telephone -destination 'generic/platform=iOS Simulator' -derivedDataPath .build/ios-journey TELEPHONE_SERVER=$TELEPHONE_SERVER && go run ./tools/cmd/https -dev {{vars.ios_journey_product}}",
   "xcrun simctl bootstatus ${IOS_SIMULATOR_UDID:?the Simulator UDID} -b",
-  "xcrun simctl install $IOS_SIMULATOR_UDID .build/ios-journey/Build/Products/Debug-iphonesimulator/Telephone.app",
+  "xcrun simctl install $IOS_SIMULATOR_UDID {{vars.ios_journey_app}}",
 ]
 
+# The link journey starts where a person with no chat app linked does, on a fresh install signed out; every other
+# journey starts on a fresh install holding the fake inbox. Each install is made anew from the app dev:ios-journey built.
 [tasks."test:ios-journey"]
-description = "Run the iOS app journeys (ios/UITests) on the Simulator IOS_SIMULATOR_UDID names, over a fresh install dev:ios-journey makes and the fake inbox seed:ios-inbox writes into it, against mise run dev:server"
+description = "Run the iOS app journeys (ios/UITests) on the Simulator IOS_SIMULATOR_UDID names, against mise run dev:server: LinkJourney on a fresh install with an empty keychain, then the others on a fresh install holding the fake inbox seed:ios-inbox writes"
 depends = ["dev:ios-journey"]
 run = [
+  "xcrun simctl uninstall ${IOS_SIMULATOR_UDID:?the Simulator UDID} {{vars.iphone_id}} && xcrun simctl install $IOS_SIMULATOR_UDID {{vars.ios_journey_app}} && xcrun simctl keychain $IOS_SIMULATOR_UDID reset",
+  "go run ./tools/cmd/heavy xcodebuild test-without-building -xctestrun .build/ios-journey/Build/Products/Telephone_iphonesimulator*.xctestrun -destination id=$IOS_SIMULATOR_UDID -only-testing:Journeys/LinkJourney",
+  "xcrun simctl uninstall $IOS_SIMULATOR_UDID {{vars.iphone_id}} && xcrun simctl install $IOS_SIMULATOR_UDID {{vars.ios_journey_app}}",
   "mise run seed:ios-inbox",
-  "go run ./tools/cmd/heavy xcodebuild test-without-building -xctestrun .build/ios-journey/Build/Products/Telephone_iphonesimulator*.xctestrun -destination id=$IOS_SIMULATOR_UDID -only-testing:Journeys",
+  "go run ./tools/cmd/heavy xcodebuild test-without-building -xctestrun .build/ios-journey/Build/Products/Telephone_iphonesimulator*.xctestrun -destination id=$IOS_SIMULATOR_UDID -only-testing:Journeys -skip-testing:Journeys/LinkJourney",
 ]
 
 [tasks."dev:android-journey"]
@@ -404,12 +410,17 @@ run = [
   "rm -f {{vars.android_debug_product}} {{vars.android_debug_apk}} {{vars.android_journeys_apk}} && go run ./tools/cmd/seed key server/.dev/dev-sign-in-key && TELEPHONE_DEV_SIGN_IN_KEY=$(cat<server/.dev/dev-sign-in-key) go run ./tools/cmd/heavy gradle --no-daemon -p android :app:assembleDebug :journeys:assembleDebug && go run ./tools/cmd/https -dev {{vars.android_debug_product}} && adb -s ${ANDROID_SERIAL:?the device serial} reverse tcp:$DEV_SERVER_PORT tcp:$DEV_SERVER_PORT && adb -s $ANDROID_SERIAL install -r {{vars.android_debug_apk}}",
 ]
 
+# As on iOS: the link journey on a fresh install, every other journey on a fresh install holding the fake inbox. Clearing
+# the app's data leaves it as a new install leaves it, signed out with no core.
 [tasks."test:android-journey"]
-description = "Run the Android app journeys (android/journeys) on the device ANDROID_SERIAL names, over a fresh install dev:android-journey makes and the fake inbox seed:android-inbox writes into it, against mise run dev:server; tools/cmd/journey installs the journeys and judges their run"
+description = "Run the Android app journeys (android/journeys) on the device ANDROID_SERIAL names, against mise run dev:server: LinkJourney on the install dev:android-journey makes with its data cleared, then the others with it cleared again and the fake inbox seed:android-inbox writes; tools/cmd/journey installs the journeys and judges each run"
 depends = ["dev:android-journey"]
 run = [
+  "adb -s ${ANDROID_SERIAL:?the device serial} shell pm clear {{vars.android_debug_id}}",
+  "go run ./tools/cmd/journey -test {{vars.android_journeys_apk}} -id {{vars.android_journeys_id}} -app {{vars.android_debug_id}} -class {{vars.android_journeys_id}}.LinkJourney",
+  "adb -s $ANDROID_SERIAL shell pm clear {{vars.android_debug_id}}",
   "mise run seed:android-inbox",
-  "go run ./tools/cmd/journey -test {{vars.android_journeys_apk}} -id {{vars.android_journeys_id}} -app {{vars.android_debug_id}}",
+  "go run ./tools/cmd/journey -test {{vars.android_journeys_apk}} -id {{vars.android_journeys_id}} -app {{vars.android_debug_id}} -not-class {{vars.android_journeys_id}}.LinkJourney",
 ]
 
 # The design system's catalogue boards as images (RFC 9.3): the catalogue app (ios/catalogue.yml) hosts the tests,
