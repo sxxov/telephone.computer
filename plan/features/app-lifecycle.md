@@ -194,6 +194,42 @@ has `allowBackup="false"` and both backup rule files, held by `BackupRulesTest`.
   needs the owner to publish the PR, with V2-507 waiting on it; (c) accept the window (up to 5 s, at the end of a
   first link) and merge V2-507 as it stands, with the window carded. The branch holds the rest of slice 12 and the
   review's other findings, fixed; the ruling's change, or the acceptance, lands in it before it merges.
+  Ruled (chief architect, 2026-12-14, standing in for this file's owner): (a), with a change: the load report joins the
+  complete-step report and does not replace it. Proposal 0050 holds the RFC words.
+  - It is bridgev2 used as designed, not a wrap. `NetworkConnector.LoadUserLogin` is the public interface bridgev2
+    calls to give the network side each login (it fills `UserLogin.Client`). The network package is the core's
+    `NetworkConnector`: it embeds upstream's connector and already overrides `Init`, which also does its own step and
+    then upstream's. Nothing upstream is wrong. bridgev2 promises no new-login event, its connectors open the logins
+    they make (mautrix-whatsapp's `onLoginComplete`), and `NetworkAPI.Connect` promises nothing for a client already
+    open. The defect is that the lifecycle does not know, so the fix is where the core learns of a client.
+  - Not (b): an upstream hook would wait on the owner's publishing for something bridgev2's interface already gives.
+    Not (c): the window is the person's own return from WhatsApp on one phone, and a second `Connect` leaves the new
+    account in an unknown error with its loops stopped.
+  - The network package's `LoadUserLogin` calls upstream's, then one `core/bridge` function. That function hands the
+    login to the function value the lifecycle gave the bridge (proposal 0030 item 4), so the network package holds no
+    lifecycle code.
+  - bridgev2 calls `LoadUserLogin` inside its cache lock, and the turn's holders read that cache. So the report never
+    waits for the turn or for `core.sqlite`: it adds the login to a pending set, under that set's own small lock,
+    and returns.
+  - A load made while `Start` or `RestartBridge` opens the bridge belongs to that opening, and `Foreground` connects it
+    as now. Only a load after the opening is a link's.
+  - A pending login is its link's: `Foreground` and a refresh neither connect nor probe it. It cannot join the open
+    set at the report, which comes before the connector connects (`NewLogin` loads, then `onLoginComplete`
+    connects). A probe that failed in that gap would reset every account's connection (`ResetNetworkConnections`).
+  - It holds for a network whose login process opens the client it makes, as mautrix-whatsapp's does. The
+    `add-network` recipe asks that of each new network, and gains the override in the commit that adds it (this
+    ruling approves the recipe change). A network whose login process leaves its client closed reports nothing.
+  - The complete-step report stays as built, and moves the login from pending to open. When away, it holds the
+    outbox and disconnects instead, since only then has the connector connected the client. The run's end clears its
+    login from pending whatever the outcome, so a canceled link that the connector completed anyway leaves nothing
+    pending. `linkRun.run` keeps its return value.
+  - Tests:
+    - the lifecycle case the hand-off names: a `Foreground` between the load report and the complete step neither
+      connects nor probes the pending login, and the complete step makes it open;
+    - a first link, a relink of an id the lifecycle had disconnected, and `Start`'s loaded accounts, in one table;
+    - in `core/networks/whatsapp`, a test that its `LoadUserLogin` reports a login loaded after the opening and none
+      loaded during it.
+  - The ticket's "no upstream patch" holds: nothing is patched.
 - **Slice 12 (V2-507): the person's flow test asserts the disconnect, not a waiting send (core-engineer, 2026-12-09).**
   The ticket asked that a `Send` after a link completed while away leaves `WAITING_NETWORK`. No chat can exist then:
   the account is disconnected at once, so the phone's text that opens the chat cannot arrive, and the core API has no
