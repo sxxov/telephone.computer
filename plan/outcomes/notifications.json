@@ -1,0 +1,23 @@
+{
+  "order": 6,
+  "goal": "A message notifies with sender and preview within seconds with the app closed, and background runs keep chats current",
+  "accept": [
+    "On the Pixel, backgrounded, swiped away and after a night in Doze: 50 messages over a day each notify, grouped per chat; median and worst send-to-notification time recorded beside WhatsApp's.",
+    "Muted chats stay quiet, the open chat stays quiet while others ping, a tap opens the chat, a reply from the notification sends once, and previews off shows no text.",
+    "A captured doorbell holds only an opaque reference the server cannot open (NO-4).",
+    "After two nights in the background, the list shows every message on its first frame, none twice, and the memory import count has risen; the iOS run passes G2b once O-6 exists."
+  ],
+  "constraints": [
+    "The push that wakes the phone carries nothing the server can read. Background work the app starts itself shows nothing.",
+    "iOS notifications wait on the Apple Developer Program (O-6); Android ships first."
+  ],
+  "roots": ["V4-07", "V4-10", "V2-503", "V2-504", "V2-517", "V2-519", "V1-16", "V2-45", "O-24"],
+  "require": {
+    "schema/core/v1/push.proto": "rpc SetPushToken(",
+    "schema/core/v1/lifecycle.proto": "rpc Wake(",
+    "core/doorbell/doorbell.go": "func Decode(",
+    "server/push/gateways.go": "func (g Gateways) Send(",
+    "ios/Packages/Platform/Sources/Platform/BackgroundRuns.swift": "BGTaskScheduler"
+  },
+  "tasks": ["check:test", "test:race", "test:android-l6", "test:ios-l6"]
+}

@@ -1,0 +1,20 @@
+{
+  "order": 10,
+  "goal": "Type a few letters in Chats' search field and see the matching messages, chats and memories at once, opening at the hit",
+  "accept": [
+    "A global search finds a word in an archived chat, naming chat, sender and time with the word picked out; a tap opens the chat at that message, marked.",
+    "Keystroke to result is no slower than WhatsApp's on the emulator and never above 100 ms on the iPhone, with 20k messages loaded.",
+    "One to three Chinese characters, a Malay word and kafe for Kafé match; an edit or delete changes an open result without a refresh.",
+    "Search within one chat, recent searches kept across a kill and gone after sign-out, and the Memories and Shared scopes."
+  ],
+  "constraints": [
+    "Message search runs on the phone; only memories are searched on the server, through authz."
+  ],
+  "roots": ["V2-293", "V2-538"],
+  "require": {
+    "core/store/search.go": "func (s *Store) SearchMessages(",
+    "schema/core/v1/search.proto": "rpc ObserveSearch(",
+    "server/search/search.go": "func (s *Searcher) Search("
+  },
+  "tasks": ["check:test", "test:ios-l6", "test:android-l6"]
+}

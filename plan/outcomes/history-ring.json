@@ -1,0 +1,21 @@
+{
+  "order": 13,
+  "goal": "A chat's ring shows how much of its history is on the phone, and switching it to full sync loads everything back to WhatsApp's first message",
+  "accept": [
+    "A chat whose phone holds older messages reads N messages back to a date with older ones on the phone; a chat sent whole reads no older ones.",
+    "Full sync grows the total ahead of the filled arm until the first message matches WhatsApp's, through two kills.",
+    "In a Space, the confirmation names each paid Space's allowance, and the sync stops once all are spent; a chat in only liminal Spaces shows the upgrade prompt and still loads.",
+    "The full sync's pace on the test number is recorded."
+  ],
+  "constraints": [
+    "Loading history costs nothing; only memorising it spends a Space's allowance (HI-5, BI-4).",
+    "The history loop's hold comes from upstream, never a local wrap."
+  ],
+  "roots": ["V2-496", "V2-548"],
+  "require": {
+    "core/bridge/history.go": "func (c *Connector) SetHistorySync(",
+    "schema/core/v1/chat.proto": "rpc SetHistorySync(",
+    "server/spaces/history.go": "package spaces"
+  },
+  "tasks": ["check:test", "test:race", "test:ios-l6", "test:android-l6"]
+}

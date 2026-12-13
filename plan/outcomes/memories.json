@@ -1,0 +1,21 @@
+{
+  "order": 11,
+  "goal": "See where each memory came from, keep or forget one, find it again, and watch a long chat's import, on both phones",
+  "accept": [
+    "A friend's message shows its memory mark within 30 s; the mark opens Sources with the text, date, owner, Space and cited message.",
+    "An edit supersedes the memory with one citing the new text; a delete for everyone removes its memories and the mark.",
+    "Remember this makes a memory with Undo; chat info lists, deletes and clears memories, right after a relaunch; a liminal Space shows the upgrade prompt instead.",
+    "Adding a 5,000-message chat shows n of m messages read rising, pauses and resumes from the Space screen, and survives two kills."
+  ],
+  "constraints": [
+    "Memories are immutable and cite their sources; a source edit or delete touches only the memories citing it (C10).",
+    "Raw content reaches the server only to make memories and never reaches disk or logs (C21)."
+  ],
+  "roots": ["V4-04"],
+  "require": {
+    "schema/api/v1/memory.proto": "service MemoryService",
+    "server/chats/memories.go": "func (m Memories) BySources(",
+    "schema/api/v1/chat.proto": "rpc Remember("
+  },
+  "tasks": ["check:test", "test:race", "test:l5", "test:ios-l6", "test:android-l6"]
+}

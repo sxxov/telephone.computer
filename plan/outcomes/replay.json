@@ -1,0 +1,21 @@
+{
+  "order": 3,
+  "goal": "Pass G2a and G3: the replay suite shows every walkthrough defect fixed, and both timelines scroll within budget",
+  "accept": [
+    "The replay suite is a gate and shows every walkthrough defect fixed: pins and archives kept, no history cap, lost chunks re-requested, a half-open socket reconnected (G2a).",
+    "Instagram's and Messenger's seed cases pass through the same Matrix side; lint finds no DangerousInternals, upstream-table SQL or protocol client outside networks/.",
+    "On each app, 10,000 mixed rows with prepends, inserts, sends and the keyboard: no visible row moves without an animation, and jank stays within the platform budget (G3)."
+  ],
+  "constraints": [
+    "Recordings come from the test number and test accounts only, scrubbed by the recorder; none ships in a release build.",
+    "An upstream bug is fixed upstream (O-2), never wrapped. G2a and G3 evidence stays separate from G4's."
+  ],
+  "roots": ["V2-25", "V2-51", "V2-57", "V1-14", "V2-121", "V2-233", "O-2"],
+  "require": {
+    "core/replay/recorder.go": "func NewRecorder(",
+    "core/replay/replay.go": "func ClassifyError(",
+    "ios/Packages/Features/Conversation/ConversationScreen.swift": "struct ConversationScreen",
+    "android/feature/conversation/src/main/kotlin/computer/telephone/feature/conversation/Timeline.kt": "fun Timeline("
+  },
+  "tasks": ["check:test", "test:ios-jank", "test:android-jank"]
+}

@@ -1,0 +1,19 @@
+{
+  "order": 15,
+  "goal": "Pass G5: the release-candidate checklist runs on real accounts against a production server that reports its crashes",
+  "accept": [
+    "Every row of the release-candidate checklist in docs/product.md is traced and run on real accounts (G5).",
+    "Production stands up beside staging, refuses to boot without error reporting, and a real crash reaches Sentry with frames only.",
+    "The L5 system suite passes, and the legal pages, retention and data-sharing settings are confirmed before any external build."
+  ],
+  "constraints": [
+    "Deployment, accounts and spend are the owner's; this outcome prepares them and waits.",
+    "Crash reports carry frames and counts, never content (C21)."
+  ],
+  "roots": ["V4-11", "V4-12", "V4-09", "V2-46", "V2-528", "O-16", "O-17", "O-11"],
+  "require": {
+    "server/sentry/sentry.go": "func New(",
+    "server/fly.toml": "app ="
+  },
+  "tasks": ["check:test", "test:l5", "nightly"]
+}

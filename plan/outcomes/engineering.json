@@ -1,0 +1,19 @@
+{
+  "order": 18,
+  "goal": "Protect every outcome's evidence: check judges Swift and Kotlin as it judges Go, builds verify what they run, and a cold check stays within budget",
+  "accept": [
+    "The Kotlin and Swift name and comment rules find what the Go rules find, each with failing cases.",
+    "Android's build verifies every jar it runs, and a Konsist rule refuses Java in product code.",
+    "A cold check:android runs within its budget, and every design-system view has a board."
+  ],
+  "constraints": [
+    "A new rule fixes every finding in the branch that adds it; no check keeps a list of old findings (proposal 0036).",
+    "Nothing here changes product behaviour."
+  ],
+  "roots": ["V2-151", "V3-11", "V2-99", "O-15"],
+  "require": {
+    "tools/lint/kotlin/kotlin_test.go": "func TestKotlinRulesFindTheMarks(",
+    "tools/lint/swiftlint/config_test.go": "func TestEveryRuleIsComplete("
+  },
+  "tasks": ["check", "check:android", "gate"]
+}

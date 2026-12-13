@@ -1,0 +1,21 @@
+{
+  "order": 12,
+  "goal": "Every kind of media and a chat's info show and open as WhatsApp's do, and media sends and clears safely, on both phones",
+  "accept": [
+    "One of each kind from the primary shows in both apps as WhatsApp draws it, at its final size, with nothing moving when its picture arrives.",
+    "Each opens on a tap; a poll vote counts on WhatsApp; a photo, video, file and voice note sent from each app arrive with thumbnail, duration and waveform.",
+    "Clear media while a photo waits offline keeps the send; chat info shows description, media grid, members and timer and changes what the source allows.",
+    "Forward to one chat, and Message info shows who read a group message."
+  ],
+  "constraints": [
+    "Media downloads follow WhatsApp's settings; the core caches a file once, when the user needs it.",
+    "Star is out of v1; chat info offers only what the connector handles."
+  ],
+  "roots": ["V4-08"],
+  "require": {
+    "schema/core/v1/timeline.proto": "message",
+    "schema/core/v1/media.proto": "rpc FetchMedia(",
+    "schema/core/v1/message.proto": "rpc Forward("
+  },
+  "tasks": ["check:test", "test:ios-l6", "test:android-l6"]
+}

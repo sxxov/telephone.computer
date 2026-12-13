@@ -1,0 +1,21 @@
+{
+  "order": 14,
+  "goal": "Delete the account from Settings and see every phone signed out and nothing of it left on the server, its backup or the phone",
+  "accept": [
+    "A paid Space's owner is refused until the Space is deleted; confirming with another Google account changes nothing.",
+    "Once confirmed, the iPhone shows Sign In at once and the Pixel at its next call; staging logs the erasure finished, with a count and no id, and the bucket holds no copy.",
+    "Other Space members no longer see the person, their memories or suggestions built from them.",
+    "A restore drill then a sign-in gives a new, empty account; the phone keeps no core.sqlite rows or network files of it."
+  ],
+  "constraints": [
+    "A host lost at any step brings no deleted account back; a production server refuses to boot without its error reporting.",
+    "The user's chats stay in WhatsApp."
+  ],
+  "roots": ["V4-06", "V2-389", "V2-409", "V2-411", "V2-412", "V2-527"],
+  "require": {
+    "schema/api/v1/auth.proto": "rpc DeleteAccount(",
+    "server/identity/erasure.go": "func (e *Erasure) Run(",
+    "core/session/delete.go": "package session"
+  },
+  "tasks": ["check:test", "test:race", "drill:restore", "test:l5"]
+}

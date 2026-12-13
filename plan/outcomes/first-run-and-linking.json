@@ -1,0 +1,23 @@
+{
+  "order": 4,
+  "goal": "From a fresh install, sign in, run first run and link WhatsApp, and see one's own chats arrive within minutes",
+  "accept": [
+    "Fresh install to the first chat row on each platform: median and worst time and the taps recorded, against the 2-minute target (FR-1).",
+    "A kill on each first-run screen reopens on it; a passed screen never shows again, and relaunch or a second sign-in after All Set opens Chats.",
+    "With WhatsApp force-stopped on the primary, Importing Chats says why and what to do within 60 s, and staging logs one content-free setup step held up line.",
+    "The test number links by pairing code on iOS and on Android with the PiP guide; a stale code retries with the number kept; the CN-4 name shows in Linked devices.",
+    "Google sign-in works on staging (O-18), and the Terms of Service and Privacy Policy pages are served."
+  ],
+  "constraints": [
+    "Use the test number (D8) only, never the owner's own account. Every wait has a budget, a reason and a way out.",
+    "The core says which first-run screen to show; the apps only draw it."
+  ],
+  "roots": ["V4-01", "V2-281", "V2-438", "V2-476", "O-26"],
+  "require": {
+    "schema/core/v1/setup.proto": "rpc PassSetupScreen(",
+    "schema/core/v1/account.proto": "rpc StartLink(",
+    "core/setup/screens.go": "package setup",
+    "server/legal/terms.html": "Terms"
+  },
+  "tasks": ["build:ios", "build:android", "test:ios-l6", "test:android-l6"]
+}

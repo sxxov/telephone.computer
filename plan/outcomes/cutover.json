@@ -1,0 +1,20 @@
+{
+  "order": 16,
+  "goal": "The owner's phone runs the new apps on the existing bundle ids, paired again, and v1 is gone from the tree",
+  "accept": [
+    "The new apps ship on the existing bundle ids with keychain service names kept, and the owner pairs WhatsApp again (O-12).",
+    "packages/, tests/, scripts/, tooling/, the Bun workspace and the TS configs are deleted, and the gate passes.",
+    "The RFC is condensed into docs/architecture.md."
+  ],
+  "constraints": [
+    "Cutover waits on G5 and the owner's go-ahead; the v0.x build stays on the owner's phone until then."
+  ],
+  "roots": ["V5-04"],
+  "require": {
+    "docs/architecture.md": "# "
+  },
+  "reject": {
+    "package.json": "\"workspaces\""
+  },
+  "tasks": ["check", "gate"]
+}

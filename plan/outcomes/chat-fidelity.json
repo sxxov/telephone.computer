@@ -1,0 +1,22 @@
+{
+  "order": 5,
+  "goal": "The chat on both phones matches WhatsApp side by side through edits, deletes, sends, sleep, network changes and kills",
+  "accept": [
+    "Side-by-side recordings with the primary show the same messages in the same order, each once, with Edited, deleted notices, system lines, pins, unread counts and ticks where WhatsApp shows them.",
+    "Each kind of send, an edit, a delete for everyone, a reaction and a read reach the primary exactly once, including across airplane mode and a kill mid-upload.",
+    "The reply sheet, pinned-message banner and centred notes pass the art director on both apps."
+  ],
+  "constraints": [
+    "Every send is a tester's own tap at human pace (C130), never bulk or scripted, never the owner's linked account.",
+    "The owner's number stays in git-ignored docs/scratch only; the owner's sends wait on the owner."
+  ],
+  "roots": ["V2-428", "V2-203", "V2-533", "V2-534", "V2-189", "V2-190", "V2-215", "V2-195", "V2-487", "V2-118", "V2-271",
+    "V2-491", "V2-505"],
+  "require": {
+    "schema/core/v1/message.proto": "rpc Edit(",
+    "schema/core/v1/chat.proto": "rpc MarkRead(",
+    "core/networks/whatsapp/whatsapp.go": "package whatsapp",
+    "core/flows/phonesends/phonesends_test.go": "func TestTheTimelineShowsThePhonesMessagesReactionsAndEdit("
+  },
+  "tasks": ["check:test", "test:race", "test:ios-l6", "test:android-l6"]
+}

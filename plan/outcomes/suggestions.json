@@ -1,0 +1,21 @@
+{
+  "order": 9,
+  "goal": "Two members of one Space see the same reply options under a question their Space can answer, and lose them when it changes",
+  "accept": [
+    "The owner's account states a fact, then asks about it in the test group; within 60 s both members' phones show the same options word for word, and the ledger shows one generation.",
+    "A tap fills the composer and only Send delivers; Ask gives three private options to the asker alone.",
+    "A reply or an edit empties the options; unassigning the chat removes them from every member's phone at once; a spent month or liminal Space refuses generation.",
+    "Every row from SU-1 to SU-6 links its evidence."
+  ],
+  "constraints": [
+    "Server AI needs a paid Space; tapping a suggestion never sends (C153, C104).",
+    "The owner's account only sends, from the owner's iPhone, when the owner chooses; it is never linked to a build."
+  ],
+  "roots": ["V2-421"],
+  "require": {
+    "schema/api/v1/suggestion.proto": "service SuggestionService",
+    "schema/core/v1/suggestion.proto": "rpc ObserveSuggestions(",
+    "server/suggest/suggest.go": "func Put("
+  },
+  "tasks": ["check:test", "test:race", "eval", "test:l5"]
+}

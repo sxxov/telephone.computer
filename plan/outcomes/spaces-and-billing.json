@@ -1,0 +1,21 @@
+{
+  "order": 8,
+  "goal": "Make a Space, share its link, upgrade it through the store, and let a second person join, on two phones",
+  "accept": [
+    "From Chats' plus pill to an upgraded Space: three runs through staging's bypass and three through Play's sandbox, median and worst time and taps recorded against 60 s.",
+    "A kill right after Play confirms leaves the Space paid once; the second person taps the link, asks to join and is let in from the Space's screen.",
+    "Price, seats, this month's messages and the import gift show before anything is spent; a lapsed Space keeps its people and memories, makes nothing new and shows the upgrade banner."
+  ],
+  "constraints": [
+    "Every Space read or write goes through server/authz. A liminal Space gets no server AI (C153).",
+    "Real purchases only in Play's sandbox with a licence tester (O-7); StoreKit waits on O-6."
+  ],
+  "roots": ["V4-02", "V2-535", "V2-546", "O-8"],
+  "require": {
+    "schema/api/v1/space.proto": "service SpaceService",
+    "server/spaces/spaces.go": "func (s *Service) Create(",
+    "server/billing/google.go": "package billing",
+    "core/store/spaces.go": "func NewSpaces("
+  },
+  "tasks": ["check:test", "test:race", "build:ios", "build:android"]
+}

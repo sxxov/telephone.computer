@@ -1,0 +1,21 @@
+{
+  "order": 17,
+  "goal": "Link Instagram and Messenger on their own pages in the app and use their chats in the one list as in their own apps, then add Telegram",
+  "accept": [
+    "From a fresh install each Meta test account links through its page in the app's web view, and its chats arrive badged beside WhatsApp's.",
+    "Every row of each network's parity checklist is a recording beside the same action in that network's own app.",
+    "In the background a message to each Meta account notifies on both platforms; unlinking leaves nothing of it.",
+    "Telegram links, syncs and sends through the same screens by the add-network recipe alone, with the time it took recorded."
+  ],
+  "constraints": [
+    "Nothing outside core/networks names a network. Test accounts only (O-3, O-25), at human pace (C130).",
+    "Distribution waits on the licence route (D9, O-11)."
+  ],
+  "roots": ["V6-01", "V6-02", "V2-394", "V2-434", "V2-435"],
+  "require": {
+    "core/networks/whatsapp/whatsapp.go": "package whatsapp",
+    "core/networks/instagram/instagram.go": "package instagram",
+    "core/networks/messenger/messenger.go": "package messenger"
+  },
+  "tasks": ["check:test", "test:race", "test:ios-l6", "test:android-l6"]
+}

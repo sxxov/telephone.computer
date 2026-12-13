@@ -1,0 +1,21 @@
+{
+  "order": 7,
+  "goal": "Settings shows and changes the name, linked chat apps, signed-in phones, previews, muted chats and media on both phones",
+  "accept": [
+    "Two devices on one real Google account against staging-v3: each lists both phones; revoking the Pixel from the iPhone signs it out within one sync pass.",
+    "Changing the name shows at once on one phone and within a sync pass on the other; unlinking the test number leaves nothing of it and drops it from Linked devices.",
+    "Previews off on the Pixel hides the next notification's text and survives a kill; muted chats unmute from the list; Clear media keeps pending sends; a phone with no passcode is warned."
+  ],
+  "constraints": [
+    "Until O-18 lands each slice proves itself on mise run dev:server, which counts toward the slice, never this outcome.",
+    "Each change shows at once and survives a kill."
+  ],
+  "roots": ["V4-05", "V2-501"],
+  "require": {
+    "schema/api/v1/device.proto": "service DeviceService",
+    "schema/core/v1/notify.proto": "rpc SetPreviews(",
+    "core/session/sign_out.go": "func (s *Service) SignOut(",
+    "schema/core/v1/device.proto": "service DeviceService"
+  },
+  "tasks": ["build:ios", "build:android", "test:ios-l6", "test:android-l6"]
+}
