@@ -191,24 +191,19 @@ func decide(ctx context.Context, tx *sql.Tx, actor string, action Action, r Reso
 	panic("authz: no such action")
 }
 
-// decideFunded decides ReadMemories and Process: what the Spaces paid for at now fund.
+// decideFunded decides ReadMemories and Process: what the Spaces paid for at now fund. ReadMemories is decideShared's
+// rule for its one chat, so Check and the many-chat decision Space search and the cache ask are one rule.
 func decideFunded(ctx context.Context, q *authzdb.Queries, actor string, action Action, r Resource, now time.Time,
 ) (decision, error) {
 	if action == ReadMemories {
-		rows, err := q.ListFunding(ctx, authzdb.ListFundingParams{UserID: r.Owner, Now: now.UnixMilli()})
+		shared, _, err := decideShared(ctx, q, actor, r.Space, map[string][]string{r.Owner: {r.Chat}}, now)
 		if err != nil {
 			return decision{}, err
 		}
-		if !slices.ContainsFunc(rows, func(row authzdb.ListFundingRow) bool {
-			return row.SpaceID == r.Space && isFunded(row, r.Chat)
-		}) {
+		if len(shared[r.Owner]) == 0 {
 			return decision{}, connect.NewError(connect.CodePermissionDenied, ErrNotShared)
 		}
-		g, err := decideMembership(ctx, q, actor, r.Space)
-		if errors.Is(err, ErrNotMember) {
-			return decision{}, connect.NewError(connect.CodePermissionDenied, ErrNotShared)
-		}
-		return g, err
+		return decideMembership(ctx, q, actor, r.Space)
 	}
 	rows, err := q.ListFunding(ctx, authzdb.ListFundingParams{UserID: actor, Now: now.UnixMilli()})
 	if err != nil {
