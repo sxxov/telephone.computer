@@ -1118,7 +1118,7 @@ Coverage is reported (NF-11).
 
 | S06 trigger | Effect |
 | --- | --- |
-| A memory is invalidated or superseded, or a source is deleted or edited in chat C of tenant T | Before the tenant transaction, in one control transaction: bump `chat_epoch(T, C)` and mark it in flight. After the tenant transaction, whatever its outcome, in one control transaction run once: bump it again, clear the mark and delete the dependents. A delete or edit of a source, or a delete of memories, checkpoints before it answers, and a delete rings every member of each Space it deleted rows from. Validity does not depend on the delete |
+| A memory is invalidated or superseded, or a source is deleted or edited in chat C of tenant T | Before the tenant transaction, in one control transaction: bump `chat_epoch(T, C)` and mark it in flight. After the tenant transaction, whatever its outcome, in one control transaction run once: bump it again, clear the mark and delete the dependents. A delete or edit of a source, or a delete of memories, checkpoints before it answers. Validity does not depend on the delete |
 | A real reply to the target, or an edit or delete of the target message | The same for `target_rev`, in the same two transactions as the change's chats (the reply is shown before the options, SU-2) |
 | An unassign, Select All turned off, a member leaving or removed, or the Space deleted | In the same control transaction, delete the Space's rows depending on each chat that lost its grant and ring every member's devices; checkpoint before it answers. Validity does not depend on the delete: the grant check refuses those rows already |
 | A contributor deletes their account | Bump every chat epoch of that tenant (§7.7) |
@@ -1128,8 +1128,8 @@ control.db and a tenant file share no transaction, so a search can read a bumped
 epoch row therefore keeps one in-flight count. The change's own two control transactions set and clear it, and
 control.db's one writer orders them with every cache write. An access change needs no count, since the grant check
 reads its state in the cache's own transaction. A clear that fails leaves the count, which keeps that chat's cache
-shut, never open. Every boot, before serving, does what each interrupted clear would have done: bump, clear, delete
-and ring, then checkpoint. That is sound only because one process owns control.db (§7.1) and no search outlives it.
+shut, never open. Every boot, before serving, does what each interrupted clear would have done: bump, clear and
+delete, then checkpoint. That is sound only because one process owns control.db (§7.1) and no search outlives it.
 Nothing else marks, queues or sweeps: the outbox, `apply_outbox`, repair sweeps and invalidation markers stay deleted.
 
 **Replyable flags** stay insert-only (C47) in `control.db`, and so does the per-chat watermark that tells "not processed
