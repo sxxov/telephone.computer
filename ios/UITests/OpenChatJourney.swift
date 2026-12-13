@@ -16,13 +16,8 @@ nonisolated final class OpenChatJourney: XCTestCase {
     func testChatsOpensAChatAndBothBackAndTheEdgeSwipeReturn() {
         let app = XCUIApplication()
         app.launch()
-        // The Simulator's keychain outlives an uninstall, and with it a session an earlier run signed in, which the
-        // app then opens inside: sign in only when it offers to.
-        let signIn = app.buttons["Sign in as dev"]
-        expect(app.buttons.matching(NSPredicate(format: "label IN %@", ["Sign in as dev", "Chen"])).firstMatch)
-        if signIn.exists {
-            signIn.tap()
-        }
+        // A fresh install opens signed out, whatever session an earlier install left in the Simulator's keychain.
+        tap(app.buttons["Sign in as dev"])
         for title in Self.seeded {
             expect(app.buttons[title])
         }
