@@ -14,7 +14,7 @@
   "require": {
     "ios/App/RouteStack.swift": "ConversationScreen(core:",
     "ios/Packages/Features/Chats/InboxList.swift": "NavigationLink(value:",
-    "android/feature/chats/src/main/kotlin/computer/telephone/feature/chats/ChatsScreen.kt": "observeInbox(",
+    "android/feature/chats/src/main/kotlin/computer/telephone/feature/chats/ChatsViewModel.kt": "observeInbox(",
     "tools/internal/scope/tag.go": "ReplayTag",
     "tools/internal/workspace/workspace.go": "replay"
   },
