@@ -46,7 +46,8 @@ const usage = `usage: mise run t <verb> [flags] [args]; every verb takes -json
   set <id> key=value ...                any field but id, checked as a file is; a feature's are owner and status
   drive                                 the review queue, high-risk first, with each branch's reviewer; then what
                                         is in progress or blocked
-  outcome <messenger|memory>            scoped prerequisites on main and proof gaps in this checkout; never dispatch
+  outcome [<name>]                      one outcome's prerequisites on main and proof gaps in this checkout; with no
+                                        name, every outcome in order and the open tickets none claims; never dispatch
   progress                              done and open, by gate and by sprint`
 
 func main() {

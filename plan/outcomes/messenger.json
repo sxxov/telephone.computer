@@ -1,4 +1,5 @@
 {
+  "order": 1,
   "goal": "Link a replay account and exchange messages through the installed iOS and Android apps",
   "accept": [
     "Show import progress, tap a live Chats row, see its timeline and return by native navigation.",
