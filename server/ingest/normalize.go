@@ -32,12 +32,8 @@ func normalize(ctx context.Context, models *llm.Gateway, w Window) ([]foldedMess
 	}
 	out := make([]foldedMessage, 0, len(w.Context)+len(w.Messages))
 	for _, m := range w.Context {
-		parts := make([]sensitive.Text, len(m.Parts))
-		for i, part := range m.Parts {
-			parts[i] = part.Text
-		}
 		out = append(out, foldedMessage{id: m.ID, revision: m.Revision, sender: m.Sender, replyTo: m.ReplyTo,
-			sentAt: m.SentAt, text: foldText(parts), context: true})
+			sentAt: m.SentAt, text: foldMessageText(m), context: true})
 	}
 	for i, m := range w.Messages {
 		var parts []sensitive.Text
@@ -82,7 +78,7 @@ func readMediaTexts(ctx context.Context, models *llm.Gateway, w Window) (map[[2]
 		calls.Go(func() {
 			defer func() { <-slots }()
 			key := "media." + strconv.Itoa(at[0]) + "." + strconv.Itoa(at[1])
-			text, err := readMediaText(window, models, identifyCall(w, key), w.Messages[at[0]].Parts[at[1]].Media)
+			text, err := readMediaText(window, models, identifyCall(w.Tenant, w.Key, key), w.Messages[at[0]].Parts[at[1]].Media)
 			mu.Lock()
 			defer mu.Unlock()
 			switch {

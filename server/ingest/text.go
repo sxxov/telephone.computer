@@ -9,8 +9,9 @@ import (
 	"telephone.computer/shared/sensitive"
 )
 
-// The pipeline's own reads of content, all here but the quoting of memories and messages (memory.go, message.go). Each
-// returns content only as a new sensitive value, or a fact about it that holds none of it.
+// The pipeline's own reads of content, all here, with the escapers that quoting uses, but the rendering of memories and
+// messages (memory.go, message.go). Each returns content only as a new sensitive value, or a fact about it that holds
+// none of it.
 
 func isBlankText(text sensitive.Text) bool {
 	return strings.TrimSpace(sensitive.RevealText(text)) == ""
@@ -25,6 +26,24 @@ func foldText(texts []sensitive.Text) sensitive.Text {
 	}
 	return sensitive.NewText(strings.Join(kept, "\n"))
 }
+
+// foldMessageText is a message's text as its parts give it, a line apart, its media unread: a context message's, or a
+// suggestion bundle's.
+func foldMessageText(m Message) sensitive.Text {
+	texts := make([]sensitive.Text, len(m.Parts))
+	for i, p := range m.Parts {
+		texts[i] = p.Text
+	}
+	return foldText(texts)
+}
+
+// Escapes for content quoted in a prompt's element, as v1's server/common/memory/render.ts wrote them: in an attribute,
+// and in the element's text, so neither can close the element or open another. Escaping & too keeps an entity already
+// in the text visible as text.
+var (
+	attributeTextEscaper = strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;", `"`, "&quot;")
+	elementTextEscaper   = strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;")
+)
 
 // quoteText is media's derived text as its message reads it: labelled by its origin and quoted as a JSON string, so
 // it stays data the model reads about the message, never text the sender typed or an instruction.

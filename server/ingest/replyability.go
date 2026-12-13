@@ -51,7 +51,7 @@ func classifyReplyability(ctx context.Context, models *llm.Gateway, w Window, me
 		err := retryCall(func(attempt int) error {
 			var err error
 			step := "classify." + strconv.Itoa(i) + "." + strconv.Itoa(attempt)
-			answers, err = models.Classify(ctx, identifyCall(w, step), input)
+			answers, err = models.Classify(ctx, identifyCall(w.Tenant, w.Key, step), input)
 			return err
 		})
 		if err != nil {

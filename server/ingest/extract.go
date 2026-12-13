@@ -30,7 +30,7 @@ func extractMemories(ctx context.Context, models *llm.Gateway, w Window, message
 	var out llm.ExtractOutput
 	err = retryCall(func(attempt int) error {
 		var err error
-		out, err = models.Extract(ctx, identifyCall(w, "extract."+strconv.Itoa(attempt)), p.input)
+		out, err = models.Extract(ctx, identifyCall(w.Tenant, w.Key, "extract."+strconv.Itoa(attempt)), p.input)
 		return err
 	})
 	if err != nil {
@@ -46,7 +46,7 @@ func extractMemories(ctx context.Context, models *llm.Gateway, w Window, message
 	for i, m := range out.Memories {
 		contents[i] = sensitive.NewText(m.Content)
 	}
-	vectors, err := models.Embed(ctx, identifyCall(w, "embed"), contents)
+	vectors, err := models.Embed(ctx, identifyCall(w.Tenant, w.Key, "embed"), contents)
 	if err != nil {
 		return err
 	}
@@ -62,7 +62,7 @@ func extractMemories(ctx context.Context, models *llm.Gateway, w Window, message
 // chunks' embeddings, from one call, and only the vector reaches the caller.
 func recallPriors(ctx context.Context, models *llm.Gateway, w Window, texts []sensitive.Text, recall ContextFn) ([]Prior,
 	error) {
-	vectors, err := models.Embed(ctx, identifyCall(w, "query"), splitTextChunks(texts))
+	vectors, err := models.Embed(ctx, identifyCall(w.Tenant, w.Key, "query"), splitTextChunks(texts))
 	if err != nil {
 		return nil, err
 	}

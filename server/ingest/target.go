@@ -37,20 +37,15 @@ type Target struct {
 	Self  []string
 }
 
-// identifyTargetCall names one model call of t's answer.
-func identifyTargetCall(t Target, step string) llm.Call {
-	return llm.Call{Tenant: t.Tenant, Key: t.Key + "." + step}
-}
-
 // quoteTarget is t's input before any search: the target's text, its context in timeline order, nearest kept first,
 // and its replies, earliest kept first. A message with no text is left out.
 func quoteTarget(t Target) llm.ReplyOptionsInput {
-	target, _ := llm.CutToMeasure(foldTargetText(t.Message), targetBytesMax, llm.BodyBytes)
+	target, _ := llm.CutToMeasure(foldMessageText(t.Message), targetBytesMax, llm.BodyBytes)
 	before := slices.Clone(t.Context)
 	slices.SortStableFunc(before, func(a, b Message) int { return a.SentAt.Compare(b.SentAt) })
 	var nearestFirst []sensitive.Text
 	for i := len(before) - 1; i >= 0; i-- {
-		if text := foldTargetText(before[i]); !isBlankText(text) {
+		if text := foldMessageText(before[i]); !isBlankText(text) {
 			nearestFirst = append(nearestFirst, renderMessage(formatTargetSender(t, before[i].Sender),
 				formatInstant(before[i].SentAt), text))
 		}
@@ -61,21 +56,12 @@ func quoteTarget(t Target) llm.ReplyOptionsInput {
 	slices.SortStableFunc(replies, func(a, b Message) int { return a.SentAt.Compare(b.SentAt) })
 	var texts []sensitive.Text
 	for _, m := range replies {
-		if text := foldTargetText(m); !isBlankText(text) {
+		if text := foldMessageText(m); !isBlankText(text) {
 			texts = append(texts, text)
 		}
 	}
 	return llm.ReplyOptionsInput{ReplyLanguage: targetReplyLanguage, Target: target, RecentMessages: recent,
 		ObservedReplies: keepTextsWithin(texts, targetRepliesBytesMax)}
-}
-
-// foldTargetText is a bundle message's text: its parts' text, a line apart; its media is not read.
-func foldTargetText(m Message) sensitive.Text {
-	texts := make([]sensitive.Text, len(m.Parts))
-	for i, p := range m.Parts {
-		texts[i] = p.Text
-	}
-	return foldText(texts)
 }
 
 // The sender labels v1 gave the messages before a target: the person the options are written for, and a sender the

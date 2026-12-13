@@ -41,7 +41,7 @@ func WriteOptions(ctx context.Context, models *llm.Gateway, t Target, search Sea
 		if w.Searches == searchesMax {
 			input.Search = llm.SearchSpent
 		}
-		answer, err := models.WriteReplyOptions(ctx, identifyTargetCall(t, "options."+strconv.Itoa(n)), input)
+		answer, err := models.WriteReplyOptions(ctx, identifyCall(t.Tenant, t.Key, "options."+strconv.Itoa(n)), input)
 		if err != nil {
 			return w, err
 		}

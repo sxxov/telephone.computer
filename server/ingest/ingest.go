@@ -140,8 +140,9 @@ func RunPipeline(ctx context.Context, models *llm.Gateway, w Window, recall Cont
 	return result, nil
 }
 
-func identifyCall(w Window, step string) llm.Call {
-	return llm.Call{Tenant: w.Tenant, Key: w.Key + "." + step}
+// identifyCall names one model call of the work keyed key for tenant: a window's, or a target's answer.
+func identifyCall(tenant, key, step string) llm.Call {
+	return llm.Call{Tenant: tenant, Key: key + "." + step}
 }
 
 // attempts is how often an unusable answer (malformed, refused or cut short) is asked for again: a second sample

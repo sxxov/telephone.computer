@@ -33,7 +33,7 @@ type SearchFn func(ctx context.Context, query sensitive.Text, vector []float32) 
 func runSearch(ctx context.Context, models *llm.Gateway, t Target, search SearchFn, n int, query sensitive.Text) (
 	[]Evidence, error,
 ) {
-	vectors, err := models.Embed(ctx, identifyTargetCall(t, "search."+strconv.Itoa(n)), []sensitive.Text{query})
+	vectors, err := models.Embed(ctx, identifyCall(t.Tenant, t.Key, "search."+strconv.Itoa(n)), []sensitive.Text{query})
 	if err != nil {
 		return nil, sensitive.WrapErr(err)
 	}
