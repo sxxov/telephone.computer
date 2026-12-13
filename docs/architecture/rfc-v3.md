@@ -1032,8 +1032,10 @@ It cost a great deal, measured:
 ### 7.5 AI pipeline
 
 - **Kept verbatim:**
-  - the prompts (`common/llm/prompts/*.md`) with their revision hashing;
-  - the task registry: model `gpt-6-luna` per C81, effort, caps, timeouts;
+  - the prompts (`common/llm/prompts/*.md`) with their revision hashing, except that `generate_suggestion` replaces
+    v1's paragraph on the device's context tools with one on its `search_memories` tool;
+  - the task registry: model `gpt-6-luna` per C81, effort, caps, timeouts; `generate_suggestion` also offers its one
+    tool;
   - the eval datasets and thresholds (C98).
 
   The evals are the regression oracle for the port.
@@ -1050,16 +1052,30 @@ It cost a great deal, measured:
   miss from the phone.
 - **Retrieval at Space scale.** Company plans add about 1.6M memories a month to a Space, so an exact scan of
   everything does not hold. Each member's file supplies candidates:
-  - FTS5 BM25 over terms from the target and its context (C105 tokenization);
+  - FTS5 BM25 over the terms of the model's query (C105 tokenization);
   - the target chat's recent memories;
   - memories about the same people.
 
-  The top N per tenant are then reranked exactly by vector. An ANN index is added only if L5 at Company volume misses
-  the p95 budget.
+  The top N per tenant are then reranked exactly by the query's embedding. An ANN index is added only if L5 at Company
+  volume misses the p95 budget.
 - **Context.** Bundles replace live context calls (C32). The measured rate was one context call in 200 extraction
   windows. Ask and suggestion misses send the target, its K preceding messages and its quoted messages. If evals show a
   loss for Ask, the bundle grows, or a "need more context" answer lets the device send a second, larger request. No
   socket comes back.
+- **Space memories.** While writing options or answering Ask, the model searches the Space's memories on the server
+  through one tool, `search_memories(query)`, as often as it needs (SU-4). The device is asked nothing more.
+  - An answer starts with one control read: authz's paid decision, the Space's month, the target's flag and its
+    `target_rev`, and the epoch of the chat the target was read from.
+  - `server/ingest` runs the loop and embeds each query. Each search is one Space search, which decides its grant
+    and reads its epochs in one control read (§7.6).
+  - An answer makes at most 20 searches. A round's calls past the 20th run none, and the call after offers no tool,
+    so every answer ends in options.
+  - Refs are numbered across the answer. An option cites only memories the answer showed, and every memory shown is
+    a dependency of the answer's cache row (§7.6).
+  - An answer ends with one control write: its count, five messages plus one a search, whether or not it wrote
+    options (BI-4), and for a generation the cache write.
+  - An answer leaves the server only as the cache holds it. Each caller of a generation answers what the cache
+    answers it after that write, and Ask answers only if the cache write's check passes.
 - **The gateway** (`server/llm`) is the only OpenAI client, and the boundary its answers enter by (§8.3). It applies
   timeouts and structured outputs, writes one usage record per call (`usage_ledger`), and defers on the project spend
   limit (C141, C143).
@@ -1246,7 +1262,7 @@ That is about 48 methods, against 78 routes plus an internal worker API today.
 | --- | --- | --- |
 | Live window | ~25 control + ~5 tenant network round trips, 4 Fly API calls, up to 2 token mints, a VM boot; phone online throughout | 1 HTTPS request; ~4 local transactions; LLM calls only; the phone may sleep after acceptance |
 | Suggestion hit | 1 control round trip | 1 local read plus the validity check |
-| Suggestion miss or Ask | Enqueue, VM, ticket, WebSocket, HTTPS group search, commit | 1 request: N local file reads, 1 LLM call, 1 conditional write |
+| Suggestion miss or Ask | Enqueue, VM, ticket, WebSocket, HTTPS group search, commit | 1 request: 1 control read, then up to 20 searches (each 1 control read and N local file reads) between up to 21 LLM calls, then 1 conditional write |
 | Memory import | 1 job per 64 windows; ~10 sequential round trips per window | 1 request per window; device-driven; up to 4 chats in parallel per tenant |
 | Idle | ~20 requests a second, plus a hot-row write every second per replica | One `deferred` query a minute |
 

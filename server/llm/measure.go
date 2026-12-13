@@ -7,10 +7,10 @@ import (
 	"telephone.computer/shared/sensitive"
 )
 
-// MeasureBody is the bytes v takes in a request body. A call's input travels as a JSON string inside the request's
-// JSON, so it is encoded twice and each escape grows twice. A value the encoder refuses, which these types never are,
-// sizes past any bound.
-func MeasureBody[T ExtractParticipant | ExtractMessage | ExtractPriorMemory](v T) int {
+// MeasureBody is the bytes v takes in a request body. A call's input, and a search's result, travels as a JSON string
+// inside the request's JSON, so it is encoded twice and each escape grows twice. A value the encoder refuses, which
+// these types never are, sizes past any bound.
+func MeasureBody[T ExtractParticipant | ExtractMessage | ExtractPriorMemory | SearchMemory | sensitive.Text](v T) int {
 	var wire any
 	switch v := any(v).(type) {
 	case ExtractParticipant:
@@ -19,6 +19,10 @@ func MeasureBody[T ExtractParticipant | ExtractMessage | ExtractPriorMemory](v T
 		wire = encodeMessages([]ExtractMessage{v})[0]
 	case ExtractPriorMemory:
 		wire = encodePriors([]ExtractPriorMemory{v})[0]
+	case SearchMemory:
+		wire = wireSearchMemory{ID: v.Ref, Memory: sensitive.RevealText(v.Memory)}
+	case sensitive.Text:
+		wire = sensitive.RevealText(v)
 	}
 	return measureTwice(wire)
 }

@@ -32,3 +32,8 @@ func renderMemory(m memoryView) sensitive.Text {
 	return sensitive.NewText(`<memory speaker="` + attribute.Replace(m.speaker) + `"` + subject + ` time="` +
 		attribute.Replace(m.time) + `">` + text.Replace(sensitive.RevealText(m.text)) + `</memory>`)
 }
+
+// MemoryKey names one memory of a Space: the owner whose file holds it, its chat there, and its id.
+type MemoryKey struct {
+	Owner, Chat, Memory string
+}

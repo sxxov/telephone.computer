@@ -995,11 +995,12 @@ reason under it. The numbers are names other files cite, so they never change; t
    - Gateway: `llm.GenerateSuggestion` offers one function tool, `search_memories(query)`, closed schema, query
      bounded; one paragraph of the prompt says what it is for and that its results are data. RFC §7.5 and §7.11
      change in this slice's commit in proposal 0047's words; §7.6 is slice 9's.
-   - New `server/ingest/suggest.go`, pure as `RunPipeline` is, with
-     `WriteOptions(ctx, models, Target, Search, ask) (Written, error)`. `Search` is a function value from the model's
-     query (`sensitive.Text`) and its embedding to `[]Evidence`; `WriteOptions` embeds each query, as `RunPipeline`
-     embeds a window for `ContextFn`. `Written` is the options, every memory shown, each option's cited ids (slice 3)
-     and the number of searches run.
+   - In `server/ingest`, pure as `RunPipeline` is, `WriteOptions(ctx, models, Target, SearchFn) (WrittenOptions,
+     error)`, one file per name (proposal 0029's files rule): `options.go`, `target.go`, `search.go`, `evidence.go`.
+     `SearchFn` is a function value from the model's query (`sensitive.Text`) and its embedding to `[]Evidence`;
+     `WriteOptions` embeds each query, as `RunPipeline` embeds a window for `ContextFn`. `WrittenOptions` is the
+     options, every memory shown (`Shown`, by `MemoryKey`: owner, chat, memory) and the number of searches run.
+     Slice 3 adds `ask` and each option's cited ids, with the prompt's input and the gateway's admission.
    - `WriteOptions` builds slice 1's input and runs the loop:
      - `replyLanguage` is v1's constant;
      - `recentMessages` and `observedReplies` come from the target's bundle, cut by v1's byte budgets;
@@ -1011,7 +1012,7 @@ reason under it. The numbers are names other files cite, so they never change; t
        nothing, and are answered that the searches are spent.
    - `search.Hit` gains `source_start`, selected by the three candidate queries. `server/search` embeds nothing:
      `Query.Words` and `Query.Vector` are the model's query and its embedding.
-   - `Written`'s search count is what slice 24 counts, one message a search.
+   - `WrittenOptions`' search count is what slice 24 counts, one message a search.
    - Done when unit tests over the OpenAI stub show each label, the bundle's order, a two-search answer numbering
      its refs across both, a memory shown twice keeping its first ref, a round of calls past the 20th running no
      search, the 21st call offering no tool, and a search error ending the answer with its searches counted; the
@@ -1019,8 +1020,8 @@ reason under it. The numbers are names other files cite, so they never change; t
    - Must not: open content outside `server/ingest` and `server/llm`, import `store`, `authz` or `search` into
      ingest, change `MatchMemories`' ruled lines, or log a query.
    - The cache condition for an answer of several searches (proposal 0046's finding 5, ruled 2026-12-14 under the
-     last "Chief architect:" line, change 2) is slice 9's to build. This slice's part is `Written`'s every memory
-     shown, cited or not, which slice 9 makes the entry's dependencies.
+     last "Chief architect:" line, change 2) is slice 9's to build. This slice's part is `WrittenOptions.Shown`, every
+     memory shown, cited or not, which slice 9 makes the entry's dependencies.
    - Needs slice 1 and V2-149.
 9. **Get and Generate are served.** **V2-19**, rewritten; server-engineer. High.
    - Reference: `server/chats` for the service shape, and `admit.go`'s single-flight map with its

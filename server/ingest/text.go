@@ -9,8 +9,8 @@ import (
 	"telephone.computer/shared/sensitive"
 )
 
-// The pipeline's own reads of content, all here but the quoting of memories (memory.go). Each returns content only as
-// a new sensitive value, or a fact about it that holds none of it.
+// The pipeline's own reads of content, all here but the quoting of memories and messages (memory.go, message.go). Each
+// returns content only as a new sensitive value, or a fact about it that holds none of it.
 
 func isBlankText(text sensitive.Text) bool {
 	return strings.TrimSpace(sensitive.RevealText(text)) == ""
@@ -74,4 +74,19 @@ func splitTextChunks(texts []sensitive.Text) []sensitive.Text {
 		inputs[i] = sensitive.NewText(s)
 	}
 	return inputs
+}
+
+// keepTextsWithin is texts taken in order while they fit most bytes of a request body together, each a JSON string
+// and its separator, as v1's suggestion input kept them.
+func keepTextsWithin(texts []sensitive.Text, most int) []sensitive.Text {
+	var kept []sensitive.Text
+	for _, text := range texts {
+		n := llm.MeasureBody(text) + 1
+		if n > most {
+			break
+		}
+		most -= n
+		kept = append(kept, text)
+	}
+	return kept
 }

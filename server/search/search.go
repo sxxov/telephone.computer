@@ -1,8 +1,9 @@
 // Package search is Space search (RFC §7.5, §7.6): it asks authz once which chats a Space shares with the actor
 // (authz.ListSharedChats, the decision the suggestion cache makes too), opens the tenant file of each member granted
 // one, with a deadline, and reads only the chats granted: the target chat's recent memories, the memories about the
-// same people, and the BM25 candidates of the target's words, which server/ingest's MatchMemories finds, since only
-// the content path may open them. It reranks the candidates exactly by vector and reports its coverage (NF-11). It
+// same people, and the BM25 candidates of the model's query, which server/ingest's MatchMemories finds, since only
+// the content path may open them. It reranks the candidates exactly by the query's embedding and reports its coverage
+// (NF-11). It
 // never opens content: the words stay a sensitive.Text, and every error is wrapped in sensitive.WrapErr where it enters.
 package search
 
@@ -41,12 +42,12 @@ type Query struct {
 	Actor, Space string
 	// Target is the message to answer; the recent memories of every granted copy of its chat are candidates.
 	Target suggest.Target
-	// Words are the target's and its context's text, whose words the BM25 candidates match.
+	// Words are the model's query (RFC §7.5, "Space memories"), whose words the BM25 candidates match.
 	Words sensitive.Text
 	// People are the sender refs of the people in the target's context; the memories they stated, or that are about
 	// them, are candidates.
 	People []string
-	// Vector is the target's embedding, by which the candidates are reranked exactly.
+	// Vector is the query's embedding, which server/ingest makes, by which the candidates are reranked exactly.
 	Vector []float32
 	// Limit is how many hits the search returns, best first.
 	Limit int
