@@ -188,18 +188,33 @@ now links a second account by pairing code (6ad3027ed), which the two-account te
   - **iOS L3 flaked on the link screens' glass primary; fixed in the screen snapshots' capture** (2026-12-14).
     - Cause, measured on the Simulator (`docs/scratch/evidence/outcome-link-screens/glass-probe/`): a Liquid Glass
       control draws a first image, its rim a step off, for about a third of a second after the first capture, then its
-      settled one. That held on every glass screen and on a bare `.glassProminent` button, so it is the glass, not
-      the page. `ScreenSnapshotTests` took an image as settled after four equal captures. Fast turns caught the first
-      image four times in a row, and the old rule returned it in 7 to 55% of mounts at turn gaps of 0 and 40 ms. It
-      never did at 150 ms or 1.5 s. Two committed references were that first image: Complete in light and the
-      conversation's ShortChat in light.
+      settled one. It held on every glass screen probed and on a bare `.glassProminent` button (run 4, transcribed),
+      so it is the glass, not the page. `ScreenSnapshotTests` took an image as settled after four equal captures, and
+      fast turns caught the first image that often. Its own rule, run as a probe (run 7, 480 mounts), returned the
+      first image in 20 to 100% of mounts with no gap between turns, 0 to 13% at 40 ms, and never at 150 ms or 1.5 s.
+      LinkFlowScreen.Complete in light was committed as that first image (783 pixels, at most 2 a channel).
     - The glass also draws a rare third image, one capture at a time, off by one a channel at the capsule's left end.
-      No capture rule that waits for stillness returned it, across 950 mounts.
+      Neither rule returned it, across 850 mounts (runs 7 and 8).
     - Fix: a screen counts as settled once its drawing holds for three turns and for a second, within a 30-second
-      limit, so neither a fast host nor a slow one takes the first image. Across 370 mounts at five turn gaps (0 to
+      limit, so neither a fast host nor a slow one takes the first image. In run 8 (370 mounts at five turn gaps, 0 to
       1,500 ms), every capture of the failing screens returned the same bytes as its reference. No precision was
-      lowered, no image excluded and no retry added. The two references above were re-recorded to their settled
-      image.
+      lowered, no image excluded and no retry added. Complete in light was re-recorded to its settled image. So was
+      ConversationScreen.ShortChat in light, which moved by 27 pixels on one row at the composer, at most 1 a
+      channel. The composer's glass was not probed, so that image is not shown to have been the first image.
+    - Still blocking the gate: `test:ios-l3` now gets past its snapshots and fails at its accessibility judge
+      (`tools/cmd/accessibility`). It reports the same 28 findings on two runs in a row. Earlier runs never reached the
+      judge, since xcodebuild failed on the snapshots first. By group (causes not yet found):
+      - Contrast on "Continue", on the link flow's Starting and Asking (the primary waiting, its words at opacity
+        0) and on FlowPage's board. Number and NumberRefused draw the same primary not waiting, with no finding.
+      - Contrast on the secondary glass buttons: "Not now" (FlowPage's board) and "Get a new code" (Code).
+      - Contrast at the largest text only: "Create a Space", "Start again" (Failed), "Try again" (Networks Failed)
+        and the field name "Phone number" (Number, NumberRefused, Asking).
+      - Text clipped, six: an element with no label, on each screen that draws `LinkFields` (Number, NumberRefused
+        and Asking, in light and dark).
+      - Contrast on "Link a chat app", InboxList.Empty in light only. The EmptyState board draws the same action
+        without a finding.
+      - The list is in `docs/scratch/evidence/outcome-link-screens/ios-l3-67c225bad-audit-findings.txt`. The audit
+        reruns a few pages with `AUDIT_PAGES` (`AccessibilityAuditTests.pages`).
   - The code's Copy is local to the phone on iOS (`localOnly`, never Handoff) and marked sensitive on Android 13 and
     later, so no clipboard preview or keyboard suggestion shows it.
   - Copy, mine under NF-6 until the owner words it: Networks "Link a Chat App" and "Pick an app you chat on. Its
