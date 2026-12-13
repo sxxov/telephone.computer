@@ -1,4 +1,5 @@
 import com.android.build.api.dsl.CommonExtension
+import com.android.build.api.dsl.TestExtension
 import org.gradle.api.Project
 import org.gradle.kotlin.dsl.withType
 import org.jetbrains.kotlin.gradle.tasks.KotlinCompilationTask
@@ -24,4 +25,13 @@ internal fun Project.configureKotlin() {
     tasks.withType<KotlinCompilationTask<*>>().configureEach {
         compilerOptions.allWarningsAsErrors.set(true)
     }
+}
+
+// configureDeviceTest is what a module that drives the app on a device shares (com.android.test): AndroidX's runner,
+// and its own instrumentation, so its tests run in a process of their own and touch the app only as a person does.
+internal fun Project.configureDeviceTest(android: TestExtension) {
+    configureAndroid(android)
+    android.defaultConfig.targetSdk = android.compileSdk
+    android.defaultConfig.testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+    android.experimentalProperties["android.experimental.self-instrumenting"] = true
 }

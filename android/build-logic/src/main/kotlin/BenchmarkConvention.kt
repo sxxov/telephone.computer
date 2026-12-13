@@ -23,16 +23,13 @@ class BenchmarkConvention : Plugin<Project> {
         with(target) {
             pluginManager.apply("com.android.test")
             extensions.configure<TestExtension> {
-                configureAndroid(this)
-                defaultConfig.targetSdk = compileSdk
-                defaultConfig.testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+                configureDeviceTest(this)
                 buildFeatures.buildConfig = true
                 buildTypes.create(BENCHMARK) {
                     isDebuggable = true
                     signingConfig = signingConfigs.getByName("debug")
                     matchingFallbacks += "release"
                 }
-                experimentalProperties["android.experimental.self-instrumenting"] = true
             }
             extensions.configure<TestAndroidComponentsExtension> {
                 beforeVariants { it.enable = it.buildType == BENCHMARK }
