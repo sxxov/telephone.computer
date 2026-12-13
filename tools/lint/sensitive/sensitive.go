@@ -2,13 +2,13 @@
 // print as [redacted]. Only server/ingest and server/llm may reveal raw content, through sensitive.RevealText and
 // sensitive.RevealMedia (scope.ContentPath), but for go-server's generated server files (isServerFile), whose reply
 // converters reveal a Text into a response's content field after the handler returns (proposal 0048); only the packages
-// that check or use a credential may reveal a secret, through sensitive.RevealSecret (scope.SecretReaders). Only the push boundaries may reveal an opaque push identifier,
-// through sensitive.RevealIdentifier (scope.IdentifierReaders). A reveal anywhere else is reported; any other Reveal
-// function no package may call, until this analyzer names its readers. In those packages, a revealed value may only be
-// wrapped again, given to its encoder or consumer, or reduced to a fact (flow.go); and on the content path an error
-// made outside it may print what it was given, so each must leave it wrapped in sensitive.WrapErr (errs.go), and it
-// holds no generated code, whose errors that rule does not judge. Reflection's way around the values is bypass's to
-// report.
+// that check or use a credential may reveal a secret, through sensitive.RevealSecret (scope.SecretReaders). Only the
+// push boundaries may reveal an opaque push identifier, through sensitive.RevealIdentifier (scope.IdentifierReaders). A
+// reveal anywhere else is reported; any other Reveal function no package may call, until this analyzer names its
+// readers. In those packages, a revealed value may only be wrapped again, given to its encoder or consumer, or reduced
+// to a fact (flow.go); and on the content path an error made outside it may print what it was given, so each must leave
+// it wrapped in sensitive.WrapErr (errs.go), and it holds no generated code, whose errors that rule does not judge.
+// Reflection's way around the values is bypass's to report.
 package sensitive
 
 import (
@@ -118,12 +118,13 @@ func checkReveals(pass *analysis.Pass) {
 }
 
 // isServerFile reports whether file is one go-server writes per schema file (scope.ServerFileSuffix): generated, in a
-// generated package named for its server. Its reply converters turn a handler's reply into the response once the
-// handler has returned, so a Text revealed there reaches only Connect's encoder: no hand-written code holds the
-// response, and check:gen fails a file there that go-server did not write.
+// generated package named for its server. Its name is the file's own, never one a //line directive claims. Its reply
+// converters turn a handler's reply into the response once the handler has returned, so a Text revealed there reaches
+// only Connect's encoder: no hand-written code holds the response, and check:gen fails a file there that go-server did
+// not write.
 func isServerFile(pass *analysis.Pass, file *ast.File) bool {
 	return strings.HasSuffix(pass.Pkg.Path(), scope.ServerSuffix) && scope.IsGeneratedFile(pass, file) &&
-		strings.HasSuffix(pass.Fset.Position(file.Package).Filename, scope.ServerFileSuffix)
+		strings.HasSuffix(pass.Fset.File(file.Package).Name(), scope.ServerFileSuffix)
 }
 
 // shortenPackages names packages as messages do (scope.ShortenPath), the last after "and": "server/ingest and

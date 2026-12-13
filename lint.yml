@@ -216,6 +216,10 @@ places:
     # RevealText, in each reply's converter (tools/lint/sensitive's isServerFile).
     - tools/cmd/codegen/goserver.go
     - tools/cmd/codegen/replies.go
+    # check:gen's stale walk, which fails a file under gen/ that no generator wrote: the sensitive analyzer trusts a
+    # generated server file's RevealText only because nothing hand-written can sit there (isServerFile).
+    - tools/cmd/generate/compare.go
+    - tools/cmd/generate/main.go
     - lint.yml
     - android/gradle/verification-metadata.xml
     - mise.lock
