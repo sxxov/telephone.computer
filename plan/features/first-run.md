@@ -174,7 +174,7 @@ in 906bfdac7).
   - `ObserveSetup` streams one row. It carries:
     - `screen`: the first-run screen to show, or `DONE`;
     - one `SetupImport` per linked account: account key, phase, chats, messages, `since`, `stuck`, and a reason
-      code when stuck.
+      code: `PHONE_QUIET` when stuck and `NONE` otherwise.
   - `PassSetupScreen(screen)` records that the person passed a screen. It is refused as FailedPrecondition when the
     screen is not the current one, or is `LINK` with no account linked (FR-1's disabled Continue).
   - The core enum is `core.v1.SetupScreen`, so it is never confused with the server's `api.v1.SetupStep` facts.
@@ -317,15 +317,14 @@ in 906bfdac7).
 
 ## What is wrong
 
-- **V2-279 is blocked on the import contract.** `schema/core/v1/setup.proto:90` specifies an unspecified
+- **V2-279 found a gap in the import contract.** The original `schema/core/v1/setup.proto` specified an unspecified
   `SetupImport.reason` when the import is moving. Go omits the zero value, but generated Swift and Kotlin both
   require field 7. A Go-marshalled `ObserveSetupResponse` failed in both generated decoders with
   `missing core.v1.SetupImport.reason` for waiting and receiving. The same response with `stuck=true` and
   `PHONE_QUIET` decoded in both. Slice 9's boards cannot construct the two normal samples truthfully either.
-  - Chief architect and contracts engineer: rule a representable non-stuck value before slices 6 and 9 use
-    `SetupImport`. A nonzero `SETUP_STUCK_REASON_NONE` follows `MemoryMark` and preserves field 7 and `PHONE_QUIET`'s
-    number. Have the core send it for every non-stuck import and prove all three responses in both generated
-    clients. The generator forbids optional enums (`tools/cmd/codegen/rules_test.go`, "optional enum").
+  - Proposed resolution for contracts review: [0044](../../docs/proposals/0044-setup-import-reason.md).
+    `setup_imports` in the shared wire fixture exercises waiting, receiving, stuck and imported in both clients.
+    Slice 6 must emit `NONE` whenever not stuck, including recovery and `DONE`; slice 9 uses it for normal samples.
 
 - **Nothing of first run exists on the phone.** V4-01 was a list of nouns.
   - Answered (2026-12-06): V4-01 is rewritten as slice 13, the Outcome's evidence, keeping gate G5, since V4-11 (G5)
@@ -485,7 +484,7 @@ Not carded yet, and what releases each:
        - `ObserveSetup` and `PassSetupScreen`;
        - `SetupScreen`: `HOW_IT_WORKS`, `ABOUT_YOU`, `LINK`, `IMPORTING`, `NUDGE`, `FIRST_SPACE`, `ALL_SET`, `DONE`;
        - `SetupImport`: account key (IDENTIFIER), phase (`SetupImportPhase`: `WAITING`, `RECEIVING`, `IMPORTED`),
-         chats, messages, `since`, `stuck`, and a reason (`SetupStuckReason`, one value: `PHONE_QUIET`);
+         chats, messages, `since`, `stuck`, and a reason (`SetupStuckReason`: `NONE` or `PHONE_QUIET`);
      - `mise run gen` output, and `core/core.go#New` setting `UnimplementedSetupService` until slice 5.
    - Done: generated Swift and Kotlin have the service; `mise run check:gen` and `mise run check` pass.
    - Must not change: `schema/api`, and every other core service.
@@ -539,7 +538,7 @@ Not carded yet, and what releases each:
        - the fact's life: no row is stuck once first run is `DONE`;
      - the flow test.
    - Done when the flow test shows:
-     - a linked account with no chat reads "waiting";
+     - every non-stuck row carries `NONE`, including a linked account with no chat reading "waiting";
      - a chat arriving reads "receiving" with counts;
      - an account whose `last_data_at` is 61 s old reads stuck, with the reason;
      - a new message clears it;

@@ -81,6 +81,22 @@ struct WireTests {
         #expect(throws: CoreAPIError.self) { try SendResponse(proto: &empty) }
     }
 
+    @Test func everyImportStateDecodesWithItsReason() throws {
+        let bytes = try Golden.readWire("setup_imports")
+        var reader = ProtoReader(bytes)
+        let response = try ObserveSetupResponse(proto: &reader)
+        #expect(response.snapshot)
+        let row = try #require(response.rows.first)
+        #expect(row.screen == .importing)
+        #expect(row.imports.map(\.phase) == [.waiting, .receiving, .receiving, .imported])
+        #expect(row.imports.map(\.chats) == [0, 4, 4, 7])
+        #expect(row.imports.map(\.messages) == [0, 9, 9, 14])
+        #expect(row.imports.map(\.stuck) == [false, false, true, false])
+        #expect(
+            row.imports.map(\.reason) == [.noSetupStuckReason, .noSetupStuckReason, .phoneQuiet, .noSetupStuckReason])
+        #expect(response.encoded() == bytes)
+    }
+
     /// An optional message the core leaves out decodes as nil and writes nothing.
     @Test func aChatWithNoActivityDecodesWithNoTime() throws {
         var reader = try ProtoReader(Golden.readWire("inbox_row_no_activity"))
