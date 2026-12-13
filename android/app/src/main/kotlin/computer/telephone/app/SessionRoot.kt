@@ -36,6 +36,6 @@ fun SessionRoot(
     when (session) {
         null -> Unit
         SessionState.SignedOut -> SignInScreen(remember(core) { makeSignInModel(core) }, offer)
-        SessionState.NoServer, is SessionState.SignedIn -> RouteStackDisplay(stack)
+        SessionState.NoServer, is SessionState.SignedIn -> RouteStackDisplay(core, stack)
     }
 }

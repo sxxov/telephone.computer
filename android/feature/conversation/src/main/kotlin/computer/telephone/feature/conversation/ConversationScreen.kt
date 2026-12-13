@@ -15,6 +15,8 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
@@ -42,6 +44,16 @@ import computer.telephone.design.system.Tokens
 import computer.telephone.design.system.makeSampleRow
 import java.time.Instant
 import java.time.format.DateTimeFormatter
+
+// ConversationScreen is the chat its model observes, its composer's sends handed to the model.
+@Composable
+fun ConversationScreen(
+    model: ConversationViewModel,
+    modifier: Modifier = Modifier,
+) {
+    val state by model.state.collectAsState()
+    ConversationScreen(state.chat, state.rows, sheetOpen = false, onSend = model::send, modifier = modifier)
+}
 
 // The bottom inset rides on the keyboard (imePadding), so the timeline shrinks in the same frame as the keyboard rises,
 // and the timeline's own drag hides the keyboard (imeNestedScroll). The reply sheet is offered only the room between
