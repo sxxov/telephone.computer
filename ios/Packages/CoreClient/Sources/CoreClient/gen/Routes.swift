@@ -9,6 +9,11 @@ public enum Route: Hashable, Sendable {
     case chats
     /// Conversation is one chat's timeline and composer.
     case conversation(Conversation)
+    /// Link lists the chat apps to link, one row per network, each starting its network's first flow.
+    case link
+    /// LinkFlow is one link in progress on a network's flow, from its first step to Complete or Failed. Leaving it
+    /// cancels the link.
+    case linkFlow(LinkFlow)
 
     /// Conversation is one chat's timeline and composer.
     public struct Conversation: Hashable, Sendable {
@@ -17,6 +22,17 @@ public enum Route: Hashable, Sendable {
 
         public init(chatKey: String = "") {
             self.chatKey = chatKey
+        }
+    }
+
+    /// LinkFlow is one link in progress on a network's flow, from its first step to Complete or Failed. Leaving it
+    /// cancels the link.
+    public struct LinkFlow: Hashable, Sendable {
+        /// The flow, as LinkFlows names it.
+        public var flowKey: String
+
+        public init(flowKey: String = "") {
+            self.flowKey = flowKey
         }
     }
 }
@@ -28,6 +44,8 @@ extension Route: ProtoMessage {
             switch tag.field {
             case 1: try r.skip(tag.wire); value = .chats
             case 2: value = .conversation(try r.message(Route.Conversation.self))
+            case 3: try r.skip(tag.wire); value = .link
+            case 4: value = .linkFlow(try r.message(Route.LinkFlow.self))
             default: try r.skip(tag.wire)
             }
         }
@@ -38,6 +56,8 @@ extension Route: ProtoMessage {
         switch self {
         case .chats: w.empty(1)
         case .conversation(let v): w.message(2, v)
+        case .link: w.empty(3)
+        case .linkFlow(let v): w.message(4, v)
         }
     }
 }
@@ -65,12 +85,31 @@ extension Route.Conversation: Redacting {
     }
 }
 
+extension Route.LinkFlow: ProtoMessage {
+    init(proto r: inout ProtoReader) throws {
+        var flowKey: String = ""
+        while let tag = try r.next() {
+            switch tag.field {
+            case 1: flowKey = try r.string()
+            default: try r.skip(tag.wire)
+            }
+        }
+        self.init(flowKey: flowKey)
+    }
+
+    func write(to w: inout ProtoWriter) {
+        w.string(1, flowKey)
+    }
+}
+
 extension Route {
     /// The deep-link path of this route.
     public var deepLink: String {
         switch self {
         case .chats: return "/chats"
         case .conversation(let v): return "/chats/" + DeepLink.escape(v.chatKey)
+        case .link: return "/link"
+        case .linkFlow(let v): return "/link/" + DeepLink.escape(v.flowKey)
         }
     }
 
@@ -79,6 +118,8 @@ extension Route {
         let s = DeepLink.segments(path)
         if s.count == 1 && s[0] == "chats" { self = .chats; return }
         if s.count == 2 && s[0] == "chats" { self = .conversation(.init(chatKey: s[1])); return }
+        if s.count == 1 && s[0] == "link" { self = .link; return }
+        if s.count == 2 && s[0] == "link" { self = .linkFlow(.init(flowKey: s[1])); return }
         return nil
     }
 }

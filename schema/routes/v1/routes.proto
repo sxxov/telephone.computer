@@ -18,6 +18,8 @@ message Route {
   oneof route {
     Chats chats = 1;
     Conversation conversation = 2;
+    Link link = 3;
+    LinkFlow link_flow = 4;
   }
 
   // Chats is the list of chats, every network merged.
@@ -31,5 +33,19 @@ message Route {
 
     // The chat shown.
     string chat_key = 1 [(privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER];
+  }
+
+  // Link lists the chat apps to link, one row per network, each starting its network's first flow.
+  message Link {
+    option (deep_link) = "/link";
+  }
+
+  // LinkFlow is one link in progress on a network's flow, from its first step to Complete or Failed. Leaving it
+  // cancels the link.
+  message LinkFlow {
+    option (deep_link) = "/link/{flow_key}";
+
+    // The flow, as LinkFlows names it.
+    string flow_key = 1 [(privacy.v1.sensitivity) = SENSITIVITY_NONE];
   }
 }

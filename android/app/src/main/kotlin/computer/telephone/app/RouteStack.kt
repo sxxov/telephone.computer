@@ -104,6 +104,9 @@ fun RouteStackDisplay(
                     is Route.Conversation -> {
                         ConversationScreen(viewModel { ConversationViewModel(core, route.chatKey) })
                     }
+
+                    // Nothing pushes a link route until the link screens draw it.
+                    Route.Link, is Route.LinkFlow -> {}
                 }
             }
         },

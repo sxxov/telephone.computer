@@ -26,6 +26,9 @@ struct RouteStack: View {
             ChatsScreen(core: core)
         case .conversation(let conversation):
             ConversationScreen(core: core, chatKey: conversation.chatKey)
+        // Nothing pushes a link route until the link screens draw it.
+        case .link, .linkFlow:
+            EmptyView()
         }
     }
 }

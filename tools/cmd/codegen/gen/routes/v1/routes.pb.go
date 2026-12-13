@@ -35,6 +35,8 @@ type Route struct {
 	//
 	//	*Route_Chats_
 	//	*Route_Conversation_
+	//	*Route_Link_
+	//	*Route_LinkFlow_
 	Route         isRoute_Route `protobuf_oneof:"route"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -95,6 +97,24 @@ func (x *Route) GetConversation() *Route_Conversation {
 	return nil
 }
 
+func (x *Route) GetLink() *Route_Link {
+	if x != nil {
+		if x, ok := x.Route.(*Route_Link_); ok {
+			return x.Link
+		}
+	}
+	return nil
+}
+
+func (x *Route) GetLinkFlow() *Route_LinkFlow {
+	if x != nil {
+		if x, ok := x.Route.(*Route_LinkFlow_); ok {
+			return x.LinkFlow
+		}
+	}
+	return nil
+}
+
 type isRoute_Route interface {
 	isRoute_Route()
 }
@@ -107,9 +127,21 @@ type Route_Conversation_ struct {
 	Conversation *Route_Conversation `protobuf:"bytes,2,opt,name=conversation,proto3,oneof"`
 }
 
+type Route_Link_ struct {
+	Link *Route_Link `protobuf:"bytes,3,opt,name=link,proto3,oneof"`
+}
+
+type Route_LinkFlow_ struct {
+	LinkFlow *Route_LinkFlow `protobuf:"bytes,4,opt,name=link_flow,json=linkFlow,proto3,oneof"`
+}
+
 func (*Route_Chats_) isRoute_Route() {}
 
 func (*Route_Conversation_) isRoute_Route() {}
+
+func (*Route_Link_) isRoute_Route() {}
+
+func (*Route_LinkFlow_) isRoute_Route() {}
 
 // Chats is the list of chats, every network merged.
 type Route_Chats struct {
@@ -194,6 +226,90 @@ func (x *Route_Conversation) GetChatKey() string {
 	return ""
 }
 
+// Link lists the chat apps to link, one row per network, each starting its network's first flow.
+type Route_Link struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Route_Link) Reset() {
+	*x = Route_Link{}
+	mi := &file_routes_v1_routes_proto_msgTypes[3]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Route_Link) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Route_Link) ProtoMessage() {}
+
+func (x *Route_Link) ProtoReflect() protoreflect.Message {
+	mi := &file_routes_v1_routes_proto_msgTypes[3]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Route_Link.ProtoReflect.Descriptor instead.
+func (*Route_Link) Descriptor() ([]byte, []int) {
+	return file_routes_v1_routes_proto_rawDescGZIP(), []int{0, 2}
+}
+
+// LinkFlow is one link in progress on a network's flow, from its first step to Complete or Failed. Leaving it
+// cancels the link.
+type Route_LinkFlow struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The flow, as LinkFlows names it.
+	FlowKey       string `protobuf:"bytes,1,opt,name=flow_key,json=flowKey,proto3" json:"flow_key,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Route_LinkFlow) Reset() {
+	*x = Route_LinkFlow{}
+	mi := &file_routes_v1_routes_proto_msgTypes[4]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Route_LinkFlow) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Route_LinkFlow) ProtoMessage() {}
+
+func (x *Route_LinkFlow) ProtoReflect() protoreflect.Message {
+	mi := &file_routes_v1_routes_proto_msgTypes[4]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Route_LinkFlow.ProtoReflect.Descriptor instead.
+func (*Route_LinkFlow) Descriptor() ([]byte, []int) {
+	return file_routes_v1_routes_proto_rawDescGZIP(), []int{0, 3}
+}
+
+func (x *Route_LinkFlow) GetFlowKey() string {
+	if x != nil {
+		return x.FlowKey
+	}
+	return ""
+}
+
 var file_routes_v1_routes_proto_extTypes = []protoimpl.ExtensionInfo{
 	{
 		ExtendedType:  (*descriptorpb.MessageOptions)(nil),
@@ -217,14 +333,19 @@ var File_routes_v1_routes_proto protoreflect.FileDescriptor
 
 const file_routes_v1_routes_proto_rawDesc = "" +
 	"\n" +
-	"\x16routes/v1/routes.proto\x12\troutes.v1\x1a google/protobuf/descriptor.proto\x1a\x18privacy/v1/privacy.proto\"\xe2\x01\n" +
+	"\x16routes/v1/routes.proto\x12\troutes.v1\x1a google/protobuf/descriptor.proto\x1a\x18privacy/v1/privacy.proto\"\x9f\x03\n" +
 	"\x05Route\x12.\n" +
 	"\x05chats\x18\x01 \x01(\v2\x16.routes.v1.Route.ChatsH\x00R\x05chats\x12C\n" +
-	"\fconversation\x18\x02 \x01(\v2\x1d.routes.v1.Route.ConversationH\x00R\fconversation\x1a\x13\n" +
+	"\fconversation\x18\x02 \x01(\v2\x1d.routes.v1.Route.ConversationH\x00R\fconversation\x12+\n" +
+	"\x04link\x18\x03 \x01(\v2\x15.routes.v1.Route.LinkH\x00R\x04link\x128\n" +
+	"\tlink_flow\x18\x04 \x01(\v2\x19.routes.v1.Route.LinkFlowH\x00R\blinkFlow\x1a\x13\n" +
 	"\x05Chats:\n" +
 	"\x82\xb5\x18\x06/chats\x1aF\n" +
 	"\fConversation\x12\x1f\n" +
-	"\bchat_key\x18\x01 \x01(\tB\x04\x88\xb5\x18\x02R\achatKey:\x15\x82\xb5\x18\x11/chats/{chat_key}B\a\n" +
+	"\bchat_key\x18\x01 \x01(\tB\x04\x88\xb5\x18\x02R\achatKey:\x15\x82\xb5\x18\x11/chats/{chat_key}\x1a\x11\n" +
+	"\x04Link:\t\x82\xb5\x18\x05/link\x1aA\n" +
+	"\bLinkFlow\x12\x1f\n" +
+	"\bflow_key\x18\x01 \x01(\tB\x04\x88\xb5\x18\x03R\aflowKey:\x14\x82\xb5\x18\x10/link/{flow_key}B\a\n" +
 	"\x05route:>\n" +
 	"\tdeep_link\x12\x1f.google.protobuf.MessageOptions\x18І\x03 \x01(\tR\bdeepLinkB\x9e\x01\n" +
 	"\rcom.routes.v1B\vRoutesProtoP\x01Z;telephone.computer/tools/cmd/codegen/gen/routes/v1;routesv1\xa2\x02\x03RXX\xaa\x02\tRoutes.V1\xca\x02\tRoutes\\V1\xe2\x02\x15Routes\\V1\\GPBMetadata\xea\x02\n" +
@@ -242,22 +363,26 @@ func file_routes_v1_routes_proto_rawDescGZIP() []byte {
 	return file_routes_v1_routes_proto_rawDescData
 }
 
-var file_routes_v1_routes_proto_msgTypes = make([]protoimpl.MessageInfo, 3)
+var file_routes_v1_routes_proto_msgTypes = make([]protoimpl.MessageInfo, 5)
 var file_routes_v1_routes_proto_goTypes = []any{
 	(*Route)(nil),                       // 0: routes.v1.Route
 	(*Route_Chats)(nil),                 // 1: routes.v1.Route.Chats
 	(*Route_Conversation)(nil),          // 2: routes.v1.Route.Conversation
-	(*descriptorpb.MessageOptions)(nil), // 3: google.protobuf.MessageOptions
+	(*Route_Link)(nil),                  // 3: routes.v1.Route.Link
+	(*Route_LinkFlow)(nil),              // 4: routes.v1.Route.LinkFlow
+	(*descriptorpb.MessageOptions)(nil), // 5: google.protobuf.MessageOptions
 }
 var file_routes_v1_routes_proto_depIdxs = []int32{
 	1, // 0: routes.v1.Route.chats:type_name -> routes.v1.Route.Chats
 	2, // 1: routes.v1.Route.conversation:type_name -> routes.v1.Route.Conversation
-	3, // 2: routes.v1.deep_link:extendee -> google.protobuf.MessageOptions
-	3, // [3:3] is the sub-list for method output_type
-	3, // [3:3] is the sub-list for method input_type
-	3, // [3:3] is the sub-list for extension type_name
-	2, // [2:3] is the sub-list for extension extendee
-	0, // [0:2] is the sub-list for field type_name
+	3, // 2: routes.v1.Route.link:type_name -> routes.v1.Route.Link
+	4, // 3: routes.v1.Route.link_flow:type_name -> routes.v1.Route.LinkFlow
+	5, // 4: routes.v1.deep_link:extendee -> google.protobuf.MessageOptions
+	5, // [5:5] is the sub-list for method output_type
+	5, // [5:5] is the sub-list for method input_type
+	5, // [5:5] is the sub-list for extension type_name
+	4, // [4:5] is the sub-list for extension extendee
+	0, // [0:4] is the sub-list for field type_name
 }
 
 func init() { file_routes_v1_routes_proto_init() }
@@ -268,6 +393,8 @@ func file_routes_v1_routes_proto_init() {
 	file_routes_v1_routes_proto_msgTypes[0].OneofWrappers = []any{
 		(*Route_Chats_)(nil),
 		(*Route_Conversation_)(nil),
+		(*Route_Link_)(nil),
+		(*Route_LinkFlow_)(nil),
 	}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
@@ -275,7 +402,7 @@ func file_routes_v1_routes_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_routes_v1_routes_proto_rawDesc), len(file_routes_v1_routes_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   3,
+			NumMessages:   5,
 			NumExtensions: 1,
 			NumServices:   0,
 		},

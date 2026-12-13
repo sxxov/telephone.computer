@@ -34,6 +34,34 @@ sealed interface Route {
         }
     }
 
+    // Link lists the chat apps to link, one row per network, each starting its network's first flow.
+    data object Link : Route
+
+    // LinkFlow is one link in progress on a network's flow, from its first step to Complete or Failed. Leaving it
+    // cancels the link.
+    data class LinkFlow(
+        // The flow, as LinkFlows names it.
+        val flowKey: String = "",
+    ) : Route {
+        companion object : ProtoCodec<Route.LinkFlow> {
+            override fun read(r: ProtoReader): Route.LinkFlow {
+                var flowKey = ""
+                while (true) {
+                    val tag = r.next() ?: break
+                    when (tag ushr 3) {
+                        1 -> flowKey = r.string()
+                        else -> r.skip(tag)
+                    }
+                }
+                return Route.LinkFlow(flowKey = flowKey)
+            }
+
+            override fun write(w: ProtoWriter, value: Route.LinkFlow) {
+                w.string(1, value.flowKey)
+            }
+        }
+    }
+
     companion object : ProtoCodec<Route> {
         override fun read(r: ProtoReader): Route {
             var value: Route? = null
@@ -42,6 +70,8 @@ sealed interface Route {
                 when (tag ushr 3) {
                     1 -> { r.skip(tag); value = Route.Chats }
                     2 -> value = r.message(Route.Conversation)
+                    3 -> { r.skip(tag); value = Route.Link }
+                    4 -> value = r.message(Route.LinkFlow)
                     else -> r.skip(tag)
                 }
             }
@@ -52,6 +82,8 @@ sealed interface Route {
             when (value) {
                 Route.Chats -> w.empty(1)
                 is Route.Conversation -> w.message(2, value, Route.Conversation)
+                Route.Link -> w.empty(3)
+                is Route.LinkFlow -> w.message(4, value, Route.LinkFlow)
             }
         }
     }
@@ -62,6 +94,8 @@ val Route.deepLink: String
     get() = when (this) {
         Route.Chats -> "/chats"
         is Route.Conversation -> "/chats/" + DeepLink.escape(chatKey)
+        Route.Link -> "/link"
+        is Route.LinkFlow -> "/link/" + DeepLink.escape(flowKey)
     }
 
 // The route a deep-link path names, or null. The path is percent-encoded.
@@ -69,5 +103,7 @@ fun Route.Companion.fromDeepLink(path: String): Route? {
     val s = DeepLink.segments(path)
     if (s.size == 1 && s[0] == "chats") return Route.Chats
     if (s.size == 2 && s[0] == "chats") return Route.Conversation(chatKey = s[1])
+    if (s.size == 1 && s[0] == "link") return Route.Link
+    if (s.size == 2 && s[0] == "link") return Route.LinkFlow(flowKey = s[1])
     return null
 }
