@@ -358,7 +358,9 @@ description = "Write the fake inbox (tools/cmd/inbox) as the core.sqlite of the 
 run = [
   "rm -f .build/inbox/core.sqlite && go run ./tools/cmd/inbox -o .build/inbox/core.sqlite",
   "adb -s ${ANDROID_SERIAL:?the device serial} shell run-as {{vars.android_debug_id}} sh -c \"'test ! -e no_backup/core/core.sqlite && mkdir -p no_backup/core'\"",
-  "adb -s $ANDROID_SERIAL exec-in run-as {{vars.android_debug_id}} sh -c \"'cat > no_backup/core/core.sqlite'\" < .build/inbox/core.sqlite",
+  "adb -s $ANDROID_SERIAL exec-in run-as {{vars.android_debug_id}} sh -c 'cat > no_backup/core/core.sqlite' < .build/inbox/core.sqlite",
+  # exec-in passes each argument as it is and returns no exit status, so the copy is checked by its size.
+  "adb -s $ANDROID_SERIAL shell run-as {{vars.android_debug_id}} sh -c \"'test -s no_backup/core/core.sqlite'\"",
 ]
 
 # The design system's catalogue boards as images (RFC 9.3): the catalogue app (ios/catalogue.yml) hosts the tests,
