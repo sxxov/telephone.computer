@@ -35,7 +35,7 @@ func BuildMux(control *database.File, tokens *oidc.Checker, bills *billing.Servi
 	api.Mount(mux, apiv1server.NewDeviceServiceHandler, apiv1server.DeviceServer(ids))
 	api.Mount(mux, apiv1server.NewStateServiceHandler, apiv1server.StateServer(state.New(control)))
 	api.Mount(mux, apiv1server.NewSpaceServiceHandler,
-		apiv1server.SpaceServer(spaces.New(control, landed, cfg.PaymentBypass)))
+		apiv1server.SpaceServer(spaces.New(control, landed, cfg.PaymentBypass, logger)))
 	api.Mount(mux, apiv1server.NewBillingServiceHandler, apiv1server.BillingServer(bills))
 	api.Mount(mux, apiv1server.NewChatServiceHandler, apiv1server.ChatServer(windows))
 	api.Mount(mux, apiv1server.NewMemoryServiceHandler, apiv1server.MemoryServer(chats.NewMemories(windows)))

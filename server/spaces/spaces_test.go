@@ -25,7 +25,9 @@ import (
 	"telephone.computer/shared/database"
 	apiv1 "telephone.computer/shared/gen/api/v1"
 	"telephone.computer/shared/gen/api/v1/apiv1connect"
+	"telephone.computer/shared/harness/sink"
 	"telephone.computer/shared/harness/templates"
+	"telephone.computer/shared/logging"
 )
 
 // control is control.db as the server opens it.
@@ -94,7 +96,7 @@ func TestAnUnassignedChatIsRefusedAndAnAssignedOneAdmitted(t *testing.T) {
 	ctx := t.Context()
 	f := control.Open(t)
 	l := &bucket.Landing{}
-	s := spaces.New(f, l.Wait, true)
+	s := spaces.New(f, l.Wait, true, logging.New(sink.New(t)))
 	ana, err := signIn(ctx, f, "ana", apiv1.Provider_PROVIDER_DEV)
 	if err != nil {
 		t.Fatal(err)
@@ -141,7 +143,7 @@ func TestUnassigningAChatRingsEachRegisteredDevice(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
 	f := control.Open(t)
-	s := spaces.New(f, (&bucket.Landing{}).Wait, true)
+	s := spaces.New(f, (&bucket.Landing{}).Wait, true, logging.New(sink.New(t)))
 	ana, err := signIn(ctx, f, "ana", apiv1.Provider_PROVIDER_DEV)
 	if err != nil {
 		t.Fatal(err)
@@ -190,7 +192,7 @@ func TestSelectAllCoversEveryChatUntilItIsOff(t *testing.T) {
 	ctx := t.Context()
 	f := control.Open(t)
 	l := &bucket.Landing{}
-	s := spaces.New(f, l.Wait, true)
+	s := spaces.New(f, l.Wait, true, logging.New(sink.New(t)))
 	ana, err := signIn(ctx, f, "ana", apiv1.Provider_PROVIDER_DEV)
 	if err != nil {
 		t.Fatal(err)
@@ -245,7 +247,7 @@ func TestCreateMakesTheCallersSpaceOnce(t *testing.T) {
 			t.Parallel()
 			ctx := t.Context()
 			f := control.Open(t)
-			s := spaces.New(f, (&bucket.Landing{}).Wait, tc.bypass)
+			s := spaces.New(f, (&bucket.Landing{}).Wait, tc.bypass, logging.New(sink.New(t)))
 			ana, err := signIn(ctx, f, "ana", tc.provider)
 			if err != nil {
 				t.Fatal(err)
@@ -292,7 +294,7 @@ func TestOnlyAMemberChangesASpace(t *testing.T) {
 	ctx := t.Context()
 	f := control.Open(t)
 	l := &bucket.Landing{}
-	s := spaces.New(f, l.Wait, true)
+	s := spaces.New(f, l.Wait, true, logging.New(sink.New(t)))
 	ana, err := signIn(ctx, f, "ana", apiv1.Provider_PROVIDER_DEV)
 	if err != nil {
 		t.Fatal(err)
@@ -355,7 +357,7 @@ func TestTheStateVersionMovesOnlyWithAChange(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		ctx := t.Context()
 		f := control.Open(t)
-		s := spaces.New(f, (&bucket.Landing{}).Wait, true)
+		s := spaces.New(f, (&bucket.Landing{}).Wait, true, logging.New(sink.New(t)))
 		ana, err := signIn(ctx, f, "ana", apiv1.Provider_PROVIDER_DEV)
 		if err != nil {
 			t.Fatal(err)
@@ -416,7 +418,7 @@ func TestRacingCreatesMakeOneSpace(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		ctx := t.Context()
 		f := control.Open(t)
-		s := spaces.New(f, (&bucket.Landing{}).Wait, true)
+		s := spaces.New(f, (&bucket.Landing{}).Wait, true, logging.New(sink.New(t)))
 		callers := map[string]context.Context{}
 		for _, user := range []string{"ana", "ben"} {
 			c, err := signIn(ctx, f, user, apiv1.Provider_PROVIDER_DEV)

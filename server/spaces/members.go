@@ -12,7 +12,8 @@ import (
 	apiv1 "telephone.computer/shared/gen/api/v1"
 )
 
-// Leave takes the caller out of the Space, with their assignments, and answers once the bucket holds that. One who
+// Leave takes the caller out of the Space, with their assignments and the reply options that came from their chats,
+// and answers once the bucket holds that. One who
 // is no member changes nothing, and waits as a retry does.
 func (s *Service) Leave(ctx context.Context, req apiv1server.LeaveRequest) (*apiv1.LeaveResponse, error) {
 	err := s.removeAccess(ctx, authz.Leave, authz.Resource{Space: req.SpaceId},
@@ -28,7 +29,8 @@ func (s *Service) Leave(ctx context.Context, req apiv1server.LeaveRequest) (*api
 	return &apiv1.LeaveResponse{}, nil
 }
 
-// RemoveMember takes the member out of the Space, with their assignments, and answers once the bucket holds that.
+// RemoveMember takes the member out of the Space, with their assignments and the reply options that came from their
+// chats, and answers once the bucket holds that.
 func (s *Service) RemoveMember(ctx context.Context, req apiv1server.RemoveMemberRequest) (
 	*apiv1.RemoveMemberResponse, error,
 ) {
@@ -45,13 +47,16 @@ func (s *Service) RemoveMember(ctx context.Context, req apiv1server.RemoveMember
 	return &apiv1.RemoveMemberResponse{}, nil
 }
 
-// dropMember takes user out of g's Space, moving every member's state version first, so user's moves too.
+// dropMember takes user out of g's Space, moving every member's state version first, so user's moves too, then deletes
+// the Space's reply options that came from user's chats.
 func dropMember(ctx context.Context, tx *sql.Tx, g authz.Grant, user string) error {
 	if err := authz.BumpMembers(ctx, tx, g.Space(), g.At()); err != nil {
 		return err
 	}
-	_, err := authz.DropMember(ctx, tx, g, user)
-	return err
+	if _, err := authz.DropMember(ctx, tx, g, user); err != nil {
+		return err
+	}
+	return revokeOptions(ctx, tx, g, user)
 }
 
 // SetRole gives the member the role.

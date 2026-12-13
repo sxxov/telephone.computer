@@ -5,13 +5,16 @@
 // access (Unassign, turning Select All off, RevokeInvite, RevokeLink, DeclineJoinRequest, Leave, RemoveMember, Delete)
 // answers only once the bucket holds a copy of control.db with the change (RFC §7.2), waiting outside the
 // transaction; a retry changes nothing and waits again. Members read the memories of a chat through authz alone, so a
-// removal holds from its commit on (SP-4).
+// removal holds from its commit on (SP-4). The calls among them that unshare a chat (Unassign, turning Select All off,
+// Leave, RemoveMember, Delete) also delete, in the same transaction, the Space's reply options that came from it, ring
+// every member's devices so their phones drop them, and truncate control.db's WAL before they answer (RFC §7.6).
 package spaces
 
 import (
 	"context"
 	"database/sql"
 	"errors"
+	"log/slog"
 
 	"connectrpc.com/connect"
 
@@ -37,13 +40,15 @@ type Service struct {
 	// (replica.AwaitLanded), or refuses.
 	landed        func(context.Context) error
 	paymentBypass bool
+	logger        *slog.Logger
 }
 
-// New returns the Service over control, which waits on landed before a call that removes access answers. With
-// paymentBypass on, as only a dev or staging server may have it (config.Load), every Space is paid for from its
-// creation, with no end.
-func New(control *database.File, landed func(context.Context) error, paymentBypass bool) *Service {
-	return &Service{control: control, landed: landed, paymentBypass: paymentBypass}
+// New returns the Service over control, which waits on landed before a call that removes access answers, logging to
+// logger. With paymentBypass on, as only a dev or staging server may have it (config.Load), every Space is paid for
+// from its creation, with no end.
+func New(control *database.File, landed func(context.Context) error, paymentBypass bool, logger *slog.Logger,
+) *Service {
+	return &Service{control: control, landed: landed, paymentBypass: paymentBypass, logger: logger}
 }
 
 // changeForMembers runs change in one write transaction, as the caller, once Check grants them action on r; change
@@ -66,14 +71,14 @@ func (s *Service) changeForMembers(ctx context.Context, action authz.Action, r a
 	})
 }
 
-// removeAccess runs change as changeForMembers does, for a call that removes access: it answers once the bucket holds
-// the change, and a retry that changes nothing waits again. change bumps before it removes anyone, so they learn of
-// it too.
+// removeAccess runs change as changeForMembers does, for a call that removes access, through writeRevoke, since it
+// may delete reply options: it answers once the bucket holds the change, and a retry that changes nothing waits again.
+// change bumps before it removes anyone, so they learn of it too.
 func (s *Service) removeAccess(ctx context.Context, action authz.Action, r authz.Resource,
 	change func(q *controldb.Queries, tx *sql.Tx, g authz.Grant) error,
 ) error {
 	user := session.ReadCaller(ctx).User
-	err := s.control.Write(ctx, func(tx *sql.Tx) error {
+	err := s.writeRevoke(ctx, func(tx *sql.Tx) error {
 		g, err := authz.Check(ctx, tx, user, action, r)
 		if err != nil {
 			return err
@@ -153,7 +158,7 @@ func (s *Service) Update(ctx context.Context, req apiv1server.SpaceServiceUpdate
 func (s *Service) Assign(ctx context.Context, req apiv1server.SpaceServiceAssignRequest) (
 	*apiv1.SpaceServiceAssignResponse, error,
 ) {
-	err := s.changeOwn(ctx, authz.Assign, req.SpaceId, func(tx *sql.Tx, g authz.Grant) (bool, error) {
+	err := s.changeOwn(ctx, authz.Assign, req.SpaceId, s.control.Write, func(tx *sql.Tx, g authz.Grant) (bool, error) {
 		return authz.AssignChats(ctx, tx, g, req.Chats.Keys)
 	})
 	if err != nil {
@@ -162,15 +167,20 @@ func (s *Service) Assign(ctx context.Context, req apiv1server.SpaceServiceAssign
 	return &apiv1.SpaceServiceAssignResponse{}, nil
 }
 
-// Unassign takes the request's chats of the caller's out of the Space, and answers once the bucket holds the change.
+// Unassign takes the request's chats of the caller's out of the Space, deleting the Space's reply options that came
+// from them, and answers once the bucket holds the change.
 func (s *Service) Unassign(ctx context.Context, req apiv1server.SpaceServiceUnassignRequest) (
 	*apiv1.SpaceServiceUnassignResponse, error,
 ) {
-	err := s.changeOwn(ctx, authz.Assign, req.SpaceId, func(tx *sql.Tx, g authz.Grant) (bool, error) {
+	err := s.changeOwn(ctx, authz.Assign, req.SpaceId, s.writeRevoke, func(tx *sql.Tx, g authz.Grant) (bool, error) {
 		if g.SelectAll() {
 			return false, connect.NewError(connect.CodeFailedPrecondition, ErrSelectAll)
 		}
-		return authz.UnassignChats(ctx, tx, g, req.Chats.Keys)
+		changed, err := authz.UnassignChats(ctx, tx, g, req.Chats.Keys)
+		if err != nil {
+			return false, err
+		}
+		return changed, revokeOptions(ctx, tx, g, session.ReadCaller(ctx).User)
 	})
 	if err == nil {
 		err = s.landed(ctx)
@@ -181,12 +191,21 @@ func (s *Service) Unassign(ctx context.Context, req apiv1server.SpaceServiceUnas
 	return &apiv1.SpaceServiceUnassignResponse{}, nil
 }
 
-// SetSelectAll turns the caller's Select All in the Space on or off. Off answers once the bucket holds the change.
+// SetSelectAll turns the caller's Select All in the Space on or off. Off deletes the Space's reply options that came
+// from a chat of the caller's it no longer shares, and answers once the bucket holds the change.
 func (s *Service) SetSelectAll(ctx context.Context, req apiv1server.SetSelectAllRequest) (
 	*apiv1.SetSelectAllResponse, error,
 ) {
-	err := s.changeOwn(ctx, authz.SetSelectAll, req.SpaceId, func(tx *sql.Tx, g authz.Grant) (bool, error) {
-		return authz.TurnSelectAllChats(ctx, tx, g, req.On)
+	write := s.control.Write
+	if !req.On {
+		write = s.writeRevoke
+	}
+	err := s.changeOwn(ctx, authz.SetSelectAll, req.SpaceId, write, func(tx *sql.Tx, g authz.Grant) (bool, error) {
+		changed, err := authz.TurnSelectAllChats(ctx, tx, g, req.On)
+		if err != nil || req.On {
+			return changed, err
+		}
+		return changed, revokeOptions(ctx, tx, g, session.ReadCaller(ctx).User)
 	})
 	if err == nil && !req.On {
 		err = s.landed(ctx)
@@ -197,13 +216,13 @@ func (s *Service) SetSelectAll(ctx context.Context, req apiv1server.SetSelectAll
 	return &apiv1.SetSelectAllResponse{}, nil
 }
 
-// changeOwn runs change, a change to the caller's own assignments in space that action grants, in one write
-// transaction, moving the caller's state version alone when it changes anything: no other member's GetState shows it.
+// changeOwn runs change, a change to the caller's own assignments in space that action grants, in one transaction of
+// write, moving the caller's state version alone when it changes anything: no other member's GetState shows it.
 func (s *Service) changeOwn(ctx context.Context, action authz.Action, space string,
-	change func(tx *sql.Tx, g authz.Grant) (bool, error),
+	write func(context.Context, func(*sql.Tx) error) error, change func(tx *sql.Tx, g authz.Grant) (bool, error),
 ) error {
 	user := session.ReadCaller(ctx).User
-	return s.control.Write(ctx, func(tx *sql.Tx) error {
+	return write(ctx, func(tx *sql.Tx) error {
 		g, err := authz.Check(ctx, tx, user, action, authz.Resource{Space: space})
 		if err != nil {
 			return err
@@ -216,7 +235,7 @@ func (s *Service) changeOwn(ctx context.Context, action authz.Action, space stri
 	})
 }
 
-// Delete deletes the Space, and answers once the bucket holds that. A Space gone already is refused as one the caller
+// Delete deletes the Space, with its reply options, and answers once the bucket holds that. A Space gone already is refused as one the caller
 // is no member of, once the bucket holds what removed it: a retry after a wait that failed waits again.
 func (s *Service) Delete(ctx context.Context, req apiv1server.SpaceServiceDeleteRequest) (
 	*apiv1.SpaceServiceDeleteResponse, error,

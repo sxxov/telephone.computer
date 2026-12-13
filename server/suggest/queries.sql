@@ -129,3 +129,18 @@ SELECT message_id FROM replyable WHERE canonical_id = @canonical_id AND message_
 -- name: ListDependencyChats :many
 -- The chats, by owner and key, a row's options came from, each once: what its reader must still be shared.
 SELECT DISTINCT owner_id, chat_key FROM suggestion_dependencies WHERE cache_id = @cache_id ORDER BY owner_id, chat_key;
+
+-- name: ListSpaceDependencyChats :many
+-- The chats of an owner's that a Space's rows came from, each once: what a revocation of that owner's sharing there
+-- asks authz about.
+SELECT DISTINCT d.chat_key FROM suggestion_dependencies AS d
+JOIN suggestion_cache AS c ON c.id = d.cache_id
+WHERE c.space_id = @space_id AND d.owner_id = @owner_id
+ORDER BY d.chat_key;
+
+-- name: DropSpaceChatRows :execrows
+-- Deletes a Space's rows depending on an owner's chat, with their dependencies, options and their memories. It moves
+-- no epoch and no count: the rows of every other Space stand.
+DELETE FROM suggestion_cache
+WHERE space_id = @space_id
+  AND id IN (SELECT cache_id FROM suggestion_dependencies WHERE owner_id = @owner_id AND chat_key = @chat_key);

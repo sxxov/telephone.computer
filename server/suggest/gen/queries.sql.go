@@ -202,6 +202,28 @@ func (q *Queries) DropRow(ctx context.Context, id int64) error {
 	return err
 }
 
+const dropSpaceChatRows = `-- name: DropSpaceChatRows :execrows
+DELETE FROM suggestion_cache
+WHERE space_id = ?1
+  AND id IN (SELECT cache_id FROM suggestion_dependencies WHERE owner_id = ?2 AND chat_key = ?3)
+`
+
+type DropSpaceChatRowsParams struct {
+	SpaceID string
+	OwnerID string
+	ChatKey string
+}
+
+// Deletes a Space's rows depending on an owner's chat, with their dependencies, options and their memories. It moves
+// no epoch and no count: the rows of every other Space stand.
+func (q *Queries) DropSpaceChatRows(ctx context.Context, arg DropSpaceChatRowsParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, dropSpaceChatRows, arg.SpaceID, arg.OwnerID, arg.ChatKey)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const dropTargetRows = `-- name: DropTargetRows :many
 DELETE FROM suggestion_cache WHERE canonical_id = ?1 AND message_id = ?2
 RETURNING space_id
@@ -685,6 +707,43 @@ func (q *Queries) ListReplyable(ctx context.Context, arg ListReplyableParams) ([
 			return nil, err
 		}
 		items = append(items, message_id)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listSpaceDependencyChats = `-- name: ListSpaceDependencyChats :many
+SELECT DISTINCT d.chat_key FROM suggestion_dependencies AS d
+JOIN suggestion_cache AS c ON c.id = d.cache_id
+WHERE c.space_id = ?1 AND d.owner_id = ?2
+ORDER BY d.chat_key
+`
+
+type ListSpaceDependencyChatsParams struct {
+	SpaceID string
+	OwnerID string
+}
+
+// The chats of an owner's that a Space's rows came from, each once: what a revocation of that owner's sharing there
+// asks authz about.
+func (q *Queries) ListSpaceDependencyChats(ctx context.Context, arg ListSpaceDependencyChatsParams) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, listSpaceDependencyChats, arg.SpaceID, arg.OwnerID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var chat_key string
+		if err := rows.Scan(&chat_key); err != nil {
+			return nil, err
+		}
+		items = append(items, chat_key)
 	}
 	if err := rows.Close(); err != nil {
 		return nil, err

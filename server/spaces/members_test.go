@@ -19,6 +19,8 @@ import (
 	controldb "telephone.computer/server/store/control/gen"
 	"telephone.computer/shared/database"
 	apiv1 "telephone.computer/shared/gen/api/v1"
+	"telephone.computer/shared/harness/sink"
+	"telephone.computer/shared/logging"
 	"telephone.computer/shared/sensitive"
 )
 
@@ -41,7 +43,7 @@ const eveAddress = "Eve@Example.com"
 func newTeam(t *testing.T, plan apiv1.Plan) *team {
 	ctx := t.Context()
 	tm := &team{f: control.Open(t), landing: &bucket.Landing{}, as: map[string]context.Context{}}
-	tm.s = spaces.New(tm.f, tm.landing.Wait, true)
+	tm.s = spaces.New(tm.f, tm.landing.Wait, true, logging.New(sink.New(t)))
 	for _, user := range []string{"ana", "ben", "col", "cy", "dan", "eve", "zed"} {
 		c, err := signIn(ctx, tm.f, user, apiv1.Provider_PROVIDER_DEV)
 		if err != nil {

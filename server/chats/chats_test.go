@@ -127,7 +127,7 @@ func (h *host) signIn(t testing.TB) context.Context {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := spaces.New(h.control, func(context.Context) error { return nil }, true).Create(admitted,
+	if _, err := spaces.New(h.control, func(context.Context) error { return nil }, true, logging.New(io.Discard)).Create(admitted,
 		apiv1server.SpaceServiceCreateRequest{SpaceId: space, Name: "Family", Plan: apiv1.Plan_PLAN_PERSONAL,
 			Chats: apiv1server.Chats{Keys: []string{chat}}}); err != nil {
 		t.Fatal(err)
