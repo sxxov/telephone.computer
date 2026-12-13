@@ -238,10 +238,10 @@ func TestAFinishOutlivesItsCaller(t *testing.T) {
 	}
 }
 
-// At boot, Recover does what each unfinished change's Finish would have: it moves the epoch, clears the count and
-// deletes the dependent rows, then checkpoints control.db. With nothing in flight it clears nothing and still
-// checkpoints.
-func TestRecoverEndsWhatAnInterruptedProcessLeft(t *testing.T) {
+// At boot, FinishLeftInvalidations does what each unfinished change's Finish would have: it moves the epoch, clears
+// the count and deletes the dependent rows, then checkpoints control.db. With nothing in flight it clears nothing and
+// still checkpoints.
+func TestFinishLeftInvalidationsEndsWhatAnInterruptedProcessLeft(t *testing.T) {
 	t.Parallel()
 	for name, tc := range map[string]struct {
 		changes []suggest.Invalidation
@@ -270,19 +270,19 @@ func TestRecoverEndsWhatAnInterruptedProcessLeft(t *testing.T) {
 				t.Fatal(err)
 			}
 			if cleared != tc.cleared {
-				t.Errorf("Recover cleared %d counts, want %d", cleared, tc.cleared)
+				t.Errorf("the boot's finish found %d chats and targets in flight, want %d", cleared, tc.cleared)
 			}
 			if wal := readWALBytes(t, f); wal != 0 {
-				t.Errorf("the WAL holds %d bytes after Recover, want it truncated", wal)
+				t.Errorf("the WAL holds %d bytes after the boot's finish, want it truncated", wal)
 			}
 			if n := countRows(t, f); n != tc.rows {
-				t.Errorf("%d rows after Recover, want %d", n, tc.rows)
+				t.Errorf("%d rows after the boot's finish, want %d", n, tc.rows)
 			}
 			if tc.changes != nil && put(t, f, buildEntry("during", 2, during)) {
-				t.Error("a write of epochs read while a change was in flight landed after Recover")
+				t.Error("a write of epochs read while a change was in flight landed after the boot's finish")
 			}
 			if !put(t, f, buildEntry("after", 3, readEpochs(t, f, key))) {
-				t.Error("a write of epochs read after Recover was refused")
+				t.Error("a write of epochs read after the boot's finish was refused")
 			}
 		})
 	}

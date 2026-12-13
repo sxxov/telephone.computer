@@ -142,7 +142,7 @@ func finishRows(ctx context.Context, db *suggestdb.Queries, inv InvalidationInFl
 // and deletes the rows depending on it. It then checkpoints control.db, whether it found one or not, since a crash
 // after a FinishInvalidation committed and before its checkpoint leaves no count but leaves the deleted rows in the
 // WAL. It runs at every boot before anything serves, which is sound only because one process owns control.db and no
-// search outlives it (RFC §7.1, §7.6). It returns how many counts it cleared.
+// search outlives it (RFC §7.1, §7.6). It returns how many chats and targets it found in flight.
 func FinishLeftInvalidations(ctx context.Context, control *database.File) (n int64, err error) {
 	err = control.Erase(ctx, func(tx *sql.Tx) error {
 		db := suggestdb.New(tx)
