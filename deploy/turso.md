@@ -1,5 +1,7 @@
 # Turso plan
 
+> **Retired on 2026-12-13 (V5-02).** Every database and group named below is destroyed, and the owner cancels the Developer plan. v3 uses no Turso: its server keeps SQLite files on a Fly volume (RFC §7.2).
+
 Which databases the production stack uses on Turso, how each is created and reached, and what it costs. Prepared for C129. Production spending is approved (C141) and staging runs under C133. The runbook that uses this plan is [README.md](README.md); the keys are in the [secrets manifest](../scripts/secrets-manifest/index.ts) ([secrets.md](secrets.md) explains it).
 
 ## Databases

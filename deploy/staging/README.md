@@ -1,5 +1,7 @@
 # Staging on Fly.io and Turso
 
+> **Retired on 2026-12-13 (V5-02).** The Fly apps and Turso databases below are destroyed and their data deleted. This page records how v2 staging was built; v3 staging is `server/fly.toml`.
+
 The stable staging environment the owner authorized in C133: the same three apps as [production](../README.md), under their own names, in the same region (`nrt`, Tokyo, C141), with their own Turso databases. Production spending is approved (C141) and has its own group. `scripts/deploy-staging.ts` does the work in named, rerunnable steps; it was written for P4-02 and is run by the orchestrator with the owner's own `fly` and `turso` logins on this Mac. Its steps live in `scripts/deploy/backend/`, which `npm run deploy` ([../checklist.md](../checklist.md)) also runs for production and for names the owner chooses; every deploy renders its Fly configs from `deploy/fly/` into the checkout (`deploy/rendered/`), and for staging that render equals the committed files here.
 
 | What | Name |
