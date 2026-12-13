@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"sync"
 	"testing"
 	"time"
 
@@ -130,7 +131,8 @@ func HasCopy(bucket, user string) (bool, error) {
 
 // BootMux boots the server's mux as server.Run builds it, over a new data directory replicated to a directory
 // bucket, offering the dev provider and the payment bypass, with its model gateway sending through models and
-// recording to the usage ledger. It returns the server's URL and its control.db, which close when t ends.
+// recording to the usage ledger. The replica runs as server.Run runs it, so a call that removes access answers once
+// the bucket holds it. It returns the server's URL and its control.db, which close when t ends.
 //
 // The binary's gateway reaches OpenAI itself, so a flow whose windows run the pipeline serves here rather than at Boot,
 // to hand the gateway a stub.
@@ -147,6 +149,9 @@ func BootMux(t testing.TB, models *http.Client, logger *slog.Logger) (url string
 		}
 	})
 	copies := replica.New(config.Replica{Dir: t.TempDir()}, dir, logger)
+	var running sync.WaitGroup
+	running.Go(func() { copies.Run(t.Context()) })
+	t.Cleanup(running.Wait) // t's context ends before its cleanups, and this one runs before the data closes
 	gateway := llm.New(models, sensitive.NewSecret(sink.Sentinel), chats.NewLedger(data.Control, logger))
 	windows := chats.New(data.Control, data.Tenants, boot, gateway, copies, logger)
 	cfg := config.Config{PublicURL: "https://server.test", PaymentBypass: true,

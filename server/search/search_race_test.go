@@ -61,7 +61,7 @@ func TestAGenerationStartingDuringAMemoryDeleteCannotCacheIt(t *testing.T) {
 	if put() {
 		t.Fatal("Put accepted a memory deleted after search read the bumped epoch")
 	}
-	if _, err := suggest.FinishInvalidation(ctx, file, deleting, true); err != nil {
+	if _, err := suggest.FinishInvalidation(ctx, file, deleting, suggest.Deleted); err != nil {
 		t.Fatal(err)
 	}
 	if put() {

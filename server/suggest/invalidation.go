@@ -7,6 +7,7 @@ import (
 	"slices"
 	"time"
 
+	"telephone.computer/server/authz"
 	suggestdb "telephone.computer/server/suggest/gen"
 	"telephone.computer/shared/database"
 )
@@ -83,23 +84,28 @@ func BeginInvalidation(ctx context.Context, tx *sql.Tx, c Invalidation) (Invalid
 // FinishInvalidation ends inv once its tenant transaction has ended, committed or not, in one transaction of control: it moves
 // each epoch again, so an epoch read while inv was in flight is stale, counts inv out, and deletes the rows depending
 // on its chats and targets, returning their Spaces, each once. It runs under a context the caller's cancellation does
-// not stop. Its transaction is never retried, since a second run would count out another change's invalidation. When
-// erases, a delete or edit of a source or a delete of memories, it is control's Erase; if only its checkpoint failed,
-// that alone runs once more, and an error then wraps database.ErrNotTruncated with the transaction standing.
-func FinishInvalidation(ctx context.Context, control *database.File, inv InvalidationInFlight, erases bool) ([]string, error) {
+// not stop. Its transaction is never retried, since a second run would count out another change's invalidation. For an
+// Edited or Deleted change it is control's Erase; if only its checkpoint failed, that alone runs once more, and an
+// error then wraps database.ErrNotTruncated with the transaction standing. For a Deleted change, the same transaction
+// rings each member of those Spaces.
+func FinishInvalidation(ctx context.Context, control *database.File, inv InvalidationInFlight, removal Removal) (
+	[]string, error,
+) {
 	if inv.IsEmpty() {
 		return nil, nil
 	}
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), finishTimeout)
 	defer cancel()
 	write := control.Write
-	if erases {
+	if removal != Superseded {
 		write = control.Erase
 	}
 	var spaces []string
 	err := write(ctx, func(tx *sql.Tx) (err error) {
-		spaces, err = finishRows(ctx, suggestdb.New(tx), inv)
-		return err
+		if spaces, err = finishRows(ctx, suggestdb.New(tx), inv); err != nil || removal != Deleted {
+			return err
+		}
+		return ringSpaces(ctx, tx, spaces)
 	})
 	if errors.Is(err, database.ErrNotTruncated) && control.Checkpoint(ctx) == nil {
 		err = nil
@@ -141,8 +147,9 @@ func finishRows(ctx context.Context, db *suggestdb.Queries, inv InvalidationInFl
 // never ran would have done: for every chat and target counted in flight, it moves the epoch, counts nothing in flight
 // and deletes the rows depending on it. It then checkpoints control.db, whether it found one or not, since a crash
 // after a FinishInvalidation committed and before its checkpoint leaves no count but leaves the deleted rows in the
-// WAL. It runs at every boot before anything serves, which is sound only because one process owns control.db and no
-// search outlives it (RFC §7.1, §7.6). It returns how many chats and targets it found in flight.
+// WAL. It rings every member of each Space a row went from, since it cannot tell a delete's rows from an edit's. It runs
+// at every boot before anything serves, which is sound only because one process owns control.db and no search outlives
+// it (RFC §7.1, §7.6). It returns how many chats and targets it found in flight.
 func FinishLeftInvalidations(ctx context.Context, control *database.File) (n int64, err error) {
 	err = control.Erase(ctx, func(tx *sql.Tx) error {
 		db := suggestdb.New(tx)
@@ -154,24 +161,41 @@ func FinishLeftInvalidations(ctx context.Context, control *database.File) (n int
 		if err != nil {
 			return err
 		}
+		var spaces []string
 		for _, c := range chats {
 			if err := db.EndChatInvalidations(ctx, suggestdb.EndChatInvalidationsParams(c)); err != nil {
 				return err
 			}
-			if _, err := db.DropChatRows(ctx, suggestdb.DropChatRowsParams(c)); err != nil {
+			dropped, err := db.DropChatRows(ctx, suggestdb.DropChatRowsParams(c))
+			if err != nil {
 				return err
 			}
+			spaces = append(spaces, dropped...)
 		}
 		for _, t := range targets {
 			if err := db.EndTargetInvalidations(ctx, suggestdb.EndTargetInvalidationsParams(t)); err != nil {
 				return err
 			}
-			if _, err := db.DropTargetRows(ctx, suggestdb.DropTargetRowsParams(t)); err != nil {
+			dropped, err := db.DropTargetRows(ctx, suggestdb.DropTargetRowsParams(t))
+			if err != nil {
 				return err
 			}
+			spaces = append(spaces, dropped...)
 		}
 		n = int64(len(chats) + len(targets))
-		return nil
+		slices.Sort(spaces)
+		return ringSpaces(ctx, tx, slices.Compact(spaces))
 	})
 	return n, err
+}
+
+// ringSpaces rings every member of each of spaces, in tx, the transaction that deleted their rows.
+func ringSpaces(ctx context.Context, tx *sql.Tx, spaces []string) error {
+	now := time.Now()
+	for _, space := range spaces {
+		if err := authz.RingMembers(ctx, tx, space, now); err != nil {
+			return err
+		}
+	}
+	return nil
 }

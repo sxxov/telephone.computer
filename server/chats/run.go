@@ -131,7 +131,7 @@ func (s *Service) runWindow(ctx context.Context, w work, g authz.Grant) (outcome
 	if len(edited) > 0 {
 		inv := suggest.Invalidation{Chat: suggest.Chat{Owner: w.Tenant, Key: w.ChatKey}, Memories: true,
 			Messages: listRevised(fresh)}
-		if err := s.runInvalidation(ctx, inv, true, func() error {
+		if err := s.runInvalidation(ctx, inv, suggest.Edited, func() error {
 			return f.Write(ctx, func(tx *sql.Tx) error {
 				return invalidateMemories(ctx, tenantdb.New(tx), edited)
 			})
@@ -194,7 +194,11 @@ func (s *Service) makeMemories(ctx context.Context, f *database.File, w work, g 
 		}
 	}
 	// an edit window, or a target's edit in any window, erases the options written from the old words
-	err := s.runInvalidation(ctx, inv, edit || len(revised) > 0, func() error {
+	removal := suggest.Superseded
+	if edit || len(revised) > 0 {
+		removal = suggest.Edited
+	}
+	err := s.runInvalidation(ctx, inv, removal, func() error {
 		return f.Write(ctx, func(tx *sql.Tx) error {
 			q := tenantdb.New(tx)
 			kept, err := filterUndeleted(ctx, q, w.ChatKey, result.Memories)

@@ -2,6 +2,7 @@ package suggestions_test
 
 import (
 	"database/sql"
+	"maps"
 	"slices"
 	"testing"
 	"time"
@@ -202,5 +203,93 @@ func putOption(t *testing.T, control *database.File, actor string, k suggest.Key
 		return err
 	}); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// countRings counts the doorbells waiting for each member's devices, by member.
+func countRings(t *testing.T, control *database.File, members ...member) map[string]int {
+	rung := map[string]int{}
+	if err := control.Read(t.Context(), func(tx *sql.Tx) error {
+		for _, m := range members {
+			var n int
+			if err := tx.QueryRowContext(t.Context(), "SELECT count(*) FROM deferred AS d JOIN devices AS v "+
+				"ON d.key = v.id || '/' WHERE d.kind = 'doorbell' AND v.user_id = ?", m.id).Scan(&n); err != nil {
+				return err
+			}
+			rung[m.id] = n
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	return rung
+}
+
+// Ben unassigning his copy of the group from the Space takes the options that came from it away at once: the next
+// Find of Ana's misses, no row is left, and each member's device is rung once, so both phones ask again and drop them.
+// The devices' push registrations and the option are written into control.db, since no handler proves a token without
+// a gateway or serves the cache yet; the doorbells waiting from joining are taken as sent.
+func TestAnUnassignRingsEachMembersDevicesOnce(t *testing.T) {
+	t.Parallel()
+	log := sink.New(t)
+	url, control := host.BootMux(t, stub.New(t), logging.New(log))
+	ana, ben := signIn(t, url, "ana"), signIn(t, url, "ben")
+	joinSpace(t, ana, ben)
+	if err := control.Write(t.Context(), func(tx *sql.Tx) error {
+		if err := suggest.MarkReplyable(t.Context(), tx, suggest.Chat{Owner: ana.id, Key: ana.chat},
+			[]string{question}); err != nil {
+			return err
+		}
+		_, err := tx.ExecContext(t.Context(), "INSERT INTO push_registrations (device_id, gateway, token) "+
+			"SELECT id, 'fcm', 'token-' || user_id FROM devices")
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	k := readKeys(t, control, ana)[0]
+	memory := suggest.Dependency{Chat: suggest.Chat{Owner: ben.id, Key: ben.chat}, Memory: "ben-picnic"}
+	if err := control.Write(t.Context(), func(tx *sql.Tx) error {
+		epochs, err := suggest.ReadEpochs(t.Context(), tx, k.Target, map[string][]string{ben.id: {ben.chat}})
+		if err != nil {
+			return err
+		}
+		wrote, err := suggest.Put(t.Context(), tx, ana.id, suggest.Entry{Key: k, Generation: time.UnixMilli(1),
+			Epochs: epochs, Dependencies: []suggest.Dependency{memory},
+			Options: []suggest.Option{{Text: "Saturday works", Memories: []suggest.Dependency{memory}}}},
+			time.UnixMilli(2))
+		if err == nil && !wrote {
+			t.Error("the option from ben's chat was not written")
+		}
+		if err != nil {
+			return err
+		}
+		_, err = tx.ExecContext(t.Context(), "DELETE FROM deferred WHERE kind = 'doorbell'")
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := ben.spaces.Unassign(t.Context(), &apiv1.SpaceServiceUnassignRequest{SpaceId: space,
+		Chats: &apiv1.Chats{Keys: []string{ben.chat}}}); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := countRings(t, control, ana, ben), map[string]int{ana.id: 1, ben.id: 1}; !maps.Equal(got, want) {
+		t.Errorf("the unassign left doorbells %v; want one for each member's device: %v", got, want)
+	}
+	var rows int
+	if err := control.Read(t.Context(), func(tx *sql.Tx) error {
+		_, found, err := suggest.Find(t.Context(), tx, ana.id, k)
+		if found {
+			t.Error("Ana still finds the option from Ben's unassigned chat")
+		}
+		if err != nil {
+			return err
+		}
+		return tx.QueryRowContext(t.Context(), "SELECT count(*) FROM suggestion_cache").Scan(&rows)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if rows != 0 {
+		t.Errorf("control.db keeps %d cache rows; want the option from Ben's chat deleted", rows)
 	}
 }

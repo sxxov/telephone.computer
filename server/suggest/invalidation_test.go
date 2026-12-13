@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"maps"
 	"os"
 	"slices"
 	"sync"
@@ -27,7 +28,7 @@ func begin(t *testing.T, f *database.File, c suggest.Invalidation) suggest.Inval
 
 // invalidate runs a whole invalidation of c in f, with no tenant change between: Begin, then Finish.
 func invalidate(t *testing.T, f *database.File, c suggest.Invalidation) {
-	if _, err := suggest.FinishInvalidation(t.Context(), f, begin(t, f, c), false); err != nil {
+	if _, err := suggest.FinishInvalidation(t.Context(), f, begin(t, f, c), suggest.Superseded); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -127,7 +128,7 @@ func TestAnInvalidationRefusesEveryWriteUntilItFinishes(t *testing.T) {
 			if put(t, f, buildEntry("during", 3, during)) {
 				t.Error("a write of the epochs read while the invalidation was in flight landed before it finished")
 			}
-			spaces, err := suggest.FinishInvalidation(t.Context(), f, inv, false)
+			spaces, err := suggest.FinishInvalidation(t.Context(), f, inv, suggest.Superseded)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -193,7 +194,7 @@ func TestAnUnfinishedCheckpointLeavesTheOtherWritersMark(t *testing.T) {
 			}
 		})
 		<-held
-		_, err := suggest.FinishInvalidation(t.Context(), f, first, true)
+		_, err := suggest.FinishInvalidation(t.Context(), f, first, suggest.Edited)
 		close(release)
 		reader.Wait()
 		if !errors.Is(err, database.ErrNotTruncated) {
@@ -202,7 +203,7 @@ func TestAnUnfinishedCheckpointLeavesTheOtherWritersMark(t *testing.T) {
 		if put(t, f, buildEntry("yes", 1, readEpochs(t, f, key))) {
 			t.Error("a write landed while the second change was in flight")
 		}
-		if _, err := suggest.FinishInvalidation(t.Context(), f, second, true); err != nil {
+		if _, err := suggest.FinishInvalidation(t.Context(), f, second, suggest.Edited); err != nil {
 			t.Fatal(err)
 		}
 		if !put(t, f, buildEntry("yes", 1, readEpochs(t, f, key))) {
@@ -217,10 +218,10 @@ func TestAFinishRunTwiceIsRefused(t *testing.T) {
 	f := control.Open(t)
 	addFamily(t, f)
 	inv := begin(t, f, suggest.Invalidation{Chat: bobs, Memories: true})
-	if _, err := suggest.FinishInvalidation(t.Context(), f, inv, false); err != nil {
+	if _, err := suggest.FinishInvalidation(t.Context(), f, inv, suggest.Superseded); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := suggest.FinishInvalidation(t.Context(), f, inv, false); err == nil {
+	if _, err := suggest.FinishInvalidation(t.Context(), f, inv, suggest.Superseded); err == nil {
 		t.Error("a second Finish of one Begin counted below zero")
 	}
 }
@@ -235,7 +236,7 @@ func TestAFinishOutlivesItsCaller(t *testing.T) {
 	inv := begin(t, f, suggest.Invalidation{Chat: bobs, Memories: true})
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
-	if _, err := suggest.FinishInvalidation(ctx, f, inv, true); err != nil {
+	if _, err := suggest.FinishInvalidation(ctx, f, inv, suggest.Edited); err != nil {
 		t.Fatal(err)
 	}
 	if !put(t, f, buildEntry("yes", 1, readEpochs(t, f, key))) {
@@ -288,6 +289,93 @@ func TestFinishLeftInvalidationsEndsWhatAnInterruptedProcessLeft(t *testing.T) {
 			}
 			if !put(t, f, buildEntry("after", 3, readEpochs(t, f, key))) {
 				t.Error("a write of epochs read after the boot's finish was refused")
+			}
+		})
+	}
+}
+
+// addDevices gives ana and bob each a device the server rings, as a proven push registration leaves it.
+func addDevices(t *testing.T, f *database.File) {
+	writeControl(t, f, func(tx *sql.Tx) error {
+		for _, user := range []string{anas.Owner, bobs.Owner} {
+			if _, err := tx.ExecContext(t.Context(), "INSERT INTO devices (id, user_id, session, platform, model, "+
+				"signed_in_at) VALUES (?, ?, ?, 'android', 'Pixel 9', 1)", "device-"+user, user, "session-"+user); err != nil {
+				return err
+			}
+			if _, err := tx.ExecContext(t.Context(), "INSERT INTO push_registrations (device_id, gateway, token) "+
+				"VALUES (?, 'fcm', ?)", "device-"+user, "token-"+user); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
+// countRings counts the doorbells waiting for each of ana's and bob's devices.
+func countRings(t *testing.T, f *database.File) map[string]int {
+	rung := map[string]int{}
+	if err := f.Read(t.Context(), func(tx *sql.Tx) error {
+		for _, user := range []string{anas.Owner, bobs.Owner} {
+			var n int
+			if err := tx.QueryRowContext(t.Context(), "SELECT count(*) FROM deferred WHERE kind = 'doorbell' AND "+
+				"key = ?", "device-"+user+"/").Scan(&n); err != nil {
+				return err
+			}
+			rung[user] = n
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	return rung
+}
+
+// A delete's finish rings every member of each Space it deleted a row from, in its own transaction, so their phones
+// drop the options it held; an edit's or a supersession's rings no one, since a stale option leaks nothing; and the
+// boot, which cannot tell one left by a delete, rings for every row it deletes.
+func TestOnlyADeletesFinishRingsTheMembers(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		finish func(f *database.File, inv suggest.InvalidationInFlight) error
+		want   int
+	}{
+		"a supersession": {func(f *database.File, inv suggest.InvalidationInFlight) error {
+			_, err := suggest.FinishInvalidation(t.Context(), f, inv, suggest.Superseded)
+			return err
+		}, 0},
+		"an edit": {func(f *database.File, inv suggest.InvalidationInFlight) error {
+			_, err := suggest.FinishInvalidation(t.Context(), f, inv, suggest.Edited)
+			return err
+		}, 0},
+		"a delete": {func(f *database.File, inv suggest.InvalidationInFlight) error {
+			_, err := suggest.FinishInvalidation(t.Context(), f, inv, suggest.Deleted)
+			return err
+		}, 1},
+		"the boot, after a lost process": {func(f *database.File, _ suggest.InvalidationInFlight) error {
+			_, err := suggest.FinishLeftInvalidations(t.Context(), f)
+			return err
+		}, 1},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			f := control.Open(t)
+			addFamily(t, f)
+			register(t, f, map[suggest.Chat]string{anas: group, bobs: group})
+			markTarget(t, f)
+			addDevices(t, f)
+			if !put(t, f, buildEntry("yes", 1, readEpochs(t, f, key))) {
+				t.Fatal("the row was not written")
+			}
+			inv := begin(t, f, suggest.Invalidation{Chat: bobs, Memories: true})
+			if err := tc.finish(f, inv); err != nil {
+				t.Fatal(err)
+			}
+			if n := countRows(t, f); n != 0 {
+				t.Errorf("the cache holds %d rows; want the dependent row gone", n)
+			}
+			want := map[string]int{anas.Owner: tc.want, bobs.Owner: tc.want}
+			if got := countRings(t, f); !maps.Equal(got, want) {
+				t.Errorf("the finish left doorbells %v; want %v", got, want)
 			}
 		})
 	}

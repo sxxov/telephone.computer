@@ -384,7 +384,7 @@ func (s *Service) eraseTenant(ctx context.Context, user string, inv suggest.Inva
 		return err
 	}
 	defer s.releaseFile(ctx, release)
-	err = s.runInvalidation(ctx, inv, true, func() error {
+	err = s.runInvalidation(ctx, inv, suggest.Deleted, func() error {
 		return f.Erase(ctx, func(tx *sql.Tx) error { return change(tenantdb.New(tx)) })
 	})
 	switch {

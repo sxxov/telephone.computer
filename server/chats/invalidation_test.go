@@ -272,7 +272,7 @@ func TestAPanickingChangeStillFinishesItsInvalidation(t *testing.T) {
 				}
 			}()
 			_ = s.runInvalidation(ctx, suggest.Invalidation{Chat: suggest.Chat{Owner: user, Key: chat}, Memories: true},
-				false, func() error { panic("the tenant change failed") })
+				suggest.Superseded, func() error { panic("the tenant change failed") })
 		}()
 		if h.put(t, chat, 1, before) {
 			t.Error("a write of the epochs read before the change landed")
@@ -296,7 +296,7 @@ func TestAFailedBeginRunsNothing(t *testing.T) {
 		cancel()
 		ran := false
 		err := s.runInvalidation(gone, suggest.Invalidation{Chat: suggest.Chat{Owner: user, Key: chat}, Memories: true},
-			true, func() error { ran = true; return nil })
+			suggest.Deleted, func() error { ran = true; return nil })
 		if err == nil || ran {
 			t.Errorf("a failed begin answered %v and ran the change %v; want its error, and no change", err, ran)
 		}

@@ -1063,7 +1063,9 @@ It cost a great deal, measured:
 
 ### 7.6 Spaces, sharing and the suggestion cache
 
-**Authorization has one door:** `authz.Check(actor, action, resource)`, called once per request, for reads and writes.
+**Authorization has one door:** `authz.Check(actor, action, resource)`, for reads and writes. authz decides once per
+transaction that acts on the decision; Space search and the suggestion cache ask one decision for many chats at once
+(`authz.FilterSharedChats`), so they never disagree on a grant.
 - **Actions:**
   - read memories;
   - assign or unassign a chat;
@@ -1104,31 +1106,31 @@ Coverage is reported (NF-11).
 - **Rows.** Rows in `control.db` are keyed `(space, target, model_rev, prompt_rev)`. Each row records:
   - its dependencies, as (tenant, chat, memory);
   - the `chat_epoch` of every dependency chat;
-  - the Space's `access_epoch`;
   - the target's `target_rev`;
   - the producing generation id (an upsert keeps the newer one).
-- **Validity on read.** A row is valid only if all three recorded values still match, which is one control-DB query
-  with no tenant reads. A stale row is a miss.
-- **Conditional write.** A generation's cache write is conditional on the epochs it read at search time, in the same
-  control transaction. Nothing is written while a dependency chat or the target is marked in flight. A row depends on
-  every memory the generation was shown, cited or not. A generation racing an invalidation therefore never writes a
-  stale row.
+- **Validity on read.** A row is valid only while its two recorded epochs still match and authz grants the reader every
+  dependency chat, decided in the transaction that reads it: one control-DB transaction with no tenant reads. A stale
+  or ungranted row is a miss, so an entitlement that lapses with no write ends its rows at the clock read.
+- **Conditional write.** A generation's cache write is conditional on the epochs it read at search time, and on authz
+  granting the writer every dependency chat, in the same control transaction. Nothing is written while a dependency
+  chat or the target is marked in flight. A row depends on every memory the generation was shown, cited or not. A
+  generation racing an invalidation therefore never writes a stale row.
 
 | S06 trigger | Effect |
 | --- | --- |
-| A memory is invalidated or superseded, or a source is deleted or edited in chat C of tenant T | Before the tenant transaction, in one control transaction: bump `chat_epoch(T, C)` and mark it in flight. After the tenant transaction, whatever its outcome, in one control transaction run once: bump it again, clear the mark and delete the dependents. A delete or edit of a source, or a delete of memories, checkpoints before it answers. Validity does not depend on the delete |
+| A memory is invalidated or superseded, or a source is deleted or edited in chat C of tenant T | Before the tenant transaction, in one control transaction: bump `chat_epoch(T, C)` and mark it in flight. After the tenant transaction, whatever its outcome, in one control transaction run once: bump it again, clear the mark and delete the dependents. A delete or edit of a source, or a delete of memories, checkpoints before it answers, and a delete rings every member of each Space it deleted rows from. Validity does not depend on the delete |
 | A real reply to the target, or an edit or delete of the target message | The same for `target_rev`, in the same two transactions as the change's chats (the reply is shown before the options, SU-2) |
-| An assignment, membership or entitlement change | Bump the Space's `access_epoch` and delete the Space's affected rows, in the same control transaction |
+| An unassign, Select All turned off, a member leaving or removed, or the Space deleted | In the same control transaction, delete the Space's rows depending on each chat that lost its grant and ring every member's devices; checkpoint before it answers. Validity does not depend on the delete: the grant check refuses those rows already |
 | A contributor deletes their account | Bump every chat epoch of that tenant (§7.7) |
 | A model or prompt change | Handled by the key |
 
 control.db and a tenant file share no transaction, so a search can read a bumped epoch beside the old memory. Each
 epoch row therefore keeps one in-flight count. The change's own two control transactions set and clear it, and
-control.db's one writer orders them with every cache write. An access change needs no count, since its state and its
-epoch commit in one control.db transaction. A clear that fails leaves the count, which keeps that chat's cache shut,
-never open. Every boot, before serving, does what each interrupted clear would have done: bump, clear and delete, then
-checkpoint. That is sound only because one process owns control.db (§7.1) and no search outlives it. Nothing else
-marks, queues or sweeps: the outbox, `apply_outbox`, repair sweeps and invalidation markers stay deleted.
+control.db's one writer orders them with every cache write. An access change needs no count, since the grant check
+reads its state in the cache's own transaction. A clear that fails leaves the count, which keeps that chat's cache
+shut, never open. Every boot, before serving, does what each interrupted clear would have done: bump, clear, delete
+and ring, then checkpoint. That is sound only because one process owns control.db (§7.1) and no search outlives it.
+Nothing else marks, queues or sweeps: the outbox, `apply_outbox`, repair sweeps and invalidation markers stay deleted.
 
 **Replyable flags** stay insert-only (C47) in `control.db`, and so does the per-chat watermark that tells "not processed
 yet" from "no reply needed" (SU-6, S11).
