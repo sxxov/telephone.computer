@@ -309,19 +309,24 @@ func TestAnOptionCitesOnlyItsRowsDependencies(t *testing.T) {
 	}
 }
 
-// revoke takes from family, in one transaction of f, as a revoking write or a deletion would: bob's chat's assignment,
-// bob's membership with his assignments, or bob's account with his memberships. A fixture, since only authz writes them.
-func revoke(t *testing.T, f *database.File, what string) {
-	writeControl(t, f, func(tx *sql.Tx) error {
-		statement := map[string]string{
-			"unassign": "DELETE FROM space_assignments WHERE space_id = ? AND owner_id = ? AND chat_key = 'chat-bob'",
-			"leave":    "DELETE FROM space_members WHERE space_id = ? AND user_id = ?",
-			"erase":    "DELETE FROM users WHERE ? != '' AND id = ?",
-		}[what]
-		_, err := tx.ExecContext(t.Context(), statement, family, bobs.Owner)
+// The ways family's sharing of bob's chat is taken away, as a revoking write or a deletion leaves control.db: his chat's
+// assignment gone, his membership gone with his assignments, or his account gone with his memberships. Fixtures, since
+// only authz writes them.
+var (
+	unassignBobs = func(tx *sql.Tx) error {
+		_, err := tx.Exec("DELETE FROM space_assignments WHERE space_id = ? AND owner_id = ? AND chat_key = ?",
+			family, bobs.Owner, bobs.Key)
 		return err
-	})
-}
+	}
+	removeBob = func(tx *sql.Tx) error {
+		_, err := tx.Exec("DELETE FROM space_members WHERE space_id = ? AND user_id = ?", family, bobs.Owner)
+		return err
+	}
+	eraseBob = func(tx *sql.Tx) error {
+		_, err := tx.Exec("DELETE FROM users WHERE id = ?", bobs.Owner)
+		return err
+	}
+)
 
 // findAs is k's options to actor while its row is valid and shared with them, nil on a miss.
 func findAs(t *testing.T, f *database.File, actor string, k suggest.Key) []string {
@@ -347,16 +352,16 @@ func findAs(t *testing.T, f *database.File, actor string, k suggest.Key) []strin
 func TestARowIsServedOnlyWhileItsChatsAreShared(t *testing.T) {
 	t.Parallel()
 	for name, tc := range map[string]struct {
-		revoke string
+		revoke func(*sql.Tx) error
 		actor  string
 		want   []string
 	}{
-		"as written":                                  {"", member, []string{"yes"}},
-		"to its chat's owner":                         {"", bobs.Owner, []string{"yes"}},
-		"to one who is no member":                     {"", "eve", nil},
-		"once its chat is unassigned":                 {"unassign", member, nil},
-		"once its chat's owner left":                  {"leave", member, nil},
-		"once its chat's owner deleted their account": {"erase", member, nil},
+		"as written":                                  {nil, member, []string{"yes"}},
+		"to its chat's owner":                         {nil, bobs.Owner, []string{"yes"}},
+		"to one who is no member":                     {nil, "eve", nil},
+		"once its chat is unassigned":                 {unassignBobs, member, nil},
+		"once its chat's owner left":                  {removeBob, member, nil},
+		"once its chat's owner deleted their account": {eraseBob, member, nil},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -367,8 +372,8 @@ func TestARowIsServedOnlyWhileItsChatsAreShared(t *testing.T) {
 			if !put(t, f, buildEntry("yes", 1, readEpochs(t, f, key))) {
 				t.Fatal("the row was not written")
 			}
-			if tc.revoke != "" {
-				revoke(t, f, tc.revoke)
+			if tc.revoke != nil {
+				writeControl(t, f, tc.revoke)
 			}
 			if got := findAs(t, f, tc.actor, key); !slices.Equal(got, tc.want) {
 				t.Errorf("%s finds %q; want %q", tc.actor, got, tc.want)
@@ -385,15 +390,15 @@ func TestARowIsServedOnlyWhileItsChatsAreShared(t *testing.T) {
 func TestAPutWritesNothingTheSpaceNoLongerShares(t *testing.T) {
 	t.Parallel()
 	for name, tc := range map[string]struct {
-		revoke string
+		revoke func(*sql.Tx) error
 		actor  string
 		none   bool
 	}{
-		"its chat unassigned after the search":                    {"unassign", member, false},
-		"its chat's owner left after the search":                  {"leave", member, false},
-		"its chat's owner deleted their account after the search": {"erase", member, false},
-		"written by one who is no member":                         {"", "eve", false},
-		"of no memory, by one who is no member":                   {"", "eve", true},
+		"its chat unassigned after the search":                    {unassignBobs, member, false},
+		"its chat's owner left after the search":                  {removeBob, member, false},
+		"its chat's owner deleted their account after the search": {eraseBob, member, false},
+		"written by one who is no member":                         {nil, "eve", false},
+		"of no memory, by one who is no member":                   {nil, "eve", true},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -405,8 +410,8 @@ func TestAPutWritesNothingTheSpaceNoLongerShares(t *testing.T) {
 			if tc.none {
 				entry.Dependencies, entry.Options[0].Memories = nil, nil
 			}
-			if tc.revoke != "" {
-				revoke(t, f, tc.revoke)
+			if tc.revoke != nil {
+				writeControl(t, f, tc.revoke)
 			}
 			var wrote bool
 			writeControl(t, f, func(tx *sql.Tx) (err error) {

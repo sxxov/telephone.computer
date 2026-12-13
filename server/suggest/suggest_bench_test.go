@@ -4,11 +4,9 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
-	"slices"
 	"testing"
 	"time"
 
-	"telephone.computer/server/authz"
 	"telephone.computer/server/harness/handler"
 	controldb "telephone.computer/server/store/control/gen"
 	"telephone.computer/server/suggest"
@@ -26,8 +24,8 @@ const (
 )
 
 // seedBigSpace fills f with family at benchMembers members, every one's Select All on over benchChats registered chats,
-// and one row for key from benchPerOwner chats of each of benchCited members. It returns the row's chats, by owner.
-func seedBigSpace(b *testing.B, f *database.File) map[string][]string {
+// and one row for key from benchPerOwner chats of each of benchCited members.
+func seedBigSpace(b *testing.B, f *database.File) {
 	ctx := context.Background()
 	cited := map[string][]string{}
 	var deps []suggest.Dependency
@@ -86,7 +84,6 @@ func seedBigSpace(b *testing.B, f *database.File) map[string][]string {
 	}); err != nil {
 		b.Fatal(err)
 	}
-	return cited
 }
 
 // What Find costs, with its grant decided over the row's own chats: the read, the row's chats, the actor's funding and
@@ -101,45 +98,6 @@ func BenchmarkFindDecidesTheGrantOverItsRowsChats(b *testing.B) {
 			_, ok, err := suggest.Find(context.Background(), tx, "user-050", k)
 			if err == nil && !ok {
 				b.Fatal("Find missed")
-			}
-			return err
-		}); err != nil {
-			b.Fatal(err)
-		}
-	}
-}
-
-// What the other form costs, the grant alone: the Space's whole granted set, every member's funding and every chat
-// Select All shares, before a row's chats are looked up in it.
-func BenchmarkTheSpacesGrantedSet(b *testing.B) {
-	f := control.Open(b)
-	cited := seedBigSpace(b, f)
-	for b.Loop() {
-		if err := f.Read(context.Background(), func(tx *sql.Tx) error {
-			shared, err := authz.ListSharedChats(context.Background(), tx, "user-050", family)
-			for owner, keys := range cited {
-				for _, k := range keys {
-					if !slices.Contains(shared[owner], k) {
-						b.Fatal("the set misses a cited chat")
-					}
-				}
-			}
-			return err
-		}); err != nil {
-			b.Fatal(err)
-		}
-	}
-}
-
-// The grant alone, decided over the row's chats, as Find decides it.
-func BenchmarkARowsChatsGrantAlone(b *testing.B) {
-	f := control.Open(b)
-	cited := seedBigSpace(b, f)
-	for b.Loop() {
-		if err := f.Read(context.Background(), func(tx *sql.Tx) error {
-			ok, err := authz.CheckSharedChats(context.Background(), tx, "user-050", family, cited)
-			if err == nil && !ok {
-				b.Fatal("the row's chats were not shared")
 			}
 			return err
 		}); err != nil {

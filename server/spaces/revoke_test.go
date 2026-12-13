@@ -89,8 +89,17 @@ func newSharing(t *testing.T, selectAll bool) *sharing {
 }
 
 // put writes, as ana, the Space's row for message of group, from a memory of owner's chat, at the epochs as they stand,
-// and reports whether it wrote.
+// and reports whether it wrote, failing t on an error.
 func (sh *sharing) put(t *testing.T, message, owner, chat string) bool {
+	wrote, err := sh.write(t.Context(), message, owner, chat)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return wrote
+}
+
+// write is put returning its error, for a goroutine other than the test's, which must not call t.Fatal.
+func (sh *sharing) write(ctx context.Context, message, owner, chat string) (bool, error) {
 	memory := suggest.Dependency{Chat: suggest.Chat{Owner: owner, Key: chat}, Memory: "memory-" + message}
 	entry := suggest.Entry{Key: suggest.Key{Space: space, Target: suggest.Target{Canonical: group, Message: message},
 		Model: "m", Prompt: "p"}, Generation: time.UnixMilli(1),
@@ -98,13 +107,11 @@ func (sh *sharing) put(t *testing.T, message, owner, chat string) bool {
 		Dependencies: []suggest.Dependency{memory},
 		Options:      []suggest.Option{{Text: "option", Memories: []suggest.Dependency{memory}}}}
 	var wrote bool
-	if err := sh.f.Write(t.Context(), func(tx *sql.Tx) (err error) {
-		wrote, err = suggest.Put(t.Context(), tx, "ana", entry, time.UnixMilli(2))
+	err := sh.f.Write(ctx, func(tx *sql.Tx) (err error) {
+		wrote, err = suggest.Put(ctx, tx, "ana", entry, time.UnixMilli(2))
 		return err
-	}); err != nil {
-		t.Fatal(err)
-	}
-	return wrote
+	})
+	return wrote, err
 }
 
 // listTargets lists the messages the Space's rows answer, valid or not.
@@ -243,7 +250,11 @@ func TestAPutRacingAnUnassignLeavesNoRow(t *testing.T) {
 		},
 		"both at once": func(sh *sharing) {
 			var racing sync.WaitGroup
-			racing.Go(func() { sh.put(t, "from-b", "ben", chatB) })
+			racing.Go(func() {
+				if _, err := sh.write(t.Context(), "from-b", "ben", chatB); err != nil {
+					t.Error(err)
+				}
+			})
 			racing.Go(func() { unassign(sh) })
 			racing.Wait()
 		},
@@ -262,8 +273,9 @@ func TestAPutRacingAnUnassignLeavesNoRow(t *testing.T) {
 }
 
 // A revoking call whose WAL a reader holds past the busy timeout, so that it is not truncated, answers Unavailable and
-// logs NotScrubbed with the error's class alone, and the change stands; once the reader is gone, its retry truncates the
-// WAL, whether it changes nothing (an unassign) or is refused as the change left it (a member who left, a Space gone).
+// logs NotScrubbed with the error's class alone, and the change stands; once the reader is gone, its retry truncates
+// the WAL, whether it changes nothing (an unassign) or is refused as the change left it (a member who left, a Space
+// gone).
 func TestARevocationThatCannotTruncateTheWALAnswersUnavailable(t *testing.T) {
 	t.Parallel()
 	for name, revoke := range map[string]func(sh *sharing) error{

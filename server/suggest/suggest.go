@@ -124,7 +124,8 @@ func Put(ctx context.Context, tx *sql.Tx, actor string, e Entry, at time.Time) (
 		}
 	}
 	id, err := db.AddRow(ctx, suggestdb.AddRowParams{SpaceID: e.Space, CanonicalID: e.Target.Canonical,
-		MessageID: e.Target.Message, Model: e.Model, Prompt: e.Prompt, TargetRev: e.Epochs.Target, Generation: e.Generation.UnixMilli(), WrittenAt: at.UnixMilli()})
+		MessageID: e.Target.Message, Model: e.Model, Prompt: e.Prompt, TargetRev: e.Epochs.Target,
+		Generation: e.Generation.UnixMilli(), WrittenAt: at.UnixMilli()})
 	if err != nil {
 		return false, err
 	}
