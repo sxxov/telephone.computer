@@ -5,8 +5,6 @@ import XCTest
 /// edge returns to Chats again. Each step waits for the screen it leads to and checks the one it left is gone. The
 /// class is nonisolated, as XCTestCase is, and its tests drive the app from the main actor.
 nonisolated final class OpenChatJourney: XCTestCase {
-    /// How long a screen may take to appear, the first one's sign-in against the local server included.
-    private static let wait: TimeInterval = 20
     /// The fake inbox's chats, newest first, and a line from each of the two the journey opens.
     private static let seeded = ["Aisyah", "Family", "Ben", "Book club", "Chen", "Dara"]
     private static let familyLine = "Who is coming on Sunday?"
@@ -48,23 +46,5 @@ nonisolated final class OpenChatJourney: XCTestCase {
         let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.5)).withOffset(CGVector(dx: 1, dy: 0))
         let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.8, dy: 0.5))
         start.press(forDuration: 0.05, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.1)
-    }
-
-    @MainActor
-    private func tap(_ element: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
-        expect(element, file: file, line: line)
-        element.tap()
-    }
-
-    @MainActor
-    private func expect(_ element: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
-        XCTAssertTrue(element.waitForExistence(timeout: Self.wait), "\(element) never appeared", file: file, line: line)
-    }
-
-    @MainActor
-    private func expectGone(_ element: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
-        let gone = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: element)
-        XCTAssertEqual(
-            XCTWaiter().wait(for: [gone], timeout: Self.wait), .completed, "\(element) stayed", file: file, line: line)
     }
 }
