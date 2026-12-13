@@ -14,24 +14,26 @@ import computer.telephone.feature.chats.ChatsScreen
 import computer.telephone.feature.chats.ChatsViewModel
 import computer.telephone.feature.conversation.ConversationScreen
 import computer.telephone.feature.conversation.ConversationViewModel
+import java.util.UUID
 
-// StackedRoute is a route on the stack with a number of its own. The number, never the route, keys the route's saved
-// UI state, which the activity's saved state holds past the process, so no chat's key reaches it.
+// StackedRoute is a route on the stack with a key of its own. The key, never the route, keys the route's saved UI
+// state, which the activity's saved state holds past the process, so no chat's key reaches it. The activity restores
+// that state into a new process, whose stack starts again at Chats, so a key is random and never one an earlier
+// process gave: a count from 0 would hand a new chat the saved state of the earlier process's chat at that place.
 class StackedRoute(
     val route: Route,
-    val number: Long,
-)
+) {
+    val key: String = UUID.randomUUID().toString()
+}
 
 // RouteStack is the navigation stack's path, Chats at its root. It lives as long as the activity's ViewModel, so a
 // rotation keeps it and a new process opens on Chats; it is never saved. A screen pushes through a callback it is
 // given and never holds the path.
 class RouteStack : ViewModel() {
-    private var count = 0L
-
-    val routes = mutableStateListOf(StackedRoute(Route.Chats, count++))
+    val routes = mutableStateListOf(StackedRoute(Route.Chats))
 
     fun push(route: Route) {
-        routes += StackedRoute(route, count++)
+        routes += StackedRoute(route)
     }
 
     fun pop() {
@@ -53,7 +55,7 @@ fun RouteStackDisplay(
         entryDecorators =
             listOf(rememberSaveableStateHolderNavEntryDecorator(), rememberViewModelStoreNavEntryDecorator()),
         entryProvider = { stacked ->
-            NavEntry(stacked, contentKey = stacked.number) {
+            NavEntry(stacked, contentKey = stacked.key) {
                 when (val route = stacked.route) {
                     Route.Chats -> {
                         ChatsScreen(
