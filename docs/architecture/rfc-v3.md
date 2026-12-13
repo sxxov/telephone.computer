@@ -1110,9 +1110,9 @@ Coverage is reported (NF-11).
 - **Validity on read.** A row is valid only if all three recorded values still match, which is one control-DB query
   with no tenant reads. A stale row is a miss.
 - **Conditional write.** A generation's cache write is conditional on the epochs it read at search time, in the same
-  control transaction. For each chat it is the epoch of the first search that read it, since epochs only grow. Nothing
-  is written while a dependency chat or the target is marked in flight. A row depends on every memory the generation
-  was shown, cited or not. A generation racing an invalidation therefore never writes a stale row.
+  control transaction. Nothing is written while a dependency chat or the target is marked in flight. A row depends on
+  every memory the generation was shown, cited or not. A generation racing an invalidation therefore never writes a
+  stale row.
 
 | S06 trigger | Effect |
 | --- | --- |

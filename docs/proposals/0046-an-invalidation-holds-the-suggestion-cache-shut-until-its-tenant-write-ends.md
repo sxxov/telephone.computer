@@ -148,10 +148,11 @@ the counts and epochs in the transaction it writes in. V2-379 is unblocked.
 These are the words landed in this commit. They replace "RFC §7.6, changed words" above.
 
 - **Conditional write.**
-  - For each chat, the write is conditional on the epoch of the first search that read it.
   - Nothing is written while a dependency chat or the target is marked in flight.
-  - A row depends on every memory the generation was shown, cited or not. Slice 8's design already says so, and the
-    RFC now binds it.
+  - A row depends on every memory the generation was shown, cited or not. This holds under §7.5's single search as
+    well as under slice 8's tool loop, which already says so.
+  - The rule for a generation of several searches is not in the RFC. §7.5 still describes one search, and slice 8's
+    "Chief architect:" line is open. Finding 5 states the condition that ruling must carry.
 - **Trigger rows 1 and 2.** Begin before the tenant transaction. Finish after it, run once. A checkpoint only where
   security condition 1 needs one (amendment 3).
 - **The sentence "This keeps the two epochs that close the real races" goes**, since the reproduction falsified it.
@@ -214,32 +215,45 @@ Each finding gives its input. Blocking means the builder must do it before V2-37
      only when it cleared a count leaves the deleted option text in the WAL.
    - The table's row for this case needs Recover to checkpoint at every boot. That is amendment 4.
 5. **Blocking for slices 8 and 9, not V2-379: a generation of several searches.**
-   - Input: search 1 reads chat C at epoch E and reads memory m. An invalidation of m runs whole, so C is at E+2. Search
-     2 reads E+2.
-   - An Entry carrying the latest epoch per chat passes Put, citing m.
-   - The rule, now in §7.6: per chat, keep the epoch of the first search that read it. Slice 8's owner folds it into
-     slices 8 and 9.
+   - Input A: search 1 reads chat C at epoch E and reads memory m. An invalidation of m runs whole, so C is at E+2.
+     Search 2 reads E+2. An Entry carrying the latest epoch per chat passes Put, citing m.
+   - Input B: search 1 is granted C at access epoch A and reads m. Unassign moves access to A+1 and leaves C's chat
+     epoch alone. Search 2 reads A+1. An Entry carrying the latest access epoch passes Put, citing an unassigned chat.
+   - The condition on slice 8's ruling: an Entry carries the first search's access epoch and target rev, and for each
+     chat the epoch of the first search that read it. Epochs only grow, so a later change refuses the write.
+     Equivalently, a generation whose searches read different values writes nothing. That ruling words it into §7.5
+     and §7.6.
 6. **Not blocking: two writers on one chat, each Finish run once.**
    - Input: B1 (count 1), B2 (count 2), m2, F2 (count 1). A search reads the epoch and the old memory before m1, and
      its Put is refused by the count.
    - F1 brings the count to 0 and bumps the epoch, so a later Put is refused by the epoch. The cases hold.
 7. **Not blocking: a crash at each step.**
-   - Before Begin commits: nothing happened.
-   - After Begin; during, after or before the tenant commit; or during Finish: the count is durable, and Recover
-     completes it. Rows written before Begin are stale since Begin, and none can be written after it.
-   - After Finish's checkpoint: done.
-   - The device retries each unanswered request, and every trigger is idempotent.
+   - Input: DeleteSource of message x in chat C, where memory m cites x. A search reads C and m between Begin and the
+     tenant commit, and the process is killed:
+     - before Begin commits: nothing happened, and the device resends;
+     - after Begin commits, before or during the tenant transaction: m remains, and the count is set;
+     - after the tenant commit and before Finish, or during Finish: m is gone, and the count is set;
+     - after Finish commits, before its checkpoint: the count is clear (amendment 4).
+   - In the middle two cases the search dies with the process. Recover bumps C, clears the count and deletes the rows
+     that cite m, which have been stale since Begin. No row could be written after Begin.
+   - The device retries every unanswered request, and every trigger is idempotent.
    - The tenant file's own WAL after a crash is V2-19b's concern, not this proposal's.
 8. **Not blocking: a cancelled context.**
-   - A request cancelled after Begin skips or fails its tenant write. Finish still runs, under
+   - Input: the client disconnects from ClearMemories of C after Begin commits.
+   - `Erase` fails on the cancelled context, and the tenant change rolls back. Finish still runs, under
      `context.WithoutCancel`, and bumps twice, which costs one regeneration.
-   - If Finish times out, the count stays and the chat's cache is shut until the next boot.
-9. **Not blocking: a failed tenant write.** Finish runs and bumps. A failed `Begin` runs neither the tenant change nor
-   Finish. If that `Begin` had in fact committed, its count leaks, which is the safe direction.
+   - If Finish's own timeout expires, the count stays and C's cache is shut until the next boot.
+9. **Not blocking: a failed tenant write.**
+   - Input: Memories.Delete of memory m, where the tenant file is busy past its timeout.
+   - The tenant transaction returns `SQLITE_BUSY`. Finish runs and bumps, and m stays, as does its cache's
+     staleness. Nothing wrong is written.
+   - A Begin that fails (control busy) runs neither the tenant change nor Finish. If that Begin had in fact
+     committed, its count leaks, which is the safe direction.
 10. **Not blocking: a Put racing a Begin.**
-    - The writer orders them.
-    - If Put commits first, its row records the old epoch and is stale at Begin.
-    - If Begin commits first, Put sees the count.
+    - Input: a generation for target t calls Put at the same moment as DeleteSource's Begin on C, where the row cites
+      m of C.
+    - The writer orders them. If Put commits first, its row records the old epoch and is stale at Begin. If Begin
+      commits first, Put sees the count and writes nothing.
 11. **Not blocking: Recover while a request is live.**
     - Within one process this cannot happen, if Recover runs where amendment 4 puts it.
     - Across processes it cannot happen either. §7.1 holds one machine with one volume, and the replica's restore runs
@@ -249,17 +263,27 @@ Each finding gives its input. Blocking means the builder must do it before V2-37
     - Input: Unassign between a search's grant and its Put.
     - Put is refused by `access_epoch` today, and by slice 7's in-transaction grant decision once it lands.
     - The count is an extra condition, independent of either.
-13. **Not blocking: account deletion.**
-    - Its bump-then-erase looks like the reproduced gap. §7.7 step 3, however, removes memberships, which revoke every
-      grant of the tenant's chats, before the step that erases the tenant file. A Put after that is refused by access.
-    - V2-408 keeps that order, and chooses what its epoch step calls once `BumpChat` goes.
-14. **Not blocking: a window whose Finish fails.**
-    - Input: `makeMemories` commits its receipt, and Finish fails.
-    - The run answers an error. The device's retry replays the receipt and Begins nothing, so the count and the stale
-      rows last until the next boot, at the latest the next deploy.
-    - That is liveness, not safety, and Recover's boot count shows how often it happens.
-15. **Not blocking: coverage.** Every non-test tenant mutation of a memory is in commit 5's list: `Supersede`,
-    `invalidateMemories`, `ClearChat`, and `forgetMemories` from DeleteSource and Memories.Delete.
+13. **Not blocking, partly verified: account deletion.**
+    - Its bump-then-erase looks like the reproduced gap. The account's memberships, however, go in step 1's
+      transaction, as a cascade (`server/identity/delete.go`, `erasure.go`). That is before the epoch step, and before
+      the step that erases the tenant file.
+    - A search granted before step 1 is refused at Put by the epoch step. A search after step 1 is not granted.
+    - Not verified here: that losing the membership refuses the tenant's chats in `authz.Check` for the other members.
+      V2-408 checks it, keeps the order, and chooses what its epoch step calls once `BumpChat` goes.
+14. **A window whose Finish fails: one part is liveness, one is custody.**
+    - Input: an `EDIT` window's `makeMemories` commits its receipt, then Finish fails.
+    - **If Finish's transaction fails (not blocking):** the run answers an error. The device's retry replays the
+      receipt and Begins nothing, so the count and the stale rows last until the next boot, at the latest the next
+      deploy. That is liveness only, and Recover's boot count shows how often it happens.
+    - **If Finish commits and its checkpoint is busy (blocking):** the replay finds the receipt, skips to
+      `commitControl`, and answers success without a checkpoint. That breaks security condition 1. Amendment 1 closes
+      it.
+15. **Not blocking: coverage, checked against the schema.**
+    - Every tenant query that changes a memory's state is called only from commit 5's paths: `Supersede`,
+      `DeleteMemories`, `Invalidate`, `Unsupersede`, `Reinstate` and `ClearChat`. They are reached through
+      `makeMemories`, `invalidateMemories`, ClearMemories and `forgetMemories` (DeleteSource, Memories.Delete).
+    - `AddMemory` invalidates no row.
+    - The search postings' rebuild changes candidates, not memories.
 16. **Not blocking: custody.**
     - Finish's checkpoint is synchronous inside the handler, and inside `runWindow` before the run answers, so it runs
       before the request answers.
@@ -271,8 +295,11 @@ Each finding gives its input. Blocking means the builder must do it before V2-37
    - Defer it from the moment Begin returns nil, so that a panic, a cancelled context, a failed tenant write and a
      failed `copies.Hold` all reach it.
    - Run it under `context.WithoutCancel` with its own timeout.
-   - Never retry it. On `ErrNotTruncated` its transaction stands: answer Unavailable as `eraseTenant` does, and let the
-     device's retry run a fresh Begin and Finish.
+   - Never retry its transaction.
+   - Its checkpoint is idempotent. On `ErrNotTruncated`, the transaction stands: run control's `Checkpoint` alone
+     again, within Finish's timeout. If it still fails, log NotScrubbed and answer Unavailable, as `eraseTenant` does.
+   - A window answered from its receipt (a replay) runs control's `Checkpoint` before it answers, and answers
+     Unavailable if that fails. Its first run may have failed exactly there (finding 14), and replays are rare.
    - When Begin fails, run neither the tenant change nor Finish.
    - The migration adds `CHECK (pending >= 0)` to both columns.
 2. **One resolved set.** Begin returns the deduplicated chats and canonical targets it touched, and Finish takes that
@@ -281,6 +308,9 @@ Each finding gives its input. Blocking means the builder must do it before V2-37
    - DeleteSource, ClearMemories, Memories.Delete, an edit's invalidation and an `EDIT` window use control's `Erase`.
    - A supersession and a real reply delete with `Write`. They erase nothing, and a checkpoint per window would put
      `ErrCheckpointBusy` on the hot path.
+   - This narrows V2-379's note and slice 6's "Ordering" text, which checkpoint after every delete. This ruling wins
+     over both. It reads condition 1 as its own list of triggers. The security engineer confirms that reading in the
+     custody review of the builder's branch.
 4. **Placement of Recover.**
    - Recover runs beside `Expire`: after the replica's restore and `store.Open`, before the `deferred` ticker,
      `copies.Run`, `RebuildSearch` and `listen`. The ticker's erasure moves epochs.
@@ -299,6 +329,7 @@ Each finding gives its input. Blocking means the builder must do it before V2-37
    - A failed Begin runs no Finish.
    - The CHECK refuses a decrement below zero.
    - Recover checkpoints with no count set.
+   - A window replayed from its receipt checkpoints before it answers.
 
-Slices 8 and 9 take finding 5 and the "every memory shown" rule. V2-408 takes finding 13. Each owner folds them into
-their slice text.
+Slice 8's ruling takes finding 5, and slice 9 builds to it. V2-408 takes finding 13. Each owner folds these into their
+slice text.
