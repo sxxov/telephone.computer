@@ -35,7 +35,7 @@ func (g *Gateway) JudgeReplyOptions(ctx context.Context, call Call, instructions
 	err = g.askStructuredResponse(ctx, call, JudgeSuggestions, instructions, user, func(raw []byte) bool {
 		var ok bool
 		scores, ok = parseJudgeAnswer(raw)
-		return ok
+		return ok && len(scores.Options) <= len(options)
 	})
 	return scores, err
 }

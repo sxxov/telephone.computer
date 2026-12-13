@@ -80,17 +80,18 @@ func TestJudgeReplyOptionsSendsV1sRequest(t *testing.T) {
 	}
 }
 
-// A score off the 1 to 5 scale, a fraction, more scores than a set holds, none, or a missing distinctness make the
-// answer unusable.
+// A score off the 1 to 5 scale, a fraction, more scores than the options judged or than a set holds, none, or a
+// missing distinctness make the answer unusable.
 func TestJudgeReplyOptionsRefusesScoresOffTheScale(t *testing.T) {
 	t.Parallel()
 	for name, text := range map[string]string{
-		"a zero":          `{"scores":[0,3],"distinctness":4}`,
-		"a six":           `{"scores":[5,3],"distinctness":6}`,
-		"a fraction":      `{"scores":[4.5,3],"distinctness":4}`,
-		"four scores":     `{"scores":[5,5,5,5],"distinctness":4}`,
-		"no score":        `{"scores":[],"distinctness":4}`,
-		"no distinctness": `{"scores":[5,3]}`,
+		"a zero":                       `{"scores":[0,3],"distinctness":4}`,
+		"a six":                        `{"scores":[5,3],"distinctness":6}`,
+		"a fraction":                   `{"scores":[4.5,3],"distinctness":4}`,
+		"three scores for two options": `{"scores":[5,4,3],"distinctness":4}`,
+		"four scores":                  `{"scores":[5,5,5,5],"distinctness":4}`,
+		"no score":                     `{"scores":[],"distinctness":4}`,
+		"no distinctness":              `{"scores":[5,3]}`,
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
