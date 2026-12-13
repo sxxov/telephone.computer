@@ -129,6 +129,13 @@ now links a second account by pairing code (6ad3027ed), which the two-account te
   - No app draws a step, and neither app starts a core. Everything is proven only against a fake.
   - Slices 9 to 12 fix it. They wait on `app-lifecycle` (V3-01 and V2-196 on iOS, V2-197 and V2-212 on Android) and
     on `first-run`'s slice 9, the flow page both features share (V2-279, V2-282).
+- **No app build can link a replay account** (messenger outcome; RFC §9.2 step 6).
+  - The player is `core/harness/phone`, which is test-only, and no `replay` tag exists.
+  - `docs/proposals/0045-the-replay-player-runs-in-a-replay-app-build.md` proposes the move and the tag. It asks the
+    chief architect who types the pairing code and what answers an app send.
+  - No committed case holds a live message from another person, a read receipt, or a send in a chat that
+    pairing-history's history holds. The link-and-send journeys need one test-number recording with all of them. That
+    needs `core/cmd/devclient` (V2-107) and the owner's recording session (O-9).
 - **Slice 9 cannot wait on V3-07's screen recipe.** V3-07 `needs: V3-03` and takes this link flow as `add-screen`'s
   multi-step reference, so waiting on it is a cycle. Slice 9 is V3-03, built to RFC §6.3 with Chats as the nearest
   screen. V3-07 then writes the recipe from it. Slice 12 uses the recipe if it has landed by then.
