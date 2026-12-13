@@ -28,7 +28,9 @@ targets:
       - package: Features
       - package: Media
       - package: Platform
-    scheme: {}
+    scheme:
+      testTargets:
+        - Journeys
     info:
       path: App/Info.plist
       properties:
@@ -61,3 +63,16 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: computer.telephone.messenger.v3
         DISPLAY_NAME: telephone v3
         TARGETED_DEVICE_FAMILY: "1"
+  # The app's device journeys (RFC 9.1, L6): a person's paths through the installed app, driven by what each control
+  # says. mise run test:ios-journey builds them with the app against the local server and runs them on a fresh install
+  # that holds the fake inbox.
+  Journeys:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [UITests]
+    dependencies:
+      - target: Telephone
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: computer.telephone.messenger.v3.journeys
+        GENERATE_INFOPLIST_FILE: YES
