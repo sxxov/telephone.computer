@@ -67,8 +67,8 @@ class ConversationScreenTest {
     }
 
     @Test
-    fun aSendThatWroteNothingSaysWhyUntilItIsRead() {
-        var read = 0
+    fun aSendThatWroteNothingSaysWhyUntilItIsDismissed() {
+        var dismissed = 0
         compose.setContent {
             TelephoneTheme {
                 ConversationScreen(
@@ -77,7 +77,7 @@ class ConversationScreenTest {
                     sheetOpen = false,
                     onSend = {},
                 )
-                UnsentAlert(Unsent.Refused(SendRefusal.TOO_LONG), onRead = { read++ })
+                UnsentAlert(Unsent.Refused(SendRefusal.TOO_LONG), onDismiss = { dismissed++ })
             }
         }
         compose.onNodeWithText("Message not sent").assertIsDisplayed()
@@ -86,7 +86,7 @@ class ConversationScreenTest {
 
         compose.onNodeWithText("OK").performClick()
 
-        assertEquals(1, read)
+        assertEquals(1, dismissed)
     }
 
     @Test

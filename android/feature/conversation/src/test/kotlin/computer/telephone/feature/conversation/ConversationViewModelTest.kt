@@ -162,14 +162,14 @@ class ConversationViewModelTest {
         }
 
     @Test
-    fun readingWhyASendFailedClearsIt() =
+    fun clearingWhyASendFailedLeavesNothingUnsent() =
         runTest {
             core.onSend = { SendResponse.Refused(SendRefusal.TOO_LONG) }
             val model = ConversationViewModel(core, "family")
             model.composer.setTextAndPlaceCursorAtEnd("Count me in")
             model.send()
 
-            model.readUnsent()
+            model.clearUnsent()
 
             assertNull(model.state.value.unsent)
         }

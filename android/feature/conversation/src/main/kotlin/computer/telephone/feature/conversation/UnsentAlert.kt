@@ -6,17 +6,18 @@ import computer.telephone.core.client.SendRefusal
 import computer.telephone.design.system.Alert
 import computer.telephone.design.system.AlertAction
 
-// UnsentAlert says why the last send wrote nothing, over the composer that kept its words, until the person reads it.
+// UnsentAlert says why the last send wrote nothing, over the composer that kept its words, until the person
+// dismisses it.
 @Composable
 fun UnsentAlert(
     unsent: Unsent?,
-    onRead: () -> Unit,
+    onDismiss: () -> Unit,
 ) {
     if (unsent == null) return
     Alert(
         stringResource(R.string.conversation_unsent_title),
         explainUnsent(unsent),
-        confirm = AlertAction(stringResource(R.string.conversation_unsent_ok), onClick = onRead),
+        confirm = AlertAction(stringResource(R.string.conversation_unsent_ok), onClick = onDismiss),
     )
 }
 

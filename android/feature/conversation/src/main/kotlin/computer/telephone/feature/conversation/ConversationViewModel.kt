@@ -108,6 +108,5 @@ class ConversationViewModel(
         }
     }
 
-    // readUnsent clears why the last send wrote nothing, once the person has read it.
-    fun readUnsent() = current.update { it.copy(unsent = null) }
+    fun clearUnsent() = current.update { it.copy(unsent = null) }
 }

@@ -55,7 +55,7 @@ fun ConversationScreen(
 ) {
     val state by model.state.collectAsState()
     ConversationScreen(state, model.composer, sheetOpen = false, onSend = model::send, modifier = modifier)
-    UnsentAlert(state.unsent, onRead = model::readUnsent)
+    UnsentAlert(state.unsent, onDismiss = model::clearUnsent)
 }
 
 // The bottom inset rides on the keyboard (imePadding), so the timeline shrinks in the same frame as the keyboard rises,
