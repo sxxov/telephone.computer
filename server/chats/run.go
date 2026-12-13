@@ -17,6 +17,7 @@ import (
 	"telephone.computer/server/ingest"
 	"telephone.computer/server/llm"
 	"telephone.computer/server/replica"
+	"telephone.computer/server/store"
 	controldb "telephone.computer/server/store/control/gen"
 	tenantdb "telephone.computer/server/store/tenant/gen"
 	"telephone.computer/server/suggest"
@@ -61,7 +62,7 @@ func (s *Service) run(ctx context.Context, key admitFlightKey, f *admitFlight, w
 		o = outcome{failed: answerPending(spendRetry)}
 	case errors.Is(err, database.ErrNotTruncated):
 		// an erasing finish, or a replay's checkpoint, committed and did not truncate the WAL: the retry runs it again
-		s.logger.ErrorContext(ctx, NotScrubbed, logging.Attr.LogErrClass(err))
+		s.logger.ErrorContext(ctx, store.NotScrubbed, logging.Attr.LogErrClass(err))
 		o = outcome{failed: answerPending(pendingRetry)}
 	default:
 		s.logger.ErrorContext(ctx, NotProcessed, logging.Attr.LogErrClass(err))

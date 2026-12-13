@@ -215,10 +215,10 @@ func TestADeleteThatCannotTruncateTheWALAnswersUnavailable(t *testing.T) {
 			t.Fatal(err)
 		}
 		_, err = s.DeleteSource(ctx, apiv1server.DeleteSourceRequest{ChatKey: chat, MessageIds: []string{"m1"}})
-		if connect.CodeOf(err) != connect.CodeUnavailable || !errors.Is(err, ErrNotScrubbed) {
-			t.Fatalf("DeleteSource with a reader on the WAL = %v; want Unavailable, %v", err, ErrNotScrubbed)
+		if connect.CodeOf(err) != connect.CodeUnavailable || !errors.Is(err, store.ErrNotScrubbed) {
+			t.Fatalf("DeleteSource with a reader on the WAL = %v; want Unavailable, %v", err, store.ErrNotScrubbed)
 		}
-		<-log.Watch(sink.FormatLine(slog.LevelError, NotScrubbed) + `,"err_class"`)
+		<-log.Watch(sink.FormatLine(slog.LevelError, store.NotScrubbed) + `,"err_class"`)
 		if left := listCiting(t, s, ctx, "m1"); len(left) != 0 {
 			t.Errorf("the deleted message is cited by %v, want none: the change stands", listCited(left))
 		}
