@@ -1,7 +1,3 @@
--- name: ReadAccessEpoch :one
--- A Space's access epoch.
-SELECT access_epoch FROM spaces WHERE id = @space_id;
-
 -- name: ListChatEpochs :many
 -- The epochs of an owner's chats, by key, that have moved, with how many invalidations of each are in flight: a chat
 -- with no row is at 0, with none.
@@ -60,13 +56,11 @@ DELETE FROM suggestion_cache WHERE canonical_id = @canonical_id AND message_id =
 RETURNING space_id;
 
 -- name: ListValidRow :many
--- A key's row while it is valid (RFC 7.6): the Space's access epoch, the target's rev and the epoch of every chat it
--- depends on are those it recorded. One query of control.db, with no tenant reads.
+-- A key's row while its epochs hold (RFC 7.6): the target's rev and the epoch of every chat it depends on are those it
+-- recorded. One query of control.db, with no tenant reads; whether the reader is granted its chats is authz's.
 SELECT c.id FROM suggestion_cache AS c
-JOIN spaces AS s ON s.id = c.space_id
 WHERE c.space_id = @space_id AND c.canonical_id = @canonical_id AND c.message_id = @message_id
   AND c.model = @model AND c.prompt = @prompt
-  AND c.access_epoch = s.access_epoch
   AND c.target_rev = coalesce((SELECT t.rev FROM target_revs AS t
     WHERE t.canonical_id = c.canonical_id AND t.message_id = c.message_id), 0)
   AND NOT EXISTS (SELECT 1 FROM suggestion_dependencies AS d
@@ -93,9 +87,8 @@ WHERE space_id = @space_id AND canonical_id = @canonical_id AND message_id = @me
 DELETE FROM suggestion_cache WHERE id = @id;
 
 -- name: AddRow :one
-INSERT INTO suggestion_cache (space_id, canonical_id, message_id, model, prompt, access_epoch, target_rev,
-  generation, written_at)
-VALUES (@space_id, @canonical_id, @message_id, @model, @prompt, @access_epoch, @target_rev, @generation, @written_at)
+INSERT INTO suggestion_cache (space_id, canonical_id, message_id, model, prompt, target_rev, generation, written_at)
+VALUES (@space_id, @canonical_id, @message_id, @model, @prompt, @target_rev, @generation, @written_at)
 RETURNING id;
 
 -- name: AddDependency :exec

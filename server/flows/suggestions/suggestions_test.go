@@ -190,7 +190,7 @@ func joinSpace(t *testing.T, owner, other member) {
 // putOption writes one option for k, as a generation that read the epochs as they stand would.
 func putOption(t *testing.T, control *database.File, k suggest.Key) {
 	if err := control.Write(t.Context(), func(tx *sql.Tx) error {
-		epochs, err := suggest.ReadEpochs(t.Context(), tx, k.Space, k.Target, nil)
+		epochs, err := suggest.ReadEpochs(t.Context(), tx, k.Target, nil)
 		if err != nil {
 			return err
 		}

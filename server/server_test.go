@@ -123,7 +123,7 @@ func buildLeftEntry(epochs suggest.Epochs) suggest.Entry {
 
 // readLeftEpochs reads, through tx, the epochs a search of leftSpace granted leftChat reads.
 func readLeftEpochs(ctx context.Context, tx *sql.Tx) (suggest.Epochs, error) {
-	return suggest.ReadEpochs(ctx, tx, leftSpace, buildLeftEntry(suggest.Epochs{}).Target,
+	return suggest.ReadEpochs(ctx, tx, buildLeftEntry(suggest.Epochs{}).Target,
 		map[string][]string{leftChat.Owner: {leftChat.Key}})
 }
 

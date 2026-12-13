@@ -37,7 +37,7 @@ func invalidate(t *testing.T, f *database.File, c suggest.Invalidation) {
 func readEpochs(t *testing.T, f *database.File, k suggest.Key) suggest.Epochs {
 	var epochs suggest.Epochs
 	if err := f.Read(t.Context(), func(tx *sql.Tx) (err error) {
-		epochs, err = suggest.ReadEpochs(t.Context(), tx, family, k.Target,
+		epochs, err = suggest.ReadEpochs(t.Context(), tx, k.Target,
 			map[string][]string{anas.Owner: {anas.Key}, bobs.Owner: {bobs.Key}})
 		return err
 	}); err != nil {

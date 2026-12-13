@@ -17,7 +17,7 @@ func TestEpochsAreReadOnlyForAFlaggedTarget(t *testing.T) {
 	register(t, f, map[suggest.Chat]string{anas: group, bobs: group})
 	read := func() error {
 		return f.Read(t.Context(), func(tx *sql.Tx) error {
-			_, err := suggest.ReadEpochs(t.Context(), tx, family, key.Target, map[string][]string{bobs.Owner: {bobs.Key}})
+			_, err := suggest.ReadEpochs(t.Context(), tx, key.Target, map[string][]string{bobs.Owner: {bobs.Key}})
 			return err
 		})
 	}

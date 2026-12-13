@@ -92,9 +92,8 @@ func (q *Queries) AddReplyable(ctx context.Context, arg AddReplyableParams) erro
 }
 
 const addRow = `-- name: AddRow :one
-INSERT INTO suggestion_cache (space_id, canonical_id, message_id, model, prompt, access_epoch, target_rev,
-  generation, written_at)
-VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)
+INSERT INTO suggestion_cache (space_id, canonical_id, message_id, model, prompt, target_rev, generation, written_at)
+VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
 RETURNING id
 `
 
@@ -104,7 +103,6 @@ type AddRowParams struct {
 	MessageID   string
 	Model       string
 	Prompt      string
-	AccessEpoch int64
 	TargetRev   int64
 	Generation  int64
 	WrittenAt   int64
@@ -117,7 +115,6 @@ func (q *Queries) AddRow(ctx context.Context, arg AddRowParams) (int64, error) {
 		arg.MessageID,
 		arg.Model,
 		arg.Prompt,
-		arg.AccessEpoch,
 		arg.TargetRev,
 		arg.Generation,
 		arg.WrittenAt,
@@ -705,10 +702,8 @@ func (q *Queries) ListTargetRev(ctx context.Context, arg ListTargetRevParams) ([
 
 const listValidRow = `-- name: ListValidRow :many
 SELECT c.id FROM suggestion_cache AS c
-JOIN spaces AS s ON s.id = c.space_id
 WHERE c.space_id = ?1 AND c.canonical_id = ?2 AND c.message_id = ?3
   AND c.model = ?4 AND c.prompt = ?5
-  AND c.access_epoch = s.access_epoch
   AND c.target_rev = coalesce((SELECT t.rev FROM target_revs AS t
     WHERE t.canonical_id = c.canonical_id AND t.message_id = c.message_id), 0)
   AND NOT EXISTS (SELECT 1 FROM suggestion_dependencies AS d
@@ -724,8 +719,8 @@ type ListValidRowParams struct {
 	Prompt      string
 }
 
-// A key's row while it is valid (RFC 7.6): the Space's access epoch, the target's rev and the epoch of every chat it
-// depends on are those it recorded. One query of control.db, with no tenant reads.
+// A key's row while its epochs hold (RFC 7.6): the target's rev and the epoch of every chat it depends on are those it
+// recorded. One query of control.db, with no tenant reads; whether the reader is granted its chats is authz's.
 func (q *Queries) ListValidRow(ctx context.Context, arg ListValidRowParams) ([]int64, error) {
 	rows, err := q.db.QueryContext(ctx, listValidRow,
 		arg.SpaceID,
@@ -753,16 +748,4 @@ func (q *Queries) ListValidRow(ctx context.Context, arg ListValidRowParams) ([]i
 		return nil, err
 	}
 	return items, nil
-}
-
-const readAccessEpoch = `-- name: ReadAccessEpoch :one
-SELECT access_epoch FROM spaces WHERE id = ?1
-`
-
-// A Space's access epoch.
-func (q *Queries) ReadAccessEpoch(ctx context.Context, spaceID string) (int64, error) {
-	row := q.db.QueryRowContext(ctx, readAccessEpoch, spaceID)
-	var access_epoch int64
-	err := row.Scan(&access_epoch)
-	return access_epoch, err
 }

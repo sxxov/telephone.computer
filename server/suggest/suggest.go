@@ -50,8 +50,8 @@ type Entry struct {
 	Options      []Option
 }
 
-// Find returns k's options while its row is valid, reading through tx: the Space's access epoch, the target's rev and
-// the epoch of every chat its options came from are those its generation read. A stale row, or none, is a miss.
+// Find returns k's options while its row is valid, reading through tx: the target's rev and the epoch of every chat its
+// options came from are those its generation read. A stale row, or none, is a miss.
 func Find(ctx context.Context, tx *sql.Tx, k Key) ([]Option, bool, error) {
 	db := suggestdb.New(tx)
 	ids, err := db.ListValidRow(ctx, suggestdb.ListValidRowParams{SpaceID: k.Space, CanonicalID: k.Target.Canonical,
@@ -80,10 +80,10 @@ func Find(ctx context.Context, tx *sql.Tx, k Key) ([]Option, bool, error) {
 }
 
 // Put writes e's row through tx, a control transaction, at at, only if every epoch e's search read still holds: the
-// Space's access epoch, the target's rev, and the epoch of each chat a dependency is of, which the search must have
-// been granted; and only if no invalidation of the target or of such a chat is in flight, since the tenant change it
-// guards may not have committed when the search read the epoch. It replaces a row of an older generation and leaves a newer one. It reports whether it wrote. An
-// option may cite only a memory among e's dependencies, or the write fails.
+// target's rev, and the epoch of each chat a dependency is of, which the search must have been granted; and only if no
+// invalidation of the target or of such a chat is in flight, since the tenant change it guards may not have committed
+// when the search read the epoch. It replaces a row of an older generation and leaves a newer one. It reports whether
+// it wrote. An option may cite only a memory among e's dependencies, or the write fails.
 func Put(ctx context.Context, tx *sql.Tx, e Entry, at time.Time) (bool, error) {
 	db := suggestdb.New(tx)
 	if ok, err := isEntryCurrent(ctx, db, e); err != nil || !ok {
@@ -103,8 +103,7 @@ func Put(ctx context.Context, tx *sql.Tx, e Entry, at time.Time) (bool, error) {
 		}
 	}
 	id, err := db.AddRow(ctx, suggestdb.AddRowParams{SpaceID: e.Space, CanonicalID: e.Target.Canonical,
-		MessageID: e.Target.Message, Model: e.Model, Prompt: e.Prompt, AccessEpoch: e.Epochs.Access,
-		TargetRev: e.Epochs.Target, Generation: e.Generation.UnixMilli(), WrittenAt: at.UnixMilli()})
+		MessageID: e.Target.Message, Model: e.Model, Prompt: e.Prompt, TargetRev: e.Epochs.Target, Generation: e.Generation.UnixMilli(), WrittenAt: at.UnixMilli()})
 	if err != nil {
 		return false, err
 	}
@@ -129,10 +128,6 @@ func Put(ctx context.Context, tx *sql.Tx, e Entry, at time.Time) (bool, error) {
 }
 
 func isEntryCurrent(ctx context.Context, db *suggestdb.Queries, e Entry) (bool, error) {
-	access, err := db.ReadAccessEpoch(ctx, e.Space)
-	if err != nil || access != e.Epochs.Access {
-		return false, err
-	}
 	rev, err := readTargetRev(ctx, db, e.Target)
 	if err != nil || rev.at != e.Epochs.Target || rev.pending > 0 {
 		return false, err

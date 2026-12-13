@@ -36,7 +36,7 @@ var (
 func (h *host) readEpochs(t testing.TB) suggest.Epochs {
 	var epochs suggest.Epochs
 	if err := h.control.Read(context.Background(), func(tx *sql.Tx) (err error) {
-		epochs, err = suggest.ReadEpochs(context.Background(), tx, space, target,
+		epochs, err = suggest.ReadEpochs(context.Background(), tx, target,
 			map[string][]string{user: {chat, elsewhere}})
 		return err
 	}); err != nil {

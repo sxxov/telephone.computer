@@ -150,7 +150,7 @@ func (s *Searcher) grantChats(ctx context.Context, q Query) (granted, copies map
 				copies[c.Owner] = append(copies[c.Owner], c.Key)
 			}
 		}
-		epochs, err = suggest.ReadEpochs(ctx, tx, q.Space, q.Target, granted)
+		epochs, err = suggest.ReadEpochs(ctx, tx, q.Target, granted)
 		return sensitive.WrapErr(err)
 	})
 	return granted, copies, epochs, err

@@ -100,7 +100,6 @@ type Space struct {
 	Color              api.SpaceColor
 	HistoryPaused      bool
 	HistoryContinuedAt int64
-	AccessEpoch        int64
 }
 
 type SpaceAssignment struct {
@@ -177,7 +176,6 @@ type SuggestionCache struct {
 	MessageID   string
 	Model       string
 	Prompt      string
-	AccessEpoch int64
 	TargetRev   int64
 	Generation  int64
 	WrittenAt   int64

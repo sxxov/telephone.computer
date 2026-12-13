@@ -26,7 +26,7 @@ var (
 	bobsOther = suggest.Chat{Owner: "bob", Key: "chat-bob-other"}
 )
 
-// addFamily adds family to control.db: what a cache row's access epoch is read from.
+// addFamily adds family to control.db: the Space a cache row is of.
 func addFamily(t *testing.T, f *database.File) {
 	writeControl(t, f, func(tx *sql.Tx) error {
 		return controldb.New(tx).AddSpace(t.Context(), controldb.AddSpaceParams{ID: family, Name: "Family",
@@ -91,20 +91,14 @@ func readTargetTexts(t *testing.T, f *database.File, k suggest.Key) []string {
 	return texts
 }
 
-// A row stands until an epoch it recorded moves: its dependency's chat epoch, its target's rev, which an invalidation
-// moves, or its Space's access epoch. A write is conditional on the epochs its search read, so one racing a move writes nothing; a write keeps the
+// A row stands until an epoch it recorded moves: its dependency's chat epoch or its target's rev, which an invalidation
+// moves. A write is conditional on the epochs its search read, so one racing a move writes nothing; a write keeps the
 // newer generation's row; and a restore's expiry empties what was written before it.
 func TestTheCacheServesARowOnlyWhileItsEpochsHold(t *testing.T) {
 	t.Parallel()
 	bumpChat := func(f *database.File) { invalidate(t, f, suggest.Invalidation{Chat: bobs, Memories: true}) }
 	bumpTarget := func(f *database.File) {
 		invalidate(t, f, suggest.Invalidation{Chat: bobs, Messages: []string{key.Target.Message}})
-	}
-	bumpAccess := func(f *database.File) {
-		writeControl(t, f, func(tx *sql.Tx) error {
-			_, err := tx.Exec("UPDATE spaces SET access_epoch = access_epoch + 1")
-			return err
-		})
 	}
 	unrelated := func(f *database.File) { invalidate(t, f, suggest.Invalidation{Chat: bobsOther, Memories: true}) }
 	for name, tc := range map[string]struct {
@@ -116,10 +110,8 @@ func TestTheCacheServesARowOnlyWhileItsEpochsHold(t *testing.T) {
 		"another chat moved":                 {nil, unrelated, []suggest.Entry{buildEntry("yes", 1, searched)}, []string{"yes"}},
 		"its dependency's chat moved":        {nil, bumpChat, []suggest.Entry{buildEntry("yes", 1, searched)}, nil},
 		"its target replied to":              {nil, bumpTarget, []suggest.Entry{buildEntry("yes", 1, searched)}, nil},
-		"the Space's access changed":         {nil, bumpAccess, []suggest.Entry{buildEntry("yes", 1, searched)}, nil},
 		"a chat moved after the search read": {bumpChat, nil, []suggest.Entry{buildEntry("yes", 1, searched)}, nil},
 		"a reply after the search read":      {bumpTarget, nil, []suggest.Entry{buildEntry("yes", 1, searched)}, nil},
-		"access changed after the search":    {bumpAccess, nil, []suggest.Entry{buildEntry("yes", 1, searched)}, nil},
 		"a dependency the search never read": {nil, nil, []suggest.Entry{buildEntry("yes", 1,
 			suggest.Epochs{Chats: map[suggest.Chat]int64{anas: 0}})}, nil},
 		"a newer generation replaces": {nil, nil, []suggest.Entry{buildEntry("old", 1, searched), buildEntry("new", 2, searched)},
