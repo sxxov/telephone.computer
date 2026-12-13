@@ -38,10 +38,6 @@ func main() {
 // writeFile makes the core.sqlite at path through core/store, which migrates it as the app's core does, writes the
 // inbox there with now as the newest message's time, and closes it, so the file holds every write and no WAL.
 func writeFile(ctx context.Context, path string, now time.Time) (err error) {
-	// core/store opens the file by a file: URI, which reads a relative path's first folder as a host.
-	if path, err = filepath.Abs(path); err != nil {
-		return err
-	}
 	if _, err := os.Stat(path); !errors.Is(err, fs.ErrNotExist) {
 		return fmt.Errorf("%s is there already, or cannot be read (%v); the inbox goes only into a new file", path, err)
 	}

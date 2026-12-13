@@ -351,7 +351,7 @@ run = "rm -f {{vars.ios_product}} && go run ./tools/cmd/seed key server/.dev/dev
 # The file is written on this Mac and copied, so no app build holds the tool or its chats.
 [tasks."seed:ios-inbox"]
 description = "Write the fake inbox (tools/cmd/inbox) as the core.sqlite of the iOS app installed on the Simulator IOS_SIMULATOR_UDID names, before the app first opens; it refuses a core.sqlite that is there"
-run = "go run ./tools/cmd/inbox -o \"$(xcrun simctl get_app_container ${IOS_SIMULATOR_UDID:?the Simulator UDID} {{vars.iphone_id}} data)/Library/Application Support/core/core.sqlite\""
+run = "container=\"$(xcrun simctl get_app_container ${IOS_SIMULATOR_UDID:?the Simulator UDID} {{vars.iphone_id}} data)\" && go run ./tools/cmd/inbox -o \"$container/Library/Application Support/core/core.sqlite\""
 
 [tasks."seed:android-inbox"]
 description = "Write the fake inbox (tools/cmd/inbox) as the core.sqlite of the debug Android app installed on the device ANDROID_SERIAL names, before the app first opens; it refuses a core.sqlite that is there"
