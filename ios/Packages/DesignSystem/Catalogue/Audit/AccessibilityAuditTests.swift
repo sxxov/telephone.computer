@@ -68,7 +68,8 @@ nonisolated class AccessibilityAuditTests: XCTestCase {
     }
 
     /// Launches the catalogue app on one page in one variant, and audits each screenful of it, scrolling down until
-    /// the page's own scroll bar says it is at the end or is one page long, each finding counted by Tally. Returns
+    /// the page's own scroll bar says it is at the end or is one page long, each finding counted by Tally. A screen
+    /// pages like a board, so text its bottom bar covers at the largest text counts where it scrolls clear. Returns
     /// the tally, how many screenfuls the page took, and the clipping sightings before filtering.
     @MainActor private func audit(_ page: String, in variant: Variant) throws -> AuditRun {
         let app = Self.makeApp(page, in: variant)
@@ -76,7 +77,7 @@ nonisolated class AccessibilityAuditTests: XCTestCase {
         let board = Catalogue.boards.contains { $0.name == page }
         let scroll = app.scrollViews.firstMatch
         // A board's page not yet drawn would read as one that fits, and be audited only as far as it showed; a
-        // screen's preview is audited as it is shown, in one screenful.
+        // screen may have no scroll view, and then fits.
         guard !board || scroll.waitForExistence(timeout: 60) else {
             throw AuditError.notDrawn
         }
@@ -87,24 +88,27 @@ nonisolated class AccessibilityAuditTests: XCTestCase {
         let navigation = app.navigationBars.firstMatch
         let screen = board ? scroll.frame : app.frame
         // A page that fits on the screen has nowhere to scroll: its bar says "1 page".
-        let fits = !board || !bar.exists || (Int(bar.label.filter(\.isNumber)) ?? 0) <= 1
+        let fits = !bar.exists || (Int(bar.label.filter(\.isNumber)) ?? 0) <= 1
         // XCTest shows no safe area, and a board page's frame starts under the status bar; the page's scroll bar is
-        // inset by the safe area UIKit gives the page, so its top is the safe area's.
+        // inset by the safe area UIKit gives the page, so its top is the safe area's, and on a screen its bottom is
+        // the top of the screen's bottom bar. Nothing covers a board's page at its foot.
         let top = Paging.findTop(
             of: screen, navigationBottom: navigation.exists ? navigation.frame.maxY : nil,
             safeAreaTop: fits ? nil : bar.frame.minY)
-        let room = screen.maxY - top
+        let bottom = Paging.findBottom(of: screen, safeAreaBottom: fits || board ? nil : bar.frame.maxY)
+        let room = bottom - top
         let tallest = fits ? 0 : try Self.measureTallest(scroll, within: room)
         guard let paging = Paging(room: room, tallest: tallest, longest: screen.height * Self.longestDrag) else {
             throw AuditError.tooTall(tallest)
         }
-        let tally = Tally(screen: screen, top: top, overlap: paging.overlap)
+        let tally = Tally(screen: screen, top: top, bottom: bottom, overlap: paging.overlap)
         var down = fits ? 100 : Self.readPercent(bar)
         var way: [Int] = [down]
         var sightings: [AuditSighting] = []
         for screenful in 1...Self.screenfuls {
             try XCTContext.runActivity(named: "Screenful \(screenful), \(down)% down") { _ in
-                try auditScreenful(app, tally: tally, first: screenful == 1, bar: bar, sightings: &sightings)
+                let place = Screenful(isFirst: screenful == 1, isLast: down >= 100)
+                try auditScreenful(app, tally: tally, on: place, bar: bar, sightings: &sightings)
             }
             while let tall = tally.uncounted.popLast() {
                 let cut = "an element \(Int(tall)) pt tall is cut, more than the \(Int(paging.overlap)) pt overlap"
@@ -113,7 +117,7 @@ nonisolated class AccessibilityAuditTests: XCTestCase {
             if down >= 100 {
                 return AuditRun(tally: tally, screenfuls: screenful, sightings: sightings)
             }
-            scrollDown(scroll, by: paging.drag / screen.height)
+            try turnPage(scroll, bar: bar, board: board, past: screenful, by: paging.drag / screen.height)
             let now = Self.readPercent(bar)
             way.append(now)
             if now <= down {
@@ -127,7 +131,8 @@ nonisolated class AccessibilityAuditTests: XCTestCase {
     }
 
     @MainActor private func auditScreenful(
-        _ app: XCUIApplication, tally: Tally, first: Bool, bar: XCUIElement, sightings: inout [AuditSighting]
+        _ app: XCUIApplication, tally: Tally, on screenful: Screenful, bar: XCUIElement,
+        sightings: inout [AuditSighting]
     ) throws {
         for types in Self.passes {
             var issues: [XCUIAccessibilityAuditIssue] = []
@@ -147,7 +152,7 @@ nonisolated class AccessibilityAuditTests: XCTestCase {
                 if issue.auditType == .textClipped {
                     sightings.append(AuditSighting(finding: finding, frame: frame, percent: percent))
                 }
-                try tally.add(finding, at: frame, first: first, identity: observation.element?.identify())
+                try tally.add(finding, at: frame, on: screenful, identity: observation.element?.identify())
             }
         }
     }
@@ -210,6 +215,36 @@ nonisolated class AccessibilityAuditTests: XCTestCase {
 
     /// Drags the page by a share of its height on BoardPage's left strip, since a sample's sheet or list can take
     /// a drag elsewhere.
+    /// Moves the page down to the screenful after the screenful-th, each a share of the screen's height on. A board's
+    /// page holds its place across the audit's passes (BoardPage's strip). A screen's own scroll view goes back to its
+    /// top as the audit tries other text sizes, and has no strip, so it drags from the top as far as every screenful
+    /// so far.
+    @MainActor private func turnPage(
+        _ scroll: XCUIElement, bar: XCUIElement, board: Bool, past screenful: Int, by share: CGFloat
+    ) throws {
+        guard !board else {
+            scrollDown(scroll, by: share)
+            return
+        }
+        try scrollToTop(scroll, bar: bar)
+        for _ in 1...screenful {
+            scrollDown(scroll, by: share)
+        }
+    }
+
+    /// Swipes the page back to its top, as far as its scroll bar says.
+    @MainActor private func scrollToTop(_ scroll: XCUIElement, bar: XCUIElement) throws {
+        for _ in 1...Self.swipesToTop where Self.readPercent(bar) > 0 {
+            scroll.swipeDown(velocity: .fast)
+        }
+        guard Self.readPercent(bar) == 0 else {
+            throw AuditError.notAtTop(Self.readPercent(bar))
+        }
+    }
+
+    /// How many swipes may take a page to its top: a screen's preview is a few screenfuls at most.
+    private static let swipesToTop = 5
+
     @MainActor private func scrollDown(_ scroll: XCUIElement, by share: CGFloat) {
         let start = scroll.coordinate(withNormalizedOffset: CGVector(dx: 0.004, dy: 0.5 + share / 2))
         let end = scroll.coordinate(withNormalizedOffset: CGVector(dx: 0.004, dy: 0.5 - share / 2))
@@ -249,6 +284,7 @@ enum AuditError: LocalizedError {
     case noScreen
     case noElementIdentity
     case tooTall(CGFloat)
+    case notAtTop(Int)
 
     var errorDescription: String? {
         switch self {
@@ -257,6 +293,7 @@ enum AuditError: LocalizedError {
         case .noScreen: "The test runner has no window scene to read the screen's size from"
         case .noElementIdentity: "XCTest did not expose the audit element's identity in its query diagnostics"
         case .tooTall(let height): "An element \(Int(height)) pt tall leaves no room to page"
+        case .notAtTop(let percent): "The page stayed \(percent)% down after swiping to its top"
         }
     }
 }

@@ -212,19 +212,25 @@ now links a second account by pairing code (6ad3027ed), which the two-account te
         to cut at a larger text size. It is now vertical and wraps; the phone pad has no return key to break a line.
       - "Link a chat app" in light (InboxList.Empty): EmptyState's action now has a screen action's type and size, as
         ActionButton's and Android's empty state's do. The EmptyState board fails the same way, but lint.yml keeps it.
-    - Twelve stay, and they need the owner. Each is the audit misreading text on Liquid Glass. The owner keeps the
-      same misread for ActionButtonBoard, EmptyStateBoard and others (lint.yml, `*glass`, 2026-12-04).
-      - The labels it fails measure 16:1 to 20:1 in the audit's own screenshots (`audit-probe/contrast-measured.txt`).
-      - Which ones: the secondary glass "Not now" (FlowPage) and "Get a new code" (Code), in light and dark.
-      - At the largest text, glass primaries with page text scrolled under them: "Create a Space", "Continue",
-        "Start again" and "Try again".
-      - Also at the largest text, the field name "Phone number" half under the bottom bar's glass (Number,
-        NumberRefused, Asking). It passes once scrolled clear.
-      - What the probe tried (runs 2 and 3):
-        - A hard scroll edge, or `safeAreaInset` in place of `safeAreaBar`, clears none of them.
-        - An opaque inset bar clears "Start again", but not "Phone number" or the secondaries.
-      - The way out is the owner's call: keep FlowPage's board and the two screens' previews under `*glass`, or drop
-        Liquid Glass from the flow's actions, which R-4 asks for.
+    - Five are a capture artefact, fixed in the audit. At the largest text the link screens scroll, and the audit
+      judged a screen in one screenful, where page text lay under the bottom bar's glass. That covered "Phone number"
+      and put text behind "Start again" and "Try again". Each passed once scrolled clear (`audit-probe/`, SCROLL=1).
+      - A screen now pages like a board. Its room ends at its scroll bar's foot, the bottom bar's top.
+      - Text cut there counts where a screenful shows it whole. The bar's own controls count on the last screenful,
+        once no page text scrolls under them, as the navigation bar's count on the first.
+      - A screen's scroll view goes back to its top as the audit tries other text sizes, so each screenful drags from
+        the top (`audit-probe/scroll-probe-log.txt`). A board's room is unchanged: nothing covers its foot.
+      - Every screen on main audits as before (`audit-probe/judge3/`).
+    - Seven stay:
+      - Five are the audit misreading the clear-glass secondary: "Not now" (FlowPage's board, all three variants) and
+        "Get a new code" (Code, light and dark). Their labels measure 16.1:1 to 19.6:1 in the audit's own screenshots
+        (`audit-probe/contrast-measured.txt`). The custodian ruled (2026-12-14, under the owner's `*glass` ruling of
+        2026-12-04) to keep FlowPageBoard and LinkFlowScreenCode for contrast, and to keep the clear glass (R-4).
+      - That keep is not in lint.yml: this session's permissions refused the edit, so it waits on the owner.
+      - Two are open: "Create a Space" and "Continue" on FlowPage's board at the largest text. Each sample is a fixed
+        640 pt page, so its own text scrolls under its bar, which the board cannot scroll. The ruling names the
+        secondary alone. Asked of the custodian: may FlowPageBoard's whole-view keep hide these too, or should the
+        samples grow with the text size?
   - The code's Copy is local to the phone on iOS (`localOnly`, never Handoff) and marked sensitive on Android 13 and
     later, so no clipboard preview or keyboard suggestion shows it.
   - Copy, mine under NF-6 until the owner words it: Networks "Link a Chat App" and "Pick an app you chat on. Its

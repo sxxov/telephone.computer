@@ -32,4 +32,14 @@ nonisolated final class PagingTests: XCTestCase {
         let screen = CGRect(x: 0, y: 0, width: 402, height: 874)
         XCTAssertEqual(Paging.findTop(of: screen, navigationBottom: nil, safeAreaTop: nil), 0)
     }
+
+    func testAScrollingPageEndsAtTheSafeAreasBottom() {
+        let screen = CGRect(x: 0, y: 0, width: 402, height: 874)
+        XCTAssertEqual(Paging.findBottom(of: screen, safeAreaBottom: 674), 674)
+    }
+
+    func testAPageThatFitsEndsAtTheScreensBottom() {
+        let screen = CGRect(x: 0, y: 0, width: 402, height: 874)
+        XCTAssertEqual(Paging.findBottom(of: screen, safeAreaBottom: nil), 874)
+    }
 }

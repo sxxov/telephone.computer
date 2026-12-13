@@ -1,9 +1,17 @@
 import CoreGraphics
 
-/// A partial view above the room's top (under the navigation bar's blur, or under the status bar on a page with none)
-/// or at the screen edge can give a contrast result that depends on where the page stopped. A cut element gets its turn
-/// when the next screenful shows it whole, unless it is taller than the viewport. The audit fails if the overlap cannot
-/// guarantee that turn.
+/// A partial view above the room's top (under the navigation bar's blur, or under the status bar on a page with none),
+/// below its bottom (under a screen's bottom bar) or at the screen edge can give a contrast result that depends on
+/// where the page stopped. A cut element gets its turn when the next screenful shows it whole, unless it is taller
+/// than the room. The audit fails if the overlap cannot guarantee that turn. What sits wholly above the room counts on
+/// the first screenful, as the navigation bar's own controls do; what sits wholly below it, on the screen, counts on
+/// the last, as a bottom bar's own controls do, once no page text scrolls under them.
+/// Where a screenful sits in its page: the first, the last, both (a page that fits) or one between.
+nonisolated struct Screenful {
+    let isFirst: Bool
+    let isLast: Bool
+}
+
 @MainActor final class Tally {
     private struct CountedElement: Hashable {
         let rule: String
@@ -17,18 +25,20 @@ import CoreGraphics
     private var counted: Set<CountedElement> = []
     private let screen: CGRect
     private let top: CGFloat
+    private let bottom: CGFloat
     private let overlap: CGFloat
 
-    init(screen: CGRect, top: CGFloat, overlap: CGFloat) {
+    init(screen: CGRect, top: CGFloat, bottom: CGFloat, overlap: CGFloat) {
         self.screen = screen
         self.top = top
+        self.bottom = bottom
         self.overlap = overlap
     }
 
-    /// Counts finding, whose element is at frame on the screen (none if it names no element), on the page's first
-    /// screenful or a later one.
+    /// Counts finding, whose element is at frame on the screen (none if it names no element), on screenful.
     func add(
-        _ finding: AuditFinding, at frame: CGRect?, first: Bool, identity: @autoclosure () throws -> String?
+        _ finding: AuditFinding, at frame: CGRect?, on screenful: Screenful,
+        identity: @autoclosure () throws -> String?
     ) rethrows {
         guard let frame else {
             if unplaced.insert(finding).inserted {
@@ -37,8 +47,10 @@ import CoreGraphics
             return
         }
         if frame.maxY <= top {
-            guard first else { return }
-        } else if frame.minY < top || frame.maxY > screen.maxY, frame.height < screen.maxY - top {
+            guard screenful.isFirst else { return }
+        } else if frame.minY >= bottom, frame.maxY <= screen.maxY {
+            guard screenful.isLast else { return }
+        } else if frame.minY < top || frame.maxY > bottom, frame.height < bottom - top {
             if frame.height > overlap {
                 uncounted.append(frame.height)
             }
