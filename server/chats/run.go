@@ -122,8 +122,11 @@ func (s *Service) runWindow(ctx context.Context, w work, g authz.Grant) (outcome
 		return outcome{}, err
 	}
 	if len(edited) > 0 {
-		if err := f.Write(ctx, func(tx *sql.Tx) error {
-			return invalidateMemories(ctx, tenantdb.New(tx), edited)
+		inv := suggest.Invalidation{Chat: suggest.Chat{Owner: w.Tenant, Key: w.ChatKey}, Memories: true}
+		if err := s.runInvalidation(ctx, inv, true, func() error {
+			return f.Write(ctx, func(tx *sql.Tx) error {
+				return invalidateMemories(ctx, tenantdb.New(tx), edited)
+			})
 		}); err != nil {
 			return outcome{}, err
 		}
@@ -133,7 +136,16 @@ func (s *Service) runWindow(ctx context.Context, w work, g authz.Grant) (outcome
 			return outcome{}, err
 		}
 	}
-	return s.commitControl(ctx, w, o, g.At())
+	if o, err = s.commitControl(ctx, w, o, g.At()); err != nil || !found {
+		return o, err
+	}
+	// A window answered from its receipt may be the retry of a run whose finish committed and whose checkpoint did not
+	// (security condition 1), so it checkpoints control.db before it answers.
+	if err := s.control.Checkpoint(ctx); err != nil {
+		s.logger.ErrorContext(ctx, NotScrubbed, logging.Attr.LogErrClass(err))
+		return outcome{}, err
+	}
+	return o, nil
 }
 
 // makeMemories runs the pipeline over the window's fresh messages, unless there are none, and commits the tenant
@@ -141,7 +153,10 @@ func (s *Service) runWindow(ctx context.Context, w work, g authz.Grant) (outcome
 // with no memory, so it is not tried again. A memory citing a message DeleteSource named while the pipeline ran, or
 // superseding a memory a delete took meanwhile, is left out (filterUndeleted): the delete commits first and the
 // window drops it, or the window commits first and the delete then deletes it (RFC §7.3), since the file's one writer
-// orders the two. A Remember's receipt replaces its earlier run's, every memory of which was deleted.
+// orders the two. A Remember's receipt replaces its earlier run's, every memory of which was deleted. The tenant
+// transaction runs inside an invalidation (runInvalidation), decided from the pipeline's result so none spans a model
+// call: of the chat's memories when the window supersedes one or is an edit, of each message of an edit as a target,
+// and of each flagged message a message replies to.
 func (s *Service) makeMemories(ctx context.Context, f *database.File, w work, g authz.Grant, fresh []ingest.Message) (
 	outcome, error,
 ) {
@@ -161,45 +176,58 @@ func (s *Service) makeMemories(ctx context.Context, f *database.File, w work, g 
 	}
 	o := outcome{summary: &apiv1.WindowSummary{}, flagged: result.Replyable, space: g.Space(),
 		messages: int64(len(fresh))}
-	err := f.Write(ctx, func(tx *sql.Tx) error {
-		q := tenantdb.New(tx)
-		kept, err := filterUndeleted(ctx, q, w.ChatKey, result.Memories)
-		if err != nil {
-			return err
+	edit := w.kind == apiv1.WindowKind_WINDOW_KIND_EDIT
+	supersedes := slices.ContainsFunc(result.Memories, func(m ingest.Memory) bool { return len(m.Supersedes) > 0 })
+	inv := suggest.Invalidation{Chat: suggest.Chat{Owner: w.Tenant, Key: w.ChatKey}, Memories: edit || supersedes}
+	for _, m := range fresh {
+		if edit {
+			inv.Messages = append(inv.Messages, m.ID)
 		}
-		o.summary.Memories = uint32(len(kept))
-		for _, m := range kept {
-			if err := addMemory(ctx, q, w.Window, result, m, g.At()); err != nil {
+		if m.ReplyTo != "" {
+			inv.Replies = append(inv.Replies, m.ReplyTo)
+		}
+	}
+	err := s.runInvalidation(ctx, inv, edit, func() error {
+		return f.Write(ctx, func(tx *sql.Tx) error {
+			q := tenantdb.New(tx)
+			kept, err := filterUndeleted(ctx, q, w.ChatKey, result.Memories)
+			if err != nil {
 				return err
 			}
-		}
-		for _, m := range fresh {
-			if err := q.AddProcessed(ctx, tenantdb.AddProcessedParams{
-				ChatKey: w.ChatKey, MessageID: m.ID, Revision: m.Revision, Failed: failed,
+			o.summary.Memories = uint32(len(kept))
+			for _, m := range kept {
+				if err := addMemory(ctx, q, w.Window, result, m, g.At()); err != nil {
+					return err
+				}
+			}
+			for _, m := range fresh {
+				if err := q.AddProcessed(ctx, tenantdb.AddProcessedParams{
+					ChatKey: w.ChatKey, MessageID: m.ID, Revision: m.Revision, Failed: failed,
+				}); err != nil {
+					return err
+				}
+			}
+			o.committed = readCommitTime()
+			if w.Remember != "" {
+				if err := q.DropReceipt(ctx, w.Key); err != nil {
+					return err
+				}
+			}
+			if err := q.AddReceipt(ctx, tenantdb.AddReceiptParams{
+				WindowKey: w.Key, ChatKey: w.ChatKey, Kind: w.kind, SpaceID: g.Space(),
+				Messages: int64(len(fresh)), Memories: int64(len(kept)), CommittedAt: o.committed,
 			}); err != nil {
 				return err
 			}
-		}
-		o.committed = readCommitTime()
-		if w.Remember != "" {
-			if err := q.DropReceipt(ctx, w.Key); err != nil {
-				return err
+			for i, id := range result.Replyable {
+				if err := q.AddReceiptReplyable(ctx, tenantdb.AddReceiptReplyableParams{
+					WindowKey: w.Key, Position: int64(i), MessageID: id,
+				}); err != nil {
+					return err
+				}
 			}
-		}
-		if err := q.AddReceipt(ctx, tenantdb.AddReceiptParams{
-			WindowKey: w.Key, ChatKey: w.ChatKey, Kind: w.kind, SpaceID: g.Space(),
-			Messages: int64(len(fresh)), Memories: int64(len(kept)), CommittedAt: o.committed,
-		}); err != nil {
-			return err
-		}
-		for i, id := range result.Replyable {
-			if err := q.AddReceiptReplyable(ctx, tenantdb.AddReceiptReplyableParams{
-				WindowKey: w.Key, Position: int64(i), MessageID: id,
-			}); err != nil {
-				return err
-			}
-		}
-		return nil
+			return nil
+		})
 	})
 	return o, err
 }

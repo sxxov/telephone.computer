@@ -12,6 +12,7 @@ import (
 	"telephone.computer/server/api/gen/api/v1/apiv1server"
 	"telephone.computer/server/identity/session"
 	tenantdb "telephone.computer/server/store/tenant/gen"
+	"telephone.computer/server/suggest"
 	apiv1 "telephone.computer/shared/gen/api/v1"
 )
 
@@ -65,11 +66,23 @@ func (m Memories) BySources(ctx context.Context, req apiv1server.BySourcesReques
 	return &apiv1.BySourcesResponse{Memories: citing}, nil
 }
 
-// Delete deletes one of the caller's memories, and answers once the bucket holds it, as ChatService's deletes do.
+// Delete deletes one of the caller's memories, and answers once the bucket holds it, as ChatService's deletes do,
+// invalidating its chat's suggestions around it. A memory there is none of deletes nothing and invalidates nothing.
 func (m Memories) Delete(ctx context.Context, req apiv1server.MemoryServiceDeleteRequest) (
 	*apiv1.MemoryServiceDeleteResponse, error,
 ) {
-	if err := m.s.eraseTenant(ctx, session.ReadCaller(ctx).User, func(q *tenantdb.Queries) error {
+	user := session.ReadCaller(ctx).User
+	var inv suggest.Invalidation
+	if err := m.s.readTenant(ctx, user, func(q *tenantdb.Queries) error {
+		rows, err := q.ListMemories(ctx, []string{req.Id})
+		if len(rows) > 0 {
+			inv = suggest.Invalidation{Chat: suggest.Chat{Owner: user, Key: rows[0].ChatKey}, Memories: true}
+		}
+		return err
+	}); err != nil {
+		return nil, err
+	}
+	if err := m.s.eraseTenant(ctx, user, inv, func(q *tenantdb.Queries) error {
 		return forgetMemories(ctx, q, []string{req.Id})
 	}); err != nil {
 		return nil, err

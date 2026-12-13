@@ -6,17 +6,22 @@ import (
 	"telephone.computer/server/api/gen/api/v1/apiv1server"
 	"telephone.computer/server/identity/session"
 	tenantdb "telephone.computer/server/store/tenant/gen"
+	"telephone.computer/server/suggest"
 	apiv1 "telephone.computer/shared/gen/api/v1"
 )
 
 // DeleteSource records the request's messages as deleted and deletes every memory of the caller's citing one, in one
-// tenant transaction (RFC §7.3), and answers once the bucket holds it (eraseTenant). A window that still carries one
+// tenant transaction (RFC §7.3), and answers once the bucket holds it (eraseTenant). The chat's suggestions, and each
+// deleted message's as a target, are invalidated around it (RFC §7.6). A window that still carries one
 // drops it: before its pipeline, from deleted_sources, or as it commits (makeMemories). The rows are stamped with the
 // server's clock as it writes them.
 func (s *Service) DeleteSource(ctx context.Context, req apiv1server.DeleteSourceRequest) (
 	*apiv1.DeleteSourceResponse, error,
 ) {
-	err := s.eraseTenant(ctx, session.ReadCaller(ctx).User, func(q *tenantdb.Queries) error {
+	user := session.ReadCaller(ctx).User
+	inv := suggest.Invalidation{Chat: suggest.Chat{Owner: user, Key: req.ChatKey}, Memories: true,
+		Messages: req.MessageIds}
+	err := s.eraseTenant(ctx, user, inv, func(q *tenantdb.Queries) error {
 		at := readCommitTime()
 		for _, id := range req.MessageIds {
 			if err := q.AddDeleted(ctx, tenantdb.AddDeletedParams{
@@ -38,11 +43,13 @@ func (s *Service) DeleteSource(ctx context.Context, req apiv1server.DeleteSource
 }
 
 // ClearMemories deletes every memory of the caller's chat (ME-6), and answers once the bucket holds it
-// (eraseTenant). The processed set stays, so the chat's messages processed before make no memory again.
+// (eraseTenant), invalidating the chat's suggestions around it. The processed set stays, so the chat's messages processed before make no memory again.
 func (s *Service) ClearMemories(ctx context.Context, req apiv1server.ClearMemoriesRequest) (
 	*apiv1.ClearMemoriesResponse, error,
 ) {
-	if err := s.eraseTenant(ctx, session.ReadCaller(ctx).User, func(q *tenantdb.Queries) error {
+	user := session.ReadCaller(ctx).User
+	inv := suggest.Invalidation{Chat: suggest.Chat{Owner: user, Key: req.ChatKey}, Memories: true}
+	if err := s.eraseTenant(ctx, user, inv, func(q *tenantdb.Queries) error {
 		return q.ClearChat(ctx, req.ChatKey)
 	}); err != nil {
 		return nil, err

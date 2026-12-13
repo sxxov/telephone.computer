@@ -1,0 +1,265 @@
+package chats
+
+import (
+	"context"
+	"database/sql"
+	"os"
+	"path/filepath"
+	"slices"
+	"sync"
+	"testing"
+	"testing/synctest"
+	"time"
+
+	"telephone.computer/server/api/gen/api/v1/apiv1server"
+	"telephone.computer/server/harness/openai"
+	"telephone.computer/server/store"
+	"telephone.computer/server/suggest"
+	"telephone.computer/shared/harness/sink"
+	"telephone.computer/shared/harness/stub"
+	"telephone.computer/shared/window"
+)
+
+// The test chat's message m1 as a cache target: signIn registers the chat as its own canonical chat.
+var target = suggest.Target{Canonical: chat, Message: "m1"}
+
+// readEpochs reads, as a search of the test Space for target granted the test chat would, what a write is conditional
+// on.
+func (h *host) readEpochs(t testing.TB) suggest.Epochs {
+	var epochs suggest.Epochs
+	if err := h.control.Read(context.Background(), func(tx *sql.Tx) (err error) {
+		epochs, err = suggest.ReadEpochs(context.Background(), tx, space, target, map[string][]string{user: {chat}})
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	return epochs
+}
+
+// put writes a row of the test Space's for target, from a memory of the test chat, generated at generation and
+// conditional on epochs, and reports whether it wrote.
+func (h *host) put(t testing.TB, generation int64, epochs suggest.Epochs) bool {
+	memory := suggest.Dependency{Chat: suggest.Chat{Owner: user, Key: chat}, Memory: "memory"}
+	entry := suggest.Entry{Key: suggest.Key{Space: space, Target: target, Model: "m", Prompt: "p"},
+		Generation: time.UnixMilli(generation), Epochs: epochs, Dependencies: []suggest.Dependency{memory},
+		Options: []suggest.Option{{Text: "option", Memories: []suggest.Dependency{memory}}}}
+	var wrote bool
+	if err := h.control.Write(context.Background(), func(tx *sql.Tx) (err error) {
+		wrote, err = suggest.Put(context.Background(), tx, entry, time.UnixMilli(generation))
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	return wrote
+}
+
+// holdTenant holds the test user's tenant writer until the returned release is called, so a change waits at its tenant
+// transaction.
+func (h *host) holdTenant(t testing.TB) (release func()) {
+	f, closeFile, err := h.tenants.Open(context.Background(), user)
+	if err != nil {
+		t.Fatal(err)
+	}
+	held, done := make(chan struct{}), make(chan struct{})
+	var writer sync.WaitGroup
+	writer.Go(func() {
+		if err := f.Write(context.Background(), func(*sql.Tx) error {
+			close(held)
+			<-done
+			return nil
+		}); err != nil {
+			t.Error(err)
+		}
+	})
+	<-held
+	return func() {
+		close(done)
+		writer.Wait()
+		if err := closeFile(); err != nil {
+			t.Error(err)
+		}
+	}
+}
+
+// replyTo is the test window of text, its one message m2 replying to m1.
+func replyTo(text string) apiv1server.UploadWindowRequest {
+	req := upload(text, window.WaitMax, "m2")
+	req.Messages[0].ReplyTo = "m1"
+	req.WindowKey = DeriveKey(req)
+	return req
+}
+
+// Each trigger of RFC §7.6 counts its invalidation in control.db before its tenant transaction: while the trigger waits
+// at the tenant writer, a write of the epochs read before it, and one of the epochs read meanwhile, are refused. Once
+// it finishes, a write of the epochs read meanwhile is still refused and one read afresh lands. A trigger whose
+// invalidation is removed, or moved into or after its tenant transaction, lets the first write land.
+func TestEachTriggerCountsItsInvalidationBeforeItsTenantWrite(t *testing.T) {
+	t.Parallel()
+	const dinner = "Dinner at Rasa at 7?"
+	remembered := func(t testing.TB) []stub.Exchange { return openai.AnswerMemory(t, dinner, "Dinner at Rasa at 7.", nil) }
+	for name, tc := range map[string]struct {
+		// answers are the model's answers to every window the case uploads.
+		answers func(t testing.TB) []stub.Exchange
+		// remember uploads the dinner window first, which makes a memory citing m1 and flags m1.
+		remember bool
+		// trigger runs the trigger, given the id of the memory remember made.
+		trigger func(t testing.TB, s *Service, ctx context.Context, memory string)
+	}{
+		"a delete of a source": {answers: remembered, remember: true,
+			trigger: func(t testing.TB, s *Service, ctx context.Context, _ string) {
+				if _, err := s.DeleteSource(ctx, apiv1server.DeleteSourceRequest{ChatKey: chat,
+					MessageIds: []string{"m1"}}); err != nil {
+					t.Error(err)
+				}
+			}},
+		"a clear of the chat's memories": {answers: remembered, remember: true,
+			trigger: func(t testing.TB, s *Service, ctx context.Context, _ string) {
+				if _, err := s.ClearMemories(ctx, apiv1server.ClearMemoriesRequest{ChatKey: chat}); err != nil {
+					t.Error(err)
+				}
+			}},
+		"a delete of a memory": {answers: remembered, remember: true,
+			trigger: func(t testing.TB, s *Service, ctx context.Context, memory string) {
+				if _, err := NewMemories(s).Delete(ctx, apiv1server.MemoryServiceDeleteRequest{Id: memory}); err != nil {
+					t.Error(err)
+				}
+			}},
+		"an edit's invalidation": {
+			answers: func(t testing.TB) []stub.Exchange {
+				return slices.Concat(remembered(t), openai.AnswerMemory(t, "Dinner at Rasa at 8?", "", nil))
+			},
+			remember: true,
+			trigger: func(t testing.TB, s *Service, ctx context.Context, _ string) {
+				req := upload("Dinner at Rasa at 8?", window.WaitMax)
+				req.Messages[0].Revision = "1759483860000"
+				req.WindowKey = DeriveKey(req)
+				checkSummarisedAs(t, s, ctx, req, 0)
+			}},
+		"an edit window": {
+			answers: func(t testing.TB) []stub.Exchange { return openai.AnswerMemory(t, "Dinner at Rasa at 8?", "", nil) },
+			trigger: func(t testing.TB, s *Service, ctx context.Context, _ string) {
+				checkSummarisedAs(t, s, ctx, edit("Dinner at Rasa at 8?", "1759483860000"), 0)
+			}},
+		"a supersession": {
+			answers: func(t testing.TB) []stub.Exchange {
+				return slices.Concat(remembered(t), openai.AnswerMemory(t, "Moved to 8.", "Dinner at Rasa at 8.", nil, "m1"))
+			},
+			remember: true,
+			trigger: func(t testing.TB, s *Service, ctx context.Context, _ string) {
+				checkSummarisedAs(t, s, ctx, upload("Moved to 8.", window.WaitMax, "m2"), 1)
+			}},
+		"a real reply": {
+			answers: func(t testing.TB) []stub.Exchange {
+				return slices.Concat(remembered(t), openai.AnswerNoReply(t, "Sure!"))
+			},
+			remember: true,
+			trigger: func(t testing.TB, s *Service, ctx context.Context, _ string) {
+				checkSummarisedAs(t, s, ctx, replyTo("Sure!"), 0)
+			}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			synctest.Test(t, func(t *testing.T) {
+				h := boot(t, t.TempDir(), t.TempDir())
+				ctx := h.signIn(t)
+				s := h.serve(stub.New(t, tc.answers(t)...), sink.New(t))
+				var memory string
+				if tc.remember {
+					checkSummarisedAs(t, s, ctx, upload(dinner, window.WaitMax), 1)
+					memory = listCiting(t, s, ctx, "m1")[0].GetId()
+				}
+				before := h.readEpochs(t)
+				release := h.holdTenant(t)
+				var triggered sync.WaitGroup
+				triggered.Go(func() { tc.trigger(t, s, ctx, memory) })
+				synctest.Wait() // the trigger waits at the tenant writer
+				if h.put(t, 1, before) {
+					t.Error("a write of the epochs read before the trigger landed while its tenant write waited")
+				}
+				during := h.readEpochs(t)
+				if h.put(t, 2, during) {
+					t.Error("a write of the epochs read while the trigger was in flight landed before it finished")
+				}
+				release()
+				triggered.Wait()
+				if h.put(t, 3, during) {
+					t.Error("a write of the epochs read while the trigger was in flight landed after it finished")
+				}
+				if !h.put(t, 4, h.readEpochs(t)) {
+					t.Error("a write of the epochs read after the trigger was refused")
+				}
+			})
+		})
+	}
+}
+
+// A tenant change that panics still finishes its invalidation: the count clears, and the epoch has moved.
+func TestAPanickingChangeStillFinishesItsInvalidation(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		h := boot(t, t.TempDir(), t.TempDir())
+		ctx := h.signIn(t)
+		s := h.serve(stub.New(t), sink.New(t))
+		before := h.readEpochs(t)
+		func() {
+			defer func() {
+				if recover() == nil {
+					t.Error("the change's panic did not reach the caller")
+				}
+			}()
+			_ = s.runInvalidation(ctx, suggest.Invalidation{Chat: suggest.Chat{Owner: user, Key: chat}, Memories: true},
+				false, func() error { panic("the tenant change failed") })
+		}()
+		if h.put(t, 1, before) {
+			t.Error("a write of the epochs read before the change landed")
+		}
+		if !h.put(t, 2, h.readEpochs(t)) {
+			t.Error("a write was refused after the panicking change: its invalidation never finished")
+		}
+	})
+}
+
+// A begin that fails runs neither the tenant change nor the finish: no epoch moves.
+func TestAFailedBeginRunsNothing(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		h := boot(t, t.TempDir(), t.TempDir())
+		ctx := h.signIn(t)
+		s := h.serve(stub.New(t), sink.New(t))
+		before := h.readEpochs(t)
+		gone, cancel := context.WithCancel(ctx)
+		cancel()
+		ran := false
+		err := s.runInvalidation(gone, suggest.Invalidation{Chat: suggest.Chat{Owner: user, Key: chat}, Memories: true},
+			true, func() error { ran = true; return nil })
+		if err == nil || ran {
+			t.Errorf("a failed begin answered %v and ran the change %v; want its error, and no change", err, ran)
+		}
+		if !h.put(t, 1, before) {
+			t.Error("a write of the epochs read before the failed begin was refused: something moved them")
+		}
+	})
+}
+
+// A window answered from its receipt checkpoints control.db before it answers, since its first run may have stopped
+// between its finish's commit and its checkpoint.
+func TestAWindowReplayedFromItsReceiptCheckpointsBeforeItAnswers(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		dir := t.TempDir()
+		h := boot(t, dir, t.TempDir())
+		ctx := h.signIn(t)
+		const dinner = "Dinner at Rasa at 7?"
+		checkSummarisedAs(t, h.serve(stub.New(t, answerOneMemory(t)...), sink.New(t)), ctx,
+			upload(dinner, window.WaitMax), 1)
+		wal := filepath.Join(dir, store.ControlFile+"-wal")
+		if info, err := os.Stat(wal); err != nil || info.Size() == 0 {
+			t.Fatalf("control.db's WAL before the replay: %v, %v; want frames in it", info, err)
+		}
+		// A new process knows no landing, so the upload runs again and finds the receipt.
+		checkSummarisedAs(t, h.serve(stub.New(t), sink.New(t)), ctx, upload(dinner, window.WaitMax), 1)
+		if info, err := os.Stat(wal); err != nil || info.Size() != 0 {
+			t.Errorf("control.db's WAL once the replay answered: %v, %v; want it truncated", info, err)
+		}
+	})
+}

@@ -83,7 +83,7 @@ const (
 	NotProcessed = "a window was not processed"
 	// NotClosed is a tenant file that did not close, logged at Error.
 	NotClosed = "a tenant file did not close"
-	// NotScrubbed is a tenant file whose WAL a delete did not truncate, logged at Error.
+	// NotScrubbed is a tenant file or control.db whose WAL a delete did not truncate, logged at Error.
 	NotScrubbed = "a deleted row's WAL was not truncated"
 )
 
@@ -375,15 +375,20 @@ func (s *Service) readTenant(ctx context.Context, user string, fn func(*tenantdb
 }
 
 // eraseTenant truncates the WAL (database's Erase) and returns once the bucket holds the file (replica.Hold), so that
-// neither the disk nor a restore keeps what change deleted. It takes no lane: the file's one writer orders it against
-// a window's commit, which leaves out what it deleted.
-func (s *Service) eraseTenant(ctx context.Context, user string, change func(*tenantdb.Queries) error) error {
+// neither the disk nor a restore keeps what change deleted. The change runs inside the invalidation inv (runInvalidation),
+// whose finish checkpoints control.db too. It takes no lane: the file's one writer orders it against a window's
+// commit, which leaves out what it deleted.
+func (s *Service) eraseTenant(ctx context.Context, user string, inv suggest.Invalidation,
+	change func(*tenantdb.Queries) error,
+) error {
 	f, release, err := s.tenants.Open(ctx, user)
 	if err != nil {
 		return err
 	}
 	defer s.releaseFile(ctx, release)
-	err = f.Erase(ctx, func(tx *sql.Tx) error { return change(tenantdb.New(tx)) })
+	err = s.runInvalidation(ctx, inv, true, func() error {
+		return f.Erase(ctx, func(tx *sql.Tx) error { return change(tenantdb.New(tx)) })
+	})
 	switch {
 	case err == nil:
 		return s.copies.Hold(ctx, user)
