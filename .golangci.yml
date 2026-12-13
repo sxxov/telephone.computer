@@ -153,6 +153,9 @@ linters:
             - telephone.computer/server/llm$
             - telephone.computer/shared/digest$
             - telephone.computer/shared/direct$
+            # The API's generated types and bounds, read for their constants alone; shared/window already brings them
+            # into the content path (proposal 0053).
+            - telephone.computer/shared/gen/api/v1$
             # Pure string functions, no I/O: only an encoder may hand them revealed words (proposal 0024).
             - telephone.computer/shared/tokenizer$
             - telephone.computer/shared/sensitive$
