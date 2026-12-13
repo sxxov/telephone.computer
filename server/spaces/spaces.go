@@ -71,14 +71,16 @@ func (s *Service) changeForMembers(ctx context.Context, action authz.Action, r a
 	})
 }
 
-// removeAccess runs change as changeForMembers does, for a call that removes access, through writeRevoke, since it
-// may delete reply options: it answers once the bucket holds the change, and a retry that changes nothing waits again.
-// change bumps before it removes anyone, so they learn of it too.
+// removeAccess runs change as changeForMembers does, for a call that removes access, in one transaction of write:
+// writeRevoke for a call that unshares a chat and so deletes reply options, control's Write for the others. It answers
+// once the bucket holds the change, and a retry that changes nothing waits again. change bumps before it removes
+// anyone, so they learn of it too.
 func (s *Service) removeAccess(ctx context.Context, action authz.Action, r authz.Resource,
+	write func(context.Context, func(*sql.Tx) error) error,
 	change func(q *controldb.Queries, tx *sql.Tx, g authz.Grant) error,
 ) error {
 	user := session.ReadCaller(ctx).User
-	err := s.writeRevoke(ctx, func(tx *sql.Tx) error {
+	err := write(ctx, func(tx *sql.Tx) error {
 		g, err := authz.Check(ctx, tx, user, action, r)
 		if err != nil {
 			return err
@@ -241,7 +243,7 @@ func (s *Service) changeOwn(ctx context.Context, action authz.Action, space stri
 func (s *Service) Delete(ctx context.Context, req apiv1server.SpaceServiceDeleteRequest) (
 	*apiv1.SpaceServiceDeleteResponse, error,
 ) {
-	err := s.removeAccess(ctx, authz.Delete, authz.Resource{Space: req.SpaceId},
+	err := s.removeAccess(ctx, authz.Delete, authz.Resource{Space: req.SpaceId}, s.writeRevoke,
 		func(_ *controldb.Queries, tx *sql.Tx, g authz.Grant) error {
 			if err := authz.BumpMembers(ctx, tx, g.Space(), g.At()); err != nil {
 				return err

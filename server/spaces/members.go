@@ -16,7 +16,7 @@ import (
 // and answers once the bucket holds that. One who is no member changes nothing, and truncates control.db's WAL and
 // waits as a retry does.
 func (s *Service) Leave(ctx context.Context, req apiv1server.LeaveRequest) (*apiv1.LeaveResponse, error) {
-	err := s.removeAccess(ctx, authz.Leave, authz.Resource{Space: req.SpaceId},
+	err := s.removeAccess(ctx, authz.Leave, authz.Resource{Space: req.SpaceId}, s.writeRevoke,
 		func(_ *controldb.Queries, tx *sql.Tx, g authz.Grant) error {
 			return dropMember(ctx, tx, g, session.ReadCaller(ctx).User)
 		})
@@ -34,7 +34,7 @@ func (s *Service) Leave(ctx context.Context, req apiv1server.LeaveRequest) (*api
 func (s *Service) RemoveMember(ctx context.Context, req apiv1server.RemoveMemberRequest) (
 	*apiv1.RemoveMemberResponse, error,
 ) {
-	err := s.removeAccess(ctx, authz.RemoveMember, authz.Resource{Space: req.SpaceId, Member: req.UserId},
+	err := s.removeAccess(ctx, authz.RemoveMember, authz.Resource{Space: req.SpaceId, Member: req.UserId}, s.writeRevoke,
 		func(_ *controldb.Queries, tx *sql.Tx, g authz.Grant) error {
 			if g.Target() == apiv1.Role_ROLE_UNSPECIFIED {
 				return nil

@@ -53,7 +53,7 @@ func (s *Service) Invite(ctx context.Context, req apiv1server.SpaceServiceInvite
 func (s *Service) RevokeInvite(ctx context.Context, req apiv1server.RevokeInviteRequest) (
 	*apiv1.RevokeInviteResponse, error,
 ) {
-	err := s.removeAccess(ctx, authz.ManageInvites, authz.Resource{Space: req.SpaceId},
+	err := s.removeAccess(ctx, authz.ManageInvites, authz.Resource{Space: req.SpaceId}, s.control.Write,
 		func(q *controldb.Queries, tx *sql.Tx, g authz.Grant) error {
 			emails, err := q.RevokeInvite(ctx, controldb.RevokeInviteParams{ID: req.InviteId, SpaceID: g.Space()})
 			if err != nil || len(emails) == 0 {
@@ -96,7 +96,7 @@ func (s *Service) CreateLink(ctx context.Context, req apiv1server.CreateLinkRequ
 
 // RevokeLink stops the Space's invite link working, and answers once the bucket holds that.
 func (s *Service) RevokeLink(ctx context.Context, req apiv1server.RevokeLinkRequest) (*apiv1.RevokeLinkResponse, error) {
-	err := s.removeAccess(ctx, authz.ManageInvites, authz.Resource{Space: req.SpaceId},
+	err := s.removeAccess(ctx, authz.ManageInvites, authz.Resource{Space: req.SpaceId}, s.control.Write,
 		func(q *controldb.Queries, tx *sql.Tx, g authz.Grant) error {
 			n, err := q.RevokeLink(ctx, g.Space())
 			if err != nil || n == 0 {
@@ -221,7 +221,7 @@ func (s *Service) admit(ctx context.Context, q *controldb.Queries, tx *sql.Tx, g
 func (s *Service) DeclineJoinRequest(ctx context.Context, req apiv1server.DeclineJoinRequestRequest) (
 	*apiv1.DeclineJoinRequestResponse, error,
 ) {
-	err := s.removeAccess(ctx, authz.ManageInvites, authz.Resource{Space: req.SpaceId},
+	err := s.removeAccess(ctx, authz.ManageInvites, authz.Resource{Space: req.SpaceId}, s.control.Write,
 		func(q *controldb.Queries, tx *sql.Tx, g authz.Grant) error {
 			n, err := q.DropJoinRequest(ctx, controldb.DropJoinRequestParams{SpaceID: g.Space(), UserID: req.UserId})
 			if err != nil || n == 0 {
