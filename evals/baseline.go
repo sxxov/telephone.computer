@@ -47,9 +47,9 @@ const baselinesFolder = "evals/baselines/"
 // baselineRevision is the model and prompt a run's calls of one task used.
 type baselineRevision struct{ model, prompt string }
 
-// recordBaseline is a run's baseline: what ran, and the metrics the task's thresholds gate, so a metric measured only
+// buildBaseline is a run's baseline: what ran, and the metrics the task's thresholds gate, so a metric measured only
 // to be reported, such as searches per answer, stays out. The judge is null for a task that has none.
-func recordBaseline(task, runID string, d dataset, ran baselineRevision, judge *baselineRevision,
+func buildBaseline(task, runID string, d dataset, ran baselineRevision, judge *baselineRevision,
 	metrics map[string]float64, gated []string, generationMicros, judgeMicros, unknownCalls int64,
 ) baseline {
 	recorded := maps.Clone(metrics)

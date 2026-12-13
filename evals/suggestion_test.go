@@ -259,8 +259,8 @@ func TestACasesMemoriesAreSearchedAsTheProductsAre(t *testing.T) {
 }
 
 // Every case's bundle reaches the model as the dataset quotes it: buildTarget's messages, quoted again by ingest, give
-// back each case's recent messages byte for byte, its target and its replies, so the eval measures what slice 2's run
-// sent.
+// back each case's recent messages byte for byte, its target and its replies, so the eval measures what the product
+// sends.
 func TestEachCasesBundleReachesTheModelAsItsDatasetQuotesIt(t *testing.T) {
 	t.Parallel()
 	d, err := loadTaskDataset(generateSuggestionDataset)

@@ -22,7 +22,7 @@ func TestABaselineIsV1sShapeWithItsGatedMetricsAlone(t *testing.T) {
 	d := dataset{cases: make([]datasetCase, 3), digest: "d1"}
 	for name, judge := range map[string]*baselineRevision{"judged": {model: "luna", prompt: "j1"}, "unjudged": nil} {
 		path := filepath.Join(t.TempDir(), "b.json")
-		b := recordBaseline(generateSuggestionDataset, "r1", d, baselineRevision{model: "luna", prompt: "p1"}, judge,
+		b := buildBaseline(generateSuggestionDataset, "r1", d, baselineRevision{model: "luna", prompt: "p1"}, judge,
 			map[string]float64{"schema": 1, "cited": 0.9, "searches_per_answer": 1.5}, gated, 1_500, 500, 0)
 		if err := writeBaseline(path, b); err != nil {
 			t.Fatal(err)

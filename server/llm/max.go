@@ -23,4 +23,12 @@ const (
 	// ReplyOptionMemoriesMax bounds the memories one option cites, the API's bound on an option's memory ids: the
 	// schema asks for no more, and the gateway admits no more.
 	ReplyOptionMemoriesMax = apiv1.SuggestionOption_MemoryIdsMaxItems
+
+	// replyOptionTextDecodeMax is the longest option text that still decodes. It is the most an answer can carry, so no
+	// option text makes its answer unusable: one past ReplyOptionTextMax is dropped, and the rest of the set kept.
+	replyOptionTextDecodeMax = dispatchAnswerMax
+	// replyOptionCitedDecodeMax is the most refs an option may list and still decode. It sits far above
+	// ReplyOptionMemoriesMax so that a model citing a little past the bound keeps its option, losing only the tail;
+	// a list longer than this is no citing at all, and its answer is unusable.
+	replyOptionCitedDecodeMax = 1 << 10
 )

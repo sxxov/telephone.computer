@@ -98,7 +98,8 @@ type gradedCase struct {
 func runCases(ctx context.Context, models *llm.Gateway, runID string, cases []datasetCase) ([]gradedCase, bool) {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	ctx = context.WithValue(ctx, budgetKey{}, &runBudget{stop: cancel})
+	budget := &runBudget{stop: cancel}
+	ctx = context.WithValue(ctx, budgetKey{}, budget)
 	records := make([]gradedCase, len(cases))
 	var next atomic.Int64
 	var wg sync.WaitGroup
@@ -110,7 +111,7 @@ func runCases(ctx context.Context, models *llm.Gateway, runID string, cases []da
 		})
 	}
 	wg.Wait()
-	stopped := ctx.Err() != nil
+	stopped := budget.micros.Load() >= runSpendStop
 	return slices.DeleteFunc(records, func(r gradedCase) bool { return r.head == nil }), stopped
 }
 
@@ -275,11 +276,11 @@ func summarizeRun(out io.Writer, task string, d dataset, b gateBar, records []gr
 	return ok
 }
 
-// recordRunBaseline is the run as the task's baseline: the metrics b gates, and what the run spent.
-func recordRunBaseline(task, runID string, d dataset, ran baselineRevision, judge *baselineRevision, b gateBar,
+// buildRunBaseline is the run as the task's baseline: the metrics b gates, and what the run spent.
+func buildRunBaseline(task, runID string, d dataset, ran baselineRevision, judge *baselineRevision, b gateBar,
 	records []gradedCase,
 ) baseline {
 	t := sumSpend(records)
-	return recordBaseline(task, runID, d, ran, judge, measureMetrics(records), slices.Collect(maps.Keys(b.metrics)),
+	return buildBaseline(task, runID, d, ran, judge, measureMetrics(records), slices.Collect(maps.Keys(b.metrics)),
 		t.micros, t.judgeMicros, t.unknown)
 }

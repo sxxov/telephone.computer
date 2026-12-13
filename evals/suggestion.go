@@ -144,7 +144,8 @@ func (c *suggestionCase) buildTarget(call llm.Call) ingest.Target {
 	for i, quoted := range c.Input.RecentMessages {
 		parts := renderedMessageRE.FindStringSubmatch(quoted)
 		sender := unescapeQuoted(parts[1])
-		at, _ = time.Parse(llm.InstantLayout, parts[2]) // check() matched the quote, and the dataset's times parse
+		// check() matched the quote, and TestEachCasesBundleReachesTheModelAsItsDatasetQuotesIt holds every time to parse.
+		at, _ = time.Parse(llm.InstantLayout, parts[2])
 		t.Names[sender] = sensitive.NewText(sender)
 		t.Context = append(t.Context, buildMessage("c"+strconv.Itoa(i), at, sender, unescapeQuoted(parts[3])))
 	}
@@ -216,7 +217,9 @@ func gradeSearch(embedded error, found bool) gateGrade {
 }
 
 // gradeSearched grades whether a recall case's answer searched at all: its fact is in a memory alone, which no answer
-// sees without a search, so one that never searched answered without the context it needed.
+// sees without a search, so one that never searched answered without the context it needed. Since an answer's first
+// call must search, an answer that ended in options always searched, so never_searched guards a regression of that
+// rule, and today the grade fails only a failed call.
 func gradeSearched(kind llm.FailureKind, searches int) gateGrade {
 	switch {
 	case kind != llm.OK:

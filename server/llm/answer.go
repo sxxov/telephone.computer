@@ -138,8 +138,8 @@ const answerTextMax = 4_000
 
 // parseReplyOptionsAnswer keeps an answer's options in order, trimmed, and drops blank, oversized and repeated ones. It
 // never pads: a repeat folded away leaves a shorter set, which still fills the group. An answer with none left is
-// unusable. Each option's cited refs are admitted against shown (admitCitedRefs), whatever their count: a list past
-// its bound loses its tail, never the option.
+// unusable. Each option's cited refs are admitted against shown (admitCitedRefs): a list past ReplyOptionMemoriesMax
+// loses its tail, never the option, and one past replyOptionCitedDecodeMax makes the answer unusable.
 func parseReplyOptionsAnswer(answer []byte, shown map[string]bool) ([]ReplyOption, bool) {
 	top, ok := decodeAnswerMembers(answer, "options")
 	if !ok {
@@ -156,11 +156,11 @@ func parseReplyOptionsAnswer(answer []byte, shown map[string]bool) ([]ReplyOptio
 		if !ok {
 			return nil, false
 		}
-		text, ok := decodeAnswerText(m["text"], 0, 1<<20)
+		text, ok := decodeAnswerText(m["text"], 0, replyOptionTextDecodeMax)
 		if !ok {
 			return nil, false
 		}
-		refs, ok := decodeIDs(m["memories"], 0, 1<<10)
+		refs, ok := decodeIDs(m["memories"], 0, replyOptionCitedDecodeMax)
 		if !ok {
 			return nil, false
 		}

@@ -92,7 +92,7 @@ func run(ctx context.Context, args []string, models *llm.Gateway, keyed bool, ou
 	if *writing {
 		path := baselinesFolder + *task + ".json"
 		ran := baselineRevision{model: model, prompt: prompt}
-		if err := writeBaseline(path, recordRunBaseline(*task, runID, d, ran, readBaselineJudge(models, *task), b,
+		if err := writeBaseline(path, buildRunBaseline(*task, runID, d, ran, readBaselineJudge(models, *task), b,
 			records)); err != nil {
 			say(errOut, "%v\n", err)
 			return 2

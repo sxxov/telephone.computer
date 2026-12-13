@@ -75,15 +75,17 @@ func (c *spendingCase) run(ctx context.Context, _ *llm.Gateway, _ llm.Call) runR
 }
 
 // A run stops starting cases once its spend reaches runSpendStop, judge included, and says it stopped; the cases it
-// ran are the ones summarized. A run under the line runs every case.
+// ran are the ones summarized. A run under the line runs every case, and one its caller interrupts is not a spend stop.
 func TestARunStopsAtItsSpendLine(t *testing.T) {
 	t.Parallel()
 	for name, tc := range map[string]struct {
-		micros  int64
-		stopped bool
+		micros      int64
+		interrupted bool
+		stopped     bool
 	}{
 		"under the line": {micros: 1_000, stopped: false},
 		"over the line":  {micros: runSpendStop / 3, stopped: true},
+		"interrupted":    {micros: 1_000, interrupted: true, stopped: false},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -93,7 +95,12 @@ func TestARunStopsAtItsSpendLine(t *testing.T) {
 				cases[i] = &spendingCase{datasetHeader: datasetHeader{ID: "en-" + strconv.Itoa(i)}, micros: tc.micros,
 					ran: &ran}
 			}
-			records, stopped := runCases(t.Context(), nil, "run", cases)
+			ctx, cancel := context.WithCancel(t.Context())
+			if tc.interrupted {
+				cancel()
+			}
+			defer cancel()
+			records, stopped := runCases(ctx, nil, "run", cases)
 			if stopped != tc.stopped || int64(len(records)) != ran.Load() {
 				t.Fatalf("stopped %v after %d records of %d run; want stopped %v", stopped, len(records), ran.Load(),
 					tc.stopped)
@@ -101,7 +108,7 @@ func TestARunStopsAtItsSpendLine(t *testing.T) {
 			if tc.stopped && (ran.Load() >= int64(len(cases)) || ran.Load() > 3+concurrency) {
 				t.Errorf("%d cases ran; want the run stopped within the cases in flight after the third", ran.Load())
 			}
-			if !tc.stopped && ran.Load() != int64(len(cases)) {
+			if !tc.stopped && !tc.interrupted && ran.Load() != int64(len(cases)) {
 				t.Errorf("%d cases ran; want all %d", ran.Load(), len(cases))
 			}
 		})
