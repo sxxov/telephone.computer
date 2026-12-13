@@ -54,14 +54,12 @@ fun ChatsScreen(
     }
 }
 
-// The inbox with two chats.
 @ScreenPreviews
 @Composable
 private fun ChatsScreenTwoChatsPreview() {
     TelephoneTheme { ChatsScreen(ChatsState(rows = twoChats), onOpen = {}) }
 }
 
-// The inbox once its stream failed.
 @ScreenPreviews
 @Composable
 private fun ChatsScreenFailedPreview() {
