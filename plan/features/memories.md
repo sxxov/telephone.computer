@@ -845,20 +845,21 @@ V2-537 and V2-538, and `history-ring`'s V2-497.
        and that an edit before planning uploads nothing extra;
      - a `server/flows/memories` test shows the old memory as `MEMORY_STATE_INVALIDATED` and a new one current.
    - Must not change: `window.DeriveKey`, or live-before-history order.
-6. **A memory's text reaches its owner (proposal 0020).** V2-347. contracts-engineer with the security-engineer,
-   Opus, `risk: high`. 0020 is accepted (ruled 2026-12-04); needs slice 2 for its server test. The security engineer
-   blocks it.
-   - Recipes: `add-tool-test` for codegen, and `add-test` for the server.
+6. **A memory's text reaches its owner (proposal 0048).** V2-347. contracts-engineer with the security-engineer,
+   Opus, `risk: high`. 0048, amending 0020, is accepted (ruled 2026-12-14); needs slice 2 for its server test. The
+   security engineer blocks it.
+   - Recipes: `add-tool-test` for codegen and the analyzers, and `add-test` for the server.
    - Files:
-     - first commit: RFC §8.1's sentence on requests gains the response side, the analyzer's doc changes, and 0020's
-       status becomes Accepted;
-     - the go-server generator: `SetMemoryContent(m *apiv1.Memory, t sensitive.Text)`, one setter per CONTENT field
-       of a response;
+     - first commit: RFC §8.1 gains 0048's words on the response side;
+     - the go-server generator: a method whose response holds content returns a plain reply struct with
+       `shared/sensitive` content fields, which the generated handler converts after the handler returns;
+     - `tools/lint/sensitive`: `RevealText` allowed in go-server's generated server files alone;
      - `sqlc.yaml`'s override typing `memories.content` as `sensitive.Text`;
      - `server/chats/memories.go`'s `buildMemories`, and its "Content stays unset" comment, deleted.
    - Done:
-     - a `server/flows/memories` test shows `List` and `BySources` return the text;
-     - the content analyzer's testdata still fails a hand-written read or write of the field;
+     - a `server/flows/memories` test shows `List` and `BySources` return the text, and no log line holds it;
+     - the content analyzer's testdata still fails a hand-written read or write of the field, and passes the
+       generated reply path;
      - `mise run check` passes.
    - Must not change: the rule against reading content in the server, or any sink rule.
 7. **V2-149: Space search reads the rebuild's state once, and filters chats once.** server-engineer, Opus,

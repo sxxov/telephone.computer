@@ -1291,7 +1291,10 @@ buf.yaml, buf.gen.yaml
   check fails every other rule on either, and every CEL or predefined rule that can read one, including one held in
   another message. Our plugin (below) writes, per service, the interface its handlers implement. Its requests are
   plain structs whose content and secret fields are `shared/sensitive` types, converted by the generated Connect
-  handler before a handler runs, so no handler ever holds raw content or a credential as a string (§7.4).
+  handler before a handler runs, so no handler ever holds raw content or a credential as a string (§7.4). A method
+  whose response holds content returns a plain struct as well, whose content fields are `shared/sensitive` types. The
+  generated Connect handler converts it into the response after the handler returns, so no hand-written code holds a
+  response with its content set.
 - Our plugin refuses a method marked `NO_SIDE_EFFECTS` whose request holds, at any depth, a field that may not print
   (any level but `NONE`): Connect also serves such a method over GET, with the request in the URL, which proxy and
   access logs record. A read that carries one is marked `IDEMPOTENT`, which Connect serves over POST only.
