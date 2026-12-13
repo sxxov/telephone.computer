@@ -26,6 +26,11 @@ RETURNING CAST(push_reference AS TEXT);
 -- name: SetAccountPushTokenDigest :exec
 UPDATE account SET push_token_digest = @push_token_digest WHERE id = @id;
 
+-- ForgetPushTokenDigests forgets for which token every account's endpoint was given, keeping each reference: the
+-- endpoints were a device's whose session ended, and our server deleted them with it.
+-- name: ForgetPushTokenDigests :exec
+UPDATE account SET push_token_digest = '';
+
 -- DeleteAccount removes an account, cascading to its chats and messages.
 -- name: DeleteAccount :exec
 DELETE FROM account WHERE network = ? AND login_id = ?;

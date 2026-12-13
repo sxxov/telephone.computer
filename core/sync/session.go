@@ -159,13 +159,18 @@ func (s *Sync) endSession(ctx context.Context, current func() bool, changeToken 
 	return err
 }
 
-// forgetSession forgets every window, unsent, every chat's plan and the server's state, in one change: they are the
-// user's whose session ended, and none goes to the next user's account. It erases (store's Erase), so neither
-// core.sqlite nor its WAL keeps the state, whose Spaces' names are the user's own words, once it returns. A chat the
-// next user's state lists plans afresh.
+// forgetSession forgets every window, unsent, every chat's plan, the server's state and for which push token each
+// account's endpoint was given, in one change: they are the user's whose session ended, and none goes to the next
+// user's account. Our server deleted the device's endpoints with its session, so the next session's registration
+// gives each account a new one under the reference it keeps. It erases (store's Erase), so neither core.sqlite nor its
+// WAL keeps the state, whose Spaces' names are the user's own words, once it returns. A chat the next user's state
+// lists plans afresh.
 func (s *Sync) forgetSession(ctx context.Context) error {
 	return s.store.Erase(ctx, func(q *coredb.Queries) error {
 		if err := forgetSessionWindows(ctx, q); err != nil {
+			return err
+		}
+		if err := q.ForgetPushTokenDigests(ctx); err != nil {
 			return err
 		}
 		return q.ForgetServerState(ctx)

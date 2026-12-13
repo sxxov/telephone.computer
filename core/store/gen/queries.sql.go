@@ -772,6 +772,17 @@ func (q *Queries) ForgetPlan(ctx context.Context, chatID int64) error {
 	return err
 }
 
+const forgetPushTokenDigests = `-- name: ForgetPushTokenDigests :exec
+UPDATE account SET push_token_digest = ''
+`
+
+// ForgetPushTokenDigests forgets for which token every account's endpoint was given, keeping each reference: the
+// endpoints were a device's whose session ended, and our server deleted them with it.
+func (q *Queries) ForgetPushTokenDigests(ctx context.Context) error {
+	_, err := q.db.ExecContext(ctx, forgetPushTokenDigests)
+	return err
+}
+
 const forgetServerState = `-- name: ForgetServerState :exec
 DELETE FROM server_state
 `
