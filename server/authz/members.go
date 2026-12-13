@@ -6,6 +6,7 @@ import (
 	"time"
 
 	authzdb "telephone.computer/server/authz/internal/gen"
+	"telephone.computer/server/push"
 	"telephone.computer/server/store/control"
 	controldb "telephone.computer/server/store/control/gen"
 	apiv1 "telephone.computer/shared/gen/api/v1"
@@ -43,6 +44,24 @@ func BumpMembers(ctx context.Context, tx *sql.Tx, space string, at time.Time) er
 	q := controldb.New(tx)
 	for _, user := range members {
 		if err := control.BumpState(ctx, q, user, at); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// RingMembers rings each registered device of every member of space for the server's changes, in the transaction that
+// took from them what they hold beyond GetState: a Space's reply options, deleted with a revocation or a delete of what
+// they cite, which a phone drops once it asks again (RFC §7.6, §7.8). It moves no state version, since GetState shows
+// nothing new. It decides nothing.
+func RingMembers(ctx context.Context, tx *sql.Tx, space string, at time.Time) error {
+	members, err := authzdb.New(tx).ListMemberIDs(ctx, space)
+	if err != nil {
+		return err
+	}
+	q := controldb.New(tx)
+	for _, user := range members {
+		if err := push.RingUser(ctx, q, user, at); err != nil {
 			return err
 		}
 	}

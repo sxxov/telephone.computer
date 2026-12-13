@@ -482,3 +482,61 @@ func TestDepartSpacesRingsOnlyTheMembersLeft(t *testing.T) {
 		t.Errorf("the departure scheduled doorbells %v; want ana's and ben's devices' alone: %v", rung, want)
 	}
 }
+
+// RingMembers schedules one doorbell for each device of every member of a Space, however often it is called before the
+// doorbell is sent, and no one else's; it moves no state version, since GetState shows them nothing new.
+func TestRingMembersRingsEveryMemberWithoutMovingTheirState(t *testing.T) {
+	t.Parallel()
+	f := control.Open(t)
+	ctx := t.Context()
+	if _, err := fillSpaces(ctx, f); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.Write(ctx, func(tx *sql.Tx) error {
+		for _, user := range []string{ana, ben, eve} {
+			if _, err := tx.ExecContext(ctx, `INSERT INTO devices (id, user_id, session, platform, model, signed_in_at)
+				VALUES (?, ?, ?, 'android', 'Pixel 9', 1)`, "device-"+user, user, "session-"+user); err != nil {
+				return err
+			}
+			if _, err := tx.ExecContext(ctx, `INSERT INTO push_registrations (device_id, gateway, token)
+				VALUES (?, 'fcm', ?)`, "device-"+user, "token-"+user); err != nil {
+				return err
+			}
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		if err := f.Write(ctx, func(tx *sql.Tx) error {
+			return authz.RingMembers(ctx, tx, family, time.Now())
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	rung, versions := map[string]int{}, map[string]int64{}
+	if err := f.Read(ctx, func(tx *sql.Tx) error {
+		for _, user := range []string{ana, ben, eve} {
+			var n int
+			if err := tx.QueryRowContext(ctx, "SELECT count(*) FROM deferred WHERE kind = 'doorbell' AND key LIKE ?",
+				"device-"+user+"%").Scan(&n); err != nil {
+				return err
+			}
+			rung[user] = n
+			v, err := controldb.New(tx).ReadStateVersion(ctx, user)
+			if err != nil && !errors.Is(err, sql.ErrNoRows) {
+				return err
+			}
+			versions[user] = v
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if want := map[string]int{ana: 1, ben: 1, eve: 0}; !maps.Equal(rung, want) {
+		t.Errorf("ringing family scheduled doorbells %v; want one for each member's device: %v", rung, want)
+	}
+	if want := map[string]int64{ana: 0, ben: 0, eve: 0}; !maps.Equal(versions, want) {
+		t.Errorf("ringing family moved state versions to %v; want none moved", versions)
+	}
+}
