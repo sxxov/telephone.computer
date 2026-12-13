@@ -9,8 +9,6 @@ package identity
 
 import (
 	"context"
-	"crypto/rand"
-	"encoding/base64"
 	"log/slog"
 	"strings"
 
@@ -19,9 +17,6 @@ import (
 	"telephone.computer/shared/database"
 	"telephone.computer/shared/digest"
 )
-
-// tokenBytes is the size of a session token and of a push endpoint's secret: 256 random bits.
-const tokenBytes = 32
 
 // HashEmail returns how control.db keeps an email address: the digest of it in lower case, which an invite to it and
 // its owner's sign-in share. Providers and inviters write the part before the @ in any case, and no provider this
@@ -52,13 +47,4 @@ func New(control *database.File, tokens *oidc.Checker, landed func(context.Conte
 		control: control, tokens: tokens, landed: landed, pushURL: publicURL + push.Path,
 		challenges: newChallenges(gateways), logger: logger,
 	}
-}
-
-// generateToken returns tokenBytes random bytes as the device holds them.
-func generateToken() (string, error) {
-	b := make([]byte, tokenBytes)
-	if _, err := rand.Read(b); err != nil {
-		return "", err
-	}
-	return base64.RawURLEncoding.EncodeToString(b), nil
 }

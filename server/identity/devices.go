@@ -17,6 +17,7 @@ import (
 	"telephone.computer/shared/digest"
 	apiv1 "telephone.computer/shared/gen/api/v1"
 	"telephone.computer/shared/logging"
+	"telephone.computer/shared/random"
 	"telephone.computer/shared/refusal"
 )
 
@@ -110,7 +111,7 @@ func (s *Service) SetPushRegistration(ctx context.Context, req apiv1server.SetPu
 ) {
 	caller := session.ReadCaller(ctx)
 	echoed := req.Challenge.CountBytes() > 0 && s.challenges.takeEcho(req.Gateway, req.Token, req.Challenge)
-	secret, err := generateToken()
+	secret, err := random.MakeToken()
 	if err != nil {
 		return nil, err
 	}

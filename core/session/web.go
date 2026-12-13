@@ -9,6 +9,7 @@ import (
 	"telephone.computer/core/session/oidc"
 	coresync "telephone.computer/core/sync"
 	"telephone.computer/shared/digest"
+	"telephone.computer/shared/random"
 )
 
 const (
@@ -29,11 +30,11 @@ func (s *Service) beginWebSignIn(begun *attempt, nonceDigest string) (*corev1.Be
 	if clientID == "" || scheme == "" {
 		return nil, errors.ErrUnsupported
 	}
-	state, err := makeAttemptSecret()
+	state, err := random.MakeToken()
 	if err != nil {
 		return nil, err
 	}
-	verifier, err := makeAttemptSecret()
+	verifier, err := random.MakeToken()
 	if err != nil {
 		return nil, err
 	}
