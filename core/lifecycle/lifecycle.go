@@ -571,8 +571,8 @@ func (l *Service) Background(ctx context.Context, req *corev1.BackgroundRequest)
 // the app's SetPushToken, so it comes while the app runs, often in the foreground. It connects nothing and touches no
 // connection, so it takes no turn, and no Foreground ends it.
 func (l *Service) Wake(ctx context.Context, req *corev1.WakeRequest) (*corev1.WakeResponse, error) {
-	account, challenge, params, decoded := doorbell.Decode(sensitive.NewIdentifier(req.GetDoorbell()))
-	if decoded == nil && challenge.CountBytes() > 0 {
+	account, challenge, params, refused := doorbell.Decode(sensitive.NewIdentifier(req.GetDoorbell()))
+	if refused == nil && challenge.CountBytes() > 0 {
 		if err := l.proveToken(ctx, challenge); err != nil {
 			return nil, err
 		}
@@ -585,7 +585,7 @@ func (l *Service) Wake(ctx context.Context, req *corev1.WakeRequest) (*corev1.Wa
 	sent := l.countSentUnlessTracked(ctx, false)
 	ctx, end := l.makePreemptible(ctx, sent, deadline.AsTime().Add(-deadlineMargin))
 	defer end()
-	synced, woke := l.runWakeTurn(ctx, account, params, decoded)
+	synced, woke := l.runWakeTurn(ctx, account, params, refused)
 	if !woke {
 		return &corev1.WakeResponse{}, nil
 	}
@@ -597,11 +597,11 @@ func (l *Service) Wake(ctx context.Context, req *corev1.WakeRequest) (*corev1.Wa
 	return &corev1.WakeResponse{}, nil
 }
 
-// runWakeTurn runs what Wake does under the turn for the account and params the doorbell names, or for decoded, the
-// doorbell's refusal, and reports whether the Wake runs, which it counts in passes for the pass that follows the turn,
+// runWakeTurn runs what Wake does under the turn for the account and params the doorbell names, or for the doorbell's
+// refusal, and reports whether the Wake runs, which it counts in passes for the pass that follows the turn,
 // with the refusal or the background sync's failure, if its doorbell's account had one.
 func (l *Service) runWakeTurn(ctx context.Context, account string,
-	params *bridgev2.ConnectBackgroundParams, decoded error,
+	params *bridgev2.ConnectBackgroundParams, refused error,
 ) (synced error, woke bool) {
 	if !l.takeTurn(ctx) {
 		return nil, false
@@ -614,8 +614,8 @@ func (l *Service) runWakeTurn(ctx context.Context, account string,
 		l.disconnectAccounts()
 	}
 	l.passes.Add(1)
-	if decoded != nil {
-		return decoded, true
+	if refused != nil {
+		return refused, true
 	}
 	if params == nil {
 		l.connected = true

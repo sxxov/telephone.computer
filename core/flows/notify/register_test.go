@@ -20,6 +20,7 @@ import (
 	apiv1 "telephone.computer/shared/gen/api/v1"
 	"telephone.computer/shared/harness/sink"
 	"telephone.computer/shared/harness/stub"
+	"telephone.computer/shared/random"
 )
 
 // other is the second account the core links.
@@ -35,9 +36,9 @@ const (
 // A token the app sets twice, in the foreground, is proven once and gives each linked account one endpoint. The first
 // SetPushToken asks our server to ring the token, which answers unproven and sends it a challenge doorbell; the app
 // hands that doorbell to Wake, whose echo proves the token and gives each account an endpoint under a reference of its
-// own: 43 random characters, never the account's number. The second SetPushToken only asks to ring the token again,
-// which is proven by then, and asks no account an endpoint, since each holds one for this token. The strict stub fails
-// any other call to our server, and any it expects but is not sent.
+// own: a random token (random.MakeToken), never the account's number. The second SetPushToken only asks to ring the
+// token again, which is proven by then, and asks no account an endpoint, since each holds one for this token. The
+// strict stub fails any other call to our server, and any it expects but is not sent.
 func TestATokenSetTwiceIsProvenOnceAndGivesEachAccountOneEndpoint(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
@@ -75,10 +76,15 @@ func TestATokenSetTwiceIsProvenOnceAndGivesEachAccountOneEndpoint(t *testing.T) 
 			t.Fatalf("our server gave endpoints under %d references, distinct: %t; want one for each account",
 				len(references), len(references) == 2 && references[0] != references[1])
 		}
+		minted, err := random.MakeToken()
+		if err != nil {
+			t.Fatal(err)
+		}
 		for _, reference := range references {
-			if len(reference) != 43 || strings.Contains(reference, user) || strings.Contains(reference, other) {
-				t.Errorf("a reference of %d characters names an account's number: %t; want 43 random ones",
-					len(reference), strings.Contains(reference, user) || strings.Contains(reference, other))
+			if len(reference) != len(minted) || strings.Contains(reference, user) || strings.Contains(reference, other) {
+				t.Errorf("a reference of %d characters names an account's number: %t; want a random token's %d",
+					len(reference), strings.Contains(reference, user) || strings.Contains(reference, other),
+					len(minted))
 			}
 		}
 	})
