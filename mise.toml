@@ -174,7 +174,7 @@ description = "The audit's metrics and carried patches (--verbose: the rules, pa
 run = "go run ./tools/cmd/audit"
 
 [tasks.t]
-description = "The plan's tickets and owner steps, one file each in the main checkout's plan/tickets (tools/cmd/tickets): list, ready, show, new, start, review-me, verdict, done, set, drive, progress; -json"
+description = "Plan, owner steps and outcome preflight (tools/cmd/tickets): list, ready, show, new, start, review-me, verdict, done, set, drive, progress, outcome; -json"
 run = "go run ./tools/cmd/tickets"
 
 [tasks.gate]
@@ -182,7 +182,7 @@ description = "The merge gate: machine lock, main plus the named branches rebase
 run = "go run ./tools/cmd/gate"
 
 [tasks.nightly]
-description = "Under the machine lock: Go tests under -race, iOS L3, L5 and L6 (tools/cmd/nightly); nothing schedules it"
+description = "Record clean-commit evidence for Go race, iOS L3, L5, L6 bindings and both replay app journeys; fail on missing tasks"
 run = "go run ./tools/cmd/nightly"
 
 [tasks."check:licence"]
@@ -359,7 +359,7 @@ run = [
 ]
 
 [tasks."test:ios-l6"]
-description = "iOS L6 (RFC 9.1) on the Simulator: the core binding through gomobile's glue, and the platform package with the real keychain; the device journeys join them"
+description = "iOS L6 binding and platform on the Simulator, including the real keychain; not an app journey"
 depends = ["test:core-binding:ios", "test:platform:ios"]
 
 [tasks."check:swiftlint"]
@@ -408,7 +408,7 @@ depends = ["quiet-host", "build:core:android", "build:fake-timeline"]
 run = "go run ./tools/cmd/heavy go run ./tools/cmd/jank -config {{vars.android_benchmark_product}} -app {{vars.android_benchmark_apk}} -test {{vars.android_jank_apk}} -id {{vars.android_jank_id}} -results android/benchmark/build/outputs/jank"
 
 [tasks."test:android-l6"]
-description = "Android L6 on the device ANDROID_SERIAL names (RFC 9.1): the core binding through gomobile's glue; the device journeys join it"
+description = "Android L6 binding on the device ANDROID_SERIAL names; not an app journey"
 depends = ["test:core-binding:android"]
 
 [tasks."check:ktlint"]

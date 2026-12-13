@@ -35,7 +35,7 @@ func ListSteps() []steps.Step {
 			"mise", "run", "--skip-deps", "--continue-on-error", "--output", "keep-order", "check:test", "-count=1", ":::",
 			"test:android-l3",
 		}},
-		{Name: "tree unchanged", Check: CheckClean},
+		{Name: "tree unchanged", Check: git.CheckClean},
 	}
 }
 

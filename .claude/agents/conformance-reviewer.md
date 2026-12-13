@@ -24,7 +24,7 @@ Read first: `docs/manifesto.md` (once a session), the `review-conformance` recip
    4. Did it hand-write a type, enum, route, limit or row? (blocks in product code)
    5. Did it add a test style or harness?
    6. Is it well made: names that say what the code does, files that hold what their names say, comments that say why and never what, tests where proposal 0029 puts them? (item S; blocks everywhere)
-- Be specific about these. Taste is item S and blocks: judge it as the owner would, by the recipe's step 8. A NIT is only what the author may leave as it is. If the recipe itself is wrong, say so as a proposal for the chief architect.
+- Cite the binding rule for item S. Taste alone is advisory (NIT). If the recipe itself is wrong, say so as a proposal for the chief architect.
 - Write the verdict as the recipe's step 10 says, and hand back one line.
 
 **Consult:** the chief architect for disputes.

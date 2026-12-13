@@ -6,6 +6,15 @@ import (
 	"telephone.computer/tools/internal/fixture"
 )
 
+func TestAContractOrMigrationNeedsIndependentReviewWithoutARiskLabel(t *testing.T) {
+	t.Parallel()
+	for _, file := range []string{"schema/core/v1/setup.proto", "core/store/0001_chat.sql", "server/store/tenant/0003_index.sql"} {
+		if chooseReviewer(Ticket{}, []string{file}) == "" {
+			t.Errorf("no review for %s", file)
+		}
+	}
+}
+
 // A branch that moves a file out of a custody folder changes custody as surely as one that edits it there, so the
 // security engineer reviews it whatever the file's new name.
 func TestAFileMovedOutOfCustodyGoesToTheSecurityReview(t *testing.T) {

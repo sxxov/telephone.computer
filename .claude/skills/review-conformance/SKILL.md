@@ -41,7 +41,8 @@ description: Review a branch before it merges for a bug, a second implementation
    - Would the owner have written it this way: the simplest shape, no one-call wrapper, no split to dodge a rule, no
      helper named for whatever moved?
    - Did the change leave a touched declaration still breaking a rule?
-   Fix: the new name, place or deletion, never "consider".
+   Cite the binding rule and give the new name, place or deletion. A preference between two conforming choices
+   is a NIT, not item S. Combine related findings; do not require a new review for advisory changes.
 9. What blocks: a bug the diff brings (a wrong result, lost data, a race, a leak), as item C with the input that
    breaks it; item S anywhere, in product code, tools and tests alike; and items 2–4 in product code (`core/`, `server/`, `shared/`, `schema/`, `ios/`, `android/`). Items 2–4
    in `tools/`, tests and test helpers are NIT lines. Items 1 and 5, a branch on an owner's name outside that owner (a

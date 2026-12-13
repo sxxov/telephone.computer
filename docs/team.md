@@ -33,6 +33,12 @@ A role is defined in `.claude/agents/<slug>.md`, and that file is the brief a se
 
 ## Features, owners and slices
 
+**Custodian mode** ([proposal 0043](proposals/0043-build-to-demonstrated-outcomes.md)) supersedes the per-slice
+session, dispatch and review-loop instructions below. Keep feature designs, ownership, tickets and commit checks.
+Start with `mise run t outcome messenger` or `mise run t outcome memory`, not a queue-wide ready list. One builder
+can carry related slices to a demonstration. The custodian batches exceptions and holds integration; no automatic
+backfill. Never resume the old dispatcher alongside this mode.
+
 Work is assigned by feature ([proposal 0031](proposals/0031-a-feature-has-one-owner-who-designs-it-and-cuts-its-slices.md)).
 A feature is a behaviour a person can name: sending, the history ring, search, linking, a Space's memories. Tooling,
 harness and structure work stay tickets with no feature.
@@ -141,6 +147,9 @@ tool's ticket lands, use the nearest current equivalent and say which one you us
 | Merge order | delivery lead | for a branch `mise run t drive` names a reviewer for, that one reviewer (blocking on bugs, and items 2–4 in product code) |
 
 ## Running a role
+
+During custodian mode use the capacity and review policy in proposal 0043 instead of the legacy scheduling rules
+here. A concurrency or boundary change requires independent review, including when a ticket has not marked it high.
 
 - **The delivery lead** is the principal session. It runs `mise run t ready`, which lists the features at design
   first, then the ready tickets, and starts each role with the Agent tool, using `subagent_type` set to the role's slug

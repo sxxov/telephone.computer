@@ -26,17 +26,20 @@ var goModules = []string{"go.mod", "go.sum"}
 
 // chooseReviewer names the one role that reviews t's branch before its gate, given the files the branch changes: the
 // security engineer when one is a custody file (scope.IsCustodyFile) or t's with line asks for it (blockingSecurity);
-// else the conformance reviewer when t is high-risk or a file is a module's go.mod or go.sum, a bump whatever the
-// ticket says; else none (""), and the branch merges on a green gate.
+// else the conformance reviewer for high-risk tickets or changes that require review regardless of ticket risk.
 func chooseReviewer(t Ticket, changed []string) string {
 	switch {
 	case strings.Contains(t.Fields["with"], blockingSecurity) || slices.ContainsFunc(changed, scope.IsCustodyFile):
 		return securityReviewer
-	case t.Fields["risk"] == riskHigh ||
-		slices.ContainsFunc(changed, func(f string) bool { return slices.Contains(goModules, path.Base(f)) }):
+	case t.Fields["risk"] == riskHigh || slices.ContainsFunc(changed, requiresReview):
 		return conformanceReviewer
 	}
 	return ""
+}
+
+func requiresReview(file string) bool {
+	return slices.Contains(goModules, path.Base(file)) || strings.HasPrefix(file, "schema/") ||
+		(strings.HasSuffix(file, ".sql") && (strings.HasPrefix(file, "core/store/") || strings.HasPrefix(file, "server/store/")))
 }
 
 // listChanged lists the files branch changes since it left main, from the root of the repository in root, less the

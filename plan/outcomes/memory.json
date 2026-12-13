@@ -1,0 +1,21 @@
+{
+  "goal": "Turn an incoming WhatsApp message into a cited memory and a safe reply suggestion",
+  "accept": [
+    "Prove invalidation, deletion and immediate revocation including a concurrent cache fill.",
+    "With the owner, prove a real authenticated staging import and retrieval of the cited memory (G1).",
+    "Prove a tap fills the composer in the right Space and only an explicit send delivers (G4)."
+  ],
+  "constraints": [
+    "Keep raw history on the phone and out of logs and storage on the server. Require authorization and paid Space eligibility.",
+    "Local tests are not live evidence. Never initiate pairing, staging writes or spend from this preflight."
+  ],
+  "roots": ["V2-18", "V3-06", "V2-379"],
+  "require": {
+    "core/cmd/devclient/main.go": "func main(",
+    "server/suggest/suggest.go": "func Put(",
+    "server/search/search.go": "func (s *Searcher) Search(",
+    "schema/core/v1/suggestion.proto": "rpc Ask("
+  },
+  "reject": {"server/services/services.go": "SuggestionServer(unserved{})"},
+  "tasks": ["check:test", "test:race", "test:l5"]
+}

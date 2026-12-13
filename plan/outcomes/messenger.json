@@ -1,0 +1,21 @@
+{
+  "goal": "Link a replay account and exchange messages through the installed iOS and Android apps",
+  "accept": [
+    "Show import progress, tap a live Chats row, see its timeline and return by native navigation.",
+    "Send explicitly, observe ticks, quote, reply and react. Resume and restart without losing or duplicating messages.",
+    "Record each platform separately. Verify source parity and performance before the live walkthrough."
+  ],
+  "constraints": [
+    "Use the generated routes and Go read model; a preview or binding test cannot prove an app journey.",
+    "No replay or recorder in release builds. No real account for replay."
+  ],
+  "roots": ["V3-09", "V2-279", "V2-508", "V2-483", "V2-196"],
+  "require": {
+    "ios/App/RouteStack.swift": "ConversationScreen(core:",
+    "ios/Packages/Features/Chats/InboxList.swift": "NavigationLink(value:",
+    "android/feature/chats/src/main/kotlin/computer/telephone/feature/chats/ChatsScreen.kt": "observeInbox(",
+    "tools/internal/scope/tag.go": "ReplayTag",
+    "tools/internal/workspace/workspace.go": "replay"
+  },
+  "tasks": ["build:ios", "build:android", "test:ios-journey", "test:android-journey"]
+}

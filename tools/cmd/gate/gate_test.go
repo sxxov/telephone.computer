@@ -14,6 +14,7 @@ import (
 	"telephone.computer/shared/harness/sink"
 	"telephone.computer/tools/internal/command"
 	"telephone.computer/tools/internal/fixture"
+	"telephone.computer/tools/internal/git"
 	"telephone.computer/tools/internal/lock"
 	"telephone.computer/tools/internal/steps"
 )
@@ -265,7 +266,7 @@ func TestStepThatWritesFailsTheGate(t *testing.T) {
 		return os.WriteFile(filepath.Join(tree, "a.txt"), []byte("changed\n"), 0o644)
 	}}
 	var out strings.Builder
-	code := makeGate(r.Dir, &out, writes, steps.Step{Name: "tree unchanged", Check: CheckClean}).Run(nil, Options{})
+	code := makeGate(r.Dir, &out, writes, steps.Step{Name: "tree unchanged", Check: git.CheckClean}).Run(nil, Options{})
 	for _, want := range []string{"FAILED   tree unchanged", "?? go.work.sum", "M a.txt"} {
 		if !strings.Contains(out.String(), want) {
 			t.Errorf("output lacks %q", want)

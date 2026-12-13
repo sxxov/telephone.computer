@@ -1,6 +1,6 @@
 // Command nightly is the nightly run (RFC 9.1, 10): the Go workspace's tests under -race, iOS L3, L5 and L6, in this
 // checkout and under the gate's machine lock, so it never runs beside a gate. Nothing schedules it: the delivery lead
-// or the owner starts it. A tier whose task does not exist yet is skipped and named; its owner adds the task.
+// or the owner starts it.
 //
 //	nightly [-dry-run] [-verbose] [-yes]
 package main
@@ -22,8 +22,10 @@ var Steps = []steps.Step{
 	{Name: "Go tests under -race", Task: "test:race"},
 	{Name: "iOS L3 snapshots and accessibility", Task: "test:ios-l3"},
 	{Name: "L5 system", Task: "test:l5"},
-	{Name: "iOS L6 device journeys", Task: "test:ios-l6"},
-	{Name: "Android L6 device journeys", Task: "test:android-l6"},
+	{Name: "iOS L6 binding and platform", Task: "test:ios-l6"},
+	{Name: "Android L6 binding", Task: "test:android-l6"},
+	{Name: "iOS L6 replay application journey", Task: "test:ios-journey"},
+	{Name: "Android L6 replay application journey", Task: "test:android-journey"},
 }
 
 // Nightly is one checkout's nightly run.
@@ -33,8 +35,6 @@ type Nightly struct {
 	Out       io.Writer
 }
 
-// Run runs every step under the lock and returns 0 when all that ran passed, 1 when one failed, 2 when it could not
-// run.
 func (n Nightly) Run(dryRun, verbose bool) int {
 	if dryRun {
 		_, _ = fmt.Fprintf(n.Out, "nightly: take %s and run in %s:\n%s", n.Lock, n.Dir, steps.Describe(n.Steps))
@@ -47,13 +47,38 @@ func (n Nightly) Run(dryRun, verbose bool) int {
 		_, _ = fmt.Fprintln(n.Out, "nightly:", err)
 		return 2
 	}
-	code := 0
-	if !steps.HasPassed(steps.Run(n.Dir, nil, n.Steps, n.Out, verbose)) {
-		_, _ = fmt.Fprintln(n.Out, "nightly: red")
-		code = 1
-	}
+	code := n.runLocked(verbose)
 	if err := held.Release(); err != nil {
 		_, _ = fmt.Fprintln(n.Out, "nightly: releasing the lock:", err)
+		return 2
+	}
+	return code
+}
+
+func (night Nightly) runLocked(verbose bool) int {
+	commit, err := git.ReadCleanCommit(night.Dir)
+	if err != nil {
+		_, _ = fmt.Fprintln(night.Out, "nightly: need a clean checkout:", err)
+		return 2
+	}
+	results := steps.Run(night.Dir, nil, night.Steps, night.Out, verbose)
+	after, err := git.ReadCleanCommit(night.Dir)
+	if err != nil || after != commit {
+		_, _ = fmt.Fprintln(night.Out, "nightly: checkout changed, no evidence for", commit, err)
+		return 2
+	}
+	code := 0
+	for _, result := range results {
+		status := "passing"
+		switch {
+		case result.Err != nil:
+			status, code = "failing", 1
+		case result.Skipped:
+			status, code = "not implemented", 1
+		}
+		if _, err := fmt.Fprintf(night.Out, "evidence %s | %s | %s | %s\n", commit, result.Step.Name, status, result.Took); err != nil {
+			return 2
+		}
 	}
 	return code
 }
