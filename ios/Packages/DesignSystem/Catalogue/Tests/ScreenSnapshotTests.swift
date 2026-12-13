@@ -27,6 +27,10 @@ extension Snapshots {
             let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
             let window = try #require(scenes.first?.keyWindow)
             window.frame = window.screen.bounds
+            // A progress indicator turns for as long as its screen waits, so the frame a capture caught would change
+            // from run to run. With the window's clock stopped, every Core Animation animation draws its first frame.
+            window.layer.speed = .zero
+            defer { window.layer.speed = 1 }
             var compared: Set<String> = []
             for screen in CatalogueScreen.all {
                 for variant in Variant.all {
