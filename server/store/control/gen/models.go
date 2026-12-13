@@ -22,6 +22,7 @@ type ChatEpoch struct {
 	OwnerID string
 	ChatKey string
 	Epoch   int64
+	Pending int64
 }
 
 type CommittedWindow struct {
@@ -208,6 +209,7 @@ type TargetRev struct {
 	CanonicalID string
 	MessageID   string
 	Rev         int64
+	Pending     int64
 }
 
 type UsageLedger struct {
