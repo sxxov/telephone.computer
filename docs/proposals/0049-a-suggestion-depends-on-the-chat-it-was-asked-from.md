@@ -43,14 +43,28 @@ Three of V2-381's open questions change what §7.6 says. The rest are recorded a
      does.
    - **Grant.** `Find` and `Put` decide the grant over this chat together with the memories' chats.
    - **Deletes.** The row is deleted by this chat's Finish, by its revocation and by its owner's erasure.
-   - **Cost.** A row also goes stale when that chat's memories change. Most rows already do, because the answer's
-     searches show that chat's memories.
-   - **Group-common rows still hold.** Another member reads the row while the asker's copy is shared with them. When
-     the asker unassigns, the row goes, and that member's next miss regenerates the options from their own copy.
+   - **Cost, unmeasured.** A row also goes stale whenever that chat's memories change, supersessions included, and each
+     regeneration counts against the Space's month. Rows whose answer showed that chat's memories already go stale this
+     way. How many rows did not is unknown until slice 9's stand run counts regenerations per target.
+     - If the extra regenerations dominate, the epoch half comes out and only the grant stays. A context message's
+       delete would then need another route.
+   - **Group-common rows.** Another member reads the row while the asker's copy is shared with them. When the asker
+     unassigns, the row goes.
+     - In a paid Space, that member's next miss regenerates the options from their own copy.
+     - In a lapsed Space nothing can regenerate. Phones that hold the options keep showing them (SP-8), but a phone
+       that holds none gets none until an upgrade. Here C12 meets SP-8, so `suggestions` carries an Owner line. Until
+       the owner answers, the row goes.
    - **Proposal 0047's change 2 stands.** `Put` still decides one grant over its entry's chats, which now include this
      one. Ask's end check includes it too.
-   - **The shape is the builder's choice**: a column pair on `suggestion_cache`, or a dependency row with no memory.
-     Every query that lists a row's chats lists this one.
+   - **Shape.** A row's chats are one table, each chat with its epoch, and each memory refers to its chat's entry: for
+     example `suggestion_chats (cache_id, owner_id, chat_key, chat_epoch)`, with the memories keyed under it. The
+     asker's chat is an entry of that table, and so is each memory's chat.
+     - So every chat-keyed query reads one table and covers the asker's chat by construction: `DropChatRows`,
+       `DropSpaceChatRows`, `ListDependencyChats`, `ListSpaceDependencyChats`, and V2-408's `ForgetOwner`.
+     - Each chat's epoch is then stored once, not once per memory.
+     - A sentinel memory id or a separate column pair is refused, because a query that misses one branch would leak
+       silently.
+     - No row exists in production, so the migration recreates the tables empty.
 2. **A revocation deletes by assignment, not by payment.**
    - `ForgetUnshared` decides which chats lost their grant by membership and assignment alone, paid or not. This is
      `decideShared`'s rule with the entitlement clause lifted.
@@ -76,15 +90,26 @@ Three of V2-381's open questions change what §7.6 says. The rest are recorded a
 | Trigger row 3, Effect | "delete the Space's rows depending on each chat that lost its grant" becomes "delete the Space's rows depending on each chat that lost its grant, decided by membership and assignment alone, so a lapse deletes none" | With ruling 2 |
 | After the table | "bump, clear and delete, then checkpoint" becomes "bump, clear, delete and ring, then checkpoint" | With this proposal |
 
+## Proposal 0047's words, amended by ruling 1
+
+Slice 8's and slice 9's builders copy 0047's words with these two changes, so that no commit lands text this proposal
+contradicts.
+
+| 0047's passage | Its slice | Change |
+| --- | --- | --- |
+| §7.5, "Space memories": "An answer starts with one control read: authz's paid decision, the Space's month, the target's flag and its `target_rev`." | 8 | Add ", and the epoch of the chat the target was read from" |
+| §7.6, "Conditional write": "An answer of several searches carries the `target_rev` its start read and, for each chat, the epoch read by the first search granted it, ... The grant is decided at the write over every chat a memory shown came from." | 9 | "the `target_rev` its start read" becomes "the `target_rev` and the target's chat's epoch its start read"; "over every chat a memory shown came from" becomes "over the chat the target was read from and every chat a memory shown came from" |
+
 ## Cost
 
-- **Ruling 1:** a migration and four queries; `Entry` gains the chat. About 80 lines with tests. No row exists in
-  production, since no handler writes one.
+- **Ruling 1:** a migration that splits a row's chats from its memories, the queries that read them, and `Entry`
+  gaining the chat. About 120 lines with tests. No row exists in production, since no handler writes one. Its
+  regeneration cost is unmeasured (above).
 - **Ruling 2:** one authz function and its test, and one changed call in `ForgetUnshared`.
 - **Ruling 3:** none.
 
 ## Cost to undo
 
-- **Ruling 1:** drop the chat from the row and from the queries.
+- **Ruling 1:** drop the asker's entry from the row's chats. The split table can stay.
 - **Ruling 2:** call the paid decision again.
 - **Ruling 3:** delete the two RFC lines, or the ring calls.

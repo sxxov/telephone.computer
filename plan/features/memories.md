@@ -298,8 +298,10 @@ below say so, and the rest is unchanged.
   - **Why it is a boundary.** `core/harness/backend` is the server's door as the core's tests meet it.
   - **How it lands.** Its row in §8.3's table and its `lint.yml` `boundaries` entry, with the comment naming it, land
     in their own commit before `AdmitUpload`.
-  - **Why this loosens nothing.** The analyzer still reports every protovalidate call outside the named doors. Product
-    code still cannot import a harness package (`tools/lint/layers`).
+  - **What the entry grants.** Being listed lets this one package use protovalidate and call `Validate`
+    (`tools/lint/boundary`, `tools/lint/validation`). The decoding a boundary may do, a harness package already may.
+    Every protovalidate call outside the named doors is still reported, and product code still cannot import a harness
+    package (`tools/lint/layers`).
   - **Not (b).** Sparing every `harness/` package would let any test helper validate again, `server/harness`
     included.
   - **Not (c),** for the reason given above.

@@ -216,8 +216,14 @@ There is no conversation screen, so nothing draws them with data (`conversation`
       stale too (C10).
     - `Find` and `Put` decide its grant.
     - Its Finish, its revocation and its owner's erasure delete the row.
+    - A row's chats become one table, each chat with its epoch, and the asker's chat is one of its entries. Every
+      chat-keyed query then covers it by construction (0049's Shape).
     - Slice 9 builds it in a commit before the handler, with §7.6's Rows words.
-    - Proposal 0047's change 2 stands, over the larger set of chats.
+    - Proposal 0047's change 2 stands, over the larger set of chats. 0049 names the two 0047 passages that slices 8 and
+      9 copy with the asker's chat added.
+    - The extra regenerations, which count against the month, are unmeasured. Slice 9's stand run counts
+      regenerations per target.
+    - In a lapsed Space, nothing remakes the options of a row that goes. The Owner line below asks about that.
     - Line for `account-erasure`'s owner: V2-408's `ForgetOwner` also deletes the rows written from an erased owner's
       chats.
     - The security engineer confirms in slice 9's custody review that condition 4's "dependency chat" includes this
@@ -245,9 +251,16 @@ There is no conversation screen, so nothing draws them with data (`conversation`
     - The ring is rows in control.db's deferred queue (`push.Ring`), so a ring error is a control.db write error. That
       error would fail the delete as well.
     - The ring belongs in the transaction it announces, so that a committed delete always rings.
-    - Custody does not wait for the boot. The call answers the error, and the device's retry Begins and Finishes again
-      (`server/chats/invalidation.go`). That deletes the rows, which depend on the chat, and rings.
-    - Only that chat's cache waits for the boot.
+    - The call answers the error, and the device retries it.
+      - A retried `DeleteSource` or `ClearMemories` Begins and Finishes again, whatever the tenant holds
+        (`server/chats/forget.go`). That deletes the rows, which depend on the chat, and rings.
+      - A retried MemoryService `Delete` finds its memory gone and Begins nothing (`server/chats/memories.go`). Its rows
+        stay on disk until the boot's recovery deletes them, since their count is still set. Until then they are stale
+        and served to no one.
+      - That residual comes from 0046 and applies to any failed Finish, ring or not. It needs two faults: a control.db
+        write that fails after the tenant commit.
+    - The security engineer confirms the residual against condition 1 in slice 9's custody review. Meanwhile it stands,
+      and only that chat's cache waits for the boot.
   - **The code rings on a delete's Finish and at the boot**, but `48de761a2` removed §7.6's lines saying so.
     Ruled (chief architect, 2026-12-14): the lines are ruled in. 0046 already returns Finish's Spaces "for slice 7's
     doorbell". §7.6 carries both lines again from this ruling's commit (0049, ruling 3).
@@ -655,6 +668,8 @@ Owner: May this feature's three eval runs spend on your OpenAI key? Slices 2, 3 
   Answered (memory-ai-engineer, 2026-12-09): slice 26 (V2-510), the bigger model's run, is a fourth paid run under the same cap. The cap's list in all four, and in `memories`' V2-40 and V2-35, now names V2-376, V2-380, V2-510 and V2-386.
 
 Owner: When a Space's month is spent, who sees Upgrade in the reply sheet? Only the Space's owner can buy, and the banner gives Upgrade to the owner alone (G2). (a) The Space's owner alone, as on the banner; other members see "This Space's month is used up" and the reset date. (b) Every member, and for a member who is not the owner it asks the owner to upgrade. Undoing either is one condition in the sheet's model on both apps. I recommend (a). Meanwhile (a) (slice 27).
+
+Owner (chief architect, 2026-12-14): Take a Space whose payment has lapsed. One member unassigns their copy of a group chat, and other members still have that group assigned. What happens to reply options written from the first member's copy? (a) They go for everyone, since "unassigning revokes access at once" (C12). Phones that already hold them keep showing them (SP-8), but a phone that holds none gets none, and nothing makes new ones until an upgrade. (b) They stay for the members whose own copy is still assigned, because those members hold the group's messages themselves. Undoing either: the grant checks the reader's copy of the target's chat instead of the asker's, one function in `server/suggest`. I recommend (a). Meanwhile (a) (proposal 0049, ruling 1; slice 9).
 
 Security engineer: The cache's security conditions after the grant check (slice 20, V2-374). (1) Condition 4 of the V2-19b ruling (main checkout, `docs/scratch/review-2026-11-21/V2-19b.security.ruling`; not in git) says no handler reads the cache until `access_epoch` moves on every assignment, membership and entitlement change; the ruled design deletes `access_epoch` and has `Find` and `Put` decide grants in their own transaction. Its new words, or why it stands. (2) The erasure question that ruling left open: I propose that erasure deletes the erased owner's dependent cache rows, then their `chat_epochs` rows, in one control transaction before the tenant file goes; `target_revs` hold no owner id after slice 5; an owner id is never reused, and the grant check refuses a racing `Put` for an erased owner's chats. (3) T7's "which member's memory": an option carries `memory_ids` only, and the Sources sheet reads them through `MemoryService` under authz. Meanwhile slices 1 to 6 go on, and slice 7 waits.
   Ruled (security engineer, 2026-12-09):
