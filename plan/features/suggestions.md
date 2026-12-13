@@ -788,8 +788,9 @@ numbers are names other files cite, so they never change; the ticket ids give th
    - Each tenant change below runs between `suggest.BeginInvalidation` and `suggest.FinishInvalidation` ("Ordering"):
      - the chat's memories for a supersession, an edit's invalidation, a `DeleteSource`, an `EDIT` window, a
        `ClearMemories` and MemoryService's `Delete`;
-     - as targets: each window message whose `ReplyTo` is a flagged target (a real reply, SU-2), each message of an
-       `EDIT` window, and each deleted id.
+     - as targets: each window message whose `ReplyTo` is a flagged target (a real reply, SU-2), each window message
+       carrying a later revision (an edit, ME-3, which the core uploads in a live window as often as in an `EDIT`
+       one), and each deleted id.
    - Done when unit tests in `server/suggest` show a `Put` holding old epochs writing nothing and Finish deleting
      exactly the dependent rows, for a chat and a target, with ruling 0046's further tests; the custodian's race test
      (`server/search/search_race_test.go`) passes; a boot test recovers a left count, in place and from a restore; and
@@ -810,7 +811,8 @@ numbers are names other files cite, so they never change; the ticket ids give th
        epoch again, takes one from its count and deletes the dependent rows, returning their Spaces for slice 7's
        doorbell. Its transaction is never retried, since a retry would clear another writer's count.
      - The checkpoint applies only to security condition 1's triggers: `DeleteSource`, `ClearMemories`,
-       MemoryService's `Delete`, an edit's invalidation and an `EDIT` window. Their Finish is control's `Erase`; on
+       MemoryService's `Delete`, an edit's invalidation, an `EDIT` window and any window carrying a later revision of
+       a message (condition 1's "the target is edited"). Their Finish is control's `Erase`; on
        `ErrNotTruncated` the transaction stands and control's `Checkpoint` alone runs once more. If that fails too,
        the call logs NotScrubbed and answers Unavailable. A supersession and a real reply delete with `Write`.
      - A window answered from its receipt runs control's `Checkpoint` before it answers, since its first run may

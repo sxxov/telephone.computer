@@ -1,8 +1,11 @@
 package chats
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
+	"errors"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"slices"
@@ -15,20 +18,26 @@ import (
 	"telephone.computer/server/harness/openai"
 	"telephone.computer/server/store"
 	"telephone.computer/server/suggest"
+	"telephone.computer/shared/canon"
 	"telephone.computer/shared/harness/sink"
 	"telephone.computer/shared/harness/stub"
 	"telephone.computer/shared/window"
 )
 
-// The test chat's message m1 as a cache target: signIn registers the chat as its own canonical chat.
-var target = suggest.Target{Canonical: chat, Message: "m1"}
+// The test chat's message m1 as a cache target: signIn registers the chat as its own canonical chat. elsewhere is
+// another chat of the test user's, whose memories a row for m1 may come from alone.
+var (
+	target    = suggest.Target{Canonical: chat, Message: "m1"}
+	elsewhere = canon.FormatChatKey("testnet", "linked", "b")
+)
 
 // readEpochs reads, as a search of the test Space for target granted the test chat would, what a write is conditional
 // on.
 func (h *host) readEpochs(t testing.TB) suggest.Epochs {
 	var epochs suggest.Epochs
 	if err := h.control.Read(context.Background(), func(tx *sql.Tx) (err error) {
-		epochs, err = suggest.ReadEpochs(context.Background(), tx, space, target, map[string][]string{user: {chat}})
+		epochs, err = suggest.ReadEpochs(context.Background(), tx, space, target,
+			map[string][]string{user: {chat, elsewhere}})
 		return err
 	}); err != nil {
 		t.Fatal(err)
@@ -36,10 +45,10 @@ func (h *host) readEpochs(t testing.TB) suggest.Epochs {
 	return epochs
 }
 
-// put writes a row of the test Space's for target, from a memory of the test chat, generated at generation and
-// conditional on epochs, and reports whether it wrote.
-func (h *host) put(t testing.TB, generation int64, epochs suggest.Epochs) bool {
-	memory := suggest.Dependency{Chat: suggest.Chat{Owner: user, Key: chat}, Memory: "memory"}
+// put writes a row of the test Space's for target, from a memory of the test user's chat from, generated at generation
+// and conditional on epochs, and reports whether it wrote.
+func (h *host) put(t testing.TB, from string, generation int64, epochs suggest.Epochs) bool {
+	memory := suggest.Dependency{Chat: suggest.Chat{Owner: user, Key: from}, Memory: "memory"}
 	entry := suggest.Entry{Key: suggest.Key{Space: space, Target: target, Model: "m", Prompt: "p"},
 		Generation: time.UnixMilli(generation), Epochs: epochs, Dependencies: []suggest.Dependency{memory},
 		Options: []suggest.Option{{Text: "option", Memories: []suggest.Dependency{memory}}}}
@@ -81,6 +90,14 @@ func (h *host) holdTenant(t testing.TB) (release func()) {
 	}
 }
 
+// buildRevision is the test window of text as a live window carries an edit of m1: the message at a later revision.
+func buildRevision(text string) apiv1server.UploadWindowRequest {
+	req := upload(text, window.WaitMax)
+	req.Messages[0].Revision = "1759483860000"
+	req.WindowKey = DeriveKey(req)
+	return req
+}
+
 // replyTo is the test window of text, its one message m2 replying to m1.
 func replyTo(text string) apiv1server.UploadWindowRequest {
 	req := upload(text, window.WaitMax, "m2")
@@ -100,8 +117,10 @@ func TestEachTriggerCountsItsInvalidationBeforeItsTenantWrite(t *testing.T) {
 	for name, tc := range map[string]struct {
 		// answers are the model's answers to every window the case uploads.
 		answers func(t testing.TB) []stub.Exchange
-		// remember uploads the dinner window first, which makes a memory citing m1 and flags m1.
-		remember bool
+		// remember uploads the dinner window first, which flags m1 and, unless forgotten, makes a memory citing it.
+		remember, forgotten bool
+		// from is the chat the cached row's memory is of: the test chat unless set.
+		from string
 		// trigger runs the trigger, given the id of the memory remember made.
 		trigger func(t testing.TB, s *Service, ctx context.Context, memory string)
 	}{
@@ -130,10 +149,7 @@ func TestEachTriggerCountsItsInvalidationBeforeItsTenantWrite(t *testing.T) {
 			},
 			remember: true,
 			trigger: func(t testing.TB, s *Service, ctx context.Context, _ string) {
-				req := upload("Dinner at Rasa at 8?", window.WaitMax)
-				req.Messages[0].Revision = "1759483860000"
-				req.WindowKey = DeriveKey(req)
-				checkSummarisedAs(t, s, ctx, req, 0)
+				checkSummarisedAs(t, s, ctx, buildRevision("Dinner at Rasa at 8?"), 0)
 			}},
 		"an edit window": {
 			answers: func(t testing.TB) []stub.Exchange { return openai.AnswerMemory(t, "Dinner at Rasa at 8?", "", nil) },
@@ -147,6 +163,23 @@ func TestEachTriggerCountsItsInvalidationBeforeItsTenantWrite(t *testing.T) {
 			remember: true,
 			trigger: func(t testing.TB, s *Service, ctx context.Context, _ string) {
 				checkSummarisedAs(t, s, ctx, upload("Moved to 8.", window.WaitMax, "m2"), 1)
+			}},
+		"a later revision in a live window, of a target a row from another chat answers": {
+			answers: func(t testing.TB) []stub.Exchange {
+				return slices.Concat(remembered(t), openai.AnswerMemory(t, "Dinner at Rasa at 8?", "", nil))
+			},
+			remember: true, from: elsewhere,
+			trigger: func(t testing.TB, s *Service, ctx context.Context, _ string) {
+				checkSummarisedAs(t, s, ctx, buildRevision("Dinner at Rasa at 8?"), 0)
+			}},
+		"a later revision in a live window, of a flagged target no memory cites": {
+			answers: func(t testing.TB) []stub.Exchange {
+				return slices.Concat(openai.AnswerMemory(t, dinner, "", nil),
+					openai.AnswerMemory(t, "Dinner at Rasa at 8?", "", nil))
+			},
+			remember: true, forgotten: true, from: elsewhere,
+			trigger: func(t testing.TB, s *Service, ctx context.Context, _ string) {
+				checkSummarisedAs(t, s, ctx, buildRevision("Dinner at Rasa at 8?"), 0)
 			}},
 		"a real reply": {
 			answers: func(t testing.TB) []stub.Exchange {
@@ -164,28 +197,32 @@ func TestEachTriggerCountsItsInvalidationBeforeItsTenantWrite(t *testing.T) {
 				ctx := h.signIn(t)
 				s := h.serve(stub.New(t, tc.answers(t)...), sink.New(t))
 				var memory string
-				if tc.remember {
+				switch {
+				case tc.forgotten:
+					checkSummarisedAs(t, s, ctx, upload(dinner, window.WaitMax), 0)
+				case tc.remember:
 					checkSummarisedAs(t, s, ctx, upload(dinner, window.WaitMax), 1)
 					memory = listCiting(t, s, ctx, "m1")[0].GetId()
 				}
+				from := cmp.Or(tc.from, chat)
 				before := h.readEpochs(t)
 				release := h.holdTenant(t)
 				var triggered sync.WaitGroup
 				triggered.Go(func() { tc.trigger(t, s, ctx, memory) })
 				synctest.Wait() // the trigger waits at the tenant writer
-				if h.put(t, 1, before) {
+				if h.put(t, from, 1, before) {
 					t.Error("a write of the epochs read before the trigger landed while its tenant write waited")
 				}
 				during := h.readEpochs(t)
-				if h.put(t, 2, during) {
+				if h.put(t, from, 2, during) {
 					t.Error("a write of the epochs read while the trigger was in flight landed before it finished")
 				}
 				release()
 				triggered.Wait()
-				if h.put(t, 3, during) {
+				if h.put(t, from, 3, during) {
 					t.Error("a write of the epochs read while the trigger was in flight landed after it finished")
 				}
-				if !h.put(t, 4, h.readEpochs(t)) {
+				if !h.put(t, from, 4, h.readEpochs(t)) {
 					t.Error("a write of the epochs read after the trigger was refused")
 				}
 			})
@@ -210,10 +247,10 @@ func TestAPanickingChangeStillFinishesItsInvalidation(t *testing.T) {
 			_ = s.runInvalidation(ctx, suggest.Invalidation{Chat: suggest.Chat{Owner: user, Key: chat}, Memories: true},
 				false, func() error { panic("the tenant change failed") })
 		}()
-		if h.put(t, 1, before) {
+		if h.put(t, chat, 1, before) {
 			t.Error("a write of the epochs read before the change landed")
 		}
-		if !h.put(t, 2, h.readEpochs(t)) {
+		if !h.put(t, chat, 2, h.readEpochs(t)) {
 			t.Error("a write was refused after the panicking change: its invalidation never finished")
 		}
 	})
@@ -235,7 +272,7 @@ func TestAFailedBeginRunsNothing(t *testing.T) {
 		if err == nil || ran {
 			t.Errorf("a failed begin answered %v and ran the change %v; want its error, and no change", err, ran)
 		}
-		if !h.put(t, 1, before) {
+		if !h.put(t, chat, 1, before) {
 			t.Error("a write of the epochs read before the failed begin was refused: something moved them")
 		}
 	})
@@ -261,5 +298,42 @@ func TestAWindowReplayedFromItsReceiptCheckpointsBeforeItAnswers(t *testing.T) {
 		if info, err := os.Stat(wal); err != nil || info.Size() != 0 {
 			t.Errorf("control.db's WAL once the replay answered: %v, %v; want it truncated", info, err)
 		}
+	})
+}
+
+// A live window carrying a later revision of a flagged target erases that target's options, so its finish checkpoints
+// control.db before the window answers: while a reader holds the WAL, the window answers a retry, not its summary, and
+// logs NotScrubbed. Once the reader is gone, the retry checkpoints and answers.
+func TestARevisedTargetsFinishCheckpointsBeforeTheWindowAnswers(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		log := sink.New(t)
+		dir := t.TempDir()
+		h := boot(t, dir, t.TempDir())
+		ctx := h.signIn(t)
+		s := h.serve(stub.New(t, slices.Concat(openai.AnswerMemory(t, "Dinner at Rasa at 7?", "", nil),
+			openai.AnswerMemory(t, "Dinner at Rasa at 8?", "", nil))...), log)
+		checkSummarisedAs(t, s, ctx, upload("Dinner at Rasa at 7?", window.WaitMax), 0)
+		reader, err := sql.Open("sqlite", "file:"+filepath.Join(dir, store.ControlFile)+"?mode=ro")
+		if err != nil {
+			t.Fatal(err)
+		}
+		tx, err := reader.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+		var spaces int
+		if err == nil {
+			err = tx.QueryRowContext(ctx, "SELECT count(*) FROM spaces").Scan(&spaces) // takes its snapshot
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		if res, err := s.UploadWindow(ctx, buildRevision("Dinner at Rasa at 8?")); err != nil || res.GetPending() == nil ||
+			res.GetSummary() != nil {
+			t.Fatalf("the revision with a reader on control.db's WAL = %v, %v; want a retry with no summary", res, err)
+		}
+		<-log.Watch(sink.FormatLine(slog.LevelError, NotScrubbed) + `,"err_class"`)
+		if err := errors.Join(tx.Rollback(), reader.Close()); err != nil {
+			t.Fatal(err)
+		}
+		checkSummarisedAs(t, s, ctx, buildRevision("Dinner at Rasa at 8?"), 0)
 	})
 }

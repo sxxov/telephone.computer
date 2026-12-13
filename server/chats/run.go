@@ -4,6 +4,8 @@ import (
 	"cmp"
 	"context"
 	"database/sql"
+	"errors"
+	"fmt"
 	"maps"
 	"slices"
 	"strings"
@@ -57,6 +59,10 @@ func (s *Service) run(ctx context.Context, key admitFlightKey, f *admitFlight, w
 	case kind == llm.SpendLimited:
 		s.logger.WarnContext(ctx, WaitsForSpend, logging.Attr.LogErr(err))
 		o = outcome{failed: answerPending(spendRetry)}
+	case errors.Is(err, database.ErrNotTruncated):
+		// an erasing finish, or a replay's checkpoint, committed and did not truncate the WAL: the retry runs it again
+		s.logger.ErrorContext(ctx, NotScrubbed, logging.Attr.LogErrClass(err))
+		o = outcome{failed: answerPending(pendingRetry)}
 	default:
 		s.logger.ErrorContext(ctx, NotProcessed, logging.Attr.LogErrClass(err))
 		o = outcome{failed: answerPending(pendingRetry)}
@@ -122,7 +128,8 @@ func (s *Service) runWindow(ctx context.Context, w work, g authz.Grant) (outcome
 		return outcome{}, err
 	}
 	if len(edited) > 0 {
-		inv := suggest.Invalidation{Chat: suggest.Chat{Owner: w.Tenant, Key: w.ChatKey}, Memories: true}
+		inv := suggest.Invalidation{Chat: suggest.Chat{Owner: w.Tenant, Key: w.ChatKey}, Memories: true,
+			Messages: listRevised(fresh)}
 		if err := s.runInvalidation(ctx, inv, true, func() error {
 			return f.Write(ctx, func(tx *sql.Tx) error {
 				return invalidateMemories(ctx, tenantdb.New(tx), edited)
@@ -142,8 +149,7 @@ func (s *Service) runWindow(ctx context.Context, w work, g authz.Grant) (outcome
 	// A window answered from its receipt may be the retry of a run whose finish committed and whose checkpoint did not
 	// (security condition 1), so it checkpoints control.db before it answers.
 	if err := s.control.Checkpoint(ctx); err != nil {
-		s.logger.ErrorContext(ctx, NotScrubbed, logging.Attr.LogErrClass(err))
-		return outcome{}, err
+		return outcome{}, fmt.Errorf("%w: %w", database.ErrNotTruncated, err)
 	}
 	return o, nil
 }
@@ -155,8 +161,8 @@ func (s *Service) runWindow(ctx context.Context, w work, g authz.Grant) (outcome
 // window drops it, or the window commits first and the delete then deletes it (RFC §7.3), since the file's one writer
 // orders the two. A Remember's receipt replaces its earlier run's, every memory of which was deleted. The tenant
 // transaction runs inside an invalidation (runInvalidation), decided from the pipeline's result so none spans a model
-// call: of the chat's memories when the window supersedes one or is an edit, of each message of an edit as a target,
-// and of each flagged message a message replies to.
+// call: of the chat's memories when the window supersedes one or is an edit window, of each message carrying a later
+// revision as a target, whatever the window's kind, and of each flagged message a message replies to.
 func (s *Service) makeMemories(ctx context.Context, f *database.File, w work, g authz.Grant, fresh []ingest.Message) (
 	outcome, error,
 ) {
@@ -178,16 +184,15 @@ func (s *Service) makeMemories(ctx context.Context, f *database.File, w work, g 
 		messages: int64(len(fresh))}
 	edit := w.kind == apiv1.WindowKind_WINDOW_KIND_EDIT
 	supersedes := slices.ContainsFunc(result.Memories, func(m ingest.Memory) bool { return len(m.Supersedes) > 0 })
-	inv := suggest.Invalidation{Chat: suggest.Chat{Owner: w.Tenant, Key: w.ChatKey}, Memories: edit || supersedes}
+	inv := suggest.Invalidation{Chat: suggest.Chat{Owner: w.Tenant, Key: w.ChatKey}, Memories: edit || supersedes,
+		Messages: listRevised(fresh)}
 	for _, m := range fresh {
-		if edit {
-			inv.Messages = append(inv.Messages, m.ID)
-		}
 		if m.ReplyTo != "" {
 			inv.Replies = append(inv.Replies, m.ReplyTo)
 		}
 	}
-	err := s.runInvalidation(ctx, inv, edit, func() error {
+	// an edit window, or a target's edit in any window, erases the options written from the old words
+	err := s.runInvalidation(ctx, inv, edit || len(inv.Messages) > 0, func() error {
 		return f.Write(ctx, func(tx *sql.Tx) error {
 			q := tenantdb.New(tx)
 			kept, err := filterUndeleted(ctx, q, w.ChatKey, result.Memories)
@@ -415,6 +420,18 @@ func listEditedMemories(ctx context.Context, q *tenantdb.Queries, chat string, f
 		}
 	}
 	return stale, nil
+}
+
+// listRevised returns the ids of fresh's messages that carry a revision: each an edit (ME-3), which a live window
+// carries as often as an edit window does, and whose options were written from the old words.
+func listRevised(fresh []ingest.Message) []string {
+	var revised []string
+	for _, m := range fresh {
+		if m.Revision != "" {
+			revised = append(revised, m.ID)
+		}
+	}
+	return revised
 }
 
 // isEarlier reports whether revision a of a message is earlier than b. A revision is the time of the message's last
