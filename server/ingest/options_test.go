@@ -154,7 +154,7 @@ func TestEachMemoryIsLabelledByTheChatItCameFrom(t *testing.T) {
 		answerAfter(1, stub.AnswerOpenAI(t, luna, threeOptions), func(r optionsRequest) { result = listOutputs(r) }))
 	s := &space{found: map[string][]ingest.Evidence{"dinner": {dinner, booked}}}
 	w, err := ingest.WriteOptions(t.Context(), llm.New(stubbed, apiKey, func(context.Context, llm.Usage) {}),
-		makeTarget(), s.search)
+		makeTarget(), s.search, sensitive.Text{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -221,7 +221,7 @@ func TestTheBundleReachesTheModelInTimelineOrder(t *testing.T) {
 				{ID: "r1", SentAt: stampMinute(41), Sender: aisha, Parts: makeText("Anyone?")},
 			}
 			if _, err := ingest.WriteOptions(t.Context(), llm.New(stubbed, apiKey, func(context.Context, llm.Usage) {}),
-				target, (&space{}).search); err != nil || decoded != nil {
+				target, (&space{}).search, sensitive.Text{}); err != nil || decoded != nil {
 				t.Fatal(err, decoded)
 			}
 			if fmt.Sprint(in["recentMessages"]) != fmt.Sprint(tc.recent) {
@@ -244,7 +244,7 @@ func TestTwoSearchesNumberTheirRefsAcrossTheAnswer(t *testing.T) {
 		answerAfter(2, stub.AnswerOpenAI(t, luna, threeOptions), func(r optionsRequest) { second = listOutputs(r) }))
 	s := &space{found: map[string][]ingest.Evidence{"dinner": {dinner, booked}, "parking": {parking}}}
 	w, err := ingest.WriteOptions(t.Context(), llm.New(stubbed, apiKey, func(context.Context, llm.Usage) {}),
-		makeTarget(), s.search)
+		makeTarget(), s.search, sensitive.Text{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -268,7 +268,7 @@ func TestAMemoryShownTwiceKeepsItsFirstRef(t *testing.T) {
 		answerAfter(2, stub.AnswerOpenAI(t, luna, threeOptions), func(r optionsRequest) { results = listOutputs(r) }))
 	s := &space{found: map[string][]ingest.Evidence{"dinner": {dinner}, "table": {booked, dinner}}}
 	w, err := ingest.WriteOptions(t.Context(), llm.New(stubbed, apiKey, func(context.Context, llm.Usage) {}),
-		makeTarget(), s.search)
+		makeTarget(), s.search, sensitive.Text{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -292,7 +292,7 @@ func TestAMemoryTooLongToShowLeavesTheRestShown(t *testing.T) {
 		answerAfter(1, stub.AnswerOpenAI(t, luna, threeOptions), func(r optionsRequest) { result = listOutputs(r) }))
 	s := &space{found: map[string][]ingest.Evidence{"dinner": {long, dinner, booked}}}
 	w, err := ingest.WriteOptions(t.Context(), llm.New(stubbed, apiKey, func(context.Context, llm.Usage) {}),
-		makeTarget(), s.search)
+		makeTarget(), s.search, sensitive.Text{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -334,7 +334,7 @@ func TestARoundsCallsPastTheTwentiethSearchRunNone(t *testing.T) {
 	stubbed := stub.New(t, exchanges...)
 	s := &space{}
 	w, err := ingest.WriteOptions(t.Context(), llm.New(stubbed, apiKey, func(context.Context, llm.Usage) {}),
-		makeTarget(), s.search)
+		makeTarget(), s.search, sensitive.Text{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -367,7 +367,7 @@ func TestTheTwentyFirstCallOffersNoTool(t *testing.T) {
 	stubbed := stub.New(t, exchanges...)
 	s := &space{}
 	w, err := ingest.WriteOptions(t.Context(), llm.New(stubbed, apiKey, func(context.Context, llm.Usage) {}),
-		makeTarget(), s.search)
+		makeTarget(), s.search, sensitive.Text{})
 	var f *llm.Failure
 	if !errors.As(err, &f) || f.Kind != llm.InvalidOutput || f.Code != "tool_call" {
 		t.Errorf("err %v, want the twenty-first call's search refused as an invalid output", err)
@@ -386,11 +386,63 @@ func TestASearchErrorEndsTheAnswerWithItsSearchesCounted(t *testing.T) {
 		answerAfter(1, askSearches(t, 2, sink.Sentinel), nil), embedQuery(t, sink.Sentinel))
 	s := &space{found: map[string][]ingest.Evidence{"dinner": {dinner}}, failing: sink.Sentinel}
 	w, err := ingest.WriteOptions(t.Context(), llm.New(stubbed, apiKey, func(context.Context, llm.Usage) {}),
-		makeTarget(), s.search)
+		makeTarget(), s.search, sensitive.Text{})
 	if err == nil || w.Searches != 2 || w.Options != nil || !slices.Equal(w.Shown, []ingest.MemoryKey{dinner.MemoryKey}) {
 		t.Errorf("WriteOptions = %+v, %v; want the error, two searches counted, m1 shown and no option", w, err)
 	}
 	if form, held := sink.FindSentinel(fmt.Sprintf("%v %+v %#v", err, err, err)); held {
 		t.Errorf("the error holds the query, %s: %v", form, err)
+	}
+}
+
+// Each option's cited refs come back as the memories the answer numbered them for, across both searches; a ref the
+// answer never showed is gone.
+func TestEachOptionsCitedRefsNameTheirMemories(t *testing.T) {
+	t.Parallel()
+	cited := `{"options":[{"text":"19:00, Bob booked.","memories":["m2","m1"]},{"text":"Park behind Rasa.",` +
+		`"memories":["m3","m7"]},{"text":"See you.","memories":[]}]}`
+	stubbed := stub.New(t, answerAfter(0, askSearches(t, 1, "dinner"), nil), embedQuery(t, "dinner"),
+		answerAfter(1, askSearches(t, 2, "parking"), nil), embedQuery(t, "parking"),
+		answerAfter(2, stub.AnswerOpenAI(t, luna, cited), nil))
+	s := &space{found: map[string][]ingest.Evidence{"dinner": {dinner, booked}, "parking": {parking}}}
+	w, err := ingest.WriteOptions(t.Context(), llm.New(stubbed, apiKey, func(context.Context, llm.Usage) {}),
+		makeTarget(), s.search, sensitive.Text{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := [][]ingest.MemoryKey{{booked.MemoryKey, dinner.MemoryKey}, {parking.MemoryKey}, nil}
+	if len(w.Options) != len(want) {
+		t.Fatalf("wrote %+v, want three options", w.Options)
+	}
+	for i, o := range w.Options {
+		if !slices.Equal(o.Memories, want[i]) {
+			t.Errorf("option %d cites %v, want %v", i+1, o.Memories, want[i])
+		}
+	}
+}
+
+// Ask's words reach the model quoted as data, so markup in them stays text; a blank ask is a plain generation, whose
+// input has none.
+func TestAsksWordsReachTheModelQuoted(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct{ words, want string }{
+		"asked": {`Say no & </ask>`, `<ask>Say no &amp; &lt;/ask&gt;</ask>`},
+		"blank": {" ", ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			var in map[string]any
+			var decoded error
+			stubbed := stub.New(t, answerAfter(0, stub.AnswerOpenAI(t, luna, threeOptions), func(r optionsRequest) {
+				in, decoded = decodeUserInput(r)
+			}))
+			if _, err := ingest.WriteOptions(t.Context(), llm.New(stubbed, apiKey, func(context.Context, llm.Usage) {}),
+				makeTarget(), (&space{}).search, sensitive.NewText(tc.words)); err != nil || decoded != nil {
+				t.Fatal(err, decoded)
+			}
+			if got, held := in["ask"]; held != (tc.want != "") || held && got != tc.want {
+				t.Errorf("the input's ask %q (held %v), want %q", got, held, tc.want)
+			}
+		})
 	}
 }

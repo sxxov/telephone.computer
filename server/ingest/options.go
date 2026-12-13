@@ -5,6 +5,7 @@ import (
 	"strconv"
 
 	"telephone.computer/server/llm"
+	"telephone.computer/shared/sensitive"
 )
 
 // Writing a target's reply options (RFC §7.5, "Space memories"), ported from v1's server/common/suggest/generate.ts:
@@ -16,19 +17,31 @@ import (
 // WrittenOptions is what an answer wrote: its options, every memory it showed the model, cited or not, in the order
 // its refs number them, and how many searches it ran, which count one message each (BI-4).
 type WrittenOptions struct {
-	Options  []llm.ReplyOption
+	Options  []WrittenOption
 	Shown    []MemoryKey
 	Searches int
 }
 
-// WriteOptions writes t's reply options. Each call offers the model search_memories until the answer has run
-// searchesMax searches; each search embeds the model's query and asks search with it, and its memories go back to the
-// model numbered across the answer. A round's searches past the last are answered that they are spent, and the call
-// after offers none, so an answer makes at most searchesMax+1 calls and ends in options. A failed call or search ends
-// the answer with its error, still returning the searches it ran, which count, and the memories they showed, but no
-// option.
-func WriteOptions(ctx context.Context, models *llm.Gateway, t Target, search SearchFn) (WrittenOptions, error) {
+// WrittenOption is one option: the model's text, and the memories it cites, each one the answer showed, which an
+// option's memory ids name (SU-3) and the Sources sheet reads.
+type WrittenOption struct {
+	Text     string
+	Memories []MemoryKey
+}
+
+// WriteOptions writes t's reply options, as ask asks when it is not blank (C104's Ask), or as a plain generation. Each
+// call offers the model search_memories until the answer has run searchesMax searches; each search embeds the model's
+// query and asks search with it, and its memories go back to the model numbered across the answer. A round's searches
+// past the last are answered that they are spent, and the call after offers none, so an answer makes at most
+// searchesMax+1 calls and ends in options. A failed call or search ends the answer with its error, still returning the
+// searches it ran, which count, and the memories they showed, but no option.
+func WriteOptions(ctx context.Context, models *llm.Gateway, t Target, search SearchFn, ask sensitive.Text) (
+	WrittenOptions, error,
+) {
 	input := quoteTarget(t)
+	if !isBlankText(ask) {
+		input.Ask = renderAsk(ask)
+	}
 	var w WrittenOptions
 	refs := map[MemoryKey]string{}
 	for n := 1; ; n++ {
@@ -41,7 +54,7 @@ func WriteOptions(ctx context.Context, models *llm.Gateway, t Target, search Sea
 			return w, err
 		}
 		if len(answer.Searches) == 0 {
-			w.Options = answer.Options
+			w.Options = mapCitedRefs(answer.Options, refs)
 			return w, nil
 		}
 		round := llm.SearchRound{Calls: answer.Searches}
@@ -59,4 +72,21 @@ func WriteOptions(ctx context.Context, models *llm.Gateway, t Target, search Sea
 		}
 		input.Rounds = append(input.Rounds, round)
 	}
+}
+
+// mapCitedRefs names each option's cited refs by the memories refs numbered them for: the gateway admitted only refs
+// the answer showed, so each has its memory.
+func mapCitedRefs(options []llm.ReplyOption, refs map[MemoryKey]string) []WrittenOption {
+	keys := make(map[string]MemoryKey, len(refs))
+	for key, ref := range refs {
+		keys[ref] = key
+	}
+	out := make([]WrittenOption, len(options))
+	for i, o := range options {
+		out[i].Text = o.Text
+		for _, ref := range o.Memories {
+			out[i].Memories = append(out[i].Memories, keys[ref])
+		}
+	}
+	return out
 }
