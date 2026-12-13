@@ -4,12 +4,12 @@ import (
 	"context"
 	_ "embed" // the judge's prompt is compiled in
 	"errors"
-	"math"
 	"regexp"
 	"slices"
 	"strings"
 
 	"telephone.computer/server/llm"
+	"telephone.computer/server/vector"
 	"telephone.computer/shared/sensitive"
 	"telephone.computer/shared/window"
 )
@@ -178,7 +178,8 @@ func gradeSuggestion(c *suggestionCase, options []llm.ReplyOption, kind llm.Fail
 	if c.Expect.Uses != nil {
 		name := "context_used"
 		if c.isContextBeyondBundle() {
-			grades[name], name = skipGate("beyond_bundle"), "context_beyond_bundle"
+			grades["context_used"] = skipGate("beyond_bundle")
+			name = "context_beyond_bundle"
 		}
 		grades[name] = mark(c.Expect.Uses, "context_unused")
 	}
@@ -233,7 +234,7 @@ func searchMemories(ctx context.Context, models *llm.Gateway, call llm.Call, tar
 	if err != nil {
 		return nil, failGate(string(llm.ReadFailureKind(err)))
 	}
-	ranked := rankMemories(vectors[0], vectors[1:], s.K)
+	ranked := vector.RankNearest(vectors[0], vectors[1:], s.K)
 	shown := make([]string, len(ranked))
 	for i, index := range ranked {
 		shown[i] = s.Memories[index]
@@ -242,35 +243,6 @@ func searchMemories(ctx context.Context, models *llm.Gateway, call llm.Call, tar
 		return shown, failGate("not_retrieved")
 	}
 	return shown, gatePass
-}
-
-// rankMemories returns the indexes of the k vectors closest to query by cosine, best first, a tie to the earlier.
-func rankMemories(query []float32, vectors [][]float32, k int) []int {
-	indexes := make([]int, len(vectors))
-	scores := make([]float64, len(vectors))
-	for i, v := range vectors {
-		indexes[i], scores[i] = i, measureCosine(query, v)
-	}
-	slices.SortStableFunc(indexes, func(a, b int) int {
-		switch {
-		case scores[a] > scores[b]:
-			return -1
-		case scores[a] < scores[b]:
-			return 1
-		}
-		return a - b
-	})
-	return indexes[:min(k, len(indexes))]
-}
-
-func measureCosine(a, b []float32) float64 {
-	var dot, normA, normB float64
-	for i := range a {
-		dot += float64(a[i]) * float64(b[i])
-		normA += float64(a[i]) * float64(a[i])
-		normB += float64(b[i]) * float64(b[i])
-	}
-	return dot / math.Sqrt(normA*normB)
 }
 
 // judgeOutcome is the judge's call: its scores when kind is llm.OK. The zero value is a call never made.

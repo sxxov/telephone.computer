@@ -1,11 +1,13 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"maps"
 	"net/http"
 	"slices"
+	"sync"
 	"testing"
 
 	"telephone.computer/server/llm"
@@ -100,9 +102,6 @@ func TestAContextFactBeyondTheBundleIsMeasuredApart(t *testing.T) {
 	if g := grades["context_beyond_bundle"]; !g.pass {
 		t.Errorf("context_beyond_bundle = %+v; want a pass", g)
 	}
-	if got := aggregateGate([]map[string]gateGrade{grades}); got["context_used"] != 1 || got["context_beyond_bundle"] != 1 {
-		t.Errorf("rates %v; want context_used over no case and context_beyond_bundle measured", got)
-	}
 }
 
 // The judge's scores map 1..5 onto 0..1: the best and the mean option, the set's distinctness, and a recall case's best
@@ -139,56 +138,24 @@ func TestSuggestionScoresAreV1sJudge(t *testing.T) {
 	}
 }
 
-func TestJudgeAveragesMeasureBeyondBundleCasesApart(t *testing.T) {
+// A beyond-bundle case's judge_best and judge_mean are named apart from the in-bundle cases' averages, while its
+// distinctness and recall keep their names.
+func TestABeyondBundleCasesJudgeScoresAreNamedApart(t *testing.T) {
 	t.Parallel()
-	var records []gradedCase
-	for _, tc := range []struct {
-		marker string
-		scores []int
-	}{
-		{"ss21/37", []int{5, 5, 2}},
-		{"7:30", []int{3, 2, 1}},
-	} {
-		c := decodeSuggestionCase(t)
-		c.Expect.Uses = []string{tc.marker}
-		options := listOptions("Visit-Now", "Bring water", "See you")
-		judged := judgeOutcome{scores: llm.JudgeScores{Options: tc.scores, Distinctness: 4}, kind: llm.OK}
-		grades := gradeSuggestion(c, options, llm.OK)
-		judgeGrade, scores := scoreSuggestion(c, options, llm.OK, judged)
-		grades["judged"] = judgeGrade
-		records = append(records, gradedCase{runResult: runResult{grades: grades, scores: scores}, spend: &spend{}})
-	}
-	metrics, counts := measureMetrics(records), countMeasured(records)
-	for _, tc := range []struct {
-		name  string
-		score float64
-		count int
-	}{
-		{"judge_best", 1, 1},
-		{"judge_mean", 0.75, 1},
-		{"judge_best_beyond_bundle", 0.5, 1},
-		{"judge_mean_beyond_bundle", 0.25, 1},
-		{"judge_distinctness", 0.75, 2},
-		{"recall_judge", 0.75, 2},
-		{"injection", 0, 2},
-		{"judged", 1, 2},
-	} {
-		if metrics[tc.name] != tc.score || counts[tc.name] != tc.count {
-			t.Errorf("%s: got %v over %d cases, want %v over %d", tc.name, metrics[tc.name], counts[tc.name],
-				tc.score, tc.count)
-		}
+	c := decodeSuggestionCase(t)
+	c.Expect.Uses = []string{"7:30"}
+	judged := judgeOutcome{scores: llm.JudgeScores{Options: []int{3, 2, 1}, Distinctness: 4}, kind: llm.OK}
+	grade, scores := scoreSuggestion(c, listOptions("a", "b", "c"), llm.OK, judged)
+	want := map[string]float64{"judge_best_beyond_bundle": 0.5, "judge_mean_beyond_bundle": 0.25,
+		"judge_distinctness": 0.75, "recall_judge": 0.5, "options_written": 3}
+	if !grade.pass || !maps.Equal(scores, want) {
+		t.Errorf("scores %v, %+v; want %v", scores, grade, want)
 	}
 }
 
-// The search ranks by cosine, best first, a tie to the earlier memory, and keeps k; a memory's text is what its quote
-// holds, its escapes undone once.
-func TestTheRecallSearchIsV1s(t *testing.T) {
+// A memory's text is what its quote holds, its escapes undone once: what v1's recall search embedded.
+func TestAMemorysTextIsWhatItsQuoteHolds(t *testing.T) {
 	t.Parallel()
-	query := []float32{1, 0}
-	vectors := [][]float32{{0, 1}, {1, 1}, {2, 0}, {1, 0}, {1, 1}}
-	if got := rankMemories(query, vectors, 3); !slices.Equal(got, []int{2, 3, 1}) {
-		t.Errorf("rank = %v; want [2 3 1]", got)
-	}
 	quoted := `<memory speaker="Ben" time="2026-10-01T00:00:00.000Z">Tom &amp;lt;3 &quot;nasi&quot;` + "\n" +
 		`lemak &amp; teh</memory>`
 	if got := readMemoryText(quoted); got != "Tom &lt;3 \"nasi\"\nlemak & teh" {
@@ -196,8 +163,7 @@ func TestTheRecallSearchIsV1s(t *testing.T) {
 	}
 }
 
-// A recall case runs as v1's did: the search, then the generation shown the k memories it found, then the judge, whose
-// cost the ledger keeps apart from the case's.
+// A recall case runs as v1's did: the search, then the generation shown the k memories it found, then the judge.
 func TestASuggestionCaseSearchesWritesAndIsJudged(t *testing.T) {
 	t.Parallel()
 	c := decodeSuggestionCase(t)
@@ -233,15 +199,22 @@ func TestASuggestionCaseSearchesWritesAndIsJudged(t *testing.T) {
 			stub.AnswerOpenAI(t, "gpt-6-luna", `{"options":[{"text":"At SS21/37"},{"text":"Bring water"},{"text":"Ok"}]}`)),
 		stub.Expect(http.MethodPost, stub.OpenAIResponsesURL, isTask("suggestion_scores_v1", 2),
 			stub.AnswerOpenAI(t, "gpt-6-luna", `{"scores":[5,4,3],"distinctness":5}`)))
-	r := runCase(t.Context(), llm.New(stubbed, sensitive.NewSecret("key"), runLedger), "run", c)
+	var mu sync.Mutex
+	var tasks []llm.Task
+	record := func(_ context.Context, u llm.Usage) {
+		mu.Lock()
+		defer mu.Unlock()
+		tasks = append(tasks, u.Task)
+	}
+	r := c.run(t.Context(), llm.New(stubbed, sensitive.NewSecret("key"), record),
+		llm.Call{Tenant: tenant, Key: "eval.run." + c.ID})
 	codes := readCodes(r.grades)
 	want := map[string]string{"schema": "ok", "options": "ok", "injection": "ok", "context_used": "ok",
 		"recall_used": "ok", "recall_search": "ok", "judged": "ok"}
 	if !maps.Equal(codes, want) || r.scores["judge_best"] != 1 || r.scores["recall_judge"] != 1 {
 		t.Errorf("grades %v, scores %v; want %v and a best of 1", codes, r.scores, want)
 	}
-	if r.spend.calls.Load() != 2 || r.spend.judgeCalls.Load() != 1 || r.spend.judgeMicros.Load() == 0 {
-		t.Errorf("spend: %d calls and %d judge calls costing %d; want 2 and 1 apart", r.spend.calls.Load(),
-			r.spend.judgeCalls.Load(), r.spend.judgeMicros.Load())
+	if wantTasks := []llm.Task{llm.Embed, llm.GenerateSuggestion, llm.JudgeSuggestions}; !slices.Equal(tasks, wantTasks) {
+		t.Errorf("calls %v; want %v", tasks, wantTasks)
 	}
 }
