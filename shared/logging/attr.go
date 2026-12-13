@@ -145,6 +145,11 @@ func (Attrs) LogApplied(n int) slog.Attr { return buildAttr("applied", slog.IntV
 // LogEnded logs a count of grants with no end that were ended.
 func (Attrs) LogEnded(n int) slog.Attr { return buildAttr("ended", slog.IntValue(n), unreported) }
 
+// LogCleared logs a count of in-flight marks cleared, such as the suggestion cache's invalidations a boot finished.
+func (Attrs) LogCleared(n int64) slog.Attr {
+	return buildAttr("cleared", slog.Int64Value(n), unreported)
+}
+
 // LogKind logs a deferred row's kind (server.v1's DeferredKind, which shared/ cannot import), by its enum name as
 // its generated String gives it.
 func (Attrs) LogKind(kind interface {

@@ -75,6 +75,15 @@ func Run(ctx context.Context, cfg config.Config, logger *slog.Logger, ready func
 	if _, err := suggest.Expire(ctx, data.Control, restoredAt); err != nil {
 		return err
 	}
+	// Every invalidation an interrupted process left in flight ends as its own finish would have, and control.db is
+	// checkpointed, before the ticker's erasures move epochs and before anything serves (RFC §7.6).
+	cleared, err := suggest.FinishLeftInvalidations(ctx, data.Control)
+	if err != nil {
+		return err
+	}
+	if cleared > 0 {
+		logger.Info("invalidations finished", logging.Attr.LogCleared(cleared))
+	}
 	// Every erasure not finished runs again, from its first step: a restart or a restore may have cut it short.
 	if err := identity.RequeueErasure(ctx, data.Control, data.Unfinished, boot); err != nil {
 		return err
