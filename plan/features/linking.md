@@ -123,6 +123,23 @@ now links a second account by pairing code (6ad3027ed), which the two-account te
   IDs `[2, 1]` in link order. `ListAccounts` over those rows cannot fulfill the order specified by
   `AccountService.ObserveSyncStatus`. Decide where to persist link completion order and how to order existing
   accounts, or explicitly define the API's order as the read model's first observation.
+  Ruled (chief architect, 2026-12-14): the contract stays "in the order the accounts were linked", and `account.id`
+  is that order. No column and no schema change: a `linked_at` would be a second ordering source beside the id.
+  - A link records its account when its connector completes it. `linkRun.run`'s `completed` branch writes the row
+    first, through the Matrix side's live-account rule: `readLiveAccount`, exported from `core/bridge` by the rule of
+    two. A login bridgev2 has deleted meanwhile, as an unlink just after Complete deletes it, writes nothing, so no
+    erased account comes back. The `unlinking` branch writes nothing.
+  - `ReadAccount` answers an existing row's id, so a network write that came first keeps its row. Links that do not
+    overlap number in link order, whatever order bridgev2's status queues drain in. Two links that complete together
+    number in the order the core recorded them, the only order there is. `ListAccounts` orders by `id`.
+  - A row with no bridge state yet reads `CONNECTING` (the mapping's "the rest"), as a row the network wrote first
+    always could. A relink in place keeps its row and its place; a new link of an account once unlinked comes last.
+  - Legacy: none. No v3 `core.sqlite` holds a real account: test data is disposable, and the owner re-pairs at
+    cutover (D14). Existing rows keep their id order, with no backfill.
+  - The failing probe is kept beside the hand-off (`docs/scratch/dispatch/handoff/V2-177.probe_test.go`). It becomes
+    the L1 test: two links complete, their reports arrive reversed, and the rows read in link order.
+  - `app-lifecycle`'s V2-507 edits the same `completed` branch (its report to the lifecycle). Whichever lands second
+    converts the other.
 
 **Linking**
 - **A person cannot link at all.**
