@@ -29,11 +29,12 @@ type WrittenOption struct {
 	Memories []MemoryKey
 }
 
-// WriteOptions writes t's reply options, as ask asks when it is not blank (C104's Ask), or as a plain generation. Each
-// call offers the model search_memories until the answer has run searchesMax searches; each search embeds the model's
-// query and asks search with it, and its memories go back to the model numbered across the answer. A round's searches
-// past the last are answered that they are spent, and the call after offers none, so an answer makes at most
-// searchesMax+1 calls and ends in options. A failed call or search ends the answer with its error, still returning the
+// WriteOptions writes t's reply options, as ask asks when it is not blank (C104's Ask), or as a plain generation. The
+// first call requires the model to search, so the Space's memories reach every answer; each later call offers
+// search_memories until the answer has run searchesMax searches. Each search embeds the model's query and asks search
+// with it, and its memories go back to the model numbered across the answer. A round's searches past the last are
+// answered that they are spent, and the call after offers none, so an answer makes 2 to searchesMax+1 calls and ends
+// in options. A failed call or search ends the answer with its error, still returning the
 // searches it ran, which count, and the memories they showed, but no option.
 func WriteOptions(ctx context.Context, models *llm.Gateway, t Target, search SearchFn, ask sensitive.Text) (
 	WrittenOptions, error,
@@ -45,9 +46,13 @@ func WriteOptions(ctx context.Context, models *llm.Gateway, t Target, search Sea
 	var w WrittenOptions
 	refs := map[MemoryKey]string{}
 	for n := 1; ; n++ {
-		input.Search = llm.SearchOffered
-		if w.Searches == searchesMax {
+		switch {
+		case n == 1:
+			input.Search = llm.SearchRequired
+		case w.Searches == searchesMax:
 			input.Search = llm.SearchSpent
+		default:
+			input.Search = llm.SearchOffered
 		}
 		answer, err := models.WriteReplyOptions(ctx, identifyCall(t.Tenant, t.Key, "options."+strconv.Itoa(n)), input)
 		if err != nil {

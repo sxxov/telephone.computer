@@ -1063,7 +1063,8 @@ It cost a great deal, measured:
   loss for Ask, the bundle grows, or a "need more context" answer lets the device send a second, larger request. No
   socket comes back.
 - **Space memories.** While writing options or answering Ask, the model searches the Space's memories on the server
-  through one tool, `search_memories(query)`, as often as it needs (SU-4). The device is asked nothing more.
+  through one tool, `search_memories(query)`: an answer's first call must search, and later calls search as often as
+  the model needs (SU-4). The device is asked nothing more.
   - An answer starts with one control read: authz's paid decision, the Space's month, the target's flag and its
     `target_rev`, and the epoch of the chat the target was read from.
   - `server/ingest` runs the loop and embeds each query. Each search is one Space search, which decides its grant
@@ -1262,7 +1263,7 @@ That is about 48 methods, against 78 routes plus an internal worker API today.
 | --- | --- | --- |
 | Live window | ~25 control + ~5 tenant network round trips, 4 Fly API calls, up to 2 token mints, a VM boot; phone online throughout | 1 HTTPS request; ~4 local transactions; LLM calls only; the phone may sleep after acceptance |
 | Suggestion hit | 1 control round trip | 1 local read plus the validity check |
-| Suggestion miss or Ask | Enqueue, VM, ticket, WebSocket, HTTPS group search, commit | 1 request: 1 control read, then up to 20 searches (each 1 control read and N local file reads) between up to 21 LLM calls, then 1 conditional write |
+| Suggestion miss or Ask | Enqueue, VM, ticket, WebSocket, HTTPS group search, commit | 1 request: 1 control read, then 1 to 20 searches (each 1 control read and N local file reads) between 2 and 21 LLM calls, then 1 conditional write |
 | Memory import | 1 job per 64 windows; ~10 sequential round trips per window | 1 request per window; device-driven; up to 4 chats in parallel per tenant |
 | Idle | ~20 requests a second, plus a hot-row write every second per replica | One `deferred` query a minute |
 

@@ -99,6 +99,45 @@ func TestASearchingCallOffersOneBoundedTool(t *testing.T) {
 	}
 }
 
+// A call that requires the search lists the same one tool and has the model choose it: its answer is searches alone.
+func TestARequiredCallChoosesTheSearch(t *testing.T) {
+	t.Parallel()
+	stubbed := stub.New(t, expectRequest(stub.AnswerOpenAIFunctionCalls(t, "gpt-6-luna",
+		makeSearchCall("call_1", `{"query":"dinner time"}`)),
+		func(r sentRequest) error {
+			if r.ToolChoice != "required" || len(r.Tools) != 1 || r.Tools[0].Name != "search_memories" {
+				return fmt.Errorf("tools %+v, choice %q: want search_memories, required", r.Tools, r.ToolChoice)
+			}
+			return nil
+		}))
+	input := contentOptionsInput
+	input.Search = llm.SearchRequired
+	out, err := llm.New(stubbed, apiKey, (&ledger{}).record).WriteReplyOptions(t.Context(), call, input)
+	if err != nil || len(out.Searches) != 1 || out.Options != nil {
+		t.Errorf("WriteReplyOptions = %+v, %v; want one search and no options", out, err)
+	}
+}
+
+// A call that required a search but was answered with options is unusable, as a call answered off its tools is: the
+// options are dropped, since the memories never reached them.
+func TestARequiredSearchAnsweredWithOptionsIsUnusable(t *testing.T) {
+	t.Parallel()
+	var l ledger
+	stubbed := stub.New(t, expectRequest(stub.AnswerOpenAI(t, "gpt-6-luna", threeOptions),
+		func(sentRequest) error { return nil }))
+	input := contentOptionsInput
+	input.Search = llm.SearchRequired
+	out, err := llm.New(stubbed, apiKey, l.record).WriteReplyOptions(t.Context(), call, input)
+	var f *llm.Failure
+	if !errors.As(err, &f) || f.Kind != llm.InvalidOutput || !f.Retryable || f.Code != "tool_call" ||
+		out.Options != nil {
+		t.Errorf("WriteReplyOptions = %+v, %#v; want a retryable invalid output (tool_call)", out, err)
+	}
+	if len(l.records) != 1 || l.records[0].Outcome != llm.InvalidOutput {
+		t.Errorf("usage %+v, want one record of an invalid output", l.records)
+	}
+}
+
 // Each round goes back to the model as it happened: each search it asked for, then each one's result. A result lists
 // the memories it showed by ref, quoting a memory once, and names one an earlier search showed by its ref alone; a
 // search past the answer's last is answered that the searches are spent. A call whose searches are spent still lists

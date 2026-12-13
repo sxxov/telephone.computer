@@ -99,6 +99,13 @@ func askSearches(t *testing.T, first int, queries ...string) stub.Response {
 	return stub.AnswerOpenAIFunctionCalls(t, luna, calls...)
 }
 
+// answerAfterOneSearch answers an answer's required first call with one search, which shows nothing, and the call
+// after it with three options, handing the first call's request to seen.
+func answerAfterOneSearch(t *testing.T, seen func(optionsRequest)) []stub.Exchange {
+	return []stub.Exchange{answerAfter(0, askSearches(t, 1, "dinner"), seen), embedQuery(t, "dinner"),
+		answerAfter(1, stub.AnswerOpenAI(t, luna, threeOptions), nil)}
+}
+
 const threeOptions = `{"options":[{"text":"19:00.","memories":[]},{"text":"19:00, at Rasa.","memories":[]},` +
 	`{"text":"19:00. Coming?","memories":[]}]}`
 
@@ -211,9 +218,9 @@ func TestTheBundleReachesTheModelInTimelineOrder(t *testing.T) {
 			t.Parallel()
 			var in map[string]any
 			var decoded error
-			stubbed := stub.New(t, answerAfter(0, stub.AnswerOpenAI(t, luna, threeOptions), func(r optionsRequest) {
+			stubbed := stub.New(t, answerAfterOneSearch(t, func(r optionsRequest) {
 				in, decoded = decodeUserInput(r)
-			}))
+			})...)
 			target := makeTarget()
 			target.Context = tc.context
 			target.Replies = []ingest.Message{
@@ -351,6 +358,43 @@ func TestARoundsCallsPastTheTwentiethSearchRunNone(t *testing.T) {
 	}
 }
 
+// An answer's first call requires a search, so the Space's memories reach every answer, Ask's too; each later call
+// leaves the choice to the model.
+func TestOnlyTheFirstCallRequiresASearch(t *testing.T) {
+	t.Parallel()
+	for name, ask := range map[string]string{"a generation": "", "an ask": "Say yes"} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			var choices []string
+			record := func(r optionsRequest) { choices = append(choices, r.ToolChoice) }
+			stubbed := stub.New(t, answerAfter(0, askSearches(t, 1, "dinner"), record), embedQuery(t, "dinner"),
+				answerAfter(1, askSearches(t, 2, "Rasa"), record), embedQuery(t, "Rasa"),
+				answerAfter(2, stub.AnswerOpenAI(t, luna, threeOptions), record))
+			w, err := ingest.WriteOptions(t.Context(), llm.New(stubbed, apiKey, func(context.Context, llm.Usage) {}),
+				makeTarget(), (&space{}).search, sensitive.NewText(ask))
+			if want := []string{"required", "auto", "auto"}; err != nil || !slices.Equal(choices, want) ||
+				w.Searches != 2 || len(w.Options) != 3 {
+				t.Errorf("tool choices %q, WriteOptions = %+v, %v; want %q, two searches and three options", choices, w,
+					err, want)
+			}
+		})
+	}
+}
+
+// A first call answered with options, though it required a search, ends the answer unusable, with no option and no
+// search counted.
+func TestAFirstCallAnsweredWithoutSearchingIsUnusable(t *testing.T) {
+	t.Parallel()
+	stubbed := stub.New(t, answerAfter(0, stub.AnswerOpenAI(t, luna, threeOptions), nil))
+	w, err := ingest.WriteOptions(t.Context(), llm.New(stubbed, apiKey, func(context.Context, llm.Usage) {}),
+		makeTarget(), (&space{}).search, sensitive.Text{})
+	var f *llm.Failure
+	if !errors.As(err, &f) || f.Kind != llm.InvalidOutput || f.Code != "tool_call" || w.Options != nil ||
+		w.Searches != 0 {
+		t.Errorf("WriteOptions = %+v, %v; want an invalid output (tool_call), no option and no search", w, err)
+	}
+}
+
 // Every answer ends: after twenty searches, the twenty-first call offers no tool, and a model that calls it anyway
 // has answered unusably, which ends the answer with its twenty searches counted.
 func TestTheTwentyFirstCallOffersNoTool(t *testing.T) {
@@ -433,9 +477,9 @@ func TestAsksWordsReachTheModelQuoted(t *testing.T) {
 			t.Parallel()
 			var in map[string]any
 			var decoded error
-			stubbed := stub.New(t, answerAfter(0, stub.AnswerOpenAI(t, luna, threeOptions), func(r optionsRequest) {
+			stubbed := stub.New(t, answerAfterOneSearch(t, func(r optionsRequest) {
 				in, decoded = decodeUserInput(r)
-			}))
+			})...)
 			if _, err := ingest.WriteOptions(t.Context(), llm.New(stubbed, apiKey, func(context.Context, llm.Usage) {}),
 				makeTarget(), (&space{}).search, sensitive.NewText(tc.words)); err != nil || decoded != nil {
 				t.Fatal(err, decoded)

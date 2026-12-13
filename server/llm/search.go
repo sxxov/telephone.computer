@@ -28,6 +28,9 @@ const (
 	SearchNone SearchOffer = iota
 	// SearchOffered lets the model answer with searches instead of options.
 	SearchOffered
+	// SearchRequired has the model answer with searches alone, so the Space's memories reach every answer: an answer's
+	// first call, since a model left to choose often answered without searching (proposal 0047's amendment).
+	SearchRequired
 	// SearchSpent lists the tool, since earlier calls of the answer used it, but lets the model call it no more, so
 	// it answers options.
 	SearchSpent
@@ -155,7 +158,8 @@ type searchCallItem struct {
 }
 
 // readSearchCalls returns the searches an answer's output asks for, and whether it asks for any. An answer that calls
-// a function the call did not offer, or calls search_memories off its schema, is unusable.
+// a function the call did not offer, calls search_memories off its schema, or asks for no search when the call
+// required one, is unusable.
 func readSearchCalls(output []json.RawMessage, offer SearchOffer) ([]SearchCall, bool, error) {
 	var calls []SearchCall
 	for _, raw := range output {
@@ -167,10 +171,13 @@ func readSearchCalls(output []json.RawMessage, offer SearchOffer) ([]SearchCall,
 			continue
 		}
 		c, ok := parseSearchCall(item)
-		if offer != SearchOffered || !ok {
+		if offer != SearchOffered && offer != SearchRequired || !ok {
 			return nil, false, buildFailure(InvalidOutput, true, "tool_call")
 		}
 		calls = append(calls, c)
+	}
+	if offer == SearchRequired && len(calls) == 0 {
+		return nil, false, buildFailure(InvalidOutput, true, "tool_call")
 	}
 	return calls, len(calls) > 0, nil
 }

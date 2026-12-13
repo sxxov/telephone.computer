@@ -76,6 +76,8 @@ func (g *Gateway) askResponse(ctx context.Context, call Call, task Task, instruc
 	switch offer {
 	case SearchOffered:
 		request.Tools, request.ToolChoice = buildSearchTools(), "auto"
+	case SearchRequired:
+		request.Tools, request.ToolChoice = buildSearchTools(), "required"
 	case SearchSpent:
 		request.Tools, request.ToolChoice = buildSearchTools(), "none"
 	case SearchNone:

@@ -292,7 +292,12 @@ func TestEachCasesBundleReachesTheModelAsItsDatasetQuotesIt(t *testing.T) {
 				return fmt.Errorf("case %s's bundle reached the model changed", c.ID)
 			}
 			return nil
-		}, stub.AnswerOpenAI(t, "gpt-6-luna", `{"options":[{"text":"Ok","memories":[]}]}`)))
+		}, stub.AnswerOpenAIFunctionCalls(t, "gpt-6-luna",
+			stub.OpenAIFunctionCall{ID: "c1", Name: "search_memories", Arguments: `{"query":"a"}`})),
+			stub.Expect(http.MethodPost, stub.OpenAIEmbeddingsURL, func(http.Header, []byte) error { return nil },
+				stub.AnswerOpenAIEmbeddings(t, "text-embedding-3-small", 1, llm.EmbedDims)),
+			answerOpenAIRequest("reply_suggestion_options_v1", 1, 0,
+				stub.AnswerOpenAI(t, "gpt-6-luna", `{"options":[{"text":"Ok","memories":[]}]}`)))
 		_, err := ingest.WriteOptions(t.Context(), llm.New(stubbed, sensitive.NewSecret("key"),
 			func(context.Context, llm.Usage) {}), c.buildTarget(llm.Call{Tenant: tenant, Key: c.ID}),
 			(&memoryPool{}).search, sensitive.Text{})
