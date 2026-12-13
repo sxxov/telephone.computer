@@ -143,10 +143,10 @@ the carried patches below.
   `ServeGroupRemoved` of a contact reaches `syncParticipants`. So the member rows are proved over those two in
   `core/networks/whatsapp`, not in the pairing-history replay, which keeps its 24 DMs and asserts nothing about
   members. A group in a recording (slice 30, V2-425) proves them again when it lands; the group-info query stays
-  slice 28's, for a group first seen through a member's message. Read for the roster: with no double puppet,
-  bridgev2's `getIntentAndUserMXIDFor` states the account's member as both the user and the account's own ghost
-  (`max_member_sync` stays upstream's -1, so every member is stated). The user's membership stays on `chat`;
-  the own ghost is a row marked as the account's, so slice 12 counts only the others. For `media-and-chat-info`'s
+  slice 28's, for a group first seen through a member's message. Read for the roster (corrected by the ruling below):
+  the core has a double puppet, so bridgev2's `getIntentAndUserMXIDFor` states the account's member as the user
+  alone (`max_member_sync` stays upstream's -1, so every member is stated). The user's membership stays on `chat`,
+  every row is another member, and slice 12 counts every row. For `media-and-chat-info`'s
   owner: its slice 14 and V2-313 still say "Must not change: `GetPowerLevels`' empty answer", which V2-485 ended.
 - **Slice 10's own-ghost row never comes: the core has a double puppet** (V2-255, mautrix-engineer, 2026-12-12). The
   answer above reads the roster "with no double puppet", but `Connector.NewUserIntent` (`core/bridge/bridge.go`)
@@ -161,6 +161,19 @@ the carried patches below.
   To rule: (a) drop `own` (V2-257 counts every row; the account's role is `chat.own_level`), or (b) keep it as a
   guard for a network whose own member misses `IsFromMe`. I lean to (a). Either way the ticket's "Who is a row"
   note and the 2026-12-11 answer above carry the false premise, and slice 12 (V2-257) should count every row.
+  Ruled (chief architect, 2026-12-14, standing in for this file's owner): (a), drop `own`.
+  - The double puppet is the core's design (`NewUserIntent`), so bridgev2 states the account as the user alone, and
+    the user's membership and level live on `chat` (`own_level`). Every `chat_member` row is another member, and
+    V2-257 counts every row.
+  - (b) would keep a column that is always false, for a connector that misses `IsFromMe` on its own member. That
+    would be an upstream bug, fixed upstream, never guarded here.
+  - `TestAWhatsAppGroupKeepsItsMembersAndTheirRoles` pins it. If the own ghost ever came back as a row, the group
+    would have three rows, not two, and the test would fail.
+  - Drop the column, its sqlc override, the `IsThisUser` call and the `login` parameter it needs. Keep `findChatLogin`
+    only if a gone login must still write no member.
+  - The branch's migration is `0019_chat_member.sql`, but main is at `0024`, so it takes the next free number when it
+    rebases.
+  - Slice 10 below and V2-255's Done-when now say two rows, then one.
 - **The first read in this app turned only the last few seconds blue.** Shipped (V2-68, a9fe55161): mautrix-go 0004
   moves `user_portal.last_read`, forward only, on the user's own remote read, a backfill's `ReadUpTo` (also before the
   batch) and a backfill sent `MarkRead`; mautrix-whatsapp 0010 answers a position before the batch when more are
@@ -537,14 +550,15 @@ log, the memory windows or a recording); every other slice runs on the small mod
   - Membership reaches ours (read at V2-255's start): with `AutoJoinInvites`, `createMatrixRoom` hands `CreateRoom`
     the roster in `BeeperInitialMembers` and `Invite` and the levels in `PowerLevelOverride`; later changes come
     through `syncParticipants` as `SendState` of `m.room.member` and `m.room.power_levels`.
-  - A `chat_member` table (chat, person, role, joined, own), ids and roles only, written from those; a member's role
-    follows the same `m.room.power_levels` write that stores the room's levels on `chat` (V2-485), in one
-    transaction. The user is never a row (its membership stays on `chat`); the account's own ghost, which bridgev2
-    states beside the user, is a row marked as the account's (the login's `IsThisUser`). `GetMembers` answers the
-    user's membership from `chat`, as now, plus each row; `GetMemberInfo` answers one member from the table.
+  - A `chat_member` table (chat, person, level), a row for each member who has joined, ids and levels only, written
+    from those; a member's level follows the same `m.room.power_levels` write that stores the room's levels on `chat`
+    (V2-485), in one transaction. The user is never a row (its membership and level stay on `chat`). The core's
+    double puppet means bridgev2 states the account as the user alone, so every row is another member (the chief
+    architect's ruling, 2026-12-14). `GetMembers` answers the user's membership from `chat`, as now, plus each row;
+    `GetMemberInfo` answers one member from the table.
   - Done when an L1 test adds and removes a member and the table matches, and over the fake in
     `core/networks/whatsapp`, a group made by `ServeGroupCreated` (the account and two contacts, one an admin) has
-    three rows, the account's own ghost marked, with their roles, and `ServeGroupRemoved` of a contact leaves two.
+    two rows, the contacts with their roles, the account on `chat`; `ServeGroupRemoved` of a contact leaves one.
     The pairing-history replay holds no group. The connector test stays in the network's package until a core RPC
     serves members, as slice 13's first-read case stays until slice 36; slice 28's flow takes it over.
   - Must not change: `AutoJoinInvites`; V2-485's stored room rules and the levels `GetPowerLevels` answers from them

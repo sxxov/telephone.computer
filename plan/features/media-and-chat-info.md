@@ -752,8 +752,9 @@ waits on it. Not carded: 11 and 12
 14. **Chat info's room state.** V2-313. Mautrix engineer (offered in `whatsapp-fidelity`), Opus (store migration, the
     topic is content). Needs `whatsapp-fidelity` slice 10 (V2-255).
     - `roomState` keeps the topic and the disappearing timer (`com.beeper.disappearing_timer`) in `chat` columns.
-      Admins are read from `chat_member.role`, which V2-255 sets in the transaction that stores the room's levels; this
-      slice adds no second writer. The account's own ghost is a row marked as the account's; the user is never a row.
+      Admins are read from `chat_member.level`, which V2-255 sets in the transaction that stores the room's levels; this
+      slice adds no second writer. The user is never a row, and every row is another member (the account's own level
+      is `chat.own_level`).
     - Done when L1 tests in `core/bridge` show a group's `GroupInfo` topic, timer and admin change each land.
     - Must not change: V2-485's stored room rules and the levels `GetPowerLevels` answers from them, or anything
       `whatsapp-fidelity` slice 11 writes as events.
