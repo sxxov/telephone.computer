@@ -1,27 +1,87 @@
 package computer.telephone.feature.chats
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ListItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import computer.telephone.core.client.ChatKind
+import computer.telephone.core.client.InboxPreview
+import computer.telephone.core.client.InboxRow
+import computer.telephone.design.system.EmptyState
 import computer.telephone.design.system.ScreenPreviews
+import computer.telephone.design.system.Symbols
 import computer.telephone.design.system.TelephoneTheme
+import java.time.Instant
 
-// ChatsScreen is the list of chats. For now it is the screen's frame alone: its view model and rows come with the
-// first slice. The list scrolls under the bars, edge to edge, and its content starts and ends clear of them.
+// ChatsScreen is the list of chats from the core, every network merged: each chat's title, in the core's order. A tap
+// hands the chat's key to onOpen, which pushes its conversation on the stack that owns the path.
+@Composable
+fun ChatsScreen(
+    model: ChatsViewModel,
+    onOpen: (chatKey: String) -> Unit,
+) {
+    val state by model.state.collectAsState()
+    ChatsScreen(state, onOpen)
+}
+
+// The list scrolls under the bars, edge to edge, and its content starts and ends clear of them. Until the first
+// snapshot it draws no row; once the stream fails, the rows it gave stay under the failure.
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ChatsScreen() {
+fun ChatsScreen(
+    state: ChatsState,
+    onOpen: (chatKey: String) -> Unit,
+) {
     Scaffold(topBar = { TopAppBar(title = { Text(stringResource(R.string.chats_title)) }) }) { bars ->
-        LazyColumn(contentPadding = bars) {}
+        LazyColumn(contentPadding = bars) {
+            items(state.rows.orEmpty(), key = { it.key }) { row ->
+                ListItem(
+                    headlineContent = { Text(row.title) },
+                    modifier = Modifier.animateItem().clickable { onOpen(row.key) },
+                )
+            }
+        }
+        if (state.failed) EmptyState(Symbols.error, stringResource(R.string.chats_stopped))
     }
 }
 
+// The inbox with two chats.
 @ScreenPreviews
 @Composable
-private fun ChatsScreenPreview() {
-    TelephoneTheme { ChatsScreen() }
+private fun ChatsScreenTwoChatsPreview() {
+    TelephoneTheme { ChatsScreen(ChatsState(rows = twoChats), onOpen = {}) }
 }
+
+// The inbox once its stream failed.
+@ScreenPreviews
+@Composable
+private fun ChatsScreenFailedPreview() {
+    TelephoneTheme { ChatsScreen(ChatsState(rows = emptyList(), failed = true), onOpen = {}) }
+}
+
+private val twoChats =
+    listOf(
+        InboxRow(
+            key = "a",
+            title = "Aisyah",
+            kind = ChatKind.DIRECT,
+            preview = InboxPreview.Empty,
+            lastActivityAt = Instant.EPOCH,
+        ),
+        InboxRow(
+            key = "b",
+            title = "Family",
+            kind = ChatKind.GROUP,
+            preview = InboxPreview.Empty,
+            lastActivityAt = Instant.EPOCH,
+        ),
+    )

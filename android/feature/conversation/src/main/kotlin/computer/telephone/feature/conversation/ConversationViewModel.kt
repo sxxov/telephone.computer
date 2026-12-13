@@ -1,0 +1,90 @@
+package computer.telephone.feature.conversation
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import computer.telephone.core.client.ChatRow
+import computer.telephone.core.client.CoreAPI
+import computer.telephone.core.client.ObserveChatRequest
+import computer.telephone.core.client.ObserveTimelineRequest
+import computer.telephone.core.client.SendRefusal
+import computer.telephone.core.client.SendRequest
+import computer.telephone.core.client.SendResponse
+import computer.telephone.core.client.TimelineRow
+import computer.telephone.core.client.foldRows
+import computer.telephone.design.system.Tokens
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+
+// ConversationState is one chat as the core streams it. chat is the row its bar draws, null before its first update
+// and once the chat is gone; rows is its newest page, null until the first snapshot, so the timeline's first frame is
+// complete (RFC 6.4). failed is set once either stream has failed, and what they gave stays.
+data class ConversationState(
+    val chat: ChatRow? = null,
+    val rows: List<TimelineRow>? = null,
+    val failed: Boolean = false,
+    val unsent: Unsent? = null,
+)
+
+// Unsent is why the last send wrote nothing, until the person has read it.
+sealed interface Unsent {
+    // The core refused it, for the reason it gives.
+    data class Refused(
+        val reason: SendRefusal,
+    ) : Unsent
+
+    // The core did not answer.
+    data object Failed : Unsent
+}
+
+// ConversationViewModel holds one chat: its row and its newest page of messages, observed from its creation until its
+// owner clears it, so both of the core's subscriptions end with the stack's entry for the chat (RFC 6.3). The window
+// never moves here: it is the newest page, which a send or an arrival changes in place.
+class ConversationViewModel(
+    private val core: CoreAPI,
+    private val chatKey: String,
+) : ViewModel() {
+    private val current = MutableStateFlow(ConversationState())
+
+    val state: StateFlow<ConversationState> = current.asStateFlow()
+
+    init {
+        viewModelScope.launch {
+            core
+                .observeChat(ObserveChatRequest(chatKey))
+                .foldRows()
+                .catch { current.update { it.copy(failed = true) } }
+                .collect { rows -> current.update { it.copy(chat = rows.firstOrNull()) } }
+        }
+        viewModelScope.launch {
+            core
+                .observeTimelineRows(ObserveTimelineRequest(chatKey, limit = Tokens.Count.timelinePage))
+                .catch { current.update { it.copy(failed = true) } }
+                .collect { rows -> current.update { it.copy(rows = rows) } }
+        }
+    }
+
+    // send hands the core the composer's words, which the screen has already taken out of the field. A refused or
+    // unanswered send says why.
+    fun send(text: String) {
+        viewModelScope.launch {
+            val unsent =
+                try {
+                    when (val answer = core.send(SendRequest(chatKey, text))) {
+                        is SendResponse.Queued -> null
+                        is SendResponse.Refused -> Unsent.Refused(answer.reason)
+                    }
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (expected: Exception) {
+                    // The binding throws the core's error as a plain Exception, so a failed Send has no narrower type.
+                    Unsent.Failed
+                }
+            current.update { it.copy(unsent = unsent) }
+        }
+    }
+}

@@ -1,4 +1,5 @@
 import Chats
+import Conversation
 import CoreClient
 import Platform
 import SwiftUI
@@ -23,8 +24,8 @@ struct RouteStack: View {
         switch route {
         case .chats:
             ChatsScreen(core: core)
-        case .conversation:
-            EmptyView()
+        case .conversation(let conversation):
+            ConversationScreen(core: core, chatKey: conversation.chatKey)
         }
     }
 }

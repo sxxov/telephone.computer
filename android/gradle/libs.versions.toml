@@ -25,7 +25,8 @@ benchmark = "1.5.0"
 desugar-jdk-libs = "2.1.5"
 # The app's navigation stack over the generated Route (RFC 6.3): Navigation 3, whose stack is a plain list of keys.
 navigation3 = "1.2.2"
-# ProcessLifecycleOwner, at the version Navigation 3 moves the build's lifecycle to, so it moves nothing itself.
+# ProcessLifecycleOwner, at the version Navigation 3 moves the build's lifecycle to, so it moves nothing itself; and at
+# the same version, the ViewModel store each stack entry keeps, so a screen's model ends when its entry leaves.
 lifecycle = "2.10.0"
 # Sign in with Google through Credential Manager (feature/signin). googleid's 1.2.1 needs credentials 1.6.0, the one
 # credentials-play-services-auth is then held to as well.
@@ -47,6 +48,8 @@ androidx-activity-compose = { module = "androidx.activity:activity-compose", ver
 androidx-navigation3-ui = { module = "androidx.navigation3:navigation3-ui", version.ref = "navigation3" }
 androidx-lifecycle-process = { module = "androidx.lifecycle:lifecycle-process", version.ref = "lifecycle" }
 androidx-lifecycle-viewmodel = { module = "androidx.lifecycle:lifecycle-viewmodel", version.ref = "lifecycle" }
+androidx-lifecycle-viewmodel-compose = { module = "androidx.lifecycle:lifecycle-viewmodel-compose", version.ref = "lifecycle" }
+androidx-lifecycle-viewmodel-navigation3 = { module = "androidx.lifecycle:lifecycle-viewmodel-navigation3", version.ref = "lifecycle" }
 androidx-credentials = { module = "androidx.credentials:credentials", version.ref = "credentials" }
 androidx-credentials-play-services-auth = { module = "androidx.credentials:credentials-play-services-auth", version.ref = "credentials" }
 google-googleid = { module = "com.google.android.libraries.identity.googleid:googleid", version.ref = "googleid" }

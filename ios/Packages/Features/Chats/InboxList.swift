@@ -28,7 +28,8 @@ final class InboxModel {
     }
 }
 
-/// InboxList draws the chat list from the core: each chat's title, in the core's order.
+/// InboxList draws the chat list from the core: each chat's title, in the core's order. A tap pushes the chat's
+/// conversation route onto the stack it is drawn in, which owns the path.
 public struct InboxList: View {
     @State private var model: InboxModel
 
@@ -38,7 +39,9 @@ public struct InboxList: View {
 
     public var body: some View {
         List(model.rows) { row in
-            Text(row.title)
+            NavigationLink(value: Route.conversation(.init(chatKey: row.key))) {
+                Text(row.title)
+            }
         }
         .overlay {
             if model.failed {
@@ -50,7 +53,8 @@ public struct InboxList: View {
 }
 
 #if DEBUG
-    /// The inbox with two chats, from the generated fake: its preview, and its snapshot on the whole phone.
+    /// The inbox with two chats, from the generated fake: its preview, and its snapshot on the whole phone. It is drawn
+    /// in a stack, as the app draws it, since a row's link outside one is disabled.
     public struct InboxListTwoChats: View {
         public init() {}
 
@@ -65,7 +69,7 @@ public struct InboxList: View {
                         ]))
                 }
             }
-            return InboxList(core: core)
+            return NavigationStack { InboxList(core: core) }
         }
     }
 
