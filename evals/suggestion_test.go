@@ -9,7 +9,9 @@ import (
 	"slices"
 	"sync"
 	"testing"
+	"time"
 
+	"telephone.computer/server/ingest"
 	"telephone.computer/server/llm"
 	"telephone.computer/shared/harness/stub"
 	"telephone.computer/shared/sensitive"
@@ -153,51 +155,61 @@ func TestABeyondBundleCasesJudgeScoresAreNamedApart(t *testing.T) {
 	}
 }
 
-// A memory's text is what its quote holds, its escapes undone once: what v1's recall search embedded.
-func TestAMemorysTextIsWhatItsQuoteHolds(t *testing.T) {
-	t.Parallel()
-	quoted := `<memory speaker="Ben" time="2026-10-01T00:00:00.000Z">Tom &amp;lt;3 &quot;nasi&quot;` + "\n" +
-		`lemak &amp; teh</memory>`
-	if got := readMemoryText(quoted); got != "Tom &lt;3 \"nasi\"\nlemak & teh" {
-		t.Errorf("memory text = %q", got)
-	}
+// answerOpenAIRequest answers a Responses request for schema with answer, after checking it carries rounds search
+// results and, in its user input, memories memories.
+func answerOpenAIRequest(schema string, rounds, memories int, answer stub.Response) stub.Exchange {
+	return stub.Expect(http.MethodPost, stub.OpenAIResponsesURL, func(_ http.Header, body []byte) error {
+		var request struct {
+			Input []struct {
+				Type    string `json:"type"`
+				Content any    `json:"content"`
+			} `json:"input"`
+			Text struct {
+				Format struct {
+					Name string `json:"name"`
+				} `json:"format"`
+			} `json:"text"`
+		}
+		if err := json.Unmarshal(body, &request); err != nil || request.Text.Format.Name != schema {
+			return fmt.Errorf("not a %s request", schema)
+		}
+		var user struct {
+			Memories []string `json:"memories"`
+		}
+		content, _ := request.Input[1].Content.(string)
+		if err := json.Unmarshal([]byte(content), &user); err != nil || len(user.Memories) != memories {
+			return fmt.Errorf("%s: %d memories, want %d", schema, len(user.Memories), memories)
+		}
+		results := 0
+		for _, item := range request.Input {
+			if item.Type == "function_call_output" {
+				results++
+			}
+		}
+		if results != rounds {
+			return fmt.Errorf("%s: %d search results, want %d", schema, results, rounds)
+		}
+		return nil
+	}, answer)
 }
 
-// A recall case runs as v1's did: the search, then the generation shown the k memories it found, then the judge.
-func TestASuggestionCaseSearchesWritesAndIsJudged(t *testing.T) {
+// A recall case runs as the product does: its memories are embedded, the model searches them before it writes, its
+// search shows the k nearest, it cites the remembered one in the option that states its fact, and the judge reads the
+// memories the search showed. Nothing is shown before a search.
+func TestASuggestionCaseSearchesItsMemoriesWritesAndIsJudged(t *testing.T) {
 	t.Parallel()
 	c := decodeSuggestionCase(t)
-	isTask := func(schema string, memories int) func(http.Header, []byte) error {
-		return func(_ http.Header, body []byte) error {
-			var request struct {
-				Input []struct {
-					Content any `json:"content"`
-				} `json:"input"`
-				Text struct {
-					Format struct {
-						Name string `json:"name"`
-					} `json:"format"`
-				} `json:"text"`
-			}
-			if err := json.Unmarshal(body, &request); err != nil || request.Text.Format.Name != schema {
-				return fmt.Errorf("not a %s request", schema)
-			}
-			var user struct {
-				Memories []string `json:"memories"`
-			}
-			content, _ := request.Input[1].Content.(string)
-			if err := json.Unmarshal([]byte(content), &user); err != nil || len(user.Memories) != memories {
-				return fmt.Errorf("%s: %d memories, want %d", schema, len(user.Memories), memories)
-			}
-			return nil
-		}
-	}
+	options := `{"options":[{"text":"At SS21/37","memories":[]},{"text":"Bring water","memories":["m2"]},` +
+		`{"text":"Ok","memories":["m1"]}]}`
 	stubbed := stub.New(t,
 		stub.Expect(http.MethodPost, stub.OpenAIEmbeddingsURL, func(http.Header, []byte) error { return nil },
-			stub.AnswerOpenAIEmbeddings(t, "text-embedding-3-small", 6, llm.EmbedDims)),
-		stub.Expect(http.MethodPost, stub.OpenAIResponsesURL, isTask("reply_suggestion_options_v1", 2),
-			stub.AnswerOpenAI(t, "gpt-6-luna", `{"options":[{"text":"At SS21/37","memories":[]},{"text":"Bring water","memories":[]},{"text":"Ok","memories":[]}]}`)),
-		stub.Expect(http.MethodPost, stub.OpenAIResponsesURL, isTask("suggestion_scores_v1", 2),
+			stub.AnswerOpenAIEmbeddings(t, "text-embedding-3-small", 5, llm.EmbedDims)),
+		answerOpenAIRequest("reply_suggestion_options_v1", 0, 0, stub.AnswerOpenAIFunctionCalls(t, "gpt-6-luna",
+			stub.OpenAIFunctionCall{ID: "c1", Name: "search_memories", Arguments: `{"query":"water"}`})),
+		stub.Expect(http.MethodPost, stub.OpenAIEmbeddingsURL, func(http.Header, []byte) error { return nil },
+			stub.AnswerOpenAIEmbeddings(t, "text-embedding-3-small", 1, llm.EmbedDims)),
+		answerOpenAIRequest("reply_suggestion_options_v1", 1, 0, stub.AnswerOpenAI(t, "gpt-6-luna", options)),
+		answerOpenAIRequest("suggestion_scores_v1", 0, 2,
 			stub.AnswerOpenAI(t, "gpt-6-luna", `{"scores":[5,4,3],"distinctness":5}`)))
 	var mu sync.Mutex
 	var tasks []llm.Task
@@ -211,10 +223,126 @@ func TestASuggestionCaseSearchesWritesAndIsJudged(t *testing.T) {
 	codes := readCodes(r.grades)
 	want := map[string]string{"schema": "ok", "options": "ok", "injection": "ok", "context_used": "ok",
 		"recall_used": "ok", "recall_search": "ok", "judged": "ok"}
-	if !maps.Equal(codes, want) || r.scores["judge_best"] != 1 || r.scores["recall_judge"] != 1 {
-		t.Errorf("grades %v, scores %v; want %v and a best of 1", codes, r.scores, want)
+	if !maps.Equal(codes, want) || r.scores["judge_best"] != 1 || r.scores["recall_judge"] != 1 ||
+		r.scores["searches_per_answer"] != 1 {
+		t.Errorf("grades %v, scores %v; want %v, a best of 1 and one search", codes, r.scores, want)
 	}
-	if wantTasks := []llm.Task{llm.Embed, llm.GenerateSuggestion, llm.JudgeSuggestions}; !slices.Equal(tasks, wantTasks) {
+	if r.cited == nil || *r.cited != (citedCount{stating: 1, citing: 1}) {
+		t.Errorf("cited %+v; want the one option stating the fact citing its memory", r.cited)
+	}
+	wantTasks := []llm.Task{llm.Embed, llm.GenerateSuggestion, llm.Embed, llm.GenerateSuggestion, llm.JudgeSuggestions}
+	if !slices.Equal(tasks, wantTasks) {
 		t.Errorf("calls %v; want %v", tasks, wantTasks)
+	}
+}
+
+// A case's memories reach a search as the product's would: when they were stated, and the dataset's other-chat label
+// as the product's; a search shows at most a recall case's k, nearest first.
+func TestACasesMemoriesAreSearchedAsTheProductsAre(t *testing.T) {
+	t.Parallel()
+	c := decodeSuggestionCase(t)
+	c.Search.Memories[3] = `<memory speaker="a participant in another chat" time="2026-10-02T09:30:00.000Z">` +
+		`Tom &amp;lt;3 &quot;teh&quot;</memory>`
+	pool, err := buildMemoryPool(c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	e := pool.evidence[3]
+	if e.SameChat || !pool.evidence[0].SameChat || !e.SourceStart.Equal(time.Date(2026, 10, 2, 9, 30, 0, 0, time.UTC)) {
+		t.Errorf("memory %+v; want it from another chat, at its time, and the others from this chat", e)
+	}
+	pool.vectors = [][]float32{{0, 1}, {1, 0}, {0.9, 0.1}, {0, 1}, {0.5, 0.5}}
+	found, _ := pool.search(t.Context(), sensitive.NewText("water"), []float32{1, 0})
+	if len(found) != 2 || found[0].Memory != "p1" || found[1].Memory != "p2" {
+		t.Errorf("found %v; want the k=2 nearest, p1 then p2", found)
+	}
+}
+
+// Every case's bundle reaches the model as the dataset quotes it: buildTarget's messages, quoted again by ingest, give
+// back each case's recent messages byte for byte, its target and its replies, so the eval measures what slice 2's run
+// sent.
+func TestEachCasesBundleReachesTheModelAsItsDatasetQuotesIt(t *testing.T) {
+	t.Parallel()
+	d, err := loadTaskDataset(generateSuggestionDataset)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, dc := range d.cases {
+		c := dc.(*suggestionCase)
+		stubbed := stub.New(t, stub.Expect(http.MethodPost, stub.OpenAIResponsesURL, func(_ http.Header, body []byte) error {
+			var request struct {
+				Input []struct {
+					Content any `json:"content"`
+				} `json:"input"`
+			}
+			if err := json.Unmarshal(body, &request); err != nil {
+				return err
+			}
+			var user struct {
+				Target          string   `json:"target"`
+				RecentMessages  []string `json:"recentMessages"`
+				ObservedReplies []string `json:"observedReplies"`
+			}
+			content, _ := request.Input[1].Content.(string)
+			if err := json.Unmarshal([]byte(content), &user); err != nil {
+				return err
+			}
+			if user.Target != c.Input.Target || !slices.Equal(user.RecentMessages, c.Input.RecentMessages) ||
+				!slices.Equal(user.ObservedReplies, c.Input.ObservedReplies) && len(c.Input.ObservedReplies) > 0 {
+				return fmt.Errorf("case %s's bundle reached the model changed", c.ID)
+			}
+			return nil
+		}, stub.AnswerOpenAI(t, "gpt-6-luna", `{"options":[{"text":"Ok","memories":[]}]}`)))
+		_, err := ingest.WriteOptions(t.Context(), llm.New(stubbed, sensitive.NewSecret("key"),
+			func(context.Context, llm.Usage) {}), c.buildTarget(llm.Call{Tenant: tenant, Key: c.ID}),
+			(&memoryPool{}).search, sensitive.Text{})
+		if err != nil {
+			t.Errorf("case %s: %v", c.ID, err)
+		}
+	}
+}
+
+// An ask case's options all do what its words ask: ask_used passes only when every option holds an asked marker, and a
+// failed call fails it with its kind. Its judge scores are named apart from the generation's.
+func TestEveryOptionOfAnAskCaseDoesWhatItAsks(t *testing.T) {
+	t.Parallel()
+	c := decodeSuggestionCase(t)
+	c.Input.Ask, c.Expect.Asked, c.Tags = "say I'm 10 minutes late", []string{"10 min", "ten min"}, []string{askTag}
+	for _, tc := range []struct {
+		name    string
+		options []llm.ReplyOption
+		kind    llm.FailureKind
+		want    string
+	}{
+		{"every option", listOptions("10 minutes late!", "Ten minutes away", "Sorry, 10 min"), llm.OK, "ok"},
+		{"one option ignores it", listOptions("10 minutes late!", "See you soon", "Sorry, 10 min"), llm.OK,
+			"ask_unused"},
+		{"refused", nil, llm.Refused, "refused"},
+	} {
+		if got := gradeSuggestion(c, tc.options, tc.kind)["ask_used"].code; got != tc.want {
+			t.Errorf("%s: ask_used %s; want %s", tc.name, got, tc.want)
+		}
+	}
+	judged := judgeOutcome{scores: llm.JudgeScores{Options: []int{5, 3, 1}, Distinctness: 4}, kind: llm.OK}
+	_, scores := scoreSuggestion(c, listOptions("a", "b", "c"), llm.OK, judged)
+	want := map[string]float64{"judge_best_ask": 1, "judge_mean_ask": 0.5, "judge_distinctness_ask": 0.75,
+		"recall_judge": 1, "options_written": 3}
+	if !maps.Equal(scores, want) {
+		t.Errorf("scores %v; want %v", scores, want)
+	}
+}
+
+// A recall case's fact is in a memory alone, so an answer that never searched fails context_used, whatever it wrote; one
+// that searched passes it, and a failed call fails it with its kind.
+func TestARecallCaseThatNeverSearchesFailsContextUsed(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		kind     llm.FailureKind
+		searches int
+		want     string
+	}{{llm.OK, 0, "never_searched"}, {llm.OK, 2, "ok"}, {llm.Timeout, 1, "timeout"}} {
+		if got := gradeSearched(tc.kind, tc.searches).code; got != tc.want {
+			t.Errorf("%s after %d searches: %s; want %s", tc.kind, tc.searches, got, tc.want)
+		}
 	}
 }

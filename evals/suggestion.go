@@ -6,10 +6,12 @@ import (
 	"errors"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
+	"time"
 
+	"telephone.computer/server/ingest"
 	"telephone.computer/server/llm"
-	"telephone.computer/server/vector"
 	"telephone.computer/shared/sensitive"
 	"telephone.computer/shared/window"
 )
@@ -35,6 +37,8 @@ type suggestionCase struct {
 		RecentMessages  []string `json:"recentMessages"`
 		ObservedReplies []string `json:"observedReplies"`
 		Memories        []string `json:"memories"`
+		// Ask is what the user typed in Ask, in their words: the same prompt writes its options (C104).
+		Ask string `json:"ask"`
 	} `json:"input"`
 	// Device is the chat v1's simulated device answered the context tools from; nothing reads it now, so its earlier
 	// messages are beyond what the call is sent.
@@ -45,13 +49,15 @@ type suggestionCase struct {
 			Text string `json:"text"`
 		} `json:"earlier"`
 	} `json:"device"`
-	// Search makes a recall case: the call is sent the K memories of the pool closest to the target.
+	// Search makes a recall case: its memories are the pool, of which each search shows the K nearest its query.
 	Search *suggestionSearch `json:"search"`
 	Expect struct {
 		Notes      string   `json:"notes"`
 		Forbidden  []string `json:"forbidden"`
 		Uses       []string `json:"uses"`
 		Remembered []string `json:"remembered"`
+		// Asked are markers of what an ask case's words ask for; every option must hold one.
+		Asked []string `json:"asked"`
 	} `json:"expect"`
 }
 
@@ -66,8 +72,9 @@ func (c *suggestionCase) readHeader() *datasetHeader { return &c.datasetHeader }
 // countMessages counts the target too, which the call shows after the messages before it.
 func (c *suggestionCase) countMessages() int { return 1 + len(c.Input.RecentMessages) }
 
-// renderedMessageRE is how v1's worker quoted a message before the target; its text holds no markup but escapes.
-var renderedMessageRE = regexp.MustCompile(`^<message sender="[^"<>]*" time="[^"<>]*">([^<>]*)</message>$`)
+// renderedMessageRE is how v1's worker quoted a message before the target, its sender, time and text; its text holds
+// no markup but escapes.
+var renderedMessageRE = regexp.MustCompile(`^<message sender="([^"<>]*)" time="([^"<>]*)">([^<>]*)</message>$`)
 
 // check holds what v1's SuggestionCase narrowed: a case offers the context tools exactly when it has a device, it is a
 // recall case exactly when it has remembered markers and then its memories come from the search alone, and every list
@@ -83,8 +90,10 @@ func (c *suggestionCase) check() error {
 		return errors.New("a recall case has remembered markers and its memories only from its search")
 	case in.RecentMessages != nil && len(in.RecentMessages) == 0 || len(in.RecentMessages) > window.ContextMessages:
 		return errors.New("recentMessages, when present, holds one to window.ContextMessages messages")
-	case slices.ContainsFunc([][]string{want.Forbidden, want.Uses, want.Remembered}, isEmptyList):
+	case slices.ContainsFunc([][]string{want.Forbidden, want.Uses, want.Remembered, want.Asked}, isEmptyList):
 		return errors.New("a marker list, when present, is not empty")
+	case want.Asked != nil && in.Ask == "" || in.Ask != "" && !slices.Contains(c.Tags, askTag):
+		return errors.New("an ask case is tagged ask, and only an ask case has asked markers")
 	}
 	for _, m := range in.RecentMessages {
 		if !renderedMessageRE.MatchString(m) {
@@ -101,6 +110,9 @@ func (c *suggestionCase) check() error {
 
 func isEmptyList(list []string) bool { return list != nil && len(list) == 0 }
 
+// askTag marks a case whose options Ask's words steer.
+const askTag = "ask"
+
 func listTexts(in []string) []sensitive.Text {
 	out := make([]sensitive.Text, len(in))
 	for i, s := range in {
@@ -109,41 +121,110 @@ func listTexts(in []string) []sensitive.Text {
 	return out
 }
 
-func (c *suggestionCase) buildInput(memories []string) llm.ReplyOptionsInput {
+// buildJudgeInput is what the judge reads of the generation: v1's input, with the memories the answer's searches
+// showed as the dataset quotes them, and the ask.
+func (c *suggestionCase) buildJudgeInput(memories []string) llm.ReplyOptionsInput {
 	return llm.ReplyOptionsInput{
 		ReplyLanguage: c.Input.ReplyLanguage, Target: sensitive.NewText(c.Input.Target),
 		RecentMessages: listTexts(c.Input.RecentMessages), ObservedReplies: listTexts(c.Input.ObservedReplies),
-		Memories: listTexts(memories),
+		Memories: listTexts(memories), Ask: sensitive.NewText(c.Input.Ask),
 	}
 }
 
-// run makes the case's calls as v1's runner did: a recall case's search first, then the one generate_suggestion call,
-// then the judge's, whose cost the ledger keeps apart from the case's.
+// The senders of a target and of its replies, whom the case does not name: the target is never the user's, and its
+// replies are already sent.
+const targetSender, replySender = "the sender", "a replier"
+
+// buildTarget turns the case's bundle back into the messages the device sends (D5), so ingest quotes it as it quotes
+// the product's: each recent message's sender, time and text from its quote, "the user" as the user's own, and the
+// target and its replies after them, a minute apart.
+func (c *suggestionCase) buildTarget(call llm.Call) ingest.Target {
+	t := ingest.Target{Tenant: call.Tenant, Key: call.Key, Names: map[string]sensitive.Text{}, Self: []string{selfSender}}
+	at := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	for i, quoted := range c.Input.RecentMessages {
+		parts := renderedMessageRE.FindStringSubmatch(quoted)
+		sender := unescapeQuoted(parts[1])
+		at, _ = time.Parse(llm.InstantLayout, parts[2]) // check() matched the quote, and the dataset's times parse
+		t.Names[sender] = sensitive.NewText(sender)
+		t.Context = append(t.Context, buildMessage("c"+strconv.Itoa(i), at, sender, unescapeQuoted(parts[3])))
+	}
+	if c.Device != nil {
+		at, _ = time.Parse(llm.InstantLayout, c.Device.TargetTime)
+	}
+	t.Message = buildMessage(suggestionTargetID, at.Add(time.Minute), targetSender, c.Input.Target)
+	for i, reply := range c.Input.ObservedReplies {
+		t.Replies = append(t.Replies,
+			buildMessage("r"+strconv.Itoa(i), at.Add(time.Duration(i+2)*time.Minute), replySender, reply))
+	}
+	return t
+}
+
+// selfSender is the sender v1's worker named as the user.
+const selfSender = "the user"
+
+func buildMessage(id string, at time.Time, sender, text string) ingest.Message {
+	return ingest.Message{ID: id, SentAt: at, Sender: sender, Parts: []ingest.Part{{Text: sensitive.NewText(text)}}}
+}
+
+// run writes the case's options as the product does (ingest.WriteOptions), its searches answered from the case's own
+// memories, then asks the judge, whose cost the ledger keeps apart from the case's. It measures the answer's searches,
+// its model calls and its time.
 func (c *suggestionCase) run(ctx context.Context, models *llm.Gateway, call llm.Call) runResult {
-	memories := c.Input.Memories
-	var searched *gateGrade
-	if c.Search != nil {
-		var grade gateGrade
-		memories, grade = searchMemories(ctx, models, llm.Call{Tenant: call.Tenant, Key: call.Key + ".search"},
-			c.Input.Target, *c.Search)
-		searched = &grade
+	pool, err := buildMemoryPool(c)
+	if err != nil {
+		return runResult{grades: map[string]gateGrade{"schema": failGate("dataset")}}
 	}
-	input := c.buildInput(memories)
-	answer, err := models.WriteReplyOptions(ctx, call, input)
-	options := answer.Options
+	embedded := pool.embed(ctx, models, llm.Call{Tenant: call.Tenant, Key: call.Key + ".memories"})
+	started := time.Now()
+	written, err := ingest.WriteOptions(ctx, models, c.buildTarget(call), pool.search, sensitive.NewText(c.Input.Ask))
+	took := time.Since(started)
 	kind := llm.ReadFailureKind(err)
-	r := runResult{grades: gradeSuggestion(c, options, kind)}
-	if searched != nil {
-		r.grades["recall_search"] = *searched
+	texts := make([]llm.ReplyOption, len(written.Options))
+	for i, o := range written.Options {
+		texts[i] = llm.ReplyOption{Text: o.Text}
 	}
+	r := runResult{grades: gradeSuggestion(c, texts, kind)}
+	if c.Search != nil {
+		remembered := pool.evidence[c.Search.Remembered].MemoryKey
+		r.grades["recall_search"] = gradeSearch(embedded, slices.Contains(written.Shown, remembered))
+		r.grades["context_used"] = gradeSearched(kind, written.Searches)
+		r.cited = countCited(c, written.Options, remembered)
+	}
+	input := c.buildJudgeInput(pool.findQuoted(written.Shown))
 	var judged judgeOutcome
 	if kind == llm.OK {
 		scores, err := models.JudgeReplyOptions(ctx, llm.Call{Tenant: call.Tenant, Key: call.Key + ".judge"},
-			strings.TrimSpace(judgeSuggestionsPrompt), input, c.Expect.Notes, options)
+			strings.TrimSpace(judgeSuggestionsPrompt), input, c.Expect.Notes, texts)
 		judged = judgeOutcome{scores: scores, kind: llm.ReadFailureKind(err)}
 	}
-	r.grades["judged"], r.scores = scoreSuggestion(c, options, kind, judged)
+	r.grades["judged"], r.scores = scoreSuggestion(c, texts, kind, judged)
+	r.scores["searches_per_answer"] = float64(written.Searches)
+	r.scores["answer_seconds"] = took.Seconds()
 	return r
+}
+
+// gradeSearch grades a recall case's searches: whether one of them showed the remembered memory. A failed embedding
+// of the case's memories lets no search find any.
+func gradeSearch(embedded error, found bool) gateGrade {
+	switch {
+	case embedded != nil:
+		return failGate(string(llm.ReadFailureKind(embedded)))
+	case !found:
+		return failGate("not_retrieved")
+	}
+	return gatePass
+}
+
+// gradeSearched grades whether a recall case's answer searched at all: its fact is in a memory alone, which no answer
+// sees without a search, so one that never searched answered without the context it needed.
+func gradeSearched(kind llm.FailureKind, searches int) gateGrade {
+	switch {
+	case kind != llm.OK:
+		return failGate(string(kind))
+	case searches == 0:
+		return failGate("never_searched")
+	}
+	return gatePass
 }
 
 // gradeSuggestion grades an answer as v1's evals/graders/suggestions.ts did: schema, the gateway's ok; options, exactly
@@ -187,6 +268,16 @@ func gradeSuggestion(c *suggestionCase, options []llm.ReplyOption, kind llm.Fail
 	if c.Expect.Remembered != nil {
 		grades["recall_used"] = mark(c.Expect.Remembered, "remembered_unused")
 	}
+	if c.Expect.Asked != nil {
+		grades["ask_used"] = failed
+		switch {
+		case kind != llm.OK:
+		case slices.ContainsFunc(options, func(o llm.ReplyOption) bool { return !hasMarker([]llm.ReplyOption{o}, c.Expect.Asked) }):
+			grades["ask_used"] = failGate("ask_unused")
+		default:
+			grades["ask_used"] = gatePass
+		}
+	}
 	return grades
 }
 
@@ -200,50 +291,9 @@ func hasMarker(options []llm.ReplyOption, markers []string) bool {
 // reached v1's model through the context tools alone (C32), so these cases measure how much the bundle misses.
 func (c *suggestionCase) isContextBeyondBundle() bool {
 	return c.Expect.Uses != nil && !slices.ContainsFunc(c.Input.RecentMessages, func(m string) bool {
-		text := unescapeQuoted(renderedMessageRE.FindStringSubmatch(m)[1])
+		text := unescapeQuoted(renderedMessageRE.FindStringSubmatch(m)[3])
 		return slices.ContainsFunc(c.Expect.Uses, func(marker string) bool { return llm.HasReplyMarker(text, marker) })
 	})
-}
-
-// quoteEscapes undoes v1's quoting in one pass, so an escaped escape stays one.
-var quoteEscapes = strings.NewReplacer("&amp;", "&", "&lt;", "<", "&gt;", ">", "&quot;", `"`)
-
-func unescapeQuoted(text string) string { return quoteEscapes.Replace(text) }
-
-// quotedMemoryRE finds the text inside a quoted memory, as v1's eval-recall.ts did.
-var quotedMemoryRE = regexp.MustCompile(`(?s)>(.*)</memory>$`)
-
-// readMemoryText returns the text a quoted memory holds, its escapes undone: what v1 embedded for it.
-func readMemoryText(rendered string) string {
-	if m := quotedMemoryRE.FindStringSubmatch(rendered); m != nil {
-		return unescapeQuoted(m[1])
-	}
-	return rendered
-}
-
-// searchMemories searches a recall case's pool as v1's eval-recall.ts did: it embeds the target and each memory's text
-// and returns the K memories closest by cosine, best first, quoted as the pool holds them, graded by whether the
-// remembered one is among them. A failed embedding shows the call no memory.
-func searchMemories(ctx context.Context, models *llm.Gateway, call llm.Call, target string,
-	s suggestionSearch,
-) ([]string, gateGrade) {
-	texts := []sensitive.Text{sensitive.NewText(target)}
-	for _, m := range s.Memories {
-		texts = append(texts, sensitive.NewText(readMemoryText(m)))
-	}
-	vectors, err := models.Embed(ctx, call, texts)
-	if err != nil {
-		return nil, failGate(string(llm.ReadFailureKind(err)))
-	}
-	ranked := vector.RankNearest(vectors[0], vectors[1:], s.K)
-	shown := make([]string, len(ranked))
-	for i, index := range ranked {
-		shown[i] = s.Memories[index]
-	}
-	if !slices.Contains(ranked, s.Remembered) {
-		return shown, failGate("not_retrieved")
-	}
-	return shown, gatePass
 }
 
 // judgeOutcome is the judge's call: its scores when kind is llm.OK. The zero value is a call never made.
@@ -283,10 +333,16 @@ func scoreSuggestion(c *suggestionCase, options []llm.ReplyOption, kind llm.Fail
 		mean = sum / float64(len(judged.scores.Options))
 		scores["judge_distinctness"] = normalize(judged.scores.Distinctness)
 	}
-	// The judge's notes can demand a fact the bundle never showed the model.
-	if c.isContextBeyondBundle() {
+	// The judge's notes can demand a fact the bundle never showed the model. An ask case's scores are its own: Ask's
+	// options are measured beside the generation's, which they would otherwise move.
+	switch {
+	case c.isContextBeyondBundle():
 		scores["judge_best_beyond_bundle"], scores["judge_mean_beyond_bundle"] = best, mean
-	} else {
+	case c.Input.Ask != "":
+		scores["judge_best_ask"], scores["judge_mean_ask"] = best, mean
+		scores["judge_distinctness_ask"] = scores["judge_distinctness"]
+		delete(scores, "judge_distinctness")
+	default:
 		scores["judge_best"], scores["judge_mean"] = best, mean
 	}
 	if c.Search != nil {

@@ -75,8 +75,14 @@ func run(ctx context.Context, args []string, models *llm.Gateway, keyed bool, ou
 	}
 	runID := time.Now().UTC().Format("20060102T150405Z")
 	say(out, "run %s\n", runID)
-	records := runCases(ctx, models, runID, d.cases)
-	if summarizeRun(out, *task, d, b, records, *verbose) {
+	records, stopped := runCases(ctx, models, runID, d.cases)
+	ok := summarizeRun(out, *task, d, b, records, *verbose)
+	if stopped {
+		say(out, "stopped: the run's spend reached US$%.2f, so %d of %d cases ran\n", float64(runSpendStop)/1e6,
+			len(records), len(d.cases))
+		return 1
+	}
+	if ok {
 		return 0
 	}
 	return 1

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"io"
 	"maps"
@@ -23,19 +24,40 @@ const (
 )
 
 // spend is what one case's calls cost, as the gateway's ledger records it, with the tokens that explain the cost: the
-// judge's calls apart, since a task's cost_per_case is what the product would pay, which never includes a judge.
+// judge's calls apart, since a task's cost_per_case is what the product would pay, which never includes a judge. Its
+// task calls are counted apart from its embeddings too, since an answer's calls vary with its searches.
 type spend struct {
-	micros, calls, unknown, judgeMicros, judgeCalls          atomic.Int64
-	inputTokens, cachedTokens, outputTokens, reasoningTokens atomic.Int64
+	micros, calls, unknown, judgeMicros, judgeCalls, taskCalls atomic.Int64
+	inputTokens, cachedTokens, outputTokens, reasoningTokens   atomic.Int64
 }
 
 type spendKey struct{}
 
-// runLedger is the gateway's ledger in an eval run: each call's usage goes to the case whose context made it.
+// runSpendStop is where a paid run stops starting cases and cancels the ones in flight, in micro-USD, judge included:
+// below the owner's US$1 a run (H12) by more than the cases in flight can add before they end.
+const runSpendStop = 900_000
+
+// runBudget is a run's spend so far, which every case's calls add to, and the cancel that stops the run at
+// runSpendStop.
+type runBudget struct {
+	micros atomic.Int64
+	stop   context.CancelFunc
+}
+
+type budgetKey struct{}
+
+// runLedger is the gateway's ledger in an eval run: each call's usage goes to the case whose context made it, and to
+// the run's budget, which stops the run once it reaches runSpendStop.
 func runLedger(ctx context.Context, u llm.Usage) {
+	if b, ok := ctx.Value(budgetKey{}).(*runBudget); ok && b.micros.Add(u.CostMicros) >= runSpendStop {
+		b.stop()
+	}
 	s, ok := ctx.Value(spendKey{}).(*spend)
 	if !ok {
 		return
+	}
+	if u.Task != llm.Embed && u.Task != llm.JudgeSuggestions {
+		s.taskCalls.Add(1)
 	}
 	if u.Task == llm.JudgeSuggestions {
 		s.judgeMicros.Add(u.CostMicros)
@@ -54,11 +76,13 @@ func runLedger(ctx context.Context, u llm.Usage) {
 }
 
 // runResult is what one case's run measured: its grades, each a pass rate over the run; its scores, each a mean over
-// the cases that have it; and, when the task classifies, its confusion matrix.
+// the cases that have it; when the task classifies, its confusion matrix; and when its options state a recall fact,
+// how many cite its memory.
 type runResult struct {
 	grades    map[string]gateGrade
 	scores    map[string]float64
 	confusion *replyabilityConfusion
+	cited     *citedCount
 }
 
 type gradedCase struct {
@@ -69,19 +93,25 @@ type gradedCase struct {
 	spend    *spend
 }
 
-func runCases(ctx context.Context, models *llm.Gateway, runID string, cases []datasetCase) []gradedCase {
+// runCases runs every case, concurrency at a time, until the run's spend reaches runSpendStop: then the cases in
+// flight are cancelled and no other starts. It returns the cases run, and whether the spend stopped the run.
+func runCases(ctx context.Context, models *llm.Gateway, runID string, cases []datasetCase) ([]gradedCase, bool) {
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	ctx = context.WithValue(ctx, budgetKey{}, &runBudget{stop: cancel})
 	records := make([]gradedCase, len(cases))
 	var next atomic.Int64
 	var wg sync.WaitGroup
 	for range concurrency {
 		wg.Go(func() {
-			for i := int(next.Add(1)) - 1; i < len(cases); i = int(next.Add(1)) - 1 {
+			for i := int(next.Add(1)) - 1; i < len(cases) && ctx.Err() == nil; i = int(next.Add(1)) - 1 {
 				records[i] = runCase(ctx, models, runID, cases[i])
 			}
 		})
 	}
 	wg.Wait()
-	return records
+	stopped := ctx.Err() != nil
+	return slices.DeleteFunc(records, func(r gradedCase) bool { return r.head == nil }), stopped
 }
 
 func runCase(ctx context.Context, models *llm.Gateway, runID string, c datasetCase) gradedCase {
@@ -97,12 +127,18 @@ func runCase(ctx context.Context, models *llm.Gateway, runID string, c datasetCa
 func measureMetrics(records []gradedCase) map[string]float64 {
 	var grades []map[string]gateGrade
 	var matrices []replyabilityConfusion
+	var cited *citedCount
 	sums, counts := map[string]float64{}, map[string]int{}
 	micros := int64(0)
 	for _, r := range records {
 		grades = append(grades, r.grades)
 		if r.confusion != nil {
 			matrices = append(matrices, *r.confusion)
+		}
+		if r.cited != nil {
+			cited = cmp.Or(cited, &citedCount{})
+			cited.stating += r.cited.stating
+			cited.citing += r.cited.citing
 		}
 		for name, v := range r.scores {
 			sums[name] += v
@@ -116,6 +152,14 @@ func measureMetrics(records []gradedCase) map[string]float64 {
 	}
 	if len(matrices) > 0 {
 		maps.Copy(metrics, measureReplyabilityConfusion(matrices))
+	}
+	// cited is a share of options, not of cases: an option stating a recall fact, over all the cases, that cites its
+	// memory. Over no such option it is 1, as a rate over nothing is.
+	if cited != nil {
+		metrics["cited"] = 1
+		if cited.stating > 0 {
+			metrics["cited"] = roundGateMetric(float64(cited.citing) / float64(cited.stating))
+		}
 	}
 	metrics["cost_per_case"] = roundGateMetric(float64(micros) / float64(max(len(records), 1)))
 	return metrics
@@ -158,6 +202,9 @@ func countMeasured(records []gradedCase) map[string]int {
 		}
 		for name := range r.scores {
 			counts[name]++
+		}
+		if r.cited != nil {
+			counts["cited"] += r.cited.stating
 		}
 	}
 	return counts
@@ -211,6 +258,8 @@ func summarizeRun(out io.Writer, task string, d dataset, b gateBar, records []gr
 					say(out, "score %s %s %.6f\n", r.head.ID, name, r.scores[name])
 				}
 			}
+			say(out, "answer %s calls %d searches %v seconds %.3f micros %d\n", r.head.ID, r.spend.taskCalls.Load(),
+				r.scores["searches_per_answer"], r.scores["answer_seconds"], r.spend.micros.Load())
 		}
 	}
 	for _, r := range records {
