@@ -1,8 +1,8 @@
-// Package search is Space search (RFC §7.5, §7.6): it asks authz.Check(ReadMemories) of every chat assigned to a
-// Space, opens the tenant file of each member granted one, with a deadline, and reads only the chats granted: the
-// target chat's recent memories, the memories about the same people, and the BM25 candidates of the target's words,
-// which server/ingest's MatchMemories finds, since only the content path may open them. It reranks the candidates
-// exactly by vector and reports its coverage (NF-11). It never opens content: the words stay a sensitive.Text, and
+// Package search is Space search (RFC §7.5, §7.6): it asks authz once which chats a Space shares with the actor
+// (authz.ListSharedChats, the decision the suggestion cache makes too), opens the tenant file of each member granted
+// one, with a deadline, and reads only the chats granted: the target chat's recent memories, the memories about the
+// same people, and the BM25 candidates of the target's words, which server/ingest's MatchMemories finds, since only
+// the content path may open them. It reranks the candidates exactly by vector and reports its coverage (NF-11). It never opens content: the words stay a sensitive.Text, and
 // every error is wrapped in sensitive.WrapErr where it enters.
 package search
 
@@ -78,8 +78,8 @@ func NewSearcher(control *database.File, tenants *store.Tenants, deadline time.D
 	return &Searcher{control: control, tenants: tenants, deadline: deadline}
 }
 
-// Search finds the memories of q's Space that answer q. It asks authz.Check(ReadMemories) of every chat assigned to the
-// Space and opens the file of each owner granted one, reading only the chats granted; a chat refused is never read.
+// Search finds the memories of q's Space that answer q. It asks authz once which chats the Space shares with q's actor
+// and opens the file of each owner granted one, reading only the chats granted; a chat refused is never read.
 // When no chat is granted it returns the refusal, a *connect.Error. A file that fails or misses the deadline is not
 // counted as answered, and the search goes on without it.
 func (s *Searcher) Search(ctx context.Context, q Query) (Found, error) {
@@ -122,24 +122,13 @@ func (s *Searcher) Search(ctx context.Context, q Query) (Found, error) {
 func (s *Searcher) grantChats(ctx context.Context, q Query) (granted, copies map[string][]string,
 	epochs suggest.Epochs, err error,
 ) {
-	granted, copies = map[string][]string{}, map[string][]string{}
-	err = s.control.Read(ctx, func(tx *sql.Tx) error {
-		candidates, err := authz.ListCandidates(ctx, tx, q.Space)
-		if err != nil {
+	copies = map[string][]string{}
+	err = s.control.Read(ctx, func(tx *sql.Tx) (err error) {
+		if granted, err = authz.ListSharedChats(ctx, tx, q.Actor, q.Space); err != nil {
 			return sensitive.WrapErr(err)
 		}
-		var refusal *connect.Error
-		for _, c := range candidates {
-			if _, err := authz.Check(ctx, tx, q.Actor, authz.ReadMemories, c); errors.As(err, &refusal) {
-				continue
-			} else if err != nil {
-				return sensitive.WrapErr(err)
-			}
-			granted[c.Owner] = append(granted[c.Owner], c.Chat)
-		}
 		if len(granted) == 0 {
-			return sensitive.WrapErr(cmp.Or[error](refusal, connect.NewError(connect.CodePermissionDenied,
-				authz.ErrNotShared)))
+			return sensitive.WrapErr(connect.NewError(connect.CodePermissionDenied, authz.ErrNotShared))
 		}
 		all, err := suggest.ListCopies(ctx, tx, q.Target.Canonical)
 		if err != nil {

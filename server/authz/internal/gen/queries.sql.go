@@ -94,7 +94,7 @@ type ListCandidatesRow struct {
 }
 
 // Every chat a Space's members assigned to it: one by one, or each they registered while their Select All is on (C55).
-// What Space search asks Check of, chat by chat; it decides nothing.
+// The candidates ListSharedChats decides over; it decides nothing.
 func (q *Queries) ListCandidates(ctx context.Context, spaceID string) ([]ListCandidatesRow, error) {
 	rows, err := q.db.QueryContext(ctx, listCandidates, spaceID)
 	if err != nil {

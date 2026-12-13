@@ -119,7 +119,7 @@ DELETE FROM spaces WHERE id = @id;
 
 -- name: ListCandidates :many
 -- Every chat a Space's members assigned to it: one by one, or each they registered while their Select All is on (C55).
--- What Space search asks Check of, chat by chat; it decides nothing.
+-- The candidates ListSharedChats decides over; it decides nothing.
 SELECT a.owner_id, a.chat_key FROM space_assignments AS a WHERE a.space_id = @space_id
 UNION
 SELECT c.owner_id, c.chat_key FROM space_members AS m
