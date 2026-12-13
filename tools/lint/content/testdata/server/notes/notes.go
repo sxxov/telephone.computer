@@ -12,7 +12,9 @@ import (
 	"google.golang.org/protobuf/encoding/prototext"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
+	"telephone.computer/shared/sensitive"
 	fixturev1 "telephone.computer/tools/cmd/codegen/fixture/gen/fixture/v1"
+	"telephone.computer/tools/cmd/codegen/fixture/gen/fixture/v1/fixturev1server"
 )
 
 // Metadata reads only fields that hold no content or secret, and logs messages that hold none. A wrapper declared NONE
@@ -48,11 +50,20 @@ func Reading(r *fixturev1.EchoRequest, s *fixturev1.Said, c *fixturev1.Captions,
 	return text
 }
 
-// Writing puts content in a message: a response carries none. A string that declares nothing counts as content.
+// Writing puts content in a message: a response's content is set only by go-server's generated converter. A string
+// that declares nothing counts as content.
 func Writing(text string) (*fixturev1.EchoResponse, *fixturev1.Said) {
 	r := &fixturev1.EchoResponse{Printed: text, Lengths: []uint32{1}} // want `uses content field fixture.v1.EchoResponse.printed`
 	r.Printed = text                                                  // want `uses content field fixture.v1.EchoResponse.printed`
 	return r, &fixturev1.Said{Body: &fixturev1.Said_Text{Text: text}} // want `uses content field fixture.v1.Said.text`
+}
+
+// Replying returns content as a handler does, a sensitive.Text in a reply struct, which only the generated handler
+// converts into the response once the handler has returned. Reading that response, or filling it here, is a use.
+func Replying(text sensitive.Text, res *fixturev1.EchoResponse) fixturev1server.EchoResponse {
+	_ = res.GetSaid() // want `uses content field fixture.v1.EchoResponse.said`
+	res.Lines = nil   // want `uses content field fixture.v1.EchoResponse.lines`
+	return fixturev1server.EchoResponse{Said: text, Lines: []sensitive.Text{text}}
 }
 
 // Issuing puts a secret in a message, which only a package that checks or uses a credential may.

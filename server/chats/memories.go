@@ -7,8 +7,6 @@ import (
 	"slices"
 	"time"
 
-	"google.golang.org/protobuf/types/known/timestamppb"
-
 	"telephone.computer/server/api/gen/api/v1/apiv1server"
 	"telephone.computer/server/identity/session"
 	tenantdb "telephone.computer/server/store/tenant/gen"
@@ -25,13 +23,13 @@ func NewMemories(s *Service) Memories { return Memories{s} }
 
 // List returns a page of the caller's memories of a chat, newest first, after the request's cursor.
 func (m Memories) List(ctx context.Context, req apiv1server.MemoryServiceListRequest) (
-	*apiv1.MemoryServiceListResponse, error,
+	apiv1server.MemoryServiceListResponse, error,
 ) {
 	at, id := int64(math.MaxInt64), ""
 	if req.After.Id != "" {
 		at, id = req.After.CreatedAt.UnixMilli(), req.After.Id
 	}
-	var page []*apiv1.Memory
+	var page []apiv1server.Memory
 	err := m.s.readTenant(ctx, session.ReadCaller(ctx).User, func(q *tenantdb.Queries) error {
 		ids, err := q.ListChatPage(ctx, tenantdb.ListChatPageParams{ChatKey: req.ChatKey, CreatedAt: at, ID: id,
 			Limit: int64(req.Limit)})
@@ -41,14 +39,16 @@ func (m Memories) List(ctx context.Context, req apiv1server.MemoryServiceListReq
 		return err
 	})
 	if err != nil {
-		return nil, err
+		return apiv1server.MemoryServiceListResponse{}, err
 	}
-	return &apiv1.MemoryServiceListResponse{Memories: page}, nil
+	return apiv1server.MemoryServiceListResponse{Memories: page}, nil
 }
 
 // BySources returns the caller's memories of a chat citing any of the request's messages, oldest first, each once.
-func (m Memories) BySources(ctx context.Context, req apiv1server.BySourcesRequest) (*apiv1.BySourcesResponse, error) {
-	var citing []*apiv1.Memory
+func (m Memories) BySources(ctx context.Context, req apiv1server.BySourcesRequest) (apiv1server.BySourcesResponse,
+	error,
+) {
+	var citing []apiv1server.Memory
 	err := m.s.readTenant(ctx, session.ReadCaller(ctx).User, func(q *tenantdb.Queries) error {
 		ids, err := q.ListCitingMemories(ctx, tenantdb.ListCitingMemoriesParams{ChatKey: req.ChatKey, Ids: req.MessageIds})
 		if err != nil {
@@ -58,12 +58,12 @@ func (m Memories) BySources(ctx context.Context, req apiv1server.BySourcesReques
 		return err
 	})
 	if err != nil {
-		return nil, err
+		return apiv1server.BySourcesResponse{}, err
 	}
-	slices.SortFunc(citing, func(a, b *apiv1.Memory) int {
-		return cmp.Or(a.GetCreatedAt().AsTime().Compare(b.GetCreatedAt().AsTime()), cmp.Compare(a.GetId(), b.GetId()))
+	slices.SortFunc(citing, func(a, b apiv1server.Memory) int {
+		return cmp.Or(a.CreatedAt.Compare(b.CreatedAt), cmp.Compare(a.Id, b.Id))
 	})
-	return &apiv1.BySourcesResponse{Memories: citing}, nil
+	return apiv1server.BySourcesResponse{Memories: citing}, nil
 }
 
 // Delete deletes one of the caller's memories, and answers once the bucket holds it, as ChatService's deletes do,
@@ -93,7 +93,7 @@ func (m Memories) Delete(ctx context.Context, req apiv1server.MemoryServiceDelet
 // buildMemories returns the memories ids name, read through q, as the API shows them, in the order of ids: each with
 // its sources, the memories that superseded it, and its state (classifyState). An id with no memory is left out.
 // Content stays unset: no server response carries a content field, and the content analyzer refuses the write.
-func buildMemories(ctx context.Context, q *tenantdb.Queries, ids []string) ([]*apiv1.Memory, error) {
+func buildMemories(ctx context.Context, q *tenantdb.Queries, ids []string) ([]apiv1server.Memory, error) {
 	if len(ids) == 0 {
 		return nil, nil
 	}
@@ -109,16 +109,15 @@ func buildMemories(ctx context.Context, q *tenantdb.Queries, ids []string) ([]*a
 	if err != nil {
 		return nil, err
 	}
-	byID := make(map[string]*apiv1.Memory, len(rows))
+	byID := make(map[string]*apiv1server.Memory, len(rows))
 	for _, row := range rows {
-		byID[row.ID] = &apiv1.Memory{Id: row.ID, ChatKey: row.ChatKey,
-			SourceStart: timestamppb.New(time.UnixMilli(row.SourceStart)),
-			SourceEnd:   timestamppb.New(time.UnixMilli(row.SourceEnd)),
-			CreatedAt:   timestamppb.New(time.UnixMilli(row.CreatedAt))}
+		byID[row.ID] = &apiv1server.Memory{Id: row.ID, ChatKey: row.ChatKey,
+			SourceStart: time.UnixMilli(row.SourceStart), SourceEnd: time.UnixMilli(row.SourceEnd),
+			CreatedAt: time.UnixMilli(row.CreatedAt)}
 	}
 	for _, c := range cited {
 		if m := byID[c.MemoryID]; m != nil {
-			m.Sources = append(m.Sources, &apiv1.MemorySource{MessageId: c.MessageID, Revision: c.Revision})
+			m.Sources = append(m.Sources, apiv1server.MemorySource{MessageId: c.MessageID, Revision: c.Revision})
 		}
 	}
 	for _, r := range replaced {
@@ -130,10 +129,10 @@ func buildMemories(ctx context.Context, q *tenantdb.Queries, ids []string) ([]*a
 		m := byID[row.ID]
 		m.State = classifyState(row.Active, len(m.ReplacedBy) > 0)
 	}
-	memories := make([]*apiv1.Memory, 0, len(rows))
+	memories := make([]apiv1server.Memory, 0, len(rows))
 	for _, id := range ids {
 		if m := byID[id]; m != nil {
-			memories = append(memories, m)
+			memories = append(memories, *m)
 		}
 	}
 	return memories, nil

@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"path"
+	"slices"
 
 	"google.golang.org/protobuf/compiler/protogen"
 	"google.golang.org/protobuf/reflect/protoreflect"
@@ -25,14 +26,29 @@ var errShape = errors.New("a shape check:sensitivity refuses, so the server pack
 
 // writeGoserver writes the server's side of each server API, in a package beside its Connect code: per service, the
 // interface its handlers implement, whose requests are plain structs with content and secrets in shared/sensitive
-// types, and the Connect handler that converts each request before a handler sees it, with codecs whose errors quote
-// nothing (writeServerCodecs) and each call's read limit from its schema's bounds (writeServerLimits). A method with no
-// side effects may take no field that may not print (isUnfitForURL). prefix is the output directory's import path.
+// types, as are the replies of the methods whose response holds content (isReply), and the Connect handler that
+// converts each request before a handler sees it and each reply after the handler returns, with codecs whose errors
+// quote nothing (writeServerCodecs) and each call's read limit from its schema's bounds (writeServerLimits). A method
+// with no side effects may take no field that may not print (isUnfitForURL). prefix is the output directory's import
+// path.
 func writeGoserver(gen *protogen.Plugin, files []*protogen.File, prefix string) error {
 	if prefix == "" {
 		return errors.New("go-server needs go_package_prefix, the import path of its output directory")
 	}
-	s := &server{seen: map[*protogen.Message]bool{}}
+	s := &goserver{
+		structs: map[*protogen.Message]bool{}, froms: map[*protogen.Message]bool{}, tos: map[*protogen.Message]bool{},
+		received: map[*protogen.Message]bool{}, returned: map[*protogen.Message]bool{},
+	}
+	for _, f := range files {
+		for _, svc := range f.Services {
+			for _, m := range svc.Methods {
+				s.markHeld(m.Input, s.received)
+				if isReply(m) {
+					s.markHeld(m.Output, s.returned)
+				}
+			}
+		}
+	}
 	packages := map[string]*goserverPackage{}
 	var order []*goserverPackage
 	for _, f := range files {
@@ -59,11 +75,15 @@ func writeGoserver(gen *protogen.Plugin, files []*protogen.File, prefix string) 
 	return nil
 }
 
-type server struct {
+type goserver struct {
 	g       *protogen.GeneratedFile
 	pkg     *goserverPackage
 	connect protogen.GoImportPath
-	seen    map[*protogen.Message]bool // the request structs written so far, for the whole package
+	// What is written so far, for the whole package: a message's struct, its converter from the proto message, which a
+	// request needs, and its converter to the proto message, which a reply needs.
+	structs, froms, tos map[*protogen.Message]bool
+	// The messages a request holds, and those a reply holds, at any depth (markHeld): one struct serves both.
+	received, returned map[*protogen.Message]bool
 }
 
 // goserverPackage is one server package, and the calls of every service it serves, in the schema's order.
@@ -82,13 +102,13 @@ type goserverCall struct {
 	unbounded error
 }
 
-func (s *server) generateServerFile(f *protogen.File) error {
+func (s *goserver) generateServerFile(f *protogen.File) error {
 	g := s.g
 	g.P(formatHeader("//"))
 	g.P("// Source: ", f.Desc.Path())
 	g.P()
 	g.P("package ", f.GoPackageName, scope.ServerSuffix)
-	var requests []*protogen.Message
+	var requests, replies []*protogen.Message
 	for _, svc := range f.Services {
 		name := svc.GoName
 		if n := len(name) - len("Service"); n > 0 && name[n:] == "Service" {
@@ -98,6 +118,10 @@ func (s *server) generateServerFile(f *protogen.File) error {
 		g.P("// ", name, "Server is ", svc.Desc.FullName(), " as its handlers see it. Each request arrives as a plain struct whose")
 		g.P("// content is sensitive.Text or sensitive.Media, and whose secrets are sensitive.Secret, never as the proto")
 		g.P("// message. Headers travel in the context (connect.CallInfoForHandlerContext).")
+		if slices.ContainsFunc(svc.Methods, isReply) {
+			g.P("// A method whose response holds content returns a plain struct too, whose content is sensitive.Text: the")
+			g.P("// Connect handler converts it into the response once the method has returned.")
+		}
 		g.P("type ", name, "Server interface {")
 		for _, m := range svc.Methods {
 			if m.Desc.IsStreamingClient() || m.Desc.IsStreamingServer() {
@@ -110,8 +134,13 @@ func (s *server) generateServerFile(f *protogen.File) error {
 					"NO_SIDE_EFFECTS: Connect would serve it over GET, with the request in the URL, which proxy and "+
 					"access logs record; declare it IDEMPOTENT", m.Desc.FullName())
 			}
-			g.P(m.Comments.Leading, m.GoName, "(ctx ", goContext.Ident("Context"), ", req ", m.Input.GoIdent.GoName, ") (*",
-				m.Output.GoIdent, ", error)")
+			returns := []any{"*", m.Output.GoIdent}
+			if isReply(m) {
+				returns = []any{m.Output.GoIdent.GoName}
+				replies = append(replies, m.Output)
+			}
+			g.P(append(append([]any{m.Comments.Leading, m.GoName, "(ctx ", goContext.Ident("Context"), ", req ",
+				m.Input.GoIdent.GoName, ") ("}, returns...), ", error)")...)
 			requests = append(requests, m.Input)
 			limit, err := readLimit(m.Input.Desc)
 			s.pkg.calls = append(s.pkg.calls,
@@ -133,7 +162,16 @@ func (s *server) generateServerFile(f *protogen.File) error {
 			g.P()
 			g.P("func (s ", impl, ") ", m.GoName, "(ctx ", goContext.Ident("Context"), ", req *", m.Input.GoIdent, ") (*",
 				m.Output.GoIdent, ", error) {")
-			g.P("return s.srv.", m.GoName, "(ctx, from", m.Input.GoIdent.GoName, "(req))")
+			if !isReply(m) {
+				g.P("return s.srv.", m.GoName, "(ctx, from", m.Input.GoIdent.GoName, "(req))")
+				g.P("}")
+				continue
+			}
+			g.P("r, err := s.srv.", m.GoName, "(ctx, from", m.Input.GoIdent.GoName, "(req))")
+			g.P("if err != nil {")
+			g.P("return nil, err")
+			g.P("}")
+			g.P("return to", m.Output.GoIdent.GoName, "(r), nil")
 			g.P("}")
 		}
 	}
@@ -142,44 +180,71 @@ func (s *server) generateServerFile(f *protogen.File) error {
 			return err
 		}
 	}
+	for _, m := range replies {
+		if err := s.generateReply(m); err != nil {
+			return err
+		}
+	}
 	return nil
 }
 
-// generateRequest writes a request message's struct and its converter, then those of the messages it holds.
-func (s *server) generateRequest(m *protogen.Message) error {
-	if s.seen[m] {
+// generateStruct writes a message's struct, once for the package, which a request and a reply that hold it share.
+// side, "request" or "reply", names what needs it in an error.
+func (s *goserver) generateStruct(m *protogen.Message, side string) error {
+	if s.structs[m] {
 		return nil
 	}
-	s.seen[m] = true
-	g, name := s.g, m.GoIdent.GoName
+	s.structs[m] = true
 	// An optional field's oneof is protobuf's, which the optional rule below refuses for what it is.
 	if hasOneof(m) {
-		return fmt.Errorf("%s: a oneof is not supported in a server request yet", m.Desc.FullName())
+		return fmt.Errorf("%s: a oneof is not supported in a server %s yet", m.Desc.FullName(), side)
 	}
-	var fields, sets, loops []any
-	var nested []*protogen.Message
+	var fields []any
 	for _, f := range m.Fields {
-		t, value, err := s.generateField(f)
+		t, _, err := s.generateField(f, side)
 		if err != nil {
 			return fmt.Errorf("%s: %w", f.Desc.FullName(), err)
 		}
 		fields = append(append(append(fields, f.Comments.Leading, f.GoName, " "), t...), "\n")
+	}
+	how := "receives"
+	switch {
+	case s.received[m] && s.returned[m]:
+		how = "receives and returns"
+	case s.returned[m]:
+		how = "returns"
+	}
+	g, name := s.g, m.GoIdent.GoName
+	g.P()
+	g.P("// ", name, " is ", m.Desc.FullName(), " as a handler ", how, " it.")
+	if len(fields) == 0 {
+		g.P("type ", name, " struct{}")
+	} else {
+		g.P(append(append([]any{"type ", name, " struct {\n"}, fields...), "}")...)
+	}
+	return nil
+}
+
+// generateRequest writes a request message's struct and its converter from the proto message, then those of the
+// messages it holds.
+func (s *goserver) generateRequest(m *protogen.Message) error {
+	if s.froms[m] {
+		return nil
+	}
+	s.froms[m] = true
+	if err := s.generateStruct(m, "request"); err != nil {
+		return err
+	}
+	g, name := s.g, m.GoIdent.GoName
+	var sets, loops []any
+	for _, f := range m.Fields {
+		_, value, _ := s.generateField(f, "request") // generateStruct has refused every field that fails
 		if f.Desc.IsList() {
 			loop := []any{"for _, v := range m.Get", f.GoName, "() {\nr.", f.GoName, " = append(r.", f.GoName, ", "}
 			loops = append(append(append(loops, loop...), value...), ")\n}\n")
 		} else {
 			sets = append(append(append(sets, f.GoName, ": "), value...), ",\n")
 		}
-		if f.Message != nil && f.Message.Desc.FullName() != privacy.Timestamp {
-			nested = append(nested, f.Message)
-		}
-	}
-	g.P()
-	g.P("// ", name, " is ", m.Desc.FullName(), " as a handler receives it.")
-	if len(fields) == 0 {
-		g.P("type ", name, " struct{}")
-	} else {
-		g.P(append(append([]any{"type ", name, " struct {\n"}, fields...), "}")...)
 	}
 	g.P()
 	g.P("func from", name, "(m *", m.GoIdent, ") ", name, " {")
@@ -192,7 +257,7 @@ func (s *server) generateRequest(m *protogen.Message) error {
 		g.P("return r")
 	}
 	g.P("}")
-	for _, n := range nested {
+	for _, n := range s.listHeld(m) {
 		if err := s.generateRequest(n); err != nil {
 			return err
 		}
@@ -200,8 +265,37 @@ func (s *server) generateRequest(m *protogen.Message) error {
 	return nil
 }
 
-// generateField returns a request field's Go type and the expression that converts one value, v for a list's element.
-func (s *server) generateField(f *protogen.Field) (t []any, value []any, err error) {
+// listHeld returns the messages m's fields hold, in field order, each a struct of its own: every one but a Timestamp,
+// which is a time.Time.
+func (s *goserver) listHeld(m *protogen.Message) []*protogen.Message {
+	var held []*protogen.Message
+	for _, f := range m.Fields {
+		if f.Message != nil && !s.isTimestamp(f) {
+			held = append(held, f.Message)
+		}
+	}
+	return held
+}
+
+// markHeld marks m, and every message it holds at any depth, in marked.
+func (s *goserver) markHeld(m *protogen.Message, marked map[*protogen.Message]bool) {
+	if marked[m] {
+		return
+	}
+	marked[m] = true
+	for _, n := range s.listHeld(m) {
+		s.markHeld(n, marked)
+	}
+}
+
+func (s *goserver) isTimestamp(f *protogen.Field) bool {
+	return f.Message != nil && f.Message.Desc.FullName() == privacy.Timestamp
+}
+
+// generateField returns a field's Go type, the same in a request's struct and a reply's, and the expression that
+// converts one value of a request's, v for a list's element. side, "request" or "reply", names what needs it in an
+// error.
+func (s *goserver) generateField(f *protogen.Field, side string) (t []any, value []any, err error) {
 	get := []any{"m.Get", f.GoName, "()"}
 	if f.Desc.IsList() {
 		get = []any{"v"}
@@ -215,7 +309,7 @@ func (s *server) generateField(f *protogen.Field) (t []any, value []any, err err
 	kind, content, secret := f.Desc.Kind(), privacy.IsContent(f.Desc), privacy.IsSecret(f.Desc)
 	switch {
 	case f.Desc.IsMap() || f.Desc.HasOptionalKeyword():
-		return nil, nil, errors.New("maps and optional are not supported in a server request yet")
+		return nil, nil, fmt.Errorf("maps and optional are not supported in a server %s yet", side)
 	case content && kind == protoreflect.StringKind:
 		return list(goSensitive.Ident("Text")), append([]any{goSensitive.Ident("NewText"), "("}, append(get, ")")...), nil
 	case content && kind == protoreflect.BytesKind:
@@ -224,13 +318,13 @@ func (s *server) generateField(f *protogen.Field) (t []any, value []any, err err
 	case secret && kind == protoreflect.StringKind:
 		return list(goSensitive.Ident("Secret")), append([]any{goSensitive.Ident("NewSecret"), "("}, append(get, ")")...), nil
 	case secret && kind == protoreflect.BytesKind:
-		return nil, nil, errors.New("a secret in bytes is not supported in a server request yet: sensitive.Secret holds " +
-			"a string")
+		return nil, nil, fmt.Errorf("a secret in bytes is not supported in a server %s yet: sensitive.Secret holds "+
+			"a string", side)
 	case content || secret:
 		return nil, nil, errShape
 	case kind == protoreflect.BytesKind:
 		return list("[]byte"), get, nil
-	case f.Message != nil && f.Message.Desc.FullName() == privacy.Timestamp:
+	case s.isTimestamp(f):
 		return list(goTime.Ident("Time")), append(get, ".AsTime()"), nil
 	case f.Message != nil && f.Message.GoIdent.GoImportPath != f.Parent.GoIdent.GoImportPath:
 		return nil, nil, errShape
@@ -242,7 +336,7 @@ func (s *server) generateField(f *protogen.Field) (t []any, value []any, err err
 	if t, ok := goScalars[kind]; ok {
 		return list(t), get, nil
 	}
-	return nil, nil, fmt.Errorf("%s is not supported in a server request", kind)
+	return nil, nil, fmt.Errorf("%s is not supported in a server %s", kind, side)
 }
 
 // isUnfitForURL reports whether a request may not travel in a URL, which proxy and access logs record: it holds a field

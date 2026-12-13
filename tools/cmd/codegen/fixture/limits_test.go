@@ -157,7 +157,7 @@ type reached struct {
 	calls *atomic.Int32
 }
 
-func (r reached) Echo(ctx context.Context, req fixturev1server.EchoRequest) (*v1.EchoResponse, error) {
+func (r reached) Echo(ctx context.Context, req fixturev1server.EchoRequest) (fixturev1server.EchoResponse, error) {
 	r.calls.Add(1)
 	return r.echo.Echo(ctx, req)
 }

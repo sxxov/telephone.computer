@@ -120,12 +120,21 @@ message EchoRequest {
   }
 }
 
-// EchoResponse describes the request as the handler saw it.
+// EchoResponse describes the request as the handler saw it, and says its content back. It holds content, so the
+// handler returns it as a plain struct, which the generated handler converts.
 message EchoResponse {
-  // fmt's rendering of the request struct, which must show no content.
+  // fmt's rendering of the request struct, which must show no content. Text that declares nothing counts as content.
   string printed = 1;
   // The content and secret lengths the handler measured, in field order.
   repeated uint32 lengths = 2;
+  // The request's text, said back.
+  string said = 3 [(privacy.v1.sensitivity) = SENSITIVITY_CONTENT];
+  // The request's parts, said back: a message a request and a reply both hold.
+  repeated EchoRequest.Part parts = 4;
+  // The request's lines, said back.
+  repeated string lines = 5 [(privacy.v1.sensitivity) = SENSITIVITY_CONTENT];
+  // The request's time, said back.
+  google.protobuf.Timestamp at = 6;
 }
 
 // Said, Notes, Captions, Wrapped and Credential are no request: they hold the shapes a server request may not, or a

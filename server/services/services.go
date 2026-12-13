@@ -20,7 +20,6 @@ import (
 	"telephone.computer/server/spaces"
 	"telephone.computer/server/state"
 	"telephone.computer/shared/database"
-	apiv1 "telephone.computer/shared/gen/api/v1"
 )
 
 // BuildMux returns a mux serving every Connect service over control, ChatService and MemoryService through windows,
@@ -48,16 +47,16 @@ func BuildMux(control *database.File, tokens *oidc.Checker, bills *billing.Servi
 // unserved refuses every SuggestionService call the gate admits as Unimplemented, until a handler serves them.
 type unserved struct{}
 
-func (unserved) Get(context.Context, apiv1server.SuggestionServiceGetRequest) (*apiv1.SuggestionServiceGetResponse,
+func (unserved) Get(context.Context, apiv1server.SuggestionServiceGetRequest) (apiv1server.SuggestionServiceGetResponse,
 	error,
 ) {
-	return nil, api.RefuseUnserved()
+	return apiv1server.SuggestionServiceGetResponse{}, api.RefuseUnserved()
 }
 
-func (unserved) Generate(context.Context, apiv1server.GenerateRequest) (*apiv1.GenerateResponse, error) {
-	return nil, api.RefuseUnserved()
+func (unserved) Generate(context.Context, apiv1server.GenerateRequest) (apiv1server.GenerateResponse, error) {
+	return apiv1server.GenerateResponse{}, api.RefuseUnserved()
 }
 
-func (unserved) Ask(context.Context, apiv1server.AskRequest) (*apiv1.AskResponse, error) {
-	return nil, api.RefuseUnserved()
+func (unserved) Ask(context.Context, apiv1server.AskRequest) (apiv1server.AskResponse, error) {
+	return apiv1server.AskResponse{}, api.RefuseUnserved()
 }

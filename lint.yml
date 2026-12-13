@@ -212,6 +212,10 @@ places:
     - tools/internal/slots
     - tools/internal/workspace
     - tools/cmd/sensitivity
+    # go-server, which converts each request's content into shared/sensitive types and writes the only generated
+    # RevealText, in each reply's converter (tools/lint/sensitive's isServerFile).
+    - tools/cmd/codegen/goserver.go
+    - tools/cmd/codegen/replies.go
     - lint.yml
     - android/gradle/verification-metadata.xml
     - mise.lock

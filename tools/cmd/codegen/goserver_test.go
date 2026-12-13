@@ -25,7 +25,7 @@ const (
 func TestServerRequestFieldsTakeTheTypeTheirSensitivityGives(t *testing.T) {
 	t.Parallel()
 	const api = `message_type { name: "Req" field { name: "a" json_name: "a" number: 1 label: LABEL_OPTIONAL type: TYPE_%s } }` +
-		` service { name: "S" method { name: "Do" input_type: ".t.v1.Req" output_type: ".t.v1.Req" } }`
+		` message_type { name: "Res" } service { name: "S" method { name: "Do" input_type: ".t.v1.Req" output_type: ".t.v1.Res" } }`
 	for _, tc := range []struct {
 		kind  string
 		level privacyv1.Sensitivity
@@ -59,7 +59,7 @@ func TestServerRequestFieldsTakeTheTypeTheirSensitivityGives(t *testing.T) {
 	// An optional message's oneof is protobuf's synthetic one, so the request is refused for what it is.
 	optional := newPlugin(t, `message_type { name: "Req" `+formatOptionalMessage("a", 1, 0)+` oneof_decl { name: "_a" } }`+
 		` message_type { name: "N" } service { name: "S" method { name: "Do" input_type: ".t.v1.Req"`+
-		` output_type: ".t.v1.Req" } }`)
+		` output_type: ".t.v1.N" } }`)
 	if err := writeGoserver(optional, listGenerated(optional), "x/gen"); err == nil ||
 		!strings.Contains(err.Error(), "optional are not supported in a server request yet") {
 		t.Errorf("got %v for an optional message in a server request, want the optional rule", err)
@@ -83,8 +83,8 @@ func TestAMethodWithNoSideEffectsTakesNoContentOrIdentifier(t *testing.T) {
 		itself = `message_type { name: "Req" field { name: "a" json_name: "a" number: 1 label: LABEL_OPTIONAL type: TYPE_%s }` +
 			` field { name: "self" json_name: "self" number: 2 label: LABEL_OPTIONAL type: TYPE_MESSAGE` +
 			` type_name: ".t.v1.Req" } }`
-		service = ` service { name: "S" method { name: "Get" input_type: ".t.v1.Req" output_type: ".t.v1.Req"` +
-			` options { idempotency_level: %s } } }`
+		service = ` message_type { name: "Res" } service { name: "S" method { name: "Get" input_type: ".t.v1.Req"` +
+			` output_type: ".t.v1.Res" options { idempotency_level: %s } } }`
 		refusal = "t.v1.S.Get: its request holds content, a secret or an identifier, so it may not be NO_SIDE_EFFECTS"
 	)
 	// The field each request's level declares.

@@ -6,3 +6,6 @@ import fixturev1 "telephone.computer/tools/cmd/codegen/fixture/gen/fixture/v1"
 
 // FromRequest is generated, as the server's request converters are: it may read content.
 func FromRequest(r *fixturev1.EchoRequest) string { return r.GetText() }
+
+// ToResponse is generated, as the server's reply converters are: it may write content.
+func ToResponse(said string) *fixturev1.EchoResponse { return &fixturev1.EchoResponse{Said: said} }

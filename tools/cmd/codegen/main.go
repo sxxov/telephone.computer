@@ -3,8 +3,8 @@
 //   - go-stored: each enum's stored names (Value and Scan), beside its protoc-gen-go types;
 //   - go-bounds: each length, count and range a message's protovalidate rules state, as a constant beside its type;
 //   - go-plan: each Plan's facts, beside its protobuf enum;
-//   - go-server: the server's handler interfaces, whose requests are plain structs with content in sensitive types,
-//     and the codecs their handlers install, whose errors quote no request;
+//   - go-server: the server's handler interfaces, whose requests, and replies whose response holds content, are plain
+//     structs with content in sensitive types, and the codecs their handlers install, whose errors quote no request;
 //   - go-linked: one package that imports every generated package, for the tools that read their descriptors;
 //   - sql: each enum's CHECK, for the migrations of the database that stores it;
 //   - swift and kotlin: the apps' idiomatic types, client and fake, with no protobuf runtime.

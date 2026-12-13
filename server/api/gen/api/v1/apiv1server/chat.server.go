@@ -16,6 +16,8 @@ import (
 // ChatServer is api.v1.ChatService as its handlers see it. Each request arrives as a plain struct whose
 // content is sensitive.Text or sensitive.Media, and whose secrets are sensitive.Secret, never as the proto
 // message. Headers travel in the context (connect.CallInfoForHandlerContext).
+// A method whose response holds content returns a plain struct too, whose content is sensitive.Text: the
+// Connect handler converts it into the response once the method has returned.
 type ChatServer interface {
 	// RegisterChats tells the server chats one of the caller's linked accounts holds, by key: Select All covers each
 	// from then on (C55), and server changes to a chat reach the caller's devices and those of others who share it.
@@ -43,7 +45,7 @@ type ChatServer interface {
 	// revision joins its run, or answers the memories it made without making more; once they are deleted, it makes them
 	// again and counts nothing. It answers once the server's backup holds them; a backup that has not taken them answers
 	// Unavailable, and a retry answers them.
-	Remember(ctx context.Context, req RememberRequest) (*v1.RememberResponse, error)
+	Remember(ctx context.Context, req RememberRequest) (RememberResponse, error)
 	// ClearMemories deletes every memory of a chat of the caller's (ME-6), and answers as DeleteSource does. The
 	// messages processed before are not processed again; later ones are.
 	ClearMemories(ctx context.Context, req ClearMemoriesRequest) (*v1.ClearMemoriesResponse, error)
@@ -71,7 +73,11 @@ func (s chatService) DeleteSource(ctx context.Context, req *v1.DeleteSourceReque
 }
 
 func (s chatService) Remember(ctx context.Context, req *v1.RememberRequest) (*v1.RememberResponse, error) {
-	return s.srv.Remember(ctx, fromRememberRequest(req))
+	r, err := s.srv.Remember(ctx, fromRememberRequest(req))
+	if err != nil {
+		return nil, err
+	}
+	return toRememberResponse(r), nil
 }
 
 func (s chatService) ClearMemories(ctx context.Context, req *v1.ClearMemoriesRequest) (*v1.ClearMemoriesResponse, error) {
@@ -307,4 +313,18 @@ func fromClearMemoriesRequest(m *v1.ClearMemoriesRequest) ClearMemoriesRequest {
 	return ClearMemoriesRequest{
 		ChatKey: m.GetChatKey(),
 	}
+}
+
+// RememberResponse is api.v1.RememberResponse as a handler returns it.
+type RememberResponse struct {
+	// The memories made of the message, or none when the model found nothing in it to keep.
+	Memories []Memory
+}
+
+func toRememberResponse(r RememberResponse) *v1.RememberResponse {
+	m := &v1.RememberResponse{}
+	for _, v := range r.Memories {
+		m.Memories = append(m.Memories, toMemory(v))
+	}
+	return m
 }

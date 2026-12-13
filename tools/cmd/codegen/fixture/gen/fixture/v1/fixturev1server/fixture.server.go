@@ -6,6 +6,7 @@ package fixturev1server
 import (
 	connect "connectrpc.com/connect"
 	context "context"
+	timestamppb "google.golang.org/protobuf/types/known/timestamppb"
 	http "net/http"
 	sensitive "telephone.computer/shared/sensitive"
 	v1 "telephone.computer/tools/cmd/codegen/fixture/gen/fixture/v1"
@@ -16,11 +17,13 @@ import (
 // EchoServer is fixture.v1.EchoService as its handlers see it. Each request arrives as a plain struct whose
 // content is sensitive.Text or sensitive.Media, and whose secrets are sensitive.Secret, never as the proto
 // message. Headers travel in the context (connect.CallInfoForHandlerContext).
+// A method whose response holds content returns a plain struct too, whose content is sensitive.Text: the
+// Connect handler converts it into the response once the method has returned.
 type EchoServer interface {
 	// Echo describes the request its handler saw. Its request bounds no field, so the call has no read limit.
-	Echo(ctx context.Context, req EchoRequest) (*v1.EchoResponse, error)
+	Echo(ctx context.Context, req EchoRequest) (EchoResponse, error)
 	// Bounded describes the request its handler saw, whose every field its rules bound: the call has a read limit.
-	Bounded(ctx context.Context, req BoundedRequest) (*v1.BoundedResponse, error)
+	Bounded(ctx context.Context, req BoundedRequest) (BoundedResponse, error)
 }
 
 // NewEchoServiceHandler serves srv over Connect, at the path it returns. Its codecs fail a request that
@@ -33,11 +36,19 @@ func NewEchoServiceHandler(srv EchoServer, opts ...connect.HandlerOption) (strin
 type echoService struct{ srv EchoServer }
 
 func (s echoService) Echo(ctx context.Context, req *v1.EchoRequest) (*v1.EchoResponse, error) {
-	return s.srv.Echo(ctx, fromEchoRequest(req))
+	r, err := s.srv.Echo(ctx, fromEchoRequest(req))
+	if err != nil {
+		return nil, err
+	}
+	return toEchoResponse(r), nil
 }
 
 func (s echoService) Bounded(ctx context.Context, req *v1.BoundedRequest) (*v1.BoundedResponse, error) {
-	return s.srv.Bounded(ctx, fromBoundedRequest(req))
+	r, err := s.srv.Bounded(ctx, fromBoundedRequest(req))
+	if err != nil {
+		return nil, err
+	}
+	return toBoundedResponse(r), nil
 }
 
 // EchoRequest is fixture.v1.EchoRequest as a handler receives it.
@@ -87,7 +98,7 @@ func fromEchoRequest(m *v1.EchoRequest) EchoRequest {
 	return r
 }
 
-// EchoRequest_Part is fixture.v1.EchoRequest.Part as a handler receives it.
+// EchoRequest_Part is fixture.v1.EchoRequest.Part as a handler receives and returns it.
 type EchoRequest_Part struct {
 	// Content inside a nested message.
 	Caption sensitive.Text
@@ -158,5 +169,57 @@ type BoundedRequest_Inner struct {
 func fromBoundedRequest_Inner(m *v1.BoundedRequest_Inner) BoundedRequest_Inner {
 	return BoundedRequest_Inner{
 		Note: m.GetNote(),
+	}
+}
+
+// EchoResponse is fixture.v1.EchoResponse as a handler returns it.
+type EchoResponse struct {
+	// fmt's rendering of the request struct, which must show no content. Text that declares nothing counts as content.
+	Printed sensitive.Text
+	// The content and secret lengths the handler measured, in field order.
+	Lengths []uint32
+	// The request's text, said back.
+	Said sensitive.Text
+	// The request's parts, said back: a message a request and a reply both hold.
+	Parts []EchoRequest_Part
+	// The request's lines, said back.
+	Lines []sensitive.Text
+	// The request's time, said back.
+	At time.Time
+}
+
+func toEchoResponse(r EchoResponse) *v1.EchoResponse {
+	m := &v1.EchoResponse{
+		Printed: sensitive.RevealText(r.Printed),
+		Lengths: r.Lengths,
+		Said:    sensitive.RevealText(r.Said),
+	}
+	for _, v := range r.Parts {
+		m.Parts = append(m.Parts, toEchoRequest_Part(v))
+	}
+	for _, v := range r.Lines {
+		m.Lines = append(m.Lines, sensitive.RevealText(v))
+	}
+	if !r.At.IsZero() {
+		m.At = timestamppb.New(r.At)
+	}
+	return m
+}
+
+func toEchoRequest_Part(r EchoRequest_Part) *v1.EchoRequest_Part {
+	return &v1.EchoRequest_Part{
+		Caption: sensitive.RevealText(r.Caption),
+	}
+}
+
+// BoundedResponse is fixture.v1.BoundedResponse as a handler returns it.
+type BoundedResponse struct {
+	// fmt's rendering of the request struct, which must show no content.
+	Printed sensitive.Text
+}
+
+func toBoundedResponse(r BoundedResponse) *v1.BoundedResponse {
+	return &v1.BoundedResponse{
+		Printed: sensitive.RevealText(r.Printed),
 	}
 }

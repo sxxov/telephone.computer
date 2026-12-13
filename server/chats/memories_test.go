@@ -56,12 +56,12 @@ func checkSummarisedAs(t testing.TB, s *Service, ctx context.Context, req apiv1s
 }
 
 // listCiting lists the test user's memories of the test chat citing message id, through MemoryService.
-func listCiting(t testing.TB, s *Service, ctx context.Context, id string) []*apiv1.Memory {
+func listCiting(t testing.TB, s *Service, ctx context.Context, id string) []apiv1server.Memory {
 	res, err := NewMemories(s).BySources(ctx, apiv1server.BySourcesRequest{ChatKey: chat, MessageIds: []string{id}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	return res.GetMemories()
+	return res.Memories
 }
 
 // The states of a memory, as MemoryService shows them.
@@ -75,7 +75,7 @@ const (
 func listStates(t testing.TB, s *Service, ctx context.Context, id string) map[string]apiv1.MemoryState {
 	out := map[string]apiv1.MemoryState{}
 	for _, m := range listCiting(t, s, ctx, id) {
-		out[strings.Join(listCited([]*apiv1.Memory{m}), " ")] = m.GetState()
+		out[strings.Join(listCited([]apiv1server.Memory{m}), " ")] = m.State
 	}
 	return out
 }
@@ -89,11 +89,11 @@ func deleteSource(t testing.TB, s *Service, ctx context.Context, ids ...string) 
 
 // listCited returns the messages the memories cite, each as its id@revision, in order: what tells the tests' memories
 // apart while no response carries a memory's content.
-func listCited(memories []*apiv1.Memory) []string {
+func listCited(memories []apiv1server.Memory) []string {
 	var out []string
 	for _, m := range memories {
-		for _, source := range m.GetSources() {
-			out = append(out, source.GetMessageId()+"@"+source.GetRevision())
+		for _, source := range m.Sources {
+			out = append(out, source.MessageId+"@"+source.Revision)
 		}
 	}
 	return out
@@ -291,13 +291,13 @@ func TestADeleteMakesWhatItsMemoriesSupersededCurrentAgain(t *testing.T) {
 			openai.AnswerMemory(t, "Lunch tomorrow?", "Lunch tomorrow.", shown))...), log)
 		checkSummarisedAs(t, s, ctx, upload("Dinner at Rasa at 7?", window.WaitMax, "m1"), 1)
 		checkSummarisedAs(t, s, ctx, upload("Moved to 8.", window.WaitMax, "m2"), 1)
-		if replaced := listCiting(t, s, ctx, "m1"); len(replaced) != 1 || replaced[0].GetState() != superseded ||
-			len(replaced[0].GetReplacedBy()) != 1 {
+		if replaced := listCiting(t, s, ctx, "m1"); len(replaced) != 1 || replaced[0].State != superseded ||
+			len(replaced[0].ReplacedBy) != 1 {
 			t.Fatalf("m1 is cited by %v; want one memory, superseded by the second window's", replaced)
 		}
 		deleteSource(t, s, ctx, "m2")
-		if got := listCiting(t, s, ctx, "m1"); len(got) != 1 || got[0].GetState() != current ||
-			len(got[0].GetReplacedBy()) != 0 {
+		if got := listCiting(t, s, ctx, "m1"); len(got) != 1 || got[0].State != current ||
+			len(got[0].ReplacedBy) != 0 {
 			t.Errorf("m1 is cited by %v; want one memory, current, replaced by nothing", got)
 		}
 		checkSummarisedAs(t, s, ctx, upload("Lunch tomorrow?", window.WaitMax, "m3"), 1)
@@ -325,8 +325,8 @@ func TestAnEditMakesWhatItsOldMemoriesSupersededCurrentAgain(t *testing.T) {
 		checkSummarisedAs(t, s, ctx, upload("Dinner at Rasa at 7?", window.WaitMax, "m1"), 1)
 		checkSummarisedAs(t, s, ctx, upload("Moved to 8.", window.WaitMax, "m2"), 1)
 		checkSummarisedAs(t, s, ctx, edit("Moved to 9.", revision, "m2"), 1)
-		if got := listCiting(t, s, ctx, "m1"); len(got) != 1 || got[0].GetState() != current ||
-			len(got[0].GetReplacedBy()) != 0 {
+		if got := listCiting(t, s, ctx, "m1"); len(got) != 1 || got[0].State != current ||
+			len(got[0].ReplacedBy) != 0 {
 			t.Errorf("m1 is cited by %v; want one memory, current, replaced by nothing", got)
 		}
 		got, want := listStates(t, s, ctx, "m2"), map[string]apiv1.MemoryState{"m2@": invalidated, "m2@" + revision: current}
@@ -357,9 +357,9 @@ func TestAMemoryAnEditInvalidatedStaysSoPastADelete(t *testing.T) {
 		}
 		later := listCiting(t, s, ctx, "m2")
 		for _, m := range listCiting(t, s, ctx, "m1") {
-			if m.GetState() == superseded && (len(later) != 1 ||
-				!slices.Equal(m.GetReplacedBy(), []string{later[0].GetId()})) {
-				t.Errorf("m1's old memory is replaced by %v; want m2's memory, %v", m.GetReplacedBy(), later)
+			if m.State == superseded && (len(later) != 1 ||
+				!slices.Equal(m.ReplacedBy, []string{later[0].Id})) {
+				t.Errorf("m1's old memory is replaced by %v; want m2's memory, %v", m.ReplacedBy, later)
 			}
 		}
 		deleteSource(t, s, ctx, "m2")
@@ -480,21 +480,21 @@ func TestRememberKeepsAMessageOnceUntilItsMemoryIsDeleted(t *testing.T) {
 		req := apiv1server.RememberRequest{ChatKey: chat, Message: w.Messages[0], Participants: w.Participants,
 			Self: w.Self}
 		first, err := s.Remember(ctx, req)
-		if err != nil || !slices.Equal(listCited(first.GetMemories()), []string{"m1@"}) {
+		if err != nil || !slices.Equal(listCited(first.Memories), []string{"m1@"}) {
 			t.Fatalf("Remember = %v, %v; want the memory it was asked for", first, err)
 		}
 		again, err := s.Remember(ctx, req)
-		if err != nil || len(again.GetMemories()) != 1 || again.GetMemories()[0].GetId() != first.GetMemories()[0].GetId() {
-			t.Errorf("Remember again = %v, %v; want the same memory, %s", again, err, first.GetMemories()[0].GetId())
+		if err != nil || len(again.Memories) != 1 || again.Memories[0].Id != first.Memories[0].Id {
+			t.Errorf("Remember again = %v, %v; want the same memory, %s", again, err, first.Memories[0].Id)
 		}
 		if _, err := NewMemories(s).Delete(ctx, apiv1server.MemoryServiceDeleteRequest{
-			Id: first.GetMemories()[0].GetId(),
+			Id: first.Memories[0].Id,
 		}); err != nil {
 			t.Fatal(err)
 		}
 		undone, err := s.Remember(ctx, req)
-		if err != nil || !slices.Equal(listCited(undone.GetMemories()), []string{"m1@"}) ||
-			undone.GetMemories()[0].GetId() == first.GetMemories()[0].GetId() {
+		if err != nil || !slices.Equal(listCited(undone.Memories), []string{"m1@"}) ||
+			undone.Memories[0].Id == first.Memories[0].Id {
 			t.Errorf("Remember after Undo = %v, %v; want a memory made again", undone, err)
 		}
 		if got := listCited(listCiting(t, s, ctx, "m1")); len(got) != 2 {
@@ -522,7 +522,7 @@ func TestARememberOfAnEditedMessagesOldTextMakesNothing(t *testing.T) {
 		w := upload("Dinner at Rasa at 7?", 0)
 		res, err := s.Remember(ctx, apiv1server.RememberRequest{ChatKey: chat, Message: w.Messages[0],
 			Participants: w.Participants, Self: w.Self})
-		if err != nil || len(res.GetMemories()) != 0 {
+		if err != nil || len(res.Memories) != 0 {
 			t.Errorf("Remember of the old text = %v, %v; want no memory", res, err)
 		}
 		got := listStates(t, s, ctx, "m1")
@@ -545,7 +545,7 @@ func TestARememberThatKeptNothingAsksTheModelOnce(t *testing.T) {
 		req := apiv1server.RememberRequest{ChatKey: chat, Message: w.Messages[0], Participants: w.Participants,
 			Self: w.Self}
 		for i := range 3 {
-			if res, err := s.Remember(ctx, req); err != nil || len(res.GetMemories()) != 0 {
+			if res, err := s.Remember(ctx, req); err != nil || len(res.Memories) != 0 {
 				t.Fatalf("Remember %d = %v, %v; want no memory", i+1, res, err)
 			}
 		}
@@ -575,9 +575,9 @@ func TestListPagesThroughAChatsMemoriesUntilTheyAreCleared(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			pages = append(pages, listCited(res.GetMemories()))
-			if last := res.GetMemories(); len(last) > 0 {
-				after = apiv1server.MemoryCursor{CreatedAt: last[0].GetCreatedAt().AsTime(), Id: last[0].GetId()}
+			pages = append(pages, listCited(res.Memories))
+			if last := res.Memories; len(last) > 0 {
+				after = apiv1server.MemoryCursor{CreatedAt: last[0].CreatedAt, Id: last[0].Id}
 			}
 		}
 		if want := [][]string{{"m2@"}, {"m1@"}, nil}; !slices.EqualFunc(pages, want,
@@ -588,7 +588,7 @@ func TestListPagesThroughAChatsMemoriesUntilTheyAreCleared(t *testing.T) {
 			t.Fatal(err)
 		}
 		res, err := NewMemories(s).List(ctx, apiv1server.MemoryServiceListRequest{ChatKey: chat, Limit: 10})
-		if err != nil || len(res.GetMemories()) != 0 {
+		if err != nil || len(res.Memories) != 0 {
 			t.Errorf("List after ClearMemories = %v, %v; want no memory", res, err)
 		}
 	})

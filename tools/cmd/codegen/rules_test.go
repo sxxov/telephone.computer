@@ -9,6 +9,7 @@ import (
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/reflect/protodesc"
 	"google.golang.org/protobuf/types/descriptorpb"
+	"google.golang.org/protobuf/types/known/timestamppb"
 	"google.golang.org/protobuf/types/pluginpb"
 
 	privacyv1 "telephone.computer/shared/gen/privacy/v1"
@@ -23,14 +24,18 @@ func newPlugin(t *testing.T, body string) *protogen.Plugin {
 	return buildPlugin(t, fixture.BuildProto(t, "t.v1", body, nil))
 }
 
-// buildPlugin builds the request buf would send for f, a file fixture.BuildProto built.
+// buildPlugin builds the request buf would send for f, a file fixture.BuildProto built, which may import
+// google/protobuf/timestamp.proto.
 func buildPlugin(t *testing.T, f *descriptorpb.FileDescriptorProto) *protogen.Plugin {
 	t.Helper()
 	// The request crosses the wire, as from buf, so the options decode as they do there: through the extensions the
 	// plugin links.
 	b, err := proto.Marshal(&pluginpb.CodeGeneratorRequest{
 		FileToGenerate: []string{f.GetName()},
-		ProtoFile:      []*descriptorpb.FileDescriptorProto{protodesc.ToFileDescriptorProto(descriptorpb.File_google_protobuf_descriptor_proto), f},
+		ProtoFile: []*descriptorpb.FileDescriptorProto{
+			protodesc.ToFileDescriptorProto(descriptorpb.File_google_protobuf_descriptor_proto),
+			protodesc.ToFileDescriptorProto(timestamppb.File_google_protobuf_timestamp_proto), f,
+		},
 	})
 	if err != nil {
 		t.Fatal(err)

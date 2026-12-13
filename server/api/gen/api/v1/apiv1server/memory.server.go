@@ -6,23 +6,27 @@ package apiv1server
 import (
 	connect "connectrpc.com/connect"
 	context "context"
+	timestamppb "google.golang.org/protobuf/types/known/timestamppb"
 	http "net/http"
 	v1 "telephone.computer/shared/gen/api/v1"
 	apiv1connect "telephone.computer/shared/gen/api/v1/apiv1connect"
+	sensitive "telephone.computer/shared/sensitive"
 	time "time"
 )
 
 // MemoryServer is api.v1.MemoryService as its handlers see it. Each request arrives as a plain struct whose
 // content is sensitive.Text or sensitive.Media, and whose secrets are sensitive.Secret, never as the proto
 // message. Headers travel in the context (connect.CallInfoForHandlerContext).
+// A method whose response holds content returns a plain struct too, whose content is sensitive.Text: the
+// Connect handler converts it into the response once the method has returned.
 type MemoryServer interface {
 	// List returns a chat's memories, newest first, a page at a time: those no longer current too, superseded or
 	// invalidated by an edit (ME-2, ME-3). It changes nothing, but its request names a chat, so it is POSTed, never a
 	// GET.
-	List(ctx context.Context, req MemoryServiceListRequest) (*v1.MemoryServiceListResponse, error)
+	List(ctx context.Context, req MemoryServiceListRequest) (MemoryServiceListResponse, error)
 	// BySources returns the memories of a chat that cite any of the messages named, oldest first: a message's memory
 	// mark and its memories (ME-4). It changes nothing, and is POSTed as List is.
-	BySources(ctx context.Context, req BySourcesRequest) (*v1.BySourcesResponse, error)
+	BySources(ctx context.Context, req BySourcesRequest) (BySourcesResponse, error)
 	// Delete deletes one of the caller's memories for good (ME-6), and Remember's Undo. A memory that is gone already
 	// changes nothing. It answers once the server's backup holds the change, so a restore never brings the memory back;
 	// a backup that has not taken it answers Unavailable, and the change stands.
@@ -39,11 +43,19 @@ func NewMemoryServiceHandler(srv MemoryServer, opts ...connect.HandlerOption) (s
 type memoryService struct{ srv MemoryServer }
 
 func (s memoryService) List(ctx context.Context, req *v1.MemoryServiceListRequest) (*v1.MemoryServiceListResponse, error) {
-	return s.srv.List(ctx, fromMemoryServiceListRequest(req))
+	r, err := s.srv.List(ctx, fromMemoryServiceListRequest(req))
+	if err != nil {
+		return nil, err
+	}
+	return toMemoryServiceListResponse(r), nil
 }
 
 func (s memoryService) BySources(ctx context.Context, req *v1.BySourcesRequest) (*v1.BySourcesResponse, error) {
-	return s.srv.BySources(ctx, fromBySourcesRequest(req))
+	r, err := s.srv.BySources(ctx, fromBySourcesRequest(req))
+	if err != nil {
+		return nil, err
+	}
+	return toBySourcesResponse(r), nil
 }
 
 func (s memoryService) Delete(ctx context.Context, req *v1.MemoryServiceDeleteRequest) (*v1.MemoryServiceDeleteResponse, error) {
@@ -108,4 +120,91 @@ func fromMemoryServiceDeleteRequest(m *v1.MemoryServiceDeleteRequest) MemoryServ
 	return MemoryServiceDeleteRequest{
 		Id: m.GetId(),
 	}
+}
+
+// MemoryServiceListResponse is api.v1.MemoryServiceListResponse as a handler returns it.
+type MemoryServiceListResponse struct {
+	// Newest first: fewer than the limit on the last page.
+	Memories []Memory
+}
+
+func toMemoryServiceListResponse(r MemoryServiceListResponse) *v1.MemoryServiceListResponse {
+	m := &v1.MemoryServiceListResponse{}
+	for _, v := range r.Memories {
+		m.Memories = append(m.Memories, toMemory(v))
+	}
+	return m
+}
+
+// Memory is api.v1.Memory as a handler returns it.
+type Memory struct {
+	// A random UUID.
+	Id string
+	// Its chat, by its key (shared/canon.FormatChatKey).
+	ChatKey string
+	// What the model wrote, which may quote the messages it cites.
+	Content sensitive.Text
+	// The messages it cites, each at the revision it read, in no order.
+	Sources []MemorySource
+	// When the first message it cites was sent, and just after the last was.
+	SourceStart time.Time
+	SourceEnd   time.Time
+	// When it was made.
+	CreatedAt time.Time
+	// The memories that superseded it, by id: set only while its state is MEMORY_STATE_SUPERSEDED.
+	ReplacedBy []string
+	// Whether ordinary retrieval uses it, and if not, why.
+	State v1.MemoryState
+}
+
+func toMemory(r Memory) *v1.Memory {
+	m := &v1.Memory{
+		Id:         r.Id,
+		ChatKey:    r.ChatKey,
+		Content:    sensitive.RevealText(r.Content),
+		ReplacedBy: r.ReplacedBy,
+		State:      r.State,
+	}
+	for _, v := range r.Sources {
+		m.Sources = append(m.Sources, toMemorySource(v))
+	}
+	if !r.SourceStart.IsZero() {
+		m.SourceStart = timestamppb.New(r.SourceStart)
+	}
+	if !r.SourceEnd.IsZero() {
+		m.SourceEnd = timestamppb.New(r.SourceEnd)
+	}
+	if !r.CreatedAt.IsZero() {
+		m.CreatedAt = timestamppb.New(r.CreatedAt)
+	}
+	return m
+}
+
+// MemorySource is api.v1.MemorySource as a handler returns it.
+type MemorySource struct {
+	// The network's message id.
+	MessageId string
+	// As WindowMessage's revision: empty for the message as first sent.
+	Revision string
+}
+
+func toMemorySource(r MemorySource) *v1.MemorySource {
+	return &v1.MemorySource{
+		MessageId: r.MessageId,
+		Revision:  r.Revision,
+	}
+}
+
+// BySourcesResponse is api.v1.BySourcesResponse as a handler returns it.
+type BySourcesResponse struct {
+	// Oldest first, each once however many of the messages it cites.
+	Memories []Memory
+}
+
+func toBySourcesResponse(r BySourcesResponse) *v1.BySourcesResponse {
+	m := &v1.BySourcesResponse{}
+	for _, v := range r.Memories {
+		m.Memories = append(m.Memories, toMemory(v))
+	}
+	return m
 }

@@ -20,41 +20,41 @@ import (
 // does, so a call again for the message at the same revision joins the run in flight, or answers what it made, none
 // included, without asking the model; only once every memory it made is deleted does it ask again
 // (readRememberReceipt), and committed_windows counts its message once.
-func (s *Service) Remember(ctx context.Context, req apiv1server.RememberRequest) (*apiv1.RememberResponse, error) {
+func (s *Service) Remember(ctx context.Context, req apiv1server.RememberRequest) (apiv1server.RememberResponse, error) {
 	user := session.ReadCaller(ctx).User
 	window := apiv1server.UploadWindowRequest{WindowKey: RememberKey(req.ChatKey, req.Message), ChatKey: req.ChatKey,
 		Kind: apiv1.WindowKind_WINDOW_KIND_LIVE, Messages: []apiv1server.WindowMessage{req.Message},
 		Context: req.Context, Participants: req.Participants, Self: req.Self}
 	g, committed, err := s.checkGrant(ctx, user, req.ChatKey, window.WindowKey)
 	if err != nil {
-		return nil, err
+		return apiv1server.RememberResponse{}, err
 	}
 	made, found, err := s.readRememberedMemories(ctx, user, window.WindowKey)
 	if err != nil {
-		return nil, err
+		return apiv1server.RememberResponse{}, err
 	}
 	if !found {
 		f, err := s.admit(ctx, user, window, req.Message.Id, g, committed > 0)
 		if err != nil {
-			return nil, err
+			return apiv1server.RememberResponse{}, err
 		}
 		select {
 		case <-f.done:
 		case <-ctx.Done():
-			return nil, ctx.Err()
+			return apiv1server.RememberResponse{}, ctx.Err()
 		}
 		if o := f.outcome; o.failed != nil {
-			return nil, askRetry(connect.CodeUnavailable, ErrNotRemembered,
+			return apiv1server.RememberResponse{}, askRetry(connect.CodeUnavailable, ErrNotRemembered,
 				time.Duration(o.failed.GetPending().GetRetryAfterMs())*time.Millisecond)
 		}
 		if made, _, err = s.readRememberedMemories(ctx, user, window.WindowKey); err != nil {
-			return nil, err
+			return apiv1server.RememberResponse{}, err
 		}
 	}
 	if err := s.copies.Hold(ctx, user); err != nil {
-		return nil, err
+		return apiv1server.RememberResponse{}, err
 	}
-	return &apiv1.RememberResponse{Memories: made}, nil
+	return apiv1server.RememberResponse{Memories: made}, nil
 }
 
 // RememberKey is the key of a Remember of message in chat: its run's, and the window_key of the memories it makes,
@@ -66,7 +66,7 @@ func RememberKey(chat string, message apiv1server.WindowMessage) string {
 
 // readRememberedMemories returns what user's Remember keyed key made, as the API shows it, and whether that answers
 // it (readRememberReceipt).
-func (s *Service) readRememberedMemories(ctx context.Context, user, key string) (made []*apiv1.Memory, found bool,
+func (s *Service) readRememberedMemories(ctx context.Context, user, key string) (made []apiv1server.Memory, found bool,
 	err error,
 ) {
 	err = s.readTenant(ctx, user, func(q *tenantdb.Queries) error {

@@ -224,7 +224,7 @@ func TestEachTriggerCountsItsInvalidationBeforeItsTenantWrite(t *testing.T) {
 					checkSummarisedAs(t, s, ctx, upload(dinner, window.WaitMax), 0)
 				case tc.remember:
 					checkSummarisedAs(t, s, ctx, upload(dinner, window.WaitMax), 1)
-					memory = listCiting(t, s, ctx, "m1")[0].GetId()
+					memory = listCiting(t, s, ctx, "m1")[0].Id
 				}
 				from := cmp.Or(tc.from, chat)
 				if from != chat {

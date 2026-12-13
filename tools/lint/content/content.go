@@ -5,9 +5,9 @@
 // does not know (privacy.IsWithheld is either).
 //
 // In the server and the shared module, code may not use a content field or its getter at all: a request's content
-// reaches a handler only as a shared/sensitive value, through the generated handlers, and a response carries none. Nor
-// may it use a secret field, but in the packages that issue or check one (scope.SecretFields), which issue one in a
-// response. Anywhere in product code, code may not pass a content or secret field, or a message that holds one, to
+// reaches a handler only as a shared/sensitive value, through the generated handlers, and a response's content is set
+// only by go-server's generated converter, from the reply struct a handler returns (proposal 0048). Nor may it use a
+// secret field, but in the packages that issue or check one (scope.SecretFields), which issue one in a response. Anywhere in product code, code may not pass a content or secret field, or a message that holds one, to
 // fmt, log, errors, zerolog or mautrix's exzerolog, Sentry (scope.Sinks) or panic, anywhere in an argument (in a sum, a
 // conversion, a literal, another call or its receiver, or what a function literal called in place returns) or through
 // a local variable assigned one; nor call such a message's String(), which prints every field, nor write it out whole

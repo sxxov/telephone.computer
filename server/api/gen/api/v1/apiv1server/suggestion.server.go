@@ -15,21 +15,23 @@ import (
 // SuggestionServer is api.v1.SuggestionService as its handlers see it. Each request arrives as a plain struct whose
 // content is sensitive.Text or sensitive.Media, and whose secrets are sensitive.Secret, never as the proto
 // message. Headers travel in the context (connect.CallInfoForHandlerContext).
+// A method whose response holds content returns a plain struct too, whose content is sensitive.Text: the
+// Connect handler converts it into the response once the method has returned.
 type SuggestionServer interface {
 	// Get answers, for the messages asked, which the server flagged as needing a reply and the options the Space holds
 	// for each. It reads what exists and makes nothing, so a flagged message with no options answers none and the core
 	// calls Generate for it. Nothing of content goes up. Its request names a chat, so it is POSTed, never a GET. The
 	// server does not serve it yet.
-	Get(ctx context.Context, req SuggestionServiceGetRequest) (*v1.SuggestionServiceGetResponse, error)
+	Get(ctx context.Context, req SuggestionServiceGetRequest) (SuggestionServiceGetResponse, error)
 	// Generate makes the options of one flagged message the Space has none for (a miss), from what the Space remembers,
 	// and answers them to everyone in the Space who asks Get from then on (SU-4). The request carries the message with
 	// its context, since the server holds no messages. A second call for the same message, from this member or another,
 	// joins the run in flight or is answered from the options it made, so a retry is always safe. The server does not
 	// serve it yet.
-	Generate(ctx context.Context, req GenerateRequest) (*v1.GenerateResponse, error)
+	Generate(ctx context.Context, req GenerateRequest) (GenerateResponse, error)
 	// Ask makes options for the message from the asker's own words (C104). Its options are never kept, never shared with
 	// the Space and never answered by Get: only the asker receives them. The server does not serve it yet.
-	Ask(ctx context.Context, req AskRequest) (*v1.AskResponse, error)
+	Ask(ctx context.Context, req AskRequest) (AskResponse, error)
 }
 
 // NewSuggestionServiceHandler serves srv over Connect, at the path it returns. Its codecs fail a request that
@@ -42,15 +44,27 @@ func NewSuggestionServiceHandler(srv SuggestionServer, opts ...connect.HandlerOp
 type suggestionService struct{ srv SuggestionServer }
 
 func (s suggestionService) Get(ctx context.Context, req *v1.SuggestionServiceGetRequest) (*v1.SuggestionServiceGetResponse, error) {
-	return s.srv.Get(ctx, fromSuggestionServiceGetRequest(req))
+	r, err := s.srv.Get(ctx, fromSuggestionServiceGetRequest(req))
+	if err != nil {
+		return nil, err
+	}
+	return toSuggestionServiceGetResponse(r), nil
 }
 
 func (s suggestionService) Generate(ctx context.Context, req *v1.GenerateRequest) (*v1.GenerateResponse, error) {
-	return s.srv.Generate(ctx, fromGenerateRequest(req))
+	r, err := s.srv.Generate(ctx, fromGenerateRequest(req))
+	if err != nil {
+		return nil, err
+	}
+	return toGenerateResponse(r), nil
 }
 
 func (s suggestionService) Ask(ctx context.Context, req *v1.AskRequest) (*v1.AskResponse, error) {
-	return s.srv.Ask(ctx, fromAskRequest(req))
+	r, err := s.srv.Ask(ctx, fromAskRequest(req))
+	if err != nil {
+		return nil, err
+	}
+	return toAskResponse(r), nil
 }
 
 // SuggestionServiceGetRequest is api.v1.SuggestionServiceGetRequest as a handler receives it.
@@ -147,4 +161,80 @@ func fromAskRequest(m *v1.AskRequest) AskRequest {
 		r.Self = append(r.Self, v)
 	}
 	return r
+}
+
+// SuggestionServiceGetResponse is api.v1.SuggestionServiceGetResponse as a handler returns it.
+type SuggestionServiceGetResponse struct {
+	// One entry for each asked message the server flagged, in the order asked. A message with no entry is not flagged.
+	Messages []FlaggedMessage
+}
+
+func toSuggestionServiceGetResponse(r SuggestionServiceGetResponse) *v1.SuggestionServiceGetResponse {
+	m := &v1.SuggestionServiceGetResponse{}
+	for _, v := range r.Messages {
+		m.Messages = append(m.Messages, toFlaggedMessage(v))
+	}
+	return m
+}
+
+// FlaggedMessage is api.v1.FlaggedMessage as a handler returns it.
+type FlaggedMessage struct {
+	// The network's message id, as the request named it.
+	Id string
+	// The Space's options for the message, none while it has not made any.
+	Options []SuggestionOption
+}
+
+func toFlaggedMessage(r FlaggedMessage) *v1.FlaggedMessage {
+	m := &v1.FlaggedMessage{
+		Id: r.Id,
+	}
+	for _, v := range r.Options {
+		m.Options = append(m.Options, toSuggestionOption(v))
+	}
+	return m
+}
+
+// SuggestionOption is api.v1.SuggestionOption as a handler returns it.
+type SuggestionOption struct {
+	// The words to put in the composer, which the model wrote and which may quote what a memory says.
+	Text sensitive.Text
+	// The memories the option cites, by id, in no order: the Sources sheet reads them through MemoryService, under the
+	// same grants as any memory. The app's "From n memories" is their number, so no count travels.
+	MemoryIds []string
+}
+
+func toSuggestionOption(r SuggestionOption) *v1.SuggestionOption {
+	return &v1.SuggestionOption{
+		Text:      sensitive.RevealText(r.Text),
+		MemoryIds: r.MemoryIds,
+	}
+}
+
+// GenerateResponse is api.v1.GenerateResponse as a handler returns it.
+type GenerateResponse struct {
+	// At most three (C104), none when the model found nothing worth suggesting.
+	Options []SuggestionOption
+}
+
+func toGenerateResponse(r GenerateResponse) *v1.GenerateResponse {
+	m := &v1.GenerateResponse{}
+	for _, v := range r.Options {
+		m.Options = append(m.Options, toSuggestionOption(v))
+	}
+	return m
+}
+
+// AskResponse is api.v1.AskResponse as a handler returns it.
+type AskResponse struct {
+	// At most three (C104).
+	Options []SuggestionOption
+}
+
+func toAskResponse(r AskResponse) *v1.AskResponse {
+	m := &v1.AskResponse{}
+	for _, v := range r.Options {
+		m.Options = append(m.Options, toSuggestionOption(v))
+	}
+	return m
 }

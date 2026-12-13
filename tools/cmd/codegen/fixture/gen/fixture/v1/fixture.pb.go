@@ -410,13 +410,22 @@ func (x *EchoRequest) GetToken() string {
 	return ""
 }
 
-// EchoResponse describes the request as the handler saw it.
+// EchoResponse describes the request as the handler saw it, and says its content back. It holds content, so the
+// handler returns it as a plain struct, which the generated handler converts.
 type EchoResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// fmt's rendering of the request struct, which must show no content.
+	// fmt's rendering of the request struct, which must show no content. Text that declares nothing counts as content.
 	Printed string `protobuf:"bytes,1,opt,name=printed,proto3" json:"printed,omitempty"`
 	// The content and secret lengths the handler measured, in field order.
-	Lengths       []uint32 `protobuf:"varint,2,rep,packed,name=lengths,proto3" json:"lengths,omitempty"`
+	Lengths []uint32 `protobuf:"varint,2,rep,packed,name=lengths,proto3" json:"lengths,omitempty"`
+	// The request's text, said back.
+	Said string `protobuf:"bytes,3,opt,name=said,proto3" json:"said,omitempty"`
+	// The request's parts, said back: a message a request and a reply both hold.
+	Parts []*EchoRequest_Part `protobuf:"bytes,4,rep,name=parts,proto3" json:"parts,omitempty"`
+	// The request's lines, said back.
+	Lines []string `protobuf:"bytes,5,rep,name=lines,proto3" json:"lines,omitempty"`
+	// The request's time, said back.
+	At            *timestamppb.Timestamp `protobuf:"bytes,6,opt,name=at,proto3" json:"at,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -461,6 +470,34 @@ func (x *EchoResponse) GetPrinted() string {
 func (x *EchoResponse) GetLengths() []uint32 {
 	if x != nil {
 		return x.Lengths
+	}
+	return nil
+}
+
+func (x *EchoResponse) GetSaid() string {
+	if x != nil {
+		return x.Said
+	}
+	return ""
+}
+
+func (x *EchoResponse) GetParts() []*EchoRequest_Part {
+	if x != nil {
+		return x.Parts
+	}
+	return nil
+}
+
+func (x *EchoResponse) GetLines() []string {
+	if x != nil {
+		return x.Lines
+	}
+	return nil
+}
+
+func (x *EchoResponse) GetAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.At
 	}
 	return nil
 }
@@ -924,10 +961,14 @@ const file_fixture_v1_fixture_proto_rawDesc = "" +
 	" \x01(\v2\x1a.google.protobuf.TimestampR\x02at\x12\x1a\n" +
 	"\x05token\x18\v \x01(\tB\x04\x88\xb5\x18\x04R\x05token\x1a&\n" +
 	"\x04Part\x12\x1e\n" +
-	"\acaption\x18\x01 \x01(\tB\x04\x88\xb5\x18\x01R\acaption\"B\n" +
+	"\acaption\x18\x01 \x01(\tB\x04\x88\xb5\x18\x01R\acaption\"\xd8\x01\n" +
 	"\fEchoResponse\x12\x18\n" +
 	"\aprinted\x18\x01 \x01(\tR\aprinted\x12\x18\n" +
-	"\alengths\x18\x02 \x03(\rR\alengths\"D\n" +
+	"\alengths\x18\x02 \x03(\rR\alengths\x12\x18\n" +
+	"\x04said\x18\x03 \x01(\tB\x04\x88\xb5\x18\x01R\x04said\x122\n" +
+	"\x05parts\x18\x04 \x03(\v2\x1c.fixture.v1.EchoRequest.PartR\x05parts\x12\x1a\n" +
+	"\x05lines\x18\x05 \x03(\tB\x04\x88\xb5\x18\x01R\x05lines\x12*\n" +
+	"\x02at\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampR\x02at\"D\n" +
 	"\x04Said\x12\x1a\n" +
 	"\x04text\x18\x01 \x01(\tB\x04\x88\xb5\x18\x01H\x00R\x04text\x12\x18\n" +
 	"\x06joined\x18\x02 \x01(\x03H\x00R\x06joinedB\x06\n" +
@@ -1018,24 +1059,26 @@ var file_fixture_v1_fixture_proto_depIdxs = []int32{
 	11, // 4: fixture.v1.EchoRequest.part:type_name -> fixture.v1.EchoRequest.Part
 	11, // 5: fixture.v1.EchoRequest.parts:type_name -> fixture.v1.EchoRequest.Part
 	17, // 6: fixture.v1.EchoRequest.at:type_name -> google.protobuf.Timestamp
-	12, // 7: fixture.v1.Notes.keys:type_name -> fixture.v1.Notes.KeysEntry
-	13, // 8: fixture.v1.Notes.notes:type_name -> fixture.v1.Notes.NotesEntry
-	14, // 9: fixture.v1.Notes.drafts:type_name -> fixture.v1.Notes.DraftsEntry
-	15, // 10: fixture.v1.Notes.counts:type_name -> fixture.v1.Notes.CountsEntry
-	7,  // 11: fixture.v1.Captions.next:type_name -> fixture.v1.Captions
-	16, // 12: fixture.v1.Captions.captions:type_name -> fixture.v1.Captions.CaptionsEntry
-	18, // 13: fixture.v1.Wrapped.label:type_name -> google.protobuf.StringValue
-	18, // 14: fixture.v1.Wrapped.draft:type_name -> google.protobuf.StringValue
-	11, // 15: fixture.v1.Captions.CaptionsEntry.value:type_name -> fixture.v1.EchoRequest.Part
-	3,  // 16: fixture.v1.EchoService.Echo:input_type -> fixture.v1.EchoRequest
-	1,  // 17: fixture.v1.EchoService.Bounded:input_type -> fixture.v1.BoundedRequest
-	4,  // 18: fixture.v1.EchoService.Echo:output_type -> fixture.v1.EchoResponse
-	2,  // 19: fixture.v1.EchoService.Bounded:output_type -> fixture.v1.BoundedResponse
-	18, // [18:20] is the sub-list for method output_type
-	16, // [16:18] is the sub-list for method input_type
-	16, // [16:16] is the sub-list for extension type_name
-	16, // [16:16] is the sub-list for extension extendee
-	0,  // [0:16] is the sub-list for field type_name
+	11, // 7: fixture.v1.EchoResponse.parts:type_name -> fixture.v1.EchoRequest.Part
+	17, // 8: fixture.v1.EchoResponse.at:type_name -> google.protobuf.Timestamp
+	12, // 9: fixture.v1.Notes.keys:type_name -> fixture.v1.Notes.KeysEntry
+	13, // 10: fixture.v1.Notes.notes:type_name -> fixture.v1.Notes.NotesEntry
+	14, // 11: fixture.v1.Notes.drafts:type_name -> fixture.v1.Notes.DraftsEntry
+	15, // 12: fixture.v1.Notes.counts:type_name -> fixture.v1.Notes.CountsEntry
+	7,  // 13: fixture.v1.Captions.next:type_name -> fixture.v1.Captions
+	16, // 14: fixture.v1.Captions.captions:type_name -> fixture.v1.Captions.CaptionsEntry
+	18, // 15: fixture.v1.Wrapped.label:type_name -> google.protobuf.StringValue
+	18, // 16: fixture.v1.Wrapped.draft:type_name -> google.protobuf.StringValue
+	11, // 17: fixture.v1.Captions.CaptionsEntry.value:type_name -> fixture.v1.EchoRequest.Part
+	3,  // 18: fixture.v1.EchoService.Echo:input_type -> fixture.v1.EchoRequest
+	1,  // 19: fixture.v1.EchoService.Bounded:input_type -> fixture.v1.BoundedRequest
+	4,  // 20: fixture.v1.EchoService.Echo:output_type -> fixture.v1.EchoResponse
+	2,  // 21: fixture.v1.EchoService.Bounded:output_type -> fixture.v1.BoundedResponse
+	20, // [20:22] is the sub-list for method output_type
+	18, // [18:20] is the sub-list for method input_type
+	18, // [18:18] is the sub-list for extension type_name
+	18, // [18:18] is the sub-list for extension extendee
+	0,  // [0:18] is the sub-list for field type_name
 }
 
 func init() { file_fixture_v1_fixture_proto_init() }
