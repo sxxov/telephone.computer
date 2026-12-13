@@ -20,8 +20,10 @@ import (
 	"telephone.computer/core/inbox"
 	"telephone.computer/core/lifecycle"
 	"telephone.computer/core/message"
+	"telephone.computer/core/push"
 	"telephone.computer/core/session"
 	"telephone.computer/shared/logging"
+	"telephone.computer/shared/sensitive"
 )
 
 // defaultLog installs the process's dependency logger before any bridge starts.
@@ -47,7 +49,13 @@ type Core struct {
 func New(host corev1.PlatformHostService, transport http.RoundTripper, network *bridge.Network) *Core {
 	log := logging.New(logOutput)
 	defaultLog.Do(func() { logging.SetDefault(log) })
-	life := lifecycle.New(host, transport, network, log)
+	// The push service reads what the lifecycle's Start opens, and the lifecycle hands it the challenges its Wake
+	// receives, so the lifecycle's function reaches the service once both are made.
+	var pushes *push.Service
+	life := lifecycle.New(host, transport, network, log, func(ctx context.Context, challenge sensitive.Secret) error {
+		return pushes.ProveToken(ctx, challenge)
+	})
+	pushes = push.New(life.LoadStore, life.LoadSync, log)
 	links := account.New(life.LoadBridgeAndDatabase, life.LoadStore, life.RestartBridge, log)
 	return &Core{life: life, links: links, Services: corev1.Services{
 		Account:      links,
@@ -57,7 +65,7 @@ func New(host corev1.PlatformHostService, transport http.RoundTripper, network *
 		Lifecycle:    life,
 		Message:      message.New(life.LoadStore, life.LoadMatrix),
 		Notification: corev1.UnimplementedNotificationService{},
-		Push:         corev1.UnimplementedPushService{},
+		Push:         pushes,
 		Session:      session.New(life.LoadSync, life.LoadDevKey, life.LoadIdentity, transport, log),
 		Setup:        corev1.UnimplementedSetupService{},
 		Suggestion:   corev1.UnimplementedSuggestionService{},

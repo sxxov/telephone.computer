@@ -96,6 +96,9 @@ type Service struct {
 	// findPushAccount takes the reference the core minted when it registered an account's push channel, which a doorbell
 	// names. It is nil while the core registers no push channel.
 	findPushAccount func(reference string) *bridgev2.UserLogin
+	// proveToken echoes the challenge a challenge doorbell carried, which proves the app's push token to our server
+	// (core/push's ProveToken).
+	proveToken func(ctx context.Context, challenge sensitive.Secret) error
 	// windows is the memory windows (core/sync), which the app's Start makes when it names our server; nil until then,
 	// for a core that names none, and in the extension's core.
 	windows   atomic.Pointer[coresync.Sync]
@@ -140,11 +143,13 @@ type Service struct {
 
 // New makes the lifecycle of a core that reaches the app through host, our server through transport (shared/direct's,
 // with no proxy, in the apps, and a strict stub in a test) and network, which is nil in a build without a network
-// package, and logs to log. A Service made any other way takes no lifecycle call.
+// package, logs to log, and proves the app's push token through proveToken when a challenge doorbell wakes it. A
+// Service made any other way takes no lifecycle call.
 func New(host corev1.PlatformHostService, transport http.RoundTripper, network *bridge.Network,
-	log *slog.Logger,
+	log *slog.Logger, proveToken func(ctx context.Context, challenge sensitive.Secret) error,
 ) *Service {
-	l := &Service{host: host, transport: transport, log: log, network: network, turn: make(chan struct{}, 1)}
+	l := &Service{host: host, transport: transport, log: log, network: network, proveToken: proveToken,
+		turn: make(chan struct{}, 1)}
 	if network != nil {
 		l.probe = network.Probe
 		l.awaitReconnect = network.AwaitReconnect
@@ -561,7 +566,18 @@ func (l *Service) Background(ctx context.Context, req *corev1.BackgroundRequest)
 // its summary. The pass calls the host and our server, so it runs outside the turn, and no lifecycle call waits on
 // them. Foreground ends a pass at once, and a refresh's connections stay. A Wake sent before the latest Foreground does
 // nothing, as does one whose deadline is missing, has passed, or passes while it waits for its turn.
+//
+// A challenge doorbell only echoes its challenge (proveToken), in any state, with or without a deadline: it answers
+// the app's SetPushToken, so it comes while the app runs, often in the foreground. It connects nothing and touches no
+// connection, so it takes no turn, and no Foreground ends it.
 func (l *Service) Wake(ctx context.Context, req *corev1.WakeRequest) (*corev1.WakeResponse, error) {
+	account, challenge, params, decoded := doorbell.Decode(sensitive.NewIdentifier(req.GetDoorbell()))
+	if decoded == nil && challenge.CountBytes() > 0 {
+		if err := l.proveToken(ctx, challenge); err != nil {
+			return nil, err
+		}
+		return &corev1.WakeResponse{}, nil
+	}
 	deadline := req.GetDeadline()
 	if deadline == nil {
 		return &corev1.WakeResponse{}, nil
@@ -569,7 +585,7 @@ func (l *Service) Wake(ctx context.Context, req *corev1.WakeRequest) (*corev1.Wa
 	sent := l.countSentUnlessTracked(ctx, false)
 	ctx, end := l.makePreemptible(ctx, sent, deadline.AsTime().Add(-deadlineMargin))
 	defer end()
-	synced, woke := l.runWakeTurn(ctx, sensitive.NewIdentifier(req.GetDoorbell()))
+	synced, woke := l.runWakeTurn(ctx, account, params, decoded)
 	if !woke {
 		return &corev1.WakeResponse{}, nil
 	}
@@ -581,9 +597,12 @@ func (l *Service) Wake(ctx context.Context, req *corev1.WakeRequest) (*corev1.Wa
 	return &corev1.WakeResponse{}, nil
 }
 
-// runWakeTurn runs what Wake does under the turn, and reports whether the Wake runs, which it counts in passes for the
-// pass that follows the turn, with the background sync's failure, if its doorbell's account had one.
-func (l *Service) runWakeTurn(ctx context.Context, payload sensitive.Identifier) (synced error, woke bool) {
+// runWakeTurn runs what Wake does under the turn for the account and params the doorbell names, or for decoded, the
+// doorbell's refusal, and reports whether the Wake runs, which it counts in passes for the pass that follows the turn,
+// with the refusal or the background sync's failure, if its doorbell's account had one.
+func (l *Service) runWakeTurn(ctx context.Context, account string,
+	params *bridgev2.ConnectBackgroundParams, decoded error,
+) (synced error, woke bool) {
 	if !l.takeTurn(ctx) {
 		return nil, false
 	}
@@ -595,9 +614,8 @@ func (l *Service) runWakeTurn(ctx context.Context, payload sensitive.Identifier)
 		l.disconnectAccounts()
 	}
 	l.passes.Add(1)
-	account, params, err := doorbell.Decode(payload)
-	if err != nil {
-		return err, true
+	if decoded != nil {
+		return decoded, true
 	}
 	if params == nil {
 		l.connected = true

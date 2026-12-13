@@ -39,6 +39,7 @@ import (
 	"telephone.computer/shared/harness/sink"
 	"telephone.computer/shared/harness/stub"
 	"telephone.computer/shared/logging"
+	"telephone.computer/shared/sensitive"
 )
 
 // conn is what a test client's probe meets.
@@ -211,7 +212,7 @@ func startLifecycle(db *sql.DB, host corev1.PlatformHostService, transport http.
 	if err != nil {
 		return nil, nil, err
 	}
-	c := New(host, transport, nil, logging.New(io.Discard))
+	c := New(host, transport, nil, logging.New(io.Discard), nil)
 	c.bridge.Store(&loadedBridge{Bridge: br.Bridge})
 	c.probe = func(ctx context.Context, ul *bridgev2.UserLogin) error { return findClient(ul).probe(ctx) }
 	c.findPushAccount = func(reference string) *bridgev2.UserLogin {
@@ -416,7 +417,7 @@ func TestWakeRejectsMalformedDoorbellsWithoutQuotingThem(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			err := wake(New(nil, nil, nil, logging.New(io.Discard)), payload, near)
+			err := wake(New(nil, nil, nil, logging.New(io.Discard), nil), payload, near)
 			if err == nil {
 				t.Fatal("Wake accepted a malformed doorbell")
 			}
@@ -424,6 +425,30 @@ func TestWakeRejectsMalformedDoorbellsWithoutQuotingThem(t *testing.T) {
 				t.Error("Wake did not return the content-free doorbell error")
 			}
 		})
+	}
+}
+
+// A challenge doorbell only echoes its challenge, in the foreground and with no deadline too, and takes no turn: it
+// answers while another lifecycle call holds the turn, and connects nothing.
+func TestAChallengeDoorbellOnlyEchoesItsChallenge(t *testing.T) {
+	t.Parallel()
+	encoded, err := chime.Encode(&apiv1.Doorbell{Challenge: "c-" + sink.Sentinel})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var echoed []int
+	c := New(nil, nil, nil, logging.New(io.Discard), func(_ context.Context, challenge sensitive.Secret) error {
+		echoed = append(echoed, challenge.CountBytes())
+		return nil
+	})
+	c.foreground = true
+	c.turn <- struct{}{}
+	if _, err := c.Wake(t.Context(), &corev1.WakeRequest{Doorbell: formatDoorbellJSON(encoded)}); err != nil {
+		t.Fatal(err)
+	}
+	if want := []int{len("c-" + sink.Sentinel)}; !slices.Equal(echoed, want) || c.connected {
+		t.Errorf("the Wake echoed challenges of %v bytes, connecting: %t; want %v, and nothing connected", echoed,
+			c.connected, want)
 	}
 }
 
@@ -700,7 +725,7 @@ var scenarios = map[string]scenario{
 func TestTheCoreNamesEachNetworkByItsConnector(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
-		if names := New(nil, nil, nil, logging.New(io.Discard)).ListNetworkNames(); names != nil {
+		if names := New(nil, nil, nil, logging.New(io.Discard), nil).ListNetworkNames(); names != nil {
 			t.Errorf("a core with no bridge names %v; want none", names)
 		}
 		c, br, err := startLifecycle(network.Database.Open(t), nil, nil)
@@ -732,7 +757,7 @@ func TestStartFailsWhenTheDataDirectoryDoesNotExist(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			// A strict stub with no answers: Start calls nothing on our server.
-			c := New(app.Host{}.Serve(), stub.New(t).Transport, nil, logging.New(io.Discard))
+			c := New(app.Host{}.Serve(), stub.New(t).Transport, nil, logging.New(io.Discard), nil)
 			_, err := c.Start(t.Context(), &corev1.StartRequest{DataDirectory: tc.dir(t), ServerUrl: tc.server})
 			if s := c.store.Load(); s != nil {
 				t.Cleanup(func() {
@@ -754,7 +779,7 @@ func TestStartFailsWhenTheDataDirectoryDoesNotExist(t *testing.T) {
 // Start opens core.sqlite, which the other services read only after it; a second Start fails.
 func TestStartOpensTheStoreOnce(t *testing.T) {
 	t.Parallel()
-	c := New(app.Host{}.Serve(), nil, nil, logging.New(io.Discard))
+	c := New(app.Host{}.Serve(), nil, nil, logging.New(io.Discard), nil)
 	if _, err := c.LoadStore(); !errors.Is(err, ErrNotStarted) {
 		t.Fatalf("the store before Start: %v, want ErrNotStarted", err)
 	}
@@ -829,7 +854,7 @@ func TestAFreshInstallEndsTheSessionAnEarlierOneLeft(t *testing.T) {
 				log := sink.New(t)
 				keychain := app.SeedKeychain(tc.token, corev1.SignInProvider_SIGN_IN_PROVIDER_GOOGLE)
 				stubbed := stub.New(t, tc.exchanges...)
-				c := New(app.Host{Keychain: keychain}.Serve(), stubbed.Transport, nil, logging.New(log))
+				c := New(app.Host{Keychain: keychain}.Serve(), stubbed.Transport, nil, logging.New(log), nil)
 				began := time.Now()
 				_, err := c.Start(t.Context(), &corev1.StartRequest{DataDirectory: tc.dir(t), ServerUrl: tc.server})
 				if err != nil {
@@ -876,7 +901,7 @@ func TestTheExtensionsStartBeforeTheAppsFailsAndLeavesTheFreshInstallToTheApp(t 
 	const leftover = "t-" + sink.Sentinel
 	keychain := app.SeedKeychain(leftover, corev1.SignInProvider_SIGN_IN_PROVIDER_GOOGLE)
 	dir := t.TempDir()
-	extension := New(app.Host{Keychain: keychain}.Serve(), nil, nil, logging.New(io.Discard))
+	extension := New(app.Host{Keychain: keychain}.Serve(), nil, nil, logging.New(io.Discard), nil)
 	if _, err := extension.Start(t.Context(), &corev1.StartRequest{DataDirectory: dir,
 		Process: corev1.ProcessKind_PROCESS_KIND_EXTENSION}); err == nil {
 		t.Error("the extension's Start over a directory with no core.sqlite succeeded")
@@ -887,7 +912,7 @@ func TestTheExtensionsStartBeforeTheAppsFailsAndLeavesTheFreshInstallToTheApp(t 
 	if keychain.ReadToken() != leftover {
 		t.Fatal("the extension's Start took the token an earlier install left")
 	}
-	c := New(app.Host{Keychain: keychain}.Serve(), nil, nil, logging.New(io.Discard))
+	c := New(app.Host{Keychain: keychain}.Serve(), nil, nil, logging.New(io.Discard), nil)
 	if _, err := c.Start(t.Context(), &corev1.StartRequest{DataDirectory: dir}); err != nil {
 		t.Fatal(err)
 	}
@@ -919,7 +944,7 @@ func TestAFreshInstallWhoseKeychainRefusesFailsAndTriesAgain(t *testing.T) {
 			stubbed := stub.New(t)
 			dir := t.TempDir()
 			start := &corev1.StartRequest{DataDirectory: dir, ServerUrl: backend.Server}
-			c := New(refusing(keychain).Serve(), stubbed.Transport, nil, logging.New(log))
+			c := New(refusing(keychain).Serve(), stubbed.Transport, nil, logging.New(log), nil)
 			if _, err := c.Start(t.Context(), start); err == nil {
 				t.Error("Start over a refusing keychain succeeded")
 			}
@@ -931,7 +956,7 @@ func TestAFreshInstallWhoseKeychainRefusesFailsAndTriesAgain(t *testing.T) {
 			}
 			sink.Clean(t, log, sink.FormatLine(slog.LevelError,
 				"the session token an earlier install left could not be read and deleted"))
-			again := New(app.Host{Keychain: keychain}.Serve(), stubbed.Transport, nil, logging.New(log))
+			again := New(app.Host{Keychain: keychain}.Serve(), stubbed.Transport, nil, logging.New(log), nil)
 			if _, err := again.Start(t.Context(), start); err != nil {
 				t.Fatal(err)
 			}
@@ -967,7 +992,7 @@ func TestLoadSyncAnswersByTheServerStartNamed(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			c := New(app.Host{}.Serve(), stub.New(t).Transport, nil, logging.New(io.Discard))
+			c := New(app.Host{}.Serve(), stub.New(t).Transport, nil, logging.New(io.Discard), nil)
 			if tc.start {
 				_, err := c.Start(t.Context(), &corev1.StartRequest{DataDirectory: makeInstalledDirectory(t),
 					ServerUrl: tc.server, Process: tc.process})
@@ -993,7 +1018,7 @@ func TestLoadSyncAnswersByTheServerStartNamed(t *testing.T) {
 func startNetworkLifecycle(t *testing.T, dir string, cl *client, account bool) *Service {
 	testnet := &network.Connector{ID: "testnet", Client: func(*bridgev2.UserLogin) bridgev2.NetworkAPI { return cl }}
 	c := New(app.Host{}.Serve(), nil, &bridge.Network{Connector: testnet, Config: config.BuildBridge()},
-		logging.New(io.Discard))
+		logging.New(io.Discard), nil)
 	if _, err := c.Start(t.Context(), &corev1.StartRequest{DataDirectory: dir}); err != nil {
 		t.Fatal(err)
 	}
@@ -1126,7 +1151,7 @@ func TestStartDropsTheNetworkFileNoAccountOwns(t *testing.T) {
 				testnet := &network.Connector{ID: "testnet",
 					Client: func(*bridgev2.UserLogin) bridgev2.NetworkAPI { return newClient(closed) }}
 				first := New(app.Host{}.Serve(), nil, &bridge.Network{Connector: testnet, Config: config.BuildBridge()},
-					logging.New(io.Discard))
+					logging.New(io.Discard), nil)
 				if _, err := first.Start(t.Context(), &corev1.StartRequest{DataDirectory: dir}); err != nil {
 					t.Fatal(err)
 				}
@@ -1213,7 +1238,7 @@ func TestOnlyTheAppsStartSettlesASendADeadProcessLeftClaimed(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			dir, chat, rowid := makeClaimedSendDirectory(t)
-			c := New(app.Host{}.Serve(), nil, nil, logging.New(io.Discard))
+			c := New(app.Host{}.Serve(), nil, nil, logging.New(io.Discard), nil)
 			if _, err := c.Start(t.Context(), &corev1.StartRequest{DataDirectory: dir, Process: tc.process}); err != nil {
 				t.Fatal(err)
 			}
@@ -1297,7 +1322,7 @@ func TestTheExtensionsStartRunsNoneOfTheAppsLoops(t *testing.T) {
 				testnet := &network.Connector{ID: "testnet",
 					Capabilities: &bridgev2.NetworkGeneralCapabilities{DisappearingMessages: true}}
 				c := New(app.Host{}.Serve(), nil, &bridge.Network{Connector: testnet, Config: config.BuildBridge()},
-					logging.New(io.Discard))
+					logging.New(io.Discard), nil)
 				if _, err := c.Start(t.Context(), &corev1.StartRequest{DataDirectory: makeInstalledDirectory(t),
 					Process: tc.process}); err != nil {
 					t.Fatal(err)
@@ -1353,7 +1378,7 @@ func TestTheExtensionsStartLeavesTheAppsFiles(t *testing.T) {
 		}
 		testnet := &network.Connector{ID: "testnet"}
 		c := New(app.Host{}.Serve(), nil, &bridge.Network{Connector: testnet, Config: config.BuildBridge()},
-			logging.New(io.Discard))
+			logging.New(io.Discard), nil)
 		if _, err := c.Start(t.Context(), &corev1.StartRequest{DataDirectory: dir,
 			Process: corev1.ProcessKind_PROCESS_KIND_EXTENSION}); err != nil {
 			t.Fatal(err)
@@ -1411,7 +1436,7 @@ func TestRestartBridgeAnswersNotStartedOutsideStartAndClose(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		testnet := &network.Connector{ID: "testnet"}
 		c := New(app.Host{}.Serve(), nil, &bridge.Network{Connector: testnet, Config: config.BuildBridge()},
-			logging.New(io.Discard))
+			logging.New(io.Discard), nil)
 		endLinks := func() { t.Error("a restart that cannot run ended the links") }
 		if err := c.RestartBridge(t.Context(), endLinks, true); !errors.Is(err, ErrNotStarted) {
 			t.Errorf("a restart before Start answered %v; want ErrNotStarted", err)

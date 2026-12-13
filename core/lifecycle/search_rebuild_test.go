@@ -95,7 +95,7 @@ func startLifecycleOverStaleIndex(t *testing.T, count int) (*Service, *sql.DB) {
 		t.Fatal(err)
 	}
 
-	c := New(nil, nil, nil, logging.New(io.Discard))
+	c := New(nil, nil, nil, logging.New(io.Discard), nil)
 	t.Cleanup(func() {
 		if err := c.Close(func() {}); err != nil {
 			t.Error(err)

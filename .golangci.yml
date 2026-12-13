@@ -62,6 +62,7 @@ linters:
             - "${config-path}/core/inbox/**"
             - "${config-path}/core/lifecycle/**"
             - "${config-path}/core/message/**"
+            - "${config-path}/core/push/**"
             - "${config-path}/core/session/**"
           deny:
             - pkg: telephone.computer/core$
@@ -77,6 +78,8 @@ linters:
             - pkg: telephone.computer/core/lifecycle$
               desc: *service-alone
             - pkg: telephone.computer/core/message$
+              desc: *service-alone
+            - pkg: telephone.computer/core/push$
               desc: *service-alone
             - pkg: telephone.computer/core/session$
               desc: *service-alone

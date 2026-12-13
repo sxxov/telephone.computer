@@ -17,6 +17,7 @@ import (
 	"telephone.computer/shared/gen/api/v1/apiv1connect"
 	"telephone.computer/shared/procedure"
 	"telephone.computer/shared/refusal"
+	"telephone.computer/shared/sensitive"
 )
 
 const (
@@ -45,6 +46,8 @@ type Client struct {
 	chat  apiv1connect.ChatServiceClient
 	state apiv1connect.StateServiceClient
 	auth  apiv1connect.AuthServiceClient
+	// devices is the calling device's own registration: where our server rings it.
+	devices apiv1connect.DeviceServiceClient
 	// givenAuth is auth without authorizeSession: each call carries the token it is given (SignOutToken), reads no
 	// keychain, and hands no refusal to the memory windows, since the session it carries is not the keychain's.
 	givenAuth apiv1connect.AuthServiceClient
@@ -74,6 +77,7 @@ func NewClient(transport http.RoundTripper, baseURL string, device *corev1.Devic
 	c.chat = apiv1connect.NewChatServiceClient(hc, baseURL, opts)
 	c.state = apiv1connect.NewStateServiceClient(hc, baseURL, opts, connect.WithHTTPGet())
 	c.auth = apiv1connect.NewAuthServiceClient(hc, baseURL, opts)
+	c.devices = apiv1connect.NewDeviceServiceClient(hc, baseURL, opts)
 	c.givenAuth = apiv1connect.NewAuthServiceClient(hc, baseURL,
 		connect.WithClientOptions(connect.WithReadMaxBytes(answerBytesMax)))
 	return c
@@ -167,6 +171,19 @@ func (c *Client) ClearMemories(ctx context.Context, req *apiv1.ClearMemoriesRequ
 	ctx, cancel := context.WithTimeout(ctx, callOverhead)
 	defer cancel()
 	return c.chat.ClearMemories(ctx, req)
+}
+
+// SetPushRegistration tells our server where it rings the device, and asks an endpoint for the linked account req
+// names, within callOverhead: DeviceService.SetPushRegistration, whose contract says when it answers unproven. It
+// returns whether our server holds the token proven, and the endpoint, a secret from the moment it arrives: empty
+// while unproven, and for a call that names no linked account.
+func (c *Client) SetPushRegistration(ctx context.Context, req *apiv1.SetPushRegistrationRequest) (proven bool,
+	endpoint sensitive.Secret, err error,
+) {
+	ctx, cancel := context.WithTimeout(ctx, callOverhead)
+	defer cancel()
+	res, err := c.devices.SetPushRegistration(ctx, req)
+	return res.GetProven(), sensitive.NewSecret(res.GetEndpoint()), err
 }
 
 // SignIn signs the device in on our server with an ID token provider issued, which embeds the digest of nonce (RFC
