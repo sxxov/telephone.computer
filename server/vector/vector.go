@@ -1,11 +1,13 @@
 // Package vector is how a tenant file holds a memory's embedding, and how near two embeddings are: what a window's
-// extraction ranks its chat's memories by (server/chats), and what Space search reranks its candidates by
-// (server/search), exactly (RFC §7.5).
+// extraction ranks its chat's memories by (server/chats), what Space search reranks its candidates by
+// (server/search), exactly (RFC §7.5), and what the evals' recall search ranks a case's memories by.
 package vector
 
 import (
+	"cmp"
 	"encoding/binary"
 	"math"
+	"slices"
 )
 
 // Encode is v as memories.vector holds it: little-endian float32s.
@@ -38,4 +40,15 @@ func MeasureCosine(a, b []float32) float64 {
 		return 0
 	}
 	return dot / math.Sqrt(na*nb)
+}
+
+// RankNearest returns the indexes of the k vectors nearest query by cosine, nearest first, a tie to the earlier.
+func RankNearest(query []float32, vectors [][]float32, k int) []int {
+	near := make([]float64, len(vectors))
+	order := make([]int, len(vectors))
+	for i, v := range vectors {
+		near[i], order[i] = MeasureCosine(query, v), i
+	}
+	slices.SortStableFunc(order, func(a, b int) int { return cmp.Compare(near[b], near[a]) })
+	return order[:min(k, len(order))]
 }

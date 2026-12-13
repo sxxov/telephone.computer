@@ -1,7 +1,6 @@
 package chats
 
 import (
-	"cmp"
 	"context"
 	"database/sql"
 	"errors"
@@ -331,14 +330,13 @@ func makeRecall(f *database.File, chat string) ingest.ContextFn {
 		}); err != nil {
 			return nil, err
 		}
-		near := make([]float64, len(rows))
-		order := make([]int, len(rows))
+		vectors := make([][]float32, len(rows))
 		for i, row := range rows {
-			near[i], order[i] = vector.MeasureCosine(query, vector.Decode(row.Vector)), i
+			vectors[i] = vector.Decode(row.Vector)
 		}
-		slices.SortStableFunc(order, func(a, b int) int { return cmp.Compare(near[b], near[a]) })
-		priors := make([]ingest.Prior, 0, min(len(order), recallMax))
-		for _, i := range order[:min(len(order), recallMax)] {
+		order := vector.RankNearest(query, vectors, recallMax)
+		priors := make([]ingest.Prior, 0, len(order))
+		for _, i := range order {
 			row := rows[i]
 			priors = append(priors, ingest.Prior{ID: row.ID, Content: row.Content, SpeakerRef: row.Speaker,
 				SubjectRef: row.Subject, SourceStart: time.UnixMilli(row.SourceStart)})

@@ -30,3 +30,16 @@ func TestAnEncodedVectorDecodesAsItWasAndCosineRanksByAngle(t *testing.T) {
 		})
 	}
 }
+
+// The k nearest come first, a tie to the earlier, and k beyond the vectors keeps them all.
+func TestRankNearestKeepsTheKNearestATieToTheEarlier(t *testing.T) {
+	t.Parallel()
+	query := []float32{1, 0}
+	vectors := [][]float32{{0, 1}, {1, 1}, {2, 0}, {1, 0}, {1, 1}}
+	if got := vector.RankNearest(query, vectors, 3); !slices.Equal(got, []int{2, 3, 1}) {
+		t.Errorf("RankNearest(k 3) = %v, want [2 3 1]", got)
+	}
+	if got := vector.RankNearest(query, vectors, 9); !slices.Equal(got, []int{2, 3, 1, 4, 0}) {
+		t.Errorf("RankNearest(k 9) = %v, want [2 3 1 4 0]", got)
+	}
+}
