@@ -785,7 +785,7 @@ numbers are names other files cite, so they never change; the ticket ids give th
    - Needs slice 4, V2-149 and V2-343.
 6. **The §7.6 triggers move the epochs and delete rows.** **V2-379**, server-engineer. High.
    - Reference: `server/chats/forget.go`, and `run.go`'s `invalidateMemories` and `addMemory`. Recipe: `add-test`.
-   - Each tenant change below runs between `suggest.Begin` and `suggest.Finish` ("Ordering"):
+   - Each tenant change below runs between `suggest.BeginInvalidation` and `suggest.FinishInvalidation` ("Ordering"):
      - the chat's memories for a supersession, an edit's invalidation, a `DeleteSource`, an `EDIT` window, a
        `ClearMemories` and MemoryService's `Delete`;
      - as targets: each window message whose `ReplyTo` is a flagged target (a real reply, SU-2), each message of an
@@ -800,7 +800,7 @@ numbers are names other files cite, so they never change; the ticket ids give th
    - Needs slice 5.
    - **Ordering (memory-ai-engineer, 2026-12-13, as proposal 0046 and its ruling amend it).** Each `chat_epochs` and
      `target_revs` row counts the invalidations in flight on it (`pending`, `CHECK (pending >= 0)`).
-     - `suggest.Begin` runs in the control transaction before the tenant transaction. It bumps each epoch and adds
+     - `suggest.BeginInvalidation` runs in the control transaction before the tenant transaction. It bumps each epoch and adds
        one to its count, so existing rows are stale at once. It resolves the chat's canonical id and the flagged
        replies once, and returns the deduplicated chats and targets it touched. Finish takes that value, so nothing is
        resolved twice.
@@ -817,7 +817,7 @@ numbers are names other files cite, so they never change; the ticket ids give th
        have stopped exactly there. If that fails, it answers a retry.
      - `Put` writes nothing while any dependency chat or the target has a count. `Find` checks no count: rows from
        before Begin are stale by the epoch, and no row can be written between Begin and Finish.
-     - `suggest.Recover` runs at every boot, beside `Expire`: after the restore and `store.Open`, before the
+     - `suggest.FinishLeftInvalidations` runs at every boot, beside `Expire`: after the restore and `store.Open`, before the
        `deferred` ticker, `copies.Run`, `RebuildSearch` and the listener. It bumps and clears each count an
        interrupted change left and deletes those rows, then checkpoints control.db whether it found one or not. It
        logs only how many counts it cleared.

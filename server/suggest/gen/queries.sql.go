@@ -127,34 +127,72 @@ func (q *Queries) AddRow(ctx context.Context, arg AddRowParams) (int64, error) {
 	return id, err
 }
 
-const bumpChat = `-- name: BumpChat :exec
-INSERT INTO chat_epochs (owner_id, chat_key, epoch) VALUES (?1, ?2, 1)
-ON CONFLICT (owner_id, chat_key) DO UPDATE SET epoch = epoch + 1
+const beginChat = `-- name: BeginChat :exec
+INSERT INTO chat_epochs (owner_id, chat_key, epoch, pending) VALUES (?1, ?2, 1, 1)
+ON CONFLICT (owner_id, chat_key) DO UPDATE SET epoch = epoch + 1, pending = pending + 1
 `
 
-type BumpChatParams struct {
+type BeginChatParams struct {
 	OwnerID string
 	ChatKey string
 }
 
-func (q *Queries) BumpChat(ctx context.Context, arg BumpChatParams) error {
-	_, err := q.db.ExecContext(ctx, bumpChat, arg.OwnerID, arg.ChatKey)
+// Moves a chat's epoch and counts one more invalidation of it in flight.
+func (q *Queries) BeginChat(ctx context.Context, arg BeginChatParams) error {
+	_, err := q.db.ExecContext(ctx, beginChat, arg.OwnerID, arg.ChatKey)
 	return err
 }
 
-const bumpTarget = `-- name: BumpTarget :exec
-INSERT INTO target_revs (canonical_id, message_id, rev) VALUES (?1, ?2, 1)
-ON CONFLICT (canonical_id, message_id) DO UPDATE SET rev = rev + 1
+const beginTarget = `-- name: BeginTarget :exec
+INSERT INTO target_revs (canonical_id, message_id, rev, pending) VALUES (?1, ?2, 1, 1)
+ON CONFLICT (canonical_id, message_id) DO UPDATE SET rev = rev + 1, pending = pending + 1
 `
 
-type BumpTargetParams struct {
+type BeginTargetParams struct {
 	CanonicalID string
 	MessageID   string
 }
 
-func (q *Queries) BumpTarget(ctx context.Context, arg BumpTargetParams) error {
-	_, err := q.db.ExecContext(ctx, bumpTarget, arg.CanonicalID, arg.MessageID)
+// Moves a target's rev and counts one more invalidation of it in flight.
+func (q *Queries) BeginTarget(ctx context.Context, arg BeginTargetParams) error {
+	_, err := q.db.ExecContext(ctx, beginTarget, arg.CanonicalID, arg.MessageID)
 	return err
+}
+
+const dropChatRows = `-- name: DropChatRows :many
+DELETE FROM suggestion_cache
+WHERE id IN (SELECT cache_id FROM suggestion_dependencies WHERE owner_id = ?1 AND chat_key = ?2)
+RETURNING space_id
+`
+
+type DropChatRowsParams struct {
+	OwnerID string
+	ChatKey string
+}
+
+// Deletes every row depending on a chat, with its dependencies, options and their memories, returning each row's
+// Space.
+func (q *Queries) DropChatRows(ctx context.Context, arg DropChatRowsParams) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, dropChatRows, arg.OwnerID, arg.ChatKey)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var space_id string
+		if err := rows.Scan(&space_id); err != nil {
+			return nil, err
+		}
+		items = append(items, space_id)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const dropRow = `-- name: DropRow :exec
@@ -164,6 +202,71 @@ DELETE FROM suggestion_cache WHERE id = ?1
 // Deletes a row, with its dependencies, its options and their memories.
 func (q *Queries) DropRow(ctx context.Context, id int64) error {
 	_, err := q.db.ExecContext(ctx, dropRow, id)
+	return err
+}
+
+const dropTargetRows = `-- name: DropTargetRows :many
+DELETE FROM suggestion_cache WHERE canonical_id = ?1 AND message_id = ?2
+RETURNING space_id
+`
+
+type DropTargetRowsParams struct {
+	CanonicalID string
+	MessageID   string
+}
+
+// Deletes every row answering a target, returning each row's Space.
+func (q *Queries) DropTargetRows(ctx context.Context, arg DropTargetRowsParams) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, dropTargetRows, arg.CanonicalID, arg.MessageID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var space_id string
+		if err := rows.Scan(&space_id); err != nil {
+			return nil, err
+		}
+		items = append(items, space_id)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const endChatInvalidations = `-- name: EndChatInvalidations :exec
+UPDATE chat_epochs SET epoch = epoch + 1, pending = 0 WHERE owner_id = ?1 AND chat_key = ?2
+`
+
+type EndChatInvalidationsParams struct {
+	OwnerID string
+	ChatKey string
+}
+
+// Moves a chat's epoch and counts nothing in flight on it: what the Finishes an interrupted process never ran would
+// have left.
+func (q *Queries) EndChatInvalidations(ctx context.Context, arg EndChatInvalidationsParams) error {
+	_, err := q.db.ExecContext(ctx, endChatInvalidations, arg.OwnerID, arg.ChatKey)
+	return err
+}
+
+const endTargetInvalidations = `-- name: EndTargetInvalidations :exec
+UPDATE target_revs SET rev = rev + 1, pending = 0 WHERE canonical_id = ?1 AND message_id = ?2
+`
+
+type EndTargetInvalidationsParams struct {
+	CanonicalID string
+	MessageID   string
+}
+
+// Moves a target's rev and counts nothing in flight on it.
+func (q *Queries) EndTargetInvalidations(ctx context.Context, arg EndTargetInvalidationsParams) error {
+	_, err := q.db.ExecContext(ctx, endTargetInvalidations, arg.CanonicalID, arg.MessageID)
 	return err
 }
 
@@ -179,6 +282,37 @@ func (q *Queries) Expire(ctx context.Context, before int64) (int64, error) {
 		return 0, err
 	}
 	return result.RowsAffected()
+}
+
+const finishChat = `-- name: FinishChat :exec
+UPDATE chat_epochs SET epoch = epoch + 1, pending = pending - 1 WHERE owner_id = ?1 AND chat_key = ?2
+`
+
+type FinishChatParams struct {
+	OwnerID string
+	ChatKey string
+}
+
+// Moves a chat's epoch again and counts one invalidation of it fewer in flight.
+func (q *Queries) FinishChat(ctx context.Context, arg FinishChatParams) error {
+	_, err := q.db.ExecContext(ctx, finishChat, arg.OwnerID, arg.ChatKey)
+	return err
+}
+
+const finishTarget = `-- name: FinishTarget :exec
+UPDATE target_revs SET rev = rev + 1, pending = pending - 1
+WHERE canonical_id = ?1 AND message_id = ?2
+`
+
+type FinishTargetParams struct {
+	CanonicalID string
+	MessageID   string
+}
+
+// Moves a target's rev again and counts one invalidation of it fewer in flight.
+func (q *Queries) FinishTarget(ctx context.Context, arg FinishTargetParams) error {
+	_, err := q.db.ExecContext(ctx, finishTarget, arg.CanonicalID, arg.MessageID)
+	return err
 }
 
 const listCanonicalID = `-- name: ListCanonicalID :many
@@ -215,7 +349,7 @@ func (q *Queries) ListCanonicalID(ctx context.Context, arg ListCanonicalIDParams
 }
 
 const listChatEpochs = `-- name: ListChatEpochs :many
-SELECT chat_key, epoch FROM chat_epochs WHERE owner_id = ?1 AND chat_key IN (/*SLICE:chats*/?)
+SELECT chat_key, epoch, pending FROM chat_epochs WHERE owner_id = ?1 AND chat_key IN (/*SLICE:chats*/?)
 `
 
 type ListChatEpochsParams struct {
@@ -226,9 +360,11 @@ type ListChatEpochsParams struct {
 type ListChatEpochsRow struct {
 	ChatKey string
 	Epoch   int64
+	Pending int64
 }
 
-// The epochs of an owner's chats, by key, that have moved: a chat with no row is at 0.
+// The epochs of an owner's chats, by key, that have moved, with how many invalidations of each are in flight: a chat
+// with no row is at 0, with none.
 func (q *Queries) ListChatEpochs(ctx context.Context, arg ListChatEpochsParams) ([]ListChatEpochsRow, error) {
 	query := listChatEpochs
 	var queryParams []interface{}
@@ -249,7 +385,7 @@ func (q *Queries) ListChatEpochs(ctx context.Context, arg ListChatEpochsParams) 
 	var items []ListChatEpochsRow
 	for rows.Next() {
 		var i ListChatEpochsRow
-		if err := rows.Scan(&i.ChatKey, &i.Epoch); err != nil {
+		if err := rows.Scan(&i.ChatKey, &i.Epoch, &i.Pending); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -419,6 +555,72 @@ func (q *Queries) ListOptions(ctx context.Context, cacheID int64) ([]ListOptions
 	return items, nil
 }
 
+const listPendingChats = `-- name: ListPendingChats :many
+SELECT owner_id, chat_key FROM chat_epochs WHERE pending > 0
+`
+
+type ListPendingChatsRow struct {
+	OwnerID string
+	ChatKey string
+}
+
+// The chats an invalidation is counted in flight on.
+func (q *Queries) ListPendingChats(ctx context.Context) ([]ListPendingChatsRow, error) {
+	rows, err := q.db.QueryContext(ctx, listPendingChats)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListPendingChatsRow
+	for rows.Next() {
+		var i ListPendingChatsRow
+		if err := rows.Scan(&i.OwnerID, &i.ChatKey); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listPendingTargets = `-- name: ListPendingTargets :many
+SELECT canonical_id, message_id FROM target_revs WHERE pending > 0
+`
+
+type ListPendingTargetsRow struct {
+	CanonicalID string
+	MessageID   string
+}
+
+// The targets an invalidation is counted in flight on.
+func (q *Queries) ListPendingTargets(ctx context.Context) ([]ListPendingTargetsRow, error) {
+	rows, err := q.db.QueryContext(ctx, listPendingTargets)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListPendingTargetsRow
+	for rows.Next() {
+		var i ListPendingTargetsRow
+		if err := rows.Scan(&i.CanonicalID, &i.MessageID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listReplyable = `-- name: ListReplyable :many
 SELECT message_id FROM replyable WHERE canonical_id = ?1 AND message_id IN (/*SLICE:messages*/?)
 `
@@ -464,7 +666,7 @@ func (q *Queries) ListReplyable(ctx context.Context, arg ListReplyableParams) ([
 }
 
 const listTargetRev = `-- name: ListTargetRev :many
-SELECT rev FROM target_revs WHERE canonical_id = ?1 AND message_id = ?2
+SELECT rev, pending FROM target_revs WHERE canonical_id = ?1 AND message_id = ?2
 `
 
 type ListTargetRevParams struct {
@@ -472,20 +674,25 @@ type ListTargetRevParams struct {
 	MessageID   string
 }
 
-// A target's rev, once it has moved: no row is rev 0.
-func (q *Queries) ListTargetRev(ctx context.Context, arg ListTargetRevParams) ([]int64, error) {
+type ListTargetRevRow struct {
+	Rev     int64
+	Pending int64
+}
+
+// A target's rev, once it has moved, with how many invalidations of it are in flight: no row is rev 0, with none.
+func (q *Queries) ListTargetRev(ctx context.Context, arg ListTargetRevParams) ([]ListTargetRevRow, error) {
 	rows, err := q.db.QueryContext(ctx, listTargetRev, arg.CanonicalID, arg.MessageID)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []int64
+	var items []ListTargetRevRow
 	for rows.Next() {
-		var rev int64
-		if err := rows.Scan(&rev); err != nil {
+		var i ListTargetRevRow
+		if err := rows.Scan(&i.Rev, &i.Pending); err != nil {
 			return nil, err
 		}
-		items = append(items, rev)
+		items = append(items, i)
 	}
 	if err := rows.Close(); err != nil {
 		return nil, err

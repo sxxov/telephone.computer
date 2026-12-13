@@ -82,20 +82,24 @@ func readTargetTexts(t *testing.T, f *database.File, k suggest.Key) []string {
 	return texts
 }
 
-// A row stands until an epoch it recorded moves: its dependency's chat epoch, its target's rev or its Space's access
-// epoch. A write is conditional on the epochs its search read, so one racing a move writes nothing; a write keeps the
+// A row stands until an epoch it recorded moves: its dependency's chat epoch, its target's rev, which an invalidation
+// moves, or its Space's access epoch. A write is conditional on the epochs its search read, so one racing a move writes nothing; a write keeps the
 // newer generation's row; and a restore's expiry empties what was written before it.
 func TestTheCacheServesARowOnlyWhileItsEpochsHold(t *testing.T) {
 	t.Parallel()
-	bumpChat := func(tx *sql.Tx) error { return suggest.BumpChat(t.Context(), tx, bobs) }
-	bumpTarget := func(tx *sql.Tx) error { return suggest.BumpTarget(t.Context(), tx, key.Target) }
-	bumpAccess := func(tx *sql.Tx) error {
-		_, err := tx.Exec("UPDATE spaces SET access_epoch = access_epoch + 1")
-		return err
+	bumpChat := func(f *database.File) { invalidate(t, f, suggest.Invalidation{Chat: bobs, Memories: true}) }
+	bumpTarget := func(f *database.File) {
+		invalidate(t, f, suggest.Invalidation{Chat: bobs, Messages: []string{key.Target.Message}})
 	}
-	unrelated := func(tx *sql.Tx) error { return suggest.BumpChat(t.Context(), tx, bobsOther) }
+	bumpAccess := func(f *database.File) {
+		writeControl(t, f, func(tx *sql.Tx) error {
+			_, err := tx.Exec("UPDATE spaces SET access_epoch = access_epoch + 1")
+			return err
+		})
+	}
+	unrelated := func(f *database.File) { invalidate(t, f, suggest.Invalidation{Chat: bobsOther, Memories: true}) }
 	for name, tc := range map[string]struct {
-		before, after func(*sql.Tx) error
+		before, after func(*database.File)
 		entries       []suggest.Entry
 		want          []string
 	}{
@@ -118,8 +122,9 @@ func TestTheCacheServesARowOnlyWhileItsEpochsHold(t *testing.T) {
 			t.Parallel()
 			f := control.Open(t)
 			addFamily(t, f)
+			register(t, f, map[suggest.Chat]string{anas: group, bobs: group})
 			if tc.before != nil {
-				writeControl(t, f, tc.before)
+				tc.before(f)
 			}
 			var wrote bool
 			for _, e := range tc.entries {
@@ -134,7 +139,7 @@ func TestTheCacheServesARowOnlyWhileItsEpochsHold(t *testing.T) {
 				t.Errorf("the last write wrote %v, want %v", wrote, want)
 			}
 			if tc.after != nil {
-				writeControl(t, f, tc.after)
+				tc.after(f)
 			}
 			if got := readTexts(t, f); !slices.Equal(got, tc.want) {
 				t.Errorf("options %q, want %q", got, tc.want)

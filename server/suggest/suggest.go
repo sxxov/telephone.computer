@@ -1,7 +1,8 @@
 // Package suggest keeps a Space's reply options (RFC §7.5, §7.6), which Space search's hits (server/search) are
 // generated from, and which messages need a reply. A target is a message of a canonical chat, so every member of a
 // group answers one target with one row and one flag (C104). The cache keeps the options valid only while the epochs
-// its generation read still hold, and a write is conditional on them in the same control transaction.
+// its generation read still hold, and a write is conditional on them in the same control transaction, and refused
+// while a tenant change to a chat or target it depends on is in flight (BeginInvalidation, FinishInvalidation).
 package suggest
 
 import (
@@ -74,7 +75,8 @@ func Find(ctx context.Context, tx *sql.Tx, k Key) ([]Option, bool, error) {
 
 // Put writes e's row through tx, a control transaction, at at, only if every epoch e's search read still holds: the
 // Space's access epoch, the target's rev, and the epoch of each chat a dependency is of, which the search must have
-// been granted. It replaces a row of an older generation and leaves a newer one. It reports whether it wrote. An
+// been granted; and only if no invalidation of the target or of such a chat is in flight, since the tenant change it
+// guards may not have committed when the search read the epoch. It replaces a row of an older generation and leaves a newer one. It reports whether it wrote. An
 // option may cite only a memory among e's dependencies, or the write fails.
 func Put(ctx context.Context, tx *sql.Tx, e Entry, at time.Time) (bool, error) {
 	db := suggestdb.New(tx)
@@ -126,7 +128,7 @@ func isEntryCurrent(ctx context.Context, db *suggestdb.Queries, e Entry) (bool, 
 		return false, err
 	}
 	rev, err := readTargetRev(ctx, db, e.Target)
-	if err != nil || rev != e.Epochs.Target {
+	if err != nil || rev.at != e.Epochs.Target || rev.pending > 0 {
 		return false, err
 	}
 	byOwner := map[string][]string{}
@@ -143,24 +145,12 @@ func isEntryCurrent(ctx context.Context, db *suggestdb.Queries, e Entry) (bool, 
 		}
 		for _, chat := range chats {
 			c := Chat{owner, chat}
-			if moved[c] != e.Epochs.Chats[c] {
+			if moved[c].at != e.Epochs.Chats[c] || moved[c].pending > 0 {
 				return false, nil
 			}
 		}
 	}
 	return true, nil
-}
-
-// BumpChat moves c's epoch through tx, a control transaction, which every row depending on it is stale after: before
-// the tenant transaction that invalidates or supersedes a memory of c, or deletes or edits a source in it (RFC §7.6).
-func BumpChat(ctx context.Context, tx *sql.Tx, c Chat) error {
-	return suggestdb.New(tx).BumpChat(ctx, suggestdb.BumpChatParams{OwnerID: c.Owner, ChatKey: c.Key})
-}
-
-// BumpTarget moves t's rev through tx, a control transaction, which its rows are stale after: with a real reply to it,
-// or an edit or delete of it.
-func BumpTarget(ctx context.Context, tx *sql.Tx, t Target) error {
-	return suggestdb.New(tx).BumpTarget(ctx, suggestdb.BumpTargetParams{CanonicalID: t.Canonical, MessageID: t.Message})
 }
 
 // Expire deletes, in control.db open as control, every row written before before: at every boot, before is when the
@@ -177,24 +167,27 @@ func Expire(ctx context.Context, control *database.File, before time.Time) (n in
 	return n, err
 }
 
-// readTargetRev is t's rev: 0 until it moves.
-func readTargetRev(ctx context.Context, db *suggestdb.Queries, t Target) (int64, error) {
+// mark is an epoch or a rev as read, with how many invalidations of its chat or target are in flight.
+type mark struct{ at, pending int64 }
+
+// readTargetRev is t's rev: 0, with none in flight, until it moves.
+func readTargetRev(ctx context.Context, db *suggestdb.Queries, t Target) (mark, error) {
 	revs, err := db.ListTargetRev(ctx, suggestdb.ListTargetRevParams{CanonicalID: t.Canonical, MessageID: t.Message})
 	if err != nil || len(revs) == 0 {
-		return 0, err
+		return mark{}, err
 	}
-	return revs[0], nil
+	return mark{revs[0].Rev, revs[0].Pending}, nil
 }
 
-// readChatEpochs is the epoch of each of owner's chats that has moved; one missing is at 0.
-func readChatEpochs(ctx context.Context, db *suggestdb.Queries, owner string, chats []string) (map[Chat]int64, error) {
+// readChatEpochs is the epoch of each of owner's chats that has moved; one missing is at 0, with none in flight.
+func readChatEpochs(ctx context.Context, db *suggestdb.Queries, owner string, chats []string) (map[Chat]mark, error) {
 	rows, err := db.ListChatEpochs(ctx, suggestdb.ListChatEpochsParams{OwnerID: owner, Chats: chats})
 	if err != nil {
 		return nil, err
 	}
-	moved := make(map[Chat]int64, len(rows))
+	moved := make(map[Chat]mark, len(rows))
 	for _, row := range rows {
-		moved[Chat{owner, row.ChatKey}] = row.Epoch
+		moved[Chat{owner, row.ChatKey}] = mark{row.Epoch, row.Pending}
 	}
 	return moved, nil
 }

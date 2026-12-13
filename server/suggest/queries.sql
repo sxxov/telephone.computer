@@ -3,20 +3,61 @@
 SELECT access_epoch FROM spaces WHERE id = @space_id;
 
 -- name: ListChatEpochs :many
--- The epochs of an owner's chats, by key, that have moved: a chat with no row is at 0.
-SELECT chat_key, epoch FROM chat_epochs WHERE owner_id = @owner_id AND chat_key IN (sqlc.slice(chats));
+-- The epochs of an owner's chats, by key, that have moved, with how many invalidations of each are in flight: a chat
+-- with no row is at 0, with none.
+SELECT chat_key, epoch, pending FROM chat_epochs WHERE owner_id = @owner_id AND chat_key IN (sqlc.slice(chats));
 
 -- name: ListTargetRev :many
--- A target's rev, once it has moved: no row is rev 0.
-SELECT rev FROM target_revs WHERE canonical_id = @canonical_id AND message_id = @message_id;
+-- A target's rev, once it has moved, with how many invalidations of it are in flight: no row is rev 0, with none.
+SELECT rev, pending FROM target_revs WHERE canonical_id = @canonical_id AND message_id = @message_id;
 
--- name: BumpChat :exec
-INSERT INTO chat_epochs (owner_id, chat_key, epoch) VALUES (@owner_id, @chat_key, 1)
-ON CONFLICT (owner_id, chat_key) DO UPDATE SET epoch = epoch + 1;
+-- name: BeginChat :exec
+-- Moves a chat's epoch and counts one more invalidation of it in flight.
+INSERT INTO chat_epochs (owner_id, chat_key, epoch, pending) VALUES (@owner_id, @chat_key, 1, 1)
+ON CONFLICT (owner_id, chat_key) DO UPDATE SET epoch = epoch + 1, pending = pending + 1;
 
--- name: BumpTarget :exec
-INSERT INTO target_revs (canonical_id, message_id, rev) VALUES (@canonical_id, @message_id, 1)
-ON CONFLICT (canonical_id, message_id) DO UPDATE SET rev = rev + 1;
+-- name: BeginTarget :exec
+-- Moves a target's rev and counts one more invalidation of it in flight.
+INSERT INTO target_revs (canonical_id, message_id, rev, pending) VALUES (@canonical_id, @message_id, 1, 1)
+ON CONFLICT (canonical_id, message_id) DO UPDATE SET rev = rev + 1, pending = pending + 1;
+
+-- name: FinishChat :exec
+-- Moves a chat's epoch again and counts one invalidation of it fewer in flight.
+UPDATE chat_epochs SET epoch = epoch + 1, pending = pending - 1 WHERE owner_id = @owner_id AND chat_key = @chat_key;
+
+-- name: FinishTarget :exec
+-- Moves a target's rev again and counts one invalidation of it fewer in flight.
+UPDATE target_revs SET rev = rev + 1, pending = pending - 1
+WHERE canonical_id = @canonical_id AND message_id = @message_id;
+
+-- name: ListPendingChats :many
+-- The chats an invalidation is counted in flight on.
+SELECT owner_id, chat_key FROM chat_epochs WHERE pending > 0;
+
+-- name: ListPendingTargets :many
+-- The targets an invalidation is counted in flight on.
+SELECT canonical_id, message_id FROM target_revs WHERE pending > 0;
+
+-- name: EndChatInvalidations :exec
+-- Moves a chat's epoch and counts nothing in flight on it: what the Finishes an interrupted process never ran would
+-- have left.
+UPDATE chat_epochs SET epoch = epoch + 1, pending = 0 WHERE owner_id = @owner_id AND chat_key = @chat_key;
+
+-- name: EndTargetInvalidations :exec
+-- Moves a target's rev and counts nothing in flight on it.
+UPDATE target_revs SET rev = rev + 1, pending = 0 WHERE canonical_id = @canonical_id AND message_id = @message_id;
+
+-- name: DropChatRows :many
+-- Deletes every row depending on a chat, with its dependencies, options and their memories, returning each row's
+-- Space.
+DELETE FROM suggestion_cache
+WHERE id IN (SELECT cache_id FROM suggestion_dependencies WHERE owner_id = @owner_id AND chat_key = @chat_key)
+RETURNING space_id;
+
+-- name: DropTargetRows :many
+-- Deletes every row answering a target, returning each row's Space.
+DELETE FROM suggestion_cache WHERE canonical_id = @canonical_id AND message_id = @message_id
+RETURNING space_id;
 
 -- name: ListValidRow :many
 -- A key's row while it is valid (RFC 7.6): the Space's access epoch, the target's rev and the epoch of every chat it
