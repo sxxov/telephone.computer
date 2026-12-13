@@ -99,6 +99,8 @@ type memory struct {
 	speaker, subject string
 	vector           []float32
 	created          int64
+	// sent is when its first cited message was sent, in Unix milliseconds.
+	sent int64
 }
 
 // remember adds memories to their owners' files in tenants.
@@ -111,7 +113,7 @@ func remember(t *testing.T, tenants *store.Tenants, memories ...memory) {
 		err = f.Write(t.Context(), func(tx *sql.Tx) error {
 			return tenantdb.New(tx).AddMemory(t.Context(), tenantdb.AddMemoryParams{ID: m.id, ChatKey: m.chat.Key,
 				WindowKey: "w-" + m.id, Content: m.content, Speaker: m.speaker, Subject: m.subject,
-				Vector: vector.Encode(m.vector), Model: "m", Prompt: "p", CreatedAt: m.created})
+				SourceStart: m.sent, Vector: vector.Encode(m.vector), Model: "m", Prompt: "p", CreatedAt: m.created})
 		})
 		if err := errors.Join(err, release()); err != nil {
 			t.Fatal(err)
@@ -122,10 +124,10 @@ func remember(t *testing.T, tenants *store.Tenants, memories ...memory) {
 // spaceMemories is each memory of family's chats and of bob's other chat. Every one matches the query's words, people
 // or chat; bob's other chat's matches all three, and the vector best.
 var spaceMemories = []memory{
-	{anas, "a-recent", "Ana asked about the weekend", "ana", "", []float32{0, 1}, 3},
-	{bobs, "b-picnic", "Bob is bringing a picnic blanket", "bob", "", []float32{1, 1}, 1},
-	{bobs, "b-cara", "Cara is vegetarian", "bob", "cara", []float32{1, 0.2}, 2},
-	{bobsOther, "o-secret", "Bob's picnic with Cara is a surprise", "cara", "cara", []float32{1, 0}, 4},
+	{anas, "a-recent", "Ana asked about the weekend", "ana", "", []float32{0, 1}, 3, 1_700_000_003_000},
+	{bobs, "b-picnic", "Bob is bringing a picnic blanket", "bob", "", []float32{1, 1}, 1, 1_700_000_001_000},
+	{bobs, "b-cara", "Cara is vegetarian", "bob", "cara", []float32{1, 0.2}, 2, 1_700_000_002_000},
+	{bobsOther, "o-secret", "Bob's picnic with Cara is a surprise", "cara", "cara", []float32{1, 0}, 4, 1_700_000_004_000},
 }
 
 // buildQuery returns ana's search in family for a target in her chat about a picnic with Cara.
@@ -184,6 +186,31 @@ func TestSearchReadsOnlyTheChatsAuthzGrantsRerankedByVector(t *testing.T) {
 				t.Errorf("epochs %v: bob's other chat read %v, want %v", r.Epochs.Chats, read, tc.selectAll)
 			}
 		})
+	}
+}
+
+// Every hit carries when its memory's first cited message was sent, whichever kind of candidate found it: the target
+// chat's recent memories (a-recent), the words' (b-picnic) and the same people's (b-cara).
+func TestEachHitCarriesWhenItsMemorysEvidenceWasSent(t *testing.T) {
+	t.Parallel()
+	f, tenants := control.Open(t), openTenants(t)
+	fillSpace(t, f)
+	remember(t, tenants, spaceMemories...)
+	r, err := search.NewSearcher(f, tenants, time.Minute).Search(t.Context(), buildQuery("ana"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	sent := map[string]time.Time{}
+	for _, m := range spaceMemories {
+		sent[m.id] = time.UnixMilli(m.sent)
+	}
+	if len(r.Hits) != 3 {
+		t.Fatalf("hits %v, want three", listIDs(r.Hits))
+	}
+	for _, h := range r.Hits {
+		if !h.SourceStart.Equal(sent[h.Memory]) {
+			t.Errorf("hit %s sent at %v, want %v", h.Memory, h.SourceStart, sent[h.Memory])
+		}
 	}
 }
 

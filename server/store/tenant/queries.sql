@@ -151,7 +151,7 @@ matches AS (
     AND (memory_fts.rowid <= r.cursor OR memory_fts.rowid > r.high_water)
     AND memory_fts.text MATCH CAST(@target_match AS TEXT)
 )
-SELECT m.id, m.chat_key, m.content, m.vector FROM matches JOIN memories AS m ON m.rowid = matches.memory_row
+SELECT m.id, m.chat_key, m.content, m.source_start, m.vector FROM matches JOIN memories AS m ON m.rowid = matches.memory_row
 WHERE m.active = 1 AND m.chat_key IN (SELECT c.value FROM json_each(CAST(@chats AS TEXT)) AS c)
 ORDER BY matches.score, m.id LIMIT @limit;
 
@@ -170,13 +170,13 @@ WHERE rowid > CAST(@cursor AS INTEGER) AND rowid <= CAST(@through AS INTEGER);
 
 -- name: ListRecentMemories :many
 -- Space search's candidates from the target's chat: its newest active memories.
-SELECT id, chat_key, content, vector FROM memories WHERE chat_key = @chat_key AND active = 1
+SELECT id, chat_key, content, source_start, vector FROM memories WHERE chat_key = @chat_key AND active = 1
 ORDER BY created_at DESC, id LIMIT @limit;
 
 -- name: ListPeopleMemories :many
 -- Space search's candidates about the same people: the newest active memories of chats, a JSON array of chat keys,
 -- that people, a JSON array of sender refs, stated or are about.
-SELECT id, chat_key, content, vector FROM memories
+SELECT id, chat_key, content, source_start, vector FROM memories
 WHERE active = 1 AND chat_key IN (SELECT c.value FROM json_each(CAST(@chats AS TEXT)) AS c)
   AND (speaker IN (SELECT p.value FROM json_each(CAST(@people AS TEXT)) AS p)
     OR subject IN (SELECT p.value FROM json_each(CAST(@people AS TEXT)) AS p))

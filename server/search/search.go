@@ -52,12 +52,14 @@ type Query struct {
 	Limit int
 }
 
-// Hit is a memory a search found: its chat, its id, its content and its cosine similarity to the query's vector.
+// Hit is a memory a search found: its chat, its id, its content, when its first cited message was sent, and its cosine
+// similarity to the query's vector.
 type Hit struct {
 	suggest.Chat
-	Memory  string
-	Content sensitive.Text
-	Score   float64
+	Memory      string
+	Content     sensitive.Text
+	SourceStart time.Time
+	Score       float64
 }
 
 // Found is a Space search's hits, best first, the epochs it read, and its coverage: how many members' files it asked,
@@ -147,6 +149,7 @@ func (s *Searcher) grantChats(ctx context.Context, q Query) (granted, copies map
 
 type candidate struct {
 	id, chat, content string
+	sent              int64
 	vector            []byte
 }
 
@@ -182,7 +185,7 @@ func (s *Searcher) readOwnerHits(ctx context.Context, owner string, chats, copie
 			return err
 		}
 		for _, row := range rows {
-			found[row.ID] = candidate{row.ID, row.ChatKey, row.Content, row.Vector}
+			found[row.ID] = candidate{row.ID, row.ChatKey, row.Content, row.SourceStart, row.Vector}
 		}
 		for _, chat := range copies {
 			rows, err := db.ListRecentMemories(ctx, tenantdb.ListRecentMemoriesParams{ChatKey: chat, Limit: recentMax})
@@ -190,7 +193,7 @@ func (s *Searcher) readOwnerHits(ctx context.Context, owner string, chats, copie
 				return sensitive.WrapErr(err)
 			}
 			for _, row := range rows {
-				found[row.ID] = candidate{row.ID, row.ChatKey, row.Content, row.Vector}
+				found[row.ID] = candidate{row.ID, row.ChatKey, row.Content, row.SourceStart, row.Vector}
 			}
 		}
 		if len(q.People) > 0 {
@@ -200,7 +203,7 @@ func (s *Searcher) readOwnerHits(ctx context.Context, owner string, chats, copie
 				return sensitive.WrapErr(err)
 			}
 			for _, row := range rows {
-				found[row.ID] = candidate{row.ID, row.ChatKey, row.Content, row.Vector}
+				found[row.ID] = candidate{row.ID, row.ChatKey, row.Content, row.SourceStart, row.Vector}
 			}
 		}
 		return nil
@@ -210,7 +213,7 @@ func (s *Searcher) readOwnerHits(ctx context.Context, owner string, chats, copie
 	}
 	for _, c := range found {
 		hits = append(hits, Hit{Chat: suggest.Chat{Owner: owner, Key: c.chat}, Memory: c.id, Content: sensitive.NewText(c.content),
-			Score: vector.MeasureCosine(q.Vector, vector.Decode(c.vector))})
+			SourceStart: time.UnixMilli(c.sent), Score: vector.MeasureCosine(q.Vector, vector.Decode(c.vector))})
 	}
 	return hits, nil
 }

@@ -617,7 +617,7 @@ matches AS (
     AND (memory_fts.rowid <= r.cursor OR memory_fts.rowid > r.high_water)
     AND memory_fts.text MATCH CAST(?6 AS TEXT)
 )
-SELECT m.id, m.chat_key, m.content, m.vector FROM matches JOIN memories AS m ON m.rowid = matches.memory_row
+SELECT m.id, m.chat_key, m.content, m.source_start, m.vector FROM matches JOIN memories AS m ON m.rowid = matches.memory_row
 WHERE m.active = 1 AND m.chat_key IN (SELECT c.value FROM json_each(CAST(?1 AS TEXT)) AS c)
 ORDER BY matches.score, m.id LIMIT ?2
 `
@@ -632,10 +632,11 @@ type ListMatchingMemoriesParams struct {
 }
 
 type ListMatchingMemoriesRow struct {
-	ID      string
-	ChatKey string
-	Content string
-	Vector  []byte
+	ID          string
+	ChatKey     string
+	Content     string
+	SourceStart int64
+	Vector      []byte
 }
 
 // Space search's BM25 candidates (RFC 7.5): the active memories of chats, a JSON array of chat keys, whose content
@@ -663,6 +664,7 @@ func (q *Queries) ListMatchingMemories(ctx context.Context, arg ListMatchingMemo
 			&i.ID,
 			&i.ChatKey,
 			&i.Content,
+			&i.SourceStart,
 			&i.Vector,
 		); err != nil {
 			return nil, err
@@ -733,7 +735,7 @@ func (q *Queries) ListMemories(ctx context.Context, ids []string) ([]ListMemorie
 }
 
 const listPeopleMemories = `-- name: ListPeopleMemories :many
-SELECT id, chat_key, content, vector FROM memories
+SELECT id, chat_key, content, source_start, vector FROM memories
 WHERE active = 1 AND chat_key IN (SELECT c.value FROM json_each(CAST(?1 AS TEXT)) AS c)
   AND (speaker IN (SELECT p.value FROM json_each(CAST(?2 AS TEXT)) AS p)
     OR subject IN (SELECT p.value FROM json_each(CAST(?2 AS TEXT)) AS p))
@@ -747,10 +749,11 @@ type ListPeopleMemoriesParams struct {
 }
 
 type ListPeopleMemoriesRow struct {
-	ID      string
-	ChatKey string
-	Content string
-	Vector  []byte
+	ID          string
+	ChatKey     string
+	Content     string
+	SourceStart int64
+	Vector      []byte
 }
 
 // Space search's candidates about the same people: the newest active memories of chats, a JSON array of chat keys,
@@ -768,6 +771,7 @@ func (q *Queries) ListPeopleMemories(ctx context.Context, arg ListPeopleMemories
 			&i.ID,
 			&i.ChatKey,
 			&i.Content,
+			&i.SourceStart,
 			&i.Vector,
 		); err != nil {
 			return nil, err
@@ -861,7 +865,7 @@ func (q *Queries) ListReceiptReplyable(ctx context.Context, windowKey string) ([
 }
 
 const listRecentMemories = `-- name: ListRecentMemories :many
-SELECT id, chat_key, content, vector FROM memories WHERE chat_key = ?1 AND active = 1
+SELECT id, chat_key, content, source_start, vector FROM memories WHERE chat_key = ?1 AND active = 1
 ORDER BY created_at DESC, id LIMIT ?2
 `
 
@@ -871,10 +875,11 @@ type ListRecentMemoriesParams struct {
 }
 
 type ListRecentMemoriesRow struct {
-	ID      string
-	ChatKey string
-	Content string
-	Vector  []byte
+	ID          string
+	ChatKey     string
+	Content     string
+	SourceStart int64
+	Vector      []byte
 }
 
 // Space search's candidates from the target's chat: its newest active memories.
@@ -891,6 +896,7 @@ func (q *Queries) ListRecentMemories(ctx context.Context, arg ListRecentMemories
 			&i.ID,
 			&i.ChatKey,
 			&i.Content,
+			&i.SourceStart,
 			&i.Vector,
 		); err != nil {
 			return nil, err
