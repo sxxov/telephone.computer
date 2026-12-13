@@ -138,7 +138,7 @@ JOIN suggestion_cache AS c ON c.id = d.cache_id
 WHERE c.space_id = @space_id AND d.owner_id = @owner_id
 ORDER BY d.chat_key;
 
--- name: DropSpaceChatRows :execrows
+-- name: DropSpaceChatRows :exec
 -- Deletes a Space's rows depending on an owner's chat, with their dependencies, options and their memories. It moves
 -- no epoch and no count: the rows of every other Space stand.
 DELETE FROM suggestion_cache

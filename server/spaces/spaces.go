@@ -177,10 +177,10 @@ func (s *Service) Unassign(ctx context.Context, req apiv1server.SpaceServiceUnas
 			return false, connect.NewError(connect.CodeFailedPrecondition, ErrSelectAll)
 		}
 		changed, err := authz.UnassignChats(ctx, tx, g, req.Chats.Keys)
-		if err != nil {
-			return false, err
+		if err != nil || !changed {
+			return changed, err
 		}
-		return changed, revokeOptions(ctx, tx, g, session.ReadCaller(ctx).User)
+		return true, revokeOptions(ctx, tx, g, session.ReadCaller(ctx).User)
 	})
 	if err == nil {
 		err = s.landed(ctx)
@@ -202,10 +202,10 @@ func (s *Service) SetSelectAll(ctx context.Context, req apiv1server.SetSelectAll
 	}
 	err := s.changeOwn(ctx, authz.SetSelectAll, req.SpaceId, write, func(tx *sql.Tx, g authz.Grant) (bool, error) {
 		changed, err := authz.TurnSelectAllChats(ctx, tx, g, req.On)
-		if err != nil || req.On {
+		if err != nil || req.On || !changed {
 			return changed, err
 		}
-		return changed, revokeOptions(ctx, tx, g, session.ReadCaller(ctx).User)
+		return true, revokeOptions(ctx, tx, g, session.ReadCaller(ctx).User)
 	})
 	if err == nil && !req.On {
 		err = s.landed(ctx)
@@ -235,8 +235,9 @@ func (s *Service) changeOwn(ctx context.Context, action authz.Action, space stri
 	})
 }
 
-// Delete deletes the Space, with its reply options, and answers once the bucket holds that. A Space gone already is refused as one the caller
-// is no member of, once the bucket holds what removed it: a retry after a wait that failed waits again.
+// Delete deletes the Space, with its reply options, and answers once the bucket holds that. A Space gone already is
+// refused as one the caller is no member of, once control.db's WAL is truncated and the bucket holds what removed it:
+// a retry after a truncation or a wait that failed does both again.
 func (s *Service) Delete(ctx context.Context, req apiv1server.SpaceServiceDeleteRequest) (
 	*apiv1.SpaceServiceDeleteResponse, error,
 ) {
@@ -249,7 +250,7 @@ func (s *Service) Delete(ctx context.Context, req apiv1server.SpaceServiceDelete
 			return err
 		})
 	if errors.Is(err, authz.ErrNotMember) {
-		if waited := s.landed(ctx); waited != nil {
+		if waited := errors.Join(s.checkpointRevoke(ctx), s.landed(ctx)); waited != nil {
 			err = waited
 		}
 	}

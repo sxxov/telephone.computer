@@ -202,7 +202,7 @@ func (q *Queries) DropRow(ctx context.Context, id int64) error {
 	return err
 }
 
-const dropSpaceChatRows = `-- name: DropSpaceChatRows :execrows
+const dropSpaceChatRows = `-- name: DropSpaceChatRows :exec
 DELETE FROM suggestion_cache
 WHERE space_id = ?1
   AND id IN (SELECT cache_id FROM suggestion_dependencies WHERE owner_id = ?2 AND chat_key = ?3)
@@ -216,12 +216,9 @@ type DropSpaceChatRowsParams struct {
 
 // Deletes a Space's rows depending on an owner's chat, with their dependencies, options and their memories. It moves
 // no epoch and no count: the rows of every other Space stand.
-func (q *Queries) DropSpaceChatRows(ctx context.Context, arg DropSpaceChatRowsParams) (int64, error) {
-	result, err := q.db.ExecContext(ctx, dropSpaceChatRows, arg.SpaceID, arg.OwnerID, arg.ChatKey)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected()
+func (q *Queries) DropSpaceChatRows(ctx context.Context, arg DropSpaceChatRowsParams) error {
+	_, err := q.db.ExecContext(ctx, dropSpaceChatRows, arg.SpaceID, arg.OwnerID, arg.ChatKey)
+	return err
 }
 
 const dropTargetRows = `-- name: DropTargetRows :many

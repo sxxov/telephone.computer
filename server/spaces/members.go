@@ -13,15 +13,15 @@ import (
 )
 
 // Leave takes the caller out of the Space, with their assignments and the reply options that came from their chats,
-// and answers once the bucket holds that. One who
-// is no member changes nothing, and waits as a retry does.
+// and answers once the bucket holds that. One who is no member changes nothing, and truncates control.db's WAL and
+// waits as a retry does.
 func (s *Service) Leave(ctx context.Context, req apiv1server.LeaveRequest) (*apiv1.LeaveResponse, error) {
 	err := s.removeAccess(ctx, authz.Leave, authz.Resource{Space: req.SpaceId},
 		func(_ *controldb.Queries, tx *sql.Tx, g authz.Grant) error {
 			return dropMember(ctx, tx, g, session.ReadCaller(ctx).User)
 		})
 	if errors.Is(err, authz.ErrNotMember) {
-		err = s.landed(ctx)
+		err = errors.Join(s.checkpointRevoke(ctx), s.landed(ctx))
 	}
 	if err != nil {
 		return nil, err

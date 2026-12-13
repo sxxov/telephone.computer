@@ -16,6 +16,7 @@ import (
 	"connectrpc.com/connect"
 
 	"telephone.computer/server/api/gen/api/v1/apiv1server"
+	"telephone.computer/server/authz"
 	"telephone.computer/server/harness/bucket"
 	"telephone.computer/server/spaces"
 	"telephone.computer/server/store"
@@ -260,50 +261,100 @@ func TestAPutRacingAnUnassignLeavesNoRow(t *testing.T) {
 	}
 }
 
-// An unassign whose WAL a reader holds past the busy timeout, so that it is not truncated, answers Unavailable and logs
-// NotScrubbed with the error's class alone, and the change stands; once the reader is gone, a retry that changes
-// nothing truncates the WAL.
-func TestAnUnassignThatCannotTruncateTheWALAnswersUnavailable(t *testing.T) {
+// A revoking call whose WAL a reader holds past the busy timeout, so that it is not truncated, answers Unavailable and
+// logs NotScrubbed with the error's class alone, and the change stands; once the reader is gone, its retry truncates the
+// WAL, whether it changes nothing (an unassign) or is refused as the change left it (a member who left, a Space gone).
+func TestARevocationThatCannotTruncateTheWALAnswersUnavailable(t *testing.T) {
 	t.Parallel()
-	synctest.Test(t, func(t *testing.T) {
-		ctx := t.Context()
-		sh := newSharing(t, false)
-		if !sh.put(t, "from-b", "ben", chatB) {
-			t.Fatal("the row was not written")
-		}
-		reading, release := make(chan struct{}), make(chan struct{})
-		var reader sync.WaitGroup
-		reader.Go(func() {
-			if err := sh.f.Read(ctx, func(tx *sql.Tx) error {
-				var n int
-				err := tx.QueryRowContext(ctx, "SELECT count(*) FROM suggestion_cache").Scan(&n) // takes its snapshot
-				close(reading)
-				<-release
-				return err
-			}); err != nil {
-				t.Error(err)
-			}
-		})
-		<-reading
-		unassign := func() error {
+	for name, revoke := range map[string]func(sh *sharing) error{
+		"an unassign": func(sh *sharing) error {
 			_, err := sh.s.Unassign(sh.as["ben"], apiv1server.SpaceServiceUnassignRequest{SpaceId: space,
 				Chats: makeChats(chatB)})
 			return err
-		}
-		if err := unassign(); connect.CodeOf(err) != connect.CodeUnavailable || !errors.Is(err, store.ErrNotScrubbed) {
-			t.Fatalf("Unassign with a reader on the WAL = %v; want Unavailable, %v", err, store.ErrNotScrubbed)
-		}
-		<-sh.log.Watch(sink.FormatLine(slog.LevelError, store.NotScrubbed) + `,"err_class"`)
-		if got := sh.listTargets(t); len(got) != 0 {
-			t.Errorf("the cache keeps the rows for %q; want none: the change stands", got)
-		}
-		close(release)
-		reader.Wait()
-		if err := unassign(); err != nil {
-			t.Fatalf("Unassign retried once the reader is gone = %v", err)
-		}
-		if n := sh.readWALBytes(t); n != 0 {
-			t.Errorf("control.db's WAL holds %d bytes once the retry answered; want it truncated", n)
-		}
-	})
+		},
+		"a member leaving": func(sh *sharing) error {
+			_, err := sh.s.Leave(sh.as["ben"], apiv1server.LeaveRequest{SpaceId: space})
+			return err
+		},
+		"the Space deleted": func(sh *sharing) error {
+			_, err := sh.s.Delete(sh.as["ana"], apiv1server.SpaceServiceDeleteRequest{SpaceId: space})
+			if errors.Is(err, authz.ErrNotMember) {
+				return nil // a retry of a Delete that landed is refused as of a Space gone
+			}
+			return err
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			synctest.Test(t, func(t *testing.T) {
+				ctx := t.Context()
+				sh := newSharing(t, false)
+				if !sh.put(t, "from-b", "ben", chatB) {
+					t.Fatal("the row was not written")
+				}
+				reading, release := make(chan struct{}), make(chan struct{})
+				var reader sync.WaitGroup
+				reader.Go(func() {
+					if err := sh.f.Read(ctx, func(tx *sql.Tx) error {
+						var n int
+						err := tx.QueryRowContext(ctx, "SELECT count(*) FROM suggestion_cache").Scan(&n) // its snapshot
+						close(reading)
+						<-release
+						return err
+					}); err != nil {
+						t.Error(err)
+					}
+				})
+				<-reading
+				if err := revoke(sh); connect.CodeOf(err) != connect.CodeUnavailable ||
+					!errors.Is(err, store.ErrNotScrubbed) {
+					t.Fatalf("the call with a reader on the WAL = %v; want Unavailable, %v", err, store.ErrNotScrubbed)
+				}
+				<-sh.log.Watch(sink.FormatLine(slog.LevelError, store.NotScrubbed) + `,"err_class"`)
+				if got := sh.listTargets(t); len(got) != 0 {
+					t.Errorf("the cache keeps the rows for %q; want none: the change stands", got)
+				}
+				close(release)
+				reader.Wait()
+				if err := revoke(sh); err != nil {
+					t.Fatalf("the call retried once the reader is gone = %v", err)
+				}
+				if n := sh.readWALBytes(t); n != 0 {
+					t.Errorf("control.db's WAL holds %d bytes once the retry answered; want it truncated", n)
+				}
+			})
+		})
+	}
+}
+
+// An unassign, or Select All turned off, rings every member's devices even when the Space holds no row from the chat:
+// a phone may hold options whose row a restore's expiry or a newer generation already took, and it asks again.
+func TestAnUnsharingRingsTheMembersWithNoRowToDelete(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		selectAll bool
+		revoke    func(sh *sharing) error
+	}{
+		"an unassign": {false, func(sh *sharing) error {
+			_, err := sh.s.Unassign(sh.as["ben"], apiv1server.SpaceServiceUnassignRequest{SpaceId: space,
+				Chats: makeChats(chatB)})
+			return err
+		}},
+		"Select All turned off": {true, func(sh *sharing) error {
+			_, err := sh.s.SetSelectAll(sh.as["ben"], apiv1server.SetSelectAllRequest{SpaceId: space, On: false})
+			return err
+		}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			sh := newSharing(t, tc.selectAll)
+			sh.sendRings(t)
+			if err := tc.revoke(sh); err != nil {
+				t.Fatal(err)
+			}
+			if n := sh.countRings(t, "ana"); n != 1 {
+				t.Errorf("ana's device has %d doorbells waiting; want one", n)
+			}
+		})
+	}
 }
