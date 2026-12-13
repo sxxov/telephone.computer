@@ -1,6 +1,7 @@
 import Chats
 import Conversation
 import CoreClient
+import Linking
 import Platform
 import SwiftUI
 
@@ -26,9 +27,10 @@ struct RouteStack: View {
             ChatsScreen(core: core)
         case .conversation(let conversation):
             ConversationScreen(core: core, chatKey: conversation.chatKey)
-        // Nothing pushes a link route until the link screens draw it.
-        case .link, .linkFlow:
-            EmptyView()
+        case .link:
+            NetworksScreen(core: core)
+        case .linkFlow(let flow):
+            LinkFlowScreen(core: core, flowKey: flow.flowKey) { path.removeAll() }
         }
     }
 }

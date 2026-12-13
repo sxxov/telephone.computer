@@ -1,5 +1,6 @@
 import Chats
 import Conversation
+import Linking
 import SignIn
 import SwiftUI
 
@@ -28,6 +29,17 @@ struct CatalogueScreen: Identifiable {
         CatalogueScreen("SignInScreen", "Unreachable", SignInScreenUnreachable()),
         CatalogueScreen("SignInScreen", "Dev", SignInScreenDev()),
         CatalogueScreen("SignInScreen", "NoGoogle", SignInScreenNoGoogle()),
+        CatalogueScreen("NetworksScreen", "Loading", NetworksScreenLoading()),
+        CatalogueScreen("NetworksScreen", "WhatsApp", NetworksScreenWhatsApp()),
+        CatalogueScreen("NetworksScreen", "Failed", NetworksScreenFailed()),
+        CatalogueScreen("LinkFlowScreen", "Starting", LinkFlowScreenStarting()),
+        CatalogueScreen("LinkFlowScreen", "Number", LinkFlowScreenNumber()),
+        CatalogueScreen("LinkFlowScreen", "NumberRefused", LinkFlowScreenNumberRefused()),
+        CatalogueScreen("LinkFlowScreen", "Asking", LinkFlowScreenAsking()),
+        CatalogueScreen("LinkFlowScreen", "Code", LinkFlowScreenCode()),
+        CatalogueScreen("LinkFlowScreen", "Unsupported", LinkFlowScreenUnsupported()),
+        CatalogueScreen("LinkFlowScreen", "Failed", LinkFlowScreenFailed()),
+        CatalogueScreen("LinkFlowScreen", "Complete", LinkFlowScreenComplete()),
         CatalogueScreen("InboxList", "TwoChats", InboxListTwoChats()),
         CatalogueScreen("InboxList", "Failed", InboxListFailed()),
         CatalogueScreen("ConversationScreen", "Waiting", ConversationScreenWaiting()),

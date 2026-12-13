@@ -16,6 +16,7 @@
             [
                 CatalogueBoard("FlowPage", FlowPageBoard()),
                 CatalogueBoard("ImportRow", ImportRowBoard()),
+                CatalogueBoard("PairingCode", PairingCodeBoard()),
                 CatalogueBoard("ChatListRow", ChatListRowBoard()),
                 CatalogueBoard("SummaryLine", SummaryLineBoard()),
                 CatalogueBoard("Avatar", AvatarBoard()),

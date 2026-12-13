@@ -18,6 +18,10 @@ import computer.telephone.feature.chats.ChatsScreen
 import computer.telephone.feature.chats.ChatsViewModel
 import computer.telephone.feature.conversation.ConversationScreen
 import computer.telephone.feature.conversation.ConversationViewModel
+import computer.telephone.feature.linking.LinkFlowScreen
+import computer.telephone.feature.linking.LinkFlowViewModel
+import computer.telephone.feature.linking.NetworksScreen
+import computer.telephone.feature.linking.NetworksViewModel
 import kotlinx.coroutines.launch
 import java.util.UUID
 
@@ -52,6 +56,11 @@ class RouteStack :
 
     fun pop() {
         if (routes.size > 1) routes.removeAt(routes.lastIndex)
+    }
+
+    // returnToChats pops every route above Chats, as a finished link does.
+    fun returnToChats() {
+        while (routes.size > 1) routes.removeAt(routes.lastIndex)
     }
 
     // follow ends the stack's session at each SignedOut the started core streams, for as long as the stack lives. A
@@ -105,8 +114,19 @@ fun RouteStackDisplay(
                         ConversationScreen(viewModel { ConversationViewModel(core, route.chatKey) })
                     }
 
-                    // Nothing pushes a link route until the link screens draw it.
-                    Route.Link, is Route.LinkFlow -> {}
+                    Route.Link -> {
+                        NetworksScreen(
+                            viewModel { NetworksViewModel(core) },
+                            onOpen = { flowKey -> stack.push(Route.LinkFlow(flowKey)) },
+                        )
+                    }
+
+                    is Route.LinkFlow -> {
+                        LinkFlowScreen(
+                            viewModel { LinkFlowViewModel(core, route.flowKey, stack.viewModelScope) },
+                            onDone = stack::returnToChats,
+                        )
+                    }
                 }
             }
         },

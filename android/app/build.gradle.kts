@@ -75,6 +75,7 @@ dependencies {
     implementation(project(":designsystem"))
     implementation(project(":feature:chats"))
     implementation(project(":feature:conversation"))
+    implementation(project(":feature:linking"))
     implementation(project(":feature:signin"))
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.lifecycle.process)

@@ -156,6 +156,52 @@ now links a second account by pairing code (6ad3027ed), which the two-account te
 - **Slice 9 cannot wait on V3-07's screen recipe.** V3-07 `needs: V3-03` and takes this link flow as `add-screen`'s
   multi-step reference, so waiting on it is a cycle. Slice 9 is V3-03, built to RFC §6.3 with Chats as the nearest
   screen. V3-07 then writes the recipe from it. Slice 12 uses the recipe if it has landed by then.
+- **Slice 9 (V3-03) is built on both apps, but nothing on a device reaches it yet** (ftue-growth-specialist,
+  2026-12-13).
+  - Built: `ios/Packages/Features/Linking/` and `android/feature/linking/`, each with Networks and the link flow on
+    `first-run`'s flow page, and the routes `Route.Link` (`/link`) and `Route.LinkFlow` (`/link/{flow_key}`), wired in
+    both apps' `RouteStack`. The model and its nine tests run over the generated fake on each app.
+  - No conforming screen pushes `Route.Link`. Chats has no entry, Settings is not built (V2-366, V2-368), first
+    run's Link apps takes these screens from its caller (V2-477) and only the root shows it (V2-483), and neither
+    app handles deep links. So `test:ios-journey` and `test:android-journey` still stop at Chats. Not built, since
+    each works around the path: a debug route, a launch argument that opens `/link`, a preview host.
+  - Decision (owner): (a) Chats' empty state, with no linked account, offers "Link a chat app", which pushes
+    `Route.Link` (the design system's EmptyState board already samples "No chats yet"); or (b) the journeys reach
+    linking only through first run's root (V2-483) or Settings. Mine: (a), since it is the first thing a person
+    without an account sees, and it lets the journeys prove the first link screen now.
+  - **The phone field has no country picker.** The slice asks for one that starts at +60, but neither app has a
+    list of countries and their dial codes (no libphonenumber, no generated list), and the core API must not change.
+    Built: an editable dial code before the number, starting at +60 (CN-1), sent as the code followed by the
+    number's digits. Chief architect: where a picker's list comes from (the platform's regions with a generated
+    code table, or a library), so both apps show the same list.
+  - Mine, recorded for review: "Get a new code" starts a new link and sends the number already typed, so the person
+    sees the next code without typing again; "Start again", after a failure, fills in the same fields and waits for
+    Continue, since the failure may be the number itself. A QR or cookies step, which WhatsApp no longer lists,
+    shows "This version can't show {network}'s next step yet." with Back alone.
+  - Networks shows no spinner while LinkFlows answers, which the core does from memory at once; the rows appear
+    under the words. The waits that do take time (Starting, Asking) wait in the primary button.
+  - Every wait's way out is Back: the navigation bar's on iOS, and the system's on Android, where no screen in the
+    app draws a back arrow yet. Leaving calls CancelLink.
+  - **iOS L3 flakes on the link screens' glass primary** (blocks the gate until fixed). In each clean run a few of
+    these images differ from their reference by about one step a channel along the Liquid Glass primary's rim:
+    NumberRefused and Networks Failed in any variant, and once Complete at the largest text. The other link screens
+    and every board held. Measured in the snapshot window with its animation clock stopped: settled captures of
+    NumberRefused gave two images (3 and 5 of 8 mounts). Waiting a frame a turn made the settled ones agree (8 of 8)
+    but not a full run, and two seconds later they still alternate. So the glass keeps drawing over real time, and
+    `ScreenSnapshotTests`' rule (three equal turns) cannot hold it. No precision was lowered and no retry added. For
+    the iOS engineer: how the screen snapshots should capture a glass control, since these are the first feature
+    screens with one.
+  - The code's Copy is local to the phone on iOS (`localOnly`, never Handoff) and marked sensitive on Android 13 and
+    later, so no clipboard preview or keyboard suggestion shows it.
+  - Copy, mine under NF-6 until the owner words it: Networks "Link a Chat App" and "Pick an app you chat on. Its
+    chats then show up in one list."; its failure "Couldn't list the apps to link." with Try again; the step page
+    "Link {network}" with the flow's detail, Continue, and the field "Country code"; while asking, "Asking {network}
+    for a code. This takes up to a minute."; the code page "Enter This Code", "In {network} on your phone, link a
+    device with a phone number, and type this code.", "Waiting for {network}. This moves on as soon as the link goes
+    through.", "Copy code" and "Get a new code"; Complete "{network} Linked", "Your chats start arriving in a
+    moment." and "Open my chats"; Failed "Couldn't Link {network}" with the connector's message, "You can keep using
+    the {network} app on your phone as before." and "Start again"; a canceled link "This link was stopped."; a core
+    that stops answering "Something on this phone stopped answering. Try again."
 - **WhatsApp lists four flows, two of them QR** (`core/networks/whatsapp/whatsapp.go:44`).
   - CN-1 says "never a QR code". One set of screens that has to choose among four rows is not "the same few screens".
   - Delete the QR flows and put the pairing-code flow first.

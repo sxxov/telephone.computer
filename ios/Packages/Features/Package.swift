@@ -5,7 +5,7 @@
 // the system's semantic styles and platform checks here.
 import PackageDescription
 
-let areas = ["Chats", "Conversation", "SignIn"]
+let areas = ["Chats", "Conversation", "Linking", "SignIn"]
 
 let package = Package(
     name: "Features",
@@ -21,6 +21,7 @@ let package = Package(
         )
     } + [
         .testTarget(name: "ConversationTests", dependencies: ["Conversation", "CoreClient", "DesignSystem"]),
+        .testTarget(name: "LinkingTests", dependencies: ["Linking", "CoreClient"]),
         .testTarget(name: "SignInTests", dependencies: ["SignIn", "CoreClient"]),
     ]
 )

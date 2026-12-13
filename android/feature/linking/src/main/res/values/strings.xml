@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What the link screens say, every network alike: a network's own words are its connector's, so no line names a
+     network but by the name its connector gives. The note and "Open my chats" are approved lines (NF-2, FR-1); the rest
+     are the linking feature's Copy, the same as iOS's LinkingWords. -->
+<resources>
+    <string name="linking_networks_title">Link a Chat App</string>
+    <string name="linking_networks_subtitle">Pick an app you chat on. Its chats then show up in one list.</string>
+    <string name="linking_stay_on_phone">Your linked accounts stay on this phone.</string>
+    <string name="linking_networks_failed">Couldn\'t list the apps to link.</string>
+    <string name="linking_try_again">Try again</string>
+    <string name="linking_next">Continue</string>
+    <string name="linking_country_code">Country code</string>
+    <string name="linking_code_title">Enter This Code</string>
+    <string name="linking_copy_code">Copy code</string>
+    <string name="linking_new_code">Get a new code</string>
+    <string name="linking_start_again">Start again</string>
+    <string name="linking_stopped">This link was stopped.</string>
+    <string name="linking_unreachable">Something on this phone stopped answering. Try again.</string>
+    <string name="linking_complete_subtitle">Your chats start arriving in a moment.</string>
+    <string name="linking_open_chats">Open my chats</string>
+    <string name="linking_title">Link %1$s</string>
+    <string name="linking_asking">Asking %1$s for a code. This takes up to a minute.</string>
+    <string name="linking_code_subtitle">In %1$s on your phone, link a device with a phone number, and type this code.</string>
+    <string name="linking_code_waiting">Waiting for %1$s. This moves on as soon as the link goes through.</string>
+    <string name="linking_failed_title">Couldn\'t Link %1$s</string>
+    <string name="linking_fallback">You can keep using the %1$s app on your phone as before.</string>
+    <string name="linking_unsupported">This version can\'t show %1$s\'s next step yet.</string>
+    <string name="linking_complete_title">%1$s Linked</string>
+</resources>
