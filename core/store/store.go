@@ -13,6 +13,7 @@ import (
 	"io/fs"
 	"net/url"
 	"os"
+	"path/filepath"
 	"slices"
 
 	"github.com/mattn/go-sqlite3"
@@ -55,8 +56,10 @@ func makeConnector(sqlite *sqlite3.SQLiteDriver, path, query string) database.Co
 	return database.Connector{DSN: formatSQLiteURI(path, query), SQLite: sqlite}
 }
 
+// formatSQLiteURI names the file at path as a SQLite URI. A relative path omits the authority, so its first folder is
+// read as a folder of the working directory, not as a host SQLite refuses.
 func formatSQLiteURI(path, query string) string {
-	return (&url.URL{Scheme: "file", Path: path, RawQuery: query}).String()
+	return (&url.URL{Scheme: "file", Path: path, RawQuery: query, OmitHost: !filepath.IsAbs(path)}).String()
 }
 
 // OpenNetwork opens a network's own SQLite file, whose connector tables may hold raw message bodies (a history sync's

@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"os"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -688,6 +689,32 @@ func TestOpenAgainKeepsTheRowsAndAppliesNoMigration(t *testing.T) {
 			t.Errorf("applied up to %d of %d migrations (%v)", version, len(files), err)
 		}
 	})
+}
+
+// A path relative to the working directory opens the file there, as a shell's path does, and not at a host its first
+// folder names: core.sqlite and a network's file alike.
+func TestARelativePathOpensTheFileUnderTheWorkingDirectory(t *testing.T) {
+	dir := t.TempDir()
+	t.Chdir(dir)
+	if err := os.Mkdir("core", 0o700); err != nil {
+		t.Fatal(err)
+	}
+	s, err := Open(t.Context(), filepath.Join("core", "core.sqlite"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	network, err := OpenNetwork(filepath.Join("core", "network.sqlite"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := errors.Join(network.PingContext(t.Context()), network.Close(), s.Close()); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"core.sqlite", "network.sqlite"} {
+		if _, err := os.Stat(filepath.Join(dir, "core", name)); err != nil {
+			t.Errorf("no %s under the working directory: %v", name, err)
+		}
+	}
 }
 
 // A row a network's connector deletes leaves no copy of its bytes in the file or its WAL once closed.
