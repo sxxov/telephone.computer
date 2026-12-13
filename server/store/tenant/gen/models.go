@@ -6,6 +6,7 @@ package tenantdb
 
 import (
 	api "telephone.computer/shared/gen/api/v1"
+	"telephone.computer/shared/sensitive"
 )
 
 type Citation struct {
@@ -24,7 +25,7 @@ type Memory struct {
 	ID          string
 	ChatKey     string
 	WindowKey   string
-	Content     string
+	Content     sensitive.Text
 	Speaker     string
 	Subject     string
 	SourceStart int64

@@ -69,7 +69,7 @@ type Media struct {
 // Prior is one of the chat's active memories, as the tenant file holds it.
 type Prior struct {
 	ID      string
-	Content string
+	Content sensitive.Text
 	// SpeakerRef and SubjectRef are stored sender refs (SenderRef), or "" for none.
 	SpeakerRef, SubjectRef string
 	// SourceStart is when its first cited message was sent.

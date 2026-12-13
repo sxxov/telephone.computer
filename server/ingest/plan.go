@@ -4,7 +4,6 @@ import (
 	"strconv"
 
 	"telephone.computer/server/llm"
-	"telephone.computer/shared/sensitive"
 )
 
 // Planning one window's extract_window call, ported from v1's memory/extract.ts, participants.ts and render.ts. The
@@ -102,7 +101,7 @@ func (p *plan) addPriors(priors []Prior, listed map[string]bool) {
 		speaker, spoken := p.participants.findWindowSender(prior.SpeakerRef)
 		subject, about := p.participants.findWindowSender(prior.SubjectRef)
 		view := memoryView{speaker: unknownMemorySpeaker, time: formatInstant(prior.SourceStart),
-			text: sensitive.NewText(prior.Content)}
+			text: prior.Content}
 		var named []llm.ExtractParticipant
 		if spoken {
 			view.speaker = speaker.ID

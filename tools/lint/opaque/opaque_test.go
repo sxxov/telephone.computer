@@ -156,8 +156,8 @@ func TestNoSensitiveTypeConvertsIntoAnother(t *testing.T) {
 	}
 }
 
-// No method returns content, so no interface can: every method redacts or, for CountBytes, returns a length. A new
-// method that returned content would be a way out the analyzer misses, as leaky's Peek is.
+// No method returns content, so no interface can: every method redacts or, for CountBytes, returns a length, and Scan
+// only takes a value in. A new method that returned content would be a way out the analyzer misses, as leaky's Peek is.
 func TestEverySensitiveMethodRedacts(t *testing.T) {
 	t.Parallel()
 	want := map[string][]string{
@@ -171,8 +171,9 @@ func TestEverySensitiveMethodRedacts(t *testing.T) {
 			"Media.String",
 			"Secret.CountBytes", "Secret.Format", "Secret.GoString", "Secret.LogValue", "Secret.MarshalJSON",
 			"Secret.MarshalText", "Secret.String",
+			// Scan wraps a column it reads, and its error names no value; Text has no Value, which would return one.
 			"Text.CountBytes", "Text.Format", "Text.GoString", "Text.LogValue", "Text.MarshalJSON", "Text.MarshalText",
-			"Text.String",
+			"Text.Scan", "Text.String",
 		},
 		"leaky": {"Err.Error", "Leak.Peek", "Leak.String", "Text.String", "Twin.String"},
 	}

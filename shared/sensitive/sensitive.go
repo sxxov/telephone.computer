@@ -55,6 +55,26 @@ func RevealText(text Text) string {
 // CountBytes counts the text's bytes, for bounds checked outside the content path.
 func (text Text) CountBytes() int { return len(RevealText(text)) }
 
+// errNotText is Scan's error for a column that holds no text, which names no value, as a column may hold content.
+var errNotText = errors.New("sensitive: a Text reads only a text column")
+
+// Scan implements sql.Scanner, so a row's text column is read into a Text and never into a string. It only wraps:
+// Text has no Value method, as driver.Valuer would hand the text to any caller, so a query binds what it writes as a
+// string.
+func (text *Text) Scan(src any) error {
+	switch src := src.(type) {
+	case string:
+		*text = NewText(src)
+	case []byte: // the driver's buffer, which it may reuse once Scan returns
+		*text = NewText(string(src))
+	case nil:
+		*text = Text{}
+	default:
+		return errNotText
+	}
+	return nil
+}
+
 // Media is raw media bytes: an attachment on its way to the model, unparsed. The zero Media is empty.
 type Media struct {
 	redacted

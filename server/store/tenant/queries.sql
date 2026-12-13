@@ -19,9 +19,10 @@ SELECT message_id FROM deleted_sources WHERE chat_key = @chat_key AND message_id
 SELECT id, content, speaker, subject, source_start, vector FROM memories WHERE chat_key = @chat_key AND active = 1;
 
 -- name: AddMemory :exec
+-- A memory, whose content is bound as a string: the column reads as a sensitive.Text, which has no Value method.
 INSERT INTO memories (id, chat_key, window_key, content, speaker, subject, source_start, source_end, vector, model,
   prompt, created_at)
-VALUES (@id, @chat_key, @window_key, @content, @speaker, @subject, @source_start, @source_end, @vector, @model, @prompt,
+VALUES (@id, @chat_key, @window_key, CAST(@content AS TEXT), @speaker, @subject, @source_start, @source_end, @vector, @model, @prompt,
   @created_at);
 
 -- name: AddCitation :exec
@@ -118,8 +119,8 @@ SELECT id FROM memories WHERE window_key = @window_key ORDER BY rowid;
 SELECT id FROM memories WHERE id IN (sqlc.slice(ids));
 
 -- name: ListMemories :many
--- Memories, by id, as the API shows them: no vector, and no content yet (server/chats' composed).
-SELECT id, chat_key, source_start, source_end, created_at, active FROM memories WHERE id IN (sqlc.slice(ids));
+-- Memories, by id, as the API shows them: their text, and no vector.
+SELECT id, chat_key, content, source_start, source_end, created_at, active FROM memories WHERE id IN (sqlc.slice(ids));
 
 -- name: ListCitations :many
 -- The messages memories cite, by the memories' ids.

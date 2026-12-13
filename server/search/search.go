@@ -149,9 +149,10 @@ func (s *Searcher) grantChats(ctx context.Context, q Query) (granted, copies map
 }
 
 type candidate struct {
-	id, chat, content string
-	sent              int64
-	vector            []byte
+	id, chat string
+	content  sensitive.Text
+	sent     int64
+	vector   []byte
 }
 
 // readOwnerHits reads only chats, those granted in owner's file, of which copies are the target chat's.
@@ -213,7 +214,7 @@ func (s *Searcher) readOwnerHits(ctx context.Context, owner string, chats, copie
 		return nil, sensitive.WrapErr(err)
 	}
 	for _, c := range found {
-		hits = append(hits, Hit{Chat: suggest.Chat{Owner: owner, Key: c.chat}, Memory: c.id, Content: sensitive.NewText(c.content),
+		hits = append(hits, Hit{Chat: suggest.Chat{Owner: owner, Key: c.chat}, Memory: c.id, Content: c.content,
 			SourceStart: time.UnixMilli(c.sent), Score: vector.MeasureCosine(q.Vector, vector.Decode(c.vector))})
 	}
 	return hits, nil

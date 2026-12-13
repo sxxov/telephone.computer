@@ -120,6 +120,8 @@ sql:
             go_type: bool
           - column: memories.invalidated
             go_type: bool
+          - column: memories.content
+            go_type: { import: telephone.computer/shared/sensitive, type: Text }
   # control.db's queries that read Space membership or assignment, server/authz's alone (RFC §7.6).
   - engine: sqlite
     schema: [server/store/control, shared/database/schema.sql]

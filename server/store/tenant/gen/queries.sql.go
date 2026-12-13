@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	api "telephone.computer/shared/gen/api/v1"
+	"telephone.computer/shared/sensitive"
 )
 
 const addCitation = `-- name: AddCitation :exec
@@ -48,7 +49,7 @@ func (q *Queries) AddDeleted(ctx context.Context, arg AddDeletedParams) error {
 const addMemory = `-- name: AddMemory :exec
 INSERT INTO memories (id, chat_key, window_key, content, speaker, subject, source_start, source_end, vector, model,
   prompt, created_at)
-VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11,
+VALUES (?1, ?2, ?3, CAST(?4 AS TEXT), ?5, ?6, ?7, ?8, ?9, ?10, ?11,
   ?12)
 `
 
@@ -67,6 +68,7 @@ type AddMemoryParams struct {
 	CreatedAt   int64
 }
 
+// A memory, whose content is bound as a string: the column reads as a sensitive.Text, which has no Value method.
 func (q *Queries) AddMemory(ctx context.Context, arg AddMemoryParams) error {
 	_, err := q.db.ExecContext(ctx, addMemory,
 		arg.ID,
@@ -265,7 +267,7 @@ SELECT id, content, speaker, subject, source_start, vector FROM memories WHERE c
 
 type ListActiveMemoriesRow struct {
 	ID          string
-	Content     string
+	Content     sensitive.Text
 	Speaker     string
 	Subject     string
 	SourceStart int64
@@ -634,7 +636,7 @@ type ListMatchingMemoriesParams struct {
 type ListMatchingMemoriesRow struct {
 	ID          string
 	ChatKey     string
-	Content     string
+	Content     sensitive.Text
 	SourceStart int64
 	Vector      []byte
 }
@@ -681,19 +683,20 @@ func (q *Queries) ListMatchingMemories(ctx context.Context, arg ListMatchingMemo
 }
 
 const listMemories = `-- name: ListMemories :many
-SELECT id, chat_key, source_start, source_end, created_at, active FROM memories WHERE id IN (/*SLICE:ids*/?)
+SELECT id, chat_key, content, source_start, source_end, created_at, active FROM memories WHERE id IN (/*SLICE:ids*/?)
 `
 
 type ListMemoriesRow struct {
 	ID          string
 	ChatKey     string
+	Content     sensitive.Text
 	SourceStart int64
 	SourceEnd   int64
 	CreatedAt   int64
 	Active      bool
 }
 
-// Memories, by id, as the API shows them: no vector, and no content yet (server/chats' composed).
+// Memories, by id, as the API shows them: their text, and no vector.
 func (q *Queries) ListMemories(ctx context.Context, ids []string) ([]ListMemoriesRow, error) {
 	query := listMemories
 	var queryParams []interface{}
@@ -716,6 +719,7 @@ func (q *Queries) ListMemories(ctx context.Context, ids []string) ([]ListMemorie
 		if err := rows.Scan(
 			&i.ID,
 			&i.ChatKey,
+			&i.Content,
 			&i.SourceStart,
 			&i.SourceEnd,
 			&i.CreatedAt,
@@ -751,7 +755,7 @@ type ListPeopleMemoriesParams struct {
 type ListPeopleMemoriesRow struct {
 	ID          string
 	ChatKey     string
-	Content     string
+	Content     sensitive.Text
 	SourceStart int64
 	Vector      []byte
 }
@@ -877,7 +881,7 @@ type ListRecentMemoriesParams struct {
 type ListRecentMemoriesRow struct {
 	ID          string
 	ChatKey     string
-	Content     string
+	Content     sensitive.Text
 	SourceStart int64
 	Vector      []byte
 }

@@ -65,7 +65,7 @@ func makeSample() ingest.Window {
 
 // makePrior returns the chat's one memory near the window: Aisha told Daniel of a workshop.
 func makePrior() []ingest.Prior {
-	return []ingest.Prior{{ID: "P1", Content: `The workshop is on 2026-10-05 <b>"early"</b>`,
+	return []ingest.Prior{{ID: "P1", Content: sensitive.NewText(`The workshop is on 2026-10-05 <b>"early"</b>`),
 		SpeakerRef: ingest.FormatSenderRef("chat-1", aisha), SubjectRef: ingest.FormatSenderRef("chat-1", me),
 		SourceStart: time.Date(2026, 9, 23, 1, 0, 0, 0, time.UTC)}}
 }

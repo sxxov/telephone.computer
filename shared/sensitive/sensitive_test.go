@@ -272,6 +272,37 @@ func TestRevealReturnsTheContent(t *testing.T) {
 	}
 }
 
+// A text column reads into a Text whatever form the driver hands it in, and a driver's reused buffer does not reach
+// into the Text afterwards.
+func TestScanWrapsATextColumn(t *testing.T) {
+	reused := []byte(textContent)
+	cases := []struct {
+		name string
+		src  any
+		want string
+	}{
+		{"a string", textContent, textContent},
+		{"bytes", reused, textContent},
+		{"NULL", nil, ""},
+	}
+	for _, tc := range cases {
+		got := NewText("before")
+		if err := got.Scan(tc.src); err != nil {
+			t.Fatalf("%s: Scan failed: %v", tc.name, err)
+		}
+		if buffer, ok := tc.src.([]byte); ok {
+			copy(buffer, "overwritten by the driver")
+		}
+		if RevealText(got) != tc.want {
+			t.Errorf("%s: Scan read other text than the column's", tc.name)
+		}
+	}
+	var got Text
+	if err := got.Scan(int64(7)); !errors.Is(err, errNotText) {
+		t.Errorf("Scan of a number returned %v, want errNotText", err)
+	}
+}
+
 func TestCountBytesCountsWithoutRevealing(t *testing.T) {
 	cases := []struct {
 		name      string
