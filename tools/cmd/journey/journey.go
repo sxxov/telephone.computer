@@ -17,6 +17,9 @@ type Journeys struct {
 	Serial string
 	// Test is the journeys' test APK; ID is its package, App the app's.
 	Test, ID, App string
+	// Class is the one journey to run, and NotClass one to leave out, each by its class's full name; with neither, every
+	// journey runs.
+	Class, NotClass string
 	// DryRun prints each command and runs none; Verbose prints each command as it runs.
 	DryRun, Verbose bool
 	Run             command.Runner
@@ -24,7 +27,7 @@ type Journeys struct {
 	Out, Log io.Writer
 }
 
-// RunAll runs every journey and returns the exit code: 0 when the run ran at least one and every one passed, 1 when
+// RunAll runs every journey, Class alone or all but NotClass, and returns the exit code: 0 when the run ran at least one and every one passed, 1 when
 // one failed or the run did not finish, and 2 when it is not set up.
 func (j Journeys) RunAll(ctx context.Context) int {
 	switch {
@@ -46,9 +49,15 @@ func (j Journeys) RunAll(ctx context.Context) int {
 	} else if why != "" {
 		return j.fail(1, why)
 	}
+	words := []string{"shell", "am", "instrument", "-w", "-r", "-e", "app", j.App}
+	if j.Class != "" {
+		words = append(words, "-e", "class", j.Class)
+	}
+	if j.NotClass != "" {
+		words = append(words, "-e", "notClass", j.NotClass)
+	}
 	var report bytes.Buffer
-	ran := j.runADB(ctx, io.MultiWriter(j.Out, &report), "shell", "am", "instrument", "-w", "-r", "-e", "app", j.App,
-		component)
+	ran := j.runADB(ctx, io.MultiWriter(j.Out, &report), append(words, component)...)
 	switch {
 	case j.DryRun:
 		return 0

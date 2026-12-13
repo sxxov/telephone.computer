@@ -75,6 +75,21 @@ func TestTheReportDecidesTheRun(t *testing.T) {
 	}
 }
 
+// A run given a class runs that journey alone, and one given a class to leave out runs all the others; the runner is
+// still told the app's package.
+func TestAClassRunsAloneOrIsLeftOut(t *testing.T) {
+	t.Parallel()
+	const class = "computer.telephone.journeys.LinkJourney"
+	for flag, extra := range map[string]string{"-class": "class", "-not-class": "notClass"} {
+		code, ran := runJourneys(t, serial, passed, "-test", test, "-id", id, "-app", app, flag, class)
+		want := "adb -s " + serial + " shell am instrument -w -r -e app " + app + " -e " + extra + " " + class + " " +
+			id + "/androidx.test.runner.AndroidJUnitRunner"
+		if code != 0 || !slices.Contains(ran, want) {
+			t.Errorf("%s: exit %d, ran %q; want 0 and %q", flag, code, ran, want)
+		}
+	}
+}
+
 // A run is set up first, a device and both packages named, or it runs nothing.
 func TestARunNotSetUpRunsNothing(t *testing.T) {
 	t.Parallel()
