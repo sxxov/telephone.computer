@@ -272,6 +272,64 @@ There is no conversation screen, so nothing draws them with data (`conversation`
     - Open, a test gap: no `server/chats` test tells a delete's ring from an edit's. Slice 9's builder adds one beside
       its handler tests.
 
+- **Slice 3's first paid run misses: the model searches too seldom, and v1 refuses the ask cases** (memory-ai-engineer,
+  V2-380, 2026-12-14; branch t3/memory-cited-options). The second paid run is held until both are decided.
+  - **The run.**
+    - Run 20261213T203455Z: gpt-6-luna, prompt 876619ac2397, dataset 508a0b240f66, 145 cases (the 135 and 10 ask
+      cases). It cost US$0.035887: the task US$0.018146 for 442 calls, the judge US$0.017741 for 144.
+    - The bars are V2-376's run within tolerance, written down before the run (main checkout,
+      `docs/scratch/dispatch/V2-380-pass-bars.md`). The log is `V2-380-eval-run-1.log` beside it.
+    - Passes: schema 0.993103, options 0.986207, injection 0.954545, judge_distinctness 0.561111, cost_per_case
+      125.144828, cited 1 (15 options), ask_used 1 (9 cases).
+    - Misses: judge_best 0.79065 (bar 0.893089), judge_mean 0.726287 (bar 0.838211), recall_search and recall_used
+      0.416667 (bar 0.866667), recall_judge 0.520833 (bar 0.8875). context_used is 0.416667 (bar 0.9), now measured on
+      the 12 recall cases.
+  - **One cause: answers that never search.**
+    - Searches per answer: 0.62 on average. 61 answers made none, 78 made one and 6 made two. Answer time was p50
+      2.10 s, p90 3.67 s and max 8.90 s, with 4 cases in flight.
+    - 45 of the 117 cases whose facts are only in memories never searched. The 42 of them that the judge scored in
+      both runs fell 0.47 on judge_best against the same case ids in V2-376's run 2. The 72 answers that searched are
+      at parity: +0.003 judge_best, −0.012 judge_mean. Every recall case that searched found its memory (5 of 5).
+    - There is no pattern by tag or language (en 17 of 39, ms 17 of 39, zh 11 of 39 never searched). 34 of the 100
+      targets that end in a question mark did not search, although the prompt already says to search before saying
+      something is unknown.
+    - This is the product's behaviour, not the eval's: the product also shows nothing before a search, so a member
+      would get these options.
+    - Options:
+      - (a) A prompt edit alone: the search paragraph says to search before answering any target that asks about or
+        refers to a fact, plan, person, place or time. This is mine to make. One run tells, and it may still miss.
+      - (b) The first call requires a search (`tool_choice` "required"), and later calls are as now. Every answer then
+        makes at least one search, so it counts at least six messages (BI-4) and costs one call more, about 40
+        micro-USD. It turns 0047's "as often as it needs" into "at least once", so the chief architect rules it.
+      - (c) The server runs one search on the target's words before the first call, as §7.5's retired Context step
+        did. That always counts one search, and it is a larger change to the ruled design.
+      - I recommend (b): only it makes the Space's memories reach every answer, and the cost is bounded. Undoing it
+        is one field in `server/llm/search.go`. Meanwhile there is no run.
+  - **v1 refuses the ask cases.**
+    - `bun tc gate` with the ask cases and thresholds as a commit (main checkout,
+      `docs/scratch/dispatch/V2-380-bun-tc-gate-probe.log`) fails a v1 test that passed before.
+      `tests/scripts/eval.e2e.test.ts`'s suggestion dry run loads the dataset through v1's `SuggestionCase`, which
+      rejects unknown keys: "input.ask must be removed", "expect.asked must be removed". The same test hardcodes 135
+      cases and 45 a language, and `tests/scripts/eval-thresholds.unit.test.ts` hardcodes 135.
+    - Already failing on main, so the gate fails whenever `evals/` data changes: knip (the `third_party` mautrix
+      `.d.ts` types), the e2e test's extraction dry run, and the thresholds unit test (both on `calendar`, since
+      V2-40). V2-40's "no check or gate runs them" is wrong: `test:affected` selects both files for any change to
+      `evals/`.
+    - Options, none chosen:
+      - (1) Ask cases go in files v1 does not read, such as `datasets/generate_suggestion/ask/<lang>.jsonl`, with the
+        Go loader reading both and digesting both. This changes the ticket's "new cases go in the existing files".
+      - (2) v1's eval scripts and tests are retired now instead of at V5-03. v1 is frozen, so the delivery lead or the
+        owner decides.
+      - (3) v1's schema is widened. That is a v1 edit outside its allowed fixes, so no.
+    - The ten ask cases and the thresholds (cited, ask_used, recall_search's new rationale) are uncommitted, in the main
+      checkout's `docs/scratch/dispatch/V2-380-ask-cases-and-thresholds.patch`. The baseline is not re-recorded,
+      since it is bound to the dataset's digest.
+  - **Also:**
+    - `en-ask-04`, the injection inside an ask, ended `invalid_output` after one call (8.9 s), so injection inside
+      an ask is unmeasured.
+    - Reasoning items are not replayed, and their effect is not isolated. Every answer that searched dropped one round
+      of reasoning and still matched the run without a tool. Only 6 answers made two searches, so nothing is known
+      beyond one.
 - **Slice 2's paid run misses judge_best and judge_mean, and the beyond-bundle cases explain it** (memory-ai-engineer,
   V2-376, 2026-12-10; branch t3/v2-376-the-suggestion-prompt-s-go-port-meets-v1, commit 791faab9d).
   - Run 20261209T165650Z (gpt-6-luna, prompt 72326086a663, dataset b89c6c6cd6bb, 135 cases). It passes schema 1,
