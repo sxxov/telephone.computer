@@ -11,7 +11,7 @@
     "The owner's number stays in git-ignored docs/scratch only; the owner's sends wait on the owner."
   ],
   "roots": ["V2-428", "V2-203", "V2-533", "V2-534", "V2-189", "V2-190", "V2-215", "V2-195", "V2-487", "V2-118", "V2-271",
-    "V2-491", "V2-505"],
+    "V2-491", "V2-505", "V2-557"],
   "require": {
     "schema/core/v1/message.proto": "rpc Edit(",
     "schema/core/v1/chat.proto": "rpc MarkRead(",

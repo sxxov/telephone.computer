@@ -783,6 +783,18 @@ Chief architect: RFC §7.5's Context paragraph and the retired C32. The owner ru
   start's read, and slice 24 the count in the end's transaction. Change 2 rests on V2-381's `Put` deciding the grant
   over the dependency chats: if its security review changes that form, change 2 reopens. Slices 9 and 10 go to the
   security engineer for custody review (change 4). Undo: as the line says.
+- **What the reviews left open (chief architect's steward pass, 2026-12-14).**
+  - The eval gate passes `context_used` at 1 over zero measured cases: all 12 context cases are beyond the bundle, so
+    a context regression cannot fail it (`evals/run_test.go:30` writes it down). Your call: a gated metric with no
+    measured case reports unmeasured, not passed, or the dataset gains in-bundle context cases (V2-376's verdict,
+    PROPOSE `evals/gate.go:29`).
+  - `server/llm/search.go#encodeSearchRounds` replays each `function_call` without the reasoning item before it,
+    which the provider recommends for reasoning models; the stub accepts anything, so V2-380's paid run is the first
+    proof the loop's quality holds (the memory-search-loop verdict).
+  - `server/llm/reply_test.go:51`: the case tests a U+3000 written as a literal no reader can see; restore the
+    `　` escape (V2-369's verdict).
+  - `server/suggest/suggest_test.go:308-317`: three package-level func vars over `tx.Exec` without ctx; three
+    functions that take ctx are the plainer shape (the memory-revocation verdict).
 
 ## Slices
 

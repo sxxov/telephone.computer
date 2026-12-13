@@ -736,6 +736,24 @@ V2-222) built it.
     check whether Android's `DeviceHost` can fail that read before first unlock; whoever owns that line decides.
   - Designsystem gained `ProviderButton` (the secondary action button with a provider's mark) because `ActionButton`
     was at detekt's parameter limit; iOS's sign-in slice will want the same component on its side.
+- **Polish the reviews left (chief architect's steward pass, 2026-12-14).** For the next slice that touches each file:
+  - `core/flows/signin/signin_test.go:40`: the comment names `signedInByGoogle`, which no longer sits in the const
+    block under it; put `signedOut`, `noServer` and `signedInByGoogle` in one var block there (V2-222's verdict).
+  - `core/sync/client.go:250`: the doc leaves a short line before "(procedure.IsSessionFree)"; reflow it at 120
+    (V2-222's verdict).
+  - `core/harness/app/keychain.go:23`: "\"\" for none of token holds neither" is garbled; say "a token of \"\" makes
+    an empty keychain" (V2-405's verdict).
+  - `server/harness/firebase/firebase.go:24`: the const block lost its doc; "Project and SendURL are the stubbed
+    service account's Firebase project and its sends' URL" (V2-224's verdict).
+  - `server/identity/sign_in.go:51`: `found` only copies into `user`; assign `user` directly. And
+    `server/flows/signin/signin_test.go:221`'s `res.GetUserId() != ""` cannot fail, since an erring call answers a
+    nil message; drop it and say a refusal carries no message (V2-404's verdict).
+- **Ruled (chief architect, 2026-12-14): the core API reuses `api.v1`'s `Provider`, `Platform` and
+  `DeviceDescription`.** The apps' generation already carries `api.v1` types (`Plan`, `PushGateway`), so V2-218's "not
+  carried" condition no longer holds. The core's three copies and their maps go, and with them the numbering trap
+  V2-218's verdict found (`SignInProvider` once numbered GOOGLE=1 where `api.v1.Provider` numbers APPLE=1). A
+  contracts-engineer change, its schema commit first; card it as a slice when this feature next changes
+  `session.proto` (V2-218's verdict, PROPOSE `buf.gen.core.yaml:71`).
 
 ## Slices
 

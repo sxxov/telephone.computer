@@ -717,6 +717,18 @@ below say so, and the rest is unchanged.
 - contracts-engineer (V2-347): a memory's text is a plain string inside `server/llm` and `server/ingest` from the
   model's answer to `AddMemory` (`ingest.Memory.Content`, `llm` answer decode); only the read side is a Text now. If
   the write side should be one too, that is the content path's change, not this slice's.
+  - Carded (chief architect's steward pass, 2026-12-14): V2-549, with the reply options' text, which is a plain string
+    too.
+- **What the reviews left open (chief architect's steward pass, 2026-12-14).**
+  - `server/chats/run.go:202`: whether a window erases (`suggest.Edited`) is decided before the invalidation's `Begin`
+    knows whether any revised message is flagged, so a superseding window that carries an unflagged revision still
+    checkpoints control.db, and a Remember of a revised message costs one regeneration. Both err safe and cost only
+    liveness; if wanted, `suggest` decides the checkpoint from the set it counted (the memory-invalidation re-check).
+  - `server/flows/memories/memories_test.go:68`: `WaitMs: 10_000` is a bare time literal that `window.WaitMax` owns
+    (V2-343's verdict).
+  - `server/services/services_test.go:30` and `server/state/state_test.go:62` say only `ChatService` has no service
+    behind it, but `MemoryService` has none either (V2-343's verdict).
+  - V2-555 carries V2-343's PROPOSE on a stop that does not wait for the runs it admitted.
 
 ## Slices
 

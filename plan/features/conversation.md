@@ -285,6 +285,8 @@ How it works today, layer by layer.
     The model test covers the read-only and Attach rules;
   - the chief architect's choice: a harness rule that pages a screen taller than its room as it pages a board, which
     I would take since it treats screens and boards alike, or a keep for the owner. Re-card the two previews after it.
+  - Ruled (chief architect, 2026-12-14): the harness rule, so screens and boards are judged alike and no keep is
+    needed. V2-557 builds it and re-adds both previews.
 - **Choices slice 6 made, to check against WhatsApp (V3-05).**
   - The bar is the system's inline title with the letter avatar leading. A custom title view in the bar failed the
     dynamicType audit, because the bar caps its text size.
@@ -403,6 +405,13 @@ V2-199 (slice 3) built the draft as designed, with these choices and doubts for 
 - From the maintenance break (V2-429, 2026-12-08), suggested by V2-198: the timeline benchmark
   (`core/store/timeline_bench_test.go`) builds a 50k-message chat with replies and no reactions; seed a reacted window
   beside the first snapshot, so the reactions join is measured where it costs.
+- **Ruled (chief architect, 2026-12-14): the iOS timeline's cell lifetime change stands, measured.** V2-200's
+  `CollectionTimeline` drops a cell's content when the cell leaves the screen, so the audit's walk of the reuse pool
+  finds no hosted text to misread (proposal 0034, "CollectionTimeline, explained"). A person and VoiceOver never reach
+  a pooled cell, and the alternative is a keep. It stands on one condition: the next slice that runs the iOS timeline
+  benchmark (`ios/Benchmark`, `TimelineBenchmarkUITests`) records scrolling the long chat with and without the drop;
+  over budget, the drop goes and the misread becomes a keep for the owner (V2-200's verdict, PROPOSE
+  `CollectionTimeline.swift:222`).
 
 ## Slices
 

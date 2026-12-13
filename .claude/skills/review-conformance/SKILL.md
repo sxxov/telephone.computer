@@ -26,7 +26,8 @@ description: Review a branch before it merges for a bug, a second implementation
 6. With other in-flight diff files, look in each for a second copy of what this branch adds (item 2). The
    branch that merges later converts, so write it against this branch only when the prompt's order merges it later.
 7. In the commits file (each hash, then its files, oldest first), each of these lands alone, before what needs it: a
-   `schema/` change (RFC §8.1; its generated code, and a new service's unserved mount), a new boundary's row and
+   `schema/` change (RFC §8.1; its generated code, a new service's unserved mount, and each app's no-op answer to a
+   new host method, since the generated host protocol has no default bodies), a new boundary's row and
    `tools/internal/scope/scope.go#Boundaries` entry (RFC §8.3), and a promotion to an owner (the rule of two). Each
    break is a PROPOSE line: its hashes and the reorder.
 8. Item S, structure and taste, by `docs/proposals/0029-names-and-layout-decide-where-code-goes.md`. Read every

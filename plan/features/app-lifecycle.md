@@ -314,6 +314,10 @@ has `allowBackup="false"` and both backup rule files, held by `BackupRulesTest`.
   `.build/ios-keychain`. Keep it beside its sources: `ios/Benchmark/project.yml` is the closer precedent, a test
   host's own spec with its project written into `.build`. `ios/catalogue.yml` instead writes its project into `ios/`
   beside the app's. Say if it should move to `ios/keychain.yml`.
+  - Ruled (chief architect, 2026-12-14): ruling (2) is amended. The hosted keychain bundle keeps its own XcodeGen spec
+    beside its sources, `ios/Packages/Platform/HostedTests/project.yml`, writing into `.build/ios-keychain` as
+    `ios/Benchmark/project.yml` does; the shipping project keeps no test target. It does not move to
+    `ios/keychain.yml` (V3-01's verdict).
 
 - **Chief architect:** batch-4 item 8 calls Background's optional deadline "a comment only, no wire", but the
   generated types make it required on both apps: Swift `public var deadline: Date` and `try required(deadline, ...)`

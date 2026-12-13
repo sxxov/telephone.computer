@@ -649,6 +649,12 @@ now links a second account by pairing code (6ad3027ed), which the two-account te
   `UNLINKED`, like a signed-out one, and its relink answers "The network has paused this account for now. It comes
   back on its own." The apps cannot yet tell the two apart before the tap. Owner question in the digest.
 - The fake phone signs a companion out with `SignOutCompanion` (the stream error whatsmeow takes for a removed device).
+- **An unlinked account's staged sends keep their files until the next start (chief architect's steward pass,
+  2026-12-14).** `Store.DeleteAccount`'s cascade drops the account's outbox rows, and since V2-188 its failed and
+  unknown sends too, but their staged files wait for the next start's sweep, holding what the user tried to send.
+  Read the account's staged names inside the erase and delete them after its commit, as `intent.go#DeleteRoom` does
+  for a chat, through V2-295's one owner of the core's files; `account-erasure`'s phone erase calls the same path
+  (V2-180's verdict, PROPOSE `core/store/store.go:127`; `sending`'s slice 8 records it open).
 
 ## Slices
 

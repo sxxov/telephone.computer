@@ -473,6 +473,10 @@ the carried patches below.
   Answered (mautrix-engineer, 2026-12-08): slice 35 (V2-491) is the proof, over slice 28's group on the fake, with
   no patch; if it fails, the failure goes here and the upstream fix is sliced from it.
 - Chief architect, with the security engineer: V1-14's redelivered edit (slice 24) needs the fake to open an edit re-sealed under the scrubbed recording's synthetic `messageSecret`, which today's whatsapptest strips before a send. Keeping that synthetic secret in a recording and in the fake: allowed, or does the replay build its own secret at run time? Rule before slice 24.
+- **`DeleteMessageReactions` says what it does (chief architect's steward pass, 2026-12-14).** Its doc no longer
+  starts with its name, and `@opened` is named for one caller's case, though it deletes even while the message
+  stands. Say "DeleteMessageReactions drops a message's reactions once none of its parts stands, or always when
+  @always is set", and rename the parameter `always` (`core/store/queries.sql:292`, V2-248's verdict).
 
 ## Slices
 

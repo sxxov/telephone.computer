@@ -10,7 +10,7 @@
     "Deployment, accounts and spend are the owner's; this outcome prepares them and waits.",
     "Crash reports carry frames and counts, never content (C21)."
   ],
-  "roots": ["V4-11", "V4-12", "V4-09", "V2-46", "V2-528", "O-16", "O-17", "O-11"],
+  "roots": ["V4-11", "V4-12", "V4-09", "V2-46", "V2-528", "O-16", "O-17", "O-11", "V2-550", "V2-554"],
   "require": {
     "server/sentry/sentry.go": "func New(",
     "server/fly.toml": "app ="

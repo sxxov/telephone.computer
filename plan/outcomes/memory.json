@@ -11,7 +11,8 @@
     "Keep raw history on the phone and out of logs and storage on the server. Require authorization and paid Space eligibility.",
     "Local tests are not live evidence. Never initiate pairing, staging writes or spend from this preflight."
   ],
-  "roots": ["V2-18", "V3-06", "V2-379", "V2-35", "O-21", "O-22", "V2-346", "V2-349", "V3-07", "V3-10"],
+  "roots": ["V2-18", "V3-06", "V2-379", "V2-35", "O-21", "O-22", "V2-346", "V2-349", "V3-07", "V3-10",
+    "V2-549"],
   "require": {
     "core/cmd/dev/client/main.go": "func main(",
     "server/suggest/suggest.go": "func Put(",

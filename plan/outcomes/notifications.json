@@ -11,7 +11,8 @@
     "The push that wakes the phone carries nothing the server can read. Background work the app starts itself shows nothing.",
     "iOS notifications wait on the Apple Developer Program (O-6); Android ships first."
   ],
-  "roots": ["V4-07", "V4-10", "V2-503", "V2-504", "V2-517", "V2-519", "V1-16", "V2-45", "O-24"],
+  "roots": ["V4-07", "V4-10", "V2-503", "V2-504", "V2-517", "V2-519", "V1-16", "V2-45", "O-24",
+    "V2-556"],
   "require": {
     "schema/core/v1/push.proto": "rpc SetPushToken(",
     "schema/core/v1/lifecycle.proto": "rpc Wake(",

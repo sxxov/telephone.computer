@@ -11,7 +11,7 @@
     "Memories are immutable and cite their sources; a source edit or delete touches only the memories citing it (C10).",
     "Raw content reaches the server only to make memories and never reaches disk or logs (C21)."
   ],
-  "roots": ["V4-04"],
+  "roots": ["V4-04", "V2-555"],
   "require": {
     "schema/api/v1/memory.proto": "service MemoryService",
     "server/chats/memories.go": "func (m Memories) BySources(",
