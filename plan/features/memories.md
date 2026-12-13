@@ -293,6 +293,21 @@ below say so, and the rest is unchanged.
   and log in `docs/scratch/dispatch/handoff/V2-346/`, verified to pass against the fix). Options: (a) list `core/harness/backend` in
   `boundaries`; (b) the rule spares a `harness/` package, as only tests import one; (c) the stand-in checks the one
   shape by hand, which copies a schema rule (refused by AGENTS.md).
+  Ruled (chief architect, 2026-12-14): (a), in the form RFC §8.3 sets for a new boundary, as `server/push/apns`
+  came in (`f7e3bd04b`).
+  - **Why it is a boundary.** `core/harness/backend` is the server's door as the core's tests meet it.
+  - **How it lands.** Its row in §8.3's table and its `lint.yml` `boundaries` entry, with the comment naming it, land
+    in their own commit before `AdmitUpload`.
+  - **Why this loosens nothing.** The analyzer still reports every protovalidate call outside the named doors. Product
+    code still cannot import a harness package (`tools/lint/layers`).
+  - **Not (b).** Sparing every `harness/` package would let any test helper validate again, `server/harness`
+    included.
+  - **Not (c),** for the reason given above.
+  - **The row:** "Core → server, in the core's tests | `core/harness/backend`'s `AdmitUpload`: the schema's
+    protovalidate rules, run on what the core sends as `server/api`'s interceptor runs them; only tests import it, and
+    a refusal fails the test with the door's reason | A core test fails where the server's door would refuse".
+  - **Review.** `lint.yml` is custody, so the security engineer reviews that commit as part of V2-346's review.
+  - **Then** the hand-off's next step, as written.
 - **owner_name's source (V2-346, decided).** `account.self_id` is gone (0010), so the core names the owner by the
   person whose id is the account's `login_id` (`FindOwnerName`): bridgev2 names a WhatsApp login by its user's phone
   number, the ghost id of the user's phone-number rows (checked for WhatsApp only; a network whose login id is no
@@ -435,6 +450,24 @@ below say so, and the rest is unchanged.
   Answered (memory-ai-engineer, 2026-12-06): slice 6 no longer waits and is carded (V2-347), with the security
   engineer as blocking reviewer and the RFC §8.1 sentence, the analyzer's doc and 0020's status in its first commit.
   The phone keeps no memory text on disk (Design), so the separate decision is not asked.
+  Ruled (chief architect, 2026-12-14), on V2-347's verdict (three rounds, two C findings still open, and the security
+  engineer's PROPOSE): proposal 0048 amends 0020.
+  - **Why.** Each round closed the routes it listed and the next found another. A setter lets hand-written server code
+    hold a filled message, so the analyzer has to chase that message through every construct Go has.
+  - **The new path.** A method whose response holds content returns a generated plain struct with `sensitive.Text`
+    fields. go-server's generated handler converts it after the handler returns, as it converts requests today. No
+    hand-written code ever holds a filled response.
+  - **What goes.** The setters, `checkReadBack` and `hand_over.go`, and with them the two open findings.
+  - **What the branch keeps:**
+    - its sqlc override and `Text.Scan` (`cc52e9ad2`);
+    - its flow test;
+    - the generator's custody lines;
+    - the docs' fixes, reworded.
+  - **The rest of the branch is rebuilt on main**, since the branch is 177 commits behind. Proposal 0048 lists what
+    stays and what goes.
+  - **What follows.** Slice 6, and V2-347's title and Notes, follow 0048. 0020's status already says so. The security
+    engineer stays the blocking reviewer.
+  - **Same path elsewhere.** `search`'s `MemoryHit.content` and `suggestions`' option text take this path.
 - Chief architect: I would carry memory marks in `WindowSummary.marked` (ids only, computed at answer time) and in
   Remember's answer, and drop marks and coverage from RFC §7.8's `GetChatState`, which is in §7.9 but not in
   `schema/api`, with no `chat_version` in `server/store/control`. Building it means per-chat versions, doorbell

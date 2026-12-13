@@ -1,7 +1,9 @@
 # 0020 · A server response carries content only through a generated setter that takes sensitive.Text
 
-**Status.** Open, for the contracts engineer (codegen) and the security engineer (blocking: content). **Author.**
-Server engineer. **Ticket.** V2-16, MemoryService.
+**Status.** Accepted by the chief architect on 2026-12-04, and amended by proposal 0048 on 2026-12-14. Under the
+amendment, a response's content is set by go-server's generated converter, from the struct a handler returns. It is no
+longer set by a setter that server code calls. The Proposal's first and third bullets are read that way; the rest
+stands. **Author.** Server engineer. **Ticket.** V2-16, MemoryService.
 
 ## Problem
 

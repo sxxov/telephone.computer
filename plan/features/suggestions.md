@@ -205,6 +205,60 @@ There is no conversation screen, so nothing draws them with data (`conversation`
   - Answered (memory-ai-engineer, 2026-12-13): that design, ruled under slice 6 ("Ordering"). Proposal 0046 is
     accepted with seven amendments (chief architect, 2026-12-13), and RFC §7.6 carries its words, so V2-379 goes on.
 
+- **What V2-381 left open** (its builder, 2026-12-14). Source: `docs/scratch/dispatch/handoff/outcome-memory-revocation.handoff.md`
+  in the main checkout. Its security verdict judged none of these. Each is built or answered before any handler reads
+  the cache (slice 9). Proposal 0049 holds the RFC words.
+  - **A row with no memory dependency stays valid after its target's chat is unassigned.** The grant covers only the
+    chats of the memories shown, yet the options are written from the asker's bundle of that chat.
+    Ruled (chief architect, 2026-12-14): the asker's copy of the target's chat is a dependency chat of every row, in
+    every respect (0049, ruling 1). The copy is `(caller, chat_key)` from the request.
+    - Its epoch is read at the answer's start and checked by `Put`, so a delete of a context message makes the row
+      stale too (C10).
+    - `Find` and `Put` decide its grant.
+    - Its Finish, its revocation and its owner's erasure delete the row.
+    - Slice 9 builds it in a commit before the handler, with §7.6's Rows words.
+    - Proposal 0047's change 2 stands, over the larger set of chats.
+    - Line for `account-erasure`'s owner: V2-408's `ForgetOwner` also deletes the rows written from an erased owner's
+      chats.
+    - The security engineer confirms in slice 9's custody review that condition 4's "dependency chat" includes this
+      one.
+  - **In a lapsed Space, Unassign or Select All off deletes all of the caller's rows there**, including those from
+    chats still assigned, because `ForgetUnshared` uses the paid decision.
+    Ruled (chief architect, 2026-12-14): this is a defect against SP-8 ("the suggestions already made keep showing",
+    owner, 2026-12-09), so there is no new question for the owner.
+    - `ForgetUnshared` decides by membership and assignment alone, paid or not (0049, ruling 2).
+    - It uses one form of `decideShared`, with the entitlement clause lifted. `spaces-and-billing`'s liminal line and
+      slice 28's `Get` reuse that form if they are ruled.
+    - Slice 9 builds it in a commit before the handler, with a test: in a lapsed Space, an unassign deletes the
+      unassigned chat's rows and keeps those of the chats still assigned.
+  - **The boot rings members for everything it clears, edits included**, against "edits ring nothing".
+    Ruled (chief architect, 2026-12-14): kept as built.
+    - An in-flight count does not record what kind of change set it, and the phones of a delete that crashed were never
+      rung.
+    - Telling the kinds apart would take a new column, only to save one doorbell, which carries no content, for each
+      count left at a boot.
+    - "Edits ring nothing" stands for an edit's Finish on a running server. The Design's line takes this exception at
+      the feature owner's next pass.
+  - **A ring error rolls back a delete's Finish, which is never retried**, so that chat's cache stays shut until the
+    next boot.
+    Ruled (chief architect, 2026-12-14): kept as built. It is 0046's "Finish's write fails" row.
+    - The ring is rows in control.db's deferred queue (`push.Ring`), so a ring error is a control.db write error. That
+      error would fail the delete as well.
+    - The ring belongs in the transaction it announces, so that a committed delete always rings.
+    - Custody does not wait for the boot. The call answers the error, and the device's retry Begins and Finishes again
+      (`server/chats/invalidation.go`). That deletes the rows, which depend on the chat, and rings.
+    - Only that chat's cache waits for the boot.
+  - **The code rings on a delete's Finish and at the boot**, but `48de761a2` removed §7.6's lines saying so.
+    Ruled (chief architect, 2026-12-14): the lines are ruled in. 0046 already returns Finish's Spaces "for slice 7's
+    doorbell". §7.6 carries both lines again from this ruling's commit (0049, ruling 3).
+  - **Also raised in that hand-off.**
+    - Ruled, no change: `RingMembers` moves no state version, and that is the doorbell condition 1 asks for. Slice 12
+      asks `Get` again for held options on any doorbell, whatever `GetState` answers.
+    - Ruled, no change: `ForgetUnshared` asks with the owner as actor. That is right, because a chat's grant in a Space
+      is its owner's membership and assignment.
+    - Open, a test gap: no `server/chats` test tells a delete's ring from an edit's. Slice 9's builder adds one beside
+      its handler tests.
+
 - **Slice 2's paid run misses judge_best and judge_mean, and the beyond-bundle cases explain it** (memory-ai-engineer,
   V2-376, 2026-12-10; branch t3/v2-376-the-suggestion-prompt-s-go-port-meets-v1, commit 791faab9d).
   - Run 20261209T165650Z (gpt-6-luna, prompt 72326086a663, dataset b89c6c6cd6bb, 135 cases). It passes schema 1,
