@@ -100,6 +100,19 @@ func TestANewFileHoldsTheInbox(t *testing.T) {
 	}
 }
 
+// A path relative to the working directory names a file there, as a shell's does.
+func TestARelativePathIsMadeInTheWorkingDirectory(t *testing.T) {
+	dir := t.TempDir()
+	t.Chdir(dir)
+	if err := writeFile(t.Context(), filepath.Join(".build", "inbox", "core.sqlite"), time.Now()); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := os.Stat(filepath.Join(dir, ".build", "inbox", "core.sqlite")); err != nil {
+		t.Errorf("no core.sqlite under the working directory: %v", err)
+	}
+}
+
 func readTimelineTexts(t *testing.T, s *store.Store, key string) []string {
 	t.Helper()
 	var texts []string
