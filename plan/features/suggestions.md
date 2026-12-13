@@ -202,9 +202,8 @@ There is no conversation screen, so nothing draws them with data (`conversation`
     epoch observed while the tenant change is in flight from authorizing a write, even after that change ends.
     One design to evaluate is a durable in-progress invalidation checked by the cache, with a new epoch when the
     tenant outcome is known and restart recovery. A second bump alone still permits writes during the gap.
-  - Answered (memory-ai-engineer, 2026-12-13): that design, ruled under slice 6 ("Ordering"). It brings back the
-    pending marks and boot sweep that RFC §7.6 deletes, so it waits on the chief architect's ruling of proposal 0046.
-    Until then V2-379 stays blocked and no trigger calls the cache.
+  - Answered (memory-ai-engineer, 2026-12-13): that design, ruled under slice 6 ("Ordering"). Proposal 0046 is
+    accepted with seven amendments (chief architect, 2026-12-13), and RFC §7.6 carries its words, so V2-379 goes on.
 
 - **Slice 2's paid run misses judge_best and judge_mean, and the beyond-bundle cases explain it** (memory-ai-engineer,
   V2-376, 2026-12-10; branch t3/v2-376-the-suggestion-prompt-s-go-port-meets-v1, commit 791faab9d).
@@ -786,35 +785,51 @@ numbers are names other files cite, so they never change; the ticket ids give th
    - Needs slice 4, V2-149 and V2-343.
 6. **The §7.6 triggers move the epochs and delete rows.** **V2-379**, server-engineer. High.
    - Reference: `server/chats/forget.go`, and `run.go`'s `invalidateMemories` and `addMemory`. Recipe: `add-test`.
-   - In the control transaction before each tenant transaction:
-     - `suggest.BumpChat` for a supersession, an invalidation, a `DeleteSource`, an `EDIT` window and a
-       `ClearMemories`;
-     - `suggest.BumpTarget` for each window message whose `ReplyTo` is a target, for each message of an `EDIT`
-       window, and for each deleted id.
-   - After the tenant transaction, delete the dependent rows and run sqltx's checkpoint before answering (security
-     condition 1). The delete function returns the Spaces whose rows it deleted, for slice 7's doorbell.
-   - Done when unit tests in `server/suggest` show a `Put` holding old epochs writing nothing and the delete taking
-     exactly the dependent rows, and tests in `server/chats` fail if any trigger's bump is removed or moved into the
-     tenant transaction. The L4 race tests through `Generate` are slice 9's.
-   - Must not: make validity depend on the delete, or bump inside the tenant transaction.
-   - Needs slice 5, and the chief architect's ruling on proposal 0046.
-   - **Ordering (memory-ai-engineer, 2026-12-13; waits on proposal 0046, since it changes RFC §7.6's trigger
-     rows).** Each `chat_epochs` and `target_revs` row also counts the invalidations in flight on it (`pending`).
+   - Each tenant change below runs between `suggest.Begin` and `suggest.Finish` ("Ordering"):
+     - the chat's memories for a supersession, an edit's invalidation, a `DeleteSource`, an `EDIT` window, a
+       `ClearMemories` and MemoryService's `Delete`;
+     - as targets: each window message whose `ReplyTo` is a flagged target (a real reply, SU-2), each message of an
+       `EDIT` window, and each deleted id.
+   - Done when unit tests in `server/suggest` show a `Put` holding old epochs writing nothing and Finish deleting
+     exactly the dependent rows, for a chat and a target, with ruling 0046's further tests; the custodian's race test
+     (`server/search/search_race_test.go`) passes; a boot test recovers a left count, in place and from a restore; and
+     tests in `server/chats`, one per trigger, fail if its Begin is removed or moved into or after the tenant
+     transaction. The L4 race tests through `Generate` are slice 9's.
+   - Must not: make validity depend on the delete, bump inside the tenant transaction, let a handler read the cache,
+     or put a word, an owner, a chat key, a canonical id, a message id, a memory id or a Space id in a log or an error.
+   - Needs slice 5.
+   - **Ordering (memory-ai-engineer, 2026-12-13, as proposal 0046 and its ruling amend it).** Each `chat_epochs` and
+     `target_revs` row counts the invalidations in flight on it (`pending`, `CHECK (pending >= 0)`).
      - `suggest.Begin` runs in the control transaction before the tenant transaction. It bumps each epoch and adds
-       one to its count, so existing rows are stale at once.
-     - `suggest.Finish` runs after the tenant transaction, whatever its outcome, under a context the call cannot
-       cancel. In one control transaction it bumps each epoch again, takes one from its count and deletes the
-       dependent rows, then checkpoints and returns their Spaces.
-     - `Put` writes nothing while any dependency chat or the target has a count. Every boot's `suggest.Recover`
-       bumps and clears each count an interrupted change left, and deletes those rows.
+       one to its count, so existing rows are stale at once. It resolves the chat's canonical id and the flagged
+       replies once, and returns the deduplicated chats and targets it touched. Finish takes that value, so nothing is
+       resolved twice.
+     - When Begin fails, neither the tenant change nor Finish runs. When it commits, Finish is deferred from that
+       moment, so a panic, a cancelled call, a failed tenant write and a failed `copies.Hold` all reach it. Finish
+       runs once, under `context.WithoutCancel` with its own timeout. In one control transaction it bumps each
+       epoch again, takes one from its count and deletes the dependent rows, returning their Spaces for slice 7's
+       doorbell. Its transaction is never retried, since a retry would clear another writer's count.
+     - The checkpoint applies only to security condition 1's triggers: `DeleteSource`, `ClearMemories`,
+       MemoryService's `Delete`, an edit's invalidation and an `EDIT` window. Their Finish is control's `Erase`; on
+       `ErrNotTruncated` the transaction stands and control's `Checkpoint` alone runs once more. If that fails too,
+       the call logs NotScrubbed and answers Unavailable. A supersession and a real reply delete with `Write`.
+     - A window answered from its receipt runs control's `Checkpoint` before it answers, since its first run may
+       have stopped exactly there. If that fails, it answers a retry.
+     - `Put` writes nothing while any dependency chat or the target has a count. `Find` checks no count: rows from
+       before Begin are stale by the epoch, and no row can be written between Begin and Finish.
+     - `suggest.Recover` runs at every boot, beside `Expire`: after the restore and `store.Open`, before the
+       `deferred` ticker, `copies.Run`, `RebuildSearch` and the listener. It bumps and clears each count an
+       interrupted change left and deletes those rows, then checkpoints control.db whether it found one or not. It
+       logs only how many counts it cleared.
+     - The new paths log with `logging.Attr.LogErrClass` only.
      - Why: the reproduced race reads the epoch between the bump and the tenant commit. Only a durable mark refuses
        that write before the tenant outcome is known, and only a bump after it refuses the write once the mark is
-       gone. The count, rather than a flag, keeps a second writer's mark when the first finishes. The mark is
-       durable, so a crash at any point leaves the cache shut for that chat until boot, never open. Validity never
-       depends on a delete. Proposal 0046 has the case table and the rejected alternatives.
-     - These replace `BumpChat` and `BumpTarget`. The done-when adds the custodian's race test
-       (`server/search/search_race_test.go`) and a boot test over a left mark. Each `server/chats` trigger test
-       holds the tenant writer and shows that a `Put` of the epochs read before the trigger writes nothing.
+       gone. A count keeps a second writer's mark when the first finishes. A durable mark tells the boot which rows
+       condition 1 still has to delete after a crash. Validity never depends on a delete.
+     - Ruling 0046's further tests: two overlapping invalidations whose first Finish returns `ErrNotTruncated` keep
+       the second's mark; a panicking tenant change still Finishes; a failed Begin runs no Finish; the CHECK refuses
+       a decrement below zero; Recover checkpoints with no count set; a replayed window checkpoints before it
+       answers.
 7. **Revocation and deletes reach the cache and the phones.** **V2-381**, server-engineer. High; security engineer
    review.
    - `server/authz` gains one decision: the `(owner, chat)` pairs a Space grants an actor, by `decideFunded`'s rule
@@ -860,6 +875,12 @@ numbers are names other files cite, so they never change; the ticket ids give th
      counted; the sensitive analyzer passes with no new allowance.
    - Must not: open content outside `server/ingest` and `server/llm`, import `store`, `authz` or `search` into
      ingest, change `MatchMemories`' ruled lines, or log a query.
+   - The cache condition for an answer of several searches (proposal 0046's ruling, finding 5), which the last
+     "Chief architect:" line must carry into RFC §7.5 and §7.6. An Entry carries the first search's access epoch and
+     target rev, and for each chat the epoch of the first search that read it. Equivalently, a generation whose
+     searches read different values writes nothing. Without that, a whole invalidation (or an Unassign) between two
+     searches lets the latest epochs pass `Put` while the answer cites what the first search read. Slice 9 builds to
+     it.
    - Needs slice 1, V2-149, and the last "Chief architect:" line's ruling.
 9. **Get and Generate are served.** **V2-19**, rewritten; server-engineer. High. Blocked on the last "Chief
    architect:" line; its body is rewritten to this once ruled.
