@@ -3,6 +3,8 @@ package computer.telephone.app
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateListOf
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelStore
+import androidx.lifecycle.ViewModelStoreOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
 import androidx.navigation3.runtime.NavEntry
@@ -26,10 +28,16 @@ class StackedRoute(
     val key: String = UUID.randomUUID().toString()
 }
 
-// RouteStack is the navigation stack's path, Chats at its root. It lives as long as the activity's ViewModel, so a
-// rotation keeps it and a new process opens on Chats; it is never saved. A screen pushes through a callback it is
-// given and never holds the path.
-class RouteStack : ViewModel() {
+// RouteStack is the navigation stack's path, Chats at its root, and the store its screens' models live in for one
+// session. It lives as long as the activity's ViewModel, so a rotation keeps both and a new process opens on Chats; it
+// is never saved. A screen pushes through a callback it is given and never holds the path. When the session ends, its
+// models end with it, and the core's subscriptions they hold (RFC 6.3), and the next session opens on Chats, as iOS's
+// stack does.
+class RouteStack :
+    ViewModel(),
+    ViewModelStoreOwner {
+    override val viewModelStore = ViewModelStore()
+
     val routes = mutableStateListOf(StackedRoute(Route.Chats))
 
     fun push(route: Route) {
@@ -39,11 +47,21 @@ class RouteStack : ViewModel() {
     fun pop() {
         if (routes.size > 1) routes.removeAt(routes.lastIndex)
     }
+
+    // endSession clears every screen's model and leaves Chats alone on the stack, under a key no earlier entry had.
+    fun endSession() {
+        viewModelStore.clear()
+        routes.clear()
+        routes += StackedRoute(Route.Chats)
+    }
+
+    override fun onCleared() = viewModelStore.clear()
 }
 
 // RouteStackDisplay draws the stack, each route by the one switch below, with the system's predictive back. Each
-// entry keeps its own ViewModel store, so a screen's model, and the core's subscriptions it holds, end when its entry
-// leaves the stack. Each feature adds its own route's case, and its model takes the started core from the root.
+// entry keeps its own ViewModel store inside the stack's session store, so a screen's model, and the core's
+// subscriptions it holds, end when its entry leaves the stack or the session ends. Each feature adds its own route's
+// case, and its model takes the started core from the root.
 @Composable
 fun RouteStackDisplay(
     core: CoreAPI,
@@ -53,7 +71,10 @@ fun RouteStackDisplay(
         backStack = stack.routes,
         onBack = stack::pop,
         entryDecorators =
-            listOf(rememberSaveableStateHolderNavEntryDecorator(), rememberViewModelStoreNavEntryDecorator()),
+            listOf(
+                rememberSaveableStateHolderNavEntryDecorator(),
+                rememberViewModelStoreNavEntryDecorator(viewModelStoreOwner = stack),
+            ),
         entryProvider = { stacked ->
             NavEntry(stacked, contentKey = stacked.key) {
                 when (val route = stacked.route) {

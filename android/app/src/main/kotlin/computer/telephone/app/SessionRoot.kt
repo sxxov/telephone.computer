@@ -1,6 +1,7 @@
 package computer.telephone.app
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -24,7 +25,7 @@ fun observeSessionState(core: CoreAPI): Flow<SessionState> =
 // SessionRoot is the root over a started core: it follows the session, and draws Sign In while the core has a server
 // and no session, and the navigation stack otherwise, where the core has no server (a dev build) or a session. It draws
 // nothing until the core has said which. The root never decides a session's end: the core's four ways end it, and each
-// shows here as SignedOut.
+// shows here as SignedOut, which also ends the stack's session, so no screen's model or subscription outlives it.
 @Composable
 fun SessionRoot(
     core: CoreAPI,
@@ -34,8 +35,17 @@ fun SessionRoot(
 ) {
     val session by produceState<SessionState?>(null, core) { observeSessionState(core).collect { value = it } }
     when (session) {
-        null -> Unit
-        SessionState.SignedOut -> SignInScreen(remember(core) { makeSignInModel(core) }, offer)
-        SessionState.NoServer, is SessionState.SignedIn -> RouteStackDisplay(core, stack)
+        null -> {
+            Unit
+        }
+
+        SessionState.SignedOut -> {
+            LaunchedEffect(stack) { stack.endSession() }
+            SignInScreen(remember(core) { makeSignInModel(core) }, offer)
+        }
+
+        SessionState.NoServer, is SessionState.SignedIn -> {
+            RouteStackDisplay(core, stack)
+        }
     }
 }
