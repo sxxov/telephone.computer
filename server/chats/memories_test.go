@@ -23,7 +23,6 @@ import (
 	"telephone.computer/server/harness/openai"
 	"telephone.computer/server/replica"
 	"telephone.computer/server/store"
-	"telephone.computer/shared/database"
 	apiv1 "telephone.computer/shared/gen/api/v1"
 	"telephone.computer/shared/harness/sink"
 	"telephone.computer/shared/harness/stub"
@@ -219,10 +218,7 @@ func TestADeleteThatCannotTruncateTheWALAnswersUnavailable(t *testing.T) {
 		if connect.CodeOf(err) != connect.CodeUnavailable || !errors.Is(err, ErrNotScrubbed) {
 			t.Fatalf("DeleteSource with a reader on the WAL = %v; want Unavailable, %v", err, ErrNotScrubbed)
 		}
-		<-log.Watch(sink.FormatLine(slog.LevelError, NotScrubbed))
-		if !strings.Contains(log.String(), database.ErrNotTruncated.Error()) {
-			t.Error("the checkpoint failure log does not say the delete committed before truncation failed")
-		}
+		<-log.Watch(sink.FormatLine(slog.LevelError, NotScrubbed) + `,"err_class"`)
 		if left := listCiting(t, s, ctx, "m1"); len(left) != 0 {
 			t.Errorf("the deleted message is cited by %v, want none: the change stands", listCited(left))
 		}

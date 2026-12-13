@@ -83,7 +83,8 @@ const (
 	NotProcessed = "a window was not processed"
 	// NotClosed is a tenant file that did not close, logged at Error.
 	NotClosed = "a tenant file did not close"
-	// NotScrubbed is a tenant file or control.db whose WAL a delete did not truncate, logged at Error.
+	// NotScrubbed is a tenant file or control.db whose WAL a delete did not truncate, logged at Error with the
+	// error's class alone.
 	NotScrubbed = "a deleted row's WAL was not truncated"
 )
 
@@ -397,7 +398,7 @@ func (s *Service) eraseTenant(ctx context.Context, user string, inv suggest.Inva
 	case ctx.Err() != nil:
 		return ctx.Err()
 	}
-	s.logger.ErrorContext(ctx, NotScrubbed, logging.Attr.LogErr(err))
+	s.logger.ErrorContext(ctx, NotScrubbed, logging.Attr.LogErrClass(err))
 	return connect.NewError(connect.CodeUnavailable, ErrNotScrubbed)
 }
 
