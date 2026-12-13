@@ -326,6 +326,22 @@ in 906bfdac7).
     `setup_imports` in the shared wire fixture exercises waiting, receiving, stuck and imported in both clients.
     Slice 6 must emit `NONE` whenever not stuck, including recovery and `DONE`; slice 9 uses it for normal samples.
 
+- **Slice 9 (V2-279) is built on both apps** (ftue-growth-specialist, 2026-12-13), with boards in light, dark and
+  the largest text.
+  - The import row's phase words are mine under NF-6 until the owner words them: "Waiting for your phone",
+    "Receiving chats" and "Imported", with the counts as "12 chats, 340 messages" once a chat has arrived. Its stuck
+    lines are Copy's.
+  - The bar is indeterminate until slice 8. Snapshots freeze its first frame, which is an empty track on both apps;
+    the art director judges it on a device.
+  - "Must not change: existing components" bent once: iOS `ActionButton`'s glass and tint moved into an internal
+    `ActionButtonSurface`, so the flow page's waiting primary is the same button with a progress indicator in its
+    words' place. `ActionButton` draws as before; its boards did not change.
+  - Android's `FlowPage` takes `FlowWords` (title, subtitle, note) and `FlowActions` (primary, secondary, Skip),
+    since detekt caps a function at five parameters; iOS's init stays flat. The samples are the same.
+  - iOS's board draws no Skip. Skip sits in the navigation stack's bar, and a stack inside a board gives the audit a
+    second navigation bar, which it takes for the page's own and cannot page under. Android's board shows it. Skip's
+    first iOS image is How It Works' (slice 12, V2-479).
+
 - **The messenger outcome asks a journey to show import progress before Chats, which no conforming build reaches yet**
   (app-test-engineer, 2026-12-13, building `plan/outcomes/messenger.json`'s first line).
   - The outcome's brief named V2-279, V2-286 and V2-280. Those draw the import row in the design systems, say which

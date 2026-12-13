@@ -4,7 +4,7 @@
     /// The catalogue (RFC 6.5): every component's board, each showing its states on the surface it sits on. A board is
     /// its file's preview and the catalogue app's page, and each of its samples is a snapshot in light, dark and the
     /// largest text, so the art director judges what each preview shows. A component's board is listed here once, in
-    /// the order a person meets it: the chat list, then the conversation.
+    /// the order a person meets it: first run, then the chat list, then the conversation.
     public enum Catalogue {
         /// A board's width: an iPhone 17's.
         public static let width: CGFloat = 402
@@ -14,6 +14,8 @@
 
         public static var boards: [CatalogueBoard] {
             [
+                CatalogueBoard("FlowPage", FlowPageBoard()),
+                CatalogueBoard("ImportRow", ImportRowBoard()),
                 CatalogueBoard("ChatListRow", ChatListRowBoard()),
                 CatalogueBoard("SummaryLine", SummaryLineBoard()),
                 CatalogueBoard("Avatar", AvatarBoard()),

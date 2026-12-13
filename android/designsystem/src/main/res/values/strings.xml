@@ -52,4 +52,20 @@
     <string name="ds_draft">Draft:</string>
     <string name="ds_pinned">Pinned</string>
     <string name="ds_search">Search</string>
+    <string name="ds_skip">Skip</string>
+    <string name="ds_waiting">Waiting</string>
+    <string name="ds_import_waiting">Waiting for your phone</string>
+    <string name="ds_import_receiving">Receiving chats</string>
+    <string name="ds_import_imported">Imported</string>
+    <plurals name="ds_import_chats">
+        <item quantity="one">%1$s chat</item>
+        <item quantity="other">%1$s chats</item>
+    </plurals>
+    <plurals name="ds_import_messages">
+        <item quantity="one">%1$s message</item>
+        <item quantity="other">%1$s messages</item>
+    </plurals>
+    <string name="ds_import_counts">%1$s, %2$s</string>
+    <string name="ds_import_quiet">No new chats for a minute</string>
+    <string name="ds_import_quiet_fix">Keep %1$s open on your phone and connected</string>
 </resources>

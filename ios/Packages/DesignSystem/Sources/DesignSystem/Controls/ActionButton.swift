@@ -24,6 +24,18 @@ public struct ActionButton: View {
     }
 
     public var body: some View {
+        ActionButtonSurface(prominence: prominence, action: action, label: { Text(title) })
+    }
+}
+
+/// ActionButtonSurface is the button's glass, tint, ink and size around a label, which an action that waits in place
+/// shares (FlowPage's primary).
+struct ActionButtonSurface<Label: View>: View {
+    let prominence: ActionButton.Prominence
+    let action: () -> Void
+    @ViewBuilder let label: () -> Label
+
+    var body: some View {
         switch prominence {
         case .primary:
             button(ink: .textOnAccent).buttonStyle(.glassProminent).tint(.accentFill)
@@ -36,7 +48,7 @@ public struct ActionButton: View {
 
     private func button(ink: Color) -> some View {
         Button(action: action) {
-            Text(title)
+            label()
                 .font(Tokens.Typography.button)
                 .labelInk(ink)
                 .frame(maxWidth: .infinity)
