@@ -80,7 +80,7 @@ func fillSpaces(ctx context.Context, f *database.File) (workEnds time.Time, err 
 			space, owner, chat string
 			at                 int64
 		}{{family, ana, shared, 20}, {work, ana, shared, 10}, {unpaid, ben, bens, 10}, {lapsed, ben, bens, 10}} {
-			if err := assignChat(ctx, tx, a.space, a.owner, a.chat, a.at); err != nil {
+			if err := handler.AssignChat(ctx, tx, a.space, a.owner, a.chat, a.at); err != nil {
 				return err
 			}
 		}
@@ -96,13 +96,6 @@ func fillSpaces(ctx context.Context, f *database.File) (workEnds time.Time, err 
 	workEnds = time.UnixMilli(start.Add(workPaidFor).UnixMilli())
 	return workEnds, errors.Join(
 		handler.PayUntil(ctx, f, lapsed, start.Add(-time.Hour)), handler.PayUntil(ctx, f, work, workEnds))
-}
-
-// assignChat assigns owner's chat to space at at, as no product code but authz's writes may: a fixture.
-func assignChat(ctx context.Context, tx *sql.Tx, space, owner, chat string, at int64) error {
-	_, err := tx.ExecContext(ctx, "INSERT INTO space_assignments (space_id, owner_id, chat_key, assigned_at) "+
-		"VALUES (?, ?, ?, ?)", space, owner, chat, at)
-	return err
 }
 
 // checkCase is an action an actor asks for, and the Grant it is admitted with, or the code and reason it is refused.
@@ -325,7 +318,7 @@ func TestAnAssignmentFundsOnlyItsChat(t *testing.T) {
 	}
 	// no product code writes an empty chat key: requests' chat keys are 64 hex digits
 	if err := f.Write(ctx, func(tx *sql.Tx) error {
-		return assignChat(ctx, tx, family, ben, "", 5)
+		return handler.AssignChat(ctx, tx, family, ben, "", 5)
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -492,20 +485,10 @@ func TestRingMembersRingsEveryMemberWithoutMovingTheirState(t *testing.T) {
 	if _, err := fillSpaces(ctx, f); err != nil {
 		t.Fatal(err)
 	}
-	if err := f.Write(ctx, func(tx *sql.Tx) error {
-		for _, user := range []string{ana, ben, eve} {
-			if _, err := tx.ExecContext(ctx, `INSERT INTO devices (id, user_id, session, platform, model, signed_in_at)
-				VALUES (?, ?, ?, 'android', 'Pixel 9', 1)`, "device-"+user, user, "session-"+user); err != nil {
-				return err
-			}
-			if _, err := tx.ExecContext(ctx, `INSERT INTO push_registrations (device_id, gateway, token)
-				VALUES (?, 'fcm', ?)`, "device-"+user, "token-"+user); err != nil {
-				return err
-			}
+	for _, user := range []string{ana, ben, eve} {
+		if _, err := handler.RegisterDevice(ctx, f, user, apiv1.PushGateway_PUSH_GATEWAY_FCM, "token-"+user); err != nil {
+			t.Fatal(err)
 		}
-		return nil
-	}); err != nil {
-		t.Fatal(err)
 	}
 	for range 2 {
 		if err := f.Write(ctx, func(tx *sql.Tx) error {
@@ -515,14 +498,15 @@ func TestRingMembersRingsEveryMemberWithoutMovingTheirState(t *testing.T) {
 		}
 	}
 	rung, versions := map[string]int{}, map[string]int64{}
+	for _, user := range []string{ana, ben, eve} {
+		n, err := handler.CountRings(ctx, f, user)
+		if err != nil {
+			t.Fatal(err)
+		}
+		rung[user] = n
+	}
 	if err := f.Read(ctx, func(tx *sql.Tx) error {
 		for _, user := range []string{ana, ben, eve} {
-			var n int
-			if err := tx.QueryRowContext(ctx, "SELECT count(*) FROM deferred WHERE kind = 'doorbell' AND key LIKE ?",
-				"device-"+user+"%").Scan(&n); err != nil {
-				return err
-			}
-			rung[user] = n
 			v, err := controldb.New(tx).ReadStateVersion(ctx, user)
 			if err != nil && !errors.Is(err, sql.ErrNoRows) {
 				return err

@@ -14,6 +14,7 @@ import (
 	"telephone.computer/server/authz"
 	"telephone.computer/server/harness/handler"
 	"telephone.computer/server/identity/session"
+	"telephone.computer/server/push"
 	"telephone.computer/server/store"
 	controldb "telephone.computer/server/store/control/gen"
 	"telephone.computer/shared/canon"
@@ -49,9 +50,7 @@ func seedShared(ctx context.Context, f *database.File) error {
 		if err := handler.AddMember(ctx, tx, family, "ana", apiv1.Role_ROLE_OWNER, 0); err != nil {
 			return err
 		}
-		// no product code but authz's writes adds an assignment
-		if _, err := tx.ExecContext(ctx, "INSERT INTO space_assignments (space_id, owner_id, chat_key, assigned_at) "+
-			"VALUES (?, 'ana', ?, 0)", family, chat); err != nil {
+		if err := handler.AssignChat(ctx, tx, family, "ana", chat, 0); err != nil {
 			return err
 		}
 		return q.GrantEntitlement(ctx, family)
@@ -183,5 +182,69 @@ func TestPayUntilEndsASpacesPaidPeriod(t *testing.T) {
 		if err != nil || ends != until.UnixMilli() {
 			t.Errorf("after PayUntil(%v), the paid period ends at %d, %v; want %d", until, ends, err, until.UnixMilli())
 		}
+	}
+}
+
+func TestRegisterDevicesRingsEachOfAUsersSignedInDevices(t *testing.T) {
+	t.Parallel()
+	ctx, f := t.Context(), control.Open(t)
+	var devices []string
+	for _, user := range []string{"ana", "ana", "eve"} {
+		_, device, err := handler.SignIn(ctx, f, user, apiv1.Provider_PROVIDER_DEV)
+		if err != nil {
+			t.Fatal(err)
+		}
+		devices = append(devices, device)
+	}
+	var registered, others []string
+	var reg controldb.ReadPushRegistrationRow
+	err := f.Write(ctx, func(tx *sql.Tx) (err error) {
+		if err := handler.RegisterDevices(ctx, tx, "ana", apiv1.PushGateway_PUSH_GATEWAY_FCM); err != nil {
+			return err
+		}
+		q := controldb.New(tx)
+		if registered, err = q.ListRegisteredDevices(ctx, "ana"); err != nil {
+			return err
+		}
+		if others, err = q.ListRegisteredDevices(ctx, "eve"); err != nil {
+			return err
+		}
+		reg, err = q.ReadPushRegistration(ctx, devices[0])
+		return err
+	})
+	slices.Sort(registered)
+	want := slices.Sorted(slices.Values(devices[:2]))
+	wantReg := controldb.ReadPushRegistrationRow{Gateway: apiv1.PushGateway_PUSH_GATEWAY_FCM, Token: "token-" + devices[0]}
+	if err != nil || !slices.Equal(registered, want) || len(others) != 0 || reg != wantReg {
+		t.Errorf("RegisterDevices left ana's %v at %+v and eve's %v, %v; want ana's %v alone", registered, reg, others,
+			err, want)
+	}
+}
+
+func TestCountRingsCountsAUsersWaitingDoorbellsUntilDropRings(t *testing.T) {
+	t.Parallel()
+	ctx, f := t.Context(), control.Open(t)
+	for _, user := range []string{"ana", "eve"} {
+		if _, err := handler.RegisterDevice(ctx, f, user, apiv1.PushGateway_PUSH_GATEWAY_FCM, "token-"+user); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := f.Write(ctx, func(tx *sql.Tx) error {
+		return push.RingUser(ctx, controldb.New(tx), "ana", time.Now())
+	}); err != nil {
+		t.Fatal(err)
+	}
+	for user, want := range map[string]int{"ana": 1, "eve": 0} {
+		if n, err := handler.CountRings(ctx, f, user); err != nil || n != want {
+			t.Errorf("CountRings(%s) = %d, %v; want %d", user, n, err, want)
+		}
+	}
+	if err := f.Write(ctx, func(tx *sql.Tx) error {
+		return handler.DropRings(ctx, tx)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := handler.CountRings(ctx, f, "ana"); err != nil || n != 0 {
+		t.Errorf("after DropRings, CountRings(ana) = %d, %v; want 0", n, err)
 	}
 }

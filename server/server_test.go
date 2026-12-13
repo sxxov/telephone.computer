@@ -155,9 +155,7 @@ func leaveInvalidation(ctx context.Context, dir string) error {
 		if err := handler.AddMember(ctx, tx, leftSpace, leftChat.Owner, apiv1.Role_ROLE_OWNER, 1); err != nil {
 			return err
 		}
-		// no product code but authz's writes adds an assignment
-		if _, err := tx.ExecContext(ctx, "INSERT INTO space_assignments (space_id, owner_id, chat_key, assigned_at) "+
-			"VALUES (?, ?, ?, 1)", leftSpace, leftChat.Owner, leftChat.Key); err != nil {
+		if err := handler.AssignChat(ctx, tx, leftSpace, leftChat.Owner, leftChat.Key, 1); err != nil {
 			return err
 		}
 		// a dated paid period, which the boot keeps with the payment bypass off, as a store's purchase pays

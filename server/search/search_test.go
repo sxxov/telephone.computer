@@ -68,9 +68,7 @@ func fillSpace(t *testing.T, f *database.File) {
 			}
 		}
 		for _, c := range []suggest.Chat{anas, bobs} {
-			// no product code but authz's writes adds an assignment
-			if _, err := tx.ExecContext(t.Context(), "INSERT INTO space_assignments (space_id, owner_id, chat_key, "+
-				"assigned_at) VALUES (?, ?, ?, 0)", family, c.Owner, c.Key); err != nil {
+			if err := handler.AssignChat(t.Context(), tx, family, c.Owner, c.Key, 0); err != nil {
 				return err
 			}
 		}

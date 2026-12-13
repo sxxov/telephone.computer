@@ -90,7 +90,7 @@ func TestADepartedMembersChatsAreSharedNoMore(t *testing.T) {
 		if err := handler.AddMember(ctx, tx, family, eve, apiv1.Role_ROLE_MEMBER, 40); err != nil {
 			return err
 		}
-		return assignChat(ctx, tx, family, eve, eves, 40)
+		return handler.AssignChat(ctx, tx, family, eve, eves, 40)
 	}); err != nil {
 		t.Fatal(err)
 	}

@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"telephone.computer/server/authz"
+	serverv1 "telephone.computer/server/gen/server/v1"
 	controldb "telephone.computer/server/store/control/gen"
 	"telephone.computer/shared/database"
 	"telephone.computer/shared/digest"
@@ -92,4 +93,46 @@ func PayUntil(ctx context.Context, f *database.File, space string, until time.Ti
 			"ON CONFLICT (space_id) DO UPDATE SET until = excluded.until", space, until.UnixMilli())
 		return err
 	})
+}
+
+// AssignChat seeds an assignment of owner's chat to space, as no product code but authz's writes adds one.
+func AssignChat(ctx context.Context, tx *sql.Tx, space, owner, chat string, at int64) error {
+	_, err := tx.ExecContext(ctx, "INSERT INTO space_assignments (space_id, owner_id, chat_key, assigned_at) "+
+		"VALUES (?, ?, ?, ?)", space, owner, chat, at)
+	return err
+}
+
+// RegisterDevices seeds a registration at gateway for each of user's signed-in devices, at the token "token-" and the
+// device's id, as the handler writes once each proves its token.
+func RegisterDevices(ctx context.Context, tx *sql.Tx, user string, gateway apiv1.PushGateway) error {
+	q := controldb.New(tx)
+	devices, err := q.ListUserDevices(ctx, user)
+	if err != nil {
+		return err
+	}
+	for _, d := range devices {
+		if _, err := q.SetPushRegistration(ctx, controldb.SetPushRegistrationParams{
+			DeviceID: d.ID, Gateway: gateway, Token: "token-" + d.ID,
+		}); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// CountRings counts the doorbells for the server's own changes waiting for user's devices, the ones push.RingUser
+// schedules.
+func CountRings(ctx context.Context, f *database.File, user string) (n int, err error) {
+	err = f.Read(ctx, func(tx *sql.Tx) error {
+		return tx.QueryRowContext(ctx, "SELECT count(*) FROM deferred AS d JOIN devices AS v ON d.key = v.id || '/' "+
+			"WHERE d.kind = ? AND v.user_id = ?", serverv1.DeferredKind_DEFERRED_KIND_DOORBELL, user).Scan(&n)
+	})
+	return n, err
+}
+
+// DropRings deletes every waiting doorbell, as the deferred ticker does once it has sent them, so a test counts only the
+// ones its own call schedules.
+func DropRings(ctx context.Context, tx *sql.Tx) error {
+	_, err := tx.ExecContext(ctx, "DELETE FROM deferred WHERE kind = ?", serverv1.DeferredKind_DEFERRED_KIND_DOORBELL)
+	return err
 }

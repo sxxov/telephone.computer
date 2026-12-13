@@ -18,6 +18,7 @@ import (
 	"telephone.computer/server/api/gen/api/v1/apiv1server"
 	"telephone.computer/server/authz"
 	"telephone.computer/server/harness/bucket"
+	"telephone.computer/server/harness/handler"
 	"telephone.computer/server/spaces"
 	"telephone.computer/server/store"
 	"telephone.computer/server/suggest"
@@ -79,9 +80,12 @@ func newSharing(t *testing.T, selectAll bool) *sharing {
 		}
 	}
 	if err := sh.f.Write(ctx, func(tx *sql.Tx) error {
-		_, err := tx.ExecContext(ctx, "INSERT INTO push_registrations (device_id, gateway, token) "+
-			"SELECT id, 'fcm', 'token-' || user_id FROM devices")
-		return err
+		for _, user := range []string{"ana", "ben"} {
+			if err := handler.RegisterDevices(ctx, tx, user, apiv1.PushGateway_PUSH_GATEWAY_FCM); err != nil {
+				return err
+			}
+		}
+		return nil
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -129,23 +133,19 @@ func (sh *sharing) listTargets(t *testing.T) []string {
 	return messages
 }
 
-// countRings counts the doorbells waiting for user's devices.
+// countRings counts the doorbells waiting for user's devices, failing t on an error.
 func (sh *sharing) countRings(t *testing.T, user string) int {
-	var n int
-	if err := sh.f.Read(t.Context(), func(tx *sql.Tx) error {
-		return tx.QueryRowContext(t.Context(), "SELECT count(*) FROM deferred AS d JOIN devices AS v "+
-			"ON d.key = v.id || '/' WHERE d.kind = 'doorbell' AND v.user_id = ?", user).Scan(&n)
-	}); err != nil {
+	n, err := handler.CountRings(t.Context(), sh.f, user)
+	if err != nil {
 		t.Fatal(err)
 	}
 	return n
 }
 
-// sendRings drops every waiting doorbell, as the deferred ticker does once it has sent them.
-func (sh *sharing) sendRings(t *testing.T) {
+// dropRings deletes every waiting doorbell, as the deferred ticker does once it has sent them.
+func (sh *sharing) dropRings(t *testing.T) {
 	if err := sh.f.Write(t.Context(), func(tx *sql.Tx) error {
-		_, err := tx.ExecContext(t.Context(), "DELETE FROM deferred WHERE kind = 'doorbell'")
-		return err
+		return handler.DropRings(t.Context(), tx)
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -208,7 +208,7 @@ func TestEachRevocationDeletesTheRowsOfTheChatsItUnshares(t *testing.T) {
 			if slices.Contains(written, false) {
 				t.Fatalf("the rows were written %v; want each", written)
 			}
-			sh.sendRings(t)
+			sh.dropRings(t)
 			if err := tc.revoke(sh); err != nil {
 				t.Fatal(err)
 			}
@@ -360,7 +360,7 @@ func TestAnUnsharingRingsTheMembersWithNoRowToDelete(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			sh := newSharing(t, tc.selectAll)
-			sh.sendRings(t)
+			sh.dropRings(t)
 			if err := tc.revoke(sh); err != nil {
 				t.Fatal(err)
 			}

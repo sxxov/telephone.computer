@@ -4,7 +4,6 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"maps"
 	"os"
 	"slices"
 	"sync"
@@ -12,8 +11,10 @@ import (
 	"testing/synctest"
 	"time"
 
+	"telephone.computer/server/harness/handler"
 	"telephone.computer/server/suggest"
 	"telephone.computer/shared/database"
+	apiv1 "telephone.computer/shared/gen/api/v1"
 )
 
 // begin counts c in flight in f, as a change's control transaction before its tenant one does.
@@ -296,38 +297,12 @@ func TestFinishLeftInvalidationsEndsWhatAnInterruptedProcessLeft(t *testing.T) {
 
 // addDevices gives ana and bob each a device the server rings, as a proven push registration leaves it.
 func addDevices(t *testing.T, f *database.File) {
-	writeControl(t, f, func(tx *sql.Tx) error {
-		for _, user := range []string{anas.Owner, bobs.Owner} {
-			if _, err := tx.ExecContext(t.Context(), "INSERT INTO devices (id, user_id, session, platform, model, "+
-				"signed_in_at) VALUES (?, ?, ?, 'android', 'Pixel 9', 1)", "device-"+user, user, "session-"+user); err != nil {
-				return err
-			}
-			if _, err := tx.ExecContext(t.Context(), "INSERT INTO push_registrations (device_id, gateway, token) "+
-				"VALUES (?, 'fcm', ?)", "device-"+user, "token-"+user); err != nil {
-				return err
-			}
+	for _, user := range []string{anas.Owner, bobs.Owner} {
+		if _, err := handler.RegisterDevice(t.Context(), f, user, apiv1.PushGateway_PUSH_GATEWAY_FCM,
+			"token-"+user); err != nil {
+			t.Fatal(err)
 		}
-		return nil
-	})
-}
-
-// countRings counts the doorbells waiting for each of ana's and bob's devices.
-func countRings(t *testing.T, f *database.File) map[string]int {
-	rung := map[string]int{}
-	if err := f.Read(t.Context(), func(tx *sql.Tx) error {
-		for _, user := range []string{anas.Owner, bobs.Owner} {
-			var n int
-			if err := tx.QueryRowContext(t.Context(), "SELECT count(*) FROM deferred WHERE kind = 'doorbell' AND "+
-				"key = ?", "device-"+user+"/").Scan(&n); err != nil {
-				return err
-			}
-			rung[user] = n
-		}
-		return nil
-	}); err != nil {
-		t.Fatal(err)
 	}
-	return rung
 }
 
 // A delete's finish rings every member of each Space it deleted a row from, in its own transaction, so their phones
@@ -373,9 +348,10 @@ func TestOnlyADeletesFinishRingsTheMembers(t *testing.T) {
 			if n := countRows(t, f); n != 0 {
 				t.Errorf("the cache holds %d rows; want the dependent row gone", n)
 			}
-			want := map[string]int{anas.Owner: tc.want, bobs.Owner: tc.want}
-			if got := countRings(t, f); !maps.Equal(got, want) {
-				t.Errorf("the finish left doorbells %v; want %v", got, want)
+			for _, user := range []string{anas.Owner, bobs.Owner} {
+				if n, err := handler.CountRings(t.Context(), f, user); err != nil || n != tc.want {
+					t.Errorf("the finish left %s %d doorbells, %v; want %d", user, n, err, tc.want)
+				}
 			}
 		})
 	}

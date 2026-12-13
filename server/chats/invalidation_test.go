@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"telephone.computer/server/api/gen/api/v1/apiv1server"
+	"telephone.computer/server/harness/handler"
 	"telephone.computer/server/harness/openai"
 	"telephone.computer/server/store"
 	"telephone.computer/server/suggest"
@@ -76,9 +77,7 @@ func (h *host) put(t testing.TB, from string, generation int64, epochs suggest.E
 // product code but authz's writes adds an assignment.
 func (h *host) assign(t testing.TB, key string) {
 	if err := h.control.Write(context.Background(), func(tx *sql.Tx) error {
-		_, err := tx.Exec("INSERT INTO space_assignments (space_id, owner_id, chat_key, assigned_at) VALUES (?, ?, ?, 1)",
-			space, user, key)
-		return err
+		return handler.AssignChat(context.Background(), tx, space, user, key, 1)
 	}); err != nil {
 		t.Fatal(err)
 	}

@@ -1,7 +1,6 @@
 package suggest_test
 
 import (
-	"context"
 	"database/sql"
 	"slices"
 	"strings"
@@ -53,19 +52,12 @@ func addFamily(t *testing.T, f *database.File) {
 			if err := handler.AddMember(ctx, tx, family, c.Owner, role, int64(i)); err != nil {
 				return err
 			}
-			if err := assignChat(ctx, tx, c); err != nil {
+			if err := handler.AssignChat(ctx, tx, family, c.Owner, c.Key, 1); err != nil {
 				return err
 			}
 		}
 		return q.GrantEntitlement(ctx, family)
 	})
-}
-
-// assignChat assigns c to family, as no product code but authz's writes may: a fixture.
-func assignChat(ctx context.Context, tx *sql.Tx, c suggest.Chat) error {
-	_, err := tx.ExecContext(ctx, "INSERT INTO space_assignments (space_id, owner_id, chat_key, assigned_at) "+
-		"VALUES (?, ?, ?, 1)", family, c.Owner, c.Key)
-	return err
 }
 
 // group is the canonical id of the group whose copies are anas and bobs.

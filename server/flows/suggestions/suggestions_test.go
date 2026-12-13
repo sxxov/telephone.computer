@@ -2,13 +2,13 @@ package suggestions_test
 
 import (
 	"database/sql"
-	"maps"
 	"slices"
 	"testing"
 	"time"
 
 	"google.golang.org/protobuf/types/known/timestamppb"
 
+	"telephone.computer/server/harness/handler"
 	"telephone.computer/server/harness/host"
 	"telephone.computer/server/harness/openai"
 	"telephone.computer/server/suggest"
@@ -206,25 +206,6 @@ func putOption(t *testing.T, control *database.File, actor string, k suggest.Key
 	}
 }
 
-// countRings counts the doorbells waiting for each member's devices, by member.
-func countRings(t *testing.T, control *database.File, members ...member) map[string]int {
-	rung := map[string]int{}
-	if err := control.Read(t.Context(), func(tx *sql.Tx) error {
-		for _, m := range members {
-			var n int
-			if err := tx.QueryRowContext(t.Context(), "SELECT count(*) FROM deferred AS d JOIN devices AS v "+
-				"ON d.key = v.id || '/' WHERE d.kind = 'doorbell' AND v.user_id = ?", m.id).Scan(&n); err != nil {
-				return err
-			}
-			rung[m.id] = n
-		}
-		return nil
-	}); err != nil {
-		t.Fatal(err)
-	}
-	return rung
-}
-
 // Ben unassigning his copy of the group from the Space takes the options that came from it away at once: the next
 // Find of Ana's misses, no row is left, and each member's device is rung once, so both phones ask again and drop them.
 // The devices' push registrations and the option are written into control.db, since no handler proves a token without
@@ -240,9 +221,12 @@ func TestAnUnassignRingsEachMembersDevicesOnce(t *testing.T) {
 			[]string{question}); err != nil {
 			return err
 		}
-		_, err := tx.ExecContext(t.Context(), "INSERT INTO push_registrations (device_id, gateway, token) "+
-			"SELECT id, 'fcm', 'token-' || user_id FROM devices")
-		return err
+		for _, m := range []member{ana, ben} {
+			if err := handler.RegisterDevices(t.Context(), tx, m.id, apiv1.PushGateway_PUSH_GATEWAY_FCM); err != nil {
+				return err
+			}
+		}
+		return nil
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -263,8 +247,7 @@ func TestAnUnassignRingsEachMembersDevicesOnce(t *testing.T) {
 		if err != nil {
 			return err
 		}
-		_, err = tx.ExecContext(t.Context(), "DELETE FROM deferred WHERE kind = 'doorbell'")
-		return err
+		return handler.DropRings(t.Context(), tx)
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -273,8 +256,10 @@ func TestAnUnassignRingsEachMembersDevicesOnce(t *testing.T) {
 		Chats: &apiv1.Chats{Keys: []string{ben.chat}}}); err != nil {
 		t.Fatal(err)
 	}
-	if got, want := countRings(t, control, ana, ben), map[string]int{ana.id: 1, ben.id: 1}; !maps.Equal(got, want) {
-		t.Errorf("the unassign left doorbells %v; want one for each member's device: %v", got, want)
+	for _, m := range []member{ana, ben} {
+		if n, err := handler.CountRings(t.Context(), control, m.id); err != nil || n != 1 {
+			t.Errorf("the unassign left %s's device %d doorbells, %v; want one", m.id, n, err)
+		}
 	}
 	var rows int
 	if err := control.Read(t.Context(), func(tx *sql.Tx) error {
