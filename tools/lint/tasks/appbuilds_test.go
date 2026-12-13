@@ -54,10 +54,10 @@ var appTasks = []struct {
 // again, from whatever its build scripts, properties and environment say by then, and installs that unread build.
 var gradleInstall = regexp.MustCompile(`^(?::?app:)?(?:install|launch)([A-Z]\w*)?$`)
 
-// connectedRun is a Gradle task that runs the app's tests on a device, the app's own or the benchmark module's, which
-// targets the app: in either project, or, unqualified, in every project. It builds and installs the app in the same
+// connectedRun is a Gradle task that runs the app's tests on a device, the app's own or a module's that targets the app,
+// the benchmark's or the journeys': in either project, or, unqualified, in every project. It builds and installs the app in the same
 // run, so no read can come between them; tools/cmd/jank builds, reads, then installs with adb.
-var connectedRun = regexp.MustCompile(`^(?::?(?:app|benchmark):)?(?:connected\w*|deviceCheck)$`)
+var connectedRun = regexp.MustCompile(`^(?::?(?:app|benchmark|journeys):)?(?:connected\w*|deviceCheck)$`)
 
 // adbInstalls are the words of adb, adb shell pm's included, that install the APKs that follow them.
 var adbInstalls = []string{"install", "install-multiple", "install-multi-package"}
@@ -521,6 +521,7 @@ var appIDs = []struct {
 }{
 	{"android_debug_id", "android/app/build.gradle.kts", []string{"applicationId", "applicationIdSuffix"}},
 	{"android_jank_id", "android/benchmark/build.gradle.kts", []string{"namespace"}},
+	{"android_journeys_id", "android/journeys/build.gradle.kts", []string{"namespace"}},
 }
 
 // idSetting is a script's line that sets one of a module's ids to a literal.

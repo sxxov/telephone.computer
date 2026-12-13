@@ -443,6 +443,7 @@ fresh_benchmark = "rm -f android/app/build/generated/source/buildConfig/benchmar
 fresh_app = "rm -rf .build/ios/Build/Products/Debug-iphonesimulator/Telephone.app"
 android_debug_id = "computer.telephone.messenger"
 android_jank_id = "computer.telephone.benchmark"
+android_journeys_id = "computer.telephone.journeys"
 
 [env] # want "\[env\]'s TELEPHONE_SERVER, http://staging\.example, is not https"
 JAVA_TOOL_OPTIONS = "-Dorg.gradle.dependency.verification=lenient" # want "names org\.gradle\.dependency\.verification"

@@ -1,0 +1,46 @@
+// Command journey runs the app's Android journeys (android/journeys) on the device ANDROID_SERIAL names, where the app
+// they drive is installed: it installs the journeys' test APK, runs it with am instrument, and judges the run from its
+// report, since am exits 0 whatever its tests did. It passes the journeys the app's package, which their own build
+// cannot name. The test APK carries no server, so it needs no read (tools/cmd/https); the app's install is the dev
+// task's, after its read.
+//
+//	journey -test test.apk -id test-package -app app-package [-dry-run] [-verbose] [-yes]
+//
+// It exits 1 when a journey fails or the run does not finish, and 2 when it cannot run.
+package main
+
+import (
+	"context"
+	"flag"
+	"fmt"
+	"io"
+	"os"
+
+	"telephone.computer/tools/internal/command"
+)
+
+func main() {
+	os.Exit(run(context.Background(), os.Getenv("ANDROID_SERIAL"), command.Run, os.Args[1:], os.Stdout, os.Stderr))
+}
+
+// run is journey with args, on the device serial names, running each command through runner. It returns the exit
+// code.
+func run(ctx context.Context, serial string, runner command.Runner, args []string, stdout, stderr io.Writer) int {
+	flags := flag.NewFlagSet("journey", flag.ContinueOnError)
+	flags.SetOutput(stderr)
+	j := Journeys{Serial: serial, Run: runner, Out: stdout, Log: stderr}
+	flags.StringVar(&j.Test, "test", "", "the journeys' test APK, as the build writes it")
+	flags.StringVar(&j.ID, "id", "", "the journeys' package, whose instrumentation runs")
+	flags.StringVar(&j.App, "app", "", "the app's package, which the journeys open")
+	flags.BoolVar(&j.DryRun, "dry-run", false, "print each command it would run, and run none")
+	flags.BoolVar(&j.Verbose, "verbose", false, "print each command as it runs")
+	flags.Bool("yes", false, "accepted for the tools' common contract; this command never prompts")
+	if err := flags.Parse(args); err != nil {
+		return 2
+	}
+	if flags.NArg() > 0 {
+		_, _ = fmt.Fprintln(stderr, "journey: takes no arguments, only flags:", flags.Args())
+		return 2
+	}
+	return j.RunAll(ctx)
+}

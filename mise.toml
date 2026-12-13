@@ -78,6 +78,10 @@ android_debug_id = "computer.telephone.messenger.v3"
 android_benchmark_apk = "android/app/build/outputs/apk/benchmark/app-benchmark.apk"
 android_jank_apk = "android/benchmark/build/outputs/apk/benchmark/benchmark-benchmark.apk"
 android_jank_id = "computer.telephone.benchmark"
+# The journeys' test APK, as dev:android-journey builds it, and their package, android/journeys/build.gradle.kts's
+# namespace, which tools/cmd/journey runs.
+android_journeys_apk = "android/journeys/build/outputs/apk/debug/journeys-debug.apk"
+android_journeys_id = "computer.telephone.journeys"
 # install:iphone signs with the owner's free Personal Team (an Apple Development identity in the login keychain, no
 # secret in the repository), installs on the iPhone the owner named phone in Xcode, and opens the app by its id,
 # ios/project.yml's PRODUCT_BUNDLE_IDENTIFIER. A free profile lasts 7 days, so the task runs again before it ends.
@@ -85,6 +89,8 @@ iphone_team = "98RTH74GX6"
 iphone_name = "phone"
 iphone_id = "computer.telephone.messenger.v3"
 iphone_product = ".build/ios-device/Build/Products/Debug-iphoneos/Telephone.app"
+# The iOS app as dev:ios-journey builds it with its journeys, whose server tools/cmd/https reads.
+ios_journey_product = ".build/ios-journey/Build/Products/Debug-iphonesimulator/Telephone.app/Info.plist"
 # The Simulator every iOS test task runs on.
 ios_simulator = "-simulator 'iPhone 17'"
 
@@ -361,6 +367,46 @@ run = [
   "adb -s $ANDROID_SERIAL exec-in run-as {{vars.android_debug_id}} sh -c 'cat > no_backup/core/core.sqlite' < .build/inbox/core.sqlite",
   # exec-in passes each argument as it is and returns no exit status, so the copy is checked by its size.
   "adb -s $ANDROID_SERIAL shell run-as {{vars.android_debug_id}} sh -c \"'test -s no_backup/core/core.sqlite'\"",
+]
+
+# The app journeys (RFC 9.1, L6) sign in as dev against mise run dev:server, so their build is a dev task's, the one
+# kind that holds the dev sign-in key; the test task seeds the fake inbox into that fresh install and runs them. Neither
+# wipes an app that is there: the seed refuses a core.sqlite, so a device that opened the app needs it uninstalled
+# first. Each fails first when the local server does not answer.
+[tasks."dev:ios-journey"]
+description = "Build the iOS app and its journeys (ios/UITests) for the Simulator against mise run dev:server, read the server the app carries (tools/cmd/https -dev), and install it on the Simulator IOS_SIMULATOR_UDID names, unopened"
+depends = ["build:core:ios", "build:ios:project"]
+env = { TELEPHONE_SERVER = "http://localhost:{{env.DEV_SERVER_PORT}}" }
+run = [
+  "curl -fsS -o /dev/null http://localhost:$DEV_SERVER_PORT/healthz",
+  "rm -f {{vars.ios_journey_product}} && go run ./tools/cmd/seed key server/.dev/dev-sign-in-key && TELEPHONE_DEV_SIGN_IN_KEY=$(cat<server/.dev/dev-sign-in-key) go run ./tools/cmd/heavy xcodebuild build-for-testing -quiet -project ios/Telephone.xcodeproj -scheme Telephone -destination 'generic/platform=iOS Simulator' -derivedDataPath .build/ios-journey TELEPHONE_SERVER=$TELEPHONE_SERVER && go run ./tools/cmd/https -dev {{vars.ios_journey_product}}",
+  "xcrun simctl bootstatus ${IOS_SIMULATOR_UDID:?the Simulator UDID} -b",
+  "xcrun simctl install $IOS_SIMULATOR_UDID .build/ios-journey/Build/Products/Debug-iphonesimulator/Telephone.app",
+]
+
+[tasks."test:ios-journey"]
+description = "Run the iOS app journeys (ios/UITests) on the Simulator IOS_SIMULATOR_UDID names, over a fresh install dev:ios-journey makes and the fake inbox seed:ios-inbox writes into it, against mise run dev:server"
+depends = ["dev:ios-journey"]
+run = [
+  "mise run seed:ios-inbox",
+  "go run ./tools/cmd/heavy xcodebuild test-without-building -xctestrun .build/ios-journey/Build/Products/Telephone_iphonesimulator*.xctestrun -destination id=$IOS_SIMULATOR_UDID -only-testing:Journeys",
+]
+
+[tasks."dev:android-journey"]
+description = "Build the debug Android app and its journeys (android/journeys) against mise run dev:server, read the server the app carries (tools/cmd/https -dev), carry the server's port to the device ANDROID_SERIAL names and install the app there, unopened"
+depends = ["build:core:android"]
+env = { TELEPHONE_SERVER = "http://localhost:{{env.DEV_SERVER_PORT}}" }
+run = [
+  "curl -fsS -o /dev/null http://localhost:$DEV_SERVER_PORT/healthz",
+  "rm -f {{vars.android_debug_product}} {{vars.android_debug_apk}} {{vars.android_journeys_apk}} && go run ./tools/cmd/seed key server/.dev/dev-sign-in-key && TELEPHONE_DEV_SIGN_IN_KEY=$(cat<server/.dev/dev-sign-in-key) go run ./tools/cmd/heavy gradle --no-daemon -p android :app:assembleDebug :journeys:assembleDebug && go run ./tools/cmd/https -dev {{vars.android_debug_product}} && adb -s ${ANDROID_SERIAL:?the device serial} reverse tcp:$DEV_SERVER_PORT tcp:$DEV_SERVER_PORT && adb -s $ANDROID_SERIAL install -r {{vars.android_debug_apk}}",
+]
+
+[tasks."test:android-journey"]
+description = "Run the Android app journeys (android/journeys) on the device ANDROID_SERIAL names, over a fresh install dev:android-journey makes and the fake inbox seed:android-inbox writes into it, against mise run dev:server; tools/cmd/journey installs the journeys and judges their run"
+depends = ["dev:android-journey"]
+run = [
+  "mise run seed:android-inbox",
+  "go run ./tools/cmd/journey -test {{vars.android_journeys_apk}} -id {{vars.android_journeys_id}} -app {{vars.android_debug_id}}",
 ]
 
 # The design system's catalogue boards as images (RFC 9.3): the catalogue app (ios/catalogue.yml) hosts the tests,
