@@ -213,8 +213,6 @@ nonisolated class AccessibilityAuditTests: XCTestCase {
         return tallest
     }
 
-    /// Drags the page by a share of its height on BoardPage's left strip, since a sample's sheet or list can take
-    /// a drag elsewhere.
     /// Moves the page down to the screenful after the screenful-th, each a share of the screen's height on. A board's
     /// page holds its place across the audit's passes (BoardPage's strip). A screen's own scroll view goes back to its
     /// top as the audit tries other text sizes, and has no strip, so it drags from the top as far as every screenful
@@ -245,6 +243,8 @@ nonisolated class AccessibilityAuditTests: XCTestCase {
     /// How many swipes may take a page to its top: a screen's preview is a few screenfuls at most.
     private static let swipesToTop = 5
 
+    /// Drags the page by a share of its height along its left edge, BoardPage's strip on a board, since a sample's
+    /// sheet or list can take a drag elsewhere.
     @MainActor private func scrollDown(_ scroll: XCUIElement, by share: CGFloat) {
         let start = scroll.coordinate(withNormalizedOffset: CGVector(dx: 0.004, dy: 0.5 + share / 2))
         let end = scroll.coordinate(withNormalizedOffset: CGVector(dx: 0.004, dy: 0.5 - share / 2))
