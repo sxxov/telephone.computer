@@ -134,10 +134,6 @@ extension FlowPage where Illustration == EmptyView {
 
 #if DEBUG
     struct FlowPageBoard: BoardSource {
-        /// The room a screen under a navigation bar gives a page on an iPhone 17, which the page fills; a board has no
-        /// screen to fill.
-        private static let screenRoom: CGFloat = 640
-
         var board: Board {
             Board(page: .screen) {
                 Sample("A page with a secondary") {
@@ -185,12 +181,25 @@ extension FlowPage where Illustration == EmptyView {
             }
         }
 
-        /// A page at a screen's height. It is drawn outside a navigation stack, so Skip, which sits in the stack's bar,
-        /// shows on the first screen that offers it rather than here: a stack inside a board gives the page a second
-        /// navigation bar, which the accessibility audit takes for the page's own.
+        /// A page at a screen's height, grown with the text size. It is drawn outside a navigation stack, so Skip,
+        /// which sits in the stack's bar, shows on the first screen that offers it rather than here: a stack inside a
+        /// board gives the page a second navigation bar, which the accessibility audit takes for the page's own.
         private func page(@ViewBuilder _ page: () -> some View) -> some View {
-            page()
-                .frame(height: Self.screenRoom)
+            BoardScreenRoom(page: page())
+        }
+    }
+
+    /// The room a screen under a navigation bar gives a page on an iPhone 17, which the page fills; a board has no
+    /// screen to fill. It grows with the text size: a screen scrolls its words clear of the actions at the largest
+    /// text, and a board, which cannot scroll a sample's own page, shows them clear instead. It grows as a heading
+    /// does, which leaves each sample's words clear of its actions; growing as the body does makes the board too long
+    /// for the accessibility audit to page.
+    private struct BoardScreenRoom<Page: View>: View {
+        @ScaledMetric(relativeTo: Tokens.TextStyle.heading) private var height: CGFloat = 640
+        let page: Page
+
+        var body: some View {
+            page.frame(height: height)
         }
     }
 
