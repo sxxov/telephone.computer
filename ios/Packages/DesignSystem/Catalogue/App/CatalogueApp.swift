@@ -74,10 +74,9 @@ struct CatalogueApp: App {
 /// A board's page: every sample, one under another, under the board's name.
 struct BoardPage: View {
     let board: CatalogueBoard
-    /// Set when the page is shown alone for the accessibility audit: a strip down its left edge, left of every
-    /// sample and hidden from accessibility, scrolls the page down by the length of each drag on it, from where the
-    /// last drag took it and never past its end, since a sample's own sheet or list takes a drag on the page itself,
-    /// the audit moves the page as it tries other text sizes, and a page held past its end never settles.
+    /// Set when the page is shown alone for the accessibility audit: its AuditStrip scrolls the page down by the length
+    /// of each drag on it, from where the last drag took it and never past its end, since the audit moves the page as
+    /// it tries other text sizes, and a page held past its end never settles.
     var audited = false
     @State private var position = ScrollPosition(edge: .top)
     @State private var target: CGFloat = 0
@@ -95,25 +94,16 @@ struct BoardPage: View {
         }
         .overlay(alignment: .leading) {
             if audited {
-                Color.clear
-                    .frame(width: Self.strip)
-                    .contentShape(Rectangle())
-                    .gesture(
-                        DragGesture().onEnded { drag in
-                            target = min(target - drag.translation.height, end)
-                            if target < end {
-                                position.scrollTo(y: target)
-                            } else {
-                                position.scrollTo(edge: .bottom)
-                            }
-                        }
-                    )
-                    .accessibilityHidden(true)
+                AuditStrip { distance in
+                    target = min(target + distance, end)
+                    if target < end {
+                        position.scrollTo(y: target)
+                    } else {
+                        position.scrollTo(edge: .bottom)
+                    }
+                }
             }
         }
         .navigationTitle(board.name)
     }
-
-    /// The width of the audit's strip: the room left of a sample that spans the page.
-    private static let strip: CGFloat = 6
 }
