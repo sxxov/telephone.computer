@@ -31,8 +31,9 @@ nonisolated class AccessibilityAuditTests: XCTestCase {
         ]
     }()
 
-    /// How many screenfuls a page may take: one still scrolling after them fails.
-    private static let screenfuls = 40
+    /// How many screenfuls a page may take: one still scrolling after them fails. FlowPage's board at the largest text
+    /// takes about 55: its samples grow with the text size, and its tallest text keeps each drag short.
+    private static let screenfuls = 60
 
     /// Every page the catalogue holds, by the name the app opens it by, or those AUDIT_PAGES names, comma-separated, to
     /// audit a few again; tools/cmd/accessibility fails a run that left a page out.
@@ -90,12 +91,12 @@ nonisolated class AccessibilityAuditTests: XCTestCase {
         // A page that fits on the screen has nowhere to scroll: its bar says "1 page".
         let fits = !bar.exists || (Int(bar.label.filter(\.isNumber)) ?? 0) <= 1
         // XCTest shows no safe area, and a board page's frame starts under the status bar; the page's scroll bar is
-        // inset by the safe area UIKit gives the page, so its top is the safe area's, and on a screen its bottom is
-        // the top of the screen's bottom bar. Nothing covers a board's page at its foot.
+        // inset by the safe area UIKit gives the page, so its top is the safe area's, and its bottom is where a
+        // screen's bottom bar starts, or where a board's clipped page stops above the home indicator.
         let top = Paging.findTop(
             of: screen, navigationBottom: navigation.exists ? navigation.frame.maxY : nil,
             safeAreaTop: fits ? nil : bar.frame.minY)
-        let bottom = Paging.findBottom(of: screen, safeAreaBottom: fits || board ? nil : bar.frame.maxY)
+        let bottom = Paging.findBottom(of: screen, safeAreaBottom: fits ? nil : bar.frame.maxY)
         let room = bottom - top
         let tallest = fits ? 0 : try Self.measureTallest(scroll, within: room)
         guard let paging = Paging(room: room, tallest: tallest, longest: screen.height * Self.longestDrag) else {

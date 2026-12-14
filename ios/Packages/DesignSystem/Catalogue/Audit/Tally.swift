@@ -1,17 +1,18 @@
 import CoreGraphics
 
-/// A partial view above the room's top (under the navigation bar's blur, or under the status bar on a page with none),
-/// below its bottom (under a screen's bottom bar) or at the screen edge can give a contrast result that depends on
-/// where the page stopped. A cut element gets its turn when the next screenful shows it whole, unless it is taller
-/// than the room. The audit fails if the overlap cannot guarantee that turn. What sits wholly above the room counts on
-/// the first screenful, as the navigation bar's own controls do; what sits wholly below it, on the screen, counts on
-/// the last, as a bottom bar's own controls do, once no page text scrolls under them.
 /// Where a screenful sits in its page: the first, the last, both (a page that fits) or one between.
 nonisolated struct Screenful {
     let isFirst: Bool
     let isLast: Bool
 }
 
+/// A partial view above the room's top (under the navigation bar's blur, or under the status bar on a page with none),
+/// below its bottom (under a screen's bottom bar, or past a board's clipped page) or at the screen edge can give a
+/// contrast result that depends on where the page stopped. A cut element gets its turn when the next screenful shows
+/// it whole, unless it is taller than the room. The audit fails if the overlap cannot guarantee that turn. What sits
+/// wholly above the room counts on the first screenful, as the navigation bar's own controls do; what sits wholly
+/// below it, on the screen, counts on the last, as a bottom bar's own controls do, once no page text scrolls under
+/// them.
 @MainActor final class Tally {
     private struct CountedElement: Hashable {
         let rule: String

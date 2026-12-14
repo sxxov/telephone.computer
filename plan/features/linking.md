@@ -219,18 +219,21 @@ now links a second account by pairing code (6ad3027ed), which the two-account te
       - Text cut there counts where a screenful shows it whole. The bar's own controls count on the last screenful,
         once no page text scrolls under them, as the navigation bar's count on the first.
       - A screen's scroll view goes back to its top as the audit tries other text sizes, so each screenful drags from
-        the top (`audit-probe/scroll-probe-log.txt`). A board's room is unchanged: nothing covers its foot.
+        the top (`audit-probe/scroll-probe-log.txt`).
+      - A board's room ends where its clipped page stops, above the home indicator. FlowPage's board at the largest
+        text had "Get a Nudge" cut there, which the audit took as whole (`audit-probe/nudge-probe-log.txt`).
       - Every screen on main audits as before (`audit-probe/judge3/`).
-    - Seven stay:
-      - Five are the audit misreading the clear-glass secondary: "Not now" (FlowPage's board, all three variants) and
+    - Five stay, waiting on the owner:
+      - They are the audit misreading the clear-glass secondary: "Not now" (FlowPage's board, all three variants) and
         "Get a new code" (Code, light and dark). Their labels measure 16.1:1 to 19.6:1 in the audit's own screenshots
         (`audit-probe/contrast-measured.txt`). The custodian ruled (2026-12-14, under the owner's `*glass` ruling of
         2026-12-04) to keep FlowPageBoard and LinkFlowScreenCode for contrast, and to keep the clear glass (R-4).
-      - That keep is not in lint.yml: this session's permissions refused the edit, so it waits on the owner.
-      - Two are open: "Create a Space" and "Continue" on FlowPage's board at the largest text. Each sample is a fixed
-        640 pt page, so its own text scrolls under its bar, which the board cannot scroll. The ruling names the
-        secondary alone. Asked of the custodian: may FlowPageBoard's whole-view keep hide these too, or should the
-        samples grow with the text size?
+      - That keep is not in lint.yml: this session's permissions refused the edit, and the custodian has asked the
+        owner.
+    - Two more, "Create a Space" and "Continue" on FlowPage's board at the largest text, are fixed in the board. Each
+      sample was a fixed 640 pt page, so its own text scrolled under its bar, which the board cannot scroll. On the
+      custodian's ruling (no whole-view keep) the samples now grow with the text size, as a heading does, and show
+      their words clear of the actions.
   - The code's Copy is local to the phone on iOS (`localOnly`, never Handoff) and marked sensitive on Android 13 and
     later, so no clipboard preview or keyboard suggestion shows it.
   - Copy, mine under NF-6 until the owner words it: Networks "Link a Chat App" and "Pick an app you chat on. Its

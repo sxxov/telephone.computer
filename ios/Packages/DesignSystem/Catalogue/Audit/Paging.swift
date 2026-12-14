@@ -29,9 +29,9 @@ nonisolated struct Paging {
         max(screen.minY, navigationBottom ?? screen.minY, safeAreaTop ?? screen.minY)
     }
 
-    /// Where the room a screenful shows ends: on a screen that scrolls, at the safe area's bottom, below which the
-    /// screen's bottom bar covers what the page draws, so text there counts on the screenful that shows it whole. A
-    /// page that fits, or a board's, which nothing covers at its foot, ends at the screen's, safeAreaBottom nil.
+    /// Where the room a screenful shows ends: on a page that scrolls, at the safe area's bottom, below which a
+    /// screen's bottom bar covers what the page draws, or a board's clipped page stops, so text there counts on the
+    /// screenful that shows it whole. A page that fits is audited as it is shown, safeAreaBottom nil.
     static func findBottom(of screen: CGRect, safeAreaBottom: CGFloat?) -> CGFloat {
         min(screen.maxY, safeAreaBottom ?? screen.maxY)
     }
