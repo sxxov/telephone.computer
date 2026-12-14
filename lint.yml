@@ -555,6 +555,12 @@ accessibility:
       - name: EmptyStateBoard
         path: ios/Packages/DesignSystem/Sources/DesignSystem/Feedback/EmptyState.swift
         why: *glass
+      - name: FlowPageBoard
+        path: ios/Packages/DesignSystem/Sources/DesignSystem/Flow/FlowPage.swift
+        why: *glass
+      - name: LinkFlowScreenCode
+        path: ios/Packages/Features/Linking/LinkFlowScreen.swift
+        why: *glass
       - name: SuggestionGroupBoard
         path: ios/Packages/DesignSystem/Sources/DesignSystem/Conversation/SuggestionGroup.swift
         why: the second suggestion fades into its group, which opens the reply sheet, and its words fade with it, as

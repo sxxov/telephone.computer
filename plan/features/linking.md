@@ -225,13 +225,13 @@ now links a second account by pairing code (6ad3027ed), which the two-account te
         (`audit-probe/nudge-probe-log.txt`). Ending a board's room at that clip instead moved every board's stops, and
         ChatListRow's and Callout's contrast pass then ran out of time (`audit-probe/judge11/`).
       - Every screen on main audits as before (`audit-probe/judge3/`).
-    - Five stay, waiting on the owner:
+    - Five are kept in lint.yml, for contrast under `*glass`:
       - They are the audit misreading the clear-glass secondary: "Not now" (FlowPage's board, all three variants) and
         "Get a new code" (Code, light and dark). Their labels measure 16.1:1 to 19.6:1 in the audit's own screenshots
-        (`audit-probe/contrast-measured.txt`). The custodian ruled (2026-12-14, under the owner's `*glass` ruling of
-        2026-12-04) to keep FlowPageBoard and LinkFlowScreenCode for contrast, and to keep the clear glass (R-4).
-      - That keep is not in lint.yml: this session's permissions refused the edit, and the custodian has asked the
-        owner.
+        (`audit-probe/contrast-measured.txt`). The clear glass stays (R-4).
+      - The owner granted the keep on 2026-12-14 ("agents may make that edit"), for FlowPageBoard and
+        LinkFlowScreenCode. A keep holds a whole view for its rule, so any later contrast finding in either is held
+        too.
     - Two more, "Create a Space" and "Continue" on FlowPage's board at the largest text, are fixed in the board. Each
       sample was a fixed 640 pt page, so its own text scrolled under its bar, which the board cannot scroll. On the
       custodian's ruling (no whole-view keep) the samples now grow with the text size, as a heading does, and show
