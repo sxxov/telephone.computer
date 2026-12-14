@@ -63,7 +63,7 @@ struct CatalogueApp: App {
                 BoardPage(board: board, audited: true).clipped().ignoresSafeArea(.container, edges: .bottom)
                     .telephoneTheme())
         } else if let screen = CatalogueScreen.all.first(where: { $0.id == name }) {
-            page = screen.view
+            page = AnyView(AuditedScreen(screen: screen.view))
         } else {
             preconditionFailure("The launch names no board or screen the catalogue holds")
         }

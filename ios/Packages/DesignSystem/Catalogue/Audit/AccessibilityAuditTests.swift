@@ -117,7 +117,7 @@ nonisolated class AccessibilityAuditTests: XCTestCase {
             if down >= 100 {
                 return AuditRun(tally: tally, screenfuls: screenful, sightings: sightings)
             }
-            try turnPage(scroll, bar: bar, board: board, past: screenful, by: paging.drag / screen.height)
+            scrollDown(board ? scroll : app.windows.firstMatch, by: paging.drag / screen.height)
             let now = Self.readPercent(bar)
             way.append(now)
             if now <= down {
@@ -213,41 +213,15 @@ nonisolated class AccessibilityAuditTests: XCTestCase {
         return tallest
     }
 
-    /// Moves the page down to the screenful after the screenful-th, each a share of the screen's height on. A board's
-    /// page holds its place across the audit's passes (BoardPage's strip). A screen's own scroll view goes back to its
-    /// top as the audit tries other text sizes, and has no strip, so it drags from the top as far as every screenful
-    /// so far.
-    @MainActor private func turnPage(
-        _ scroll: XCUIElement, bar: XCUIElement, board: Bool, past screenful: Int, by share: CGFloat
-    ) throws {
-        guard !board else {
-            scrollDown(scroll, by: share)
-            return
-        }
-        try scrollToTop(scroll, bar: bar)
-        for _ in 1...screenful {
-            scrollDown(scroll, by: share)
-        }
-    }
-
-    /// Swipes the page back to its top, as far as its scroll bar says.
-    @MainActor private func scrollToTop(_ scroll: XCUIElement, bar: XCUIElement) throws {
-        for _ in 1...Self.swipesToTop where Self.readPercent(bar) > 0 {
-            scroll.swipeDown(velocity: .fast)
-        }
-        guard Self.readPercent(bar) == 0 else {
-            throw AuditError.notAtTop(Self.readPercent(bar))
-        }
-    }
-
-    /// How many swipes may take a page to its top: a screen's preview is a few screenfuls at most.
-    private static let swipesToTop = 5
-
-    /// Drags the page by a share of its height along its left edge, BoardPage's strip on a board, since a sample's
-    /// sheet or list can take a drag elsewhere.
-    @MainActor private func scrollDown(_ scroll: XCUIElement, by share: CGFloat) {
-        let start = scroll.coordinate(withNormalizedOffset: CGVector(dx: 0.004, dy: 0.5 + share / 2))
-        let end = scroll.coordinate(withNormalizedOffset: CGVector(dx: 0.004, dy: 0.5 - share / 2))
+    /// Drags the page down by a share of its height on its AuditStrip, which moves it to an exact stop and holds it
+    /// there across the audit's passes, so every run audits the same frames. A drag's own scrolling stops a point or
+    /// two either way from run to run, and Xcode's contrast audit hangs at some stops: NetworksScreen.WhatsApp at the
+    /// largest text, its subtitle's frame starting at y 5.7 under the status bar, failed with "Audit failed to complete
+    /// in time" on 13 of 13 visits and passed on all 47 visits 2 pt either side of it (2026-12-14). Why that offset
+    /// hangs is unknown.
+    @MainActor private func scrollDown(_ page: XCUIElement, by share: CGFloat) {
+        let start = page.coordinate(withNormalizedOffset: CGVector(dx: 0.004, dy: 0.5 + share / 2))
+        let end = page.coordinate(withNormalizedOffset: CGVector(dx: 0.004, dy: 0.5 - share / 2))
         start.press(forDuration: 0.05, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.1)
     }
 
@@ -284,7 +258,6 @@ enum AuditError: LocalizedError {
     case noScreen
     case noElementIdentity
     case tooTall(CGFloat)
-    case notAtTop(Int)
 
     var errorDescription: String? {
         switch self {
@@ -293,7 +266,6 @@ enum AuditError: LocalizedError {
         case .noScreen: "The test runner has no window scene to read the screen's size from"
         case .noElementIdentity: "XCTest did not expose the audit element's identity in its query diagnostics"
         case .tooTall(let height): "An element \(Int(height)) pt tall leaves no room to page"
-        case .notAtTop(let percent): "The page stayed \(percent)% down after swiping to its top"
         }
     }
 }
