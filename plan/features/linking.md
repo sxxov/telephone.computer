@@ -220,8 +220,10 @@ now links a second account by pairing code (6ad3027ed), which the two-account te
         once no page text scrolls under them, as the navigation bar's count on the first.
       - A screen's scroll view goes back to its top as the audit tries other text sizes, so each screenful drags from
         the top (`audit-probe/scroll-probe-log.txt`).
-      - A board's room ends where its clipped page stops, above the home indicator. FlowPage's board at the largest
-        text had "Get a Nudge" cut there, which the audit took as whole (`audit-probe/nudge-probe-log.txt`).
+      - A board opened alone runs to the screen's foot, as the audit measures it. Its page was clipped above the home
+        indicator, so at the largest text FlowPage's board had "Get a Nudge" cut there, which the audit took as whole
+        (`audit-probe/nudge-probe-log.txt`). Ending a board's room at that clip instead moved every board's stops, and
+        ChatListRow's and Callout's contrast pass then ran out of time (`audit-probe/judge11/`).
       - Every screen on main audits as before (`audit-probe/judge3/`).
     - Five stay, waiting on the owner:
       - They are the audit misreading the clear-glass secondary: "Not now" (FlowPage's board, all three variants) and

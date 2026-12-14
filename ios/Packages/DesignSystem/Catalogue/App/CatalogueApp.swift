@@ -56,8 +56,12 @@ struct CatalogueApp: App {
         let page: AnyView
         if let board = Catalogue.boards.first(where: { $0.name == name }) {
             // Contrast can stall on text under the catalogue's navigation chrome. A board opened on its own needs
-            // no navigation, and clipping the viewport keeps its contents clear of the status bar.
-            page = AnyView(BoardPage(board: board, audited: true).clipped().telephoneTheme())
+            // no navigation, and clipping the viewport keeps its contents clear of the status bar. The clip runs to the
+            // screen's foot, as the audit measures a board: clipped above the home indicator, text there is cut while
+            // the audit takes it as whole.
+            page = AnyView(
+                BoardPage(board: board, audited: true).clipped().ignoresSafeArea(.container, edges: .bottom)
+                    .telephoneTheme())
         } else if let screen = CatalogueScreen.all.first(where: { $0.id == name }) {
             page = screen.view
         } else {
