@@ -34,6 +34,7 @@ import (
 
 	"telephone.computer/server/api/gen/api/v1/apiv1server"
 	"telephone.computer/server/authz"
+	"telephone.computer/server/bundle"
 	"telephone.computer/server/identity/session"
 	"telephone.computer/server/ingest"
 	"telephone.computer/server/llm"
@@ -45,7 +46,6 @@ import (
 	"telephone.computer/shared/database"
 	apiv1 "telephone.computer/shared/gen/api/v1"
 	"telephone.computer/shared/logging"
-	"telephone.computer/shared/sensitive"
 	"telephone.computer/shared/window"
 )
 
@@ -145,7 +145,7 @@ func (s *Service) UploadWindow(ctx context.Context, req apiv1server.UploadWindow
 		return nil, err
 	}
 	if committed > 0 {
-		ids := listMessageIDs(convertMessages(req.Messages))
+		ids := listMessageIDs(bundle.ConvertMessages(req.Messages))
 		o, found, err := s.readUserReceipt(ctx, user, req.ChatKey, req.WindowKey, ids)
 		if err == nil && found {
 			o.summary.Replyable, err = s.readReplyable(ctx, suggest.Chat{Owner: user, Key: req.ChatKey}, ids)
@@ -357,25 +357,10 @@ type work struct {
 // buildWork returns the upload as its run reads it, for user: the boundary's one copy of the generated request, since
 // the content path holds no generated code.
 func buildWork(user string, req apiv1server.UploadWindowRequest) work {
-	w := ingest.Window{Tenant: user, Key: req.WindowKey, ChatKey: req.ChatKey, Messages: convertMessages(req.Messages),
-		Context: convertMessages(req.Context), Names: map[string]sensitive.Text{}, Self: req.Self}
-	for _, p := range req.Participants {
-		w.Names[p.Id] = p.Name
-	}
+	w := ingest.Window{Tenant: user, Key: req.WindowKey, ChatKey: req.ChatKey,
+		Messages: bundle.ConvertMessages(req.Messages), Context: bundle.ConvertMessages(req.Context),
+		Names: bundle.MapNames(req.Participants), Self: req.Self}
 	return work{Window: w, kind: req.Kind}
-}
-
-func convertMessages(in []apiv1server.WindowMessage) []ingest.Message {
-	out := make([]ingest.Message, len(in))
-	for i, m := range in {
-		out[i] = ingest.Message{ID: m.Id, Revision: m.Revision, SentAt: m.SentAt, Sender: m.Sender, ReplyTo: m.ReplyTo}
-		for _, part := range m.Parts {
-			out[i].Parts = append(out[i].Parts, ingest.Part{Text: part.Text, Media: ingest.Media{
-				Type: part.Media.Type, Bytes: part.Media.Data, Seconds: part.Media.Seconds,
-			}})
-		}
-	}
-	return out
 }
 
 func listMessageIDs(messages []ingest.Message) []string {
