@@ -75,7 +75,8 @@ func seedBigSpace(b *testing.B, f *database.File) {
 		if err != nil {
 			return err
 		}
-		wrote, err := suggest.Put(ctx, tx, "user-000", suggest.Entry{Key: k, Generation: time.UnixMilli(1),
+		wrote, err := suggest.Put(ctx, tx, "user-000", suggest.Entry{Key: k,
+			TargetChat: suggest.Chat{Owner: "user-000", Key: k.Target.Canonical}, Generation: time.UnixMilli(1),
 			Epochs: epochs, Dependencies: deps, Options: []suggest.Option{{Text: "yes"}}}, time.UnixMilli(2))
 		if err == nil && !wrote {
 			b.Fatal("the row was not written")

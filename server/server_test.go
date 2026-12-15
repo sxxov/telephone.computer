@@ -117,7 +117,7 @@ var (
 func buildLeftEntry(epochs suggest.Epochs) suggest.Entry {
 	memory := suggest.Dependency{Chat: leftChat, Memory: "memory-left"}
 	return suggest.Entry{Key: suggest.Key{Space: leftSpace, Target: suggest.Target{Canonical: leftChat.Key,
-		Message: "m1"}, Model: "m", Prompt: "p"}, Generation: time.UnixMilli(1), Epochs: epochs,
+		Message: "m1"}, Model: "m", Prompt: "p"}, TargetChat: leftChat, Generation: time.UnixMilli(1), Epochs: epochs,
 		Dependencies: []suggest.Dependency{memory},
 		Options:      []suggest.Option{{Text: "left", Memories: []suggest.Dependency{memory}}}}
 }

@@ -10,18 +10,39 @@ import (
 	"strings"
 )
 
+const addChat = `-- name: AddChat :exec
+INSERT INTO suggestion_chats (cache_id, owner_id, chat_key, chat_epoch)
+VALUES (?1, ?2, ?3, ?4)
+`
+
+type AddChatParams struct {
+	CacheID   int64
+	OwnerID   string
+	ChatKey   string
+	ChatEpoch int64
+}
+
+func (q *Queries) AddChat(ctx context.Context, arg AddChatParams) error {
+	_, err := q.db.ExecContext(ctx, addChat,
+		arg.CacheID,
+		arg.OwnerID,
+		arg.ChatKey,
+		arg.ChatEpoch,
+	)
+	return err
+}
+
 const addDependency = `-- name: AddDependency :exec
-INSERT INTO suggestion_dependencies (cache_id, owner_id, chat_key, memory_id, chat_epoch)
-VALUES (?1, ?2, ?3, ?4, ?5)
+INSERT INTO suggestion_dependencies (cache_id, owner_id, chat_key, memory_id)
+VALUES (?1, ?2, ?3, ?4)
 ON CONFLICT (cache_id, owner_id, chat_key, memory_id) DO NOTHING
 `
 
 type AddDependencyParams struct {
-	CacheID   int64
-	OwnerID   string
-	ChatKey   string
-	MemoryID  string
-	ChatEpoch int64
+	CacheID  int64
+	OwnerID  string
+	ChatKey  string
+	MemoryID string
 }
 
 func (q *Queries) AddDependency(ctx context.Context, arg AddDependencyParams) error {
@@ -30,7 +51,6 @@ func (q *Queries) AddDependency(ctx context.Context, arg AddDependencyParams) er
 		arg.OwnerID,
 		arg.ChatKey,
 		arg.MemoryID,
-		arg.ChatEpoch,
 	)
 	return err
 }
@@ -158,7 +178,7 @@ func (q *Queries) BeginTarget(ctx context.Context, arg BeginTargetParams) error 
 
 const dropChatRows = `-- name: DropChatRows :many
 DELETE FROM suggestion_cache
-WHERE id IN (SELECT cache_id FROM suggestion_dependencies WHERE owner_id = ?1 AND chat_key = ?2)
+WHERE id IN (SELECT cache_id FROM suggestion_chats WHERE owner_id = ?1 AND chat_key = ?2)
 RETURNING space_id
 `
 
@@ -167,8 +187,8 @@ type DropChatRowsParams struct {
 	ChatKey string
 }
 
-// Deletes every row depending on a chat, with its dependencies, options and their memories, returning each row's
-// Space.
+// Deletes every row depending on a chat, as the asker's or as a memory's, with its chats, dependencies, options and
+// their memories, returning each row's Space.
 func (q *Queries) DropChatRows(ctx context.Context, arg DropChatRowsParams) ([]string, error) {
 	rows, err := q.db.QueryContext(ctx, dropChatRows, arg.OwnerID, arg.ChatKey)
 	if err != nil {
@@ -196,7 +216,7 @@ const dropRow = `-- name: DropRow :exec
 DELETE FROM suggestion_cache WHERE id = ?1
 `
 
-// Deletes a row, with its dependencies, its options and their memories.
+// Deletes a row, with its chats, its dependencies, its options and their memories.
 func (q *Queries) DropRow(ctx context.Context, id int64) error {
 	_, err := q.db.ExecContext(ctx, dropRow, id)
 	return err
@@ -205,7 +225,7 @@ func (q *Queries) DropRow(ctx context.Context, id int64) error {
 const dropSpaceChatRows = `-- name: DropSpaceChatRows :exec
 DELETE FROM suggestion_cache
 WHERE space_id = ?1
-  AND id IN (SELECT cache_id FROM suggestion_dependencies WHERE owner_id = ?2 AND chat_key = ?3)
+  AND id IN (SELECT cache_id FROM suggestion_chats WHERE owner_id = ?2 AND chat_key = ?3)
 `
 
 type DropSpaceChatRowsParams struct {
@@ -214,8 +234,8 @@ type DropSpaceChatRowsParams struct {
 	ChatKey string
 }
 
-// Deletes a Space's rows depending on an owner's chat, with their dependencies, options and their memories. It moves
-// no epoch and no count: the rows of every other Space stand.
+// Deletes a Space's rows depending on an owner's chat, with their chats, dependencies, options and their memories. It
+// moves no epoch and no count: the rows of every other Space stand.
 func (q *Queries) DropSpaceChatRows(ctx context.Context, arg DropSpaceChatRowsParams) error {
 	_, err := q.db.ExecContext(ctx, dropSpaceChatRows, arg.SpaceID, arg.OwnerID, arg.ChatKey)
 	return err
@@ -290,8 +310,8 @@ const expire = `-- name: Expire :execrows
 DELETE FROM suggestion_cache WHERE written_at < ?1
 `
 
-// Deletes every row written before an instant, with its dependencies and options: what a restore that began then
-// brought back.
+// Deletes every row written before an instant, with its chats, dependencies and options: what a restore that began
+// then brought back.
 func (q *Queries) Expire(ctx context.Context, before int64) (int64, error) {
 	result, err := q.db.ExecContext(ctx, expire, before)
 	if err != nil {
@@ -449,7 +469,7 @@ func (q *Queries) ListCopies(ctx context.Context, canonicalID string) ([]ListCop
 }
 
 const listDependencyChats = `-- name: ListDependencyChats :many
-SELECT DISTINCT owner_id, chat_key FROM suggestion_dependencies WHERE cache_id = ?1 ORDER BY owner_id, chat_key
+SELECT owner_id, chat_key FROM suggestion_chats WHERE cache_id = ?1 ORDER BY owner_id, chat_key
 `
 
 type ListDependencyChatsRow struct {
@@ -457,7 +477,8 @@ type ListDependencyChatsRow struct {
 	ChatKey string
 }
 
-// The chats, by owner and key, a row's options came from, each once: what its reader must still be shared.
+// The chats, by owner and key, a row depends on, each once: the asker's, and each a memory it was shown came from.
+// What its reader must still be shared.
 func (q *Queries) ListDependencyChats(ctx context.Context, cacheID int64) ([]ListDependencyChatsRow, error) {
 	rows, err := q.db.QueryContext(ctx, listDependencyChats, cacheID)
 	if err != nil {
@@ -715,7 +736,7 @@ func (q *Queries) ListReplyable(ctx context.Context, arg ListReplyableParams) ([
 }
 
 const listSpaceDependencyChats = `-- name: ListSpaceDependencyChats :many
-SELECT DISTINCT d.chat_key FROM suggestion_dependencies AS d
+SELECT DISTINCT d.chat_key FROM suggestion_chats AS d
 JOIN suggestion_cache AS c ON c.id = d.cache_id
 WHERE c.space_id = ?1 AND d.owner_id = ?2
 ORDER BY d.chat_key
@@ -726,7 +747,7 @@ type ListSpaceDependencyChatsParams struct {
 	OwnerID string
 }
 
-// The chats of an owner's that a Space's rows came from, each once: what a revocation of that owner's sharing there
+// The chats of an owner's that a Space's rows depend on, each once: what a revocation of that owner's sharing there
 // asks authz about.
 func (q *Queries) ListSpaceDependencyChats(ctx context.Context, arg ListSpaceDependencyChatsParams) ([]string, error) {
 	rows, err := q.db.QueryContext(ctx, listSpaceDependencyChats, arg.SpaceID, arg.OwnerID)
@@ -795,7 +816,7 @@ WHERE c.space_id = ?1 AND c.canonical_id = ?2 AND c.message_id = ?3
   AND c.model = ?4 AND c.prompt = ?5
   AND c.target_rev = coalesce((SELECT t.rev FROM target_revs AS t
     WHERE t.canonical_id = c.canonical_id AND t.message_id = c.message_id), 0)
-  AND NOT EXISTS (SELECT 1 FROM suggestion_dependencies AS d
+  AND NOT EXISTS (SELECT 1 FROM suggestion_chats AS d
     LEFT JOIN chat_epochs AS e ON e.owner_id = d.owner_id AND e.chat_key = d.chat_key
     WHERE d.cache_id = c.id AND d.chat_epoch != coalesce(e.epoch, 0))
 `
@@ -808,8 +829,9 @@ type ListValidRowParams struct {
 	Prompt      string
 }
 
-// A key's row while its epochs hold (RFC 7.6): the target's rev and the epoch of every chat it depends on are those it
-// recorded. One query of control.db, with no tenant reads; whether the reader is granted its chats is authz's.
+// A key's row while its epochs hold (RFC 7.6): the target's rev and the epoch of every chat it depends on, the asker's
+// and each memory's, are those it recorded. One query of control.db, with no tenant reads; whether the reader is
+// granted its chats is authz's.
 func (q *Queries) ListValidRow(ctx context.Context, arg ListValidRowParams) ([]int64, error) {
 	rows, err := q.db.QueryContext(ctx, listValidRow,
 		arg.SpaceID,

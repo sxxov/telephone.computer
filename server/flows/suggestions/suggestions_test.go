@@ -149,7 +149,7 @@ func TestAGroupMessageHasOneReplyTargetForEveryMember(t *testing.T) {
 	if keys[0] != keys[1] {
 		t.Fatalf("Ana's copy keys %v and Ben's %v; want one key", keys[0], keys[1])
 	}
-	putOption(t, control, ana.id, keys[0])
+	putOption(t, control, ana, keys[0])
 	if err := control.Read(t.Context(), func(tx *sql.Tx) error {
 		options, ok, err := suggest.Find(t.Context(), tx, ben.id, keys[1])
 		if err == nil && (!ok || len(options) != 1) {
@@ -188,15 +188,18 @@ func joinSpace(t *testing.T, owner, other member) {
 	}
 }
 
-// putOption writes one option for k as actor, as a generation that read the epochs as they stand would.
-func putOption(t *testing.T, control *database.File, actor string, k suggest.Key) {
+// putOption writes one option for k as m, asked from m's copy of the group, as a generation that read the epochs as
+// they stand would.
+func putOption(t *testing.T, control *database.File, m member, k suggest.Key) {
+	asked := suggest.Chat{Owner: m.id, Key: m.chat}
 	if err := control.Write(t.Context(), func(tx *sql.Tx) error {
-		epochs, err := suggest.ReadEpochs(t.Context(), tx, k.Target, nil)
+		epochs, err := suggest.ReadEpochs(t.Context(), tx, k.Target, map[string][]string{m.id: {m.chat}})
 		if err != nil {
 			return err
 		}
-		wrote, err := suggest.Put(t.Context(), tx, actor, suggest.Entry{Key: k, Generation: time.UnixMilli(1),
-			Epochs: epochs, Options: []suggest.Option{{Text: "Saturday works"}}}, time.UnixMilli(2))
+		wrote, err := suggest.Put(t.Context(), tx, m.id, suggest.Entry{Key: k, TargetChat: asked,
+			Generation: time.UnixMilli(1), Epochs: epochs, Options: []suggest.Option{{Text: "Saturday works"}}},
+			time.UnixMilli(2))
 		if err == nil && !wrote {
 			t.Error("the option was not written")
 		}
@@ -233,11 +236,13 @@ func TestAnUnassignRingsEachMembersDevicesOnce(t *testing.T) {
 	k := readKeys(t, control, ana)[0]
 	memory := suggest.Dependency{Chat: suggest.Chat{Owner: ben.id, Key: ben.chat}, Memory: "ben-picnic"}
 	if err := control.Write(t.Context(), func(tx *sql.Tx) error {
-		epochs, err := suggest.ReadEpochs(t.Context(), tx, k.Target, map[string][]string{ben.id: {ben.chat}})
+		epochs, err := suggest.ReadEpochs(t.Context(), tx, k.Target,
+			map[string][]string{ben.id: {ben.chat}, ana.id: {ana.chat}})
 		if err != nil {
 			return err
 		}
-		wrote, err := suggest.Put(t.Context(), tx, ana.id, suggest.Entry{Key: k, Generation: time.UnixMilli(1),
+		wrote, err := suggest.Put(t.Context(), tx, ana.id, suggest.Entry{Key: k,
+			TargetChat: suggest.Chat{Owner: ana.id, Key: ana.chat}, Generation: time.UnixMilli(1),
 			Epochs: epochs, Dependencies: []suggest.Dependency{memory},
 			Options: []suggest.Option{{Text: "Saturday works", Memories: []suggest.Dependency{memory}}}},
 			time.UnixMilli(2))

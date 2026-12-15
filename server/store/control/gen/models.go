@@ -181,12 +181,18 @@ type SuggestionCache struct {
 	WrittenAt   int64
 }
 
-type SuggestionDependency struct {
+type SuggestionChat struct {
 	CacheID   int64
 	OwnerID   string
 	ChatKey   string
-	MemoryID  string
 	ChatEpoch int64
+}
+
+type SuggestionDependency struct {
+	CacheID  int64
+	OwnerID  string
+	ChatKey  string
+	MemoryID string
 }
 
 type SuggestionOption struct {

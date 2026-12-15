@@ -92,8 +92,8 @@ func newSharing(t *testing.T, selectAll bool) *sharing {
 	return sh
 }
 
-// put writes, as ana, the Space's row for message of group, from a memory of owner's chat, at the epochs as they stand,
-// and reports whether it wrote, failing t on an error.
+// put writes, as ana, the Space's row for message of group, asked from her copy of it, chatA, from a memory of owner's
+// chat, at the epochs as they stand, and reports whether it wrote, failing t on an error.
 func (sh *sharing) put(t *testing.T, message, owner, chat string) bool {
 	wrote, err := sh.write(t.Context(), message, owner, chat)
 	if err != nil {
@@ -105,9 +105,10 @@ func (sh *sharing) put(t *testing.T, message, owner, chat string) bool {
 // write is put returning its error, for a goroutine other than the test's, which must not call t.Fatal.
 func (sh *sharing) write(ctx context.Context, message, owner, chat string) (bool, error) {
 	memory := suggest.Dependency{Chat: suggest.Chat{Owner: owner, Key: chat}, Memory: "memory-" + message}
+	asked := suggest.Chat{Owner: "ana", Key: chatA}
 	entry := suggest.Entry{Key: suggest.Key{Space: space, Target: suggest.Target{Canonical: group, Message: message},
-		Model: "m", Prompt: "p"}, Generation: time.UnixMilli(1),
-		Epochs:       suggest.Epochs{Chats: map[suggest.Chat]int64{memory.Chat: 0}},
+		Model: "m", Prompt: "p"}, TargetChat: asked, Generation: time.UnixMilli(1),
+		Epochs:       suggest.Epochs{Chats: map[suggest.Chat]int64{memory.Chat: 0, asked: 0}},
 		Dependencies: []suggest.Dependency{memory},
 		Options:      []suggest.Option{{Text: "option", Memories: []suggest.Dependency{memory}}}}
 	var wrote bool

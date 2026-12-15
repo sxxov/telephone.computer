@@ -1124,7 +1124,8 @@ Coverage is reported (NF-11).
 
 **The suggestion cache** stays group-common (C42, C104).
 - **Rows.** Rows in `control.db` are keyed `(space, target, model_rev, prompt_rev)`. Each row records:
-  - its dependencies, as (tenant, chat, memory);
+  - its dependencies: the chat its target was read from, as the asker's (tenant, chat), and each memory the
+    generation was shown, as (tenant, chat, memory);
   - the `chat_epoch` of every dependency chat;
   - the target's `target_rev`;
   - the producing generation id (an upsert keeps the newer one).

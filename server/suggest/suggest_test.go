@@ -71,9 +71,10 @@ var searched = suggest.Epochs{Chats: map[suggest.Chat]int64{anas: 0, bobs: 0}}
 // picnic is the memory of bob's chat every option cites.
 var picnic = suggest.Dependency{Chat: bobs, Memory: "b-picnic"}
 
-// buildEntry is a generation's write of one option, begun at began, from a memory of bob's chat.
+// buildEntry is a generation's write of one option, begun at began, asked from ana's copy of the group, from a memory
+// of bob's chat.
 func buildEntry(text string, began int64, epochs suggest.Epochs) suggest.Entry {
-	return suggest.Entry{Key: key, Generation: time.UnixMilli(began), Epochs: epochs,
+	return suggest.Entry{Key: key, TargetChat: anas, Generation: time.UnixMilli(began), Epochs: epochs,
 		Dependencies: []suggest.Dependency{picnic},
 		Options:      []suggest.Option{{Text: text, Memories: []suggest.Dependency{picnic}}}}
 }
@@ -446,4 +447,101 @@ func TestALapsedSpacesRowIsRefusedFromItsEnd(t *testing.T) {
 			t.Error("a Put after the end wrote")
 		}
 	})
+}
+
+// buildAskedEntry is a generation's write of one option, asked from bob's copy of the group, whose answer showed no
+// memory: the row depends on bob's chat alone, the one its target and bundle were read from.
+func buildAskedEntry(epochs suggest.Epochs) suggest.Entry {
+	return suggest.Entry{Key: key, TargetChat: bobs, Generation: time.UnixMilli(1), Epochs: epochs,
+		Options: []suggest.Option{{Text: "yes"}}}
+}
+
+// A row depends on the chat its target was read from as on a memory's chat, though its answer showed no memory: once
+// that chat is unassigned the next Find misses, an invalidation of it (a delete of a message the options were written
+// from) makes the row stale and its finish deletes the row, and a revocation of it deletes the row.
+func TestARowDependsOnTheChatItsTargetWasReadFrom(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		change func(t *testing.T, f *database.File)
+		want   []string
+		rows   int
+	}{
+		"as written": {nil, []string{"yes"}, 1},
+		"once its chat is unassigned": {func(t *testing.T, f *database.File) { writeControl(t, f, unassignBobs) },
+			nil, 1},
+		"once its chat is invalidated": {func(t *testing.T, f *database.File) {
+			invalidate(t, f, suggest.Invalidation{Chat: bobs, Memories: true})
+		}, nil, 0},
+		"once its chat's sharing is revoked": {func(t *testing.T, f *database.File) {
+			writeControl(t, f, func(tx *sql.Tx) error {
+				if err := unassignBobs(tx); err != nil {
+					return err
+				}
+				return suggest.ForgetUnshared(t.Context(), tx, family, bobs.Owner)
+			})
+		}, nil, 0},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			f := control.Open(t)
+			addFamily(t, f)
+			register(t, f, map[suggest.Chat]string{anas: group, bobs: group})
+			markTarget(t, f)
+			if !put(t, f, buildAskedEntry(readEpochs(t, f, key))) {
+				t.Fatal("the row was not written")
+			}
+			if tc.change != nil {
+				tc.change(t, f)
+			}
+			if got := findAs(t, f, member, key); !slices.Equal(got, tc.want) {
+				t.Errorf("ana finds %q; want %q", got, tc.want)
+			}
+			if n := countRows(t, f); n != tc.rows {
+				t.Errorf("the cache holds %d rows; want %d", n, tc.rows)
+			}
+		})
+	}
+}
+
+// A Put writes nothing once the chat its target was read from is unassigned or its epoch moved after the read, though
+// its answer showed no memory, and fails with no such chat.
+func TestAPutChecksTheChatItsTargetWasReadFrom(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		change  func(t *testing.T, f *database.File)
+		noChat  bool
+		failing bool
+	}{
+		"its chat unassigned after the read": {change: func(t *testing.T, f *database.File) {
+			writeControl(t, f, unassignBobs)
+		}},
+		"its chat invalidated after the read": {change: func(t *testing.T, f *database.File) {
+			invalidate(t, f, suggest.Invalidation{Chat: bobs, Memories: true})
+		}},
+		"no chat named": {noChat: true, failing: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			f := control.Open(t)
+			addFamily(t, f)
+			register(t, f, map[suggest.Chat]string{anas: group, bobs: group})
+			markTarget(t, f)
+			entry := buildAskedEntry(readEpochs(t, f, key))
+			if tc.noChat {
+				entry.TargetChat = suggest.Chat{}
+			}
+			if tc.change != nil {
+				tc.change(t, f)
+			}
+			var wrote bool
+			err := f.Write(t.Context(), func(tx *sql.Tx) (err error) {
+				wrote, err = suggest.Put(t.Context(), tx, member, entry, time.UnixMilli(10))
+				return err
+			})
+			if wrote || (err != nil) != tc.failing || countRows(t, f) != 0 {
+				t.Errorf("Put wrote %v, %v, leaving %d rows; want nothing written, failing %v", wrote, err,
+					countRows(t, f), tc.failing)
+			}
+		})
+	}
 }

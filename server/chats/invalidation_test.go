@@ -56,11 +56,12 @@ func (h *host) markTarget(t testing.TB) {
 	}
 }
 
-// put writes a row of the test Space's for target, from a memory of the test user's chat from, generated at generation
-// and conditional on epochs, and reports whether it wrote.
+// put writes a row of the test Space's for target, asked from and with a memory of the test user's chat from, so it
+// depends on that chat alone, generated at generation and conditional on epochs, and reports whether it wrote.
 func (h *host) put(t testing.TB, from string, generation int64, epochs suggest.Epochs) bool {
 	memory := suggest.Dependency{Chat: suggest.Chat{Owner: user, Key: from}, Memory: "memory"}
 	entry := suggest.Entry{Key: suggest.Key{Space: space, Target: target, Model: "m", Prompt: "p"},
+		TargetChat: memory.Chat,
 		Generation: time.UnixMilli(generation), Epochs: epochs, Dependencies: []suggest.Dependency{memory},
 		Options: []suggest.Option{{Text: "option", Memories: []suggest.Dependency{memory}}}}
 	var wrote bool

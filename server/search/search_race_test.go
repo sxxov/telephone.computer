@@ -47,7 +47,7 @@ func TestAGenerationStartingDuringAMemoryDeleteCannotCacheIt(t *testing.T) {
 	}
 	citation := suggest.Dependency{Chat: bobs, Memory: "b-picnic"}
 	entry := suggest.Entry{Key: suggest.Key{Space: query.Space, Target: query.Target, Model: "m", Prompt: "p"},
-		Generation: time.Now(), Epochs: found.Epochs, Dependencies: []suggest.Dependency{citation},
+		TargetChat: anas, Generation: time.Now(), Epochs: found.Epochs, Dependencies: []suggest.Dependency{citation},
 		Options: []suggest.Option{{Text: "A synthetic option", Memories: []suggest.Dependency{citation}}}}
 	put := func() (wrote bool) {
 		if err := file.Write(ctx, func(tx *sql.Tx) (err error) {

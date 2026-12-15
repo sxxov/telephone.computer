@@ -44,10 +44,10 @@ UPDATE chat_epochs SET epoch = epoch + 1, pending = 0 WHERE owner_id = @owner_id
 UPDATE target_revs SET rev = rev + 1, pending = 0 WHERE canonical_id = @canonical_id AND message_id = @message_id;
 
 -- name: DropChatRows :many
--- Deletes every row depending on a chat, with its dependencies, options and their memories, returning each row's
--- Space.
+-- Deletes every row depending on a chat, as the asker's or as a memory's, with its chats, dependencies, options and
+-- their memories, returning each row's Space.
 DELETE FROM suggestion_cache
-WHERE id IN (SELECT cache_id FROM suggestion_dependencies WHERE owner_id = @owner_id AND chat_key = @chat_key)
+WHERE id IN (SELECT cache_id FROM suggestion_chats WHERE owner_id = @owner_id AND chat_key = @chat_key)
 RETURNING space_id;
 
 -- name: DropTargetRows :many
@@ -56,14 +56,15 @@ DELETE FROM suggestion_cache WHERE canonical_id = @canonical_id AND message_id =
 RETURNING space_id;
 
 -- name: ListValidRow :many
--- A key's row while its epochs hold (RFC 7.6): the target's rev and the epoch of every chat it depends on are those it
--- recorded. One query of control.db, with no tenant reads; whether the reader is granted its chats is authz's.
+-- A key's row while its epochs hold (RFC 7.6): the target's rev and the epoch of every chat it depends on, the asker's
+-- and each memory's, are those it recorded. One query of control.db, with no tenant reads; whether the reader is
+-- granted its chats is authz's.
 SELECT c.id FROM suggestion_cache AS c
 WHERE c.space_id = @space_id AND c.canonical_id = @canonical_id AND c.message_id = @message_id
   AND c.model = @model AND c.prompt = @prompt
   AND c.target_rev = coalesce((SELECT t.rev FROM target_revs AS t
     WHERE t.canonical_id = c.canonical_id AND t.message_id = c.message_id), 0)
-  AND NOT EXISTS (SELECT 1 FROM suggestion_dependencies AS d
+  AND NOT EXISTS (SELECT 1 FROM suggestion_chats AS d
     LEFT JOIN chat_epochs AS e ON e.owner_id = d.owner_id AND e.chat_key = d.chat_key
     WHERE d.cache_id = c.id AND d.chat_epoch != coalesce(e.epoch, 0));
 
@@ -83,7 +84,7 @@ WHERE space_id = @space_id AND canonical_id = @canonical_id AND message_id = @me
   AND model = @model AND prompt = @prompt;
 
 -- name: DropRow :exec
--- Deletes a row, with its dependencies, its options and their memories.
+-- Deletes a row, with its chats, its dependencies, its options and their memories.
 DELETE FROM suggestion_cache WHERE id = @id;
 
 -- name: AddRow :one
@@ -91,9 +92,13 @@ INSERT INTO suggestion_cache (space_id, canonical_id, message_id, model, prompt,
 VALUES (@space_id, @canonical_id, @message_id, @model, @prompt, @target_rev, @generation, @written_at)
 RETURNING id;
 
+-- name: AddChat :exec
+INSERT INTO suggestion_chats (cache_id, owner_id, chat_key, chat_epoch)
+VALUES (@cache_id, @owner_id, @chat_key, @chat_epoch);
+
 -- name: AddDependency :exec
-INSERT INTO suggestion_dependencies (cache_id, owner_id, chat_key, memory_id, chat_epoch)
-VALUES (@cache_id, @owner_id, @chat_key, @memory_id, @chat_epoch)
+INSERT INTO suggestion_dependencies (cache_id, owner_id, chat_key, memory_id)
+VALUES (@cache_id, @owner_id, @chat_key, @memory_id)
 ON CONFLICT (cache_id, owner_id, chat_key, memory_id) DO NOTHING;
 
 -- name: AddOption :exec
@@ -105,8 +110,8 @@ VALUES (@cache_id, @position, @owner_id, @chat_key, @memory_id)
 ON CONFLICT (cache_id, position, owner_id, chat_key, memory_id) DO NOTHING;
 
 -- name: Expire :execrows
--- Deletes every row written before an instant, with its dependencies and options: what a restore that began then
--- brought back.
+-- Deletes every row written before an instant, with its chats, dependencies and options: what a restore that began
+-- then brought back.
 DELETE FROM suggestion_cache WHERE written_at < @before;
 
 -- name: ListCanonicalID :many
@@ -127,20 +132,21 @@ ON CONFLICT (canonical_id, message_id) DO NOTHING;
 SELECT message_id FROM replyable WHERE canonical_id = @canonical_id AND message_id IN (sqlc.slice(messages));
 
 -- name: ListDependencyChats :many
--- The chats, by owner and key, a row's options came from, each once: what its reader must still be shared.
-SELECT DISTINCT owner_id, chat_key FROM suggestion_dependencies WHERE cache_id = @cache_id ORDER BY owner_id, chat_key;
+-- The chats, by owner and key, a row depends on, each once: the asker's, and each a memory it was shown came from.
+-- What its reader must still be shared.
+SELECT owner_id, chat_key FROM suggestion_chats WHERE cache_id = @cache_id ORDER BY owner_id, chat_key;
 
 -- name: ListSpaceDependencyChats :many
--- The chats of an owner's that a Space's rows came from, each once: what a revocation of that owner's sharing there
+-- The chats of an owner's that a Space's rows depend on, each once: what a revocation of that owner's sharing there
 -- asks authz about.
-SELECT DISTINCT d.chat_key FROM suggestion_dependencies AS d
+SELECT DISTINCT d.chat_key FROM suggestion_chats AS d
 JOIN suggestion_cache AS c ON c.id = d.cache_id
 WHERE c.space_id = @space_id AND d.owner_id = @owner_id
 ORDER BY d.chat_key;
 
 -- name: DropSpaceChatRows :exec
--- Deletes a Space's rows depending on an owner's chat, with their dependencies, options and their memories. It moves
--- no epoch and no count: the rows of every other Space stand.
+-- Deletes a Space's rows depending on an owner's chat, with their chats, dependencies, options and their memories. It
+-- moves no epoch and no count: the rows of every other Space stand.
 DELETE FROM suggestion_cache
 WHERE space_id = @space_id
-  AND id IN (SELECT cache_id FROM suggestion_dependencies WHERE owner_id = @owner_id AND chat_key = @chat_key);
+  AND id IN (SELECT cache_id FROM suggestion_chats WHERE owner_id = @owner_id AND chat_key = @chat_key);

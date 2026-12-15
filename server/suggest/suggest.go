@@ -1,20 +1,26 @@
 // Package suggest keeps a Space's reply options (RFC §7.5, §7.6), which Space search's hits (server/search) are
 // generated from, and which messages need a reply. A target is a message of a canonical chat, so every member of a
-// group answers one target with one row and one flag (C104). The cache keeps the options valid only while the epochs
-// its generation read still hold, and a write is conditional on them in the same control transaction, and refused
-// while a tenant change to a chat or target it depends on is in flight (BeginInvalidation, FinishInvalidation).
+// group answers one target with one row and one flag (C104). A row depends on the asker's copy of the target's chat,
+// which its options were written from, and on each chat a memory its generation was shown came from. The cache keeps
+// the options valid only while the epochs its generation read still hold, and a write is conditional on them in the
+// same control transaction, and refused while a tenant change to a chat or target it depends on is in flight
+// (BeginInvalidation, FinishInvalidation).
 package suggest
 
 import (
 	"context"
 	"database/sql"
 	"errors"
+	"slices"
 	"time"
 
 	"telephone.computer/server/authz"
 	suggestdb "telephone.computer/server/suggest/gen"
 	"telephone.computer/shared/database"
 )
+
+// errNoTargetChat is Put's for an entry with no target chat: every row depends on the chat its target was read from.
+var errNoTargetChat = errors.New("suggest: an entry names the chat its target was read from")
 
 // ErrNotFlagged is why ReadEpochs refuses a target no member's window flagged as needing a reply: options are made
 // for flagged targets alone, and an invalidation counts only flagged targets, so a row for an unflagged one would
@@ -41,19 +47,34 @@ type Dependency struct {
 	Memory string
 }
 
-// Entry is what a generation writes: its key, when it began, the epochs its search read, the memories its options came
-// from, and its options.
+// Entry is what a generation writes: its key, the chat its target was read from, when it began, the epochs it read,
+// every memory it was shown, and its options.
 type Entry struct {
 	Key
+	// TargetChat is the asker's copy of the target's chat, (caller, chat key) as the request named it: the target and
+	// the messages it is read with came from it, so the row depends on it as on a memory's chat (proposal 0049).
+	TargetChat   Chat
 	Generation   time.Time
 	Epochs       Epochs
 	Dependencies []Dependency
 	Options      []Option
 }
 
+// listChats is every chat e depends on, each once: its target's chat, then each chat a memory it was shown came from.
+func (e Entry) listChats() []Chat {
+	chats := []Chat{e.TargetChat}
+	for _, d := range e.Dependencies {
+		if !slices.Contains(chats, d.Chat) {
+			chats = append(chats, d.Chat)
+		}
+	}
+	return chats
+}
+
 // Find returns k's options to actor while its row is valid, reading through tx: the target's rev and the epoch of every
-// chat its options came from are those its generation read, and k's Space shares every such chat with actor now
-// (authz.FilterSharedChats), decided in tx, so no caller can skip it. A stale row, an unshared one, or none, is a miss.
+// chat it depends on, the one its target was read from and each a memory came from, are those its generation read, and
+// k's Space shares every such chat with actor now (authz.CheckSharedChats), decided in tx, so no caller can skip it. A
+// stale row, an unshared one, or none, is a miss.
 func Find(ctx context.Context, tx *sql.Tx, actor string, k Key) ([]Option, bool, error) {
 	db := suggestdb.New(tx)
 	ids, err := db.ListValidRow(ctx, suggestdb.ListValidRowParams{SpaceID: k.Space, CanonicalID: k.Target.Canonical,
@@ -92,22 +113,23 @@ func Find(ctx context.Context, tx *sql.Tx, actor string, k Key) ([]Option, bool,
 	return options, true, nil
 }
 
-// Put writes e's row for actor through tx, a control transaction, at at, only if e's Space shares every chat a
-// dependency is of with actor now (authz.FilterSharedChats), decided in tx, so no caller can skip it; only if every
-// epoch e's search read still holds: the target's rev, and the epoch of each such chat, which the search must have been
-// granted; and only if no invalidation of the target or of such a chat is in flight, since the tenant change it guards
-// may not have committed when the search read the epoch. It replaces a row of an older generation and leaves a newer
-// one. It reports whether it wrote. An option may cite only a memory among e's dependencies, or the write fails.
+// Put writes e's row for actor through tx, a control transaction, at at, only if e's Space shares every chat e depends
+// on with actor now (authz.CheckSharedChats): its target's chat and each chat a dependency is of, decided in tx, so no
+// caller can skip it; only if every epoch e read still holds: the target's rev, and the epoch of each such chat, which
+// e must carry; and only if no invalidation of the target or of such a chat is in flight, since the tenant change it
+// guards may not have committed when the epoch was read. It replaces a row of an older generation and leaves a newer
+// one. It reports whether it wrote. An e with no target chat, or an option citing a memory outside e's dependencies,
+// fails the write.
 func Put(ctx context.Context, tx *sql.Tx, actor string, e Entry, at time.Time) (bool, error) {
-	db := suggestdb.New(tx)
-	chats := make([]Chat, len(e.Dependencies))
-	for i, d := range e.Dependencies {
-		chats[i] = d.Chat
+	if e.TargetChat == (Chat{}) {
+		return false, errNoTargetChat
 	}
+	db := suggestdb.New(tx)
+	chats := e.listChats()
 	if ok, err := isShared(ctx, tx, actor, e.Space, chats); err != nil || !ok {
 		return false, err
 	}
-	if ok, err := isEntryCurrent(ctx, db, e); err != nil || !ok {
+	if ok, err := isEntryCurrent(ctx, db, e, chats); err != nil || !ok {
 		return false, err
 	}
 	rows, err := db.ListGeneration(ctx, suggestdb.ListGenerationParams{SpaceID: e.Space,
@@ -129,9 +151,15 @@ func Put(ctx context.Context, tx *sql.Tx, actor string, e Entry, at time.Time) (
 	if err != nil {
 		return false, err
 	}
+	for _, c := range chats {
+		if err := db.AddChat(ctx, suggestdb.AddChatParams{CacheID: id, OwnerID: c.Owner, ChatKey: c.Key,
+			ChatEpoch: e.Epochs.Chats[c]}); err != nil {
+			return false, err
+		}
+	}
 	for _, d := range e.Dependencies {
 		if err := db.AddDependency(ctx, suggestdb.AddDependencyParams{CacheID: id, OwnerID: d.Owner, ChatKey: d.Key,
-			MemoryID: d.Memory, ChatEpoch: e.Epochs.Chats[d.Chat]}); err != nil {
+			MemoryID: d.Memory}); err != nil {
 			return false, err
 		}
 	}
@@ -158,17 +186,19 @@ func isShared(ctx context.Context, tx *sql.Tx, actor, space string, chats []Chat
 	return authz.CheckSharedChats(ctx, tx, actor, space, asked)
 }
 
-func isEntryCurrent(ctx context.Context, db *suggestdb.Queries, e Entry) (bool, error) {
+// isEntryCurrent reports whether every epoch e read still holds, with none in flight: its target's rev, and the epoch
+// of each of chats, the chats it depends on, which e must carry.
+func isEntryCurrent(ctx context.Context, db *suggestdb.Queries, e Entry, chats []Chat) (bool, error) {
 	rev, err := readTargetRev(ctx, db, e.Target)
 	if err != nil || rev.at != e.Epochs.Target || rev.pending > 0 {
 		return false, err
 	}
 	byOwner := map[string][]string{}
-	for _, d := range e.Dependencies {
-		if _, ok := e.Epochs.Chats[d.Chat]; !ok {
+	for _, c := range chats {
+		if _, ok := e.Epochs.Chats[c]; !ok {
 			return false, nil
 		}
-		byOwner[d.Owner] = append(byOwner[d.Owner], d.Key)
+		byOwner[c.Owner] = append(byOwner[c.Owner], c.Key)
 	}
 	for owner, chats := range byOwner {
 		moved, err := readChatEpochs(ctx, db, owner, chats)

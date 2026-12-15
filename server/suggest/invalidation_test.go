@@ -89,7 +89,7 @@ func readWALBytes(t *testing.T, f *database.File) int64 {
 func buildOther(epochs suggest.Epochs) suggest.Entry {
 	memory := suggest.Dependency{Chat: anas, Memory: "a-lunch"}
 	return suggest.Entry{Key: suggest.Key{Space: family, Target: suggest.Target{Canonical: group, Message: "m2"},
-		Model: key.Model, Prompt: key.Prompt}, Generation: time.UnixMilli(1), Epochs: epochs,
+		Model: key.Model, Prompt: key.Prompt}, TargetChat: anas, Generation: time.UnixMilli(1), Epochs: epochs,
 		Dependencies: []suggest.Dependency{memory},
 		Options:      []suggest.Option{{Text: "other", Memories: []suggest.Dependency{memory}}}}
 }
