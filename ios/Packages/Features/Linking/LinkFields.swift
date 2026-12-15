@@ -41,14 +41,21 @@ struct LinkFields: View {
     private func drawInput(_ field: LinkField) -> some View {
         switch field.type {
         case .phoneNumber:
-            HStack(spacing: Tokens.Layout.item) {
-                // The prompt is the default code rather than the field's name, so the field is as wide as a code.
-                TextField(
-                    LinkingWords.countryCode, text: bindDialCode(field), prompt: Text(LinkingWords.defaultDialCode)
-                )
-                .keyboardType(.phonePad)
-                .fixedSize()
-                .accessibilityLabel(LinkingWords.countryCode)
+            // Both fields are vertical and meet at their tops, so their first lines share one baseline: a vertical
+            // field sets its line a little higher than a single-line one, and an empty one reports no true baseline.
+            HStack(alignment: .top, spacing: Tokens.Layout.item) {
+                // As wide as the code it holds, or the default code it prompts with: a vertical field fixed to its
+                // ideal size has no width.
+                Text(readShownDialCode(field))
+                    .hidden()
+                    .overlay(alignment: .topLeading) {
+                        TextField(
+                            LinkingWords.countryCode, text: bindDialCode(field),
+                            prompt: Text(LinkingWords.defaultDialCode), axis: .vertical
+                        )
+                        .keyboardType(.phonePad)
+                        .accessibilityLabel(LinkingWords.countryCode)
+                    }
                 // Vertical, so a number too long for the row at a large text size wraps rather than being cut; the
                 // phone pad has no return key to break a line.
                 TextField(field.name, text: bindTyped(field), axis: .vertical)
@@ -89,6 +96,12 @@ struct LinkFields: View {
 
     private func bindTyped(_ field: LinkField) -> Binding<String> {
         Binding(get: { model.typed[field.id, default: ""] }, set: { model.typed[field.id] = $0 })
+    }
+
+    /// The dial code the field shows: what is typed, or the default code it prompts with.
+    private func readShownDialCode(_ field: LinkField) -> String {
+        let code = model.readDialCode(of: field)
+        return code.isEmpty ? LinkingWords.defaultDialCode : code
     }
 
     private func bindDialCode(_ field: LinkField) -> Binding<String> {
