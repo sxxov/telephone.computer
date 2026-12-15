@@ -379,6 +379,54 @@ func (q *Queries) ListMemberIDs(ctx context.Context, spaceID string) ([]string, 
 	return items, nil
 }
 
+const listSharing = `-- name: ListSharing :many
+SELECT 1 AS of_space, m.space_id, '' AS chat_key, m.select_all_since AS since FROM space_members AS m
+WHERE m.user_id = ?1
+UNION ALL
+SELECT 0 AS of_space, a.space_id, a.chat_key, a.assigned_at AS since FROM space_assignments AS a
+JOIN space_members AS m ON m.space_id = a.space_id AND m.user_id = a.owner_id
+WHERE a.owner_id = ?1
+ORDER BY since, space_id
+`
+
+type ListSharingRow struct {
+	OfSpace int64
+	SpaceID string
+	ChatKey string
+	Since   int64
+}
+
+// What a user's Spaces share of theirs by membership and assignment alone, paid for or not: ListFunding's rows with its
+// entitlement clause lifted, in its order and of its kinds. A revocation decides by it which of a Space's reply options
+// lost their chat (RFC 7.6), so a lapse, which writes nothing, takes none away (SP-8). It decides no read.
+func (q *Queries) ListSharing(ctx context.Context, userID string) ([]ListSharingRow, error) {
+	rows, err := q.db.QueryContext(ctx, listSharing, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListSharingRow
+	for rows.Next() {
+		var i ListSharingRow
+		if err := rows.Scan(
+			&i.OfSpace,
+			&i.SpaceID,
+			&i.ChatKey,
+			&i.Since,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listUserAssignments = `-- name: ListUserAssignments :many
 SELECT space_id, chat_key FROM space_assignments WHERE owner_id = ?1 ORDER BY space_id, chat_key
 `

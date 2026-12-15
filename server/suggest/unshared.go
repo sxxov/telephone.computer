@@ -11,9 +11,11 @@ import (
 
 // ForgetUnshared deletes, through tx, the transaction of a write that took owner's sharing in space away (an unassign,
 // Select All turned off, a departure), the Space's rows whose options came from a chat of owner's space no longer
-// shares (C12, RFC §7.6). It asks authz, as owner, which of those chats space still shares: one who is no member is
-// shared none. Find and Put refuse those rows already, so validity never waits on this delete; it is security condition
-// 1's duty, and the caller rings the members and truncates control.db's WAL before it answers.
+// shares (C12, RFC §7.6). It asks authz, as owner, which of those chats space still shares by membership and
+// assignment alone (authz.FilterSharedChatsByAssignment), paid for or not: one who is no member is shared none, and a
+// lapsed Space keeps the rows of every chat still assigned (SP-8), since a lapse is no revocation. Find and Put refuse
+// those rows already, so validity never waits on this delete; it is security condition 1's duty, and the caller rings
+// the members and truncates control.db's WAL before it answers.
 func ForgetUnshared(ctx context.Context, tx *sql.Tx, space, owner string) error {
 	db := suggestdb.New(tx)
 	chats, err := db.ListSpaceDependencyChats(ctx, suggestdb.ListSpaceDependencyChatsParams{SpaceID: space,
@@ -21,7 +23,7 @@ func ForgetUnshared(ctx context.Context, tx *sql.Tx, space, owner string) error 
 	if err != nil || len(chats) == 0 {
 		return err
 	}
-	shared, err := authz.FilterSharedChats(ctx, tx, owner, space, map[string][]string{owner: chats})
+	shared, err := authz.FilterSharedChatsByAssignment(ctx, tx, owner, space, map[string][]string{owner: chats})
 	if err != nil {
 		return err
 	}

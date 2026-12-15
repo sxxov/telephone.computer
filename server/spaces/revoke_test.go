@@ -225,6 +225,31 @@ func TestEachRevocationDeletesTheRowsOfTheChatsItUnshares(t *testing.T) {
 	}
 }
 
+// In a lapsed Space, an unassign deletes the rows of the chat it unassigned alone: the rows of the chats still assigned
+// stay, its caller's other chat's too, since a lapse is no revocation and the suggestions already made keep showing
+// (SP-8).
+func TestALapsedSpacesUnassignKeepsTheRowsOfTheChatsStillAssigned(t *testing.T) {
+	t.Parallel()
+	sh := newSharing(t, false)
+	if _, err := sh.s.Assign(sh.as["ben"], apiv1server.SpaceServiceAssignRequest{SpaceId: space,
+		Chats: makeChats(chatC)}); err != nil {
+		t.Fatal(err)
+	}
+	if !sh.put(t, "from-a", "ana", chatA) || !sh.put(t, "from-b", "ben", chatB) || !sh.put(t, "from-c", "ben", chatC) {
+		t.Fatal("the rows were not written")
+	}
+	if err := handler.PayUntil(t.Context(), sh.f, space, time.Now().Add(-time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := sh.s.Unassign(sh.as["ben"], apiv1server.SpaceServiceUnassignRequest{SpaceId: space,
+		Chats: makeChats(chatB)}); err != nil {
+		t.Fatal(err)
+	}
+	if got := sh.listTargets(t); !slices.Equal(got, []string{"from-a", "from-c"}) {
+		t.Errorf("the lapsed Space keeps the rows for %q; want the still-assigned chats'", got)
+	}
+}
+
 // A generation's Put racing ben's Unassign of the chat its options came from leaves no row, whichever commits first:
 // the Put after it writes nothing, and the Unassign after it deletes what the Put wrote.
 func TestAPutRacingAnUnassignLeavesNoRow(t *testing.T) {

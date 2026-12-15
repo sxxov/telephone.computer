@@ -18,7 +18,20 @@ import (
 func FilterSharedChats(ctx context.Context, tx *sql.Tx, actor, space string, chats map[string][]string) (
 	map[string][]string, error,
 ) {
-	shared, _, err := decideShared(ctx, authzdb.New(tx), actor, space, chats, time.Now())
+	shared, _, err := decideShared(ctx, authzdb.New(tx), actor, space, chats, time.Now(), true)
+	return shared, err
+}
+
+// FilterSharedChatsByAssignment returns those of chats, by owner, that space shares with actor by membership and
+// assignment alone, paid for or not, reading through tx: FilterSharedChats' rule with its entitlement clause lifted.
+// The actor is a member, and each chat's owner assigned it there, one by one or by Select All. A revocation decides by
+// it which of a Space's reply options lost their chat (RFC §7.6): a lapse writes nothing, so it takes none away
+// (SP-8), and only the unassign, the departure or the delete does. It grants no read: every read of memories or
+// options asks the paid rule.
+func FilterSharedChatsByAssignment(ctx context.Context, tx *sql.Tx, actor, space string,
+	chats map[string][]string,
+) (map[string][]string, error) {
+	shared, _, err := decideShared(ctx, authzdb.New(tx), actor, space, chats, time.Now(), false)
 	return shared, err
 }
 
@@ -27,7 +40,7 @@ func FilterSharedChats(ctx context.Context, tx *sql.Tx, actor, space string, cha
 // member while space is paid for. A suggestion's row is read or written only while it holds for every chat the row's
 // options came from (RFC §7.6).
 func CheckSharedChats(ctx context.Context, tx *sql.Tx, actor, space string, chats map[string][]string) (bool, error) {
-	shared, member, err := decideShared(ctx, authzdb.New(tx), actor, space, chats, time.Now())
+	shared, member, err := decideShared(ctx, authzdb.New(tx), actor, space, chats, time.Now(), true)
 	if err != nil || !member {
 		return false, err
 	}
@@ -42,9 +55,10 @@ func CheckSharedChats(ctx context.Context, tx *sql.Tx, actor, space string, chat
 }
 
 // decideShared is the one decision of what space shares with actor at now: of chats, by owner, those it shares, and
-// whether actor is a member while space is paid for, without which it shares none.
+// whether actor is a member, while space is paid for when paid is set, without which it shares none. With paid unset
+// its entitlement clause is lifted, and membership and assignment alone decide.
 func decideShared(ctx context.Context, q *authzdb.Queries, actor, space string, chats map[string][]string,
-	now time.Time,
+	now time.Time, paid bool,
 ) (shared map[string][]string, member bool, err error) {
 	funding := map[string][]authzdb.ListFundingRow{}
 	readFunding := func(user string) ([]authzdb.ListFundingRow, error) {
@@ -52,7 +66,7 @@ func decideShared(ctx context.Context, q *authzdb.Queries, actor, space string, 
 		if ok {
 			return rows, nil
 		}
-		rows, err := q.ListFunding(ctx, authzdb.ListFundingParams{UserID: user, Now: now.UnixMilli()})
+		rows, err := listShares(ctx, q, user, now, paid)
 		funding[user] = rows
 		return rows, err
 	}
@@ -78,6 +92,23 @@ func decideShared(ctx context.Context, q *authzdb.Queries, actor, space string, 
 		}
 	}
 	return shared, true, nil
+}
+
+// listShares is ListFunding's rows of user at now when paid is set, and otherwise ListSharing's, in ListFunding's
+// shape: the same kinds, in the same order, with no end, so one rule (isFunded) reads both.
+func listShares(ctx context.Context, q *authzdb.Queries, user string, now time.Time, paid bool) (
+	[]authzdb.ListFundingRow, error,
+) {
+	if paid {
+		return q.ListFunding(ctx, authzdb.ListFundingParams{UserID: user, Now: now.UnixMilli()})
+	}
+	rows, err := q.ListSharing(ctx, user)
+	shares := make([]authzdb.ListFundingRow, len(rows))
+	for i, row := range rows {
+		shares[i] = authzdb.ListFundingRow{OfSpace: row.OfSpace == 1, SpaceID: row.SpaceID, ChatKey: row.ChatKey,
+			Since: row.Since}
+	}
+	return shares, err
 }
 
 // ListSharedChats returns every chat of space's members that space shares with actor now, by owner, reading through

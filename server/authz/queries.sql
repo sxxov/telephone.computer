@@ -23,6 +23,18 @@ JOIN paid AS p ON p.space_id = a.space_id
 WHERE a.owner_id = @user_id
 ORDER BY since, space_id;
 
+-- name: ListSharing :many
+-- What a user's Spaces share of theirs by membership and assignment alone, paid for or not: ListFunding's rows with its
+-- entitlement clause lifted, in its order and of its kinds. A revocation decides by it which of a Space's reply options
+-- lost their chat (RFC 7.6), so a lapse, which writes nothing, takes none away (SP-8). It decides no read.
+SELECT 1 AS of_space, m.space_id, '' AS chat_key, m.select_all_since AS since FROM space_members AS m
+WHERE m.user_id = @user_id
+UNION ALL
+SELECT 0 AS of_space, a.space_id, a.chat_key, a.assigned_at AS since FROM space_assignments AS a
+JOIN space_members AS m ON m.space_id = a.space_id AND m.user_id = a.owner_id
+WHERE a.owner_id = @user_id
+ORDER BY since, space_id;
+
 -- name: ListUserSpaces :many
 -- The Spaces a user is a member of, oldest first, each with the user's role and Select All. Which are paid for is
 -- ListFunding's to say.

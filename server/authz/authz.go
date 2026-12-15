@@ -196,7 +196,7 @@ func decide(ctx context.Context, tx *sql.Tx, actor string, action Action, r Reso
 func decideFunded(ctx context.Context, q *authzdb.Queries, actor string, action Action, r Resource, now time.Time,
 ) (decision, error) {
 	if action == ReadMemories {
-		shared, _, err := decideShared(ctx, q, actor, r.Space, map[string][]string{r.Owner: {r.Chat}}, now)
+		shared, _, err := decideShared(ctx, q, actor, r.Space, map[string][]string{r.Owner: {r.Chat}}, now, true)
 		if err != nil {
 			return decision{}, err
 		}

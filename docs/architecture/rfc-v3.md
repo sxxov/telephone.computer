@@ -1140,7 +1140,7 @@ Coverage is reported (NF-11).
 | --- | --- |
 | A memory is invalidated or superseded, or a source is deleted or edited in chat C of tenant T | Before the tenant transaction, in one control transaction: bump `chat_epoch(T, C)` and mark it in flight. After the tenant transaction, whatever its outcome, in one control transaction run once: bump it again, clear the mark and delete the dependents. A delete or edit of a source, or a delete of memories, checkpoints before it answers, and a delete rings every member of each Space it deleted rows from. Validity does not depend on the delete |
 | A real reply to the target, or an edit or delete of the target message | The same for `target_rev`, in the same two transactions as the change's chats (the reply is shown before the options, SU-2) |
-| An unassign, Select All turned off, a member leaving or removed, or the Space deleted | In the same control transaction, delete the Space's rows depending on each chat that lost its grant and ring every member's devices; checkpoint before it answers. Validity does not depend on the delete: the grant check refuses those rows already |
+| An unassign, Select All turned off, a member leaving or removed, or the Space deleted | In the same control transaction, delete the Space's rows depending on each chat that lost its grant, decided by membership and assignment alone, so a lapse deletes none, and ring every member's devices; checkpoint before it answers. Validity does not depend on the delete: the grant check refuses those rows already |
 | A contributor deletes their account | Bump every chat epoch of that tenant (§7.7) |
 | A model or prompt change | Handled by the key |
 

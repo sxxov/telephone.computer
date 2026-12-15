@@ -173,3 +173,42 @@ func TestListSharedChatsKeepsWhatTheSpaceShares(t *testing.T) {
 		})
 	}
 }
+
+// A revocation's form of the decision lifts its entitlement clause alone: a Space shares an assigned chat whether or
+// not it is paid for, by membership and assignment, and nothing more.
+func TestAnAssignedChatIsSharedPaidOrNotByTheRevocationsForm(t *testing.T) {
+	t.Parallel()
+	f := control.Open(t)
+	if _, err := fillSpaces(t.Context(), f); err != nil {
+		t.Fatal(err)
+	}
+	for name, tc := range map[string]struct {
+		actor, space string
+		chats, want  map[string][]string
+	}{
+		"a lapsed Space shares its assigned chat": {ben, lapsed,
+			map[string][]string{ben: {bens}}, map[string][]string{ben: {bens}}},
+		"a Space never paid for shares its assigned chat": {ben, unpaid,
+			map[string][]string{ben: {bens}}, map[string][]string{ben: {bens}}},
+		"a paid Space shares an assigned chat, never an unassigned one": {ben, family,
+			map[string][]string{ana: {shared, kept}}, map[string][]string{ana: {shared}}},
+		"Select All shares every chat of its owner's": {ana, work,
+			map[string][]string{ana: {shared, kept}}, map[string][]string{ana: {shared, kept}}},
+		"one who is no member is shared nothing": {eve, lapsed,
+			map[string][]string{ben: {bens}}, map[string][]string{}},
+		"a chat is shared through its own Space alone": {ben, lapsed,
+			map[string][]string{ana: {shared}}, map[string][]string{}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			var got map[string][]string
+			err := f.Read(t.Context(), func(tx *sql.Tx) (err error) {
+				got, err = authz.FilterSharedChatsByAssignment(t.Context(), tx, tc.actor, tc.space, tc.chats)
+				return err
+			})
+			if err != nil || !matchShares(got, tc.want) {
+				t.Errorf("%s in %s is assigned %v of %v, %v; want %v", tc.actor, tc.space, got, tc.chats, err, tc.want)
+			}
+		})
+	}
+}
