@@ -20,6 +20,7 @@ import (
 	"telephone.computer/server/store"
 	"telephone.computer/server/suggest"
 	"telephone.computer/shared/canon"
+	apiv1 "telephone.computer/shared/gen/api/v1"
 	"telephone.computer/shared/harness/sink"
 	"telephone.computer/shared/harness/stub"
 	"telephone.computer/shared/window"
@@ -72,6 +73,17 @@ func (h *host) put(t testing.TB, from string, generation int64, epochs suggest.E
 		t.Fatal(err)
 	}
 	return wrote
+}
+
+// countRows counts the cache's rows, valid or not.
+func (h *host) countRows(t testing.TB) int {
+	var n int
+	if err := h.control.Read(context.Background(), func(tx *sql.Tx) error {
+		return tx.QueryRowContext(context.Background(), "SELECT count(*) FROM suggestion_cache").Scan(&n)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	return n
 }
 
 // assign assigns the test user's chat key to the test Space, so a row's options may come from it: a fixture, as no
@@ -250,6 +262,79 @@ func TestEachTriggerCountsItsInvalidationBeforeItsTenantWrite(t *testing.T) {
 				}
 				if !h.put(t, from, 4, h.readEpochs(t)) {
 					t.Error("a write of the epochs read after the trigger was refused")
+				}
+			})
+		})
+	}
+}
+
+// A delete's finish rings every member of each Space it deleted rows from, so their phones drop what it took (C12), and
+// an edit's or a supersession's finish deletes its rows ringing no one, since a stale option leaks nothing and the next
+// open refreshes it. Each case deletes the one row, so a ring is told from none by its kind of change alone.
+func TestADeleteRingsTheSpacesMembersAndAnEditRingsNone(t *testing.T) {
+	t.Parallel()
+	const dinner = "Dinner at Rasa at 7?"
+	remembered := func(t testing.TB) []stub.Exchange { return openai.AnswerMemory(t, dinner, "Dinner at Rasa at 7.", nil) }
+	for name, tc := range map[string]struct {
+		answers func(t testing.TB) []stub.Exchange
+		trigger func(t testing.TB, s *Service, ctx context.Context, memory string)
+		rings   int
+	}{
+		"a delete of a source": {answers: remembered, rings: 1,
+			trigger: func(t testing.TB, s *Service, ctx context.Context, _ string) {
+				if _, err := s.DeleteSource(ctx, apiv1server.DeleteSourceRequest{ChatKey: chat,
+					MessageIds: []string{"m1"}}); err != nil {
+					t.Error(err)
+				}
+			}},
+		"a delete of a memory": {answers: remembered, rings: 1,
+			trigger: func(t testing.TB, s *Service, ctx context.Context, memory string) {
+				if _, err := NewMemories(s).Delete(ctx, apiv1server.MemoryServiceDeleteRequest{Id: memory}); err != nil {
+					t.Error(err)
+				}
+			}},
+		"an edit's invalidation": {
+			answers: func(t testing.TB) []stub.Exchange {
+				return slices.Concat(remembered(t), openai.AnswerMemory(t, "Dinner at Rasa at 8?", "", nil))
+			},
+			trigger: func(t testing.TB, s *Service, ctx context.Context, _ string) {
+				checkSummarisedAs(t, s, ctx, buildRevision("Dinner at Rasa at 8?"), 0)
+			}},
+		"a supersession": {
+			answers: func(t testing.TB) []stub.Exchange {
+				return slices.Concat(remembered(t), openai.AnswerMemory(t, "Moved to 8.", "Dinner at Rasa at 8.", nil, "m1"))
+			},
+			trigger: func(t testing.TB, s *Service, ctx context.Context, _ string) {
+				checkSummarisedAs(t, s, ctx, upload("Moved to 8.", window.WaitMax, "m2"), 1)
+			}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			synctest.Test(t, func(t *testing.T) {
+				h := boot(t, t.TempDir(), t.TempDir())
+				ctx := h.signIn(t)
+				h.markTarget(t)
+				s := h.serve(stub.New(t, tc.answers(t)...), sink.New(t))
+				checkSummarisedAs(t, s, ctx, upload(dinner, window.WaitMax), 1)
+				memory := listCiting(t, s, ctx, "m1")[0].Id
+				if !h.put(t, chat, 1, h.readEpochs(t)) {
+					t.Fatal("the row was not written")
+				}
+				if err := h.control.Write(context.Background(), func(tx *sql.Tx) error {
+					if err := handler.RegisterDevices(context.Background(), tx, user,
+						apiv1.PushGateway_PUSH_GATEWAY_FCM); err != nil {
+						return err
+					}
+					return handler.DropRings(context.Background(), tx)
+				}); err != nil {
+					t.Fatal(err)
+				}
+				tc.trigger(t, s, ctx, memory)
+				if n := h.countRows(t); n != 0 {
+					t.Fatalf("the change left %d rows; want its row deleted", n)
+				}
+				if n, err := handler.CountRings(context.Background(), h.control, user); err != nil || n != tc.rings {
+					t.Errorf("the change left the member's device %d doorbells, %v; want %d", n, err, tc.rings)
 				}
 			})
 		})
