@@ -1,6 +1,7 @@
 package identity
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
 	"errors"
@@ -12,6 +13,7 @@ import (
 	"testing/synctest"
 	"time"
 
+	"google.golang.org/protobuf/encoding/protowire"
 	"google.golang.org/protobuf/proto"
 
 	"telephone.computer/server/config"
@@ -216,4 +218,55 @@ func signUp(t *testing.T, s *Service, f *database.File) (string, string) {
 		t.Fatal(err)
 	}
 	return phone, user
+}
+
+// A deletion queues an erasure that names the account alone, and an erasure queued with its chats, as deletions queued
+// them before the chats left the payload, still decodes and runs to its finish.
+func TestAnErasureQueuedWithItsChatsStillRuns(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		log := sink.New(t)
+		f := controlFile.Open(t)
+		s := buildService(f, log)
+		dir := t.TempDir()
+		if err := os.Mkdir(filepath.Join(dir, store.TenantFiles), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		phone, ana := signUp(t, s, f)
+		deleteAnasAccount(t, s, phone, ana, false)
+		alone, err := proto.MarshalOptions{Deterministic: true}.Marshal(&serverv1.Erasure{UserId: ana})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var queued []byte
+		if err := f.Read(t.Context(), func(tx *sql.Tx) error {
+			return tx.QueryRowContext(t.Context(), `SELECT payload FROM deferred WHERE kind = ? AND key = ?`,
+				serverv1.DeferredKind_DEFERRED_KIND_ERASURE, ana).Scan(&queued)
+		}); err != nil {
+			t.Fatal(err)
+		}
+		if !bytes.Equal(queued, alone) {
+			t.Errorf("the deletion queued a payload of %d bytes; want the account's id alone, %d", len(queued), len(alone))
+		}
+		withChats := alone
+		for _, key := range chatKeys {
+			withChats = protowire.AppendTag(withChats, 2, protowire.BytesType)
+			withChats = protowire.AppendString(withChats, key)
+		}
+		if err := f.Write(t.Context(), func(tx *sql.Tx) error {
+			_, err := tx.ExecContext(t.Context(), `UPDATE deferred SET payload = ? WHERE kind = ? AND key = ?`,
+				withChats, serverv1.DeferredKind_DEFERRED_KIND_ERASURE, ana)
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+		copies := replica.New(config.Replica{Dir: t.TempDir()}, dir, logging.New(log))
+		ticker := buildEraser(t, f, store.NewTenants(dir), copies, false, logging.New(log))
+		if err := ticker.Tick(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		if _, queued, finished := readErasure(t, f, ana); queued || finished == 0 {
+			t.Errorf("the erasure queued with chats: queued %v, finished at %d; want finished and gone", queued, finished)
+		}
+	})
 }

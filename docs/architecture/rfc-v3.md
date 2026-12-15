@@ -1142,7 +1142,7 @@ Coverage is reported (NF-11).
 | A memory is invalidated or superseded, or a source is deleted or edited in chat C of tenant T | Before the tenant transaction, in one control transaction: bump `chat_epoch(T, C)` and mark it in flight. After the tenant transaction, whatever its outcome, in one control transaction run once: bump it again, clear the mark and delete the dependents. A delete or edit of a source, or a delete of memories, checkpoints before it answers, and a delete rings every member of each Space it deleted rows from. Validity does not depend on the delete |
 | A real reply to the target, or an edit or delete of the target message | The same for `target_rev`, in the same two transactions as the change's chats (the reply is shown before the options, SU-2) |
 | An unassign, Select All turned off, a member leaving or removed, or the Space deleted | In the same control transaction, delete the Space's rows depending on each chat that lost its grant, decided by membership and assignment alone, so a lapse deletes none, and ring every member's devices; checkpoint before it answers. Validity does not depend on the delete: the grant check refuses those rows already |
-| A contributor deletes their account | Bump every chat epoch of that tenant (§7.7) |
+| A contributor deletes their account | Delete the rows built from their chats or memories, and their chat epochs, in the deletion's transaction (§7.7) |
 | A model or prompt change | Handled by the key |
 
 control.db and a tenant file share no transaction, so a search can read a bumped epoch beside the old memory. Each
@@ -1167,10 +1167,11 @@ yet" from "no reply needed" (SU-6, S11).
   - A `dev` provider exists only in dev and staging configuration, for the dev client, e2e and gate G1 (fake sign-in is
     allowed there).
 - **Account deletion** re-confirms with a fresh provider token (C126). It then:
-  1. writes `deletion_log(user, at)` and revokes devices and sessions, in one transaction;
+  1. writes `deletion_log(user, at)`, revokes devices and sessions, and deletes the suggestion cache's rows that depend
+     on any chat of the user's, as the asker's or as a memory's, and the user's chat epochs, in one transaction, then
+     truncates the WAL;
   2. answers once a copy of `control.db` holding that transaction has landed in the bucket (§7.2);
-  3. queues `deferred` erasure steps, which are resumable and bounded: memberships, owned Spaces and their cache rows,
-     every chat epoch of the tenant, then the tenant file.
+  3. queues a `deferred`, resumable erasure of the tenant file alone.
 
   One function erases a tenant file, for these steps and for the boot: holding the replica's lock on its key, it
   removes the bucket's copy, then the file and its WAL, so a file still present means its erasure is unfinished. Every

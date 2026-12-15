@@ -212,6 +212,28 @@ func (q *Queries) DropChatRows(ctx context.Context, arg DropChatRowsParams) ([]s
 	return items, nil
 }
 
+const dropOwnerEpochs = `-- name: DropOwnerEpochs :exec
+DELETE FROM chat_epochs WHERE owner_id = ?1
+`
+
+// Deletes every chat epoch of an owner's.
+func (q *Queries) DropOwnerEpochs(ctx context.Context, ownerID string) error {
+	_, err := q.db.ExecContext(ctx, dropOwnerEpochs, ownerID)
+	return err
+}
+
+const dropOwnerRows = `-- name: DropOwnerRows :exec
+DELETE FROM suggestion_cache
+WHERE id IN (SELECT cache_id FROM suggestion_chats WHERE owner_id = ?1)
+`
+
+// Deletes every row depending on any chat of an owner's, as the asker's or as a memory's, with its chats, dependencies,
+// options and their memories.
+func (q *Queries) DropOwnerRows(ctx context.Context, ownerID string) error {
+	_, err := q.db.ExecContext(ctx, dropOwnerRows, ownerID)
+	return err
+}
+
 const dropRow = `-- name: DropRow :exec
 DELETE FROM suggestion_cache WHERE id = ?1
 `

@@ -150,3 +150,13 @@ ORDER BY d.chat_key;
 DELETE FROM suggestion_cache
 WHERE space_id = @space_id
   AND id IN (SELECT cache_id FROM suggestion_chats WHERE owner_id = @owner_id AND chat_key = @chat_key);
+
+-- name: DropOwnerRows :exec
+-- Deletes every row depending on any chat of an owner's, as the asker's or as a memory's, with its chats, dependencies,
+-- options and their memories.
+DELETE FROM suggestion_cache
+WHERE id IN (SELECT cache_id FROM suggestion_chats WHERE owner_id = @owner_id);
+
+-- name: DropOwnerEpochs :exec
+-- Deletes every chat epoch of an owner's.
+DELETE FROM chat_epochs WHERE owner_id = @owner_id;

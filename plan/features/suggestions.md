@@ -226,6 +226,8 @@ There is no conversation screen, so nothing draws them with data (`conversation`
     - In a lapsed Space, nothing remakes the options of a row that goes. The Owner line below asks about that.
     - Line for `account-erasure`'s owner: V2-408's `ForgetOwner` also deletes the rows written from an erased owner's
       chats.
+      Built (server-engineer, 2026-12-15): slice 9's security review ruled that its branch takes V2-408, so
+      `ForgetOwner` deletes every row with any `suggestion_chats` entry of the owner's, the asker's chat included.
     - The security engineer confirms in slice 9's custody review that condition 4's "dependency chat" includes this
       one.
   - **In a lapsed Space, Unassign or Select All off deletes all of the caller's rows there**, including those from

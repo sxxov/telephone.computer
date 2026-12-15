@@ -629,34 +629,6 @@ func (q *Queries) ListUnfinishedDeletions(ctx context.Context) ([]string, error)
 	return items, nil
 }
 
-const listUserChatKeys = `-- name: ListUserChatKeys :many
-SELECT chat_key FROM chats WHERE owner_id = ? ORDER BY chat_key
-`
-
-// Every chat an account registered, by its key, for its erasure to capture before the deletion's cascade takes them.
-func (q *Queries) ListUserChatKeys(ctx context.Context, ownerID string) ([]string, error) {
-	rows, err := q.db.QueryContext(ctx, listUserChatKeys, ownerID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []string
-	for rows.Next() {
-		var chat_key string
-		if err := rows.Scan(&chat_key); err != nil {
-			return nil, err
-		}
-		items = append(items, chat_key)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const listUserDevices = `-- name: ListUserDevices :many
 SELECT id, platform, model, signed_in_at FROM devices WHERE user_id = ?1 ORDER BY signed_in_at, id
 `

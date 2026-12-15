@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"slices"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -13,9 +14,11 @@ import (
 	"telephone.computer/server/api/gen/api/v1/apiv1server"
 	"telephone.computer/server/harness/bucket"
 	"telephone.computer/server/harness/endpoint"
+	"telephone.computer/server/harness/handler"
 	"telephone.computer/server/identity/session"
 	"telephone.computer/server/push"
 	controldb "telephone.computer/server/store/control/gen"
+	"telephone.computer/server/suggest"
 	"telephone.computer/shared/database"
 	apiv1 "telephone.computer/shared/gen/api/v1"
 	"telephone.computer/shared/gen/api/v1/apiv1connect"
@@ -307,5 +310,165 @@ func TestADeletionFromADeviceSignedOutMeanwhileIsRefusedAsSignedOut(t *testing.T
 	}
 	if _, err := listDevices(ctx, s, laptop); err != nil {
 		t.Errorf("the account's other session = %v; want it live, since nothing was deleted", err)
+	}
+}
+
+// family is the Space of the cache test: ben owns it, and ana and cy are members. Each of the three assigned their
+// chat there.
+const family = "00000000-0000-4000-8000-0000000000f1"
+
+// seedFamily adds family to control.db, paid for with no end, over the users of each of chats, and gives each chat an
+// epoch, as an invalidation once moved it, so every row's chat has an epoch row.
+func seedFamily(t *testing.T, f *database.File, chats []suggest.Chat) {
+	if err := f.Write(t.Context(), func(tx *sql.Tx) error {
+		ctx, q := t.Context(), controldb.New(tx)
+		if err := q.AddSpace(ctx, controldb.AddSpaceParams{ID: family, Name: "Family",
+			Plan: apiv1.Plan_PLAN_TEAM, Color: apiv1.SpaceColor_SPACE_COLOR_BLUE}); err != nil {
+			return err
+		}
+		for i, c := range chats {
+			role := apiv1.Role_ROLE_MEMBER
+			if i == 1 {
+				role = apiv1.Role_ROLE_OWNER
+			}
+			if err := handler.AddMember(ctx, tx, family, c.Owner, role, int64(i)); err != nil {
+				return err
+			}
+			if err := handler.AssignChat(ctx, tx, family, c.Owner, c.Key, 1); err != nil {
+				return err
+			}
+			if _, err := tx.ExecContext(ctx, "INSERT INTO chat_epochs (owner_id, chat_key, epoch, pending) "+
+				"VALUES (?, ?, 1, 0)", c.Owner, c.Key); err != nil {
+				return err
+			}
+		}
+		return q.GrantEntitlement(ctx, family)
+	}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// putRow writes, as actor, family's one option for message, asked from asked, from the memory of each of shown, at
+// the epochs seedFamily gave their chats.
+func putRow(t *testing.T, f *database.File, actor, message string, asked suggest.Chat, shown ...suggest.Dependency) {
+	e := suggest.Entry{Key: suggest.Key{Space: family, Target: suggest.Target{Canonical: "group", Message: message},
+		Model: "m", Prompt: "p"}, TargetChat: asked, Generation: time.UnixMilli(1), Dependencies: shown,
+		Epochs:  suggest.Epochs{Chats: map[suggest.Chat]int64{asked: 1}},
+		Options: []suggest.Option{{Text: "Saturday works", Memories: shown}}}
+	for _, d := range shown {
+		e.Epochs.Chats[d.Chat] = 1
+	}
+	if err := f.Write(t.Context(), func(tx *sql.Tx) error {
+		wrote, err := suggest.Put(t.Context(), tx, actor, e, time.UnixMilli(2))
+		if err == nil && !wrote {
+			t.Errorf("the row for %s was not written", message)
+		}
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// readCache reads what control.db's suggestion cache holds: the targets of its rows, how many of its rows' chats,
+// memories and cited memories, and chat epochs, name user, how many options it holds, and how many of its rows' chats
+// have no epoch row.
+func readCache(t *testing.T, f *database.File, user string) (targets []string, named, options, unmoved int) {
+	if err := f.Read(t.Context(), func(tx *sql.Tx) error {
+		rows, err := tx.QueryContext(t.Context(), "SELECT message_id FROM suggestion_cache ORDER BY message_id")
+		if err != nil {
+			return err
+		}
+		defer func() { _ = rows.Close() }()
+		for rows.Next() {
+			var m string
+			if err := rows.Scan(&m); err != nil {
+				return err
+			}
+			targets = append(targets, m)
+		}
+		if err := rows.Err(); err != nil {
+			return err
+		}
+		for _, table := range []string{"suggestion_chats", "suggestion_dependencies", "suggestion_option_memories",
+			"chat_epochs"} {
+			var n int
+			if err := tx.QueryRowContext(t.Context(), "SELECT count(*) FROM "+table+" WHERE owner_id = ?",
+				user).Scan(&n); err != nil {
+				return err
+			}
+			named += n
+		}
+		if err := tx.QueryRowContext(t.Context(), "SELECT count(*) FROM suggestion_options").Scan(&options); err != nil {
+			return err
+		}
+		return tx.QueryRowContext(t.Context(), "SELECT count(*) FROM suggestion_chats AS d LEFT JOIN chat_epochs AS e "+
+			"ON e.owner_id = d.owner_id AND e.chat_key = d.chat_key WHERE e.owner_id IS NULL").Scan(&unmoved)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	return targets, named, options, unmoved
+}
+
+// Deleting an account deletes, in its one transaction, every reply option written from its chats or its memories, and
+// its chat epochs, paid for or lapsed: a lapsed Space keeps its options for ever (SP-8), so the deletion is their only
+// end. Ana's own row goes, and so does ben's that showed her memory; ben's from cy's chat stays, with the epoch of each
+// chat it depends on, and the members left are rung.
+func TestDeletingAnAccountDeletesTheReplyOptionsOfItsChats(t *testing.T) {
+	t.Parallel()
+	for name, lapsed := range map[string]bool{"paid for": false, "lapsed": true} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			f := controlFile.Open(t)
+			s := buildService(f, sink.New(t))
+			var held, users []string
+			for i, subject := range []string{"ana", "ben", "cy"} {
+				phone, err := signIn(t.Context(), s, subject, i+1)
+				if err != nil {
+					t.Fatal(err)
+				}
+				user, err := findUser(t.Context(), s, phone)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if err := registerPush(t.Context(), f, user); err != nil {
+					t.Fatal(err)
+				}
+				held, users = append(held, phone), append(users, user)
+			}
+			anas := suggest.Chat{Owner: users[0], Key: "chat-ana"}
+			bens := suggest.Chat{Owner: users[1], Key: "chat-ben"}
+			cys := suggest.Chat{Owner: users[2], Key: "chat-cy"}
+			seedFamily(t, f, []suggest.Chat{anas, bens, cys})
+			putRow(t, f, users[0], "asked-by-ana", anas)
+			putRow(t, f, users[1], "showed-anas", bens, suggest.Dependency{Chat: anas, Memory: "a-picnic"})
+			putRow(t, f, users[1], "showed-cys", bens, suggest.Dependency{Chat: cys, Memory: "c-picnic"})
+			if lapsed {
+				if err := handler.PayUntil(t.Context(), f, family, time.Now().Add(-time.Hour)); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if err := f.Write(t.Context(), func(tx *sql.Tx) error { return handler.DropRings(t.Context(), tx) }); err != nil {
+				t.Fatal(err)
+			}
+
+			if err := deleteAccount(t.Context(), s, held[0], "ana", 4); err != nil {
+				t.Fatal(err)
+			}
+			targets, named, options, unmoved := readCache(t, f, users[0])
+			if !slices.Equal(targets, []string{"showed-cys"}) || options != 1 {
+				t.Errorf("the cache keeps rows for %q with %d options; want cy's alone, with its one", targets, options)
+			}
+			if named != 0 {
+				t.Errorf("the cache keeps %d chats, memories, cited memories and epochs of ana's; want none", named)
+			}
+			if unmoved != 0 {
+				t.Errorf("%d chats of the rows left have no epoch row; want each chat's epoch kept", unmoved)
+			}
+			for _, user := range users[1:] {
+				if n, err := handler.CountRings(t.Context(), f, user); err != nil || n != 1 {
+					t.Errorf("the deletion left a member's device %d doorbells, %v; want one", n, err)
+				}
+			}
+		})
 	}
 }

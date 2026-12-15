@@ -67,10 +67,10 @@ func NewErasure(control *database.File, tenants *store.Tenants, erase store.Eras
 // Run is the erasure's deferred handler. It runs RFC §7.7's steps in order, each one again on a retry, so a restart
 // or a restore between any two finishes them: each finds its own done and goes on. The deletion's transaction did the
 // first two: its cascade deleted the account's memberships, and it refuses the owner of a Space (C126), so none is
-// owned. Then the tenant file: closed to every holder, waiting closeWait at most, so nothing recreates it, then erased
-// though its account has gone. Any error is not done, Close's or erase's context's end among them, and keeps the row
-// to retry. The last step marks the deletion finished, and the ticker
-// deletes the row after it.
+// owned; it also deleted the reply options and chat epochs of the account's chats (suggest.ForgetOwner). Then the
+// tenant file: closed to every holder, waiting closeWait at most, so nothing recreates it, then erased though its
+// account has gone. Any error is not done, Close's or erase's context's end among them, and keeps the row to retry.
+// The last step marks the deletion finished, and the ticker deletes the row after it.
 func (e *Erasure) Run(ctx context.Context, _ string, payload []byte) error {
 	var erasure serverv1.Erasure
 	if err := proto.Unmarshal(payload, &erasure); err != nil {

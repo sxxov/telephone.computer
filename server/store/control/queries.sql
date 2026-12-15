@@ -39,10 +39,6 @@ SELECT user_id FROM deletion_log WHERE finished_at = 0 ORDER BY user_id;
 -- Marks a deleted account's erasure finished, once its last step has run. Marking it again keeps the first time.
 UPDATE deletion_log SET finished_at = @finished_at WHERE user_id = @user_id AND finished_at = 0;
 
--- name: ListUserChatKeys :many
--- Every chat an account registered, by its key, for its erasure to capture before the deletion's cascade takes them.
-SELECT chat_key FROM chats WHERE owner_id = ? ORDER BY chat_key;
-
 -- name: DeleteUser :exec
 -- Deletes an account's users row, in the transaction that logs its deletion. The cascade takes the rest of what
 -- control.db holds of it: its devices with their sessions and push registrations, its memberships and their
