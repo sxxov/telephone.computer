@@ -242,6 +242,38 @@ func TestAHeldExchangeAnswersOnceReleased(t *testing.T) {
 	})
 }
 
+// A notifying exchange says when a request takes it, while its answer is held, and not before.
+func TestANotifyingExchangeSaysWhenARequestTakesIt(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		stubbed := &sink.T{TB: t}
+		taken, release := make(chan struct{}), make(chan struct{})
+		client := New(stubbed, NotifyTaken(HoldUntil(buildExchange("GET", api, "", 200, "late"), release), taken))
+		synctest.Wait()
+		select {
+		case <-taken:
+			t.Fatal("said it was taken before any request")
+		default:
+		}
+		answered := make(chan error, 1)
+		go func() {
+			resp, err := client.Get(api)
+			if err == nil {
+				err = resp.Body.Close()
+			}
+			answered <- err
+		}()
+		<-taken
+		close(release)
+		if err := <-answered; err != nil {
+			t.Errorf("answered %v once released; want the answer", err)
+		}
+		if failures := stubbed.End(); len(failures) != 0 {
+			t.Errorf("failed with %q; want the exchange taken", failures)
+		}
+	})
+}
+
 // A restarted server answers from its new stub alone, which knows nothing of the requests the last one took.
 func TestARestartedServerAnswersFromItsNewStub(t *testing.T) {
 	t.Parallel()

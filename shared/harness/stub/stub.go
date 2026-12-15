@@ -33,6 +33,8 @@ type Exchange struct {
 	hung bool
 	// release, in an exchange HoldUntil makes, is closed when it answers.
 	release <-chan struct{}
+	// taken, in an exchange NotifyTaken makes, is closed when a request takes it.
+	taken chan<- struct{}
 }
 
 // Request is what a request must be to match: its method, its URL and its body. Headers never match, so a cassette
@@ -76,6 +78,13 @@ func Hold(e Exchange) Exchange {
 // answered as e says, or fails with its context's error if that ends first.
 func HoldUntil(e Exchange, release <-chan struct{}) Exchange {
 	e.release = release
+	return e
+}
+
+// NotifyTaken is e, which closes taken once a request takes it, before it answers: a test that holds e's answer
+// (HoldUntil) acts while its code waits on it, sure the code has sent it.
+func NotifyTaken(e Exchange, taken chan<- struct{}) Exchange {
+	e.taken = taken
 	return e
 }
 
@@ -208,6 +217,9 @@ func (s *stub) RoundTrip(req *http.Request) (*http.Response, error) {
 	e, err := s.takeExchange(req, body)
 	if err != nil {
 		return nil, err
+	}
+	if e.taken != nil {
+		close(e.taken)
 	}
 	if e.hung {
 		<-req.Context().Done()
