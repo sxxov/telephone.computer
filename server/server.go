@@ -29,6 +29,7 @@ import (
 	"telephone.computer/server/push/apns"
 	"telephone.computer/server/push/fcm"
 	"telephone.computer/server/replica"
+	"telephone.computer/server/reply"
 	"telephone.computer/server/services"
 	"telephone.computer/server/store"
 	"telephone.computer/server/suggest"
@@ -109,7 +110,8 @@ func Run(ctx context.Context, cfg config.Config, logger *slog.Logger, ready func
 		}
 	}
 	gateways := configureGateways(cfg)
-	mux := services.BuildMux(data.Control, tokens, bills, windows, copies.AwaitLanded, cfg, gateways, logger)
+	replies := reply.New(data.Control, data.Tenants, models, logger)
+	mux := services.BuildMux(data.Control, tokens, bills, windows, replies, copies.AwaitLanded, cfg, gateways, logger)
 	mux.RouteWithoutBody("GET /healthz", api.ServeHealthz(data.ReadMarker, boot, func() string { return copies.ReadStatus().String() }, logger))
 	bells := push.NewBells(data.Control, gateways)
 	mux.RouteWithBody(push.Route, push.RelayBytesMax, bells.MakeRelay())

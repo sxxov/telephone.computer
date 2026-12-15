@@ -17,16 +17,19 @@ import (
 	"telephone.computer/server/identity/oidc"
 	"telephone.computer/server/identity/session"
 	"telephone.computer/server/push"
+	"telephone.computer/server/reply"
 	"telephone.computer/server/spaces"
 	"telephone.computer/server/state"
 	"telephone.computer/shared/database"
 )
 
 // BuildMux returns a mux serving every Connect service over control, ChatService and MemoryService through windows,
-// and the stores' webhooks through bills. landed waits for the bucket to hold control.db's writes so far, before a
-// call that removes access answers. The other plain routes, such as /healthz, are the caller's to add.
+// SuggestionService through replies, and the stores' webhooks through bills. landed waits for the bucket to hold
+// control.db's writes so far, before a call that removes access answers. The other plain routes, such as /healthz, are
+// the caller's to add.
 func BuildMux(control *database.File, tokens *oidc.Checker, bills *billing.Service, windows *chats.Service,
-	landed func(context.Context) error, cfg config.Config, gateways push.Gateways, logger *slog.Logger,
+	replies *reply.Service, landed func(context.Context) error, cfg config.Config, gateways push.Gateways,
+	logger *slog.Logger,
 ) *api.Mux {
 	mux := api.NewMux(logger, session.Gate(control))
 	ids := identity.New(control, tokens, landed, cfg.PublicURL, gateways, logger)
@@ -38,25 +41,8 @@ func BuildMux(control *database.File, tokens *oidc.Checker, bills *billing.Servi
 	api.Mount(mux, apiv1server.NewBillingServiceHandler, apiv1server.BillingServer(bills))
 	api.Mount(mux, apiv1server.NewChatServiceHandler, apiv1server.ChatServer(windows))
 	api.Mount(mux, apiv1server.NewMemoryServiceHandler, apiv1server.MemoryServer(chats.NewMemories(windows)))
-	api.Mount(mux, apiv1server.NewSuggestionServiceHandler, apiv1server.SuggestionServer(unserved{}))
+	api.Mount(mux, apiv1server.NewSuggestionServiceHandler, apiv1server.SuggestionServer(replies))
 	mux.RouteWithBody(billing.AppleWebhookRoute, billing.WebhookBytesMax, http.HandlerFunc(bills.ServeAppleWebhook))
 	mux.RouteWithBody(billing.GoogleWebhookRoute, billing.WebhookBytesMax, http.HandlerFunc(bills.ServeGoogleWebhook))
 	return mux
-}
-
-// unserved refuses every SuggestionService call the gate admits as Unimplemented, until a handler serves them.
-type unserved struct{}
-
-func (unserved) Get(context.Context, apiv1server.SuggestionServiceGetRequest) (apiv1server.SuggestionServiceGetResponse,
-	error,
-) {
-	return apiv1server.SuggestionServiceGetResponse{}, api.RefuseUnserved()
-}
-
-func (unserved) Generate(context.Context, apiv1server.GenerateRequest) (apiv1server.GenerateResponse, error) {
-	return apiv1server.GenerateResponse{}, api.RefuseUnserved()
-}
-
-func (unserved) Ask(context.Context, apiv1server.AskRequest) (apiv1server.AskResponse, error) {
-	return apiv1server.AskResponse{}, api.RefuseUnserved()
 }

@@ -27,6 +27,7 @@ import (
 	"telephone.computer/server/llm"
 	"telephone.computer/server/push"
 	"telephone.computer/server/replica"
+	"telephone.computer/server/reply"
 	"telephone.computer/server/services"
 	"telephone.computer/server/store"
 	"telephone.computer/shared/database"
@@ -158,7 +159,8 @@ func BootMux(t testing.TB, models *http.Client, logger *slog.Logger) (url string
 		Identity: config.Identity{DevKey: sensitive.NewSecret(DevKey)}}
 	tokens := oidc.New(cfg.Identity, time.Time{}, nil, logger)
 	bills := billing.New(config.StoreBilling{}, data.Control, tokens, nil, nil, logger)
-	ts := endpoint.Serve(services.BuildMux(data.Control, tokens, bills, windows, copies.AwaitLanded, cfg,
+	replies := reply.New(data.Control, data.Tenants, gateway, logger)
+	ts := endpoint.Serve(services.BuildMux(data.Control, tokens, bills, windows, replies, copies.AwaitLanded, cfg,
 		push.Gateways{}, logger), logger)
 	t.Cleanup(ts.Close)
 	return ts.URL, data.Control

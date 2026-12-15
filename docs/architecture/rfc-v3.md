@@ -1134,7 +1134,9 @@ Coverage is reported (NF-11).
   or ungranted row is a miss, so an entitlement that lapses with no write ends its rows at the clock read.
 - **Conditional write.** A generation's cache write is conditional on the epochs it read at search time, and on authz
   granting the writer every dependency chat, in the same control transaction. Nothing is written while a dependency
-  chat or the target is marked in flight. A row depends on every memory the generation was shown, cited or not. A
+  chat or the target is marked in flight. A row depends on every memory the generation was shown, cited or not. An
+  answer of several searches carries the `target_rev` and the target's chat's epoch its start read and, for each other
+  chat, the epoch read by the first search granted it, so a change between two searches refuses the write. A
   generation racing an invalidation therefore never writes a stale row.
 
 | S06 trigger | Effect |

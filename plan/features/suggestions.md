@@ -219,10 +219,15 @@ There is no conversation screen, so nothing draws them with data (`conversation`
     - A row's chats become one table, each chat with its epoch, and the asker's chat is one of its entries. Every
       chat-keyed query then covers it by construction (0049's Shape).
     - Slice 9 builds it in a commit before the handler, with §7.6's Rows words.
+      Built (server-engineer, 2026-12-15): c0834668a, before the handler. `Entry.TargetChat` is the asker's copy;
+      `suggestion_chats` holds it with every other chat; `TestAnAnswerOfNoMemoryDependsOnTheAskersChat`
+      (`server/flows/suggestions`) refuses an answer of no memory once the asker unassigns or deletes a message it read.
     - Proposal 0047's change 2 stands, over the larger set of chats. 0049 names the two 0047 passages that slices 8 and
       9 copy with the asker's chat added.
     - The extra regenerations, which count against the month, are unmeasured. Slice 9's stand run counts
       regenerations per target.
+      Still open (server-engineer, 2026-12-15): slice 9's brief allowed no paid model call, so the stand run is not
+      made. `NotKept` (`server/reply`), logged at Info for every refused write, is what it counts.
     - In a lapsed Space, nothing remakes the options of a row that goes. The Owner line below asks about that.
     - Line for `account-erasure`'s owner: V2-408's `ForgetOwner` also deletes the rows written from an erased owner's
       chats.
@@ -239,6 +244,9 @@ There is no conversation screen, so nothing draws them with data (`conversation`
       slice 28's `Get` reuse that form if they are ruled.
     - Slice 9 builds it in a commit before the handler, with a test: in a lapsed Space, an unassign deletes the
       unassigned chat's rows and keeps those of the chats still assigned.
+      Built (server-engineer, 2026-12-15): 01ff63dcd (`authz.FilterSharedChatsByAssignment`), with
+      `TestALapsedSpacesUnassignKeepsTheRowsOfTheChatsStillAssigned` (`server/spaces`) and, through the API,
+      `TestALapsedSpacesUnassignKeepsTheOptionsOfTheChatsStillAssigned` (`server/flows/suggestions`).
   - **The boot rings members for everything it clears, edits included**, against "edits ring nothing".
     Ruled (chief architect, 2026-12-14): kept as built.
     - An in-flight count does not record what kind of change set it, and the phones of a delete that crashed were never
@@ -273,6 +281,7 @@ There is no conversation screen, so nothing draws them with data (`conversation`
       is its owner's membership and assignment.
     - Open, a test gap: no `server/chats` test tells a delete's ring from an edit's. Slice 9's builder adds one beside
       its handler tests.
+      Closed (server-engineer, 2026-12-15): 80e065900, `TestADeleteRingsTheSpacesMembersAndAnEditRingsNone`.
 
 - **Slice 3's first paid run misses: the model searches too seldom, and v1 refuses the ask cases** (memory-ai-engineer,
   V2-380, 2026-12-14; branch t3/memory-cited-options). The second paid run is held until both are decided.
@@ -790,7 +799,8 @@ There is no conversation screen, so nothing draws them with data (`conversation`
     `schema/core/v1` already holds); `GenerateRequest` and `AskRequest` repeat the bundle's fields flat, as
     `RememberRequest` does. `memory_ids` items are bounded as UUIDs, as `Memory.id` is.
   - The service is mounted as `unserved` in `server/services`, because the mount tests require every schema service;
-    slice 9 replaces that line.
+    slice 9 replaces that line. Replaced (server-engineer, 2026-12-15): `server/reply` serves `Get` and `Generate`, and
+    `Ask` refuses as Unimplemented until slice 10.
 
 Owner: Which flagged messages get options when they come into view? (a) Every one, as SU-1 and SU-2 read; a generation costs about 82 micro-USD at v1's baseline, once per target and Space, and again whenever its options go stale. (b) Only a chat's newest 3 flagged messages, or those under 24 hours old; older ones draw as plain bubbles. Undoing either is one constant in the core. Meanwhile (a), with at most 2 generations in flight per chat and the cost per suggestion recorded.
   Ruled (owner, 2026-12-07): (a), every one, as built (2 in flight per chat).
