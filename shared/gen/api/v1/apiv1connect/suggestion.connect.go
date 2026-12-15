@@ -46,14 +46,12 @@ const (
 type SuggestionServiceClient interface {
 	// Get answers, for the messages asked, which the server flagged as needing a reply and the options the Space holds
 	// for each. It reads what exists and makes nothing, so a flagged message with no options answers none and the core
-	// calls Generate for it. Nothing of content goes up. Its request names a chat, so it is POSTed, never a GET. The
-	// server does not serve it yet.
+	// calls Generate for it. Nothing of content goes up. Its request names a chat, so it is POSTed, never a GET.
 	Get(context.Context, *v1.SuggestionServiceGetRequest) (*v1.SuggestionServiceGetResponse, error)
 	// Generate makes the options of one flagged message the Space has none for (a miss), from what the Space remembers,
 	// and answers them to everyone in the Space who asks Get from then on (SU-4). The request carries the message with
 	// its context, since the server holds no messages. A second call for the same message, from this member or another,
-	// joins the run in flight or is answered from the options it made, so a retry is always safe. The server does not
-	// serve it yet.
+	// joins the run in flight or is answered from the options it made, so a retry is always safe.
 	Generate(context.Context, *v1.GenerateRequest) (*v1.GenerateResponse, error)
 	// Ask makes options for the message from the asker's own words (C104). Its options are never kept, never shared with
 	// the Space and never answered by Get: only the asker receives them. The server does not serve it yet.
@@ -132,14 +130,12 @@ func (c *suggestionServiceClient) Ask(ctx context.Context, req *v1.AskRequest) (
 type SuggestionServiceHandler interface {
 	// Get answers, for the messages asked, which the server flagged as needing a reply and the options the Space holds
 	// for each. It reads what exists and makes nothing, so a flagged message with no options answers none and the core
-	// calls Generate for it. Nothing of content goes up. Its request names a chat, so it is POSTed, never a GET. The
-	// server does not serve it yet.
+	// calls Generate for it. Nothing of content goes up. Its request names a chat, so it is POSTed, never a GET.
 	Get(context.Context, *v1.SuggestionServiceGetRequest) (*v1.SuggestionServiceGetResponse, error)
 	// Generate makes the options of one flagged message the Space has none for (a miss), from what the Space remembers,
 	// and answers them to everyone in the Space who asks Get from then on (SU-4). The request carries the message with
 	// its context, since the server holds no messages. A second call for the same message, from this member or another,
-	// joins the run in flight or is answered from the options it made, so a retry is always safe. The server does not
-	// serve it yet.
+	// joins the run in flight or is answered from the options it made, so a retry is always safe.
 	Generate(context.Context, *v1.GenerateRequest) (*v1.GenerateResponse, error)
 	// Ask makes options for the message from the asker's own words (C104). Its options are never kept, never shared with
 	// the Space and never answered by Get: only the asker receives them. The server does not serve it yet.

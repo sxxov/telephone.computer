@@ -341,7 +341,9 @@ func (x *GenerateRequest) GetSelf() []string {
 // GenerateResponse is the options made for the target.
 type GenerateResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// At most three (C104), none when the model found nothing worth suggesting.
+	// At most three (C104). None when the model found nothing worth suggesting, and none when a change raced the
+	// generation: a memory it was shown, the target or the chat it was read from changed, or a chat it read stopped being
+	// shared, before its options were kept. The Space then keeps none, and the next Generate makes them afresh.
 	Options       []*SuggestionOption `protobuf:"bytes,1,rep,name=options,proto3" json:"options,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -488,7 +490,8 @@ func (x *AskRequest) GetWords() string {
 // AskResponse is the options made from the asker's words, for the asker alone.
 type AskResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// At most three (C104).
+	// At most three (C104). None when a change raced the answer: a memory it was shown, the target or the chat it was read
+	// from changed, or a chat it read stopped being shared, before it answered.
 	Options       []*SuggestionOption `protobuf:"bytes,1,rep,name=options,proto3" json:"options,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache

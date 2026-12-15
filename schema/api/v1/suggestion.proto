@@ -14,8 +14,7 @@ import "privacy/v1/privacy.proto";
 service SuggestionService {
   // Get answers, for the messages asked, which the server flagged as needing a reply and the options the Space holds
   // for each. It reads what exists and makes nothing, so a flagged message with no options answers none and the core
-  // calls Generate for it. Nothing of content goes up. Its request names a chat, so it is POSTed, never a GET. The
-  // server does not serve it yet.
+  // calls Generate for it. Nothing of content goes up. Its request names a chat, so it is POSTed, never a GET.
   rpc Get(SuggestionServiceGetRequest) returns (SuggestionServiceGetResponse) {
     option idempotency_level = IDEMPOTENT;
   }
@@ -23,8 +22,7 @@ service SuggestionService {
   // Generate makes the options of one flagged message the Space has none for (a miss), from what the Space remembers,
   // and answers them to everyone in the Space who asks Get from then on (SU-4). The request carries the message with
   // its context, since the server holds no messages. A second call for the same message, from this member or another,
-  // joins the run in flight or is answered from the options it made, so a retry is always safe. The server does not
-  // serve it yet.
+  // joins the run in flight or is answered from the options it made, so a retry is always safe.
   rpc Generate(GenerateRequest) returns (GenerateResponse) {
     option idempotency_level = IDEMPOTENT;
   }
@@ -146,7 +144,9 @@ message GenerateRequest {
 
 // GenerateResponse is the options made for the target.
 message GenerateResponse {
-  // At most three (C104), none when the model found nothing worth suggesting.
+  // At most three (C104). None when the model found nothing worth suggesting, and none when a change raced the
+  // generation: a memory it was shown, the target or the chat it was read from changed, or a chat it read stopped being
+  // shared, before its options were kept. The Space then keeps none, and the next Generate makes them afresh.
   repeated SuggestionOption options = 1 [(buf.validate.field).repeated.max_items = 3];
 }
 
@@ -197,6 +197,7 @@ message AskRequest {
 
 // AskResponse is the options made from the asker's words, for the asker alone.
 message AskResponse {
-  // At most three (C104).
+  // At most three (C104). None when a change raced the answer: a memory it was shown, the target or the chat it was read
+  // from changed, or a chat it read stopped being shared, before it answered.
   repeated SuggestionOption options = 1 [(buf.validate.field).repeated.max_items = 3];
 }
