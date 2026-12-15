@@ -163,6 +163,9 @@ func buildGenerateTarget(user string, req apiv1server.GenerateRequest) ingest.Ta
 
 // runGenerate makes the options of start's target for user and keeps them, then ends f: the answer, within
 // generateTimeout, then its one conditional write. A failed answer keeps nothing, and a refused write logs NotKept.
+// It first reads the cache again and ends at once on a hit: a start that missed while another answer for the target
+// was writing begins its run only after that answer left the flights, and its newer generation would replace options
+// members have already read.
 func (s *Service) runGenerate(ctx context.Context, key generateFlightKey, f *generateFlight, user string,
 	start generateStart, target ingest.Target,
 ) {
@@ -174,6 +177,16 @@ func (s *Service) runGenerate(ctx context.Context, key generateFlightKey, f *gen
 	}()
 	ctx, cancel := context.WithTimeout(ctx, generateTimeout)
 	defer cancel()
+	var found bool
+	if err := s.control.Read(ctx, func(tx *sql.Tx) (err error) {
+		_, found, err = suggest.Find(ctx, tx, user, start.key)
+		return err
+	}); err != nil || found {
+		if err != nil {
+			s.logger.WarnContext(ctx, NotGenerated, logging.Attr.LogErrClass(err))
+		}
+		return
+	}
 	searched := &generateSearch{searcher: s.searcher, copies: start.copies, epochs: maps.Clone(start.epochs.Chats),
 		query: search.Query{Actor: user, Space: start.key.Space, Target: start.key.Target,
 			People: listGeneratePeople(start.chat.Key, target), Limit: generateHitsMax}}
