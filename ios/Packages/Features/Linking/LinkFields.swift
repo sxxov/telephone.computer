@@ -22,7 +22,7 @@ struct LinkFields: View {
                         .font(Tokens.Typography.supportingStrong)
                         .foregroundStyle(.textPrimary)
                     drawInput(field)
-                        .modifier(FieldBox(failed: !failure.isEmpty))
+                        .glassField(failed: !failure.isEmpty)
                     if !failure.isEmpty {
                         Text(failure)
                             .font(Tokens.Typography.caption)
@@ -104,25 +104,5 @@ struct LinkFields: View {
 
     private func bindDialCode(_ field: LinkField) -> Binding<String> {
         Binding(get: { model.readDialCode(of: field) }, set: { model.dialCodes[field.id] = $0 })
-    }
-}
-
-/// A field's box: the body's type on the raised surface, at the field's corner, outlined in the failure colour while
-/// the step's last submission stands refused.
-private struct FieldBox: ViewModifier {
-    let failed: Bool
-
-    func body(content: Content) -> some View {
-        content
-            .font(Tokens.Typography.body)
-            .foregroundStyle(.textPrimary)
-            .padding(Tokens.Space.x3)
-            .frame(minHeight: Tokens.Size.hit)
-            .background(.surfaceScreenRaised, in: .rect(cornerRadius: Tokens.Radius.field))
-            .overlay {
-                if failed {
-                    RoundedRectangle(cornerRadius: Tokens.Radius.field).strokeBorder(.statusFailure)
-                }
-            }
     }
 }
