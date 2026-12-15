@@ -8,7 +8,6 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
-	"slices"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -123,7 +122,7 @@ func buildEraser(t *testing.T, f *database.File, tenants *store.Tenants, copies 
 // A deleted account's erasure runs as deferred work and finishes: it closes the tenant file to its holders, erases it
 // though the account has gone, and marks the deletion finished, its row going with it. An erase that fails, its
 // context's end included, is not done: the row stays, unfinished, until a retry erases. The boot's re-queue queues a
-// deletion logged before erasure was, and keeps a queued erasure's chats.
+// deletion logged before erasure was.
 func TestADeletedAccountsErasureFinishesThroughEveryFailure(t *testing.T) {
 	t.Parallel()
 	for name, c := range erasureCases {
@@ -156,12 +155,8 @@ func TestADeletedAccountsErasureFinishesThroughEveryFailure(t *testing.T) {
 				if err := RequeueErasure(t.Context(), f, []string{ana}, time.Now()); err != nil {
 					t.Fatal(err)
 				}
-				want := chatKeys
-				if c.logged {
-					want = nil
-				}
-				if e, queued, _ := readErasure(t, f, ana); !queued || !slices.Equal(e.ChatKeys, want) {
-					t.Fatalf("queued %v with chats %v, want %v", queued, e.GetChatKeys(), want)
+				if e, queued, _ := readErasure(t, f, ana); !queued || e.GetUserId() != ana {
+					t.Fatalf("queued %v for %q, want ana's erasure", queued, e.GetUserId())
 				}
 				ticker := buildEraser(t, f, tenants, copies, c.endsOnce, logging.New(log))
 				start := time.Now()

@@ -13,14 +13,9 @@ import (
 	"telephone.computer/shared/database"
 )
 
-// queueErasure queues user's erasure in the deletion's transaction, before its cascade deletes their chats: the
-// erasure keeps them, since the boot erases the tenant file, the other place that names them, before it serves.
+// queueErasure queues user's erasure in the deletion's transaction: the account alone, whose tenant file it erases.
 func queueErasure(ctx context.Context, q *controldb.Queries, user string, now time.Time) error {
-	chats, err := q.ListUserChatKeys(ctx, user)
-	if err != nil {
-		return err
-	}
-	payload, err := proto.MarshalOptions{Deterministic: true}.Marshal(&serverv1.Erasure{UserId: user, ChatKeys: chats})
+	payload, err := proto.MarshalOptions{Deterministic: true}.Marshal(&serverv1.Erasure{UserId: user})
 	if err != nil {
 		return err
 	}
@@ -30,9 +25,8 @@ func queueErasure(ctx context.Context, q *controldb.Queries, user string, now ti
 }
 
 // RequeueErasure queues the erasure of each of users, the deletions the log marks unfinished (store.Data's Unfinished),
-// as every boot does before it serves (RFC §7.7). An erasure still queued stands as the deletion queued it, with its
-// chats; one that is not, a deletion logged before deletions queued their erasure, is queued with none, since its chats
-// went with its users row.
+// as every boot does before it serves (RFC §7.7). An erasure still queued stands as the deletion queued it; one that is
+// not, a deletion logged before deletions queued their erasure, is queued afresh.
 func RequeueErasure(ctx context.Context, control *database.File, users []string, now time.Time) error {
 	return control.Write(ctx, func(tx *sql.Tx) error {
 		q := controldb.New(tx)
@@ -73,10 +67,9 @@ func NewErasure(control *database.File, tenants *store.Tenants, erase store.Eras
 // Run is the erasure's deferred handler. It runs RFC §7.7's steps in order, each one again on a retry, so a restart
 // or a restore between any two finishes them: each finds its own done and goes on. The deletion's transaction did the
 // first two: its cascade deleted the account's memberships, and it refuses the owner of a Space (C126), so none is
-// owned. control.db keeps no suggestion cache rows or chat epochs yet; the cache brings those steps here, before the
-// tenant file, from the payload's chats. Then the tenant file: closed to every holder, waiting closeWait at most, so
-// nothing recreates it, then erased though its account has gone. Any error is not done, Close's or erase's
-// context's end among them, and keeps the row to retry. The last step marks the deletion finished, and the ticker
+// owned. Then the tenant file: closed to every holder, waiting closeWait at most, so nothing recreates it, then erased
+// though its account has gone. Any error is not done, Close's or erase's context's end among them, and keeps the row
+// to retry. The last step marks the deletion finished, and the ticker
 // deletes the row after it.
 func (e *Erasure) Run(ctx context.Context, _ string, payload []byte) error {
 	var erasure serverv1.Erasure

@@ -200,15 +200,13 @@ func (x *StoreRecheck) GetRef() string {
 	return ""
 }
 
-// Erasure is a deleted account's erasure: the account, and its chats as the deletion's transaction read them before its
-// cascade deleted them, which the tenant's chat epochs are keyed by. The boot erases a deleted account's tenant file
-// before it serves, so the chats are kept here, not read from the file.
+// Erasure is a deleted account's erasure: the account alone. The deletion's own transaction deletes what control.db held
+// of it, its chat epochs among them, so what is left to erase is its tenant file, named by the account. An erasure
+// queued with chats still decodes: field 2 held them.
 type Erasure struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The deleted account's id: deletion_log.user_id.
-	UserId string `protobuf:"bytes,1,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"`
-	// Each chat the account registered, by its key (shared/canon), in order.
-	ChatKeys      []string `protobuf:"bytes,2,rep,name=chat_keys,json=chatKeys,proto3" json:"chat_keys,omitempty"`
+	UserId        string `protobuf:"bytes,1,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -250,13 +248,6 @@ func (x *Erasure) GetUserId() string {
 	return ""
 }
 
-func (x *Erasure) GetChatKeys() []string {
-	if x != nil {
-		return x.ChatKeys
-	}
-	return nil
-}
-
 var File_server_v1_deferred_proto protoreflect.FileDescriptor
 
 const file_server_v1_deferred_proto_rawDesc = "" +
@@ -267,10 +258,9 @@ const file_server_v1_deferred_proto_rawDesc = "" +
 	"\x05login\x18\x02 \x01(\tB\x04\x88\xb5\x18\x02R\x05login\"K\n" +
 	"\fStoreRecheck\x12#\n" +
 	"\x05store\x18\x01 \x01(\x0e2\r.api.v1.StoreR\x05store\x12\x16\n" +
-	"\x03ref\x18\x02 \x01(\tB\x04\x88\xb5\x18\x02R\x03ref\"K\n" +
+	"\x03ref\x18\x02 \x01(\tB\x04\x88\xb5\x18\x02R\x03ref\"9\n" +
 	"\aErasure\x12\x1d\n" +
-	"\auser_id\x18\x01 \x01(\tB\x04\x88\xb5\x18\x02R\x06userId\x12!\n" +
-	"\tchat_keys\x18\x02 \x03(\tB\x04\x88\xb5\x18\x02R\bchatKeys*\x85\x01\n" +
+	"\auser_id\x18\x01 \x01(\tB\x04\x88\xb5\x18\x02R\x06userIdJ\x04\b\x02\x10\x03R\tchat_keys*\x85\x01\n" +
 	"\fDeferredKind\x12\x1d\n" +
 	"\x19DEFERRED_KIND_UNSPECIFIED\x10\x00\x12\x1a\n" +
 	"\x16DEFERRED_KIND_DOORBELL\x10\x01\x12\x1f\n" +
