@@ -311,6 +311,12 @@ now links a second account by pairing code (6ad3027ed), which the two-account te
   - Slice 10 records whether the test number ever meets it.
   - The Failed screen names the official app as the fallback, which CN-5 already promises.
   - Ruled (owner, 2026-12-07, L75c): keep failing it in v1; the messages stand as written. No slice.
+- **No link screen shows a network's real logo** (art director, 2026-12-14; NF-5).
+  - The network picker's row (`NetworksScreen`) is text only, and ImportRow's boards draw a neutral stand-in. No app
+    bundles a logo.
+  - Once V2-416 lands (after V2-300), the network picker's row and the import row both draw the logo reference the
+    core serves from the network's package, the same one `chat-list`'s badge draws. Neither app adds an asset
+    meanwhile.
 - **Kept, with evidence:**
   - The link run itself: one goroutine, in memory only, ending on any connector error. It mirrors bridgev2's
     provisioning.

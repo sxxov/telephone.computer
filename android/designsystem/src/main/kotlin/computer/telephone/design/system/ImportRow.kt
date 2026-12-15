@@ -1,6 +1,5 @@
 package computer.telephone.design.system
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -8,8 +7,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -151,15 +148,17 @@ private fun ImportRowPreview() {
     }
 }
 
-// WhatsApp's row, with a stand-in for the logo its caller brings.
+// WhatsApp's row, with a stand-in for the logo its caller brings: an avatar's neutral face, since no brand colour
+// stands for a logo (NF-5), with its glyph at a share of the fixed circle, so it stays inside at every text size.
 @Composable
 private fun SampleImportRow(progress: SetupImport) {
     ImportRow("WhatsApp", progress, Modifier.padding(horizontal = Tokens.Layout.screenMarginList)) {
-        Box(
-            Modifier.size(Tokens.Size.avatarList).background(TelephoneTheme.colors.contentNetworkWhatsapp, CircleShape),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(Symbols.chat, contentDescription = null, tint = TelephoneTheme.colors.textOnMedia)
-        }
+        Monogram(
+            text = "",
+            symbol = Symbols.chat,
+            size = Tokens.Size.avatarList,
+            ink = TelephoneTheme.colors.contentAvatarInitials,
+            fill = TelephoneTheme.colors.contentAvatarFill,
+        )
     }
 }

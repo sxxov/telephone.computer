@@ -117,14 +117,14 @@ public struct ImportRow<Logo: View>: View {
             }
         }
 
-        /// WhatsApp's row, with a stand-in for the logo its caller brings.
+        /// WhatsApp's row, with a stand-in for the logo its caller brings: an avatar's neutral face, since no brand
+        /// colour stands for a logo (NF-5), with its glyph at a share of the fixed circle, so it stays inside at every
+        /// text size.
         private func row(_ progress: SetupImport) -> some View {
             ImportRow(network: "WhatsApp", progress: progress) {
-                Image(systemName: "bubble.left.fill")
-                    .font(Tokens.Typography.body)
-                    .foregroundStyle(.textOnMedia)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .background(.contentNetworkWhatsapp, in: .circle)
+                Monogram(text: "", symbol: "bubble.left.fill", size: Tokens.Size.avatarList)
+                    .foregroundStyle(.contentAvatarInitials)
+                    .background(.contentAvatarFill, in: .circle)
             }
             .padding(.horizontal, Tokens.Layout.screenMarginList)
         }
