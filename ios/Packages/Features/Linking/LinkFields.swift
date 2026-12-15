@@ -4,8 +4,8 @@ import SwiftUI
 
 /// LinkFields draws a user-input step's fields, each by its type: the keyboard and the system's autofill that suit it,
 /// a phone number with its dial code at the field's start, a password hidden, and a choice as a menu of its options.
-/// Under them sits why the last submission failed, as the core gives it. What is typed goes to the model, in memory
-/// only.
+/// Why the last submission failed, as the core gives it, sits on the last field. What is typed goes to the model, in
+/// memory only.
 struct LinkFields: View {
     @Bindable var model: LinkFlowModel
     let fields: [LinkField]
@@ -15,22 +15,24 @@ struct LinkFields: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Tokens.Layout.section) {
             ForEach(fields, id: \.id) { field in
+                // The failure belongs to the step, so it sits on the step's last field, in its helper's place.
+                let failure = field.id == fields.last?.id ? error : ""
                 VStack(alignment: .leading, spacing: Tokens.Layout.item) {
                     Text(field.name)
                         .font(Tokens.Typography.supportingStrong)
                         .foregroundStyle(.textPrimary)
                     drawInput(field)
-                    if !field.detail.isEmpty {
+                        .modifier(FieldBox(failed: !failure.isEmpty))
+                    if !failure.isEmpty {
+                        Text(failure)
+                            .font(Tokens.Typography.caption)
+                            .foregroundStyle(.statusFailure)
+                    } else if !field.detail.isEmpty {
                         Text(field.detail)
                             .font(Tokens.Typography.caption)
                             .foregroundStyle(.textSecondary)
                     }
                 }
-            }
-            if !error.isEmpty {
-                Text(error)
-                    .font(Tokens.Typography.supporting)
-                    .foregroundStyle(.statusFailure)
             }
         }
         .fixedSize(horizontal: false, vertical: true)
@@ -62,11 +64,9 @@ struct LinkFields: View {
                     .keyboardType(.phonePad)
                     .textContentType(.telephoneNumber)
             }
-            .modifier(FieldBox())
         case .password:
             SecureField(field.name, text: bindTyped(field))
                 .textContentType(.password)
-                .modifier(FieldBox())
         case .select:
             Picker(field.name, selection: bindTyped(field)) {
                 ForEach(field.options, id: \.value) { option in
@@ -74,14 +74,12 @@ struct LinkFields: View {
                 }
             }
             .pickerStyle(.menu)
-            .modifier(FieldBox())
         case .username, .email, .code, .text:
             TextField(field.name, text: bindTyped(field))
                 .keyboardType(field.type == .email ? .emailAddress : .default)
                 .textContentType(readContentType(field.type))
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
-                .modifier(FieldBox())
         }
     }
 
@@ -109,8 +107,11 @@ struct LinkFields: View {
     }
 }
 
-/// A field's box: the body's type on the raised surface, at the field's corner.
+/// A field's box: the body's type on the raised surface, at the field's corner, outlined in the failure colour while
+/// the step's last submission stands refused.
 private struct FieldBox: ViewModifier {
+    let failed: Bool
+
     func body(content: Content) -> some View {
         content
             .font(Tokens.Typography.body)
@@ -118,5 +119,10 @@ private struct FieldBox: ViewModifier {
             .padding(Tokens.Space.x3)
             .frame(minHeight: Tokens.Size.hit)
             .background(.surfaceScreenRaised, in: .rect(cornerRadius: Tokens.Radius.field))
+            .overlay {
+                if failed {
+                    RoundedRectangle(cornerRadius: Tokens.Radius.field).strokeBorder(.statusFailure)
+                }
+            }
     }
 }

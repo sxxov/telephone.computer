@@ -34,8 +34,8 @@ import computer.telephone.design.system.TelephoneTheme
 import computer.telephone.design.system.Tokens
 
 // LinkFields draws a user-input step's fields, each by its type: the keyboard that suits it, a phone number with its
-// dial code at the field's start, a password hidden, and a choice as a menu of its options. Under them sits why the
-// last submission failed, as the core gives it. What is typed goes to the model, in memory only.
+// dial code at the field's start, a password hidden, and a choice as a menu of its options. Why the last submission
+// failed, as the core gives it, sits on the last field as its error. What is typed goes to the model, in memory only.
 @Composable
 internal fun LinkFields(
     state: LinkFlowState,
@@ -46,22 +46,31 @@ internal fun LinkFields(
 ) {
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Tokens.Layout.section)) {
         for (field in fields) {
+            // The failure belongs to the step, so it sits on the step's last field, in its supporting text's place.
+            val failure = if (field.id == fields.last().id) error else ""
             if (field.type == LinkFieldType.SELECT) {
-                SelectField(field, state.typed[field.id].orEmpty(), enabled) { actions.onType(field, it) }
+                SelectField(field, state.typed[field.id].orEmpty(), failure, enabled) { actions.onType(field, it) }
             } else {
-                TypedField(state, field, enabled, actions)
+                TypedField(state, field, failure, enabled, actions)
             }
         }
-        if (error.isNotEmpty()) {
-            Text(error, style = Tokens.Typography.supporting, color = TelephoneTheme.colors.statusFailure)
-        }
     }
+}
+
+// What shows under a field: the step's failure when there is one, else the field's own detail.
+private fun pickSupporting(
+    field: LinkField,
+    failure: String,
+): (@Composable () -> Unit)? {
+    val line = failure.ifEmpty { field.detail }
+    return if (line.isEmpty()) null else ({ Text(line) })
 }
 
 @Composable
 private fun TypedField(
     state: LinkFlowState,
     field: LinkField,
+    failure: String,
     enabled: Boolean,
     actions: LinkFlowActions,
 ) {
@@ -74,7 +83,8 @@ private fun TypedField(
         label = { Text(field.name) },
         leadingIcon =
             if (phone) ({ DialCode(state.readDialCode(field), enabled) { actions.onDialCode(field, it) } }) else null,
-        supportingText = if (field.detail.isEmpty()) null else ({ Text(field.detail) }),
+        supportingText = pickSupporting(field, failure),
+        isError = failure.isNotEmpty(),
         singleLine = true,
         visualTransformation =
             if (field.type == LinkFieldType.PASSWORD) PasswordVisualTransformation() else VisualTransformation.None,
@@ -110,6 +120,7 @@ private fun DialCode(
 private fun SelectField(
     field: LinkField,
     chosen: String,
+    failure: String,
     enabled: Boolean,
     onChoose: (String) -> Unit,
 ) {
@@ -126,6 +137,8 @@ private fun SelectField(
             readOnly = true,
             label = { Text(field.name) },
             trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = open) },
+            supportingText = pickSupporting(field, failure),
+            isError = failure.isNotEmpty(),
         )
         ExposedDropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             for (option in field.options) {
