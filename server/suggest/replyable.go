@@ -30,8 +30,17 @@ func MarkReplyable(ctx context.Context, tx *sql.Tx, c Chat, ids []string) error 
 // none when c was never registered.
 func ListReplyable(ctx context.Context, tx *sql.Tx, c Chat, ids []string) ([]string, error) {
 	canonical, ok, err := ReadCanonical(ctx, tx, c)
-	if err != nil || !ok || len(ids) == 0 {
+	if err != nil || !ok {
 		return nil, err
+	}
+	return FilterReplyable(ctx, tx, canonical, ids)
+}
+
+// FilterReplyable returns, through tx, those of the messages ids of the canonical chat that any member's window
+// flagged, in ids' order: ListReplyable for a caller that has read the canonical id already.
+func FilterReplyable(ctx context.Context, tx *sql.Tx, canonical string, ids []string) ([]string, error) {
+	if len(ids) == 0 {
+		return nil, nil
 	}
 	flagged, err := suggestdb.New(tx).ListReplyable(ctx, suggestdb.ListReplyableParams{CanonicalID: canonical,
 		Messages: ids})

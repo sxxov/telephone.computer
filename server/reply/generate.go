@@ -230,7 +230,7 @@ func convertGenerateMemory(m ingest.MemoryKey) suggest.Dependency {
 func listGeneratePeople(chat string, t ingest.Target) []string {
 	var people []string
 	for _, m := range slices.Concat([]ingest.Message{t.Message}, t.Context, t.Replies) {
-		if ref := ingest.FormatSenderRef(chat, m.Sender); m.Sender != "" && !slices.Contains(people, ref) {
+		if ref := ingest.FormatSenderRef(chat, m.Sender); !slices.Contains(people, ref) {
 			people = append(people, ref)
 		}
 	}

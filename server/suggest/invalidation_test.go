@@ -60,10 +60,8 @@ func put(t *testing.T, f *database.File, e suggest.Entry) bool {
 
 // countRows counts f's cache rows, valid or not.
 func countRows(t *testing.T, f *database.File) int {
-	var n int
-	if err := f.Read(t.Context(), func(tx *sql.Tx) error {
-		return tx.QueryRowContext(t.Context(), "SELECT count(*) FROM suggestion_cache").Scan(&n)
-	}); err != nil {
+	n, err := handler.CountCacheRows(t.Context(), f)
+	if err != nil {
 		t.Fatal(err)
 	}
 	return n

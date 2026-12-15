@@ -37,6 +37,10 @@ const (
 	peopleMax = 20
 )
 
+// FileDeadline bounds each member's file in one search (RFC §8.4): a slow file is left out, so an answer of many
+// searches over a file that misses every deadline still keeps most of its own deadline for its model calls.
+const FileDeadline = 2 * time.Second
+
 // Query is what a Space search looks for, as Actor asks it in Space.
 type Query struct {
 	Actor, Space string

@@ -248,3 +248,27 @@ func TestCountRingsCountsAUsersWaitingDoorbellsUntilDropRings(t *testing.T) {
 		t.Errorf("after DropRings, CountRings(ana) = %d, %v; want 0", n, err)
 	}
 }
+
+// CountCacheRows counts every row of the suggestion cache, of any Space.
+func TestCountCacheRowsCountsEveryRowOfTheCache(t *testing.T) {
+	t.Parallel()
+	ctx, f := t.Context(), control.Open(t)
+	if n, err := handler.CountCacheRows(ctx, f); err != nil || n != 0 {
+		t.Fatalf("CountCacheRows of an empty cache = %d, %v; want 0", n, err)
+	}
+	if err := f.Write(ctx, func(tx *sql.Tx) error {
+		if err := controldb.New(tx).AddSpace(ctx, controldb.AddSpaceParams{ID: family, Name: "Family",
+			Plan: apiv1.Plan_PLAN_TEAM, Color: apiv1.SpaceColor_SPACE_COLOR_BLUE}); err != nil {
+			return err
+		}
+		_, err := tx.ExecContext(ctx, "INSERT INTO suggestion_cache (space_id, canonical_id, message_id, model, prompt, "+
+			"target_rev, generation, written_at) VALUES (?, 'group', 'm1', 'm', 'p', 0, 1, 2), "+
+			"(?, 'group', 'm2', 'm', 'p', 0, 1, 2)", family, family)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := handler.CountCacheRows(ctx, f); err != nil || n != 2 {
+		t.Errorf("CountCacheRows = %d, %v; want 2", n, err)
+	}
+}

@@ -259,8 +259,8 @@ func TestAnUnassignRingsEachMembersDevicesOnce(t *testing.T) {
 	if _, texts := readFlagged(t, r.ana); len(texts) != 0 {
 		t.Errorf("Ana's Get answers %d options after Ben's unassign; want none", len(texts))
 	}
-	if rows := countRows(t, r.control); rows != 0 {
-		t.Errorf("control.db keeps %d cache rows; want the option from Ben's chat deleted", rows)
+	if rows, err := handler.CountCacheRows(t.Context(), r.control); err != nil || rows != 0 {
+		t.Errorf("control.db keeps %d cache rows, %v; want the option from Ben's chat deleted", rows, err)
 	}
 	sink.Clean(t, r.log, calledGenerate)
 }

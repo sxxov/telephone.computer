@@ -136,3 +136,12 @@ func DropRings(ctx context.Context, tx *sql.Tx) error {
 	_, err := tx.ExecContext(ctx, "DELETE FROM deferred WHERE kind = ?", serverv1.DeferredKind_DEFERRED_KIND_DOORBELL)
 	return err
 }
+
+// CountCacheRows counts the suggestion cache's rows in f, valid or not, whatever their Space: what a test of a delete
+// reads to see that the delete took them.
+func CountCacheRows(ctx context.Context, f *database.File) (n int, err error) {
+	err = f.Read(ctx, func(tx *sql.Tx) error {
+		return tx.QueryRowContext(ctx, "SELECT count(*) FROM suggestion_cache").Scan(&n)
+	})
+	return n, err
+}

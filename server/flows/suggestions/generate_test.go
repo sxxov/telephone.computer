@@ -2,7 +2,6 @@ package suggestions_test
 
 import (
 	"context"
-	"database/sql"
 	"errors"
 	"log/slog"
 	"slices"
@@ -127,17 +126,6 @@ func readMemory(t *testing.T, r room) string {
 	return res.GetMemories()[0].GetId()
 }
 
-// countRows is how many rows the suggestion cache holds.
-func countRows(t *testing.T, control *database.File) int {
-	var rows int
-	if err := control.Read(t.Context(), func(tx *sql.Tx) error {
-		return tx.QueryRowContext(t.Context(), "SELECT count(*) FROM suggestion_cache").Scan(&rows)
-	}); err != nil {
-		t.Fatal(err)
-	}
-	return rows
-}
-
 // The option the model writes, citing the memory the answer's first search showed.
 var saturday = openai.ReplyOption{Text: "Saturday works! " + sink.Sentinel, Memories: []string{"m1"}}
 
@@ -214,10 +202,7 @@ func TestMembersAskingAtOnceJoinOneGeneration(t *testing.T) {
 func TestAGenerateIsRefusedBeforeAnyModelCall(t *testing.T) {
 	t.Parallel()
 	r := startRoom(t, true, nil)
-	if _, err := r.ben.spaces.Unassign(t.Context(), &apiv1.SpaceServiceUnassignRequest{SpaceId: space,
-		Chats: &apiv1.Chats{Keys: []string{r.ben.chat}}}); err != nil {
-		t.Fatal(err)
-	}
+	unassignBens(t, r)
 	if _, _, err := generate(t.Context(), r.ben); connect.CodeOf(err) != connect.CodePermissionDenied {
 		t.Errorf("Ben's Generate for his unassigned copy ends with %v; want PermissionDenied", connect.CodeOf(err))
 	}
@@ -389,8 +374,8 @@ func checkRaced(t *testing.T, r room, taken <-chan struct{}, release chan<- stru
 	case a = <-answered:
 		t.Fatalf("Ana's Generate ended with %v before the model's held call", connect.CodeOf(a.err))
 	}
-	if rows := countRows(t, r.control); rows != 0 {
-		t.Fatalf("the cache holds %d rows after the change raced the answer; want none", rows)
+	if rows, err := handler.CountCacheRows(t.Context(), r.control); err != nil || rows != 0 {
+		t.Fatalf("the cache holds %d rows after the change raced the answer, %v; want none", rows, err)
 	}
 	if a.err != nil || len(a.texts) != 0 {
 		t.Errorf("Ana's Generate answers %d options, %v; want none", len(a.texts), connect.CodeOf(a.err))

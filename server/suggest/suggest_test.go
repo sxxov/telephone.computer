@@ -504,13 +504,12 @@ func TestARowDependsOnTheChatItsTargetWasReadFrom(t *testing.T) {
 }
 
 // A Put writes nothing once the chat its target was read from is unassigned or its epoch moved after the read, though
-// its answer showed no memory, and fails with no such chat.
+// its answer showed no memory, nor with no such chat, which no Space shares.
 func TestAPutChecksTheChatItsTargetWasReadFrom(t *testing.T) {
 	t.Parallel()
 	for name, tc := range map[string]struct {
-		change  func(t *testing.T, f *database.File)
-		noChat  bool
-		failing bool
+		change func(t *testing.T, f *database.File)
+		noChat bool
 	}{
 		"its chat unassigned after the read": {change: func(t *testing.T, f *database.File) {
 			writeControl(t, f, unassignBobs)
@@ -518,7 +517,7 @@ func TestAPutChecksTheChatItsTargetWasReadFrom(t *testing.T) {
 		"its chat invalidated after the read": {change: func(t *testing.T, f *database.File) {
 			invalidate(t, f, suggest.Invalidation{Chat: bobs, Memories: true})
 		}},
-		"no chat named": {noChat: true, failing: true},
+		"no chat named": {noChat: true},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -538,9 +537,9 @@ func TestAPutChecksTheChatItsTargetWasReadFrom(t *testing.T) {
 				wrote, err = suggest.Put(t.Context(), tx, member, entry, time.UnixMilli(10))
 				return err
 			})
-			if wrote || (err != nil) != tc.failing || countRows(t, f) != 0 {
-				t.Errorf("Put wrote %v, %v, leaving %d rows; want nothing written, failing %v", wrote, err,
-					countRows(t, f), tc.failing)
+			if wrote || err != nil || countRows(t, f) != 0 {
+				t.Errorf("Put wrote %v, %v, leaving %d rows; want nothing written, with no error", wrote, err,
+					countRows(t, f))
 			}
 		})
 	}

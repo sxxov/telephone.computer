@@ -19,9 +19,6 @@ import (
 	"telephone.computer/shared/database"
 )
 
-// errNoTargetChat is Put's for an entry with no target chat: every row depends on the chat its target was read from.
-var errNoTargetChat = errors.New("suggest: an entry names the chat its target was read from")
-
 // ErrNotFlagged is why ReadEpochs refuses a target no member's window flagged as needing a reply: options are made
 // for flagged targets alone, and an invalidation counts only flagged targets, so a row for an unflagged one would
 // outlive an edit or a delete of it. A caller answers it as a failed precondition.
@@ -121,9 +118,6 @@ func Find(ctx context.Context, tx *sql.Tx, actor string, k Key) ([]Option, bool,
 // one. It reports whether it wrote. An e with no target chat, or an option citing a memory outside e's dependencies,
 // fails the write.
 func Put(ctx context.Context, tx *sql.Tx, actor string, e Entry, at time.Time) (bool, error) {
-	if e.TargetChat == (Chat{}) {
-		return false, errNoTargetChat
-	}
 	db := suggestdb.New(tx)
 	chats := e.listChats()
 	if ok, err := isShared(ctx, tx, actor, e.Space, chats); err != nil || !ok {

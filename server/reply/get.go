@@ -25,11 +25,11 @@ func (s *Service) Get(ctx context.Context, req apiv1server.SuggestionServiceGetR
 			authz.Resource{Space: req.SpaceId, Owner: user, Chat: req.ChatKey}); err != nil {
 			return err
 		}
-		canonical, _, err := suggest.ReadCanonical(ctx, tx, c)
-		if err != nil {
+		canonical, registered, err := suggest.ReadCanonical(ctx, tx, c)
+		if err != nil || !registered {
 			return err
 		}
-		flagged, err := suggest.ListReplyable(ctx, tx, c, req.MessageIds)
+		flagged, err := suggest.FilterReplyable(ctx, tx, canonical, req.MessageIds)
 		if err != nil {
 			return err
 		}

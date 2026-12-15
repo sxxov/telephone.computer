@@ -75,17 +75,6 @@ func (h *host) put(t testing.TB, from string, generation int64, epochs suggest.E
 	return wrote
 }
 
-// countRows counts the cache's rows, valid or not.
-func (h *host) countRows(t testing.TB) int {
-	var n int
-	if err := h.control.Read(context.Background(), func(tx *sql.Tx) error {
-		return tx.QueryRowContext(context.Background(), "SELECT count(*) FROM suggestion_cache").Scan(&n)
-	}); err != nil {
-		t.Fatal(err)
-	}
-	return n
-}
-
 // assign assigns the test user's chat key to the test Space, so a row's options may come from it: a fixture, as no
 // product code but authz's writes adds an assignment.
 func (h *host) assign(t testing.TB, key string) {
@@ -330,8 +319,8 @@ func TestADeleteRingsTheSpacesMembersAndAnEditRingsNone(t *testing.T) {
 					t.Fatal(err)
 				}
 				tc.trigger(t, s, ctx, memory)
-				if n := h.countRows(t); n != 0 {
-					t.Fatalf("the change left %d rows; want its row deleted", n)
+				if n, err := handler.CountCacheRows(context.Background(), h.control); err != nil || n != 0 {
+					t.Fatalf("the change left %d rows, %v; want its row deleted", n, err)
 				}
 				if n, err := handler.CountRings(context.Background(), h.control, user); err != nil || n != tc.rings {
 					t.Errorf("the change left the member's device %d doorbells, %v; want %d", n, err, tc.rings)

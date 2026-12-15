@@ -18,7 +18,6 @@ package reply
 import (
 	"log/slog"
 	"sync"
-	"time"
 
 	"telephone.computer/server/api/gen/api/v1/apiv1server"
 	"telephone.computer/server/llm"
@@ -28,10 +27,6 @@ import (
 	"telephone.computer/shared/database"
 	"telephone.computer/shared/sensitive"
 )
-
-// searchDeadline bounds each member's file in one search: a slow file is left out, so an answer of 20 searches with
-// a file that misses every deadline still keeps most of generateTimeout for its model calls.
-const searchDeadline = 2 * time.Second
 
 // What an answer logs: never an id or a word.
 const (
@@ -57,7 +52,7 @@ type Service struct {
 
 // New returns the Service over control and the tenant files, writing options through models and logging to logger.
 func New(control *database.File, tenants *store.Tenants, models *llm.Gateway, logger *slog.Logger) *Service {
-	return &Service{control: control, searcher: search.NewSearcher(control, tenants, searchDeadline), models: models,
+	return &Service{control: control, searcher: search.NewSearcher(control, tenants, search.FileDeadline), models: models,
 		logger: logger, flights: map[generateFlightKey]*generateFlight{}}
 }
 

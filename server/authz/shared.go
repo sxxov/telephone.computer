@@ -60,18 +60,18 @@ func CheckSharedChats(ctx context.Context, tx *sql.Tx, actor, space string, chat
 func decideShared(ctx context.Context, q *authzdb.Queries, actor, space string, chats map[string][]string,
 	now time.Time, paid bool,
 ) (shared map[string][]string, member bool, err error) {
-	funding := map[string][]authzdb.ListFundingRow{}
-	readFunding := func(user string) ([]authzdb.ListFundingRow, error) {
-		rows, ok := funding[user]
+	shares := map[string][]authzdb.ListFundingRow{}
+	readShares := func(user string) ([]authzdb.ListFundingRow, error) {
+		rows, ok := shares[user]
 		if ok {
 			return rows, nil
 		}
 		rows, err := listShares(ctx, q, user, now, paid)
-		funding[user] = rows
+		shares[user] = rows
 		return rows, err
 	}
 	shared = map[string][]string{}
-	rows, err := readFunding(actor)
+	rows, err := readShares(actor)
 	if err != nil {
 		return nil, false, err
 	}
@@ -79,7 +79,7 @@ func decideShared(ctx context.Context, q *authzdb.Queries, actor, space string, 
 		return shared, false, nil
 	}
 	for owner, keys := range chats {
-		rows, err := readFunding(owner)
+		rows, err := readShares(owner)
 		if err != nil {
 			return nil, false, err
 		}
