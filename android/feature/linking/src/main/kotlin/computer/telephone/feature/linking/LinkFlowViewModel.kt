@@ -85,6 +85,11 @@ data class LinkFlowState(
 
     // A phone field's dial code, Malaysia's until the person changes it (CN-1).
     fun readDialCode(field: LinkField): String = dialCodes[field.id] ?: DEFAULT_DIAL_CODE
+
+    // What was typed holds passwords and codes, which the core's types mark secret, and a dial code is part of a
+    // number, so a printed state names the fields that hold a value, never what they hold, as LinkInput prints.
+    override fun toString(): String =
+        "LinkFlowState(stage=$stage, flow=$flow, typed=${typed.keys}, dialCodes=${dialCodes.keys})"
 }
 
 // LinkFlowViewModel runs one link on a network's flow, as the core's link steps lead it (RFC 5.3): it starts the link

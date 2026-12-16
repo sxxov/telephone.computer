@@ -29,6 +29,7 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -98,6 +99,14 @@ class LinkFlowViewModelTest {
         val state = LinkFlowState(typed = mapOf("phone_number" to "+60 12-345 6789"))
 
         assertEquals("+60 12-345 6789", state.readValue(phoneField))
+    }
+
+    @Test
+    fun aStatePrintsNoTypedValueNorDialCode() {
+        val state = LinkFlowState(typed = mapOf("password" to "hunter2"), dialCodes = mapOf("phone_number" to "+44"))
+
+        assertFalse(state.toString().contains("hunter2"))
+        assertFalse(state.toString().contains("+44"))
     }
 
     @Test
