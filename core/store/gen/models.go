@@ -154,6 +154,12 @@ type ReplyFlag struct {
 	MessageID string
 }
 
+type ReplyNone struct {
+	ChatID    int64
+	MessageID string
+	SpaceID   string
+}
+
 type ReplyOption struct {
 	ChatID    int64
 	MessageID string

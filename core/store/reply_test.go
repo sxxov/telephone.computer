@@ -138,9 +138,9 @@ func TestAMessagesOptionsGoAtItsEditItsDeleteOrTheUsersReply(t *testing.T) {
 	}
 }
 
-// A chat's flags and options go with the chat, those of a message it no longer holds too: once its delete, or its
-// account's, returns, core.sqlite holds neither, and neither the file nor its WAL holds the options' text, which is
-// longer than a page so it spills onto overflow pages the scrub must reach too.
+// A chat's flags, options and none marks go with the chat, those of a message it no longer holds too: once its delete,
+// or its account's, returns, core.sqlite holds none of them, and neither the file nor its WAL holds the options' text,
+// which is longer than a page so it spills onto overflow pages the scrub must reach too.
 func TestAChatsEraseLeavesNoFlagNoOptionAndNoneOfItsText(t *testing.T) {
 	t.Parallel()
 	for name, erase := range chatErases {
@@ -165,6 +165,9 @@ func TestAChatsEraseLeavesNoFlagNoOptionAndNoneOfItsText(t *testing.T) {
 					[]*apiv1.FlaggedMessage{answerOptions("m1", long)}); err != nil {
 					return err
 				}
+				if _, err := KeepGeneratedReply(t.Context(), q, seedKey, "other", ReplyTarget{ID: "m2"}, nil); err != nil {
+					return err
+				}
 				// No message's delete takes these, so only the chat's cascade can.
 				return q.KeepReplyOptions(t.Context(), coredb.KeepReplyOptionsParams{ChatID: seedChatID,
 					MessageID: "gone", SpaceID: "s", Options: []byte(long)})
@@ -179,6 +182,9 @@ func TestAChatsEraseLeavesNoFlagNoOptionAndNoneOfItsText(t *testing.T) {
 			}
 			if flags, options := readHeldReplies(t, s); len(flags) != 0 || len(options) != 0 {
 				t.Errorf("core.sqlite holds %d flags and %d options, want none", len(flags), len(options))
+			}
+			if none := readReplyNone(t, s); len(none) != 0 {
+				t.Errorf("core.sqlite holds the none marks %v, want none", none)
 			}
 			for _, p := range []string{path, path + "-wal"} {
 				if form, held, err := sink.FindSentinelInFile(p); err != nil || held {
@@ -225,8 +231,8 @@ func TestGetsAnswerIsKeptForTheMessagesAskedAlone(t *testing.T) {
 }
 
 // An answer that arrives after the message it was asked about changed keeps none of its options: an edit, the user's
-// own reply, or a delete for everyone or for the user dropped what the message held (reply_options_edit,
-// reply_options_reply, reply_options_delete), and the answer, made for the message as it was, must not bring them
+// own reply, or a delete for everyone or for the user dropped what the message held (reply_keptedit,
+// reply_keptreply, reply_keptdelete), and the answer, made for the message as it was, must not bring them
 // back. A message unchanged since the ask keeps its options.
 func TestAnAnswerKeepsNoOptionsForAMessageChangedSinceItWasAsked(t *testing.T) {
 	t.Parallel()
@@ -402,6 +408,131 @@ func TestAWindowAsksAboutTheIncomingMessagesItShows(t *testing.T) {
 			got, err := s.ListReplyTargets(t.Context(), chat, tc.anchor, tc.limit)
 			if err != nil || !slices.Equal(got, tc.want) {
 				t.Errorf("the window asks about %v (%v), want %v", got, err, tc.want)
+			}
+		})
+	}
+}
+
+// readReplyNone reads every none mark's (message, Space) that s holds.
+func readReplyNone(t *testing.T, s *Store) []heldReply {
+	var marks []heldReply
+	err := s.file.Read(t.Context(), func(tx *sql.Tx) error {
+		rows, err := tx.QueryContext(t.Context(), `SELECT message_id, space_id FROM reply_none ORDER BY message_id, space_id`)
+		if err != nil {
+			return err
+		}
+		for rows.Next() {
+			var h heldReply
+			if err := rows.Scan(&h.message, &h.space); err != nil {
+				return err
+			}
+			marks = append(marks, h)
+		}
+		return rows.Close()
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return marks
+}
+
+// A miss is a flagged message of the window that the Space has no options for, no none mark, and no reply of the
+// user's; the misses are listed newest first, and another Space's options or mark count for nothing.
+func TestAMissIsAFlaggedMessageTheSpaceHasNothingFor(t *testing.T) {
+	t.Parallel()
+	s := coreSQLite.Open(t)
+	reply := makePart("me", 7000, "Sure", "r", "", "m3")
+	reply.Status = corev1.MessageStatus_MESSAGE_STATUS_SENT
+	if err := s.Write(t.Context(), func(q *coredb.Queries) error {
+		var rowids []int64
+		if err := seedMessages(&rowids, makePart("alice", 1000, "Lunch?", "m1", "", ""),
+			makePart("alice", 2000, "Dinner?", "m2", "", ""), makePart("alice", 3000, "Brunch?", "m3", "", ""),
+			makePart("alice", 4000, "Tea?", "m4", "", ""), makePart("alice", 5000, "Hello", "m5", "", ""),
+			makePart("alice", 6000, "Coffee?", "m6", "", ""), reply)(q); err != nil {
+			return err
+		}
+		if err := KeepReplyFlags(t.Context(), q, seedChatID, []string{"m1", "m2", "m3", "m4", "m6"}); err != nil {
+			return err
+		}
+		if _, err := KeepReplies(t.Context(), q, seedKey, "s", makeTargets("m1"),
+			[]*apiv1.FlaggedMessage{answerOptions("m1", "Sure")}); err != nil {
+			return err
+		}
+		if _, err := KeepReplies(t.Context(), q, seedKey, "other", makeTargets("m4"),
+			[]*apiv1.FlaggedMessage{answerOptions("m4", "Sure")}); err != nil {
+			return err
+		}
+		if _, err := KeepGeneratedReply(t.Context(), q, seedKey, "s", ReplyTarget{ID: "m2"}, nil); err != nil {
+			return err
+		}
+		_, err := KeepGeneratedReply(t.Context(), q, seedKey, "other", ReplyTarget{ID: "m6"}, nil)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	got, err := s.ListReplyMisses(t.Context(), seedKey, "", 50, "s")
+	if want := makeTargets("m6", "m4"); err != nil || !slices.Equal(got, want) {
+		t.Errorf("the misses are %v (%v); want %v", got, err, want)
+	}
+}
+
+// A generation's answer keeps its options for the message as it was listed, and a refusal, a failure, an answer of
+// none or an answer for a message changed since marks it as having none, which the chat's next open clears. Replacing
+// different options is reported, so the write erases.
+func TestAGeneratedAnswerKeepsItsOptionsOrMarksTheMessageNone(t *testing.T) {
+	t.Parallel()
+	sure := []*apiv1.SuggestionOption{{Text: "Sure"}}
+	for name, tc := range map[string]struct {
+		held     string
+		listed   int64
+		options  []*apiv1.SuggestionOption
+		kept     []heldReply
+		none     []heldReply
+		replaced bool
+	}{
+		"options":                            {options: sure, kept: []heldReply{{"m1", "s"}}},
+		"options in place of others held":    {held: "Later", options: sure, kept: []heldReply{{"m1", "s"}}, replaced: true},
+		"a refusal or none":                  {none: []heldReply{{"m1", "s"}}},
+		"options for a message edited since": {listed: 1, options: sure, none: []heldReply{{"m1", "s"}}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			s := coreSQLite.Open(t)
+			if err := s.Write(t.Context(), func(q *coredb.Queries) error {
+				var rowids []int64
+				if err := seedMessages(&rowids, makePart("alice", 1000, "Lunch?", "m1", "", ""))(q); err != nil {
+					return err
+				}
+				if tc.held == "" {
+					return KeepReplyFlags(t.Context(), q, seedChatID, []string{"m1"})
+				}
+				_, err := KeepReplies(t.Context(), q, seedKey, "s", makeTargets("m1"),
+					[]*apiv1.FlaggedMessage{answerOptions("m1", tc.held)})
+				return err
+			}); err != nil {
+				t.Fatal(err)
+			}
+			if err := s.Write(t.Context(), func(q *coredb.Queries) error {
+				replaced, err := KeepGeneratedReply(t.Context(), q, seedKey, "s", ReplyTarget{ID: "m1",
+					EditedTs: tc.listed}, tc.options)
+				if err == nil && replaced != tc.replaced {
+					t.Errorf("the keep reports replacing options: %t, want %t", replaced, tc.replaced)
+				}
+				return err
+			}); err != nil {
+				t.Fatal(err)
+			}
+			if _, options := readHeldReplies(t, s); !slices.Equal(options, tc.kept) {
+				t.Errorf("the options held: got %v, want %v", options, tc.kept)
+			}
+			if none := readReplyNone(t, s); !slices.Equal(none, tc.none) {
+				t.Errorf("the none marks: got %v, want %v", none, tc.none)
+			}
+			if err := s.ClearReplyNone(t.Context(), seedKey); err != nil {
+				t.Fatal(err)
+			}
+			if none := readReplyNone(t, s); len(none) != 0 {
+				t.Errorf("after the chat's open the none marks are %v; want none", none)
 			}
 		})
 	}

@@ -173,6 +173,16 @@ func (q *Queries) ClearNotifyDueTo(ctx context.Context, arg ClearNotifyDueToPara
 	return err
 }
 
+const clearReplyNone = `-- name: ClearReplyNone :exec
+DELETE FROM reply_none WHERE chat_id = ?1
+`
+
+// ClearReplyNone takes every none mark of a chat, as it opens.
+func (q *Queries) ClearReplyNone(ctx context.Context, chatID int64) error {
+	_, err := q.db.ExecContext(ctx, clearReplyNone, chatID)
+	return err
+}
+
 const countArchive = `-- name: CountArchive :one
 SELECT count(*) AS chats, CAST(coalesce(sum(c.unread > 0 OR c.marked_unread), 0) AS INTEGER) AS unread_chats
 FROM chat AS c
@@ -2252,6 +2262,51 @@ func (q *Queries) ListQuotedParts(ctx context.Context, arg ListQuotedPartsParams
 	return items, nil
 }
 
+const listReplyMisses = `-- name: ListReplyMisses :many
+SELECT f.message_id FROM reply_flag AS f
+WHERE f.chat_id = ?1 AND f.message_id IN (SELECT value FROM json_each(CAST(?2 AS TEXT)))
+  AND NOT EXISTS (
+    SELECT 1 FROM reply_options AS o
+    WHERE o.chat_id = f.chat_id AND o.message_id = f.message_id AND o.space_id = ?3
+  ) AND NOT EXISTS (
+    SELECT 1 FROM reply_none AS n
+    WHERE n.chat_id = f.chat_id AND n.message_id = f.message_id AND n.space_id = ?3
+  ) AND NOT EXISTS (
+    SELECT 1 FROM message AS r WHERE r.chat_id = f.chat_id AND r.from_me AND r.reply_to = f.message_id
+  )
+`
+
+type ListReplyMissesParams struct {
+	ChatID  int64
+	Ids     string
+	SpaceID string
+}
+
+// ListReplyMisses lists which of a chat's messages ids, a JSON array, a Space has no options for though they need a
+// reply: each flagged, holding neither the Space's options nor its none mark, and with no reply of the user's.
+func (q *Queries) ListReplyMisses(ctx context.Context, arg ListReplyMissesParams) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, listReplyMisses, arg.ChatID, arg.Ids, arg.SpaceID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var message_id string
+		if err := rows.Scan(&message_id); err != nil {
+			return nil, err
+		}
+		items = append(items, message_id)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listReplyOptionHolders = `-- name: ListReplyOptionHolders :many
 SELECT DISTINCT r.chat_id, c.key AS chat_key, r.space_id
 FROM reply_options AS r JOIN chat AS c ON c.id = r.chat_id
@@ -2962,6 +3017,23 @@ func (q *Queries) MarkReactionDue(ctx context.Context, arg MarkReactionDueParams
 		arg.Sender,
 		arg.EmojiID,
 	)
+	return err
+}
+
+const markReplyNone = `-- name: MarkReplyNone :exec
+INSERT INTO reply_none (chat_id, message_id, space_id) VALUES (?1, ?2, ?3)
+ON CONFLICT DO NOTHING
+`
+
+type MarkReplyNoneParams struct {
+	ChatID    int64
+	MessageID string
+	SpaceID   string
+}
+
+// MarkReplyNone marks that a Space has no options for a message of a chat until the chat opens again.
+func (q *Queries) MarkReplyNone(ctx context.Context, arg MarkReplyNoneParams) error {
+	_, err := q.db.ExecContext(ctx, markReplyNone, arg.ChatID, arg.MessageID, arg.SpaceID)
 	return err
 }
 

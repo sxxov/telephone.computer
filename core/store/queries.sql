@@ -980,6 +980,30 @@ ORDER BY r.chat_id, r.space_id;
 -- name: DropChatReplyOptions :exec
 DELETE FROM reply_options WHERE chat_id = @chat_id AND space_id = @space_id;
 
+-- ListReplyMisses lists which of a chat's messages ids, a JSON array, a Space has no options for though they need a
+-- reply: each flagged, holding neither the Space's options nor its none mark, and with no reply of the user's.
+-- name: ListReplyMisses :many
+SELECT f.message_id FROM reply_flag AS f
+WHERE f.chat_id = @chat_id AND f.message_id IN (SELECT value FROM json_each(CAST(@ids AS TEXT)))
+  AND NOT EXISTS (
+    SELECT 1 FROM reply_options AS o
+    WHERE o.chat_id = f.chat_id AND o.message_id = f.message_id AND o.space_id = @space_id
+  ) AND NOT EXISTS (
+    SELECT 1 FROM reply_none AS n
+    WHERE n.chat_id = f.chat_id AND n.message_id = f.message_id AND n.space_id = @space_id
+  ) AND NOT EXISTS (
+    SELECT 1 FROM message AS r WHERE r.chat_id = f.chat_id AND r.from_me AND r.reply_to = f.message_id
+  );
+
+-- MarkReplyNone marks that a Space has no options for a message of a chat until the chat opens again.
+-- name: MarkReplyNone :exec
+INSERT INTO reply_none (chat_id, message_id, space_id) VALUES (@chat_id, @message_id, @space_id)
+ON CONFLICT DO NOTHING;
+
+-- ClearReplyNone takes every none mark of a chat, as it opens.
+-- name: ClearReplyNone :exec
+DELETE FROM reply_none WHERE chat_id = @chat_id;
+
 -- ReadReplyTargetEdit reads when a message of a chat was last edited, over its parts not deleted: 0 for never.
 -- name: ReadReplyTargetEdit :one
 SELECT CAST(COALESCE(MAX(edited_ts), 0) AS INTEGER) AS edited_ts FROM message

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"slices"
 
@@ -136,32 +137,127 @@ type ReplyTarget struct {
 // apiv1.SuggestionServiceGetRequest_MessageIdsMaxItems of them, all one SuggestionService.Get asks about.
 func (s *Store) ListReplyTargets(ctx context.Context, chatKey, anchorKey string, limit int64) ([]ReplyTarget, error) {
 	var targets []ReplyTarget
+	err := s.Read(ctx, func(q *coredb.Queries) (err error) {
+		targets, err = listReplyTargets(ctx, q, chatKey, anchorKey, limit)
+		return err
+	})
+	return targets, err
+}
+
+// ListReplyMisses lists, newest first, the messages of the window ListReplyTargets lists that the Space keyed spaceKey
+// has no options for though they need a reply: each flagged, holding neither the Space's options nor its none mark
+// (KeepGeneratedReply), and with no reply of the user's, which would drop any options made for it.
+func (s *Store) ListReplyMisses(ctx context.Context, chatKey, anchorKey string, limit int64, spaceKey string) (
+	[]ReplyTarget, error,
+) {
+	var misses []ReplyTarget
 	err := s.Read(ctx, func(q *coredb.Queries) error {
-		anchor, err := findTimelineAnchor(ctx, q, chatKey, anchorKey)
-		if err != nil {
-			return err
-		}
-		read, from, n, err := listTimelineWindow(ctx, q, chatKey, anchor.SortTs, anchor.Seq, limit)
-		if err != nil || n == 0 {
+		targets, err := listReplyTargets(ctx, q, chatKey, anchorKey, limit)
+		if err != nil || len(targets) == 0 {
 			return err
 		}
 		chatID, err := findChatID(ctx, q, chatKey)
 		if err != nil {
 			return err
 		}
-		for _, row := range read[from : from+n] {
-			if row.FromMe || row.Deleted || !row.SourceID.Valid || !IsWrittenMessage(row.Kind) ||
-				slices.ContainsFunc(targets, func(t ReplyTarget) bool { return t.ID == row.SourceID.String }) {
-				continue
+		ids := make([]string, len(targets))
+		for i, target := range targets {
+			ids[i] = target.ID
+		}
+		encoded, err := json.Marshal(ids)
+		if err != nil {
+			return err
+		}
+		missed, err := q.ListReplyMisses(ctx, coredb.ListReplyMissesParams{ChatID: chatID, Ids: string(encoded),
+			SpaceID: spaceKey})
+		if err != nil {
+			return err
+		}
+		for _, target := range slices.Backward(targets) {
+			if slices.Contains(missed, target.ID) {
+				misses = append(misses, target)
 			}
-			edited, err := q.ReadReplyTargetEdit(ctx, coredb.ReadReplyTargetEditParams{ChatID: chatID,
-				SourceID: row.SourceID})
-			if err != nil {
-				return err
-			}
-			targets = append(targets, ReplyTarget{ID: row.SourceID.String, EditedTs: edited})
 		}
 		return nil
 	})
-	return targets[max(0, len(targets)-apiv1.SuggestionServiceGetRequest_MessageIdsMaxItems):], err
+	return misses, err
+}
+
+// listReplyTargets is ListReplyTargets' read, through q.
+func listReplyTargets(ctx context.Context, q *coredb.Queries, chatKey, anchorKey string, limit int64) (
+	[]ReplyTarget, error,
+) {
+	anchor, err := findTimelineAnchor(ctx, q, chatKey, anchorKey)
+	if err != nil {
+		return nil, err
+	}
+	read, from, n, err := listTimelineWindow(ctx, q, chatKey, anchor.SortTs, anchor.Seq, limit)
+	if err != nil || n == 0 {
+		return nil, err
+	}
+	chatID, err := findChatID(ctx, q, chatKey)
+	if err != nil {
+		return nil, err
+	}
+	var targets []ReplyTarget
+	for _, row := range read[from : from+n] {
+		if row.FromMe || row.Deleted || !row.SourceID.Valid || !IsWrittenMessage(row.Kind) ||
+			slices.ContainsFunc(targets, func(t ReplyTarget) bool { return t.ID == row.SourceID.String }) {
+			continue
+		}
+		edited, err := q.ReadReplyTargetEdit(ctx, coredb.ReadReplyTargetEditParams{ChatID: chatID,
+			SourceID: row.SourceID})
+		if err != nil {
+			return nil, err
+		}
+		targets = append(targets, ReplyTarget{ID: row.SourceID.String, EditedTs: edited})
+	}
+	return targets[max(0, len(targets)-apiv1.SuggestionServiceGetRequest_MessageIdsMaxItems):], nil
+}
+
+// KeepGeneratedReply keeps what SuggestionService.Generate answered for target, a message of the chat keyed chatKey,
+// in the Space keyed spaceKey: its options, as KeepReplies keeps a Get's answer of them (only for the message as it
+// was listed), or nil for a generation refused or failed. When the Space then holds no options for the message, it
+// marks it as having none until the chat opens again (ClearReplyNone), so the screen draws a plain message and the
+// core asks no more in this open. It reports whether it replaced different options held for the message, which its
+// write erases (Store.WriteOrErase).
+func KeepGeneratedReply(ctx context.Context, q *coredb.Queries, chatKey, spaceKey string, target ReplyTarget,
+	options []*apiv1.SuggestionOption,
+) (replaced bool, err error) {
+	chatID, err := findChatID(ctx, q, chatKey)
+	if errors.Is(err, ErrNoChat) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	if len(options) > 0 {
+		replaced, err = KeepReplies(ctx, q, chatKey, spaceKey, []ReplyTarget{target},
+			[]*apiv1.FlaggedMessage{{Id: target.ID, Options: options}})
+		if err != nil {
+			return false, err
+		}
+	}
+	_, err = q.ReadReplyOptions(ctx, coredb.ReadReplyOptionsParams{ChatID: chatID, MessageID: target.ID,
+		SpaceID: spaceKey})
+	if !errors.Is(err, sql.ErrNoRows) {
+		return replaced, err
+	}
+	return replaced, q.MarkReplyNone(ctx, coredb.MarkReplyNoneParams{ChatID: chatID, MessageID: target.ID,
+		SpaceID: spaceKey})
+}
+
+// ClearReplyNone takes every none mark of the chat keyed chatKey (KeepGeneratedReply), as it opens: each flagged
+// message with no options may be asked for once more. A chat the phone does not hold has none.
+func (s *Store) ClearReplyNone(ctx context.Context, chatKey string) error {
+	return s.Write(ctx, func(q *coredb.Queries) error {
+		chatID, err := findChatID(ctx, q, chatKey)
+		if errors.Is(err, ErrNoChat) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		return q.ClearReplyNone(ctx, chatID)
+	})
 }
