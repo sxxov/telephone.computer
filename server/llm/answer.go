@@ -9,7 +9,8 @@ import (
 )
 
 // Decoding a model's answer, at the boundary: an answer that breaks its schema is unusable and is asked for again,
-// and one that keeps it is typed from here on, what the model wrote for a row to keep as sensitive text. Ported from v1's arktype schemas, which reject unknown keys.
+// and one that keeps it is typed from here on, and what the model wrote decodes straight into a sensitive.Text, so no
+// string of it leaves this file. Ported from v1's arktype schemas, which reject unknown keys.
 
 // decodeAnswerMembers decodes an object of an answer, or of a function call's arguments in it, whose keys are exactly
 // keys.

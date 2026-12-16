@@ -1,6 +1,9 @@
 # 0056 · The content path binds the model's text into its rows
 
-**Status.** Proposed 2026-12-16 with V2-549, for the security engineer's verdict on its branch, which decides it.
+**Status.** Accepted with changes 2026-12-16 by the chief architect
+(`docs/scratch/review/memory-sensitive-write/chief-architect.ruling.md` in the main checkout); the security engineer's
+verdict on its branch decides custody: the security engineer accepted its custody 2026-12-16
+(`docs/scratch/review/memory-sensitive-write/t3-sensitive-memory-write-path.verdict` in the main checkout).
 **Author.** Memory-ai engineer. **Ticket.** V2-549, from V2-347's security review
 (`docs/scratch/review/memory-text-reply/t3-memory-text-reply.verdict`, line 16) and the PROPOSE at
 `server/llm/reply.go:38` in `docs/scratch/review/memory-search-loop/t3-memory-search-loop.verdict`.
@@ -26,15 +29,21 @@ proposal"), and `server/suggest/gen` is not on the content-path allow list.
     for `AddOption`.
   Each calls only its one writing query, on a handle its caller passes (a transaction `server/chats` or
   `server/suggest` opened), and returns only `sensitive.WrapErr` of its error. Neither calls `New`.
-- `.golangci.yml`: `add.go` joins `match.go` as `tenant-queries`' exception; `telephone.computer/server/suggest/gen$`
-  joins the content-path allow list, and a `suggest-queries` rule confines it to `add.go`.
+- `.golangci.yml`: `add.go` joins `match.go` as `tenant-queries`' exception, and `tenant-queries` fences
+  `server/llm/**` as well as `server/ingest/**`; `telephone.computer/server/suggest/gen$` joins the content-path allow
+  list; and a `suggest-queries` rule says the suggestion cache's queries are `server/suggest`'s: it fences every
+  non-test file but `server/suggest/**` and `add.go`, since every cache write goes through Put's conditional write
+  (RFC §7.6) and `add.go` binds the one insert Put decided. The lint fixture's marks show both rules fire.
 - `suggestion_options.text` reads as a `sensitive.Text` (sqlc override), and `AddOption` binds
   `CAST(@text AS TEXT)`, as `memories.content` already does. No schema changes.
 
 The content path still opens nothing: it imports no store, database or `database/sql`, and writes only through a
-handle passed in. Proposal 0024's ruling "server/ingest imports no store" read suggest as excluded; this reads it as
-`server/suggest` itself, which ingest still does not import. `suggest/gen` is generated SQL over a `DBTX`, like
-`tenant/gen`.
+handle passed in. Proposal 0024 recorded the architecture ruling's "server/ingest imports no store" as excluding
+suggest. That means `server/suggest`, the cache's logic (Put's conditional write, its epochs and in-flight marks, its
+`authz` grant), which ingest still does not import; `suggest/gen` is generated SQL over a `DBTX`, like `tenant/gen`.
+This is not a reading alone: through `suggest/gen`, ingest now reaches control.db, which V2-19b named. That reach is a
+named exception of the kind 0024 made for `tenant/gen`, held by three bounds: a handle its caller passes, one query,
+one file.
 
 RFC §7.4 holds: only `server/ingest` and `server/llm` unwrap content, and nothing touches disk. Its hardening option
 (a child in `ingest` mode with no file access, returning derived results over a pipe) costs one more thing to say: the
@@ -44,8 +53,9 @@ the pipe either way; the bind adds no read of a file to the child. The security 
 when the option is built, as §7.4 already says of the MATCH step.
 
 ## Cost
-Two lines in `lint.yml`'s encoders and their why; four lines and a rule in `.golangci.yml`; one override in
-`sqlc.yaml`; two functions of three lines each.
+Two lines in `lint.yml`'s encoders and their why; an allow line, a wider `tenant-queries` and a new `suggest-queries`
+in `.golangci.yml`, with the fixture marks that prove them; one override in `sqlc.yaml`; two functions of three lines
+each.
 
 ## Considered
 - A callback or an interface that ingest calls with the revealed string: refused, as 0024 refused it. The string
