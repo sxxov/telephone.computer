@@ -327,11 +327,11 @@ sources = [
 ]
 run = "go run ./tools/cmd/reuse go run ./tools/cmd/heavy swift test --package-path ios/Packages/CoreClient"
 
-# The Simulator tests of DesignSystem, Features and Media, in one build into one derived-data folder and one Simulator
-# launch (ios/package-tests.yml's scheme). Each package is a part with a pass of its own (tools/cmd/reuse -part): its
-# part task's sources with this task's key it, and a check that finds no pass for it adds its -only-testing to the one
-# run, so a Media edit tests Media alone. XcodeGen writes the project inside the reused command, since mise would run a
-# dependency before reuse can answer; sh passes the parts' arguments on to xcodebuild ("$@").
+# One build into one derived-data folder and one Simulator launch for every package's tests, instead of a build and a
+# Simulator launch a package. Each package is a part with a pass of its own (tools/cmd/reuse -part): its part task's
+# sources with this task's key it, and a check that finds no pass for it adds its -only-testing to the one run, so an
+# edit to one package tests that package alone. XcodeGen writes the project inside the reused command, since mise would
+# run a dependency before reuse can answer; sh passes the parts' arguments on to xcodebuild ("$@").
 [tasks."check:packages-ios"]
 description = "Run the DesignSystem, Features and Media packages' tests on the iPhone 17 Simulator in one build, those of each package whose inputs changed"
 extends = "after-rules"

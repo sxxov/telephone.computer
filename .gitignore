@@ -5,6 +5,7 @@ node_modules/
 /android/**/.gradle/
 /android/**/.kotlin/
 /ios/*.xcodeproj/
+/ios/Packages/*/.swiftpm/
 /ios/App/Info.plist
 packages/*/*/dist/
 packages/client/messenger/.expo/
