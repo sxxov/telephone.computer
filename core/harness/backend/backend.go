@@ -1,5 +1,6 @@
 // Package backend is our server, as the core's server client (core/sync) meets it, in the core's tests: the server's
-// URL, its answers to an upload, to a read of its state, to a sign-in or sign-out and to a push registration, built
+// URL, its answers to an upload, to a read of its state, to a sign-in or sign-out, to a push registration and to a
+// read of a chat's suggestions, built
 // from the generated types for the strict stub (shared/harness/stub). The app they meet is core/harness/app's.
 package backend
 
@@ -64,6 +65,23 @@ func RefuseUpload(req *apiv1.UploadWindowRequest, code connect.Code, header http
 		return stub.Exchange{}, err
 	}
 	return BuildUploadExchange(req, res)
+}
+
+// ExpectUpload is the server taking an upload of any window of the chat keyed chatKey, answered with res: for a test
+// whose windows are cut from messages a network sent, whose ids and times it does not choose.
+func ExpectUpload(chatKey string, res *apiv1.UploadWindowResponse) (stub.Exchange, error) {
+	answer, err := answerProto(res)
+	return stub.Expect(http.MethodPost, Server+apiv1connect.ChatServiceUploadWindowProcedure,
+		func(_ http.Header, body []byte) error {
+			req := &apiv1.UploadWindowRequest{}
+			if err := proto.Unmarshal(body, req); err != nil {
+				return err
+			}
+			if req.GetChatKey() != chatKey {
+				return errors.New("an upload of another chat")
+			}
+			return nil
+		}, answer), err
 }
 
 func BuildUploadExchange(req *apiv1.UploadWindowRequest, res stub.Response) (stub.Exchange, error) {
@@ -272,6 +290,29 @@ func expectPushRegistration(check func(*apiv1.SetPushRegistrationRequest) error,
 			}
 			return check(req)
 		}, res)
+}
+
+// ExpectSuggestions is the server taking a SuggestionService.Get whose decoded request check passes, answered by res.
+func ExpectSuggestions(check func(*apiv1.SuggestionServiceGetRequest) error, res stub.Response) stub.Exchange {
+	return stub.Expect(http.MethodPost, Server+apiv1connect.SuggestionServiceGetProcedure,
+		func(_ http.Header, body []byte) error {
+			req := &apiv1.SuggestionServiceGetRequest{}
+			if err := proto.Unmarshal(body, req); err != nil {
+				return err
+			}
+			return check(req)
+		}, res)
+}
+
+// AnswerSuggestions is the server answering a SuggestionService.Get with res.
+func AnswerSuggestions(res *apiv1.SuggestionServiceGetResponse) (stub.Response, error) {
+	return answerProto(res)
+}
+
+// RefuseSuggestions is the server refusing a SuggestionService.Get with code, as Connect writes the error: as for a
+// chat the Space no longer shares (PermissionDenied), or when it is down (Unavailable).
+func RefuseSuggestions(code connect.Code) (stub.Response, error) {
+	return stub.AnswerConnectError(connect.NewError(code, errors.New("refused")))
 }
 
 // BuildSignOutExchange is the server taking a SignOut, answered by res.

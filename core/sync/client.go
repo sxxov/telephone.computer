@@ -48,6 +48,8 @@ type Client struct {
 	auth  apiv1connect.AuthServiceClient
 	// devices is the calling device's own registration: where our server rings it.
 	devices apiv1connect.DeviceServiceClient
+	// suggestions answers which messages need a reply, and the options a Space has for them.
+	suggestions apiv1connect.SuggestionServiceClient
 	// givenAuth is auth without authorizeSession: each call carries the token it is given (SignOutToken), reads no
 	// keychain, and hands no refusal to the memory windows, since the session it carries is not the keychain's.
 	givenAuth apiv1connect.AuthServiceClient
@@ -78,6 +80,7 @@ func NewClient(transport http.RoundTripper, baseURL string, device *corev1.Devic
 	c.state = apiv1connect.NewStateServiceClient(hc, baseURL, opts, connect.WithHTTPGet())
 	c.auth = apiv1connect.NewAuthServiceClient(hc, baseURL, opts)
 	c.devices = apiv1connect.NewDeviceServiceClient(hc, baseURL, opts)
+	c.suggestions = apiv1connect.NewSuggestionServiceClient(hc, baseURL, opts)
 	c.givenAuth = apiv1connect.NewAuthServiceClient(hc, baseURL,
 		connect.WithClientOptions(connect.WithReadMaxBytes(answerBytesMax)))
 	return c
@@ -171,6 +174,20 @@ func (c *Client) ClearMemories(ctx context.Context, req *apiv1.ClearMemoriesRequ
 	ctx, cancel := context.WithTimeout(ctx, callOverhead)
 	defer cancel()
 	return c.chat.ClearMemories(ctx, req)
+}
+
+// ReadSuggestions asks the server which of the messages ids names, of the chat keyed chatKey, need a reply, and the
+// options the Space keyed spaceKey has for each (SuggestionService.Get), within callOverhead. It returns the flagged
+// messages among them, each with its options. Nothing of content goes up: the request names the chat and its messages
+// by id.
+func (c *Client) ReadSuggestions(ctx context.Context, spaceKey, chatKey string, ids []string) (
+	[]*apiv1.FlaggedMessage, error,
+) {
+	ctx, cancel := context.WithTimeout(ctx, callOverhead)
+	defer cancel()
+	res, err := c.suggestions.Get(ctx, &apiv1.SuggestionServiceGetRequest{SpaceId: spaceKey, ChatKey: chatKey,
+		MessageIds: ids})
+	return res.GetMessages(), err
 }
 
 // SetPushRegistration tells our server where it rings the device, and asks an endpoint for the linked account req

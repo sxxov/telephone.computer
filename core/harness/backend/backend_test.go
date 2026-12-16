@@ -141,3 +141,33 @@ func TestAStateIsAnsweredOnlyToTheETagItNames(t *testing.T) {
 		t.Errorf("the stub reported %q; want the ETag it wants named", reported)
 	}
 }
+
+// A read of a chat's suggestions is POSTed with its request, which the server's check reads decoded, and the client
+// reads the server's answer, or its refusal with the code it was refused with.
+func TestTheClientReadsTheServersSuggestions(t *testing.T) {
+	t.Parallel()
+	req := &apiv1.SuggestionServiceGetRequest{SpaceId: "s", ChatKey: backend.ChatKey, MessageIds: []string{"m1", "m2"}}
+	answer := &apiv1.SuggestionServiceGetResponse{Messages: []*apiv1.FlaggedMessage{{Id: "m1",
+		Options: []*apiv1.SuggestionOption{{Text: sink.Sentinel}}}}}
+	asked := func(got *apiv1.SuggestionServiceGetRequest) error {
+		if !proto.Equal(got, req) {
+			return errors.New("not the request sent")
+		}
+		return nil
+	}
+	answered, err1 := backend.AnswerSuggestions(answer)
+	refused, err2 := backend.RefuseSuggestions(connect.CodePermissionDenied)
+	if err := errors.Join(err1, err2); err != nil {
+		t.Fatal(err)
+	}
+	client := newClient(t, stub.New(t, backend.ExpectSuggestions(asked, answered),
+		backend.ExpectSuggestions(asked, refused)).Transport)
+	if got, err := client.ReadSuggestions(t.Context(), "s", backend.ChatKey, []string{"m1", "m2"}); err != nil ||
+		len(got) != 1 || !proto.Equal(got[0], answer.GetMessages()[0]) {
+		t.Errorf("the first read = %v, %v; want the answer", got, err)
+	}
+	if _, err := client.ReadSuggestions(t.Context(), "s", backend.ChatKey, []string{"m1", "m2"}); connect.CodeOf(
+		err) != connect.CodePermissionDenied {
+		t.Errorf("the second read = %v; want it refused as permission denied", err)
+	}
+}
