@@ -11,6 +11,7 @@ public struct ConversationScreen: View {
     @State private var model: ConversationModel
     @Environment(\.locale) private var locale
     @Environment(\.timeZone) private var timeZone
+    @Environment(\.calendar) private var calendar
     private let onAttach: (() -> Void)?
 
     /// onAttach opens the attachment picker. Attach is drawn only while the chat takes files and there is a picker.
@@ -20,9 +21,12 @@ public struct ConversationScreen: View {
     }
 
     public var body: some View {
-        ConversationColumn {
+        let days = dayCalendar
+        return ConversationColumn {
             CollectionTimeline(feed: model.feed) { row in
-                Bubble(row, time: row.sentAt.formatted(timeStyle))
+                // Only a row that opens a day draws its day, so the others format none.
+                let day = row.opensDay ? row.sentAt.formatDay(relativeTo: .now, in: days) : ""
+                TimelineCell(row, time: row.sentAt.formatted(timeStyle), day: day)
             }
         } reply: {
             EmptyView()
@@ -82,6 +86,14 @@ public struct ConversationScreen: View {
         Date.FormatStyle(date: .omitted, time: .shortened, locale: locale, timeZone: timeZone)
     }
 
+    /// The calendar a day is read in: the person's, in the zone and locale of the environment, as the time is.
+    private var dayCalendar: Calendar {
+        var calendar = calendar
+        calendar.timeZone = timeZone
+        calendar.locale = locale
+        return calendar
+    }
+
     private var isUnsentShown: Binding<Bool> {
         Binding(get: { model.unsent != nil }, set: { if !$0 { model.unsent = nil } })
     }
@@ -113,17 +125,23 @@ extension ConversationModel.Unsent {
         }
     }
 
-    /// A chat shorter than its room, which opens at its top.
+    /// A chat shorter than its room, which opens at its top, under its one day's chip.
     public struct ConversationScreenShortChat: View {
         public init() {}
 
         public var body: some View {
+            // A day long past, so its chip says its date whatever day the preview is drawn on.
+            let day = ISO8601DateFormatter().date(from: "2026-11-08T09:00:00Z")!
             let rows = [
-                TimelineRow.makeSample("Are you still coming tonight?"),
+                TimelineRow.makeSample("Are you still coming tonight?") { $0.opensDay = true },
                 .makeSample("Yes! Leaving work now", fromMe: true, run: .first),
                 .makeSample("Should I bring anything?", fromMe: true, run: .last),
                 .makeSample("Just yourself. And maybe some ice"),
-            ]
+            ].map { row in
+                var sent = row
+                sent.sentAt = day
+                return sent
+            }
             var core = FakeCoreAPI()
             core.onObserveChat = { _ in .makeStream([.makePreview("Aisyah", initials: "A")]) }
             core.onObserveTimeline = { _ in .makeStream(rows) }

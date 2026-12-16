@@ -28,6 +28,7 @@
                 CatalogueBoard("ProviderButton", ProviderButtonBoard()),
                 CatalogueBoard("CollectionTimeline", CollectionTimelineBoard()),
                 CatalogueBoard("Bubble", BubbleBoard()),
+                CatalogueBoard("TimelineCell", TimelineCellBoard()),
                 CatalogueBoard("Quote", QuoteBoard()),
                 CatalogueBoard("BubbleSkeleton", BubbleSkeletonBoard()),
                 CatalogueBoard("TimelineNote", TimelineNoteBoard()),

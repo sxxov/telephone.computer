@@ -23,8 +23,9 @@ import computer.telephone.core.client.MessageStatus
 import computer.telephone.core.client.ObserveTimelineRequest
 import computer.telephone.core.client.TimelineRow
 import computer.telephone.core.client.foldRows
-import computer.telephone.design.system.Bubble
+import computer.telephone.design.system.TimelineCell
 import computer.telephone.design.system.Tokens
+import computer.telephone.design.system.formatDay
 import computer.telephone.design.system.glideToStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -32,6 +33,7 @@ import kotlinx.coroutines.flow.distinctUntilChangedBy
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
+import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
@@ -42,15 +44,17 @@ fun CoreAPI.observeTimelineRows(request: ObserveTimelineRequest): Flow<List<Time
         .foldRows()
         .flowOn(Dispatchers.Default)
 
-// Timeline draws a chat's rows, newest at the bottom (RFC 6.4), each as designsystem's Bubble in the place in its
-// sender's run that the core gives it. The list is laid out from the bottom up, so the newest row is its first item,
-// and the list keeps the row at the bottom of the view where it is while rows arrive, leave or change above or below
-// it. A chat too short to fill the view starts at the top, under the bar, as WhatsApp's does, so a send takes the room
-// below its newest row and nothing visible moves; once the rows fill the view the list stands at the newest. A row that
-// moves in view moves through the list's own item animation. One effect alone writes the scroll position, for the
-// list's whole life: when a new newest row arrives while the person is at the newest, or is their own send, the list
-// glides to it, so the new row slides up from the composer and nothing moves in a single frame. A row that arrives
-// during the glide is the glide's to follow. Each bubble sets the room above itself, so the list adds none.
+// Timeline draws a chat's rows, newest at the bottom (RFC 6.4), each as designsystem's TimelineCell: its Bubble in the
+// place in its sender's run that the core gives it, under its day's chip where the core says the row opens a day, the
+// day said from now in the device's zone, as the time is. The list is laid out from the bottom up, so the newest row is
+// its first item, and the list keeps the row at the bottom of the view where it is while rows arrive, leave or change
+// above or below it. A chat too short to fill the view starts at the top, under the bar, as WhatsApp's does, so a send
+// takes the room below its newest row and nothing visible moves; once the rows fill the view the list stands at the
+// newest. A row that moves in view moves through the list's own item animation. One effect alone writes the scroll
+// position, for the list's whole life: when a new newest row arrives while the person is at the newest, or is their
+// own send, the list glides to it, so the new row slides up from the composer and nothing moves in a single frame. A
+// row that arrives during the glide is the glide's to follow. Each bubble and chip sets the room above itself, so the
+// list adds none.
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun Timeline(
@@ -63,6 +67,8 @@ internal fun Timeline(
     val newest = rows.lastOrNull()
     val arrival by rememberUpdatedState(Arrival(newest?.key, atNewest || newest.isOwnSend(), rows.size))
     val time = rememberTimeFormat()
+    val locale = LocalConfiguration.current.locales[0]
+    val zone = ZoneId.systemDefault()
     LaunchedEffect(state) {
         snapshotFlow { arrival }
             .distinctUntilChangedBy { it.key }
@@ -86,7 +92,13 @@ internal fun Timeline(
             key = { row -> row.key },
             contentType = { row -> row.fromMe },
         ) { row ->
-            Bubble(row, time.format(row.sentAt), Modifier.animateItem())
+            TimelineCell(
+                row,
+                time.format(row.sentAt),
+                // Only a row that opens a day draws its day, so the others format none.
+                if (row.opensDay) formatDay(row.sentAt, Instant.now(), zone, locale) else "",
+                Modifier.animateItem(),
+            )
         }
     }
 }

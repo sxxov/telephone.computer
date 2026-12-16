@@ -80,10 +80,23 @@ How it works today, layer by layer.
 **Not built on either platform:**
 - swipe to reply (CH-5): only the reply sheet takes a drag;
 - long-press (CH-7);
-- the day chip: `TimelineNote` exists but no row says where a day starts;
 - paging back (CH-3): nothing ever passes `anchor_key` or grows `limit`;
 - one draft per chat (CH-8);
 - typing.
+
+**The day chip** (slice 8). Each row is a `TimelineCell`: its `Bubble`, under `TimelineNote` when the core set
+`opens_day`. The label comes from `formatDay` on each platform (`Date+FormatDay.swift`, `FormatDay.kt`, in the design
+systems), from `sent_at` and now in the device's zone: "Today" and "Yesterday" from the platform's relative formatter
+(Foundation's `RelativeDateTimeFormatter`, ICU's), the standalone weekday from two to six days back, else the
+locale's long date with its year ("November 8, 2026"). The year always shows, so a board image never changes on
+1 January.
+- **WhatsApp's ladder: unchecked** (V2-204, 2026-12-17). `telephone-wa-primary` segfaulted at boot three times (the
+  emulator's QEMU threads hung, then it crashed), the third after the idle capture emulator was shut down to free
+  memory, so no case was seen: not Today, Yesterday, a weekday or an older date. The ladder above is the ticket's.
+  Still open for whoever checks it: where WhatsApp turns a weekday into a date, whether its date drops the year this
+  year, and its casing. A difference changes only `formatDay`.
+- A chip on screen keeps the label it was drawn with until its cell draws again, so a chat left open past midnight
+  says "Today" for yesterday's first row until that row is drawn again.
 
 **Boundaries.**
 - `sending` (mautrix engineer) owns every write command: send, attachment, retry, edit, delete, forward and mark
