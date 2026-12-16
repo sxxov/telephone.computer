@@ -522,7 +522,9 @@ handle`, and a `PlatformHost` callback interface.
   as nil, which Swift reads as a failure. `Call` gives one answer and `Subscribe` many. Both return at once, so no app
   thread waits on the core and a host method may hop to the main thread without deadlock. A command is never
   cancelled: it runs to its end whether or not its screen remains. Calls run concurrently, so only awaiting an answer
-  orders them.
+  orders them, except the lifecycle's. The core counts each lifecycle call as `Call` receives it, so the order the app
+  hands them over in decides how they meet (§5.6), and each app's client hands a lifecycle call over before it can
+  suspend.
 - **gomobile lends bytes and never copies them.** Each side reads the bytes the other passed only until that call
   returns, so the core copies each request before `Call` or `Subscribe` returns, and a Swift sink or host copies what
   it keeps (JNI hands Kotlin copies).

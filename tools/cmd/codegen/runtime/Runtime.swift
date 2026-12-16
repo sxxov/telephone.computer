@@ -1,14 +1,120 @@
-// The runtime every generated file shares: the transport, redaction, Observed<Row> and deep links. Wire.swift is the
-// codec.
+// The runtime every generated file shares: the transport, answers to come, redaction, Observed<Row> and deep links.
+// Wire.swift is the codec.
 
 import Foundation
+import Synchronization
 
 /// CoreTransport carries encoded calls to the core: the gomobile binding in the app, or a double in tests.
 public protocol CoreTransport: Sendable {
-    /// Runs a unary method and returns its encoded answer.
-    func call(_ method: String, _ request: Data) async throws -> Data
+    /// Hands a unary method to the core before it returns, and returns its encoded answer to come. It cannot suspend,
+    /// so the order calls are submitted in is the order the core receives them, which orders the lifecycle's calls
+    /// (RFC §5.5).
+    func submit(_ method: String, _ request: Data) -> CoreAnswer<Data>
     /// Runs a streaming method, yielding each encoded update until the core ends it or the caller stops listening.
     func subscribe(_ method: String, _ request: Data) -> AsyncThrowingStream<Data, any Error>
+}
+
+/// CoreAnswer is the answer to come of a call already handed to the core. It is settled once, from any thread, and
+/// any number of callers await it, before or after it comes. A caller whose task is cancelled still waits for it, since
+/// nothing cancels a command once the core has it (RFC §5.5).
+public final class CoreAnswer<Value: Sendable>: Sendable {
+    private let state = Mutex(Settlement.waiting([]))
+
+    private enum Settlement {
+        case waiting([@Sendable (Result<Value, any Error>) -> Void])
+        case settled(Result<Value, any Error>)
+    }
+
+    /// Makes an answer still to come, which settle gives.
+    public init() {}
+
+    /// Makes an answer that has come.
+    public convenience init(_ result: Result<Value, any Error>) {
+        self.init()
+        settle(result)
+    }
+
+    /// Makes the answer that answer gives, which runs at once in a task of its own: a double's answer, which a test may
+    /// hold back while it reads what was handed over.
+    public convenience init(answering answer: @escaping @Sendable () async throws -> Value) {
+        self.init()
+        Task {
+            do {
+                settle(.success(try await answer()))
+            } catch {
+                settle(.failure(error))
+            }
+        }
+    }
+
+    /// The answer, once it has come.
+    public var value: Value {
+        get async throws {
+            try await withCheckedThrowingContinuation { continuation in
+                awaitSettlement { continuation.resume(with: $0) }
+            }
+        }
+    }
+
+    /// Gives the answer to everyone awaiting it. Only the first settlement counts.
+    public func settle(_ result: Result<Value, any Error>) {
+        let waiting: [@Sendable (Result<Value, any Error>) -> Void] = state.withLock {
+            guard case .waiting(let waiting) = $0 else { return [] }
+            $0 = .settled(result)
+            return waiting
+        }
+        for use in waiting {
+            use(result)
+        }
+    }
+
+    /// Returns the answer transform makes of this one, once it comes. A failure passes through; transform's own fails it.
+    public func map<Transformed: Sendable>(
+        _ transform: @escaping @Sendable (Value) throws -> Transformed
+    ) -> CoreAnswer<Transformed> {
+        let transformed = CoreAnswer<Transformed>()
+        awaitSettlement { result in
+            transformed.settle(Result { try transform(result.get()) })
+        }
+        return transformed
+    }
+
+    /// Calls use with the answer once it has come: at once if it has, otherwise from the thread that settles it.
+    private func awaitSettlement(_ use: @escaping @Sendable (Result<Value, any Error>) -> Void) {
+        let settled: Result<Value, any Error>? = state.withLock {
+            switch $0 {
+            case .waiting(let waiting):
+                $0 = .waiting(waiting + [use])
+                return nil
+            case .settled(let result):
+                return result
+            }
+        }
+        if let settled {
+            use(settled)
+        }
+    }
+}
+
+/// HandOffLog lists the calls a fake was handed, by method, in the order its methods were called, which is the order a
+/// transport would have handed them to the core. Every copy of the fake shares it.
+public final class HandOffLog: Sendable {
+    private let methods = Mutex<[String]>([])
+
+    public init() {}
+
+    /// Records method's call as handed over now.
+    func record(_ method: String) {
+        methods.withLock { $0.append(method) }
+    }
+
+    /// Returns the calls handed over since the last take, oldest first, and forgets them.
+    public func takeMethods() -> [String] {
+        methods.withLock {
+            defer { $0.removeAll() }
+            return $0
+        }
+    }
 }
 
 /// CoreAPIError is a failure at the API boundary, never a domain outcome: those are cases of each response.
@@ -118,11 +224,21 @@ public enum Observed<Row: ObservedRow>: Sendable {
 }
 
 extension CoreTransport {
-    func unary<Request: ProtoMessage, Response: ProtoMessage>(
+    func unary<Request: ProtoMessage, Response: ProtoMessage & Sendable>(
         _ method: String, _ request: Request, _: Response.Type
     ) async throws -> Response {
-        var r = ProtoReader(try await call(method, request.encoded()))
-        return try Response(proto: &r)
+        try await handOver(method, request, Response.self).value
+    }
+
+    /// Hands a unary method to the core before it returns, and returns its decoded answer to come: how the lifecycle's
+    /// calls are made, whose order of hand-off the core counts.
+    func handOver<Request: ProtoMessage, Response: ProtoMessage & Sendable>(
+        _ method: String, _ request: Request, _: Response.Type
+    ) -> CoreAnswer<Response> {
+        submit(method, request.encoded()).map { answer in
+            var r = ProtoReader(answer)
+            return try Response(proto: &r)
+        }
     }
 
     func observe<Request: ProtoMessage, Response: ObservedResponse & ProtoMessage>(

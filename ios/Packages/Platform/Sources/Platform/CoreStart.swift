@@ -40,7 +40,8 @@ public final class CoreStart {
             try await lifecycle.start(
                 StartRequest(
                     dataDirectory: directory.path, serverUrl: build.server, device: device, identity: build.identity,
-                    devSignInKey: build.devSignInKey, process: .app))
+                    devSignInKey: build.devSignInKey, process: .app)
+            ).value
         } catch {
             state = .failed(reason: error.localizedDescription)
             return
@@ -64,6 +65,6 @@ public final class CoreStart {
     private func sendForeground() async {
         // A Foreground that fails leaves the accounts unconnected, which their own status shows; the root has nothing
         // to draw for it.
-        try? await lifecycle.foreground()
+        _ = try? await lifecycle.foreground().value
     }
 }

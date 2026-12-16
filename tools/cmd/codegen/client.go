@@ -46,7 +46,7 @@ func generateSwiftLifecycle(a *api) string {
 		return ""
 	}
 	service := string(a.lifecycle[0].Parent.Desc.Name())
-	api, live, fake := generateSwiftMembers(a.lifecycle)
+	api, live, fake := generateSwiftLifecycleMembers(a.lifecycle)
 	return fmt.Sprintf(`
 %[1]spublic protocol %[2]s: Sendable {
 %[3]s}
@@ -60,11 +60,42 @@ public struct %[2]sClient: %[2]s {
     }
 %[4]s}
 
-/// Fake%[2]s answers each call with its closure. A closure left unset fails with CoreAPIError.unimplemented.
+/// Fake%[2]s records each call in handOffs as its method is called, then answers it with its closure. A closure left
+/// unset fails with CoreAPIError.unimplemented.
 public struct Fake%[2]s: %[2]s {
+    public let handOffs = HandOffLog()
+
     public init() {}
 %[5]s}
 `, lang.FormatDoc(string(a.lifecycle[0].Parent.Comments.Leading), "", "///"), service, api, live, fake)
+}
+
+// generateSwiftLifecycleMembers writes the lifecycle service's methods in Swift. Each hands its call to the transport
+// before it returns and returns the answer to come, since the core orders these calls by when it receives them (RFC
+// §5.5): a method that cannot suspend cannot be overtaken between its caller's decision and the hand-off. The fake's
+// methods record the hand-off as they are called and answer from their closures, which may hold the answer back.
+func generateSwiftLifecycleMembers(methods []*method) (api, live, fake string) {
+	var apiB, liveB, fakeB strings.Builder
+	for _, m := range methods {
+		input := formatTypeName(m.Input.Desc) + "()"
+		if len(m.Input.Fields) > 0 {
+			input = "request"
+		}
+		output := formatTypeName(m.Output.Desc)
+		ret, discard := output, ""
+		if len(m.Output.Fields) == 0 {
+			ret, discard = "Void", ".map { _ in }"
+		}
+		sig := formatSwiftSignature(m, "", "CoreAnswer<"+ret+">")
+		fmt.Fprintf(&apiB, "%s    %s\n", lang.FormatDoc(string(m.Comments.Leading), "    ", "///"), sig)
+		fmt.Fprintf(&liveB, "\n    public %s {\n        transport.handOver(%q, %s, %s.self)%s\n    }\n", sig,
+			formatClientProcedure(m.Method), input, output, discard)
+		_, arg, closure, ignore := formatSwiftParameters(m)
+		fmt.Fprintf(&fakeB, "\n    public var %s: @Sendable %s async throws -> %s = { %sthrow CoreAPIError.unimplemented(%q) }\n"+
+			"    public %s {\n        handOffs.record(%q)\n        return CoreAnswer { try await %s(%s) }\n    }\n",
+			m.fake, closure, ret, ignore, m.name, sig, m.name, m.fake, arg)
+	}
+	return apiB.String(), liveB.String(), fakeB.String()
 }
 
 // generateSwiftMembers writes a service's methods in Swift: its protocol's requirements, the client's functions and the
@@ -157,18 +188,32 @@ var swiftTry = map[string]string{" async throws": "try await ", " throws": "try 
 // stream. ret is its result, Void for none, and fail what the fake does while the closure is unset. A method with an
 // empty request takes no argument.
 func generateSwiftMember(m *method, effects, ret, fail string) (sig, fake string) {
-	param, arg, closure, ignore := "", "", "()", ""
-	if len(m.Input.Fields) > 0 {
-		in := formatTypeName(m.Input.Desc)
-		param, arg, closure, ignore = "_ request: "+in, "request", "("+in+")", "_ in "
-	}
-	sig = fmt.Sprintf("func %s(%s)%s", m.name, param, effects)
-	if ret != "Void" {
-		sig += " -> " + ret
-	}
+	_, arg, closure, ignore := formatSwiftParameters(m)
+	sig = formatSwiftSignature(m, effects, ret)
 	fake = fmt.Sprintf("\n    public var %s: @Sendable %s%s -> %s = { %s%s }\n    public %s { %s%s(%s) }\n",
 		m.fake, closure, effects, ret, ignore, fail, sig, swiftTry[effects], m.fake, arg)
 	return sig, fake
+}
+
+// formatSwiftSignature returns a method's signature in Swift, with generateSwiftMember's effects and ret.
+func formatSwiftSignature(m *method, effects, ret string) string {
+	param, _, _, _ := formatSwiftParameters(m)
+	sig := fmt.Sprintf("func %s(%s)%s", m.name, param, effects)
+	if ret != "Void" {
+		sig += " -> " + ret
+	}
+	return sig
+}
+
+// formatSwiftParameters returns how a method takes its request in Swift: its parameter, the argument that passes it on,
+// its fake's closure's parameter list, and what that closure's default ignores. A method with an empty request takes
+// none.
+func formatSwiftParameters(m *method) (param, arg, closure, ignore string) {
+	if len(m.Input.Fields) == 0 {
+		return "", "", "()", ""
+	}
+	in := formatTypeName(m.Input.Desc)
+	return "_ request: " + in, "request", "(" + in + ")", "_ in "
 }
 
 // formatClientProcedure is a method's name on the transport, as Connect spells it.

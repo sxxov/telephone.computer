@@ -155,7 +155,9 @@ func TestThePlatformHostIsTheAppsToAnswerAndTheCoresToCall(t *testing.T) {
 }
 
 // The lifecycle service is the platform adapter's to call, not the screens': the apps get it as a protocol or interface
-// of its own, with its client and fake, and CoreAPI lacks its methods, so a screen cannot compile a lifecycle call.
+// of its own, with its client and fake, and CoreAPI lacks its methods, so a screen cannot compile a lifecycle call. In
+// Swift its methods are not async: each hands its call over before it returns and returns the answer to come, and the
+// fake records the hand-off as its method is called.
 func TestTheLifecycleServiceIsItsOwnTypeApartFromCoreAPI(t *testing.T) {
 	t.Parallel()
 	gen := buildPlugin(t, fixture.BuildProto(t, "core.v1", `message_type { name: "M" `+formatField("a", 1, "TYPE_STRING")+` }`+
@@ -177,11 +179,12 @@ func TestTheLifecycleServiceIsItsOwnTypeApartFromCoreAPI(t *testing.T) {
 		"CoreAPI.swift": {
 			want: []string{
 				"public protocol CoreAPI: Sendable {\n    func get(_ request: M) async throws -> M\n}",
-				"public protocol LifecycleService: Sendable {\n    func start(_ request: M) async throws\n    func foreground() async throws\n}",
+				"public protocol LifecycleService: Sendable {\n    func start(_ request: M) -> CoreAnswer<Void>\n    func foreground() -> CoreAnswer<Void>\n}",
 				"public struct LifecycleServiceClient: LifecycleService {",
-				"try await transport.unary(\"/core.v1.LifecycleService/Start\", request, E.self)",
+				"transport.handOver(\"/core.v1.LifecycleService/Start\", request, E.self).map { _ in }",
 				"public struct FakeLifecycleService: LifecycleService {",
 				"public var onForeground: @Sendable () async throws -> Void = { throw CoreAPIError.unimplemented(\"foreground\") }",
+				"public func foreground() -> CoreAnswer<Void> {\n        handOffs.record(\"foreground\")\n        return CoreAnswer { try await onForeground() }\n    }",
 			},
 			refuse: []string{"func start(", "LifecycleService/Start"},
 		},

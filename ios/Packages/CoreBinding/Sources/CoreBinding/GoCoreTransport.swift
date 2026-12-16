@@ -16,10 +16,12 @@ public final class GoCoreTransport: CoreTransport, Sendable {
         self.core = core
     }
 
-    public func call(_ method: String, _ request: Data) async throws -> Data {
-        try await withCheckedThrowingContinuation { continuation in
-            core.call(method, request: request, sink: Answer(continuation))
-        }
+    /// submit calls the core on the caller's thread. The core only copies the request, counts a lifecycle call and
+    /// starts the call's goroutine before it returns (RFC §5.5), so no app thread waits on it.
+    public func submit(_ method: String, _ request: Data) -> CoreAnswer<Data> {
+        let answer = CoreAnswer<Data>()
+        core.call(method, request: request, sink: AnswerSink(answer))
+        return answer
     }
 
     public func subscribe(_ method: String, _ request: Data) -> AsyncThrowingStream<Data, any Error> {
@@ -36,27 +38,27 @@ private func copyLent(_ lent: Data?) -> Data {
     lent.map { $0.withUnsafeBytes { Data($0) } } ?? Data()
 }
 
-/// Answer resumes a call with its one answer.
-private final class Answer: NSObject, ApiSinkProtocol, Sendable {
-    private let continuation: CheckedContinuation<Data, any Error>
+/// AnswerSink settles a call's answer with the one answer the core gives.
+private final class AnswerSink: NSObject, ApiSinkProtocol, Sendable {
+    private let answer: CoreAnswer<Data>
     // The core calls receive, then finish, from one goroutine, which may change OS threads between the two, so finish
     // must see what receive wrote.
-    private let answer = Mutex(Data())
+    private let received = Mutex(Data())
 
-    init(_ continuation: CheckedContinuation<Data, any Error>) {
-        self.continuation = continuation
+    init(_ answer: CoreAnswer<Data>) {
+        self.answer = answer
     }
 
     func receive(_ answer: Data?) {
         let copy = copyLent(answer)
-        self.answer.withLock { $0 = copy }
+        received.withLock { $0 = copy }
     }
 
     func finish(_ err: (any Error)?) {
         if let err {
-            continuation.resume(throwing: err)
+            answer.settle(.failure(err))
         } else {
-            continuation.resume(returning: answer.withLock { $0 })
+            answer.settle(.success(received.withLock { $0 }))
         }
     }
 }

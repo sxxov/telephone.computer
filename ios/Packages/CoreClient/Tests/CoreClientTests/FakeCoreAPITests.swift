@@ -13,8 +13,10 @@ struct FakeCoreAPITests {
 
     @Test func theLifecycleFakeFailsUntilAClosureIsSet() async throws {
         var fake = FakeLifecycleService()
-        await #expect(throws: CoreAPIError.unimplemented("start")) { try await fake.start(StartRequest(process: .app)) }
+        await #expect(throws: CoreAPIError.unimplemented("start")) {
+            try await fake.start(StartRequest(process: .app)).value
+        }
         fake.onForeground = {}
-        try await fake.foreground()
+        try await fake.foreground().value
     }
 }

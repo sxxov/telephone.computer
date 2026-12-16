@@ -16,8 +16,8 @@ nonisolated struct StreamTransport: CoreTransport {
         self.gate = gate
     }
 
-    func call(_ method: String, _ request: Data) async throws -> Data {
-        throw CoreAPIError.unimplemented(method)
+    func submit(_ method: String, _ request: Data) -> CoreAnswer<Data> {
+        CoreAnswer(.failure(CoreAPIError.unimplemented(method)))
     }
 
     func subscribe(_ method: String, _ request: Data) -> AsyncThrowingStream<Data, any Error> {

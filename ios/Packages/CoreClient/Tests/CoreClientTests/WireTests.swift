@@ -4,12 +4,15 @@ import Testing
 @testable import CoreClient
 
 struct Transport: CoreTransport {
-    func call(_ method: String, _ request: Data) async throws -> Data {
-        var reader = ProtoReader(request)
-        let send = try SendRequest(proto: &reader)
-        let sendMethod = try #require(String(bytes: Golden.readWire("method_send"), encoding: .utf8))
-        #expect(method == sendMethod && send.text == "hi")
-        return try Golden.readWire("refused")
+    func submit(_ method: String, _ request: Data) -> CoreAnswer<Data> {
+        CoreAnswer(
+            Result {
+                var reader = ProtoReader(request)
+                let send = try SendRequest(proto: &reader)
+                let sendMethod = try #require(String(bytes: Golden.readWire("method_send"), encoding: .utf8))
+                #expect(method == sendMethod && send.text == "hi")
+                return try Golden.readWire("refused")
+            })
     }
 
     func subscribe(_ method: String, _ request: Data) -> AsyncThrowingStream<Data, any Error> {
