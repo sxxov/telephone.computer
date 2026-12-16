@@ -3,41 +3,11 @@ import CoreClient
 import DesignSystem
 import SwiftUI
 
-/// InboxModel holds the inbox as the core streams it: the rows after each update, in the core's order, as many as one
-/// page asks for. Its view runs it while it shows, so the core's subscription ends with the view.
-@Observable
-final class InboxModel {
-    private(set) var rows: [InboxRow] = []
-    /// Set once the core's first update has arrived, so an empty list is known to be empty rather than not yet filled.
-    private(set) var loaded = false
-    /// Set once the stream has failed. The rows it gave stay, and the list says it stopped.
-    private(set) var failed = false
-    private let core: any CoreAPI
-
-    init(core: any CoreAPI) {
-        self.core = core
-    }
-
-    /// Applies each update as it arrives, until the view goes or the stream ends, and marks a failed stream.
-    func observe() async {
-        do {
-            let request = ObserveInboxRequest(filter: .all, limit: UInt32(Tokens.Count.inboxPage))
-            for try await update in core.observeInbox(request) {
-                update.apply(to: &rows)
-                loaded = true
-            }
-        } catch {
-            failed = true
-        }
-    }
-}
-
 /// InboxList draws the chat list from the core, as WhatsApp's is (CH-1): a ChatListRow a chat, in the core's order,
 /// each with its last activity said from now in the person's calendar. The core decides everything else a row shows.
-/// Updates move and insert rows through the design system's row motion. The system's list keeps the rows in view as
-/// rows change, where WhatsApp's keeps its offset, so a chat that rises from below the view arrives unseen. A tap
-/// pushes the chat's conversation route onto the stack it is drawn in, which owns the path. With no chat at all, it
-/// offers to link a chat app, which openLink does: the stack's way to the link screens.
+/// Updates move and insert rows through the design system's row motion. A tap pushes the chat's conversation route
+/// onto the stack it is drawn in, which owns the path. With no chat at all, it offers to link a chat app, which
+/// openLink does: the stack's way to the link screens.
 struct InboxList: View {
     @State private var model: InboxModel
     /// The moment the times are said from: when the list was drawn, and again each time the day changes, so a time
