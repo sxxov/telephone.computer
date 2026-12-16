@@ -741,8 +741,9 @@ func checkAppsTakeTheirInputs(root string, file func(path string) string) ([]fin
 	}
 	for _, f := range files {
 		for i, line := range f.lines {
-			if key, set := readPropertyKey(line); f.properties && set && key == coreProperty {
-				found = append(found, makeFindingAt(f.rel, i+1, "sets "+coreProperty+", which only a journey task gives "+
+			// By its suffix, as a system property (systemProp.org.gradle.project.) sets a project property too.
+			if key, set := readPropertyKey(line); f.properties && set && strings.HasSuffix(key, coreProperty) {
+				found = append(found, makeFindingAt(f.rel, i+1, "sets "+key+", which only a journey task gives "+
 					"(-P"+coreProperty+"=replay): set here, it would link every Android build to the replay core"))
 			}
 		}
