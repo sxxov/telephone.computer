@@ -60,7 +60,7 @@ func New(host corev1.PlatformHostService, transport http.RoundTripper, network *
 	return &Core{life: life, links: links, Services: corev1.Services{
 		Account:      links,
 		Inbox:        inbox.New(life.LoadStore, life.ListNetworkNames),
-		Chat:         chat.New(host, life.LoadStore, life.LoadMatrix, life.ListNetworkNames, log),
+		Chat:         chat.New(host, life.LoadStore, life.LoadMatrix, life.LoadSync, life.ListNetworkNames, log),
 		Contact:      contact.New(life.LoadStore, life.LoadBridge),
 		Lifecycle:    life,
 		Message:      message.New(life.LoadStore, life.LoadMatrix),

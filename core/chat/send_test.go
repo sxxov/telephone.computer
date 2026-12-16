@@ -75,7 +75,7 @@ func TestASendGoesOnlyToAChatAndAReplyTheNetworkHolds(t *testing.T) {
 	t.Parallel()
 	c, s := openService(t, app.Host{}, nil)
 	rows := seedSendable(t, s)
-	unstarted := New(app.Host{}.Serve(), func() (*store.Store, error) { return nil, errNotStarted }, nil, nil, nil)
+	unstarted := New(app.Host{}.Serve(), func() (*store.Store, error) { return nil, errNotStarted }, nil, nil, nil, nil)
 	if _, err := unstarted.Send(t.Context(), &corev1.SendRequest{ChatKey: rows.chat}); !errors.Is(err, errNotStarted) {
 		t.Errorf("Send before Start: %v, want the store's read's error", err)
 	}

@@ -61,7 +61,8 @@ func encodeKeySet(keys []string) (string, error) {
 // RefreshState reads the server's state, naming in If-None-Match the ETag of the state the device holds, keeps a new
 // one in core.sqlite, and returns the chats it assigns. A new state forgets, in the same write, the windows and the
 // plan of each chat it does not assign, so a chat unassigned, or whose Space is no longer paid for, uploads nothing
-// more. A state of another user's than the held one's forgets every window and plan: they are the last user's, and none
+// more; and drops the held options of each chat it no longer lists in their Space, and of each Space it no longer
+// lists, paid or not (store.DropUnlistedReplyOptions). Not Modified drops nothing, nor does a state that is absent. A state of another user's than the held one's forgets every window and plan: they are the last user's, and none
 // goes to the next user's account. Not Modified is always the held user's: the ETag digests the whole answer, the user
 // id among it, so no other user's answer matches it. Either answer holds for the max-age it names, from now, its
 // receipt. A read that fails assigns nothing, with the error, so no pass uploads on a state the server may have moved
@@ -91,10 +92,16 @@ func (s *Sync) RefreshState(ctx context.Context) (AssignedState, error) {
 	a.session = session
 	// Before the first read the device holds no user's state, and nothing to forget.
 	another := held.GetUserId() != "" && state.GetUserId() != held.GetUserId()
-	// Another user's state replaces the last one's, whose Spaces' names are the last user's words: it erases, as forget
-	// does, so the WAL keeps none of them.
+	spaces := store.NewSpaces(state)
+	dropping, err := s.holdsUnlistedReplyOptions(ctx, spaces)
+	if err != nil {
+		return AssignedState{}, err
+	}
+	// Another user's state replaces the last one's, whose Spaces' names are the last user's words, and a state that
+	// unlists a chat drops options that may echo other members' memories: either erases, as forget does, so the WAL
+	// keeps none of them.
 	write := s.store.Write
-	if another {
+	if another || dropping {
 		write = s.store.Erase
 	}
 	return a, write(ctx, func(q *coredb.Queries) error {
@@ -107,8 +114,10 @@ func (s *Sync) RefreshState(ctx context.Context) (AssignedState, error) {
 				return err
 			}
 		}
-		if err := q.SetServerState(ctx, coredb.SetServerStateParams{Etag: tag, State: encoded}); err != nil ||
-			a.funded.Every() || another {
+		if err := q.SetServerState(ctx, coredb.SetServerStateParams{Etag: tag, State: encoded}); err != nil {
+			return err
+		}
+		if err := store.DropUnlistedReplyOptions(ctx, q, spaces); err != nil || a.funded.Every() || another {
 			return err
 		}
 		chats, err := a.funded.ListKeys(ctx, q)
@@ -135,4 +144,12 @@ func (s *Sync) readHeldState(ctx context.Context) (state *apiv1.GetStateResponse
 		state = &apiv1.GetStateResponse{}
 	}
 	return state, etag, err
+}
+
+func (s *Sync) holdsUnlistedReplyOptions(ctx context.Context, spaces store.Spaces) (held bool, err error) {
+	err = s.store.Read(ctx, func(q *coredb.Queries) (err error) {
+		held, err = store.HoldsUnlistedReplyOptions(ctx, q, spaces)
+		return err
+	})
+	return held, err
 }

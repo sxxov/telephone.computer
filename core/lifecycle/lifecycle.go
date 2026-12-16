@@ -474,7 +474,8 @@ func (l *Service) takeTurn(ctx context.Context) bool {
 func (l *Service) returnTurn() { <-l.turn }
 
 // Foreground ends every Background and Wake sent before it. It starts the upload loop of the memory windows, which
-// runs until the next Background (Sync.Run). It connects every account if they are not connected; otherwise it probes
+// runs until the next Background (Sync.Run), and asks our server for the suggestions of each timeline a screen
+// observes (Sync.RefreshReplies). It connects every account if they are not connected; otherwise it probes
 // every account at once, each within probeDeadline, and resets every connection at once if a probe fails or runs out.
 // Each account's waiting sends go once its connection is proved: by the probe that passed, or by a probe of the new
 // connection (wakeProvedOutboxes), within probeDeadline of the connect, or within what is left of the failed probe's
@@ -487,6 +488,7 @@ func (l *Service) Foreground(ctx context.Context, _ *corev1.ForegroundRequest) (
 	defer l.returnTurn()
 	l.foreground = true
 	l.startWindowUploads(ctx)
+	l.refreshReplies(ctx)
 	l.startSearchRebuild(ctx)
 	probesEnd := time.Now().Add(probeDeadline)
 	switch {
@@ -569,7 +571,10 @@ func (l *Service) Background(ctx context.Context, req *corev1.BackgroundRequest)
 //
 // A challenge doorbell only echoes its challenge (proveToken), in any state, with or without a deadline: it answers
 // the app's SetPushToken, so it comes while the app runs, often in the foreground. It connects nothing and touches no
-// connection, so it takes no turn, and no Foreground ends it.
+// connection, so it takes no turn, and no Foreground ends it. Our server's doorbell, which names no account, also asks
+// for the suggestions of each timeline a screen observes: in the foreground, where nothing else of Wake runs, once the
+// memory windows have read the state again (Sync.RingReplies), apart from the call; away from it, after the pass, whose
+// read of the state it follows (Sync.RefreshReplies).
 func (l *Service) Wake(ctx context.Context, req *corev1.WakeRequest) (*corev1.WakeResponse, error) {
 	account, challenge, params, refused := doorbell.Decode(sensitive.NewIdentifier(req.GetDoorbell()))
 	if refused == nil && challenge.CountBytes() > 0 {
@@ -585,7 +590,8 @@ func (l *Service) Wake(ctx context.Context, req *corev1.WakeRequest) (*corev1.Wa
 	sent := l.countSentUnlessTracked(ctx, false)
 	ctx, end := l.makePreemptible(ctx, sent, deadline.AsTime().Add(-deadlineMargin))
 	defer end()
-	synced, woke := l.runWakeTurn(ctx, account, params, refused)
+	ours := refused == nil && params != nil && account == ""
+	synced, woke := l.runWakeTurn(ctx, account, params, refused, ours)
 	if !woke {
 		return &corev1.WakeResponse{}, nil
 	}
@@ -594,19 +600,26 @@ func (l *Service) Wake(ctx context.Context, req *corev1.WakeRequest) (*corev1.Wa
 	if err := errors.Join(synced, l.uploadWindows(ctx)); err != nil {
 		return nil, err
 	}
+	if ours {
+		l.askReplies(ctx)
+	}
 	return &corev1.WakeResponse{}, nil
 }
 
 // runWakeTurn runs what Wake does under the turn for the account and params the doorbell names, or for the doorbell's
 // refusal, and reports whether the Wake runs, which it counts in passes for the pass that follows the turn,
-// with the refusal or the background sync's failure, if its doorbell's account had one.
+// with the refusal or the background sync's failure, if its doorbell's account had one. In the foreground it runs
+// nothing, but answers our server's own doorbell (ours) apart (ringReplies).
 func (l *Service) runWakeTurn(ctx context.Context, account string,
-	params *bridgev2.ConnectBackgroundParams, refused error,
+	params *bridgev2.ConnectBackgroundParams, refused error, ours bool,
 ) (synced error, woke bool) {
 	if !l.takeTurn(ctx) {
 		return nil, false
 	}
 	defer l.returnTurn()
+	if l.foreground && ours && l.checkEnded(ctx) == nil {
+		l.ringReplies(ctx)
+	}
 	if l.foreground || l.checkEnded(ctx) != nil {
 		return nil, false
 	}

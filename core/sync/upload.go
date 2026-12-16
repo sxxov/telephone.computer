@@ -7,6 +7,7 @@ import (
 
 	"connectrpc.com/connect"
 
+	"telephone.computer/core/store"
 	coredb "telephone.computer/core/store/gen"
 	"telephone.computer/shared/backoff"
 	"telephone.computer/shared/direct"
@@ -66,7 +67,8 @@ var (
 )
 
 // uploadWindow uploads u as its messages stand now, and records the answer: a receipt forgets the window, and anything
-// else keeps it until its next upload. A window with no message left to cite is forgotten unsent, and so is one the
+// else keeps it until its next upload. The answer's summary, when processing finished in time, flags the messages
+// that need a reply (SU-1), which the same write keeps. A window with no message left to cite is forgotten unsent, and so is one the
 // server refuses as invalid or in its state, which no upload of the same messages changes.
 //
 // The answer decides when that is: when the server asked (readAskedDelay), or after a backoff that doubles with each
@@ -96,7 +98,12 @@ func (s *Sync) uploadWindow(ctx context.Context, u coredb.ListDueUploadsRow, eta
 		return err
 	case err == nil && res.GetReceipt() != nil,
 		refused != nil && (refused.Code() == connect.CodeInvalidArgument || refused.Code() == connect.CodeFailedPrecondition):
-		return s.store.Write(ctx, func(q *coredb.Queries) error { return q.AcknowledgeUpload(ctx, u.ID) })
+		return s.store.Write(ctx, func(q *coredb.Queries) error {
+			if err := store.KeepReplyFlags(ctx, q, u.ChatID, res.GetSummary().GetReplyable()); err != nil {
+				return err
+			}
+			return q.AcknowledgeUpload(ctx, u.ID)
+		})
 	case refused != nil && refused.Code() == connect.CodePermissionDenied:
 		return s.refuseChat(ctx, u.ChatID, etag)
 	}
@@ -109,6 +116,9 @@ func (s *Sync) uploadWindow(ctx context.Context, u coredb.ListDueUploadsRow, eta
 		wait = backoff.DeriveDoubling(uploadBackoffMin, uploadBackoffMax, u.Failures+1)
 	}
 	if err := s.store.Write(ctx, func(q *coredb.Queries) error {
+		if err := store.KeepReplyFlags(ctx, q, u.ChatID, res.GetSummary().GetReplyable()); err != nil {
+			return err
+		}
 		next := time.Now().Add(wait).UnixMilli()
 		if named {
 			return q.UploadPending(ctx, coredb.UploadPendingParams{WindowKey: req.WindowKey, NextAt: next, ID: u.ID})

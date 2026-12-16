@@ -15,6 +15,7 @@ import (
 	"telephone.computer/core/harness/backend"
 	"telephone.computer/core/store"
 	coredb "telephone.computer/core/store/gen"
+	coresync "telephone.computer/core/sync"
 	"telephone.computer/shared/canon"
 	"telephone.computer/shared/logging"
 )
@@ -35,7 +36,7 @@ func openService(t *testing.T, host app.Host, names map[string]string) (*Service
 		}
 	})
 	return New(host.Serve(), func() (*store.Store, error) { return s, nil },
-		func() (*bridge.Connector, error) { return nil, errNotStarted },
+		func() (*bridge.Connector, error) { return nil, errNotStarted }, func() (*coresync.Sync, error) { return nil, coresync.ErrNoServer },
 		func() map[string]string { return names }, logging.New(io.Discard)), s
 }
 
@@ -45,7 +46,8 @@ func openService(t *testing.T, host app.Host, names map[string]string) (*Service
 func TestEachMethodFailsAsItsReadDoesBeforeStart(t *testing.T) {
 	t.Parallel()
 	unstarted := New(app.Host{}.Serve(), func() (*store.Store, error) { return nil, errNotStarted },
-		func() (*bridge.Connector, error) { return nil, errNotStarted }, func() map[string]string { return nil },
+		func() (*bridge.Connector, error) { return nil, errNotStarted }, func() (*coresync.Sync, error) { return nil, coresync.ErrNoServer },
+		func() map[string]string { return nil },
 		logging.New(io.Discard))
 	timeline := &corev1.ObserveTimelineRequest{ChatKey: "c", Limit: 50}
 	if err := unstarted.ObserveTimeline(t.Context(), timeline, nil); !errors.Is(err, errNotStarted) {

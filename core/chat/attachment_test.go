@@ -16,6 +16,7 @@ import (
 	"telephone.computer/core/harness/app"
 	"telephone.computer/core/harness/network"
 	"telephone.computer/core/store"
+	coresync "telephone.computer/core/sync"
 	"telephone.computer/shared/logging"
 )
 
@@ -48,7 +49,8 @@ func openBridgedService(t *testing.T) (*Service, sendable, string) {
 	}
 	t.Cleanup(br.Stop)
 	return New(app.Host{}.Serve(), func() (*store.Store, error) { return s, nil },
-		func() (*bridge.Connector, error) { return matrix, nil }, func() map[string]string { return nil },
+		func() (*bridge.Connector, error) { return matrix, nil }, func() (*coresync.Sync, error) { return nil, coresync.ErrNoServer },
+		func() map[string]string { return nil },
 		log), rows, media
 }
 

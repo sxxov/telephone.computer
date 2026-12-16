@@ -1,0 +1,428 @@
+package suggestions_test
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"slices"
+	"testing"
+	"testing/synctest"
+	"time"
+
+	"connectrpc.com/connect"
+	"google.golang.org/protobuf/types/known/timestamppb"
+	"maunium.net/go/mautrix/bridgev2"
+	"maunium.net/go/mautrix/bridgev2/database"
+	"maunium.net/go/mautrix/bridgev2/networkid"
+	"maunium.net/go/mautrix/bridgev2/simplevent"
+	"maunium.net/go/mautrix/event"
+
+	"telephone.computer/core"
+	corev1 "telephone.computer/core/api/gen/core/v1"
+	"telephone.computer/core/bridge"
+	"telephone.computer/core/harness/app"
+	"telephone.computer/core/harness/backend"
+	"telephone.computer/core/harness/disk"
+	"telephone.computer/core/harness/network"
+	"telephone.computer/core/networks/whatsapp/config"
+	"telephone.computer/shared/canon"
+	"telephone.computer/shared/chime"
+	apiv1 "telephone.computer/shared/gen/api/v1"
+	"telephone.computer/shared/harness/sink"
+	"telephone.computer/shared/harness/stub"
+)
+
+// space is the Space the user's one chat is assigned to, as its creator named it.
+const space = "6f1c2d4e-8a9b-4c3d-9e2f-1a2b3c4d5e6f"
+
+// message is the contact's message, the one the chat's window asks about.
+const message = "m1"
+
+// chat is the key of the user's chat with the contact, on the test network's account.
+var chat = canon.FormatChatKey("testnet", "account", "contact")
+
+// phone is a core signed in to our server's stand-in, with one account on a test network and its chat with a contact.
+type phone struct {
+	core    *core.Core
+	dir     string
+	account *bridgev2.UserLogin
+	server  *stub.Restartable
+}
+
+// startPhone starts a core signed in to the server, with no core.sqlite before it, so it signs the keychain's token
+// out once as an earlier install's (launch.StartSignedInCore says why), then links the account. The server answers
+// through the stub of its last Restart. Closing the core is the test's cleanup, once the bubble is idle.
+func startPhone(t *testing.T) *phone {
+	server := &stub.Restartable{}
+	testnet := &network.Connector{ID: "testnet",
+		Client: func(*bridgev2.UserLogin) bridgev2.NetworkAPI { return &network.Taker{} }}
+	p := &phone{dir: t.TempDir(), server: server}
+	p.core = core.New(app.Host{Token: "t"}.Serve(), server, &bridge.Network{Connector: testnet,
+		Config: config.BuildBridge()})
+	if _, err := p.core.Services.Lifecycle.Start(t.Context(), &corev1.StartRequest{DataDirectory: p.dir,
+		ServerUrl: backend.Server}); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		synctest.Wait()
+		if err := p.core.Close(); err != nil {
+			t.Error(err)
+		}
+	})
+	user, err := testnet.FindBridge().GetUserByMXID(t.Context(), bridge.UserID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p.account, err = user.NewLogin(t.Context(), &database.UserLogin{ID: "account"}, nil); err != nil {
+		t.Fatal(err)
+	}
+	return p
+}
+
+// queue hands the core an event of the contact's in their chat, as the network sends it, and waits for its write.
+func (p *phone) queue(t *testing.T, kind bridgev2.RemoteEventType, evt func(simplevent.EventMeta) bridgev2.RemoteEvent) {
+	meta := simplevent.EventMeta{Type: kind, PortalKey: networkid.PortalKey{ID: "contact", Receiver: p.account.ID},
+		Sender: bridgev2.EventSender{Sender: "contact"}, Timestamp: time.Now(), CreatePortal: true}
+	if res := p.account.QueueRemoteEvent(evt(meta)); !res.Success {
+		t.Fatalf("the network's %s was not handled: %v", kind, res.Error)
+	}
+	synctest.Wait()
+}
+
+// receive is the contact sending the message, whose text is the sentinel.
+func (p *phone) receive(t *testing.T) {
+	p.queue(t, bridgev2.RemoteEventMessage, func(meta simplevent.EventMeta) bridgev2.RemoteEvent {
+		return &simplevent.PreConvertedMessage{EventMeta: meta, ID: message, Data: &bridgev2.ConvertedMessage{
+			Parts: []*bridgev2.ConvertedMessagePart{{Type: event.EventMessage,
+				Content: &event.MessageEventContent{MsgType: event.MsgText, Body: sink.Sentinel}}}}}
+	})
+}
+
+// edit is the contact editing the message.
+func (p *phone) edit(t *testing.T) {
+	p.queue(t, bridgev2.RemoteEventEdit, func(meta simplevent.EventMeta) bridgev2.RemoteEvent {
+		return &simplevent.Message[string]{EventMeta: meta, Data: "edited", TargetMessage: message,
+			ConvertEditFunc: func(_ context.Context, _ *bridgev2.Portal, _ bridgev2.MatrixAPI,
+				existing []*database.Message, body string,
+			) (*bridgev2.ConvertedEdit, error) {
+				return &bridgev2.ConvertedEdit{ModifiedParts: []*bridgev2.ConvertedEditPart{{Part: existing[0],
+					Type: event.EventMessage, Content: &event.MessageEventContent{MsgType: event.MsgText, Body: body}}}}, nil
+			}}
+	})
+}
+
+// enterForeground brings the app to the foreground, and waits for what it starts.
+func (p *phone) enterForeground(t *testing.T) {
+	if _, err := p.core.Services.Lifecycle.Foreground(t.Context(), &corev1.ForegroundRequest{}); err != nil {
+		t.Fatal(err)
+	}
+	synctest.Wait()
+}
+
+// open opens the chat as its screen does, observing its newest rows until the test ends, and waits for what the open
+// starts.
+func (p *phone) open(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.WithoutCancel(t.Context()))
+	done := make(chan error, 1)
+	go func() {
+		done <- p.core.Services.Chat.ObserveTimeline(ctx, &corev1.ObserveTimelineRequest{ChatKey: chat,
+			Limit: app.TimelineWindow}, func(*corev1.ObserveTimelineResponse) error { return nil })
+	}()
+	t.Cleanup(func() {
+		cancel()
+		if err := <-done; err != nil && !errors.Is(err, context.Canceled) {
+			t.Error(err)
+		}
+	})
+	synctest.Wait()
+}
+
+// ring is our server's doorbell for a change of its own, which names no account, as the app hands it to Wake; it waits
+// for what the doorbell starts.
+func (p *phone) ring(t *testing.T) {
+	encoded, err := chime.Encode(&apiv1.Doorbell{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	payload, err := json.Marshal(map[string]string{chime.Key: encoded})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := p.core.Services.Lifecycle.Wake(t.Context(), &corev1.WakeRequest{Doorbell: string(payload),
+		Deadline: timestamppb.New(time.Now().Add(time.Minute))}); err != nil {
+		t.Fatal(err)
+	}
+	synctest.Wait()
+}
+
+// readReplies reads what the core holds of the chat's flags and options.
+func (p *phone) readReplies(t *testing.T) ([]string, []disk.HeldOptions) {
+	synctest.Wait()
+	return disk.ReadReplies(t, p.dir)
+}
+
+// makeState is the user's state at version, holding spaces; it funds the chats of every paid one.
+func makeState(version uint64, spaces ...*apiv1.Space) *apiv1.GetStateResponse {
+	funded := &apiv1.FundedChats{}
+	for _, s := range spaces {
+		if s.GetEntitlement() != nil {
+			funded.Keys = append(funded.Keys, s.GetChats()...)
+		}
+	}
+	slices.Sort(funded.Keys)
+	return &apiv1.GetStateResponse{StateVersion: version, UserId: backend.User, Spaces: spaces,
+		Funded: &apiv1.FundedChats{Keys: slices.Compact(funded.Keys)}}
+}
+
+// makePaidSpace makes the Space, paid for with no end, holding the chat.
+func makePaidSpace() *apiv1.Space {
+	return &apiv1.Space{Id: space, Name: "Work", Entitlement: &apiv1.Entitlement{}, Chats: []string{chat}}
+}
+
+// answerState returns the server answering a read of its state naming etag with state, or Not Modified for nil.
+func answerState(t *testing.T, etag string, state *apiv1.GetStateResponse) stub.Exchange {
+	e, err := backend.AnswerState(etag, state, time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return e
+}
+
+// deriveETag derives the ETag the server answers state under.
+func deriveETag(t *testing.T, state *apiv1.GetStateResponse) string {
+	tag, err := backend.DeriveETag(state)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return tag
+}
+
+// answerUpload returns the server taking the chat's window, answered with a receipt whose summary flags replyable.
+func answerUpload(t *testing.T, replyable ...string) stub.Exchange {
+	e, err := backend.ExpectUpload(chat, &apiv1.UploadWindowResponse{
+		Outcome: backend.Receipt.Outcome, Summary: &apiv1.WindowSummary{Replyable: replyable}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return e
+}
+
+// answerSignOut returns the server signing the session's device out.
+func answerSignOut(t *testing.T) stub.Exchange {
+	e, err := backend.AnswerSignOut()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return e
+}
+
+// expectGet returns the server taking a Get about the message alone in the Space, answered with res, or refused with
+// code when res is nil.
+func expectGet(t *testing.T, res *apiv1.SuggestionServiceGetResponse, code connect.Code) stub.Exchange {
+	answer, err := backend.RefuseSuggestions(code)
+	if res != nil {
+		answer, err = backend.AnswerSuggestions(res)
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	return backend.ExpectSuggestions(func(req *apiv1.SuggestionServiceGetRequest) error {
+		if req.GetSpaceId() != space || req.GetChatKey() != chat || !slices.Equal(req.GetMessageIds(),
+			[]string{message}) {
+			return errors.New("not a Get about the contact's message in the chat's Space")
+		}
+		return nil
+	}, answer)
+}
+
+// answerOptions is Get's answer flagging the message, with one option of text, or none for "".
+func answerOptions(text string) *apiv1.SuggestionServiceGetResponse {
+	flagged := &apiv1.FlaggedMessage{Id: message}
+	if text != "" {
+		flagged.Options = []*apiv1.SuggestionOption{{Text: text}}
+	}
+	return &apiv1.SuggestionServiceGetResponse{Messages: []*apiv1.FlaggedMessage{flagged}}
+}
+
+// option is the option the server makes for the message: its text is the sentinel, since it may echo a memory.
+const option = "Sure, " + sink.Sentinel
+
+// held is what the core holds once the Space's option for the message has arrived.
+var held = []disk.HeldOptions{{Message: message, Space: space, Texts: []string{option}}}
+
+// holdOption brings the phone to where a screen observes the chat and the core holds the Space's option for the
+// message, which arrived by Get as the chat opened. It returns the state the core holds, under its ETag.
+func holdOption(t *testing.T) (*phone, string) {
+	p := startPhone(t)
+	state := makeState(1, makePaidSpace())
+	p.server.Restart(stub.New(t, answerSignOut(t), answerState(t, "", state), answerUpload(t)))
+	p.receive(t)
+	p.enterForeground(t)
+	p.server.Restart(stub.New(t, expectGet(t, answerOptions(option), 0)))
+	p.open(t)
+	if flags, options := p.readReplies(t); !slices.Equal(flags, []string{message}) || !matchHeld(options, held) {
+		t.Fatalf("as the chat opens the core holds the flags %v and options %v; want the message's flag and option",
+			flags, options)
+	}
+	return p, deriveETag(t, state)
+}
+
+// matchHeld reports whether a and b are the same options of the same messages and Spaces, in the same order.
+func matchHeld(a, b []disk.HeldOptions) bool {
+	return slices.EqualFunc(a, b, func(x, y disk.HeldOptions) bool {
+		return x.Message == y.Message && x.Space == y.Space && slices.Equal(x.Texts, y.Texts)
+	})
+}
+
+// A window's upload answered with a summary flags its messages that need a reply: the core keeps the flag, with no
+// options, and asks the server nothing more, since no screen observes the chat.
+func TestAnUploadsAnswerFlagsTheMessagesThatNeedAReply(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		p := startPhone(t)
+		p.server.Restart(stub.New(t, answerSignOut(t), answerState(t, "", makeState(1, makePaidSpace())),
+			answerUpload(t, message)))
+		p.receive(t)
+		p.enterForeground(t)
+		if flags, options := p.readReplies(t); !slices.Equal(flags, []string{message}) || len(options) != 0 {
+			t.Errorf("the core holds the flags %v and %d options; want the uploaded message's flag alone", flags,
+				len(options))
+		}
+	})
+}
+
+// Another member's window flagged the message, so the upload's own answer flags nothing; Get, which the core asks as
+// the chat opens about the window's incoming messages in the chat's paid Space, answers the flag with the Space's
+// option, and the core keeps both.
+func TestAnotherMembersFlagArrivesByGetAsTheChatOpens(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		holdOption(t)
+	})
+}
+
+// Each change keeps or drops the option the core holds, while a screen observes the chat. The server's own changes
+// reach the core by its doorbell, which reads the state again and asks Get again: an answer of no options drops the
+// held one; a state that unassigns the chat, or no longer lists the Space, drops it with no Get; a Get refused while
+// the state still lists the chat drops nothing; and a lapsed Space keeps its options and flags, and the core asks Get
+// nothing about it (the strict stub fails any call it does not expect). The contact's edit drops it with no call, and
+// a foreground asks Get again.
+func TestEachChangeKeepsOrDropsTheHeldOption(t *testing.T) {
+	t.Parallel()
+	unassigned := &apiv1.Space{Id: space, Name: "Work", Entitlement: &apiv1.Entitlement{}}
+	lapsed := &apiv1.Space{Id: space, Name: "Work", Chats: []string{chat}}
+	for name, tc := range map[string]struct {
+		exchanges func(t *testing.T, etag string) []stub.Exchange
+		change    func(*phone, *testing.T)
+		want      []disk.HeldOptions
+	}{
+		"a doorbell whose Get answers none drops it": {
+			exchanges: func(t *testing.T, etag string) []stub.Exchange {
+				return []stub.Exchange{answerState(t, etag, nil), expectGet(t, answerOptions(""), 0)}
+			},
+			change: (*phone).ring,
+		},
+		"a doorbell whose state unassigns the chat drops it": {
+			exchanges: func(t *testing.T, etag string) []stub.Exchange {
+				return []stub.Exchange{answerState(t, etag, makeState(2, unassigned))}
+			},
+			change: (*phone).ring,
+		},
+		"a doorbell whose state no longer lists the Space drops it": {
+			exchanges: func(t *testing.T, etag string) []stub.Exchange {
+				return []stub.Exchange{answerState(t, etag, makeState(2))}
+			},
+			change: (*phone).ring,
+		},
+		"a refused Get while the state still lists the chat keeps it": {
+			exchanges: func(t *testing.T, etag string) []stub.Exchange {
+				return []stub.Exchange{answerState(t, etag, nil), expectGet(t, nil, connect.CodePermissionDenied),
+					answerState(t, etag, nil)}
+			},
+			change: (*phone).ring,
+			want:   held,
+		},
+		"a lapsed Space keeps it, and is asked nothing": {
+			exchanges: func(t *testing.T, etag string) []stub.Exchange {
+				return []stub.Exchange{answerState(t, etag, makeState(2, lapsed))}
+			},
+			change: func(p *phone, t *testing.T) {
+				p.ring(t)
+				p.enterForeground(t)
+			},
+			want: held,
+		},
+		"the contact's edit drops it": {
+			exchanges: func(*testing.T, string) []stub.Exchange { return nil },
+			change:    (*phone).edit,
+		},
+		"a foreground asks again, and keeps the new option": {
+			exchanges: func(t *testing.T, _ string) []stub.Exchange {
+				return []stub.Exchange{expectGet(t, answerOptions("Later, "+sink.Sentinel), 0)}
+			},
+			change: (*phone).enterForeground,
+			want:   []disk.HeldOptions{{Message: message, Space: space, Texts: []string{"Later, " + sink.Sentinel}}},
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			synctest.Test(t, func(t *testing.T) {
+				p, etag := holdOption(t)
+				p.server.Restart(stub.New(t, tc.exchanges(t, etag)...))
+				tc.change(p, t)
+				flags, options := p.readReplies(t)
+				if !matchHeld(options, tc.want) {
+					t.Errorf("the core holds the options %v; want %v", options, tc.want)
+				}
+				if !slices.Equal(flags, []string{message}) {
+					t.Errorf("the core holds the flags %v; want the message's, kept", flags)
+				}
+			})
+		})
+	}
+}
+
+// A Get answered after a doorbell's state unassigned the chat keeps nothing of its answer: the state read dropped the
+// Space's options of the chat while the Get was in flight, and the answer, from before the unassign, does not bring
+// them back.
+func TestAGetAnsweredAfterAnUnassignKeepsNothing(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		p := startPhone(t)
+		state := makeState(1, makePaidSpace())
+		p.server.Restart(stub.New(t, answerSignOut(t), answerState(t, "", state), answerUpload(t)))
+		p.receive(t)
+		p.enterForeground(t)
+		release, taken := make(chan struct{}), make(chan struct{})
+		unassigned := makeState(2, &apiv1.Space{Id: space, Name: "Work", Entitlement: &apiv1.Entitlement{}})
+		p.server.Restart(stub.New(t, stub.NotifyTaken(stub.HoldUntil(expectGet(t, answerOptions(option), 0), release),
+			taken), answerState(t, deriveETag(t, state), unassigned)))
+		p.open(t)
+		<-taken
+		p.ring(t)
+		close(release)
+		if flags, options := p.readReplies(t); len(options) != 0 {
+			t.Errorf("the core holds the options %v and flags %v after the unassign; want no options", options, flags)
+		}
+	})
+}
+
+// A sign-out keeps the flags and options, as it keeps the chats they belong to.
+func TestASignOutKeepsTheFlagsAndOptions(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		p, _ := holdOption(t)
+		// Away from the foreground no upload loop reads the state again, which the keychain's token, which the test's
+		// host keeps answering, would have the server refuse.
+		if _, err := p.core.Services.Lifecycle.Background(t.Context(), &corev1.BackgroundRequest{}); err != nil {
+			t.Fatal(err)
+		}
+		p.server.Restart(stub.New(t, answerSignOut(t)))
+		if _, err := p.core.Services.Session.SignOut(t.Context(), &corev1.SignOutRequest{}); err != nil {
+			t.Fatal(err)
+		}
+		if flags, options := p.readReplies(t); !slices.Equal(flags, []string{message}) || !matchHeld(options, held) {
+			t.Errorf("after the sign-out the core holds the flags %v and options %v; want both kept", flags, options)
+		}
+	})
+}
