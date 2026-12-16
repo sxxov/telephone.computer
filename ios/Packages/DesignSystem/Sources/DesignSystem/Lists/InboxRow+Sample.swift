@@ -20,7 +20,7 @@ extension InboxRow {
     /// the week and before it, as seen from now. A photo's preview is ChatListRow's board's alone, since the
     /// accessibility audit measures its inline glyph by its label, wider than it draws, which lint.yml keeps for that
     /// board.
-    public nonisolated static func makeSampleScreen(relativeTo now: Date) -> [InboxRow] {
+    public nonisolated static func makeScreenOfSampleChats(relativeTo now: Date) -> [InboxRow] {
         func moveBack(_ minutes: Int) -> Date { now.addingTimeInterval(-TimeInterval(minutes * 60)) }
         return [
             .makeSample(
@@ -69,8 +69,8 @@ extension InboxRow {
         ]
     }
 
-    /// Chats older than makeSampleScreen's, a day apart, so a list of both is longer than a screen.
-    public nonisolated static func makeSampleOlder(relativeTo now: Date) -> [InboxRow] {
+    /// Chats older than makeScreenOfSampleChats's, a day apart, so a list of both is longer than a screen.
+    public nonisolated static func makeOlderSampleChats(relativeTo now: Date) -> [InboxRow] {
         let names = ["Amir", "Bella", "Chen", "Dara", "Elif", "Farah", "Gopal", "Hana", "Imran", "Jia", "Kofi", "Lina"]
         return names.enumerated().map { index, name in
             .makeSample(name, initials: String(name.prefix(1)), .message(.makeSample("See you then"))) {

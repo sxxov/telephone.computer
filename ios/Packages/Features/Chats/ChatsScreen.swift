@@ -35,7 +35,7 @@ public struct ChatsScreen: View {
         public init() {}
 
         public var body: some View {
-            ChatsPreview(rows: InboxRow.makeSampleScreen(relativeTo: previewNow))
+            ChatsPreview(rows: InboxRow.makeScreenOfSampleChats(relativeTo: .sampleNow))
         }
     }
 
@@ -45,8 +45,8 @@ public struct ChatsScreen: View {
 
         public var body: some View {
             ChatsPreview(
-                rows: InboxRow.makeSampleScreen(relativeTo: previewNow)
-                    + InboxRow.makeSampleOlder(relativeTo: previewNow))
+                rows: InboxRow.makeScreenOfSampleChats(relativeTo: .sampleNow)
+                    + InboxRow.makeOlderSampleChats(relativeTo: .sampleNow))
         }
     }
 
@@ -68,7 +68,7 @@ public struct ChatsScreen: View {
             core.onObserveInbox = { _ in
                 AsyncThrowingStream { $0.finish(throwing: CoreAPIError.malformed("core.v1.ObserveInboxResponse")) }
             }
-            return NavigationStack { ChatsScreen(core: core, now: previewNow, openLink: {}) }
+            return NavigationStack { ChatsScreen(core: core, now: .sampleNow, openLink: {}) }
         }
     }
 
@@ -85,10 +85,7 @@ public struct ChatsScreen: View {
         var body: some View {
             var core = FakeCoreAPI()
             core.onObserveInbox = { [rows] _ in AsyncThrowingStream { $0.yield(.snapshot(rows)) } }
-            return NavigationStack { ChatsScreen(core: core, now: previewNow, openLink: {}) }
+            return NavigationStack { ChatsScreen(core: core, now: .sampleNow, openLink: {}) }
         }
     }
-
-    /// The moment the previews say their times from: a Thursday morning, so each label the list says has a day.
-    private nonisolated let previewNow = ISO8601DateFormatter().date(from: "2026-12-17T09:41:00Z")!
 #endif

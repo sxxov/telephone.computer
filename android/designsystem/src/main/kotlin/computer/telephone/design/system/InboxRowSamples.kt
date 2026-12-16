@@ -24,11 +24,11 @@ internal fun makeSampleChat(
         initials = initials,
     )
 
-// makeSampleScreen is fewer chats than fill a phone's screen, in the core's order, each in a state a row shows: pinned,
-// unread, muted, the person's own, a group's sender, a voice note and marked unread, last active today, yesterday,
-// within the week and before it, as seen from now. Public because the chat list's previews build their rows from it;
-// iOS's InboxRow.makeSampleScreen holds the same chats.
-fun makeSampleScreen(now: Instant): List<InboxRow> =
+// makeScreenOfSampleChats is fewer chats than fill a phone's screen, in the core's order, each in a state a row shows:
+// pinned, unread, muted, the person's own, a group's sender, a voice note and marked unread, last active today,
+// yesterday, within the week and before it, as seen from now. Public because the chat list's previews build their rows
+// from it; iOS's InboxRow.makeScreenOfSampleChats holds the same chats.
+fun makeScreenOfSampleChats(now: Instant): List<InboxRow> =
     listOf(
         makeSampleChat("Wei Jie", "WJ", makeSamplePreview("Sent you the slides", true, MessageStatus.DELIVERED))
             .copy(pinned = true, lastActivityAt = moveBack(now, minutes = 16 * 60)),
@@ -58,17 +58,21 @@ fun makeSampleScreen(now: Instant): List<InboxRow> =
             .copy(markedUnread = true, lastActivityAt = moveBack(now, days = 400)),
     )
 
-// makeSampleOlder is chats older than makeSampleScreen's, a day apart from ten days back, so a list of both is longer
-// than a screen.
-fun makeSampleOlder(now: Instant): List<InboxRow> =
+// makeOlderSampleChats is chats older than makeScreenOfSampleChats's, a day apart from ten days back, so a list of both
+// is longer than a screen.
+fun makeOlderSampleChats(now: Instant): List<InboxRow> =
     listOf("Amir", "Bella", "Chen", "Dara", "Elif", "Farah", "Gopal", "Hana", "Imran", "Jia", "Kofi", "Lina")
         .mapIndexed { index, name ->
             makeSampleChat(name, name.take(1), makeSamplePreview("See you then"))
                 .copy(lastActivityAt = moveBack(now, days = index + 10L))
         }
 
-// moveBack is a moment days and minutes before now, as a sample's last activity.
-private fun moveBack(
+// sampleNow is the moment the boards and the screens' previews say their times from: a Thursday morning in UTC, so
+// each label a time or a day takes has a day before it, and the images say the same words on any day.
+val sampleNow: Instant = Instant.parse("2026-12-17T09:41:00Z")
+
+// moveBack is a moment days and minutes before now, as a sample's time.
+internal fun moveBack(
     now: Instant,
     days: Long = 0,
     minutes: Long = 0,

@@ -32,11 +32,11 @@ import computer.telephone.design.system.Symbols
 import computer.telephone.design.system.TelephoneTheme
 import computer.telephone.design.system.Tokens
 import computer.telephone.design.system.formatLastActivity
-import computer.telephone.design.system.makeSampleOlder
-import computer.telephone.design.system.makeSampleScreen
+import computer.telephone.design.system.makeOlderSampleChats
+import computer.telephone.design.system.makeScreenOfSampleChats
 import computer.telephone.design.system.rememberNow
 import computer.telephone.design.system.rememberTimeFormat
-import java.time.Instant
+import computer.telephone.design.system.sampleNow
 import java.time.ZoneOffset
 import java.time.ZonedDateTime
 
@@ -125,13 +125,17 @@ fun ChatsScreen(
 @ScreenPreviews
 @Composable
 private fun ChatsScreenOneScreenPreview() {
-    TelephoneTheme { PreviewChats(ChatsState(rows = makeSampleScreen(previewNow))) }
+    TelephoneTheme { PreviewChats(ChatsState(rows = makeScreenOfSampleChats(sampleNow))) }
 }
 
 @ScreenPreviews
 @Composable
 private fun ChatsScreenManyRowsPreview() {
-    TelephoneTheme { PreviewChats(ChatsState(rows = makeSampleScreen(previewNow) + makeSampleOlder(previewNow))) }
+    TelephoneTheme {
+        PreviewChats(
+            ChatsState(rows = makeScreenOfSampleChats(sampleNow) + makeOlderSampleChats(sampleNow)),
+        )
+    }
 }
 
 @ScreenPreviews
@@ -146,12 +150,9 @@ private fun ChatsScreenFailedPreview() {
     TelephoneTheme { PreviewChats(ChatsState(rows = emptyList(), failed = true)) }
 }
 
-// Chats as its previews draw it: times said from previewNow, in UTC, so the images do not change with the day or the
+// Chats as its previews draw it: times said from sampleNow, in UTC, so the images do not change with the day or the
 // host's zone; Robolectric's locale is English.
 @Composable
 private fun PreviewChats(state: ChatsState) {
-    ChatsScreen(state, previewNow.atZone(ZoneOffset.UTC), onOpen = {}, onLink = {})
+    ChatsScreen(state, sampleNow.atZone(ZoneOffset.UTC), onOpen = {}, onLink = {})
 }
-
-// The moment the previews say their times from: a Thursday morning, so each label the list says has a day.
-private val previewNow = Instant.parse("2026-12-17T09:41:00Z")

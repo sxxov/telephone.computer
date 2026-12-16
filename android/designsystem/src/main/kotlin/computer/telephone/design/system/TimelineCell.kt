@@ -36,19 +36,19 @@ fun TimelineCell(
 private fun TimelineCellPreview() {
     Board(Page.Conversation) {
         Sample("Today: the day's first message under its chip, the next without one") {
-            DaySample(boardNow, "Are you still coming tonight?", "Yes! Leaving work now")
+            DaySample(sampleNow, "Are you still coming tonight?", "Yes! Leaving work now")
         }
         Sample("Yesterday") {
-            DaySample(moveBack(1), "Did you get home all right?", "Just about, the trains were slow")
+            DaySample(moveBack(sampleNow, days = 1), "Did you get home all right?", "Just about, the trains were slow")
         }
         Sample("A weekday, within the last week") {
-            DaySample(moveBack(WEEKDAY_DAYS_AGO), "Lunch on Friday?", "Friday works")
+            DaySample(moveBack(sampleNow, days = WEEKDAY_DAYS_AGO), "Lunch on Friday?", "Friday works")
         }
         Sample("The date, a week or more ago this year") {
-            DaySample(moveBack(DATE_DAYS_AGO), "Happy birthday!", "Thank you!")
+            DaySample(moveBack(sampleNow, days = DATE_DAYS_AGO), "Happy birthday!", "Thank you!")
         }
         Sample("The date with its year, from an earlier year") {
-            DaySample(moveBack(EARLIER_YEAR_DAYS_AGO), "See you next year", "See you then")
+            DaySample(moveBack(sampleNow, days = EARLIER_YEAR_DAYS_AGO), "See you next year", "See you then")
         }
         Sample("At a day's turn: yesterday's last message, then Today's chip over today's first") {
             Column(Modifier.padding(horizontal = Tokens.Layout.screenMarginList)) {
@@ -86,15 +86,11 @@ private fun BoardCell(
     TimelineCell(
         row.copy(sentAt = sentAt),
         time.format(sentAt),
-        formatDay(sentAt, boardNow, ZoneOffset.UTC, Locale.US),
+        formatDay(sentAt, sampleNow, ZoneOffset.UTC, Locale.US),
     )
 }
 
-private fun moveBack(days: Long) = boardNow.minus(days, ChronoUnit.DAYS)
-
-private val boardNow = Instant.parse("2026-12-17T09:41:00Z")
-
-// How long before the board's now its weekday and its dates were sent: inside the last week, past it in this year, and
+// How long before the samples' now its weekday and its dates were sent: inside the last week, past it in this year, and
 // in the year before.
 private const val WEEKDAY_DAYS_AGO = 3L
 private const val DATE_DAYS_AGO = 40L

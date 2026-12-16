@@ -77,12 +77,10 @@ public struct TimelineCell: View {
             calendar.locale = Locale(identifier: "en_US")
             return calendar
         }()
-        private static let now = calendar.date(
-            from: DateComponents(year: 2026, month: 12, day: 17, hour: 9, minute: 41))!
 
         /// An incoming message that opens a day so many days before now, and the person's own answer a minute later.
         private func pair(days: Int, _ first: String, _ answer: String) -> some View {
-            let sentAt = Self.calendar.date(byAdding: .day, value: -days, to: Self.now)!
+            let sentAt = Self.calendar.date(byAdding: .day, value: -days, to: Date.sampleNow)!
             return VStack(spacing: 0) {
                 makeCell(.makeSample(first) { $0.opensDay = true }, sentAt: sentAt)
                 makeCell(.makeSample(answer, fromMe: true), sentAt: sentAt.addingTimeInterval(60))
@@ -92,7 +90,7 @@ public struct TimelineCell: View {
 
         /// A moment so many days before now, at an hour and minute.
         private func makeMoment(days: Int, hour: Int, minute: Int) -> Date {
-            let day = Self.calendar.date(byAdding: .day, value: -days, to: Self.now)!
+            let day = Self.calendar.date(byAdding: .day, value: -days, to: Date.sampleNow)!
             return Self.calendar.date(bySettingHour: hour, minute: minute, second: 0, of: day)!
         }
 
@@ -102,7 +100,7 @@ public struct TimelineCell: View {
             sent.sentAt = sentAt
             return TimelineCell(
                 sent, time: sentAt.formatTime(in: Self.calendar),
-                day: sentAt.formatDay(relativeTo: Self.now, in: Self.calendar))
+                day: sentAt.formatDay(relativeTo: Date.sampleNow, in: Self.calendar))
         }
     }
 
