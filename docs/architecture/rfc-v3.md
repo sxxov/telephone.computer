@@ -541,7 +541,7 @@ handle`, and a `PlatformHost` callback interface.
 - **Observed queries** return a complete first snapshot (a page read from WAL readers in milliseconds), then keyed
   diffs: insert, update, remove, move. This is the model Element X uses over matrix-rust-sdk's timeline.
 - **A timeline row carries everything it needs:** sender, quote, reactions, ticks, send state, memory mark,
-  reply options. The first frame is complete, and no screen holds or waits on flags.
+  suggestions. The first frame is complete, and no screen holds or waits on flags.
 - **No re-validation in process.** Types are generated on both sides. The core validates only data from the networks
   (in the Matrix side) or from our server.
 - **Limits and capabilities reach the UI from the core** (`ObserveAccount`, `ObserveChat` with the network's per-chat

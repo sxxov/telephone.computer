@@ -1329,15 +1329,17 @@ reason under it. The numbers are names other files cite, so they never change; t
     - Must not: upload a bundle for a Space the held state shows unpaid, or retry inside one open.
     - Needs slice 12.
 14. **The core serves suggestions to the apps.** **V2-387**, core-engineer. High: the core's `Ask` sends content.
-    - A schema commit, reviewed by `conversation`'s owner, adds `TimelineRow.reply`, `ObserveTimeline.space_key` and
-      `SuggestionService.Ask`, deletes `ObserveSuggestions`, `SuggestionRow` and `ReplyTarget`, and changes RFC §5.5.
-    - `core/store/timeline.go#buildTimelineRow` fills `reply` from slice 12's tables for the view's Space, or All's
-      Space for All (SU-6, C48: the first paid Space the chat was assigned to; if none is paid, the first whose
+    - A schema commit, reviewed by `conversation`'s owner, adds `TimelineRow.suggestions`, `ObserveTimeline.space_key`
+      and `SuggestionService.Ask`, deletes `ObserveSuggestions`, `SuggestionRow` and `ReplyTarget`, and changes RFC
+      §5.5.
+    - `core/store/timeline.go#buildTimelineRow` fills `suggestions` from slice 12's tables for the view's Space, or
+      All's Space for All (SU-6, C48: the first paid Space the chat was assigned to; if none is paid, the first whose
       options the phone holds). `space_name` and All's Space come from `chat-list`'s held-state reader.
     - Slices 12 and 13's `Get` and `Generate` then ask for the view's Space, not only All's Space (proof item 7).
     - `real_reply` comes from the window's own quote read (`summaryOf`).
-    - The core's `Ask` answers the server's quota refusal as a typed month-spent answer carrying the period's end, so
-      slice 27's sheet need not parse an error; it asks nothing for a Space the held state shows unpaid.
+    - The core's `Ask` asks nothing for a Space the held state shows unpaid, nor about a message the server never
+      flagged. Its typed month-spent answer moved to V2-541, which first names the server's quota refusal in api/v1:
+      a busy server refuses with the same ResourceExhausted and Retry-After, so the core cannot tell the two apart.
     - Both design systems' parts, and Android's `ConversationScreen.kt`, take the row; `Arriving` draws the skeletons;
       the boards' sample quotes and the strip's callers take the core's quote (V2-73).
     - Done when `timeline_test.go` covers Arriving, Ready, none after a refusal, a real reply and the two Spaces, and
@@ -1354,7 +1356,7 @@ reason under it. The numbers are names other files cite, so they never change; t
 16. **Suggestions in the chat, on both apps.** **V3-06**, rewritten (without the sparkle and Sources); chat-ux-engineer,
     to this design, one session for both apps (owner, 2026-12-09).
     - Files: `ConversationScreen.swift` and `ConversationModel.swift` (V3-05), and `TimelineCell` (V2-204).
-    - A row with `reply` draws `SuggestionGroup`:
+    - A row with `suggestions` draws `SuggestionGroup`:
       - a tap on an option's words puts them in the composer, replacing what is there only when it is empty or holds
         an earlier option's words;
       - Send sends through `conversation`'s Send;
@@ -1367,9 +1369,9 @@ reason under it. The numbers are names other files cite, so they never change; t
       passed the recordings.
     - Must not: send on a tap, overwrite typed words, animate outside the list's own item animation, or name a
       network.
-    - Android: `ConversationViewModel.kt` and `ConversationScreen.kt`. The sheet opens from the row's `reply`, never
-      from `sheetOpen` (V2-202 moves it). The same done condition, with view model tests over the generated fake and
-      the jank harness still running, and the same must-nots.
+    - Android: `ConversationViewModel.kt` and `ConversationScreen.kt`. The sheet opens from the row's `suggestions`,
+      never from `sheetOpen` (V2-202 moves it). The same done condition, with view model tests over the generated
+      fake and the jank harness still running, and the same must-nots.
     - Needs slice 14, V3-05, V2-202 and V2-204.
 17. **Merged into slice 16** (V3-13, dropped 2026-12-09): one session builds both apps.
 18. **The faded option's contrast.** Closed, never carded: V2-144 merged (77c13ca99) with the fade as an
