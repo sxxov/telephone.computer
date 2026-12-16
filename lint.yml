@@ -207,18 +207,24 @@ places:
     - tools/internal/privacy
     # What the custody packages above import from tools/internal, and what that imports in turn, which
     # tools/internal/scope's custody test keeps listed: a change to what an analyzer reads changes the analyzer.
+    - tools/internal/agp
     - tools/internal/command
     - tools/internal/descriptors
     - tools/internal/driver
     - tools/internal/findings
     - tools/internal/git
     - tools/internal/holds
+    - tools/internal/mise
     - tools/internal/names
     - tools/internal/protoset
     - tools/internal/reach
     - tools/internal/slots
     - tools/internal/workspace
     - tools/cmd/sensitivity
+    # The release guard of proposal 0045: the read of what an app build carries, which refuses a replay core no journey
+    # task marked, and the arch test that no release bind holds the player or a recorded case.
+    - tools/cmd/product
+    - tools/lint/binds
     # go-server, which converts each request's content into shared/sensitive types and writes the only generated
     # RevealText, in each reply's converter (tools/lint/sensitive's isServerFile).
     - tools/cmd/codegen/goserver.go
