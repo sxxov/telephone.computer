@@ -71,17 +71,12 @@ func RefuseUpload(req *apiv1.UploadWindowRequest, code connect.Code, header http
 // whose windows are cut from messages a network sent, whose ids and times it does not choose.
 func ExpectUpload(chatKey string, res *apiv1.UploadWindowResponse) (stub.Exchange, error) {
 	answer, err := answerProto(res)
-	return stub.Expect(http.MethodPost, Server+apiv1connect.ChatServiceUploadWindowProcedure,
-		func(_ http.Header, body []byte) error {
-			req := &apiv1.UploadWindowRequest{}
-			if err := proto.Unmarshal(body, req); err != nil {
-				return err
-			}
-			if req.GetChatKey() != chatKey {
-				return errors.New("an upload of another chat")
-			}
-			return nil
-		}, answer), err
+	return expectProto(apiv1connect.ChatServiceUploadWindowProcedure, func(req *apiv1.UploadWindowRequest) error {
+		if req.GetChatKey() != chatKey {
+			return errors.New("an upload of another chat")
+		}
+		return nil
+	}, answer), err
 }
 
 func BuildUploadExchange(req *apiv1.UploadWindowRequest, res stub.Response) (stub.Exchange, error) {
@@ -186,14 +181,7 @@ func RefuseUnauthenticated() (stub.Response, error) {
 // ExpectSignIn is the server taking a SignIn whose request check passes, answered by res. The request's nonce is new
 // on every send, so check judges the decoded request in place of a body matched whole.
 func ExpectSignIn(check func(*apiv1.SignInRequest) error, res stub.Response) stub.Exchange {
-	return stub.Expect(http.MethodPost, Server+apiv1connect.AuthServiceSignInProcedure,
-		func(_ http.Header, body []byte) error {
-			req := &apiv1.SignInRequest{}
-			if err := proto.Unmarshal(body, req); err != nil {
-				return err
-			}
-			return check(req)
-		}, res)
+	return expectProto(apiv1connect.AuthServiceSignInProcedure, check, res)
 }
 
 // CheckDevToken returns the subject token names when it is a dev token (shared/identity/dev) signed with key, for
@@ -282,26 +270,12 @@ func AnswerPushEndpoint(endpoint string) (stub.Response, error) {
 // expectPushRegistration is the server taking a SetPushRegistration whose decoded request check passes, answered by
 // res.
 func expectPushRegistration(check func(*apiv1.SetPushRegistrationRequest) error, res stub.Response) stub.Exchange {
-	return stub.Expect(http.MethodPost, Server+apiv1connect.DeviceServiceSetPushRegistrationProcedure,
-		func(_ http.Header, body []byte) error {
-			req := &apiv1.SetPushRegistrationRequest{}
-			if err := proto.Unmarshal(body, req); err != nil {
-				return err
-			}
-			return check(req)
-		}, res)
+	return expectProto(apiv1connect.DeviceServiceSetPushRegistrationProcedure, check, res)
 }
 
 // ExpectSuggestions is the server taking a SuggestionService.Get whose decoded request check passes, answered by res.
 func ExpectSuggestions(check func(*apiv1.SuggestionServiceGetRequest) error, res stub.Response) stub.Exchange {
-	return stub.Expect(http.MethodPost, Server+apiv1connect.SuggestionServiceGetProcedure,
-		func(_ http.Header, body []byte) error {
-			req := &apiv1.SuggestionServiceGetRequest{}
-			if err := proto.Unmarshal(body, req); err != nil {
-				return err
-			}
-			return check(req)
-		}, res)
+	return expectProto(apiv1connect.SuggestionServiceGetProcedure, check, res)
 }
 
 // AnswerSuggestions is the server answering a SuggestionService.Get with res.
@@ -311,14 +285,7 @@ func AnswerSuggestions(res *apiv1.SuggestionServiceGetResponse) (stub.Response, 
 
 // ExpectGenerate is the server taking a SuggestionService.Generate whose decoded request check passes, answered by res.
 func ExpectGenerate(check func(*apiv1.GenerateRequest) error, res stub.Response) stub.Exchange {
-	return stub.Expect(http.MethodPost, Server+apiv1connect.SuggestionServiceGenerateProcedure,
-		func(_ http.Header, body []byte) error {
-			req := &apiv1.GenerateRequest{}
-			if err := proto.Unmarshal(body, req); err != nil {
-				return err
-			}
-			return check(req)
-		}, res)
+	return expectProto(apiv1connect.SuggestionServiceGenerateProcedure, check, res)
 }
 
 // AnswerGenerate is the server answering a SuggestionService.Generate with res.
@@ -328,14 +295,7 @@ func AnswerGenerate(res *apiv1.GenerateResponse) (stub.Response, error) {
 
 // ExpectAsk is the server taking a SuggestionService.Ask whose decoded request check passes, answered by res.
 func ExpectAsk(check func(*apiv1.AskRequest) error, res stub.Response) stub.Exchange {
-	return stub.Expect(http.MethodPost, Server+apiv1connect.SuggestionServiceAskProcedure,
-		func(_ http.Header, body []byte) error {
-			req := &apiv1.AskRequest{}
-			if err := proto.Unmarshal(body, req); err != nil {
-				return err
-			}
-			return check(req)
-		}, res)
+	return expectProto(apiv1connect.SuggestionServiceAskProcedure, check, res)
 }
 
 // AnswerAsk is the server answering a SuggestionService.Ask with res.
@@ -366,6 +326,20 @@ func AnswerSignOut() (stub.Exchange, error) {
 		return stub.Exchange{}, err
 	}
 	return BuildSignOutExchange(res)
+}
+
+// expectProto is the server taking a POST to procedure whose request, decoded as an M, check passes, answered by res.
+func expectProto[T any, M interface {
+	*T
+	proto.Message
+}](procedure string, check func(M) error, res stub.Response) stub.Exchange {
+	return stub.Expect(http.MethodPost, Server+procedure, func(_ http.Header, body []byte) error {
+		req := M(new(T))
+		if err := proto.Unmarshal(body, req); err != nil {
+			return err
+		}
+		return check(req)
+	}, res)
 }
 
 func answerProto(res proto.Message) (stub.Response, error) {
