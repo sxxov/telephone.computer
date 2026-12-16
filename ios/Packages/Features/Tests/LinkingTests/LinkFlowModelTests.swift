@@ -98,6 +98,15 @@ import Testing
         #expect(model.readValue(of: field) == "+60 12-345 6789")
     }
 
+    @Test func aDialCodeTypedWithoutItsPlusSendsWithIt() {
+        let model = LinkFlowModel(core: Self.makeCore(steps: []), flowKey: "whatsapp/phone")
+        let field = LinkField(id: "phone_number", type: .phoneNumber, name: "Phone number")
+        model.typed["phone_number"] = "7700 900123"
+        model.dialCodes["phone_number"] = "44"
+
+        #expect(model.readValue(of: field) == "+447700 900123")
+    }
+
     @Test func startAgainFillsInWhatWasTypedAndWaitsForContinue() async {
         let submitted = Recorder<SubmitLinkStepRequest>()
         var core = Self.makeCore(steps: [Self.phoneStep])

@@ -96,13 +96,15 @@ final class LinkFlowModel {
     }
 
     /// The value a field sends. A phone number in international format goes as typed, and any other after its dial
-    /// code; an emptied code sends the default, which the emptied field shows as its prompt. The core cleans and checks
-    /// the number and puts what is wrong on the field, so nothing here drops a character the person typed.
+    /// code, with the "+" the core requires if the person left it out; an emptied code sends the default, which the
+    /// emptied field shows as its prompt. The core cleans and checks the number and puts what is wrong on the field, so
+    /// nothing here drops a character the person typed.
     func readValue(of field: LinkField) -> String {
         let value = typed[field.id, default: ""]
         guard field.type == .phoneNumber, !value.hasPrefix("+") else { return value }
-        let code = readDialCode(of: field)
-        return (code.isEmpty ? LinkingWords.defaultDialCode : code) + value
+        let typedCode = readDialCode(of: field)
+        let code = typedCode.isEmpty ? LinkingWords.defaultDialCode : typedCode
+        return (code.hasPrefix("+") ? code : "+" + code) + value
     }
 
     /// A phone field's dial code, Malaysia's until the person changes it (CN-1).

@@ -146,6 +146,14 @@ class LinkFlowViewModelTest {
     }
 
     @Test
+    fun aDialCodeTypedWithoutItsPlusSendsWithIt() {
+        val state =
+            LinkFlowState(typed = mapOf("phone_number" to "7700 900123"), dialCodes = mapOf("phone_number" to "44"))
+
+        assertEquals("+447700 900123", state.readValue(phoneField))
+    }
+
+    @Test
     fun startAgainFillsInWhatWasTypedAndWaitsForContinue() =
         runTest {
             val submitted = mutableListOf<SubmitLinkStepRequest>()
