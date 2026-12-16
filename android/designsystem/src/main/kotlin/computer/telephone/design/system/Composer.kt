@@ -25,15 +25,16 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 
-// Composer is the bottom of a conversation (CH-8): Attach, the message field and Send. The field is the canvas's quiet
-// fill and grows line by line as the words do, up to Count.composerLines, keeping the corner it has at one line. Send
-// is off while the field is empty, on the canvas's disabled fill so it stands no lighter than Attach, and sending is
-// always a tap on it; the composer has no refine button (SU-3). A swipe to reply raises the field's focus through
-// focus (C151).
+// Composer is the bottom of a conversation (CH-8): Attach, the message field and Send. Attach is drawn only when it has
+// an action: a chat whose source takes no files, or a screen with no picker yet, shows the field and Send alone. The
+// field is the canvas's quiet fill and grows line by line as the words do, up to Count.composerLines, keeping the
+// corner it has at one line. Send is off while the field is empty, on the canvas's disabled fill so it stands no
+// lighter than Attach, and sending is always a tap on it; the composer has no refine button (SU-3). A swipe to reply
+// raises the field's focus through focus (C151).
 @Composable
 fun Composer(
     state: TextFieldState,
-    onAttach: () -> Unit,
+    onAttach: (() -> Unit)?,
     onSend: () -> Unit,
     modifier: Modifier = Modifier,
     focus: FocusRequester? = null,
@@ -44,15 +45,17 @@ fun Composer(
         horizontalArrangement = Arrangement.spacedBy(Tokens.Space.x2),
         verticalAlignment = Alignment.Bottom,
     ) {
-        ComposerButton(
-            Symbols.add,
-            stringResource(R.string.ds_attach),
-            onAttach,
-            IconButtonDefaults.filledIconButtonColors(
-                containerColor = colors.surfaceConversationQuiet,
-                contentColor = colors.textPrimary,
-            ),
-        )
+        if (onAttach != null) {
+            ComposerButton(
+                Symbols.add,
+                stringResource(R.string.ds_attach),
+                onAttach,
+                IconButtonDefaults.filledIconButtonColors(
+                    containerColor = colors.surfaceConversationQuiet,
+                    contentColor = colors.textPrimary,
+                ),
+            )
+        }
         TextField(
             state = state,
             modifier =
@@ -146,6 +149,9 @@ private fun ComposerPreview() {
                 onAttach = {},
                 onSend = {},
             )
+        }
+        Sample("No Attach: the field and Send alone") {
+            Composer(rememberTextFieldState("On my way"), onAttach = null, onSend = {})
         }
     }
 }
