@@ -6,7 +6,8 @@ Read the [manifesto](docs/manifesto.md), then "Features, owners and slices" and 
 Read docs by section only (an owner session reads its feature whole).
 Work runs by [proposal 0043](docs/proposals/0043-build-to-demonstrated-outcomes.md): one builder carries an outcome
 across tickets and layers to a demonstration, one to four at once as the week's headroom allows, started across three
-accounts at Codex 1 : Claude 5 : Skribble 1 within each account's 5-hour and weekly windows. Read it before you start, brief or review work.
+accounts at Codex 1 : Claude 5 : Skribble 1 within each account's 5-hour and weekly windows. Read it before you
+start, brief or review work.
 
 ## Not built yet
 Each item goes when its ticket lands. Meanwhile use the nearest current tool and name it in your report.
@@ -50,6 +51,8 @@ Each item goes when its ticket lands. Meanwhile use the nearest current tool and
 6. In a new worktree, first `git merge --ff-only main` (it starts behind main) and `mise trust`. Keep each shell call
    plain: absolute paths, no `cd`, variables, `$(...)`, heredocs or loops; a longer job or a commit body goes in a file.
    Then `mise run check` before each commit and `mise run gate` before merging. Never retry, skip or loosen a check.
+   After a failure, run the failing `check:<task>` alone until it passes, then the full check once; never rerun the
+   full check with nothing changed. iOS L3 while iterating runs only what the change touches (proposal 0055).
    A heavy job no task runs (Gradle, xcodebuild, an emulator, `go test ./...`): `mise run heavy -- <command>`.
 7. Commit subject: the ticket's title, or a behaviour sentence in sentence case. Body: Why / Change / Evidence. The body
    is the record: no ledger, no "Record" commits, no task ids in code or test titles.
