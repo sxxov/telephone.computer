@@ -33,7 +33,7 @@ ANDROID_MIN_SDK = "24"
 GOFLAGS = "-tags=sqlite_fts5 -trimpath"
 # The server an app build talks to: staging-v3. dev:ios and dev:android point it at the local server instead, which
 # dev:android reaches this Mac's loopback for through adb reverse. The core trusts the URL it is given (RFC 8.3), so
-# each task that builds an app reads the server the build carries with tools/cmd/https, which refuses all but this one,
+# each task that builds an app reads the server the build carries with tools/cmd/product, which refuses all but this one,
 # over https, and in a dev:* task's build loopback; tools/lint/tasks/tasks_test.go holds every app build to it.
 TELEPHONE_SERVER = "https://telephone-computer-staging-v3.fly.dev"
 # The local dev server's sign-in key a dev build's core signs dev tokens with (StartRequest.dev_sign_in_key): empty, so
@@ -63,7 +63,7 @@ FAKE_TIMELINE = "{{config_root}}/.build/timeline/timeline.pb"
 # build:ios and dev:ios build the one scheme alike. Each run line passes TELEPHONE_SERVER from its environment, since
 # mise expands $VARIABLES here when it loads this file, before [env].
 xcodebuild_ios = "go run ./tools/cmd/heavy xcodebuild build -quiet -project ios/Telephone.xcodeproj -scheme Telephone -destination 'generic/platform=iOS Simulator' -derivedDataPath .build/ios"
-# The products whose server tools/cmd/https reads: the iOS app's built Info.plist, as xcodebuild_ios builds it, and
+# The products whose server tools/cmd/product reads: the iOS app's built Info.plist, as xcodebuild_ios builds it, and
 # the BuildConfig.java of the Android app's debug and benchmark variants. Each task deletes its product before the
 # build writes it, so a build that writes it elsewhere leaves none, and the read refuses, rather than an old one.
 ios_product = ".build/ios/Build/Products/Debug-iphonesimulator/Telephone.app/Info.plist"
@@ -95,7 +95,7 @@ iphone_team = "98RTH74GX6"
 iphone_name = "phone"
 iphone_id = "computer.telephone.messenger.v3"
 iphone_product = ".build/ios-device/Build/Products/Debug-iphoneos/Telephone.app"
-# The iOS app as dev:ios-journey builds it with its journeys, whose server tools/cmd/https reads.
+# The iOS app as dev:ios-journey builds it with its journeys, whose server tools/cmd/product reads.
 ios_journey_product = ".build/ios-journey/Build/Products/Debug-iphonesimulator/Telephone.app/Info.plist"
 ios_journey_app = ".build/ios-journey/Build/Products/Debug-iphonesimulator/Telephone.app"
 # The Simulator every iOS test task runs on.
@@ -432,20 +432,20 @@ description = "Generate ios/Telephone.xcodeproj and its Info.plist from ios/proj
 run = "xcodegen generate --quiet --spec ios/project.yml --use-cache --cache-path .build/ios/xcodegen.cache"
 
 [tasks."build:ios"]
-description = "Build the iOS app for the Simulator, against TELEPHONE_SERVER (staging-v3), then fail unless the built app carries it (tools/cmd/https)"
+description = "Build the iOS app for the Simulator, against TELEPHONE_SERVER (staging-v3), then fail unless the built app carries it (tools/cmd/product)"
 depends = ["build:core:ios", "build:ios:project"]
-run = "rm -f {{vars.ios_product}} && {{vars.xcodebuild_ios}} TELEPHONE_SERVER=$TELEPHONE_SERVER && go run ./tools/cmd/https {{vars.ios_product}}"
+run = "rm -f {{vars.ios_product}} && {{vars.xcodebuild_ios}} TELEPHONE_SERVER=$TELEPHONE_SERVER && go run ./tools/cmd/product {{vars.ios_product}}"
 
 [tasks."install:iphone"]
-description = "Build the iOS app for a physical iPhone, signed by the owner's free Personal Team, against TELEPHONE_SERVER (staging-v3), fail unless the built app carries it (tools/cmd/https), install it on the iPhone named phone and open it"
+description = "Build the iOS app for a physical iPhone, signed by the owner's free Personal Team, against TELEPHONE_SERVER (staging-v3), fail unless the built app carries it (tools/cmd/product), install it on the iPhone named phone and open it"
 depends = ["build:core:ios", "build:ios:project"]
-run = "rm -f {{vars.iphone_product}}/Info.plist && go run ./tools/cmd/heavy xcodebuild build -quiet -project ios/Telephone.xcodeproj -scheme Telephone -destination 'generic/platform=iOS' -derivedDataPath .build/ios-device -allowProvisioningUpdates DEVELOPMENT_TEAM={{vars.iphone_team}} TELEPHONE_SERVER=$TELEPHONE_SERVER && go run ./tools/cmd/https {{vars.iphone_product}}/Info.plist && xcrun devicectl device install app --device {{vars.iphone_name}} {{vars.iphone_product}} && xcrun devicectl device process launch --device {{vars.iphone_name}} {{vars.iphone_id}}"
+run = "rm -f {{vars.iphone_product}}/Info.plist && go run ./tools/cmd/heavy xcodebuild build -quiet -project ios/Telephone.xcodeproj -scheme Telephone -destination 'generic/platform=iOS' -derivedDataPath .build/ios-device -allowProvisioningUpdates DEVELOPMENT_TEAM={{vars.iphone_team}} TELEPHONE_SERVER=$TELEPHONE_SERVER && go run ./tools/cmd/product {{vars.iphone_product}}/Info.plist && xcrun devicectl device install app --device {{vars.iphone_name}} {{vars.iphone_product}} && xcrun devicectl device process launch --device {{vars.iphone_name}} {{vars.iphone_id}}"
 
 [tasks."dev:ios"]
-description = "Build the iOS app for the Simulator against the local server, mise run dev:server on DEV_SERVER_PORT, holding its dev sign-in key (server/.dev/dev-sign-in-key, which tools/cmd/seed makes if missing), then fail unless the built app carries that server or staging-v3 (tools/cmd/https -dev)"
+description = "Build the iOS app for the Simulator against the local server, mise run dev:server on DEV_SERVER_PORT, holding its dev sign-in key (server/.dev/dev-sign-in-key, which tools/cmd/seed makes if missing), then fail unless the built app carries that server or staging-v3 (tools/cmd/product -dev)"
 depends = ["build:core:ios", "build:ios:project"]
 env = { TELEPHONE_SERVER = "http://localhost:{{env.DEV_SERVER_PORT}}" }
-run = "rm -f {{vars.ios_product}} && go run ./tools/cmd/seed key server/.dev/dev-sign-in-key && TELEPHONE_DEV_SIGN_IN_KEY=$(cat<server/.dev/dev-sign-in-key) {{vars.xcodebuild_ios}} TELEPHONE_SERVER=$TELEPHONE_SERVER && go run ./tools/cmd/https -dev {{vars.ios_product}}"
+run = "rm -f {{vars.ios_product}} && go run ./tools/cmd/seed key server/.dev/dev-sign-in-key && TELEPHONE_DEV_SIGN_IN_KEY=$(cat<server/.dev/dev-sign-in-key) {{vars.xcodebuild_ios}} TELEPHONE_SERVER=$TELEPHONE_SERVER && go run ./tools/cmd/product -dev {{vars.ios_product}}"
 
 # The fake inbox (tools/cmd/inbox) goes into an installed app's data directory before the app first opens, so the core
 # makes no core.sqlite of its own first: each task refuses a file that is there, which would hold the app's session.
@@ -473,12 +473,12 @@ run = [
 # wipes an app that is there: the seed refuses a core.sqlite, so a device that opened the app needs it uninstalled
 # first. Each fails first when the local server does not answer.
 [tasks."dev:ios-journey"]
-description = "Build the iOS app and its journeys (ios/UITests) for the Simulator against mise run dev:server, read the server the app carries (tools/cmd/https -dev), and install it on the Simulator IOS_SIMULATOR_UDID names, unopened"
+description = "Build the iOS app and its journeys (ios/UITests) for the Simulator against mise run dev:server, read the server the app carries (tools/cmd/product -dev), and install it on the Simulator IOS_SIMULATOR_UDID names, unopened"
 depends = ["build:core:ios", "build:ios:project"]
 env = { TELEPHONE_SERVER = "http://localhost:{{env.DEV_SERVER_PORT}}" }
 run = [
   "curl -fsS -o /dev/null http://localhost:$DEV_SERVER_PORT/healthz",
-  "rm -f {{vars.ios_journey_product}} .build/ios-journey/Build/Products/*.xctestrun && go run ./tools/cmd/seed key server/.dev/dev-sign-in-key && TELEPHONE_DEV_SIGN_IN_KEY=$(cat<server/.dev/dev-sign-in-key) go run ./tools/cmd/heavy xcodebuild build-for-testing -quiet -project ios/Telephone.xcodeproj -scheme Telephone -destination 'generic/platform=iOS Simulator' -derivedDataPath .build/ios-journey TELEPHONE_SERVER=$TELEPHONE_SERVER && go run ./tools/cmd/https -dev {{vars.ios_journey_product}}",
+  "rm -f {{vars.ios_journey_product}} .build/ios-journey/Build/Products/*.xctestrun && go run ./tools/cmd/seed key server/.dev/dev-sign-in-key && TELEPHONE_DEV_SIGN_IN_KEY=$(cat<server/.dev/dev-sign-in-key) go run ./tools/cmd/heavy xcodebuild build-for-testing -quiet -project ios/Telephone.xcodeproj -scheme Telephone -destination 'generic/platform=iOS Simulator' -derivedDataPath .build/ios-journey TELEPHONE_SERVER=$TELEPHONE_SERVER && go run ./tools/cmd/product -dev {{vars.ios_journey_product}}",
   "xcrun simctl bootstatus ${IOS_SIMULATOR_UDID:?the Simulator UDID} -b",
   "xcrun simctl install $IOS_SIMULATOR_UDID {{vars.ios_journey_app}}",
 ]
@@ -502,12 +502,12 @@ run = [
 ]
 
 [tasks."dev:android-journey"]
-description = "Build the debug Android app and its journeys (android/journeys) against mise run dev:server, read the server the app carries (tools/cmd/https -dev), carry the server's port to the device ANDROID_SERIAL names and install the app there, unopened"
+description = "Build the debug Android app and its journeys (android/journeys) against mise run dev:server, read the server the app carries (tools/cmd/product -dev), carry the server's port to the device ANDROID_SERIAL names and install the app there, unopened"
 depends = ["build:core:android"]
 env = { TELEPHONE_SERVER = "http://localhost:{{env.DEV_SERVER_PORT}}" }
 run = [
   "curl -fsS -o /dev/null http://localhost:$DEV_SERVER_PORT/healthz",
-  "rm -f {{vars.android_debug_product}} {{vars.android_debug_apk}} {{vars.android_journeys_apk}} && go run ./tools/cmd/seed key server/.dev/dev-sign-in-key && TELEPHONE_DEV_SIGN_IN_KEY=$(cat<server/.dev/dev-sign-in-key) go run ./tools/cmd/heavy gradle --no-daemon -p android :app:assembleDebug :journeys:assembleDebug && go run ./tools/cmd/https -dev {{vars.android_debug_product}} && adb -s ${ANDROID_SERIAL:?the device serial} reverse tcp:$DEV_SERVER_PORT tcp:$DEV_SERVER_PORT && adb -s $ANDROID_SERIAL install -r {{vars.android_debug_apk}}",
+  "rm -f {{vars.android_debug_product}} {{vars.android_debug_apk}} {{vars.android_journeys_apk}} && go run ./tools/cmd/seed key server/.dev/dev-sign-in-key && TELEPHONE_DEV_SIGN_IN_KEY=$(cat<server/.dev/dev-sign-in-key) go run ./tools/cmd/heavy gradle --no-daemon -p android :app:assembleDebug :journeys:assembleDebug && go run ./tools/cmd/product -dev {{vars.android_debug_product}} && adb -s ${ANDROID_SERIAL:?the device serial} reverse tcp:$DEV_SERVER_PORT tcp:$DEV_SERVER_PORT && adb -s $ANDROID_SERIAL install -r {{vars.android_debug_apk}}",
 ]
 
 # As on iOS: the link journey on a fresh install, every other journey on a fresh install holding the fake inbox. Clearing
@@ -564,18 +564,18 @@ run = "go run ./tools/cmd/heavy gradle --no-daemon -p android :core-binding:conn
 # and lint/, every version in android/gradle/libs.versions.toml and the modules' conventions in android/build-logic.
 # Each run is a single-use daemon, so no Gradle process stays resident; the configuration and build caches stay warm.
 [tasks."build:android"]
-description = "Build the debug Android app (android/app) over the core build:core:android binds, against TELEPHONE_SERVER (staging-v3), then fail unless the build carries it (tools/cmd/https)"
+description = "Build the debug Android app (android/app) over the core build:core:android binds, against TELEPHONE_SERVER (staging-v3), then fail unless the build carries it (tools/cmd/product)"
 depends = ["build:core:android"]
-run = "rm -f {{vars.android_debug_product}} && go run ./tools/cmd/heavy gradle --no-daemon -p android :app:assembleDebug && go run ./tools/cmd/https {{vars.android_debug_product}}"
+run = "rm -f {{vars.android_debug_product}} && go run ./tools/cmd/heavy gradle --no-daemon -p android :app:assembleDebug && go run ./tools/cmd/product {{vars.android_debug_product}}"
 
-# Each task that installs an app build reads its server (tools/cmd/https) first, so a build that carries a server it
+# Each task that installs an app build reads its server (tools/cmd/product) first, so a build that carries a server it
 # may not never runs. monkey opens the app; with system keys off, as a device without hardware keys has none, it
 # injects the launch rather than aborting.
 [tasks."dev:android"]
-description = "Install the debug Android app on the device ANDROID_SERIAL names and open it, against the local server, mise run dev:server on DEV_SERVER_PORT, which adb reverse carries from the device's loopback to this Mac's, holding its dev sign-in key (server/.dev/dev-sign-in-key, which tools/cmd/seed makes if missing); it fails first unless the build carries that server or staging-v3 (tools/cmd/https -dev)"
+description = "Install the debug Android app on the device ANDROID_SERIAL names and open it, against the local server, mise run dev:server on DEV_SERVER_PORT, which adb reverse carries from the device's loopback to this Mac's, holding its dev sign-in key (server/.dev/dev-sign-in-key, which tools/cmd/seed makes if missing); it fails first unless the build carries that server or staging-v3 (tools/cmd/product -dev)"
 depends = ["build:core:android"]
 env = { TELEPHONE_SERVER = "http://localhost:{{env.DEV_SERVER_PORT}}" }
-run = "rm -f {{vars.android_debug_product}} {{vars.android_debug_apk}} && go run ./tools/cmd/seed key server/.dev/dev-sign-in-key && TELEPHONE_DEV_SIGN_IN_KEY=$(cat<server/.dev/dev-sign-in-key) go run ./tools/cmd/heavy gradle --no-daemon -p android :app:assembleDebug && go run ./tools/cmd/https -dev {{vars.android_debug_product}} && adb -s $ANDROID_SERIAL reverse tcp:$DEV_SERVER_PORT tcp:$DEV_SERVER_PORT && adb -s $ANDROID_SERIAL install -r {{vars.android_debug_apk}} && adb -s $ANDROID_SERIAL shell monkey --pct-syskeys 0 -p {{vars.android_debug_id}} -c android.intent.category.LAUNCHER 1"
+run = "rm -f {{vars.android_debug_product}} {{vars.android_debug_apk}} && go run ./tools/cmd/seed key server/.dev/dev-sign-in-key && TELEPHONE_DEV_SIGN_IN_KEY=$(cat<server/.dev/dev-sign-in-key) go run ./tools/cmd/heavy gradle --no-daemon -p android :app:assembleDebug && go run ./tools/cmd/product -dev {{vars.android_debug_product}} && adb -s $ANDROID_SERIAL reverse tcp:$DEV_SERVER_PORT tcp:$DEV_SERVER_PORT && adb -s $ANDROID_SERIAL install -r {{vars.android_debug_apk}} && adb -s $ANDROID_SERIAL shell monkey --pct-syskeys 0 -p {{vars.android_debug_id}} -c android.intent.category.LAUNCHER 1"
 
 [tasks."test:android-l3"]
 description = "Android L3 on the JVM (RFC 9.1): Roborazzi compares the previews of designsystem and every feature module with their src/test/snapshots; gradle -p android recordRoborazziDebug rewrites them"
@@ -588,7 +588,7 @@ description = "Fail, in one line, while this host's one-minute load average is o
 run = "go run ./tools/cmd/quiet"
 
 [tasks."test:android-jank"]
-description = "The timeline jank harness on the device ANDROID_SERIAL names (RFC 9.3): Macrobenchmark's FrameTimingMetric over the app's benchmark build, which plays the fake timeline stream (build:fake-timeline); refuses a host whose load is over quiet's limit (quiet-host), and a build that does not carry TELEPHONE_SERVER (tools/cmd/https), which it installs with adb (tools/cmd/jank); results in android/benchmark/build/outputs/jank"
+description = "The timeline jank harness on the device ANDROID_SERIAL names (RFC 9.3): Macrobenchmark's FrameTimingMetric over the app's benchmark build, which plays the fake timeline stream (build:fake-timeline); refuses a host whose load is over quiet's limit (quiet-host), and a build that does not carry TELEPHONE_SERVER (tools/cmd/product), which it installs with adb (tools/cmd/jank); results in android/benchmark/build/outputs/jank"
 depends = ["quiet-host", "build:core:android", "build:fake-timeline"]
 run = "go run ./tools/cmd/heavy go run ./tools/cmd/jank -config {{vars.android_benchmark_product}} -app {{vars.android_benchmark_apk}} -test {{vars.android_jank_apk}} -id {{vars.android_jank_id}} -results android/benchmark/build/outputs/jank"
 

@@ -1,4 +1,4 @@
-// want "carries no SERVER.URL https can read: 0 lines name SERVER.URL, not one"
+// want "carries no SERVER.URL product can read: 0 lines name SERVER.URL, not one"
 // A variant whose field another build type's convention removed, or that AGP left out of the file.
 package computer.telephone.app;
 

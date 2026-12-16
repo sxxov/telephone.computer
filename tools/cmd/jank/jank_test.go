@@ -106,7 +106,7 @@ func TestARunInstallsTheBuildItRead(t *testing.T) {
 	adb := "adb -s emulator-5600 "
 	want := []string{
 		strings.Join(build, " "),
-		"go run ./tools/cmd/https " + config,
+		"go run ./tools/cmd/product " + config,
 		adb + "install -r " + app,
 		adb + "install -r -t " + test,
 		adb + "shell rm -rf " + outDir,
@@ -134,7 +134,7 @@ func TestARunInstallsNothingTheReadDidNotPass(t *testing.T) {
 		d    device
 		last string
 	}{
-		{"a refused read", device{writes: built, refuses: true}, "go run ./tools/cmd/https " + config},
+		{"a refused read", device{writes: built, refuses: true}, "go run ./tools/cmd/product " + config},
 		{"no BuildConfig", device{writes: map[string]string{app: "fresh", test: "fresh"}}, strings.Join(build, " ")},
 		{"no app APK", device{writes: map[string]string{config: "fresh", test: "fresh"}}, strings.Join(build, " ")},
 		{"no test APK", device{writes: map[string]string{config: "fresh", app: "fresh"}}, strings.Join(build, " ")},
@@ -225,7 +225,7 @@ func TestADryRunRunsNothing(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(dir, config)); err != nil {
 		t.Errorf("a dry run deleted %s: %v", config, err)
 	}
-	for _, want := range []string{"rm -rf " + config, strings.Join(build, " "), "https " + config,
+	for _, want := range []string{"rm -rf " + config, strings.Join(build, " "), "product " + config,
 		"install -r " + app, "am instrument"} {
 		if !strings.Contains(stderr.String(), want) {
 			t.Errorf("a dry run prints no %q:\n%s", want, stderr.String())

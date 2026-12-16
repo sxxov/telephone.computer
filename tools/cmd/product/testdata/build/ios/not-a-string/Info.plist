@@ -1,4 +1,4 @@
-<!-- want "carries no TelephoneServer https can read: .*expected to be string but is dictionary" -->
+<!-- want "carries no TelephoneServer product can read: .*expected to be string but is dictionary" -->
 <plist version="1.0">
 <dict>
 	<key>TelephoneServer</key>

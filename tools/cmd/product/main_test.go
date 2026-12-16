@@ -66,7 +66,7 @@ func TestOursIsWhatMiseTomlSets(t *testing.T) {
 			var stdout, stderr bytes.Buffer
 			env := append(mise.MakeIsolated(dir), c.env...)
 			if exit := run(t.Context(), dir, env, c.args, &stdout, &stderr); exit != c.exit {
-				t.Errorf("https %q exits %d; want %d\nstdout: %s\nstderr: %s", c.args, exit, c.exit,
+				t.Errorf("product %q exits %d; want %d\nstdout: %s\nstderr: %s", c.args, exit, c.exit,
 					stdout.String(), stderr.String())
 			}
 		})

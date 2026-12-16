@@ -1,4 +1,4 @@
-// want "carries no SERVER.URL https can read: its line is not a String field of one plain literal"
+// want "carries no SERVER.URL product can read: its line is not a String field of one plain literal"
 // buildConfigField's value is Java source, so it can be an expression whose value no line of the file states.
 package computer.telephone.app;
 

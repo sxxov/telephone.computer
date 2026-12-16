@@ -1,4 +1,4 @@
-// Command https fails unless each app build it is given talks to our server over https. It reads the server each
+// Command product fails unless each app build it is given talks to our server over https. It reads the server each
 // product carries, whatever put it there: a built iOS app's Info.plist (its TelephoneServer) and an Android variant's
 // generated BuildConfig.java (its SERVER_URL), which the app hands the core. The core trusts the URL it is given (RFC
 // 8.3), and its net/http is outside both iOS's App Transport Security and Android's cleartext policy, so this check is
@@ -8,7 +8,7 @@
 // says the builds are a dev task's, which may carry this Mac's loopback instead, over http too. It prints, a line each,
 // the server every product carries and why that is allowed or refused, and exits 1 when any is refused.
 //
-//	https [-dev] [-verbose] [-dry-run] [-yes] product...
+//	product [-dev] [-verbose] [-dry-run] [-yes] product...
 package main
 
 import (
@@ -36,7 +36,7 @@ func main() {
 // run is https with args, in dir, its products' paths relative to it, and env added to mise's environment. It
 // returns the exit code: 0 when every product passes, 1 when any is refused, and 2 when it cannot judge them.
 func run(ctx context.Context, dir string, env, args []string, stdout, stderr io.Writer) int {
-	flags := flag.NewFlagSet("https", flag.ContinueOnError)
+	flags := flag.NewFlagSet("product", flag.ContinueOnError)
 	flags.SetOutput(stderr)
 	dev := flags.Bool("dev", false, "the products are a dev build's, which may talk to this Mac's loopback instead")
 	verbose := flags.Bool("verbose", false, "print each command it runs to read a product")
@@ -46,31 +46,31 @@ func run(ctx context.Context, dir string, env, args []string, stdout, stderr io.
 		return 2
 	}
 	if flags.NArg() == 0 {
-		_, _ = fmt.Fprintln(stderr, "https: name the products to read: an app's built Info.plist or a variant's "+
+		_, _ = fmt.Fprintln(stderr, "product: name the products to read: an app's built Info.plist or a variant's "+
 			"BuildConfig.java")
 		return 2
 	}
 	say := func(line string) {
 		if *verbose {
-			_, _ = fmt.Fprintln(stderr, "https: $", line)
+			_, _ = fmt.Fprintln(stderr, "product: $", line)
 		}
 	}
 	say("mise config get -f " + config + " env." + serverVariable)
 	ours, err := mise.ReadSetting(ctx, dir, env, config, "env."+serverVariable)
 	if err != nil {
-		_, _ = fmt.Fprintln(stderr, "https:", err)
+		_, _ = fmt.Fprintln(stderr, "product:", err)
 		return 2
 	}
 	say("mise env --json")
 	rendered, err := mise.ReadEnv(ctx, dir, env)
 	if err != nil {
-		_, _ = fmt.Fprintln(stderr, "https:", err)
+		_, _ = fmt.Fprintln(stderr, "product:", err)
 		return 2
 	}
 	refused := false
 	if got := rendered[serverVariable]; got != ours {
 		refused = true
-		_, _ = fmt.Fprintf(stderr, "https: mise env renders %s as %s, not as %s sets it, %s: a mise.local.toml, a "+
+		_, _ = fmt.Fprintf(stderr, "product: mise env renders %s as %s, not as %s sets it, %s: a mise.local.toml, a "+
 			"MISE_ENV profile or a template overrides it, and every build would carry that\n", serverVariable, got,
 			config, ours)
 	}
@@ -81,15 +81,15 @@ func run(ctx context.Context, dir string, env, args []string, stdout, stderr io.
 		}
 		v, err := judge(ctx, say, product, ours, *dev)
 		if err != nil {
-			_, _ = fmt.Fprintln(stderr, "https:", err)
+			_, _ = fmt.Fprintln(stderr, "product:", err)
 			return 2
 		}
 		if v.refusal != "" {
 			refused = true
-			_, _ = fmt.Fprintf(stderr, "https: %s %s\n", path, v.refusal)
+			_, _ = fmt.Fprintf(stderr, "product: %s %s\n", path, v.refusal)
 			continue
 		}
-		_, _ = fmt.Fprintf(stdout, "https: %s carries %s %s: %s\n", path, v.key, v.server, v.allowed)
+		_, _ = fmt.Fprintf(stdout, "product: %s carries %s %s: %s\n", path, v.key, v.server, v.allowed)
 	}
 	if refused && !*dryRun {
 		return 1

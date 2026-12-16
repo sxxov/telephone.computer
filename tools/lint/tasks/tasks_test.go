@@ -610,7 +610,7 @@ var envReference = regexp.MustCompile(`\{\{\s*env\.(\w+)\s*\}\}`)
 // to the local server at loopback, by name or by address. An Android device reaches this Mac's loopback through adb
 // reverse, as dev:android sets up; the emulator's alias for it, 10.0.2.2, is on a phone whichever host on its network
 // has that address. The core trusts the URL Start is given (RFC 8.3), and its net/http is outside both iOS's App
-// Transport Security and Android's cleartext policy. tools/cmd/https reads what a task's build carries
+// Transport Security and Android's cleartext policy. tools/cmd/product reads what a task's build carries
 // (checkAppBuildsReadTheirServer); this rule and checkAppsTakeTheirInputs hold the inputs too, so a build no task reads,
 // Xcode's or Android Studio's Run or a gradle command through mise run heavy, takes no other server from this
 // repository. A run line sets TELEPHONE_SERVER for no task, dev ones included (checkAppBuildsReadTheirServer). env is

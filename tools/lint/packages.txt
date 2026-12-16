@@ -69,7 +69,6 @@ heavy
 helpers
 holds
 host
-https
 id
 identity
 image
@@ -110,6 +109,7 @@ places
 player
 privacy
 procedure
+product
 prose
 push
 quiet

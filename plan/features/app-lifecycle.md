@@ -298,7 +298,7 @@ has `allowBackup="false"` and both backup rule files, held by `BackupRulesTest`.
   so only the directory's protection class is left for the device proof. One departure from the ruling's letter: the
   bundle has its own XcodeGen spec, `ios/Packages/Platform/HostedTests/project.yml`, written into `.build/ios-keychain`
   as `ios/Benchmark`'s is, not targets in `ios/project.yml`. There, `tools/lint/tasks`' rule that any xcodebuild of
-  `Telephone.xcodeproj` builds the app (for `tools/cmd/https`) refused the task, and the project resolves CoreBinding,
+  `Telephone.xcodeproj` builds the app (for `tools/cmd/product`) refused the task, and the project resolves CoreBinding,
   so a keychain test needed a gomobile bind. The ruling's substance holds: an empty signed host, never the Telephone
   app. The amendment this asks for is the next line.
   Decided, as owner: (a) the start sequencing is `CoreStart` in `ios/Packages/Platform`, Android's `CoreStart.kt`'s
@@ -422,7 +422,7 @@ has `allowBackup="false"` and both backup rule files, held by `BackupRulesTest`.
   its L6 journey moved to slice 8, since V3-09's harness needs V3-05; the overrun count is dropped (both apps' lint
   refuses every log call, product.md T1, and the core answers `deadlineMargin` early by construction); the "no Swift
   names another server URL" check is dropped, and so is V3-11's Kotlin twin (each app has one `Start` call and no
-  HTTP client of its own, RFC §5.7, and `tools/lint/tasks` and `tools/cmd/https` already hold the URL to mise's env); its extension notes moved to
+  HTTP client of its own, RFC §5.7, and `tools/lint/tasks` and `tools/cmd/product` already hold the URL to mise's env); its extension notes moved to
   `notifications` slice 17; its `needs: V2-25` is removed, since nothing in the shell reads G2a's or G3's output; and
   the two status comments (`ios/App/TelephoneApp.swift:4`, `ios/Packages/Features/Chats/ChatsScreen.swift:3`) go in
   it.

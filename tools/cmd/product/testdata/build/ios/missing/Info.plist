@@ -1,4 +1,4 @@
-<!-- want "carries no TelephoneServer https can read: .*No value at that key path" -->
+<!-- want "carries no TelephoneServer product can read: .*No value at that key path" -->
 <plist version="1.0">
 <dict>
 	<key>CFBundleIdentifier</key>

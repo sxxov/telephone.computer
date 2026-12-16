@@ -17,9 +17,9 @@ import (
 // Its products are the BuildConfig.java the read takes and the two APKs adb installs.
 var build = []string{"gradle", "--no-daemon", "-p", "android", ":app:assembleBenchmark", ":benchmark:assembleBenchmark"}
 
-// read is tools/cmd/https's read of the app's build, as go run runs it from the repository's root. It never passes
+// read is tools/cmd/product's read of the app's build, as go run runs it from the repository's root. It never passes
 // -dev: a benchmark build talks to [env]'s server alone.
-var read = []string{"go", "run", "./tools/cmd/https"}
+var read = []string{"go", "run", "./tools/cmd/product"}
 
 // deviceResults is the folder, on the device, the harness writes its results to, by the harness's package: its own
 // media folder, which Gradle's connected tests use as well, so the test app may write it.
@@ -79,7 +79,7 @@ func (h Harness) RunTests(ctx context.Context) int {
 		}
 	}
 	if err := h.runCommand(ctx, nil, append(read, h.Config)...); err != nil {
-		return h.fail(1, "tools/cmd/https refuses the app's build, so nothing is installed: "+err.Error())
+		return h.fail(1, "tools/cmd/product refuses the app's build, so nothing is installed: "+err.Error())
 	}
 	out := fmt.Sprintf(deviceResults, h.ID)
 	for _, args := range [][]string{

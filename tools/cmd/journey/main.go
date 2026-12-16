@@ -1,7 +1,7 @@
 // Command journey runs the app's Android journeys (android/journeys) on the device ANDROID_SERIAL names, where the app
 // they drive is installed: it installs the journeys' test APK, runs it with am instrument, and judges the run from its
 // report, since am exits 0 whatever its tests did. It passes the journeys the app's package, which their own build
-// cannot name. The test APK carries no server, so it needs no read (tools/cmd/https); the app's install is the dev
+// cannot name. The test APK carries no server, so it needs no read (tools/cmd/product); the app's install is the dev
 // task's, after its read. -class runs one journey alone and -not-class all but one, so a task can give each journey
 // the install it starts from.
 //

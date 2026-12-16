@@ -14,7 +14,7 @@ import (
 	"telephone.computer/tools/internal/command"
 )
 
-// The products whose server https reads, by their file names: the built iOS app's Info.plist, whose
+// The products whose server product reads, by their file names: the built iOS app's Info.plist, whose
 // TelephoneServer the app reads, and an Android variant's generated BuildConfig, whose SERVER_URL it reads.
 const (
 	plist       = "Info.plist"
@@ -56,7 +56,7 @@ func judge(ctx context.Context, verbose func(string), path, ours string, dev boo
 			buildConfig)
 	}
 	if err != nil {
-		v.refusal = "carries no " + v.key + " https can read: " + err.Error()
+		v.refusal = "carries no " + v.key + " product can read: " + err.Error()
 		return v, nil
 	}
 	v.server = server

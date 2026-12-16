@@ -40,7 +40,7 @@ func buildJudge(t *testing.T, dev bool) func(dir string) ([]findings.Finding, er
 }
 
 // Every build's product that carries a server other than [env]'s https one, from whatever input, fails at its mark:
-// each build type of Android's (debug, release and the benchmark one) and the iOS app's Info.plist, and what https
+// each build type of Android's (debug, release and the benchmark one) and the iOS app's Info.plist, and what product
 // cannot read as one URL. The dev builds' may talk to loopback instead, over plain http too.
 func TestProductsFailAtTheirMarks(t *testing.T) {
 	t.Run("build", func(t *testing.T) {
