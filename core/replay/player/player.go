@@ -1,7 +1,7 @@
 // Package player plays WhatsApp's servers to whatsmeow, and mautrix-whatsapp above it, which run their own code
 // against it (RFC 9.2, steps 4 and 5): the Noise handshake under a certificate chain, the login, answers to the info
 // queries a session sends, an ack for each message, and a media host that keeps uploads and the phone's history blobs,
-// serves them back and deletes them on request. It runs on a network of its own, net.Pipe's connections, so a test runs
+// serves them back and deletes them on request. It runs on a network of its own, in-memory pipes, so a test runs
 // it inside a synctest bubble, where a keepalive's 30 s pass at once, and an app build reaches no other server. Its
 // controls take the network away (SetOffline) and leave a socket open but silent (Silence), the half-open socket
 // whatsmeow must give up on, so a test covers connect, half-open and reconnect paths. Its Phone pairs a companion by

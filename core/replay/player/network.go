@@ -8,7 +8,7 @@ import (
 	"sync"
 )
 
-// pipeNetwork is the player's own network: an HTTP server whose every connection is one net.Pipe, which only its
+// pipeNetwork is the player's own network: an HTTP server whose every connection is one in-memory pipe, which only its
 // clients dial. Nothing listens on a socket, so in a test it runs inside a synctest bubble, and in a replay build no
 // client of it reaches anything else. Its clients speak plain HTTP under an https or wss URL: TLS would prove nothing
 // on a network no one else is on, and whatsmeow's own trust is the Noise handshake's certificate chain.
@@ -41,7 +41,7 @@ func (network *pipeNetwork) makeClient() *http.Client {
 
 // dial opens a connection to the server: the client's side of a new pipe, whose other side the server accepts.
 func (network *pipeNetwork) dial(ctx context.Context, _, _ string) (net.Conn, error) {
-	client, server := net.Pipe()
+	client, server := makePipe()
 	select {
 	case network.pending <- server:
 		return client, nil
@@ -79,9 +79,3 @@ func (listener pipeListener) Close() error {
 }
 
 func (listener pipeListener) Addr() net.Addr { return pipeAddress{} }
-
-// pipeAddress is the address of either end of the network: it has no other.
-type pipeAddress struct{}
-
-func (pipeAddress) Network() string { return "pipe" }
-func (pipeAddress) String() string  { return "pipe" }

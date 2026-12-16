@@ -54,7 +54,7 @@ func TestALoginIsAwaitedOnlyOnceItsGreetingIsWritten(t *testing.T) {
 		}
 		release := make(chan struct{})
 		dial := func(context.Context, string, string) (net.Conn, error) {
-			client, served := net.Pipe()
+			client, served := makePipe()
 			server.network.pending <- &heldConn{Conn: served, release: release}
 			return client, nil
 		}
