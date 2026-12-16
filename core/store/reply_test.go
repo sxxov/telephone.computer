@@ -14,40 +14,42 @@ import (
 	"telephone.computer/shared/harness/sink"
 )
 
-// heldReply is one row of reply_flag or reply_options, as a case reads it: the message, and for options their Space.
+// heldReply is one row of reply_flag, reply_options or reply_none, as a case reads it: the message, and for options
+// and none marks their Space.
 type heldReply struct{ message, space string }
 
 // readHeldReplies reads every flag and every option's (message, Space) that s holds.
 func readHeldReplies(t *testing.T, s *Store) (flags, options []heldReply) {
+	return readHeldRows(t, s, `SELECT message_id, '' FROM reply_flag ORDER BY message_id`),
+		readHeldRows(t, s, `SELECT message_id, space_id FROM reply_options ORDER BY message_id, space_id`)
+}
+
+// readReplyNone reads every none mark's (message, Space) that s holds.
+func readReplyNone(t *testing.T, s *Store) []heldReply {
+	return readHeldRows(t, s, `SELECT message_id, space_id FROM reply_none ORDER BY message_id, space_id`)
+}
+
+// readHeldRows reads the (message, Space) rows query selects from s.
+func readHeldRows(t *testing.T, s *Store, query string) []heldReply {
+	var held []heldReply
 	err := s.file.Read(t.Context(), func(tx *sql.Tx) error {
-		for _, read := range []struct {
-			query string
-			into  *[]heldReply
-		}{
-			{`SELECT message_id, '' FROM reply_flag ORDER BY message_id`, &flags},
-			{`SELECT message_id, space_id FROM reply_options ORDER BY message_id, space_id`, &options},
-		} {
-			rows, err := tx.QueryContext(t.Context(), read.query)
-			if err != nil {
-				return err
-			}
-			for rows.Next() {
-				var h heldReply
-				if err := rows.Scan(&h.message, &h.space); err != nil {
-					return err
-				}
-				*read.into = append(*read.into, h)
-			}
-			if err := rows.Close(); err != nil {
-				return err
-			}
+		rows, err := tx.QueryContext(t.Context(), query)
+		if err != nil {
+			return err
 		}
-		return nil
+		for rows.Next() {
+			var h heldReply
+			if err := rows.Scan(&h.message, &h.space); err != nil {
+				return err
+			}
+			held = append(held, h)
+		}
+		return rows.Close()
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	return flags, options
+	return held
 }
 
 // makeTargets is the never-edited messages ids name, as a Get asks about them.
@@ -231,8 +233,8 @@ func TestGetsAnswerIsKeptForTheMessagesAskedAlone(t *testing.T) {
 }
 
 // An answer that arrives after the message it was asked about changed keeps none of its options: an edit, the user's
-// own reply, or a delete for everyone or for the user dropped what the message held (reply_keptedit,
-// reply_keptreply, reply_keptdelete), and the answer, made for the message as it was, must not bring them
+// own reply, or a delete for everyone or for the user dropped what the message held (reply_options_edit,
+// reply_options_reply, reply_options_delete), and the answer, made for the message as it was, must not bring them
 // back. A message unchanged since the ask keeps its options.
 func TestAnAnswerKeepsNoOptionsForAMessageChangedSinceItWasAsked(t *testing.T) {
 	t.Parallel()
@@ -411,29 +413,6 @@ func TestAWindowAsksAboutTheIncomingMessagesItShows(t *testing.T) {
 			}
 		})
 	}
-}
-
-// readReplyNone reads every none mark's (message, Space) that s holds.
-func readReplyNone(t *testing.T, s *Store) []heldReply {
-	var marks []heldReply
-	err := s.file.Read(t.Context(), func(tx *sql.Tx) error {
-		rows, err := tx.QueryContext(t.Context(), `SELECT message_id, space_id FROM reply_none ORDER BY message_id, space_id`)
-		if err != nil {
-			return err
-		}
-		for rows.Next() {
-			var h heldReply
-			if err := rows.Scan(&h.message, &h.space); err != nil {
-				return err
-			}
-			marks = append(marks, h)
-		}
-		return rows.Close()
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	return marks
 }
 
 // A miss is a flagged message of the window that the Space has no options for, no none mark, and no reply of the
