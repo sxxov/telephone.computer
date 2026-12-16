@@ -17,7 +17,6 @@ package reply
 
 import (
 	"log/slog"
-	"sync"
 
 	"telephone.computer/server/api/gen/api/v1/apiv1server"
 	"telephone.computer/server/llm"
@@ -45,15 +44,14 @@ type Service struct {
 	models   *llm.Gateway
 	logger   *slog.Logger
 
-	// mu guards flights, the answers in flight.
-	mu      sync.Mutex
-	flights map[generateFlightKey]*generateFlight
+	// generations are the generations in flight, which every member's call for a target joins.
+	generations flights[generateFlightKey, struct{}]
 }
 
 // New returns the Service over control and the tenant files, writing options through models and logging to logger.
 func New(control *database.File, tenants *store.Tenants, models *llm.Gateway, logger *slog.Logger) *Service {
 	return &Service{control: control, searcher: search.NewSearcher(control, tenants, search.FileDeadline), models: models,
-		logger: logger, flights: map[generateFlightKey]*generateFlight{}}
+		logger: logger}
 }
 
 // readKey is the cache key of target in space, for the model and prompt revision that write its options.
