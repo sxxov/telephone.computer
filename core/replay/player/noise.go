@@ -30,6 +30,10 @@ type noiseClosed struct{ error }
 
 func (c noiseClosed) Unwrap() error { return c.error }
 
+// Is reports a closed socket as ErrLoginClosed: a write that fails on one went to a companion that may never read it,
+// so a replay serves it again on the next login.
+func (noiseClosed) Is(target error) bool { return target == ErrLoginClosed }
+
 // noiseState is the server's handshake: whatsmeow's, and beside it a copy of the chaining key, NoiseHandshake's
 // unexported salt, which its Finish splits only as the client does. Each mix updates it as MixIntoKey does.
 type noiseState struct {

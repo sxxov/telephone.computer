@@ -1,6 +1,7 @@
 package player
 
 import (
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -47,6 +48,34 @@ func TestAFrameStillInFlightAsItsSocketClosesIsDropped(t *testing.T) {
 		case <-frames.Frames:
 			t.Error("the read pump still held the second frame after its socket closed")
 		default:
+		}
+	})
+}
+
+// A frame written to a socket that has closed, as a companion's does between the player finding it and writing to it,
+// fails as the login's close, ErrLoginClosed, so a replay serves the line again on the companion's next login.
+func TestAFrameWrittenToAClosedSocketFailsAsTheLoginsClose(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		written := make(chan error, 1)
+		server := httptest.NewTestServer(t, http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+			conn, err := websocket.Accept(writer, request, nil)
+			if err != nil {
+				t.Error(err)
+				return
+			}
+			if err := conn.CloseNow(); err != nil {
+				t.Error(err)
+			}
+			written <- (&noiseFrameConn{conn: conn, ctx: request.Context()}).write([]byte("a line"))
+		}))
+		frames := socket.NewFrameSocket(waLog.Noop, server.Client())
+		if err := frames.Connect(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		defer frames.Close(websocket.StatusNormalClosure)
+		if err := <-written; !errors.Is(err, ErrLoginClosed) {
+			t.Errorf("a write to a closed socket failed with %v; want %v", err, ErrLoginClosed)
 		}
 	})
 }

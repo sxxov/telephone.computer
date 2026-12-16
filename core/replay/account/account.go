@@ -214,7 +214,7 @@ func (a *Account) serveUntilTaken(ctx context.Context, server *player.Server, co
 		}
 		served, err := a.serveMessage(server, companion, message, rest, start)
 		switch {
-		case errors.Is(err, player.ErrNoLogin):
+		case errors.Is(err, player.ErrNoLogin) || errors.Is(err, player.ErrLoginClosed):
 			continue
 		case err != nil || !served:
 			return err

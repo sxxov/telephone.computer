@@ -10,8 +10,8 @@ import (
 // logged in yet, or its socket closed.
 var ErrNoLogin = errors.New("the linked companion has no active socket")
 
-// ErrLoginClosed is what AwaitReceipt returns when the socket a login was on closed before the receipt came: whatever
-// went out on it, the companion may never have read.
+// ErrLoginClosed is what AwaitReceipt returns when the socket a login was on closed before the receipt came, and what a
+// write to a socket that has closed fails as: whatever went out on it, the companion may never have read.
 var ErrLoginClosed = errors.New("the companion's socket closed")
 
 // Login is one login of a companion, which lasts as long as the socket it is on.
