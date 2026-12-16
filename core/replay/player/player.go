@@ -94,6 +94,7 @@ type Server struct {
 	phones     map[types.JID]*Phone
 	qr         *pairingOffer
 	offline    bool
+	offlineOn  types.MessageID // the message whose receipt takes the network away (SetOfflineOnReceipt)
 	files      map[string][]byte
 	gone       map[string]bool
 	mediaKeys  map[string][]byte // the media key of each history blob the player keeps (KeepMediaHistory)
@@ -113,7 +114,7 @@ type Server struct {
 	visits     int                      // how many times a client fetched the web client's page
 	stores     int                      // how many device stores the player has opened in dir
 	receipted  map[types.MessageID]bool // the messages a companion has sent a receipt for
-	changed    chan struct{}            // closed, and made anew, when a companion logs in or sends a receipt
+	changed    chan struct{}            // closed, and made anew, when a companion logs in, sends a receipt or its socket closes
 	running    sync.WaitGroup
 }
 
@@ -169,6 +170,14 @@ func (s *Server) SetOffline(offline bool) {
 	if offline {
 		s.closeSessions()
 	}
+}
+
+// SetOfflineOnReceipt takes the network away as SetOffline does once a companion has sent its receipt for the message
+// id: the receipt arrives, and the socket it came on closes before the next message can go out on it.
+func (s *Server) SetOfflineOnReceipt(id types.MessageID) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.offlineOn = id
 }
 
 // Silence leaves every open socket open but silent: the player reads what the client sends and answers nothing, not
@@ -244,6 +253,7 @@ func (s *Server) serveSocket(writer http.ResponseWriter, request *http.Request) 
 	err = s.serveSession(open)
 	s.mu.Lock()
 	delete(s.sessions, open)
+	s.wakeAwaitsLocked()
 	s.mu.Unlock()
 	if !errors.As(err, new(noiseClosed)) {
 		s.reporter.ReportError("player: the client broke the protocol: %v", err)

@@ -1,7 +1,6 @@
 package player
 
 import (
-	"errors"
 	"strconv"
 	"time"
 
@@ -66,7 +65,7 @@ func (s *Server) ServeGroupRemoved(to, group, member types.JID) error {
 func (s *Server) serveGroupNotification(to, group types.JID, change waBinary.Node) error {
 	_, transport := s.findCompanionSocket(to)
 	if transport == nil {
-		return errors.New("the linked companion has no active socket")
+		return ErrNoLogin
 	}
 	attrs := waBinary.Attrs{"from": group, "type": "w:gp2", "id": "group-" + strconv.FormatInt(time.Now().UnixNano(), 36),
 		"t": formatNow()}

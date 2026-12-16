@@ -35,7 +35,7 @@ type appState struct {
 func (s *Server) ShareAppStateKey(to types.JID) error {
 	companion, transport := s.findCompanionSocket(to)
 	if transport == nil {
-		return errors.New("the linked companion has no active socket")
+		return ErrNoLogin
 	}
 	key, err := companion.phone.findAppStateKey()
 	if err != nil {
@@ -126,7 +126,7 @@ func (s *Server) ServeAppState(to types.JID, event *events.AppState) error {
 	}
 	companion, transport := s.findCompanionSocket(to)
 	if transport == nil {
-		return errors.New("the linked companion has no active socket")
+		return ErrNoLogin
 	}
 	phone := companion.phone
 	phone.mu.Lock()

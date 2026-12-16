@@ -3,7 +3,8 @@
 // core before the core starts. At Start it starts the player in a folder of the core's data directory, gives the core's
 // network the player's settings, so every connection the network makes dials the player and nothing else, and adds the
 // case's phone. Once a companion has linked, the phone serves the case's lines, in order, each once the companion has
-// sent its receipt for the one before.
+// sent its receipt for the one before; a line whose socket closes before its receipt goes out again when the companion
+// is back.
 //
 // Only the case's lines are served, each with its times moved onto the replay's start (replay.MoveTimes): the account
 // builds no message, history or app state of its own. Two lines are served as a player must: the app-state key share
@@ -50,8 +51,9 @@ type Account struct {
 	network  *bridge.Network
 	reporter player.Reporter
 
-	mu    sync.Mutex
-	phone *player.Phone // set once the core has started
+	mu     sync.Mutex
+	server *player.Server // set, with phone, once the core has started
+	phone  *player.Phone
 }
 
 // Install makes the replay account of recording, a recorded case's lines, and puts it under c, whose network is network:
@@ -117,7 +119,7 @@ func (a *Account) start(dir string) error {
 	if err != nil {
 		return err
 	}
-	a.phone = phone
+	a.server, a.phone = server, phone
 	ctx, cancel := context.WithCancel(context.Background())
 	var serving sync.WaitGroup
 	serving.Go(func() {
@@ -134,20 +136,56 @@ func (a *Account) start(dir string) error {
 
 // EnterPairingCode is the person typing code on the account's phone, as the app shows it.
 func (a *Account) EnterPairingCode(code string) error {
-	a.mu.Lock()
-	phone := a.phone
-	a.mu.Unlock()
-	if phone == nil {
-		return errors.New("account: the core has not started")
+	_, phone, err := a.findStarted()
+	if err != nil {
+		return err
 	}
 	return phone.EnterPairingCode(code)
 }
 
-// serve waits for the companion to log in, then serves the case's lines to it in order, each once the companion has
-// sent its receipt for the one before, their times moved onto now.
+// SetOffline takes the account's servers away, as a network that drops takes WhatsApp's away from the companion: every
+// socket the companion has open closes, and none opens until they are given back.
+func (a *Account) SetOffline(offline bool) error {
+	server, _, err := a.findStarted()
+	if err != nil {
+		return err
+	}
+	server.SetOffline(offline)
+	return nil
+}
+
+// SetOfflineAfterLine takes the account's servers away, as SetOffline does, once the companion has taken the case's
+// message line seq: its receipt sent.
+func (a *Account) SetOfflineAfterLine(seq int) error {
+	server, _, err := a.findStarted()
+	if err != nil {
+		return err
+	}
+	for _, entry := range a.entries {
+		if message, ok := entry.Decoded.(*events.Message); ok && entry.Seq == seq {
+			server.SetOfflineOnReceipt(message.Info.ID)
+			return nil
+		}
+	}
+	return fmt.Errorf("account: the case holds no message line %d", seq)
+}
+
+// findStarted is the account's player and phone, once the core has started.
+func (a *Account) findStarted() (*player.Server, *player.Phone, error) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.phone == nil {
+		return nil, nil, errors.New("account: the core has not started")
+	}
+	return a.server, a.phone, nil
+}
+
+// serve serves the case's lines to the companion in order, their times moved onto the start, each once it has logged
+// in and sent its receipt for the one before. A line whose socket closes before its receipt goes out again on the
+// companion's next login, as WhatsApp's server keeps a message until a device takes it.
 func (a *Account) serve(ctx context.Context, server *player.Server, phone *player.Phone) error {
 	companion := phone.FindCompanion()
-	if err := server.AwaitCompanion(ctx, companion); err != nil {
+	if _, err := server.AwaitCompanion(ctx, companion); err != nil {
 		return err
 	}
 	start := time.Now()
@@ -157,18 +195,35 @@ func (a *Account) serve(ctx context.Context, server *player.Server, phone *playe
 			continue
 		}
 		message = replay.MoveTimes(message, start).(*events.Message)
-		served, err := a.serveMessage(server, companion, message, a.entries[i:], start)
-		if err != nil {
+		if err := a.serveUntilTaken(ctx, server, companion, message, a.entries[i:], start); err != nil {
 			return fmt.Errorf("line %d: %w", entry.Seq, err)
-		}
-		if !served {
-			continue
-		}
-		if err := server.AwaitReceipt(ctx, message.Info.ID); err != nil {
-			return err
 		}
 	}
 	return nil
+}
+
+// serveUntilTaken serves one message line, as serveMessage does, on the companion's login, and waits for its receipt:
+// until the companion takes it, each login it makes takes it again.
+func (a *Account) serveUntilTaken(ctx context.Context, server *player.Server, companion types.JID,
+	message *events.Message, rest []replay.RecordingEntry, start time.Time,
+) error {
+	for {
+		login, err := server.AwaitCompanion(ctx, companion)
+		if err != nil {
+			return err
+		}
+		served, err := a.serveMessage(server, companion, message, rest, start)
+		switch {
+		case errors.Is(err, player.ErrNoLogin):
+			continue
+		case err != nil || !served:
+			return err
+		}
+		err = server.AwaitReceipt(ctx, login, message.Info.ID)
+		if !errors.Is(err, player.ErrLoginClosed) {
+			return err
+		}
+	}
 }
 
 // serveMessage serves one message line of the case, its times moved, to companion, rest being it and the lines after, and

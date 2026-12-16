@@ -31,7 +31,7 @@ func (s *Server) ServeReceipt(to types.JID, receipt *events.Receipt) error {
 	}
 	_, transport := s.findCompanionSocket(to)
 	if transport == nil {
-		return errors.New("the linked companion has no active socket")
+		return ErrNoLogin
 	}
 	attrs := waBinary.Attrs{"from": receipt.Sender, "id": receipt.MessageIDs[0],
 		"t": strconv.FormatInt(receipt.Timestamp.Unix(), 10)}
@@ -106,10 +106,10 @@ func (s *Server) recordReceiptRetry(node *waBinary.Node) error {
 	return nil
 }
 
-// recordReceipt notes the messages a companion's receipt names: the one its id names, and each its list names.
+// recordReceipt notes the messages a companion's receipt names: the one its id names, and each its list names. A
+// receipt for the message SetOfflineOnReceipt names takes the network away.
 func (s *Server) recordReceipt(node *waBinary.Node) {
 	s.mu.Lock()
-	defer s.mu.Unlock()
 	if id, ok := node.Attrs["id"].(string); ok {
 		s.receipted[id] = true
 	}
@@ -120,5 +120,13 @@ func (s *Server) recordReceipt(node *waBinary.Node) {
 			}
 		}
 	}
+	drop := s.offlineOn != "" && s.receipted[s.offlineOn]
+	if drop {
+		s.offline, s.offlineOn = true, ""
+	}
 	s.wakeAwaitsLocked()
+	s.mu.Unlock()
+	if drop {
+		s.closeSessions()
+	}
 }

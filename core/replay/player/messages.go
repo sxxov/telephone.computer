@@ -27,7 +27,7 @@ func (s *Server) ServePhoneMessage(to types.JID, event *events.Message) error {
 	}
 	companion, transport := s.findCompanionSocket(to)
 	if transport == nil {
-		return errors.New("the linked companion has no active socket")
+		return ErrNoLogin
 	}
 	if !info.IsFromMe || info.IsGroup || info.Sender != companion.lid.ToNonAD() {
 		return errors.New("expected a direct message from the account's primary LID")

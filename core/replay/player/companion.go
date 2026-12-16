@@ -161,7 +161,7 @@ func (s *Server) removeCompanion(device types.JID, query *waBinary.Node) waBinar
 func (s *Server) SignOutCompanion(companion types.JID) error {
 	_, transport := s.findCompanionSocket(companion)
 	if transport == nil {
-		return errors.New("the linked companion has no active socket")
+		return ErrNoLogin
 	}
 	s.mu.Lock()
 	delete(s.companions, companion)
@@ -173,10 +173,8 @@ func (s *Server) SignOutCompanion(companion types.JID) error {
 func (s *Server) findCompanionSocket(to types.JID) (*linkedCompanion, *noiseTransport) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	for open := range s.sessions {
-		if open.jid == to && !open.silent.Load() {
-			return s.companions[to], open.transport
-		}
+	if open := s.findLoginLocked(to); open != nil {
+		return s.companions[to], open.transport
 	}
 	return nil, nil
 }
