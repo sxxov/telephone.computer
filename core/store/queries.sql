@@ -966,7 +966,17 @@ ORDER BY r.chat_id, r.space_id;
 -- name: DropChatReplyOptions :exec
 DELETE FROM reply_options WHERE chat_id = @chat_id AND space_id = @space_id;
 
--- HoldsShownMessage reports whether a chat holds a message by its network id that is not deleted, for the user or
--- for everyone.
--- name: HoldsShownMessage :one
-SELECT EXISTS (SELECT 1 FROM message WHERE chat_id = @chat_id AND source_id = @source_id AND NOT deleted);
+-- ReadReplyTargetEdit reads when a message of a chat was last edited, over its parts not deleted: 0 for never.
+-- name: ReadReplyTargetEdit :one
+SELECT CAST(COALESCE(MAX(edited_ts), 0) AS INTEGER) AS edited_ts FROM message
+WHERE chat_id = @chat_id AND source_id = @source_id AND NOT deleted;
+
+-- HoldsReplyTarget reports whether a chat still holds a message as it was asked about: not deleted, for the user or
+-- for everyone, last edited at edited_ts, and with no reply of the user's to it.
+-- name: HoldsReplyTarget :one
+SELECT EXISTS (
+  SELECT 1 FROM message AS m WHERE m.chat_id = @chat_id AND m.source_id = @source_id AND NOT m.deleted
+  GROUP BY m.source_id HAVING MAX(m.edited_ts) = @edited_ts
+) AND NOT EXISTS (
+  SELECT 1 FROM message AS r WHERE r.chat_id = @chat_id AND r.from_me AND r.reply_to = @source_id
+);

@@ -50,6 +50,15 @@ func readHeldReplies(t *testing.T, s *Store) (flags, options []heldReply) {
 	return flags, options
 }
 
+// makeTargets is the never-edited messages ids name, as a Get asks about them.
+func makeTargets(ids ...string) []ReplyTarget {
+	targets := make([]ReplyTarget, len(ids))
+	for i, id := range ids {
+		targets[i] = ReplyTarget{ID: id}
+	}
+	return targets
+}
+
 // answerOptions is Get's answer for message: flagged, with one option whose text is text, or none for "".
 func answerOptions(message, text string) *apiv1.FlaggedMessage {
 	m := &apiv1.FlaggedMessage{Id: message}
@@ -69,7 +78,7 @@ func seedReplies(q *coredb.Queries) error {
 		makePart("alice", 2000, "Or dinner?", "m2", "", ""))(q); err != nil {
 		return err
 	}
-	_, err := KeepReplies(context.Background(), q, seedKey, "s", []string{"m1", "m2"},
+	_, err := KeepReplies(context.Background(), q, seedKey, "s", makeTargets("m1", "m2"),
 		[]*apiv1.FlaggedMessage{answerOptions("m1", sink.Sentinel), answerOptions("m2", sink.Sentinel)})
 	return err
 }
@@ -152,7 +161,7 @@ func TestAChatsEraseLeavesNoFlagNoOptionAndNoneOfItsText(t *testing.T) {
 				if err := seedReplies(q); err != nil {
 					return err
 				}
-				if _, err := KeepReplies(t.Context(), q, seedKey, "s", []string{"m1"},
+				if _, err := KeepReplies(t.Context(), q, seedKey, "s", makeTargets("m1"),
 					[]*apiv1.FlaggedMessage{answerOptions("m1", long)}); err != nil {
 					return err
 				}
@@ -194,12 +203,12 @@ func TestGetsAnswerIsKeptForTheMessagesAskedAlone(t *testing.T) {
 			return err
 		}
 		for _, space := range []string{"s", "other"} {
-			if _, err := KeepReplies(t.Context(), q, seedKey, space, []string{"m2", "m3"},
+			if _, err := KeepReplies(t.Context(), q, seedKey, space, makeTargets("m2", "m3"),
 				[]*apiv1.FlaggedMessage{answerOptions("m2", "old"), answerOptions("m3", "old")}); err != nil {
 				return err
 			}
 		}
-		_, err := KeepReplies(t.Context(), q, seedKey, "s", []string{"m1", "m2", "m3", "m4"}, []*apiv1.FlaggedMessage{
+		_, err := KeepReplies(t.Context(), q, seedKey, "s", makeTargets("m1", "m2", "m3", "m4"), []*apiv1.FlaggedMessage{
 			answerOptions("m1", "new"), answerOptions("m2", ""), answerOptions("m5", "unasked"),
 		})
 		return err
@@ -215,36 +224,61 @@ func TestGetsAnswerIsKeptForTheMessagesAskedAlone(t *testing.T) {
 	}
 }
 
-// An answer that arrives after a message it was asked about went keeps none of that message's options: once deleted
-// for everyone or for the user, its options went with it (reply_options_edit, reply_options_delete), and no later ask
-// names it, so keeping them would hold the options' words past the delete. A message still there keeps its own.
-func TestAnAnswerKeepsNoOptionsForAMessageGoneSinceItWasAsked(t *testing.T) {
+// An answer that arrives after the message it was asked about changed keeps none of its options: an edit, the user's
+// own reply, or a delete for everyone or for the user dropped what the message held (reply_options_edit,
+// reply_options_reply, reply_options_delete), and the answer, made for the message as it was, must not bring them
+// back. A message unchanged since the ask keeps its options.
+func TestAnAnswerKeepsNoOptionsForAMessageChangedSinceItWasAsked(t *testing.T) {
 	t.Parallel()
-	s := coreSQLite.Open(t)
-	if err := s.Write(t.Context(), func(q *coredb.Queries) error {
-		var rowids []int64
-		if err := seedMessages(&rowids, makePart("alice", 1000, "Lunch?", "m1", "", ""),
-			makePart("alice", 2000, "Or dinner?", "m2", "", ""), makePart("alice", 3000, "Or both?", "m3", "", ""))(
-			q); err != nil {
-			return err
-		}
-		if err := q.MarkPartDeleted(t.Context(), coredb.MarkPartDeletedParams{ChatID: seedChatID,
-			SourceID: sql.NullString{String: "m1", Valid: true}}); err != nil {
-			return err
-		}
-		if err := q.DeleteMessagePart(t.Context(), coredb.DeleteMessagePartParams{ChatID: seedChatID,
-			SourceID: sql.NullString{String: "m2", Valid: true}}); err != nil {
-			return err
-		}
-		_, err := KeepReplies(t.Context(), q, seedKey, "s", []string{"m1", "m2", "m3"}, []*apiv1.FlaggedMessage{
-			answerOptions("m1", sink.Sentinel), answerOptions("m2", sink.Sentinel), answerOptions("m3", "Both!"),
+	m1 := sql.NullString{String: "m1", Valid: true}
+	for name, tc := range map[string]struct {
+		change func(context.Context, *coredb.Queries) error
+		want   []heldReply
+	}{
+		"an edit": {change: func(ctx context.Context, q *coredb.Queries) error {
+			return q.EditPart(ctx, coredb.EditPartParams{ChatID: seedChatID, SourceID: m1, Text: "Brunch?",
+				EditedTs: 3000, Kind: makeMessage("alice", 0, "").Kind})
+		}},
+		"the user's reply": {change: func(_ context.Context, q *coredb.Queries) error {
+			var rowids []int64
+			return insertMessages(&rowids, makePart("me", 4000, "Sure", "r1", "", "m1"))(q)
+		}},
+		"a delete for everyone": {change: func(ctx context.Context, q *coredb.Queries) error {
+			return q.MarkPartDeleted(ctx, coredb.MarkPartDeletedParams{ChatID: seedChatID, SourceID: m1})
+		}},
+		"a delete for the user": {change: func(ctx context.Context, q *coredb.Queries) error {
+			return q.DeleteMessagePart(ctx, coredb.DeleteMessagePartParams{ChatID: seedChatID, SourceID: m1})
+		}},
+		"no change": {change: func(context.Context, *coredb.Queries) error { return nil },
+			want: []heldReply{{"m1", "s"}}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			s := coreSQLite.Open(t)
+			if err := s.Write(t.Context(), func(q *coredb.Queries) error {
+				var rowids []int64
+				return seedMessages(&rowids, makePart("alice", 1000, "Lunch?", "m1", "", ""))(q)
+			}); err != nil {
+				t.Fatal(err)
+			}
+			asked, err := s.ListReplyTargets(t.Context(), seedKey, "", 50)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := s.Write(t.Context(), func(q *coredb.Queries) error {
+				if err := tc.change(t.Context(), q); err != nil {
+					return err
+				}
+				_, err := KeepReplies(t.Context(), q, seedKey, "s", asked,
+					[]*apiv1.FlaggedMessage{answerOptions("m1", sink.Sentinel)})
+				return err
+			}); err != nil {
+				t.Fatal(err)
+			}
+			if _, options := readHeldReplies(t, s); !slices.Equal(options, tc.want) {
+				t.Errorf("the options held: got %v, want %v", options, tc.want)
+			}
 		})
-		return err
-	}); err != nil {
-		t.Fatal(err)
-	}
-	if _, options := readHeldReplies(t, s); !slices.Equal(options, []heldReply{{"m3", "s"}}) {
-		t.Errorf("the options held: got %v, want m3's alone", options)
 	}
 }
 
@@ -265,7 +299,7 @@ func TestAKeepReportsTheOptionsItDroppedOrReplaced(t *testing.T) {
 		want   bool
 	}{{"Sure", false}, {"Sure", false}, {"Later", true}, {"", true}, {"", false}} {
 		if err := s.Write(t.Context(), func(q *coredb.Queries) error {
-			dropped, err := KeepReplies(t.Context(), q, seedKey, "s", []string{"m1"},
+			dropped, err := KeepReplies(t.Context(), q, seedKey, "s", makeTargets("m1"),
 				[]*apiv1.FlaggedMessage{answerOptions("m1", step.answer)})
 			if err == nil && dropped != step.want {
 				t.Errorf("keep %d (%q): reports dropping options: %t, want %t", i, step.answer, dropped, step.want)
@@ -289,7 +323,7 @@ func TestAStateDropsTheOptionsOfWhatItNoLongerLists(t *testing.T) {
 			return err
 		}
 		for _, space := range []string{"lapsed", "unassigned", "left"} {
-			if _, err := KeepReplies(t.Context(), q, seedKey, space, []string{"m1"},
+			if _, err := KeepReplies(t.Context(), q, seedKey, space, makeTargets("m1"),
 				[]*apiv1.FlaggedMessage{answerOptions("m1", sink.Sentinel)}); err != nil {
 				return err
 			}
@@ -319,7 +353,8 @@ func TestAStateDropsTheOptionsOfWhatItNoLongerLists(t *testing.T) {
 }
 
 // The messages a window asks about are the incoming ones it shows: once for all their parts, never the user's own,
-// one deleted for everyone, or a call; and only those in the rows the window shows.
+// one deleted for everyone, or a call; and only those in the rows the window shows. Each carries when it was last
+// edited over all its parts, one the window does not show included.
 func TestAWindowAsksAboutTheIncomingMessagesItShows(t *testing.T) {
 	t.Parallel()
 	s := coreSQLite.Open(t)
@@ -336,20 +371,27 @@ func TestAWindowAsksAboutTheIncomingMessagesItShows(t *testing.T) {
 			call)(q); err != nil {
 			return err
 		}
+		if err := q.EditPart(t.Context(), coredb.EditPartParams{ChatID: seedChatID, SourceID: sql.NullString{
+			String: "m1", Valid: true}, Part: "b", Text: "At 1", EditedTs: 4500,
+			Kind: corev1.RowKind_ROW_KIND_MESSAGE}); err != nil {
+			return err
+		}
 		return q.MarkPartDeleted(t.Context(), coredb.MarkPartDeletedParams{ChatID: seedChatID,
 			SourceID: sql.NullString{String: "m3", Valid: true}})
 	}); err != nil {
 		t.Fatal(err)
 	}
+	m1 := ReplyTarget{ID: "m1", EditedTs: 4500}
 	for name, tc := range map[string]struct {
 		anchor string
 		limit  int64
-		want   []string
+		want   []ReplyTarget
 	}{
-		"the newest rows, all of them":   {limit: 50, want: []string{"m1", "m4"}},
-		"the newest three rows":          {limit: 3, want: []string{"m4"}},
-		"around the user's own message":  {anchor: FormatTimelineKey(rowids[2]), limit: 3, want: []string{"m1"}},
-		"a chat the phone does not hold": {limit: 50},
+		"the newest rows, all of them":       {limit: 50, want: []ReplyTarget{m1, {ID: "m4"}}},
+		"the newest three rows":              {limit: 3, want: []ReplyTarget{{ID: "m4"}}},
+		"around the user's own message":      {anchor: FormatTimelineKey(rowids[2]), limit: 3, want: []ReplyTarget{m1}},
+		"the first part alone, edited apart": {anchor: FormatTimelineKey(rowids[0]), limit: 1, want: []ReplyTarget{m1}},
+		"a chat the phone does not hold":     {limit: 50},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()

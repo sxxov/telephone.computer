@@ -895,22 +895,28 @@ func (q *Queries) HoldsMessage(ctx context.Context, arg HoldsMessageParams) (boo
 	return exists, err
 }
 
-const holdsShownMessage = `-- name: HoldsShownMessage :one
-SELECT EXISTS (SELECT 1 FROM message WHERE chat_id = ?1 AND source_id = ?2 AND NOT deleted)
+const holdsReplyTarget = `-- name: HoldsReplyTarget :one
+SELECT EXISTS (
+  SELECT 1 FROM message AS m WHERE m.chat_id = ?1 AND m.source_id = ?2 AND NOT m.deleted
+  GROUP BY m.source_id HAVING MAX(m.edited_ts) = ?3
+) AND NOT EXISTS (
+  SELECT 1 FROM message AS r WHERE r.chat_id = ?1 AND r.from_me AND r.reply_to = ?2
+)
 `
 
-type HoldsShownMessageParams struct {
+type HoldsReplyTargetParams struct {
 	ChatID   int64
 	SourceID sql.NullString
+	EditedTs int64
 }
 
-// HoldsShownMessage reports whether a chat holds a message by its network id that is not deleted, for the user or
-// for everyone.
-func (q *Queries) HoldsShownMessage(ctx context.Context, arg HoldsShownMessageParams) (bool, error) {
-	row := q.db.QueryRowContext(ctx, holdsShownMessage, arg.ChatID, arg.SourceID)
-	var exists bool
-	err := row.Scan(&exists)
-	return exists, err
+// HoldsReplyTarget reports whether a chat still holds a message as it was asked about: not deleted, for the user or
+// for everyone, last edited at edited_ts, and with no reply of the user's to it.
+func (q *Queries) HoldsReplyTarget(ctx context.Context, arg HoldsReplyTargetParams) (sql.NullBool, error) {
+	row := q.db.QueryRowContext(ctx, holdsReplyTarget, arg.ChatID, arg.SourceID, arg.EditedTs)
+	var column_1 sql.NullBool
+	err := row.Scan(&column_1)
+	return column_1, err
 }
 
 const holdsWaitingCommand = `-- name: HoldsWaitingCommand :one
@@ -3251,6 +3257,24 @@ func (q *Queries) ReadReplyOptions(ctx context.Context, arg ReadReplyOptionsPara
 	var options []byte
 	err := row.Scan(&options)
 	return options, err
+}
+
+const readReplyTargetEdit = `-- name: ReadReplyTargetEdit :one
+SELECT CAST(COALESCE(MAX(edited_ts), 0) AS INTEGER) AS edited_ts FROM message
+WHERE chat_id = ?1 AND source_id = ?2 AND NOT deleted
+`
+
+type ReadReplyTargetEditParams struct {
+	ChatID   int64
+	SourceID sql.NullString
+}
+
+// ReadReplyTargetEdit reads when a message of a chat was last edited, over its parts not deleted: 0 for never.
+func (q *Queries) ReadReplyTargetEdit(ctx context.Context, arg ReadReplyTargetEditParams) (int64, error) {
+	row := q.db.QueryRowContext(ctx, readReplyTargetEdit, arg.ChatID, arg.SourceID)
+	var edited_ts int64
+	err := row.Scan(&edited_ts)
+	return edited_ts, err
 }
 
 const readSendPosition = `-- name: ReadSendPosition :one

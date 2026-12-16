@@ -94,7 +94,11 @@ func (s *Sync) fetchReplies(ctx context.Context, w *replyWindow) error {
 	if err != nil || len(asked) == 0 {
 		return err
 	}
-	answered, err := s.client.ReadSuggestions(ctx, space.Key, w.chatKey, asked)
+	ids := make([]string, len(asked))
+	for i, target := range asked {
+		ids[i] = target.ID
+	}
+	answered, err := s.client.ReadSuggestions(ctx, space.Key, w.chatKey, ids)
 	switch {
 	case connect.CodeOf(err) == connect.CodePermissionDenied:
 		_, err := s.RefreshState(ctx)
