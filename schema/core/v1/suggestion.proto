@@ -34,7 +34,8 @@ message AskRequest {
 message AskResponse {
   // The answer.
   oneof answer {
-    // The options, best first: none when the message changed since the row was drawn, or a change raced the answer.
+    // The options, best first: none when the message was deleted or the user answered it, or a change raced the
+    // answer.
     Options options = 1;
     // The Space has used this period's messages (BI-4, C134), so it answers no Ask until the period ends or the Space
     // is upgraded.
@@ -63,14 +64,4 @@ message AskResponse {
 
   // Unshared is a chat its Space no longer holds.
   message Unshared {}
-}
-
-// ReplyTarget is the message a reply answers, as the reply sheet draws it, and the real reply the source links to it.
-message ReplyTarget {
-  // The message, as the timeline draws it, which updates whenever its timeline row does; its summary is the line the
-  // reply strip quotes.
-  TimelineRow message = 1;
-  // The reply the source links to the message, which the sheet draws as a quote before the options (SU-2); absent when
-  // it has none.
-  optional MessageSummary real_reply = 2;
 }

@@ -129,34 +129,3 @@ sealed interface AskResponse {
         }
     }
 }
-
-// ReplyTarget is the message a reply answers, as the reply sheet draws it, and the real reply the source links to it.
-data class ReplyTarget(
-    // The message, as the timeline draws it, which updates whenever its timeline row does; its summary is the line the
-    // reply strip quotes.
-    val message: TimelineRow,
-    // The reply the source links to the message, which the sheet draws as a quote before the options (SU-2); absent when
-    // it has none.
-    val realReply: MessageSummary? = null,
-) {
-    companion object : ProtoCodec<ReplyTarget> {
-        override fun read(r: ProtoReader): ReplyTarget {
-            var message: TimelineRow? = null
-            var realReply: MessageSummary? = null
-            while (true) {
-                val tag = r.next() ?: break
-                when (tag ushr 3) {
-                    1 -> message = r.message(TimelineRow)
-                    2 -> realReply = r.message(MessageSummary)
-                    else -> r.skip(tag)
-                }
-            }
-            return ReplyTarget(message = required(message, "core.v1.ReplyTarget.message"), realReply = realReply)
-        }
-
-        override fun write(w: ProtoWriter, value: ReplyTarget) {
-            w.message(1, value.message, TimelineRow)
-            value.realReply?.let { w.message(2, it, MessageSummary) }
-        }
-    }
-}

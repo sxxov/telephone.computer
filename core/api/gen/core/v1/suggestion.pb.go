@@ -191,7 +191,8 @@ type isAskResponse_Answer interface {
 }
 
 type AskResponse_Options_ struct {
-	// The options, best first: none when the message changed since the row was drawn, or a change raced the answer.
+	// The options, best first: none when the message was deleted or the user answered it, or a change raced the
+	// answer.
 	Options *AskResponse_Options `protobuf:"bytes,1,opt,name=options,proto3,oneof"`
 }
 
@@ -220,63 +221,6 @@ func (*AskResponse_Unpaid_) isAskResponse_Answer() {}
 
 func (*AskResponse_Unshared_) isAskResponse_Answer() {}
 
-// ReplyTarget is the message a reply answers, as the reply sheet draws it, and the real reply the source links to it.
-type ReplyTarget struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	// The message, as the timeline draws it, which updates whenever its timeline row does; its summary is the line the
-	// reply strip quotes.
-	Message *TimelineRow `protobuf:"bytes,1,opt,name=message,proto3" json:"message,omitempty"`
-	// The reply the source links to the message, which the sheet draws as a quote before the options (SU-2); absent when
-	// it has none.
-	RealReply     *MessageSummary `protobuf:"bytes,2,opt,name=real_reply,json=realReply,proto3,oneof" json:"real_reply,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *ReplyTarget) Reset() {
-	*x = ReplyTarget{}
-	mi := &file_core_v1_suggestion_proto_msgTypes[2]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *ReplyTarget) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*ReplyTarget) ProtoMessage() {}
-
-func (x *ReplyTarget) ProtoReflect() protoreflect.Message {
-	mi := &file_core_v1_suggestion_proto_msgTypes[2]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use ReplyTarget.ProtoReflect.Descriptor instead.
-func (*ReplyTarget) Descriptor() ([]byte, []int) {
-	return file_core_v1_suggestion_proto_rawDescGZIP(), []int{2}
-}
-
-func (x *ReplyTarget) GetMessage() *TimelineRow {
-	if x != nil {
-		return x.Message
-	}
-	return nil
-}
-
-func (x *ReplyTarget) GetRealReply() *MessageSummary {
-	if x != nil {
-		return x.RealReply
-	}
-	return nil
-}
-
 // Options are the options Ask made.
 type AskResponse_Options struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -288,7 +232,7 @@ type AskResponse_Options struct {
 
 func (x *AskResponse_Options) Reset() {
 	*x = AskResponse_Options{}
-	mi := &file_core_v1_suggestion_proto_msgTypes[3]
+	mi := &file_core_v1_suggestion_proto_msgTypes[2]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -300,7 +244,7 @@ func (x *AskResponse_Options) String() string {
 func (*AskResponse_Options) ProtoMessage() {}
 
 func (x *AskResponse_Options) ProtoReflect() protoreflect.Message {
-	mi := &file_core_v1_suggestion_proto_msgTypes[3]
+	mi := &file_core_v1_suggestion_proto_msgTypes[2]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -334,7 +278,7 @@ type AskResponse_MonthSpent struct {
 
 func (x *AskResponse_MonthSpent) Reset() {
 	*x = AskResponse_MonthSpent{}
-	mi := &file_core_v1_suggestion_proto_msgTypes[4]
+	mi := &file_core_v1_suggestion_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -346,7 +290,7 @@ func (x *AskResponse_MonthSpent) String() string {
 func (*AskResponse_MonthSpent) ProtoMessage() {}
 
 func (x *AskResponse_MonthSpent) ProtoReflect() protoreflect.Message {
-	mi := &file_core_v1_suggestion_proto_msgTypes[4]
+	mi := &file_core_v1_suggestion_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -378,7 +322,7 @@ type AskResponse_Unpaid struct {
 
 func (x *AskResponse_Unpaid) Reset() {
 	*x = AskResponse_Unpaid{}
-	mi := &file_core_v1_suggestion_proto_msgTypes[5]
+	mi := &file_core_v1_suggestion_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -390,7 +334,7 @@ func (x *AskResponse_Unpaid) String() string {
 func (*AskResponse_Unpaid) ProtoMessage() {}
 
 func (x *AskResponse_Unpaid) ProtoReflect() protoreflect.Message {
-	mi := &file_core_v1_suggestion_proto_msgTypes[5]
+	mi := &file_core_v1_suggestion_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -415,7 +359,7 @@ type AskResponse_Unshared struct {
 
 func (x *AskResponse_Unshared) Reset() {
 	*x = AskResponse_Unshared{}
-	mi := &file_core_v1_suggestion_proto_msgTypes[6]
+	mi := &file_core_v1_suggestion_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -427,7 +371,7 @@ func (x *AskResponse_Unshared) String() string {
 func (*AskResponse_Unshared) ProtoMessage() {}
 
 func (x *AskResponse_Unshared) ProtoReflect() protoreflect.Message {
-	mi := &file_core_v1_suggestion_proto_msgTypes[6]
+	mi := &file_core_v1_suggestion_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -469,12 +413,7 @@ const file_core_v1_suggestion_proto_rawDesc = "" +
 	"\x06Unpaid\x1a\n" +
 	"\n" +
 	"\bUnsharedB\b\n" +
-	"\x06answer\"\x89\x01\n" +
-	"\vReplyTarget\x12.\n" +
-	"\amessage\x18\x01 \x01(\v2\x14.core.v1.TimelineRowR\amessage\x12;\n" +
-	"\n" +
-	"real_reply\x18\x02 \x01(\v2\x17.core.v1.MessageSummaryH\x00R\trealReply\x88\x01\x01B\r\n" +
-	"\v_real_reply2E\n" +
+	"\x06answer2E\n" +
 	"\x11SuggestionService\x120\n" +
 	"\x03Ask\x12\x13.core.v1.AskRequest\x1a\x14.core.v1.AskResponseB\x8b\x01\n" +
 	"\vcom.core.v1B\x0fSuggestionProtoP\x01Z.telephone.computer/core/api/gen/core/v1;corev1\xa2\x02\x03CXX\xaa\x02\aCore.V1\xca\x02\aCore\\V1\xe2\x02\x13Core\\V1\\GPBMetadata\xea\x02\bCore::V1b\x06proto3"
@@ -491,36 +430,31 @@ func file_core_v1_suggestion_proto_rawDescGZIP() []byte {
 	return file_core_v1_suggestion_proto_rawDescData
 }
 
-var file_core_v1_suggestion_proto_msgTypes = make([]protoimpl.MessageInfo, 7)
+var file_core_v1_suggestion_proto_msgTypes = make([]protoimpl.MessageInfo, 6)
 var file_core_v1_suggestion_proto_goTypes = []any{
 	(*AskRequest)(nil),             // 0: core.v1.AskRequest
 	(*AskResponse)(nil),            // 1: core.v1.AskResponse
-	(*ReplyTarget)(nil),            // 2: core.v1.ReplyTarget
-	(*AskResponse_Options)(nil),    // 3: core.v1.AskResponse.Options
-	(*AskResponse_MonthSpent)(nil), // 4: core.v1.AskResponse.MonthSpent
-	(*AskResponse_Unpaid)(nil),     // 5: core.v1.AskResponse.Unpaid
-	(*AskResponse_Unshared)(nil),   // 6: core.v1.AskResponse.Unshared
-	(*TimelineRow)(nil),            // 7: core.v1.TimelineRow
-	(*MessageSummary)(nil),         // 8: core.v1.MessageSummary
-	(*ReplyOption)(nil),            // 9: core.v1.ReplyOption
-	(*timestamppb.Timestamp)(nil),  // 10: google.protobuf.Timestamp
+	(*AskResponse_Options)(nil),    // 2: core.v1.AskResponse.Options
+	(*AskResponse_MonthSpent)(nil), // 3: core.v1.AskResponse.MonthSpent
+	(*AskResponse_Unpaid)(nil),     // 4: core.v1.AskResponse.Unpaid
+	(*AskResponse_Unshared)(nil),   // 5: core.v1.AskResponse.Unshared
+	(*ReplyOption)(nil),            // 6: core.v1.ReplyOption
+	(*timestamppb.Timestamp)(nil),  // 7: google.protobuf.Timestamp
 }
 var file_core_v1_suggestion_proto_depIdxs = []int32{
-	3,  // 0: core.v1.AskResponse.options:type_name -> core.v1.AskResponse.Options
-	4,  // 1: core.v1.AskResponse.month_spent:type_name -> core.v1.AskResponse.MonthSpent
-	5,  // 2: core.v1.AskResponse.unpaid:type_name -> core.v1.AskResponse.Unpaid
-	6,  // 3: core.v1.AskResponse.unshared:type_name -> core.v1.AskResponse.Unshared
-	7,  // 4: core.v1.ReplyTarget.message:type_name -> core.v1.TimelineRow
-	8,  // 5: core.v1.ReplyTarget.real_reply:type_name -> core.v1.MessageSummary
-	9,  // 6: core.v1.AskResponse.Options.options:type_name -> core.v1.ReplyOption
-	10, // 7: core.v1.AskResponse.MonthSpent.period_ends_at:type_name -> google.protobuf.Timestamp
-	0,  // 8: core.v1.SuggestionService.Ask:input_type -> core.v1.AskRequest
-	1,  // 9: core.v1.SuggestionService.Ask:output_type -> core.v1.AskResponse
-	9,  // [9:10] is the sub-list for method output_type
-	8,  // [8:9] is the sub-list for method input_type
-	8,  // [8:8] is the sub-list for extension type_name
-	8,  // [8:8] is the sub-list for extension extendee
-	0,  // [0:8] is the sub-list for field type_name
+	2, // 0: core.v1.AskResponse.options:type_name -> core.v1.AskResponse.Options
+	3, // 1: core.v1.AskResponse.month_spent:type_name -> core.v1.AskResponse.MonthSpent
+	4, // 2: core.v1.AskResponse.unpaid:type_name -> core.v1.AskResponse.Unpaid
+	5, // 3: core.v1.AskResponse.unshared:type_name -> core.v1.AskResponse.Unshared
+	6, // 4: core.v1.AskResponse.Options.options:type_name -> core.v1.ReplyOption
+	7, // 5: core.v1.AskResponse.MonthSpent.period_ends_at:type_name -> google.protobuf.Timestamp
+	0, // 6: core.v1.SuggestionService.Ask:input_type -> core.v1.AskRequest
+	1, // 7: core.v1.SuggestionService.Ask:output_type -> core.v1.AskResponse
+	7, // [7:8] is the sub-list for method output_type
+	6, // [6:7] is the sub-list for method input_type
+	6, // [6:6] is the sub-list for extension type_name
+	6, // [6:6] is the sub-list for extension extendee
+	0, // [0:6] is the sub-list for field type_name
 }
 
 func init() { file_core_v1_suggestion_proto_init() }
@@ -535,14 +469,13 @@ func file_core_v1_suggestion_proto_init() {
 		(*AskResponse_Unpaid_)(nil),
 		(*AskResponse_Unshared_)(nil),
 	}
-	file_core_v1_suggestion_proto_msgTypes[2].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_core_v1_suggestion_proto_rawDesc), len(file_core_v1_suggestion_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   7,
+			NumMessages:   6,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

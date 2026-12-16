@@ -25,7 +25,8 @@ public struct AskRequest: Hashable, Sendable {
 /// AskResponse is Ask's answer: options, or why none could be asked for. A failure to reach our server, or a refusal
 /// other than these, is the call's error.
 public enum AskResponse: Hashable, Sendable {
-    /// The options, best first: none when the message changed since the row was drawn, or a change raced the answer.
+    /// The options, best first: none when the message was deleted or the user answered it, or a change raced the
+    /// answer.
     case options(Options)
     /// The Space has used this period's messages (BI-4, C134), so it answers no Ask until the period ends or the Space
     /// is upgraded.
@@ -54,21 +55,6 @@ public enum AskResponse: Hashable, Sendable {
         public init(periodEndsAt: Date) {
             self.periodEndsAt = periodEndsAt
         }
-    }
-}
-
-/// ReplyTarget is the message a reply answers, as the reply sheet draws it, and the real reply the source links to it.
-public struct ReplyTarget: Hashable, Sendable {
-    /// The message, as the timeline draws it, which updates whenever its timeline row does; its summary is the line the
-    /// reply strip quotes.
-    public var message: TimelineRow
-    /// The reply the source links to the message, which the sheet draws as a quote before the options (SU-2); absent when
-    /// it has none.
-    public var realReply: MessageSummary?
-
-    public init(message: TimelineRow, realReply: MessageSummary? = nil) {
-        self.message = message
-        self.realReply = realReply
     }
 }
 
@@ -160,25 +146,5 @@ extension AskResponse.MonthSpent: ProtoMessage {
 
     func write(to w: inout ProtoWriter) {
         w.message(1, periodEndsAt)
-    }
-}
-
-extension ReplyTarget: ProtoMessage {
-    init(proto r: inout ProtoReader) throws {
-        var message: TimelineRow? = nil
-        var realReply: MessageSummary? = nil
-        while let tag = try r.next() {
-            switch tag.field {
-            case 1: message = try r.message(TimelineRow.self)
-            case 2: realReply = try r.message(MessageSummary.self)
-            default: try r.skip(tag.wire)
-            }
-        }
-        self.init(message: try required(message, "core.v1.ReplyTarget.message"), realReply: realReply)
-    }
-
-    func write(to w: inout ProtoWriter) {
-        w.message(1, message)
-        if let v = realReply { w.message(2, v) }
     }
 }
