@@ -591,7 +591,8 @@ has `allowBackup="false"` and both backup rule files, held by `BackupRulesTest`.
     needs a wait chosen in Swift. (c) needs the core to branch on the OS and a number measured on a device, so
     it waits for the owner's answer below. Slice 8 logs `backgroundTimeRemaining` at `.background` on the
     owner's iPhone. It also times the expiration handler against `deadlineMargin` for any finite deadline.
-    Owner asked 2026-12-16 whether the iPhone keeps the Outcome's 30 s.
+    Owner asked 2026-12-16 whether the iPhone keeps the Outcome's 30 s. Answered 2026-12-17: it does, through (c),
+    in V2-570.
   - (1) Rule 2's test is the back-to-back shape slice 6 asked for: the in-flight call's answer and the `Foreground`
     event in one main-actor turn, then the hand-off order. A test cannot land a `Foreground` between the adaptor's
     check and its hand-off any more: both run in one synchronous method, so it asserts what the probe asserted, each
