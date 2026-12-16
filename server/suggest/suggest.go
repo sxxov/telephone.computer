@@ -115,8 +115,7 @@ func Find(ctx context.Context, tx *sql.Tx, actor string, k Key) ([]Option, bool,
 // caller can skip it; only if every epoch e read still holds: the target's rev, and the epoch of each such chat, which
 // e must carry; and only if no invalidation of the target or of such a chat is in flight, since the tenant change it
 // guards may not have committed when the epoch was read. It replaces a row of an older generation and leaves a newer
-// one. It reports whether it wrote. An e with no target chat, or an option citing a memory outside e's dependencies,
-// fails the write.
+// one. It reports whether it wrote. An option citing a memory outside e's dependencies fails the write.
 func Put(ctx context.Context, tx *sql.Tx, actor string, e Entry, at time.Time) (bool, error) {
 	db := suggestdb.New(tx)
 	chats := e.listChats()
