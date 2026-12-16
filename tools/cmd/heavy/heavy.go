@@ -7,7 +7,6 @@ import (
 	"io"
 	"os"
 	"slices"
-	"syscall"
 	"time"
 
 	"telephone.computer/tools/internal/command"
@@ -55,7 +54,7 @@ func (j Job) RunInSlot(ctx context.Context, args []string, opts Options) int {
 		waited = true
 		j.say("heavy: %s waits for %s\n", args[0], reason)
 	})
-	if code, ok := checkStopped(ctx); ok {
+	if code, ok := command.ReadStoppedExit(ctx); ok {
 		j.say("heavy: %s %v while it waited\n", args[0], context.Cause(ctx))
 		return code
 	}
@@ -73,7 +72,7 @@ func (j Job) RunInSlot(ctx context.Context, args []string, opts Options) int {
 	}
 	if opts.Simulator != "" {
 		id, err := selectSimulator(ctx, j.Run, opts.Simulator, held.Path)
-		if code, stopped := checkStopped(ctx); stopped {
+		if code, stopped := command.ReadStoppedExit(ctx); stopped {
 			return code
 		}
 		if err != nil {
@@ -86,7 +85,7 @@ func (j Job) RunInSlot(ctx context.Context, args []string, opts Options) int {
 		Stderr: os.Stderr}
 	err = j.Run(ctx, spec, args[0], args[1:]...)
 	var failed *command.Error
-	if code, ok := checkStopped(ctx); ok {
+	if code, ok := command.ReadStoppedExit(ctx); ok {
 		return code
 	}
 	switch {
@@ -98,19 +97,6 @@ func (j Job) RunInSlot(ctx context.Context, args []string, opts Options) int {
 		j.say("heavy: %v\n", err)
 		return 2
 	}
-}
-
-// checkStopped returns the exit code for the signal that stopped heavy, when one did: 128 plus its number, as a shell
-// reports a command a signal ended.
-func checkStopped(ctx context.Context) (int, bool) {
-	var stop command.Stopped
-	if !errors.As(context.Cause(ctx), &stop) {
-		return 0, false
-	}
-	if number, ok := stop.Signal.(syscall.Signal); ok {
-		return 128 + int(number), true
-	}
-	return 1, true
 }
 
 func (j Job) say(format string, args ...any) { _, _ = fmt.Fprintf(j.Out, format, args...) }

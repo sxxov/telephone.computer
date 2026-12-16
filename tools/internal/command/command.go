@@ -16,6 +16,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"syscall"
 )
 
 // Local are the variables git rev-parse --local-env-vars names: the ones that point git at a repository. A test holds
@@ -100,6 +101,19 @@ type Runner func(ctx context.Context, spec Spec, name string, args ...string) er
 type Stopped struct{ Signal os.Signal }
 
 func (s Stopped) Error() string { return "stopped by " + s.Signal.String() }
+
+// ReadStoppedExit returns the exit code for the signal that stopped the process, when ctx ended for a Stopped: 128
+// plus its number, as a shell reports a command a signal ended.
+func ReadStoppedExit(ctx context.Context) (int, bool) {
+	var stop Stopped
+	if !errors.As(context.Cause(ctx), &stop) {
+		return 0, false
+	}
+	if number, ok := stop.Signal.(syscall.Signal); ok {
+		return 128 + int(number), true
+	}
+	return 1, true
+}
 
 // Run runs name with args as spec says, and waits for it. When ctx ends, Run kills the command; when it ended for a
 // Stopped, Run sends the command that signal instead, and waits for it to exit.
