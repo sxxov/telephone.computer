@@ -23,6 +23,7 @@ import (
 	"telephone.computer/server/replica"
 	"telephone.computer/server/store"
 	controldb "telephone.computer/server/store/control/gen"
+	"telephone.computer/server/suggest"
 	"telephone.computer/shared/database"
 	"telephone.computer/shared/harness/sink"
 	"telephone.computer/shared/logging"
@@ -269,4 +270,58 @@ func TestAnErasureQueuedWithItsChatsStillRuns(t *testing.T) {
 			t.Errorf("the erasure queued with chats: queued %v, finished at %d; want finished and gone", queued, finished)
 		}
 	})
+}
+
+// An invalidation of a deleted account's chat that runs after its deletion, as a window run admitted before it and
+// finishing after it does, writes the chat's epoch back; the erasure's last write deletes it again, so the account's
+// ids do not stay in control.db.
+func TestAnErasureDeletesTheEpochsARunWroteAfterTheDeletion(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		log := sink.New(t)
+		f := controlFile.Open(t)
+		s := buildService(f, log)
+		dir := t.TempDir()
+		if err := os.Mkdir(filepath.Join(dir, store.TenantFiles), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		phone, ana := signUp(t, s, f)
+		deleteAnasAccount(t, s, phone, ana, false)
+		var begun suggest.InvalidationInFlight
+		if err := f.Write(t.Context(), func(tx *sql.Tx) (err error) {
+			begun, err = suggest.BeginInvalidation(t.Context(), tx,
+				suggest.Invalidation{Chat: suggest.Chat{Owner: ana, Key: chatKeys[0]}, Memories: true})
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := suggest.FinishInvalidation(t.Context(), f, begun, suggest.Superseded); err != nil {
+			t.Fatal(err)
+		}
+		if n := countEpochs(t, f, ana); n != 1 {
+			t.Fatalf("the run after the deletion left %d epochs of the account; want the one it wrote back", n)
+		}
+		copies := replica.New(config.Replica{Dir: t.TempDir()}, dir, logging.New(log))
+		ticker := buildEraser(t, f, store.NewTenants(dir), copies, false, logging.New(log))
+		if err := ticker.Tick(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		if _, queued, finished := readErasure(t, f, ana); queued || finished == 0 {
+			t.Fatalf("the erasure: queued %v, finished at %d; want finished and gone", queued, finished)
+		}
+		if n := countEpochs(t, f, ana); n != 0 {
+			t.Errorf("the finished erasure left %d epochs of the account; want none", n)
+		}
+	})
+}
+
+// countEpochs counts the chat epochs of user's chats in f.
+func countEpochs(t *testing.T, f *database.File, user string) int {
+	var n int
+	if err := f.Read(t.Context(), func(tx *sql.Tx) error {
+		return tx.QueryRowContext(t.Context(), "SELECT count(*) FROM chat_epochs WHERE owner_id = ?", user).Scan(&n)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	return n
 }

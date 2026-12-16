@@ -10,6 +10,7 @@ import (
 	serverv1 "telephone.computer/server/gen/server/v1"
 	"telephone.computer/server/store"
 	controldb "telephone.computer/server/store/control/gen"
+	"telephone.computer/server/suggest"
 	"telephone.computer/shared/database"
 )
 
@@ -70,7 +71,10 @@ func NewErasure(control *database.File, tenants *store.Tenants, erase store.Eras
 // owned; it also deleted the reply options and chat epochs of the account's chats (suggest.ForgetOwner). Then the
 // tenant file: closed to every holder, waiting closeWait at most, so nothing recreates it, then erased though its
 // account has gone. Any error is not done, Close's or erase's context's end among them, and keeps the row to retry.
-// The last step marks the deletion finished, and the ticker deletes the row after it.
+// The last step, one erasing write, marks the deletion finished and runs suggest.ForgetOwner again: a window run
+// admitted before the deletion may invalidate its chat after it, writing the chat's epoch back, and Close has waited
+// for every such holder, so nothing writes one again. A WAL left untruncated keeps the row to retry. The ticker
+// deletes the row after it.
 func (e *Erasure) Run(ctx context.Context, _ string, payload []byte) error {
 	var erasure serverv1.Erasure
 	if err := proto.Unmarshal(payload, &erasure); err != nil {
@@ -85,7 +89,10 @@ func (e *Erasure) Run(ctx context.Context, _ string, payload []byte) error {
 	if err := e.erase(ctx, user); err != nil {
 		return err
 	}
-	return e.control.Write(ctx, func(tx *sql.Tx) error {
+	return e.control.Erase(ctx, func(tx *sql.Tx) error {
+		if err := suggest.ForgetOwner(ctx, tx, user); err != nil {
+			return err
+		}
 		return controldb.New(tx).FinishDeletion(ctx, controldb.FinishDeletionParams{
 			UserID: user, FinishedAt: time.Now().UnixMilli(),
 		})

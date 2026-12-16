@@ -1173,7 +1173,9 @@ yet" from "no reply needed" (SU-6, S11).
      on any chat of the user's, as the asker's or as a memory's, and the user's chat epochs, in one transaction, then
      truncates the WAL;
   2. answers once a copy of `control.db` holding that transaction has landed in the bucket (§7.2);
-  3. queues a `deferred`, resumable erasure of the tenant file alone.
+  3. queues a `deferred`, resumable erasure: the tenant file, then one last write that marks the deletion finished and
+     deletes the user's cache rows and chat epochs again, which a window run admitted before the deletion may have
+     written back.
 
   One function erases a tenant file, for these steps and for the boot: holding the replica's lock on its key, it
   removes the bucket's copy, then the file and its WAL, so a file still present means its erasure is unfinished. Every
