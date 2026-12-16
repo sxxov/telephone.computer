@@ -4,7 +4,9 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"log/slog"
 	"slices"
+	"sync"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -17,6 +19,7 @@ import (
 	"telephone.computer/server/harness/handler"
 	"telephone.computer/server/identity/session"
 	"telephone.computer/server/push"
+	"telephone.computer/server/store"
 	controldb "telephone.computer/server/store/control/gen"
 	"telephone.computer/server/suggest"
 	"telephone.computer/shared/database"
@@ -471,4 +474,51 @@ func TestDeletingAnAccountDeletesTheReplyOptionsOfItsChats(t *testing.T) {
 			}
 		})
 	}
+}
+
+// A deletion whose WAL a reader holds past the busy timeout, so that it is not truncated, still waits for the bucket
+// to hold it before it answers Unavailable: its retry is refused as signed out and never waits, so a lost host would
+// otherwise restore the account. It logs NotScrubbed with the error's class alone, and the deletion stands.
+func TestADeletionThatCannotTruncateTheWALStillWaitsForTheBucket(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		log := sink.New(t)
+		f := controlFile.Open(t)
+		ctx := t.Context()
+		var landing bucket.Landing
+		s := buildServiceWaitingOn(f, log, landing.Wait, push.Gateways{})
+		phone, err := signIn(ctx, s, "ana", 1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		ana, err := findUser(ctx, s, phone)
+		if err != nil {
+			t.Fatal(err)
+		}
+		reading, release := make(chan struct{}), make(chan struct{})
+		var reader sync.WaitGroup
+		reader.Go(func() {
+			if err := f.Read(ctx, func(tx *sql.Tx) error {
+				var n int
+				err := tx.QueryRowContext(ctx, "SELECT count(*) FROM users").Scan(&n) // its snapshot
+				close(reading)
+				<-release
+				return err
+			}); err != nil {
+				t.Error(err)
+			}
+		})
+		<-reading
+		if err := deleteAccount(ctx, s, phone, "ana", 2); connect.CodeOf(err) != connect.CodeUnavailable ||
+			!errors.Is(err, store.ErrNotScrubbed) || landing.CountCalls() != 1 {
+			t.Errorf("DeleteAccount with a reader on the WAL = %v after %d waits for the bucket; want Unavailable, %v, "+
+				"after one", err, landing.CountCalls(), store.ErrNotScrubbed)
+		}
+		<-log.Watch(sink.FormatLine(slog.LevelError, store.NotScrubbed) + `,"err_class"`)
+		close(release)
+		reader.Wait()
+		if n, err := countHeld(f, ana); err != nil || n != 0 {
+			t.Errorf("control.db holds %d rows of the account (%v); want the deletion to stand", n, err)
+		}
+	})
 }
