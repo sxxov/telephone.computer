@@ -62,4 +62,8 @@ const (
 	// TakenFile is the name a send's staged file goes under once the send takes it (core/bridge's takeStaged): the
 	// digest of the send's command id, which a network may write in any characters.
 	TakenFile Domain = "taken_file.v1"
+	// AskWords is what a member asked of a reply in their own words (server/ingest's HashAsk), as an Ask's single-flight
+	// joins a retry by it, in memory alone. It is content: an unkeyed SHA-256, which hashing likely words ("yes")
+	// reverses, so it never reaches a log, an error, a metric or a disk.
+	AskWords Domain = "ask_words.v1"
 )

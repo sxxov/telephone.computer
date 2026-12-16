@@ -11,8 +11,15 @@
 //
 // The answer runs detached from the call, with its own deadline, single-flight on the Space, the canonical target and
 // its rev, so a retry or another member's call joins the run in flight. Each caller then answers what the cache answers
-// it, so an answer a change raced leaves the server as none. Content stays in shared/sensitive types and reaches no log,
-// error or metric: a refused write logs one constant line, and a failed answer its error's class.
+// it, so an answer a change raced leaves the server as none.
+//
+// Ask takes the same three steps with the asker's words set (C104), but its options are the asker's alone: it never
+// reads or writes the cache. Its end is one control transaction that runs the write's check (suggest.CheckEntry) over
+// what the answer read and showed, and answers no options when it fails. It runs detached too, single-flight on the
+// asker, the target and its rev, and a digest of the words, so only the asker's retry of the same words joins it.
+//
+// Content stays in shared/sensitive types and reaches no log, error or metric, nor do the words' digest or a query: a
+// refused write or a failed check logs one constant line, and a failed answer its error's class.
 package reply
 
 import (
@@ -32,8 +39,10 @@ const (
 	// NotKept is an answer whose options a change raced, so the cache refused them: logged at Info, so the stand and
 	// production show how often a write is refused.
 	NotKept = "a generation's options were not kept"
-	// NotGenerated is an answer that failed before its write, logged at Warn with the error's class alone.
+	// NotGenerated is an answer that failed before its end, logged at Warn with the error's class alone.
 	NotGenerated = "a generation failed"
+	// NotAnswered is an Ask whose check a change raced, so it answered no options: logged at Info, as NotKept is.
+	NotAnswered = "an ask's options were not answered"
 )
 
 // Service serves SuggestionService: the cache in control.db, the Space's memories through Space search, and the model
@@ -46,6 +55,8 @@ type Service struct {
 
 	// generations are the generations in flight, which every member's call for a target joins.
 	generations flights[generateFlightKey, struct{}]
+	// asks are the Asks in flight, which only the asker's retry of the same words joins, each answering its options.
+	asks flights[askFlightKey, []suggest.Option]
 }
 
 // New returns the Service over control and the tenant files, writing options through models and logging to logger.

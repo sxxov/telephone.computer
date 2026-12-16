@@ -228,6 +228,14 @@ func unassignBens(t *testing.T, r room) {
 	}
 }
 
+// unassignAnas has Ana unassign her copy of the group, the one she asks from.
+func unassignAnas(t *testing.T, r room) {
+	if _, err := r.ana.spaces.Unassign(t.Context(), &apiv1.SpaceServiceUnassignRequest{SpaceId: space,
+		Chats: &apiv1.Chats{Keys: []string{r.ana.chat}}}); err != nil {
+		t.Error(err)
+	}
+}
+
 // deleteBens has Ben delete his memory.
 func deleteBens(t *testing.T, r room) {
 	if _, err := r.ben.memories.Delete(t.Context(), &apiv1.MemoryServiceDeleteRequest{Id: r.memory}); err != nil {
@@ -328,12 +336,7 @@ func TestAChangeBetweenTwoSearchesLeavesNoOptions(t *testing.T) {
 func TestAnAnswerOfNoMemoryDependsOnTheAskersChat(t *testing.T) {
 	t.Parallel()
 	for name, change := range map[string]trigger{
-		"an unassign of the asker's chat": func(t *testing.T, r room) {
-			if _, err := r.ana.spaces.Unassign(t.Context(), &apiv1.SpaceServiceUnassignRequest{SpaceId: space,
-				Chats: &apiv1.Chats{Keys: []string{r.ana.chat}}}); err != nil {
-				t.Error(err)
-			}
-		},
+		"an unassign of the asker's chat": unassignAnas,
 		"a delete of a message the answer read": func(t *testing.T, r room) {
 			if _, err := r.ana.chats.DeleteSource(t.Context(), &apiv1.DeleteSourceRequest{ChatKey: r.ana.chat,
 				MessageIds: []string{before}}); err != nil {

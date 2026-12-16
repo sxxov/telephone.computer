@@ -51,6 +51,7 @@ places:
   # (tools/lint/sensitive), whose bodies hand it only to other packages' functions: server/llm's functions that
   # write a request's body, whose output holds the content it was given; server/ingest's MatchMemories, Space search's
   # one MATCH step, which binds a target's words into one tenant query and returns only its rows and a wrapped error;
+  # server/ingest's HashAsk, which turns Ask's words into the digest an Ask's single-flight joins a retry by in memory;
   # and the one function per secret that uses it: the API key into a request's header, the bucket's key into the
   # storage client's signer, an ID token (a sign-in's or a Pub/Sub push's) and the development key into the token's
   # decoding, a sign-in's nonce into its digest, an invite link's token into the digest control.db finds the link by,
@@ -63,6 +64,7 @@ places:
     - server/llm.encodeForm
     - server/llm.authorize
     - server/ingest.MatchMemories
+    - server/ingest.HashAsk
     - server/replica.wrapCredentials
     - server/identity/oidc.verify
     - (server/identity/oidc.provider).decode

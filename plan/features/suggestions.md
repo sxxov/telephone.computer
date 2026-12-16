@@ -800,7 +800,8 @@ There is no conversation screen, so nothing draws them with data (`conversation`
     `RememberRequest` does. `memory_ids` items are bounded as UUIDs, as `Memory.id` is.
   - The service is mounted as `unserved` in `server/services`, because the mount tests require every schema service;
     slice 9 replaces that line. Replaced (server-engineer, 2026-12-15): `server/reply` serves `Get` and `Generate`, and
-    `Ask` refuses as Unimplemented until slice 10.
+    `Ask` refuses as Unimplemented until slice 10. Replaced (server-engineer, 2026-12-16): `server/reply` serves `Ask`
+    too.
 
 Owner: Which flagged messages get options when they come into view? (a) Every one, as SU-1 and SU-2 read; a generation costs about 82 micro-USD at v1's baseline, once per target and Space, and again whenever its options go stale. (b) Only a chat's newest 3 flagged messages, or those under 24 hours old; older ones draw as plain bubbles. Undoing either is one constant in the core. Meanwhile (a), with at most 2 generations in flight per chat and the cost per suggestion recorded.
   Ruled (owner, 2026-12-07): (a), every one, as built (2 in flight per chat).
@@ -1271,6 +1272,15 @@ reason under it. The numbers are names other files cite, so they never change; t
     - Done when a flow test shows Ask's options reaching only the asker, with no cache row and no log of the words,
       and an unassign between two of Ask's searches answering no option.
     - Needs slice 9.
+    - Built (memory-ai-engineer, 2026-12-16), three choices the line left open:
+      - The single-flight key is Generate's (Space, canonical target, rev) plus the asker and the words' digest, so the
+        same words for another message, or after the target changed, start another answer. The digest is
+        `ingest.HashAsk` (domain `ask_words.v1`), the content path's, listed in `lint.yml`'s encoders as an invite
+        link's token's is: it lives only as a map key.
+      - An answer that fails before its end answers no options and logs `NotGenerated` with the error's class, as
+        Generate's does, rather than an error to the asker.
+      - Words of white space alone pass the wire's `min_len` and `WriteOptions` reads them as no ask, so they answer a
+        plain generation's options, to the asker alone and never kept. Unchanged.
 11. **Live windows generate their options.** **V2-383**, server-engineer. High.
     - For `WINDOW_KIND_LIVE` only: after `run` has released the chat's lane and `endAdmit` has answered, for each new
       flag, if `suggest.Find` misses for All's Space (the paid Space the chat was first assigned to, as authz names

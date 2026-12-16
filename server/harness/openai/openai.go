@@ -1,6 +1,6 @@
 // Package openai is OpenAI's models as the memory pipeline's tests meet them: the exchanges a strict stub answers one
-// window's run with, and one generation of reply options with (server/ingest's calls, through server/llm), in the
-// shapes shared/harness/stub builds from the API's reference. Only tests import it.
+// window's run with, and one generation of reply options, or one Ask's, with (server/ingest's calls, through
+// server/llm), in the shapes shared/harness/stub builds from the API's reference. Only tests import it.
 package openai
 
 import (
@@ -121,12 +121,16 @@ type replyCall struct {
 	} `json:"tools"`
 }
 
-// expectReplyCall is the exchange of a generate_suggestion call carrying results search results, answered by answer.
-// It takes no other task's call, since only that task offers or replays search_memories.
-func expectReplyCall(results int, answer stub.Response) stub.Exchange {
+// expectReplyCall is the exchange of a generate_suggestion call carrying results search results, and asked for words
+// unless they are empty, answered by answer. It takes no other task's call, since only that task offers or replays
+// search_memories.
+func expectReplyCall(results int, words string, answer stub.Response) stub.Exchange {
 	return stub.Expect(http.MethodPost, stub.OpenAIResponsesURL, func(_ http.Header, body []byte) error {
 		if !bytes.Contains(body, []byte("search_memories")) {
 			return errors.New("another task")
+		}
+		if !bytes.Contains(body, []byte(words)) {
+			return errors.New("a generation's call not asked for the Ask's words")
 		}
 		var c replyCall
 		if err := json.Unmarshal(body, &c); err != nil {
@@ -149,6 +153,12 @@ func expectReplyCall(results int, answer stub.Response) stub.Exchange {
 // one search for query: that call, and the embedding of query.
 func AnswerSearch(t testing.TB, results int, query string) []stub.Exchange {
 	t.Helper()
+	return AnswerAskSearch(t, results, "", query)
+}
+
+// AnswerAskSearch is AnswerSearch for an Ask's call, asked for words.
+func AnswerAskSearch(t testing.TB, results int, words, query string) []stub.Exchange {
+	t.Helper()
 	arguments, err := json.Marshal(map[string]string{"query": query})
 	if err != nil {
 		t.Fatal(err)
@@ -167,12 +177,18 @@ func AnswerSearch(t testing.TB, results int, query string) []stub.Exchange {
 		}
 		return nil
 	}, stub.AnswerOpenAIEmbeddings(t, EmbeddingModel, 1, llm.EmbedDims))
-	return []stub.Exchange{expectReplyCall(results, search), embed}
+	return []stub.Exchange{expectReplyCall(results, words, search), embed}
 }
 
 // AnswerOptions returns the exchange of a generation's call carrying results search results, which the model answers
 // with options.
 func AnswerOptions(t testing.TB, results int, options ...ReplyOption) stub.Exchange {
+	t.Helper()
+	return AnswerAskOptions(t, results, "", options...)
+}
+
+// AnswerAskOptions is AnswerOptions for an Ask's call, asked for words.
+func AnswerAskOptions(t testing.TB, results int, words string, options ...ReplyOption) stub.Exchange {
 	t.Helper()
 	for i := range options {
 		if options[i].Memories == nil {
@@ -183,7 +199,7 @@ func AnswerOptions(t testing.TB, results int, options ...ReplyOption) stub.Excha
 	if err != nil {
 		t.Fatal(err)
 	}
-	return expectReplyCall(results, stub.AnswerOpenAI(t, ReasoningModel, string(answer)))
+	return expectReplyCall(results, words, stub.AnswerOpenAI(t, ReasoningModel, string(answer)))
 }
 
 // AnswerReplyOptions returns what the model is asked for one generation that searches once for query and answers with
@@ -191,4 +207,10 @@ func AnswerOptions(t testing.TB, results int, options ...ReplyOption) stub.Excha
 func AnswerReplyOptions(t testing.TB, query string, options ...ReplyOption) []stub.Exchange {
 	t.Helper()
 	return append(AnswerSearch(t, 0, query), AnswerOptions(t, 1, options...))
+}
+
+// AnswerAskReplyOptions is AnswerReplyOptions for an Ask, each of whose calls is asked for words.
+func AnswerAskReplyOptions(t testing.TB, words, query string, options ...ReplyOption) []stub.Exchange {
+	t.Helper()
+	return append(AnswerAskSearch(t, 0, words, query), AnswerAskOptions(t, 1, words, options...))
 }
