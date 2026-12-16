@@ -31,16 +31,11 @@ func TestTheReleaseBindHoldsNoPlayerOrRecordingAndTheReplayBindDoes(t *testing.T
 	for _, goos := range targets {
 		t.Run(goos, func(t *testing.T) {
 			t.Parallel()
-			for _, pkg := range listDependencies(t, goos, tags) {
-				if scope.IsUnder(pkg.PkgPath, scope.Replay) || scope.IsUnder(pkg.PkgPath, scope.Harness...) {
-					t.Errorf("the release bind for %s depends on %s", goos, pkg.PkgPath)
-				}
-				for _, file := range listTestdataFiles(pkg) {
-					t.Errorf("the release bind for %s embeds %s, in %s", goos, file, pkg.PkgPath)
-				}
+			for _, finding := range checkReleaseBind(listDependencies(t, "", goos, tags)) {
+				t.Errorf("the release bind for %s %s", goos, finding)
 			}
 			player := scope.Replay + "/player"
-			replayed := listDependencies(t, goos, append(slices.Clone(tags), scope.ReplayTag))
+			replayed := listDependencies(t, "", goos, append(slices.Clone(tags), scope.ReplayTag))
 			if !slices.ContainsFunc(replayed, func(pkg *packages.Package) bool { return pkg.PkgPath == player }) {
 				t.Errorf("the replay bind for %s does not depend on %s, so this test loads no bind", goos, player)
 			}
@@ -51,6 +46,68 @@ func TestTheReleaseBindHoldsNoPlayerOrRecordingAndTheReplayBindDoes(t *testing.T
 			}
 		})
 	}
+}
+
+// A release bind that depends on a package of core/replay, or embeds a file of a testdata folder, is refused; one that
+// does neither is not. Each bind is a module of its own, named as the repository's, so the packages it names are
+// where the check looks.
+func TestAReleaseBindThatHoldsThePlayerOrACaseIsRefused(t *testing.T) {
+	t.Parallel()
+	for name, test := range map[string]struct {
+		files map[string]string
+		want  []string
+	}{
+		"a bind that imports the player": {
+			files: map[string]string{
+				"core/api/api.go":              "package api\n\nimport _ \"telephone.computer/core/replay/player\"\n",
+				"core/replay/player/player.go": "package player\n",
+			},
+			want: []string{"depends on telephone.computer/core/replay/player"},
+		},
+		"a bind that embeds a case": {
+			files: map[string]string{
+				"core/api/api.go":              "package api\n\nimport _ \"embed\"\n\n//go:embed testdata/case.jsonl\nvar recording []byte\n",
+				"core/api/testdata/case.jsonl": "{}\n",
+			},
+			want: []string{"embeds testdata/case.jsonl, in telephone.computer/core/api"},
+		},
+		"a bind that holds neither": {
+			files: map[string]string{"core/api/api.go": "package api\n"},
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			dir := t.TempDir()
+			test.files["go.mod"] = "module " + scope.Root + "\n\ngo 1.26\n"
+			for file, content := range test.files {
+				path := filepath.Join(dir, filepath.FromSlash(file))
+				if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if got := checkReleaseBind(listDependencies(t, dir, "ios", nil)); !slices.Equal(got, test.want) {
+				t.Errorf("the check found %q; want %q", got, test.want)
+			}
+		})
+	}
+}
+
+// checkReleaseBind returns what a release bind, the packages it depends on, must not hold: a package of core/replay or
+// core/harness, and a file embedded from a testdata folder.
+func checkReleaseBind(dependencies []*packages.Package) []string {
+	var findings []string
+	for _, pkg := range dependencies {
+		if scope.IsUnder(pkg.PkgPath, scope.Replay) || scope.IsUnder(pkg.PkgPath, scope.Harness...) {
+			findings = append(findings, "depends on "+pkg.PkgPath)
+		}
+		for _, file := range listTestdataFiles(pkg) {
+			findings = append(findings, "embeds "+file+", in "+pkg.PkgPath)
+		}
+	}
+	return findings
 }
 
 // readBindTags returns the build tags GOFLAGS sets, which the binds pass gomobile as the checks' builds pass go.
@@ -75,11 +132,12 @@ func listTestdataFiles(pkg *packages.Package) []string {
 	return files
 }
 
-// listDependencies returns every package the bind depends on, itself included, built for goos on arm64 with cgo, as
-// gomobile builds it, and tags.
-func listDependencies(t *testing.T, goos string, tags []string) []*packages.Package {
+// listDependencies returns every package the bind in the module at dir ("" for the repository's) depends on, itself
+// included, built for goos on arm64 with cgo, as gomobile builds it, and tags.
+func listDependencies(t *testing.T, dir, goos string, tags []string) []*packages.Package {
 	config := &packages.Config{
 		Mode:       packages.NeedName | packages.NeedImports | packages.NeedDeps | packages.NeedEmbedFiles,
+		Dir:        dir,
 		Env:        append(os.Environ(), "GOOS="+goos, "GOARCH=arm64", "CGO_ENABLED=1", "GOFLAGS=-trimpath"),
 		BuildFlags: []string{"-tags=" + strings.Join(tags, ",")},
 	}
