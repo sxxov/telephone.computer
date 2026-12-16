@@ -895,6 +895,24 @@ func (q *Queries) HoldsMessage(ctx context.Context, arg HoldsMessageParams) (boo
 	return exists, err
 }
 
+const holdsReplyOptions = `-- name: HoldsReplyOptions :one
+SELECT EXISTS (SELECT 1 FROM reply_options WHERE chat_id = ?1 AND message_id = ?2)
+`
+
+type HoldsReplyOptionsParams struct {
+	ChatID    int64
+	MessageID string
+}
+
+// HoldsReplyOptions reports whether any Space holds options for a message of a chat: a write that changes the message,
+// and so drops them by its trigger, reads it first to know it must erase.
+func (q *Queries) HoldsReplyOptions(ctx context.Context, arg HoldsReplyOptionsParams) (bool, error) {
+	row := q.db.QueryRowContext(ctx, holdsReplyOptions, arg.ChatID, arg.MessageID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const holdsReplyTarget = `-- name: HoldsReplyTarget :one
 SELECT EXISTS (
   SELECT 1 FROM message AS m WHERE m.chat_id = ?1 AND m.source_id = ?2 AND NOT m.deleted

@@ -97,7 +97,7 @@ func (s *Sync) RefreshState(ctx context.Context) (AssignedState, error) {
 	// Another user's state replaces the last one's, whose Spaces' names are the last user's words, and a state that
 	// unlists a chat drops options that may echo other members' memories: either erases, as forget does, so the WAL
 	// keeps none of them. Whether it drops any is known only inside the write, which a Get's answer may have changed.
-	return a, s.store.WriteOrErase(ctx, func(q *coredb.Queries) (erased bool, err error) {
+	return a, s.store.WriteOrErase(ctx, func(q *coredb.Queries) (bool, error) {
 		// endSession moves the session on before its forget, which this write commits before or reads after.
 		if s.session.Load() != session {
 			return false, errSessionEnded

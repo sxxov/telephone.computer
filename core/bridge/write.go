@@ -19,7 +19,7 @@ var errNoChat = errors.New("no such chat")
 // the edits it makes itself, such as a late decrypt or a media retry, so that no client draws "Edited" for them.
 func writePartEdit(ctx context.Context, q *coredb.Queries, target eventIDRef, c *event.MessageEventContent,
 	raw map[string]any, editedMs int64,
-) error {
+) (dropped bool, err error) {
 	unrendered, _ := raw["com.beeper.dont_render_edited"].(bool)
 	if c.NewContent != nil {
 		c = c.NewContent
@@ -27,13 +27,19 @@ func writePartEdit(ctx context.Context, q *coredb.Queries, target eventIDRef, c 
 	}
 	body, err := buildContent(c, raw)
 	if err != nil {
-		return err
+		return false, err
 	}
 	if unrendered {
-		return q.RewritePart(ctx, coredb.RewritePartParams{ChatID: target.chat, SourceID: formatSourceID(target.message),
-			Part: target.part, Text: body.text, Markup: body.markup, MediaJson: body.media, Kind: body.kind})
+		return false, q.RewritePart(ctx, coredb.RewritePartParams{ChatID: target.chat,
+			SourceID: formatSourceID(target.message), Part: target.part, Text: body.text, Markup: body.markup,
+			MediaJson: body.media, Kind: body.kind})
 	}
-	return q.EditPart(ctx, coredb.EditPartParams{ChatID: target.chat, SourceID: formatSourceID(target.message),
+	// The sender's edit drops the options held for the message (reply_options_edit), which the write then erases.
+	dropped, err = holdsReplyOptions(ctx, q, target.chat, string(target.message))
+	if err != nil {
+		return false, err
+	}
+	return dropped, q.EditPart(ctx, coredb.EditPartParams{ChatID: target.chat, SourceID: formatSourceID(target.message),
 		Part: target.part, Text: body.text, Markup: body.markup, MediaJson: body.media, EditedTs: editedMs,
 		Kind: body.kind})
 }
@@ -178,6 +184,9 @@ type arrivalWrite struct {
 	// own is the newest part written that the user sent, if any, and ownTs its sort time.
 	own   *database.Message
 	ownTs int64
+	// dropped is whether a part written was the user's reply to a message that held options, which its insert dropped
+	// (reply_options_reply), so the write must erase.
+	dropped bool
 }
 
 // startArrivalWrite starts a write of parts to a chat, which must exist: a part for a chat whose row is gone has
@@ -219,6 +228,11 @@ func (a *arrivalWrite) insert(ctx context.Context, q *coredb.Queries, meta *data
 	status := corev1.MessageStatus_MESSAGE_STATUS_DELIVERED
 	if fromMe {
 		status = corev1.MessageStatus_MESSAGE_STATUS_SENT
+		held, err := holdsReplyOptions(ctx, q, a.chat, string(meta.ReplyTo.MessageID))
+		if err != nil {
+			return 0, err
+		}
+		a.dropped = a.dropped || held
 	}
 	rowid, err := q.InsertMessage(ctx, coredb.InsertMessageParams{ChatID: a.chat, SourceID: formatSourceID(meta.ID),
 		Part: string(meta.PartID), SortTs: meta.Timestamp.UnixMilli(), Sender: string(meta.SenderID), FromMe: fromMe,

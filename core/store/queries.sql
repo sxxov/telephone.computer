@@ -952,6 +952,11 @@ ON CONFLICT (chat_id, message_id, space_id) DO UPDATE SET options = excluded.opt
 -- name: DropReplyOptions :execrows
 DELETE FROM reply_options WHERE chat_id = @chat_id AND message_id = @message_id AND space_id = @space_id;
 
+-- HoldsReplyOptions reports whether any Space holds options for a message of a chat: a write that changes the message,
+-- and so drops them by its trigger, reads it first to know it must erase.
+-- name: HoldsReplyOptions :one
+SELECT EXISTS (SELECT 1 FROM reply_options WHERE chat_id = @chat_id AND message_id = @message_id);
+
 -- ReadReplyOptions reads a Space's options for one message of a chat.
 -- name: ReadReplyOptions :one
 SELECT options FROM reply_options WHERE chat_id = @chat_id AND message_id = @message_id AND space_id = @space_id;

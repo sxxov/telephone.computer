@@ -55,13 +55,13 @@ func (i *intent) SendMessage(ctx context.Context, room id.RoomID, evtType event.
 		extra = &bridgev2.MatrixSendExtra{}
 	}
 	evtID := generateUnkeyedEventID()
-	write := i.c.write
-	if _, ok := content.Parsed.(*event.RedactionEventContent); ok {
-		write = i.c.erase
-	}
-	err := write(ctx, "send message", func(q *coredb.Queries) error {
+	// dropped is whether the change deletes content: a redaction always, an edit or the user's reply when the
+	// message held options its trigger drops. The write erases then (writeOrErase).
+	var dropped bool
+	change := func(q *coredb.Queries) error {
 		switch parsed := content.Parsed.(type) {
 		case *event.RedactionEventContent:
+			dropped = true
 			if target, ok := parseEventID(parsed.Redacts); ok && target.chat == chat {
 				return writeRedaction(ctx, q, target, parsed, content.Raw)
 			}
@@ -82,7 +82,9 @@ func (i *intent) SendMessage(ctx context.Context, room id.RoomID, evtType event.
 				}
 				// An edit is no row of its own; its event id is the edited part's.
 				evtID = rel.EventID
-				return writePartEdit(ctx, q, target, parsed, content.Raw, extra.Timestamp.UnixMilli())
+				var err error
+				dropped, err = writePartEdit(ctx, q, target, parsed, content.Raw, extra.Timestamp.UnixMilli())
+				return err
 			}
 			meta := extra.MessageMeta
 			if meta == nil {
@@ -98,6 +100,7 @@ func (i *intent) SendMessage(ctx context.Context, room id.RoomID, evtType event.
 				return err
 			}
 			written, err := arrived.insert(ctx, q, meta, parsed, content.Raw, i.user)
+			dropped = arrived.dropped
 			if err != nil {
 				return err
 			}
@@ -114,6 +117,11 @@ func (i *intent) SendMessage(ctx context.Context, room id.RoomID, evtType event.
 			evtID = formatPartEventID(chat, meta.ID, meta.PartID)
 		}
 		return nil
+	}
+	err := i.c.writeOrErase(ctx, "send message", func(q *coredb.Queries) (bool, error) {
+		dropped = false
+		err := change(q)
+		return dropped, err
 	})
 	if err != nil {
 		return nil, err

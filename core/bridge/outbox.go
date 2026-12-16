@@ -130,33 +130,37 @@ func (c *Connector) SendViaOutbox(ctx context.Context, chat int64, text OutboxTe
 	var status corev1.MessageStatus
 	c.workers.Lock()
 	defer c.workers.Unlock()
-	if err := c.write(ctx, "send", func(q *coredb.Queries) error {
+	// The reply drops the options held for the message it answers (reply_options_reply), so the write erases then.
+	if err := c.writeOrErase(ctx, "send", func(q *coredb.Queries) (dropped bool, err error) {
 		sender, err := q.FindOwnSender(ctx, chat)
 		if err != nil && !errors.Is(err, sql.ErrNoRows) {
-			return err
+			return false, err
 		}
 		if status, login, err = c.decideOutboxClaimState(ctx, q, chat); err != nil {
-			return err
+			return false, err
+		}
+		if dropped, err = holdsReplyOptions(ctx, q, chat, text.ReplyTo.Message); err != nil {
+			return false, err
 		}
 		rowid, err = q.InsertMessage(ctx, coredb.InsertMessageParams{ChatID: chat, SortTs: text.At.UnixMilli(),
 			Sender: sender, FromMe: true, Text: body.text, MediaJson: body.media, ReplyTo: text.ReplyTo.Message,
 			ReplyToPart: formatReplyPartID(replyPart), Status: status,
 			CommandID: sql.NullString{String: string(sendID), Valid: true}, Kind: body.kind})
 		if err != nil {
-			return err
+			return false, err
 		}
 		at, err := q.ReadSendPosition(ctx, rowid)
 		if err != nil {
-			return err
+			return false, err
 		}
 		if err := writeOwnPart(ctx, q, chat, at.SortTs, at.Seq); err != nil {
-			return err
+			return false, err
 		}
 		// The sent text leaves the composer's draft in the commit that makes it a row, so no observer sees it as both.
 		if err := q.DeleteDraft(ctx, chat); err != nil {
-			return err
+			return false, err
 		}
-		return q.ClaimSend(ctx, coredb.ClaimSendParams{CommandID: string(sendID), ChatID: chat,
+		return dropped, q.ClaimSend(ctx, coredb.ClaimSendParams{CommandID: string(sendID), ChatID: chat,
 			MessageRowid: sql.NullInt64{Int64: rowid, Valid: true}, Kind: corev1.CommandKind_COMMAND_KIND_SEND,
 			State: status})
 	}); err != nil {

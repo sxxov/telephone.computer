@@ -373,48 +373,58 @@ func (c *Connector) BatchSend(ctx context.Context, room id.RoomID, req *mautrix.
 		return nil, fmt.Errorf("batch send: %d events with %d extras", len(req.Events), len(extras))
 	}
 	ids := make([]id.EventID, len(req.Events))
-	err := c.write(ctx, "batch send", func(q *coredb.Queries) error {
+	err := c.writeOrErase(ctx, "batch send", func(q *coredb.Queries) (bool, error) {
 		arrived, err := startArrivalWrite(ctx, q, chat)
 		if err != nil {
-			return err
+			return false, err
 		}
-		var last *database.Message
-		for i, evt := range req.Events {
-			ids[i] = evt.ID
-			extra := extras[i]
-			switch {
-			case extra.MessageMeta != nil:
-				content, ok := evt.Content.Parsed.(*event.MessageEventContent)
-				if !ok || !isTimelineType(evt.Type) {
-					continue
-				}
-				if _, err := arrived.insert(ctx, q, extra.MessageMeta, content, evt.Content.Raw,
-					extra.MessageMeta.IsDoublePuppeted); err != nil {
-					return err
-				}
-				last = extra.MessageMeta
-			case extra.ReactionMeta != nil:
-				// bridgev2 backfills the user's reaction, from any device, as the user (UserID).
-				err := writeReaction(ctx, q, chat, extra.ReactionMeta, evt.Content.Parsed, evt.Sender == UserID)
-				if err != nil {
-					return err
-				}
-			}
-		}
-		if err := arrived.updateChat(ctx, q); err != nil {
-			return err
-		}
-		if req.MarkReadBy == "" || last == nil {
-			return nil
-		}
-		// The user had read the batch: up to its last part, the newest.
-		return writeReadToPart(ctx, q, chat, string(last.ID), string(last.PartID))
+		err = writeBatch(ctx, q, &arrived, req, extras, ids)
+		return arrived.dropped, err
 	})
 	if err != nil {
 		return nil, err
 	}
 	c.history.markForRefresh(chat)
 	return &mautrix.RespBeeperBatchSend{EventIDs: ids}, nil
+}
+
+// writeBatch writes a backfill batch's parts and reactions to the chat arrived writes to, then its end, and the read
+// mark when the user had read the batch.
+func writeBatch(ctx context.Context, q *coredb.Queries, arrived *arrivalWrite,
+	req *mautrix.ReqBeeperBatchSend, extras []*bridgev2.MatrixSendExtra, ids []id.EventID,
+) error {
+	chat := arrived.chat
+	var last *database.Message
+	for i, evt := range req.Events {
+		ids[i] = evt.ID
+		extra := extras[i]
+		switch {
+		case extra.MessageMeta != nil:
+			content, ok := evt.Content.Parsed.(*event.MessageEventContent)
+			if !ok || !isTimelineType(evt.Type) {
+				continue
+			}
+			if _, err := arrived.insert(ctx, q, extra.MessageMeta, content, evt.Content.Raw,
+				extra.MessageMeta.IsDoublePuppeted); err != nil {
+				return err
+			}
+			last = extra.MessageMeta
+		case extra.ReactionMeta != nil:
+			// bridgev2 backfills the user's reaction, from any device, as the user (UserID).
+			err := writeReaction(ctx, q, chat, extra.ReactionMeta, evt.Content.Parsed, evt.Sender == UserID)
+			if err != nil {
+				return err
+			}
+		}
+	}
+	if err := arrived.updateChat(ctx, q); err != nil {
+		return err
+	}
+	if req.MarkReadBy == "" || last == nil {
+		return nil
+	}
+	// The user had read the batch: up to its last part, the newest.
+	return writeReadToPart(ctx, q, chat, string(last.ID), string(last.PartID))
 }
 
 // isTimelineType reports whether events of a type are messages the timeline shows: messages and stickers. bridgev2
@@ -460,7 +470,15 @@ func (c *Connector) write(ctx context.Context, what string, fn func(*coredb.Quer
 // after it commits. A WAL left untruncated leaves the change standing: erase logs that and answers nil, since bridgev2
 // takes an error for a delete that did not happen, and the next erase truncates the WAL.
 func (c *Connector) erase(ctx context.Context, what string, fn func(*coredb.Queries) error) error {
-	err := c.store.Erase(ctx, fn)
+	return c.writeOrErase(ctx, what, func(q *coredb.Queries) (bool, error) { return true, fn(q) })
+}
+
+// writeOrErase is write for a change that learns only as it runs whether it deletes content, such as a reply that
+// drops the options held for the message it answers (reply_options_reply): fn reports whether it did, and the change
+// then erases as erase does (store's WriteOrErase). The options may echo other members' memories, and a later unassign
+// finds nothing left to drop, so their words must not stay in the WAL past the change that dropped them (C12).
+func (c *Connector) writeOrErase(ctx context.Context, what string, fn func(*coredb.Queries) (bool, error)) error {
+	err := c.store.WriteOrErase(ctx, fn)
 	if errors.Is(err, store.ErrNotScrubbed) {
 		c.log.ErrorContext(ctx, "a delete's WAL was not truncated", logging.Attr.LogErrClass(err))
 		return nil

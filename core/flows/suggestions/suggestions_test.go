@@ -6,6 +6,7 @@ import (
 	"errors"
 	"path/filepath"
 	"slices"
+	"sync/atomic"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -48,6 +49,8 @@ type phone struct {
 	dir     string
 	account *bridgev2.UserLogin
 	server  *stub.Restartable
+	// messageRow is the timeline key of the contact's message, as the open chat's screen last drew it.
+	messageRow atomic.Pointer[string]
 }
 
 // startPhone starts a core signed in to the server, with no core.sqlite before it, so it signs the keychain's token
@@ -101,6 +104,18 @@ func (p *phone) receive(t *testing.T) {
 	})
 }
 
+// replyElsewhere is the user replying to the contact's message from another of their devices, which the network
+// hands the core as the user's own message.
+func (p *phone) replyElsewhere(t *testing.T) {
+	p.queue(t, bridgev2.RemoteEventMessage, func(meta simplevent.EventMeta) bridgev2.RemoteEvent {
+		meta.Sender = bridgev2.EventSender{IsFromMe: true, Sender: networkid.UserID(p.account.ID)}
+		return &simplevent.PreConvertedMessage{EventMeta: meta, ID: "r1", Data: &bridgev2.ConvertedMessage{
+			ReplyTo: &networkid.MessageOptionalPartID{MessageID: message},
+			Parts: []*bridgev2.ConvertedMessagePart{{Type: event.EventMessage,
+				Content: &event.MessageEventContent{MsgType: event.MsgText, Body: "See you then"}}}}}
+	})
+}
+
 // edit is the contact editing the message.
 func (p *phone) edit(t *testing.T) {
 	p.queue(t, bridgev2.RemoteEventEdit, func(meta simplevent.EventMeta) bridgev2.RemoteEvent {
@@ -112,6 +127,19 @@ func (p *phone) edit(t *testing.T) {
 					Type: event.EventMessage, Content: &event.MessageEventContent{MsgType: event.MsgText, Body: body}}}}, nil
 			}}
 	})
+}
+
+// reply is the user replying to the contact's message from the open chat, as the app sends it, and waits for its write.
+func (p *phone) reply(t *testing.T) {
+	key := p.messageRow.Load()
+	if key == nil {
+		t.Fatal("the open chat drew no row of the contact's message to reply to")
+	}
+	if sent, err := p.core.Services.Chat.Send(t.Context(), &corev1.SendRequest{ChatKey: chat, ReplyToKey: *key,
+		Text: "See you then"}); err != nil || sent.GetQueued() == nil {
+		t.Fatalf("Send = %v, %v; want it queued", sent, err)
+	}
+	synctest.Wait()
 }
 
 // enterForeground brings the app to the foreground, and waits for what it starts.
@@ -129,7 +157,15 @@ func (p *phone) open(t *testing.T) {
 	done := make(chan error, 1)
 	go func() {
 		done <- p.core.Services.Chat.ObserveTimeline(ctx, &corev1.ObserveTimelineRequest{ChatKey: chat,
-			Limit: app.TimelineWindow}, func(*corev1.ObserveTimelineResponse) error { return nil })
+			Limit: app.TimelineWindow}, func(update *corev1.ObserveTimelineResponse) error {
+			for _, row := range update.GetRows() {
+				if !row.GetFromMe() {
+					key := row.GetKey()
+					p.messageRow.Store(&key)
+				}
+			}
+			return nil
+		})
 	}()
 	t.Cleanup(func() {
 		cancel()
@@ -320,7 +356,7 @@ func TestAnotherMembersFlagArrivesByGetAsTheChatOpens(t *testing.T) {
 // held one; a state that unassigns the chat, or no longer lists the Space, drops it with no Get; a Get refused while
 // the state still lists the chat drops nothing; and a lapsed Space keeps its options and flags, and the core asks Get
 // nothing about it (the strict stub fails any call it does not expect). The contact's edit drops it with no call, and
-// a foreground asks Get again.
+// a foreground asks Get again. A drop leaves no word of the option in core.sqlite or its WAL, whichever write makes it.
 func TestEachChangeKeepsOrDropsTheHeldOption(t *testing.T) {
 	t.Parallel()
 	unassigned := &apiv1.Space{Id: space, Name: "Work", Entitlement: &apiv1.Entitlement{}}
@@ -329,30 +365,24 @@ func TestEachChangeKeepsOrDropsTheHeldOption(t *testing.T) {
 		exchanges func(t *testing.T, etag string) []stub.Exchange
 		change    func(*phone, *testing.T)
 		want      []disk.HeldOptions
-		// revoked is a drop the server's change made, which may revoke access to the memories the option echoes, so
-		// no word of it may stay on disk; an edit only makes the option stale, as it does the message's own old text.
-		revoked bool
 	}{
 		"a doorbell whose Get answers none drops it": {
 			exchanges: func(t *testing.T, etag string) []stub.Exchange {
 				return []stub.Exchange{answerState(t, etag, nil), expectGet(t, answerOptions(""), 0)}
 			},
-			change:  (*phone).ring,
-			revoked: true,
+			change: (*phone).ring,
 		},
 		"a doorbell whose state unassigns the chat drops it": {
 			exchanges: func(t *testing.T, etag string) []stub.Exchange {
 				return []stub.Exchange{answerState(t, etag, makeState(2, unassigned))}
 			},
-			change:  (*phone).ring,
-			revoked: true,
+			change: (*phone).ring,
 		},
 		"a doorbell whose state no longer lists the Space drops it": {
 			exchanges: func(t *testing.T, etag string) []stub.Exchange {
 				return []stub.Exchange{answerState(t, etag, makeState(2))}
 			},
-			change:  (*phone).ring,
-			revoked: true,
+			change: (*phone).ring,
 		},
 		"a refused Get while the state still lists the chat keeps it": {
 			exchanges: func(t *testing.T, etag string) []stub.Exchange {
@@ -397,7 +427,7 @@ func TestEachChangeKeepsOrDropsTheHeldOption(t *testing.T) {
 				if !slices.Equal(flags, []string{message}) {
 					t.Errorf("the core holds the flags %v; want the message's, kept", flags)
 				}
-				if tc.revoked && p.holdsOptionWords(t) {
+				if len(tc.want) == 0 && p.holdsOptionWords(t) {
 					t.Error("core.sqlite or its WAL still holds the dropped option's words")
 				}
 			})
@@ -431,8 +461,8 @@ func TestAGetAnsweredAfterAnUnassignKeepsNothing(t *testing.T) {
 }
 
 // A Get answered while a doorbell's state read is in flight, a state that unassigns the chat, is kept, since the held
-// state still lists the chat; the state's write then drops it, and leaves no word of it on disk: whether the write
-// erases is decided by what it deletes, not by what a read before the Get's commit found.
+// state still lists the chat; the state's write then drops it, and leaves no word of it on disk. The case guards that
+// outcome; it cannot place the Get's commit between the state's fetch and its write.
 func TestAGetAnsweredDuringAnUnassignsReadLeavesNoWordOfIt(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
@@ -463,6 +493,36 @@ func TestAGetAnsweredDuringAnUnassignsReadLeavesNoWordOfIt(t *testing.T) {
 			t.Error("core.sqlite or its WAL still holds the option's words after the unassign")
 		}
 	})
+}
+
+// An option the user's reply or the contact's edit dropped leaves no word of it on disk once a doorbell's state
+// unassigns the chat: the change that dropped it made the option stale, and the unassign revokes the memories it may
+// echo, but the unassign's own write finds nothing left to drop, so the change's write must not have left it in the WAL.
+func TestAChangesDroppedOptionLeavesNoWordOfItAfterAnUnassign(t *testing.T) {
+	t.Parallel()
+	unassigned := &apiv1.Space{Id: space, Name: "Work", Entitlement: &apiv1.Entitlement{}}
+	for name, change := range map[string]func(*phone, *testing.T){
+		"the user's reply":                     (*phone).reply,
+		"the user's reply from another device": (*phone).replyElsewhere,
+		"the contact's edit":                   (*phone).edit,
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			synctest.Test(t, func(t *testing.T) {
+				p, etag := holdOption(t)
+				p.server.Restart(stub.New(t))
+				change(p, t)
+				p.server.Restart(stub.New(t, answerState(t, etag, makeState(2, unassigned))))
+				p.ring(t)
+				if flags, options := p.readReplies(t); len(options) != 0 {
+					t.Errorf("the core holds the options %v and flags %v after the unassign; want none", options, flags)
+				}
+				if p.holdsOptionWords(t) {
+					t.Error("core.sqlite or its WAL still holds the option's words after the unassign")
+				}
+			})
+		})
+	}
 }
 
 // A sign-out keeps the flags and options, as it keeps the chats they belong to.
