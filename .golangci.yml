@@ -163,17 +163,33 @@ linters:
             # handle server/search passes in. No tenantdb.New outside tests, and no store, database or database/sql
             # import, so ingest opens nothing; a second use is a new proposal.
             - telephone.computer/server/store/tenant/gen$
+            # Proposal 0056, for ingest.AddOption alone: it calls only the writing AddOption, on a transaction
+            # server/suggest passes in, so the reply option's text is revealed on the content path into its one bind.
+            - telephone.computer/server/suggest/gen$
             - telephone.computer/shared/window$
         # A *tenantdb.Queries carries every write to a tenant file too, so the content path's allow line above reaches
-        # match.go alone (proposal 0024's amendment).
+        # match.go, and add.go, whose AddMemory binds a memory's content into its one insert (proposal 0024's
+        # amendment, proposal 0056).
         tenant-queries:
           files:
             - "${config-path}/server/ingest/**"
             - "!${config-path}/server/ingest/match.go"
+            - "!${config-path}/server/ingest/add.go"
             - "!$test"
           deny:
             - pkg: telephone.computer/server/store/tenant/gen$
-              desc: only MatchMemories takes the tenant queries (0024)
+              desc: only MatchMemories and AddMemory take the tenant queries (0024, 0056)
+        # A *suggestdb.Queries carries every query of the suggestion cache, so the allow line above reaches add.go
+        # alone, whose AddOption binds an option's text into its one insert (proposal 0056).
+        suggest-queries:
+          files:
+            - "${config-path}/server/ingest/**"
+            - "${config-path}/server/llm/**"
+            - "!${config-path}/server/ingest/add.go"
+            - "!$test"
+          deny:
+            - pkg: telephone.computer/server/suggest/gen$
+              desc: only AddOption takes the suggestion queries (0056)
         # The content path reads the API's generated bounds, never its wire messages: a response is server/reply's to
         # build (proposal 0048), so the allow line above reaches llm's max.go alone (proposal 0054's amendment). Another
         # bound reaches ingest through llm's name for it.

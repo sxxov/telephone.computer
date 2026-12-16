@@ -52,6 +52,9 @@ places:
   # write a request's body, whose output holds the content it was given; server/ingest's MatchMemories, Space search's
   # one MATCH step, which binds a target's words into one tenant query and returns only its rows and a wrapped error;
   # server/ingest's HashAsk, which turns Ask's words into the digest an Ask's single-flight joins a retry by in memory;
+  # server/ingest's AddMemory and AddOption, the one bind each of what the model wrote, a memory's content and a reply
+  # option's text, into the one tenant or control insert that keeps it, on a transaction its caller opened, returning
+  # only a wrapped error, so neither server/chats nor server/suggest holds the text as a string (proposal 0056);
   # and the one function per secret that uses it: the API key into a request's header, the bucket's key into the
   # storage client's signer, an ID token (a sign-in's or a Pub/Sub push's) and the development key into the token's
   # decoding, a sign-in's nonce into its digest, an invite link's token into the digest control.db finds the link by,
@@ -65,6 +68,8 @@ places:
     - server/llm.authorize
     - server/ingest.MatchMemories
     - server/ingest.HashAsk
+    - server/ingest.AddMemory
+    - server/ingest.AddOption
     - server/replica.wrapCredentials
     - server/identity/oidc.verify
     - (server/identity/oidc.provider).decode
