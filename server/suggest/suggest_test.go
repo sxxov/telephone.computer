@@ -503,6 +503,52 @@ func TestARowDependsOnTheChatItsTargetWasReadFrom(t *testing.T) {
 	}
 }
 
+// CheckEntry passes an entry whose epochs and grants still hold, and writes nothing; it refuses the same entry once a
+// chat a memory came from is unassigned or invalidated after the read, and one read while an invalidation of that chat
+// was in flight.
+func TestACheckPassesOnlyWhatStillHoldsAndWritesNothing(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		// before runs before the entry's epochs are read, after once they are.
+		before, after func(t *testing.T, f *database.File)
+		want          bool
+	}{
+		"as read": {want: true},
+		"its memory's chat unassigned after the read": {after: func(t *testing.T, f *database.File) {
+			writeControl(t, f, unassignBobs)
+		}},
+		"its memory's chat invalidated after the read": {after: func(t *testing.T, f *database.File) {
+			invalidate(t, f, suggest.Invalidation{Chat: bobs, Memories: true})
+		}},
+		"read while an invalidation of its memory's chat was in flight": {before: func(t *testing.T, f *database.File) {
+			begin(t, f, suggest.Invalidation{Chat: bobs, Memories: true})
+		}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			f := control.Open(t)
+			addFamily(t, f)
+			register(t, f, map[suggest.Chat]string{anas: group, bobs: group})
+			markTarget(t, f)
+			if tc.before != nil {
+				tc.before(t, f)
+			}
+			entry := buildEntry("yes", 1, readEpochs(t, f, key))
+			if tc.after != nil {
+				tc.after(t, f)
+			}
+			var passed bool
+			writeControl(t, f, func(tx *sql.Tx) (err error) {
+				passed, err = suggest.CheckEntry(t.Context(), tx, member, entry)
+				return err
+			})
+			if passed != tc.want || countRows(t, f) != 0 {
+				t.Errorf("the check passed %v, leaving %d rows; want %v, with none", passed, countRows(t, f), tc.want)
+			}
+		})
+	}
+}
+
 // A Put writes nothing once the chat its target was read from is unassigned or its epoch moved after the read, though
 // its answer showed no memory, nor with no such chat, which no Space shares.
 func TestAPutChecksTheChatItsTargetWasReadFrom(t *testing.T) {

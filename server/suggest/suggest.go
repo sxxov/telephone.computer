@@ -110,21 +110,27 @@ func Find(ctx context.Context, tx *sql.Tx, actor string, k Key) ([]Option, bool,
 	return options, true, nil
 }
 
-// Put writes e's row for actor through tx, a control transaction, at at, only if e's Space shares every chat e depends
-// on with actor now (authz.CheckSharedChats): its target's chat and each chat a dependency is of, decided in tx, so no
-// caller can skip it; only if every epoch e read still holds: the target's rev, and the epoch of each such chat, which
-// e must carry; and only if no invalidation of the target or of such a chat is in flight, since the tenant change it
-// guards may not have committed when the epoch was read. It replaces a row of an older generation and leaves a newer
-// one. It reports whether it wrote. An option citing a memory outside e's dependencies fails the write.
-func Put(ctx context.Context, tx *sql.Tx, actor string, e Entry, at time.Time) (bool, error) {
-	db := suggestdb.New(tx)
+// CheckEntry reports, through tx, a control transaction, whether e's options may still reach actor: e's Space shares
+// every chat e depends on with actor now (authz.CheckSharedChats), its target's chat and each chat a dependency is of;
+// every epoch e read still holds, the target's rev and the epoch of each such chat, which e must carry; and no
+// invalidation of the target or of such a chat is in flight, since the tenant change it guards may not have committed
+// when the epoch was read. Put decides it before it writes, and an Ask, which writes nothing, before it answers.
+func CheckEntry(ctx context.Context, tx *sql.Tx, actor string, e Entry) (bool, error) {
 	chats := e.listChats()
 	if ok, err := isShared(ctx, tx, actor, e.Space, chats); err != nil || !ok {
 		return false, err
 	}
-	if ok, err := isEntryCurrent(ctx, db, e, chats); err != nil || !ok {
+	return isEntryCurrent(ctx, suggestdb.New(tx), e, chats)
+}
+
+// Put writes e's row for actor through tx, a control transaction, at at, only if CheckEntry passes in tx, so no caller
+// can skip it. It replaces a row of an older generation and leaves a newer one. It reports whether it wrote. An option
+// citing a memory outside e's dependencies fails the write.
+func Put(ctx context.Context, tx *sql.Tx, actor string, e Entry, at time.Time) (bool, error) {
+	if ok, err := CheckEntry(ctx, tx, actor, e); err != nil || !ok {
 		return false, err
 	}
+	db := suggestdb.New(tx)
 	rows, err := db.ListGeneration(ctx, suggestdb.ListGenerationParams{SpaceID: e.Space,
 		CanonicalID: e.Target.Canonical, MessageID: e.Target.Message, Model: e.Model, Prompt: e.Prompt})
 	if err != nil {
@@ -144,7 +150,7 @@ func Put(ctx context.Context, tx *sql.Tx, actor string, e Entry, at time.Time) (
 	if err != nil {
 		return false, err
 	}
-	for _, c := range chats {
+	for _, c := range e.listChats() {
 		if err := db.AddChat(ctx, suggestdb.AddChatParams{CacheID: id, OwnerID: c.Owner, ChatKey: c.Key,
 			ChatEpoch: e.Epochs.Chats[c]}); err != nil {
 			return false, err
