@@ -434,14 +434,19 @@ the self chat cannot be muted.
   `List` instead moves its offset by the new row's height, so the same rows stay in view and the rise goes unseen. A
   hosted test measured it: scrolled to the tenth row, a move from the bottom to the top moved the offset by 52 pt and
   the first row in view from index 8 to 9.
-  - `List` has no writer for its offset. `.scrollPosition($position)` with `ScrollPosition.scrollTo(y:)`, fired once
-    the shift arrives (`onScrollGeometryChange`), was called with the old offset and left the list where it was.
+  - What was tried, each in that hosted test:
+    - `.scrollPosition($position)` with `ScrollPosition.scrollTo(y:)`, written as the rows changed, and again once the
+      shift arrived (`onScrollGeometryChange`). Both writes left the list where it was.
+    - Written to the idle list after the motion ended, with no change of rows. Both writes, to the old offset and to
+      100 pt, left the offset at 616 pt. So `ScrollPosition` does not drive this `List`, at rest or during a change.
+  - Not tried: `ScrollViewReader.scrollTo(id, anchor:)`. It writes by row, as Android's `requestScrollToItem` does,
+    but it would need the first visible row and its offset within the view, which `List` does not report.
   - Reaching under SwiftUI to the `UICollectionView` would be a workaround, so I did not.
-  - Redesign: the list reference module draws a `ScrollView` over a `LazyVStack`, whose offset `ScrollPosition`
-    does write, as Android's `LazyColumn` has one writer. Separators, row insets and later swipe actions must then
-    come from the design system rather than from `List`. The decision is the owner's, because it changes what every
-    later list copies. Until then the move while scrolled on iOS is open, and the hosted test that fails today is
-    kept with V3-04's handoff.
+  - One way through: the list reference module draws a `ScrollView` over a `LazyVStack`, whose offset `ScrollPosition`
+    writes, as Android's `LazyColumn` has one writer. Separators, row insets and later swipe actions then come from
+    the design system rather than from `List`. This changes what every later list copies, so the decision is the
+    owner's. 22 (e) was read on Android's WhatsApp, and iOS's has not been read.
+  - Until then the move while scrolled is open on iOS. The hosted test that fails today is kept with V3-04's handoff.
 - **`MuteDuration` is WhatsApp's menu in the core's API.** Instagram and Messenger offer other spans.
   - Not urgent while WhatsApp is the only network: the enum stays.
   - When `more-networks` links a second network, its spans come with the account's capabilities. The enum then
