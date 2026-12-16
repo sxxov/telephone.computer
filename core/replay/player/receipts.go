@@ -106,9 +106,21 @@ func (s *Server) recordReceiptRetry(node *waBinary.Node) error {
 	return nil
 }
 
-// recordReceipt notes the messages a companion's receipt names: the one its id names, and each its list names. A
-// receipt for the message SetOfflineOnReceipt names takes the network away.
+// recordReceipt notes the messages a companion's delivery receipt names as taken: the one its id names, and each its
+// list names. A receipt for the message SetOfflineOnReceipt names takes the network away. A retry receipt says the
+// companion could not open the message: a failure, which the player reports, for a replay serves each message once.
 func (s *Server) recordReceipt(node *waBinary.Node) {
+	switch types.ReceiptType(node.AttrGetter().OptionalString("type")) {
+	case types.ReceiptTypeRetry:
+		s.reporter.ReportError("player: a companion could not open a message it was served, and asked for it again")
+		return
+	case types.ReceiptTypeDelivered, types.ReceiptTypeSender, types.ReceiptTypePeerMsg, types.ReceiptTypeInactive:
+	case types.ReceiptTypeRead, types.ReceiptTypeReadSelf, types.ReceiptTypePlayed, types.ReceiptTypePlayedSelf,
+		types.ReceiptTypeServerError, types.ReceiptTypeHistorySync:
+		return
+	default:
+		return
+	}
 	s.mu.Lock()
 	if id, ok := node.Attrs["id"].(string); ok {
 		s.receipted[id] = true
