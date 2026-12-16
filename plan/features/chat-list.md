@@ -125,8 +125,8 @@ reads the server's `funded` from it. Nothing on the phone reads the assignments 
   (`count.inboxPage`), and draws a plain `List` of `ChatListRow`s inside `NavigationLink(value:)`s to
   `Route.conversation`, with the "stopped updating" overlay and the empty offer to link. Each row's time is
   `formatLastActivity` (`DesignSystem/Lists`, which shares `formatDay`'s day count) from a `now` the list sets again
-  on `.NSCalendarDayChanged`, in `personCalendar`. Rows move by the design system's `moveRows`; the list never writes
-  its offset, so a move above the view shifts the rows in view, as 22 (e) recorded. Previews (`ChatsScreen.*`) over
+  on `.NSCalendarDayChanged`, in `personCalendar`. Rows move by the design system's `moveRows`. A move while scrolled does not yet behave
+  as 22 (e) recorded: the system list keeps the rows in view (see What is wrong). Previews (`ChatsScreen.*`) over
   `FakeCoreAPI` pin now; `InboxModelTests` (`ChatsTests`) shows the request and a move.
 - `ChatListRow` and `UnreadBadge` in `ios/Packages/DesignSystem/.../Lists` draw the WhatsApp row (CH-1):
   - the avatar from initials, or an image the screen passes;
@@ -429,6 +429,19 @@ the self chat cannot be muted.
   `first-run` released it (its Boundaries), so slice 3 deletes it.
 - **No list case in the jank harness.** It measures the timeline only, so a list that hitches when a chat rises has no
   number. Slice 19, which also measures the re-reads for the chief architect's Observe ruling.
+- **iOS's list keeps the rows in view when a chat moves above them, and WhatsApp keeps the offset.** 22 (e), read on
+  Android: a chat that rises to the top while the person is scrolled pushes every row in view down one. SwiftUI's
+  `List` instead moves its offset by the new row's height, so the same rows stay in view and the rise goes unseen. A
+  hosted test measured it: scrolled to the tenth row, a move from the bottom to the top moved the offset by 52 pt and
+  the first row in view from index 8 to 9.
+  - `List` has no writer for its offset. `.scrollPosition($position)` with `ScrollPosition.scrollTo(y:)`, fired once
+    the shift arrives (`onScrollGeometryChange`), was called with the old offset and left the list where it was.
+  - Reaching under SwiftUI to the `UICollectionView` would be a workaround, so I did not.
+  - Redesign: the list reference module draws a `ScrollView` over a `LazyVStack`, whose offset `ScrollPosition`
+    does write, as Android's `LazyColumn` has one writer. Separators, row insets and later swipe actions must then
+    come from the design system rather than from `List`. The decision is the owner's, because it changes what every
+    later list copies. Until then the move while scrolled on iOS is open, and the hosted test that fails today is
+    kept with V3-04's handoff.
 - **`MuteDuration` is WhatsApp's menu in the core's API.** Instagram and Messenger offer other spans.
   - Not urgent while WhatsApp is the only network: the enum stays.
   - When `more-networks` links a second network, its spans come with the account's capabilities. The enum then

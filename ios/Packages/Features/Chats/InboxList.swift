@@ -34,10 +34,10 @@ final class InboxModel {
 
 /// InboxList draws the chat list from the core, as WhatsApp's is (CH-1): a ChatListRow a chat, in the core's order,
 /// each with its last activity said from now in the person's calendar. The core decides everything else a row shows.
-/// Updates move and insert rows through the design system's row motion. The list never writes its scroll position: the
-/// system's list keeps its offset as rows change, so a chat that moves to the top while the person is scrolled down
-/// shifts the rows in view down one, as WhatsApp's does. A tap pushes the chat's conversation route onto
-/// the stack it is drawn in, which owns the path. With no chat at all, it offers to link a chat app, which openLink
+/// Updates move and insert rows through the design system's row motion. The system's list keeps the rows in view as
+/// rows change, where WhatsApp's keeps its offset, and a List has no writer for its offset: the chat list feature's
+/// "What is wrong" holds the redesign. A tap pushes the chat's conversation route onto the stack it is drawn in, which
+/// owns the path. With no chat at all, it offers to link a chat app, which openLink
 /// does: the stack's way to the link screens.
 struct InboxList: View {
     @State private var model: InboxModel

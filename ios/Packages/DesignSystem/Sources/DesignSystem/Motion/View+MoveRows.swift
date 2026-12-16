@@ -6,6 +6,16 @@ extension View {
     /// the change carries an animation, which only this folder may give it (RFC 6.4). order is what the rows are in,
     /// such as their keys, so a row that only changes its content redraws in place.
     public func moveRows(by order: some Equatable) -> some View {
-        animation(.spring(Tokens.Motion.spatialDefault), value: order)
+        modifier(RowMotion(order: order))
+    }
+}
+
+/// With Reduce Motion on, rows take their new places at once: a slide across the list is the motion it asks to drop.
+private struct RowMotion<Order: Equatable>: ViewModifier {
+    let order: Order
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func body(content: Content) -> some View {
+        content.animation(reduceMotion ? nil : .spring(Tokens.Motion.spatialDefault), value: order)
     }
 }
