@@ -9,9 +9,8 @@ private let readOnlySentence = "You can't send messages to this chat."
 /// the source takes no message here (RFC 6.4). It is pushed on the app's stack, whose bar it fills.
 public struct ConversationScreen: View {
     @State private var model: ConversationModel
-    @Environment(\.locale) private var locale
-    @Environment(\.timeZone) private var timeZone
-    @Environment(\.calendar) private var calendar
+    /// The calendar a message's time and day are read in.
+    @Environment(\.personCalendar) private var calendar
     private let onAttach: (() -> Void)?
 
     /// onAttach opens the attachment picker. Attach is drawn only while the chat takes files and there is a picker.
@@ -21,12 +20,11 @@ public struct ConversationScreen: View {
     }
 
     public var body: some View {
-        let clock = personCalendar
-        return ConversationColumn {
+        ConversationColumn {
             CollectionTimeline(feed: model.feed) { row in
                 // Only a row that opens a day draws its day, so the others format none.
-                let day = row.opensDay ? row.sentAt.formatDay(relativeTo: .now, in: clock) : ""
-                TimelineCell(row, time: row.sentAt.formatTime(in: clock), day: day)
+                let day = row.opensDay ? row.sentAt.formatDay(relativeTo: .now, in: calendar) : ""
+                TimelineCell(row, time: row.sentAt.formatTime(in: calendar), day: day)
             }
         } reply: {
             EmptyView()
@@ -79,15 +77,6 @@ public struct ConversationScreen: View {
                 .padding(.vertical, Tokens.Space.x3)
                 .background(.surfaceBarConversation, ignoresSafeAreaEdges: .bottom)
         }
-    }
-
-    /// The calendar a message's time and day are read in: the person's, in the zone and locale of the environment, so
-    /// a snapshot can pin them.
-    private var personCalendar: Calendar {
-        var calendar = calendar
-        calendar.timeZone = timeZone
-        calendar.locale = locale
-        return calendar
     }
 
     private var isUnsentShown: Binding<Bool> {

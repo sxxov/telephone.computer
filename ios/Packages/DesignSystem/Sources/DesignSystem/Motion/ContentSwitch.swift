@@ -5,7 +5,7 @@ import SwiftUI
 /// for a value, and when the value changes the old content leaves and the new one enters on the tokens' springs. Lint
 /// bans animation everywhere else, so a screen that changes what it shows (a placeholder becoming its content, the
 /// reply sheet becoming its strip) says so with a ContentSwitch. Reduce Motion turns every switch into a fade. The
-/// system animates its own controls, and a list animates its own rows, so neither comes through here.
+/// system animates its own controls, and a list's rows move by moveRows, so neither comes through here.
 public struct ContentSwitch<Value: Hashable, Content: View>: View {
     /// How the new content arrives.
     public enum Motion: Sendable {

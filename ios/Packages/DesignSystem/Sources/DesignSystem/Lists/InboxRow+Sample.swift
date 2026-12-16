@@ -2,9 +2,10 @@ import CoreClient
 import Foundation
 
 extension InboxRow {
-    /// A chat row with a title, its initials and a preview, and nothing else, as the boards build theirs: last active
-    /// at the epoch, whose time the row does not read. change sets what else a board shows.
-    static func makeSample(
+    /// A chat row with a title, its initials and a preview, and nothing else, as the boards and the chat list's
+    /// previews build theirs: keyed by its title, and last active at the epoch, whose time a board's row does not read.
+    /// change sets what else a sample shows.
+    public static func makeSample(
         _ title: String, initials: String, _ preview: InboxPreview, _ change: (inout InboxRow) -> Void = { _ in }
     ) -> InboxRow {
         var row = InboxRow(

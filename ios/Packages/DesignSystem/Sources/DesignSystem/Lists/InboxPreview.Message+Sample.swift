@@ -1,7 +1,8 @@
 import CoreClient
 
 extension InboxPreview.Message {
-    static func makeSample(
+    /// A last message of text, as the boards and the chat list's previews build theirs.
+    public static func makeSample(
         _ text: String, fromMe: Bool = false, status: MessageStatus = .read, senderName: String = ""
     ) -> InboxPreview.Message {
         InboxPreview.Message(summary: .makeSample(text, senderName: senderName, fromMe: fromMe), status: status)
