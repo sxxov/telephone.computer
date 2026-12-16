@@ -76,12 +76,14 @@ As built today, by layer, then what this file commits to.
 
 **Server.** Nothing. This feature never calls the server; the core's sync does, under `memories`.
 
-**iOS (slices 1 and 9 built).** `ios/App/TelephoneApp.swift` makes `GoCoreTransport` over `DeviceHost` and
-`CoreStart` (`ios/Packages/Platform`), which sends `Start` in `DataDirectory.prepare`'s directory with Info.plist's
-`TelephoneServer`, then `Foreground` on the first `.active`. The root shows the launch colour until `Start` answers,
+**iOS (slices 1, 3 and 9 built).** `ios/App/TelephoneApp.swift` makes `GoCoreTransport` over `DeviceHost` and
+`LifecycleAdaptor` (`ios/Packages/Platform`), which sends `Start` in `DataDirectory.prepare`'s directory with
+Info.plist's `TelephoneServer`, then every other lifecycle call by the five rules below: the app feeds it `scenePhase`,
+`NWPathMonitor`'s paths and `UIApplication`'s background tasks (`ApplicationBackgroundTime`), and the generated
+lifecycle client hands each call to the core before it returns. The root shows the launch colour until `Start` answers,
 then `RouteStack` (`ios/App/RouteStack.swift`: one `NavigationStack` over `[Route]`, root Chats,
 `popOnlyFromTheEdge()`), or the failure screen. The route switch draws `.conversation` as `EmptyView`: `conversation`'s screen exists (V3-05)
-but its case is not wired, and no list row pushes it. There is no adaptor (slice 3, blocked), no extension and no
+but its case is not wired, and no list row pushes it. There is no extension and no
 entitlements.
 
 **Android (slice 4 built).** `TelephoneApplication` makes `GoCoreTransport` over `DeviceHost` (secrets sealed under a
@@ -559,6 +561,41 @@ has `allowBackup="false"` and both backup rule files, held by `BackupRulesTest`.
   that runs calls in the order received, is the core's to choose. (6) The tests record hand-off order in a plain list, not Turbine as the slice's
   Files line says: nothing here is a flow, and Turbine added nothing. (7) No L6 journey: none has a template until
   V3-09; the emulator run above stands in, and slice 8's journeys replace it.
+
+- **Slice 3 (V2-196, ios-engineer, 2026-12-16): built as written, after the contracts commit the Chief architect line
+  on Swift submission rules, with one design question for the chief architect and five things for the slices after
+  it.** `LifecycleAdaptor` (`ios/Packages/Platform`) absorbs `CoreStart`, as decision (a) said, and copies
+  `LifecycleCalls.kt`'s shape, including slice 6's (5): a call queued after a `Foreground` waits for its answer.
+  - **Asked (ios-engineer, 2026-12-16): rule 4's deadline is not yet finite when a `Background` is handed over at
+    its event.** The adaptor reads the time left when it hands `Background` over, not when it queues it. A probe build
+    on the iPhone 17 Simulator (iOS 27.0) logged `backgroundTimeRemaining` at the `.background` scene phase, right
+    after `beginBackgroundTask`: 1.797…e308, the largest finite value, with `applicationState` already `.background`.
+    At `didEnterBackgroundNotification`, 9 ms later, it was the same; 1 s later it was 29.3 s. So the grace depends
+    on the line: a `Background` handed over at its event, with nothing in flight (the usual case), goes with no
+    deadline and the core bounds it by `stopBound`, a 6 s grace, as slice 12's entry above expects of a `Background`
+    with no deadline; one queued behind a call in flight that answers a second or more later is handed over once
+    the time is finite and should go with a deadline of about 28 s (inferred from the code and the probe's reading
+    1 s on; no run logged it). Seen on the Simulator only, not on a device: the app's background task
+    (runningboard's FinishTask assertion) lasted 6.1 s and 6.2 s. Nothing breaks: the connections close well inside the 30 s iOS
+    gives, and a return after 6 s reconnects. The choices, each the chief architect's: (a) accept no deadline at the
+    event on iOS, as on Android, and reword rule 4; (b) hand `Background` over when the time becomes finite, which
+    needs a wait or a second signal the OS does not state, and widens the window a `Foreground` must close; (c) a
+    core constant for iOS's stated time, which rule 4 and §5.6 forbid. Until ruled, the adaptor stays as rule 4
+    says, and its test passes the value through either way.
+  - (1) Rule 2's test is the back-to-back shape slice 6 asked for: the in-flight call's answer and the `Foreground`
+    event in one main-actor turn, then the hand-off order. A test cannot land a `Foreground` between the adaptor's
+    check and its hand-off any more: both run in one synchronous method, so it asserts what the probe asserted, each
+    call in the fake's hand-off log by the time its event returns. Made to suspend between the two, it fails.
+  - (2) Each guard was removed in turn, and each of the eleven fails the test named for its rule. A test waits for
+    the next call to arrive, whichever it is, and requires the order handed over before it waits again, so a broken
+    adaptor that sends the wrong call fails the order rather than leaving the test waiting for the right one, with
+    no time limit chosen in Swift.
+  - (3) The network in use is the interface `NWPathMonitor`'s path prefers (`en0`, `pdp_ip0`). A move from one Wi-Fi
+    network to another on the same interface, with no path between, sends nothing; the network's own keepalive
+    finds the dead connection. A path that is satisfied with no interface reads as one network.
+  - (4) A lifecycle call that fails after `Start` ends the process with fixed text, as Android's does.
+  - (5) No L6 journey (no template until V3-09). The Simulator run, signed in with the dev provider against a local
+    server: away 2 s and 75 s, the same process draws the inbox each time.
 
 ## Slices
 
