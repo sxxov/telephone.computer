@@ -18,15 +18,15 @@ import (
 )
 
 // Each AppState line supplies one mutation. Whatsmeow dispatches that line and, for the mutations it handles, the
-// following typed event. The test takes each dispatch before giving the fake another line.
-func TestTheFakeServesChatStateThroughWhatsmeow(t *testing.T) {
+// following typed event. The test takes each dispatch before giving the player another line.
+func TestThePlayerServesChatStateThroughWhatsmeow(t *testing.T) {
 	t.Parallel()
 	entries := phone.ReadRecordedCase(t, "chat-state")
 	synctest.Test(t, func(t *testing.T) {
 		checked := &sink.T{TB: t}
 		defer func() {
 			if reported := checked.End(); len(reported) > 0 {
-				t.Errorf("the fake reported %q", reported)
+				t.Errorf("the player reported %q", reported)
 			}
 		}()
 		server := phone.New(checked)
@@ -42,7 +42,7 @@ func TestTheFakeServesChatStateThroughWhatsmeow(t *testing.T) {
 			case *events.OfflineSyncCompleted, *events.Archive, *events.Pin, *events.Mute, *events.MarkChatAsRead:
 				// The greeting ends with offline sync. Each typed chat event follows its AppState event.
 			default:
-				t.Fatalf("line %d: the fake cannot serve a %s %s", entry.Seq, entry.Kind, entry.Type)
+				t.Fatalf("line %d: the player cannot serve a %s %s", entry.Seq, entry.Kind, entry.Type)
 			}
 			if err != nil {
 				t.Fatalf("line %d (%s): %v", entry.Seq, entry.Type, err)
@@ -67,7 +67,7 @@ func TestTheFakeServesChatStateThroughWhatsmeow(t *testing.T) {
 // A delete for me on the phone is a mutation of one message, which no recorded case holds: its index names the
 // chat, the message, whether the user sent it, and its sender in a group ("0" in a DM). Whatsmeow dispatches the line
 // and then a DeleteForMe naming that message.
-func TestTheFakeServesADeleteForMeThroughWhatsmeow(t *testing.T) {
+func TestThePlayerServesADeleteForMeThroughWhatsmeow(t *testing.T) {
 	t.Parallel()
 	contact := types.NewJID("28641987568312", types.HiddenUserServer)
 	group := types.NewJID("120363000000000001", types.GroupServer)
@@ -87,7 +87,7 @@ func TestTheFakeServesADeleteForMeThroughWhatsmeow(t *testing.T) {
 				checked := &sink.T{TB: t}
 				defer func() {
 					if reported := checked.End(); len(reported) > 0 {
-						t.Errorf("the fake reported %q", reported)
+						t.Errorf("the player reported %q", reported)
 					}
 				}()
 				server := phone.New(checked)
@@ -134,7 +134,7 @@ func TestTheFakeServesADeleteForMeThroughWhatsmeow(t *testing.T) {
 	}
 }
 
-// The seed starts after the account received its key and initial collection versions. The fake's phone supplies them
+// The seed starts after the account received its key and initial collection versions. The player's phone supplies them
 // over the socket before the first recorded change. Take the resulting bootstrap events explicitly.
 func shareAppStateKey(t *testing.T, server *phone.Server, companion types.JID, seen *phone.Dispatched) {
 	if err := server.ShareAppStateKey(companion); err != nil {
@@ -160,7 +160,7 @@ func shareAppStateKey(t *testing.T, server *phone.Server, companion types.JID, s
 	}
 }
 
-// The replay substitutes a key the fake owns so the companion can authenticate each initial collection.
+// The replay substitutes a key the player owns so the companion can authenticate each initial collection.
 func TestTheRecordedAppStateKeyShareBootstrapsEveryCollection(t *testing.T) {
 	t.Parallel()
 	entries := phone.ReadRecordedCase(t, "pairing-history")
@@ -168,7 +168,7 @@ func TestTheRecordedAppStateKeyShareBootstrapsEveryCollection(t *testing.T) {
 		checked := &sink.T{TB: t}
 		defer func() {
 			if reported := checked.End(); len(reported) > 0 {
-				t.Errorf("the fake reported %q", reported)
+				t.Errorf("the player reported %q", reported)
 			}
 		}()
 		server := phone.New(checked)

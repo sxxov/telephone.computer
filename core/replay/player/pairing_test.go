@@ -15,7 +15,7 @@ import (
 
 const otherUser = "15550000002"
 
-func TestTheFakeRefusesPairingWithoutAHandset(t *testing.T) {
+func TestThePlayerRefusesPairingWithoutAHandset(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		checked := &sink.T{TB: t}
@@ -30,7 +30,7 @@ func TestTheFakeRefusesPairingWithoutAHandset(t *testing.T) {
 		synctest.Wait()
 		if reported := checked.End(); len(reported) != 1 ||
 			!strings.Contains(reported[0], "the player has no phone to pair it") {
-			t.Errorf("the fake reported %q; want a refusal because it has no phone", reported)
+			t.Errorf("the player reported %q; want a refusal because it has no phone", reported)
 		}
 	})
 }
@@ -79,11 +79,11 @@ func TestAPlayerAnswersALoginFromADeviceItNeverLinkedAsLoggedOut(t *testing.T) {
 	})
 }
 
-// A new companion pairs with the fake's phone by code, as whatsmeow pairs with WhatsApp: it connects and is offered a
+// A new companion pairs with the player's phone by code, as whatsmeow pairs with WhatsApp: it connects and is offered a
 // pairing, asks for a code for the account's number, and the owner types it on the phone. whatsmeow checks the
 // identity the phone signs, countersigns it, and logs in again as the account's device 1, then uploads its first
 // batch of prekeys, as a new device does, since the server holds none of its prekeys yet. A code typed wrong links
-// nothing, and the fake reports nothing either way.
+// nothing, and the player reports nothing either way.
 func TestACompanionPairsWithThePhoneByCode(t *testing.T) {
 	t.Parallel()
 	for name, test := range map[string]struct {
@@ -100,7 +100,7 @@ func TestACompanionPairsWithThePhoneByCode(t *testing.T) {
 				checked := &sink.T{TB: t}
 				defer func() {
 					if reported := checked.End(); len(reported) > 0 {
-						t.Errorf("the fake reported %q", reported)
+						t.Errorf("the player reported %q", reported)
 					}
 				}()
 				server := startPlayer(t, checked)
@@ -170,10 +170,10 @@ func TestACompanionPairsWithThePhoneByCode(t *testing.T) {
 	}
 }
 
-// A new companion pairs with the fake's phone by QR code, as whatsmeow pairs with WhatsApp: it connects and is offered
-// a pairing, shows its codes, and the owner scans one. A rotation the server sends first has the companion pair under
-// a new secret, which its codes then hold, so a code scanned before the rotation links nothing; nor does a code the
-// fake did not offer. The fake reports nothing either way.
+// A new companion pairs with the player's phone by QR code, as whatsmeow pairs with WhatsApp: it connects and is
+// offered a pairing, shows its codes, and the owner scans one. A rotation the server sends first has the companion pair
+// under a new secret, which its codes then hold, so a code scanned before the rotation links nothing; nor does a code
+// the player did not offer. The player reports nothing either way.
 func TestACompanionPairsWithThePhoneByQRCode(t *testing.T) {
 	t.Parallel()
 	for name, test := range map[string]struct {
@@ -197,7 +197,7 @@ func TestACompanionPairsWithThePhoneByQRCode(t *testing.T) {
 				checked := &sink.T{TB: t}
 				defer func() {
 					if reported := checked.End(); len(reported) > 0 {
-						t.Errorf("the fake reported %q", reported)
+						t.Errorf("the player reported %q", reported)
 					}
 				}()
 				server := startPlayer(t, checked)

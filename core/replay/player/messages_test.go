@@ -23,20 +23,20 @@ import (
 // user is the account a case's device is linked to when the case names none.
 const user = "15550000001"
 
-// The fake serves phone-sends, line by line, to a linked bare whatsmeow client, and whatsmeow's own handlers dispatch
+// The player serves phone-sends, line by line, to a linked bare whatsmeow client, and whatsmeow's own handlers dispatch
 // each line's event: the phone's messages as pkmsg stanzas it encrypts under its own Signal identity, receipts as the
 // server relays them, the push name a message's notify carries, the offline sync and each reconnect from the greeting,
 // a keepalive timeout from a silent socket and a disconnect from a dropped one, and the client's own send acknowledged
 // as recorded. Each dispatched event equals its line, but for the fields Compare leaves out, and the matrix the events
 // reach prints exactly the approved golden, at the pace Dispatched keeps.
-func TestTheFakeServesPhoneSendsThroughWhatsmeow(t *testing.T) {
+func TestThePlayerServesPhoneSendsThroughWhatsmeow(t *testing.T) {
 	t.Parallel()
 	entries := phone.ReadRecordedCase(t, "phone-sends")
 	synctest.Test(t, func(t *testing.T) {
 		checked := &sink.T{TB: t}
 		defer func() {
 			if reported := checked.End(); len(reported) > 0 {
-				t.Errorf("the fake reported %q", reported)
+				t.Errorf("the player reported %q", reported)
 			}
 		}()
 		server := phone.New(checked)
@@ -59,14 +59,14 @@ func TestTheFakeServesPhoneSendsThroughWhatsmeow(t *testing.T) {
 }
 
 // The connector handles the recorded history notices itself, so Whatsmeow must dispatch them intact.
-func TestTheFakeDispatchesPairingHistoryMessagesThroughWhatsmeow(t *testing.T) {
+func TestThePlayerDispatchesPairingHistoryMessagesThroughWhatsmeow(t *testing.T) {
 	t.Parallel()
 	entries := phone.ReadRecordedCase(t, "pairing-history")
 	synctest.Test(t, func(t *testing.T) {
 		checked := &sink.T{TB: t}
 		defer func() {
 			if reported := checked.End(); len(reported) > 0 {
-				t.Errorf("the fake reported %q", reported)
+				t.Errorf("the player reported %q", reported)
 			}
 		}()
 		server := phone.New(checked)
@@ -91,7 +91,7 @@ func TestTheFakeDispatchesPairingHistoryMessagesThroughWhatsmeow(t *testing.T) {
 			case *events.HistorySync, *events.AppStateSyncComplete:
 				continue
 			default:
-				t.Fatalf("line %d: the fake cannot serve a %s %s", entry.Seq, entry.Kind, entry.Type)
+				t.Fatalf("line %d: the player cannot serve a %s %s", entry.Seq, entry.Kind, entry.Type)
 			}
 			event, err := seen.Take(entry.Decoded)
 			if err != nil {
@@ -128,7 +128,7 @@ type phoneSends struct {
 	matrix    *matrix
 }
 
-// serve has the fake do what makes the client dispatch entry's event, then takes that event. A kind it cannot serve
+// serve has the player do what makes the client dispatch entry's event, then takes that event. A kind it cannot serve
 // fails, named.
 func (p *phoneSends) serve(entry replay.RecordingEntry) {
 	to := p.client.Store.GetJID()
@@ -157,7 +157,7 @@ func (p *phoneSends) serve(entry replay.RecordingEntry) {
 		p.send(entry, line)
 		return
 	default:
-		p.t.Fatalf("line %d: the fake cannot serve a %s %s", entry.Seq, entry.Kind, entry.Type)
+		p.t.Fatalf("line %d: the player cannot serve a %s %s", entry.Seq, entry.Kind, entry.Type)
 	}
 	if err != nil {
 		p.t.Fatalf("line %d (%s): %v", entry.Seq, entry.Type, err)
@@ -177,8 +177,8 @@ func (p *phoneSends) take(entry replay.RecordingEntry) {
 	p.matrix.record(event)
 }
 
-// send has the client send the line's message as it did, with the line's ID, and the fake acknowledge it as it was; the
-// client's response equals the line's, and the account's phone opens the message it was sent. The recorded message
+// send has the client send the line's message as it did, with the line's ID, and the player acknowledge it as it was;
+// the client's response equals the line's, and the account's phone opens the message it was sent. The recorded message
 // secret is key material, so it is not sent: whatsmeow makes the message's keys itself.
 func (p *phoneSends) send(entry replay.RecordingEntry, line *replay.SendResult) {
 	message := proto.CloneOf(line.Message)

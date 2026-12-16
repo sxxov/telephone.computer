@@ -66,15 +66,15 @@ func awaitNext[E any](seen <-chan any) E {
 	}
 }
 
-// The fake speaks WhatsApp's protocol to whatsmeow's own code. In each case a linked device verifies the fake's
+// The player speaks WhatsApp's protocol to whatsmeow's own code. In each case a linked device verifies the player's
 // certificate chain under the test root, completes the Noise handshake and logs in, then the case does its part. The
-// fake reports nothing, though sockets close, unless a client breaks the protocol: then it fails the test it was made
+// player reports nothing, though sockets close, unless a client breaks the protocol: then it fails the test it was made
 // in, naming what was broken.
-func TestALinkedClientRunsWhatsmeowsOwnCodeAgainstTheFake(t *testing.T) {
+func TestALinkedClientRunsWhatsmeowsOwnCodeAgainstThePlayer(t *testing.T) {
 	t.Parallel()
 	for name, test := range map[string]struct {
 		then     func(t *testing.T, server *Server, client *whatsmeow.Client, seen <-chan any)
-		reported []string // what the fake's one report holds, or nil when it reports nothing
+		reported []string // what the player's one report holds, or nil when it reports nothing
 	}{
 		"its media goes up and comes back":           {then: uploadAndDownloadMedia},
 		"its history comes from the phone's blob":    {then: serveHistoryFromThePhonesBlob},
@@ -111,7 +111,7 @@ func TestALinkedClientRunsWhatsmeowsOwnCodeAgainstTheFake(t *testing.T) {
 					holds = holds && strings.Contains(reported[0], phrase)
 				}
 				if !holds {
-					t.Errorf("the fake reported %q; want %q", reported, test.reported)
+					t.Errorf("the player reported %q; want %q", reported, test.reported)
 				}
 			})
 		})
@@ -162,7 +162,7 @@ func serveHistoryFromThePhonesBlob(t *testing.T, server *Server, client *whatsme
 }
 
 // A client's request to re-upload a blob the phone keeps, a server-error receipt sealed under the blob's media key,
-// reaches the fake, which opens it as the phone does.
+// reaches the player, which opens it as the phone does.
 func openTheReuploadRequest(t *testing.T, server *Server, client *whatsmeow.Client, _ <-chan any) {
 	chunk := readRecordedChunk(t, "pairing-history")
 	notice, err := server.KeepMediaHistory(chunk.Data, chunk.Notification)
@@ -177,12 +177,12 @@ func openTheReuploadRequest(t *testing.T, server *Server, client *whatsmeow.Clie
 	synctest.Wait()
 	want := []ReceiptRetry{{ID: info.ID, To: own, RMRJID: own, StanzaID: info.ID}}
 	if got := server.ListReceiptRetries(); !slices.Equal(got, want) {
-		t.Errorf("the fake took %+v; want %+v", got, want)
+		t.Errorf("the player took %+v; want %+v", got, want)
 	}
 }
 
-// A client's read of two messages, as whatsmeow's MarkRead sends it, reaches the fake with both ids, the chat and, in a
-// group, whose messages they are; the fake records it and answers nothing.
+// A client's read of two messages, as whatsmeow's MarkRead sends it, reaches the player with both ids, the chat and, in
+// a group, whose messages they are; the player records it and answers nothing.
 func recordTheReads(t *testing.T, server *Server, client *whatsmeow.Client, _ <-chan any) {
 	at := time.Unix(1_700_000_000, 0)
 	contact := types.NewJID("15550001111", types.DefaultUserServer)
@@ -201,7 +201,7 @@ func recordTheReads(t *testing.T, server *Server, client *whatsmeow.Client, _ <-
 		{IDs: []types.MessageID{"B1"}, Chat: group, Participant: member, At: at},
 	}
 	if got := server.ListReads(); !reflect.DeepEqual(got, want) {
-		t.Errorf("the fake took %+v; want %+v", got, want)
+		t.Errorf("the player took %+v; want %+v", got, want)
 	}
 	if got := server.ListReads(); len(got) != 0 {
 		t.Errorf("a second listing held %+v; want the reads taken once", got)
@@ -253,7 +253,7 @@ func giveUpASilentSocketAndReconnect(t *testing.T, server *Server, client *whats
 }
 
 // A second socket, no whatsmeow client's, is dropped by its client without a close, as a lost connection drops one,
-// while the fake waits for its handshake; the fake closes it too, as the network goes away, before it has read the
+// while the player waits for its handshake; the player closes it too, as the network goes away, before it has read the
 // drop.
 func dropTheSocket(t *testing.T, server *Server, _ *whatsmeow.Client, _ <-chan any) {
 	conn, _, err := websocket.Dial(t.Context(), socket.URL, &websocket.DialOptions{HTTPClient: server.client})

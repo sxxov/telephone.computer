@@ -19,7 +19,7 @@ func TestTheMediaHostServesRecordedHistoryChunks(t *testing.T) {
 		checked := &sink.T{TB: t}
 		defer func() {
 			if reported := checked.End(); len(reported) > 0 {
-				t.Errorf("the fake reported %q", reported)
+				t.Errorf("the player reported %q", reported)
 			}
 			// Whatsmeow can still be finishing a SQLite write after closing the client and store.
 			// Let it finish before TempDir removes the database's directory.
