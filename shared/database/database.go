@@ -121,10 +121,26 @@ var ErrNotTruncated = errors.New("database: the change committed, but the WAL wa
 // out, so no reader it wakes holds the WAL the checkpoint waits for. An error from fn rolls the transaction back, and
 // Erase returns it; one from the checkpoint wraps ErrNotTruncated.
 func (f *File) Erase(ctx context.Context, fn func(*sql.Tx) error) error {
-	if err := Write(ctx, f.writer, fn); err != nil {
+	return f.WriteOrErase(ctx, func(tx *sql.Tx) (bool, error) { return true, fn(tx) })
+}
+
+// WriteOrErase is Write for a change that learns only as it runs whether it deletes content, such as a drop of what a
+// newer state no longer lists: fn reports whether it deleted any, and if it did, the WAL is truncated as Erase
+// truncates it. The decision is made inside the transaction because a read before it could be made wrong by a commit
+// between the two, and the WAL would keep what the change deleted. An error from fn rolls the transaction back, and
+// WriteOrErase returns it; one from the checkpoint wraps ErrNotTruncated.
+func (f *File) WriteOrErase(ctx context.Context, fn func(*sql.Tx) (bool, error)) error {
+	var erased bool
+	if err := Write(ctx, f.writer, func(tx *sql.Tx) (err error) {
+		erased, err = fn(tx)
+		return err
+	}); err != nil {
 		return err
 	}
-	err := f.Checkpoint(ctx)
+	var err error
+	if erased {
+		err = f.Checkpoint(ctx)
+	}
 	f.markCommitted()
 	if err != nil {
 		return fmt.Errorf("%w: %w", ErrNotTruncated, err)

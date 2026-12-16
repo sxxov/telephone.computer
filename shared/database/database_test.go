@@ -214,3 +214,41 @@ func TestEraseCommitsThenTruncatesTheWAL(t *testing.T) {
 		})
 	}
 }
+
+// WriteOrErase truncates the WAL only when its change reports that it deleted content, and commits the change either
+// way: a change that deletes nothing leaves the WAL as a Write does.
+func TestWriteOrEraseTruncatesOnlyWhenTheChangeDeleted(t *testing.T) {
+	t.Parallel()
+	for name, erased := range map[string]bool{"a change that deleted": true, "a change that deleted nothing": false} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			path := filepath.Join(t.TempDir(), "test.db")
+			writer, werr := sql.Open("sqlite3", "file:"+path+"?_journal_mode=WAL&_busy_timeout=0")
+			readers, rerr := sql.Open("sqlite3", "file:"+path+"?mode=ro&_busy_timeout=0")
+			if err := errors.Join(werr, rerr); err != nil {
+				t.Fatal(err)
+			}
+			f, _, err := database.Open(t.Context(), writer, readers, buildFiles("0001_t.sql", "CREATE TABLE t (n INTEGER);"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() {
+				if err := f.Close(); err != nil {
+					t.Error(err)
+				}
+			})
+			if err := f.WriteOrErase(t.Context(), func(tx *sql.Tx) (bool, error) {
+				_, err := tx.Exec("INSERT INTO t VALUES (1)")
+				return erased, err
+			}); err != nil {
+				t.Fatal(err)
+			}
+			if n, err := countRows(readers); err != nil || n != 1 {
+				t.Errorf("t holds %d rows, %v; want the change committed", n, err)
+			}
+			if wal, _ := os.ReadFile(path + "-wal"); (len(wal) == 0) != erased {
+				t.Errorf("the WAL holds %d bytes; want it truncated: %t", len(wal), erased)
+			}
+		})
+	}
+}

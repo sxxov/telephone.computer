@@ -179,7 +179,14 @@ var ErrNotScrubbed = errors.New("store: the delete stands, but the WAL may still
 // returns the file holds the deleted content's pages zeroed, and no frame of a write of it stays in the WAL. An error
 // from fn rolls the transaction back, and Erase returns it; one from the checkpoint wraps ErrNotScrubbed.
 func (s *Store) Erase(ctx context.Context, fn func(*coredb.Queries) error) error {
-	err := s.file.Erase(ctx, func(tx *sql.Tx) error { return fn(coredb.New(tx)) })
+	return s.WriteOrErase(ctx, func(q *coredb.Queries) (bool, error) { return true, fn(q) })
+}
+
+// WriteOrErase is Write for a change that learns only as it runs whether it deletes content (database's
+// WriteOrErase): fn reports whether it deleted any, and if it did, the WAL is truncated as Erase truncates it. An
+// error from the checkpoint wraps ErrNotScrubbed.
+func (s *Store) WriteOrErase(ctx context.Context, fn func(*coredb.Queries) (bool, error)) error {
+	err := s.file.WriteOrErase(ctx, func(tx *sql.Tx) (bool, error) { return fn(coredb.New(tx)) })
 	if errors.Is(err, database.ErrNotTruncated) {
 		return fmt.Errorf("%w: %w", ErrNotScrubbed, err)
 	}
