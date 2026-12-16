@@ -51,22 +51,19 @@ public struct EmptyState: View {
 
 #if DEBUG
     struct EmptyStateBoard: BoardSource {
-        /// The room a screen gives it, which it fills, centred; a board has no screen to fill.
-        private static let screenRoom: CGFloat = 640
-
         var board: Board {
             Board(page: .screen) {
                 Sample("Nothing yet, with the way forward") {
-                    EmptyState(
-                        symbol: "bubble.left.and.bubble.right", title: "No chats yet",
-                        message: "Link WhatsApp, Instagram or Messenger to see your chats here.",
-                        action: .init("Link an app") {}
-                    )
-                    .frame(height: Self.screenRoom)
+                    BoardScreenRoom(
+                        page: EmptyState(
+                            symbol: "bubble.left.and.bubble.right", title: "No chats yet",
+                            message: "Link WhatsApp, Instagram or Messenger to see your chats here.",
+                            action: .init("Link an app") {}
+                        ))
                 }
                 Sample("Stopped") {
-                    EmptyState(symbol: "exclamationmark.triangle", title: "Chats stopped updating")
-                        .frame(height: Self.screenRoom)
+                    BoardScreenRoom(
+                        page: EmptyState(symbol: "exclamationmark.triangle", title: "Chats stopped updating"))
                 }
             }
         }
