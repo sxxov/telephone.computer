@@ -244,12 +244,9 @@ func TestExtractedMemoriesPrintRedacted(t *testing.T) {
 	if err != nil || len(out.Memories) != 1 || len(out.Dropped) != 1 {
 		t.Fatalf("Extract kept %d and dropped %d, err %v; want one of each", len(out.Memories), len(out.Dropped), err)
 	}
-	kept := fmt.Errorf("keep %+v: %w", out, context.Canceled)
-	if form, held := sink.FindSentinel(fmt.Sprintf("%v %+v %#v %v", out, out, out, kept)); held {
-		t.Errorf("printed, the answer holds what the model wrote, %s", form)
-	}
-	logging.New(w).Error("the answer was kept", logging.Attr.LogErr(kept))
-	sink.Clean(t, w, "the answer was kept")
+	sink.CheckPrinted(t, w, out, "the answer was kept", func(err error) {
+		logging.New(w).Error("the answer was kept", logging.Attr.LogErr(err))
+	})
 }
 
 const noTargets = `{"targets":[]}`

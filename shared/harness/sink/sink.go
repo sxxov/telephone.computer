@@ -154,6 +154,19 @@ func Clean(t testing.TB, w *Writer, line string, more ...string) {
 	clean(t, w, "the log holds the sentinel")
 }
 
+// CheckPrinted fails t if v, a value the code under test hands on, holds the sentinel printed by fmt's verbs or in the
+// text of an error made around it, and Cleans w once logErr has logged that error to it as line. logErr logs through
+// the product's logger, which sink cannot import: shared/logging's own tests import sink.
+func CheckPrinted(t testing.TB, w *Writer, v any, line string, logErr func(err error)) {
+	t.Helper()
+	kept := fmt.Errorf("keep %+v: %w", v, context.Canceled)
+	if form, held := FindSentinel(fmt.Sprintf("%v %+v %#v %v", v, v, v, kept)); held {
+		t.Errorf("sink: printed, the value holds the sentinel, %s", form)
+	}
+	logErr(kept)
+	Clean(t, w, line)
+}
+
 // clean fails t if w holds the sentinel, once for w: quoting the lines that hold it, or the whole log when it spans
 // lines.
 func clean(t testing.TB, w *Writer, problem string) {

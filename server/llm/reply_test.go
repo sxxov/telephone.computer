@@ -1,7 +1,6 @@
 package llm_test
 
 import (
-	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -151,13 +150,11 @@ func TestWriteReplyOptionsKeepsContentInItsAnswer(t *testing.T) {
 		if err != nil {
 			logger.Error("the call failed", logging.Attr.LogErr(err))
 		}
-		kept := fmt.Errorf("keep %+v: %w", out, context.Canceled)
-		if form, held := sink.FindSentinel(fmt.Sprintf("%v %+v %#v %v", out, out, out, kept)); held {
-			t.Errorf("%s: printed, the options hold what the model wrote, %s", name, form)
-		}
-		logger.Error("the options were kept", logging.Attr.LogErr(kept))
+		sink.CheckPrinted(t, w, out, "the options were kept", func(err error) {
+			logger.Error("the options were kept", logging.Attr.LogErr(err))
+		})
 	}
-	sink.Clean(t, w, "the call failed", "the options were kept")
+	sink.Clean(t, w, "the call failed")
 }
 
 // A marker is found in a reply as two same replies are matched: case and runs of white space, a full-width space too,

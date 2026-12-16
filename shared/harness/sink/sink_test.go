@@ -248,6 +248,42 @@ func TestCleanFailsALogThatEverHoldsTheSentinel(t *testing.T) {
 	}
 }
 
+// redacted prints as a sensitive value does, whatever it holds.
+type redacted string
+
+func (redacted) Format(state fmt.State, _ rune) { _, _ = io.WriteString(state, "[redacted]") }
+
+// CheckPrinted fails a value that prints the sentinel, once for its printing and once for the log line of the error made
+// around it, and passes one that prints redacted.
+func TestCheckPrintedFailsAValueThatPrintsTheSentinel(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		value any
+		want  []string
+	}{
+		"redacted": {value: struct{ Text redacted }{redacted(Sentinel)}},
+		"plain": {value: struct{ Text string }{Sentinel},
+			want: []string{"printed, the value holds the sentinel, as is", "the log holds the sentinel, as is"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			test := &T{TB: t}
+			w := New(test)
+			logger := slog.New(slog.NewJSONHandler(w, nil))
+			CheckPrinted(test, w, tc.value, "it was kept", func(err error) { logger.Error("it was kept", "err", err) })
+			got := test.End()
+			if len(got) != len(tc.want) {
+				t.Fatalf("failed with %q; want %q", got, tc.want)
+			}
+			for i, want := range tc.want {
+				if !strings.Contains(got[i], want) {
+					t.Errorf("failed with %q; want %q", got, tc.want)
+				}
+			}
+		})
+	}
+}
+
 // A log Clean checks is made by New, which checks it again when the test ends: Clean fails a zero Writer, at once.
 func TestCleanNeedsALogMadeByNew(t *testing.T) {
 	t.Parallel()

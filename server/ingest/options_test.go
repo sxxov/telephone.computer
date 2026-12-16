@@ -17,6 +17,7 @@ import (
 	"telephone.computer/server/llm"
 	"telephone.computer/shared/harness/sink"
 	"telephone.computer/shared/harness/stub"
+	"telephone.computer/shared/logging"
 	"telephone.computer/shared/sensitive"
 )
 
@@ -163,7 +164,10 @@ func TestWrittenOptionsPrintRedacted(t *testing.T) {
 	if err != nil || len(w.Options) != 1 {
 		t.Fatalf("WriteOptions wrote %d options, err %v; want one", len(w.Options), err)
 	}
-	checkPrintsRedacted(t, w)
+	log := sink.New(t)
+	sink.CheckPrinted(t, log, w, "it was kept", func(err error) {
+		logging.New(log).Error("it was kept", logging.Attr.LogErr(err))
+	})
 }
 
 // A memory found in a copy of the target's chat is labelled as stated by a participant in this chat, any other as by a

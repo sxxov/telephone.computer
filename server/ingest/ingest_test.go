@@ -146,18 +146,10 @@ func TestRunPipelinesMemoriesPrintRedacted(t *testing.T) {
 	if err != nil || len(got.Memories) != 1 {
 		t.Fatalf("RunPipeline kept %d memories, err %v; want one", len(got.Memories), err)
 	}
-	checkPrintsRedacted(t, got)
-}
-
-// checkPrintsRedacted fails t if v holds the sentinel printed, in an error made around it, or in that error's log line.
-func checkPrintsRedacted(t *testing.T, v any) {
 	w := sink.New(t)
-	kept := fmt.Errorf("keep %+v: %w", v, context.Canceled)
-	if form, held := sink.FindSentinel(fmt.Sprintf("%v %+v %#v %v", v, v, v, kept)); held {
-		t.Errorf("printed, it holds what the model wrote, %s", form)
-	}
-	logging.New(w).Error("it was kept", logging.Attr.LogErr(kept))
-	sink.Clean(t, w, "it was kept")
+	sink.CheckPrinted(t, w, got, "it was kept", func(err error) {
+		logging.New(w).Error("it was kept", logging.Attr.LogErr(err))
+	})
 }
 
 // A window fails with the provider's failure when the provider is down, out of budget or answers unusably twice, and
