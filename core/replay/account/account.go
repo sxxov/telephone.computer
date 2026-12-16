@@ -29,7 +29,6 @@ import (
 	"go.mau.fi/whatsmeow/proto/waHistorySync"
 	"go.mau.fi/whatsmeow/types"
 	"go.mau.fi/whatsmeow/types/events"
-	"google.golang.org/protobuf/proto"
 
 	"telephone.computer/core"
 	corev1 "telephone.computer/core/api/gen/core/v1"
@@ -181,16 +180,8 @@ func (a *Account) serveMessage(server *player.Server, companion types.JID, messa
 	protocol := message.Message.GetProtocolMessage()
 	switch {
 	case protocol.GetAppStateSyncKeyShare() != nil:
-		key, err := server.FindAppStateKey(companion)
-		if err != nil {
-			return false, err
-		}
-		shared := *message
-		share := proto.CloneOf(protocol)
-		share.AppStateSyncKeyShare = &waE2E.AppStateSyncKeyShare{Keys: []*waE2E.AppStateSyncKey{key}}
-		shared.Message = &waE2E.Message{ProtocolMessage: share}
-		shared.RawMessage = shared.Message
-		return true, server.ServePhoneMessage(companion, &shared)
+		_, err := server.ServeRecordedAppStateKeyShare(companion, message)
+		return true, err
 	case protocol.GetHistorySyncNotification() != nil:
 		chunk := findRecordedChunk(rest, protocol.GetHistorySyncNotification().GetSyncType())
 		if chunk == nil {

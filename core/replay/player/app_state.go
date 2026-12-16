@@ -64,6 +64,24 @@ func (s *Server) FindAppStateKey(to types.JID) (*waE2E.AppStateSyncKey, error) {
 	return companion.phone.findAppStateKey()
 }
 
+// ServeRecordedAppStateKeyShare serves line, a recorded app-state key share, to to with the player's key in place of each
+// recorded one, and returns what it served. The recorded fingerprint and time stay, as the share recorded them: only
+// the key's id and data are the player's, since no recorded byte is key material.
+func (s *Server) ServeRecordedAppStateKeyShare(to types.JID, line *events.Message) (*events.Message, error) {
+	key, err := s.FindAppStateKey(to)
+	if err != nil {
+		return nil, err
+	}
+	served := *line
+	served.Message, served.RawMessage = proto.CloneOf(line.Message), proto.CloneOf(line.RawMessage)
+	for _, msg := range []*waE2E.Message{served.Message, served.RawMessage} {
+		for _, shared := range msg.GetProtocolMessage().GetAppStateSyncKeyShare().GetKeys() {
+			shared.KeyID.KeyID, shared.KeyData.KeyData = key.GetKeyID().GetKeyID(), key.GetKeyData().GetKeyData()
+		}
+	}
+	return &served, s.ServePhoneMessage(to, &served)
+}
+
 func (p *Phone) findAppStateKey() (*waE2E.AppStateSyncKey, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()

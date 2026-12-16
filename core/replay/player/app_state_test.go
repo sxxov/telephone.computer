@@ -187,15 +187,11 @@ func TestTheRecordedAppStateKeyShareBootstrapsEveryCollection(t *testing.T) {
 				if line.Message.GetProtocolMessage().GetAppStateSyncKeyShare() == nil {
 					continue
 				}
-				key, err := server.FindAppStateKey(companion)
+				served, err := server.ServeRecordedAppStateKeyShare(companion, line)
 				if err != nil {
 					t.Fatal(err)
 				}
-				message := replaceRecordedAppStateKey(line, key)
-				if err := server.ServePhoneMessage(companion, message); err != nil {
-					t.Fatal(err)
-				}
-				want = message
+				want = served
 			case *events.AppStateSyncComplete:
 			default:
 				continue
@@ -212,16 +208,4 @@ func TestTheRecordedAppStateKeyShareBootstrapsEveryCollection(t *testing.T) {
 			t.Errorf("the client dispatched a %T no app-state line records", extra)
 		}
 	})
-}
-
-func replaceRecordedAppStateKey(line *events.Message, phoneKey *waE2E.AppStateSyncKey) *events.Message {
-	served := *line
-	served.Message, served.RawMessage = proto.CloneOf(line.Message), proto.CloneOf(line.RawMessage)
-	for _, msg := range []*waE2E.Message{served.Message, served.RawMessage} {
-		for _, key := range msg.GetProtocolMessage().GetAppStateSyncKeyShare().GetKeys() {
-			// The fingerprint and time belong to the recorded share.
-			key.KeyID.KeyID, key.KeyData.KeyData = phoneKey.GetKeyID().GetKeyID(), phoneKey.GetKeyData().GetKeyData()
-		}
-	}
-	return &served
 }
