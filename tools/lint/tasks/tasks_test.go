@@ -659,6 +659,10 @@ func isLocal(raw string) bool {
 	return err == nil && addr.Unmap().IsLoopback()
 }
 
+// coreProperty is the Gradle property by which a journey build picks the replay core (core-binding's
+// build.gradle.kts), which only the journey tasks pass.
+const coreProperty = "telephone.core"
+
 // serverScript is the Android app's build script, the one file of the Android build that may name an appInput's field.
 const serverScript = "android/app/build.gradle.kts"
 
@@ -702,8 +706,8 @@ var appInputs = []appInput{
 // ios/project.yml every plistKey, the Info.plist key the app reads, is exactly $(variable), and nothing sets variable,
 // which xcodebuild would take as a build setting, but for an emptyInRelease variable's "" in Release, which it must. In the Android build's code (readAndroidBuild) each line that names
 // field is one of its lines, in serverScript: a field that build-logic's conventions set on a build type or a variant
-// would override the app's. It reads project.yml by the path file gives it, a path from root, and walks android/ under
-// root.
+// would override the app's. No gradle.properties sets coreProperty, which picks the replay core for a journey build
+// alone. It reads project.yml by the path file gives it, a path from root, and walks android/ under root.
 func checkAppsTakeTheirInputs(root string, file func(path string) string) ([]findings.Finding, error) {
 	src, err := os.ReadFile(file("ios/project.yml"))
 	if err != nil {
@@ -732,6 +736,14 @@ func checkAppsTakeTheirInputs(root string, file func(path string) string) ([]fin
 					found = append(found, makeFindingAt(f.rel, i+1, "names "+input.field+" but in "+input.reading+
 						", in "+serverScript+": "+strings.Join(input.lines, " or ")))
 				}
+			}
+		}
+	}
+	for _, f := range files {
+		for i, line := range f.lines {
+			if key, set := readPropertyKey(line); f.properties && set && key == coreProperty {
+				found = append(found, makeFindingAt(f.rel, i+1, "sets "+coreProperty+", which only a journey task gives "+
+					"(-P"+coreProperty+"=replay): set here, it would link every Android build to the replay core"))
 			}
 		}
 	}
