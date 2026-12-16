@@ -151,6 +151,21 @@ var (
 		Content: sensitive.NewText("Parking is behind Rasa."), SourceStart: time.Date(2026, 10, 1, 9, 0, 0, 0, time.UTC)}
 )
 
+// An option's text is the model's, so it travels from the gateway towards its row as sensitive text: printed, or in an
+// error made around what the answer wrote, and in that error's log line, it shows none of what the model wrote.
+func TestWrittenOptionsPrintRedacted(t *testing.T) {
+	t.Parallel()
+	written := `{"options":[{"text":"19:00, code ` + sink.Sentinel + `","memories":[]}]}`
+	stubbed := stub.New(t, answerAfter(0, askSearches(t, 1, "dinner"), nil), embedQuery(t, "dinner"),
+		answerAfter(1, stub.AnswerOpenAI(t, luna, written), nil))
+	w, err := ingest.WriteOptions(t.Context(), llm.New(stubbed, apiKey, func(context.Context, llm.Usage) {}),
+		makeTarget(), (&space{}).search, sensitive.Text{})
+	if err != nil || len(w.Options) != 1 {
+		t.Fatalf("WriteOptions wrote %d options, err %v; want one", len(w.Options), err)
+	}
+	checkPrintsRedacted(t, w)
+}
+
 // A memory found in a copy of the target's chat is labelled as stated by a participant in this chat, any other as by a
 // participant in another chat, each at the time its first cited message was sent, quoted as data. The query reaches
 // the search with its own embedding.

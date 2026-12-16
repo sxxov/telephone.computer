@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"telephone.computer/server/llm"
+	"telephone.computer/shared/sensitive"
 )
 
 // v1's grader tests' window (tests/evals/extract-graders.unit.test.ts): it moves a dated workshop, states a zoned call
@@ -23,20 +24,20 @@ const workshopCase = `{"id":"en-test","tags":["update","timezone"],"input":{"max
 
 func makeWorkshop() llm.ExtractMemory {
 	return llm.ExtractMemory{
-		Content: "The workshop moved to 2026-10-07; the call is on 2026-10-08.", SourceRefIDs: []string{"s1"},
+		Content: sensitive.NewText("The workshop moved to 2026-10-07; the call is on 2026-10-08."), SourceRefIDs: []string{"s1"},
 		SpeakerRef: "p1", SupersedesIDs: []string{"m1"},
 	}
 }
 
 func makeProjector() llm.ExtractMemory {
 	return llm.ExtractMemory{
-		Content: "Ben will bring the projector.", SourceRefIDs: []string{"s2"}, SpeakerRef: "p2", SubjectRef: "p2",
+		Content: sensitive.NewText("Ben will bring the projector."), SourceRefIDs: []string{"s2"}, SpeakerRef: "p2", SubjectRef: "p2",
 	}
 }
 
 // makeAbout returns a memory of Ben's citing sources.
 func makeAbout(sources ...string) llm.ExtractMemory {
-	return llm.ExtractMemory{Content: "Ben brings the projector.", SourceRefIDs: sources, SpeakerRef: "p2"}
+	return llm.ExtractMemory{Content: sensitive.NewText("Ben brings the projector."), SourceRefIDs: sources, SpeakerRef: "p2"}
 }
 
 // answer is the workshop memory changed by change, then others.

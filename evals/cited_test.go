@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"telephone.computer/server/ingest"
+	"telephone.computer/shared/sensitive"
 )
 
 // An option stating the recall fact counts as citing it only when it cites the remembered memory; an option that
@@ -14,10 +15,10 @@ func TestARecallFactIsCitedOnlyByItsOwnMemory(t *testing.T) {
 	remembered := ingest.MemoryKey{Owner: poolOwner, Chat: poolChat, Memory: "p1"}
 	other := ingest.MemoryKey{Owner: poolOwner, Chat: poolChat, Memory: "p0"}
 	got := countCited(c, []ingest.WrittenOption{
-		{Text: "Bring water.", Memories: []ingest.MemoryKey{other, remembered}},
-		{Text: "Bring WATER", Memories: []ingest.MemoryKey{other}},
-		{Text: "bring  water"},
-		{Text: "See you", Memories: []ingest.MemoryKey{remembered}},
+		{Text: sensitive.NewText("Bring water."), Memories: []ingest.MemoryKey{other, remembered}},
+		{Text: sensitive.NewText("Bring WATER"), Memories: []ingest.MemoryKey{other}},
+		{Text: sensitive.NewText("bring  water")},
+		{Text: sensitive.NewText("See you"), Memories: []ingest.MemoryKey{remembered}},
 	}, remembered)
 	if *got != (citedCount{stating: 3, citing: 1}) {
 		t.Errorf("cited %+v; want three stating the fact, one citing its memory", *got)

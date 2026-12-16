@@ -44,7 +44,7 @@ func extractMemories(ctx context.Context, models *llm.Gateway, w Window, message
 	}
 	contents := make([]sensitive.Text, len(out.Memories))
 	for i, m := range out.Memories {
-		contents[i] = sensitive.NewText(m.Content)
+		contents[i] = m.Content
 	}
 	vectors, err := models.Embed(ctx, identifyCall(w.Tenant, w.Key, "embed"), contents)
 	if err != nil {

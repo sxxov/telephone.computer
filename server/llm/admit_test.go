@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+
+	"telephone.computer/shared/sensitive"
 )
 
 // callScope is a call that showed s1 (p1's) and s2 (p2's), listed p1 to p3, and gave m1 and m2.
@@ -18,7 +20,7 @@ func callScope(maxMemories int) admitScope {
 
 // makeMemory returns a valid memory, p1 said s1 of p3, as an answer of 200 bytes wrote it.
 func makeMemory(change func(*writtenAnswer)) writtenAnswer {
-	m := writtenAnswer{ExtractMemory: ExtractMemory{Content: "Dinner moved to Friday.", SourceRefIDs: []string{"s1"}, SpeakerRef: "p1",
+	m := writtenAnswer{ExtractMemory: ExtractMemory{Content: sensitive.NewText("Dinner moved to Friday."), SourceRefIDs: []string{"s1"}, SpeakerRef: "p1",
 		SubjectRef: "p3"}, bytes: 200}
 	if change != nil {
 		change(&m)
@@ -33,9 +35,9 @@ func TestTheContractHoldsWhatTheSchemaCannot(t *testing.T) {
 		keeps  bool
 	}{
 		"a memory that keeps it":  {nil, true},
-		"blank content":           {func(m *writtenAnswer) { m.Content = " \n" }, false},
-		"content past 8 KiB":      {func(m *writtenAnswer) { m.Content = strings.Repeat("明", 2731) }, false},
-		"content of 8 KiB":        {func(m *writtenAnswer) { m.Content = strings.Repeat("a", 8<<10) }, true},
+		"blank content":           {func(m *writtenAnswer) { m.Content = sensitive.NewText(" \n") }, false},
+		"content past 8 KiB":      {func(m *writtenAnswer) { m.Content = sensitive.NewText(strings.Repeat("明", 2731)) }, false},
+		"content of 8 KiB":        {func(m *writtenAnswer) { m.Content = sensitive.NewText(strings.Repeat("a", 8<<10)) }, true},
 		"a source cited twice":    {func(m *writtenAnswer) { m.SourceRefIDs = []string{"s1", "s1"} }, false},
 		"a memory replaced twice": {func(m *writtenAnswer) { m.SupersedesIDs = []string{"m1", "m1"} }, false},
 		"JSON of 64 KiB":          {func(m *writtenAnswer) { m.bytes = 64 << 10 }, true},
@@ -61,7 +63,7 @@ func TestAdmitKeepsOnlyWhatTheCallShowed(t *testing.T) {
 		dropped  []AdmitReason
 	}{
 		"a valid memory":   {[]writtenAnswer{makeMemory(nil)}, 2, 1, nil},
-		"a broken shape":   {[]writtenAnswer{makeMemory(func(m *writtenAnswer) { m.Content = "" })}, 2, 0, []AdmitReason{InvalidShape}},
+		"a broken shape":   {[]writtenAnswer{makeMemory(func(m *writtenAnswer) { m.Content = sensitive.Text{} })}, 2, 0, []AdmitReason{InvalidShape}},
 		"a message unseen": {[]writtenAnswer{makeMemory(func(m *writtenAnswer) { m.SourceRefIDs = []string{"s3"} })}, 2, 0, []AdmitReason{CitationNotAdmitted}},
 		"a speaker who sent none of its sources": {[]writtenAnswer{makeMemory(func(m *writtenAnswer) { m.SpeakerRef = "p2" })}, 2, 0,
 			[]AdmitReason{AttributionNotAdmitted}},

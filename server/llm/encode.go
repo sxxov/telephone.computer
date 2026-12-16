@@ -166,11 +166,12 @@ func encodeReplyOptionsWire(in ReplyOptionsInput) wireReplyOptionsInput {
 
 // encodeJudge is judge_suggestions' user content: what the generation was sent, its options and the case's notes.
 func encodeJudge(in ReplyOptionsInput, notes string, options []ReplyOption) (string, error) {
-	texts := make([]string, len(options))
+	texts := make([]sensitive.Text, len(options))
 	for i, o := range options {
 		texts[i] = o.Text
 	}
-	encoded, err := encode(wireJudgeInput{wireReplyOptionsInput: encodeReplyOptionsWire(in), Notes: notes, Options: texts})
+	encoded, err := encode(wireJudgeInput{wireReplyOptionsInput: encodeReplyOptionsWire(in), Notes: notes,
+		Options: encodeTexts(texts)})
 	return string(encoded), err
 }
 

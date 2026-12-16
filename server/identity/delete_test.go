@@ -357,7 +357,7 @@ func putRow(t *testing.T, f *database.File, actor, message string, asked suggest
 	e := suggest.Entry{Key: suggest.Key{Space: family, Target: suggest.Target{Canonical: "group", Message: message},
 		Model: "m", Prompt: "p"}, TargetChat: asked, Generation: time.UnixMilli(1), Dependencies: shown,
 		Epochs:  suggest.Epochs{Chats: map[suggest.Chat]int64{asked: 1}},
-		Options: []suggest.Option{{Text: "Saturday works", Memories: shown}}}
+		Options: []suggest.Option{{Text: sensitive.NewText("Saturday works"), Memories: shown}}}
 	for _, d := range shown {
 		e.Epochs.Chats[d.Chat] = 1
 	}

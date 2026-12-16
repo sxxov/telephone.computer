@@ -31,7 +31,6 @@ import (
 	"telephone.computer/server/store"
 	"telephone.computer/server/suggest"
 	"telephone.computer/shared/database"
-	"telephone.computer/shared/sensitive"
 )
 
 // What an answer logs: never an id or a word.
@@ -76,7 +75,7 @@ func (s *Service) readKey(space string, target suggest.Target) suggest.Key {
 func convertOptions(options []suggest.Option) []apiv1server.SuggestionOption {
 	out := make([]apiv1server.SuggestionOption, len(options))
 	for i, o := range options {
-		out[i].Text = sensitive.NewText(o.Text)
+		out[i].Text = o.Text
 		for _, m := range o.Memories {
 			out[i].MemoryIds = append(out[i].MemoryIds, m.Memory)
 		}

@@ -9,6 +9,7 @@ import (
 
 	server "telephone.computer/server/gen/server/v1"
 	api "telephone.computer/shared/gen/api/v1"
+	"telephone.computer/shared/sensitive"
 )
 
 type Chat struct {
@@ -198,7 +199,7 @@ type SuggestionDependency struct {
 type SuggestionOption struct {
 	CacheID  int64
 	Position int64
-	Text     string
+	Text     sensitive.Text
 }
 
 type SuggestionOptionMemory struct {

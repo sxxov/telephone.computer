@@ -187,11 +187,12 @@ func TestExtractReadsTheMemoriesAndPricesTheCall(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := llm.ExtractOutput{Memories: []llm.ExtractMemory{{
-		Content: "Aisha invited Daniel to dinner at Rasa.", SourceRefIDs: []string{"s1"}, SpeakerRef: "p1",
-		SupersedesIDs: []string{"m1"},
+		Content: sensitive.NewText("Aisha invited Daniel to dinner at Rasa."), SourceRefIDs: []string{"s1"},
+		SpeakerRef: "p1", SupersedesIDs: []string{"m1"},
 	}}}
-	if fmt.Sprintf("%+v", out) != fmt.Sprintf("%+v", want) {
-		t.Errorf("Extract = %+v\nwant %+v", out, want)
+	if fmt.Sprintf("%+v", out) != fmt.Sprintf("%+v", want) || len(out.Memories) != 1 ||
+		sensitive.RevealText(out.Memories[0].Content) != sensitive.RevealText(want.Memories[0].Content) {
+		t.Errorf("Extract = %+v\nwant %+v, and the content the model wrote", out, want)
 	}
 	// 800 uncached and 200 cached input tokens, 200 visible and 100 reasoning output tokens, at gpt-6-luna's rates.
 	wantUsage := llm.Usage{Tenant: "t1", Task: llm.ExtractWindow, Model: "gpt-6-luna", Outcome: llm.OK, Known: true,
@@ -218,10 +219,37 @@ func TestExtractDropsWhatTheCallDidNotShow(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(out.Memories) != 1 || out.Memories[0].Content != "Aisha invited Daniel to dinner." || len(out.Dropped) != 1 ||
-		out.Dropped[0].Memory.Content != "Invented." || out.Dropped[0].Reason != llm.CitationNotAdmitted {
+	if len(out.Memories) != 1 || sensitive.RevealText(out.Memories[0].Content) != "Aisha invited Daniel to dinner." ||
+		len(out.Dropped) != 1 || sensitive.RevealText(out.Dropped[0].Memory.Content) != "Invented." ||
+		out.Dropped[0].Reason != llm.CitationNotAdmitted {
 		t.Errorf("Extract = %+v, want the first memory kept and the second dropped as citation_not_admitted", out)
 	}
+}
+
+// A memory's content is the model's text, so it leaves the gateway as sensitive text: printed, or in an error made
+// around the answer, and in that error's log line, it shows none of what the model wrote, kept or dropped.
+func TestExtractedMemoriesPrintRedacted(t *testing.T) {
+	t.Parallel()
+	w := sink.New(t)
+	text := `{"memories":[{"content":"Aisha's code is ` + sink.Sentinel + `","sourceRefIds":["s1"],"speakerRef":"p1",` +
+		`"subjectRef":null,"supersedesIds":[]},{"content":"Invented ` + sink.Sentinel + `","sourceRefIds":["s9"],` +
+		`"speakerRef":"p1","subjectRef":null,"supersedesIds":[]}]}`
+	requests, err := listV1Requests()
+	if err != nil {
+		t.Fatal(err)
+	}
+	stubbed := stub.New(t, stub.Post(stub.OpenAIResponsesURL, requests[extractRequest],
+		stub.AnswerOpenAI(t, "gpt-6-luna", text)))
+	out, err := llm.New(stubbed, apiKey, (&ledger{}).record).Extract(t.Context(), call, extractInput)
+	if err != nil || len(out.Memories) != 1 || len(out.Dropped) != 1 {
+		t.Fatalf("Extract kept %d and dropped %d, err %v; want one of each", len(out.Memories), len(out.Dropped), err)
+	}
+	kept := fmt.Errorf("keep %+v: %w", out, context.Canceled)
+	if form, held := sink.FindSentinel(fmt.Sprintf("%v %+v %#v %v", out, out, out, kept)); held {
+		t.Errorf("printed, the answer holds what the model wrote, %s", form)
+	}
+	logging.New(w).Error("the answer was kept", logging.Attr.LogErr(kept))
+	sink.Clean(t, w, "the answer was kept")
 }
 
 const noTargets = `{"targets":[]}`

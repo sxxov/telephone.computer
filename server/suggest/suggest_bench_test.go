@@ -12,6 +12,7 @@ import (
 	"telephone.computer/server/suggest"
 	"telephone.computer/shared/database"
 	apiv1 "telephone.computer/shared/gen/api/v1"
+	"telephone.computer/shared/sensitive"
 )
 
 // The Space a grant is measured in: as many members as a Space can hold, each with Select All on over the chats they
@@ -77,7 +78,7 @@ func seedBigSpace(b *testing.B, f *database.File) {
 		}
 		wrote, err := suggest.Put(ctx, tx, "user-000", suggest.Entry{Key: k,
 			TargetChat: suggest.Chat{Owner: "user-000", Key: k.Target.Canonical}, Generation: time.UnixMilli(1),
-			Epochs: epochs, Dependencies: deps, Options: []suggest.Option{{Text: "yes"}}}, time.UnixMilli(2))
+			Epochs: epochs, Dependencies: deps, Options: []suggest.Option{{Text: sensitive.NewText("yes")}}}, time.UnixMilli(2))
 		if err == nil && !wrote {
 			b.Fatal("the row was not written")
 		}

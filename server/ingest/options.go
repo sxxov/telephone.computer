@@ -25,7 +25,7 @@ type WrittenOptions struct {
 // WrittenOption is one option: the model's text, and the memories it cites, each one the answer showed, which an
 // option's memory ids name (SU-3) and the Sources sheet reads.
 type WrittenOption struct {
-	Text     string
+	Text     sensitive.Text
 	Memories []MemoryKey
 }
 

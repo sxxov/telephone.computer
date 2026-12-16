@@ -13,6 +13,7 @@ import (
 	"telephone.computer/server/llm"
 	"telephone.computer/shared/harness/sink"
 	"telephone.computer/shared/harness/stub"
+	"telephone.computer/shared/logging"
 	"telephone.computer/shared/sensitive"
 )
 
@@ -108,16 +109,55 @@ func TestRunPipelineAsksWhatV1AskedAndResolvesTheAnswers(t *testing.T) {
 	unit := make([]float32, llm.EmbedDims)
 	unit[0] = 1
 	want := ingest.Result{Model: model, Prompt: prompt, Replyable: []string{"m1"},
-		Memories: []ingest.Memory{{Content: "Aisha invited Daniel to dinner at Rasa.",
+		Memories: []ingest.Memory{{Content: sensitive.NewText("Aisha invited Daniel to dinner at Rasa."),
 			Sources: []ingest.Source{{Message: "m1", Revision: "r1"}}, Speaker: v1[aishaRef], Subject: v1[meRef],
 			Supersedes:  []string{"P1"},
 			SourceStart: stampMinute(30), SourceEnd: stampMinute(30).Add(time.Millisecond), Vector: unit}},
 		Counts: ingest.Counts{MediaSkipped: 1, Rejected: map[llm.AdmitReason]int{llm.CitationNotAdmitted: 1},
 			Targets: 2, WithoutText: 1, Foreign: 1},
 	}
-	if fmt.Sprintf("%+v", got) != fmt.Sprintf("%+v", want) {
-		t.Errorf("RunPipeline = %+v\nwant %+v", got, want)
+	if fmt.Sprintf("%+v", got) != fmt.Sprintf("%+v", want) || len(got.Memories) != 1 ||
+		sensitive.RevealText(got.Memories[0].Content) != sensitive.RevealText(want.Memories[0].Content) {
+		t.Errorf("RunPipeline = %+v\nwant %+v, and the content the model wrote", got, want)
 	}
+}
+
+// A memory's content is the model's text, so it travels from the gateway towards its row as sensitive text: printed,
+// or in an error made around the window's result, and in that error's log line, it shows none of what the model wrote.
+func TestRunPipelinesMemoriesPrintRedacted(t *testing.T) {
+	t.Parallel()
+	v1, err := readV1Window()
+	if err != nil {
+		t.Fatal(err)
+	}
+	written := strings.Replace(memories, "Aisha invited Daniel to dinner at Rasa.", "Aisha's code is "+sink.Sentinel, 1)
+	models := llm.New(stub.New(t,
+		stub.Post(stub.OpenAIResponsesURL, v1[describeRequest], stub.AnswerOpenAI(t, luna, `{"text":"OPEN 9-5"}`)),
+		stub.Post(stub.OpenAIEmbeddingsURL, v1[queryRequest], stub.AnswerOpenAIEmbeddings(t, embedModel, 1, llm.EmbedDims)),
+		stub.Post(stub.OpenAIResponsesURL, v1[extractRequest], stub.AnswerOpenAI(t, luna, written)),
+		stub.Expect(http.MethodPost, stub.OpenAIEmbeddingsURL, func(http.Header, []byte) error { return nil },
+			stub.AnswerOpenAIEmbeddings(t, embedModel, 1, llm.EmbedDims)),
+		stub.Post(stub.OpenAIResponsesURL, v1[classifyRequest], stub.AnswerOpenAI(t, luna, replyable)),
+	), apiKey, func(context.Context, llm.Usage) {})
+	got, err := ingest.RunPipeline(t.Context(), models, makeSample(), func(context.Context, []float32) ([]ingest.Prior,
+		error) {
+		return makePrior(), nil
+	})
+	if err != nil || len(got.Memories) != 1 {
+		t.Fatalf("RunPipeline kept %d memories, err %v; want one", len(got.Memories), err)
+	}
+	checkPrintsRedacted(t, got)
+}
+
+// checkPrintsRedacted fails t if v holds the sentinel printed, in an error made around it, or in that error's log line.
+func checkPrintsRedacted(t *testing.T, v any) {
+	w := sink.New(t)
+	kept := fmt.Errorf("keep %+v: %w", v, context.Canceled)
+	if form, held := sink.FindSentinel(fmt.Sprintf("%v %+v %#v %v", v, v, v, kept)); held {
+		t.Errorf("printed, it holds what the model wrote, %s", form)
+	}
+	logging.New(w).Error("it was kept", logging.Attr.LogErr(kept))
+	sink.Clean(t, w, "it was kept")
 }
 
 // A window fails with the provider's failure when the provider is down, out of budget or answers unusably twice, and

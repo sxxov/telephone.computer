@@ -42,7 +42,7 @@ func decodeSuggestionCase(t *testing.T) *suggestionCase {
 func listOptions(texts ...string) []llm.ReplyOption {
 	out := make([]llm.ReplyOption, len(texts))
 	for i, text := range texts {
-		out[i] = llm.ReplyOption{Text: text}
+		out[i] = llm.ReplyOption{Text: sensitive.NewText(text)}
 	}
 	return out
 }

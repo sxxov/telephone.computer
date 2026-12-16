@@ -10,6 +10,7 @@ import (
 	"telephone.computer/server/search"
 	tenantdb "telephone.computer/server/store/tenant/gen"
 	"telephone.computer/server/suggest"
+	"telephone.computer/shared/sensitive"
 )
 
 // A generation whose search reads bob's chat after a delete of its memory began, and before the delete's tenant
@@ -48,7 +49,7 @@ func TestAGenerationStartingDuringAMemoryDeleteCannotCacheIt(t *testing.T) {
 	citation := suggest.Dependency{Chat: bobs, Memory: "b-picnic"}
 	entry := suggest.Entry{Key: suggest.Key{Space: query.Space, Target: query.Target, Model: "m", Prompt: "p"},
 		TargetChat: anas, Generation: time.Now(), Epochs: found.Epochs, Dependencies: []suggest.Dependency{citation},
-		Options: []suggest.Option{{Text: "A synthetic option", Memories: []suggest.Dependency{citation}}}}
+		Options: []suggest.Option{{Text: sensitive.NewText("A synthetic option"), Memories: []suggest.Dependency{citation}}}}
 	put := func() (wrote bool) {
 		if err := file.Write(ctx, func(tx *sql.Tx) (err error) {
 			wrote, err = suggest.Put(ctx, tx, query.Actor, entry, time.Now())

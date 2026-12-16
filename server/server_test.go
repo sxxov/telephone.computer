@@ -27,6 +27,7 @@ import (
 	"telephone.computer/shared/database"
 	apiv1 "telephone.computer/shared/gen/api/v1"
 	"telephone.computer/shared/logging"
+	"telephone.computer/shared/sensitive"
 )
 
 // The boot migrates every tenant file before it listens: the server is ready only after the last one.
@@ -119,7 +120,7 @@ func buildLeftEntry(epochs suggest.Epochs) suggest.Entry {
 	return suggest.Entry{Key: suggest.Key{Space: leftSpace, Target: suggest.Target{Canonical: leftChat.Key,
 		Message: "m1"}, Model: "m", Prompt: "p"}, TargetChat: leftChat, Generation: time.UnixMilli(1), Epochs: epochs,
 		Dependencies: []suggest.Dependency{memory},
-		Options:      []suggest.Option{{Text: "left", Memories: []suggest.Dependency{memory}}}}
+		Options:      []suggest.Option{{Text: sensitive.NewText("left"), Memories: []suggest.Dependency{memory}}}}
 }
 
 // readLeftEpochs reads, through tx, the epochs a search of leftSpace granted leftChat reads.

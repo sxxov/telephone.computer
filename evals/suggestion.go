@@ -295,7 +295,7 @@ func hasMarker(options []llm.ReplyOption, markers []string) bool {
 func (c *suggestionCase) isContextBeyondBundle() bool {
 	return c.Expect.Uses != nil && !slices.ContainsFunc(c.Input.RecentMessages, func(m string) bool {
 		text := unescapeQuoted(renderedMessageRE.FindStringSubmatch(m)[3])
-		return slices.ContainsFunc(c.Expect.Uses, func(marker string) bool { return llm.HasReplyMarker(text, marker) })
+		return slices.ContainsFunc(c.Expect.Uses, func(marker string) bool { return llm.HasReplyMarker(sensitive.NewText(text), marker) })
 	})
 }
 

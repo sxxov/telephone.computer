@@ -102,7 +102,8 @@ VALUES (@cache_id, @owner_id, @chat_key, @memory_id)
 ON CONFLICT (cache_id, owner_id, chat_key, memory_id) DO NOTHING;
 
 -- name: AddOption :exec
-INSERT INTO suggestion_options (cache_id, position, text) VALUES (@cache_id, @position, @text);
+-- An option, whose text is bound as a string: the column reads as a sensitive.Text, which has no Value method.
+INSERT INTO suggestion_options (cache_id, position, text) VALUES (@cache_id, @position, CAST(@text AS TEXT));
 
 -- name: AddOptionMemory :exec
 INSERT INTO suggestion_option_memories (cache_id, position, owner_id, chat_key, memory_id)

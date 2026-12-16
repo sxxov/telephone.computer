@@ -1,6 +1,7 @@
 package llm_test
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -83,7 +84,7 @@ func TestWriteReplyOptionsFoldsRepeatsAndNeverPads(t *testing.T) {
 			}
 			var got []string
 			for _, option := range out.Options {
-				got = append(got, option.Text)
+				got = append(got, sensitive.RevealText(option.Text))
 			}
 			if err != nil || fmt.Sprint(got) != fmt.Sprint(tc.want) {
 				t.Errorf("WriteReplyOptions = %q, %v; want %q", got, err, tc.want)
@@ -114,8 +115,8 @@ func TestWriteReplyOptionsRefused(t *testing.T) {
 }
 
 // What the call reads and what the model writes reach the caller only as WriteReplyOptions' options (lint.yml's
-// answers): no usage record, no error's text and no log line holds the target, a memory or an option, whatever the
-// call ends as.
+// answers), as sensitive text: no usage record, no error's text and no log line holds the target, a memory or an
+// option, whatever the call ends as, nor do the options printed or in an error made around them.
 func TestWriteReplyOptionsKeepsContentInItsAnswer(t *testing.T) {
 	t.Parallel()
 	w := sink.New(t)
@@ -140,7 +141,7 @@ func TestWriteReplyOptionsKeepsContentInItsAnswer(t *testing.T) {
 		if tc.ok != (err == nil) {
 			t.Fatalf("%s: err %v, want ok %v", name, err, tc.ok)
 		}
-		if tc.ok && (len(out.Options) != 1 || out.Options[0].Text != "At "+sink.Sentinel) {
+		if tc.ok && (len(out.Options) != 1 || sensitive.RevealText(out.Options[0].Text) != "At "+sink.Sentinel) {
 			t.Errorf("%s: WriteReplyOptions = %+v, want the option the model wrote", name, out)
 		}
 		printed := fmt.Sprintf("%v %+v %#v %v", err, err, err, l.records)
@@ -150,8 +151,13 @@ func TestWriteReplyOptionsKeepsContentInItsAnswer(t *testing.T) {
 		if err != nil {
 			logger.Error("the call failed", logging.Attr.LogErr(err))
 		}
+		kept := fmt.Errorf("keep %+v: %w", out, context.Canceled)
+		if form, held := sink.FindSentinel(fmt.Sprintf("%v %+v %#v %v", out, out, out, kept)); held {
+			t.Errorf("%s: printed, the options hold what the model wrote, %s", name, form)
+		}
+		logger.Error("the options were kept", logging.Attr.LogErr(kept))
 	}
-	sink.Clean(t, w, "the call failed")
+	sink.Clean(t, w, "the call failed", "the options were kept")
 }
 
 // A marker is found in a reply as two same replies are matched: case and runs of white space, a full-width space too,
@@ -166,7 +172,7 @@ func TestHasReplyMarkerFoldsBothSides(t *testing.T) {
 		{"Jalan  SS21/37,　Damansara", "jalan ss21/37, damansara", true},
 		{"We meet at 7 AM", "7:30", false},
 	} {
-		if got := llm.HasReplyMarker(tc.text, tc.marker); got != tc.want {
+		if got := llm.HasReplyMarker(sensitive.NewText(tc.text), tc.marker); got != tc.want {
 			t.Errorf("HasReplyMarker(%q, %q) = %v; want %v", tc.text, tc.marker, got, tc.want)
 		}
 	}

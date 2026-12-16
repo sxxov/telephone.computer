@@ -65,9 +65,9 @@ type ExtractDrop struct {
 }
 
 // ExtractMemory is one memory as the model wrote it. Its content is the model's text: derived from the window, and
-// kept.
+// kept, so it stays sensitive up to the row that keeps it (ingest.AddMemory).
 type ExtractMemory struct {
-	Content      string
+	Content      sensitive.Text
 	SourceRefIDs []string
 	SpeakerRef   string
 	// SubjectRef is "" when the memory is about no listed participant.

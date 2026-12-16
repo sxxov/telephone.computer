@@ -8,7 +8,8 @@
 // one call per window, and the device's context bundle replaces its context tools (C32).
 //
 // Content arrives as sensitive values and leaves only as new ones, as requests through server/llm, or as what the
-// model wrote: a memory's content, which is the product.
+// model wrote, a memory's content and a reply option's text, which are the product: sensitive values too, revealed only
+// into the rows that keep them (AddMemory, AddOption).
 package ingest
 
 import (
@@ -91,7 +92,7 @@ type Result struct {
 
 // Memory is one admitted memory, its refs resolved to stored identities.
 type Memory struct {
-	Content string
+	Content sensitive.Text
 	Sources []Source
 	// Speaker and Subject are stored sender refs; Subject is "" when the memory is about no participant.
 	Speaker, Subject string

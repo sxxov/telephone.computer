@@ -23,6 +23,7 @@ import (
 	apiv1 "telephone.computer/shared/gen/api/v1"
 	"telephone.computer/shared/harness/sink"
 	"telephone.computer/shared/harness/stub"
+	"telephone.computer/shared/sensitive"
 	"telephone.computer/shared/window"
 )
 
@@ -64,7 +65,7 @@ func (h *host) put(t testing.TB, from string, generation int64, epochs suggest.E
 	entry := suggest.Entry{Key: suggest.Key{Space: space, Target: target, Model: "m", Prompt: "p"},
 		TargetChat: memory.Chat,
 		Generation: time.UnixMilli(generation), Epochs: epochs, Dependencies: []suggest.Dependency{memory},
-		Options: []suggest.Option{{Text: "option", Memories: []suggest.Dependency{memory}}}}
+		Options: []suggest.Option{{Text: sensitive.NewText("option"), Memories: []suggest.Dependency{memory}}}}
 	var wrote bool
 	if err := h.control.Write(context.Background(), func(tx *sql.Tx) (err error) {
 		wrote, err = suggest.Put(context.Background(), tx, user, entry, time.UnixMilli(generation))

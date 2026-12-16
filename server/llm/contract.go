@@ -1,6 +1,10 @@
 package llm
 
-import "strings"
+import (
+	"strings"
+
+	"telephone.computer/shared/sensitive"
+)
 
 // The memory contract, ported from v1's MemoryExtractionCandidate (common/contracts/memory.ts): what a memory must be
 // beyond its schema before anything else is checked. The schema shapes and bounds each field, and
@@ -11,7 +15,8 @@ import "strings"
 const memoryJSONMax = 64 << 10
 
 func meetsContract(m writtenAnswer) bool {
-	return strings.TrimSpace(m.Content) != "" && len(m.Content) <= MemoryBytesMax && isUnique(m.SourceRefIDs) &&
+	content := sensitive.RevealText(m.Content)
+	return strings.TrimSpace(content) != "" && len(content) <= MemoryBytesMax && isUnique(m.SourceRefIDs) &&
 		isUnique(m.SupersedesIDs) && m.bytes <= memoryJSONMax
 }
 

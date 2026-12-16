@@ -2,6 +2,8 @@ package suggest_test
 
 import (
 	"database/sql"
+	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -15,6 +17,7 @@ import (
 	"telephone.computer/shared/database"
 	apiv1 "telephone.computer/shared/gen/api/v1"
 	"telephone.computer/shared/harness/templates"
+	"telephone.computer/shared/sensitive"
 )
 
 // control is control.db as the server opens it.
@@ -76,7 +79,7 @@ var picnic = suggest.Dependency{Chat: bobs, Memory: "b-picnic"}
 func buildEntry(text string, began int64, epochs suggest.Epochs) suggest.Entry {
 	return suggest.Entry{Key: key, TargetChat: anas, Generation: time.UnixMilli(began), Epochs: epochs,
 		Dependencies: []suggest.Dependency{picnic},
-		Options:      []suggest.Option{{Text: text, Memories: []suggest.Dependency{picnic}}}}
+		Options:      []suggest.Option{{Text: sensitive.NewText(text), Memories: []suggest.Dependency{picnic}}}}
 }
 
 func writeControl(t *testing.T, f *database.File, fn func(*sql.Tx) error) {
@@ -104,18 +107,39 @@ func readTargetTexts(t *testing.T, f *database.File, k suggest.Key) []string {
 	var texts []string
 	if err := f.Read(t.Context(), func(tx *sql.Tx) error {
 		options, ok, err := suggest.Find(t.Context(), tx, member, k)
-		if !ok {
+		if !ok || err != nil {
 			return err
 		}
-		texts = []string{}
-		for _, o := range options {
-			texts = append(texts, o.Text)
-		}
+		texts, err = listRowTexts(tx, k, len(options))
 		return err
 	}); err != nil {
 		t.Fatal(err)
 	}
 	return texts
+}
+
+// listRowTexts is the texts k's row binds, read past Find, which answers each as a sensitive.Text no test here may
+// reveal: as many as Find found, in order.
+func listRowTexts(tx *sql.Tx, k suggest.Key, found int) (texts []string, err error) {
+	rows, err := tx.Query(`SELECT o.text FROM suggestion_options AS o JOIN suggestion_cache AS c ON c.id = o.cache_id
+		WHERE c.space_id = ? AND c.canonical_id = ? AND c.message_id = ? AND c.model = ? AND c.prompt = ?
+		ORDER BY o.position`, k.Space, k.Target.Canonical, k.Target.Message, k.Model, k.Prompt)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { err = errors.Join(err, rows.Close()) }()
+	texts = []string{}
+	for rows.Next() {
+		var text string
+		if err := rows.Scan(&text); err != nil {
+			return nil, err
+		}
+		texts = append(texts, text)
+	}
+	if err := rows.Err(); err != nil || len(texts) != found {
+		return nil, errors.Join(err, fmt.Errorf("the row binds %d texts, Find found %d", len(texts), found))
+	}
+	return texts, nil
 }
 
 // A row stands until an epoch it recorded moves: its dependency's chat epoch or its target's rev, which an invalidation
@@ -326,12 +350,10 @@ func findAs(t *testing.T, f *database.File, actor string, k suggest.Key) []strin
 	var texts []string
 	if err := f.Read(t.Context(), func(tx *sql.Tx) error {
 		options, ok, err := suggest.Find(t.Context(), tx, actor, k)
-		if ok {
-			texts = []string{}
-			for _, o := range options {
-				texts = append(texts, o.Text)
-			}
+		if !ok || err != nil {
+			return err
 		}
+		texts, err = listRowTexts(tx, k, len(options))
 		return err
 	}); err != nil {
 		t.Fatal(err)
@@ -453,7 +475,7 @@ func TestALapsedSpacesRowIsRefusedFromItsEnd(t *testing.T) {
 // memory: the row depends on bob's chat alone, the one its target and bundle were read from.
 func buildAskedEntry(epochs suggest.Epochs) suggest.Entry {
 	return suggest.Entry{Key: key, TargetChat: bobs, Generation: time.UnixMilli(1), Epochs: epochs,
-		Options: []suggest.Option{{Text: "yes"}}}
+		Options: []suggest.Option{{Text: sensitive.NewText("yes")}}}
 }
 
 // A row depends on the chat its target was read from as on a memory's chat, though its answer showed no memory: once

@@ -10,6 +10,7 @@ import (
 
 	"telephone.computer/server/llm"
 	"telephone.computer/shared/harness/stub"
+	"telephone.computer/shared/sensitive"
 )
 
 const judgeInstructions = "Grade the reply options."
@@ -71,7 +72,7 @@ func TestJudgeReplyOptionsSendsV1sRequest(t *testing.T) {
 	stubbed := stub.New(t, stub.Expect(http.MethodPost, stub.OpenAIResponsesURL, check,
 		stub.AnswerOpenAI(t, "gpt-6-luna", `{"scores":[5,3],"distinctness":4}`)))
 	scores, err := llm.New(stubbed, apiKey, l.record).JudgeReplyOptions(t.Context(), call, judgeInstructions,
-		replyOptionsInput, "Good options say 19:00.", []llm.ReplyOption{{Text: "19:00."}, {Text: "19:00, at Rasa."}})
+		replyOptionsInput, "Good options say 19:00.", []llm.ReplyOption{{Text: sensitive.NewText("19:00.")}, {Text: sensitive.NewText("19:00, at Rasa.")}})
 	if err != nil || fmt.Sprint(scores) != fmt.Sprint(llm.JudgeScores{Options: []int{5, 3}, Distinctness: 4}) {
 		t.Errorf("JudgeReplyOptions = %+v, %v; want [5 3] and 4", scores, err)
 	}
@@ -98,7 +99,7 @@ func TestJudgeReplyOptionsRefusesScoresOffTheScale(t *testing.T) {
 			stubbed := stub.New(t, stub.Expect(http.MethodPost, stub.OpenAIResponsesURL,
 				func(http.Header, []byte) error { return nil }, stub.AnswerOpenAI(t, "gpt-6-luna", text)))
 			scores, err := llm.New(stubbed, apiKey, (&ledger{}).record).JudgeReplyOptions(t.Context(), call,
-				judgeInstructions, replyOptionsInput, "notes", []llm.ReplyOption{{Text: "a"}, {Text: "b"}})
+				judgeInstructions, replyOptionsInput, "notes", []llm.ReplyOption{{Text: sensitive.NewText("a")}, {Text: sensitive.NewText("b")}})
 			var f *llm.Failure
 			if !errors.As(err, &f) || f.Kind != llm.InvalidOutput {
 				t.Errorf("JudgeReplyOptions = %+v, %v; want an invalid_output failure", scores, err)

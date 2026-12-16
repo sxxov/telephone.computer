@@ -15,8 +15,10 @@ import (
 	"time"
 
 	"telephone.computer/server/authz"
+	"telephone.computer/server/ingest"
 	suggestdb "telephone.computer/server/suggest/gen"
 	"telephone.computer/shared/database"
+	"telephone.computer/shared/sensitive"
 )
 
 // ErrNotFlagged is why ReadEpochs refuses a target no member's window flagged as needing a reply: options are made
@@ -32,9 +34,9 @@ type Key struct {
 	Model, Prompt string
 }
 
-// Option is a reply option: what the model wrote, as a memory's content is, and the memories it cites.
+// Option is a reply option: what the model wrote, sensitive as a memory's content is, and the memories it cites.
 type Option struct {
-	Text     string
+	Text     sensitive.Text
 	Memories []Dependency
 }
 
@@ -163,7 +165,7 @@ func Put(ctx context.Context, tx *sql.Tx, actor string, e Entry, at time.Time) (
 		}
 	}
 	for i, o := range e.Options {
-		if err := db.AddOption(ctx, suggestdb.AddOptionParams{CacheID: id, Position: int64(i), Text: o.Text}); err != nil {
+		if err := ingest.AddOption(ctx, db, suggestdb.AddOptionParams{CacheID: id, Position: int64(i)}, o.Text); err != nil {
 			return false, err
 		}
 		for _, m := range o.Memories {

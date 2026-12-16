@@ -103,6 +103,9 @@ sql:
             go_type: { import: telephone.computer/server/gen/server/v1, type: DeferredKind }
           - column: usage_ledger.known
             go_type: bool
+          # A reply option's text, the model's, reads as a sensitive.Text, as a memory's content does in a tenant file.
+          - column: suggestion_options.text
+            go_type: { import: telephone.computer/shared/sensitive, type: Text }
   # A tenant file (RFC §7.2). Its boolean columns are INTEGER in a STRICT table, read and written as bool.
   - engine: sqlite
     schema: [server/store/tenant, shared/database/schema.sql]

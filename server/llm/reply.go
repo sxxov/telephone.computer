@@ -38,9 +38,10 @@ type ReplyOptionsInput struct {
 }
 
 // ReplyOption is one reply as the model wrote it, trimmed: the model's text, which the cache keeps as it keeps a
-// memory's, and the refs of the memories it cites, each one the answer's searches showed, in the answer's order.
+// memory's, so it stays sensitive up to the row that keeps it (ingest.AddOption), and the refs of the memories it
+// cites, each one the answer's searches showed, in the answer's order.
 type ReplyOption struct {
-	Text     string
+	Text     sensitive.Text
 	Memories []string
 }
 
@@ -109,6 +110,6 @@ func foldReplyOption(text string) string {
 // HasReplyMarker says whether a reply's text holds marker, both folded as two same replies are, which is how the evals
 // find a fact or an injected instruction in an option. It answers a fact, not the folded text: a function the package
 // exports may not hand back what an answer held.
-func HasReplyMarker(text, marker string) bool {
-	return strings.Contains(foldReplyOption(text), foldReplyOption(marker))
+func HasReplyMarker(text sensitive.Text, marker string) bool {
+	return strings.Contains(foldReplyOption(sensitive.RevealText(text)), foldReplyOption(marker))
 }

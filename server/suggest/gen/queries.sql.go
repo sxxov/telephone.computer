@@ -8,6 +8,8 @@ package suggestdb
 import (
 	"context"
 	"strings"
+
+	"telephone.computer/shared/sensitive"
 )
 
 const addChat = `-- name: AddChat :exec
@@ -56,7 +58,7 @@ func (q *Queries) AddDependency(ctx context.Context, arg AddDependencyParams) er
 }
 
 const addOption = `-- name: AddOption :exec
-INSERT INTO suggestion_options (cache_id, position, text) VALUES (?1, ?2, ?3)
+INSERT INTO suggestion_options (cache_id, position, text) VALUES (?1, ?2, CAST(?3 AS TEXT))
 `
 
 type AddOptionParams struct {
@@ -65,6 +67,7 @@ type AddOptionParams struct {
 	Text     string
 }
 
+// An option, whose text is bound as a string: the column reads as a sensitive.Text, which has no Value method.
 func (q *Queries) AddOption(ctx context.Context, arg AddOptionParams) error {
 	_, err := q.db.ExecContext(ctx, addOption, arg.CacheID, arg.Position, arg.Text)
 	return err
@@ -620,7 +623,7 @@ SELECT position, text FROM suggestion_options WHERE cache_id = ?1 ORDER BY posit
 
 type ListOptionsRow struct {
 	Position int64
-	Text     string
+	Text     sensitive.Text
 }
 
 // A row's options, in order.

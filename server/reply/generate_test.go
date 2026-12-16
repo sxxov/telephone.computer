@@ -5,7 +5,6 @@ import (
 	"database/sql"
 	"os"
 	"path/filepath"
-	"slices"
 	"testing"
 	"time"
 
@@ -116,18 +115,25 @@ func TestAnAnswerStartedAfterTheRowWasWrittenKeepsIt(t *testing.T) {
 	runAnswer(t, s, "ben", bens)
 
 	var generation int64
+	var text string
 	if err := f.Read(t.Context(), func(tx *sql.Tx) error {
 		options, found, err := suggest.Find(t.Context(), tx, "ben", bens.key)
-		if err == nil && (!found || !slices.EqualFunc(options, []suggest.Option{{Text: option.Text}},
-			func(a, b suggest.Option) bool { return a.Text == b.Text })) {
+		if err == nil && (!found || len(options) != 1) {
 			t.Errorf("ben finds %d options, %v; want ana's one", len(options), found)
 		}
 		if err != nil {
 			return err
 		}
+		// the row's text as it was bound: an option's Text is a sensitive.Text no test here may reveal
+		if err := tx.QueryRowContext(t.Context(), "SELECT text FROM suggestion_options").Scan(&text); err != nil {
+			return err
+		}
 		return tx.QueryRowContext(t.Context(), "SELECT generation FROM suggestion_cache").Scan(&generation)
 	}); err != nil {
 		t.Fatal(err)
+	}
+	if text != option.Text {
+		t.Errorf("the row holds an option of %d bytes; want ana's", len(text))
 	}
 	if generation != anas.at.UnixMilli() {
 		t.Errorf("the row holds the generation begun at %d; want ana's, begun at %d", generation, anas.at.UnixMilli())

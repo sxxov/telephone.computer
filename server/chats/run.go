@@ -255,11 +255,11 @@ func addMemory(ctx context.Context, q *tenantdb.Queries, w ingest.Window, result
 	at time.Time,
 ) error {
 	id := uuid.NewString()
-	if err := q.AddMemory(ctx, tenantdb.AddMemoryParams{
-		ID: id, ChatKey: w.ChatKey, WindowKey: w.Key, Content: m.Content, Speaker: m.Speaker,
+	if err := ingest.AddMemory(ctx, q, tenantdb.AddMemoryParams{
+		ID: id, ChatKey: w.ChatKey, WindowKey: w.Key, Speaker: m.Speaker,
 		Subject: m.Subject, SourceStart: m.SourceStart.UnixMilli(), SourceEnd: m.SourceEnd.UnixMilli(),
 		Vector: vector.Encode(m.Vector), Model: result.Model, Prompt: result.Prompt, CreatedAt: at.UnixMilli(),
-	}); err != nil {
+	}, m.Content); err != nil {
 		return err
 	}
 	for _, source := range m.Sources {

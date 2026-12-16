@@ -19,6 +19,7 @@ import (
 	"telephone.computer/shared/harness/sink"
 	"telephone.computer/shared/harness/stub"
 	"telephone.computer/shared/logging"
+	"telephone.computer/shared/sensitive"
 	"telephone.computer/shared/window"
 )
 
@@ -218,7 +219,7 @@ func putOption(t *testing.T, control *database.File, m member, k suggest.Key) {
 			return err
 		}
 		wrote, err := suggest.Put(t.Context(), tx, m.id, suggest.Entry{Key: k, TargetChat: asked,
-			Generation: time.UnixMilli(1), Epochs: epochs, Options: []suggest.Option{{Text: "Saturday works"}}},
+			Generation: time.UnixMilli(1), Epochs: epochs, Options: []suggest.Option{{Text: sensitive.NewText("Saturday works")}}},
 			time.UnixMilli(2))
 		if err == nil && !wrote {
 			t.Error("the option was not written")

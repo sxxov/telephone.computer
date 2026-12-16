@@ -15,6 +15,7 @@ import (
 	"telephone.computer/server/suggest"
 	"telephone.computer/shared/database"
 	apiv1 "telephone.computer/shared/gen/api/v1"
+	"telephone.computer/shared/sensitive"
 )
 
 // begin counts c in flight in f, as a change's control transaction before its tenant one does.
@@ -89,7 +90,7 @@ func buildOther(epochs suggest.Epochs) suggest.Entry {
 	return suggest.Entry{Key: suggest.Key{Space: family, Target: suggest.Target{Canonical: group, Message: "m2"},
 		Model: key.Model, Prompt: key.Prompt}, TargetChat: anas, Generation: time.UnixMilli(1), Epochs: epochs,
 		Dependencies: []suggest.Dependency{memory},
-		Options:      []suggest.Option{{Text: "other", Memories: []suggest.Dependency{memory}}}}
+		Options:      []suggest.Option{{Text: sensitive.NewText("other"), Memories: []suggest.Dependency{memory}}}}
 }
 
 // An invalidation of bob's chat, or of the target, makes the row recorded before it stale at once, refuses every

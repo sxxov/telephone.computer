@@ -4,10 +4,12 @@ import (
 	"encoding/json"
 	"strings"
 	"unicode/utf8"
+
+	"telephone.computer/shared/sensitive"
 )
 
 // Decoding a model's answer, at the boundary: an answer that breaks its schema is unusable and is asked for again,
-// and one that keeps it is typed from here on. Ported from v1's arktype schemas, which reject unknown keys.
+// and one that keeps it is typed from here on, what the model wrote for a row to keep as sensitive text. Ported from v1's arktype schemas, which reject unknown keys.
 
 // decodeAnswerMembers decodes an object of an answer, or of a function call's arguments in it, whose keys are exactly
 // keys.
@@ -89,7 +91,9 @@ func parseMemory(raw json.RawMessage) (ExtractMemory, bool) {
 	}
 	var out ExtractMemory
 	var each [5]bool
-	out.Content, each[0] = decodeAnswerText(m["content"], 1, MemoryBytesMax)
+	var content string
+	content, each[0] = decodeAnswerText(m["content"], 1, MemoryBytesMax)
+	out.Content = sensitive.NewText(content)
 	out.SourceRefIDs, each[1] = decodeIDs(m["sourceRefIds"], 1, MemorySourcesMax)
 	out.SpeakerRef, each[2] = decodeID(m["speakerRef"])
 	out.SubjectRef, each[3] = decodeNullableID(m["subjectRef"])
@@ -170,7 +174,7 @@ func parseReplyOptionsAnswer(answer []byte, shown map[string]bool) ([]ReplyOptio
 			continue
 		}
 		seen[folded] = true
-		out = append(out, ReplyOption{Text: text, Memories: admitCitedRefs(refs, shown)})
+		out = append(out, ReplyOption{Text: sensitive.NewText(text), Memories: admitCitedRefs(refs, shown)})
 	}
 	return out, len(out) > 0
 }

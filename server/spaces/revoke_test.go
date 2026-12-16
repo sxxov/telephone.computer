@@ -110,7 +110,7 @@ func (sh *sharing) write(ctx context.Context, message, owner, chat string) (bool
 		Model: "m", Prompt: "p"}, TargetChat: asked, Generation: time.UnixMilli(1),
 		Epochs:       suggest.Epochs{Chats: map[suggest.Chat]int64{memory.Chat: 0, asked: 0}},
 		Dependencies: []suggest.Dependency{memory},
-		Options:      []suggest.Option{{Text: "option", Memories: []suggest.Dependency{memory}}}}
+		Options:      []suggest.Option{{Text: sensitive.NewText("option"), Memories: []suggest.Dependency{memory}}}}
 	var wrote bool
 	err := sh.f.Write(ctx, func(tx *sql.Tx) (err error) {
 		wrote, err = suggest.Put(ctx, tx, "ana", entry, time.UnixMilli(2))
