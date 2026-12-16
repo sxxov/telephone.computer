@@ -541,15 +541,15 @@ func replyFrom(sender, text string) func(context.Context, *coredb.Queries) error
 	}
 }
 
-// describeReply is what a row shows of its suggestions, as a case writes it: "" for nothing, "arriving", or each
+// describeSuggestions is what a row shows of its suggestions, as a case writes it: "" for nothing, "arriving", or each
 // option as "words (memories, Space)", then any real reply as "re: words".
-func describeReply(row *corev1.TimelineRow) string {
+func describeSuggestions(row *corev1.TimelineRow) string {
 	var shown []string
-	switch reply := row.GetReply().GetOptions().(type) {
-	case *corev1.TimelineRow_Reply_Arriving_:
+	switch suggestions := row.GetSuggestions().GetState().(type) {
+	case *corev1.TimelineRow_Suggestions_Arriving_:
 		shown = append(shown, "arriving")
-	case *corev1.TimelineRow_Reply_Ready_:
-		for _, option := range reply.Ready.GetOptions() {
+	case *corev1.TimelineRow_Suggestions_Ready_:
+		for _, option := range suggestions.Ready.GetOptions() {
 			shown = append(shown, fmt.Sprintf("%s (%d, %s)", option.GetText(), option.GetMemoryCount(),
 				option.GetSpaceName()))
 		}
@@ -647,7 +647,7 @@ func TestAFlaggedRowCarriesTheOptionsOfTheSpaceItIsViewedIn(t *testing.T) {
 					if row.Text == "Lunch?" {
 						want = tc.want
 					}
-					if got := describeReply(row); got != want {
+					if got := describeSuggestions(row); got != want {
 						t.Errorf("%q shows %q, want %q", row.Text, got, want)
 					}
 				}
@@ -673,7 +673,7 @@ func TestOptionsArriveAsAnUpdateOfTheirRowAndASkeletonEndsWithItsPaidPeriod(t *t
 		if err != nil {
 			t.Fatal(err)
 		}
-		if got := describeReply(first.GetRows()[0]); got != "arriving" {
+		if got := describeSuggestions(first.GetRows()[0]); got != "arriving" {
 			t.Fatalf("m1 opens showing %q, want arriving", got)
 		}
 		if err := s.Write(t.Context(), func(q *coredb.Queries) error {
@@ -686,7 +686,7 @@ func TestOptionsArriveAsAnUpdateOfTheirRowAndASkeletonEndsWithItsPaidPeriod(t *t
 			t.Fatal(err)
 		}
 		if len(update.GetRows()) != 1 || len(update.GetChanges()) != 1 || update.GetChanges()[0].GetUpdate() == nil ||
-			describeReply(update.GetRows()[0]) != "Yes! (2, Family)" {
+			describeSuggestions(update.GetRows()[0]) != "Yes! (2, Family)" {
 			t.Fatalf("the options arrive as %v, want one update of m1's row with them", update)
 		}
 		if err := s.Write(t.Context(), func(q *coredb.Queries) error {
@@ -696,11 +696,11 @@ func TestOptionsArriveAsAnUpdateOfTheirRowAndASkeletonEndsWithItsPaidPeriod(t *t
 		}); err != nil {
 			t.Fatal(err)
 		}
-		if update, err = receiveNext(updates); err != nil || describeReply(update.GetRows()[0]) != "arriving" {
+		if update, err = receiveNext(updates); err != nil || describeSuggestions(update.GetRows()[0]) != "arriving" {
 			t.Fatalf("m1, its options dropped, shows %v (%v), want arriving", update, err)
 		}
 		time.Sleep(time.Hour)
-		if update, err = receiveNext(updates); err != nil || describeReply(update.GetRows()[0]) != "" {
+		if update, err = receiveNext(updates); err != nil || describeSuggestions(update.GetRows()[0]) != "" {
 			t.Fatalf("at its Space's period's end m1 shows %v (%v), want nothing", update, err)
 		}
 	})

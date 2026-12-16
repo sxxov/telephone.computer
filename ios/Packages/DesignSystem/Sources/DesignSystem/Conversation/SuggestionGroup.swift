@@ -15,9 +15,9 @@ public struct SuggestionGroup: View {
     private let onMore: () -> Void
     @StandaloneHit private var hit
 
-    /// message is a flagged message's row as the core gives it, with its options (TimelineRow.reply), of which the
-    /// group draws the first two, skeletons while they arrive, and its real reply, drawn as a quote; time is its time
-    /// as the timeline formats it.
+    /// message is a flagged message's row as the core gives it, with its options (TimelineRow.suggestions), of which
+    /// the group draws the first two, skeletons while they arrive, and its real reply, drawn as a quote; time is its
+    /// time as the timeline formats it.
     public init(
         message: TimelineRow,
         time: String,
@@ -27,7 +27,7 @@ public struct SuggestionGroup: View {
     ) {
         self.message = MessageBody(row: message, time: time, onMemories: nil, fills: true)
         self.realReply = message.realReply
-        if case .ready(let ready) = message.reply {
+        if case .ready(let ready) = message.suggestions {
             self.suggestions = ready.options.map(\.text)
         } else {
             self.suggestions = nil
@@ -135,7 +135,7 @@ enum SuggestionRowSkeleton {
                 Sample("Two suggestions: the first with Send, the second fading into the sheet") {
                     SuggestionGroup(
                         message: .makeSample("Are we still on for lunch tomorrow?") {
-                            $0.reply = .makeSample([
+                            $0.suggestions = .makeSample([
                                 "Yes! 12:15 at the usual place?", "Can we push it to Friday instead?",
                             ])
                         },
@@ -147,7 +147,7 @@ enum SuggestionRowSkeleton {
                     SuggestionGroup(
                         message: .makeSample("Can someone pick up the cake?") {
                             $0.senderName = "Daniel"
-                            $0.reply = .makeSample(["I'll grab candles too", "What time should I be there?"])
+                            $0.suggestions = .makeSample(["I'll grab candles too", "What time should I be there?"])
                             $0.realReply = .makeSample("I'll get it on the way", fromMe: true)
                         },
                         time: "18:06", onInsert: { _ in }, onSend: { _ in }, onMore: {}
@@ -156,7 +156,7 @@ enum SuggestionRowSkeleton {
                 }
                 Sample("Suggestions still arriving") {
                     SuggestionGroup(
-                        message: .makeSample("Did you see the email from the landlord?") { $0.reply = .arriving },
+                        message: .makeSample("Did you see the email from the landlord?") { $0.suggestions = .arriving },
                         time: "20:14", onInsert: { _ in }, onSend: { _ in }, onMore: {}
                     )
                     .padding(.horizontal, Tokens.Layout.screenMarginList)

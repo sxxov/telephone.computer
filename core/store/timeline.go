@@ -24,7 +24,7 @@ var newest = coredb.ReadTimelinePositionRow{SortTs: math.MaxInt64, Seq: math.Max
 
 // ObserveTimeline streams the window of a chat's timeline that req names, as ChatService.ObserveTimeline does: up to
 // req.Limit rows in time order, the newest or those around the anchor row, as a snapshot and then keyed changes, each
-// flagged message with the suggestions of the Space req views the chat in (readTimelineReplies). An anchored window
+// flagged message with the suggestions of the Space req views the chat in (readTimelineSuggestions). An anchored window
 // stays where the anchor was when it opened, even if the anchor goes; an anchor the chat lacks opens the newest rows.
 // zone is the device's time zone, where a run's day ends. Only a write changes a timeline's rows, and the clock only
 // as the viewed Space's paid period ends, which ends its skeletons.
@@ -71,7 +71,7 @@ func findTimelineAnchor(ctx context.Context, q *coredb.Queries, chatKey, anchorK
 
 // readTimelineWindow reads up to limit rows of view's chat in time order around anchor, as listTimelineWindow chooses
 // them, and builds each as the timeline draws it, a flagged message's last row with its suggestions and its real reply
-// (readTimelineReplies). It returns the next instant the rows change by the clock alone, zero for none.
+// (readTimelineSuggestions). It returns the next instant the rows change by the clock alone, zero for none.
 func readTimelineWindow(ctx context.Context, q *coredb.Queries, view timelineView, anchor coredb.ReadTimelinePositionRow,
 	limit int64) ([]*corev1.TimelineRow, time.Time, error) {
 	chatKey, zone := view.chatKey, view.zone
@@ -98,7 +98,7 @@ func readTimelineWindow(ctx context.Context, q *coredb.Queries, view timelineVie
 	if err != nil {
 		return nil, time.Time{}, err
 	}
-	replies, changes, err := readTimelineReplies(ctx, q, view, window)
+	suggested, changes, err := readTimelineSuggestions(ctx, q, view, window)
 	if err != nil {
 		return nil, time.Time{}, err
 	}
@@ -109,9 +109,9 @@ func readTimelineWindow(ctx context.Context, q *coredb.Queries, view timelineVie
 			return nil, time.Time{}, err
 		}
 		// A message of several parts carries its suggestions once, under its last part.
-		if reply := replies[row.SourceID.String]; reply != nil && !slices.ContainsFunc(window[i+1:],
+		if suggestions := suggested[row.SourceID.String]; suggestions != nil && !slices.ContainsFunc(window[i+1:],
 			func(later coredb.ListTimelineAtOrBeforeRow) bool { return later.SourceID == row.SourceID }) {
-			drawn.Reply = reply
+			drawn.Suggestions = suggestions
 			if drawn.RealReply, err = findRealReply(read, row.SourceID.String); err != nil {
 				return nil, time.Time{}, err
 			}
@@ -121,7 +121,7 @@ func readTimelineWindow(ctx context.Context, q *coredb.Queries, view timelineVie
 	return rows, changes, nil
 }
 
-// readTimelineReplies returns what the flagged messages of window show of their suggestions in view's Space, by
+// readTimelineSuggestions returns what the flagged messages of window show of their suggestions in view's Space, by
 // network id, and the next instant that changes by the clock alone, zero for none. A message is flagged when the
 // server said it needs a reply (reply_flag), among those a reply could answer (isReplyTarget).
 // The Space is the one view names, or, for All, the first holding the chat that the held state shows paid for (C48),
@@ -134,8 +134,8 @@ func readTimelineWindow(ctx context.Context, q *coredb.Queries, view timelineVie
 //     state shows unpaid, for which nothing is asked (C153), so no skeleton stands with nothing coming.
 //
 // It reads the held state only for a window holding a flagged message, so a chat with none costs one query.
-func readTimelineReplies(ctx context.Context, q *coredb.Queries, view timelineView,
-	window []coredb.ListTimelineAtOrBeforeRow) (map[string]*corev1.TimelineRow_Reply, time.Time, error) {
+func readTimelineSuggestions(ctx context.Context, q *coredb.Queries, view timelineView,
+	window []coredb.ListTimelineAtOrBeforeRow) (map[string]*corev1.TimelineRow_Suggestions, time.Time, error) {
 	if flagged, err := q.HoldsReplyFlags(ctx, view.chatKey); err != nil || !flagged {
 		return nil, time.Time{}, err
 	}
@@ -190,23 +190,23 @@ func readTimelineReplies(ctx context.Context, q *coredb.Queries, view timelineVi
 			return nil, time.Time{}, err
 		}
 	}
-	replies := make(map[string]*corev1.TimelineRow_Reply, len(flagged))
+	suggested := make(map[string]*corev1.TimelineRow_Suggestions, len(flagged))
 	for _, id := range flagged {
-		reply, err := buildTimelineReply(id, drawn, held, slices.Contains(misses, id))
+		suggestions, err := buildTimelineSuggestions(id, drawn, held, slices.Contains(misses, id))
 		if err != nil {
 			return nil, time.Time{}, err
 		}
-		if reply != nil {
-			replies[id] = reply
+		if suggestions != nil {
+			suggested[id] = suggestions
 		}
 	}
-	return replies, space.Until, nil
+	return suggested, space.Until, nil
 }
 
-// buildTimelineReply returns what the flagged message id shows (readTimelineReplies): the options held for it of the
-// first of drawn that holds any, else Arriving for a miss, else nothing.
-func buildTimelineReply(id string, drawn []SpaceRef, held []coredb.ListWindowReplyOptionsRow, miss bool) (
-	*corev1.TimelineRow_Reply, error,
+// buildTimelineSuggestions returns the suggestions the flagged message id shows (readTimelineSuggestions): Ready with
+// the options held for it of the first of drawn that holds any, else Arriving for a miss, else none.
+func buildTimelineSuggestions(id string, drawn []SpaceRef, held []coredb.ListWindowReplyOptionsRow, miss bool) (
+	*corev1.TimelineRow_Suggestions, error,
 ) {
 	for _, space := range drawn {
 		i := slices.IndexFunc(held, func(row coredb.ListWindowReplyOptionsRow) bool {
@@ -223,12 +223,12 @@ func buildTimelineReply(id string, drawn []SpaceRef, held []coredb.ListWindowRep
 		for j, option := range answered.GetOptions() {
 			options[j] = BuildReplyOption(option.GetText(), option.GetMemoryIds(), space.Name)
 		}
-		return &corev1.TimelineRow_Reply{Options: &corev1.TimelineRow_Reply_Ready_{
-			Ready: &corev1.TimelineRow_Reply_Ready{Options: options}}}, nil
+		return &corev1.TimelineRow_Suggestions{State: &corev1.TimelineRow_Suggestions_Ready_{
+			Ready: &corev1.TimelineRow_Suggestions_Ready{Options: options}}}, nil
 	}
 	if miss {
-		return &corev1.TimelineRow_Reply{Options: &corev1.TimelineRow_Reply_Arriving_{
-			Arriving: &corev1.TimelineRow_Reply_Arriving{}}}, nil
+		return &corev1.TimelineRow_Suggestions{State: &corev1.TimelineRow_Suggestions_Arriving_{
+			Arriving: &corev1.TimelineRow_Suggestions_Arriving{}}}, nil
 	}
 	return nil, nil
 }

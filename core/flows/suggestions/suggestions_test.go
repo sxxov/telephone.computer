@@ -226,12 +226,12 @@ func (p *phone) readDrawnOptions(t *testing.T) []string {
 	if !ok {
 		t.Fatal("the open chat's screen holds no row of the contact's message")
 	}
-	switch reply := row.(*corev1.TimelineRow).GetReply().GetOptions().(type) {
-	case *corev1.TimelineRow_Reply_Arriving_:
+	switch suggestions := row.(*corev1.TimelineRow).GetSuggestions().GetState().(type) {
+	case *corev1.TimelineRow_Suggestions_Arriving_:
 		return []string{"arriving"}
-	case *corev1.TimelineRow_Reply_Ready_:
+	case *corev1.TimelineRow_Suggestions_Ready_:
 		var drawn []string
-		for _, option := range reply.Ready.GetOptions() {
+		for _, option := range suggestions.Ready.GetOptions() {
 			drawn = append(drawn, option.GetText()+" · "+option.GetSpaceName())
 		}
 		return drawn

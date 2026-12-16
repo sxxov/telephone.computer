@@ -111,7 +111,7 @@ fun ConversationScreen(
 }
 
 // Sheet is the reply sheet over the composer (SU-3), replying to message, with the options its row carries
-// (TimelineRow.reply): until they are ready they are still arriving, so it draws them at their final size as
+// (TimelineRow.suggestions): until they are ready they are still arriving, so it draws them at their final size as
 // skeletons; an option, once there, fills the composer, and sending stays a tap on Send.
 @Composable
 private fun Sheet(
@@ -119,10 +119,11 @@ private fun Sheet(
     time: DateTimeFormatter,
     composer: TextFieldState,
 ) {
+    val options = (message.suggestions as? TimelineRow.Suggestions.Ready)?.options
     ReplySheet(
         message = message,
         time = time.format(message.sentAt),
-        choices = ReplyChoices((message.reply as? TimelineRow.Reply.Ready)?.options, rememberTextFieldState()),
+        choices = ReplyChoices(options, rememberTextFieldState()),
         actions = ReplyActions(onInsert = { composer.setTextAndPlaceCursorAtEnd(it) }),
         modifier = Modifier.fillMaxWidth(),
     )

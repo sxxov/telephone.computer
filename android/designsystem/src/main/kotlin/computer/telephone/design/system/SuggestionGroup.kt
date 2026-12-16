@@ -30,7 +30,7 @@ import computer.telephone.core.client.TimelineRow
 // second fading into the group, which opens the reply sheet. Tapping a suggestion's words fills the composer; nothing
 // sends by itself. While the suggestions are still arriving, their rows are skeletons at their final size. The group
 // and its rows are the bubble's steps, not floating controls. message is a flagged message's row as the core gives it,
-// with its options (TimelineRow.reply) and its real reply, and time its time as the timeline formats it.
+// with its options (TimelineRow.suggestions) and its real reply, and time its time as the timeline formats it.
 @Composable
 fun SuggestionGroup(
     message: TimelineRow,
@@ -38,7 +38,7 @@ fun SuggestionGroup(
     actions: ReplyActions,
     modifier: Modifier = Modifier,
 ) {
-    val suggestions = (message.reply as? TimelineRow.Reply.Ready)?.options?.map { it.text }
+    val suggestions = (message.suggestions as? TimelineRow.Suggestions.Ready)?.options?.map { it.text }
     Column(
         modifier =
             modifier
@@ -156,7 +156,8 @@ private fun SuggestionGroupPreview() {
         Sample("Two suggestions: the first with Send, the second fading into the sheet") {
             SuggestionGroup(
                 makeSampleRow("Are we still on for lunch tomorrow?").copy(
-                    reply = makeSampleReply("Yes! 12:15 at the usual place?", "Can we push it to Friday instead?"),
+                    suggestions =
+                        makeSampleSuggestions("Yes! 12:15 at the usual place?", "Can we push it to Friday instead?"),
                 ),
                 "09:38",
                 actions,
@@ -167,7 +168,7 @@ private fun SuggestionGroupPreview() {
             SuggestionGroup(
                 makeSampleRow("Can someone pick up the cake?").copy(
                     senderName = "Daniel",
-                    reply = makeSampleReply("I'll grab candles too", "What time should I be there?"),
+                    suggestions = makeSampleSuggestions("I'll grab candles too", "What time should I be there?"),
                     realReply = makeSampleSummary("I'll get it on the way", fromMe = true),
                 ),
                 "18:06",
@@ -177,7 +178,9 @@ private fun SuggestionGroupPreview() {
         }
         Sample("Suggestions still arriving") {
             SuggestionGroup(
-                makeSampleRow("Did you see the email from the landlord?").copy(reply = TimelineRow.Reply.Arriving),
+                makeSampleRow("Did you see the email from the landlord?").copy(
+                    suggestions = TimelineRow.Suggestions.Arriving,
+                ),
                 "20:14",
                 actions,
                 Modifier.padding(horizontal = Tokens.Layout.screenMarginList),
@@ -187,5 +190,5 @@ private fun SuggestionGroupPreview() {
 }
 
 // Ready options with these words, each from two memories of one Space, as a board's samples draw them.
-internal fun makeSampleReply(vararg words: String): TimelineRow.Reply =
-    TimelineRow.Reply.Ready(words.map { ReplyOption(it, memoryCount = 2, spaceName = "Family") })
+internal fun makeSampleSuggestions(vararg words: String): TimelineRow.Suggestions =
+    TimelineRow.Suggestions.Ready(words.map { ReplyOption(it, memoryCount = 2, spaceName = "Family") })
