@@ -51,7 +51,7 @@ public final class CoreAnswer<Value: Sendable>: Sendable {
     public var value: Value {
         get async throws {
             try await withCheckedThrowingContinuation { continuation in
-                awaitSettlement { continuation.resume(with: $0) }
+                callWhenSettled { continuation.resume(with: $0) }
             }
         }
     }
@@ -73,14 +73,15 @@ public final class CoreAnswer<Value: Sendable>: Sendable {
         _ transform: @escaping @Sendable (Value) throws -> Transformed
     ) -> CoreAnswer<Transformed> {
         let transformed = CoreAnswer<Transformed>()
-        awaitSettlement { result in
+        callWhenSettled { result in
             transformed.settle(Result { try transform(result.get()) })
         }
         return transformed
     }
 
-    /// Calls use with the answer once it has come: at once if it has, otherwise from the thread that settles it.
-    private func awaitSettlement(_ use: @escaping @Sendable (Result<Value, any Error>) -> Void) {
+    /// use may run on whichever thread settles the answer, the core's callback thread included, so it needs nothing
+    /// of the caller's.
+    private func callWhenSettled(_ use: @escaping @Sendable (Result<Value, any Error>) -> Void) {
         let settled: Result<Value, any Error>? = state.withLock {
             switch $0 {
             case .waiting(let waiting):
@@ -224,7 +225,7 @@ public enum Observed<Row: ObservedRow>: Sendable {
 }
 
 extension CoreTransport {
-    func unary<Request: ProtoMessage, Response: ProtoMessage & Sendable>(
+    func unary<Request: ProtoMessage, Response: ProtoMessage>(
         _ method: String, _ request: Request, _: Response.Type
     ) async throws -> Response {
         try await handOver(method, request, Response.self).value
@@ -232,7 +233,7 @@ extension CoreTransport {
 
     /// Hands a unary method to the core before it returns, and returns its decoded answer to come: how the lifecycle's
     /// calls are made, whose order of hand-off the core counts.
-    func handOver<Request: ProtoMessage, Response: ProtoMessage & Sendable>(
+    func handOver<Request: ProtoMessage, Response: ProtoMessage>(
         _ method: String, _ request: Request, _: Response.Type
     ) -> CoreAnswer<Response> {
         submit(method, request.encoded()).map { answer in

@@ -77,10 +77,7 @@ public struct Fake%[2]s: %[2]s {
 func generateSwiftLifecycleMembers(methods []*method) (api, live, fake string) {
 	var apiB, liveB, fakeB strings.Builder
 	for _, m := range methods {
-		input := formatTypeName(m.Input.Desc) + "()"
-		if len(m.Input.Fields) > 0 {
-			input = "request"
-		}
+		_, arg, closure, ignore, input := formatSwiftParameters(m)
 		output := formatTypeName(m.Output.Desc)
 		ret, discard := output, ""
 		if len(m.Output.Fields) == 0 {
@@ -90,7 +87,6 @@ func generateSwiftLifecycleMembers(methods []*method) (api, live, fake string) {
 		fmt.Fprintf(&apiB, "%s    %s\n", lang.FormatDoc(string(m.Comments.Leading), "    ", "///"), sig)
 		fmt.Fprintf(&liveB, "\n    public %s {\n        transport.handOver(%q, %s, %s.self)%s\n    }\n", sig,
 			formatClientProcedure(m.Method), input, output, discard)
-		_, arg, closure, ignore := formatSwiftParameters(m)
 		fmt.Fprintf(&fakeB, "\n    public var %s: @Sendable %s async throws -> %s = { %sthrow CoreAPIError.unimplemented(%q) }\n"+
 			"    public %s {\n        handOffs.record(%q)\n        return CoreAnswer { try await %s(%s) }\n    }\n",
 			m.fake, closure, ret, ignore, m.name, sig, m.name, m.fake, arg)
@@ -103,10 +99,7 @@ func generateSwiftLifecycleMembers(methods []*method) (api, live, fake string) {
 func generateSwiftMembers(methods []*method) (api, live, fake string) {
 	var apiB, liveB, fakeB strings.Builder
 	for _, m := range methods {
-		input := formatTypeName(m.Input.Desc) + "()"
-		if len(m.Input.Fields) > 0 {
-			input = "request"
-		}
+		_, _, _, _, input := formatSwiftParameters(m)
 		fail := fmt.Sprintf("throw CoreAPIError.unimplemented(%q)", m.name)
 		effects, ret := " async throws", "Void"
 		body := fmt.Sprintf("try await transport.unary(%q, %s, %s.self)", formatClientProcedure(m.Method), input, formatTypeName(m.Output.Desc))
@@ -188,7 +181,7 @@ var swiftTry = map[string]string{" async throws": "try await ", " throws": "try 
 // stream. ret is its result, Void for none, and fail what the fake does while the closure is unset. A method with an
 // empty request takes no argument.
 func generateSwiftMember(m *method, effects, ret, fail string) (sig, fake string) {
-	_, arg, closure, ignore := formatSwiftParameters(m)
+	_, arg, closure, ignore, _ := formatSwiftParameters(m)
 	sig = formatSwiftSignature(m, effects, ret)
 	fake = fmt.Sprintf("\n    public var %s: @Sendable %s%s -> %s = { %s%s }\n    public %s { %s%s(%s) }\n",
 		m.fake, closure, effects, ret, ignore, fail, sig, swiftTry[effects], m.fake, arg)
@@ -197,7 +190,7 @@ func generateSwiftMember(m *method, effects, ret, fail string) (sig, fake string
 
 // formatSwiftSignature returns a method's signature in Swift, with generateSwiftMember's effects and ret.
 func formatSwiftSignature(m *method, effects, ret string) string {
-	param, _, _, _ := formatSwiftParameters(m)
+	param, _, _, _, _ := formatSwiftParameters(m)
 	sig := fmt.Sprintf("func %s(%s)%s", m.name, param, effects)
 	if ret != "Void" {
 		sig += " -> " + ret
@@ -205,15 +198,15 @@ func formatSwiftSignature(m *method, effects, ret string) string {
 	return sig
 }
 
-// formatSwiftParameters returns how a method takes its request in Swift: its parameter, the argument that passes it on,
-// its fake's closure's parameter list, and what that closure's default ignores. A method with an empty request takes
-// none.
-func formatSwiftParameters(m *method) (param, arg, closure, ignore string) {
-	if len(m.Input.Fields) == 0 {
-		return "", "", "()", ""
-	}
+// formatSwiftParameters returns how a method takes its request in Swift: its parameter, the argument that passes it on
+// to the fake's closure, that closure's parameter list, what the closure's default ignores, and the request the client
+// hands the transport. A method with an empty request takes none, and the client hands over an empty message.
+func formatSwiftParameters(m *method) (param, arg, closure, ignore, request string) {
 	in := formatTypeName(m.Input.Desc)
-	return "_ request: " + in, "request", "(" + in + ")", "_ in "
+	if len(m.Input.Fields) == 0 {
+		return "", "", "()", "", in + "()"
+	}
+	return "_ request: " + in, "request", "(" + in + ")", "_ in ", "request"
 }
 
 // formatClientProcedure is a method's name on the transport, as Connect spells it.

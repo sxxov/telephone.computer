@@ -8,7 +8,7 @@ func required<T>(_ value: T?, _ field: String) throws -> T {
     return value
 }
 
-protocol ProtoMessage {
+protocol ProtoMessage: Sendable {
     init(proto r: inout ProtoReader) throws
     func write(to w: inout ProtoWriter)
 }

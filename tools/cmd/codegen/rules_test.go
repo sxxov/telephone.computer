@@ -156,14 +156,15 @@ func TestThePlatformHostIsTheAppsToAnswerAndTheCoresToCall(t *testing.T) {
 
 // The lifecycle service is the platform adapter's to call, not the screens': the apps get it as a protocol or interface
 // of its own, with its client and fake, and CoreAPI lacks its methods, so a screen cannot compile a lifecycle call. In
-// Swift its methods are not async: each hands its call over before it returns and returns the answer to come, and the
-// fake records the hand-off as its method is called.
+// Swift its methods are not async: each hands its call over before it returns and returns the answer to come, decoded
+// when the response has fields and discarded when it has none, and the fake records the hand-off as its method is
+// called.
 func TestTheLifecycleServiceIsItsOwnTypeApartFromCoreAPI(t *testing.T) {
 	t.Parallel()
 	gen := buildPlugin(t, fixture.BuildProto(t, "core.v1", `message_type { name: "M" `+formatField("a", 1, "TYPE_STRING")+` }`+
 		` message_type { name: "E" }`+
 		` service { name: "S" method { name: "Get" input_type: ".core.v1.M" output_type: ".core.v1.M" } }`+
-		` service { name: "LifecycleService" method { name: "Start" input_type: ".core.v1.M" output_type: ".core.v1.E" }`+
+		` service { name: "LifecycleService" method { name: "Start" input_type: ".core.v1.M" output_type: ".core.v1.M" }`+
 		` method { name: "Foreground" input_type: ".core.v1.E" output_type: ".core.v1.E" } }`, nil))
 	if err := emit(gen, listGenerated(gen), swift{}); err != nil {
 		t.Fatal(err)
@@ -179,9 +180,11 @@ func TestTheLifecycleServiceIsItsOwnTypeApartFromCoreAPI(t *testing.T) {
 		"CoreAPI.swift": {
 			want: []string{
 				"public protocol CoreAPI: Sendable {\n    func get(_ request: M) async throws -> M\n}",
-				"public protocol LifecycleService: Sendable {\n    func start(_ request: M) -> CoreAnswer<Void>\n    func foreground() -> CoreAnswer<Void>\n}",
+				"public protocol LifecycleService: Sendable {\n    func start(_ request: M) -> CoreAnswer<M>\n    func foreground() -> CoreAnswer<Void>\n}",
 				"public struct LifecycleServiceClient: LifecycleService {",
-				"transport.handOver(\"/core.v1.LifecycleService/Start\", request, E.self).map { _ in }",
+				"transport.handOver(\"/core.v1.LifecycleService/Start\", request, M.self)\n",
+				"transport.handOver(\"/core.v1.LifecycleService/Foreground\", E(), E.self).map { _ in }",
+				"public var onStart: @Sendable (M) async throws -> M = { _ in throw CoreAPIError.unimplemented(\"start\") }",
 				"public struct FakeLifecycleService: LifecycleService {",
 				"public var onForeground: @Sendable () async throws -> Void = { throw CoreAPIError.unimplemented(\"foreground\") }",
 				"public func foreground() -> CoreAnswer<Void> {\n        handOffs.record(\"foreground\")\n        return CoreAnswer { try await onForeground() }\n    }",
@@ -191,9 +194,9 @@ func TestTheLifecycleServiceIsItsOwnTypeApartFromCoreAPI(t *testing.T) {
 		"kotlin/p/CoreAPI.kt": {
 			want: []string{
 				"interface CoreAPI {\n    suspend fun get(request: M): M\n}",
-				"interface LifecycleService {\n    suspend fun start(request: M)\n    suspend fun foreground()\n}",
+				"interface LifecycleService {\n    suspend fun start(request: M): M\n    suspend fun foreground()\n}",
 				"class LifecycleServiceClient(private val transport: CoreTransport) : LifecycleService {",
-				"transport.unary(\"/core.v1.LifecycleService/Start\", request, M, E)",
+				"transport.unary(\"/core.v1.LifecycleService/Start\", request, M, M)",
 				"class FakeLifecycleService : LifecycleService {",
 				"var onForeground: suspend () -> Unit = { throw CoreAPIException.Unimplemented(\"foreground\") }",
 			},
