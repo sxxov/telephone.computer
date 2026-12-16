@@ -196,3 +196,56 @@ func TestIsolated(t *testing.T) {
 		t.Fatal("Tasks in a missing folder: no error")
 	}
 }
+
+// ReadTask reads what reuse keys a task by: its folder, its sources with a template rendered, its outputs as a list or
+// mise's stamp, and what it waits for.
+func TestReadTaskReadsSourcesOutputsAndWaits(t *testing.T) {
+	root := t.TempDir()
+	fixture.Write(t, root, map[string]string{"repo/mise.toml": `[tasks.first]
+run = "true"
+
+[tasks.listed]
+dir = "sub"
+sources = ["x/**/*", "!x/skip", "{{config_root}}/top.txt"]
+outputs = []
+wait_for = ["first"]
+run = "true"
+
+[tasks.stamped]
+sources = ["a"]
+run = "true"
+`, "repo/sub/.keep": ""})
+	repo := filepath.Join(root, "repo")
+	listed, err := mise.ReadTask(t.Context(), repo, mise.MakeIsolated(repo), "listed")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"x/**/*", "!x/skip", filepath.Join(mise.ResolvePath(repo), "top.txt")}; !slices.Equal(listed.Sources, want) {
+		t.Errorf("listed's sources = %q; want %q, the template rendered", listed.Sources, want)
+	}
+	if listed.Outputs.Auto || len(listed.Outputs.Globs) != 0 || !slices.Equal(listed.WaitFor, []string{"first"}) {
+		t.Errorf("listed = %+v; want no outputs, no stamp, waiting for first", listed)
+	}
+	stamped, err := mise.ReadTask(t.Context(), repo, mise.MakeIsolated(repo), "stamped")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !stamped.Outputs.Auto {
+		t.Errorf("stamped's outputs = %+v; want mise's stamp, which skips a task whose sources are older", stamped.Outputs)
+	}
+}
+
+// ResolvePath names a file through a linked folder as it names it through the folder itself, a file not made yet
+// included, so two names of one task's folder compare equal.
+func TestResolvePath(t *testing.T) {
+	root := t.TempDir()
+	fixture.Write(t, root, map[string]string{"real/a.txt": ""})
+	if err := os.Symlink(filepath.Join(root, "real"), filepath.Join(root, "link")); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"a.txt", "later/b.txt"} {
+		if got, want := mise.ResolvePath(filepath.Join(root, "link", name)), mise.ResolvePath(filepath.Join(root, "real", name)); got != want {
+			t.Errorf("ResolvePath(link/%s) = %s; want %s", name, got, want)
+		}
+	}
+}

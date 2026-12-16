@@ -27,6 +27,34 @@ type Task struct {
 	File        string    `json:"file"`
 	Hide        bool      `json:"hide"`
 	Env         []string  `json:"env"`
+	// Dir is the folder the task runs in, which its relative sources name files from.
+	Dir     string   `json:"dir"`
+	WaitFor []string `json:"wait_for"`
+	// Sources are the globs of the files the task reads, a template among them rendered, as ResolveSources reads them.
+	Sources []string `json:"sources"`
+	Outputs Outputs  `json:"outputs"`
+}
+
+// Outputs are a task's outputs: the globs it lists, or Auto, the stamp mise writes after each run of a task with
+// sources and no outputs, which skips the next run while no source is newer than it.
+type Outputs struct {
+	Globs []string
+	Auto  bool
+}
+
+// UnmarshalJSON reads outputs as mise lists them: a list of globs, or {"auto": true}.
+func (o *Outputs) UnmarshalJSON(data []byte) error {
+	if json.Unmarshal(data, &o.Globs) == nil {
+		return nil
+	}
+	var stamp struct {
+		Auto bool `json:"auto"`
+	}
+	if err := json.Unmarshal(data, &stamp); err != nil {
+		return fmt.Errorf("outputs that are neither globs nor a stamp: %s", data)
+	}
+	o.Auto = stamp.Auto
+	return nil
 }
 
 // Command is one entry of a task's run: a shell script, or the other tasks it runs.
@@ -73,14 +101,28 @@ func ListTasks(ctx context.Context, dir string, env []string) (map[string]Task, 
 	if err := json.Unmarshal(out, &all); err != nil {
 		return nil, fmt.Errorf("mise tasks ls in %s: %w", dir, err)
 	}
-	root := resolvePath(dir)
+	root := ResolvePath(dir)
 	tasks := make(map[string]Task, len(all))
 	for _, task := range all {
-		if rel, err := filepath.Rel(root, resolvePath(task.Source)); err == nil && filepath.IsLocal(rel) {
+		if rel, err := filepath.Rel(root, ResolvePath(task.Source)); err == nil && filepath.IsLocal(rel) {
 			tasks[task.Name] = task
 		}
 	}
 	return tasks, nil
+}
+
+// ReadTask returns the task name as mise reads it in dir (mise tasks info --json), from whichever configuration
+// defines it. env is added to the environment, as for ListTasks.
+func ReadTask(ctx context.Context, dir string, env []string, name string) (Task, error) {
+	out, err := command.CaptureOutput(ctx, command.Spec{Dir: dir, Env: env}, "mise", "tasks", "info", "--json", name)
+	if err != nil {
+		return Task{}, fmt.Errorf("in %s: %w", dir, err)
+	}
+	var task Task
+	if err := json.Unmarshal(out, &task); err != nil {
+		return Task{}, fmt.Errorf("mise tasks info %s in %s: %w", name, dir, err)
+	}
+	return task, nil
 }
 
 // ReadEnv returns the environment dir's configuration sets, [env] among it, by name, as mise renders it (mise env
@@ -145,15 +187,18 @@ func ListGraph(ctx context.Context, dir string, env []string, task string) ([]st
 	return names, nil
 }
 
-// resolvePath returns path made absolute with its symlinks resolved, as mise names a source, or path itself if it
-// cannot be.
-func resolvePath(path string) string {
+// ResolvePath returns path made absolute with its symlinks resolved, as mise names a source, so two names of one file
+// compare equal. A path not made yet resolves as its longest existing folder does.
+func ResolvePath(path string) string {
 	abs, err := filepath.Abs(path)
 	if err != nil {
 		return path
 	}
 	if real, err := filepath.EvalSymlinks(abs); err == nil {
 		return real
+	}
+	if parent := filepath.Dir(abs); parent != abs {
+		return filepath.Join(ResolvePath(parent), filepath.Base(abs))
 	}
 	return abs
 }
