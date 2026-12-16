@@ -125,7 +125,9 @@ to `core/replay/player` is §5.2's layout. The rule binds what the new whole-cas
 - **A restart resumes.** It keeps the phone's store, the companion it linked, the replay's start time and the last
   line it served, in the directory it is given. A restart resumes after that line, at the same times, so nothing is
   served twice or dated anew, as the outcome's "restart without duplicating" needs. The test root is made per process
-  and never written: each process's whatsmeow trusts that process's root.
+  and never written: each process's whatsmeow trusts that process's root. It is not built yet: until it is, the
+  player answers a login from a device that this process's player neither saved nor linked as WhatsApp answers a
+  device it removed (a login failure, reason 401, which whatsmeow reads as logged out), so a relaunch fails loudly.
 - **The journeys are one ordered pass over one install.** The saved position means the journeys run in the case's
   order on one install. A fresh install starts the case again.
 
@@ -142,8 +144,8 @@ to `core/replay/player` is §5.2's layout. The rule binds what the new whole-cas
   package.
 - **No lint gains an exemption for the player.** If meeting those lints takes more than the ~150 lines counted, that
   needs no second proposal.
-- **`Reporter` is accepted.** In a replay build its `Errorf` goes to the core's log by line number, quoting nothing,
-  and the socket closes.
+- **`Reporter` is accepted.** In a replay build its error is one constant line with its frames, on a log that writes
+  nowhere, as the core's does in the apps, and the socket closes.
 
 ### Commit 2, the tag: accepted, amended
 
@@ -153,18 +155,20 @@ to `core/replay/player` is §5.2's layout. The rule binds what the new whole-cas
 - **Narrow.** The layers import rule admits a file that needs `recorder` or `replay`, and the panics rule widens to
   replay-tagged files. The tap rule stays `recorder` alone, so a replay build never sets `NewMC` and records nothing.
   `scope.Replay`'s doc and the layers message both say "the recorder"; they change in the same commit.
-- **No seam in the release build.** `NewCore` (`core/api/api.go`) builds `whatsapp.New()` inline. The tag chooses
-  between a pair of files: `//go:build !replay` holds today's line, and `//go:build replay` starts the replay account.
-  Untagged code gains no setter, registry, `init` hook, environment read or runtime flag (§9.4). The bound API is the
-  same in both builds, so the apps' code is too.
+- **No seam in the release build.** `NewCore` (`core/api/api.go`) builds `whatsapp.New()` inline. `NewCore` calls
+  `installReplay`, which the tag picks from `replay.go` (`replay`) or `replay_other.go` (`!replay`). Untagged code
+  gains no setter, registry, `init` hook, environment read or runtime flag (§9.4). The bound API is the same in both
+  builds, so the apps' code is too.
 - **The replay account lives under `core/replay`,** where whatsmeow's types may be named (the upstream rule). The
-  tagged file in `core/api` is the one call that starts it.
+  tagged file in `core/api` is the one call that starts it. It learns the core's data directory by wrapping the
+  lifecycle's `Start`, ahead of the core's own `Start`.
 - **A replay build reaches no WhatsApp server.** Every connection dials the player (`Network.Dial`), and whatsmeow
   trusts only the process's test root, so a real server's chain fails.
 - **The dependency test loads the bind, not the host.** It loads `./core/api` for `GOOS=ios` and `GOOS=android` on
   arm64, with the tags the binds set (`GOFLAGS`) and neither `recorder` nor `replay`. It fails on any package under
   `core/replay` or `core/harness`. It also loads the replay build and finds the player there, so it cannot pass by
-  loading nothing.
+  loading nothing. It fails as well on any file a release bind embeds from a `testdata` folder, and requires the
+  replay bind to embed one: a mis-tagged file would otherwise ship the case with no package of `core/replay`.
 
 ### Commit 3, the binds: amended, because the control is the product
 
@@ -178,7 +182,8 @@ Here a release build is every app build that is not a journey's, `install:iphone
 
 - **Separate artefacts, chosen by one input.** `build:core:ios-replay` and `build:core:android-replay` write
   `.build/core-replay/` only. A journey build picks it by an input only the journey tasks give: an environment value
-  or a Gradle property, named in the commit. Without that input, every build links `.build/core/`.
+  or a Gradle property, named in the commit. Without that input, every build links `.build/core/`. The replay
+  binds add the tag to `GO_TAGS`, which holds the release binds' tags, since a second `-tags` replaces the first.
 - **Nothing replaces the default artefact.** Nothing overwrites, copies or links over `.build/core/`. mise skips a
   bind whose output looks newer, so the next `build:ios` would ship a replaced artefact.
 - **The product proves it.** The boundary is held on what was built, as the server already is. Every installing task
@@ -189,6 +194,9 @@ Here a release build is every app build that is not a journey's, `install:iphone
   - It refuses such a product unless the task marks the build a journey's. It refuses a journey product that carries
     any server but this Mac's loopback.
   - `tools/lint/tasks` lets only the journey tasks mark one.
+  - The read holds the player, and the binds test's embed guard holds the case.
+  - An Android read finds the APK through `tools/internal/agp`, the one owner of AGP's layout of a variant's files,
+    which `tools/lint/tasks` uses too.
   - Because the reader then reads more than its name says, a preparatory commit renames it.
 
 ### Open question 1: who types the pairing code
@@ -201,15 +209,16 @@ dispatch, and this ruling forbids both.
 - **The phone has a keypad.** The replay account opens a listener on loopback (127.0.0.1, never another interface),
   in code only the replay build compiles. It takes two things:
   - the question "what is your number", which the phone answers with its account's number;
-  - a code to enter (`EnterPairingCode`) or a QR to scan (`ScanPairingQR`).
+  - a code to enter (`EnterPairingCode`).
 
   It quotes nothing back and refuses a malformed input.
 - **The journey plays the person.** It asks the keypad for the number and types it into the link screen. It reads the
   code from the screen by its accessibility label and gives it to the keypad. So the journey proves that the code
   the screen draws is the one that links, which the in-process option could not.
-- **The port has one owner,** a journey variable in `mise.toml`. The journey tasks pass it to both journeys as an
-  argument, and the replay binds pass it to the replay-tagged code as a linker value (`-X`). Swift and Kotlin never
-  spell the port or the number. The number's one owner is the replay account, in Go.
+- **The port has one owner,** a journey variable in `mise.toml`. The journey tasks pass it to both journeys, as an
+  instrumentation argument on Android and in the runner's environment on iOS, and the replay binds pass it to the
+  replay-tagged code as a linker value (`-X`). Swift and Kotlin never spell the port or the number. The number's one
+  owner is the replay account, in Go.
 - **Both platforms reach it.** The Simulator shares the Mac's loopback with the UI test runner, and on Android the
   journeys run on the app's device.
 - **The apps carry no hook.** The keypad is Go in the replay build. Swift and Kotlin change only in the journeys.
@@ -274,51 +283,3 @@ saved position covers it. The scrubbed case is committed only with the security 
 Each commit is high-risk for custody (proposal 0043, rule 4). The security engineer reviews all three, and the test
 architect reviews commits 1 and 2. They are V3-09's replay-tag part, carried by the messenger outcome's builder. The
 case is O-9's, recorded after V2-107 lands.
-
-### Where commit 2 departs from the Ruling
-
-Messenger outcome builder, 2026-12-16. These are for the chief architect and the security engineer to accept or send
-back. Until then, none of them counts as a held line of this Ruling.
-
-- **The pair chooses a function, not `NewCore`.**
-  - `NewCore` and `Core` stay in `core/api/api.go`. `NewCore` calls `installReplay`, which is defined twice:
-    - `replay.go` (`//go:build replay`) installs the account and opens the keypad;
-    - `replay_other.go` (`//go:build !replay`) installs nothing and returns a close that does nothing.
-  - Two rules forbid the pair as ruled:
-    - The files rule needs every top-level name to carry its file's words, and neither `Core` nor `NewCore` carries
-      `replay`.
-    - The mounts rule counts each build's `NewPlatformHostServiceClient` call as a second mount of the service.
-  - `Core` gains a `closeReplay` field, so a test can close the player. In a release build it does nothing.
-  - Untagged code still has no setter, registry, `init` hook, environment read or runtime flag. The choice is made
-    when the bind compiles.
-- **The account reaches the core's data directory through its lifecycle.** `account.Install` wraps
-  `core.Services.Lifecycle`, an exported field, from replay-tagged code. So `Start` starts the player in
-  `<data directory>/replay` before the core's own `Start`, and no untagged code learns of it.
-- **A restart does not resume yet.** The account keeps no position. A second process starts the player anew, and its
-  phone does not know the companion the first process linked. The link journey runs in one process. The restart
-  line of the outcome needs the saved position this Ruling describes.
-- **The keypad takes no QR yet.** It answers `number` and takes `code X`. `ScanPairingQR` waits for a journey that
-  links by QR.
-- **The reporter logs to its own logger,** which writes to `io.Discard`, as the core's logger does in the apps
-  (`core.logOutput`). It does not write to the core's logger itself, which nothing outside `core` reaches. A protocol
-  break closes the socket, as the Ruling asks.
-- **The case's guard is the embed.** The binds test also fails on any file a release bind embeds from a `testdata`
-  folder, and it requires the replay bind to embed one. Without that check, a mis-tagged
-  `core/networks/whatsapp/replay.go` would ship the recording with no dependency on `core/replay`.
-
-### Where commit 3 departs from the Ruling
-
-Messenger outcome builder, 2026-12-16. As above: these are for the Ruling's reviewers to accept or send back.
-
-- **The port reaches the iOS journeys by the runner's environment.** xcodebuild hands a UI test no arguments of its
-  own, so test:ios-journey sets `TEST_RUNNER_JOURNEY_KEYPAD_PORT`, which the runner reads as `JOURNEY_KEYPAD_PORT`.
-  Android's journeys take it as an argument (`-e keypadPort`, through `tools/cmd/journey -keypad-port`).
-- **The product read sees the recording only through `core/replay`.** It refuses a binary that holds a package of
-  `core/replay`, and the embedded case is reached only from replay-tagged code. A recording embedded by a mis-tagged
-  file elsewhere would pass the read; the binds test's embed guard is what catches that. On the built products, the
-  case's chat number appears once in each replay build and in no release build.
-- **The read finds an Android build's binary by AGP's layout.** The APK it reads is the one AGP writes beside the
-  variant's BuildConfig.java (`<module>/build/outputs/apk/<variant>/<module>-<variant>.apk`), which is the APK
-  `tools/lint/tasks` already requires a task to install.
-- **GO_TAGS holds GOFLAGS' build tags,** so a replay bind can add the replay tag: a second `-tags` replaces the first.
-

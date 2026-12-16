@@ -149,7 +149,8 @@ now links a second account by pairing code (6ad3027ed), which the two-account te
 - **A replay account links, but serves only the link and its history** (messenger outcome; RFC §9.2 step 6).
   - Proposal 0045 is built. The journey tasks build the apps over the replay build's core, and LinkJourney on both
     apps links its replay account through the phone's keypad and reaches Chats holding pairing-history's chats.
-  - Its departures from the Ruling (a restart that does not resume, no QR on the keypad) are written under it.
+  - A restart does not resume yet: until the saved position lands, a relaunched player answers the companion it never
+    linked as logged out (401), as the Ruling now says.
   - No committed case holds a live message from another person, a read receipt, or a send in a chat that
     pairing-history's history holds. The send journeys need one test-number recording with all of them. That needs
     `core/cmd/devclient` (V2-107) and the owner's recording session (O-9), then 0045's send pairing in the account.
