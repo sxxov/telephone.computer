@@ -6,9 +6,9 @@ import (
 	"telephone.computer/shared/logging"
 )
 
-// refreshReplies asks our server, apart from the caller, for the suggestions of each timeline a screen observes
-// (Sync.RefreshReplies), unless the core names no server. Each call it makes has its own deadline, so the ask keeps
-// ctx's values alone; its failure leaves what the phone holds (logRepliesFailure).
+// refreshReplies asks our server, apart from the caller, for the suggestions of each timeline a screen observes, and
+// generates those missing (Sync.RefreshReplies), unless the core names no server. Each call it makes has its own
+// deadline, so the ask keeps ctx's values alone; its failure leaves what the phone holds (logRepliesFailure).
 func (l *Service) refreshReplies(ctx context.Context) {
 	if windows := l.windows.Load(); windows != nil {
 		ctx := context.WithoutCancel(ctx)
@@ -25,12 +25,12 @@ func (l *Service) ringReplies(ctx context.Context) {
 	}
 }
 
-// refreshRepliesWithin is refreshReplies run within ctx, for the caller to wait on: a Wake away from the foreground
-// asks within its own deadline, after its pass. Its failure leaves what the phone holds, and fails no Wake
-// (logRepliesFailure).
-func (l *Service) refreshRepliesWithin(ctx context.Context) {
+// fetchRepliesWithin asks our server for the flags and options of each timeline a screen observes (Sync.FetchReplies)
+// within ctx, for the caller to wait on: a Wake away from the foreground asks within its own deadline, after its pass,
+// and generates nothing. Its failure leaves what the phone holds, and fails no Wake (logRepliesFailure).
+func (l *Service) fetchRepliesWithin(ctx context.Context) {
 	if windows := l.windows.Load(); windows != nil {
-		l.logRepliesFailure(ctx, windows.RefreshReplies(ctx))
+		l.logRepliesFailure(ctx, windows.FetchReplies(ctx))
 	}
 }
 

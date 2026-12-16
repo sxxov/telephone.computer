@@ -68,8 +68,9 @@ var (
 
 // uploadWindow uploads u as its messages stand now, and records the answer: a receipt forgets the window, and anything
 // else keeps it until its next upload. The answer's summary, when processing finished in time, flags the messages
-// that need a reply (SU-1), which the same write keeps. A window with no message left to cite is forgotten unsent, and
-// so is one the server refuses as invalid or in its state, which no upload of the same messages changes.
+// that need a reply (SU-1), which the same write keeps, and which, in a chat a screen observes in the foreground, have
+// their options asked for (generateFlagged). A window with no message left to cite is forgotten unsent, and so is one
+// the server refuses as invalid or in its state, which no upload of the same messages changes.
 //
 // The answer decides when that is: when the server asked (readAskedDelay), or after a backoff that doubles with each
 // failure in a row, which a KickRun cuts short. A failure to reach the server ends the pass once it is recorded, since
@@ -98,12 +99,16 @@ func (s *Sync) uploadWindow(ctx context.Context, u coredb.ListDueUploadsRow, eta
 		return err
 	case err == nil && res.GetReceipt() != nil,
 		refused != nil && (refused.Code() == connect.CodeInvalidArgument || refused.Code() == connect.CodeFailedPrecondition):
-		return s.store.Write(ctx, func(q *coredb.Queries) error {
+		if err := s.store.Write(ctx, func(q *coredb.Queries) error {
 			if err := store.KeepReplyFlags(ctx, q, u.ChatID, res.GetSummary().GetReplyable()); err != nil {
 				return err
 			}
 			return q.AcknowledgeUpload(ctx, u.ID)
-		})
+		}); err != nil {
+			return err
+		}
+		s.generateFlagged(ctx, u.ChatKey, res, foreground)
+		return nil
 	case refused != nil && refused.Code() == connect.CodePermissionDenied:
 		return s.refuseChat(ctx, u.ChatID, etag)
 	}
@@ -127,11 +132,21 @@ func (s *Sync) uploadWindow(ctx context.Context, u coredb.ListDueUploadsRow, eta
 	}); err != nil {
 		return err
 	}
+	s.generateFlagged(ctx, u.ChatKey, res, foreground)
 	if unserved || refused != nil &&
 		(refused.Code() == connect.CodeUnavailable || refused.Code() == connect.CodeDeadlineExceeded) {
 		return errUnreachable
 	}
 	return nil
+}
+
+// generateFlagged asks for the options of the messages an upload's answer, res, newly flagged in the chat keyed
+// chatKey, when a screen observes it in the foreground (generateReplies): a live question gets options without a
+// reopen. Away from the foreground nothing is in view.
+func (s *Sync) generateFlagged(ctx context.Context, chatKey string, res *apiv1.UploadWindowResponse, foreground bool) {
+	if foreground && len(res.GetSummary().GetReplyable()) > 0 {
+		s.generateReplies(ctx, chatKey)
+	}
 }
 
 // refuseChat forgets every window of a chat the server refused as in no active Space of the user's, and holds the

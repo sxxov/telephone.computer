@@ -2,6 +2,7 @@ package backend_test
 
 import (
 	"errors"
+	"log/slog"
 	"net/http"
 	"slices"
 	"strings"
@@ -31,7 +32,7 @@ var coreSQLite = templates.New(store.Open)
 func newClient(t *testing.T, transport http.RoundTripper) *coresync.Client {
 	host := app.Host{Token: "t"}.Serve()
 	client := coresync.NewClient(transport, backend.Server, nil, host)
-	coresync.New(coreSQLite.Open(t), client, host)
+	coresync.New(coreSQLite.Open(t), client, host, slog.New(slog.DiscardHandler))
 	return client
 }
 

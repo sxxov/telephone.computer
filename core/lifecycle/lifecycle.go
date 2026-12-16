@@ -208,7 +208,7 @@ func (l *Service) Start(ctx context.Context, req *corev1.StartRequest) (*corev1.
 	if url := req.GetServerUrl(); url != "" && !extension {
 		client = coresync.NewClient(l.transport, url, req.GetDevice(), l.host)
 	}
-	windows := coresync.New(s, client, l.host)
+	windows := coresync.New(s, client, l.host, l.log)
 	if leftover != "" && client != nil {
 		windows.QueueLeftoverSignOut(leftover)
 	}
@@ -574,7 +574,7 @@ func (l *Service) Background(ctx context.Context, req *corev1.BackgroundRequest)
 // connection, so it takes no turn, and no Foreground ends it. Our server's doorbell, which names no account, also asks
 // for the suggestions of each timeline a screen observes: in the foreground, where nothing else of Wake runs, once the
 // memory windows have read the state again (Sync.RingReplies), apart from the call; away from it, after the pass, whose
-// read of the state it follows (Sync.RefreshReplies).
+// read of the state it follows, and generating nothing (Sync.FetchReplies).
 func (l *Service) Wake(ctx context.Context, req *corev1.WakeRequest) (*corev1.WakeResponse, error) {
 	account, challenge, params, refused := doorbell.Decode(sensitive.NewIdentifier(req.GetDoorbell()))
 	if refused == nil && challenge.CountBytes() > 0 {
@@ -601,7 +601,7 @@ func (l *Service) Wake(ctx context.Context, req *corev1.WakeRequest) (*corev1.Wa
 		return nil, err
 	}
 	if serverDoorbell {
-		l.refreshRepliesWithin(ctx)
+		l.fetchRepliesWithin(ctx)
 	}
 	return &corev1.WakeResponse{}, nil
 }

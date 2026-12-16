@@ -97,10 +97,15 @@ func (p *phone) queue(t *testing.T, kind bridgev2.RemoteEventType,
 
 // receive is the contact sending the message. Its text is not the sentinel, so the sentinel on disk is an option's.
 func (p *phone) receive(t *testing.T) {
+	p.receiveMessage(t, message, "Lunch?")
+}
+
+// receiveMessage is the contact sending the message of network id id, whose text is text.
+func (p *phone) receiveMessage(t *testing.T, id networkid.MessageID, text string) {
 	p.queue(t, bridgev2.RemoteEventMessage, func(meta simplevent.EventMeta) bridgev2.RemoteEvent {
-		return &simplevent.PreConvertedMessage{EventMeta: meta, ID: message, Data: &bridgev2.ConvertedMessage{
+		return &simplevent.PreConvertedMessage{EventMeta: meta, ID: id, Data: &bridgev2.ConvertedMessage{
 			Parts: []*bridgev2.ConvertedMessagePart{{Type: event.EventMessage,
-				Content: &event.MessageEventContent{MsgType: event.MsgText, Body: "Lunch?"}}}}}
+				Content: &event.MessageEventContent{MsgType: event.MsgText, Body: text}}}}}
 	})
 }
 
@@ -269,6 +274,14 @@ func answerSignOut(t *testing.T) stub.Exchange {
 // expectGet returns the server taking a Get about the message alone in the Space, answered with res, or refused with
 // code when res is nil.
 func expectGet(t *testing.T, res *apiv1.SuggestionServiceGetResponse, code connect.Code) stub.Exchange {
+	return expectGetAbout(t, []string{message}, res, code)
+}
+
+// expectGetAbout returns the server taking a Get about the messages ids, oldest first, in the Space, answered with res,
+// or refused with code when res is nil.
+func expectGetAbout(t *testing.T, ids []string, res *apiv1.SuggestionServiceGetResponse,
+	code connect.Code,
+) stub.Exchange {
 	answer, err := backend.RefuseSuggestions(code)
 	if res != nil {
 		answer, err = backend.AnswerSuggestions(res)
@@ -277,12 +290,60 @@ func expectGet(t *testing.T, res *apiv1.SuggestionServiceGetResponse, code conne
 		t.Fatal(err)
 	}
 	return backend.ExpectSuggestions(func(req *apiv1.SuggestionServiceGetRequest) error {
-		if req.GetSpaceId() != space || req.GetChatKey() != chat || !slices.Equal(req.GetMessageIds(),
-			[]string{message}) {
-			return errors.New("not a Get about the contact's message in the chat's Space")
+		if req.GetSpaceId() != space || req.GetChatKey() != chat || !slices.Equal(req.GetMessageIds(), ids) {
+			return errors.New("not a Get about the contact's messages in the chat's Space")
 		}
 		return nil
 	}, answer)
+}
+
+// expectGenerate returns the server taking a Generate for the contact's message of network id id, with its words, in
+// the Space, answered with one option of text, none for "", or refused with code when code is not 0.
+func expectGenerate(t *testing.T, id, text string, code connect.Code) stub.Exchange {
+	answer, err := backend.RefuseSuggestions(code)
+	if code == 0 {
+		res := &apiv1.GenerateResponse{}
+		if text != "" {
+			res.Options = []*apiv1.SuggestionOption{{Text: text}}
+		}
+		answer, err = backend.AnswerGenerate(res)
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	return backend.ExpectGenerate(func(req *apiv1.GenerateRequest) error {
+		target := req.GetTarget()
+		if req.GetSpaceId() != space || req.GetChatKey() != chat || target.GetId() != id ||
+			len(target.GetParts()) != 1 || target.GetParts()[0].GetText() == "" || target.GetSender() != "contact" {
+			return errors.New("not a Generate for the contact's message, with its words, in the chat's Space")
+		}
+		return nil
+	}, answer)
+}
+
+// answerFlags is Get's answer flagging each of ids, with no options.
+func answerFlags(ids ...string) *apiv1.SuggestionServiceGetResponse {
+	res := &apiv1.SuggestionServiceGetResponse{}
+	for _, id := range ids {
+		res.Messages = append(res.Messages, &apiv1.FlaggedMessage{Id: id})
+	}
+	return res
+}
+
+// readNone reads the none marks the core holds.
+func (p *phone) readNone(t *testing.T) []disk.HeldNone {
+	synctest.Wait()
+	return disk.ReadReplyNone(t, p.dir)
+}
+
+// reportTaken reports whether taken, an exchange's NotifyTaken channel, is closed: whether the server was sent it.
+func reportTaken(taken <-chan struct{}) bool {
+	select {
+	case <-taken:
+		return true
+	default:
+		return false
+	}
 }
 
 // answerOptions is Get's answer flagging the message, with one option of text, or none for "".
@@ -368,7 +429,9 @@ func TestEachChangeKeepsOrDropsTheHeldOption(t *testing.T) {
 	}{
 		"a doorbell whose Get answers none drops it": {
 			exchanges: func(t *testing.T, etag string) []stub.Exchange {
-				return []stub.Exchange{answerState(t, etag, nil), expectGet(t, answerOptions(""), 0)}
+				// The message, flagged with none, is a miss, whose generation answers none too.
+				return []stub.Exchange{answerState(t, etag, nil), expectGet(t, answerOptions(""), 0),
+					expectGenerate(t, message, "", 0)}
 			},
 			change: (*phone).ring,
 		},
@@ -541,6 +604,199 @@ func TestASignOutKeepsTheFlagsAndOptions(t *testing.T) {
 		}
 		if flags, options := p.readReplies(t); !slices.Equal(flags, []string{message}) || !matchHeld(options, held) {
 			t.Errorf("after the sign-out the core holds the flags %v and options %v; want both kept", flags, options)
+		}
+	})
+}
+
+// openWithMiss brings the phone to where the contact's message is flagged with no options for the chat's paid Space,
+// then opens the chat, where Get answers the flag with none and the core asks Generate once for it, answered by
+// generate. It returns the state the core holds, under its ETag.
+func openWithMiss(t *testing.T, generate stub.Exchange) (*phone, string) {
+	p := startPhone(t)
+	state := makeState(1, makePaidSpace())
+	p.server.Restart(stub.New(t, answerSignOut(t), answerState(t, "", state), answerUpload(t)))
+	p.receive(t)
+	p.enterForeground(t)
+	p.server.Restart(stub.New(t, expectGet(t, answerOptions(""), 0), generate))
+	p.open(t)
+	return p, deriveETag(t, state)
+}
+
+// A flagged message the chat opens on with no options gets them: Get answers the flag with none, the core sends
+// Generate the message with its words once, and keeps the options it answers. A foreground then asks Get again, which
+// answers them, and sends no Generate (the strict stub fails any call it does not expect).
+func TestAMissIsGeneratedOnceAsTheChatOpens(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		p, _ := openWithMiss(t, expectGenerate(t, message, option, 0))
+		if _, options := p.readReplies(t); !matchHeld(options, held) {
+			t.Fatalf("after the open the core holds the options %v; want the generated one", options)
+		}
+		p.server.Restart(stub.New(t, expectGet(t, answerOptions(option), 0)))
+		p.enterForeground(t)
+		if _, options := p.readReplies(t); !matchHeld(options, held) || len(p.readNone(t)) != 0 {
+			t.Errorf("after a foreground the core holds the options %v and none marks %v; want the option alone",
+				options, p.readNone(t))
+		}
+	})
+}
+
+// A flagged message that holds its options is never generated: neither the open that brought them by Get, nor a
+// foreground, nor a doorbell sends a Generate.
+func TestAHeldOptionIsNeverGenerated(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		p, etag := holdOption(t)
+		p.server.Restart(stub.New(t, expectGet(t, answerOptions(option), 0), answerState(t, etag, nil),
+			expectGet(t, answerOptions(option), 0)))
+		p.enterForeground(t)
+		p.ring(t)
+		if _, options := p.readReplies(t); !matchHeld(options, held) {
+			t.Errorf("the core holds the options %v; want the one Get answered", options)
+		}
+	})
+}
+
+// A chat opened on three flagged messages with no options asks Generate for the newest two at once, and for the third
+// only once one of them has answered: at most two generations are in flight for a chat.
+func TestAChatHasAtMostTwoGenerationsInFlight(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		p := startPhone(t)
+		p.server.Restart(stub.New(t, answerSignOut(t), answerState(t, "", makeState(1, makePaidSpace())),
+			answerUpload(t)))
+		ids := []string{"m1", "m2", "m3"}
+		for _, id := range ids {
+			p.receiveMessage(t, networkid.MessageID(id), "Lunch "+id+"?")
+		}
+		p.enterForeground(t)
+		release, taken := map[string]chan struct{}{}, map[string]chan struct{}{}
+		exchanges := []stub.Exchange{expectGetAbout(t, ids, answerFlags(ids...), 0)}
+		for _, id := range ids {
+			release[id], taken[id] = make(chan struct{}), make(chan struct{})
+			exchanges = append(exchanges, stub.NotifyTaken(stub.HoldUntil(
+				expectGenerate(t, id, "Sure, "+id+" "+sink.Sentinel, 0), release[id]), taken[id]))
+		}
+		p.server.Restart(stub.New(t, exchanges...))
+		p.open(t)
+		synctest.Wait()
+		if sent := []bool{reportTaken(taken["m1"]), reportTaken(taken["m2"]), reportTaken(taken["m3"])}; !slices.Equal(
+			sent, []bool{false, true, true}) {
+			t.Fatalf("as the chat opens Generate was sent for m1, m2, m3: %v; want the newest two alone", sent)
+		}
+		close(release["m3"])
+		synctest.Wait()
+		if !reportTaken(taken["m1"]) {
+			t.Fatal("once m3's generation answered, m1's was not sent")
+		}
+		close(release["m2"])
+		close(release["m1"])
+		if _, options := p.readReplies(t); len(options) != len(ids) {
+			t.Errorf("the core holds the options %v; want each message's", options)
+		}
+	})
+}
+
+// A message flagged by a live window's upload, in a chat a screen observes in the foreground, gets its options without
+// a reopen: the upload's answer flags it, and the core sends Generate for it.
+func TestANewFlagOnAnOpenChatIsGenerated(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		p := startPhone(t)
+		p.server.Restart(stub.New(t, answerSignOut(t), answerState(t, "", makeState(1, makePaidSpace()))))
+		p.enterForeground(t)
+		p.server.Restart(stub.New(t, answerUpload(t, message), expectGenerate(t, message, option, 0)))
+		p.open(t)
+		p.receive(t)
+		// A commit starts the next pass no sooner than its pacing gap after the last began.
+		time.Sleep(time.Minute)
+		if flags, options := p.readReplies(t); !slices.Equal(flags, []string{message}) || !matchHeld(options, held) {
+			t.Errorf("after the upload's answer the core holds the flags %v and options %v; want the flag and the "+
+				"generated option", flags, options)
+		}
+	})
+}
+
+// A generation that is refused, fails or answers none marks the message as having none, so the screen draws a plain
+// message, never options still arriving: the core keeps no options, a foreground's Get sends no Generate after it, and
+// only the chat's next open asks for it again.
+func TestARefusedGenerationLeavesTheMessageWithNoneUntilTheNextOpen(t *testing.T) {
+	t.Parallel()
+	for name, generate := range map[string]func(t *testing.T) stub.Exchange{
+		"the month spent":     func(t *testing.T) stub.Exchange { return expectGenerate(t, message, "", connect.CodeResourceExhausted) },
+		"the server down":     func(t *testing.T) stub.Exchange { return expectGenerate(t, message, "", connect.CodeUnavailable) },
+		"an answer of none":   func(t *testing.T) stub.Exchange { return expectGenerate(t, message, "", 0) },
+		"the chat not shared": func(t *testing.T) stub.Exchange { return expectGenerate(t, message, "", connect.CodePermissionDenied) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			synctest.Test(t, func(t *testing.T) {
+				p, _ := openWithMiss(t, generate(t))
+				none := []disk.HeldNone{{Message: message, Space: space}}
+				if _, options := p.readReplies(t); len(options) != 0 || !slices.Equal(p.readNone(t), none) {
+					t.Fatalf("after the generation the core holds the options %v and none marks %v; want the "+
+						"message marked none", options, p.readNone(t))
+				}
+				p.server.Restart(stub.New(t, expectGet(t, answerOptions(""), 0)))
+				p.enterForeground(t)
+				if !slices.Equal(p.readNone(t), none) {
+					t.Fatalf("after a foreground the core holds the none marks %v; want the message's kept",
+						p.readNone(t))
+				}
+				p.server.Restart(stub.New(t, expectGet(t, answerOptions(""), 0),
+					expectGenerate(t, message, option, 0)))
+				p.open(t)
+				if _, options := p.readReplies(t); !matchHeld(options, held) || len(p.readNone(t)) != 0 {
+					t.Errorf("after the next open the core holds the options %v and none marks %v; want the "+
+						"generated option alone", options, p.readNone(t))
+				}
+			})
+		})
+	}
+}
+
+// A flagged message with no options in a Space the held state shows lapsed is sent to no server: the chat opens, and
+// the core asks neither Get nor Generate about it (C153).
+func TestALapsedSpaceGeneratesNothing(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		p := startPhone(t)
+		state := makeState(1, makePaidSpace())
+		p.server.Restart(stub.New(t, answerSignOut(t), answerState(t, "", state), answerUpload(t, message)))
+		p.receive(t)
+		p.enterForeground(t)
+		lapsed := makeState(2, &apiv1.Space{Id: space, Name: "Work", Chats: []string{chat}})
+		p.server.Restart(stub.New(t, answerState(t, deriveETag(t, state), lapsed)))
+		p.ring(t)
+		p.open(t)
+		p.enterForeground(t)
+		if flags, options := p.readReplies(t); !slices.Equal(flags, []string{message}) || len(options) != 0 {
+			t.Errorf("the core holds the flags %v and options %v; want the flag alone", flags, options)
+		}
+	})
+}
+
+// A Generate answered after a doorbell's state unassigned the chat keeps nothing of its answer: the unassign took the
+// Space's options of the chat while the generation was in flight, and the answer, from before it, does not bring them
+// back.
+func TestAGenerationAnsweredAfterAnUnassignKeepsNothing(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		release, taken := make(chan struct{}), make(chan struct{})
+		p, etag := openWithMiss(t, stub.NotifyTaken(stub.HoldUntil(expectGenerate(t, message, option, 0), release),
+			taken))
+		if !reportTaken(taken) {
+			t.Fatal("as the chat opens the core sent no Generate for the message")
+		}
+		unassigned := makeState(2, &apiv1.Space{Id: space, Name: "Work", Entitlement: &apiv1.Entitlement{}})
+		p.server.Restart(stub.New(t, answerState(t, etag, unassigned)))
+		p.ring(t)
+		close(release)
+		if _, options := p.readReplies(t); len(options) != 0 {
+			t.Errorf("the core holds the options %v after the unassign; want none", options)
+		}
+		if p.holdsOptionWords(t) {
+			t.Error("core.sqlite or its WAL holds the generated option's words after the unassign")
 		}
 	})
 }

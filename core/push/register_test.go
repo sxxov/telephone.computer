@@ -58,7 +58,8 @@ func newService(t *testing.T, transport http.RoundTripper, log *sink.Writer, acc
 		t.Fatal(err)
 	}
 	host := app.Host{Token: "t"}.Serve()
-	windows := coresync.New(st, coresync.NewClient(transport, backend.Server, nil, host), host)
+	windows := coresync.New(st, coresync.NewClient(transport, backend.Server, nil, host), host,
+		slog.New(slog.DiscardHandler))
 	return New(func() (*store.Store, error) { return st, nil }, func() (*coresync.Sync, error) { return windows, nil },
 		logging.New(log)), st
 }

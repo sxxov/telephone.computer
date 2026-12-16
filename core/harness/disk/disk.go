@@ -23,20 +23,29 @@ type HeldOptions struct {
 	Texts          []string
 }
 
+// HeldNone is a none mark core.sqlite holds: a flagged message whose generation, for the Space, gave no options while
+// its chat was open.
+type HeldNone struct{ Message, Space string }
+
+// ReadReplyNone reads the none marks the core whose data directory is dir holds in core.sqlite, in message order.
+func ReadReplyNone(t testing.TB, dir string) []HeldNone {
+	t.Helper()
+	db := openReadOnly(t, dir)
+	defer closeReadOnly(t, db)
+	marks, err := readNone(db)
+	if err != nil {
+		t.Fatalf("read the none marks: %v", err)
+	}
+	return marks
+}
+
 // ReadReplies reads the reply flags and options the core whose data directory is dir holds in core.sqlite: the flagged
 // messages' ids, and each message's options by Space, both in id order.
 func ReadReplies(t testing.TB, dir string) (flags []string, options []HeldOptions) {
 	t.Helper()
-	path := filepath.Join(dir, "core.sqlite")
-	db, err := sql.Open("sqlite3", (&url.URL{Scheme: "file", Path: path, RawQuery: "mode=ro"}).String())
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() {
-		if err := db.Close(); err != nil {
-			t.Error(err)
-		}
-	}()
+	db := openReadOnly(t, dir)
+	defer closeReadOnly(t, db)
+	var err error
 	if flags, err = readFlags(db); err != nil {
 		t.Fatalf("read the reply flags: %v", err)
 	}
@@ -44,6 +53,41 @@ func ReadReplies(t testing.TB, dir string) (flags []string, options []HeldOption
 		t.Fatalf("read the reply options: %v", err)
 	}
 	return flags, options
+}
+
+// openReadOnly opens dir's core.sqlite read-only, for the caller to close (closeReadOnly) once it has read.
+func openReadOnly(t testing.TB, dir string) *sql.DB {
+	t.Helper()
+	path := filepath.Join(dir, "core.sqlite")
+	db, err := sql.Open("sqlite3", (&url.URL{Scheme: "file", Path: path, RawQuery: "mode=ro"}).String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return db
+}
+
+// closeReadOnly closes db, so no connection of the reader's outlives its read.
+func closeReadOnly(t testing.TB, db *sql.DB) {
+	t.Helper()
+	if err := db.Close(); err != nil {
+		t.Error(err)
+	}
+}
+
+func readNone(db *sql.DB) (marks []HeldNone, err error) {
+	rows, err := db.Query(`SELECT message_id, space_id FROM reply_none ORDER BY message_id, space_id`)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { err = errors.Join(err, rows.Close()) }()
+	for rows.Next() {
+		var mark HeldNone
+		if err := rows.Scan(&mark.Message, &mark.Space); err != nil {
+			return nil, err
+		}
+		marks = append(marks, mark)
+	}
+	return marks, rows.Err()
 }
 
 func readFlags(db *sql.DB) (flags []string, err error) {

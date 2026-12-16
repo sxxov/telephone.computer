@@ -96,7 +96,8 @@ func TestNoLogLineHoldsWhatASignInCarries(t *testing.T) {
 func makeSessions(t *testing.T, transport http.RoundTripper, devKey string, identity *corev1.ProviderClients, host app.Host, log io.Writer) *Service {
 	served := host.Serve()
 	device := &corev1.DeviceDescription{Platform: corev1.DevicePlatform_DEVICE_PLATFORM_ANDROID, Model: "Pixel 9"}
-	windows := coresync.New(coreSQLite.Open(t), coresync.NewClient(transport, backend.Server, device, served), served)
+	windows := coresync.New(coreSQLite.Open(t), coresync.NewClient(transport, backend.Server, device, served), served,
+		slog.New(slog.DiscardHandler))
 	return New(func() (*coresync.Sync, error) { return windows, nil }, func() string { return devKey },
 		func() *corev1.ProviderClients { return identity }, transport, logging.New(log))
 }
