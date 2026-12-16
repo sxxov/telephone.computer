@@ -28,8 +28,7 @@ func (s *Server) AwaitReceipt(ctx context.Context, login Login, id types.Message
 		if s.receipted[id] {
 			return true
 		}
-		_, open := s.sessions[login.open]
-		closed = !open
+		closed = !s.isLoginOpenLocked(login)
 		return closed
 	})
 	if err == nil && closed {

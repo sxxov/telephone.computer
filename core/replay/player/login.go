@@ -20,11 +20,22 @@ type Login struct {
 }
 
 // findLoginLocked is a socket the companion that is to has logged in on and the player answers, or nil; s.mu is held.
+// While the network is away there is none: a socket SetOffline closes stays listed until its read fails, and a line
+// served on it would be lost.
 func (s *Server) findLoginLocked(to types.JID) *session {
+	if s.offline {
+		return nil
+	}
 	for open := range s.sessions {
-		if open.jid == to && !open.silent.Load() {
+		if open.jid == to && !open.silent.Load() && !open.closed {
 			return open
 		}
 	}
 	return nil
+}
+
+// isLoginOpenLocked reports whether login's socket is still listed and the player has not closed it; s.mu is held.
+func (s *Server) isLoginOpenLocked(login Login) bool {
+	_, listed := s.sessions[login.open]
+	return listed && !login.open.closed
 }

@@ -126,6 +126,7 @@ type session struct {
 
 	jid       types.JID       // the linked companion on this socket, guarded by Server.mu
 	transport *noiseTransport // set with jid after the handshake
+	closed    bool            // the player has closed the socket, guarded by Server.mu
 }
 
 // New starts a player of WhatsApp's servers, on a network of its own, that keeps each device's store in dir and
@@ -195,8 +196,10 @@ func (s *Server) closeSessions() {
 	s.mu.Lock()
 	open := make([]*session, 0, len(s.sessions))
 	for each := range s.sessions {
+		each.closed = true
 		open = append(open, each)
 	}
+	s.wakeAwaitsLocked()
 	s.mu.Unlock()
 	for _, each := range open {
 		s.closeSocket(each.conn)
