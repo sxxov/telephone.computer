@@ -28,7 +28,7 @@ private fun explainUnsent(unsent: Unsent): String =
         when (unsent) {
             is Unsent.Refused -> {
                 when (unsent.reason) {
-                    SendRefusal.CHAT_READ_ONLY -> R.string.conversation_unsent_read_only
+                    SendRefusal.CHAT_READ_ONLY -> R.string.conversation_read_only
                     SendRefusal.TOO_LONG -> R.string.conversation_unsent_too_long
                     SendRefusal.TOO_LARGE -> R.string.conversation_unsent_too_large
                     SendRefusal.KIND_NOT_ALLOWED -> R.string.conversation_unsent_kind_not_allowed

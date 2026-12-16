@@ -31,7 +31,8 @@ import org.junit.Assert.assertNull
 import org.junit.Before
 import org.junit.Test
 
-// One chat as the model holds it, over the generated fake: what it asks the core for, and each send's outcome.
+// One chat as the model holds it, over the generated fake: what it asks the core for, what its foot shows for what the
+// source allows, and each send's outcome.
 @OptIn(ExperimentalCoroutinesApi::class)
 class ConversationViewModelTest {
     private val chat =
@@ -69,6 +70,39 @@ class ConversationViewModelTest {
             assertEquals(rows, state.rows)
             assertEquals(ObserveChatRequest("family"), askedChat)
             assertEquals(ObserveTimelineRequest("family", limit = Tokens.Count.timelinePage), askedTimeline)
+        }
+
+    @Test
+    fun beforeTheChatsRowArrivesNeitherTheComposerNorTheReadOnlyLineShows() =
+        runTest {
+            core.onObserveChat = { flowOf(Observed.Snapshot(emptyList())) }
+
+            val state = ConversationViewModel(core, "family").state.value
+
+            assertEquals(Foot.Waiting, state.foot)
+        }
+
+    @Test
+    fun aChatTheSourceTakesNoMessageInShowsTheReadOnlyLine() =
+        runTest {
+            val readOnly = chat.copy(capabilities = ChatCapabilities(attach = true))
+            core.onObserveChat = { flowOf(Observed.Snapshot(listOf(readOnly))) }
+
+            val state = ConversationViewModel(core, "family").state.first { it.chat != null }
+
+            assertEquals(Foot.ReadOnly, state.foot)
+        }
+
+    @Test
+    fun theComposerOffersAttachOnlyWhileTheChatTakesFiles() =
+        runTest {
+            val feet =
+                listOf(ChatCapabilities(send = true, attach = true), ChatCapabilities(send = true)).map { allowed ->
+                    core.onObserveChat = { flowOf(Observed.Snapshot(listOf(chat.copy(capabilities = allowed)))) }
+                    ConversationViewModel(core, "family").state.first { it.chat != null }.foot
+                }
+
+            assertEquals(listOf(Foot.Composer(attach = true), Foot.Composer(attach = false)), feet)
         }
 
     @Test

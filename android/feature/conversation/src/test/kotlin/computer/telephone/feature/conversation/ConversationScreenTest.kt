@@ -1,13 +1,16 @@
 package computer.telephone.feature.conversation
 
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
@@ -20,6 +23,9 @@ import computer.telephone.core.client.ChatRow
 import computer.telephone.core.client.HistorySync
 import computer.telephone.core.client.SendRefusal
 import computer.telephone.design.system.LARGEST_FONT_SCALE
+import computer.telephone.design.system.ReplyActions
+import computer.telephone.design.system.ReplyChoices
+import computer.telephone.design.system.ReplySheet
 import computer.telephone.design.system.TelephoneTheme
 import computer.telephone.design.system.makeSampleRow
 import org.junit.Assert.assertEquals
@@ -29,8 +35,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
-// The reply sheet keeps to the room between the conversation bar and the composer: whatever message it answers, at the
-// largest text, the composer is whole on screen, and the timeline keeps its newest one-line bubble whole.
+// The conversation's foot and what it says: the composer whole on screen under whatever reply it is given, the source's
+// read-only line in its place, Attach only with a picker, and why a send wrote nothing.
 @RunWith(RobolectricTestRunner::class)
 class ConversationScreenTest {
     @get:Rule
@@ -42,15 +48,20 @@ class ConversationScreenTest {
             val density = LocalDensity.current
             CompositionLocalProvider(LocalDensity provides Density(density.density, fontScale = LARGEST_FONT_SCALE)) {
                 TelephoneTheme {
+                    val message = makeSampleRow(long).copy(key = "long")
                     ConversationScreen(
-                        ConversationState(
-                            chat = bookClub,
-                            rows = listOf(makeSampleRow(long).copy(key = "long"), makeSampleRow("now", fromMe = true)),
-                        ),
+                        ConversationState(chat = bookClub, rows = listOf(message, makeSampleRow("now", fromMe = true))),
                         rememberTextFieldState(),
-                        sheetOpen = true,
-                        onSend = {},
-                    )
+                        ConversationActions(),
+                    ) {
+                        ReplySheet(
+                            message,
+                            "18:06",
+                            ReplyChoices(null, rememberTextFieldState()),
+                            ReplyActions(onInsert = {}),
+                            Modifier.fillMaxWidth(),
+                        )
+                    }
                 }
             }
         }
@@ -74,8 +85,7 @@ class ConversationScreenTest {
                 ConversationScreen(
                     ConversationState(chat = bookClub, rows = emptyList()),
                     rememberTextFieldState("Count me in"),
-                    sheetOpen = false,
-                    onSend = {},
+                    ConversationActions(),
                 )
                 UnsentAlert(Unsent.Refused(SendRefusal.TOO_LONG), onDismiss = { dismissed++ })
             }
@@ -96,19 +106,49 @@ class ConversationScreenTest {
                 ConversationScreen(
                     ConversationState(chat = bookClub, rows = emptyList(), failed = true),
                     rememberTextFieldState(),
-                    sheetOpen = false,
-                    onSend = {},
+                    ConversationActions(),
                 )
             }
         }
         compose.onNodeWithText("This chat stopped updating").assertIsDisplayed()
     }
 
+    @Test
+    fun aChatTheSourceTakesNoMessageInShowsTheReadOnlyLineInsteadOfTheComposer() {
+        compose.setContent {
+            TelephoneTheme {
+                ConversationScreen(
+                    ConversationState(chat = bookClub.copy(capabilities = ChatCapabilities()), rows = emptyList()),
+                    rememberTextFieldState(),
+                    ConversationActions(),
+                )
+            }
+        }
+        compose.onNodeWithText("You can't send messages to this chat.").assertIsDisplayed()
+        compose.onNodeWithTag(COMPOSER).assertDoesNotExist()
+    }
+
+    @Test
+    fun aChatThatTakesFilesShowsNoAttachUntilThereIsAPicker() {
+        compose.setContent {
+            TelephoneTheme {
+                ConversationScreen(
+                    ConversationState(chat = bookClub, rows = emptyList()),
+                    rememberTextFieldState(),
+                    ConversationActions(),
+                )
+            }
+        }
+        compose.onNodeWithTag(COMPOSER).assertIsDisplayed()
+        compose.onNodeWithContentDescription("Attach").assertDoesNotExist()
+    }
+
+    // A group the account may post in and send files to.
     private val bookClub =
         ChatRow(
             title = "Book club",
             kind = ChatKind.GROUP,
-            capabilities = ChatCapabilities(),
+            capabilities = ChatCapabilities(send = true, attach = true),
             history = ChatHistory(sync = HistorySync.DEFAULT),
         )
 

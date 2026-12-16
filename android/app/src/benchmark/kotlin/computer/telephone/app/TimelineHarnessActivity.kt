@@ -5,12 +5,17 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import computer.telephone.core.client.ChatCapabilities
 import computer.telephone.core.client.ChatHistory
 import computer.telephone.core.client.ChatKind
@@ -19,8 +24,14 @@ import computer.telephone.core.client.CoreAPIClient
 import computer.telephone.core.client.CoreTransport
 import computer.telephone.core.client.HistorySync
 import computer.telephone.core.client.ObserveTimelineRequest
+import computer.telephone.core.client.TimelineRow
 import computer.telephone.core.client.delimited
+import computer.telephone.design.system.ContentSwitch
+import computer.telephone.design.system.ReplyActions
+import computer.telephone.design.system.ReplyChoices
+import computer.telephone.design.system.ReplySheet
 import computer.telephone.design.system.TelephoneTheme
+import computer.telephone.feature.conversation.ConversationActions
 import computer.telephone.feature.conversation.ConversationScreen
 import computer.telephone.feature.conversation.ConversationState
 import computer.telephone.feature.conversation.observeTimelineRows
@@ -28,6 +39,9 @@ import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 
@@ -37,7 +51,8 @@ import kotlin.time.Duration.Companion.milliseconds
 // the generated codec, as it decodes the bound core's, and the screen draws them through the same fold. The first
 // update is the snapshot; each later one plays INTERVAL after the one before. The activity is single-top, so the
 // benchmark's next start of it arrives as a new intent, which opens the reply sheet if it is closed and closes it if
-// it is open, as suggestions will move it.
+// it is open, as suggestions will move it. The toggle and the message it answers, the newest from someone else, are
+// the harness's alone: the product screen only offers the sheet its room.
 class TimelineHarnessActivity : ComponentActivity() {
     private var sheetOpen by mutableStateOf(false)
 
@@ -51,7 +66,10 @@ class TimelineHarnessActivity : ComponentActivity() {
                 val updates = remember { core.observeTimelineRows(ObserveTimelineRequest()) }
                 val rows by updates.collectAsState(initial = null)
                 val composer = rememberTextFieldState()
-                ConversationScreen(ConversationState(CHAT, rows), composer, sheetOpen, onSend = {})
+                val target = remember(sheetOpen) { if (sheetOpen) rows?.lastOrNull { !it.fromMe } else null }
+                ConversationScreen(ConversationState(CHAT, rows), composer, ConversationActions()) {
+                    ContentSwitch(target) { message -> if (message != null) Sheet(message, composer) }
+                }
             }
         }
     }
@@ -62,11 +80,12 @@ class TimelineHarnessActivity : ComponentActivity() {
     }
 
     private companion object {
+        // A group the account may post in, so the composer the benchmark types into is drawn.
         val CHAT =
             ChatRow(
                 title = "Timeline",
                 kind = ChatKind.GROUP,
-                capabilities = ChatCapabilities(),
+                capabilities = ChatCapabilities(send = true),
                 history = ChatHistory(sync = HistorySync.DEFAULT),
             )
 
@@ -74,6 +93,26 @@ class TimelineHarnessActivity : ComponentActivity() {
         val INTERVAL = 40.milliseconds
     }
 }
+
+// Sheet is the reply sheet over the composer, answering message with the options its row carries, which are still
+// arriving until they are ready; an option fills the composer.
+@Composable
+private fun Sheet(
+    message: TimelineRow,
+    composer: TextFieldState,
+) {
+    val options = (message.suggestions as? TimelineRow.Suggestions.Ready)?.options
+    ReplySheet(
+        message = message,
+        time = TIME.format(message.sentAt),
+        choices = ReplyChoices(options, rememberTextFieldState()),
+        actions = ReplyActions(onInsert = { composer.setTextAndPlaceCursorAtEnd(it) }),
+        modifier = Modifier.fillMaxWidth(),
+    )
+}
+
+// The sheet's time of its message, in the device's zone.
+private val TIME = DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT).withZone(ZoneId.systemDefault())
 
 // Replay answers every subscription with the recorded updates, then holds the stream open, as the core does.
 private class Replay(

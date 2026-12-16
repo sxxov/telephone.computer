@@ -1,13 +1,14 @@
 package computer.telephone.feature.conversation
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.rememberTextFieldState
-import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -16,13 +17,13 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
+import androidx.compose.ui.text.style.TextAlign
 import computer.telephone.core.client.ChatCapabilities
 import computer.telephone.core.client.ChatHistory
 import computer.telephone.core.client.ChatKind
@@ -30,52 +31,62 @@ import computer.telephone.core.client.ChatRow
 import computer.telephone.core.client.HistorySync
 import computer.telephone.core.client.MessageStatus
 import computer.telephone.core.client.RunPosition
-import computer.telephone.core.client.TimelineRow
 import computer.telephone.design.system.Composer
-import computer.telephone.design.system.ContentSwitch
 import computer.telephone.design.system.ConversationColumn
 import computer.telephone.design.system.EmptyState
-import computer.telephone.design.system.ReplyActions
-import computer.telephone.design.system.ReplyChoices
-import computer.telephone.design.system.ReplySheet
 import computer.telephone.design.system.ScreenPreviews
 import computer.telephone.design.system.Symbols
 import computer.telephone.design.system.TelephoneTheme
 import computer.telephone.design.system.Tokens
 import computer.telephone.design.system.makeSampleRow
 import java.time.Instant
-import java.time.format.DateTimeFormatter
 
 // ConversationScreen is the chat its model observes, over the composer the model holds, its sends handed to the model.
+// onAttach opens the attachment picker: Attach is drawn only while the chat takes files and there is a picker.
 @Composable
 fun ConversationScreen(
     model: ConversationViewModel,
     modifier: Modifier = Modifier,
+    onAttach: (() -> Unit)? = null,
 ) {
     val state by model.state.collectAsState()
-    ConversationScreen(state, model.composer, sheetOpen = false, onSend = model::send, modifier = modifier)
+    ConversationScreen(
+        state,
+        model.composer,
+        ConversationActions(onSend = model::send, onAttach = onAttach),
+        modifier = modifier,
+    )
     UnsentAlert(state.unsent, onDismiss = model::clearUnsent)
 }
 
+// ConversationActions is what the composer's buttons do: Send hands its words on, and Attach, drawn only with an
+// action, opens the picker.
+class ConversationActions(
+    val onSend: () -> Unit = {},
+    val onAttach: (() -> Unit)? = null,
+)
+
 // The bottom inset rides on the keyboard (imePadding), so the timeline shrinks in the same frame as the keyboard rises,
-// and the timeline's own drag hides the keyboard (imeNestedScroll). The reply sheet is offered only the room between
-// the bar and the composer, so the composer stays in view whatever the sheet answers. Until the first snapshot arrives,
+// and the timeline's own drag hides the keyboard (imeNestedScroll). reply is what answers a message over the composer,
+// offered only the room between the bar and the composer, so the composer stays in view whatever it answers; the
+// screen draws none of its own, since what opens it is the row's suggestions. Until the first snapshot arrives,
 // rows is null and the timeline draws nothing, so its first frame is complete (RFC 6.4). The composer keeps its words
-// until the model takes them, and once either stream fails, what they gave stays under the failure.
+// until the model takes them, and once either stream fails, what they gave stays under the failure. Where the source
+// takes no message, its read-only line is the bottom bar in the composer's place, filling down behind the system's
+// navigation bar as a bar does, and the timeline takes the room above it.
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalComposeUiApi::class)
 @Composable
 fun ConversationScreen(
     state: ConversationState,
     composer: TextFieldState,
-    sheetOpen: Boolean,
-    onSend: () -> Unit,
+    actions: ConversationActions,
     modifier: Modifier = Modifier,
+    reply: @Composable () -> Unit = {},
 ) {
+    val foot = state.foot
     val chat = state.chat
     val rows = state.rows
     val colors = TelephoneTheme.colors
-    val time = rememberTimeFormat()
-    val target = remember(sheetOpen) { if (sheetOpen) rows?.lastOrNull { !it.fromMe } else null }
     Scaffold(
         modifier = modifier.semantics { testTagsAsResourceId = true },
         containerColor = colors.surfaceConversationCanvas,
@@ -85,19 +96,20 @@ fun ConversationScreen(
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = colors.surfaceBarConversation),
             )
         },
+        bottomBar = { if (foot == Foot.ReadOnly) ReadOnlyLine() },
     ) { bars ->
         ConversationColumn(
             timeline = { if (rows != null) Timeline(rows, Modifier.fillMaxSize().testTag(TIMELINE)) },
-            reply = {
-                ContentSwitch(target) { message -> if (message != null) Sheet(message, time, composer) }
-            },
+            reply = reply,
             composer = {
-                Composer(
-                    state = composer,
-                    onAttach = {},
-                    onSend = onSend,
-                    modifier = Modifier.padding(bottom = Tokens.Space.x1).testTag(COMPOSER),
-                )
+                if (foot is Foot.Composer) {
+                    Composer(
+                        state = composer,
+                        onAttach = actions.onAttach.takeIf { foot.attach },
+                        onSend = actions.onSend,
+                        modifier = Modifier.padding(bottom = Tokens.Space.x1).testTag(COMPOSER),
+                    )
+                }
             },
             modifier =
                 Modifier
@@ -110,22 +122,21 @@ fun ConversationScreen(
     }
 }
 
-// Sheet is the reply sheet over the composer (SU-3), replying to message, with the options its row carries
-// (TimelineRow.suggestions): until they are ready they are still arriving, so it draws them at their final size as
-// skeletons; an option, once there, fills the composer, and sending stays a tap on Send.
+// ReadOnlyLine says the source takes no message from this account here, across the screen's width, as the source
+// draws it, so the words keep the most room per line.
 @Composable
-private fun Sheet(
-    message: TimelineRow,
-    time: DateTimeFormatter,
-    composer: TextFieldState,
-) {
-    val options = (message.suggestions as? TimelineRow.Suggestions.Ready)?.options
-    ReplySheet(
-        message = message,
-        time = time.format(message.sentAt),
-        choices = ReplyChoices(options, rememberTextFieldState()),
-        actions = ReplyActions(onInsert = { composer.setTextAndPlaceCursorAtEnd(it) }),
-        modifier = Modifier.fillMaxWidth(),
+private fun ReadOnlyLine() {
+    Text(
+        stringResource(R.string.conversation_read_only),
+        style = Tokens.Typography.supporting,
+        color = TelephoneTheme.colors.textSecondary,
+        textAlign = TextAlign.Center,
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .background(TelephoneTheme.colors.surfaceBarConversation)
+                .navigationBarsPadding()
+                .padding(horizontal = Tokens.Layout.screenMarginList, vertical = Tokens.Space.x3),
     )
 }
 
@@ -138,42 +149,9 @@ const val COMPOSER = "composer"
 @Composable
 private fun ConversationScreenPreview() {
     TelephoneTheme {
-        ConversationScreen(ConversationState(sampleChat, sampleRows), rememberTextFieldState(), false, {})
+        ConversationScreen(ConversationState(sampleChat, sampleRows), rememberTextFieldState(), ConversationActions())
     }
 }
-
-// The reply sheet open over the composer, replying to the newest message from someone else, its options arriving.
-@ScreenPreviews
-@Composable
-private fun ConversationScreenSheetPreview() {
-    TelephoneTheme {
-        ConversationScreen(ConversationState(sampleChat, sampleRows), rememberTextFieldState(), true, {})
-    }
-}
-
-// The reply sheet over a long message at the largest text: the message cut at its lines, the options scrolling in the
-// room the bar and the composer leave, the composer in view.
-@ScreenPreviews
-@Composable
-private fun ConversationScreenLongSheetPreview() {
-    TelephoneTheme {
-        ConversationScreen(
-            ConversationState(
-                sampleChat,
-                sampleRows + makeSampleMessage("g", "Ana", LONG_MESSAGE, "2026-11-08T09:43:00Z"),
-            ),
-            rememberTextFieldState(),
-            sheetOpen = true,
-            onSend = {},
-        )
-    }
-}
-
-private const val LONG_MESSAGE =
-    "So here is the plan for Saturday, as far as I have it. We meet at the station at nine, take the train to the " +
-        "lake, and walk round to the café on the far side, which opens at ten. Ana brings the blanket, Ben the " +
-        "games, and I'll have the tickets on my phone. If it rains we go to the museum instead and have lunch " +
-        "there. Let me know by Thursday evening whether that works for everyone."
 
 // A chat whose streams failed after its first page: what they gave, under the failure.
 @ScreenPreviews
@@ -183,8 +161,20 @@ private fun ConversationScreenFailedPreview() {
         ConversationScreen(
             ConversationState(sampleChat, sampleRows, failed = true),
             rememberTextFieldState(),
-            sheetOpen = false,
-            onSend = {},
+            ConversationActions(),
+        )
+    }
+}
+
+// A chat the source takes no message in: its read-only line where the composer would be.
+@ScreenPreviews
+@Composable
+private fun ConversationScreenReadOnlyPreview() {
+    TelephoneTheme {
+        ConversationScreen(
+            ConversationState(sampleChat.copy(capabilities = ChatCapabilities()), sampleRows),
+            rememberTextFieldState(),
+            ConversationActions(),
         )
     }
 }
@@ -194,16 +184,17 @@ private fun ConversationScreenFailedPreview() {
 @Composable
 private fun ConversationScreenWaitingPreview() {
     TelephoneTheme {
-        ConversationScreen(ConversationState(sampleChat), rememberTextFieldState(), false, {})
+        ConversationScreen(ConversationState(sampleChat), rememberTextFieldState(), ConversationActions())
     }
 }
 
+// A group the account may post in and send files to; with no picker yet, the screen draws no Attach.
 private val sampleChat =
     ChatRow(
         title = "Book club",
         initials = "BC",
         kind = ChatKind.GROUP,
-        capabilities = ChatCapabilities(),
+        capabilities = ChatCapabilities(send = true, attach = true),
         history = ChatHistory(sync = HistorySync.DEFAULT),
     )
 

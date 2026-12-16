@@ -30,7 +30,30 @@ data class ConversationState(
     val rows: List<TimelineRow>? = null,
     val failed: Boolean = false,
     val unsent: Unsent? = null,
-)
+) {
+    // What the conversation's foot shows, from what the source allows in this chat.
+    val foot: Foot
+        get() =
+            when {
+                chat == null -> Foot.Waiting
+                !chat.capabilities.send -> Foot.ReadOnly
+                else -> Foot.Composer(attach = chat.capabilities.attach)
+            }
+}
+
+// Foot is what sits under the timeline.
+sealed interface Foot {
+    // The chat's row is not in yet, so what the source allows is unknown.
+    data object Waiting : Foot
+
+    // The composer, with Attach while the source takes files here.
+    data class Composer(
+        val attach: Boolean,
+    ) : Foot
+
+    // The source takes no message from this account here.
+    data object ReadOnly : Foot
+}
 
 // Unsent is why the last send wrote nothing, until the person has read it.
 sealed interface Unsent {
