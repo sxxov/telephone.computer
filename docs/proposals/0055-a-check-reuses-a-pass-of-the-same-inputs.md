@@ -74,6 +74,19 @@ than today, and phase 1's reuse more than repays that.
 - Xcode 27's compilation caching (`COMPILATION_CACHE_ENABLE_CACHING`, its content-addressed store in one machine-wide
   folder) lets a new worktree reuse another's compiled modules instead of building cold.
 - Measure each change cold and warm in a fresh worktree on a quiet host, and keep only what wins.
+- As built, `check:packages-ios` runs one `xcodebuild test` over `ios/package-tests.yml`'s scheme, and each package is
+  a part with a pass of its own (`tools/cmd/reuse -part`): a check adds `-only-testing` for the parts that missed. On a
+  quiet host, a check missing on all three took 13 s and now 10 s, with one Simulator launch instead of three, and a
+  fresh worktree's first run 34 s and now 16 s. Missing on one costs a little more: 4.5 s against 4.9 s warm, and 11 s
+  against 14 s in a fresh worktree, since `-only-testing` chooses the tests, not what the scheme builds.
+- As built, compilation caching is off, because no setting we could pass bounds its store. With prefix mapping it works across
+  worktrees: a fresh worktree's build hit on all 286 compiles another worktree had stored, its run fell from 17 to 20 s
+  to 12 to 14 s, filling the store cost nothing, and its tests passed with the other worktree's derived data deleted.
+  But one configuration's store is 220 MB and grows with every edit, on a disk with 7 GB free and heavy's floor at 3 GB.
+  Through `xcodebuild`, Xcode 27.3 reads no limit: `COMPILATION_CACHE_LIMIT_SIZE` (1G, 1M, a byte count, even
+  "bogus") and `COMPILATION_CACHE_LIMIT_PERCENT` changed nothing, and no store rotated after a build that wrote to it.
+  Xcode also names a user default, `CompilationCachingDiskSizeLimit`, not yet tried. It waits for a bound: that
+  default, a later Xcode honouring the limit, or a reclaim that can never remove a store a running build reads.
 
 ### Phase 3: iOS L3 by what changed (app-test engineer), after `t3/057e5ec2` merges
 That branch rewrote the audit's paging, so this phase starts after it merges.
