@@ -114,12 +114,12 @@ func listScripts(task mise.Task) []string {
 	return all
 }
 
-// splitCommands splits shell scripts into their commands' words.
+// splitCommands splits shell scripts into their commands' words, a wrapper flag's quoted value one word.
 func splitCommands(scripts []string) [][]string {
 	var all [][]string
 	for _, script := range scripts {
 		for _, command := range separatorPattern.Split(script, -1) {
-			words := strings.Fields(command)
+			words := joinQuotedValues(strings.Fields(command))
 			for len(words) > 0 && strings.Contains(words[0], "=") { // VAR=value before the program
 				words = words[1:]
 			}
@@ -129,6 +129,33 @@ func splitCommands(scripts []string) [][]string {
 		}
 	}
 	return all
+}
+
+// joinQuotedValues joins the value of a wrapper flag that takes one (wrapperValueFlags) into one word when a quote
+// holds its spaces, as heavy's -simulator 'iPhone 17' does: split at its space, the model's second word would sit where
+// the wrapper's command does. Only such a value is joined. A quote elsewhere, such as sh -c's script, stays split, so
+// the rules still read the commands inside it.
+func joinQuotedValues(words []string) []string {
+	joined := make([]string, 0, len(words))
+	for i := 0; i < len(words); i++ {
+		joined = append(joined, words[i])
+		if !slices.Contains(wrapperValueFlags, words[i]) || i+1 == len(words) {
+			continue
+		}
+		value := words[i+1]
+		quote := value[:1]
+		if quote != "'" && quote != `"` || len(value) > 1 && strings.HasSuffix(value, quote) {
+			continue
+		}
+		for end := i + 2; end < len(words); end++ {
+			if strings.HasSuffix(words[end], quote) {
+				joined = append(joined, strings.Join(words[i+1:end+1], " "))
+				i = end
+				break
+			}
+		}
+	}
+	return joined
 }
 
 // problem is what a task rule finds in a task.
@@ -434,7 +461,7 @@ func checkHeavyJobsTakeASlot(vars map[string]string, tasks map[string]mise.Task)
 var wrappers = []string{"/tools/cmd/heavy", "/tools/cmd/reuse", "/tools/cmd/work"}
 
 // wrapperValueFlags are the wrappers' flags that take a value, which sits between the flag and the command.
-var wrapperValueFlags = []string{"-base", "--base"}
+var wrapperValueFlags = []string{"-base", "--base", "-simulator", "--simulator"}
 
 // isProgramPosition reports whether words[i] sits where a command's program does: first; after --; after a wrapper
 // (wrappers) past its flags; or first in the script sh -c runs, its quote trimmed.

@@ -452,8 +452,8 @@ func TestLeavingAnInputOutFailsEveryCheck(t *testing.T) {
 
 // The rule reports each input a fixture's check task leaves out: a package its Go program imports, a Swift package its
 // package depends on, a folder its run line names, the sources of a task it runs, a file or folder a Gradle build file
-// or a Swift test names outside its folder, and the configuration of a program a wrapper runs (golangci-lint's, behind
-// tools/cmd/work).
+// or a Swift test names outside its folder, and what a program a wrapper runs reads (golangci-lint's configuration,
+// behind tools/cmd/work; SwiftLint's folders, behind heavy's -simulator and its quoted model).
 func TestTheInputsRuleOnAFixture(t *testing.T) {
 	dir := t.TempDir()
 	fixture.Write(t, dir, map[string]string{
@@ -468,6 +468,7 @@ func TestTheInputsRuleOnAFixture(t *testing.T) {
 		"android/app/build.gradle.kts":   "",
 		"core/api/api.go":                "package api\n",
 		"tools/cmd/work/main.go":         "package main\n\nfunc main() {}\n",
+		"tools/cmd/heavy/main.go":        "package main\n\nfunc main() {}\n",
 		".golangci.yml":                  "version: \"2\"\n",
 		"golden/wire.txt":                "",
 		"lexicon/verbs.txt":              "",
@@ -510,6 +511,11 @@ outputs = []
 sources = ["tools/**/*", "go.work", "go.work.sum", "mise.toml"]
 run = "go run ./tools/cmd/reuse go run ./tools/cmd/work -configurations golangci-lint run {patterns}"
 
+[tasks."check:simulator"]
+outputs = []
+sources = ["tools/cmd/**/*", "tools/go.mod", "tools/go.sum", "go.work", "go.work.sum", "mise.toml"]
+run = "go run ./tools/cmd/reuse go run ./tools/cmd/heavy -simulator 'iPhone 17' swiftlint lint"
+
 [tasks.bind]
 sources = ["core/**/*"]
 run = "true"
@@ -537,18 +543,19 @@ run = "true"
 		got[p.task] = p.msg
 	}
 	for name, want := range map[string]string{
-		"check:go":      "tools/internal/y/y.go",
-		"check:ios":     "ios/Packages/B/Package.swift",
-		"check:android": "android/app/build.gradle.kts, android/lib/build.gradle.kts, core/api/api.go",
-		"check:gradle":  "golden/wire.txt, lexicon/verbs.txt",
-		"check:swift":   "golden/wire.txt",
-		"check:lint":    ".golangci.yml",
+		"check:go":        "tools/internal/y/y.go",
+		"check:ios":       "ios/Packages/B/Package.swift",
+		"check:android":   "android/app/build.gradle.kts, android/lib/build.gradle.kts, core/api/api.go",
+		"check:gradle":    "golden/wire.txt, lexicon/verbs.txt",
+		"check:swift":     "golden/wire.txt",
+		"check:lint":      ".golangci.yml",
+		"check:simulator": "ios/Packages/A/Sources/a.swift",
 	} {
 		if !strings.Contains(got[name], want) {
 			t.Errorf("task %s: %q; want a problem naming %s", name, got[name], want)
 		}
 	}
-	if len(got) != 6 {
-		t.Errorf("problems %q; want one for each of the six tasks", got)
+	if len(got) != 7 {
+		t.Errorf("problems %q; want one for each of the seven tasks", got)
 	}
 }
