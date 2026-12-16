@@ -807,6 +807,15 @@ WHERE chat_id = @chat_id AND source_id IN (SELECT value FROM json_each(CAST(@ids
   AND kind IN (@written, @or_written)
 ORDER BY sort_ts, seq;
 
+-- ListMessageReplies returns a chat's rows after the one at (sort_ts, seq) that reply to the message of network id
+-- reply_to, of the kind written or or_written, the first limit of them in timeline order: the replies that quote it.
+-- name: ListMessageReplies :many
+SELECT * FROM message
+WHERE chat_id = @chat_id AND (sort_ts, seq) > (@sort_ts, @seq) AND reply_to = @reply_to AND source_id IS NOT NULL
+  AND NOT deleted AND kind IN (@written, @or_written)
+ORDER BY sort_ts, seq
+LIMIT @limit;
+
 -- ListSelfSenders returns the distinct non-empty sender ids bridgev2 marked as the owner's in a chat.
 -- name: ListSelfSenders :many
 SELECT DISTINCT sender FROM message WHERE chat_id = @chat_id AND from_me AND sender <> '' ORDER BY sender;

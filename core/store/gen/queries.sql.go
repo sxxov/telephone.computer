@@ -1774,6 +1774,81 @@ func (q *Queries) ListMessageParts(ctx context.Context, arg ListMessagePartsPara
 	return items, nil
 }
 
+const listMessageReplies = `-- name: ListMessageReplies :many
+SELECT rowid, chat_id, source_id, part, sort_ts, seq, sender, from_me, text, markup, reply_to, media_json, status, failure, edited_ts, deleted, command_id, quote_sender, quote_from_me, quote_text, quote_media_json, reply_to_part, kind FROM message
+WHERE chat_id = ?1 AND (sort_ts, seq) > (?2, ?3) AND reply_to = ?4 AND source_id IS NOT NULL
+  AND NOT deleted AND kind IN (?5, ?6)
+ORDER BY sort_ts, seq
+LIMIT ?7
+`
+
+type ListMessageRepliesParams struct {
+	ChatID    int64
+	SortTs    int64
+	Seq       int64
+	ReplyTo   string
+	Written   core.RowKind
+	OrWritten core.RowKind
+	Limit     int64
+}
+
+// ListMessageReplies returns a chat's rows after the one at (sort_ts, seq) that reply to the message of network id
+// reply_to, of the kind written or or_written, the first limit of them in timeline order: the replies that quote it.
+func (q *Queries) ListMessageReplies(ctx context.Context, arg ListMessageRepliesParams) ([]Message, error) {
+	rows, err := q.db.QueryContext(ctx, listMessageReplies,
+		arg.ChatID,
+		arg.SortTs,
+		arg.Seq,
+		arg.ReplyTo,
+		arg.Written,
+		arg.OrWritten,
+		arg.Limit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Message
+	for rows.Next() {
+		var i Message
+		if err := rows.Scan(
+			&i.Rowid,
+			&i.ChatID,
+			&i.SourceID,
+			&i.Part,
+			&i.SortTs,
+			&i.Seq,
+			&i.Sender,
+			&i.FromMe,
+			&i.Text,
+			&i.Markup,
+			&i.ReplyTo,
+			&i.MediaJson,
+			&i.Status,
+			&i.Failure,
+			&i.EditedTs,
+			&i.Deleted,
+			&i.CommandID,
+			&i.QuoteSender,
+			&i.QuoteFromMe,
+			&i.QuoteText,
+			&i.QuoteMediaJson,
+			&i.ReplyToPart,
+			&i.Kind,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listMessagesBefore = `-- name: ListMessagesBefore :many
 SELECT rowid, chat_id, source_id, part, sort_ts, seq, sender, from_me, text, markup, reply_to, media_json, status, failure, edited_ts, deleted, command_id, quote_sender, quote_from_me, quote_text, quote_media_json, reply_to_part, kind FROM message
 WHERE chat_id = ?1 AND (sort_ts, seq) < (?2, ?3) AND source_id IS NOT NULL AND NOT deleted
