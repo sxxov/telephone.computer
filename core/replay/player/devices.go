@@ -59,6 +59,7 @@ func (s *Server) LinkDeviceWithLID(user string, lid types.JID) (*whatsmeow.Clien
 func (s *Server) saveLinkedDevice(device *store.Device, jid types.JID, phone *keys.KeyPair) error {
 	s.mu.Lock()
 	s.prekeys[jid] = whatsmeow.WantedPreKeyCount
+	s.saved[jid] = true
 	s.mu.Unlock()
 	device.ID = &jid
 	account, err := signDeviceAccount(phone, device.IdentityKey.Pub[:])

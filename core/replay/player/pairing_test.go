@@ -1,6 +1,7 @@
 package player
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 	"testing/synctest"
@@ -31,6 +32,50 @@ func TestTheFakeRefusesPairingWithoutAHandset(t *testing.T) {
 			!strings.Contains(reported[0], "the player has no phone to pair it") {
 			t.Errorf("the fake reported %q; want a refusal because it has no phone", reported)
 		}
+	})
+}
+
+// A player that neither saved nor linked a device answers its login as WhatsApp answers a device it removed: a login
+// failure, reason 401, which whatsmeow reads as logged out. A relaunched replay's player knows no companion the last
+// process linked, and the relaunch fails loudly rather than connecting a companion it never serves.
+func TestAPlayerAnswersALoginFromADeviceItNeverLinkedAsLoggedOut(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		checked := &sink.T{TB: t}
+		defer func() {
+			if reported := checked.End(); len(reported) > 0 {
+				t.Errorf("the player reported %q", reported)
+			}
+		}()
+		server := startPlayer(t, checked)
+		if _, err := server.AddPhone(user); err != nil {
+			t.Fatal(err)
+		}
+		client, err := server.OpenUnlinkedDevice()
+		if err != nil {
+			t.Fatal(err)
+		}
+		linked := types.NewADJID(user, types.WhatsAppDomain, 1)
+		client.Store.ID = &linked
+		seen := watchDispatched(client)
+		if err := client.Connect(); err != nil {
+			t.Fatal(err)
+		}
+		synctest.Wait()
+		var dispatched []string
+		for len(seen) > 0 {
+			switch event := (<-seen).(type) {
+			case *events.LoggedOut:
+				if event.Reason != events.ConnectFailureLoggedOut || !event.OnConnect {
+					t.Errorf("the client logged out on connecting %t, for %s; want on connecting, for %s", event.OnConnect,
+						event.Reason, events.ConnectFailureLoggedOut)
+				}
+				return
+			default:
+				dispatched = append(dispatched, fmt.Sprintf("%T", event))
+			}
+		}
+		t.Errorf("the client dispatched %q; want a LoggedOut", dispatched)
 	})
 }
 

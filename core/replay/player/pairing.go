@@ -11,6 +11,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"slices"
+	"strconv"
 	"strings"
 
 	"go.mau.fi/util/random"
@@ -18,6 +19,7 @@ import (
 	"go.mau.fi/whatsmeow/proto/waAdv"
 	"go.mau.fi/whatsmeow/proto/waWa6"
 	"go.mau.fi/whatsmeow/types"
+	"go.mau.fi/whatsmeow/types/events"
 	"go.mau.fi/whatsmeow/util/gcmutil"
 	"go.mau.fi/whatsmeow/util/hkdfutil"
 	"go.mau.fi/whatsmeow/util/keys"
@@ -65,9 +67,17 @@ type codePairing struct {
 	sharedSecret    []byte
 }
 
-// greetPairing logs a linked device in without an offer. An offer needs a phone registered before the companion
-// supplies its number or a handset scans the QR code.
-func (s *Server) greetPairing(transport *noiseTransport, payload *waWa6.ClientPayload, lid types.JID) (*pairingOffer, error) {
+// greetPairing logs a linked device in without an offer, known saying the player linked or saved it. An offer needs a
+// phone registered before the companion supplies its number or a handset scans the QR code.
+func (s *Server) greetPairing(transport *noiseTransport, payload *waWa6.ClientPayload, lid types.JID, known bool,
+) (*pairingOffer, error) {
+	if payload.GetDevicePairingData() == nil && !known {
+		// A device this player neither linked nor saved is one another process's player linked: until a replay keeps
+		// its place across processes, the player answers as WhatsApp answers a device it removed, so the relaunch
+		// fails loudly instead of connecting a companion it never serves.
+		return nil, transport.write(waBinary.Node{Tag: "failure",
+			Attrs: waBinary.Attrs{"reason": strconv.Itoa(int(events.ConnectFailureLoggedOut))}})
+	}
 	if payload.GetDevicePairingData() == nil {
 		attrs := waBinary.Attrs{"t": formatNow()}
 		if !lid.IsEmpty() {
