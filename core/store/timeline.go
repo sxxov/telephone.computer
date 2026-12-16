@@ -31,7 +31,7 @@ func (s *Store) ObserveTimeline(ctx context.Context, req *corev1.ObserveTimeline
 	return Observe(ctx, s, func(ctx context.Context, q *coredb.Queries, _ time.Time) ([]*corev1.TimelineRow,
 		time.Time, error) {
 		if anchor == nil {
-			position, err := findAnchorPosition(ctx, q, req.ChatKey, req.AnchorKey)
+			position, err := findTimelineAnchor(ctx, q, req.ChatKey, req.AnchorKey)
 			if err != nil {
 				return nil, time.Time{}, err
 			}
@@ -42,9 +42,9 @@ func (s *Store) ObserveTimeline(ctx context.Context, req *corev1.ObserveTimeline
 	}, corev1.NewObserveTimelineResponse, send)
 }
 
-// findAnchorPosition returns where the row keyed anchorKey sits in its chat, or newest when there is no anchor or the
+// findTimelineAnchor returns where the row keyed anchorKey sits in its chat, or newest when there is no anchor or the
 // chat has no such row.
-func findAnchorPosition(ctx context.Context, q *coredb.Queries, chatKey, anchorKey string) (
+func findTimelineAnchor(ctx context.Context, q *coredb.Queries, chatKey, anchorKey string) (
 	*coredb.ReadTimelinePositionRow, error,
 ) {
 	rowid, ok := ParseTimelineRowid(anchorKey)
@@ -58,35 +58,15 @@ func findAnchorPosition(ctx context.Context, q *coredb.Queries, chatKey, anchorK
 	return &position, err
 }
 
-// readTimelineWindow reads up to limit rows of a chat in time order around anchor: about half at or before it and half
-// after, taking more from one side where the other runs out. The extra row at each edge keeps a window from breaking
-// a run or opening a day mid-chat.
+// readTimelineWindow reads up to limit rows of a chat in time order around anchor, as listTimelineWindow chooses them,
+// and builds each as the timeline draws it.
 func readTimelineWindow(ctx context.Context, q *coredb.Queries, chatKey string, anchor coredb.ReadTimelinePositionRow,
 	limit int64, zone *time.Location) ([]*corev1.TimelineRow, error) {
-	older, err := q.ListTimelineAtOrBefore(ctx, coredb.ListTimelineAtOrBeforeParams{ChatKey: chatKey,
-		SortTs: anchor.SortTs, Seq: anchor.Seq, Limit: limit + 1})
+	read, from, n, err := listTimelineWindow(ctx, q, chatKey, anchor.SortTs, anchor.Seq, limit)
 	if err != nil {
 		return nil, err
 	}
-	var newer []coredb.ListTimelineAfterRow
-	if anchor != newest {
-		if newer, err = q.ListTimelineAfter(ctx, coredb.ListTimelineAfterParams{ChatKey: chatKey, SortTs: anchor.SortTs,
-			Seq: anchor.Seq, Limit: limit + 1}); err != nil {
-			return nil, err
-		}
-	}
-	newerTaken := min(int64(len(newer)), limit-min(int64(len(older)), (limit+1)/2))
-	olderTaken := min(int64(len(older)), limit-newerTaken)
-	// read is every row read, in time order: the window, from its index from, between its neighbours.
-	read := make([]coredb.ListTimelineAtOrBeforeRow, 0, len(older)+len(newer))
-	for _, row := range slices.Backward(older) {
-		read = append(read, row)
-	}
-	for _, row := range newer {
-		read = append(read, coredb.ListTimelineAtOrBeforeRow(row))
-	}
-	from := int64(len(older)) - olderTaken
-	window := read[from : from+olderTaken+newerTaken]
+	window := read[from : from+n]
 	var replyTo []string
 	sourceIDs := make([]string, 0, len(window))
 	for _, row := range window {
@@ -107,13 +87,44 @@ func readTimelineWindow(ctx context.Context, q *coredb.Queries, chatKey string, 
 	}
 	rows := make([]*corev1.TimelineRow, len(window))
 	for i, row := range window {
-		drawn, err := buildTimelineRow(read, int(from)+i, zone, quoted, reactions[row.SourceID.String])
+		drawn, err := buildTimelineRow(read, from+i, zone, quoted, reactions[row.SourceID.String])
 		if err != nil {
 			return nil, err
 		}
 		rows[i] = drawn
 	}
 	return rows, nil
+}
+
+// listTimelineWindow reads up to limit rows of a chat in time order around the anchor at (sortTs, seq), newest's for
+// the newest rows: about half at or before it and half after, taking more from one side where the other runs out. It
+// returns every row read, in time order, and the n rows of the window from index from: the extra row read at each edge
+// keeps a window from breaking a run or opening a day mid-chat.
+func listTimelineWindow(ctx context.Context, q *coredb.Queries, chatKey string, sortTs, seq, limit int64) (
+	read []coredb.ListTimelineAtOrBeforeRow, from, n int, err error,
+) {
+	older, err := q.ListTimelineAtOrBefore(ctx, coredb.ListTimelineAtOrBeforeParams{ChatKey: chatKey,
+		SortTs: sortTs, Seq: seq, Limit: limit + 1})
+	if err != nil {
+		return nil, 0, 0, err
+	}
+	var newer []coredb.ListTimelineAfterRow
+	if sortTs != newest.SortTs || seq != newest.Seq {
+		if newer, err = q.ListTimelineAfter(ctx, coredb.ListTimelineAfterParams{ChatKey: chatKey, SortTs: sortTs,
+			Seq: seq, Limit: limit + 1}); err != nil {
+			return nil, 0, 0, err
+		}
+	}
+	newerTaken := min(int64(len(newer)), limit-min(int64(len(older)), (limit+1)/2))
+	olderTaken := min(int64(len(older)), limit-newerTaken)
+	read = make([]coredb.ListTimelineAtOrBeforeRow, 0, len(older)+len(newer))
+	for _, row := range slices.Backward(older) {
+		read = append(read, row)
+	}
+	for _, row := range newer {
+		read = append(read, coredb.ListTimelineAtOrBeforeRow(row))
+	}
+	return read, len(older) - int(olderTaken), int(olderTaken + newerTaken), nil
 }
 
 func readTimelineReactions(ctx context.Context, q *coredb.Queries, chatKey string,
