@@ -1,0 +1,51 @@
+package disk_test
+
+import (
+	"path/filepath"
+	"slices"
+	"testing"
+
+	"telephone.computer/core/harness/disk"
+	"telephone.computer/core/store"
+	coredb "telephone.computer/core/store/gen"
+	apiv1 "telephone.computer/shared/gen/api/v1"
+)
+
+// What the core keeps of Get's answer reads back as it was kept, while the core still has the file open: a flag for
+// each message answered, and each message's options in its Space, with their words.
+func TestRepliesReadBackAsTheCoreKeptThem(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	s, err := store.Open(t.Context(), filepath.Join(dir, "core.sqlite"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := s.Close(); err != nil {
+			t.Error(err)
+		}
+	})
+	if err := s.Write(t.Context(), func(q *coredb.Queries) error {
+		account, err := q.ReadAccount(t.Context(), coredb.ReadAccountParams{Network: "testnet", LoginID: "account"})
+		if err != nil {
+			return err
+		}
+		if _, err := q.UpsertChat(t.Context(), coredb.UpsertChatParams{Key: "chat", AccountID: account,
+			Capabilities: "{}"}); err != nil {
+			return err
+		}
+		return store.KeepReplies(t.Context(), q, "chat", "space", []string{"m1", "m2"}, []*apiv1.FlaggedMessage{
+			{Id: "m1", Options: []*apiv1.SuggestionOption{{Text: "yes"}, {Text: "no"}}}, {Id: "m2"},
+		})
+	}); err != nil {
+		t.Fatal(err)
+	}
+	flags, options := disk.ReadReplies(t, dir)
+	if !slices.Equal(flags, []string{"m1", "m2"}) {
+		t.Errorf("the flags read back as %v, want both messages'", flags)
+	}
+	if len(options) != 1 || options[0].Message != "m1" || options[0].Space != "space" ||
+		!slices.Equal(options[0].Texts, []string{"yes", "no"}) {
+		t.Errorf("the options read back as %v, want m1's two in the Space", options)
+	}
+}
