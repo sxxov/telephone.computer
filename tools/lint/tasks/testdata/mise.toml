@@ -130,11 +130,25 @@ run = "{{vars.fresh_debug}} && go run ./tools/cmd/heavy gradle -p android :app:a
 
 [tasks."dev:android-journey"]
 env = { TELEPHONE_SERVER = "http://localhost:{{env.DEV_SERVER_PORT}}" }
-run = "{{vars.fresh_debug}} && go run ./tools/cmd/heavy gradle -p android -Ptelephone.core=replay :app:assembleDebug && go run ./tools/cmd/product -journey android/app/build/generated/source/buildConfig/debug/computer/telephone/app/BuildConfig.java && {{vars.install_debug}}"
+run = [
+  "{{vars.android_no_core}}",
+  "{{vars.fresh_debug}} && go run ./tools/cmd/heavy gradle -p android -Ptelephone.core=replay :app:assembleDebug && go run ./tools/cmd/product -journey android/app/build/generated/source/buildConfig/debug/computer/telephone/app/BuildConfig.java && {{vars.install_debug}}",
+]
+
+[tasks."test:ios-journey-unchecked"] # want "installs a journey build with no no-core check before it: run \{\{vars\.ios_no_core\}\} or \{\{vars\.android_no_core\}\} in a run line before the install, so a replay build never lands on a core it did not make"
+depends = ["dev:android-journey"]
+run = "xcrun simctl install $IOS_SIMULATOR_UDID .build/ios-journey/Build/Products/Debug-iphonesimulator/Telephone.app"
+
+[tasks."test:ios-journey-checked-late"] # want "installs a journey build with no no-core check before it: run \{\{vars\.ios_no_core\}\} or \{\{vars\.android_no_core\}\} in a run line before the install, so a replay build never lands on a core it did not make"
+depends = ["dev:android-journey"]
+run = [
+  "xcrun simctl install $IOS_SIMULATOR_UDID .build/ios-journey/Build/Products/Debug-iphonesimulator/Telephone.app",
+  "{{vars.ios_no_core}}",
+]
 
 [tasks."dev:android-replay"] # want "passes -journey to tools/cmd/product: only a journey task, dev:ios-journey or dev:android-journey, builds over the replay build's core"
 env = { TELEPHONE_SERVER = "http://localhost:{{env.DEV_SERVER_PORT}}" }
-run = "{{vars.fresh_debug}} && go run ./tools/cmd/heavy gradle -p android -Ptelephone.core=replay :app:assembleDebug && go run ./tools/cmd/product -journey android/app/build/generated/source/buildConfig/debug/computer/telephone/app/BuildConfig.java && {{vars.install_debug}}"
+run = ["{{vars.android_no_core}}", "{{vars.fresh_debug}} && go run ./tools/cmd/heavy gradle -p android -Ptelephone.core=replay :app:assembleDebug && go run ./tools/cmd/product -journey android/app/build/generated/source/buildConfig/debug/computer/telephone/app/BuildConfig.java && {{vars.install_debug}}"]
 
 [tasks."test:jank"]
 run = "go run ./tools/cmd/heavy go run ./tools/cmd/jank -config android/app/build/generated/source/buildConfig/benchmark/computer/telephone/app/BuildConfig.java -app android/app/build/outputs/apk/benchmark/app-benchmark.apk -test android/benchmark/build/outputs/apk/benchmark/benchmark-benchmark.apk -id computer.telephone.benchmark -results android/benchmark/build/outputs/jank"
@@ -461,6 +475,8 @@ fresh_app = "rm -rf .build/ios/Build/Products/Debug-iphonesimulator/Telephone.ap
 android_debug_id = "computer.telephone.messenger"
 android_jank_id = "computer.telephone.benchmark"
 android_journeys_id = "computer.telephone.journeys"
+android_no_core = "adb shell run-as {{vars.android_debug_id}} sh -c \"'test ! -e no_backup/core/core.sqlite'\" || { echo refused >&2; exit 1; }"
+ios_no_core = "container=\"$$(xcrun simctl get_app_container $${IOS_SIMULATOR_UDID:?} computer.telephone.messenger data)\" && test ! -e \"$$container/Library/Application Support/core/core.sqlite\" || { echo refused >&2; exit 1; }"
 
 [env] # want "\[env\]'s TELEPHONE_SERVER, http://staging\.example, is not https"
 JAVA_TOOL_OPTIONS = "-Dorg.gradle.dependency.verification=lenient" # want "names org\.gradle\.dependency\.verification"

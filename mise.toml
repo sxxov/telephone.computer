@@ -79,12 +79,14 @@ android_benchmark_product = "android/app/build/generated/source/buildConfig/benc
 # android/app/build.gradle.kts's applicationId and its suffix: a second Gradle run would build the app again unread.
 android_debug_apk = "android/app/build/outputs/apk/debug/app-debug.apk"
 android_debug_id = "computer.telephone.messenger.v3"
-# An install that holds a core.sqlite holds someone's linked accounts, sessions and keys. seed:android-inbox and
-# test:android-journey refuse one, so neither writes over nor clears a core this run did not make; the device keeps it.
-# mise expands a var's variables when it loads this file, while a task's lines read theirs as they run, so the check
-# leaves the device to adb, which reads ANDROID_SERIAL as it runs, as the clear does; each line using it first refuses
-# an empty ANDROID_SERIAL, so adb never picks a device itself.
-android_no_core = "adb shell run-as {{vars.android_debug_id}} sh -c \"'test ! -e no_backup/core/core.sqlite'\" || { echo \"the app on ANDROID_SERIAL's device holds a core this run did not make; uninstall it by hand to run here\" >&2; exit 1; }"
+# An install that holds a core.sqlite holds someone's linked accounts, sessions and keys. seed:android-inbox and the
+# journey tasks refuse one, so none writes over, clears or installs a replay build over a core this run did not make:
+# the replay core's player would log that core's linked accounts out, and whatsmeow would delete their keys. The device
+# keeps it. An app that is not installed holds no core, so a fresh device takes its first install; the check runs on
+# the device, so adb failing to reach it refuses too. mise expands a var's variables when it loads this file, while a
+# task's lines read theirs as they run, so the check leaves the device to adb, which reads ANDROID_SERIAL as it runs, as
+# the clear does; each line using it first refuses an empty ANDROID_SERIAL, so adb never picks a device itself.
+android_no_core = "adb shell \"if pm path {{vars.android_debug_id}} >/dev/null 2>&1; then run-as {{vars.android_debug_id}} sh -c 'test ! -e no_backup/core/core.sqlite'; fi\" || { echo \"the app on ANDROID_SERIAL's device holds a core this run did not make; uninstall it by hand to run here\" >&2; exit 1; }"
 # test:android-jank installs the app's benchmark APK and the harness's test APK (android/benchmark), the ones the build
 # its read follows wrote, and runs the harness by its package, android/benchmark/build.gradle.kts's namespace.
 android_benchmark_apk = "android/app/build/outputs/apk/benchmark/app-benchmark.apk"
@@ -104,10 +106,12 @@ iphone_product = ".build/ios-device/Build/Products/Debug-iphoneos/Telephone.app"
 # The iOS app as dev:ios-journey builds it with its journeys, whose server tools/cmd/product reads.
 ios_journey_product = ".build/ios-journey/Build/Products/Debug-iphonesimulator/Telephone.app/Info.plist"
 ios_journey_app = ".build/ios-journey/Build/Products/Debug-iphonesimulator/Telephone.app"
-# As android_no_core, on the Simulator IOS_SIMULATOR_UDID names: an install whose data holds a core.sqlite holds
-# someone's linked accounts, sessions and keys, so a journey task refuses it and the Simulator keeps it. Each $$ leaves
-# its variable to the shell as the line runs, since mise expands a var's variables when it loads this file.
-ios_no_core = "container=\"$$(xcrun simctl get_app_container $${IOS_SIMULATOR_UDID:?the Simulator UDID} {{vars.iphone_id}} data)\" && test ! -e \"$$container/Library/Application Support/core/core.sqlite\" || { echo \"the app on $$IOS_SIMULATOR_UDID holds a core this run did not make; uninstall it by hand to run here\" >&2; exit 1; }"
+# As android_no_core, on the booted Simulator IOS_SIMULATOR_UDID names: an install whose data holds a core.sqlite holds
+# someone's linked accounts, sessions and keys, so a journey task refuses it and the Simulator keeps it. An app with no
+# data container is not installed and holds no core. Each $$ leaves its variable to the shell as the line runs, since
+# mise expands a var's variables when it loads this file; each line using it first refuses an empty IOS_SIMULATOR_UDID,
+# whose lookup would otherwise find no container.
+ios_no_core = "if container=\"$$(xcrun simctl get_app_container $$IOS_SIMULATOR_UDID {{vars.iphone_id}} data 2>/dev/null)\"; then test ! -e \"$$container/Library/Application Support/core/core.sqlite\" || { echo \"the app on $$IOS_SIMULATOR_UDID holds a core this run did not make; uninstall it by hand to run here\" >&2; exit 1; }; fi"
 # The Simulator every iOS test task runs on.
 ios_simulator = "-simulator 'iPhone 17'"
 
@@ -498,17 +502,19 @@ run = [
 # The app journeys (RFC 9.1, L6) sign in as dev against mise run dev:server, so their build is a dev task's, the one
 # kind that holds the dev sign-in key. Their build links the replay build's core (proposal 0045), whose replay account
 # LinkJourney links through its keypad, so its read passes -journey, which only these two tasks may (tools/lint/tasks).
-# The test task seeds the fake inbox into that fresh install and runs them. Neither wipes an app that is there: the seed
-# refuses a core.sqlite, so a device that opened the app needs it uninstalled first. Each fails first when the local
-# server does not answer.
+# The test task seeds the fake inbox into that fresh install and runs them. Neither wipes an app that is there: each
+# refuses, before it builds or installs anything, a device whose app holds a core this run did not make (ios_no_core,
+# android_no_core), so a device that opened the app needs it uninstalled first. Each fails first when the local server
+# does not answer.
 [tasks."dev:ios-journey"]
-description = "Build the iOS app and its journeys (ios/UITests) for the Simulator over the replay build's core (build:core:ios-replay) against mise run dev:server, read the server and the core the app carries (tools/cmd/product -journey), and install it on the Simulator IOS_SIMULATOR_UDID names, unopened"
+description = "Build the iOS app and its journeys (ios/UITests) for the Simulator over the replay build's core (build:core:ios-replay) against mise run dev:server, read the server and the core the app carries (tools/cmd/product -journey), and install it on the Simulator IOS_SIMULATOR_UDID names, unopened, refusing first a Simulator whose app holds a core"
 depends = ["build:core:ios-replay", "build:ios:project"]
 env = { TELEPHONE_SERVER = "http://localhost:{{env.DEV_SERVER_PORT}}" }
 run = [
   "curl -fsS -o /dev/null http://localhost:$DEV_SERVER_PORT/healthz",
-  "rm -f {{vars.ios_journey_product}} .build/ios-journey/Build/Products/*.xctestrun && go run ./tools/cmd/seed key server/.dev/dev-sign-in-key && TELEPHONE_DEV_SIGN_IN_KEY=$(cat<server/.dev/dev-sign-in-key) TELEPHONE_CORE=replay go run ./tools/cmd/heavy xcodebuild build-for-testing -quiet -project ios/Telephone.xcodeproj -scheme Telephone -destination 'generic/platform=iOS Simulator' -derivedDataPath .build/ios-journey TELEPHONE_SERVER=$TELEPHONE_SERVER && go run ./tools/cmd/product -journey {{vars.ios_journey_product}}",
   "xcrun simctl bootstatus ${IOS_SIMULATOR_UDID:?the Simulator UDID} -b",
+  "test -n \"${IOS_SIMULATOR_UDID:?the Simulator UDID}\" && {{vars.ios_no_core}}",
+  "rm -f {{vars.ios_journey_product}} .build/ios-journey/Build/Products/*.xctestrun && go run ./tools/cmd/seed key server/.dev/dev-sign-in-key && TELEPHONE_DEV_SIGN_IN_KEY=$(cat<server/.dev/dev-sign-in-key) TELEPHONE_CORE=replay go run ./tools/cmd/heavy xcodebuild build-for-testing -quiet -project ios/Telephone.xcodeproj -scheme Telephone -destination 'generic/platform=iOS Simulator' -derivedDataPath .build/ios-journey TELEPHONE_SERVER=$TELEPHONE_SERVER && go run ./tools/cmd/product -journey {{vars.ios_journey_product}}",
   "xcrun simctl install $IOS_SIMULATOR_UDID {{vars.ios_journey_app}}",
 ]
 
@@ -521,7 +527,7 @@ run = [
 description = "Run the iOS app journeys (ios/UITests) on the Simulator IOS_SIMULATOR_UDID names, against mise run dev:server: LinkJourney on a fresh install with an empty keychain, then the others on a fresh install holding the fake inbox seed:ios-inbox writes"
 depends = ["dev:ios-journey"]
 run = [
-  "{{vars.ios_no_core}}",
+  "test -n \"${IOS_SIMULATOR_UDID:?the Simulator UDID}\" && {{vars.ios_no_core}}",
   "xcrun simctl uninstall $IOS_SIMULATOR_UDID {{vars.iphone_id}} && xcrun simctl install $IOS_SIMULATOR_UDID {{vars.ios_journey_app}} && xcrun simctl keychain $IOS_SIMULATOR_UDID reset",
   "TEST_RUNNER_JOURNEY_KEYPAD_PORT=$JOURNEY_KEYPAD_PORT go run ./tools/cmd/heavy xcodebuild test-without-building -xctestrun .build/ios-journey/Build/Products/Telephone_iphonesimulator*.xctestrun -destination id=$IOS_SIMULATOR_UDID -only-testing:Journeys/LinkJourney",
   "xcrun simctl uninstall $IOS_SIMULATOR_UDID {{vars.iphone_id}} && xcrun simctl install $IOS_SIMULATOR_UDID {{vars.ios_journey_app}}",
@@ -531,17 +537,19 @@ run = [
 ]
 
 [tasks."dev:android-journey"]
-description = "Build the debug Android app and its journeys (android/journeys) over the replay build's core (build:core:android-replay) against mise run dev:server, read the server and the core the app carries (tools/cmd/product -journey), carry the server's port to the device ANDROID_SERIAL names and install the app there, unopened"
+description = "Build the debug Android app and its journeys (android/journeys) over the replay build's core (build:core:android-replay) against mise run dev:server, read the server and the core the app carries (tools/cmd/product -journey), carry the server's port to the device ANDROID_SERIAL names and install the app there, unopened, refusing first a device whose app holds a core"
 depends = ["build:core:android-replay"]
 env = { TELEPHONE_SERVER = "http://localhost:{{env.DEV_SERVER_PORT}}" }
 run = [
   "curl -fsS -o /dev/null http://localhost:$DEV_SERVER_PORT/healthz",
+  "test -n \"${ANDROID_SERIAL:?the device serial}\" && {{vars.android_no_core}}",
   "rm -f {{vars.android_debug_product}} {{vars.android_debug_apk}} {{vars.android_journeys_apk}} && go run ./tools/cmd/seed key server/.dev/dev-sign-in-key && TELEPHONE_DEV_SIGN_IN_KEY=$(cat<server/.dev/dev-sign-in-key) go run ./tools/cmd/heavy gradle --no-daemon -p android -Ptelephone.core=replay :app:assembleDebug :journeys:assembleDebug && go run ./tools/cmd/product -journey {{vars.android_debug_product}} && adb -s ${ANDROID_SERIAL:?the device serial} reverse tcp:$DEV_SERVER_PORT tcp:$DEV_SERVER_PORT && adb -s $ANDROID_SERIAL install -r {{vars.android_debug_apk}}",
 ]
 
 # As on iOS: the link journey on a fresh install, every other journey on a fresh install holding the fake inbox. Clearing
 # the app's data leaves it as a new install leaves it, signed out with no core. dev:android-journey installs over the
-# app's data, so an install holding a core this run did not make is refused and kept. A run that passes clears its own
+# app's data only once its check finds no core there, and the test checks again before it clears: an install holding a
+# core this run did not make is refused and kept. A run that passes clears its own
 # data, so the next run finds none; after a failed run, uninstall the app by hand.
 [tasks."test:android-journey"]
 description = "Run the Android app journeys (android/journeys) on the device ANDROID_SERIAL names, against mise run dev:server: LinkJourney on the install dev:android-journey makes with its data cleared, then the others with it cleared again and the fake inbox seed:android-inbox writes; tools/cmd/journey installs the journeys and judges each run"

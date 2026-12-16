@@ -531,7 +531,7 @@ func checkOneLiners(tasks map[string]mise.Task) []problem {
 // varsRules hold every task, reading its run lines and env table with [vars] filled in; each runs on the repository's
 // tasks and on testdata's.
 var varsRules = []func(vars map[string]string, tasks map[string]mise.Task) []problem{
-	checkHeavyJobsTakeASlot, checkVarsFilledIn, checkAppBuildsReadTheirServer,
+	checkHeavyJobsTakeASlot, checkVarsFilledIn, checkAppBuildsReadTheirServer, checkJourneyInstallsAreChecked,
 }
 
 // varsReference is a template a task's run line or env value names [vars] by, which mise renders when the task runs.

@@ -28,6 +28,11 @@ const (
 // may pass journeyFlag.
 var journeyTasks = []string{"dev:ios-journey", "dev:android-journey"}
 
+// noCoreChecks are the [vars] that refuse a device whose app holds a core.sqlite, one per platform. A journey build's
+// core is the replay build's, whose player answers a login it did not link with the 401 of a removed device, and
+// whatsmeow then deletes that device's keys: a task that installs one runs a check first (checkJourneyInstallsAreChecked).
+var noCoreChecks = []string{"ios_no_core", "android_no_core"}
+
 // readerFlags are the flags of tools/cmd/product a read may pass, each by its name: devFlag, journeyFlag, and those that
 // leave its verdict and exit alone. Any other, -dry-run or -h (each exits 0 on a refused product) or a flag a later change adds,
 // makes the read one the lint refuses, so a renamed flag fails closed.
@@ -421,6 +426,57 @@ func checkAppBuildsReadTheirServer(vars map[string]string, tasks map[string]mise
 		found = append(found, findUnreadProducts(name, steps)...)
 	}
 	return found
+}
+
+// checkJourneyInstallsAreChecked: a task that installs a journey build, one that passes -journey to tools/cmd/product
+// or depends on a task that does (journeyTasks), runs a no-core check (noCoreChecks) in a run line before its first
+// line that installs an app on a device or the Simulator, so a replay build never lands on a core it did not make. vars
+// is [vars] as mise renders it: a check counts by the text it renders to.
+func checkJourneyInstallsAreChecked(vars map[string]string, tasks map[string]mise.Task) []problem {
+	var found []problem
+	for name, task := range tasks {
+		var lines []string
+		for _, script := range listScripts(task) {
+			lines = append(lines, renderTemplate(script, varsReference, vars))
+		}
+		journey := slices.ContainsFunc(task.Depends, func(dep string) bool { return slices.Contains(journeyTasks, dep) }) ||
+			slices.ContainsFunc(collectAppCommands(lines), func(words []string) bool {
+				return passesReaderFlag(words, journeyFlag)
+			})
+		if !journey {
+			continue
+		}
+		checked := false
+		for _, line := range lines {
+			if slices.ContainsFunc(collectAppCommands([]string{line}), installsApp) {
+				if !checked {
+					found = append(found, problem{name, "installs a journey build with no no-core check before it: run " +
+						"{{vars.ios_no_core}} or {{vars.android_no_core}} in a run line before the install, so a replay " +
+						"build never lands on a core it did not make"})
+				}
+				break
+			}
+			checked = checked || slices.ContainsFunc(noCoreChecks, func(check string) bool {
+				return vars[check] != "" && strings.Contains(line, vars[check])
+			})
+		}
+	}
+	return found
+}
+
+// installsApp reports whether words, a command's, install an app on a device or the Simulator: adb's install, adb
+// shell pm's included (adbInstalls), or simctl's.
+func installsApp(words []string) bool {
+	words = stripQuotes(words)
+	for i, word := range words {
+		switch filepath.Base(word) {
+		case "adb":
+			return slices.ContainsFunc(words[i+1:], func(arg string) bool { return slices.Contains(adbInstalls, arg) })
+		case "simctl":
+			return i+1 < len(words) && words[i+1] == "install"
+		}
+	}
+	return false
 }
 
 // findUnreadProducts returns the problems with a task's steps, a list per command in order. Each product a command
