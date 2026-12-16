@@ -146,8 +146,9 @@ func (s *Store) ListReplyTargets(ctx context.Context, chatKey, anchorKey string,
 }
 
 // FindReplyTarget returns the message the timeline row keyed rowKey stands for in the chat keyed chatKey, as it stands:
-// its network id, and when it was last edited. It reports false for a key that names no row of
-// the chat, and for a row no reply could answer: the user's own, deleted, or with no network id.
+// its network id, and when it was last edited. It reports false for a key that names no row of the chat, for a row no
+// reply could answer (isReplyTarget), and for a message the server has not flagged as needing a reply, which it makes
+// no options for: so nothing is sent about it.
 func (s *Store) FindReplyTarget(ctx context.Context, chatKey, rowKey string) (ReplyTarget, bool, error) {
 	rowid, ok := ParseTimelineRowid(rowKey)
 	if !ok {
@@ -155,7 +156,8 @@ func (s *Store) FindReplyTarget(ctx context.Context, chatKey, rowKey string) (Re
 	}
 	var target ReplyTarget
 	err := s.Read(ctx, func(q *coredb.Queries) error {
-		row, err := q.ReadReplyTargetSource(ctx, coredb.ReadReplyTargetSourceParams{Rowid: rowid, ChatKey: chatKey})
+		row, err := q.ReadReplyTargetSource(ctx, coredb.ReadReplyTargetSourceParams{Rowid: rowid, ChatKey: chatKey,
+			Written: writtenMessageKinds[0], OrWritten: writtenMessageKinds[1]})
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil
 		}

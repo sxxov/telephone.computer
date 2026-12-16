@@ -14,10 +14,11 @@ import (
 // Ask asks our server for options for the message req names from the user's own words, in the Space the chat is viewed
 // in (store.Spaces.FindViewSpace), and answers them to the caller alone (C104): nothing of the answer is written to
 // core.sqlite or reaches a timeline row. It asks nothing, and answers why, for a view whose Space no longer holds the
-// chat, or that the held state shows unpaid (SP-8, C153). A message the chat no longer holds as its row was drawn is
-// sent nothing and answered with no options, as the server answers a change that raced it. The server's quota refusal
-// (ResourceExhausted, with the time to the period's end in Retry-After) answers MonthSpent with that end, so the sheet
-// reads no error. It asks once, and any other failure is its error, which never carries the words.
+// chat, or that the held state shows unpaid (SP-8, C153). A message the server could make no options for is sent
+// nothing and answered with none, as the server answers a change that raced it: one deleted or answered by the user
+// since its row was drawn, and one the server never flagged as needing a reply (store.Store.FindReplyTarget). The
+// server's quota refusal (ResourceExhausted, with the time to the period's end in Retry-After) answers MonthSpent with
+// that end, so the sheet reads no error. It asks once, and any other failure is its error, which never carries the words.
 func (s *Sync) Ask(ctx context.Context, req *corev1.AskRequest) (*corev1.AskResponse, error) {
 	if s.client == nil {
 		return nil, ErrNoServer

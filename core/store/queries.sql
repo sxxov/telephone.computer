@@ -1013,11 +1013,14 @@ SELECT message_id, space_id, options FROM reply_options
 WHERE chat_id = @chat_id AND message_id IN (SELECT value FROM json_each(CAST(@ids AS TEXT)));
 
 -- ReadReplyTargetSource reads the network id of the message a chat's timeline row stands for, by the row's rowid, when
--- a reply could answer it: someone else's, and not deleted.
+-- a reply could answer it, as isReplyTarget decides for a timeline's rows: someone else's, with a network id, not
+-- deleted, and of the written kinds (written, or_written); and only once the server flagged it as needing a reply,
+-- since it refuses to make options for any other.
 -- name: ReadReplyTargetSource :one
 SELECT m.chat_id, CAST(m.source_id AS TEXT) AS source_id FROM message AS m
 WHERE m.rowid = @rowid AND m.chat_id = (SELECT id FROM chat WHERE key = @chat_key) AND m.source_id IS NOT NULL
-  AND NOT m.from_me AND NOT m.deleted;
+  AND NOT m.from_me AND NOT m.deleted AND m.kind IN (@written, @or_written)
+  AND EXISTS (SELECT 1 FROM reply_flag AS f WHERE f.chat_id = m.chat_id AND f.message_id = m.source_id);
 
 -- MarkReplyNone marks that a Space has no options for a message of a chat until the chat opens again.
 -- name: MarkReplyNone :exec

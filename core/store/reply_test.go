@@ -360,6 +360,52 @@ func TestAStateDropsTheOptionsOfWhatItNoLongerLists(t *testing.T) {
 	}
 }
 
+// The message an Ask is about is found only when the server could make options for it: someone else's, written, not
+// deleted, and flagged as needing a reply. Any other is found as none, so Ask sends nothing for it; the server would
+// refuse it unflagged after the message, its context and the user's words had crossed (C21).
+func TestAnAskFindsOnlyAFlaggedMessageAReplyCouldAnswer(t *testing.T) {
+	t.Parallel()
+	s := coreSQLite.Open(t)
+	call := makePart("bob", 3000, "", "m3", "", "")
+	call.Kind = corev1.RowKind_ROW_KIND_CALL
+	var rowids []int64
+	if err := s.Write(t.Context(), func(q *coredb.Queries) error {
+		if err := seedChat(q); err != nil {
+			return err
+		}
+		if err := insertMessages(&rowids, makePart("alice", 1000, "Lunch?", "m1", "", ""),
+			makePart("alice", 2000, "Or dinner?", "m2", "", ""), call, makePart("me", 4000, "Sure", "m4", "", ""),
+			makePart("alice", 5000, "Oops", "m5", "", ""))(q); err != nil {
+			return err
+		}
+		if err := KeepReplyFlags(t.Context(), q, seedChatID, []string{"m1", "m3", "m4", "m5"}); err != nil {
+			return err
+		}
+		return q.MarkPartDeleted(t.Context(), coredb.MarkPartDeletedParams{ChatID: seedChatID,
+			SourceID: sql.NullString{String: "m5", Valid: true}})
+	}); err != nil {
+		t.Fatal(err)
+	}
+	for name, tc := range map[string]struct {
+		row  int
+		want string
+	}{
+		"a flagged message":          {row: 0, want: "m1"},
+		"a message never flagged":    {row: 1},
+		"a flagged call":             {row: 2},
+		"the user's own, flagged":    {row: 3},
+		"a flagged message, deleted": {row: 4},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			target, found, err := s.FindReplyTarget(t.Context(), seedKey, FormatTimelineKey(rowids[tc.row]))
+			if err != nil || found != (tc.want != "") || target.ID != tc.want {
+				t.Errorf("FindReplyTarget = %v, %v, %v; want %q", target, found, err, tc.want)
+			}
+		})
+	}
+}
+
 // The messages a window asks about are the incoming ones it shows: once for all their parts, never the user's own,
 // one deleted for everyone, or a call; and only those in the rows the window shows. Each carries when it was last
 // edited over all its parts, one the window does not show included.

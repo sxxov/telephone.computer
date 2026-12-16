@@ -173,3 +173,24 @@ func TestAnAskAboutAnAnsweredMessageSendsNothing(t *testing.T) {
 		}
 	})
 }
+
+// An Ask about a message the server never flagged as needing a reply sends nothing and answers no options: the server
+// refuses an unflagged message before it makes any, so the message, its context and the words would cross for a
+// refusal that was certain (C21). The strict stub fails any call the core sends.
+func TestAnAskAboutAnUnflaggedMessageSendsNothing(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		p := startPhone(t)
+		p.server.Restart(stub.New(t, answerSignOut(t), answerState(t, "", makeState(1, makePaidSpace())),
+			answerUpload(t)))
+		p.receive(t)
+		p.enterForeground(t)
+		p.server.Restart(stub.New(t, expectGet(t, answerFlags(), 0)))
+		p.open(t)
+		p.server.Restart(stub.New(t))
+		res, err := p.ask(t, "")
+		if err != nil || res.GetOptions() == nil || len(res.GetOptions().GetOptions()) != 0 {
+			t.Errorf("Ask = %v, %v; want no options and nothing sent", res, err)
+		}
+	})
+}
