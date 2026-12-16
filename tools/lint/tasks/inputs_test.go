@@ -164,13 +164,6 @@ func listReads(tr tree) (readsOf, error) {
 					if err := addSwiftPackage(files, tr, folder); err != nil {
 						return nil, err
 					}
-				case word == "--spec" && i+1 < len(words) && slices.Contains(words[:i], "xcodegen"):
-					spec := filepath.ToSlash(findRelativePath(tr.root, resolveFrom(tr.root, task.Dir, words[i+1])))
-					includes, _, err := readSpec(tr, spec)
-					if err != nil {
-						return nil, err
-					}
-					addMatches(files, tr.files, includes)
 				default:
 					addNamed(files, tr, task.Dir, word)
 				}
@@ -183,10 +176,11 @@ func listReads(tr tree) (readsOf, error) {
 		}
 		tests := specTests{}
 		for _, spec := range listSpecs(tr, task) {
-			_, more, err := readSpec(tr, spec)
+			includes, more, err := readSpec(tr, spec)
 			if err != nil {
 				return nil, err
 			}
+			addMatches(files, tr.files, includes)
 			maps.Copy(tests, more)
 		}
 		parts, err := listParts(task)
@@ -328,34 +322,37 @@ func addNamedOutside(files map[string]bool, tr tree) error {
 	}
 }
 
-// addSwiftPackage adds every file of the Swift package in folder, and of each package its Package.swift names by
-// path, and theirs, but for those packages' tests (Tests/): building a package compiles its dependencies' targets, never
-// their test targets, so a file only a dependency's test reads is no input.
+// addSwiftPackage adds every file of the Swift package in folder, its tests among them, and each package it depends on
+// (addSwiftDependency).
 func addSwiftPackage(files map[string]bool, tr tree, folder string) error {
-	return addSwiftPackageFrom(files, tr, folder, map[string]bool{}, false)
+	folder = filepath.ToSlash(filepath.Clean(folder))
+	addMatches(files, tr.files, []string{folder + "/**/*"})
+	files[folder+"/Package.swift"] = true
+	return addSwiftDependencies(files, tr, folder, map[string]bool{})
 }
 
-// addSwiftPackageFrom adds the package in folder as addSwiftPackage does, its tests left out when it is a dependency;
-// added holds the folders added so far, each with whether its tests were.
-func addSwiftPackageFrom(files map[string]bool, tr tree, folder string, added map[string]bool, dependency bool) error {
+// addSwiftDependency adds every file of the Swift package in folder but its tests (Tests/), and each package it depends
+// on in turn: building a package compiles its dependencies' targets, never their test targets, so a file only a
+// dependency's test reads is no input. added holds the folders added so far.
+func addSwiftDependency(files map[string]bool, tr tree, folder string, added map[string]bool) error {
 	folder = filepath.ToSlash(filepath.Clean(folder))
-	withTests, seen := added[folder]
-	if seen && (withTests || dependency) {
+	if added[folder] {
 		return nil
 	}
-	added[folder] = !dependency
+	added[folder] = true
+	addMatches(files, tr.files, []string{folder + "/**/*", "!" + folder + "/Tests/**/*"})
+	files[folder+"/Package.swift"] = true
+	return addSwiftDependencies(files, tr, folder, added)
+}
+
+// addSwiftDependencies adds each package the Package.swift in folder names by path (addSwiftDependency).
+func addSwiftDependencies(files map[string]bool, tr tree, folder string, added map[string]bool) error {
 	manifest, err := os.ReadFile(filepath.Join(tr.root, folder, "Package.swift"))
 	if err != nil {
 		return err
 	}
-	globs := []string{folder + "/**/*"}
-	if dependency {
-		globs = append(globs, "!"+folder+"/Tests/**/*")
-	}
-	addMatches(files, tr.files, globs)
-	files[folder+"/Package.swift"] = true
 	for _, m := range packagePathPattern.FindAllStringSubmatch(string(manifest), -1) {
-		if err := addSwiftPackageFrom(files, tr, filepath.Join(folder, m[1]), added, true); err != nil {
+		if err := addSwiftDependency(files, tr, filepath.Join(folder, m[1]), added); err != nil {
 			return err
 		}
 	}
