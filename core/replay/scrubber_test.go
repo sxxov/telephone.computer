@@ -234,6 +234,22 @@ func TestAnIntegerThatReadsAsARealTimeMovesOntoEpochWhateverItsName(t *testing.T
 	}
 }
 
+// An integer rebased only because its value read as a real time sits in a field no rule names a time, and MoveTimes
+// moves only those a rule names: the report counts it apart, so the review can refuse it until timePaths lists it.
+func TestAnIntegerRebasedByItsValueAloneIsReportedApart(t *testing.T) {
+	t.Parallel()
+	scrubber := NewScrubber(testKey, testBase)
+	scrubber.Scrub(&waHistorySync.Conversation{
+		Pinned: proto.Uint32(uint32(realTime.Unix())), ConversationTimestamp: proto.Uint64(uint64(realTime.Unix())),
+	})
+	report := scrubber.Report()
+	pinned := formatFieldPath(&waHistorySync.Conversation{}, "pinned")
+	named := formatFieldPath(&waHistorySync.Conversation{}, "conversationTimestamp")
+	if report["unnamed-time "+pinned] != 1 || report["unnamed-time "+named] != 0 {
+		t.Errorf("the report is %v; want %s counted once as an unnamed time, and %s not", report, pinned, named)
+	}
+}
+
 // A 1.5 GB file's length is a time's magnitude in seconds; rebasing it would break the media a replay plays.
 func TestAFilesSizeStaysInAReviewedSizeFieldThoughItReadsAsATime(t *testing.T) {
 	t.Parallel()

@@ -157,6 +157,9 @@ func (s *Scrubber) visitInteger(n int64, f field, limit uint64) int64 {
 		return int64(s.mapIDNumber(uint64(n), limit))
 	case rebaseTime:
 		if rebased, ok := s.rebaseUnix(n); ok && rebased >= 0 && uint64(rebased) <= limit {
+			if !isTimeField(f) {
+				s.report[reportUnnamedTimeRule+" "+f.path]++
+			}
 			return rebased
 		}
 		s.note(zeroValue, f.path)

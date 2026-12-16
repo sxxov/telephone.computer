@@ -284,7 +284,8 @@ func encodeStamp(stamp ReviewStamp) ([]byte, error) {
 }
 
 // checkReport refuses the recording at path if its recorder report is missing
-// (the run never closed), does not count lost observations, or counts any.
+// (the run never closed), does not count lost observations, or counts any, or
+// counts an integer rebased as a time in a field timePaths does not list.
 func checkReport(path string) error {
 	report, err := ReadReport(path)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -297,6 +298,11 @@ func checkReport(path string) error {
 		return errors.New("replay: the recorder report does not count lost observations")
 	case lost != 0:
 		return fmt.Errorf("replay: the recorder lost %d observations; record the case again", lost)
+	}
+	if unnamed := ReviewReport(report).UnnamedTimes; len(unnamed) > 0 {
+		return fmt.Errorf("replay: the scrubber rebased integers in %s as times by their value alone; list each field "+
+			"in timePaths, so a replay moves it, and record the case again",
+			strings.Join(slices.Sorted(maps.Keys(unnamed)), ", "))
 	}
 	return nil
 }

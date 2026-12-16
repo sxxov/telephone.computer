@@ -13,6 +13,12 @@ import (
 // lost: a line it could not write, a tap call that panicked.
 const ReportFailuresKey = "recorder failures"
 
+// reportUnnamedTimeRule is the rule of a report entry that counts an integer the scrubber rebased only because its
+// value read as a real time, in a field no name or path names a time (isTimeField). MoveTimes moves only the times a
+// field names, so a replay would serve that one in the scrubbed years: the review refuses the recording until
+// timePaths lists the field.
+const reportUnnamedTimeRule = "unnamed-time"
+
 // ReadReport reads the recorder's report of the recording at path
 // (layout.ReportPath): a count per entry, as the recorder wrote it. A missing report is an error that
 // errors.Is fs.ErrNotExist.
@@ -32,10 +38,12 @@ func ReadReport(recording string) (map[string]int, error) {
 // beside the review's summary, each a count by field path. Values mapped or
 // turned into filler are the scrubber working, and are left out.
 type ReportFindings struct {
-	Kept     map[string]int // strings kept verbatim: a token, a MIME type, an emoji
-	Sizes    map[string]int // integers of a time's magnitude kept as a file's size
-	Dropped  map[string]int // values dropped: unknown fields, values past the depth bound
-	Failures int            // observations the recorder lost (ReportFailuresKey)
+	Kept    map[string]int // strings kept verbatim: a token, a MIME type, an emoji
+	Sizes   map[string]int // integers of a time's magnitude kept as a file's size
+	Dropped map[string]int // values dropped: unknown fields, values past the depth bound
+	// UnnamedTimes are integers rebased as times by their value alone (reportUnnamedTimeRule).
+	UnnamedTimes map[string]int
+	Failures     int // observations the recorder lost (ReportFailuresKey)
 }
 
 // String is the findings as a reviewer reads them beside the review's summary: each count by field, then the
@@ -46,6 +54,8 @@ func (f ReportFindings) String() string {
 	writeReviewCounts(&out, "kept verbatim", f.Kept)
 	writeReviewCounts(&out, "kept as a size", f.Sizes)
 	writeReviewCounts(&out, "dropped", f.Dropped)
+	writeReviewCounts(&out, "rebased as a time by its value alone, so a replay will not move it (list the field in timePaths)",
+		f.UnnamedTimes)
 	fmt.Fprintf(&out, "observations lost: %d\n", f.Failures)
 	return out.String()
 }
@@ -54,10 +64,15 @@ func (f ReportFindings) String() string {
 // ReportFailuresKey) the entries a reviewer must see.
 func ReviewReport(report map[string]int) ReportFindings {
 	findings := ReportFindings{
-		Kept: map[string]int{}, Sizes: map[string]int{}, Dropped: map[string]int{}, Failures: report[ReportFailuresKey],
+		Kept: map[string]int{}, Sizes: map[string]int{}, Dropped: map[string]int{}, UnnamedTimes: map[string]int{},
+		Failures: report[ReportFailuresKey],
 	}
 	for entry, count := range report {
 		rule, path, _ := strings.Cut(entry, " ")
+		if rule == reportUnnamedTimeRule {
+			findings.UnnamedTimes[path] += count
+			continue
+		}
 		switch treatment(rule) {
 		case keepToken, keepMIME, keepEmoji:
 			findings.Kept[path] += count

@@ -13,8 +13,8 @@ import (
 // in value changes: ids, sizes, counts and every other integer the scrubber kept stay, as it left them. An integer
 // moves only in a field the scrubber rebases by its name or path (isTimeField): a kept integer, such as a colour's
 // ARGB, may read as a time in the scrubbed years, and its value cannot say which it is. So an integer the scrubber
-// rebased only because its value read as a real time, in a field named for none, stays in the scrubbed years; no
-// recorded case holds one.
+// rebased only because its value read as a real time, in a field named for none, would stay in the scrubbed years:
+// the review refuses a recording that holds one until timePaths names its field.
 func MoveTimes(value any, start time.Time) any {
 	return valueWalk{leaf: timeMover{start: start}}.walkValue(value)
 }

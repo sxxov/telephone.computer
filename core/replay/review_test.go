@@ -343,11 +343,14 @@ func TestARecorderReportReadsAsCountsByField(t *testing.T) {
 	got := ReviewReport(map[string]int{
 		"keep types.MessageInfo.Type": 3, "size WAWebProtobufsE2E.ImageMessage.fileLength": 1,
 		"drop WAWebProtobufsE2E.Message.unknown": 2, "id types.MessageInfo.ID": 9, ReportFailuresKey: 1,
+		"unnamed-time WAWebProtobufsHistorySync.Conversation.pinned": 4,
 	}).String()
 	want := "recorder report:\n" +
 		"kept verbatim:\n       3  types.MessageInfo.Type\n" +
 		"kept as a size:\n       1  WAWebProtobufsE2E.ImageMessage.fileLength\n" +
 		"dropped:\n       2  WAWebProtobufsE2E.Message.unknown\n" +
+		"rebased as a time by its value alone, so a replay will not move it (list the field in timePaths):\n" +
+		"       4  WAWebProtobufsHistorySync.Conversation.pinned\n" +
 		"observations lost: 1\n"
 	if got != want {
 		t.Errorf("the report reads\n%s\nwant\n%s", got, want)
@@ -356,14 +359,19 @@ func TestARecorderReportReadsAsCountsByField(t *testing.T) {
 
 // Approve stamps a recording only beside the report of a run that closed and
 // lost nothing. An observation lost at the end leaves no gap in the line
-// numbers; the report's count is its one trace.
+// numbers; the report's count is its one trace. An integer rebased as a time
+// by its value alone is refused too, until timePaths names its field, as a
+// replay moves only the times a field names.
 func TestApproveNeedsACleanRecorderReport(t *testing.T) {
 	t.Parallel()
 	for name, report := range map[string]map[string]int{
 		"no report":              nil,
 		"a lost line":            {ReportFailuresKey: 1},
 		"a report with no count": {"emoji WAWebProtobufsE2E.ReactionMessage.text": 2},
-		"a clean report":         cleanReport,
+		"a time in an unnamed field": {
+			ReportFailuresKey: 0, "unnamed-time WAWebProtobufsHistorySync.Conversation.pinned": 1,
+		},
+		"a clean report": cleanReport,
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
