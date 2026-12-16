@@ -29,7 +29,6 @@ import computer.telephone.core.client.ChatKind
 import computer.telephone.core.client.ChatRow
 import computer.telephone.core.client.HistorySync
 import computer.telephone.core.client.MessageStatus
-import computer.telephone.core.client.ReplyTarget
 import computer.telephone.core.client.RunPosition
 import computer.telephone.core.client.TimelineRow
 import computer.telephone.design.system.Composer
@@ -111,9 +110,9 @@ fun ConversationScreen(
     }
 }
 
-// Sheet is the reply sheet over the composer (SU-3), replying to message. Until suggestions reach the screen, its
-// options are still arriving, so it draws them at their final size as skeletons; an option, once there, fills the
-// composer, and sending stays a tap on Send.
+// Sheet is the reply sheet over the composer (SU-3), replying to message, with the options its row carries
+// (TimelineRow.reply): until they are ready they are still arriving, so it draws them at their final size as
+// skeletons; an option, once there, fills the composer, and sending stays a tap on Send.
 @Composable
 private fun Sheet(
     message: TimelineRow,
@@ -121,9 +120,9 @@ private fun Sheet(
     composer: TextFieldState,
 ) {
     ReplySheet(
-        target = ReplyTarget(message),
+        message = message,
         time = time.format(message.sentAt),
-        choices = ReplyChoices(null, rememberTextFieldState()),
+        choices = ReplyChoices((message.reply as? TimelineRow.Reply.Ready)?.options, rememberTextFieldState()),
         actions = ReplyActions(onInsert = { composer.setTextAndPlaceCursorAtEnd(it) }),
         modifier = Modifier.fillMaxWidth(),
     )

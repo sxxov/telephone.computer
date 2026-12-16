@@ -15,21 +15,23 @@ public struct SuggestionGroup: View {
     private let onMore: () -> Void
     @StandaloneHit private var hit
 
-    /// message is the message as the core gives it, and time its time as the timeline formats it. realReply is the
-    /// reply the source links to it, if any, drawn as a quote. suggestions is nil while they are still arriving; the
-    /// group draws the first two.
+    /// message is a flagged message's row as the core gives it, with its options (TimelineRow.reply), of which the
+    /// group draws the first two, skeletons while they arrive, and its real reply, drawn as a quote; time is its time
+    /// as the timeline formats it.
     public init(
         message: TimelineRow,
         time: String,
-        realReply: MessageSummary? = nil,
-        suggestions: [String]?,
         onInsert: @escaping (String) -> Void,
         onSend: @escaping (String) -> Void,
         onMore: @escaping () -> Void
     ) {
         self.message = MessageBody(row: message, time: time, onMemories: nil, fills: true)
-        self.realReply = realReply
-        self.suggestions = suggestions
+        self.realReply = message.realReply
+        if case .ready(let ready) = message.reply {
+            self.suggestions = ready.options.map(\.text)
+        } else {
+            self.suggestions = nil
+        }
         self.onInsert = onInsert
         self.onSend = onSend
         self.onMore = onMore
@@ -132,27 +134,30 @@ enum SuggestionRowSkeleton {
             Board(page: .conversation) {
                 Sample("Two suggestions: the first with Send, the second fading into the sheet") {
                     SuggestionGroup(
-                        message: .makeSample("Are we still on for lunch tomorrow?"), time: "09:38",
-                        suggestions: ["Yes! 12:15 at the usual place?", "Can we push it to Friday instead?"],
-                        onInsert: { _ in }, onSend: { _ in }, onMore: {}
+                        message: .makeSample("Are we still on for lunch tomorrow?") {
+                            $0.reply = .makeSample([
+                                "Yes! 12:15 at the usual place?", "Can we push it to Friday instead?",
+                            ])
+                        },
+                        time: "09:38", onInsert: { _ in }, onSend: { _ in }, onMore: {}
                     )
                     .padding(.horizontal, Tokens.Layout.screenMarginList)
                 }
                 Sample("A real reply first, in a group") {
                     SuggestionGroup(
-                        message: .makeSample("Can someone pick up the cake?") { $0.senderName = "Daniel" },
-                        time: "18:06",
-                        realReply: .makeSample("I'll get it on the way", fromMe: true),
-                        suggestions: ["I'll grab candles too", "What time should I be there?"],
-                        onInsert: { _ in }, onSend: { _ in }, onMore: {}
+                        message: .makeSample("Can someone pick up the cake?") {
+                            $0.senderName = "Daniel"
+                            $0.reply = .makeSample(["I'll grab candles too", "What time should I be there?"])
+                            $0.realReply = .makeSample("I'll get it on the way", fromMe: true)
+                        },
+                        time: "18:06", onInsert: { _ in }, onSend: { _ in }, onMore: {}
                     )
                     .padding(.horizontal, Tokens.Layout.screenMarginList)
                 }
                 Sample("Suggestions still arriving") {
                     SuggestionGroup(
-                        message: .makeSample("Did you see the email from the landlord?"), time: "20:14",
-                        suggestions: nil,
-                        onInsert: { _ in }, onSend: { _ in }, onMore: {}
+                        message: .makeSample("Did you see the email from the landlord?") { $0.reply = .arriving },
+                        time: "20:14", onInsert: { _ in }, onSend: { _ in }, onMore: {}
                     )
                     .padding(.horizontal, Tokens.Layout.screenMarginList)
                 }

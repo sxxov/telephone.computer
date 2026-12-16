@@ -54,7 +54,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.offset
 import computer.telephone.core.client.ReplyOption
-import computer.telephone.core.client.ReplyTarget
+import computer.telephone.core.client.TimelineRow
 import kotlin.math.roundToInt
 
 // ReplySheet takes over from a suggestion group, with the composer still under it (SU-3): the message, any real reply,
@@ -71,11 +71,12 @@ import kotlin.math.roundToInt
 // A drag down shrinks the sheet to its small size, the message, its first option and Ask, and the same drag then goes
 // on to scroll its options (SheetDrag); a drag up gives the sheet its height back before the options scroll on. A drag
 // that ends past both, Layout.sheetCollapseDrag down in all, shrinks it into the reply strip (actions.onCollapse).
-// Under LocalSheetShrunk it starts at its small size, as the board draws it. target is the message and its real reply
-// as the core gives them, and time the message's time as the timeline formats it.
+// Under LocalSheetShrunk it starts at its small size, as the board draws it. message is the message's row as the core
+// gives it, whose real reply (TimelineRow.realReply) the sheet draws as a quote, and time its time as the timeline
+// formats it; choices' options are the row's own, or Ask's.
 @Composable
 fun ReplySheet(
-    target: ReplyTarget,
+    message: TimelineRow,
     time: String,
     choices: ReplyChoices,
     actions: ReplyActions,
@@ -96,7 +97,7 @@ fun ReplySheet(
                 ).padding(start = Tokens.Space.x1_5, end = Tokens.Space.x1_5, bottom = Tokens.Space.x3),
         header = {
             SheetHeader(
-                target,
+                message,
                 time,
                 actions.onCollapse,
                 Modifier.draggable(
@@ -159,7 +160,7 @@ private fun AskField(ask: TextFieldState) {
 // to it.
 @Composable
 private fun SheetHeader(
-    target: ReplyTarget,
+    message: TimelineRow,
     time: String,
     onCollapse: () -> Unit,
     modifier: Modifier,
@@ -176,7 +177,7 @@ private fun SheetHeader(
         ) {
             Grabber()
             MessageBody(
-                target.message,
+                message,
                 time,
                 place = BodyPlace.Sheet,
                 modifier =
@@ -187,7 +188,7 @@ private fun SheetHeader(
                     ),
             )
         }
-        target.realReply?.let { Quote(it, on = QuoteSurface.Bubble, modifier = Modifier.fillMaxWidth()) }
+        message.realReply?.let { Quote(it, on = QuoteSurface.Bubble, modifier = Modifier.fillMaxWidth()) }
     }
 }
 
@@ -416,7 +417,7 @@ private fun ReplySheetPreview() {
     Board(Page.Conversation) {
         Sample("Three options, each with where it came from") {
             ReplySheet(
-                ReplyTarget(makeSampleRow("Are we still on for lunch tomorrow?")),
+                makeSampleRow("Are we still on for lunch tomorrow?"),
                 "09:38",
                 ReplyChoices(LUNCH_OPTIONS, rememberTextFieldState()),
                 actions,
@@ -424,8 +425,8 @@ private fun ReplySheetPreview() {
         }
         Sample("A real reply, and the options still arriving") {
             ReplySheet(
-                ReplyTarget(
-                    makeSampleRow("Can someone pick up the cake?").copy(senderName = "Daniel"),
+                makeSampleRow("Can someone pick up the cake?").copy(
+                    senderName = "Daniel",
                     realReply = makeSampleSummary("I'll get it on the way", fromMe = true),
                 ),
                 "18:06",
@@ -441,7 +442,7 @@ private fun ReplySheetPreview() {
         }
         Sample("Words that end flush on the fourth line: whole, the time on a line of its own") {
             ReplySheet(
-                ReplyTarget(makeSampleRow(FLUSH_MESSAGE)),
+                makeSampleRow(FLUSH_MESSAGE),
                 "18:06",
                 ReplyChoices(
                     listOf(ReplyOption("Yes! 12:15 at the usual place?", memoryCount = 2, spaceName = "Family")),
@@ -453,7 +454,7 @@ private fun ReplySheetPreview() {
         Sample("Dragged down to its small size: the message, the first option and Ask, the rest scrolling under it") {
             CompositionLocalProvider(LocalSheetShrunk provides true) {
                 ReplySheet(
-                    ReplyTarget(makeSampleRow("Are we still on for lunch tomorrow?")),
+                    makeSampleRow("Are we still on for lunch tomorrow?"),
                     "09:38",
                     ReplyChoices(LUNCH_OPTIONS, rememberTextFieldState()),
                     actions,
@@ -479,7 +480,7 @@ private fun LongSheetInConversation(actions: ReplyActions) {
         },
         reply = {
             ReplySheet(
-                ReplyTarget(makeSampleRow(LONG_MESSAGE).copy(senderName = "Daniel")),
+                makeSampleRow(LONG_MESSAGE).copy(senderName = "Daniel"),
                 "18:06",
                 ReplyChoices(
                     listOf(

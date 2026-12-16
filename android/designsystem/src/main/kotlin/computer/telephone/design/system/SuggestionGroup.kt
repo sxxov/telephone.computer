@@ -22,22 +22,23 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import computer.telephone.core.client.ReplyTarget
+import computer.telephone.core.client.ReplyOption
+import computer.telephone.core.client.TimelineRow
 
 // SuggestionGroup is a message worth replying to with its replies under it (SU-2): one unlabelled group that holds the
 // message, then a real reply if the source links one, then two suggestions, the first in full with its own Send and the
 // second fading into the group, which opens the reply sheet. Tapping a suggestion's words fills the composer; nothing
-// sends by itself. While the suggestions are still arriving (null), their rows are skeletons at their final size. The
-// group and its rows are the bubble's steps, not floating controls. target is the message and its real reply as the
-// core gives them, and time the message's time as the timeline formats it.
+// sends by itself. While the suggestions are still arriving, their rows are skeletons at their final size. The group
+// and its rows are the bubble's steps, not floating controls. message is a flagged message's row as the core gives it,
+// with its options (TimelineRow.reply) and its real reply, and time its time as the timeline formats it.
 @Composable
 fun SuggestionGroup(
-    target: ReplyTarget,
+    message: TimelineRow,
     time: String,
-    suggestions: List<String>?,
     actions: ReplyActions,
     modifier: Modifier = Modifier,
 ) {
+    val suggestions = (message.reply as? TimelineRow.Reply.Ready)?.options?.map { it.text }
     Column(
         modifier =
             modifier
@@ -49,7 +50,7 @@ fun SuggestionGroup(
         verticalArrangement = Arrangement.spacedBy(Tokens.Space.x0_5),
     ) {
         MessageBody(
-            target.message,
+            message,
             time,
             place = BodyPlace.Group,
             modifier =
@@ -59,7 +60,7 @@ fun SuggestionGroup(
                         vertical = Tokens.Layout.bubblePadV - Tokens.Space.x1_5,
                     ).padding(bottom = Tokens.Space.x1),
         )
-        target.realReply?.let {
+        message.realReply?.let {
             Quote(it, on = QuoteSurface.Bubble, modifier = Modifier.fillMaxWidth().clip(replyRowShape(last = false)))
         }
         Skeleton(active = suggestions == null) {
@@ -154,33 +155,37 @@ private fun SuggestionGroupPreview() {
     Board(Page.Conversation) {
         Sample("Two suggestions: the first with Send, the second fading into the sheet") {
             SuggestionGroup(
-                ReplyTarget(makeSampleRow("Are we still on for lunch tomorrow?")),
+                makeSampleRow("Are we still on for lunch tomorrow?").copy(
+                    reply = makeSampleReply("Yes! 12:15 at the usual place?", "Can we push it to Friday instead?"),
+                ),
                 "09:38",
-                listOf("Yes! 12:15 at the usual place?", "Can we push it to Friday instead?"),
                 actions,
                 Modifier.padding(horizontal = Tokens.Layout.screenMarginList),
             )
         }
         Sample("A real reply first, in a group") {
             SuggestionGroup(
-                ReplyTarget(
-                    makeSampleRow("Can someone pick up the cake?").copy(senderName = "Daniel"),
+                makeSampleRow("Can someone pick up the cake?").copy(
+                    senderName = "Daniel",
+                    reply = makeSampleReply("I'll grab candles too", "What time should I be there?"),
                     realReply = makeSampleSummary("I'll get it on the way", fromMe = true),
                 ),
                 "18:06",
-                listOf("I'll grab candles too", "What time should I be there?"),
                 actions,
                 Modifier.padding(horizontal = Tokens.Layout.screenMarginList),
             )
         }
         Sample("Suggestions still arriving") {
             SuggestionGroup(
-                ReplyTarget(makeSampleRow("Did you see the email from the landlord?")),
+                makeSampleRow("Did you see the email from the landlord?").copy(reply = TimelineRow.Reply.Arriving),
                 "20:14",
-                suggestions = null,
                 actions,
                 Modifier.padding(horizontal = Tokens.Layout.screenMarginList),
             )
         }
     }
 }
+
+// Ready options with these words, each from two memories of one Space, as a board's samples draw them.
+internal fun makeSampleReply(vararg words: String): TimelineRow.Reply =
+    TimelineRow.Reply.Ready(words.map { ReplyOption(it, memoryCount = 2, spaceName = "Family") })

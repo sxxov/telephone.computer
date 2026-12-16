@@ -31,13 +31,12 @@ public struct ReplySheet: View {
     @State private var shown = Shown()
     @State private var position = ScrollPosition(edge: .top)
 
-    /// message is the message as the core gives it, and time its time as the timeline formats it. realReply is the
-    /// reply the source links to it, if any, drawn as a quote. options is nil while they are still arriving. ask is the
-    /// Ask field's words.
+    /// message is the message's row as the core gives it, whose real reply (TimelineRow.realReply) the sheet draws as a
+    /// quote, and time its time as the timeline formats it. options is nil while they are still arriving: the row's
+    /// own, or Ask's. ask is the Ask field's words.
     public init(
         message: TimelineRow,
         time: String,
-        realReply: MessageSummary? = nil,
         options: [ReplyOption]?,
         ask: Binding<String>,
         onPick: @escaping (ReplyOption) -> Void,
@@ -46,7 +45,7 @@ public struct ReplySheet: View {
     ) {
         self.message = MessageBody(
             row: message, time: time, onMemories: nil, fills: true, lines: Tokens.Count.sheetMessageLines)
-        self.realReply = realReply
+        self.realReply = message.realReply
         self.options = options
         _ask = ask
         self.onPick = onPick
@@ -286,10 +285,12 @@ public struct ReplySheet: View {
                 }
                 Sample("A real reply, and the options still arriving") {
                     ReplySheet(
-                        message: .makeSample("Can someone pick up the cake?") { $0.senderName = "Daniel" },
-                        time: "18:06",
-                        realReply: .makeSample("I'll get it on the way", fromMe: true),
-                        options: nil, ask: .constant("make it shorter"), onPick: { _ in }, onCollapse: {})
+                        message: .makeSample("Can someone pick up the cake?") {
+                            $0.senderName = "Daniel"
+                            $0.realReply = .makeSample("I'll get it on the way", fromMe: true)
+                        },
+                        time: "18:06", options: nil, ask: .constant("make it shorter"), onPick: { _ in },
+                        onCollapse: {})
                 }
                 Sample("A long message in the conversation: four lines of it, the options scrolling under Ask") {
                     ConversationColumn {
