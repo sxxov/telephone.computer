@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	corev1 "telephone.computer/core/api/gen/core/v1"
 	coredb "telephone.computer/core/store/gen"
 	apiv1 "telephone.computer/shared/gen/api/v1"
 	"telephone.computer/shared/harness/sink"
@@ -68,7 +69,7 @@ func seedReplies(q *coredb.Queries) error {
 		makePart("alice", 2000, "Or dinner?", "m2", "", ""))(q); err != nil {
 		return err
 	}
-	return KeepReplies(context.Background(), q, seedChatID, "s", []string{"m1", "m2"},
+	return KeepReplies(context.Background(), q, seedKey, "s", []string{"m1", "m2"},
 		[]*apiv1.FlaggedMessage{answerOptions("m1", sink.Sentinel), answerOptions("m2", sink.Sentinel)})
 }
 
@@ -150,7 +151,7 @@ func TestAChatsEraseLeavesNoFlagNoOptionAndNoneOfItsText(t *testing.T) {
 				if err := seedReplies(q); err != nil {
 					return err
 				}
-				return KeepReplies(t.Context(), q, seedChatID, "s", []string{"m1"},
+				return KeepReplies(t.Context(), q, seedKey, "s", []string{"m1"},
 					[]*apiv1.FlaggedMessage{answerOptions("m1", long)})
 			}); err != nil {
 				t.Fatal(err)
@@ -184,12 +185,12 @@ func TestGetsAnswerIsKeptForTheMessagesAskedAlone(t *testing.T) {
 			return err
 		}
 		for _, space := range []string{"s", "other"} {
-			if err := KeepReplies(t.Context(), q, seedChatID, space, []string{"m2", "m3"},
+			if err := KeepReplies(t.Context(), q, seedKey, space, []string{"m2", "m3"},
 				[]*apiv1.FlaggedMessage{answerOptions("m2", "old"), answerOptions("m3", "old")}); err != nil {
 				return err
 			}
 		}
-		return KeepReplies(t.Context(), q, seedChatID, "s", []string{"m1", "m2", "m3", "m4"}, []*apiv1.FlaggedMessage{
+		return KeepReplies(t.Context(), q, seedKey, "s", []string{"m1", "m2", "m3", "m4"}, []*apiv1.FlaggedMessage{
 			answerOptions("m1", "new"), answerOptions("m2", ""), answerOptions("m5", "unasked"),
 		})
 	}); err != nil {
@@ -214,7 +215,7 @@ func TestAStateDropsTheOptionsOfWhatItNoLongerLists(t *testing.T) {
 			return err
 		}
 		for _, space := range []string{"lapsed", "unassigned", "left"} {
-			if err := KeepReplies(t.Context(), q, seedChatID, space, []string{"m1"},
+			if err := KeepReplies(t.Context(), q, seedKey, space, []string{"m1"},
 				[]*apiv1.FlaggedMessage{answerOptions("m1", sink.Sentinel)}); err != nil {
 				return err
 			}
@@ -245,5 +246,52 @@ func TestAStateDropsTheOptionsOfWhatItNoLongerLists(t *testing.T) {
 	}
 	if _, options := readHeldReplies(t, s); !slices.Equal(options, []heldReply{{"m1", "lapsed"}}) {
 		t.Errorf("the options held: got %v, want the lapsed Space's alone", options)
+	}
+}
+
+// The messages a window asks about are the incoming ones it shows: once for all their parts, never the user's own,
+// one deleted for everyone, or a call; and only those in the rows the window shows.
+func TestAWindowAsksAboutTheIncomingMessagesItShows(t *testing.T) {
+	t.Parallel()
+	s := coreSQLite.Open(t)
+	call := makePart("bob", 5000, "", "m5", "", "")
+	call.Kind = corev1.RowKind_ROW_KIND_CALL
+	var rowids []int64
+	if err := s.Write(t.Context(), func(q *coredb.Queries) error {
+		if err := seedChat(q); err != nil {
+			return err
+		}
+		if err := insertMessages(&rowids, makePart("alice", 1000, "Lunch?", "m1", "a", ""),
+			makePart("alice", 1000, "At 12", "m1", "b", ""), makePart("me", 2000, "Sure", "m2", "", ""),
+			makePart("alice", 3000, "Oops", "m3", "", ""), makePart("bob", 4000, "Me too", "m4", "", ""),
+			call)(q); err != nil {
+			return err
+		}
+		return q.MarkPartDeleted(t.Context(), coredb.MarkPartDeletedParams{ChatID: seedChatID,
+			SourceID: sql.NullString{String: "m3", Valid: true}})
+	}); err != nil {
+		t.Fatal(err)
+	}
+	for name, tc := range map[string]struct {
+		anchor string
+		limit  int64
+		want   []string
+	}{
+		"the newest rows, all of them":   {limit: 50, want: []string{"m1", "m4"}},
+		"the newest three rows":          {limit: 3, want: []string{"m4"}},
+		"around the user's own message":  {anchor: FormatTimelineKey(rowids[2]), limit: 3, want: []string{"m1"}},
+		"a chat the phone does not hold": {limit: 50},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			chat := seedKey
+			if tc.want == nil {
+				chat = "missing"
+			}
+			got, err := s.ListReplyTargets(t.Context(), chat, tc.anchor, tc.limit)
+			if err != nil || !slices.Equal(got, tc.want) {
+				t.Errorf("the window asks about %v (%v), want %v", got, err, tc.want)
+			}
+		})
 	}
 }

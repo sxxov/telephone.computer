@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"errors"
 	"slices"
 
 	"google.golang.org/protobuf/proto"
@@ -21,13 +22,20 @@ func KeepReplyFlags(ctx context.Context, q *coredb.Queries, chatID int64, ids []
 	return nil
 }
 
-// KeepReplies keeps what SuggestionService.Get answered for the messages asked of the chat chatID in the Space keyed
-// spaceKey: a flag for each message answered, and the Space's options for each answered with some. An asked message
-// answered with none, or not answered, holds none for that Space from then on: the server no longer has any. An answer
-// for a message not asked is not kept.
-func KeepReplies(ctx context.Context, q *coredb.Queries, chatID int64, spaceKey string, asked []string,
+// KeepReplies keeps what SuggestionService.Get answered for the messages asked of the chat keyed chatKey in the Space
+// keyed spaceKey: a flag for each message answered, and the Space's options for each answered with some. An asked
+// message answered with none, or not answered, holds none for that Space from then on: the server no longer has any.
+// An answer for a message not asked is not kept, nor any for a chat the phone no longer holds.
+func KeepReplies(ctx context.Context, q *coredb.Queries, chatKey, spaceKey string, asked []string,
 	answered []*apiv1.FlaggedMessage,
 ) error {
+	chatID, err := findChatID(ctx, q, chatKey)
+	if errors.Is(err, ErrNoChat) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
 	for _, id := range asked {
 		i := slices.IndexFunc(answered, func(m *apiv1.FlaggedMessage) bool { return m.GetId() == id })
 		if i < 0 || len(answered[i].GetOptions()) == 0 {
@@ -88,4 +96,31 @@ func listUnlistedReplyOptions(ctx context.Context, q *coredb.Queries, spaces Spa
 	return slices.DeleteFunc(held, func(h coredb.ListReplyOptionHoldersRow) bool {
 		return spaces.HoldsChat(h.SpaceID, h.ChatKey)
 	}), err
+}
+
+// ListReplyTargets lists the network ids of the messages a reply could answer in the window of a chat's timeline that
+// ObserveTimeline shows for chatKey, anchorKey and limit, oldest first: each message someone else wrote, once for all
+// its parts, and none deleted. It lists the newest apiv1.SuggestionServiceGetRequest_MessageIdsMaxItems of them, all
+// one SuggestionService.Get asks about.
+func (s *Store) ListReplyTargets(ctx context.Context, chatKey, anchorKey string, limit int64) ([]string, error) {
+	var ids []string
+	err := s.Read(ctx, func(q *coredb.Queries) error {
+		anchor, err := findTimelineAnchor(ctx, q, chatKey, anchorKey)
+		if err != nil {
+			return err
+		}
+		read, from, n, err := listTimelineWindow(ctx, q, chatKey, anchor.SortTs, anchor.Seq, limit)
+		if err != nil {
+			return err
+		}
+		for _, row := range read[from : from+n] {
+			if row.FromMe || row.Deleted || !row.SourceID.Valid || !IsWrittenMessage(row.Kind) ||
+				slices.Contains(ids, row.SourceID.String) {
+				continue
+			}
+			ids = append(ids, row.SourceID.String)
+		}
+		return nil
+	})
+	return ids[max(0, len(ids)-apiv1.SuggestionServiceGetRequest_MessageIdsMaxItems):], err
 }
