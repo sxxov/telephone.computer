@@ -18,7 +18,7 @@ func (s *Server) AwaitCompanion(ctx context.Context, to types.JID) (Login, error
 	return login, err
 }
 
-// AwaitReceipt waits until a companion has sent a receipt for the message id, of any type, or until ctx ends: whatsmeow
+// AwaitReceipt waits until a companion has sent its delivery receipt for the message id, or until ctx ends: whatsmeow
 // sends one for each message it has read off its socket and opened, so a replay that waits for it before serving the
 // next line is paced by the protocol. When login's socket closes first, it returns ErrLoginClosed: a replay serves
 // the message again on the companion's next login, as WhatsApp's server keeps a message until a device takes it.
