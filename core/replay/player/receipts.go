@@ -1,4 +1,4 @@
-package phone
+package player
 
 import (
 	"errors"
@@ -24,7 +24,7 @@ const (
 // it is as recipient when it has one. Whatsmeow reads the event back off its socket.
 func (s *Server) ServeReceipt(to types.JID, receipt *events.Receipt) error {
 	if receipt.IsGroup {
-		return errors.New("a group's receipt names its participants, which the fake does not serve yet")
+		return errors.New("a group's receipt names its participants, which the player does not serve yet")
 	}
 	if len(receipt.MessageIDs) == 0 {
 		return errors.New("a receipt about no message")
@@ -54,7 +54,7 @@ func (s *Server) ServeReceipt(to types.JID, receipt *events.Receipt) error {
 
 // ReceiptRetry is a request a companion sent to re-upload the media of one of its messages, a server-error receipt, as
 // the account's phone opens it: the message's id, where it went, its category and the jid its rmr names, if any, and
-// the stanza id it holds, sealed under the media key of a history blob the fake keeps ("" when none opens it).
+// the stanza id it holds, sealed under the media key of a history blob the player keeps ("" when none opens it).
 type ReceiptRetry struct {
 	ID       types.MessageID
 	To       types.JID
@@ -63,7 +63,7 @@ type ReceiptRetry struct {
 	StanzaID string
 }
 
-// ListReceiptRetries is each re-upload request a companion sent since the last call, in the order the fake took them.
+// ListReceiptRetries is each re-upload request a companion sent since the last call, in the order the player took them.
 func (s *Server) ListReceiptRetries() []ReceiptRetry {
 	s.mu.Lock()
 	defer s.mu.Unlock()

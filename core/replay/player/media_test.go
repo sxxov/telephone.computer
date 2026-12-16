@@ -1,4 +1,4 @@
-package phone
+package player
 
 import (
 	"testing"
@@ -25,8 +25,11 @@ func TestTheMediaHostServesRecordedHistoryChunks(t *testing.T) {
 			// Let it finish before TempDir removes the database's directory.
 			synctest.Wait()
 		}()
-		server := New(checked)
-		client := server.LinkDevice(user)
+		server := startPlayer(t, checked)
+		client, err := server.LinkDevice(user)
+		if err != nil {
+			t.Fatal(err)
+		}
 		if err := client.Connect(); err != nil {
 			t.Fatal(err)
 		}
@@ -53,7 +56,7 @@ func TestTheMediaHostServesRecordedHistoryChunks(t *testing.T) {
 
 func readRecordedMediaChunks(t *testing.T, name string) []*events.HistorySync {
 	var chunks []*events.HistorySync
-	for _, entry := range ReadRecordedCase(t, name) {
+	for _, entry := range readRecordedCase(t, name) {
 		if chunk, ok := entry.Decoded.(*events.HistorySync); ok {
 			chunks = append(chunks, chunk)
 		}

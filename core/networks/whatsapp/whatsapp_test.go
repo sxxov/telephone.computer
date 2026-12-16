@@ -42,6 +42,7 @@ import (
 	"telephone.computer/core/harness/recordings"
 	"telephone.computer/core/networks/whatsapp/libsignal"
 	"telephone.computer/core/replay"
+	"telephone.computer/core/replay/player"
 	"telephone.computer/core/store"
 	coredb "telephone.computer/core/store/gen"
 	"telephone.computer/shared/canon"
@@ -135,7 +136,7 @@ func TestTheConnectorLinksTheAccountOverTheFake(t *testing.T) {
 }
 
 // link runs a link from its start to its last step, as the user and the phone's owner do.
-type link func(t *testing.T, process bridgev2.LoginProcess, handset *phone.Phone) *bridgev2.LoginStep
+type link func(t *testing.T, process bridgev2.LoginProcess, handset *player.Phone) *bridgev2.LoginStep
 
 // The apps draw one row per network and start its first flow, so WhatsApp offers the pairing code alone, in the words
 // the owner approved, and no flow shows a QR code (CN-1) or asks for account-wide history.
@@ -236,7 +237,7 @@ func startBridge(t *testing.T, server *phone.Server, product *bridge.Network) st
 // linkByCode links by pairing code: the user gives the account's number, and the phone's owner types the code the link
 // shows. prepare, unless nil, gets the link's whatsmeow client before it connects, and returns a check for the end.
 func linkByCode(prepare func(*testing.T, *whatsmeow.Client) func()) link {
-	return func(t *testing.T, process bridgev2.LoginProcess, handset *phone.Phone) *bridgev2.LoginStep {
+	return func(t *testing.T, process bridgev2.LoginProcess, handset *player.Phone) *bridgev2.LoginStep {
 		ctx := t.Context()
 		step, err := process.Start(ctx)
 		if err != nil || step.Type != bridgev2.LoginStepTypeUserInput {
@@ -275,7 +276,7 @@ func TestTwoPairingCodeLinksCompleteTogether(t *testing.T) {
 		links := []struct {
 			number  string
 			flow    string
-			handset *phone.Phone
+			handset *player.Phone
 			process bridgev2.LoginProcess
 			field   string
 			code    string

@@ -1,4 +1,4 @@
-package phone
+package player
 
 import (
 	"time"
@@ -7,7 +7,7 @@ import (
 	"go.mau.fi/whatsmeow/types"
 )
 
-// Read is a read receipt a companion sent, as the fake took it: the messages it names, in the order the node lists
+// Read is a read receipt a companion sent, as the player took it: the messages it names, in the order the node lists
 // them, the chat it went to, the participant whose messages they are (a group's), whether it is whatsmeow's
 // "read-self" (the account's read receipts turned off, which tells no sender) and the time it carries.
 type Read struct {
@@ -18,7 +18,7 @@ type Read struct {
 	At          time.Time
 }
 
-// ListReads is each read a companion sent since the last call, in the order the fake took them.
+// ListReads is each read a companion sent since the last call, in the order the player took them.
 func (s *Server) ListReads() []Read {
 	s.mu.Lock()
 	defer s.mu.Unlock()

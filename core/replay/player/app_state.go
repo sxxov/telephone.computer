@@ -1,4 +1,4 @@
-package phone
+package player
 
 import (
 	"context"
@@ -59,7 +59,7 @@ func (s *Server) FindAppStateKey(to types.JID) (*waE2E.AppStateSyncKey, error) {
 	companion := s.companions[to]
 	s.mu.Unlock()
 	if companion == nil {
-		return nil, errors.New("the fake linked no such companion")
+		return nil, errors.New("the player linked no such companion")
 	}
 	return companion.phone.findAppStateKey()
 }
@@ -135,7 +135,7 @@ func buildAppStatePatch(event *events.AppState) (appstate.PatchInfo, error) {
 		return appstate.PatchInfo{}, errors.New("expected an app-state mutation with an index and an action")
 	}
 	// A chat's state is indexed by the chat. A delete for me also names the message, whether the user sent it, and
-	// its sender in a group; whatsmeow drops one whose index is short without a word, so the fake refuses it.
+	// its sender in a group; whatsmeow drops one whose index is short without a word, so the player refuses it.
 	length := 2
 	if event.Index[0] == appstate.IndexDeleteMessageForMe {
 		length = 5

@@ -1,4 +1,4 @@
-package phone
+package player
 
 import (
 	"bytes"
@@ -39,9 +39,9 @@ func (s *Server) ExpireMedia(directPath string) {
 }
 
 // KeepMediaHistory keeps chunk, a chunk of the account's history the caller makes, on the media host, as the account's
-// phone uploads one: compressed, then encrypted under a media key the fake makes. It returns a copy of notice, the
-// phone's notification of the chunk, with what names the blob set to the fake's: its path, its key, its hashes and
-// its length. The fake gives a blob no handle.
+// phone uploads one: compressed, then encrypted under a media key the player makes. It returns a copy of notice, the
+// phone's notification of the chunk, with what names the blob set to the player's: its path, its key, its hashes and
+// its length. The player gives a blob no handle.
 func (s *Server) KeepMediaHistory(chunk *waHistorySync.HistorySync,
 	notice *waE2E.HistorySyncNotification) (*waE2E.HistorySyncNotification, error) {
 	plaintext, err := proto.Marshal(chunk)
@@ -86,7 +86,7 @@ type mediaUpload struct {
 	release chan struct{}
 }
 
-// HoldNextMediaUpload lets a test observe an upload before the fake answers it.
+// HoldNextMediaUpload lets a test observe an upload before the player answers it.
 func (s *Server) HoldNextMediaUpload() (<-chan struct{}, func()) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -122,7 +122,7 @@ func (s *Server) uploadMedia(writer http.ResponseWriter, request *http.Request) 
 	directPath := path + "?ccb=11-4"
 	answer := map[string]string{"url": "https://" + MediaHost + directPath, "direct_path": directPath}
 	if err := json.NewEncoder(writer).Encode(answer); err != nil {
-		s.t.Errorf("phone: %v", err)
+		s.reporter.ReportError("player: %v", err)
 	}
 }
 
@@ -184,7 +184,7 @@ func (s *Server) downloadMedia(writer http.ResponseWriter, request *http.Request
 		http.NotFound(writer, request)
 	default:
 		if _, err := writer.Write(data); err != nil {
-			s.t.Errorf("phone: %v", err)
+			s.reporter.ReportError("player: %v", err)
 		}
 	}
 }

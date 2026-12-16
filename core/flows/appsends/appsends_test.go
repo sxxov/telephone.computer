@@ -19,6 +19,7 @@ import (
 	"telephone.computer/core/harness/phone"
 	"telephone.computer/core/networks/whatsapp"
 	"telephone.computer/core/replay"
+	"telephone.computer/core/replay/player"
 	"telephone.computer/shared/canon"
 	"telephone.computer/shared/harness/sink"
 )
@@ -306,7 +307,7 @@ func (a *appSends) react(entry replay.RecordingEntry, line *replay.MatrixResult)
 	}
 }
 
-func (a *appSends) findSentOne(entry replay.RecordingEntry) phone.Send {
+func (a *appSends) findSentOne(entry replay.RecordingEntry) player.Send {
 	sent := a.server.ListSends()
 	if len(sent) != 1 || sent[0].Message == nil {
 		a.t.Fatalf("line %d: the connector sent %d messages the phone opened, want 1", entry.Seq, len(sent))

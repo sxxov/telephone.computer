@@ -1,4 +1,4 @@
-package phone
+package player
 
 import (
 	"errors"
@@ -29,7 +29,7 @@ func TestTheSettingsReachTheFakesWebClientPage(t *testing.T) {
 			t.Parallel()
 			synctest.Test(t, func(t *testing.T) {
 				checked := &sink.T{TB: t}
-				server := New(checked)
+				server := startPlayer(t, checked)
 				server.SetOffline(test.offline)
 				version, err := whatsmeow.GetLatestVersion(t.Context(), server.MakeWebSettings().Compile())
 				switch {

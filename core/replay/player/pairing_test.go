@@ -1,4 +1,4 @@
-package phone
+package player
 
 import (
 	"strings"
@@ -18,14 +18,17 @@ func TestTheFakeRefusesPairingWithoutAHandset(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		checked := &sink.T{TB: t}
-		server := New(checked)
-		client := server.OpenUnlinkedDevice()
+		server := startPlayer(t, checked)
+		client, err := server.OpenUnlinkedDevice()
+		if err != nil {
+			t.Fatal(err)
+		}
 		if err := client.Connect(); err != nil {
 			t.Error(err)
 		}
 		synctest.Wait()
 		if reported := checked.End(); len(reported) != 1 ||
-			!strings.Contains(reported[0], "the fake has no phone to pair it") {
+			!strings.Contains(reported[0], "the player has no phone to pair it") {
 			t.Errorf("the fake reported %q; want a refusal because it has no phone", reported)
 		}
 	})
@@ -55,7 +58,7 @@ func TestACompanionPairsWithThePhoneByCode(t *testing.T) {
 						t.Errorf("the fake reported %q", reported)
 					}
 				}()
-				server := New(checked)
+				server := startPlayer(t, checked)
 				links := make([]struct {
 					handset *Phone
 					client  *whatsmeow.Client
@@ -63,11 +66,19 @@ func TestACompanionPairsWithThePhoneByCode(t *testing.T) {
 					code    string
 				}, len(test.accounts))
 				for i, number := range test.accounts {
-					links[i].handset = server.AddPhone(number)
+					handset, err := server.AddPhone(number)
+					if err != nil {
+						t.Fatal(err)
+					}
+					links[i].handset = handset
 				}
 				for i, number := range test.accounts {
 					link := &links[i]
-					link.client = server.OpenUnlinkedDevice()
+					client, err := server.OpenUnlinkedDevice()
+					if err != nil {
+						t.Fatal(err)
+					}
+					link.client = client
 					link.seen = watchDispatched(link.client)
 					if err := link.client.Connect(); err != nil {
 						t.Fatal(err)
@@ -144,12 +155,20 @@ func TestACompanionPairsWithThePhoneByQRCode(t *testing.T) {
 						t.Errorf("the fake reported %q", reported)
 					}
 				}()
-				server := New(checked)
-				phone := server.AddPhone(user)
-				if test.anotherAccount {
-					server.AddPhone(otherUser)
+				server := startPlayer(t, checked)
+				phone, err := server.AddPhone(user)
+				if err != nil {
+					t.Fatal(err)
 				}
-				client := server.OpenUnlinkedDevice()
+				if test.anotherAccount {
+					if _, err := server.AddPhone(otherUser); err != nil {
+						t.Fatal(err)
+					}
+				}
+				client, err := server.OpenUnlinkedDevice()
+				if err != nil {
+					t.Fatal(err)
+				}
 				seen := watchDispatched(client)
 				if err := client.Connect(); err != nil {
 					t.Fatal(err)

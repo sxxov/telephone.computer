@@ -13,6 +13,7 @@ import (
 	"telephone.computer/core/harness/app"
 	"telephone.computer/core/harness/phone"
 	"telephone.computer/core/networks/whatsapp"
+	"telephone.computer/core/replay/player"
 	"telephone.computer/shared/canon"
 )
 
@@ -68,8 +69,8 @@ func TestAChatTheAccountMayNotPostInIsReadOnlyAndASendToItIsRefused(t *testing.T
 			}
 		}
 
-		if err := a.server.ServeGroupCreated(a.companion, phone.Group{JID: group, Name: "Announcements", Announce: true,
-			Participants: []phone.GroupParticipant{{JID: contact, Admin: true}, {JID: self}}}); err != nil {
+		if err := a.server.ServeGroupCreated(a.companion, player.Group{JID: group, Name: "Announcements", Announce: true,
+			Participants: []player.GroupParticipant{{JID: contact, Admin: true}, {JID: self}}}); err != nil {
 			t.Fatal(err)
 		}
 		synctest.Wait()
@@ -125,8 +126,8 @@ func TestAnAdminCanPostInAnAnnouncementGroup(t *testing.T) {
 			t.Fatal(err)
 		}
 		synctest.Wait()
-		if err := a.server.ServeGroupCreated(a.companion, phone.Group{JID: group, Name: "Announcements", Announce: true,
-			Participants: []phone.GroupParticipant{{JID: types.NewJID(user, types.DefaultUserServer), Admin: true},
+		if err := a.server.ServeGroupCreated(a.companion, player.Group{JID: group, Name: "Announcements", Announce: true,
+			Participants: []player.GroupParticipant{{JID: types.NewJID(user, types.DefaultUserServer), Admin: true},
 				{JID: types.NewJID(other, types.DefaultUserServer)}}}); err != nil {
 			t.Fatal(err)
 		}

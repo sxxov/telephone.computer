@@ -1,4 +1,4 @@
-package phone
+package player
 
 import (
 	"net/http"

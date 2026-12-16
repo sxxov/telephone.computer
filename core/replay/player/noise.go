@@ -1,4 +1,4 @@
-package phone
+package player
 
 import (
 	"context"
@@ -113,8 +113,8 @@ func (s *Server) answerNoiseHandshake(frames *noiseFrameConn) (cipher.AEAD, ciph
 	return send, receive, &payload, err
 }
 
-// certificateValidity is how long either side of the handshake the fake's certificates are valid, which whatsmeow's
-// handshake checks: wide enough that a client's clock a little off from the fake's still trusts them.
+// certificateValidity is how long either side of the handshake the player's certificates are valid, which whatsmeow's
+// handshake checks: wide enough that a client's clock a little off from the player's still trusts them.
 const certificateValidity = time.Hour
 
 // makeCertificate is the chain the client checks against whatsmeow.WACertPubKey: an intermediate the test root signs,
@@ -129,7 +129,7 @@ func (s *Server) makeCertificate() []byte {
 			NotBefore: proto.Uint64(notBefore), NotAfter: proto.Uint64(notAfter),
 		})
 		if err != nil {
-			s.t.Errorf("phone: %v", err)
+			s.reporter.ReportError("player: %v", err)
 		}
 		return encoded
 	}
@@ -140,7 +140,7 @@ func (s *Server) makeCertificate() []byte {
 		Leaf:         &waCert.CertChain_NoiseCertificate{Details: leaf, Signature: signParts(s.intermediate, leaf)},
 	})
 	if err != nil {
-		s.t.Errorf("phone: %v", err)
+		s.reporter.ReportError("player: %v", err)
 	}
 	return chain
 }

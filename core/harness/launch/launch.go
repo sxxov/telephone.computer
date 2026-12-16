@@ -1,5 +1,5 @@
-// Package launch starts a core in a flow test as the app starts one at launch, with its network reaching the fake
-// WhatsApp (harness/phone). It is apart from harness/app because it imports the core, which the core's own packages'
+// Package launch starts a core in a flow test as the app starts one at launch, with its network reaching the player of
+// WhatsApp's servers (harness/phone). It is apart from harness/app because it imports the core, which the core's own packages'
 // tests, importing harness/app, cannot.
 package launch
 

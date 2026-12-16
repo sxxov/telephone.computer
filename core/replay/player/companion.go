@@ -1,4 +1,4 @@
-package phone
+package player
 
 import (
 	"encoding/binary"
@@ -21,6 +21,8 @@ import (
 	"go.mau.fi/whatsmeow/store"
 	"go.mau.fi/whatsmeow/types"
 	"google.golang.org/protobuf/proto"
+
+	"telephone.computer/core/replay"
 )
 
 // linkedCompanion is a companion its account's phone linked, with the phone's side of their Signal session, which
@@ -44,11 +46,25 @@ func MakeCompanionLID(account types.JID) types.JID {
 	return types.JID{User: account.User, Device: 1, Server: account.Server}
 }
 
+// FindRecordedCompanion returns the recording client's own LID, with its device, as a case's first send names it: the
+// companion the case's phone links (Server.AddPhoneWithLID), so the replay's client is the recording's.
+func FindRecordedCompanion(entries []replay.RecordingEntry) (types.JID, error) {
+	for _, entry := range entries {
+		if send, ok := entry.Decoded.(*replay.SendResult); ok {
+			if sender := send.Response.Sender; sender.Server == types.HiddenUserServer {
+				return sender, nil
+			}
+			break
+		}
+	}
+	return types.EmptyJID, errors.New("player: the case's first send is not by the client's LID")
+}
+
 // linkCompanion links the companion that is jid, whose LID is p.lid, from bundle, the keys it gave the server: the
-// phone starts its session with the companion from them, and the fake logs the companion in with its LID from then on.
+// phone starts its session with the companion from them, and the player logs the companion in with its LID from then on.
 func (p *Phone) linkCompanion(jid types.JID, bundle *prekey.Bundle) error {
 	address := p.lid.SignalAddress()
-	// The fake links every companion of an account as one device, where WhatsApp numbers each anew, so a companion
+	// The player links every companion of an account as one device, where WhatsApp numbers each anew, so a companion
 	// linked again after it unlinked comes with an identity the phone has not seen there: the phone forgets the old
 	// one, as a phone forgets a device it unlinked, rather than refuse the new one as untrusted.
 	forgot := errors.Join(p.store.Identities.DeleteIdentity(p.server.ctx, address.String()),
@@ -115,7 +131,7 @@ func (c *linkedCompanion) send(transport *noiseTransport, attrs waBinary.Attrs, 
 	}}})
 }
 
-// ListCompanions returns the companions linked to the fake's accounts, as their Linked devices lists show them: each
+// ListCompanions returns the companions linked to the player's accounts, as their Linked devices lists show them: each
 // one a phone linked, until it logs out.
 func (s *Server) ListCompanions() []types.JID {
 	s.mu.Lock()

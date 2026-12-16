@@ -1,4 +1,4 @@
-package phone
+package player
 
 import (
 	"testing"
@@ -16,8 +16,11 @@ func TestACompanionThatLogsOutLeavesTheLinkedDevices(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		checked := &sink.T{TB: t}
-		server := New(checked)
-		client := server.LinkDeviceWithLID(user, types.JID{User: user + "0", Device: 1, Server: types.HiddenUserServer})
+		server := startPlayer(t, checked)
+		client, err := server.LinkDeviceWithLID(user, types.JID{User: user + "0", Device: 1, Server: types.HiddenUserServer})
+		if err != nil {
+			t.Fatal(err)
+		}
 		seen := watchDispatched(client)
 		if err := client.Connect(); err != nil {
 			t.Fatal(err)

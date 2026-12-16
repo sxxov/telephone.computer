@@ -1,4 +1,4 @@
-package phone
+package player
 
 import (
 	"encoding/binary"
@@ -12,9 +12,9 @@ import (
 	"go.mau.fi/whatsmeow/types"
 )
 
-// Send is a message a companion sent, as the fake took it: its id, where it went and its type, and the message the
-// account's phone opened, which the companion encrypted for its own devices; nil when the fake keeps no phone of the
-// companion's account, and for a message to a group, whose sender keys the fake does not keep.
+// Send is a message a companion sent, as the player took it: its id, where it went and its type, and the message the
+// account's phone opened, which the companion encrypted for its own devices; nil when the player keeps no phone of the
+// companion's account, and for a message to a group, whose sender keys the player does not keep.
 type Send struct {
 	ID      types.MessageID
 	To      types.JID
@@ -22,7 +22,7 @@ type Send struct {
 	Message *waE2E.Message
 }
 
-// ListSends is each message a companion sent since the last call, in the order the fake took them.
+// ListSends is each message a companion sent since the last call, in the order the player took them.
 func (s *Server) ListSends() []Send {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -31,9 +31,9 @@ func (s *Server) ListSends() []Send {
 	return sent
 }
 
-// RefuseNextSend has the fake refuse the next message a companion sends, answering it with the error code, as
+// RefuseNextSend has the player refuse the next message a companion sends, answering it with the error code, as
 // WhatsApp's server answers a message it does not take: whatsmeow fails the send with ErrServerReturnedError, and
-// the bridge's connector reads the code as a temporary or a permanent failure. The fake keeps the message out of
+// the bridge's connector reads the code as a temporary or a permanent failure. The player keeps the message out of
 // ListSends and in ListRefusedSends.
 func (s *Server) RefuseNextSend(code int) {
 	s.mu.Lock()
@@ -41,7 +41,7 @@ func (s *Server) RefuseNextSend(code int) {
 	s.refusals = append(s.refusals, code)
 }
 
-// ListRefusedSends is each message the fake refused (RefuseNextSend) since the last call, in the order it refused them.
+// ListRefusedSends is each message the player refused (RefuseNextSend) since the last call, in the order it refused them.
 func (s *Server) ListRefusedSends() []Send {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -57,8 +57,8 @@ func (s *Server) HoldNextSend() {
 	s.heldAck = make(chan time.Time, 1)
 }
 
-// AnswerSend has the fake acknowledge the next message a companion sends, of those it has not acknowledged yet, as
-// sent at at, as WhatsApp's server stamps it. A message the fake was told of no time for is acknowledged at its own.
+// AnswerSend has the player acknowledge the next message a companion sends, of those it has not acknowledged yet, as
+// sent at at, as WhatsApp's server stamps it. A message the player was told of no time for is acknowledged at its own.
 func (s *Server) AnswerSend(at time.Time) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -70,7 +70,7 @@ func (s *Server) AnswerSend(at time.Time) {
 	s.answers = append(s.answers, at)
 }
 
-// acceptSend takes node, a message the companion on open sent: the fake keeps it, with what the account's phone opened
+// acceptSend takes node, a message the companion on open sent: the player keeps it, with what the account's phone opened
 // of it, and returns the ack that answers it.
 func (s *Server) acceptSend(open *session, node *waBinary.Node) (waBinary.Node, error) {
 	attrs := node.AttrGetter()
@@ -125,8 +125,8 @@ func (s *Server) findPhoneAt(jid types.JID) *Phone {
 	return nil
 }
 
-// listSendDevices is the device list a usync query gets for user: the phone, for the account of a companion the fake
-// linked, and no device for any other. whatsmeow leaves its own device out of a list, so the fake lists no companion.
+// listSendDevices is the device list a usync query gets for user: the phone, for the account of a companion the player
+// linked, and no device for any other. whatsmeow leaves its own device out of a list, so the player lists no companion.
 func (s *Server) listSendDevices(user types.JID) []waBinary.Node {
 	user.Device = 0
 	s.mu.Lock()
@@ -138,7 +138,7 @@ func (s *Server) listSendDevices(user types.JID) []waBinary.Node {
 }
 
 // listSendKeys is the keys the server hands out for device, as WhatsApp answers a client starting a session: the
-// phone's registration id, identity and signed prekey, or not found for a device the fake keeps no keys of. s.mu is
+// phone's registration id, identity and signed prekey, or not found for a device the player keeps no keys of. s.mu is
 // held.
 func (s *Server) listSendKeys(device types.JID) waBinary.Node {
 	user := waBinary.Node{Tag: "user", Attrs: waBinary.Attrs{"jid": device}}

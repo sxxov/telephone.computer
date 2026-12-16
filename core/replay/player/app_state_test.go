@@ -1,4 +1,4 @@
-package phone
+package player_test
 
 import (
 	"testing"
@@ -12,6 +12,8 @@ import (
 	"go.mau.fi/whatsmeow/types/events"
 	"google.golang.org/protobuf/proto"
 
+	"telephone.computer/core/harness/phone"
+	"telephone.computer/core/replay/player"
 	"telephone.computer/shared/harness/sink"
 )
 
@@ -19,7 +21,7 @@ import (
 // following typed event. The test takes each dispatch before giving the fake another line.
 func TestTheFakeServesChatStateThroughWhatsmeow(t *testing.T) {
 	t.Parallel()
-	entries := ReadRecordedCase(t, "chat-state")
+	entries := phone.ReadRecordedCase(t, "chat-state")
 	synctest.Test(t, func(t *testing.T) {
 		checked := &sink.T{TB: t}
 		defer func() {
@@ -27,9 +29,9 @@ func TestTheFakeServesChatStateThroughWhatsmeow(t *testing.T) {
 				t.Errorf("the fake reported %q", reported)
 			}
 		}()
-		server := New(checked)
+		server := phone.New(checked)
 		client := server.LinkDeviceWithLID(user, types.NewADJID(user+"0", types.LIDDomain, 1))
-		seen := WatchDispatched(client)
+		seen := phone.WatchDispatched(client)
 		for _, entry := range entries {
 			var err error
 			switch line := entry.Decoded.(type) {
@@ -49,7 +51,7 @@ func TestTheFakeServesChatStateThroughWhatsmeow(t *testing.T) {
 			if err != nil {
 				t.Fatalf("line %d: %v", entry.Seq, err)
 			}
-			if err := CompareDispatched(event, entry.Decoded); err != nil {
+			if err := phone.CompareDispatched(event, entry.Decoded); err != nil {
 				t.Fatalf("line %d: %v", entry.Seq, err)
 			}
 			if _, offline := entry.Decoded.(*events.OfflineSyncCompleted); offline {
@@ -88,9 +90,9 @@ func TestTheFakeServesADeleteForMeThroughWhatsmeow(t *testing.T) {
 						t.Errorf("the fake reported %q", reported)
 					}
 				}()
-				server := New(checked)
+				server := phone.New(checked)
 				client := server.LinkDeviceWithLID(user, types.NewADJID(user+"0", types.LIDDomain, 1))
-				seen := WatchDispatched(client)
+				seen := phone.WatchDispatched(client)
 				if err := client.Connect(); err != nil {
 					t.Fatal(err)
 				}
@@ -120,7 +122,7 @@ func TestTheFakeServesADeleteForMeThroughWhatsmeow(t *testing.T) {
 					if err != nil {
 						t.Fatal(err)
 					}
-					if err := CompareDispatched(event, want); err != nil {
+					if err := phone.CompareDispatched(event, want); err != nil {
 						t.Error(err)
 					}
 				}
@@ -134,8 +136,7 @@ func TestTheFakeServesADeleteForMeThroughWhatsmeow(t *testing.T) {
 
 // The seed starts after the account received its key and initial collection versions. The fake's phone supplies them
 // over the socket before the first recorded change. Take the resulting bootstrap events explicitly.
-func shareAppStateKey(t *testing.T, server *Server, companion types.JID, seen *Dispatched) {
-	t.Helper()
+func shareAppStateKey(t *testing.T, server *phone.Server, companion types.JID, seen *phone.Dispatched) {
 	if err := server.ShareAppStateKey(companion); err != nil {
 		t.Fatal(err)
 	}
@@ -153,7 +154,7 @@ func shareAppStateKey(t *testing.T, server *Server, companion types.JID, seen *D
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err := CompareDispatched(got, want); err != nil {
+		if err := phone.CompareDispatched(got, want); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -162,7 +163,7 @@ func shareAppStateKey(t *testing.T, server *Server, companion types.JID, seen *D
 // The replay substitutes a key the fake owns so the companion can authenticate each initial collection.
 func TestTheRecordedAppStateKeyShareBootstrapsEveryCollection(t *testing.T) {
 	t.Parallel()
-	entries := ReadRecordedCase(t, "pairing-history")
+	entries := phone.ReadRecordedCase(t, "pairing-history")
 	synctest.Test(t, func(t *testing.T) {
 		checked := &sink.T{TB: t}
 		defer func() {
@@ -170,14 +171,14 @@ func TestTheRecordedAppStateKeyShareBootstrapsEveryCollection(t *testing.T) {
 				t.Errorf("the fake reported %q", reported)
 			}
 		}()
-		server := New(checked)
+		server := phone.New(checked)
 		account := findFirstMessage(t, entries).Info.Sender
-		client := server.LinkDeviceWithLID(user, MakeCompanionLID(account))
+		client := server.LinkDeviceWithLID(user, player.MakeCompanionLID(account))
 		if err := client.Connect(); err != nil {
 			t.Fatal(err)
 		}
 		synctest.Wait()
-		seen := WatchDispatched(client)
+		seen := phone.WatchDispatched(client)
 		companion := client.Store.GetJID()
 		for _, entry := range entries {
 			want := entry.Decoded
@@ -203,7 +204,7 @@ func TestTheRecordedAppStateKeyShareBootstrapsEveryCollection(t *testing.T) {
 			if err != nil {
 				t.Fatalf("line %d: %v", entry.Seq, err)
 			}
-			if err := CompareDispatched(event, want); err != nil {
+			if err := phone.CompareDispatched(event, want); err != nil {
 				t.Errorf("line %d: %v", entry.Seq, err)
 			}
 		}

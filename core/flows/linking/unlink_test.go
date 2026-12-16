@@ -25,6 +25,7 @@ import (
 	"telephone.computer/core/harness/launch"
 	"telephone.computer/core/harness/phone"
 	"telephone.computer/core/networks/whatsapp"
+	"telephone.computer/core/replay/player"
 	"telephone.computer/core/store"
 	"telephone.computer/shared/canon"
 	"telephone.computer/shared/database"
@@ -126,15 +127,15 @@ func TestAnOfflineUnlinkScrubsOnlyItsOwnAccount(t *testing.T) {
 			}
 		})
 
-		group := phone.Group{JID: types.NewJID("120363000000000001", types.GroupServer), Name: "A shared group",
-			Participants: []phone.GroupParticipant{
+		group := player.Group{JID: types.NewJID("120363000000000001", types.GroupServer), Name: "A shared group",
+			Participants: []player.GroupParticipant{
 				{JID: types.NewJID(user, types.DefaultUserServer), Admin: true},
 				{JID: types.NewJID(other, types.DefaultUserServer)},
 			}}
 		var accounts, chats [2]string
 		var companions [2]types.JID
-		handsets := [2]*phone.Phone{
-			server.AddPhoneWithLID(user, phone.MakeCompanionLID(notice.Info.Sender)),
+		handsets := [2]*player.Phone{
+			server.AddPhoneWithLID(user, player.MakeCompanionLID(notice.Info.Sender)),
 			server.AddPhone(other),
 		}
 		for i, number := range []string{user, other} {

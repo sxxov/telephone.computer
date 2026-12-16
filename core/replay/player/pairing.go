@@ -1,4 +1,4 @@
-package phone
+package player
 
 import (
 	"bytes"
@@ -43,7 +43,7 @@ const (
 // server offers them.
 const qrRefs = 6
 
-// refLength is how many random bytes the fake makes each pairing reference of, a QR code's and a pairing code's:
+// refLength is how many random bytes the player makes each pairing reference of, a QR code's and a pairing code's:
 // whatsmeow only repeats a reference, so any length does.
 const refLength = 16
 
@@ -84,7 +84,7 @@ func (s *Server) greetPairing(transport *noiseTransport, payload *waWa6.ClientPa
 	s.mu.Lock()
 	if len(s.phones) == 0 {
 		s.mu.Unlock()
-		return nil, errors.New("a device that is not linked asked to pair: the fake has no phone to pair it")
+		return nil, errors.New("a device that is not linked asked to pair: the player has no phone to pair it")
 	}
 	s.qr = offer
 	s.mu.Unlock()
@@ -143,7 +143,7 @@ func (p *Phone) EnterPairingCode(code string) error {
 	defer p.mu.Unlock()
 	pairing := p.code
 	if pairing == nil || pairing.sealedEphemeral == nil {
-		return errors.New("phone: no companion has asked for a code")
+		return errors.New("player: no companion has asked for a code")
 	}
 	opened, err := makeCodeCipher(code, pairing.sealedEphemeral)
 	if err != nil {
@@ -174,13 +174,13 @@ func (s *Server) findQROffer() *pairingOffer {
 }
 
 // ScanPairingQR is the owner scanning qr, as the companion shows it, under Linked devices: the phone signs the identity
-// key the code holds, under the secret it holds, and hands it to the companion. A code whose reference the fake did not
+// key the code holds, under the secret it holds, and hands it to the companion. A code whose reference the player did not
 // offer the companion links nothing.
 func (p *Phone) ScanPairingQR(qr string) error {
 	_, data, _ := strings.Cut(qr, "#")
 	fields := strings.Split(data, ",") // the reference, the noise key, the identity key, the secret, the client type
 	if len(fields) != 5 {
-		return errors.New("phone: not a linking QR code")
+		return errors.New("player: not a linking QR code")
 	}
 	companion, err := base64.StdEncoding.DecodeString(fields[2])
 	if err != nil {
@@ -192,7 +192,7 @@ func (p *Phone) ScanPairingQR(qr string) error {
 	}
 	offer := p.server.findQROffer()
 	if offer == nil || !slices.Contains(offer.refs, fields[0]) {
-		return errors.New("phone: no companion was offered this QR code")
+		return errors.New("player: no companion was offered this QR code")
 	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -208,7 +208,7 @@ func (p *Phone) ScanPairingQR(qr string) error {
 func (p *Phone) RotatePairingQR() error {
 	offer := p.server.findQROffer()
 	if offer == nil {
-		return errors.New("phone: no companion is pairing")
+		return errors.New("player: no companion is pairing")
 	}
 	return offer.transport.write(waBinary.Node{Tag: "notification", Attrs: waBinary.Attrs{
 		"from": types.ServerJID, "id": "companion-reg-refresh", "type": "companion_reg_refresh", "t": formatNow(),
@@ -297,7 +297,7 @@ func makeCodeCipher(code string, sealed []byte) ([]byte, error) {
 // identity key and its randomness for the secret.
 func openBundle(shared, bundle []byte) (companion, randomness []byte, err error) {
 	if len(bundle) < pairingKeyLength+nonceLength {
-		return nil, nil, errors.New("phone: a short key bundle")
+		return nil, nil, errors.New("player: a short key bundle")
 	}
 	key := hkdfutil.SHA256(shared, bundle[:pairingKeyLength], []byte(bundleInfo), pairingKeyLength)
 	nonce, sealed := bundle[pairingKeyLength:pairingKeyLength+nonceLength], bundle[pairingKeyLength+nonceLength:]
@@ -306,7 +306,7 @@ func openBundle(shared, bundle []byte) (companion, randomness []byte, err error)
 		return nil, nil, err
 	}
 	if len(plain) != bundleLength {
-		return nil, nil, errors.New("phone: a key bundle of the wrong length")
+		return nil, nil, errors.New("player: a key bundle of the wrong length")
 	}
 	return plain[:pairingKeyLength], plain[2*pairingKeyLength:], nil
 }

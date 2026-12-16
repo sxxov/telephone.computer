@@ -1,4 +1,4 @@
-package phone
+package player_test
 
 import (
 	"fmt"
@@ -14,9 +14,14 @@ import (
 	"google.golang.org/protobuf/proto"
 
 	"telephone.computer/core/harness/golden"
+	"telephone.computer/core/harness/phone"
 	"telephone.computer/core/replay"
+	"telephone.computer/core/replay/player"
 	"telephone.computer/shared/harness/sink"
 )
+
+// user is the account a case's device is linked to when the case names none.
+const user = "15550000001"
 
 // The fake serves phone-sends, line by line, to a linked bare whatsmeow client, and whatsmeow's own handlers dispatch
 // each line's event: the phone's messages as pkmsg stanzas it encrypts under its own Signal identity, receipts as the
@@ -26,7 +31,7 @@ import (
 // reach prints exactly the approved golden, at the pace Dispatched keeps.
 func TestTheFakeServesPhoneSendsThroughWhatsmeow(t *testing.T) {
 	t.Parallel()
-	entries := ReadRecordedCase(t, "phone-sends")
+	entries := phone.ReadRecordedCase(t, "phone-sends")
 	synctest.Test(t, func(t *testing.T) {
 		checked := &sink.T{TB: t}
 		defer func() {
@@ -34,10 +39,10 @@ func TestTheFakeServesPhoneSendsThroughWhatsmeow(t *testing.T) {
 				t.Errorf("the fake reported %q", reported)
 			}
 		}()
-		server := New(checked)
+		server := phone.New(checked)
 		account := findFirstMessage(t, entries).Info
-		client := server.LinkDeviceWithLID(account.RecipientAlt.User, FindRecordedCompanion(t, entries))
-		served := &phoneSends{t: t, server: server, client: client, seen: WatchDispatched(client),
+		client := server.LinkDeviceWithLID(account.RecipientAlt.User, phone.FindRecordedCompanion(t, entries))
+		served := &phoneSends{t: t, server: server, client: client, seen: phone.WatchDispatched(client),
 			matrix: &matrix{aliases: map[string]string{}}}
 		for _, entry := range entries {
 			served.serve(entry)
@@ -56,7 +61,7 @@ func TestTheFakeServesPhoneSendsThroughWhatsmeow(t *testing.T) {
 // The connector handles the recorded history notices itself, so Whatsmeow must dispatch them intact.
 func TestTheFakeDispatchesPairingHistoryMessagesThroughWhatsmeow(t *testing.T) {
 	t.Parallel()
-	entries := ReadRecordedCase(t, "pairing-history")
+	entries := phone.ReadRecordedCase(t, "pairing-history")
 	synctest.Test(t, func(t *testing.T) {
 		checked := &sink.T{TB: t}
 		defer func() {
@@ -64,11 +69,11 @@ func TestTheFakeDispatchesPairingHistoryMessagesThroughWhatsmeow(t *testing.T) {
 				t.Errorf("the fake reported %q", reported)
 			}
 		}()
-		server := New(checked)
+		server := phone.New(checked)
 		account := findFirstMessage(t, entries).Info.Sender
-		client := server.LinkDeviceWithLID(user, MakeCompanionLID(account))
+		client := server.LinkDeviceWithLID(user, player.MakeCompanionLID(account))
 		client.ManualHistorySyncDownload = true
-		seen := WatchDispatched(client)
+		seen := phone.WatchDispatched(client)
 		for _, entry := range entries {
 			switch line := entry.Decoded.(type) {
 			case *events.Connected:
@@ -92,7 +97,7 @@ func TestTheFakeDispatchesPairingHistoryMessagesThroughWhatsmeow(t *testing.T) {
 			if err != nil {
 				t.Fatalf("line %d: %v", entry.Seq, err)
 			}
-			if err := CompareDispatched(event, entry.Decoded); err != nil {
+			if err := phone.CompareDispatched(event, entry.Decoded); err != nil {
 				t.Errorf("line %d: %v", entry.Seq, err)
 			}
 		}
@@ -116,9 +121,9 @@ func findFirstMessage(t *testing.T, entries []replay.RecordingEntry) *events.Mes
 // phoneSends serves a case's lines to one client and takes the event each one makes it dispatch.
 type phoneSends struct {
 	t         *testing.T
-	server    *Server
+	server    *phone.Server
 	client    *whatsmeow.Client
-	seen      *Dispatched
+	seen      *phone.Dispatched
 	connected bool
 	matrix    *matrix
 }
@@ -126,7 +131,6 @@ type phoneSends struct {
 // serve has the fake do what makes the client dispatch entry's event, then takes that event. A kind it cannot serve
 // fails, named.
 func (p *phoneSends) serve(entry replay.RecordingEntry) {
-	p.t.Helper()
 	to := p.client.Store.GetJID()
 	var err error
 	switch line := entry.Decoded.(type) {
@@ -163,12 +167,11 @@ func (p *phoneSends) serve(entry replay.RecordingEntry) {
 
 // take takes the event the client dispatched for entry, checks it equals the line, and hands it to the matrix.
 func (p *phoneSends) take(entry replay.RecordingEntry) {
-	p.t.Helper()
 	event, err := p.seen.Take(entry.Decoded)
 	if err != nil {
 		p.t.Fatalf("line %d: %v", entry.Seq, err)
 	}
-	if err := CompareDispatched(event, entry.Decoded); err != nil {
+	if err := phone.CompareDispatched(event, entry.Decoded); err != nil {
 		p.t.Errorf("line %d: %v", entry.Seq, err)
 	}
 	p.matrix.record(event)
@@ -178,7 +181,6 @@ func (p *phoneSends) take(entry replay.RecordingEntry) {
 // client's response equals the line's, and the account's phone opens the message it was sent. The recorded message
 // secret is key material, so it is not sent: whatsmeow makes the message's keys itself.
 func (p *phoneSends) send(entry replay.RecordingEntry, line *replay.SendResult) {
-	p.t.Helper()
 	message := proto.CloneOf(line.Message)
 	if context := message.GetMessageContextInfo(); context != nil {
 		context.MessageSecret = nil

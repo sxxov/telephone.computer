@@ -1,6 +1,6 @@
 // Package libsignal routes libsignal's process-wide logger to the core's. It is a leaf of its own, beside the
-// WhatsApp package rather than in it, so that core/harness/phone, the fake the WhatsApp package's own tests import,
-// sets the logger the same way the core does.
+// WhatsApp package rather than in it, so that core/replay/player, which plays WhatsApp's servers to the WhatsApp
+// package's own tests, sets the logger the same way the core does.
 package libsignal
 
 import (

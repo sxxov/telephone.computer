@@ -1,6 +1,7 @@
-package phone
+package player
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"reflect"
@@ -18,11 +19,35 @@ import (
 	"go.mau.fi/whatsmeow/types/events"
 	"google.golang.org/protobuf/proto"
 
+	"telephone.computer/core/harness/recordings"
+	"telephone.computer/core/replay"
 	"telephone.computer/shared/harness/sink"
 )
 
 // user is the account every case's device is linked to.
 const user = "15550000001"
+
+// unread is how many dispatched events a watch holds before its case takes them: more than any case dispatches,
+// because a full channel would block whatsmeow's dispatch.
+const unread = 1024
+
+// startPlayer starts a player for t that reports to checked, its stores in t's temporary folder.
+func startPlayer(t *testing.T, checked *sink.T) *Server {
+	server, err := New(Reporter{ReportError: checked.Errorf, RegisterCleanup: checked.Cleanup}, t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return server
+}
+
+// readRecordedCase returns the lines of the named WhatsApp case.
+func readRecordedCase(t *testing.T, name string) []replay.RecordingEntry {
+	entries, err := replay.ReadRecording(bytes.NewReader(recordings.ReadCase(t, "whatsapp", name)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return entries
+}
 
 // watchDispatched is every event client dispatches, in order, for a case to wait on.
 func watchDispatched(client *whatsmeow.Client) <-chan any {
@@ -66,8 +91,11 @@ func TestALinkedClientRunsWhatsmeowsOwnCodeAgainstTheFake(t *testing.T) {
 			t.Parallel()
 			synctest.Test(t, func(t *testing.T) {
 				checked := &sink.T{TB: t}
-				server := New(checked)
-				client := server.LinkDevice(user)
+				server := startPlayer(t, checked)
+				client, err := server.LinkDevice(user)
+				if err != nil {
+					t.Fatal(err)
+				}
 				seen := watchDispatched(client)
 				if err := client.Connect(); err != nil {
 					t.Fatal(err)
@@ -228,7 +256,7 @@ func giveUpASilentSocketAndReconnect(t *testing.T, server *Server, client *whats
 // while the fake waits for its handshake; the fake closes it too, as the network goes away, before it has read the
 // drop.
 func dropTheSocket(t *testing.T, server *Server, _ *whatsmeow.Client, _ <-chan any) {
-	conn, _, err := websocket.Dial(t.Context(), socket.URL, &websocket.DialOptions{HTTPClient: server.http.Client()})
+	conn, _, err := websocket.Dial(t.Context(), socket.URL, &websocket.DialOptions{HTTPClient: server.client})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -242,7 +270,7 @@ func dropTheSocket(t *testing.T, server *Server, _ *whatsmeow.Client, _ <-chan a
 // A second socket, no whatsmeow client's, sends a frame without WhatsApp's connection header.
 func breakTheProtocol(t *testing.T, server *Server, _ *whatsmeow.Client, _ <-chan any) {
 	ctx := context.Background()
-	conn, _, err := websocket.Dial(ctx, socket.URL, &websocket.DialOptions{HTTPClient: server.http.Client()})
+	conn, _, err := websocket.Dial(ctx, socket.URL, &websocket.DialOptions{HTTPClient: server.client})
 	if err != nil {
 		t.Fatal(err)
 	}

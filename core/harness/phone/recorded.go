@@ -8,6 +8,7 @@ import (
 
 	"telephone.computer/core/harness/recordings"
 	"telephone.computer/core/replay"
+	"telephone.computer/core/replay/player"
 )
 
 // ReadRecordedCase returns the lines of the named WhatsApp case, which a test serves through the phone.
@@ -20,18 +21,12 @@ func ReadRecordedCase(t testing.TB, name string) []replay.RecordingEntry {
 	return entries
 }
 
-// FindRecordedCompanion returns the recording client's own LID, with its device, as a case's first send names it: the
-// companion the case's phone links (Server.AddPhoneWithLID), so the replay's client is the recording's.
+// FindRecordedCompanion is player.FindRecordedCompanion, failing the test if the case's first send names none.
 func FindRecordedCompanion(t testing.TB, entries []replay.RecordingEntry) types.JID {
 	t.Helper()
-	for _, entry := range entries {
-		if send, ok := entry.Decoded.(*replay.SendResult); ok {
-			if sender := send.Response.Sender; sender.Server == types.HiddenUserServer {
-				return sender
-			}
-			break
-		}
+	companion, err := player.FindRecordedCompanion(entries)
+	if err != nil {
+		t.Fatal(err)
 	}
-	t.Fatal("the case's first send is not by the client's LID")
-	return types.EmptyJID
+	return companion
 }

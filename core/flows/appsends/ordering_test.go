@@ -13,6 +13,7 @@ import (
 	corev1 "telephone.computer/core/api/gen/core/v1"
 	"telephone.computer/core/harness/phone"
 	"telephone.computer/core/networks/whatsapp"
+	"telephone.computer/core/replay/player"
 	"telephone.computer/shared/canon"
 	"telephone.computer/shared/harness/sink"
 )
@@ -50,8 +51,8 @@ func TestATextReachesWhatsAppWhileAnotherChatUploadsAPhoto(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		a := startForegroundSends(t)
 		group := types.NewJID("120363000000000002", types.GroupServer)
-		if err := a.server.ServeGroupCreated(a.companion, phone.Group{JID: group, Name: "Family",
-			Participants: []phone.GroupParticipant{{JID: types.NewJID(user, types.DefaultUserServer), Admin: true},
+		if err := a.server.ServeGroupCreated(a.companion, player.Group{JID: group, Name: "Family",
+			Participants: []player.GroupParticipant{{JID: types.NewJID(user, types.DefaultUserServer), Admin: true},
 				{JID: types.NewJID(other, types.DefaultUserServer)}}}); err != nil {
 			t.Fatal(err)
 		}

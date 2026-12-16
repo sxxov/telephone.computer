@@ -10,6 +10,7 @@ import (
 	"telephone.computer/core/harness/app"
 	"telephone.computer/core/harness/phone"
 	"telephone.computer/core/networks/whatsapp"
+	"telephone.computer/core/replay/player"
 )
 
 // A reaction the user makes while the app is away shows on the message at once, and reaches WhatsApp once the app is
@@ -211,7 +212,7 @@ func (a *appSends) describeReactions(key string) string {
 
 // describeSentReactions returns the reactions among sends, in the order the phone took them, each as its emoji and a
 // removal as "-".
-func describeSentReactions(sends []phone.Send) string {
+func describeSentReactions(sends []player.Send) string {
 	var out string
 	for _, sent := range sends {
 		reaction := sent.Message.GetReactionMessage()

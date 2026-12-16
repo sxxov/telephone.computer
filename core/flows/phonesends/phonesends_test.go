@@ -26,6 +26,7 @@ import (
 	"telephone.computer/core/harness/recordings"
 	"telephone.computer/core/networks/whatsapp"
 	"telephone.computer/core/replay"
+	"telephone.computer/core/replay/player"
 	"telephone.computer/shared/canon"
 	"telephone.computer/shared/harness/sink"
 )
@@ -121,7 +122,7 @@ func TestAChatMarkedUnreadOnThePhoneIsUnreadHereUntilItIsMarkedRead(t *testing.T
 	synctest.Test(t, func(t *testing.T) {
 		server := phone.New(t)
 		account := notice.Info.Sender
-		handset := server.AddPhoneWithLID(user, phone.MakeCompanionLID(account))
+		handset := server.AddPhoneWithLID(user, player.MakeCompanionLID(account))
 		c, network := linkCore(t, server, handset)
 		companion := handset.FindCompanion()
 		if err := server.ShareAppStateKey(companion); err != nil {
@@ -170,7 +171,7 @@ func TestAChatMarkedUnreadOnThePhoneIsUnreadHereUntilItIsMarkedRead(t *testing.T
 
 // linkCore starts a core over server's WhatsApp and links the account of handset to it by pairing code. The core
 // closes as the test ends.
-func linkCore(t *testing.T, server *phone.Server, handset *phone.Phone) (*core.Core, *bridge.Network) {
+func linkCore(t *testing.T, server *phone.Server, handset *player.Phone) (*core.Core, *bridge.Network) {
 	network := whatsapp.New()
 	c := launch.StartCore(t, network, server, t.TempDir())
 	t.Cleanup(func() {
