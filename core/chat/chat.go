@@ -110,7 +110,7 @@ func (s *Service) SetHistorySync(ctx context.Context, req *corev1.SetHistorySync
 // suggestions as it opens (Sync.ObserveReplies). A failed ask is logged by its class alone, never with a word, an id
 // or a count, and leaves what the phone holds.
 func (s *Service) observeReplies(ctx context.Context, windows *coresync.Sync, req *corev1.ObserveTimelineRequest) {
-	release, err := windows.ObserveReplies(ctx, req.ChatKey, req.AnchorKey, int64(req.Limit))
+	release, err := windows.ObserveReplies(ctx, req.ChatKey, req.AnchorKey, req.SpaceKey, int64(req.Limit))
 	defer release()
 	if err != nil && ctx.Err() == nil {
 		s.log.WarnContext(ctx, "the suggestions of an opened chat could not be read", logging.Attr.LogErrClass(err))

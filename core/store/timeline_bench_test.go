@@ -13,6 +13,7 @@ import (
 
 	corev1 "telephone.computer/core/api/gen/core/v1"
 	coredb "telephone.computer/core/store/gen"
+	apiv1 "telephone.computer/shared/gen/api/v1"
 )
 
 // largeChat is the size of the chat the first-snapshot benchmarks open.
@@ -91,6 +92,42 @@ func BenchmarkFirstSnapshotOfA50kMessageChat(b *testing.B) {
 	}
 }
 
+// The first snapshot of the same chat at window=200 once the server flagged every tenth message, half of them holding
+// a paid Space's options: what a chat with suggestions waits for, its flags, options and Space read with its rows.
+func BenchmarkFirstSnapshotOfA50kMessageChatWithReplies(b *testing.B) {
+	s := coreSQLite.Open(b)
+	if _, err := seedLargeChat(s); err != nil {
+		b.Fatal(err)
+	}
+	writeHeldSpaces(b, s, &apiv1.Space{Id: "space", Name: "Family", Entitlement: &apiv1.Entitlement{},
+		SelectAll: true})
+	var flagged []ReplyTarget
+	var answered []*apiv1.FlaggedMessage
+	for i := 0; i < largeChat; i += 10 {
+		id := fmt.Sprintf("3EB0%016X", i)
+		flagged = append(flagged, ReplyTarget{ID: id})
+		m := &apiv1.FlaggedMessage{Id: id}
+		if i%20 == 0 {
+			m.Options = []*apiv1.SuggestionOption{{Text: "Sure, see you then", MemoryIds: []string{"memory"}},
+				{Text: "Can we do Friday instead?"}}
+		}
+		answered = append(answered, m)
+	}
+	if err := s.Write(context.Background(), func(q *coredb.Queries) error {
+		_, err := KeepReplies(context.Background(), q, seedKey, "space", flagged, answered)
+		return err
+	}); err != nil {
+		b.Fatal(err)
+	}
+	b.Run("window=200", func(b *testing.B) {
+		for b.Loop() {
+			if err := observeFirstSnapshot(s, 200); err != nil {
+				b.Fatal(err)
+			}
+		}
+	})
+}
+
 // Start's open and migration check, then the first snapshot, then close: a cold process opening that chat first. It
 // opens a path of its own, again and again.
 func BenchmarkOpenThenFirstSnapshotOfA50kMessageChat(b *testing.B) {
@@ -128,7 +165,8 @@ func BenchmarkTimelineReadAgainWithNoChange(b *testing.B) {
 	read := func() []*corev1.TimelineRow {
 		var rows []*corev1.TimelineRow
 		if err := s.Read(context.Background(), func(q *coredb.Queries) (err error) {
-			rows, err = readTimelineWindow(context.Background(), q, seedKey, newest, 50, time.UTC)
+			rows, _, err = readTimelineWindow(context.Background(), q, timelineView{chatKey: seedKey, zone: time.UTC,
+				now: time.Now()}, newest, 50)
 			return err
 		}); err != nil {
 			b.Fatal(err)

@@ -995,6 +995,30 @@ WHERE f.chat_id = @chat_id AND f.message_id IN (SELECT value FROM json_each(CAST
     SELECT 1 FROM message AS r WHERE r.chat_id = f.chat_id AND r.from_me AND r.reply_to = f.message_id
   );
 
+-- HoldsReplyFlags reports whether the server flagged any message of a chat as needing a reply: a timeline window's
+-- first read of its suggestions, and its only one in a chat with none.
+-- name: HoldsReplyFlags :one
+SELECT EXISTS (SELECT 1 FROM reply_flag WHERE chat_id = (SELECT id FROM chat WHERE key = @chat_key));
+
+-- ListWindowReplyFlags lists which of a chat's messages ids, a JSON array, the server flagged as needing a reply, with
+-- the chat's id.
+-- name: ListWindowReplyFlags :many
+SELECT f.chat_id, f.message_id FROM reply_flag AS f
+WHERE f.chat_id = (SELECT id FROM chat WHERE key = @chat_key)
+  AND f.message_id IN (SELECT value FROM json_each(CAST(@ids AS TEXT)));
+
+-- ListWindowReplyOptions lists the options every Space holds for a chat's messages ids, a JSON array.
+-- name: ListWindowReplyOptions :many
+SELECT message_id, space_id, options FROM reply_options
+WHERE chat_id = @chat_id AND message_id IN (SELECT value FROM json_each(CAST(@ids AS TEXT)));
+
+-- ReadReplyTargetSource reads the network id of the message a chat's timeline row stands for, by the row's rowid, when
+-- a reply could answer it: someone else's, and not deleted.
+-- name: ReadReplyTargetSource :one
+SELECT m.chat_id, CAST(m.source_id AS TEXT) AS source_id FROM message AS m
+WHERE m.rowid = @rowid AND m.chat_id = (SELECT id FROM chat WHERE key = @chat_key) AND m.source_id IS NOT NULL
+  AND NOT m.from_me AND NOT m.deleted;
+
 -- MarkReplyNone marks that a Space has no options for a message of a chat until the chat opens again.
 -- name: MarkReplyNone :exec
 INSERT INTO reply_none (chat_id, message_id, space_id) VALUES (@chat_id, @message_id, @space_id)

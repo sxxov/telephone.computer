@@ -22,6 +22,7 @@ import (
 	"telephone.computer/core/message"
 	"telephone.computer/core/push"
 	"telephone.computer/core/session"
+	"telephone.computer/core/suggestion"
 	"telephone.computer/shared/logging"
 	"telephone.computer/shared/sensitive"
 )
@@ -68,7 +69,7 @@ func New(host corev1.PlatformHostService, transport http.RoundTripper, network *
 		Push:         pushes,
 		Session:      session.New(life.LoadSync, life.LoadDevKey, life.LoadIdentity, transport, log),
 		Setup:        corev1.UnimplementedSetupService{},
-		Suggestion:   corev1.UnimplementedSuggestionService{},
+		Suggestion:   suggestion.New(life.LoadSync),
 	}}
 }
 

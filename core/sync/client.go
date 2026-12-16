@@ -213,6 +213,24 @@ func (c *Client) GenerateOptions(ctx context.Context, spaceKey, chatKey string, 
 	return res.GetOptions(), true, err
 }
 
+// AskOptions asks the server for options for target, a flagged message of the chat keyed chatKey, from the user's own
+// words, from the memories of the Space keyed spaceKey (SuggestionService.Ask), within GenerateOptions' deadline. The
+// request is GenerateOptions' with the words (store.Store.BuildAskWindow), and it reports whether it sent anything as
+// GenerateOptions does. Once sent, it returns the options the server made for the user alone, none when a change raced
+// the answer, or the server's refusal.
+func (c *Client) AskOptions(ctx context.Context, spaceKey, chatKey string, target store.ReplyTarget, words string) (
+	options []*apiv1.SuggestionOption, sent bool, err error,
+) {
+	req, err := c.windows.store.BuildAskWindow(ctx, chatKey, spaceKey, target, words)
+	if err != nil || req == nil {
+		return nil, false, err
+	}
+	ctx, cancel := context.WithTimeout(ctx, callOverhead+interactiveWait+estimateUplink(req))
+	defer cancel()
+	res, err := c.suggestions.Ask(ctx, req)
+	return res.GetOptions(), true, err
+}
+
 // SetPushRegistration tells our server where it rings the device, and asks an endpoint for the linked account req
 // names, within callOverhead: DeviceService.SetPushRegistration, whose contract says when it answers unproven. It
 // returns whether our server holds the token proven, and the endpoint, a secret from the moment it arrives: empty

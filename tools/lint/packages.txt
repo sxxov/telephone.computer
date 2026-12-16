@@ -147,6 +147,7 @@ steps
 store
 stub
 suggest
+suggestion
 suppress
 suppressions
 sync

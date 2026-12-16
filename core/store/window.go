@@ -90,64 +90,103 @@ func (s *Store) BuildWindowUpload(ctx context.Context, u coredb.ListDueUploadsRo
 }
 
 // BuildReplyWindow composes the window SuggestionService.Generate makes target's options from, its request for a
-// message of the chat keyed chatKey in the Space keyed spaceKey, from its rows as they stand now, in one read, or
-// returns nil when the chat no longer holds target as it was listed (HoldsReplyTarget): deleted, edited since, or
-// replied to by the user. The target goes at the revision of its last edit. Its context is what BuildWindowUpload's
-// bundle is for a window of the target alone, then the replies that quote it, up to
-// apiv1.GenerateRequest_ContextMaxItems in all; its participants and self are as BuildWindowUpload's.
+// message of the chat keyed chatKey in the Space keyed spaceKey, from its rows as they stand now (readReplyBundle), or
+// returns nil when the chat no longer holds target as it was listed.
 func (s *Store) BuildReplyWindow(ctx context.Context, chatKey, spaceKey string, target ReplyTarget) (
 	*apiv1.GenerateRequest, error,
 ) {
 	var req *apiv1.GenerateRequest
 	err := s.Read(ctx, func(q *coredb.Queries) error {
-		chatID, err := findChatID(ctx, q, chatKey)
-		if errors.Is(err, ErrNoChat) {
-			return nil
-		}
-		if err != nil {
+		bundle, err := readReplyBundle(ctx, q, chatKey, target)
+		if err != nil || bundle == nil {
 			return err
 		}
-		source := sql.NullString{String: target.ID, Valid: true}
-		unchanged, err := q.HoldsReplyTarget(ctx, coredb.HoldsReplyTargetParams{ChatID: chatID, SourceID: source,
-			EditedTs: target.EditedTs})
-		if err != nil || !unchanged.Valid || !unchanged.Bool {
-			return err
-		}
-		ids, err := json.Marshal([]string{target.ID})
-		if err != nil {
-			return err
-		}
-		rows, err := q.ListMessagesByID(ctx, coredb.ListMessagesByIDParams{ChatID: chatID, Ids: string(ids),
-			Written: writtenMessageKinds[0], OrWritten: writtenMessageKinds[1]})
-		if err != nil || len(rows) == 0 {
-			return err
-		}
-		bundle, err := readWindowContext(ctx, q, chatID, rows)
-		if err != nil {
-			return err
-		}
-		// Each row is at most one message, so rows within the bound keep the messages within it.
-		last := rows[len(rows)-1]
-		replies, err := q.ListMessageReplies(ctx, coredb.ListMessageRepliesParams{ChatID: chatID, SortTs: last.SortTs,
-			Seq: last.Seq, ReplyTo: target.ID, Written: writtenMessageKinds[0], OrWritten: writtenMessageKinds[1],
-			Limit: int64(max(0, apiv1.GenerateRequest_ContextMaxItems-len(bundle)))})
-		if err != nil {
-			return err
-		}
-		bundle = append(bundle, replies...)
-		participants, err := listParticipants(ctx, q, chatID, slices.Concat(rows, bundle))
-		if err != nil {
-			return err
-		}
-		self, err := q.ListSelfSenders(ctx, chatID)
-		if err != nil {
-			return err
-		}
-		req = &apiv1.GenerateRequest{SpaceId: spaceKey, ChatKey: chatKey, Target: BuildWindowMessages(rows)[0],
-			Context: BuildWindowMessages(bundle), Participants: participants, Self: self}
+		req = &apiv1.GenerateRequest{SpaceId: spaceKey, ChatKey: chatKey, Target: bundle.target,
+			Context: bundle.context, Participants: bundle.participants, Self: bundle.self}
 		return nil
 	})
 	return req, err
+}
+
+// BuildAskWindow composes SuggestionService.Ask's request for target, a message of the chat keyed chatKey, in the
+// Space keyed spaceKey, with the user's words: the window BuildReplyWindow composes for its generation, and the words.
+// It returns nil as BuildReplyWindow does.
+func (s *Store) BuildAskWindow(ctx context.Context, chatKey, spaceKey string, target ReplyTarget, words string) (
+	*apiv1.AskRequest, error,
+) {
+	var req *apiv1.AskRequest
+	err := s.Read(ctx, func(q *coredb.Queries) error {
+		bundle, err := readReplyBundle(ctx, q, chatKey, target)
+		if err != nil || bundle == nil {
+			return err
+		}
+		req = &apiv1.AskRequest{SpaceId: spaceKey, ChatKey: chatKey, Target: bundle.target, Context: bundle.context,
+			Participants: bundle.participants, Self: bundle.self, Words: words}
+		return nil
+	})
+	return req, err
+}
+
+// replyBundle is what a generation or an Ask sends of a message: the message, what it is read with, who wrote them,
+// and the user's own sender ids.
+type replyBundle struct {
+	target       *apiv1.WindowMessage
+	context      []*apiv1.WindowMessage
+	participants []*apiv1.Participant
+	self         []string
+}
+
+// readReplyBundle reads, through q, what a generation or an Ask sends of target, a message of the chat keyed chatKey,
+// from its rows as they stand now, or nil when the chat no longer holds target as it was listed (HoldsReplyTarget):
+// deleted, edited since, or replied to by the user. The target goes at the revision of its last edit. Its context is
+// what BuildWindowUpload's bundle is for a window of the target alone, then the replies that quote it, up to
+// apiv1.GenerateRequest_ContextMaxItems in all; its participants and self are as BuildWindowUpload's.
+func readReplyBundle(ctx context.Context, q *coredb.Queries, chatKey string, target ReplyTarget) (*replyBundle, error) {
+	chatID, err := findChatID(ctx, q, chatKey)
+	if errors.Is(err, ErrNoChat) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	source := sql.NullString{String: target.ID, Valid: true}
+	unchanged, err := q.HoldsReplyTarget(ctx, coredb.HoldsReplyTargetParams{ChatID: chatID, SourceID: source,
+		EditedTs: target.EditedTs})
+	if err != nil || !unchanged.Valid || !unchanged.Bool {
+		return nil, err
+	}
+	ids, err := json.Marshal([]string{target.ID})
+	if err != nil {
+		return nil, err
+	}
+	rows, err := q.ListMessagesByID(ctx, coredb.ListMessagesByIDParams{ChatID: chatID, Ids: string(ids),
+		Written: writtenMessageKinds[0], OrWritten: writtenMessageKinds[1]})
+	if err != nil || len(rows) == 0 {
+		return nil, err
+	}
+	bundle, err := readWindowContext(ctx, q, chatID, rows)
+	if err != nil {
+		return nil, err
+	}
+	// Each row is at most one message, so rows within the bound keep the messages within it.
+	last := rows[len(rows)-1]
+	replies, err := q.ListMessageReplies(ctx, coredb.ListMessageRepliesParams{ChatID: chatID, SortTs: last.SortTs,
+		Seq: last.Seq, ReplyTo: target.ID, Written: writtenMessageKinds[0], OrWritten: writtenMessageKinds[1],
+		Limit: int64(max(0, apiv1.GenerateRequest_ContextMaxItems-len(bundle)))})
+	if err != nil {
+		return nil, err
+	}
+	bundle = append(bundle, replies...)
+	participants, err := listParticipants(ctx, q, chatID, slices.Concat(rows, bundle))
+	if err != nil {
+		return nil, err
+	}
+	self, err := q.ListSelfSenders(ctx, chatID)
+	if err != nil {
+		return nil, err
+	}
+	return &replyBundle{target: BuildWindowMessages(rows)[0], context: BuildWindowMessages(bundle),
+		participants: participants, self: self}, nil
 }
 
 // readWindowRows returns the rows of rowids, a JSON array, in its order, without those gone since, and only those of

@@ -107,44 +107,52 @@ func TestNothingIsHeldBeforeTheStateIsFirstRead(t *testing.T) {
 	}
 }
 
-// All's Space is the first Space holding the chat that the state shows paid when asked: one never paid, or past its
-// paid period's end, is passed over, and a chat whose Spaces are all unpaid has none.
-func TestAllsSpaceIsTheFirstPaidSpaceHoldingTheChat(t *testing.T) {
+// A view's Space is the one it names, paid while it holds the chat and its period runs; All's is the first Space
+// holding the chat that the state shows paid when asked: one never paid, or past its paid period's end, is passed
+// over, and a chat whose Spaces are all unpaid has none to ask about, though they hold it.
+func TestAViewsSpaceIsTheOneItNamesAndAllsTheFirstPaidHoldingTheChat(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 12, 16, 12, 0, 0, 0, time.UTC)
 	ended := &apiv1.Entitlement{Until: timestamppb.New(now.Add(-time.Second))}
 	running := &apiv1.Entitlement{Until: timestamppb.New(now.Add(time.Hour))}
 	spaces := NewSpaces(&apiv1.GetStateResponse{Spaces: []*apiv1.Space{
-		{Id: "never", Chats: []string{"chat-a", "chat-b", "chat-c"}},
-		{Id: "lapsed", Entitlement: ended, Chats: []string{"chat-a", "chat-c"}},
-		{Id: "running", Entitlement: running, Chats: []string{"chat-a"}},
-		{Id: "endless", Entitlement: &apiv1.Entitlement{}, SelectAll: true},
+		{Id: "never", Name: "Never", Chats: []string{"chat-a", "chat-b", "chat-c"}},
+		{Id: "lapsed", Name: "Lapsed", Entitlement: ended, Chats: []string{"chat-a", "chat-c"}},
+		{Id: "running", Name: "Running", Entitlement: running, Chats: []string{"chat-a"}},
+		{Id: "endless", Name: "Endless", Entitlement: &apiv1.Entitlement{}, SelectAll: true},
 	}})
-	for name, tc := range map[string]struct {
-		chat string
-		want string // "" for none
-	}{
-		"the first paid of several": {chat: "chat-a", want: "running"},
-		"a paid Select All":         {chat: "chat-b", want: "endless"},
-		"a chat no Space names":     {chat: "chat-z", want: "endless"},
-	} {
-		t.Run(name, func(t *testing.T) {
-			t.Parallel()
-			got, paid := spaces.FindAllViewSpace(tc.chat, now)
-			if got.Key != tc.want || !paid {
-				t.Errorf("All's Space: got %q (%t), want %q", got.Key, paid, tc.want)
-			}
-		})
-	}
 	unpaid := NewSpaces(&apiv1.GetStateResponse{Spaces: []*apiv1.Space{
 		{Id: "never", Chats: []string{"chat-a"}},
 		{Id: "lapsed", Entitlement: ended, Chats: []string{"chat-a"}},
 	}})
-	if got, paid := unpaid.FindAllViewSpace("chat-a", now); paid {
-		t.Errorf("a chat whose Spaces are all unpaid has All's Space %q; want none", got.Key)
-	}
-	if got, paid := (Spaces{}).FindAllViewSpace("chat-a", now); paid {
-		t.Errorf("before the state is first read, All's Space is %q; want none", got.Key)
+	for name, tc := range map[string]struct {
+		spaces     Spaces
+		view, chat string
+		want       ViewSpace
+	}{
+		"All: the first paid of several": {spaces: spaces, chat: "chat-a", want: ViewSpace{
+			SpaceRef: SpaceRef{Key: "running", Name: "Running"}, Holds: true, Paid: true, Until: now.Add(time.Hour)}},
+		"All: a paid Select All": {spaces: spaces, chat: "chat-b", want: ViewSpace{
+			SpaceRef: SpaceRef{Key: "endless", Name: "Endless"}, Holds: true, Paid: true}},
+		"All: a chat no Space names": {spaces: spaces, chat: "chat-z", want: ViewSpace{
+			SpaceRef: SpaceRef{Key: "endless", Name: "Endless"}, Holds: true, Paid: true}},
+		"All: every Space unpaid":       {spaces: unpaid, chat: "chat-a", want: ViewSpace{Holds: true}},
+		"All: before the state is read": {spaces: Spaces{}, chat: "chat-a"},
+		"a paid Space holding the chat": {spaces: spaces, view: "running", chat: "chat-a", want: ViewSpace{
+			SpaceRef: SpaceRef{Key: "running", Name: "Running"}, Holds: true, Paid: true, Until: now.Add(time.Hour)}},
+		"a lapsed Space holding the chat": {spaces: spaces, view: "lapsed", chat: "chat-a", want: ViewSpace{
+			SpaceRef: SpaceRef{Key: "lapsed", Name: "Lapsed"}, Holds: true}},
+		"a paid Space not holding the chat": {spaces: spaces, view: "running", chat: "chat-b", want: ViewSpace{
+			SpaceRef: SpaceRef{Key: "running"}}},
+		"a Space the state lacks": {spaces: spaces, view: "gone", chat: "chat-a", want: ViewSpace{
+			SpaceRef: SpaceRef{Key: "gone"}}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			if got := tc.spaces.FindViewSpace(tc.view, tc.chat, now); got != tc.want {
+				t.Errorf("FindViewSpace(%q, %q) = %+v, want %+v", tc.view, tc.chat, got, tc.want)
+			}
+		})
 	}
 }
 

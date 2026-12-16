@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"testing"
+	"time"
 
 	"connectrpc.com/connect"
 
@@ -48,5 +49,38 @@ func TestEachRefusalIsItsCallsOwn(t *testing.T) {
 	}
 	if got := second.Meta().Get("Retry-After"); got != "" {
 		t.Errorf("the next refusal carries the header the first was given, %q", got)
+	}
+}
+
+// FindExhaustedRetry finds the time a ResourceExhausted refusal names in Retry-After, however the error is wrapped, and
+// nothing for another code, a refusal that names no time, or another error.
+func TestFindExhaustedRetryFindsTheTimeAnExhaustedRefusalNames(t *testing.T) {
+	t.Parallel()
+	refuse := func(code connect.Code, retry string) error {
+		refused := connect.NewError(code, errors.New("refused"))
+		if retry != "" {
+			refused.Meta().Set("Retry-After", retry)
+		}
+		return refused
+	}
+	for name, tc := range map[string]struct {
+		err   error
+		want  time.Duration
+		found bool
+	}{
+		"a spent quota":              {err: refuse(connect.CodeResourceExhausted, "259200"), want: 72 * time.Hour, found: true},
+		"one wrapped":                {err: fmt.Errorf("ask: %w", refuse(connect.CodeResourceExhausted, "5")), want: 5 * time.Second, found: true},
+		"exhausted naming no time":   {err: refuse(connect.CodeResourceExhausted, "")},
+		"exhausted naming nonsense":  {err: refuse(connect.CodeResourceExhausted, "soon")},
+		"another code naming a time": {err: refuse(connect.CodeUnavailable, "5")},
+		"another error":              {err: errors.New("refused")},
+		"no error":                   {},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			if got, found := refusal.FindExhaustedRetry(tc.err); got != tc.want || found != tc.found {
+				t.Errorf("FindExhaustedRetry = %v, %t; want %v, %t", got, found, tc.want, tc.found)
+			}
+		})
 	}
 }

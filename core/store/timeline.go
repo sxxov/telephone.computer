@@ -11,24 +11,27 @@ import (
 	"strconv"
 	"time"
 
+	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	corev1 "telephone.computer/core/api/gen/core/v1"
 	coredb "telephone.computer/core/store/gen"
+	apiv1 "telephone.computer/shared/gen/api/v1"
 )
 
 // newest is a position after every row, so the rows at or before it are a chat's newest.
 var newest = coredb.ReadTimelinePositionRow{SortTs: math.MaxInt64, Seq: math.MaxInt64}
 
 // ObserveTimeline streams the window of a chat's timeline that req names, as ChatService.ObserveTimeline does: up to
-// req.Limit rows in time order, the newest or those around the anchor row, as a snapshot and then keyed changes. An
-// anchored window stays where the anchor was when it opened, even if the anchor goes; an anchor the chat lacks opens
-// the newest rows. zone is the device's time zone, where a run's day ends. Only a write changes a timeline's rows,
-// never the clock.
+// req.Limit rows in time order, the newest or those around the anchor row, as a snapshot and then keyed changes, each
+// flagged message with the suggestions of the Space req views the chat in (readTimelineReplies). An anchored window
+// stays where the anchor was when it opened, even if the anchor goes; an anchor the chat lacks opens the newest rows.
+// zone is the device's time zone, where a run's day ends. Only a write changes a timeline's rows, and the clock only
+// as the viewed Space's paid period ends, which ends its skeletons.
 func (s *Store) ObserveTimeline(ctx context.Context, req *corev1.ObserveTimelineRequest, zone *time.Location,
 	send func(*corev1.ObserveTimelineResponse) error) error {
 	var anchor *coredb.ReadTimelinePositionRow
-	return Observe(ctx, s, func(ctx context.Context, q *coredb.Queries, _ time.Time) ([]*corev1.TimelineRow,
+	return Observe(ctx, s, func(ctx context.Context, q *coredb.Queries, now time.Time) ([]*corev1.TimelineRow,
 		time.Time, error) {
 		if anchor == nil {
 			position, err := findTimelineAnchor(ctx, q, req.ChatKey, req.AnchorKey)
@@ -37,9 +40,17 @@ func (s *Store) ObserveTimeline(ctx context.Context, req *corev1.ObserveTimeline
 			}
 			anchor = position
 		}
-		rows, err := readTimelineWindow(ctx, q, req.ChatKey, *anchor, int64(req.Limit), zone)
-		return rows, time.Time{}, err
+		return readTimelineWindow(ctx, q, timelineView{chatKey: req.ChatKey, spaceKey: req.SpaceKey, zone: zone,
+			now: now}, *anchor, int64(req.Limit))
 	}, corev1.NewObserveTimelineResponse, send)
+}
+
+// timelineView is where a timeline is read from: the chat, the Space it is viewed in ("" for All), the device's time
+// zone, where a run's day ends, and the instant of the read.
+type timelineView struct {
+	chatKey, spaceKey string
+	zone              *time.Location
+	now               time.Time
 }
 
 // findTimelineAnchor returns where the row keyed anchorKey sits in its chat, or newest when there is no anchor or the
@@ -58,13 +69,15 @@ func findTimelineAnchor(ctx context.Context, q *coredb.Queries, chatKey, anchorK
 	return &position, err
 }
 
-// readTimelineWindow reads up to limit rows of a chat in time order around anchor, as listTimelineWindow chooses them,
-// and builds each as the timeline draws it.
-func readTimelineWindow(ctx context.Context, q *coredb.Queries, chatKey string, anchor coredb.ReadTimelinePositionRow,
-	limit int64, zone *time.Location) ([]*corev1.TimelineRow, error) {
+// readTimelineWindow reads up to limit rows of view's chat in time order around anchor, as listTimelineWindow chooses
+// them, and builds each as the timeline draws it, a flagged message's last row with its suggestions and its real reply
+// (readTimelineReplies). It returns the next instant the rows change by the clock alone, zero for none.
+func readTimelineWindow(ctx context.Context, q *coredb.Queries, view timelineView, anchor coredb.ReadTimelinePositionRow,
+	limit int64) ([]*corev1.TimelineRow, time.Time, error) {
+	chatKey, zone := view.chatKey, view.zone
 	read, from, n, err := listTimelineWindow(ctx, q, chatKey, anchor.SortTs, anchor.Seq, limit)
 	if err != nil {
-		return nil, err
+		return nil, time.Time{}, err
 	}
 	window := read[from : from+n]
 	var replyTo []string
@@ -79,21 +92,167 @@ func readTimelineWindow(ctx context.Context, q *coredb.Queries, chatKey string, 
 	}
 	quoted, err := readQuotedParts(ctx, q, chatKey, replyTo)
 	if err != nil {
-		return nil, err
+		return nil, time.Time{}, err
 	}
 	reactions, err := readTimelineReactions(ctx, q, chatKey, sourceIDs)
 	if err != nil {
-		return nil, err
+		return nil, time.Time{}, err
+	}
+	replies, changes, err := readTimelineReplies(ctx, q, view, window)
+	if err != nil {
+		return nil, time.Time{}, err
 	}
 	rows := make([]*corev1.TimelineRow, len(window))
 	for i, row := range window {
 		drawn, err := buildTimelineRow(read, from+i, zone, quoted, reactions[row.SourceID.String])
 		if err != nil {
-			return nil, err
+			return nil, time.Time{}, err
+		}
+		// A message of several parts carries its suggestions once, under its last part.
+		if reply := replies[row.SourceID.String]; reply != nil && !slices.ContainsFunc(window[i+1:],
+			func(later coredb.ListTimelineAtOrBeforeRow) bool { return later.SourceID == row.SourceID }) {
+			drawn.Reply = reply
+			if drawn.RealReply, err = findRealReply(read, row.SourceID.String); err != nil {
+				return nil, time.Time{}, err
+			}
 		}
 		rows[i] = drawn
 	}
-	return rows, nil
+	return rows, changes, nil
+}
+
+// readTimelineReplies returns what the flagged messages of window show of their suggestions in view's Space, by
+// network id, and the next instant that changes by the clock alone, zero for none. A message is flagged when the
+// server said it needs a reply (reply_flag); someone else's, not deleted and written, as ListReplyTargets lists them.
+// The Space is the one view names, or, for All, the first holding the chat that the held state shows paid for (C48),
+// and when none is, the first in the state's order whose options the phone holds for the message (Spaces.FindViewSpace);
+// a view that does not hold the chat shows none. A message shows:
+//   - Ready, with the Space's options and its name, when the phone holds them, even beside a none mark that a later
+//     Get's answer outlived;
+//   - Arriving while the Space is paid for and the message is a miss (ListReplyMisses), which the core generates;
+//   - nothing otherwise: refused, failed or answered none (its none mark), answered by the user, or in a Space the
+//     state shows unpaid, for which nothing is asked (C153), so no skeleton stands with nothing coming.
+//
+// It reads the held state only for a window holding a flagged message, so a chat with none costs one query.
+func readTimelineReplies(ctx context.Context, q *coredb.Queries, view timelineView,
+	window []coredb.ListTimelineAtOrBeforeRow) (map[string]*corev1.TimelineRow_Reply, time.Time, error) {
+	if flagged, err := q.HoldsReplyFlags(ctx, view.chatKey); err != nil || !flagged {
+		return nil, time.Time{}, err
+	}
+	var ids []string
+	for _, row := range window {
+		if !row.FromMe && !row.Deleted && row.SourceID.Valid && IsWrittenMessage(row.Kind) {
+			ids = append(ids, row.SourceID.String)
+		}
+	}
+	if len(ids) == 0 {
+		return nil, time.Time{}, nil
+	}
+	encoded, err := json.Marshal(ids)
+	if err != nil {
+		return nil, time.Time{}, err
+	}
+	flags, err := q.ListWindowReplyFlags(ctx, coredb.ListWindowReplyFlagsParams{ChatKey: view.chatKey,
+		Ids: string(encoded)})
+	if err != nil || len(flags) == 0 {
+		return nil, time.Time{}, err
+	}
+	state, _, err := ReadHeldState(ctx, q)
+	if err != nil {
+		return nil, time.Time{}, err
+	}
+	spaces := NewSpaces(state)
+	space := spaces.FindViewSpace(view.spaceKey, view.chatKey, view.now)
+	if !space.Holds {
+		return nil, time.Time{}, nil
+	}
+	drawn := []SpaceRef{space.SpaceRef}
+	if view.spaceKey == "" && !space.Paid {
+		drawn = spaces.ListHolding(view.chatKey)
+	}
+	chatID := flags[0].ChatID
+	flagged := make([]string, len(flags))
+	for i, flag := range flags {
+		flagged[i] = flag.MessageID
+	}
+	if encoded, err = json.Marshal(flagged); err != nil {
+		return nil, time.Time{}, err
+	}
+	held, err := q.ListWindowReplyOptions(ctx, coredb.ListWindowReplyOptionsParams{ChatID: chatID,
+		Ids: string(encoded)})
+	if err != nil {
+		return nil, time.Time{}, err
+	}
+	var misses []string
+	if space.Paid {
+		if misses, err = q.ListReplyMisses(ctx, coredb.ListReplyMissesParams{ChatID: chatID, Ids: string(encoded),
+			SpaceID: space.Key}); err != nil {
+			return nil, time.Time{}, err
+		}
+	}
+	replies := make(map[string]*corev1.TimelineRow_Reply, len(flagged))
+	for _, id := range flagged {
+		reply, err := buildTimelineReply(id, drawn, held, slices.Contains(misses, id))
+		if err != nil {
+			return nil, time.Time{}, err
+		}
+		if reply != nil {
+			replies[id] = reply
+		}
+	}
+	return replies, space.Until, nil
+}
+
+// buildTimelineReply returns what the flagged message id shows (readTimelineReplies): the options held for it of the
+// first of drawn that holds any, else Arriving for a miss, else nothing.
+func buildTimelineReply(id string, drawn []SpaceRef, held []coredb.ListWindowReplyOptionsRow, miss bool) (
+	*corev1.TimelineRow_Reply, error,
+) {
+	for _, space := range drawn {
+		i := slices.IndexFunc(held, func(row coredb.ListWindowReplyOptionsRow) bool {
+			return row.MessageID == id && row.SpaceID == space.Key
+		})
+		if i < 0 {
+			continue
+		}
+		var answered apiv1.FlaggedMessage
+		if err := proto.Unmarshal(held[i].Options, &answered); err != nil {
+			return nil, err
+		}
+		options := make([]*corev1.ReplyOption, len(answered.GetOptions()))
+		for j, option := range answered.GetOptions() {
+			options[j] = &corev1.ReplyOption{Text: option.GetText(), MemoryCount: uint32(len(option.GetMemoryIds())),
+				SpaceName: space.Name}
+		}
+		return &corev1.TimelineRow_Reply{Options: &corev1.TimelineRow_Reply_Ready_{
+			Ready: &corev1.TimelineRow_Reply_Ready{Options: options}}}, nil
+	}
+	if miss {
+		return &corev1.TimelineRow_Reply{Options: &corev1.TimelineRow_Reply_Arriving_{
+			Arriving: &corev1.TimelineRow_Reply_Arriving{}}}, nil
+	}
+	return nil, nil
+}
+
+// findRealReply returns the newest of read that replies to the message id and is not deleted, as a reply quotes it
+// (SU-1: a real reply is one the source links), or nil when read holds none.
+func findRealReply(read []coredb.ListTimelineAtOrBeforeRow, id string) (*corev1.MessageSummary, error) {
+	for _, row := range slices.Backward(read) {
+		if row.ReplyTo == id && !row.Deleted {
+			return buildRowSummary(row)
+		}
+	}
+	return nil, nil
+}
+
+// buildRowSummary returns row in one line, as its own summary and a real reply to it draw it.
+func buildRowSummary(row coredb.ListTimelineAtOrBeforeRow) (*corev1.MessageSummary, error) {
+	summary, err := buildSummary(row.SenderName, row.FromMe, row.Text, row.MediaJson, row.Deleted)
+	if err != nil {
+		return nil, err
+	}
+	summary.Kind = row.Kind
+	return summary, nil
 }
 
 // listTimelineWindow reads up to limit rows of a chat in time order around the anchor at (sortTs, seq), newest's for
@@ -195,11 +354,10 @@ func ParseTimelineRowid(key string) (int64, bool) {
 func buildTimelineRow(read []coredb.ListTimelineAtOrBeforeRow, i int, zone *time.Location,
 	quoted map[string][]coredb.ListQuotedPartsRow, groups []coredb.ListTimelineReactionsRow) (*corev1.TimelineRow, error) {
 	row := read[i]
-	summary, err := buildSummary(row.SenderName, row.FromMe, row.Text, row.MediaJson, row.Deleted)
+	summary, err := buildRowSummary(row)
 	if err != nil {
 		return nil, err
 	}
-	summary.Kind = row.Kind
 	quote, err := buildQuote(row, quoted)
 	if err != nil {
 		return nil, err

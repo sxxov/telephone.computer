@@ -905,6 +905,19 @@ func (q *Queries) HoldsMessage(ctx context.Context, arg HoldsMessageParams) (boo
 	return exists, err
 }
 
+const holdsReplyFlags = `-- name: HoldsReplyFlags :one
+SELECT EXISTS (SELECT 1 FROM reply_flag WHERE chat_id = (SELECT id FROM chat WHERE key = ?1))
+`
+
+// HoldsReplyFlags reports whether the server flagged any message of a chat as needing a reply: a timeline window's
+// first read of its suggestions, and its only one in a chat with none.
+func (q *Queries) HoldsReplyFlags(ctx context.Context, chatKey string) (bool, error) {
+	row := q.db.QueryRowContext(ctx, holdsReplyFlags, chatKey)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const holdsReplyOptions = `-- name: HoldsReplyOptions :one
 SELECT EXISTS (SELECT 1 FROM reply_options WHERE chat_id = ?1 AND message_id = ?2)
 `
@@ -2826,6 +2839,82 @@ func (q *Queries) ListWaitingReadChats(ctx context.Context, arg ListWaitingReadC
 	return items, nil
 }
 
+const listWindowReplyFlags = `-- name: ListWindowReplyFlags :many
+SELECT f.chat_id, f.message_id FROM reply_flag AS f
+WHERE f.chat_id = (SELECT id FROM chat WHERE key = ?1)
+  AND f.message_id IN (SELECT value FROM json_each(CAST(?2 AS TEXT)))
+`
+
+type ListWindowReplyFlagsParams struct {
+	ChatKey string
+	Ids     string
+}
+
+// ListWindowReplyFlags lists which of a chat's messages ids, a JSON array, the server flagged as needing a reply, with
+// the chat's id.
+func (q *Queries) ListWindowReplyFlags(ctx context.Context, arg ListWindowReplyFlagsParams) ([]ReplyFlag, error) {
+	rows, err := q.db.QueryContext(ctx, listWindowReplyFlags, arg.ChatKey, arg.Ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ReplyFlag
+	for rows.Next() {
+		var i ReplyFlag
+		if err := rows.Scan(&i.ChatID, &i.MessageID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listWindowReplyOptions = `-- name: ListWindowReplyOptions :many
+SELECT message_id, space_id, options FROM reply_options
+WHERE chat_id = ?1 AND message_id IN (SELECT value FROM json_each(CAST(?2 AS TEXT)))
+`
+
+type ListWindowReplyOptionsParams struct {
+	ChatID int64
+	Ids    string
+}
+
+type ListWindowReplyOptionsRow struct {
+	MessageID string
+	SpaceID   string
+	Options   []byte
+}
+
+// ListWindowReplyOptions lists the options every Space holds for a chat's messages ids, a JSON array.
+func (q *Queries) ListWindowReplyOptions(ctx context.Context, arg ListWindowReplyOptionsParams) ([]ListWindowReplyOptionsRow, error) {
+	rows, err := q.db.QueryContext(ctx, listWindowReplyOptions, arg.ChatID, arg.Ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListWindowReplyOptionsRow
+	for rows.Next() {
+		var i ListWindowReplyOptionsRow
+		if err := rows.Scan(&i.MessageID, &i.SpaceID, &i.Options); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const loadChat = `-- name: LoadChat :one
 SELECT id, "key", account_id, kind, title, avatar, pinned_rank, archived, muted_until, unread, marked_unread, last_seq, sort_ts, capabilities, shared, messages, membership, power_levels, message_level, own_level FROM chat WHERE key = ?
 `
@@ -3440,6 +3529,31 @@ func (q *Queries) ReadReplyTargetEdit(ctx context.Context, arg ReadReplyTargetEd
 	var edited_ts int64
 	err := row.Scan(&edited_ts)
 	return edited_ts, err
+}
+
+const readReplyTargetSource = `-- name: ReadReplyTargetSource :one
+SELECT m.chat_id, CAST(m.source_id AS TEXT) AS source_id FROM message AS m
+WHERE m.rowid = ?1 AND m.chat_id = (SELECT id FROM chat WHERE key = ?2) AND m.source_id IS NOT NULL
+  AND NOT m.from_me AND NOT m.deleted
+`
+
+type ReadReplyTargetSourceParams struct {
+	Rowid   int64
+	ChatKey string
+}
+
+type ReadReplyTargetSourceRow struct {
+	ChatID   int64
+	SourceID string
+}
+
+// ReadReplyTargetSource reads the network id of the message a chat's timeline row stands for, by the row's rowid, when
+// a reply could answer it: someone else's, and not deleted.
+func (q *Queries) ReadReplyTargetSource(ctx context.Context, arg ReadReplyTargetSourceParams) (ReadReplyTargetSourceRow, error) {
+	row := q.db.QueryRowContext(ctx, readReplyTargetSource, arg.Rowid, arg.ChatKey)
+	var i ReadReplyTargetSourceRow
+	err := row.Scan(&i.ChatID, &i.SourceID)
+	return i, err
 }
 
 const readSendPosition = `-- name: ReadSendPosition :one

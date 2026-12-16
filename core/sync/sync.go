@@ -49,9 +49,9 @@ type Sync struct {
 	// observed holds the timeline windows screens observe (ObserveReplies). It is a channel, as turn is, holding the one
 	// set: a caller takes it, and puts it back.
 	observed chan map[*replyWindow]struct{}
-	// generating holds, by chat key, the messages whose Generate is in flight (generateReplies). It is a channel, as
-	// observed is.
-	generating chan map[string][]string
+	// generating holds, by chat and Space, the messages whose Generate is in flight (generateReplies). It is a channel,
+	// as observed is.
+	generating chan map[replyGeneration][]string
 	// log takes what fails apart from any caller, a generation's failure, by its class alone.
 	log *slog.Logger
 }
@@ -61,9 +61,9 @@ type Sync struct {
 // client: its memory windows only end the session (CloseSession). What fails apart from any caller goes to log.
 func New(s *store.Store, client *Client, host corev1.PlatformHostService, log *slog.Logger) *Sync {
 	w := &Sync{store: s, client: client, host: host, turn: make(chan struct{}, 1), kick: make(chan struct{}, 1),
-		observed: make(chan map[*replyWindow]struct{}, 1), generating: make(chan map[string][]string, 1), log: log}
+		observed: make(chan map[*replyWindow]struct{}, 1), generating: make(chan map[replyGeneration][]string, 1), log: log}
 	w.observed <- map[*replyWindow]struct{}{}
-	w.generating <- map[string][]string{}
+	w.generating <- map[replyGeneration][]string{}
 	changed := make(chan struct{})
 	w.sessionChanged.Store(&changed)
 	if client != nil {

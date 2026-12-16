@@ -52,6 +52,8 @@ type phone struct {
 	server  *stub.Restartable
 	// messageRow is the timeline key of the contact's message, as the open chat's screen last drew it.
 	messageRow atomic.Pointer[string]
+	// drawn holds the rows the open chat's screen last drew, by key.
+	drawn sync.Map
 }
 
 // startPhone starts a core signed in to the server, with no core.sqlite before it, so it signs the keychain's token
@@ -156,15 +158,24 @@ func (p *phone) enterForeground(t *testing.T) {
 	synctest.Wait()
 }
 
-// open opens the chat as its screen does, observing its newest rows until the test ends or it calls the close it
-// returns, and waits for what the open starts.
+// open opens the chat from All as its screen does (openIn).
 func (p *phone) open(t *testing.T) (closeChat func()) {
+	return p.openIn(t, "")
+}
+
+// openIn opens the chat as its screen does from the Space keyed spaceKey, "" for All, observing its newest rows until
+// the test ends or it calls the close it returns, and waits for what the open starts.
+func (p *phone) openIn(t *testing.T, spaceKey string) (closeChat func()) {
 	ctx, cancel := context.WithCancel(context.WithoutCancel(t.Context()))
 	done := make(chan error, 1)
 	go func() {
 		done <- p.core.Services.Chat.ObserveTimeline(ctx, &corev1.ObserveTimelineRequest{ChatKey: chat,
-			Limit: app.TimelineWindow}, func(update *corev1.ObserveTimelineResponse) error {
+			Limit: app.TimelineWindow, SpaceKey: spaceKey}, func(update *corev1.ObserveTimelineResponse) error {
+			if update.GetSnapshot() {
+				p.drawn.Clear()
+			}
 			for _, row := range update.GetRows() {
+				p.drawn.Store(row.GetKey(), row)
 				if !row.GetFromMe() {
 					key := row.GetKey()
 					p.messageRow.Store(&key)
@@ -201,6 +212,31 @@ func (p *phone) ring(t *testing.T) {
 		t.Fatal(err)
 	}
 	synctest.Wait()
+}
+
+// readDrawnOptions reads the options the open chat's screen last drew under the contact's message: each option's words
+// and the name of its Space, "arriving" while they arrive, and none for a plain message.
+func (p *phone) readDrawnOptions(t *testing.T) []string {
+	synctest.Wait()
+	key := p.messageRow.Load()
+	if key == nil {
+		t.Fatal("the open chat drew no row of the contact's message")
+	}
+	row, ok := p.drawn.Load(*key)
+	if !ok {
+		t.Fatal("the open chat's screen holds no row of the contact's message")
+	}
+	switch reply := row.(*corev1.TimelineRow).GetReply().GetOptions().(type) {
+	case *corev1.TimelineRow_Reply_Arriving_:
+		return []string{"arriving"}
+	case *corev1.TimelineRow_Reply_Ready_:
+		var drawn []string
+		for _, option := range reply.Ready.GetOptions() {
+			drawn = append(drawn, option.GetText()+" · "+option.GetSpaceName())
+		}
+		return drawn
+	}
+	return nil
 }
 
 // readReplies reads what the core holds of the chat's flags and options.
@@ -286,6 +322,14 @@ func expectGet(t *testing.T, res *apiv1.SuggestionServiceGetResponse, code conne
 func expectGetAbout(t *testing.T, ids []string, res *apiv1.SuggestionServiceGetResponse,
 	code connect.Code,
 ) stub.Exchange {
+	return expectGetIn(t, space, ids, res, code)
+}
+
+// expectGetIn returns the server taking a Get about the messages ids, oldest first, in the Space keyed spaceKey,
+// answered with res, or refused with code when res is nil.
+func expectGetIn(t *testing.T, spaceKey string, ids []string, res *apiv1.SuggestionServiceGetResponse,
+	code connect.Code,
+) stub.Exchange {
 	answer, err := backend.RefuseSuggestions(code)
 	if res != nil {
 		answer, err = backend.AnswerSuggestions(res)
@@ -294,7 +338,7 @@ func expectGetAbout(t *testing.T, ids []string, res *apiv1.SuggestionServiceGetR
 		t.Fatal(err)
 	}
 	return backend.ExpectSuggestions(func(req *apiv1.SuggestionServiceGetRequest) error {
-		if req.GetSpaceId() != space || req.GetChatKey() != chat || !slices.Equal(req.GetMessageIds(), ids) {
+		if req.GetSpaceId() != spaceKey || req.GetChatKey() != chat || !slices.Equal(req.GetMessageIds(), ids) {
 			return errors.New("not a Get about the contact's messages in the chat's Space")
 		}
 		return nil
@@ -304,6 +348,11 @@ func expectGetAbout(t *testing.T, ids []string, res *apiv1.SuggestionServiceGetR
 // expectGenerate returns the server taking a Generate for the contact's message of network id id, with its words, in
 // the Space, answered with one option of text, none for "", or refused with code when code is not 0.
 func expectGenerate(t *testing.T, id, text string, code connect.Code) stub.Exchange {
+	return expectGenerateIn(t, space, id, text, code)
+}
+
+// expectGenerateIn is expectGenerate in the Space keyed spaceKey.
+func expectGenerateIn(t *testing.T, spaceKey, id, text string, code connect.Code) stub.Exchange {
 	answer, err := backend.RefuseSuggestions(code)
 	if code == 0 {
 		res := &apiv1.GenerateResponse{}
@@ -317,7 +366,7 @@ func expectGenerate(t *testing.T, id, text string, code connect.Code) stub.Excha
 	}
 	return backend.ExpectGenerate(func(req *apiv1.GenerateRequest) error {
 		target := req.GetTarget()
-		if req.GetSpaceId() != space || req.GetChatKey() != chat || target.GetId() != id ||
+		if req.GetSpaceId() != spaceKey || req.GetChatKey() != chat || target.GetId() != id ||
 			len(target.GetParts()) != 1 || target.GetParts()[0].GetText() == "" || target.GetSender() != "contact" {
 			return errors.New("not a Generate for the contact's message, with its words, in the chat's Space")
 		}
@@ -879,6 +928,61 @@ func TestAGenerationAnsweredAfterAnUnassignKeepsNothing(t *testing.T) {
 		}
 		if p.holdsOptionWords(t) {
 			t.Error("core.sqlite or its WAL holds the generated option's words after the unassign")
+		}
+	})
+}
+
+// family is a second paid Space the chat is assigned to, after the first.
+const family = "0b7e5a1c-3d2f-4e6a-8b9c-7d6e5f4a3b2c"
+
+// A chat in two paid Spaces shows, opened from All, the options of the first and, opened from the second, the second's
+// (SU-6): its Get and its Generate name the Space the chat is viewed in, and its row carries that Space's options,
+// with the Space's name, from the first frame the core has them.
+func TestAChatOpenedFromASecondSpaceShowsThatSpacesOptions(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		p := startPhone(t)
+		state := makeState(1, makePaidSpace(), &apiv1.Space{Id: family, Name: "Family",
+			Entitlement: &apiv1.Entitlement{}, Chats: []string{chat}})
+		p.server.Restart(stub.New(t, answerSignOut(t), answerState(t, "", state), answerUpload(t, message)))
+		p.receive(t)
+		p.enterForeground(t)
+		p.server.Restart(stub.New(t, expectGet(t, answerOptions("At noon"), 0)))
+		closeAll := p.open(t)
+		if drawn := p.readDrawnOptions(t); !slices.Equal(drawn, []string{"At noon · Work"}) {
+			t.Fatalf("opened from All the message draws %v; want the first Space's option", drawn)
+		}
+		closeAll()
+		p.server.Restart(stub.New(t, expectGetIn(t, family, []string{message}, answerFlags(message), 0),
+			expectGenerateIn(t, family, message, "Bring the cake", 0)))
+		p.openIn(t, family)
+		if drawn := p.readDrawnOptions(t); !slices.Equal(drawn, []string{"Bring the cake · Family"}) {
+			t.Errorf("opened from the second Space the message draws %v; want that Space's option", drawn)
+		}
+	})
+}
+
+// Each Space's generations of a chat are its own: a chat open from All and from a second Space at once, the first
+// Space's Generate in flight, sends the second's for the same message too, rather than taking it for the first's.
+func TestEachSpaceGeneratesAChatsMessageWhileAnotherSpacesGenerationIsInFlight(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		p := startPhone(t)
+		state := makeState(1, makePaidSpace(), &apiv1.Space{Id: family, Name: "Family",
+			Entitlement: &apiv1.Entitlement{}, Chats: []string{chat}})
+		p.server.Restart(stub.New(t, answerSignOut(t), answerState(t, "", state), answerUpload(t, message)))
+		p.receive(t)
+		p.enterForeground(t)
+		release, taken := make(chan struct{}), make(chan struct{})
+		defer close(release)
+		p.server.Restart(stub.New(t, expectGet(t, answerFlags(message), 0),
+			stub.HoldUntil(expectGenerate(t, message, "At noon", 0), release),
+			expectGetIn(t, family, []string{message}, answerFlags(message), 0),
+			stub.NotifyTaken(expectGenerateIn(t, family, message, "Bring the cake", 0), taken)))
+		p.open(t)
+		p.openIn(t, family)
+		if !reportTaken(taken) {
+			t.Error("the second Space's Generate waits on the first's")
 		}
 	})
 }

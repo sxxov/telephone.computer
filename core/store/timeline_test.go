@@ -3,15 +3,19 @@ package store
 import (
 	"context"
 	"database/sql"
+	"fmt"
+	"strings"
 	"testing"
 	"testing/synctest"
 	"time"
 
 	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/types/known/timestamppb"
 
 	corev1 "telephone.computer/core/api/gen/core/v1"
 	coredb "telephone.computer/core/store/gen"
 	"telephone.computer/shared/canon"
+	apiv1 "telephone.computer/shared/gen/api/v1"
 	"telephone.computer/shared/harness/sink"
 )
 
@@ -490,4 +494,214 @@ func TestATimelineRowCarriesItsOwnLineForTheReplyStrip(t *testing.T) {
 			})
 		})
 	}
+}
+
+// replyChat writes the seeded chat with alice's m1 and m2, m1 flagged as needing a reply, then each of steps.
+func replyChat(steps ...func(context.Context, *coredb.Queries) error) func(*coredb.Queries) error {
+	return func(q *coredb.Queries) error {
+		var rowids []int64
+		if err := seedMessages(&rowids, makePart("alice", 1000, "Lunch?", "m1", "", ""),
+			makePart("alice", 2000, "Or dinner?", "m2", "", ""))(q); err != nil {
+			return err
+		}
+		if err := KeepReplyFlags(context.Background(), q, seedChatID, []string{"m1"}); err != nil {
+			return err
+		}
+		for _, step := range steps {
+			if err := step(context.Background(), q); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
+}
+
+// holdOptions is Get's answer for m1 kept in the Space keyed space: one option whose words are text, from two memories.
+func holdOptions(space, text string) func(context.Context, *coredb.Queries) error {
+	return func(ctx context.Context, q *coredb.Queries) error {
+		_, err := KeepReplies(ctx, q, seedKey, space, makeTargets("m1"), []*apiv1.FlaggedMessage{{Id: "m1",
+			Options: []*apiv1.SuggestionOption{{Text: text, MemoryIds: []string{"memory-1", "memory-2"}}}}})
+		return err
+	}
+}
+
+// markNone is a refused generation of m1's options in the Space keyed space.
+func markNone(space string) func(context.Context, *coredb.Queries) error {
+	return func(ctx context.Context, q *coredb.Queries) error {
+		_, err := KeepGeneratedReply(ctx, q, seedKey, space, ReplyTarget{ID: "m1"}, nil)
+		return err
+	}
+}
+
+// replyFrom is sender's message r1, which replies to m1.
+func replyFrom(sender, text string) func(context.Context, *coredb.Queries) error {
+	return func(_ context.Context, q *coredb.Queries) error {
+		var rowids []int64
+		return insertMessages(&rowids, makePart(sender, 3000, text, "r1", "", "m1"))(q)
+	}
+}
+
+// describeReply is what a row shows of its suggestions, as a case writes it: "" for nothing, "arriving", or each
+// option as "words (memories, Space)", then any real reply as "re: words".
+func describeReply(row *corev1.TimelineRow) string {
+	var shown []string
+	switch reply := row.GetReply().GetOptions().(type) {
+	case *corev1.TimelineRow_Reply_Arriving_:
+		shown = append(shown, "arriving")
+	case *corev1.TimelineRow_Reply_Ready_:
+		for _, option := range reply.Ready.GetOptions() {
+			shown = append(shown, fmt.Sprintf("%s (%d, %s)", option.GetText(), option.GetMemoryCount(),
+				option.GetSpaceName()))
+		}
+	}
+	if row.RealReply != nil {
+		shown = append(shown, "re: "+row.RealReply.GetText())
+	}
+	return strings.Join(shown, "; ")
+}
+
+// A flagged message carries the options of the Space it is viewed in (SU-6), All's being the first paid Space holding
+// the chat, else the first whose options the phone holds: Arriving while a paid Space's generation is due, Ready once
+// they are held, even beside a none mark, and nothing after a refusal, the user's own reply, or in a Space with no AI
+// to make them, so no skeleton stands with nothing coming. Its real reply is the newest reply the source links to it.
+// A message nobody flagged shows nothing.
+func TestAFlaggedRowCarriesTheOptionsOfTheSpaceItIsViewedIn(t *testing.T) {
+	t.Parallel()
+	paid := &apiv1.Entitlement{}
+	lapsed := &apiv1.Entitlement{Until: timestamppb.New(time.Date(1999, 1, 1, 0, 0, 0, 0, time.UTC))}
+	family := &apiv1.Space{Id: "family", Name: "Family", Entitlement: paid, Chats: []string{seedKey}}
+	work := &apiv1.Space{Id: "work", Name: "Work", Entitlement: paid, Chats: []string{seedKey}}
+	never := &apiv1.Space{Id: "never", Name: "Never", Chats: []string{seedKey}}
+	old := &apiv1.Space{Id: "old", Name: "Old", Entitlement: lapsed, Chats: []string{seedKey}}
+	elsewhere := &apiv1.Space{Id: "elsewhere", Name: "Elsewhere", Entitlement: paid}
+	for name, tc := range map[string]struct {
+		spaces []*apiv1.Space
+		steps  []func(context.Context, *coredb.Queries) error
+		view   string
+		want   string // m1's
+	}{
+		"arriving while a paid Space's options are due": {spaces: []*apiv1.Space{family}, view: "family",
+			want: "arriving"},
+		"ready once held": {spaces: []*apiv1.Space{family}, view: "family",
+			steps: []func(context.Context, *coredb.Queries) error{holdOptions("family", "Yes!")},
+			want:  "Yes! (2, Family)"},
+		"nothing after a refusal": {spaces: []*apiv1.Space{family}, view: "family",
+			steps: []func(context.Context, *coredb.Queries) error{markNone("family")}},
+		"ready beside a none mark a later Get outlived": {spaces: []*apiv1.Space{family}, view: "family",
+			steps: []func(context.Context, *coredb.Queries) error{markNone("family"), holdOptions("family", "Yes!")},
+			want:  "Yes! (2, Family)"},
+		"a real reply after the options": {spaces: []*apiv1.Space{family}, view: "family",
+			steps: []func(context.Context, *coredb.Queries) error{holdOptions("family", "Yes!"),
+				replyFrom("bob", "Me too")},
+			want: "Yes! (2, Family); re: Me too"},
+		"a real reply while they arrive": {spaces: []*apiv1.Space{family}, view: "family",
+			steps: []func(context.Context, *coredb.Queries) error{replyFrom("bob", "Me too")},
+			want:  "arriving; re: Me too"},
+		"nothing once the user replied": {spaces: []*apiv1.Space{family}, view: "family",
+			steps: []func(context.Context, *coredb.Queries) error{holdOptions("family", "Yes!"),
+				replyFrom("me", "Sure")}},
+		"the first of two Spaces, viewed from it": {spaces: []*apiv1.Space{family, work}, view: "family",
+			steps: []func(context.Context, *coredb.Queries) error{holdOptions("family", "Yes!"),
+				holdOptions("work", "Booked")},
+			want: "Yes! (2, Family)"},
+		"the second of two Spaces, viewed from it": {spaces: []*apiv1.Space{family, work}, view: "work",
+			steps: []func(context.Context, *coredb.Queries) error{holdOptions("family", "Yes!"),
+				holdOptions("work", "Booked")},
+			want: "Booked (2, Work)"},
+		"two Spaces viewed from All: the first paid": {spaces: []*apiv1.Space{never, work, family},
+			steps: []func(context.Context, *coredb.Queries) error{holdOptions("family", "Yes!"),
+				holdOptions("work", "Booked")},
+			want: "Booked (2, Work)"},
+		"All arriving for its paid Space though another holds options": {spaces: []*apiv1.Space{work, family},
+			steps: []func(context.Context, *coredb.Queries) error{holdOptions("family", "Yes!")},
+			want:  "arriving"},
+		"All with no paid Space: the first holding options": {spaces: []*apiv1.Space{never, old},
+			steps: []func(context.Context, *coredb.Queries) error{holdOptions("old", "Kept")},
+			want:  "Kept (2, Old)"},
+		"All with no paid Space and no options": {spaces: []*apiv1.Space{never, old}},
+		"a lapsed Space keeps its options": {spaces: []*apiv1.Space{old}, view: "old",
+			steps: []func(context.Context, *coredb.Queries) error{holdOptions("old", "Kept")},
+			want:  "Kept (2, Old)"},
+		"a lapsed Space draws no skeleton": {spaces: []*apiv1.Space{old}, view: "old"},
+		"a Space never paid draws nothing": {spaces: []*apiv1.Space{never}, view: "never"},
+		"a Space no longer holding the chat, before its options drop": {spaces: []*apiv1.Space{family, elsewhere},
+			view:  "elsewhere",
+			steps: []func(context.Context, *coredb.Queries) error{holdOptions("elsewhere", "Gone")}},
+		"before the state is read": {view: "family"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			synctest.Test(t, func(t *testing.T) {
+				s := coreSQLite.Open(t)
+				if err := s.Write(t.Context(), replyChat(tc.steps...)); err != nil {
+					t.Fatal(err)
+				}
+				writeHeldSpaces(t, s, tc.spaces...)
+				update, err := receiveNext(observeTimeline(t, s, &corev1.ObserveTimelineRequest{ChatKey: seedKey,
+					Limit: 10, SpaceKey: tc.view}))
+				if err != nil {
+					t.Fatal(err)
+				}
+				for _, row := range update.GetRows() {
+					want := ""
+					if row.Text == "Lunch?" {
+						want = tc.want
+					}
+					if got := describeReply(row); got != want {
+						t.Errorf("%q shows %q, want %q", row.Text, got, want)
+					}
+				}
+			})
+		})
+	}
+}
+
+// Options arriving update the row the list holds and nothing else (CH-12), and a skeleton ends with the paid period
+// of its Space, by the clock alone.
+func TestOptionsArriveAsAnUpdateOfTheirRowAndASkeletonEndsWithItsPaidPeriod(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		s := coreSQLite.Open(t)
+		if err := s.Write(t.Context(), replyChat()); err != nil {
+			t.Fatal(err)
+		}
+		writeHeldSpaces(t, s, &apiv1.Space{Id: "family", Name: "Family", Chats: []string{seedKey},
+			Entitlement: &apiv1.Entitlement{Until: timestamppb.New(time.Now().Add(time.Hour))}})
+		updates := observeTimeline(t, s, &corev1.ObserveTimelineRequest{ChatKey: seedKey, Limit: 10,
+			SpaceKey: "family"})
+		first, err := receiveNext(updates)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := describeReply(first.GetRows()[0]); got != "arriving" {
+			t.Fatalf("m1 opens showing %q, want arriving", got)
+		}
+		if err := s.Write(t.Context(), func(q *coredb.Queries) error {
+			return holdOptions("family", "Yes!")(t.Context(), q)
+		}); err != nil {
+			t.Fatal(err)
+		}
+		update, err := receiveNext(updates)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(update.GetRows()) != 1 || len(update.GetChanges()) != 1 || update.GetChanges()[0].GetUpdate() == nil ||
+			describeReply(update.GetRows()[0]) != "Yes! (2, Family)" {
+			t.Fatalf("the options arrive as %v, want one update of m1's row with them", update)
+		}
+		if err := s.Write(t.Context(), func(q *coredb.Queries) error {
+			_, err := q.DropReplyOptions(t.Context(), coredb.DropReplyOptionsParams{ChatID: seedChatID,
+				MessageID: "m1", SpaceID: "family"})
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+		if update, err = receiveNext(updates); err != nil || describeReply(update.GetRows()[0]) != "arriving" {
+			t.Fatalf("m1, its options dropped, shows %v (%v), want arriving", update, err)
+		}
+		time.Sleep(time.Hour)
+		if update, err = receiveNext(updates); err != nil || describeReply(update.GetRows()[0]) != "" {
+			t.Fatalf("at its Space's period's end m1 shows %v (%v), want nothing", update, err)
+		}
+	})
 }

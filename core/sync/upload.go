@@ -10,8 +10,8 @@ import (
 	"telephone.computer/core/store"
 	coredb "telephone.computer/core/store/gen"
 	"telephone.computer/shared/backoff"
-	"telephone.computer/shared/direct"
 	apiv1 "telephone.computer/shared/gen/api/v1"
+	"telephone.computer/shared/refusal"
 )
 
 const (
@@ -173,10 +173,8 @@ func readAskedDelay(res *apiv1.UploadWindowResponse, refused *connect.Error) (ti
 	if pending := res.GetPending(); pending != nil {
 		return time.Duration(pending.GetRetryAfterMs()) * time.Millisecond, true
 	}
-	if refused != nil && refused.Code() == connect.CodeResourceExhausted {
-		if after := direct.RetryAfter(refused.Meta()); after >= 0 {
-			return after, true
-		}
+	if refused != nil {
+		return refusal.FindExhaustedRetry(refused)
 	}
 	return 0, false
 }

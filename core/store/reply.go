@@ -144,6 +144,31 @@ func (s *Store) ListReplyTargets(ctx context.Context, chatKey, anchorKey string,
 	return targets, err
 }
 
+// FindReplyTarget returns the message the timeline row keyed rowKey stands for in the chat keyed chatKey, as it stands:
+// its network id, and when it was last edited. It reports false for a key that names no row of
+// the chat, and for a row no reply could answer: the user's own, deleted, or with no network id.
+func (s *Store) FindReplyTarget(ctx context.Context, chatKey, rowKey string) (ReplyTarget, bool, error) {
+	rowid, ok := ParseTimelineRowid(rowKey)
+	if !ok {
+		return ReplyTarget{}, false, nil
+	}
+	var target ReplyTarget
+	err := s.Read(ctx, func(q *coredb.Queries) error {
+		row, err := q.ReadReplyTargetSource(ctx, coredb.ReadReplyTargetSourceParams{Rowid: rowid, ChatKey: chatKey})
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		edited, err := q.ReadReplyTargetEdit(ctx, coredb.ReadReplyTargetEditParams{ChatID: row.ChatID,
+			SourceID: sql.NullString{String: row.SourceID, Valid: true}})
+		target = ReplyTarget{ID: row.SourceID, EditedTs: edited}
+		return err
+	})
+	return target, target.ID != "" && err == nil, err
+}
+
 // ListReplyMisses lists, newest first, the messages of the window ListReplyTargets lists that the Space keyed spaceKey
 // has no options for though they need a reply: each flagged, holding neither the Space's options nor its none mark
 // (KeepGeneratedReply), and with no reply of the user's, which would drop any options made for it.

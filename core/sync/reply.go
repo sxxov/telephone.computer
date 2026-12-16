@@ -15,29 +15,36 @@ import (
 )
 
 // replyWindow is a window of a chat's timeline that a screen observes, as its ObserveTimeline names it: the chat,
-// the row it opened around ("" for the newest rows) and how many rows it shows.
+// the row it opened around ("" for the newest rows), how many rows it shows, and the Space it is viewed in ("" for
+// All), whose suggestions it shows (store.Spaces.FindViewSpace).
 type replyWindow struct {
-	chatKey, anchorKey string
-	limit              int64
+	chatKey, anchorKey, spaceKey string
+	limit                        int64
 }
 
-// chatGenerationsMax bounds the Generate calls in flight for one chat: every flagged message in view gets options, but
-// a chat opened on many of them asks for a few at a time, newest first (owner, 2026-12-07).
+// replyGeneration is a chat and a Space whose options are generated together, under one chatGenerationsMax.
+type replyGeneration struct{ chatKey, spaceKey string }
+
+// chatGenerationsMax bounds the Generate calls in flight for one chat in one Space: every flagged message in view gets
+// options, but a chat opened on many of them asks for a few at a time, newest first (owner, 2026-12-07).
 const chatGenerationsMax = 2
 
-// ObserveReplies holds the window of a chat's timeline that a screen observes until the caller calls release. As the
-// chat opens, when no other window of it is held, it takes the chat's none marks (store.Store.ClearReplyNone); then it
-// asks our server for the flags and options of the window's incoming messages (fetchWindowReplies), returning what that
-// ask failed with, and asks for the options of each flagged message that has none (generateReplies), whatever Get
-// answered: a flag the phone already held is a miss all the same, and a generation that fails marks it none. A
+// ObserveReplies holds the window of a chat's timeline that a screen observes, in the Space keyed spaceKey ("" for
+// All), until the caller calls release. As the chat opens, when no other window of it is held, it takes the chat's
+// none marks (store.Store.ClearReplyNone); then it asks our server for the flags and options of the window's incoming
+// messages in the Space the window shows (fetchWindowReplies), returning what that ask failed with, and asks for the
+// options of each flagged message that has none (generateReplies), whatever Get answered: a flag the phone already
+// held is a miss all the same, and a generation that fails marks it none. A
 // foreground (RefreshReplies) and our server's doorbell (RingReplies) ask again for every window held; nothing else
 // does, so the core never polls (C92). A failed ask leaves what the phone holds. A core that names no server holds
 // nothing, and asks nothing.
-func (s *Sync) ObserveReplies(ctx context.Context, chatKey, anchorKey string, limit int64) (release func(), err error) {
+func (s *Sync) ObserveReplies(ctx context.Context, chatKey, anchorKey, spaceKey string, limit int64) (
+	release func(), err error,
+) {
 	if s.client == nil {
 		return func() {}, nil
 	}
-	w := &replyWindow{chatKey: chatKey, anchorKey: anchorKey, limit: limit}
+	w := &replyWindow{chatKey: chatKey, anchorKey: anchorKey, spaceKey: spaceKey, limit: limit}
 	windows := <-s.observed
 	opened := !slices.ContainsFunc(slices.Collect(maps.Keys(windows)), func(held *replyWindow) bool {
 		return held.chatKey == chatKey
@@ -108,12 +115,12 @@ func (s *Sync) RingReplies(ctx context.Context) error {
 }
 
 // generateReplies asks our server's SuggestionService.Generate, apart from the caller, for the options of each miss
-// (store.Store.ListReplyMisses) of the windows a screen observes of the chat keyed chatKey, for All's Space, newest
-// first, at most chatGenerationsMax at once for the chat; as each ends it starts the next. It asks nothing about a
-// chat no paid Space holds, so nothing of a chat goes up for a Space the held state shows unpaid (C153), and it reads
-// that again before each start, so a lapse, an unassign or a sign-out while some wait stops them. Each generation
-// ends with the message holding options or marked none until the chat opens again, so none is asked twice in one
-// open. Its failures are logged by their class alone.
+// (store.Store.ListReplyMisses) of the windows a screen observes of the chat keyed chatKey, each in the Space it shows
+// (store.Spaces.FindViewSpace), newest first, at most chatGenerationsMax at once for the chat in one Space; as each
+// ends it starts the next. It asks nothing about a chat in a Space the held state shows unpaid, so nothing of a chat
+// goes up for it (C153), and it reads that again before each start, so a lapse, an unassign or a sign-out while some
+// wait stops them. Each generation ends with the message holding options or marked none until the chat opens again,
+// so none is asked twice in one open. Its failures are logged by their class alone.
 func (s *Sync) generateReplies(ctx context.Context, chatKey string) {
 	ctx = context.WithoutCancel(ctx)
 	if err := s.startGenerations(ctx, chatKey); err != nil {
@@ -121,10 +128,12 @@ func (s *Sync) generateReplies(ctx context.Context, chatKey string) {
 	}
 }
 
-// startGenerations starts a generation (generateReply) for each miss of the chat keyed chatKey that a free place of
-// its chatGenerationsMax takes, in listChatMisses' order, skipping those in flight.
+// startGenerations starts a generation (generateReply) for each miss of the chat keyed chatKey, in each paid Space its
+// observed windows show, that a free place of that Space's chatGenerationsMax takes, in listChatMisses' order,
+// skipping those in flight.
 func (s *Sync) startGenerations(ctx context.Context, chatKey string) error {
-	if len(s.listObservedWindows(chatKey)) == 0 {
+	windows := s.listObservedWindows(chatKey)
+	if len(windows) == 0 {
 		return nil
 	}
 	session := s.session.Load()
@@ -132,55 +141,62 @@ func (s *Sync) startGenerations(ctx context.Context, chatKey string) error {
 	if err != nil {
 		return err
 	}
-	space, paid := store.NewSpaces(held).FindAllViewSpace(chatKey, time.Now())
-	if !paid {
-		return nil
+	spaces := store.NewSpaces(held)
+	var paid []string
+	for _, w := range windows {
+		if view := spaces.FindViewSpace(w.spaceKey, chatKey, time.Now()); view.Paid && !slices.Contains(paid, view.Key) {
+			paid = append(paid, view.Key)
+		}
 	}
 	generating := <-s.generating
 	defer func() { s.generating <- generating }()
-	misses, err := s.listChatMisses(ctx, chatKey, space.Key, generating[chatKey])
-	if err != nil {
-		return err
-	}
-	for _, target := range misses[:min(len(misses), chatGenerationsMax-len(generating[chatKey]))] {
-		generating[chatKey] = append(generating[chatKey], target.ID)
-		go s.generateReply(ctx, session, space.Key, chatKey, target)
+	for _, spaceKey := range paid {
+		key := replyGeneration{chatKey: chatKey, spaceKey: spaceKey}
+		misses, err := s.listChatMisses(ctx, spaces, key, generating[key])
+		if err != nil {
+			return err
+		}
+		for _, target := range misses[:min(len(misses), chatGenerationsMax-len(generating[key]))] {
+			generating[key] = append(generating[key], target.ID)
+			go s.generateReply(ctx, session, key, target)
+		}
 	}
 	return nil
 }
 
 // generateReply asks for target's options, keeps the answer (askGenerate), frees its place, and, when the drain goes
 // on, starts the next miss's.
-func (s *Sync) generateReply(ctx context.Context, session uint64, spaceKey, chatKey string, target store.ReplyTarget) {
-	next, err := s.askGenerate(ctx, session, spaceKey, chatKey, target)
+func (s *Sync) generateReply(ctx context.Context, session uint64, key replyGeneration, target store.ReplyTarget) {
+	next, err := s.askGenerate(ctx, session, key, target)
 	generating := <-s.generating
-	generating[chatKey] = slices.DeleteFunc(generating[chatKey], func(id string) bool { return id == target.ID })
-	if len(generating[chatKey]) == 0 {
-		delete(generating, chatKey)
+	generating[key] = slices.DeleteFunc(generating[key], func(id string) bool { return id == target.ID })
+	if len(generating[key]) == 0 {
+		delete(generating, key)
 	}
 	s.generating <- generating
 	if err != nil {
 		s.logGenerateFailure(ctx, err)
 	}
 	if next {
-		s.generateReplies(ctx, chatKey)
+		s.generateReplies(ctx, key.chatKey)
 	}
 }
 
-// askGenerate sends Generate target, a message of the chat keyed chatKey, with its context, for the Space keyed
-// spaceKey (Client.GenerateOptions), and keeps the answer in writeReplies' guarded write (store.KeepGeneratedReply):
-// its options, or, for a refusal, a failure or an answer of none, the message's none mark. A message changed since it
-// was listed is sent nothing, and marked as a failure is; a failed read of the phone's own file sends nothing and marks
+// askGenerate sends Generate target, a message of key's chat, with its context, for key's Space
+// (Client.GenerateOptions), and keeps the answer in writeReplies' guarded write (store.KeepGeneratedReply): its
+// options, or, for a refusal, a failure or an answer of none, the message's none mark. A message changed since it was
+// listed is sent nothing, and marked as a failure is; a failed read of the phone's own file sends nothing and marks
 // nothing, since the server has not said no. A failure that is not the target's own (anything but FailedPrecondition,
 // the server's "not flagged"), such as a month spent, a chat no longer shared, the server down or the session refused,
-// marks every miss waiting behind it as well (listChatMisses, less those in flight), so no more of the chat's content
-// goes to a server that has just said no; a refusal of the chat (PermissionDenied) then reads the state again, as Get's
-// does (fetchWindowReplies). It reports whether the drain goes on: only when the target ended with options or its mark
-// by itself, not when the guard found the session ended or the chat no longer held in the Space, whose target stays a
-// miss that asking again would only repeat. It fails as the ask or the write did.
-func (s *Sync) askGenerate(ctx context.Context, session uint64, spaceKey, chatKey string, target store.ReplyTarget) (
+// marks every miss waiting behind it in that Space as well (listChatMisses, less those in flight), so no more of the
+// chat's content goes to a server that has just said no; a refusal of the chat (PermissionDenied) then reads the state
+// again, as Get's does (fetchWindowReplies). It reports whether the drain goes on: only when the target ended with
+// options or its mark by itself, not when the guard found the session ended or the chat no longer held in the Space,
+// whose target stays a miss that asking again would only repeat. It fails as the ask or the write did.
+func (s *Sync) askGenerate(ctx context.Context, session uint64, key replyGeneration, target store.ReplyTarget) (
 	next bool, err error,
 ) {
+	chatKey, spaceKey := key.chatKey, key.spaceKey
 	options, sent, asked := s.client.GenerateOptions(ctx, spaceKey, chatKey, target)
 	if !sent && asked != nil {
 		return false, asked
@@ -188,10 +204,14 @@ func (s *Sync) askGenerate(ctx context.Context, session uint64, spaceKey, chatKe
 	stop := asked != nil && connect.CodeOf(asked) != connect.CodeFailedPrecondition
 	var waiting []store.ReplyTarget
 	if stop {
+		held, _, err := s.readHeldState(ctx)
+		if err != nil {
+			return false, errors.Join(asked, err)
+		}
 		generating := <-s.generating
-		inFlight := slices.Clone(generating[chatKey])
+		inFlight := slices.Clone(generating[key])
 		s.generating <- generating
-		if waiting, err = s.listChatMisses(ctx, chatKey, spaceKey, inFlight); err != nil {
+		if waiting, err = s.listChatMisses(ctx, store.NewSpaces(held), key, inFlight); err != nil {
 			return false, errors.Join(asked, err)
 		}
 	}
@@ -214,15 +234,18 @@ func (s *Sync) askGenerate(ctx context.Context, session uint64, spaceKey, chatKe
 	return ended && !stop && err == nil, errors.Join(asked, err)
 }
 
-// listChatMisses lists the misses (store.Store.ListReplyMisses) of the windows a screen observes of the chat keyed
-// chatKey, for the Space keyed spaceKey, each once and none of inFlight: each window's newest first, window after
+// listChatMisses lists the misses (store.Store.ListReplyMisses) of the windows a screen observes of key's chat that
+// show key's Space as spaces finds it, each once and none of inFlight: each window's newest first, window after
 // window.
-func (s *Sync) listChatMisses(ctx context.Context, chatKey, spaceKey string, inFlight []string) (
+func (s *Sync) listChatMisses(ctx context.Context, spaces store.Spaces, key replyGeneration, inFlight []string) (
 	[]store.ReplyTarget, error,
 ) {
 	var misses []store.ReplyTarget
-	for _, w := range s.listObservedWindows(chatKey) {
-		listed, err := s.store.ListReplyMisses(ctx, chatKey, w.anchorKey, w.limit, spaceKey)
+	for _, w := range s.listObservedWindows(key.chatKey) {
+		if spaces.FindViewSpace(w.spaceKey, key.chatKey, time.Now()).Key != key.spaceKey {
+			continue
+		}
+		listed, err := s.store.ListReplyMisses(ctx, key.chatKey, w.anchorKey, w.limit, key.spaceKey)
 		if err != nil {
 			return nil, err
 		}
@@ -255,10 +278,10 @@ func (s *Sync) logGenerateFailure(ctx context.Context, err error) {
 	s.log.WarnContext(ctx, "the options of a flagged message could not be generated", logging.Attr.LogErrClass(err))
 }
 
-// fetchWindowReplies asks our server's SuggestionService.Get about the incoming messages w shows, for All's Space: the
-// first Space holding the chat that the held state shows paid for (store.Spaces.FindAllViewSpace). It asks nothing
-// about a chat no paid Space holds, so an unpaid Space, never paid or lapsed, is never asked about and keeps what the
-// phone holds of it (C153, BI-6). The answer is kept (store.KeepReplies) in writeReplies' guarded write. A refusal of
+// fetchWindowReplies asks our server's SuggestionService.Get about the incoming messages w shows, for the Space it
+// shows (store.Spaces.FindViewSpace): the one it is viewed in, or, for All, the first Space holding the chat that the
+// held state shows paid for. It asks nothing about a chat in a Space the held state shows unpaid, so an unpaid Space,
+// never paid or lapsed, is never asked about and keeps what the phone holds of it (C153, BI-6). The answer is kept (store.KeepReplies) in writeReplies' guarded write. A refusal of
 // the chat (PermissionDenied) reads the state again, which drops only what the new state no longer lists: the held
 // state may be behind the server's, and a refusal alone is no proof of an unassign. Any other failure keeps what the
 // phone holds.
@@ -268,8 +291,8 @@ func (s *Sync) fetchWindowReplies(ctx context.Context, w *replyWindow) error {
 	if err != nil {
 		return err
 	}
-	space, paid := store.NewSpaces(held).FindAllViewSpace(w.chatKey, time.Now())
-	if !paid {
+	space := store.NewSpaces(held).FindViewSpace(w.spaceKey, w.chatKey, time.Now())
+	if !space.Paid {
 		return nil
 	}
 	asked, err := s.store.ListReplyTargets(ctx, w.chatKey, w.anchorKey, w.limit)
