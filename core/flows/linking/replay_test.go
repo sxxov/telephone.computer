@@ -4,6 +4,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -134,56 +135,79 @@ func TestASecondReplayCoreLogsOutTheFirstCoresCompanion(t *testing.T) {
 	recording := recordings.ReadCase(t, "whatsapp", "pairing-history")
 	synctest.Test(t, func(t *testing.T) {
 		data := t.TempDir()
-		var listed []int
-		for run := range 2 {
-			network := whatsapp.New()
-			c := core.New(app.Host{}.Serve(), nil, network)
-			checked := &sink.T{TB: t}
-			replayer, err := account.Install(c, network, recording,
-				player.Reporter{ReportError: checked.Errorf, RegisterCleanup: checked.Cleanup})
-			if err != nil {
-				t.Fatal(err)
-			}
-			if _, err := c.Services.Lifecycle.Start(t.Context(),
-				&corev1.StartRequest{DataDirectory: data}); err != nil {
-				t.Fatal(err)
-			}
-			if _, err := c.Services.Lifecycle.Foreground(t.Context(), &corev1.ForegroundRequest{}); err != nil {
-				t.Fatal(err)
-			}
-			if run == 0 {
-				number := replayer.AnswerKeypad("number")
-				app.LinkByCode(t, c.Services.Account, "Pairing code", strings.TrimPrefix(number, "+"),
-					func(code string) error {
-						if answer := replayer.AnswerKeypad("code " + code); answer != "ok" {
-							t.Errorf("the keypad answered the code the screen showed with %q", answer)
-						}
-						return nil
-					})
-			}
-			// Long enough for the case's history to arrive, or for the second core's reconnect and its logout.
-			time.Sleep(time.Hour)
-			// The checks read the core at rest: whatever the hour woke, a backfill batch among them, has finished or
-			// waits again.
-			synctest.Wait()
-			listed = append(listed, len(app.ReadInbox(t, c.Services.Inbox)))
-			if err := c.Close(); err != nil {
-				t.Error(err)
-			}
-			if reported := checked.End(); len(reported) > 0 {
-				t.Errorf("core %d's player reported %q", run+1, reported)
-			}
+		countDevices := func() int {
 			devices := sqlstore.NewWithWrappedDB(openNetworkFile(t, filepath.Join(data, "networks", "whatsapp.sqlite")), nil)
 			linked, err := devices.GetAllDevices(t.Context())
 			if err != nil {
 				t.Fatal(err)
 			}
-			if want := 1 - run; len(linked) != want {
-				t.Errorf("after core %d the network file holds %d devices; want %d", run+1, len(linked), want)
-			}
+			return len(linked)
 		}
-		if listed[0] == 0 || listed[1] != listed[0] {
-			t.Errorf("the cores listed %v chats; want the first core's chats, still listed by the second", listed)
+
+		first, replayer, stopFirst := startReplayCore(t, recording, data)
+		number := replayer.AnswerKeypad("number")
+		app.LinkByCode(t, first.Services.Account, "Pairing code", strings.TrimPrefix(number, "+"),
+			func(code string) error {
+				if answer := replayer.AnswerKeypad("code " + code); answer != "ok" {
+					t.Errorf("the keypad answered the code the screen showed with %q", answer)
+				}
+				return nil
+			})
+		// Long enough for the case's history to arrive.
+		time.Sleep(time.Hour)
+		// The checks read the core at rest: whatever the hour woke, a backfill batch among them, has finished or waits
+		// again.
+		synctest.Wait()
+		listed := len(app.ReadInbox(t, first.Services.Inbox))
+		if reported := stopFirst(); len(reported) > 0 {
+			t.Errorf("the first core's player reported %q", reported)
+		}
+		if linked := countDevices(); listed == 0 || linked != 1 {
+			t.Fatalf("the first core listed %d chats and left %d devices; want the case's chats and its companion",
+				listed, linked)
+		}
+
+		second, _, stopSecond := startReplayCore(t, recording, data)
+		// Long enough for the second core's reconnect and its logout.
+		time.Sleep(time.Hour)
+		synctest.Wait() // the checks read the core at rest, as above
+		relisted := len(app.ReadInbox(t, second.Services.Inbox))
+		if reported := stopSecond(); len(reported) > 0 {
+			t.Errorf("the second core's player reported %q", reported)
+		}
+		if linked := countDevices(); linked != 0 {
+			t.Errorf("after the second core the network file holds %d devices; want none", linked)
+		}
+		if relisted != listed {
+			t.Errorf("the second core listed %d chats; want the first core's %d", relisted, listed)
 		}
 	})
+}
+
+// startReplayCore starts a replay core of recording over data, in the foreground, as a replay build's app does. Its
+// stop closes the core, then the account's player, once, and returns what the player reported. The test's cleanup
+// stops it too, so a test that fails partway leaves no core running.
+func startReplayCore(t *testing.T, recording []byte, data string) (*core.Core, *account.Account, func() []string) {
+	network := whatsapp.New()
+	c := core.New(app.Host{}.Serve(), nil, network)
+	checked := &sink.T{TB: t}
+	replayer, err := account.Install(c, network, recording,
+		player.Reporter{ReportError: checked.Errorf, RegisterCleanup: checked.Cleanup})
+	if err != nil {
+		t.Fatal(err)
+	}
+	stop := sync.OnceValue(func() []string {
+		if err := c.Close(); err != nil {
+			t.Error(err)
+		}
+		return checked.End()
+	})
+	t.Cleanup(func() { stop() })
+	if _, err := c.Services.Lifecycle.Start(t.Context(), &corev1.StartRequest{DataDirectory: data}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.Services.Lifecycle.Foreground(t.Context(), &corev1.ForegroundRequest{}); err != nil {
+		t.Fatal(err)
+	}
+	return c, replayer, stop
 }
