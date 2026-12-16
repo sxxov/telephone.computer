@@ -3,9 +3,10 @@ import Foundation
 /// Keypad is the replay account's phone keypad (core/replay/account), on the Simulator's loopback, which is this Mac's:
 /// a journey asks it one line and reads its one answer line, as a person asks the phone its number or types on it the
 /// code the app shows. The journey task gives the runner the port (mise.toml's JOURNEY_KEYPAD_PORT) as
-/// TEST_RUNNER_JOURNEY_KEYPAD_PORT, which the runner reads without its prefix, so no journey spells it.
+/// TEST_RUNNER_JOURNEY_KEYPAD_PORT, which the runner reads without its prefix, so no journey spells it. The keypad's
+/// words and line bound are core/replay/account/keypad.go's: a journey cannot import Go, so these copy them.
 struct Keypad {
-    /// A keypad answer is a number or a word, far shorter than this.
+    /// A keypad answer is a number or a word, far shorter than this: keypad.go's maxLine.
     private static let maxAnswer = 64
 
     private let port: Int

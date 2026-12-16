@@ -7,7 +7,8 @@ import java.net.Socket
 // Keypad is the replay account's phone keypad (core/replay/account), on the device's own loopback, where the app's
 // replay build listens: a journey asks it one line and reads its one answer line, as a person asks the phone its number
 // or types on it the code the app shows. The journey task passes the port (mise.toml's JOURNEY_KEYPAD_PORT) as
-// -e keypadPort, so no journey spells it.
+// -e keypadPort, so no journey spells it. The keypad's words are core/replay/account/keypad.go's: these copy them,
+// since a journey cannot import Go.
 class Keypad {
     private val port =
         checkNotNull(InstrumentationRegistry.getArguments().getString("keypadPort")?.toIntOrNull()) {
