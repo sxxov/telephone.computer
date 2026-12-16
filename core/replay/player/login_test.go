@@ -185,6 +185,35 @@ func TestNoLoginIsAwaitedOnASocketAWriteFoundClosed(t *testing.T) {
 	})
 }
 
+// A socket is listed from its accept, but names its companion, and has its transport, only once the companion has
+// logged in. A device still pairing names none, so asking for the empty JID's login finds no login there, as for any
+// companion that has none.
+func TestAPairingSocketIsNoLogin(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		server, err := New(Reporter{ReportError: t.Errorf, RegisterCleanup: t.Cleanup}, t.TempDir())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := server.AddPhone("15550000001"); err != nil {
+			t.Fatal(err)
+		}
+		client, err := server.OpenUnlinkedDevice()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := client.Connect(); err != nil {
+			t.Fatal(err)
+		}
+		synctest.Wait()
+		receipt := &events.Receipt{MessageIDs: []string{"3EB0000000000001"}}
+		if err := server.ServeReceipt(types.EmptyJID, receipt); !errors.Is(err, ErrNoLogin) {
+			t.Errorf("serving the empty JID while a device pairs ended with %v; want %v", err, ErrNoLogin)
+		}
+		client.Disconnect()
+	})
+}
+
 // linkHeldDevice links a device whose sockets to server hold the server's writes from the from'th on until release
 // closes.
 func linkHeldDevice(t *testing.T, server *Server, from int, release <-chan struct{}) *whatsmeow.Client {

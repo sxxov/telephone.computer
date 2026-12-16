@@ -35,9 +35,10 @@ func (s *Server) findLoginLocked(to types.JID) *session {
 	return nil
 }
 
-// isLoginOpenLocked reports whether login's socket is still listed, the player has not closed it and no write has
-// found it closed; s.mu is held.
+// isLoginOpenLocked reports whether login's socket is still listed, logged in, has not been closed by the player and
+// has had no write find it closed; s.mu is held. A socket is listed from its accept, but has its transport only once
+// its companion has logged in: a device still pairing has none.
 func (s *Server) isLoginOpenLocked(login Login) bool {
 	_, listed := s.sessions[login.open]
-	return listed && !login.open.closed && !login.open.transport.lost.Load()
+	return listed && login.open.transport != nil && !login.open.closed && !login.open.transport.lost.Load()
 }
