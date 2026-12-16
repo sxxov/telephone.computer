@@ -3,6 +3,9 @@ package store
 import (
 	"slices"
 	"testing"
+	"time"
+
+	"google.golang.org/protobuf/types/known/timestamppb"
 
 	coredb "telephone.computer/core/store/gen"
 	apiv1 "telephone.computer/shared/gen/api/v1"
@@ -101,5 +104,72 @@ func TestNothingIsHeldBeforeTheStateIsFirstRead(t *testing.T) {
 	})
 	if err != nil {
 		t.Fatal(err)
+	}
+}
+
+// All's Space is the first Space holding the chat that the state shows paid when asked: one never paid, or past its
+// paid period's end, is passed over, and a chat whose Spaces are all unpaid has none.
+func TestAllsSpaceIsTheFirstPaidSpaceHoldingTheChat(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 12, 16, 12, 0, 0, 0, time.UTC)
+	ended := &apiv1.Entitlement{Until: timestamppb.New(now.Add(-time.Second))}
+	running := &apiv1.Entitlement{Until: timestamppb.New(now.Add(time.Hour))}
+	spaces := NewSpaces(&apiv1.GetStateResponse{Spaces: []*apiv1.Space{
+		{Id: "never", Chats: []string{"chat-a", "chat-b", "chat-c"}},
+		{Id: "lapsed", Entitlement: ended, Chats: []string{"chat-a", "chat-c"}},
+		{Id: "running", Entitlement: running, Chats: []string{"chat-a"}},
+		{Id: "endless", Entitlement: &apiv1.Entitlement{}, SelectAll: true},
+	}})
+	for name, tc := range map[string]struct {
+		chat string
+		want string // "" for none
+	}{
+		"the first paid of several": {chat: "chat-a", want: "running"},
+		"a paid Select All":         {chat: "chat-b", want: "endless"},
+		"a chat no Space names":     {chat: "chat-z", want: "endless"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			got, paid := spaces.FindAllSpace(tc.chat, now)
+			if got.Key != tc.want || !paid {
+				t.Errorf("All's Space: got %q (%t), want %q", got.Key, paid, tc.want)
+			}
+		})
+	}
+	unpaid := NewSpaces(&apiv1.GetStateResponse{Spaces: []*apiv1.Space{
+		{Id: "never", Chats: []string{"chat-a"}},
+		{Id: "lapsed", Entitlement: ended, Chats: []string{"chat-a"}},
+	}})
+	if got, paid := unpaid.FindAllSpace("chat-a", now); paid {
+		t.Errorf("a chat whose Spaces are all unpaid has All's Space %q; want none", got.Key)
+	}
+	if got, paid := (Spaces{}).FindAllSpace("chat-a", now); paid {
+		t.Errorf("before the state is first read, All's Space is %q; want none", got.Key)
+	}
+}
+
+// A Space holds a chat it names or covers under Select All, paid or not; a Space the state does not name holds none.
+func TestASpaceHoldsTheChatsItNamesPaidOrNot(t *testing.T) {
+	t.Parallel()
+	spaces := NewSpaces(&apiv1.GetStateResponse{Spaces: []*apiv1.Space{
+		{Id: "unpaid", Chats: []string{"chat-a"}},
+		{Id: "all", Entitlement: &apiv1.Entitlement{}, SelectAll: true},
+	}})
+	for name, tc := range map[string]struct {
+		space, chat string
+		want        bool
+	}{
+		"named by an unpaid Space":      {space: "unpaid", chat: "chat-a", want: true},
+		"not named by it":               {space: "unpaid", chat: "chat-b"},
+		"covered by Select All":         {space: "all", chat: "chat-b", want: true},
+		"in a Space the state lacks":    {space: "gone", chat: "chat-a"},
+		"an empty key in a named Space": {space: "unpaid", chat: ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			if got := spaces.HoldsChat(tc.space, tc.chat); got != tc.want {
+				t.Errorf("HoldsChat(%q, %q) = %t, want %t", tc.space, tc.chat, got, tc.want)
+			}
+		})
 	}
 }
