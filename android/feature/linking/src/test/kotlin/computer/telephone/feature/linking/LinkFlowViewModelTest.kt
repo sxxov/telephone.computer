@@ -110,6 +110,13 @@ class LinkFlowViewModelTest {
     }
 
     @Test
+    fun aFailedLinkPrintsNoConnectorMessage() {
+        val state = LinkFlowState(stage = LinkStage.Ended(LinkEnding.Failed("no account for +60123456789")))
+
+        assertFalse(state.toString().contains("+60123456789"))
+    }
+
+    @Test
     fun getANewCodeStartsAgainAndSendsWhatWasTyped() =
         runTest {
             val submitted = mutableListOf<SubmitLinkStepRequest>()

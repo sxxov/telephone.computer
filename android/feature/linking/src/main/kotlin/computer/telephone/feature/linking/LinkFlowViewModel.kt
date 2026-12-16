@@ -53,7 +53,10 @@ sealed interface LinkEnding {
     // The network or its connector gave up, with its message.
     data class Failed(
         val message: String,
-    ) : LinkEnding
+    ) : LinkEnding {
+        // The connector's message can name the account, so it prints as the core's own Failed does.
+        override fun toString(): String = "Failed(message=[redacted])"
+    }
 
     // The core ended the link with no last step: another start of the same flow took its place.
     data object Stopped : LinkEnding
