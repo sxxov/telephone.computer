@@ -66,7 +66,7 @@ enum class AvatarSize(
     // Leading a plain list row: a contact, a member.
     List(Tokens.Size.avatarList),
 
-    // In a bar: the person's own, beside the Chats title.
+    // In a bar: the person's own beside the Chats title, and a chat's beside its name in the conversation.
     Bar(Tokens.Size.avatarBar),
 
     // Heading a profile.

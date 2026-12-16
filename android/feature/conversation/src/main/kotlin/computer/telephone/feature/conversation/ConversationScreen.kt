@@ -1,6 +1,8 @@
 package computer.telephone.feature.conversation
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -17,6 +19,7 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -31,6 +34,8 @@ import computer.telephone.core.client.ChatRow
 import computer.telephone.core.client.HistorySync
 import computer.telephone.core.client.MessageStatus
 import computer.telephone.core.client.RunPosition
+import computer.telephone.design.system.Avatar
+import computer.telephone.design.system.AvatarSize
 import computer.telephone.design.system.Composer
 import computer.telephone.design.system.ConversationColumn
 import computer.telephone.design.system.EmptyState
@@ -92,7 +97,7 @@ fun ConversationScreen(
         containerColor = colors.surfaceConversationCanvas,
         topBar = {
             TopAppBar(
-                title = { if (chat != null) Text(chat.title) },
+                title = { if (chat != null) BarTitle(chat) },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = colors.surfaceBarConversation),
             )
         },
@@ -119,6 +124,19 @@ fun ConversationScreen(
                     .imePadding(),
         )
         if (state.failed) EmptyState(Symbols.error, stringResource(R.string.conversation_stopped))
+    }
+}
+
+// BarTitle is the chat's letter avatar and its name. The bar's trailing side is the history ring's: both features draw
+// there.
+@Composable
+private fun BarTitle(chat: ChatRow) {
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(Tokens.Layout.rowLeadingGap),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Avatar(chat.initials, AvatarSize.Bar)
+        Text(chat.title)
     }
 }
 
