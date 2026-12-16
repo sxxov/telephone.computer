@@ -23,8 +23,8 @@ public protocol BackgroundTime {
     func beginTask(expiring expire: @escaping @MainActor @Sendable () -> Void) -> UIBackgroundTaskIdentifier
     /// Ends a background task, so the OS may suspend the app once none is running.
     func endTask(_ task: UIBackgroundTaskIdentifier)
-    /// The background time left, as UIApplication's backgroundTimeRemaining gives it: the largest finite value while
-    /// the app is on screen.
+    /// The background time left, as UIApplication's backgroundTimeRemaining gives it: the largest finite value until
+    /// the OS states the app's background time: on screen, and for a moment after the app leaves it.
     var timeRemaining: TimeInterval { get }
 }
 
@@ -214,7 +214,8 @@ public final class LifecycleAdaptor {
     }
 
     // readBackgroundDeadline returns the deadline the OS states for a Background: now plus the background time left,
-    // while that is finite. On screen UIKit gives the largest finite value instead, which states none.
+    // while that is finite. Until the OS has stated the background time, on screen and as the app leaves, UIKit gives
+    // the largest finite value, which states none.
     private func readBackgroundDeadline() -> Date? {
         let remaining = backgroundTime.timeRemaining
         guard remaining < .greatestFiniteMagnitude else { return nil }

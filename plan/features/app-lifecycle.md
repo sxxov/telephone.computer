@@ -47,7 +47,8 @@ As built today, by layer, then what this file commits to.
   resets every connection if one fails.
 - `Background` stops the foreground loops, keeps the connections for `backgroundGrace` (30 s) ending
   `deadlineMargin` (1 s) before the request's deadline, then disconnects. A missing deadline reads as `stopBound`
-  (7 s, V2-207) after the call is received, so Android's grace is 6 s and the connections close before the
+  (7 s, V2-207) after the call is received, so a grace with no deadline is 6 s: always on Android, and on iOS
+  for a `Background` handed over as the app leaves (slice 3's ruling) and the connections close before the
   freezer's 10 s whenever the `Background` gets the turn in time (What is wrong, ruled).
 - Which accounts are connected is one bool today, `connected`, that only `Foreground` and a refresh set, so an
   account a link connected while it was false is missed: `Background` leaves it connected and the next `Foreground`
@@ -138,7 +139,11 @@ has `allowBackup="false"` and both backup rule files, held by `BackupRulesTest`.
      hand-off would disconnect a visible app.
   3. Everything waits for `Start`'s answer.
   4. iOS: `Background`'s deadline is now plus `backgroundTimeRemaining` while that is finite, and none otherwise
-     (slice 2). The background task ends after the answer. Its expiration handler ends it, and from `notifications`'
+     (slice 2). The adaptor reads it as it hands `Background` over, when the core starts to count. iOS states no
+     time at the move to the background (the Simulator, iOS 27.0, read none at the phase and 9 ms later), so a
+     `Background` handed over at its event goes without one and the core bounds it by `stopBound`, as on
+     Android. One handed over later carries the time iOS has stated by then. The background task ends after the
+     answer. Its expiration handler ends it, and from `notifications`'
      two-process design also releases the connection lock first (that ruling's (b)): the handler stays one named
      method for that. Android: ON_STOP's `Background` carries no deadline; the core bounds it by `stopBound` (7 s,
      slice 5), so a return within 6 s keeps the connections and a later one reconnects.
@@ -580,8 +585,13 @@ has `allowBackup="false"` and both backup rule files, held by `BackupRulesTest`.
     gives, and a return after 6 s reconnects. The choices, each the chief architect's: (a) accept no deadline at the
     event on iOS, as on Android, and reword rule 4; (b) hand `Background` over when the time becomes finite, which
     needs a wait or a second signal the OS does not state, and widens the window a `Foreground` must close; (c) a
-    core constant for iOS's stated time, which rule 4 and §5.6 forbid. Until ruled, the adaptor stays as rule 4
-    says, and its test passes the value through either way.
+    core constant for iOS's stated time, which rule 4 and §5.6 forbid. Ruled (chief architect, 2026-12-16): (a)
+    in words; the adaptor stays as built. Reading at hand-off is when the core starts to count, and it is the
+    only read that tells the core iOS's limit when a `Background` waits behind `Start` or a `Foreground`. (b)
+    needs a wait chosen in Swift. (c) needs the core to branch on the OS and a number measured on a device, so
+    it waits for the owner's answer below. Slice 8 logs `backgroundTimeRemaining` at `.background` on the
+    owner's iPhone. It also times the expiration handler against `deadlineMargin` for any finite deadline.
+    Owner asked 2026-12-16 whether the iPhone keeps the Outcome's 30 s.
   - (1) Rule 2's test is the back-to-back shape slice 6 asked for: the in-flight call's answer and the `Foreground`
     event in one main-actor turn, then the hand-off order. A test cannot land a `Foreground` between the adaptor's
     check and its hand-off any more: both run in one synchronous method, so it asserts what the probe asserted, each
@@ -600,9 +610,9 @@ has `allowBackup="false"` and both backup rule files, held by `BackupRulesTest`.
 ## Slices
 
 No recipe covers an app shell or a platform adaptor yet (V3-07). Where a slice names none, the RFC section it cites is
-the recipe, as AGENTS.md says; tests follow `add-test`. Built: 1, 2, 4, 5, 7 and 9. Build order from here: 6, 12
-and 13, which share no file, then 14; 10 after 12 and `linking` slice 7; 3 waits on its Chief architect line (What
-is wrong); 8 and 11 wait as each says. Numbers are names other files cite, so they never change; a new slice takes the next.
+the recipe, as AGENTS.md says; tests follow `add-test`. Built: 1, 2, 3, 4, 5, 7 and 9. Build order from here: 6,
+12 and 13, which share no file, then 14; 10 after 12 and `linking` slice 7; 8 and 11 wait as each says. Numbers are
+names other files cite, so they never change; a new slice takes the next.
 
 1. **iOS: the app starts the core and opens on Chats** (V3-01, rewritten). ios-engineer, risk high (the
    keychain host and the data directory's protection are custody; the security engineer reviews).
@@ -630,7 +640,7 @@ is wrong); 8 and 11 wait as each says. Numbers are names other files cite, so th
    - Must not change: the wire, `WakeRequest` (`background-catch-up` slice 1's), any lifecycle behaviour.
 3. **iOS: the lifecycle adaptor** (V2-196). ios-engineer, Opus, risk high (it orders the calls that open and close
    every connection). Needs slices 1, 2 and 7 (built), and the Chief architect line on Swift submission (What is
-   wrong) and the codegen ticket it rules. Blocked until then; it copies slice 6 if that lands first.
+   wrong) and the codegen ticket it rules.
    - Files: `ios/Packages/Platform/LifecycleAdaptor.swift` and its test; `ios/App/TelephoneApp.swift` (scene phase,
      `beginBackgroundTask`, `NWPathMonitor` feeding the adaptor; slice 1's direct calls move in).
    - Done: Swift Testing with the generated lifecycle fake, whose closures suspend until the test releases them,

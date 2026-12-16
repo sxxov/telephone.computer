@@ -166,7 +166,7 @@ struct LifecycleAdaptorTests {
     }
 
     /// The background time left, and the deadline it states: none while UIKit gives the largest finite value, as it
-    /// does on screen, or infinity.
+    /// does until the OS states the time, on screen and as the app leaves, or infinity.
     nonisolated private static let deadlines: [(TimeInterval, Date?)] = [
         (25, LifecycleRig.now.addingTimeInterval(25)), (.greatestFiniteMagnitude, nil), (.infinity, nil),
     ]
