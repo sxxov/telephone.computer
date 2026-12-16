@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"telephone.computer/tools/internal/agp"
 	"telephone.computer/tools/internal/findings"
 	"telephone.computer/tools/internal/fixture"
 	"telephone.computer/tools/internal/mise"
@@ -32,21 +33,19 @@ var journeyTasks = []string{"dev:ios-journey", "dev:android-journey"}
 // makes the read one the lint refuses, so a renamed flag fails closed.
 var readerFlags = []string{devFlag, journeyFlag, "verbose", "yes"}
 
-// buildConfigs is where the Android app's variants' generated BuildConfig.java lie, a folder each by variant, under the
-// package of the app's namespace (android/app/build.gradle.kts).
-const buildConfigs = "android/app/build/generated/source/buildConfig/%s/computer/telephone/app/BuildConfig.java"
+// appModule is the Android app's module, and appNamespace its namespace's package as a path (android/app/build.gradle.kts),
+// under which AGP generates each variant's BuildConfig.java (tools/internal/agp).
+const (
+	appModule    = "android/app"
+	appNamespace = "computer/telephone/app"
+)
 
 // serverVariable is the variable a task gives an app build its server by: [env]'s, or a dev task's env table's.
 const serverVariable = "TELEPHONE_SERVER"
 
-// apks is where the Android app's variants' APKs lie, as assemble<Variant> writes them, and apkPath matches one.
-const apks = "android/app/build/outputs/apk/%s/app-%s.apk"
-
-var apkPath = regexp.MustCompile(`^android/app/build/outputs/apk/([a-z]\w*)/app-([a-z]\w*)\.apk$`)
-
 // appTasks are the Gradle tasks that build the Android app, each capturing the variant it builds: in the app's project,
 // with or without the leading colon, or, unqualified, in every project, the app's included. apk says it writes the
-// variant's APK (apks). One that captures no variant builds every variant.
+// variant's APK (agp.FormatAPK). One that captures no variant builds every variant.
 var appTasks = []struct {
 	task *regexp.Regexp
 	apk  bool
@@ -136,7 +135,7 @@ func deleteSteps(args []string) []appStep {
 	return steps
 }
 
-// parseADBSteps returns what adb does with args to the Android app: installs each variant's APK (apks) it names after
+// parseADBSteps returns what adb does with args to the Android app: installs each variant's APK (agp) it names after
 // an install word (adbInstalls), as a build of that variant. Any other file it installs is a problem: no read names its
 // product.
 func parseADBSteps(args []string) ([]appStep, string) {
@@ -149,12 +148,12 @@ func parseADBSteps(args []string) ([]appStep, string) {
 		if strings.HasPrefix(arg, "-") {
 			continue
 		}
-		m := apkPath.FindStringSubmatch(arg)
-		if m == nil || m[1] != m[2] {
+		module, variant, ok := agp.ParseAPK(arg)
+		if !ok || module != appModule {
 			return nil, "installs " + arg + " with adb, which is no variant's APK of the app: install " +
-				fmt.Sprintf(apks, "<variant>", "<variant>") + ", which tools/cmd/product reads the BuildConfig of"
+				agp.FormatAPK(appModule, "<variant>") + ", which tools/cmd/product reads the BuildConfig of"
 		}
-		steps = append(steps, appStep{product: buildConfig(m[1]), apk: arg, builds: true, installs: true})
+		steps = append(steps, appStep{product: buildConfig(variant), apk: arg, builds: true, installs: true})
 	}
 	return steps, ""
 }
@@ -247,13 +246,12 @@ func parseGradleSteps(args []string) ([]appStep, string) {
 
 // buildConfig is the generated BuildConfig.java of the variant a Gradle task spells as variant, as Debug for debug.
 func buildConfig(variant string) string {
-	return fmt.Sprintf(buildConfigs, strings.ToLower(variant[:1])+variant[1:])
+	return agp.FormatBuildConfig(appModule, appNamespace, strings.ToLower(variant[:1])+variant[1:])
 }
 
-// formatAPK returns the APK of the variant a Gradle task spells as variant (apks).
+// formatAPK returns the APK of the variant a Gradle task spells as variant (agp.FormatAPK).
 func formatAPK(variant string) string {
-	variant = strings.ToLower(variant[:1]) + variant[1:]
-	return fmt.Sprintf(apks, variant, variant)
+	return agp.FormatAPK(appModule, strings.ToLower(variant[:1])+variant[1:])
 }
 
 // joinerPattern is what joins two commands in a run line: && runs the next only if the last succeeded, and ||, ;, | and

@@ -18,7 +18,7 @@ func buildField(server string) string {
 }
 
 // variantConfig and variantAPK are a debug variant's BuildConfig.java and APK under a fixture's root, where AGP writes
-// them (findAPK).
+// them (agp).
 const (
 	variantConfig = "app/build/generated/source/buildConfig/debug/computer/telephone/app/BuildConfig.java"
 	variantAPK    = "app/build/outputs/apk/debug/app-debug.apk"

@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"telephone.computer/tools/internal/agp"
 )
 
 // makeMachO returns a thin 64-bit Mach-O's first bytes, as a built app's binaries start, then what it holds.
@@ -125,7 +127,7 @@ func TestAProductWithNoBinariesIsAnError(t *testing.T) {
 		t.Fatal(err)
 	}
 	config := writeVariant(t, t.TempDir(), nil)
-	apk, err := findAPK(config)
+	apk, err := agp.FindAPK(config)
 	if err != nil {
 		t.Fatal(err)
 	}

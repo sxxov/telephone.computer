@@ -195,6 +195,7 @@ golangci # golangci-lint, the Go linter, whose config tools/lint/golangci holds 
 whatsapp # the network
 libsignal # Signal's protocol library, whose logger core/networks/whatsapp/libsignal routes
 sqlc # the generator that types Go from SQL, whose config tools/internal/sqlc reads
+agp # the Android Gradle Plugin, whose layout of a variant's files tools/internal/agp holds
 
 # Words that run two together in English but are one in their trade, as the tools they name use them.
 codegen # code generation, as go generate and protoc plugins call it

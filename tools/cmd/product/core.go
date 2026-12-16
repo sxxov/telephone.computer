@@ -12,6 +12,8 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+
+	"telephone.computer/tools/internal/agp"
 )
 
 // The marks a bound core leaves in its binary: Go keeps each function's name, its package's import path first, in the
@@ -34,13 +36,13 @@ type core struct {
 // readCore reads which core the app build whose server product lies at path links, from the binaries it ships: every
 // Mach-O in an iOS app's folder, the one its Info.plist lies in, the app's, its debug library's and each extension's
 // alike; and every native library in an Android variant's APK, the one its build writes for the variant whose
-// BuildConfig.java path names (findAPK). An error is a build whose binaries it cannot read.
+// BuildConfig.java path names (agp.FindAPK). An error is a build whose binaries it cannot read.
 func readCore(path string) (core, error) {
 	switch filepath.Base(path) {
 	case plist:
 		return readAppCore(filepath.Dir(path))
 	case buildConfig:
-		apk, err := findAPK(path)
+		apk, err := agp.FindAPK(path)
 		if err != nil {
 			return core{}, err
 		}
@@ -143,19 +145,6 @@ func readLibraryCore(file *zip.File) (c core, err error) {
 	}
 	defer func() { err = errors.Join(err, library.Close()) }()
 	return scanMarks(library)
-}
-
-// findAPK returns the APK the Android build that generated the BuildConfig.java at path writes: AGP generates a
-// variant's under <module>/build/generated/source/buildConfig/<variant>/ and writes its APK as
-// <module>/build/outputs/apk/<variant>/<module>-<variant>.apk.
-func findAPK(path string) (string, error) {
-	module, rest, ok := strings.Cut(filepath.ToSlash(path), "/build/generated/source/buildConfig/")
-	variant, _, _ := strings.Cut(rest, "/")
-	if !ok || variant == "" {
-		return "", fmt.Errorf("%s lies in no module's generated buildConfig folder, so no APK is known for it", path)
-	}
-	return filepath.FromSlash(fmt.Sprintf("%s/build/outputs/apk/%s/%s-%s.apk", module, variant, filepath.Base(module),
-		variant)), nil
 }
 
 // scanChunk is how much of a binary scanMarks holds at once.
