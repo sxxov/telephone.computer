@@ -137,8 +137,15 @@ reads the server's `funded` from it. Nothing on the phone reads the assignments 
   - Nothing draws the network badge.
 
 **Android.**
-- `ChatsScreen` (`android/feature/chats`) is a `Scaffold` with an empty `LazyColumn`, and has no view model.
-- `ChatListRow.kt` in `android/designsystem` matches iOS's row, with the same two gaps.
+- `ChatsScreen` (`android/feature/chats`) is the list reference module (V3-04): a `LargeTopAppBar` "Chats" that
+  collapses as the list scrolls, over one `LazyColumn` on `surfaceContainerLowest` with `radius.sheet` top corners
+  (CH-14), of `ChatListRow`s keyed by chat with `animateItem`. `ChatsViewModel` holds a `StateFlow` over
+  `observeInbox(ALL)` with one page's `limit`. Each row's time is `formatLastActivity` (`FormatDay.kt`) from
+  `rememberNow` (`Now.kt`), which reads the clock again on the date, time and zone broadcasts. The list's one scroll
+  writer asks for its first visible index and offset again whenever the rows change (`requestScrollToItem`), since a
+  keyed list would otherwise keep the first visible row and hide a move to the top: 22 (e). It leaves a fling alone.
+  `ChatsScreenTest` shows both moves; previews (`ChatsScreen*Preview`) pin now, the zone and the locale.
+- `ChatListRow.kt` in `android/designsystem` matches iOS's row, with the same gap.
 
 **The design this file commits to.**
 - **The core decides everything a row shows** (order, counts, muted, the preview's kind). The apps format only `time`,
