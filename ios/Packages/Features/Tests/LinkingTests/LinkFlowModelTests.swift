@@ -54,7 +54,7 @@ import Testing
         await model.submit()
 
         let sent = SubmitLinkStepRequest(
-            linkKey: "link", stepKey: "phone#1", inputs: [LinkInput(id: "phone_number", value: "+60123456789")])
+            linkKey: "link", stepKey: "phone#1", inputs: [LinkInput(id: "phone_number", value: "+6012-345 6789")])
         #expect(submitted.all == [sent])
         #expect(model.stage == .asking(Self.phoneStep))
     }
@@ -88,6 +88,14 @@ import Testing
         model.dialCodes["phone_number"] = ""
 
         #expect(model.readValue(of: field) == "+60123456789")
+    }
+
+    @Test func aNumberInInternationalFormatSendsAsTyped() {
+        let model = LinkFlowModel(core: Self.makeCore(steps: []), flowKey: "whatsapp/phone")
+        let field = LinkField(id: "phone_number", type: .phoneNumber, name: "Phone number")
+        model.typed["phone_number"] = "+60 12-345 6789"
+
+        #expect(model.readValue(of: field) == "+60 12-345 6789")
     }
 
     @Test func startAgainFillsInWhatWasTypedAndWaitsForContinue() async {

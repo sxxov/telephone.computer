@@ -74,12 +74,13 @@ data class LinkFlowState(
     // The network's name, as its connector gives it, or empty until LinkFlows has answered.
     val network: String get() = flow?.networkName.orEmpty()
 
-    // The value a field sends: a phone field's dial code before its digits.
+    // The value a field sends. A phone number in international format goes as typed, and any other after its dial
+    // code, the default once the code is emptied. The core cleans and checks the number and puts what is wrong on the
+    // field, so nothing here drops a character the person typed.
     fun readValue(field: LinkField): String {
         val value = typed[field.id].orEmpty()
-        if (field.type != LinkFieldType.PHONE_NUMBER) return value
-        val code = readDialCode(field).filter { it.isDigit() }
-        return (if (code.isEmpty()) DEFAULT_DIAL_CODE else "+$code") + value.filter { it.isDigit() }
+        if (field.type != LinkFieldType.PHONE_NUMBER || value.startsWith("+")) return value
+        return readDialCode(field).ifEmpty { DEFAULT_DIAL_CODE } + value
     }
 
     // A phone field's dial code, Malaysia's until the person changes it (CN-1).

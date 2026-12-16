@@ -88,10 +88,17 @@ class LinkFlowViewModelTest {
 
             model.submit()
 
-            val sent = SubmitLinkStepRequest("link", "phone#1", listOf(LinkInput("phone_number", "+60123456789")))
+            val sent = SubmitLinkStepRequest("link", "phone#1", listOf(LinkInput("phone_number", "+6012-345 6789")))
             assertEquals(listOf(sent), submitted)
             assertEquals(LinkStage.Asking(phoneStep), model.state.value.stage)
         }
+
+    @Test
+    fun aNumberInInternationalFormatSendsAsTyped() {
+        val state = LinkFlowState(typed = mapOf("phone_number" to "+60 12-345 6789"))
+
+        assertEquals("+60 12-345 6789", state.readValue(phoneField))
+    }
 
     @Test
     fun getANewCodeStartsAgainAndSendsWhatWasTyped() =
