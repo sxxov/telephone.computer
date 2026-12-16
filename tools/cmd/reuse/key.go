@@ -42,7 +42,7 @@ var (
 // holds them too. A task with no sources, or a glob that matches nothing, has no key: its list is wrong, and the run
 // must not stand on it.
 func (j Job) hashKey(args []string, base string) (string, error) {
-	globs, err := resolveOwnSources(j.Task, j.Root)
+	globs, err := resolveKeySources(j.Task, j.Root)
 	if err != nil {
 		return "", err
 	}
@@ -56,19 +56,19 @@ func (j Job) hashPartKey(args []string, base string, part Part) (string, error) 
 	if part.Unkeyed != nil {
 		return "", part.Unkeyed
 	}
-	shared, err := resolveOwnSources(j.Task, j.Root)
+	shared, err := resolveKeySources(j.Task, j.Root)
 	if err != nil {
 		return "", err
 	}
-	own, err := resolveOwnSources(part.Task, j.Root)
+	own, err := resolveKeySources(part.Task, j.Root)
 	if err != nil {
 		return "", err
 	}
 	return j.hashInputs(slices.Concat(shared, own), args, base, slices.Concat([]string{part.Task.Name}, part.Args))
 }
 
-// resolveOwnSources returns task's sources from root, or why it has none to key by.
-func resolveOwnSources(task mise.Task, root string) ([]string, error) {
+// resolveKeySources returns task's sources from root, or why it has none to key by.
+func resolveKeySources(task mise.Task, root string) ([]string, error) {
 	globs, err := mise.ResolveSources(task, root)
 	if err != nil {
 		return nil, err

@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -85,8 +86,25 @@ func TestARunTestsOnlyThePartsThatMissed(t *testing.T) {
 	}
 }
 
+// A part's pass answers in every worktree with the same files, though each run line names its own folder.
+func TestAPartsPassAnswersInEveryWorktree(t *testing.T) {
+	store := makeStore(t)
+	var ran []fixture.RunnerCall
+	for range 2 {
+		job := makePartsJob(t, makePartsRepo(t), store, &ran)
+		args := slices.Concat(partCommand, []string{"-derivedDataPath", filepath.Join(job.Root, ".build/x")})
+		if code := job.RunReusing(t.Context(), args, Options{}); code != 0 {
+			t.Fatalf("exit %d", code)
+		}
+	}
+	if len(ran) != 1 {
+		t.Errorf("ran %d times; want once, the second worktree reusing the first's passes", len(ran))
+	}
+}
+
 // A failed run records no part, though some of its parts may have passed: it cannot say which one failed. And a part
-// whose files changed while the run ran records nothing, while the others record their passes.
+// whose files changed while the run ran records nothing, not even for the files it started from, while the others
+// record their passes.
 func TestOnlyAPassedRunRecordsItsUnchangedParts(t *testing.T) {
 	repo := makePartsRepo(t)
 	var ran []fixture.RunnerCall
@@ -106,6 +124,7 @@ func TestOnlyAPassedRunRecordsItsUnchangedParts(t *testing.T) {
 	if code := job.RunReusing(t.Context(), partCommand, Options{}); code != 0 {
 		t.Fatalf("exit %d", code)
 	}
+	repo.RunGit("checkout", "--", "b/b.swift")
 	job.Run = fake
 	if code := job.RunReusing(t.Context(), partCommand, Options{}); code != 0 {
 		t.Fatalf("exit %d", code)
@@ -116,7 +135,8 @@ func TestOnlyAPassedRunRecordsItsUnchangedParts(t *testing.T) {
 		"-only-testing:b",
 	}
 	if got := listPartArgs(t, ran); !slices.Equal(got, want) {
-		t.Errorf("runs added %q; want %q: all again after the failure, then b alone, edited mid-run", got, want)
+		t.Errorf("runs added %q; want %q: all again after the failure, then b alone, its files back as the run "+
+			"edited mid-run started from", got, want)
 	}
 }
 

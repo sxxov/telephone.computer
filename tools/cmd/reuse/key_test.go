@@ -140,6 +140,10 @@ func TestAPartsKeyHoldsItsOwnInputs(t *testing.T) {
 		"its arguments":           func() func() { return replaceValue(&job.Parts[0].Args, []string{"-only-testing:z"}) },
 		"its name":                func() func() { return replaceValue(&job.Parts[0].Task.Name, "x:z") },
 		"the command":             func() func() { return replaceValue(&partCommand[3], "Other") },
+		"an untracked file":       func() func() { return writeFile(t, repo.Dir, "a/new.swift", "n\n") },
+		"a deleted file":          func() func() { return removeFile(t, repo.Dir, "a/a.swift") },
+		"an executable bit":       func() func() { return changeFileMode(t, repo.Dir, "a/a.swift", 0o755) },
+		"a keyed variable":        func() func() { return replaceValue(&job.Env, []string{"GOFLAGS=-tags=y"}) },
 	} {
 		undo := change()
 		if key() == start {
