@@ -892,6 +892,24 @@ func (q *Queries) HoldsMessage(ctx context.Context, arg HoldsMessageParams) (boo
 	return exists, err
 }
 
+const holdsShownMessage = `-- name: HoldsShownMessage :one
+SELECT EXISTS (SELECT 1 FROM message WHERE chat_id = ?1 AND source_id = ?2 AND NOT deleted)
+`
+
+type HoldsShownMessageParams struct {
+	ChatID   int64
+	SourceID sql.NullString
+}
+
+// HoldsShownMessage reports whether a chat holds a message by its network id that is not deleted, for the user or
+// for everyone.
+func (q *Queries) HoldsShownMessage(ctx context.Context, arg HoldsShownMessageParams) (bool, error) {
+	row := q.db.QueryRowContext(ctx, holdsShownMessage, arg.ChatID, arg.SourceID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const holdsWaitingCommand = `-- name: HoldsWaitingCommand :one
 SELECT EXISTS (SELECT 1 FROM outbox WHERE chat_id = ?1 AND kind <> ?2 AND state = ?3)
 `

@@ -1,10 +1,12 @@
 package disk_test
 
 import (
+	"database/sql"
 	"path/filepath"
 	"slices"
 	"testing"
 
+	corev1 "telephone.computer/core/api/gen/core/v1"
 	"telephone.computer/core/harness/disk"
 	"telephone.computer/core/store"
 	coredb "telephone.computer/core/store/gen"
@@ -30,9 +32,17 @@ func TestRepliesReadBackAsTheCoreKeptThem(t *testing.T) {
 		if err != nil {
 			return err
 		}
-		if _, err := q.UpsertChat(t.Context(), coredb.UpsertChatParams{Key: "chat", AccountID: account,
-			Capabilities: "{}"}); err != nil {
+		chat, err := q.UpsertChat(t.Context(), coredb.UpsertChatParams{Key: "chat", AccountID: account,
+			Capabilities: "{}"})
+		if err != nil {
 			return err
+		}
+		for i, id := range []string{"m1", "m2"} {
+			if _, err := q.InsertMessage(t.Context(), coredb.InsertMessageParams{ChatID: chat, SourceID: sql.NullString{
+				String: id, Valid: true}, Sender: "alice", SortTs: int64(i), Text: "Lunch?",
+				Status: corev1.MessageStatus_MESSAGE_STATUS_DELIVERED, Kind: corev1.RowKind_ROW_KIND_MESSAGE}); err != nil {
+				return err
+			}
 		}
 		return store.KeepReplies(t.Context(), q, "chat", "space", []string{"m1", "m2"}, []*apiv1.FlaggedMessage{
 			{Id: "m1", Options: []*apiv1.SuggestionOption{{Text: "yes"}, {Text: "no"}}}, {Id: "m2"},

@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"slices"
 
@@ -25,7 +26,9 @@ func KeepReplyFlags(ctx context.Context, q *coredb.Queries, chatID int64, ids []
 // KeepReplies keeps what SuggestionService.Get answered for the messages asked of the chat keyed chatKey in the Space
 // keyed spaceKey: a flag for each message answered, and the Space's options for each answered with some. An asked
 // message answered with none, or not answered, holds none for that Space from then on: the server no longer has any.
-// An answer for a message not asked is not kept, nor any for a chat the phone no longer holds.
+// An answer for a message not asked is not kept, nor any for a chat the phone no longer holds. Nor are the options of
+// a message deleted since it was asked: its delete dropped what it held (reply_options_edit, reply_options_delete),
+// and no later ask names it, so options kept for it would hold their words past the delete.
 func KeepReplies(ctx context.Context, q *coredb.Queries, chatKey, spaceKey string, asked []string,
 	answered []*apiv1.FlaggedMessage,
 ) error {
@@ -51,6 +54,14 @@ func KeepReplies(ctx context.Context, q *coredb.Queries, chatKey, spaceKey strin
 			return err
 		}
 		if len(answered[i].GetOptions()) == 0 {
+			continue
+		}
+		shown, err := q.HoldsShownMessage(ctx, coredb.HoldsShownMessageParams{ChatID: chatID,
+			SourceID: sql.NullString{String: id, Valid: true}})
+		if err != nil {
+			return err
+		}
+		if !shown {
 			continue
 		}
 		options, err := proto.Marshal(answered[i])

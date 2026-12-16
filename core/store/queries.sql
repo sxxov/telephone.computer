@@ -961,3 +961,8 @@ ORDER BY r.chat_id, r.space_id;
 -- DropChatReplyOptions drops every option a Space has for a chat's messages.
 -- name: DropChatReplyOptions :exec
 DELETE FROM reply_options WHERE chat_id = @chat_id AND space_id = @space_id;
+
+-- HoldsShownMessage reports whether a chat holds a message by its network id that is not deleted, for the user or
+-- for everyone.
+-- name: HoldsShownMessage :one
+SELECT EXISTS (SELECT 1 FROM message WHERE chat_id = @chat_id AND source_id = @source_id AND NOT deleted);

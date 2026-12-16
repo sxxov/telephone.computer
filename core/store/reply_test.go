@@ -128,9 +128,9 @@ func TestAMessagesOptionsGoAtItsEditItsDeleteOrTheUsersReply(t *testing.T) {
 	}
 }
 
-// A chat's flags and options go with the chat: once its delete, or its account's, returns, core.sqlite holds neither,
-// and neither the file nor its WAL holds the options' text, which is longer than a page so it spills onto overflow
-// pages the scrub must reach too.
+// A chat's flags and options go with the chat, those of a message it no longer holds too: once its delete, or its
+// account's, returns, core.sqlite holds neither, and neither the file nor its WAL holds the options' text, which is
+// longer than a page so it spills onto overflow pages the scrub must reach too.
 func TestAChatsEraseLeavesNoFlagNoOptionAndNoneOfItsText(t *testing.T) {
 	t.Parallel()
 	for name, erase := range chatErases {
@@ -151,8 +151,13 @@ func TestAChatsEraseLeavesNoFlagNoOptionAndNoneOfItsText(t *testing.T) {
 				if err := seedReplies(q); err != nil {
 					return err
 				}
-				return KeepReplies(t.Context(), q, seedKey, "s", []string{"m1"},
-					[]*apiv1.FlaggedMessage{answerOptions("m1", long)})
+				if err := KeepReplies(t.Context(), q, seedKey, "s", []string{"m1"},
+					[]*apiv1.FlaggedMessage{answerOptions("m1", long)}); err != nil {
+					return err
+				}
+				// No message's delete takes these, so only the chat's cascade can.
+				return q.KeepReplyOptions(t.Context(), coredb.KeepReplyOptionsParams{ChatID: seedChatID,
+					MessageID: "gone", SpaceID: "s", Options: []byte(long)})
 			}); err != nil {
 				t.Fatal(err)
 			}
@@ -181,7 +186,10 @@ func TestGetsAnswerIsKeptForTheMessagesAskedAlone(t *testing.T) {
 	t.Parallel()
 	s := coreSQLite.Open(t)
 	if err := s.Write(t.Context(), func(q *coredb.Queries) error {
-		if err := seedChat(q); err != nil {
+		var rowids []int64
+		if err := seedMessages(&rowids, makePart("alice", 1000, "Lunch?", "m1", "", ""),
+			makePart("alice", 2000, "Or dinner?", "m2", "", ""), makePart("alice", 3000, "Or both?", "m3", "", ""))(
+			q); err != nil {
 			return err
 		}
 		for _, space := range []string{"s", "other"} {
@@ -205,13 +213,46 @@ func TestGetsAnswerIsKeptForTheMessagesAskedAlone(t *testing.T) {
 	}
 }
 
+// An answer that arrives after a message it was asked about went keeps none of that message's options: once deleted
+// for everyone or for the user, its options went with it (reply_options_edit, reply_options_delete), and no later ask
+// names it, so keeping them would hold the options' words past the delete. A message still there keeps its own.
+func TestAnAnswerKeepsNoOptionsForAMessageGoneSinceItWasAsked(t *testing.T) {
+	t.Parallel()
+	s := coreSQLite.Open(t)
+	if err := s.Write(t.Context(), func(q *coredb.Queries) error {
+		var rowids []int64
+		if err := seedMessages(&rowids, makePart("alice", 1000, "Lunch?", "m1", "", ""),
+			makePart("alice", 2000, "Or dinner?", "m2", "", ""), makePart("alice", 3000, "Or both?", "m3", "", ""))(
+			q); err != nil {
+			return err
+		}
+		if err := q.MarkPartDeleted(t.Context(), coredb.MarkPartDeletedParams{ChatID: seedChatID,
+			SourceID: sql.NullString{String: "m1", Valid: true}}); err != nil {
+			return err
+		}
+		if err := q.DeleteMessagePart(t.Context(), coredb.DeleteMessagePartParams{ChatID: seedChatID,
+			SourceID: sql.NullString{String: "m2", Valid: true}}); err != nil {
+			return err
+		}
+		return KeepReplies(t.Context(), q, seedKey, "s", []string{"m1", "m2", "m3"}, []*apiv1.FlaggedMessage{
+			answerOptions("m1", sink.Sentinel), answerOptions("m2", sink.Sentinel), answerOptions("m3", "Both!"),
+		})
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, options := readHeldReplies(t, s); !slices.Equal(options, []heldReply{{"m3", "s"}}) {
+		t.Errorf("the options held: got %v, want m3's alone", options)
+	}
+}
+
 // A new state drops the options of each chat it no longer lists in the Space they were held for, and of each Space it
 // no longer lists; a Space it lists keeps its chats' options whether or not it is paid for.
 func TestAStateDropsTheOptionsOfWhatItNoLongerLists(t *testing.T) {
 	t.Parallel()
 	s := coreSQLite.Open(t)
 	if err := s.Write(t.Context(), func(q *coredb.Queries) error {
-		if err := seedChat(q); err != nil {
+		var rowids []int64
+		if err := seedMessages(&rowids, makePart("alice", 1000, "Lunch?", "m1", "", ""))(q); err != nil {
 			return err
 		}
 		for _, space := range []string{"lapsed", "unassigned", "left"} {
