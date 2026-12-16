@@ -84,6 +84,9 @@ func TestTheReplayAccountLinksByItsKeypadAndItsChatsArrive(t *testing.T) {
 				}
 				// Long enough for the client's reconnect, the history download and the backfill queue's batches.
 				time.Sleep(time.Hour)
+				// The hour may end as a batch's timer fires: the queue's read finishes before the core closes its database,
+				// or the read fails and the queue sleeps past the bubble.
+				synctest.Wait()
 				rows := app.ReadInbox(t, c.Services.Inbox)
 				// WhatsApp lists a chat its history dates; the case's others are stubs with no time of their own.
 				var dated []string

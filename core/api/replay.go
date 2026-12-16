@@ -21,7 +21,8 @@ var keypadPort string
 // player. A core without the account would dial WhatsApp, so a replay build whose account is not installed stops here.
 // It returns what closes the player.
 func installReplay(c *core.Core, network *bridge.Network) func() {
-	// The core's log goes nowhere in the apps (core's logOutput), and the account's goes with it.
+	// The reporter writes nowhere, as the core's log does in the apps (core's logOutput): its error is one constant
+	// line with its frames, and the player closes the socket on a protocol break.
 	reporter, closeReplay := account.ReportToLog(logging.New(io.Discard))
 	replayer, err := account.Install(c, network, whatsapp.ReplayCase, reporter)
 	if err != nil {
