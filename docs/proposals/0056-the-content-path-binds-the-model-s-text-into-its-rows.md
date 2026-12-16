@@ -36,6 +36,13 @@ handle passed in. Proposal 0024's ruling "server/ingest imports no store" read s
 `server/suggest` itself, which ingest still does not import. `suggest/gen` is generated SQL over a `DBTX`, like
 `tenant/gen`.
 
+RFC §7.4 holds: only `server/ingest` and `server/llm` unwrap content, and nothing touches disk. Its hardening option
+(a child in `ingest` mode with no file access, returning derived results over a pipe) costs one more thing to say: the
+memories and options are already the derived results the child returns, so under it the binds run in the parent,
+which links `server/ingest`'s `add.go` to write them, as Space search's file reads stay in the parent. The Text crosses
+the pipe either way; the bind adds no read of a file to the child. The security engineer decides how they are bound
+when the option is built, as §7.4 already says of the MATCH step.
+
 ## Cost
 Two lines in `lint.yml`'s encoders and their why; four lines and a rule in `.golangci.yml`; one override in
 `sqlc.yaml`; two functions of three lines each.

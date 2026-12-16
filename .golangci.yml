@@ -116,8 +116,10 @@ linters:
         # Raw content never reaches disk (C21, RFC 7.4): the content path (tools/internal/scope.ContentPath) holds it in
         # memory alone, so outside its tests it imports only these packages, each by its exact path, none of which writes
         # a file, opens a socket other than through net/http, or makes a system call. The disk analyzer refuses the
-        # few functions and fields here that do. Proposal 0013; a new need is a line here, by proposal. tenant/gen runs
-        # only on a handle its caller passes, in match.go alone (proposal 0024, and tenant-queries below).
+        # few functions and fields here that do. Proposal 0013; a new need is a line here, by proposal. tenant/gen and
+        # suggest/gen run only on a handle their caller passes: tenant/gen in match.go's one read and add.go's one
+        # insert, suggest/gen in add.go's one insert (proposals 0024 and 0056, and tenant-queries and suggest-queries
+        # below). Those inserts write a database through the caller's transaction, never a file the content path opens.
         content-path:
           list-mode: strict
           files:
@@ -159,9 +161,10 @@ linters:
             # Pure string functions, no I/O: only an encoder may hand them revealed words (proposal 0024).
             - telephone.computer/shared/tokenizer$
             - telephone.computer/shared/sensitive$
-            # Proposal 0024, for ingest.MatchMemories alone: it calls only the reading ListMatchingMemories, on a
-            # handle server/search passes in. No tenantdb.New outside tests, and no store, database or database/sql
-            # import, so ingest opens nothing; a second use is a new proposal.
+            # Proposal 0024, for ingest.MatchMemories: it calls only the reading ListMatchingMemories, on a handle
+            # server/search passes in; and proposal 0056, for ingest.AddMemory: it calls only the writing AddMemory, on
+            # a transaction server/chats passes in. No tenantdb.New outside tests, and no store, database or
+            # database/sql import, so ingest opens nothing; a third use is a new proposal.
             - telephone.computer/server/store/tenant/gen$
             # Proposal 0056, for ingest.AddOption alone: it calls only the writing AddOption, on a transaction
             # server/suggest passes in, so the reply option's text is revealed on the content path into its one bind.

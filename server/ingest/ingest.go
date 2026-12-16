@@ -1,7 +1,8 @@
 // Package ingest is the memory pipeline (RFC §7.5): one window's messages in, its memories, their citations and
 // embeddings, and its replyable messages out. RunPipeline is a pure function of its arguments: it reads no file, holds
 // no state between calls and keeps none at package level (RFC §7.4); the gateway is its one way out, and the caller's
-// ContextFn its one way to the tenant's memories.
+// ContextFn its one way to the tenant's memories. Apart from it, the binds in add.go write what the model wrote into
+// its row, on a transaction their caller opened.
 //
 // Ported from v1's ingest worker (server/ingest-worker/src/pipeline) and its memory module (server/common/memory),
 // with two changes the RFC makes: a window is cut to the token budget (shared/window.TokensMax), so extraction is
