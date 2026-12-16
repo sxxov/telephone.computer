@@ -12,6 +12,7 @@ public struct Composer: View {
     private let onAttach: (() -> Void)?
     private let onSend: () -> Void
     @StandaloneHit private var hit
+    @FieldShape private var fieldShape
 
     /// focus, when given, is the field's focus, which a swipe to reply raises (C151).
     public init(
@@ -67,9 +68,14 @@ public struct Composer: View {
 
     @ViewBuilder private var field: some View {
         let field = TextField(placeholder, text: $text, axis: .vertical)
+            .font(Tokens.Typography.body)
+            .foregroundStyle(.textPrimary)
             .lineLimit(1...Tokens.Count.composerLines)
             .fixedSize(horizontal: false, vertical: true)
-            .glassField()
+            .padding(.horizontal, Tokens.Space.x4)
+            .padding(.vertical, Tokens.Space.x2)
+            .frame(minHeight: hit)
+            .glassEffect(.regular.interactive(), in: fieldShape)
         if let focus {
             field.focused(focus)
         } else {
