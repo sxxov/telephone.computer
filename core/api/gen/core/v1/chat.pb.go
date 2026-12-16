@@ -751,7 +751,11 @@ type ObserveTimelineRequest struct {
 	// The key of the row the window centres on, or empty for the newest rows.
 	AnchorKey string `protobuf:"bytes,2,opt,name=anchor_key,json=anchorKey,proto3" json:"anchor_key,omitempty"`
 	// How many rows the window holds.
-	Limit         uint32 `protobuf:"varint,3,opt,name=limit,proto3" json:"limit,omitempty"`
+	Limit uint32 `protobuf:"varint,3,opt,name=limit,proto3" json:"limit,omitempty"`
+	// The Space the chat is viewed in, whose reply options the rows carry (SU-6), as ObserveInboxRequest names it: empty
+	// for All, which carries those of the first Space holding the chat that is paid for (C48), or, when none is, of the
+	// first whose options the phone holds.
+	SpaceKey      string `protobuf:"bytes,4,opt,name=space_key,json=spaceKey,proto3" json:"space_key,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -805,6 +809,13 @@ func (x *ObserveTimelineRequest) GetLimit() uint32 {
 		return x.Limit
 	}
 	return 0
+}
+
+func (x *ObserveTimelineRequest) GetSpaceKey() string {
+	if x != nil {
+		return x.SpaceKey
+	}
+	return ""
 }
 
 // ObserveTimelineResponse is one update to the observed window, in the shape RowChange describes. The first update is
@@ -2135,12 +2146,13 @@ const file_core_v1_chat_proto_rawDesc = "" +
 	"\x05react\x18\x05 \x01(\bR\x05react\x12\x16\n" +
 	"\x06attach\x18\x06 \x01(\bR\x06attach\x12\x14\n" +
 	"\x05voice\x18\a \x01(\bR\x05voice\x12&\n" +
-	"\x0fmax_text_length\x18\b \x01(\rR\rmaxTextLength\"t\n" +
+	"\x0fmax_text_length\x18\b \x01(\rR\rmaxTextLength\"\x97\x01\n" +
 	"\x16ObserveTimelineRequest\x12\x1f\n" +
 	"\bchat_key\x18\x01 \x01(\tB\x04\x88\xb5\x18\x02R\achatKey\x12#\n" +
 	"\n" +
 	"anchor_key\x18\x02 \x01(\tB\x04\x88\xb5\x18\x02R\tanchorKey\x12\x14\n" +
-	"\x05limit\x18\x03 \x01(\rR\x05limit\"\x8d\x01\n" +
+	"\x05limit\x18\x03 \x01(\rR\x05limit\x12!\n" +
+	"\tspace_key\x18\x04 \x01(\tB\x04\x88\xb5\x18\x02R\bspaceKey\"\x8d\x01\n" +
 	"\x17ObserveTimelineResponse\x12\x1a\n" +
 	"\bsnapshot\x18\x01 \x01(\bR\bsnapshot\x12(\n" +
 	"\x04rows\x18\x02 \x03(\v2\x14.core.v1.TimelineRowR\x04rows\x12,\n" +

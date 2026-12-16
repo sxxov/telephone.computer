@@ -102,9 +102,12 @@ public protocol CoreAPI: Sendable {
     /// PassSetupScreen records that the person passed a screen, which moves ObserveSetup on to the next. It fails with
     /// FailedPrecondition when the screen is not the current one, or is LINK with no account linked.
     func passSetupScreen(_ request: PassSetupScreenRequest) async throws
-    /// ObserveSuggestions streams one chat's reply targets with their options: a row for each message the options answer,
-    /// and none while the chat has none.
-    func observeSuggestions(_ request: ObserveSuggestionsRequest) -> AsyncThrowingStream<Observed<SuggestionRow>, any Error>
+    /// Ask asks our server for options for a message from the user's own words (C104), from the memories of the Space the
+    /// chat is viewed in, and answers them to the caller alone: they are never kept on the phone, never shared with the
+    /// Space and never reach a timeline row. It sends the message with what it is read with, as a generation does. It
+    /// asks nothing for a Space the phone's copy of the server's state shows unpaid (C153). Each call asks once; a sheet
+    /// that asks again for newer words drops the older answer.
+    func ask(_ request: AskRequest) async throws -> AskResponse
 }
 
 /// CoreAPIClient calls the core through a transport, encoding each request and decoding each answer.
@@ -271,8 +274,8 @@ public struct CoreAPIClient: CoreAPI {
         _ = try await transport.unary("/core.v1.SetupService/PassSetupScreen", request, PassSetupScreenResponse.self)
     }
 
-    public func observeSuggestions(_ request: ObserveSuggestionsRequest) -> AsyncThrowingStream<Observed<SuggestionRow>, any Error> {
-        transport.observe("/core.v1.SuggestionService/ObserveSuggestions", request, ObserveSuggestionsResponse.self)
+    public func ask(_ request: AskRequest) async throws -> AskResponse {
+        try await transport.unary("/core.v1.SuggestionService/Ask", request, AskResponse.self)
     }
 }
 
@@ -397,8 +400,8 @@ public struct FakeCoreAPI: CoreAPI {
     public var onPassSetupScreen: @Sendable (PassSetupScreenRequest) async throws -> Void = { _ in throw CoreAPIError.unimplemented("passSetupScreen") }
     public func passSetupScreen(_ request: PassSetupScreenRequest) async throws { try await onPassSetupScreen(request) }
 
-    public var onObserveSuggestions: @Sendable (ObserveSuggestionsRequest) -> AsyncThrowingStream<Observed<SuggestionRow>, any Error> = { _ in .failed(CoreAPIError.unimplemented("observeSuggestions")) }
-    public func observeSuggestions(_ request: ObserveSuggestionsRequest) -> AsyncThrowingStream<Observed<SuggestionRow>, any Error> { onObserveSuggestions(request) }
+    public var onAsk: @Sendable (AskRequest) async throws -> AskResponse = { _ in throw CoreAPIError.unimplemented("ask") }
+    public func ask(_ request: AskRequest) async throws -> AskResponse { try await onAsk(request) }
 }
 
 /// LifecycleService is how the operating system reaches the core. One platform adapter per app maps OS events to these

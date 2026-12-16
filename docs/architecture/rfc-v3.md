@@ -534,14 +534,14 @@ handle`, and a `PlatformHost` callback interface.
 | --- | --- |
 | Lifecycle (5) | `Start(config)` (the data directory among it), `Foreground()`, `Background(deadline)`, `Wake(deadline, doorbell)`, `NetworkChanged(online)` |
 | Session (4) | `ObserveSession()`, `BeginSignIn(provider, via, purpose)`, `FinishSignIn(result)`, `SignOut()` |
-| Observed queries (~15) | `ObserveInbox(filter, limit, space_key)` (all networks merged in the core; an empty `space_key` is every chat, else one Space's; `limit` is how many chats the list holds, first in its order, grown a page at a time), `ObserveTimeline(chat, anchor, window)`, `ObserveChat`, `ObserveChatInfo`, `ObserveSetup`, `ObserveSyncStatus`, `ObserveAccount`, `ObserveSpaces`, `ObserveSpace`, `ObserveSuggestions(chat)`, `ObserveMemories`, `ObserveSearch(query, scope)`, `ObserveDraft`, `ObserveGallery`, `ObserveLink(flow)`, `ObserveContacts(account, query)` |
+| Observed queries (~15) | `ObserveInbox(filter, limit, space_key)` (all networks merged in the core; an empty `space_key` is every chat, else one Space's; `limit` is how many chats the list holds, first in its order, grown a page at a time), `ObserveTimeline(chat, anchor, window, space)`, `ObserveChat`, `ObserveChatInfo`, `ObserveSetup`, `ObserveSyncStatus`, `ObserveAccount`, `ObserveSpaces`, `ObserveSpace`, `ObserveMemories`, `ObserveSearch(query, scope)`, `ObserveDraft`, `ObserveGallery`, `ObserveLink(flow)`, `ObserveContacts(account, query)` |
 | Commands (~35) | send, send attachment, retry, react, mark read, forward (one chat), `StartChat(account, contact)`, edit, delete, pin/archive/mute, the chat actions its connector handles, link/unlink, `SubmitLinkStep` (any network), Remember this, Ask, memory import pause/resume/cancel/continue, create Space, assign chats, Select All, make or revoke the Space's link, ask to join, accept or decline a join request, role changes, plan actions, settings, erase |
 | Platform host (~11, answered by Swift/Kotlin) | keychain, push token, notification post, background scheduling, open file, device security, time zone, store purchase hand-off |
 
 - **Observed queries** return a complete first snapshot (a page read from WAL readers in milliseconds), then keyed
   diffs: insert, update, remove, move. This is the model Element X uses over matrix-rust-sdk's timeline.
 - **A timeline row carries everything it needs:** sender, quote, reactions, ticks, send state, memory mark,
-  reply-target flag. The first frame is complete, and no screen holds or waits on flags.
+  reply options. The first frame is complete, and no screen holds or waits on flags.
 - **No re-validation in process.** Types are generated on both sides. The core validates only data from the networks
   (in the Matrix side) or from our server.
 - **Limits and capabilities reach the UI from the core** (`ObserveAccount`, `ObserveChat` with the network's per-chat

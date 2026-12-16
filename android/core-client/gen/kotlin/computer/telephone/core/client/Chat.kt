@@ -346,30 +346,37 @@ data class ObserveTimelineRequest(
     val anchorKey: String = "",
     // How many rows the window holds.
     val limit: Int = 0,
+    // The Space the chat is viewed in, whose reply options the rows carry (SU-6), as ObserveInboxRequest names it: empty
+    // for All, which carries those of the first Space holding the chat that is paid for (C48), or, when none is, of the
+    // first whose options the phone holds.
+    val spaceKey: String = "",
 ) {
-    override fun toString(): String = "ObserveTimelineRequest(chatKey=[redacted], anchorKey=[redacted], limit=${limit})"
+    override fun toString(): String = "ObserveTimelineRequest(chatKey=[redacted], anchorKey=[redacted], limit=${limit}, spaceKey=[redacted])"
 
     companion object : ProtoCodec<ObserveTimelineRequest> {
         override fun read(r: ProtoReader): ObserveTimelineRequest {
             var chatKey = ""
             var anchorKey = ""
             var limit = 0
+            var spaceKey = ""
             while (true) {
                 val tag = r.next() ?: break
                 when (tag ushr 3) {
                     1 -> chatKey = r.string()
                     2 -> anchorKey = r.string()
                     3 -> limit = r.uint32()
+                    4 -> spaceKey = r.string()
                     else -> r.skip(tag)
                 }
             }
-            return ObserveTimelineRequest(chatKey = chatKey, anchorKey = anchorKey, limit = limit)
+            return ObserveTimelineRequest(chatKey = chatKey, anchorKey = anchorKey, limit = limit, spaceKey = spaceKey)
         }
 
         override fun write(w: ProtoWriter, value: ObserveTimelineRequest) {
             w.string(1, value.chatKey)
             w.string(2, value.anchorKey)
             w.uint32(3, value.limit)
+            w.string(4, value.spaceKey)
         }
     }
 }

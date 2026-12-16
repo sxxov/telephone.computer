@@ -3,151 +3,129 @@
 
 package computer.telephone.core.client
 
-// ObserveSuggestionsRequest names the chat whose suggestions to observe.
-data class ObserveSuggestionsRequest(
+import java.time.Instant
+
+// AskRequest names the message to answer, where it is viewed, and the user's words.
+data class AskRequest(
     // The chat.
     val chatKey: String = "",
+    // The key of the message's timeline row (TimelineRow.key).
+    val messageKey: String = "",
+    // The Space the chat is viewed in, as ObserveTimelineRequest's: empty for All.
+    val spaceKey: String = "",
+    // What the user wants the reply to do, in their own words ("say yes, but after six").
+    val words: String = "",
 ) {
-    override fun toString(): String = "ObserveSuggestionsRequest(chatKey=[redacted])"
+    override fun toString(): String = "AskRequest(chatKey=[redacted], messageKey=[redacted], spaceKey=[redacted], words=[redacted])"
 
-    companion object : ProtoCodec<ObserveSuggestionsRequest> {
-        override fun read(r: ProtoReader): ObserveSuggestionsRequest {
+    companion object : ProtoCodec<AskRequest> {
+        override fun read(r: ProtoReader): AskRequest {
             var chatKey = ""
+            var messageKey = ""
+            var spaceKey = ""
+            var words = ""
             while (true) {
                 val tag = r.next() ?: break
                 when (tag ushr 3) {
                     1 -> chatKey = r.string()
+                    2 -> messageKey = r.string()
+                    3 -> spaceKey = r.string()
+                    4 -> words = r.string()
                     else -> r.skip(tag)
                 }
             }
-            return ObserveSuggestionsRequest(chatKey = chatKey)
+            return AskRequest(chatKey = chatKey, messageKey = messageKey, spaceKey = spaceKey, words = words)
         }
 
-        override fun write(w: ProtoWriter, value: ObserveSuggestionsRequest) {
+        override fun write(w: ProtoWriter, value: AskRequest) {
             w.string(1, value.chatKey)
+            w.string(2, value.messageKey)
+            w.string(3, value.spaceKey)
+            w.string(4, value.words)
         }
     }
 }
 
-// ObserveSuggestionsResponse is one update to the chat's suggestions, in the shape RowChange describes.
-data class ObserveSuggestionsResponse(
-    // Set when rows replace the whole list.
-    override val snapshot: Boolean = false,
-    // The chat's reply targets for a snapshot; otherwise the rows that changes insert or update.
-    override val rows: List<SuggestionRow> = emptyList(),
-    // The changes, in order. Empty for a snapshot.
-    override val changes: List<RowChange> = emptyList(),
-) : ObservedResponse<SuggestionRow> {
-    companion object : ProtoCodec<ObserveSuggestionsResponse> {
-        override fun read(r: ProtoReader): ObserveSuggestionsResponse {
-            var snapshot = false
-            val rows = mutableListOf<SuggestionRow>()
-            val changes = mutableListOf<RowChange>()
-            while (true) {
-                val tag = r.next() ?: break
-                when (tag ushr 3) {
-                    1 -> snapshot = r.bool()
-                    2 -> rows += r.message(SuggestionRow)
-                    3 -> changes += r.message(RowChange)
-                    else -> r.skip(tag)
-                }
-            }
-            return ObserveSuggestionsResponse(snapshot = snapshot, rows = rows, changes = changes)
-        }
-
-        override fun write(w: ProtoWriter, value: ObserveSuggestionsResponse) {
-            w.bool(1, value.snapshot)
-            for (v in value.rows) w.message(2, v, SuggestionRow)
-            for (v in value.changes) w.message(3, v, RowChange)
-        }
-    }
-}
-
-// SuggestionRow is one message the chat's Space suggests replies to, and those replies, as the inline group and the
-// reply sheet draw them.
-data class SuggestionRow(
-    // The key of the target's timeline row, so the conversation joins the group to the bubble it sits under.
-    override val key: String = "",
-    // The message the options answer.
-    val target: ReplyTarget,
-    // The options, or that they are still arriving.
-    val options: SuggestionRow.Options,
-) : ObservedRow {
-    override fun toString(): String = "SuggestionRow(key=[redacted], target=${target}, options=${options})"
-
-    // Options is the target's reply options, or that they are still arriving.
-    sealed interface Options {
-        // Arriving says the options are still being made: the rows are skeletons at their final size.
-        data object Arriving : Options
-
-        // Ready holds the options, best first.
-        data class Ready(
-            // The options.
-            val options: List<ReplyOption> = emptyList(),
-        ) : Options {
-            companion object : ProtoCodec<SuggestionRow.Options.Ready> {
-                override fun read(r: ProtoReader): SuggestionRow.Options.Ready {
-                    val options = mutableListOf<ReplyOption>()
-                    while (true) {
-                        val tag = r.next() ?: break
-                        when (tag ushr 3) {
-                            1 -> options += r.message(ReplyOption)
-                            else -> r.skip(tag)
-                        }
-                    }
-                    return SuggestionRow.Options.Ready(options = options)
-                }
-
-                override fun write(w: ProtoWriter, value: SuggestionRow.Options.Ready) {
-                    for (v in value.options) w.message(1, v, ReplyOption)
-                }
-            }
-        }
-
-        companion object : ProtoCodec<SuggestionRow.Options> {
-            override fun read(r: ProtoReader): SuggestionRow.Options {
-                var value: SuggestionRow.Options? = null
+// AskResponse is Ask's answer: options, or why none could be asked for. A failure to reach our server, or a refusal
+// other than these, is the call's error.
+sealed interface AskResponse {
+    // Options are the options Ask made.
+    data class Options(
+        // The options.
+        val options: List<ReplyOption> = emptyList(),
+    ) : AskResponse {
+        companion object : ProtoCodec<AskResponse.Options> {
+            override fun read(r: ProtoReader): AskResponse.Options {
+                val options = mutableListOf<ReplyOption>()
                 while (true) {
                     val tag = r.next() ?: break
                     when (tag ushr 3) {
-                        1 -> { r.skip(tag); value = SuggestionRow.Options.Arriving }
-                        2 -> value = r.message(SuggestionRow.Options.Ready)
+                        1 -> options += r.message(ReplyOption)
                         else -> r.skip(tag)
                     }
                 }
-                return required(value, "core.v1.SuggestionRow.Options.options")
+                return AskResponse.Options(options = options)
             }
 
-            override fun write(w: ProtoWriter, value: SuggestionRow.Options) {
-                when (value) {
-                    SuggestionRow.Options.Arriving -> w.empty(1)
-                    is SuggestionRow.Options.Ready -> w.message(2, value, SuggestionRow.Options.Ready)
-                }
+            override fun write(w: ProtoWriter, value: AskResponse.Options) {
+                for (v in value.options) w.message(1, v, ReplyOption)
             }
         }
     }
 
-    companion object : ProtoCodec<SuggestionRow> {
-        override fun read(r: ProtoReader): SuggestionRow {
-            var key = ""
-            var target: ReplyTarget? = null
-            var options: SuggestionRow.Options? = null
+    // MonthSpent is a Space whose month is used up.
+    data class MonthSpent(
+        // When the Space's period ends and Ask answers again, as our server named it.
+        val periodEndsAt: Instant,
+    ) : AskResponse {
+        companion object : ProtoCodec<AskResponse.MonthSpent> {
+            override fun read(r: ProtoReader): AskResponse.MonthSpent {
+                var periodEndsAt: Instant? = null
+                while (true) {
+                    val tag = r.next() ?: break
+                    when (tag ushr 3) {
+                        1 -> periodEndsAt = r.message(TimestampCodec)
+                        else -> r.skip(tag)
+                    }
+                }
+                return AskResponse.MonthSpent(periodEndsAt = required(periodEndsAt, "core.v1.AskResponse.MonthSpent.period_ends_at"))
+            }
+
+            override fun write(w: ProtoWriter, value: AskResponse.MonthSpent) {
+                w.message(1, value.periodEndsAt, TimestampCodec)
+            }
+        }
+    }
+
+    // Unpaid is a Space with no AI.
+    data object Unpaid : AskResponse
+
+    // Unshared is a chat its Space no longer holds.
+    data object Unshared : AskResponse
+
+    companion object : ProtoCodec<AskResponse> {
+        override fun read(r: ProtoReader): AskResponse {
+            var value: AskResponse? = null
             while (true) {
                 val tag = r.next() ?: break
                 when (tag ushr 3) {
-                    1 -> key = r.string()
-                    2 -> target = r.message(ReplyTarget)
-                    3 -> options = r.message(SuggestionRow.Options)
+                    1 -> value = r.message(AskResponse.Options)
+                    2 -> value = r.message(AskResponse.MonthSpent)
+                    3 -> { r.skip(tag); value = AskResponse.Unpaid }
+                    4 -> { r.skip(tag); value = AskResponse.Unshared }
                     else -> r.skip(tag)
                 }
             }
-            return SuggestionRow(key = key, target = required(target, "core.v1.SuggestionRow.target"), options = required(options, "core.v1.SuggestionRow.options"))
+            return required(value, "core.v1.AskResponse.answer")
         }
 
-        override fun write(w: ProtoWriter, value: SuggestionRow) {
-            w.string(1, value.key)
-            w.message(2, value.target, ReplyTarget)
-            w.message(3, value.options, SuggestionRow.Options)
+        override fun write(w: ProtoWriter, value: AskResponse) {
+            when (value) {
+                is AskResponse.Options -> w.message(1, value, AskResponse.Options)
+                is AskResponse.MonthSpent -> w.message(2, value, AskResponse.MonthSpent)
+                AskResponse.Unpaid -> w.empty(3)
+                AskResponse.Unshared -> w.empty(4)
+            }
         }
     }
 }
@@ -179,43 +157,6 @@ data class ReplyTarget(
         override fun write(w: ProtoWriter, value: ReplyTarget) {
             w.message(1, value.message, TimelineRow)
             value.realReply?.let { w.message(2, it, MessageSummary) }
-        }
-    }
-}
-
-// ReplyOption is one suggested reply, and the memories it came from, which its line names ("From 2 memories · Family").
-// Each app writes that line in its own words; the core sends no copy.
-data class ReplyOption(
-    // The reply's words, which a tap puts in the composer.
-    val text: String = "",
-    // How many memories it came from.
-    val memoryCount: Int = 0,
-    // The name of the Space whose memories they are, or empty where the line names none.
-    val spaceName: String = "",
-) {
-    override fun toString(): String = "ReplyOption(text=[redacted], memoryCount=${memoryCount}, spaceName=[redacted])"
-
-    companion object : ProtoCodec<ReplyOption> {
-        override fun read(r: ProtoReader): ReplyOption {
-            var text = ""
-            var memoryCount = 0
-            var spaceName = ""
-            while (true) {
-                val tag = r.next() ?: break
-                when (tag ushr 3) {
-                    1 -> text = r.string()
-                    2 -> memoryCount = r.uint32()
-                    3 -> spaceName = r.string()
-                    else -> r.skip(tag)
-                }
-            }
-            return ReplyOption(text = text, memoryCount = memoryCount, spaceName = spaceName)
-        }
-
-        override fun write(w: ProtoWriter, value: ReplyOption) {
-            w.string(1, value.text)
-            w.uint32(2, value.memoryCount)
-            w.string(3, value.spaceName)
         }
     }
 }

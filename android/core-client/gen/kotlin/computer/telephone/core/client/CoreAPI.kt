@@ -105,9 +105,12 @@ interface CoreAPI {
     // PassSetupScreen records that the person passed a screen, which moves ObserveSetup on to the next. It fails with
     // FailedPrecondition when the screen is not the current one, or is LINK with no account linked.
     suspend fun passSetupScreen(request: PassSetupScreenRequest)
-    // ObserveSuggestions streams one chat's reply targets with their options: a row for each message the options answer,
-    // and none while the chat has none.
-    fun observeSuggestions(request: ObserveSuggestionsRequest): Flow<Observed<SuggestionRow>>
+    // Ask asks our server for options for a message from the user's own words (C104), from the memories of the Space the
+    // chat is viewed in, and answers them to the caller alone: they are never kept on the phone, never shared with the
+    // Space and never reach a timeline row. It sends the message with what it is read with, as a generation does. It
+    // asks nothing for a Space the phone's copy of the server's state shows unpaid (C153). Each call asks once; a sheet
+    // that asks again for newer words drops the older answer.
+    suspend fun ask(request: AskRequest): AskResponse
 }
 
 // CoreAPIClient calls the core through a transport, encoding each request and decoding each answer.
@@ -241,8 +244,8 @@ class CoreAPIClient(private val transport: CoreTransport) : CoreAPI {
         transport.unary("/core.v1.SetupService/PassSetupScreen", request, PassSetupScreenRequest, PassSetupScreenResponse)
     }
 
-    override fun observeSuggestions(request: ObserveSuggestionsRequest): Flow<Observed<SuggestionRow>> =
-        transport.observe("/core.v1.SuggestionService/ObserveSuggestions", request, ObserveSuggestionsRequest, ObserveSuggestionsResponse)
+    override suspend fun ask(request: AskRequest): AskResponse =
+        transport.unary("/core.v1.SuggestionService/Ask", request, AskRequest, AskResponse)
 }
 
 // FakeCoreAPI answers each call with its function. A function left unset fails with CoreAPIException.Unimplemented.
@@ -403,9 +406,9 @@ class FakeCoreAPI : CoreAPI {
 
     override suspend fun passSetupScreen(request: PassSetupScreenRequest) = onPassSetupScreen(request)
 
-    var onObserveSuggestions: (ObserveSuggestionsRequest) -> Flow<Observed<SuggestionRow>> = { flow { throw CoreAPIException.Unimplemented("observeSuggestions") } }
+    var onAsk: suspend (AskRequest) -> AskResponse = { throw CoreAPIException.Unimplemented("ask") }
 
-    override fun observeSuggestions(request: ObserveSuggestionsRequest): Flow<Observed<SuggestionRow>> = onObserveSuggestions(request)
+    override suspend fun ask(request: AskRequest): AskResponse = onAsk(request)
 }
 
 // LifecycleService is how the operating system reaches the core. One platform adapter per app maps OS events to these

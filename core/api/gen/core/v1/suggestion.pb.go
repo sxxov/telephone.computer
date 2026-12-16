@@ -9,6 +9,7 @@ package corev1
 import (
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
+	timestamppb "google.golang.org/protobuf/types/known/timestamppb"
 	reflect "reflect"
 	sync "sync"
 	_ "telephone.computer/shared/gen/privacy/v1"
@@ -22,29 +23,35 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
-// ObserveSuggestionsRequest names the chat whose suggestions to observe.
-type ObserveSuggestionsRequest struct {
+// AskRequest names the message to answer, where it is viewed, and the user's words.
+type AskRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The chat.
-	ChatKey       string `protobuf:"bytes,1,opt,name=chat_key,json=chatKey,proto3" json:"chat_key,omitempty"`
+	ChatKey string `protobuf:"bytes,1,opt,name=chat_key,json=chatKey,proto3" json:"chat_key,omitempty"`
+	// The key of the message's timeline row (TimelineRow.key).
+	MessageKey string `protobuf:"bytes,2,opt,name=message_key,json=messageKey,proto3" json:"message_key,omitempty"`
+	// The Space the chat is viewed in, as ObserveTimelineRequest's: empty for All.
+	SpaceKey string `protobuf:"bytes,3,opt,name=space_key,json=spaceKey,proto3" json:"space_key,omitempty"`
+	// What the user wants the reply to do, in their own words ("say yes, but after six").
+	Words         string `protobuf:"bytes,4,opt,name=words,proto3" json:"words,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *ObserveSuggestionsRequest) Reset() {
-	*x = ObserveSuggestionsRequest{}
+func (x *AskRequest) Reset() {
+	*x = AskRequest{}
 	mi := &file_core_v1_suggestion_proto_msgTypes[0]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *ObserveSuggestionsRequest) String() string {
+func (x *AskRequest) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*ObserveSuggestionsRequest) ProtoMessage() {}
+func (*AskRequest) ProtoMessage() {}
 
-func (x *ObserveSuggestionsRequest) ProtoReflect() protoreflect.Message {
+func (x *AskRequest) ProtoReflect() protoreflect.Message {
 	mi := &file_core_v1_suggestion_proto_msgTypes[0]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -56,146 +63,162 @@ func (x *ObserveSuggestionsRequest) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use ObserveSuggestionsRequest.ProtoReflect.Descriptor instead.
-func (*ObserveSuggestionsRequest) Descriptor() ([]byte, []int) {
+// Deprecated: Use AskRequest.ProtoReflect.Descriptor instead.
+func (*AskRequest) Descriptor() ([]byte, []int) {
 	return file_core_v1_suggestion_proto_rawDescGZIP(), []int{0}
 }
 
-func (x *ObserveSuggestionsRequest) GetChatKey() string {
+func (x *AskRequest) GetChatKey() string {
 	if x != nil {
 		return x.ChatKey
 	}
 	return ""
 }
 
-// ObserveSuggestionsResponse is one update to the chat's suggestions, in the shape RowChange describes.
-type ObserveSuggestionsResponse struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	// Set when rows replace the whole list.
-	Snapshot bool `protobuf:"varint,1,opt,name=snapshot,proto3" json:"snapshot,omitempty"`
-	// The chat's reply targets for a snapshot; otherwise the rows that changes insert or update.
-	Rows []*SuggestionRow `protobuf:"bytes,2,rep,name=rows,proto3" json:"rows,omitempty"`
-	// The changes, in order. Empty for a snapshot.
-	Changes       []*RowChange `protobuf:"bytes,3,rep,name=changes,proto3" json:"changes,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *ObserveSuggestionsResponse) Reset() {
-	*x = ObserveSuggestionsResponse{}
-	mi := &file_core_v1_suggestion_proto_msgTypes[1]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *ObserveSuggestionsResponse) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*ObserveSuggestionsResponse) ProtoMessage() {}
-
-func (x *ObserveSuggestionsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_core_v1_suggestion_proto_msgTypes[1]
+func (x *AskRequest) GetMessageKey() string {
 	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use ObserveSuggestionsResponse.ProtoReflect.Descriptor instead.
-func (*ObserveSuggestionsResponse) Descriptor() ([]byte, []int) {
-	return file_core_v1_suggestion_proto_rawDescGZIP(), []int{1}
-}
-
-func (x *ObserveSuggestionsResponse) GetSnapshot() bool {
-	if x != nil {
-		return x.Snapshot
-	}
-	return false
-}
-
-func (x *ObserveSuggestionsResponse) GetRows() []*SuggestionRow {
-	if x != nil {
-		return x.Rows
-	}
-	return nil
-}
-
-func (x *ObserveSuggestionsResponse) GetChanges() []*RowChange {
-	if x != nil {
-		return x.Changes
-	}
-	return nil
-}
-
-// SuggestionRow is one message the chat's Space suggests replies to, and those replies, as the inline group and the
-// reply sheet draw them.
-type SuggestionRow struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	// The key of the target's timeline row, so the conversation joins the group to the bubble it sits under.
-	Key string `protobuf:"bytes,1,opt,name=key,proto3" json:"key,omitempty"`
-	// The message the options answer.
-	Target *ReplyTarget `protobuf:"bytes,2,opt,name=target,proto3" json:"target,omitempty"`
-	// The options, or that they are still arriving.
-	Options       *SuggestionRow_Options `protobuf:"bytes,3,opt,name=options,proto3" json:"options,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *SuggestionRow) Reset() {
-	*x = SuggestionRow{}
-	mi := &file_core_v1_suggestion_proto_msgTypes[2]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *SuggestionRow) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*SuggestionRow) ProtoMessage() {}
-
-func (x *SuggestionRow) ProtoReflect() protoreflect.Message {
-	mi := &file_core_v1_suggestion_proto_msgTypes[2]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use SuggestionRow.ProtoReflect.Descriptor instead.
-func (*SuggestionRow) Descriptor() ([]byte, []int) {
-	return file_core_v1_suggestion_proto_rawDescGZIP(), []int{2}
-}
-
-func (x *SuggestionRow) GetKey() string {
-	if x != nil {
-		return x.Key
+		return x.MessageKey
 	}
 	return ""
 }
 
-func (x *SuggestionRow) GetTarget() *ReplyTarget {
+func (x *AskRequest) GetSpaceKey() string {
 	if x != nil {
-		return x.Target
+		return x.SpaceKey
+	}
+	return ""
+}
+
+func (x *AskRequest) GetWords() string {
+	if x != nil {
+		return x.Words
+	}
+	return ""
+}
+
+// AskResponse is Ask's answer: options, or why none could be asked for. A failure to reach our server, or a refusal
+// other than these, is the call's error.
+type AskResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The answer.
+	//
+	// Types that are valid to be assigned to Answer:
+	//
+	//	*AskResponse_Options_
+	//	*AskResponse_MonthSpent_
+	//	*AskResponse_Unpaid_
+	//	*AskResponse_Unshared_
+	Answer        isAskResponse_Answer `protobuf_oneof:"answer"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AskResponse) Reset() {
+	*x = AskResponse{}
+	mi := &file_core_v1_suggestion_proto_msgTypes[1]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AskResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AskResponse) ProtoMessage() {}
+
+func (x *AskResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_core_v1_suggestion_proto_msgTypes[1]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AskResponse.ProtoReflect.Descriptor instead.
+func (*AskResponse) Descriptor() ([]byte, []int) {
+	return file_core_v1_suggestion_proto_rawDescGZIP(), []int{1}
+}
+
+func (x *AskResponse) GetAnswer() isAskResponse_Answer {
+	if x != nil {
+		return x.Answer
 	}
 	return nil
 }
 
-func (x *SuggestionRow) GetOptions() *SuggestionRow_Options {
+func (x *AskResponse) GetOptions() *AskResponse_Options {
 	if x != nil {
-		return x.Options
+		if x, ok := x.Answer.(*AskResponse_Options_); ok {
+			return x.Options
+		}
 	}
 	return nil
 }
+
+func (x *AskResponse) GetMonthSpent() *AskResponse_MonthSpent {
+	if x != nil {
+		if x, ok := x.Answer.(*AskResponse_MonthSpent_); ok {
+			return x.MonthSpent
+		}
+	}
+	return nil
+}
+
+func (x *AskResponse) GetUnpaid() *AskResponse_Unpaid {
+	if x != nil {
+		if x, ok := x.Answer.(*AskResponse_Unpaid_); ok {
+			return x.Unpaid
+		}
+	}
+	return nil
+}
+
+func (x *AskResponse) GetUnshared() *AskResponse_Unshared {
+	if x != nil {
+		if x, ok := x.Answer.(*AskResponse_Unshared_); ok {
+			return x.Unshared
+		}
+	}
+	return nil
+}
+
+type isAskResponse_Answer interface {
+	isAskResponse_Answer()
+}
+
+type AskResponse_Options_ struct {
+	// The options, best first: none when the message changed since the row was drawn, or a change raced the answer.
+	Options *AskResponse_Options `protobuf:"bytes,1,opt,name=options,proto3,oneof"`
+}
+
+type AskResponse_MonthSpent_ struct {
+	// The Space has used this period's messages (BI-4, C134), so it answers no Ask until the period ends or the Space
+	// is upgraded.
+	MonthSpent *AskResponse_MonthSpent `protobuf:"bytes,2,opt,name=month_spent,json=monthSpent,proto3,oneof"`
+}
+
+type AskResponse_Unpaid_ struct {
+	// The phone's copy of the server's state shows the Space unpaid, never paid or lapsed, so nothing was asked (SP-8,
+	// C153).
+	Unpaid *AskResponse_Unpaid `protobuf:"bytes,3,opt,name=unpaid,proto3,oneof"`
+}
+
+type AskResponse_Unshared_ struct {
+	// The Space no longer holds the chat, so nothing was asked, and its options leave the rows (SP-4, C12).
+	Unshared *AskResponse_Unshared `protobuf:"bytes,4,opt,name=unshared,proto3,oneof"`
+}
+
+func (*AskResponse_Options_) isAskResponse_Answer() {}
+
+func (*AskResponse_MonthSpent_) isAskResponse_Answer() {}
+
+func (*AskResponse_Unpaid_) isAskResponse_Answer() {}
+
+func (*AskResponse_Unshared_) isAskResponse_Answer() {}
 
 // ReplyTarget is the message a reply answers, as the reply sheet draws it, and the real reply the source links to it.
 type ReplyTarget struct {
@@ -212,7 +235,7 @@ type ReplyTarget struct {
 
 func (x *ReplyTarget) Reset() {
 	*x = ReplyTarget{}
-	mi := &file_core_v1_suggestion_proto_msgTypes[3]
+	mi := &file_core_v1_suggestion_proto_msgTypes[2]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -224,7 +247,7 @@ func (x *ReplyTarget) String() string {
 func (*ReplyTarget) ProtoMessage() {}
 
 func (x *ReplyTarget) ProtoReflect() protoreflect.Message {
-	mi := &file_core_v1_suggestion_proto_msgTypes[3]
+	mi := &file_core_v1_suggestion_proto_msgTypes[2]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -237,7 +260,7 @@ func (x *ReplyTarget) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReplyTarget.ProtoReflect.Descriptor instead.
 func (*ReplyTarget) Descriptor() ([]byte, []int) {
-	return file_core_v1_suggestion_proto_rawDescGZIP(), []int{3}
+	return file_core_v1_suggestion_proto_rawDescGZIP(), []int{2}
 }
 
 func (x *ReplyTarget) GetMessage() *TimelineRow {
@@ -254,195 +277,8 @@ func (x *ReplyTarget) GetRealReply() *MessageSummary {
 	return nil
 }
 
-// ReplyOption is one suggested reply, and the memories it came from, which its line names ("From 2 memories · Family").
-// Each app writes that line in its own words; the core sends no copy.
-type ReplyOption struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	// The reply's words, which a tap puts in the composer.
-	Text string `protobuf:"bytes,1,opt,name=text,proto3" json:"text,omitempty"`
-	// How many memories it came from.
-	MemoryCount uint32 `protobuf:"varint,2,opt,name=memory_count,json=memoryCount,proto3" json:"memory_count,omitempty"`
-	// The name of the Space whose memories they are, or empty where the line names none.
-	SpaceName     string `protobuf:"bytes,3,opt,name=space_name,json=spaceName,proto3" json:"space_name,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *ReplyOption) Reset() {
-	*x = ReplyOption{}
-	mi := &file_core_v1_suggestion_proto_msgTypes[4]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *ReplyOption) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*ReplyOption) ProtoMessage() {}
-
-func (x *ReplyOption) ProtoReflect() protoreflect.Message {
-	mi := &file_core_v1_suggestion_proto_msgTypes[4]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use ReplyOption.ProtoReflect.Descriptor instead.
-func (*ReplyOption) Descriptor() ([]byte, []int) {
-	return file_core_v1_suggestion_proto_rawDescGZIP(), []int{4}
-}
-
-func (x *ReplyOption) GetText() string {
-	if x != nil {
-		return x.Text
-	}
-	return ""
-}
-
-func (x *ReplyOption) GetMemoryCount() uint32 {
-	if x != nil {
-		return x.MemoryCount
-	}
-	return 0
-}
-
-func (x *ReplyOption) GetSpaceName() string {
-	if x != nil {
-		return x.SpaceName
-	}
-	return ""
-}
-
-// Options is the target's reply options, or that they are still arriving.
-type SuggestionRow_Options struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	// The options' state.
-	//
-	// Types that are valid to be assigned to Options:
-	//
-	//	*SuggestionRow_Options_Arriving_
-	//	*SuggestionRow_Options_Ready_
-	Options       isSuggestionRow_Options_Options `protobuf_oneof:"options"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *SuggestionRow_Options) Reset() {
-	*x = SuggestionRow_Options{}
-	mi := &file_core_v1_suggestion_proto_msgTypes[5]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *SuggestionRow_Options) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*SuggestionRow_Options) ProtoMessage() {}
-
-func (x *SuggestionRow_Options) ProtoReflect() protoreflect.Message {
-	mi := &file_core_v1_suggestion_proto_msgTypes[5]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use SuggestionRow_Options.ProtoReflect.Descriptor instead.
-func (*SuggestionRow_Options) Descriptor() ([]byte, []int) {
-	return file_core_v1_suggestion_proto_rawDescGZIP(), []int{2, 0}
-}
-
-func (x *SuggestionRow_Options) GetOptions() isSuggestionRow_Options_Options {
-	if x != nil {
-		return x.Options
-	}
-	return nil
-}
-
-func (x *SuggestionRow_Options) GetArriving() *SuggestionRow_Options_Arriving {
-	if x != nil {
-		if x, ok := x.Options.(*SuggestionRow_Options_Arriving_); ok {
-			return x.Arriving
-		}
-	}
-	return nil
-}
-
-func (x *SuggestionRow_Options) GetReady() *SuggestionRow_Options_Ready {
-	if x != nil {
-		if x, ok := x.Options.(*SuggestionRow_Options_Ready_); ok {
-			return x.Ready
-		}
-	}
-	return nil
-}
-
-type isSuggestionRow_Options_Options interface {
-	isSuggestionRow_Options_Options()
-}
-
-type SuggestionRow_Options_Arriving_ struct {
-	Arriving *SuggestionRow_Options_Arriving `protobuf:"bytes,1,opt,name=arriving,proto3,oneof"`
-}
-
-type SuggestionRow_Options_Ready_ struct {
-	Ready *SuggestionRow_Options_Ready `protobuf:"bytes,2,opt,name=ready,proto3,oneof"`
-}
-
-func (*SuggestionRow_Options_Arriving_) isSuggestionRow_Options_Options() {}
-
-func (*SuggestionRow_Options_Ready_) isSuggestionRow_Options_Options() {}
-
-// Arriving says the options are still being made: the rows are skeletons at their final size.
-type SuggestionRow_Options_Arriving struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *SuggestionRow_Options_Arriving) Reset() {
-	*x = SuggestionRow_Options_Arriving{}
-	mi := &file_core_v1_suggestion_proto_msgTypes[6]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *SuggestionRow_Options_Arriving) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*SuggestionRow_Options_Arriving) ProtoMessage() {}
-
-func (x *SuggestionRow_Options_Arriving) ProtoReflect() protoreflect.Message {
-	mi := &file_core_v1_suggestion_proto_msgTypes[6]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use SuggestionRow_Options_Arriving.ProtoReflect.Descriptor instead.
-func (*SuggestionRow_Options_Arriving) Descriptor() ([]byte, []int) {
-	return file_core_v1_suggestion_proto_rawDescGZIP(), []int{2, 0, 0}
-}
-
-// Ready holds the options, best first.
-type SuggestionRow_Options_Ready struct {
+// Options are the options Ask made.
+type AskResponse_Options struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The options.
 	Options       []*ReplyOption `protobuf:"bytes,1,rep,name=options,proto3" json:"options,omitempty"`
@@ -450,21 +286,21 @@ type SuggestionRow_Options_Ready struct {
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *SuggestionRow_Options_Ready) Reset() {
-	*x = SuggestionRow_Options_Ready{}
-	mi := &file_core_v1_suggestion_proto_msgTypes[7]
+func (x *AskResponse_Options) Reset() {
+	*x = AskResponse_Options{}
+	mi := &file_core_v1_suggestion_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *SuggestionRow_Options_Ready) String() string {
+func (x *AskResponse_Options) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*SuggestionRow_Options_Ready) ProtoMessage() {}
+func (*AskResponse_Options) ProtoMessage() {}
 
-func (x *SuggestionRow_Options_Ready) ProtoReflect() protoreflect.Message {
-	mi := &file_core_v1_suggestion_proto_msgTypes[7]
+func (x *AskResponse_Options) ProtoReflect() protoreflect.Message {
+	mi := &file_core_v1_suggestion_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -475,53 +311,172 @@ func (x *SuggestionRow_Options_Ready) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use SuggestionRow_Options_Ready.ProtoReflect.Descriptor instead.
-func (*SuggestionRow_Options_Ready) Descriptor() ([]byte, []int) {
-	return file_core_v1_suggestion_proto_rawDescGZIP(), []int{2, 0, 1}
+// Deprecated: Use AskResponse_Options.ProtoReflect.Descriptor instead.
+func (*AskResponse_Options) Descriptor() ([]byte, []int) {
+	return file_core_v1_suggestion_proto_rawDescGZIP(), []int{1, 0}
 }
 
-func (x *SuggestionRow_Options_Ready) GetOptions() []*ReplyOption {
+func (x *AskResponse_Options) GetOptions() []*ReplyOption {
 	if x != nil {
 		return x.Options
 	}
 	return nil
 }
 
+// MonthSpent is a Space whose month is used up.
+type AskResponse_MonthSpent struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// When the Space's period ends and Ask answers again, as our server named it.
+	PeriodEndsAt  *timestamppb.Timestamp `protobuf:"bytes,1,opt,name=period_ends_at,json=periodEndsAt,proto3" json:"period_ends_at,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AskResponse_MonthSpent) Reset() {
+	*x = AskResponse_MonthSpent{}
+	mi := &file_core_v1_suggestion_proto_msgTypes[4]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AskResponse_MonthSpent) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AskResponse_MonthSpent) ProtoMessage() {}
+
+func (x *AskResponse_MonthSpent) ProtoReflect() protoreflect.Message {
+	mi := &file_core_v1_suggestion_proto_msgTypes[4]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AskResponse_MonthSpent.ProtoReflect.Descriptor instead.
+func (*AskResponse_MonthSpent) Descriptor() ([]byte, []int) {
+	return file_core_v1_suggestion_proto_rawDescGZIP(), []int{1, 1}
+}
+
+func (x *AskResponse_MonthSpent) GetPeriodEndsAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.PeriodEndsAt
+	}
+	return nil
+}
+
+// Unpaid is a Space with no AI.
+type AskResponse_Unpaid struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AskResponse_Unpaid) Reset() {
+	*x = AskResponse_Unpaid{}
+	mi := &file_core_v1_suggestion_proto_msgTypes[5]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AskResponse_Unpaid) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AskResponse_Unpaid) ProtoMessage() {}
+
+func (x *AskResponse_Unpaid) ProtoReflect() protoreflect.Message {
+	mi := &file_core_v1_suggestion_proto_msgTypes[5]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AskResponse_Unpaid.ProtoReflect.Descriptor instead.
+func (*AskResponse_Unpaid) Descriptor() ([]byte, []int) {
+	return file_core_v1_suggestion_proto_rawDescGZIP(), []int{1, 2}
+}
+
+// Unshared is a chat its Space no longer holds.
+type AskResponse_Unshared struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AskResponse_Unshared) Reset() {
+	*x = AskResponse_Unshared{}
+	mi := &file_core_v1_suggestion_proto_msgTypes[6]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AskResponse_Unshared) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AskResponse_Unshared) ProtoMessage() {}
+
+func (x *AskResponse_Unshared) ProtoReflect() protoreflect.Message {
+	mi := &file_core_v1_suggestion_proto_msgTypes[6]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AskResponse_Unshared.ProtoReflect.Descriptor instead.
+func (*AskResponse_Unshared) Descriptor() ([]byte, []int) {
+	return file_core_v1_suggestion_proto_rawDescGZIP(), []int{1, 3}
+}
+
 var File_core_v1_suggestion_proto protoreflect.FileDescriptor
 
 const file_core_v1_suggestion_proto_rawDesc = "" +
 	"\n" +
-	"\x18core/v1/suggestion.proto\x12\acore.v1\x1a\x15core/v1/observe.proto\x1a\x16core/v1/timeline.proto\x1a\x18privacy/v1/privacy.proto\"<\n" +
-	"\x19ObserveSuggestionsRequest\x12\x1f\n" +
-	"\bchat_key\x18\x01 \x01(\tB\x04\x88\xb5\x18\x02R\achatKey\"\x92\x01\n" +
-	"\x1aObserveSuggestionsResponse\x12\x1a\n" +
-	"\bsnapshot\x18\x01 \x01(\bR\bsnapshot\x12*\n" +
-	"\x04rows\x18\x02 \x03(\v2\x16.core.v1.SuggestionRowR\x04rows\x12,\n" +
-	"\achanges\x18\x03 \x03(\v2\x12.core.v1.RowChangeR\achanges\"\xf0\x02\n" +
-	"\rSuggestionRow\x12\x16\n" +
-	"\x03key\x18\x01 \x01(\tB\x04\x88\xb5\x18\x02R\x03key\x12,\n" +
-	"\x06target\x18\x02 \x01(\v2\x14.core.v1.ReplyTargetR\x06target\x128\n" +
-	"\aoptions\x18\x03 \x01(\v2\x1e.core.v1.SuggestionRow.OptionsR\aoptions\x1a\xde\x01\n" +
-	"\aOptions\x12E\n" +
-	"\barriving\x18\x01 \x01(\v2'.core.v1.SuggestionRow.Options.ArrivingH\x00R\barriving\x12<\n" +
-	"\x05ready\x18\x02 \x01(\v2$.core.v1.SuggestionRow.Options.ReadyH\x00R\x05ready\x1a\n" +
+	"\x18core/v1/suggestion.proto\x12\acore.v1\x1a\x16core/v1/timeline.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x18privacy/v1/privacy.proto\"\x93\x01\n" +
 	"\n" +
-	"\bArriving\x1a7\n" +
-	"\x05Ready\x12.\n" +
-	"\aoptions\x18\x01 \x03(\v2\x14.core.v1.ReplyOptionR\aoptionsB\t\n" +
-	"\aoptions\"\x89\x01\n" +
+	"AskRequest\x12\x1f\n" +
+	"\bchat_key\x18\x01 \x01(\tB\x04\x88\xb5\x18\x02R\achatKey\x12%\n" +
+	"\vmessage_key\x18\x02 \x01(\tB\x04\x88\xb5\x18\x02R\n" +
+	"messageKey\x12!\n" +
+	"\tspace_key\x18\x03 \x01(\tB\x04\x88\xb5\x18\x02R\bspaceKey\x12\x1a\n" +
+	"\x05words\x18\x04 \x01(\tB\x04\x88\xb5\x18\x01R\x05words\"\xaa\x03\n" +
+	"\vAskResponse\x128\n" +
+	"\aoptions\x18\x01 \x01(\v2\x1c.core.v1.AskResponse.OptionsH\x00R\aoptions\x12B\n" +
+	"\vmonth_spent\x18\x02 \x01(\v2\x1f.core.v1.AskResponse.MonthSpentH\x00R\n" +
+	"monthSpent\x125\n" +
+	"\x06unpaid\x18\x03 \x01(\v2\x1b.core.v1.AskResponse.UnpaidH\x00R\x06unpaid\x12;\n" +
+	"\bunshared\x18\x04 \x01(\v2\x1d.core.v1.AskResponse.UnsharedH\x00R\bunshared\x1a9\n" +
+	"\aOptions\x12.\n" +
+	"\aoptions\x18\x01 \x03(\v2\x14.core.v1.ReplyOptionR\aoptions\x1aN\n" +
+	"\n" +
+	"MonthSpent\x12@\n" +
+	"\x0eperiod_ends_at\x18\x01 \x01(\v2\x1a.google.protobuf.TimestampR\fperiodEndsAt\x1a\b\n" +
+	"\x06Unpaid\x1a\n" +
+	"\n" +
+	"\bUnsharedB\b\n" +
+	"\x06answer\"\x89\x01\n" +
 	"\vReplyTarget\x12.\n" +
 	"\amessage\x18\x01 \x01(\v2\x14.core.v1.TimelineRowR\amessage\x12;\n" +
 	"\n" +
 	"real_reply\x18\x02 \x01(\v2\x17.core.v1.MessageSummaryH\x00R\trealReply\x88\x01\x01B\r\n" +
-	"\v_real_reply\"o\n" +
-	"\vReplyOption\x12\x18\n" +
-	"\x04text\x18\x01 \x01(\tB\x04\x88\xb5\x18\x01R\x04text\x12!\n" +
-	"\fmemory_count\x18\x02 \x01(\rR\vmemoryCount\x12#\n" +
-	"\n" +
-	"space_name\x18\x03 \x01(\tB\x04\x88\xb5\x18\x02R\tspaceName2t\n" +
-	"\x11SuggestionService\x12_\n" +
-	"\x12ObserveSuggestions\x12\".core.v1.ObserveSuggestionsRequest\x1a#.core.v1.ObserveSuggestionsResponse0\x01B\x8b\x01\n" +
+	"\v_real_reply2E\n" +
+	"\x11SuggestionService\x120\n" +
+	"\x03Ask\x12\x13.core.v1.AskRequest\x1a\x14.core.v1.AskResponseB\x8b\x01\n" +
 	"\vcom.core.v1B\x0fSuggestionProtoP\x01Z.telephone.computer/core/api/gen/core/v1;corev1\xa2\x02\x03CXX\xaa\x02\aCore.V1\xca\x02\aCore\\V1\xe2\x02\x13Core\\V1\\GPBMetadata\xea\x02\bCore::V1b\x06proto3"
 
 var (
@@ -536,37 +491,36 @@ func file_core_v1_suggestion_proto_rawDescGZIP() []byte {
 	return file_core_v1_suggestion_proto_rawDescData
 }
 
-var file_core_v1_suggestion_proto_msgTypes = make([]protoimpl.MessageInfo, 8)
+var file_core_v1_suggestion_proto_msgTypes = make([]protoimpl.MessageInfo, 7)
 var file_core_v1_suggestion_proto_goTypes = []any{
-	(*ObserveSuggestionsRequest)(nil),      // 0: core.v1.ObserveSuggestionsRequest
-	(*ObserveSuggestionsResponse)(nil),     // 1: core.v1.ObserveSuggestionsResponse
-	(*SuggestionRow)(nil),                  // 2: core.v1.SuggestionRow
-	(*ReplyTarget)(nil),                    // 3: core.v1.ReplyTarget
-	(*ReplyOption)(nil),                    // 4: core.v1.ReplyOption
-	(*SuggestionRow_Options)(nil),          // 5: core.v1.SuggestionRow.Options
-	(*SuggestionRow_Options_Arriving)(nil), // 6: core.v1.SuggestionRow.Options.Arriving
-	(*SuggestionRow_Options_Ready)(nil),    // 7: core.v1.SuggestionRow.Options.Ready
-	(*RowChange)(nil),                      // 8: core.v1.RowChange
-	(*TimelineRow)(nil),                    // 9: core.v1.TimelineRow
-	(*MessageSummary)(nil),                 // 10: core.v1.MessageSummary
+	(*AskRequest)(nil),             // 0: core.v1.AskRequest
+	(*AskResponse)(nil),            // 1: core.v1.AskResponse
+	(*ReplyTarget)(nil),            // 2: core.v1.ReplyTarget
+	(*AskResponse_Options)(nil),    // 3: core.v1.AskResponse.Options
+	(*AskResponse_MonthSpent)(nil), // 4: core.v1.AskResponse.MonthSpent
+	(*AskResponse_Unpaid)(nil),     // 5: core.v1.AskResponse.Unpaid
+	(*AskResponse_Unshared)(nil),   // 6: core.v1.AskResponse.Unshared
+	(*TimelineRow)(nil),            // 7: core.v1.TimelineRow
+	(*MessageSummary)(nil),         // 8: core.v1.MessageSummary
+	(*ReplyOption)(nil),            // 9: core.v1.ReplyOption
+	(*timestamppb.Timestamp)(nil),  // 10: google.protobuf.Timestamp
 }
 var file_core_v1_suggestion_proto_depIdxs = []int32{
-	2,  // 0: core.v1.ObserveSuggestionsResponse.rows:type_name -> core.v1.SuggestionRow
-	8,  // 1: core.v1.ObserveSuggestionsResponse.changes:type_name -> core.v1.RowChange
-	3,  // 2: core.v1.SuggestionRow.target:type_name -> core.v1.ReplyTarget
-	5,  // 3: core.v1.SuggestionRow.options:type_name -> core.v1.SuggestionRow.Options
-	9,  // 4: core.v1.ReplyTarget.message:type_name -> core.v1.TimelineRow
-	10, // 5: core.v1.ReplyTarget.real_reply:type_name -> core.v1.MessageSummary
-	6,  // 6: core.v1.SuggestionRow.Options.arriving:type_name -> core.v1.SuggestionRow.Options.Arriving
-	7,  // 7: core.v1.SuggestionRow.Options.ready:type_name -> core.v1.SuggestionRow.Options.Ready
-	4,  // 8: core.v1.SuggestionRow.Options.Ready.options:type_name -> core.v1.ReplyOption
-	0,  // 9: core.v1.SuggestionService.ObserveSuggestions:input_type -> core.v1.ObserveSuggestionsRequest
-	1,  // 10: core.v1.SuggestionService.ObserveSuggestions:output_type -> core.v1.ObserveSuggestionsResponse
-	10, // [10:11] is the sub-list for method output_type
-	9,  // [9:10] is the sub-list for method input_type
-	9,  // [9:9] is the sub-list for extension type_name
-	9,  // [9:9] is the sub-list for extension extendee
-	0,  // [0:9] is the sub-list for field type_name
+	3,  // 0: core.v1.AskResponse.options:type_name -> core.v1.AskResponse.Options
+	4,  // 1: core.v1.AskResponse.month_spent:type_name -> core.v1.AskResponse.MonthSpent
+	5,  // 2: core.v1.AskResponse.unpaid:type_name -> core.v1.AskResponse.Unpaid
+	6,  // 3: core.v1.AskResponse.unshared:type_name -> core.v1.AskResponse.Unshared
+	7,  // 4: core.v1.ReplyTarget.message:type_name -> core.v1.TimelineRow
+	8,  // 5: core.v1.ReplyTarget.real_reply:type_name -> core.v1.MessageSummary
+	9,  // 6: core.v1.AskResponse.Options.options:type_name -> core.v1.ReplyOption
+	10, // 7: core.v1.AskResponse.MonthSpent.period_ends_at:type_name -> google.protobuf.Timestamp
+	0,  // 8: core.v1.SuggestionService.Ask:input_type -> core.v1.AskRequest
+	1,  // 9: core.v1.SuggestionService.Ask:output_type -> core.v1.AskResponse
+	9,  // [9:10] is the sub-list for method output_type
+	8,  // [8:9] is the sub-list for method input_type
+	8,  // [8:8] is the sub-list for extension type_name
+	8,  // [8:8] is the sub-list for extension extendee
+	0,  // [0:8] is the sub-list for field type_name
 }
 
 func init() { file_core_v1_suggestion_proto_init() }
@@ -574,20 +528,21 @@ func file_core_v1_suggestion_proto_init() {
 	if File_core_v1_suggestion_proto != nil {
 		return
 	}
-	file_core_v1_observe_proto_init()
 	file_core_v1_timeline_proto_init()
-	file_core_v1_suggestion_proto_msgTypes[3].OneofWrappers = []any{}
-	file_core_v1_suggestion_proto_msgTypes[5].OneofWrappers = []any{
-		(*SuggestionRow_Options_Arriving_)(nil),
-		(*SuggestionRow_Options_Ready_)(nil),
+	file_core_v1_suggestion_proto_msgTypes[1].OneofWrappers = []any{
+		(*AskResponse_Options_)(nil),
+		(*AskResponse_MonthSpent_)(nil),
+		(*AskResponse_Unpaid_)(nil),
+		(*AskResponse_Unshared_)(nil),
 	}
+	file_core_v1_suggestion_proto_msgTypes[2].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_core_v1_suggestion_proto_rawDesc), len(file_core_v1_suggestion_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   8,
+			NumMessages:   7,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

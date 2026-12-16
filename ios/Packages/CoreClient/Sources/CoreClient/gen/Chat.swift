@@ -194,11 +194,16 @@ public struct ObserveTimelineRequest: Hashable, Sendable {
     public var anchorKey: String
     /// How many rows the window holds.
     public var limit: UInt32
+    /// The Space the chat is viewed in, whose reply options the rows carry (SU-6), as ObserveInboxRequest names it: empty
+    /// for All, which carries those of the first Space holding the chat that is paid for (C48), or, when none is, of the
+    /// first whose options the phone holds.
+    public var spaceKey: String
 
-    public init(chatKey: String = "", anchorKey: String = "", limit: UInt32 = 0) {
+    public init(chatKey: String = "", anchorKey: String = "", limit: UInt32 = 0, spaceKey: String = "") {
         self.chatKey = chatKey
         self.anchorKey = anchorKey
         self.limit = limit
+        self.spaceKey = spaceKey
     }
 }
 
@@ -661,27 +666,30 @@ extension ObserveTimelineRequest: ProtoMessage {
         var chatKey: String = ""
         var anchorKey: String = ""
         var limit: UInt32 = 0
+        var spaceKey: String = ""
         while let tag = try r.next() {
             switch tag.field {
             case 1: chatKey = try r.string()
             case 2: anchorKey = try r.string()
             case 3: limit = try r.uint32()
+            case 4: spaceKey = try r.string()
             default: try r.skip(tag.wire)
             }
         }
-        self.init(chatKey: chatKey, anchorKey: anchorKey, limit: limit)
+        self.init(chatKey: chatKey, anchorKey: anchorKey, limit: limit, spaceKey: spaceKey)
     }
 
     func write(to w: inout ProtoWriter) {
         w.string(1, chatKey)
         w.string(2, anchorKey)
         w.uint32(3, limit)
+        w.string(4, spaceKey)
     }
 }
 
 extension ObserveTimelineRequest: Redacting {
     public var customMirror: Mirror {
-        Mirror(self, children: ["chatKey": Redacted(), "anchorKey": Redacted(), "limit": limit], displayStyle: .struct)
+        Mirror(self, children: ["chatKey": Redacted(), "anchorKey": Redacted(), "limit": limit, "spaceKey": Redacted()], displayStyle: .struct)
     }
 }
 

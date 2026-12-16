@@ -2,60 +2,67 @@ syntax = "proto3";
 
 package core.v1;
 
-import "core/v1/observe.proto";
 import "core/v1/timeline.proto";
+import "google/protobuf/timestamp.proto";
 import "privacy/v1/privacy.proto";
 
-// SuggestionService serves the reply options a chat's Space suggests from its members' memories (SU-2 to SU-4).
+// SuggestionService answers the user's own ask for reply options (SU-3). The options a Space made for everyone reach
+// the conversation on its timeline's rows (TimelineRow.reply).
 service SuggestionService {
-  // ObserveSuggestions streams one chat's reply targets with their options: a row for each message the options answer,
-  // and none while the chat has none.
-  rpc ObserveSuggestions(ObserveSuggestionsRequest) returns (stream ObserveSuggestionsResponse);
+  // Ask asks our server for options for a message from the user's own words (C104), from the memories of the Space the
+  // chat is viewed in, and answers them to the caller alone: they are never kept on the phone, never shared with the
+  // Space and never reach a timeline row. It sends the message with what it is read with, as a generation does. It
+  // asks nothing for a Space the phone's copy of the server's state shows unpaid (C153). Each call asks once; a sheet
+  // that asks again for newer words drops the older answer.
+  rpc Ask(AskRequest) returns (AskResponse);
 }
 
-// ObserveSuggestionsRequest names the chat whose suggestions to observe.
-message ObserveSuggestionsRequest {
+// AskRequest names the message to answer, where it is viewed, and the user's words.
+message AskRequest {
   // The chat.
   string chat_key = 1 [(privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER];
+  // The key of the message's timeline row (TimelineRow.key).
+  string message_key = 2 [(privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER];
+  // The Space the chat is viewed in, as ObserveTimelineRequest's: empty for All.
+  string space_key = 3 [(privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER];
+  // What the user wants the reply to do, in their own words ("say yes, but after six").
+  string words = 4 [(privacy.v1.sensitivity) = SENSITIVITY_CONTENT];
 }
 
-// ObserveSuggestionsResponse is one update to the chat's suggestions, in the shape RowChange describes.
-message ObserveSuggestionsResponse {
-  // Set when rows replace the whole list.
-  bool snapshot = 1;
-  // The chat's reply targets for a snapshot; otherwise the rows that changes insert or update.
-  repeated SuggestionRow rows = 2;
-  // The changes, in order. Empty for a snapshot.
-  repeated RowChange changes = 3;
-}
-
-// SuggestionRow is one message the chat's Space suggests replies to, and those replies, as the inline group and the
-// reply sheet draw them.
-message SuggestionRow {
-  // The key of the target's timeline row, so the conversation joins the group to the bubble it sits under.
-  string key = 1 [(privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER];
-  // The message the options answer.
-  ReplyTarget target = 2;
-  // The options, or that they are still arriving.
-  Options options = 3;
-
-  // Options is the target's reply options, or that they are still arriving.
-  message Options {
-    // The options' state.
-    oneof options {
-      Arriving arriving = 1;
-      Ready ready = 2;
-    }
-
-    // Arriving says the options are still being made: the rows are skeletons at their final size.
-    message Arriving {}
-
-    // Ready holds the options, best first.
-    message Ready {
-      // The options.
-      repeated ReplyOption options = 1;
-    }
+// AskResponse is Ask's answer: options, or why none could be asked for. A failure to reach our server, or a refusal
+// other than these, is the call's error.
+message AskResponse {
+  // The answer.
+  oneof answer {
+    // The options, best first: none when the message changed since the row was drawn, or a change raced the answer.
+    Options options = 1;
+    // The Space has used this period's messages (BI-4, C134), so it answers no Ask until the period ends or the Space
+    // is upgraded.
+    MonthSpent month_spent = 2;
+    // The phone's copy of the server's state shows the Space unpaid, never paid or lapsed, so nothing was asked (SP-8,
+    // C153).
+    Unpaid unpaid = 3;
+    // The Space no longer holds the chat, so nothing was asked, and its options leave the rows (SP-4, C12).
+    Unshared unshared = 4;
   }
+
+  // Options are the options Ask made.
+  message Options {
+    // The options.
+    repeated ReplyOption options = 1;
+  }
+
+  // MonthSpent is a Space whose month is used up.
+  message MonthSpent {
+    // When the Space's period ends and Ask answers again, as our server named it.
+    google.protobuf.Timestamp period_ends_at = 1;
+  }
+
+  // Unpaid is a Space with no AI.
+  message Unpaid {}
+
+  // Unshared is a chat its Space no longer holds.
+  message Unshared {}
 }
 
 // ReplyTarget is the message a reply answers, as the reply sheet draws it, and the real reply the source links to it.
@@ -66,15 +73,4 @@ message ReplyTarget {
   // The reply the source links to the message, which the sheet draws as a quote before the options (SU-2); absent when
   // it has none.
   optional MessageSummary real_reply = 2;
-}
-
-// ReplyOption is one suggested reply, and the memories it came from, which its line names ("From 2 memories · Family").
-// Each app writes that line in its own words; the core sends no copy.
-message ReplyOption {
-  // The reply's words, which a tap puts in the composer.
-  string text = 1 [(privacy.v1.sensitivity) = SENSITIVITY_CONTENT];
-  // How many memories it came from.
-  uint32 memory_count = 2;
-  // The name of the Space whose memories they are, or empty where the line names none.
-  string space_name = 3 [(privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER];
 }

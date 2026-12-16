@@ -139,8 +139,18 @@ data class TimelineRow(
     // The call a ROW_KIND_CALL row stands for; unset for every other kind. The app words it: the core sends no English
     // for a call, so the row's text is empty.
     val call: CallStart? = null,
+    // The replies the Space the chat is viewed in suggests to the message (SU-2, SU-6), set only on a message the server
+    // flagged as needing a reply while those options are held or on their way. Unset on every other row, so a flagged
+    // message whose options were refused or failed, that the user has answered, or whose Space has no AI, draws as a
+    // plain bubble and never as a skeleton left standing. Options arriving update the row the list already holds, so
+    // nothing jumps (CH-12).
+    val reply: TimelineRow.Reply? = null,
+    // The newest reply the source links to the message among the rows the window read, whose sender_name is its
+    // sender's: the group and the reply sheet draw it as a quote before the options (SU-1, SU-2). Set only beside reply,
+    // and absent when the window holds no such reply.
+    val realReply: MessageSummary? = null,
 ) : ObservedRow {
-    override fun toString(): String = "TimelineRow(key=[redacted], senderName=[redacted], fromMe=${fromMe}, text=[redacted], sentAt=${sentAt}, status=${status}, quote=${quote}, reactions=${reactions}, edited=${edited}, deleted=${deleted}, memory=${memory}, run=${run}, summary=${summary}, opensDay=${opensDay}, kind=${kind}, call=${call})"
+    override fun toString(): String = "TimelineRow(key=[redacted], senderName=[redacted], fromMe=${fromMe}, text=[redacted], sentAt=${sentAt}, status=${status}, quote=${quote}, reactions=${reactions}, edited=${edited}, deleted=${deleted}, memory=${memory}, run=${run}, summary=${summary}, opensDay=${opensDay}, kind=${kind}, call=${call}, reply=${reply}, realReply=${realReply})"
 
     // Quote is the message a reply quotes, or that the message shows no quote.
     sealed interface Quote {
@@ -191,6 +201,58 @@ data class TimelineRow(
                 when (value) {
                     is TimelineRow.Quote.Message -> w.message(1, value, TimelineRow.Quote.Message)
                     TimelineRow.Quote.Empty -> w.empty(2)
+                }
+            }
+        }
+    }
+
+    // Reply is a flagged message's options in one Space, or that they are still arriving.
+    sealed interface Reply {
+        // Arriving says the options are being made, or are due: the rows are skeletons at their final size.
+        data object Arriving : Reply
+
+        // Ready holds the options, best first.
+        data class Ready(
+            // The options.
+            val options: List<ReplyOption> = emptyList(),
+        ) : Reply {
+            companion object : ProtoCodec<TimelineRow.Reply.Ready> {
+                override fun read(r: ProtoReader): TimelineRow.Reply.Ready {
+                    val options = mutableListOf<ReplyOption>()
+                    while (true) {
+                        val tag = r.next() ?: break
+                        when (tag ushr 3) {
+                            1 -> options += r.message(ReplyOption)
+                            else -> r.skip(tag)
+                        }
+                    }
+                    return TimelineRow.Reply.Ready(options = options)
+                }
+
+                override fun write(w: ProtoWriter, value: TimelineRow.Reply.Ready) {
+                    for (v in value.options) w.message(1, v, ReplyOption)
+                }
+            }
+        }
+
+        companion object : ProtoCodec<TimelineRow.Reply> {
+            override fun read(r: ProtoReader): TimelineRow.Reply {
+                var value: TimelineRow.Reply? = null
+                while (true) {
+                    val tag = r.next() ?: break
+                    when (tag ushr 3) {
+                        1 -> { r.skip(tag); value = TimelineRow.Reply.Arriving }
+                        2 -> value = r.message(TimelineRow.Reply.Ready)
+                        else -> r.skip(tag)
+                    }
+                }
+                return required(value, "core.v1.TimelineRow.Reply.options")
+            }
+
+            override fun write(w: ProtoWriter, value: TimelineRow.Reply) {
+                when (value) {
+                    TimelineRow.Reply.Arriving -> w.empty(1)
+                    is TimelineRow.Reply.Ready -> w.message(2, value, TimelineRow.Reply.Ready)
                 }
             }
         }
@@ -250,6 +312,8 @@ data class TimelineRow(
             var opensDay = false
             var kind: RowKind? = null
             var call: CallStart? = null
+            var reply: TimelineRow.Reply? = null
+            var realReply: MessageSummary? = null
             while (true) {
                 val tag = r.next() ?: break
                 when (tag ushr 3) {
@@ -269,10 +333,12 @@ data class TimelineRow(
                     14 -> opensDay = r.bool()
                     15 -> kind = r.enumValue(RowKind.entries)
                     16 -> call = r.message(CallStart)
+                    17 -> reply = r.message(TimelineRow.Reply)
+                    18 -> realReply = r.message(MessageSummary)
                     else -> r.skip(tag)
                 }
             }
-            return TimelineRow(key = key, senderName = senderName, fromMe = fromMe, text = text, sentAt = required(sentAt, "core.v1.TimelineRow.sent_at"), status = required(status, "core.v1.TimelineRow.status"), quote = required(quote, "core.v1.TimelineRow.quote"), reactions = reactions, edited = edited, deleted = deleted, memory = required(memory, "core.v1.TimelineRow.memory"), run = required(run, "core.v1.TimelineRow.run"), summary = required(summary, "core.v1.TimelineRow.summary"), opensDay = opensDay, kind = required(kind, "core.v1.TimelineRow.kind"), call = call)
+            return TimelineRow(key = key, senderName = senderName, fromMe = fromMe, text = text, sentAt = required(sentAt, "core.v1.TimelineRow.sent_at"), status = required(status, "core.v1.TimelineRow.status"), quote = required(quote, "core.v1.TimelineRow.quote"), reactions = reactions, edited = edited, deleted = deleted, memory = required(memory, "core.v1.TimelineRow.memory"), run = required(run, "core.v1.TimelineRow.run"), summary = required(summary, "core.v1.TimelineRow.summary"), opensDay = opensDay, kind = required(kind, "core.v1.TimelineRow.kind"), call = call, reply = reply, realReply = realReply)
         }
 
         override fun write(w: ProtoWriter, value: TimelineRow) {
@@ -292,6 +358,45 @@ data class TimelineRow(
             w.bool(14, value.opensDay)
             w.enumValue(15, value.kind)
             value.call?.let { w.message(16, it, CallStart) }
+            value.reply?.let { w.message(17, it, TimelineRow.Reply) }
+            value.realReply?.let { w.message(18, it, MessageSummary) }
+        }
+    }
+}
+
+// ReplyOption is one suggested reply, and the memories it came from, which its line names ("From 2 memories · Family").
+// Each app writes that line in its own words; the core sends no copy.
+data class ReplyOption(
+    // The reply's words, which a tap puts in the composer.
+    val text: String = "",
+    // How many memories it came from.
+    val memoryCount: Int = 0,
+    // The name of the Space whose memories they are, as the server's state names it, or empty where the line names none.
+    val spaceName: String = "",
+) {
+    override fun toString(): String = "ReplyOption(text=[redacted], memoryCount=${memoryCount}, spaceName=[redacted])"
+
+    companion object : ProtoCodec<ReplyOption> {
+        override fun read(r: ProtoReader): ReplyOption {
+            var text = ""
+            var memoryCount = 0
+            var spaceName = ""
+            while (true) {
+                val tag = r.next() ?: break
+                when (tag ushr 3) {
+                    1 -> text = r.string()
+                    2 -> memoryCount = r.uint32()
+                    3 -> spaceName = r.string()
+                    else -> r.skip(tag)
+                }
+            }
+            return ReplyOption(text = text, memoryCount = memoryCount, spaceName = spaceName)
+        }
+
+        override fun write(w: ProtoWriter, value: ReplyOption) {
+            w.string(1, value.text)
+            w.uint32(2, value.memoryCount)
+            w.string(3, value.spaceName)
         }
     }
 }

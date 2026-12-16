@@ -152,6 +152,10 @@ message ObserveTimelineRequest {
   string anchor_key = 2 [(privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER];
   // How many rows the window holds.
   uint32 limit = 3;
+  // The Space the chat is viewed in, whose reply options the rows carry (SU-6), as ObserveInboxRequest names it: empty
+  // for All, which carries those of the first Space holding the chat that is paid for (C48), or, when none is, of the
+  // first whose options the phone holds.
+  string space_key = 4 [(privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER];
 }
 
 // ObserveTimelineResponse is one update to the observed window, in the shape RowChange describes. The first update is

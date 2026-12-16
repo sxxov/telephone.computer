@@ -3,63 +3,56 @@
 
 import Foundation
 
-/// ObserveSuggestionsRequest names the chat whose suggestions to observe.
-public struct ObserveSuggestionsRequest: Hashable, Sendable {
+/// AskRequest names the message to answer, where it is viewed, and the user's words.
+public struct AskRequest: Hashable, Sendable {
     /// The chat.
     public var chatKey: String
+    /// The key of the message's timeline row (TimelineRow.key).
+    public var messageKey: String
+    /// The Space the chat is viewed in, as ObserveTimelineRequest's: empty for All.
+    public var spaceKey: String
+    /// What the user wants the reply to do, in their own words ("say yes, but after six").
+    public var words: String
 
-    public init(chatKey: String = "") {
+    public init(chatKey: String = "", messageKey: String = "", spaceKey: String = "", words: String = "") {
         self.chatKey = chatKey
+        self.messageKey = messageKey
+        self.spaceKey = spaceKey
+        self.words = words
     }
 }
 
-/// ObserveSuggestionsResponse is one update to the chat's suggestions, in the shape RowChange describes.
-public struct ObserveSuggestionsResponse: Hashable, Sendable, ObservedResponse {
-    /// Set when rows replace the whole list.
-    public var snapshot: Bool
-    /// The chat's reply targets for a snapshot; otherwise the rows that changes insert or update.
-    public var rows: [SuggestionRow]
-    /// The changes, in order. Empty for a snapshot.
-    public var changes: [RowChange]
+/// AskResponse is Ask's answer: options, or why none could be asked for. A failure to reach our server, or a refusal
+/// other than these, is the call's error.
+public enum AskResponse: Hashable, Sendable {
+    /// The options, best first: none when the message changed since the row was drawn, or a change raced the answer.
+    case options(Options)
+    /// The Space has used this period's messages (BI-4, C134), so it answers no Ask until the period ends or the Space
+    /// is upgraded.
+    case monthSpent(MonthSpent)
+    /// The phone's copy of the server's state shows the Space unpaid, never paid or lapsed, so nothing was asked (SP-8,
+    /// C153).
+    case unpaid
+    /// The Space no longer holds the chat, so nothing was asked, and its options leave the rows (SP-4, C12).
+    case unshared
 
-    public init(snapshot: Bool = false, rows: [SuggestionRow] = [], changes: [RowChange] = []) {
-        self.snapshot = snapshot
-        self.rows = rows
-        self.changes = changes
-    }
-}
+    /// Options are the options Ask made.
+    public struct Options: Hashable, Sendable {
+        /// The options.
+        public var options: [ReplyOption]
 
-/// SuggestionRow is one message the chat's Space suggests replies to, and those replies, as the inline group and the
-/// reply sheet draw them.
-public struct SuggestionRow: ObservedRow {
-    /// The key of the target's timeline row, so the conversation joins the group to the bubble it sits under.
-    public var key: String
-    /// The message the options answer.
-    public var target: ReplyTarget
-    /// The options, or that they are still arriving.
-    public var options: SuggestionRow.Options
-
-    public init(key: String = "", target: ReplyTarget, options: SuggestionRow.Options) {
-        self.key = key
-        self.target = target
-        self.options = options
+        public init(options: [ReplyOption] = []) {
+            self.options = options
+        }
     }
 
-    /// Options is the target's reply options, or that they are still arriving.
-    public enum Options: Hashable, Sendable {
-        /// Arriving says the options are still being made: the rows are skeletons at their final size.
-        case arriving
-        /// Ready holds the options, best first.
-        case ready(Ready)
+    /// MonthSpent is a Space whose month is used up.
+    public struct MonthSpent: Hashable, Sendable {
+        /// When the Space's period ends and Ask answers again, as our server named it.
+        public var periodEndsAt: Date
 
-        /// Ready holds the options, best first.
-        public struct Ready: Hashable, Sendable {
-            /// The options.
-            public var options: [ReplyOption]
-
-            public init(options: [ReplyOption] = []) {
-                self.options = options
-            }
+        public init(periodEndsAt: Date) {
+            self.periodEndsAt = periodEndsAt
         }
     }
 }
@@ -79,120 +72,64 @@ public struct ReplyTarget: Hashable, Sendable {
     }
 }
 
-/// ReplyOption is one suggested reply, and the memories it came from, which its line names ("From 2 memories · Family").
-/// Each app writes that line in its own words; the core sends no copy.
-public struct ReplyOption: Hashable, Sendable {
-    /// The reply's words, which a tap puts in the composer.
-    public var text: String
-    /// How many memories it came from.
-    public var memoryCount: UInt32
-    /// The name of the Space whose memories they are, or empty where the line names none.
-    public var spaceName: String
-
-    public init(text: String = "", memoryCount: UInt32 = 0, spaceName: String = "") {
-        self.text = text
-        self.memoryCount = memoryCount
-        self.spaceName = spaceName
-    }
-}
-
-extension ObserveSuggestionsRequest: ProtoMessage {
+extension AskRequest: ProtoMessage {
     init(proto r: inout ProtoReader) throws {
         var chatKey: String = ""
+        var messageKey: String = ""
+        var spaceKey: String = ""
+        var words: String = ""
         while let tag = try r.next() {
             switch tag.field {
             case 1: chatKey = try r.string()
+            case 2: messageKey = try r.string()
+            case 3: spaceKey = try r.string()
+            case 4: words = try r.string()
             default: try r.skip(tag.wire)
             }
         }
-        self.init(chatKey: chatKey)
+        self.init(chatKey: chatKey, messageKey: messageKey, spaceKey: spaceKey, words: words)
     }
 
     func write(to w: inout ProtoWriter) {
         w.string(1, chatKey)
+        w.string(2, messageKey)
+        w.string(3, spaceKey)
+        w.string(4, words)
     }
 }
 
-extension ObserveSuggestionsRequest: Redacting {
+extension AskRequest: Redacting {
     public var customMirror: Mirror {
-        Mirror(self, children: ["chatKey": Redacted()], displayStyle: .struct)
+        Mirror(self, children: ["chatKey": Redacted(), "messageKey": Redacted(), "spaceKey": Redacted(), "words": Redacted()], displayStyle: .struct)
     }
 }
 
-extension ObserveSuggestionsResponse: ProtoMessage {
-    init(proto r: inout ProtoReader) throws {
-        var snapshot: Bool = false
-        var rows: [SuggestionRow] = []
-        var changes: [RowChange] = []
-        while let tag = try r.next() {
-            switch tag.field {
-            case 1: snapshot = try r.bool()
-            case 2: rows.append(try r.message(SuggestionRow.self))
-            case 3: changes.append(try r.message(RowChange.self))
-            default: try r.skip(tag.wire)
-            }
-        }
-        self.init(snapshot: snapshot, rows: rows, changes: changes)
-    }
-
-    func write(to w: inout ProtoWriter) {
-        w.bool(1, snapshot)
-        for v in rows { w.message(2, v) }
-        for v in changes { w.message(3, v) }
-    }
-}
-
-extension SuggestionRow: ProtoMessage {
-    init(proto r: inout ProtoReader) throws {
-        var key: String = ""
-        var target: ReplyTarget? = nil
-        var options: SuggestionRow.Options? = nil
-        while let tag = try r.next() {
-            switch tag.field {
-            case 1: key = try r.string()
-            case 2: target = try r.message(ReplyTarget.self)
-            case 3: options = try r.message(SuggestionRow.Options.self)
-            default: try r.skip(tag.wire)
-            }
-        }
-        self.init(key: key, target: try required(target, "core.v1.SuggestionRow.target"), options: try required(options, "core.v1.SuggestionRow.options"))
-    }
-
-    func write(to w: inout ProtoWriter) {
-        w.string(1, key)
-        w.message(2, target)
-        w.message(3, options)
-    }
-}
-
-extension SuggestionRow: Redacting {
-    public var customMirror: Mirror {
-        Mirror(self, children: ["key": Redacted(), "target": target, "options": options], displayStyle: .struct)
-    }
-}
-
-extension SuggestionRow.Options: ProtoMessage {
+extension AskResponse: ProtoMessage {
     init(proto r: inout ProtoReader) throws {
         var value: Self? = nil
         while let tag = try r.next() {
             switch tag.field {
-            case 1: try r.skip(tag.wire); value = .arriving
-            case 2: value = .ready(try r.message(SuggestionRow.Options.Ready.self))
+            case 1: value = .options(try r.message(AskResponse.Options.self))
+            case 2: value = .monthSpent(try r.message(AskResponse.MonthSpent.self))
+            case 3: try r.skip(tag.wire); value = .unpaid
+            case 4: try r.skip(tag.wire); value = .unshared
             default: try r.skip(tag.wire)
             }
         }
-        self = try required(value, "core.v1.SuggestionRow.Options.options")
+        self = try required(value, "core.v1.AskResponse.answer")
     }
 
     func write(to w: inout ProtoWriter) {
         switch self {
-        case .arriving: w.empty(1)
-        case .ready(let v): w.message(2, v)
+        case .options(let v): w.message(1, v)
+        case .monthSpent(let v): w.message(2, v)
+        case .unpaid: w.empty(3)
+        case .unshared: w.empty(4)
         }
     }
 }
 
-extension SuggestionRow.Options.Ready: ProtoMessage {
+extension AskResponse.Options: ProtoMessage {
     init(proto r: inout ProtoReader) throws {
         var options: [ReplyOption] = []
         while let tag = try r.next() {
@@ -206,6 +143,23 @@ extension SuggestionRow.Options.Ready: ProtoMessage {
 
     func write(to w: inout ProtoWriter) {
         for v in options { w.message(1, v) }
+    }
+}
+
+extension AskResponse.MonthSpent: ProtoMessage {
+    init(proto r: inout ProtoReader) throws {
+        var periodEndsAt: Date? = nil
+        while let tag = try r.next() {
+            switch tag.field {
+            case 1: periodEndsAt = try r.message(Date.self)
+            default: try r.skip(tag.wire)
+            }
+        }
+        self.init(periodEndsAt: try required(periodEndsAt, "core.v1.AskResponse.MonthSpent.period_ends_at"))
+    }
+
+    func write(to w: inout ProtoWriter) {
+        w.message(1, periodEndsAt)
     }
 }
 
@@ -226,34 +180,5 @@ extension ReplyTarget: ProtoMessage {
     func write(to w: inout ProtoWriter) {
         w.message(1, message)
         if let v = realReply { w.message(2, v) }
-    }
-}
-
-extension ReplyOption: ProtoMessage {
-    init(proto r: inout ProtoReader) throws {
-        var text: String = ""
-        var memoryCount: UInt32 = 0
-        var spaceName: String = ""
-        while let tag = try r.next() {
-            switch tag.field {
-            case 1: text = try r.string()
-            case 2: memoryCount = try r.uint32()
-            case 3: spaceName = try r.string()
-            default: try r.skip(tag.wire)
-            }
-        }
-        self.init(text: text, memoryCount: memoryCount, spaceName: spaceName)
-    }
-
-    func write(to w: inout ProtoWriter) {
-        w.string(1, text)
-        w.uint32(2, memoryCount)
-        w.string(3, spaceName)
-    }
-}
-
-extension ReplyOption: Redacting {
-    public var customMirror: Mirror {
-        Mirror(self, children: ["text": Redacted(), "memoryCount": memoryCount, "spaceName": Redacted()], displayStyle: .struct)
     }
 }

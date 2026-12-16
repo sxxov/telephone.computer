@@ -44,6 +44,16 @@ message TimelineRow {
   // The call a ROW_KIND_CALL row stands for; unset for every other kind. The app words it: the core sends no English
   // for a call, so the row's text is empty.
   optional CallStart call = 16;
+  // The replies the Space the chat is viewed in suggests to the message (SU-2, SU-6), set only on a message the server
+  // flagged as needing a reply while those options are held or on their way. Unset on every other row, so a flagged
+  // message whose options were refused or failed, that the user has answered, or whose Space has no AI, draws as a
+  // plain bubble and never as a skeleton left standing. Options arriving update the row the list already holds, so
+  // nothing jumps (CH-12).
+  optional Reply reply = 17;
+  // The newest reply the source links to the message among the rows the window read, whose sender_name is its
+  // sender's: the group and the reply sheet draw it as a quote before the options (SU-1, SU-2). Set only beside reply,
+  // and absent when the window holds no such reply.
+  optional MessageSummary real_reply = 18;
 
   // Quote is the message a reply quotes, or that the message shows no quote.
   message Quote {
@@ -70,6 +80,24 @@ message TimelineRow {
     message Empty {}
   }
 
+  // Reply is a flagged message's options in one Space, or that they are still arriving.
+  message Reply {
+    // The options' state.
+    oneof options {
+      Arriving arriving = 1;
+      Ready ready = 2;
+    }
+
+    // Arriving says the options are being made, or are due: the rows are skeletons at their final size.
+    message Arriving {}
+
+    // Ready holds the options, best first.
+    message Ready {
+      // The options.
+      repeated ReplyOption options = 1;
+    }
+  }
+
   // Reaction is one emoji people reacted to the message with.
   message Reaction {
     // The emoji.
@@ -79,6 +107,17 @@ message TimelineRow {
     // Set when this account reacted with this emoji.
     bool mine = 3;
   }
+}
+
+// ReplyOption is one suggested reply, and the memories it came from, which its line names ("From 2 memories · Family").
+// Each app writes that line in its own words; the core sends no copy.
+message ReplyOption {
+  // The reply's words, which a tap puts in the composer.
+  string text = 1 [(privacy.v1.sensitivity) = SENSITIVITY_CONTENT];
+  // How many memories it came from.
+  uint32 memory_count = 2;
+  // The name of the Space whose memories they are, as the server's state names it, or empty where the line names none.
+  string space_name = 3 [(privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER];
 }
 
 // RunPosition is where a message stands in its run: alone, or first, in the middle or last of several.

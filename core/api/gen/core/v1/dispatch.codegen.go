@@ -194,11 +194,15 @@ type SetupService interface {
 	PassSetupScreen(ctx context.Context, req *PassSetupScreenRequest) (*PassSetupScreenResponse, error)
 }
 
-// SuggestionService serves the reply options a chat's Space suggests from its members' memories (SU-2 to SU-4).
+// SuggestionService answers the user's own ask for reply options (SU-3). The options a Space made for everyone reach
+// the conversation on its timeline's rows (TimelineRow.reply).
 type SuggestionService interface {
-	// ObserveSuggestions streams one chat's reply targets with their options: a row for each message the options answer,
-	// and none while the chat has none.
-	ObserveSuggestions(ctx context.Context, req *ObserveSuggestionsRequest, send func(*ObserveSuggestionsResponse) error) error
+	// Ask asks our server for options for a message from the user's own words (C104), from the memories of the Space the
+	// chat is viewed in, and answers them to the caller alone: they are never kept on the phone, never shared with the
+	// Space and never reach a timeline row. It sends the message with what it is read with, as a generation does. It
+	// asks nothing for a Space the phone's copy of the server's state shows unpaid (C153). Each call asks once; a sheet
+	// that asks again for newer words drops the older answer.
+	Ask(ctx context.Context, req *AskRequest) (*AskResponse, error)
 }
 
 // The procedure names of Call and Subscribe, as Connect spells them.
@@ -247,7 +251,7 @@ const (
 	SessionServiceSignOutProcedure                          = "/core.v1.SessionService/SignOut"
 	SetupServiceObserveSetupProcedure                       = "/core.v1.SetupService/ObserveSetup"
 	SetupServicePassSetupScreenProcedure                    = "/core.v1.SetupService/PassSetupScreen"
-	SuggestionServiceObserveSuggestionsProcedure            = "/core.v1.SuggestionService/ObserveSuggestions"
+	SuggestionServiceAskProcedure                           = "/core.v1.SuggestionService/Ask"
 )
 
 // UnimplementedAccountService implements AccountService with methods that fail with their procedure's name and
@@ -470,8 +474,8 @@ func (UnimplementedSetupService) PassSetupScreen(context.Context, *PassSetupScre
 // errors.ErrUnsupported. The service's package embeds it, so each method it does not define fails.
 type UnimplementedSuggestionService struct{}
 
-func (UnimplementedSuggestionService) ObserveSuggestions(context.Context, *ObserveSuggestionsRequest, func(*ObserveSuggestionsResponse) error) error {
-	return fmt.Errorf("%s: %w", SuggestionServiceObserveSuggestionsProcedure, errors.ErrUnsupported)
+func (UnimplementedSuggestionService) Ask(context.Context, *AskRequest) (*AskResponse, error) {
+	return nil, fmt.Errorf("%s: %w", SuggestionServiceAskProcedure, errors.ErrUnsupported)
 }
 
 // ErrUnknownProcedure is the error for a procedure name that no method of the right kind has.
@@ -546,6 +550,8 @@ func Call(ctx context.Context, services *Services, procedure string, request []b
 		return unary(ctx, request, &SignOutRequest{}, services.Session.SignOut)
 	case SetupServicePassSetupScreenProcedure:
 		return unary(ctx, request, &PassSetupScreenRequest{}, services.Setup.PassSetupScreen)
+	case SuggestionServiceAskProcedure:
+		return unary(ctx, request, &AskRequest{}, services.Suggestion.Ask)
 	}
 	return nil, fmt.Errorf("%w %s", ErrUnknownProcedure, procedure)
 }
@@ -576,8 +582,6 @@ func Subscribe(ctx context.Context, services *Services, procedure string, reques
 		return stream(ctx, request, &ObserveSessionRequest{}, services.Session.ObserveSession, send)
 	case SetupServiceObserveSetupProcedure:
 		return stream(ctx, request, &ObserveSetupRequest{}, services.Setup.ObserveSetup, send)
-	case SuggestionServiceObserveSuggestionsProcedure:
-		return stream(ctx, request, &ObserveSuggestionsRequest{}, services.Suggestion.ObserveSuggestions, send)
 	}
 	return fmt.Errorf("%w %s", ErrUnknownProcedure, procedure)
 }
@@ -686,12 +690,6 @@ func NewObserveSessionResponse(snapshot bool, rows []*SessionRow, changes []*Row
 // take their row from rows.
 func NewObserveSetupResponse(snapshot bool, rows []*SetupRow, changes []*RowChange) *ObserveSetupResponse {
 	return &ObserveSetupResponse{Snapshot: snapshot, Rows: rows, Changes: changes}
-}
-
-// NewObserveSuggestionsResponse is an update of ObserveSuggestions: a snapshot of rows, or changes whose inserts and updates
-// take their row from rows.
-func NewObserveSuggestionsResponse(snapshot bool, rows []*SuggestionRow, changes []*RowChange) *ObserveSuggestionsResponse {
-	return &ObserveSuggestionsResponse{Snapshot: snapshot, Rows: rows, Changes: changes}
 }
 
 // PlatformHostService is how the core reaches what only the app can do. The app answers it, the other way round from
