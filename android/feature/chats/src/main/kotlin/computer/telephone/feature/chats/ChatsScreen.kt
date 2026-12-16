@@ -16,16 +16,14 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
-import computer.telephone.core.client.InboxRow
 import computer.telephone.design.system.CalloutAction
 import computer.telephone.design.system.ChatListRow
 import computer.telephone.design.system.EmptyState
@@ -80,17 +78,14 @@ fun ChatsScreen(
         // The list's one writer of its scroll position: when the rows change, the list keeps its first visible index
         // and offset, as WhatsApp's does, rather than the first visible row's key, which a keyed list keeps by itself.
         // So a chat that moves to the top while the person is scrolled down shifts the rows in view down one, and one
-        // that moves to the top while the list is at its top shows there. It asks after the composition that brought
-        // the rows and before their layout, so it reads where the list stood. A fling is left alone, since asking for
+        // that moves to the top while the list is at its top shows there. It asks once a change of rows is composed
+        // and before it is laid out, so it reads where the list stood. A fling is left alone, since asking for
         // a position stops it.
-        val laidOut = remember { LaidOutRows() }
-        SideEffect {
-            if (laidOut.rows !== rows) {
-                if (!list.isScrollInProgress) {
-                    list.requestScrollToItem(list.firstVisibleItemIndex, list.firstVisibleItemScrollOffset)
-                }
-                laidOut.rows = rows
+        DisposableEffect(rows) {
+            if (!list.isScrollInProgress) {
+                list.requestScrollToItem(list.firstVisibleItemIndex, list.firstVisibleItemScrollOffset)
             }
+            onDispose {}
         }
         LazyColumn(
             state = list,
@@ -125,11 +120,6 @@ fun ChatsScreen(
             )
         }
     }
-}
-
-// The rows the list was last given, which only its scroll writer reads.
-private class LaidOutRows {
-    var rows: List<InboxRow>? = null
 }
 
 @ScreenPreviews
