@@ -5,7 +5,11 @@
 // one key waits for the first's answer instead of running beside it. With TELEPHONE_REUSE=off, as the gate and the
 // nightly run, it runs the command and reads and records nothing.
 //
-//	reuse [-dry-run] [-verbose] [-yes] [-base branch] command [args...]
+// A task whose run answers for several shares of its work, each with inputs of its own, names each with -part: the
+// task that holds the share's sources, and the arguments the run adds for it. Each part keeps its own pass, and one run
+// of the command, with the arguments of the parts no pass answers, stands for them all.
+//
+//	reuse [-dry-run] [-verbose] [-yes] [-base branch] [-part task=arg,arg]... command [args...]
 package main
 
 import (
@@ -29,6 +33,12 @@ func main() {
 	flag.BoolVar(&opts.Verbose, "verbose", false, "say the key, even when a pass answers it")
 	flag.StringVar(&opts.Base, "base", "", "key the inputs as the merge base with this branch holds them too")
 	flag.Bool("yes", false, "accepted for the tools' common contract; reuse never prompts")
+	flag.Func("part", "a share of the run with its own pass: task=arg,arg, the task holding its sources and the "+
+		"arguments the run adds for it; repeat for each", func(value string) error {
+		part, err := parsePartFlag(value)
+		opts.Parts = append(opts.Parts, part)
+		return err
+	})
 	flag.Parse()
 	// As heavy does: the first interrupt, terminate or hang-up goes on to the running command, which reuse waits for,
 	// and records nothing for. A second one ends reuse itself.
@@ -43,8 +53,24 @@ func main() {
 	job := Job{Off: os.Getenv(passes.OffVar) == passes.Off, Env: os.Environ(), Out: os.Stderr, Run: command.Run}
 	if !job.Off {
 		job.Root, job.Task, job.Store, job.Unkeyed = findTask(ctx)
+		job.Parts = readParts(ctx, opts.Parts)
 	}
 	os.Exit(job.RunReusing(ctx, flag.Args(), opts))
+}
+
+// usage is reuse's command line.
+const usage = "reuse [-dry-run] [-verbose] [-yes] [-base branch] [-part task=arg,arg]... command [args...]"
+
+// readParts reads the task of each -part flag, as mise reads it. A part whose task mise cannot read has doubt in its
+// key, and runs.
+func readParts(ctx context.Context, flags []PartFlag) []Part {
+	parts := make([]Part, len(flags))
+	for i, flag := range flags {
+		parts[i].Args = flag.Args
+		parts[i].Task, parts[i].Unkeyed = mise.ReadTask(ctx, "", nil, flag.Name)
+		parts[i].Task.Name = flag.Name
+	}
+	return parts
 }
 
 // findTask finds the repository's folder, the task mise runs this command for (MISE_TASK_NAME), and the machine's

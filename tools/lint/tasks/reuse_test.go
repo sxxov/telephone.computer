@@ -47,8 +47,8 @@ func checkChecksReuse(tasks map[string]mise.Task) []problem {
 	return found
 }
 
-// listFedChecks returns the check tasks whose sources match file, slash-separated from the root: those a commit of
-// file alone runs again, the rest reused.
+// listFedChecks returns the check tasks whose sources, or one of whose parts' with them, match file, slash-separated
+// from the root: those a commit of file alone runs again, the rest reused.
 func listFedChecks(t *testing.T, root string, tasks map[string]mise.Task, file string) []string {
 	t.Helper()
 	var fed []string
@@ -56,12 +56,15 @@ func listFedChecks(t *testing.T, root string, tasks map[string]mise.Task, file s
 		if !strings.HasPrefix(name, "check:") {
 			continue
 		}
-		globs, err := mise.ResolveSources(task, root)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if mise.MatchSources(globs, file) {
-			fed = append(fed, name)
+		for _, u := range listUnits(name, task) {
+			globs, err := resolveUnitSources(tasks, root, u)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if mise.MatchSources(globs, file) {
+				fed = append(fed, name)
+				break
+			}
 		}
 	}
 	slices.Sort(fed)

@@ -327,45 +327,44 @@ sources = [
 ]
 run = "go run ./tools/cmd/reuse go run ./tools/cmd/heavy swift test --package-path ios/Packages/CoreClient"
 
-[tasks."check:design-system-ios"]
-description = "Run the DesignSystem package's unit tests on the iPhone 17 Simulator"
+# The Simulator tests of DesignSystem, Features and Media, in one build into one derived-data folder and one Simulator
+# launch (ios/package-tests.yml's scheme). Each package is a part with a pass of its own (tools/cmd/reuse -part): its
+# part task's sources with this task's key it, and a check that finds no pass for it adds its -only-testing to the one
+# run, so a Media edit tests Media alone. XcodeGen writes the project inside the reused command, since mise would run a
+# dependency before reuse can answer; sh passes the parts' arguments on to xcodebuild ("$@").
+[tasks."check:packages-ios"]
+description = "Run the DesignSystem, Features and Media packages' tests on the iPhone 17 Simulator in one build, those of each package whose inputs changed"
 extends = "after-rules"
-dir = "ios/Packages/DesignSystem"
 sources = [
-  "{{config_root}}/ios/Packages/DesignSystem/**/*", "{{config_root}}/ios/Packages/CoreClient/**/*",
-  "{{config_root}}/tools/cmd/heavy/**/*", "{{config_root}}/tools/internal/command/**/*", "{{config_root}}/tools/internal/git/**/*",
-  "{{config_root}}/tools/internal/lock/**/*", "{{config_root}}/tools/internal/mise/**/*", "{{config_root}}/tools/internal/passes/**/*", "{{config_root}}/tools/internal/steps/**/*",
-  "{{config_root}}/*/go.mod", "{{config_root}}/*/go.sum", "{{config_root}}/go.work", "{{config_root}}/go.work.sum", "{{config_root}}/mise.toml", "{{config_root}}/mise.lock",
+  "ios/package-tests.yml", "ios/base.yml",
+  "tools/cmd/heavy/**/*", "tools/internal/command/**/*", "tools/internal/git/**/*",
+  "tools/internal/lock/**/*", "tools/internal/mise/**/*", "tools/internal/passes/**/*", "tools/internal/steps/**/*",
+  "*/go.mod", "*/go.sum", "go.work", "go.work.sum", "mise.toml", "mise.lock",
 ]
-run = "go run {{config_root}}/tools/cmd/reuse go run {{config_root}}/tools/cmd/heavy {{vars.ios_simulator}} xcodebuild test -quiet -scheme DesignSystem -derivedDataPath {{config_root}}/.build/ios-design-system"
+run = 'go run ./tools/cmd/reuse -part packages-ios:design-system=-only-testing:DesignSystemTests -part packages-ios:features=-only-testing:ConversationTests,-only-testing:LinkingTests,-only-testing:SignInTests -part packages-ios:media=-only-testing:MediaTests sh -c "xcodegen generate --quiet --spec ios/package-tests.yml --project ios && go run ./tools/cmd/heavy {{vars.ios_simulator}} xcodebuild test -quiet -project ios/PackageTests.xcodeproj -scheme PackageTests -derivedDataPath .build/ios-packages \"\$@\"" sh'
 
-# The gate's check inherits one heavy slot, so its Simulator tests have to take turns on that slot's device.
-[tasks."check:features-ios"]
-description = "Run the Features package's unit tests, its screens' models over the core's generated fake, on the iPhone 17 Simulator"
-extends = "check"
-wait_for = ["check:design-system-ios"]
-dir = "ios/Packages/Features"
-sources = [
-  "{{config_root}}/ios/Packages/Features/**/*", "{{config_root}}/ios/Packages/CoreClient/**/*",
-  "{{config_root}}/ios/Packages/DesignSystem/**/*",
-  "{{config_root}}/tools/cmd/heavy/**/*", "{{config_root}}/tools/internal/command/**/*", "{{config_root}}/tools/internal/git/**/*",
-  "{{config_root}}/tools/internal/lock/**/*", "{{config_root}}/tools/internal/mise/**/*", "{{config_root}}/tools/internal/passes/**/*", "{{config_root}}/tools/internal/steps/**/*",
-  "{{config_root}}/*/go.mod", "{{config_root}}/*/go.sum", "{{config_root}}/go.work", "{{config_root}}/go.work.sum", "{{config_root}}/mise.toml", "{{config_root}}/mise.lock",
-]
-run = "go run {{config_root}}/tools/cmd/reuse go run {{config_root}}/tools/cmd/heavy {{vars.ios_simulator}} xcodebuild test -quiet -scheme Features -derivedDataPath {{config_root}}/.build/ios-features"
+# check:packages-ios's parts: what each package's tests read beyond what the task's own sources name. A package it
+# depends on is built, never tested, so its tests are left out.
+[tasks."packages-ios:design-system"]
+description = "What the DesignSystem package's tests read, the part of check:packages-ios that keys them"
+hide = true
+outputs = []
+sources = ["ios/Packages/DesignSystem/**/*", "ios/Packages/CoreClient/**/*", "!ios/Packages/CoreClient/Tests/**/*"]
 
-[tasks."check:media-ios"]
-description = "Run ios/Packages/Media's tests on the iPhone 17 Simulator: the platform's codecs prepare each kind of fixture"
-extends = "check"
-wait_for = ["check:features-ios"]
-dir = "ios/Packages/Media"
+[tasks."packages-ios:features"]
+description = "What the Features package's tests read, its screens' models over the core's generated fake, the part of check:packages-ios that keys them"
+hide = true
+outputs = []
 sources = [
-  "{{config_root}}/ios/Packages/Media/**/*", "{{config_root}}/ios/Packages/CoreClient/**/*",
-  "{{config_root}}/tools/cmd/heavy/**/*", "{{config_root}}/tools/internal/command/**/*", "{{config_root}}/tools/internal/git/**/*",
-  "{{config_root}}/tools/internal/lock/**/*", "{{config_root}}/tools/internal/mise/**/*", "{{config_root}}/tools/internal/passes/**/*", "{{config_root}}/tools/internal/steps/**/*",
-  "{{config_root}}/*/go.mod", "{{config_root}}/*/go.sum", "{{config_root}}/go.work", "{{config_root}}/go.work.sum", "{{config_root}}/mise.toml", "{{config_root}}/mise.lock",
+  "ios/Packages/Features/**/*", "ios/Packages/CoreClient/**/*", "!ios/Packages/CoreClient/Tests/**/*",
+  "ios/Packages/DesignSystem/**/*", "!ios/Packages/DesignSystem/Tests/**/*",
 ]
-run = "go run {{config_root}}/tools/cmd/reuse go run {{config_root}}/tools/cmd/heavy {{vars.ios_simulator}} xcodebuild test -quiet -scheme Media -derivedDataPath {{config_root}}/.build/ios-media"
+
+[tasks."packages-ios:media"]
+description = "What ios/Packages/Media's tests read, the platform's codecs preparing each kind of fixture, the part of check:packages-ios that keys them"
+hide = true
+outputs = []
+sources = ["ios/Packages/Media/**/*", "ios/Packages/CoreClient/**/*", "!ios/Packages/CoreClient/Tests/**/*"]
 
 # The bound core (RFC §5.5): gomobile binds core/api alone, at core/go.mod's x/mobile. gomobile finds gobind on PATH, so
 # both are built from that pin. Each bind passes $GOFLAGS as flags, because gomobile sets its own GOFLAGS for iOS.

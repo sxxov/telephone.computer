@@ -20,6 +20,8 @@ type Options struct {
 	// Base is the branch whose merge base's copy of the task's inputs the key holds too, for a task that reads them
 	// there, as check:buf's breaking check reads the schema the branch started from.
 	Base string
+	// Parts are the -part flags, as written; main reads each one's task into Job.Parts.
+	Parts []PartFlag
 }
 
 // Job is one run of a task's command that a pass of the same inputs answers.
@@ -32,6 +34,8 @@ type Job struct {
 	Task mise.Task
 	// Unkeyed is why the job has no task to key, such as a command run outside mise: it runs, and records nothing.
 	Unkeyed error
+	// Parts, when there are any, key the task's run instead of the task itself: see runParts.
+	Parts []Part
 	// Env is the environment the command runs in, which the key reads part of.
 	Env []string
 	// Out takes reuse's own lines, apart from the command's output.
@@ -43,9 +47,10 @@ type Job struct {
 // reused or run, the command's own code when it failed, or 2 when reuse could not run it. A key with any doubt, such
 // as a file it could not read or a glob that matched nothing, runs the command and records nothing. A second run of
 // a key waits for the first, and takes its pass. A pass is recorded only when the inputs are as they were at the start.
+// A task with parts keys each part instead (runParts). With reuse off, args runs as written, every part with it.
 func (j Job) RunReusing(ctx context.Context, args []string, opts Options) int {
 	if len(args) == 0 {
-		j.say("reuse: no command; usage: reuse [-dry-run] [-verbose] [-yes] [-base branch] command [args...]\n")
+		j.say("reuse: no command; usage: %s\n", usage)
 		return 2
 	}
 	if j.Off {
@@ -55,6 +60,9 @@ func (j Job) RunReusing(ctx context.Context, args []string, opts Options) int {
 			return 0
 		}
 		return j.runCommand(ctx, args)
+	}
+	if len(j.Parts) > 0 {
+		return j.runParts(ctx, args, opts)
 	}
 	key, err := j.hashKey(args, opts.Base)
 	if err == nil {
@@ -71,7 +79,7 @@ func (j Job) RunReusing(ctx context.Context, args []string, opts Options) int {
 		j.say("reuse: %s's key is %s\n", j.Task.Name, key)
 	}
 	if pass, ok := j.Store.Find(key); ok {
-		j.sayReused(pass)
+		j.sayReused(j.Task.Name, pass)
 		return 0
 	}
 	if opts.DryRun {
@@ -91,7 +99,7 @@ func (j Job) RunReusing(ctx context.Context, args []string, opts Options) int {
 		}
 	}()
 	if pass, ok := j.Store.Find(key); ok {
-		j.sayReused(pass)
+		j.sayReused(j.Task.Name, pass)
 		return 0
 	}
 	code := j.runCommand(ctx, args)
@@ -115,9 +123,9 @@ func (j Job) RunReusing(ctx context.Context, args []string, opts Options) int {
 	return code
 }
 
-func (j Job) sayReused(pass passes.Pass) {
-	j.say("reuse: %s reused the pass of %s from %s\n", j.Task.Name, pass.Key[:12],
-		pass.Time.Local().Format(time.DateTime))
+// sayReused says that name, a task or a part, reused pass.
+func (j Job) sayReused(name string, pass passes.Pass) {
+	j.say("reuse: %s reused the pass of %s from %s\n", name, pass.Key[:12], pass.Time.Local().Format(time.DateTime))
 }
 
 // runCommand runs args with reuse's input and output, and returns its exit code as heavy does: 128 plus the number of

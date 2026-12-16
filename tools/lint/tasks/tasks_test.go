@@ -461,7 +461,7 @@ func checkHeavyJobsTakeASlot(vars map[string]string, tasks map[string]mise.Task)
 var wrappers = []string{"/tools/cmd/heavy", "/tools/cmd/reuse", "/tools/cmd/work"}
 
 // wrapperValueFlags are the wrappers' flags that take a value, which sits between the flag and the command.
-var wrapperValueFlags = []string{"-base", "--base", "-simulator", "--simulator"}
+var wrapperValueFlags = []string{"-base", "--base", "-simulator", "--simulator", "-part", "--part"}
 
 // isProgramPosition reports whether words[i] sits where a command's program does: first; after --; after a wrapper
 // (wrappers) past its flags; or first in the script sh -c runs, its quote trimmed.

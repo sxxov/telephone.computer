@@ -1,0 +1,33 @@
+# The Simulator tests of the packages check:packages-ios runs in one build and one Simulator launch: DesignSystem's,
+# Features' and Media's. XcodeGen writes PackageTests.xcodeproj from this file, ignored as the app's project is. Its
+# scheme lists each package's test targets, and tools/cmd/reuse adds -only-testing for those of the packages whose
+# inputs changed. A scheme needs a target to build, so PackageTests is an empty aggregate on the iOS SDK; the packages
+# build as the tests' dependencies.
+name: PackageTests
+include:
+  - base.yml
+packages:
+  DesignSystem:
+    path: Packages/DesignSystem
+  Features:
+    path: Packages/Features
+  Media:
+    path: Packages/Media
+aggregateTargets:
+  PackageTests:
+    targets: []
+    settings:
+      SDKROOT: iphoneos
+      SUPPORTED_PLATFORMS: iphoneos iphonesimulator
+schemes:
+  PackageTests:
+    build:
+      targets:
+        PackageTests: all
+    test:
+      targets:
+        - package: DesignSystem/DesignSystemTests
+        - package: Features/ConversationTests
+        - package: Features/LinkingTests
+        - package: Features/SignInTests
+        - package: Media/MediaTests

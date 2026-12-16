@@ -42,13 +42,46 @@ var (
 // holds them too. A task with no sources, or a glob that matches nothing, has no key: its list is wrong, and the run
 // must not stand on it.
 func (j Job) hashKey(args []string, base string) (string, error) {
-	globs, err := mise.ResolveSources(j.Task, j.Root)
+	globs, err := resolveOwnSources(j.Task, j.Root)
 	if err != nil {
 		return "", err
 	}
-	if !slices.ContainsFunc(globs, func(glob string) bool { return !strings.HasPrefix(glob, "!") }) {
-		return "", fmt.Errorf("task %s declares no sources", j.Task.Name)
+	return j.hashInputs(globs, args, base, nil)
+}
+
+// hashPartKey returns part's key: hashKey's over the task's sources and the part's together, which also holds the
+// part's name and the arguments its run adds. args is the command as the task writes it, whichever parts a run adds,
+// so a part keys alike however many others missed beside it.
+func (j Job) hashPartKey(args []string, base string, part Part) (string, error) {
+	if part.Unkeyed != nil {
+		return "", part.Unkeyed
 	}
+	shared, err := resolveOwnSources(j.Task, j.Root)
+	if err != nil {
+		return "", err
+	}
+	own, err := resolveOwnSources(part.Task, j.Root)
+	if err != nil {
+		return "", err
+	}
+	return j.hashInputs(slices.Concat(shared, own), args, base, slices.Concat([]string{part.Task.Name}, part.Args))
+}
+
+// resolveOwnSources returns task's sources from root, or why it has none to key by.
+func resolveOwnSources(task mise.Task, root string) ([]string, error) {
+	globs, err := mise.ResolveSources(task, root)
+	if err != nil {
+		return nil, err
+	}
+	if !slices.ContainsFunc(globs, func(glob string) bool { return !strings.HasPrefix(glob, "!") }) {
+		return nil, fmt.Errorf("task %s declares no sources", task.Name)
+	}
+	return globs, nil
+}
+
+// hashInputs returns the key hashKey describes, over the files globs match, and over part, a part's name and
+// arguments, when it has one.
+func (j Job) hashInputs(globs, args []string, base string, part []string) (string, error) {
 	inputs, err := listInputs(j.Root, globs)
 	if err != nil {
 		return "", err
@@ -63,6 +96,9 @@ func (j Job) hashKey(args []string, base string) (string, error) {
 	}
 	write("task", j.Task.Name, filepath.ToSlash(dir))
 	write("run", j.replaceRoot(args)...)
+	if part != nil {
+		write("part", part...)
+	}
 	for _, entry := range j.selectEnv() {
 		write("env", entry)
 	}

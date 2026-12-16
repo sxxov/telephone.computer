@@ -30,8 +30,9 @@ const workspaceTool = "telephone.computer/tools/internal/workspace"
 // not the answer, and the key holds reuse's executable itself.
 const reuseProgram = "./tools/cmd/reuse"
 
-// readsOf is what the inputs rule can see a check task read, each a file from the repository's root.
-type readsOf map[string][]string
+// readsOf is what the inputs rule can see each check task, or each part of one, read: each a file from the
+// repository's root.
+type readsOf map[unit][]string
 
 // tree is a repository as the inputs rule reads it: its root, its files as git lists them (tracked, and untracked
 // ones it does not ignore: the files reuse keys), [vars], and its tasks.
@@ -49,11 +50,15 @@ type tree struct {
 //   - when a program reads go.work's packages (go vet, go test, {patterns} or {modules}, or a tool that imports
 //     tools/internal/workspace), every file of each module go.work uses, and of each folder a go.mod replaces a
 //     module with;
-//   - each Swift package it builds (xcodebuild in its folder, swift test --package-path), with the packages its
-//     Package.swift names by path;
+//   - each Swift package it builds (xcodebuild in its folder, naming no project, or swift test --package-path), with
+//     the packages its Package.swift names by path;
 //   - each folder or file a word of its run line names, as gradle -p android and swift format ios do, and each file a
-//     glob there matches, as ktlint's does;
-//   - for a task it runs (mise run), that task's sources.
+//     glob there matches, as ktlint's does, but for the folder XcodeGen writes a project into (--project);
+//   - for a task it runs (mise run), that task's sources;
+//   - for each XcodeGen spec it generates a project from (xcodegen --spec), the specs it includes.
+//
+// A task with parts (tools/cmd/reuse -part) reads all that in each part, and each part reads the package of each test
+// target it names (-only-testing), as the spec's scheme places it, with what it depends on.
 func listReads(tr tree) (readsOf, error) {
 	runs := map[string][]string{}
 	var programs []string
@@ -122,6 +127,7 @@ func listReads(tr tree) (readsOf, error) {
 		}
 		for _, words := range listWords(tr, task) {
 			program := -1 // a word go run names, whose reads are its packages'
+			written := -1 // a word naming where a program writes, which it does not read
 			wide = wide || slices.Contains(words, "{patterns}") || slices.Contains(words, "{modules}") ||
 				slices.Equal(words[:min(2, len(words))], []string{"go", "vet"}) ||
 				slices.Equal(words[:min(2, len(words))], []string{"go", "test"})
@@ -134,6 +140,9 @@ func listReads(tr tree) (readsOf, error) {
 					addMatches(files, tr.files, dataRoots[filepath.Base(word)])
 				}
 				switch {
+				case i == written:
+				case word == "--project" && slices.Contains(words[:i], "xcodegen"):
+					written = i + 1
 				case word == "go" && i+2 < len(words) && words[i+1] == "run":
 					program = i + 2
 				case i == program:
@@ -143,7 +152,10 @@ func listReads(tr tree) (readsOf, error) {
 						return nil, err
 					}
 					addMatches(files, tr.files, globs)
-				case word == "xcodebuild" && task.Dir != "":
+				case word == "xcodebuild" && task.Dir != "" && !slices.ContainsFunc(words[i:], func(word string) bool {
+					return word == "-project" || word == "-workspace"
+				}):
+					// With no project or workspace named, xcodebuild builds the package in its folder.
 					if err := addSwiftPackage(files, tr, findRelativePath(tr.root, task.Dir)); err != nil {
 						return nil, err
 					}
@@ -152,6 +164,13 @@ func listReads(tr tree) (readsOf, error) {
 					if err := addSwiftPackage(files, tr, folder); err != nil {
 						return nil, err
 					}
+				case word == "--spec" && i+1 < len(words) && slices.Contains(words[:i], "xcodegen"):
+					spec := filepath.ToSlash(findRelativePath(tr.root, resolveFrom(tr.root, task.Dir, words[i+1])))
+					includes, _, err := readSpec(tr, spec)
+					if err != nil {
+						return nil, err
+					}
+					addMatches(files, tr.files, includes)
 				default:
 					addNamed(files, tr, task.Dir, word)
 				}
@@ -162,12 +181,29 @@ func listReads(tr tree) (readsOf, error) {
 				return nil, err
 			}
 		}
-		if builds {
-			if err := addNamedOutside(files, tr); err != nil {
+		tests := specTests{}
+		for _, spec := range listSpecs(tr, task) {
+			_, more, err := readSpec(tr, spec)
+			if err != nil {
 				return nil, err
 			}
+			maps.Copy(tests, more)
 		}
-		reads[name] = slices.Sorted(maps.Keys(files))
+		parts := listParts(task)
+		for i, u := range listUnits(name, task) {
+			unitFiles := maps.Clone(files)
+			if u.part != "" {
+				if err := addPartReads(unitFiles, tr, tests, parts[i]); err != nil {
+					return nil, fmt.Errorf("task %s: %w", name, err)
+				}
+			}
+			if builds {
+				if err := addNamedOutside(unitFiles, tr); err != nil {
+					return nil, err
+				}
+			}
+			reads[u] = slices.Sorted(maps.Keys(unitFiles))
+		}
 	}
 	return reads, nil
 }
@@ -379,23 +415,23 @@ func findRelativePath(root, path string) string {
 	return rel
 }
 
-// checkInputsCovered: every file a check task reads (listReads) is one its sources match, so no edit to it lets reuse
-// answer with a pass from before the edit.
+// checkInputsCovered: every file a check task, or a part of one, reads (listReads) is one its sources match, a part's
+// with its task's, so no edit to it lets reuse answer with a pass from before the edit.
 func checkInputsCovered(tr tree, reads readsOf) ([]problem, error) {
 	var found []problem
-	for _, name := range slices.Sorted(maps.Keys(reads)) {
-		globs, err := mise.ResolveSources(tr.tasks[name], tr.root)
+	for _, u := range slices.SortedFunc(maps.Keys(reads), compareUnits) {
+		globs, err := resolveUnitSources(tr.tasks, tr.root, u)
 		if err != nil {
 			return nil, err
 		}
 		var missed []string
-		for _, file := range reads[name] {
+		for _, file := range reads[u] {
 			if !mise.MatchSources(globs, file) {
 				missed = append(missed, file)
 			}
 		}
 		if len(missed) > 0 {
-			found = append(found, problem{name, fmt.Sprintf("reads %d files its sources leave out, such as %s",
+			found = append(found, problem{u.String(), fmt.Sprintf("reads %d files its sources leave out, such as %s",
 				len(missed), strings.Join(missed[:min(3, len(missed))], ", "))})
 		}
 	}
@@ -435,42 +471,47 @@ func TestEveryCheckDeclaresWhatItReads(t *testing.T) {
 	}
 }
 
-// The rule bites on every check task: for each, leaving out one of its sources leaves out a file it reads, so a list
-// missing that input fails. A source that matches nothing the rule can see is the list's own caution, and may stay.
+// The rule bites on every check task and every part of one: for each, leaving out one of its sources leaves out a file
+// it reads, so a list missing that input fails. A part's own sources and its task's each bite. A source that matches
+// nothing the rule can see is the list's own caution, and may stay.
 func TestLeavingAnInputOutFailsEveryCheck(t *testing.T) {
 	tr := readRepository(t)
 	reads, err := listReads(tr)
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, name := range slices.Sorted(maps.Keys(reads)) {
-		task := tr.tasks[name]
-		bites := false
-		for i, source := range task.Sources {
-			if strings.HasPrefix(source, "!") {
-				continue
+	for _, u := range slices.SortedFunc(maps.Keys(reads), compareUnits) {
+		for _, name := range slices.DeleteFunc([]string{u.task, u.part}, func(name string) bool { return name == "" }) {
+			task := tr.tasks[name]
+			bites := false
+			for i, source := range task.Sources {
+				if strings.HasPrefix(source, "!") {
+					continue
+				}
+				short := task
+				short.Sources = slices.Delete(slices.Clone(task.Sources), i, i+1)
+				tr.tasks[name] = short
+				found, err := checkInputsCovered(tr, readsOf{u: reads[u]})
+				if err != nil {
+					t.Fatal(err)
+				}
+				bites = bites || len(found) > 0
 			}
-			short := task
-			short.Sources = slices.Delete(slices.Clone(task.Sources), i, i+1)
-			tr.tasks[name] = short
-			found, err := checkInputsCovered(tr, readsOf{name: reads[name]})
-			if err != nil {
-				t.Fatal(err)
+			tr.tasks[name] = task
+			if !bites {
+				t.Errorf("%s: no source of %s's %q is the only one to match a file it reads; the rule sees none of "+
+					"its inputs", u, name, task.Sources)
 			}
-			bites = bites || len(found) > 0
-		}
-		tr.tasks[name] = task
-		if !bites {
-			t.Errorf("task %s: no source of %q is the only one to match a file it reads; the rule sees none of its "+
-				"inputs", name, task.Sources)
 		}
 	}
 }
 
-// The rule reports each input a fixture's check task leaves out, and only those: a package its Go program imports, a Swift
-// package its package depends on, though not that package's tests, a folder its run line names, the sources of a task it runs, a file or folder a Gradle build file
-// or a Swift test names outside its folder, and what a program a wrapper runs reads (golangci-lint's configuration,
-// behind tools/cmd/work; SwiftLint's folders, behind heavy's -simulator and its quoted model).
+// The rule reports each input a fixture's check task leaves out, and only those: a package its Go program imports, a
+// Swift package its package depends on, though not that package's tests, a folder its run line names, the sources of a
+// task it runs, a file or folder a Gradle build file or a Swift test names outside its folder, what a program a wrapper
+// runs reads (golangci-lint's configuration, behind tools/cmd/work; SwiftLint's folders, behind heavy's -simulator and
+// its quoted model), and, for each part of a task, the package of each test target it names, as the XcodeGen spec it
+// generates places it, and the specs that spec includes.
 func TestTheInputsRuleOnAFixture(t *testing.T) {
 	dir := t.TempDir()
 	fixture.Write(t, dir, map[string]string{
@@ -491,10 +532,17 @@ func TestTheInputsRuleOnAFixture(t *testing.T) {
 		"lexicon/verbs.txt":              "",
 		"android/lib/build.gradle.kts": "tasks.test { inputs.files(\"../../golden/wire.txt\") }\n" +
 			"tasks.processResources { from(rootProject.projectDirectory.dir(\"../lexicon\")) }\n",
-		"ios/Packages/C/Package.swift":   "let p = Package()\n",
-		"ios/Packages/C/Tests/G.swift":   "let url = URL(filePath: #filePath).appending(path: \"../../../../../golden/\")\n",
-		"ios/Packages/D/Package.swift":   "let p = Package(dependencies: [.package(path: \"../C\")])\n",
-		"ios/Packages/D/Sources/d.swift": "",
+		"ios/Packages/C/Package.swift":        "let p = Package()\n",
+		"ios/Packages/C/Tests/G.swift":        "let url = URL(filePath: #filePath).appending(path: \"../../../../../golden/\")\n",
+		"ios/Packages/D/Package.swift":        "let p = Package(dependencies: [.package(path: \"../C\")])\n",
+		"ios/Packages/D/Sources/d.swift":      "",
+		"ios/Packages/E/Package.swift":        "let p = Package(dependencies: [.package(path: \"../B\")])\n",
+		"ios/Packages/E/Tests/ETests/e.swift": "",
+		"ios/Packages/F/Package.swift":        "let p = Package()\n",
+		"ios/Packages/F/Tests/FTests/f.swift": "",
+		"ios/base.yml":                        "options: {}\n",
+		"ios/tests.yml": "include:\n  - base.yml\npackages:\n  E:\n    path: Packages/E\n  F:\n    path: Packages/F\n" +
+			"schemes:\n  Tests:\n    test:\n      targets:\n        - package: E/ETests\n        - package: F/FTests\n",
 		"mise.toml": `[tasks.check]
 depends = ["check:*"]
 
@@ -542,6 +590,18 @@ outputs = []
 sources = ["tools/cmd/**/*", "tools/go.mod", "tools/go.sum", "go.work", "go.work.sum", "mise.toml"]
 run = "go run ./tools/cmd/reuse go run ./tools/cmd/heavy -simulator 'iPhone 17' swiftlint lint"
 
+# Each part reads its package and what that depends on; both read the spec and what it includes.
+[tasks."check:parts"]
+outputs = []
+sources = ["ios/tests.yml", "tools/cmd/**/*", "tools/go.mod", "tools/go.sum", "go.work", "go.work.sum", "mise.toml"]
+run = 'go run ./tools/cmd/reuse -part parts:e=-only-testing:ETests -part parts:f=-only-testing:FTests sh -c "xcodegen generate --spec ios/tests.yml --project ios && go run ./tools/cmd/heavy xcodebuild test -project ios/Tests.xcodeproj -scheme Tests \"\$@\"" sh'
+
+[tasks."parts:e"]
+sources = ["ios/Packages/E/**/*"]
+
+[tasks."parts:f"]
+sources = ["ios/Packages/F/**/*"]
+
 [tasks.bind]
 sources = ["core/**/*"]
 run = "true"
@@ -569,13 +629,15 @@ run = "true"
 		got[p.task] = p.msg
 	}
 	for name, want := range map[string]string{
-		"check:go":        "tools/internal/y/y.go",
-		"check:ios":       "ios/Packages/B/Package.swift",
-		"check:android":   "android/app/build.gradle.kts, android/lib/build.gradle.kts, core/api/api.go",
-		"check:gradle":    "golden/wire.txt, lexicon/verbs.txt",
-		"check:swift":     "golden/wire.txt",
-		"check:lint":      ".golangci.yml",
-		"check:simulator": "ios/Packages/A/Sources/a.swift",
+		"check:go":                   "tools/internal/y/y.go",
+		"check:ios":                  "ios/Packages/B/Package.swift",
+		"check:android":              "android/app/build.gradle.kts, android/lib/build.gradle.kts, core/api/api.go",
+		"check:gradle":               "golden/wire.txt, lexicon/verbs.txt",
+		"check:swift":                "golden/wire.txt",
+		"check:lint":                 ".golangci.yml",
+		"check:simulator":            "ios/Packages/A/Sources/a.swift",
+		"check:parts's part parts:e": "ios/Packages/B/Package.swift",
+		"check:parts's part parts:f": "reads 1 files its sources leave out, such as ios/base.yml",
 	} {
 		if !strings.Contains(got[name], want) {
 			t.Errorf("task %s: %q; want a problem naming %s", name, got[name], want)
@@ -585,7 +647,7 @@ run = "true"
 		t.Errorf("task check:dependency: %q; want none: a package's build reads no test of a package it depends on",
 			got["check:dependency"])
 	}
-	if len(got) != 7 {
-		t.Errorf("problems %q; want one for each of the seven tasks", got)
+	if len(got) != 9 {
+		t.Errorf("problems %q; want one for each of the seven tasks, and for both parts of check:parts", got)
 	}
 }

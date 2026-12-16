@@ -114,3 +114,37 @@ func replaceValue[T any](at *T, value T) (undo func()) {
 	*at = value
 	return func() { *at = old }
 }
+
+// A part's key holds the files of its own sources and of its task's, its name and the arguments its run adds; not the
+// files of another part.
+func TestAPartsKeyHoldsItsOwnInputs(t *testing.T) {
+	repo := makePartsRepo(t)
+	job := makePartsJob(t, repo, makeStore(t), nil)
+	key := func() string {
+		t.Helper()
+		k, err := job.hashPartKey(partCommand, "", job.Parts[0])
+		if err != nil {
+			t.Fatal(err)
+		}
+		return k
+	}
+	start := key()
+	undo := writeFile(t, repo.Dir, "b/b.swift", "b edited\n")
+	if key() != start {
+		t.Error("an edit to another part's files changed the key")
+	}
+	undo()
+	for name, change := range map[string]func() (undo func()){
+		"an edit to its files":    func() func() { return writeFile(t, repo.Dir, "a/a.swift", "a edited\n") },
+		"an edit to shared files": func() func() { return writeFile(t, repo.Dir, "shared/tool.go", "package x\n") },
+		"its arguments":           func() func() { return replaceValue(&job.Parts[0].Args, []string{"-only-testing:z"}) },
+		"its name":                func() func() { return replaceValue(&job.Parts[0].Task.Name, "x:z") },
+		"the command":             func() func() { return replaceValue(&partCommand[3], "Other") },
+	} {
+		undo := change()
+		if key() == start {
+			t.Errorf("%s left the key as it was", name)
+		}
+		undo()
+	}
+}
