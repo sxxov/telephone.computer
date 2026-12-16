@@ -516,6 +516,15 @@ has `allowBackup="false"` and both backup rule files, held by `BackupRulesTest`.
       probe on the owner's iPhone (V1-23 is done; the swipe needs a hand). A signal the device shows is built on.
       If no signal on a device separates them, (b) cannot be built, and choosing (a) or (c) is the person's call;
       it goes to them then, with (a) meanwhile.
+    - Probed (V2-508, 2026-12-16): neither signal separates them on the Simulator (iPhone 17, iOS 27.0, Xcode
+      27.3), so the slice waits for the iPhone run. The probe logged, at each launch, the open sessions, the session
+      it connected, any discard and its scene storage. First launch: session 4DDFD5A1, storage empty. Home then
+      `xcrun simctl terminate`: a new process (pid 73417) connected 4DDFD5A1 and read the stored value. Two swipes
+      in the app switcher, each leaving no process in `launchctl list`, relaunched by `open` (77158) and by tapping
+      the icon (79820): each connected 4DDFD5A1, listed it among the open sessions and read the stored value, and
+      no launch logged a discard. The Simulator keeps the session through a swipe, as it keeps scene storage. The
+      probe's source and the device steps are in the hand-off (`outcome-ios-reopen.handoff.md`). Nothing was built,
+      so the Swift codec stays internal until a signal holds.
   - The file encodes `Route.Conversation` with the generated codec. Codegen makes each Swift message's `encoded()`,
     and an initializer that decodes `Data`, public, as Kotlin's `ProtoCodec` is; `ProtoReader` and `ProtoWriter` stay
     internal. That is a preparatory commit, the contracts engineer's code. It lifts the slice's "must not change the
