@@ -26,6 +26,8 @@ func TestAReceiptAwaitedOnAClosedSocketEndsAndTheNextLoginIsAwaited(t *testing.T
 		if err != nil {
 			t.Fatal(err)
 		}
+		// The login settles before its socket drops: whatsmeow writes its reconnect state as it handles <success>, unlocked.
+		synctest.Wait()
 		server.SetOffline(true)
 		if err := server.AwaitReceipt(t.Context(), login, "3EB0000000000001"); !errors.Is(err, player.ErrLoginClosed) {
 			t.Errorf("the wait for a receipt on a closed socket ended with %v; want %v", err, player.ErrLoginClosed)
