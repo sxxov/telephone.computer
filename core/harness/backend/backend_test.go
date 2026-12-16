@@ -1,6 +1,8 @@
 package backend_test
 
 import (
+	"context"
+	"database/sql"
 	"errors"
 	"log/slog"
 	"net/http"
@@ -14,9 +16,11 @@ import (
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
+	corev1 "telephone.computer/core/api/gen/core/v1"
 	"telephone.computer/core/harness/app"
 	"telephone.computer/core/harness/backend"
 	"telephone.computer/core/store"
+	coredb "telephone.computer/core/store/gen"
 	coresync "telephone.computer/core/sync"
 	apiv1 "telephone.computer/shared/gen/api/v1"
 	"telephone.computer/shared/harness/sink"
@@ -28,11 +32,11 @@ import (
 var coreSQLite = templates.New(store.Open)
 
 // newClient returns the core's server client over transport, signed in with the token "t", as the core builds it:
-// through the memory windows that end the session it carries.
-func newClient(t *testing.T, transport http.RoundTripper) *coresync.Client {
+// through the memory windows that end the session it carries, over st, the core.sqlite a generation composes from.
+func newClient(t *testing.T, st *store.Store, transport http.RoundTripper) *coresync.Client {
 	host := app.Host{Token: "t"}.Serve()
 	client := coresync.NewClient(transport, backend.Server, nil, host)
-	coresync.New(coreSQLite.Open(t), client, host, slog.New(slog.DiscardHandler))
+	coresync.New(st, client, host, slog.New(slog.DiscardHandler))
 	return client
 }
 
@@ -57,7 +61,7 @@ func TestTheClientReadsTheServersAnswers(t *testing.T) {
 		t.Fatal(err)
 	}
 	stubbed := stub.New(t, answered, pending, refused, state, unchanged, failed)
-	client := newClient(t, stubbed.Transport)
+	client := newClient(t, coreSQLite.Open(t), stubbed.Transport)
 	if got, err := client.UploadWindow(t.Context(), req); err != nil || !proto.Equal(got, backend.Receipt) {
 		t.Errorf("the first upload = %v, %v; want the receipt", got, err)
 	}
@@ -94,7 +98,7 @@ func TestSentSaysWhenEachReadAndUploadReachedTheServer(t *testing.T) {
 		}
 		start := time.Now()
 		stubbed := stub.New(t, answered, state)
-		client := newClient(t, stubbed.Transport)
+		client := newClient(t, coreSQLite.Open(t), stubbed.Transport)
 		_, err1 = client.UploadWindow(t.Context(), req)
 		time.Sleep(time.Minute)
 		_, _, _, err2 = client.FetchState(t.Context(), "")
@@ -133,7 +137,7 @@ func TestAStateIsAnsweredOnlyToTheETagItNames(t *testing.T) {
 		t.Fatal(err)
 	}
 	failed := &sink.T{TB: t}
-	client := newClient(t, stub.New(failed, unchanged).Transport)
+	client := newClient(t, coreSQLite.Open(t), stub.New(failed, unchanged).Transport)
 	if _, _, _, err := client.FetchState(t.Context(), `"6"`); err == nil {
 		t.Error("a read naming another ETag was answered")
 	}
@@ -161,53 +165,75 @@ func TestTheClientReadsTheServersSuggestions(t *testing.T) {
 	if err := errors.Join(err1, err2); err != nil {
 		t.Fatal(err)
 	}
-	client := newClient(t, stub.New(t, backend.ExpectSuggestions(asked, answered),
+	client := newClient(t, coreSQLite.Open(t), stub.New(t, backend.ExpectSuggestions(asked, answered),
 		backend.ExpectSuggestions(asked, refused)).Transport)
-	if got, err := client.Get(t.Context(), req); err != nil || !proto.Equal(got, answer) {
+	if got, err := client.ReadSuggestions(t.Context(), "s", backend.ChatKey, []string{"m1", "m2"}); err != nil ||
+		len(got) != 1 || !proto.Equal(got[0], answer.GetMessages()[0]) {
 		t.Errorf("the first read = %v, %v; want the answer", got, err)
 	}
-	if _, err := client.Get(t.Context(), req); connect.CodeOf(err) != connect.CodePermissionDenied {
+	if _, err := client.ReadSuggestions(t.Context(), "s", backend.ChatKey, []string{"m1", "m2"}); connect.CodeOf(
+		err) != connect.CodePermissionDenied {
 		t.Errorf("the second read = %v; want it refused as permission denied", err)
 	}
 }
 
-// A generation and an ask are POSTed with their target and context, which the server's check reads decoded, and the
-// client reads the options the server made, or its refusal with the code it was refused with.
-func TestTheClientReadsTheServersGeneratedOptions(t *testing.T) {
+// A generation is POSTed with the target as core.sqlite holds it, in the Space and chat asked, which the server's check
+// reads decoded, and the client reads the options the server made, or its refusal with the code it was refused with.
+// A message the phone does not hold as it was listed is sent nothing, and so is one whose read of core.sqlite
+// failed, which reports the failure.
+func TestTheClientSendsAGenerationAndReadsItsOptions(t *testing.T) {
 	t.Parallel()
-	target := &apiv1.WindowMessage{Id: "m1", Parts: []*apiv1.WindowPart{{Text: "Lunch?"}}}
-	before := []*apiv1.WindowMessage{{Id: "m0", Parts: []*apiv1.WindowPart{{Text: "Hi"}}}}
-	req := &apiv1.GenerateRequest{SpaceId: "s", ChatKey: backend.ChatKey, Target: target, Context: before}
-	ask := &apiv1.AskRequest{SpaceId: "s", ChatKey: backend.ChatKey, Target: target, Context: before,
-		Words: "say yes"}
+	st := coreSQLite.Open(t)
+	if err := st.Write(t.Context(), func(q *coredb.Queries) error {
+		account, err := q.ReadAccount(t.Context(), coredb.ReadAccountParams{Network: "testnet", LoginID: "account"})
+		if err != nil {
+			return err
+		}
+		chat, err := q.UpsertChat(t.Context(), coredb.UpsertChatParams{Key: backend.ChatKey, AccountID: account,
+			Capabilities: "{}"})
+		if err != nil {
+			return err
+		}
+		_, err = q.InsertMessage(t.Context(), coredb.InsertMessageParams{ChatID: chat, SourceID: sql.NullString{
+			String: "m1", Valid: true}, Sender: "alice", SortTs: 1000, Text: "Lunch?",
+			Status: corev1.MessageStatus_MESSAGE_STATUS_DELIVERED, Kind: corev1.RowKind_ROW_KIND_MESSAGE})
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
 	options := []*apiv1.SuggestionOption{{Text: sink.Sentinel}}
 	generated, err1 := backend.AnswerGenerate(&apiv1.GenerateResponse{Options: options})
 	refused, err2 := backend.RefuseSuggestions(connect.CodeResourceExhausted)
-	asked, err3 := backend.AnswerAsk(&apiv1.AskResponse{Options: options})
-	if err := errors.Join(err1, err2, err3); err != nil {
+	if err := errors.Join(err1, err2); err != nil {
 		t.Fatal(err)
 	}
-	client := newClient(t, stub.New(t, backend.ExpectGenerate(matchSent(req), generated),
-		backend.ExpectGenerate(matchSent(req), refused), backend.ExpectAsk(matchSent(ask), asked)).Transport)
-	if got, err := client.Generate(t.Context(), req); err != nil || len(got.GetOptions()) != 1 ||
-		!proto.Equal(got.GetOptions()[0], options[0]) {
-		t.Errorf("the first generation = %v, %v; want the answer's option", got, err)
-	}
-	if _, err := client.Generate(t.Context(), req); connect.CodeOf(err) != connect.CodeResourceExhausted {
-		t.Errorf("the second generation = %v; want it refused as resource exhausted", err)
-	}
-	if got, err := client.Ask(t.Context(), ask); err != nil || len(got.GetOptions()) != 1 ||
-		!proto.Equal(got.GetOptions()[0], options[0]) {
-		t.Errorf("the ask = %v, %v; want the answer's option", got, err)
-	}
-}
-
-// matchSent is a server's check that the request it decoded is sent.
-func matchSent[M proto.Message](sent M) func(M) error {
-	return func(got M) error {
-		if !proto.Equal(got, sent) {
-			return errors.New("not the request sent")
+	asked := func(req *apiv1.GenerateRequest) error {
+		target := req.GetTarget()
+		if req.GetSpaceId() != "s" || req.GetChatKey() != backend.ChatKey || target.GetId() != "m1" ||
+			len(target.GetParts()) != 1 || target.GetParts()[0].GetText() != "Lunch?" {
+			return errors.New("not m1 as core.sqlite holds it, in the Space and chat asked")
 		}
 		return nil
+	}
+	client := newClient(t, st, stub.New(t, backend.ExpectGenerate(asked, generated),
+		backend.ExpectGenerate(asked, refused)).Transport)
+	if got, sent, err := client.GenerateOptions(t.Context(), "s", backend.ChatKey, store.ReplyTarget{ID: "m1"}); err != nil ||
+		!sent || len(got) != 1 || !proto.Equal(got[0], options[0]) {
+		t.Errorf("the first generation = %v, sent %t, %v; want the answer's option", got, sent, err)
+	}
+	if _, sent, err := client.GenerateOptions(t.Context(), "s", backend.ChatKey, store.ReplyTarget{ID: "m1"}); !sent ||
+		connect.CodeOf(err) != connect.CodeResourceExhausted {
+		t.Errorf("the second generation = sent %t, %v; want it refused as resource exhausted", sent, err)
+	}
+	if _, sent, err := client.GenerateOptions(t.Context(), "s", backend.ChatKey, store.ReplyTarget{ID: "m1",
+		EditedTs: 1}); sent || err != nil {
+		t.Errorf("a generation for m1 as listed before an edit = sent %t, %v; want nothing sent", sent, err)
+	}
+	unread, cancel := context.WithCancel(t.Context())
+	cancel()
+	if _, sent, err := client.GenerateOptions(unread, "s", backend.ChatKey, store.ReplyTarget{ID: "m1"}); sent ||
+		!errors.Is(err, context.Canceled) {
+		t.Errorf("a generation whose read of core.sqlite failed = sent %t, %v; want nothing sent and the failure", sent,
+			err)
 	}
 }

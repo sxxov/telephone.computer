@@ -11,7 +11,6 @@ import (
 
 	"telephone.computer/core/store"
 	coredb "telephone.computer/core/store/gen"
-	apiv1 "telephone.computer/shared/gen/api/v1"
 	"telephone.computer/shared/logging"
 )
 
@@ -168,28 +167,23 @@ func (s *Sync) generateReply(ctx context.Context, session uint64, spaceKey, chat
 	}
 }
 
-// askGenerate sends Generate target, a message of the chat keyed chatKey, with its context
-// (store.Store.BuildReplyWindow) for the Space keyed spaceKey, and keeps the answer in writeReplies' guarded write
-// (store.KeepGeneratedReply): its options, or, for a refusal, a failure or an answer of none, the message's none mark.
-// A message changed since it was listed is sent nothing, and marked as a failure is. A failure that is not the target's
-// own (anything but FailedPrecondition, the server's "not flagged"), such as a month spent, a chat no longer shared,
-// the server down or the session refused, marks every miss waiting behind it as well (listChatMisses, less those in
-// flight), so no more of the chat's content goes to a server that has just said no; a refusal of the chat
-// (PermissionDenied) then reads the state again, as Get's does (fetchWindowReplies). It reports whether the drain goes
-// on: only when the target ended with options or its mark by itself, not when the guard found the session ended or the
-// chat no longer held in the Space, whose target stays a miss that asking again would only repeat. It fails as the ask
-// or the write did.
+// askGenerate sends Generate target, a message of the chat keyed chatKey, with its context, for the Space keyed
+// spaceKey (Client.GenerateOptions), and keeps the answer in writeReplies' guarded write (store.KeepGeneratedReply):
+// its options, or, for a refusal, a failure or an answer of none, the message's none mark. A message changed since it
+// was listed is sent nothing, and marked as a failure is; a failed read of the phone's own file sends nothing and marks
+// nothing, since the server has not said no. A failure that is not the target's own (anything but FailedPrecondition,
+// the server's "not flagged"), such as a month spent, a chat no longer shared, the server down or the session refused,
+// marks every miss waiting behind it as well (listChatMisses, less those in flight), so no more of the chat's content
+// goes to a server that has just said no; a refusal of the chat (PermissionDenied) then reads the state again, as Get's
+// does (fetchWindowReplies). It reports whether the drain goes on: only when the target ended with options or its mark
+// by itself, not when the guard found the session ended or the chat no longer held in the Space, whose target stays a
+// miss that asking again would only repeat. It fails as the ask or the write did.
 func (s *Sync) askGenerate(ctx context.Context, session uint64, spaceKey, chatKey string, target store.ReplyTarget) (
 	next bool, err error,
 ) {
-	req, err := s.store.BuildReplyWindow(ctx, chatKey, spaceKey, target)
-	if err != nil {
-		return false, err
-	}
-	var answered *apiv1.GenerateResponse
-	var asked error
-	if req != nil {
-		answered, asked = s.client.Generate(ctx, req)
+	options, sent, asked := s.client.GenerateOptions(ctx, spaceKey, chatKey, target)
+	if !sent && asked != nil {
+		return false, asked
 	}
 	stop := asked != nil && connect.CodeOf(asked) != connect.CodeFailedPrecondition
 	var waiting []store.ReplyTarget
@@ -204,7 +198,7 @@ func (s *Sync) askGenerate(ctx context.Context, session uint64, spaceKey, chatKe
 	var ended bool
 	err = s.writeReplies(ctx, session, spaceKey, chatKey, func(q *coredb.Queries) (bool, error) {
 		ended = true
-		replaced, err := store.KeepGeneratedReply(ctx, q, chatKey, spaceKey, target, answered.GetOptions())
+		replaced, err := store.KeepGeneratedReply(ctx, q, chatKey, spaceKey, target, options)
 		for _, miss := range waiting {
 			if err != nil {
 				break
@@ -286,8 +280,7 @@ func (s *Sync) fetchWindowReplies(ctx context.Context, w *replyWindow) error {
 	for i, target := range asked {
 		ids[i] = target.ID
 	}
-	answered, err := s.client.Get(ctx, &apiv1.SuggestionServiceGetRequest{SpaceId: space.Key, ChatKey: w.chatKey,
-		MessageIds: ids})
+	answered, err := s.client.ReadSuggestions(ctx, space.Key, w.chatKey, ids)
 	switch {
 	case connect.CodeOf(err) == connect.CodePermissionDenied:
 		_, err := s.RefreshState(ctx)
@@ -296,7 +289,7 @@ func (s *Sync) fetchWindowReplies(ctx context.Context, w *replyWindow) error {
 		return err
 	}
 	return s.writeReplies(ctx, session, space.Key, w.chatKey, func(q *coredb.Queries) (bool, error) {
-		return store.KeepReplies(ctx, q, w.chatKey, space.Key, asked, answered.GetMessages())
+		return store.KeepReplies(ctx, q, w.chatKey, space.Key, asked, answered)
 	})
 }
 

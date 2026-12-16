@@ -13,6 +13,7 @@ import (
 	"google.golang.org/protobuf/proto"
 
 	corev1 "telephone.computer/core/api/gen/core/v1"
+	"telephone.computer/core/store"
 	apiv1 "telephone.computer/shared/gen/api/v1"
 	"telephone.computer/shared/gen/api/v1/apiv1connect"
 	"telephone.computer/shared/procedure"
@@ -27,7 +28,7 @@ const (
 	// uplinkBytesMin is the slowest uplink, in bytes a second, over which the device still waits for an upload to
 	// arrive: 1 Mbit/s, a weak mobile uplink. A window with all its media then takes about two minutes.
 	uplinkBytesMin = 125_000
-	// interactiveWait is an interactive call's deadline (RFC §7.3): Remember, Generate and Ask wait for the model, which a
+	// interactiveWait is an interactive call's deadline (RFC §7.3): Remember and Generate wait for the model, which a
 	// retry joins.
 	interactiveWait = time.Minute
 	// answerBytesMax bounds the body of an answer the client reads. The longest is GetState's, whose chat keys and
@@ -49,7 +50,7 @@ type Client struct {
 	auth  apiv1connect.AuthServiceClient
 	// devices is the calling device's own registration: where our server rings it.
 	devices apiv1connect.DeviceServiceClient
-	// suggestions answers which messages need a reply and the options a Space has for them, and makes options.
+	// suggestions answers which messages need a reply and the options a Space has for them, and makes them on a miss.
 	suggestions apiv1connect.SuggestionServiceClient
 	// givenAuth is auth without authorizeSession: each call carries the token it is given (SignOutToken), reads no
 	// keychain, and hands no refusal to the memory windows, since the session it carries is not the keychain's.
@@ -177,33 +178,39 @@ func (c *Client) ClearMemories(ctx context.Context, req *apiv1.ClearMemoriesRequ
 	return c.chat.ClearMemories(ctx, req)
 }
 
-// Get asks the server which of the messages req names, of its chat, need a reply, and the options its Space has for
-// each (SuggestionService.Get), within callOverhead. Nothing of content goes up: the request names the chat and its
-// messages by id.
-func (c *Client) Get(ctx context.Context, req *apiv1.SuggestionServiceGetRequest) (
-	*apiv1.SuggestionServiceGetResponse, error,
+// ReadSuggestions asks the server which of the messages ids names, of the chat keyed chatKey, need a reply, and the
+// options the Space keyed spaceKey has for each (SuggestionService.Get), within callOverhead. It returns the flagged
+// messages among them, each with its options. Nothing of content goes up: the request names the chat and its messages
+// by id.
+func (c *Client) ReadSuggestions(ctx context.Context, spaceKey, chatKey string, ids []string) (
+	[]*apiv1.FlaggedMessage, error,
 ) {
 	ctx, cancel := context.WithTimeout(ctx, callOverhead)
 	defer cancel()
-	return c.suggestions.Get(ctx, req)
+	res, err := c.suggestions.Get(ctx, &apiv1.SuggestionServiceGetRequest{SpaceId: spaceKey, ChatKey: chatKey,
+		MessageIds: ids})
+	return res.GetMessages(), err
 }
 
-// Generate asks the server for the options of one flagged message its Space has none for, sending the message with its
-// context (SuggestionService.Generate), within callOverhead, interactiveWait (an interactive call's deadline, RFC §7.3)
-// and its bytes at uplinkBytesMin. Its answer holds none when the model found nothing worth suggesting, or when a
-// change raced the generation.
-func (c *Client) Generate(ctx context.Context, req *apiv1.GenerateRequest) (*apiv1.GenerateResponse, error) {
+// GenerateOptions asks the server for the options of target, a flagged message of the chat keyed chatKey that the
+// Space keyed spaceKey has none for (SuggestionService.Generate), within callOverhead, interactiveWait (an interactive
+// call's deadline, RFC §7.3) and its bytes at uplinkBytesMin. The request carries the message with its context, which
+// only the phone holds, so the call composes it from core.sqlite as the message stands now
+// (store.Store.BuildReplyWindow); ReadSuggestions' ids need no such read. It reports whether it sent anything: not for
+// a message changed since it was listed, nor when the read failed, which it fails with. Once sent, it returns the
+// options the server made, none when the model found nothing worth suggesting or a change raced the generation, or
+// the server's refusal.
+func (c *Client) GenerateOptions(ctx context.Context, spaceKey, chatKey string, target store.ReplyTarget) (
+	options []*apiv1.SuggestionOption, sent bool, err error,
+) {
+	req, err := c.windows.store.BuildReplyWindow(ctx, chatKey, spaceKey, target)
+	if err != nil || req == nil {
+		return nil, false, err
+	}
 	ctx, cancel := context.WithTimeout(ctx, callOverhead+interactiveWait+estimateUplink(req))
 	defer cancel()
-	return c.suggestions.Generate(ctx, req)
-}
-
-// Ask asks the server for options for a message from the asker's own words, sending the message with its context
-// (SuggestionService.Ask), within the deadline Generate's call has.
-func (c *Client) Ask(ctx context.Context, req *apiv1.AskRequest) (*apiv1.AskResponse, error) {
-	ctx, cancel := context.WithTimeout(ctx, callOverhead+interactiveWait+estimateUplink(req))
-	defer cancel()
-	return c.suggestions.Ask(ctx, req)
+	res, err := c.suggestions.Generate(ctx, req)
+	return res.GetOptions(), true, err
 }
 
 // SetPushRegistration tells our server where it rings the device, and asks an endpoint for the linked account req
