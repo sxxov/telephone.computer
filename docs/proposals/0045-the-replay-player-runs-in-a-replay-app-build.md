@@ -305,3 +305,20 @@ back. Until then, none of them counts as a held line of this Ruling.
 - **The case's guard is the embed.** The binds test also fails on any file a release bind embeds from a `testdata`
   folder, and it requires the replay bind to embed one. Without that check, a mis-tagged
   `core/networks/whatsapp/replay.go` would ship the recording with no dependency on `core/replay`.
+
+### Where commit 3 departs from the Ruling
+
+Messenger outcome builder, 2026-12-16. As above: these are for the Ruling's reviewers to accept or send back.
+
+- **The port reaches the iOS journeys by the runner's environment.** xcodebuild hands a UI test no arguments of its
+  own, so test:ios-journey sets `TEST_RUNNER_JOURNEY_KEYPAD_PORT`, which the runner reads as `JOURNEY_KEYPAD_PORT`.
+  Android's journeys take it as an argument (`-e keypadPort`, through `tools/cmd/journey -keypad-port`).
+- **The product read sees the recording only through `core/replay`.** It refuses a binary that holds a package of
+  `core/replay`, and the embedded case is reached only from replay-tagged code. A recording embedded by a mis-tagged
+  file elsewhere would pass the read; the binds test's embed guard is what catches that. On the built products, the
+  case's chat number appears once in each replay build and in no release build.
+- **The read finds an Android build's binary by AGP's layout.** The APK it reads is the one AGP writes beside the
+  variant's BuildConfig.java (`<module>/build/outputs/apk/<variant>/<module>-<variant>.apk`), which is the APK
+  `tools/lint/tasks` already requires a task to install.
+- **GO_TAGS holds GOFLAGS' build tags,** so a replay bind can add the replay tag: a second `-tags` replaces the first.
+
