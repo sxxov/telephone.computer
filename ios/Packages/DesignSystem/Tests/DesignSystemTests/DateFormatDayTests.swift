@@ -36,8 +36,13 @@ struct DateFormatDayTests {
         #expect(formatDay(Self.makeDate(2026, 12, 11, 9, 41)) == "Friday")
     }
 
-    @Test func aMessageAWeekOrMoreAgoIsItsDate() {
-        #expect(formatDay(Self.makeDate(2026, 12, 10, 9, 41)) == "December 10, 2026")
-        #expect(formatDay(Self.makeDate(2025, 12, 6, 9, 41)) == "December 6, 2025")
+    @Test func aMessageAWeekOrMoreAgoThisYearIsItsWeekdayAndDateWithoutTheYear() {
+        #expect(formatDay(Self.makeDate(2026, 12, 10, 9, 41)) == "Thu, Dec 10")
+        #expect(formatDay(Self.makeDate(2026, 1, 1, 9, 41)) == "Thu, Jan 1")
+    }
+
+    @Test func aMessageFromAnEarlierYearIsItsWeekdayAndDateWithTheYear() {
+        #expect(formatDay(Self.makeDate(2025, 12, 6, 9, 41)) == "Sat, Dec 6, 2025")
+        #expect(formatDay(Self.makeDate(2025, 12, 31, 23, 59)) == "Wed, Dec 31, 2025")
     }
 }

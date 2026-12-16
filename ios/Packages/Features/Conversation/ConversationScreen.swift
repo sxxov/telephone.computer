@@ -126,8 +126,8 @@ extension ConversationModel.Unsent {
         public init() {}
 
         public var body: some View {
-            // A day long past, so its chip says its date whatever day the preview is drawn on.
-            let day = ISO8601DateFormatter().date(from: "2026-11-08T09:00:00Z")!
+            // A day of an earlier year, so its chip says the same date with its year on whatever day it is drawn.
+            let day = ISO8601DateFormatter().date(from: "2025-11-08T09:00:00Z")!
             let rows = [
                 TimelineRow.makeSample("Are you still coming tonight?") { $0.opensDay = true },
                 .makeSample("Yes! Leaving work now", fromMe: true, run: .first),

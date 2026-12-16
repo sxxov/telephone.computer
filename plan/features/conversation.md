@@ -86,17 +86,23 @@ How it works today, layer by layer.
 
 **The day chip** (slice 8). Each row is a `TimelineCell`: its `Bubble`, under `TimelineNote` when the core set
 `opens_day`. The label comes from `formatDay` on each platform (`Date+FormatDay.swift`, `FormatDay.kt`, in the design
-systems), from `sent_at` and now in the device's zone: "Today" and "Yesterday" from the platform's relative formatter
-(Foundation's `RelativeDateTimeFormatter`, ICU's), the standalone weekday from two to six days back, else the
-locale's long date with its year ("November 8, 2026"). The year always shows, so a board image never changes on
-1 January.
-- **WhatsApp's ladder: unchecked** (V2-204, 2026-12-17). `telephone-wa-primary` segfaulted at boot three times (the
-  emulator's QEMU threads hung, then it crashed), the third after the idle capture emulator was shut down to free
-  memory, so no case was seen: not Today, Yesterday, a weekday or an older date. The ladder above is the ticket's.
-  Still open for whoever checks it: where WhatsApp turns a weekday into a date, whether its date drops the year this
-  year, and its casing. A difference changes only `formatDay`.
+systems), from `sent_at` and now in the device's zone, and a bubble's time from the design systems' time format
+(`Date+FormatTime.swift`, `TimeFormat.kt`), which the boards read in a pinned locale and zone:
+- "Today" and "Yesterday" from the platform's relative formatter (Foundation's `RelativeDateTimeFormatter`, ICU's),
+  then the standalone weekday from two to six days back, on both platforms.
+- Past the weekday, iOS says the short weekday, month and day ("Sat, Nov 7"), with the year only for an earlier year
+  ("Sat, Nov 7, 2025"), from `Date.FormatStyle`'s fields, so the locale orders them. Android says the locale's long
+  date with its year ("November 7, 2026").
+- **Decided (the custodian, 2026-12-17, on the art director's V2-204 review):** iOS's date rung follows the art
+  director's reading of WhatsApp on iOS, the reference where the spec is silent (C150). Android keeps its long date,
+  as the art director recalls WhatsApp on Android drawing it.
+- **Open for the owner:** neither WhatsApp was seen. `telephone-wa-primary` segfaulted at boot three times on
+  2026-12-17, and no iPhone here runs WhatsApp, so both ladders stand on the art director's memory. The owner looks at
+  WhatsApp on their iPhone: whether a date in this year drops the year, the short weekday and month, the casing, and
+  where a weekday turns into a date (we switch at seven days). The Android ladder waits on the primary booting. A
+  difference changes only `formatDay`.
 - A chip on screen keeps the label it was drawn with until its cell draws again, so a chat left open past midnight
-  says "Today" for yesterday's first row until that row is drawn again.
+  says "Today" for yesterday's first row until that row is drawn again (carded with the floating day chip).
 
 **Boundaries.**
 - `sending` (mautrix engineer) owns every write command: send, attachment, retry, edit, delete, forward and mark
