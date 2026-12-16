@@ -4,6 +4,7 @@ import (
 	"context"
 	"time"
 
+	"connectrpc.com/connect"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	corev1 "telephone.computer/core/api/gen/core/v1"
@@ -18,7 +19,9 @@ import (
 // nothing and answered with none, as the server answers a change that raced it: one deleted or answered by the user
 // since its row was drawn, and one the server never flagged as needing a reply (store.Store.FindReplyTarget). The
 // server's quota refusal (ResourceExhausted, with the time to the period's end in Retry-After) answers MonthSpent with
-// that end, so the sheet reads no error. It asks once, and any other failure is its error, which never carries the words.
+// that end, so the sheet reads no error. A refusal of the chat (PermissionDenied) reads the state again and answers
+// Unshared once it no longer holds the chat (refreshViewHolds). It asks once, and any other failure is its error, which
+// never carries the words.
 func (s *Sync) Ask(ctx context.Context, req *corev1.AskRequest) (*corev1.AskResponse, error) {
 	if s.client == nil {
 		return nil, ErrNoServer
@@ -38,7 +41,34 @@ func (s *Sync) Ask(ctx context.Context, req *corev1.AskRequest) (*corev1.AskResp
 	if err != nil || !found {
 		return &corev1.AskResponse{Answer: &corev1.AskResponse_Options_{Options: &corev1.AskResponse_Options{}}}, err
 	}
-	return s.askOptions(ctx, space.SpaceRef, req.ChatKey, target, req.Words)
+	res, err := s.askOptions(ctx, space.SpaceRef, req.ChatKey, target, req.Words)
+	if connect.CodeOf(err) == connect.CodePermissionDenied {
+		holds, refreshed := s.refreshViewHolds(ctx, req.SpaceKey, req.ChatKey)
+		switch {
+		case refreshed != nil:
+			return nil, refreshed
+		case !holds:
+			return &corev1.AskResponse{Answer: &corev1.AskResponse_Unshared_{Unshared: &corev1.AskResponse_Unshared{}}},
+				nil
+		}
+	}
+	return res, err
+}
+
+// refreshViewHolds reads the state again and reports whether its view keyed viewKey still holds the chat keyed chatKey
+// (store.Spaces.FindViewSpace). Ask asks it once our server refused the chat (PermissionDenied), as Get's refusal reads
+// the state again (fetchWindowReplies): the held state may be behind the server's, and a refusal alone is no proof of
+// an unassign, so only a new state that no longer holds the chat makes Ask answer Unshared and the sheet end (C12). It
+// fails as the read does, which Ask then answers in the refusal's place.
+func (s *Sync) refreshViewHolds(ctx context.Context, viewKey, chatKey string) (bool, error) {
+	if _, err := s.RefreshState(ctx); err != nil {
+		return false, err
+	}
+	held, _, err := s.readHeldState(ctx)
+	if err != nil {
+		return false, err
+	}
+	return store.NewSpaces(held).FindViewSpace(viewKey, chatKey, time.Now()).Holds, nil
 }
 
 // askOptions sends Ask target, a message of the chat keyed chatKey, with words, for space (Client.AskOptions), and

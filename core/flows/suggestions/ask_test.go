@@ -94,12 +94,13 @@ func TestAnAskInASpentMonthAnswersMonthSpentWithThePeriodsEnd(t *testing.T) {
 }
 
 // Any other refusal of an Ask is its error, and never carries the words; a ResourceExhausted that names no period's
-// end is no month spent.
+// end is no month spent. A refusal of the chat (PermissionDenied) reads the state again first, as Get's does, and a
+// state that still shares the chat leaves it the Ask's error.
 func TestAnAskRefusedOtherwiseFailsWithoutItsWords(t *testing.T) {
 	t.Parallel()
 	for name, code := range map[string]connect.Code{
 		"the server down":                       connect.CodeUnavailable,
-		"the chat no longer shared":             connect.CodePermissionDenied,
+		"the chat refused, the state unchanged": connect.CodePermissionDenied,
 		"exhausted with no end named":           connect.CodeResourceExhausted,
 		"the message not flagged on the server": connect.CodeFailedPrecondition,
 	} {
@@ -111,7 +112,11 @@ func TestAnAskRefusedOtherwiseFailsWithoutItsWords(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				p.server.Restart(stub.New(t, expectAsk(refused)))
+				exchanges := []stub.Exchange{expectAsk(refused)}
+				if code == connect.CodePermissionDenied {
+					exchanges = append(exchanges, answerState(t, derivePaidETag(t), nil))
+				}
+				p.server.Restart(stub.New(t, exchanges...))
 				res, err := p.ask(t, "")
 				if connect.CodeOf(err) != code || res != nil {
 					t.Fatalf("Ask = %v, %v; want the refusal's %v", res, err, code)
@@ -191,6 +196,27 @@ func TestAnAskAboutAnUnflaggedMessageSendsNothing(t *testing.T) {
 		res, err := p.ask(t, "")
 		if err != nil || res.GetOptions() == nil || len(res.GetOptions().GetOptions()) != 0 {
 			t.Errorf("Ask = %v, %v; want no options and nothing sent", res, err)
+		}
+	})
+}
+
+// An Ask refused as the chat no longer shared (PermissionDenied) reads the state again, as Get and Generate do, and a
+// state whose Space no longer holds the chat answers Unshared: the held state was behind the server's, and the sheet
+// ends rather than offering an Ask for a chat its Space has left (C12).
+func TestAnAskRefusedForAChatNoLongerSharedReadsTheStateAndAnswersUnshared(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		p, _ := openWithMiss(t, expectGenerate(t, message, "", 0))
+		refused, err := backend.RefuseSuggestions(connect.CodePermissionDenied)
+		if err != nil {
+			t.Fatal(err)
+		}
+		p.server.Restart(stub.New(t, expectAsk(refused), answerState(t, derivePaidETag(t),
+			makeState(2, &apiv1.Space{Id: space, Name: "Work", Entitlement: &apiv1.Entitlement{}}))))
+		res, err := p.ask(t, "")
+		want := &corev1.AskResponse{Answer: &corev1.AskResponse_Unshared_{Unshared: &corev1.AskResponse_Unshared{}}}
+		if err != nil || !proto.Equal(res, want) {
+			t.Errorf("Ask = %v, %v; want Unshared once the state no longer holds the chat", res, err)
 		}
 	})
 }
