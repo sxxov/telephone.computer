@@ -1023,11 +1023,14 @@ It cost a great deal, measured:
 - The child holds only the OpenAI key and has no file access: a separate uid, no permission on `/data`.
 - It asks the parent for context over the pipe, returns derived results, and exits.
 - Cost: about 10–20 ms a request and about 400 lines.
-- The API does not change, because `ingest.Process(ctx, Window, ContextFn) (Result, error)` is a pure function either
-  way.
+- The API does not change, because `ingest.RunPipeline(ctx, *llm.Gateway, Window, ContextFn) (Result, error)` is a pure
+  function either way.
 - Space search's file reads stay in the parent (`server/search`). The child's one search step, turning words into the
   MATCH expression, is the only value that crosses the pipe for a parent read. The security engineer decides how it is
   bound when the option is built.
+- The parent also writes what the model wrote. The memories and reply options the child returns are derived results,
+  and the parent binds each into its row, on a transaction it opened, through `ingest.AddMemory` and
+  `ingest.AddOption`. The security engineer decides how they are bound when the option is built.
 
 ### 7.5 AI pipeline
 
