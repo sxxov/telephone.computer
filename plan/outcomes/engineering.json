@@ -10,7 +10,7 @@
     "A new rule fixes every finding in the branch that adds it; no check keeps a list of old findings (proposal 0036).",
     "Nothing here changes product behaviour."
   ],
-  "roots": ["V2-151", "V3-11", "V2-99", "O-15", "V2-551", "V2-552", "V2-558", "V2-559", "V2-560"],
+  "roots": ["V2-151", "V3-11", "V2-99", "O-15", "V2-551", "V2-552", "V2-558", "V2-559", "V2-560", "V2-561"],
   "require": {
     "tools/lint/kotlin/kotlin_test.go": "func TestKotlinRulesFindTheMarks(",
     "tools/lint/swiftlint/config_test.go": "func TestEveryRuleIsComplete("
