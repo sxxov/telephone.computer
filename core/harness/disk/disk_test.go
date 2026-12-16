@@ -44,7 +44,8 @@ func TestRepliesReadBackAsTheCoreKeptThem(t *testing.T) {
 				return err
 			}
 		}
-		_, err = store.KeepReplies(t.Context(), q, "chat", "space", []store.ReplyTarget{{ID: "m1"}, {ID: "m2"}}, []*apiv1.FlaggedMessage{
+		asked := []store.ReplyTarget{{ID: "m1"}, {ID: "m2"}}
+		_, err = store.KeepReplies(t.Context(), q, "chat", "space", asked, []*apiv1.FlaggedMessage{
 			{Id: "m1", Options: []*apiv1.SuggestionOption{{Text: "yes"}, {Text: "no"}}}, {Id: "m2"},
 		})
 		return err

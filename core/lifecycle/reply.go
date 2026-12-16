@@ -25,9 +25,10 @@ func (l *Service) ringReplies(ctx context.Context) {
 	}
 }
 
-// askReplies asks our server, within ctx, for the suggestions of each timeline a screen observes (Sync.RefreshReplies),
-// unless the core names no server. Its failure leaves what the phone holds, and fails no Wake (logRepliesFailure).
-func (l *Service) askReplies(ctx context.Context) {
+// refreshRepliesWithin is refreshReplies run within ctx, for the caller to wait on: a Wake away from the foreground
+// asks within its own deadline, after its pass. Its failure leaves what the phone holds, and fails no Wake
+// (logRepliesFailure).
+func (l *Service) refreshRepliesWithin(ctx context.Context) {
 	if windows := l.windows.Load(); windows != nil {
 		l.logRepliesFailure(ctx, windows.RefreshReplies(ctx))
 	}

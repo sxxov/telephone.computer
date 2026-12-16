@@ -590,8 +590,8 @@ func (l *Service) Wake(ctx context.Context, req *corev1.WakeRequest) (*corev1.Wa
 	sent := l.countSentUnlessTracked(ctx, false)
 	ctx, end := l.makePreemptible(ctx, sent, deadline.AsTime().Add(-deadlineMargin))
 	defer end()
-	ours := refused == nil && params != nil && account == ""
-	synced, woke := l.runWakeTurn(ctx, account, params, refused, ours)
+	serverDoorbell := refused == nil && params != nil && account == ""
+	synced, woke := l.runWakeTurn(ctx, account, params, refused, serverDoorbell)
 	if !woke {
 		return &corev1.WakeResponse{}, nil
 	}
@@ -600,8 +600,8 @@ func (l *Service) Wake(ctx context.Context, req *corev1.WakeRequest) (*corev1.Wa
 	if err := errors.Join(synced, l.uploadWindows(ctx)); err != nil {
 		return nil, err
 	}
-	if ours {
-		l.askReplies(ctx)
+	if serverDoorbell {
+		l.refreshRepliesWithin(ctx)
 	}
 	return &corev1.WakeResponse{}, nil
 }
@@ -609,15 +609,15 @@ func (l *Service) Wake(ctx context.Context, req *corev1.WakeRequest) (*corev1.Wa
 // runWakeTurn runs what Wake does under the turn for the account and params the doorbell names, or for the doorbell's
 // refusal, and reports whether the Wake runs, which it counts in passes for the pass that follows the turn,
 // with the refusal or the background sync's failure, if its doorbell's account had one. In the foreground it runs
-// nothing, but answers our server's own doorbell (ours) apart (ringReplies).
+// nothing, but answers our server's own doorbell apart (ringReplies).
 func (l *Service) runWakeTurn(ctx context.Context, account string,
-	params *bridgev2.ConnectBackgroundParams, refused error, ours bool,
+	params *bridgev2.ConnectBackgroundParams, refused error, serverDoorbell bool,
 ) (synced error, woke bool) {
 	if !l.takeTurn(ctx) {
 		return nil, false
 	}
 	defer l.returnTurn()
-	if l.foreground && ours && l.checkEnded(ctx) == nil {
+	if l.foreground && serverDoorbell && l.checkEnded(ctx) == nil {
 		l.ringReplies(ctx)
 	}
 	if l.foreground || l.checkEnded(ctx) != nil {

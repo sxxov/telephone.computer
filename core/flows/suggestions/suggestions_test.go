@@ -81,7 +81,9 @@ func startPhone(t *testing.T) *phone {
 }
 
 // queue hands the core an event of the contact's in their chat, as the network sends it, and waits for its write.
-func (p *phone) queue(t *testing.T, kind bridgev2.RemoteEventType, evt func(simplevent.EventMeta) bridgev2.RemoteEvent) {
+func (p *phone) queue(t *testing.T, kind bridgev2.RemoteEventType,
+	evt func(simplevent.EventMeta) bridgev2.RemoteEvent,
+) {
 	meta := simplevent.EventMeta{Type: kind, PortalKey: networkid.PortalKey{ID: "contact", Receiver: p.account.ID},
 		Sender: bridgev2.EventSender{Sender: "contact"}, Timestamp: time.Now(), CreatePortal: true}
 	if res := p.account.QueueRemoteEvent(evt(meta)); !res.Success {

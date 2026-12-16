@@ -74,12 +74,12 @@ func (s Spaces) HoldsChat(spaceKey, chatKey string) bool {
 	})
 }
 
-// FindAllSpace returns the Space whose suggestions All shows for the chat keyed key (SU-6): the first Space holding it
-// that the state shows paid for at now, its entitlement set and not past its end. It reports false when no Space
+// FindAllViewSpace returns the Space whose suggestions All shows for the chat keyed key (SU-6): the first Space holding
+// it that the state shows paid for at now, its entitlement set and not past its end. It reports false when no Space
 // holding the chat is paid for, so the caller asks the server nothing about the chat's suggestions (C153). The state
 // lists its Spaces oldest first and names no order of a chat's assignments, so the first paid Space in the state's
 // order stands for the one the chat was first assigned to until the state names that.
-func (s Spaces) FindAllSpace(key string, now time.Time) (SpaceRef, bool) {
+func (s Spaces) FindAllViewSpace(key string, now time.Time) (SpaceRef, bool) {
 	for _, space := range s.held {
 		if space.holds(key) && space.paid && (space.until.IsZero() || now.Before(space.until)) {
 			return space.ref, true

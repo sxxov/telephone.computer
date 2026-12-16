@@ -68,8 +68,8 @@ var (
 
 // uploadWindow uploads u as its messages stand now, and records the answer: a receipt forgets the window, and anything
 // else keeps it until its next upload. The answer's summary, when processing finished in time, flags the messages
-// that need a reply (SU-1), which the same write keeps. A window with no message left to cite is forgotten unsent, and so is one the
-// server refuses as invalid or in its state, which no upload of the same messages changes.
+// that need a reply (SU-1), which the same write keeps. A window with no message left to cite is forgotten unsent, and
+// so is one the server refuses as invalid or in its state, which no upload of the same messages changes.
 //
 // The answer decides when that is: when the server asked (readAskedDelay), or after a backoff that doubles with each
 // failure in a row, which a KickRun cuts short. A failure to reach the server ends the pass once it is recorded, since

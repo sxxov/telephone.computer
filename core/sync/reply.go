@@ -59,8 +59,8 @@ func (s *Sync) RefreshReplies(ctx context.Context) error {
 }
 
 // RingReplies answers our server's doorbell, which rings for a change of its own (RFC §7.8): it reads the server's
-// state again, which drops the options of what the state no longer lists (RefreshState), and then asks for the flags and
-// options of every window a screen observes (RefreshReplies).
+// state again, which drops the options of what the state no longer lists (RefreshState), and then asks for the flags
+// and options of every window a screen observes (RefreshReplies).
 func (s *Sync) RingReplies(ctx context.Context) error {
 	if s.client == nil {
 		return nil
@@ -72,13 +72,13 @@ func (s *Sync) RingReplies(ctx context.Context) error {
 }
 
 // fetchReplies asks our server's SuggestionService.Get about the incoming messages w shows, for All's Space: the first
-// Space holding the chat that the held state shows paid for (store.Spaces.FindAllSpace). It asks nothing about a chat
-// no paid Space holds, so an unpaid Space, never paid or lapsed, is never asked about and keeps what the phone holds of
-// it (C153, BI-6). The answer is kept (store.KeepReplies) in a write, which erases when it drops or replaces held
-// options, that first checks the session it was asked in still stands and the held state still lists the chat in that
-// Space: a state read while the ask was in flight, which dropped the Space's options of the chat, is never undone by an
-// answer from before it (C12). A refusal of the chat (PermissionDenied) reads the state again, which drops only what
-// the new state no longer lists: the held state may be behind the server's, and a refusal alone is no proof of an
+// Space holding the chat that the held state shows paid for (store.Spaces.FindAllViewSpace). It asks nothing about a
+// chat no paid Space holds, so an unpaid Space, never paid or lapsed, is never asked about and keeps what the phone
+// holds of it (C153, BI-6). The answer is kept (store.KeepReplies) in a write, which erases when it drops or replaces
+// held options, that first checks the session it was asked in still stands and the held state still lists the chat in
+// that Space: a state read while the ask was in flight, which dropped the Space's options of the chat, is never undone
+// by an answer from before it (C12). A refusal of the chat (PermissionDenied) reads the state again, which drops only
+// what the new state no longer lists: the held state may be behind the server's, and a refusal alone is no proof of an
 // unassign. Any other failure keeps what the phone holds.
 func (s *Sync) fetchReplies(ctx context.Context, w *replyWindow) error {
 	session := s.session.Load()
@@ -86,7 +86,7 @@ func (s *Sync) fetchReplies(ctx context.Context, w *replyWindow) error {
 	if err != nil {
 		return err
 	}
-	space, paid := store.NewSpaces(held).FindAllSpace(w.chatKey, time.Now())
+	space, paid := store.NewSpaces(held).FindAllViewSpace(w.chatKey, time.Now())
 	if !paid {
 		return nil
 	}

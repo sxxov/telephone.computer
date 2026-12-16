@@ -130,7 +130,7 @@ func TestAllsSpaceIsTheFirstPaidSpaceHoldingTheChat(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			got, paid := spaces.FindAllSpace(tc.chat, now)
+			got, paid := spaces.FindAllViewSpace(tc.chat, now)
 			if got.Key != tc.want || !paid {
 				t.Errorf("All's Space: got %q (%t), want %q", got.Key, paid, tc.want)
 			}
@@ -140,10 +140,10 @@ func TestAllsSpaceIsTheFirstPaidSpaceHoldingTheChat(t *testing.T) {
 		{Id: "never", Chats: []string{"chat-a"}},
 		{Id: "lapsed", Entitlement: ended, Chats: []string{"chat-a"}},
 	}})
-	if got, paid := unpaid.FindAllSpace("chat-a", now); paid {
+	if got, paid := unpaid.FindAllViewSpace("chat-a", now); paid {
 		t.Errorf("a chat whose Spaces are all unpaid has All's Space %q; want none", got.Key)
 	}
-	if got, paid := (Spaces{}).FindAllSpace("chat-a", now); paid {
+	if got, paid := (Spaces{}).FindAllViewSpace("chat-a", now); paid {
 		t.Errorf("before the state is first read, All's Space is %q; want none", got.Key)
 	}
 }
