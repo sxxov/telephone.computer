@@ -449,6 +449,37 @@ func (q *Queries) DeleteUnusedPeople(ctx context.Context, network string) error 
 	return err
 }
 
+const dropChatReplyOptions = `-- name: DropChatReplyOptions :exec
+DELETE FROM reply_options WHERE chat_id = ?1 AND space_id = ?2
+`
+
+type DropChatReplyOptionsParams struct {
+	ChatID  int64
+	SpaceID string
+}
+
+// DropChatReplyOptions drops every option a Space has for a chat's messages.
+func (q *Queries) DropChatReplyOptions(ctx context.Context, arg DropChatReplyOptionsParams) error {
+	_, err := q.db.ExecContext(ctx, dropChatReplyOptions, arg.ChatID, arg.SpaceID)
+	return err
+}
+
+const dropReplyOptions = `-- name: DropReplyOptions :exec
+DELETE FROM reply_options WHERE chat_id = ?1 AND message_id = ?2 AND space_id = ?3
+`
+
+type DropReplyOptionsParams struct {
+	ChatID    int64
+	MessageID string
+	SpaceID   string
+}
+
+// DropReplyOptions drops a Space's options for one message of a chat.
+func (q *Queries) DropReplyOptions(ctx context.Context, arg DropReplyOptionsParams) error {
+	_, err := q.db.ExecContext(ctx, dropReplyOptions, arg.ChatID, arg.MessageID, arg.SpaceID)
+	return err
+}
+
 const editMessage = `-- name: EditMessage :exec
 UPDATE message SET text = ?, markup = ?, edited_ts = ? WHERE rowid = ?
 `
@@ -1011,6 +1042,45 @@ func (q *Queries) KeepAccountPushReference(ctx context.Context, arg KeepAccountP
 	var push_reference string
 	err := row.Scan(&push_reference)
 	return push_reference, err
+}
+
+const keepReplyFlag = `-- name: KeepReplyFlag :exec
+INSERT INTO reply_flag (chat_id, message_id) VALUES (?1, ?2) ON CONFLICT DO NOTHING
+`
+
+type KeepReplyFlagParams struct {
+	ChatID    int64
+	MessageID string
+}
+
+// KeepReplyFlag keeps the server's flag that a message of a chat needs a reply. A flag held already stays as it is.
+func (q *Queries) KeepReplyFlag(ctx context.Context, arg KeepReplyFlagParams) error {
+	_, err := q.db.ExecContext(ctx, keepReplyFlag, arg.ChatID, arg.MessageID)
+	return err
+}
+
+const keepReplyOptions = `-- name: KeepReplyOptions :exec
+INSERT INTO reply_options (chat_id, message_id, space_id, options)
+VALUES (?1, ?2, ?3, ?4)
+ON CONFLICT (chat_id, message_id, space_id) DO UPDATE SET options = excluded.options
+`
+
+type KeepReplyOptionsParams struct {
+	ChatID    int64
+	MessageID string
+	SpaceID   string
+	Options   []byte
+}
+
+// KeepReplyOptions keeps a Space's options for a message, in place of any it held.
+func (q *Queries) KeepReplyOptions(ctx context.Context, arg KeepReplyOptionsParams) error {
+	_, err := q.db.ExecContext(ctx, keepReplyOptions,
+		arg.ChatID,
+		arg.MessageID,
+		arg.SpaceID,
+		arg.Options,
+	)
+	return err
 }
 
 const listAccountLogins = `-- name: ListAccountLogins :many
@@ -2049,6 +2119,42 @@ func (q *Queries) ListQuotedParts(ctx context.Context, arg ListQuotedPartsParams
 			&i.Kind,
 			&i.SenderName,
 		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listReplyOptionHolders = `-- name: ListReplyOptionHolders :many
+SELECT DISTINCT r.chat_id, c.key AS chat_key, r.space_id
+FROM reply_options AS r JOIN chat AS c ON c.id = r.chat_id
+ORDER BY r.chat_id, r.space_id
+`
+
+type ListReplyOptionHoldersRow struct {
+	ChatID  int64
+	ChatKey string
+	SpaceID string
+}
+
+// ListReplyOptionHolders lists each chat, by id and key, and Space that options are held for, each pair once.
+func (q *Queries) ListReplyOptionHolders(ctx context.Context) ([]ListReplyOptionHoldersRow, error) {
+	rows, err := q.db.QueryContext(ctx, listReplyOptionHolders)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListReplyOptionHoldersRow
+	for rows.Next() {
+		var i ListReplyOptionHoldersRow
+		if err := rows.Scan(&i.ChatID, &i.ChatKey, &i.SpaceID); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

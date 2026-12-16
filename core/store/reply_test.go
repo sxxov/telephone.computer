@@ -1,0 +1,249 @@
+package store
+
+import (
+	"context"
+	"database/sql"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+
+	coredb "telephone.computer/core/store/gen"
+	apiv1 "telephone.computer/shared/gen/api/v1"
+	"telephone.computer/shared/harness/sink"
+)
+
+// heldReply is one row of reply_flag or reply_options, as a case reads it: the message, and for options their Space.
+type heldReply struct{ message, space string }
+
+// readHeldReplies reads every flag and every option's (message, Space) that s holds.
+func readHeldReplies(t *testing.T, s *Store) (flags, options []heldReply) {
+	err := s.file.Read(t.Context(), func(tx *sql.Tx) error {
+		for _, read := range []struct {
+			query string
+			into  *[]heldReply
+		}{
+			{`SELECT message_id, '' FROM reply_flag ORDER BY message_id`, &flags},
+			{`SELECT message_id, space_id FROM reply_options ORDER BY message_id, space_id`, &options},
+		} {
+			rows, err := tx.QueryContext(t.Context(), read.query)
+			if err != nil {
+				return err
+			}
+			for rows.Next() {
+				var h heldReply
+				if err := rows.Scan(&h.message, &h.space); err != nil {
+					return err
+				}
+				*read.into = append(*read.into, h)
+			}
+			if err := rows.Close(); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return flags, options
+}
+
+// answerOptions is Get's answer for message: flagged, with one option whose text is text, or none for "".
+func answerOptions(message, text string) *apiv1.FlaggedMessage {
+	m := &apiv1.FlaggedMessage{Id: message}
+	if text != "" {
+		m.Options = []*apiv1.SuggestionOption{{Text: text}}
+	}
+	return m
+}
+
+// seedReplies writes the seeded chat with alice's messages m1 and m2, each flagged and holding Space s's options.
+func seedReplies(q *coredb.Queries) error {
+	if err := seedChat(q); err != nil {
+		return err
+	}
+	var rowids []int64
+	if err := insertMessages(&rowids, makePart("alice", 1000, "Lunch?", "m1", "", ""),
+		makePart("alice", 2000, "Or dinner?", "m2", "", ""))(q); err != nil {
+		return err
+	}
+	return KeepReplies(context.Background(), q, seedChatID, "s", []string{"m1", "m2"},
+		[]*apiv1.FlaggedMessage{answerOptions("m1", sink.Sentinel), answerOptions("m2", sink.Sentinel)})
+}
+
+// An edit of a message, its delete for everyone or for the user, and the user's own reply to it drop its options, and
+// nothing else: the other message keeps its options and both keep their flags. A rewrite the sender did not make, and
+// another person's reply, change nothing.
+func TestAMessagesOptionsGoAtItsEditItsDeleteOrTheUsersReply(t *testing.T) {
+	t.Parallel()
+	both := []heldReply{{"m1", "s"}, {"m2", "s"}}
+	for name, tc := range map[string]struct {
+		change func(context.Context, *coredb.Queries) error
+		want   []heldReply
+	}{
+		"an edit": {change: func(ctx context.Context, q *coredb.Queries) error {
+			return q.EditPart(ctx, coredb.EditPartParams{ChatID: seedChatID, SourceID: sql.NullString{String: "m1",
+				Valid: true}, Text: "Brunch?", EditedTs: 3000, Kind: makeMessage("alice", 0, "").Kind})
+		}, want: []heldReply{{"m2", "s"}}},
+		"a delete for everyone": {change: func(ctx context.Context, q *coredb.Queries) error {
+			return q.MarkPartDeleted(ctx, coredb.MarkPartDeletedParams{ChatID: seedChatID,
+				SourceID: sql.NullString{String: "m1", Valid: true}})
+		}, want: []heldReply{{"m2", "s"}}},
+		"a delete for the user": {change: func(ctx context.Context, q *coredb.Queries) error {
+			return q.DeleteMessagePart(ctx, coredb.DeleteMessagePartParams{ChatID: seedChatID,
+				SourceID: sql.NullString{String: "m1", Valid: true}})
+		}, want: []heldReply{{"m2", "s"}}},
+		"the user's reply": {change: func(_ context.Context, q *coredb.Queries) error {
+			var rowids []int64
+			return insertMessages(&rowids, makePart("me", 4000, "Sure", "r1", "", "m1"))(q)
+		}, want: []heldReply{{"m2", "s"}}},
+		"another person's reply": {change: func(_ context.Context, q *coredb.Queries) error {
+			var rowids []int64
+			return insertMessages(&rowids, makePart("bob", 4000, "Me too", "r1", "", "m1"))(q)
+		}, want: both},
+		"a rewrite the sender did not make": {change: func(ctx context.Context, q *coredb.Queries) error {
+			return q.RewritePart(ctx, coredb.RewritePartParams{ChatID: seedChatID, SourceID: sql.NullString{
+				String: "m1", Valid: true}, Text: "Lunch?", Kind: makeMessage("alice", 0, "").Kind})
+		}, want: both},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			s := coreSQLite.Open(t)
+			if err := s.Write(t.Context(), seedReplies); err != nil {
+				t.Fatal(err)
+			}
+			if err := s.Write(t.Context(), func(q *coredb.Queries) error { return tc.change(t.Context(), q) }); err != nil {
+				t.Fatal(err)
+			}
+			flags, options := readHeldReplies(t, s)
+			if !slices.Equal(options, tc.want) {
+				t.Errorf("the options held: got %v, want %v", options, tc.want)
+			}
+			if want := []heldReply{{"m1", ""}, {"m2", ""}}; !slices.Equal(flags, want) {
+				t.Errorf("the flags held: got %v, want both kept", flags)
+			}
+		})
+	}
+}
+
+// A chat's flags and options go with the chat: once its delete, or its account's, returns, core.sqlite holds neither,
+// and neither the file nor its WAL holds the options' text, which is longer than a page so it spills onto overflow
+// pages the scrub must reach too.
+func TestAChatsEraseLeavesNoFlagNoOptionAndNoneOfItsText(t *testing.T) {
+	t.Parallel()
+	for name, erase := range chatErases {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			path := filepath.Join(t.TempDir(), "core.sqlite")
+			s, err := Open(t.Context(), path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() {
+				if err := s.Close(); err != nil {
+					t.Error(err)
+				}
+			})
+			long := strings.Repeat(sink.Sentinel+" ", 200)
+			if err := s.Write(t.Context(), func(q *coredb.Queries) error {
+				if err := seedReplies(q); err != nil {
+					return err
+				}
+				return KeepReplies(t.Context(), q, seedChatID, "s", []string{"m1"},
+					[]*apiv1.FlaggedMessage{answerOptions("m1", long)})
+			}); err != nil {
+				t.Fatal(err)
+			}
+			if _, held, err := sink.FindSentinelInFile(path + "-wal"); err != nil || !held {
+				t.Fatalf("the WAL holds none of the options to begin with (%v)", err)
+			}
+			if err := erase(t.Context(), s); err != nil {
+				t.Fatal(err)
+			}
+			if flags, options := readHeldReplies(t, s); len(flags) != 0 || len(options) != 0 {
+				t.Errorf("core.sqlite holds %d flags and %d options, want none", len(flags), len(options))
+			}
+			for _, p := range []string{path, path + "-wal"} {
+				if form, held, err := sink.FindSentinelInFile(p); err != nil || held {
+					t.Errorf("once the erase returns, %s holds the options (%s), %v", filepath.Base(p), form, err)
+				}
+			}
+		})
+	}
+}
+
+// Get's answer is kept for the Space asked about: a message answered with options holds them, and is flagged; one
+// answered flagged with none, or not answered at all, holds none for that Space, while another Space's stay; and a
+// message not asked about is not kept, whatever the answer says.
+func TestGetsAnswerIsKeptForTheMessagesAskedAlone(t *testing.T) {
+	t.Parallel()
+	s := coreSQLite.Open(t)
+	if err := s.Write(t.Context(), func(q *coredb.Queries) error {
+		if err := seedChat(q); err != nil {
+			return err
+		}
+		for _, space := range []string{"s", "other"} {
+			if err := KeepReplies(t.Context(), q, seedChatID, space, []string{"m2", "m3"},
+				[]*apiv1.FlaggedMessage{answerOptions("m2", "old"), answerOptions("m3", "old")}); err != nil {
+				return err
+			}
+		}
+		return KeepReplies(t.Context(), q, seedChatID, "s", []string{"m1", "m2", "m3", "m4"}, []*apiv1.FlaggedMessage{
+			answerOptions("m1", "new"), answerOptions("m2", ""), answerOptions("m5", "unasked"),
+		})
+	}); err != nil {
+		t.Fatal(err)
+	}
+	flags, options := readHeldReplies(t, s)
+	if want := []heldReply{{"m1", ""}, {"m2", ""}, {"m3", ""}}; !slices.Equal(flags, want) {
+		t.Errorf("the flags held: got %v, want %v", flags, want)
+	}
+	if want := []heldReply{{"m1", "s"}, {"m2", "other"}, {"m3", "other"}}; !slices.Equal(options, want) {
+		t.Errorf("the options held: got %v, want %v", options, want)
+	}
+}
+
+// A new state drops the options of each chat it no longer lists in the Space they were held for, and of each Space it
+// no longer lists; a Space it lists keeps its chats' options whether or not it is paid for.
+func TestAStateDropsTheOptionsOfWhatItNoLongerLists(t *testing.T) {
+	t.Parallel()
+	s := coreSQLite.Open(t)
+	if err := s.Write(t.Context(), func(q *coredb.Queries) error {
+		if err := seedChat(q); err != nil {
+			return err
+		}
+		for _, space := range []string{"lapsed", "unassigned", "left"} {
+			if err := KeepReplies(t.Context(), q, seedChatID, space, []string{"m1"},
+				[]*apiv1.FlaggedMessage{answerOptions("m1", sink.Sentinel)}); err != nil {
+				return err
+			}
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	spaces := NewSpaces(&apiv1.GetStateResponse{Spaces: []*apiv1.Space{
+		{Id: "lapsed", Chats: []string{seedKey}},
+		{Id: "unassigned", Entitlement: &apiv1.Entitlement{}, Chats: []string{"another-chat"}},
+	}})
+	for i, want := range []bool{true, false} {
+		if err := s.Read(t.Context(), func(q *coredb.Queries) error {
+			holds, err := HoldsUnlistedReplyOptions(t.Context(), q, spaces)
+			if err == nil && holds != want {
+				t.Errorf("read %d: options the state no longer lists are held: %t, want %t", i, holds, want)
+			}
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+		if err := s.Write(t.Context(), func(q *coredb.Queries) error {
+			return DropUnlistedReplyOptions(t.Context(), q, spaces)
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, options := readHeldReplies(t, s); !slices.Equal(options, []heldReply{{"m1", "lapsed"}}) {
+		t.Errorf("the options held: got %v, want the lapsed Space's alone", options)
+	}
+}

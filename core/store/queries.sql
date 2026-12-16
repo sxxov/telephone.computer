@@ -937,3 +937,27 @@ WHERE claimed_at IS NULL OR claimed_at < CAST(@stale AS INTEGER) RETURNING *;
 -- claimed again by a later pass, stays.
 -- name: DeleteClaimedNotifyDue :exec
 DELETE FROM notify_due WHERE claimed_at = CAST(@claimed_at AS INTEGER);
+
+-- KeepReplyFlag keeps the server's flag that a message of a chat needs a reply. A flag held already stays as it is.
+-- name: KeepReplyFlag :exec
+INSERT INTO reply_flag (chat_id, message_id) VALUES (@chat_id, @message_id) ON CONFLICT DO NOTHING;
+
+-- KeepReplyOptions keeps a Space's options for a message, in place of any it held.
+-- name: KeepReplyOptions :exec
+INSERT INTO reply_options (chat_id, message_id, space_id, options)
+VALUES (@chat_id, @message_id, @space_id, @options)
+ON CONFLICT (chat_id, message_id, space_id) DO UPDATE SET options = excluded.options;
+
+-- DropReplyOptions drops a Space's options for one message of a chat.
+-- name: DropReplyOptions :exec
+DELETE FROM reply_options WHERE chat_id = @chat_id AND message_id = @message_id AND space_id = @space_id;
+
+-- ListReplyOptionHolders lists each chat, by id and key, and Space that options are held for, each pair once.
+-- name: ListReplyOptionHolders :many
+SELECT DISTINCT r.chat_id, c.key AS chat_key, r.space_id
+FROM reply_options AS r JOIN chat AS c ON c.id = r.chat_id
+ORDER BY r.chat_id, r.space_id;
+
+-- DropChatReplyOptions drops every option a Space has for a chat's messages.
+-- name: DropChatReplyOptions :exec
+DELETE FROM reply_options WHERE chat_id = @chat_id AND space_id = @space_id;

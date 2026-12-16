@@ -149,6 +149,18 @@ type Receipt struct {
 	Ts       int64
 }
 
+type ReplyFlag struct {
+	ChatID    int64
+	MessageID string
+}
+
+type ReplyOption struct {
+	ChatID    int64
+	MessageID string
+	SpaceID   string
+	Options   []byte
+}
+
 type SchemaMigration struct {
 	Version   int64
 	Name      string
