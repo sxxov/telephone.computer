@@ -276,15 +276,21 @@ func (s *Server) serveSession(open *session) error {
 	s.mu.Lock()
 	companion := s.companions[jid]
 	if companion != nil {
-		open.jid, open.transport = jid, transport
 		lid = companion.lid
-		s.wakeAwaitsLocked()
 	}
 	known := companion != nil || s.saved[jid]
 	s.mu.Unlock()
 	pairing, err := s.greetPairing(transport, payload, lid, known)
 	if err != nil {
 		return err
+	}
+	if companion != nil {
+		// Listed only once <success> has gone out, as WhatsApp's server sends it before any message: a replay that
+		// served on the login before then would reach the companion ahead of its greeting.
+		s.mu.Lock()
+		open.jid, open.transport = jid, transport
+		s.wakeAwaitsLocked()
+		s.mu.Unlock()
 	}
 	for {
 		node, err := transport.read()
