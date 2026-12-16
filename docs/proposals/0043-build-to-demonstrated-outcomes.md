@@ -41,8 +41,8 @@ Measured on main at `c418c52d1` from the plan, the dispatcher's events and 24 Co
    builder. If the proof is unreachable, it starts the prerequisite instead. No fake success, no unrelated backfill.
 3. **One builder carries an outcome across tickets and layers until it is demonstrated** or reaches a real decision.
    It reuses parked branches and hand-offs, keeps schema, boundary and shared-owner commits separate, and stops on a
-   design mismatch under the feature's "What is wrong". At most two builders run at once; reviews and verification
-   may run beside them. Exceptions go to the owner in one batch with evidence, options and the cost to undo; an
+   design mismatch under the feature's "What is wrong". The builder cap ("Accounts, ratio and windows") says how many
+   run at once; reviews and verification may run beside them. Exceptions go to the owner in one batch with evidence, options and the cost to undo; an
    owner-only decision, deployment, account operation or spend still waits.
 4. **Review by risk; block only on a defect or a named rule.** Independent review stays for custody, privacy,
    concurrency, migrations, wire contracts, boundaries and other high-risk work, including an intermediate step, and
@@ -59,8 +59,8 @@ Measured on main at `c418c52d1` from the plan, the dispatcher's events and 24 Co
 
 - **Three accounts take every start, builders and reviewers alike, at Codex 1 : Claude 5 : Claude (Skribble) 1** (the
   owner's 5:1:1). Of each seven starts, five go to Claude (T3 instance `claudeAgent_builder`), one to Codex (`codex`)
-  and one to Skribble (`claudeAgent_skribble_builder`). The ratio says where a start goes; the two-builder cap says
-  how many run.
+  and one to Skribble (`claudeAgent_skribble_builder`). The ratio says where a start goes; the builder cap says how
+  many run.
 - **Each account has a 5-hour session window and a weekly window.** Read all three before each start:
   `claude -p "/usage"`, `env CLAUDE_CONFIG_DIR=$HOME/.claude-skribble claude -p "/usage"`, and Codex's
   `account/rateLimits/read` (the main checkout's `docs/scratch/cost/codex_limits.py`). Unknown or unreadable means
@@ -68,6 +68,15 @@ Measured on main at `c418c52d1` from the plan, the dispatcher's events and 24 Co
 - **A fresh build** needs its account under 80% of its session window and under its week's pacing line, a straight
   line from the week's start to 99.5% half an hour before its reset. **A review, fix or verification** needs only room:
   session under 98%. An account over its line passes its turn to the next account in the ratio.
+- **The builder cap scales with the week's headroom** (owner, 2026-12-16: "enable agents to scale up/down builder cap
+  based on weekly usage"). Combined headroom is the sum, over the accounts under 80% of their session, of how many
+  points of the week each is under its pacing line. Under 3 points the cap is one builder; from 3 it is two, from 10
+  three, from 20 four, the most the host has run. A cap above two also needs the host's 15-minute load average under
+  two per core, since a slower build costs more than a later one. A lower cap never stops a running builder; it holds
+  the next start. An extra slot goes to the next missing input on an outcome's path that shares no files with a
+  running builder's branch, else to the next outcome in order, never to the ready list. The main checkout's
+  `docs/scratch/cost/pacing.py` reads the three windows and prints each account's line and headroom and the cap; the
+  custodian reads it before each start and reports its table with each update to the owner.
 - **Expiring headroom is spent first.** An account whose week resets within a day with room under its line takes the
   next bounded start (a review, a verification) out of turn.
 - **A limit is routine.** A thread stopped by a limit keeps its worktree and resumes at the reset (T3 resumes it);
