@@ -6,6 +6,7 @@ import (
 	"errors"
 	"path/filepath"
 	"slices"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"testing/synctest"
@@ -155,9 +156,9 @@ func (p *phone) enterForeground(t *testing.T) {
 	synctest.Wait()
 }
 
-// open opens the chat as its screen does, observing its newest rows until the test ends, and waits for what the open
-// starts.
-func (p *phone) open(t *testing.T) {
+// open opens the chat as its screen does, observing its newest rows until the test ends or it calls the close it
+// returns, and waits for what the open starts.
+func (p *phone) open(t *testing.T) (closeChat func()) {
 	ctx, cancel := context.WithCancel(context.WithoutCancel(t.Context()))
 	done := make(chan error, 1)
 	go func() {
@@ -172,13 +173,16 @@ func (p *phone) open(t *testing.T) {
 			return nil
 		})
 	}()
-	t.Cleanup(func() {
+	closeChat = sync.OnceFunc(func() {
 		cancel()
 		if err := <-done; err != nil && !errors.Is(err, context.Canceled) {
 			t.Error(err)
 		}
+		synctest.Wait()
 	})
+	t.Cleanup(closeChat)
 	synctest.Wait()
+	return closeChat
 }
 
 // ring is our server's doorbell for a change of its own, which names no account, as the app hands it to Wake; it waits
@@ -609,17 +613,21 @@ func TestASignOutKeepsTheFlagsAndOptions(t *testing.T) {
 }
 
 // openWithMiss brings the phone to where the contact's message is flagged with no options for the chat's paid Space,
-// then opens the chat, where Get answers the flag with none and the core asks Generate once for it, answered by
-// generate. It returns the state the core holds, under its ETag.
-func openWithMiss(t *testing.T, generate stub.Exchange) (*phone, string) {
+// then opens the chat, where Get answers the flag with none and the core asks Generate once for it, answered as
+// exchanges say. It returns the close of the chat's screen.
+func openWithMiss(t *testing.T, exchanges ...stub.Exchange) (*phone, func()) {
 	p := startPhone(t)
-	state := makeState(1, makePaidSpace())
-	p.server.Restart(stub.New(t, answerSignOut(t), answerState(t, "", state), answerUpload(t)))
+	p.server.Restart(stub.New(t, answerSignOut(t), answerState(t, "", makeState(1, makePaidSpace())),
+		answerUpload(t)))
 	p.receive(t)
 	p.enterForeground(t)
-	p.server.Restart(stub.New(t, expectGet(t, answerOptions(""), 0), generate))
-	p.open(t)
-	return p, deriveETag(t, state)
+	p.server.Restart(stub.New(t, append([]stub.Exchange{expectGet(t, answerOptions(""), 0)}, exchanges...)...))
+	return p, p.open(t)
+}
+
+// derivePaidETag derives the ETag of the state the phone holds once openWithMiss has opened the chat.
+func derivePaidETag(t *testing.T) string {
+	return deriveETag(t, makeState(1, makePaidSpace()))
 }
 
 // A flagged message the chat opens on with no options gets them: Get answers the flag with none, the core sends
@@ -718,31 +726,44 @@ func TestANewFlagOnAnOpenChatIsGenerated(t *testing.T) {
 }
 
 // A generation that is refused, fails or answers none marks the message as having none, so the screen draws a plain
-// message, never options still arriving: the core keeps no options, a foreground's Get sends no Generate after it, and
-// only the chat's next open asks for it again.
+// message, never options still arriving: the core keeps no options, and neither a foreground's Get nor a second
+// screen on the open chat sends a Generate after it. A refusal of the chat reads the state again, as Get's does. Only
+// the chat's next open, once its screens have closed, asks for it again.
 func TestARefusedGenerationLeavesTheMessageWithNoneUntilTheNextOpen(t *testing.T) {
 	t.Parallel()
-	for name, generate := range map[string]func(t *testing.T) stub.Exchange{
-		"the month spent":     func(t *testing.T) stub.Exchange { return expectGenerate(t, message, "", connect.CodeResourceExhausted) },
-		"the server down":     func(t *testing.T) stub.Exchange { return expectGenerate(t, message, "", connect.CodeUnavailable) },
-		"an answer of none":   func(t *testing.T) stub.Exchange { return expectGenerate(t, message, "", 0) },
-		"the chat not shared": func(t *testing.T) stub.Exchange { return expectGenerate(t, message, "", connect.CodePermissionDenied) },
+	for name, exchanges := range map[string]func(t *testing.T) []stub.Exchange{
+		"the month spent": func(t *testing.T) []stub.Exchange {
+			return []stub.Exchange{expectGenerate(t, message, "", connect.CodeResourceExhausted)}
+		},
+		"the server down": func(t *testing.T) []stub.Exchange {
+			return []stub.Exchange{expectGenerate(t, message, "", connect.CodeUnavailable)}
+		},
+		"an answer of none": func(t *testing.T) []stub.Exchange {
+			return []stub.Exchange{expectGenerate(t, message, "", 0)}
+		},
+		"the chat not shared": func(t *testing.T) []stub.Exchange {
+			return []stub.Exchange{expectGenerate(t, message, "", connect.CodePermissionDenied),
+				answerState(t, derivePaidETag(t), nil)}
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			synctest.Test(t, func(t *testing.T) {
-				p, _ := openWithMiss(t, generate(t))
+				p, closeChat := openWithMiss(t, exchanges(t)...)
 				none := []disk.HeldNone{{Message: message, Space: space}}
 				if _, options := p.readReplies(t); len(options) != 0 || !slices.Equal(p.readNone(t), none) {
 					t.Fatalf("after the generation the core holds the options %v and none marks %v; want the "+
 						"message marked none", options, p.readNone(t))
 				}
-				p.server.Restart(stub.New(t, expectGet(t, answerOptions(""), 0)))
+				p.server.Restart(stub.New(t, expectGet(t, answerOptions(""), 0), expectGet(t, answerOptions(""), 0)))
 				p.enterForeground(t)
+				closeSecond := p.open(t)
 				if !slices.Equal(p.readNone(t), none) {
-					t.Fatalf("after a foreground the core holds the none marks %v; want the message's kept",
-						p.readNone(t))
+					t.Fatalf("after a foreground and a second screen the core holds the none marks %v; want the "+
+						"message's kept", p.readNone(t))
 				}
+				closeSecond()
+				closeChat()
 				p.server.Restart(stub.New(t, expectGet(t, answerOptions(""), 0),
 					expectGenerate(t, message, option, 0)))
 				p.open(t)
@@ -753,6 +774,67 @@ func TestARefusedGenerationLeavesTheMessageWithNoneUntilTheNextOpen(t *testing.T
 			})
 		})
 	}
+}
+
+// A generation refused for a reason not its target's own, a month spent or the server down, stops the chat's others:
+// the misses waiting behind it are marked none and sent nowhere, while one already in flight still keeps its answer.
+func TestARefusedGenerationSendsNoMoreOfTheChat(t *testing.T) {
+	t.Parallel()
+	for name, code := range map[string]connect.Code{
+		"the month spent": connect.CodeResourceExhausted,
+		"the server down": connect.CodeUnavailable,
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			synctest.Test(t, func(t *testing.T) {
+				p := startPhone(t)
+				p.server.Restart(stub.New(t, answerSignOut(t), answerState(t, "", makeState(1, makePaidSpace())),
+					answerUpload(t)))
+				ids := []string{"m1", "m2", "m3"}
+				for _, id := range ids {
+					p.receiveMessage(t, networkid.MessageID(id), "Lunch "+id+"?")
+				}
+				p.enterForeground(t)
+				release, taken := make(chan struct{}), make(chan struct{})
+				p.server.Restart(stub.New(t, expectGetAbout(t, ids, answerFlags(ids...), 0),
+					expectGenerate(t, "m3", "", code),
+					stub.NotifyTaken(stub.HoldUntil(expectGenerate(t, "m2", option, 0), release), taken)))
+				p.open(t)
+				if !reportTaken(taken) {
+					t.Fatal("as the chat opens the core sent no Generate for m2")
+				}
+				close(release)
+				_, options := p.readReplies(t)
+				if want := []disk.HeldOptions{{Message: "m2", Space: space, Texts: []string{option}}}; !matchHeld(
+					options, want) {
+					t.Errorf("the core holds the options %v; want m2's alone", options)
+				}
+				if want := []disk.HeldNone{{Message: "m1", Space: space}, {Message: "m3", Space: space}}; !slices.Equal(
+					p.readNone(t), want) {
+					t.Errorf("the core holds the none marks %v; want m1's and m3's", p.readNone(t))
+				}
+			})
+		})
+	}
+}
+
+// A Get that fails as the chat opens still has the flagged messages the phone holds generated: the upload's answer
+// flagged the message with no screen on the chat, and the open's Get finds the server down, yet the core asks Generate
+// for it.
+func TestAFailedGetStillGeneratesTheHeldFlags(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		p := startPhone(t)
+		p.server.Restart(stub.New(t, answerSignOut(t), answerState(t, "", makeState(1, makePaidSpace())),
+			answerUpload(t, message)))
+		p.receive(t)
+		p.enterForeground(t)
+		p.server.Restart(stub.New(t, expectGet(t, nil, connect.CodeUnavailable), expectGenerate(t, message, option, 0)))
+		p.open(t)
+		if _, options := p.readReplies(t); !matchHeld(options, held) {
+			t.Errorf("after the open the core holds the options %v; want the generated one", options)
+		}
+	})
 }
 
 // A flagged message with no options in a Space the held state shows lapsed is sent to no server: the chat opens, and
@@ -783,13 +865,13 @@ func TestAGenerationAnsweredAfterAnUnassignKeepsNothing(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		release, taken := make(chan struct{}), make(chan struct{})
-		p, etag := openWithMiss(t, stub.NotifyTaken(stub.HoldUntil(expectGenerate(t, message, option, 0), release),
+		p, _ := openWithMiss(t, stub.NotifyTaken(stub.HoldUntil(expectGenerate(t, message, option, 0), release),
 			taken))
 		if !reportTaken(taken) {
 			t.Fatal("as the chat opens the core sent no Generate for the message")
 		}
 		unassigned := makeState(2, &apiv1.Space{Id: space, Name: "Work", Entitlement: &apiv1.Entitlement{}})
-		p.server.Restart(stub.New(t, answerState(t, etag, unassigned)))
+		p.server.Restart(stub.New(t, answerState(t, derivePaidETag(t), unassigned)))
 		p.ring(t)
 		close(release)
 		if _, options := p.readReplies(t); len(options) != 0 {

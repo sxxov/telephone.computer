@@ -3,6 +3,7 @@ package sync
 import (
 	"context"
 	"errors"
+	"maps"
 	"slices"
 	"time"
 
@@ -26,17 +27,22 @@ type replyWindow struct {
 const chatGenerationsMax = 2
 
 // ObserveReplies holds the window of a chat's timeline that a screen observes until the caller calls release. As the
-// chat opens it takes the chat's none marks (store.Store.ClearReplyNone), asks our server for the flags and options of
-// the window's incoming messages (fetchReplies), returning what that ask failed with, and once it has answered asks
-// for the options of each flagged message that has none (generateReplies). A foreground (RefreshReplies) and our
-// server's doorbell (RingReplies) ask again for every window held; nothing else does, so the core never polls (C92). A
-// failed ask leaves what the phone holds. A core that names no server holds nothing, and asks nothing.
+// chat opens, when no other window of it is held, it takes the chat's none marks (store.Store.ClearReplyNone); then it
+// asks our server for the flags and options of the window's incoming messages (fetchReplies), returning what that ask
+// failed with, and asks for the options of each flagged message that has none (generateReplies), whatever Get
+// answered: a flag the phone already held is a miss all the same, and a generation that fails marks it none. A
+// foreground (RefreshReplies) and our server's doorbell (RingReplies) ask again for every window held; nothing else
+// does, so the core never polls (C92). A failed ask leaves what the phone holds. A core that names no server holds
+// nothing, and asks nothing.
 func (s *Sync) ObserveReplies(ctx context.Context, chatKey, anchorKey string, limit int64) (release func(), err error) {
 	if s.client == nil {
 		return func() {}, nil
 	}
 	w := &replyWindow{chatKey: chatKey, anchorKey: anchorKey, limit: limit}
 	windows := <-s.observed
+	opened := !slices.ContainsFunc(slices.Collect(maps.Keys(windows)), func(held *replyWindow) bool {
+		return held.chatKey == chatKey
+	})
 	windows[w] = struct{}{}
 	s.observed <- windows
 	release = func() {
@@ -44,14 +50,14 @@ func (s *Sync) ObserveReplies(ctx context.Context, chatKey, anchorKey string, li
 		delete(windows, w)
 		s.observed <- windows
 	}
-	if err := s.store.ClearReplyNone(ctx, chatKey); err != nil {
-		return release, err
+	if opened {
+		if err := s.store.ClearReplyNone(ctx, chatKey); err != nil {
+			return release, err
+		}
 	}
-	if err := s.fetchReplies(ctx, w); err != nil {
-		return release, err
-	}
+	err = s.fetchReplies(ctx, w)
 	s.generateReplies(ctx, chatKey)
-	return release, nil
+	return release, err
 }
 
 // RefreshReplies asks our server for the flags and options of every window a screen observes (ObserveReplies), on the
@@ -68,7 +74,7 @@ func (s *Sync) FetchReplies(ctx context.Context) error {
 }
 
 // refreshWindows asks our server for the flags and options of every window a screen observes, and, when generate is
-// set, for the options of each window's flagged messages that have none once its ask has answered.
+// set, for the options of each window's flagged messages that have none once its ask has ended, whatever it answered.
 func (s *Sync) refreshWindows(ctx context.Context, generate bool) error {
 	if s.client == nil {
 		return nil
@@ -81,11 +87,10 @@ func (s *Sync) refreshWindows(ctx context.Context, generate bool) error {
 	s.observed <- windows
 	var errs []error
 	for _, w := range held {
-		err := s.fetchReplies(ctx, w)
-		if err == nil && generate {
+		errs = append(errs, s.fetchReplies(ctx, w))
+		if generate {
 			s.generateReplies(ctx, w.chatKey)
 		}
-		errs = append(errs, err)
 	}
 	return errors.Join(errs...)
 }
@@ -154,10 +159,10 @@ func (s *Sync) startGenerations(ctx context.Context, chatKey string) error {
 	return nil
 }
 
-// generateReply asks for target's options, keeps the answer (askGenerate), frees its place, and, when the target ended
-// with options or its none mark, starts the next miss's.
+// generateReply asks for target's options, keeps the answer (askGenerate), frees its place, and, when the drain goes
+// on, starts the next miss's.
 func (s *Sync) generateReply(ctx context.Context, session uint64, spaceKey, chatKey string, target store.ReplyTarget) {
-	ended, err := s.askGenerate(ctx, session, spaceKey, chatKey, target)
+	next, err := s.askGenerate(ctx, session, spaceKey, chatKey, target)
 	generating := <-s.generating
 	generating[chatKey] = slices.DeleteFunc(generating[chatKey], func(id string) bool { return id == target.ID })
 	if len(generating[chatKey]) == 0 {
@@ -167,7 +172,7 @@ func (s *Sync) generateReply(ctx context.Context, session uint64, spaceKey, chat
 	if err != nil {
 		s.logGenerateFailure(ctx, err)
 	}
-	if ended {
+	if next {
 		s.generateReplies(ctx, chatKey)
 	}
 }
@@ -175,11 +180,15 @@ func (s *Sync) generateReply(ctx context.Context, session uint64, spaceKey, chat
 // askGenerate sends Generate target, a message of the chat keyed chatKey, with its context (store.Store.BuildReplyWindow)
 // for the Space keyed spaceKey, and keeps the answer in writeReplies' guarded write (store.KeepGeneratedReply): its
 // options, or, for a refusal, a failure or an answer of none, the message's none mark. A message changed since it was
-// listed is sent nothing, and marked as a failure is. It reports whether the target ended with options or its mark:
-// not when the guard found the session ended or the chat no longer held in the Space, whose target stays a miss that
-// asking again would only repeat. It fails as the ask or the write did.
+// listed is sent nothing, and marked as a failure is. A failure that is not the target's own (anything but
+// FailedPrecondition, the server's "not flagged"), such as a month spent, a chat no longer shared, the server down or
+// the session refused, marks every miss waiting behind it as well (listWaitingMisses), so no more of the chat's
+// content goes to a server that has just said no; a refusal of the chat (PermissionDenied) then reads the state again,
+// as Get's does (fetchReplies). It reports whether the drain goes on: only when the target ended with options or its
+// mark by itself, not when the guard found the session ended or the chat no longer held in the Space, whose target
+// stays a miss that asking again would only repeat. It fails as the ask or the write did.
 func (s *Sync) askGenerate(ctx context.Context, session uint64, spaceKey, chatKey string, target store.ReplyTarget) (
-	ended bool, err error,
+	next bool, err error,
 ) {
 	req, err := s.store.BuildReplyWindow(ctx, chatKey, spaceKey, target)
 	if err != nil {
@@ -190,11 +199,51 @@ func (s *Sync) askGenerate(ctx context.Context, session uint64, spaceKey, chatKe
 	if req != nil {
 		answered, asked = s.client.Generate(ctx, req)
 	}
+	stop := asked != nil && connect.CodeOf(asked) != connect.CodeFailedPrecondition
+	var waiting []store.ReplyTarget
+	if stop {
+		if waiting, err = s.listWaitingMisses(ctx, chatKey, spaceKey); err != nil {
+			return false, errors.Join(asked, err)
+		}
+	}
+	var ended bool
 	err = s.writeReplies(ctx, session, spaceKey, chatKey, func(q *coredb.Queries) (bool, error) {
 		ended = true
-		return store.KeepGeneratedReply(ctx, q, chatKey, spaceKey, target, answered.GetOptions())
+		replaced, err := store.KeepGeneratedReply(ctx, q, chatKey, spaceKey, target, answered.GetOptions())
+		for _, miss := range waiting {
+			if err != nil {
+				break
+			}
+			_, err = store.KeepGeneratedReply(ctx, q, chatKey, spaceKey, miss, nil)
+		}
+		return replaced, err
 	})
-	return ended && err == nil, errors.Join(asked, err)
+	if connect.CodeOf(asked) == connect.CodePermissionDenied {
+		_, refreshed := s.RefreshState(ctx)
+		err = errors.Join(err, refreshed)
+	}
+	return ended && !stop && err == nil, errors.Join(asked, err)
+}
+
+// listWaitingMisses lists the misses of the windows a screen observes of the chat keyed chatKey, for the Space keyed
+// spaceKey, that no generation has in flight.
+func (s *Sync) listWaitingMisses(ctx context.Context, chatKey, spaceKey string) ([]store.ReplyTarget, error) {
+	generating := <-s.generating
+	inFlight := slices.Clone(generating[chatKey])
+	s.generating <- generating
+	var waiting []store.ReplyTarget
+	for _, w := range s.listObservedWindows(chatKey) {
+		misses, err := s.store.ListReplyMisses(ctx, chatKey, w.anchorKey, w.limit, spaceKey)
+		if err != nil {
+			return nil, err
+		}
+		for _, miss := range misses {
+			if !slices.Contains(inFlight, miss.ID) && !slices.Contains(waiting, miss) {
+				waiting = append(waiting, miss)
+			}
+		}
+	}
+	return waiting, nil
 }
 
 // listObservedWindows returns the windows a screen observes of the chat keyed chatKey.
