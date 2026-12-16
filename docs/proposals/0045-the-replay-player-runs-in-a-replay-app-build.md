@@ -32,7 +32,9 @@ Three commits, in order. Each passes `mise run check`.
    - It is a move, so git records renames.
    - `testing.TB` becomes a two-method `Reporter` (`Errorf`, `Cleanup`), which `testing.TB` already satisfies. A
      protocol break is reported and the socket closes, as today.
-   - The in-memory network is a `net.Pipe` listener that the player owns. Its `MakeWebSettings` dials it, as today.
+   - The in-memory network is a listener of in-memory pipes that the player owns. Its `MakeWebSettings` dials it, as
+     today. Each pipe buffers its writes, as httptest's network did: `net.Pipe`'s writes wait for the peer's read, and a
+     client writing its close while the player writes an answer then deadlocks.
    - The phone's device store goes in a directory the caller gives.
    - `core/harness/phone` keeps only what is test-only: `Dispatched`, `ReadRecordedCase`, `FindRecentHistory` and
      `New(t)`, which wraps the player with `t`.
