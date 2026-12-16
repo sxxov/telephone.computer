@@ -9,10 +9,13 @@ let transport = GoCoreTransport(host: makeDeviceHost())
 let core = CoreAPIClient(transport: transport)
 let lifecycle = LifecycleServiceClient(transport: transport)
 
-/// A host that names the device's time zone, as the app does: the core reads it each time a timeline opens.
+/// A host that names the device's time zone, as the app does: the core reads it each time a timeline opens. Its
+/// keychain is empty, as a fresh install's is: Start reads and deletes a session token an earlier install left.
 func makeDeviceHost() -> FakePlatformHost {
     var host = FakePlatformHost()
     host.onReadTimeZone = { ReadTimeZoneResponse(name: TimeZone.current.identifier) }
+    host.onReadSecret = { _ in .missing }
+    host.onDeleteSecret = { _ in }
     return host
 }
 
