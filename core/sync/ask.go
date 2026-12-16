@@ -54,10 +54,9 @@ func (s *Sync) askOptions(ctx context.Context, space store.SpaceRef, chatKey str
 	if err != nil {
 		return nil, err
 	}
-	answer := &corev1.AskResponse_Options{}
-	for _, option := range options {
-		answer.Options = append(answer.Options, &corev1.ReplyOption{Text: option.GetText(),
-			MemoryCount: uint32(len(option.GetMemoryIds())), SpaceName: space.Name})
+	answer := &corev1.AskResponse_Options{Options: make([]*corev1.ReplyOption, len(options))}
+	for i, option := range options {
+		answer.Options[i] = store.BuildReplyOption(option.GetText(), option.GetMemoryIds(), space.Name)
 	}
 	return &corev1.AskResponse{Answer: &corev1.AskResponse_Options_{Options: answer}}, nil
 }

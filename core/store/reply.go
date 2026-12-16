@@ -10,6 +10,7 @@ import (
 
 	"google.golang.org/protobuf/proto"
 
+	corev1 "telephone.computer/core/api/gen/core/v1"
 	coredb "telephone.computer/core/store/gen"
 	apiv1 "telephone.computer/shared/gen/api/v1"
 )
@@ -226,7 +227,7 @@ func listReplyTargets(ctx context.Context, q *coredb.Queries, chatKey, anchorKey
 	}
 	var targets []ReplyTarget
 	for _, row := range read[from : from+n] {
-		if row.FromMe || row.Deleted || !row.SourceID.Valid || !IsWrittenMessage(row.Kind) ||
+		if !isReplyTarget(row) ||
 			slices.ContainsFunc(targets, func(t ReplyTarget) bool { return t.ID == row.SourceID.String }) {
 			continue
 		}
@@ -285,4 +286,19 @@ func (s *Store) ClearReplyNone(ctx context.Context, chatKey string) error {
 		}
 		return q.ClearReplyNone(ctx, chatID)
 	})
+}
+
+// isReplyTarget reports whether a reply could answer the message row is a part of: someone else's, with a network id,
+// not deleted, and written (IsWrittenMessage), the only messages the server flags as needing a reply.
+// ReadReplyTargetSource carries the same clauses in SQL.
+func isReplyTarget(row coredb.ListTimelineAtOrBeforeRow) bool {
+	return !row.FromMe && !row.Deleted && row.SourceID.Valid && IsWrittenMessage(row.Kind)
+}
+
+// BuildReplyOption returns an option our server made, its text and the memories it cites by id, as a timeline row and
+// Ask's answer draw it: the count of those memories, and the name of the Space whose memories made it. It takes the
+// option's values rather than the server's message, as the client's calls do, since the server's option and the row's
+// are two contracts and no schema generates one from the other.
+func BuildReplyOption(text string, memoryIDs []string, spaceName string) *corev1.ReplyOption {
+	return &corev1.ReplyOption{Text: text, MemoryCount: uint32(len(memoryIDs)), SpaceName: spaceName}
 }

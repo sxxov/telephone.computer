@@ -123,7 +123,7 @@ func readTimelineWindow(ctx context.Context, q *coredb.Queries, view timelineVie
 
 // readTimelineReplies returns what the flagged messages of window show of their suggestions in view's Space, by
 // network id, and the next instant that changes by the clock alone, zero for none. A message is flagged when the
-// server said it needs a reply (reply_flag); someone else's, not deleted and written, as ListReplyTargets lists them.
+// server said it needs a reply (reply_flag), among those a reply could answer (isReplyTarget).
 // The Space is the one view names, or, for All, the first holding the chat that the held state shows paid for (C48),
 // and when none is, the first in the state's order whose options the phone holds for the message (Spaces.FindViewSpace);
 // a view that does not hold the chat shows none. A message shows:
@@ -141,7 +141,7 @@ func readTimelineReplies(ctx context.Context, q *coredb.Queries, view timelineVi
 	}
 	var ids []string
 	for _, row := range window {
-		if !row.FromMe && !row.Deleted && row.SourceID.Valid && IsWrittenMessage(row.Kind) {
+		if isReplyTarget(row) {
 			ids = append(ids, row.SourceID.String)
 		}
 	}
@@ -221,8 +221,7 @@ func buildTimelineReply(id string, drawn []SpaceRef, held []coredb.ListWindowRep
 		}
 		options := make([]*corev1.ReplyOption, len(answered.GetOptions()))
 		for j, option := range answered.GetOptions() {
-			options[j] = &corev1.ReplyOption{Text: option.GetText(), MemoryCount: uint32(len(option.GetMemoryIds())),
-				SpaceName: space.Name}
+			options[j] = BuildReplyOption(option.GetText(), option.GetMemoryIds(), space.Name)
 		}
 		return &corev1.TimelineRow_Reply{Options: &corev1.TimelineRow_Reply_Ready_{
 			Ready: &corev1.TimelineRow_Reply_Ready{Options: options}}}, nil
