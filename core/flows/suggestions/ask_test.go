@@ -74,8 +74,8 @@ func TestAnAskAnswersItsOptionsToTheCallerAlone(t *testing.T) {
 }
 
 // A refusal of an Ask is its error, and never carries the words: a ResourceExhausted among them, which a spent quota
-// and a busy server both answer. A refusal of the chat (PermissionDenied) reads the state again first, as Get's does, and a
-// state that still shares the chat leaves it the Ask's error.
+// and a busy server both answer. A refusal of the chat (PermissionDenied) reads the state again first, as Get's does,
+// and a state that still shares the chat leaves it the Ask's error.
 func TestAnAskRefusedOtherwiseFailsWithoutItsWords(t *testing.T) {
 	t.Parallel()
 	for name, code := range map[string]connect.Code{

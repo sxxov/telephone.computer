@@ -19,7 +19,7 @@ import (
 // refusal of the chat (PermissionDenied) reads the state again and answers Unshared once it no longer holds the chat
 // (refreshViewHolds). It asks once, and any other failure is its error, which never carries the words: a spent quota
 // among them, which the server refuses as it refuses when busy (ResourceExhausted), so the core cannot tell the two
-// apart until the server's contract names its quota refusal.
+// apart.
 func (s *Sync) Ask(ctx context.Context, req *corev1.AskRequest) (*corev1.AskResponse, error) {
 	if s.client == nil {
 		return nil, ErrNoServer
