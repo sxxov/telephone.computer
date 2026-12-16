@@ -20,6 +20,7 @@ let package = Package(
             swiftSettings: [.defaultIsolation(MainActor.self)],
         )
     } + [
+        .testTarget(name: "ChatsTests", dependencies: ["Chats", "CoreClient", "DesignSystem"]),
         .testTarget(name: "ConversationTests", dependencies: ["Conversation", "CoreClient", "DesignSystem"]),
         .testTarget(name: "LinkingTests", dependencies: ["Linking", "CoreClient"]),
         .testTarget(name: "SignInTests", dependencies: ["SignIn", "CoreClient"]),

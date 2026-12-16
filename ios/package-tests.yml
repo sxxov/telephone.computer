@@ -26,6 +26,7 @@ schemes:
     test:
       targets:
         - package: DesignSystem/DesignSystemTests
+        - package: Features/ChatsTests
         - package: Features/ConversationTests
         - package: Features/LinkingTests
         - package: Features/SignInTests

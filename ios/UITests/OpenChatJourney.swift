@@ -17,12 +17,11 @@ nonisolated final class OpenChatJourney: XCTestCase {
         // A fresh install opens signed out, whatever session an earlier install left in the Simulator's keychain.
         tap(app.buttons["Sign in as dev"])
         for title in Self.seeded {
-            expect(app.buttons[title])
+            expect(findRow(title, in: app))
         }
-        // Chats draws no title, so its row for a chat the journey never opens stands for it.
-        let chats = app.buttons["Chen"]
+        let chats = app.navigationBars["Chats"]
 
-        tap(app.buttons["Family"])
+        tap(findRow("Family", in: app))
         expect(app.navigationBars["Family"])
         expect(app.staticTexts[Self.familyLine])
         expectGone(chats)
@@ -31,12 +30,18 @@ nonisolated final class OpenChatJourney: XCTestCase {
         expect(chats)
         expectGone(app.navigationBars["Family"])
 
-        tap(app.buttons["Aisyah"])
+        tap(findRow("Aisyah", in: app))
         expect(app.navigationBars["Aisyah"])
         expect(app.staticTexts[Self.aisyahLine])
         panFromTheLeftEdge(of: app)
         expect(chats)
         expectGone(app.navigationBars["Aisyah"])
+    }
+
+    /// A chat's row in Chats, which VoiceOver reads as one button: its title first, then its time and its preview.
+    @MainActor
+    private func findRow(_ title: String, in app: XCUIApplication) -> XCUIElement {
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", title + ",")).firstMatch
     }
 
     /// UIKit's edge recognizer takes a pan that starts at the edge's first point and moves at a person's pace; a quick

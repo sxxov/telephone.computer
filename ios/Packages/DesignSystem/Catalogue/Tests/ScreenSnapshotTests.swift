@@ -7,7 +7,7 @@ import UIKit
 extension Snapshots {
     /// Every feature screen's preview as an image (RFC 9.3), on the whole phone in light, dark and the largest text,
     /// compared with its image in __Snapshots__/ScreenSnapshotTests beside this file, named by its screen, its state
-    /// and the appearance ("InboxList.TwoChats-dark.png"). A screen is drawn as the app's window shows it, safe area
+    /// and the appearance ("ChatsScreen.OneScreen-dark.png"). A screen is drawn as the app's window shows it, safe area
     /// and all, once the core's fake has filled it. An image no screen draws any more fails the run.
     /// SNAPSHOT_TESTING_RECORD (TEST_RUNNER_SNAPSHOT_TESTING_RECORD through xcodebuild) rewrites the images.
     @MainActor

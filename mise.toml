@@ -355,7 +355,7 @@ sources = [
   "tools/internal/lock/**/*", "tools/internal/mise/**/*", "tools/internal/passes/**/*", "tools/internal/steps/**/*",
   "*/go.mod", "*/go.sum", "go.work", "go.work.sum", "mise.toml", "mise.lock",
 ]
-run = 'go run ./tools/cmd/reuse -part packages-ios:design-system=-only-testing:DesignSystemTests -part packages-ios:features=-only-testing:ConversationTests,-only-testing:LinkingTests,-only-testing:SignInTests -part packages-ios:media=-only-testing:MediaTests sh -c "xcodegen generate --quiet --spec ios/package-tests.yml --project ios && go run ./tools/cmd/heavy {{vars.ios_simulator}} xcodebuild test -quiet -project ios/PackageTests.xcodeproj -scheme PackageTests -derivedDataPath .build/ios-packages \"\$@\"" sh'
+run = 'go run ./tools/cmd/reuse -part packages-ios:design-system=-only-testing:DesignSystemTests -part packages-ios:features=-only-testing:ChatsTests,-only-testing:ConversationTests,-only-testing:LinkingTests,-only-testing:SignInTests -part packages-ios:media=-only-testing:MediaTests sh -c "xcodegen generate --quiet --spec ios/package-tests.yml --project ios && go run ./tools/cmd/heavy {{vars.ios_simulator}} xcodebuild test -quiet -project ios/PackageTests.xcodeproj -scheme PackageTests -derivedDataPath .build/ios-packages \"\$@\"" sh'
 
 # check:packages-ios's parts: what each package's tests read beyond what the task's own sources name. A package it
 # depends on is built, never tested, so its tests are left out.

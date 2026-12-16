@@ -120,17 +120,21 @@ no archived route.
 reads the server's `funded` from it. Nothing on the phone reads the assignments yet. Slice 23 adds the one reader.
 
 **iOS.**
-- `ChatsScreen` is a `ContentUnavailableView` placeholder. `app-lifecycle` slice 1 hands it the core and shows
-  `InboxList`.
-- `InboxList` (`ios/Packages/Features/Chats/InboxList.swift`) has an `@Observable InboxModel` over `observeInbox(.all)`.
-  It draws a `List` of plain `Text(row.title)`, plus a "stopped updating" overlay, with previews over `FakeCoreAPI`.
+- `ChatsScreen` (`ios/Packages/Features/Chats`) is the large title "Chats" over `InboxList`, the list reference module
+  (V3-04). `InboxList` has an `@Observable InboxModel` over `observeInbox(.all)` with one page's `limit`
+  (`count.inboxPage`), and draws a plain `List` of `ChatListRow`s inside `NavigationLink(value:)`s to
+  `Route.conversation`, with the "stopped updating" overlay and the empty offer to link. Each row's time is
+  `formatLastActivity` (`DesignSystem/Lists`, which shares `formatDay`'s day count) from a `now` the list sets again
+  on `.NSCalendarDayChanged`, in `personCalendar`. Rows move by the design system's `moveRows`; the list never writes
+  its offset, so a move above the view shifts the rows in view, as 22 (e) recorded. Previews (`ChatsScreen.*`) over
+  `FakeCoreAPI` pin now; `InboxModelTests` (`ChatsTests`) shows the request and a move.
 - `ChatListRow` and `UnreadBadge` in `ios/Packages/DesignSystem/.../Lists` draw the WhatsApp row (CH-1):
   - the avatar from initials, or an image the screen passes;
   - title and time, and a preview over two lines;
-  - one's own ticks, then the mute and pin glyphs and the count;
+  - one's own ticks, then the mute and pin glyphs and the count, or the dot of `marked_unread`;
   - the stacked layout at accessibility sizes, and a skeleton row.
-  - Its board covers unread, muted, pinned, sending, failed, media, deleted, RTL and the quiet chat.
-  - Nothing draws `marked_unread` or the network badge. `time` is a string nobody formats yet.
+  - Its board covers unread, muted, pinned, marked unread, sending, failed, media, deleted, RTL and the quiet chat.
+  - Nothing draws the network badge.
 
 **Android.**
 - `ChatsScreen` (`android/feature/chats`) is a `Scaffold` with an empty `LazyColumn`, and has no view model.

@@ -1,3 +1,4 @@
+import Combine
 import CoreClient
 import DesignSystem
 import SwiftUI
@@ -31,24 +32,43 @@ final class InboxModel {
     }
 }
 
-/// InboxList draws the chat list from the core: each chat's title, in the core's order. A tap pushes the chat's
-/// conversation route onto the stack it is drawn in, which owns the path. With no chat at all, it offers to link a chat
-/// app, which openLink does: the stack's way to the link screens.
-public struct InboxList: View {
+/// InboxList draws the chat list from the core, as WhatsApp's is (CH-1): a ChatListRow a chat, in the core's order,
+/// each with its last activity said from now in the person's calendar. The core decides everything else a row shows.
+/// Updates move and insert rows through the design system's row motion. The list never writes its scroll position: the
+/// system's list keeps its offset as rows change, so a chat that moves to the top while the person is scrolled down
+/// shifts the rows in view down one, as WhatsApp's does. A tap pushes the chat's conversation route onto
+/// the stack it is drawn in, which owns the path. With no chat at all, it offers to link a chat app, which openLink
+/// does: the stack's way to the link screens.
+struct InboxList: View {
     @State private var model: InboxModel
+    /// The moment the times are said from: when the list was drawn, and again each time the day changes, so a time
+    /// reads "Yesterday" from the new day's first minute.
+    @State private var now: Date
+    /// The calendar the times are said in.
+    @Environment(\.personCalendar) private var calendar
     private let openLink: () -> Void
 
-    public init(core: any CoreAPI, openLink: @escaping () -> Void) {
+    init(core: any CoreAPI, now: Date, openLink: @escaping () -> Void) {
         _model = State(initialValue: InboxModel(core: core))
+        _now = State(initialValue: now)
         self.openLink = openLink
     }
 
-    public var body: some View {
+    var body: some View {
         List(model.rows) { row in
             NavigationLink(value: Route.conversation(.init(chatKey: row.key))) {
-                Text(row.title)
+                ChatListRow(row, time: row.lastActivityAt?.formatLastActivity(relativeTo: now, in: calendar))
             }
+            .navigationLinkIndicatorVisibility(.hidden)
+            // Lines run between rows only, as WhatsApp's do: none above the first or below the last.
+            .listSectionSeparator(.hidden)
+            .listRowInsets(
+                EdgeInsets(
+                    top: 0, leading: Tokens.Layout.screenMarginList, bottom: 0, trailing: Tokens.Layout.screenMarginList
+                ))
         }
+        .listStyle(.plain)
+        .moveRows(by: model.rows.map(\.key))
         .overlay {
             if model.failed {
                 ContentUnavailableView("Chats stopped updating", systemImage: "exclamationmark.triangle")
@@ -60,55 +80,8 @@ public struct InboxList: View {
             }
         }
         .task { await model.observe() }
+        .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged).receive(on: RunLoop.main)) { _ in
+            now = .now
+        }
     }
 }
-
-#if DEBUG
-    /// The inbox with two chats, from the generated fake: its preview, and its snapshot on the whole phone. It is drawn
-    /// in a stack, as the app draws it, since a row's link outside one is disabled.
-    public struct InboxListTwoChats: View {
-        public init() {}
-
-        public var body: some View {
-            var core = FakeCoreAPI()
-            core.onObserveInbox = { _ in
-                AsyncThrowingStream { stream in
-                    stream.yield(
-                        .snapshot([
-                            InboxRow(key: "a", title: "Aisyah", kind: .direct, preview: .empty, lastActivityAt: .now),
-                            InboxRow(key: "b", title: "Family", kind: .group, preview: .empty, lastActivityAt: .now),
-                        ]))
-                }
-            }
-            return NavigationStack { InboxList(core: core, openLink: {}) }
-        }
-    }
-
-    /// The inbox with no chat, once the core has said so: its preview, and its snapshot on the whole phone.
-    public struct InboxListEmpty: View {
-        public init() {}
-
-        public var body: some View {
-            var core = FakeCoreAPI()
-            core.onObserveInbox = { _ in AsyncThrowingStream { $0.yield(.snapshot([])) } }
-            return InboxList(core: core, openLink: {})
-        }
-    }
-
-    /// The inbox once its stream failed: its preview, and its snapshot on the whole phone.
-    public struct InboxListFailed: View {
-        public init() {}
-
-        public var body: some View {
-            var core = FakeCoreAPI()
-            core.onObserveInbox = { _ in
-                AsyncThrowingStream { $0.finish(throwing: CoreAPIError.malformed("core.v1.ObserveInboxResponse")) }
-            }
-            return InboxList(core: core, openLink: {})
-        }
-    }
-
-    #Preview("TwoChats") { InboxListTwoChats() }
-    #Preview("Empty") { InboxListEmpty() }
-    #Preview("Failed") { InboxListFailed() }
-#endif

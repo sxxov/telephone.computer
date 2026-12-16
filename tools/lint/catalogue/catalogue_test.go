@@ -144,9 +144,9 @@ func TestEveryPageNamesTheDeclarationOfItsView(t *testing.T) {
 			Name: "ReplySheet", Declaration: "ReplySheetBoard",
 			File: "ios/Packages/DesignSystem/Sources/DesignSystem/Conversation/ReplySheet.swift",
 		},
-		"InboxList.TwoChats": {
-			Name: "InboxList.TwoChats", Declaration: "InboxListTwoChats",
-			File: "ios/Packages/Features/Chats/InboxList.swift",
+		"ChatsScreen.OneScreen": {
+			Name: "ChatsScreen.OneScreen", Declaration: "ChatsScreenOneScreen",
+			File: "ios/Packages/Features/Chats/ChatsScreen.swift",
 		},
 	}
 	for _, page := range pages {
