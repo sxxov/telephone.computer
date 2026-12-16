@@ -54,6 +54,12 @@ message TimelineRow {
   // sender's: the group and the reply sheet draw it as a quote before the options (SU-1, SU-2). Set only beside reply,
   // and absent when the window holds no such reply.
   optional MessageSummary real_reply = 18;
+  // The replies the Space the chat is viewed in suggests to the message (SU-2, SU-6), set only on a message the server
+  // flagged as needing a reply while those suggestions are held or on their way. Unset on every other row, so a
+  // flagged message whose suggestions were refused or failed, that the user has answered, or whose Space has no AI,
+  // draws as a plain bubble and never as a skeleton left standing. Suggestions arriving update the row the list
+  // already holds, so nothing jumps (CH-12).
+  optional Suggestions suggestions = 19;
 
   // Quote is the message a reply quotes, or that the message shows no quote.
   message Quote {
@@ -98,6 +104,25 @@ message TimelineRow {
     }
   }
 
+  // Suggestions are a flagged message's suggested replies in one Space, or that they are still arriving.
+  message Suggestions {
+    // Where the suggestions stand.
+    oneof state {
+      Arriving arriving = 1;
+      Ready ready = 2;
+    }
+
+    // Arriving says the suggestions are being made, or are due: the suggestion group's two option lines and the reply
+    // sheet's three option slots are skeletons, at the size they keep once Ready arrives.
+    message Arriving {}
+
+    // Ready holds the suggestions.
+    message Ready {
+      // One to three options, best first, never padded: the server folds repeats and makes no filler.
+      repeated ReplyOption options = 1;
+    }
+  }
+
   // Reaction is one emoji people reacted to the message with.
   message Reaction {
     // The emoji.
@@ -116,7 +141,7 @@ message ReplyOption {
   string text = 1 [(privacy.v1.sensitivity) = SENSITIVITY_CONTENT];
   // How many memories it came from.
   uint32 memory_count = 2;
-  // The name of the Space whose memories they are, as the server's state names it, or empty where the line names none.
+  // The name of the Space whose memories they are, as the server's state names it.
   string space_name = 3 [(privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER];
 }
 

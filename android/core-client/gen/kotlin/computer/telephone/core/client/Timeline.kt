@@ -149,8 +149,14 @@ data class TimelineRow(
     // sender's: the group and the reply sheet draw it as a quote before the options (SU-1, SU-2). Set only beside reply,
     // and absent when the window holds no such reply.
     val realReply: MessageSummary? = null,
+    // The replies the Space the chat is viewed in suggests to the message (SU-2, SU-6), set only on a message the server
+    // flagged as needing a reply while those suggestions are held or on their way. Unset on every other row, so a
+    // flagged message whose suggestions were refused or failed, that the user has answered, or whose Space has no AI,
+    // draws as a plain bubble and never as a skeleton left standing. Suggestions arriving update the row the list
+    // already holds, so nothing jumps (CH-12).
+    val suggestions: TimelineRow.Suggestions? = null,
 ) : ObservedRow {
-    override fun toString(): String = "TimelineRow(key=[redacted], senderName=[redacted], fromMe=${fromMe}, text=[redacted], sentAt=${sentAt}, status=${status}, quote=${quote}, reactions=${reactions}, edited=${edited}, deleted=${deleted}, memory=${memory}, run=${run}, summary=${summary}, opensDay=${opensDay}, kind=${kind}, call=${call}, reply=${reply}, realReply=${realReply})"
+    override fun toString(): String = "TimelineRow(key=[redacted], senderName=[redacted], fromMe=${fromMe}, text=[redacted], sentAt=${sentAt}, status=${status}, quote=${quote}, reactions=${reactions}, edited=${edited}, deleted=${deleted}, memory=${memory}, run=${run}, summary=${summary}, opensDay=${opensDay}, kind=${kind}, call=${call}, reply=${reply}, realReply=${realReply}, suggestions=${suggestions})"
 
     // Quote is the message a reply quotes, or that the message shows no quote.
     sealed interface Quote {
@@ -258,6 +264,59 @@ data class TimelineRow(
         }
     }
 
+    // Suggestions are a flagged message's suggested replies in one Space, or that they are still arriving.
+    sealed interface Suggestions {
+        // Arriving says the suggestions are being made, or are due: the suggestion group's two option lines and the reply
+        // sheet's three option slots are skeletons, at the size they keep once Ready arrives.
+        data object Arriving : Suggestions
+
+        // Ready holds the suggestions.
+        data class Ready(
+            // One to three options, best first, never padded: the server folds repeats and makes no filler.
+            val options: List<ReplyOption> = emptyList(),
+        ) : Suggestions {
+            companion object : ProtoCodec<TimelineRow.Suggestions.Ready> {
+                override fun read(r: ProtoReader): TimelineRow.Suggestions.Ready {
+                    val options = mutableListOf<ReplyOption>()
+                    while (true) {
+                        val tag = r.next() ?: break
+                        when (tag ushr 3) {
+                            1 -> options += r.message(ReplyOption)
+                            else -> r.skip(tag)
+                        }
+                    }
+                    return TimelineRow.Suggestions.Ready(options = options)
+                }
+
+                override fun write(w: ProtoWriter, value: TimelineRow.Suggestions.Ready) {
+                    for (v in value.options) w.message(1, v, ReplyOption)
+                }
+            }
+        }
+
+        companion object : ProtoCodec<TimelineRow.Suggestions> {
+            override fun read(r: ProtoReader): TimelineRow.Suggestions {
+                var value: TimelineRow.Suggestions? = null
+                while (true) {
+                    val tag = r.next() ?: break
+                    when (tag ushr 3) {
+                        1 -> { r.skip(tag); value = TimelineRow.Suggestions.Arriving }
+                        2 -> value = r.message(TimelineRow.Suggestions.Ready)
+                        else -> r.skip(tag)
+                    }
+                }
+                return required(value, "core.v1.TimelineRow.Suggestions.state")
+            }
+
+            override fun write(w: ProtoWriter, value: TimelineRow.Suggestions) {
+                when (value) {
+                    TimelineRow.Suggestions.Arriving -> w.empty(1)
+                    is TimelineRow.Suggestions.Ready -> w.message(2, value, TimelineRow.Suggestions.Ready)
+                }
+            }
+        }
+    }
+
     // Reaction is one emoji people reacted to the message with.
     data class Reaction(
         // The emoji.
@@ -314,6 +373,7 @@ data class TimelineRow(
             var call: CallStart? = null
             var reply: TimelineRow.Reply? = null
             var realReply: MessageSummary? = null
+            var suggestions: TimelineRow.Suggestions? = null
             while (true) {
                 val tag = r.next() ?: break
                 when (tag ushr 3) {
@@ -335,10 +395,11 @@ data class TimelineRow(
                     16 -> call = r.message(CallStart)
                     17 -> reply = r.message(TimelineRow.Reply)
                     18 -> realReply = r.message(MessageSummary)
+                    19 -> suggestions = r.message(TimelineRow.Suggestions)
                     else -> r.skip(tag)
                 }
             }
-            return TimelineRow(key = key, senderName = senderName, fromMe = fromMe, text = text, sentAt = required(sentAt, "core.v1.TimelineRow.sent_at"), status = required(status, "core.v1.TimelineRow.status"), quote = required(quote, "core.v1.TimelineRow.quote"), reactions = reactions, edited = edited, deleted = deleted, memory = required(memory, "core.v1.TimelineRow.memory"), run = required(run, "core.v1.TimelineRow.run"), summary = required(summary, "core.v1.TimelineRow.summary"), opensDay = opensDay, kind = required(kind, "core.v1.TimelineRow.kind"), call = call, reply = reply, realReply = realReply)
+            return TimelineRow(key = key, senderName = senderName, fromMe = fromMe, text = text, sentAt = required(sentAt, "core.v1.TimelineRow.sent_at"), status = required(status, "core.v1.TimelineRow.status"), quote = required(quote, "core.v1.TimelineRow.quote"), reactions = reactions, edited = edited, deleted = deleted, memory = required(memory, "core.v1.TimelineRow.memory"), run = required(run, "core.v1.TimelineRow.run"), summary = required(summary, "core.v1.TimelineRow.summary"), opensDay = opensDay, kind = required(kind, "core.v1.TimelineRow.kind"), call = call, reply = reply, realReply = realReply, suggestions = suggestions)
         }
 
         override fun write(w: ProtoWriter, value: TimelineRow) {
@@ -360,6 +421,7 @@ data class TimelineRow(
             value.call?.let { w.message(16, it, CallStart) }
             value.reply?.let { w.message(17, it, TimelineRow.Reply) }
             value.realReply?.let { w.message(18, it, MessageSummary) }
+            value.suggestions?.let { w.message(19, it, TimelineRow.Suggestions) }
         }
     }
 }
@@ -371,7 +433,7 @@ data class ReplyOption(
     val text: String = "",
     // How many memories it came from.
     val memoryCount: Int = 0,
-    // The name of the Space whose memories they are, as the server's state names it, or empty where the line names none.
+    // The name of the Space whose memories they are, as the server's state names it.
     val spaceName: String = "",
 ) {
     override fun toString(): String = "ReplyOption(text=[redacted], memoryCount=${memoryCount}, spaceName=[redacted])"
