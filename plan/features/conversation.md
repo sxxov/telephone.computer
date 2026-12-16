@@ -183,6 +183,12 @@ How it works today, layer by layer.
 - **The Android product screen carries harness scaffolding.** `sheetOpen` and the "newest incoming" reply target in
   `ConversationScreen.kt` exist for the jank harness. Delete both from the product screen and move the toggle into
   `TimelineHarnessActivity`. The sheet opens from the view model's suggestion state once `suggestions` lands. Slice 7.
+  - Answered: V2-202 moved the toggle into the harness (merged at `dbd960a88`, 2026-12-17).
+- **The failed state draws over the rows.** On both apps "This chat stopped updating" is centred over the timeline
+  (iOS an overlay, `ConversationScreen.swift:33-36`), so with a screenful of rows it prints over the bubbles. Android's
+  largest-text Failed preview shows it (the art director, 2026-12-17, major). Redesign: the failure never shares pixels
+  with a row. Either drop the rows and centre it alone, or keep them and give it a full-width line in the foot, as the
+  read-only line has. V2-569, which also gives the read-only line the composer's height.
 - **V2-96 as a batch ticket.** Its merged parts are history (see Slices). Its open minors become one polish slice
   (slice 15). Two minors belong to the chat list (`ChatListRow.5` RTL ticks, `SummaryLine`'s short form), and I move
   them to `chat-list`.
