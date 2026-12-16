@@ -2,7 +2,8 @@ import SwiftUI
 
 /// PairingCode is a code the person types into another app, as the network gave it (WhatsApp's XXXX-XXXX): large, each
 /// character the same width so a misread one stands out, on one line that shrinks before it wraps, and read aloud a
-/// character at a time.
+/// character at a time. It is a secret, so it is not selectable: the system's own Copy would put it on every device's
+/// pasteboard, and the caller's copy action keeps it on this phone.
 public struct PairingCode: View {
     private let code: String
 
@@ -17,7 +18,6 @@ public struct PairingCode: View {
             .foregroundStyle(.textPrimary)
             .lineLimit(1)
             .minimumScaleFactor(0.5)
-            .textSelection(.enabled)
             .frame(maxWidth: .infinity)
             .padding(.vertical, Tokens.Space.x4)
             .background(.surfaceScreenRaised, in: .rect(cornerRadius: Tokens.Radius.card))

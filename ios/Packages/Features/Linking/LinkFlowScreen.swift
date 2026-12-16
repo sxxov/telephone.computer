@@ -1,8 +1,6 @@
 import CoreClient
 import DesignSystem
 import SwiftUI
-import UIKit
-import UniformTypeIdentifiers
 
 /// LinkFlowScreen is one link in progress (Route.linkFlow): each of the core's link steps drawn once for every network
 /// on a flow page. The page shows what the step asks, the wait after an answer ("Asking WhatsApp for a code", within
@@ -90,11 +88,6 @@ public struct LinkFlowScreen: View {
         case .qr:
             drawUnsupported()
         }
-    }
-
-    /// Copies the link's secret to this phone's pasteboard alone, never Universal Clipboard's other devices.
-    private func copySecret(_ secret: String) {
-        UIPasteboard.general.setItems([[UTType.plainText.identifier: secret]], options: [.localOnly: true])
     }
 
     /// A step no screen draws yet: the person can only go back, and keeps the network's own app.
