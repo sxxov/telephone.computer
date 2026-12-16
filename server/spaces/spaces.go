@@ -21,6 +21,7 @@ import (
 	"telephone.computer/server/api/gen/api/v1/apiv1server"
 	"telephone.computer/server/authz"
 	"telephone.computer/server/identity/session"
+	"telephone.computer/server/store"
 	"telephone.computer/server/store/control"
 	controldb "telephone.computer/server/store/control/gen"
 	"telephone.computer/shared/database"
@@ -252,7 +253,7 @@ func (s *Service) Delete(ctx context.Context, req apiv1server.SpaceServiceDelete
 			return err
 		})
 	if errors.Is(err, authz.ErrNotMember) {
-		if waited := errors.Join(s.checkpointRevoke(ctx), s.landed(ctx)); waited != nil {
+		if waited := errors.Join(store.CheckpointScrubbed(ctx, s.control, s.logger), s.landed(ctx)); waited != nil {
 			err = waited
 		}
 	}

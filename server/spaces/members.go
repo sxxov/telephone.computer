@@ -8,6 +8,7 @@ import (
 	"telephone.computer/server/api/gen/api/v1/apiv1server"
 	"telephone.computer/server/authz"
 	"telephone.computer/server/identity/session"
+	"telephone.computer/server/store"
 	controldb "telephone.computer/server/store/control/gen"
 	apiv1 "telephone.computer/shared/gen/api/v1"
 )
@@ -21,7 +22,7 @@ func (s *Service) Leave(ctx context.Context, req apiv1server.LeaveRequest) (*api
 			return dropMember(ctx, tx, g, session.ReadCaller(ctx).User)
 		})
 	if errors.Is(err, authz.ErrNotMember) {
-		err = errors.Join(s.checkpointRevoke(ctx), s.landed(ctx))
+		err = errors.Join(store.CheckpointScrubbed(ctx, s.control, s.logger), s.landed(ctx))
 	}
 	if err != nil {
 		return nil, err
