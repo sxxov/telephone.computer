@@ -104,6 +104,10 @@ iphone_product = ".build/ios-device/Build/Products/Debug-iphoneos/Telephone.app"
 # The iOS app as dev:ios-journey builds it with its journeys, whose server tools/cmd/product reads.
 ios_journey_product = ".build/ios-journey/Build/Products/Debug-iphonesimulator/Telephone.app/Info.plist"
 ios_journey_app = ".build/ios-journey/Build/Products/Debug-iphonesimulator/Telephone.app"
+# As android_no_core, on the Simulator IOS_SIMULATOR_UDID names: an install whose data holds a core.sqlite holds
+# someone's linked accounts, sessions and keys, so a journey task refuses it and the Simulator keeps it. Each $$ leaves
+# its variable to the shell as the line runs, since mise expands a var's variables when it loads this file.
+ios_no_core = "container=\"$$(xcrun simctl get_app_container $${IOS_SIMULATOR_UDID:?the Simulator UDID} {{vars.iphone_id}} data)\" && test ! -e \"$$container/Library/Application Support/core/core.sqlite\" || { echo \"the app on $$IOS_SIMULATOR_UDID holds a core this run did not make; uninstall it by hand to run here\" >&2; exit 1; }"
 # The Simulator every iOS test task runs on.
 ios_simulator = "-simulator 'iPhone 17'"
 
@@ -517,7 +521,7 @@ run = [
 description = "Run the iOS app journeys (ios/UITests) on the Simulator IOS_SIMULATOR_UDID names, against mise run dev:server: LinkJourney on a fresh install with an empty keychain, then the others on a fresh install holding the fake inbox seed:ios-inbox writes"
 depends = ["dev:ios-journey"]
 run = [
-  "container=\"$(xcrun simctl get_app_container ${IOS_SIMULATOR_UDID:?the Simulator UDID} {{vars.iphone_id}} data)\" && test ! -e \"$container/Library/Application Support/core/core.sqlite\" || { echo \"the app on $IOS_SIMULATOR_UDID holds a core this run did not make; uninstall it by hand to run here\" >&2; exit 1; }",
+  "{{vars.ios_no_core}}",
   "xcrun simctl uninstall $IOS_SIMULATOR_UDID {{vars.iphone_id}} && xcrun simctl install $IOS_SIMULATOR_UDID {{vars.ios_journey_app}} && xcrun simctl keychain $IOS_SIMULATOR_UDID reset",
   "TEST_RUNNER_JOURNEY_KEYPAD_PORT=$JOURNEY_KEYPAD_PORT go run ./tools/cmd/heavy xcodebuild test-without-building -xctestrun .build/ios-journey/Build/Products/Telephone_iphonesimulator*.xctestrun -destination id=$IOS_SIMULATOR_UDID -only-testing:Journeys/LinkJourney",
   "xcrun simctl uninstall $IOS_SIMULATOR_UDID {{vars.iphone_id}} && xcrun simctl install $IOS_SIMULATOR_UDID {{vars.ios_journey_app}}",
