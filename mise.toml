@@ -73,6 +73,9 @@ android_benchmark_product = "android/app/build/generated/source/buildConfig/benc
 # android/app/build.gradle.kts's applicationId and its suffix: a second Gradle run would build the app again unread.
 android_debug_apk = "android/app/build/outputs/apk/debug/app-debug.apk"
 android_debug_id = "computer.telephone.messenger.v3"
+# An install that holds a core.sqlite holds someone's linked accounts, sessions and keys. seed:android-inbox and
+# test:android-journey refuse one, so neither writes over nor clears a core this run did not make; the device keeps it.
+android_no_core = "adb -s ${ANDROID_SERIAL:-} shell run-as {{vars.android_debug_id}} sh -c \"'test ! -e no_backup/core/core.sqlite'\" || { echo \"the app on ${ANDROID_SERIAL:-} holds a core this run did not make; uninstall it by hand to run here\" >&2; exit 1; }"
 # test:android-jank installs the app's benchmark APK and the harness's test APK (android/benchmark), the ones the build
 # its read follows wrote, and runs the harness by its package, android/benchmark/build.gradle.kts's namespace.
 android_benchmark_apk = "android/app/build/outputs/apk/benchmark/app-benchmark.apk"
@@ -367,7 +370,8 @@ run = "container=\"$(xcrun simctl get_app_container ${IOS_SIMULATOR_UDID:?the Si
 description = "Write the fake inbox (tools/cmd/inbox) as the core.sqlite of the debug Android app installed on the device ANDROID_SERIAL names, before the app first opens; it refuses a core.sqlite that is there"
 run = [
   "rm -f .build/inbox/core.sqlite && go run ./tools/cmd/inbox -o .build/inbox/core.sqlite",
-  "adb -s ${ANDROID_SERIAL:?the device serial} shell run-as {{vars.android_debug_id}} sh -c \"'test ! -e no_backup/core/core.sqlite && mkdir -p no_backup/core'\"",
+  "test -n \"${ANDROID_SERIAL:?the device serial}\" && {{vars.android_no_core}}",
+  "adb -s $ANDROID_SERIAL shell run-as {{vars.android_debug_id}} mkdir -p no_backup/core",
   "adb -s $ANDROID_SERIAL exec-in run-as {{vars.android_debug_id}} sh -c 'cat > no_backup/core/core.sqlite' < .build/inbox/core.sqlite",
   # exec-in passes each argument as it is and returns no exit status, so the copy is checked by its size.
   "adb -s $ANDROID_SERIAL shell run-as {{vars.android_debug_id}} sh -c \"'test -s no_backup/core/core.sqlite'\"",
@@ -389,16 +393,21 @@ run = [
 ]
 
 # The link journey starts where a person with no chat app linked does, on a fresh install signed out; every other
-# journey starts on a fresh install holding the fake inbox. Each install is made anew from the app dev:ios-journey built.
+# journey starts on a fresh install holding the fake inbox. Each install is made anew from the app dev:ios-journey built,
+# but only over an install holding no core: one that holds a core this run did not make is refused and kept, since it
+# may hold someone's linked accounts. A run that passes removes its own install, so the next run finds none; after a
+# failed run, uninstall the app by hand.
 [tasks."test:ios-journey"]
 description = "Run the iOS app journeys (ios/UITests) on the Simulator IOS_SIMULATOR_UDID names, against mise run dev:server: LinkJourney on a fresh install with an empty keychain, then the others on a fresh install holding the fake inbox seed:ios-inbox writes"
 depends = ["dev:ios-journey"]
 run = [
-  "xcrun simctl uninstall ${IOS_SIMULATOR_UDID:?the Simulator UDID} {{vars.iphone_id}} && xcrun simctl install $IOS_SIMULATOR_UDID {{vars.ios_journey_app}} && xcrun simctl keychain $IOS_SIMULATOR_UDID reset",
+  "container=\"$(xcrun simctl get_app_container ${IOS_SIMULATOR_UDID:?the Simulator UDID} {{vars.iphone_id}} data)\" && test ! -e \"$container/Library/Application Support/core/core.sqlite\" || { echo \"the app on $IOS_SIMULATOR_UDID holds a core this run did not make; uninstall it by hand to run here\" >&2; exit 1; }",
+  "xcrun simctl uninstall $IOS_SIMULATOR_UDID {{vars.iphone_id}} && xcrun simctl install $IOS_SIMULATOR_UDID {{vars.ios_journey_app}} && xcrun simctl keychain $IOS_SIMULATOR_UDID reset",
   "go run ./tools/cmd/heavy xcodebuild test-without-building -xctestrun .build/ios-journey/Build/Products/Telephone_iphonesimulator*.xctestrun -destination id=$IOS_SIMULATOR_UDID -only-testing:Journeys/LinkJourney",
   "xcrun simctl uninstall $IOS_SIMULATOR_UDID {{vars.iphone_id}} && xcrun simctl install $IOS_SIMULATOR_UDID {{vars.ios_journey_app}}",
   "mise run seed:ios-inbox",
   "go run ./tools/cmd/heavy xcodebuild test-without-building -xctestrun .build/ios-journey/Build/Products/Telephone_iphonesimulator*.xctestrun -destination id=$IOS_SIMULATOR_UDID -only-testing:Journeys -skip-testing:Journeys/LinkJourney",
+  "xcrun simctl uninstall $IOS_SIMULATOR_UDID {{vars.iphone_id}}",
 ]
 
 [tasks."dev:android-journey"]
@@ -411,16 +420,20 @@ run = [
 ]
 
 # As on iOS: the link journey on a fresh install, every other journey on a fresh install holding the fake inbox. Clearing
-# the app's data leaves it as a new install leaves it, signed out with no core.
+# the app's data leaves it as a new install leaves it, signed out with no core. dev:android-journey installs over the
+# app's data, so an install holding a core this run did not make is refused and kept. A run that passes clears its own
+# data, so the next run finds none; after a failed run, uninstall the app by hand.
 [tasks."test:android-journey"]
 description = "Run the Android app journeys (android/journeys) on the device ANDROID_SERIAL names, against mise run dev:server: LinkJourney on the install dev:android-journey makes with its data cleared, then the others with it cleared again and the fake inbox seed:android-inbox writes; tools/cmd/journey installs the journeys and judges each run"
 depends = ["dev:android-journey"]
 run = [
-  "adb -s ${ANDROID_SERIAL:?the device serial} shell pm clear {{vars.android_debug_id}}",
+  "test -n \"${ANDROID_SERIAL:?the device serial}\" && {{vars.android_no_core}}",
+  "adb -s $ANDROID_SERIAL shell pm clear {{vars.android_debug_id}}",
   "go run ./tools/cmd/journey -test {{vars.android_journeys_apk}} -id {{vars.android_journeys_id}} -app {{vars.android_debug_id}} -class {{vars.android_journeys_id}}.LinkJourney",
   "adb -s $ANDROID_SERIAL shell pm clear {{vars.android_debug_id}}",
   "mise run seed:android-inbox",
   "go run ./tools/cmd/journey -test {{vars.android_journeys_apk}} -id {{vars.android_journeys_id}} -app {{vars.android_debug_id}} -not-class {{vars.android_journeys_id}}.LinkJourney",
+  "adb -s $ANDROID_SERIAL shell pm clear {{vars.android_debug_id}}",
 ]
 
 # The design system's catalogue boards as images (RFC 9.3): the catalogue app (ios/catalogue.yml) hosts the tests,
