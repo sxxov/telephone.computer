@@ -56,7 +56,11 @@ func listFedChecks(t *testing.T, root string, tasks map[string]mise.Task, file s
 		if !strings.HasPrefix(name, "check:") {
 			continue
 		}
-		for _, u := range listUnits(name, task) {
+		units, err := listUnits(name, task)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, u := range units {
 			globs, err := resolveUnitSources(tasks, root, u)
 			if err != nil {
 				t.Fatal(err)

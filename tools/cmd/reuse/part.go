@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"fmt"
 	"slices"
 	"strings"
 
@@ -19,22 +18,6 @@ type Part struct {
 	Args []string
 	// Unkeyed is why the part has no key, such as a task mise could not read: it runs, and records nothing.
 	Unkeyed error
-}
-
-// PartFlag is one -part flag as written, name=arg,arg: the task that holds the part's sources, and its arguments.
-type PartFlag struct {
-	Name string
-	Args []string
-}
-
-// parsePartFlag reads one -part flag's value.
-func parsePartFlag(value string) (PartFlag, error) {
-	name, args, ok := strings.Cut(value, "=")
-	if !ok || name == "" || args == "" {
-		return PartFlag{}, fmt.Errorf("-part %q: write task=arg[,arg...], the task holding the part's sources and "+
-			"the arguments its run adds", value)
-	}
-	return PartFlag{Name: name, Args: strings.Split(args, ",")}, nil
 }
 
 // partRun is a part's state in one run: its key, or why it has none; and once taken, its key's lock.

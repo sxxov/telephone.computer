@@ -17,6 +17,7 @@ import (
 	"telephone.computer/tools/internal/fixture"
 	"telephone.computer/tools/internal/git"
 	"telephone.computer/tools/internal/mise"
+	"telephone.computer/tools/internal/passes"
 )
 
 // onlyTestingFlag is how a part names the test targets its run adds, as xcodebuild takes them.
@@ -40,16 +41,10 @@ func (u unit) String() string {
 	return u.task + "'s part " + u.part
 }
 
-// partOf is one -part flag a check task gives tools/cmd/reuse: the task holding the part's sources, and the arguments
-// its run adds.
-type partOf struct {
-	name string
-	args []string
-}
-
-// listParts returns the parts a task's run line names to tools/cmd/reuse, among reuse's own flags.
-func listParts(task mise.Task) []partOf {
-	var parts []partOf
+// listParts returns the parts a task's run line names to tools/cmd/reuse, among reuse's own flags, as reuse reads
+// them (passes.ParsePartFlag).
+func listParts(task mise.Task) ([]passes.PartFlag, error) {
+	var parts []passes.PartFlag
 	for _, words := range splitCommands(listScripts(task)) {
 		at := slices.IndexFunc(words, func(word string) bool { return strings.HasSuffix(word, reuseProgram[1:]) })
 		for at++; at > 0 && at < len(words) && strings.HasPrefix(words[at], "-"); at++ {
@@ -57,26 +52,29 @@ func listParts(task mise.Task) []partOf {
 				continue
 			}
 			if words[at] == "-part" || words[at] == "--part" {
-				name, args, _ := strings.Cut(strings.Trim(words[at+1], `'"`), "=")
-				parts = append(parts, partOf{name, strings.Split(args, ",")})
+				part, err := passes.ParsePartFlag(strings.Trim(words[at+1], `'"`))
+				if err != nil {
+					return nil, fmt.Errorf("task %s: %w", task.Name, err)
+				}
+				parts = append(parts, part)
 			}
 			at++
 		}
 	}
-	return parts
+	return parts, nil
 }
 
 // listUnits returns what reuse keys a check task by: each of its parts, or the task itself when it has none.
-func listUnits(name string, task mise.Task) []unit {
-	parts := listParts(task)
-	if len(parts) == 0 {
-		return []unit{{task: name}}
+func listUnits(name string, task mise.Task) ([]unit, error) {
+	parts, err := listParts(task)
+	if err != nil || len(parts) == 0 {
+		return []unit{{task: name}}, err
 	}
 	units := make([]unit, len(parts))
 	for i, part := range parts {
-		units[i] = unit{task: name, part: part.name}
+		units[i] = unit{task: name, part: part.Name}
 	}
-	return units
+	return units, nil
 }
 
 // resolveUnitSources returns the globs that key u, from the root: its task's sources, with its part's after them.
@@ -175,17 +173,17 @@ func listSpecs(tr tree, task mise.Task) []string {
 // addPartReads adds what part's arguments make its run read: for each test target it names, the package that holds
 // it, as addSwiftPackage adds a tested package. An argument the rule cannot follow is an error, so a part's reads are
 // never quietly short.
-func addPartReads(files map[string]bool, tr tree, tests specTests, part partOf) error {
-	for _, arg := range part.args {
+func addPartReads(files map[string]bool, tr tree, tests specTests, part passes.PartFlag) error {
+	for _, arg := range part.Args {
 		target, ok := strings.CutPrefix(arg, onlyTestingFlag)
 		if !ok {
 			return fmt.Errorf("part %s adds %s, whose reads the inputs rule cannot see: name test targets with %s",
-				part.name, arg, onlyTestingFlag)
+				part.Name, arg, onlyTestingFlag)
 		}
 		target, _, _ = strings.Cut(target, "/")
 		folder, ok := tests[target]
 		if !ok || folder == "" {
-			return fmt.Errorf("part %s tests %s, which no package of a spec its task generates holds", part.name,
+			return fmt.Errorf("part %s tests %s, which no package of a spec its task generates holds", part.Name,
 				target)
 		}
 		if err := addSwiftPackage(files, tr, folder); err != nil {
@@ -203,7 +201,10 @@ func checkPartsTestEverything(tr tree) ([]problem, error) {
 	var found []problem
 	for _, name := range slices.Sorted(maps.Keys(tr.tasks)) {
 		task := tr.tasks[name]
-		parts := listParts(task)
+		parts, err := listParts(task)
+		if err != nil {
+			return nil, err
+		}
 		if !strings.HasPrefix(name, "check:") || len(parts) == 0 {
 			continue
 		}
@@ -217,12 +218,12 @@ func checkPartsTestEverything(tr tree) ([]problem, error) {
 		}
 		in := map[string][]string{}
 		for _, part := range parts {
-			for _, arg := range part.args {
+			for _, arg := range part.Args {
 				target, _, _ := strings.Cut(strings.TrimPrefix(arg, onlyTestingFlag), "/")
-				in[target] = append(in[target], part.name)
+				in[target] = append(in[target], part.Name)
 				if _, ok := tests[target]; !ok {
 					found = append(found, problem{name, fmt.Sprintf("part %s tests %s, which its scheme does not",
-						part.name, target)})
+						part.Name, target)})
 				}
 			}
 		}

@@ -274,20 +274,3 @@ func TestASecondRunOfTheSamePartsWaitsForTheFirstsAnswer(t *testing.T) {
 		t.Errorf("the command ran %d times; want once, the second run taking the first's passes", runs)
 	}
 }
-
-// A -part flag names a task and the arguments its run adds; one with either missing is refused.
-func TestParsePartFlag(t *testing.T) {
-	got, err := parsePartFlag("packages-ios:features=-only-testing:ConversationTests,-only-testing:LinkingTests")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if want := (PartFlag{Name: "packages-ios:features", Args: []string{"-only-testing:ConversationTests",
-		"-only-testing:LinkingTests"}}); got.Name != want.Name || !slices.Equal(got.Args, want.Args) {
-		t.Errorf("parsed %+v; want %+v", got, want)
-	}
-	for _, value := range []string{"packages-ios:features", "=-only-testing:A", "packages-ios:features="} {
-		if _, err := parsePartFlag(value); err == nil {
-			t.Errorf("parsed %q; want it refused", value)
-		}
-	}
-}

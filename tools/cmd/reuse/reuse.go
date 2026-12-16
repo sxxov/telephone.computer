@@ -21,7 +21,7 @@ type Options struct {
 	// there, as check:buf's breaking check reads the schema the branch started from.
 	Base string
 	// Parts are the -part flags, as written; main reads each one's task into Job.Parts.
-	Parts []PartFlag
+	Parts []passes.PartFlag
 }
 
 // Job is one run of a task's command that a pass of the same inputs answers.

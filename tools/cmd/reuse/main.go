@@ -35,9 +35,12 @@ func main() {
 	flag.Bool("yes", false, "accepted for the tools' common contract; reuse never prompts")
 	flag.Func("part", "a share of the run with its own pass: task=arg,arg, the task holding its sources and the "+
 		"arguments the run adds for it; repeat for each", func(value string) error {
-		part, err := parsePartFlag(value)
+		part, err := passes.ParsePartFlag(value)
+		if err != nil {
+			return err
+		}
 		opts.Parts = append(opts.Parts, part)
-		return err
+		return nil
 	})
 	flag.Parse()
 	// As heavy does: the first interrupt, terminate or hang-up goes on to the running command, which reuse waits for,
@@ -63,12 +66,12 @@ const usage = "reuse [-dry-run] [-verbose] [-yes] [-base branch] [-part task=arg
 
 // readParts reads the task of each -part flag, as mise reads it. A part whose task mise cannot read has doubt in its
 // key, and runs.
-func readParts(ctx context.Context, flags []PartFlag) []Part {
+func readParts(ctx context.Context, flags []passes.PartFlag) []Part {
 	parts := make([]Part, len(flags))
-	for i, flag := range flags {
-		parts[i].Args = flag.Args
-		parts[i].Task, parts[i].Unkeyed = mise.ReadTask(ctx, "", nil, flag.Name)
-		parts[i].Task.Name = flag.Name
+	for i, written := range flags {
+		parts[i].Args = written.Args
+		parts[i].Task, parts[i].Unkeyed = mise.ReadTask(ctx, "", nil, written.Name)
+		parts[i].Task.Name = written.Name
 	}
 	return parts
 }

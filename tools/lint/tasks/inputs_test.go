@@ -189,8 +189,15 @@ func listReads(tr tree) (readsOf, error) {
 			}
 			maps.Copy(tests, more)
 		}
-		parts := listParts(task)
-		for i, u := range listUnits(name, task) {
+		parts, err := listParts(task)
+		if err != nil {
+			return nil, err
+		}
+		units, err := listUnits(name, task)
+		if err != nil {
+			return nil, err
+		}
+		for i, u := range units {
 			unitFiles := maps.Clone(files)
 			if u.part != "" {
 				if err := addPartReads(unitFiles, tr, tests, parts[i]); err != nil {
