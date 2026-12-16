@@ -12,10 +12,8 @@ import java.time.temporal.ChronoUnit
 import java.util.Locale
 
 // formatDay is the day a moment falls on, as a person says it from now: "Today", "Yesterday", the weekday within the
-// last week, else the date ("December 10, 2026"), in the given zone and locale. A day chip says it, and the chat
-// list's row time may grow from it. It takes now rather than reading the clock, because "Today" changes at midnight
-// and the core keeps no clock in a timeline. The weekday stops a day short of a week, where it would name today's own
-// weekday.
+// last week, else the date ("December 10, 2026"), in the given zone and locale. A day chip says it. It takes now rather
+// than reading the clock, because "Today" changes at midnight and the core keeps no clock in a timeline.
 fun formatDay(
     day: Instant,
     now: Instant,
@@ -23,17 +21,36 @@ fun formatDay(
     locale: Locale,
 ): String {
     val date = day.atZone(zone).toLocalDate()
-    val days = ChronoUnit.DAYS.between(date, now.atZone(zone).toLocalDate())
+    return when (measureDaysAgo(day, now, zone)) {
+        DaysAgo.Today -> formatRelativeDay(RelativeDateTimeFormatter.Direction.THIS, locale)
+        DaysAgo.Yesterday -> formatRelativeDay(RelativeDateTimeFormatter.Direction.LAST, locale)
+        DaysAgo.LastWeek -> date.format(DateTimeFormatter.ofPattern(WEEKDAY, locale))
+        DaysAgo.Earlier -> date.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.LONG).withLocale(locale))
+    }
+}
+
+// The days a day or time label tells apart, each said its own way. Earlier is a week or more ago, or a moment after
+// now, which a label says by its date.
+internal enum class DaysAgo { Today, Yesterday, LastWeek, Earlier }
+
+// measureDaysAgo is which of a label's days a moment falls on, counted in zone's days back from now's. The last week
+// stops a day short of a week, where its weekday would name today's own.
+internal fun measureDaysAgo(
+    day: Instant,
+    now: Instant,
+    zone: ZoneId,
+): DaysAgo {
+    val days = ChronoUnit.DAYS.between(day.atZone(zone).toLocalDate(), now.atZone(zone).toLocalDate())
     return when {
-        days == 0L -> formatRelativeDay(RelativeDateTimeFormatter.Direction.THIS, locale)
-        days == 1L -> formatRelativeDay(RelativeDateTimeFormatter.Direction.LAST, locale)
-        days > 1 && days < DayOfWeek.entries.size -> date.format(DateTimeFormatter.ofPattern(WEEKDAY, locale))
-        else -> date.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.LONG).withLocale(locale))
+        days == 0L -> DaysAgo.Today
+        days == 1L -> DaysAgo.Yesterday
+        days > 1 && days < DayOfWeek.entries.size -> DaysAgo.LastWeek
+        else -> DaysAgo.Earlier
     }
 }
 
 // formatRelativeDay is today or yesterday as the platform names it, capitalised as a label starts.
-private fun formatRelativeDay(
+internal fun formatRelativeDay(
     direction: RelativeDateTimeFormatter.Direction,
     locale: Locale,
 ): String =
@@ -46,4 +63,4 @@ private fun formatRelativeDay(
         ).format(direction, RelativeDateTimeFormatter.AbsoluteUnit.DAY)
 
 // The weekday's whole name, in the form that stands alone rather than inside a date.
-private const val WEEKDAY = "cccc"
+internal const val WEEKDAY = "cccc"
