@@ -8,26 +8,15 @@ import (
 	"go.mau.fi/whatsmeow/types/events"
 
 	"telephone.computer/core/replay"
+	"telephone.computer/core/replay/player"
 )
 
-// FindRecentHistory returns a case's recent history notification, the phone's message, and the chunk the tap fetched
-// for it.
+// FindRecentHistory is player.FindRecordedHistory of the recent history, failing the test if the case recorded none.
 func FindRecentHistory(t testing.TB, entries []replay.RecordingEntry) (*events.Message, *waHistorySync.HistorySync) {
 	t.Helper()
-	var notice *events.Message
-	for _, entry := range entries {
-		switch line := entry.Decoded.(type) {
-		case *events.Message:
-			if line.Message.GetProtocolMessage().GetHistorySyncNotification().GetSyncType() ==
-				waE2E.HistorySyncType_RECENT {
-				notice = line
-			}
-		case *events.HistorySync:
-			if notice != nil && line.Data.GetSyncType() == waHistorySync.HistorySync_RECENT {
-				return notice, line.Data
-			}
-		}
+	notice, chunk := player.FindRecordedHistory(entries, waE2E.HistorySyncType_RECENT)
+	if chunk == nil {
+		t.Fatal("the case holds no recent history chunk after its notification")
 	}
-	t.Fatal("the case holds no recent history chunk after its notification")
-	return nil, nil
+	return notice, chunk
 }

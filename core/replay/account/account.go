@@ -25,7 +25,6 @@ import (
 	"sync"
 	"time"
 
-	"go.mau.fi/whatsmeow/proto/waE2E"
 	"go.mau.fi/whatsmeow/proto/waHistorySync"
 	"go.mau.fi/whatsmeow/types"
 	"go.mau.fi/whatsmeow/types/events"
@@ -158,7 +157,7 @@ func (a *Account) serve(ctx context.Context, server *player.Server, phone *playe
 			continue
 		}
 		message = replay.MoveTimes(message, start).(*events.Message)
-		served, err := a.serveMessage(server, companion, message, a.entries[i+1:], start)
+		served, err := a.serveMessage(server, companion, message, a.entries[i:], start)
 		if err != nil {
 			return fmt.Errorf("line %d: %w", entry.Seq, err)
 		}
@@ -172,7 +171,7 @@ func (a *Account) serve(ctx context.Context, server *player.Server, phone *playe
 	return nil
 }
 
-// serveMessage serves one message line of the case, its times moved, to companion, rest being the lines after it, and
+// serveMessage serves one message line of the case, its times moved, to companion, rest being it and the lines after, and
 // says whether it did: a line it cannot serve as recorded, it leaves.
 func (a *Account) serveMessage(server *player.Server, companion types.JID, message *events.Message,
 	rest []replay.RecordingEntry, start time.Time,
@@ -183,7 +182,7 @@ func (a *Account) serveMessage(server *player.Server, companion types.JID, messa
 		_, err := server.ServeRecordedAppStateKeyShare(companion, message)
 		return true, err
 	case protocol.GetHistorySyncNotification() != nil:
-		chunk := findRecordedChunk(rest, protocol.GetHistorySyncNotification().GetSyncType())
+		_, chunk := player.FindRecordedHistory(rest, protocol.GetHistorySyncNotification().GetSyncType())
 		if chunk == nil {
 			return false, nil
 		}
@@ -197,16 +196,4 @@ func (a *Account) serveMessage(server *player.Server, companion types.JID, messa
 		return false, nil
 	}
 	return true, server.ServePhoneMessage(companion, message)
-}
-
-// findRecordedChunk is the chunk the case recorded for a history notification of kind, the first among the lines after
-// it, or nil when the case recorded none.
-func findRecordedChunk(rest []replay.RecordingEntry, kind waE2E.HistorySyncType) *waHistorySync.HistorySync {
-	for _, entry := range rest {
-		if history, ok := entry.Decoded.(*events.HistorySync); ok &&
-			int32(history.Data.GetSyncType()) == int32(kind) {
-			return history.Data
-		}
-	}
-	return nil
 }
