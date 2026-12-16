@@ -1,34 +1,17 @@
-// Package refusal is our server's refusals of a call as both sides of the API meet them. A refusal as signed out: the
-// server's session gate builds it, and the core ends the device's session when it finds it; the SignedOut detail alone
-// says it, never the code, since SignIn and DeleteAccount also answer Unauthenticated for a provider's token that fails
-// while the session lives. And a refusal that names when to call again: ResourceExhausted with Retry-After, which a
-// spent quota answers, and the core reads to wait or to say until when.
+// Package refusal is our server's refusal of a call as signed out, as both sides of the API meet it: the server's
+// session gate builds it, and the core ends the device's session when it finds it. The SignedOut detail alone says it,
+// never the code: SignIn and DeleteAccount also answer Unauthenticated for a provider's token that fails while the
+// session lives.
 package refusal
 
 import (
 	"errors"
 	"fmt"
-	"time"
 
 	"connectrpc.com/connect"
 
-	"telephone.computer/shared/direct"
 	apiv1 "telephone.computer/shared/gen/api/v1"
 )
-
-// FindExhaustedRetry returns how long a ResourceExhausted refusal asks the caller to wait before calling again, as its
-// Retry-After names it (direct.RetryAfter): memorising's quota, a busy server and a Space's spent month of suggestions
-// refuse so. It reports false for any other error, however wrapped, and for one that names no time.
-func FindExhaustedRetry(err error) (time.Duration, bool) {
-	var refused *connect.Error
-	if !errors.As(err, &refused) || refused == nil || refused.Code() != connect.CodeResourceExhausted {
-		return 0, false
-	}
-	if after := direct.RetryAfter(refused.Meta()); after >= 0 {
-		return after, true
-	}
-	return 0, false
-}
 
 // ErrSignIn is why a call is refused as signed out: it carries no live session.
 var ErrSignIn = errors.New("the call carries no live session: sign in, then call with the session token SignIn " +

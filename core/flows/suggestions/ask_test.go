@@ -4,7 +4,6 @@ import (
 	"errors"
 	"testing"
 	"testing/synctest"
-	"time"
 
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/proto"
@@ -74,34 +73,15 @@ func TestAnAskAnswersItsOptionsToTheCallerAlone(t *testing.T) {
 	})
 }
 
-// The server's quota refusal of an Ask (ResourceExhausted, with the time to the period's end in Retry-After) answers
-// that the Space's month is spent, with when its period ends, so the sheet reads no error (BI-4, C134).
-func TestAnAskInASpentMonthAnswersMonthSpentWithThePeriodsEnd(t *testing.T) {
-	t.Parallel()
-	synctest.Test(t, func(t *testing.T) {
-		p, _ := openWithMiss(t, expectGenerate(t, message, "", 0))
-		untilEnd := 72 * time.Hour
-		refused, err := backend.RefuseMonthSpent(untilEnd)
-		if err != nil {
-			t.Fatal(err)
-		}
-		p.server.Restart(stub.New(t, expectAsk(refused)))
-		res, err := p.ask(t, "")
-		if err != nil || !res.GetMonthSpent().GetPeriodEndsAt().AsTime().Equal(time.Now().Add(untilEnd)) {
-			t.Fatalf("Ask = %v, %v; want the month spent until its period ends in %v", res, err, untilEnd)
-		}
-	})
-}
-
-// Any other refusal of an Ask is its error, and never carries the words; a ResourceExhausted that names no period's
-// end is no month spent. A refusal of the chat (PermissionDenied) reads the state again first, as Get's does, and a
+// A refusal of an Ask is its error, and never carries the words: a ResourceExhausted among them, which a spent quota
+// and a busy server both answer. A refusal of the chat (PermissionDenied) reads the state again first, as Get's does, and a
 // state that still shares the chat leaves it the Ask's error.
 func TestAnAskRefusedOtherwiseFailsWithoutItsWords(t *testing.T) {
 	t.Parallel()
 	for name, code := range map[string]connect.Code{
 		"the server down":                       connect.CodeUnavailable,
 		"the chat refused, the state unchanged": connect.CodePermissionDenied,
-		"exhausted with no end named":           connect.CodeResourceExhausted,
+		"exhausted":                             connect.CodeResourceExhausted,
 		"the message not flagged on the server": connect.CodeFailedPrecondition,
 	} {
 		t.Run(name, func(t *testing.T) {

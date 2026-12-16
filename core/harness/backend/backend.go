@@ -304,18 +304,10 @@ func AnswerAsk(res *apiv1.AskResponse) (stub.Response, error) {
 }
 
 // RefuseSuggestions is the server refusing a SuggestionService call, Get, Generate or Ask, with code, as Connect writes
-// the error: as for a chat the Space no longer shares (PermissionDenied), a month spent (ResourceExhausted), or when it
-// is down (Unavailable).
+// the error: as for a chat the Space no longer shares (PermissionDenied), a quota spent or a busy server
+// (ResourceExhausted), or when it is down (Unavailable).
 func RefuseSuggestions(code connect.Code) (stub.Response, error) {
 	return stub.AnswerConnectError(connect.NewError(code, errors.New("refused")))
-}
-
-// RefuseMonthSpent is the server refusing a Generate or an Ask because the Space has used its month, as it refuses an
-// upload over its quota: ResourceExhausted, with the time to the period's end in Retry-After, in whole seconds.
-func RefuseMonthSpent(untilEnd time.Duration) (stub.Response, error) {
-	refused := connect.NewError(connect.CodeResourceExhausted, errors.New("refused"))
-	refused.Meta().Set("Retry-After", strconv.FormatInt(int64(untilEnd/time.Second), 10))
-	return stub.AnswerConnectError(refused)
 }
 
 // BuildSignOutExchange is the server taking a SignOut, answered by res.

@@ -9,7 +9,6 @@ package corev1
 import (
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
-	timestamppb "google.golang.org/protobuf/types/known/timestamppb"
 	reflect "reflect"
 	sync "sync"
 	_ "telephone.computer/shared/gen/privacy/v1"
@@ -105,7 +104,6 @@ type AskResponse struct {
 	// Types that are valid to be assigned to Answer:
 	//
 	//	*AskResponse_Options_
-	//	*AskResponse_MonthSpent_
 	//	*AskResponse_Unpaid_
 	//	*AskResponse_Unshared_
 	Answer        isAskResponse_Answer `protobuf_oneof:"answer"`
@@ -159,15 +157,6 @@ func (x *AskResponse) GetOptions() *AskResponse_Options {
 	return nil
 }
 
-func (x *AskResponse) GetMonthSpent() *AskResponse_MonthSpent {
-	if x != nil {
-		if x, ok := x.Answer.(*AskResponse_MonthSpent_); ok {
-			return x.MonthSpent
-		}
-	}
-	return nil
-}
-
 func (x *AskResponse) GetUnpaid() *AskResponse_Unpaid {
 	if x != nil {
 		if x, ok := x.Answer.(*AskResponse_Unpaid_); ok {
@@ -191,15 +180,9 @@ type isAskResponse_Answer interface {
 }
 
 type AskResponse_Options_ struct {
-	// The options, best first: none when the message was deleted or the user answered it, or a change raced the
-	// answer.
+	// The options, best first: none when the server could make none, so nothing was asked (the message deleted, the
+	// user's answer to it, or no flag of it needing a reply), or when a change raced the answer.
 	Options *AskResponse_Options `protobuf:"bytes,1,opt,name=options,proto3,oneof"`
-}
-
-type AskResponse_MonthSpent_ struct {
-	// The Space has used this period's messages (BI-4, C134), so it answers no Ask until the period ends or the Space
-	// is upgraded.
-	MonthSpent *AskResponse_MonthSpent `protobuf:"bytes,2,opt,name=month_spent,json=monthSpent,proto3,oneof"`
 }
 
 type AskResponse_Unpaid_ struct {
@@ -209,13 +192,12 @@ type AskResponse_Unpaid_ struct {
 }
 
 type AskResponse_Unshared_ struct {
-	// The Space no longer holds the chat, so nothing was asked, and its options leave the rows (SP-4, C12).
+	// The Space no longer holds the chat, as the phone's copy of the server's state shows, or as it shows once read
+	// again after our server refused the chat; its options leave the rows (SP-4, C12).
 	Unshared *AskResponse_Unshared `protobuf:"bytes,4,opt,name=unshared,proto3,oneof"`
 }
 
 func (*AskResponse_Options_) isAskResponse_Answer() {}
-
-func (*AskResponse_MonthSpent_) isAskResponse_Answer() {}
 
 func (*AskResponse_Unpaid_) isAskResponse_Answer() {}
 
@@ -267,52 +249,6 @@ func (x *AskResponse_Options) GetOptions() []*ReplyOption {
 	return nil
 }
 
-// MonthSpent is a Space whose month is used up.
-type AskResponse_MonthSpent struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	// When the Space's period ends and Ask answers again, as our server named it.
-	PeriodEndsAt  *timestamppb.Timestamp `protobuf:"bytes,1,opt,name=period_ends_at,json=periodEndsAt,proto3" json:"period_ends_at,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *AskResponse_MonthSpent) Reset() {
-	*x = AskResponse_MonthSpent{}
-	mi := &file_core_v1_suggestion_proto_msgTypes[3]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *AskResponse_MonthSpent) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*AskResponse_MonthSpent) ProtoMessage() {}
-
-func (x *AskResponse_MonthSpent) ProtoReflect() protoreflect.Message {
-	mi := &file_core_v1_suggestion_proto_msgTypes[3]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use AskResponse_MonthSpent.ProtoReflect.Descriptor instead.
-func (*AskResponse_MonthSpent) Descriptor() ([]byte, []int) {
-	return file_core_v1_suggestion_proto_rawDescGZIP(), []int{1, 1}
-}
-
-func (x *AskResponse_MonthSpent) GetPeriodEndsAt() *timestamppb.Timestamp {
-	if x != nil {
-		return x.PeriodEndsAt
-	}
-	return nil
-}
-
 // Unpaid is a Space with no AI.
 type AskResponse_Unpaid struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -322,7 +258,7 @@ type AskResponse_Unpaid struct {
 
 func (x *AskResponse_Unpaid) Reset() {
 	*x = AskResponse_Unpaid{}
-	mi := &file_core_v1_suggestion_proto_msgTypes[4]
+	mi := &file_core_v1_suggestion_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -334,7 +270,7 @@ func (x *AskResponse_Unpaid) String() string {
 func (*AskResponse_Unpaid) ProtoMessage() {}
 
 func (x *AskResponse_Unpaid) ProtoReflect() protoreflect.Message {
-	mi := &file_core_v1_suggestion_proto_msgTypes[4]
+	mi := &file_core_v1_suggestion_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -347,7 +283,7 @@ func (x *AskResponse_Unpaid) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AskResponse_Unpaid.ProtoReflect.Descriptor instead.
 func (*AskResponse_Unpaid) Descriptor() ([]byte, []int) {
-	return file_core_v1_suggestion_proto_rawDescGZIP(), []int{1, 2}
+	return file_core_v1_suggestion_proto_rawDescGZIP(), []int{1, 1}
 }
 
 // Unshared is a chat its Space no longer holds.
@@ -359,7 +295,7 @@ type AskResponse_Unshared struct {
 
 func (x *AskResponse_Unshared) Reset() {
 	*x = AskResponse_Unshared{}
-	mi := &file_core_v1_suggestion_proto_msgTypes[5]
+	mi := &file_core_v1_suggestion_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -371,7 +307,7 @@ func (x *AskResponse_Unshared) String() string {
 func (*AskResponse_Unshared) ProtoMessage() {}
 
 func (x *AskResponse_Unshared) ProtoReflect() protoreflect.Message {
-	mi := &file_core_v1_suggestion_proto_msgTypes[5]
+	mi := &file_core_v1_suggestion_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -384,32 +320,27 @@ func (x *AskResponse_Unshared) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AskResponse_Unshared.ProtoReflect.Descriptor instead.
 func (*AskResponse_Unshared) Descriptor() ([]byte, []int) {
-	return file_core_v1_suggestion_proto_rawDescGZIP(), []int{1, 3}
+	return file_core_v1_suggestion_proto_rawDescGZIP(), []int{1, 2}
 }
 
 var File_core_v1_suggestion_proto protoreflect.FileDescriptor
 
 const file_core_v1_suggestion_proto_rawDesc = "" +
 	"\n" +
-	"\x18core/v1/suggestion.proto\x12\acore.v1\x1a\x16core/v1/timeline.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x18privacy/v1/privacy.proto\"\x93\x01\n" +
+	"\x18core/v1/suggestion.proto\x12\acore.v1\x1a\x16core/v1/timeline.proto\x1a\x18privacy/v1/privacy.proto\"\x93\x01\n" +
 	"\n" +
 	"AskRequest\x12\x1f\n" +
 	"\bchat_key\x18\x01 \x01(\tB\x04\x88\xb5\x18\x02R\achatKey\x12%\n" +
 	"\vmessage_key\x18\x02 \x01(\tB\x04\x88\xb5\x18\x02R\n" +
 	"messageKey\x12!\n" +
 	"\tspace_key\x18\x03 \x01(\tB\x04\x88\xb5\x18\x02R\bspaceKey\x12\x1a\n" +
-	"\x05words\x18\x04 \x01(\tB\x04\x88\xb5\x18\x01R\x05words\"\xaa\x03\n" +
+	"\x05words\x18\x04 \x01(\tB\x04\x88\xb5\x18\x01R\x05words\"\x96\x02\n" +
 	"\vAskResponse\x128\n" +
-	"\aoptions\x18\x01 \x01(\v2\x1c.core.v1.AskResponse.OptionsH\x00R\aoptions\x12B\n" +
-	"\vmonth_spent\x18\x02 \x01(\v2\x1f.core.v1.AskResponse.MonthSpentH\x00R\n" +
-	"monthSpent\x125\n" +
+	"\aoptions\x18\x01 \x01(\v2\x1c.core.v1.AskResponse.OptionsH\x00R\aoptions\x125\n" +
 	"\x06unpaid\x18\x03 \x01(\v2\x1b.core.v1.AskResponse.UnpaidH\x00R\x06unpaid\x12;\n" +
 	"\bunshared\x18\x04 \x01(\v2\x1d.core.v1.AskResponse.UnsharedH\x00R\bunshared\x1a9\n" +
 	"\aOptions\x12.\n" +
-	"\aoptions\x18\x01 \x03(\v2\x14.core.v1.ReplyOptionR\aoptions\x1aN\n" +
-	"\n" +
-	"MonthSpent\x12@\n" +
-	"\x0eperiod_ends_at\x18\x01 \x01(\v2\x1a.google.protobuf.TimestampR\fperiodEndsAt\x1a\b\n" +
+	"\aoptions\x18\x01 \x03(\v2\x14.core.v1.ReplyOptionR\aoptions\x1a\b\n" +
 	"\x06Unpaid\x1a\n" +
 	"\n" +
 	"\bUnsharedB\b\n" +
@@ -430,31 +361,27 @@ func file_core_v1_suggestion_proto_rawDescGZIP() []byte {
 	return file_core_v1_suggestion_proto_rawDescData
 }
 
-var file_core_v1_suggestion_proto_msgTypes = make([]protoimpl.MessageInfo, 6)
+var file_core_v1_suggestion_proto_msgTypes = make([]protoimpl.MessageInfo, 5)
 var file_core_v1_suggestion_proto_goTypes = []any{
-	(*AskRequest)(nil),             // 0: core.v1.AskRequest
-	(*AskResponse)(nil),            // 1: core.v1.AskResponse
-	(*AskResponse_Options)(nil),    // 2: core.v1.AskResponse.Options
-	(*AskResponse_MonthSpent)(nil), // 3: core.v1.AskResponse.MonthSpent
-	(*AskResponse_Unpaid)(nil),     // 4: core.v1.AskResponse.Unpaid
-	(*AskResponse_Unshared)(nil),   // 5: core.v1.AskResponse.Unshared
-	(*ReplyOption)(nil),            // 6: core.v1.ReplyOption
-	(*timestamppb.Timestamp)(nil),  // 7: google.protobuf.Timestamp
+	(*AskRequest)(nil),           // 0: core.v1.AskRequest
+	(*AskResponse)(nil),          // 1: core.v1.AskResponse
+	(*AskResponse_Options)(nil),  // 2: core.v1.AskResponse.Options
+	(*AskResponse_Unpaid)(nil),   // 3: core.v1.AskResponse.Unpaid
+	(*AskResponse_Unshared)(nil), // 4: core.v1.AskResponse.Unshared
+	(*ReplyOption)(nil),          // 5: core.v1.ReplyOption
 }
 var file_core_v1_suggestion_proto_depIdxs = []int32{
 	2, // 0: core.v1.AskResponse.options:type_name -> core.v1.AskResponse.Options
-	3, // 1: core.v1.AskResponse.month_spent:type_name -> core.v1.AskResponse.MonthSpent
-	4, // 2: core.v1.AskResponse.unpaid:type_name -> core.v1.AskResponse.Unpaid
-	5, // 3: core.v1.AskResponse.unshared:type_name -> core.v1.AskResponse.Unshared
-	6, // 4: core.v1.AskResponse.Options.options:type_name -> core.v1.ReplyOption
-	7, // 5: core.v1.AskResponse.MonthSpent.period_ends_at:type_name -> google.protobuf.Timestamp
-	0, // 6: core.v1.SuggestionService.Ask:input_type -> core.v1.AskRequest
-	1, // 7: core.v1.SuggestionService.Ask:output_type -> core.v1.AskResponse
-	7, // [7:8] is the sub-list for method output_type
-	6, // [6:7] is the sub-list for method input_type
-	6, // [6:6] is the sub-list for extension type_name
-	6, // [6:6] is the sub-list for extension extendee
-	0, // [0:6] is the sub-list for field type_name
+	3, // 1: core.v1.AskResponse.unpaid:type_name -> core.v1.AskResponse.Unpaid
+	4, // 2: core.v1.AskResponse.unshared:type_name -> core.v1.AskResponse.Unshared
+	5, // 3: core.v1.AskResponse.Options.options:type_name -> core.v1.ReplyOption
+	0, // 4: core.v1.SuggestionService.Ask:input_type -> core.v1.AskRequest
+	1, // 5: core.v1.SuggestionService.Ask:output_type -> core.v1.AskResponse
+	5, // [5:6] is the sub-list for method output_type
+	4, // [4:5] is the sub-list for method input_type
+	4, // [4:4] is the sub-list for extension type_name
+	4, // [4:4] is the sub-list for extension extendee
+	0, // [0:4] is the sub-list for field type_name
 }
 
 func init() { file_core_v1_suggestion_proto_init() }
@@ -465,7 +392,6 @@ func file_core_v1_suggestion_proto_init() {
 	file_core_v1_timeline_proto_init()
 	file_core_v1_suggestion_proto_msgTypes[1].OneofWrappers = []any{
 		(*AskResponse_Options_)(nil),
-		(*AskResponse_MonthSpent_)(nil),
 		(*AskResponse_Unpaid_)(nil),
 		(*AskResponse_Unshared_)(nil),
 	}
@@ -475,7 +401,7 @@ func file_core_v1_suggestion_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_core_v1_suggestion_proto_rawDesc), len(file_core_v1_suggestion_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   6,
+			NumMessages:   5,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

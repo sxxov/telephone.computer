@@ -5,11 +5,9 @@ import (
 	"time"
 
 	"connectrpc.com/connect"
-	"google.golang.org/protobuf/types/known/timestamppb"
 
 	corev1 "telephone.computer/core/api/gen/core/v1"
 	"telephone.computer/core/store"
-	"telephone.computer/shared/refusal"
 )
 
 // Ask asks our server for options for the message req names from the user's own words, in the Space the chat is viewed
@@ -17,11 +15,11 @@ import (
 // core.sqlite or reaches a timeline row. It asks nothing, and answers why, for a view whose Space no longer holds the
 // chat, or that the held state shows unpaid (SP-8, C153). A message the server could make no options for is sent
 // nothing and answered with none, as the server answers a change that raced it: one deleted or answered by the user
-// since its row was drawn, and one the server never flagged as needing a reply (store.Store.FindReplyTarget). The
-// server's quota refusal (ResourceExhausted, with the time to the period's end in Retry-After) answers MonthSpent with
-// that end, so the sheet reads no error. A refusal of the chat (PermissionDenied) reads the state again and answers
-// Unshared once it no longer holds the chat (refreshViewHolds). It asks once, and any other failure is its error, which
-// never carries the words.
+// since its row was drawn, and one the server never flagged as needing a reply (store.Store.FindReplyTarget). A
+// refusal of the chat (PermissionDenied) reads the state again and answers Unshared once it no longer holds the chat
+// (refreshViewHolds). It asks once, and any other failure is its error, which never carries the words: a spent quota
+// among them, which the server refuses as it refuses when busy (ResourceExhausted), so the core cannot tell the two
+// apart until the server's contract names its quota refusal.
 func (s *Sync) Ask(ctx context.Context, req *corev1.AskRequest) (*corev1.AskResponse, error) {
 	if s.client == nil {
 		return nil, ErrNoServer
@@ -72,16 +70,11 @@ func (s *Sync) refreshViewHolds(ctx context.Context, viewKey, chatKey string) (b
 }
 
 // askOptions sends Ask target, a message of the chat keyed chatKey, with words, for space (Client.AskOptions), and
-// answers its options with the Space's name, or MonthSpent for the server's quota refusal: ResourceExhausted that names
-// in Retry-After when the period ends. A ResourceExhausted that names no end, and any other refusal, is its error.
+// answers its options with the Space's name. Any refusal is its error.
 func (s *Sync) askOptions(ctx context.Context, space store.SpaceRef, chatKey string, target store.ReplyTarget,
 	words string,
 ) (*corev1.AskResponse, error) {
 	options, _, err := s.client.AskOptions(ctx, space.Key, chatKey, target, words)
-	if after, spent := refusal.FindExhaustedRetry(err); spent {
-		return &corev1.AskResponse{Answer: &corev1.AskResponse_MonthSpent_{MonthSpent: &corev1.AskResponse_MonthSpent{
-			PeriodEndsAt: timestamppb.New(time.Now().Add(after))}}}, nil
-	}
 	if err != nil {
 		return nil, err
 	}

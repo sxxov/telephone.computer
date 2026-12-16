@@ -25,16 +25,14 @@ public struct AskRequest: Hashable, Sendable {
 /// AskResponse is Ask's answer: options, or why none could be asked for. A failure to reach our server, or a refusal
 /// other than these, is the call's error.
 public enum AskResponse: Hashable, Sendable {
-    /// The options, best first: none when the message was deleted or the user answered it, or a change raced the
-    /// answer.
+    /// The options, best first: none when the server could make none, so nothing was asked (the message deleted, the
+    /// user's answer to it, or no flag of it needing a reply), or when a change raced the answer.
     case options(Options)
-    /// The Space has used this period's messages (BI-4, C134), so it answers no Ask until the period ends or the Space
-    /// is upgraded.
-    case monthSpent(MonthSpent)
     /// The phone's copy of the server's state shows the Space unpaid, never paid or lapsed, so nothing was asked (SP-8,
     /// C153).
     case unpaid
-    /// The Space no longer holds the chat, so nothing was asked, and its options leave the rows (SP-4, C12).
+    /// The Space no longer holds the chat, as the phone's copy of the server's state shows, or as it shows once read
+    /// again after our server refused the chat; its options leave the rows (SP-4, C12).
     case unshared
 
     /// Options are the options Ask made.
@@ -44,16 +42,6 @@ public enum AskResponse: Hashable, Sendable {
 
         public init(options: [ReplyOption] = []) {
             self.options = options
-        }
-    }
-
-    /// MonthSpent is a Space whose month is used up.
-    public struct MonthSpent: Hashable, Sendable {
-        /// When the Space's period ends and Ask answers again, as our server named it.
-        public var periodEndsAt: Date
-
-        public init(periodEndsAt: Date) {
-            self.periodEndsAt = periodEndsAt
         }
     }
 }
@@ -96,7 +84,6 @@ extension AskResponse: ProtoMessage {
         while let tag = try r.next() {
             switch tag.field {
             case 1: value = .options(try r.message(AskResponse.Options.self))
-            case 2: value = .monthSpent(try r.message(AskResponse.MonthSpent.self))
             case 3: try r.skip(tag.wire); value = .unpaid
             case 4: try r.skip(tag.wire); value = .unshared
             default: try r.skip(tag.wire)
@@ -108,7 +95,6 @@ extension AskResponse: ProtoMessage {
     func write(to w: inout ProtoWriter) {
         switch self {
         case .options(let v): w.message(1, v)
-        case .monthSpent(let v): w.message(2, v)
         case .unpaid: w.empty(3)
         case .unshared: w.empty(4)
         }
@@ -129,22 +115,5 @@ extension AskResponse.Options: ProtoMessage {
 
     func write(to w: inout ProtoWriter) {
         for v in options { w.message(1, v) }
-    }
-}
-
-extension AskResponse.MonthSpent: ProtoMessage {
-    init(proto r: inout ProtoReader) throws {
-        var periodEndsAt: Date? = nil
-        while let tag = try r.next() {
-            switch tag.field {
-            case 1: periodEndsAt = try r.message(Date.self)
-            default: try r.skip(tag.wire)
-            }
-        }
-        self.init(periodEndsAt: try required(periodEndsAt, "core.v1.AskResponse.MonthSpent.period_ends_at"))
-    }
-
-    func write(to w: inout ProtoWriter) {
-        w.message(1, periodEndsAt)
     }
 }

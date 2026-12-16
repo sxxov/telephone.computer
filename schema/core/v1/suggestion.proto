@@ -3,7 +3,6 @@ syntax = "proto3";
 package core.v1;
 
 import "core/v1/timeline.proto";
-import "google/protobuf/timestamp.proto";
 import "privacy/v1/privacy.proto";
 
 // SuggestionService answers the user's own ask for reply options (SU-3). The options a Space made for everyone reach
@@ -34,16 +33,14 @@ message AskRequest {
 message AskResponse {
   // The answer.
   oneof answer {
-    // The options, best first: none when the message was deleted or the user answered it, or a change raced the
-    // answer.
+    // The options, best first: none when the server could make none, so nothing was asked (the message deleted, the
+    // user's answer to it, or no flag of it needing a reply), or when a change raced the answer.
     Options options = 1;
-    // The Space has used this period's messages (BI-4, C134), so it answers no Ask until the period ends or the Space
-    // is upgraded.
-    MonthSpent month_spent = 2;
     // The phone's copy of the server's state shows the Space unpaid, never paid or lapsed, so nothing was asked (SP-8,
     // C153).
     Unpaid unpaid = 3;
-    // The Space no longer holds the chat, so nothing was asked, and its options leave the rows (SP-4, C12).
+    // The Space no longer holds the chat, as the phone's copy of the server's state shows, or as it shows once read
+    // again after our server refused the chat; its options leave the rows (SP-4, C12).
     Unshared unshared = 4;
   }
 
@@ -51,12 +48,6 @@ message AskResponse {
   message Options {
     // The options.
     repeated ReplyOption options = 1;
-  }
-
-  // MonthSpent is a Space whose month is used up.
-  message MonthSpent {
-    // When the Space's period ends and Ask answers again, as our server named it.
-    google.protobuf.Timestamp period_ends_at = 1;
   }
 
   // Unpaid is a Space with no AI.

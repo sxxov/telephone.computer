@@ -3,8 +3,6 @@
 
 package computer.telephone.core.client
 
-import java.time.Instant
-
 // AskRequest names the message to answer, where it is viewed, and the user's words.
 data class AskRequest(
     // The chat.
@@ -73,30 +71,6 @@ sealed interface AskResponse {
         }
     }
 
-    // MonthSpent is a Space whose month is used up.
-    data class MonthSpent(
-        // When the Space's period ends and Ask answers again, as our server named it.
-        val periodEndsAt: Instant,
-    ) : AskResponse {
-        companion object : ProtoCodec<AskResponse.MonthSpent> {
-            override fun read(r: ProtoReader): AskResponse.MonthSpent {
-                var periodEndsAt: Instant? = null
-                while (true) {
-                    val tag = r.next() ?: break
-                    when (tag ushr 3) {
-                        1 -> periodEndsAt = r.message(TimestampCodec)
-                        else -> r.skip(tag)
-                    }
-                }
-                return AskResponse.MonthSpent(periodEndsAt = required(periodEndsAt, "core.v1.AskResponse.MonthSpent.period_ends_at"))
-            }
-
-            override fun write(w: ProtoWriter, value: AskResponse.MonthSpent) {
-                w.message(1, value.periodEndsAt, TimestampCodec)
-            }
-        }
-    }
-
     // Unpaid is a Space with no AI.
     data object Unpaid : AskResponse
 
@@ -110,7 +84,6 @@ sealed interface AskResponse {
                 val tag = r.next() ?: break
                 when (tag ushr 3) {
                     1 -> value = r.message(AskResponse.Options)
-                    2 -> value = r.message(AskResponse.MonthSpent)
                     3 -> { r.skip(tag); value = AskResponse.Unpaid }
                     4 -> { r.skip(tag); value = AskResponse.Unshared }
                     else -> r.skip(tag)
@@ -122,7 +95,6 @@ sealed interface AskResponse {
         override fun write(w: ProtoWriter, value: AskResponse) {
             when (value) {
                 is AskResponse.Options -> w.message(1, value, AskResponse.Options)
-                is AskResponse.MonthSpent -> w.message(2, value, AskResponse.MonthSpent)
                 AskResponse.Unpaid -> w.empty(3)
                 AskResponse.Unshared -> w.empty(4)
             }
