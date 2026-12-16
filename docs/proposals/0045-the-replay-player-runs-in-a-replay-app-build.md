@@ -125,8 +125,8 @@ to `core/replay/player` is §5.2's layout. The rule binds what the new whole-cas
 - **A restart resumes.** It keeps the phone's store, the companion it linked, the replay's start time and the last
   line it served, in the directory it is given. A restart resumes after that line, at the same times, so nothing is
   served twice or dated anew, as the outcome's "restart without duplicating" needs. The test root is made per process
-  and never written: each process's whatsmeow trusts that process's root. It is not built yet: until it is, the
-  player answers a login from a device that this process's player neither saved nor linked as WhatsApp answers a
+  and never written: each process's whatsmeow trusts that process's root. The resume is not built yet: until it is,
+  the player answers a login from a device that this process's player neither saved nor linked as WhatsApp answers a
   device it removed (a login failure, reason 401, which whatsmeow reads as logged out), so a relaunch fails loudly.
 - **The journeys are one ordered pass over one install.** The saved position means the journeys run in the case's
   order on one install. A fresh install starts the case again.

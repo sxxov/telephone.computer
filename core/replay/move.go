@@ -7,12 +7,14 @@ import (
 	"go.mau.fi/whatsmeow/types"
 )
 
-// MoveTimes returns a copy of value, a recorded line's value, with every time the scrubber moved onto Epoch moved on
+// MoveTimes returns a copy of value, a recorded line's value, with the times the scrubber moved onto Epoch moved on
 // again, onto start: start plus the time's distance from Epoch. A replay serves a case as if its recording began at
 // start, so a served message is dated near now, not in 2100, and the case's intervals stay as recorded. Nothing else
 // in value changes: ids, sizes, counts and every other integer the scrubber kept stay, as it left them. An integer
 // moves only in a field the scrubber rebases by its name or path (isTimeField): a kept integer, such as a colour's
-// ARGB, may read as a time in the scrubbed years, and its value cannot say which it is.
+// ARGB, may read as a time in the scrubbed years, and its value cannot say which it is. So an integer the scrubber
+// rebased only because its value read as a real time, in a field named for none, stays in the scrubbed years; no
+// recorded case holds one.
 func MoveTimes(value any, start time.Time) any {
 	return valueWalk{leaf: timeMover{start: start}}.walkValue(value)
 }
@@ -57,8 +59,8 @@ func (m timeMover) moveUnix(n int64) (int64, bool) {
 	return n, false
 }
 
-// isScrubbedYear reports a time in the years a scrubbed time falls in, after every real one: the scrubber puts a time at
-// Epoch less its distance before the recording's start, at most the years since firstRealYear, so a recording made
+// isScrubbedYear reports a time in the years a scrubbed time falls in, after every real one: the scrubber puts a time
+// at Epoch less its distance before the recording's start, at most the years since firstRealYear, so a recording made
 // before 2049 puts every time after lastRealYear.
 func isScrubbedYear(at time.Time) bool {
 	year := at.UTC().Year()
