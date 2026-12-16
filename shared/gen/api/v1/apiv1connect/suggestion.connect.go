@@ -54,7 +54,8 @@ type SuggestionServiceClient interface {
 	// joins the run in flight or is answered from the options it made, so a retry is always safe.
 	Generate(context.Context, *v1.GenerateRequest) (*v1.GenerateResponse, error)
 	// Ask makes options for the message from the asker's own words (C104). Its options are never kept, never shared with
-	// the Space and never answered by Get: only the asker receives them. The server does not serve it yet.
+	// the Space and never answered by Get: only the asker receives them. A retry of the same words joins the answer in
+	// flight.
 	Ask(context.Context, *v1.AskRequest) (*v1.AskResponse, error)
 }
 
@@ -138,7 +139,8 @@ type SuggestionServiceHandler interface {
 	// joins the run in flight or is answered from the options it made, so a retry is always safe.
 	Generate(context.Context, *v1.GenerateRequest) (*v1.GenerateResponse, error)
 	// Ask makes options for the message from the asker's own words (C104). Its options are never kept, never shared with
-	// the Space and never answered by Get: only the asker receives them. The server does not serve it yet.
+	// the Space and never answered by Get: only the asker receives them. A retry of the same words joins the answer in
+	// flight.
 	Ask(context.Context, *v1.AskRequest) (*v1.AskResponse, error)
 }
 

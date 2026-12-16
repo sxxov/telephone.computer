@@ -28,7 +28,8 @@ type SuggestionServer interface {
 	// joins the run in flight or is answered from the options it made, so a retry is always safe.
 	Generate(ctx context.Context, req GenerateRequest) (GenerateResponse, error)
 	// Ask makes options for the message from the asker's own words (C104). Its options are never kept, never shared with
-	// the Space and never answered by Get: only the asker receives them. The server does not serve it yet.
+	// the Space and never answered by Get: only the asker receives them. A retry of the same words joins the answer in
+	// flight.
 	Ask(ctx context.Context, req AskRequest) (AskResponse, error)
 }
 
