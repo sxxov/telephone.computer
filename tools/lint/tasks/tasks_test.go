@@ -325,12 +325,8 @@ func checkGradleFilesLoosen(root string) ([]findings.Finding, error) {
 	var found []findings.Finding
 	for _, file := range files {
 		for i, line := range file.lines {
-			key := strings.TrimSpace(line)
-			if end := strings.IndexAny(key, "=: \t"); end >= 0 {
-				key = key[:end]
-			}
-			// A key, not a comment, which starts with # or !.
-			if file.properties && strings.HasSuffix(key, verificationProperty) && !strings.ContainsAny(key[:1], "#!") {
+			key, set := readPropertyKey(line)
+			if file.properties && set && strings.HasSuffix(key, verificationProperty) {
 				found = append(found, makeFindingAt(file.rel, i+1, "sets "+key+", which makes dependency verification lenient "+
 					"or off: leave it strict"))
 			}
@@ -343,6 +339,16 @@ func checkGradleFilesLoosen(root string) ([]findings.Finding, error) {
 		}
 	}
 	return found, nil
+}
+
+// readPropertyKey returns the key a gradle.properties line sets, and false for a line that sets none: a comment, which
+// starts with # or !, or a blank line.
+func readPropertyKey(line string) (string, bool) {
+	key := strings.TrimSpace(line)
+	if end := strings.IndexAny(key, "=: \t"); end >= 0 {
+		key = key[:end]
+	}
+	return key, key != "" && !strings.ContainsAny(key[:1], "#!")
 }
 
 // checkMetadataLoosens: the metadata's configuration is the reviewed one. Comments, blank lines and indentation change
