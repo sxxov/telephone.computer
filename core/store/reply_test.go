@@ -69,8 +69,9 @@ func seedReplies(q *coredb.Queries) error {
 		makePart("alice", 2000, "Or dinner?", "m2", "", ""))(q); err != nil {
 		return err
 	}
-	return KeepReplies(context.Background(), q, seedKey, "s", []string{"m1", "m2"},
+	_, err := KeepReplies(context.Background(), q, seedKey, "s", []string{"m1", "m2"},
 		[]*apiv1.FlaggedMessage{answerOptions("m1", sink.Sentinel), answerOptions("m2", sink.Sentinel)})
+	return err
 }
 
 // An edit of a message, its delete for everyone or for the user, and the user's own reply to it drop its options, and
@@ -151,7 +152,7 @@ func TestAChatsEraseLeavesNoFlagNoOptionAndNoneOfItsText(t *testing.T) {
 				if err := seedReplies(q); err != nil {
 					return err
 				}
-				if err := KeepReplies(t.Context(), q, seedKey, "s", []string{"m1"},
+				if _, err := KeepReplies(t.Context(), q, seedKey, "s", []string{"m1"},
 					[]*apiv1.FlaggedMessage{answerOptions("m1", long)}); err != nil {
 					return err
 				}
@@ -193,14 +194,15 @@ func TestGetsAnswerIsKeptForTheMessagesAskedAlone(t *testing.T) {
 			return err
 		}
 		for _, space := range []string{"s", "other"} {
-			if err := KeepReplies(t.Context(), q, seedKey, space, []string{"m2", "m3"},
+			if _, err := KeepReplies(t.Context(), q, seedKey, space, []string{"m2", "m3"},
 				[]*apiv1.FlaggedMessage{answerOptions("m2", "old"), answerOptions("m3", "old")}); err != nil {
 				return err
 			}
 		}
-		return KeepReplies(t.Context(), q, seedKey, "s", []string{"m1", "m2", "m3", "m4"}, []*apiv1.FlaggedMessage{
+		_, err := KeepReplies(t.Context(), q, seedKey, "s", []string{"m1", "m2", "m3", "m4"}, []*apiv1.FlaggedMessage{
 			answerOptions("m1", "new"), answerOptions("m2", ""), answerOptions("m5", "unasked"),
 		})
+		return err
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -234,9 +236,10 @@ func TestAnAnswerKeepsNoOptionsForAMessageGoneSinceItWasAsked(t *testing.T) {
 			SourceID: sql.NullString{String: "m2", Valid: true}}); err != nil {
 			return err
 		}
-		return KeepReplies(t.Context(), q, seedKey, "s", []string{"m1", "m2", "m3"}, []*apiv1.FlaggedMessage{
+		_, err := KeepReplies(t.Context(), q, seedKey, "s", []string{"m1", "m2", "m3"}, []*apiv1.FlaggedMessage{
 			answerOptions("m1", sink.Sentinel), answerOptions("m2", sink.Sentinel), answerOptions("m3", "Both!"),
 		})
+		return err
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -245,8 +248,38 @@ func TestAnAnswerKeepsNoOptionsForAMessageGoneSinceItWasAsked(t *testing.T) {
 	}
 }
 
+// A keep reports whether it dropped or replaced options the phone held, whose words its write would leave in the WAL:
+// an answer of none for held options, or different options in their place, does; a first answer, the same answer
+// again, or none where none is held does not.
+func TestAKeepReportsTheOptionsItDroppedOrReplaced(t *testing.T) {
+	t.Parallel()
+	s := coreSQLite.Open(t)
+	if err := s.Write(t.Context(), func(q *coredb.Queries) error {
+		var rowids []int64
+		return seedMessages(&rowids, makePart("alice", 1000, "Lunch?", "m1", "", ""))(q)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	for i, step := range []struct {
+		answer string
+		want   bool
+	}{{"Sure", false}, {"Sure", false}, {"Later", true}, {"", true}, {"", false}} {
+		if err := s.Write(t.Context(), func(q *coredb.Queries) error {
+			dropped, err := KeepReplies(t.Context(), q, seedKey, "s", []string{"m1"},
+				[]*apiv1.FlaggedMessage{answerOptions("m1", step.answer)})
+			if err == nil && dropped != step.want {
+				t.Errorf("keep %d (%q): reports dropping options: %t, want %t", i, step.answer, dropped, step.want)
+			}
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
 // A new state drops the options of each chat it no longer lists in the Space they were held for, and of each Space it
-// no longer lists; a Space it lists keeps its chats' options whether or not it is paid for.
+// no longer lists; a Space it lists keeps its chats' options whether or not it is paid for. The drop reports that it
+// dropped some, so its write erases, and a drop that finds nothing more to drop reports none.
 func TestAStateDropsTheOptionsOfWhatItNoLongerLists(t *testing.T) {
 	t.Parallel()
 	s := coreSQLite.Open(t)
@@ -256,7 +289,7 @@ func TestAStateDropsTheOptionsOfWhatItNoLongerLists(t *testing.T) {
 			return err
 		}
 		for _, space := range []string{"lapsed", "unassigned", "left"} {
-			if err := KeepReplies(t.Context(), q, seedKey, space, []string{"m1"},
+			if _, err := KeepReplies(t.Context(), q, seedKey, space, []string{"m1"},
 				[]*apiv1.FlaggedMessage{answerOptions("m1", sink.Sentinel)}); err != nil {
 				return err
 			}
@@ -270,17 +303,12 @@ func TestAStateDropsTheOptionsOfWhatItNoLongerLists(t *testing.T) {
 		{Id: "unassigned", Entitlement: &apiv1.Entitlement{}, Chats: []string{"another-chat"}},
 	}})
 	for i, want := range []bool{true, false} {
-		if err := s.Read(t.Context(), func(q *coredb.Queries) error {
-			holds, err := HoldsUnlistedReplyOptions(t.Context(), q, spaces)
-			if err == nil && holds != want {
-				t.Errorf("read %d: options the state no longer lists are held: %t, want %t", i, holds, want)
+		if err := s.Write(t.Context(), func(q *coredb.Queries) error {
+			dropped, err := DropUnlistedReplyOptions(t.Context(), q, spaces)
+			if err == nil && dropped != want {
+				t.Errorf("drop %d: reports dropping options: %t, want %t", i, dropped, want)
 			}
 			return err
-		}); err != nil {
-			t.Fatal(err)
-		}
-		if err := s.Write(t.Context(), func(q *coredb.Queries) error {
-			return DropUnlistedReplyOptions(t.Context(), q, spaces)
 		}); err != nil {
 			t.Fatal(err)
 		}

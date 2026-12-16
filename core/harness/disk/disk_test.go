@@ -44,9 +44,10 @@ func TestRepliesReadBackAsTheCoreKeptThem(t *testing.T) {
 				return err
 			}
 		}
-		return store.KeepReplies(t.Context(), q, "chat", "space", []string{"m1", "m2"}, []*apiv1.FlaggedMessage{
+		_, err = store.KeepReplies(t.Context(), q, "chat", "space", []string{"m1", "m2"}, []*apiv1.FlaggedMessage{
 			{Id: "m1", Options: []*apiv1.SuggestionOption{{Text: "yes"}, {Text: "no"}}}, {Id: "m2"},
 		})
+		return err
 	}); err != nil {
 		t.Fatal(err)
 	}

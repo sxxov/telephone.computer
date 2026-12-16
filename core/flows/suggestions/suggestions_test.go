@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"path/filepath"
 	"slices"
 	"testing"
 	"testing/synctest"
@@ -89,12 +90,12 @@ func (p *phone) queue(t *testing.T, kind bridgev2.RemoteEventType, evt func(simp
 	synctest.Wait()
 }
 
-// receive is the contact sending the message, whose text is the sentinel.
+// receive is the contact sending the message. Its text is not the sentinel, so the sentinel on disk is an option's.
 func (p *phone) receive(t *testing.T) {
 	p.queue(t, bridgev2.RemoteEventMessage, func(meta simplevent.EventMeta) bridgev2.RemoteEvent {
 		return &simplevent.PreConvertedMessage{EventMeta: meta, ID: message, Data: &bridgev2.ConvertedMessage{
 			Parts: []*bridgev2.ConvertedMessagePart{{Type: event.EventMessage,
-				Content: &event.MessageEventContent{MsgType: event.MsgText, Body: sink.Sentinel}}}}}
+				Content: &event.MessageEventContent{MsgType: event.MsgText, Body: "Lunch?"}}}}}
 	})
 }
 
@@ -159,6 +160,17 @@ func (p *phone) ring(t *testing.T) {
 func (p *phone) readReplies(t *testing.T) ([]string, []disk.HeldOptions) {
 	synctest.Wait()
 	return disk.ReadReplies(t, p.dir)
+}
+
+// holdsOptionWords reports whether core.sqlite or its WAL still holds an option's words: a drop that leaves them in a
+// WAL frame keeps them on disk past the unassign or invalidation that dropped them (C12).
+func (p *phone) holdsOptionWords(t *testing.T) bool {
+	synctest.Wait()
+	held, err := sink.FindSentinelInDatabase(filepath.Join(p.dir, "core.sqlite"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return held
 }
 
 // makeState is the user's state at version, holding spaces; it funds the chats of every paid one.
@@ -315,24 +327,30 @@ func TestEachChangeKeepsOrDropsTheHeldOption(t *testing.T) {
 		exchanges func(t *testing.T, etag string) []stub.Exchange
 		change    func(*phone, *testing.T)
 		want      []disk.HeldOptions
+		// revoked is a drop the server's change made, which may revoke access to the memories the option echoes, so
+		// no word of it may stay on disk; an edit only makes the option stale, as it does the message's own old text.
+		revoked bool
 	}{
 		"a doorbell whose Get answers none drops it": {
 			exchanges: func(t *testing.T, etag string) []stub.Exchange {
 				return []stub.Exchange{answerState(t, etag, nil), expectGet(t, answerOptions(""), 0)}
 			},
-			change: (*phone).ring,
+			change:  (*phone).ring,
+			revoked: true,
 		},
 		"a doorbell whose state unassigns the chat drops it": {
 			exchanges: func(t *testing.T, etag string) []stub.Exchange {
 				return []stub.Exchange{answerState(t, etag, makeState(2, unassigned))}
 			},
-			change: (*phone).ring,
+			change:  (*phone).ring,
+			revoked: true,
 		},
 		"a doorbell whose state no longer lists the Space drops it": {
 			exchanges: func(t *testing.T, etag string) []stub.Exchange {
 				return []stub.Exchange{answerState(t, etag, makeState(2))}
 			},
-			change: (*phone).ring,
+			change:  (*phone).ring,
+			revoked: true,
 		},
 		"a refused Get while the state still lists the chat keeps it": {
 			exchanges: func(t *testing.T, etag string) []stub.Exchange {
@@ -377,6 +395,9 @@ func TestEachChangeKeepsOrDropsTheHeldOption(t *testing.T) {
 				if !slices.Equal(flags, []string{message}) {
 					t.Errorf("the core holds the flags %v; want the message's, kept", flags)
 				}
+				if tc.revoked && p.holdsOptionWords(t) {
+					t.Error("core.sqlite or its WAL still holds the dropped option's words")
+				}
 			})
 		})
 	}
@@ -403,6 +424,41 @@ func TestAGetAnsweredAfterAnUnassignKeepsNothing(t *testing.T) {
 		close(release)
 		if flags, options := p.readReplies(t); len(options) != 0 {
 			t.Errorf("the core holds the options %v and flags %v after the unassign; want no options", options, flags)
+		}
+	})
+}
+
+// A Get answered while a doorbell's state read is in flight, a state that unassigns the chat, is kept, since the held
+// state still lists the chat; the state's write then drops it, and leaves no word of it on disk: whether the write
+// erases is decided by what it deletes, not by what a read before the Get's commit found.
+func TestAGetAnsweredDuringAnUnassignsReadLeavesNoWordOfIt(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		p := startPhone(t)
+		state := makeState(1, makePaidSpace())
+		p.server.Restart(stub.New(t, answerSignOut(t), answerState(t, "", state), answerUpload(t)))
+		p.receive(t)
+		p.enterForeground(t)
+		releaseGet, takenGet := make(chan struct{}), make(chan struct{})
+		releaseState, takenState := make(chan struct{}), make(chan struct{})
+		unassigned := makeState(2, &apiv1.Space{Id: space, Name: "Work", Entitlement: &apiv1.Entitlement{}})
+		p.server.Restart(stub.New(t,
+			stub.NotifyTaken(stub.HoldUntil(expectGet(t, answerOptions(option), 0), releaseGet), takenGet),
+			stub.NotifyTaken(stub.HoldUntil(answerState(t, deriveETag(t, state), unassigned), releaseState), takenState)))
+		p.open(t)
+		<-takenGet
+		p.ring(t)
+		<-takenState
+		close(releaseGet)
+		if _, options := p.readReplies(t); !matchHeld(options, held) {
+			t.Fatalf("while the state read is in flight the core holds the options %v; want the answer's", options)
+		}
+		close(releaseState)
+		if flags, options := p.readReplies(t); len(options) != 0 {
+			t.Errorf("the core holds the options %v and flags %v after the unassign; want no options", options, flags)
+		}
+		if p.holdsOptionWords(t) {
+			t.Error("core.sqlite or its WAL still holds the option's words after the unassign")
 		}
 	})
 }

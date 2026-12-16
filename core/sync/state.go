@@ -62,12 +62,13 @@ func encodeKeySet(keys []string) (string, error) {
 // one in core.sqlite, and returns the chats it assigns. A new state forgets, in the same write, the windows and the
 // plan of each chat it does not assign, so a chat unassigned, or whose Space is no longer paid for, uploads nothing
 // more; and drops the held options of each chat it no longer lists in their Space, and of each Space it no longer
-// lists, paid or not (store.DropUnlistedReplyOptions). Not Modified drops nothing, nor does a state that is absent. A state of another user's than the held one's forgets every window and plan: they are the last user's, and none
-// goes to the next user's account. Not Modified is always the held user's: the ETag digests the whole answer, the user
-// id among it, so no other user's answer matches it. Either answer holds for the max-age it names, from now, its
-// receipt. A read that fails assigns nothing, with the error, so no pass uploads on a state the server may have moved
-// past; signed out, the device forgets the state it holds with every window and plan (forgetSession). A state read in a
-// session that ends before its write is kept (endSession) keeps nothing, and fails with errSessionEnded.
+// lists, paid or not (store.DropUnlistedReplyOptions). Not Modified drops nothing, nor does a state that is absent. A
+// state of another user's than the held one's forgets every window and plan: they are the last user's, and none goes to
+// the next user's account. Not Modified is always the held user's: the ETag digests the whole answer, the user id among
+// it, so no other user's answer matches it. Either answer holds for the max-age it names, from now, its receipt. A read
+// that fails assigns nothing, with the error, so no pass uploads on a state the server may have moved past; signed out,
+// the device forgets the state it holds with every window and plan (forgetSession). A state read in a session that ends
+// before its write is kept (endSession) keeps nothing, and fails with errSessionEnded.
 func (s *Sync) RefreshState(ctx context.Context) (AssignedState, error) {
 	session := s.session.Load()
 	held, etag, err := s.readHeldState(ctx)
@@ -93,46 +94,44 @@ func (s *Sync) RefreshState(ctx context.Context) (AssignedState, error) {
 	// Before the first read the device holds no user's state, and nothing to forget.
 	another := held.GetUserId() != "" && state.GetUserId() != held.GetUserId()
 	spaces := store.NewSpaces(state)
-	dropping, err := s.holdsUnlistedReplyOptions(ctx, spaces)
-	if err != nil {
-		return AssignedState{}, err
-	}
 	// Another user's state replaces the last one's, whose Spaces' names are the last user's words, and a state that
 	// unlists a chat drops options that may echo other members' memories: either erases, as forget does, so the WAL
-	// keeps none of them.
-	write := s.store.Write
-	if another || dropping {
-		write = s.store.Erase
-	}
-	return a, write(ctx, func(q *coredb.Queries) error {
+	// keeps none of them. Whether it drops any is known only inside the write, which a Get's answer may have changed.
+	return a, s.store.WriteOrErase(ctx, func(q *coredb.Queries) (erased bool, err error) {
 		// endSession moves the session on before its forget, which this write commits before or reads after.
 		if s.session.Load() != session {
-			return errSessionEnded
+			return false, errSessionEnded
 		}
 		if another {
 			if err := forgetSessionWindows(ctx, q); err != nil {
-				return err
+				return false, err
 			}
 		}
 		if err := q.SetServerState(ctx, coredb.SetServerStateParams{Etag: tag, State: encoded}); err != nil {
-			return err
+			return false, err
 		}
-		if err := store.DropUnlistedReplyOptions(ctx, q, spaces); err != nil || a.funded.Every() || another {
-			return err
+		dropped, err := store.DropUnlistedReplyOptions(ctx, q, spaces)
+		if err != nil || a.funded.Every() || another {
+			return another || dropped, err
 		}
-		chats, err := a.funded.ListKeys(ctx, q)
-		if err != nil {
-			return err
-		}
-		keys, err := encodeKeySet(chats)
-		if err != nil {
-			return err
-		}
-		if err := q.ForgetUnassignedUploads(ctx, keys); err != nil {
-			return err
-		}
-		return q.ForgetUnassignedPlans(ctx, keys)
+		return dropped, forgetUnassignedWindows(ctx, q, a.funded)
 	})
+}
+
+// forgetUnassignedWindows forgets the windows and the plan of each chat funded does not assign.
+func forgetUnassignedWindows(ctx context.Context, q *coredb.Queries, funded store.Funded) error {
+	chats, err := funded.ListKeys(ctx, q)
+	if err != nil {
+		return err
+	}
+	keys, err := encodeKeySet(chats)
+	if err != nil {
+		return err
+	}
+	if err := q.ForgetUnassignedUploads(ctx, keys); err != nil {
+		return err
+	}
+	return q.ForgetUnassignedPlans(ctx, keys)
 }
 
 func (s *Sync) readHeldState(ctx context.Context) (state *apiv1.GetStateResponse, etag string, err error) {
@@ -144,12 +143,4 @@ func (s *Sync) readHeldState(ctx context.Context) (state *apiv1.GetStateResponse
 		state = &apiv1.GetStateResponse{}
 	}
 	return state, etag, err
-}
-
-func (s *Sync) holdsUnlistedReplyOptions(ctx context.Context, spaces store.Spaces) (held bool, err error) {
-	err = s.store.Read(ctx, func(q *coredb.Queries) (err error) {
-		held, err = store.HoldsUnlistedReplyOptions(ctx, q, spaces)
-		return err
-	})
-	return held, err
 }

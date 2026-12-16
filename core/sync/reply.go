@@ -74,11 +74,12 @@ func (s *Sync) RingReplies(ctx context.Context) error {
 // fetchReplies asks our server's SuggestionService.Get about the incoming messages w shows, for All's Space: the first
 // Space holding the chat that the held state shows paid for (store.Spaces.FindAllSpace). It asks nothing about a chat
 // no paid Space holds, so an unpaid Space, never paid or lapsed, is never asked about and keeps what the phone holds of
-// it (C153, BI-6). The answer is kept (store.KeepReplies) in a write that first checks the session it was asked in still
-// stands and the held state still lists the chat in that Space: a state read while the ask was in flight, which dropped
-// the Space's options of the chat, is never undone by an answer from before it (C12). A refusal of the chat
-// (PermissionDenied) reads the state again, which drops only what the new state no longer lists: the held state may be
-// behind the server's, and a refusal alone is no proof of an unassign. Any other failure keeps what the phone holds.
+// it (C153, BI-6). The answer is kept (store.KeepReplies) in a write, which erases when it drops or replaces held
+// options, that first checks the session it was asked in still stands and the held state still lists the chat in that
+// Space: a state read while the ask was in flight, which dropped the Space's options of the chat, is never undone by an
+// answer from before it (C12). A refusal of the chat (PermissionDenied) reads the state again, which drops only what
+// the new state no longer lists: the held state may be behind the server's, and a refusal alone is no proof of an
+// unassign. Any other failure keeps what the phone holds.
 func (s *Sync) fetchReplies(ctx context.Context, w *replyWindow) error {
 	session := s.session.Load()
 	held, _, err := s.readHeldState(ctx)
@@ -101,14 +102,14 @@ func (s *Sync) fetchReplies(ctx context.Context, w *replyWindow) error {
 	case err != nil:
 		return err
 	}
-	return s.store.Write(ctx, func(q *coredb.Queries) error {
+	return s.store.WriteOrErase(ctx, func(q *coredb.Queries) (bool, error) {
 		// endSession moves the session on before its forget, which this write commits before or reads after.
 		if s.session.Load() != session {
-			return errSessionEnded
+			return false, errSessionEnded
 		}
 		state, _, err := store.ReadHeldState(ctx, q)
 		if err != nil || !store.NewSpaces(state).HoldsChat(space.Key, w.chatKey) {
-			return err
+			return false, err
 		}
 		return store.KeepReplies(ctx, q, w.chatKey, space.Key, asked, answered)
 	})

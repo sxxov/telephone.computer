@@ -948,9 +948,13 @@ INSERT INTO reply_options (chat_id, message_id, space_id, options)
 VALUES (@chat_id, @message_id, @space_id, @options)
 ON CONFLICT (chat_id, message_id, space_id) DO UPDATE SET options = excluded.options;
 
--- DropReplyOptions drops a Space's options for one message of a chat.
--- name: DropReplyOptions :exec
+-- DropReplyOptions drops a Space's options for one message of a chat, and counts what it dropped.
+-- name: DropReplyOptions :execrows
 DELETE FROM reply_options WHERE chat_id = @chat_id AND message_id = @message_id AND space_id = @space_id;
+
+-- ReadReplyOptions reads a Space's options for one message of a chat.
+-- name: ReadReplyOptions :one
+SELECT options FROM reply_options WHERE chat_id = @chat_id AND message_id = @message_id AND space_id = @space_id;
 
 -- ListReplyOptionHolders lists each chat, by id and key, and Space that options are held for, each pair once.
 -- name: ListReplyOptionHolders :many

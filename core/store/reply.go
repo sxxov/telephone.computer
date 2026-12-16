@@ -1,6 +1,7 @@
 package store
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
 	"errors"
@@ -28,85 +29,96 @@ func KeepReplyFlags(ctx context.Context, q *coredb.Queries, chatID int64, ids []
 // message answered with none, or not answered, holds none for that Space from then on: the server no longer has any.
 // An answer for a message not asked is not kept, nor any for a chat the phone no longer holds. Nor are the options of
 // a message deleted since it was asked: its delete dropped what it held (reply_options_edit, reply_options_delete),
-// and no later ask names it, so options kept for it would hold their words past the delete.
+// and no later ask names it, so options kept for it would hold their words past the delete. It reports whether it
+// dropped or replaced options the phone held, whose words a write leaves in the WAL: the caller's write then erases
+// (Store.WriteOrErase), since an answer of none may follow an unassign of another member's chat (SP-4, C12).
 func KeepReplies(ctx context.Context, q *coredb.Queries, chatKey, spaceKey string, asked []string,
 	answered []*apiv1.FlaggedMessage,
-) error {
+) (dropped bool, err error) {
 	chatID, err := findChatID(ctx, q, chatKey)
 	if errors.Is(err, ErrNoChat) {
-		return nil
+		return false, nil
 	}
 	if err != nil {
-		return err
+		return false, err
 	}
 	for _, id := range asked {
 		i := slices.IndexFunc(answered, func(m *apiv1.FlaggedMessage) bool { return m.GetId() == id })
 		if i < 0 || len(answered[i].GetOptions()) == 0 {
-			if err := q.DropReplyOptions(ctx, coredb.DropReplyOptionsParams{ChatID: chatID, MessageID: id,
-				SpaceID: spaceKey}); err != nil {
-				return err
+			n, err := q.DropReplyOptions(ctx, coredb.DropReplyOptionsParams{ChatID: chatID, MessageID: id,
+				SpaceID: spaceKey})
+			if err != nil {
+				return false, err
 			}
+			dropped = dropped || n > 0
 		}
 		if i < 0 {
 			continue
 		}
 		if err := q.KeepReplyFlag(ctx, coredb.KeepReplyFlagParams{ChatID: chatID, MessageID: id}); err != nil {
-			return err
+			return false, err
 		}
 		if len(answered[i].GetOptions()) == 0 {
 			continue
 		}
-		shown, err := q.HoldsShownMessage(ctx, coredb.HoldsShownMessageParams{ChatID: chatID,
-			SourceID: sql.NullString{String: id, Valid: true}})
+		replaced, err := keepReplyOptions(ctx, q, chatID, spaceKey, answered[i])
 		if err != nil {
-			return err
+			return false, err
 		}
-		if !shown {
-			continue
-		}
-		options, err := proto.Marshal(answered[i])
-		if err != nil {
-			return err
-		}
-		if err := q.KeepReplyOptions(ctx, coredb.KeepReplyOptionsParams{ChatID: chatID, MessageID: id,
-			SpaceID: spaceKey, Options: options}); err != nil {
-			return err
-		}
+		dropped = dropped || replaced
 	}
-	return nil
+	return dropped, nil
 }
 
-// HoldsUnlistedReplyOptions reports whether options are held for a chat that spaces no longer lists in their Space,
-// so the caller knows DropUnlistedReplyOptions will delete content, and erases (Store.Erase) rather than writes.
-func HoldsUnlistedReplyOptions(ctx context.Context, q *coredb.Queries, spaces Spaces) (bool, error) {
-	unlisted, err := listUnlistedReplyOptions(ctx, q, spaces)
-	return len(unlisted) > 0, err
+// keepReplyOptions keeps a Space's options for a message the chat still holds undeleted, and reports whether they
+// replaced different options held for it.
+func keepReplyOptions(ctx context.Context, q *coredb.Queries, chatID int64, spaceKey string,
+	answered *apiv1.FlaggedMessage,
+) (replaced bool, err error) {
+	shown, err := q.HoldsShownMessage(ctx, coredb.HoldsShownMessageParams{ChatID: chatID,
+		SourceID: sql.NullString{String: answered.GetId(), Valid: true}})
+	if err != nil || !shown {
+		return false, err
+	}
+	options, err := proto.Marshal(answered)
+	if err != nil {
+		return false, err
+	}
+	held, err := q.ReadReplyOptions(ctx, coredb.ReadReplyOptionsParams{ChatID: chatID, MessageID: answered.GetId(),
+		SpaceID: spaceKey})
+	switch {
+	case errors.Is(err, sql.ErrNoRows):
+	case err != nil:
+		return false, err
+	case bytes.Equal(held, options):
+		return false, nil
+	default:
+		replaced = true
+	}
+	return replaced, q.KeepReplyOptions(ctx, coredb.KeepReplyOptionsParams{ChatID: chatID, MessageID: answered.GetId(),
+		SpaceID: spaceKey, Options: options})
 }
 
 // DropUnlistedReplyOptions drops every held option of a chat that spaces no longer lists in the Space it was held for,
 // and of every Space they no longer list: unassigning, leaving or being removed takes them off the phone (SP-4, C12).
-// Whether a Space is paid for plays no part: a lapsed Space keeps its suggestions (BI-6).
-func DropUnlistedReplyOptions(ctx context.Context, q *coredb.Queries, spaces Spaces) error {
-	unlisted, err := listUnlistedReplyOptions(ctx, q, spaces)
-	if err != nil {
-		return err
-	}
-	for _, held := range unlisted {
-		if err := q.DropChatReplyOptions(ctx, coredb.DropChatReplyOptionsParams{ChatID: held.ChatID,
-			SpaceID: held.SpaceID}); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
-func listUnlistedReplyOptions(ctx context.Context, q *coredb.Queries, spaces Spaces) (
-	[]coredb.ListReplyOptionHoldersRow, error,
-) {
+// Whether a Space is paid for plays no part: a lapsed Space keeps its suggestions (BI-6). It reports whether it dropped
+// any, so the caller's write erases (Store.WriteOrErase).
+func DropUnlistedReplyOptions(ctx context.Context, q *coredb.Queries, spaces Spaces) (dropped bool, err error) {
 	held, err := q.ListReplyOptionHolders(ctx)
-	return slices.DeleteFunc(held, func(h coredb.ListReplyOptionHoldersRow) bool {
-		return spaces.HoldsChat(h.SpaceID, h.ChatKey)
-	}), err
+	if err != nil {
+		return false, err
+	}
+	for _, h := range held {
+		if spaces.HoldsChat(h.SpaceID, h.ChatKey) {
+			continue
+		}
+		if err := q.DropChatReplyOptions(ctx, coredb.DropChatReplyOptionsParams{ChatID: h.ChatID,
+			SpaceID: h.SpaceID}); err != nil {
+			return false, err
+		}
+		dropped = true
+	}
+	return dropped, nil
 }
 
 // ListReplyTargets lists the network ids of the messages a reply could answer in the window of a chat's timeline that

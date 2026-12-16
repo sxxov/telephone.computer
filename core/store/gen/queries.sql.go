@@ -464,7 +464,7 @@ func (q *Queries) DropChatReplyOptions(ctx context.Context, arg DropChatReplyOpt
 	return err
 }
 
-const dropReplyOptions = `-- name: DropReplyOptions :exec
+const dropReplyOptions = `-- name: DropReplyOptions :execrows
 DELETE FROM reply_options WHERE chat_id = ?1 AND message_id = ?2 AND space_id = ?3
 `
 
@@ -474,10 +474,13 @@ type DropReplyOptionsParams struct {
 	SpaceID   string
 }
 
-// DropReplyOptions drops a Space's options for one message of a chat.
-func (q *Queries) DropReplyOptions(ctx context.Context, arg DropReplyOptionsParams) error {
-	_, err := q.db.ExecContext(ctx, dropReplyOptions, arg.ChatID, arg.MessageID, arg.SpaceID)
-	return err
+// DropReplyOptions drops a Space's options for one message of a chat, and counts what it dropped.
+func (q *Queries) DropReplyOptions(ctx context.Context, arg DropReplyOptionsParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, dropReplyOptions, arg.ChatID, arg.MessageID, arg.SpaceID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }
 
 const editMessage = `-- name: EditMessage :exec
@@ -3230,6 +3233,24 @@ func (q *Queries) ReadPerson(ctx context.Context, arg ReadPersonParams) (Person,
 		&i.DisplayName,
 	)
 	return i, err
+}
+
+const readReplyOptions = `-- name: ReadReplyOptions :one
+SELECT options FROM reply_options WHERE chat_id = ?1 AND message_id = ?2 AND space_id = ?3
+`
+
+type ReadReplyOptionsParams struct {
+	ChatID    int64
+	MessageID string
+	SpaceID   string
+}
+
+// ReadReplyOptions reads a Space's options for one message of a chat.
+func (q *Queries) ReadReplyOptions(ctx context.Context, arg ReadReplyOptionsParams) ([]byte, error) {
+	row := q.db.QueryRowContext(ctx, readReplyOptions, arg.ChatID, arg.MessageID, arg.SpaceID)
+	var options []byte
+	err := row.Scan(&options)
+	return options, err
 }
 
 const readSendPosition = `-- name: ReadSendPosition :one
