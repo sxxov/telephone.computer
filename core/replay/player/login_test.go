@@ -91,6 +91,11 @@ func TestALoginIsAwaitedOnlyOnceItsGreetingIsWritten(t *testing.T) {
 			t.Fatal(err)
 		}
 		synctest.Wait()
+		// The held write is <success> itself: the handshake is done and the login is not.
+		if !client.IsConnected() || client.IsLoggedIn() {
+			t.Errorf("at the held write the client is connected %t and logged in %t; want connected, not logged in",
+				client.IsConnected(), client.IsLoggedIn())
+		}
 		select {
 		case err := <-awaited:
 			t.Errorf("AwaitCompanion returned the login, %v, while its greeting was still unwritten", err)
@@ -143,6 +148,41 @@ func TestNoLoginIsAwaitedWhileTheNetworkIsAway(t *testing.T) {
 			t.Error("AwaitCompanion returned a login on the socket the network took away")
 		}
 		close(release)
+		client.Disconnect()
+	})
+}
+
+// While the network is away no socket is a login, though one is listed and open: recordReceipt and SetOffline mark
+// the network away before either closes a socket, and from that moment a replay serves nothing more.
+func TestNoLoginIsFoundWhileTheNetworkIsAway(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		server, err := New(Reporter{ReportError: t.Errorf, RegisterCleanup: t.Cleanup}, t.TempDir())
+		if err != nil {
+			t.Fatal(err)
+		}
+		client := linkDeviceOver(t, server, func(conn net.Conn) net.Conn { return conn })
+		if err := client.Connect(); err != nil {
+			t.Fatal(err)
+		}
+		companion := client.Store.GetJID()
+		login, err := server.AwaitCompanion(t.Context(), companion)
+		if err != nil {
+			t.Fatal(err)
+		}
+		synctest.Wait()
+		server.mu.Lock()
+		open := server.isLoginOpenLocked(login)
+		server.offline = true
+		found := server.findLoginLocked(companion)
+		server.offline = false
+		server.mu.Unlock()
+		if !open {
+			t.Fatal("the login was not open before the network went away")
+		}
+		if found != nil {
+			t.Error("findLoginLocked found a login while the network was away")
+		}
 		client.Disconnect()
 	})
 }
