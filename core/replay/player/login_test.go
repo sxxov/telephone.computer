@@ -2,14 +2,17 @@ package player
 
 import (
 	"context"
+	"errors"
 	"net"
 	"net/http"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"testing/synctest"
 
 	"go.mau.fi/whatsmeow"
 	"go.mau.fi/whatsmeow/types"
+	"go.mau.fi/whatsmeow/types/events"
 
 	"telephone.computer/shared/harness/sink"
 )
@@ -36,6 +39,29 @@ func (c *heldConn) Write(b []byte) (int, error) {
 		<-c.release
 	}
 	return c.Conn.Write(b)
+}
+
+// lostConn is the server's side of a pipe whose writes fail once lost is set, as a socket's do once its peer is gone.
+// Its close waits until release closes, so the session's read, and its listing, last until then.
+type lostConn struct {
+	net.Conn
+	lost    atomic.Bool
+	release <-chan struct{}
+}
+
+func (c *lostConn) Write(b []byte) (int, error) {
+	if c.lost.Load() {
+		return 0, &net.OpError{Op: "write", Net: "pipe", Err: errPeerClosed}
+	}
+	return c.Conn.Write(b)
+}
+
+func (c *lostConn) Close() error {
+	go func() {
+		<-c.release
+		_ = c.Conn.Close()
+	}()
+	return nil
 }
 
 // A companion's login is a login, which AwaitCompanion returns and a replay serves on, only once the player has
@@ -121,12 +147,57 @@ func TestNoLoginIsAwaitedWhileTheNetworkIsAway(t *testing.T) {
 	})
 }
 
+// A socket a write found closed is no login, though its session stays listed until its read fails: a replay that
+// served the line again on it would advance its ratchet, and keep another blob, for a companion that reads neither.
+func TestNoLoginIsAwaitedOnASocketAWriteFoundClosed(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		server, err := New(Reporter{ReportError: t.Errorf, RegisterCleanup: t.Cleanup}, t.TempDir())
+		if err != nil {
+			t.Fatal(err)
+		}
+		release := make(chan struct{})
+		var served *lostConn
+		client := linkDeviceOver(t, server, func(conn net.Conn) net.Conn {
+			served = &lostConn{Conn: conn, release: release}
+			return served
+		})
+		if err := client.Connect(); err != nil {
+			t.Fatal(err)
+		}
+		companion := client.Store.GetJID()
+		if _, err := server.AwaitCompanion(t.Context(), companion); err != nil {
+			t.Fatal(err)
+		}
+		synctest.Wait()
+		served.lost.Store(true)
+		receipt := &events.Receipt{MessageSource: types.MessageSource{Sender: companion}, MessageIDs: []string{"3EB0000000000001"}}
+		if err := server.ServeReceipt(companion, receipt); !errors.Is(err, ErrLoginClosed) {
+			t.Fatalf("serving on a socket whose write fails ended with %v; want %v", err, ErrLoginClosed)
+		}
+		ended, cancel := context.WithCancel(t.Context())
+		cancel()
+		if _, err := server.AwaitCompanion(ended, companion); err == nil {
+			t.Error("AwaitCompanion returned the login whose socket a write found closed")
+		}
+		close(release)
+		client.Disconnect()
+	})
+}
+
 // linkHeldDevice links a device whose sockets to server hold the server's writes from the from'th on until release
 // closes.
 func linkHeldDevice(t *testing.T, server *Server, from int, release <-chan struct{}) *whatsmeow.Client {
+	return linkDeviceOver(t, server, func(conn net.Conn) net.Conn {
+		return &heldConn{Conn: conn, from: from, release: release}
+	})
+}
+
+// linkDeviceOver links a device whose every socket to server is wrap of the server's side of a pipe.
+func linkDeviceOver(t *testing.T, server *Server, wrap func(net.Conn) net.Conn) *whatsmeow.Client {
 	dial := func(context.Context, string, string) (net.Conn, error) {
 		client, served := makePipe()
-		server.network.pending <- &heldConn{Conn: served, from: from, release: release}
+		server.network.pending <- wrap(served)
 		return client, nil
 	}
 	// As the network's own client does, it speaks plain HTTP under WhatsApp's wss URL.

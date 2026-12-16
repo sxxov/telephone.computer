@@ -6,6 +6,7 @@ import (
 	"encoding/binary"
 	"errors"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/coder/websocket"
@@ -216,6 +217,7 @@ type noiseTransport struct {
 	send, receive           cipher.AEAD
 	sendCount, receiveCount uint32
 	writeMu                 sync.Mutex
+	lost                    atomic.Bool // a write found the socket closed, before the session's read may have
 }
 
 func (transport *noiseTransport) read() (*waBinary.Node, error) {
@@ -244,7 +246,11 @@ func (transport *noiseTransport) write(node waBinary.Node) error {
 	}
 	sealed := transport.send.Seal(nil, makeNoiseIV(transport.sendCount), encoded, nil)
 	transport.sendCount++
-	return transport.frames.write(sealed)
+	err = transport.frames.write(sealed)
+	if err != nil {
+		transport.lost.Store(true)
+	}
+	return err
 }
 
 // makeNoiseIV is a frame's nonce, its counter big-endian at the end, a copy of whatsmeow's unexported
