@@ -1,7 +1,6 @@
-package player
+package player_test
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"reflect"
@@ -19,35 +18,14 @@ import (
 	"go.mau.fi/whatsmeow/types/events"
 	"google.golang.org/protobuf/proto"
 
-	"telephone.computer/core/harness/recordings"
-	"telephone.computer/core/replay"
+	"telephone.computer/core/harness/phone"
+	"telephone.computer/core/replay/player"
 	"telephone.computer/shared/harness/sink"
 )
-
-// user is the account every case's device is linked to.
-const user = "15550000001"
 
 // unread is how many dispatched events a watch holds before its case takes them: more than any case dispatches,
 // because a full channel would block whatsmeow's dispatch.
 const unread = 1024
-
-// startPlayer starts a player for t that reports to checked, its stores in t's temporary folder.
-func startPlayer(t *testing.T, checked *sink.T) *Server {
-	server, err := New(Reporter{ReportError: checked.Errorf, RegisterCleanup: checked.Cleanup}, t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	return server
-}
-
-// readRecordedCase returns the lines of the named WhatsApp case.
-func readRecordedCase(t *testing.T, name string) []replay.RecordingEntry {
-	entries, err := replay.ReadRecording(bytes.NewReader(recordings.ReadCase(t, "whatsapp", name)))
-	if err != nil {
-		t.Fatal(err)
-	}
-	return entries
-}
 
 // watchDispatched is every event client dispatches, in order, for a case to wait on.
 func watchDispatched(client *whatsmeow.Client) <-chan any {
@@ -73,7 +51,7 @@ func awaitNext[E any](seen <-chan any) E {
 func TestALinkedClientRunsWhatsmeowsOwnCodeAgainstThePlayer(t *testing.T) {
 	t.Parallel()
 	for name, test := range map[string]struct {
-		then     func(t *testing.T, server *Server, client *whatsmeow.Client, seen <-chan any)
+		then     func(t *testing.T, server *phone.Server, client *whatsmeow.Client, seen <-chan any)
 		reported []string // what the player's one report holds, or nil when it reports nothing
 	}{
 		"its media goes up and comes back":           {then: uploadAndDownloadMedia},
@@ -91,11 +69,8 @@ func TestALinkedClientRunsWhatsmeowsOwnCodeAgainstThePlayer(t *testing.T) {
 			t.Parallel()
 			synctest.Test(t, func(t *testing.T) {
 				checked := &sink.T{TB: t}
-				server := startPlayer(t, checked)
-				client, err := server.LinkDevice(user)
-				if err != nil {
-					t.Fatal(err)
-				}
+				server := phone.New(checked)
+				client := server.LinkDevice(user)
 				seen := watchDispatched(client)
 				if err := client.Connect(); err != nil {
 					t.Fatal(err)
@@ -120,7 +95,7 @@ func TestALinkedClientRunsWhatsmeowsOwnCodeAgainstThePlayer(t *testing.T) {
 
 // A client's media goes up to the media host and comes back, and one the host no longer keeps is gone, as WhatsApp
 // answers it.
-func uploadAndDownloadMedia(t *testing.T, server *Server, client *whatsmeow.Client, _ <-chan any) {
+func uploadAndDownloadMedia(t *testing.T, server *phone.Server, client *whatsmeow.Client, _ <-chan any) {
 	photo := []byte("a photo's bytes")
 	uploaded, err := client.Upload(t.Context(), photo, whatsmeow.MediaImage)
 	if err != nil {
@@ -139,7 +114,7 @@ func uploadAndDownloadMedia(t *testing.T, server *Server, client *whatsmeow.Clie
 
 // The account's phone keeps a recorded chunk of history on the media host, and whatsmeow downloads and opens it as it
 // does WhatsApp's, then deletes it, as it does once it has taken a chunk: the host has it no longer.
-func serveHistoryFromThePhonesBlob(t *testing.T, server *Server, client *whatsmeow.Client, _ <-chan any) {
+func serveHistoryFromThePhonesBlob(t *testing.T, server *phone.Server, client *whatsmeow.Client, _ <-chan any) {
 	chunk := readRecordedChunk(t, "pairing-history")
 	notice, err := server.KeepMediaHistory(chunk.Data, chunk.Notification)
 	if err != nil {
@@ -163,7 +138,7 @@ func serveHistoryFromThePhonesBlob(t *testing.T, server *Server, client *whatsme
 
 // A client's request to re-upload a blob the phone keeps, a server-error receipt sealed under the blob's media key,
 // reaches the player, which opens it as the phone does.
-func openTheReuploadRequest(t *testing.T, server *Server, client *whatsmeow.Client, _ <-chan any) {
+func openTheReuploadRequest(t *testing.T, server *phone.Server, client *whatsmeow.Client, _ <-chan any) {
 	chunk := readRecordedChunk(t, "pairing-history")
 	notice, err := server.KeepMediaHistory(chunk.Data, chunk.Notification)
 	if err != nil {
@@ -175,7 +150,7 @@ func openTheReuploadRequest(t *testing.T, server *Server, client *whatsmeow.Clie
 		t.Fatal(err)
 	}
 	synctest.Wait()
-	want := []ReceiptRetry{{ID: info.ID, To: own, RMRJID: own, StanzaID: info.ID}}
+	want := []player.ReceiptRetry{{ID: info.ID, To: own, RMRJID: own, StanzaID: info.ID}}
 	if got := server.ListReceiptRetries(); !slices.Equal(got, want) {
 		t.Errorf("the player took %+v; want %+v", got, want)
 	}
@@ -183,7 +158,7 @@ func openTheReuploadRequest(t *testing.T, server *Server, client *whatsmeow.Clie
 
 // A client's read of two messages, as whatsmeow's MarkRead sends it, reaches the player with both ids, the chat and, in
 // a group, whose messages they are; the player records it and answers nothing.
-func recordTheReads(t *testing.T, server *Server, client *whatsmeow.Client, _ <-chan any) {
+func recordTheReads(t *testing.T, server *phone.Server, client *whatsmeow.Client, _ <-chan any) {
 	at := time.Unix(1_700_000_000, 0)
 	contact := types.NewJID("15550001111", types.DefaultUserServer)
 	group := types.NewJID("120363000000000001", types.GroupServer)
@@ -196,7 +171,7 @@ func recordTheReads(t *testing.T, server *Server, client *whatsmeow.Client, _ <-
 		t.Fatal(err)
 	}
 	synctest.Wait()
-	want := []Read{
+	want := []player.Read{
 		{IDs: []types.MessageID{"A1", "A2"}, Chat: contact, At: at},
 		{IDs: []types.MessageID{"B1"}, Chat: group, Participant: member, At: at},
 	}
@@ -210,7 +185,7 @@ func recordTheReads(t *testing.T, server *Server, client *whatsmeow.Client, _ <-
 
 // The account's profile picture is not set, as WhatsApp answers for an account that set none, which the connector
 // takes for no avatar.
-func showNoProfilePicture(t *testing.T, _ *Server, client *whatsmeow.Client, _ <-chan any) {
+func showNoProfilePicture(t *testing.T, _ *phone.Server, client *whatsmeow.Client, _ <-chan any) {
 	own := client.Store.GetJID().ToNonAD()
 	if _, err := client.GetProfilePictureInfo(t.Context(), own, nil); !errors.Is(err, whatsmeow.ErrProfilePictureNotSet) {
 		t.Errorf("asking for the account's profile picture: %v; want it not set", err)
@@ -219,7 +194,7 @@ func showNoProfilePicture(t *testing.T, _ *Server, client *whatsmeow.Client, _ <
 
 // With WhatsApp's side of the network away, the open socket closes and the client says so; once the network is back,
 // the client reconnects on its own and logs in again.
-func reconnectOnceTheNetworkIsBack(t *testing.T, server *Server, client *whatsmeow.Client, seen <-chan any) {
+func reconnectOnceTheNetworkIsBack(t *testing.T, server *phone.Server, client *whatsmeow.Client, seen <-chan any) {
 	server.SetOffline(true)
 	awaitNext[*events.Disconnected](seen)
 	server.SetOffline(false)
@@ -231,7 +206,7 @@ func reconnectOnceTheNetworkIsBack(t *testing.T, server *Server, client *whatsme
 
 // A socket that stays open but goes silent, half-open, fails the client's keepalives one by one; the client gives it up
 // only once they have failed for whatsmeow.KeepAliveMaxFailTime, then reconnects and logs in again.
-func giveUpASilentSocketAndReconnect(t *testing.T, server *Server, client *whatsmeow.Client, seen <-chan any) {
+func giveUpASilentSocketAndReconnect(t *testing.T, server *phone.Server, client *whatsmeow.Client, seen <-chan any) {
 	server.Silence()
 	silent := time.Now()
 	var timeouts int
@@ -255,8 +230,8 @@ func giveUpASilentSocketAndReconnect(t *testing.T, server *Server, client *whats
 // A second socket, no whatsmeow client's, is dropped by its client without a close, as a lost connection drops one,
 // while the player waits for its handshake; the player closes it too, as the network goes away, before it has read the
 // drop.
-func dropTheSocket(t *testing.T, server *Server, _ *whatsmeow.Client, _ <-chan any) {
-	conn, _, err := websocket.Dial(t.Context(), socket.URL, &websocket.DialOptions{HTTPClient: server.client})
+func dropTheSocket(t *testing.T, server *phone.Server, _ *whatsmeow.Client, _ <-chan any) {
+	conn, _, err := websocket.Dial(t.Context(), socket.URL, &websocket.DialOptions{HTTPClient: server.MakeWebSettings().Compile()})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -268,9 +243,9 @@ func dropTheSocket(t *testing.T, server *Server, _ *whatsmeow.Client, _ <-chan a
 }
 
 // A second socket, no whatsmeow client's, sends a frame without WhatsApp's connection header.
-func breakTheProtocol(t *testing.T, server *Server, _ *whatsmeow.Client, _ <-chan any) {
+func breakTheProtocol(t *testing.T, server *phone.Server, _ *whatsmeow.Client, _ <-chan any) {
 	ctx := context.Background()
-	conn, _, err := websocket.Dial(ctx, socket.URL, &websocket.DialOptions{HTTPClient: server.client})
+	conn, _, err := websocket.Dial(ctx, socket.URL, &websocket.DialOptions{HTTPClient: server.MakeWebSettings().Compile()})
 	if err != nil {
 		t.Fatal(err)
 	}

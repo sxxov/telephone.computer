@@ -1,4 +1,4 @@
-package player
+package player_test
 
 import (
 	"fmt"
@@ -10,6 +10,8 @@ import (
 	"go.mau.fi/whatsmeow/types"
 	"go.mau.fi/whatsmeow/types/events"
 
+	"telephone.computer/core/harness/phone"
+	"telephone.computer/core/replay/player"
 	"telephone.computer/shared/harness/sink"
 )
 
@@ -19,11 +21,8 @@ func TestThePlayerRefusesPairingWithoutAHandset(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		checked := &sink.T{TB: t}
-		server := startPlayer(t, checked)
-		client, err := server.OpenUnlinkedDevice()
-		if err != nil {
-			t.Fatal(err)
-		}
+		server := phone.New(checked)
+		client := server.OpenUnlinkedDevice()
 		if err := client.Connect(); err != nil {
 			t.Error(err)
 		}
@@ -47,14 +46,9 @@ func TestAPlayerAnswersALoginFromADeviceItNeverLinkedAsLoggedOut(t *testing.T) {
 				t.Errorf("the player reported %q", reported)
 			}
 		}()
-		server := startPlayer(t, checked)
-		if _, err := server.AddPhone(user); err != nil {
-			t.Fatal(err)
-		}
-		client, err := server.OpenUnlinkedDevice()
-		if err != nil {
-			t.Fatal(err)
-		}
+		server := phone.New(checked)
+		server.AddPhone(user)
+		client := server.OpenUnlinkedDevice()
 		linked := types.NewADJID(user, types.WhatsAppDomain, 1)
 		client.Store.ID = &linked
 		seen := watchDispatched(client)
@@ -103,26 +97,20 @@ func TestACompanionPairsWithThePhoneByCode(t *testing.T) {
 						t.Errorf("the player reported %q", reported)
 					}
 				}()
-				server := startPlayer(t, checked)
+				server := phone.New(checked)
 				links := make([]struct {
-					handset *Phone
+					handset *player.Phone
 					client  *whatsmeow.Client
 					seen    <-chan any
 					code    string
 				}, len(test.accounts))
 				for i, number := range test.accounts {
-					handset, err := server.AddPhone(number)
-					if err != nil {
-						t.Fatal(err)
-					}
+					handset := server.AddPhone(number)
 					links[i].handset = handset
 				}
 				for i, number := range test.accounts {
 					link := &links[i]
-					client, err := server.OpenUnlinkedDevice()
-					if err != nil {
-						t.Fatal(err)
-					}
+					client := server.OpenUnlinkedDevice()
 					link.client = client
 					link.seen = watchDispatched(link.client)
 					if err := link.client.Connect(); err != nil {
@@ -200,20 +188,12 @@ func TestACompanionPairsWithThePhoneByQRCode(t *testing.T) {
 						t.Errorf("the player reported %q", reported)
 					}
 				}()
-				server := startPlayer(t, checked)
-				phone, err := server.AddPhone(user)
-				if err != nil {
-					t.Fatal(err)
-				}
+				server := phone.New(checked)
+				handset := server.AddPhone(user)
 				if test.anotherAccount {
-					if _, err := server.AddPhone(otherUser); err != nil {
-						t.Fatal(err)
-					}
+					server.AddPhone(otherUser)
 				}
-				client, err := server.OpenUnlinkedDevice()
-				if err != nil {
-					t.Fatal(err)
-				}
+				client := server.OpenUnlinkedDevice()
 				seen := watchDispatched(client)
 				if err := client.Connect(); err != nil {
 					t.Fatal(err)
@@ -221,13 +201,13 @@ func TestACompanionPairsWithThePhoneByQRCode(t *testing.T) {
 				shown := awaitNext[*events.QR](seen).Codes[0]
 				rotated := shown
 				if test.rotate {
-					if err := phone.RotatePairingQR(); err != nil {
+					if err := handset.RotatePairingQR(); err != nil {
 						t.Fatal(err)
 					}
 					rotation := awaitNext[*events.RotateADVSecret](seen)
 					rotated = strings.Replace(shown, rotation.OldSecret, rotation.NewSecret, 1)
 				}
-				if err := phone.ScanPairingQR(test.scanned(shown, rotated)); err != nil {
+				if err := handset.ScanPairingQR(test.scanned(shown, rotated)); err != nil {
 					t.Fatal(err)
 				}
 				if test.linked {

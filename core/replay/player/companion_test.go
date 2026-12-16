@@ -1,4 +1,4 @@
-package player
+package player_test
 
 import (
 	"testing"
@@ -7,6 +7,7 @@ import (
 	"go.mau.fi/whatsmeow/types"
 	"go.mau.fi/whatsmeow/types/events"
 
+	"telephone.computer/core/harness/phone"
 	"telephone.computer/shared/harness/sink"
 )
 
@@ -16,11 +17,8 @@ func TestACompanionThatLogsOutLeavesTheLinkedDevices(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		checked := &sink.T{TB: t}
-		server := startPlayer(t, checked)
-		client, err := server.LinkDeviceWithLID(user, types.JID{User: user + "0", Device: 1, Server: types.HiddenUserServer})
-		if err != nil {
-			t.Fatal(err)
-		}
+		server := phone.New(checked)
+		client := server.LinkDeviceWithLID(user, types.JID{User: user + "0", Device: 1, Server: types.HiddenUserServer})
 		seen := watchDispatched(client)
 		if err := client.Connect(); err != nil {
 			t.Fatal(err)

@@ -29,7 +29,10 @@ func TestTheSettingsReachThePlayersWebClientPage(t *testing.T) {
 			t.Parallel()
 			synctest.Test(t, func(t *testing.T) {
 				checked := &sink.T{TB: t}
-				server := startPlayer(t, checked)
+				server, err := New(Reporter{ReportError: checked.Errorf, RegisterCleanup: checked.Cleanup}, t.TempDir())
+				if err != nil {
+					t.Fatal(err)
+				}
 				server.SetOffline(test.offline)
 				version, err := whatsmeow.GetLatestVersion(t.Context(), server.MakeWebSettings().Compile())
 				switch {

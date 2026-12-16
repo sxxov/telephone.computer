@@ -1,4 +1,4 @@
-package player
+package player_test
 
 import (
 	"testing"
@@ -7,6 +7,7 @@ import (
 	"go.mau.fi/whatsmeow/types/events"
 	"google.golang.org/protobuf/proto"
 
+	"telephone.computer/core/harness/phone"
 	"telephone.computer/core/replay"
 	"telephone.computer/shared/harness/sink"
 )
@@ -25,11 +26,8 @@ func TestTheMediaHostServesRecordedHistoryChunks(t *testing.T) {
 			// Let it finish before TempDir removes the database's directory.
 			synctest.Wait()
 		}()
-		server := startPlayer(t, checked)
-		client, err := server.LinkDevice(user)
-		if err != nil {
-			t.Fatal(err)
-		}
+		server := phone.New(checked)
+		client := server.LinkDevice(user)
 		if err := client.Connect(); err != nil {
 			t.Fatal(err)
 		}
@@ -56,7 +54,7 @@ func TestTheMediaHostServesRecordedHistoryChunks(t *testing.T) {
 
 func readRecordedMediaChunks(t *testing.T, name string) []*events.HistorySync {
 	var chunks []*events.HistorySync
-	for _, entry := range readRecordedCase(t, name) {
+	for _, entry := range phone.ReadRecordedCase(t, name) {
 		if chunk, ok := entry.Decoded.(*events.HistorySync); ok {
 			chunks = append(chunks, chunk)
 		}
