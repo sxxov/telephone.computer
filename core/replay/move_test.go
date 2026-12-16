@@ -61,12 +61,12 @@ func TestMoveTimesMovesEachScrubbedTimeOntoTheStart(t *testing.T) {
 		t.Error("MoveTimes changed the value it was given")
 	}
 
-	message2 := &events.Message{Info: types.MessageInfo{ID: "3EB0", Timestamp: hourAfter}}
-	if got := MoveTimes(message2, start).(*events.Message).Info.Timestamp; !got.Equal(start.Add(time.Hour)) {
+	scrubbed := &events.Message{Info: types.MessageInfo{ID: "3EB0", Timestamp: hourAfter}}
+	if got := MoveTimes(scrubbed, start).(*events.Message).Info.Timestamp; !got.Equal(start.Add(time.Hour)) {
 		t.Errorf("a message's info is dated %s; want %s", got, start.Add(time.Hour))
 	}
-	real := &events.Message{Info: types.MessageInfo{Timestamp: start}}
-	if got := MoveTimes(real, start).(*events.Message).Info.Timestamp; !got.Equal(start) {
+	unscrubbed := &events.Message{Info: types.MessageInfo{Timestamp: start}}
+	if got := MoveTimes(unscrubbed, start).(*events.Message).Info.Timestamp; !got.Equal(start) {
 		t.Errorf("a time that is no scrubbed one moved to %s", got)
 	}
 }
