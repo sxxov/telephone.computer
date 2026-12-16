@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"go.mau.fi/whatsmeow/proto/waE2E"
+	"go.mau.fi/whatsmeow/proto/waSyncAction"
 	"go.mau.fi/whatsmeow/types"
 	"go.mau.fi/whatsmeow/types/events"
 	"google.golang.org/protobuf/proto"
@@ -361,7 +362,8 @@ func TestARecorderReportReadsAsCountsByField(t *testing.T) {
 // lost nothing. An observation lost at the end leaves no gap in the line
 // numbers; the report's count is its one trace. An integer rebased as a time
 // by its value alone is refused too, until timePaths names its field, as a
-// replay moves only the times a field names.
+// replay moves only the times a field names: once it does, the same report
+// and recording approve, with nothing recorded again.
 func TestApproveNeedsACleanRecorderReport(t *testing.T) {
 	t.Parallel()
 	for name, report := range map[string]map[string]int{
@@ -371,13 +373,16 @@ func TestApproveNeedsACleanRecorderReport(t *testing.T) {
 		"a time in an unnamed field": {
 			ReportFailuresKey: 0, "unnamed-time WAWebProtobufsHistorySync.Conversation.pinned": 1,
 		},
+		"a time timePaths now names": {
+			ReportFailuresKey: 0, "unnamed-time " + formatFieldPath(&waSyncAction.CustomerDataAction{}, "lastOrder"): 1,
+		},
 		"a clean report": cleanReport,
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			path := recordings.Stage(t, recordings.ReadCase(t, whatsApp, "app-send-audio"), report)
 			err := ApproveReview(path, ReviewApprover)
-			clean := name == "a clean report"
+			clean := name == "a clean report" || name == "a time timePaths now names"
 			if clean != (err == nil) || clean != (CheckReview(path) == nil) {
 				t.Errorf("Approve = %v; want a stamp only beside a clean report", err)
 			}

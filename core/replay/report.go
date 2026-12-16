@@ -16,7 +16,7 @@ const ReportFailuresKey = "recorder failures"
 // reportUnnamedTimeRule is the rule of a report entry that counts an integer the scrubber rebased only because its
 // value read as a real time, in a field no name or path names a time (isTimeField). MoveTimes moves only the times a
 // field names, so a replay would serve that one in the scrubbed years: the review refuses the recording until
-// timePaths lists the field.
+// timePaths lists the field, and then approves it as it is.
 const reportUnnamedTimeRule = "unnamed-time"
 
 // ReadReport reads the recorder's report of the recording at path
@@ -41,7 +41,8 @@ type ReportFindings struct {
 	Kept    map[string]int // strings kept verbatim: a token, a MIME type, an emoji
 	Sizes   map[string]int // integers of a time's magnitude kept as a file's size
 	Dropped map[string]int // values dropped: unknown fields, values past the depth bound
-	// UnnamedTimes are integers rebased as times by their value alone (reportUnnamedTimeRule).
+	// UnnamedTimes are integers rebased as times by their value alone (reportUnnamedTimeRule), in fields timePaths does
+	// not list yet.
 	UnnamedTimes map[string]int
 	Failures     int // observations the recorder lost (ReportFailuresKey)
 }
@@ -70,7 +71,10 @@ func ReviewReport(report map[string]int) ReportFindings {
 	for entry, count := range report {
 		rule, path, _ := strings.Cut(entry, " ")
 		if rule == reportUnnamedTimeRule {
-			findings.UnnamedTimes[path] += count
+			// A field timePaths has named since the recording is one MoveTimes moves: the recording is right as it is.
+			if !timePaths[path] {
+				findings.UnnamedTimes[path] += count
+			}
 			continue
 		}
 		switch treatment(rule) {

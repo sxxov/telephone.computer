@@ -301,7 +301,7 @@ func checkReport(path string) error {
 	}
 	if unnamed := ReviewReport(report).UnnamedTimes; len(unnamed) > 0 {
 		return fmt.Errorf("replay: the scrubber rebased integers in %s as times by their value alone; list each field "+
-			"in timePaths, so a replay moves it, and record the case again",
+			"in timePaths, so a replay moves it, and review the recording again",
 			strings.Join(slices.Sorted(maps.Keys(unnamed)), ", "))
 	}
 	return nil
