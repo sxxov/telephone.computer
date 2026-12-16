@@ -21,12 +21,12 @@ public struct ConversationScreen: View {
     }
 
     public var body: some View {
-        let days = dayCalendar
+        let clock = personCalendar
         return ConversationColumn {
             CollectionTimeline(feed: model.feed) { row in
                 // Only a row that opens a day draws its day, so the others format none.
-                let day = row.opensDay ? row.sentAt.formatDay(relativeTo: .now, in: days) : ""
-                TimelineCell(row, time: row.sentAt.formatted(timeStyle), day: day)
+                let day = row.opensDay ? row.sentAt.formatDay(relativeTo: .now, in: clock) : ""
+                TimelineCell(row, time: row.sentAt.formatTime(in: clock), day: day)
             }
         } reply: {
             EmptyView()
@@ -81,13 +81,9 @@ public struct ConversationScreen: View {
         }
     }
 
-    /// A message's time as the person's clock shows it, from the environment, so a snapshot can pin it.
-    private var timeStyle: Date.FormatStyle {
-        Date.FormatStyle(date: .omitted, time: .shortened, locale: locale, timeZone: timeZone)
-    }
-
-    /// The calendar a day is read in: the person's, in the zone and locale of the environment, as the time is.
-    private var dayCalendar: Calendar {
+    /// The calendar a message's time and day are read in: the person's, in the zone and locale of the environment, so
+    /// a snapshot can pin them.
+    private var personCalendar: Calendar {
         var calendar = calendar
         calendar.timeZone = timeZone
         calendar.locale = locale

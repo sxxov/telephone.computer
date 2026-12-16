@@ -1,6 +1,5 @@
 package computer.telephone.feature.conversation
 
-import android.text.format.DateFormat
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.PaddingValues
@@ -17,7 +16,6 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalContext
 import computer.telephone.core.client.CoreAPI
 import computer.telephone.core.client.MessageStatus
 import computer.telephone.core.client.ObserveTimelineRequest
@@ -27,6 +25,7 @@ import computer.telephone.design.system.TimelineCell
 import computer.telephone.design.system.Tokens
 import computer.telephone.design.system.formatDay
 import computer.telephone.design.system.glideToStart
+import computer.telephone.design.system.rememberTimeFormat
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChangedBy
@@ -35,7 +34,6 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import java.time.Instant
 import java.time.ZoneId
-import java.time.format.DateTimeFormatter
 
 // Nothing is emitted before the core's first snapshot, so the first frame is complete (RFC 6.4). Decoding and applying
 // run off the main thread, so a snapshot of thousands of rows costs no frame.
@@ -66,9 +64,9 @@ internal fun Timeline(
     val atNewest by remember(state) { derivedStateOf { !state.canScrollBackward } }
     val newest = rows.lastOrNull()
     val arrival by rememberUpdatedState(Arrival(newest?.key, atNewest || newest.isOwnSend(), rows.size))
-    val time = rememberTimeFormat()
     val locale = LocalConfiguration.current.locales[0]
     val zone = ZoneId.systemDefault()
+    val time = rememberTimeFormat(locale, zone)
     LaunchedEffect(state) {
         snapshotFlow { arrival }
             .distinctUntilChangedBy { it.key }
@@ -113,18 +111,3 @@ private data class Arrival(
 
 // isOwnSend: the row is a send from this device, written from the tap and not yet handed to the network.
 private fun TimelineRow?.isOwnSend() = this != null && fromMe && status == MessageStatus.PENDING
-
-// rememberTimeFormat is how a row's time reads: the hour and minute in the device's zone, in the locale's order, on the
-// 12- or 24-hour clock the device is set to, as the source app shows it.
-@Composable
-internal fun rememberTimeFormat(): DateTimeFormatter {
-    val locale = LocalConfiguration.current.locales[0]
-    val hours24 = DateFormat.is24HourFormat(LocalContext.current)
-    return remember(locale, hours24) {
-        val pattern = DateFormat.getBestDateTimePattern(locale, if (hours24) HOURS_24 else HOURS_12)
-        DateTimeFormatter.ofPattern(pattern, locale).withZone(ZoneId.systemDefault())
-    }
-}
-
-private const val HOURS_24 = "Hm"
-private const val HOURS_12 = "hm"
