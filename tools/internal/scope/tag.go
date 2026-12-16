@@ -10,16 +10,23 @@ import (
 	"golang.org/x/tools/go/analysis"
 )
 
-// RecorderTag is the build tag of the recorder build: the only build that may hold a recorder's tap, or anything that
-// imports core/replay outside it, so no release build records.
+// RecorderTag is the build tag of the recorder build: the only build that may hold a recorder's tap, and with the
+// replay build the only ones that may import core/replay outside it, so no release build records.
 const RecorderTag = "recorder"
+
+// ReplayTag is the build tag of the replay build: the apps' journey builds, whose core links a replay account to the
+// player of core/replay (RFC 9.2, step 6). With the recorder build it is the only one that may import core/replay
+// outside it, so no release build holds the player, its test root or a recording.
+const ReplayTag = "replay"
 
 // maxOtherTags bounds the other tags RequiresTag tries every combination of; a line with more is not provably tagged.
 const maxOtherTags = 16
 
-// RequiresTag reports whether file's //go:build line is false whenever tag is unset, whatever the other tags are: a
-// file that only a build with tag compiles. A file with no //go:build line requires no tag.
-func RequiresTag(file *ast.File, tag string) bool {
+// RequiresTag reports whether file's //go:build line is false whenever every one of tags is unset, whatever the other
+// tags are: a file that only a build with at least one of tags compiles. The line is evaluated once over the set, so
+// "recorder || replay" requires {recorder, replay}, and "replay || ios" does not, since a build with neither but ios
+// compiles it. A file with no //go:build line requires no tag.
+func RequiresTag(file *ast.File, tags ...string) bool {
 	var expr constraint.Expr
 	for _, group := range file.Comments {
 		if group.Pos() >= file.Package {
@@ -36,7 +43,7 @@ func RequiresTag(file *ast.File, tag string) bool {
 	if expr == nil {
 		return false
 	}
-	others := listOtherTags(expr, tag, nil)
+	others := listOtherTags(expr, tags, nil)
 	if len(others) > maxOtherTags {
 		return false
 	}
@@ -52,11 +59,11 @@ func RequiresTag(file *ast.File, tag string) bool {
 	return true
 }
 
-// HasRecorderTag reports whether file, of the pass's package, is the recorder's: a file of core/replay or a package
-// below it, or a file that only the recorder build compiles (RequiresTag), such as a network's tap. Only the recorder
-// may import core/replay outside tests, and it handles recorded values before they are scrubbed.
-func HasRecorderTag(pass *analysis.Pass, file *ast.File) bool {
-	return IsUnder(pass.Pkg.Path(), Replay) || RequiresTag(file, RecorderTag)
+// HasBuildTag reports whether file, of the pass's package, belongs to core/replay or to a build with one of tags: a
+// file of core/replay or a package below it, or a file that only a build with at least one of tags compiles
+// (RequiresTag), such as a network's tap under the recorder tag. Outside tests, only such files may import core/replay.
+func HasBuildTag(pass *analysis.Pass, file *ast.File, tags ...string) bool {
+	return IsUnder(pass.Pkg.Path(), Replay) || RequiresTag(file, tags...)
 }
 
 // ParseTagIgnored parses, with mode, each Go file of the pass's package that the build being checked leaves out
@@ -81,19 +88,19 @@ func ParseTagIgnored(pass *analysis.Pass, mode parser.Mode) ([]*ast.File, error)
 	return files, nil
 }
 
-// listOtherTags appends expr's tags other than tag to seen, once each.
-func listOtherTags(expr constraint.Expr, tag string, seen []string) []string {
+// listOtherTags appends expr's tags other than tags to seen, once each.
+func listOtherTags(expr constraint.Expr, tags []string, seen []string) []string {
 	switch expr := expr.(type) {
 	case *constraint.TagExpr:
-		if expr.Tag != tag && !slices.Contains(seen, expr.Tag) {
+		if !slices.Contains(tags, expr.Tag) && !slices.Contains(seen, expr.Tag) {
 			seen = append(seen, expr.Tag)
 		}
 	case *constraint.NotExpr:
-		seen = listOtherTags(expr.X, tag, seen)
+		seen = listOtherTags(expr.X, tags, seen)
 	case *constraint.AndExpr:
-		seen = listOtherTags(expr.Y, tag, listOtherTags(expr.X, tag, seen))
+		seen = listOtherTags(expr.Y, tags, listOtherTags(expr.X, tags, seen))
 	case *constraint.OrExpr:
-		seen = listOtherTags(expr.Y, tag, listOtherTags(expr.X, tag, seen))
+		seen = listOtherTags(expr.Y, tags, listOtherTags(expr.X, tags, seen))
 	}
 	return seen
 }

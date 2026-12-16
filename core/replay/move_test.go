@@ -1,0 +1,71 @@
+package replay
+
+import (
+	"testing"
+	"time"
+
+	"go.mau.fi/whatsmeow/proto/waHistorySync"
+	"go.mau.fi/whatsmeow/proto/waWeb"
+	"go.mau.fi/whatsmeow/types"
+	"go.mau.fi/whatsmeow/types/events"
+	"google.golang.org/protobuf/proto"
+)
+
+// A scrubbed time moves from Epoch onto the replay's start, keeping its distance from Epoch, whether a Go time, Unix
+// seconds or milliseconds, and whether before or after Epoch; an id, a count and a time that is no scrubbed one stay.
+func TestMoveTimesMovesEachScrubbedTimeOntoTheStart(t *testing.T) {
+	t.Parallel()
+	start := time.Date(2026, time.December, 16, 9, 0, 0, 0, time.UTC)
+	hourAfter, dayBefore := Epoch.Add(time.Hour), Epoch.Add(-24*time.Hour)
+	chunk := &waHistorySync.HistorySync{
+		SyncType:   waHistorySync.HistorySync_RECENT.Enum(),
+		ChunkOrder: proto.Uint32(3),
+		Conversations: []*waHistorySync.Conversation{{
+			ID:                    proto.String("120363000000000001@g.us"),
+			ConversationTimestamp: proto.Uint64(uint64(hourAfter.Unix())),
+			UnreadCount:           proto.Uint32(2),
+			Messages: []*waHistorySync.HistorySyncMsg{{
+				MsgOrderID: proto.Uint64(4102444800123),
+				Message: &waWeb.WebMessageInfo{
+					MessageTimestamp:    proto.Uint64(uint64(dayBefore.Unix())),
+					MessageC2STimestamp: proto.Uint64(uint64(hourAfter.UnixMilli())),
+				},
+			}},
+		}},
+	}
+	moved, ok := MoveTimes(chunk, start).(*waHistorySync.HistorySync)
+	if !ok {
+		t.Fatalf("MoveTimes returned a %T", moved)
+	}
+	conv := moved.GetConversations()[0]
+	message := conv.GetMessages()[0]
+	for _, check := range []struct {
+		name      string
+		got, want uint64
+	}{
+		{"a conversation's time, in seconds", conv.GetConversationTimestamp(), uint64(start.Add(time.Hour).Unix())},
+		{"a message's time, a day before Epoch", message.GetMessage().GetMessageTimestamp(),
+			uint64(start.Add(-24 * time.Hour).Unix())},
+		{"a time in milliseconds", message.GetMessage().GetMessageC2STimestamp(),
+			uint64(start.Add(time.Hour).UnixMilli())},
+		{"an id", message.GetMsgOrderID(), 4102444800123},
+		{"a count", uint64(conv.GetUnreadCount()), 2},
+		{"a chunk's order", uint64(moved.GetChunkOrder()), 3},
+	} {
+		if check.got != check.want {
+			t.Errorf("%s is %d; want %d", check.name, check.got, check.want)
+		}
+	}
+	if chunk.GetConversations()[0].GetConversationTimestamp() != uint64(hourAfter.Unix()) {
+		t.Error("MoveTimes changed the value it was given")
+	}
+
+	message2 := &events.Message{Info: types.MessageInfo{ID: "3EB0", Timestamp: hourAfter}}
+	if got := MoveTimes(message2, start).(*events.Message).Info.Timestamp; !got.Equal(start.Add(time.Hour)) {
+		t.Errorf("a message's info is dated %s; want %s", got, start.Add(time.Hour))
+	}
+	real := &events.Message{Info: types.MessageInfo{Timestamp: start}}
+	if got := MoveTimes(real, start).(*events.Message).Info.Timestamp; !got.Equal(start) {
+		t.Errorf("a time that is no scrubbed one moved to %s", got)
+	}
+}

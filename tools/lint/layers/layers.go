@@ -1,8 +1,9 @@
 // Package layers reports imports that cross the workspace's layers. In a go.work workspace every module can import
 // every other, so the layering is a rule: shared imports neither the core nor the server, the core and the server never
 // import each other, and nothing ships the tools or the evals, which run the server's model calls on their datasets.
-// The test harness is a layer too: only tests import it. So is the recorder: outside core/replay, only tests and files
-// that only the recorder build compiles import it, so no release build records. A package of ours in no module the
+// The test harness is a layer too: only tests import it. So is core/replay, the recorder and the player: outside it,
+// only tests and files that only the recorder or the replay build compiles import it, so no release build records or
+// holds the player. A package of ours in no module the
 // layers name, as a new go.work module would hold, is in no layer and no product rule's scope, so the product modules
 // may not import it: a new module comes by proposal, which places it. A file the build being checked leaves out
 // (another tag, another GOOS) has its imports read as syntax, so one run holds every build to these rules.
@@ -37,7 +38,8 @@ import (
 var Analyzer = scope.Confine(&analysis.Analyzer{
 	Name: "layers",
 	Doc: "reports imports across the workspace's layers: shared, then the core and the server, with tools beside; " +
-		"of a module in no layer; the test harness outside tests; core/replay outside tests and the recorder build; " +
+		"of a module in no layer; the test harness outside tests; core/replay outside tests and the recorder and " +
+		"replay builds; " +
 		"and Connect handlers or codecs made outside the " +
 		"generated server packages",
 	Run: run,
@@ -99,9 +101,11 @@ func checkImports(pass *analysis.Pass, file *ast.File, from int, test bool) {
 			pass.Reportf(spec.Pos(), "only tests may import %s: the harness decodes fixture files unchecked, so no "+
 				"product input may pass through it", path)
 		}
-		if !test && !harness && scope.IsUnder(path, scope.Replay) && !scope.HasRecorderTag(pass, file) {
-			pass.Reportf(spec.Pos(), "%s records: outside it, only a file that needs the %s build tag may import "+
-				"it, so no release build holds a recorder", path, scope.RecorderTag)
+		if !test && !harness && scope.IsUnder(path, scope.Replay) &&
+			!scope.HasBuildTag(pass, file, scope.RecorderTag, scope.ReplayTag) {
+			pass.Reportf(spec.Pos(), "%s records and replays: outside it, only a file that needs the %s or the %s "+
+				"build tag may import it, so no release build holds the recorder or the player", path,
+				scope.RecorderTag, scope.ReplayTag)
 		}
 	}
 }

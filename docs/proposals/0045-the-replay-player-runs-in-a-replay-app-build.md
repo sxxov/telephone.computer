@@ -274,3 +274,34 @@ saved position covers it. The scrubbed case is committed only with the security 
 Each commit is high-risk for custody (proposal 0043, rule 4). The security engineer reviews all three, and the test
 architect reviews commits 1 and 2. They are V3-09's replay-tag part, carried by the messenger outcome's builder. The
 case is O-9's, recorded after V2-107 lands.
+
+### Where commit 2 departs from the Ruling
+
+Messenger outcome builder, 2026-12-16. These are for the chief architect and the security engineer to accept or send
+back. Until then, none of them counts as a held line of this Ruling.
+
+- **The pair chooses a function, not `NewCore`.**
+  - `NewCore` and `Core` stay in `core/api/api.go`. `NewCore` calls `installReplay`, which is defined twice:
+    - `replay.go` (`//go:build replay`) installs the account and opens the keypad;
+    - `replay_other.go` (`//go:build !replay`) installs nothing and returns a close that does nothing.
+  - Two rules forbid the pair as ruled:
+    - The files rule needs every top-level name to carry its file's words, and neither `Core` nor `NewCore` carries
+      `replay`.
+    - The mounts rule counts each build's `NewPlatformHostServiceClient` call as a second mount of the service.
+  - `Core` gains a `closeReplay` field, so a test can close the player. In a release build it does nothing.
+  - Untagged code still has no setter, registry, `init` hook, environment read or runtime flag. The choice is made
+    when the bind compiles.
+- **The account reaches the core's data directory through its lifecycle.** `account.Install` wraps
+  `core.Services.Lifecycle`, an exported field, from replay-tagged code. So `Start` starts the player in
+  `<data directory>/replay` before the core's own `Start`, and no untagged code learns of it.
+- **A restart does not resume yet.** The account keeps no position. A second process starts the player anew, and its
+  phone does not know the companion the first process linked. The link journey runs in one process. The restart
+  line of the outcome needs the saved position this Ruling describes.
+- **The keypad takes no QR yet.** It answers `number` and takes `code X`. `ScanPairingQR` waits for a journey that
+  links by QR.
+- **The reporter logs to its own logger,** which writes to `io.Discard`, as the core's logger does in the apps
+  (`core.logOutput`). It does not write to the core's logger itself, which nothing outside `core` reaches. A protocol
+  break closes the socket, as the Ruling asks.
+- **The case's guard is the embed.** The binds test also fails on any file a release bind embeds from a `testdata`
+  folder, and it requires the replay bind to embed one. Without that check, a mis-tagged
+  `core/networks/whatsapp/replay.go` would ship the recording with no dependency on `core/replay`.

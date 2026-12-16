@@ -118,14 +118,19 @@ var Server = Configuration{
 // client's recording build sets. It alone compiles a network's recorder tap, so the checks read the taps through it.
 var Recorder = Configuration{Name: "recorder", Tags: []string{scope.RecorderTag}, Modules: []string{"core"}}
 
-// Configurations are the builds check:lint and check:analyzers load, so that every file a product builds is checked as
-// it is built: Host, Server and Recorder. A file no configuration builds is analysed by nothing, which check:analyzers
-// refuses.
-var Configurations = []Configuration{Host, Server, Recorder}
+// Replay is the replay build (RFC 9.2, step 6) over the core: the host's, with the replay tag, which only the apps'
+// journey builds set. It alone compiles the core that links a replay account to the player, so the checks read and
+// test that core through it.
+var Replay = Configuration{Name: "replay", Tags: []string{scope.ReplayTag}, Modules: []string{"core"}}
 
-// Tested are the builds check:test runs the tests of: those this machine runs, Host and Recorder. The server's Linux
-// build is tested as the host's.
-var Tested = []Configuration{Host, Recorder}
+// Configurations are the builds check:lint and check:analyzers load, so that every file a product builds is checked as
+// it is built: Host, Server, Recorder and Replay. A file no configuration builds is analysed by nothing, which
+// check:analyzers refuses.
+var Configurations = []Configuration{Host, Server, Recorder, Replay}
+
+// Tested are the builds check:test runs the tests of: those this machine runs, Host, Recorder and Replay. The server's
+// Linux build is tested as the host's.
+var Tested = []Configuration{Host, Recorder, Replay}
 
 // Select returns the paths among paths, module folders or package patterns such as ./server/..., that lie in c's
 // modules, in their order: all of them when c covers every module.

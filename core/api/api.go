@@ -2,6 +2,9 @@
 // Core.xcframework and core.aar, so every exported name here is a gomobile type: the Swift and Kotlin CoreTransport
 // adapters call Core.Call and Core.Subscribe, and the app answers PlatformHost.
 //
+// A replay build (proposal 0045), an app's journey build, puts the replay account under its core (replay.go); every
+// other build puts nothing there (replay_other.go). The bound API is the same in both, so the apps' code is too.
+//
 // A call is a procedure name, as the generated dispatcher spells it ("/core.v1.LifecycleService/Start"), and the
 // request's protobuf bytes. Every type comes from schema/core, so this package does not change when the API grows.
 //
@@ -29,7 +32,8 @@ import (
 // Core's methods, and Subscription's Cancel, are safe to call from any thread, concurrently: neither app confines them
 // to the main thread or orders them, beyond awaiting a lifecycle call's answer before making the next (RFC §5.6).
 type Core struct {
-	core *core.Core
+	core        *core.Core
+	closeReplay func()
 }
 
 // PlatformHost answers the core's calls to the app (RFC §5.5): the methods of schema/core's PlatformHostService, such
@@ -57,7 +61,17 @@ type Subscription struct {
 // NewCore creates the process's core, which calls host through the generated PlatformHostService client, our server
 // with no proxy (shared/direct), and WhatsApp as its network (proposal 0026).
 func NewCore(host PlatformHost) *Core {
-	return &Core{core: core.New(corev1.NewPlatformHostServiceClient(host.Call), direct.NewTransport(), whatsapp.New())}
+	network := whatsapp.New()
+	c := core.New(corev1.NewPlatformHostServiceClient(host.Call), direct.NewTransport(), network)
+	return &Core{core: c, closeReplay: installReplay(c, network)}
+}
+
+// close closes the core, then what installReplay installed, as a test does once it is done; the app keeps its core for
+// the process's life.
+func (c *Core) close() error {
+	err := c.core.Close()
+	c.closeReplay()
+	return err
 }
 
 // Call starts a unary method and returns at once. Its answer reaches sink.Receive, then sink.Finish(nil); a failure

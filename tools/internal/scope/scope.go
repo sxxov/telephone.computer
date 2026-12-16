@@ -161,7 +161,7 @@ var Boundaries = listPlacePackages("boundaries")
 // Networks is the import path of core/networks, a package per network (lint.yml's place networks).
 var Networks = readPlacePackage("networks")
 
-// Replay is the import path of core/replay, the recorder (lint.yml's place replay).
+// Replay is the import path of core/replay, the recorder and the player (lint.yml's place replay).
 var Replay = readPlacePackage("replay")
 
 // NetworkSpecific are the packages that may import a network's protocol library and decide by a network's name

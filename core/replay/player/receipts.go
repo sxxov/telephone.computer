@@ -105,3 +105,20 @@ func (s *Server) recordReceiptRetry(node *waBinary.Node) error {
 	s.retries = append(s.retries, retry)
 	return nil
 }
+
+// recordReceipt notes the messages a companion's receipt names: the one its id names, and each its list names.
+func (s *Server) recordReceipt(node *waBinary.Node) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if id, ok := node.Attrs["id"].(string); ok {
+		s.receipted[id] = true
+	}
+	if list, ok := node.GetOptionalChildByTag("list"); ok {
+		for _, item := range list.GetChildren() {
+			if id, ok := item.Attrs["id"].(string); ok {
+				s.receipted[id] = true
+			}
+		}
+	}
+	s.wakeAwaitsLocked()
+}

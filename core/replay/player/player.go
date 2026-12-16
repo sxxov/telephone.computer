@@ -110,8 +110,10 @@ type Server struct {
 	answers    []time.Time       // when the player says the next messages companions send were sent (AnswerSend)
 	prekeys    map[types.JID]int // how many prekeys each device has uploaded
 	uploads    int
-	visits     int // how many times a client fetched the web client's page
-	stores     int // how many device stores the player has opened in dir
+	visits     int                      // how many times a client fetched the web client's page
+	stores     int                      // how many device stores the player has opened in dir
+	receipted  map[types.MessageID]bool // the messages a companion has sent a receipt for
+	changed    chan struct{}            // closed, and made anew, when a companion logs in or sends a receipt
 	running    sync.WaitGroup
 }
 
@@ -144,7 +146,8 @@ func New(reporter Reporter, dir string) (*Server, error) {
 		chatPath: chat.Path, webHost: web.Host, sessions: map[*session]struct{}{},
 		companions: map[types.JID]*linkedCompanion{}, phones: map[types.JID]*Phone{}, files: map[string][]byte{},
 		gone: map[string]bool{}, mediaKeys: map[string][]byte{}, failing: map[string]int{},
-		fetches: map[string]int{}, prekeys: map[types.JID]int{}}
+		fetches: map[string]int{}, prekeys: map[types.JID]int{}, receipted: map[types.MessageID]bool{},
+		changed: make(chan struct{})}
 	s.network = servePipeNetwork(http.HandlerFunc(s.serveHTTP), reporter)
 	s.client = s.network.makeClient()
 	reporter.RegisterCleanup(func() {
@@ -263,6 +266,7 @@ func (s *Server) serveSession(open *session) error {
 	if companion := s.companions[jid]; companion != nil {
 		open.jid, open.transport = jid, transport
 		lid = companion.lid
+		s.wakeAwaitsLocked()
 	}
 	s.mu.Unlock()
 	pairing, err := s.greetPairing(transport, payload, lid)
@@ -319,6 +323,7 @@ func (s *Server) serveSession(open *session) error {
 				return err
 			}
 		case "receipt":
+			s.recordReceipt(node)
 			switch node.Attrs["type"] {
 			case "server-error":
 				if err := s.recordReceiptRetry(node); err != nil {

@@ -1,12 +1,13 @@
-// Package panics reports a panic in the recorder whose value is not a constant of a basic type. The recorder handles
-// recorded values before they are scrubbed, and a panic prints its value to the crash output, and on into whatever
-// keeps that, so a value made at run time could carry a recorded one out, as a security review found. A constant is
-// written in the code, so it can hold nothing recorded. Its type must be a basic one as well: the crash output prints a
-// value of a named type through its Error or String method, which can read run-time state. The recorder is every file
-// of core/replay and the packages below it, and every file that only the recorder build compiles, such as a network's
-// tap (scope.HasRecorderTag); tests are not.
+// Package panics reports a panic in the recorder or the player whose value is not a constant of a basic type. The
+// recorder handles recorded values before they are scrubbed, and the player, in a replay build, what a person types; a
+// panic prints its value to the crash output, and on into whatever keeps that, so a value made at run time could carry
+// a recorded or typed one out, as a security review found. A constant is written in the code, so it can hold nothing
+// recorded. Its type must be a basic one as well: the crash output prints a value of a named type through its Error or
+// String method, which can read run-time state. The rule holds every file of core/replay and the packages below it,
+// and every file that only the recorder or the replay build compiles, such as a network's tap (scope.HasBuildTag);
+// tests are not.
 //
-// Each file is type-checked in the build that compiles it: the checks load the recorder build too
+// Each file is type-checked in the build that compiles it: the checks load the recorder and the replay builds too
 // (workspace.Configurations).
 package panics
 
@@ -23,14 +24,14 @@ import (
 // Analyzer reports a call to panic, in the recorder, whose argument is not a constant of a basic type.
 var Analyzer = scope.Confine(&analysis.Analyzer{
 	Name: "panics",
-	Doc: "reports a panic in the recorder (core/replay and recorder-only files) whose value is not a constant of a " +
-		"basic type",
+	Doc: "reports a panic in the recorder and the player (core/replay, and files only the recorder or replay build " +
+		"compiles) whose value is not a constant of a basic type",
 	Run: run,
 })
 
 func run(pass *analysis.Pass) (any, error) {
 	for _, file := range pass.Files {
-		if !scope.IsCodeFile(pass, file) || !scope.HasRecorderTag(pass, file) {
+		if !scope.IsCodeFile(pass, file) || !scope.HasBuildTag(pass, file, scope.RecorderTag, scope.ReplayTag) {
 			continue
 		}
 		ast.Inspect(file, func(node ast.Node) bool {

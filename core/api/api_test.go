@@ -186,7 +186,7 @@ func TestASubscriptionEndsWithNoErrorWhenTheAppCancels(t *testing.T) {
 			t.Fatalf("Start's second event %+v (%t); want Done(nil)", e, ok)
 		}
 		t.Cleanup(func() {
-			if err := bound.core.Close(); err != nil {
+			if err := bound.close(); err != nil {
 				t.Error(err)
 			}
 		})
@@ -230,7 +230,7 @@ func TestTheAppsCoreOffersWhatsAppsLinkFlows(t *testing.T) {
 		t.Cleanup(func() {
 			// bridgev2's loops start in goroutines of their own; once each waits, Close can end them.
 			synctest.Wait()
-			if err := bound.core.Close(); err != nil {
+			if err := bound.close(); err != nil {
 				t.Error(err)
 			}
 		})

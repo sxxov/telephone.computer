@@ -15,6 +15,7 @@ backend
 backoff
 billing
 binaries
+binds
 boundary
 breaking
 bridge

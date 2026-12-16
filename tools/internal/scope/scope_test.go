@@ -221,6 +221,31 @@ func TestRequiresTag(t *testing.T) {
 	}
 }
 
+// A file requires a set of tags when no build with none of them compiles it: the line is evaluated once over the set,
+// not tag by tag, so a file either tag of the set compiles requires the set, and one a tag outside it compiles does not.
+func TestRequiresTagOfASet(t *testing.T) {
+	t.Parallel()
+	cases := map[string]bool{
+		"//go:build recorder || replay":            true,
+		"//go:build replay":                        true,
+		"//go:build recorder":                      true,
+		"//go:build (recorder || replay) && ios":   true,
+		"//go:build replay && !recorder":           true,
+		"//go:build replay || ios":                 false,
+		"//go:build !replay":                       false,
+		"//go:build recorder || replay || android": false,
+	}
+	for line, wantTagged := range cases {
+		file, err := parser.ParseFile(token.NewFileSet(), "f.go", line+"\n\npackage f\n", parser.ParseComments)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := scope.RequiresTag(file, scope.RecorderTag, scope.ReplayTag); got != wantTagged {
+			t.Errorf("RequiresTag(%q, recorder, replay) = %v; want %v", line, got, wantTagged)
+		}
+	}
+}
+
 // FindSink names a function of a sink's package or one inside it, and panic, print and println; no other function or
 // builtin.
 func TestSink(t *testing.T) {

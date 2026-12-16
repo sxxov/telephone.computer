@@ -36,13 +36,13 @@ func TestLayers(t *testing.T) {
 	)
 }
 
-// TestTheRecorderFixtureFindsTheSameInEitherBuild runs the analyzer on the recorder fixture module, in the builds with
-// and without the recorder tag, and holds its findings to the marks in every Go file of the fixture, those the loaded
-// build leaves out included: a file that needs the tag may import core/replay, and one a release build could also
-// compile may not, whichever build is type-checked.
-func TestTheRecorderFixtureFindsTheSameInEitherBuild(t *testing.T) {
+// TestTheRecorderFixtureFindsTheSameInEveryBuild runs the analyzer on the recorder fixture module, in the builds with
+// neither tag, the recorder tag and the replay tag, and holds its findings to the marks in every Go file of the
+// fixture, those the loaded build leaves out included: a file that needs the recorder or the replay tag may import
+// core/replay, and one a release build could also compile may not, whichever build is type-checked.
+func TestTheRecorderFixtureFindsTheSameInEveryBuild(t *testing.T) {
 	t.Parallel()
-	for _, tags := range []string{"", scope.RecorderTag} {
+	for _, tags := range []string{"", scope.RecorderTag, scope.ReplayTag} {
 		t.Run("tags="+tags, func(t *testing.T) {
 			t.Parallel()
 			dir := fixture.PrepareListed(t, filepath.Join("testdata", "recorder"))

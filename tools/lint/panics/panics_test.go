@@ -11,8 +11,9 @@ import (
 	"telephone.computer/tools/internal/scope"
 )
 
-// The fixture runs in the recorder build, which compiles every file the rule holds: core/replay's, held in every
-// build, and the tap only that build compiles. Its findings are held to the `// want` marks in every Go file of it: a
+// The fixture runs in a build with both the recorder and the replay tags, which compiles every file the rule holds:
+// core/replay's, held in every build, the tap only the recorder build compiles, and the account only the replay build
+// does; a file a build with neither but ios compiles is not held. Its findings are held to the `// want` marks in every Go file of it: a
 // constant of a basic type passes, whether written out, named, joined from constants or of an alias; a constant of a
 // named type with an Error method is found, as is a value made at run time, an error among them; a test's panic and a
 // panic in a file every build compiles are not the recorder's.
@@ -23,7 +24,7 @@ func TestPanics(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	findings, err := driver.Run(dir, driver.MakeFixtureEnv("-mod=mod", "-tags="+scope.RecorderTag),
+	findings, err := driver.Run(dir, driver.MakeFixtureEnv("-mod=mod", "-tags="+scope.RecorderTag+","+scope.ReplayTag),
 		[]*analysis.Analyzer{Analyzer}, "./...")
 	if err != nil {
 		t.Fatal(err)
