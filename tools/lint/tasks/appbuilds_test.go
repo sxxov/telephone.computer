@@ -15,16 +15,22 @@ import (
 )
 
 // serverReader is the tool that reads the server an app build's product carries (tools/cmd/product), as a command's word
-// names it, and devFlag its flag that allows this Mac's loopback, a dev build's alone.
+// names it; devFlag its flag that allows this Mac's loopback, a dev build's alone; and journeyFlag its flag that allows
+// the replay build's core, a journey's build's alone (proposal 0045).
 const (
 	serverReader = "/tools/cmd/product"
 	devFlag      = "dev"
+	journeyFlag  = "journey"
 )
 
-// readerFlags are the flags of tools/cmd/product a read may pass, each by its name: devFlag, and those that leave its
-// verdict and exit alone. Any other, -dry-run or -h (each exits 0 on a refused product) or a flag a later change adds,
+// journeyTasks are the tasks that build the apps for their journeys, over the replay build's core: the only tasks that
+// may pass journeyFlag.
+var journeyTasks = []string{"dev:ios-journey", "dev:android-journey"}
+
+// readerFlags are the flags of tools/cmd/product a read may pass, each by its name: devFlag, journeyFlag, and those that
+// leave its verdict and exit alone. Any other, -dry-run or -h (each exits 0 on a refused product) or a flag a later change adds,
 // makes the read one the lint refuses, so a renamed flag fails closed.
-var readerFlags = []string{devFlag, "verbose", "yes"}
+var readerFlags = []string{devFlag, journeyFlag, "verbose", "yes"}
 
 // buildConfigs is where the Android app's variants' generated BuildConfig.java lie, a folder each by variant, under the
 // package of the app's namespace (android/app/build.gradle.kts).
@@ -109,7 +115,7 @@ func parseAppSteps(words []string) ([]appStep, string) {
 			steps = append(steps, appStep{product: arg, reads: true})
 		case !slices.Contains(readerFlags, parseFlagName(arg)):
 			msgs = append(msgs, "passes "+arg+" to tools/cmd/product, which may then pass a product it refuses: pass "+
-				"it -dev, -verbose or -yes alone")
+				"it -dev, -journey, -verbose or -yes alone")
 		}
 	}
 	if len(msgs) == 0 {
@@ -340,12 +346,13 @@ func hasAppSteps(words []string) bool {
 	return len(steps) > 0
 }
 
-// passesDev is whether words, a command's, run tools/cmd/product with devFlag, each word read as parseAppSteps reads it.
-func passesDev(words []string) bool {
+// passesReaderFlag is whether words, a command's, run tools/cmd/product with the flag named name, each word read as
+// parseAppSteps reads it.
+func passesReaderFlag(words []string, name string) bool {
 	words = stripQuotes(words)
 	at := slices.IndexFunc(words, func(word string) bool { return strings.HasSuffix(word, serverReader) })
 	return at >= 0 && slices.ContainsFunc(words[at+1:], func(word string) bool {
-		return strings.HasPrefix(word, "-") && parseFlagName(word) == devFlag
+		return strings.HasPrefix(word, "-") && parseFlagName(word) == name
 	})
 }
 
@@ -403,7 +410,11 @@ func checkAppBuildsReadTheirServer(vars map[string]string, tasks map[string]mise
 			if msg != "" {
 				found = append(found, problem{name, msg})
 			}
-			if passesDev(words) && !strings.HasPrefix(name, "dev:") {
+			if passesReaderFlag(words, journeyFlag) && !slices.Contains(journeyTasks, name) {
+				found = append(found, problem{name, "passes -" + journeyFlag + " to tools/cmd/product: only a journey " +
+					"task, " + strings.Join(journeyTasks, " or ") + ", builds over the replay build's core"})
+			}
+			if passesReaderFlag(words, devFlag) && !strings.HasPrefix(name, "dev:") {
 				found = append(found, problem{name, "passes -" + devFlag + " to tools/cmd/product: only a dev:* task " +
 					"builds against this Mac's loopback"})
 			}

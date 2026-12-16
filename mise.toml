@@ -26,11 +26,13 @@ ANDROID_HOME = "{{ env.ANDROID_HOME | default(value=env.HOME ~ '/Library/Android
 ANDROID_NDK_VERSION = "27.1.12297006"
 # The lowest Android API level: gomobile binds the core for it, and it is Gradle's minSdk.
 ANDROID_MIN_SDK = "24"
-# SQLite's FTS5, which message and memory search use (shared/tokenizer), sits behind mattn/go-sqlite3's build tag.
+# SQLite's FTS5, which message and memory search use (shared/tokenizer), sits behind mattn/go-sqlite3's build tag. The
+# replay binds add the replay tag to GO_TAGS, since a second -tags replaces the first.
+GO_TAGS = "sqlite_fts5"
 # -trimpath has every build, `go run` and tests included, print a file as its import path, never where this machine
 # keeps it, under a user's home, as server/Dockerfile's build does: a traceback's frames carry the files to logs and
 # Sentry (shared/logging/traceback), and the core's binds take these flags too.
-GOFLAGS = "-tags=sqlite_fts5 -trimpath"
+GOFLAGS = "-tags={{env.GO_TAGS}} -trimpath"
 # The server an app build talks to: staging-v3. dev:ios and dev:android point it at the local server instead, which
 # dev:android reaches this Mac's loopback for through adb reverse. The core trusts the URL it is given (RFC 8.3), so
 # each task that builds an app reads the server the build carries with tools/cmd/product, which refuses all but this one,
@@ -55,6 +57,10 @@ TELEPHONE_GOOGLE_IOS_CLIENT_ID = ""
 TELEPHONE_GOOGLE_IOS_REDIRECT_SCHEME = ""
 # The port the local server (dev:server) listens on, on this Mac.
 DEV_SERVER_PORT = "8787"
+# The loopback port of the replay account's keypad (proposal 0045), where a journey asks the phone its number and types
+# the code the app shows: the replay binds give it to the core (-X) and the journey tasks to the journeys, so Swift and
+# Kotlin never spell it. It is the device's own loopback, the Simulator's being this Mac's.
+JOURNEY_KEYPAD_PORT = "8790"
 # The fake timeline stream the apps' jank harnesses play: build:fake-timeline writes it, and the Android benchmark
 # build (android/app/build.gradle.kts) and the iOS timeline benchmark (ios/Benchmark/project.yml) pack it.
 FAKE_TIMELINE = "{{config_root}}/.build/timeline/timeline.pb"
@@ -406,6 +412,23 @@ outputs = [".build/core/core.aar"]
 env = { ANDROID_NDK_HOME = "{{env.ANDROID_HOME}}/ndk/{{env.ANDROID_NDK_VERSION}}" }
 run = "touch .build/core/android.bind && PATH={{config_root}}/.build/core/bin:$PATH go run ./tools/cmd/heavy gomobile bind -target=android/arm64 -androidapi=$ANDROID_MIN_SDK -javapkg=computer.telephone.core $GOFLAGS -ldflags=-extldflags=-Wl,-z,max-page-size=16384 -o .build/core/core.aar ./core/api && touch -r .build/core/android.bind .build/core/core.aar"
 
+# The replay binds (proposal 0045) are the journeys' alone: the same package, with the replay tag, which links the
+# replay account in place of WhatsApp's servers, and the keypad's port. They write .build/core-replay and nothing else, so
+# no other build can link them; a journey build picks them by TELEPHONE_CORE=replay (CoreBinding's Package.swift) or
+# -Ptelephone.core=replay (core-binding's build.gradle.kts), which only the journey tasks give.
+[tasks."build:core:ios-replay"]
+description = "Bind the replay build's core, which links the replay account, into .build/core-replay/Core.xcframework, for the iOS journeys alone"
+extends = "bind"
+outputs = [".build/core-replay/Core.xcframework/Info.plist"]
+run = "mkdir -p .build/core-replay && touch .build/core-replay/ios.bind && PATH={{config_root}}/.build/core/bin:$PATH go run ./tools/cmd/heavy gomobile bind -target=ios/arm64,iossimulator/arm64 $GOFLAGS -tags=$GO_TAGS,replay -ldflags=-X=telephone.computer/core/api.keypadPort=$JOURNEY_KEYPAD_PORT -o .build/core-replay/Core.xcframework ./core/api && touch -r .build/core-replay/ios.bind .build/core-replay/Core.xcframework/Info.plist"
+
+[tasks."build:core:android-replay"]
+description = "Bind the replay build's core, which links the replay account, into .build/core-replay/core.aar, for the Android journeys alone"
+extends = "bind"
+outputs = [".build/core-replay/core.aar"]
+env = { ANDROID_NDK_HOME = "{{env.ANDROID_HOME}}/ndk/{{env.ANDROID_NDK_VERSION}}" }
+run = "mkdir -p .build/core-replay && touch .build/core-replay/android.bind && PATH={{config_root}}/.build/core/bin:$PATH go run ./tools/cmd/heavy gomobile bind -target=android/arm64 -androidapi=$ANDROID_MIN_SDK -javapkg=computer.telephone.core $GOFLAGS -tags=$GO_TAGS,replay \"-ldflags=-X=telephone.computer/core/api.keypadPort=$JOURNEY_KEYPAD_PORT -extldflags=-Wl,-z,max-page-size=16384\" -o .build/core-replay/core.aar ./core/api && touch -r .build/core-replay/android.bind .build/core-replay/core.aar"
+
 [tasks."test:core-binding:ios"]
 description = "Run ios/Packages/CoreBinding's tests on the iPhone 17 Simulator: the Go core through Core.xcframework"
 depends = ["build:core:ios"]
@@ -469,16 +492,18 @@ run = [
 ]
 
 # The app journeys (RFC 9.1, L6) sign in as dev against mise run dev:server, so their build is a dev task's, the one
-# kind that holds the dev sign-in key; the test task seeds the fake inbox into that fresh install and runs them. Neither
-# wipes an app that is there: the seed refuses a core.sqlite, so a device that opened the app needs it uninstalled
-# first. Each fails first when the local server does not answer.
+# kind that holds the dev sign-in key. Their build links the replay build's core (proposal 0045), whose replay account
+# LinkJourney links through its keypad, so its read passes -journey, which only these two tasks may (tools/lint/tasks).
+# The test task seeds the fake inbox into that fresh install and runs them. Neither wipes an app that is there: the seed
+# refuses a core.sqlite, so a device that opened the app needs it uninstalled first. Each fails first when the local
+# server does not answer.
 [tasks."dev:ios-journey"]
-description = "Build the iOS app and its journeys (ios/UITests) for the Simulator against mise run dev:server, read the server the app carries (tools/cmd/product -dev), and install it on the Simulator IOS_SIMULATOR_UDID names, unopened"
-depends = ["build:core:ios", "build:ios:project"]
+description = "Build the iOS app and its journeys (ios/UITests) for the Simulator over the replay build's core (build:core:ios-replay) against mise run dev:server, read the server and the core the app carries (tools/cmd/product -journey), and install it on the Simulator IOS_SIMULATOR_UDID names, unopened"
+depends = ["build:core:ios-replay", "build:ios:project"]
 env = { TELEPHONE_SERVER = "http://localhost:{{env.DEV_SERVER_PORT}}" }
 run = [
   "curl -fsS -o /dev/null http://localhost:$DEV_SERVER_PORT/healthz",
-  "rm -f {{vars.ios_journey_product}} .build/ios-journey/Build/Products/*.xctestrun && go run ./tools/cmd/seed key server/.dev/dev-sign-in-key && TELEPHONE_DEV_SIGN_IN_KEY=$(cat<server/.dev/dev-sign-in-key) go run ./tools/cmd/heavy xcodebuild build-for-testing -quiet -project ios/Telephone.xcodeproj -scheme Telephone -destination 'generic/platform=iOS Simulator' -derivedDataPath .build/ios-journey TELEPHONE_SERVER=$TELEPHONE_SERVER && go run ./tools/cmd/product -dev {{vars.ios_journey_product}}",
+  "rm -f {{vars.ios_journey_product}} .build/ios-journey/Build/Products/*.xctestrun && go run ./tools/cmd/seed key server/.dev/dev-sign-in-key && TELEPHONE_DEV_SIGN_IN_KEY=$(cat<server/.dev/dev-sign-in-key) TELEPHONE_CORE=replay go run ./tools/cmd/heavy xcodebuild build-for-testing -quiet -project ios/Telephone.xcodeproj -scheme Telephone -destination 'generic/platform=iOS Simulator' -derivedDataPath .build/ios-journey TELEPHONE_SERVER=$TELEPHONE_SERVER && go run ./tools/cmd/product -journey {{vars.ios_journey_product}}",
   "xcrun simctl bootstatus ${IOS_SIMULATOR_UDID:?the Simulator UDID} -b",
   "xcrun simctl install $IOS_SIMULATOR_UDID {{vars.ios_journey_app}}",
 ]
@@ -494,7 +519,7 @@ depends = ["dev:ios-journey"]
 run = [
   "container=\"$(xcrun simctl get_app_container ${IOS_SIMULATOR_UDID:?the Simulator UDID} {{vars.iphone_id}} data)\" && test ! -e \"$container/Library/Application Support/core/core.sqlite\" || { echo \"the app on $IOS_SIMULATOR_UDID holds a core this run did not make; uninstall it by hand to run here\" >&2; exit 1; }",
   "xcrun simctl uninstall $IOS_SIMULATOR_UDID {{vars.iphone_id}} && xcrun simctl install $IOS_SIMULATOR_UDID {{vars.ios_journey_app}} && xcrun simctl keychain $IOS_SIMULATOR_UDID reset",
-  "go run ./tools/cmd/heavy xcodebuild test-without-building -xctestrun .build/ios-journey/Build/Products/Telephone_iphonesimulator*.xctestrun -destination id=$IOS_SIMULATOR_UDID -only-testing:Journeys/LinkJourney",
+  "TEST_RUNNER_JOURNEY_KEYPAD_PORT=$JOURNEY_KEYPAD_PORT go run ./tools/cmd/heavy xcodebuild test-without-building -xctestrun .build/ios-journey/Build/Products/Telephone_iphonesimulator*.xctestrun -destination id=$IOS_SIMULATOR_UDID -only-testing:Journeys/LinkJourney",
   "xcrun simctl uninstall $IOS_SIMULATOR_UDID {{vars.iphone_id}} && xcrun simctl install $IOS_SIMULATOR_UDID {{vars.ios_journey_app}}",
   "mise run seed:ios-inbox",
   "go run ./tools/cmd/heavy xcodebuild test-without-building -xctestrun .build/ios-journey/Build/Products/Telephone_iphonesimulator*.xctestrun -destination id=$IOS_SIMULATOR_UDID -only-testing:Journeys -skip-testing:Journeys/LinkJourney",
@@ -502,12 +527,12 @@ run = [
 ]
 
 [tasks."dev:android-journey"]
-description = "Build the debug Android app and its journeys (android/journeys) against mise run dev:server, read the server the app carries (tools/cmd/product -dev), carry the server's port to the device ANDROID_SERIAL names and install the app there, unopened"
-depends = ["build:core:android"]
+description = "Build the debug Android app and its journeys (android/journeys) over the replay build's core (build:core:android-replay) against mise run dev:server, read the server and the core the app carries (tools/cmd/product -journey), carry the server's port to the device ANDROID_SERIAL names and install the app there, unopened"
+depends = ["build:core:android-replay"]
 env = { TELEPHONE_SERVER = "http://localhost:{{env.DEV_SERVER_PORT}}" }
 run = [
   "curl -fsS -o /dev/null http://localhost:$DEV_SERVER_PORT/healthz",
-  "rm -f {{vars.android_debug_product}} {{vars.android_debug_apk}} {{vars.android_journeys_apk}} && go run ./tools/cmd/seed key server/.dev/dev-sign-in-key && TELEPHONE_DEV_SIGN_IN_KEY=$(cat<server/.dev/dev-sign-in-key) go run ./tools/cmd/heavy gradle --no-daemon -p android :app:assembleDebug :journeys:assembleDebug && go run ./tools/cmd/product -dev {{vars.android_debug_product}} && adb -s ${ANDROID_SERIAL:?the device serial} reverse tcp:$DEV_SERVER_PORT tcp:$DEV_SERVER_PORT && adb -s $ANDROID_SERIAL install -r {{vars.android_debug_apk}}",
+  "rm -f {{vars.android_debug_product}} {{vars.android_debug_apk}} {{vars.android_journeys_apk}} && go run ./tools/cmd/seed key server/.dev/dev-sign-in-key && TELEPHONE_DEV_SIGN_IN_KEY=$(cat<server/.dev/dev-sign-in-key) go run ./tools/cmd/heavy gradle --no-daemon -p android -Ptelephone.core=replay :app:assembleDebug :journeys:assembleDebug && go run ./tools/cmd/product -journey {{vars.android_debug_product}} && adb -s ${ANDROID_SERIAL:?the device serial} reverse tcp:$DEV_SERVER_PORT tcp:$DEV_SERVER_PORT && adb -s $ANDROID_SERIAL install -r {{vars.android_debug_apk}}",
 ]
 
 # As on iOS: the link journey on a fresh install, every other journey on a fresh install holding the fake inbox. Clearing
@@ -520,7 +545,7 @@ depends = ["dev:android-journey"]
 run = [
   "test -n \"${ANDROID_SERIAL:?the device serial}\" && {{vars.android_no_core}}",
   "adb -s $ANDROID_SERIAL shell pm clear {{vars.android_debug_id}}",
-  "go run ./tools/cmd/journey -test {{vars.android_journeys_apk}} -id {{vars.android_journeys_id}} -app {{vars.android_debug_id}} -class {{vars.android_journeys_id}}.LinkJourney",
+  "go run ./tools/cmd/journey -test {{vars.android_journeys_apk}} -id {{vars.android_journeys_id}} -app {{vars.android_debug_id}} -class {{vars.android_journeys_id}}.LinkJourney -keypad-port $JOURNEY_KEYPAD_PORT",
   "adb -s $ANDROID_SERIAL shell pm clear {{vars.android_debug_id}}",
   "mise run seed:android-inbox",
   "go run ./tools/cmd/journey -test {{vars.android_journeys_apk}} -id {{vars.android_journeys_id}} -app {{vars.android_debug_id}} -not-class {{vars.android_journeys_id}}.LinkJourney",

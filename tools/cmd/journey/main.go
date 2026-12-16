@@ -3,10 +3,11 @@
 // report, since am exits 0 whatever its tests did. It passes the journeys the app's package, which their own build
 // cannot name. The test APK carries no server, so it needs no read (tools/cmd/product); the app's install is the dev
 // task's, after its read. -class runs one journey alone and -not-class all but one, so a task can give each journey
-// the install it starts from.
+// the install it starts from. -keypad-port passes the journeys the port of the replay account's keypad (proposal
+// 0045), where they ask the phone its number and type the code the app shows.
 //
-//	journey -test test.apk -id test-package -app app-package [-class journey] [-not-class journey] [-dry-run]
-//	        [-verbose] [-yes]
+//	journey -test test.apk -id test-package -app app-package [-class journey] [-not-class journey]
+//	        [-keypad-port port] [-dry-run] [-verbose] [-yes]
 //
 // It exits 1 when a journey fails or the run does not finish, and 2 when it cannot run.
 package main
@@ -36,6 +37,7 @@ func run(ctx context.Context, serial string, runner command.Runner, args []strin
 	flags.StringVar(&j.App, "app", "", "the app's package, which the journeys open")
 	flags.StringVar(&j.Class, "class", "", "one journey's class, the only one to run")
 	flags.StringVar(&j.NotClass, "not-class", "", "one journey's class, which the run leaves out")
+	flags.StringVar(&j.KeypadPort, "keypad-port", "", "the replay account's keypad port, which the journeys ask")
 	flags.BoolVar(&j.DryRun, "dry-run", false, "print each command it would run, and run none")
 	flags.BoolVar(&j.Verbose, "verbose", false, "print each command as it runs")
 	flags.Bool("yes", false, "accepted for the tools' common contract; this command never prompts")

@@ -128,6 +128,14 @@ run = "{{vars.fresh_debug}} && go run ./tools/cmd/heavy gradle --no-daemon -p an
 env = { TELEPHONE_SERVER = "http://localhost:{{env.DEV_SERVER_PORT}}" }
 run = "{{vars.fresh_debug}} && go run ./tools/cmd/heavy gradle -p android :app:assembleDebug && go run ./tools/cmd/product -dev android/app/build/generated/source/buildConfig/debug/computer/telephone/app/BuildConfig.java && {{vars.install_debug}}"
 
+[tasks."dev:android-journey"]
+env = { TELEPHONE_SERVER = "http://localhost:{{env.DEV_SERVER_PORT}}" }
+run = "{{vars.fresh_debug}} && go run ./tools/cmd/heavy gradle -p android -Ptelephone.core=replay :app:assembleDebug && go run ./tools/cmd/product -journey android/app/build/generated/source/buildConfig/debug/computer/telephone/app/BuildConfig.java && {{vars.install_debug}}"
+
+[tasks."dev:android-replay"] # want "passes -journey to tools/cmd/product: only a journey task, dev:ios-journey or dev:android-journey, builds over the replay build's core"
+env = { TELEPHONE_SERVER = "http://localhost:{{env.DEV_SERVER_PORT}}" }
+run = "{{vars.fresh_debug}} && go run ./tools/cmd/heavy gradle -p android -Ptelephone.core=replay :app:assembleDebug && go run ./tools/cmd/product -journey android/app/build/generated/source/buildConfig/debug/computer/telephone/app/BuildConfig.java && {{vars.install_debug}}"
+
 [tasks."test:jank"]
 run = "go run ./tools/cmd/heavy go run ./tools/cmd/jank -config android/app/build/generated/source/buildConfig/benchmark/computer/telephone/app/BuildConfig.java -app android/app/build/outputs/apk/benchmark/app-benchmark.apk -test android/benchmark/build/outputs/apk/benchmark/benchmark-benchmark.apk -id computer.telephone.benchmark -results android/benchmark/build/outputs/jank"
 
@@ -216,7 +224,7 @@ run = "{{vars.build_local}} -quiet"
 [tasks."dev:through-vars"] # want "sets TELEPHONE_SERVER on a run line, TELEPHONE_SERVER=http://192\.168\.1\.22:8787"
 run = "{{ vars.build_lan }}"
 
-[tasks."build:dry-run"] # want "passes -dry-run to tools/cmd/product, which may then pass a product it refuses: pass it -dev, -verbose or -yes alone"
+[tasks."build:dry-run"] # want "passes -dry-run to tools/cmd/product, which may then pass a product it refuses: pass it -dev, -journey, -verbose or -yes alone"
 run = "{{vars.fresh_debug}} && go run ./tools/cmd/heavy gradle -p android :app:assembleDebug && go run ./tools/cmd/product -dry-run android/app/build/generated/source/buildConfig/debug/computer/telephone/app/BuildConfig.java"
 
 [tasks."build:dry-run-set"] # want "passes --dry-run=true to tools/cmd/product, which may then pass a product it refuses"

@@ -93,6 +93,12 @@ func judgeServer(raw, ours string, dev bool) (why, refusal string) {
 	}
 }
 
+// isLoopbackURL reports whether raw is a URL, over http or https, to this machine's loopback.
+func isLoopbackURL(raw string) bool {
+	u, err := url.Parse(raw)
+	return err == nil && (u.Scheme == "http" || u.Scheme == "https") && isLoopback(u)
+}
+
 // isLoopback reports whether u's host is this machine's loopback, by name or by address.
 func isLoopback(u *url.URL) bool {
 	if u.Hostname() == "localhost" {

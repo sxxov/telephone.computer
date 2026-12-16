@@ -13,9 +13,11 @@ extension XCTestCase {
     }
 
     @MainActor
-    func expect(_ element: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
-        XCTAssertTrue(
-            element.waitForExistence(timeout: Self.screenWait), "\(element) never appeared", file: file, line: line)
+    func expect(
+        _ element: XCUIElement, within wait: TimeInterval = screenWait, file: StaticString = #filePath,
+        line: UInt = #line
+    ) {
+        XCTAssertTrue(element.waitForExistence(timeout: wait), "\(element) never appeared", file: file, line: line)
     }
 
     @MainActor

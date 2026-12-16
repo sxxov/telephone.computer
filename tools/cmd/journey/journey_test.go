@@ -90,6 +90,17 @@ func TestAClassRunsAloneOrIsLeftOut(t *testing.T) {
 	}
 }
 
+// A run given the replay account's keypad port hands it to the journeys, which ask the phone its number there.
+func TestTheKeypadPortReachesTheJourneys(t *testing.T) {
+	t.Parallel()
+	code, ran := runJourneys(t, serial, passed, "-test", test, "-id", id, "-app", app, "-keypad-port", "8790")
+	want := "adb -s " + serial + " shell am instrument -w -r -e app " + app + " -e keypadPort 8790 " + id +
+		"/androidx.test.runner.AndroidJUnitRunner"
+	if code != 0 || !slices.Contains(ran, want) {
+		t.Errorf("exit %d, ran %q; want 0 and %q", code, ran, want)
+	}
+}
+
 // A run is set up first, a device and both packages named, or it runs nothing.
 func TestARunNotSetUpRunsNothing(t *testing.T) {
 	t.Parallel()

@@ -20,6 +20,9 @@ type Journeys struct {
 	// Class is the one journey to run, and NotClass one to leave out, each by its class's full name; with neither, every
 	// journey runs.
 	Class, NotClass string
+	// KeypadPort is the loopback port of the replay account's keypad, which a replay build's core opens, or "" when the
+	// run gives the journeys none.
+	KeypadPort string
 	// DryRun prints each command and runs none; Verbose prints each command as it runs.
 	DryRun, Verbose bool
 	Runner          command.Runner
@@ -55,6 +58,9 @@ func (j Journeys) Run(ctx context.Context) int {
 	}
 	if j.NotClass != "" {
 		words = append(words, "-e", "notClass", j.NotClass)
+	}
+	if j.KeypadPort != "" {
+		words = append(words, "-e", "keypadPort", j.KeypadPort)
 	}
 	var report bytes.Buffer
 	ran := j.runADB(ctx, io.MultiWriter(j.Out, &report), append(words, component)...)

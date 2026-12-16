@@ -28,8 +28,11 @@ class JourneySteps {
         device.wait(Until.hasObject(By.pkg(app).depth(0)), WAIT_MS)
     }
 
-    fun find(selector: BySelector): UiObject2 =
-        checkNotNull(device.wait(Until.findObject(selector), WAIT_MS)) { "nothing on screen matches the selector" }
+    fun find(
+        selector: BySelector,
+        waitMs: Long = WAIT_MS,
+    ): UiObject2 =
+        checkNotNull(device.wait(Until.findObject(selector), waitMs)) { "nothing on screen matches the selector" }
 
     fun assertGone(selector: BySelector) =
         assertTrue("$selector is still on screen", device.wait(Until.gone(selector), WAIT_MS))
