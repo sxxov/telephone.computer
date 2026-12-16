@@ -138,23 +138,17 @@ public struct TimelineRow: ObservedRow {
     /// for a call, so the row's text is empty.
     public var call: CallStart?
     /// The replies the Space the chat is viewed in suggests to the message (SU-2, SU-6), set only on a message the server
-    /// flagged as needing a reply while those options are held or on their way. Unset on every other row, so a flagged
-    /// message whose options were refused or failed, that the user has answered, or whose Space has no AI, draws as a
-    /// plain bubble and never as a skeleton left standing. Options arriving update the row the list already holds, so
-    /// nothing jumps (CH-12).
-    public var reply: TimelineRow.Reply?
-    /// The newest reply the source links to the message among the rows the window read, whose sender_name is its
-    /// sender's: the group and the reply sheet draw it as a quote before the options (SU-1, SU-2). Set only beside reply,
-    /// and absent when the window holds no such reply.
-    public var realReply: MessageSummary?
-    /// The replies the Space the chat is viewed in suggests to the message (SU-2, SU-6), set only on a message the server
     /// flagged as needing a reply while those suggestions are held or on their way. Unset on every other row, so a
     /// flagged message whose suggestions were refused or failed, that the user has answered, or whose Space has no AI,
     /// draws as a plain bubble and never as a skeleton left standing. Suggestions arriving update the row the list
     /// already holds, so nothing jumps (CH-12).
     public var suggestions: TimelineRow.Suggestions?
+    /// The newest reply the source links to the message among the rows the window read, whose sender_name is its
+    /// sender's: the group and the reply sheet draw it as a quote before the options (SU-1, SU-2). Set only beside
+    /// suggestions, and absent when the window holds no such reply.
+    public var realReply: MessageSummary?
 
-    public init(key: String = "", senderName: String = "", fromMe: Bool = false, text: String = "", sentAt: Date, status: MessageStatus, quote: TimelineRow.Quote, reactions: [TimelineRow.Reaction] = [], edited: Bool = false, deleted: Bool = false, memory: MemoryMark, run: RunPosition, summary: MessageSummary, opensDay: Bool = false, kind: RowKind, call: CallStart? = nil, reply: TimelineRow.Reply? = nil, realReply: MessageSummary? = nil, suggestions: TimelineRow.Suggestions? = nil) {
+    public init(key: String = "", senderName: String = "", fromMe: Bool = false, text: String = "", sentAt: Date, status: MessageStatus, quote: TimelineRow.Quote, reactions: [TimelineRow.Reaction] = [], edited: Bool = false, deleted: Bool = false, memory: MemoryMark, run: RunPosition, summary: MessageSummary, opensDay: Bool = false, kind: RowKind, call: CallStart? = nil, suggestions: TimelineRow.Suggestions? = nil, realReply: MessageSummary? = nil) {
         self.key = key
         self.senderName = senderName
         self.fromMe = fromMe
@@ -171,9 +165,8 @@ public struct TimelineRow: ObservedRow {
         self.opensDay = opensDay
         self.kind = kind
         self.call = call
-        self.reply = reply
-        self.realReply = realReply
         self.suggestions = suggestions
+        self.realReply = realReply
     }
 
     /// Quote is the message a reply quotes, or that the message shows no quote.
@@ -192,24 +185,6 @@ public struct TimelineRow: ObservedRow {
 
             public init(summary: MessageSummary) {
                 self.summary = summary
-            }
-        }
-    }
-
-    /// Reply is a flagged message's options in one Space, or that they are still arriving.
-    public enum Reply: Hashable, Sendable {
-        /// Arriving says the options are being made, or are due: the rows are skeletons at their final size.
-        case arriving
-        /// Ready holds the options, best first.
-        case ready(Ready)
-
-        /// Ready holds the options, best first.
-        public struct Ready: Hashable, Sendable {
-            /// The options.
-            public var options: [ReplyOption]
-
-            public init(options: [ReplyOption] = []) {
-                self.options = options
             }
         }
     }
@@ -330,9 +305,8 @@ extension TimelineRow: ProtoMessage {
         var opensDay: Bool = false
         var kind: RowKind? = nil
         var call: CallStart? = nil
-        var reply: TimelineRow.Reply? = nil
-        var realReply: MessageSummary? = nil
         var suggestions: TimelineRow.Suggestions? = nil
+        var realReply: MessageSummary? = nil
         while let tag = try r.next() {
             switch tag.field {
             case 1: key = try r.string()
@@ -351,13 +325,12 @@ extension TimelineRow: ProtoMessage {
             case 14: opensDay = try r.bool()
             case 15: kind = try r.enumValue(RowKind.self)
             case 16: call = try r.message(CallStart.self)
-            case 17: reply = try r.message(TimelineRow.Reply.self)
+            case 17: suggestions = try r.message(TimelineRow.Suggestions.self)
             case 18: realReply = try r.message(MessageSummary.self)
-            case 19: suggestions = try r.message(TimelineRow.Suggestions.self)
             default: try r.skip(tag.wire)
             }
         }
-        self.init(key: key, senderName: senderName, fromMe: fromMe, text: text, sentAt: try required(sentAt, "core.v1.TimelineRow.sent_at"), status: try required(status, "core.v1.TimelineRow.status"), quote: try required(quote, "core.v1.TimelineRow.quote"), reactions: reactions, edited: edited, deleted: deleted, memory: try required(memory, "core.v1.TimelineRow.memory"), run: try required(run, "core.v1.TimelineRow.run"), summary: try required(summary, "core.v1.TimelineRow.summary"), opensDay: opensDay, kind: try required(kind, "core.v1.TimelineRow.kind"), call: call, reply: reply, realReply: realReply, suggestions: suggestions)
+        self.init(key: key, senderName: senderName, fromMe: fromMe, text: text, sentAt: try required(sentAt, "core.v1.TimelineRow.sent_at"), status: try required(status, "core.v1.TimelineRow.status"), quote: try required(quote, "core.v1.TimelineRow.quote"), reactions: reactions, edited: edited, deleted: deleted, memory: try required(memory, "core.v1.TimelineRow.memory"), run: try required(run, "core.v1.TimelineRow.run"), summary: try required(summary, "core.v1.TimelineRow.summary"), opensDay: opensDay, kind: try required(kind, "core.v1.TimelineRow.kind"), call: call, suggestions: suggestions, realReply: realReply)
     }
 
     func write(to w: inout ProtoWriter) {
@@ -377,15 +350,14 @@ extension TimelineRow: ProtoMessage {
         w.bool(14, opensDay)
         w.enumValue(15, kind)
         if let v = call { w.message(16, v) }
-        if let v = reply { w.message(17, v) }
+        if let v = suggestions { w.message(17, v) }
         if let v = realReply { w.message(18, v) }
-        if let v = suggestions { w.message(19, v) }
     }
 }
 
 extension TimelineRow: Redacting {
     public var customMirror: Mirror {
-        Mirror(self, children: ["key": Redacted(), "senderName": Redacted(), "fromMe": fromMe, "text": Redacted(), "sentAt": sentAt, "status": status, "quote": quote, "reactions": reactions, "edited": edited, "deleted": deleted, "memory": memory, "run": run, "summary": summary, "opensDay": opensDay, "kind": kind, "call": call as Any, "reply": reply as Any, "realReply": realReply as Any, "suggestions": suggestions as Any], displayStyle: .struct)
+        Mirror(self, children: ["key": Redacted(), "senderName": Redacted(), "fromMe": fromMe, "text": Redacted(), "sentAt": sentAt, "status": status, "quote": quote, "reactions": reactions, "edited": edited, "deleted": deleted, "memory": memory, "run": run, "summary": summary, "opensDay": opensDay, "kind": kind, "call": call as Any, "suggestions": suggestions as Any, "realReply": realReply as Any], displayStyle: .struct)
     }
 }
 
@@ -424,44 +396,6 @@ extension TimelineRow.Quote.Message: ProtoMessage {
 
     func write(to w: inout ProtoWriter) {
         w.message(1, summary)
-    }
-}
-
-extension TimelineRow.Reply: ProtoMessage {
-    init(proto r: inout ProtoReader) throws {
-        var value: Self? = nil
-        while let tag = try r.next() {
-            switch tag.field {
-            case 1: try r.skip(tag.wire); value = .arriving
-            case 2: value = .ready(try r.message(TimelineRow.Reply.Ready.self))
-            default: try r.skip(tag.wire)
-            }
-        }
-        self = try required(value, "core.v1.TimelineRow.Reply.options")
-    }
-
-    func write(to w: inout ProtoWriter) {
-        switch self {
-        case .arriving: w.empty(1)
-        case .ready(let v): w.message(2, v)
-        }
-    }
-}
-
-extension TimelineRow.Reply.Ready: ProtoMessage {
-    init(proto r: inout ProtoReader) throws {
-        var options: [ReplyOption] = []
-        while let tag = try r.next() {
-            switch tag.field {
-            case 1: options.append(try r.message(ReplyOption.self))
-            default: try r.skip(tag.wire)
-            }
-        }
-        self.init(options: options)
-    }
-
-    func write(to w: inout ProtoWriter) {
-        for v in options { w.message(1, v) }
     }
 }
 

@@ -45,21 +45,15 @@ message TimelineRow {
   // for a call, so the row's text is empty.
   optional CallStart call = 16;
   // The replies the Space the chat is viewed in suggests to the message (SU-2, SU-6), set only on a message the server
-  // flagged as needing a reply while those options are held or on their way. Unset on every other row, so a flagged
-  // message whose options were refused or failed, that the user has answered, or whose Space has no AI, draws as a
-  // plain bubble and never as a skeleton left standing. Options arriving update the row the list already holds, so
-  // nothing jumps (CH-12).
-  optional Reply reply = 17;
-  // The newest reply the source links to the message among the rows the window read, whose sender_name is its
-  // sender's: the group and the reply sheet draw it as a quote before the options (SU-1, SU-2). Set only beside reply,
-  // and absent when the window holds no such reply.
-  optional MessageSummary real_reply = 18;
-  // The replies the Space the chat is viewed in suggests to the message (SU-2, SU-6), set only on a message the server
   // flagged as needing a reply while those suggestions are held or on their way. Unset on every other row, so a
   // flagged message whose suggestions were refused or failed, that the user has answered, or whose Space has no AI,
   // draws as a plain bubble and never as a skeleton left standing. Suggestions arriving update the row the list
   // already holds, so nothing jumps (CH-12).
-  optional Suggestions suggestions = 19;
+  optional Suggestions suggestions = 17;
+  // The newest reply the source links to the message among the rows the window read, whose sender_name is its
+  // sender's: the group and the reply sheet draw it as a quote before the options (SU-1, SU-2). Set only beside
+  // suggestions, and absent when the window holds no such reply.
+  optional MessageSummary real_reply = 18;
 
   // Quote is the message a reply quotes, or that the message shows no quote.
   message Quote {
@@ -84,24 +78,6 @@ message TimelineRow {
     // it was itself deleted for everyone, or the phone holds neither the message it replied to nor the copy of it the
     // reply carried.
     message Empty {}
-  }
-
-  // Reply is a flagged message's options in one Space, or that they are still arriving.
-  message Reply {
-    // The options' state.
-    oneof options {
-      Arriving arriving = 1;
-      Ready ready = 2;
-    }
-
-    // Arriving says the options are being made, or are due: the rows are skeletons at their final size.
-    message Arriving {}
-
-    // Ready holds the options, best first.
-    message Ready {
-      // The options.
-      repeated ReplyOption options = 1;
-    }
   }
 
   // Suggestions are a flagged message's suggested replies in one Space, or that they are still arriving.
