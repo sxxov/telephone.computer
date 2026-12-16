@@ -180,7 +180,10 @@ func addPartReads(files map[string]bool, tr tree, tests specTests, part passes.P
 			return fmt.Errorf("part %s adds %s, whose reads the inputs rule cannot see: name test targets with %s",
 				part.Name, arg, onlyTestingFlag)
 		}
-		target, _, _ = strings.Cut(target, "/")
+		if strings.Contains(target, "/") {
+			return fmt.Errorf("part %s tests %s, a share of a test target: name test targets whole", part.Name,
+				target)
+		}
 		folder, ok := tests[target]
 		if !ok || folder == "" {
 			return fmt.Errorf("part %s tests %s, which no package of a spec its task generates holds", part.Name,
@@ -194,9 +197,9 @@ func addPartReads(files map[string]bool, tr tree, tests specTests, part passes.P
 }
 
 // checkPartsTestEverything: a check task's parts test what its run tests with reuse off, as the gate runs it, and no
-// more. Each test target of its specs' schemes is in exactly one part, each part names only those, and each package a
-// scheme tests has every test target its Package.swift declares in the scheme. Else a target the gate tests would
-// never run in a check, or a new test target would run in neither.
+// more. Each test target of its specs' schemes is in exactly one part, named whole, not by a suite or a test; each part
+// names only those; and each package a scheme tests has every test target its Package.swift declares in the scheme.
+// Else a target the gate tests would never run in a check, or a new test target would run in neither.
 func checkPartsTestEverything(tr tree) ([]problem, error) {
 	var found []problem
 	for _, name := range slices.Sorted(maps.Keys(tr.tasks)) {
@@ -219,7 +222,13 @@ func checkPartsTestEverything(tr tree) ([]problem, error) {
 		in := map[string][]string{}
 		for _, part := range parts {
 			for _, arg := range part.Args {
-				target, _, _ := strings.Cut(strings.TrimPrefix(arg, onlyTestingFlag), "/")
+				target := strings.TrimPrefix(arg, onlyTestingFlag)
+				if strings.Contains(target, "/") {
+					found = append(found, problem{name, fmt.Sprintf("part %s tests %s, a share of a test target: a "+
+						"check would run it alone where the gate runs the whole target, so name test targets whole",
+						part.Name, target)})
+					continue
+				}
 				in[target] = append(in[target], part.Name)
 				if _, ok := tests[target]; !ok {
 					found = append(found, problem{name, fmt.Sprintf("part %s tests %s, which its scheme does not",
@@ -263,8 +272,8 @@ func TestEveryPartTestsItsPackageWhole(t *testing.T) {
 }
 
 // The parts rule reports a test target of a package its scheme leaves out, one its scheme tests that no part does, one
-// two parts test, and one a part tests that its scheme does not; and nothing for a task whose parts test its scheme
-// whole.
+// two parts test, one a part tests that its scheme does not, and a part that names a suite of a target, not the
+// target; and nothing for a task whose parts test its scheme whole.
 func TestThePartsRuleOnAFixture(t *testing.T) {
 	dir := t.TempDir()
 	run := func(parts string) string {
@@ -297,6 +306,11 @@ outputs = []
 sources = ["ios/**/*"]
 ` + run(`-part p:e=-only-testing:ETests,-only-testing:GTests -part p:f=-only-testing:FTests`) + `
 
+[tasks."check:suite"]
+outputs = []
+sources = ["ios/**/*"]
+` + run(`-part p:e=-only-testing:ETests/OneSuite -part p:f=-only-testing:FTests`) + `
+
 [tasks."p:e"]
 sources = ["ios/Packages/E/**/*"]
 
@@ -324,6 +338,8 @@ sources = ["ios/Packages/F/**/*"]
 		"check:short":   {"tests FTests in 0 parts []; want one"},
 		"check:twice":   {`tests FTests in 2 parts ["p:e" "p:f"]; want one`},
 		"check:unknown": {"part p:e tests GTests, which its scheme does not"},
+		"check:suite": {"part p:e tests ETests/OneSuite, a share of a test target: a check would run it alone " +
+			"where the gate runs the whole target, so name test targets whole"},
 	}
 	for name, msgs := range want {
 		for _, msg := range msgs {
@@ -337,7 +353,7 @@ sources = ["ios/Packages/F/**/*"]
 			t.Errorf("task %s: %q; want EMoreTests, which E declares and the scheme leaves out", name, got[name])
 		}
 	}
-	if len(got) != 4 {
-		t.Errorf("problems %q; want for all four tasks, check:whole only for the scheme's missing target", got)
+	if len(got) != 5 {
+		t.Errorf("problems %q; want for all five tasks, check:whole only for the scheme's missing target", got)
 	}
 }
