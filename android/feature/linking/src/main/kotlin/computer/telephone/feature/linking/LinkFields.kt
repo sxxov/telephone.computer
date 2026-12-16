@@ -88,7 +88,7 @@ private fun TypedField(
         singleLine = true,
         visualTransformation =
             if (field.type == LinkFieldType.PASSWORD) PasswordVisualTransformation() else VisualTransformation.None,
-        // A typed code, username or password must not enter the keyboard's dictionary, as on iOS.
+        // Autocorrect stays off, as on iOS, so the keyboard does not rewrite a typed code, username or password.
         keyboardOptions = KeyboardOptions(keyboardType = field.type.pickKeyboard(), autoCorrectEnabled = false),
     )
 }

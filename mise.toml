@@ -75,7 +75,10 @@ android_debug_apk = "android/app/build/outputs/apk/debug/app-debug.apk"
 android_debug_id = "computer.telephone.messenger.v3"
 # An install that holds a core.sqlite holds someone's linked accounts, sessions and keys. seed:android-inbox and
 # test:android-journey refuse one, so neither writes over nor clears a core this run did not make; the device keeps it.
-android_no_core = "adb -s ${ANDROID_SERIAL:-} shell run-as {{vars.android_debug_id}} sh -c \"'test ! -e no_backup/core/core.sqlite'\" || { echo \"the app on ${ANDROID_SERIAL:-} holds a core this run did not make; uninstall it by hand to run here\" >&2; exit 1; }"
+# mise expands a var's variables when it loads this file, while a task's lines read theirs as they run, so the check
+# leaves the device to adb, which reads ANDROID_SERIAL as it runs, as the clear does; each line using it first refuses
+# an empty ANDROID_SERIAL, so adb never picks a device itself.
+android_no_core = "adb shell run-as {{vars.android_debug_id}} sh -c \"'test ! -e no_backup/core/core.sqlite'\" || { echo \"the app on ANDROID_SERIAL's device holds a core this run did not make; uninstall it by hand to run here\" >&2; exit 1; }"
 # test:android-jank installs the app's benchmark APK and the harness's test APK (android/benchmark), the ones the build
 # its read follows wrote, and runs the harness by its package, android/benchmark/build.gradle.kts's namespace.
 android_benchmark_apk = "android/app/build/outputs/apk/benchmark/app-benchmark.apk"
