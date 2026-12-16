@@ -30,7 +30,7 @@ func main() {
 func run(ctx context.Context, serial string, runner command.Runner, args []string, stdout, stderr io.Writer) int {
 	flags := flag.NewFlagSet("journey", flag.ContinueOnError)
 	flags.SetOutput(stderr)
-	j := Journeys{Serial: serial, Run: runner, Out: stdout, Log: stderr}
+	j := Journeys{Serial: serial, Runner: runner, Out: stdout, Log: stderr}
 	flags.StringVar(&j.Test, "test", "", "the journeys' test APK, as the build writes it")
 	flags.StringVar(&j.ID, "id", "", "the journeys' package, whose instrumentation runs")
 	flags.StringVar(&j.App, "app", "", "the app's package, which the journeys open")
@@ -46,5 +46,5 @@ func run(ctx context.Context, serial string, runner command.Runner, args []strin
 		_, _ = fmt.Fprintln(stderr, "journey: takes no arguments, only flags:", flags.Args())
 		return 2
 	}
-	return j.RunAll(ctx)
+	return j.Run(ctx)
 }

@@ -22,14 +22,14 @@ type Journeys struct {
 	Class, NotClass string
 	// DryRun prints each command and runs none; Verbose prints each command as it runs.
 	DryRun, Verbose bool
-	Run             command.Runner
+	Runner          command.Runner
 	// Out takes the journeys' report; Log takes the commands and why a run failed.
 	Out, Log io.Writer
 }
 
-// RunAll runs every journey, Class alone or all but NotClass, and returns the exit code: 0 when the run ran at least one and every one passed, 1 when
-// one failed or the run did not finish, and 2 when it is not set up.
-func (j Journeys) RunAll(ctx context.Context) int {
+// Run runs every journey, Class alone or all but NotClass, and returns the exit code: 0 when the run ran at least one
+// and every one passed, 1 when one failed or the run did not finish, and 2 when it is not set up.
+func (j Journeys) Run(ctx context.Context) int {
 	switch {
 	case j.Test == "" || j.ID == "" || j.App == "":
 		return j.fail(2, "name -test, -id and -app")
@@ -82,7 +82,7 @@ func (j Journeys) runADB(ctx context.Context, stdout io.Writer, args ...string) 
 	if stdout == nil {
 		stdout = j.Log
 	}
-	return j.Run(ctx, command.Spec{Stdout: stdout, Stderr: j.Log}, words[0], words[1:]...)
+	return j.Runner(ctx, command.Spec{Stdout: stdout, Stderr: j.Log}, words[0], words[1:]...)
 }
 
 // fail says why the run failed and returns code.
