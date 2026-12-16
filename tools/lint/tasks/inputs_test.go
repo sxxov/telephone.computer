@@ -269,6 +269,10 @@ func addNamedOutside(files map[string]bool, tr tree) error {
 			if err != nil {
 				return err
 			}
+			if path.Base(file) == "Package.swift" {
+				// A package it depends on, which addSwiftPackage adds as a dependency, its tests left out.
+				data = packagePathPattern.ReplaceAll(data, nil)
+			}
 			for _, m := range outsidePathPattern.FindAllStringSubmatch(string(data), -1) {
 				for base := file; base != "."; base = path.Dir(base) {
 					named := path.Clean(path.Join(base, m[1]))
@@ -282,20 +286,33 @@ func addNamedOutside(files map[string]bool, tr tree) error {
 }
 
 // addSwiftPackage adds every file of the Swift package in folder, and of each package its Package.swift names by
-// path, and theirs.
+// path, and theirs, but for those packages' tests (Tests/): building a package compiles its dependencies' targets, never
+// their test targets, so a file only a dependency's test reads is no input.
 func addSwiftPackage(files map[string]bool, tr tree, folder string) error {
+	return addSwiftPackageFrom(files, tr, folder, map[string]bool{}, false)
+}
+
+// addSwiftPackageFrom adds the package in folder as addSwiftPackage does, its tests left out when it is a dependency;
+// added holds the folders added so far, each with whether its tests were.
+func addSwiftPackageFrom(files map[string]bool, tr tree, folder string, added map[string]bool, dependency bool) error {
 	folder = filepath.ToSlash(filepath.Clean(folder))
-	if files[folder+"/Package.swift"] {
+	withTests, seen := added[folder]
+	if seen && (withTests || dependency) {
 		return nil
 	}
+	added[folder] = !dependency
 	manifest, err := os.ReadFile(filepath.Join(tr.root, folder, "Package.swift"))
 	if err != nil {
 		return err
 	}
-	addMatches(files, tr.files, []string{folder + "/**/*"})
+	globs := []string{folder + "/**/*"}
+	if dependency {
+		globs = append(globs, "!"+folder+"/Tests/**/*")
+	}
+	addMatches(files, tr.files, globs)
 	files[folder+"/Package.swift"] = true
 	for _, m := range packagePathPattern.FindAllStringSubmatch(string(manifest), -1) {
-		if err := addSwiftPackage(files, tr, filepath.Join(folder, m[1])); err != nil {
+		if err := addSwiftPackageFrom(files, tr, filepath.Join(folder, m[1]), added, true); err != nil {
 			return err
 		}
 	}
@@ -450,8 +467,8 @@ func TestLeavingAnInputOutFailsEveryCheck(t *testing.T) {
 	}
 }
 
-// The rule reports each input a fixture's check task leaves out: a package its Go program imports, a Swift package its
-// package depends on, a folder its run line names, the sources of a task it runs, a file or folder a Gradle build file
+// The rule reports each input a fixture's check task leaves out, and only those: a package its Go program imports, a Swift
+// package its package depends on, though not that package's tests, a folder its run line names, the sources of a task it runs, a file or folder a Gradle build file
 // or a Swift test names outside its folder, and what a program a wrapper runs reads (golangci-lint's configuration,
 // behind tools/cmd/work; SwiftLint's folders, behind heavy's -simulator and its quoted model).
 func TestTheInputsRuleOnAFixture(t *testing.T) {
@@ -474,8 +491,10 @@ func TestTheInputsRuleOnAFixture(t *testing.T) {
 		"lexicon/verbs.txt":              "",
 		"android/lib/build.gradle.kts": "tasks.test { inputs.files(\"../../golden/wire.txt\") }\n" +
 			"tasks.processResources { from(rootProject.projectDirectory.dir(\"../lexicon\")) }\n",
-		"ios/Packages/C/Package.swift": "let p = Package()\n",
-		"ios/Packages/C/Tests/G.swift": "let url = URL(filePath: #filePath).appending(path: \"../../../../../golden/\")\n",
+		"ios/Packages/C/Package.swift":   "let p = Package()\n",
+		"ios/Packages/C/Tests/G.swift":   "let url = URL(filePath: #filePath).appending(path: \"../../../../../golden/\")\n",
+		"ios/Packages/D/Package.swift":   "let p = Package(dependencies: [.package(path: \"../C\")])\n",
+		"ios/Packages/D/Sources/d.swift": "",
 		"mise.toml": `[tasks.check]
 depends = ["check:*"]
 
@@ -505,6 +524,13 @@ outputs = []
 dir = "ios/Packages/C"
 sources = ["**/*", "{{config_root}}/mise.toml"]
 run = "go run {{config_root}}/tools/cmd/reuse xcodebuild test -scheme C"
+
+# D's build compiles C but not C's tests, so what they name is no input of it.
+[tasks."check:dependency"]
+outputs = []
+dir = "ios/Packages/D"
+sources = ["**/*", "{{config_root}}/ios/Packages/C/**/*", "{{config_root}}/mise.toml"]
+run = "go run {{config_root}}/tools/cmd/reuse xcodebuild test -scheme D"
 
 [tasks."check:lint"]
 outputs = []
@@ -554,6 +580,10 @@ run = "true"
 		if !strings.Contains(got[name], want) {
 			t.Errorf("task %s: %q; want a problem naming %s", name, got[name], want)
 		}
+	}
+	if got["check:dependency"] != "" {
+		t.Errorf("task check:dependency: %q; want none: a package's build reads no test of a package it depends on",
+			got["check:dependency"])
 	}
 	if len(got) != 7 {
 		t.Errorf("problems %q; want one for each of the seven tasks", got)

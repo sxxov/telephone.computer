@@ -333,8 +333,6 @@ extends = "after-rules"
 dir = "ios/Packages/DesignSystem"
 sources = [
   "{{config_root}}/ios/Packages/DesignSystem/**/*", "{{config_root}}/ios/Packages/CoreClient/**/*",
-  # The golden files CoreClient's tests read, which its Golden.swift names from #filePath.
-  "{{config_root}}/tools/cmd/codegen/testdata/**/*",
   "{{config_root}}/tools/cmd/heavy/**/*", "{{config_root}}/tools/internal/command/**/*", "{{config_root}}/tools/internal/git/**/*",
   "{{config_root}}/tools/internal/lock/**/*", "{{config_root}}/tools/internal/mise/**/*", "{{config_root}}/tools/internal/passes/**/*", "{{config_root}}/tools/internal/steps/**/*",
   "{{config_root}}/*/go.mod", "{{config_root}}/*/go.sum", "{{config_root}}/go.work", "{{config_root}}/go.work.sum", "{{config_root}}/mise.toml", "{{config_root}}/mise.lock",
@@ -349,8 +347,7 @@ wait_for = ["check:design-system-ios"]
 dir = "ios/Packages/Features"
 sources = [
   "{{config_root}}/ios/Packages/Features/**/*", "{{config_root}}/ios/Packages/CoreClient/**/*",
-  # The golden files CoreClient's tests read, which its Golden.swift names from #filePath.
-  "{{config_root}}/tools/cmd/codegen/testdata/**/*", "{{config_root}}/ios/Packages/DesignSystem/**/*",
+  "{{config_root}}/ios/Packages/DesignSystem/**/*",
   "{{config_root}}/tools/cmd/heavy/**/*", "{{config_root}}/tools/internal/command/**/*", "{{config_root}}/tools/internal/git/**/*",
   "{{config_root}}/tools/internal/lock/**/*", "{{config_root}}/tools/internal/mise/**/*", "{{config_root}}/tools/internal/passes/**/*", "{{config_root}}/tools/internal/steps/**/*",
   "{{config_root}}/*/go.mod", "{{config_root}}/*/go.sum", "{{config_root}}/go.work", "{{config_root}}/go.work.sum", "{{config_root}}/mise.toml", "{{config_root}}/mise.lock",
@@ -364,8 +361,6 @@ wait_for = ["check:features-ios"]
 dir = "ios/Packages/Media"
 sources = [
   "{{config_root}}/ios/Packages/Media/**/*", "{{config_root}}/ios/Packages/CoreClient/**/*",
-  # The golden files CoreClient's tests read, which its Golden.swift names from #filePath.
-  "{{config_root}}/tools/cmd/codegen/testdata/**/*",
   "{{config_root}}/tools/cmd/heavy/**/*", "{{config_root}}/tools/internal/command/**/*", "{{config_root}}/tools/internal/git/**/*",
   "{{config_root}}/tools/internal/lock/**/*", "{{config_root}}/tools/internal/mise/**/*", "{{config_root}}/tools/internal/passes/**/*", "{{config_root}}/tools/internal/steps/**/*",
   "{{config_root}}/*/go.mod", "{{config_root}}/*/go.sum", "{{config_root}}/go.work", "{{config_root}}/go.work.sum", "{{config_root}}/mise.toml", "{{config_root}}/mise.lock",
