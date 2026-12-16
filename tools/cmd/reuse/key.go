@@ -67,7 +67,7 @@ func (j Job) hashPartKey(args []string, base string, part Part) (string, error) 
 	return j.hashInputs(slices.Concat(shared, own), args, base, slices.Concat([]string{part.Task.Name}, part.Args))
 }
 
-// resolveKeySources returns task's sources from root, or why it has none to key by.
+// resolveKeySources returns task's sources from root, refusing a task with no source to key by.
 func resolveKeySources(task mise.Task, root string) ([]string, error) {
 	globs, err := mise.ResolveSources(task, root)
 	if err != nil {

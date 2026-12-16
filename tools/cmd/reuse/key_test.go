@@ -92,6 +92,30 @@ func TestBaseKeysTheMergeBasesInputs(t *testing.T) {
 	}
 }
 
+// A part's key with base holds its files as the merge base holds them, as the task's does.
+func TestBaseKeysAPartsMergeBaseInputs(t *testing.T) {
+	keys := map[string]bool{}
+	for _, source := range []string{"old\n", "new\n"} {
+		repo := makePartsRepo(t)
+		repo.Commit("main's a", map[string]string{"a/a.swift": source})
+		repo.RunGit("checkout", "--quiet", "-b", "branch")
+		repo.Commit("the branch's a", map[string]string{"a/a.swift": "branch\n"})
+		job := makePartsJob(t, repo, makeStore(t), nil)
+		plain, err := job.hashPartKey(partCommand, "", job.Parts[0])
+		if err != nil {
+			t.Fatal(err)
+		}
+		based, err := job.hashPartKey(partCommand, "main", job.Parts[0])
+		if err != nil {
+			t.Fatal(err)
+		}
+		keys["plain "+plain], keys["based "+based] = true, true
+	}
+	if len(keys) != 3 {
+		t.Errorf("keys %v; want one plain key for both branches and two keyed by their bases", keys)
+	}
+}
+
 func changeFileMode(t *testing.T, root, name string, mode os.FileMode) (undo func()) {
 	t.Helper()
 	path := filepath.Join(root, name)
