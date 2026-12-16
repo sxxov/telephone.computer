@@ -7,7 +7,8 @@ import SwiftUI
 /// each with its last activity said from now in the person's calendar. The core decides everything else a row shows.
 /// Updates move and insert rows through the design system's row motion. A tap pushes the chat's conversation route
 /// onto the stack it is drawn in, which owns the path. With no chat at all, it offers to link a chat app, which
-/// openLink does: the stack's way to the link screens.
+/// openLink does: the stack's way to the link screens. Once the stream fails, the failure is a callout at the head of
+/// the list, above the rows it gave, since a failure never shares pixels with a row; with no row it stands alone.
 struct InboxList: View {
     @State private var model: InboxModel
     /// The moment the times are said from: when the list was drawn, and again each time the day changes, so a time
@@ -24,22 +25,32 @@ struct InboxList: View {
     }
 
     var body: some View {
-        List(model.rows) { row in
-            NavigationLink(value: Route.conversation(.init(chatKey: row.key))) {
-                ChatListRow(row, time: row.lastActivityAt?.formatLastActivity(relativeTo: now, in: calendar))
+        List {
+            if model.failed && !model.rows.isEmpty {
+                Callout(tone: .warning, symbol: "exclamationmark.triangle", message: "Chats stopped updating")
+                    .listRowSeparator(.hidden)
+                    .listRowInsets(
+                        EdgeInsets(
+                            top: Tokens.Space.x2, leading: Tokens.Layout.screenMarginList, bottom: Tokens.Space.x2,
+                            trailing: Tokens.Layout.screenMarginList))
             }
-            .navigationLinkIndicatorVisibility(.hidden)
-            // Lines run between rows only, as WhatsApp's do: none above the first or below the last.
-            .listSectionSeparator(.hidden)
-            .listRowInsets(
-                EdgeInsets(
-                    top: 0, leading: Tokens.Layout.screenMarginList, bottom: 0, trailing: Tokens.Layout.screenMarginList
-                ))
+            ForEach(model.rows) { row in
+                NavigationLink(value: Route.conversation(.init(chatKey: row.key))) {
+                    ChatListRow(row, time: row.lastActivityAt?.formatLastActivity(relativeTo: now, in: calendar))
+                }
+                .navigationLinkIndicatorVisibility(.hidden)
+                // Lines run between rows only, as WhatsApp's do: none above the first or below the last.
+                .listSectionSeparator(.hidden)
+                .listRowInsets(
+                    EdgeInsets(
+                        top: 0, leading: Tokens.Layout.screenMarginList, bottom: 0,
+                        trailing: Tokens.Layout.screenMarginList))
+            }
         }
         .listStyle(.plain)
         .moveRows(by: model.rows.map(\.key))
         .overlay {
-            if model.failed {
+            if model.failed && model.rows.isEmpty {
                 ContentUnavailableView("Chats stopped updating", systemImage: "exclamationmark.triangle")
             } else if model.loaded && model.rows.isEmpty {
                 EmptyState(

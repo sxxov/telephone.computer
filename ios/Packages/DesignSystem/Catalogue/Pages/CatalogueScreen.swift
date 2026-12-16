@@ -44,6 +44,7 @@ struct CatalogueScreen: Identifiable {
         CatalogueScreen("ChatsScreen", "OneScreen", ChatsScreenOneScreen()),
         CatalogueScreen("ChatsScreen", "ManyRows", ChatsScreenManyRows()),
         CatalogueScreen("ChatsScreen", "Failed", ChatsScreenFailed()),
+        CatalogueScreen("ChatsScreen", "FailedWithRows", ChatsScreenFailedWithRows()),
         CatalogueScreen("ConversationScreen", "Waiting", ConversationScreenWaiting()),
         CatalogueScreen("ConversationScreen", "ShortChat", ConversationScreenShortChat()),
         CatalogueScreen("ConversationScreen", "Failed", ConversationScreenFailed()),

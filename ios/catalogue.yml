@@ -9,6 +9,9 @@ include:
 packages:
   DesignSystem:
     path: Packages/DesignSystem
+  # The core's API and its generated fake, which a hosted test feeds the screens through.
+  CoreClient:
+    path: Packages/CoreClient
   # The feature screens, whose previews the app shows and the snapshot tests draw on the whole phone.
   Features:
     path: Packages/Features
@@ -47,6 +50,7 @@ targets:
       # Each package it calls, linked by name: the app and its tests share them as frameworks, which link no further.
       - package: DesignSystem
       - package: Features
+      - package: CoreClient
       - package: SnapshotTesting
     settings:
       base:

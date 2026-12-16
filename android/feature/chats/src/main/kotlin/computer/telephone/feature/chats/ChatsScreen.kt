@@ -24,9 +24,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
+import computer.telephone.design.system.Callout
 import computer.telephone.design.system.CalloutAction
+import computer.telephone.design.system.CalloutTone
 import computer.telephone.design.system.ChatListRow
 import computer.telephone.design.system.EmptyState
+import computer.telephone.design.system.Notice
 import computer.telephone.design.system.ScreenPreviews
 import computer.telephone.design.system.Symbols
 import computer.telephone.design.system.TelephoneTheme
@@ -54,10 +57,10 @@ fun ChatsScreen(
     ChatsScreen(state, rememberNow(), onOpen, onLink)
 }
 
-// The large bar "Chats" collapses as the list scrolls under it. The rows sit in one container a step lighter than the
-// page, with rounded top corners (CH-14), each with its last activity said from now, in now's zone and the device's
-// locale. Until the
-// first snapshot it draws no row; once the stream fails, the rows it gave stay under the failure.
+// The large bar "Chats" collapses as the list scrolls. The rows sit in one container a step lighter than the page, with
+// rounded top corners (CH-14), each with its last activity said from now, in now's zone and the device's locale. Until
+// the first snapshot it draws no row. Once the stream fails, the failure is a callout at the head of the list, above
+// the rows it gave, since a failure never shares pixels with a row; with no row it stands alone in the container.
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ChatsScreen(
@@ -78,10 +81,11 @@ fun ChatsScreen(
         // The list's one writer of its scroll position: when the rows change, the list keeps its first visible index
         // and offset, as WhatsApp's does, rather than the first visible row's key, which a keyed list keeps by itself.
         // So a chat that moves to the top while the person is scrolled down shifts the rows in view down one, and one
-        // that moves to the top while the list is at its top shows there. It asks once a change of rows is composed
-        // and before it is laid out, so it reads where the list stood. A fling is left alone, since asking for
-        // a position stops it.
-        DisposableEffect(rows) {
+        // that moves to the top while the list is at its top shows there, as does a failure that heads the list. It
+        // asks once a change of rows is composed and before it is laid out, so it reads where the list stood. A fling
+        // is left alone, since asking for a position stops it.
+        val failedWithRows = state.failed && rows.isNotEmpty()
+        DisposableEffect(rows, failedWithRows) {
             if (!list.isScrollInProgress) {
                 list.requestScrollToItem(list.firstVisibleItemIndex, list.firstVisibleItemScrollOffset)
             }
@@ -97,6 +101,14 @@ fun ChatsScreen(
                     .clip(RoundedCornerShape(topStart = Tokens.Radius.sheet, topEnd = Tokens.Radius.sheet))
                     .background(MaterialTheme.colorScheme.surfaceContainerLowest),
         ) {
+            if (failedWithRows) {
+                item(key = FAILURE_KEY) {
+                    Callout(
+                        Notice(Symbols.error, stringResource(R.string.chats_stopped), tone = CalloutTone.Warning),
+                        Modifier.padding(horizontal = Tokens.Layout.screenMarginList, vertical = Tokens.Space.x2),
+                    )
+                }
+            }
             items(rows, key = { it.key }) { row ->
                 ChatListRow(
                     row,
@@ -108,8 +120,8 @@ fun ChatsScreen(
                 )
             }
         }
-        if (state.failed) {
-            EmptyState(Symbols.error, stringResource(R.string.chats_stopped))
+        if (state.failed && rows.isEmpty()) {
+            EmptyState(Symbols.error, stringResource(R.string.chats_stopped), Modifier.padding(bars))
         } else if (state.rows?.isEmpty() == true) {
             EmptyState(
                 Symbols.chat,
@@ -146,6 +158,12 @@ private fun ChatsScreenEmptyPreview() {
 
 @ScreenPreviews
 @Composable
+private fun ChatsScreenFailedWithRowsPreview() {
+    TelephoneTheme { PreviewChats(ChatsState(rows = makeScreenOfSampleChats(sampleNow), failed = true)) }
+}
+
+@ScreenPreviews
+@Composable
 private fun ChatsScreenFailedPreview() {
     TelephoneTheme { PreviewChats(ChatsState(rows = emptyList(), failed = true)) }
 }
@@ -156,3 +174,6 @@ private fun ChatsScreenFailedPreview() {
 private fun PreviewChats(state: ChatsState) {
     ChatsScreen(state, sampleNow.atZone(ZoneOffset.UTC), onOpen = {}, onLink = {})
 }
+
+// The failure's key in the list: rows are keyed by their chat's key, a string, so a number never matches one.
+private const val FAILURE_KEY = 0

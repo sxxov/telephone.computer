@@ -123,11 +123,12 @@ reads the server's `funded` from it. Nothing on the phone reads the assignments 
 - `ChatsScreen` (`ios/Packages/Features/Chats`) is the large title "Chats" over `InboxList`, the list reference module
   (V3-04). `InboxList` has an `@Observable InboxModel` over `observeInbox(.all)` with one page's `limit`
   (`count.inboxPage`), and draws a plain `List` of `ChatListRow`s inside `NavigationLink(value:)`s to
-  `Route.conversation`, with the "stopped updating" overlay and the empty offer to link. Each row's time is
-  `formatLastActivity` (`DesignSystem/Lists`, which shares `formatDay`'s day count) from a `now` the list sets again
-  on `.NSCalendarDayChanged`, in `personCalendar`. Rows move by the design system's `moveRows`. A move while scrolled does not yet behave
-  as 22 (e) recorded: the system list keeps the rows in view (see What is wrong). Previews (`ChatsScreen.*`) over
-  `FakeCoreAPI` pin now; `InboxModelTests` (`ChatsTests`) shows the request and a move.
+  `Route.conversation`, with the failure at the list's head (below) and the empty offer to link. `InboxModel` has its
+  own file. Each row's time is `formatLastActivity` (`DesignSystem/Lists`, which shares `formatDay`'s day count) from
+  a `now` the list sets again on `.NSCalendarDayChanged`, in `personCalendar`. Rows move by the design system's
+  `moveRows`. A move while scrolled does not yet behave as 22 (e) recorded: the system list keeps the rows in view
+  (see What is wrong; V2-572). Previews (`ChatsScreen.*`) over `FakeCoreAPI` pin `Date.sampleNow`; `InboxModelTests`
+  (`ChatsTests`) shows the request and a move.
 - `ChatListRow` and `UnreadBadge` in `ios/Packages/DesignSystem/.../Lists` draw the WhatsApp row (CH-1):
   - the avatar from initials, or an image the screen passes;
   - title and time, and a preview over two lines;
@@ -140,12 +141,22 @@ reads the server's `funded` from it. Nothing on the phone reads the assignments 
 - `ChatsScreen` (`android/feature/chats`) is the list reference module (V3-04): a `LargeTopAppBar` "Chats" that
   collapses as the list scrolls, over one `LazyColumn` on `surfaceContainerLowest` with `radius.sheet` top corners
   (CH-14), of `ChatListRow`s keyed by chat with `animateItem`. `ChatsViewModel` holds a `StateFlow` over
-  `observeInbox(ALL)` with one page's `limit`. Each row's time is `formatLastActivity` (`FormatDay.kt`) from
-  `rememberNow` (`Now.kt`), which reads the clock again on the date, time and zone broadcasts. The list's one scroll
+  `observeInbox(ALL)` with one page's `limit`. Each row's time is `formatLastActivity` (`FormatLastActivity.kt`, which
+  shares `FormatDay.kt`'s day count) from `rememberNow` (`Now.kt`), which reads its clock again on the date, time and
+  zone broadcasts. The list's one scroll
   writer asks for its first visible index and offset again whenever the rows change (`requestScrollToItem`), since a
   keyed list would otherwise keep the first visible row and hide a move to the top: 22 (e). It leaves a fling alone.
-  `ChatsScreenTest` shows both moves; previews (`ChatsScreen*Preview`) pin now, the zone and the locale.
+  The failure heads the list as its first item, so the writer asks again when it comes. `ChatsScreenTest` shows both
+  moves and both failure cases; previews (`ChatsScreen*Preview`) pin `sampleNow`, the zone and the locale.
 - `ChatListRow.kt` in `android/designsystem` matches iOS's row, with the same gap.
+
+**A failure never shares pixels with a row (the art director, 2026-12-17).** This replaces slice 5's "keep the
+stopped updating overlay", which drew the failure centred over the rows the stream had given.
+- With rows, "Chats stopped updating" is the platform's one callout (R-10), in the warning tone, as its own full-width
+  line at the head of the list, above the rows, which stay legible. It scrolls with them.
+- With no row, the failure stays centred, in the same room as the empty state: the container under the large bar.
+- Previews `ChatsScreen.FailedWithRows` and `ChatsScreenFailedWithRowsPreview` show it. It is the rule V2-569 applies
+  to the conversation's failure.
 
 **The design this file commits to.**
 - **The core decides everything a row shows** (order, counts, muted, the preview's kind). The apps format only `time`,

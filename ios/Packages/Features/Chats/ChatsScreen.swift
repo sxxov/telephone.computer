@@ -59,7 +59,23 @@ public struct ChatsScreen: View {
         }
     }
 
-    /// Chats once its stream failed.
+    /// Chats once its stream failed after giving a screen of chats, which stay.
+    public struct ChatsScreenFailedWithRows: View {
+        public init() {}
+
+        public var body: some View {
+            var core = FakeCoreAPI()
+            core.onObserveInbox = { _ in
+                AsyncThrowingStream {
+                    $0.yield(.snapshot(InboxRow.makeScreenOfSampleChats(relativeTo: .sampleNow)))
+                    $0.finish(throwing: CoreAPIError.malformed("core.v1.ObserveInboxResponse"))
+                }
+            }
+            return NavigationStack { ChatsScreen(core: core, now: .sampleNow, openLink: {}) }
+        }
+    }
+
+    /// Chats once its stream failed before any chat arrived.
     public struct ChatsScreenFailed: View {
         public init() {}
 
@@ -73,6 +89,7 @@ public struct ChatsScreen: View {
     }
 
     #Preview("OneScreen") { ChatsScreenOneScreen() }
+    #Preview("FailedWithRows") { ChatsScreenFailedWithRows() }
     #Preview("ManyRows") { ChatsScreenManyRows() }
     #Preview("Empty") { ChatsScreenEmpty() }
     #Preview("Failed") { ChatsScreenFailed() }
