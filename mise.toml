@@ -109,16 +109,48 @@ description = "Run a heavy command in one of the machine's slots, waiting while 
 run = "go run ./tools/cmd/heavy"
 
 [tasks.check]
-description = "The per-commit check: every check:* task"
+description = "The per-commit check: every check:* task, the static rules first, each answered by a pass of the same inputs where one is recorded (tools/cmd/reuse)"
 depends = ["check:*"]
+
+# Every check task runs through tools/cmd/reuse, which answers it with a pass of the same inputs from any worktree: its
+# sources name those inputs, conservatively, since a file left out lets a stale pass stand in a builder's loop until
+# the gate, which never reuses, runs it. tools/lint/tasks/inputs_test.go holds each list to what its task reads.
+# outputs = [] stops mise's own skipping, which a task with sources and no outputs gets: it compares modification
+# times in one checkout, so a fresh worktree reruns everything, a git checkout makes the times lie, and the gate's
+# reused tree would skip a task.
+[task_templates.check]
+outputs = []
+
+# What a Go check over go.work's modules reads: the modules, the patched modules go.work builds them with, the schema
+# and SQL their generated code comes from, and the linters' configuration (lint.yml, .golangci.yml, sqlc.yaml).
+[task_templates.go-check]
+outputs = []
+sources = [
+  "go.work", "go.work.sum", "core/**/*", "evals/**/*", "server/**/*", "shared/**/*", "tools/**/*", "third_party/**/*",
+  "schema/**/*", "buf.yaml", "buf.lock", "sqlc.yaml", "lint.yml", ".golangci.yml", "mise.toml", "mise.lock",
+]
+
+# A check task that runs a heavy job (a Simulator, Gradle, go test) starts once every static rule has passed: a failing
+# commit answers from the cheap rules, and starts no Simulator. mise stops scheduling at the first failure, and a
+# task's wait_for holds it only for tasks in the same run, so check:android alone runs at once.
+# tools/lint/tasks/reuse_test.go holds every heavy task in check to wait for every static one.
+[task_templates.after-rules]
+outputs = []
+wait_for = [
+  "check:fmt", "check:vet", "check:lint", "check:analyzers", "check:analyzers-v1", "check:audit", "check:links",
+  "check:binaries", "check:suppressions", "check:tidy", "check:licence", "check:sensitivity", "check:recipes",
+  "check:gen", "check:buf", "check:swiftlint", "check:swift-format", "check:ktlint",
+]
 
 [tasks."check:fmt"]
 description = "Fail on any Go file in go.work's modules that is not formatted, showing the diff"
-run = "go run ./tools/cmd/work golangci-lint fmt --diff {modules}"
+extends = "go-check"
+run = "go run ./tools/cmd/reuse go run ./tools/cmd/work golangci-lint fmt --diff {modules}"
 
 [tasks."check:vet"]
 description = "Vet every package in the Go workspace"
-run = "go vet work"
+extends = "go-check"
+run = "go run ./tools/cmd/reuse go vet work"
 
 # Every go test has -timeout, a stop for hung tests. It is no budget; RFC 9.1's budgets are measured. The slowest
 # packages take 15 to 37 s alone (core/store, core/replay, core/networks/whatsapp, core/flows/appsends, server), and
@@ -130,15 +162,21 @@ run = "go vet work"
 # recorder build, whose taps no other build compiles.
 [tasks."check:test"]
 description = "Test every package in the Go workspace, in each build this machine tests (workspace.Tested), stopping a hung package after 10 minutes (the test cache selects what reruns)"
+extends = "after-rules"
 depends = ["check:buf"]
-run = "go run ./tools/cmd/heavy go run ./tools/cmd/work -tested go test -timeout=10m {patterns}"
+# Its tests read files across the tree (fixture.FindOutside, fixture.FindRepositoryRoot), the apps' among them, and
+# none under plan/ or docs/ (tools/lint/prose).
+sources = ["**/*", "!plan/**/*", "!docs/**/*"]
+run = "go run ./tools/cmd/reuse go run ./tools/cmd/heavy go run ./tools/cmd/work -tested go test -timeout=10m {patterns}"
 
 # check:test-loaded waits for check:test, so it takes a slot only once check:test has freed its own, and finds the
 # packages go list builds for it already in the build cache: the slot wait comes before go test, and 10m stays a stop.
 [tasks."check:test-loaded"]
 description = "Rerun uncached each tools test that loads packages through go/packages, which go list reads outside what go test tracks as the test's input, so check:test's cache would keep a pass from before they changed (tools/cmd/uncached), stopping a hung package after 10 minutes as check:test does"
+extends = "after-rules"
 depends = ["check:test"]
-run = "go run ./tools/cmd/heavy go run ./tools/cmd/uncached -timeout=10m"
+sources = ["**/*", "!plan/**/*", "!docs/**/*"]
+run = "go run ./tools/cmd/reuse go run ./tools/cmd/heavy go run ./tools/cmd/uncached -timeout=10m"
 
 # Under the race detector, which slows a test 2 to 20 times, the stop for hung tests is 10 minutes per package.
 [tasks."test:race"]
@@ -148,35 +186,51 @@ run = "go run ./tools/cmd/heavy go run ./tools/cmd/work -tested go test -race -c
 
 [tasks."check:lint"]
 description = "Run golangci-lint (.golangci.yml) over go.work's modules, once per build the checks load (workspace.Configurations), each run waiting for golangci-lint's machine-wide lock while another worktree's holds it"
-run = "go run ./tools/cmd/work -configurations golangci-lint run --allow-serial-runners {patterns}"
+extends = "go-check"
+run = "go run ./tools/cmd/reuse go run ./tools/cmd/work -configurations golangci-lint run --allow-serial-runners {patterns}"
 
 [tasks."check:analyzers"]
 description = "Run our own analyzers (the rules in tools/lint) over go.work's modules, tests included, in each build the checks load, failing on any finding; it judges the sqlc queries' names too"
-run = "go run ./tools/cmd/analyze"
+extends = "check"
+sources = ["**/*"]
+run = "go run ./tools/cmd/reuse go run ./tools/cmd/analyze"
 
 [tasks."check:analyzers-v1"]
 description = "Run the analyzers that also hold v1's connector runtime (rules.V1, packages/go.work), failing on any finding"
-run = "go run ./tools/cmd/analyze -v1"
+extends = "check"
+sources = ["**/*"]
+run = "go run ./tools/cmd/reuse go run ./tools/cmd/analyze -v1"
 
 [tasks."check:audit"]
 description = "Run the audit (tools/cmd/audit, RFC 11.5), failing on any finding"
-run = "go run ./tools/cmd/audit"
+extends = "go-check"
+run = "go run ./tools/cmd/reuse go run ./tools/cmd/audit"
 
 [tasks."check:links"]
 description = "Fail on a relative link in a tracked markdown file that does not resolve (tools/cmd/links)"
-run = "go run ./tools/cmd/links"
+extends = "check"
+sources = ["**/*"]
+run = "go run ./tools/cmd/reuse go run ./tools/cmd/links"
 
 [tasks."check:binaries"]
 description = "Fail on compiled code, an archive or a database in the tree, tracked or new, whatever its name: a Mach-O, ELF or PE executable, an ar or zip archive, a WebAssembly module, or a SQLite database or write-ahead log (tools/cmd/binaries)"
-run = "go run ./tools/cmd/binaries"
+extends = "check"
+sources = ["**/*"]
+run = "go run ./tools/cmd/reuse go run ./tools/cmd/binaries"
 
 [tasks."check:suppressions"]
 description = "Fail on what switches a linter off in one place, which the linter cannot refuse itself (tools/cmd/suppressions): a SwiftLint command or swift-format-ignore under ios/; @Suppress, @SuppressWarnings, @SuppressLint, tools:ignore, tools:keep or noinspection under android/"
-run = "go run ./tools/cmd/suppressions"
+extends = "check"
+sources = [
+  "ios/**/*", "android/**/*", "tools/**/*", "*/go.mod", "*/go.sum", "go.work", "go.work.sum", "lint.yml", "mise.toml",
+  "mise.lock",
+]
+run = "go run ./tools/cmd/reuse go run ./tools/cmd/suppressions"
 
 [tasks."check:tidy"]
 description = "Fail when tidy (tools/cmd/tidy) would change a workspace module's go.mod or go.sum, go work sync would make a module require a version other than the workspace builds it with (as when a bump in tools moves the core), or go.work.sum lacked a sum"
-run = "go run ./tools/cmd/tidy -check"
+extends = "go-check"
+run = "go run ./tools/cmd/reuse go run ./tools/cmd/tidy -check"
 
 [tasks.tidy]
 description = "Tidy every workspace module (a replace to each workspace module it imports, then go mod tidy), make each require what the workspace builds it with (go work sync), and complete go.work.sum"
@@ -200,15 +254,19 @@ run = "go run ./tools/cmd/nightly"
 
 [tasks."check:licence"]
 description = "Fail if the server's build links a module that tools/lint/licence forbids, such as a GPL-family one"
-run = "go run ./tools/cmd/licence ./server/..."
+extends = "go-check"
+run = "go run ./tools/cmd/reuse go run ./tools/cmd/licence ./server/..."
 
 [tasks."check:sensitivity"]
 description = "Fail on a string or bytes field of the server API, the core API, the route table or the server's own types that declares no sensitivity, and on content or a secret in the server's own types (tools/cmd/sensitivity)"
-run = "go run ./tools/cmd/sensitivity"
+extends = "go-check"
+run = "go run ./tools/cmd/reuse go run ./tools/cmd/sensitivity"
 
 [tasks."check:recipes"]
 description = "Check the recipes, agents.md and the role files: format, line caps, tools lines, and that every name exists or is pending"
-run = "go run ./tools/cmd/recipes"
+extends = "check"
+sources = ["**/*"]
+run = "go run ./tools/cmd/reuse go run ./tools/cmd/recipes"
 
 # A paid run, so it needs the owner's approval; -dry-run is free. The runner takes OPENAI_API_KEY from the environment,
 # or else that one line of the checkout's .env, and no other variable (evals/key.go).
@@ -239,7 +297,9 @@ run = "go run ./tools/cmd/generate"
 
 [tasks."check:gen"]
 description = "Fail when any gen/ directory differs from what schema/, the SQL, the design tokens, SwiftLint's custom rules and the carried patches generate"
-run = "go run ./tools/cmd/generate --check"
+extends = "check"
+sources = ["**/*"]
+run = "go run ./tools/cmd/reuse go run ./tools/cmd/generate --check"
 
 # The stream both apps' jank harnesses play (RFC 13, track U), where their test targets read it.
 [tasks."build:fake-timeline"]
@@ -258,25 +318,59 @@ run = "mkdir -p .build/ios-benchmark && xcodegen generate --quiet --spec ios/Ben
 # The generated Swift client's tests. The Kotlin client's run in check:android's Gradle build, so check starts one.
 [tasks."check:core-client-ios"]
 description = "Build the generated Swift client (ios/Packages/CoreClient) with the installed Xcode toolchain, and test it"
-run = "go run ./tools/cmd/heavy swift test --package-path ios/Packages/CoreClient"
+extends = "after-rules"
+sources = [
+  "ios/Packages/CoreClient/**/*", "tools/cmd/codegen/testdata/**/*",
+  "tools/cmd/heavy/**/*", "tools/internal/command/**/*", "tools/internal/git/**/*",
+  "tools/internal/lock/**/*", "tools/internal/mise/**/*", "tools/internal/passes/**/*", "tools/internal/steps/**/*",
+  "*/go.mod", "*/go.sum", "go.work", "go.work.sum", "mise.toml", "mise.lock",
+]
+run = "go run ./tools/cmd/reuse go run ./tools/cmd/heavy swift test --package-path ios/Packages/CoreClient"
 
 [tasks."check:design-system-ios"]
 description = "Run the DesignSystem package's unit tests on the iPhone 17 Simulator"
+extends = "after-rules"
 dir = "ios/Packages/DesignSystem"
-run = "go run {{config_root}}/tools/cmd/heavy {{vars.ios_simulator}} xcodebuild test -quiet -scheme DesignSystem -derivedDataPath {{config_root}}/.build/ios-design-system"
+sources = [
+  "{{config_root}}/ios/Packages/DesignSystem/**/*", "{{config_root}}/ios/Packages/CoreClient/**/*",
+  # The golden files CoreClient's tests read, which its Golden.swift names from #filePath.
+  "{{config_root}}/tools/cmd/codegen/testdata/**/*",
+  "{{config_root}}/tools/cmd/heavy/**/*", "{{config_root}}/tools/internal/command/**/*", "{{config_root}}/tools/internal/git/**/*",
+  "{{config_root}}/tools/internal/lock/**/*", "{{config_root}}/tools/internal/mise/**/*", "{{config_root}}/tools/internal/passes/**/*", "{{config_root}}/tools/internal/steps/**/*",
+  "{{config_root}}/*/go.mod", "{{config_root}}/*/go.sum", "{{config_root}}/go.work", "{{config_root}}/go.work.sum", "{{config_root}}/mise.toml", "{{config_root}}/mise.lock",
+]
+run = "go run {{config_root}}/tools/cmd/reuse go run {{config_root}}/tools/cmd/heavy {{vars.ios_simulator}} xcodebuild test -quiet -scheme DesignSystem -derivedDataPath {{config_root}}/.build/ios-design-system"
 
 # The gate's check inherits one heavy slot, so its Simulator tests have to take turns on that slot's device.
 [tasks."check:features-ios"]
 description = "Run the Features package's unit tests, its screens' models over the core's generated fake, on the iPhone 17 Simulator"
+extends = "check"
 wait_for = ["check:design-system-ios"]
 dir = "ios/Packages/Features"
-run = "go run {{config_root}}/tools/cmd/heavy {{vars.ios_simulator}} xcodebuild test -quiet -scheme Features -derivedDataPath {{config_root}}/.build/ios-features"
+sources = [
+  "{{config_root}}/ios/Packages/Features/**/*", "{{config_root}}/ios/Packages/CoreClient/**/*",
+  # The golden files CoreClient's tests read, which its Golden.swift names from #filePath.
+  "{{config_root}}/tools/cmd/codegen/testdata/**/*", "{{config_root}}/ios/Packages/DesignSystem/**/*",
+  "{{config_root}}/tools/cmd/heavy/**/*", "{{config_root}}/tools/internal/command/**/*", "{{config_root}}/tools/internal/git/**/*",
+  "{{config_root}}/tools/internal/lock/**/*", "{{config_root}}/tools/internal/mise/**/*", "{{config_root}}/tools/internal/passes/**/*", "{{config_root}}/tools/internal/steps/**/*",
+  "{{config_root}}/*/go.mod", "{{config_root}}/*/go.sum", "{{config_root}}/go.work", "{{config_root}}/go.work.sum", "{{config_root}}/mise.toml", "{{config_root}}/mise.lock",
+]
+run = "go run {{config_root}}/tools/cmd/reuse go run {{config_root}}/tools/cmd/heavy {{vars.ios_simulator}} xcodebuild test -quiet -scheme Features -derivedDataPath {{config_root}}/.build/ios-features"
 
 [tasks."check:media-ios"]
 description = "Run ios/Packages/Media's tests on the iPhone 17 Simulator: the platform's codecs prepare each kind of fixture"
+extends = "check"
 wait_for = ["check:features-ios"]
 dir = "ios/Packages/Media"
-run = "go run {{config_root}}/tools/cmd/heavy {{vars.ios_simulator}} xcodebuild test -quiet -scheme Media -derivedDataPath {{config_root}}/.build/ios-media"
+sources = [
+  "{{config_root}}/ios/Packages/Media/**/*", "{{config_root}}/ios/Packages/CoreClient/**/*",
+  # The golden files CoreClient's tests read, which its Golden.swift names from #filePath.
+  "{{config_root}}/tools/cmd/codegen/testdata/**/*",
+  "{{config_root}}/tools/cmd/heavy/**/*", "{{config_root}}/tools/internal/command/**/*", "{{config_root}}/tools/internal/git/**/*",
+  "{{config_root}}/tools/internal/lock/**/*", "{{config_root}}/tools/internal/mise/**/*", "{{config_root}}/tools/internal/passes/**/*", "{{config_root}}/tools/internal/steps/**/*",
+  "{{config_root}}/*/go.mod", "{{config_root}}/*/go.sum", "{{config_root}}/go.work", "{{config_root}}/go.work.sum", "{{config_root}}/mise.toml", "{{config_root}}/mise.lock",
+]
+run = "go run {{config_root}}/tools/cmd/reuse go run {{config_root}}/tools/cmd/heavy {{vars.ios_simulator}} xcodebuild test -quiet -scheme Media -derivedDataPath {{config_root}}/.build/ios-media"
 
 # The bound core (RFC §5.5): gomobile binds core/api alone, at core/go.mod's x/mobile. gomobile finds gobind on PATH, so
 # both are built from that pin. Each bind passes $GOFLAGS as flags, because gomobile sets its own GOFLAGS for iOS.
@@ -457,11 +551,15 @@ depends = ["test:core-binding:ios", "test:platform:ios"]
 
 [tasks."check:swiftlint"]
 description = "Lint the iOS app's Swift (ios/.swiftlint.yml): the stock rules, and the custom rules it reads from ios/gen (tools/lint/swiftlint)"
-run = "swiftlint lint --strict --quiet --config ios/.swiftlint.yml"
+extends = "check"
+sources = ["ios/**/*", "mise.toml", "mise.lock"]
+run = "go run ./tools/cmd/reuse swiftlint lint --strict --quiet --config ios/.swiftlint.yml"
 
 [tasks."check:swift-format"]
 description = "Fail on iOS Swift that swift format (Xcode's toolchain) would change, by ios/.swift-format; generated code is in ios/.swift-format-ignore"
-run = "swift format lint --strict --recursive --parallel ios"
+extends = "check"
+sources = ["ios/**/*", "mise.toml", "mise.lock"]
+run = "go run ./tools/cmd/reuse swift format lint --strict --recursive --parallel ios"
 
 [tasks."test:core-binding:android"]
 description = "Run android/core-binding's tests on the device ANDROID_SERIAL names: the Go core through core.aar"
@@ -506,16 +604,35 @@ depends = ["test:core-binding:android"]
 
 [tasks."check:ktlint"]
 description = "Check the Android build's Kotlin format with ktlint (android/.editorconfig), leaving out generated code and the rules' fixtures"
-run = "ktlint --relative 'android/**/*.kt*' '!**/build/**' '!**/gen/**' '!**/fixtures/**'"
+extends = "check"
+sources = ["android/**/*", "mise.toml", "mise.lock"]
+run = "go run ./tools/cmd/reuse ktlint --relative 'android/**/*.kt*' '!**/build/**' '!**/gen/**' '!**/fixtures/**'"
 
 [tasks."check:android"]
 description = "Run detekt and Android Lint over the Android build, including the media preparer, and the tests of its own detekt and Konsist rules (android/lint), the generated Kotlin client (android/core-client) and the app (android/app); Lint reads the bound core's library too"
-depends = ["build:core:android"]
-run = "go run ./tools/cmd/heavy gradle --no-daemon -p android :lint:detekt:detekt :lint:detekt:check :lint:konsist:check :app:lintDebug :media:lintDebug :core-client:test :app:testDebugUnitTest"
+extends = "after-rules"
+# The bind runs inside the reused command, not as a dependency, which mise would run before reuse could answer: on a
+# miss alone, and once the static rules pass. Its inputs are the bind's sources (task_templates.bind) and android/.
+sources = [
+  "android/**/*", "core/**/*", "shared/**/*", "third_party/**/*",
+  # What android/'s build files name outside it: the lexicon detekt packs, the golden files the Kotlin client's tests
+  # read, and the media fixtures the preparer's tests share with iOS.
+  "tools/lint/verbs.txt", "tools/cmd/codegen/testdata/**/*", "ios/Packages/Media/Tests/MediaTests/Fixtures/**/*",
+  "tools/cmd/heavy/**/*", "tools/internal/command/**/*", "tools/internal/git/**/*",
+  "tools/internal/lock/**/*", "tools/internal/mise/**/*", "tools/internal/passes/**/*", "tools/internal/steps/**/*",
+  "*/go.mod", "*/go.sum", "go.work", "go.work.sum", "mise.toml", "mise.lock",
+]
+run = "go run ./tools/cmd/reuse sh -c 'mise run build:core:android && go run ./tools/cmd/heavy gradle --no-daemon -p android :lint:detekt:detekt :lint:detekt:check :lint:konsist:check :app:lintDebug :media:lintDebug :core-client:test :app:testDebugUnitTest'"
 
 [tasks."check:buf"]
 description = "Lint schema/, then fail on a change that breaks the schema this branch started from"
-run = ["buf lint", "go run ./tools/cmd/breaking"]
+extends = "check"
+# breaking reads the schema where this branch left main too, which -base keys.
+sources = [
+  "schema/**/*", "buf.yaml", "buf.lock", "tools/cmd/breaking/**/*", "tools/internal/command/**/*",
+  "tools/internal/git/**/*", "*/go.mod", "*/go.sum", "go.work", "go.work.sum", "mise.toml", "mise.lock",
+]
+run = "go run ./tools/cmd/reuse -base main sh -c 'buf lint && go run ./tools/cmd/breaking'"
 
 # The WhatsApp primary emulator: the device lab engineer's commands from tools/devices/README.md.
 [tasks."wa-primary:start"]

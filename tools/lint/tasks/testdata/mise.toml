@@ -12,6 +12,15 @@ run = "A=1 go run ./tools/cmd/heavy emulator -avd capture -no-snapshot && adb wa
 [tasks."emulator:in-an-array"] # want "starts an emulator without -no-snapshot"
 run = ["adb kill-server", "go run ./tools/cmd/heavy $ANDROID_HOME/emulator/emulator -avd capture"]
 
+[tasks."reuse:xcodebuild"] # want "runs a heavy job outside a slot: write go run ./tools/cmd/heavy xcodebuild test"
+run = "go run ./tools/cmd/reuse -base main xcodebuild test"
+
+[tasks."reuse:shell"] # want "runs a heavy job outside a slot: write go run ./tools/cmd/heavy 'gradle -p android lint'"
+run = "go run ./tools/cmd/reuse sh -c 'gradle -p android lint'"
+
+[tasks."reuse:slotted"]
+run = "go run ./tools/cmd/reuse sh -c 'mise run adb && go run ./tools/cmd/heavy gradle -p android lint'"
+
 [tasks.adb]
 run = "adb devices"
 

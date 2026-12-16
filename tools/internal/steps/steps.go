@@ -6,11 +6,13 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"slices"
 	"strings"
 	"time"
 
 	"telephone.computer/tools/internal/command"
 	"telephone.computer/tools/internal/mise"
+	"telephone.computer/tools/internal/passes"
 )
 
 // Step is one thing a run does: a command, an in-process check, or a mise task that runs once its owner adds it.
@@ -34,8 +36,10 @@ type Result struct {
 }
 
 // Run runs every step in order in tree, with env added to the environment, even after one fails, so a red run says
-// everything that is wrong at once. A failed step's output goes to log; with verbose every step's does.
+// everything that is wrong at once. A failed step's output goes to log; with verbose every step's does. Every step
+// runs with reuse off (passes.OffVar): a gate or a nightly judges what it runs, never a pass a check recorded.
 func Run(tree string, env []string, steps []Step, log io.Writer, verbose bool) []Result {
+	env = append(slices.Clone(env), passes.OffVar+"="+passes.Off)
 	results := make([]Result, 0, len(steps))
 	for _, step := range steps {
 		start := time.Now()

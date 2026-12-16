@@ -7,6 +7,7 @@ import (
 
 	"telephone.computer/tools/internal/fixture"
 	"telephone.computer/tools/internal/mise"
+	"telephone.computer/tools/internal/passes"
 	"telephone.computer/tools/internal/steps"
 )
 
@@ -36,6 +37,23 @@ func TestStepsLeaveTheCallersRepository(t *testing.T) {
 	}, &log, false)
 	if !steps.HasPassed(results) {
 		t.Fatalf("the step saw the caller's repository:\n%s", log.String())
+	}
+}
+
+// The gate's and the nightly's steps run with reuse off, a command step and a task's alike, even when the caller's
+// environment switched it on: what guards main stands on no pass a check recorded.
+func TestEveryStepRunsWithReuseOff(t *testing.T) {
+	t.Setenv(passes.OffVar, "on")
+	tree := t.TempDir()
+	off := `test "$` + passes.OffVar + `" = ` + passes.Off
+	fixture.Write(t, tree, map[string]string{"mise.toml": "[tasks.here]\nrun = '" + off + "'\n"})
+	var log strings.Builder
+	results := steps.Run(tree, append(mise.MakeIsolated(tree), passes.OffVar+"=on"), []steps.Step{
+		{Name: "command", Args: []string{"sh", "-c", off}},
+		{Name: "task", Task: "here"},
+	}, &log, false)
+	if !steps.HasPassed(results) || results[1].Skipped {
+		t.Errorf("results = %+v; want both steps to run with %s=%s:\n%s", results, passes.OffVar, passes.Off, log.String())
 	}
 }
 

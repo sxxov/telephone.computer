@@ -57,6 +57,11 @@ a sleep left out), and from 142 saved check logs (`docs/scratch/evidence/**/chec
   Xcode and Gradle tasks it names the package and module folders they build.
 - Expected: a plan-only commit checks in seconds; a Go-only commit skips the four simulator and Gradle tasks
   (about 130 s of the critical path and all of their host load); the 21% of unchanged reruns become reuses.
+- As built, a Go-only commit skips the three iOS tasks wherever it lands, but `check:android` only when it lands
+  outside `core/`, `shared/` and `third_party/`: Android Lint and the app's unit tests read the bound core, so the
+  bind's sources are `check:android`'s inputs. A commit in `server/`, `tools/` or `evals/` skips all four.
+- As built, the store is `passes/` in the repository's shared git folder, beside heavy's slots, rather than
+  `~/Library/Caches`: every worktree shares it, and the keys mean something only to this repository.
 
 ### Phase 1, with it: cheap rules first
 `check` runs the static tasks first and starts the simulator, Gradle and Go test tasks only once those pass. A failing
@@ -95,6 +100,10 @@ Revisit after phases 1 and 2, if the measured waits for a heavy slot still excee
 ## Considered
 - **mise's own `sources` and `outputs` skipping:** refused. It compares modification times in one checkout, so a fresh
   worktree reruns everything, and `git checkout` makes times lie.
+  A task with `sources` and no `outputs` gets this skipping by default, so each check task sets `outputs = []`.
+- **mise's experimental artifact cache (a task's `cache` table, `--task-cache`):** refused. It is experimental, needs
+  `experimental = true`, and with it enabled a probe still skipped by modification times; it joins no identical runs,
+  and the gate would need it switched off as well as `--force`.
 - **Running the check only at a branch's head:** refused. AGENTS.md holds every commit to the check because the gate
   cherry-picks each one. Reuse makes the per-commit check cheap instead.
 - **More heavy slots:** refused. Memory, not cores, is the limit (`tools/internal/lock/slots.go`).

@@ -49,24 +49,24 @@ func TestEveryCheckIsSwitchedOn(t *testing.T) {
 		t.Errorf("task %s %s", p.task, p.msg)
 	}
 	for name, run := range map[string]string{
-		"check:fmt":             "go run ./tools/cmd/work golangci-lint fmt --diff {modules}",
-		"check:lint":            "go run ./tools/cmd/work -configurations golangci-lint run --allow-serial-runners {patterns}",
-		"check:vet":             "go vet work",
-		"check:test":            "go run ./tools/cmd/heavy go run ./tools/cmd/work -tested go test -timeout=10m {patterns}",
-		"check:test-loaded":     "go run ./tools/cmd/heavy go run ./tools/cmd/uncached -timeout=10m",
+		"check:fmt":             "go run ./tools/cmd/reuse go run ./tools/cmd/work golangci-lint fmt --diff {modules}",
+		"check:lint":            "go run ./tools/cmd/reuse go run ./tools/cmd/work -configurations golangci-lint run --allow-serial-runners {patterns}",
+		"check:vet":             "go run ./tools/cmd/reuse go vet work",
+		"check:test":            "go run ./tools/cmd/reuse go run ./tools/cmd/heavy go run ./tools/cmd/work -tested go test -timeout=10m {patterns}",
+		"check:test-loaded":     "go run ./tools/cmd/reuse go run ./tools/cmd/heavy go run ./tools/cmd/uncached -timeout=10m",
 		"test:race":             "go run ./tools/cmd/heavy go run ./tools/cmd/work -tested go test -race -count=1 -timeout=10m {patterns}",
-		"check:analyzers":       "go run ./tools/cmd/analyze",
-		"check:analyzers-v1":    "go run ./tools/cmd/analyze -v1",
-		"check:audit":           "go run ./tools/cmd/audit",
-		"check:links":           "go run ./tools/cmd/links",
-		"check:binaries":        "go run ./tools/cmd/binaries",
-		"check:suppressions":    "go run ./tools/cmd/suppressions",
-		"check:tidy":            "go run ./tools/cmd/tidy -check",
-		"check:swiftlint":       "swiftlint lint --strict --quiet --config ios/.swiftlint.yml",
-		"check:swift-format":    "swift format lint --strict --recursive --parallel ios",
-		"check:ktlint":          "ktlint --relative 'android/**/*.kt*' '!**/build/**' '!**/gen/**' '!**/fixtures/**'",
-		"check:android":         "go run ./tools/cmd/heavy gradle --no-daemon -p android :lint:detekt:detekt :lint:detekt:check :lint:konsist:check :app:lintDebug :media:lintDebug :core-client:test :app:testDebugUnitTest",
-		"check:core-client-ios": "go run ./tools/cmd/heavy swift test --package-path ios/Packages/CoreClient",
+		"check:analyzers":       "go run ./tools/cmd/reuse go run ./tools/cmd/analyze",
+		"check:analyzers-v1":    "go run ./tools/cmd/reuse go run ./tools/cmd/analyze -v1",
+		"check:audit":           "go run ./tools/cmd/reuse go run ./tools/cmd/audit",
+		"check:links":           "go run ./tools/cmd/reuse go run ./tools/cmd/links",
+		"check:binaries":        "go run ./tools/cmd/reuse go run ./tools/cmd/binaries",
+		"check:suppressions":    "go run ./tools/cmd/reuse go run ./tools/cmd/suppressions",
+		"check:tidy":            "go run ./tools/cmd/reuse go run ./tools/cmd/tidy -check",
+		"check:swiftlint":       "go run ./tools/cmd/reuse swiftlint lint --strict --quiet --config ios/.swiftlint.yml",
+		"check:swift-format":    "go run ./tools/cmd/reuse swift format lint --strict --recursive --parallel ios",
+		"check:ktlint":          "go run ./tools/cmd/reuse ktlint --relative 'android/**/*.kt*' '!**/build/**' '!**/gen/**' '!**/fixtures/**'",
+		"check:android":         "go run ./tools/cmd/reuse sh -c 'mise run build:core:android && go run ./tools/cmd/heavy gradle --no-daemon -p android :lint:detekt:detekt :lint:detekt:check :lint:konsist:check :app:lintDebug :media:lintDebug :core-client:test :app:testDebugUnitTest'",
+		"check:core-client-ios": "go run ./tools/cmd/reuse go run ./tools/cmd/heavy swift test --package-path ios/Packages/CoreClient",
 		"test:android-l3":       "go run ./tools/cmd/heavy gradle --no-daemon -p android verifyRoborazziDebug",
 		"test:android-jank": "go run ./tools/cmd/heavy go run ./tools/cmd/jank -config {{vars.android_benchmark_product}} " +
 			"-app {{vars.android_benchmark_apk}} -test {{vars.android_jank_apk}} -id {{vars.android_jank_id}} " +
@@ -403,8 +403,7 @@ func checkHeavyJobsTakeASlot(vars map[string]string, tasks map[string]mise.Task)
 		for _, words := range splitCommands(lines) {
 			heavy := -1
 			for i, word := range words {
-				if (i == 0 || words[i-1] == "--" || strings.HasSuffix(words[i-1], "/tools/cmd/heavy")) &&
-					slices.Contains(heavyPrograms, filepath.Base(word)) {
+				if isProgramPosition(words, i) && slices.Contains(heavyPrograms, filepath.Base(strings.Trim(word, `'"`))) {
 					heavy = i
 					break
 				}
@@ -428,6 +427,35 @@ func checkHeavyJobsTakeASlot(vars map[string]string, tasks map[string]mise.Task)
 		}
 	}
 	return found
+}
+
+// wrappers are our tools that run the command after their flags: heavy in a slot, reuse unless a pass answers, and
+// work over the workspace's modules or builds.
+var wrappers = []string{"/tools/cmd/heavy", "/tools/cmd/reuse", "/tools/cmd/work"}
+
+// wrapperValueFlags are the wrappers' flags that take a value, which sits between the flag and the command.
+var wrapperValueFlags = []string{"-base", "--base"}
+
+// isProgramPosition reports whether words[i] sits where a command's program does: first; after --; after a wrapper
+// (wrappers) past its flags; or first in the script sh -c runs, its quote trimmed.
+func isProgramPosition(words []string, i int) bool {
+	if i == 0 || words[i-1] == "--" {
+		return true
+	}
+	if words[i-1] == "-c" && i >= 2 && slices.Contains([]string{"sh", "bash"}, filepath.Base(words[i-2])) {
+		return true
+	}
+	for at := i - 1; at >= 0; {
+		switch {
+		case at >= 1 && slices.Contains(wrapperValueFlags, words[at-1]):
+			at -= 2
+		case strings.HasPrefix(words[at], "-"):
+			at--
+		default:
+			return slices.ContainsFunc(wrappers, func(wrapper string) bool { return strings.HasSuffix(words[at], wrapper) })
+		}
+	}
+	return false
 }
 
 // checkEmulatorsSaveNoSnapshot: every task that starts an emulator passes -no-snapshot. An AVD with
