@@ -4,6 +4,7 @@ import (
 	"testing"
 	"time"
 
+	"go.mau.fi/whatsmeow/proto/waE2E"
 	"go.mau.fi/whatsmeow/proto/waHistorySync"
 	"go.mau.fi/whatsmeow/proto/waWeb"
 	"go.mau.fi/whatsmeow/types"
@@ -67,5 +68,20 @@ func TestMoveTimesMovesEachScrubbedTimeOntoTheStart(t *testing.T) {
 	real := &events.Message{Info: types.MessageInfo{Timestamp: start}}
 	if got := MoveTimes(real, start).(*events.Message).Info.Timestamp; !got.Equal(start) {
 		t.Errorf("a time that is no scrubbed one moved to %s", got)
+	}
+}
+
+// An integer the scrubber kept stays, though it reads as a time in the years a scrubbed one falls in: an opaque
+// colour's ARGB reads as seconds in 2105.
+func TestMoveTimesKeepsAnIntegerTheScrubberKept(t *testing.T) {
+	t.Parallel()
+	start := time.Date(2026, time.December, 16, 9, 0, 0, 0, time.UTC)
+	const teal, white = 0xFF128C7E, 0xFFFFFFFF
+	text := &waE2E.Message{ExtendedTextMessage: &waE2E.ExtendedTextMessage{TextArgb: proto.Uint32(white),
+		BackgroundArgb: proto.Uint32(teal)}}
+	moved := MoveTimes(text, start).(*waE2E.Message).GetExtendedTextMessage()
+	if moved.GetTextArgb() != white || moved.GetBackgroundArgb() != teal {
+		t.Errorf("the colours are %#x on %#x; want %#x on %#x", moved.GetTextArgb(), moved.GetBackgroundArgb(),
+			uint32(white), uint32(teal))
 	}
 }
