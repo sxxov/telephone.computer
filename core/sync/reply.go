@@ -9,6 +9,7 @@ import (
 
 	"telephone.computer/core/store"
 	coredb "telephone.computer/core/store/gen"
+	apiv1 "telephone.computer/shared/gen/api/v1"
 )
 
 // replyWindow is a window of a chat's timeline that a screen observes, as its ObserveTimeline names it: the chat,
@@ -96,7 +97,8 @@ func (s *Sync) fetchReplies(ctx context.Context, w *replyWindow) error {
 	for i, target := range asked {
 		ids[i] = target.ID
 	}
-	answered, err := s.client.ReadSuggestions(ctx, space.Key, w.chatKey, ids)
+	answered, err := s.client.Get(ctx, &apiv1.SuggestionServiceGetRequest{SpaceId: space.Key, ChatKey: w.chatKey,
+		MessageIds: ids})
 	switch {
 	case connect.CodeOf(err) == connect.CodePermissionDenied:
 		_, err := s.RefreshState(ctx)
@@ -105,7 +107,7 @@ func (s *Sync) fetchReplies(ctx context.Context, w *replyWindow) error {
 		return err
 	}
 	return s.writeReplies(ctx, session, space.Key, w.chatKey, func(q *coredb.Queries) (bool, error) {
-		return store.KeepReplies(ctx, q, w.chatKey, space.Key, asked, answered)
+		return store.KeepReplies(ctx, q, w.chatKey, space.Key, asked, answered.GetMessages())
 	})
 }
 

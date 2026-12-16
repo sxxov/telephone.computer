@@ -162,12 +162,51 @@ func TestTheClientReadsTheServersSuggestions(t *testing.T) {
 	}
 	client := newClient(t, stub.New(t, backend.ExpectSuggestions(asked, answered),
 		backend.ExpectSuggestions(asked, refused)).Transport)
-	if got, err := client.ReadSuggestions(t.Context(), "s", backend.ChatKey, []string{"m1", "m2"}); err != nil ||
-		len(got) != 1 || !proto.Equal(got[0], answer.GetMessages()[0]) {
+	if got, err := client.Get(t.Context(), req); err != nil || !proto.Equal(got, answer) {
 		t.Errorf("the first read = %v, %v; want the answer", got, err)
 	}
-	if _, err := client.ReadSuggestions(t.Context(), "s", backend.ChatKey, []string{"m1", "m2"}); connect.CodeOf(
-		err) != connect.CodePermissionDenied {
+	if _, err := client.Get(t.Context(), req); connect.CodeOf(err) != connect.CodePermissionDenied {
 		t.Errorf("the second read = %v; want it refused as permission denied", err)
+	}
+}
+
+// A generation and an ask are POSTed with their target and context, which the server's check reads decoded, and the
+// client reads the options the server made, or its refusal with the code it was refused with.
+func TestTheClientReadsTheServersGeneratedOptions(t *testing.T) {
+	t.Parallel()
+	target := &apiv1.WindowMessage{Id: "m1", Parts: []*apiv1.WindowPart{{Text: "Lunch?"}}}
+	before := []*apiv1.WindowMessage{{Id: "m0", Parts: []*apiv1.WindowPart{{Text: "Hi"}}}}
+	req := &apiv1.GenerateRequest{SpaceId: "s", ChatKey: backend.ChatKey, Target: target, Context: before}
+	ask := &apiv1.AskRequest{SpaceId: "s", ChatKey: backend.ChatKey, Target: target, Context: before,
+		Words: "say yes"}
+	options := []*apiv1.SuggestionOption{{Text: sink.Sentinel}}
+	generated, err1 := backend.AnswerGenerate(&apiv1.GenerateResponse{Options: options})
+	refused, err2 := backend.RefuseSuggestions(connect.CodeResourceExhausted)
+	asked, err3 := backend.AnswerAsk(&apiv1.AskResponse{Options: options})
+	if err := errors.Join(err1, err2, err3); err != nil {
+		t.Fatal(err)
+	}
+	client := newClient(t, stub.New(t, backend.ExpectGenerate(matchSent(req), generated),
+		backend.ExpectGenerate(matchSent(req), refused), backend.ExpectAsk(matchSent(ask), asked)).Transport)
+	if got, err := client.Generate(t.Context(), req); err != nil || len(got.GetOptions()) != 1 ||
+		!proto.Equal(got.GetOptions()[0], options[0]) {
+		t.Errorf("the first generation = %v, %v; want the answer's option", got, err)
+	}
+	if _, err := client.Generate(t.Context(), req); connect.CodeOf(err) != connect.CodeResourceExhausted {
+		t.Errorf("the second generation = %v; want it refused as resource exhausted", err)
+	}
+	if got, err := client.Ask(t.Context(), ask); err != nil || len(got.GetOptions()) != 1 ||
+		!proto.Equal(got.GetOptions()[0], options[0]) {
+		t.Errorf("the ask = %v, %v; want the answer's option", got, err)
+	}
+}
+
+// matchSent is a server's check that the request it decoded is sent.
+func matchSent[M proto.Message](sent M) func(M) error {
+	return func(got M) error {
+		if !proto.Equal(got, sent) {
+			return errors.New("not the request sent")
+		}
+		return nil
 	}
 }

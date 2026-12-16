@@ -1,7 +1,7 @@
 // Package backend is our server, as the core's server client (core/sync) meets it, in the core's tests: the server's
-// URL, its answers to an upload, to a read of its state, to a sign-in or sign-out, to a push registration and to a
-// read of a chat's suggestions, built
-// from the generated types for the strict stub (shared/harness/stub). The app they meet is core/harness/app's.
+// URL, its answers to an upload, to a read of its state, to a sign-in or sign-out, to a push registration, to a read of
+// a chat's suggestions and to a generation or an ask of a message's options, built from the generated types for the
+// strict stub (shared/harness/stub). The app they meet is core/harness/app's.
 package backend
 
 import (
@@ -309,8 +309,43 @@ func AnswerSuggestions(res *apiv1.SuggestionServiceGetResponse) (stub.Response, 
 	return answerProto(res)
 }
 
-// RefuseSuggestions is the server refusing a SuggestionService.Get with code, as Connect writes the error: as for a
-// chat the Space no longer shares (PermissionDenied), or when it is down (Unavailable).
+// ExpectGenerate is the server taking a SuggestionService.Generate whose decoded request check passes, answered by res.
+func ExpectGenerate(check func(*apiv1.GenerateRequest) error, res stub.Response) stub.Exchange {
+	return stub.Expect(http.MethodPost, Server+apiv1connect.SuggestionServiceGenerateProcedure,
+		func(_ http.Header, body []byte) error {
+			req := &apiv1.GenerateRequest{}
+			if err := proto.Unmarshal(body, req); err != nil {
+				return err
+			}
+			return check(req)
+		}, res)
+}
+
+// AnswerGenerate is the server answering a SuggestionService.Generate with res.
+func AnswerGenerate(res *apiv1.GenerateResponse) (stub.Response, error) {
+	return answerProto(res)
+}
+
+// ExpectAsk is the server taking a SuggestionService.Ask whose decoded request check passes, answered by res.
+func ExpectAsk(check func(*apiv1.AskRequest) error, res stub.Response) stub.Exchange {
+	return stub.Expect(http.MethodPost, Server+apiv1connect.SuggestionServiceAskProcedure,
+		func(_ http.Header, body []byte) error {
+			req := &apiv1.AskRequest{}
+			if err := proto.Unmarshal(body, req); err != nil {
+				return err
+			}
+			return check(req)
+		}, res)
+}
+
+// AnswerAsk is the server answering a SuggestionService.Ask with res.
+func AnswerAsk(res *apiv1.AskResponse) (stub.Response, error) {
+	return answerProto(res)
+}
+
+// RefuseSuggestions is the server refusing a SuggestionService call, Get, Generate or Ask, with code, as Connect writes the
+// error: as for a chat the Space no longer shares (PermissionDenied), a month spent (ResourceExhausted), or when it is
+// down (Unavailable).
 func RefuseSuggestions(code connect.Code) (stub.Response, error) {
 	return stub.AnswerConnectError(connect.NewError(code, errors.New("refused")))
 }
