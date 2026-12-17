@@ -15,6 +15,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"time"
 
 	"github.com/mattn/go-sqlite3"
 
@@ -78,9 +79,24 @@ func CheckpointNetworkWAL(ctx context.Context, db *sql.DB) error {
 	return nil
 }
 
+// releasePoll is how often AwaitNetworkReleased looks again: database/sql tells no one when a connection closes.
+const releasePoll = time.Millisecond
+
+// AwaitNetworkReleased returns once db, a closed handle OpenNetwork opened, holds no connection to its file.
+// database/sql's Close leaves a connection that is in use or still connecting open until its query returns. Such a
+// connection stays on the file it opened, but SQLite finds the WAL and its index by the file's name. If the file is
+// removed and a new one takes the path, the old connection's first read makes a second index for the new file's -shm
+// in this process. SQLite cannot see this process's own locks on it, so it truncates the -shm under the new file's
+// mapping, and the new file's next access dies of SIGBUS.
+func AwaitNetworkReleased(db *sql.DB) {
+	for db.Stats().OpenConnections > 0 {
+		time.Sleep(releasePoll)
+	}
+}
+
 // RemoveNetwork removes the network file OpenNetwork opened at path whole, with its WAL and shared memory: the one way
-// to drop rows its connector never deletes, such as bridgev2's ghosts. Its handle must be closed first. A file already
-// gone is no error.
+// to drop rows its connector never deletes, such as bridgev2's ghosts. Its handle must be closed and released first
+// (AwaitNetworkReleased). A file already gone is no error.
 func RemoveNetwork(path string) error {
 	var err error
 	for _, file := range []string{path, path + "-wal", path + "-shm"} {

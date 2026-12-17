@@ -1110,6 +1110,43 @@ func TestRestartBridgeOpensTheBridgeAgainOverAnEmptyFileOnlyWhenAsked(t *testing
 	}
 }
 
+// A restart that drops the network's file removes it only once no connection holds it. A goroutine bridgev2 or a
+// connector began, which the old bridge's stop cancels but does not wait for, can still be in a query or a connect on
+// the old file. A connection left there maps the WAL index by the file's name, and so truncates the new file's under
+// the new bridge (SIGBUS).
+func TestRestartBridgeDropsTheNetworkFileOnlyOnceNoConnectionHoldsIt(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		c := startNetworkLifecycle(t, t.TempDir(), nil, false)
+		_, db, err := c.LoadBridgeAndDatabase()
+		if err != nil {
+			t.Fatal(err)
+		}
+		straggler, err := db.Conn(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		restarted := make(chan error, 1)
+		go func() { restarted <- c.RestartBridge(t.Context(), func() {}, true) }()
+		synctest.Wait()
+		select {
+		case err := <-restarted:
+			t.Errorf("the restart dropped the network's file while a connection to it was still open (%v)", err)
+			if err := straggler.Close(); err != nil {
+				t.Error(err)
+			}
+			return
+		default:
+		}
+		if err := straggler.Close(); err != nil {
+			t.Fatal(err)
+		}
+		if err := <-restarted; err != nil {
+			t.Fatal(err)
+		}
+	})
+}
+
 // A drop waits for the network's last account: while the bridge holds one, such as one a link ending just now
 // linked, nothing restarts and the file stays.
 func TestRestartBridgeDropsNothingWhileAnAccountRemains(t *testing.T) {

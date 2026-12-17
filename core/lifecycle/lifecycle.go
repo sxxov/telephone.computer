@@ -253,7 +253,7 @@ func (l *Service) Close(closeLinks func()) error {
 	if l.network != nil {
 		l.matrix.Store(nil)
 		if br := l.bridge.Swap(nil); br != nil {
-			bridge.Stop(br.Bridge)
+			br.stop()
 		}
 		l.connected = false
 	} else if l.connected {
@@ -292,7 +292,7 @@ func (l *Service) RestartBridge(ctx context.Context, closeLinks func(), drop boo
 		l.matrix.Store(oldMatrix)
 		return nil
 	}
-	bridge.Stop(old.Bridge)
+	old.stop()
 	var dropped error
 	if drop {
 		if err := bridge.RemoveNetworkFile(l.directory, l.network); err != nil {
@@ -341,6 +341,15 @@ type loadedBridge struct {
 	*bridgev2.Bridge
 	// database is the handle the core opened, paired with the bridge that closes it.
 	database *sql.DB
+}
+
+// stop stops the bridge (bridge.Stop), then waits until the handle the core opened has no connection left to the
+// network's file (store.AwaitNetworkReleased). The bridge closes the handle, but a goroutine that bridgev2 or the
+// connector began and does not wait for can still be in a query or a connect on it. The file is free to go only once
+// that connection closes: RestartBridge's drop removes it, and so may the next Start (dropUnownedNetworkFile).
+func (b *loadedBridge) stop() {
+	bridge.Stop(b.Bridge)
+	store.AwaitNetworkReleased(b.database)
 }
 
 // ListNetworkNames returns each network the core runs, by its id, named by its connector (bridgev2's BridgeName): the

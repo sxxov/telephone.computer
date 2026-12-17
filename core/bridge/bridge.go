@@ -592,7 +592,8 @@ func Open(ctx context.Context, dir string, s *store.Store, network *Network, bac
 }
 
 // RemoveNetworkFile removes the network's own database under dir, which Open opens, whole: the bridge over it must
-// have stopped. A file already gone is no error.
+// have stopped, and the handle Open returned must hold no connection (store.AwaitNetworkReleased). A file already gone
+// is no error.
 func RemoveNetworkFile(dir string, network *Network) error {
 	return store.RemoveNetwork(formatNetworkPath(dir, network))
 }
