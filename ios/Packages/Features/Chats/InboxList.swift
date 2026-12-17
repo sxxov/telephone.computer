@@ -27,12 +27,14 @@ struct InboxList: View {
     var body: some View {
         List {
             if model.failed && !model.rows.isEmpty {
-                Callout(tone: .warning, symbol: "exclamationmark.triangle", message: "Chats stopped updating")
-                    .listRowSeparator(.hidden)
-                    .listRowInsets(
-                        EdgeInsets(
-                            top: Tokens.Space.x2, leading: Tokens.Layout.screenMarginList, bottom: Tokens.Space.x2,
-                            trailing: Tokens.Layout.screenMarginList))
+                Callout(
+                    tone: .warning, symbol: "exclamationmark.triangle", message: "Chats stopped updating", on: .raised
+                )
+                .listRowSeparator(.hidden)
+                .listRowInsets(
+                    EdgeInsets(
+                        top: Tokens.Space.x2, leading: Tokens.Layout.screenMarginList, bottom: Tokens.Space.x2,
+                        trailing: Tokens.Layout.screenMarginList))
             }
             ForEach(model.rows) { row in
                 NavigationLink(value: Route.conversation(.init(chatKey: row.key))) {

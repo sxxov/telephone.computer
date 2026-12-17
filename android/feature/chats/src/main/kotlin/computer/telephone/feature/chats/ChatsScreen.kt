@@ -26,6 +26,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import computer.telephone.design.system.Callout
 import computer.telephone.design.system.CalloutAction
+import computer.telephone.design.system.CalloutHost
 import computer.telephone.design.system.CalloutTone
 import computer.telephone.design.system.ChatListRow
 import computer.telephone.design.system.EmptyState
@@ -102,12 +103,7 @@ fun ChatsScreen(
                     .background(MaterialTheme.colorScheme.surfaceContainerLowest),
         ) {
             if (failedWithRows) {
-                item(key = FAILURE_KEY) {
-                    Callout(
-                        Notice(Symbols.error, stringResource(R.string.chats_stopped), tone = CalloutTone.Warning),
-                        Modifier.padding(horizontal = Tokens.Layout.screenMarginList, vertical = Tokens.Space.x2),
-                    )
-                }
+                item(key = FAILURE_KEY) { FailureCallout() }
             }
             items(rows, key = { it.key }) { row ->
                 ChatListRow(
@@ -121,7 +117,7 @@ fun ChatsScreen(
             }
         }
         if (state.failed && rows.isEmpty()) {
-            EmptyState(Symbols.error, stringResource(R.string.chats_stopped), Modifier.padding(bars))
+            EmptyState(Symbols.warning, stringResource(R.string.chats_stopped), Modifier.padding(bars))
         } else if (state.rows?.isEmpty() == true) {
             EmptyState(
                 Symbols.chat,
@@ -132,6 +128,16 @@ fun ChatsScreen(
             )
         }
     }
+}
+
+// The failure at the head of the list, set into the list's raised container above the rows.
+@Composable
+private fun FailureCallout() {
+    Callout(
+        Notice(Symbols.warning, stringResource(R.string.chats_stopped), tone = CalloutTone.Warning),
+        Modifier.padding(horizontal = Tokens.Layout.screenMarginList, vertical = Tokens.Space.x2),
+        host = CalloutHost.Raised,
+    )
 }
 
 @ScreenPreviews

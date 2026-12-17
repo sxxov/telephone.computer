@@ -152,8 +152,11 @@ reads the server's `funded` from it. Nothing on the phone reads the assignments 
 
 **A failure never shares pixels with a row (the art director, 2026-12-17).** This replaces slice 5's "keep the
 stopped updating overlay", which drew the failure centred over the rows the stream had given.
-- With rows, "Chats stopped updating" is the platform's one callout (R-10), in the warning tone, as its own full-width
-  line at the head of the list, above the rows, which stay legible. It scrolls with them.
+- With rows, "Chats stopped updating" is the platform's one callout (R-10), in the warning tone, with the warning
+  triangle on both apps, as its own full-width line at the head of the list, above the rows, which stay legible. It
+  scrolls with them. The list is already the raised surface, so the callout is set in on the inset fill
+  (`Callout(on: .raised)`, `CalloutHost.Raised`), as R-1 gives a raised group; the undo is a change to the list's
+  surface instead.
 - With no row, the failure stays centred, in the same room as the empty state: the container under the large bar.
 - Previews `ChatsScreen.FailedWithRows` and `ChatsScreenFailedWithRowsPreview` show it. It is the rule V2-569 applies
   to the conversation's failure.

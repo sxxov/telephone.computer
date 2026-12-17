@@ -2,7 +2,9 @@ import SwiftUI
 
 /// Callout is an explanation set apart from the page (R-10): one shape for every notice and hint in a flow. A raised
 /// surface, lighter than the page (R-1), with the tone's symbol, an optional title, the words, and one quiet action in
-/// the words' column. A change of its words is announced, as a live region's would be.
+/// the words' column. On a surface already raised, such as a list's rows, nothing is lighter to stand on, so it is set
+/// in instead, on the inset fill the ladder gives a raised group. A change of its words is announced, as a live
+/// region's would be.
 public struct Callout: View {
     /// What the callout says.
     public enum Tone: Sendable {
@@ -12,6 +14,14 @@ public struct Callout: View {
         case warning
         /// A loss: something will be gone.
         case destructive
+    }
+
+    /// What the callout sits on.
+    public enum Host: Sendable {
+        /// A page, which the raised surface stands out from.
+        case page
+        /// A raised surface, such as a list's rows, which the inset fill stands out from.
+        case raised
     }
 
     /// The one quiet action under the words.
@@ -30,17 +40,22 @@ public struct Callout: View {
     private let title: String?
     private let message: String
     private let action: Action?
+    private let host: Host
     /// The glyph column, a standalone icon wide, so the words start in one place in every callout, whatever the
     /// glyph's width.
     @ScaledMetric(relativeTo: Tokens.TextStyle.body) private var glyphColumn = Tokens.Size.iconStandalone
     @Environment(\.dynamicTypeSize) private var textSize
 
-    public init(tone: Tone = .plain, symbol: String, title: String? = nil, message: String, action: Action? = nil) {
+    public init(
+        tone: Tone = .plain, symbol: String, title: String? = nil, message: String, action: Action? = nil,
+        on host: Host = .page
+    ) {
         self.tone = tone
         self.symbol = symbol
         self.title = title
         self.message = message
         self.action = action
+        self.host = host
     }
 
     public var body: some View {
@@ -79,10 +94,17 @@ public struct Callout: View {
             .fixedSize(horizontal: false, vertical: true)
         }
         .padding(Tokens.Space.x4)
-        .background(.surfaceScreenRaised, in: .rect(cornerRadius: Tokens.Radius.card))
+        .background(fill, in: .rect(cornerRadius: Tokens.Radius.card))
         .accessibilityElement(children: .combine)
         .onChange(of: message) { _, words in
             AccessibilityNotification.Announcement(words).post()
+        }
+    }
+
+    private var fill: Color {
+        switch host {
+        case .page: .surfaceScreenRaised
+        case .raised: .surfaceScreenInset
         }
     }
 
@@ -126,6 +148,20 @@ public struct Callout: View {
                             action: .init("Clear memories") {})
                     }
                     .padding(.horizontal, Tokens.Layout.screenMarginList)
+                }
+                Sample("On a raised list, set in above its rows") {
+                    VStack(spacing: 0) {
+                        Callout(
+                            tone: .warning, symbol: "exclamationmark.triangle", message: "Chats stopped updating",
+                            on: .raised
+                        )
+                        .padding(.vertical, Tokens.Space.x2)
+                        ChatListRow(
+                            .makeSample("Wei Jie", initials: "WJ", .message(.makeSample("Sent you the slides"))),
+                            time: "9:41 AM")
+                    }
+                    .padding(.horizontal, Tokens.Layout.screenMarginList)
+                    .background(.surfaceScreenRaised)
                 }
             }
         }

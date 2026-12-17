@@ -1,5 +1,6 @@
 package computer.telephone.design.system
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -25,17 +26,21 @@ import androidx.compose.ui.semantics.semantics
 
 // Callout is an explanation set apart from the page (R-10): one shape for every notice and hint in a flow. A raised
 // card, lighter than the page (R-1), with the tone's symbol, an optional title, the words, and one quiet action in the
-// words' column. A change of its words is announced, as a live region's is.
+// words' column. On a host already raised, such as a list's container, nothing is lighter to stand on, so it is set in
+// instead, on the inset fill the ladder gives a raised group. A change of its words is announced, as a live region's
+// is.
 @Composable
 fun Callout(
     notice: Notice,
     modifier: Modifier = Modifier,
     action: CalloutAction? = null,
+    host: CalloutHost = CalloutHost.Page,
 ) {
     val colors = TelephoneTheme.colors
     // At the largest text the symbol goes above the words, so the words keep the width.
     val stacked = largestText()
-    RaisedCard(modifier.semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }) {
+    val semantics = modifier.semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }
+    SurfaceCard(host.pickFill(), semantics) {
         val content: @Composable () -> Unit = {
             Icon(notice.symbol, contentDescription = null, tint = notice.tone.pickInk(colors))
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Tokens.Space.x1)) {
@@ -83,6 +88,24 @@ data class Notice(
     val tone: CalloutTone = CalloutTone.Plain,
 )
 
+// What a callout sits on.
+enum class CalloutHost {
+    // A page, which the raised card stands out from.
+    Page,
+
+    // A raised surface, such as a list's container, which the inset fill stands out from.
+    Raised,
+    ;
+
+    @Composable
+    @ReadOnlyComposable
+    internal fun pickFill(): Color =
+        when (this) {
+            Page -> raisedSurface()
+            Raised -> insetSurface()
+        }
+}
+
 // What a callout's words are.
 enum class CalloutTone {
     // An explanation.
@@ -116,14 +139,20 @@ fun RaisedCard(
     modifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit,
 ) {
+    SurfaceCard(raisedSurface(), modifier, content)
+}
+
+// SurfaceCard is Material's card in a step of the surface ladder.
+@Composable
+private fun SurfaceCard(
+    fill: Color,
+    modifier: Modifier,
+    content: @Composable ColumnScope.() -> Unit,
+) {
     Card(
         modifier = modifier,
         shape = RoundedCornerShape(Tokens.Radius.card),
-        colors =
-            CardDefaults.cardColors(
-                containerColor = raisedSurface(),
-                contentColor = TelephoneTheme.colors.textPrimary,
-            ),
+        colors = CardDefaults.cardColors(containerColor = fill, contentColor = TelephoneTheme.colors.textPrimary),
         content = content,
     )
 }
@@ -135,6 +164,12 @@ internal val localModal = compositionLocalOf { false }
 @ReadOnlyComposable
 private fun raisedSurface(): Color =
     if (localModal.current) TelephoneTheme.colors.surfaceModalRaised else TelephoneTheme.colors.surfaceScreenRaised
+
+// The inset fill set into a raised surface: surface.modal.inset in a sheet, surface.screen.inset on a screen.
+@Composable
+@ReadOnlyComposable
+private fun insetSurface(): Color =
+    if (localModal.current) TelephoneTheme.colors.surfaceModalInset else TelephoneTheme.colors.surfaceScreenInset
 
 @BoardPreviews
 @Composable
@@ -182,5 +217,23 @@ private fun CalloutPreview() {
                 )
             }
         }
+        Sample("On a raised list, set in above its rows") { RaisedListSample() }
+    }
+}
+
+// A callout set into a raised list above its first row, as a list's failure is.
+@Composable
+private fun RaisedListSample() {
+    Column(
+        Modifier
+            .background(TelephoneTheme.colors.surfaceScreenRaised)
+            .padding(horizontal = Tokens.Layout.screenMarginList),
+    ) {
+        Callout(
+            Notice(Symbols.warning, "Chats stopped updating", tone = CalloutTone.Warning),
+            Modifier.padding(vertical = Tokens.Space.x2),
+            host = CalloutHost.Raised,
+        )
+        ChatListRow(makeSampleChat("Wei Jie", "WJ", makeSamplePreview("Sent you the slides")), "9:41 AM")
     }
 }
