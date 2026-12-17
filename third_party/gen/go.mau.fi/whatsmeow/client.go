@@ -79,12 +79,14 @@ type Client struct {
 	EnableAutoReconnect   bool
 	InitialAutoReconnect  bool
 	LastSuccessfulConnect time.Time
-	AutoReconnectErrors   int
+	// AutoReconnectErrors counts the automatic reconnection attempts since the last successful connection. It is
+	// atomic because the reconnection loop and the connection's event handler both write it.
+	AutoReconnectErrors atomic.Int64
 	// autoReconnectReset is the running autoReconnect loop's, guarded by socketLock: ResetConnection sends it a token
 	// when there is no socket to stop, and the loop's next wait ends at it.
 	autoReconnectReset chan struct{}
 	// AutoReconnectHook is called when auto-reconnection fails. If the function returns false,
-	// the client will not attempt to reconnect. The number of retries can be read from AutoReconnectErrors.
+	// the client will not attempt to reconnect. The number of retries can be read with AutoReconnectErrors.Load().
 	AutoReconnectHook func(error) bool
 	// If SynchronousAck is set, acks for messages will only be sent after all event handlers return.
 	SynchronousAck             bool
@@ -676,9 +678,8 @@ func (cli *Client) autoReconnect(ctx context.Context) {
 	}()
 	// TODO wait for handler queue to close here?
 	for {
-		autoReconnectDelay := time.Duration(cli.AutoReconnectErrors) * 2 * time.Second
+		autoReconnectDelay := time.Duration(cli.AutoReconnectErrors.Add(1)-1) * 2 * time.Second
 		cli.Log.Debugf("Automatically reconnecting after %v", autoReconnectDelay)
-		cli.AutoReconnectErrors++
 		select {
 		case <-cli.expectedDisconnect.GetChan():
 			cli.Log.Debugf("Cancelling automatic reconnect due to expected disconnect")
@@ -690,7 +691,7 @@ func (cli *Client) autoReconnect(ctx context.Context) {
 		case <-reset:
 			cli.Log.Debugf("Connection reset while waiting to reconnect, reconnecting now")
 			// The reset restarts the backoff: this try counts as the first, so a failure waits 2 seconds.
-			cli.AutoReconnectErrors = 1
+			cli.AutoReconnectErrors.Store(1)
 		}
 		if cli.expectedDisconnect.IsSet() {
 			cli.Log.Debugf("Cancelling automatic reconnect due to expected disconnect")

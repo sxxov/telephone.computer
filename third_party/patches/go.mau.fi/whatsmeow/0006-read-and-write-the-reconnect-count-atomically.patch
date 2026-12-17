@@ -1,0 +1,74 @@
+Subject: [PATCH] client: read and write AutoReconnectErrors atomically
+
+Upstream: not sent. The pull request below is the owner's to send (O-2).
+
+`AutoReconnectErrors` is written from two goroutines with nothing ordering them. `autoReconnect` reads and increments
+it on the goroutine `onDisconnect` starts; `handleConnectSuccess` sets it to 0 on the handler queue's goroutine. A
+socket that drops while the client handles `<success>` runs both at once, and the race detector reports a read and a
+write, or two writes, of the same int. It is not only a test's problem: any client whose network drops at login does
+it. Callers read the field too, as `AutoReconnectHook`'s comment invites, so their reads race with the same writes.
+
+This makes the field a `sync/atomic` `atomic.Int64`. The loop takes the delay from the value its own `Add(1)` returns,
+so the read and the increment are one step; `<success>` stores 0. The client already keeps `paired`, `isLoggedIn` and
+`forceAutoReconnect` this way. The counting does not change: a `<success>` that lands as the loop counts still resets
+the count, as before; only the unsynchronized access goes. This changes an exported field's type: a caller that read
+`cli.AutoReconnectErrors` now calls `cli.AutoReconnectErrors.Load()`, and the hook's comment says so.
+
+`socketLock` would keep the type, but it is the wrong lock here. `Disconnect`, and `Connect` when it finds a dead
+socket, hold it while `unlockedDisconnect` waits up to 5 seconds for the handler queue to close; a `<success>` handler
+waiting on that lock would stall either call that lands during login by those 5 seconds. It also is not exported, so
+callers' reads would still race.
+
+In our copy, one more site follows: the reset arm our carried patch 0004 adds to `autoReconnect` stores 1. Upstream
+has no such line, so the pull request leaves that hunk out.
+---
+--- a/client.go
++++ b/client.go
+@@ -79,12 +79,14 @@ type Client struct {
+ 	EnableAutoReconnect   bool
+ 	InitialAutoReconnect  bool
+ 	LastSuccessfulConnect time.Time
+-	AutoReconnectErrors   int
++	// AutoReconnectErrors counts the automatic reconnection attempts since the last successful connection. It is
++	// atomic because the reconnection loop and the connection's event handler both write it.
++	AutoReconnectErrors atomic.Int64
+ 	// autoReconnectReset is the running autoReconnect loop's, guarded by socketLock: ResetConnection sends it a token
+ 	// when there is no socket to stop, and the loop's next wait ends at it.
+ 	autoReconnectReset chan struct{}
+ 	// AutoReconnectHook is called when auto-reconnection fails. If the function returns false,
+-	// the client will not attempt to reconnect. The number of retries can be read from AutoReconnectErrors.
++	// the client will not attempt to reconnect. The number of retries can be read with AutoReconnectErrors.Load().
+ 	AutoReconnectHook func(error) bool
+ 	// If SynchronousAck is set, acks for messages will only be sent after all event handlers return.
+ 	SynchronousAck             bool
+@@ -676,9 +678,8 @@ func (cli *Client) autoReconnect(ctx context.Context) {
+ 	}()
+ 	// TODO wait for handler queue to close here?
+ 	for {
+-		autoReconnectDelay := time.Duration(cli.AutoReconnectErrors) * 2 * time.Second
++		autoReconnectDelay := time.Duration(cli.AutoReconnectErrors.Add(1)-1) * 2 * time.Second
+ 		cli.Log.Debugf("Automatically reconnecting after %v", autoReconnectDelay)
+-		cli.AutoReconnectErrors++
+ 		select {
+ 		case <-cli.expectedDisconnect.GetChan():
+ 			cli.Log.Debugf("Cancelling automatic reconnect due to expected disconnect")
+@@ -690,7 +691,7 @@ func (cli *Client) autoReconnect(ctx context.Context) {
+ 		case <-reset:
+ 			cli.Log.Debugf("Connection reset while waiting to reconnect, reconnecting now")
+ 			// The reset restarts the backoff: this try counts as the first, so a failure waits 2 seconds.
+-			cli.AutoReconnectErrors = 1
++			cli.AutoReconnectErrors.Store(1)
+ 		}
+ 		if cli.expectedDisconnect.IsSet() {
+ 			cli.Log.Debugf("Cancelling automatic reconnect due to expected disconnect")
+--- a/connectionevents.go
++++ b/connectionevents.go
+@@ -162,7 +162,7 @@ func (cli *Client) handleConnectSuccess(ctx context.Context, node *waBinary.Node
+ 	}
+ 	cli.Log.Infof("Successfully authenticated")
+ 	cli.LastSuccessfulConnect = time.Now()
+-	cli.AutoReconnectErrors = 0
++	cli.AutoReconnectErrors.Store(0)
+ 	cli.isLoggedIn.Store(true)
+ 	ag := node.AttrGetter()
+ 	nodeLID := ag.JID("lid")

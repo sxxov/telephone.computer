@@ -162,7 +162,7 @@ func (cli *Client) handleConnectSuccess(ctx context.Context, node *waBinary.Node
 	}
 	cli.Log.Infof("Successfully authenticated")
 	cli.LastSuccessfulConnect = time.Now()
-	cli.AutoReconnectErrors = 0
+	cli.AutoReconnectErrors.Store(0)
 	cli.isLoggedIn.Store(true)
 	ag := node.AttrGetter()
 	nodeLID := ag.JID("lid")
