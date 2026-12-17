@@ -19,6 +19,15 @@ public final class TimelineFeed<Row: ObservedRow> {
         update.apply(to: &rows)
         list?(update)
     }
+
+    /// Has the list draw these rows again, in place and through its own item animation, when what the screen draws
+    /// them with changes and the rows do not, as when a sheet takes over from a row's part. A key no row has is
+    /// skipped.
+    public func refresh(_ keys: Set<String>) {
+        let drawn = rows.filter { keys.contains($0.key) }
+        guard !drawn.isEmpty else { return }
+        list?(.changes(rows: drawn, drawn.indices.map { .update(RowChange.Update(row: UInt32($0))) }))
+    }
 }
 
 /// RowKeys is what an update changes, by key, read from its RowChange list: the rows it inserts, changes in place,

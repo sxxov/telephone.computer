@@ -21,7 +21,7 @@ import computer.telephone.core.client.MessageStatus
 import computer.telephone.core.client.ObserveTimelineRequest
 import computer.telephone.core.client.TimelineRow
 import computer.telephone.core.client.foldRows
-import computer.telephone.design.system.CellActions
+import computer.telephone.design.system.CellInputs
 import computer.telephone.design.system.ReplyActions
 import computer.telephone.design.system.TimelineCell
 import computer.telephone.design.system.Tokens
@@ -54,13 +54,15 @@ fun CoreAPI.observeTimelineRows(request: ObserveTimelineRequest): Flow<List<Time
 // position, for the list's whole life: when a new newest row arrives while the person is at the newest, or is their
 // own send, the list glides to it, so the new row slides up from the composer and nothing moves in a single frame. A
 // row that arrives during the glide is the glide's to follow. Each bubble and chip sets the room above itself, so the
-// list adds none.
+// list adds none. reply is what a row's suggestion group does, and sheetKey the row the reply sheet is open on, whose
+// cell gives the group way to its bubble through the same item animation.
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun Timeline(
     rows: List<TimelineRow>,
     modifier: Modifier = Modifier,
     reply: ReplyCommands = ReplyCommands(),
+    sheetKey: String? = null,
 ) {
     val state = rememberLazyListState()
     // Whether the newest row is in view and at rest, as the list was last laid out.
@@ -93,15 +95,17 @@ internal fun Timeline(
             key = { row -> row.key },
             contentType = { row -> row.fromMe },
         ) { row ->
-            val actions =
-                remember(row.key, reply) {
-                    CellActions(
+            val sheetOpen = row.key == sheetKey
+            val inputs =
+                remember(row.key, reply, sheetOpen) {
+                    CellInputs(
                         reply =
                             ReplyActions(
                                 onInsert = reply.onInsert,
                                 onSend = { words -> reply.onSendOption(words, row.key) },
                                 onMore = { reply.onOpen(row.key) },
                             ),
+                        sheetOpen = sheetOpen,
                     )
                 }
             TimelineCell(
@@ -110,7 +114,7 @@ internal fun Timeline(
                 // Only a row that opens a day draws its day, so the others format none.
                 if (row.opensDay) formatDay(row.sentAt, Instant.now(), zone, locale) else "",
                 Modifier.animateItem(),
-                actions,
+                inputs,
             )
         }
     }

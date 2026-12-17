@@ -15,32 +15,36 @@ import java.util.Locale
 // row opens a day, in the device's zone, so the timeline holds one row a message and no row of its own for a day; day
 // is that day as the timeline says it ("Today"), drawn only above such a row. The group stands in the bubble's place,
 // since it draws the message itself, so suggestions arriving or leaving change the one row the list holds, and move
-// through the list's own item animation. time is the row's time as the timeline formats it. A row's gestures go on this
-// cell, so they take the chip and the bubble as one.
+// through the list's own item animation. While the reply sheet is open on the row, the sheet takes over from the group
+// (SU-3), so the cell draws the row's Bubble; the group comes back when the sheet shrinks into the strip or the reply
+// ends. time is the row's time as the timeline formats it. A row's gestures go on this cell, so they take the chip and
+// the bubble as one.
 @Composable
 fun TimelineCell(
     row: TimelineRow,
     time: String,
     day: String,
     modifier: Modifier = Modifier,
-    actions: CellActions = CellActions(),
+    inputs: CellInputs = CellInputs(),
 ) {
     Column(modifier) {
         if (row.opensDay) {
             TimelineNote(day)
         }
-        if (row.suggestions != null) {
-            SuggestionGroup(row, time, actions.reply)
+        if (row.suggestions != null && !inputs.sheetOpen) {
+            SuggestionGroup(row, time, inputs.reply)
         } else {
-            Bubble(row, time, actions = actions.bubble)
+            Bubble(row, time, actions = inputs.bubble)
         }
     }
 }
 
-// CellActions are what a cell's Bubble does, and what its suggestion group's rows do while it draws one.
-class CellActions(
+// CellInputs are what a cell takes beyond its row and its words: what its Bubble does, what its suggestion group's rows
+// do while it draws one, and whether the reply sheet is open on its row.
+class CellInputs(
     val bubble: BubbleActions = BubbleActions(),
     val reply: ReplyActions = ReplyActions(),
+    val sheetOpen: Boolean = false,
 )
 
 @BoardPreviews

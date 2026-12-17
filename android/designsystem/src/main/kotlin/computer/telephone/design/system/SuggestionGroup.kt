@@ -24,6 +24,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextOverflow
 import computer.telephone.core.client.ReplyOption
 import computer.telephone.core.client.TimelineRow
 
@@ -119,7 +120,7 @@ private fun SuggestionRow(
             Tokens.Typography.body,
             colors.textPrimary,
             modifier = Modifier.weight(1f).padding(vertical = Tokens.Space.x2),
-            lines = if (sends) 1..Int.MAX_VALUE else 1..2,
+            lines = if (sends) 1..Int.MAX_VALUE else 1..SECOND_LINE_LIMIT,
         )
         if (sends) {
             IconButton(
@@ -154,6 +155,8 @@ private fun MoreRow(onMore: () -> Unit) {
         stringResource(R.string.ds_ask_for_another_reply),
         style = Tokens.Typography.body,
         color = colors.textSecondary,
+        maxLines = SECOND_LINE_LIMIT,
+        overflow = TextOverflow.Ellipsis,
         modifier =
             Modifier
                 .fillMaxWidth()
@@ -165,6 +168,10 @@ private fun MoreRow(onMore: () -> Unit) {
                 .padding(horizontal = Tokens.Space.x3, vertical = Tokens.Space.x2),
     )
 }
+
+// The group's second line, the faded suggestion or the line that opens the sheet in its place, stops at two lines, so
+// the group's height never depends on the count (CH-12).
+private const val SECOND_LINE_LIMIT = 2
 
 // A reply row's corners: tight where it touches another, and concentric with its group at its bottom.
 internal fun replyRowShape(last: Boolean): RoundedCornerShape {

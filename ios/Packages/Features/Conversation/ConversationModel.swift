@@ -20,7 +20,14 @@ final class ConversationModel {
     /// Why the last send wrote nothing, until the person has read it.
     var unsent: Unsent?
     /// The reply the person is making to a message with suggestions, while they make it.
-    private(set) var reply: Reply?
+    private(set) var reply: Reply? {
+        didSet {
+            let before = oldValue?.shown == .sheet ? oldValue?.key : nil
+            if before != sheetKey {
+                feed.refresh(Set([before, sheetKey].compactMap { $0 }))
+            }
+        }
+    }
     /// The reply sheet's Ask words. Once they rest for `Motion.askPause`, Ask asks the core for options from them.
     var askWords = "" {
         didSet { if askWords != oldValue { startAsking() } }
@@ -129,6 +136,10 @@ final class ConversationModel {
             return ready.options
         }
     }
+
+    /// The key of the row whose reply sheet is open, which its cell draws as a plain bubble while the sheet takes over
+    /// from its suggestion group (SU-3); nil while no sheet is open, the strip included.
+    var sheetKey: String? { reply?.shown == .sheet ? reply?.key : nil }
 
     /// How many options the strip counts: the sheet's.
     var replyCount: Int { replyOptions?.count ?? 0 }

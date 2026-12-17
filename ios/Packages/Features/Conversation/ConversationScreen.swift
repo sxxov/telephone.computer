@@ -36,7 +36,8 @@ public struct ConversationScreen: View {
                     reply: ReplyActions(
                         onInsert: { model.insert($0) },
                         onSend: { words in Task { await model.send(words, answering: row.key) } },
-                        onMore: { model.openReply(to: row.key) }))
+                        onMore: { model.openReply(to: row.key) }),
+                    sheetOpen: model.sheetKey == row.key)
             }
         } reply: {
             ContentSwitch(model.reply, motion: .rise) { reply in
@@ -204,6 +205,7 @@ extension ConversationModel.Unsent {
     ]
     private let question = TimelineRow.makeSample("Are we still on for lunch tomorrow?") {
         $0.key = "question"
+        $0.summary.senderName = "Aisyah"
         $0.suggestions = .makeSample(lunchWords)
     }
 
@@ -214,6 +216,7 @@ extension ConversationModel.Unsent {
         let rows = [
             TimelineRow.makeSample("Morning! Are you around this week?") {
                 $0.key = "morning"
+                $0.summary.senderName = "Aisyah"
                 $0.opensDay = true
             },
             .makeSample("Mostly, yes", fromMe: true) { $0.key = "reply" },

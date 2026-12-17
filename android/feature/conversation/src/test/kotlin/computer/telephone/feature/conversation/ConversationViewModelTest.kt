@@ -386,6 +386,22 @@ class ConversationViewModelTest {
         }
 
     @Test
+    fun onlyAnOpenSheetTakesOverFromItsRowsGroup() =
+        runTest {
+            val model = openReplyOnTheQuestion()
+            assertEquals(question.key, model.state.value.sheetKey)
+
+            model.showReply(Reply.Shown.STRIP)
+            assertNull(model.state.value.sheetKey)
+
+            model.showReply(Reply.Shown.SHEET)
+            assertEquals(question.key, model.state.value.sheetKey)
+
+            model.endReply()
+            assertNull(model.state.value.sheetKey)
+        }
+
+    @Test
     fun closingTheStripEndsTheReply() =
         runTest {
             val model = openReplyOnTheQuestion()

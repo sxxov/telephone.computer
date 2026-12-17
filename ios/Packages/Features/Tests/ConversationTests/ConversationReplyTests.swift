@@ -178,6 +178,20 @@ import Testing
         #expect(model.replyCount == Self.askOptions.count)
     }
 
+    @Test func onlyAnOpenSheetTakesOverFromItsRowsGroup() async {
+        let model = ConversationModel(core: FakeCoreAPI.makeChat(row: Self.question), chatKey: "chat")
+        await model.observe()
+        #expect(model.sheetKey == nil)
+        model.openReply(to: Self.question.key)
+        #expect(model.sheetKey == Self.question.key)
+        model.shrinkReply()
+        #expect(model.sheetKey == nil)
+        model.growReply()
+        #expect(model.sheetKey == Self.question.key)
+        model.endReply()
+        #expect(model.sheetKey == nil)
+    }
+
     @Test func closingTheStripEndsTheReply() async {
         let model = ConversationModel(core: FakeCoreAPI.makeChat(row: Self.question), chatKey: "chat")
         await model.observe()

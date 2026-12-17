@@ -127,7 +127,11 @@ fun ConversationScreen(
         bottomBar = { if (foot == Foot.ReadOnly) ReadOnlyLine() },
     ) { bars ->
         ConversationColumn(
-            timeline = { if (rows != null) Timeline(rows, Modifier.fillMaxSize().testTag(TIMELINE), actions.reply) },
+            timeline = {
+                if (rows != null) {
+                    Timeline(rows, Modifier.fillMaxSize().testTag(TIMELINE), actions.reply, state.sheetKey)
+                }
+            },
             reply = reply,
             composer = {
                 if (foot is Foot.Composer) {

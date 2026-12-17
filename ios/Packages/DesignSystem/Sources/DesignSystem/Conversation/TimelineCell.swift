@@ -6,8 +6,9 @@ import SwiftUI
 /// which row opens a day, in the device's zone, so the timeline holds one row a message and no row of its own for a
 /// day; day is that day as the timeline says it ("Today"), drawn only above such a row. The group stands in the
 /// bubble's place, since it draws the message itself, so suggestions arriving or leaving change the one row the list
-/// holds, and move through the list's own item animation. A row's gestures go on this cell, so they take the chip and
-/// the bubble as one.
+/// holds, and move through the list's own item animation. While the reply sheet is open on the row, the sheet takes
+/// over from the group (SU-3), so the cell draws the row's Bubble; the group comes back when the sheet shrinks into the
+/// strip or the reply ends. A row's gestures go on this cell, so they take the chip and the bubble as one.
 public struct TimelineCell: View {
     private let row: TimelineRow
     private let time: String
@@ -15,16 +16,18 @@ public struct TimelineCell: View {
     private let onMemories: (() -> Void)?
     private let onRetry: (() -> Void)?
     private let reply: ReplyActions
+    private let sheetOpen: Bool
 
     /// time is the row's time and day its day, each as the timeline formats it; onMemories and onRetry are the
-    /// Bubble's, and reply what the suggestion group's rows do.
+    /// Bubble's, and reply what the suggestion group's rows do. sheetOpen says the reply sheet is open on this row.
     public init(
         _ row: TimelineRow,
         time: String,
         day: String,
         onMemories: (() -> Void)? = nil,
         onRetry: (() -> Void)? = nil,
-        reply: ReplyActions = ReplyActions()
+        reply: ReplyActions = ReplyActions(),
+        sheetOpen: Bool = false
     ) {
         self.row = row
         self.time = time
@@ -32,6 +35,7 @@ public struct TimelineCell: View {
         self.onMemories = onMemories
         self.onRetry = onRetry
         self.reply = reply
+        self.sheetOpen = sheetOpen
     }
 
     public var body: some View {
@@ -39,7 +43,7 @@ public struct TimelineCell: View {
             if row.opensDay {
                 TimelineNote(day)
             }
-            if row.suggestions != nil {
+            if row.suggestions != nil, !sheetOpen {
                 SuggestionGroup(message: row, time: time, actions: reply)
             } else {
                 Bubble(row, time: time, onMemories: onMemories, onRetry: onRetry)

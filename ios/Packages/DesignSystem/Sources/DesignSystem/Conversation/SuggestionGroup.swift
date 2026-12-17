@@ -14,6 +14,9 @@ public struct SuggestionGroup: View {
     private let suggestions: [String]?
     private let actions: ReplyActions
     @StandaloneHit private var hit
+    /// The group's second line, the faded suggestion or the line that opens the sheet in its place, stops at two
+    /// lines, so the group's height never depends on the count (CH-12).
+    private static let secondLineLimit = 2
 
     /// message is a flagged message's row as the core gives it, with its options (TimelineRow.suggestions), of which
     /// the group draws the first two, skeletons while they arrive, and its real reply, drawn as a quote; time is its
@@ -71,7 +74,7 @@ public struct SuggestionGroup: View {
             Text(words)
                 .font(Tokens.Typography.body)
                 .foregroundStyle(.textPrimary)
-                .lineLimit(sends ? nil : 2)
+                .lineLimit(sends ? nil : Self.secondLineLimit)
                 .padding(.vertical, Tokens.Space.x2)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .skeleton(placeholder)
@@ -111,6 +114,7 @@ public struct SuggestionGroup: View {
         Text("Ask for another reply")
             .font(Tokens.Typography.body)
             .foregroundStyle(.textSecondary)
+            .lineLimit(Self.secondLineLimit)
             .padding(.vertical, Tokens.Space.x2)
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, Tokens.Space.x3)

@@ -56,6 +56,11 @@ data class ConversationState(
                 Asked.Idle -> (replyRow?.suggestions as? TimelineRow.Suggestions.Ready)?.options
             }
 
+    // The key of the row whose reply sheet is open, which its cell draws as a plain bubble while the sheet takes over
+    // from its suggestion group (SU-3); null while no sheet is open, the strip included.
+    val sheetKey: String?
+        get() = reply?.takeIf { it.shown == Reply.Shown.SHEET }?.key
+
     // How many options the strip counts: the sheet's.
     val replyCount: Int
         get() = replyOptions?.size ?: 0
