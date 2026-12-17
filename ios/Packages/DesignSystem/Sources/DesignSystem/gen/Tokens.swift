@@ -459,7 +459,7 @@ nonisolated public enum Tokens {
 
     /// Springs, as Compose's spring(dampingRatio, stiffness) takes them, for a mass of 1; SwiftUI draws the same spring.
     /// The system animates its own controls; what the design system animates uses these, and Reduce Motion swaps them for a
-    /// fade.
+    /// fade. A pause is how long the app waits for what the person does to rest before it acts on it.
     nonisolated public enum Motion {
         // Material 3 Expressive's motion scheme: spatial springs move position and size with a little bounce; effects
         // springs fade colour and opacity with none.
@@ -472,6 +472,10 @@ nonisolated public enum Tokens {
         public static let effectsFast = spring(dampingRatio: 1, stiffness: 3800)
         public static let effectsDefault = spring(dampingRatio: 1, stiffness: 1600)
         public static let effectsSlow = spring(dampingRatio: 1, stiffness: 800)
+        /// How long Ask's words rest before the reply sheet asks for options from them (SU-3's "short pause"): long enough
+        /// that a word typed at an ordinary pace asks nothing, so each ask counts against the Space's month (C134) only for
+        /// words the person stopped on.
+        public static let askPause: Duration = .milliseconds(600)
     }
 }
 

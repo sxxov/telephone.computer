@@ -11,6 +11,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlin.time.Duration.Companion.milliseconds
 
 // Colour roles: a component names a role, never a value. The surface ladder (R-1): a raised surface is lighter than
 // what it sits on, in light and in dark. Few steps, each one the eye separates: an inset fill differs from the raised
@@ -533,7 +534,7 @@ object Tokens {
 
     // Springs, as Compose's spring(dampingRatio, stiffness) takes them, for a mass of 1; SwiftUI draws the same spring.
     // The system animates its own controls; what the design system animates uses these, and Reduce Motion swaps them for a
-    // fade.
+    // fade. A pause is how long the app waits for what the person does to rest before it acts on it.
     object Motion {
         // Material 3 Expressive's motion scheme: spatial springs move position and size with a little bounce; effects
         // springs fade colour and opacity with none.
@@ -546,5 +547,9 @@ object Tokens {
         fun <T> effectsFast(): SpringSpec<T> = spring(dampingRatio = 1f, stiffness = 3800f)
         fun <T> effectsDefault(): SpringSpec<T> = spring(dampingRatio = 1f, stiffness = 1600f)
         fun <T> effectsSlow(): SpringSpec<T> = spring(dampingRatio = 1f, stiffness = 800f)
+        // How long Ask's words rest before the reply sheet asks for options from them (SU-3's "short pause"): long enough
+        // that a word typed at an ordinary pace asks nothing, so each ask counts against the Space's month (C134) only for
+        // words the person stopped on.
+        val askPause = 600.milliseconds
     }
 }
