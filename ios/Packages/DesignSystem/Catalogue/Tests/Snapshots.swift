@@ -3,7 +3,12 @@ import Testing
 
 /// The snapshot suites, one after another: each sets the catalogue app's one key window's root controller, and the
 /// screens' suite suspends while a screen settles, so a suite running beside another would draw into its window.
-@Suite(.serialized) @MainActor enum Snapshots {}
+@Suite(.serialized) @MainActor enum Snapshots {
+    /// The same page IDs as the audit, so each selected preview is checked by both.
+    static var selectedPages: Set<String>? {
+        ProcessInfo.processInfo.environment["SNAPSHOT_PAGES"].map { Set($0.split(separator: ",").map(String.init)) }
+    }
+}
 
 /// The file name swift-snapshot-testing gives an image, `<testName>.<named>.png`. It turns each run of anything but
 /// word characters in either into one hyphen, so each here is words joined by single hyphens, which it keeps as

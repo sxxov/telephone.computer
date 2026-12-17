@@ -568,13 +568,8 @@ run = [
 # since Liquid Glass and the system's controls draw only in an app's window, so they run on the Simulator rather than
 # in a package test. More clones compete with checks for memory and can lose a whole XCTest shard under load.
 [tasks."test:ios-l3"]
-description = "iOS L3 on the iPhone 17 Simulator (RFC 9.1): every design system board and feature screen preview in light, dark and the largest text against its image in ios/Packages/DesignSystem/Catalogue/Tests/__Snapshots__ (TEST_RUNNER_SNAPSHOT_TESTING_RECORD=all rewrites them), and audited for accessibility in twelve shards on two Simulator clones, each of its findings failing tools/cmd/accessibility"
-run = [
-  "rm -rf .build/ios-catalogue/audit",
-  "xcodegen generate --quiet --spec ios/catalogue.yml --use-cache --cache-path .build/ios-catalogue/xcodegen.cache",
-  "TEST_RUNNER_AUDIT_FINDINGS={{config_root}}/.build/ios-catalogue/audit go run ./tools/cmd/heavy {{vars.ios_simulator}} xcodebuild test -quiet -project ios/Catalogue.xcodeproj -scheme Catalogue -derivedDataPath .build/ios-catalogue -parallel-testing-enabled YES -parallel-testing-worker-count 2",
-  "go run ./tools/cmd/accessibility",
-]
+description = "iOS L3 on the iPhone 17 Simulator (RFC 9.1): compare catalogue snapshots and judge accessibility in light, dark and the largest text. Pass -changed to run the pages touched by the diff against main. TEST_RUNNER_SNAPSHOT_TESTING_RECORD=all rewrites the images"
+run = "go run ./tools/cmd/catalogue {{vars.ios_simulator}}"
 
 [tasks."test:ios-l6"]
 description = "iOS L6 binding and platform on the Simulator, including the real keychain; not an app journey"

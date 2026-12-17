@@ -8,7 +8,7 @@ extension Snapshots {
     /// Every feature screen's preview as an image (RFC 9.3), on the whole phone in light, dark and the largest text,
     /// compared with its image in __Snapshots__/ScreenSnapshotTests beside this file, named by its screen, its state
     /// and the appearance ("ChatsScreen.OneScreen-dark.png"). A screen is drawn as the app's window shows it, safe area
-    /// and all, once the core's fake has filled it. An image no screen draws any more fails the run.
+    /// and all, once the core's fake has filled it. An image no screen draws any more fails the full run.
     /// SNAPSHOT_TESTING_RECORD (TEST_RUNNER_SNAPSHOT_TESTING_RECORD through xcodebuild) rewrites the images.
     @MainActor
     struct ScreenSnapshotTests {
@@ -36,8 +36,9 @@ extension Snapshots {
             // from run to run. With the window's clock stopped, every Core Animation animation draws its first frame.
             window.layer.speed = .zero
             defer { window.layer.speed = 1 }
+            let selected = Snapshots.selectedPages
             var compared: Set<String> = []
-            for screen in CatalogueScreen.all {
+            for screen in CatalogueScreen.all where selected?.contains(screen.id) ?? true {
                 for variant in Variant.all {
                     let pinned = variant.sized(screen.view)
                         .environment(\.locale, Self.locale)
@@ -54,7 +55,9 @@ extension Snapshots {
                     compared.insert(formatImageName(screen.screen, name))
                 }
             }
-            try expectNoImageLeftOver(compared: compared)
+            if selected == nil {
+                try expectNoImageLeftOver(compared: compared)
+            }
         }
 
         /// The view's drawing once it has stopped changing. A screen fills from the core's stream in a task, which

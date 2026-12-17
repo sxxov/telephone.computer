@@ -94,3 +94,22 @@ func TestAPartialRunFails(t *testing.T) {
 		})
 	}
 }
+
+func TestASelectedPageStillRequiresEveryVariant(t *testing.T) {
+	t.Parallel()
+	selected, err := selectAuditPages(pages, []string{"Bubble"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := judge(selected, []report{buildAuditReport("Bubble", "light")}, nil, "light", "dark"); err == nil ||
+		!strings.Contains(err.Error(), "want every catalogue variant") {
+		t.Fatalf("judged with error %v, want a missing variant", err)
+	}
+	_, found, err := judge(selected, []report{
+		buildAuditReport("Bubble", "light", "textClipped: Text clipped: Hi"),
+		buildAuditReport("Bubble", "dark"),
+	}, nil, "light", "dark")
+	if err != nil || len(found) != 1 || found[0].Rule != "textClipped" {
+		t.Errorf("judged with findings %v and error %v, want one textClipped finding", found, err)
+	}
+}

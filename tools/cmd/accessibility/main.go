@@ -4,7 +4,7 @@
 // Pages), less those of a view lint.yml keeps for its rule. It fails on any finding, and on a run that left a page out
 // or audited one in other variants than the rest. A deliberate exception is a keep, with its why.
 //
-//	accessibility [-dry-run] [-verbose] [-findings folder]
+//	accessibility [-dry-run] [-verbose] [-findings folder] [-pages names]
 package main
 
 import (
@@ -12,25 +12,29 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 
+	"telephone.computer/tools/internal/catalogue"
 	"telephone.computer/tools/internal/findings"
 	"telephone.computer/tools/internal/rules"
 	"telephone.computer/tools/internal/scope"
-	"telephone.computer/tools/lint/catalogue"
+	previews "telephone.computer/tools/lint/catalogue"
 )
 
 // folder is where test:ios-l3 has the audit write its reports, from the repository's root.
 var folder = flag.String("findings", ".build/ios-catalogue/audit", "the folder of the audit's reports")
 
+var pageNames = flag.String("pages", "", "comma-separated catalogue pages to judge")
+
 var check = rules.Check{
 	Name:    "accessibility",
 	Section: "accessibility",
 	Extra: func(root string) ([]string, []findings.Finding, error) {
-		pages, err := catalogue.ListPages(root)
+		pages, err := previews.ListPages(root)
 		if err != nil {
 			return nil, nil, err
 		}
@@ -38,8 +42,37 @@ var check = rules.Check{
 		if err != nil {
 			return nil, nil, err
 		}
-		return judge(pages, reports, scope.Lint.Accessibility)
+		if *pageNames == "" {
+			return judge(pages, reports, scope.Lint.Accessibility)
+		}
+		pages, err = selectAuditPages(pages, strings.Split(*pageNames, ","))
+		if err != nil {
+			return nil, nil, err
+		}
+		variants, err := catalogue.ListVariants(root)
+		if err != nil {
+			return nil, nil, err
+		}
+		return judge(pages, reports, scope.Lint.Accessibility, variants...)
 	},
+}
+
+func selectAuditPages(pages []previews.Page, names []string) ([]previews.Page, error) {
+	wanted := map[string]bool{}
+	for _, name := range names {
+		wanted[name] = true
+	}
+	var selected []previews.Page
+	for _, page := range pages {
+		if wanted[page.Name] {
+			selected = append(selected, page)
+			delete(wanted, page.Name)
+		}
+	}
+	if len(wanted) != 0 {
+		return nil, fmt.Errorf("the catalogue does not hold requested pages %q", slices.Sorted(maps.Keys(wanted)))
+	}
+	return selected, nil
 }
 
 // auditTypes are every audit type Xcode has, by the rule name the reports give each: every one is judged, so a run
@@ -83,8 +116,8 @@ func readReports(dir string) ([]report, error) {
 // judge places each report's findings at the file of its page's view, less those of a view its rule keeps (lint.yml),
 // and returns the rules the reports ran, which must agree and be every one of auditTypes; it fails on a report of a
 // page the catalogue does not hold, and on a page the reports leave out or audited in other variants than the first.
-func judge(pages []catalogue.Page, reports []report, keep map[string]scope.Rule) ([]string, []findings.Finding, error) {
-	byName := map[string]catalogue.Page{}
+func judge(pages []previews.Page, reports []report, keep map[string]scope.Rule, expectedVariants ...string) ([]string, []findings.Finding, error) {
+	byName := map[string]previews.Page{}
 	variants := map[string][]string{}
 	for _, page := range pages {
 		byName[page.Name] = page
@@ -119,8 +152,14 @@ func judge(pages []catalogue.Page, reports []report, keep map[string]scope.Rule)
 			strings.Join(auditTypes, " "))
 	}
 	want := slices.Sorted(slices.Values(variants[pages[0].Name]))
+	if len(expectedVariants) != 0 {
+		want = slices.Sorted(slices.Values(expectedVariants))
+	}
 	for _, page := range pages {
 		if got := slices.Sorted(slices.Values(variants[page.Name])); !slices.Equal(got, want) {
+			if len(expectedVariants) != 0 {
+				return nil, nil, fmt.Errorf("the audit ran %s in %v, want every catalogue variant %v", page.Name, got, want)
+			}
 			return nil, nil, fmt.Errorf("the audit ran %s in [%s], and %s in [%s]: run mise run test:ios-l3 whole",
 				page.Name, strings.Join(got, " "), pages[0].Name, strings.Join(want, " "))
 		}
