@@ -10,7 +10,7 @@
     "Use the generated routes and Go read model; a preview or binding test cannot prove an app journey.",
     "No replay or recorder in release builds. No real account for replay."
   ],
-  "roots": ["V3-09", "V2-279", "V2-508", "V2-483", "V2-196", "V3-03", "V3-14", "V3-08", "V2-509", "V2-216", "V2-114", "V2-562", "V2-564", "V2-566", "V2-567", "V2-568", "V2-570"],
+  "roots": ["V3-09", "V2-279", "V2-508", "V2-483", "V2-196", "V3-03", "V3-14", "V3-08", "V2-509", "V2-216", "V2-114", "V2-562", "V2-564", "V2-566", "V2-567", "V2-568", "V2-570", "V2-573"],
   "require": {
     "ios/App/RouteStack.swift": "ConversationScreen(core:",
     "ios/Packages/Features/Chats/InboxList.swift": "NavigationLink(value:",
