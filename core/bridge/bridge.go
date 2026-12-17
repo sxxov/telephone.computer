@@ -514,10 +514,16 @@ func Stop(br *bridgev2.Bridge) {
 // conversations every member shares (IsShared; nil for none).
 type Network struct {
 	// Connector names each send before the network takes it, so the outbox keeps that name and a repeat of the send
-	// reaches the chat once: a network that cannot does not run in the core.
+	// reaches the chat once: a network that cannot does not run in the core. It names the network (GetName), and is
+	// the connector of every bridge Open builds unless NewConnector is set.
 	Connector bridgev2.TransactionIDGeneratingNetwork
-	Config    *bridgeconfig.BridgeConfig
-	Probe     Probe
+	// NewConnector makes a connector of its own for each bridge Open builds. A connector whose goroutines outlive its
+	// bridge's Stop needs one: bridgev2 points a connector at the bridge built over it (Init), so a connector shared
+	// with the next bridge would hand them a bridge that has not started, whose background context is nil. Nil for a
+	// connector that leaves nothing running past Stop, which every bridge may share.
+	NewConnector func() bridgev2.TransactionIDGeneratingNetwork
+	Config       *bridgeconfig.BridgeConfig
+	Probe        Probe
 	// AwaitReconnect waits up to within for a login's client to connect again after a reset closed its connection,
 	// which the client reopens on its own after the reset returns, and fails if within runs out first or the login was
 	// disconnected on purpose. It proves nothing alive: the lifecycle probes once it returns. Nil for a network whose
@@ -563,7 +569,11 @@ func Open(ctx context.Context, dir string, s *store.Store, network *Network, bac
 	if network.Dial != nil {
 		matrix.SetDialSettings(*network.Dial)
 	}
-	br, err := Build(db, matrix, network.Connector, network.Config, log)
+	connector := network.Connector
+	if network.NewConnector != nil {
+		connector = network.NewConnector()
+	}
+	br, err := Build(db, matrix, connector, network.Config, log)
 	if err != nil {
 		return nil, nil, nil, errors.Join(err, db.Close())
 	}

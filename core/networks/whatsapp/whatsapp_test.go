@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"io"
 	"log/slog"
 	"reflect"
 	"slices"
@@ -74,6 +75,34 @@ func TestOnceTheCoreStartsLibsignalLogsToTheCore(t *testing.T) {
 		}()
 		if reflect.TypeOf(signal.Logger) != ours {
 			t.Errorf("libsignal logs to %T after Start; want libsignal's logger", signal.Logger)
+		}
+	})
+}
+
+// A bridge the core opens over WhatsApp keeps a connector of its own when the core opens the next, as a restart does.
+// bridgev2 points a connector at each bridge built over it (Init), and the goroutine the connector's Start began goes
+// on reading that bridge after its Stop. A connector shared with the next bridge would hand that goroutine a bridge
+// that has not started, whose background context is nil.
+func TestABridgeOverWhatsAppKeepsItsConnectorWhenTheNextOpens(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		product, dir, s := New(), t.TempDir(), coreSQLite.Open(t)
+		first, _, _, err := bridge.Open(t.Context(), dir, s, product, false, logging.New(io.Discard))
+		if err != nil {
+			t.Fatal(err)
+		}
+		synctest.Wait()
+		bridge.Stop(first)
+		second, _, _, err := bridge.Open(t.Context(), dir, s, product, false, logging.New(io.Discard))
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() {
+			synctest.Wait()
+			bridge.Stop(second)
+		}()
+		if first.Network.(whatsApp).Bridge != first {
+			t.Error("the next bridge took the stopped bridge's connector, whose goroutines still read its bridge")
 		}
 	})
 }

@@ -22,12 +22,18 @@ import (
 // configs, the liveness probe and the wait for a reset's reconnect (awaitReconnect), what the phone has handed over of
 // each chat's history (history), the state its client reports while connected with the phone long unseen
 // (isLiveWithPhoneOffline), and which chats every member shares (isShared); its clients dial as bridgev2's default
-// does (bridge.Connector.GetHTTPClientSettings). Its connector is the only one the core builds a WhatsApp bridge over,
-// so no WhatsApp bridge exists without libsignal's logger routed to the core's (whatsApp.Init).
+// does (bridge.Connector.GetHTTPClientSettings). Its connectors are the only ones the core builds a WhatsApp bridge
+// over, one per bridge (makeConnector), so no WhatsApp bridge exists without libsignal's logger routed to the core's
+// (whatsApp.Init).
 func New() *bridge.Network {
-	network := &connector.WhatsAppConnector{Config: config.BuildNetwork()}
-	return &bridge.Network{Connector: whatsApp{network}, Config: config.BuildBridge(), Probe: probe,
-		AwaitReconnect: awaitReconnect, History: history, Live: isLiveWithPhoneOffline, IsShared: isShared}
+	return &bridge.Network{Connector: makeConnector(), NewConnector: makeConnector, Config: config.BuildBridge(),
+		Probe: probe, AwaitReconnect: awaitReconnect, History: history, Live: isLiveWithPhoneOffline, IsShared: isShared}
+}
+
+// makeConnector makes one bridge's connector (bridge.Network.NewConnector). Its Start leaves a goroutine running that
+// reads its bridge when it gets to it, past the bridge's Stop.
+func makeConnector() bridgev2.TransactionIDGeneratingNetwork {
+	return whatsApp{&connector.WhatsAppConnector{Config: config.BuildNetwork()}}
 }
 
 // isLiveWithPhoneOffline reports whether a state is the Connected mautrix-whatsapp's client rewrites when the account's
@@ -53,8 +59,8 @@ func isShared(portal networkid.PortalID) bool {
 
 // whatsApp is mautrix-whatsapp's connector, whose Init first routes libsignal's process-wide logger to the bridge's,
 // which is the core's (bridge.Build): bridgev2.NewBridge calls it before any of the bridge's accounts exists, let
-// alone connects, once per bridge the core opens over it, a restarted one's included (lifecycle's RestartBridge). Its
-// link flow is upstream's pairing code.
+// alone connects, once for each bridge the core opens, a restarted one's included (lifecycle's RestartBridge), each
+// over a connector of its own (makeConnector). Its link flow is upstream's pairing code.
 type whatsApp struct{ *connector.WhatsAppConnector }
 
 func (w whatsApp) Init(br *bridgev2.Bridge) {
