@@ -5,8 +5,8 @@ import Testing
 @testable import Conversation
 
 /// The reply to a message with suggestions, over the core's generated fake: what a tap on an option puts in the
-/// composer, what its Send and the composer's send, what the sheet and the strip show, how Ask asks and drops a late
-/// answer, and when the reply ends.
+/// composer, which message its Send and the composer's send reply to, what the sheet and the strip show, how Ask asks
+/// and drops a late answer, and when the reply ends.
 @MainActor struct ConversationReplyTests {
     @Test func aTapFillsAnEmptyComposerAndSendsNothing() {
         var core = FakeCoreAPI()
@@ -123,6 +123,11 @@ import Testing
         model.openReply(to: Self.question.key)
         model.askWords = "say no"
         let late = model.asking
+        // A model that never asks ends its task at once, which ends this wait too, so the test fails rather than hangs.
+        Task {
+            await late?.value
+            start.yield()
+        }
         for await _ in started { break }
         model.askWords = "say yes"
         await model.asking?.value
@@ -144,6 +149,12 @@ import Testing
         await model.observe()
         model.openReply(to: Self.question.key)
         model.askWords = "say yes"
+        // A model that never asks ends its task at once, which ends this wait too, so the test fails rather than hangs.
+        let asking = model.asking
+        Task {
+            await asking?.value
+            start.yield()
+        }
         for await _ in started { break }
         #expect(model.replyOptions == nil)
         answer.open()
