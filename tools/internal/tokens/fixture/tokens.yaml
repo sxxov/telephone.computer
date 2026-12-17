@@ -54,3 +54,4 @@ share:
 motion:
   spatial:
     fast: {dampingRatio: 0.6, stiffness: 800}
+  pause: {milliseconds: 600}

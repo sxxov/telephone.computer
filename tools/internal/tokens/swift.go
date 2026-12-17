@@ -67,6 +67,8 @@ func generateSwift(name string, families []family) string {
 			case springValue:
 				fmt.Fprintf(&b, "        public static let %s = spring(dampingRatio: %s, stiffness: %s)\n", t.name,
 					formatDecimal(v.dampingRatio), formatDecimal(v.stiffness))
+			case pauseValue:
+				fmt.Fprintf(&b, "        public static let %s: Duration = .milliseconds(%d)\n", t.name, v)
 			}
 		}
 		b.WriteString("    }\n")

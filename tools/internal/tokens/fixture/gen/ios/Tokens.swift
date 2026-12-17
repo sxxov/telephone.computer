@@ -86,6 +86,7 @@ nonisolated public enum Tokens {
 
     nonisolated public enum Motion {
         public static let spatialFast = spring(dampingRatio: 0.6, stiffness: 800)
+        public static let pause: Duration = .milliseconds(600)
     }
 }
 

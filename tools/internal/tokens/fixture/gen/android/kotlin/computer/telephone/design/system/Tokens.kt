@@ -11,6 +11,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlin.time.Duration.Companion.milliseconds
 
 // The colour roles.
 // The colour roles of one appearance: Tokens.light or Tokens.dark.
@@ -91,5 +92,6 @@ object Tokens {
 
     object Motion {
         fun <T> spatialFast(): SpringSpec<T> = spring(dampingRatio = 0.6f, stiffness = 800f)
+        val pause = 600.milliseconds
     }
 }

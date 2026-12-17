@@ -32,8 +32,10 @@ var kinds = map[string]kind{
 	"size":   {what: "a length", shared: true, read: readLengthValue},
 	"count":  {what: "a count", shared: true, read: readCountValue},
 	"share":  {what: "a share", shared: true, read: readShareValue},
-	"motion": {what: "a spring", shapes: [2][]shape{ios: {springShape}, android: {springShape}}, shared: true,
-		read: readSpringValue},
+	"motion": {what: "a spring or a pause", shapes: [2][]shape{
+		ios:     {springShape, pauseShape},
+		android: {springShape, pauseShape},
+	}, shared: true, read: readMotionValue},
 }
 
 // listFields returns the keys a leaf takes on any of the platforms on: the union of their shapes' keys.

@@ -54,6 +54,9 @@ func generateKotlin(name string, families []family, pkg string) string {
 					formatDecimal(v.dampingRatio), formatDecimal(v.stiffness))
 				imports["androidx.compose.animation.core.SpringSpec"] = true
 				imports["androidx.compose.animation.core.spring"] = true
+			case pauseValue:
+				fmt.Fprintf(&body, "        val %s = %d.milliseconds\n", t.name, v)
+				imports["kotlin.time.Duration.Companion.milliseconds"] = true
 			}
 		}
 		body.WriteString("    }\n")

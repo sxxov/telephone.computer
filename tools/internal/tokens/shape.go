@@ -25,4 +25,6 @@ var (
 	iosRoleShape     = shape{[]string{"weight", "strong"}, []string{"style", "size"}}
 	androidRoleShape = shape{required: []string{"size", "leading", "weight", "strong", "tracking", "break"}}
 	springShape      = shape{required: []string{"dampingRatio", "stiffness"}}
+	// A wait before the app acts on what the person did, as Ask asks only once its words rest.
+	pauseShape = shape{required: []string{"milliseconds"}}
 )

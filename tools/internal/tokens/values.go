@@ -45,6 +45,9 @@ type androidTypeValue struct {
 // springValue is a spring for a mass of 1.
 type springValue struct{ dampingRatio, stiffness float64 }
 
+// pauseValue is a wait in whole milliseconds, above 0.
+type pauseValue int
+
 // lengthValue is points on iOS and dp on Android.
 type lengthValue float64
 
@@ -343,6 +346,26 @@ func readShareValue(n *yaml.Node, _ platform) (any, error) {
 		err = fmt.Errorf("%s is above 1: a share is a part of a whole", n.Value)
 	}
 	return shareValue(v), err
+}
+
+// readMotionValue reads a pause where the mapping names its milliseconds, and a spring otherwise.
+func readMotionValue(n *yaml.Node, p platform) (any, error) {
+	if hasRequiredKey(n, pauseShape) {
+		return readPauseValue(n)
+	}
+	return readSpringValue(n, p)
+}
+
+func readPauseValue(n *yaml.Node) (any, error) {
+	f, err := parseFields(n, pauseShape)
+	if err != nil {
+		return nil, err
+	}
+	v, err := readCountValue(f["milliseconds"], ios)
+	if err != nil {
+		return nil, err
+	}
+	return pauseValue(v.(countValue)), nil
 }
 
 func readSpringValue(n *yaml.Node, _ platform) (any, error) {

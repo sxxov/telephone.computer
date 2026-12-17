@@ -51,7 +51,7 @@ func TestTokensRefusedNamingTheToken(t *testing.T) {
 		},
 		"a platform as a name":     {"space:\n  ios: 4", "t.yaml:2: space.ios: ios is a platform, not a token's name"},
 		"a field as a name":        {"color:\n  light: {light: 0, dark: 0}", "t.yaml:2: color.light: light is a field of a colour"},
-		"a spring field as a name": {"motion:\n  stiffness: 400", "motion.stiffness: stiffness is a field of a spring"},
+		"a spring field as a name": {"motion:\n  stiffness: 400", "motion.stiffness: stiffness is a field of a spring or a pause"},
 		"a Swift keyword":          {"space:\n  default: 4", "t.yaml:2: space.default: default is a Swift keyword"},
 		"a Kotlin keyword":         {"layout:\n  fun: 4", "t.yaml:2: layout.fun: fun is a Kotlin keyword"},
 		"a name that is not an identifier": {
@@ -158,7 +158,7 @@ func TestGroupsToldFromColoursByTheirValues(t *testing.T) {
 	})
 }
 
-// A type role, length, count, share or spring the tokens file does not document, or one with a value that would reach
+// A type role, length, count, share, spring or pause the tokens file does not document, or one with a value that would reach
 // no output, fails generation the same way.
 func TestTokenValuesRefusedNamingTheToken(t *testing.T) {
 	t.Parallel()
@@ -194,9 +194,17 @@ func TestTokenValuesRefusedNamingTheToken(t *testing.T) {
 		"a length of nothing":           {"space:\n  x1:", "t.yaml:2: space.x1: nothing is not a number"},
 		"a negative length":             {"space:\n  x1: -4", "t.yaml:2: space.x1: -4 is below 0"},
 		"a spring with no stiffness":    {"motion:\n  fast: {dampingRatio: 0.6, stiffness: 0}", "0 is not above 0"},
-		"a count that is not whole":     {"count:\n  lines: 2.5", `t.yaml:2: count.lines: "2.5" is not a whole number`},
-		"a count of none":               {"count:\n  lines: 0", "t.yaml:2: count.lines: 0 is not above 0"},
-		"a share of none":               {"share:\n  initials: 0", "t.yaml:2: share.initials: 0 is not above 0"},
-		"a share past the whole":        {"share:\n  initials: 1.5", "share.initials: 1.5 is above 1: a share is a part of a whole"},
+		"a pause of no time":            {"motion:\n  askPause: {milliseconds: 0}", "t.yaml:2: motion.askPause: 0 is not above 0"},
+		"a pause in part of a millisecond": {
+			"motion:\n  askPause: {milliseconds: 0.5}", `t.yaml:2: motion.askPause: "0.5" is not a whole number`,
+		},
+		"a pause with a spring's field": {
+			"motion:\n  askPause: {milliseconds: 600, stiffness: 400}",
+			"t.yaml:2: motion.askPause: stiffness is not a field here: the fields are milliseconds",
+		},
+		"a count that is not whole": {"count:\n  lines: 2.5", `t.yaml:2: count.lines: "2.5" is not a whole number`},
+		"a count of none":           {"count:\n  lines: 0", "t.yaml:2: count.lines: 0 is not above 0"},
+		"a share of none":           {"share:\n  initials: 0", "t.yaml:2: share.initials: 0 is not above 0"},
+		"a share past the whole":    {"share:\n  initials: 1.5", "share.initials: 1.5 is above 1: a share is a part of a whole"},
 	})
 }
