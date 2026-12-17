@@ -11,6 +11,7 @@ package catalogue
 import (
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -61,15 +62,22 @@ type Page struct {
 // ListPages reads the catalogue's lists in root, the repository's root, and returns every page they hold, in their
 // order, each with the declaration of its view among the list's sources.
 func ListPages(root string) ([]Page, error) {
+	pages, _, err := ReadPages(root)
+	return pages, err
+}
+
+// ReadPages also gives the selection tool the Swift sources from which the page declarations were resolved.
+func ReadPages(root string) ([]Page, map[string]string, error) {
 	var pages []Page
+	sources := map[string]string{}
 	for _, c := range catalogues {
 		list, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(c.file)))
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		files, err := readSwiftFiles(root, c.sources)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		for _, match := range listedPattern.FindAllStringSubmatch(string(list), -1) {
 			var names []string
@@ -78,12 +86,15 @@ func ListPages(root string) ([]Page, error) {
 			}
 			file, err := findDeclaring(files, match[2])
 			if err != nil {
-				return nil, fmt.Errorf("%s: %w", c.list, err)
+				return nil, nil, fmt.Errorf("%s: %w", c.list, err)
 			}
 			pages = append(pages, Page{Name: strings.Join(names, "."), File: file, Declaration: match[2]})
 		}
+		// A registration is a list entry, not a rendering dependency.
+		delete(files, c.file)
+		maps.Copy(sources, files)
 	}
-	return pages, nil
+	return pages, sources, nil
 }
 
 // findDeclaring returns the one file of files, Swift sources by their paths, that declares the struct view.
