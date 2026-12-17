@@ -36,6 +36,7 @@
     <string name="ds_memories_in_space">%1$s · %2$s</string>
     <string name="ds_show_fewer">Show fewer</string>
     <string name="ds_ask">Ask…</string>
+    <string name="ds_ask_for_another_reply">Ask for another reply</string>
     <string name="ds_history">History</string>
     <string name="ds_history_none">No messages</string>
     <plurals name="ds_history_estimated">

@@ -10,26 +10,38 @@ import java.time.ZoneOffset
 import java.time.temporal.ChronoUnit
 import java.util.Locale
 
-// TimelineCell is one row of the conversation as the timeline draws it: the row's Bubble, under its day's chip when the
-// row is the first of its day. The core decides which row opens a day, in the device's zone, so the timeline holds one
-// row a message and no row of its own for a day; day is that day as the timeline says it ("Today"), drawn only above
-// such a row. time is the row's time as the timeline formats it, and actions are its Bubble's. A row's gestures go on
-// this cell, so they take the chip and the bubble as one.
+// TimelineCell is one row of the conversation as the timeline draws it: the row's Bubble, or its SuggestionGroup while
+// the row carries suggestions (SU-2), under its day's chip when the row is the first of its day. The core decides which
+// row opens a day, in the device's zone, so the timeline holds one row a message and no row of its own for a day; day
+// is that day as the timeline says it ("Today"), drawn only above such a row. The group stands in the bubble's place,
+// since it draws the message itself, so suggestions arriving or leaving change the one row the list holds, and move
+// through the list's own item animation. time is the row's time as the timeline formats it. A row's gestures go on this
+// cell, so they take the chip and the bubble as one.
 @Composable
 fun TimelineCell(
     row: TimelineRow,
     time: String,
     day: String,
     modifier: Modifier = Modifier,
-    actions: BubbleActions = BubbleActions(),
+    actions: CellActions = CellActions(),
 ) {
     Column(modifier) {
         if (row.opensDay) {
             TimelineNote(day)
         }
-        Bubble(row, time, actions = actions)
+        if (row.suggestions != null) {
+            SuggestionGroup(row, time, actions.reply)
+        } else {
+            Bubble(row, time, actions = actions.bubble)
+        }
     }
 }
+
+// CellActions are what a cell's Bubble does, and what its suggestion group's rows do while it draws one.
+class CellActions(
+    val bubble: BubbleActions = BubbleActions(),
+    val reply: ReplyActions = ReplyActions(),
+)
 
 @BoardPreviews
 @Composable
@@ -57,6 +69,22 @@ private fun TimelineCellPreview() {
                     makeSampleRow("Morning! Coffee later?").copy(opensDay = true),
                     Instant.parse("2026-12-17T07:58:00Z"),
                 )
+            }
+        }
+        Sample("A message with suggestions: their group in its bubble's place, under the day's chip") {
+            Column(Modifier.padding(horizontal = Tokens.Layout.screenMarginList)) {
+                BoardCell(
+                    makeSampleRow("Are we still on for lunch tomorrow?").copy(
+                        opensDay = true,
+                        suggestions =
+                            makeSampleSuggestions(
+                                "Yes! 12:15 at the usual place?",
+                                "Can we push it to Friday instead?",
+                            ),
+                    ),
+                    Instant.parse("2026-12-17T09:38:00Z"),
+                )
+                BoardCell(makeSampleRow("Let me check", fromMe = true), Instant.parse("2026-12-17T09:40:00Z"))
             }
         }
     }

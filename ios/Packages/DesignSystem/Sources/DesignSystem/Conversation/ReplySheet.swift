@@ -5,7 +5,8 @@ import SwiftUI
 /// three options each with the line that says where it came from, and the Ask field, which asks for options of the
 /// person's own. A tap on its grabber or on the message shrinks it into the reply strip. Its panel is the bubble step,
 /// its options the reply step, as the group's are; only the Ask field floats, on Liquid Glass (R-3). While the options
-/// are still arriving, their rows are skeletons at their final size.
+/// are still arriving, their rows are skeletons at their final size. It keeps `Count.skeletonOptions` slots whatever
+/// the count, a slot no option fills standing empty at a row's size, so nothing changes height as they arrive (CH-12).
 ///
 /// The sheet keeps to the height its screen offers it, the room between the conversation bar and the composer, so the
 /// composer stays in view whatever it answers: the message takes at most `Count.sheetMessageLines` lines, a real reply
@@ -83,7 +84,7 @@ public struct ReplySheet: View {
             ScrollView {
                 VStack(spacing: Tokens.Space.x0_5) {
                     ForEach(Array(rows.enumerated()), id: \.offset) { index, option in
-                        row(option, last: index == rows.count - 1, placeholder: options == nil)
+                        slot(option, at: index)
                             .onGeometryChange(for: CGFloat.self) {
                                 $0.size.height
                             } action: {
@@ -208,11 +209,25 @@ public struct ReplySheet: View {
         }
     }
 
+    /// The options, then a skeleton for each slot they leave empty; skeletons alone while they arrive.
     private var rows: [ReplyOption] {
-        options
-            ?? Array(
-                repeating: ReplyOption(text: SuggestionRowSkeleton.text, memoryCount: 2),
-                count: Tokens.Count.skeletonOptions)
+        let own = options ?? []
+        let skeleton = ReplyOption(text: SuggestionRowSkeleton.text, memoryCount: 2)
+        return own + Array(repeating: skeleton, count: max(0, Tokens.Count.skeletonOptions - own.count))
+    }
+
+    /// The row at index: an option, a skeleton while the options arrive, or a slot no option fills, kept at a row's
+    /// size and out of sight. The last option is the last row in sight, so its corners meet the sheet's.
+    @ViewBuilder private func slot(_ option: ReplyOption, at index: Int) -> some View {
+        if let options {
+            if index < options.count {
+                row(option, last: index == options.count - 1, placeholder: false)
+            } else {
+                row(option, last: false, placeholder: true).hidden()
+            }
+        } else {
+            row(option, last: index == rows.count - 1, placeholder: true)
+        }
     }
 
     /// The app's own grabber, which shrinks the sheet into the strip on a tap.
@@ -332,6 +347,12 @@ public struct ReplySheet: View {
                                 text: "Yes, I'll book the place near the station", memoryCount: 3, spaceName: "Family"),
                         ],
                         ask: .constant(""), onPick: { _ in }, onCollapse: {}, shrunk: true)
+                }
+                Sample("One option: the two slots it leaves kept empty, at a row's size") {
+                    ReplySheet(
+                        message: .makeSample("Which day works for you?"), time: "11:02",
+                        options: [.init(text: "Saturday morning works for me", memoryCount: 1, spaceName: "Family")],
+                        ask: .constant(""), onPick: { _ in }, onCollapse: {})
                 }
             }
         }

@@ -11,10 +11,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -29,8 +31,10 @@ import computer.telephone.core.client.TimelineRow
 // message, then a real reply if the source links one, then two suggestions, the first in full with its own Send and the
 // second fading into the group, which opens the reply sheet. Tapping a suggestion's words fills the composer; nothing
 // sends by itself. While the suggestions are still arriving, their rows are skeletons at their final size. The group
-// and its rows are the bubble's steps, not floating controls. message is a flagged message's row as the core gives it,
-// with its options (TimelineRow.suggestions) and its real reply, and time its time as the timeline formats it.
+// keeps two lines whatever the count, so nothing changes height as they arrive (CH-12): with one suggestion, its second
+// line opens the reply sheet, where Ask asks for others. The group and its rows are the bubble's steps, not floating
+// controls. message is a flagged message's row as the core gives it, with its options (TimelineRow.suggestions) and its
+// real reply, and time its time as the timeline formats it.
 @Composable
 fun SuggestionGroup(
     message: TimelineRow,
@@ -65,9 +69,12 @@ fun SuggestionGroup(
         }
         Skeleton(active = suggestions == null) {
             val shown = suggestions ?: listOf(SKELETON_REPLY, SKELETON_REPLY)
-            shown.firstOrNull()?.let { SuggestionRow(it, last = shown.size < 2, sends = true, actions = actions) }
-            shown.getOrNull(1)?.let {
-                SuggestionRow(it, last = true, sends = false, actions = actions, modifier = Modifier.fadeDown())
+            shown.firstOrNull()?.let { SuggestionRow(it, last = false, sends = true, actions = actions) }
+            val second = shown.getOrNull(1)
+            if (second != null) {
+                SuggestionRow(second, last = true, sends = false, actions = actions, modifier = Modifier.fadeDown())
+            } else {
+                MoreRow(actions.onMore)
             }
         }
     }
@@ -76,7 +83,7 @@ fun SuggestionGroup(
 // What the person can do with suggested replies: fill the composer with one (onInsert), send the first of a group
 // (onSend), open the reply sheet (onMore), and shrink the sheet into the reply strip (onCollapse).
 class ReplyActions(
-    val onInsert: (String) -> Unit,
+    val onInsert: (String) -> Unit = {},
     val onSend: (String) -> Unit = {},
     val onMore: () -> Unit = {},
     val onCollapse: () -> Unit = {},
@@ -138,6 +145,27 @@ private fun SuggestionRow(
     }
 }
 
+// The second line beside a lone suggestion: it opens the reply sheet as the faded suggestion does, and says what the
+// sheet offers in its place.
+@Composable
+private fun MoreRow(onMore: () -> Unit) {
+    val colors = TelephoneTheme.colors
+    Text(
+        stringResource(R.string.ds_ask_for_another_reply),
+        style = Tokens.Typography.body,
+        color = colors.textSecondary,
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .heightIn(min = Tokens.Size.hit)
+                .clip(replyRowShape(last = true))
+                .background(colors.surfaceConversationReply)
+                .clickable(role = Role.Button, onClick = onMore)
+                .wrapContentHeight(Alignment.CenterVertically)
+                .padding(horizontal = Tokens.Space.x3, vertical = Tokens.Space.x2),
+    )
+}
+
 // A reply row's corners: tight where it touches another, and concentric with its group at its bottom.
 internal fun replyRowShape(last: Boolean): RoundedCornerShape {
     val tight = Tokens.Radius.inlineCardJoined
@@ -186,9 +214,23 @@ private fun SuggestionGroupPreview() {
                 Modifier.padding(horizontal = Tokens.Layout.screenMarginList),
             )
         }
+        Sample("One suggestion: the second line opens the sheet, so the group keeps its two lines") {
+            SuggestionGroup(
+                makeSampleRow("Which day works for you?").copy(
+                    suggestions = makeSampleSuggestions("Saturday morning works for me"),
+                ),
+                "11:02",
+                actions,
+                Modifier.padding(horizontal = Tokens.Layout.screenMarginList),
+            )
+        }
     }
 }
 
-// Ready options with these words, each from two memories of one Space, as a board's samples draw them.
-internal fun makeSampleSuggestions(vararg words: String): TimelineRow.Suggestions =
-    TimelineRow.Suggestions.Ready(words.map { ReplyOption(it, memoryCount = 2, spaceName = "Family") })
+// Ready options with these words, as makeSampleOption makes each.
+fun makeSampleSuggestions(vararg words: String): TimelineRow.Suggestions =
+    TimelineRow.Suggestions.Ready(words.map(::makeSampleOption))
+
+// An option with these words, from two memories of one Space, as the boards, the feature screens' previews and their
+// view models' tests draw one: the core counts an option's memories and names its Space, so a sample's are fixed.
+fun makeSampleOption(text: String): ReplyOption = ReplyOption(text, memoryCount = 2, spaceName = "Family")

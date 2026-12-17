@@ -1,31 +1,37 @@
 import CoreClient
 import SwiftUI
 
-/// TimelineCell is one row of the conversation as the timeline draws it: the row's Bubble, under its day's chip when
-/// the row is the first of its day. The core decides which row opens a day, in the device's zone, so the timeline
-/// holds one row a message and no row of its own for a day; day is that day as the timeline says it ("Today"), drawn
-/// only above such a row. A row's gestures go on this cell, so they take the chip and the bubble as one.
+/// TimelineCell is one row of the conversation as the timeline draws it: the row's Bubble, or its SuggestionGroup while
+/// the row carries suggestions (SU-2), under its day's chip when the row is the first of its day. The core decides
+/// which row opens a day, in the device's zone, so the timeline holds one row a message and no row of its own for a
+/// day; day is that day as the timeline says it ("Today"), drawn only above such a row. The group stands in the
+/// bubble's place, since it draws the message itself, so suggestions arriving or leaving change the one row the list
+/// holds, and move through the list's own item animation. A row's gestures go on this cell, so they take the chip and
+/// the bubble as one.
 public struct TimelineCell: View {
     private let row: TimelineRow
     private let time: String
     private let day: String
     private let onMemories: (() -> Void)?
     private let onRetry: (() -> Void)?
+    private let reply: ReplyActions
 
     /// time is the row's time and day its day, each as the timeline formats it; onMemories and onRetry are the
-    /// Bubble's.
+    /// Bubble's, and reply what the suggestion group's rows do.
     public init(
         _ row: TimelineRow,
         time: String,
         day: String,
         onMemories: (() -> Void)? = nil,
-        onRetry: (() -> Void)? = nil
+        onRetry: (() -> Void)? = nil,
+        reply: ReplyActions = ReplyActions()
     ) {
         self.row = row
         self.time = time
         self.day = day
         self.onMemories = onMemories
         self.onRetry = onRetry
+        self.reply = reply
     }
 
     public var body: some View {
@@ -33,7 +39,11 @@ public struct TimelineCell: View {
             if row.opensDay {
                 TimelineNote(day)
             }
-            Bubble(row, time: time, onMemories: onMemories, onRetry: onRetry)
+            if row.suggestions != nil {
+                SuggestionGroup(message: row, time: time, actions: reply)
+            } else {
+                Bubble(row, time: time, onMemories: onMemories, onRetry: onRetry)
+            }
         }
     }
 }
@@ -63,6 +73,21 @@ public struct TimelineCell: View {
                         makeCell(
                             .makeSample("Morning! Coffee later?") { $0.opensDay = true },
                             sentAt: makeMoment(days: 0, hour: 7, minute: 58))
+                    }
+                    .padding(.horizontal, Tokens.Layout.screenMarginList)
+                }
+                Sample("A message with suggestions: their group in its bubble's place, under the day's chip") {
+                    VStack(spacing: 0) {
+                        makeCell(
+                            .makeSample("Are we still on for lunch tomorrow?") {
+                                $0.opensDay = true
+                                $0.suggestions = .makeSample([
+                                    "Yes! 12:15 at the usual place?", "Can we push it to Friday instead?",
+                                ])
+                            },
+                            sentAt: makeMoment(days: 0, hour: 9, minute: 38))
+                        makeCell(
+                            .makeSample("Let me check", fromMe: true), sentAt: makeMoment(days: 0, hour: 9, minute: 40))
                     }
                     .padding(.horizontal, Tokens.Layout.screenMarginList)
                 }

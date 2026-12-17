@@ -61,7 +61,9 @@ import kotlin.math.roundToInt
 // three options each with the line that says where it came from, and the Ask field, which asks for options of the
 // person's own. A tap on its grabber or on the message shrinks it into the reply strip (actions.onCollapse); a tap on
 // an option fills the composer (actions.onInsert). Its panel is the bubble step, its options the reply step, as the
-// group's are. While choices' options are still arriving (null), their rows are skeletons at their final size.
+// group's are. While choices' options are still arriving (null), their rows are skeletons at their final size. It keeps
+// Count.skeletonOptions slots whatever the count, a slot no option fills standing empty at a row's size, so nothing
+// changes height as they arrive (CH-12).
 //
 // The sheet keeps to the room its screen offers it, the room between the conversation bar and the composer, so the
 // composer stays in view whatever it answers: the message takes at most Count.sheetMessageLines lines, a real reply its
@@ -115,12 +117,18 @@ fun ReplySheet(
                     .padding(top = Tokens.Space.x0_5),
                 verticalArrangement = Arrangement.spacedBy(Tokens.Space.x0_5),
             ) {
+                val skeleton = ReplyOption(SKELETON_REPLY, SKELETON_MEMORIES)
                 Skeleton(active = options == null) {
-                    val rows =
-                        options ?: List(Tokens.Count.skeletonOptions) { ReplyOption(SKELETON_REPLY, SKELETON_MEMORIES) }
+                    val rows = options ?: List(Tokens.Count.skeletonOptions) { skeleton }
                     rows.forEachIndexed { index, option ->
                         val first = if (index == 0) Modifier.onSizeChanged { drag.firstRow = it.height } else Modifier
                         OptionRow(option, last = index == rows.lastIndex, actions, first)
+                    }
+                }
+                // The slots no option fills, each a row's size and out of sight.
+                Skeleton(active = true) {
+                    repeat(Tokens.Count.skeletonOptions - (options?.size ?: Tokens.Count.skeletonOptions)) {
+                        OptionRow(skeleton, last = false, actions, Modifier.alpha(0f))
                     }
                 }
             }
@@ -444,10 +452,7 @@ private fun ReplySheetPreview() {
             ReplySheet(
                 makeSampleRow(FLUSH_MESSAGE),
                 "18:06",
-                ReplyChoices(
-                    listOf(ReplyOption("Yes! 12:15 at the usual place?", memoryCount = 2, spaceName = "Family")),
-                    rememberTextFieldState(),
-                ),
+                ReplyChoices(listOf(makeSampleOption("Yes! 12:15 at the usual place?")), rememberTextFieldState()),
                 actions,
             )
         }
@@ -460,6 +465,17 @@ private fun ReplySheetPreview() {
                     actions,
                 )
             }
+        }
+        Sample("One option: the two slots it leaves kept empty, at a row's size") {
+            ReplySheet(
+                makeSampleRow("Which day works for you?"),
+                "11:02",
+                ReplyChoices(
+                    listOf(ReplyOption("Saturday morning works for me", memoryCount = 1, spaceName = "Family")),
+                    rememberTextFieldState(),
+                ),
+                actions,
+            )
         }
     }
 }

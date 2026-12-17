@@ -5,26 +5,20 @@ import SwiftUI
 /// the message, then a real reply if the source links one, then two suggestions, the first in full with its own Send
 /// and the second fading into the group, which opens the reply sheet. Tapping a suggestion's words fills the composer;
 /// nothing sends by itself. While the suggestions are still arriving, their rows are skeletons at their final size.
-/// The group and its rows are the bubble's, not floating controls, so they are not glass (R-3).
+/// The group keeps two lines whatever the count, so nothing changes height as they arrive (CH-12): with one suggestion,
+/// its second line opens the reply sheet, where Ask asks for others. The group and its rows are the bubble's, not
+/// floating controls, so they are not glass (R-3).
 public struct SuggestionGroup: View {
     private let message: MessageBody
     private let realReply: MessageSummary?
     private let suggestions: [String]?
-    private let onInsert: (String) -> Void
-    private let onSend: (String) -> Void
-    private let onMore: () -> Void
+    private let actions: ReplyActions
     @StandaloneHit private var hit
 
     /// message is a flagged message's row as the core gives it, with its options (TimelineRow.suggestions), of which
     /// the group draws the first two, skeletons while they arrive, and its real reply, drawn as a quote; time is its
     /// time as the timeline formats it.
-    public init(
-        message: TimelineRow,
-        time: String,
-        onInsert: @escaping (String) -> Void,
-        onSend: @escaping (String) -> Void,
-        onMore: @escaping () -> Void
-    ) {
+    public init(message: TimelineRow, time: String, actions: ReplyActions) {
         self.message = MessageBody(row: message, time: time, onMemories: nil, fills: true)
         self.realReply = message.realReply
         if case .ready(let ready) = message.suggestions {
@@ -32,9 +26,7 @@ public struct SuggestionGroup: View {
         } else {
             self.suggestions = nil
         }
-        self.onInsert = onInsert
-        self.onSend = onSend
-        self.onMore = onMore
+        self.actions = actions
     }
 
     public var body: some View {
@@ -49,13 +41,15 @@ public struct SuggestionGroup: View {
             }
             if let suggestions {
                 if let first = suggestions.first {
-                    row(first, last: suggestions.count < 2, sends: true, placeholder: false)
+                    row(first, last: false, sends: true, placeholder: false)
                 }
                 if suggestions.count > 1 {
                     row(suggestions[1], last: true, sends: false, placeholder: false)
                         .mask {
                             LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom)
                         }
+                } else {
+                    moreRow
                 }
             } else {
                 row(SuggestionRowSkeleton.text, last: false, sends: true, placeholder: true)
@@ -83,7 +77,7 @@ public struct SuggestionGroup: View {
                 .skeleton(placeholder)
             if sends {
                 Button {
-                    onSend(words)
+                    actions.onSend(words)
                 } label: {
                     Image(systemName: "arrow.up.circle.fill")
                         .font(Tokens.Typography.body)
@@ -104,13 +98,46 @@ public struct SuggestionGroup: View {
         .background(.surfaceConversationReply, in: replyRowShape(last: last))
         .contentShape(replyRowShape(last: last))
         .onTapGesture {
-            if sends { onInsert(words) } else { onMore() }
+            if sends { actions.onInsert(words) } else { actions.onMore() }
         }
         .accessibilityAddTraits(.isButton)
         .allowsHitTesting(!placeholder)
         .accessibilityHidden(placeholder)
     }
 
+    /// The second line beside a lone suggestion: it opens the reply sheet as the faded suggestion does, and says what
+    /// the sheet offers in its place.
+    private var moreRow: some View {
+        Text("Ask for another reply")
+            .font(Tokens.Typography.body)
+            .foregroundStyle(.textSecondary)
+            .padding(.vertical, Tokens.Space.x2)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, Tokens.Space.x3)
+            .frame(minHeight: hit)
+            .background(.surfaceConversationReply, in: replyRowShape(last: true))
+            .contentShape(replyRowShape(last: true))
+            .onTapGesture(perform: actions.onMore)
+            .accessibilityAddTraits(.isButton)
+    }
+}
+
+/// What a person can do with a message's suggested replies: fill the composer with one (onInsert), send the first of a
+/// group (onSend), and open the reply sheet (onMore).
+public struct ReplyActions {
+    let onInsert: (String) -> Void
+    let onSend: (String) -> Void
+    let onMore: () -> Void
+
+    public init(
+        onInsert: @escaping (String) -> Void = { _ in },
+        onSend: @escaping (String) -> Void = { _ in },
+        onMore: @escaping () -> Void = {}
+    ) {
+        self.onInsert = onInsert
+        self.onSend = onSend
+        self.onMore = onMore
+    }
 }
 
 /// A reply row's corners, a suggestion's or an option's: tight where it touches another, and concentric with its group
@@ -139,7 +166,7 @@ enum SuggestionRowSkeleton {
                                 "Yes! 12:15 at the usual place?", "Can we push it to Friday instead?",
                             ])
                         },
-                        time: "09:38", onInsert: { _ in }, onSend: { _ in }, onMore: {}
+                        time: "09:38", actions: ReplyActions()
                     )
                     .padding(.horizontal, Tokens.Layout.screenMarginList)
                 }
@@ -150,14 +177,23 @@ enum SuggestionRowSkeleton {
                             $0.suggestions = .makeSample(["I'll grab candles too", "What time should I be there?"])
                             $0.realReply = .makeSample("I'll get it on the way", fromMe: true)
                         },
-                        time: "18:06", onInsert: { _ in }, onSend: { _ in }, onMore: {}
+                        time: "18:06", actions: ReplyActions()
                     )
                     .padding(.horizontal, Tokens.Layout.screenMarginList)
                 }
                 Sample("Suggestions still arriving") {
                     SuggestionGroup(
                         message: .makeSample("Did you see the email from the landlord?") { $0.suggestions = .arriving },
-                        time: "20:14", onInsert: { _ in }, onSend: { _ in }, onMore: {}
+                        time: "20:14", actions: ReplyActions()
+                    )
+                    .padding(.horizontal, Tokens.Layout.screenMarginList)
+                }
+                Sample("One suggestion: the second line opens the sheet, so the group keeps its two lines") {
+                    SuggestionGroup(
+                        message: .makeSample("Which day works for you?") {
+                            $0.suggestions = .makeSample(["Saturday morning works for me"])
+                        },
+                        time: "11:02", actions: ReplyActions()
                     )
                     .padding(.horizontal, Tokens.Layout.screenMarginList)
                 }
